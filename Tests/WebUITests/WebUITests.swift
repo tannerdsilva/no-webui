@@ -99,14 +99,23 @@ func inputRendersDisabledRequired() {
     #expect(html.contains("required"))
 }
 
-@Test("Input escapes attribute keys to prevent XSS")
-func inputEscapesAttributeKeys() {
-    let view = Input(attributes: [("\" onclick=\"alert(1)", "x")])
+@Test("Input refuses an attribute key that is not a valid name")
+func inputRejectsInvalidAttributeKey() {
+    // a key carrying a quote and a space is not an html attribute name, so it
+    // is unrepresentable at the `.custom` door (a precondition, not a silent
+    // drop) — the grammar is the testable surface.
+    #expect(!ElementAttribute.isValidAttributeName("\" onclick=\"alert(1)"))
+    #expect(!ElementAttribute.isValidAttributeName(""))
+    #expect(ElementAttribute.isValidAttributeName("data-x"))
+}
+
+@Test("Input escapes an arbitrary attribute value to prevent XSS")
+func inputEscapesAttributeValue() {
+    let view = Input(attributes: [("data-x", "\" onclick=\"alert(1)")])
     let html = view.markup.html
-    // the key should be escaped, preventing attribute injection
+    // the value is escaped, so onclick stays inside the attribute value
     #expect(html.contains("&quot;"))
-    // the key value is escaped, so onclick is inside an attribute value, not a new attribute
-    #expect(!html.contains("onclick=\"alert(1)"))
+    #expect(!html.contains("onclick=\"alert(1)\""))
 }
 
 @Test("Link renders with href")

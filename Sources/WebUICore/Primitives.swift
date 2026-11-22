@@ -113,18 +113,15 @@ public struct Button: View {
     }
 
     public func render(into buffer: inout HTMLBuffer) {
-        // reverse declaration order: the contribution slot prepends, and the
-        // emitted order stays `id`, `class`, `name`, `type`, then the valueless
+        // the emitted order is `id`, `class`, `name`, `type`, then the valueless
         // `disabled` — the order the concatenated attribute text produced.
-        buffer.beginElement("button")
-        if disabled { buffer.addAttribute("disabled") }
-        buffer.addAttributeValue("type", type.rawValue)
-        if let name { buffer.addAttributeValue("name", name) }
-        if let `class` { buffer.addAttributeValue("class", `class`.value) }
-        if let id { buffer.addAttributeValue("id", id) }
-        buffer.endOpenTag()
-        buffer.appendEscaped(label)
-        buffer.endElement()
+        var bag: [ElementAttribute] = []
+        if let id { bag.append(.id(id)) }
+        if let `class` { bag.append(.class(`class`)) }
+        if let name { bag.append(.name(name)) }
+        bag.append(.type(type.rawValue))
+        if disabled { bag.append(.flag(.disabled)) }
+        Element(.button, bag) { Text(label) }.render(into: &buffer)
     }
 }
 
@@ -191,24 +188,22 @@ public struct Input: View {
     }
 
     public func render(into buffer: inout HTMLBuffer) {
-        var attributeText = ""
-        if let id { attributeText += " id=\"\(htmlEscape(id))\"" }
-        if let name { attributeText += " name=\"\(htmlEscape(name))\"" }
-        if let type { attributeText += " type=\"\(type.rawValue)\"" }
-        if !placeholder.isEmpty { attributeText += " placeholder=\"\(htmlEscape(placeholder))\"" }
-        if !value.isEmpty { attributeText += " value=\"\(htmlEscape(value))\"" }
-        if disabled { attributeText += " disabled" }
-        if required { attributeText += " required" }
+        var bag: [ElementAttribute] = []
+        if let id { bag.append(.id(id)) }
+        if let name { bag.append(.name(name)) }
+        if let type { bag.append(.type(type.rawValue)) }
+        if !placeholder.isEmpty { bag.append(.placeholder(placeholder)) }
+        if !value.isEmpty { bag.append(.value(value)) }
+        if disabled { bag.append(.flag(.disabled)) }
+        if required { bag.append(.flag(.required)) }
         // a file input's picker filters by `accept` and `multiple` lets the
         // browser send several files under one field.
-        if !accept.isEmpty { attributeText += " accept=\"\(htmlEscape(accept))\"" }
-        if multiple { attributeText += " multiple" }
-        for (key, value) in attributes {
-            let safeKey = htmlEscape(key)
-            guard !safeKey.isEmpty else { continue }
-            attributeText += " \(safeKey)=\"\(htmlEscape(value))\""
-        }
-        buffer.voidElement("input", attributeText)
+        if !accept.isEmpty { bag.append(.accept(accept)) }
+        if multiple { bag.append(.flag(.multiple)) }
+        // the arbitrary pairs go through `.custom`, the audited door: a bad
+        // key traps instead of shipping, and a duplicate folds first-wins.
+        for (key, value) in attributes { bag.append(.custom(name: key, value: value)) }
+        VoidElement(.input, bag).render(into: &buffer)
     }
 }
 
@@ -554,16 +549,15 @@ public struct TextArea: View {
     }
 
     public func render(into buffer: inout HTMLBuffer) {
-        var attributeText = ""
-        if let id { attributeText += " id=\"\(htmlEscape(id))\"" }
-        if let name { attributeText += " name=\"\(htmlEscape(name))\"" }
-        attributeText += " rows=\"\(rows)\""
-        if !placeholder.isEmpty { attributeText += " placeholder=\"\(htmlEscape(placeholder))\"" }
-        if let `class` { attributeText += " class=\"\(htmlEscape(`class`.value))\"" }
-        buffer.beginElement("textarea", attributeText)
-        buffer.endOpenTag()
-        buffer.appendEscaped(value)
-        buffer.endElement()
+        // `id`, `name`, `rows`, `placeholder` (when non-empty), `class` — then
+        // the value as the element's text, never as a `.value` attribute.
+        var bag: [ElementAttribute] = []
+        if let id { bag.append(.id(id)) }
+        if let name { bag.append(.name(name)) }
+        bag.append(.rows(rows))
+        if !placeholder.isEmpty { bag.append(.placeholder(placeholder)) }
+        if let `class` { bag.append(.class(`class`)) }
+        Element(.textarea, bag) { Text(value) }.render(into: &buffer)
     }
 }
 public struct Select: View {
@@ -588,20 +582,18 @@ public struct Select: View {
     }
 
     public func render(into buffer: inout HTMLBuffer) {
-        var attributeText = ""
-        if let id { attributeText += " id=\"\(htmlEscape(id))\"" }
-        if let name { attributeText += " name=\"\(htmlEscape(name))\"" }
-        if let `class` { attributeText += " class=\"\(htmlEscape(`class`.value))\"" }
-        buffer.beginElement("select", attributeText)
-        buffer.endOpenTag()
-        for option in options {
-            let sel = option.value == selected ? " selected" : ""
-            buffer.beginElement("option", " value=\"\(htmlEscape(option.value))\"\(sel)")
-            buffer.endOpenTag()
-            buffer.appendEscaped(option.label)
-            buffer.endElement()
-        }
-        buffer.endElement()
+        var bag: [ElementAttribute] = []
+        if let id { bag.append(.id(id)) }
+        if let name { bag.append(.name(name)) }
+        if let `class` { bag.append(.class(`class`)) }
+        Element(.select, bag) {
+            for option in options {
+                let optionBag: [ElementAttribute] = option.value == selected
+                    ? [.value(option.value), .flag(.selected)]
+                    : [.value(option.value)]
+                Element(.option, optionBag) { Text(option.label) }
+            }
+        }.render(into: &buffer)
     }
 }
 
@@ -772,7 +764,7 @@ public struct Form<Content: View>: View {
         buffer.beginElement("form", attributeText)
         buffer.endOpenTag()
         if let token = csrfToken {
-            buffer.voidElement("input", " type=\"hidden\" name=\"_csrf\" value=\"\(htmlEscape(token))\"")
+            VoidElement(.input, [.type("hidden"), .name("_csrf"), .value(token)]).render(into: &buffer)
         }
         content.render(into: &buffer)
         buffer.endElement()

@@ -77,9 +77,13 @@ struct PrimitiveRenderTests {
 			== "<button id=\"go\" class=\"btn\" name=\"act\" type=\"button\" disabled>Go &amp; stop</button>")
 	}
 
-	@Test("input's custom attribute list skips an empty key and escapes both halves")
+	@Test("input's custom attribute list escapes its value; an empty key is unrepresentable")
 	func inputCustomAttributes() {
-		let input = Input(attributes: [("", "dropped"), ("data-q", "a\"b")])
+		// an empty key is not an html attribute name, so the `.custom` door
+		// refuses it (the old string path silently dropped it); the grammar is
+		// the testable surface.
+		#expect(!ElementAttribute.isValidAttributeName(""))
+		let input = Input(attributes: [("data-q", "a\"b")])
 		#expect(input.markup.html == "<input type=\"text\" data-q=\"a&quot;b\">")
 	}
 

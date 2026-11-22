@@ -37,6 +37,7 @@ public enum ElementAttribute: Sendable, Hashable {
 	case name(String)
 	case value(String)
 	case placeholder(String)
+	case accept(String)
 	case rows(Int)
 	case min(String)
 	case max(String)
@@ -112,6 +113,8 @@ extension ElementAttribute {
 			return Self.pair("value", v)
 		case .placeholder(let v):
 			return Self.pair("placeholder", v)
+		case .accept(let v):
+			return Self.pair("accept", v)
 		case .rows(let v):
 			return Self.pair("rows", String(v))
 		case .min(let v):
