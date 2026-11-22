@@ -10,7 +10,7 @@
 # forced it. `Tests/WebUITests/FrozenSurfaceTests.swift` fails when this
 # file and a fresh extraction diverge, naming every added and removed symbol.
 #
-# re-measured 2026-11-22: 5643 symbols across 11 modules.
+# re-measured 2026-11-22: 5687 symbols across 11 modules.
 
 ## WebUISharedCore
 
@@ -619,6 +619,44 @@ Element.id
 Element.init(_:class:id:content:)
 Element.render(into:)
 Element.tag
+ElementAttribute
+ElementAttribute.alt(_:)
+ElementAttribute.aria(_:)
+ElementAttribute.autocomplete(_:)
+ElementAttribute.class(_:)
+ElementAttribute.colspan(_:)
+ElementAttribute.custom(name:value:)
+ElementAttribute.data(name:value:)
+ElementAttribute.dir(_:)
+ElementAttribute.draggable(_:)
+ElementAttribute.flag(_:)
+ElementAttribute.for(_:)
+ElementAttribute.href(_:)
+ElementAttribute.id(_:)
+ElementAttribute.inputmode(_:)
+ElementAttribute.isValidAttributeName(_:)
+ElementAttribute.lang(_:)
+ElementAttribute.loading(_:)
+ElementAttribute.max(_:)
+ElementAttribute.maxlength(_:)
+ElementAttribute.min(_:)
+ElementAttribute.name(_:)
+ElementAttribute.placeholder(_:)
+ElementAttribute.rel(_:)
+ElementAttribute.role(_:)
+ElementAttribute.rows(_:)
+ElementAttribute.rowspan(_:)
+ElementAttribute.scope(_:)
+ElementAttribute.spellcheck(_:)
+ElementAttribute.src(_:)
+ElementAttribute.step(_:)
+ElementAttribute.style(_:_:)
+ElementAttribute.tabindex(_:)
+ElementAttribute.target(_:)
+ElementAttribute.title(_:)
+ElementAttribute.type(_:)
+ElementAttribute.value(_:)
+ElementAttribute.wire(_:)
 ElementBuilder
 ElementBuilder.buildArray(_:)
 ElementBuilder.buildBlock(_:)
@@ -2197,6 +2235,12 @@ TableEnhanceMode.filter
 TableEnhanceMode.init(rawValue:)
 TableEnhanceMode.sort
 TableEnhanceMode.sortAndFilter
+TableScope
+TableScope.col
+TableScope.colgroup
+TableScope.init(rawValue:)
+TableScope.row
+TableScope.rowgroup
 Tag
 Tag.a
 Tag.abbr

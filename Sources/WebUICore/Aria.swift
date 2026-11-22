@@ -143,7 +143,7 @@ public enum AriaOrientation: String, Sendable, CaseIterable {
 /// one typed aria attribute. `render()` produces the escaped
 /// ` key="value"` pair; `key`/`value` expose the pieces for callers that
 /// assemble their own attribute strings (the modifier path uses them).
-public enum Aria: Sendable, Equatable {
+public enum Aria: Sendable, Equatable, Hashable {
 	case label(String)
 	case labelledby(String)
 	case describedby(String)
