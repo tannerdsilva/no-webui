@@ -61,7 +61,21 @@ public struct StyledElementMacro: MemberMacro, ExtensionMacro {
         conformingTo protocols: [TypeSyntax],
         in context: some MacroExpansionContext
     ) throws -> [ExtensionDeclSyntax] {
-        [try ExtensionDeclSyntax("extension \(type.trimmed): StyledElement {}")]
+        // the member role refuses a void host tag or a void `@Part`; adding the
+        // conformance anyway would put a follow-on "does not conform" error
+        // beside the diagnostic that explains the real problem.
+        guard let structDecl = declaration.as(StructDeclSyntax.self),
+              let arguments = node.arguments?.as(LabeledExprListSyntax.self),
+              let tagArgument = arguments.first(where: { $0.label == nil }),
+              voidName(forTag: tagArgument.expression.trimmedDescription) == nil,
+              !scanStored(structDecl).contains(where: { stored in
+                  guard let part = stored.part else { return false }
+                  return voidName(forTag: part.tag) != nil
+              })
+        else {
+            return []
+        }
+        return [try ExtensionDeclSyntax("extension \(type.trimmed): StyledElement {}")]
     }
 
     public static func expansion(
@@ -118,6 +132,20 @@ public struct StyledElementMacro: MemberMacro, ExtensionMacro {
         let contentName = contentParam.name.text
         let stored = scanStored(structDecl)
         let parts = stored.filter { $0.part != nil }
+        // a void part would frame `<img>value</img>`; the html parser never
+        // closes a void element, so refuse it beside the host's own tag check.
+        for storedPart in parts {
+            guard let part = storedPart.part, let void = voidName(forTag: part.tag) else { continue }
+            context.diagnose(
+                Diagnostic(
+                    node: node,
+                    message: MacroExpansionErrorMessage(
+                        "@Part(\(part.tag)): \(void) is a void element and cannot carry a part value — use a non-void tag, or VoidElement at the render site"
+                    )
+                )
+            )
+            return []
+        }
         let axes = stored.filter { $0.isAxis }
         // a part is stored data too: the initializer offers it among the
         // payload, in declaration order, and `renderParts` renders it. a
@@ -396,10 +424,18 @@ public struct StyledElementMacro: MemberMacro, ExtensionMacro {
     /// and `Tag("img")` is an expression the compiler resolves later — both
     /// pass through, and the runtime precondition in `Element` is their guard.
     private static func voidName(in spec: Spec) -> String? {
-        guard spec.tag.hasPrefix(".") else {
+        voidName(forTag: spec.tag)
+    }
+
+    /// the void element a raw tag expression names, or nil.
+    ///
+    /// shared by the member role, the extension role and the `@Part` scan, so
+    /// every refusal reads the same set.
+    private static func voidName(forTag tag: String) -> String? {
+        guard tag.hasPrefix(".") else {
             return nil
         }
-        let name = String(spec.tag.dropFirst())
+        let name = String(tag.dropFirst())
         return voidNames.contains(name) ? name : nil
     }
 

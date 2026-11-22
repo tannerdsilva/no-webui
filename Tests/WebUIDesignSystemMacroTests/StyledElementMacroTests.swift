@@ -492,6 +492,9 @@ struct StyledElementMacroDiagnosticTests {
             ),
             "got \(messages)"
         )
+        // the extension role refuses too, so there is no follow-on
+        // "does not conform" error beside the diagnostic.
+        #expect(messages.count == 1, "got \(messages)")
     }
 
     /// only a leading-dot token is checked: a tag the compiler resolves later
@@ -627,6 +630,22 @@ struct PartMacroDiagnosticTests {
         )
         #expect(
             messages.contains("@Part can only be applied to a stored property"),
+            "got \(messages)"
+        )
+    }
+
+    @Test("@Part with a void tag is diagnosed")
+    func partVoidTagDiagnosed() {
+        let messages = emittedDiagnostics(
+            """
+            @StyledElement(.div)
+            struct Card<Content: View> {
+                @Part(.img) var icon: String = ""
+            }
+            """
+        )
+        #expect(
+            messages.contains("@Part(.img): img is a void element and cannot carry a part value — use a non-void tag, or VoidElement at the render site"),
             "got \(messages)"
         )
     }

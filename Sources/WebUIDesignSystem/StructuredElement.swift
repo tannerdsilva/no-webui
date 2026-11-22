@@ -163,6 +163,7 @@ extension StyledElement {
         guard let value, !value.isEmpty else {
             return
         }
+        precondition(!tag.isVoid, "void tag \(tag) cannot carry a part value")
         buffer.beginElement(tag.rawValue)
         if let name, !name.value.isEmpty {
             buffer.addAttributeValue("class", name.value)
@@ -182,6 +183,9 @@ extension StyledElement {
             content.render(into: &buffer)
             return
         }
+        // a dynamic `Tag("img")` bypasses the macro's compile-time refusal;
+        // trap here rather than emit `<img>…</img>`.
+        precondition(!tag.isVoid, "void tag \(tag) requires VoidElement; a StyledElement always carries content")
 
         var tokens = ClassTokens(Self.base)
         contribute(to: &tokens)
