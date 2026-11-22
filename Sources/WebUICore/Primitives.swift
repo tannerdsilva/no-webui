@@ -56,17 +56,10 @@ public struct Div<Content: View>: View {
     }
 
     public func render(into buffer: inout HTMLBuffer) {
-        // the element opens first, then its own attributes join the frame's
-        // contribution slot: `addAttributeValue` prepends, so the calls run in
-        // reverse declaration order to emit `id` before `class` — exactly the
-        // order the concatenated base string used to produce, with no string
-        // built per element.
-        buffer.beginElement("div")
-        if let `class` { buffer.addAttributeValue("class", `class`.value) }
-        if let id { buffer.addAttributeValue("id", id) }
-        buffer.endOpenTag()
-        content.render(into: &buffer)
-        buffer.endElement()
+        // the element layer builds the base bag in `id`, `class` order — the
+        // order the prepending contribution slot used to produce — and a
+        // modifier's contribution appends after that bag at `endOpenTag`.
+        Element(.div, class: `class`, id: id) { content }.render(into: &buffer)
     }
 }
 
@@ -86,12 +79,7 @@ public struct Span<Content: View>: View {
     }
 
     public func render(into buffer: inout HTMLBuffer) {
-        buffer.beginElement("span")
-        if let `class` { buffer.addAttributeValue("class", `class`.value) }
-        if let id { buffer.addAttributeValue("id", id) }
-        buffer.endOpenTag()
-        content.render(into: &buffer)
-        buffer.endElement()
+        Element(.span, class: `class`, id: id) { content }.render(into: &buffer)
     }
 }
 
