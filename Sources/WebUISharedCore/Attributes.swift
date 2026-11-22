@@ -91,6 +91,18 @@ package struct ParsedAttr {
 	var value: String
 	let hadValue: Bool
 	let sourceQuote: Character?
+
+	/// the package-level door `WebUICore` needs to build an attribute from the
+	/// typed vocabulary. the stored properties stay internal, so only this
+	/// module reads them; `mergeAttributes` and `serializeAttr` remain the
+	/// readers.
+	package init(key: String, keyLower: String, value: String, hadValue: Bool, sourceQuote: Character?) {
+		self.key = key
+		self.keyLower = keyLower
+		self.value = value
+		self.hadValue = hadValue
+		self.sourceQuote = sourceQuote
+	}
 }
 
 /// Scans an opening tag (without its terminating `>` / `/>`) into its tag

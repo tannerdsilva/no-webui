@@ -174,20 +174,17 @@ extension ElementAttribute {
 		}
 	}
 
-	/// one quoted pair, escaped at this door, then parsed back through the
-	/// shared scanner.
+	/// one quoted pair, escaped at this door.
 	///
-	/// `ParsedAttr`'s memberwise initializer is internal to `WebUISharedCore`,
-	/// so `parseAttributeString` is the package-level door that builds one.
-	/// the scanner derives `keyLower` and the `"` source quote exactly as a
-	/// direct initializer would; the value is escaped before the parse, so it
-	/// is handed on verbatim and never double-escaped.
+	/// `ParsedAttr`'s initializer is package-level, so the typed vocabulary
+	/// builds the shared model directly — no string round-trip, and the same
+	/// `serializeAttr` that the buffer and the string renderers use.
 	private static func pair(_ key: String, _ value: String) -> [ParsedAttr] {
-		parseAttributeString(" \(key)=\"\(htmlEscape(value))\"")
+		[ParsedAttr(key: key, keyLower: key.lowercased(), value: htmlEscape(value), hadValue: true, sourceQuote: "\"")]
 	}
 
 	/// a presence attribute: bare, no `=`, no value.
 	private static func bare(_ key: String) -> [ParsedAttr] {
-		parseAttributeString(" \(key)")
+		[ParsedAttr(key: key, keyLower: key.lowercased(), value: "", hadValue: false, sourceQuote: nil)]
 	}
 }
