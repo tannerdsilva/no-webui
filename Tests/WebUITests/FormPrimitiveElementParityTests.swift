@@ -172,4 +172,10 @@ struct FormPrimitiveElementParityTests {
 			"got: \(html)"
 		)
 	}
+
+	@Test("input omits the type attribute when type is nil")
+	func inputNoType() {
+		let html = markup(Input(type: nil))
+		#expect(html == "<input>", "got: \(html)")
+	}
 }
