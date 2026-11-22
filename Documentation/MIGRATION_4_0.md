@@ -78,13 +78,13 @@ off the typed path. the mapping is the worked example for the six steps:
 | `El("table", [("class", "ins-table")], …)` | `Element(.table, class: "ins-table") { … }` |
 | `El("h3", [("style", "margin:0 0 12px")], …)` | `Element(.h3, [.style(.custom("margin"), "0 0 12px")]) { … }` → `style="margin: 0 0 12px;"` (declared delta) |
 | `El("img", …)` | `VoidElement(.img, […])` |
-| `FieldLabel`: `Element(.label, class: cls) { content }` | unchanged |
-| `FormLabel`: `Element(.label, [.for(target)]) { content }` | unchanged |
-| `ArcDisclosure`: `Element(.details, [.flag(.open)]) { Element(.summary, [.class(…)]) { … } … }` | unchanged |
-| `ArcButton`: `Element(.button, [.type(…), .class(…), .wire(…)]) { content }` | unchanged |
-| `ArcSwitch`: `Element(.label, class: .switch) { Element(.span, class: .track) {}; Element(.span, class: .knob) {}; VoidElement(.input, […]) }` | unchanged |
-| `PanelNavRow`: `Element(.a, [.href(href), .class(…), .wire(…)]) { Element(.span, …) { … } }` | unchanged |
-| `ArcRing` | no change — svg stays on `WebUIIconCustom` / `TrustedMarkup(.icon)` (D1) |
+| `FieldLabel`: `beginElement("label")` + class | `Element(.label, class: cls) { content }` |
+| `FormLabel`: `beginElement("label")` + `for` | `Element(.label, [.for(target)]) { content }` |
+| `ArcDisclosure`: `beginElement("details")` + `open`, then `beginElement("summary")` | `Element(.details, [.flag(.open)]) { Element(.summary, [.class(…)]) { … } … }` |
+| `ArcButton`: `beginElement("button")` + type/class/wire | `Element(.button, [.type(…), .class(…), .wire(…)]) { content }` |
+| `ArcSwitch`: `beginElement("label")` + two spans + `voidElement("input")` | `Element(.label, class: .switch) { Element(.span, class: .track) {}; Element(.span, class: .knob) {}; VoidElement(.input, […]) }` |
+| `PanelNavRow`: `beginElement("a")` + href/class/wire | `Element(.a, [.href(href), .class(…), .wire(…)]) { Element(.span, …) { … } }` |
+| `ArcRing`: `WebUIIconCustom` / `TrustedMarkup(.icon)` | unchanged — svg stays on the icon/trusted path (D1) |
 
 the local `El` is deleted after the mapping: it escaped values but not keys,
 and `ElementAttribute` closes that hole — the one caller-supplied key
