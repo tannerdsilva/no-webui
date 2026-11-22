@@ -613,14 +613,13 @@ public struct WebUIBadge: View {    @available(*, deprecated, renamed: "Tone")
         var classes = "badge \(Self.classFor(tone)) \(Self.classFor(size))"
         if dot { classes += " badge--dot" }
 
-        let attributeText = " class=\"\(classes)\""
-        buffer.beginElement("span", attributeText)
-        buffer.endOpenTag()
-        if dot {
-            buffer.append("<span class=\"badge__dot\"></span> ")
-        }
-        buffer.append("\(htmlEscape(text))")
-        buffer.endElement()
+        Element(.span, [.class(ClassName(classes))]) {
+            if dot {
+                Element(.span, [.class("badge__dot")]) { EmptyView() }
+                Text(" ")
+            }
+            Text(text)
+        }.render(into: &buffer)
     }
 }
 
@@ -1732,37 +1731,47 @@ public struct WebUIStat: View {
     }
 
     public func render(into buffer: inout HTMLBuffer) {
-        let attributeText = " class=\"\(Self.classFor(size))\""
-        buffer.beginElement("div", attributeText)
-        buffer.endOpenTag()
-        buffer.append("<span class=\"stat__label\">\(htmlEscape(label))</span>")
-        buffer.append("<span class=\"stat__value\">\(htmlEscape(value))</span>")
-        if let trend, let trendDirection {
-            // the shared Trend offers `flat`, which `WebUIStat` never did: it
-            // forwards the component's own class pattern and a neutral rule glyph.
-            let arrowPath: String
-            let trendClass: String
+        // the trend arrow is a raw svg fragment; the builder body carries only
+        // views, so the path and class are decided before the element tree.
+        // the shared Trend offers `flat`, which `WebUIStat` never did: it
+        // forwards the component's own class pattern and a neutral rule glyph.
+        let trendArrow: (svg: String, className: String)?
+        if let trendDirection {
+            let path: String
+            let className: String
             switch trendDirection {
-                case .up: arrowPath = "M2 6.5L5 3.5l3 3"; trendClass = "stat__trend--up"
-                case .down: arrowPath = "M2 3.5L5 6.5l3-3"; trendClass = "stat__trend--down"
-                case .flat: arrowPath = "M2 5h6"; trendClass = "stat__trend--flat"
+                case .up: path = "M2 6.5L5 3.5l3 3"; className = "stat__trend--up"
+                case .down: path = "M2 3.5L5 6.5l3-3"; className = "stat__trend--down"
+                case .flat: path = "M2 5h6"; className = "stat__trend--flat"
             }
-            let arrow = "<svg class=\"stat__trend-arrow\" viewBox=\"0 0 10 10\" width=\"10\" height=\"10\" fill=\"none\"" + Aria.hidden(.yes).render() + "><path d=\"\(arrowPath)\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"butt\" stroke-linejoin=\"miter\"/></svg>"
-            buffer.append("<span class=\"stat__row\">")
-            buffer.append("<span class=\"stat__trend \(trendClass)\">\(arrow)\(htmlEscape(trend))</span>")
-            if let compare {
-                buffer.append("<span class=\"stat__compare\">\(htmlEscape(compare))</span>")
+            let svg = "<svg class=\"stat__trend-arrow\" viewBox=\"0 0 10 10\" width=\"10\" height=\"10\" fill=\"none\"" + Aria.hidden(.yes).render() + "><path d=\"\(path)\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"butt\" stroke-linejoin=\"miter\"/></svg>"
+            trendArrow = (svg, className)
+        } else {
+            trendArrow = nil
+        }
+
+        Element(.div, [.class(ClassName(Self.classFor(size)))]) {
+            Element(.span, [.class("stat__label")]) { Text(label) }
+            Element(.span, [.class("stat__value")]) { Text(value) }
+            if let trend, let trendArrow {
+                Element(.span, [.class("stat__row")]) {
+                    Element(.span, [.class(ClassName("stat__trend \(trendArrow.className)"))]) {
+                        TrustedMarkup(trendArrow.svg, from: .icon)
+                        Text(trend)
+                    }
+                    if let compare {
+                        Element(.span, [.class("stat__compare")]) { Text(compare) }
+                    }
+                }
+            } else if let compare {
+                Element(.span, [.class("stat__compare")]) { Text(compare) }
             }
-            buffer.append("</span>")
-        } else if let compare {
-            buffer.append("<span class=\"stat__compare\">\(htmlEscape(compare))</span>")
-        }
-        if let spark, spark.count >= 2 {
-            buffer.append("<span class=\"stat__spark\">")
-            buffer.append(sparklineSVG(spark))
-            buffer.append("</span>")
-        }
-        buffer.endElement()
+            if let spark, spark.count >= 2 {
+                Element(.span, [.class("stat__spark")]) {
+                    TrustedMarkup(sparklineSVG(spark), from: .icon)
+                }
+            }
+        }.render(into: &buffer)
     }
 
     /// A 100×32 viewBox sparkline: the series as a polyline, with a soft
