@@ -317,24 +317,39 @@ public struct Link: View {
     }
 
     public func render(into buffer: inout HTMLBuffer) {
+        // a rejected href still renders the text alone, never an empty `<a>`;
+        // `.href` sanitizes the already-sanitized value again (idempotent) and
+        // escapes it at its own door.
         guard let safeHref = sanitizeURL(href) else {
-            buffer.appendEscaped(text)
+            Text(text).render(into: &buffer)
             return
         }
-        var attributeText = " href=\"\(htmlEscape(safeHref))\""
-        if let `class` { attributeText += " class=\"\(htmlEscape(`class`.value))\"" }
-        if let target { attributeText += " target=\"\(target.rawValue)\"" }
-        if let rel { attributeText += " rel=\"\(rel.htmlValue)\"" }
-        buffer.beginElement("a", attributeText)
-        buffer.endOpenTag()
-        buffer.appendEscaped(text)
-        buffer.endElement()
+        var bag: [ElementAttribute] = [.href(safeHref)]
+        if let `class` { bag.append(.class(`class`)) }
+        if let target { bag.append(.target(target.rawValue)) }
+        if let rel { bag.append(.rel(rel.htmlValue)) }
+        Element(.a, bag) { Text(text) }.render(into: &buffer)
     }
 }
 
 // MARK: - Heading Level
 public enum HeadingLevel: Int, Sendable {
     case h1 = 1, h2 = 2, h3 = 3, h4 = 4, h5 = 5, h6 = 6
+}
+
+/// the tag a heading level frames. private on purpose: the public surface
+/// gains no `HeadingLevel.tag` property for a render detail.
+private extension HeadingLevel {
+    var elementTag: Tag {
+        switch self {
+        case .h1: return .h1
+        case .h2: return .h2
+        case .h3: return .h3
+        case .h4: return .h4
+        case .h5: return .h5
+        case .h6: return .h6
+        }
+    }
 }
 
 // MARK: - Header Elements
@@ -350,13 +365,9 @@ public struct Heading: View {
     }
 
     public func render(into buffer: inout HTMLBuffer) {
-        let lvl = level.rawValue
-        var attributeText = ""
-        if let `class` { attributeText += " class=\"\(htmlEscape(`class`.value))\"" }
-        buffer.beginElement("h\(lvl)", attributeText)
-        buffer.endOpenTag()
-        buffer.appendEscaped(text)
-        buffer.endElement()
+        // the element layer builds the same `class`-only base bag, then `Text`
+        // escapes the content at its own door.
+        Element(level.elementTag, class: `class`) { Text(text) }.render(into: &buffer)
     }
 }
 public struct Paragraph: View {
@@ -369,12 +380,7 @@ public struct Paragraph: View {
     }
 
     public func render(into buffer: inout HTMLBuffer) {
-        var attributeText = ""
-        if let `class` { attributeText += " class=\"\(htmlEscape(`class`.value))\"" }
-        buffer.beginElement("p", attributeText)
-        buffer.endOpenTag()
-        buffer.appendEscaped(text)
-        buffer.endElement()
+        Element(.p, class: `class`) { Text(text) }.render(into: &buffer)
     }
 }
 
@@ -516,13 +522,11 @@ public struct Label: View {
     }
 
     public func render(into buffer: inout HTMLBuffer) {
-        var attributeText = ""
-        if let forVal = `for` { attributeText += " for=\"\(htmlEscape(forVal))\"" }
-        if let `class` { attributeText += " class=\"\(htmlEscape(`class`.value))\"" }
-        buffer.beginElement("label", attributeText)
-        buffer.endOpenTag()
-        buffer.appendEscaped(text)
-        buffer.endElement()
+        // `for` then `class` — the emitted order, each conditional.
+        var bag: [ElementAttribute] = []
+        if let forVal = `for` { bag.append(.for(forVal)) }
+        if let `class` { bag.append(.class(`class`)) }
+        Element(.label, bag) { Text(text) }.render(into: &buffer)
     }
 }
 public struct TextArea: View {
