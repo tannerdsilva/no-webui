@@ -2246,14 +2246,12 @@ public struct WebUIDescriptionList: View {
     }
 
     public func render(into buffer: inout HTMLBuffer) {
-        let attributeText = " class=\"list--desc\""
-        buffer.beginElement("dl", attributeText)
-        buffer.endOpenTag()
-        for item in items {
-            buffer.append("<dt>\(htmlEscape(item.term))</dt>")
-            buffer.append("<dd>\(htmlEscape(item.detail))</dd>")
-        }
-        buffer.endElement()
+        Element(.dl, [.class("list--desc")]) {
+            for item in items {
+                Element(.dt) { Text(item.term) }
+                Element(.dd) { Text(item.detail) }
+            }
+        }.render(into: &buffer)
     }
 }
 
