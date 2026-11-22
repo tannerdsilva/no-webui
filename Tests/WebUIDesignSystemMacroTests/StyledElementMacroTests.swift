@@ -351,6 +351,18 @@ struct StyledElementMacroExpansionTests {
             }
             """
         )
+
+        // element-free stays legal: the void-tag refusal names a token, and
+        // `nil` names none.
+        #expect(
+            emittedDiagnostics(
+                """
+                @StyledElement(nil)
+                struct PlainStack<Content: View> {
+                }
+                """
+            ).isEmpty
+        )
     }
 
     /// with no `class:` argument the base class is derived from the type name,
@@ -460,6 +472,41 @@ struct StyledElementMacroDiagnosticTests {
             messages.contains("@StyledElement requires a tag: `@StyledElement(.div, class: .setRow)`"),
             "got \(messages)"
         )
+    }
+
+    /// a void element has no closing tag and no children, so a component whose
+    /// tag is one is refused at the declaration — the message names the tag and
+    /// both legal spellings.
+    @Test("a void tag is diagnosed")
+    func voidTagDiagnosed() {
+        let messages = emittedDiagnostics(
+            """
+            @StyledElement(.img, class: .probe)
+            struct Probe<Content: View> {
+            }
+            """
+        )
+        #expect(
+            messages.contains(
+                "@StyledElement(.img): Probe is a void element and cannot carry content — use VoidElement(.img) at the render site, or @StyledElement(nil) for an element-free component"
+            ),
+            "got \(messages)"
+        )
+    }
+
+    /// only a leading-dot token is checked: a tag the compiler resolves later
+    /// (`Tag("img")`) is not decidable here, so it passes through to the
+    /// runtime precondition in `Element` / `VoidElement`.
+    @Test("a dynamic tag expression is not diagnosed")
+    func dynamicTagNotDiagnosed() {
+        let messages = emittedDiagnostics(
+            """
+            @StyledElement(Tag("img"), class: .probe)
+            struct Probe<Content: View> {
+            }
+            """
+        )
+        #expect(messages.isEmpty, "got \(messages)")
     }
 }
 

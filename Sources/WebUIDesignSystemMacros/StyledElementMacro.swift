@@ -97,6 +97,23 @@ public struct StyledElementMacro: MemberMacro, ExtensionMacro {
             return []
         }
 
+        // a void element has no closing tag and no children, so a component
+        // whose tag is one cannot carry content. refuse it at the declaration
+        // rather than emit a renderer that would nest children inside an
+        // element the html parser never closes. `@StyledElement(nil)` stays
+        // legal: it frames no element at all.
+        guard voidName(in: spec) == nil else {
+            context.diagnose(
+                Diagnostic(
+                    node: node,
+                    message: MacroExpansionErrorMessage(
+                        "@StyledElement(\(spec.tag)): \(structDecl.name.text) is a void element and cannot carry content — use VoidElement(\(spec.tag)) at the render site, or @StyledElement(nil) for an element-free component"
+                    )
+                )
+            )
+            return []
+        }
+
         let access = accessPrefix(structDecl)
         let contentName = contentParam.name.text
         let stored = scanStored(structDecl)
@@ -360,6 +377,30 @@ public struct StyledElementMacro: MemberMacro, ExtensionMacro {
             .expression.trimmedDescription
 
         return Spec(tag: tagArgument.expression.trimmedDescription, base: base)
+    }
+
+    /// the nine void elements, by their token spelling.
+    ///
+    /// `WebUICore.Tag.voidNames` is the source of truth, but this target cannot
+    /// see it: the macro is swift-syntax only and the tag vocabulary lives in
+    /// WebUICore. the set is repeated here, so it must move with that one — the
+    /// runtime `Tag.isVoid` stays the authority at render time.
+    private static let voidNames: Set<String> = [
+        "area", "br", "col", "hr", "img", "input", "source", "track", "wbr",
+    ]
+
+    /// the void element a `@StyledElement(.img)` names, or nil.
+    ///
+    /// only a leading-dot token is checked, because only that spelling is a
+    /// static token this macro can name. `nil` is the element-free component,
+    /// and `Tag("img")` is an expression the compiler resolves later — both
+    /// pass through, and the runtime precondition in `Element` is their guard.
+    private static func voidName(in spec: Spec) -> String? {
+        guard spec.tag.hasPrefix(".") else {
+            return nil
+        }
+        let name = String(spec.tag.dropFirst())
+        return voidNames.contains(name) ? name : nil
     }
 
     private static func accessPrefix(_ structDecl: StructDeclSyntax) -> String {
