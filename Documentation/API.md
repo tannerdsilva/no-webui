@@ -14,17 +14,20 @@
 | `ModifiedView<Content: View, M: ViewModifier>` | `View` | type-preserving wrapper returned by every modifier |
 | `EmptyView` | `View` | renders nothing |
 
-the buffer is a real consumer surface now: `HTMLBuffer` is a `public` type
-with **13 public members** — `init(capacity:)`, `append`, `appendEscaped`,
-`appendBytes`, `beginElement`, `endOpenTag`, `endElement`, `voidElement`,
-`addAttribute`, `addAttributeValue`, `byteCount`, `hasPendingAttributes`,
-`bytes` — and the modifier plumbing (`mark`, `takePendingAttributes`,
-`wrapSpan`, `settlePendingAttributes`, `finish`) stays `package`. migrating a
-1.x conformer: implement `render(into:)`. a 1.x view that implemented only
-`render() -> String` does **not** compile against the 2.0 protocol — there is
-no default for the requirement (a kept `render()` would be silently bypassed
-through `any View`). see `Documentation/MIGRATION_2_0.md` (wave 2) for the
-flip and the shim.
+`HTMLBuffer` is the **low-level** render buffer: a `public` type with **13
+public members** — `init(capacity:)`, `append`, `appendEscaped`, `appendBytes`,
+`beginElement`, `endOpenTag`, `endElement`, `voidElement`, `addAttribute`,
+`addAttributeValue`, `byteCount`, `hasPendingAttributes`, `bytes` — and the
+modifier plumbing (`mark`, `takePendingAttributes`, `wrapSpan`,
+`settlePendingAttributes`, `finish`) stays `package`. it is the sink a custom
+view writes into from `render(into:)`, not the way a page is composed: the
+typed element layer (`Element`/`VoidElement`, see **Element authoring** below)
+is the authoring path, and the primitives and design-system components render
+through it. migrating a 1.x conformer: implement `render(into:)`. a 1.x view
+that implemented only `render() -> String` does **not** compile against the 2.0
+protocol — there is no default for the requirement (a kept `render()` would be
+silently bypassed through `any View`). see `Documentation/MIGRATION_2_0.md`
+(wave 2) for the flip and the shim.
 
 ### ViewBuilder / ElementBuilder
 
@@ -46,6 +49,7 @@ tuple. `Documentation/DESIGN_NOTES.md` records the measurement behind the split.
 |---|---|---|
 | `Text(_ content: String)` | escaped | plain text, html-escaped |
 | `Raw(_ content: String)` | unescaped | escape hatch — content goes through verbatim |
+| `Element<Content>` / `VoidElement` | `_ tag: Tag, class:id:content:` or `_ tag: Tag, _ attributes: [ElementAttribute]` | the typed element layer — see **Element authoring** below; `VoidElement` is the nine void tags, no closing tag, no children |
 | `Div` / `Span` | `id:class:content:` | generic containers |
 | `Button(_ label:, id:class:type:disabled:name:)` | escaped label | `ButtonType` = `.submit/.button/.reset` |
 | `Input(id:name:placeholder:type:value:disabled:required:attributes:)` | escaped | `InputType` — 22 html input types |
@@ -61,6 +65,161 @@ tuple. `Documentation/DESIGN_NOTES.md` records the measurement behind the split.
 every attribute parameter (`id`, `class`, `name`, `for`, `data-status`,
 `Form.method`, …) is html-escaped before emission. url-valued parameters
 (`Link.href`, `Image.src`, `Form.action`) pass through `sanitizeURL` first.
+
+### Element authoring
+
+`Element` and `VoidElement` are the general authoring path for an html element
+no primitive or component covers. both take a `Tag` and a typed
+`[ElementAttribute]` bag, and both render through the one attribute serializer
+(`ARCHITECTURE.md`, "Element and the one attribute serializer"). a page composes
+them directly; `HTMLBuffer` is the lower-level sink a custom view writes into.
+
+#### `Tag` — an open, validated vocabulary
+
+| door | example | rule |
+|---|---|---|
+| static token | `Tag.td`, `Tag.details`, `Tag.summary` | one per element in the 97-token catalog; leading-dot inference works at a call site (`Element(.td)`) |
+| validated name | `Tag("details")` | the name must be a catalog token or a well-formed custom-element name; an invalid name traps (`precondition`) instead of returning nil |
+| custom element | `Tag.custom("my-widget")` | the audited door: a hyphen, a lowercase first scalar, only `a-z`, `0-9`, `-`, `.`, `_`, never ending on `-`, `.`, `_` |
+| protocol door | `Tag(rawValue: "div")` | delegates to `Tag("div")`; an invalid raw value traps |
+
+`Tag.all` is the catalog (97 tokens, sorted), `Tag.contentElements` the same
+names as a `Set<String>`, and `Tag.voidNames` the nine void names
+(`area br col hr img input source track wbr`). `Tag.isVoid` answers whether a
+tag has no closing tag and no children.
+
+the 97 tokens:
+
+```
+address article aside footer header hgroup main nav section
+blockquote dd div dl dt figcaption figure hr li menu ol p pre search ul
+a abbr b bdi bdo br cite code data dfn em i kbd mark q rp rt ruby s samp
+small span strong sub sup time u var wbr
+del ins
+area audio canvas img map picture source track video
+caption col colgroup table tbody td tfoot th thead tr
+button datalist fieldset form input label legend meter optgroup option
+output progress select textarea
+details dialog summary
+h1 h2 h3 h4 h5 h6
+```
+
+excluded on purpose: document-level tags (`html`, `head`, `body`, `title`,
+`meta`, `link`, `base`, `script`, `style`, `noscript`) belong to
+`HTMLDocument`; scripting/embedding tags (`iframe`, `object`, `embed`, `param`,
+`template`, `slot`) need `TrustedMarkup`; `svg` is a different namespace and
+stays on the icon/trusted path.
+
+#### `ElementAttribute` — the typed attribute bag
+
+37 cases, closed except for one audited door:
+
+| group | cases |
+|---|---|
+| identity | `.id(String)`, `.class(ClassName)`, `.style(CSSProperty, String)`, `.title(String)` |
+| links and media | `.href(String)`, `.src(String)`, `.alt(String)`, `.rel(String)`, `.target(String)`, `.loading(String)` |
+| form and label | `.type(String)`, `.name(String)`, `.value(String)`, `.placeholder(String)`, `.accept(String)`, `.rows(Int)`, `.min(String)`, `.max(String)`, `.step(String)`, `.maxlength(Int)`, `.inputmode(String)`, `.autocomplete(String)`, `.spellcheck(Bool)`, `.tabindex(Int)`, `.draggable(Bool)`, `.for(String)` |
+| table | `.colspan(Int)`, `.rowspan(Int)`, `.scope(TableScope)` |
+| aria and language | `.role(AriaRole)`, `.aria([Aria])`, `.lang(String)`, `.dir(Directionality)` |
+| presence | `.flag(PresenceAttribute)` — emitted bare, no `=` |
+| data and wiring | `.data(name: String, value: String)`, `.wire(Wire)` |
+| audited door | `.custom(name: String, value: String)` |
+
+the rules the cases share:
+
+- `.style` emits the canonical `prop: value;` — `.style(.margin, "0 0 12px")`
+  emits `style="margin: 0 0 12px;"`, not the hand-written `margin:0 0 12px`.
+- `.href`/`.src` pass `sanitizeURL` first and are escaped after; a rejected url
+  contributes **no attribute at all** (an empty `href` would navigate to the
+  current page, a different intent).
+- `.flag` emits the bare name: `.flag(.open)` → `open`, never `open=""`.
+- `.aria([Aria])` expands to its `aria-*` attributes; `.wire(Wire)` expands to
+  `data-component-id` + `data-event`.
+- `.data(name:value:)` composes its own `data-` prefix, so a data payload does
+  not need `.custom`.
+- `.custom(name:value:)` is the one door outside the vocabulary. its name must
+  match `[a-zA-Z_:][-a-zA-Z0-9_:.]*` (an invalid name traps) and is escaped
+  too; the value escapes at the same door. use it only for an attribute the
+  vocabulary does not name — its call sites are counted as the audited census.
+
+#### `Element` and `VoidElement`
+
+```swift
+public struct Element<Content: View>: View {
+    public let tag: Tag
+    public let attributes: [ElementAttribute]
+    public let content: Content
+
+    public init(_ tag: Tag, class: ClassName? = nil, id: String? = nil,
+                @ElementBuilder content: () -> Content)
+    public init(_ tag: Tag, _ attributes: [ElementAttribute],
+                @ElementBuilder content: () -> Content)
+}
+
+public struct VoidElement: View {
+    public let tag: Tag
+    public let attributes: [ElementAttribute]
+
+    public init(_ tag: Tag, _ attributes: [ElementAttribute] = [])
+}
+```
+
+- `Element` refuses a void tag and `VoidElement` refuses a content tag; both are
+  preconditions, so the two shapes cannot be confused silently.
+- the convenience door (`class:`/`id:`) builds the bag in the pre-4.0 byte
+  order — `id` first, then `class` — so every existing call site keeps its
+  bytes. the parameter list reads `class:` then `id:`; the bag is `id` then
+  `class`.
+- the bag door emits in the caller's order.
+- attribute order: the base bag order, then modifier contributions appended.
+  `class`/`style` merge into their first occurrence; a duplicate
+  non-class/style key inside the bag keeps its first value. a modifier's
+  non-class/style key replaces the base value in place (the newer intent wins);
+  a key the base bag does not have appends after it.
+- every value is escaped at `parsed()`; `serializeAttr` re-emits it verbatim
+  with one leading space. one serializer serves the typed bag, the primitives
+  and the buffer's modifier contributions.
+- children take `@ElementBuilder`, so a `for` loop's `[any View]` sits beside
+  typed siblings (`ErasedViews`).
+
+```swift
+// a table cell with a span
+Element(.td, [.colspan(5)]) { Text("x") }
+// <td colspan="5">x</td>
+
+// a disclosure
+Element(.details, [.flag(.open)]) {
+    Element(.summary) { Text("s") }
+}
+// <details open><summary>s</summary></details>
+
+// a void element: no closing tag, no children
+VoidElement(.img, [.src("/a.png"), .alt("a")])
+// <img src="/a.png" alt="a">
+
+// a label bound to a control
+Element(.label, [.for("x")]) { Text("Name") }
+// <label for="x">Name</label>
+
+// a link wrapping a span
+Element(.a, [.href("/x"), .class("y")]) {
+    Element(.span) { Text("x") }
+}
+// <a href="/x" class="y"><span>x</span></a>
+
+// a button with builder content and routing
+Element(.button, [.type("button"), .wire(Wire(ComponentID("save"), on: .click))]) {
+    Text("Save")
+}
+// <button type="button" data-component-id="save" data-event="click">Save</button>
+
+// the audited door
+Element(.div, [.custom(name: "data-x", value: "1")]) { Text("x") }
+// <div data-x="1">x</div>
+```
+
+`Link` keeps its unsafe-href fallback: a rejected href renders the text alone,
+never an `<a>` with no href.
 
 ### Forms
 

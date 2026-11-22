@@ -163,6 +163,73 @@ the requirement.)
 `WebUIDocument` assembles the full HTML document with the design-system CSS
 and JS runtime embedded, an auto-generated CSP + nonce, and the theme.
 
+## The element layer (4.0): typed elements beyond the primitives
+
+When a region needs an html element no primitive or component covers, compose
+`Element` (a content element with children) or `VoidElement` (one of the nine
+void tags) — never a raw `<tag>` string:
+
+```swift
+// a table cell with a span
+Element(.td, [.colspan(5)]) { Text("x") }
+
+// a disclosure
+Element(.details, [.flag(.open)]) {
+    Element(.summary) { Text("s") }
+}
+
+// a void element — no closing tag, no children
+VoidElement(.img, [.src("/a.png"), .alt("a")])
+
+// a label bound to a control
+Element(.label, [.for("x")]) { Text("Name") }
+
+// a link wrapping a span
+Element(.a, [.href("/x"), .class("y")]) {
+    Element(.span) { Text("x") }
+}
+
+// a button with builder content and routing
+Element(.button, [.type("button"), .wire(Wire(ComponentID("save"), on: .click))]) {
+    Text("Save")
+}
+```
+
+- **`Tag`** — `Tag.td`, `Tag.details`, … are static tokens (97 of them, one per
+  html content element the framework frames); `Tag("details")` validates the name
+  and traps on an invalid one; `Tag.custom("my-widget")` is the audited door
+  for a custom element name. leading-dot inference works at the call site
+  (`Element(.td)`). document-level tags (`html`, `head`, `body`, …),
+  `iframe`/`object`/`embed`/`param`/`template`/`slot`, and `svg` stay out —
+  `HTMLDocument`, `TrustedMarkup`, and the icon path own them.
+- **`ElementAttribute`** — the closed, typed bag (37 cases): `.colspan(5)`,
+  `.rowspan(2)`, `.scope(.col)`, `.flag(.open)`, `.href`, `.src`, `.alt`,
+  `.for`, `.style(.margin, "0")`, `.aria([.label("Close")])`, `.wire(wire)`,
+  `.data(name:value:)`, …. every value is escaped at one door; a rejected
+  `href`/`src` contributes no attribute at all.
+- **`.custom(name:value:)` is the one audited door** — for an attribute the
+  vocabulary does not name:
+
+  ```swift
+  Element(.div, [.custom(name: "data-x", value: "1")]) { Text("x") }
+  ```
+
+  the name must match `[a-zA-Z_:][-a-zA-Z0-9_:.]*` (an invalid name traps) and
+  is escaped too. prefer `.data(name:value:)` for a data attribute — it
+  composes the `data-` prefix itself.
+- **attribute order** — the convenience door (`class:`/`id:`) builds `id` then
+  `class`, keeping the pre-4.0 bytes; the bag door keeps your order; modifiers
+  append after the base bag. duplicate `class` names append (deduped) and
+  duplicate `style` declarations append; any other duplicate key keeps its
+  first value. `.style` canonicalizes to `prop: value;` — `margin: 0;`, not
+  `margin:0`.
+- **`Element` refuses a void tag** (and `VoidElement` refuses a content tag):
+  that is a precondition, not a compile error, so use `VoidElement(.img, …)`
+  for `img`/`input`/`br`/`hr`/`area`/`col`/`source`/`track`/`wbr`.
+
+`Link` keeps its unsafe-href fallback: a rejected href renders the text alone,
+never an `<a>` with no href.
+
 ## Client mode (run the same UI in wasm)
 
 The same `View`/`ViewModifier` core can run **inside the browser** — the
@@ -373,6 +440,9 @@ Serve the page and check it in a browser before shipping:
 
 - Build the UI in Swift — never raw markup, `class="…"` literals, or inline
   `style=` in your host.
+- If no primitive or component expresses an element, use `Element`/`VoidElement`
+  with a typed `ElementAttribute` bag (see *The element layer* above) — `.custom`
+  is the audited door, not a general escape hatch.
 - **Token-only values** — use `SpaceToken`/`ColorToken`/CSS vars, never raw px/hex.
 - Prefer an existing component; add a Swift component before reaching for markup.
 

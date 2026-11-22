@@ -51,7 +51,8 @@ left the tree. the list is generated, not hand-maintained: intentionally
 moving the surface means regenerating it (`FROZEN_SURFACE_EMIT=1 swift test
 --filter FrozenSurfaceTests` rewrites the file in place) and committing the
 regeneration in the same commit as the api change that forced it, justified
-there. re-measured 2026-10-27: 5040 symbols across 11 modules.
+there. re-measured 2026-11-21: **5,693 symbols** across 11 modules — 5,567 at
+`3.2.0`, plus 128 added and 2 removed for the element layer (net +126).
 compiler-synthesized members are excluded — a synthesized `==` is generated,
 not a declared contract, and including it would make the list churn on every
 equatable addition.
@@ -103,6 +104,12 @@ the frozen surface is:
   `TextArea`, `Image`, `Form`, `Label`, `Heading`, `Link`, `Paragraph`,
   `Section`, `Navigation`, `Header`, `Main`, `Footer`, `UnorderedList`,
   `OrderedList`, `ForEach`, `Spacer`, `EmptyView`, `ZStack`.
+- the element layer: `Tag` (the struct, its 97 static tokens, `all`,
+  `voidNames`, `contentElements`, `isVoid`, `isValidElementName`,
+  `isCustomElementName`, `custom(_:)`), `ElementAttribute` (37 cases and
+  `isValidAttributeName`), `TableScope`, `Element` (`tag`, `attributes`,
+  `content`, both initializers) and `VoidElement` (`tag`, `attributes`, its
+  initializer).
 - layout: `VStack`, `HStack`, `ScrollView`, `Grid`.
 - view modifiers: `padding` (`Int` and `SpaceToken`), `margin`, `font`,
   `fontFamily`, `textAlign`, `backgroundColor`, `foregroundColor`
@@ -148,6 +155,37 @@ the frozen surface is:
   optimistic rollback, input/scroll/focus restoration) — pinned by the
   client-runtime suites and the served-bytes gates (`smoke`'s asset-byte
   checks and the showcase byte-count pin).
+
+### the 4.0.0 surface (candidate; re-asserted in E11)
+
+the element layer adds 128 symbols to the frozen surface and removes 2 — a net
+gain of 126: `Tag` (the struct, its 97 static tokens,
+`all`, `voidNames`, `contentElements`, `isVoid`, `isValidElementName`,
+`isCustomElementName`, `custom(_:)`), `ElementAttribute` (37 cases plus
+`isValidAttributeName`), `TableScope`, `Element` (`tag`, `attributes`,
+`content`, both initializers) and `VoidElement` (`tag`, `attributes`, its
+initializer). two `Element` members left the surface: `className` and `id` are
+gone, replaced by `Element.attributes` — that is the one removal a consumer can
+see. the count is **5,567 at `3.2.0`** and **5,693 at the 4.0.0 candidate**;
+E11 regenerates `Documentation/frozen-surface.symbols` and re-asserts the
+number before the tag.
+
+**why a major.** `Tag` changing from an enum to a struct is a source break
+where the type was wrong: a consumer that switched exhaustively over `Tag`, or
+relied on `Tag(rawValue:)` returning nil for an unknown name, must migrate.
+leading-dot inference and the static tokens (`Tag.div`) keep compiling, so the
+break is narrow — but it is a break, and the rule above says a breaking change
+to the consumer-facing surface is a major. the removal of `Element.className`
+and `Element.id` in favour of `Element.attributes` is the second source break.
+ABI stability is not promised: the package is source-distributed, so the
+promise is source compatibility, and 4.0.0 is where the element layer's
+source-compatible shape is fixed. the migration guide is
+`Documentation/MIGRATION_4_0.md`.
+
+**the 4.0.0 candidate baseline (measured 2026-11-21, pre-release):** `swift
+test` 2,057 tests across nine executables / 0 failures; frozen surface 5,693
+symbols across 11 modules (+126 over 3.2.0, 0 removed). this is the candidate
+baseline; E11 re-asserts the surface and the suite at the release tag.
 
 ### measured consumption (re-measured 2026-10-10)
 

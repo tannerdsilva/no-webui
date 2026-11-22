@@ -167,3 +167,141 @@ collection and "elements" for the typed tree.
 not in this repo): `swift run -c release probe` renders the same six trees through
 the framework, a hand-written generic `ForEach`, a hand-written generic `Div`, and
 a pack-based `VStack`, asserting byte identity before timing.
+
+---
+
+## The element layer: a half-typed element, a closed tag, text-only primitives
+
+**Status:** shipped in 4.0.0 (measured 2026-11-21). `Tag` is a struct,
+`ElementAttribute` a 37-case bag, `Element`/`VoidElement` the structural
+constructors, and one serializer serves all three render paths.
+
+### the question
+
+three defects, each measured at `3.2.0`:
+
+| defect | measurement | what it cost |
+|---|---|---|
+| the element was half-typed | `Element` carried exactly `tag`, `className`, `id`; every other attribute went through `.attribute(String, String)` | `colspan` had no typed emitter anywhere; `role` and `style` were reachable only through modifiers or the design system's string builders |
+| the tag vocabulary was closed | `Tag` was a 32-case enum; `Tag(rawValue: "details")` returned nil | 65 content elements were unreachable; a consumer hand-rolled a local `El` (arc's 16 `El(` sites and 8 forced components) |
+| the primitives were text-only | `Heading`/`Paragraph`/`Label`/`Link`/`Button` took `String` text, while their tags were excluded from `Tag` | `<label class="switch">` around spans, `<a>` around a span, `<button>` with builder content, `<details>`/`<summary>` were unreachable through either door |
+
+the three compound: a typed element that cannot carry `colspan` is a
+class/id wrapper with an untyped escape hatch, and a tag catalog that omits the
+tags whose dedicated types are less expressive forces every consumer down to
+`beginElement`.
+
+### the decision
+
+`Tag` becomes an open, validated value type — a struct with static tokens, not
+an enum with a `custom` case, because a `custom` case would break leading-dot
+inference and the exhaustive shape. 97 tokens cover every html content element
+the framework frames; `Tag("details")` covers the long tail; `Tag.custom("my-widget")`
+is the audited door for a custom element name. document-level tags
+(`html`, `head`, `body`, `title`, `meta`, `link`, `base`, `script`, `style`,
+`noscript`) stay out because `HTMLDocument` owns that assembly;
+scripting/embedding tags (`iframe`, `object`, `embed`, `param`, `template`,
+`slot`) stay out because they need `TrustedMarkup`; `svg` stays out because it
+is a different namespace (D1).
+
+`Tag(rawValue:)` traps on an invalid name rather than returning nil. the
+protocol initializer cannot fail, and a silently invalid tag is worse than a
+loud trap; `Tag.isValidElementName`/`Tag.isCustomElementName` are the testable
+surfaces.
+
+`ElementAttribute` is the closed vocabulary (37 cases — the 36-case inventory
+plus `.accept(String)` for `Input`). `.custom(name:value:)` is the one audited
+door out of it; its name grammar is `[a-zA-Z_:][-a-zA-Z0-9_:.]*`, an invalid
+name traps, and the name escapes too. a key typo is therefore a compile error
+or a loud failure, never a silently shipped attribute.
+
+`Element` takes the bag; `VoidElement` is the nine-tag shape with no closing tag
+and no children. the split is a precondition at construction, not a convention:
+`Element(.img)` traps and `VoidElement(.div)` traps.
+
+### the compile probe
+
+run on Swift 6.4.2 (swiftlang-6.4.2.1.9), arm64-apple-macosx27.0.0, with
+`swiftc -swift-version 6 -O main.swift -o probe && ./probe`; exit 0. the probe's
+job was to prove the load-bearing shapes compile before the layer existed:
+
+```
+tbody: <tbody>ab</tbody>
+td: <td colspan="5">x</td>
+strong: <strong class="x" style="margin: 0 0 12px;">x</strong>
+details: <details open><summary>s</summary></details>
+img: <img src="/a.png" alt="a">
+tuple: <div>ab</div>
+either: <div>yes</div>
+loop: <ul>ab</ul>
+custom: my-widget false
+valid: true true false false false false
+all: 39 void: true false
+```
+
+`all: 39` is the probe's subset, not the production catalog; the catalog test
+pins 97. the `valid` row accepts `div`/`details`/`my-widget` and refuses
+`DIV`/`""`/`1div`/`my widget`. the `strong` row is the byte delta a migrating
+consumer must re-baseline: the canonical style spelling is
+`margin: 0 0 12px;`, not the hand-written `margin:0 0 12px`.
+
+### the attribute-order and merge rules
+
+measured, not assumed — `ElementTests` and `VoidElementTests` pin each row:
+
+| case | rule | bytes |
+|---|---|---|
+| convenience door | the bag is built `id` then `class`, whatever the parameter order | `<section id="s1" class="card">` |
+| bag door | the caller's order | `[.class("b"), .id("i")]` → `<div class="b" id="i">` |
+| modifier contribution | appended after the base bag | `….attribute("data-z", "1")` → `… data-z="1">` |
+| duplicate `class` | append + dedupe, first position kept | `[.class("a"), .class("b")]` → `class="a b"` |
+| duplicate `style` | declarations append in order | `margin: 0; padding: 1px;` |
+| duplicate other key | first value wins | `[.id("a"), .id("b")]` → `id="a"` |
+| a modifier's other key | replaces the base value in place (later intent wins) | `id="a"` + `.id("b")` → `id="b"` |
+| presence flag | bare, never `open=""` | `<details open>` |
+
+the merge lives in one place: `mergeAttributes(base:incoming:)` in
+`WebUISharedCore/Attributes.swift`. a key that already exists keeps its first
+position; a duplicated `class` appends its names (skipping ones already
+present); a duplicated `style` appends its declarations; any other duplicated
+key keeps its first value, because the browser drops the rest and shipping them
+would be a dead attribute. an incoming non-class/style key replaces the base
+value in place; an incoming key the base does not have appends.
+
+### the one serializer
+
+```
+ElementAttribute.parsed() -> [ParsedAttr] -> mergeAttributes -> serializeAttr -> String
+```
+
+`parsed()` is the escaping door: every case hands `serializeAttr` an already
+escaped value. `serializeAttr` emits the leading space and re-emits the value
+verbatim — it never re-escapes, so an already-escaped value cannot
+double-escape, and every branch has to escape at its own door instead.
+`.aria([Aria])` and `.wire(Wire)` expand by parsing text their own surfaces
+already escaped, so the pair round-trips without double-escaping. `.href`/`.src`
+sanitize first; a rejected url returns no attribute at all.
+
+`Element.render` folds its own bag (`incoming: []`), serializes, and hands the
+text to `beginElement`; with no modifier contribution the buffer re-emits that
+text verbatim. with a contribution, `endOpenTag` re-runs
+`parseAttributeString` → `mergeAttributes` → `serializeAttr` over base +
+incoming. one serializer, three doors: the typed bag, the string primitives and
+the buffer's modifier contributions all end at `serializeAttr`.
+
+### what it cost
+
+- frozen surface 5,567 → 5,693 (+128 added, 2 removed, net +126 across the
+  element-layer slices; the 32 old `Tag` case names survive as static tokens
+  under identical symbol strings).
+- `Element.className` and `Element.id` are the two removals inside that delta;
+  `Element.attributes` and the bag initializer replace them.
+- the primitives stayed byte-identical through the parity tests (E4–E6); the
+  `.style` canonicalization is the one declared byte delta, and it belongs to
+  the consumer's golden, not the framework's.
+
+### reproducing it
+
+`~/.hermes/profiles/swift-dev/cache/scratch/elementprobe` (outside this repo):
+the probe above, plus `swift test --filter TagTests` / `ElementAttributeTests` /
+`ElementTests` / `VoidElementTests` for the shipped contract.

@@ -66,7 +66,8 @@ handler is not offered: `ErrorBoundary` catches *failures*, never swift traps
 ## Layer 1: View Tree
 
 **Files:** `View.swift`, `ViewBuilder.swift`, `Primitives.swift`, `Layouts.swift`,
-`ModifiedView.swift`, `Modifiers.swift`
+`ModifiedView.swift`, `Modifiers.swift`, `Tag.swift`, `Element.swift`,
+`ElementAttribute.swift`
 
 Every UI is a tree of `View` conformers. Each view implements the one
 requirement, `render(into:)`, writing its bytes into a shared `HTMLBuffer`
@@ -151,6 +152,52 @@ measurements and the reason the earlier arc stalled.
 | `Form` | `<form action="...">...</form>` | Optional CSRF token hidden field |
 | `Raw` | raw HTML passthrough | No escaping — use with care |
 | `Spacer` | `<div class="spacer">` | Flexible space in layouts |
+
+### Element and the one attribute serializer
+
+`Element`/`VoidElement` (`Sources/WebUICore/Element.swift`) frame a typed
+element; `Tag` (`Tag.swift`) is the validated name; `ElementAttribute`
+(`ElementAttribute.swift`) is the typed attribute bag. the render path is one
+chain, shared with the string primitives and the buffer's modifier
+contributions:
+
+```
+ElementAttribute.parsed() -> [ParsedAttr] -> mergeAttributes(base:incoming:) -> serializeAttr -> String
+```
+
+- `parsed()` (`package`, `WebUICore`) is the escaping door: every case hands
+  `serializeAttr` an already-escaped value. `.aria([Aria])` and `.wire(Wire)`
+  expand to multiple attributes by parsing text their own surfaces already
+  escaped, so nothing double-escapes. `.href`/`.src` sanitize first; a rejected
+  url returns no attribute.
+- `ParsedAttr` (`package`, `WebUISharedCore/Attributes.swift`) is the shared
+  model: `key`, `keyLower`, `value`, `hadValue`, `sourceQuote`. `value` is
+  re-emitted verbatim, never re-escaped.
+- `mergeAttributes` keeps the first position for every key; a duplicated
+  `class` appends its names (deduped), a duplicated `style` appends its
+  declarations, any other duplicate keeps its first value. an incoming
+  non-class/style key replaces the base value in place; an incoming key the
+  base does not have appends.
+- `serializeAttr` is the only function that writes an attribute's text: it
+  emits the leading space and the quote form, and never re-escapes.
+
+`Element.render` folds its own bag (`incoming: []`), serializes, and calls
+`beginElement(tag.rawValue, text)` + `endOpenTag()` + the children +
+`endElement()`. `VoidElement.render` does the same through `voidElement(...)`,
+which drains any pending contribution and writes the open tag only.
+`HTMLBuffer.endOpenTag` re-emits a contribution-free base verbatim — the fast
+path, no parse/merge/serialize round trip — and with a contribution it re-runs
+the same chain over `parseAttributeString(base)` +
+`parseAttributeString(incoming)`.
+
+attribute order: the base bag order (the convenience door builds `id` then
+`class`; the bag door keeps the caller's order), then modifier contributions
+appended — `class`/`style` merging into their first occurrence.
+
+the primitives render through the same layer: `Div`/`Span`, `Heading`,
+`Paragraph`, `Label`, `Link`, `Button`, `TextArea`, `Select` use `Element`, and
+`Input` uses `VoidElement`. `Link` keeps its unsafe-href fallback — a rejected
+href renders the text alone, never an `<a>`.
 
 ### Layouts
 
