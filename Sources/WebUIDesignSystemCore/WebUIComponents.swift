@@ -2281,13 +2281,11 @@ public struct WebUIAspectRatio: View {
     }
 
     public func render(into buffer: inout HTMLBuffer) {
-        let attributeText = " class=\"aspect \(ratio.rawValue)\""
-        buffer.beginElement("div", attributeText)
-        buffer.endOpenTag()
-        if let label {
-            buffer.append("<span class=\"aspect__label\">\(htmlEscape(label))</span>")
-        }
-        buffer.endElement()
+        Element(.div, [.class(ClassName("aspect \(ratio.rawValue)"))]) {
+            if let label {
+                Element(.span, [.class("aspect__label")]) { Text(label) }
+            }
+        }.render(into: &buffer)
     }
 }
 
