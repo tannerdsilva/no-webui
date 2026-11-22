@@ -1629,15 +1629,16 @@ public struct WebUISpinner: View {
     }
 
     public func render(into buffer: inout HTMLBuffer) {
-        var attributeText = " class=\"spinner \(Self.classFor(size))\"" + AriaRole.status.render()
-        if let label { attributeText += Aria.label(label).render() }
-        buffer.beginElement("div", attributeText)
-        buffer.endOpenTag()
-        buffer.append("<div class=\"spinner__ring\"></div>")
-        if let label {
-            buffer.append("<span class=\"spinner__label\">\(htmlEscape(label))</span>")
-        }
-        buffer.endElement()
+        Element(
+            .div,
+            [.class(ClassName("spinner \(Self.classFor(size))")), .role(.status)]
+                + (label.map { [.aria([.label($0)])] } ?? [])
+        ) {
+            Element(.div, [.class("spinner__ring")]) { EmptyView() }
+            if let label {
+                Element(.span, [.class("spinner__label")]) { Text(label) }
+            }
+        }.render(into: &buffer)
     }
 }
 
