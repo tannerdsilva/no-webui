@@ -152,12 +152,11 @@ struct DesignSystemSweepTests {
 	}
 
 	// the declared delta: `.src` sanitizes, so an unsafe scheme contributes no
-	// src attribute at all. pinned to the string path's bytes now; the avatar
-	// commit flips this one golden and documents the delta.
+	// src attribute at all (the string path escaped and shipped it).
 	@Test("avatar: an unsafe src drops the attribute")
 	func avatarUnsafeSrc() {
 		let html = markup(WebUIAvatar(initials: "AB", src: "javascript:alert(1)"))
-		#expect(html == "<div class=\"avatar avatar--md\"><img class=\"avatar__img\" src=\"javascript:alert(1)\" alt=\"AB\"></div>", "got: \(html)")
+		#expect(html == "<div class=\"avatar avatar--md\"><img class=\"avatar__img\" alt=\"AB\"></div>", "got: \(html)")
 	}
 
 	// MARK: - aspect ratio

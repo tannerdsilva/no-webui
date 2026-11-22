@@ -832,21 +832,20 @@ public struct WebUIAvatar: View {
     }
 
     public func render(into buffer: inout HTMLBuffer) {
-        var attributeText = " class=\"avatar \(Self.classFor(size))\""
+        var attributes: [ElementAttribute] = [.class(ClassName("avatar \(Self.classFor(size))"))]
         if let status {
-            attributeText += " data-status=\"\(htmlEscape(status.rawValue))\""
+            attributes.append(.data(name: "status", value: status.rawValue))
         }
-        buffer.beginElement("div", attributeText)
-        buffer.endOpenTag()
-        if let src {
-            buffer.append("<img class=\"avatar__img\" src=\"\(htmlEscape(src))\" alt=\"\(htmlEscape(initials))\">")
-        } else {
-            buffer.append("<span class=\"avatar__initials\">\(htmlEscape(initials))</span>")
-        }
-        if status != nil {
-            buffer.append("<span class=\"avatar__status\"></span>")
-        }
-        buffer.endElement()
+        Element(.div, attributes) {
+            if let src {
+                VoidElement(.img, [.class("avatar__img"), .src(src), .alt(initials)])
+            } else {
+                Element(.span, [.class("avatar__initials")]) { Text(initials) }
+            }
+            if status != nil {
+                Element(.span, [.class("avatar__status")]) { EmptyView() }
+            }
+        }.render(into: &buffer)
     }
 }
 
