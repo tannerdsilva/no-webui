@@ -361,21 +361,6 @@ public enum ClassNameAudit {
 
 // MARK: - element authoring
 
-/// the structural tags a hand-written component needs.
-///
-/// deliberately excludes the tags that already have a dedicated type
-/// (`button`, `input`, `form`, `select`, `textarea`, `label`, `a`): two ways to
-/// write `<button>` is how a codebase ends up with two button behaviours.
-public enum Tag: String, Sendable {
-	case div, span, section, article, header, footer, nav, main, aside
-	case p, ul, ol, li, dl, dt, dd, pre, figure, figcaption
-	/// the inline hint wrapper — `<small>` has no dedicated type, so a declared
-	/// part or an `Element` is the only way to write it.
-	case small
-	case table, thead, tbody, tr, td, th
-	case h1, h2, h3, h4, h5, h6
-}
-
 /// a structural element with content, for authoring components.
 ///
 /// authoring one by hand means `beginElement` / `endOpenTag` / `endElement` plus
