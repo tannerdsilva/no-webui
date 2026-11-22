@@ -2,6 +2,35 @@
 
 all notable changes to this project are documented here.
 
+## [4.0.0] — 2026-11-22 — the element layer
+
+the typed element is the general authoring path. `Tag` is an open, validated
+struct (97 content tokens, 9 void names, custom-element grammar), `Element`
+carries a typed `[ElementAttribute]` bag (37 cases plus the audited `.custom`
+door), and `VoidElement` is the explicit void path. the primitives and the
+design-system pilot/sweep render through the same `parsed()` ->
+`mergeAttributes` -> `serializeAttr` serializer; every rebased primitive is
+byte-identical. `StyledElement` refuses a void tag with a compile-time
+`Diagnostic` (never a `fatalError`). docs: `API.md` -> **Element authoring**,
+`DESIGN_NOTES.md`, `ARCHITECTURE.md`, `MIGRATION_4_0.md`, `STABILITY.md`, and
+the consumer skill.
+
+- **breaking:** `Tag` enum -> struct; an exhaustive switch or a
+  `Tag(rawValue:)`-returns-nil probe must migrate. `Element.className` and
+  `Element.id` are gone, replaced by `Element.attributes`; `Element(.img)`
+  traps (use `VoidElement(.img)`); an invalid `.custom` name traps; duplicate
+  arbitrary `Input` keys fold first-wins; `WebUIAvatar` drops an unsafe `src`.
+- **byte parity:** `Div`, `Span`, `Heading`, `Paragraph`, `Label`, `Link`,
+  `Button`, `Input`, `Select`, `TextArea`, `WebUIBadge`, `WebUIStat`,
+  `WebUIChip`, `WebUISpinner`, `WebUIDescriptionList`, `WebUIAvatar` and
+  `WebUIAspectRatio` keep their pre-4.0 bytes (the avatar unsafe-src case is
+  the one declared delta). `.style` canonicalizes to `prop: value;`.
+- **measured:** `swift test` 2,099 / 0 across nine executables; frozen surface
+  5,693 symbols (+126 net: +128 added, 2 removed); bench showcase 6,693 µs
+  (+5.1% vs 3.2.0), smoke 91.3 µs (+7.9%), bytes identical. the release gate
+  (budget, smoke, fullstack, browser) is recorded in the release commit body.
+- the migration guide is `Documentation/MIGRATION_4_0.md`.
+
 ## [3.2.0] — 2026-11-15 — the four framework requests a consumer deferred
 
 the four affordances `arc-agent` named during its deferral-remediation program,

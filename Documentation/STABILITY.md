@@ -156,7 +156,7 @@ the frozen surface is:
   client-runtime suites and the served-bytes gates (`smoke`'s asset-byte
   checks and the showcase byte-count pin).
 
-### the 4.0.0 surface (candidate; re-asserted in E11)
+### the 4.0.0 surface
 
 the element layer adds 128 symbols to the frozen surface and removes 2 — a net
 gain of 126: `Tag` (the struct, its 97 static tokens,
@@ -166,9 +166,8 @@ gain of 126: `Tag` (the struct, its 97 static tokens,
 `content`, both initializers) and `VoidElement` (`tag`, `attributes`, its
 initializer). two `Element` members left the surface: `className` and `id` are
 gone, replaced by `Element.attributes` — that is the one removal a consumer can
-see. the count is **5,567 at `3.2.0`** and **5,693 at the 4.0.0 candidate**;
-E11 regenerates `Documentation/frozen-surface.symbols` and re-asserts the
-number before the tag.
+see. the count is **5,567 at `3.2.0`** and **5,693 at 4.0.0**; the regenerated
+`Documentation/frozen-surface.symbols` is committed with the release.
 
 **why a major.** `Tag` changing from an enum to a struct is a source break
 where the type was wrong: a consumer that switched exhaustively over `Tag`, or
@@ -182,10 +181,11 @@ promise is source compatibility, and 4.0.0 is where the element layer's
 source-compatible shape is fixed. the migration guide is
 `Documentation/MIGRATION_4_0.md`.
 
-**the 4.0.0 candidate baseline (measured 2026-11-21, pre-release):** `swift
-test` 2,057 tests across nine executables / 0 failures; frozen surface 5,693
-symbols across 11 modules (+126 over 3.2.0, 0 removed). this is the candidate
-baseline; E11 re-asserts the surface and the suite at the release tag.
+**the 4.0.0 release baseline (measured 2026-11-22):** `swift test` 2,099 tests
+across nine executables / 0 failures; frozen surface 5,693 symbols across 11
+modules (+126 net over 3.2.0: +128 added, 2 removed — `Element.className` and
+`Element.id`). the release gate (build, suite, budget, smoke, fullstack,
+browser, bench) is recorded in the release commit body.
 
 ### measured consumption (re-measured 2026-10-10)
 
