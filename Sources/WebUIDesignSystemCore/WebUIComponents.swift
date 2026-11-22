@@ -1558,17 +1558,16 @@ public struct WebUIChip: View, Dismissible {    @available(*, deprecated, rename
 
     public func render(into buffer: inout HTMLBuffer) {
         let dismissal = makeDismissal(ariaLabel: RenderContext.currentStrings.remove)
-        var attributeText = " class=\"chip \(Self.classFor(tone))\""
+        var attributes: [ElementAttribute] = [.class(ClassName("chip \(Self.classFor(tone))"))]
         if let elementID = dismissal.elementID ?? id {
-            attributeText += " id=\"\(htmlEscape(elementID))\""
+            attributes.append(.id(elementID))
         }
-        buffer.beginElement("span", attributeText)
-        buffer.endOpenTag()
-        buffer.append("<span class=\"chip__label\">\(htmlEscape(text))</span>")
-        if removable || onDismiss != nil {
-            buffer.append(dismissal.buttonHTML)
-        }
-        buffer.endElement()
+        Element(.span, attributes) {
+            Element(.span, [.class("chip__label")]) { Text(text) }
+            if removable || onDismiss != nil {
+                TrustedMarkup(dismissal.buttonHTML, from: .other("dismissal"))
+            }
+        }.render(into: &buffer)
     }
 }
 
