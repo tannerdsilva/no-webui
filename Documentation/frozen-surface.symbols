@@ -10,7 +10,7 @@
 # forced it. `Tests/WebUITests/FrozenSurfaceTests.swift` fails when this
 # file and a fresh extraction diverge, naming every added and removed symbol.
 #
-# re-measured 2026-11-22: 5693 symbols across 11 modules.
+# re-measured 2026-11-29: 5690 symbols across 11 modules.
 
 ## WebUISharedCore
 
@@ -2799,14 +2799,13 @@ ClientBoot.defaultEngineScriptURL
 ClientBoot.headMarkup()
 ClientBoot.init(config:)
 ConnectionGate
+ConnectionGate.GatePass
+ConnectionGate.MaximumConnectionsReached
+ConnectionGate.acquireConnectionSlot()
 ConnectionGate.activeCount
 ConnectionGate.init(maximum:)
 ConnectionGate.maximum
-ConnectionGate.release()
-ConnectionGate.tryAcquire()
 HMACSHA256
-HMACSHA256.authenticate(message:with:)
-HMACSHA256.hex(message:key:)
 HTMLDocument
 HTMLDocument.body
 HTMLDocument.bodyAttributes
@@ -2847,7 +2846,6 @@ HTMLDocumentDiagnostic.message
 SHA256
 SHA256.hex(_:)
 SecureRandom
-SecureRandom.bytes(_:)
 SecureRandom.requireBytes(_:using:)
 SecureRandomSource
 SecureRandomSource.bytes(_:)
@@ -2866,7 +2864,6 @@ WebUIAssets.engineExtGzip
 WebUIAssets.engineGzip
 WebUIAssets.shell
 WebUIAssets.shellGzip
-bytesToHex(_:)
 constantTimeEquals(_:_:)
 
 ## WebUIDesignSystemCore

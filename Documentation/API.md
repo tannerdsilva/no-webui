@@ -447,7 +447,7 @@ servers use the capped path) |
 | `WSOutgoing.jsonText` / `jsonBytes` | compact data-free emission of a server message |
 | `constantTimeEquals(_ lhs:, _ rhs:)` | constant-time equality over byte sequences (any `Sequence` of `UInt8`, e.g. `[UInt8]`) — no early exit on an equal-length input; used for MAC and token compares |
 | `DesignSystemAssets.minifiedCss` | `WebUIAssets.css` minified once — what the reference servers serve on `/__assets/css` (comment-free; the raw working file with designer notes never ships). `DesignSystemAssets.prewarm()` eagerly initialises both hoisted sheets at startup |
-| `ConnectionGate` | Mutex-backed admission counter for concurrent connections (`tryAcquire`/`release`/`activeCount`). the reference servers acquire it in the child channel initializer — before any request or upgrade negotiation — so bare connect-only sockets count toward `--max-connections` (default 256) and a connect-flood cannot sidestep the cap; slots return on channel close |
+| `ConnectionGate` | Mutex-backed admission counter for concurrent connections (`acquireConnectionSlot()` → `GatePass`/`activeCount`). the reference servers acquire it in the child channel initializer — before any request or upgrade negotiation — so bare connect-only sockets count toward `--max-connections` (default 256) and a connect-flood cannot sidestep the cap; the returned `GatePass` owns the slot, and dropping the last reference to it (on channel close) returns the slot |
 | `injectAttributes(into html: String, _ attributes: String) -> String` | inject attributes into the first HTML tag |
 | `sanitizeURL(_ url: String) -> String?` | nil for `javascript:`, `data:`, `vbscript:` — strips c0 controls and ascii whitespace first, matching the browser's URL parser, so padded/obfuscated schemes are caught too |
 | `markdownToHTML(_ markdown: String) -> String` | minimal safe markdown subset: atx headings, bullet/numbered lists, `**bold**`, `*emphasis*`, `` `code` ``, `[label](url)` (url-sanitized). input is escaped before tokenizing; unpaired delimiters render literally |
@@ -902,7 +902,7 @@ threat model live in `Documentation/AUTH_SESSIONS.md`.
 | Type | Description |
 |---|---|
 | `AuthenticatedSession` | `{ id: [UInt8], tokenHash: [UInt8], identityID: String, csrfSeed: [UInt8], createdAt, expiresAt, lastSeenAt }` — the raw token never reaches storage, only its SHA-256 `tokenHash`. `id` is 16 random bytes |
-| `SessionToken.generate()` | 32 bytes from `SecureRandom` **only** — fails loudly on entropy failure, no PRNG fallback |
+| `SessionToken.generate()` | 32 bytes from rawdog's `generateSecureRandomBytes` **only** — fails loudly on entropy failure, no PRNG fallback |
 | `SessionToken.hash(_:)` | SHA-256 of a token — the only form a store may persist |
 
 ### Protocols

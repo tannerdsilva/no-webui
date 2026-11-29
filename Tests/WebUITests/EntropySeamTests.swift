@@ -55,9 +55,12 @@ struct RenderTokenEntropyTests {
 
 	@Test("the platform source keeps its documented edge cases")
 	func platformSourceContract() {
-		#expect(SecureRandom.bytes(0) == [])
-		#expect(SecureRandom.bytes(-1) == nil)
-		#expect(SecureRandom.bytes(16)?.count == 16)
+		let system = SystemSecureRandom()
+		#expect(system.bytes(0) == [])
+		#expect(system.bytes(-1) == nil)
+		#expect(system.bytes(16)?.count == 16)
+		// rawdog's generator caps at 256 bytes; the door reports the cap as nil
+		#expect(system.bytes(257) == nil)
 		#expect(FailingEntropy().bytes(0) == nil)
 	}
 }

@@ -99,7 +99,7 @@ what it demonstrates:
 - a runtime-free login page (native form POST per AD-1 of
   `Documentation/AUTH_SESSIONS.md`) with a synchronizer CSRF token, hardened
   CSP, and `X-Frame-Options`
-- M0 `WebUIAuth` machinery end to end: `SessionToken` (SecureRandom-only,
+- M0 `WebUIAuth` machinery end to end: `SessionToken` (rawdog entropy only,
   SHA-256 hashed at rest), the in-memory session store, cookie parse/build,
   `PasswordVerifier` Argon2id with dummy-hash equalization and a
   `constantTimeEquals` username compare, `AuthContext`

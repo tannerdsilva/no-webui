@@ -157,6 +157,7 @@ let package = Package(
                 "WebUICore",
                 .product(name: "Logging", package: "swift-log"),
                 .product(name: "RAW", package: "rawdog"),
+                .product(name: "RAW_hex", package: "rawdog"),
                 .product(name: "RAW_sha256", package: "rawdog"),
                 .product(name: "RAW_hmac", package: "rawdog"),
             ],
@@ -438,6 +439,7 @@ let package = Package(
                 "WebUIAuth",
                 "WebUIState",
                 "WebUIHost",
+                .product(name: "RAW", package: "rawdog"),
                 .product(name: "Logging", package: "swift-log"),
                 .product(name: "NIOPosix", package: "swift-nio"),
                 .product(name: "NIOHTTP1", package: "swift-nio"),
@@ -722,6 +724,11 @@ let package = Package(
                 "WebUIBuild",
                 .product(name: "ServiceLifecycle", package: "swift-service-lifecycle"),
                 .product(name: "Logging", package: "swift-log"),
+                // the crypto suite pins the rawdog primitives the framework
+                // facade now points callers at.
+                .product(name: "RAW_hex", package: "rawdog"),
+                .product(name: "RAW_sha256", package: "rawdog"),
+                .product(name: "RAW_hmac", package: "rawdog"),
             ],
             resources: [.copy("orphan-class-baseline.txt"), .copy("Fixtures")]
         ),

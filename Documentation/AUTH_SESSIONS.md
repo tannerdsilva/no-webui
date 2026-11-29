@@ -168,7 +168,7 @@ LMDB is the house choice. Session tokens never use a `SystemRandomNumberGenerato
 fallback — and since 2026-09 no path in the framework does: `CSRFProtection`
 secret minting throws (`CSRFError.entropyUnavailable` on entropy failure, and
 `token(for:…)` throws `.signingFailed` on an hmac failure) instead. all token
-material comes from `SecureRandom.bytes` exclusively.
+material comes from rawdog's `generateSecureRandomBytes` exclusively.
 
 ## Core protocols
 
@@ -346,7 +346,7 @@ Single `webui_sessions` env, one persistent environment, one writer:
 | Clickjacking | `X-Frame-Options: SAMEORIGIN` on every response (the `frame-ancestors` CSP directive is inert in a `<meta>` element). implemented. `form-action 'self'` + `base-uri 'self'` on the login page CSP |
 | Timing side channels | `constantTimeEquals` on all MAC/token compares |
 | Token theft at rest | sessions are stored as their token's SHA-256 hash only — the raw token never reaches the store or the logs (the in-memory store follows this; a persistent backend store must too) |
-| Entropy weakness | `SecureRandom.bytes` only, everywhere — since 2026-09 no path in the framework falls back to a PRNG: `CSRFProtection` secret/token minting and the demo's session id/seed throw (`CSRFError.entropyUnavailable` / `SessionToken.TokenError`) instead |
+| Entropy weakness | rawdog's `generateSecureRandomBytes` only, everywhere — since 2026-09 no path in the framework falls back to a PRNG: `CSRFProtection` secret/token minting and the demo's session id/seed throw (`CSRFError.entropyUnavailable` / `SessionToken.TokenError`) instead |
 | Open redirect | server-fixed redirect targets in the example (login → `/`, logout → `/login`); runtime redirect already blocks `javascript:`/`data:` |
 | Brute force / stuffing | per-account + per-IP **fixed-window throttle** (`LoginThrottle`, `429` + `Retry-After`) + **global Argon2 concurrency cap** (`AsyncSemaphore`, default 4) + **single-use login CSRF** (`SingleUseTokenStore`) — all implemented in the example. the mint page is throttled separately (60/min/ip) and the store budgets outstanding tokens per ip (default 5), so one caller cannot stockpile login tokens and flood it. LMDB-backed attempt log still future |
 | Account enumeration | dummy-hash discipline equalizes timing |

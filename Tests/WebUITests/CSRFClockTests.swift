@@ -1,5 +1,8 @@
 import Testing
 import Foundation
+import RAW_hex
+import RAW_hmac
+import RAW_sha256
 import WebUI
 import WebUICore
 
@@ -7,7 +10,7 @@ import WebUICore
 //
 // the clock is an argument (`now:`) in `Epoch` seconds, not a stored or global
 // seam: every case below pins it and never sleeps. the nonce comes from
-// `SecureRandom`, so two tokens minted at the *same* pinned instant still
+// rawdog's os entropy, so two tokens minted at the *same* pinned instant still
 // differ — the property the single-use login-token store depends on.
 
 @Suite("CSRFClockInjection")
@@ -114,10 +117,10 @@ struct CSRFClockTests {
 		let expiry: Epoch = 1_700_000_180
 		let nonce = String(repeating: "a", count: 32)
 		let payload = "login:\(expiry):\(nonce)"
-		let signature = try HMACSHA256.hex(
-			message: [UInt8](payload.utf8),
-			key: [UInt8](Self.secret.utf8)
-		)
+		let signature = String(RAW_hex.encode(try RAW_sha256.Hasher.hmac(
+			key: [UInt8](Self.secret.utf8),
+			message: [UInt8](payload.utf8)
+		)))
 		let token = Base64.encode([UInt8]("\(payload):\(signature)".utf8))
 
 		#expect(CSRFProtection.validate(token, for: "login", secret: Self.secret, now: Self.pinnedNow))

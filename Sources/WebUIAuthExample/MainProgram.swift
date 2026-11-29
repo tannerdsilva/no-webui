@@ -1,6 +1,7 @@
 import Foundation
 import Logging
 import NIOPosix
+import RAW
 import ServiceLifecycle
 import WebUI
 import WebUIDesignSystem
@@ -268,8 +269,8 @@ extension AuthDemo {
 		throttle.reset(userKey)
 
 		guard let token = try? SessionToken.generate(),
-		      let id = SecureRandom.bytes(16),
-		      let seed = SecureRandom.bytes(16),
+		      let id = try? generateSecureRandomBytes(count: 16),
+		      let seed = try? generateSecureRandomBytes(count: 16),
 		      let hash = try? SessionToken.hash(token)
 		else { return HTTPResponse(status: 500, body: .text("500 — entropy unavailable")) }
 		try? await store.create(AuthenticatedSession(

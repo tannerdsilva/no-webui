@@ -3,17 +3,20 @@ import Synchronization
 // MARK: - ConnectionGate
 
 /// an admission counter for concurrent connections, used by reference servers
-/// to bound memory on small hosts. each accepted channel whose negotiation
-/// completes `tryAcquire`s one slot; the channel's handler releases it when
-/// the connection ends. at capacity new connections are closed immediately —
-/// with the reference servers' large embedded pages (a ~300 kb inlined
-/// stylesheet per launched page) and the awaited-response write, a slow or
-/// non-reading client can hold a page-sized buffer, so the cap is a hard
-/// memory ceiling (e.g. 256 connections × ~300 kb ≈ 80 mb worst case).
-public final class ConnectionGate: Sendable {	
+/// to bound memory on small hosts. each accepted channel acquires a
+/// ``GatePass`` when admission succeeds and holds it for the connection's
+/// lifetime; dropping the last reference to the pass returns the slot. at
+/// capacity new connections are closed immediately — with the reference
+/// servers' large embedded pages (a ~300 kb inlined stylesheet per launched
+/// page) and the awaited-response write, a slow or non-reading client can hold
+/// a page-sized buffer, so the cap is a hard memory ceiling (e.g. 256
+/// connections × ~300 kb ≈ 80 mb worst case).
+public final class ConnectionGate: Sendable {
+	/// the gate is full: no slot can be acquired until a held ``GatePass`` is
+	/// released.
 	public struct MaximumConnectionsReached:Swift.Error {}
 	
-	/// admittance pass for connections that pass the gate. sessions most hold this pass until they are completed.
+	/// admittance pass for connections that pass the gate. sessions must hold this pass until they are completed.
 	public final class GatePass:Sendable {
 		private let gate:ConnectionGate
 		fileprivate init(gate:ConnectionGate) {
@@ -43,14 +46,17 @@ public final class ConnectionGate: Sendable {
 		state.withLock { $0.active }
 	}
 	
+	/// take a slot, or throw ``MaximumConnectionsReached`` when the gate is
+	/// full. the returned pass owns the slot: keep it alive for exactly as
+	/// long as the connection is admitted.
 	public func acquireConnectionSlot() throws(MaximumConnectionsReached) -> GatePass {
-		try state.withLock { s in
-			guard s.active < maximum else {
-				throw MaximumConnectionsReached()
-			}
+		let admitted = state.withLock { s -> Bool in
+			guard s.active < maximum else { return false }
 			s.active += 1
-			return GatePass(gate:self)
+			return true
 		}
+		guard admitted else { throw MaximumConnectionsReached() }
+		return GatePass(gate: self)
 	}
 	
 	fileprivate func passReferenceDealloc() {
@@ -68,7 +74,7 @@ public final class ConnectionGate: Sendable {
 extension ConnectionGate {
 	/// take a slot if capacity remains, else return `false` (caller closes the
 	/// connection).
-	@available(*, deprecated, message:"use acquireConnectionSlot()")
+	@available(*, unavailable, message:"use acquireConnectionSlot()")
 	public func tryAcquire() -> Bool {
 		state.withLock { s in
 			guard s.active < maximum else { return false }
@@ -78,7 +84,7 @@ extension ConnectionGate {
 	}
 
 	/// release a slot taken by `tryAcquire`.
-	@available(*, deprecated, message:"you are now expected to hold a `GatePass` instance reference and release your stored reference to it around the approximate location of this call site.")
+	@available(*, unavailable, message:"you are now expected to hold a `GatePass` instance reference and release your stored reference to it around the approximate location of this call site.")
 	public func release() {
 		state.withLock { s in
 			s.active = max(0, s.active - 1)
