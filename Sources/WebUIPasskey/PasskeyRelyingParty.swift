@@ -127,8 +127,10 @@ public struct PasskeyRelyingParty: Sendable {
 	///
 	/// throws `PasskeyConfigurationError` when the rp id is not a bare host, the
 	/// origin is not `scheme://host[:port]`, or the two name different hosts.
-	/// `http` is accepted: a loopback demo (`http://127.0.0.1:9091`) is a secure
-	/// context in every browser, so no tls-only rule is imposed here.
+	/// `http` is accepted: a loopback demo served from `http://localhost:9091`
+	/// is a secure context in every browser, so no tls-only rule is imposed
+	/// here. the rp id must be `localhost`, never `127.0.0.1` — an ip literal is
+	/// not a registrable domain and the browser refuses it.
 	public init(
 		rpID: String,
 		rpName: String,

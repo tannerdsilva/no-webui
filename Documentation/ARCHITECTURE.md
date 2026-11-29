@@ -693,6 +693,7 @@ self-contained and runnable by one human:
 | smoke | `swift package --disable-sandbox plugin smoke` | 19/0 |
 | fullstack smoke | `swift package --disable-sandbox plugin fullstack-smoke` | 24/0 |
 | browser layout | `node designer/browser-smoke.mjs` | 50/0 |
+| passkey smoke | `node designer/passkey-smoke.mjs` | 19/0 |
 | showcase ws dispatch | `node designer/showcase-ws-smoke.mjs` | 9/0 |
 | blocks sweep | `node designer/blocks-sweep.mjs` | 107/0 |
 | chart mobile audit | `node designer/chart-mobile-audit.mjs` | 77/0 |

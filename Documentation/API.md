@@ -949,6 +949,66 @@ threat model live in `Documentation/AUTH_SESSIONS.md`.
 | `LoginThrottle` | fixed-window attempt limiter keyed by caller strings (`"ip:…"`, `"user:…"`). `record(_:now:)` returns whether the attempt is within the window budget; `reset(_:)` clears on success; `prune(before:)` bounds memory |
 | `SingleUseTokenStore` | bounded, expiring set of reserved + consumed stateless tokens; makes pre-auth CSRF tokens single-use. `reserve(_:expiresAt:key:)` budgets unsubmitted issuance per key (`maxOutstandingPerKey`, default 5) so one issuer cannot stockpile tokens and flood the store past capacity; `consume(_:expiresAt:key:)` records the token (releasing the issuer's budget) and fails closed at capacity |
 
+## WebUIPasskey
+
+passkey (WebAuthn) ceremonies — registration and assertion — against injected
+stores and a P-256 verifier, plus the browser bridge and the two views that emit
+it. architecture, wire shapes, the security table and the host recipe live in
+`Documentation/PASSKEYS.md`.
+
+an rp id is a registrable domain suffix of the page's host: use `localhost` for
+a loopback host, never `127.0.0.1` (an ip literal is refused by the browser).
+
+### Relying party
+
+| Type | Description |
+|---|---|
+| `PasskeyRelyingParty` | `init(rpID:rpName:origin:credentials:challenges:verifier:userVerification:now:) throws` — validates the host pair at construction and is the only door a ceremony response is accepted through |
+| `beginRegistration(for:identityID:budgetKey:binding:)` | mints a 32-byte challenge bound to `binding`, stores the pending registration, encodes the options |
+| `finishRegistration(_:binding:)` | consumes the challenge, then type/origin/rpIdHash/flags/attestation checks, then stores the credential |
+| `beginAuthentication(budgetKey:)` / `beginAuthentication(for:budgetKey:)` | discoverable or user-scoped assertion options |
+| `finishAuthentication(_:)` | consumes, checks, verifies ES256 over the **stored** key, enforces the sign-count rule through a compare-and-set |
+| `PasskeyRegistration` / `PasskeyAssertion` | the accepted results (`credential` + `attestationFormat`; `credentialID`/`identityID`/`userHandle`/`userVerified`/`backedUp`/`signCount`) |
+
+### Value types and stores
+
+| Type | Description |
+|---|---|
+| `PasskeyUser` | `{ id: [UInt8], name, displayName }` — `init(id:name:displayName:) throws`; `handle(for:)` derives the stable 16-byte handle |
+| `PasskeyCredential` | the stored credential: id, identity, user handle, COSE key, sign count, transports, aaguid, backup flags, timestamps |
+| `PasskeyChallenge` / `PendingRegistration` | challenge value, ceremony, binding, expiry, pending user — `Codable` so a host store can persist it |
+| `PasskeyCredentialStore` / `PasskeyChallengeStore` | the two seams; `recordAssertion` is a compare-and-set on the counter, `consume` is single-use |
+| `InMemoryPasskeyCredentialStore` / `InMemoryPasskeyChallengeStore` | actor-backed references; the challenge store takes an injected `now` clock and budgets outstanding challenges per key |
+| `PasskeySignatureVerifier` / `RawP256Verifier` | the verifier seam and its ES256 implementation over rawdog's `RAW_p256` |
+| `PasskeyCeremonyKind` / `RegistrationCeremony` / `AuthenticationCeremony` | ceremony metadata (`webauthnType`, `mode`, `defaultLabel`, `optionsJSON`) |
+
+### Wire types
+
+| Type | Description |
+|---|---|
+| `RegistrationOptions` / `AuthenticationOptions` | `json` is the inner options object the bridge wraps as `{ publicKey }` |
+| `RegistrationResponse` / `AssertionResponse` | parse the `PublicKeyCredential.toJSON()` shape; binary fields are unpadded base64url |
+| `CredentialDescriptor` / `AuthenticatorTransport` | the transport vocabulary and the exclusion list |
+| `PasskeyWireError` | typed refusals; none carries an attacker-controlled payload |
+
+### Views
+
+| Type | Description |
+|---|---|
+| `PasskeyButton<C: PasskeyCeremonyKind>` | emits an inert options block, the control, a `role="alert"` error paragraph, and the bridge tag |
+| `PasskeyAutofill<C: PasskeyCeremonyKind>` | the conditional-UI input (`autocomplete="username webauthn"`) |
+| `PasskeyRuntime` | `scriptPath` (`/ui/passkeys.js`) and `scriptTag`; serve the generated `PasskeysJS` asset at that path |
+| `PasskeyCeremonyMode` | `.register` / `.signin` — the `data-webui-passkey` value |
+
+### Errors
+
+`PasskeyConfigurationError` (construction), `PasskeyError` (ceremony refusals —
+`challengeRejected`, `originMismatch`, `ceremonyTypeMismatch`,
+`relyingPartyMismatch`, `userNotPresent`, `userVerificationRequired`,
+`malformedAuthenticatorData`, `unsupportedAlgorithm`, `credentialNotFound`,
+`userHandleMismatch`, `signCountRegression`, `credentialAlreadyRegistered`),
+`P256VerificationError`, `PasskeyStoreError`.
+
 ## WebUIState
 
 the application-state layer. a page is a pure function of its state, a control
