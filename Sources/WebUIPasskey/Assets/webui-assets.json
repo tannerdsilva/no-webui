@@ -1,0 +1,6 @@
+{
+  "types": [
+    { "name": "PasskeysJS", "kind": "file", "path": "passkeys.js",
+      "contentType": "text/javascript; charset=utf-8", "prose": "check", "ceilingBytes": 12000 }
+  ]
+}

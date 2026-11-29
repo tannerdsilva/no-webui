@@ -352,6 +352,13 @@ let package = Package(
                 .product(name: "RAW", package: "rawdog"),
                 .product(name: "RAW_sha256", package: "rawdog"),
                 .product(name: "RAW_p256", package: "rawdog"),
+            ],
+            // `Assets/` is consumed by `WebUIEmbedPlugin`, not compiled: excluding it keeps
+            // swiftpm from warning about files it does not know how to handle (the plugin
+            // reads them through its own context, which exclusion does not affect).
+            exclude: ["Assets"],
+            plugins: [
+                "WebUIEmbedPlugin",
             ]
         ),
         // design B: the store, the render-diff patch and the stateful page. depends

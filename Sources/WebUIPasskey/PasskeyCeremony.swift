@@ -50,6 +50,17 @@ enum PasskeyRandom {
 
 // MARK: - PasskeyCeremonyKind
 
+/// the two ceremonies, as the `data-webui-passkey` attribute spells them.
+///
+/// the view emits this value and the browser bridge branches on it, so a
+/// ceremony kind that named neither could not render a working control.
+public enum PasskeyCeremonyMode: String, Sendable {
+	/// `navigator.credentials.create`.
+	case register
+	/// `navigator.credentials.get`.
+	case signin
+}
+
 /// the static facts one ceremony kind carries.
 ///
 /// the associated `Options` is what a view embeds and what the browser bridge
@@ -61,6 +72,14 @@ public protocol PasskeyCeremonyKind: Sendable {
 	static var webauthnType: String { get }
 	/// the button label a view uses when the host passes none.
 	static var defaultLabel: String { get }
+	/// the `data-webui-passkey` value the view emits.
+	///
+	/// typed rather than derived by matching `webauthnType`: the attribute has
+	/// exactly two values, and a stringly derivation is a contract the
+	/// compiler cannot check.
+	static var mode: PasskeyCeremonyMode { get }
+	/// the encoded options the view embeds for the browser bridge.
+	var optionsJSON: String { get }
 }
 
 /// the registration ceremony's kind.
@@ -68,8 +87,11 @@ public struct RegistrationCeremony: PasskeyCeremonyKind, Sendable {
 	public typealias Options = RegistrationOptions
 	public static let webauthnType = "webauthn.create"
 	public static let defaultLabel = "Add a passkey"
+	public static let mode = PasskeyCeremonyMode.register
 	/// the `PublicKeyCredentialCreationOptions` the browser consumes.
 	public let options: RegistrationOptions
+	/// the encoded options the view embeds, unchanged.
+	public var optionsJSON: String { options.json }
 }
 
 /// the authentication ceremony's kind.
@@ -77,8 +99,11 @@ public struct AuthenticationCeremony: PasskeyCeremonyKind, Sendable {
 	public typealias Options = AuthenticationOptions
 	public static let webauthnType = "webauthn.get"
 	public static let defaultLabel = "Sign in with a passkey"
+	public static let mode = PasskeyCeremonyMode.signin
 	/// the `PublicKeyCredentialRequestOptions` the browser consumes.
 	public let options: AuthenticationOptions
+	/// the encoded options the view embeds, unchanged.
+	public var optionsJSON: String { options.json }
 }
 
 // MARK: - Results
