@@ -1,5 +1,6 @@
 import Foundation
 import Logging
+import NIOHTTP1
 import NIOPosix
 import RAW
 import ServiceLifecycle
@@ -7,6 +8,7 @@ import WebUI
 import WebUIDesignSystem
 import WebUIAuth
 import WebUIHost
+import WebUIPasskey
 import WebUIServer
 import WebUIState
 
@@ -25,7 +27,11 @@ let loginLayoutStyles = """
 /// the sign-in screen: public, anonymous, no runtime and no session — so it is a
 /// pure function, not a `StatefulPage`. `SessionPages` has no door for a page no
 /// principal reaches, which is the one screen an authenticated app always has.
-func loginScreen(error: String?, csrfToken: String) -> String {
+///
+/// the passkey block is optional: a challenge budget that is spent (or an
+/// entropy failure while minting its csrf token) drops the controls and leaves
+/// the password form, which never depends on either.
+func loginScreen(error: String?, csrfToken: String, passkeys: PasskeyLoginControls?) -> String {
 	let body = Div(class: "login") {
 		Div(class: "login__card") {
 			Heading("Sign in", level: .h1)
@@ -37,6 +43,7 @@ func loginScreen(error: String?, csrfToken: String) -> String {
 				Input(id: "password", name: "password", placeholder: "password", type: .password, required: true)
 				Button("Sign in", class: "button button--primary button--md", type: .submit)
 			}
+			if let passkeys { passkeys }
 		}
 	}
 	return WebUIDocument(
@@ -129,6 +136,11 @@ struct AuthDemo: Sendable {
 	let secret: String
 	let passwordRecord: PasswordRecord
 	let pool: NIOThreadPool
+	/// the demo's passkey half: in-memory stores (a restart forgets every
+	/// credential) and the relying party that owns both ceremonies.
+	let passkeyCredentials: InMemoryPasskeyCredentialStore
+	let passkeyChallenges: InMemoryPasskeyChallengeStore
+	let passkeys: PasskeyRelyingParty
 	let limiter = AsyncSemaphore(permits: 4)
 	/// a page's mint refreshes must not burn submit attempts, so the page and the
 	/// submit keep separate budgets.
@@ -136,7 +148,7 @@ struct AuthDemo: Sendable {
 	let throttle = LoginThrottle(windowSeconds: 60, maxAttempts: 20)
 	let tokens = SingleUseTokenStore()
 
-	init(pool: NIOThreadPool) throws {
+	init(pool: NIOThreadPool, port: Int, passkeyRPID: String) throws {
 		let salt = try PasswordVerifier.makeSalt()
 		let store = InMemoryAuthSessionStore()
 		let resolver = CookieSessionResolver(store: store, identities: DictionaryIdentityDirectory([
@@ -154,12 +166,31 @@ struct AuthDemo: Sendable {
 		let hash = try PasswordVerifier.hash(
 			password: [UInt8](Self.password.utf8), salt: salt, parameters: .interactive
 		)
+		// the rp is built once, at construction: a host mismatch is a startup
+		// error, never a surprise the first browser to enroll discovers. the
+		// origin is the exact string the browser serializes, so it is derived
+		// from the same host and port this process serves on.
+		let passkeyCredentials = InMemoryPasskeyCredentialStore()
+		let passkeyChallenges = InMemoryPasskeyChallengeStore(now: { Epoch(Date().timeIntervalSince1970) })
+		let passkeys = try PasskeyRelyingParty(
+			rpID: passkeyRPID,
+			rpName: "WebUI Auth Demo",
+			origin: "http://\(passkeyRPID):\(port)",
+			credentials: passkeyCredentials,
+			challenges: passkeyChallenges,
+			verifier: RawP256Verifier(),
+			userVerification: .required,
+			now: { Epoch(Date().timeIntervalSince1970) }
+		)
 		self.store = store
 		self.resolver = resolver
 		self.pages = pages
 		self.secret = secret
 		self.pool = pool
 		self.passwordRecord = PasswordRecord(salt: salt, hash: hash, parameters: .interactive)
+		self.passkeyCredentials = passkeyCredentials
+		self.passkeyChallenges = passkeyChallenges
+		self.passkeys = passkeys
 		self.host = AuthenticatedHost(
 			resolver: resolver,
 			catalog: AuthenticatedCatalog(pages: [Self.dashboard(pages, secret: secret)], loginPath: "/login", table: table),
@@ -199,6 +230,9 @@ struct AuthDemo: Sendable {
 		Router {
 			Route.get("/login") { request in await loginPage(request) }
 			Route.post("/login") { request in await login(request) }
+			Route.post("/auth/passkey/finish") { request in await passkeySignIn(request) }
+			Route.get("/settings/passkeys") { request in await passkeySettings(request) }
+			Route.post("/me/passkeys/finish") { request in await passkeyEnroll(request) }
 			Route.post("/logout") { request in await logout(request) }
 			Route(method: .get, pattern: "/", responder: host)
 		}
@@ -210,6 +244,9 @@ struct AuthDemo: Sendable {
 		var config = WebUIServerConfig(port: port, maxConnections: maxConnections, requireRenderToken: true)
 		config.authorizer = HostAuthorizer(resolver: resolver)
 		config.socketObserver = SessionLivenessObserver(stores: pages.stores, revocation: host.revocation)
+		// the browser half of both ceremonies. the views emit the tag; this is
+		// the one place the bytes are served from.
+		config.assets.append(WebUIAsset(PasskeysJS.self, path: PasskeyRuntime.scriptPath).registration)
 		let service = AuthenticatedHostService(
 			host: host,
 			// the host's own event router: a page rendered into a fresh one ships
@@ -236,21 +273,71 @@ extension AuthDemo {
 	/// a fresh login-form token, or nil when os entropy fails.
 	func mint() -> String? { try? CSRFProtection.token(for: "login", secret: secret) }
 
+	/// a compact json answer. `content-type` rides the body and the header (the
+	/// header is what a proxy reads), and `no-store` keeps a ceremony answer out
+	/// of every cache. the body is `JSONValue.serialize`, never a literal.
+	static func json(
+		_ fields: [String: JSONValue],
+		status: HTTPStatus = .ok,
+		cookies: [SessionCookie] = []
+	) -> HTTPResponse {
+		HTTPResponse(
+			status: status,
+			headers: ["content-type": "application/json", "cache-control": "no-store"],
+			cookies: cookies,
+			body: .bytes(Array(JSONValue.object(fields).serialize().utf8), contentType: "application/json")
+		)
+	}
+
+	/// the one refusal a passkey answer ever carries: which check failed stays
+	/// in this process, because a body that names it is an oracle for anyone
+	/// probing the ceremonies.
+	static func passkeyRefused(_ status: HTTPStatus) -> HTTPResponse {
+		json(["ok": .bool(false), "error": .string("passkey not accepted")], status: status)
+	}
+
+	/// the login card's passkey controls, or nil when the challenge budget is
+	/// spent or its csrf mint failed — the password form still renders, so a
+	/// passkey outage never takes the password path with it.
+	func passkeyLogin() async -> PasskeyLoginControls? {
+		guard let csrf = try? CSRFProtection.token(for: "passkey-login", secret: secret),
+		      let ceremony = try? await passkeys.beginAuthentication(budgetKey: Self.bucket)
+		else { return nil }
+		return PasskeyLoginControls(ceremony: ceremony, csrfToken: csrf)
+	}
+
 	/// GET /login: throttle the mint, reserve the single-use token under the
 	/// caller's outstanding budget, then render the static page.
 	func loginPage(_ request: HTTPRequest) async -> HTTPResponse {
 		guard pageThrottle.record(Self.bucket), let token = mint() else { return Self.tooMany }
 		guard await tokens.reserve(token, expiresAt: Self.expiry(token), key: Self.bucket) else { return Self.tooMany }
-		return HTTPResponse(.trusted(loginScreen(error: nil, csrfToken: token)))
+		return HTTPResponse(.trusted(loginScreen(error: nil, csrfToken: token, passkeys: await passkeyLogin())))
+	}
+
+	/// mint the demo's one session shape: an 8 hour row, a csrf seed, and the
+	/// cookie that carries the token. nil when os entropy is unavailable, so
+	/// each caller answers its own failure — the password form says so, the
+	/// passkey answer never does.
+	func mintSession(identityID: String) async -> SessionCookie? {
+		guard let token = try? SessionToken.generate(),
+		      let id = try? generateSecureRandomBytes(count: 16),
+		      let seed = try? generateSecureRandomBytes(count: 16),
+		      let hash = try? SessionToken.hash(token)
+		else { return nil }
+		try? await store.create(AuthenticatedSession(
+			id: id, tokenHash: hash, identityID: identityID, csrfSeed: seed,
+			createdAt: Date(), expiresAt: Date().addingTimeInterval(8 * 3600), lastSeenAt: Date()
+		))
+		return CookieSessionResolver.sessionCookie(token: token, secure: false, maxAge: 8 * 3600)
 	}
 
 	func login(_ request: HTTPRequest) async -> HTTPResponse {
 		guard case .form(let fields) = request.body,
 		      let csrf = fields["_csrf"],
 		      CSRFProtection.validate(csrf, for: "login", secret: secret)
-		else { return failure("invalid or expired form token — try again") }
+		else { return await failure("invalid or expired form token — try again") }
 		guard await tokens.consume(csrf, expiresAt: Self.expiry(csrf), key: Self.bucket) else {
-			return failure("invalid or expired form token — try again")
+			return await failure("invalid or expired form token — try again")
 		}
 		let username = fields["username"] ?? ""
 		let userKey = "user:\(username.lowercased())"
@@ -265,27 +352,101 @@ extension AuthDemo {
 			try PasswordVerifier.verify(password: [UInt8](fields["password"]?.utf8 ?? "".utf8), record: passwordRecord)
 		}) ?? false
 		limiter.signal()
-		guard matches, valid else { return failure("invalid credentials") }
+		guard matches, valid else { return await failure("invalid credentials") }
 		throttle.reset(userKey)
 
-		guard let token = try? SessionToken.generate(),
-		      let id = try? generateSecureRandomBytes(count: 16),
-		      let seed = try? generateSecureRandomBytes(count: 16),
-		      let hash = try? SessionToken.hash(token)
-		else { return HTTPResponse(status: 500, body: .text("500 — entropy unavailable")) }
-		try? await store.create(AuthenticatedSession(
-			id: id, tokenHash: hash, identityID: Self.username, csrfSeed: seed,
-			createdAt: Date(), expiresAt: Date().addingTimeInterval(8 * 3600), lastSeenAt: Date()
-		))
-		let cookie = CookieSessionResolver.sessionCookie(token: token, secure: false, maxAge: 8 * 3600)
+		guard let cookie = await mintSession(identityID: Self.username) else {
+			return HTTPResponse(status: 500, body: .text("500 — entropy unavailable"))
+		}
 		return HTTPResponse(status: .redirect, cookies: [cookie], body: .redirect(to: "/"))
 	}
 
 	/// the failure page's token is minted but not reserved: reserving it would spend
 	/// the caller's outstanding budget on every wrong guess.
-	func failure(_ message: String) -> HTTPResponse {
+	func failure(_ message: String) async -> HTTPResponse {
 		guard let token = mint() else { return Self.tooMany }
-		return HTTPResponse(.trusted(loginScreen(error: message, csrfToken: token)))
+		return HTTPResponse(.trusted(loginScreen(error: message, csrfToken: token, passkeys: await passkeyLogin())))
+	}
+
+	// MARK: - passkey ceremonies
+
+	/// GET /settings/passkeys: the authenticated enrollment page. the session is
+	/// the challenge's binding *and* its budget key, so a registration minted for
+	/// one session cannot be finished from another.
+	func passkeySettings(_ request: HTTPRequest) async -> HTTPResponse {
+		guard let auth = try? await resolver.principal(for: request) else {
+			return HTTPResponse(status: .redirect, body: .redirect(to: "/login"))
+		}
+		let identityID = auth.identity?.id ?? auth.session.identityID
+		guard let user = try? PasskeyUser(
+			id: PasskeyUser.handle(for: identityID), name: identityID, displayName: identityID
+		), let csrf = try? CSRFProtection.token(for: "passkey-enroll", secret: secret)
+		else { return Self.passkeyUnavailable }
+		let ceremony: RegistrationCeremony
+		do {
+			ceremony = try await passkeys.beginRegistration(
+				for: user,
+				identityID: identityID,
+				budgetKey: Base64.encodeURL(auth.session.id),
+				binding: .session(auth.session.id)
+			)
+		} catch PasskeyStoreError.outstandingBudgetExceeded {
+			return Self.tooMany
+		} catch {
+			return Self.passkeyUnavailable
+		}
+		return HTTPResponse(.trusted(passkeySettingsScreen(
+			identityID: identityID, ceremony: ceremony, csrfToken: csrf
+		)))
+	}
+
+	/// POST /me/passkeys/finish: the enrollment answer. csrf first (after the
+	/// body's shape, which costs nothing to check), then the ceremony; every
+	/// refusal is the same body, whatever the ceremony threw.
+	func passkeyEnroll(_ request: HTTPRequest) async -> HTTPResponse {
+		guard let auth = try? await resolver.principal(for: request) else {
+			return HTTPResponse(status: .redirect, body: .redirect(to: "/login"))
+		}
+		guard case .bytes(let body) = request.body else { return Self.passkeyRefused(400) }
+		guard let csrf = request.headers.first(name: "x-csrf-token"),
+		      CSRFProtection.validate(csrf, for: "passkey-enroll", secret: secret)
+		else { return Self.passkeyRefused(403) }
+		guard let response = try? RegistrationResponse(json: body) else { return Self.passkeyRefused(400) }
+		do {
+			_ = try await passkeys.finishRegistration(response, binding: .session(auth.session.id))
+		} catch {
+			return Self.passkeyRefused(400)
+		}
+		return Self.json(["ok": .bool(true), "redirect": .string("/settings/passkeys")])
+	}
+
+	/// POST /auth/passkey/finish: the assertion answer. the csrf token is the
+	/// login page's, not the session's — no principal exists yet — and the
+	/// session is minted by the same helper the password form uses, so the
+	/// cookie's shape cannot drift between the two doors.
+	func passkeySignIn(_ request: HTTPRequest) async -> HTTPResponse {
+		guard let csrf = request.headers.first(name: "x-csrf-token"),
+		      CSRFProtection.validate(csrf, for: "passkey-login", secret: secret)
+		else { return Self.passkeyRefused(403) }
+		guard case .bytes(let body) = request.body,
+		      let response = try? AssertionResponse(json: body)
+		else { return Self.passkeyRefused(400) }
+		let assertion: PasskeyAssertion
+		do {
+			assertion = try await passkeys.finishAuthentication(response)
+		} catch {
+			return Self.passkeyRefused(400)
+		}
+		guard let cookie = await mintSession(identityID: assertion.identityID) else {
+			return Self.passkeyRefused(400)
+		}
+		return Self.json(["ok": .bool(true), "redirect": .string("/")], cookies: [cookie])
+	}
+
+	/// the ceremony cannot be offered at all (an unusable identity bound, or a
+	/// store that refused for a reason other than its budget).
+	static var passkeyUnavailable: HTTPResponse {
+		HTTPResponse(status: 500, body: .text("500 — passkey ceremony unavailable"))
 	}
 
 	/// POST /logout: the form token, then the host's one-call teardown.
@@ -305,9 +466,17 @@ struct WebUIAuthExample {
 	static func main() async throws {
 		let pool = NIOThreadPool(numberOfThreads: intFlag("--argon2-workers", fallback: 2))
 		pool.start()
-		let demo = try AuthDemo(pool: pool)
+		// one read: the port the relying party's origin names and the port the
+		// server binds must be the same number, or every ceremony fails on the
+		// browser's origin check.
+		let port = intFlag("--port", fallback: 9091)
+		let demo = try AuthDemo(
+			pool: pool,
+			port: port,
+			passkeyRPID: stringFlag("--passkey-rp-id", fallback: "localhost")
+		)
 		try await demo.run(
-			port: intFlag("--port", fallback: 9091),
+			port: port,
 			maxConnections: intFlag("--max-connections", fallback: 256)
 		)
 		pool.shutdownGracefully { _ in }
@@ -319,4 +488,11 @@ func intFlag(_ name: String, fallback: Int) -> Int {
 	      index + 1 < CommandLine.arguments.count,
 	      let value = Int(CommandLine.arguments[index + 1]), value > 0 else { return fallback }
 	return value
+}
+
+func stringFlag(_ name: String, fallback: String) -> String {
+	guard let index = CommandLine.arguments.firstIndex(of: name),
+	      index + 1 < CommandLine.arguments.count else { return fallback }
+	let value = CommandLine.arguments[index + 1]
+	return value.isEmpty ? fallback : value
 }
