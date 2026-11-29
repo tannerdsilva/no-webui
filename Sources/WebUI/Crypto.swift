@@ -17,6 +17,8 @@ import Security
 // implementation; outputs are pinned byte-for-byte against the rfc 4231
 // vectors in Tests/WebUITests/CryptoTests.swift.
 public enum HMACSHA256 {
+
+	@available(*, deprecated, message:"use RAW_hmac.HMAC<RAW_sha256.Hasher>.hmac(key:message:) directly.")
 	public static func authenticate(message: [UInt8], with key: [UInt8]) throws -> [UInt8] {
 		var hmac = try RAW_hmac.HMAC<RAW_sha256.Hasher>(key: key)
 		try hmac.update(message: message)
@@ -32,11 +34,13 @@ public enum HMACSHA256 {
 		precondition(finished, "HMAC-SHA256 digest buffer has no base address")
 		return digest
 	}
-
+	
+	@available(*, deprecated, message:"use RAW_hex.encode(RAW_hmac.HMAC<RAW_sha256.Hasher>.hmac(key:message:)) directly.")
 	public static func hex(message: [UInt8], key: [UInt8]) throws -> String {
 		bytesToHex(try authenticate(message: message, with: key))
 	}
 
+	@available(*, deprecated)
 	public static func hex(message: String, key: String) throws -> String? {
 		try hex(message: [UInt8](message.utf8), key: [UInt8](key.utf8))
 	}
@@ -76,7 +80,7 @@ public enum SHA256 {
 }
 
 // MARK: - Byte helpers
-
+@available(*, deprecated, message:"use RAW_hex.encode() instead")
 public func bytesToHex(_ bytes: [UInt8]) -> String {
 	let table = Array("0123456789abcdef".utf8)
 	var out = [UInt8]()
@@ -96,6 +100,7 @@ public func bytesToHex(_ bytes: [UInt8]) -> String {
 // here.
 public enum SecureRandom {
 	/// `count` fresh random bytes, or `nil` when the platform source fails.
+	@available(*, deprecated, message:"use RAW.generateSecureRandomBytes(count:) instead.")
 	public static func bytes(_ count: Int) -> [UInt8]? {
 		guard count > 0 else { return count == 0 ? [] : nil }
 		var out = [UInt8](repeating: 0, count: count)
