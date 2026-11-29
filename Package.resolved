@@ -1,15 +1,6 @@
 {
-  "originHash" : "93290890cc473489b9556c49fdc1adb0d918c1ea4b2f46b0214d391c1dd10afc",
+  "originHash" : "0545b329fd8fdc794f98905ed039e3611c2cbf944f127626e48d2ff168aea228",
   "pins" : [
-    {
-      "identity" : "rawdog",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/tannerdsilva/rawdog.git",
-      "state" : {
-        "revision" : "d8115f225b924b2e1fcd8b064a42fe2ee81fbac1",
-        "version" : "22.1.0"
-      }
-    },
     {
       "identity" : "swift-async-algorithms",
       "kind" : "remoteSourceControl",

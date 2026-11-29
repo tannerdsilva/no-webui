@@ -121,7 +121,12 @@ let package = Package(
     dependencies: [
         .package(url: "https://github.com/apple/swift-log.git", "1.0.0"..<"2.0.0"),
         .package(url: "https://github.com/apple/swift-nio.git", "2.0.0"..<"3.0.0"),
-        .package(url: "https://github.com/tannerdsilva/rawdog.git", "22.0.1"..<"23.0.0"),
+        // rawdog comes from the local sibling checkout: it carries the
+        // `RAW_p256` product (secp256r1 verification, tag 22.2.0) that
+        // `WebUIPasskey` needs, and the remote tag does not exist yet. a
+        // consumer resolving this package gets a path pin, so publishing
+        // rawdog 22.2.0 is what converts this line back to a URL requirement.
+        .package(path: "../rawdog"),
         .package(url: "https://github.com/swiftlang/swift-syntax.git", "603.0.0"..<"604.0.0"),
         .package(url: "https://github.com/swift-server/swift-service-lifecycle.git", "2.6.0"..<"3.0.0"),
     ],
