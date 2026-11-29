@@ -482,6 +482,30 @@ private func finishAssertion(
 		}
 	}
 
+	@Test func refusesAnOriginWithANonNumericPort() throws {
+		#expect(throws: PasskeyConfigurationError.invalidOrigin("https://example.com:abc")) {
+			_ = try makeParty(origin: "https://example.com:abc")
+		}
+	}
+
+	@Test func refusesAnOriginWithAZeroPort() throws {
+		#expect(throws: PasskeyConfigurationError.invalidOrigin("https://example.com:0")) {
+			_ = try makeParty(origin: "https://example.com:0")
+		}
+	}
+
+	@Test func refusesAnOriginWithUserInfo() throws {
+		#expect(throws: PasskeyConfigurationError.invalidOrigin("https://user@example.com")) {
+			_ = try makeParty(origin: "https://user@example.com")
+		}
+	}
+
+	@Test func refusesAnOriginWithWhitespace() throws {
+		#expect(throws: PasskeyConfigurationError.invalidOrigin("https://exa mple.com")) {
+			_ = try makeParty(origin: "https://exa mple.com")
+		}
+	}
+
 	@Test func refusesAnOriginWhoseHostIsNotTheRpID() throws {
 		#expect(
 			throws: PasskeyConfigurationError.originHostMismatch(
@@ -693,6 +717,57 @@ private func finishAssertion(
 		await #expect(
 			throws: PasskeyError.originMismatch(expected: testOrigin, actual: testOrigin)
 		) {
+			_ = try await harness.party.finishRegistration(response, binding: .session(testSessionBytes))
+		}
+	}
+
+	/// a credential that declares anything but es256 is refused by name, not
+	/// collapsed into a generic parse failure.
+	@Test func finishRegistrationRefusesANonES256AttestedKey() async throws {
+		let harness = try makeHarness()
+		let begun = try await beginRegistration(harness)
+		let clientData = clientDataJSON(type: "webauthn.create", challenge: begun.challenge)
+		let wrongAlgorithm: CBORValue = .map([
+			.int(1): .unsigned(2),
+			.int(3): .negative(-257),
+			.int(-1): .unsigned(1),
+			.int(-2): .bytes([UInt8](repeating: 0x01, count: 32)),
+			.int(-3): .bytes([UInt8](repeating: 0x02, count: 32)),
+		])
+		let authData = makeAuthenticatorData(
+			flags: flagUP | flagUV | flagAT,
+			credentialID: testCredentialID,
+			attestedKey: wrongAlgorithm
+		)
+		let document = makeRegistrationResponse(
+			clientData: clientData,
+			attestationObject: makeAttestationObject(authData: authData)
+		)
+		let response = try RegistrationResponse(json: document)
+		await #expect(throws: PasskeyError.unsupportedAlgorithm) {
+			_ = try await harness.party.finishRegistration(response, binding: .session(testSessionBytes))
+		}
+	}
+
+	@Test func finishRegistrationRefusesANonMapAttestationStatement() async throws {
+		let harness = try makeHarness()
+		let begun = try await beginRegistration(harness)
+		let clientData = clientDataJSON(type: "webauthn.create", challenge: begun.challenge)
+		let authData = makeAuthenticatorData(
+			flags: flagUP | flagUV | flagAT,
+			credentialID: testCredentialID
+		)
+		let attestationObject = CBORValue.map([
+			.text("fmt"): .text("none"),
+			.text("attStmt"): .unsigned(0),
+			.text("authData"): .bytes(authData),
+		]).serialize()
+		let document = makeRegistrationResponse(
+			clientData: clientData,
+			attestationObject: attestationObject
+		)
+		let response = try RegistrationResponse(json: document)
+		await #expect(throws: PasskeyError.malformedAuthenticatorData("attestation object")) {
 			_ = try await harness.party.finishRegistration(response, binding: .session(testSessionBytes))
 		}
 	}

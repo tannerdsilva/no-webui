@@ -424,10 +424,14 @@ public struct PasskeyRelyingParty: Sendable {
 
 	/// authenticator data parsing failures collapse into one fixed-label case:
 	/// the parser's own error names byte offsets, and none of it belongs in a
-	/// value that can reach a page.
+	/// value that can reach a page. the one exception is the cose algorithm: a
+	/// credential that declares anything but es256 gets its own refusal rather
+	/// than reading as a generic parse failure.
 	private func parseAuthenticatorData(_ bytes: [UInt8]) throws -> AuthenticatorData {
 		do {
 			return try AuthenticatorData.parse(bytes)
+		} catch COSEKeyError.unsupportedAlgorithm(_) {
+			throw PasskeyError.unsupportedAlgorithm
 		} catch {
 			throw PasskeyError.malformedAuthenticatorData("authenticator data")
 		}

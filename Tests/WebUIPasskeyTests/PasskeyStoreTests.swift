@@ -273,6 +273,19 @@ private func makeCredential(
 		#expect(stored?.createdAt == 1_000)
 	}
 
+	/// the copy-on-write door the store's compare-and-set writes through: the
+	/// counter and the last-use stamp move, creation time and identity do not,
+	/// and the receiver is untouched.
+	@Test func updatingCarriesTheCounterAndTimestamp() throws {
+		let credential = try makeCredential(credentialID: [0x01], signCount: 3)
+		let moved = credential.updating(signCount: 9, lastUsedAt: 1_700_000_999)
+		#expect(moved.signCount == 9)
+		#expect(moved.lastUsedAt == 1_700_000_999)
+		#expect(moved.createdAt == credential.createdAt)
+		#expect(moved.identityID == credential.identityID)
+		#expect(credential.signCount == 3)
+	}
+
 	@Test func recordAssertionRefusesAStaleExpectedCount() async throws {
 		let store = InMemoryPasskeyCredentialStore()
 		try await store.save(try makeCredential(credentialID: [0x01], signCount: 5))
