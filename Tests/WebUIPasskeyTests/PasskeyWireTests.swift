@@ -454,6 +454,33 @@ private func assertionResponseJSON(
 		#expect(response.credentialID == assertionCredentialID)
 	}
 
+	@Test func rejectsAnAssertion64KiBOverflow() {
+		let json = assertionResponseJSON(extra: ["pad": quoted(String(repeating: "a", count: 70_000))])
+		#expect(throws: PasskeyWireError.self) {
+			try AssertionResponse(json: Array(json.utf8))
+		}
+	}
+
+	@Test func rejectsAMissingAssertionClientDataJSON() {
+		let json = assertionResponseJSON(clientDataJSON: nil)
+		#expect(throws: PasskeyWireError.missingField("clientDataJSON")) {
+			try AssertionResponse(json: Array(json.utf8))
+		}
+	}
+
+	@Test func rejectsAMissingAssertionAuthenticatorData() {
+		let json = assertionResponseJSON(authenticatorData: nil)
+		#expect(throws: PasskeyWireError.missingField("authenticatorData")) {
+			try AssertionResponse(json: Array(json.utf8))
+		}
+	}
+
+	@Test func collapsesDuplicateTransportNames() throws {
+		let json = registrationResponseJSON(transports: #"["usb","usb","nfc"]"#)
+		let response = try RegistrationResponse(json: Array(json.utf8))
+		#expect(response.transports == [.usb, .nfc])
+	}
+
 	// MARK: - codable value types
 
 	@Test func credentialDescriptorRoundTripsThroughCodable() throws {
