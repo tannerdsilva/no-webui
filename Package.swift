@@ -795,6 +795,10 @@ let package = Package(
             name: "WebUIPasskeyTests",
             dependencies: [
                 "WebUIPasskey",
+                // the tests construct `Epoch`-stamped fixtures and base64url
+                // documents by hand, so they link the same leaves the target does.
+                "WebUICore",
+                "WebUISharedCore",
                 .product(name: "RAW_sha256", package: "rawdog"),
             ]
         ),
