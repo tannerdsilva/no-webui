@@ -218,4 +218,11 @@ private let nonCanonicalExtensions: [UInt8] = [0xa2, 0x61, 0x7a, 0x01, 0x01, 0x0
 		#expect(data.signedMessage(clientDataHash: digest) == bytes + digest)
 		#expect(data.signedMessage(clientDataHash: digest) != canonical + digest)
 	}
+
+	@Test func reportsMultiByteTrailingBytes() {
+		let bytes = authHeader(flags: 0) + [0xaa, 0xbb]
+		#expect(throws: AuthenticatorDataError.trailingBytes(2)) {
+			try AuthenticatorData.parse(bytes)
+		}
+	}
 }

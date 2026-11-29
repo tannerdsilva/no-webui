@@ -161,4 +161,44 @@ private func coseKey(
 			try COSEPublicKey(cbor: CBORValue.parse([0x80]))
 		}
 	}
+
+	/// a real authenticator is free to add members the es256 shape does not
+	/// need; they are ignored rather than refused.
+	@Test func ignoresUnknownCoseLabels() throws {
+		let bytes = coseMap([
+			(1, coseInteger(2)),
+			(3, coseInteger(-7)),
+			(4, coseBytes([0x02])),
+			(-1, coseInteger(1)),
+			(-2, coseBytes(coseX)),
+			(-3, coseBytes(coseY)),
+		])
+		let key = try COSEPublicKey(cbor: CBORValue.parse(bytes))
+		#expect(key.algorithm == .es256)
+		#expect(key.x == coseX)
+		#expect(key.y == coseY)
+	}
+
+	// MARK: - codable
+
+	private func coordinateJSON(_ count: Int) -> String {
+		Array(repeating: "0", count: count).joined(separator: ",")
+	}
+
+	@Test func codableRejectsUnknownAlgorithm() {
+		let coordinates = coordinateJSON(32)
+		let json = #"{"algorithm":-257,"x":[\#(coordinates)],"y":[\#(coordinates)]}"#
+		#expect(throws: DecodingError.self) {
+			_ = try JSONDecoder().decode(COSEPublicKey.self, from: Data(json.utf8))
+		}
+	}
+
+	@Test func codableRejectsShortCoordinate() {
+		let short = coordinateJSON(31)
+		let full = coordinateJSON(32)
+		let json = #"{"algorithm":-7,"x":[\#(short)],"y":[\#(full)]}"#
+		#expect(throws: DecodingError.self) {
+			_ = try JSONDecoder().decode(COSEPublicKey.self, from: Data(json.utf8))
+		}
+	}
 }
