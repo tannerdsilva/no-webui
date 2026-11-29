@@ -349,6 +349,7 @@ let package = Package(
                 "WebUISharedCore",
                 .product(name: "RAW", package: "rawdog"),
                 .product(name: "RAW_sha256", package: "rawdog"),
+                .product(name: "RAW_p256", package: "rawdog"),
             ]
         ),
         // design B: the store, the render-diff patch and the stateful page. depends
@@ -800,7 +801,10 @@ let package = Package(
                 "WebUICore",
                 "WebUISharedCore",
                 .product(name: "RAW_sha256", package: "rawdog"),
-            ]
+            ],
+            // the browser-generated webauthn fixtures P5 pins the real es256
+            // verifier against.
+            resources: [.copy("Fixtures")]
         ),
         .testTarget(
             name: "WebUIDesignSystemMacroTests",
