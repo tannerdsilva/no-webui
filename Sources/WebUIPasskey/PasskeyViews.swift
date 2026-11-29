@@ -171,7 +171,7 @@ public struct PasskeyAutofill<C: PasskeyCeremonyKind>: View {
 	public func render(into buffer: inout HTMLBuffer) {
 		let id = PasskeyMarkup.optionsID(for: ceremony.optionsJSON)
 		PasskeyMarkup.writeOptionsScript(ceremony.optionsJSON, id: id, into: &buffer)
-		buffer.append("<input type=\"text\" autocomplete=\"webauthn\"")
+		buffer.append("<input type=\"text\" autocomplete=\"username webauthn\"")
 		buffer.append(PasskeyMarkup.attribute("placeholder", placeholder))
 		buffer.append(PasskeyMarkup.attribute("data-webui-passkey-autofill", C.mode.rawValue))
 		buffer.append(PasskeyMarkup.controlAttributes(endpoint: endpoint, optionsID: id, csrfToken: csrfToken))

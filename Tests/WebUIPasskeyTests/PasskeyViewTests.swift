@@ -236,7 +236,7 @@ private func occurrences(of needle: String, in haystack: String) -> Int {
 		let ceremony = authenticationCeremony()
 		let id = "webui-passkey-" + hexPrefix(ceremony.optionsJSON)
 		let expected = "<script type=\"application/json\" id=\"\(id)\">\(ceremony.optionsJSON)</script>"
-			+ "<input type=\"text\" autocomplete=\"webauthn\" placeholder=\"username\""
+			+ "<input type=\"text\" autocomplete=\"username webauthn\" placeholder=\"username\""
 			+ " data-webui-passkey-autofill=\"signin\" data-endpoint=\"/login/passkey/finish\""
 			+ " data-options=\"\(id)\" aria-describedby=\"\(id)-error\">"
 			+ "<p id=\"\(id)-error\" class=\"webui-passkey-error\" role=\"alert\" hidden></p>"
