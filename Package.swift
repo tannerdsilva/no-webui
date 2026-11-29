@@ -28,6 +28,12 @@ let package = Package(
             name: "WebUIAuth",
             targets: ["WebUIAuth"]
         ),
+        // the passkey product: a leaf that carries the two webauthn ceremonies,
+        // their stores, the browser bridge, and the views that emit it.
+        .library(
+            name: "WebUIPasskey",
+            targets: ["WebUIPasskey"]
+        ),
         .library(
             name: "WebUIDesignSystemCore",
             targets: ["WebUIDesignSystemCore"]
@@ -331,6 +337,18 @@ let package = Package(
                 .product(name: "RAW", package: "rawdog"),
                 .product(name: "RAW_sha256", package: "rawdog"),
                 .product(name: "RAW_argon2", package: "rawdog"),
+            ]
+        ),
+        // passkeys: cbor -> cose -> authenticator data -> wire types -> stores
+        // and ceremonies -> the p-256 verifier -> views and the js bridge. the
+        // crypto is rawdog's; nothing here imports Foundation.
+        .target(
+            name: "WebUIPasskey",
+            dependencies: [
+                "WebUICore",
+                "WebUISharedCore",
+                .product(name: "RAW", package: "rawdog"),
+                .product(name: "RAW_sha256", package: "rawdog"),
             ]
         ),
         // design B: the store, the render-diff patch and the stateful page. depends
@@ -771,6 +789,13 @@ let package = Package(
                 "WebUI",
                 // proves the deprecated shims are the moved shared types.
                 "WebUISharedCore",
+            ]
+        ),
+        .testTarget(
+            name: "WebUIPasskeyTests",
+            dependencies: [
+                "WebUIPasskey",
+                .product(name: "RAW_sha256", package: "rawdog"),
             ]
         ),
         .testTarget(
