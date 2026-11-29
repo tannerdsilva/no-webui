@@ -38,6 +38,13 @@ private func hexPrefix(_ json: String) -> String {
 	return out
 }
 
+/// the full options-block id: the hash prefix plus the control kind, which is
+/// what keeps a button and an autofill field over one ceremony from emitting a
+/// duplicate `id`.
+private func controlID(_ json: String, _ kind: String) -> String {
+	"webui-passkey-" + hexPrefix(json) + "-" + kind
+}
+
 private func registrationCeremony(
 	userDisplayName: String = "Ada Lovelace",
 	userID: [UInt8] = [0x01, 0x02],
@@ -93,7 +100,7 @@ private func occurrences(of needle: String, in haystack: String) -> Int {
 	@Test func registrationButtonPinsTheMarkupContract() {
 		let ceremony = registrationCeremony()
 		let options = ceremony.optionsJSON
-		let id = "webui-passkey-" + hexPrefix(options)
+		let id = controlID(options, "button")
 		let expected = "<script type=\"application/json\" id=\"\(id)\">\(options)</script>"
 			+ "<button type=\"button\" data-webui-passkey=\"register\" data-endpoint=\"/me/passkeys/finish\""
 			+ " data-options=\"\(id)\" aria-describedby=\"\(id)-error\">Add a passkey</button>"
@@ -106,7 +113,7 @@ private func occurrences(of needle: String, in haystack: String) -> Int {
 	@Test func authenticationButtonPinsTheMarkupContract() {
 		let ceremony = authenticationCeremony()
 		let options = ceremony.optionsJSON
-		let id = "webui-passkey-" + hexPrefix(options)
+		let id = controlID(options, "button")
 		let expected = "<script type=\"application/json\" id=\"\(id)\">\(options)</script>"
 			+ "<button type=\"button\" data-webui-passkey=\"signin\" data-endpoint=\"/login/passkey/finish\""
 			+ " data-options=\"\(id)\" aria-describedby=\"\(id)-error\">Sign in with a passkey</button>"
@@ -153,8 +160,8 @@ private func occurrences(of needle: String, in haystack: String) -> Int {
 		let signin = authenticationCeremony()
 		let registerHTML = PasskeyButton(ceremony: register, endpoint: "/x").markup.html
 		let signinHTML = PasskeyButton(ceremony: signin, endpoint: "/x").markup.html
-		#expect(registerHTML.contains("id=\"webui-passkey-\(hexPrefix(register.optionsJSON))\""))
-		#expect(signinHTML.contains("data-options=\"webui-passkey-\(hexPrefix(signin.optionsJSON))\""))
+		#expect(registerHTML.contains("id=\"\(controlID(register.optionsJSON, "button"))\""))
+		#expect(signinHTML.contains("data-options=\"\(controlID(signin.optionsJSON, "button"))\""))
 		// the id is the first eight characters of the hex digest and nothing more.
 		#expect(hexPrefix(register.optionsJSON).count == 8)
 		let hexAlphabet = "0123456789abcdef"
@@ -166,14 +173,29 @@ private func occurrences(of needle: String, in haystack: String) -> Int {
 		let second = registrationCeremony(challenge: [0x02])
 		let firstHTML = PasskeyButton(ceremony: first, endpoint: "/x").markup.html
 		let secondHTML = PasskeyButton(ceremony: second, endpoint: "/x").markup.html
-		let firstID = "webui-passkey-" + hexPrefix(first.optionsJSON)
-		let secondID = "webui-passkey-" + hexPrefix(second.optionsJSON)
+		let firstID = controlID(first.optionsJSON, "button")
+		let secondID = controlID(second.optionsJSON, "button")
 		#expect(firstID != secondID)
 		#expect(firstHTML.contains("id=\"\(firstID)\""))
 		#expect(!secondHTML.contains("id=\"\(firstID)\""))
 		// a register control and a signin control never share an id either.
 		let signinHTML = PasskeyButton(ceremony: authenticationCeremony(), endpoint: "/x").markup.html
 		#expect(!signinHTML.contains("id=\"\(firstID)\""))
+	}
+
+	/// the bug P7's live smoke exposed: a button and an autofill field over one
+	/// ceremony emitted the same `id` twice on the login page.
+	@Test func buttonAndAutofillOverOneCeremonyGetDistinctIDs() {
+		let ceremony = authenticationCeremony()
+		let button = PasskeyButton(ceremony: ceremony, endpoint: "/x").markup.html
+		let autofill = PasskeyAutofill(ceremony: ceremony, endpoint: "/x").markup.html
+		let buttonID = controlID(ceremony.optionsJSON, "button")
+		let autofillID = controlID(ceremony.optionsJSON, "autofill")
+		#expect(buttonID != autofillID)
+		#expect(button.contains("id=\"\(buttonID)\""))
+		#expect(autofill.contains("id=\"\(autofillID)\""))
+		#expect(!autofill.contains("id=\"\(buttonID)\""))
+		#expect(!button.contains("id=\"\(autofillID)\""))
 	}
 
 	// MARK: inert options
@@ -234,7 +256,7 @@ private func occurrences(of needle: String, in haystack: String) -> Int {
 
 	@Test func autofillRendersTheInputAttributes() {
 		let ceremony = authenticationCeremony()
-		let id = "webui-passkey-" + hexPrefix(ceremony.optionsJSON)
+		let id = controlID(ceremony.optionsJSON, "autofill")
 		let expected = "<script type=\"application/json\" id=\"\(id)\">\(ceremony.optionsJSON)</script>"
 			+ "<input type=\"text\" autocomplete=\"username webauthn\" placeholder=\"username\""
 			+ " data-webui-passkey-autofill=\"signin\" data-endpoint=\"/login/passkey/finish\""

@@ -296,12 +296,21 @@ extension AuthDemo {
 		json(["ok": .bool(false), "error": .string("passkey not accepted")], status: status)
 	}
 
-	/// the login card's passkey controls, or nil when the challenge budget is
-	/// spent or its csrf mint failed — the password form still renders, so a
-	/// passkey outage never takes the password path with it.
+	/// the login card's passkey controls, or nil when entropy or its csrf mint
+	/// failed — the password form still renders, so a passkey outage never takes
+	/// the password path with it.
+	///
+	/// the assertion challenge is keyed per render rather than by the shared
+	/// anonymous bucket: a shared key would cap every visitor at the store's
+	/// `maxOutstandingPerKey`, which is a per-principal anti-stockpile budget and
+	/// not a page-render budget. the store's global `maxEntries` still bounds
+	/// memory.
 	func passkeyLogin() async -> PasskeyLoginControls? {
 		guard let csrf = try? CSRFProtection.token(for: "passkey-login", secret: secret),
-		      let ceremony = try? await passkeys.beginAuthentication(budgetKey: Self.bucket)
+		      let renderKey = try? generateSecureRandomBytes(count: 16),
+		      let ceremony = try? await passkeys.beginAuthentication(
+			      budgetKey: "render:" + Base64.encodeURL(renderKey)
+		      )
 		else { return nil }
 		return PasskeyLoginControls(ceremony: ceremony, csrfToken: csrf)
 	}

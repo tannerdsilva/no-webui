@@ -24,22 +24,26 @@ enum PasskeyMarkup {
 	/// the prefix every options block id carries: `webui-passkey-<8 hex>`.
 	static let optionsIDPrefix = "webui-passkey-"
 
-	/// the full id for one ceremony's options: `webui-passkey-<8 hex>`.
+	/// the full id for one control's options: `webui-passkey-<8 hex>-<kind>`.
 	///
 	/// the hex is the first eight characters of `sha256(optionsJSON)`. it is
 	/// stable across renders (the options bytes are the ceremony's) and unique
-	/// per ceremony (the challenge inside them is), so two controls on one page
-	/// never read each other's options, and a re-render patches by id rather
-	/// than duplicating the block.
-	static func optionsID(for optionsJSON: String) -> String {
+	/// per ceremony (the challenge inside them is), so a re-render patches by id
+	/// rather than duplicating the block. the `kind` suffix is load-bearing: a
+	/// page that renders a button AND an autofill field over one ceremony would
+	/// otherwise emit the same `id` twice, which is invalid html and breaks the
+	/// differ's id-keyed region map.
+	static func optionsID(for optionsJSON: String, kind: String) -> String {
 		let digits: [Character] = Array("0123456789abcdef")
 		var out = ""
-		out.reserveCapacity(optionsIDPrefix.count + 8)
+		out.reserveCapacity(optionsIDPrefix.count + 8 + kind.count + 1)
 		out += optionsIDPrefix
 		for byte in PasskeyHash.sha256(Array(optionsJSON.utf8)).prefix(4) {
 			out.append(digits[Int(byte >> 4)])
 			out.append(digits[Int(byte & 0x0F)])
 		}
+		out += "-"
+		out += kind
 		return out
 	}
 
@@ -126,7 +130,7 @@ public struct PasskeyButton<C: PasskeyCeremonyKind>: View {
 	}
 
 	public func render(into buffer: inout HTMLBuffer) {
-		let id = PasskeyMarkup.optionsID(for: ceremony.optionsJSON)
+		let id = PasskeyMarkup.optionsID(for: ceremony.optionsJSON, kind: "button")
 		PasskeyMarkup.writeOptionsScript(ceremony.optionsJSON, id: id, into: &buffer)
 		buffer.append("<button type=\"button\"")
 		buffer.append(PasskeyMarkup.attribute("data-webui-passkey", C.mode.rawValue))
@@ -169,7 +173,7 @@ public struct PasskeyAutofill<C: PasskeyCeremonyKind>: View {
 	}
 
 	public func render(into buffer: inout HTMLBuffer) {
-		let id = PasskeyMarkup.optionsID(for: ceremony.optionsJSON)
+		let id = PasskeyMarkup.optionsID(for: ceremony.optionsJSON, kind: "autofill")
 		PasskeyMarkup.writeOptionsScript(ceremony.optionsJSON, id: id, into: &buffer)
 		buffer.append("<input type=\"text\" autocomplete=\"username webauthn\"")
 		buffer.append(PasskeyMarkup.attribute("placeholder", placeholder))
