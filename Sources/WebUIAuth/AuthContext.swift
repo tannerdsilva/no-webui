@@ -4,10 +4,13 @@ import Foundation
 
 /// the ambient authentication state for a request or an event dispatch.
 ///
-/// mirrors `RenderContext`: a `@TaskLocal` set by the server around
-/// authenticated renders and around `EventRouter.handle` dispatches. views
-/// branch on `identity?.roles`; handlers and audit code read identity from the
-/// bound session's context, never from a closure parameter.
+/// a `@TaskLocal` a **host** may bind — `AuthContext.$current.withValue(...)`
+/// around a render or a dispatch — and read back from anything inside that
+/// scope. the server does not bind it: the framework passes the principal as a
+/// value (`PageRequest.principal`, `AuthenticatedHost`'s render), precisely so
+/// a page body cannot read the *wrong* identity after an `await`. a host that
+/// binds this gets the convenience for its own code; nothing in the framework
+/// depends on it being bound.
 public struct AuthContext: Sendable, Equatable {
 	public let session: AuthenticatedSession
 	public let identity: Identity?

@@ -69,8 +69,11 @@ then `swift build`. see `Documentation/ICONS.md`.
 `swift test` — 903 tests across 89 suites covering views, modifiers, event
 routing, sanitization, the svg icon catalog + api, design-system components,
 web-ui hardening (url sanitization, escaping, the icon allowlist, the json
-nesting cap), the `ConnectionGate`, and the `WebUIAuth` authentication
+nesting cap), the `ConnectionGate`, the `WebUIAuth` authentication
 foundation (tokens, cookies, stores, Argon2id, throttles, single-use csrf),
+the `WebUIPasskey` webauthn ceremonies (strict cbor + cose parsing,
+authenticator data, the two ceremonies, the rawdog ES256 verifier, the
+credential/challenge stores, the views and the js bridge),
 plus end-to-end ceremony tests that boot the real auth server over raw
 sockets (session-gated upgrade, render-token ws binding, byte-complete
 delivery, accept-time connection cap).
