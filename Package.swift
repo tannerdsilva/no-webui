@@ -345,6 +345,8 @@ let package = Package(
         .target(
             name: "WebUIPasskey",
             dependencies: [
+                // the views render through the framework's `View` protocol (P6).
+                "WebUI",
                 "WebUICore",
                 "WebUISharedCore",
                 .product(name: "RAW", package: "rawdog"),
@@ -798,6 +800,7 @@ let package = Package(
                 "WebUIPasskey",
                 // the tests construct `Epoch`-stamped fixtures and base64url
                 // documents by hand, so they link the same leaves the target does.
+                "WebUI",
                 "WebUICore",
                 "WebUISharedCore",
                 .product(name: "RAW_sha256", package: "rawdog"),
