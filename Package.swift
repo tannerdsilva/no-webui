@@ -472,6 +472,8 @@ let package = Package(
                 "WebUIAuth",
                 "WebUIState",
                 "WebUIHost",
+                // the reference host: enrolment + passkey sign-in (P7).
+                "WebUIPasskey",
                 .product(name: "RAW", package: "rawdog"),
                 .product(name: "Logging", package: "swift-log"),
                 .product(name: "NIOPosix", package: "swift-nio"),
