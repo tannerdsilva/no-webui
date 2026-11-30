@@ -767,7 +767,7 @@ public struct WebUIInputGroup: View {
 /// a labelled form row: a label (with an optional required marker, a
 /// validation note and a counter on its row) above the control, and helper
 /// text below it. the control is whatever the caller passes as content.
-public struct WebUIField<Content: View>: View {
+public struct WebUIField: View {
     public enum Note: String, Sendable {
         case neutral = ""
         case error = "field__hint--error"
@@ -786,7 +786,7 @@ public struct WebUIField<Content: View>: View {
     /// helper text under the control; tinted when `helperIsError`.
     public let helper: String?
     public let helperIsError: Bool
-    public let children: Content
+    public let children: ViewNode
 
     public init(
         label: String? = nil,
@@ -797,7 +797,7 @@ public struct WebUIField<Content: View>: View {
         count: String? = nil,
         helper: String? = nil,
         helperIsError: Bool = false,
-        @ElementBuilder content: () -> Content
+        @ElementBuilder content: () -> ViewNode
     ) {
         self.label = label
         self.controlID = controlID

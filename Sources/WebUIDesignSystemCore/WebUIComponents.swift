@@ -271,7 +271,7 @@ public struct WebUIInput: View {
 /// glyph), the body itself, a footer meta line, and a full-bleed action bar.
 /// every anatomy slot defaults to absent, so a bare `WebUICard { … }` renders
 /// exactly the markup it always has.
-public struct WebUICard<Content: View, Actions: View>: View {
+public struct WebUICard: View {
     /// the 1.x fused enum, kept only for the deprecated initializer below.
     ///
     /// a `Variant` that could be `.disabled`, or `.compact`, was never a variant:
@@ -307,7 +307,7 @@ public struct WebUICard<Content: View, Actions: View>: View {
     public let compact: Bool
     public let disabled: Bool
     public let id: String?
-    public let children: Content
+    public let children: ViewNode
     /// small caps label above the title.
     public let eyebrow: String?
     public let title: String?
@@ -325,7 +325,7 @@ public struct WebUICard<Content: View, Actions: View>: View {
     /// footer's meta line.
     public let footerMeta: String?
     /// full-bleed action bar under the body.
-    public let actions: Actions
+    public let actions: ViewNode
     /// whether the actions block has content. the action bar exists only when it
     /// does — the `!actions.isEmpty` branch, decided once at init.
     public let hasActions: Bool
@@ -356,8 +356,8 @@ public struct WebUICard<Content: View, Actions: View>: View {
         mediaBadge: String? = nil,
         text: String? = nil,
         footerMeta: String? = nil,
-        @ElementBuilder actions: () -> Actions,
-        @ElementBuilder content: () -> Content
+        @ElementBuilder actions: () -> ViewNode,
+        @ElementBuilder content: () -> ViewNode
     ) {
         let builtActions = actions()
         self.elevation = elevation
@@ -376,11 +376,11 @@ public struct WebUICard<Content: View, Actions: View>: View {
         self.text = text
         self.footerMeta = footerMeta
         self.actions = builtActions
-        self.hasActions = !builtActions.viewNode.isEmpty
+        self.hasActions = !builtActions.isEmpty
         self.children = content()
     }
 
-    /// no action bar: `Actions` is the phantom `EmptyView` and the bar is absent.
+    /// no action bar: the block yields nothing, so the bar is absent.
     public init(
         elevation: Elevation? = .elevated,
         interactive: Bool = false,
@@ -397,8 +397,8 @@ public struct WebUICard<Content: View, Actions: View>: View {
         mediaBadge: String? = nil,
         text: String? = nil,
         footerMeta: String? = nil,
-        @ElementBuilder content: () -> Content
-    ) where Actions == EmptyView {
+        @ElementBuilder content: () -> ViewNode
+    ) {
         self.elevation = elevation
         self.interactive = interactive
         self.horizontal = horizontal
@@ -414,7 +414,7 @@ public struct WebUICard<Content: View, Actions: View>: View {
         self.mediaBadge = mediaBadge
         self.text = text
         self.footerMeta = footerMeta
-        self.actions = EmptyView()
+        self.actions = .empty
         self.hasActions = false
         self.children = content()
     }
@@ -436,8 +436,8 @@ public struct WebUICard<Content: View, Actions: View>: View {
         mediaBadge: String? = nil,
         text: String? = nil,
         footerMeta: String? = nil,
-        @ElementBuilder actions: () -> Actions,
-        @ElementBuilder content: () -> Content
+        @ElementBuilder actions: () -> ViewNode,
+        @ElementBuilder content: () -> ViewNode
     ) {
         var elevation: Elevation? = .elevated
         var interactive = false, horizontal = false, hover = false, compact = false, disabled = false
@@ -473,8 +473,8 @@ public struct WebUICard<Content: View, Actions: View>: View {
         mediaBadge: String? = nil,
         text: String? = nil,
         footerMeta: String? = nil,
-        @ElementBuilder content: () -> Content
-    ) where Actions == EmptyView {
+        @ElementBuilder content: () -> ViewNode
+    ) {
         var elevation: Elevation? = .elevated
         var interactive = false, horizontal = false, hover = false, compact = false, disabled = false
         switch variant {
@@ -1065,13 +1065,13 @@ public struct WebUIToast: View, Dismissible {    @available(*, deprecated, renam
 }
 
 // MARK: - WebUI Modal
-public struct WebUIModal<Content: View, Footer: View>: View, Dismissible {
+public struct WebUIModal: View, Dismissible {
     public let title: String
     public let id: String?
-    public let children: Content
-    public let footer: Footer
+    public let children: ViewNode
+    public let footer: ViewNode
     /// whether the footer block has content. the footer wrapper exists only when
-    /// it does — the `footer?.isEmpty` check, decided once at init.
+    /// it does — the `!footer.isEmpty` check, decided once at init.
     public let hasFooter: Bool
     /// handler wired onto the close button; `nil` renders the static
     /// `data-dismiss` marker only.
@@ -1080,28 +1080,28 @@ public struct WebUIModal<Content: View, Footer: View>: View, Dismissible {
     public init(
         title: String,
         id: String? = nil,
-        @ElementBuilder content: () -> Content,
-        @ElementBuilder footer: () -> Footer
+        @ElementBuilder content: () -> ViewNode,
+        @ElementBuilder footer: () -> ViewNode
     ) {
         let builtFooter = footer()
         self.title = title
         self.id = id
         self.children = content()
         self.footer = builtFooter
-        self.hasFooter = !builtFooter.viewNode.isEmpty
+        self.hasFooter = !builtFooter.isEmpty
         self.onDismiss = nil
     }
 
-    /// no footer: `Footer` is the phantom `EmptyView` and the wrapper is absent.
+    /// no footer: the block yields nothing, so the wrapper is absent.
     public init(
         title: String,
         id: String? = nil,
-        @ElementBuilder content: () -> Content
-    ) where Footer == EmptyView {
+        @ElementBuilder content: () -> ViewNode
+    ) {
         self.title = title
         self.id = id
         self.children = content()
-        self.footer = EmptyView()
+        self.footer = .empty
         self.hasFooter = false
         self.onDismiss = nil
     }
@@ -1642,7 +1642,7 @@ public struct WebUISpinner: View {
 }
 
 // MARK: - WebUI Tooltip
-public struct WebUITooltip<Content: View>: View {
+public struct WebUITooltip: View {
     public enum Position: String, Sendable {
         case top    = "tooltip--top"
         case bottom = "tooltip--bottom"
@@ -1652,12 +1652,12 @@ public struct WebUITooltip<Content: View>: View {
 
     public let text: String
     public let position: Position
-    public let children: Content
+    public let children: ViewNode
 
     public init(
     _ text: String,
         position: Position = .top,
-        @ElementBuilder content: () -> Content
+        @ElementBuilder content: () -> ViewNode
     ) {
         self.text = text
         self.position = position

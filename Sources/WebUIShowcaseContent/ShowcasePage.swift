@@ -1454,16 +1454,12 @@ public struct ShowcasePage: Sendable, BufferRendering {
         return marks
     }
 
-    /// a page section, erased at its boundary.
+    /// a page section: the section's node, keyed by its anchor id.
     ///
-    /// the flat builder makes a view tree's *value* the whole tree: nested
-    /// containers hold their content's node inside their own. this page is 1,300
-    /// lines and 15 sections deep, so the composed value outgrew a 512 KB render
-    /// stack (the size a NIO event loop and a Swift Testing task both run on).
-    /// erasing here — one `rawRender` bridge per section — keeps each section's
-    /// tree in its own frame and hands the composition a node. the markup is
-    /// identical: a rendered node emits its children in order.
-    func section<C: View>(_ title: String, _ id: String, @ElementBuilder content: () -> C) -> ViewNode {
+    /// the builder already hands every block a `ViewNode`, so this helper takes
+    /// one and adds nothing — no erasure boundary, no per-section frame. the
+    /// markup is identical: a node renders its children in order.
+    func section(_ title: String, _ id: String, @ElementBuilder content: () -> ViewNode) -> ViewNode {
         Section(class: "showcase-section") {
             content()
         }.id(id).viewNode

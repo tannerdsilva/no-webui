@@ -109,9 +109,9 @@ public struct WebUINotification: View {
 
 // MARK: WebUI Toast Stack
 /// a stack container for toasts.
-public struct WebUIToastStack<Content: View>: View {
-    public let children: Content
-    public init(@ElementBuilder content: () -> Content) { self.children = content() }
+public struct WebUIToastStack: View {
+    public let children: ViewNode
+    public init(@ElementBuilder content: () -> ViewNode) { self.children = content() }
 
     public func render(into buffer: inout HTMLBuffer) {
         buffer.append("<div class=\"toast-stack\"" + Aria.live(.polite).render() + ">")
@@ -250,14 +250,14 @@ public struct WebUICountdown: View {
 
 // MARK: WebUI Cookie Consent
 /// a cookie-consent banner.
-public struct WebUICookieConsent<Content: View>: View {
+public struct WebUICookieConsent: View {
     public let title: String?
     public let text: String
-    public let children: Content
+    public let children: ViewNode
     public let id: String?
     public let onSelect: EventHandler?
     public init(title: String? = nil, text: String, id: String? = nil, onSelect: EventHandler? = nil,
-                @ElementBuilder content: () -> Content) {
+                @ElementBuilder content: () -> ViewNode) {
         self.title = title; self.text = text; self.children = content(); self.id = id; self.onSelect = onSelect
     }
 

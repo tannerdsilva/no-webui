@@ -395,7 +395,7 @@ public struct WebUIComposer: View {
 /// a titled side panel: a header row (title, optional count, trailing
 /// actions) above a body that owns its own scroll. the base for the
 /// conversations list and the workspace/file-tree pane.
-public struct WebUIPanel<Content: View>: View {
+public struct WebUIPanel: View {
 
     /// which side carries the divider against an adjacent pane.
     @available(*, deprecated, renamed: "PanelEdge")
@@ -407,7 +407,7 @@ public struct WebUIPanel<Content: View>: View {
     /// from a heterogeneous list (`[WebUIButton(...), WebUIBadge(...)]`), which a
     /// typed block cannot infer. `// erased: heterogeneous caller-built array`.
     public let actions: [any View]
-    public let content: Content
+    public let content: ViewNode
     public let id: String?
     public let edge: PanelEdge
 
@@ -427,7 +427,7 @@ public struct WebUIPanel<Content: View>: View {
         id: String? = nil,
         edge: PanelEdge = .leading,
         actions: [any View] = [],    // erased: heterogeneous caller-built array
-        @ElementBuilder content: () -> Content
+        @ElementBuilder content: () -> ViewNode
     ) {
         self.title = title
         self.subtitle = subtitle

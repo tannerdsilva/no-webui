@@ -648,13 +648,12 @@ extension ForEach where Data == Range<Int> {
 extension ForEach: ArenaBackedView {
 	/// the loop as one node: one part per element, in data order.
 	///
-	/// a repetition is one expression even when it renders nothing, so an empty
-	/// loop keeps a node rather than `.empty` — a component's "did the caller
-	/// supply children" branch must not flip when the data happens to be empty
+	/// an empty loop is `.empty`, exactly like an empty block: the two arity
+	/// probes take one branch — a component's "did the caller supply children"
+	/// question is about bytes, not about whether the caller wrote a loop
 	/// (pinned by `APISurfaceTests.emptyBlockArityPin`).
 	public var viewNode: ViewNode {
-		let node = ViewNode.group(data.map { content($0).viewNode })
-		return node.isEmpty ? .rawRender { _ in } : node
+		ViewNode.group(data.map { content($0).viewNode })
 	}
 }
 

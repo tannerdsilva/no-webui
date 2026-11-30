@@ -6,7 +6,7 @@ import WebUICore
 
 // MARK: WebUI Navbar
 /// a top application bar: brand, nav links, and trailing actions.
-public struct WebUINavbar<Actions: View>: View {
+public struct WebUINavbar: View {
     public struct Link: Sendable {
         public let label: String
         public let href: String
@@ -29,7 +29,7 @@ public struct WebUINavbar<Actions: View>: View {
     }
     public let brand: String?
     public let links: [Link]
-    public let actions: Actions
+    public let actions: ViewNode
     /// whether the caller supplied any trailing action. the wrapper is emitted
     /// only when there is one — the same branch `!actions.isEmpty` made over the
     /// erased array, now decided once at init from the block's own arity.
@@ -49,27 +49,27 @@ public struct WebUINavbar<Actions: View>: View {
                 search: Search? = nil, mobileMenu: Bool = false,
                 mobileMenuLabel: String = WebUIStrings.english.menu,
                 id: String? = nil, onNavigate: EventHandler? = nil,
-                @ElementBuilder actions: () -> Actions) {
+                @ElementBuilder actions: () -> ViewNode) {
         let built = actions()
         self.brand = brand; self.links = links; self.sticky = sticky
         self.search = search; self.mobileMenu = mobileMenu
         self.mobileMenuLabel = mobileMenuLabel
         self.id = id; self.onNavigate = onNavigate
         self.actions = built
-        self.hasActions = !built.viewNode.isEmpty
+        self.hasActions = !built.isEmpty
     }
 
-    /// no trailing actions: `Actions` is the phantom `EmptyView`, and the
-    /// wrapper is absent — the bytes a call site that omitted the block rendered.
+    /// no trailing actions: the block yields nothing, and the wrapper is
+    /// absent — the bytes a call site that omitted the block rendered.
     public init(brand: String? = nil, links: [Link] = [], sticky: Bool = false,
                 search: Search? = nil, mobileMenu: Bool = false,
                 mobileMenuLabel: String = WebUIStrings.english.menu,
-                id: String? = nil, onNavigate: EventHandler? = nil) where Actions == EmptyView {
+                id: String? = nil, onNavigate: EventHandler? = nil) {
         self.brand = brand; self.links = links; self.sticky = sticky
         self.search = search; self.mobileMenu = mobileMenu
         self.mobileMenuLabel = mobileMenuLabel
         self.id = id; self.onNavigate = onNavigate
-        self.actions = EmptyView()
+        self.actions = .empty
         self.hasActions = false
     }
 
@@ -237,9 +237,9 @@ public struct WebUIFab: View {    @available(*, deprecated, renamed: "Tone")
 
 // MARK: WebUI Speed Dial
 /// a container that lays out its child fabs in a speed-dial stack.
-public struct WebUISpeedDial<Content: View>: View {
-    public let children: Content
-    public init(@ElementBuilder content: () -> Content) { self.children = content() }
+public struct WebUISpeedDial: View {
+    public let children: ViewNode
+    public init(@ElementBuilder content: () -> ViewNode) { self.children = content() }
 
     public func render(into buffer: inout HTMLBuffer) {
         buffer.append("<div class=\"fab-stage fab-stage--dial\">")
@@ -335,9 +335,9 @@ public struct WebUITransfer: View {
 
 // MARK: WebUI Button Group
 /// a joined group of buttons.
-public struct WebUIButtonGroup<Content: View>: View {
-    public let children: Content
-    public init(@ElementBuilder content: () -> Content) { self.children = content() }
+public struct WebUIButtonGroup: View {
+    public let children: ViewNode
+    public init(@ElementBuilder content: () -> ViewNode) { self.children = content() }
 
     public func render(into buffer: inout HTMLBuffer) {
         buffer.append("<div class=\"button-group\"" + AriaRole.group.render() + ">")
@@ -480,16 +480,16 @@ public struct WebUIAccordion: View {
 /// is the reader's choice, so an `id` also carries `data-preserve-open` and the
 /// engine restores `open` across a replace. no id means no memo key, so the
 /// marker is omitted rather than emitted inert.
-public struct WebUIDisclosure<Content: View>: View {
+public struct WebUIDisclosure: View {
     public let summary: String
     public let open: Bool
     /// the id the open state is remembered under; `nil` renders an uncoupled
     /// disclosure that keeps native behaviour only.
     public let id: String?
-    public let children: Content
+    public let children: ViewNode
 
     public init(_ summary: String, open: Bool = false, id: String? = nil,
-                @ElementBuilder content: () -> Content) {
+                @ElementBuilder content: () -> ViewNode) {
         self.summary = summary
         self.open = open
         self.id = id
@@ -509,16 +509,16 @@ public struct WebUIDisclosure<Content: View>: View {
 
 // MARK: WebUI Collapse
 /// a single collapsible region.
-public struct WebUICollapse<Content: View>: View {
+public struct WebUICollapse: View {
     public let header: String
     public let open: Bool
-    public let children: Content
+    public let children: ViewNode
     /// stable container id. when set alongside `onToggle`, the collapse
     /// self-wires its header toggle.
     public let id: String?
     public let onToggle: EventHandler?
     public init(_ header: String, open: Bool = false, id: String? = nil, onToggle: EventHandler? = nil,
-                @ElementBuilder content: () -> Content) {
+                @ElementBuilder content: () -> ViewNode) {
         self.header = header; self.open = open; self.id = id; self.onToggle = onToggle; self.children = content()
     }
 
@@ -586,12 +586,12 @@ public struct WebUIActionSheet: View {
 
 // MARK: WebUI Bottom Sheet
 /// bottom-anchored modal surface.
-public struct WebUIBottomSheet<Content: View, Footer: View>: View {
+public struct WebUIBottomSheet: View {
     @available(*, deprecated, renamed: "SlidePosition")
     public typealias Variant = SlidePosition
     public let title: String?
-    public let children: Content
-    public let footer: Footer
+    public let children: ViewNode
+    public let footer: ViewNode
     /// whether the footer block has content. the footer wrapper exists only when
     /// it does — the branch `!footer.isEmpty` made over the erased array, decided
     /// once at init.
@@ -613,32 +613,32 @@ public struct WebUIBottomSheet<Content: View, Footer: View>: View {
     }
 
     public init(title: String? = nil, position: SlidePosition = .half, id: String? = nil, onDismiss: EventHandler? = nil,
-                @ElementBuilder content: () -> Content, @ElementBuilder footer: () -> Footer) {
+                @ElementBuilder content: () -> ViewNode, @ElementBuilder footer: () -> ViewNode) {
         let builtFooter = footer()
         self.title = title; self.position = position; self.id = id; self.onDismiss = onDismiss
         self.children = content(); self.footer = builtFooter
-        self.hasFooter = !builtFooter.viewNode.isEmpty
+        self.hasFooter = !builtFooter.isEmpty
     }
 
-    /// no footer: `Footer` is the phantom `EmptyView` and the wrapper is absent.
+    /// no footer: the block yields nothing, so the wrapper is absent.
     public init(title: String? = nil, position: SlidePosition = .half, id: String? = nil, onDismiss: EventHandler? = nil,
-                @ElementBuilder content: () -> Content) where Footer == EmptyView {
+                @ElementBuilder content: () -> ViewNode) {
         self.title = title; self.position = position; self.id = id; self.onDismiss = onDismiss
-        self.children = content(); self.footer = EmptyView()
+        self.children = content(); self.footer = .empty
         self.hasFooter = false
     }
 
     /// the 1.x initializer, kept so `variant:` call sites still compile.
     @available(*, deprecated, message: "use position: — SlidePosition is the shared vocabulary")
     public init(title: String? = nil, variant: SlidePosition, id: String? = nil, onDismiss: EventHandler? = nil,
-                @ElementBuilder content: () -> Content, @ElementBuilder footer: () -> Footer) {
+                @ElementBuilder content: () -> ViewNode, @ElementBuilder footer: () -> ViewNode) {
         self.init(title: title, position: variant, id: id, onDismiss: onDismiss, content: content, footer: footer)
     }
 
     /// the 1.x initializer without a footer.
     @available(*, deprecated, message: "use position: — SlidePosition is the shared vocabulary")
     public init(title: String? = nil, variant: SlidePosition, id: String? = nil, onDismiss: EventHandler? = nil,
-                @ElementBuilder content: () -> Content) where Footer == EmptyView {
+                @ElementBuilder content: () -> ViewNode) {
         self.init(title: title, position: variant, id: id, onDismiss: onDismiss, content: content)
     }
 
@@ -670,7 +670,7 @@ public struct WebUIBottomSheet<Content: View, Footer: View>: View {
 
 // MARK: WebUI Drawer
 /// edge-anchored sliding surface.
-public struct WebUIDrawer<Content: View, Footer: View>: View {
+public struct WebUIDrawer: View {
     @available(*, deprecated, renamed: "DrawerEdge")
     public typealias Edge = DrawerEdge
 
@@ -680,8 +680,8 @@ public struct WebUIDrawer<Content: View, Footer: View>: View {
     public let title: String?
     public let edge: DrawerEdge
     public let size: ControlSize
-    public let children: Content
-    public let footer: Footer
+    public let children: ViewNode
+    public let footer: ViewNode
     /// whether the footer block has content — see ``WebUIBottomSheet/hasFooter``.
     public let hasFooter: Bool
     /// stable container id; when set with `onDismiss` the close button
@@ -710,18 +710,18 @@ public struct WebUIDrawer<Content: View, Footer: View>: View {
     }
 
     public init(title: String? = nil, edge: DrawerEdge = .right, size: ControlSize = .md, id: String? = nil, onDismiss: EventHandler? = nil,
-                @ElementBuilder content: () -> Content, @ElementBuilder footer: () -> Footer) {
+                @ElementBuilder content: () -> ViewNode, @ElementBuilder footer: () -> ViewNode) {
         let builtFooter = footer()
         self.title = title; self.edge = edge; self.size = size; self.id = id; self.onDismiss = onDismiss
         self.children = content(); self.footer = builtFooter
-        self.hasFooter = !builtFooter.viewNode.isEmpty
+        self.hasFooter = !builtFooter.isEmpty
     }
 
-    /// no footer: `Footer` is the phantom `EmptyView` and the wrapper is absent.
+    /// no footer: the block yields nothing, so the wrapper is absent.
     public init(title: String? = nil, edge: DrawerEdge = .right, size: ControlSize = .md, id: String? = nil, onDismiss: EventHandler? = nil,
-                @ElementBuilder content: () -> Content) where Footer == EmptyView {
+                @ElementBuilder content: () -> ViewNode) {
         self.title = title; self.edge = edge; self.size = size; self.id = id; self.onDismiss = onDismiss
-        self.children = content(); self.footer = EmptyView()
+        self.children = content(); self.footer = .empty
         self.hasFooter = false
     }
 
@@ -763,14 +763,14 @@ public struct WebUIDrawer<Content: View, Footer: View>: View {
 
 // MARK: WebUI Popover
 /// an anchored floating popover with arrow.
-public struct WebUIPopover<Content: View>: View {
+public struct WebUIPopover: View {
     @available(*, deprecated, renamed: "Placement")
     public typealias Side = Placement
 
     public let title: String?
     public let text: String?
     public let side: Placement
-    public let children: Content
+    public let children: ViewNode
     /// whether the content block has content — the `!children.isEmpty` branch,
     /// decided once at init.
     public let hasContent: Bool
@@ -789,18 +789,17 @@ public struct WebUIPopover<Content: View>: View {
     }
 
     public init(title: String? = nil, text: String? = nil, side: Placement = .bottom,
-                @ElementBuilder content: () -> Content) {
+                @ElementBuilder content: () -> ViewNode) {
         let built = content()
         self.title = title; self.text = text; self.side = side
         self.children = built
-        self.hasContent = !built.viewNode.isEmpty
+        self.hasContent = !built.isEmpty
     }
 
-    /// no content: `Content` is the phantom `EmptyView` and the actions wrapper
-    /// is absent.
-    public init(title: String? = nil, text: String? = nil, side: Placement = .bottom) where Content == EmptyView {
+    /// no content: the block yields nothing, so the actions wrapper is absent.
+    public init(title: String? = nil, text: String? = nil, side: Placement = .bottom) {
         self.title = title; self.text = text; self.side = side
-        self.children = EmptyView()
+        self.children = .empty
         self.hasContent = false
     }
 
@@ -823,30 +822,29 @@ public struct WebUIPopover<Content: View>: View {
 
 // MARK: WebUI Hover Card
 /// a rich card revealed on hover of an anchor.
-public struct WebUIHoverCard<Content: View>: View {
+public struct WebUIHoverCard: View {
     public let name: String
     public let handle: String
     public let bio: String?
     public let meta: [(String, String)]
     public let domain: String
-    public let children: Content
+    public let children: ViewNode
     /// whether the content block has content — the `!children.isEmpty` branch,
     /// decided once at init.
     public let hasContent: Bool
     public init(name: String, handle: String, bio: String? = nil, meta: [(String, String)] = [],
-                domain: String = "", @ElementBuilder content: () -> Content) {
+                domain: String = "", @ElementBuilder content: () -> ViewNode) {
         let built = content()
         self.name = name; self.handle = handle; self.bio = bio; self.meta = meta
         self.domain = domain; self.children = built
-        self.hasContent = !built.viewNode.isEmpty
+        self.hasContent = !built.isEmpty
     }
 
-    /// no content: `Content` is the phantom `EmptyView` and the actions wrapper
-    /// is absent.
+    /// no content: the block yields nothing, so the actions wrapper is absent.
     public init(name: String, handle: String, bio: String? = nil, meta: [(String, String)] = [],
-                domain: String = "") where Content == EmptyView {
+                domain: String = "") {
         self.name = name; self.handle = handle; self.bio = bio; self.meta = meta
-        self.domain = domain; self.children = EmptyView()
+        self.domain = domain; self.children = .empty
         self.hasContent = false
     }
 
@@ -1100,13 +1098,13 @@ public struct WebUIContextMenu: View {
 /// server-driven, nothing in the client runtime toggles a dropdown, so opening
 /// and closing is a render that flips one bool — not client state, not an
 /// animation.
-public struct WebUIDropdown<Trigger: View, Panel: View>: View {
+public struct WebUIDropdown: View {
     /// the component-rendered trigger's label; `nil` when the caller supplies
     /// ``triggerViews`` instead.
     public let trigger: String?
     /// the caller-rendered trigger, emitted verbatim in place of the button;
-    /// the phantom `EmptyView` for the label form.
-    public let triggerViews: Trigger
+    /// the empty node for the label form.
+    public let triggerViews: ViewNode
     /// which init built this value: the label form renders the component's own
     /// button, the view form emits the caller's trigger verbatim. this replaces
     /// `triggerViews.isEmpty`, the branch that used to decide it.
@@ -1115,7 +1113,7 @@ public struct WebUIDropdown<Trigger: View, Panel: View>: View {
     /// `aria-expanded="true"` to a component-rendered trigger — the pair that
     /// makes `.dropdown--open .dropdown__panel` paint.
     public let isOpen: Bool
-    public let children: Panel
+    public let children: ViewNode
     /// stable component id; when set with `onSelect` the trigger carries both
     /// `id="<id>"` and `data-component-id="<id>"` — no `-trigger` suffix, so
     /// the id the engine dispatches to is the id the caller keyed on.
@@ -1126,8 +1124,8 @@ public struct WebUIDropdown<Trigger: View, Panel: View>: View {
     /// the button that is the click boundary.
     public init(_ trigger: String, id: String? = nil, onSelect: EventHandler? = nil,
                 isOpen: Bool = false,
-                @ElementBuilder content: () -> Panel) where Trigger == EmptyView {
-        self.trigger = trigger; self.triggerViews = EmptyView()
+                @ElementBuilder content: () -> ViewNode) {
+        self.trigger = trigger; self.triggerViews = .empty
         self.hasTriggerViews = false
         self.isOpen = isOpen; self.id = id; self.onSelect = onSelect
         self.children = content()
@@ -1141,11 +1139,11 @@ public struct WebUIDropdown<Trigger: View, Panel: View>: View {
     /// register the handler too — this form emits no attributes of its own, so
     /// the markup carrying the matching `data-component-id` stays the caller's.
     public init(id: String? = nil, onSelect: EventHandler? = nil, isOpen: Bool = false,
-                @ElementBuilder trigger: () -> Trigger,
-                @ElementBuilder panel: () -> Panel) {
+                @ElementBuilder trigger: () -> ViewNode,
+                @ElementBuilder panel: () -> ViewNode) {
         let builtTrigger = trigger()
         self.trigger = nil; self.triggerViews = builtTrigger
-        self.hasTriggerViews = !builtTrigger.viewNode.isEmpty
+        self.hasTriggerViews = !builtTrigger.isEmpty
         self.isOpen = isOpen; self.id = id; self.onSelect = onSelect
         self.children = panel()
         // register-only: the caller owns the attributes, so the canonical
