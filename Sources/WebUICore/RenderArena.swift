@@ -1,0 +1,520 @@
+import Synchronization
+import WebUISharedCore
+
+// the flat render arena.
+//
+// a `ViewNode` is two words: a reference to a chunk of arena nodes, and the
+// stable id a capability asked to keep. a chunk holds its nodes in one array —
+// siblings linked by `next`, children by `firstChild`/`lastChild` — so a tree
+// is a handful of arrays instead of one generic closure per level, and
+// rendering is a walk over an explicit heap stack instead of a call per level.
+//
+// two rules carry the depth story:
+//
+// - a child chunk of at most `spliceThreshold` nodes is spliced into its
+//   parent with index rebasing, so a chain of small views stays one array; a
+//   larger child is linked as `.subArena` in O(1), so building never copies a
+//   big subtree once per level (no O(D^2)).
+// - teardown drains `.subArena` links through a heap worklist, and a chunk's
+//   lock is held only while copying its payload out — never while iterating
+//   nodes or invoking a `rawRender` closure, so a closure that renders its own
+//   node cannot deadlock against the snapshot that reached it.
+
+/// a view that already is arena-backed: it hands over its node, and the
+/// materializer takes the flat path instead of bridging through a closure.
+public protocol ArenaBackedView: View {
+	/// this view's whole subtree, flat.
+	var viewNode: ViewNode { get }
+}
+
+extension ArenaBackedView {
+	/// rendering is the arena's walk; a conformer supplies only the node.
+	public func render(into buffer: inout HTMLBuffer) { viewNode.render(into: &buffer) }
+}
+
+/// the splice threshold: a child chunk this small is copied into its parent,
+/// a larger one is linked. small enough that the copy stays cheap, large enough
+/// that a modifier chain does not allocate a chunk per level.
+let spliceThreshold = 16
+
+// MARK: - nodes
+
+/// one node in a chunk's arena.
+///
+/// every index is an offset into the chunk's own `nodes` array, and
+/// `ArenaNode.none` (`-1`) is the absent-link sentinel: no sibling, no child.
+enum ArenaNode: Sendable {
+	/// text, escaped at the buffer's door.
+	case text(String, next: Int32)
+	/// pre-rendered markup, carrying the reason it is trusted.
+	case trustedMarkup(String, source: TrustedSource, next: Int32)
+	/// a view that renders through its own `render(into:)`.
+	///
+	/// the attributes and controls a modifier settled onto it stay here and are
+	/// applied around the closure's bytes: contributed before it runs, settled
+	/// after, which is exactly the wrapping `ModifiedView` does on the string
+	/// path. the arena only records controls; wiring is a later slice's job.
+	case rawRender(
+		attrs: [ElementAttribute],
+		controls: [ControlBinding],
+		render: @Sendable (inout HTMLBuffer) -> Void,
+		next: Int32
+	)
+	/// one element, with its children as a sibling chain in the same chunk.
+	case element(
+		tag: Tag,
+		void: Bool,
+		attrs: [ElementAttribute],
+		controls: [ControlBinding],
+		firstChild: Int32,
+		lastChild: Int32,
+		next: Int32
+	)
+	/// a child chunk linked instead of spliced.
+	case subArena(ArenaChunk, next: Int32)
+
+	/// the absent-link sentinel.
+	static let none: Int32 = -1
+}
+
+extension ArenaNode {
+	/// shift every in-chunk index by `base` — a splice's one index operation.
+	///
+	/// `.subArena` links carry no index, so a linked child costs nothing here;
+	/// only the copied nodes move, and they all move by the same amount.
+	func rebased(by base: Int32) -> ArenaNode {
+		func shift(_ index: Int32) -> Int32 { index >= 0 ? index + base : ArenaNode.none }
+		switch self {
+		case .text(let text, let next):
+			return .text(text, next: shift(next))
+		case .trustedMarkup(let markup, let source, let next):
+			return .trustedMarkup(markup, source: source, next: shift(next))
+		case .rawRender(let attrs, let controls, let render, let next):
+			return .rawRender(attrs: attrs, controls: controls, render: render, next: shift(next))
+		case .element(let tag, let isVoid, let attrs, let controls, let firstChild, let lastChild, let next):
+			return .element(
+				tag: tag,
+				void: isVoid,
+				attrs: attrs,
+				controls: controls,
+				firstChild: shift(firstChild),
+				lastChild: shift(lastChild),
+				next: shift(next)
+			)
+		case .subArena(let sub, let next):
+			return .subArena(sub, next: shift(next))
+		}
+	}
+
+	/// replace the sibling link — a group's one chaining operation.
+	func settingNext(_ next: Int32) -> ArenaNode {
+		switch self {
+		case .text(let text, _):
+			return .text(text, next: next)
+		case .trustedMarkup(let markup, let source, _):
+			return .trustedMarkup(markup, source: source, next: next)
+		case .rawRender(let attrs, let controls, let render, _):
+			return .rawRender(attrs: attrs, controls: controls, render: render, next: next)
+		case .element(let tag, let isVoid, let attrs, let controls, let firstChild, let lastChild, _):
+			return .element(
+				tag: tag,
+				void: isVoid,
+				attrs: attrs,
+				controls: controls,
+				firstChild: firstChild,
+				lastChild: lastChild,
+				next: next
+			)
+		case .subArena(let sub, _):
+			return .subArena(sub, next: next)
+		}
+	}
+}
+
+// MARK: - chunks
+
+/// a chunk's mutable payload: its nodes and its root sibling chain.
+struct ChunkPayload: Sendable {
+	var nodes: [ArenaNode] = []
+	var rootFirst: Int32 = ArenaNode.none
+	var rootLast: Int32 = ArenaNode.none
+}
+
+/// one lock-guarded array of arena nodes.
+final class ArenaChunk: Sendable {
+	let storage: Mutex<ChunkPayload>
+
+	init(_ payload: ChunkPayload) {
+		self.storage = Mutex(payload)
+	}
+
+	/// copy the payload out under one lock, and release the lock before the
+	/// caller iterates a node or invokes a `rawRender` closure.
+	func snapshot() -> ChunkPayload {
+		storage.withLock { $0 }
+	}
+
+	/// iterative teardown: pop a chunk, take its nodes, queue its `.subArena`
+	/// links. the stack stays O(1), so a 200,000-deep chain frees without
+	/// recursing — a chunk's nodes are emptied before its children are popped,
+	/// so each child's own `deinit` finds nothing left to drain.
+	deinit {
+		var worklist: [ArenaChunk] = []
+		var current = takeNodes()
+		while true {
+			for node in current {
+				if case .subArena(let sub, _) = node { worklist.append(sub) }
+			}
+			current = []
+			guard var next = worklist.popLast() else { break }
+			if isKnownUniquelyReferenced(&next) {
+				current = next.takeNodes()
+			}
+		}
+	}
+
+	/// the nodes, removing them from the payload.
+	private func takeNodes() -> [ArenaNode] {
+		storage.withLock { payload in
+			let nodes = payload.nodes
+			payload.nodes = []
+			return nodes
+		}
+	}
+}
+
+// MARK: - ViewNode
+
+/// a view's whole subtree, flat.
+///
+/// the chunk reference is shared on copy; every settling door rewrites the
+/// chunk it touches into a new one, so a derived node never changes the bytes
+/// an earlier node renders (`adding` is copy-on-write, not mutate-in-place).
+public struct ViewNode: ArenaBackedView, Identified {
+	/// the chunk holding this node's arena, or `nil` for the empty node.
+	var chunk: ArenaChunk?
+	/// the id `Identified` asked to keep: kept beside the arena, so every copy
+	/// carries it without touching a shared chunk.
+	public var stableID: String?
+
+	/// the node that renders nothing.
+	public static let empty = ViewNode(chunk: nil)
+
+	/// whether this node has no arena at all.
+	public var isEmpty: Bool { chunk == nil }
+
+	/// a node is its own fast path.
+	public var viewNode: ViewNode { self }
+
+	init(chunk: ArenaChunk?, stableID: String? = nil) {
+		self.chunk = chunk
+		self.stableID = stableID
+	}
+
+	// MARK: construction
+
+	/// escaped text.
+	package static func text(_ text: String) -> ViewNode {
+		node(.text(text, next: ArenaNode.none))
+	}
+
+	/// pre-rendered markup, with its provenance.
+	package static func trusted(_ markup: String, from source: TrustedSource) -> ViewNode {
+		node(.trustedMarkup(markup, source: source, next: ArenaNode.none))
+	}
+
+	/// a view that renders through its own `render(into:)`.
+	package static func rawRender(_ render: @escaping @Sendable (inout HTMLBuffer) -> Void) -> ViewNode {
+		node(.rawRender(attrs: [], controls: [], render: render, next: ArenaNode.none))
+	}
+
+	/// one element, its children spliced in or linked as a sub-arena.
+	package static func element(
+		tag: Tag,
+		attributes: [ElementAttribute] = [],
+		children: ViewNode = .empty
+	) -> ViewNode {
+		let isVoid = tag.isVoid
+		if !isVoid, let childChunk = children.chunk {
+			let childPayload = childChunk.snapshot()
+			if childPayload.rootFirst >= 0, !childPayload.nodes.isEmpty {
+				if childPayload.nodes.count <= spliceThreshold {
+					// one array: the element, then its children's nodes shifted by one
+					let base: Int32 = 1
+					var nodes: [ArenaNode] = []
+					nodes.reserveCapacity(1 + childPayload.nodes.count)
+					nodes.append(.element(
+						tag: tag,
+						void: false,
+						attrs: attributes,
+						controls: [],
+						firstChild: childPayload.rootFirst + base,
+						lastChild: childPayload.rootLast + base,
+						next: ArenaNode.none
+					))
+					for child in childPayload.nodes { nodes.append(child.rebased(by: base)) }
+					return ViewNode(chunk: ArenaChunk(ChunkPayload(nodes: nodes, rootFirst: 0, rootLast: 0)))
+				}
+				// O(1): the child stays where it is and the chain links to it
+				var nodes: [ArenaNode] = []
+				nodes.reserveCapacity(2)
+				nodes.append(.element(
+					tag: tag,
+					void: false,
+					attrs: attributes,
+					controls: [],
+					firstChild: 1,
+					lastChild: 1,
+					next: ArenaNode.none
+				))
+				nodes.append(.subArena(childChunk, next: ArenaNode.none))
+				return ViewNode(chunk: ArenaChunk(ChunkPayload(nodes: nodes, rootFirst: 0, rootLast: 0)))
+			}
+		}
+		return node(.element(
+			tag: tag,
+			void: isVoid,
+			attrs: attributes,
+			controls: [],
+			firstChild: ArenaNode.none,
+			lastChild: ArenaNode.none,
+			next: ArenaNode.none
+		))
+	}
+
+	/// siblings in one chunk when they are small, linked when they are not.
+	///
+	/// the capacity is reserved up front, so a list of many small parts lands in
+	/// exactly one array — one `snapshot()` lock at render, not one per part.
+	package static func group(_ parts: [ViewNode]) -> ViewNode {
+		var entries: [(node: ViewNode, chunk: ArenaChunk, payload: ChunkPayload)] = []
+		entries.reserveCapacity(parts.count)
+		var capacity = 0
+		for part in parts {
+			guard let chunk = part.chunk else { continue }
+			let payload = chunk.snapshot()
+			guard payload.rootFirst >= 0, !payload.nodes.isEmpty else { continue }
+			entries.append((part, chunk, payload))
+			capacity += payload.nodes.count <= spliceThreshold ? payload.nodes.count : 1
+		}
+		if entries.isEmpty { return .empty }
+		// a lone live part is returned as it came in: no copy, no lost stable id
+		if entries.count == 1, let only = entries.first { return only.node }
+
+		var nodes: [ArenaNode] = []
+		nodes.reserveCapacity(capacity)
+		var roots: [Int32] = []
+		var lasts: [Int32] = []
+		roots.reserveCapacity(entries.count)
+		lasts.reserveCapacity(entries.count)
+		for entry in entries {
+			if entry.payload.nodes.count <= spliceThreshold {
+				let base = Int32(nodes.count)
+				for node in entry.payload.nodes { nodes.append(node.rebased(by: base)) }
+				roots.append(entry.payload.rootFirst + base)
+				lasts.append(entry.payload.rootLast + base)
+			} else {
+				let index = Int32(nodes.count)
+				nodes.append(.subArena(entry.chunk, next: ArenaNode.none))
+				roots.append(index)
+				lasts.append(index)
+			}
+		}
+		for index in 0..<(roots.count - 1) {
+			let last = Int(lasts[index])
+			nodes[last] = nodes[last].settingNext(roots[index + 1])
+		}
+		return ViewNode(chunk: ArenaChunk(ChunkPayload(nodes: nodes, rootFirst: roots[0], rootLast: lasts[lasts.count - 1])))
+	}
+
+	/// a one-node chunk, rooted at node zero.
+	private static func node(_ node: ArenaNode) -> ViewNode {
+		ViewNode(chunk: ArenaChunk(ChunkPayload(nodes: [node], rootFirst: 0, rootLast: 0)))
+	}
+
+	// MARK: settling
+
+	/// settle attributes and controls onto this node's first element.
+	///
+	/// the rules, in order: an element root takes them directly (depth stays
+	/// one); a `.rawRender` root carries them around its closure; a root that
+	/// is a `.subArena` walks iteratively to the element it links (rewriting
+	/// each chunk on the path, never the shared originals); content with no
+	/// element at all is wrapped so the contributions settle the way the string
+	/// path settles them; the empty node is a no-op. controls are recorded and
+	/// rendered by nobody yet — wiring is a later slice's job.
+	package func adding(attributes: [ElementAttribute], controls: [ControlBinding] = []) -> ViewNode {
+		guard !attributes.isEmpty || !controls.isEmpty else { return self }
+		guard let chunk else { return self }
+		var settled = self
+		for attribute in attributes {
+			if case .id(let value) = attribute { settled.stableID = value }
+		}
+		settled.chunk = Self.attaching(attributes: attributes, controls: controls, to: chunk)
+		return settled
+	}
+
+	private static func attaching(
+		attributes: [ElementAttribute],
+		controls: [ControlBinding],
+		to root: ArenaChunk
+	) -> ArenaChunk {
+		var parents: [(chunk: ArenaChunk, index: Int32)] = []
+		var current = root
+		while true {
+			let payload = current.snapshot()
+			guard payload.rootFirst >= 0, !payload.nodes.isEmpty else { return root }
+			let index = payload.rootFirst
+			switch payload.nodes[Int(index)] {
+			case .element, .rawRender:
+				var settled = rewriting(current, at: index) { node in
+					switch node {
+					case .element(let tag, let isVoid, let attrs, let bound, let firstChild, let lastChild, let next):
+						node = .element(
+							tag: tag,
+							void: isVoid,
+							attrs: attrs + attributes,
+							controls: bound + controls,
+							firstChild: firstChild,
+							lastChild: lastChild,
+							next: next
+						)
+					case .rawRender(let attrs, let bound, let render, let next):
+						node = .rawRender(attrs: attrs + attributes, controls: bound + controls, render: render, next: next)
+					default:
+						break
+					}
+				}
+				for parent in parents.reversed() {
+					settled = relinking(parent.chunk, at: parent.index, to: settled)
+				}
+				return settled
+			case .subArena(let sub, _):
+				parents.append((current, index))
+				current = sub
+			case .text, .trustedMarkup:
+				// no element can carry these: wrap the content in a settling
+				// node, which contributes the attributes and then lets the
+				// buffer fold them into the first tag it renders — or wrap the
+				// text in a span — exactly as `settlePendingAttributes` does.
+				let leaf = current
+				let wrapper = ArenaNode.rawRender(
+					attrs: attributes,
+					controls: controls,
+					render: { buffer in ViewNode.renderChunk(leaf, into: &buffer) },
+					next: ArenaNode.none
+				)
+				var settled = ArenaChunk(ChunkPayload(nodes: [wrapper], rootFirst: 0, rootLast: 0))
+				for parent in parents.reversed() {
+					settled = relinking(parent.chunk, at: parent.index, to: settled)
+				}
+				return settled
+			}
+		}
+	}
+
+	/// a copy of `chunk` with one node rewritten — the copy is what makes a
+	/// derived node's attributes invisible to the node it came from.
+	private static func rewriting(_ chunk: ArenaChunk, at index: Int32, _ body: (inout ArenaNode) -> Void) -> ArenaChunk {
+		let payload = chunk.snapshot()
+		var nodes = payload.nodes
+		body(&nodes[Int(index)])
+		return ArenaChunk(ChunkPayload(nodes: nodes, rootFirst: payload.rootFirst, rootLast: payload.rootLast))
+	}
+
+	/// a copy of `chunk` whose root `.subArena` link points at `child`.
+	private static func relinking(_ chunk: ArenaChunk, at index: Int32, to child: ArenaChunk) -> ArenaChunk {
+		rewriting(chunk, at: index) { node in
+			guard case .subArena(_, let next) = node else { return }
+			node = .subArena(child, next: next)
+		}
+	}
+
+	// MARK: rendering
+
+	/// one frame of the walk: a sibling chain to continue, or an element to close.
+	enum Frame {
+		case chain([ArenaNode], Int32)
+		case close
+	}
+
+	/// the walk. one explicit frame stack — never a call per level, so depth is
+	/// bounded by memory rather than by the thread's stack.
+	public func render(into buffer: inout HTMLBuffer) {
+		guard let chunk else { return }
+		Self.renderChunk(chunk, into: &buffer)
+	}
+
+	static func renderChunk(_ chunk: ArenaChunk, into buffer: inout HTMLBuffer) {
+		let payload = chunk.snapshot()
+		guard payload.rootFirst >= 0 else { return }
+		var stack: [Frame] = []
+		stack.reserveCapacity(32)
+		stack.append(.chain(payload.nodes, payload.rootFirst))
+		while let frame = stack.popLast() {
+			switch frame {
+			case .close:
+				buffer.endElement()
+			case .chain(let nodes, let index):
+				switch nodes[Int(index)] {
+				case .text(let text, let next):
+					buffer.appendEscaped(text)
+					push(&stack, nodes, next)
+				case .trustedMarkup(let markup, _, let next):
+					buffer.append(markup)
+					push(&stack, nodes, next)
+				case .rawRender(let attrs, _, let render, let next):
+					renderRaw(attrs, render, into: &buffer)
+					push(&stack, nodes, next)
+				case .element(let tag, let isVoid, let attrs, _, let firstChild, _, let next):
+					let folded = mergeAttributes(base: attrs.flatMap { $0.parsed() }, incoming: [])
+					let attributeText = folded.map(serializeAttr).joined()
+					if isVoid {
+						buffer.voidElement(tag.rawValue, attributeText)
+						push(&stack, nodes, next)
+					} else {
+						buffer.beginElement(tag.rawValue, attributeText)
+						buffer.endOpenTag()
+						// pop order: children, then the close, then the sibling
+						push(&stack, nodes, next)
+						stack.append(.close)
+						push(&stack, nodes, firstChild)
+					}
+				case .subArena(let sub, let next):
+					push(&stack, nodes, next)
+					let subPayload = sub.snapshot()
+					if subPayload.rootFirst >= 0 {
+						stack.append(.chain(subPayload.nodes, subPayload.rootFirst))
+					}
+				}
+			}
+		}
+	}
+
+	private static func push(_ stack: inout [Frame], _ nodes: [ArenaNode], _ index: Int32) {
+		guard index >= 0 else { return }
+		stack.append(.chain(nodes, index))
+	}
+
+	/// run a legacy view's closure with its settled attributes contributed.
+	///
+	/// `addAttribute` prepends, so the bag is contributed in reverse to read
+	/// back in the caller's order; the settle call is what folds them into the
+	/// first tag the closure writes (or wraps the text it wrote).
+	private static func renderRaw(
+		_ attrs: [ElementAttribute],
+		_ render: @Sendable (inout HTMLBuffer) -> Void,
+		into buffer: inout HTMLBuffer
+	) {
+		guard !attrs.isEmpty else {
+			render(&buffer)
+			return
+		}
+		let mark = buffer.mark
+		for parsed in attrs.flatMap({ $0.parsed() }).reversed() {
+			buffer.addAttribute(serializeAttr(parsed))
+		}
+		render(&buffer)
+		buffer.settlePendingAttributes(from: mark)
+	}
+}

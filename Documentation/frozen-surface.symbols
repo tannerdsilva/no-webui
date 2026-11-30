@@ -10,7 +10,7 @@
 # forced it. `Tests/WebUITests/FrozenSurfaceTests.swift` fails when this
 # file and a fresh extraction diverge, naming every added and removed symbol.
 #
-# re-measured 2026-11-29: 5997 symbols across 12 modules.
+# re-measured 2026-11-30: 6012 symbols across 12 modules.
 
 ## WebUISharedCore
 
@@ -174,6 +174,9 @@ AnyStateBinding.revision
 AnyViewModifier
 AnyViewModifier.decorate(_:into:)
 AnyViewModifier.init(_:)
+ArenaBackedView
+ArenaBackedView.render(into:)
+ArenaBackedView.viewNode
 Aria
 Aria.attributes(_:role:)
 Aria.busy(_:)
@@ -508,6 +511,12 @@ ComposedModifier.decorate(_:into:)
 ComposedModifier.first
 ComposedModifier.init(first:second:)
 ComposedModifier.second
+ControlBinding
+ControlBinding.event
+ControlBinding.handler
+ControlBinding.id
+ControlBinding.init(id:event:outcome:)
+ControlBinding.init(id:event:perform:)
 ControlModifier
 ControlModifier.componentID
 ControlModifier.decorate(_:into:)
@@ -2598,6 +2607,12 @@ ViewModifier
 ViewModifier.andThen(_:)
 ViewModifier.apply(to:)
 ViewModifier.decorate(_:into:)
+ViewNode
+ViewNode.empty
+ViewNode.isEmpty
+ViewNode.render(into:)
+ViewNode.stableID
+ViewNode.viewNode
 VoidElement
 VoidElement.attributes
 VoidElement.init(_:_:)
