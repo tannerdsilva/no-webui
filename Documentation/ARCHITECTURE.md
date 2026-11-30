@@ -704,7 +704,7 @@ self-contained and runnable by one human:
 | cascade probe | `node designer/cascade-probe.mjs` | 12/0 |
 | theme default probe | `node designer/theme-default-probe.mjs` | 40/0 |
 | engine theme default probe | `node designer/engine-theme-default-probe.mjs` | 5/0 |
-| **the byte pin** | `swift run WebUIShowcase --generate <tmp file>` | exactly 168671 bytes — `showcaseArtifactByteCountIsPinned` asserts the count in-process too (`STABILITY.md`, "the showcase byte pin": the *count* is the enforced claim, never a hash of the raw bytes) |
+| **the byte pin** | `swift run WebUIShowcase --generate <tmp file>` | exactly 169659 bytes — `showcaseArtifactByteCountIsPinned` asserts the count in-process too (`STABILITY.md`, "the showcase byte pin": the *count* is the enforced claim, never a hash of the raw bytes) |
 
 `swift test` (the frozen surface + the byte pin) plus every gate above is run
 end-to-end before a wave commits; the byte pin and the frozen surface can each

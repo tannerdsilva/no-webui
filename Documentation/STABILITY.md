@@ -252,7 +252,7 @@ verbs, docs, and internal target layout.
 ## the showcase byte pin
 
 the showcase artifact — the page `swift run WebUIShowcase --generate` writes —
-renders at exactly **168671 bytes** at this epoch. that number is now enforced
+renders at exactly **169659 bytes** at this epoch. that number is now enforced
 in-repo: `Tests/WebUITests/ShowcaseWiringTests.swift` renders the artifact
 in-process through the same path the generator uses (`RenderContext.$current`
 snapshot + `WebUIDocument(title:body:includeRuntime:false)`) and

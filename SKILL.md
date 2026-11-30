@@ -190,7 +190,7 @@ totals, not assertions — re-measure rather than trust:
     currently **40** and **5**.
 
 plus the **byte pin**: `swift run WebUIShowcase --generate <tmp file>` renders
-exactly **168671 bytes**; a docs-only change must not move it (asserted
+exactly **169659 bytes**; a docs-only change must not move it (asserted
 in-process by the showcase byte-pin suite).
 
 - After a CSS/component change, regenerate the showcase and confirm it shows
