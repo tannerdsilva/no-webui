@@ -315,8 +315,26 @@ struct WebUIBudgetPlugin: CommandPlugin {
     ///   shell        1,514 raw /    539 gz   (≤   1,700 /    650 — unchanged)
     /// the extension's ceilings move to the smallest hundred strictly above the
     /// measurement — 38,700 / 9,000 (73 raw / 61 gz of headroom).
+    /// re-pinned 2026-11-30 (5.0 pre-run gate repair — a program allowance for the
+    /// two planned engine slices):
+    ///
+    /// the engine sat at 80,120 raw / 18,534 gz against 80,200 / 18,600 — 80 raw and
+    /// 66 gz of headroom, so the next deliberate change was guaranteed to trip the
+    /// gate twice: LP2 `C6` (~10 lines resolving the closest `[data-action]` inside a
+    /// wired container) and LP6 `W4` (~25 lines routing `[data-island-action]` into
+    /// `webui_dispatch_event`). neither slice text carried a re-pin, so the plan's
+    /// `budget` gate was unsatisfiable as written.
+    ///
+    /// this pin is a forward ALLOWANCE, not a measurement: the engine's own density is
+    /// 33 B/line across 2,334 lines, and the island-hosting block — the closest existing
+    /// analogue to the two additions — runs 42 B/line, so 35 planned lines price at
+    /// ~1,470 B (2,940 B at double density). the allowance is 2,580 raw / 766 gz
+    /// (82,700 / 19,300), i.e. the measured plan plus a long-line/integration margin,
+    /// and every engine slice reports its actual delta against it. `W8` re-pins down to
+    /// the smallest hundred strictly above the then-measured value, restoring the
+    /// never-padded rule this comment documents.
     private static let ceilings: [Ceiling] = [
-        Ceiling(surface: "engine", label: "webui-engine.js", raw: 80_200, gz: 18_600),
+        Ceiling(surface: "engine", label: "webui-engine.js", raw: 82_700, gz: 19_300),
         Ceiling(surface: "engineExt", label: "webui-engine-ext.js", raw: 38_700, gz: 9_000),
         Ceiling(surface: "sheet", label: "design-system.css", raw: 335_000, gz: 49_500),
         Ceiling(surface: "shell", label: "webui-shell.js", raw: 1_700, gz: 650),
