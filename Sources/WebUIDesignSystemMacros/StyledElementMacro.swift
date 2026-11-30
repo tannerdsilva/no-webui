@@ -10,30 +10,25 @@ import SwiftSyntaxMacros
 /// property marked `@Part` is a declared child, rendered before `content`; an
 /// unmarked stored property is payload the initializer requires.
 ///
-/// two roles: **member** emits the content storage, both initializers (one
-/// pinned to `EmptyView` so `Dot(severity: .err)` resolves), the `tag` /
-/// `base` statics the shared renderer reads, and — only when the host declares
-/// parts — `renderParts(into:)`; **extension** attaches the
-/// `StyledElement` conformance, whose protocol extension supplies the one
+/// two roles: **member** emits the content storage, both initializers (the
+/// no-closure spelling assigns the empty node, so `Dot(severity: .err)`
+/// resolves), the `tag` / `base` statics the shared renderer reads, and — only
+/// when the host declares parts — `renderParts(into:)`; **extension** attaches
+/// the `StyledElement` conformance, whose protocol extension supplies the one
 /// `render(into:)` every element shares — the host writes neither.
 ///
 /// the attribute's own parameter types — `Tag` and `ClassName?` — are what
-/// type-check `.div` and `.setRow` at the declaration. inside `render` the same
-/// two expressions are bound to **locals with explicit types**, which supply the
-/// contextual type the leading dots need. that is deliberately the whole
-/// mechanism: a generic type cannot hold `static let`
-/// (`static stored properties not supported in generic types`), and a nested
-/// enum does not escape that rule either — but a local does, and it leaves
-/// nothing behind. no generated type, no generated static, nothing at file
-/// scope and nothing on the type's surface.
+/// type-check `.div` and `.setRow` at the declaration. the emitted statics
+/// repeat the same expressions, so each leading dot resolves against its own
+/// declared return type, and nothing is generated at file scope.
 ///
-/// the host declares exactly one generic `: View` parameter — a member macro
-/// cannot widen the host's generic parameter list, the same constraint
-/// `@HTMLComponent` documents.
+/// `content` is a ``WebUICore/ViewNode``: a builder block already flattens to
+/// one, so the host declares no child-view generic and a call site writes the
+/// same `SetRow { … }` it always did.
 ///
 /// ```swift
 /// @StyledElement(.div, class: .setRow)
-/// struct SetRow<Content: View>: View {
+/// struct SetRow {
 ///     enum Stack: String, ClassAxis {
 ///         case regular = "set-row-stack"
 ///         case large   = "set-row-stack-lg"
@@ -48,8 +43,8 @@ public struct StyledElementMacro: MemberMacro, ExtensionMacro {
 
     // MARK: - extension: the conformance
 
-    /// the host writes `struct SetRow<Content: View> { }`; the conformance is
-    /// added here, so no declaration repeats `: StyledElement`.
+    /// the host writes `struct SetRow { }`; the conformance is added here, so no
+    /// declaration repeats `: StyledElement`.
     ///
     /// the members this conformance needs are emitted by the member role into
     /// the primary declaration — an extension cannot carry stored properties —
@@ -61,10 +56,12 @@ public struct StyledElementMacro: MemberMacro, ExtensionMacro {
         conformingTo protocols: [TypeSyntax],
         in context: some MacroExpansionContext
     ) throws -> [ExtensionDeclSyntax] {
-        // the member role refuses a void host tag or a void `@Part`; adding the
-        // conformance anyway would put a follow-on "does not conform" error
-        // beside the diagnostic that explains the real problem.
+        // the member role refuses a void host tag, a void `@Part` or a leftover
+        // child-view generic; adding the conformance anyway would put a
+        // follow-on "does not conform" error beside the diagnostic that explains
+        // the real problem.
         guard let structDecl = declaration.as(StructDeclSyntax.self),
+              structDecl.genericParameterClause == nil,
               let arguments = node.arguments?.as(LabeledExprListSyntax.self),
               let tagArgument = arguments.first(where: { $0.label == nil }),
               voidName(forTag: tagArgument.expression.trimmedDescription) == nil,
@@ -94,16 +91,15 @@ public struct StyledElementMacro: MemberMacro, ExtensionMacro {
             return []
         }
 
-        let generics = structDecl.genericParameterClause?.parameters ?? []
-        guard generics.count == 1, let contentParam = generics.first else {
-            context.diagnose(
-                Diagnostic(
-                    node: structDecl.name,
-                    message: MacroExpansionErrorMessage(
-                        "@StyledElement needs exactly one generic `: View` parameter for the element's children, e.g. `struct SetRow<Content: View>`"
-                    )
-                )
-            )
+        // the leftover-generic refusal comes first: every other diagnostic
+        // would be a distraction from the one edit that unblocks the host, and
+        // nothing can be emitted against a parameter the macro no longer uses.
+        if ChildViewGeneric.reject(
+            structDecl,
+            macro: "@StyledElement",
+            storage: "`content` is stored as `ViewNode`",
+            in: context
+        ) {
             return []
         }
 
@@ -129,7 +125,6 @@ public struct StyledElementMacro: MemberMacro, ExtensionMacro {
         }
 
         let access = accessPrefix(structDecl)
-        let contentName = contentParam.name.text
         let stored = scanStored(structDecl)
         let parts = stored.filter { $0.part != nil }
         // a void part would frame `<img>value</img>`; the html parser never
@@ -178,14 +173,14 @@ public struct StyledElementMacro: MemberMacro, ExtensionMacro {
         }.joined(separator: "\n")
 
         var members: [DeclSyntax] = [
-            DeclSyntax("\(raw: access)let content: \(raw: contentName)"),
+            DeclSyntax("\(raw: access)let content: ViewNode"),
             DeclSyntax("\(raw: access)let id: String?"),
             DeclSyntax("\(raw: access)let extra: ClassName?"),
 
             DeclSyntax("""
             \(raw: access)init(
             \(raw: head),
-                @ElementBuilder content: () -> \(raw: contentName)
+                @ElementBuilder content: () -> ViewNode
             ) {
             \(raw: assign)
                 self.id = id
@@ -194,26 +189,26 @@ public struct StyledElementMacro: MemberMacro, ExtensionMacro {
             }
             """),
 
-            // the no-closure spelling, e.g. `Dot(severity: .err)`. pinned rather
-            // than a default argument: `= { EmptyView() }` cannot type against
-            // an arbitrary `Content` inside a generic body. the body assigns
-            // directly rather than delegating through the block: a block now
-            // yields a `ViewNode`, which cannot stand in for `EmptyView`.
+            // the no-closure spelling, e.g. `Dot(severity: .err)`: the empty
+            // node, assigned directly. no `where` clause and no second storage
+            // type are needed — there is no generic left to pin — and the
+            // assignment cannot delegate through the block, because a block
+            // takes a closure nobody wrote.
             DeclSyntax("""
             \(raw: access)init(
             \(raw: head)
-            ) where \(raw: contentName) == EmptyView {
+            ) {
             \(raw: assign)
                 self.id = id
                 self.extra = extra
-                self.content = EmptyView()
+                self.content = .empty
             }
             """),
 
             // qualified on purpose: `Tag` is written into the *host's* file
             // scope, where another module's `Tag` (Testing vends one) can
-            // shadow it. the host already has WebUI in scope to declare
-            // `Content: View`, and WebUI re-exports WebUICore.
+            // shadow it. the host already has WebUI in scope to declare its
+            // content, and WebUI re-exports WebUICore.
             DeclSyntax("""
             \(raw: access)static var tag: WebUICore.Tag? { \(raw: spec.tag) }
             """),
@@ -484,7 +479,7 @@ public struct AxisMacro: PeerMacro {
 ///
 /// ```swift
 /// @StyledElement(.div, class: .detailCard)
-/// struct DetailCard<Content: View> {
+/// struct DetailCard {
 ///     @Part(.h1, class: .detailTitle) var title: String = ""
 ///     @Part(.div, class: .detailSub) var sub: String = ""
 /// }

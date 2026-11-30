@@ -236,17 +236,18 @@ struct HTMLComponentCompiledRuntimeTests {
 		#expect(defaulted.markup.html.contains("Cancel"), "default path emits the label")
 	}
 
-	@Test("every builder source flattens to one content type, and keeps distinct bytes")
+	@Test("a builder source is one non-generic host holding one ViewNode")
 	func builderSourcesShareTheFlatContentType() {
 		let text = ArcButton(views: { Text("a") })
 		let button = ArcButton(views: { Button("b") })
 
-		// since A2 the block's product is `ViewNode` whatever the body holds, so
-		// two different bodies are the same specialization — the shape A6
-		// finishes by dropping the content parameter altogether. the bytes stay
-		// the caller's.
-		#expect(ObjectIdentifier(type(of: text)) == ObjectIdentifier(type(of: button)),
-			"every builder source flattens to ViewNode")
+		// the block's product is `ViewNode` whatever the body holds, and the host
+		// declares no content parameter at all (A6): both spellings are the same
+		// type, and its name carries no generic argument. the bytes stay the
+		// caller's.
+		#expect(String(describing: type(of: text)) == "ArcButton",
+			"the host is non-generic: its name carries no content parameter")
+		#expect(String(describing: type(of: button)) == "ArcButton")
 		#expect(text.markup.html.contains("a"))
 		#expect(button.markup.html.contains("b"))
 	}
@@ -255,9 +256,10 @@ struct HTMLComponentCompiledRuntimeTests {
 /// ArcButton-shaped component: shared props (`id`, `disabled`) plus one
 /// unlabeled text case and one builder case. renders as a button wrapper.
 /// the inits, `kind` discriminator, and per-case storage are macro-generated;
-/// `Views` is the host's own generic parameter, one per builder case.
+/// the builder storage is a `ViewNode`, so the host declares no generic
+/// parameter — the compile IS the assertion that the expansion type-checks.
 @HTMLComponent(.text("label", unlabeled: true), .builder("views"))
-struct ArcButton<Views: View>: View {
+struct ArcButton: View {
 	var id: String? = nil
 	var disabled: Bool = false
 

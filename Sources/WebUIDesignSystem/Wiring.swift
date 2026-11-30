@@ -78,19 +78,18 @@ public struct ContentCase: Sendable {
 /// struct becomes a shared parameter (declaration order and default
 /// expressions preserved verbatim); computed properties are skipped.
 ///
-/// the host declares one generic `: View` parameter per `.builder` case, in
-/// declaration order — a member macro cannot widen the host's generic parameter
-/// list, so a short declaration is a diagnostic (never a broken expansion).
+/// the host declares no child-view generic: every `.builder` case is stored as
+/// ``WebUICore/ViewNode``, the product a builder block already has.
 ///
 /// ```swift
 /// @HTMLComponent(.text("label", unlabeled: true), .builder("views"))
-/// struct ArcButton<Views: WebUI.View>: WebUI.View {
+/// struct ArcButton: WebUI.View {
 ///     var id: String? = nil
 ///     var body: some View { … }
 /// }
 /// ```
-/// - Parameter cases: the content cases; each `.builder` case consumes the
-///   host's next generic parameter and is emitted as `@ElementBuilder`.
+/// - Parameter cases: the content cases; each `.builder` case is a
+///   `@ElementBuilder` parameter whose block becomes one node.
 // the emitted members are `init`, the `ContentKind` discriminator, `kind` and
 // one storage named after each content case — the last are built from the
 // attribute's arguments, so `named(...)` cannot enumerate them. `arbitrary` is

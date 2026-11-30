@@ -13,6 +13,9 @@ import WebUIDesignSystem
 private func assertExpansion(
     _ source: String,
     expanded expected: String,
+    diagnostics: [DiagnosticSpec] = [],
+    applyFixIts: [String]? = nil,
+    fixedSource: String? = nil,
     macros: [String: Macro.Type] = [
         "HTMLComponent": ComponentMacro.self,
     ]
@@ -20,7 +23,10 @@ private func assertExpansion(
     assertMacroExpansion(
         source,
         expandedSource: expected,
+        diagnostics: diagnostics,
         macroSpecs: macros.mapValues { MacroSpec(type: $0) },
+        applyFixIts: applyFixIts,
+        fixedSource: fixedSource,
         failureHandler: { spec in Issue.record(Comment(stringLiteral: spec.message)) }
     )
 }
@@ -39,9 +45,9 @@ private func assertExpansionThrows(_ source: String, message: String) {
 // MARK: - expansion fixtures
 //
 // the emitted shape is a discriminator (`ContentKind` + `kind`) plus one storage
-// per content case: a `String` for a text case, the host's own generic parameter
-// for a builder case. no payload is erased — that is the whole point of the
-// generic content migration.
+// per content case: a `String` for a text case, a `ViewNode` for a builder case.
+// no payload is erased and no generic is borrowed — a builder block already
+// flattens to `ViewNode` (A2), so the host declares no content parameter at all.
 
 @Suite("@HTMLComponent macro expansion")
 struct HTMLComponentMacroExpansionTests {
@@ -79,18 +85,18 @@ struct HTMLComponentMacroExpansionTests {
         )
     }
 
-    @Test("text case plus builder case: the builder rides the host's generic")
+    @Test("text case plus builder case: the builder is stored as a ViewNode")
     func textAndBuilder() {
         assertExpansion(
             """
             @HTMLComponent(.text("label", unlabeled: true), .builder("views"))
-            struct ArcButton<Views: View> {
+            struct ArcButton {
                 var id: String? = nil
                 var body: some View { EmptyView() }
             }
             """,
             expanded: """
-            struct ArcButton<Views: View> {
+            struct ArcButton {
                 var id: String? = nil
                 var body: some View { EmptyView() }
 
@@ -103,16 +109,16 @@ struct HTMLComponentMacroExpansionTests {
 
                 private let label: String
 
-                private let views: Views
+                private let views: ViewNode
 
-                init(_ label: String, id: String? = nil) where Views == EmptyView {
+                init(_ label: String, id: String? = nil) {
                     self.id = id
                     self.kind = .label
                     self.label = label
-                    self.views = EmptyView()
+                    self.views = .empty
                 }
 
-                init(id: String? = nil, @ElementBuilder views: () -> Views) {
+                init(id: String? = nil, @ElementBuilder views: () -> ViewNode) {
                     self.id = id
                     self.kind = .views
                     self.label = ""
@@ -199,13 +205,13 @@ struct HTMLComponentMacroExpansionTests {
         assertExpansion(
             """
             @HTMLComponent(.text("title"), .text("label", unlabeled: true), .builder("views"))
-            struct ArcButton<Views: View> {
+            struct ArcButton {
                 var id: String? = nil
                 var body: some View { EmptyView() }
             }
             """,
             expanded: """
-            struct ArcButton<Views: View> {
+            struct ArcButton {
                 var id: String? = nil
                 var body: some View { EmptyView() }
 
@@ -221,25 +227,25 @@ struct HTMLComponentMacroExpansionTests {
 
                 private let label: String
 
-                private let views: Views
+                private let views: ViewNode
 
-                init(_ label: String, id: String? = nil) where Views == EmptyView {
+                init(_ label: String, id: String? = nil) {
                     self.id = id
                     self.kind = .label
                     self.title = ""
                     self.label = label
-                    self.views = EmptyView()
+                    self.views = .empty
                 }
 
-                init(title: String, id: String? = nil) where Views == EmptyView {
+                init(title: String, id: String? = nil) {
                     self.id = id
                     self.kind = .title
                     self.title = title
                     self.label = ""
-                    self.views = EmptyView()
+                    self.views = .empty
                 }
 
-                init(id: String? = nil, @ElementBuilder views: () -> Views) {
+                init(id: String? = nil, @ElementBuilder views: () -> ViewNode) {
                     self.id = id
                     self.kind = .views
                     self.title = ""
@@ -251,17 +257,17 @@ struct HTMLComponentMacroExpansionTests {
         )
     }
 
-    @Test("two builder cases: one generic parameter each, unused ones pinned")
+    @Test("two builder cases: two ViewNode storages, no pinning")
     func twoBuilderCases() {
         assertExpansion(
             """
             @HTMLComponent(.builder("header"), .builder("body"))
-            struct Shell<Header: View, Body: View> {
+            struct Shell {
                 var id: String? = nil
             }
             """,
             expanded: """
-            struct Shell<Header: View, Body: View> {
+            struct Shell {
                 var id: String? = nil
 
                 private enum ContentKind {
@@ -271,21 +277,21 @@ struct HTMLComponentMacroExpansionTests {
 
                 private let kind: ContentKind
 
-                private let header: Header
+                private let header: ViewNode
 
-                private let body: Body
+                private let body: ViewNode
 
-                init(id: String? = nil, @ElementBuilder header: () -> Header) where Body == EmptyView {
+                init(id: String? = nil, @ElementBuilder header: () -> ViewNode) {
                     self.id = id
                     self.kind = .header
                     self.header = header()
-                    self.body = EmptyView()
+                    self.body = .empty
                 }
 
-                init(id: String? = nil, @ElementBuilder body: () -> Body) where Header == EmptyView {
+                init(id: String? = nil, @ElementBuilder body: () -> ViewNode) {
                     self.id = id
                     self.kind = .body
-                    self.header = EmptyView()
+                    self.header = .empty
                     self.body = body()
                 }
             }
@@ -298,12 +304,12 @@ struct HTMLComponentMacroExpansionTests {
         assertExpansion(
             """
             @HTMLComponent(.builder("leading"), .builder("content"), .builder("trailing"))
-            struct Row<Leading: View, Content: View, Trailing: View> {
+            struct Row {
                 var gap: Int = 0
             }
             """,
             expanded: """
-            struct Row<Leading: View, Content: View, Trailing: View> {
+            struct Row {
                 var gap: Int = 0
 
                 private enum ContentKind {
@@ -314,33 +320,33 @@ struct HTMLComponentMacroExpansionTests {
 
                 private let kind: ContentKind
 
-                private let leading: Leading
+                private let leading: ViewNode
 
-                private let content: Content
+                private let content: ViewNode
 
-                private let trailing: Trailing
+                private let trailing: ViewNode
 
-                init(gap: Int = 0, @ElementBuilder leading: () -> Leading) where Content == EmptyView, Trailing == EmptyView {
+                init(gap: Int = 0, @ElementBuilder leading: () -> ViewNode) {
                     self.gap = gap
                     self.kind = .leading
                     self.leading = leading()
-                    self.content = EmptyView()
-                    self.trailing = EmptyView()
+                    self.content = .empty
+                    self.trailing = .empty
                 }
 
-                init(gap: Int = 0, @ElementBuilder content: () -> Content) where Leading == EmptyView, Trailing == EmptyView {
+                init(gap: Int = 0, @ElementBuilder content: () -> ViewNode) {
                     self.gap = gap
                     self.kind = .content
-                    self.leading = EmptyView()
+                    self.leading = .empty
                     self.content = content()
-                    self.trailing = EmptyView()
+                    self.trailing = .empty
                 }
 
-                init(gap: Int = 0, @ElementBuilder trailing: () -> Trailing) where Leading == EmptyView, Content == EmptyView {
+                init(gap: Int = 0, @ElementBuilder trailing: () -> ViewNode) {
                     self.gap = gap
                     self.kind = .trailing
-                    self.leading = EmptyView()
-                    self.content = EmptyView()
+                    self.leading = .empty
+                    self.content = .empty
                     self.trailing = trailing()
                 }
             }
@@ -367,29 +373,39 @@ struct HTMLComponentMacroNegativeTests {
         )
     }
 
-    @Test("a builder case with no generic parameter on the host is rejected")
-    func builderWithoutGenericThrows() {
-        assertExpansionThrows(
+    /// the migration error: a host that still declares a generic parameter per
+    /// builder case is refused at the clause, with a fix-it that removes it.
+    /// nothing is emitted — a generated `content`-like storage would not name
+    /// the leftover parameter, and the author's next call site cannot infer it.
+    @Test("a leftover generic parameter is diagnosed, with the fix-it that removes it")
+    func leftoverGenericParameterDiagnosed() {
+        assertExpansion(
             """
-            @HTMLComponent(.builder("views"))
+            @HTMLComponent(.text("label", unlabeled: true), .builder("views"))
+            struct ArcButton<Views: View> {
+                var id: String? = nil
+            }
+            """,
+            expanded: """
+            struct ArcButton<Views: View> {
+                var id: String? = nil
+            }
+            """,
+            diagnostics: [
+                DiagnosticSpec(
+                    message: "@HTMLComponent no longer takes a child-view generic: every `.builder` case is stored as `ViewNode`, so remove the generic parameter clause",
+                    line: 2,
+                    column: 17,
+                    fixIts: [FixItSpec(message: "remove the generic parameter clause and any `where` clause")]
+                )
+            ],
+            applyFixIts: ["remove the generic parameter clause and any `where` clause"],
+            fixedSource: """
+            @HTMLComponent(.text("label", unlabeled: true), .builder("views"))
             struct ArcButton {
                 var id: String? = nil
             }
-            """,
-            message: "@HTMLComponent declares 1 builder case(s) but the host declares 0 generic parameter(s) — one `: View` parameter per builder case, in declaration order"
-        )
-    }
-
-    @Test("more builder cases than generic parameters is rejected")
-    func tooFewGenericsThrows() {
-        assertExpansionThrows(
             """
-            @HTMLComponent(.builder("header"), .builder("body"))
-            struct Shell<Header: View> {
-                var id: String? = nil
-            }
-            """,
-            message: "@HTMLComponent declares 2 builder case(s) but the host declares 1 generic parameter(s) — one `: View` parameter per builder case, in declaration order"
         )
     }
 
@@ -411,7 +427,7 @@ struct HTMLComponentMacroNegativeTests {
         assertExpansionThrows(
             """
             @HTMLComponent(.builder("views", unlabeled: true))
-            struct ArcButton<Views: View> {
+            struct ArcButton {
                 var id: String? = nil
             }
             """,
