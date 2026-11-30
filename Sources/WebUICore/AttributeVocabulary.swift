@@ -129,6 +129,13 @@ public enum PresenceAttribute: String, Sendable, CaseIterable {
 	case novalidate
 	case inert
 	case open
+	// the media flags: a `<video>`/`<audio>` boolean is its presence, so these
+	// belong in the closed set rather than in hand-built attribute text.
+	case controls
+	case autoplay
+	case muted
+	case loop
+	case playsinline
 }
 
 extension View {

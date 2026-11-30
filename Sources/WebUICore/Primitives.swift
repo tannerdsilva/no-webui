@@ -41,45 +41,45 @@ public struct Text: View {
 }
 
 // MARK: - Div
-public struct Div<Content: View>: View {
+public struct Div: ArenaBackedView {
     public let id: String?
     public let `class`: ClassName?
-    public let content: Content
+    public let content: ViewNode
     public init(
         id: String? = nil,
         class: ClassName? = nil,
-        @ElementBuilder content: () -> Content
+        @ElementBuilder content: () -> ViewNode
     ) {
         self.id = id
         self.class = `class`
         self.content = content()
     }
 
-    public func render(into buffer: inout HTMLBuffer) {
+    public var viewNode: ViewNode {
         // the element layer builds the base bag in `id`, `class` order — the
         // order the prepending contribution slot used to produce — and a
         // modifier's contribution appends after that bag at `endOpenTag`.
-        Element(.div, class: `class`, id: id) { content }.render(into: &buffer)
+        Element(.div, class: `class`, id: id) { content }.viewNode
     }
 }
 
 // MARK: - Span
-public struct Span<Content: View>: View {
+public struct Span: ArenaBackedView {
     public let id: String?
     public let `class`: ClassName?
-    public let content: Content
+    public let content: ViewNode
     public init(
         id: String? = nil,
         class: ClassName? = nil,
-        @ElementBuilder content: () -> Content
+        @ElementBuilder content: () -> ViewNode
     ) {
         self.id = id
         self.class = `class`
         self.content = content()
     }
 
-    public func render(into buffer: inout HTMLBuffer) {
-        Element(.span, class: `class`, id: id) { content }.render(into: &buffer)
+    public var viewNode: ViewNode {
+        Element(.span, class: `class`, id: id) { content }.viewNode
     }
 }
 
@@ -406,15 +406,6 @@ extension ViewNode {
 
 // MARK: - List Elements
 
-/// renders one child as a list item.
-@inline(__always)
-private func renderListItem(_ node: ViewNode, into buffer: inout HTMLBuffer) {
-    buffer.beginElement("li")
-    buffer.endOpenTag()
-    node.render(into: &buffer)
-    buffer.endElement()
-}
-
 /// renders `content` as list items — one `<li>` per root part.
 ///
 /// a block's parts are its expressions, so a three-expression block is three
@@ -422,46 +413,38 @@ private func renderListItem(_ node: ViewNode, into buffer: inout HTMLBuffer) {
 /// `ForEach` — is one part and therefore one item, which is the shape the
 /// typed builder's group walk gave it.
 @inline(__always)
-private func renderListItems<Content: View>(_ content: Content, into buffer: inout HTMLBuffer) {
-    for part in content.viewNode.parts {
-        renderListItem(part, into: &buffer)
-    }
+private func listItems(_ content: ViewNode) -> ViewNode {
+    ViewNode.group(content.parts.map { ViewNode.element(tag: .li, children: $0) })
 }
 
-public struct UnorderedList<Content: View>: View {
-    public let content: Content
+public struct UnorderedList: ArenaBackedView {
+    public let content: ViewNode
     public let `class`: ClassName?
 
-    public init(class: ClassName? = nil, @ElementBuilder items: () -> Content) {
+    public init(class: ClassName? = nil, @ElementBuilder items: () -> ViewNode) {
         self.class = `class`
         self.content = items()
     }
 
-    public func render(into buffer: inout HTMLBuffer) {
-        var attributes = ""
-        if let `class` { attributes += " class=\"\(htmlEscape(`class`.value))\"" }
-        buffer.beginElement("ul", attributes)
-        buffer.endOpenTag()
-        renderListItems(content, into: &buffer)
-        buffer.endElement()
+    public var viewNode: ViewNode {
+        var bag: [ElementAttribute] = []
+        if let `class` { bag.append(.class(`class`)) }
+        return .element(tag: .ul, attributes: bag, children: listItems(content))
     }
 }
-public struct OrderedList<Content: View>: View {
-    public let content: Content
+public struct OrderedList: ArenaBackedView {
+    public let content: ViewNode
     public let `class`: ClassName?
 
-    public init(class: ClassName? = nil, @ElementBuilder items: () -> Content) {
+    public init(class: ClassName? = nil, @ElementBuilder items: () -> ViewNode) {
         self.class = `class`
         self.content = items()
     }
 
-    public func render(into buffer: inout HTMLBuffer) {
-        var attributes = ""
-        if let `class` { attributes += " class=\"\(htmlEscape(`class`.value))\"" }
-        buffer.beginElement("ol", attributes)
-        buffer.endOpenTag()
-        renderListItems(content, into: &buffer)
-        buffer.endElement()
+    public var viewNode: ViewNode {
+        var bag: [ElementAttribute] = []
+        if let `class` { bag.append(.class(`class`)) }
+        return .element(tag: .ol, attributes: bag, children: listItems(content))
     }
 }
 
@@ -676,21 +659,15 @@ extension ForEach: ArenaBackedView {
 }
 
 // MARK: - Group
-public struct Group<Content: View>: View {
-    public let content: Content
-    public init(@ElementBuilder content: () -> Content) {
+public struct Group: ArenaBackedView {
+    public let content: ViewNode
+    public init(@ElementBuilder content: () -> ViewNode) {
         self.content = content()
     }
 
-    public func render(into buffer: inout HTMLBuffer) {
-        content.render(into: &buffer)
-    }
-}
-
-extension Group: ArenaBackedView {
-	/// a group frames nothing: its node is its content's node, so nesting a
-	/// group costs no depth and keeps the payloads its content carries.
-	public var viewNode: ViewNode { content.viewNode }
+    /// a group frames nothing: its node is its content's node, so nesting a
+    /// group costs no depth and keeps the payloads its content carries.
+    public var viewNode: ViewNode { content }
 }
 
 // MARK: - FormMethod
@@ -706,7 +683,7 @@ public enum FormMethod: String, Sendable, CaseIterable {
 }
 
 // MARK: - Form
-public struct Form<Content: View>: View {
+public struct Form: ArenaBackedView {
     public let action: String
     /// the emitted `method`, when non-nil. the default is `.post`, which is
     /// what the framework's own `WebUIServer` does *not* answer — see the
@@ -720,7 +697,7 @@ public struct Form<Content: View>: View {
     public let id: String?
     public let `class`: ClassName?
     public let csrfToken: String?
-    public let content: Content
+    public let content: ViewNode
     /// the verbatim attribute text when the caller passed a raw string.
     ///
     /// the typed initializer leaves this nil. the raw initializer needs
@@ -736,7 +713,7 @@ public struct Form<Content: View>: View {
         id: String? = nil,
         class: ClassName? = nil,
         csrfToken: String? = nil,
-        @ElementBuilder content: () -> Content
+        @ElementBuilder content: () -> ViewNode
     ) {
         self.action = action
         self.method = method
@@ -757,7 +734,7 @@ public struct Form<Content: View>: View {
         id: String? = nil,
         class: ClassName? = nil,
         csrfToken: String? = nil,
-        @ElementBuilder content: () -> Content
+        @ElementBuilder content: () -> ViewNode
     ) {
         self.action = action
         self.method = FormMethod(rawValue: method) ?? .post
@@ -773,7 +750,7 @@ public struct Form<Content: View>: View {
     /// attribute should be omitted entirely.
     private var emittedMethod: String? { rawMethod ?? method?.rawValue }
 
-    public func render(into buffer: inout HTMLBuffer) {
+    public var viewNode: ViewNode {
         // the framework's own default is the one its own server refuses: a POST
         // form with no render context has nothing to intercept its submit, so the
         // browser sends a real POST and `WebUIServer` answers 405 with no
@@ -790,104 +767,78 @@ public struct Form<Content: View>: View {
                 """
             )
         }
-        var attributeText = ""
-        if let id { attributeText += " id=\"\(htmlEscape(id))\"" }
-        if let `class` { attributeText += " class=\"\(htmlEscape(`class`.value))\"" }
+        // the emitted order is `id`, `class`, `action`, `method`, `enctype`.
+        var bag: [ElementAttribute] = []
+        if let id { bag.append(.id(id)) }
+        if let `class` { bag.append(.class(`class`)) }
         let safeAction = sanitizeURL(action) ?? ""
         if !safeAction.isEmpty {
-            attributeText += " action=\"\(htmlEscape(safeAction))\""
+            bag.append(.custom(name: "action", value: safeAction))
         }
         if let m = emittedMethod {
-            attributeText += " method=\"\(htmlEscape(m))\""
+            bag.append(.custom(name: "method", value: m))
         }
-        if !enctype.isEmpty { attributeText += " enctype=\"\(htmlEscape(enctype))\"" }
-        buffer.beginElement("form", attributeText)
-        buffer.endOpenTag()
+        if !enctype.isEmpty { bag.append(.custom(name: "enctype", value: enctype)) }
+        // the csrf field leads the content, exactly as the explicit void
+        // element did before the form was a single arena node.
+        var children: [ViewNode] = []
         if let token = csrfToken {
-            VoidElement(.input, [.type("hidden"), .name("_csrf"), .value(token)]).render(into: &buffer)
+            children.append(.element(tag: .input, attributes: [.type("hidden"), .name("_csrf"), .value(token)]))
         }
-        content.render(into: &buffer)
-        buffer.endElement()
+        children.append(content)
+        return .element(tag: .form, attributes: bag, children: .group(children))
     }
 }
 
 // MARK: - Inline elements
 
-public struct Small<Content: View>: View {
-    public let content: Content
-    public init(_ text: String) where Content == Text { self.content = Text(text) }
-    public init(@ElementBuilder content: () -> Content) { self.content = content() }
-    public func render(into buffer: inout HTMLBuffer) {
-        buffer.beginElement("small"); buffer.endOpenTag()
-        content.render(into: &buffer)
-        buffer.endElement()
-    }
+public struct Small: ArenaBackedView {
+    public let content: ViewNode
+    public init(_ text: String) { self.content = ViewNode.text(text) }
+    public init(@ElementBuilder content: () -> ViewNode) { self.content = content() }
+    public var viewNode: ViewNode { .element(tag: .small, children: content) }
 }
 
-public struct InlineCode<Content: View>: View {
-    public let content: Content
-    public init(_ text: String) where Content == Text { self.content = Text(text) }
-    public init(@ElementBuilder content: () -> Content) { self.content = content() }
-    public func render(into buffer: inout HTMLBuffer) {
-        buffer.beginElement("code"); buffer.endOpenTag()
-        content.render(into: &buffer)
-        buffer.endElement()
-    }
+public struct InlineCode: ArenaBackedView {
+    public let content: ViewNode
+    public init(_ text: String) { self.content = ViewNode.text(text) }
+    public init(@ElementBuilder content: () -> ViewNode) { self.content = content() }
+    public var viewNode: ViewNode { .element(tag: .code, children: content) }
 }
 
-public struct Preformatted<Content: View>: View {
-    public let content: Content
-    public init(_ text: String) where Content == Text { self.content = Text(text) }
-    public init(@ElementBuilder content: () -> Content) { self.content = content() }
-    public func render(into buffer: inout HTMLBuffer) {
-        buffer.beginElement("pre"); buffer.endOpenTag()
-        content.render(into: &buffer)
-        buffer.endElement()
-    }
+public struct Preformatted: ArenaBackedView {
+    public let content: ViewNode
+    public init(_ text: String) { self.content = ViewNode.text(text) }
+    public init(@ElementBuilder content: () -> ViewNode) { self.content = content() }
+    public var viewNode: ViewNode { .element(tag: .pre, children: content) }
 }
 
-public struct Strong<Content: View>: View {
-    public let content: Content
-    public init(_ text: String) where Content == Text { self.content = Text(text) }
-    public init(@ElementBuilder content: () -> Content) { self.content = content() }
-    public func render(into buffer: inout HTMLBuffer) {
-        buffer.beginElement("strong"); buffer.endOpenTag()
-        content.render(into: &buffer)
-        buffer.endElement()
-    }
+public struct Strong: ArenaBackedView {
+    public let content: ViewNode
+    public init(_ text: String) { self.content = ViewNode.text(text) }
+    public init(@ElementBuilder content: () -> ViewNode) { self.content = content() }
+    public var viewNode: ViewNode { .element(tag: .strong, children: content) }
 }
 
-public struct Emphasis<Content: View>: View {
-    public let content: Content
-    public init(_ text: String) where Content == Text { self.content = Text(text) }
-    public init(@ElementBuilder content: () -> Content) { self.content = content() }
-    public func render(into buffer: inout HTMLBuffer) {
-        buffer.beginElement("em"); buffer.endOpenTag()
-        content.render(into: &buffer)
-        buffer.endElement()
-    }
+public struct Emphasis: ArenaBackedView {
+    public let content: ViewNode
+    public init(_ text: String) { self.content = ViewNode.text(text) }
+    public init(@ElementBuilder content: () -> ViewNode) { self.content = content() }
+    public var viewNode: ViewNode { .element(tag: .em, children: content) }
 }
 
-public struct Blockquote<Content: View>: View {
-    public let content: Content
-    public init(_ text: String) where Content == Text { self.content = Text(text) }
-    public init(@ElementBuilder content: () -> Content) { self.content = content() }
-    public func render(into buffer: inout HTMLBuffer) {
-        buffer.beginElement("blockquote"); buffer.endOpenTag()
-        content.render(into: &buffer)
-        buffer.endElement()
-    }
+public struct Blockquote: ArenaBackedView {
+    public let content: ViewNode
+    public init(_ text: String) { self.content = ViewNode.text(text) }
+    public init(@ElementBuilder content: () -> ViewNode) { self.content = content() }
+    public var viewNode: ViewNode { .element(tag: .blockquote, children: content) }
 }
 
-public struct Article<Content: View>: View {
-    public let content: Content
-    public init(_ text: String) where Content == Text { self.content = Text(text) }
-    public init(@ElementBuilder content: () -> Content) { self.content = content() }
-    public func render(into buffer: inout HTMLBuffer) {
-        buffer.beginElement("article"); buffer.endOpenTag()
-        content.render(into: &buffer)
-        buffer.endElement()
-    }
+public struct Article: ArenaBackedView {
+    public let content: ViewNode
+    public init(_ text: String) { self.content = ViewNode.text(text) }
+    public init(@ElementBuilder content: () -> ViewNode) { self.content = content() }
+    public var viewNode: ViewNode { .element(tag: .article, children: content) }
 }
 
 public struct LineBreak: View {
@@ -895,22 +846,23 @@ public struct LineBreak: View {
     public func render(into buffer: inout HTMLBuffer) { buffer.voidElement("br") }
 }
 
-public struct Details<Summary: View, Content: View>: View {
+public struct Details: ArenaBackedView {
     public let isOpen: Bool
-    public let summary: Summary
-    public let content: Content
+    public let summary: ViewNode
+    public let content: ViewNode
     public init(open: Bool = false,
-                @ElementBuilder summary: () -> Summary,
-                @ElementBuilder content: () -> Content) {
+                @ElementBuilder summary: () -> ViewNode,
+                @ElementBuilder content: () -> ViewNode) {
         self.isOpen = open; self.summary = summary(); self.content = content()
     }
-    public func render(into buffer: inout HTMLBuffer) {
-        buffer.beginElement("details", isOpen ? " open" : "")
-        buffer.endOpenTag()
-        buffer.beginElement("summary"); buffer.endOpenTag()
-        summary.render(into: &buffer)
-        buffer.endElement()
-        content.render(into: &buffer)
-        buffer.endElement()
+    public var viewNode: ViewNode {
+        .element(
+            tag: .details,
+            attributes: isOpen ? [.flag(.open)] : [],
+            children: .group([
+                .element(tag: .summary, children: summary),
+                content,
+            ])
+        )
     }
 }

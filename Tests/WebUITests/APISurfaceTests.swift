@@ -867,11 +867,11 @@ func componentContentShapesPin() {
 	#expect(dropdownViews.hasTriggerViews)
 
 	// ── media: the tracks block is typed, not an array ────────────────────
-	let video: Video<ViewNode> = Video(src: "v") { Source(src: "s", type: "video/mp4") }
+	let video: Video = Video(src: "v") { Source(src: "s", type: "video/mp4") }
 	#expect(video.markup.html.contains("<source"))
-	let audio: Audio<ViewNode> = Audio(src: "a") { Source(src: "s", type: "audio/mpeg") }
+	let audio: Audio = Audio(src: "a") { Source(src: "s", type: "audio/mpeg") }
 	#expect(audio.markup.html.contains("<source"))
-	let picture: Picture<ViewNode> = Picture { Source(src: "s", type: "image/webp") }
+	let picture: Picture = Picture { Source(src: "s", type: "image/webp") }
 	#expect(picture.markup.html.contains("<source"))
 
 	// ── non-generic types with a generic init ─────────────────────────────

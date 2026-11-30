@@ -1,82 +1,92 @@
 // MARK: - VStack
-public struct VStack<Content: View>: View {
+public struct VStack: ArenaBackedView {
     public let alignment: HorizontalAlignment
     public let spacing: Int
-    public let content: Content
+    public let content: ViewNode
     public init(
         alignment: HorizontalAlignment = .leading,
         spacing: Int = 8,
-        @ElementBuilder content: () -> Content
+        @ElementBuilder content: () -> ViewNode
     ) {
         self.alignment = alignment
         self.spacing = spacing
         self.content = content()
     }
 
-    public func render(into buffer: inout HTMLBuffer) {
+    public var viewNode: ViewNode {
         let alignClass = "align-\(alignment.cssValue)"
         // the gap rides the element inline, the shape `Grid` already uses. a
         // `.spacing-N` class would need a generated rule per value, and any
         // value outside that generated set would render a class nothing styles.
-        buffer.beginElement("div", " class=\"vstack \(alignClass)\" style=\"gap:\(spacing)px;\"")
-        buffer.endOpenTag()
-        buffer.append("\n")
-        content.render(into: &buffer)
-        buffer.append("\n")
-        buffer.endElement()
+        //
+        // the style pair goes through `.custom` rather than `.style` because
+        // the typed door writes `key: value;` with a space after the colon and
+        // these bytes have never carried one.
+        return .element(
+            tag: .div,
+            attributes: [
+                .class(ClassName("vstack \(alignClass)")),
+                .custom(name: "style", value: "gap:\(spacing)px;"),
+            ],
+            children: .group([.text("\n"), content, .text("\n")])
+        )
     }
 }
 
 // MARK: - HStack
-public struct HStack<Content: View>: View {
+public struct HStack: ArenaBackedView {
     public let alignment: VerticalAlignment
     public let spacing: Int
-    public let content: Content
+    public let content: ViewNode
     public init(
         alignment: VerticalAlignment = .center,
         spacing: Int = 8,
-        @ElementBuilder content: () -> Content
+        @ElementBuilder content: () -> ViewNode
     ) {
         self.alignment = alignment
         self.spacing = spacing
         self.content = content()
     }
 
-    public func render(into buffer: inout HTMLBuffer) {
+    public var viewNode: ViewNode {
         let alignClass = "align-\(alignment.cssValue)"
-        buffer.beginElement("div", " class=\"hstack \(alignClass)\" style=\"gap:\(spacing)px;\"")
-        buffer.endOpenTag()
-        buffer.append("\n")
-        content.render(into: &buffer)
-        buffer.append("\n")
-        buffer.endElement()
+        return .element(
+            tag: .div,
+            attributes: [
+                .class(ClassName("hstack \(alignClass)")),
+                .custom(name: "style", value: "gap:\(spacing)px;"),
+            ],
+            children: .group([.text("\n"), content, .text("\n")])
+        )
     }
 }
 
 // MARK: - ZStack
-public struct ZStack<Content: View>: View {
+public struct ZStack: ArenaBackedView {
     public let alignment: HorizontalAlignment
     public let verticalAlignment: VerticalAlignment
-    public let content: Content
+    public let content: ViewNode
     public init(
         alignment: HorizontalAlignment = .center,
         verticalAlignment: VerticalAlignment = .center,
-        @ElementBuilder content: () -> Content
+        @ElementBuilder content: () -> ViewNode
     ) {
         self.alignment = alignment
         self.verticalAlignment = verticalAlignment
         self.content = content()
     }
 
-    public func render(into buffer: inout HTMLBuffer) {
+    public var viewNode: ViewNode {
         let hAlign = alignment.cssValue
         let vAlign = verticalAlignment.cssValue
-        buffer.beginElement("div", " class=\"zstack\" style=\"display:grid;place-items:\(hAlign) \(vAlign);\"")
-        buffer.endOpenTag()
-        buffer.append("\n")
-        content.render(into: &buffer)
-        buffer.append("\n")
-        buffer.endElement()
+        return .element(
+            tag: .div,
+            attributes: [
+                .class(ClassName("zstack")),
+                .custom(name: "style", value: "display:grid;place-items:\(hAlign) \(vAlign);"),
+            ],
+            children: .group([.text("\n"), content, .text("\n")])
+        )
     }
 }
 
@@ -95,19 +105,18 @@ public struct Spacer: View {
 }
 
 // MARK: - ScrollView
-public struct ScrollView<Content: View>: View {
-    public let content: Content
-    public init(@ElementBuilder content: () -> Content) {
+public struct ScrollView: ArenaBackedView {
+    public let content: ViewNode
+    public init(@ElementBuilder content: () -> ViewNode) {
         self.content = content()
     }
 
-    public func render(into buffer: inout HTMLBuffer) {
-        buffer.beginElement("div", " class=\"scrollview\"")
-        buffer.endOpenTag()
-        buffer.append("\n")
-        content.render(into: &buffer)
-        buffer.append("\n")
-        buffer.endElement()
+    public var viewNode: ViewNode {
+        .element(
+            tag: .div,
+            attributes: [.class(ClassName("scrollview"))],
+            children: .group([.text("\n"), content, .text("\n")])
+        )
     }
 }
 
@@ -139,168 +148,142 @@ public enum GridColumns: Sendable {
 }
 
 // MARK: - Grid
-public struct Grid<Content: View>: View {
+public struct Grid: ArenaBackedView {
     public let columns: GridColumns
     public let spacing: Int
-    public let content: Content
+    public let content: ViewNode
     public init(
         columns: GridColumns = .fraction(2),
         spacing: Int = 16,
-        @ElementBuilder content: () -> Content
+        @ElementBuilder content: () -> ViewNode
     ) {
         self.columns = columns
         self.spacing = spacing
         self.content = content()
     }
 
-    public func render(into buffer: inout HTMLBuffer) {
-        buffer.beginElement("div", " class=\"grid\" style=\"display:grid;grid-template-columns:\(columns.cssValue);gap:\(spacing)px;\"")
-        buffer.endOpenTag()
-        buffer.append("\n")
-        content.render(into: &buffer)
-        buffer.append("\n")
-        buffer.endElement()
+    public var viewNode: ViewNode {
+        .element(
+            tag: .div,
+            attributes: [
+                .class(ClassName("grid")),
+                .custom(
+                    name: "style",
+                    value: "display:grid;grid-template-columns:\(columns.cssValue);gap:\(spacing)px;"
+                ),
+            ],
+            children: .group([.text("\n"), content, .text("\n")])
+        )
     }
 }
 
 // MARK: - Section
-public struct Section<Content: View>: View {
+public struct Section: ArenaBackedView {
     public let id: String?
     public let `class`: ClassName?
-    public let content: Content
+    public let content: ViewNode
 
     public init(
         id: String? = nil,
         class: ClassName? = nil,
-        @ElementBuilder content: () -> Content
+        @ElementBuilder content: () -> ViewNode
     ) {
         self.id = id
         self.class = `class`
         self.content = content()
     }
 
-    public func render(into buffer: inout HTMLBuffer) {
-        var attributes = ""
-        if let id { attributes += " id=\"\(htmlEscape(id))\"" }
-        if let `class` { attributes += " class=\"\(htmlEscape(`class`.value))\"" }
-        buffer.beginElement("section", attributes)
-        buffer.endOpenTag()
-        content.render(into: &buffer)
-        buffer.endElement()
+    public var viewNode: ViewNode {
+        Element(.section, class: `class`, id: id) { content }.viewNode
     }
 }
 
 // MARK: - Navigation
-public struct Navigation<Content: View>: View {
+public struct Navigation: ArenaBackedView {
     public let `class`: ClassName?
-    public let content: Content
+    public let content: ViewNode
 
     public init(
         class: ClassName? = nil,
-        @ElementBuilder content: () -> Content
+        @ElementBuilder content: () -> ViewNode
     ) {
         self.class = `class`
         self.content = content()
     }
 
-    public func render(into buffer: inout HTMLBuffer) {
-        var attributeText = ""
-        if let `class` { attributeText += " class=\"\(htmlEscape(`class`.value))\"" }
-        buffer.beginElement("nav", attributeText)
-        buffer.endOpenTag()
-        content.render(into: &buffer)
-        buffer.endElement()
+    public var viewNode: ViewNode {
+        Element(.nav, class: `class`) { content }.viewNode
     }
 }
 
 // MARK: - Header
-public struct Header<Content: View>: View {
+public struct Header: ArenaBackedView {
     public let `class`: ClassName?
-    public let content: Content
+    public let content: ViewNode
 
     public init(
         class: ClassName? = nil,
-        @ElementBuilder content: () -> Content
+        @ElementBuilder content: () -> ViewNode
     ) {
         self.class = `class`
         self.content = content()
     }
 
-    public func render(into buffer: inout HTMLBuffer) {
-        var attributeText = ""
-        if let `class` { attributeText += " class=\"\(htmlEscape(`class`.value))\"" }
-        buffer.beginElement("header", attributeText)
-        buffer.endOpenTag()
-        content.render(into: &buffer)
-        buffer.endElement()
+    public var viewNode: ViewNode {
+        Element(.header, class: `class`) { content }.viewNode
     }
 }
 
 // MARK: - Footer
-public struct Footer<Content: View>: View {
+public struct Footer: ArenaBackedView {
     public let `class`: ClassName?
-    public let content: Content
+    public let content: ViewNode
 
     public init(
         class: ClassName? = nil,
-        @ElementBuilder content: () -> Content
+        @ElementBuilder content: () -> ViewNode
     ) {
         self.class = `class`
         self.content = content()
     }
 
-    public func render(into buffer: inout HTMLBuffer) {
-        var attributeText = ""
-        if let `class` { attributeText += " class=\"\(htmlEscape(`class`.value))\"" }
-        buffer.beginElement("footer", attributeText)
-        buffer.endOpenTag()
-        content.render(into: &buffer)
-        buffer.endElement()
+    public var viewNode: ViewNode {
+        Element(.footer, class: `class`) { content }.viewNode
     }
 }
 
 // MARK: - Main
-public struct Main<Content: View>: View {
+public struct Main: ArenaBackedView {
     public let `class`: ClassName?
-    public let content: Content
+    public let content: ViewNode
 
     public init(
         class: ClassName? = nil,
-        @ElementBuilder content: () -> Content
+        @ElementBuilder content: () -> ViewNode
     ) {
         self.class = `class`
         self.content = content()
     }
 
-    public func render(into buffer: inout HTMLBuffer) {
-        var attributeText = ""
-        if let `class` { attributeText += " class=\"\(htmlEscape(`class`.value))\"" }
-        buffer.beginElement("main", attributeText)
-        buffer.endOpenTag()
-        content.render(into: &buffer)
-        buffer.endElement()
+    public var viewNode: ViewNode {
+        Element(.main, class: `class`) { content }.viewNode
     }
 }
 
 // MARK: - Aside
-public struct Aside<Content: View>: View {
+public struct Aside: ArenaBackedView {
     public let `class`: ClassName?
-    public let content: Content
+    public let content: ViewNode
 
     public init(
         class: ClassName? = nil,
-        @ElementBuilder content: () -> Content
+        @ElementBuilder content: () -> ViewNode
     ) {
         self.class = `class`
         self.content = content()
     }
 
-    public func render(into buffer: inout HTMLBuffer) {
-        var attributeText = ""
-        if let `class` { attributeText += " class=\"\(htmlEscape(`class`.value))\"" }
-        buffer.beginElement("aside", attributeText)
-        buffer.endOpenTag()
-        content.render(into: &buffer)
-        buffer.endElement()
+    public var viewNode: ViewNode {
+        Element(.aside, class: `class`) { content }.viewNode
     }
 }

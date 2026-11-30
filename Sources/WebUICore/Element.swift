@@ -13,12 +13,16 @@
 // `class:`/`id:` stays as a convenience door: it builds the bag in the order
 // the old `Element` emitted (`id`, then `class`), which keeps every existing
 // call site byte-identical. the bag initializer preserves the caller's order.
+//
+// the children are one flat `ViewNode`, not a `Content: View` parameter: the
+// element is arena-backed, so a container frames its block without a generic
+// type per nesting level.
 
 /// a content element with children, carrying a typed attribute bag.
-public struct Element<Content: View>: View {
+public struct Element: ArenaBackedView {
 	public let tag: Tag
 	public let attributes: [ElementAttribute]
-	public let content: Content
+	public let content: ViewNode
 
 	/// the convenience door: `class:` then `id:` build a bag in the order the
 	/// pre-4.0 element emitted, so the bytes do not move.
@@ -26,7 +30,7 @@ public struct Element<Content: View>: View {
 		_ tag: Tag,
 		class className: ClassName? = nil,
 		id: String? = nil,
-		@ElementBuilder content: () -> Content
+		@ElementBuilder content: () -> ViewNode
 	) {
 		precondition(!tag.isVoid, "void tag \(tag) requires VoidElement")
 		self.tag = tag
@@ -43,7 +47,7 @@ public struct Element<Content: View>: View {
 	public init(
 		_ tag: Tag,
 		_ attributes: [ElementAttribute],
-		@ElementBuilder content: () -> Content
+		@ElementBuilder content: () -> ViewNode
 	) {
 		precondition(!tag.isVoid, "void tag \(tag) requires VoidElement")
 		self.tag = tag
@@ -51,12 +55,10 @@ public struct Element<Content: View>: View {
 		self.content = content()
 	}
 
-	public func render(into buffer: inout HTMLBuffer) {
-		let folded = mergeAttributes(base: attributes.flatMap { $0.parsed() }, incoming: [])
-		buffer.beginElement(tag.rawValue, folded.map(serializeAttr).joined())
-		buffer.endOpenTag()
-		content.render(into: &buffer)
-		buffer.endElement()
+	/// the element as one arena node: the same tag, the same bag, the same
+	/// children, serialized by the one `mergeAttributes`/`serializeAttr` pair.
+	public var viewNode: ViewNode {
+		.element(tag: tag, attributes: attributes, children: content)
 	}
 }
 

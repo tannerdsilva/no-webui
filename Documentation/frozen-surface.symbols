@@ -10,7 +10,7 @@
 # forced it. `Tests/WebUITests/FrozenSurfaceTests.swift` fails when this
 # file and a fresh extraction diverge, naming every added and removed symbol.
 #
-# re-measured 2026-11-30: 5981 symbols across 12 modules.
+# re-measured 2026-11-30: 5986 symbols across 12 modules.
 
 ## WebUISharedCore
 
@@ -300,12 +300,12 @@ Article
 Article.content
 Article.init(_:)
 Article.init(content:)
-Article.render(into:)
+Article.viewNode
 Aside
 Aside.class
 Aside.content
 Aside.init(class:content:)
-Aside.render(into:)
+Aside.viewNode
 AttributeContribution
 AttributeContribution.decorate(_:into:)
 AttributeContribution.init(_:)
@@ -320,9 +320,9 @@ Audio.controls
 Audio.init(src:controls:autoplay:muted:loop:tracks:)
 Audio.loop
 Audio.muted
-Audio.render(into:)
 Audio.src
 Audio.tracks
+Audio.viewNode
 Autogrow
 Autogrow.attribute()
 Autogrow.init()
@@ -347,7 +347,7 @@ Blockquote
 Blockquote.content
 Blockquote.init(_:)
 Blockquote.init(content:)
-Blockquote.render(into:)
+Blockquote.viewNode
 BufferRendering
 BufferRendering.markup
 BufferRendering.render(into:)
@@ -524,8 +524,8 @@ Details
 Details.content
 Details.init(open:summary:content:)
 Details.isOpen
-Details.render(into:)
 Details.summary
+Details.viewNode
 Directionality
 Directionality.init(rawValue:)
 Directionality.ltr
@@ -562,7 +562,7 @@ Div.class
 Div.content
 Div.id
 Div.init(id:class:content:)
-Div.render(into:)
+Div.viewNode
 DraftIdentity
 DraftIdentity.attribute()
 DraftIdentity.init(key:)
@@ -618,8 +618,8 @@ Element.attributes
 Element.content
 Element.init(_:_:content:)
 Element.init(_:class:id:content:)
-Element.render(into:)
 Element.tag
+Element.viewNode
 ElementAttribute
 ElementAttribute.accept(_:)
 ElementAttribute.alt(_:)
@@ -676,11 +676,12 @@ Emphasis
 Emphasis.content
 Emphasis.init(_:)
 Emphasis.init(content:)
-Emphasis.render(into:)
+Emphasis.viewNode
 EmptyView
 EmptyView.init()
 EmptyView.render(into:)
 ErrorBoundary
+ErrorBoundary.Fallback
 ErrorBoundary.content
 ErrorBoundary.fallback
 ErrorBoundary.init(content:fallback:)
@@ -853,7 +854,7 @@ Footer
 Footer.class
 Footer.content
 Footer.init(class:content:)
-Footer.render(into:)
+Footer.viewNode
 ForEach
 ForEach.content
 ForEach.data
@@ -869,7 +870,7 @@ Form.enctype
 Form.id
 Form.init(action:method:enctype:id:class:csrfToken:content:)
 Form.method
-Form.render(into:)
+Form.viewNode
 FormMethod
 FormMethod.dialog
 FormMethod.get
@@ -895,8 +896,8 @@ Grid
 Grid.columns
 Grid.content
 Grid.init(columns:spacing:content:)
-Grid.render(into:)
 Grid.spacing
+Grid.viewNode
 GridColumns
 GridColumns.autoFill(_:)
 GridColumns.autoFit(_:)
@@ -908,14 +909,13 @@ GridColumns.minmax(_:_:)
 Group
 Group.content
 Group.init(content:)
-Group.render(into:)
 Group.viewNode
 HStack
 HStack.alignment
 HStack.content
 HStack.init(alignment:spacing:content:)
-HStack.render(into:)
 HStack.spacing
+HStack.viewNode
 HTMLAttribute
 HTMLAttribute.decorate(_:into:)
 HTMLAttribute.init(_:_:)
@@ -1020,7 +1020,7 @@ Header
 Header.class
 Header.content
 Header.init(class:content:)
-Header.render(into:)
+Header.viewNode
 Heading
 Heading.class
 Heading.init(_:level:class:)
@@ -1730,7 +1730,7 @@ InlineCode
 InlineCode.content
 InlineCode.init(_:)
 InlineCode.init(content:)
-InlineCode.render(into:)
+InlineCode.viewNode
 InlineEdit
 InlineEdit.attribute()
 InlineEdit.init()
@@ -1858,7 +1858,7 @@ Main
 Main.class
 Main.content
 Main.init(class:content:)
-Main.render(into:)
+Main.viewNode
 MediaPayload
 MediaPayload.code
 MediaPayload.currentTime
@@ -1869,7 +1869,7 @@ Navigation
 Navigation.class
 Navigation.content
 Navigation.init(class:content:)
-Navigation.render(into:)
+Navigation.viewNode
 NoopModifier
 NoopModifier.decorate(_:into:)
 NoopModifier.init()
@@ -1914,7 +1914,7 @@ OrderedList
 OrderedList.class
 OrderedList.content
 OrderedList.init(class:items:)
-OrderedList.render(into:)
+OrderedList.viewNode
 OutcomeHandler
 Paragraph
 Paragraph.class
@@ -1927,8 +1927,8 @@ PastePayload.init(text:html:)
 PastePayload.text
 Picture
 Picture.init(tracks:)
-Picture.render(into:)
 Picture.tracks
+Picture.viewNode
 PointerPayload
 PointerPayload.button
 PointerPayload.buttons
@@ -1939,17 +1939,22 @@ Preformatted
 Preformatted.content
 Preformatted.init(_:)
 Preformatted.init(content:)
-Preformatted.render(into:)
+Preformatted.viewNode
 PresenceAttribute
 PresenceAttribute.autofocus
+PresenceAttribute.autoplay
 PresenceAttribute.checked
+PresenceAttribute.controls
 PresenceAttribute.disabled
 PresenceAttribute.hidden
 PresenceAttribute.inert
 PresenceAttribute.init(rawValue:)
+PresenceAttribute.loop
 PresenceAttribute.multiple
+PresenceAttribute.muted
 PresenceAttribute.novalidate
 PresenceAttribute.open
+PresenceAttribute.playsinline
 PresenceAttribute.readonly
 PresenceAttribute.required
 PresenceAttribute.selected
@@ -2071,7 +2076,7 @@ ScrollToAttribute.value
 ScrollView
 ScrollView.content
 ScrollView.init(content:)
-ScrollView.render(into:)
+ScrollView.viewNode
 Scrollspy
 Scrollspy.attribute()
 Scrollspy.init()
@@ -2084,7 +2089,7 @@ Section.class
 Section.content
 Section.id
 Section.init(id:class:content:)
-Section.render(into:)
+Section.viewNode
 Select
 Select.class
 Select.id
@@ -2115,7 +2120,7 @@ Small
 Small.content
 Small.init(_:)
 Small.init(content:)
-Small.render(into:)
+Small.viewNode
 Source
 Source.init(src:type:media:)
 Source.media
@@ -2149,7 +2154,7 @@ Span.class
 Span.content
 Span.id
 Span.init(id:class:content:)
-Span.render(into:)
+Span.viewNode
 StableIDEventHandlerModifier
 StableIDEventHandlerModifier.componentID
 StableIDEventHandlerModifier.decorate(_:into:)
@@ -2173,7 +2178,7 @@ Strong
 Strong.content
 Strong.init(_:)
 Strong.init(content:)
-Strong.render(into:)
+Strong.viewNode
 StyleSheet
 StyleSheet.css
 StyleSheet.init(name:layer:_:)
@@ -2429,7 +2434,7 @@ UnorderedList
 UnorderedList.class
 UnorderedList.content
 UnorderedList.init(class:items:)
-UnorderedList.render(into:)
+UnorderedList.viewNode
 UploadDestination
 UploadDestination.attachments
 UploadDestination.folder(path:)
@@ -2444,8 +2449,8 @@ VStack
 VStack.alignment
 VStack.content
 VStack.init(alignment:spacing:content:)
-VStack.render(into:)
 VStack.spacing
+VStack.viewNode
 VerticalAlignment
 VerticalAlignment.bottom
 VerticalAlignment.center
@@ -2459,9 +2464,9 @@ Video.loop
 Video.muted
 Video.playsInline
 Video.poster
-Video.render(into:)
 Video.src
 Video.tracks
+Video.viewNode
 View
 View.a11yAudit()
 View.action(_:on:)
@@ -2747,8 +2752,8 @@ ZStack
 ZStack.alignment
 ZStack.content
 ZStack.init(alignment:verticalAlignment:content:)
-ZStack.render(into:)
 ZStack.verticalAlignment
+ZStack.viewNode
 attrIf(_:_:_:)
 classIf(_:_:)
 controlAttributes(id:event:handler:)
