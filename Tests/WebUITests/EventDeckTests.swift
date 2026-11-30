@@ -25,7 +25,7 @@ struct EventDeckTests {
     /// exactly the shape `InteractivityIdiomTests.sugar` produces: the
     /// modifier needs a `RenderContext` to register and emit, and a test that
     /// forgets the context sees an inert control and fails its own probe.
-    private func rendered(_ v: ModifiedView<Text, EventHandlerModifier>) -> String {
+    private func rendered(_ v: ViewNode) -> String {
         RenderContext.$current.withValue(RenderContext(router: EventRouter())) {
             v.markup.html
         }

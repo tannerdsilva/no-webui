@@ -7,10 +7,11 @@
 //
 // two rules hold everything here together:
 //
-// 1. every modifier contributes through `HTMLBuffer.addAttribute`, so the
-//    merge path folds duplicate `class` and `style` attributes instead of
-//    letting the last one win. a modifier that skips it is a modifier that can
-//    silently erase another.
+// 1. every modifier contributes through `ViewNode.adding`, whose attributes
+//    settle through the one `mergeAttributes`/`serializeAttr` pair — so a
+//    duplicate `class` or `style` folds instead of letting the last one win,
+//    and a modifier that skips it is a modifier that can silently erase
+//    another.
 // 2. an attribute modifier takes `when:` — presence-only attributes cannot be
 //    expressed by an empty value (`hidden=""` is not "absent"), and the
 //    `Group { if … }` dance that works around it is where types get erased.
@@ -19,9 +20,10 @@
 
 /// contributes raw attribute text to the element that opens next.
 ///
-/// the public modifiers below all funnel through here so there is exactly one
-/// place that knows how to reach the buffer. empty text is a no-op, which is
-/// what makes `when: false` free.
+/// the typed modifiers no longer route through here — they settle through
+/// `ViewNode.adding`, which hands the merge the same text — but a caller that
+/// already holds attribute text (a component assembled from strings) still
+/// needs the buffered door, and this is it. empty text is a no-op.
 public struct AttributeContribution: ViewModifier {
 	public let text: String
 
@@ -55,13 +57,9 @@ extension View {
 	/// with the two things a real form needs: more than one attribute on one
 	/// element (`aria-invalid` travels with `aria-describedby`), and the
 	/// condition under which both appear.
-	public func aria(_ attributes: [Aria], when condition: Bool = true) -> some View {
-		ModifiedView(
-			content: self,
-			modifier: AttributeContribution(
-				condition ? Aria.attributes(attributes) : ""
-			)
-		)
+	public func aria(_ attributes: [Aria], when condition: Bool = true) -> ViewNode {
+		guard condition, !attributes.isEmpty else { return viewNode }
+		return viewNode.adding(attributes: [.aria(attributes)])
 	}
 }
 
@@ -74,12 +72,10 @@ extension View {
 	/// contract between markup and whatever reads it (the engine, an app's
 	/// client script), and 32 hand-written spellings is how one of them ends up
 	/// on the wrong element.
-	public func data(_ name: String, _ value: String, when condition: Bool = true) -> some View {
+	public func data(_ name: String, _ value: String, when condition: Bool = true) -> ViewNode {
 		let clean = name.hasPrefix("data-") ? String(name.dropFirst(5)) : name
-		return ModifiedView(
-			content: self,
-			modifier: AttributeContribution(condition ? renderedAttributes([("data-" + clean, value)]) : "")
-		)
+		guard condition else { return viewNode }
+		return viewNode.adding(attributes: [.data(name: clean, value: value)])
 	}
 }
 
@@ -99,23 +95,19 @@ extension View {
 	/// concrete return type, not `some View`: an opaque result cannot be
 	/// inferred as the element type of an `@ElementBuilder` loop body, so `some View`
 	/// here blocks `for` loops that apply a tooltip. the sibling `.id`/`.class`
-	/// already return their concrete `ModifiedView`.
-	public func title(_ text: String, when condition: Bool = true) -> ModifiedView<Self, AttributeContribution> {
-		ModifiedView(
-			content: self,
-			modifier: AttributeContribution(condition ? renderedAttributes([("title", text)]) : "")
-		)
+	/// return the same `ViewNode`.
+	public func title(_ text: String, when condition: Bool = true) -> ViewNode {
+		guard condition else { return viewNode }
+		return viewNode.adding(attributes: [.title(text)])
 	}
 
 	/// a `value` attribute, optionally only when a condition holds.
 	///
 	/// the form-control payload a change wire reads back. `WebUIToggle` carries
 	/// its own; this is for the raw `<input>`/`<button>`/`<option>` spellings.
-	public func value(_ text: String, when condition: Bool = true) -> ModifiedView<Self, AttributeContribution> {
-		ModifiedView(
-			content: self,
-			modifier: AttributeContribution(condition ? renderedAttributes([("value", text)]) : "")
-		)
+	public func value(_ text: String, when condition: Bool = true) -> ViewNode {
+		guard condition else { return viewNode }
+		return viewNode.adding(attributes: [.value(text)])
 	}
 }
 
@@ -142,11 +134,9 @@ public enum PresenceAttribute: String, Sendable, CaseIterable {
 extension View {
 	/// a presence-only attribute, emitted bare when `condition` holds and not
 	/// at all when it does not.
-	public func flag(_ attribute: PresenceAttribute, when condition: Bool = true) -> some View {
-		ModifiedView(
-			content: self,
-			modifier: AttributeContribution(condition ? " " + attribute.rawValue : "")
-		)
+	public func flag(_ attribute: PresenceAttribute, when condition: Bool = true) -> ViewNode {
+		guard condition else { return viewNode }
+		return viewNode.adding(attributes: [.flag(attribute)])
 	}
 }
 
@@ -184,12 +174,12 @@ extension Wire {
 extension View {
 	/// address this element from the client: `data-component-id` +
 	/// `data-event`.
-	public func wire(_ wire: Wire) -> some View {
-		ModifiedView(content: self, modifier: AttributeContribution(wire.attributeText))
+	public func wire(_ wire: Wire) -> ViewNode {
+		viewNode.adding(attributes: [.wire(wire)])
 	}
 
 	/// the common case: a click, addressed by component id.
-	public func wire(_ component: ComponentID, on event: HTMLEvent = .click) -> some View {
+	public func wire(_ component: ComponentID, on event: HTMLEvent = .click) -> ViewNode {
 		wire(Wire(component, on: event))
 	}
 
@@ -199,7 +189,7 @@ extension View {
 	/// own payload — `family~verb~payload` — so one attribute is the routing
 	/// attribute and the row identity at once, and the family registration
 	/// (`EventRouter.on(_:_:)`) is what routes.
-	public func action(_ action: some Action, on event: HTMLEvent = .click) -> some View {
+	public func action(_ action: some Action, on event: HTMLEvent = .click) -> ViewNode {
 		wire(Wire(ComponentID(action.key.wireID), on: event))
 	}
 }
@@ -209,14 +199,9 @@ extension View where Self: Identified {
 	///
 	/// `Identified.stableID` exists so a view can name itself once; asking the
 	/// same view for its component id at every wire site is how the two drift.
-	public func wire(on event: HTMLEvent = .click) -> some View {
-		Group {
-			if let id = stableID {
-				wire(ComponentID(id), on: event)
-			} else {
-				self
-			}
-		}
+	public func wire(on event: HTMLEvent = .click) -> ViewNode {
+		guard let id = stableID else { return viewNode }
+		return viewNode.adding(attributes: [.wire(Wire(ComponentID(id), on: event))])
 	}
 }
 
@@ -228,11 +213,9 @@ extension View {
 	/// the engine already reads `data-webui-key`; emitting it from the same
 	/// place that reads it is what stops a keyed list from silently losing its
 	/// identity (and with it, focus) on the next render.
-	public func webuiKey(_ key: String, when condition: Bool = true) -> some View {
-		ModifiedView(
-			content: self,
-			modifier: AttributeContribution(condition ? renderedAttributes([("data-webui-key", key)]) : "")
-		)
+	public func webuiKey(_ key: String, when condition: Bool = true) -> ViewNode {
+		guard condition else { return viewNode }
+		return viewNode.adding(attributes: [.data(name: "webui-key", value: key)])
 	}
 }
 
@@ -283,11 +266,8 @@ extension View {
 	/// the sheet cannot know (a depth, a colour the user picked), while every
 	/// layout decision stays in the stylesheet. chained calls fold into ONE
 	/// `style` attribute with the declarations in order.
-	public func cssVar(_ variable: CSSVariable, _ value: CSSValue, when condition: Bool = true) -> some View {
-		ModifiedView(
-			content: self,
-			modifier: InlineStyle(.custom(variable.name), condition ? value.text : "")
-		)
+	public func cssVar(_ variable: CSSVariable, _ value: CSSValue, when condition: Bool = true) -> ViewNode {
+		viewNode.adding(attributes: [.style(.custom(variable.name), condition ? value.text : "")])
 	}
 }
 

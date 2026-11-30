@@ -248,28 +248,28 @@ public enum Aria: Sendable, Equatable, Hashable {
 
 public extension View {
 	/// expose this element with the given role: ` role="..."`.
-	func role(_ role: AriaRole) -> ModifiedView<Self, HTMLAttribute> {
-		ModifiedView(content: self, modifier: HTMLAttribute("role", role.rawValue))
+	func role(_ role: AriaRole) -> ViewNode {
+		viewNode.adding(attributes: [.role(role)])
 	}
 
 	/// one typed aria attribute.
-	func aria(_ attribute: Aria) -> ModifiedView<Self, HTMLAttribute> {
-		ModifiedView(content: self, modifier: HTMLAttribute(attribute.key, attribute.value))
+	func aria(_ attribute: Aria) -> ViewNode {
+		viewNode.adding(attributes: [.aria([attribute])])
 	}
 
 	/// `aria-label`, the most common attribute, spelled as its own modifier.
-	func ariaLabel(_ label: String) -> ModifiedView<Self, HTMLAttribute> {
+	func ariaLabel(_ label: String) -> ViewNode {
 		aria(.label(label))
 	}
 
 	/// `aria-live`, for live regions.
-	func ariaLive(_ live: AriaLive) -> ModifiedView<Self, HTMLAttribute> {
+	func ariaLive(_ live: AriaLive) -> ViewNode {
 		aria(.live(live))
 	}
 
 	/// make this element keyboard-focusable (`tabindex="0"`); passing `false`
 	/// makes it explicitly unfocusable (`tabindex="-1"`).
-	func focusable(_ on: Bool = true) -> ModifiedView<Self, HTMLAttribute> {
-		ModifiedView(content: self, modifier: HTMLAttribute("tabindex", on ? "0" : "-1"))
+	func focusable(_ on: Bool = true) -> ViewNode {
+		viewNode.adding(attributes: [.tabindex(on ? 0 : -1)])
 	}
 }

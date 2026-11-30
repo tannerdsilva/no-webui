@@ -60,8 +60,9 @@ enum ArenaNode: Sendable {
 	///
 	/// the attributes and controls a modifier settled onto it stay here and are
 	/// applied around the closure's bytes: contributed before it runs, settled
-	/// after, which is exactly the wrapping `ModifiedView` does on the string
-	/// path. the arena only records controls; wiring is a later slice's job.
+	/// after, which is exactly the wrapping the pre-arena modifier performed on
+	/// the string path. the arena only records controls; wiring is a later
+	/// slice's job.
 	case rawRender(
 		attrs: [ElementAttribute],
 		controls: [ControlBinding],
@@ -577,7 +578,11 @@ public struct ViewNode: ArenaBackedView, Identified {
 	///
 	/// `addAttribute` prepends, so the bag is contributed in reverse to read
 	/// back in the caller's order; the settle call is what folds them into the
-	/// first tag the closure writes (or wraps the text it wrote).
+	/// first tag the closure writes (or wraps the text it wrote). the leading
+	/// space `serializeAttr` emits is stripped: `addAttribute` is the door that
+	/// owns separators, and the pre-arena modifiers contributed bare
+	/// `key="value"` text — a leading space survives the unparseable-tag
+	/// fallback and would double it.
 	private static func renderRaw(
 		_ attrs: [ElementAttribute],
 		_ render: @Sendable (inout HTMLBuffer) -> Void,
@@ -589,7 +594,7 @@ public struct ViewNode: ArenaBackedView, Identified {
 		}
 		let mark = buffer.mark
 		for parsed in attrs.flatMap({ $0.parsed() }).reversed() {
-			buffer.addAttribute(serializeAttr(parsed))
+			buffer.addAttribute(String(serializeAttr(parsed).dropFirst()))
 		}
 		render(&buffer)
 		buffer.settlePendingAttributes(from: mark)

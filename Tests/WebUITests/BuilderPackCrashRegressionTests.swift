@@ -22,8 +22,8 @@ import Testing
 //
 // the 36-configuration standalone sweep in `.hermes/scratch/tupleview-crash-repro`
 // ran clean (both executable and test bundle). this file asks the same question
-// with arc's real nesting: the opaque `some View` a modifier returns inside a
-// three-element pack that itself sits inside two `ModifiedView` layers.
+// with arc's real nesting: the node a modifier returns inside a three-element
+// pack that itself sits inside two render-time modifier layers.
 
 @Suite("arc modal tuple pack")
 struct BuilderPackCrashRegressionTests {
@@ -374,7 +374,8 @@ struct BuilderPackCrashRegressionTests {
 
 		// force `initializeWithCopy` of the whole pack twice — the glue the arc
 		// traceback dies in (`tuple_initializeWithCopy` -> the builder product -> `Div`
-		// -> `ModifiedView`), independent of any one render's inlining.
+		// -> the modifier wrapper that has since been retired), independent of any
+		// one render's inlining.
 		let first = measuredModalWithProbe(req)
 		let second = first
 		let third = second

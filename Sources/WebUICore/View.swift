@@ -24,6 +24,20 @@ extension View {
 }
 
 extension View {
+	/// wrap this view in a modifier's buffered decoration — the render-time door.
+	///
+	/// a modifier that mints component ids, registers handlers, or rewrites the
+	/// bytes its content wrote cannot be an attribute: it keeps its `decorate`,
+	/// and this bridge is how a `ViewNode` reaches it. the result is ONE
+	/// `rawRender` node, so chaining render-time modifiers costs one node per
+	/// modifier rather than one wrapper type per modifier, and the decoration
+	/// runs in exactly the order the string path ran it.
+	func decorating<M: ViewModifier>(with modifier: M) -> ViewNode {
+		ViewNode.rawRender { buffer in modifier.decorate(self, into: &buffer) }
+	}
+}
+
+extension View {
 	/// the 1.x spelling: materialize the markup as a string.
 	///
 	/// deprecated — ``BufferRendering/markup`` is the 2.0 door and it carries the
@@ -43,9 +57,10 @@ extension View {
 /// on the way out.
 ///
 /// `apply(to:)` is the compatibility door for callers that already hold a
-/// finished string. it is DERIVED from ``decorate(_:into:)`` (see
-/// `ModifiedView.swift`), never a second implementation: a modifier has one
-/// behaviour, and both doors are that behaviour.
+/// finished string. it is DERIVED from ``decorate(_:into:)`` (declared in
+/// `ConcreteModifiers.swift`, beside the modifier types), never a second
+/// implementation: a modifier has one behaviour, and both doors are that
+/// behaviour.
 public protocol ViewModifier: Sendable {
     /// apply this modifier to `content` by writing into the render buffer.
     func decorate<C: View>(_ content: C, into buffer: inout HTMLBuffer)

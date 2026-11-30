@@ -769,7 +769,7 @@ func renderBufferAdditionsPin() {
 		}
 	}
 	var wrapped = HTMLBuffer()
-	ModifiedView(content: Text("z"), modifier: ModifierOnly()).render(into: &wrapped)
+	ComposedModifier(first: NoopModifier(), second: ModifierOnly()).decorate(Text("z"), into: &wrapped)
 	#expect(wrapped.finish() == "<b>z</b>")
 }
 

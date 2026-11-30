@@ -42,7 +42,7 @@ struct ModifierContractPinTests {
 		return files.sorted { $0.path < $1.path }
 	}
 
-	@Test("apply(to:) is declared once, as the derived door in ModifiedView")
+	@Test("apply(to:) is declared once, as the derived door")
 	func applyIsDerivedOnly() throws {
 		let declarations = try Self.sources()
 			.filter { $0.text.contains("func apply(to html: String)") }
@@ -50,7 +50,7 @@ struct ModifierContractPinTests {
 		// a second declaration is a conformer that kept the 1.x requirement. the
 		// derived door is the only legitimate one: it runs `decorate`, so both
 		// doors are one behaviour.
-		#expect(declarations == ["Sources/WebUICore/ModifiedView.swift"])
+		#expect(declarations == ["Sources/WebUICore/ConcreteModifiers.swift"])
 	}
 
 	@Test("the ViewModifier protocol requires decorate and nothing else")
@@ -71,12 +71,15 @@ struct ModifierContractPinTests {
 		#expect(requirements.count == 1)
 	}
 
-	@Test("only the type eraser renders generic content through markup.html")
-	func onlyEraserUsesContentMarkup() throws {
+	@Test("no modifier renders generic content through markup.html")
+	func noContentMarkupRoundTrip() throws {
+		// the type eraser was the one modifier that rendered its content to a
+		// string and appended it; it is retired, so the set is empty. a new
+		// entry here is a modifier that put the string round-trip back.
 		let roundTrips = try Self.sources()
 			.filter { $0.text.contains("content.markup.html") }
 			.map(\.path)
-		#expect(roundTrips == ["Sources/WebUICore/ModifiedView.swift"])
+		#expect(roundTrips == [])
 	}
 
 	@Test("only the icon size modifier re-renders its content into a scratch buffer")

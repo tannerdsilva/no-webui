@@ -81,10 +81,11 @@ public struct BehaviorModifier<B: Behavior>: ViewModifier {
 extension View {
 	/// attach one behavior to this element.
 	///
-	/// concrete return type, not `some View`: an opaque result cannot be
-	/// inferred as the element type of an `@ElementBuilder` loop body, the
-	/// same reason `.title(_:)` returns its `ModifiedView`.
-	public func behavior<B: Behavior>(_ behavior: B) -> ModifiedView<Self, BehaviorModifier<B>> {
-		ModifiedView(content: self, modifier: BehaviorModifier(behavior))
+	/// a render-time door, not an attribute: a behavior's value may be empty, and
+	/// a bare attribute (`data-dismiss`, no `=`) has no `ElementAttribute`
+	/// spelling — only the buffer's contribution path emits it. the wrapper is
+	/// the same one the string path ran, so the bytes do not move.
+	public func behavior<B: Behavior>(_ behavior: B) -> ViewNode {
+		decorating(with: BehaviorModifier(behavior))
 	}
 }

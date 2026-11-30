@@ -71,70 +71,59 @@ private extension Edge {
 extension View {
 
     // MARK: - Background & Foreground
-    public func backgroundColor(_ color: String) -> ModifiedView<Self, InlineStyle> {
-        ModifiedView(content: self, modifier: InlineStyle(.backgroundColor, color))
+    public func backgroundColor(_ color: String) -> ViewNode {
+        viewNode.adding(attributes: [.style(.backgroundColor, color)])
     }
-    public func foregroundColor(_ color: String) -> ModifiedView<Self, InlineStyle> {
-        ModifiedView(content: self, modifier: InlineStyle(.color, color))
+    public func foregroundColor(_ color: String) -> ViewNode {
+        viewNode.adding(attributes: [.style(.color, color)])
     }
-    public func foregroundColor(_ token: ColorToken) -> ModifiedView<Self, InlineStyle> {
-        ModifiedView(content: self, modifier: InlineStyle(.color, "var(\(token.cssVariable))"))
+    public func foregroundColor(_ token: ColorToken) -> ViewNode {
+        viewNode.adding(attributes: [.style(.color, "var(\(token.cssVariable))")])
     }
 
     // MARK: - Typography
-    public func font(size: Int, weight: String = "normal") -> ModifiedView<Self, ComposedModifier<InlineStyle, InlineStyle>> {
-        let first = InlineStyle(.fontSize, "\(size)px")
-        let second = InlineStyle(.fontWeight, weight)
-        return ModifiedView(content: self, modifier: ComposedModifier(first: first, second: second))
+    public func font(size: Int, weight: String = "normal") -> ViewNode {
+        viewNode.adding(attributes: [.style(.fontSize, "\(size)px"), .style(.fontWeight, weight)])
     }
-    public func font(size: Int, weight: FontWeight) -> ModifiedView<Self, ComposedModifier<InlineStyle, InlineStyle>> {
+    public func font(size: Int, weight: FontWeight) -> ViewNode {
         font(size: size, weight: weight.rawValue)
     }
-    public func fontFamily(_ family: String) -> ModifiedView<Self, InlineStyle> {
-        ModifiedView(content: self, modifier: InlineStyle(.fontFamily, family))
+    public func fontFamily(_ family: String) -> ViewNode {
+        viewNode.adding(attributes: [.style(.fontFamily, family)])
     }
-    public func textAlign(_ alignment: String) -> ModifiedView<Self, InlineStyle> {
-        ModifiedView(content: self, modifier: InlineStyle(.textAlign, alignment))
+    public func textAlign(_ alignment: String) -> ViewNode {
+        viewNode.adding(attributes: [.style(.textAlign, alignment)])
     }
-    public func textAlign(_ alignment: TextAlignment) -> ModifiedView<Self, InlineStyle> {
+    public func textAlign(_ alignment: TextAlignment) -> ViewNode {
         textAlign(alignment.rawValue)
     }
 
     // MARK: - Spacing
-    public func padding(_ all: Int) -> ModifiedView<Self, InlineStyle> {
-        ModifiedView(content: self, modifier: InlineStyle(.padding, "\(all)px"))
+    public func padding(_ all: Int) -> ViewNode {
+        viewNode.adding(attributes: [.style(.padding, "\(all)px")])
     }
-    public func padding(_ token: SpaceToken) -> ModifiedView<Self, InlineStyle> {
-        ModifiedView(content: self, modifier: InlineStyle(.padding, "var(\(token.cssVariable))"))
+    public func padding(_ token: SpaceToken) -> ViewNode {
+        viewNode.adding(attributes: [.style(.padding, "var(\(token.cssVariable))")])
     }
-    public func padding(horizontal: Int, vertical: Int) -> ModifiedView<Self, InlineStyle> {
-        ModifiedView(
-            content: self,
-            modifier: InlineStyle(.padding, "\(vertical)px \(horizontal)px")
-        )
+    public func padding(horizontal: Int, vertical: Int) -> ViewNode {
+        viewNode.adding(attributes: [.style(.padding, "\(vertical)px \(horizontal)px")])
     }
-    public func margin(_ all: Int) -> ModifiedView<Self, InlineStyle> {
-        ModifiedView(content: self, modifier: InlineStyle(.margin, "\(all)px"))
+    public func margin(_ all: Int) -> ViewNode {
+        viewNode.adding(attributes: [.style(.margin, "\(all)px")])
     }
 
     // MARK: - Edge Spacing
     /// one token all round: `margin: var(--space-N);`.
-    public func margin(_ space: SpaceToken) -> ModifiedView<Self, InlineStyle> {
-        ModifiedView(content: self, modifier: InlineStyle(.margin, "var(\(space.cssVariable))"))
+    public func margin(_ space: SpaceToken) -> ViewNode {
+        viewNode.adding(attributes: [.style(.margin, "var(\(space.cssVariable))")])
     }
     /// one token on one side: `margin-top: var(--space-N);`.
-    public func margin(_ edge: Edge, _ space: SpaceToken) -> ModifiedView<Self, InlineStyle> {
-        ModifiedView(
-            content: self,
-            modifier: InlineStyle(.custom("margin-\(edge.cssName)"), "var(\(space.cssVariable))")
-        )
+    public func margin(_ edge: Edge, _ space: SpaceToken) -> ViewNode {
+        viewNode.adding(attributes: [.style(.custom("margin-\(edge.cssName)"), "var(\(space.cssVariable))")])
     }
     /// one token on one side: `padding-left: var(--space-N);`.
-    public func padding(_ edge: Edge, _ space: SpaceToken) -> ModifiedView<Self, InlineStyle> {
-        ModifiedView(
-            content: self,
-            modifier: InlineStyle(.custom("padding-\(edge.cssName)"), "var(\(space.cssVariable))")
-        )
+    public func padding(_ edge: Edge, _ space: SpaceToken) -> ViewNode {
+        viewNode.adding(attributes: [.style(.custom("padding-\(edge.cssName)"), "var(\(space.cssVariable))")])
     }
     /// the two-value shorthand: one declaration, `margin: <vertical> <horizontal>;`
     /// — css reads the first value as vertical, so the order here is deliberate.
@@ -147,24 +136,17 @@ extension View {
     public func margin(
         horizontal: SpaceToken,
         vertical: SpaceToken
-    ) -> ModifiedView<Self, InlineStyle> {
-        ModifiedView(
-            content: self,
-            modifier: InlineStyle(
-                .margin,
-                "var(\(vertical.cssVariable)) var(\(horizontal.cssVariable))"
-            )
-        )
+    ) -> ViewNode {
+        viewNode.adding(attributes: [.style(.margin, "var(\(vertical.cssVariable)) var(\(horizontal.cssVariable))" )])
     }
-    /// one token on both sides of an axis: two declarations, composed.
+    /// one token on both sides of an axis: two declarations, in one bag.
     ///
-    /// `ComposedModifier`, never `AnyViewModifier`: the eraser renders its
-    /// content to a string and appends it, so the second declaration would be
-    /// stranded instead of folded onto the element with the first.
+    /// both go through `ViewNode.adding`, so the pair folds onto the element
+    /// in the order written — no composition type, and no second node.
     public func margin(
         _ axis: SpacingAxis,
         _ space: SpaceToken
-    ) -> ModifiedView<Self, ComposedModifier<InlineStyle, InlineStyle>> {
+    ) -> ViewNode {
         let first: Edge
         let second: Edge
         switch axis {
@@ -175,38 +157,35 @@ extension View {
             first = .top
             second = .bottom
         }
-        return ModifiedView(
-            content: self,
-            modifier: ComposedModifier(
-                first: InlineStyle(.custom("margin-\(first.cssName)"), "var(\(space.cssVariable))"),
-                second: InlineStyle(.custom("margin-\(second.cssName)"), "var(\(space.cssVariable))")
-            )
-        )
+        return viewNode.adding(attributes: [
+            .style(.custom("margin-\(first.cssName)"), "var(\(space.cssVariable))"),
+            .style(.custom("margin-\(second.cssName)"), "var(\(space.cssVariable))"),
+        ])
     }
 
     // MARK: - Dimensions
-    public func width(_ width: String) -> ModifiedView<Self, InlineStyle> {
-        ModifiedView(content: self, modifier: InlineStyle(.width, width))
+    public func width(_ width: String) -> ViewNode {
+        viewNode.adding(attributes: [.style(.width, width)])
     }
-    public func height(_ height: String) -> ModifiedView<Self, InlineStyle> {
-        ModifiedView(content: self, modifier: InlineStyle(.height, height))
+    public func height(_ height: String) -> ViewNode {
+        viewNode.adding(attributes: [.style(.height, height)])
     }
-    public func maxWidth(_ width: String) -> ModifiedView<Self, InlineStyle> {
-        ModifiedView(content: self, modifier: InlineStyle(.maxWidth, width))
+    public func maxWidth(_ width: String) -> ViewNode {
+        viewNode.adding(attributes: [.style(.maxWidth, width)])
     }
-    public func minWidth(_ width: String) -> ModifiedView<Self, InlineStyle> {
-        ModifiedView(content: self, modifier: InlineStyle(.custom("min-width"), width))
+    public func minWidth(_ width: String) -> ViewNode {
+        viewNode.adding(attributes: [.style(.custom("min-width"), width)])
     }
-    public func minHeight(_ height: String) -> ModifiedView<Self, InlineStyle> {
-        ModifiedView(content: self, modifier: InlineStyle(.custom("min-height"), height))
+    public func minHeight(_ height: String) -> ViewNode {
+        viewNode.adding(attributes: [.style(.custom("min-height"), height)])
     }
 
     // MARK: - Layout
-    public func display(_ display: String) -> ModifiedView<Self, InlineStyle> {
-        ModifiedView(content: self, modifier: InlineStyle(.display, display))
+    public func display(_ display: String) -> ViewNode {
+        viewNode.adding(attributes: [.style(.display, display)])
     }
-    public func flex(_ flex: String) -> ModifiedView<Self, InlineStyle> {
-        ModifiedView(content: self, modifier: InlineStyle(.flex, flex))
+    public func flex(_ flex: String) -> ViewNode {
+        viewNode.adding(attributes: [.style(.flex, flex)])
     }
 
     // MARK: - Fill
@@ -216,68 +195,59 @@ extension View {
     /// a table) scrolls the parent instead of blowing it open.
     /// the layout primitives (`VStack`, `HStack`, `ScrollView`) are
     /// content-sized by default — this is the explicit opt-in to filling.
-    public func fill() -> ModifiedView<Self, AnyViewModifier> {
-        ModifiedView(
-            content: self,
-            modifier: AnyViewModifier(
-                InlineStyle(.flex, "1 1 0%")
-                    .andThen(InlineStyle(.custom("min-width"), "0"))
-                    .andThen(InlineStyle(.custom("min-height"), "0"))
-                    .andThen(InlineStyle(.custom("align-self"), "stretch"))
-            )
-        )
+    public func fill() -> ViewNode {
+        viewNode.adding(attributes: [
+            .style(.flex, "1 1 0%"),
+            .style(.custom("min-width"), "0"),
+            .style(.custom("min-height"), "0"),
+            .style(.custom("align-self"), "stretch"),
+        ])
     }
 
     /// stretch across the parent's cross axis without growing on the main
     /// axis — the fixed-size counterpart of ``fill()`` (a 220px sidebar that
     /// still spans the row's full height, a header bar that spans the width).
-    public func stretch() -> ModifiedView<Self, AnyViewModifier> {
-        ModifiedView(
-            content: self,
-            modifier: AnyViewModifier(
-                InlineStyle(.custom("align-self"), "stretch")
-                    .andThen(InlineStyle(.custom("min-width"), "0"))
-                    .andThen(InlineStyle(.custom("min-height"), "0"))
-            )
-        )
+    public func stretch() -> ViewNode {
+        viewNode.adding(attributes: [
+            .style(.custom("align-self"), "stretch"),
+            .style(.custom("min-width"), "0"),
+            .style(.custom("min-height"), "0"),
+        ])
     }
 
     /// a single arbitrary css declaration — the escape hatch for properties
     /// the named modifiers don't cover (`border-bottom`, `z-index`, …).
-    public func style(_ property: String, _ value: String) -> ModifiedView<Self, InlineStyle> {
-        ModifiedView(content: self, modifier: InlineStyle(.custom(property), value))
+    public func style(_ property: String, _ value: String) -> ViewNode {
+        viewNode.adding(attributes: [.style(.custom(property), value)])
     }
 
     // MARK: - Borders
-    public func border(_ border: String) -> ModifiedView<Self, InlineStyle> {
-        ModifiedView(content: self, modifier: InlineStyle(.border, border))
+    public func border(_ border: String) -> ViewNode {
+        viewNode.adding(attributes: [.style(.border, border)])
     }
-    public func cornerRadius(_ radius: String) -> ModifiedView<Self, InlineStyle> {
-        ModifiedView(content: self, modifier: InlineStyle(.borderRadius, radius))
+    public func cornerRadius(_ radius: String) -> ViewNode {
+        viewNode.adding(attributes: [.style(.borderRadius, radius)])
     }
 
     // MARK: - Visibility
-    public func showIf(_ condition: Bool) -> ModifiedView<Self, AnyViewModifier> {
-        ModifiedView(
-            content: self,
-            modifier: condition ? AnyViewModifier(NoopModifier()) : AnyViewModifier(InlineStyle(.display, "none"))
-        )
+    public func showIf(_ condition: Bool) -> ViewNode {
+        condition ? viewNode : viewNode.adding(attributes: [.style(.display, "none")])
     }
 
     // MARK: - HTML Attributes
-    public func id(_ id: String) -> ModifiedView<Self, HTMLAttribute> {
-        ModifiedView(content: self, modifier: HTMLAttribute("id", id))
+    public func id(_ id: String) -> ViewNode {
+        viewNode.adding(attributes: [.id(id)])
     }
-    public func `class`(_ name: String) -> ModifiedView<Self, HTMLAttribute> {
-        ModifiedView(content: self, modifier: HTMLAttribute("class", name))
+    public func `class`(_ name: String) -> ViewNode {
+        viewNode.adding(attributes: [.class(ClassName(name))])
     }
-    public func attribute(_ key: String, _ value: String) -> ModifiedView<Self, HTMLAttribute> {
-        ModifiedView(content: self, modifier: HTMLAttribute(key, value))
+    public func attribute(_ key: String, _ value: String) -> ViewNode {
+        viewNode.adding(attributes: [.custom(name: key, value: value)])
     }
 
     // MARK: - Event Handlers
-    public func onClick(perform handler: @escaping EventHandler) -> ModifiedView<Self, EventHandlerModifier> {
-        ModifiedView(content: self, modifier: EventHandlerModifier(event: .click, handler: handler))
+    public func onClick(perform handler: @escaping EventHandler) -> ViewNode {
+        viewNode.decorating(with: EventHandlerModifier(event: .click, handler: handler))
     }
 
     /// declare any DOM event, including one the vocabulary does not name.
@@ -290,50 +260,50 @@ extension View {
     public func on(
         _ event: HTMLEvent,
         perform handler: @escaping EventHandler
-    ) -> ModifiedView<Self, EventHandlerModifier> {
-        ModifiedView(content: self, modifier: EventHandlerModifier(event: event, handler: handler))
+    ) -> ViewNode {
+        viewNode.decorating(with: EventHandlerModifier(event: event, handler: handler))
     }
-    public func onSubmit(perform handler: @escaping EventHandler) -> ModifiedView<Self, EventHandlerModifier> {
-        ModifiedView(content: self, modifier: EventHandlerModifier(event: .submit, handler: handler))
+    public func onSubmit(perform handler: @escaping EventHandler) -> ViewNode {
+        viewNode.decorating(with: EventHandlerModifier(event: .submit, handler: handler))
     }
-    public func onInput(perform handler: @escaping EventHandler) -> ModifiedView<Self, EventHandlerModifier> {
-        ModifiedView(content: self, modifier: EventHandlerModifier(event: .input, handler: handler))
+    public func onInput(perform handler: @escaping EventHandler) -> ViewNode {
+        viewNode.decorating(with: EventHandlerModifier(event: .input, handler: handler))
     }
-    public func onChange(perform handler: @escaping EventHandler) -> ModifiedView<Self, EventHandlerModifier> {
-        ModifiedView(content: self, modifier: EventHandlerModifier(event: .change, handler: handler))
+    public func onChange(perform handler: @escaping EventHandler) -> ViewNode {
+        viewNode.decorating(with: EventHandlerModifier(event: .change, handler: handler))
     }
-    public func onFocus(perform handler: @escaping EventHandler) -> ModifiedView<Self, EventHandlerModifier> {
-        ModifiedView(content: self, modifier: EventHandlerModifier(event: .focus, handler: handler))
+    public func onFocus(perform handler: @escaping EventHandler) -> ViewNode {
+        viewNode.decorating(with: EventHandlerModifier(event: .focus, handler: handler))
     }
-    public func onBlur(perform handler: @escaping EventHandler) -> ModifiedView<Self, EventHandlerModifier> {
-        ModifiedView(content: self, modifier: EventHandlerModifier(event: .blur, handler: handler))
+    public func onBlur(perform handler: @escaping EventHandler) -> ViewNode {
+        viewNode.decorating(with: EventHandlerModifier(event: .blur, handler: handler))
     }
-    public func onKeyDown(perform handler: @escaping EventHandler) -> ModifiedView<Self, EventHandlerModifier> {
-        ModifiedView(content: self, modifier: EventHandlerModifier(event: .keydown, handler: handler))
+    public func onKeyDown(perform handler: @escaping EventHandler) -> ViewNode {
+        viewNode.decorating(with: EventHandlerModifier(event: .keydown, handler: handler))
     }
-    public func onKeyUp(perform handler: @escaping EventHandler) -> ModifiedView<Self, EventHandlerModifier> {
-        ModifiedView(content: self, modifier: EventHandlerModifier(event: .keyup, handler: handler))
+    public func onKeyUp(perform handler: @escaping EventHandler) -> ViewNode {
+        viewNode.decorating(with: EventHandlerModifier(event: .keyup, handler: handler))
     }
-    public func onKeyPress(perform handler: @escaping EventHandler) -> ModifiedView<Self, EventHandlerModifier> {
-        ModifiedView(content: self, modifier: EventHandlerModifier(event: .keypress, handler: handler))
+    public func onKeyPress(perform handler: @escaping EventHandler) -> ViewNode {
+        viewNode.decorating(with: EventHandlerModifier(event: .keypress, handler: handler))
     }
-    public func onMouseDown(perform handler: @escaping EventHandler) -> ModifiedView<Self, EventHandlerModifier> {
-        ModifiedView(content: self, modifier: EventHandlerModifier(event: .mousedown, handler: handler))
+    public func onMouseDown(perform handler: @escaping EventHandler) -> ViewNode {
+        viewNode.decorating(with: EventHandlerModifier(event: .mousedown, handler: handler))
     }
-    public func onMouseUp(perform handler: @escaping EventHandler) -> ModifiedView<Self, EventHandlerModifier> {
-        ModifiedView(content: self, modifier: EventHandlerModifier(event: .mouseup, handler: handler))
+    public func onMouseUp(perform handler: @escaping EventHandler) -> ViewNode {
+        viewNode.decorating(with: EventHandlerModifier(event: .mouseup, handler: handler))
     }
-    public func onMouseOver(perform handler: @escaping EventHandler) -> ModifiedView<Self, EventHandlerModifier> {
-        ModifiedView(content: self, modifier: EventHandlerModifier(event: .mouseover, handler: handler))
+    public func onMouseOver(perform handler: @escaping EventHandler) -> ViewNode {
+        viewNode.decorating(with: EventHandlerModifier(event: .mouseover, handler: handler))
     }
-    public func onMouseOut(perform handler: @escaping EventHandler) -> ModifiedView<Self, EventHandlerModifier> {
-        ModifiedView(content: self, modifier: EventHandlerModifier(event: .mouseout, handler: handler))
+    public func onMouseOut(perform handler: @escaping EventHandler) -> ViewNode {
+        viewNode.decorating(with: EventHandlerModifier(event: .mouseout, handler: handler))
     }
-    public func onFocusIn(perform handler: @escaping EventHandler) -> ModifiedView<Self, EventHandlerModifier> {
-        ModifiedView(content: self, modifier: EventHandlerModifier(event: .focusin, handler: handler))
+    public func onFocusIn(perform handler: @escaping EventHandler) -> ViewNode {
+        viewNode.decorating(with: EventHandlerModifier(event: .focusin, handler: handler))
     }
-    public func onFocusOut(perform handler: @escaping EventHandler) -> ModifiedView<Self, EventHandlerModifier> {
-        ModifiedView(content: self, modifier: EventHandlerModifier(event: .focusout, handler: handler))
+    public func onFocusOut(perform handler: @escaping EventHandler) -> ViewNode {
+        viewNode.decorating(with: EventHandlerModifier(event: .focusout, handler: handler))
     }
 
     // MARK: - Wave-4 Event Deck (W4.1)
@@ -344,116 +314,116 @@ extension View {
     // `event.paste()`, ...) — the magic strings are retired for these events.
 
     // MARK: pointer
-    public func onPointerDown(perform handler: @escaping EventHandler) -> ModifiedView<Self, EventHandlerModifier> {
-        ModifiedView(content: self, modifier: EventHandlerModifier(event: .pointerdown, handler: handler))
+    public func onPointerDown(perform handler: @escaping EventHandler) -> ViewNode {
+        viewNode.decorating(with: EventHandlerModifier(event: .pointerdown, handler: handler))
     }
-    public func onPointerMove(perform handler: @escaping EventHandler) -> ModifiedView<Self, EventHandlerModifier> {
-        ModifiedView(content: self, modifier: EventHandlerModifier(event: .pointermove, handler: handler))
+    public func onPointerMove(perform handler: @escaping EventHandler) -> ViewNode {
+        viewNode.decorating(with: EventHandlerModifier(event: .pointermove, handler: handler))
     }
-    public func onPointerUp(perform handler: @escaping EventHandler) -> ModifiedView<Self, EventHandlerModifier> {
-        ModifiedView(content: self, modifier: EventHandlerModifier(event: .pointerup, handler: handler))
+    public func onPointerUp(perform handler: @escaping EventHandler) -> ViewNode {
+        viewNode.decorating(with: EventHandlerModifier(event: .pointerup, handler: handler))
     }
-    public func onPointerCancel(perform handler: @escaping EventHandler) -> ModifiedView<Self, EventHandlerModifier> {
-        ModifiedView(content: self, modifier: EventHandlerModifier(event: .pointercancel, handler: handler))
+    public func onPointerCancel(perform handler: @escaping EventHandler) -> ViewNode {
+        viewNode.decorating(with: EventHandlerModifier(event: .pointercancel, handler: handler))
     }
-    public func onPointerEnter(perform handler: @escaping EventHandler) -> ModifiedView<Self, EventHandlerModifier> {
-        ModifiedView(content: self, modifier: EventHandlerModifier(event: .pointerenter, handler: handler))
+    public func onPointerEnter(perform handler: @escaping EventHandler) -> ViewNode {
+        viewNode.decorating(with: EventHandlerModifier(event: .pointerenter, handler: handler))
     }
-    public func onPointerLeave(perform handler: @escaping EventHandler) -> ModifiedView<Self, EventHandlerModifier> {
-        ModifiedView(content: self, modifier: EventHandlerModifier(event: .pointerleave, handler: handler))
+    public func onPointerLeave(perform handler: @escaping EventHandler) -> ViewNode {
+        viewNode.decorating(with: EventHandlerModifier(event: .pointerleave, handler: handler))
     }
 
     // MARK: touch
-    public func onTouchStart(perform handler: @escaping EventHandler) -> ModifiedView<Self, EventHandlerModifier> {
-        ModifiedView(content: self, modifier: EventHandlerModifier(event: .touchstart, handler: handler))
+    public func onTouchStart(perform handler: @escaping EventHandler) -> ViewNode {
+        viewNode.decorating(with: EventHandlerModifier(event: .touchstart, handler: handler))
     }
-    public func onTouchMove(perform handler: @escaping EventHandler) -> ModifiedView<Self, EventHandlerModifier> {
-        ModifiedView(content: self, modifier: EventHandlerModifier(event: .touchmove, handler: handler))
+    public func onTouchMove(perform handler: @escaping EventHandler) -> ViewNode {
+        viewNode.decorating(with: EventHandlerModifier(event: .touchmove, handler: handler))
     }
-    public func onTouchEnd(perform handler: @escaping EventHandler) -> ModifiedView<Self, EventHandlerModifier> {
-        ModifiedView(content: self, modifier: EventHandlerModifier(event: .touchend, handler: handler))
+    public func onTouchEnd(perform handler: @escaping EventHandler) -> ViewNode {
+        viewNode.decorating(with: EventHandlerModifier(event: .touchend, handler: handler))
     }
 
     // MARK: drag & drop
-    public func onDragStart(perform handler: @escaping EventHandler) -> ModifiedView<Self, EventHandlerModifier> {
-        ModifiedView(content: self, modifier: EventHandlerModifier(event: .dragstart, handler: handler))
+    public func onDragStart(perform handler: @escaping EventHandler) -> ViewNode {
+        viewNode.decorating(with: EventHandlerModifier(event: .dragstart, handler: handler))
     }
-    public func onDrag(perform handler: @escaping EventHandler) -> ModifiedView<Self, EventHandlerModifier> {
-        ModifiedView(content: self, modifier: EventHandlerModifier(event: .drag, handler: handler))
+    public func onDrag(perform handler: @escaping EventHandler) -> ViewNode {
+        viewNode.decorating(with: EventHandlerModifier(event: .drag, handler: handler))
     }
-    public func onDragEnd(perform handler: @escaping EventHandler) -> ModifiedView<Self, EventHandlerModifier> {
-        ModifiedView(content: self, modifier: EventHandlerModifier(event: .dragend, handler: handler))
+    public func onDragEnd(perform handler: @escaping EventHandler) -> ViewNode {
+        viewNode.decorating(with: EventHandlerModifier(event: .dragend, handler: handler))
     }
-    public func onDragEnter(perform handler: @escaping EventHandler) -> ModifiedView<Self, EventHandlerModifier> {
-        ModifiedView(content: self, modifier: EventHandlerModifier(event: .dragenter, handler: handler))
+    public func onDragEnter(perform handler: @escaping EventHandler) -> ViewNode {
+        viewNode.decorating(with: EventHandlerModifier(event: .dragenter, handler: handler))
     }
-    public func onDragOver(perform handler: @escaping EventHandler) -> ModifiedView<Self, EventHandlerModifier> {
-        ModifiedView(content: self, modifier: EventHandlerModifier(event: .dragover, handler: handler))
+    public func onDragOver(perform handler: @escaping EventHandler) -> ViewNode {
+        viewNode.decorating(with: EventHandlerModifier(event: .dragover, handler: handler))
     }
-    public func onDragLeave(perform handler: @escaping EventHandler) -> ModifiedView<Self, EventHandlerModifier> {
-        ModifiedView(content: self, modifier: EventHandlerModifier(event: .dragleave, handler: handler))
+    public func onDragLeave(perform handler: @escaping EventHandler) -> ViewNode {
+        viewNode.decorating(with: EventHandlerModifier(event: .dragleave, handler: handler))
     }
-    public func onDrop(perform handler: @escaping EventHandler) -> ModifiedView<Self, EventHandlerModifier> {
-        ModifiedView(content: self, modifier: EventHandlerModifier(event: .drop, handler: handler))
+    public func onDrop(perform handler: @escaping EventHandler) -> ViewNode {
+        viewNode.decorating(with: EventHandlerModifier(event: .drop, handler: handler))
     }
 
     // MARK: clipboard
-    public func onCopy(perform handler: @escaping EventHandler) -> ModifiedView<Self, EventHandlerModifier> {
-        ModifiedView(content: self, modifier: EventHandlerModifier(event: .copy, handler: handler))
+    public func onCopy(perform handler: @escaping EventHandler) -> ViewNode {
+        viewNode.decorating(with: EventHandlerModifier(event: .copy, handler: handler))
     }
-    public func onCut(perform handler: @escaping EventHandler) -> ModifiedView<Self, EventHandlerModifier> {
-        ModifiedView(content: self, modifier: EventHandlerModifier(event: .cut, handler: handler))
+    public func onCut(perform handler: @escaping EventHandler) -> ViewNode {
+        viewNode.decorating(with: EventHandlerModifier(event: .cut, handler: handler))
     }
-    public func onPaste(perform handler: @escaping EventHandler) -> ModifiedView<Self, EventHandlerModifier> {
-        ModifiedView(content: self, modifier: EventHandlerModifier(event: .paste, handler: handler))
+    public func onPaste(perform handler: @escaping EventHandler) -> ViewNode {
+        viewNode.decorating(with: EventHandlerModifier(event: .paste, handler: handler))
     }
 
     // MARK: wheel & scroll
-    public func onWheel(perform handler: @escaping EventHandler) -> ModifiedView<Self, EventHandlerModifier> {
-        ModifiedView(content: self, modifier: EventHandlerModifier(event: .wheel, handler: handler))
+    public func onWheel(perform handler: @escaping EventHandler) -> ViewNode {
+        viewNode.decorating(with: EventHandlerModifier(event: .wheel, handler: handler))
     }
-    public func onScroll(perform handler: @escaping EventHandler) -> ModifiedView<Self, EventHandlerModifier> {
-        ModifiedView(content: self, modifier: EventHandlerModifier(event: .scroll, handler: handler))
+    public func onScroll(perform handler: @escaping EventHandler) -> ViewNode {
+        viewNode.decorating(with: EventHandlerModifier(event: .scroll, handler: handler))
     }
 
     // MARK: misc
-    public func onDoubleClick(perform handler: @escaping EventHandler) -> ModifiedView<Self, EventHandlerModifier> {
-        ModifiedView(content: self, modifier: EventHandlerModifier(event: .dblclick, handler: handler))
+    public func onDoubleClick(perform handler: @escaping EventHandler) -> ViewNode {
+        viewNode.decorating(with: EventHandlerModifier(event: .dblclick, handler: handler))
     }
-    public func onContextMenu(perform handler: @escaping EventHandler) -> ModifiedView<Self, EventHandlerModifier> {
-        ModifiedView(content: self, modifier: EventHandlerModifier(event: .contextmenu, handler: handler))
+    public func onContextMenu(perform handler: @escaping EventHandler) -> ViewNode {
+        viewNode.decorating(with: EventHandlerModifier(event: .contextmenu, handler: handler))
     }
-    public func onAnimationEnd(perform handler: @escaping EventHandler) -> ModifiedView<Self, EventHandlerModifier> {
-        ModifiedView(content: self, modifier: EventHandlerModifier(event: .animationend, handler: handler))
+    public func onAnimationEnd(perform handler: @escaping EventHandler) -> ViewNode {
+        viewNode.decorating(with: EventHandlerModifier(event: .animationend, handler: handler))
     }
-    public func onTransitionEnd(perform handler: @escaping EventHandler) -> ModifiedView<Self, EventHandlerModifier> {
-        ModifiedView(content: self, modifier: EventHandlerModifier(event: .transitionend, handler: handler))
+    public func onTransitionEnd(perform handler: @escaping EventHandler) -> ViewNode {
+        viewNode.decorating(with: EventHandlerModifier(event: .transitionend, handler: handler))
     }
 
     // MARK: media
-    public func onPlay(perform handler: @escaping EventHandler) -> ModifiedView<Self, EventHandlerModifier> {
-        ModifiedView(content: self, modifier: EventHandlerModifier(event: .play, handler: handler))
+    public func onPlay(perform handler: @escaping EventHandler) -> ViewNode {
+        viewNode.decorating(with: EventHandlerModifier(event: .play, handler: handler))
     }
-    public func onPause(perform handler: @escaping EventHandler) -> ModifiedView<Self, EventHandlerModifier> {
-        ModifiedView(content: self, modifier: EventHandlerModifier(event: .pause, handler: handler))
+    public func onPause(perform handler: @escaping EventHandler) -> ViewNode {
+        viewNode.decorating(with: EventHandlerModifier(event: .pause, handler: handler))
     }
-    public func onEnded(perform handler: @escaping EventHandler) -> ModifiedView<Self, EventHandlerModifier> {
-        ModifiedView(content: self, modifier: EventHandlerModifier(event: .ended, handler: handler))
+    public func onEnded(perform handler: @escaping EventHandler) -> ViewNode {
+        viewNode.decorating(with: EventHandlerModifier(event: .ended, handler: handler))
     }
-    public func onTimeUpdate(perform handler: @escaping EventHandler) -> ModifiedView<Self, EventHandlerModifier> {
-        ModifiedView(content: self, modifier: EventHandlerModifier(event: .timeupdate, handler: handler))
+    public func onTimeUpdate(perform handler: @escaping EventHandler) -> ViewNode {
+        viewNode.decorating(with: EventHandlerModifier(event: .timeupdate, handler: handler))
     }
-    public func onLoadedMetadata(perform handler: @escaping EventHandler) -> ModifiedView<Self, EventHandlerModifier> {
-        ModifiedView(content: self, modifier: EventHandlerModifier(event: .loadedmetadata, handler: handler))
+    public func onLoadedMetadata(perform handler: @escaping EventHandler) -> ViewNode {
+        viewNode.decorating(with: EventHandlerModifier(event: .loadedmetadata, handler: handler))
     }
-    public func onError(perform handler: @escaping EventHandler) -> ModifiedView<Self, EventHandlerModifier> {
-        ModifiedView(content: self, modifier: EventHandlerModifier(event: .error, handler: handler))
+    public func onError(perform handler: @escaping EventHandler) -> ViewNode {
+        viewNode.decorating(with: EventHandlerModifier(event: .error, handler: handler))
     }
 
     // MARK: - Optimistic Events
 
-    public func onOptimisticClick(predict: @escaping () -> [FragmentUpdate], perform: @escaping EventHandler) -> ModifiedView<Self, OptimisticClickModifier> {
-        ModifiedView(content: self, modifier: OptimisticClickModifier(prediction: predict(), handler: perform))
+    public func onOptimisticClick(predict: @escaping () -> [FragmentUpdate], perform: @escaping EventHandler) -> ViewNode {
+        viewNode.decorating(with: OptimisticClickModifier(prediction: predict(), handler: perform))
     }
 }
 
@@ -516,13 +486,13 @@ extension View {
     /// whatever the content rendered, so `WebUIButton("x").class("mine")`
     /// erased `button button--primary button--md`. now both survive, and a name
     /// already present is not repeated.
-    public func classes(_ names: ClassName...) -> ModifiedView<Self, HTMLAttribute> {
-        ModifiedView(content: self, modifier: HTMLAttribute("class", names.map(\.value).joined(separator: " ")))
+    public func classes(_ names: ClassName...) -> ViewNode {
+        viewNode.adding(attributes: [.class(ClassName(names.map(\.value).joined(separator: " ")))])
     }
 
     /// add one class name — the singular reading of `classes(_:)`.
-    public func addClass(_ name: ClassName) -> ModifiedView<Self, HTMLAttribute> {
-        ModifiedView(content: self, modifier: HTMLAttribute("class", name.value))
+    public func addClass(_ name: ClassName) -> ViewNode {
+        viewNode.adding(attributes: [.class(name)])
     }
 }
 
@@ -571,56 +541,32 @@ extension View {
     public func onClick<State: Sendable>(
         _ binding: StateBinding<State>?,
         perform mutation: @escaping @Sendable (StateBinding<State>) -> Void
-    ) -> ModifiedView<Self, EventHandlerModifier> {
-        ModifiedView(
-            content: self,
-            modifier: EventHandlerModifier(
-                event: .click,
-                handler: stateHandler(.click, binding: binding, mutation: mutation)
-            )
-        )
+    ) -> ViewNode {
+        viewNode.decorating(with: EventHandlerModifier(event: .click, handler: stateHandler(.click, binding: binding, mutation: mutation)))
     }
 
     /// a submit that mutates the page's state instead of authoring html.
     public func onSubmit<State: Sendable>(
         _ binding: StateBinding<State>?,
         perform mutation: @escaping @Sendable (StateBinding<State>) -> Void
-    ) -> ModifiedView<Self, EventHandlerModifier> {
-        ModifiedView(
-            content: self,
-            modifier: EventHandlerModifier(
-                event: .submit,
-                handler: stateHandler(.submit, binding: binding, mutation: mutation)
-            )
-        )
+    ) -> ViewNode {
+        viewNode.decorating(with: EventHandlerModifier(event: .submit, handler: stateHandler(.submit, binding: binding, mutation: mutation)))
     }
 
     /// an input that mutates the page's state instead of authoring html.
     public func onInput<State: Sendable>(
         _ binding: StateBinding<State>?,
         perform mutation: @escaping @Sendable (StateBinding<State>) -> Void
-    ) -> ModifiedView<Self, EventHandlerModifier> {
-        ModifiedView(
-            content: self,
-            modifier: EventHandlerModifier(
-                event: .input,
-                handler: stateHandler(.input, binding: binding, mutation: mutation)
-            )
-        )
+    ) -> ViewNode {
+        viewNode.decorating(with: EventHandlerModifier(event: .input, handler: stateHandler(.input, binding: binding, mutation: mutation)))
     }
 
     /// a change that mutates the page's state instead of authoring html.
     public func onChange<State: Sendable>(
         _ binding: StateBinding<State>?,
         perform mutation: @escaping @Sendable (StateBinding<State>) -> Void
-    ) -> ModifiedView<Self, EventHandlerModifier> {
-        ModifiedView(
-            content: self,
-            modifier: EventHandlerModifier(
-                event: .change,
-                handler: stateHandler(.change, binding: binding, mutation: mutation)
-            )
-        )
+    ) -> ViewNode {
+        viewNode.decorating(with: EventHandlerModifier(event: .change, handler: stateHandler(.change, binding: binding, mutation: mutation)))
     }
 
     /// declare any event whose handler mutates the page's state — the general
@@ -629,13 +575,7 @@ extension View {
         _ event: HTMLEvent,
         _ binding: StateBinding<State>?,
         perform mutation: @escaping @Sendable (StateBinding<State>) -> Void
-    ) -> ModifiedView<Self, EventHandlerModifier> {
-        ModifiedView(
-            content: self,
-            modifier: EventHandlerModifier(
-                event: event,
-                handler: stateHandler(event, binding: binding, mutation: mutation)
-            )
-        )
+    ) -> ViewNode {
+        viewNode.decorating(with: EventHandlerModifier(event: event, handler: stateHandler(event, binding: binding, mutation: mutation)))
     }
 }
