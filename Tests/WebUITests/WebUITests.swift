@@ -322,7 +322,7 @@ func multipleModifiersChainOnDiv() {
 
 // MARK: - ElementBuilder Tests
 
-@Test("ElementBuilder builds several views as one tuple, in order")
+@Test("ElementBuilder builds several views as one node, in order")
 func elementBuilderBuildsSeveralViews() {
     let view = Div {
         Text("A")
@@ -342,7 +342,7 @@ func elementBuilderOptionalNil() {
 @Test("an erased array is the one erasure door, and it renders in order")
 func erasedViewsDoorRenders() {
     let erased: [any View] = [Text("Hello"), Text("World")]
-    let view = Div { ErasedViews(erased) }
+    let view = Div { erased }
     #expect(view.markup.html == "<div>HelloWorld</div>")
 }
 

@@ -619,9 +619,9 @@ public struct WebUIMessageScroller: View {
     /// a page wants.
     public let scrollKey: String?
     /// // erased: the scroller renders its children in REVERSE order
-    /// (`children.reversed()`), a runtime sequence walk with no pack equivalent —
-    /// a tuple cannot be reversed. an erased array is the one documented door
-    /// (``ErasedViews``). N19 site.
+    /// (`children.reversed()`), a runtime sequence walk with no node
+    /// equivalent — a group renders forwards. an erased array says so at the
+    /// parameter; N19 site.
     public let children: [any View]
 
     public init(

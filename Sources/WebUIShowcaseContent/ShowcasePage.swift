@@ -1456,17 +1456,17 @@ public struct ShowcasePage: Sendable, BufferRendering {
 
     /// a page section, erased at its boundary.
     ///
-    /// the typed migration makes a view tree's *value* the whole tree: nested
-    /// generics nest their content's layout inside their own. this page is 1,300
+    /// the flat builder makes a view tree's *value* the whole tree: nested
+    /// containers hold their content's node inside their own. this page is 1,300
     /// lines and 15 sections deep, so the composed value outgrew a 512 KB render
     /// stack (the size a NIO event loop and a Swift Testing task both run on).
-    /// erasing here — the one documented door, `ErasedViews` — keeps each
-    /// section's tree in its own frame and hands the composition an array. the
-    /// markup is identical: `ErasedViews` renders its children in order.
-    func section<C: View>(_ title: String, _ id: String, @ElementBuilder content: () -> C) -> ErasedViews {
-        ErasedViews([Section(class: "showcase-section") {
+    /// erasing here — one `rawRender` bridge per section — keeps each section's
+    /// tree in its own frame and hands the composition a node. the markup is
+    /// identical: a rendered node emits its children in order.
+    func section<C: View>(_ title: String, _ id: String, @ElementBuilder content: () -> C) -> ViewNode {
+        Section(class: "showcase-section") {
             content()
-        }.id(id)])
+        }.id(id).viewNode
     }
 
     func demoCard<C: View>(_ title: String, @ElementBuilder content: () -> C) -> some View {

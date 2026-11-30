@@ -236,13 +236,17 @@ struct HTMLComponentCompiledRuntimeTests {
 		#expect(defaulted.markup.html.contains("Cancel"), "default path emits the label")
 	}
 
-	@Test("two distinct content types are two distinct struct types")
-	func distinctContentTypesAreDistinctTypes() {
+	@Test("every builder source flattens to one content type, and keeps distinct bytes")
+	func builderSourcesShareTheFlatContentType() {
 		let text = ArcButton(views: { Text("a") })
 		let button = ArcButton(views: { Button("b") })
 
-		#expect(ObjectIdentifier(type(of: text)) != ObjectIdentifier(type(of: button)),
-			"Content == Text and Content == Button must be different specializations")
+		// since A2 the block's product is `ViewNode` whatever the body holds, so
+		// two different bodies are the same specialization — the shape A6
+		// finishes by dropping the content parameter altogether. the bytes stay
+		// the caller's.
+		#expect(ObjectIdentifier(type(of: text)) == ObjectIdentifier(type(of: button)),
+			"every builder source flattens to ViewNode")
 		#expect(text.markup.html.contains("a"))
 		#expect(button.markup.html.contains("b"))
 	}

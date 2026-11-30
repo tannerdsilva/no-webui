@@ -10,7 +10,7 @@
 # forced it. `Tests/WebUITests/FrozenSurfaceTests.swift` fails when this
 # file and a fresh extraction diverge, naming every added and removed symbol.
 #
-# re-measured 2026-11-30: 6012 symbols across 12 modules.
+# re-measured 2026-11-30: 5989 symbols across 12 modules.
 
 ## WebUISharedCore
 
@@ -607,11 +607,6 @@ Edge.bottom
 Edge.left
 Edge.right
 Edge.top
-EitherView
-EitherView.elements
-EitherView.first(_:)
-EitherView.render(into:)
-EitherView.second(_:)
 ElapsedClock
 ElapsedClock.attribute()
 ElapsedClock.init(startedMilliseconds:)
@@ -675,8 +670,6 @@ ElementBuilder.buildEither(second:)
 ElementBuilder.buildExpression(_:)
 ElementBuilder.buildLimitedAvailability(_:)
 ElementBuilder.buildOptional(_:)
-ElementGroup
-ElementGroup.elements
 ElementRef
 ElementRef.remove()
 ElementRef.replace(with:)
@@ -690,11 +683,6 @@ Emphasis.render(into:)
 EmptyView
 EmptyView.init()
 EmptyView.render(into:)
-ErasedViews
-ErasedViews.content
-ErasedViews.elements
-ErasedViews.init(_:)
-ErasedViews.render(into:)
 ErrorBoundary
 ErrorBoundary.content
 ErrorBoundary.fallback
@@ -874,6 +862,7 @@ ForEach.content
 ForEach.data
 ForEach.init(_:content:)
 ForEach.render(into:)
+ForEach.viewNode
 Form
 Form.action
 Form.class
@@ -921,9 +910,9 @@ GridColumns.fraction(_:)
 GridColumns.minmax(_:_:)
 Group
 Group.content
-Group.elements
 Group.init(content:)
 Group.render(into:)
+Group.viewNode
 HStack
 HStack.alignment
 HStack.content
@@ -1929,11 +1918,6 @@ OptimisticClickModifier.decorate(_:into:)
 OptimisticClickModifier.handler
 OptimisticClickModifier.init(prediction:handler:)
 OptimisticClickModifier.prediction
-OptionalView
-OptionalView.content
-OptionalView.elements
-OptionalView.init(_:)
-OptionalView.render(into:)
 OrderedList
 OrderedList.class
 OrderedList.content
@@ -2026,11 +2010,6 @@ ReorderAttribute.init(inputID:)
 ReorderAttribute.inputID
 ReorderAttribute.name
 ReorderAttribute.value
-RepeatedView
-RepeatedView.content
-RepeatedView.elements
-RepeatedView.init(_:)
-RepeatedView.render(into:)
 ResizableIsland
 ResizableIsland.render(_:width:)
 ResizableIslandRegion
@@ -2440,11 +2419,6 @@ TrustedSource.label
 TrustedSource.markdown
 TrustedSource.other(_:)
 TrustedSource.plugin(_:)
-TupleView
-TupleView.content
-TupleView.elements
-TupleView.init(content:)
-TupleView.render(into:)
 TypedIsland
 TypedIsland.Input
 TypedIsland.name
@@ -2598,6 +2572,7 @@ View.style(_:_:)
 View.textAlign(_:)
 View.title(_:when:)
 View.value(_:when:)
+View.viewNode
 View.webuiKey(_:when:)
 View.width(_:)
 View.wire(_:)
@@ -2610,6 +2585,8 @@ ViewModifier.decorate(_:into:)
 ViewNode
 ViewNode.empty
 ViewNode.isEmpty
+ViewNode.payload(_:)
+ViewNode.payloads(_:)
 ViewNode.render(into:)
 ViewNode.stableID
 ViewNode.viewNode
@@ -2781,7 +2758,6 @@ ZStack.init(alignment:verticalAlignment:content:)
 ZStack.render(into:)
 ZStack.verticalAlignment
 attrIf(_:_:_:)
-blockIsEmpty(_:)
 classIf(_:_:)
 controlAttributes(id:event:handler:)
 controlAttributes(id:event:outcome:)
@@ -5084,6 +5060,7 @@ ChartContent.render(into:)
 ChartContent.stacking(_:)
 ChartContent.symbol(_:)
 ChartContent.symbolPoint(_:)
+ChartContent.viewNode
 ChartGradient
 ChartGradient.colors
 ChartGradient.fade(_:)

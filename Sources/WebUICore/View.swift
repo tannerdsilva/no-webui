@@ -5,6 +5,24 @@
 /// and a caller that wants the finished markup asks for ``BufferRendering/markup``.
 public protocol View: BufferRendering, Sendable {}
 
+// MARK: - Flat bridge
+
+extension View {
+	/// this view's subtree, as one flat node.
+	///
+	/// an arena-backed view hands over the node it already built; every other
+	/// view bridges through a single `rawRender` node, so a custom `View` that
+	/// implements only `render(into:)` keeps working unchanged — it is wrapped
+	/// once, not once per level.
+	///
+	/// this is the door `ElementBuilder` takes for every expression, which is
+	/// why a builder block's product is always `ViewNode`.
+	public var viewNode: ViewNode {
+		if let backed = self as? any ArenaBackedView { return backed.viewNode }
+		return ViewNode.rawRender { buffer in self.render(into: &buffer) }
+	}
+}
+
 extension View {
 	/// the 1.x spelling: materialize the markup as a string.
 	///

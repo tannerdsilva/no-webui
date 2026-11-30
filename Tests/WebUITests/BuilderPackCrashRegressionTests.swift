@@ -6,7 +6,9 @@ import Testing
 // the reported fault is this exact chain — a `Group` holding `if let`, whose
 // `Div` pack is `Heading.id(_:)`, `Paragraph`, and `Div { ArcButton, ArcButton }
 // .wire(...)`, with `.attribute` + `.aria` + `.aria` on the outer `Div`. adding
-// ONE `Paragraph(req.body).data("probe","1")` SIGSEGVs in the report:
+// ONE `Paragraph(req.body).data("probe","1")` SIGSEGVs in the report. the
+// trace below is the 1.x stack, quoted as the record — the builder's products
+// are gone in 5.0, and this file is what proves the same pack still renders:
 //
 //   swift_retain < tuple_initializeWithCopy < initializeWithCopy for TupleView
 //   < for Div < for ModifiedView < tuple_initializeWithCopy < TupleView.render
@@ -24,7 +26,7 @@ import Testing
 // three-element pack that itself sits inside two `ModifiedView` layers.
 
 @Suite("arc modal tuple pack")
-struct TupleViewPackCrashRegressionTests {
+struct BuilderPackCrashRegressionTests {
 
 	// MARK: - fixtures
 
@@ -371,7 +373,7 @@ struct TupleViewPackCrashRegressionTests {
 			body: "The chat “Quarterly planning” will be permanently deleted. This cannot be undone.")
 
 		// force `initializeWithCopy` of the whole pack twice — the glue the arc
-		// traceback dies in (`tuple_initializeWithCopy` -> `TupleView` -> `Div`
+		// traceback dies in (`tuple_initializeWithCopy` -> the builder product -> `Div`
 		// -> `ModifiedView`), independent of any one render's inlining.
 		let first = measuredModalWithProbe(req)
 		let second = first

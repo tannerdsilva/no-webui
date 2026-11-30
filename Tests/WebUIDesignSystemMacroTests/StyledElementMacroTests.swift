@@ -86,12 +86,10 @@ struct StyledElementMacroExpansionTests {
                     id: String? = nil,
                     class extra: ClassName? = nil
                 ) where Content == EmptyView {
-                    self.init(
-                        id: id,
-                        class: extra
-                    ) {
-                        EmptyView()
-                    }
+
+                    self.id = id
+                    self.extra = extra
+                    self.content = EmptyView()
                 }
 
                 public static var tag: WebUICore.Tag? {
@@ -184,14 +182,11 @@ struct StyledElementMacroExpansionTests {
                     id: String? = nil,
                     class extra: ClassName? = nil
                 ) where Content == EmptyView {
-                    self.init(
-                        name: name,
-                        stack: stack,
-                        id: id,
-                        class: extra
-                    ) {
-                        EmptyView()
-                    }
+                    self.name = name
+                    self.stack = stack
+                    self.id = id
+                    self.extra = extra
+                    self.content = EmptyView()
                 }
 
                 static var tag: WebUICore.Tag? {
@@ -265,15 +260,12 @@ struct StyledElementMacroExpansionTests {
                     id: String? = nil,
                     class extra: ClassName? = nil
                 ) where Content == EmptyView {
-                    self.init(
-                        title: title,
-                        sub: sub,
-                        body: body,
-                        id: id,
-                        class: extra
-                    ) {
-                        EmptyView()
-                    }
+                    self.title = title
+                    self.sub = sub
+                    self.body = body
+                    self.id = id
+                    self.extra = extra
+                    self.content = EmptyView()
                 }
 
                 static var tag: WebUICore.Tag? {
@@ -330,12 +322,10 @@ struct StyledElementMacroExpansionTests {
                     id: String? = nil,
                     class extra: ClassName? = nil
                 ) where Content == EmptyView {
-                    self.init(
-                        id: id,
-                        class: extra
-                    ) {
-                        EmptyView()
-                    }
+
+                    self.id = id
+                    self.extra = extra
+                    self.content = EmptyView()
                 }
 
                 static var tag: WebUICore.Tag? {
@@ -401,12 +391,10 @@ struct StyledElementMacroExpansionTests {
                     id: String? = nil,
                     class extra: ClassName? = nil
                 ) where Content == EmptyView {
-                    self.init(
-                        id: id,
-                        class: extra
-                    ) {
-                        EmptyView()
-                    }
+
+                    self.id = id
+                    self.extra = extra
+                    self.content = EmptyView()
                 }
 
                 static var tag: WebUICore.Tag? {

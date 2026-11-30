@@ -379,31 +379,52 @@ public struct Paragraph: View {
     }
 }
 
+// MARK: - Structural walks
+
+extension ViewNode {
+	/// the root-level parts of this node, each standing alone.
+	///
+	/// a group's root chain is its children; a single view is one part. the
+	/// chain is copied once with each root's sibling link cut, so the parts
+	/// share one array rather than one copy per part.
+	var parts: [ViewNode] {
+		guard let chunk else { return [] }
+		let payload = chunk.snapshot()
+		guard payload.rootFirst >= 0, !payload.nodes.isEmpty else { return [] }
+		var roots: [Int32] = []
+		var index = payload.rootFirst
+		while index >= 0 {
+			roots.append(index)
+			index = payload.nodes[Int(index)].next
+		}
+		guard roots.count > 1 else { return [self] }
+		var nodes = payload.nodes
+		for root in roots { nodes[Int(root)] = nodes[Int(root)].settingNext(ArenaNode.none) }
+		return roots.map { ViewNode(chunk: ArenaChunk(ChunkPayload(nodes: nodes, rootFirst: $0, rootLast: $0))) }
+	}
+}
+
 // MARK: - List Elements
 
 /// renders one child as a list item.
 @inline(__always)
-private func renderListItem(_ item: any View, into buffer: inout HTMLBuffer) {
+private func renderListItem(_ node: ViewNode, into buffer: inout HTMLBuffer) {
     buffer.beginElement("li")
     buffer.endOpenTag()
-    item.render(into: &buffer)
+    node.render(into: &buffer)
     buffer.endElement()
 }
 
-/// renders `content` as list items — one `<li>` per child.
+/// renders `content` as list items — one `<li>` per root part.
 ///
-/// `<li>` is per child, so a typed block's combinator content (a tuple, a
-/// repetition, an `if`) is walked through ``ElementGroup``, which is exactly
-/// the child set the erased array used to hold. a leaf view is one item, and an
-/// already-erased block keeps its own erasure — one item per element.
+/// a block's parts are its expressions, so a three-expression block is three
+/// items and a loop is one item per iteration. a single view — a `Group`, a
+/// `ForEach` — is one part and therefore one item, which is the shape the
+/// typed builder's group walk gave it.
 @inline(__always)
 private func renderListItems<Content: View>(_ content: Content, into buffer: inout HTMLBuffer) {
-    if let group = content as? any ElementGroup {
-        for item in group.elements { renderListItem(item, into: &buffer) }
-    } else if let erased = content as? ErasedViews {
-        for item in erased.content { renderListItem(item, into: &buffer) }
-    } else {
-        renderListItem(content, into: &buffer)
+    for part in content.viewNode.parts {
+        renderListItem(part, into: &buffer)
     }
 }
 
@@ -641,6 +662,19 @@ extension ForEach where Data == Range<Int> {
     }
 }
 
+extension ForEach: ArenaBackedView {
+	/// the loop as one node: one part per element, in data order.
+	///
+	/// a repetition is one expression even when it renders nothing, so an empty
+	/// loop keeps a node rather than `.empty` — a component's "did the caller
+	/// supply children" branch must not flip when the data happens to be empty
+	/// (pinned by `APISurfaceTests.emptyBlockArityPin`).
+	public var viewNode: ViewNode {
+		let node = ViewNode.group(data.map { content($0).viewNode })
+		return node.isEmpty ? .rawRender { _ in } : node
+	}
+}
+
 // MARK: - Group
 public struct Group<Content: View>: View {
     public let content: Content
@@ -651,6 +685,12 @@ public struct Group<Content: View>: View {
     public func render(into buffer: inout HTMLBuffer) {
         content.render(into: &buffer)
     }
+}
+
+extension Group: ArenaBackedView {
+	/// a group frames nothing: its node is its content's node, so nesting a
+	/// group costs no depth and keeps the payloads its content carries.
+	public var viewNode: ViewNode { content.viewNode }
 }
 
 // MARK: - FormMethod

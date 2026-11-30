@@ -56,7 +56,7 @@ public struct WebUINavbar<Actions: View>: View {
         self.mobileMenuLabel = mobileMenuLabel
         self.id = id; self.onNavigate = onNavigate
         self.actions = built
-        self.hasActions = !blockIsEmpty(built)
+        self.hasActions = !built.viewNode.isEmpty
     }
 
     /// no trailing actions: `Actions` is the phantom `EmptyView`, and the
@@ -617,7 +617,7 @@ public struct WebUIBottomSheet<Content: View, Footer: View>: View {
         let builtFooter = footer()
         self.title = title; self.position = position; self.id = id; self.onDismiss = onDismiss
         self.children = content(); self.footer = builtFooter
-        self.hasFooter = !blockIsEmpty(builtFooter)
+        self.hasFooter = !builtFooter.viewNode.isEmpty
     }
 
     /// no footer: `Footer` is the phantom `EmptyView` and the wrapper is absent.
@@ -714,7 +714,7 @@ public struct WebUIDrawer<Content: View, Footer: View>: View {
         let builtFooter = footer()
         self.title = title; self.edge = edge; self.size = size; self.id = id; self.onDismiss = onDismiss
         self.children = content(); self.footer = builtFooter
-        self.hasFooter = !blockIsEmpty(builtFooter)
+        self.hasFooter = !builtFooter.viewNode.isEmpty
     }
 
     /// no footer: `Footer` is the phantom `EmptyView` and the wrapper is absent.
@@ -793,7 +793,7 @@ public struct WebUIPopover<Content: View>: View {
         let built = content()
         self.title = title; self.text = text; self.side = side
         self.children = built
-        self.hasContent = !blockIsEmpty(built)
+        self.hasContent = !built.viewNode.isEmpty
     }
 
     /// no content: `Content` is the phantom `EmptyView` and the actions wrapper
@@ -838,7 +838,7 @@ public struct WebUIHoverCard<Content: View>: View {
         let built = content()
         self.name = name; self.handle = handle; self.bio = bio; self.meta = meta
         self.domain = domain; self.children = built
-        self.hasContent = !blockIsEmpty(built)
+        self.hasContent = !built.viewNode.isEmpty
     }
 
     /// no content: `Content` is the phantom `EmptyView` and the actions wrapper
@@ -1145,7 +1145,7 @@ public struct WebUIDropdown<Trigger: View, Panel: View>: View {
                 @ElementBuilder panel: () -> Panel) {
         let builtTrigger = trigger()
         self.trigger = nil; self.triggerViews = builtTrigger
-        self.hasTriggerViews = !blockIsEmpty(builtTrigger)
+        self.hasTriggerViews = !builtTrigger.viewNode.isEmpty
         self.isOpen = isOpen; self.id = id; self.onSelect = onSelect
         self.children = panel()
         // register-only: the caller owns the attributes, so the canonical

@@ -165,9 +165,6 @@ public struct StyledElementMacro: MemberMacro, ExtensionMacro {
             + ["    id: String? = nil", "    class extra: ClassName? = nil"])
             .joined(separator: ",\n")
         let ordered = payload.map(\.name) + offeredAxes.map(\.name)
-        let delegate = (ordered.map { "        \($0): \($0)" }
-            + ["        id: id", "        class: extra"])
-            .joined(separator: ",\n")
         let assign = ordered.map { "    self.\($0) = \($0)" }.joined(separator: "\n")
 
         // an optional axis contributes its token when present and non-empty, so
@@ -199,14 +196,17 @@ public struct StyledElementMacro: MemberMacro, ExtensionMacro {
 
             // the no-closure spelling, e.g. `Dot(severity: .err)`. pinned rather
             // than a default argument: `= { EmptyView() }` cannot type against
-            // an arbitrary `Content` inside a generic body.
+            // an arbitrary `Content` inside a generic body. the body assigns
+            // directly rather than delegating through the block: a block now
+            // yields a `ViewNode`, which cannot stand in for `EmptyView`.
             DeclSyntax("""
             \(raw: access)init(
             \(raw: head)
             ) where \(raw: contentName) == EmptyView {
-                self.init(
-            \(raw: delegate)
-                ) { EmptyView() }
+            \(raw: assign)
+                self.id = id
+                self.extra = extra
+                self.content = EmptyView()
             }
             """),
 

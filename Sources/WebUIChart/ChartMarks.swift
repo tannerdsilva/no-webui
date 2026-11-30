@@ -258,12 +258,17 @@ public struct SectorMark: ChartContent {
 /// mirroring how Swift Charts lets you write `BarMark(…).foregroundStyle(by:)`.
 ///
 /// A mark is not a standalone page view: `render()` is empty. It only has
-/// meaning inside a `Chart`.
-public protocol ChartContent: View {
+/// meaning inside a `Chart`, so its node carries the mark itself as a payload
+/// and renders nothing — `Chart.resolve` reads the marks back out of the built
+/// block, in the order the caller wrote them.
+public protocol ChartContent: View, ArenaBackedView {
 	func makeMark() -> ChartMark
 }
 
 extension ChartContent {
+	/// a mark's node: the mark as a payload, no bytes.
+	public var viewNode: ViewNode { .payload(makeMark()) }
+
 	/// Marks render nothing outside a `Chart` — they are resolved into the
 	/// chart's SVG by the `Chart` itself.
 	public func render(into buffer: inout HTMLBuffer) { buffer.append("") }

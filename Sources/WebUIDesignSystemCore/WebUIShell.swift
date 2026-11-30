@@ -524,9 +524,9 @@ public struct WebUIItem: View {
     public let id: String?
     /// trailing actions, erased: every action renders inside its own
     /// `list__action` span, so the component must walk the children one at a
-    /// time and wrap each — a typed block is a tuple with no per-child walk, and
+    /// time and wrap each — a flat node has no per-child wrapper door, and
     /// wrapping the whole block in one span would change the bytes. an erased
-    /// array is the one documented door (``ErasedViews``); N19 site.
+    /// array says so at the parameter; N19 site.
     public let actions: [any View]
 
     public init(

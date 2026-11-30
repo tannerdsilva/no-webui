@@ -48,6 +48,14 @@ enum ArenaNode: Sendable {
 	case text(String, next: Int32)
 	/// pre-rendered markup, carrying the reason it is trusted.
 	case trustedMarkup(String, source: TrustedSource, next: Int32)
+	/// a typed value that renders nothing.
+	///
+	/// the flat builder erases every expression to a `ViewNode`, so a consumer
+	/// whose product is *data* rather than markup would lose the value at the
+	/// builder's door. a payload node keeps it in the arena, in render order,
+	/// for an ancestor to read back with ``ViewNode/payloads(_:)``; it
+	/// contributes no bytes of its own.
+	case payload(any Sendable, next: Int32)
 	/// a view that renders through its own `render(into:)`.
 	///
 	/// the attributes and controls a modifier settled onto it stay here and are
@@ -89,6 +97,8 @@ extension ArenaNode {
 			return .text(text, next: shift(next))
 		case .trustedMarkup(let markup, let source, let next):
 			return .trustedMarkup(markup, source: source, next: shift(next))
+		case .payload(let value, let next):
+			return .payload(value, next: shift(next))
 		case .rawRender(let attrs, let controls, let render, let next):
 			return .rawRender(attrs: attrs, controls: controls, render: render, next: shift(next))
 		case .element(let tag, let isVoid, let attrs, let controls, let firstChild, let lastChild, let next):
@@ -113,6 +123,8 @@ extension ArenaNode {
 			return .text(text, next: next)
 		case .trustedMarkup(let markup, let source, _):
 			return .trustedMarkup(markup, source: source, next: next)
+		case .payload(let value, _):
+			return .payload(value, next: next)
 		case .rawRender(let attrs, let controls, let render, _):
 			return .rawRender(attrs: attrs, controls: controls, render: render, next: next)
 		case .element(let tag, let isVoid, let attrs, let controls, let firstChild, let lastChild, _):
@@ -127,6 +139,20 @@ extension ArenaNode {
 			)
 		case .subArena(let sub, _):
 			return .subArena(sub, next: next)
+		}
+	}
+
+	/// the sibling link — read by a structural walk.
+	var next: Int32 {
+		switch self {
+		case .text(_, let next), .trustedMarkup(_, _, let next), .payload(_, let next):
+			return next
+		case .rawRender(_, _, _, let next):
+			return next
+		case .element(_, _, _, _, _, _, let next):
+			return next
+		case .subArena(_, let next):
+			return next
 		}
 	}
 }
@@ -226,6 +252,15 @@ public struct ViewNode: ArenaBackedView, Identified {
 	/// a view that renders through its own `render(into:)`.
 	package static func rawRender(_ render: @escaping @Sendable (inout HTMLBuffer) -> Void) -> ViewNode {
 		node(.rawRender(attrs: [], controls: [], render: render, next: ArenaNode.none))
+	}
+
+	/// a value that renders nothing, carried for an ancestor to read.
+	///
+	/// the flat builder turns every expression into a node, so a view whose
+	/// product is data rather than markup (a chart's marks) has nowhere else to
+	/// put the value. `payloads(_:)` walks a subtree for them, in render order.
+	public static func payload(_ value: some Sendable) -> ViewNode {
+		node(.payload(value, next: ArenaNode.none))
 	}
 
 	/// one element, its children spliced in or linked as a sub-arena.
@@ -392,7 +427,7 @@ public struct ViewNode: ArenaBackedView, Identified {
 			case .subArena(let sub, _):
 				parents.append((current, index))
 				current = sub
-			case .text, .trustedMarkup:
+			case .text, .trustedMarkup, .payload:
 				// no element can carry these: wrap the content in a settling
 				// node, which contributes the attributes and then lets the
 				// buffer fold them into the first tag it renders — or wrap the
@@ -463,6 +498,9 @@ public struct ViewNode: ArenaBackedView, Identified {
 				case .trustedMarkup(let markup, _, let next):
 					buffer.append(markup)
 					push(&stack, nodes, next)
+				case .payload(_, let next):
+					// a payload contributes no bytes; it is read by `payloads(_:)`.
+					push(&stack, nodes, next)
 				case .rawRender(let attrs, _, let render, let next):
 					renderRaw(attrs, render, into: &buffer)
 					push(&stack, nodes, next)
@@ -494,6 +532,45 @@ public struct ViewNode: ArenaBackedView, Identified {
 	private static func push(_ stack: inout [Frame], _ nodes: [ArenaNode], _ index: Int32) {
 		guard index >= 0 else { return }
 		stack.append(.chain(nodes, index))
+	}
+
+	/// every payload of type `T` in this subtree, in render order.
+	///
+	/// the same walk ``render(into:)`` takes — siblings through `next`,
+	/// children through `firstChild`, linked chunks through `.subArena` — with
+	/// collection in place of bytes. a payload inside a `.rawRender` closure is
+	/// invisible here: the arena does not know what the closure holds.
+	public func payloads<T: Sendable>(_ type: T.Type) -> [T] {
+		guard let chunk else { return [] }
+		var found: [T] = []
+		let root = chunk.snapshot()
+		guard root.rootFirst >= 0 else { return [] }
+		var stack: [Frame] = [.chain(root.nodes, root.rootFirst)]
+		while let frame = stack.popLast() {
+			switch frame {
+			case .close:
+				continue
+			case .chain(let nodes, let index):
+				switch nodes[Int(index)] {
+				case .payload(let value, let next):
+					if let typed = value as? T { found.append(typed) }
+					Self.push(&stack, nodes, next)
+				case .element(_, _, _, _, let firstChild, _, let next):
+					// children render before the next sibling, so they pop first
+					Self.push(&stack, nodes, next)
+					Self.push(&stack, nodes, firstChild)
+				case .subArena(let sub, let next):
+					Self.push(&stack, nodes, next)
+					let subPayload = sub.snapshot()
+					if subPayload.rootFirst >= 0 {
+						stack.append(.chain(subPayload.nodes, subPayload.rootFirst))
+					}
+				case .text(_, let next), .trustedMarkup(_, _, let next), .rawRender(_, _, _, let next):
+					Self.push(&stack, nodes, next)
+				}
+			}
+		}
+		return found
 	}
 
 	/// run a legacy view's closure with its settled attributes contributed.

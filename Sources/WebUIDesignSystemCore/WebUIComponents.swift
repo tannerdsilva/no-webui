@@ -376,7 +376,7 @@ public struct WebUICard<Content: View, Actions: View>: View {
         self.text = text
         self.footerMeta = footerMeta
         self.actions = builtActions
-        self.hasActions = !blockIsEmpty(builtActions)
+        self.hasActions = !builtActions.viewNode.isEmpty
         self.children = content()
     }
 
@@ -1088,7 +1088,7 @@ public struct WebUIModal<Content: View, Footer: View>: View, Dismissible {
         self.id = id
         self.children = content()
         self.footer = builtFooter
-        self.hasFooter = !blockIsEmpty(builtFooter)
+        self.hasFooter = !builtFooter.viewNode.isEmpty
         self.onDismiss = nil
     }
 
