@@ -5394,6 +5394,12 @@ MultipartForm.file(_:)
 MultipartForm.files
 MultipartForm.files(_:)
 MultipartForm.values
+MultipartPart
+MultipartPart.bytes
+MultipartPart.contentType
+MultipartPart.field
+MultipartPart.filename
+MultipartPart.size
 PathPattern
 PathPattern.init(_:)
 PathPattern.init(stringLiteral:)
@@ -5471,12 +5477,6 @@ UploadHead
 UploadHead.contentLength
 UploadHead.headers
 UploadHead.path
-UploadedFile
-UploadedFile.bytes
-UploadedFile.contentType
-UploadedFile.field
-UploadedFile.filename
-UploadedFile.size
 WebUIAsset
 WebUIAsset.bytes
 WebUIAsset.contentType

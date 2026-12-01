@@ -55,17 +55,17 @@ func countMarkup(_ n: Int) -> String {
 /// persist one uploaded file under the system temp dir and return the receipt
 /// that proves it: the exact byte count, the sha-256 of those bytes, and the
 /// on-disk path. (plan w3.3 — the response reports what was stored.)
-func persistUpload(filename rawFilename: String, bytes: [UInt8]) throws -> DemoState.UploadReceipt {
+func persistUpload(_ file: MultipartPart) throws -> DemoState.UploadReceipt {
 	let dir = FileManager.default.temporaryDirectory
 		.appendingPathComponent("webui-acceptance-demo", isDirectory: true)
 	try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-	let filename = sanitizedFilename(rawFilename)
+	let filename = sanitizedFilename(file.filename)
 	let url = dir.appendingPathComponent(filename, isDirectory: false)
-	try Data(bytes).write(to: url, options: .atomic)
+	try Data(file.bytes).write(to: url, options: .atomic)
 	return DemoState.UploadReceipt(
 		filename: filename,
-		bytes: bytes.count,
-		digest: SHA256.hex(bytes),
+		bytes: file.bytes.count,
+		digest: SHA256.hex(file.bytes),
 		path: url.path
 	)
 }
@@ -120,7 +120,7 @@ func handleUpload(request: HTTPRequest, state: DemoState) -> HTTPResponse {
 	if case .multipart(let form) = request.body {
 		if let file = form.file("file") {
 			do {
-				state.recordUpload(try persistUpload(filename: file.filename, bytes: file.bytes))
+				state.recordUpload(try persistUpload(file))
 			} catch {
 				state.recordUploadError("persist failed: \(error)")
 			}

@@ -2,11 +2,16 @@ import NIOHTTP1
 import WebUI
 import WebUISharedCore
 
-// MARK: - UploadedFile
+// MARK: - MultipartPart
 
 /// one file part of a multipart body: the field it was uploaded under, the
 /// client-supplied filename, the part's content type, and the exact bytes.
-public struct UploadedFile: Sendable {
+///
+/// named for what it is — a *part* of the request body — rather than an
+/// uploaded file: `WebUICore.UploadedFile` is the upload **receipt** an
+/// `UploadZone` reports back, and the two shared one name until 5.0, which
+/// made the bare name ambiguous in any file importing both modules.
+public struct MultipartPart: Sendable {
 	public let field: String
 	public let filename: String
 	public let contentType: String
@@ -21,16 +26,16 @@ public struct UploadedFile: Sendable {
 /// a parsed multipart/form-data body: its text fields plus its file parts.
 public struct MultipartForm: Sendable {
 	public let values: FormValues
-	public let files: [UploadedFile]
+	public let files: [MultipartPart]
 
 	/// the first file uploaded under `field`, or nil.
-	public func file(_ field: String) -> UploadedFile? {
+	public func file(_ field: String) -> MultipartPart? {
 		files.first { $0.field == field }
 	}
 
 	/// every file uploaded under `field`, in submission order (a
 	/// `multiple` file input sends several).
-	public func files(_ field: String) -> [UploadedFile] {
+	public func files(_ field: String) -> [MultipartPart] {
 		files.filter { $0.field == field }
 	}
 }
@@ -137,7 +142,7 @@ public struct BodyReader: Sendable {
 		}
 
 		var values: [String: [String]] = [:]
-		var files: [UploadedFile] = []
+		var files: [MultipartPart] = []
 		var parts = 0
 		var cursor = first
 
@@ -171,7 +176,7 @@ public struct BodyReader: Sendable {
 			}
 			let content = [UInt8](bytes[contentStart..<contentEnd])
 			if let filename, !filename.isEmpty {
-				files.append(UploadedFile(
+				files.append(MultipartPart(
 					field: name, filename: filename, contentType: partContentType, bytes: content
 				))
 			} else {

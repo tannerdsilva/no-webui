@@ -22,6 +22,7 @@ arena**.
 | `@StyledElement` / `@HTMLComponent` | emitted generic storage | storage is `ViewNode`; a leftover `<Content: View>` is a diagnosed error | a host that still declares a child-view generic |
 | an empty `ForEach([])` | kept a presence node, `hasActions == true` | `.empty`, `hasActions == false` | a component that branched on `hasActions` for an empty loop |
 | `.attribute(_:_:)` | free-form name, passed through to the serializer | routed through `.custom`, so the attribute-name grammar is enforced | an attribute name outside `[a-zA-Z_:][-a-zA-Z0-9_:.]*` |
+| the server's multipart part | `WebUIServer.UploadedFile` | `WebUIServer.MultipartPart` — the name `UploadedFile` now belongs to the headless upload *receipt* in `WebUICore` | naming the server type, or importing both modules and relying on the bare name (it was ambiguous) |
 
 `View` itself is **unchanged**: `render(into:)` is still the sole requirement,
 inherited from `BufferRendering`. a view that implements only `render(into:)`
