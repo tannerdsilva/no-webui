@@ -46,7 +46,7 @@ public struct FieldID: Sendable, Hashable, ExpressibleByStringLiteral, CustomStr
 // the values a form is RENDERED with, so a patch does not clear what the user
 // typed.
 //
-// not to be confused with `FormValues` (WebUIServer): that is the body a
+// not to be confused with `FormValues`: that is the body a
 // browser *submitted*, decoded off the wire and immutable. this is the draft
 // the server is editing, which the view reads back field by field. they are
 // two ends of the same pipe and must not share a name.
@@ -108,7 +108,8 @@ extension Input {
 		required: Bool = false,
 		accept: String = "",
 		multiple: Bool = false,
-		attributes: [(String, String)] = []
+		attributes: [(String, String)] = [],
+		onChange: (@Sendable (String) -> Void)? = nil
 	) {
 		self.init(
 			id: field.rawValue,
@@ -120,7 +121,8 @@ extension Input {
 			required: required,
 			accept: accept,
 			multiple: multiple,
-			attributes: attributes
+			attributes: attributes,
+			onChange: onChange
 		)
 	}
 }
@@ -132,7 +134,8 @@ extension TextArea {
 		placeholder: String = "",
 		value: String = "",
 		rows: Int = 3,
-		class: ClassName? = nil
+		class: ClassName? = nil,
+		onInput: (@Sendable (String) -> Void)? = nil
 	) {
 		self.init(
 			id: field.rawValue,
@@ -140,7 +143,8 @@ extension TextArea {
 			placeholder: placeholder,
 			value: value,
 			rows: rows,
-			class: `class`
+			class: `class`,
+			onInput: onInput
 		)
 	}
 }
@@ -151,14 +155,16 @@ extension Select {
 		field: FieldID,
 		options: [SelectOption],
 		selected: String? = nil,
-		class: ClassName? = nil
+		class: ClassName? = nil,
+		onChange: (@Sendable (String) -> Void)? = nil
 	) {
 		self.init(
 			id: field.rawValue,
 			name: field.rawValue,
 			options: options,
 			selected: selected,
-			class: `class`
+			class: `class`,
+			onChange: onChange
 		)
 	}
 }

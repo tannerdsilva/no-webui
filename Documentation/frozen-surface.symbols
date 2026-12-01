@@ -10,7 +10,7 @@
 # forced it. `Tests/WebUITests/FrozenSurfaceTests.swift` fails when this
 # file and a fresh extraction diverge, naming every added and removed symbol.
 #
-# re-measured 2026-12-01: 6047 symbols across 12 modules.
+# re-measured 2026-12-01: 6051 symbols across 12 modules.
 
 ## WebUISharedCore
 
@@ -887,8 +887,9 @@ Form.content
 Form.csrfToken
 Form.enctype
 Form.id
-Form.init(action:method:enctype:id:class:csrfToken:content:)
+Form.init(action:method:enctype:id:class:csrfToken:onSubmit:content:)
 Form.method
+Form.onSubmit
 Form.viewNode
 FormMethod
 FormMethod.dialog
@@ -1774,15 +1775,16 @@ Input.accept
 Input.attributes
 Input.disabled
 Input.id
-Input.init(field:placeholder:type:value:disabled:required:accept:multiple:attributes:)
-Input.init(id:name:placeholder:type:value:disabled:required:accept:multiple:attributes:)
+Input.init(field:placeholder:type:value:disabled:required:accept:multiple:attributes:onChange:)
+Input.init(id:name:placeholder:type:value:disabled:required:accept:multiple:attributes:onChange:)
 Input.multiple
 Input.name
+Input.onChange
 Input.placeholder
-Input.render(into:)
 Input.required
 Input.type
 Input.value
+Input.viewNode
 InputType
 InputType.button
 InputType.checkbox
@@ -2127,12 +2129,13 @@ Section.viewNode
 Select
 Select.class
 Select.id
-Select.init(field:options:selected:class:)
-Select.init(id:name:options:selected:class:)
+Select.init(field:options:selected:class:onChange:)
+Select.init(id:name:options:selected:class:onChange:)
 Select.name
+Select.onChange
 Select.options
-Select.render(into:)
 Select.selected
+Select.viewNode
 SelectOption
 SelectOption.init(value:label:)
 SelectOption.label
@@ -2384,13 +2387,14 @@ TextAlignment.right
 TextArea
 TextArea.class
 TextArea.id
-TextArea.init(field:placeholder:value:rows:class:)
-TextArea.init(id:name:placeholder:value:rows:class:)
+TextArea.init(field:placeholder:value:rows:class:onInput:)
+TextArea.init(id:name:placeholder:value:rows:class:onInput:)
 TextArea.name
+TextArea.onInput
 TextArea.placeholder
-TextArea.render(into:)
 TextArea.rows
 TextArea.value
+TextArea.viewNode
 ThemeChoice
 ThemeChoice.attribute()
 ThemeChoice.init(mode:)

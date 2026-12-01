@@ -151,6 +151,15 @@ private let controlLogger = Logger(label: "webui.control")
 /// it wraps, since it has no tag of its own.
 package func wireControls(_ controls: [ControlBinding], on element: String) -> [WiredControl] {
 	guard !controls.isEmpty else { return [] }
+	// a tag can carry one routing pair, so a second binding on it registers a
+	// handler the client can never reach. name the element once rather than
+	// letting a modifier plus a control's own closure fail silently.
+	if controls.count > 1 {
+		RenderDiagnostics.warnOnce(
+			"multiple-controls-on-\(element)",
+			"\(element) carries \(controls.count) control bindings; a tag has one data-component-id/data-event pair, so only the first routes. attach the second to a nested element."
+		)
+	}
 	var pass = RenderContext.current
 	var wired: [WiredControl] = []
 	wired.reserveCapacity(controls.count)

@@ -276,7 +276,7 @@ public enum InputType: String, Sendable {
 }
 
 // MARK: - Input
-public struct Input: View {
+public struct Input: ArenaBackedView {
     public let id: String?
     public let name: String?
     public let placeholder: String
@@ -287,6 +287,12 @@ public struct Input: View {
     public let accept: String
     public let multiple: Bool
     public let attributes: [(String, String)]
+    /// the change handler, when the caller passed one.
+    ///
+    /// one closure, deliberately: a tag carries one
+    /// `data-component-id`/`data-event` pair, so two typed handlers on one
+    /// element would register a binding nothing can route to.
+    public let onChange: (@Sendable (String) -> Void)?
     public init(
         id: String? = nil,
         name: String? = nil,
@@ -297,7 +303,8 @@ public struct Input: View {
         required: Bool = false,
         accept: String = "",
         multiple: Bool = false,
-        attributes: [(String, String)] = []
+        attributes: [(String, String)] = [],
+        onChange: (@Sendable (String) -> Void)? = nil
     ) {
         self.id = id
         self.name = name
@@ -309,9 +316,24 @@ public struct Input: View {
         self.accept = accept
         self.multiple = multiple
         self.attributes = attributes
+        self.onChange = onChange
     }
 
-    public func render(into buffer: inout HTMLBuffer) {
+    /// the caller's closure as the one binding this element carries: it routes
+    /// under the input's own `id` (the pass mints when there is none) and
+    /// answers `.refresh`, so the page re-renders after the body ran.
+    private var changeBinding: ControlBinding? {
+        onChange.map { action in
+            ControlBinding(id: id.map { ComponentID($0) }, event: .change, outcome: { event in
+                action(event.value ?? "")
+                return .refresh
+            })
+        }
+    }
+
+    /// the emitted order is `id`, `name`, `type`, `placeholder`, `value`,
+    /// `disabled`, `required`, `accept`, `multiple`, then the arbitrary pairs.
+    public var viewNode: ViewNode {
         var bag: [ElementAttribute] = []
         if let id { bag.append(.id(id)) }
         if let name { bag.append(.name(name)) }
@@ -327,7 +349,7 @@ public struct Input: View {
         // the arbitrary pairs go through `.custom`, the audited door: a bad
         // key traps instead of shipping, and a duplicate folds first-wins.
         for (key, value) in attributes { bag.append(.custom(name: key, value: value)) }
-        VoidElement(.input, bag).render(into: &buffer)
+        return VoidElement(.input, bag, control: changeBinding).viewNode
     }
 }
 
@@ -652,13 +674,16 @@ public struct Label: View {
         Element(.label, bag) { Text(text) }.render(into: &buffer)
     }
 }
-public struct TextArea: View {
+public struct TextArea: ArenaBackedView {
     public let id: String?
     public let name: String?
     public let placeholder: String
     public let value: String
     public let rows: Int
     public let `class`: ClassName?
+    /// the input handler, when the caller passed one. one closure, deliberately
+    /// — a tag carries one `data-component-id`/`data-event` pair.
+    public let onInput: (@Sendable (String) -> Void)?
 
     public init(
         id: String? = nil,
@@ -666,7 +691,8 @@ public struct TextArea: View {
         placeholder: String = "",
         value: String = "",
         rows: Int = 3,
-        class: ClassName? = nil
+        class: ClassName? = nil,
+        onInput: (@Sendable (String) -> Void)? = nil
     ) {
         self.id = id
         self.name = name
@@ -674,54 +700,80 @@ public struct TextArea: View {
         self.value = value
         self.rows = rows
         self.class = `class`
+        self.onInput = onInput
     }
 
-    public func render(into buffer: inout HTMLBuffer) {
-        // `id`, `name`, `rows`, `placeholder` (when non-empty), `class` — then
-        // the value as the element's text, never as a `.value` attribute.
+    /// the caller's closure as the one binding this element carries.
+    private var inputBinding: ControlBinding? {
+        onInput.map { action in
+            ControlBinding(id: id.map { ComponentID($0) }, event: .input, outcome: { event in
+                action(event.value ?? "")
+                return .refresh
+            })
+        }
+    }
+
+    /// `id`, `name`, `rows`, `placeholder` (when non-empty), `class` — then the
+    /// value as the element's text, never as a `.value` attribute.
+    public var viewNode: ViewNode {
         var bag: [ElementAttribute] = []
         if let id { bag.append(.id(id)) }
         if let name { bag.append(.name(name)) }
         bag.append(.rows(rows))
         if !placeholder.isEmpty { bag.append(.placeholder(placeholder)) }
         if let `class` { bag.append(.class(`class`)) }
-        Element(.textarea, bag) { Text(value) }.render(into: &buffer)
+        return Element(.textarea, bag, control: inputBinding) { Text(value) }.viewNode
     }
 }
-public struct Select: View {
+public struct Select: ArenaBackedView {
     public let id: String?
     public let name: String?
     public let options: [SelectOption]
     public let selected: String?
     public let `class`: ClassName?
+    /// the change handler, when the caller passed one. one closure, deliberately
+    /// — a tag carries one `data-component-id`/`data-event` pair.
+    public let onChange: (@Sendable (String) -> Void)?
 
     public init(
         id: String? = nil,
         name: String? = nil,
         options: [SelectOption],
         selected: String? = nil,
-        class: ClassName? = nil
+        class: ClassName? = nil,
+        onChange: (@Sendable (String) -> Void)? = nil
     ) {
         self.id = id
         self.name = name
         self.options = options
         self.selected = selected
         self.class = `class`
+        self.onChange = onChange
     }
 
-    public func render(into buffer: inout HTMLBuffer) {
+    /// the caller's closure as the one binding this element carries.
+    private var changeBinding: ControlBinding? {
+        onChange.map { action in
+            ControlBinding(id: id.map { ComponentID($0) }, event: .change, outcome: { event in
+                action(event.value ?? "")
+                return .refresh
+            })
+        }
+    }
+
+    public var viewNode: ViewNode {
         var bag: [ElementAttribute] = []
         if let id { bag.append(.id(id)) }
         if let name { bag.append(.name(name)) }
         if let `class` { bag.append(.class(`class`)) }
-        Element(.select, bag) {
+        return Element(.select, bag, control: changeBinding) {
             for option in options {
                 let optionBag: [ElementAttribute] = option.value == selected
                     ? [.value(option.value), .flag(.selected)]
                     : [.value(option.value)]
                 Element(.option, optionBag) { Text(option.label) }
             }
-        }.render(into: &buffer)
+        }.viewNode
     }
 }
 
@@ -810,6 +862,10 @@ public struct Form: ArenaBackedView {
     public let `class`: ClassName?
     public let csrfToken: String?
     public let content: ViewNode
+    /// the submit handler, when the caller passed one. one closure,
+    /// deliberately — a tag carries one `data-component-id`/`data-event` pair,
+    /// so a second typed handler here could never route.
+    public let onSubmit: (@Sendable (FormValues) -> Void)?
     /// the verbatim attribute text when the caller passed a raw string.
     ///
     /// the typed initializer leaves this nil. the raw initializer needs
@@ -825,6 +881,7 @@ public struct Form: ArenaBackedView {
         id: String? = nil,
         class: ClassName? = nil,
         csrfToken: String? = nil,
+        onSubmit: (@Sendable (FormValues) -> Void)? = nil,
         @ElementBuilder content: () -> ViewNode
     ) {
         self.action = action
@@ -834,6 +891,7 @@ public struct Form: ArenaBackedView {
         self.id = id
         self.class = `class`
         self.csrfToken = csrfToken
+        self.onSubmit = onSubmit
         self.content = content()
     }
 
@@ -846,6 +904,7 @@ public struct Form: ArenaBackedView {
         id: String? = nil,
         class: ClassName? = nil,
         csrfToken: String? = nil,
+        onSubmit: (@Sendable (FormValues) -> Void)? = nil,
         @ElementBuilder content: () -> ViewNode
     ) {
         self.action = action
@@ -855,12 +914,25 @@ public struct Form: ArenaBackedView {
         self.id = id
         self.class = `class`
         self.csrfToken = csrfToken
+        self.onSubmit = onSubmit
         self.content = content()
     }
 
     /// the exact `method` attribute value this form emits, or nil when the
     /// attribute should be omitted entirely.
     private var emittedMethod: String? { rawMethod ?? method?.rawValue }
+
+    /// the caller's closure as the one binding this element carries: the
+    /// submitted field set reaches it as ``FormValues``, and the page
+    /// re-renders after the body ran.
+    private var submitBinding: ControlBinding? {
+        onSubmit.map { action in
+            ControlBinding(id: id.map { ComponentID($0) }, event: .submit, outcome: { event in
+                action(event.formValues)
+                return .refresh
+            })
+        }
+    }
 
     public var viewNode: ViewNode {
         // the framework's own default is the one its own server refuses: a POST
@@ -898,7 +970,7 @@ public struct Form: ArenaBackedView {
             children.append(.element(tag: .input, attributes: [.type("hidden"), .name("_csrf"), .value(token)]))
         }
         children.append(content)
-        return .element(tag: .form, attributes: bag, children: .group(children))
+        return .element(tag: .form, attributes: bag, controls: submitBinding.map { [$0] } ?? [], children: .group(children))
     }
 }
 
