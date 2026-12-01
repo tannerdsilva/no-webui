@@ -84,44 +84,168 @@ public struct Span: ArenaBackedView {
 }
 
 // MARK: - Button
-public struct Button: View {
-    public let label: String
+//
+// one non-generic shape for every button: a `ViewNode` label — escaped text
+// from a title, or an `@ElementBuilder` body — and an optional inline action
+// that settles ONE `ControlBinding` on the button's own element node.
+//
+// the binding routes under `routing`, else `id`, else `nil` so the render pass
+// mints. nothing is minted at init time, and neither `routing` nor a binding
+// id is written into the markup: `id:` is the DOM id, the binding only names
+// the component. an id-less action outside a render pass therefore routes
+// nowhere and logs the documented warning rather than inventing an id.
+//
+// `type` defaults differ on purpose: an interactive control (inits taking
+// `action:`) defaults to `.button`, because a button that both runs a handler
+// and submits the form it sits in fires twice. the action-free title form is
+// the pre-5.0 spelling and keeps `.submit` — `Button("Save")` is
+// `<button type="submit">Save</button>`, byte for byte.
+public struct Button: ArenaBackedView {
     public let id: String?
     public let `class`: ClassName?
     public let type: ButtonType
     public let disabled: Bool
     public let name: String?
+    public let routing: ComponentID?
+    public let label: ViewNode
+    public let binding: ControlBinding?
+
     public enum ButtonType: String, Sendable {
         case submit = "submit"
         case button = "button"
         case reset = "reset"
     }
+
+    /// the one stored shape: every public init settles into this.
+    private init(
+        id: String?,
+        class: ClassName?,
+        type: ButtonType,
+        disabled: Bool,
+        name: String?,
+        routing: ComponentID?,
+        label: ViewNode,
+        binding: ControlBinding?
+    ) {
+        self.id = id
+        self.class = `class`
+        self.type = type
+        self.disabled = disabled
+        self.name = name
+        self.routing = routing
+        self.label = label
+        self.binding = binding
+    }
+
+    /// the binding an inline action settles: `routing` names the component,
+    /// else the markup id does, else the render pass mints at render time.
+    private static func settledBinding(
+        _ routing: ComponentID?,
+        _ id: String?,
+        _ action: RefreshAction?
+    ) -> ControlBinding? {
+        guard let action else { return nil }
+        return ControlBinding(id: routing ?? id.map { ComponentID($0) }, event: .click, perform: action)
+    }
+
+    /// a builder label with an inline action.
     public init(
-        _ label: String,
+        id: String? = nil,
+        class: ClassName? = nil,
+        type: ButtonType = .button,
+        disabled: Bool = false,
+        name: String? = nil,
+        routing: ComponentID? = nil,
+        action: @escaping RefreshAction,
+        @ElementBuilder label: () -> ViewNode
+    ) {
+        self.init(
+            id: id,
+            class: `class`,
+            type: type,
+            disabled: disabled,
+            name: name,
+            routing: routing,
+            label: label(),
+            binding: Self.settledBinding(routing, id, action)
+        )
+    }
+
+    /// a title with an inline action.
+    public init(
+        _ title: String,
+        id: String? = nil,
+        class: ClassName? = nil,
+        type: ButtonType = .button,
+        disabled: Bool = false,
+        name: String? = nil,
+        routing: ComponentID? = nil,
+        action: @escaping RefreshAction
+    ) {
+        self.init(
+            id: id,
+            class: `class`,
+            type: type,
+            disabled: disabled,
+            name: name,
+            routing: routing,
+            label: .text(title),
+            binding: Self.settledBinding(routing, id, action)
+        )
+    }
+
+    /// a title with no action — the pre-5.0 submit spelling, unchanged.
+    public init(
+        _ title: String,
         id: String? = nil,
         class: ClassName? = nil,
         type: ButtonType = .submit,
         disabled: Bool = false,
         name: String? = nil
     ) {
-        self.label = label
-        self.id = id
-        self.class = `class`
-        self.type = type
-        self.disabled = disabled
-        self.name = name
+        self.init(
+            id: id,
+            class: `class`,
+            type: type,
+            disabled: disabled,
+            name: name,
+            routing: nil,
+            label: .text(title),
+            binding: nil
+        )
     }
 
-    public func render(into buffer: inout HTMLBuffer) {
-        // the emitted order is `id`, `class`, `name`, `type`, then the valueless
-        // `disabled` — the order the concatenated attribute text produced.
+    /// a builder label with no action.
+    public init(
+        id: String? = nil,
+        class: ClassName? = nil,
+        type: ButtonType = .button,
+        disabled: Bool = false,
+        name: String? = nil,
+        @ElementBuilder label: () -> ViewNode
+    ) {
+        self.init(
+            id: id,
+            class: `class`,
+            type: type,
+            disabled: disabled,
+            name: name,
+            routing: nil,
+            label: label(),
+            binding: nil
+        )
+    }
+
+    /// the emitted order is `id`, `class`, `name`, `type`, then the valueless
+    /// `disabled` — the order the concatenated attribute text produced.
+    public var viewNode: ViewNode {
         var bag: [ElementAttribute] = []
         if let id { bag.append(.id(id)) }
         if let `class` { bag.append(.class(`class`)) }
         if let name { bag.append(.name(name)) }
         bag.append(.type(type.rawValue))
         if disabled { bag.append(.flag(.disabled)) }
-        Element(.button, bag) { Text(label) }.render(into: &buffer)
+        return .element(tag: .button, attributes: bag, controls: binding.map { [$0] } ?? [], children: label)
     }
 }
 

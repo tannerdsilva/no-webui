@@ -10,7 +10,7 @@
 # forced it. `Tests/WebUITests/FrozenSurfaceTests.swift` fails when this
 # file and a fresh extraction diverge, naming every added and removed symbol.
 #
-# re-measured 2026-12-01: 6042 symbols across 12 modules.
+# re-measured 2026-12-01: 6047 symbols across 12 modules.
 
 ## WebUISharedCore
 
@@ -357,14 +357,19 @@ Button.ButtonType.button
 Button.ButtonType.init(rawValue:)
 Button.ButtonType.reset
 Button.ButtonType.submit
+Button.binding
 Button.class
 Button.disabled
 Button.id
 Button.init(_:id:class:type:disabled:name:)
+Button.init(_:id:class:type:disabled:name:routing:action:)
+Button.init(id:class:type:disabled:name:label:)
+Button.init(id:class:type:disabled:name:routing:action:label:)
 Button.label
 Button.name
-Button.render(into:)
+Button.routing
 Button.type
+Button.viewNode
 CSSClass
 CSSClass.token
 CSSDeclaration
