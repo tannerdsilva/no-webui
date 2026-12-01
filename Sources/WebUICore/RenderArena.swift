@@ -61,8 +61,8 @@ enum ArenaNode: Sendable {
 	/// the attributes and controls a modifier settled onto it stay here and are
 	/// applied around the closure's bytes: contributed before it runs, settled
 	/// after, which is exactly the wrapping the pre-arena modifier performed on
-	/// the string path. the arena only records controls; wiring is a later
-	/// slice's job.
+	/// the string path. controls are wired after the closure rendered, so the
+	/// ids they mint follow the ones its content minted.
 	case rawRender(
 		attrs: [ElementAttribute],
 		controls: [ControlBinding],
@@ -268,6 +268,7 @@ public struct ViewNode: ArenaBackedView, Identified {
 	package static func element(
 		tag: Tag,
 		attributes: [ElementAttribute] = [],
+		controls: [ControlBinding] = [],
 		children: ViewNode = .empty
 	) -> ViewNode {
 		let isVoid = tag.isVoid
@@ -283,7 +284,7 @@ public struct ViewNode: ArenaBackedView, Identified {
 						tag: tag,
 						void: false,
 						attrs: attributes,
-						controls: [],
+						controls: controls,
 						firstChild: childPayload.rootFirst + base,
 						lastChild: childPayload.rootLast + base,
 						next: ArenaNode.none
@@ -298,7 +299,7 @@ public struct ViewNode: ArenaBackedView, Identified {
 					tag: tag,
 					void: false,
 					attrs: attributes,
-					controls: [],
+					controls: controls,
 					firstChild: 1,
 					lastChild: 1,
 					next: ArenaNode.none
@@ -311,7 +312,7 @@ public struct ViewNode: ArenaBackedView, Identified {
 			tag: tag,
 			void: isVoid,
 			attrs: attributes,
-			controls: [],
+			controls: controls,
 			firstChild: ArenaNode.none,
 			lastChild: ArenaNode.none,
 			next: ArenaNode.none
@@ -419,8 +420,7 @@ public struct ViewNode: ArenaBackedView, Identified {
 	/// is a `.subArena` walks iteratively to the element it links (rewriting
 	/// each chunk on the path, never the shared originals); content with no
 	/// element at all is wrapped so the contributions settle the way the string
-	/// path settles them; the empty node is a no-op. controls are recorded and
-	/// rendered by nobody yet — wiring is a later slice's job.
+	/// path settles them; the empty node is a no-op.
 	package func adding(attributes: [ElementAttribute], controls: [ControlBinding] = []) -> ViewNode {
 		guard !attributes.isEmpty || !controls.isEmpty else { return self }
 		guard let chunk else { return self }
@@ -544,11 +544,16 @@ public struct ViewNode: ArenaBackedView, Identified {
 				case .payload(_, let next):
 					// a payload contributes no bytes; it is read by `payloads(_:)`.
 					push(&stack, nodes, next)
-				case .rawRender(let attrs, _, let render, let next):
-					renderRaw(attrs, render, into: &buffer)
+				case .rawRender(let attrs, let controls, let render, let next):
+					renderRaw(attrs, controls, render, into: &buffer)
 					push(&stack, nodes, next)
-				case .element(let tag, let isVoid, let attrs, _, let firstChild, _, let next):
-					let folded = mergeAttributes(base: attrs.flatMap { $0.parsed() }, incoming: [])
+				case .element(let tag, let isVoid, let attrs, let controls, let firstChild, _, let next):
+					// the routing pair folds in as `incoming`, so a control's id
+					// replaces a caller-supplied duplicate rather than doubling it.
+					let folded = mergeAttributes(
+						base: attrs.flatMap { $0.parsed() },
+						incoming: wireControls(controls, on: tag.rawValue).flatMap(\.parsedAttributes)
+					)
 					let attributeText = folded.map(serializeAttr).joined()
 					if isVoid {
 						buffer.voidElement(tag.rawValue, attributeText)
@@ -625,12 +630,18 @@ public struct ViewNode: ArenaBackedView, Identified {
 	/// owns separators, and the pre-arena modifiers contributed bare
 	/// `key="value"` text — a leading space survives the unparseable-tag
 	/// fallback and would double it.
+	///
+	/// controls mint and register AFTER the content rendered, the same post-order
+	/// `EventHandlerModifier` keeps: a wrapped control must not renumber the ids
+	/// its own content minted. their pairs go in reversed for the same reason
+	/// the bag does — `addAttribute` prepends, so the last one added reads first.
 	private static func renderRaw(
 		_ attrs: [ElementAttribute],
+		_ controls: [ControlBinding],
 		_ render: @Sendable (inout HTMLBuffer) -> Void,
 		into buffer: inout HTMLBuffer
 	) {
-		guard !attrs.isEmpty else {
+		guard !attrs.isEmpty || !controls.isEmpty else {
 			render(&buffer)
 			return
 		}
@@ -639,6 +650,9 @@ public struct ViewNode: ArenaBackedView, Identified {
 			buffer.addAttribute(String(serializeAttr(parsed).dropFirst()))
 		}
 		render(&buffer)
+		for wire in wireControls(controls, on: "a raw-render node").reversed() {
+			buffer.addAttribute(wire.attributeText)
+		}
 		buffer.settlePendingAttributes(from: mark)
 	}
 }

@@ -1,3 +1,6 @@
+import Logging
+import WebUISharedCore
+
 // the element layer.
 //
 // `Element` frames a content element around its children; `VoidElement` frames
@@ -14,6 +17,12 @@
 // the old `Element` emitted (`id`, then `class`), which keeps every existing
 // call site byte-identical. the bag initializer preserves the caller's order.
 //
+// `control:` binds one interaction to the element. the binding is recorded on
+// the arena node, not wired at construction: the render walk resolves it
+// against the pass in force — minting an unnamed id, registering the handler,
+// and folding the routing pair into the same open tag the attribute bag
+// produces (`wireControls` owns those rules for all three doors).
+//
 // the children are one flat `ViewNode`, not a `Content: View` parameter: the
 // element is arena-backed, so a container frames its block without a generic
 // type per nesting level.
@@ -22,6 +31,8 @@
 public struct Element: ArenaBackedView {
 	public let tag: Tag
 	public let attributes: [ElementAttribute]
+	/// the interaction this element carries into the render pass.
+	public let control: ControlBinding?
 	public let content: ViewNode
 
 	/// the convenience door: `class:` then `id:` build a bag in the order the
@@ -30,6 +41,7 @@ public struct Element: ArenaBackedView {
 		_ tag: Tag,
 		class className: ClassName? = nil,
 		id: String? = nil,
+		control: ControlBinding? = nil,
 		@ElementBuilder content: () -> ViewNode
 	) {
 		precondition(!tag.isVoid, "void tag \(tag) requires VoidElement")
@@ -38,6 +50,7 @@ public struct Element: ArenaBackedView {
 		if let id { bag.append(.id(id)) }
 		if let className { bag.append(.class(className)) }
 		self.attributes = bag
+		self.control = control
 		self.content = content()
 	}
 
@@ -46,19 +59,21 @@ public struct Element: ArenaBackedView {
 	/// appends declarations, any other duplicate key keeps its first value).
 	public init(
 		_ tag: Tag,
-		_ attributes: [ElementAttribute],
-		@ElementBuilder content: () -> ViewNode
+		_ attributes: [ElementAttribute] = [],
+		control: ControlBinding? = nil,
+		@ElementBuilder content: () -> ViewNode = { .empty }
 	) {
 		precondition(!tag.isVoid, "void tag \(tag) requires VoidElement")
 		self.tag = tag
 		self.attributes = attributes
+		self.control = control
 		self.content = content()
 	}
 
 	/// the element as one arena node: the same tag, the same bag, the same
 	/// children, serialized by the one `mergeAttributes`/`serializeAttr` pair.
 	public var viewNode: ViewNode {
-		.element(tag: tag, attributes: attributes, children: content)
+		.element(tag: tag, attributes: attributes, controls: control.map { [$0] } ?? [], children: content)
 	}
 }
 
@@ -66,15 +81,94 @@ public struct Element: ArenaBackedView {
 public struct VoidElement: View {
 	public let tag: Tag
 	public let attributes: [ElementAttribute]
+	/// the interaction this element carries into the render pass.
+	public let control: ControlBinding?
 
-	public init(_ tag: Tag, _ attributes: [ElementAttribute] = []) {
+	public init(_ tag: Tag, _ attributes: [ElementAttribute] = [], control: ControlBinding? = nil) {
 		precondition(tag.isVoid, "\(tag) is not a void element")
 		self.tag = tag
 		self.attributes = attributes
+		self.control = control
 	}
 
 	public func render(into buffer: inout HTMLBuffer) {
-		let folded = mergeAttributes(base: attributes.flatMap { $0.parsed() }, incoming: [])
+		let folded = mergeAttributes(
+			base: attributes.flatMap { $0.parsed() },
+			incoming: wireControls(control.map { [$0] } ?? [], on: tag.rawValue).flatMap(\.parsedAttributes)
+		)
 		buffer.voidElement(tag.rawValue, folded.map(serializeAttr).joined())
 	}
+}
+
+// MARK: - control wiring
+
+/// one control binding resolved to the id it routes under at render time.
+package struct WiredControl {
+	/// the component id the routing pair names.
+	package let id: ComponentID
+	/// the event the routing pair listens for.
+	package let event: HTMLEvent
+
+	/// the pair as typed entries, folded in as `incoming` so the control's id
+	/// replaces a caller-supplied duplicate instead of doubling it.
+	package var elementAttributes: [ElementAttribute] {
+		[
+			.custom(name: "data-component-id", value: id.value),
+			.custom(name: "data-event", value: event.rawValue),
+		]
+	}
+
+	/// the pair as parsed attributes — the arena's fold input.
+	package var parsedAttributes: [ParsedAttr] { elementAttributes.flatMap { $0.parsed() } }
+
+	/// the pair as one attribute string, escaped, with no leading space:
+	/// `addAttribute` owns the separator it joins with.
+	package var attributeText: String {
+		"data-component-id=\"\(htmlEscape(id.value))\" data-event=\"\(htmlEscape(event.rawValue))\""
+	}
+}
+
+/// the one logger for a binding that cannot route.
+private let controlLogger = Logger(label: "webui.control")
+
+/// resolve `controls` against the render pass in force.
+///
+/// an explicit id is a property of the control: its pair ships on every
+/// render, inside a pass or not, because the page-build registration persists
+/// in the router — the same contract `controlAttributes(id:event:outcome:)`
+/// keeps, and what lets a fragment re-rendered from inside a handler keep
+/// routing to the handler it was built with.
+///
+/// an unnamed binding has no id of its own. inside a pass it mints one through
+/// the router; outside one there is nothing to name it and nothing to register
+/// it, so it contributes no attributes and logs one warning naming the element
+/// — never a crash, and never an id the router does not know.
+///
+/// `element` is the tag the warning names; the raw-render arm passes the shape
+/// it wraps, since it has no tag of its own.
+package func wireControls(_ controls: [ControlBinding], on element: String) -> [WiredControl] {
+	guard !controls.isEmpty else { return [] }
+	var pass = RenderContext.current
+	var wired: [WiredControl] = []
+	wired.reserveCapacity(controls.count)
+	for binding in controls {
+		let id: ComponentID
+		if let explicit = binding.id {
+			id = explicit
+		} else if var minting = pass {
+			id = minting.nextComponentID()
+			pass = minting
+		} else {
+			controlLogger.warning(
+				"\(element) carries a ControlBinding with no id outside a RenderContext, so it cannot route. give the binding an id, or render inside RenderContext.$current.withValue(...)."
+			)
+			continue
+		}
+		if var registering = pass {
+			registering.register(outcome: binding.handler, for: id)
+			pass = registering
+		}
+		wired.append(WiredControl(id: id, event: binding.event))
+	}
+	return wired
 }
