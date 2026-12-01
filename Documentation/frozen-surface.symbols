@@ -10,7 +10,7 @@
 # forced it. `Tests/WebUITests/FrozenSurfaceTests.swift` fails when this
 # file and a fresh extraction diverge, naming every added and removed symbol.
 #
-# re-measured 2026-12-01: 6072 symbols across 12 modules.
+# re-measured 2026-12-01: 6078 symbols across 12 modules.
 
 ## WebUISharedCore
 
@@ -611,6 +611,9 @@ DragPayload
 DragPayload.data
 DragPayload.files
 DragPayload.init(data:files:)
+DrawerScrim
+DrawerScrim.init(id:target:class:)
+DrawerScrim.viewNode
 DrawerToggle
 DrawerToggle.attribute()
 DrawerToggle.drawerID
@@ -620,6 +623,9 @@ DrawerToggleAttribute.drawerID
 DrawerToggleAttribute.init(drawerID:)
 DrawerToggleAttribute.name
 DrawerToggleAttribute.value
+DrawerToggleButton
+DrawerToggleButton.init(_:id:target:ariaLabel:expanded:class:)
+DrawerToggleButton.viewNode
 DroppedFile
 DroppedFile.init(name:size:type:)
 DroppedFile.name
