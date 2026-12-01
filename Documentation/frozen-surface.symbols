@@ -10,7 +10,7 @@
 # forced it. `Tests/WebUITests/FrozenSurfaceTests.swift` fails when this
 # file and a fresh extraction diverge, naming every added and removed symbol.
 #
-# re-measured 2026-12-01: 6063 symbols across 12 modules.
+# re-measured 2026-12-01: 6069 symbols across 12 modules.
 
 ## WebUISharedCore
 
@@ -1902,6 +1902,9 @@ MediaPayload.currentTime
 MediaPayload.duration
 MediaPayload.init(currentTime:duration:readyState:code:)
 MediaPayload.readyState
+Menu
+Menu.init(id:class:openSerial:roving:content:)
+Menu.viewNode
 Navigation
 Navigation.class
 Navigation.content
@@ -1979,6 +1982,9 @@ PointerPayload.buttons
 PointerPayload.init(x:y:button:buttons:)
 PointerPayload.x
 PointerPayload.y
+Popover
+Popover.init(id:class:openSerial:focusReturn:content:)
+Popover.viewNode
 Preformatted
 Preformatted.content
 Preformatted.init(_:)
