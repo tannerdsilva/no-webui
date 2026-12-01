@@ -1311,6 +1311,45 @@ await page.evaluate(() => { document.querySelectorAll('link[rel="stylesheet"]').
   await uploadPage.close();
 }
 
+// 8. c6: the typed-action container. a descendant control carries only
+//    `data-action="family~verb~slot"` and registers nothing, so the click
+//    bubbles to the container; the engine resolves the nearest `[data-action]`
+//    strictly inside the container's boundary into `actionKey`, and the
+//    container's `.onAction` decodes it into a typed value and answers
+//    `.refresh`. the readout below the rows is server state, so a changed
+//    readout is proof the whole frame — attribute, resolution, decode,
+//    round trip — travelled; a client-side echo could not move it.
+{
+  const ACT = `${BASE}/behaviour`;
+  const actPage = await browser.newPage();
+  const actErrors = [];
+  const actFrames = [];
+  actPage.on("pageerror", (e) => actErrors.push(String(e)));
+  // the frames the page sent, observed from outside it — the diagnostic that
+  // tells "the engine never resolved the key" (no actionKey on the frame)
+  // apart from "the key arrived and the round trip failed".
+  actPage.on("websocket", (ws) => {
+    ws.on("framesent", (f) => actFrames.push(String(f.payload)));
+  });
+  await actPage.goto(ACT, { waitUntil: "load" });
+  await actPage.waitForTimeout(400);
+
+  const readReadout = () => actPage.evaluate(() => document.querySelector("#fx-action-readout")?.textContent ?? null);
+  const initialAction = await readReadout();
+  await actPage.click("#fx-action-row-2");
+  await actPage
+    .waitForFunction(() => document.querySelector("#fx-action-readout")?.textContent === "row-2", null, { timeout: 5000 })
+    .catch(() => {});
+  const finalAction = await readReadout();
+  const actionFrames = actFrames.filter((p) => /"type"\s*:\s*"event"/.test(p) && /fx-action-menu/.test(p)).slice(-3);
+  if (initialAction === "(none)" && finalAction === "row-2" && actErrors.length === 0) {
+    ok(`a descendant data-action resolves to actionKey and the typed container round-trips (readout "(none)" → "row-2", ${actionFrames.length} frame(s) seen)`);
+  } else {
+    bad(`typed action: readout "${initialAction}" → ${JSON.stringify(finalAction)} (expected "(none)" → "row-2"); page errors: ${JSON.stringify(actErrors)}; frames: ${JSON.stringify(actionFrames)}`);
+  }
+  await actPage.close();
+}
+
 await browser.close();
 server.kill();
 

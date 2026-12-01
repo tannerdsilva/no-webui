@@ -438,6 +438,15 @@ window.WebUIEngine = (function () {
 
       var eventData = extractEventData(event, componentEl);
 
+      var actionEl = event.target;
+      while (actionEl && actionEl !== componentEl && actionEl.nodeType === 1 && !actionEl.hasAttribute('data-action')) {
+        actionEl = actionEl.parentNode;
+      }
+      if (actionEl && actionEl !== componentEl && actionEl.nodeType === 1) {
+        var actionKey = actionEl.getAttribute('data-action');
+        if (actionKey) { eventData.actionKey = actionKey; }
+      }
+
       if (event.type === 'input') {
         debounceInput(componentId, event, eventData);
         return;

@@ -45,6 +45,8 @@ final class BehaviourFixtureState: Sendable {
 		var popSerial = 0
 		var popAClicks = 0
 		var popBClicks = 0
+		var actionPick = "(none)"
+		var actionPicks = 0
 	}
 	private let values = Mutex(Values())
 
@@ -195,6 +197,28 @@ final class BehaviourFixtureState: Sendable {
 	var popClicksA: Int { values.withLock { $0.popAClicks } }
 	var popClicksB: Int { values.withLock { $0.popBClicks } }
 
+	/// the typed-action fixture: the last value a menu row resolved to, and how
+	/// many rows the container has decoded. one lock acquisition, so the
+	/// readout never renders a value its count does not belong to.
+	var actionPick: String {
+		get { values.withLock { $0.actionPick } }
+		set { values.withLock { $0.actionPick = newValue } }
+	}
+	var actionPicks: Int {
+		get { values.withLock { $0.actionPicks } }
+		set { values.withLock { $0.actionPicks = newValue } }
+	}
+
+	func recordActionPick(_ action: FixtureMenuAction) {
+		values.withLock {
+			switch action {
+				case .pick(let value):
+					$0.actionPick = value
+					$0.actionPicks += 1
+			}
+		}
+	}
+
 	/// the last text a clear-on-submit form sent, as the region renders it.
 	var clearLast: String {
 		get { values.withLock { $0.clearLast } }
@@ -224,6 +248,33 @@ final class BehaviourFixtureState: Sendable {
 
 	var streamText: String {
 		values.withLock { $0.streamLines.joined(separator: "\n") }
+	}
+}
+
+// MARK: - actions
+
+/// the typed action a menu row carries: one verb, one payload slot.
+/// the row emits only `data-action="fx-menu~pick~row-2"`; the engine resolves
+/// it from the clicked descendant and the container's `.onAction` is the one
+/// place it decodes.
+enum FixtureMenuAction: DecodableAction {
+	case pick(String)
+
+	static let family = "fx-menu"
+
+	var parts: [ActionPart] {
+		switch self {
+			case .pick(let value):
+				return [ActionPart("pick"), ActionPart(value)]
+		}
+	}
+
+	init?(parts: [ActionPart]) {
+		guard parts.count == 2,
+			parts[0].decoded == "pick",
+			let value = parts[1].decoded
+		else { return nil }
+		self = .pick(value)
 	}
 }
 
@@ -463,6 +514,29 @@ func behaviourClearHTML(_ state: BehaviourFixtureState) -> String {
 }
 
 // MARK: - page
+
+/// the typed-action fixture: one container routes, three descendant controls
+/// carry only `data-action`. the container's handler answers `.refresh`, so
+/// the readout below it changes through a real server round trip — a frame
+/// the engine resolved, never a client-side echo.
+func behaviourActionMenuHTML(_ state: BehaviourFixtureState) -> String {
+	func row(_ n: Int) -> String {
+		Button("row-\(n)", id: "fx-action-row-\(n)", type: .button)
+			.action(FixtureMenuAction.pick("row-\(n)"))
+			.markup.html
+	}
+	let readout = """
+	<p id="fx-action-readout" class="fx-muted">\(htmlEscape(state.actionPick))</p><p id="fx-action-count" class="fx-muted">picks: \(state.actionPicks)</p>
+	"""
+	return Div(id: "fx-action-menu") {
+		Raw(UnsafeMarkup.trusted(readout))
+		Raw(UnsafeMarkup.trusted("<div class=\"fx-row\">" + row(1) + row(2) + row(3) + "</div>"))
+	}
+	.onAction(FixtureMenuAction.self, id: "fx-action-menu") { action in
+		state.recordActionPick(action)
+	}
+	.markup.html
+}
 
 /// the fixture's own layout: enough height to scroll, a real overflow on each
 /// scroller, and nothing that depends on the framework sheet's cascade.
@@ -737,6 +811,11 @@ func renderBehaviourPage(
 	\(behaviourAppearHTML(state))
 
 	\(behaviourClearHTML(state))
+
+	<section class="fx-sec" id="fx-action-host"><h2>typed action · ancestor action key</h2>
+	<p class="fx-muted">the rows carry only <code>data-action</code> and register nothing; the engine resolves the nearest one inside the container's boundary into <code>actionKey</code> on the event payload, and the container's <code>.onAction</code> decodes it into a typed value.</p>
+	\(behaviourActionMenuHTML(state))
+	</section>
 
 	\(drawerSection)
 
