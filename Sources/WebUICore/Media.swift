@@ -272,7 +272,7 @@ public struct Iframe: View {
 }
 
 // MARK: - Canvas
-/// a drawing surface. the `id` is what an `IslandRegion` pairs with — this
+/// a drawing surface. the `id` is what an `IslandView` pairs with — this
 /// primitive only emits the element; painting behaviour comes from the island
 /// that targets it. dimensions are declared (css can still scale the box).
 public struct Canvas: View {

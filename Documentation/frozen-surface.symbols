@@ -10,7 +10,7 @@
 # forced it. `Tests/WebUITests/FrozenSurfaceTests.swift` fails when this
 # file and a fresh extraction diverge, naming every added and removed symbol.
 #
-# re-measured 2026-12-01: 6097 symbols across 13 modules.
+# re-measured 2026-12-01: 6075 symbols across 13 modules.
 
 ## WebUISharedCore
 
@@ -1033,12 +1033,9 @@ InlineStyle.decorate(_:into:)
 InlineStyle.init(_:_:)
 InlineStyle.property
 InlineStyle.value
-Island
-Island.name
-Island.render(_:)
-IslandRegion
-IslandRegion.init(_:)
-IslandRegion.render(into:)
+IslandView
+IslandView.init(_:input:)
+IslandView.render(into:)
 LayoutStyles
 LayoutStyles.all
 LayoutStyles.complete
@@ -1133,11 +1130,6 @@ RenderSessionID.default
 RenderSessionID.description
 RenderSessionID.init(_:)
 RenderSessionID.rawValue
-ResizableIsland
-ResizableIsland.render(_:width:)
-ResizableIslandRegion
-ResizableIslandRegion.init(_:)
-ResizableIslandRegion.render(into:)
 RuntimeConfig
 RuntimeConfig.addingCapabilities(_:)
 RuntimeConfig.capabilities
@@ -1234,20 +1226,6 @@ TrackKind.descriptions
 TrackKind.init(rawValue:)
 TrackKind.metadata
 TrackKind.subtitles
-TypedIsland
-TypedIsland.Input
-TypedIsland.name
-TypedIsland.render(_:)
-TypedIslandRegion
-TypedIslandRegion.init(_:)
-TypedIslandRegion.render(into:)
-TypedResizableIsland
-TypedResizableIsland.Input
-TypedResizableIsland.name
-TypedResizableIsland.render(_:width:)
-TypedResizableIslandRegion
-TypedResizableIslandRegion.init(_:)
-TypedResizableIslandRegion.render(into:)
 UploadZone
 UploadZone.init(id:class:destination:route:nameTemplate:onComplete:content:)
 UploadZone.viewNode

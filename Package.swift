@@ -763,6 +763,10 @@ let package = Package(
                 "WebUISharedCore",
                 "WebUIIslandWire",
                 "WebUIIslandWireRAW",
+                // the host build of the entry harness is a no-op, and the
+                // unified-island tests call `IslandEntry.run` on exactly that
+                // build to prove the call site needs no `#if os(WASI)`.
+                "WebUIIslandRuntime",
                 "WebUIChartSpec",
                 "WebUIDesignSystem",
                 .product(name: "RAW", package: "rawdog"),

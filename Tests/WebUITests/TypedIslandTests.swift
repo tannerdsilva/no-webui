@@ -9,17 +9,18 @@ import WebUIChartSpec
 // run as the server-side fallback. the conformers here live *outside* the
 // framework — the same shape a consumer package writes.
 
-private struct TypedChartIsland: TypedIsland {
+private struct TypedChartIsland: Island {
 	static let name = "typed-chart"
-	static func render(_ input: ChartSpec) -> String {
-		ChartSpecIsland.render(input, width: nil)
+	static func body(_ input: ChartSpec, width: Int?) -> ViewNode {
+		Raw(UnsafeMarkup.trusted(ChartSpecIsland.render(input, width: nil))).viewNode
 	}
 }
 
-private struct TypedResizableChartIsland: TypedResizableIsland {
+private struct TypedResizableChartIsland: Island {
 	static let name = "typed-resizable-chart"
-	static func render(_ input: ChartSpec, width: Int?) -> String {
-		ChartSpecIsland.render(input, width: width)
+	static var resizes: Bool { true }
+	static func body(_ input: ChartSpec, width: Int?) -> ViewNode {
+		Raw(UnsafeMarkup.trusted(ChartSpecIsland.render(input, width: width))).viewNode
 	}
 }
 
@@ -29,7 +30,7 @@ struct TypedIslandRegionTests {
 
 	@Test("a typed region declares the capability and carries the frame")
 	func regionMarkup() {
-		let html = TypedIslandRegion<TypedChartIsland>(spec).markup.html
+		let html = IslandView(TypedChartIsland.self, input: spec).markup.html
 		#expect(html.contains("data-webui-island=\"typed-chart\""))
 		// the args object is html-escaped, so its quotes arrive as entities
 		#expect(html.contains("data-webui-args='{&quot;frame&quot;:&quot;"))
@@ -41,7 +42,7 @@ struct TypedIslandRegionTests {
 
 	@Test("a typed resizable region carries the watch flag and the nil-width fallback")
 	func resizableRegionMarkup() {
-		let html = TypedResizableIslandRegion<TypedResizableChartIsland>(spec).markup.html
+		let html = IslandView(TypedResizableChartIsland.self, input: spec).markup.html
 		#expect(html.contains("data-webui-island=\"typed-resizable-chart\""))
 		#expect(html.contains("data-webui-island-resize=\"true\""))
 		#expect(html.contains("data-chart-width=\"320\""))
@@ -58,7 +59,7 @@ struct TypedIslandRegionTests {
 	@Test("the fallback escapes a hostile title")
 	func fallbackEscapesTitle() {
 		let hostile = ChartSpec(title: "<script>alert(1)</script>", values: [1])
-		let html = TypedIslandRegion<TypedChartIsland>(hostile).markup.html
+		let html = IslandView(TypedChartIsland.self, input: hostile).markup.html
 		#expect(!html.contains("<script>"))
 		#expect(html.contains("&lt;script&gt;"))
 	}

@@ -254,10 +254,17 @@ let smokePageStyle: String = """
 /// mounted chip is the vacuous `valid` — the rule-bearing envelope stays with
 /// the hand-rolled region. the server-rendered fallback below is byte-identical
 /// to what the artifact composes for that envelope (same swift, both sides).
+///
+/// the four conformers below keep their pre-rendered fallback markup verbatim
+/// through the leaf's trusted-markup door: `W7` rewrites the fixtures onto the
+/// `ViewNode` DSL, and until then the point of this slice is the protocol, not
+/// the fixtures' bodies.
 enum SmokeValidateIsland: Island {
 	static let name = "validate"
-	static func render(_ input: String) -> String {
-		"<div class=\"island island--validate island--ok\" role=\"status\"><span class=\"island__dot\"></span><span class=\"island__msg\">valid</span></div>"
+	static func body(_ input: String, width: Int?) -> ViewNode {
+		Raw(UnsafeMarkup.trusted(
+			"<div class=\"island island--validate island--ok\" role=\"status\"><span class=\"island__dot\"></span><span class=\"island__msg\">valid</span></div>"
+		)).viewNode
 	}
 }
 
@@ -267,21 +274,19 @@ enum SmokeValidateIsland: Island {
 /// island would have shipped.
 enum SmokeGreetIsland: Island {
 	static let name = "typed-greet"
-	static func render(_ input: String) -> String {
-		"<span class=\"island__msg\">hello, \(htmlEscape(input))</span>"
+	static func body(_ input: String, width: Int?) -> ViewNode {
+		Raw(UnsafeMarkup.trusted("<span class=\"island__msg\">hello, \(htmlEscape(input))</span>")).viewNode
 	}
 }
 
 /// the resizable capability: the same `WidthProbeIsland` logic its wasm
 /// product ships, so the server fallback (width nil) and the mounted region
 /// agree by construction.
-enum SmokeWidthProbeIsland: ResizableIsland {
+enum SmokeWidthProbeIsland: Island {
 	static let name = "width-probe"
-	static func render(_ input: String) -> String {
-		WidthProbeIsland.render(input, width: nil)
-	}
-	static func render(_ input: String, width: Int?) -> String {
-		WidthProbeIsland.render(input, width: width)
+	static var resizes: Bool { true }
+	static func body(_ input: String, width: Int?) -> ViewNode {
+		Raw(UnsafeMarkup.trusted(WidthProbeIsland.render(input, width: width))).viewNode
 	}
 }
 
@@ -289,13 +294,11 @@ enum SmokeWidthProbeIsland: ResizableIsland {
 /// versioned binary frame — base64 inside the same `data-webui-args`
 /// attribute — so the module decodes typed values instead of parsing json,
 /// and re-renders at the measured container width like any resizable region.
-enum SmokeChartProbeIsland: TypedResizableIsland {
+enum SmokeChartProbeIsland: Island {
 	static let name = "chart-probe"
-	static func render(_ input: ChartSpec) -> String {
-		ChartSpecIsland.render(input, width: nil)
-	}
-	static func render(_ input: ChartSpec, width: Int?) -> String {
-		ChartSpecIsland.render(input, width: width)
+	static var resizes: Bool { true }
+	static func body(_ input: ChartSpec, width: Int?) -> ViewNode {
+		Raw(UnsafeMarkup.trusted(ChartSpecIsland.render(input, width: width))).viewNode
 	}
 }
 
@@ -484,20 +487,20 @@ func renderSmokePage(state: SmokeState, router: EventRouter, renderToken: String
 				// so the mounted chip is the vacuous `valid`, while the
 				// rule-bearing envelope stays with the raw region.
 				Div(id: "island-typed") {
-					IslandRegion<SmokeValidateIsland>("a")
+					IslandView(SmokeValidateIsland.self, input: "a")
 				}
 				// `typed-greet` has no artifact: the engine attempts the lazy
 				// fetch once, fails, and the region keeps its server-rendered
 				// fallback — the same swift a wasm build would have shipped.
 				Div(id: "island-greet") {
-					IslandRegion<SmokeGreetIsland>("world")
+					IslandView(SmokeGreetIsland.self, input: "world")
 				}
 				// the resizable region: `data-webui-island-resize` makes the
 				// engine re-render it at the measured container width on
 				// mount and on every resize. the wrapper carries the id the
 				// patch-harness control below replaces.
 				Div(id: "island-width") {
-					ResizableIslandRegion<SmokeWidthProbeIsland>("width probe")
+					IslandView(SmokeWidthProbeIsland.self, input: "width probe")
 				}
 				// the typed region: the args attribute carries a base64 rawdog
 				// frame instead of json, which the engine passes through
@@ -505,14 +508,15 @@ func renderSmokePage(state: SmokeState, router: EventRouter, renderToken: String
 				// other resizable region. `data-chart-width` is the browser
 				// gate's witness that the marker followed the measurement.
 				Div(id: "island-chart") {
-					TypedResizableIslandRegion<SmokeChartProbeIsland>(
-						ChartSpec(title: "quarterly", values: [3, 7, 2, 9, 5])
+					IslandView(
+						SmokeChartProbeIsland.self,
+						input: ChartSpec(title: "quarterly", values: [3, 7, 2, 9, 5])
 					)
 				}
 				Div(class: "smoke__actions") {
 					WebUIButton("Re-render island", variant: .secondary, size: .sm, id: "btn-island-rerender")
 						.onFragments(.click) { _ in
-							let region = ResizableIslandRegion<SmokeWidthProbeIsland>("width probe").markup.html
+							let region = IslandView(SmokeWidthProbeIsland.self, input: "width probe").markup.html
 							return [FragmentUpdate(id: "island-width", html: "<div id=\"island-width\">" + region + "</div>")]
 						}
 				}
