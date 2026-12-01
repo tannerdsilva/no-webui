@@ -10,7 +10,7 @@
 # forced it. `Tests/WebUITests/FrozenSurfaceTests.swift` fails when this
 # file and a fresh extraction diverge, naming every added and removed symbol.
 #
-# re-measured 2026-12-01: 6078 symbols across 12 modules.
+# re-measured 2026-12-01: 6086 symbols across 12 modules.
 
 ## WebUISharedCore
 
@@ -2507,6 +2507,14 @@ UploadNameTemplate.init(template:)
 UploadNameTemplate.name
 UploadNameTemplate.template
 UploadNameTemplate.value
+UploadZone
+UploadZone.init(id:class:destination:route:nameTemplate:onComplete:content:)
+UploadZone.viewNode
+UploadedFile
+UploadedFile.bytes
+UploadedFile.init(name:path:bytes:)
+UploadedFile.name
+UploadedFile.path
 VStack
 VStack.alignment
 VStack.content
