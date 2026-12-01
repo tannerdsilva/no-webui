@@ -467,6 +467,27 @@ public struct ClassName: Sendable, ExpressibleByStringLiteral, Hashable {
     public init(_ css: [any CSSClass]) {
         self.value = css.map(\.token).joined(separator: " ")
     }
+
+    /// several optional tokens, in order — a skipped slot contributes nothing.
+    ///
+    /// this is the conditional class list's door: `ClassName("row", .when(active, "active"))`.
+    /// a fully skipped list is the empty token, and ``View/classes(_:)`` renders
+    /// no `class` attribute at all for it.
+    public init(_ tokens: ClassName?...) {
+        self.value = tokens.compactMap { $0?.value }.joined(separator: " ")
+    }
+
+    /// one token, only when `condition` holds — the conditional slot inside
+    /// `ClassName(_:)` or ``View/classes(_:)``.
+    public static func when(_ condition: Bool, _ token: ClassName) -> ClassName? {
+        condition ? token : nil
+    }
+
+    /// the declared form of ``when(_:_:)-(Bool,ClassName)``: a token from a
+    /// vocabulary the app owns, skipped when the condition does not hold.
+    public static func when(_ condition: Bool, _ css: some CSSClass) -> ClassName? {
+        condition ? ClassName(css) : nil
+    }
 }
 
 extension ClassName {
@@ -486,13 +507,21 @@ extension View {
     /// whatever the content rendered, so `WebUIButton("x").class("mine")`
     /// erased `button button--primary button--md`. now both survive, and a name
     /// already present is not repeated.
-    public func classes(_ names: ClassName...) -> ViewNode {
-        viewNode.adding(attributes: [.class(ClassName(names.map(\.value).joined(separator: " ")))])
+    ///
+    /// each slot is optional, so `ClassName.when` composes a conditional list in
+    /// one call. a list that contributes no token renders no `class` attribute —
+    /// the view is returned unchanged.
+    public func classes(_ names: ClassName?...) -> ViewNode {
+        let joined = names.compactMap { $0?.value }.joined(separator: " ")
+        guard !joined.isEmpty else { return viewNode }
+        return viewNode.adding(attributes: [.class(ClassName(joined))])
     }
 
-    /// add one class name — the singular reading of `classes(_:)`.
-    public func addClass(_ name: ClassName) -> ViewNode {
-        viewNode.adding(attributes: [.class(name)])
+    /// add one class name — the singular reading of `classes(_:)`, optionally
+    /// only when a condition holds.
+    public func addClass(_ name: ClassName, when condition: Bool = true) -> ViewNode {
+        guard condition else { return viewNode }
+        return viewNode.adding(attributes: [.class(name)])
     }
 }
 
