@@ -5,9 +5,12 @@
 // actually emits. a key typo is a compile error, and a value is escaped at
 // one door (`parsed()`) instead of at every call site.
 //
-// `.custom` is the one audited door out of the closed set: a name outside the
-// vocabulary is validated against the html attribute-name grammar before it
-// ships, and the census of its call sites is recorded per slice.
+// `.custom` is the one audited door out of the closed set for a name the
+// vocabulary does not know: a name outside the vocabulary is validated against
+// the html attribute-name grammar before it ships, and the census of its call
+// sites is recorded per slice. `.behavior` is the same door for the behavior
+// vocabulary: a `Behavior`'s `AttributeRepresentable.name` is a compile-time
+// constant, so the entry is typed while the name keeps the grammar check.
 // `data(name:value:)` composes its own `data-` prefix, so a data payload does
 // not need the door.
 //
@@ -63,6 +66,18 @@ public enum ElementAttribute: Sendable, Hashable {
 	case dir(Directionality)
 	case wire(Wire)
 	case custom(name: String, value: String)
+	/// a behavior's attribute, admitted as a typed entry.
+	///
+	/// `name` is an `AttributeRepresentable.name` constant and `value` its
+	/// serialized value, so the bag carries a consequence instead of a
+	/// hand-built attribute string. an empty value is the bare form: a
+	/// presence behavior (`data-dismiss`) keeps `hadValue == false` and is
+	/// never spelled `=""`.
+	///
+	/// the factories below only ever pass a protocol constant, but the case is
+	/// public — it is the second caller-supplied key after `.custom`, so it
+	/// gets the same name grammar and the same key escaping.
+	case behavior(name: String, value: String)
 }
 
 extension ElementAttribute {
@@ -174,6 +189,14 @@ extension ElementAttribute {
 			// the name is escaped too: it is the one caller-supplied key in
 			// the vocabulary, and a valid name escapes to itself.
 			return Self.pair(htmlEscape(name), value)
+		case .behavior(let name, let value):
+			// the same door as `.custom`, for the same reason: the case is
+			// public, so the name is validated and escaped even though every
+			// factory passes a protocol constant. an empty value is the bare
+			// form — `data-dismiss` stays `hadValue == false`.
+			precondition(Self.isValidAttributeName(name), "not an attribute name: \(name)")
+			let key = htmlEscape(name)
+			return value.isEmpty ? Self.bare(key) : Self.pair(key, value)
 		}
 	}
 
@@ -189,5 +212,25 @@ extension ElementAttribute {
 	/// a presence attribute: bare, no `=`, no value.
 	private static func bare(_ key: String) -> [ParsedAttr] {
 		[ParsedAttr(key: key, keyLower: key.lowercased(), value: "", hadValue: false, sourceQuote: nil)]
+	}
+}
+
+// MARK: - behavior
+
+extension ElementAttribute {
+	/// a behavior, as the one attribute it names.
+	///
+	/// the value is taken verbatim: `parsed()` is the one door that escapes,
+	/// so a caller never escapes and cannot double-escape. an empty value
+	/// keeps the bare form.
+	public static func behavior<B: Behavior>(_ behavior: B) -> ElementAttribute {
+		let attribute = behavior.attribute()
+		return .behavior(name: B.Attribute.name, value: attribute.value)
+	}
+
+	/// an attribute-representable value, as the one attribute it names — the
+	/// door for a value that is not a `Behavior` (``UploadDestination``).
+	public static func attribute<A: AttributeRepresentable>(_ attribute: A) -> ElementAttribute {
+		.behavior(name: A.name, value: attribute.value)
 	}
 }

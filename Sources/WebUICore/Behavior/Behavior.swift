@@ -81,11 +81,12 @@ public struct BehaviorModifier<B: Behavior>: ViewModifier {
 extension View {
 	/// attach one behavior to this element.
 	///
-	/// a render-time door, not an attribute: a behavior's value may be empty, and
-	/// a bare attribute (`data-dismiss`, no `=`) has no `ElementAttribute`
-	/// spelling — only the buffer's contribution path emits it. the wrapper is
-	/// the same one the string path ran, so the bytes do not move.
+	/// the behavior settles as one typed attribute in the element's bag, so an
+	/// element root carries it at depth one and a non-element root settles it
+	/// the way the buffer's contribution path did. the bytes do not move: an
+	/// empty value is the bare attribute (`data-dismiss`), a non-empty value is
+	/// quoted and escaped once by `parsed()`.
 	public func behavior<B: Behavior>(_ behavior: B) -> ViewNode {
-		decorating(with: BehaviorModifier(behavior))
+		viewNode.adding(attributes: [.behavior(behavior)])
 	}
 }
