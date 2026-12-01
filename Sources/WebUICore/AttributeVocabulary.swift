@@ -145,6 +145,33 @@ extension View {
 		guard condition else { return viewNode }
 		return viewNode.adding(attributes: [.flag(attribute)])
 	}
+
+	// MARK: - boolean shorthands
+	//
+	// each of these is `flag(_:when:)` with the attribute already named. the
+	// common case at a call site is a condition, not a vocabulary lookup, and the
+	// default `true` makes an unconditional flag read as one word. the bytes are
+	// identical to the `flag` spelling, pinned in `BooleanAriaModifierTests` — a
+	// shorthand is a spelling, never a second emitter.
+
+	/// `disabled`, bare — the control cannot be interacted with or submitted.
+	public func disabled(_ condition: Bool = true) -> ViewNode { flag(.disabled, when: condition) }
+
+	/// `hidden`, bare. this is the html presence attribute, not the css
+	/// `display: none` rule that ``showIf(_:)`` writes.
+	public func hidden(_ condition: Bool = true) -> ViewNode { flag(.hidden, when: condition) }
+
+	/// `readonly`, bare — the value renders and submits but takes no edit.
+	public func readonly(_ condition: Bool = true) -> ViewNode { flag(.readonly, when: condition) }
+
+	/// `required`, bare.
+	public func required(_ condition: Bool = true) -> ViewNode { flag(.required, when: condition) }
+
+	/// `checked`, bare — a checkbox's or radio's state.
+	public func checked(_ condition: Bool = true) -> ViewNode { flag(.checked, when: condition) }
+
+	/// `open`, bare — the `<details>`/`<dialog>` presence attribute.
+	public func open(_ condition: Bool = true) -> ViewNode { flag(.open, when: condition) }
 }
 
 // MARK: - wiring

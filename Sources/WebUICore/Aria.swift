@@ -262,6 +262,24 @@ public extension View {
 		aria(.label(label))
 	}
 
+	/// `aria-hidden`. unlike the bare `hidden` presence attribute, this one
+	/// always carries a value — `aria-hidden="false"` is a declaration, not an
+	/// absence — so it takes a `Bool` and emits `true`/`false` through
+	/// ``AriaHidden``.
+	func ariaHidden(_ hidden: Bool = true) -> ViewNode {
+		aria(.hidden(hidden ? .yes : .no))
+	}
+
+	/// `aria-expanded` — a disclosure's state.
+	func ariaExpanded(_ expanded: Bool) -> ViewNode {
+		aria(.expanded(expanded ? .yes : .no))
+	}
+
+	/// `aria-current`, optionally only when a condition holds.
+	func ariaCurrent(_ current: AriaCurrent, when condition: Bool = true) -> ViewNode {
+		aria([.current(current)], when: condition)
+	}
+
 	/// `aria-live`, for live regions.
 	func ariaLive(_ live: AriaLive) -> ViewNode {
 		aria(.live(live))
