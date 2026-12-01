@@ -10,8 +10,8 @@
 | `View` | `func render() -> String` | **deprecated extension default**: `markup.html`. existing call sites keep compiling and rendering identically — the deprecation is the migration signal. it is not a way to *conform*: a type that implements only `render() -> String` does not satisfy the protocol |
 | `BufferRendering` | `var markup: UnsafeMarkup` | the materializer: renders this value's bytes into an `UnsafeMarkup` the framework vouches for. `View` refines `BufferRendering`, and so do `HTMLDocument`, `WebUIDocument` and `CSSStylesheet` — a document is not a `View`, but it sings the same door |
 | `ViewModifier` | `func decorate<C: View>(_ content: C, into buffer: inout HTMLBuffer)` | the **sole requirement**: apply the modifier by writing into the render buffer — `buffer.mark`, contribute an attribute or register a handler, render the content, `settlePendingAttributes(from:)`. one implementation per modifier, and both doors are that behaviour |
-| `ViewModifier` | `func apply(to html: String) -> String` | **derived extension, not a requirement**: decorates already-finished html through the buffered door, so it agrees byte for byte with `injectAttributes(into:_:)` — the oracle `ModifierDecorateTests` checks it against. `ModifierContractPinTests` pins that only `AnyViewModifier` and `IconSizeModifier` pay a round-trip, and that `apply` is declared in exactly one place |
-| `ModifiedView<Content: View, M: ViewModifier>` | `View` | type-preserving wrapper returned by every modifier |
+| `ViewModifier` | `func apply(to html: String) -> String` | **derived extension, not a requirement**: decorates already-finished html through the buffered door, so it agrees byte for byte with `injectAttributes(into:_:)` — the oracle `ModifierDecorateTests` checks it against. `ModifierContractPinTests` pins that only `IconSizeModifier` re-renders its content into a scratch buffer, and that `apply` is declared in exactly one place |
+| `View` | `var viewNode: ViewNode` | **extension default, not a requirement**: the flat bridge. an `ArenaBackedView` hands over the node it built; every other view is wrapped once in a `rawRender` node, so a custom view that implements only `render(into:)` keeps working unchanged. `ElementBuilder` takes this door for every expression |
 | `EmptyView` | `View` | renders nothing |
 
 `HTMLBuffer` is the **low-level** render buffer: a `public` type with **13
@@ -29,19 +29,75 @@ protocol — there is no default for the requirement (a kept `render()` would be
 silently bypassed through `any View`). see `Documentation/MIGRATION_2_0.md`
 (wave 2) for the flip and the shim.
 
-### ViewBuilder / ElementBuilder
+### ElementBuilder
 
-two result builders, chosen by the parameter's attribute — a call site never
-names one.
+`@ElementBuilder` is the framework's one result builder, and its product is one
+`ViewNode` — no matter how many children, branches or iterations the block
+holds. the attribute lives on the parameter, so a call site never names it.
 
-- `@ViewBuilder` — the block becomes `[any View]`. used by the design-system
-  components, which count and enumerate their children to decide markup.
-- `@ElementBuilder` — the block becomes concrete views (`TupleView`,
-  `OptionalView`, `EitherView`, `RepeatedView`, `ErasedViews`). used by
-  `ForEach` and every container primitive, which only forward their children.
+```swift
+@resultBuilder
+public enum ElementBuilder {
+    public static func buildBlock(_ parts: ViewNode...) -> ViewNode
+    public static func buildExpression<V: View>(_ view: V) -> ViewNode
+    public static func buildExpression(_ node: ViewNode) -> ViewNode
+    public static func buildExpression(_ nodes: [ViewNode]) -> ViewNode
+    public static func buildExpression<V: View>(_ views: [V]) -> ViewNode
+    public static func buildExpression(_ views: [any View]) -> ViewNode
+    public static func buildOptional(_ node: ViewNode?) -> ViewNode
+    public static func buildEither(first: ViewNode) -> ViewNode
+    public static func buildEither(second: ViewNode) -> ViewNode
+    public static func buildLimitedAvailability(_ node: ViewNode) -> ViewNode
+    public static func buildArray(_ parts: [ViewNode]) -> ViewNode
+}
+```
 
-same call-site syntax either way; the difference is one array versus a typed
-tuple. `Documentation/DESIGN_NOTES.md` records the measurement behind the split.
+a block is a group of nodes; `if` without `else` is `node ?? .empty`; a `for`
+loop is one group, one part per iteration. `[any View]` is still a legal
+expression, so a caller who holds a runtime-heterogeneous list passes it as
+itself — erasure is the caller's choice, made by holding the array, not a
+builder product. `ViewBuilder` (the `[any View]` twin) is gone.
+
+### ViewNode and the flat arena
+
+```swift
+public protocol ArenaBackedView: View {
+    var viewNode: ViewNode { get }     // this view's whole subtree, flat
+}
+
+public struct ViewNode: ArenaBackedView, Identified {
+    public static let empty: ViewNode
+    public var isEmpty: Bool
+    public var stableID: String?
+    public var viewNode: ViewNode     // itself
+
+    public static func payload(_ value: some Sendable) -> ViewNode
+    public static func tree<T>(root: T,
+                               children: (T) -> [T],
+                               wrap: (T, [ViewNode]) -> ViewNode) -> ViewNode
+    public func payloads<T: Sendable>(_ type: T.Type) -> [T]
+    public func render(into buffer: inout HTMLBuffer)
+}
+```
+
+a `ViewNode` is **24 B in two stored properties**: a reference to a chunk of
+arena nodes, and the `stableID` an `Identified` view asked to keep. copying one
+shares its chunk; every settling door (`adding`) rewrites the chunk it touches
+into a new one, so a derived node never changes the bytes an earlier node
+renders.
+
+`ViewNode.tree` builds a recursive domain value without recursing: `children` is
+asked once per value when its frame is pushed, `wrap` once per value after its
+children finished, receiving them in `children` order. the walk keeps one frame
+per open level on the heap, so a 50,000-deep domain builds wherever a
+50,000-deep render does. `payload(_:)` carries a value that renders no bytes
+(a chart's marks) in render order; `payloads(_:)` walks a subtree for it.
+
+the arena's structural promises — 24 B nodes, 200,000-deep build/render/teardown
+on a 512 KB `Task.detached`, 100 chained modifiers at depth one — are measured
+by `Tests/WebUITests/ArenaDepthTests.swift`, not asserted here. see
+`Documentation/ARCHITECTURE.md` → **the flat render arena** for the mechanism,
+and `Documentation/MIGRATION_5_0.md` for the consumer-side migration.
 
 ### Primitives
 
@@ -49,16 +105,16 @@ tuple. `Documentation/DESIGN_NOTES.md` records the measurement behind the split.
 |---|---|---|
 | `Text(_ content: String)` | escaped | plain text, html-escaped |
 | `Raw(_ content: String)` | unescaped | escape hatch — content goes through verbatim |
-| `Element<Content>` / `VoidElement` | `_ tag: Tag, class:id:content:` or `_ tag: Tag, _ attributes: [ElementAttribute]` | the typed element layer — see **Element authoring** below; `VoidElement` is the nine void tags, no closing tag, no children |
-| `Div` / `Span` | `id:class:content:` | generic containers |
+| `Element` / `VoidElement` | `_ tag: Tag, class:id:content:` or `_ tag: Tag, _ attributes: [ElementAttribute]` | the typed element layer — see **Element authoring** below; `VoidElement` is the nine void tags, no closing tag, no children |
+| `Div` / `Span` | `id:class:content:` | content containers, `@ElementBuilder` → `ViewNode` |
 | `Button(_ label:, id:class:type:disabled:name:)` | escaped label | `ButtonType` = `.submit/.button/.reset` |
 | `Input(id:name:placeholder:type:value:disabled:required:attributes:)` | escaped | `InputType` — 22 html input types |
 | `Image(src:alt:class:loading:decoding:)` | sanitized src | `ImageLoading`/`ImageDecoding` enums |
 | `Link(_ text:, href:class:target:rel:)` | sanitized href | `LinkTarget` enum, `LinkRel` option set |
 | `Heading(_ text:, level:class:)` | escaped | `HeadingLevel` = `.h1`…`.h6` |
 | `Paragraph`, `Label`, `TextArea`, `Select`, `Table`, `Form` | escaped | `SelectOption.value/label` |
-| `ForEach<Data: RandomAccessCollection, Content: View>` | — | renders each element; one concrete view per element (typed `@ElementBuilder`), no wrapper |
-| `Group` | — | renders children without a wrapper |
+| `ForEach<Data: RandomAccessCollection, Content: View>` | — | renders each element; the body builds one `ViewNode` per element, no wrapper. `Content` is still generic — LP5 flattens it |
+| `Group` | — | renders children without a wrapper; its node *is* its content's node, so nesting costs no depth |
 | `WebUIIcon(_ name:, size:, title:)` | escaped title | inline svg from the generated `IconName` catalog; `currentColor` |
 | `WebUIIconCustom(name:body:size:title:)` | sanitized body | caller-supplied svg geometry (see the WebUIIcon section) |
 
@@ -145,15 +201,15 @@ the rules the cases share:
 #### `Element` and `VoidElement`
 
 ```swift
-public struct Element<Content: View>: View {
+public struct Element: ArenaBackedView {
     public let tag: Tag
     public let attributes: [ElementAttribute]
-    public let content: Content
+    public let content: ViewNode
 
     public init(_ tag: Tag, class: ClassName? = nil, id: String? = nil,
-                @ElementBuilder content: () -> Content)
+                @ElementBuilder content: () -> ViewNode)
     public init(_ tag: Tag, _ attributes: [ElementAttribute],
-                @ElementBuilder content: () -> Content)
+                @ElementBuilder content: () -> ViewNode)
 }
 
 public struct VoidElement: View {
@@ -179,8 +235,8 @@ public struct VoidElement: View {
 - every value is escaped at `parsed()`; `serializeAttr` re-emits it verbatim
   with one leading space. one serializer serves the typed bag, the primitives
   and the buffer's modifier contributions.
-- children take `@ElementBuilder`, so a `for` loop's `[any View]` sits beside
-  typed siblings (`ErasedViews`).
+- children take `@ElementBuilder`, so every child — including a `for` loop's
+  group and a caller's `[any View]` — becomes one node in the element's chunk.
 
 ```swift
 // a table cell with a span
@@ -250,6 +306,8 @@ real `POST` — bodies, uploads, redirect-after-post — lands in **W3**
 
 ### Layouts
 
+all eleven layouts are non-generic: `content` is `@ElementBuilder () -> ViewNode`.
+
 | Type | Initializer | Output |
 |---|---|---|
 | `VStack` / `HStack` | `alignment:spacing:content:` | `.vstack/.hstack spacing-N align-X` divs |
@@ -270,6 +328,15 @@ real `POST` — bodies, uploads, redirect-after-post — lands in **W3**
 
 ### Modifiers
 
+every method here is an extension on `View` and returns **`ViewNode`** — a chain
+is a value, not a wrapper type. 42 pure-attribute doors settle their
+contribution onto the node's first element with `ViewNode.adding`, so a
+`padding` and a `font` and a `class` on one element stay one element at depth
+one; the render-time doors — event, control, optimistic, icon-size and
+behaviour — keep their `ViewModifier` and cost one `.rawRender` node each.
+`ControlBinding` is the value a render-time door carries (component id or
+`nil`, event, handler).
+
 | Method | Effect |
 |---|---|
 | `.font(size:weight:)` | `style="font-size:Npx;font-weight:W"` — `weight` accepts `FontWeight` or `String` |
@@ -284,7 +351,7 @@ real `POST` — bodies, uploads, redirect-after-post — lands in **W3**
 | `.height(_ value: String)` | `style="height:..."` |
 | `.class(_ name: String)` | `class="..."` — **replaces** classes the view already emits (the later value wins in the attribute merge; `.class` on a `VStack`/`WebUICard` drops its `vstack`/`card__body` classes). wrap the view in `Div(class:)` to add one |
 | `.id(_ id: String)` | `id="..."` |
-| `.attribute(_ key: String, _ value: String)` | emits `key="value"` on the root element (e.g. `data-prevent-enter="false"`) |
+| `.attribute(_ key: String, _ value: String)` | emits `key="value"` on the root element (e.g. `data-prevent-enter="false"`); routes through `.custom`, so the name is checked against `[a-zA-Z_:][-a-zA-Z0-9_:.]*` and an invalid name traps |
 | `.showIf(_ condition: Bool)` | `display:none` when false |
 | `.onClick(_ handler:)` | `data-component-id="cN" data-event="click"` (auto-allocated id) |
 | `.onClick(id: String, perform: handler)` | `data-component-id="<id>" data-event="click"` — **stable** id you choose; registers under that id so re-rendered fragments keep routing (use for interactive regions like tables) |
@@ -553,7 +620,7 @@ outranks the layered base sheet, and in turn loses to the app's own css.
 || `@Theme` | attached macro: turns a struct of `static let` members into a `WebUIThemeProvider`. reserved members `palette`, `dark`, `defaultMode`, `rules`, `customTokens` map to the axes of `WebUITheme`; every other `static let <name> = <value>` is a token override whose member name must be a `DesignToken` case (compile error otherwise). `@Theme(base: Other.self)` layers the declared overrides over another provider, per palette. |
 || `@Wired` | peer marker (empty expansion) on an `async` handler func returning `[FragmentUpdate]`; the enclosing `@WireGroup` member macro reads the markers and emits one `router.register(...)` per handler, in declaration order, under `wireGroup_<name>(_ router:)`. duplicate id inside a group is a compile error; non-func, non-`async`, or wrong-return are diagnostics. |
 || `@WireGroup` | member macro generating one `wireGroup_<name>(_ router:)` registrar on the host (struct, class, or extension) from the `@Wired`-annotated func members it sees. group name must match `[a-z][a-z0-9_]*`; an empty group warns. one registration per annotated handler, declaration order. |
-|| `@HTMLComponent` | member macro on a `struct` that replaces the three-initializer + private `Content`-enum ceremony with one attribute declaration: one init per content case, every stored property a shared parameter (order and defaults preserved), computed properties skipped. at most one `.builder` (trailing, `@ViewBuilder`). |
+|| `@HTMLComponent` | member macro on a `struct` that replaces the three-initializer + private `Content`-enum ceremony with one attribute declaration: one init per content case, every stored property a shared parameter (order and defaults preserved), computed properties skipped. every `.builder` case is stored as `ViewNode` and takes `@ElementBuilder <case>: () -> ViewNode`; the host declares no child-view generic (a leftover `<Views: View>` is a diagnostic with a fix-it). |
 
 ```swift
 import WebUI
@@ -598,6 +665,25 @@ every `base` resolving) and the emitted scope shape are pinned by the theme
 suites.
 
 ### Components
+
+every component is non-generic: content parameters take `@ElementBuilder` →
+`ViewNode`, so `WebUICard { … }` has one type and `WebUICard<VStack<Text>>` is
+not a spellable type any more. the 17 containers that used to be generic on
+their content (`WebUICard`, `WebUIModal`, `WebUITooltip`, `WebUIToastStack`,
+`WebUICookieConsent`, `WebUIField`, `WebUINavbar`, `WebUISpeedDial`,
+`WebUIButtonGroup`, `WebUIDisclosure`, `WebUICollapse`, `WebUIBottomSheet`,
+`WebUIDrawer`, `WebUIPopover`, `WebUIHoverCard`, `WebUIDropdown`,
+`WebUIPanel`) decide their has-content branches from `!node.isEmpty` at init.
+a per-child or reverse-order component still takes an explicit `[any View]`,
+with `// erased: <reason>` at the parameter (`WebUITable.rows`,
+`WebUIMessageScroller.content`, `WebUICarousel.slides`, `WebUIPanel.actions`,
+`WebUIItem.actions`).
+
+`@StyledElement` stores `let content: ViewNode`; `@HTMLComponent` stores
+`private let <case>: ViewNode` per `.builder` case. a host that still declares
+`<Content: View>` / `<Views: View>` is a diagnosed error with the fix-it
+"remove the generic parameter clause and any `where` clause" — see
+`Documentation/DESIGN_SYSTEM.md` and `Documentation/MIGRATION_5_0.md`.
 
 | Component | Key Parameters |
 |---|---|

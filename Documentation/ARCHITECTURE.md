@@ -65,14 +65,16 @@ handler is not offered: `ErrorBoundary` catches *failures*, never swift traps
 
 ## Layer 1: View Tree
 
-**Files:** `View.swift`, `ViewBuilder.swift`, `Primitives.swift`, `Layouts.swift`,
-`ModifiedView.swift`, `Modifiers.swift`, `Tag.swift`, `Element.swift`,
+**Files:** `View.swift`, `RenderArena.swift`, `ControlBinding.swift`,
+`ElementBuilder.swift`, `Primitives.swift`, `Layouts.swift`,
+`ConcreteModifiers.swift`, `Modifiers.swift`, `Tag.swift`, `Element.swift`,
 `ElementAttribute.swift`
 
 Every UI is a tree of `View` conformers. Each view implements the one
 requirement, `render(into:)`, writing its bytes into a shared `HTMLBuffer`
 (`WebUISharedCore/HTMLBuffer.swift`). Views are value types — constructed,
-rendered, and discarded within a single request.
+rendered, and discarded within a single request — and every block between them
+is one flat `ViewNode`, not a generic wrapper per level.
 
 ### View Protocol
 
@@ -109,12 +111,18 @@ one implementation and both doors are that behaviour — the property
 pins structurally. The inversion removed the old default `decorate`, which had
 rendered every unmigrated modifier to a `String` and parsed it back.
 
-Modifiers wrap rendered HTML with additional attributes or styles. They compose
-via `ModifiedView<Content>` which preserves the concrete type through the chain.
+Modifiers wrap rendered HTML with additional attributes or styles. A modifier
+door returns a `ViewNode`: 42 pure-attribute doors settle their contribution
+onto the node's first element with `ViewNode.adding`, and the 58 render-time
+doors (event, control, optimistic, icon-size, behaviour) keep their
+`ViewModifier` and cost one `.rawRender` node each — one node per modifier
+rather than one wrapper type per modifier, so a hundred chained modifiers still
+leave the root at depth one.
 
-### ViewBuilder
+### ElementBuilder
 
-`@ViewBuilder` is a Swift result builder that lets you compose views declaratively:
+`@ElementBuilder` is Swift's result-builder machinery, and it lets you compose
+views declaratively:
 
 ```swift
 VStack {
@@ -123,18 +131,90 @@ VStack {
 }
 ```
 
-a single-expression block preserves the concrete view
-type (`buildBlock<V: View>(_ view: V) -> V`); a multi-view block produces a tuple
-of concrete views (`TupleView`) when the parameter takes `@ElementBuilder`, and
-`[any View]` when it takes `@ViewBuilder`.
+the block's product is always one `ViewNode`, whatever the arity:
 
-the split is not taste, it is the array's one capability: `[any View]` can answer
-`count`, `isEmpty` and `enumerated`, and the design-system components use exactly
-that to decide markup. the primitives only forward their children, so they take
-the typed builder — no array, no per-child box. measured on a 2000-row render,
-the typed path costs 165 ns/row against the erased 366 ns/row; on the showcase
-page the two are within noise. see `Documentation/DESIGN_NOTES.md` for both
-measurements and the reason the earlier arc stalled.
+| block shape | builder call | node |
+|---|---|---|
+| one expression | `buildExpression` | that view's node (an `ArenaBackedView`'s own, or one `rawRender` bridge) |
+| several expressions | `buildBlock(_ parts: ViewNode...)` | one group, siblings in source order |
+| `if` without `else` | `buildOptional` | the node, or `.empty` |
+| `if`/`else`, `switch` | `buildEither` | the branch's node |
+| `for` loop | `buildArray` | one group, one part per iteration |
+| `[any View]` expression | `buildExpression(_: [any View])` | one group, one part per element |
+
+so a page's builder depth is one rather than one generic wrapper per
+combinator. the one capability a node does not carry is arity: a block has no
+`count`, no `enumerated`, no reverse walk. a node answers `isEmpty` — the
+question a component actually asks — and a component that genuinely needs the
+child set takes `[any View]` at its parameter, with `// erased: <reason>` beside
+it. erasure is the caller's choice now, not a builder product.
+
+### the flat render arena
+
+`ViewNode` (`RenderArena.swift`) is the whole tree. it is **24 B in two stored
+properties**: a reference to an `ArenaChunk` and the `stableID` an `Identified`
+view asked to keep. a chunk is one lock-guarded `[ArenaNode]` with its root
+sibling chain:
+
+```swift
+enum ArenaNode {                 // every index is an offset into the chunk
+    case text(String, next: Int32)
+    case trustedMarkup(String, source: TrustedSource, next: Int32)
+    case payload(any Sendable, next: Int32)
+    case rawRender(attrs: [ElementAttribute], controls: [ControlBinding],
+                   render: @Sendable (inout HTMLBuffer) -> Void, next: Int32)
+    case element(tag: Tag, void: Bool, attrs: [ElementAttribute],
+                 controls: [ControlBinding],
+                 firstChild: Int32, lastChild: Int32, next: Int32)
+    case subArena(ArenaChunk, next: Int32)
+}
+```
+
+two rules carry the depth story:
+
+- **splice small, link large.** a child chunk of at most `spliceThreshold` (16)
+  nodes is copied into its parent with one index rebase; a larger child is
+  linked as `.subArena` in O(1). so a short chain stays one array, and building
+  a deep tree never copies a big subtree once per level (no O(D²)).
+- **snapshot before anything runs.** `ArenaChunk.snapshot()` copies the payload
+  out under one `Mutex` acquire and releases the lock before any node is
+  iterated or any `rawRender` closure is invoked. a closure that renders its own
+  node therefore cannot deadlock against the snapshot that reached it
+  (`ArenaDepthTests.rawRenderReentrancy`).
+
+`ViewNode.adding` is the settling door: it walks to the root element through
+`.subArena` links, rewrites each chunk on the path and returns the new head — so
+a derived node never mutates the bytes of the node it came from
+(`ArenaDepthTests.cowReuseIsolation`). an element root takes the contribution
+directly (depth stays one); a `.rawRender` root carries it around its closure; a
+text/trusted/payload root is wrapped in a settling node that folds the
+attributes into the first tag the content writes.
+
+**render** (`ViewNode.renderChunk`) is one explicit frame stack — `.chain` to
+continue a sibling chain, `.close` to emit an end tag — never a call per level.
+so depth is bounded by memory, not by the thread's stack: a 200,000-deep chain
+builds, renders and tears down on one 512 KB `Task.detached`
+(`ArenaDepthTests.depthTwoHundredThousand`). **deinit** is iterative for the
+same reason: `ArenaChunk` drains its `.subArena` links through a heap worklist,
+emptying each chunk's nodes before its children are popped.
+
+`ViewNode.tree(root:children:wrap:)` is the builder for a recursive *domain*
+value: one heap frame per open level (the value, its children, the next child to
+descend into, the nodes built so far), `children` asked once per value when its
+frame is pushed, `wrap` called once per value after its children finish and
+receiving them in `children` order. a 50,000-deep domain tree builds where a
+50,000-deep render does (`ArenaDepthTests.domainTreeFiftyThousandDeep`).
+
+`payload(_:)` / `payloads(_:)` are how a view whose product is data rather than
+markup (a chart's marks) survives the flat builder: a payload node keeps the
+value in the arena in render order, contributes no bytes, and an ancestor walks
+the subtree for it. a payload inside a `.rawRender` closure is invisible to that
+walk — the arena does not know what the closure holds.
+
+the four structural promises — 24 B, depth 200,000, 50,000-deep `tree`, 100
+modifiers at depth one — are pinned by `Tests/WebUITests/ArenaDepthTests.swift`,
+in Debug and Release. the consumer-side migration is
+`Documentation/MIGRATION_5_0.md`.
 
 ### Primitives
 
@@ -243,9 +323,11 @@ The `EventRouter` connects server-side event handlers to client-side DOM events.
 
 **Flow:**
 
-1. During rendering, `EventHandlerModifier.apply()` reads the `RenderContext`
-   from the task-local, generates a unique component ID (`c0`, `c1`, ...), and
-   registers the handler closure with the router.
+1. During rendering, `EventHandlerModifier.decorate(_:into:)` reads the
+   `RenderContext` from the task-local, generates a unique component ID
+   (`c0`, `c1`, ...), and registers the handler closure with the router. the
+   modifier reaches the arena as one `.rawRender` node, so the registration runs
+   in render order exactly as the string path ran it.
 
 2. The modifier injects `data-component-id="c0" data-event="click"` attributes
    into the HTML element.

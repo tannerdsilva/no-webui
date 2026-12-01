@@ -29,7 +29,7 @@ contract, this is the worked detail.
 2. **Use the stable-ID modifier.** Plain `.onClick(perform:)` allocates an
    auto id (`c0`, `c1`, …) that only stays valid if the element is never
    patched. For re-rendered regions use the stable-ID variant
-   (`Sources/WebUI/ModifiedView.swift`):
+   (`Sources/WebUICore/ConcreteModifiers.swift`):
 
    ```swift
    .onClick(id: "interactive-table") { event in

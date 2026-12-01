@@ -1,0 +1,299 @@
+# Migrating to 5.0 — the flat render arena (LP1)
+
+5.0.0 replaces the generic view tree with one flat arena. every block builds a
+`ViewNode`, every modifier returns a `ViewNode`, and the containers that used to
+be generic on their content are concrete. this guide is the consumer-side
+migration — the shape a codebase like `ArcWebUI` has to change — and the
+boundary of what this release does **not** yet change.
+
+the reference contract is `Documentation/API.md` → **ViewNode and the flat
+arena**; the mechanism is `Documentation/ARCHITECTURE.md` → **the flat render
+arena**.
+
+## what changed
+
+| change | before (4.x) | after (5.0 LP1) | what it breaks |
+|---|---|---|---|
+| the builder's product | `TupleView` / `OptionalView` / `EitherView` / `RepeatedView` / `ErasedViews` | one `ViewNode` | storing, naming or matching a builder product; a type annotation that spells one |
+| modifiers | returned `ModifiedView<Content, M>` | return `ViewNode` | a type annotation on a modifier chain, or a property typed `ModifiedView<…>` |
+| `ViewModifier` erasure | `AnyViewModifier` | deleted; `decorate` is the one door, `apply(to:)` is derived | naming `AnyViewModifier` |
+| containers | `Element<Content>`, `Div<Content>`, `VStack<Content>`, `WebUICard<Content>`, … | one concrete type per container, content is `ViewNode` | `Element<Text>`, `WebUICard<Views>` and every other generic specialization |
+| `ForEach`'s content | `Content: View` | unchanged — still generic (LP5 owns it) | nothing this release |
+| `@StyledElement` / `@HTMLComponent` | emitted generic storage | storage is `ViewNode`; a leftover `<Content: View>` is a diagnosed error | a host that still declares a child-view generic |
+| an empty `ForEach([])` | kept a presence node, `hasActions == true` | `.empty`, `hasActions == false` | a component that branched on `hasActions` for an empty loop |
+| `.attribute(_:_:)` | free-form name, passed through to the serializer | routed through `.custom`, so the attribute-name grammar is enforced | an attribute name outside `[a-zA-Z_:][-a-zA-Z0-9_:.]*` |
+
+`View` itself is **unchanged**: `render(into:)` is still the sole requirement,
+inherited from `BufferRendering`. a view that implements only `render(into:)`
+compiles and renders exactly as before — it is bridged into the arena once, not
+once per level. what changed is the *tree the framework builds between* views.
+
+## the six steps
+
+### 1. delete the builder products from your types
+
+the block's type is `ViewNode` now, so a stored builder product has no
+replacement type to name. store `ViewNode` instead:
+
+```swift
+// before
+struct Panel<Content: View>: View {
+    let content: Content
+    func render(into buffer: inout HTMLBuffer) { content.render(into: &buffer) }
+}
+
+// after
+struct Panel: View {
+    let content: ViewNode
+    func render(into buffer: inout HTMLBuffer) { content.render(into: &buffer) }
+}
+```
+
+`TupleView<(Header, Body, Footer)>` becomes `ViewNode`; `EitherView<A, B>` and
+`OptionalView<A>` become `ViewNode` too (`.empty` is the absent case). a stored
+`ErasedViews(list)` becomes `list` — `[any View]` is still a legal expression in
+a block, and `@ElementBuilder` maps it to one group of nodes.
+
+### 2. keep your own `render(into:)`, or hand over a node
+
+`View` did not change, so a custom view needs no edit:
+
+```swift
+struct Stamp: View {
+    let text: String
+    func render(into buffer: inout HTMLBuffer) {
+        buffer.beginElement("span", " class=\"stamp\"")
+        buffer.endOpenTag()
+        buffer.appendEscaped(text)
+        buffer.endElement()
+    }
+}
+```
+
+it enters the arena as **one** `rawRender` node — the closure that calls your
+`render(into:)` — and the arena wraps it once regardless of how deep the page
+is. a container that wants to skip that bridge (and that already builds its
+children as nodes) conforms to `ArenaBackedView` and returns its subtree:
+
+```swift
+struct Panel: ArenaBackedView {
+    let content: ViewNode
+    var viewNode: ViewNode { Element(.div, [.class("panel")]) { content }.viewNode }
+}
+```
+
+`ArenaBackedView` refines `View` and supplies `render(into:)` from the node, so
+a conformer writes only `var viewNode: ViewNode`. `View.viewNode` is the general
+door the builder takes for every expression: an arena-backed value hands over
+its node, anything else is bridged once.
+
+### 3. let modifiers return `ViewNode`
+
+every modifier door on `View` returns `ViewNode`, so a chain is a value, not a
+type:
+
+```swift
+// before: a nested ModifiedView<…> type, one wrapper per modifier
+// after:  ViewNode
+let title = Text("Hello").font(size: 20).padding(.four)
+```
+
+an explicit annotation of the old wrapper type is the only thing that breaks;
+`let title = …` and `some View` are unaffected. a `ViewModifier` you wrote
+yourself keeps its `decorate`, and a chain of them costs one node per modifier
+rather than one wrapper type per modifier (the arena records a `.rawRender` node
+for each render-time door). 42 pure-attribute doors settle their contribution
+onto the node's first element with `ViewNode.adding`, so `padding` + `font` +
+`class` on one element stay one element at depth one.
+
+`ControlBinding` is the new public value a render-time door carries: the
+component id (or `nil` for an auto-minted one), the event, and the handler. it
+records the binding on the node; nothing in this release mints or wires it yet.
+
+### 4. drop the child-view generic from container annotations
+
+`Element`, the 14 primitive containers, the 11 layouts, `ErrorBoundary`, media's
+`Video`/`Audio`/`Picture`, and all 17 `WebUIDesignSystemCore` containers are
+non-generic on `ViewNode`. a declaration or annotation that specialized them
+loses its argument list:
+
+```swift
+// before
+let cell: Element<VStack<Text>> = Element(.td) { VStack { Text("x") } }
+// after
+let cell: Element = Element(.td) { VStack { Text("x") } }
+```
+
+call sites that construct them are unchanged — `Div { Text("x") }` never named
+a generic parameter. `ShowcasePage.section` is likewise non-generic:
+
+```swift
+func section(_ title: String, _ id: String,
+             @ElementBuilder content: () -> ViewNode) -> ViewNode
+```
+
+`ForEach<Data, Content>` is the one container still generic on its content;
+LP5 owns flattening it.
+
+### 5. drop `<Content: View>` from macro hosts
+
+`@StyledElement` and `@HTMLComponent` store `ViewNode`. the host loses its
+child-view generic and, with it, any `where Content == EmptyView` clause:
+
+```swift
+// before
+@StyledElement(.div, class: .setRow)
+struct SetRow<Content: WebUI.View> {
+    enum Stack: String, ClassAxis { case regular = "set-row-stack" }
+    @Axis var stack: Stack? = nil
+}
+
+// after
+@StyledElement(.div, class: .setRow)
+struct SetRow {
+    enum Stack: String, ClassAxis { case regular = "set-row-stack" }
+    @Axis var stack: Stack? = nil
+}
+```
+
+a `@StyledElement` host writes no `var body` and no `: View`: the macro attaches
+the `StyledElement` conformance and the protocol extension supplies the one
+`render(into:)` every element shares.
+
+`@StyledElement` emits `let content: ViewNode` plus two inits — the builder door
+(`@ElementBuilder content: () -> ViewNode`) and the no-closure spelling, which
+assigns `.empty` directly. `@HTMLComponent` emits `private let <case>: ViewNode`
+per `.builder` case and `@ElementBuilder <case>: () -> ViewNode` on the init;
+a case the init does not build is `.empty`, with no phantom generic to pin.
+
+a leftover `<Content: View>` / `<Views: View>` is diagnosed at the parameter
+clause:
+
+> `@StyledElement` no longer takes a child-view generic: `content` is stored as
+> `ViewNode`, so remove the generic parameter clause
+
+with the fix-it **remove the generic parameter clause and any `where` clause**.
+both roles return `[]` after diagnosing, so the real message is not crowded out
+by a follow-on conformance error.
+
+### 6. re-check the arity questions
+
+a `ViewNode` answers `isEmpty` and nothing else. a component that used the
+builder's tuple to count children, reverse them, or wrap each one has to say so
+at its parameter:
+
+```swift
+// the one question a node answers
+if !content.isEmpty { Element(.div, [.class("body")]) { content } }
+
+// per-child or reverse order: an explicit array, with its reason at the parameter
+init(content: [any View])   // erased: each child renders in its own span
+```
+
+the erased parameters that survive in the design system are unchanged and each
+carries `// erased: <reason>` at its declaration: `WebUITable.rows` /
+`WebUITable.footer`, `WebUIMessageScroller.content`, `WebUICarousel.slides`,
+`WebUIPanel.actions`, `WebUIItem.actions`. a `has*` property is now
+`!node.isEmpty`, decided once at init (it used to be `blockIsEmpty(_:)` over a
+tuple).
+
+## the guarantees
+
+| promise | measured by |
+|---|---|
+| a `ViewNode` is **24 B** | `ArenaDepthTests.nodeLayout` (`MemoryLayout<ViewNode>.size == 24`) |
+| **200,000-deep** build, render and teardown on one 512 KB `Task.detached` | `ArenaDepthTests.depthTwoHundredThousand` — a loop builds the chain, `render` walks it, the arena's `deinit` frees it |
+| 100 chained attribute additions leave the root at **depth one** | `ArenaDepthTests.hundredAdditionsStayFlat` |
+| **50,000-deep** domain tree through `ViewNode.tree` | `ArenaDepthTests.domainTreeFiftyThousandDeep` |
+
+`ViewNode.tree(root:children:wrap:)` is the door for a recursive domain value —
+a comment thread, a file tree, a nested category list:
+
+```swift
+let node = ViewNode.tree(
+    root: post,
+    children: { $0.replies },
+    wrap: { post, replies in
+        Element(.article) {
+            Text(post.body)
+            replies
+        }.viewNode
+    }
+)
+```
+
+`children` is called once per value when its frame is pushed, and `wrap` once
+per value after its children have finished, receiving them in `children` order
+(post-order). the walk keeps one frame per open level on the heap, so a 50,000
+deep domain builds wherever a 50,000-deep render does. the closures are
+synchronous and non-escaping; `T` carries no concurrency requirement.
+
+`ViewNode.payload(_:)` and `payloads(_:)` are the door for a view whose product
+is *data* rather than markup (a chart's marks): a payload node occupies its
+place in render order, contributes no bytes, and is read back by an ancestor.
+
+## behaviour changes to re-baseline
+
+**an empty `ForEach` is `.empty`.** at 4.x an empty `ForEach([])` kept a
+presence node so `hasActions` stayed `true`; it now renders the same 70 bytes as
+an empty `for` loop and reports `hasActions == false`. a component that branched
+on presence for an empty loop changes one branch — `APISurfaceTests.emptyBlockArityPin`
+pins the new parity.
+
+**`.attribute(k, v)` enforces the attribute-name grammar.** it routes through
+`.custom`, so the name must match `[a-zA-Z_:][-a-zA-Z0-9_:.]*`; an invalid name
+traps at the door instead of reaching the serializer. valid attribute names
+render byte-identically.
+
+## what 5.0 LP1 does **not** change yet
+
+these are deliberately still in place at this release; do not migrate around
+them, and do not read this guide as their removal notice:
+
+- **LP2** — closure controls and `DecodableAction` are not here. `ControlBinding`
+  records a binding, and nothing mints ids or wires handlers from the arena yet.
+- **LP3** — behaviour attributes are not here. `behavior(_:)` stays a
+  render-time wrapper (one `rawRender` node) until B1 gives a bare attribute an
+  `ElementAttribute` spelling.
+- **LP5** — `ForEach<Data, Content>` is still generic on its content; the
+  `ClassName` algebra and `CSSLength` are unchanged.
+- **LP6** — capability islands are unchanged.
+
+the deprecation shims likewise remain and keep compiling: `@Wired`,
+`attributeText`, the `controlAttributes(...) -> String` overloads, the 1.x
+`EventHandler` overloads (`(EventData) async -> [FragmentUpdate]`), and the
+`String` `width`/`height` doors. migrating off them is a later release's work,
+not this one.
+
+## before and after, in one table
+
+| site | 4.x | 5.0 LP1 |
+|---|---|---|
+| a stored builder product | `let content: TupleView<(Text, Div)>` | `let content: ViewNode` |
+| a content-generic container | `struct Box<Content: View>: View { let content: Content }` | `struct Box: View { let content: ViewNode }` |
+| an arena-backed container | — | `struct Box: ArenaBackedView { let content: ViewNode; var viewNode: ViewNode { … } }` |
+| a modifier chain's type | `ModifiedView<Content, M>` | `ViewNode` |
+| an element annotation | `Element<Text>` | `Element` |
+| a design-system annotation | `WebUICard<VStack<Text>>` | `WebUICard` |
+| a macro host | `@HTMLComponent(…) struct Row<Views: View>: View` | `@HTMLComponent(…) struct Row: View` |
+| a macro host's init pin | `init() where Views == EmptyView` | `init()` (assigns `.empty`) |
+| an erased list | `ErasedViews(list)` | `list` (`[any View]` in a block) |
+| an arity branch | `blockIsEmpty(content)` at init | `!content.isEmpty` at init |
+| a recursive domain | a hand-written recursive builder | `ViewNode.tree(root:children:wrap:)` |
+
+## how to verify a migration
+
+1. `swift build` — a leftover generic specialization of a framework container,
+   or a leftover `<Content: View>` in a macro host, fails here (the macro case
+   with a diagnostic and a fix-it).
+2. `swift test` — byte pins are the arbiter: the arena renders the repo's pages
+   byte-identically to 4.x (the showcase pin is 169,659 B, unchanged), with the
+   behaviour changes above as the only intended deltas — plus one edge case
+   recorded at A5: a `WebUIDropdown` given an explicitly empty trigger block now
+   falls back to the component's own empty button instead of rendering nothing.
+3. `swift run -c release WebUIBench` — the two rows the release was measured on
+   (see the A8 commit body for the before/after table).
+
+`AGENTS.md` is deliberately out of scope for this sweep: it still describes the
+4.x typed-tuple builder where it describes the builder at all. the authoritative
+prose is this file plus `API.md` and `ARCHITECTURE.md`.

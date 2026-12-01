@@ -100,6 +100,10 @@ the frozen surface is:
   materializer. `View`, `HTMLDocument`, `WebUIDocument` and `CSSStylesheet` all
   refine it, so `.markup` is the one public door to a rendered value, and
   `HTMLDocument.body`/`WebUIDocument.body` carry `UnsafeMarkup`.
+- the flat render tree (5.0, LP1): `ViewNode` (24 B; `empty`, `isEmpty`,
+  `stableID`, `payload(_:)`, `tree(root:children:wrap:)`, `payloads(_:)`),
+  `ArenaBackedView`, `View.viewNode`, and `ControlBinding`. see
+  `Documentation/MIGRATION_5_0.md` for the consumer-side shape.
 - view primitives: `Text`, `Raw`, `Div`, `Span`, `Button`, `Input`,
   `TextArea`, `Image`, `Form`, `Label`, `Heading`, `Link`, `Paragraph`,
   `Section`, `Navigation`, `Header`, `Main`, `Footer`, `UnorderedList`,
