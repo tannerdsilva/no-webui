@@ -497,7 +497,7 @@ struct BEMTests {
             Div(class: "t") {
                 Text("hi")
             }
-            .onClick(id: "stable-table") { event in
+            .onFragments(.click, id: "stable-table") { event in
                 #expect(event.string("targetId") == "inner")
                 return []
             }
@@ -519,10 +519,10 @@ struct BEMTests {
         let router = EventRouter()
         let context = RenderContext(router: router)
         let a: String = RenderContext.$current.withValue(context) {
-            Div(class: "t") { Text("hi") }.onClick(id: "stable-table") { _ in [] }.markup.html
+            Div(class: "t") { Text("hi") }.onFragments(.click, id: "stable-table") { _ in [] }.markup.html
         }
         let b: String = RenderContext.$current.withValue(context) {
-            Div(class: "t") { Text("hi") }.onClick(id: "stable-table") { _ in [] }.markup.html
+            Div(class: "t") { Text("hi") }.onFragments(.click, id: "stable-table") { _ in [] }.markup.html
         }
         #expect(a == b)
         #expect(a.contains("data-component-id=\"stable-table\""))

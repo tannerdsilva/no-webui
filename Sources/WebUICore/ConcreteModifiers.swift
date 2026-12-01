@@ -260,6 +260,14 @@ extension View {
     /// runtime reports the id of the innermost clicked element). Use this for
     /// interactive regions (sortable/selectable/expandable tables) where a
     /// single container handler dispatches on `targetId`.
+    /// the stable-id fragments door the framework and its tests use while the
+    /// public sugar above is deprecated. one body with it, so the modifier and
+    /// its post-order minting are unchanged.
+    package func onFragments(_ event: HTMLEvent, id: String, _ handler: @escaping EventHandler) -> ViewNode {
+        decorating(with: StableIDEventHandlerModifier(componentID: id, event: event, handler: handler))
+    }
+
+    @available(*, deprecated, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
     public func onClick(id: String, perform handler: @escaping EventHandler) -> ViewNode {
         decorating(with: StableIDEventHandlerModifier(componentID: id, event: .click, handler: handler))
     }

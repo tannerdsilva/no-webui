@@ -283,14 +283,14 @@ struct ModifierDecorateTests {
 		let router = EventRouter()
 		let handler: EventHandler = { _ in [] }
 		let html = renderIn(router) {
-			Div { Text("x") }.onClick(id: "s1", perform: handler).padding(4)
+			Div { Text("x") }.onFragments(.click, id: "s1", handler).padding(4)
 		}
 		#expect(html == "<div data-component-id=\"s1\" data-event=\"click\" style=\"padding: 4px;\">x</div>")
 	}
 
 	@Test("a stable-id modifier outside a render context passes the content through")
 	func stableIDWithoutContext() {
-		#expect(Div { Text("x") }.onClick(id: "s1", perform: { _ in [] }).markup.html == "<div>x</div>")
+		#expect(Div { Text("x") }.onFragments(.click, id: "s1", { _ in [] }).markup.html == "<div>x</div>")
 	}
 
 	// MARK: - flat nodes (A3)

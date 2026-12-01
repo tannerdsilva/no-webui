@@ -44,7 +44,7 @@ struct MemberDashboard: StatefulPage {
 			Div(id: "counter-value", class: "counter") {
 				Span { Text("\(state.count)") }
 			}
-			.onClick(id: "counter-value", perform: actions?.handler { $0.count += 1 } ?? Self.inert)
+			.onFragments(.click, id: "counter-value", actions?.handler { $0.count += 1 } ?? Self.inert)
 			Div(class: "records") {
 				for index in 0 ..< Self.rowCount {
 					Div(class: "record") {

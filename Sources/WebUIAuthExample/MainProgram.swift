@@ -102,7 +102,7 @@ struct Dashboard: StatefulPage {
 					Div(id: "counter-value", class: "counter-value") {
 						Span { Text("\(state.count)") }
 					}
-					.onClick(id: "counter-value", perform: bump)
+					.onFragments(.click, id: "counter-value", bump)
 					Div(class: "app__actions") {
 						WebUIButton("−1", appearance: .secondary, size: .sm, id: "btn-dec",
 							onTap: actions?.handler { $0.count -= 1 } ?? Self.inert)
