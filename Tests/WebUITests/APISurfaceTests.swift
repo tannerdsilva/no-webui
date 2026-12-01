@@ -155,7 +155,7 @@ func modifierSurfacePins() {
 	#expect(family.contains("font-family: var(--font-mono)"))
 	let minWidth = rendered(Text("x").minWidth("0"))
 	#expect(minWidth.contains("min-width: 0"))
-	let height = rendered(Text("x").height("100vh"))
+	let height = rendered(Text("x").height(.custom("100vh")))
 	#expect(height.contains("height: 100vh"))
 	let styled = rendered(
 		Text("x")
@@ -163,7 +163,7 @@ func modifierSurfacePins() {
 			.backgroundColor("var(--color-bg-raised)")
 			.foregroundColor(ColorToken.text)
 			.maxWidth("24rem")
-			.width("100%")
+			.width(.percent(100))
 	)
 	#expect(styled.contains("border-radius: var(--radius-xl)"))
 	#expect(styled.contains("background-color: var(--color-bg-raised)"))

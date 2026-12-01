@@ -145,14 +145,14 @@ public struct ShowcasePage: Sendable, BufferRendering {
                                         div("Item \(i + 1)", "demo-box")
                                     }
                                 }
-                            }.height("200px")
+                            }.height(.px(200))
                         }
                         demoCard("Spacer") {
                             HStack(spacing: 0) {
                                 div("Left", "demo-box")
                                 Spacer(minSize: 8)
                                 div("Right", "demo-box")
-                            }.width("100%")
+                            }.width(.percent(100))
                         }
                         demoCard("Section with semantic elements") {
                             Section(class: "demo-section") {
@@ -496,7 +496,7 @@ public struct ShowcasePage: Sendable, BufferRendering {
                                     .fontFamily("Georgia, serif")
                                 Text("Right-aligned text")
                                     .textAlign("right")
-                                    .width("100%")
+                                    .width(.percent(100))
                                     .display("block")
                             }
                         }
@@ -516,8 +516,8 @@ public struct ShowcasePage: Sendable, BufferRendering {
                         demoCard("Dimension Modifiers") {
                             VStack(spacing: 8) {
                                 Text("Width 300px, height 60px")
-                                    .width("300px")
-                                    .height("60px")
+                                    .width(.px(300))
+                                    .height(.px(60))
                                     .backgroundColor("var(--color-primary-soft)")
                                 Text("Max width 400px")
                                     .maxWidth("400px")
@@ -565,7 +565,7 @@ public struct ShowcasePage: Sendable, BufferRendering {
                                 .backgroundColor("var(--color-info-soft)")
                                 .border("1px solid var(--color-info-ring)")
                                 .cornerRadius("12px")
-                                .width("100%")
+                                .width(.percent(100))
                                 .display("block")
                         }
                     }
@@ -601,7 +601,7 @@ public struct ShowcasePage: Sendable, BufferRendering {
                         demoCard("WebUIButton — states") {
                             HStack(spacing: 8) {
                                 WebUIButton("Disabled", variant: .primary, disabled: true)
-                                WebUIButton("Full Width", variant: .primary, fullWidth: true).width("300px")
+                                WebUIButton("Full Width", variant: .primary, fullWidth: true).width(.px(300))
                                 WebUIButton("Loading", variant: .primary, loading: true)
                             }
                         }
@@ -784,14 +784,14 @@ public struct ShowcasePage: Sendable, BufferRendering {
                         demoCard("WebUIAspectRatio - wide, standard, photo, square, portrait, tall") {
                             VStack(spacing: 12) {
                                 HStack(alignment: .top, spacing: 12) {
-                                    WebUIAspectRatio(.wide, label: "21 / 9").width("220px")
-                                    WebUIAspectRatio(.standard, label: "16 / 9").width("180px")
-                                    WebUIAspectRatio(.photo, label: "4 / 3").width("130px")
-                                    WebUIAspectRatio(.square, label: "1 / 1").width("90px")
+                                    WebUIAspectRatio(.wide, label: "21 / 9").width(.px(220))
+                                    WebUIAspectRatio(.standard, label: "16 / 9").width(.px(180))
+                                    WebUIAspectRatio(.photo, label: "4 / 3").width(.px(130))
+                                    WebUIAspectRatio(.square, label: "1 / 1").width(.px(90))
                                 }
                                 HStack(alignment: .top, spacing: 12) {
-                                    WebUIAspectRatio(.portrait, label: "3 / 4").width("90px")
-                                    WebUIAspectRatio(.tall, label: "9 / 16").width("90px")
+                                    WebUIAspectRatio(.portrait, label: "3 / 4").width(.px(90))
+                                    WebUIAspectRatio(.tall, label: "9 / 16").width(.px(90))
                                 }
                             }
                         }
@@ -1484,7 +1484,7 @@ public struct ShowcasePage: Sendable, BufferRendering {
         // single class string: a chained .class() on a tag that already
         // carries a class attribute is skipped by attribute injection.
         HStack(alignment: .center, spacing: 12) {
-            Div(class: ClassName("swatch swatch-\(name.lowercased())")) { Text("") }.width("40px").height("40px")
+            Div(class: ClassName("swatch swatch-\(name.lowercased())")) { Text("") }.width(.px(40)).height(.px(40))
             VStack(spacing: 2) {
                 Text(name).font(size: 14, weight: "600")
                 Text(token).font(size: 12)
@@ -1495,8 +1495,8 @@ public struct ShowcasePage: Sendable, BufferRendering {
 
     func tokenRow(_ name: String, _ token: String, _ value: String? = nil) -> some View {
         HStack(spacing: 12) {
-            Text(name).font(size: 14, weight: "600").width("120px")
-            Text(token).font(size: 12).width("200px")
+            Text(name).font(size: 14, weight: "600").width(.px(120))
+            Text(token).font(size: 12).width(.px(200))
             if let value {
                 Text(value).font(size: 12)
             }
@@ -1505,7 +1505,7 @@ public struct ShowcasePage: Sendable, BufferRendering {
 
     func spacingSample(_ token: String, _ value: String) -> some View {
         VStack(spacing: 4) {
-            Div(class: "spacing-sample") { Text("") }.width(value).height("24px").backgroundColor("var(--color-primary-500)")
+            Div(class: "spacing-sample") { Text("") }.width(.custom(value)).height(.px(24)).backgroundColor("var(--color-primary-500)")
             Text(token).font(size: 10)
             Text(value).font(size: 10)
         }
@@ -1514,7 +1514,7 @@ public struct ShowcasePage: Sendable, BufferRendering {
     func radiusSample(_ token: String, _ value: String) -> some View {
         VStack(spacing: 4) {
             Div(class: "radius-sample") { Text("") }
-                .width("40px").height("40px")
+                .width(.px(40)).height(.px(40))
                 .backgroundColor("var(--color-bg-inset)")
                 .border("1px solid var(--color-border-strong)")
                 // the sample must actually wear the token it names — otherwise

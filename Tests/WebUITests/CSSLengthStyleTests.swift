@@ -94,6 +94,7 @@ struct CSSLengthStyleTests {
 	}
 
 	@Test("the string door still compiles beside the typed one")
+	@available(*, deprecated, message: "proves the deprecated string door still renders")
 	func stringDoorUnaffected() {
 		let html = Div { Text("x") }.width("100%").markup.html
 		#expect(html.contains("width: 100%"), "got: \(html)")

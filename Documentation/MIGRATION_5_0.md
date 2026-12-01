@@ -18,7 +18,7 @@ arena**.
 | modifiers | returned `ModifiedView<Content, M>` | return `ViewNode` | a type annotation on a modifier chain, or a property typed `ModifiedView<…>` |
 | `ViewModifier` erasure | `AnyViewModifier` | deleted; `decorate` is the one door, `apply(to:)` is derived | naming `AnyViewModifier` |
 | containers | `Element<Content>`, `Div<Content>`, `VStack<Content>`, `WebUICard<Content>`, … | one concrete type per container, content is `ViewNode` | `Element<Text>`, `WebUICard<Views>` and every other generic specialization |
-| `ForEach`'s content | `Content: View` | unchanged — still generic (LP5 owns it) | nothing this release |
+| `ForEach`'s content | `Content: View` | any `Sequence` + a non-escaping `(S.Element) -> ViewNode`; one flat node, non-generic (LP5) | a `ForEach<Data, Content>` annotation, and a `@Sendable` body that read actor-isolated state |
 | `@StyledElement` / `@HTMLComponent` | emitted generic storage | storage is `ViewNode`; a leftover `<Content: View>` is a diagnosed error | a host that still declares a child-view generic |
 | an empty `ForEach([])` | kept a presence node, `hasActions == true` | `.empty`, `hasActions == false` | a component that branched on `hasActions` for an empty loop |
 | `.attribute(_:_:)` | free-form name, passed through to the serializer | routed through `.custom`, so the attribute-name grammar is enforced | an attribute name outside `[a-zA-Z_:][-a-zA-Z0-9_:.]*` |
@@ -132,8 +132,22 @@ func section(_ title: String, _ id: String,
              @ElementBuilder content: () -> ViewNode) -> ViewNode
 ```
 
-`ForEach<Data, Content>` is the one container still generic on its content;
-LP5 owns flattening it.
+`ForEach` is non-generic now, and its body is a non-escaping `(S.Element) -> ViewNode`
+over any `Sequence` — so a loop over `enumerated()`, a `Dictionary`, or an
+`ArraySlice` needs no adapter, and a body may call actor-isolated state:
+
+```swift
+// 5.0 — any Sequence, non-escaping body, one flat node, actor-safe
+public struct ForEach: ArenaBackedView {
+    public init<S: Sequence>(_ data: S, @ElementBuilder content: (S.Element) -> ViewNode)
+}
+```
+
+the 4.x spelling was `ForEach<Data: RandomAccessCollection & Sendable, Content: View>`
+with an `@escaping @Sendable` body, which could not capture actor state and needed
+`ForEach1`-shaped adapters in a consumer. construction call sites are unchanged
+(`ForEach(items) { row($0) }`); only a type annotation naming the generic
+parameters moves, and it becomes `ForEach.self`.
 
 ### 5. drop `<Content: View>` from macro hosts
 
@@ -265,16 +279,32 @@ so.
   `attributeText` string form is **deprecated in 5.0.0, removed in 6.0.0**:
   move a splice onto `.behavior(_:)` / `.attribute(_:)` / a flat modifier, which
   emit the same bytes.
-- **LP5** — `ForEach<Data, Content>` is still generic on its content; the
-  `ClassName` algebra and `CSSLength` are unchanged.
+- **LP5** — **landed in 5.0.0.** `ForEach` is non-generic (`public struct ForEach:
+  ArenaBackedView`, any `Sequence`, non-escaping body, one flat arena chunk,
+  actor-safe). `ClassName` composes: `ClassName(_ tokens: ClassName?...)`,
+  `ClassName.when(_:_:)`, `.classes(_:)`, `.addClass(_:when:)`. booleans and aria
+  have direct shorthands (`.disabled`, `.hidden`, `.readonly`, `.required`,
+  `.checked`, `.open`, `.ariaHidden`, `.ariaExpanded`, `.ariaCurrent(_:when:)`).
+  `CSSLength` types the style door (`.width`/`.height`/`.margin`/`.padding`/
+  `.style`). the `String` `width`/`height` doors are **deprecated in 5.0.0,
+  removed in 6.0.0** — see the note below.
 - **LP6** — capability islands are unchanged.
 
 the deprecation shims likewise remain and keep compiling: `@Wired`,
 `attributeText` (now carrying its marker — deprecated in 5.0.0, removed in
 6.0.0), the `controlAttributes(...) -> String` overloads, the 1.x
 `EventHandler` overloads (`(EventData) async -> [FragmentUpdate]`), and the
-`String` `width`/`height` doors. migrating off them is a later release's work,
-not this one — except `attributeText`, whose exit is dated above.
+`String` `width`/`height` doors — deprecated in 5.0.0 too, removed in 6.0.0.
+migrating off the rest is a later release's work, not this one.
+
+the `String` `width`/`height` doors are deprecated, **not deleted**: every call
+site still compiles and renders the same bytes until 6.0.0. the typed
+`CSSLength` overload is the replacement, and the framework's own 22 call sites
+moved in the same release — `.width("100%")` → `.width(.percent(100))`,
+`.width("300px")` → `.width(.px(300))`, `.height("100vh")` →
+`.height(.custom("100vh"))`, and a runtime string keeps its bytes through
+`.width(.custom(someString))`. `maxWidth` / `minWidth` / `minHeight` still take
+`String`; nothing replaces them yet.
 
 ## before and after, in one table
 

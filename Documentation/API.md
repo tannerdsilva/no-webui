@@ -113,7 +113,7 @@ and `Documentation/MIGRATION_5_0.md` for the consumer-side migration.
 | `Link(_ text:, href:class:target:rel:)` | sanitized href | `LinkTarget` enum, `LinkRel` option set |
 | `Heading(_ text:, level:class:)` | escaped | `HeadingLevel` = `.h1`…`.h6` |
 | `Paragraph`, `Label`, `TextArea`, `Select`, `Table`, `Form` | escaped | `SelectOption.value/label` |
-| `ForEach<Data: RandomAccessCollection, Content: View>` | — | renders each element; the body builds one `ViewNode` per element, no wrapper. `Content` is still generic — LP5 flattens it |
+| `ForEach` | `_ data: S, @ElementBuilder content: (S.Element) -> ViewNode` | renders each element of any `Sequence` (`Array`, `Range`, `Dictionary`, `ArraySlice`, `enumerated()`), one flat node per element with no wrapper; the body is non-escaping. non-generic, so the loop is actor-safe |
 | `Group` | — | renders children without a wrapper; its node *is* its content's node, so nesting costs no depth |
 | `WebUIIcon(_ name:, size:, title:)` | escaped title | inline svg from the generated `IconName` catalog; `currentColor` |
 | `WebUIIconCustom(name:body:size:title:)` | sanitized body | caller-supplied svg geometry (see the WebUIIcon section) |
@@ -381,9 +381,26 @@ same way a `padding` does.
 | `.padding(_ value: Int)` | `style="padding:Npx"` |
 | `.padding(_ token: SpaceToken)` | `style="padding:var(--space-N)"` |
 | `.cornerRadius(_ value: Int)` | `style="border-radius:Npx"` |
-| `.width(_ value: String)` | `style="width:..."` |
-| `.height(_ value: String)` | `style="height:..."` |
+| `.width(_ length: CSSLength)` | `style="width:<length>"` — typed: `.px(300)`, `.percent(100)`, `.rem(2)`, `.var(...)`, `.custom("100vh")` |
+| `.height(_ length: CSSLength)` | `style="height:<length>"` |
+| `.width(_ value: String)` | **deprecated** in 5.0.0, removed in 6.0.0 — `style="width:..."`; use the `CSSLength` overload (`.percent(100)`, `.px(300)`, or `.custom("100vh")`) |
+| `.height(_ value: String)` | **deprecated** in 5.0.0, removed in 6.0.0 — `style="height:..."`; same replacement |
+| `.style(_ property: CSSProperty, _ length: CSSLength)` | `style="<property>:<length>"` — one declaration whose value is a typed length |
+| `.margin(_ edge: Edge, _ length: CSSLength)` | `style="margin-<edge>:<length>"` |
+| `.padding(_ edge: Edge, _ length: CSSLength)` | `style="padding-<edge>:<length>"` |
+| `.padding(vertical: CSSLength, horizontal: CSSLength)` | one declaration, `style="padding:<vertical> <horizontal>"` |
 | `.class(_ name: String)` | `class="..."` — **replaces** classes the view already emits (the later value wins in the attribute merge; `.class` on a `VStack`/`WebUICard` drops its `vstack`/`card__body` classes). wrap the view in `Div(class:)` to add one |
+| `.classes(_ names: ClassName?...)` | additive: merges every non-`nil` token into the view's own `class`, no repeats. an all-`nil` list returns the view unchanged — no `class` attribute at all |
+| `.addClass(_ name: ClassName, when condition: Bool = true)` | the singular `.classes`: one token, merged, only when the condition holds |
+| `.disabled(_ condition: Bool = true)` | bare `disabled`; `false` returns the view unchanged. the same bytes as `.flag(.disabled, when:)` |
+| `.hidden(_ condition: Bool = true)` | bare `hidden` — the html presence attribute, not `display:none` (that is `.showIf(_:)`) |
+| `.readonly(_ condition: Bool = true)` | bare `readonly` — renders and submits, takes no edit |
+| `.required(_ condition: Bool = true)` | bare `required` |
+| `.checked(_ condition: Bool = true)` | bare `checked` — a checkbox's or radio's state |
+| `.open(_ condition: Bool = true)` | bare `open` — `<details>`/`<dialog>` |
+| `.ariaHidden(_ hidden: Bool = true)` | `aria-hidden="true"/"false"` — always carries a value, unlike the bare `hidden` |
+| `.ariaExpanded(_ expanded: Bool)` | `aria-expanded="true"/"false"` — a disclosure's state |
+| `.ariaCurrent(_ current: AriaCurrent, when condition: Bool = true)` | `aria-current="page"`/`"step"`/`"location"`/`"date"`/`"time"`/`"true"`, only when the condition holds |
 | `.id(_ id: String)` | `id="..."` |
 | `.attribute(_ key: String, _ value: String)` | emits `key="value"` on the root element (e.g. `data-prevent-enter="false"`); routes through `.custom`, so the name is checked against `[a-zA-Z_:][-a-zA-Z0-9_:.]*` and an invalid name traps |
 | `.attributes(_ bag: [ElementAttribute])` | appends a whole typed bag in one COW pass (`ViewNode.adding(attributes:)`). an `.id` in the bag becomes `stableID` unless the root already names one — `mergeAttributes` ships the first occurrence, so the root's identity wins and the shadowed entry never moves it. an empty bag is the view itself: no copy, no wrapper |
@@ -459,6 +476,8 @@ the same set is expressible through the bag when a caller builds one:
 | `ElementRef` | typed handle to a rendered element minted by the framework. `remove()` → empty-html fragment (the runtime removes the element), `replace(with:)` → outerHTML swap, `update(view)` → re-render from a `View`. no caller-supplied ids |
 | `Dismissible` | protocol for views with a dismiss/remove affordance. `.onDismiss { me, _ in }` wires the close button to a routed component and receives the root `ElementRef` |
 | `FragmentUpdate` | `{ id: String, html: String }` — DOM patch instruction. `html: ""` removes the element (pinned contract, see the engine's fragment patcher) |
+| `ClassName` | a class token list. `ClassName("a b")` is the literal door; `ClassName(.a, .when(active, .b))` composes optional slots and drops the skipped ones; `ClassName.when(_:_:)` is the conditional slot itself (a `ClassName` token, or a `CSSClass` vocabulary case) |
+| `CSSLength` | one typed css length: `.zero`, `.auto`, `.px(Int)`, `.pxDouble(Double)`, `.percent(Double)`, `.rem(Double)`, `.em(Double)`, `.var(CSSVariable)`, `.custom(String)`. `cssText` is its one emitter — a new case cannot drift the served bytes |
 | `SpaceToken` | spacing-scale tokens (`.one`…`.twentyFour`) → `var(--space-N)` |
 | `ColorToken` | nexus color tokens (`.primary`, `.text`, `.danger`, …) → `var(--color-...)` |
 | `FontWeight` | `.thin` … `.black`, `.custom(_:)` → numeric `font-weight` |

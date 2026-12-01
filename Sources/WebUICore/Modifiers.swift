@@ -164,9 +164,11 @@ extension View {
     }
 
     // MARK: - Dimensions
+    @available(*, deprecated, message: "use the CSSLength overload — .percent(100), .px(300), or .custom(\"100vh\"); the String form is removed in 6.0.0")
     public func width(_ width: String) -> ViewNode {
         viewNode.adding(attributes: [.style(.width, width)])
     }
+    @available(*, deprecated, message: "use the CSSLength overload — .percent(100), .px(300), or .custom(\"100vh\"); the String form is removed in 6.0.0")
     public func height(_ height: String) -> ViewNode {
         viewNode.adding(attributes: [.style(.height, height)])
     }

@@ -909,7 +909,7 @@ struct ModifierChainTests {
 
     @Test("width modifier")
     func widthModifier() {
-        let html = Text("Wide").width("100%").markup.html
+        let html = Text("Wide").width(.percent(100)).markup.html
         #expect(html.contains("width: 100%"))
     }
 
@@ -936,7 +936,7 @@ struct ModifierChainTests {
 
     @Test("stretch() emits cross-axis stretch without flex-grow")
     func stretchModifier() {
-        let html = Text("Stretch").width("220px").stretch().markup.html
+        let html = Text("Stretch").width(.px(220)).stretch().markup.html
         #expect(html.contains("align-self: stretch"))
         #expect(html.contains("min-width: 0"))
         #expect(!html.contains("flex: 1"))
