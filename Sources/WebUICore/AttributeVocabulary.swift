@@ -226,6 +226,17 @@ extension View {
 	public func action(_ action: some Action, on event: HTMLEvent = .click) -> ViewNode {
 		wire(Wire(ComponentID(action.key.wireID), on: event))
 	}
+
+	/// emit this element's action identity as `data-action`, for a container
+	/// that resolves the clicked descendant with `onAction(_:id:on:)`.
+	///
+	/// deliberately *not* the wire pair: a typed child must not route itself,
+	/// or the container would never see the click. one attribute, one
+	/// `data-event` on the container — the child says what it means, the
+	/// container says where it goes.
+	public func action(_ action: some DecodableAction) -> ViewNode {
+		viewNode.adding(attributes: [.data(name: "action", value: action.key.wireID)])
+	}
 }
 
 extension View where Self: Identified {

@@ -510,6 +510,44 @@ extension View {
     ) -> ViewNode {
         settling(ControlBinding(id: settledControlID(id), event: event, outcome: handler))
     }
+
+    // MARK: typed action dispatch
+
+    /// a container that decodes a clicked descendant's `data-action` into `A`.
+    ///
+    /// the child carries `data-action` and registers nothing; this is the one
+    /// place the frame is read. `actionKey` is the payload field the engine
+    /// fills from the nearest `[data-action]` inside the container's boundary,
+    /// so one registration serves every descendant the container renders. a
+    /// frame that does not decode — malformed, or another family's — answers
+    /// with no fragments and never reaches the handler.
+    public func onAction<A: DecodableAction>(
+        _ type: A.Type,
+        id: String? = nil,
+        on event: HTMLEvent = .click,
+        outcome handler: @escaping @Sendable (A, EventData) async throws -> HandlerOutcome
+    ) -> ViewNode {
+        settling(ControlBinding(id: settledControlID(id), event: event, outcome: { data in
+            guard let wire = data.string("actionKey"),
+                  let key = ActionKey(wireID: wire),
+                  let decoded = A(key: key, event: data)
+            else { return .fragments([]) }
+            return try await handler(decoded, data)
+        }))
+    }
+
+    /// the same container, for a body that answers `.refresh`.
+    public func onAction<A: DecodableAction>(
+        _ type: A.Type,
+        id: String? = nil,
+        on event: HTMLEvent = .click,
+        perform handler: @escaping @Sendable (A) async throws -> Void
+    ) -> ViewNode {
+        onAction(type, id: id, on: event, outcome: { action, _ in
+            try await handler(action)
+            return .refresh
+        })
+    }
 }
 
 // MARK: - Class Names

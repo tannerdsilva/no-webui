@@ -148,3 +148,27 @@ extension Action {
 	/// payload-free families say nothing.
 	public var parts: [ActionPart] { [] }
 }
+
+// MARK: - DecodableAction
+
+/// an `Action` a `data-action` attribute can carry: the frame names the family
+/// and its slots, so the value decodes from the slots alone.
+///
+/// `data-action` is the child's whole contribution — it registers nothing, so
+/// the click bubbles to a container, and the container's `onAction(_:id:on:)`
+/// is the one place the frame is decoded. a conformer therefore writes one
+/// decoder (`init?(parts:)`), and the `Action` door is derived from it.
+public protocol DecodableAction: Action {
+	/// decode the slots of this family's frame, or `nil` when this type does
+	/// not model them. slot 0 is the verb by convention.
+	init?(parts: [ActionPart])
+}
+
+extension DecodableAction {
+	/// the `Action` door, derived: the family must match, and the slots are
+	/// handed to `init?(parts:)`. conformers write one decoder, not two.
+	public init?(key: ActionKey, event: EventData) {
+		guard key.family == Self.family else { return nil }
+		self.init(parts: key.parts)
+	}
+}
