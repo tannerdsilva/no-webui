@@ -209,6 +209,11 @@ let package = Package(
                 // the same markup DSL the host renders with: an island's body
                 // is a `ViewNode`, so the leaf is the wire's one render edge.
                 "WebUIMarkup",
+                // `@IslandPayload` is declared here — an island may import the
+                // shared layer only, so the declaration cannot live in the host
+                // design-system module. a macro target is compile-time only: it
+                // contributes no symbol to an island artifact.
+                "WebUIDesignSystemMacros",
             ]
         ),
         .target(

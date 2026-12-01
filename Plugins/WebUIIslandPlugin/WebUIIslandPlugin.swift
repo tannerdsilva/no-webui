@@ -234,6 +234,11 @@ struct WebUIIslandPlugin: CommandPlugin {
 	/// the shared layer every island links. nothing here may depend on a capability.
 	private static let sharedModules: Set<String> = [
 		"WebUISharedCore", "WebUIMarkup", "WebUIIslandWire", "WebUIIslandWireRAW", "WebUIIslandRuntime",
+		// `@IslandPayload`'s implementation target: a compile-time plugin, not a
+		// capability. it contributes no symbol to any artifact, and without this
+		// entry the graph rule below reads `WebUIIslandWire` as depending on a
+		// capability module.
+		"WebUIDesignSystemMacros",
 	]
 
 	/// graph rules, checked before any build:
