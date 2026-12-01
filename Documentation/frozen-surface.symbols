@@ -10,7 +10,7 @@
 # forced it. `Tests/WebUITests/FrozenSurfaceTests.swift` fails when this
 # file and a fresh extraction diverge, naming every added and removed symbol.
 #
-# re-measured 2026-12-01: 6057 symbols across 12 modules.
+# re-measured 2026-12-01: 6060 symbols across 12 modules.
 
 ## WebUISharedCore
 
@@ -541,10 +541,13 @@ DecodableAction
 DecodableAction.init(key:event:)
 DecodableAction.init(parts:)
 Details
+Details.attributes
 Details.content
-Details.init(open:summary:content:)
+Details.init(open:preserveOpen:attributes:summaryAttributes:summary:content:)
 Details.isOpen
+Details.preserveOpen
 Details.summary
+Details.summaryAttributes
 Details.viewNode
 Directionality
 Directionality.init(rawValue:)

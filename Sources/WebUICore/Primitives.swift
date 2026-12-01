@@ -1030,21 +1030,45 @@ public struct LineBreak: View {
     public func render(into buffer: inout HTMLBuffer) { buffer.voidElement("br") }
 }
 
+/// the native `<details>` disclosure, headless.
+///
+/// zero css opinion: the caller owns the root bag (`attributes`) and the
+/// `<summary>`'s bag (`summaryAttributes`), so a design system layers its
+/// classes on top without a second `<details>` implementation.
+///
+/// root emit order is the contract a class-based disclosure depends on:
+/// `attributes` in caller order, then `data-preserve-open` when
+/// `preserveOpen`, then `open`. the order is observable, so it is fixed here
+/// rather than left to a settling pass that appends.
 public struct Details: ArenaBackedView {
     public let isOpen: Bool
+    public let preserveOpen: Bool
+    public let attributes: [ElementAttribute]
+    public let summaryAttributes: [ElementAttribute]
     public let summary: ViewNode
     public let content: ViewNode
     public init(open: Bool = false,
+                preserveOpen: Bool = false,
+                attributes: [ElementAttribute] = [],
+                summaryAttributes: [ElementAttribute] = [],
                 @ElementBuilder summary: () -> ViewNode,
                 @ElementBuilder content: () -> ViewNode) {
-        self.isOpen = open; self.summary = summary(); self.content = content()
+        self.isOpen = open
+        self.preserveOpen = preserveOpen
+        self.attributes = attributes
+        self.summaryAttributes = summaryAttributes
+        self.summary = summary()
+        self.content = content()
     }
     public var viewNode: ViewNode {
-        .element(
+        var root: [ElementAttribute] = attributes
+        if preserveOpen { root.append(.behavior(Disclosure())) }
+        if isOpen { root.append(.flag(.open)) }
+        return .element(
             tag: .details,
-            attributes: isOpen ? [.flag(.open)] : [],
+            attributes: root,
             children: .group([
-                .element(tag: .summary, children: summary),
+                .element(tag: .summary, attributes: summaryAttributes, children: summary),
                 content,
             ])
         )
