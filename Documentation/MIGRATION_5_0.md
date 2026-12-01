@@ -262,12 +262,25 @@ render byte-identically.
 ## what 5.0 LP1 does **not** change yet
 
 these are deliberately still in place at this release; do not migrate around
-them, and do not read this guide as their removal notice. the LP3 entry is the
-exception: it records a slice that landed after this guide was written, and says
-so.
+them, and do not read this guide as their removal notice. LP1's guide was
+written before the rest of the program landed, so the LP2/LP3/LP5 entries below
+were amended in place as each one shipped.
 
-- **LP2** — closure controls and `DecodableAction` are not here. `ControlBinding`
-  records a binding, and nothing mints ids or wires handlers from the arena yet.
+- **LP2** — **landed in 5.0.0.** controls carry render-time closures now.
+  `.onClick(id:perform:)` / `.onClick(id:outcome:)` / `.onChange` / `.onInput` /
+  `.onSubmit` / `.on(_:id:outcome:)` settle one `ControlBinding` on the view's
+  own element, inherit `ViewNode.stableID` when `id:` is omitted, and default to
+  a `.refresh` re-render. `Button` is one non-generic `ArenaBackedView` with a
+  `ViewNode` label (`String` or `@ElementBuilder`), an optional `action:`, and a
+  `routing:` id; `Input`/`TextArea`/`Select`/`Form` take one typed closure each
+  (`onChange:`/`onInput:`/`onChange:`/`onSubmit:`) and are arena-backed, so a
+  tag still carries the one routing pair it always did. `FormValues` moved to
+  `WebUICore` and gained the `FieldID` door plus `EventData.formValues`.
+  `DecodableAction` + `.action(_:)` emit `data-action="<wireID>"` on a
+  descendant, and `.onAction(_:id:on:)` decodes the engine's `actionKey` at the
+  container that owns the handler. the 1.x `EventHandler` overloads and
+  `controlAttributes(...) -> String` are **deprecated in 5.0.0, removed in
+  6.0.0**; `@Wired`/`@WireGroup` likewise.
 - **LP3** — **landed in 5.0.0.** behaviour attributes have a typed
   `ElementAttribute` spelling now: `.behavior(name:value:)`, built by
   `.behavior(_:)` (a `Behavior`) or `.attribute(_:)` (any
@@ -290,12 +303,13 @@ so.
   removed in 6.0.0** — see the note below.
 - **LP6** — capability islands are unchanged.
 
-the deprecation shims likewise remain and keep compiling: `@Wired`,
-`attributeText` (now carrying its marker — deprecated in 5.0.0, removed in
-6.0.0), the `controlAttributes(...) -> String` overloads, the 1.x
-`EventHandler` overloads (`(EventData) async -> [FragmentUpdate]`), and the
-`String` `width`/`height` doors — deprecated in 5.0.0 too, removed in 6.0.0.
-migrating off the rest is a later release's work, not this one.
+the deprecation shims remain and keep compiling, each carrying its marker
+(deprecated in 5.0.0, removed in 6.0.0): `@Wired`/`@WireGroup`,
+`attributeText`, the `controlAttributes(...) -> String` overloads, the 1.x
+`EventHandler` overloads (`(EventData) async -> [FragmentUpdate]`) including
+`.onClick(id:perform:)`, and the `String` `width`/`height` doors. the framework's
+own call sites moved to in-package doors in the same release, so a consumer sees
+the warning and the framework itself does not.
 
 the `String` `width`/`height` doors are deprecated, **not deleted**: every call
 site still compiles and renders the same bytes until 6.0.0. the typed
