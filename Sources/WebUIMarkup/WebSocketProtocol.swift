@@ -7,13 +7,15 @@
 ///   own id makes the append idempotent (a repeat is skipped).
 /// - `.text`: `text` becomes the id's text content — the token-append primitive.
 ///   The target must be a text-only element.
-public enum FragmentOp: String, Sendable, Codable, Equatable, Hashable {
+import WebUISharedCore
+
+public enum FragmentOp: String, Sendable, Equatable, Hashable {
     case replace
     case append
     case text
 }
 
-public struct FragmentUpdate: Sendable, Codable, Equatable, Hashable {
+public struct FragmentUpdate: Sendable, Equatable, Hashable {
     public let id: String
     public let html: String
     /// `false` opts this update out of the client's view-transition animation;
@@ -54,6 +56,13 @@ public struct FragmentUpdate: Sendable, Codable, Equatable, Hashable {
     }
 }
 
+#if !hasFeature(Embedded)
+// host-only: the typed wire pair encodes/decodes on the server; embedded has no
+// reflection, and an island never decodes a fragment.
+extension FragmentOp: Codable {}
+extension FragmentUpdate: Codable {}
+#endif
+
 // MARK: - Incoming Messages (Client → Server)
 public enum WSIncoming: Sendable, Equatable {
     // the inbound frame's `event` is the same type the router hands a handler —
@@ -65,6 +74,7 @@ public enum WSIncoming: Sendable, Equatable {
     case navigate(url: String)
 }
 
+#if !hasFeature(Embedded)
 extension WSIncoming: Decodable {
     private enum CodingKeys: String, CodingKey {
         case type, component, event, data, url, token
@@ -96,6 +106,8 @@ extension WSIncoming: Decodable {
     }
 }
 
+#endif
+
 // MARK: - Outgoing Messages (Server → Client)
 public enum WSOutgoing: Sendable {
     case update(fragments: [FragmentUpdate], seq: Int? = nil)
@@ -107,6 +119,7 @@ public enum WSOutgoing: Sendable {
     case token(String)
 }
 
+#if !hasFeature(Embedded)
 extension WSOutgoing: Encodable {
     private enum CodingKeys: String, CodingKey {
         case type, fragments, seq, url, replace, path, value, code, message, token
@@ -141,6 +154,8 @@ extension WSOutgoing: Encodable {
         }
     }
 }
+
+#endif
 
 // MARK: - Data-free JSON codec
 

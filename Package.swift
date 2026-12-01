@@ -16,6 +16,13 @@ let package = Package(
             name: "WebUICore",
             targets: ["WebUICore"]
         ),
+        // the markup leaf: the flat arena and the same-Swift markup DSL, shared
+        // by the host (through `WebUICore`) and by every island (through
+        // `WebUIIslandWire`). one product so an island author can name it.
+        .library(
+            name: "WebUIMarkup",
+            targets: ["WebUIMarkup"]
+        ),
         .library(
             name: "WebUIDesignSystem",
             targets: ["WebUIDesignSystem"]
@@ -150,9 +157,18 @@ let package = Package(
             ]
         ),
         .target(
+            name: "WebUIMarkup",
+            dependencies: [
+                "WebUISharedCore",
+            ]
+        ),
+        .target(
             name: "WebUICore",
             dependencies: [
                 "WebUISharedCore",
+                // the markup DSL and the flat arena: `@_exported`, so a
+                // `WebUICore` consumer sees `View`/`Div`/`ViewNode` unchanged.
+                "WebUIMarkup",
                 // the typed island contract: host targets need the wire
                 // (protocols + envelope), never the wasi runtime.
                 "WebUIIslandWire",
@@ -190,6 +206,9 @@ let package = Package(
             name: "WebUIIslandWire",
             dependencies: [
                 "WebUISharedCore",
+                // the same markup DSL the host renders with: an island's body
+                // is a `ViewNode`, so the leaf is the wire's one render edge.
+                "WebUIMarkup",
             ]
         ),
         .target(

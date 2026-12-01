@@ -1,4 +1,6 @@
 // MARK: - Horizontal Alignment
+import WebUISharedCore
+
 public enum HorizontalAlignment: Sendable {
     case leading
     case center
@@ -939,17 +941,11 @@ public struct Form: ArenaBackedView {
         // form with no render context has nothing to intercept its submit, so the
         // browser sends a real POST and `WebUIServer` answers 405 with no
         // explanation anywhere. say so once, where the welder can act on it.
-        if let m = emittedMethod, m.lowercased() == "post", RenderContext.current == nil {
-            RenderDiagnostics.warnOnce(
-                "form.post-without-render-context",
-                """
-                a <form method="post"> rendered with no RenderContext: nothing \
-                intercepts its submit, so the browser POSTs and WebUIServer \
-                answers 405. use method: .get, or serve the page through \
-                WebUIServer with an .onSubmit handler (POST support: W3) — see \
-                Documentation/API.md#forms
-                """
-            )
+        //
+        // the leaf cannot see a render pass, so it asks the environment; the
+        // installed hook decides whether a pass is in force and owns the text.
+        if let m = emittedMethod, m.lowercased() == "post" {
+            RenderEnvironment.current?.formWithoutRenderPass()
         }
         // the emitted order is `id`, `class`, `action`, `method`, `enctype`.
         var bag: [ElementAttribute] = []

@@ -11,6 +11,8 @@
 
 /// the roles the framework emits, as an enum. `AriaRole` is exhaustive and
 /// spelled by case, so `role="cReAtIv3"` is unrepresentable in framework code.
+import WebUISharedCore
+
 public enum AriaRole: String, Sendable, CaseIterable {
 	case alert
 	case banner

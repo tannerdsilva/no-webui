@@ -19,6 +19,8 @@
 /// `bottom` sticks while the reader is at the bottom and releases on upward
 /// movement; `off` states that a region must not follow at all, which is
 /// different from saying nothing (the engine's default is per-region policy).
+import WebUISharedCore
+
 public enum ScrollFollowMode: String, Sendable {
 	/// stick while at the bottom, release on upward movement.
 	case bottom

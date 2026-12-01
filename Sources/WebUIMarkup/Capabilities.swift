@@ -19,6 +19,8 @@
 ///
 /// the default is `nil` — "this view makes no stability promise" — so a type
 /// opts in by overriding `stableID` rather than by satisfying a requirement.
+import WebUISharedCore
+
 public protocol Identified: View {
     /// the id this view keeps across renders, or `nil` when it keeps none.
     var stableID: String? { get }

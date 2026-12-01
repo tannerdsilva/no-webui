@@ -1,4 +1,6 @@
 // MARK: - VStack
+import WebUISharedCore
+
 public struct VStack: ArenaBackedView {
     public let alignment: HorizontalAlignment
     public let spacing: Int

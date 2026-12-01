@@ -56,7 +56,7 @@ struct ModifierContractPinTests {
 	@Test("the ViewModifier protocol requires decorate and nothing else")
 	func protocolRequiresOnlyDecorate() throws {
 		let files = try Self.sources()
-		let file = try #require(files.first { $0.path == "Sources/WebUICore/View.swift" })
+		let file = try #require(files.first { $0.path == "Sources/WebUIMarkup/View.swift" })
 		let body = try #require(Self.protocolBody(named: "ViewModifier", in: file.text))
 		#expect(body.contains("func decorate<C: View>(_ content: C, into buffer: inout HTMLBuffer)"))
 		#expect(!body.contains("func apply("))

@@ -37,12 +37,6 @@ public enum TextAlignment: String, Sendable {
 
 // MARK: - Box Model Sides
 
-/// one side of the box model.
-///
-/// top-level, not nested in `View`: these are value arguments, so a call site
-/// spells `margin(.top, .three)` and never `View.Edge.top`.
-public enum Edge: Sendable, Hashable, CaseIterable { case top, right, bottom, left }
-
 /// one axis of the box model.
 ///
 /// not named `Axis`: `WebUIDesignSystemCore` already declares a public `Axis`
@@ -53,18 +47,6 @@ public enum Edge: Sendable, Hashable, CaseIterable { case top, right, bottom, le
 /// same concept is the defect this vocabulary is meant to remove, so the
 /// framework's box-model axis carries its own name.
 public enum SpacingAxis: Sendable, Hashable, CaseIterable { case horizontal, vertical }
-
-extension Edge {
-    /// the css property suffix for this side: `margin-top`, `padding-left`.
-    var cssName: String {
-        switch self {
-        case .top:    return "top"
-        case .right:  return "right"
-        case .bottom: return "bottom"
-        case .left:   return "left"
-        }
-    }
-}
 
 // MARK: - View Modifier Methods
 
@@ -507,10 +489,6 @@ extension View {
 // 6.0.0); in-package code calls `onFragments` instead. the `StateBinding`
 // sugars below keep their own door and are not deprecated.
 
-/// the body an interactive control runs when it fires: nothing in, the page
-/// re-renders out.
-public typealias RefreshAction = @Sendable () async throws -> Void
-
 extension View {
     /// the id a binding routes under: the caller's, else the one the markup
     /// already ships, else `nil` for the render pass to mint.
@@ -616,77 +594,6 @@ extension View {
 }
 
 // MARK: - Class Names
-
-/// one class token a stylesheet declares. conformance IS the declaration: an
-/// app names its own vocabulary once, and the element layer accepts only that.
-///
-/// the framework cannot ship the words — a measured 539 of the 562 class tokens
-/// one consumer spells are declared by the consumer's own sheet, and none is
-/// declared only by the framework's. what the framework can ship is the contract
-/// and the ergonomics: this protocol, and the `ClassName` initializers below.
-///
-/// `RawRepresentable` conformance is enough; a `String` raw value becomes the
-/// token with no extra code.
-public protocol CSSClass: Sendable, Hashable {
-    var token: String { get }
-}
-
-extension CSSClass where Self: RawRepresentable, Self.RawValue == String {
-    public var token: String { rawValue }
-}
-
-/// a class name, as distinct from any other string that can appear in a view
-/// expression.
-///
-/// `.class(_:)` and its siblings merge into the content's own classes (2.0).
-/// this type exists so a call site says what it means — an id, a label and an
-/// event handler are different things from a class, and only one of the four
-/// merges.
-public struct ClassName: Sendable, ExpressibleByStringLiteral, Hashable {
-    public let value: String
-    public init(_ value: String) { self.value = value }
-    public init(stringLiteral value: String) { self.value = value }
-
-    /// the declared form: a token from a vocabulary the app owns.
-    public init(_ css: some CSSClass) { self.value = css.token }
-
-    /// several declared tokens, in order — the engine a variadic class
-    /// initializer on an element needs.
-    public init(_ css: [any CSSClass]) {
-        self.value = css.map(\.token).joined(separator: " ")
-    }
-
-    /// several optional tokens, in order — a skipped slot contributes nothing.
-    ///
-    /// this is the conditional class list's door: `ClassName("row", .when(active, "active"))`.
-    /// a fully skipped list is the empty token, and ``View/classes(_:)`` renders
-    /// no `class` attribute at all for it.
-    public init(_ tokens: ClassName?...) {
-        self.value = tokens.compactMap { $0?.value }.joined(separator: " ")
-    }
-
-    /// one token, only when `condition` holds — the conditional slot inside
-    /// `ClassName(_:)` or ``View/classes(_:)``.
-    public static func when(_ condition: Bool, _ token: ClassName) -> ClassName? {
-        condition ? token : nil
-    }
-
-    /// the declared form of ``when(_:_:)-(Bool,ClassName)``: a token from a
-    /// vocabulary the app owns, skipped when the condition does not hold.
-    public static func when(_ condition: Bool, _ css: some CSSClass) -> ClassName? {
-        condition ? ClassName(css) : nil
-    }
-}
-
-extension ClassName {
-    /// the declared form as a value a call site can pass where a `ClassName`
-    /// is expected, e.g. `Div(...).addClass(.init(ArcClass.setRow))`.
-    ///
-    /// the literal and `String` initializers above stay for the migration
-    /// window; they are what a deprecation pass removes, and until then this
-    /// type is a carrier, not a guarantee.
-    public static func declared(_ css: some CSSClass) -> ClassName { ClassName(css) }
-}
 
 extension View {
     /// add class names to the content's own, keeping both.

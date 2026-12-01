@@ -1,4 +1,3 @@
-import Logging
 import WebUISharedCore
 
 // the element layer.
@@ -21,7 +20,8 @@ import WebUISharedCore
 // the arena node, not wired at construction: the render walk resolves it
 // against the pass in force — minting an unnamed id, registering the handler,
 // and folding the routing pair into the same open tag the attribute bag
-// produces (`wireControls` owns those rules for all three doors).
+// produces (the installed render environment owns those rules for all three
+// doors; `wireControls` is the leaf side of that door).
 //
 // the children are one flat `ViewNode`, not a `Content: View` parameter: the
 // element is arena-backed, so a container frames its block without a generic
@@ -105,82 +105,46 @@ public struct VoidElement: ArenaBackedView {
 
 // MARK: - control wiring
 
-/// one control binding resolved to the id it routes under at render time.
-package struct WiredControl {
-	/// the component id the routing pair names.
-	package let id: ComponentID
-	/// the event the routing pair listens for.
-	package let event: HTMLEvent
-
-	/// the pair as typed entries, folded in as `incoming` so the control's id
-	/// replaces a caller-supplied duplicate instead of doubling it.
-	package var elementAttributes: [ElementAttribute] {
-		[
-			.custom(name: "data-component-id", value: id.value),
-			.custom(name: "data-event", value: event.rawValue),
-		]
-	}
-
-	/// the pair as parsed attributes — the arena's fold input.
-	package var parsedAttributes: [ParsedAttr] { elementAttributes.flatMap { $0.parsed() } }
-
-	/// the pair as one attribute string, escaped, with no leading space:
-	/// `addAttribute` owns the separator it joins with.
-	package var attributeText: String {
-		"data-component-id=\"\(htmlEscape(id.value))\" data-event=\"\(htmlEscape(event.rawValue))\""
-	}
+/// the routing pair one resolved control contributes, as typed attributes.
+///
+/// the one spelling of the pair: the host's wiring closure builds it, the walk
+/// folds it in as `incoming` (so a control's id replaces a caller-supplied
+/// duplicate instead of doubling it), and the raw-render arm serializes it.
+package func routingAttributes(id: ComponentID, event: HTMLEvent) -> [ElementAttribute] {
+	[
+		.custom(name: "data-component-id", value: id.value),
+		.custom(name: "data-event", value: event.rawValue),
+	]
 }
 
-/// the one logger for a binding that cannot route.
-private let controlLogger = Logger(label: "webui.control")
+/// the pair as one attribute string, escaped, with no leading space:
+/// `addAttribute` owns the separator it joins with.
+package func routingAttributeText(_ attributes: [ElementAttribute]) -> String {
+	attributes
+		.compactMap { $0.parsed().first }
+		.map { String(serializeAttr($0).dropFirst()) }
+		.joined(separator: " ")
+}
 
-/// resolve `controls` against the render pass in force.
+/// resolve `controls` against the render environment in force.
 ///
-/// an explicit id is a property of the control: its pair ships on every
-/// render, inside a pass or not, because the page-build registration persists
-/// in the router — the same contract `controlAttributes(id:event:outcome:)`
-/// keeps, and what lets a fragment re-rendered from inside a handler keep
-/// routing to the handler it was built with.
+/// the leaf owns the question — "what does this binding contribute here?" — and
+/// the host owns the answer, because only it knows what a render pass is:
+/// ``RenderEnvironment/controlAttributes`` mints ids and registers handlers when
+/// a pass is in force, and ships an explicit id's pair on every render.
 ///
-/// an unnamed binding has no id of its own. inside a pass it mints one through
-/// the router; outside one there is nothing to name it and nothing to register
-/// it, so it contributes no attributes and logs one warning naming the element
-/// — never a crash, and never an id the router does not know.
-///
-/// `element` is the tag the warning names; the raw-render arm passes the shape
-/// it wraps, since it has no tag of its own.
-package func wireControls(_ controls: [ControlBinding], on element: String) -> [WiredControl] {
+/// with nothing installed (an island, or a static renderer that never made a
+/// router) the explicit ids still ship: a named routing pair is pure data, and a
+/// page rendered outside a pass must keep the ids its author named — that is
+/// what lets a fragment re-render from inside a handler keep routing. an unnamed
+/// binding contributes nothing and reports nothing, because there is no pass to
+/// mint it and no logger in this leaf to say so.
+package func wireControls(_ controls: [ControlBinding], on element: String) -> [ElementAttribute] {
 	guard !controls.isEmpty else { return [] }
-	// a tag can carry one routing pair, so a second binding on it registers a
-	// handler the client can never reach. name the element once rather than
-	// letting a modifier plus a control's own closure fail silently.
-	if controls.count > 1 {
-		RenderDiagnostics.warnOnce(
-			"multiple-controls-on-\(element)",
-			"\(element) carries \(controls.count) control bindings; a tag has one data-component-id/data-event pair, so only the first routes. attach the second to a nested element."
-		)
+	if let environment = RenderEnvironment.current {
+		return environment.controlAttributes(controls, element)
 	}
-	var pass = RenderContext.current
-	var wired: [WiredControl] = []
-	wired.reserveCapacity(controls.count)
-	for binding in controls {
-		let id: ComponentID
-		if let explicit = binding.id {
-			id = explicit
-		} else if var minting = pass {
-			id = minting.nextComponentID()
-			pass = minting
-		} else {
-			controlLogger.warning(
-				"\(element) carries a ControlBinding with no id outside a RenderContext, so it cannot route. give the binding an id, or render inside RenderContext.$current.withValue(...)."
-			)
-			continue
-		}
-		if var registering = pass {
-			registering.register(outcome: binding.handler, for: id)
-			pass = registering
-		}
-		wired.append(WiredControl(id: id, event: binding.event))
+	return controls.flatMap { binding in
+		binding.id.map { routingAttributes(id: $0, event: binding.event) } ?? []
 	}
-	return wired
 }

@@ -50,3 +50,13 @@ public struct ControlBinding: Sendable {
 		}
 	}
 }
+
+// MARK: - the inline action
+
+/// the body an interactive control runs when it fires: nothing in, the page
+/// re-renders out.
+///
+/// it lives beside ``ControlBinding`` because that is the shape it settles
+/// into — ``ControlBinding/init(id:event:perform:)`` wraps it in the `.refresh`
+/// outcome — and it is a closure type, not a router type, so the leaf holds it.
+public typealias RefreshAction = @Sendable () async throws -> Void

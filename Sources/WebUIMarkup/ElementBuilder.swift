@@ -23,6 +23,8 @@
 /// every block in the framework and the design system takes it — a component
 /// parameter, `ForEach`'s body, a page's body. the attribute lives on the
 /// parameter, so a call site never names the builder.
+import WebUISharedCore
+
 @resultBuilder
 public enum ElementBuilder {
 	/// several expressions, as one node — in source order.
@@ -46,14 +48,20 @@ public enum ElementBuilder {
 		.group(views.map { $0.viewNode })
 	}
 
+	#if !hasFeature(Embedded)
 	/// an array the caller already erased, in order.
 	///
 	/// erasure is the caller's choice, made by holding an `[any View]`; the
 	/// block repeats it rather than pretending otherwise, and the parts are
 	/// nodes like every other expression's.
+	///
+	/// host-only: `viewNode` is a default protocol method, and embedded Swift
+	/// cannot specialize one through an existential. an island block names
+	/// concrete views (or nodes), so the erasing door has no caller there.
 	public static func buildExpression(_ views: [any View]) -> ViewNode {
 		.group(views.map { $0.viewNode })
 	}
+	#endif
 
 	/// `if` with no `else`: the node, or nothing.
 	public static func buildOptional(_ node: ViewNode?) -> ViewNode { node ?? .empty }

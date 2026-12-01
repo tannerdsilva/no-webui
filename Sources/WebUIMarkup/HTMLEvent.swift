@@ -9,6 +9,8 @@
 // concrete-modifier file it shipped in — that file's headline type is gone.
 
 // MARK: - HTML Event Type
+import WebUISharedCore
+
 public enum HTMLEvent: Sendable, Hashable {
     case click, submit, input, change
     case mouseover, mouseout, mousedown, mouseup
@@ -119,6 +121,7 @@ extension HTMLEvent: ExpressibleByStringLiteral {
     }
 }
 
+#if !hasFeature(Embedded)
 extension HTMLEvent: Codable {
     /// the wire carries `"click"`, never `{"custom":"…"}` — the synthesized
     /// enum encoding would have produced an object and broken every client.
@@ -131,3 +134,4 @@ extension HTMLEvent: Codable {
         try container.encode(rawValue)
     }
 }
+#endif

@@ -572,7 +572,7 @@ public struct ViewNode: ArenaBackedView, Identified {
 					// replaces a caller-supplied duplicate rather than doubling it.
 					let folded = mergeAttributes(
 						base: attrs.flatMap { $0.parsed() },
-						incoming: wireControls(controls, on: tag.rawValue).flatMap(\.parsedAttributes)
+						incoming: wireControls(controls, on: tag.rawValue).flatMap { $0.parsed() }
 					)
 					let attributeText = folded.map(serializeAttr).joined()
 					if isVoid {
@@ -671,7 +671,7 @@ public struct ViewNode: ArenaBackedView, Identified {
 		}
 		render(&buffer)
 		for wire in wireControls(controls, on: "a raw-render node").reversed() {
-			buffer.addAttribute(wire.attributeText)
+			buffer.addAttribute(routingAttributeText([wire]))
 		}
 		buffer.settlePendingAttributes(from: mark)
 	}

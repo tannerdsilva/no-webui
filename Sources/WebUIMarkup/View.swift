@@ -3,6 +3,8 @@
 ///
 /// the requirement is inherited from ``BufferRendering``: a view writes bytes,
 /// and a caller that wants the finished markup asks for ``BufferRendering/markup``.
+import WebUISharedCore
+
 public protocol View: BufferRendering, Sendable {}
 
 // MARK: - Flat bridge
@@ -18,8 +20,16 @@ extension View {
 	/// this is the door `ElementBuilder` takes for every expression, which is
 	/// why a builder block's product is always `ViewNode`.
 	public var viewNode: ViewNode {
+		#if hasFeature(Embedded)
+		// embedded has no dynamic casting, so the fast path is unavailable: a
+		// conformer that wants the flat path implements `viewNode` itself (every
+		// `ArenaBackedView` does, since the protocol requires it). the bridge is
+		// still one node, never one per level.
+		return ViewNode.rawRender { buffer in self.render(into: &buffer) }
+		#else
 		if let backed = self as? any ArenaBackedView { return backed.viewNode }
 		return ViewNode.rawRender { buffer in self.render(into: &buffer) }
+		#endif
 	}
 }
 
@@ -32,7 +42,7 @@ extension View {
 	/// `rawRender` node, so chaining render-time modifiers costs one node per
 	/// modifier rather than one wrapper type per modifier, and the decoration
 	/// runs in exactly the order the string path ran it.
-	func decorating<M: ViewModifier>(with modifier: M) -> ViewNode {
+	package func decorating<M: ViewModifier>(with modifier: M) -> ViewNode {
 		ViewNode.rawRender { buffer in modifier.decorate(self, into: &buffer) }
 	}
 }

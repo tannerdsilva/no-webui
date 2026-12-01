@@ -11,6 +11,8 @@
 /// hand-rolled the same three lines instead (`String(decoding: buffer.bytes…)`).
 /// a restriction three lines bypass is friction, not a boundary — this is the
 /// door the framework owns.
+import WebUISharedCore
+
 public protocol BufferRendering: Sendable {
 	// no `package` on the requirement: a protocol's members inherit its access
 	// level, and the modifier is rejected inside a declaration body.

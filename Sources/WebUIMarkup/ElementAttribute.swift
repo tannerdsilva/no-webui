@@ -20,6 +20,8 @@
 // at its own door before handing the value over.
 
 /// a table cell's scope, as a closed vocabulary.
+import WebUISharedCore
+
 public enum TableScope: String, Sendable, Hashable {
 	case col, row, colgroup, rowgroup
 }

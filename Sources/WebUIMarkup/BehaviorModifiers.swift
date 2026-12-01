@@ -12,6 +12,8 @@
 // `scrollFollow` takes the mode instead, because `.off` is a state a region must
 // be able to state — skipping it would silently keep a previous policy.
 
+import WebUISharedCore
+
 extension View {
 	// MARK: - dismiss
 

@@ -11,6 +11,8 @@
 // `template`, `slot`) stay out: they need `TrustedMarkup`. `svg` stays out by
 // decision (D1) — it is a different namespace with its own rules.
 
+import WebUISharedCore
+
 public struct Tag: RawRepresentable, Sendable, Hashable, ExpressibleByStringLiteral, CustomStringConvertible {
 	public let rawValue: String
 

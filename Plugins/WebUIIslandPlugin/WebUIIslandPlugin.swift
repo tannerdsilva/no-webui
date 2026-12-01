@@ -233,7 +233,7 @@ struct WebUIIslandPlugin: CommandPlugin {
 
 	/// the shared layer every island links. nothing here may depend on a capability.
 	private static let sharedModules: Set<String> = [
-		"WebUISharedCore", "WebUIIslandWire", "WebUIIslandWireRAW", "WebUIIslandRuntime",
+		"WebUISharedCore", "WebUIMarkup", "WebUIIslandWire", "WebUIIslandWireRAW", "WebUIIslandRuntime",
 	]
 
 	/// graph rules, checked before any build:

@@ -24,6 +24,8 @@
 /// `ViewNode.adding`, which hands the merge the same text — but a caller that
 /// already holds attribute text (a component assembled from strings) still
 /// needs the buffered door, and this is it. empty text is a no-op.
+import WebUISharedCore
+
 public struct AttributeContribution: ViewModifier {
 	public let text: String
 
@@ -380,7 +382,7 @@ public enum ClassNameAudit {
 	/// but not declared renders nothing, a class declared but unused is dead
 	/// weight. collapsing them would hide one behind the other.
 	public static func unused(declared: Set<String>, used: [ClassName]) -> [String] {
-		declared.subtracting(used.map(\.value)).sorted()
+		declared.subtracting(used.map { $0.value }).sorted()
 	}
 }
 

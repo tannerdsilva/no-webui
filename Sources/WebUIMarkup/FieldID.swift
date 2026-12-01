@@ -19,6 +19,8 @@
 /// `ExpressibleByStringLiteral` is deliberate: `Input(field: "cat-name-input")`
 /// reads the same as the string spelling it replaces, so adoption is a
 /// one-token edit per field rather than a rewrite.
+import WebUISharedCore
+
 public struct FieldID: Sendable, Hashable, ExpressibleByStringLiteral, CustomStringConvertible {
 	/// the string that reaches the wire — used for `id=`, `name=`, and the
 	/// stored-value key alike.

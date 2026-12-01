@@ -90,8 +90,8 @@ public struct FormValues: Sendable {
 
 	/// a number as the text a form field would carry. integral values print
 	/// without a fractional part — the same shape `JSONValue.serialize` emits —
-	/// and everything else uses the stdlib's `Double.description`, so this file
-	/// needs no Foundation.
+	/// and everything else uses the stdlib's `Double.description`, so the type
+	/// reaches for no platform string library.
 	private static func decimalText(_ value: Double) -> String {
 		guard value.isFinite else { return "" }
 		let rounded = value.rounded()

@@ -13,6 +13,8 @@
 /// the alphabet is what makes the two forms unambiguous: `@` and `.` are
 /// outside `[a-z0-9-]`, and ``ActionKey/separator`` is `~`, so a segment's
 /// first character decides its kind with no extra flag on the wire.
+import WebUISharedCore
+
 public struct ActionPart: Sendable, Hashable, CustomStringConvertible {
 	/// the sentinel an empty value writes. `.` is outside the literal alphabet
 	/// and outside the escaped one, so it reads back as `""` and cannot collide.

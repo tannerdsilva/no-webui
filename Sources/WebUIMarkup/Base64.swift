@@ -1,10 +1,12 @@
 // MARK: - Base64
 
 /// pure-swift base64 (rfc 4648) and base64url (rfc 4648 §5) over `[UInt8]` —
-/// the data-free replacement for Foundation's `Data`-backed base64. encode
+/// the data-free replacement for the platform's `Data`-backed base64. encode
 /// emits the exact byte patterns `Data.base64EncodedString()` would (standard
 /// alphabet + `=` padding); decode tolerates missing padding and validates the
 /// alphabet, rejecting stray or non-ascii bytes.
+import WebUISharedCore
+
 public enum Base64 {
     private static let alphabet: [UInt8] = Array("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/".utf8)
     private static let urlAlphabet: [UInt8] = Array("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_".utf8)

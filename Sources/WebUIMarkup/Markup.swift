@@ -7,6 +7,8 @@
 // responsibility for unescaped bytes one grep away.
 
 /// a view whose content is emitted verbatim, with no escaping.
+import WebUISharedCore
+
 public struct Raw: View {
     /// the trusted payload.
     public let markup: UnsafeMarkup

@@ -11,6 +11,8 @@
 ///
 /// every case renders through ``cssText`` and nothing else, so the modifier
 /// family has one emitter and a new case cannot drift the served bytes.
+import WebUISharedCore
+
 public enum CSSLength: Sendable, Hashable {
 	/// `0` — the one length that needs no unit.
 	case zero
