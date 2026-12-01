@@ -647,11 +647,12 @@ func renderBehaviourPage(
 	// engine-written state, never the bytes, so the region carries no handlers
 	// and no state.
 	//
-	// the section is `hidden` on purpose. `Menu` and the always-open `Popover`
-	// both carry `data-dismiss`, and `designer/behaviour-probe.mjs` counts every
-	// ON-SCREEN `[data-dismiss]` as a dismiss layer — a visible one would join
-	// that page's layer census and its LIFO stack for a layer the fixture never
-	// opens. `hidden` is an html attribute, not a css opinion (the same line
+	// the section is `hidden` on purpose. this region renders its `Menu` and
+	// `Popover` OPEN, and an open layer carries `data-dismiss` by design —
+	// `designer/behaviour-probe.mjs` counts every ON-SCREEN `[data-dismiss]` as
+	// a dismiss layer, so a visible one would join that page's layer census and
+	// its LIFO stack for a layer the fixture never opens. `hidden` is an html
+	// attribute, not a css opinion (the same line
 	// `UploadZone` draws for its own file input), and the bind pass still runs:
 	// roving still stamps one tab stop, every aria attribute is present, and
 	// `data-focus-into` still names a live element.

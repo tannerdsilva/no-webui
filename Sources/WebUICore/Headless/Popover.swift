@@ -17,8 +17,10 @@
 // defaulted to the empty string.
 //
 // the emit order is fixed because a class-based panel reads it: `class`, `id`,
-// `data-open`, `data-focus-return`, then the dismiss marker every root carries
-// whether or not it is open.
+// `data-open`, `data-focus-return`, then the dismiss marker — which only an
+// OPEN layer carries. a closed root that carried `data-dismiss` would register
+// as a dismiss surface, close on any click inside it, and answer an ancestor
+// layer's dismiss instead of its own.
 
 public struct Popover: ArenaBackedView {
 	private let id: String?
@@ -47,7 +49,8 @@ public struct Popover: ArenaBackedView {
 		if let id { attributes.append(.id(id)) }
 		if let openSerial { attributes.append(.data(name: "open", value: String(openSerial))) }
 		if let focusReturn { attributes.append(.behavior(FocusReturn(id: focusReturn))) }
-		attributes.append(.behavior(DismissStack()))
+		// only an open layer is dismissible — see the emit-order note above.
+		if openSerial != nil { attributes.append(.behavior(DismissStack())) }
 
 		return .element(tag: .div, attributes: attributes, children: content)
 	}

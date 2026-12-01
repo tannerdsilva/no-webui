@@ -40,12 +40,12 @@ struct HeadlessOverlayTests {
 
 	// MARK: - popover bytes
 
-	@Test("a closed popover is the dismiss marker and its children")
+	@Test("a closed popover is its children and nothing else")
 	func popoverClosed() {
 		let html = Popover(openSerial: nil) { Text("body") }.markup.html
 		#expect(
-			html == "<div data-dismiss>body</div>",
-			"the closed bytes moved: \(html)"
+			html == "<div>body</div>",
+			"a closed layer emitted a marker: \(html)"
 		)
 	}
 
@@ -71,11 +71,11 @@ struct HeadlessOverlayTests {
 
 	// MARK: - menu bytes
 
-	@Test("a bare menu is the role, the roving marker and the dismiss marker")
+	@Test("a bare menu is the role and the roving marker")
 	func menuBare() {
 		let html = Menu { Text("body") }.markup.html
 		#expect(
-			html == "<div role=\"menu\" data-roving data-dismiss>body</div>",
+			html == "<div role=\"menu\" data-roving>body</div>",
 			"the bare bytes moved: \(html)"
 		)
 	}
@@ -93,9 +93,25 @@ struct HeadlessOverlayTests {
 	func menuWithoutRoving() {
 		let html = Menu(roving: false) { Text("body") }.markup.html
 		#expect(
-			html == "<div role=\"menu\" data-dismiss>body</div>",
+			html == "<div role=\"menu\">body</div>",
 			"the non-roving bytes moved: \(html)"
 		)
+	}
+
+	// the dismiss marker belongs to an OPEN layer, not to the root: a closed
+	// popover/menu must not register as a dismiss surface, must not close on a
+	// click inside itself, and must not answer an ancestor layer's dismiss.
+
+	@Test("only an open layer carries the dismiss marker")
+	func dismissIsOpenState() {
+		let closedPopover = Popover(openSerial: nil) { Text("body") }.markup.html
+		let openPopover = Popover(openSerial: 1) { Text("body") }.markup.html
+		let closedMenu = Menu { Text("body") }.markup.html
+		let openMenu = Menu(openSerial: 1) { Text("body") }.markup.html
+		#expect(!closedPopover.contains("data-dismiss"), "a closed popover is a dismiss surface: \(closedPopover)")
+		#expect(openPopover.contains("data-dismiss"), "an open popover is not dismissible: \(openPopover)")
+		#expect(!closedMenu.contains("data-dismiss"), "a closed menu is a dismiss surface: \(closedMenu)")
+		#expect(openMenu.contains("data-dismiss"), "an open menu is not dismissible: \(openMenu)")
 	}
 
 	// MARK: - zero css opinion
