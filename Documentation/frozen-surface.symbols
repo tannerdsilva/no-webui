@@ -10,7 +10,7 @@
 # forced it. `Tests/WebUITests/FrozenSurfaceTests.swift` fails when this
 # file and a fresh extraction diverge, naming every added and removed symbol.
 #
-# re-measured 2026-12-01: 6069 symbols across 12 modules.
+# re-measured 2026-12-01: 6072 symbols across 12 modules.
 
 ## WebUISharedCore
 
@@ -2253,6 +2253,9 @@ SubmitOnEnterMode.init(rawValue:)
 SubmitOnEnterMode.legacy
 SubmitOnEnterMode.meta
 SubmitOnEnterMode.plain
+Switch
+Switch.init(id:isOn:value:ariaLabel:disabled:labelClass:trackClass:knobClass:onChange:)
+Switch.viewNode
 Table
 Table.class
 Table.headers
