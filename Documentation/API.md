@@ -348,8 +348,8 @@ tree with no generic argument.
 
 - **`Details`** — `Details(open: Bool = false, preserveOpen: Bool = false, attributes: [ElementAttribute] = [], summaryAttributes: [ElementAttribute] = [], summary: @ElementBuilder () -> ViewNode, content: @ElementBuilder () -> ViewNode)`. a native `<details>`/`<summary>`; `attributes` is the caller-ordered root bag (class, id, …) and `summaryAttributes` the summary's. `preserveOpen: true` emits `data-preserve-open`, the marker the engine uses to restore the reader's open state across a patch (meaningful only with an id).
 - **`Dialog`** — `Dialog(id: String = "modal-overlay", titleID: String, overlayClass: ClassName? = nil, cardClass: ClassName? = nil, initialFocusID: String? = nil, content: …)`. an overlay `div` holding a card that carries `role="dialog"`, `aria-modal="true"` and `aria-labelledby="<titleID>"`; `initialFocusID` adds `data-focus-into`, the engine's focus marker. the caller renders its own title (with that id) inside `content`.
-- **`Popover`** — `Popover(id: String? = nil, class: ClassName? = nil, openSerial: Int?, focusReturn: String? = nil, content: …)`. a dismissible layer root. `openSerial` is `nil` when closed and a serial when open, emitted as `data-open="<serial>"`; a changed serial re-fires the engine's open pass. `focusReturn` adds `data-focus-return`. every root carries `data-dismiss`.
-- **`Menu`** — `Menu(id: String? = nil, class: ClassName? = nil, openSerial: Int? = nil, roving: Bool = true, content: …)`. the container a menu's items live in: `role="menu"`, `data-dismiss`, and — unless `roving: false` — `data-roving`, which leaves one tab stop for the whole group. it emits `data-open="<serial>"` when a serial is passed.
+- **`Popover`** — `Popover(id: String? = nil, class: ClassName? = nil, openSerial: Int?, focusReturn: String? = nil, content: …)`. a dismissible layer root. `openSerial` is `nil` when closed and a serial when open, emitted as `data-open="<serial>"`; a changed serial re-fires the engine's open pass. `focusReturn` adds `data-focus-return`. only an **open** root carries `data-dismiss` — a closed layer is not a dismiss surface and must not answer an ancestor's dismiss.
+- **`Menu`** — `Menu(id: String? = nil, class: ClassName? = nil, openSerial: Int? = nil, roving: Bool = true, content: …)`. the container a menu's items live in: `role="menu"` and — unless `roving: false` — `data-roving`, which leaves one tab stop for the whole group. it emits `data-open="<serial>"` when a serial is passed, and `data-dismiss` only while open.
 - **`Switch`** — `Switch(id: String? = nil, isOn: Bool, value: String? = nil, ariaLabel: String? = nil, disabled: Bool = false, labelClass: ClassName? = nil, trackClass: ClassName? = nil, knobClass: ClassName? = nil, onChange: (@Sendable (Bool) async throws -> Void)? = nil)`. a `<label>` wrapping `<input type="checkbox">` plus a track/knob pair. the input always carries `data-no-restore` (a patch must not put the reader's pre-patch state back over the state the round trip just delivered), and `onChange` receives the event's `checked` as a `Bool`, never the control's `value` string.
 - **`DrawerToggleButton`** — `DrawerToggleButton(_ label: String, id: String? = nil, target: String, ariaLabel: String, expanded: Bool = false, class: ClassName? = nil)`. the control that opens a drawer: `type="button"`, `data-drawer-toggle="<target>"`, `aria-expanded`, `aria-label`. `aria-expanded="false"` is spelled, never omitted.
 - **`DrawerScrim`** — `DrawerScrim(id: String? = nil, target: String, class: ClassName? = nil)`. the backdrop that closes the same drawer: the same `data-drawer-toggle="<target>"` plus `aria-hidden="true"`, so a close returns focus to the control that opened it.
@@ -978,6 +978,13 @@ one-call serving of a no-webui page: http page routes, the framework asset
 routes (stylesheet, engine, shell) with cache headers, host assets, `/ws`
 upgrade, typed `Router` dispatch, ping/pong, read-idle reaping, and an
 admission cap — replaces the NIO boilerplate reference hosts used to copy.
+
+request bodies are bounded and typed: `BodyReader` enforces `maxBodyBytes` and
+`maxMultipartParts`, `MultipartForm` carries the decoded text fields plus its
+file parts, and `MultipartPart` is one part — the field it was uploaded under,
+the client filename, the content type and the exact bytes. (`MultipartPart` was
+named `UploadedFile` before 5.0; the name now belongs to
+`WebUICore.UploadedFile`, the upload *receipt* an `UploadZone` reports.)
 
 ```swift
 let router = Router {
