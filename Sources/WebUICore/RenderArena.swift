@@ -363,6 +363,48 @@ public struct ViewNode: ArenaBackedView, Identified {
 		return ViewNode(chunk: ArenaChunk(ChunkPayload(nodes: nodes, rootFirst: roots[0], rootLast: lasts[lasts.count - 1])))
 	}
 
+	/// a node for a recursive domain value, built without recursing.
+	///
+	/// `children` is asked once per value, when that value's frame is pushed;
+	/// `wrap` is called once per value, after its children's frames have
+	/// finished, and receives them in `children` order. the walk keeps one frame
+	/// per open level on the heap — the value, its children, the next child to
+	/// descend into, and the nodes built so far — so the call stack stays O(1)
+	/// and a domain 50,000 links deep builds wherever a 50,000-deep render does.
+	///
+	/// the closures are synchronous and non-escaping, and `T` carries no
+	/// concurrency requirement: the caller supplies the domain, `tree` only
+	/// sequences it.
+	public static func tree<T>(
+		root: T,
+		children: (T) -> [T],
+		wrap: (T, [ViewNode]) -> ViewNode
+	) -> ViewNode {
+		var stack: [(value: T, childValues: [T], nextChild: Int, built: [ViewNode])] = []
+		stack.append((value: root, childValues: children(root), nextChild: 0, built: []))
+		var rootNode = ViewNode.empty
+		while !stack.isEmpty {
+			let top = stack.count - 1
+			let nextChild = stack[top].nextChild
+			if nextChild < stack[top].childValues.count {
+				// descend: the parent frame stays open, the child starts its own
+				let value = stack[top].childValues[nextChild]
+				stack[top].nextChild = nextChild + 1
+				stack.append((value: value, childValues: children(value), nextChild: 0, built: []))
+			} else {
+				// finish: every child is built, so the parent is ready to wrap
+				let frame = stack.removeLast()
+				let node = wrap(frame.value, frame.built)
+				if stack.isEmpty {
+					rootNode = node
+				} else {
+					stack[stack.count - 1].built.append(node)
+				}
+			}
+		}
+		return rootNode
+	}
+
 	/// a one-node chunk, rooted at node zero.
 	private static func node(_ node: ArenaNode) -> ViewNode {
 		ViewNode(chunk: ArenaChunk(ChunkPayload(nodes: [node], rootFirst: 0, rootLast: 0)))

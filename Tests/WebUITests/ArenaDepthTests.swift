@@ -111,9 +111,107 @@ struct ArenaDepthTests {
 		let size = MemoryLayout<ViewNode>.size
 		#expect(size == 24)
 	}
+
+	// MARK: domain trees
+
+	// A7: `ViewNode.tree` builds a recursive domain value without recursing. the
+	// 50,000-deep chain is A1's depth story with the caller's domain values as
+	// frames, so a builder that recursed would overflow exactly where a recursive
+	// renderer would — and the release stays on the detached task, so the arena's
+	// own iterative teardown is what frees it.
+
+	@Test("a 50,000-deep domain tree builds, renders and tears down on one detached task")
+	func domainTreeFiftyThousandDeep() async {
+		let depth = 50_000
+		let measured = await Task.detached(priority: .userInitiated) { () -> (html: String, bytes: Int) in
+			var node = ViewNode.tree(
+				root: depth,
+				children: { $0 > 0 ? [$0 - 1] : [] },
+				wrap: { value, kids in
+					Element(.div) {
+						Text("\(value)")
+						kids
+					}.viewNode
+				}
+			)
+			var buffer = HTMLBuffer(capacity: 1 << 20)
+			node.render(into: &buffer)
+			let html = String(decoding: buffer.bytes, as: UTF8.self)
+			let bytes = buffer.byteCount
+			// release the tree here, on the task that built it
+			node = .empty
+			return (html, bytes)
+		}.value
+
+		#expect(occurrences(of: "<div", in: measured.html) == depth + 1)
+		#expect(measured.html.contains(">0<"))
+		#expect(measured.bytes > 2 * depth)
+		#expect(measured.html.hasPrefix("<div>50000<div>49999"))
+	}
+
+	// MARK: builder order
+
+	@Test("a branching tree is wrapped post-order with each node's children in order")
+	func branchingTreeWrapsPostOrder() {
+		let maxDepth = 16
+		var wrapped: [Int] = []
+		let node = ViewNode.tree(
+			root: 0,
+			children: { binaryChildren(of: $0, maxDepth: maxDepth) },
+			wrap: { value, kids in
+				wrapped.append(value)
+				return Element(.div) {
+					Text("\(value)")
+					kids
+				}.viewNode
+			}
+		)
+
+		// the bytes are the whole nesting, computed independently: a parent that
+		// received its children reversed would render a different string.
+		#expect(render(node) == binaryMarkup(0, maxDepth: maxDepth))
+
+		// and the callback saw every value exactly once, each parent after its
+		// children — the post-order contract the bytes alone do not pin.
+		let expectedCount = (1 << maxDepth) - 1
+		#expect(wrapped.count == expectedCount)
+		#expect(wrapped.last == 0)
+
+		var position: [Int: Int] = [:]
+		position.reserveCapacity(wrapped.count)
+		for (index, value) in wrapped.enumerated() { position[value] = index }
+		for (index, value) in wrapped.enumerated() {
+			for child in binaryChildren(of: value, maxDepth: maxDepth) {
+				let childPosition = position[child] ?? Int.max
+				#expect(childPosition < index)
+			}
+		}
+	}
 }
 
 // MARK: helpers
+
+/// the children of `value` in a complete binary heap, cut off below `maxDepth`
+/// levels — `0` at the root, `2v+1` and `2v+2` beneath it.
+private func binaryChildren(of value: Int, maxDepth: Int) -> [Int] {
+	var level = 0
+	var width = value + 1
+	while width > 1 {
+		width >>= 1
+		level += 1
+	}
+	return level + 1 < maxDepth ? [value * 2 + 1, value * 2 + 2] : []
+}
+
+/// the expected bytes of the same tree: one `<div>` per value, value first,
+/// then its children's markup in `children` order.
+private func binaryMarkup(_ value: Int, maxDepth: Int) -> String {
+	var html = "<div>\(value)"
+	for child in binaryChildren(of: value, maxDepth: maxDepth) {
+		html += binaryMarkup(child, maxDepth: maxDepth)
+	}
+	return html + "</div>"
+}
 
 /// the rendered bytes of one node, as text.
 private func render(_ node: ViewNode) -> String {

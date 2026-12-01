@@ -10,7 +10,7 @@
 # forced it. `Tests/WebUITests/FrozenSurfaceTests.swift` fails when this
 # file and a fresh extraction diverge, naming every added and removed symbol.
 #
-# re-measured 2026-11-30: 5985 symbols across 12 modules.
+# re-measured 2026-12-01: 5986 symbols across 12 modules.
 
 ## WebUISharedCore
 
@@ -2586,6 +2586,7 @@ ViewNode.payload(_:)
 ViewNode.payloads(_:)
 ViewNode.render(into:)
 ViewNode.stableID
+ViewNode.tree(root:children:wrap:)
 ViewNode.viewNode
 VoidElement
 VoidElement.attributes
