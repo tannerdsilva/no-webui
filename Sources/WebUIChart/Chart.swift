@@ -59,8 +59,9 @@ public struct Chart: View {
 	/// a block yields one `ViewNode`, and each mark in it put its own payload
 	/// node there (`ChartContent.viewNode`), so the walk is the arena's and the
 	/// order is the order the caller wrote. the `ChartIterableMark` and
-	/// `ChartContent` branches keep a mark (or a `ForEach` of marks) typed when
-	/// it is handed over directly.
+	/// `ChartContent` branches keep a mark typed when it is handed over
+	/// directly; a `ForEach` of marks reaches the payload walk, because its
+	/// node is its elements' group.
 	static func resolve<C: View>(_ view: C) -> [ChartMark] {
 		if let iterable = view as? ChartIterableMark {
 			return iterable.resolvedMarks
@@ -168,17 +169,10 @@ extension Chart {
 
 // MARK: - Mark resolution bridge
 
-/// A view that can produce chart marks (implemented by `ForEach`).
+/// A view that can produce chart marks (a custom iterable; a `ForEach` of
+/// marks needs no conformance — its marks are payload nodes in the arena).
 public protocol ChartIterableMark: View {
 	var resolvedMarks: [ChartMark] { get }
-}
-
-extension ForEach: ChartIterableMark {
-	public var resolvedMarks: [ChartMark] {
-		data.flatMap { el -> [ChartMark] in
-			Chart.resolve(content(el))
-		}
-	}
 }
 
 // MARK: - Mark View conformances

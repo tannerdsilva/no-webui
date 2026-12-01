@@ -14,7 +14,7 @@ struct ForEachElementShapeTests {
 	func elementIsConcrete() {
 		let each = ForEach(0..<3) { i in Text("\(i)") }
 		// a single-view body yields one node — no array, no per-row wrapper
-		#expect(type(of: each) == ForEach<Range<Int>, ViewNode>.self)
+		#expect(type(of: each) == ForEach.self)
 		#expect(each.markup.html == "012")
 	}
 
@@ -24,7 +24,7 @@ struct ForEachElementShapeTests {
 			Text("a")
 			Div { Text("\(i)") }
 		}
-		#expect(type(of: each) == ForEach<Range<Int>, ViewNode>.self)
+		#expect(type(of: each) == ForEach.self)
 	}
 
 	@Test("an if/else body composes without an array")

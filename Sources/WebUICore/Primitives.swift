@@ -603,57 +603,46 @@ public struct Select: View {
 
 // MARK: - ForEach
 //
-// `@Sendable` on the builder closure is load-bearing: `View` is `Sendable`, so
-// anything a view renders may cross an isolation boundary, and the closure is
-// part of the view. it therefore cannot read actor-isolated state.
+// the builder closure is non-escaping and non-`@Sendable`: it runs once per
+// element at init, synchronously, on the caller's isolation. a `View` is
+// `Sendable`, but the closure never becomes part of the view — only the built
+// `ViewNode` does — so a loop written inside an `actor` may read actor-isolated
+// state:
 //
-// when a list's contents live on an actor, use a plain `for` INSIDE the
-// surrounding `@ElementBuilder` — the builder flattens its elements exactly as
-// `ForEach` does, and the loop body stays on the actor that owns the data:
-//
-//     Group {
-//         for row in store.rows { RowView(row) }     // correct
-//         // ForEach(store.rows) { RowView($0) }    // does not compile
+//     actor Store {
+//         var rows: [Row] = []
+//         func row(_ row: Row) -> ViewNode { /* reads self */ ... }
+//         func list() -> ForEach {
+//             ForEach(self.rows) { self.row($0) }   // same isolation: compiles
+//         }
 //     }
 //
-// `ForEach` remains the right tool for data that is already `Sendable` and
-// non-isolated (a literal, a value passed in).
+// this inverted the pre-5.0 guidance, which required hoisting the data out of
+// the actor (or spelling the loop inside a `Group`) because an escaping
+// `@Sendable` closure could not touch isolated state.
 /// repeats one view per element of `data`.
 ///
-/// `content` returns a single view, so an element costs no array and no
-/// existential box — the element's own type flows into the render loop. a body
-/// that wants several views per element wraps them in ``Group`` (which frames
-/// nothing), and the markup is byte-identical to the array form it replaced.
-public struct ForEach<Data: RandomAccessCollection & Sendable, Content: View>: View {
-    public let data: Data
-    public let content: @Sendable (Data.Element) -> Content
-    public init(_ data: Data, @ElementBuilder content: @escaping @Sendable (Data.Element) -> Content) {
-        self.data = data
-        self.content = content
-    }
-
-    public func render(into buffer: inout HTMLBuffer) {
-        for element in data {
-            content(element).render(into: &buffer)
-        }
-    }
-}
-extension ForEach where Data == Range<Int> {
-    public init(_ range: Range<Int>, @ElementBuilder content: @escaping @Sendable (Int) -> Content) {
-        self.data = range
-        self.content = content
-    }
-}
-
-extension ForEach: ArenaBackedView {
+/// `data` is any ``Sequence`` — an array, a `Range`, a dictionary, a slice, an
+/// `enumerated()` pair — so `ForEach` is not a collection and carries no
+/// element type: the closure runs at init and the view is the node it built.
+///
+/// `content` is one ``ElementBuilder`` body per element, so a row may hold
+/// several views, an `if`/`else` with different element types, or a nested
+/// loop; every element still contributes exactly one node, in sequence order,
+/// and the whole loop is one flat group — no array of views, no existential
+/// box, no wrapper node per row.
+///
+/// an empty sequence is `.empty`, exactly like an empty block: the two arity
+/// probes take one branch — a component's "did the caller supply children"
+/// question is about bytes, not about whether the caller wrote a loop
+/// (pinned by `APISurfaceTests.emptyBlockArityPin`).
+public struct ForEach: ArenaBackedView {
 	/// the loop as one node: one part per element, in data order.
-	///
-	/// an empty loop is `.empty`, exactly like an empty block: the two arity
-	/// probes take one branch — a component's "did the caller supply children"
-	/// question is about bytes, not about whether the caller wrote a loop
-	/// (pinned by `APISurfaceTests.emptyBlockArityPin`).
-	public var viewNode: ViewNode {
-		ViewNode.group(data.map { content($0).viewNode })
+	public let viewNode: ViewNode
+
+	/// builds `content` once per element, now, in the caller's isolation.
+	public init<S: Sequence>(_ data: S, @ElementBuilder content: (S.Element) -> ViewNode) {
+		self.viewNode = .group(data.map { content($0) })
 	}
 }
 
