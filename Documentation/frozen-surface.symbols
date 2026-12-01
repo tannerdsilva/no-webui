@@ -10,7 +10,7 @@
 # forced it. `Tests/WebUITests/FrozenSurfaceTests.swift` fails when this
 # file and a fresh extraction diverge, naming every added and removed symbol.
 #
-# re-measured 2026-12-01: 6023 symbols across 12 modules.
+# re-measured 2026-12-01: 6035 symbols across 12 modules.
 
 ## WebUISharedCore
 
@@ -381,6 +381,17 @@ CSSKeyframes.init(_:_:)
 CSSKeyframes.keyframes
 CSSKeyframes.name
 CSSKeyframes.render(into:)
+CSSLength
+CSSLength.auto
+CSSLength.cssText
+CSSLength.custom(_:)
+CSSLength.em(_:)
+CSSLength.percent(_:)
+CSSLength.px(_:)
+CSSLength.pxDouble(_:)
+CSSLength.rem(_:)
+CSSLength.var(_:)
+CSSLength.zero
 CSSMediaQuery
 CSSMediaQuery.condition
 CSSMediaQuery.init(_:rules:)
@@ -2589,6 +2600,7 @@ View.open(_:)
 View.padding(_:)
 View.padding(_:_:)
 View.padding(horizontal:vertical:)
+View.padding(vertical:horizontal:)
 View.readonly(_:)
 View.render()
 View.required(_:)

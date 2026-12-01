@@ -54,7 +54,7 @@ public enum Edge: Sendable, Hashable, CaseIterable { case top, right, bottom, le
 /// framework's box-model axis carries its own name.
 public enum SpacingAxis: Sendable, Hashable, CaseIterable { case horizontal, vertical }
 
-private extension Edge {
+extension Edge {
     /// the css property suffix for this side: `margin-top`, `padding-left`.
     var cssName: String {
         switch self {
