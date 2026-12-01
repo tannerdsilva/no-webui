@@ -204,7 +204,7 @@ struct ModifierDecorateTests {
 		let counter = ClickCounter()
 		let router = EventRouter()
 		let html = RenderContext.$current.withValue(RenderContext(router: router)) {
-			Div { Text("x") }.onClick { _ in counter.clicks += 1; return [] }.markup.html
+			Div { Text("x") }.onFragments(.click) { _ in counter.clicks += 1; return [] }.markup.html
 		}
 		// the one id on the element is the one the router answers to
 		guard let start = html.range(of: "data-component-id=\"")?.upperBound,
@@ -268,7 +268,7 @@ struct ModifierDecorateTests {
 		let router = EventRouter()
 		let handler: EventHandler = { _ in [] }
 		let html = renderIn(router) {
-			Div { Span { Text("x") }.onClick(perform: handler) }.onClick(perform: handler)
+			Div { Span { Text("x") }.onFragments(.click, handler) }.onFragments(.click, handler)
 		}
 		// inner mints c0, outer mints c1 — the string path's post-order. a
 		// buffer migration that minted before rendering the content would
@@ -329,7 +329,7 @@ struct ModifierDecorateTests {
 
 	@Test("an auto-minting modifier outside a render context emits no routing pair")
 	func autoMintingWithoutContext() {
-		#expect(Div { Text("x") }.onClick { _ in [] }.markup.html == "<div>x</div>")
+		#expect(Div { Text("x") }.onFragments(.click) { _ in [] }.markup.html == "<div>x</div>")
 	}
 
 	@Test("a stable-id control emits its pair inside and outside a pass, registering only inside")

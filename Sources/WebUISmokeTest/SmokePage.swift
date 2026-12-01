@@ -321,12 +321,12 @@ func renderSmokePage(state: SmokeState, router: EventRouter, renderToken: String
 					Raw(counterValueHTML(state.count))
 					Div(class: "smoke__actions") {
 						WebUIButton("−", variant: .secondary, size: .md, id: "btn-dec")
-							.onClick { _ in
+							.onFragments(.click) { _ in
 								state.count -= 1
 								return [FragmentUpdate(id: "counter-value", html: counterValueHTML(state.count))]
 							}
 						WebUIButton("+", variant: .primary, size: .md, id: "btn-inc")
-							.onClick { _ in
+							.onFragments(.click) { _ in
 								state.count += 1
 								return [FragmentUpdate(id: "counter-value", html: counterValueHTML(state.count))]
 							}
@@ -346,12 +346,12 @@ func renderSmokePage(state: SmokeState, router: EventRouter, renderToken: String
 					Raw(progressValueHTML(state.progress))
 					Div(class: "smoke__actions") {
 						WebUIButton("−10%", variant: .secondary, size: .sm, id: "btn-pdec")
-							.onClick { _ in
+							.onFragments(.click) { _ in
 								state.progress = max(0, state.progress - 0.1)
 								return [FragmentUpdate(id: "progress-value", html: progressValueHTML(state.progress))]
 							}
 						WebUIButton("+10%", variant: .primary, size: .sm, id: "btn-pinc")
-							.onClick { _ in
+							.onFragments(.click) { _ in
 								state.progress = min(1, state.progress + 0.1)
 								return [FragmentUpdate(id: "progress-value", html: progressValueHTML(state.progress))]
 							}
@@ -361,7 +361,7 @@ func renderSmokePage(state: SmokeState, router: EventRouter, renderToken: String
 				WebUICard(variant: .flat) {
 					Heading("Echo (input → server → DOM)", level: .h3)
 					WebUIInput(placeholder: "Type something…", id: "echo-input", label: "Input", helpText: "Round-trips over the WebSocket.")
-						.onInput { event in
+						.onFragments(.input) { event in
 							state.echo = event.value ?? ""
 							return [FragmentUpdate(id: "echo-out", html: echoOutHTML(state.echo))]
 						}
@@ -511,7 +511,7 @@ func renderSmokePage(state: SmokeState, router: EventRouter, renderToken: String
 				}
 				Div(class: "smoke__actions") {
 					WebUIButton("Re-render island", variant: .secondary, size: .sm, id: "btn-island-rerender")
-						.onClick { _ in
+						.onFragments(.click) { _ in
 							let region = ResizableIslandRegion<SmokeWidthProbeIsland>("width probe").markup.html
 							return [FragmentUpdate(id: "island-width", html: "<div id=\"island-width\">" + region + "</div>")]
 						}
@@ -538,7 +538,7 @@ func renderSmokePage(state: SmokeState, router: EventRouter, renderToken: String
 							Input(type: .submit, value: "Upload")
 						}
 					}
-					.onSubmit { _ in [] }
+					.onFragments(.submit) { _ in [] }
 				}
 			}
 		}

@@ -425,10 +425,81 @@ same way a `padding` does.
 | `.onOptimisticClick(predict:perform:)` | click + `data-optimistic="{json prediction}"` — client patches before the round-trip, confirms on update, rolls back on timeout |
 | `.onDismiss(_ handler:)` | `Dismissible` views (`WebUIAlert`/`WebUIToast`/`WebUIModal`/`WebUIChip`) — wires the close button as a routed component; handler receives `(ElementRef, EventData)` targeting the component's own root |
 | `.control(id:on:perform:)` | a first-class stable-id control: emits `data-component-id`/`data-event` on **every** render — inside a `RenderContext` or not — and registers the `OutcomeHandler` only when a pass is present. the emission half is what a fragment re-rendered outside a pass needs (`.onClick(id:)` drops its pair there); `on:` defaults to `.click`, and `.control(id:on:fragments:)` takes the 1.x fragment handler |
-| `controlAttributes(id:event:handler:)` | free function for component authors: register a handler under a caller-stable id and emit `data-component-id`/`data-event`. registers when a `RenderContext` is present; re-emits the stable id on context-free fragment re-renders so page-build registrations keep routing |
+| `controlAttributes(id:event:handler:)` / `(…outcome:)` | **deprecated** in 5.0.0, removed in 6.0.0 — free function for component authors: register a handler under a caller-stable id and emit `data-component-id`/`data-event`. replaced by `Element(_:control:)`, `.wire(_:)`, `.control(id:on:perform:)` and the closure modifiers; in-package code uses the byte-identical `wiredControlAttributes(…)` |
 | `.onSort(_:)` / `.onSelectAll(_:)` / `.onSelect(_:)` / `.onToggleExpand(_:)` | `WebUITable` typed handlers — self-wire each sort header / select-all / row-select / expand button as a routed component; receive typed payloads (`column`, `rowID`) + an `ElementRef` to the table root |
 | `.onPageChange(_:)` / `.onRowsPerPageChange(_:)` | `WebUIPagination` typed handlers — prev/next/number buttons and the rows-per-page select are routed components; receive the computed page / parsed size + an `ElementRef` |
 | `.onSelectMark(_:)` | `WebUIChart` typed handler — each painted bar/sector is a routed component; receives the clicked category + an `ElementRef` to the chart root |
+
+the `.onClick(_:)` … `.onMouseOut(_:)` rows above are the 1.x `EventHandler`
+sugars — **deprecated** in 5.0.0 and removed in 6.0.0, together with the rest
+of the family (`.on(_:perform:)`, the pointer/touch/drag/clipboard/wheel/
+scroll/misc/media deck). their replacements are in "the 5.0 control surface"
+immediately below.
+
+#### the 5.0 control surface
+
+`RefreshAction` is the body of a 5.0 interactive control: nothing in, the page
+re-renders out — `public typealias RefreshAction = @Sendable () async throws -> Void`.
+
+| door | handler in | settles on the element |
+|---|---|---|
+| `.onClick(id:perform:)` / `.onClick(id:outcome:)` | `RefreshAction` / `OutcomeHandler` | one `ControlBinding`, `data-event="click"` |
+| `.onChange(id:perform:)` / `.onInput(id:perform:)` | `@Sendable (String) async throws -> Void` | one value-carrying `ControlBinding` — the handler reads the control's current value |
+| `.onSubmit(id:perform:)` | `@Sendable (FormValues) async throws -> Void` | one binding that hands the submitted field set to the handler |
+| `.on(_:id:outcome:)` | `OutcomeHandler` | one binding on any `HTMLEvent` |
+
+`id:` is `String? = nil` on every door: the binding routes under the caller's
+id, else the id the markup already ships (`ViewNode.stableID`), else the render
+pass mints one **at render time**. nothing mints at modifier-build time, so a
+`Div(id: "btn") { … }.onClick { … }` needs no second spelling of `"btn"`.
+
+`Button` has four inits: a builder label with an inline `action:` (a
+`RefreshAction`), a title with an `action:`, a title with no action (the
+pre-5.0 submit spelling), and a builder label with no action. `routing:
+ComponentID?` names the component the action routes under when the markup `id`
+is not the identity the event should address; `nil` settles on `id`, else the
+render pass mints.
+
+the controls carry their own closure slots — one per tag, deliberately, because
+a tag carries one `data-component-id`/`data-event` pair:
+
+| control | closure | receives |
+|---|---|---|
+| `Input(onChange:)` | `@Sendable (String) -> Void` | the current value |
+| `TextArea(onInput:)` | `@Sendable (String) -> Void` | the current value |
+| `Select(onChange:)` | `@Sendable (String) -> Void` | the chosen value |
+| `Form(onSubmit:)` | `@Sendable (FormValues) -> Void` | the submitted field set |
+
+`FormValues` is the decoded urlencoded/multipart field set: `values["name"]`
+(a string, or nil), `.string(_:)`, `.int(_:)`, `.bool(_:)`, `.all(_:)` for a
+repeated key, and `.isEmpty`. `FieldID` is one identity for a field — its `id`,
+its `name`, its stored-value key and its `#selector` — and is
+`ExpressibleByStringLiteral`, so `Input(field: "cat-name")`,
+`TextArea(field:)`, `Select(field:)` and `Label(_:for:)` adopt it one token at
+a time. `FormValues`' `FieldID` doors return non-optional values
+(`values[field]` is `String`, `.bool(_:)` is `Bool`).
+
+`DecodableAction` is an `Action` decodable from a frame's slots alone
+(`init?(parts:)`; slot 0 is the verb by convention). the child emits its
+identity with `.action(_:)` — one `data-action="family~verb~slots"` attribute,
+registering nothing — and the container reads it:
+
+| door | what it does |
+|---|---|
+| `.action(_ action: some DecodableAction)` | emits `data-action="<ActionKey.wireID>"`; the child registers nothing, so the click bubbles |
+| `.onAction(A.self, id:on:outcome:)` | one container binding; decodes the event payload's `actionKey` into `A` and hands it to `@Sendable (A, EventData) async throws -> HandlerOutcome` |
+| `.onAction(A.self, id:on:perform:)` | the same container, for a body answering `.refresh` |
+
+a frame that does not decode — malformed, or another family's — answers with
+`.fragments([])` and never reaches the handler.
+
+**deprecated in 5.0.0, removed in 6.0.0:**
+
+| deprecated | replaced by | notes |
+|---|---|---|
+| the 1.x `EventHandler` sugar family: `.onClick(perform:)`, `.onSubmit(perform:)`, `.onInput(perform:)`, `.onChange(perform:)`, `.onFocus(perform:)`, `.onBlur(perform:)`, the key/mouse/focus spellings, the whole wave-4 deck (pointer, touch, drag, clipboard, wheel/scroll, misc, media) and `.on(_:perform:)` | the doors above: `.onClick(id:perform:)`, `.onChange(id:perform:)`, `.on(_:id:outcome:)`, `.onAction(_:)`, or a `Button(action:)` | `EventHandler` itself is **not** deprecated — consumer handlers and `.onOptimisticClick(predict:perform:)` keep working without a warning. in-package code calls `onFragments(_:_:)` |
+| `controlAttributes(id:event:handler:)` and `controlAttributes(id:event:outcome:)` | `Element(_:control:)` (a `ControlBinding` on the element it belongs to), `.wire(_:)`, `.control(id:on:perform:)`, and the closure modifiers | in-package code calls `wiredControlAttributes(…)`, the byte-identical twin |
+| `@Wired` / `@WireGroup` | render-time handlers: `.onClick(id:perform:)`, `.control(id:on:perform:)`, `.onAction(_:)` | the macros stay compiled (their expansion is pinned); a compiled fixture is annotated, not deleted |
 
 #### behaviour modifiers
 
@@ -468,7 +539,11 @@ the same set is expressible through the bag when a caller builds one:
 |---|---|
 | `EventData` | `{ component: ComponentID, event: String, data: [String: JSONValue] }` — **not** `[String: String]`. read flat fields through `event.string(_:)` / `event.number(_:)`; structured values (search terms, row ids) arrive as `JSONValue` and are read through it. `click` data carries `targetId` and `targetClass` of the clicked element |
 | `EventHandler` | `@Sendable (EventData) async -> [FragmentUpdate]` |
-| `OutcomeHandler` | `@Sendable (EventData) async throws -> HandlerOutcome` — a handler that can answer with a redirect, a client-state write, a reload or a failure, and may throw. a throw becomes `HandlerOutcome.fail(code: "handler", …)`; register a fallback with `register(fallback:for:)` to keep the control usable. register with `register(outcome:for:)` / `controlAttributes(id:event:outcome:)` / `.control(id:on:perform:)`. `HandlerOutcome.refresh` re-renders the dispatch session's page and fans the diff out to its sockets — see "the refresh contract" below |
+| `OutcomeHandler` | `@Sendable (EventData) async throws -> HandlerOutcome` — a handler that can answer with a redirect, a client-state write, a reload or a failure, and may throw. a throw becomes `HandlerOutcome.fail(code: "handler", …)`; register a fallback with `register(fallback:for:)` to keep the control usable. register with `register(outcome:for:)` / `.control(id:on:perform:)`. `HandlerOutcome.refresh` re-renders the dispatch session's page and fans the diff out to its sockets — see "the refresh contract" below |
+| `RefreshAction` | `@Sendable () async throws -> Void` — the 5.0 body of an interactive control: nothing in, the page re-renders out. taken by `.onClick(id:perform:)`, `.onChange(id:perform:)`, `.onInput(id:perform:)`, `.onSubmit(id:perform:)` and `Button(action:)` |
+| `FormValues` | the decoded urlencoded/multipart field set a submit carried: string/`Int`/`Bool` getters, `all(_:)` for a repeated key, and `FieldID` doors whose answers are non-optional (`values[field]` is `String`) |
+| `FieldID` | one identity for a form field — the html `id`, the posted `name`, the stored-value key and `selector` — `ExpressibleByStringLiteral`, so the typed and string spellings read the same |
+| `DecodableAction` | an `Action` decodable from a `data-action` frame's slots alone (`init?(parts:)`). `.action(_:)` emits the child's identity; a container's `.onAction(A.self, id:on:outcome:)` decodes the payload's `actionKey` into it |
 | `EventRouter` | routes events to registered handlers. `maxHandlers: Int` (default 10,000), `handlerCount: Int`. one router per render pass — call `reset()` before rendering a fresh page. `begin(_:preservingRegistrations:)` starts a render pass, resetting the session; `preservingRegistrations: true` keeps the handlers and fallbacks it already holds and restarts only the mint counters — the in-place re-render shape the server's `navigate` answer uses, so handlers a host registered outside a render pass survive it. the default (`false`) is the original reset. note the signature moved from `begin(_:)` to `begin(_:preservingRegistrations:)` (defaulted, so source-compatible) |
 | `RenderContext` | `@TaskLocal` context providing component ID generation, element ID minting, and handler registration |
 | `ComponentID` | hashable/codable string wrapper for component ids |
@@ -705,8 +780,8 @@ outranks the layered base sheet, and in turn loses to the app's own css.
 | `WebUIThemeProvider` | protocol with `static var theme: WebUITheme` plus identity (`themeID`/`themeLabel`/`themeSwatch`, all defaulted), so a hand-written conformer compiles for free. |
 | `ThemeCatalog` | `static var all: [any WebUIThemeProvider.Type]` + `static var defaultTheme`, with `entries` / `stylesheet()` / `theme(for:)` rendering the whole set — what a client-side switcher renders from. |
 || `@Theme` | attached macro: turns a struct of `static let` members into a `WebUIThemeProvider`. reserved members `palette`, `dark`, `defaultMode`, `rules`, `customTokens` map to the axes of `WebUITheme`; every other `static let <name> = <value>` is a token override whose member name must be a `DesignToken` case (compile error otherwise). `@Theme(base: Other.self)` layers the declared overrides over another provider, per palette. |
-|| `@Wired` | peer marker (empty expansion) on an `async` handler func returning `[FragmentUpdate]`; the enclosing `@WireGroup` member macro reads the markers and emits one `router.register(...)` per handler, in declaration order, under `wireGroup_<name>(_ router:)`. duplicate id inside a group is a compile error; non-func, non-`async`, or wrong-return are diagnostics. |
-|| `@WireGroup` | member macro generating one `wireGroup_<name>(_ router:)` registrar on the host (struct, class, or extension) from the `@Wired`-annotated func members it sees. group name must match `[a-z][a-z0-9_]*`; an empty group warns. one registration per annotated handler, declaration order. |
+|| `@Wired` | **deprecated** in 5.0.0, removed in 6.0.0 — peer marker (empty expansion) on an `async` handler func returning `[FragmentUpdate]`; the enclosing `@WireGroup` member macro reads the markers and emits one `router.register(...)` per handler, in declaration order, under `wireGroup_<name>(_ router:)`. duplicate id inside a group is a compile error; non-func, non-`async`, or wrong-return are diagnostics. replaced by the render-time doors (`.onClick(id:perform:)`, `.control(id:on:perform:)`, `.onAction(_:)`). |
+|| `@WireGroup` | **deprecated** in 5.0.0, removed in 6.0.0 — member macro generating one `wireGroup_<name>(_ router:)` registrar on the host (struct, class, or extension) from the `@Wired`-annotated func members it sees. group name must match `[a-z][a-z0-9_]*`; an empty group warns. one registration per annotated handler, declaration order. the macros stay compiled until 6.0.0 (their expansion is pinned). |
 || `@HTMLComponent` | member macro on a `struct` that replaces the three-initializer + private `Content`-enum ceremony with one attribute declaration: one init per content case, every stored property a shared parameter (order and defaults preserved), computed properties skipped. every `.builder` case is stored as `ViewNode` and takes `@ElementBuilder <case>: () -> ViewNode`; the host declares no child-view generic (a leftover `<Views: View>` is a diagnostic with a fix-it). |
 
 ```swift

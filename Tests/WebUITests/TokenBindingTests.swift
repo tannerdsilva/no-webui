@@ -50,7 +50,7 @@ struct TokenBindingTests {
 	/// handler lands in the render's own session.
 	private func pageWithControl(request: WebUIServerRequest, box: TokenBox) -> String {
 		box.set(request.renderToken.value)
-		let attrs = controlAttributes(id: "ctrl", handler: { _ in
+		let attrs = wiredControlAttributes(id: "ctrl", handler: { _ in
 			[FragmentUpdate(id: "hit", html: "hit")]
 		})
 		return WebUIDocument(title: "token test", body: .trusted("<div\(attrs)>x</div>")).markup.html

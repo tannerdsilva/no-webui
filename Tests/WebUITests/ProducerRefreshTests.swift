@@ -57,6 +57,7 @@ struct ProducerRefreshTests {
 	/// dispatch covers: the macro's emitted `register(outcome:)` closure, called
 	/// by a live server dispatching a socket frame, returning `.refresh`, and
 	/// the same session re-render shipping the diff back over that socket.
+	@available(*, deprecated, message: "compiled fixture for a macro deprecated in 5.0.0")
 	@WireGroup("producer_e2e")
 	struct ProducerE2EWiring {
 		let counter: Counter
@@ -377,6 +378,7 @@ struct ProducerRefreshTests {
 
 	// MARK: - c. the generated registrar's outcome reaches the same pass
 
+	@available(*, deprecated, message: "exercises a compiled fixture for a macro deprecated in 5.0.0")
 	@Test("a generated @Wired HandlerOutcome refreshes the page over a real socket")
 	func generatedOutcomeRegistrarRefreshes() async throws {
 		let counter = Counter()

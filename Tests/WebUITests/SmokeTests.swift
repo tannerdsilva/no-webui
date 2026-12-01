@@ -528,10 +528,10 @@ struct BEMTests {
         #expect(a.contains("data-component-id=\"stable-table\""))
         // contrast: the auto-incremented modifier mints a NEW id each render
         let x: String = RenderContext.$current.withValue(context) {
-            Div(class: "t") { Text("hi") }.onClick { _ in [] }.markup.html
+            Div(class: "t") { Text("hi") }.onFragments(.click) { _ in [] }.markup.html
         }
         let y: String = RenderContext.$current.withValue(context) {
-            Div(class: "t") { Text("hi") }.onClick { _ in [] }.markup.html
+            Div(class: "t") { Text("hi") }.onFragments(.click) { _ in [] }.markup.html
         }
         #expect(x != y)
         #expect(x.contains("data-component-id="))

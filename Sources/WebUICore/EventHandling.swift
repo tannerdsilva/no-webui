@@ -1403,7 +1403,25 @@ extension RenderContext: LocalizedEnvironment {
 ///
 /// Pass `nil` as `handler` to render the control statically (no routing
 /// attributes emitted), e.g. when the component has no interactive audience.
+///
+/// - deprecated: the string door is replaced in 5.0 by typed controls —
+///   `Element(_:control:)`, ``View/wire(_:)`` and the closure modifiers.
+///   in-package code calls ``wiredControlAttributes(id:event:handler:)``,
+///   the byte-identical twin; this spelling is removed in 6.0.0.
+@available(*, deprecated, message: "the string door is replaced by typed controls — Element(_:control:), View.wire(_:) and the closure modifiers; removed in 6.0.0 (in-package: wiredControlAttributes)")
 public func controlAttributes(
+    id: String,
+    event: HTMLEvent = .click,
+    handler: EventHandler?
+) -> String {
+    wiredControlAttributes(id: id, event: event, handler: handler)
+}
+
+/// the 5.0 in-package door: ``controlAttributes(id:event:handler:)``'s exact
+/// body, so the deprecated spelling and every internal call site emit the same
+/// bytes. `package`, not `public` — the public replacement is the typed
+/// control surface, not another string function.
+package func wiredControlAttributes(
     id: String,
     event: HTMLEvent = .click,
     handler: EventHandler?
@@ -1421,7 +1439,24 @@ public func controlAttributes(
 /// the same contract as ``controlAttributes(id:event:handler:)``: registration
 /// happens only when a `RenderContext` is present, so a fragment re-render
 /// re-emits identical routing attributes without re-registering.
+///
+/// - deprecated: the string door is replaced in 5.0 by typed controls —
+///   `Element(_:control:)`, ``View/wire(_:)`` and the outcome closure
+///   modifiers. in-package code calls
+///   ``wiredControlAttributes(id:event:outcome:)``, the byte-identical twin;
+///   this spelling is removed in 6.0.0.
+@available(*, deprecated, message: "the string door is replaced by typed controls — Element(_:control:), View.wire(_:) and the outcome closure modifiers; removed in 6.0.0 (in-package: wiredControlAttributes)")
 public func controlAttributes(
+    id: String,
+    event: HTMLEvent = .click,
+    outcome handler: OutcomeHandler?
+) -> String {
+    wiredControlAttributes(id: id, event: event, outcome: handler)
+}
+
+/// the 5.0 in-package twin of ``controlAttributes(id:event:outcome:)`` —
+/// identical body, identical bytes.
+package func wiredControlAttributes(
     id: String,
     event: HTMLEvent = .click,
     outcome handler: OutcomeHandler?

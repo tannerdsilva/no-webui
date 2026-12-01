@@ -7,6 +7,13 @@ import WebUI
 /// peer role, empty expansion — the marker itself contributes nothing to the
 /// host; all generation happens in the enclosing group macro.
 ///
+/// - deprecated: `@Wired`/`@WireGroup` are the 1.x registration macros. 5.0
+///   replaces them with the render-time doors — `.onClick(id:perform:)`,
+///   `.control(id:on:perform:)`, `.onAction(_:)` — which settle a
+///   `ControlBinding` on the control itself instead of a registrar method.
+///   the macros stay compiled (their expansion is pinned) and are removed in
+///   6.0.0.
+///
 /// the handler's return type picks the registration:
 /// `[FragmentUpdate]` keeps the fragment door, `HandlerOutcome` registers
 /// through `register(outcome:for:)` — so a handler can answer `.refresh`,
@@ -26,6 +33,7 @@ import WebUI
 /// - Parameter events: the event types this handler accepts; anything else
 ///   returns no fragments from the generated registration block (`.fragments([])`
 ///   on the outcome path — the same nothing).
+@available(*, deprecated, message: "replaced by the render-time handler doors — .onClick(id:perform:), .control(id:on:perform:), .onAction(_:); @Wired/@WireGroup are removed in 6.0.0")
 @attached(peer)
 public macro Wired(_ id: String, events: [HTMLEvent] = [.click]) =
     #externalMacro(module: "WebUIDesignSystemMacros", type: "WiredMacro")
@@ -34,6 +42,10 @@ public macro Wired(_ id: String, events: [HTMLEvent] = [.click]) =
 /// the host type from the `@Wired`-annotated func members it sees, in
 /// declaration order. one registration per annotated handler; a duplicate id
 /// inside a group is a compile error.
+///
+/// - deprecated: the 1.x registration door, replaced in 5.0 by the
+///   render-time handlers (`.onClick(id:perform:)`, `.control(id:on:perform:)`,
+///   `.onAction(_:)`); removed in 6.0.0.
 ///
 /// ```swift
 /// @WireGroup("chat")
@@ -50,6 +62,7 @@ public macro Wired(_ id: String, events: [HTMLEvent] = [.click]) =
 // `prefixed(wireGroup_)` for a member macro whose name is built at expansion
 // time ("declaration name 'wireGroup_chat' is not covered by macro"). `arbitrary`
 // is therefore required, not a shortcut.
+@available(*, deprecated, message: "replaced by the render-time handler doors — .onClick(id:perform:), .control(id:on:perform:), .onAction(_:); @Wired/@WireGroup are removed in 6.0.0")
 @attached(member, names: arbitrary)
 public macro WireGroup(_ name: String) =
     #externalMacro(module: "WebUIDesignSystemMacros", type: "WireGroupMacro")

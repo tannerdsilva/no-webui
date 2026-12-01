@@ -13,7 +13,7 @@ struct StableControlAttributesTests {
     func registersWithContext() async {
         let router = EventRouter()
         let context = RenderContext(router: router)
-        let attrs = controlAttributes(id: "ctrl-1", handler: { _ in [] })
+        let attrs = wiredControlAttributes(id: "ctrl-1", handler: { _ in [] })
         #expect(attrs.contains("data-component-id=\"ctrl-1\""))
         #expect(attrs.contains("data-event=\"click\""))
 
@@ -29,14 +29,14 @@ struct StableControlAttributesTests {
         let router = EventRouter()
         let context = RenderContext(router: router)
         let attrs = RenderContext.$current.withValue(context) {
-            controlAttributes(id: "ctrl-1", handler: { _ in [] })
+            wiredControlAttributes(id: "ctrl-1", handler: { _ in [] })
         }
         #expect(attrs.contains("data-component-id=\"ctrl-1\""))
 
         // fragment re-render: a handler re-rendering a fragment calls the
         // helper OUTSIDE any context. the stable id is re-emitted so routing
         // continues, but nothing is re-registered (page build did that).
-        let again = controlAttributes(id: "ctrl-1", handler: { _ in [FragmentUpdate(id: "x", html: "x")] })
+        let again = wiredControlAttributes(id: "ctrl-1", handler: { _ in [FragmentUpdate(id: "x", html: "x")] })
         #expect(again.contains("data-component-id=\"ctrl-1\""))
 
         // dispatching the stable id still routes to the page-build handler.
@@ -47,7 +47,7 @@ struct StableControlAttributesTests {
 
     @Test("emits nothing for a non-interactive control")
     func nilHandlerEmitsNothing() {
-        let attrs = controlAttributes(id: "static", handler: nil)
+        let attrs = wiredControlAttributes(id: "static", handler: nil)
         #expect(attrs.isEmpty)
     }
 }

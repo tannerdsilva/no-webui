@@ -1046,7 +1046,7 @@ public struct ShowcasePage: Sendable, BufferRendering {
                                         WebUIButton("Send", variant: .primary, id: "echo-submit")
                                     }
                                 }
-                                .onSubmit { event in
+                                .onFragments(.submit) { event in
                                     state.echo = event.string("message") ?? ""
                                     return [FragmentUpdate(id: "echo-result", html: echoResultHTML(state.echo))]
                                 }
@@ -1058,7 +1058,7 @@ public struct ShowcasePage: Sendable, BufferRendering {
                                 Paragraph("Type in the input — the preview updates in real time.")
                                 Label("Type here:", for: "preview-input").class("demo-label")
                                 Input(id: "preview-input", placeholder: "Type to preview...", type: .text)
-                                    .onInput { event in
+                                    .onFragments(.input) { event in
                                         state.preview = event.value ?? ""
                                         return [FragmentUpdate(id: "preview-output", html: previewOutputHTML(state.preview))]
                                     }
@@ -1085,7 +1085,7 @@ public struct ShowcasePage: Sendable, BufferRendering {
                                         WebUIButton("Send", variant: .primary, id: "chat-send")
                                     }
                                 }
-                                .onSubmit { event in
+                                .onFragments(.submit) { event in
                                     let text = event.string("message") ?? ""
                                     guard !text.isEmpty else { return [] }
                                     state.appendChat(text)

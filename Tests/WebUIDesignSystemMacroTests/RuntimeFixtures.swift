@@ -119,6 +119,7 @@ struct ThemeCompiledRuntimeTests {
 @Suite("@Wired / @WireGroup compiled runtime")
 struct WiredCompiledRuntimeTests {
 
+	@available(*, deprecated, message: "exercises a compiled fixture for a macro deprecated in 5.0.0")
 	@Test("generated registrar routes listed events and filters non-listed")
 	func registrarRoutesAndFilters() async throws {
 		let router = EventRouter()
@@ -149,6 +150,7 @@ struct WiredCompiledRuntimeTests {
 		#expect(router.handlerCount(in: session) == 0)
 	}
 
+	@available(*, deprecated, message: "exercises a compiled fixture for a macro deprecated in 5.0.0")
 	@Test("a @Wired HandlerOutcome handler registers through the outcome door")
 	func outcomeHandlerRoutesThroughTheOutcomeDoor() async {
 		let router = EventRouter()
@@ -183,6 +185,7 @@ struct WiredCompiledRuntimeTests {
 	}
 }
 
+@available(*, deprecated, message: "compiled fixture for a macro deprecated in 5.0.0")
 @WireGroup("chat")
 struct ProbeWiring {
 	@Wired("cb-file", events: [.click])

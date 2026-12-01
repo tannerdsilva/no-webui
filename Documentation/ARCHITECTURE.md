@@ -392,6 +392,44 @@ let html = RenderContext.$current.withValue(context) {
 }
 ```
 
+### the two render-time tiers (5.0)
+
+5.0 wires interaction at render time, in two tiers. both end at the same
+router; they differ in *who* owns the registration.
+
+**tier 1 — a `ControlBinding` on the control itself.** `.onClick(id:perform:)`,
+`.onClick(id:outcome:)`, `.onChange(id:perform:)`, `.onInput(id:perform:)`,
+`.onSubmit(id:perform:)`, `.on(_:id:outcome:)`, `.control(id:on:perform:)` and
+the controls' own closure slots (`Input(onChange:)`, `TextArea(onInput:)`,
+`Select(onChange:)`, `Form(onSubmit:)`, `Button(action:)`) settle one
+`ControlBinding` on the node the control renders. the binding's id is the
+caller's `id:`, else the id the markup already ships (`ViewNode.stableID`),
+else the render pass mints one **at render time** — nothing mints at
+modifier-build time. the emitted pair is `data-component-id="…"
+data-event="…"`, and the engine delivers that one event to the registered
+handler. this tier replaces the 1.x `EventHandler` sugars, which are
+deprecated in 5.0.0: each sugar forwarded to `onFragments(_:_:)`, the
+byte-identical in-package door.
+
+**tier 2 — a container decodes `data-action`.** a child that carries a typed
+`DecodableAction` emits `.action(_:)` — one attribute,
+`data-action="family~verb~slots"` — and registers **nothing**. the click
+bubbles to the container, whose `.onAction(A.self, id:on:outcome:)` is the one
+place the frame is read. the wire contract (shipped by `C6`):
+
+- the attribute value is `ActionKey.wireID`: a `family` (`[a-z0-9-]+`) and
+  `~`-separated slots. slot 0 is the verb by convention; `~` is outside the
+  base64url and literal alphabets, so an unescaped slot can never contain one.
+- the engine resolves the **nearest ancestor** `[data-action]` inside the
+  clicked component's boundary (walking up from `event.target`, stopping at the
+  component element) and reports it as the `actionKey` string on the event
+  payload — the child never becomes a routed component, so one container
+  registration serves every descendant it renders.
+- `ActionKey.init?(wireID:)` is the total inverse; `DecodableAction` derives
+  the `Action` door (`init?(key:event:)`) from `init?(parts:)`. a frame that
+  does not decode — malformed, empty, or another family's — answers
+  `.fragments([])` and never reaches the handler.
+
 ### ObserverList
 
 `ObserverList` is a thread-safe collection of `Observable` protocol conformers,

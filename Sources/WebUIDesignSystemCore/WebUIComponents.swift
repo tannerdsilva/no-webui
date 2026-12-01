@@ -177,7 +177,7 @@ public struct WebUIButton: View {
                 wireID = ""
             }
             if !wireID.isEmpty {
-                wireAttrs = controlAttributes(id: wireID, event: .click, handler: onTap)
+                wireAttrs = wiredControlAttributes(id: wireID, event: .click, handler: onTap)
             }
         }
 
@@ -778,7 +778,7 @@ public struct WebUITabs: View {
             if wired, let onSelect, let base {
                 let handler = onSelect
                 let tabID = tab.id
-                route = controlAttributes(id: "\(base)-\(tabID)", handler: { _ in await handler(me, tabID) })
+                route = wiredControlAttributes(id: "\(base)-\(tabID)", handler: { _ in await handler(me, tabID) })
             }
             let idAttr = base.map { " id=\"\(htmlEscape($0))-\(htmlEscape(tab.id))\"" } ?? ""
             html += "<button class=\"tabs__tab\(active)\"\(Aria.attributes([.selected(tab.id == activeTab ? .yes : .no)], role: .tab)) data-tab=\"\(htmlEscape(tab.id))\"\(idAttr)\(route)>\(htmlEscape(tab.label))</button>"
@@ -1338,7 +1338,7 @@ public struct WebUITable: View {
                     selectAllHandler = { event in await h(me) }
                 }
                 let selectAllAttrs = wired
-                    ? controlAttributes(id: "\(base)-select-all", handler: selectAllHandler)
+                    ? wiredControlAttributes(id: "\(base)-select-all", handler: selectAllHandler)
                     : ""
                 html += "<th class=\"table__select-col align-center\" scope=\"col\"><span class=\"table__select\" id=\"\(htmlEscape(base))-select-all\"" + Aria.attributes([.checked(AriaChecked(rawValue: state) ?? .no), .label(RenderContext.currentStrings.selectAllRows)], role: .checkbox) + " tabindex=\"0\"\(selectAllAttrs)></span></th>"
             }
@@ -1354,7 +1354,7 @@ public struct WebUITable: View {
                     sortHandler = { event in await h(me, i) }
                 }
                 let sortAttrs = wired
-                    ? controlAttributes(id: "\(base)-sort-\(i)", handler: sortHandler)
+                    ? wiredControlAttributes(id: "\(base)-sort-\(i)", handler: sortHandler)
                     : ""
                 if let sort, sort.column == i {
                     let aria = sort.direction == .ascending ? "ascending" : "descending"
@@ -1402,7 +1402,7 @@ public struct WebUITable: View {
                         selectHandler = { event in await h(me, rowId) }
                     }
                     let selectAttrs = wired
-                        ? controlAttributes(id: "\(base)-select-\(rowId)", handler: selectHandler)
+                        ? wiredControlAttributes(id: "\(base)-select-\(rowId)", handler: selectHandler)
                         : ""
                     html += "<td class=\"table__select-col align-center\"><span class=\"table__select\" id=\"\(htmlEscape(base))-select-\(htmlEscape(rowId))\"" + Aria.attributes([.checked(selected ? .yes : .no), .label(RenderContext.currentStrings.selectRow(rowId))], role: .checkbox) + " tabindex=\"0\"\(selectAttrs)></span></td>"
                 }
@@ -1414,7 +1414,7 @@ public struct WebUITable: View {
                         expandHandler = { event in await h(me, rowId) }
                     }
                     let expandAttrs = wired
-                        ? controlAttributes(id: "\(base)-expand-\(rowId)", handler: expandHandler)
+                        ? wiredControlAttributes(id: "\(base)-expand-\(rowId)", handler: expandHandler)
                         : ""
                     if canExpand {
                         html += "<td class=\"table__expand-col\"><button type=\"button\" class=\"table__expand-btn\" id=\"\(htmlEscape(base))-expand-\(htmlEscape(rowId))\"" + Aria.attributes([.expanded(expanded ? .yes : .no), .label(RenderContext.currentStrings.expandRow(rowId))]) + "\(expandAttrs)>\(expandIcon)</button></td>"
@@ -1854,7 +1854,7 @@ public struct WebUIPagination: View {
             prevHandler = { event in await h(me, max(1, page - 1)) }
         }
         let prevRoute = wired
-            ? controlAttributes(id: base.map { "\($0)-prev" } ?? "", handler: prevHandler)
+            ? wiredControlAttributes(id: base.map { "\($0)-prev" } ?? "", handler: prevHandler)
             : ""
         buffer.append("<button class=\"pagination__btn\"\(prevIdAttr) type=\"button\"" + Aria.label(RenderContext.currentStrings.previousPage).render() + "\(prevDisabled)\(prevRoute)>&#8249;</button>")
         for item in pageWindow(page: page, pages: pages) {
@@ -1872,7 +1872,7 @@ public struct WebUIPagination: View {
                     pageHandler = { event in await h(me, n) }
                 }
                 let pageRoute = wired
-                    ? controlAttributes(id: base.map { "\($0)-page-\(n)" } ?? "", handler: pageHandler)
+                    ? wiredControlAttributes(id: base.map { "\($0)-page-\(n)" } ?? "", handler: pageHandler)
                     : ""
                 buffer.append("<button class=\"\(cls)\"\(idAttr) type=\"button\"\(current)\(pageRoute)>\(n)</button>")
             }
@@ -1885,7 +1885,7 @@ public struct WebUIPagination: View {
             nextHandler = { event in await h(me, min(pages, page + 1)) }
         }
         let nextRoute = wired
-            ? controlAttributes(id: base.map { "\($0)-next" } ?? "", handler: nextHandler)
+            ? wiredControlAttributes(id: base.map { "\($0)-next" } ?? "", handler: nextHandler)
             : ""
         buffer.append("<button class=\"pagination__btn\"\(nextIdAttr) type=\"button\"" + Aria.label(RenderContext.currentStrings.nextPage).render() + "\(nextDisabled)\(nextRoute)>&#8250;</button>")
         if let rowsPerPage {
@@ -1900,7 +1900,7 @@ public struct WebUIPagination: View {
                 }
             }
             let rowsRoute = wired
-                ? controlAttributes(
+                ? wiredControlAttributes(
                     id: base.map { "\($0)-rows" } ?? "",
                     event: .change,
                     handler: rowsHandler
@@ -2085,7 +2085,7 @@ public struct WebUITree: View {
             html += " id=\"" + htmlEscape(id) + "\""
         }
         if onToggle != nil, let id = id {
-            html += controlAttributes(id: id, event: .click, handler: onToggle)
+            html += wiredControlAttributes(id: id, event: .click, handler: onToggle)
         }
         html += ">"
         for node in nodes { html += renderNode(node, level: 1, interactive: interactive) }

@@ -118,7 +118,7 @@ struct PageBody: View, Sendable {
 		buffer.endOpenTag()
 		buffer.endElement()
 		Text(heading).render(into: &buffer)
-		Button("press", type: .button).onClick(perform: handler).render(into: &buffer)
+		Button("press", type: .button).onFragments(.click, handler).render(into: &buffer)
 	}
 }
 

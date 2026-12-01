@@ -22,7 +22,7 @@ public struct WebUIMention: View {
                 buffer.append("<span class=\"mention\">@\(htmlEscape(text))</span>")
                 return
             }
-        let attrs = id.map { controlAttributes(id: $0, event: .click, handler: onSelect) } ?? ""
+        let attrs = id.map { wiredControlAttributes(id: $0, event: .click, handler: onSelect) } ?? ""
         var html = "<div class=\"mention-dropdown\"\(attrs)>"
         for (i, option) in options.enumerated() {
             html += "<div class=\"mention-option\(option.active ? " mention-option--active" : "")\""
@@ -47,7 +47,7 @@ public struct WebUIReactions: View {
     }
 
     public func render(into buffer: inout HTMLBuffer) {
-        let attrs = id.map { controlAttributes(id: $0, event: .click, handler: onChange) } ?? ""
+        let attrs = id.map { wiredControlAttributes(id: $0, event: .click, handler: onChange) } ?? ""
         var html = "<div class=\"reactions\"\(attrs)>"
         for (i, r) in reactions.enumerated() {
             html += "<button class=\"reactions__emoji\(r.active ? " reactions__emoji--active" : "")\""
@@ -94,7 +94,7 @@ public struct WebUINotification: View {
     }
 
     public func render(into buffer: inout HTMLBuffer) {
-        let attrs = id.map { controlAttributes(id: $0, event: .click, handler: onTap) } ?? ""
+        let attrs = id.map { wiredControlAttributes(id: $0, event: .click, handler: onTap) } ?? ""
         var html = "<div class=\"notification\(read ? " notification--read" : "")\"\(attrs)>"
         if let icon { html += "<span class=\"notification__icon\">\(WebUIIcon(icon, size: .medium).markup.html)</span>" }
         else { html += "<span class=\"notification__icon\"><span class=\"notification__unread\"></span></span>" }
@@ -132,7 +132,7 @@ public struct WebUIBell: View {
     }
 
     public func render(into buffer: inout HTMLBuffer) {
-        let attrs = id.map { controlAttributes(id: $0, event: .click, handler: onTap) } ?? ""
+        let attrs = id.map { wiredControlAttributes(id: $0, event: .click, handler: onTap) } ?? ""
         var html = "<button class=\"bell\"\(attrs)" + Aria.label(RenderContext.currentStrings.notifications + (count > 0 ? RenderContext.currentStrings.unreadCount(count) : "")).render() + ">"
         html += "<span class=\"bell__icon\">\(WebUIIcon(icon, size: .medium).markup.html)</span>"
         if count > 0 { html += "<span class=\"bell__badge\">\(count)</span>" }
@@ -262,7 +262,7 @@ public struct WebUICookieConsent: View {
     }
 
     public func render(into buffer: inout HTMLBuffer) {
-        let attrs = id.map { controlAttributes(id: $0, event: .click, handler: onSelect) } ?? ""
+        let attrs = id.map { wiredControlAttributes(id: $0, event: .click, handler: onSelect) } ?? ""
         var html = "<div class=\"cookie-consent\"\(attrs)" + Aria.attributes([.modal(.no)], role: .dialog) + ">"
         html += "<div class=\"cookie-consent__body\">"
         if let title { html += "<div class=\"cookie-consent__title\">\(htmlEscape(title))</div>" }
@@ -301,7 +301,7 @@ public struct WebUIPullRefresh: View {
     }
 
     public func render(into buffer: inout HTMLBuffer) {
-        let attrs = id.map { controlAttributes(id: $0, event: .click, handler: onRefresh) } ?? ""
+        let attrs = id.map { wiredControlAttributes(id: $0, event: .click, handler: onRefresh) } ?? ""
         var html = "<div class=\"pull-refresh\(Self.classFor(state))\"\(attrs)" + AriaRole.status.render() + ">"
         html += "<div class=\"pull-refresh__indicator\"><span class=\"pull-refresh__spinner\"></span>"
         if let text { html += "<span class=\"pull-refresh__text\">\(htmlEscape(text))</span>" }

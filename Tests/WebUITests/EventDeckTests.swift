@@ -48,12 +48,12 @@ struct EventDeckTests {
 
     @Test("pointer: wire frames name each event and the payload decodes")
     func pointerFamily() {
-        assertWireName(rendered(Text("x").onPointerDown { _ in [] }), "pointerdown")
-        assertWireName(rendered(Text("x").onPointerMove { _ in [] }), "pointermove")
-        assertWireName(rendered(Text("x").onPointerUp { _ in [] }), "pointerup")
-        assertWireName(rendered(Text("x").onPointerCancel { _ in [] }), "pointercancel")
-        assertWireName(rendered(Text("x").onPointerEnter { _ in [] }), "pointerenter")
-        assertWireName(rendered(Text("x").onPointerLeave { _ in [] }), "pointerleave")
+        assertWireName(rendered(Text("x").onFragments(.pointerdown) { _ in [] }), "pointerdown")
+        assertWireName(rendered(Text("x").onFragments(.pointermove) { _ in [] }), "pointermove")
+        assertWireName(rendered(Text("x").onFragments(.pointerup) { _ in [] }), "pointerup")
+        assertWireName(rendered(Text("x").onFragments(.pointercancel) { _ in [] }), "pointercancel")
+        assertWireName(rendered(Text("x").onFragments(.pointerenter) { _ in [] }), "pointerenter")
+        assertWireName(rendered(Text("x").onFragments(.pointerleave) { _ in [] }), "pointerleave")
 
         let e = frame("pointerdown", [
             "x": .number(10.5), "y": .number(20), "button": .number(2), "buttons": .number(1),
@@ -69,9 +69,9 @@ struct EventDeckTests {
 
     @Test("touch: wire frames name each event and the payload decodes")
     func touchFamily() {
-        assertWireName(rendered(Text("x").onTouchStart { _ in [] }), "touchstart")
-        assertWireName(rendered(Text("x").onTouchMove { _ in [] }), "touchmove")
-        assertWireName(rendered(Text("x").onTouchEnd { _ in [] }), "touchend")
+        assertWireName(rendered(Text("x").onFragments(.touchstart) { _ in [] }), "touchstart")
+        assertWireName(rendered(Text("x").onFragments(.touchmove) { _ in [] }), "touchmove")
+        assertWireName(rendered(Text("x").onFragments(.touchend) { _ in [] }), "touchend")
 
         let e = frame("touchstart", [
             "x": .number(10), "y": .number(20), "identifier": .number(7), "touches": .number(1),
@@ -84,13 +84,13 @@ struct EventDeckTests {
 
     @Test("drag & drop: wire frames name each event and the payload decodes")
     func dragFamily() {
-        assertWireName(rendered(Text("x").onDragStart { _ in [] }), "dragstart")
-        assertWireName(rendered(Text("x").onDrag { _ in [] }), "drag")
-        assertWireName(rendered(Text("x").onDragEnd { _ in [] }), "dragend")
-        assertWireName(rendered(Text("x").onDragEnter { _ in [] }), "dragenter")
-        assertWireName(rendered(Text("x").onDragOver { _ in [] }), "dragover")
-        assertWireName(rendered(Text("x").onDragLeave { _ in [] }), "dragleave")
-        assertWireName(rendered(Text("x").onDrop { _ in [] }), "drop")
+        assertWireName(rendered(Text("x").onFragments(.dragstart) { _ in [] }), "dragstart")
+        assertWireName(rendered(Text("x").onFragments(.drag) { _ in [] }), "drag")
+        assertWireName(rendered(Text("x").onFragments(.dragend) { _ in [] }), "dragend")
+        assertWireName(rendered(Text("x").onFragments(.dragenter) { _ in [] }), "dragenter")
+        assertWireName(rendered(Text("x").onFragments(.dragover) { _ in [] }), "dragover")
+        assertWireName(rendered(Text("x").onFragments(.dragleave) { _ in [] }), "dragleave")
+        assertWireName(rendered(Text("x").onFragments(.drop) { _ in [] }), "drop")
 
         let e = frame("drop", [
             "data": .object(["text/plain": .string("hi")]),
@@ -110,9 +110,9 @@ struct EventDeckTests {
 
     @Test("clipboard: wire frames name each event and the payload decodes")
     func clipboardFamily() {
-        assertWireName(rendered(Text("x").onCopy { _ in [] }), "copy")
-        assertWireName(rendered(Text("x").onCut { _ in [] }), "cut")
-        assertWireName(rendered(Text("x").onPaste { _ in [] }), "paste")
+        assertWireName(rendered(Text("x").onFragments(.copy) { _ in [] }), "copy")
+        assertWireName(rendered(Text("x").onFragments(.cut) { _ in [] }), "cut")
+        assertWireName(rendered(Text("x").onFragments(.paste) { _ in [] }), "paste")
 
         let e = frame("paste", ["text": .string("hello"), "html": .string("<b>hi</b>")])
         #expect(e.paste() == PastePayload(text: "hello", html: "<b>hi</b>"))
@@ -125,8 +125,8 @@ struct EventDeckTests {
 
     @Test("wheel/scroll: wire frames name each event and the payloads decode")
     func wheelScrollFamily() {
-        assertWireName(rendered(Text("x").onWheel { _ in [] }), "wheel")
-        assertWireName(rendered(Text("x").onScroll { _ in [] }), "scroll")
+        assertWireName(rendered(Text("x").onFragments(.wheel) { _ in [] }), "wheel")
+        assertWireName(rendered(Text("x").onFragments(.scroll) { _ in [] }), "scroll")
 
         #expect(frame("wheel", ["deltaX": .number(12), "deltaY": .number(34)]).wheel() == WheelPayload(deltaX: 12, deltaY: 34))
         #expect(frame("scroll", ["scrollTop": .number(40), "scrollLeft": .number(0)]).scroll() == ScrollPayload(scrollTop: 40, scrollLeft: 0))
@@ -139,10 +139,10 @@ struct EventDeckTests {
 
     @Test("misc: wire frames name each event and the payloads decode")
     func miscFamily() {
-        assertWireName(rendered(Text("x").onDoubleClick { _ in [] }), "dblclick")
-        assertWireName(rendered(Text("x").onContextMenu { _ in [] }), "contextmenu")
-        assertWireName(rendered(Text("x").onAnimationEnd { _ in [] }), "animationend")
-        assertWireName(rendered(Text("x").onTransitionEnd { _ in [] }), "transitionend")
+        assertWireName(rendered(Text("x").onFragments(.dblclick) { _ in [] }), "dblclick")
+        assertWireName(rendered(Text("x").onFragments(.contextmenu) { _ in [] }), "contextmenu")
+        assertWireName(rendered(Text("x").onFragments(.animationend) { _ in [] }), "animationend")
+        assertWireName(rendered(Text("x").onFragments(.transitionend) { _ in [] }), "transitionend")
 
         // dblclick/contextmenu report a pointer position (they share the
         // pointer accessor).
@@ -156,12 +156,12 @@ struct EventDeckTests {
 
     @Test("media: wire frames name each event and the payload decodes")
     func mediaFamily() {
-        assertWireName(rendered(Text("x").onPlay { _ in [] }), "play")
-        assertWireName(rendered(Text("x").onPause { _ in [] }), "pause")
-        assertWireName(rendered(Text("x").onEnded { _ in [] }), "ended")
-        assertWireName(rendered(Text("x").onTimeUpdate { _ in [] }), "timeupdate")
-        assertWireName(rendered(Text("x").onLoadedMetadata { _ in [] }), "loadedmetadata")
-        assertWireName(rendered(Text("x").onError { _ in [] }), "error")
+        assertWireName(rendered(Text("x").onFragments(.play) { _ in [] }), "play")
+        assertWireName(rendered(Text("x").onFragments(.pause) { _ in [] }), "pause")
+        assertWireName(rendered(Text("x").onFragments(.ended) { _ in [] }), "ended")
+        assertWireName(rendered(Text("x").onFragments(.timeupdate) { _ in [] }), "timeupdate")
+        assertWireName(rendered(Text("x").onFragments(.loadedmetadata) { _ in [] }), "loadedmetadata")
+        assertWireName(rendered(Text("x").onFragments(.error) { _ in [] }), "error")
 
         let e = frame("timeupdate", [
             "currentTime": .number(0.25), "duration": .number(30), "readyState": .number(4), "code": .null,
@@ -182,17 +182,17 @@ struct EventDeckTests {
 
         let html = await RenderContext.$current.withValue(context) {
             VStack {
-                Text("p").onPointerMove { e in
+                Text("p").onFragments(.pointermove) { e in
                     let p = e.pointer()!
                     seen.withLock { $0.append("pointer \(p.x),\(p.y),\(p.button),\(p.buttons)") }
                     return []
                 }
-                Text("d").onDrop { e in
+                Text("d").onFragments(.drop) { e in
                     let d = e.drag()
                     seen.withLock { $0.append("drag \(d.data["text/plain"] ?? "?") \(d.files.count)") }
                     return []
                 }
-                Text("p2").onPaste { e in
+                Text("p2").onFragments(.paste) { e in
                     let p = e.paste()
                     seen.withLock { $0.append("paste \(p.text ?? "?") \(p.html ?? "?")") }
                     return []

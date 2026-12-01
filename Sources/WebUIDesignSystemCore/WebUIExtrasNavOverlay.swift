@@ -76,7 +76,7 @@ public struct WebUINavbar: View {
     public func render(into buffer: inout HTMLBuffer) {
         let attrs: String
         if let id, let onNavigate {
-            attrs = controlAttributes(id: id, event: .click, handler: onNavigate)
+            attrs = wiredControlAttributes(id: id, event: .click, handler: onNavigate)
         } else {
             attrs = ""
         }
@@ -146,7 +146,7 @@ public struct WebUIBottomNav: View {
     public func render(into buffer: inout HTMLBuffer) {
         let attrs: String
         if let id, let onSelect {
-            attrs = controlAttributes(id: id, event: .click, handler: onSelect)
+            attrs = wiredControlAttributes(id: id, event: .click, handler: onSelect)
         } else {
             attrs = ""
         }
@@ -221,7 +221,7 @@ public struct WebUIFab: View {    @available(*, deprecated, renamed: "Tone")
     public func render(into buffer: inout HTMLBuffer) {
         var classes = "fab\(Self.classFor(tone))\(Self.classFor(size))"
         if extended { classes += " fab--extended" }
-        let tapAttrs = id.map { controlAttributes(id: $0, event: .click, handler: onTap) } ?? ""
+        let tapAttrs = id.map { wiredControlAttributes(id: $0, event: .click, handler: onTap) } ?? ""
         var html = "<button class=\"\(classes)\""
         if let id { html += " id=\"\(htmlEscape(id))\"" }
         html += "\(tapAttrs)"
@@ -362,7 +362,7 @@ public struct WebUISplitButton: View {
     public func render(into buffer: inout HTMLBuffer) {
         let attrs: String
         if let id, let onSelect {
-            attrs = controlAttributes(id: id, event: .click, handler: onSelect)
+            attrs = wiredControlAttributes(id: id, event: .click, handler: onSelect)
         } else {
             attrs = ""
         }
@@ -456,7 +456,7 @@ public struct WebUIAccordion: View {
     public func render(into buffer: inout HTMLBuffer) {
         let attrs: String
         if let id, let onToggle {
-            attrs = controlAttributes(id: id, event: .click, handler: onToggle)
+            attrs = wiredControlAttributes(id: id, event: .click, handler: onToggle)
         } else {
             attrs = ""
         }
@@ -525,7 +525,7 @@ public struct WebUICollapse: View {
     public func render(into buffer: inout HTMLBuffer) {
         let attrs: String
         if let id, let onToggle {
-            attrs = controlAttributes(id: id, event: .click, handler: onToggle)
+            attrs = wiredControlAttributes(id: id, event: .click, handler: onToggle)
         } else {
             attrs = ""
         }
@@ -564,7 +564,7 @@ public struct WebUIActionSheet: View {
     public func render(into buffer: inout HTMLBuffer) {
         let attrs: String
         if let id, let onSelect {
-            attrs = controlAttributes(id: id, event: .click, handler: onSelect)
+            attrs = wiredControlAttributes(id: id, event: .click, handler: onSelect)
         } else {
             attrs = ""
         }
@@ -645,7 +645,7 @@ public struct WebUIBottomSheet: View {
     public func render(into buffer: inout HTMLBuffer) {
         let attrs: String
         if let id, let onDismiss {
-            attrs = controlAttributes(id: id, event: .click, handler: onDismiss)
+            attrs = wiredControlAttributes(id: id, event: .click, handler: onDismiss)
         } else {
             attrs = ""
         }
@@ -728,7 +728,7 @@ public struct WebUIDrawer: View {
     public func render(into buffer: inout HTMLBuffer) {
         let attrs: String
         if let id, let onDismiss {
-            attrs = controlAttributes(id: id, event: .click, handler: onDismiss)
+            attrs = wiredControlAttributes(id: id, event: .click, handler: onDismiss)
         } else {
             attrs = ""
         }
@@ -917,7 +917,7 @@ public struct WebUILightbox: View {
     public func render(into buffer: inout HTMLBuffer) {
         let attrs: String
         if let id, let onNavigate {
-            attrs = controlAttributes(id: id, event: .click, handler: onNavigate)
+            attrs = wiredControlAttributes(id: id, event: .click, handler: onNavigate)
         } else {
             attrs = ""
         }
@@ -1014,7 +1014,7 @@ public struct WebUIMenu: View {
     public func render(into buffer: inout HTMLBuffer) {
         let attrs: String
         if let id, let onSelect {
-            attrs = controlAttributes(id: id, event: .click, handler: onSelect)
+            attrs = wiredControlAttributes(id: id, event: .click, handler: onSelect)
         } else {
             attrs = ""
         }
@@ -1159,7 +1159,7 @@ public struct WebUIDropdown: View {
             var attrs = ""
             if let id {
                 attrs += " id=\"\(htmlEscape(id))\""
-                attrs += controlAttributes(id: id, event: .click, handler: onSelect)
+                attrs += wiredControlAttributes(id: id, event: .click, handler: onSelect)
             }
             // expanded only while open: a closed dropdown keeps the bytes it
             // shipped before this state existed, and its panel is out of the
@@ -1207,7 +1207,7 @@ public struct WebUIComboBox: View {
     public func render(into buffer: inout HTMLBuffer) {
         let attrs: String
         if let id, let onChange {
-            attrs = controlAttributes(id: id, event: .click, handler: onChange)
+            attrs = wiredControlAttributes(id: id, event: .click, handler: onChange)
         } else {
             attrs = ""
         }
@@ -1255,7 +1255,7 @@ public struct WebUICommandPalette: View {
     public func render(into buffer: inout HTMLBuffer) {
         let attrs: String
         if let id, let onSelect {
-            attrs = controlAttributes(id: id, event: .click, handler: onSelect)
+            attrs = wiredControlAttributes(id: id, event: .click, handler: onSelect)
         } else {
             attrs = ""
         }
@@ -1434,7 +1434,7 @@ public struct WebUIScrollTop: View {
     public func render(into buffer: inout HTMLBuffer) {
         let attrs: String
         if let id, let onTap {
-            attrs = controlAttributes(id: id, event: .click, handler: onTap)
+            attrs = wiredControlAttributes(id: id, event: .click, handler: onTap)
         } else {
             attrs = ""
         }
