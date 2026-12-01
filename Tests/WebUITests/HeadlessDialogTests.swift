@@ -75,6 +75,19 @@ struct HeadlessDialogTests {
 		#expect(!html.contains("data-focus-into"), "a focus marker shipped without an id: \(html)")
 	}
 
+	// `FocusInto`'s empty id means "the region itself": the marker ships bare and
+	// the engine focuses the card instead of resolving an id. nil (no move at all)
+	// and "" (move into the region) are different statements, so both are pinned.
+
+	@Test("an empty initial focus id ships the bare region-self marker")
+	func emptyInitialFocus() {
+		let html = Dialog(titleID: "t1", initialFocusID: "") { Text("body") }.markup.html
+		#expect(
+			html == "<div id=\"modal-overlay\"><div role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"t1\" data-focus-into>body</div></div>",
+			"the empty-id marker is not the bare form: \(html)"
+		)
+	}
+
 	// MARK: - content placement
 
 	@Test("content renders inside the card, not the overlay")
