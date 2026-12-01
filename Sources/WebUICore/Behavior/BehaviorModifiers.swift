@@ -97,4 +97,77 @@ extension View {
 	public func scrollTo(_ id: String) -> ViewNode {
 		viewNode.adding(attributes: [.behavior(ScrollTo(id: id))])
 	}
+
+	// MARK: - form
+
+	/// let a textarea grow with its content; `false` is a no-op.
+	public func autogrow(_ active: Bool = true) -> ViewNode {
+		guard active else { return viewNode }
+		return viewNode.adding(attributes: [.behavior(Autogrow())])
+	}
+
+	/// remember this control's unsubmitted value under `key`, starting from
+	/// `seed` when the server rendered one.
+	///
+	/// the identity is unconditional — a seed with no identity is inert, so the
+	/// pair is the consequence. an empty seed is not a value: it would ship
+	/// `data-draft-value=""`, which is a different claim from "the server has
+	/// no text for this control", so it is omitted instead.
+	public func draft(id key: String, seed: String = "") -> ViewNode {
+		var attributes: [ElementAttribute] = [.behavior(DraftIdentity(key: key))]
+		if !seed.isEmpty {
+			attributes.append(.behavior(DraftSeed(text: seed)))
+		}
+		return viewNode.adding(attributes: attributes)
+	}
+
+	/// declare this control's submit gesture; the default is `.plain`.
+	///
+	/// `.legacy` is the bare marker — the rule every existing page already
+	/// has — while `.plain` and `.meta` are opt-ins that must carry a value.
+	public func submitOnEnter(_ mode: SubmitOnEnterMode = .plain) -> ViewNode {
+		viewNode.adding(attributes: [.behavior(SubmitOnEnter(mode: mode))])
+	}
+
+	/// clear this control on a successful submit; `false` is a no-op.
+	///
+	/// a failed submit keeps the text: that is the one thing the reader cannot
+	/// retype from memory.
+	public func clearOnSubmit(_ active: Bool = true) -> ViewNode {
+		guard active else { return viewNode }
+		return viewNode.adding(attributes: [.behavior(ClearOnSubmit())])
+	}
+
+	/// clamp a number control to `min...max`, serialized as `min,max`.
+	public func numberClamp(min: Int, max: Int) -> ViewNode {
+		viewNode.adding(attributes: [.behavior(NumberClamp(min: min, max: max))])
+	}
+
+	/// keep the reader's state out of the restore pass; `false` is a no-op.
+	public func noRestore(_ active: Bool = true) -> ViewNode {
+		guard active else { return viewNode }
+		return viewNode.adding(attributes: [.behavior(NoRestore())])
+	}
+
+	// MARK: - upload
+
+	/// make this element an upload zone: where the file lands, the route that
+	/// receives it, and optionally the filename template the route resolves.
+	///
+	/// the three attributes travel in one `adding` call and in the order
+	/// `WebUIExtrasForm`'s dropzone has always emitted them — destination,
+	/// template when present, route — so the fluent door and the hand-built
+	/// component are byte-identical.
+	public func uploadZone(
+		into destination: UploadDestination,
+		to route: String,
+		nameTemplate: UploadNameTemplate? = nil
+	) -> ViewNode {
+		var attributes: [ElementAttribute] = [.attribute(destination)]
+		if let nameTemplate {
+			attributes.append(.attribute(nameTemplate))
+		}
+		attributes.append(.data(name: "upload-to", value: route))
+		return viewNode.adding(attributes: attributes)
+	}
 }

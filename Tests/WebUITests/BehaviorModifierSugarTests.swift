@@ -216,4 +216,177 @@ struct BehaviorModifierSugarTests {
 		#expect(fluent == "<div data-scroll-key=\"feed\" data-follow=\"bottom\" data-roving>x</div>", "chained modifiers did not settle on one tag: \(fluent)")
 		#expect(fluent.components(separatedBy: "<div").count == 2, "a chain added a wrapper: \(fluent)")
 	}
+
+	// MARK: - form
+
+	@Test("autogrow matches the attribute bag")
+	func autogrowMatchesTheBag() {
+		let fluent = Element(.div) { Text("x") }.autogrow().markup.html
+		let bag = Element(.div, [.behavior(Autogrow())]) { Text("x") }.markup.html
+		#expect(fluent == bag, "the two doors disagree: \(fluent) vs \(bag)")
+		#expect(fluent == "<div data-autogrow>x</div>", "the bare attribute moved: \(fluent)")
+	}
+
+	@Test("autogrow(false) is a no-op")
+	func autogrowFalseIsANoOp() {
+		let plain = Element(.div) { Text("x") }.markup.html
+		let guarded = Element(.div) { Text("x") }.autogrow(false).markup.html
+		#expect(guarded == plain, "false decorated the view: \(guarded) vs \(plain)")
+		#expect(guarded == "<div>x</div>", "the undecorated view moved: \(guarded)")
+	}
+
+	@Test("draft matches the identity and seed bag")
+	func draftMatchesTheBag() {
+		let fluent = Element(.div) { Text("x") }.draft(id: "s1", seed: "hello").markup.html
+		let bag = Element(.div, [
+			.behavior(DraftIdentity(key: "s1")),
+			.behavior(DraftSeed(text: "hello")),
+		]) { Text("x") }.markup.html
+		#expect(fluent == bag, "the two doors disagree: \(fluent) vs \(bag)")
+		#expect(fluent == "<div data-draft-id=\"s1\" data-draft-value=\"hello\">x</div>", "the bytes moved: \(fluent)")
+	}
+
+	@Test("draft with an empty seed omits the seed attribute")
+	func draftEmptySeedOmitsTheValue() {
+		let html = Element(.div) { Text("x") }.draft(id: "s1").markup.html
+		#expect(html == "<div data-draft-id=\"s1\">x</div>", "an empty seed shipped a value: \(html)")
+		#expect(!html.contains("data-draft-value"), "an empty seed shipped the seed attribute: \(html)")
+	}
+
+	@Test("submitOnEnter defaults to plain and matches the attribute bag")
+	func submitOnEnterDefaultsToPlain() {
+		let fluent = Element(.div) { Text("x") }.submitOnEnter().markup.html
+		let bag = Element(.div, [.behavior(SubmitOnEnter(mode: .plain))]) { Text("x") }.markup.html
+		#expect(fluent == bag, "the two doors disagree: \(fluent) vs \(bag)")
+		#expect(fluent == "<div data-submit-on-enter=\"plain\">x</div>", "the default mode moved: \(fluent)")
+	}
+
+	@Test("submitOnEnter(.legacy) keeps the attribute bare")
+	func submitOnEnterLegacyIsBare() {
+		let fluent = Element(.div) { Text("x") }.submitOnEnter(.legacy).markup.html
+		let bag = Element(.div, [.behavior(SubmitOnEnter())]) { Text("x") }.markup.html
+		#expect(fluent == bag, "the two doors disagree: \(fluent) vs \(bag)")
+		#expect(fluent == "<div data-submit-on-enter>x</div>", "the legacy form grew a value: \(fluent)")
+	}
+
+	@Test("submitOnEnter(.meta) carries the value")
+	func submitOnEnterMetaIsValued() {
+		let html = Element(.div) { Text("x") }.submitOnEnter(.meta).markup.html
+		#expect(html == "<div data-submit-on-enter=\"meta\">x</div>", "the meta mode moved: \(html)")
+	}
+
+	@Test("clearOnSubmit matches the attribute bag")
+	func clearOnSubmitMatchesTheBag() {
+		let fluent = Element(.div) { Text("x") }.clearOnSubmit().markup.html
+		let bag = Element(.div, [.behavior(ClearOnSubmit())]) { Text("x") }.markup.html
+		#expect(fluent == bag, "the two doors disagree: \(fluent) vs \(bag)")
+		#expect(fluent == "<div data-clear-on-submit>x</div>", "the bare attribute moved: \(fluent)")
+	}
+
+	@Test("clearOnSubmit(false) is a no-op")
+	func clearOnSubmitFalseIsANoOp() {
+		let plain = Element(.div) { Text("x") }.markup.html
+		let guarded = Element(.div) { Text("x") }.clearOnSubmit(false).markup.html
+		#expect(guarded == plain, "false decorated the view: \(guarded) vs \(plain)")
+	}
+
+	@Test("numberClamp serializes the range as min,max")
+	func numberClampMatchesTheBag() {
+		let fluent = Element(.div) { Text("x") }.numberClamp(min: 0, max: 10).markup.html
+		let bag = Element(.div, [.behavior(NumberClamp(min: 0, max: 10))]) { Text("x") }.markup.html
+		#expect(fluent == bag, "the two doors disagree: \(fluent) vs \(bag)")
+		#expect(fluent == "<div data-clamp=\"0,10\">x</div>", "the range moved: \(fluent)")
+	}
+
+	@Test("noRestore matches the attribute bag")
+	func noRestoreMatchesTheBag() {
+		let fluent = Element(.div) { Text("x") }.noRestore().markup.html
+		let bag = Element(.div, [.behavior(NoRestore())]) { Text("x") }.markup.html
+		#expect(fluent == bag, "the two doors disagree: \(fluent) vs \(bag)")
+		#expect(fluent == "<div data-no-restore>x</div>", "the bare attribute moved: \(fluent)")
+	}
+
+	@Test("noRestore(false) is a no-op")
+	func noRestoreFalseIsANoOp() {
+		let plain = Element(.div) { Text("x") }.markup.html
+		let guarded = Element(.div) { Text("x") }.noRestore(false).markup.html
+		#expect(guarded == plain, "false decorated the view: \(guarded) vs \(plain)")
+	}
+
+	// MARK: - upload
+
+	@Test("uploadZone emits the destination, template, and route in order on one tag")
+	func uploadZoneMatchesTheBag() {
+		let template = UploadNameTemplate(template: "{name}-{seq}.{ext}")
+		let fluent = Element(.div) { Text("x") }
+			.uploadZone(into: .attachments, to: "/upload", nameTemplate: template)
+			.markup
+			.html
+		let bag = Element(.div, [
+			.attribute(UploadDestination.attachments),
+			.attribute(template),
+			.data(name: "upload-to", value: "/upload"),
+		]) { Text("x") }.markup.html
+		#expect(fluent == bag, "the two doors disagree: \(fluent) vs \(bag)")
+		#expect(
+			fluent == "<div data-upload-into=\"attachments\" data-upload-name-template=\"{name}-{seq}.{ext}\" data-upload-to=\"/upload\">x</div>",
+			"the documented order moved: \(fluent)"
+		)
+		#expect(fluent.components(separatedBy: "<div").count == 2, "the modifiers added a wrapper: \(fluent)")
+	}
+
+	@Test("uploadZone without a template omits the template attribute")
+	func uploadZoneWithoutTemplate() {
+		let html = Element(.div) { Text("x") }.uploadZone(into: .folder(path: "docs"), to: "/upload").markup.html
+		#expect(html == "<div data-upload-into=\"docs\" data-upload-to=\"/upload\">x</div>", "the folder spelling moved: \(html)")
+	}
+
+	// MARK: - composite
+
+	@Test("the ComposerText set accumulates on one tag with zero wrappers")
+	func composerTextSetAccumulatesOnOneTag() {
+		let fluent = Element(.div) { Text("x") }
+			.autogrow()
+			.draft(id: "s1", seed: "draft")
+			.submitOnEnter(.plain)
+			.clearOnSubmit()
+			.focusOnAppear()
+			.markup
+			.html
+		let bag = Element(.div, [
+			.behavior(Autogrow()),
+			.behavior(DraftIdentity(key: "s1")),
+			.behavior(DraftSeed(text: "draft")),
+			.behavior(SubmitOnEnter(mode: .plain)),
+			.behavior(ClearOnSubmit()),
+			.behavior(FocusOnAppear()),
+		]) { Text("x") }.markup.html
+		#expect(fluent == bag, "the two doors disagree: \(fluent) vs \(bag)")
+		#expect(fluent.components(separatedBy: "<div").count == 2, "the chain added a wrapper: \(fluent)")
+		for marker in [
+			"data-autogrow",
+			"data-draft-id=\"s1\"",
+			"data-draft-value=\"draft\"",
+			"data-submit-on-enter=\"plain\"",
+			"data-clear-on-submit",
+			"data-focus-on-appear",
+		] {
+			#expect(fluent.contains(marker), "\(marker) is missing: \(fluent)")
+		}
+	}
+
+	@Test("the UploadZone set keeps its attributes on one tag")
+	func uploadZoneSetStaysFlat() {
+		let template = UploadNameTemplate(template: "{name}.{ext}")
+		let html = Element(.div) { Text("x") }
+			.numberClamp(min: 1, max: 5)
+			.uploadZone(into: .folder(path: "docs"), to: "/upload", nameTemplate: template)
+			.markup
+			.html
+		#expect(html.components(separatedBy: "<div").count == 2, "the chain added a wrapper: \(html)")
+		#expect(
+			html.hasPrefix("<div data-clamp=\"1,5\" data-upload-into=\"docs\" data-upload-name-template=\"{name}.{ext}\" data-upload-to=\"/upload\">"),
+			"the attribute set moved: \(html)"
+		)
+	}
 }

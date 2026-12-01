@@ -10,7 +10,7 @@
 # forced it. `Tests/WebUITests/FrozenSurfaceTests.swift` fails when this
 # file and a fresh extraction diverge, naming every added and removed symbol.
 #
-# re-measured 2026-12-01: 6002 symbols across 12 modules.
+# re-measured 2026-12-01: 6016 symbols across 12 modules.
 
 ## WebUISharedCore
 
@@ -1874,6 +1874,13 @@ Navigation.class
 Navigation.content
 Navigation.init(class:content:)
 Navigation.viewNode
+NoRestore
+NoRestore.attribute()
+NoRestore.init()
+NoRestoreAttribute
+NoRestoreAttribute.init()
+NoRestoreAttribute.name
+NoRestoreAttribute.value
 NoopModifier
 NoopModifier.decorate(_:into:)
 NoopModifier.init()
@@ -2480,11 +2487,13 @@ View.aria(_:when:)
 View.ariaLabel(_:)
 View.ariaLive(_:)
 View.attribute(_:_:)
+View.autogrow(_:)
 View.backgroundColor(_:)
 View.behavior(_:)
 View.border(_:)
 View.class(_:)
 View.classes(_:)
+View.clearOnSubmit(_:)
 View.clipboard(_:)
 View.control(id:on:fragments:)
 View.control(id:on:perform:)
@@ -2493,6 +2502,7 @@ View.cssVar(_:_:when:)
 View.data(_:_:when:)
 View.dismissible(layer:focusReturn:)
 View.display(_:)
+View.draft(id:seed:)
 View.drawerToggle(_:)
 View.errorBoundary(_:)
 View.fill()
@@ -2514,6 +2524,8 @@ View.margin(horizontal:vertical:)
 View.maxWidth(_:)
 View.minHeight(_:)
 View.minWidth(_:)
+View.noRestore(_:)
+View.numberClamp(min:max:)
 View.on(_:_:perform:)
 View.on(_:perform:)
 View.onAnimationEnd(perform:)
@@ -2581,8 +2593,10 @@ View.showIf(_:)
 View.skipTarget(_:)
 View.stretch()
 View.style(_:_:)
+View.submitOnEnter(_:)
 View.textAlign(_:)
 View.title(_:when:)
+View.uploadZone(into:to:nameTemplate:)
 View.value(_:when:)
 View.viewNode
 View.webuiKey(_:when:)

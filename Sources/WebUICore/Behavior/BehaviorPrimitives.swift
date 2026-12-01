@@ -823,6 +823,33 @@ public struct ClearOnSubmitAttribute: AttributeRepresentable {
 	public var value: String { "" }
 }
 
+// MARK: - 20b. no restore
+
+/// opt a control out of fragment value/checked/caret restoration.
+///
+/// a patch replaces markup, and the engine's restore pass puts the reader's
+/// value, checked state, and caret back onto a control it re-rendered. this
+/// marker is the control saying its state belongs to the server round-trip
+/// instead — a form-primitive presence flag, not a register row: the engine
+/// reads `data-no-restore` directly when it decides whether to restore, so
+/// there is no dispatch entry for it to join.
+public struct NoRestore: Behavior {
+	public init() {}
+
+	public func attribute() -> NoRestoreAttribute {
+		NoRestoreAttribute()
+	}
+}
+
+/// `data-no-restore` — the serialized form of ``NoRestore``.
+public struct NoRestoreAttribute: AttributeRepresentable {
+	public static let name = "data-no-restore"
+
+	public init() {}
+
+	public var value: String { "" }
+}
+
 // MARK: - 21. number clamp
 
 /// the accepted numeric range for a number control.
