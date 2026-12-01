@@ -7,17 +7,28 @@ import WebUIIslandWire
 /// declaring this view is the whole wiring: `WebUIDocument` collects the
 /// capability names out of the rendered body and folds them into the emitted
 /// `RuntimeConfig`, so the engine's existing lazy fetch grants and mounts the
-/// region with no further step. the region renders `I.body(input, width: nil)`
-/// server side as its first-render fallback — an absent artifact degrades to
-/// that markup (`data-webui-island-state="unmapped"`) and the page stays fully
+/// region with no further step. the region renders `I.body(…)` server side as
+/// its first-render fallback — an absent artifact degrades to that markup
+/// (`data-webui-island-state="unmapped"`) and the page stays fully
 /// server-rendered.
 ///
 /// one mount view for every island: static and resizable are `I.resizes`,
-/// string and typed `Input` are the initializer. the two initializers are
+/// string and typed `Input` are the initializer, and an interactive island is
+/// the same view seeded from `I.initialState(from:)`. the initializers are
 /// resolved at compile time — a `String` input keeps the engine's json
 /// `{"input": …}` envelope every 4.x string island already ships, and a typed
 /// payload rides the versioned binary frame (`{"frame": …}`).
-public struct IslandView<I: Island>: View {
+///
+/// the type parameter is unconstrained and each initializer carries the
+/// protocol it needs, because a static and an interactive island share the
+/// mount view without sharing a protocol: the view only ever reads `name`,
+/// `resizes`, the mount envelope and the first paint, all of which it captures
+/// at construction.
+public struct IslandView<I>: View {
+	/// the capability grant the region names.
+	private let name: String
+	/// whether the engine watches the container.
+	private let resize: Bool
 	/// the args attribute's payload, already enveloped and escaped-ready.
 	private let argsJSON: String
 	/// the server-rendered first paint.
@@ -27,7 +38,9 @@ public struct IslandView<I: Island>: View {
 	///
 	/// byte-identical to the envelope the 4.x string regions emitted — the
 	/// artifact contract did not move, only the protocol that names it.
-	public init(_ type: I.Type, input: String) where I.Input == String {
+	public init(_ type: I.Type, input: String) where I: Island, I.Input == String {
+		self.name = I.name
+		self.resize = I.resizes
 		self.argsJSON = islandArgsJSON(input)
 		self.fallback = I.body(input, width: nil).markup.html
 	}
@@ -38,16 +51,39 @@ public struct IslandView<I: Island>: View {
 	/// typed values instead of parsing json. the engine stays byte-for-byte
 	/// unchanged: it parses the args object and hands the module the mount
 	/// envelope, never knowing what a frame is.
-	public init(_ type: I.Type, input: I.Input) {
+	public init(_ type: I.Type, input: I.Input) where I: Island {
+		self.name = I.name
+		self.resize = I.resizes
 		self.argsJSON = islandFrameArgsJSON(IslandEnvelope.encode(input))
 		self.fallback = I.body(input, width: nil).markup.html
 	}
 
+	/// an interactive string island: the same `{"input": …}` envelope, mounted
+	/// from the reducer's initial state.
+	///
+	/// the first paint is `body(initialState(from:), width: nil)` — the same
+	/// bytes the artifact produces for the same region before anyone clicks,
+	/// which is what makes the fallback and the mount interchangeable.
+	public init(_ type: I.Type, input: String) where I: InteractiveIsland, I.Input == String {
+		self.name = I.name
+		self.resize = I.resizes
+		self.argsJSON = islandArgsJSON(input)
+		self.fallback = I.body(I.initialState(from: input), width: nil).markup.html
+	}
+
+	/// an interactive typed island: the versioned frame, seeded state.
+	public init(_ type: I.Type, input: I.Input) where I: InteractiveIsland {
+		self.name = I.name
+		self.resize = I.resizes
+		self.argsJSON = islandFrameArgsJSON(IslandEnvelope.encode(input))
+		self.fallback = I.body(I.initialState(from: input), width: nil).markup.html
+	}
+
 	public func render(into buffer: inout HTMLBuffer) {
 		buffer.append(islandRegionMarkup(
-			name: I.name,
+			name: name,
 			argsJSON: argsJSON,
-			resize: I.resizes,
+			resize: resize,
 			fallback: fallback
 		))
 	}

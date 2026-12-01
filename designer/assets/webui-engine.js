@@ -1514,6 +1514,7 @@ window.WebUIEngine = (function () {
   var islandModules = {};
   var islandLoading = {};
   var _islandObserver = null;
+  var islandRegionSeq = 0;
   function buildImports(module) {
     var imports = {};
     var declared = WebAssembly.Module.imports(module);
@@ -1541,6 +1542,24 @@ window.WebUIEngine = (function () {
   function islandState(el, state) {
     el.setAttribute('data-webui-island-state', state);
   }
+  function islandRegionID(el) {
+    if (!el.__webuiIslandRegion) {
+      el.__webuiIslandRegion = 'r' + (++islandRegionSeq);
+    }
+    return el.__webuiIslandRegion;
+  }
+  function islandPatch(el, mod, outPtr, outLen) {
+    if (!outPtr || outLen === 0) { islandState(el, 'unmapped'); return false; }
+    var html = new TextDecoder().decode(new Uint8Array(mod.memory.buffer, outPtr, outLen));
+    while (el.firstChild) { el.removeChild(el.firstChild); }
+    if (_islandSanitize) {
+      el.appendChild(_islandSanitize(html, el));
+    } else {
+      el.innerHTML = html;
+    }
+    islandState(el, 'mounted');
+    return true;
+  }
   function islandRender(el, name) {
     var mod = islandModules[name];
     if (!mod || !mod.exports || !mod.exports.webui_render_region) {
@@ -1554,22 +1573,45 @@ window.WebUIEngine = (function () {
       args.width = measured;
       el.__webuiIslandWidth = measured;
     }
-    var payload = new TextEncoder().encode(JSON.stringify({ name: name, args: args }));
+    var payload = new TextEncoder().encode(JSON.stringify({ name: name, args: args, region: islandRegionID(el) }));
     if (payload.length > 65536) { islandState(el, 'unmapped'); return false; }
     var ptr = mod.exports.webui_input_ptr();
     new Uint8Array(mod.memory.buffer, ptr, payload.length).set(payload);
     var outPtr = mod.exports.webui_render_region(ptr, payload.length);
     var outLen = mod.exports.webui_frame_len();
-    if (!outPtr || outLen === 0) { islandState(el, 'unmapped'); return false; }
-    var html = new TextDecoder().decode(new Uint8Array(mod.memory.buffer, outPtr, outLen));
-    while (el.firstChild) { el.removeChild(el.firstChild); }
-    if (_islandSanitize) {
-      el.appendChild(_islandSanitize(html, el));
-    } else {
-      el.innerHTML = html;
-    }
-    islandState(el, 'mounted');
-    return true;
+    return islandPatch(el, mod, outPtr, outLen);
+  }
+  function dispatchIslandAction(el, action, value) {
+    var region = el.closest('[data-webui-island]');
+    if (!region || region.getAttribute('data-webui-island-state') !== 'mounted') { return false; }
+    var mod = islandModules[region.getAttribute('data-webui-island')];
+    if (!mod || !mod.exports || !mod.exports.webui_dispatch_event) { return false; }
+    var request = { region: islandRegionID(region), action: action };
+    if (value !== null) { request.value = value; }
+    var payload = new TextEncoder().encode(JSON.stringify(request));
+    if (payload.length > 65536) { return false; }
+    var ptr = mod.exports.webui_input_ptr();
+    new Uint8Array(mod.memory.buffer, ptr, payload.length).set(payload);
+    var outPtr = mod.exports.webui_dispatch_event(ptr, payload.length);
+    var outLen = mod.exports.webui_frame_len();
+    if (!outPtr || outLen === 0) { return false; }
+    return islandPatch(region, mod, outPtr, outLen);
+  }
+  function wireIslandActions() {
+    document.addEventListener('click', function (e) {
+      var t = e.target;
+      if (!t || !t.closest) { return; }
+      var el = t.closest('[data-island-action]');
+      if (!el) { return; }
+      if (dispatchIslandAction(el, el.getAttribute('data-island-action'), null)) { e.preventDefault(); }
+    }, true);
+    document.addEventListener('input', function (e) {
+      var t = e.target;
+      if (!t || !t.closest) { return; }
+      var el = t.closest('[data-island-action]');
+      if (!el) { return; }
+      dispatchIslandAction(el, el.getAttribute('data-island-action'), t.value == null ? '' : String(t.value));
+    }, true);
   }
   function loadIsland(name) {
     if (islandModules[name]) { return Promise.resolve(islandModules[name]); }
@@ -2261,7 +2303,7 @@ window.WebUIEngine = (function () {
       window.addEventListener('online', function () {
         if (instance && instance.wsClient) { instance.wsClient.connect(); }
       });
-      wireIslandInputs(); mountAllIslands(); observeIslandRegions();
+      wireIslandInputs(); wireIslandActions(); mountAllIslands(); observeIslandRegions();
       bootSettled = true;
       settle(log);
     };

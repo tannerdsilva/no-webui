@@ -1,0 +1,362 @@
+import Foundation
+import Testing
+import WebUI
+import WebUICore
+import WebUIIslandRuntime
+import WebUIIslandWire
+import WebUIChartSpec
+
+// W4: the interactive island. a region holds a value of `State` on the client,
+// `[data-island-action]` controls step it through `reduce` with no websocket
+// frame, and `webui_dispatch_event` is the one wire between the two. these
+// tests drive the reducer, the state table and the attribute the engine reads;
+// the artifact's export surface itself is gated by `wasm-island`'s audit.
+
+// MARK: - conformers
+
+/// one verb plus a payload slot: the two-slot frame an `ActionKey` spells.
+struct CounterAction: DecodableAction {
+	static let family = "counter"
+
+	let verb: String
+	let amount: Int
+
+	init(verb: String, amount: Int) {
+		self.verb = verb
+		self.amount = amount
+	}
+
+	/// the encoder half: `init?(parts:)` reads this, so the attribute an
+	/// island writes and the frame its reducer decodes cannot disagree.
+	var parts: [ActionPart] {
+		switch verb {
+		case "inc": [ActionPart("inc")]
+		case "add": [ActionPart("add"), ActionPart(String(amount))]
+		default: [ActionPart(verb)]
+		}
+	}
+
+	init?(parts: [ActionPart]) {
+		guard let verb = parts.first?.decoded else { return nil }
+		switch verb {
+		case "inc":
+			self.init(verb: verb, amount: 1)
+		case "add":
+			guard parts.count == 2, let slot = parts[1].decoded, let amount = Int(slot) else { return nil }
+			self.init(verb: verb, amount: amount)
+		default:
+			return nil
+		}
+	}
+}
+
+/// a reducer island whose body carries its state into the markup, so a test
+/// reads the transition off the bytes the engine would patch in.
+struct CounterIsland: InteractiveIsland {
+	static let name = "counter"
+	static var resizes: Bool { true }
+
+	struct State: Sendable, Equatable {
+		var count: Int
+	}
+
+	static func initialState(from input: String) -> State {
+		State(count: Int(input) ?? 0)
+	}
+
+	static func reduce(_ state: inout State, action: CounterAction) {
+		state.count += action.amount
+	}
+
+	static func body(_ state: State, width: Int?) -> ViewNode {
+		let measured = width.map(String.init) ?? "nil"
+		return Raw(UnsafeMarkup.trusted(
+			"<b data-count=\"\(state.count)\" data-width=\"\(measured)\">\(state.count)</b>"
+		)).viewNode
+	}
+}
+
+/// an action that carries the control's text: the `init?(key:event:)` door,
+/// which is how a reducer reads a value the slots do not spell.
+struct TextAction: DecodableAction {
+	static let family = "text"
+
+	let text: String
+
+	init(text: String) {
+		self.text = text
+	}
+
+	init?(parts: [ActionPart]) {
+		self.init(text: "")
+	}
+
+	init?(key: ActionKey, event: EventData) {
+		guard key.family == Self.family, let text = event.value else { return nil }
+		self.init(text: text)
+	}
+}
+
+/// a value-reading island, mounted from a string input.
+struct TextIsland: InteractiveIsland {
+	static let name = "text-box"
+
+	struct State: Sendable, Equatable {
+		var count: Int
+	}
+
+	static func initialState(from input: String) -> State {
+		State(count: Int(input) ?? 0)
+	}
+
+	static func reduce(_ state: inout State, action: TextAction) {
+		state.count = Int(action.text) ?? state.count
+	}
+
+	static func body(_ state: State, width: Int?) -> ViewNode {
+		Raw(UnsafeMarkup.trusted("<i data-count=\"\(state.count)\">\(state.count)</i>")).viewNode
+	}
+}
+
+/// a typed interactive island: the input rides the versioned binary frame, the
+/// same as a typed static island's.
+struct TypedCounterIsland: InteractiveIsland {
+	static let name = "typed-counter"
+
+	static func initialState(from input: ChartSpec) -> State {
+		State(count: input.values.count)
+	}
+
+	static func reduce(_ state: inout State, action: CounterAction) {
+		state.count += action.amount
+	}
+
+	static func body(_ state: State, width: Int?) -> ViewNode {
+		Raw(UnsafeMarkup.trusted("<u data-count=\"\(state.count)\">\(state.count)</u>")).viewNode
+	}
+
+	struct State: Sendable, Equatable {
+		var count: Int
+	}
+}
+
+// MARK: - the reducer
+
+@Suite("interactive island")
+struct InteractiveIslandTests {
+	private let spec = ChartSpec(title: "series", values: [3, 5])
+
+	// MARK: the state transition
+
+	@Test("initial state is derived from the region's mount input")
+	func initialStateSeedsFromInput() {
+		#expect(CounterIsland.initialState(from: "7") == CounterIsland.State(count: 7))
+		#expect(CounterIsland.initialState(from: "not a number") == CounterIsland.State(count: 0))
+	}
+
+	@Test("reduce steps the state and the body renders it")
+	func reduceStepsTheState() {
+		var state = CounterIsland.initialState(from: "1")
+		CounterIsland.reduce(&state, action: CounterAction(verb: "inc", amount: 1))
+		CounterIsland.reduce(&state, action: CounterAction(verb: "add", amount: 4))
+		#expect(state.count == 6)
+		#expect(CounterIsland.body(state, width: nil).markup.html == "<b data-count=\"6\" data-width=\"nil\">6</b>")
+	}
+
+	// MARK: the dispatch frame
+
+	@Test("the engine's dispatch frame decodes into its three fields")
+	func dispatchRequestDecodes() throws {
+		let request = try #require(IslandDispatchRequest(
+			json: "{\"region\":\"r1\",\"action\":\"counter~add~5\",\"value\":\"text\"}"
+		))
+		#expect(request.region == "r1")
+		#expect(request.action == "counter~add~5")
+		#expect(request.value == "text")
+
+		// a click carries no value, and no region key means the single-region
+		// artifact both sides already agree on
+		let click = try #require(IslandDispatchRequest(json: "{\"action\":\"counter~inc\"}"))
+		#expect(click.region == "")
+		#expect(click.value == nil)
+	}
+
+	@Test("a malformed dispatch frame is refused, never half-read")
+	func dispatchRequestRejectsMalformed() {
+		#expect(IslandDispatchRequest(json: "not json") == nil)
+		#expect(IslandDispatchRequest(json: "{}") == nil)                                    // no action
+		#expect(IslandDispatchRequest(json: "{\"action\":\"\"}") == nil)                     // empty action
+		#expect(IslandDispatchRequest(json: "{\"action\":5}") == nil)                        // not a string
+		#expect(IslandDispatchRequest(json: "{\"action\":\"a\",\"value\":3}") == nil)        // value must be a string
+		#expect(IslandDispatchRequest(json: "{\"action\":\"a\"} trailing") == nil)           // trailing bytes
+	}
+
+	@Test("the frame's json omits an absent value and is stable")
+	func dispatchRequestSpellsItsFrame() {
+		#expect(IslandDispatchRequest(region: "r1", action: "counter~inc", value: nil).json
+			== "{\"action\":\"counter~inc\",\"region\":\"r1\"}")
+		#expect(IslandDispatchRequest(region: "", action: "counter~inc", value: "").json
+			== "{\"action\":\"counter~inc\",\"value\":\"\"}")
+	}
+
+	// MARK: the per-region state table
+
+	@Test("the table seeds a region and steps it on every dispatch")
+	func tableStepsRegionState() throws {
+		let table = InteractiveRegionTable<CounterIsland>()
+		#expect(table.render(region: "a", input: "1", width: nil).contains("data-count=\"1\""))
+		let next = try #require(table.dispatch(region: "a", wireAction: "counter~inc", value: nil))
+		#expect(next.contains("data-count=\"2\""))
+		let third = try #require(table.dispatch(region: "a", wireAction: "counter~add~5", value: nil))
+		#expect(third.contains("data-count=\"7\""))
+	}
+
+	@Test("a region's state survives a re-render at a new width")
+	func tableKeepsStateAcrossResize() throws {
+		let table = InteractiveRegionTable<CounterIsland>()
+		#expect(table.render(region: "a", input: "1", width: nil).contains("data-width=\"nil\""))
+		_ = table.dispatch(region: "a", wireAction: "counter~inc", value: nil)
+		let resized = table.render(region: "a", input: "1", width: 640)
+		#expect(resized.contains("data-count=\"2\""), "a resize must not reset what the user did")
+		#expect(resized.contains("data-width=\"640\""))
+	}
+
+	@Test("two regions of one island hold separate states")
+	func tableIsolatesRegions() throws {
+		let table = InteractiveRegionTable<CounterIsland>()
+		#expect(table.render(region: "a", input: "1", width: nil).contains("data-count=\"1\""))
+		#expect(table.render(region: "b", input: "10", width: nil).contains("data-count=\"10\""))
+		_ = table.dispatch(region: "a", wireAction: "counter~inc", value: nil)
+		let b = try #require(table.dispatch(region: "b", wireAction: "counter~add~2", value: nil))
+		#expect(b.contains("data-count=\"12\""))
+		#expect(table.render(region: "a", input: "1", width: nil).contains("data-count=\"2\""))
+	}
+
+	@Test("an unmodelled action, a malformed id and an unmounted region all return nil")
+	func tableDegradesToNoOp() throws {
+		let table = InteractiveRegionTable<CounterIsland>()
+		_ = table.render(region: "a", input: "1", width: nil)
+
+		// a family this island does not model, a verb it does not model, a
+		// wire id that never round-trips, and a region that never rendered
+		#expect(table.dispatch(region: "a", wireAction: "nope~inc", value: nil) == nil)
+		#expect(table.dispatch(region: "a", wireAction: "counter~nope", value: nil) == nil)
+		#expect(table.dispatch(region: "a", wireAction: "", value: nil) == nil)
+		#expect(table.dispatch(region: "a", wireAction: "counter~", value: nil) == nil)
+		#expect(table.dispatch(region: "zzz", wireAction: "counter~inc", value: nil) == nil)
+
+		// every one of those left the state alone
+		let next = try #require(table.dispatch(region: "a", wireAction: "counter~inc", value: nil))
+		#expect(next.contains("data-count=\"2\""))
+	}
+
+	@Test("an input's value reaches the reducer through the event door")
+	func tableCarriesTheValue() throws {
+		let table = InteractiveRegionTable<TextIsland>()
+		#expect(table.render(region: "t", input: "1", width: nil).contains("data-count=\"1\""))
+		let typed = try #require(table.dispatch(region: "t", wireAction: "text~set", value: "41"))
+		#expect(typed.contains("data-count=\"41\""))
+		// an input with an empty value is still a value, not a click
+		let cleared = try #require(table.dispatch(region: "t", wireAction: "text~set", value: ""))
+		#expect(cleared.contains("data-count=\"41\""), "an empty value is not a number, so the state stays")
+	}
+
+	// MARK: the mount view
+
+	@Test("IslandView mounts an interactive region from its initial state")
+	func islandViewMountsInteractiveRegion() {
+		let html = IslandView(CounterIsland.self, input: "3").markup.html
+		#expect(html.hasPrefix("<div data-webui-island=\"counter\" data-webui-island-resize=\"true\""))
+		#expect(html.contains("data-webui-args='{&quot;input&quot;:&quot;3&quot;}'"))
+		#expect(html.contains("<b data-count=\"3\" data-width=\"nil\">3</b></div>"))
+	}
+
+	@Test("a typed interactive island mounts from the versioned frame")
+	func islandViewMountsTypedInteractiveRegion() throws {
+		let html = IslandView(TypedCounterIsland.self, input: spec).markup.html
+		#expect(html.contains("data-webui-island=\"typed-counter\""))
+		#expect(html.contains("data-webui-args='{&quot;frame&quot;:&quot;"))
+		#expect(html.contains("<u data-count=\"2\">2</u>"), "the first paint is the initial state's body")
+	}
+
+	@Test("IslandEntry.run is one unconditional call for an interactive island")
+	func entryRunIsUnconditional() {
+		// no `#if os(WASI)` at the call site: the host build compiles it to a
+		// no-op, exactly as a product's `main` needs.
+		IslandEntry.run(CounterIsland.self)
+		IslandEntry.run(TextIsland.self)
+		#expect(IslandView(CounterIsland.self, input: "1").markup.html.contains("counter"))
+	}
+
+	// MARK: the attribute
+
+	@Test("islandAction writes the action's wire id as the engine's attribute")
+	func islandActionEmitsTheWireAttribute() {
+		let html = Span { Text("+") }.islandAction(CounterAction(verb: "add", amount: 5)).markup.html
+		#expect(html == "<span data-island-action=\"counter~add~5\">+</span>")
+	}
+
+	@Test("the attribute an island writes is the frame its reducer decodes")
+	func islandActionRoundTripsThroughTheReducer() throws {
+		// one ActionKey spelling serves both sides: the attribute's value is
+		// what `webui_dispatch_event` hands back to `init?(parts:)`
+		for action in [CounterAction(verb: "inc", amount: 1), CounterAction(verb: "add", amount: 5)] {
+			let wireID = action.key.wireID
+			let key = try #require(ActionKey(wireID: wireID))
+			let decoded = try #require(CounterAction(key: key, event: EventData(component: "island", event: .click)))
+			#expect(decoded == action)
+		}
+		#expect(CounterAction(verb: "add", amount: 5).key.wireID == "counter~add~5")
+	}
+
+	@Test("islandAction escapes a payload-free action the same way")
+	func islandActionCarriesPayloadFreeIDs() {
+		struct Bump: DecodableAction {
+			static let family = "bump"
+			init?(parts: [ActionPart]) { self.init() }
+			init() {}
+		}
+		let html = Span { Text("+") }.islandAction(Bump()).markup.html
+		#expect(html == "<span data-island-action=\"bump\">+</span>")
+	}
+
+	// MARK: the wire the engine speaks
+
+	@Test("the plugin's export set and the engine's handler agree on the symbol")
+	func theWireAndTheEngineAgree() throws {
+		let plugin = try Self.source("Plugins/WebUIIslandPlugin/WebUIIslandPlugin.swift")
+		let engine = try Self.source("designer/assets/webui-engine.js")
+
+		#expect(plugin.contains("\"webui_dispatch_event\""), "the plugin's canonical export set does not name the dispatch export")
+		#expect(engine.contains("'[data-island-action]'"), "the engine never resolves the action attribute")
+
+		// the handler patches the region locally: no websocket anywhere in it
+		let start = try #require(engine.range(of: "function dispatchIslandAction"))
+		let end = try #require(engine.range(of: "function wireIslandActions"))
+		let handler = String(engine[start.lowerBound..<end.lowerBound])
+		#expect(handler.contains("webui_dispatch_event"), "the extracted handler does not look like dispatchIslandAction — the pin would pass vacuously")
+		#expect(!handler.contains("wsClient"))
+		#expect(!handler.contains("send("))
+		// a dispatch that decodes to nothing must leave the region mounted and
+		// untouched: `unmapped` belongs to the render path, and reusing it here
+		// would disable the region after one unknown action
+		#expect(!handler.contains("unmapped"))
+	}
+
+	// MARK: - source access
+
+	private static func source(_ path: String) throws -> String {
+		try String(contentsOf: packageRoot.appendingPathComponent(path), encoding: .utf8)
+	}
+
+	private static var packageRoot: URL {
+		var url = URL(fileURLWithPath: #filePath)
+		while url.path != "/" {
+			url = url.deletingLastPathComponent()
+			if FileManager.default.fileExists(atPath: url.appendingPathComponent("Package.swift").path) {
+				return url
+			}
+		}
+		return URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
+	}
+}

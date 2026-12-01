@@ -24,7 +24,8 @@ Two rules make the contract hold:
 Islands are behavior-free (§19.1): markup inside `[data-webui-island]` is
 render-only, and the engine does not run behavior consequences there. A
 behavior attribute inside an island region is inert at boot and after a patch
-alike — an interactive control belongs outside the island boundary.
+alike. Local interaction inside a region is `[data-island-action]` instead —
+the artifact's own reducer, not a behavior.
 
 ## two assets, one vocabulary
 
@@ -61,6 +62,7 @@ stays functional — it never sees a second protocol or a second name.
 | `data-webui-island-state` | the mount state the engine writes back (`mounted`, `unmapped`, …) | engine (written) |
 | `data-webui-args` | the island's typed argument frame | the island primitives |
 | `data-island-input` | binds an input to an island region for local re-render | island input binding |
+| `data-island-action` | the local action a control fires: `webui_dispatch_event` reduces that region's state and patches only it, with no websocket frame | `.islandAction(_:)` on an `InteractiveIsland` |
 | `data-webui-state` | the client-state value the engine writes for a bound element | engine (written) |
 | `data-webui-status` | the connection-status chip mount point | engine (written) |
 

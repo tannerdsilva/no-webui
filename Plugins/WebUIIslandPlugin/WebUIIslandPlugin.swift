@@ -200,8 +200,15 @@ struct WebUIIslandPlugin: CommandPlugin {
 	/// the wire's canonical entry points. the gate ships with the framework, so it
 	/// carries them; in-package it also cross-checks the runtime's `@_expose` set
 	/// against this list, so the two can never drift apart silently.
+	///
+	/// five symbols, one set, no per-product branching: `webui_dispatch_event`
+	/// is exported by every artifact and returns `0` on a static island (no
+	/// reducer installed), which the engine treats exactly like a missing
+	/// export. the alternative — a per-product export surface — would put a
+	/// static artifact one symbol away from an interactive one for no benefit.
 	private static let standardExports: Set<String> = [
 		"webui_input_ptr", "webui_frame_ptr", "webui_frame_len", "webui_render_region",
+		"webui_dispatch_event",
 	]
 
 	private func auditExports(

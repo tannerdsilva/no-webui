@@ -174,3 +174,25 @@ extension DecodableAction {
 		self.init(parts: key.parts)
 	}
 }
+
+// MARK: - the local action attribute
+
+extension View {
+	/// tag this control with the local action it fires.
+	///
+	/// the emitted value is the action's wire identity — `family~slot~slot`,
+	/// the same frame the router splits for a server-routed `data-action` — so
+	/// one `ActionKey` spelling serves both doors, and an island's control
+	/// cannot disagree with the reducer about what it means. a conformer that
+	/// carries a payload therefore supplies `parts` (the encoder half) beside
+	/// `init?(parts:)` (the decoder): `key.wireID` writes what the reducer
+	/// reads back.
+	///
+	/// this writes one attribute and registers nothing: the engine resolves
+	/// the nearest `[data-island-action]` inside a mounted island region, hands
+	/// the frame to that region's artifact, and patches the region — no
+	/// websocket frame, no handler on the server.
+	public func islandAction(_ action: some DecodableAction) -> ViewNode {
+		viewNode.adding(attributes: [.data(name: "island-action", value: action.key.wireID)])
+	}
+}
