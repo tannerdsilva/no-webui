@@ -1051,6 +1051,23 @@ notes:
   existing `controlAttributes`/self-wiring control, or extend the component.
 - render-contract tests live in `Tests/WebUITests/WebUIExtrasTests.swift`.
 
+### `WebUIDisclosure` — a thin layer over the headless `Details`
+
+`WebUIDisclosure` no longer builds its markup by hand: it renders through
+`WebUICore.Details`, passing `class="disclosure"` and the id as the root
+attribute bag, `data-preserve-open` when it has an id, and
+`class="disclosure__summary"` / `class="disclosure__body"` as its two content
+hooks. the output is **byte-identical** to the pre-5.0 markup —
+`Tests/WebUITests/DisclosureLayeringTests.swift` pins all three forms whole,
+plus the summary and content escaping paths — so no consumer's bytes moved.
+
+that is the layering every Nexus component should follow: let the headless
+primitive own the element, the role and the `data-*` contract, and let the
+component contribute only its class vocabulary (and a wrapper, where the design
+needs one). a component that re-spells `role`/`aria-*` beside the primitive is a
+second source of truth for the same contract — the duplication this layering
+removed.
+
 ### `WebUIDropdown` — the trigger is the click boundary
 
 a dropdown is a trigger with an attached options panel. the wrapper

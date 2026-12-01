@@ -1350,6 +1350,138 @@ await page.evaluate(() => { document.querySelectorAll('link[rel="stylesheet"]').
   await actPage.close();
 }
 
+// 9. H7: the headless primitives on `/behaviour`, asserted as REAL computed
+//    semantics rather than bytes. each primitive's whole contract is its aria
+//    role and the engine's marker, so every read below is an attribute, a
+//    `tabIndex`, or an `id` resolution on the live DOM after the bind pass —
+//    never a substring of the served html. the fixture renders the region
+//    `hidden` (so an always-open popover never joins the page's dismiss stack),
+//    which is exactly why the roving row polls: the bind pass still stamps the
+//    tab stop on an unreachable subtree.
+{
+  const HP = `${BASE}/behaviour`;
+  const hp = await browser.newPage();
+  const hpErrors = [];
+  hp.on("pageerror", (e) => hpErrors.push(String(e)));
+  await hp.goto(HP, { waitUntil: "load" });
+  await hp.waitForTimeout(500);
+
+  // (a) the dialog card: the role, the modal promise, a label that resolves to
+  //     text, and a focus target that exists in the document.
+  const dialog = await hp.evaluate(() => {
+    const overlay = document.getElementById("hx-dialog");
+    const card = overlay ? overlay.querySelector('[role="dialog"]') : null;
+    if (!card) return { card: false };
+    const labelID = card.getAttribute("aria-labelledby");
+    const label = labelID ? document.getElementById(labelID) : null;
+    const into = card.getAttribute("data-focus-into");
+    return {
+      card: true,
+      modal: card.getAttribute("aria-modal"),
+      labelID,
+      labelText: label ? (label.textContent || "").trim() : "",
+      into,
+      intoExists: !!(into && document.getElementById(into)),
+    };
+  });
+  if (dialog.card && dialog.modal === "true" && dialog.labelText.length > 0 && dialog.intoExists) {
+    ok(`headless dialog: role=dialog, aria-modal=true, aria-labelledby resolves to #${dialog.labelID} ("${dialog.labelText}"), data-focus-into names #${dialog.into}`);
+  } else {
+    bad(`headless dialog: ${JSON.stringify(dialog)}`);
+  }
+
+  // (b) the menu: the role, the roving marker, and exactly one tab stop after
+  //     the bind pass — polled, never a single sample.
+  const menuShape = await hp.evaluate(() => {
+    const menu = document.getElementById("hx-menu");
+    if (!menu) return { menu: false };
+    return {
+      menu: true,
+      role: menu.getAttribute("role"),
+      roving: menu.hasAttribute("data-roving"),
+      stops: menu.querySelectorAll('[tabindex="0"]').length,
+    };
+  });
+  if (menuShape.menu && menuShape.role === "menu" && menuShape.roving) {
+    ok(`headless menu: role=menu carries data-roving (${menuShape.stops} tab stop(s) before the poll)`);
+  } else {
+    bad(`headless menu: ${JSON.stringify(menuShape)}`);
+  }
+  let menuStops = -1;
+  try {
+    await hp.waitForFunction(
+      () => document.getElementById("hx-menu")?.querySelectorAll('[tabindex="0"]').length === 1,
+      null,
+      { timeout: 5000 },
+    );
+    menuStops = await hp.evaluate(() => document.getElementById("hx-menu").querySelectorAll('[tabindex="0"]').length);
+  } catch {
+    menuStops = await hp.evaluate(() => document.getElementById("hx-menu")?.querySelectorAll('[tabindex="0"]').length ?? -1);
+  }
+  if (menuStops === 1) ok('headless menu: the bind pass left exactly one roving tab stop (tabindex="0"), the rest -1');
+  else bad(`headless menu: ${menuStops} descendant(s) carry tabindex="0" (expected exactly 1)`);
+
+  // (c) the switch: a checked checkbox, the no-restore marker, and the
+  //     accessible name it advertises.
+  const sw = await hp.evaluate(() => {
+    const input = document.getElementById("hx-switch");
+    if (!input) return { input: false };
+    return {
+      input: true,
+      checkbox: input.matches('input[type="checkbox"]'),
+      checked: input.checked === true,
+      noRestore: input.hasAttribute("data-no-restore"),
+      name: input.getAttribute("aria-label"),
+    };
+  });
+  if (sw.input && sw.checkbox && sw.checked && sw.noRestore && sw.name === "Headless switch") {
+    ok('headless switch: the checkbox is checked, carries data-no-restore, and its accessible name is "Headless switch"');
+  } else {
+    bad(`headless switch: ${JSON.stringify(sw)}`);
+  }
+
+  // (d) the upload zone: the button role, the keyboard tab stop, the hidden
+  //     picker the engine looks up, and both transport attributes.
+  const up = await hp.evaluate(() => {
+    const zone = document.getElementById("hx-upload");
+    if (!zone) return { zone: false };
+    return {
+      zone: true,
+      role: zone.getAttribute("role"),
+      tabindex: zone.getAttribute("tabindex"),
+      picker: !!zone.querySelector('input[type="file"]'),
+      into: zone.getAttribute("data-upload-into"),
+      to: zone.getAttribute("data-upload-to"),
+    };
+  });
+  if (up.zone && up.role === "button" && up.tabindex === "0" && up.picker && up.into === "attachments" && up.to === "/upload") {
+    ok(`headless upload: role=button, tabindex="0", the file input inside it, data-upload-into="${up.into}" and data-upload-to="${up.to}"`);
+  } else {
+    bad(`headless upload: ${JSON.stringify(up)}`);
+  }
+
+  // (e) zero unrequested classes: every root a primitive owns is class-free —
+  //     the six the gate names, plus the drawer's second control (the scrim).
+  const classes = await hp.evaluate(() => {
+    const ids = ["hx-dialog", "hx-menu", "hx-switch", "hx-popover", "hx-upload", "hx-drawer-toggle", "hx-drawer-scrim"];
+    return ids.map((id) => {
+      const el = document.getElementById(id);
+      return { id, found: !!el, className: el ? el.className : null };
+    });
+  });
+  const classed = classes.filter((c) => !c.found || c.className !== "");
+  if (classed.length === 0) {
+    ok(`headless primitives: zero unrequested classes on all ${classes.length} roots (${classes.map((c) => "#" + c.id).join(", ")})`);
+  } else {
+    bad(`headless primitives: classed roots — ${JSON.stringify(classed)}`);
+  }
+
+  if (hpErrors.length === 0) ok("headless primitives: no page errors");
+  else bad(`headless primitives: page errors — ${JSON.stringify(hpErrors.slice(0, 3))}`);
+
+  await hp.close();
+}
+
 await browser.close();
 server.kill();
 

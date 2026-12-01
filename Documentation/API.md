@@ -336,6 +336,29 @@ real `POST` — bodies, uploads, redirect-after-post — lands in **W3**
 
 `csrfToken:` emits a hidden `_csrf` input; see **CSRF Protection** below.
 
+### Headless primitives
+
+the semantic primitives (`Sources/WebUICore/Headless/`, plus `Details` in
+`Primitives.swift`) carry behaviour and aria, never appearance. every one of them
+renders **zero classes** by default: the unclassed shape is a working control,
+and a design system layers on top by passing its own `ClassName`s (or by
+wrapping the primitive). all of them are non-generic `ArenaBackedView`s whose
+`content` is `@ElementBuilder () -> ViewNode`, so they compose in a `ViewNode`
+tree with no generic argument.
+
+- **`Details`** — `Details(open: Bool = false, preserveOpen: Bool = false, attributes: [ElementAttribute] = [], summaryAttributes: [ElementAttribute] = [], summary: @ElementBuilder () -> ViewNode, content: @ElementBuilder () -> ViewNode)`. a native `<details>`/`<summary>`; `attributes` is the caller-ordered root bag (class, id, …) and `summaryAttributes` the summary's. `preserveOpen: true` emits `data-preserve-open`, the marker the engine uses to restore the reader's open state across a patch (meaningful only with an id).
+- **`Dialog`** — `Dialog(id: String = "modal-overlay", titleID: String, overlayClass: ClassName? = nil, cardClass: ClassName? = nil, initialFocusID: String? = nil, content: …)`. an overlay `div` holding a card that carries `role="dialog"`, `aria-modal="true"` and `aria-labelledby="<titleID>"`; `initialFocusID` adds `data-focus-into`, the engine's focus marker. the caller renders its own title (with that id) inside `content`.
+- **`Popover`** — `Popover(id: String? = nil, class: ClassName? = nil, openSerial: Int?, focusReturn: String? = nil, content: …)`. a dismissible layer root. `openSerial` is `nil` when closed and a serial when open, emitted as `data-open="<serial>"`; a changed serial re-fires the engine's open pass. `focusReturn` adds `data-focus-return`. every root carries `data-dismiss`.
+- **`Menu`** — `Menu(id: String? = nil, class: ClassName? = nil, openSerial: Int? = nil, roving: Bool = true, content: …)`. the container a menu's items live in: `role="menu"`, `data-dismiss`, and — unless `roving: false` — `data-roving`, which leaves one tab stop for the whole group. it emits `data-open="<serial>"` when a serial is passed.
+- **`Switch`** — `Switch(id: String? = nil, isOn: Bool, value: String? = nil, ariaLabel: String? = nil, disabled: Bool = false, labelClass: ClassName? = nil, trackClass: ClassName? = nil, knobClass: ClassName? = nil, onChange: (@Sendable (Bool) async throws -> Void)? = nil)`. a `<label>` wrapping `<input type="checkbox">` plus a track/knob pair. the input always carries `data-no-restore` (a patch must not put the reader's pre-patch state back over the state the round trip just delivered), and `onChange` receives the event's `checked` as a `Bool`, never the control's `value` string.
+- **`DrawerToggleButton`** — `DrawerToggleButton(_ label: String, id: String? = nil, target: String, ariaLabel: String, expanded: Bool = false, class: ClassName? = nil)`. the control that opens a drawer: `type="button"`, `data-drawer-toggle="<target>"`, `aria-expanded`, `aria-label`. `aria-expanded="false"` is spelled, never omitted.
+- **`DrawerScrim`** — `DrawerScrim(id: String? = nil, target: String, class: ClassName? = nil)`. the backdrop that closes the same drawer: the same `data-drawer-toggle="<target>"` plus `aria-hidden="true"`, so a close returns focus to the control that opened it.
+- **`UploadZone`** — `UploadZone(id: String? = nil, class: ClassName? = nil, destination: UploadDestination, route: String, nameTemplate: UploadNameTemplate? = nil, onComplete: (@Sendable (UploadedFile) async throws -> Void)? = nil, content: …)`. a `role="button"` `div` with `tabindex="0"` and the hidden `input[type=file]` the engine's picker looks up. it owns `data-upload-into="<destination>"`, `data-upload-to="<route>"` and, when a template is passed, `data-upload-name-template`. `onComplete` fires on the engine's `upload-complete`.
+- **`UploadedFile`** — `UploadedFile(name: String, path: String, bytes: Int)`. the receipt an `UploadZone` reports: the file's name, the landed path the route composed, and the route's own byte count.
+
+`WebUIDisclosure` (design system) is the worked example of layering: it renders
+through `Details` with its class vocabulary and no behaviour of its own.
+
 ### Layouts
 
 all eleven layouts are non-generic: `content` is `@ElementBuilder () -> ViewNode`.

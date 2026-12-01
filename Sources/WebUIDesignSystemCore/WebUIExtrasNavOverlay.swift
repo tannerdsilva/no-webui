@@ -497,13 +497,14 @@ public struct WebUIDisclosure: View {
     }
 
     public func render(into buffer: inout HTMLBuffer) {
-        var html = "<details class=\"disclosure\""
-        if let id { html += " id=\"\(htmlEscape(id))\"" + Disclosure().serializedAttribute }
-        if open { html += " open" }
-        html += "><summary class=\"disclosure__summary\">\(htmlEscape(summary))</summary><div class=\"disclosure__body\">"
-        buffer.append(html)
-        children.render(into: &buffer)
-        buffer.append("</div></details>")
+        Details(
+            open: open,
+            preserveOpen: id != nil,
+            attributes: [.class(ClassName("disclosure"))] + (id.map { [.id($0)] } ?? []),
+            summaryAttributes: [.class(ClassName("disclosure__summary"))],
+            summary: { Text(summary) },
+            content: { Div(class: ClassName("disclosure__body")) { children } }
+        ).viewNode.render(into: &buffer)
     }
 }
 

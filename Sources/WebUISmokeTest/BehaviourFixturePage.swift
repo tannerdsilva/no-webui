@@ -641,6 +641,56 @@ func renderBehaviourPage(
 	\(WebUIDrawer(title: "fx drawer", id: "fx-drawer") { Text("drawer body") }.markup.html)
 	</section>
 	""" : ""
+	// the headless primitives, rendered class-free: the five zero-css-opinion
+	// shapes plus the drawer control pair. `designer/browser-smoke.mjs`'s
+	// headless group is the reader — it asserts the aria contract and the
+	// engine-written state, never the bytes, so the region carries no handlers
+	// and no state.
+	//
+	// the section is `hidden` on purpose. `Menu` and the always-open `Popover`
+	// both carry `data-dismiss`, and `designer/behaviour-probe.mjs` counts every
+	// ON-SCREEN `[data-dismiss]` as a dismiss layer — a visible one would join
+	// that page's layer census and its LIFO stack for a layer the fixture never
+	// opens. `hidden` is an html attribute, not a css opinion (the same line
+	// `UploadZone` draws for its own file input), and the bind pass still runs:
+	// roving still stamps one tab stop, every aria attribute is present, and
+	// `data-focus-into` still names a live element.
+	let headlessDialog = Dialog(
+		id: "hx-dialog",
+		titleID: "hx-dialog-title",
+		overlayClass: nil,
+		cardClass: nil,
+		initialFocusID: "hx-dialog-field"
+	) {
+		Element(.h2, [.id("hx-dialog-title")]) { Text("Headless dialog") }
+		Input(id: "hx-dialog-field")
+	}.markup.html
+	let headlessMenu = Menu(id: "hx-menu", openSerial: 1) {
+		Element(.button, [.type("button")]) { Text("One") }
+		Element(.button, [.type("button")]) { Text("Two") }
+		Element(.button, [.type("button")]) { Text("Three") }
+	}.markup.html
+	let headlessSwitch = Switch(id: "hx-switch", isOn: true, ariaLabel: "Headless switch").markup.html
+	let headlessPopover = Popover(id: "hx-popover", openSerial: 1) {
+		Paragraph("popover body")
+	}.markup.html
+	let headlessUpload = UploadZone(id: "hx-upload", destination: .attachments, route: "/upload") {
+		Element(.span, []) { Text("drop here") }
+	}.markup.html
+	let headlessDrawerControls =
+		DrawerToggleButton("Menu", id: "hx-drawer-toggle", target: "hx-drawer", ariaLabel: "Open drawer").markup.html
+		+ DrawerScrim(id: "hx-drawer-scrim", target: "hx-drawer").markup.html
+	let headlessRegion = """
+	<section class="fx-sec" id="fx-headless" hidden><h2>headless primitives</h2>
+	<p class="fx-muted">the five zero-css-opinion primitives and the drawer pair, rendered with no classes at all. the section is hidden so an always-open popover never joins the dismiss stack this page probes; every semantic below it is live.</p>
+	\(headlessDialog)
+	\(headlessMenu)
+	\(headlessSwitch)
+	\(headlessPopover)
+	\(headlessUpload)
+	\(headlessDrawerControls)
+	</section>
+	"""
 	// two single-purpose pages for the boot half of the focus binders: one where
 	// the marker is already rendered at load (the caret-at-end row), one where a
 	// live field inside the region holds focus before the extension binds (the
@@ -856,6 +906,8 @@ func renderBehaviourPage(
 	<div id="island-follow"\(ScrollFollow().serializedAttribute) class="fx-thread" aria-label="island scroller"><p>island 1</p><p>island 2</p><p>island 3</p><p>island 4</p><p>island 5</p><p>island 6</p><p>island 7</p><p>island 8</p><p>island 9</p><p>island 10</p><p>island 11</p><p>island 12</p></div>
 	</div>
 	</section>
+
+	\(headlessRegion)
 	</main>
 	"""
 	let body = bootBody.isEmpty ? mainBody : bootBody
