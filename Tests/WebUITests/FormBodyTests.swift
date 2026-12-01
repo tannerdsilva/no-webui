@@ -4,6 +4,7 @@ import FoundationNetworking
 #endif
 import Testing
 import NIOHTTP1
+import WebUI
 @testable import WebUIServer
 
 // MARK: - FormBodyTests

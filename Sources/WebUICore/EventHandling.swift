@@ -72,6 +72,9 @@ public struct EventData: Sendable, Codable {
 
     /// a checkbox's checked state.
     public var checked: Bool? { bool("checked") }
+
+    /// the fields this event carried, read as a form.
+    public var formValues: FormValues { FormValues(event: self) }
 }
 
 // MARK: - the wave-4 event deck payloads (W4.1)

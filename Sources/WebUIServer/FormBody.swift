@@ -1,56 +1,6 @@
 import NIOHTTP1
+import WebUI
 import WebUISharedCore
-
-// MARK: - FormValues
-//
-// the decoded urlencoded/multipart field set: a repeated key keeps its first
-// value for the dictionary-style getters and all of them for `all(_:)`. typed
-// getters coerce the form spellings a browser actually sends.
-
-/// the text fields of a parsed request body, keyed by field name.
-public struct FormValues: Sendable {
-	private let storage: [String: [String]]
-
-	init(_ storage: [String: [String]]) {
-		self.storage = storage
-	}
-
-	/// the first value for `name`, or nil.
-	public subscript(_ name: String) -> String? {
-		storage[name]?.first
-	}
-
-	/// the first value for `name`, or nil.
-	public func string(_ name: String) -> String? {
-		storage[name]?.first
-	}
-
-	/// the first value for `name` parsed as an integer, or nil.
-	public func int(_ name: String) -> Int? {
-		storage[name]?.first.flatMap(Int.init)
-	}
-
-	/// the first value for `name` parsed as a boolean, or nil. recognized
-	/// spellings are the ones a browser sends for checkboxes and switches.
-	public func bool(_ name: String) -> Bool? {
-		guard let raw = storage[name]?.first else { return nil }
-		switch raw.lowercased() {
-		case "true", "1", "on", "yes": return true
-		case "false", "0", "off", "no": return false
-		default: return nil
-		}
-	}
-
-	/// every value for a repeated `name`, in submission order.
-	public func all(_ name: String) -> [String] {
-		storage[name] ?? []
-	}
-
-	/// whether the body carried no fields at all.
-	public var isEmpty: Bool {
-		storage.isEmpty
-	}
-}
 
 // MARK: - UploadedFile
 

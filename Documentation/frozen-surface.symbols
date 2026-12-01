@@ -10,7 +10,7 @@
 # forced it. `Tests/WebUITests/FrozenSurfaceTests.swift` fails when this
 # file and a fresh extraction diverge, naming every added and removed symbol.
 #
-# re-measured 2026-12-01: 6035 symbols across 12 modules.
+# re-measured 2026-12-01: 6036 symbols across 12 modules.
 
 ## WebUISharedCore
 
@@ -710,6 +710,7 @@ EventData.component
 EventData.data
 EventData.drag()
 EventData.event
+EventData.formValues
 EventData.init(component:event:data:)
 EventData.init(from:)
 EventData.int(_:)
@@ -889,6 +890,13 @@ FormMethod.dialog
 FormMethod.get
 FormMethod.init(rawValue:)
 FormMethod.post
+FormValues
+FormValues.all(_:)
+FormValues.bool(_:)
+FormValues.int(_:)
+FormValues.isEmpty
+FormValues.string(_:)
+FormValues.subscript(_:)
 FragmentOp
 FragmentOp.append
 FragmentOp.init(rawValue:)
@@ -5306,13 +5314,6 @@ BodyReader.multipart(_:contentType:)
 BodyReader.urlencoded(_:)
 BodyReader.validateContentLength(_:)
 BodyReader.validateLength(declared:actual:)
-FormValues
-FormValues.all(_:)
-FormValues.bool(_:)
-FormValues.int(_:)
-FormValues.isEmpty
-FormValues.string(_:)
-FormValues.subscript(_:)
 HTTPMethod
 HTTPMethod.delete
 HTTPMethod.get
