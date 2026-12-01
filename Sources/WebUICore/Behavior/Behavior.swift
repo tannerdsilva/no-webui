@@ -39,11 +39,25 @@ extension AttributeRepresentable {
 	/// canonical: `DismissStack()`, `Disclosure()` and `Clipboard()` all emit it.
 	/// the name is a compile-time constant and is not caller-controlled; a
 	/// non-empty value goes through `htmlEscape`.
-	public var attributeText: String {
+	///
+	/// this is the package spelling every internal call site uses; the public
+	/// `attributeText` is its deprecated alias, kept until 6.0.0.
+	package var serializedAttribute: String {
 		let value = self.value
 		guard !value.isEmpty else { return " \(Self.name)" }
 		return " \(Self.name)=\"\(htmlEscape(value))\""
 	}
+
+	/// the public spelling of ``serializedAttribute`` — deprecated in 5.0.0,
+	/// removed in 6.0.0.
+	///
+	/// an attribute belongs in an element's typed bag now: pass the behavior
+	/// itself to `Element`/`VoidElement` (`[.behavior(DismissStack())]`), or
+	/// reach it through one of the flat modifiers (`.dismissible()`,
+	/// `.scrollFollow()`, …). the byte form is unchanged — this alias is the
+	/// same computation.
+	@available(*, deprecated, message: "use ElementAttribute.behavior(_:) / ElementAttribute.attribute(_:) (or View.behavior / .attributes); removed in 6.0.0")
+	public var attributeText: String { serializedAttribute }
 }
 
 // MARK: - behavior
@@ -59,8 +73,14 @@ public protocol Behavior: Sendable {
 }
 
 extension Behavior {
-	/// ` data-name="value"` for this behavior.
-	public var attributeText: String { attribute().attributeText }
+	/// ` data-name="value"` for this behavior — the package spelling every
+	/// internal call site uses.
+	package var serializedAttribute: String { attribute().serializedAttribute }
+
+	/// the public spelling of ``serializedAttribute`` — deprecated in 5.0.0,
+	/// removed in 6.0.0. the behavior belongs in the element's typed bag.
+	@available(*, deprecated, message: "use ElementAttribute.behavior(_:) / ElementAttribute.attribute(_:) (or View.behavior / .attributes); removed in 6.0.0")
+	public var attributeText: String { serializedAttribute }
 }
 
 // MARK: - emission
@@ -74,7 +94,7 @@ public struct BehaviorModifier<B: Behavior>: ViewModifier {
 	}
 
 	public func decorate<C: View>(_ content: C, into buffer: inout HTMLBuffer) {
-		AttributeContribution(behavior.attributeText).decorate(content, into: &buffer)
+		AttributeContribution(behavior.serializedAttribute).decorate(content, into: &buffer)
 	}
 }
 

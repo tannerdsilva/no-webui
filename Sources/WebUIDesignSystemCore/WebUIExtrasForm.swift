@@ -398,7 +398,7 @@ public struct WebUIDropZone: View {
         } ?? ""
         var html = "<div class=\"dropzone\(hover ? " dropzone--hover" : "")\""
         html += AriaRole.button.render() + " tabindex=\"0\""
-        html += destination.attributeText + (nameTemplate?.attributeText ?? "") + " data-upload-to=\"\(htmlEscape(route))\"" + wiring + ">"
+        html += destination.serializedAttribute + (nameTemplate?.serializedAttribute ?? "") + " data-upload-to=\"\(htmlEscape(route))\"" + wiring + ">"
         html += "<div class=\"file-drop__icon\"" + Aria.hidden(.yes).render() + ">⇪</div>"
         html += "<div class=\"file-drop__title\">\(htmlEscape(title))</div>"
         if !hint.isEmpty { html += "<div class=\"file-drop__hint\">\(htmlEscape(hint))</div>" }
@@ -464,7 +464,7 @@ public struct WebUIInlineEdit: View {
         let saveAttrs = id.map { controlAttributes(id: "\($0)-save", event: .click, handler: onSave) } ?? ""
         let saveID = id.map { " id=\"\(htmlEscape("\($0)-save"))\"" } ?? ""
         let cancelID = id.map { " id=\"\(htmlEscape("\($0)-cancel"))\"" } ?? ""
-        var html = "<div class=\"inline-edit\(Self.classFor(state))\(error ? " inline-edit--error" : "")\"\(rootID)\(InlineEdit().attributeText)>"
+        var html = "<div class=\"inline-edit\(Self.classFor(state))\(error ? " inline-edit--error" : "")\"\(rootID)\(InlineEdit().serializedAttribute)>"
         html += "<div class=\"inline-edit__value\">\(htmlEscape(value))<span class=\"inline-edit__pencil\"" + Aria.hidden(.yes).render() + ">✎</span></div>"
         if state == .editing {
             html += "<div class=\"inline-edit__editing\"><input class=\"inline-edit__input\(error ? " inline-edit__input--error" : "")\" value=\"\(htmlEscape(value))\">"

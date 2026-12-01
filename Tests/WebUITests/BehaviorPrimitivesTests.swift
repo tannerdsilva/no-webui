@@ -11,7 +11,7 @@ import WebUICore
 // contract the engine reads, so every name here must also appear there.
 //
 // prove-it-fails: changing a behavior's `name`, its value spelling, or the
-// empty-value rule in `AttributeRepresentable.attributeText` turns the matching
+// empty-value rule in `AttributeRepresentable.serializedAttribute` turns the matching
 // test red naming the attribute.
 
 private func rendered(_ behavior: some Behavior) -> String {
@@ -266,9 +266,9 @@ struct BehaviorPrimitivesTests {
 
 	@Test("SubmitOnEnterAttribute(mode:) renders the value form; legacy stays bare")
 	func submitOnEnterModeAttributeText() {
-		#expect(SubmitOnEnterAttribute(mode: .plain).attributeText == " data-submit-on-enter=\"plain\"")
-		#expect(SubmitOnEnterAttribute(mode: .meta).attributeText == " data-submit-on-enter=\"meta\"")
-		#expect(SubmitOnEnterAttribute(mode: .legacy).attributeText == " data-submit-on-enter")
+		#expect(SubmitOnEnterAttribute(mode: .plain).serializedAttribute == " data-submit-on-enter=\"plain\"")
+		#expect(SubmitOnEnterAttribute(mode: .meta).serializedAttribute == " data-submit-on-enter=\"meta\"")
+		#expect(SubmitOnEnterAttribute(mode: .legacy).serializedAttribute == " data-submit-on-enter")
 		#expect(rendered(SubmitOnEnter(mode: .plain)).contains(" data-submit-on-enter=\"plain\""))
 		#expect(rendered(SubmitOnEnter(mode: .meta)).contains(" data-submit-on-enter=\"meta\""))
 		#expect(!rendered(SubmitOnEnter(mode: .legacy)).contains("data-submit-on-enter=\"legacy\""))
@@ -337,9 +337,9 @@ struct BehaviorPrimitivesTests {
 		}
 
 		// the pin: one consequence, one spelling.
-		#expect(FixtureBehavior(value: "").attributeText == " data-fixture")
-		#expect(FixtureBehavior(value: "v").attributeText == " data-fixture=\"v\"")
-		#expect(FixtureBehavior(value: "a\"b&c").attributeText == " data-fixture=\"a&quot;b&amp;c\"")
+		#expect(FixtureBehavior(value: "").serializedAttribute == " data-fixture")
+		#expect(FixtureBehavior(value: "v").serializedAttribute == " data-fixture=\"v\"")
+		#expect(FixtureBehavior(value: "a\"b&c").serializedAttribute == " data-fixture=\"a&quot;b&amp;c\"")
 
 		let bare = Element(.div) { Text("x") }.behavior(FixtureBehavior(value: "")).markup.html
 		#expect(bare.contains(" data-fixture"))

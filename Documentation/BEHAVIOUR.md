@@ -47,7 +47,7 @@ stays functional — it never sees a second protocol or a second name.
 | `data-event` | the declared event name a component accepts; the runtime delivers only that event | the same modifiers |
 | `data-optimistic` | the render-time prediction payload applied in the click's own turn | `.onOptimisticClick(predict:perform:)` |
 | `data-prevent-enter` | `"false"` opts a form control out of enter-to-submit | form primitives |
-| `data-no-restore` | opts a control out of fragment value/checked/caret restoration | form primitives |
+| `data-no-restore` | opts a control out of fragment value/checked/caret restoration | form primitives; the typed door is `NoRestore` via `.noRestore(_:)` |
 | `data-dismiss` | the dismiss affordance a layer closes through (Escape and outside-click ordering); an open-stateful layer is armed only while its `data-open` holder is open | `WebUIDismissible` and overlay components |
 | `data-theme` | the theme the page roots at; the pre-paint prelude and the engine both write it | `WebUIDocument` prelude, theme switcher |
 | `data-theme-choice` | a theme picker's mode; the engine reconciles `aria-pressed` and applies the choice | `WebUIShell`, theme picker components |

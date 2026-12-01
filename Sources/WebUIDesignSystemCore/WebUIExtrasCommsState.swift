@@ -645,8 +645,8 @@ public struct WebUIMessageScroller: View {
         if fade { html += " scroll-area--fade-y" }
         html += "\""
         if let id { html += " id=\"\(htmlEscape(id))\"" }
-        html += ScrollFollow().attributeText
-        if let scrollKey, !scrollKey.isEmpty { html += ScrollKey(key: scrollKey).attributeText }
+        html += ScrollFollow().serializedAttribute
+        if let scrollKey, !scrollKey.isEmpty { html += ScrollKey(key: scrollKey).serializedAttribute }
         let size = htmlEscape(height)
         html += " style=\"height: \(size); max-height: \(size)\""
         html += Aria.attributes([.live(.polite), .label(ariaLabel)], role: .log) + " tabindex=\"0\">"

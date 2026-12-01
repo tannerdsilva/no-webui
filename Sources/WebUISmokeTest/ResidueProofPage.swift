@@ -49,7 +49,7 @@ final class ResidueState: Sendable {
 /// the first dismiss layer: a server-rendered menu with its own close control.
 func residueMenuAHTML() -> String {
 	"""
-	<div id="res-layers" class="res-layers"><div id="res-menu-a"\(DismissStack(layer: "a").attributeText) class="res-menu"><p>session menu — pinned, rename, delete</p><button id="res-open-b" type="button" data-component-id="res-open-b" data-event="click">Open workspace menu</button><button id="res-menu-a-close" type="button"\(DismissStack(layer: "a").attributeText) data-component-id="res-menu-a-close" data-event="click">Close menu</button></div></div>
+	<div id="res-layers" class="res-layers"><div id="res-menu-a"\(DismissStack(layer: "a").serializedAttribute) class="res-menu"><p>session menu — pinned, rename, delete</p><button id="res-open-b" type="button" data-component-id="res-open-b" data-event="click">Open workspace menu</button><button id="res-menu-a-close" type="button"\(DismissStack(layer: "a").serializedAttribute) data-component-id="res-menu-a-close" data-event="click">Close menu</button></div></div>
 	"""
 }
 
@@ -57,7 +57,7 @@ func residueMenuAHTML() -> String {
 /// disagree and the probe can tell which ordering the engine built.
 func residueMenuBHTML() -> String {
 	"""
-	<div id="res-menu-b"\(DismissStack(layer: "b").attributeText) class="res-menu"><p>workspace menu — settings, members</p><button id="res-menu-b-close" type="button"\(DismissStack(layer: "b").attributeText) data-component-id="res-menu-b-close" data-event="click">Close workspace menu</button></div>
+	<div id="res-menu-b"\(DismissStack(layer: "b").serializedAttribute) class="res-menu"><p>workspace menu — settings, members</p><button id="res-menu-b-close" type="button"\(DismissStack(layer: "b").serializedAttribute) data-component-id="res-menu-b-close" data-event="click">Close workspace menu</button></div>
 	"""
 }
 
@@ -106,16 +106,16 @@ func renderResiduePage(_ state: ResidueState, renderToken: String) -> String {
 
 	<nav id="res-outline" aria-label="outline">
 	<h2>outline · data-scroll-to</h2>
-	<a href="#res-sec-1"\(ScrollTo(id: "res-sec-1").attributeText)>Section 1</a>
-	<a href="#res-sec-2"\(ScrollTo(id: "res-sec-2").attributeText)>Section 2</a>
-	<a href="#res-sec-3"\(ScrollTo(id: "res-sec-3").attributeText)>Section 3</a>
+	<a href="#res-sec-1"\(ScrollTo(id: "res-sec-1").serializedAttribute)>Section 1</a>
+	<a href="#res-sec-2"\(ScrollTo(id: "res-sec-2").serializedAttribute)>Section 2</a>
+	<a href="#res-sec-3"\(ScrollTo(id: "res-sec-3").serializedAttribute)>Section 3</a>
 	</nav>
 
 	\(sections)
 
 	<section id="res-rename"><h2>conversation rename · inline edit + refresh</h2>
 	<form id="res-rename-form" data-component-id="res-rename" data-event="submit" data-prevent-enter="false">
-	<div id="res-inline"\(InlineEdit().attributeText) class="res-inline">
+	<div id="res-inline"\(InlineEdit().serializedAttribute) class="res-inline">
 	<span id="res-rename-value">\(htmlEscape(state.name))</span>
 	<input id="res-name-input" name="res-name" type="text" value="\(htmlEscape(state.name))" aria-label="conversation name">
 	<button id="res-rename-save" type="submit">Save name</button>
@@ -125,7 +125,7 @@ func renderResiduePage(_ state: ResidueState, renderToken: String) -> String {
 
 	<section id="res-card"><h2>kanban card rename · inline edit + refresh</h2>
 	<form id="res-card-form" data-component-id="res-card" data-event="submit" data-prevent-enter="false">
-	<div id="res-card-inline"\(InlineEdit().attributeText) class="res-inline">
+	<div id="res-card-inline"\(InlineEdit().serializedAttribute) class="res-inline">
 	<span id="res-card-value">\(htmlEscape(state.card))</span>
 	<input id="res-card-input" name="res-card-title" type="text" value="\(htmlEscape(state.card))" aria-label="card title">
 	<button id="res-card-save" type="submit">Save card</button>
@@ -147,7 +147,7 @@ func renderResiduePage(_ state: ResidueState, renderToken: String) -> String {
 
 	<section id="res-copy"><h2>copy halves · data-copy + engine toast</h2>
 	<pre><code id="res-code">echo hello</code></pre>
-	<button id="res-copy-btn" type="button"\(Clipboard(text: "echo hello").attributeText)>Copy code</button>
+	<button id="res-copy-btn" type="button"\(Clipboard(text: "echo hello").serializedAttribute)>Copy code</button>
 	</section>
 	</main>
 	"""

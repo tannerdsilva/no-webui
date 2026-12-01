@@ -498,7 +498,7 @@ public struct WebUIDisclosure: View {
 
     public func render(into buffer: inout HTMLBuffer) {
         var html = "<details class=\"disclosure\""
-        if let id { html += " id=\"\(htmlEscape(id))\"" + Disclosure().attributeText }
+        if let id { html += " id=\"\(htmlEscape(id))\"" + Disclosure().serializedAttribute }
         if open { html += " open" }
         html += "><summary class=\"disclosure__summary\">\(htmlEscape(summary))</summary><div class=\"disclosure__body\">"
         buffer.append(html)
@@ -738,15 +738,15 @@ public struct WebUIDrawer: View {
             // the scrim is the layer's outside surface: a click on it is a
             // close, and it exists only on an id-bearing drawer (the id is
             // the state the engine flips).
-            html += "<div class=\"drawer__scrim\"\(DrawerToggle(drawerID: id).attributeText)></div>"
-            html += "<div class=\"drawer__panel\"\(DismissStack().attributeText) tabindex=\"-1\">"
+            html += "<div class=\"drawer__scrim\"\(DrawerToggle(drawerID: id).serializedAttribute)></div>"
+            html += "<div class=\"drawer__panel\"\(DismissStack().serializedAttribute) tabindex=\"-1\">"
         } else {
-            html += "<div class=\"drawer__panel\"\(DismissStack().attributeText)>"
+            html += "<div class=\"drawer__panel\"\(DismissStack().serializedAttribute)>"
         }
         if let title {
             let closeID = id.map { " id=\"\(htmlEscape("\($0)-close"))\"" } ?? ""
-            let toggle = id.map { DrawerToggle(drawerID: $0).attributeText } ?? ""
-            html += "<div class=\"drawer__header\"><div class=\"drawer__title\">\(htmlEscape(title))</div><button class=\"drawer__close\"\(closeID)\(DismissStack().attributeText)\(toggle)" + Aria.label(RenderContext.currentStrings.close).render() + ">×</button></div>"
+            let toggle = id.map { DrawerToggle(drawerID: $0).serializedAttribute } ?? ""
+            html += "<div class=\"drawer__header\"><div class=\"drawer__title\">\(htmlEscape(title))</div><button class=\"drawer__close\"\(closeID)\(DismissStack().serializedAttribute)\(toggle)" + Aria.label(RenderContext.currentStrings.close).render() + ">×</button></div>"
         }
         html += "<div class=\"drawer__content\">"
         buffer.append(html)
@@ -1211,9 +1211,9 @@ public struct WebUIComboBox: View {
         } else {
             attrs = ""
         }
-        var html = "<div class=\"combo\"\(attrs)\(FilterList().attributeText)>"
+        var html = "<div class=\"combo\"\(attrs)\(FilterList().serializedAttribute)>"
         html += "<div class=\"combo__input\"><input type=\"text\" placeholder=\"\(htmlEscape(placeholder))\"><span class=\"dropdown__chevron\">▾</span></div>"
-        html += "<div class=\"combo__panel\"\(DismissStack().attributeText)\(Roving().attributeText)>"
+        html += "<div class=\"combo__panel\"\(DismissStack().serializedAttribute)\(Roving().serializedAttribute)>"
         if options.isEmpty {
             html += "<div class=\"combo__empty\">\(htmlEscape(emptyMessage))</div>"
         }
@@ -1259,9 +1259,9 @@ public struct WebUICommandPalette: View {
         } else {
             attrs = ""
         }
-        var html = "<div class=\"command-palette\"\(attrs)\(DismissStack().attributeText)\(FilterList().attributeText)" + Aria.attributes([.modal(.yes)], role: .dialog) + ">"
+        var html = "<div class=\"command-palette\"\(attrs)\(DismissStack().serializedAttribute)\(FilterList().serializedAttribute)" + Aria.attributes([.modal(.yes)], role: .dialog) + ">"
         html += "<div class=\"command-palette__input\"><input type=\"text\" placeholder=\"\(htmlEscape(placeholder))\"></div>"
-        html += "<div class=\"command-palette__results\"\(Roving().attributeText)>"
+        html += "<div class=\"command-palette__results\"\(Roving().serializedAttribute)>"
         let groupsOrdered = commands.map(\.group).filter { !$0.isEmpty }.uniquePreservingOrder
         var cmdIndex = 0
         for group in groupsOrdered {
@@ -1440,7 +1440,7 @@ public struct WebUIScrollTop: View {
         }
         var html = "<button class=\"scroll-top\(progress != nil ? " scroll-top--ring" : "")\" type=\"button\"" + Aria.label(label).render()
         if let id { html += " id=\"\(htmlEscape(id))\"" }
-        html += attrs + ScrollTo(id: scrollToID ?? "").attributeText + ">"
+        html += attrs + ScrollTo(id: scrollToID ?? "").serializedAttribute + ">"
         if let progress {
             let clamped = progress < 0 ? 0 : (progress > 1 ? 1 : progress)
             let offset = webuiFixedPoint((1 - clamped) * 100, places: 1)

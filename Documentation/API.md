@@ -168,7 +168,7 @@ stays on the icon/trusted path.
 
 #### `ElementAttribute` — the typed attribute bag
 
-37 cases, closed except for one audited door:
+38 cases, closed except for two audited doors:
 
 | group | cases |
 |---|---|
@@ -179,7 +179,8 @@ stays on the icon/trusted path.
 | aria and language | `.role(AriaRole)`, `.aria([Aria])`, `.lang(String)`, `.dir(Directionality)` |
 | presence | `.flag(PresenceAttribute)` — emitted bare, no `=` |
 | data and wiring | `.data(name: String, value: String)`, `.wire(Wire)` |
-| audited door | `.custom(name: String, value: String)` |
+| behaviors | `.behavior(name: String, value: String)` — the behavior vocabulary's entry; build it through `.behavior(_:)` / `.attribute(_:)`, never by hand |
+| audited doors | `.custom(name: String, value: String)` |
 
 the rules the cases share:
 
@@ -193,10 +194,29 @@ the rules the cases share:
   `data-component-id` + `data-event`.
 - `.data(name:value:)` composes its own `data-` prefix, so a data payload does
   not need `.custom`.
+- `.behavior(name:value:)` is how a `Behavior` reaches markup: `name` is the
+  behavior's `AttributeRepresentable.name` constant and `value` its `value`. an
+  empty value is the bare form (`data-dismiss`, never `data-dismiss=""`), a
+  non-empty one is quoted and escaped once by `parsed()`. the case is public —
+  the second caller-supplied key after `.custom` — so it gets the same name
+  grammar and the same key escaping.
 - `.custom(name:value:)` is the one door outside the vocabulary. its name must
   match `[a-zA-Z_:][-a-zA-Z0-9_:.]*` (an invalid name traps) and is escaped
   too; the value escapes at the same door. use it only for an attribute the
   vocabulary does not name — its call sites are counted as the audited census.
+
+two factories build the behavior cases:
+
+| factory | takes | why two |
+|---|---|---|
+| `.behavior(_ behavior: some Behavior)` | a `Behavior` | the common door: `.behavior(DismissStack())`, `.behavior(FocusReturn(id: "btn"))` |
+| `.attribute(_ attribute: some AttributeRepresentable)` | any `AttributeRepresentable` | a value that is not a behavior — `UploadDestination`, `UploadNameTemplate` — but still owns one attribute name |
+
+`AttributeRepresentable.attributeText` and `Behavior.attributeText` (the
+leading-space string form these factories replace) are **deprecated in 5.0.0
+and removed in 6.0.0**. both bodies are now the package-internal
+`serializedAttribute`, which is the same computation, so moving a caller onto
+`.behavior(_:)` / `.attribute(_:)` / a flat modifier below is byte-identical.
 
 #### `Element` and `VoidElement`
 
@@ -204,19 +224,23 @@ the rules the cases share:
 public struct Element: ArenaBackedView {
     public let tag: Tag
     public let attributes: [ElementAttribute]
+    public let control: ControlBinding?
     public let content: ViewNode
 
     public init(_ tag: Tag, class: ClassName? = nil, id: String? = nil,
+                control: ControlBinding? = nil,
                 @ElementBuilder content: () -> ViewNode)
-    public init(_ tag: Tag, _ attributes: [ElementAttribute],
-                @ElementBuilder content: () -> ViewNode)
+    public init(_ tag: Tag, _ attributes: [ElementAttribute] = [],
+                control: ControlBinding? = nil,
+                @ElementBuilder content: () -> ViewNode = { .empty })
 }
 
 public struct VoidElement: View {
     public let tag: Tag
     public let attributes: [ElementAttribute]
+    public let control: ControlBinding?
 
-    public init(_ tag: Tag, _ attributes: [ElementAttribute] = [])
+    public init(_ tag: Tag, _ attributes: [ElementAttribute] = [], control: ControlBinding? = nil)
 }
 ```
 
@@ -226,6 +250,14 @@ public struct VoidElement: View {
   order — `id` first, then `class` — so every existing call site keeps its
   bytes. the parameter list reads `class:` then `id:`; the bag is `id` then
   `class`.
+- `control:` binds one interaction to the element. it is recorded on the arena
+  node, not wired at construction: the render walk resolves it against the pass
+  in force — an unnamed binding mints an id and registers its handler inside a
+  `RenderContext`, a binding with an explicit id registers under it and emits
+  its pair on **every** render (inside a pass or not) — and folds
+  `data-component-id`/`data-event` into the same open tag through the one
+  serializer. outside a pass an unnamed binding contributes no attributes and
+  logs one warning rather than minting an id the router does not know.
 - the bag door emits in the caller's order.
 - attribute order: the base bag order, then modifier contributions appended.
   `class`/`style` merge into their first occurrence; a duplicate
@@ -332,10 +364,12 @@ every method here is an extension on `View` and returns **`ViewNode`** — a cha
 is a value, not a wrapper type. 42 pure-attribute doors settle their
 contribution onto the node's first element with `ViewNode.adding`, so a
 `padding` and a `font` and a `class` on one element stay one element at depth
-one; the render-time doors — event, control, optimistic, icon-size and
-behaviour — keep their `ViewModifier` and cost one `.rawRender` node each.
-`ControlBinding` is the value a render-time door carries (component id or
-`nil`, event, handler).
+one; the render-time doors — event, control, optimistic and icon-size — keep
+their `ViewModifier` and cost one `.rawRender` node each. `ControlBinding` is
+the value a render-time door carries (component id or `nil`, event, handler).
+a behaviour is no longer a render-time door: `.behavior(_:)` and the flat
+behaviour modifiers below append a typed `ElementAttribute` at depth one, the
+same way a `padding` does.
 
 | Method | Effect |
 |---|---|
@@ -352,6 +386,8 @@ behaviour — keep their `ViewModifier` and cost one `.rawRender` node each.
 | `.class(_ name: String)` | `class="..."` — **replaces** classes the view already emits (the later value wins in the attribute merge; `.class` on a `VStack`/`WebUICard` drops its `vstack`/`card__body` classes). wrap the view in `Div(class:)` to add one |
 | `.id(_ id: String)` | `id="..."` |
 | `.attribute(_ key: String, _ value: String)` | emits `key="value"` on the root element (e.g. `data-prevent-enter="false"`); routes through `.custom`, so the name is checked against `[a-zA-Z_:][-a-zA-Z0-9_:.]*` and an invalid name traps |
+| `.attributes(_ bag: [ElementAttribute])` | appends a whole typed bag in one COW pass (`ViewNode.adding(attributes:)`). an `.id` in the bag becomes `stableID` unless the root already names one — `mergeAttributes` ships the first occurrence, so the root's identity wins and the shadowed entry never moves it. an empty bag is the view itself: no copy, no wrapper |
+| `.behavior(_ behavior: some Behavior)` | the behavior as its one typed attribute (`data-dismiss`, `data-follow="off"`, `data-focus-return="btn"`, …), bare when the value is empty. the same bytes as `[.behavior(…)]` in an `Element`/`VoidElement` bag |
 | `.showIf(_ condition: Bool)` | `display:none` when false |
 | `.onClick(_ handler:)` | `data-component-id="cN" data-event="click"` (auto-allocated id) |
 | `.onClick(id: String, perform: handler)` | `data-component-id="<id>" data-event="click"` — **stable** id you choose; registers under that id so re-rendered fragments keep routing (use for interactive regions like tables) |
@@ -376,6 +412,38 @@ behaviour — keep their `ViewModifier` and cost one `.rawRender` node each.
 | `.onSort(_:)` / `.onSelectAll(_:)` / `.onSelect(_:)` / `.onToggleExpand(_:)` | `WebUITable` typed handlers — self-wire each sort header / select-all / row-select / expand button as a routed component; receive typed payloads (`column`, `rowID`) + an `ElementRef` to the table root |
 | `.onPageChange(_:)` / `.onRowsPerPageChange(_:)` | `WebUIPagination` typed handlers — prev/next/number buttons and the rows-per-page select are routed components; receive the computed page / parsed size + an `ElementRef` |
 | `.onSelectMark(_:)` | `WebUIChart` typed handler — each painted bar/sector is a routed component; receives the clicked category + an `ElementRef` to the chart root |
+
+#### behaviour modifiers
+
+one verb per behavior in `Documentation/BEHAVIOUR.md`, each returning `ViewNode`
+with the typed attribute appended at depth one — no wrapper node, no string
+splice, and the same bytes as the explicit `[.behavior(…)]` bag entry. a
+presence behavior takes `Bool = true`; `false` returns the view **unchanged**
+(no marker it did not ask for), and a `nil` id is the same no-op.
+
+| method | emits |
+|---|---|
+| `.dismissible(layer: String = "", focusReturn: String? = nil)` | `data-dismiss`, plus `data-focus-return="<opener>"` when the opener id is non-nil |
+| `.focusReturn(_ id: String?)` | `data-focus-return="<id>"` (`nil` is a no-op; `""` is the bare form — the element itself) |
+| `.focusInto(_ id: String?)` | `data-focus-into="<id>"` (`nil` is a no-op; `""` is the region itself) |
+| `.focusOnAppear(_ active: Bool = true)` | `data-focus-on-appear` |
+| `.clipboard(_ text: String)` | `data-copy="<text>"` — an empty text copies the element's own text |
+| `.drawerToggle(_ targetID: String)` | `data-drawer-toggle="<drawer root id>"` |
+| `.roving(_ active: Bool = true)` | `data-roving` |
+| `.skipTarget(_ id: String)` | `data-skip-to="<id>"` |
+| `.scrollFollow(_ mode: ScrollFollowMode = .bottom)` | `data-follow="bottom"` / `"off"` — `.off` is a real value, not an absence |
+| `.scrollKey(_ key: String)` | `data-scroll-key="<key>"` |
+| `.scrollTo(_ id: String)` | `data-scroll-to="<id>"` — an empty id scrolls the document to the top |
+| `.autogrow(_ active: Bool = true)` | `data-autogrow` |
+| `.draft(id key: String, seed: String = "")` | `data-draft-id="<key>"`, plus `data-draft-value="<seed>"` only when the seed is non-empty |
+| `.submitOnEnter(_ mode: SubmitOnEnterMode = .plain)` | `data-submit-on-enter` (bare = `.legacy`), `="plain"`, `="meta"` |
+| `.clearOnSubmit(_ active: Bool = true)` | `data-clear-on-submit` |
+| `.numberClamp(min: Int, max: Int)` | `data-clamp="<min>,<max>"` |
+| `.noRestore(_ active: Bool = true)` | `data-no-restore` |
+| `.uploadZone(into: UploadDestination, to route: String, nameTemplate: UploadNameTemplate? = nil)` | `data-upload-into="<dir>"`, `data-upload-name-template="<template>"` when given, `data-upload-to="<route>"` — the dropzone's order |
+
+the same set is expressible through the bag when a caller builds one:
+`Element(.div, [.behavior(ScrollFollow(mode: .off)), .behavior(Roving())])`.
 
 ### Event Handling
 

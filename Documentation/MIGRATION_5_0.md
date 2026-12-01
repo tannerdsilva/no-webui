@@ -248,22 +248,33 @@ render byte-identically.
 ## what 5.0 LP1 does **not** change yet
 
 these are deliberately still in place at this release; do not migrate around
-them, and do not read this guide as their removal notice:
+them, and do not read this guide as their removal notice. the LP3 entry is the
+exception: it records a slice that landed after this guide was written, and says
+so.
 
 - **LP2** — closure controls and `DecodableAction` are not here. `ControlBinding`
   records a binding, and nothing mints ids or wires handlers from the arena yet.
-- **LP3** — behaviour attributes are not here. `behavior(_:)` stays a
-  render-time wrapper (one `rawRender` node) until B1 gives a bare attribute an
-  `ElementAttribute` spelling.
+- **LP3** — **landed in 5.0.0.** behaviour attributes have a typed
+  `ElementAttribute` spelling now: `.behavior(name:value:)`, built by
+  `.behavior(_:)` (a `Behavior`) or `.attribute(_:)` (any
+  `AttributeRepresentable`), so `behavior(_:)` is no longer a render-time
+  wrapper. `Element`/`VoidElement` take a `control:` binding, the flat
+  `ViewNode` modifiers (`.dismissible()`, `.focusReturn()`, `.scrollFollow()`,
+  `.draft()`, `.submitOnEnter()`, `.uploadZone()`, …) append their attribute at
+  depth one, and `.attributes(_:)` settles a whole bag in one pass. the public
+  `attributeText` string form is **deprecated in 5.0.0, removed in 6.0.0**:
+  move a splice onto `.behavior(_:)` / `.attribute(_:)` / a flat modifier, which
+  emit the same bytes.
 - **LP5** — `ForEach<Data, Content>` is still generic on its content; the
   `ClassName` algebra and `CSSLength` are unchanged.
 - **LP6** — capability islands are unchanged.
 
 the deprecation shims likewise remain and keep compiling: `@Wired`,
-`attributeText`, the `controlAttributes(...) -> String` overloads, the 1.x
+`attributeText` (now carrying its marker — deprecated in 5.0.0, removed in
+6.0.0), the `controlAttributes(...) -> String` overloads, the 1.x
 `EventHandler` overloads (`(EventData) async -> [FragmentUpdate]`), and the
 `String` `width`/`height` doors. migrating off them is a later release's work,
-not this one.
+not this one — except `attributeText`, whose exit is dated above.
 
 ## before and after, in one table
 

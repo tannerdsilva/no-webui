@@ -158,7 +158,7 @@ struct BuilderPackCrashRegressionTests {
 						Paragraph(req.body)
 						Div(class: "modal-actions") {
 							ArcButtonLike("Cancel", id: "modal-cancel", component: nil, class: "ghost-btn",
-							              extraAttributes: DismissStack().attribute().attributeText)
+							              extraAttributes: DismissStack().attribute().serializedAttribute)
 							ArcButtonLike("Delete", id: "modal-confirm", component: nil, class: "danger-btn")
 						}
 						.wire("modal")
@@ -182,7 +182,7 @@ struct BuilderPackCrashRegressionTests {
 						Paragraph(req.body).data("probe", "1")
 						Div(class: "modal-actions") {
 							ArcButtonLike("Cancel", id: "modal-cancel", component: nil, class: "ghost-btn",
-							              extraAttributes: DismissStack().attribute().attributeText)
+							              extraAttributes: DismissStack().attribute().serializedAttribute)
 							ArcButtonLike("Delete", id: "modal-confirm", component: nil, class: "danger-btn")
 						}
 						.wire("modal")
@@ -206,7 +206,7 @@ struct BuilderPackCrashRegressionTests {
 						Paragraph(req.body)
 						Div(class: "modal-actions") {
 							ClosureLeaf(id: "modal-cancel", class: "ghost-btn",
-							            extraAttributes: DismissStack().attribute().attributeText,
+							            extraAttributes: DismissStack().attribute().serializedAttribute,
 							            action: { _ = box.note.utf8.count })
 							ClosureLeaf(id: "modal-confirm", class: "danger-btn",
 							            extraAttributes: "",
@@ -233,7 +233,7 @@ struct BuilderPackCrashRegressionTests {
 						Paragraph(req.body).data("probe", "1")
 						Div(class: "modal-actions") {
 							ClosureLeaf(id: "modal-cancel", class: "ghost-btn",
-							            extraAttributes: DismissStack().attribute().attributeText,
+							            extraAttributes: DismissStack().attribute().serializedAttribute,
 							            action: { _ = box.note.utf8.count })
 							ClosureLeaf(id: "modal-confirm", class: "danger-btn",
 							            extraAttributes: "",
@@ -266,7 +266,7 @@ struct BuilderPackCrashRegressionTests {
 							Paragraph(req.body)
 							Div(class: "modal-actions") {
 								ArcButtonLike("Cancel", id: "modal-cancel", component: nil, class: "ghost-btn",
-								              extraAttributes: DismissStack().attribute().attributeText)
+								              extraAttributes: DismissStack().attribute().serializedAttribute)
 								ArcButtonLike("Delete", id: "modal-confirm", component: nil, class: "danger-btn")
 							}
 							.wire("modal")
@@ -289,7 +289,7 @@ struct BuilderPackCrashRegressionTests {
 							Paragraph(req.body).data("probe", "1")
 							Div(class: "modal-actions") {
 								ArcButtonLike("Cancel", id: "modal-cancel", component: nil, class: "ghost-btn",
-								              extraAttributes: DismissStack().attribute().attributeText)
+								              extraAttributes: DismissStack().attribute().serializedAttribute)
 								ArcButtonLike("Delete", id: "modal-confirm", component: nil, class: "danger-btn")
 							}
 							.wire("modal")

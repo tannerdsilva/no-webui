@@ -243,7 +243,7 @@ public struct WebUIKanban: View {
     public func render(into buffer: inout HTMLBuffer) {
         var html = "<div class=\"kanban\""
         if let id { html += " id=\"\(htmlEscape(id))\"" }
-        if let orderInputID { html += Reorder(inputID: orderInputID).attributeText }
+        if let orderInputID { html += Reorder(inputID: orderInputID).serializedAttribute }
         html += ">"
         for (index, column) in columns.enumerated() {
             let columnID = orderInputID.map { " id=\"\(htmlEscape("\($0)-col-\(index)"))\"" } ?? ""

@@ -186,7 +186,7 @@ struct BehaviorWiringTests {
 	@Test("DraftSeed: a server seed serializes beside the identity it seeds")
 	func draftSeedWiring() throws {
 		#expect(DraftSeedAttribute.name == "data-draft-value", "the name is the engine's read key: \(DraftSeedAttribute.name)")
-		let rendered = DraftSeed(text: "server-a").attributeText
+		let rendered = DraftSeed(text: "server-a").serializedAttribute
 		#expect(rendered == " data-draft-value=\"server-a\"", "the seed is the attribute's value: \(rendered)")
 
 		let seeded = html(Input(id: "seed").behavior(DraftIdentity(key: "a")).behavior(DraftSeed(text: "server-a")))
@@ -201,7 +201,7 @@ struct BehaviorWiringTests {
 
 	@Test("ReadingKeys: a bare presence marker on the element that scrolls")
 	func readingKeysWiring() {
-		let attribute = ReadingKeys().attributeText
+		let attribute = ReadingKeys().serializedAttribute
 		#expect(attribute == " data-reading-keys", "a presence marker is the bare spelling: \(attribute)")
 		#expect(ReadingKeysAttribute.name == "data-reading-keys", "the name is the dispatch key: \(ReadingKeysAttribute.name)")
 
