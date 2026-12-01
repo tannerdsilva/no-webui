@@ -234,3 +234,70 @@ extension ElementAttribute {
 		.behavior(name: A.name, value: attribute.value)
 	}
 }
+
+// MARK: - batch settling
+
+extension View {
+	/// settle a whole typed attribute bag onto this view's root element.
+	///
+	/// one `adding` pass — one chunk rewrite — appends the bag at depth one in
+	/// the caller's order; an element root keeps the tag it already has, and
+	/// content with no element settles the way every other attribute
+	/// contribution does. an empty bag is the view itself: no copy, no wrapper.
+	///
+	/// `stableID` follows the id the markup actually ships. `mergeAttributes`
+	/// keeps the first occurrence of a duplicate key, so a root that already
+	/// names an id shadows a batch `.id`; the stable identity stays the root's,
+	/// never the shadowed entry. an unidentified root takes the batch's first
+	/// id as both its emitted id and its stable identity.
+	public func attributes(_ bag: [ElementAttribute]) -> ViewNode {
+		guard !bag.isEmpty else { return viewNode }
+		// read the root's id before `adding` overwrites `stableID` with the
+		// last `.id` in the batch — the merge would ship the first one.
+		let inherited = viewNode.stableID ?? viewNode.rootAttributeID
+		let settled = viewNode.adding(attributes: bag)
+		guard !viewNode.isEmpty, let effective = inherited ?? bag.firstID else { return settled }
+		var identified = settled
+		identified.stableID = effective
+		return identified
+	}
+}
+
+extension ViewNode {
+	/// the first id already in the root's own attribute bag.
+	///
+	/// `Element` and `VoidElement` build their bag at construction, so an id
+	/// there never went through `adding` and never reached `stableID`. reading
+	/// it here is what keeps the stable identity on the id the merge ships
+	/// instead of the entry a batch appends behind it. a `.subArena` root is
+	/// followed to the element it links, exactly as `adding` settles it.
+	fileprivate var rootAttributeID: String? {
+		guard let chunk else { return nil }
+		var current = chunk
+		while true {
+			let payload = current.snapshot()
+			guard payload.rootFirst >= 0, !payload.nodes.isEmpty else { return nil }
+			switch payload.nodes[Int(payload.rootFirst)] {
+			case .element(_, _, let attrs, _, _, _, _), .rawRender(let attrs, _, _, _):
+				for attribute in attrs {
+					if case .id(let value) = attribute { return value }
+				}
+				return nil
+			case .subArena(let sub, _):
+				current = sub
+			default:
+				return nil
+			}
+		}
+	}
+}
+
+extension [ElementAttribute] {
+	/// the id the merge would ship from this bag alone: the first one wins.
+	fileprivate var firstID: String? {
+		for attribute in self {
+			if case .id(let value) = attribute { return value }
+		}
+		return nil
+	}
+}
