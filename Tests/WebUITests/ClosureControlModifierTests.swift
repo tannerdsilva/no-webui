@@ -158,6 +158,32 @@ extension WebUITestRoot {
 			}
 		}
 
+		// MARK: - mint ordering
+
+		@Test("a control on a bridged view mints after the content it wraps")
+		func bridgedRootMintsAfterItsContent() {
+			// a view that is not arena-backed is bridged through one `rawRender`
+			// node, and that node wires its controls after the closure rendered
+			// (`renderRaw`'s documented post-order). the content's own control
+			// therefore takes the lower id even though the wrapper is the outer
+			// view, and the wrapper's pair folds into the first tag the content
+			// wrote — a different element here, so no id is shadowed.
+			struct Widget: View {
+				func render(into buffer: inout HTMLBuffer) {
+					Div { Text("head") }.render(into: &buffer)
+					Div { Text("tail") }.onClick { }.render(into: &buffer)
+				}
+			}
+			let router = EventRouter()
+			let markup = render(Widget().onClick { }, in: RenderContext(router: router))
+
+			let beforeTail = markup.components(separatedBy: "tail").first ?? ""
+			let afterHead = markup.components(separatedBy: "head").last ?? ""
+			#expect(beforeTail.contains("data-component-id=\"c1\""), "the wrapper did not mint after its content: \(markup)")
+			#expect(afterHead.contains("data-component-id=\"c0\""), "the content's control did not take the lower id: \(markup)")
+			#expect(router.handlerCount == 2, "got: \(router.handlerCount)")
+		}
+
 		// MARK: - outside a pass
 
 		@Test("outside a render pass an unnamed control routes nowhere and does not crash")
