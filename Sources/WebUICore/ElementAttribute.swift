@@ -252,8 +252,12 @@ extension View {
 	/// id as both its emitted id and its stable identity.
 	public func attributes(_ bag: [ElementAttribute]) -> ViewNode {
 		guard !bag.isEmpty else { return viewNode }
-		// read the root's id before `adding` overwrites `stableID` with the
-		// last `.id` in the batch — the merge would ship the first one.
+		// the first id wins in both `mergeAttributes` and `adding`: a root that
+		// already names one shadows a batch `.id`, and an unidentified root
+		// takes the batch's first. the settled `stableID` therefore already
+		// names the id the markup ships; this read restates the rule through
+		// `rootAttributeID` and is a no-op for every node built since
+		// `ViewNode.element` adopted its own bag.
 		let inherited = viewNode.stableID ?? viewNode.rootAttributeID
 		let settled = viewNode.adding(attributes: bag)
 		guard !viewNode.isEmpty, let effective = inherited ?? bag.firstID else { return settled }
@@ -294,7 +298,7 @@ extension ViewNode {
 
 extension [ElementAttribute] {
 	/// the id the merge would ship from this bag alone: the first one wins.
-	fileprivate var firstID: String? {
+	var firstID: String? {
 		for attribute in self {
 			if case .id(let value) = attribute { return value }
 		}

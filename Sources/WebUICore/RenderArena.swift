@@ -265,6 +265,11 @@ public struct ViewNode: ArenaBackedView, Identified {
 	}
 
 	/// one element, its children spliced in or linked as a sub-arena.
+	///
+	/// the stable identity is the first `.id` in the element's own bag — the
+	/// same entry `mergeAttributes` ships — so a node never reports an id
+	/// nothing renders. a bag with no id leaves `stableID` nil for an outer
+	/// modifier to settle.
 	package static func element(
 		tag: Tag,
 		attributes: [ElementAttribute] = [],
@@ -272,6 +277,7 @@ public struct ViewNode: ArenaBackedView, Identified {
 		children: ViewNode = .empty
 	) -> ViewNode {
 		let isVoid = tag.isVoid
+		let stableID = attributes.firstID
 		if !isVoid, let childChunk = children.chunk {
 			let childPayload = childChunk.snapshot()
 			if childPayload.rootFirst >= 0, !childPayload.nodes.isEmpty {
@@ -290,7 +296,10 @@ public struct ViewNode: ArenaBackedView, Identified {
 						next: ArenaNode.none
 					))
 					for child in childPayload.nodes { nodes.append(child.rebased(by: base)) }
-					return ViewNode(chunk: ArenaChunk(ChunkPayload(nodes: nodes, rootFirst: 0, rootLast: 0)))
+					return ViewNode(
+						chunk: ArenaChunk(ChunkPayload(nodes: nodes, rootFirst: 0, rootLast: 0)),
+						stableID: stableID
+					)
 				}
 				// O(1): the child stays where it is and the chain links to it
 				var nodes: [ArenaNode] = []
@@ -305,10 +314,13 @@ public struct ViewNode: ArenaBackedView, Identified {
 					next: ArenaNode.none
 				))
 				nodes.append(.subArena(childChunk, next: ArenaNode.none))
-				return ViewNode(chunk: ArenaChunk(ChunkPayload(nodes: nodes, rootFirst: 0, rootLast: 0)))
+				return ViewNode(
+					chunk: ArenaChunk(ChunkPayload(nodes: nodes, rootFirst: 0, rootLast: 0)),
+					stableID: stableID
+				)
 			}
 		}
-		return node(.element(
+		var leaf = node(.element(
 			tag: tag,
 			void: isVoid,
 			attrs: attributes,
@@ -317,6 +329,8 @@ public struct ViewNode: ArenaBackedView, Identified {
 			lastChild: ArenaNode.none,
 			next: ArenaNode.none
 		))
+		leaf.stableID = stableID
+		return leaf
 	}
 
 	/// siblings in one chunk when they are small, linked when they are not.
@@ -421,12 +435,18 @@ public struct ViewNode: ArenaBackedView, Identified {
 	/// each chunk on the path, never the shared originals); content with no
 	/// element at all is wrapped so the contributions settle the way the string
 	/// path settles them; the empty node is a no-op.
+	///
+	/// `stableID` is first-wins: `mergeAttributes` keeps the first occurrence
+	/// of a duplicate key, so the node keeps the first id it can name — the
+	/// one its own bag already carries, or else the first `.id` in the batch.
+	/// a later `.id` is shadowed in the markup and must not become the
+	/// identity a control inherits.
 	package func adding(attributes: [ElementAttribute], controls: [ControlBinding] = []) -> ViewNode {
 		guard !attributes.isEmpty || !controls.isEmpty else { return self }
 		guard let chunk else { return self }
 		var settled = self
-		for attribute in attributes {
-			if case .id(let value) = attribute { settled.stableID = value }
+		if settled.stableID == nil, let first = attributes.firstID {
+			settled.stableID = first
 		}
 		settled.chunk = Self.attaching(attributes: attributes, controls: controls, to: chunk)
 		return settled

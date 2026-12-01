@@ -429,6 +429,89 @@ extension View {
     }
 }
 
+// MARK: - Outcome-First Event Modifiers
+//
+// the 5.0 door on a control: the handler answers with an outcome — or with
+// nothing, and the page re-renders — and the modifier settles ONE
+// `ControlBinding` on the view's own node. an unnamed binding inherits the id
+// the markup already ships (`ViewNode.stableID`), so `Div(id: "btn") { … }`
+// needs no second spelling to route under `btn`. only a view with no id at
+// all reaches the render pass, which mints there; nothing mints at
+// modifier-build time.
+//
+// the 1.x `EventHandler` overloads above stay untouched (their deprecation is
+// a later slice), and the `StateBinding` sugars below keep their own door.
+
+/// the body an interactive control runs when it fires: nothing in, the page
+/// re-renders out.
+public typealias RefreshAction = @Sendable () async throws -> Void
+
+extension View {
+    /// the id a binding routes under: the caller's, else the one the markup
+    /// already ships, else `nil` for the render pass to mint.
+    private func settledControlID(_ explicit: String?) -> ComponentID? {
+        if let explicit { return ComponentID(explicit) }
+        return viewNode.stableID.map { ComponentID($0) }
+    }
+
+    /// settle one binding onto this view's own element node.
+    private func settling(_ binding: ControlBinding) -> ViewNode {
+        viewNode.adding(attributes: [], controls: [binding])
+    }
+
+    /// a click whose body re-renders the page when it finishes.
+    public func onClick(id: String? = nil, perform action: @escaping RefreshAction) -> ViewNode {
+        settling(ControlBinding(id: settledControlID(id), event: .click, perform: action))
+    }
+
+    /// a click whose handler answers with its own outcome.
+    public func onClick(id: String? = nil, outcome handler: @escaping OutcomeHandler) -> ViewNode {
+        settling(ControlBinding(id: settledControlID(id), event: .click, outcome: handler))
+    }
+
+    /// a change whose handler receives the control's current value.
+    public func onChange(
+        id: String? = nil,
+        perform action: @escaping @Sendable (String) async throws -> Void
+    ) -> ViewNode {
+        settling(ControlBinding(id: settledControlID(id), event: .change, outcome: { event in
+            try await action(event.value ?? "")
+            return .refresh
+        }))
+    }
+
+    /// an input whose handler receives the control's current value.
+    public func onInput(
+        id: String? = nil,
+        perform action: @escaping @Sendable (String) async throws -> Void
+    ) -> ViewNode {
+        settling(ControlBinding(id: settledControlID(id), event: .input, outcome: { event in
+            try await action(event.value ?? "")
+            return .refresh
+        }))
+    }
+
+    /// a submit whose handler receives the submitted form.
+    public func onSubmit(
+        id: String? = nil,
+        perform action: @escaping @Sendable (FormValues) async throws -> Void
+    ) -> ViewNode {
+        settling(ControlBinding(id: settledControlID(id), event: .submit, outcome: { event in
+            try await action(event.formValues)
+            return .refresh
+        }))
+    }
+
+    /// any event, with the handler answering with its own outcome.
+    public func on(
+        _ event: HTMLEvent,
+        id: String? = nil,
+        outcome handler: @escaping OutcomeHandler
+    ) -> ViewNode {
+        settling(ControlBinding(id: settledControlID(id), event: event, outcome: handler))
+    }
+}
+
 // MARK: - Class Names
 
 /// one class token a stylesheet declares. conformance IS the declaration: an

@@ -10,7 +10,7 @@
 # forced it. `Tests/WebUITests/FrozenSurfaceTests.swift` fails when this
 # file and a fresh extraction diverge, naming every added and removed symbol.
 #
-# re-measured 2026-12-01: 6036 symbols across 12 modules.
+# re-measured 2026-12-01: 6042 symbols across 12 modules.
 
 ## WebUISharedCore
 
@@ -2001,6 +2001,7 @@ ReadingKeysAttribute.value
 Recoverable
 Recoverable.Fallback
 Recoverable.fallback
+RefreshAction
 RenderContext
 RenderContext.$current
 RenderContext.current
@@ -2551,12 +2552,15 @@ View.minWidth(_:)
 View.noRestore(_:)
 View.numberClamp(min:max:)
 View.on(_:_:perform:)
+View.on(_:id:outcome:)
 View.on(_:perform:)
 View.onAnimationEnd(perform:)
 View.onBlur(perform:)
 View.onChange(_:perform:)
+View.onChange(id:perform:)
 View.onChange(perform:)
 View.onClick(_:perform:)
+View.onClick(id:outcome:)
 View.onClick(id:perform:)
 View.onClick(perform:)
 View.onContextMenu(perform:)
@@ -2576,6 +2580,7 @@ View.onFocus(perform:)
 View.onFocusIn(perform:)
 View.onFocusOut(perform:)
 View.onInput(_:perform:)
+View.onInput(id:perform:)
 View.onInput(perform:)
 View.onKeyDown(perform:)
 View.onKeyPress(perform:)
@@ -2597,6 +2602,7 @@ View.onPointerMove(perform:)
 View.onPointerUp(perform:)
 View.onScroll(perform:)
 View.onSubmit(_:perform:)
+View.onSubmit(id:perform:)
 View.onSubmit(perform:)
 View.onTimeUpdate(perform:)
 View.onTouchEnd(perform:)
@@ -2649,8 +2655,8 @@ VoidElement
 VoidElement.attributes
 VoidElement.control
 VoidElement.init(_:_:control:)
-VoidElement.render(into:)
 VoidElement.tag
+VoidElement.viewNode
 WSIncoming
 WSIncoming.event(component:event:data:token:)
 WSIncoming.init(from:)

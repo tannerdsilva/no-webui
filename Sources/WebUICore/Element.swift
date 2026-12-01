@@ -78,7 +78,12 @@ public struct Element: ArenaBackedView {
 }
 
 /// a void element — no closing tag, no children.
-public struct VoidElement: View {
+///
+/// arena-backed like ``Element``: the render walk's void arm performs the same
+/// `mergeAttributes` + `wireControls` + `buffer.voidElement` fold, so a control
+/// settled by a modifier lands on this element itself instead of a
+/// `rawRender` wrapper around it — and the bytes are identical either way.
+public struct VoidElement: ArenaBackedView {
 	public let tag: Tag
 	public let attributes: [ElementAttribute]
 	/// the interaction this element carries into the render pass.
@@ -91,12 +96,10 @@ public struct VoidElement: View {
 		self.control = control
 	}
 
-	public func render(into buffer: inout HTMLBuffer) {
-		let folded = mergeAttributes(
-			base: attributes.flatMap { $0.parsed() },
-			incoming: wireControls(control.map { [$0] } ?? [], on: tag.rawValue).flatMap(\.parsedAttributes)
-		)
-		buffer.voidElement(tag.rawValue, folded.map(serializeAttr).joined())
+	/// the void element as one arena node: the same tag and bag, folded by the
+	/// same `mergeAttributes` and `wireControls` pair the content elements use.
+	public var viewNode: ViewNode {
+		.element(tag: tag, attributes: attributes, controls: control.map { [$0] } ?? [])
 	}
 }
 
