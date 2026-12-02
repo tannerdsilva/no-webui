@@ -428,6 +428,10 @@ let package = Package(
                 // `ServiceGroup`, so this target links the framework directly
                 // rather than making every consumer re-export it.
                 .product(name: "ServiceLifecycle", package: "swift-service-lifecycle"),
+                // the off-pool half: `PasswordThreadPoolService` owns a
+                // `NIOThreadPool`, so argon2 work never occupies a cooperative
+                // thread. `WebUIAuth` itself stays NIO-free.
+                .product(name: "NIOPosix", package: "swift-nio"),
             ]
         ),
 

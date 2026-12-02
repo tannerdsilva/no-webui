@@ -10,7 +10,7 @@
 # forced it. `Tests/WebUITests/FrozenSurfaceTests.swift` fails when this
 # file and a fresh extraction diverge, naming every added and removed symbol.
 #
-# re-measured 2026-12-02: 6188 symbols across 15 modules.
+# re-measured 2026-12-02: 6209 symbols across 15 modules.
 
 ## WebUISharedCore
 
@@ -5079,6 +5079,7 @@ AuthSessionStore.listSessions(for:)
 AuthSessionStore.purgeExpired(before:)
 AuthSessionStore.touch(_:)
 AuthStoreError
+AuthStoreError.capacityExceeded
 AuthStoreError.duplicateSession
 AuthStoreError.malformedRecord(_:)
 AuthStoreError.notFound
@@ -5093,6 +5094,12 @@ AuthenticatedSession.init(id:tokenHash:identityID:csrfSeed:createdAt:expiresAt:l
 AuthenticatedSession.isExpired(at:)
 AuthenticatedSession.lastSeenAt
 AuthenticatedSession.tokenHash
+BoundedPasswordVerifier
+BoundedPasswordVerifier.executor
+BoundedPasswordVerifier.hash(password:salt:parameters:)
+BoundedPasswordVerifier.init(permits:executor:)
+BoundedPasswordVerifier.semaphore
+BoundedPasswordVerifier.verify(password:record:)
 CookieParser
 Credential
 Credential.init(username:secret:)
@@ -5107,12 +5114,16 @@ Identity.roles
 InMemoryAuthSessionStore
 InMemoryAuthSessionStore.create(_:)
 InMemoryAuthSessionStore.find(tokenHash:)
-InMemoryAuthSessionStore.init()
+InMemoryAuthSessionStore.init(maxSessions:)
 InMemoryAuthSessionStore.invalidate(id:)
 InMemoryAuthSessionStore.invalidateAll(for:)
 InMemoryAuthSessionStore.listSessions(for:)
+InMemoryAuthSessionStore.maxSessions
 InMemoryAuthSessionStore.purgeExpired(before:)
 InMemoryAuthSessionStore.touch(_:)
+InlinePasswordWorkExecutor
+InlinePasswordWorkExecutor.init()
+InlinePasswordWorkExecutor.run(_:)
 LoginThrottle
 LoginThrottle.init(windowSeconds:maxAttempts:maxWindows:)
 LoginThrottle.maxAttempts
@@ -5137,6 +5148,8 @@ PasswordVerifier.dummyRecord(parameters:)
 PasswordVerifier.hash(password:salt:parameters:)
 PasswordVerifier.makeSalt(length:)
 PasswordVerifier.verify(password:record:)
+PasswordWorkExecutor
+PasswordWorkExecutor.run(_:)
 Role
 Role.admin
 Role.member
@@ -5846,6 +5859,9 @@ IdleSessionReaper.run()
 IdleSessionReaper.stores
 LifecycleClock
 LifecycleClock.sleep(for:)
+NIOPasswordWorkExecutor
+NIOPasswordWorkExecutor.init(pool:)
+NIOPasswordWorkExecutor.run(_:)
 Page
 Page.admits(_:)
 Page.init(pattern:requiresRole:render:)
@@ -5871,6 +5887,11 @@ PageScope
 PageScope.$current
 PageScope.actions(of:)
 PageScope.current
+PasswordThreadPoolService
+PasswordThreadPoolService.executor
+PasswordThreadPoolService.init(numberOfThreads:logger:)
+PasswordThreadPoolService.pool
+PasswordThreadPoolService.run()
 PrincipalResolver
 PrincipalResolver.principal(for:)
 RenderedPage
