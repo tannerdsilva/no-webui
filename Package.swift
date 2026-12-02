@@ -456,6 +456,11 @@ let package = Package(
             name: "WebUIWasmTool",
             dependencies: [
                 .product(name: "RAW_sha256", package: "rawdog"),
+                // one gzip implementation for the whole build: the asset tool and
+                // this tool both compress through `WebUIBuild.gzip`. host-only —
+                // no island product links this executable, and nothing wasm-side
+                // reaches the library through it.
+                .target(name: "WebUIBuild"),
             ]
         ),
 
