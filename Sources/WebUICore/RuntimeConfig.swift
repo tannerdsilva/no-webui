@@ -36,6 +36,18 @@ public struct RuntimeConfig: Sendable, Encodable {
 	/// — leaves the engine's check off, so an older page's bytes are unchanged
 	/// and it behaves exactly as it did before the budget existed.
 	public var maxFrameBytes: Int?
+	/// the wasm capability islands this page may mount: island name → the
+	/// content-addressed path the host serves it at
+	/// (`/__assets/webui-<name>.<sha8>.wasm`). the engine fetches the hashed
+	/// url when it is here and falls back to the stable alias
+	/// (`/__assets/webui-<name>.wasm`) when it is not — so a page from an
+	/// older build still resolves, and a page that publishes the table never
+	/// pays for a revalidation.
+	///
+	/// `nil` — the default, and every page a host that does not set it
+	/// renders — leaves the engine's fallback as the only path, so an older
+	/// page's bytes are unchanged.
+	public var islandURLs: [String: String]?
 
 	public init(
 		wsUrl: String? = nil,
@@ -51,7 +63,8 @@ public struct RuntimeConfig: Sendable, Encodable {
 		renderToken: String? = nil,
 		capabilities: [String]? = nil,
 		persistence: String? = nil,
-		maxFrameBytes: Int? = nil
+		maxFrameBytes: Int? = nil,
+		islandURLs: [String: String]? = nil
 	) {
 		self.wsUrl = wsUrl
 		self.wsReconnect = wsReconnect
@@ -67,6 +80,7 @@ public struct RuntimeConfig: Sendable, Encodable {
 		self.capabilities = capabilities
 		self.persistence = persistence
 		self.maxFrameBytes = maxFrameBytes
+		self.islandURLs = islandURLs
 	}
 
 	/// a copy of this config with `names` folded into ``capabilities``
@@ -90,6 +104,7 @@ public struct RuntimeConfig: Sendable, Encodable {
 			&& debounceInputMs == nil && debounceMaxWaitMs == nil
 			&& optimisticSettleMs == nil && logLevel == nil && renderToken == nil
 			&& capabilities == nil && persistence == nil && maxFrameBytes == nil
+			&& islandURLs == nil
 	}
 
 	public func encodedJSON() -> String {
@@ -113,6 +128,15 @@ public struct RuntimeConfig: Sendable, Encodable {
 		// after `persistence`, so a config that sets both keeps its byte order
 		// and a config that sets neither emits the same bytes it always did.
 		if let v = maxFrameBytes { entries.append("\"maxFrameBytes\":\(v)") }
+		// the island table last, for the same reason: a config that never sets it emits
+		// exactly the bytes it always did. keys are sorted so the meta is deterministic —
+		// the page bytes are a test surface.
+		if let v = islandURLs {
+			let pairs = v.sorted { $0.key < $1.key }.map { entry in
+				"\(jsonStringLiteral(entry.key)):\(jsonStringLiteral(entry.value))"
+			}
+			entries.append("\"islandURLs\":{\(pairs.joined(separator: ","))}")
+		}
 		return "{\(entries.joined(separator: ","))}"
 	}
 

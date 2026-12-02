@@ -17,6 +17,7 @@ window.WebUIEngine = (function () {
     capabilities: null,
     persistence: null,
     maxFrameBytes: null,
+    islandURLs: null,
   };
 
   var LOG_LEVELS = { debug: 0, info: 1, warn: 2, error: 3, silent: 4 };
@@ -1616,7 +1617,7 @@ window.WebUIEngine = (function () {
   function loadIsland(name) {
     if (islandModules[name]) { return Promise.resolve(islandModules[name]); }
     if (islandLoading[name]) { return islandLoading[name]; }
-    var url = '/__assets/webui-' + name + '.wasm';
+    var url = (_islandConfig && _islandConfig.islandURLs && _islandConfig.islandURLs[name]) || ('/__assets/webui-' + name + '.wasm');
     islandLoading[name] = fetch(url)
       .then(function (r) { if (!r.ok) { throw new Error('island fetch ' + r.status); } return r; })
       .then(function (res) {

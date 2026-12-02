@@ -154,16 +154,19 @@ struct WebUISmokePlugin: CommandPlugin {
             skip("width-probe artifact absent at /__assets/webui-width-probe.wasm — the engine's degrade path serves the page without it (run `swift package --disable-sandbox plugin wasm-island --product WebUIWidthProbeIsland`)")
         }
 
-        // arc b's typed island: same artifact contract, own route.
-        if let (servedChart, chartHeaders, chartStatus) = await GETWithHeaders(session, "\(base)/__assets/webui-chart-probe.wasm"),
+        // arc b's typed island: same artifact contract, own route. the capability name is
+        // `chart` (the wasm-island plugin derives it from `WebUIChartIsland`), so the alias
+        // is `/__assets/webui-chart.wasm` — the hashed `/__assets/webui-chart.<sha8>.wasm`
+        // is what the engine fetches once the page publishes `islandURLs`.
+        if let (servedChart, chartHeaders, chartStatus) = await GETWithHeaders(session, "\(base)/__assets/webui-chart.wasm"),
            chartStatus == 200, !servedChart.isEmpty {
             if headerValue(chartHeaders, "Content-Type")?.contains("application/wasm") == true {
-                ok("chart-probe island artifact served as application/wasm (\(servedChart.count) bytes)")
+                ok("chart island artifact served as application/wasm (\(servedChart.count) bytes)")
             } else {
-                bad("chart-probe island artifact content-type is not application/wasm")
+                bad("chart island artifact content-type is not application/wasm")
             }
         } else {
-            skip("chart-probe artifact absent at /__assets/webui-chart-probe.wasm — the engine's degrade path serves the page without it (run `swift package --disable-sandbox plugin wasm-island --product WebUIChartIsland`)")
+            skip("chart artifact absent at /__assets/webui-chart.wasm — the engine's degrade path serves the page without it (run `swift package --disable-sandbox plugin wasm-island --product WebUIChartIsland`)")
         }
 
         guard let pageData = await GET(session, "\(base)/"),

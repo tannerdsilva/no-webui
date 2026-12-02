@@ -295,7 +295,7 @@ enum SmokeWidthProbeIsland: Island {
 /// attribute — so the module decodes typed values instead of parsing json,
 /// and re-renders at the measured container width like any resizable region.
 enum SmokeChartProbeIsland: Island {
-	static let name = "chart-probe"
+	static let name = "chart"
 	static var resizes: Bool { true }
 	static func body(_ input: ChartSpec, width: Int?) -> ViewNode {
 		Raw(UnsafeMarkup.trusted(ChartSpecIsland.render(input, width: width))).viewNode
@@ -556,7 +556,11 @@ func renderSmokePage(state: SmokeState, router: EventRouter, renderToken: String
 				// frame, and the server routes it only into the render that
 				// minted it.
 				renderToken: renderToken,
-				capabilities: ["validate", "never-built", "offline"]
+				capabilities: ["validate", "never-built", "offline"],
+				// the generated island table, as a consumer's host would
+				// publish it: the engine fetches `/__assets/webui-<name>.<sha8>.wasm`
+				// (immutable) instead of revalidating the alias on every boot.
+				islandURLs: WebUIIslandAssets.urls
 			)),
 			dir: smokeDir,
 		).markup.html

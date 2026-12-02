@@ -10,7 +10,7 @@
 # forced it. `Tests/WebUITests/FrozenSurfaceTests.swift` fails when this
 # file and a fresh extraction diverge, naming every added and removed symbol.
 #
-# re-measured 2026-12-01: 6076 symbols across 13 modules.
+# re-measured 2026-12-02: 6077 symbols across 13 modules.
 
 ## WebUISharedCore
 
@@ -1136,8 +1136,9 @@ RuntimeConfig.capabilities
 RuntimeConfig.debounceInputMs
 RuntimeConfig.debounceMaxWaitMs
 RuntimeConfig.encodedJSON()
-RuntimeConfig.init(wsUrl:wsReconnect:wsMaxReconnectDelayMs:wsPingIntervalMs:wsPongTimeoutMs:maxQueueSize:debounceInputMs:debounceMaxWaitMs:optimisticSettleMs:logLevel:renderToken:capabilities:persistence:maxFrameBytes:)
+RuntimeConfig.init(wsUrl:wsReconnect:wsMaxReconnectDelayMs:wsPingIntervalMs:wsPongTimeoutMs:maxQueueSize:debounceInputMs:debounceMaxWaitMs:optimisticSettleMs:logLevel:renderToken:capabilities:persistence:maxFrameBytes:islandURLs:)
 RuntimeConfig.isEmpty
+RuntimeConfig.islandURLs
 RuntimeConfig.logLevel
 RuntimeConfig.maxFrameBytes
 RuntimeConfig.maxQueueSize

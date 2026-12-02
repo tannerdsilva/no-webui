@@ -108,7 +108,7 @@ page.on("console", (m) => {
 });
 page.on("requestfailed", (r) => failedRequests.push(r.url()));
 page.on("response", (r) => {
-  if (/webui-validate\.wasm/i.test(r.url())) {
+  if (/\/__assets\/webui-validate[.-]/i.test(r.url())) {
     validateFetchCount++;
     validateFetchStatus = r.status();
     // an absent artifact 404s into the engine's documented degrade path —
@@ -118,7 +118,7 @@ page.on("response", (r) => {
     else if (r.status() >= 400) failedRequests.push(`${r.status()} ${r.url()}`);
     return;
   }
-  if (/webui-chart-probe\.wasm/i.test(r.url())) {
+  if (/\/__assets\/webui-chart[.-]/i.test(r.url())) {
     if (r.status() === 404) chartFetchDegrade = true;
     else if (r.status() >= 400) failedRequests.push(`${r.status()} ${r.url()}`);
     return;
@@ -477,7 +477,7 @@ if (probeInitial && probePatched && probePatched.state === "mounted" &&
 // mounts at the measured width, re-renders on resize like any flagged region,
 // and its output survives the fragment sanitizer.
 const readChart = () => page.evaluate(() => {
-  const el = document.querySelector('#island-chart [data-webui-island="chart-probe"]');
+  const el = document.querySelector('#island-chart [data-webui-island="chart"]');
   const inner = el ? el.querySelector("[data-chart-width]") : null;
   return el ? {
     state: el.getAttribute("data-webui-island-state") ?? null,
@@ -494,7 +494,7 @@ if (chartInitial && chartInitial.state === "mounted" &&
     Number(chartInitial.width) > 0 && chartInitial.bars === 5 && chartInitial.scripts === 0) {
   ok(`typed island mounted from a binary frame at the measured width (${chartInitial.width}px, ${chartInitial.bars} bars, sanitized)`);
 } else if (chartFetchDegrade && chartInitial && chartInitial.state === "unmapped") {
-  skipWithReason("typed island DEGRADED to the server-rendered fallback (chart-probe artifact absent — run `plugin wasm-island --product WebUIChartIsland`)");
+  skipWithReason("typed island DEGRADED to the server-rendered fallback (chart artifact absent — run `plugin wasm-island --product WebUIChartIsland`)");
 } else {
   bad(`typed island did not mount: ${JSON.stringify(chartInitial)}`);
 }
