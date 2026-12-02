@@ -345,7 +345,7 @@ else if (validateFetchDegrade && islandAfter.trim() === "") skipWithReason("isla
 else bad(`island did not re-validate: ${JSON.stringify(islandAfter)}`);
 
 // 6b-bis. typed capability islands (W3.6): a region declared through
-// `IslandRegion` wires its own capability — `WebUIDocument` folds the name
+// `IslandView` wires its own capability — `WebUIDocument` folds the name
 // into the emitted config and the engine's lazy fetch mounts exactly ONE
 // fetch of the validate artifact for BOTH regions (the module cache is
 // shared, counted not assumed). a typed capability with no artifact degrades
@@ -363,7 +363,7 @@ const typed = await page.evaluate(() => {
   };
 });
 if (typed.typedRegion && typed.typedRegion.state === "mounted" && typed.typedRegion.text.trim() === "valid") {
-  ok("typed IslandRegion<SmokeValidateIsland> mounts the existing artifact and renders its region");
+  ok("typed IslandView<SmokeValidateIsland> mounts the existing artifact and renders its region");
 } else if (validateFetchDegrade && typed.typedRegion && typed.typedRegion.state === "unmapped" && typed.typedRegion.text.trim() === "valid") {
   skipWithReason("typed validate region DEGRADED to its server-rendered fallback (byte-identical by contract — artifact absent)");
 } else {

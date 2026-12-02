@@ -333,8 +333,13 @@ struct WebUIBudgetPlugin: CommandPlugin {
     /// and every engine slice reports its actual delta against it. `W8` re-pins down to
     /// the smallest hundred strictly above the then-measured value, restoring the
     /// never-padded rule this comment documents.
+    ///
+    /// re-pinned 2026-12-02 (`W8`): measured 82,603 raw / 18,900 gz after `W4`+`W6`.
+    /// the raw pin stands at 82,700 (the smallest hundred strictly above — 97 B of
+    /// headroom); gz tightens 19,300 → 19,000, which is the same rule applied to the
+    /// gz measurement.
     private static let ceilings: [Ceiling] = [
-        Ceiling(surface: "engine", label: "webui-engine.js", raw: 82_700, gz: 19_300),
+        Ceiling(surface: "engine", label: "webui-engine.js", raw: 82_700, gz: 19_000),
         Ceiling(surface: "engineExt", label: "webui-engine-ext.js", raw: 38_700, gz: 9_000),
         Ceiling(surface: "sheet", label: "design-system.css", raw: 335_000, gz: 49_500),
         Ceiling(surface: "shell", label: "webui-shell.js", raw: 1_700, gz: 650),
