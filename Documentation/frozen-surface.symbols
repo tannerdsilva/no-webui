@@ -10,7 +10,7 @@
 # forced it. `Tests/WebUITests/FrozenSurfaceTests.swift` fails when this
 # file and a fresh extraction diverge, naming every added and removed symbol.
 #
-# re-measured 2026-12-02: 6186 symbols across 15 modules.
+# re-measured 2026-12-02: 6188 symbols across 15 modules.
 
 ## WebUISharedCore
 
@@ -5057,10 +5057,12 @@ Argon2Parameters.parallelism
 Argon2Parameters.recommended
 Argon2Parameters.timeCost
 AsyncSemaphore
+AsyncSemaphore.acquire()
 AsyncSemaphore.init(permits:)
 AsyncSemaphore.signal()
 AsyncSemaphore.wait()
 AsyncSemaphore.waiterCount
+AsyncSemaphore.withPermit(_:)
 AuthContext
 AuthContext.$current
 AuthContext.current
