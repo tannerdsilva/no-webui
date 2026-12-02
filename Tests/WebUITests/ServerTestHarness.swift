@@ -8,6 +8,7 @@ import Testing
 import WebUI
 import WebUIDesignSystem
 @testable import WebUIServer
+import WebUISharedCore
 
 // MARK: - shared wiring fixtures
 
@@ -61,6 +62,35 @@ func rawGET(_ url: String, acceptEncoding: String) async throws -> (String, Data
 	return (headers, body)
 }
 
+/// adapt the harness's request-aware render closure to a route responder.
+///
+/// the retired server inits performed exactly this adaption internally; the
+/// harness builds the same single-route table so its tests keep driving a
+/// render closure rather than a typed `Responder`.
+private struct HarnessPageResponder: Responder {
+	let render: WebUIServer.RequestRender
+
+	func respond(to request: HTTPRequest) async throws -> HTTPResponse {
+		let pageRequest = WebUIServerRequest(
+			path: request.path,
+			query: request.query,
+			renderToken: request.renderToken
+		)
+		return HTTPResponse(body: .html(UnsafeMarkup.trusted(try await render(pageRequest))))
+	}
+}
+
+/// the page route table: `config.pagePath` plus the `/index.html` alias, which
+/// resolved the page before the router existed.
+func pageRouter(config: WebUIServerConfig, render: @escaping WebUIServer.RequestRender) -> Router {
+	Router {
+		Route(method: .get, pattern: PathPattern(config.pagePath), responder: HarnessPageResponder(render: render))
+		if config.pagePath != "/index.html" {
+			Route(method: .get, pattern: PathPattern("/index.html"), responder: HarnessPageResponder(render: render))
+		}
+	}
+}
+
 /// start a server on a free port, run `body`, then stop it.
 ///
 /// `portBase` exists because swift-testing runs suites concurrently: two suites that both
@@ -77,14 +107,15 @@ func withServer(
 	_ body: (Int) async throws -> Void
 ) async throws {
 	let port = try await freePort(base: portBase)
+	let config = WebUIServerConfig(
+		host: "127.0.0.1", port: port, themeSheet: themeSheet, assets: assets,
+		requireRenderToken: requireRenderToken,
+		handlerFailurePolicy: handlerFailurePolicy
+	)
 	let server = WebUIServer(
-		requestRender: requestRender,
-		router: router,
-		config: WebUIServerConfig(
-			host: "127.0.0.1", port: port, themeSheet: themeSheet, assets: assets,
-			requireRenderToken: requireRenderToken,
-			handlerFailurePolicy: handlerFailurePolicy
-		)
+		router: pageRouter(config: config, render: requestRender),
+		eventRouter: router,
+		config: config
 	)
 	let task = Task { try await server.start() }
 	_ = try await waitForServe(port: port)
@@ -126,16 +157,17 @@ func withServerHandle(
 	_ body: (WebUIServer, Int) async throws -> Void
 ) async throws {
 	let port = try await freePort(base: portBase)
+	let config = WebUIServerConfig(
+		host: "127.0.0.1", port: port,
+		maxSessions: maxSessions,
+		themeSheet: themeSheet, assets: assets,
+		requireRenderToken: requireRenderToken,
+		handlerFailurePolicy: handlerFailurePolicy
+	)
 	let server = WebUIServer(
-		requestRender: requestRender,
-		router: router,
-		config: WebUIServerConfig(
-			host: "127.0.0.1", port: port,
-			maxSessions: maxSessions,
-			themeSheet: themeSheet, assets: assets,
-			requireRenderToken: requireRenderToken,
-			handlerFailurePolicy: handlerFailurePolicy
-		)
+		router: pageRouter(config: config, render: requestRender),
+		eventRouter: router,
+		config: config
 	)
 	let task = Task { try await server.start() }
 	_ = try await waitForServe(port: port)

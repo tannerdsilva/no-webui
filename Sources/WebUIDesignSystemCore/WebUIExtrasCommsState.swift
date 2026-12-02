@@ -80,7 +80,7 @@ public struct WebUINotification: View {
     // measured (W1.4): `Kind` was declared but never referenced — no property, no
     // init parameter, no render use. a vocabulary duplicate with no reader, so it
     // resolves to the shared `Tone` rather than carrying a private case set.
-    @available(*, deprecated, renamed: "Tone")
+    @available(*, unavailable, renamed: "Tone")
     public typealias Kind = Tone
     public let title: String?
     public let text: String
@@ -173,7 +173,7 @@ public struct WebUIStatCard: View {
 // MARK: WebUI Delta
 /// a small up/down trend indicator.
 public struct WebUIDelta: View {
-    @available(*, deprecated, renamed: "Trend")
+    @available(*, unavailable, renamed: "Trend")
     public typealias Direction = Trend
 
     public let text: String
@@ -277,7 +277,7 @@ public struct WebUICookieConsent: View {
 // MARK: WebUI Pull Refresh
 /// a pull-to-refresh indicator.
 public struct WebUIPullRefresh: View {
-    @available(*, deprecated, renamed: "LoadState")
+    @available(*, unavailable, renamed: "LoadState")
     public typealias State = LoadState
 
     public let state: LoadState
@@ -360,7 +360,7 @@ public struct WebUIAvatarStack: View {
 // MARK: WebUI Badge Status
 /// an online/away/busy status badge.
 public struct WebUIBadgeStatus: View {
-    @available(*, deprecated, renamed: "Presence")
+    @available(*, unavailable, renamed: "Presence")
     public typealias Status = Presence
 
     public let label: String
@@ -451,7 +451,7 @@ public struct WebUICheckboxGroup: View {
 /// a page-level message strip: full-bleed, persistent, dismissible. distinct
 /// from the in-content alert, which is rounded and inset; the sheet gives the
 /// banner a bottom border and no radius, for the top of a page or a section.
-public struct WebUIBanner: View, Dismissible {    @available(*, deprecated, renamed: "Tone")
+public struct WebUIBanner: View, Dismissible {    @available(*, unavailable, renamed: "Tone")
     public typealias Variant = Tone
 
     /// this component's own class for a shared tone. a tone this component
@@ -486,7 +486,7 @@ public struct WebUIBanner: View, Dismissible {    @available(*, deprecated, rena
     public let icon: IconName
     public let id: String?
     public var onDismiss: DismissHandler?
-    @available(*, deprecated, message: "use tone: — Tone is the shared vocabulary")
+    @available(*, unavailable, message: "use tone: — Tone is the shared vocabulary")
 
     public init(
         variant: Tone,
@@ -693,7 +693,7 @@ public struct WebUIMarker: View {
 /// optional remove affordance. conforms to `Dismissible`, so the remove button
 /// takes the standard `.onDismiss { me, _ in [me.remove()] }` handler.
 public struct WebUIAttachment: View, Dismissible {
-    @available(*, deprecated, renamed: "LoadState")
+    @available(*, unavailable, renamed: "LoadState")
     public typealias State = LoadState
 
     public let name: String
@@ -778,7 +778,7 @@ public struct WebUIChatBubble: View {
         case received = "chat__bubble--received"
     }
 
-    @available(*, deprecated, renamed: "BubbleSide")
+    @available(*, unavailable, renamed: "BubbleSide")
     public typealias Side = BubbleSide
 
     /// delivery state of an outgoing bubble.

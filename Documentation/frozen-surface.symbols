@@ -10,7 +10,7 @@
 # forced it. `Tests/WebUITests/FrozenSurfaceTests.swift` fails when this
 # file and a fresh extraction diverge, naming every added and removed symbol.
 #
-# re-measured 2026-12-02: 6316 symbols across 17 modules.
+# re-measured 2026-12-02: 6173 symbols across 17 modules.
 
 ## WebUISharedCore
 
@@ -1272,7 +1272,6 @@ View.flex(_:)
 View.font(size:weight:)
 View.fontFamily(_:)
 View.foregroundColor(_:)
-View.height(_:)
 View.iconSize(_:)
 View.id(_:)
 View.margin(_:)
@@ -1283,65 +1282,18 @@ View.minHeight(_:)
 View.minWidth(_:)
 View.on(_:_:perform:)
 View.on(_:id:outcome:)
-View.on(_:perform:)
 View.onAction(_:id:on:outcome:)
 View.onAction(_:id:on:perform:)
-View.onAnimationEnd(perform:)
-View.onBlur(perform:)
 View.onChange(_:perform:)
 View.onChange(id:perform:)
-View.onChange(perform:)
 View.onClick(_:perform:)
 View.onClick(id:outcome:)
 View.onClick(id:perform:)
-View.onClick(perform:)
-View.onContextMenu(perform:)
-View.onCopy(perform:)
-View.onCut(perform:)
-View.onDoubleClick(perform:)
-View.onDrag(perform:)
-View.onDragEnd(perform:)
-View.onDragEnter(perform:)
-View.onDragLeave(perform:)
-View.onDragOver(perform:)
-View.onDragStart(perform:)
-View.onDrop(perform:)
-View.onEnded(perform:)
-View.onError(perform:)
-View.onFocus(perform:)
-View.onFocusIn(perform:)
-View.onFocusOut(perform:)
 View.onInput(_:perform:)
 View.onInput(id:perform:)
-View.onInput(perform:)
-View.onKeyDown(perform:)
-View.onKeyPress(perform:)
-View.onKeyUp(perform:)
-View.onLoadedMetadata(perform:)
-View.onMouseDown(perform:)
-View.onMouseOut(perform:)
-View.onMouseOver(perform:)
-View.onMouseUp(perform:)
 View.onOptimisticClick(predict:perform:)
-View.onPaste(perform:)
-View.onPause(perform:)
-View.onPlay(perform:)
-View.onPointerCancel(perform:)
-View.onPointerDown(perform:)
-View.onPointerEnter(perform:)
-View.onPointerLeave(perform:)
-View.onPointerMove(perform:)
-View.onPointerUp(perform:)
-View.onScroll(perform:)
 View.onSubmit(_:perform:)
 View.onSubmit(id:perform:)
-View.onSubmit(perform:)
-View.onTimeUpdate(perform:)
-View.onTouchEnd(perform:)
-View.onTouchMove(perform:)
-View.onTouchStart(perform:)
-View.onTransitionEnd(perform:)
-View.onWheel(perform:)
 View.padding(_:)
 View.padding(_:_:)
 View.padding(horizontal:vertical:)
@@ -1349,7 +1301,6 @@ View.showIf(_:)
 View.stretch()
 View.style(_:_:)
 View.textAlign(_:)
-View.width(_:)
 ViewModifier.andThen(_:)
 ViewModifier.apply(to:)
 WebUIFailure
@@ -1481,8 +1432,6 @@ WebUIStrings.unreadCount
 WebUIStrings.verify
 attrIf(_:_:_:)
 classIf(_:_:)
-controlAttributes(id:event:handler:)
-controlAttributes(id:event:outcome:)
 generateAlignmentClasses(_:)
 generateSpacingClasses(_:)
 highlightCode(_:language:)
@@ -1655,7 +1604,6 @@ AttributeContribution.decorate(_:into:)
 AttributeContribution.init(_:)
 AttributeContribution.text
 AttributeRepresentable
-AttributeRepresentable.attributeText
 AttributeRepresentable.name
 AttributeRepresentable.value
 Autogrow
@@ -1673,7 +1621,6 @@ Base64.encodeURL(_:)
 Behavior
 Behavior.Attribute
 Behavior.attribute()
-Behavior.attributeText
 BehaviorModifier
 BehaviorModifier.behavior
 BehaviorModifier.decorate(_:into:)
@@ -2401,7 +2348,6 @@ PresenceAttribute.readonly
 PresenceAttribute.required
 PresenceAttribute.selected
 Raw
-Raw.content
 Raw.init(_:)
 Raw.markup
 Raw.render(into:)
@@ -2807,7 +2753,6 @@ View.open(_:)
 View.padding(_:_:)
 View.padding(vertical:horizontal:)
 View.readonly(_:)
-View.render()
 View.required(_:)
 View.role(_:)
 View.roving(_:)
@@ -3107,12 +3052,9 @@ ChartColorSlot.c8
 ChartColorSlot.init(rawValue:)
 ControlSize
 ControlSize.init(rawValue:)
-ControlSize.large
 ControlSize.lg
 ControlSize.md
-ControlSize.medium
 ControlSize.sm
-ControlSize.small
 ControlSize.xl
 DefaultDesignTheme
 DefaultDesignTheme.motion
@@ -3374,14 +3316,11 @@ JsonNodeType.null
 JsonNodeType.number
 JsonNodeType.string
 LoadState
-LoadState.active
-LoadState.error
 LoadState.failed
 LoadState.idle
 LoadState.init(rawValue:)
 LoadState.loading
 LoadState.ready
-LoadState.uploading
 MissingToken
 MissingToken.Kind
 MissingToken.Kind.init(rawValue:)
@@ -3432,7 +3371,6 @@ StepStatus.done
 StepStatus.error
 StepStatus.init(rawValue:)
 StepStatus.pending
-StepStatus.plain
 TabItem
 TabItem.id
 TabItem.init(id:label:)
@@ -3515,7 +3453,6 @@ ValidationState
 ValidationState.error
 ValidationState.init(rawValue:)
 ValidationState.none
-ValidationState.normal
 ValidationState.success
 ValidationState.warning
 WebUIAccordion
@@ -3529,11 +3466,9 @@ WebUIAccordion.Item.children
 WebUIAccordion.Item.init(_:open:content:)
 WebUIAccordion.Item.open
 WebUIAccordion.Item.title
-WebUIAccordion.Variant
 WebUIAccordion.appearance
 WebUIAccordion.id
 WebUIAccordion.init(items:appearance:id:onToggle:)
-WebUIAccordion.init(items:variant:id:onToggle:)
 WebUIAccordion.items
 WebUIAccordion.onToggle
 WebUIAccordion.render(into:)
@@ -3564,7 +3499,6 @@ WebUIActivityFeed.groups
 WebUIActivityFeed.init(_:)
 WebUIActivityFeed.render(into:)
 WebUIAlert
-WebUIAlert.Variant
 WebUIAlert.dismissButtonClass
 WebUIAlert.dismissMarker
 WebUIAlert.dismissRootIdentifier
@@ -3572,7 +3506,6 @@ WebUIAlert.dismissible
 WebUIAlert.icon
 WebUIAlert.id
 WebUIAlert.init(tone:title:message:dismissible:icon:id:)
-WebUIAlert.init(variant:title:message:dismissible:icon:id:)
 WebUIAlert.message
 WebUIAlert.onDismiss
 WebUIAlert.render(into:)
@@ -3597,7 +3530,6 @@ WebUIAspectRatio.label
 WebUIAspectRatio.ratio
 WebUIAspectRatio.render(into:)
 WebUIAttachment
-WebUIAttachment.State
 WebUIAttachment.dismissButtonClass
 WebUIAttachment.dismissMarker
 WebUIAttachment.dismissRootIdentifier
@@ -3611,7 +3543,6 @@ WebUIAttachment.removable
 WebUIAttachment.render(into:)
 WebUIAttachment.state
 WebUIAvatar
-WebUIAvatar.Size
 WebUIAvatar.controlSize
 WebUIAvatar.init(initials:size:src:status:)
 WebUIAvatar.initials
@@ -3625,12 +3556,9 @@ WebUIAvatarStack.initials
 WebUIAvatarStack.more
 WebUIAvatarStack.render(into:)
 WebUIBadge
-WebUIBadge.Size
-WebUIBadge.Variant
 WebUIBadge.controlSize
 WebUIBadge.dot
 WebUIBadge.init(_:tone:size:dot:)
-WebUIBadge.init(_:variant:size:dot:)
 WebUIBadge.render(into:)
 WebUIBadge.size
 WebUIBadge.text
@@ -3641,13 +3569,11 @@ WebUIBadgeCount.icon
 WebUIBadgeCount.init(count:icon:)
 WebUIBadgeCount.render(into:)
 WebUIBadgeStatus
-WebUIBadgeStatus.Status
 WebUIBadgeStatus.init(_:status:)
 WebUIBadgeStatus.label
 WebUIBadgeStatus.render(into:)
 WebUIBadgeStatus.status
 WebUIBanner
-WebUIBanner.Variant
 WebUIBanner.dismissButtonClass
 WebUIBanner.dismissMarker
 WebUIBanner.dismissRootIdentifier
@@ -3655,7 +3581,6 @@ WebUIBanner.dismissible
 WebUIBanner.icon
 WebUIBanner.id
 WebUIBanner.init(tone:title:message:dismissible:icon:id:)
-WebUIBanner.init(variant:title:message:dismissible:icon:id:)
 WebUIBanner.message
 WebUIBanner.onDismiss
 WebUIBanner.render(into:)
@@ -3690,15 +3615,12 @@ WebUIBottomNav.items
 WebUIBottomNav.onSelect
 WebUIBottomNav.render(into:)
 WebUIBottomSheet
-WebUIBottomSheet.Variant
 WebUIBottomSheet.children
 WebUIBottomSheet.footer
 WebUIBottomSheet.hasFooter
 WebUIBottomSheet.id
 WebUIBottomSheet.init(title:position:id:onDismiss:content:)
 WebUIBottomSheet.init(title:position:id:onDismiss:content:footer:)
-WebUIBottomSheet.init(title:variant:id:onDismiss:content:)
-WebUIBottomSheet.init(title:variant:id:onDismiss:content:footer:)
 WebUIBottomSheet.onDismiss
 WebUIBottomSheet.position
 WebUIBottomSheet.render(into:)
@@ -3726,15 +3648,12 @@ WebUIButton.Appearance.primary
 WebUIButton.Appearance.secondary
 WebUIButton.Appearance.success
 WebUIButton.Appearance.warning
-WebUIButton.Size
-WebUIButton.Variant
 WebUIButton.appearance
 WebUIButton.controlSize
 WebUIButton.disabled
 WebUIButton.fullWidth
 WebUIButton.id
 WebUIButton.init(_:appearance:size:disabled:id:fullWidth:loading:onTap:)
-WebUIButton.init(_:variant:size:disabled:id:fullWidth:loading:onTap:)
 WebUIButton.label
 WebUIButton.loading
 WebUIButton.onTap
@@ -3761,16 +3680,6 @@ WebUICalendar.onChange
 WebUICalendar.render(into:)
 WebUICalendar.weekdays
 WebUICard
-WebUICard.Variant
-WebUICard.Variant.compact
-WebUICard.Variant.disabled
-WebUICard.Variant.elevated
-WebUICard.Variant.flat
-WebUICard.Variant.horizontal
-WebUICard.Variant.hover
-WebUICard.Variant.init(rawValue:)
-WebUICard.Variant.interactive
-WebUICard.Variant.outlined
 WebUICard.actions
 WebUICard.children
 WebUICard.compact
@@ -3786,8 +3695,6 @@ WebUICard.hover
 WebUICard.id
 WebUICard.init(elevation:interactive:horizontal:hover:compact:disabled:id:eyebrow:title:description:headerIcon:media:mediaBadge:text:footerMeta:actions:content:)
 WebUICard.init(elevation:interactive:horizontal:hover:compact:disabled:id:eyebrow:title:description:headerIcon:media:mediaBadge:text:footerMeta:content:)
-WebUICard.init(variant:id:eyebrow:title:description:headerIcon:media:mediaBadge:text:footerMeta:actions:content:)
-WebUICard.init(variant:id:eyebrow:title:description:headerIcon:media:mediaBadge:text:footerMeta:content:)
 WebUICard.interactive
 WebUICard.media
 WebUICard.mediaBadge
@@ -3795,7 +3702,6 @@ WebUICard.render(into:)
 WebUICard.text
 WebUICard.title
 WebUICardInput
-WebUICardInput.Brand
 WebUICardInput.brand
 WebUICardInput.holder
 WebUICardInput.init(number:holder:brand:)
@@ -3829,7 +3735,6 @@ WebUIChatBubble.Receipt.delivered
 WebUIChatBubble.Receipt.init(rawValue:)
 WebUIChatBubble.Receipt.read
 WebUIChatBubble.Receipt.sent
-WebUIChatBubble.Side
 WebUIChatBubble.id
 WebUIChatBubble.init(_:side:time:receipt:reactions:id:)
 WebUIChatBubble.reactions
@@ -3848,13 +3753,11 @@ WebUICheckboxGroup.inline
 WebUICheckboxGroup.options
 WebUICheckboxGroup.render(into:)
 WebUIChip
-WebUIChip.Variant
 WebUIChip.dismissButtonClass
 WebUIChip.dismissMarker
 WebUIChip.dismissRootIdentifier
 WebUIChip.id
 WebUIChip.init(_:tone:removable:id:)
-WebUIChip.init(_:variant:removable:id:)
 WebUIChip.onDismiss
 WebUIChip.removable
 WebUIChip.render(into:)
@@ -3868,8 +3771,6 @@ WebUIChipInput.onChange
 WebUIChipInput.placeholder
 WebUIChipInput.render(into:)
 WebUICircularProgress
-WebUICircularProgress.Size
-WebUICircularProgress.Tone
 WebUICircularProgress.ariaLabel
 WebUICircularProgress.controlSize
 WebUICircularProgress.indeterminate
@@ -3999,7 +3900,6 @@ WebUIDatePicker.onChange
 WebUIDatePicker.render(into:)
 WebUIDatePicker.weekdays
 WebUIDelta
-WebUIDelta.Direction
 WebUIDelta.direction
 WebUIDelta.init(_:direction:)
 WebUIDelta.render(into:)
@@ -4038,8 +3938,6 @@ WebUIDonut.init(slices:centerValue:centerLabel:)
 WebUIDonut.render(into:)
 WebUIDonut.slices
 WebUIDrawer
-WebUIDrawer.Edge
-WebUIDrawer.Size
 WebUIDrawer.children
 WebUIDrawer.controlSize
 WebUIDrawer.edge
@@ -4084,14 +3982,11 @@ WebUIEngineStatus
 WebUIEngineStatus.init()
 WebUIEngineStatus.render(into:)
 WebUIFab
-WebUIFab.Size
-WebUIFab.Variant
 WebUIFab.controlSize
 WebUIFab.extended
 WebUIFab.icon
 WebUIFab.id
 WebUIFab.init(_:icon:tone:size:extended:id:onTap:)
-WebUIFab.init(_:icon:variant:size:extended:id:onTap:)
 WebUIFab.label
 WebUIFab.onTap
 WebUIFab.render(into:)
@@ -4140,7 +4035,6 @@ WebUIHoverCard.meta
 WebUIHoverCard.name
 WebUIHoverCard.render(into:)
 WebUIInlineEdit
-WebUIInlineEdit.State
 WebUIInlineEdit.error
 WebUIInlineEdit.id
 WebUIInlineEdit.init(_:state:error:id:onSave:)
@@ -4149,7 +4043,6 @@ WebUIInlineEdit.render(into:)
 WebUIInlineEdit.state
 WebUIInlineEdit.value
 WebUIInput
-WebUIInput.State
 WebUIInput.disabled
 WebUIInput.helpText
 WebUIInput.id
@@ -4211,7 +4104,6 @@ WebUIKanban.init(columns:id:reorderInputID:)
 WebUIKanban.render(into:)
 WebUIKanban.reorderInputID
 WebUIKbd
-WebUIKbd.Size
 WebUIKbd.controlSize
 WebUIKbd.init(_:size:)
 WebUIKbd.init(_:size:separator:)
@@ -4314,12 +4206,10 @@ WebUIMenu.Item
 WebUIMenu.Item.active
 WebUIMenu.Item.avatar
 WebUIMenu.Item.danger
-WebUIMenu.Item.destructive
 WebUIMenu.Item.disabled
 WebUIMenu.Item.dividerBefore
 WebUIMenu.Item.hint
 WebUIMenu.Item.icon
-WebUIMenu.Item.init(_:shortcut:icon:destructive:disabled:avatar:hint:active:danger:submenu:dividerBefore:section:)
 WebUIMenu.Item.init(_:shortcut:icon:disabled:avatar:hint:active:danger:submenu:dividerBefore:section:)
 WebUIMenu.Item.label
 WebUIMenu.Item.section
@@ -4412,7 +4302,6 @@ WebUINavbar.render(into:)
 WebUINavbar.search
 WebUINavbar.sticky
 WebUINotification
-WebUINotification.Kind
 WebUINotification.icon
 WebUINotification.id
 WebUINotification.init(title:text:time:read:icon:id:onTap:)
@@ -4423,7 +4312,6 @@ WebUINotification.text
 WebUINotification.time
 WebUINotification.title
 WebUIOTP
-WebUIOTP.Size
 WebUIOTP.controlSize
 WebUIOTP.error
 WebUIOTP.id
@@ -4446,7 +4334,6 @@ WebUIPagination.render(into:)
 WebUIPagination.rowsPerPage
 WebUIPagination.rowsPerPageOptions
 WebUIPanel
-WebUIPanel.Edge
 WebUIPanel.actions
 WebUIPanel.content
 WebUIPanel.edge
@@ -4456,14 +4343,12 @@ WebUIPanel.render(into:)
 WebUIPanel.subtitle
 WebUIPanel.title
 WebUIPayCard
-WebUIPayCard.Brand
 WebUIPayCard.brand
 WebUIPayCard.holder
 WebUIPayCard.init(number:holder:brand:)
 WebUIPayCard.number
 WebUIPayCard.render(into:)
 WebUIPopover
-WebUIPopover.Side
 WebUIPopover.children
 WebUIPopover.hasContent
 WebUIPopover.init(title:text:side:)
@@ -4473,18 +4358,14 @@ WebUIPopover.side
 WebUIPopover.text
 WebUIPopover.title
 WebUIProgress
-WebUIProgress.Size
-WebUIProgress.Variant
 WebUIProgress.controlSize
 WebUIProgress.init(value:tone:showLabel:size:)
-WebUIProgress.init(value:variant:showLabel:size:)
 WebUIProgress.render(into:)
 WebUIProgress.showLabel
 WebUIProgress.size
 WebUIProgress.tone
 WebUIProgress.value
 WebUIPullRefresh
-WebUIPullRefresh.State
 WebUIPullRefresh.id
 WebUIPullRefresh.init(state:text:id:onRefresh:)
 WebUIPullRefresh.onRefresh
@@ -4507,7 +4388,6 @@ WebUIRadioGroup.options
 WebUIRadioGroup.render(into:)
 WebUIRadioGroup.selected
 WebUIRating
-WebUIRating.Size
 WebUIRating.controlSize
 WebUIRating.heart
 WebUIRating.id
@@ -4592,7 +4472,6 @@ WebUISelect.options
 WebUISelect.render(into:)
 WebUISelect.value
 WebUISeparator
-WebUISeparator.Orientation
 WebUISeparator.icon
 WebUISeparator.init(_:orientation:icon:strong:)
 WebUISeparator.label
@@ -4624,11 +4503,9 @@ WebUISignature.init(_:)
 WebUISignature.label
 WebUISignature.render(into:)
 WebUISkeleton
-WebUISkeleton.Variant
 WebUISkeleton.count
 WebUISkeleton.height
 WebUISkeleton.init(shape:width:height:count:)
-WebUISkeleton.init(variant:width:height:count:)
 WebUISkeleton.render(into:)
 WebUISkeleton.shape
 WebUISkeleton.width
@@ -4637,7 +4514,6 @@ WebUISkeletonCard.init(withMedia:)
 WebUISkeletonCard.render(into:)
 WebUISkeletonCard.withMedia
 WebUISlider
-WebUISlider.Size
 WebUISlider.controlSize
 WebUISlider.id
 WebUISlider.init(_:min:max:size:vertical:showLabels:minLabel:maxLabel:id:onChange:)
@@ -4656,7 +4532,6 @@ WebUISpeedDial.children
 WebUISpeedDial.init(content:)
 WebUISpeedDial.render(into:)
 WebUISpinner
-WebUISpinner.Size
 WebUISpinner.controlSize
 WebUISpinner.init(size:label:)
 WebUISpinner.label
@@ -4670,8 +4545,6 @@ WebUISplitButton.label
 WebUISplitButton.onSelect
 WebUISplitButton.render(into:)
 WebUIStat
-WebUIStat.Size
-WebUIStat.Trend
 WebUIStat.compare
 WebUIStat.controlSize
 WebUIStat.init(label:value:size:trend:trendDirection:compare:spark:)
@@ -4691,7 +4564,6 @@ WebUIStatCard.render(into:)
 WebUIStatCard.trend
 WebUIStatCard.value
 WebUIStepper
-WebUIStepper.Size
 WebUIStepper.controlSize
 WebUIStepper.id
 WebUIStepper.init(_:size:id:onChange:)
@@ -4761,14 +4633,12 @@ WebUITag.Appearance.primary
 WebUITag.Appearance.solid
 WebUITag.Appearance.success
 WebUITag.Appearance.warning
-WebUITag.Variant
 WebUITag.appearance
 WebUITag.clickable
 WebUITag.count
 WebUITag.icon
 WebUITag.id
 WebUITag.init(_:appearance:removable:clickable:count:icon:id:onRemove:)
-WebUITag.init(_:variant:removable:clickable:count:icon:id:onRemove:)
 WebUITag.label
 WebUITag.onRemove
 WebUITag.removable
@@ -4822,21 +4692,17 @@ WebUITimeline.Event.init(time:title:desc:status:)
 WebUITimeline.Event.status
 WebUITimeline.Event.time
 WebUITimeline.Event.title
-WebUITimeline.Orientation
-WebUITimeline.Status
 WebUITimeline.events
 WebUITimeline.init(events:orientation:)
 WebUITimeline.orientation
 WebUITimeline.render(into:)
 WebUIToast
-WebUIToast.Variant
 WebUIToast.dismissButtonClass
 WebUIToast.dismissMarker
 WebUIToast.dismissRootIdentifier
 WebUIToast.dismissible
 WebUIToast.id
 WebUIToast.init(tone:message:id:dismissible:)
-WebUIToast.init(variant:message:id:dismissible:)
 WebUIToast.message
 WebUIToast.onDismiss
 WebUIToast.render(into:)
@@ -4857,7 +4723,6 @@ WebUIToc.init(title:entries:)
 WebUIToc.render(into:)
 WebUIToc.title
 WebUIToggle
-WebUIToggle.Size
 WebUIToggle.checked
 WebUIToggle.disabled
 WebUIToggle.id
@@ -4933,13 +4798,11 @@ WebUITypingIndicator.init(inline:)
 WebUITypingIndicator.inline
 WebUITypingIndicator.render(into:)
 WebUIValidation
-WebUIValidation.State
 WebUIValidation.init(_:state:)
 WebUIValidation.message
 WebUIValidation.render(into:)
 WebUIValidation.state
 WebUIWizard
-WebUIWizard.Status
 WebUIWizard.Step
 WebUIWizard.Step.desc
 WebUIWizard.Step.init(_:desc:status:)
@@ -5048,8 +4911,6 @@ WebUIDocument.stylesheetURL
 WebUIDocument.theme
 WebUIDocument.themeStylesheetURL
 WebUIDocument.title
-WireGroup(_:)
-Wired(_:events:)
 
 ## WebUIAuth
 
@@ -5105,12 +4966,10 @@ BoundedPasswordVerifier.hash(password:salt:parameters:)
 BoundedPasswordVerifier.init(permits:executor:)
 BoundedPasswordVerifier.semaphore
 BoundedPasswordVerifier.verify(password:record:)
-CookieParser
 Credential
 Credential.init(username:secret:)
 Credential.secret
 Credential.username
-HTTPCookie
 Identity
 Identity.id
 Identity.init(from:)
@@ -5622,8 +5481,6 @@ WebUIServer.Render
 WebUIServer.RequestRender
 WebUIServer.broadcast(_:)
 WebUIServer.connectedPages
-WebUIServer.init(render:router:config:logger:)
-WebUIServer.init(requestRender:router:config:logger:)
 WebUIServer.init(router:config:logger:)
 WebUIServer.init(router:eventRouter:config:logger:)
 WebUIServer.pageRegionID

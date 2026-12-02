@@ -55,15 +55,6 @@ struct RenderIntoBufferTests {
 		#expect(renderExistentially(BufferOverride()) == "from buffer")
 	}
 
-	@Test("the deprecated render() materializes from render(into:)")
-	func deprecatedRenderMaterializes() {
-		// the deliberate 1.x spelling: this is the compatibility guarantee under
-		// test, so the deprecation warning it raises is the signal, not noise.
-		#expect(BufferOverride().render() == "from buffer")
-		// and through a container's child loop
-		#expect(Div { BufferOverride() }.markup.html == "<div>from buffer</div>")
-	}
-
 	@Test("a migrated view's render() is exactly the buffer roundtrip")
 	func renderIsTheRoundtrip() {
 		let view = Grid { Div { Text("x") } }

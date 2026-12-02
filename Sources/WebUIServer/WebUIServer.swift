@@ -275,14 +275,19 @@ public actor WebUIServer {
 	/// deprecated: a ``Router`` answers paths and parameters directly. this
 	/// init keeps its signature and stands on a single-route ``Router`` for
 	/// `config.pagePath`, so existing pages render byte-identically.
-	@available(*, deprecated, message: "build a Router and use init(router:config:logger:)")
+	@available(*, unavailable, message: "build a Router and use init(router:config:logger:)")
 	public init(
 		render: @escaping Render,
 		router: EventRouter,
 		config: WebUIServerConfig = WebUIServerConfig(),
 		logger: Logger = Logger(label: "webui.server")
 	) {
-		self.init(requestRender: { _ in try render() }, router: router, config: config, logger: logger)
+		self.init(
+			router: Self.deprecatedPageRouter(config: config, render: { _ in try render() }),
+			eventRouter: router,
+			config: config,
+			logger: logger
+		)
 	}
 
 	/// render from the request: path-dependent pages and `?s=<id>` deep links.
@@ -291,7 +296,7 @@ public actor WebUIServer {
 	/// deprecated: a ``Router`` answers paths and parameters directly. this
 	/// init keeps its signature and stands on a single-route ``Router`` for
 	/// `config.pagePath`, so existing pages render byte-identically.
-	@available(*, deprecated, message: "build a Router and use init(router:config:logger:)")
+	@available(*, unavailable, message: "build a Router and use init(router:config:logger:)")
 	public init(
 		requestRender: @escaping RequestRender,
 		router: EventRouter,

@@ -422,7 +422,7 @@ struct DismissMarkerTests {
 
 	@Test("dismissible components emit data-dismiss markers")
 	func dismissMarkers() {
-		#expect(WebUIAlert(variant: .info, message: "m", dismissible: true).markup.html.contains("data-dismiss"))
+		#expect(WebUIAlert(tone: .info, message: "m", dismissible: true).markup.html.contains("data-dismiss"))
 		#expect(WebUIToast(message: "m", dismissible: true).markup.html.contains("data-dismiss"))
 		#expect(WebUIModal(title: "t") { Text("") }.markup.html.contains("data-dismiss"))
 	}

@@ -56,7 +56,7 @@ extension AttributeRepresentable {
 	/// reach it through one of the flat modifiers (`.dismissible()`,
 	/// `.scrollFollow()`, …). the byte form is unchanged — this alias is the
 	/// same computation.
-	@available(*, deprecated, message: "use ElementAttribute.behavior(_:) / ElementAttribute.attribute(_:) (or View.behavior / .attributes); removed in 6.0.0")
+	@available(*, unavailable, message: "use ElementAttribute.behavior(_:) / ElementAttribute.attribute(_:) (or View.behavior / .attributes); removed in 6.0.0")
 	public var attributeText: String { serializedAttribute }
 }
 
@@ -79,7 +79,7 @@ extension Behavior {
 
 	/// the public spelling of ``serializedAttribute`` — deprecated in 5.0.0,
 	/// removed in 6.0.0. the behavior belongs in the element's typed bag.
-	@available(*, deprecated, message: "use ElementAttribute.behavior(_:) / ElementAttribute.attribute(_:) (or View.behavior / .attributes); removed in 6.0.0")
+	@available(*, unavailable, message: "use ElementAttribute.behavior(_:) / ElementAttribute.attribute(_:) (or View.behavior / .attributes); removed in 6.0.0")
 	public var attributeText: String { serializedAttribute }
 }
 

@@ -26,9 +26,9 @@ struct PrimitiveRenderTests {
 
 	@Test("raw stays verbatim on both paths")
 	func rawVerbatim() {
-		#expect(Raw("<i>x</i>").markup.html == "<i>x</i>")
+		#expect(Raw(.trusted("<i>x</i>")).markup.html == "<i>x</i>")
 		var buffer = HTMLBuffer()
-		Raw("<i>x</i>").render(into: &buffer)
+		Raw(.trusted("<i>x</i>")).render(into: &buffer)
 		#expect(buffer.finish() == "<i>x</i>")
 	}
 

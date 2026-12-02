@@ -168,7 +168,7 @@ struct StructuralTests {
                     Heading("Welcome", level: .h1)
                     Paragraph("This is a test.")
                 }
-                WebUICard(variant: .elevated) {
+                WebUICard(elevation: .elevated) {
                     WebUITable(
                         headers: ["Col A", "Col B"],
                         rows: [[Text("1"), Text("2")], [Text("3"), Text("4")]]
@@ -184,7 +184,7 @@ struct StructuralTests {
 
     @Test("button is self-contained")
     func buttonBalanced() {
-        let html = WebUIButton("Click", variant: .primary).markup.html
+        let html = WebUIButton("Click", appearance: .primary).markup.html
         #expect(validateTagBalance(html))
         #expect(html.hasPrefix("<button"))
         #expect(html.hasSuffix("</button>"))
@@ -214,35 +214,35 @@ struct BEMTests {
 
     @Test("WebUIButton uses correct BEM classes")
     func buttonBEM() {
-        let html = WebUIButton("Submit", variant: .primary, size: .lg).markup.html
+        let html = WebUIButton("Submit", appearance: .primary, size: .lg).markup.html
         #expect(html.contains("class=\"button button--primary button--lg\""))
         #expect(validateBEMClasses(html).isEmpty)
     }
 
     @Test("WebUIButton all variants")
     func buttonAllVariants() {
-        let variants: [WebUIButton.Variant] = [.primary, .secondary, .outline, .ghost, .danger, .success, .warning]
+        let variants: [WebUIButton.Appearance] = [.primary, .secondary, .outline, .ghost, .danger, .success, .warning]
         for variant in variants {
-            let html = WebUIButton("Test", variant: variant).markup.html
+            let html = WebUIButton("Test", appearance: variant).markup.html
             #expect(html.contains("button--\(variant.rawValue.split(separator: "--").last!)"))
         }
     }
 
     @Test("WebUICard uses correct BEM classes")
     func cardBEM() {
-        let html = WebUICard(variant: .elevated) { Text("Content") }.markup.html
+        let html = WebUICard(elevation: .elevated) { Text("Content") }.markup.html
         #expect(html.contains("class=\"card card--elevated\""))
     }
 
     @Test("WebUIBadge uses correct BEM classes")
     func badgeBEM() {
-        let html = WebUIBadge("New", variant: .success, size: .sm).markup.html
+        let html = WebUIBadge("New", tone: .success, size: .sm).markup.html
         #expect(html.contains("class=\"badge badge--success badge--sm\""))
     }
 
     @Test("WebUIAlert uses correct BEM classes")
     func alertBEM() {
-        let html = WebUIAlert(variant: .warning, message: "Warning!").markup.html
+        let html = WebUIAlert(tone: .warning, message: "Warning!").markup.html
         #expect(html.contains("class=\"alert alert--warning\""))
         #expect(html.contains("role=\"alert\""))
     }
@@ -265,7 +265,7 @@ struct BEMTests {
 
     @Test("WebUIProgress uses correct BEM classes")
     func progressBEM() {
-        let html = WebUIProgress(value: 0.75, variant: .success, showLabel: true).markup.html
+        let html = WebUIProgress(value: 0.75, tone: .success, showLabel: true).markup.html
         #expect(html.contains("class=\"progress progress--success progress--md\""))
         #expect(html.contains("class=\"progress__bar\""))
         #expect(html.contains("class=\"progress__label\""))
@@ -275,14 +275,14 @@ struct BEMTests {
 
     @Test("WebUISkeleton uses correct BEM classes")
     func skeletonBEM() {
-        let html = WebUISkeleton(variant: .card).markup.html
+        let html = WebUISkeleton(shape: .card).markup.html
         #expect(html.contains("class=\"skeleton skeleton--card\""))
         #expect(html.contains("aria-hidden=\"true\""))
     }
 
     @Test("WebUIToast uses correct BEM classes")
     func toastBEM() {
-        let html = WebUIToast(variant: .success, message: "Saved!").markup.html
+        let html = WebUIToast(tone: .success, message: "Saved!").markup.html
         #expect(html.contains("class=\"toast toast--success\""))
         #expect(html.contains("class=\"toast__message\""))
         #expect(html.contains("class=\"toast__close\""))
@@ -540,7 +540,7 @@ struct BEMTests {
 
     @Test("WebUIChip uses correct BEM classes")
     func chipBEM() {
-        let html = WebUIChip("Tag", variant: .info, removable: true).markup.html
+        let html = WebUIChip("Tag", tone: .info, removable: true).markup.html
         #expect(html.contains("class=\"chip chip--info\""))
         #expect(html.contains("class=\"chip__label\""))
         #expect(html.contains("class=\"chip__remove\""))
@@ -580,14 +580,14 @@ struct BEMTests {
     func noSpacesInClasses() {
         let views: [any View] = [
             WebUIButton("A"),
-            WebUICard(variant: .flat) { Text("") },
+            WebUICard(elevation: .flat) { Text("") },
             WebUIBadge("B"),
-            WebUIAlert(variant: .info, message: "M"),
+            WebUIAlert(tone: .info, message: "M"),
             WebUITabs(tabs: [TabItem(id: "a", label: "A")], activeTab: "a"),
             WebUIAvatar(initials: "X"),
             WebUIProgress(value: 0.5),
             WebUISkeleton(),
-            WebUIToast(variant: .info, message: "M"),
+            WebUIToast(tone: .info, message: "M"),
             WebUIModal(title: "T") { Text("") },
             WebUITable(headers: ["A"], rows: [[Text("1")]]),
             WebUIChip("C"),
@@ -648,7 +648,7 @@ struct AttributeTests {
         #expect(progress.contains("aria-valuemin=\"0\""))
         #expect(progress.contains("aria-valuemax=\"100\""))
 
-        let alert = WebUIAlert(variant: .danger, message: "Error").markup.html
+        let alert = WebUIAlert(tone: .danger, message: "Error").markup.html
         #expect(alert.contains("role=\"alert\""))
 
         let skeleton = WebUISkeleton().markup.html
@@ -708,7 +708,7 @@ struct EscapingTests {
 
     @Test("Raw does not escape")
     func rawNoEscape() {
-        let html = Raw("<strong>Bold</strong>").markup.html
+        let html = Raw(.trusted("<strong>Bold</strong>")).markup.html
         #expect(html == "<strong>Bold</strong>")
     }
 
@@ -764,7 +764,7 @@ struct EscapingTests {
 
     @Test("WebUIAlert message is escaped")
     func webuiAlertEscaped() {
-        let html = WebUIAlert(variant: .info, message: "<script>").markup.html
+        let html = WebUIAlert(tone: .info, message: "<script>").markup.html
         #expect(html.contains("&lt;script&gt;"))
     }
 
@@ -789,7 +789,7 @@ struct EscapingTests {
 
     @Test("WebUIToast message is escaped")
     func webuiToastEscaped() {
-        let html = WebUIToast(variant: .info, message: "<script>").markup.html
+        let html = WebUIToast(tone: .info, message: "<script>").markup.html
         #expect(html.contains("&lt;script&gt;"))
     }
 
@@ -1440,7 +1440,7 @@ struct IntegrationTests {
                     Link("Home", href: "/")
                     Link("Dashboard", href: "/dashboard")
                 }
-                WebUIButton("Profile", variant: .ghost, size: .sm)
+                WebUIButton("Profile", appearance: .ghost, size: .sm)
             }
             Main(class: "app-main") {
                 Section(id: "welcome") {
@@ -1448,12 +1448,12 @@ struct IntegrationTests {
                     Paragraph("Here's your overview for today.")
                 }
                 Grid(columns: .fraction(2), spacing: 20) {
-                    WebUICard(variant: .elevated) {
+                    WebUICard(elevation: .elevated) {
                         Heading("Stats", level: .h2)
-                        WebUIProgress(value: 0.8, variant: .success, showLabel: true)
-                        WebUIBadge("+12%", variant: .success)
+                        WebUIProgress(value: 0.8, tone: .success, showLabel: true)
+                        WebUIBadge("+12%", tone: .success)
                     }
-                    WebUICard(variant: .outlined) {
+                    WebUICard(elevation: .outlined) {
                         Heading("Recent Activity", level: .h2)
                         WebUITable(
                             headers: ["Item", "Status"],
@@ -1466,7 +1466,7 @@ struct IntegrationTests {
                         )
                     }
                 }
-                WebUIAlert(variant: .info, message: "Your subscription renews in 7 days.", dismissible: true)
+                WebUIAlert(tone: .info, message: "Your subscription renews in 7 days.", dismissible: true)
             }
             Footer(class: "app-footer") {
                 Text("© 2026 WebUI UI")
@@ -1503,9 +1503,9 @@ struct IntegrationTests {
     @Test("full HTMLDocument with WebUI theme renders valid HTML")
     func fullDocumentWithTheme() {
         let body = Div(class: "app") {
-            WebUIButton("Get Started", variant: .primary, size: .lg)
-            WebUICard(variant: .elevated) {
-                WebUIAlert(variant: .success, message: "Everything is working!")
+            WebUIButton("Get Started", appearance: .primary, size: .lg)
+            WebUICard(elevation: .elevated) {
+                WebUIAlert(tone: .success, message: "Everything is working!")
             }
         }.markup.html
 
@@ -1536,12 +1536,12 @@ struct IntegrationTests {
             WebUIInput(placeholder: "Input")
             WebUICard { Text("Card") }
             WebUIBadge("Badge")
-            WebUIAlert(variant: .info, message: "Alert")
+            WebUIAlert(tone: .info, message: "Alert")
             WebUITabs(tabs: [TabItem(id: "a", label: "Tab A")], activeTab: "a")
             WebUIAvatar(initials: "TS")
             WebUIProgress(value: 0.5)
             WebUISkeleton()
-            WebUIToast(variant: .info, message: "Toast")
+            WebUIToast(tone: .info, message: "Toast")
             WebUIModal(title: "Modal") { Text("Content") }
             WebUITable(headers: ["H"], rows: [[Text("R")]])
             WebUIChip("Chip")
@@ -1553,7 +1553,7 @@ struct IntegrationTests {
             WebUITimeline(events: [
                 WebUITimeline.Event(time: "12:00", title: "Shipped", status: .completed),
                 WebUITimeline.Event(time: "12:30", title: "Deploying", desc: "canary 10%", status: .current),
-                WebUITimeline.Event(time: "13:00", title: "Queued", status: .plain),
+                WebUITimeline.Event(time: "13:00", title: "Queued", status: .pending),
             ])
             WebUITree(nodes: [
                 WebUITree.Node(id: "src", label: "src", icon: .folder, children: [

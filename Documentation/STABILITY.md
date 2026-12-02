@@ -197,13 +197,16 @@ converse is a one-way ratchet: a name may sit in the record for a release before
 anyone promises it, and the unproven/long-tail tables below are exactly that
 waiting room.
 
-**the deprecations.** the **137** `@available(*, deprecated)` declarations
-measured at HEAD stay deprecated — not deleted, not unavailable — through
-`5.0.0`, so `arc-agent`'s adoption compiles against them. they are retired in
-`6.0.0` by slice **R8**, which flips each to an `unavailable` tombstone with a
-delegating body. because `swift-symbolgraph-extract` excludes unavailable
-declarations, that flip will read as a *removal* in the record, and the
-regenerated delta is the retirement's proof.
+**the deprecations.** the **136** `@available(*, deprecated)` declarations
+measured at HEAD were carried — not deleted, not unavailable — through the
+`5.0` cycle so a consumer could migrate screen-by-screen, and are retired in
+`6.0.0` by slice **R8**: each is now an `unavailable` tombstone whose message
+names its replacement, and `Documentation/MIGRATION_6_0.md` is the consumer's
+checklist. because `swift-symbolgraph-extract` excludes unavailable
+declarations, the flip reads as a *removal* in the record: the regenerated
+delta (6,316 → 6,173 symbols, 143 lines) is the retirement's proof — 136
+declarations produce 143 lines because two share a name with a surviving
+canonical symbol (so they lose no line) while `WebUICard.Variant` owned ten.
 
 ### the 4.0.0 surface
 
@@ -350,9 +353,10 @@ across **one full minor release**: a public `@available(*, deprecated, …)`
 marking (or a docs note for markup contracts) plus a changelog entry naming
 the replacement. removal lands in the next **major**.
 
-the retirement this rule has been waiting for is slice `R8` in `6.0.0`: the
-**137** declarations deprecated at `5.0.0` flip to `@available(*, unavailable)`
-there, keeping their bodies as one-line forwards to the replacement.
+the retirement this rule had been waiting for landed in `6.0.0` as slice `R8`:
+the **136** declarations carried as deprecated are now
+`@available(*, unavailable)` tombstones that keep their bodies and name their
+replacement in the message.
 
 ### removals that were never functional (unreleased)
 

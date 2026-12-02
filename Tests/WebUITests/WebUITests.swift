@@ -13,7 +13,7 @@ func textRendersEscaped() {
 
 @Test("Raw renders unescaped HTML")
 func rawRendersUnescaped() {
-    let view = Raw("<strong>Bold</strong>")
+    let view = Raw(.trusted("<strong>Bold</strong>"))
     #expect(view.markup.html == "<strong>Bold</strong>")
 }
 
@@ -579,7 +579,7 @@ func webuiShippedCssIncludesDarkMode() {
 
 @Test("WebUIButton renders with BEM classes")
 func webuiButtonRenders() {
-    let view = WebUIButton("Submit", variant: .primary, size: .lg)
+    let view = WebUIButton("Submit", appearance: .primary, size: .lg)
     let html = view.markup.html
     #expect(html.contains("class=\"button button--primary button--lg\""))
     #expect(html.contains("Submit"))
@@ -594,7 +594,7 @@ func webuiButtonDisabled() {
 
 @Test("WebUICard renders with variant")
 func webuiCardRenders() {
-    let view = WebUICard(variant: .elevated) {
+    let view = WebUICard(elevation: .elevated) {
         Text("Card content")
     }
     let html = view.markup.html
@@ -607,7 +607,7 @@ func webuiCardRenders() {
 
 @Test("WebUIBadge renders with variant and size")
 func webuiBadgeRenders() {
-    let view = WebUIBadge("New", variant: .primary, size: .sm)
+    let view = WebUIBadge("New", tone: .primary, size: .sm)
     let html = view.markup.html
     #expect(html.contains("class=\"badge badge--primary badge--sm\""))
     #expect(html.contains("New"))
@@ -615,7 +615,7 @@ func webuiBadgeRenders() {
 
 @Test("WebUIAlert renders with role and variant")
 func webuiAlertRenders() {
-    let view = WebUIAlert(variant: .danger, title: "Error", message: "Something went wrong")
+    let view = WebUIAlert(tone: .danger, title: "Error", message: "Something went wrong")
     let html = view.markup.html
     #expect(html.contains("class=\"alert alert--danger\""))
     #expect(html.contains("role=\"alert\""))
@@ -669,7 +669,7 @@ func webuiProgressRenders() {
 
 @Test("WebUIProgress uses typed enums for variant and size")
 func webuiProgressTypedEnums() {
-    let view = WebUIProgress(value: 0.5, variant: .success, size: .lg)
+    let view = WebUIProgress(value: 0.5, tone: .success, size: .lg)
     let html = view.markup.html
     #expect(html.contains("progress--success"))
     #expect(html.contains("progress--lg"))
@@ -677,7 +677,7 @@ func webuiProgressTypedEnums() {
 
 @Test("WebUISkeleton renders with variant")
 func webuiSkeletonRenders() {
-    let view = WebUISkeleton(variant: .title)
+    let view = WebUISkeleton(shape: .title)
     let html = view.markup.html
     #expect(html.contains("class=\"skeleton skeleton--title\""))
     #expect(html.contains("aria-hidden=\"true\""))
@@ -685,7 +685,7 @@ func webuiSkeletonRenders() {
 
 @Test("WebUISkeleton renders multiple items")
 func webuiSkeletonMultiple() {
-    let view = WebUISkeleton(variant: .text, count: 3)
+    let view = WebUISkeleton(shape: .text, count: 3)
     let html = view.markup.html
     let count = html.components(separatedBy: "skeleton--text").count - 1
     #expect(count == 3)
@@ -705,7 +705,7 @@ func webuiTableRenders() {
 
 @Test("WebUIChip renders with removable button")
 func webuiChipRemovable() {
-    let view = WebUIChip("Tag", variant: .info, removable: true)
+    let view = WebUIChip("Tag", tone: .info, removable: true)
     let html = view.markup.html
     #expect(html.contains("class=\"chip chip--info\""))
     #expect(html.contains("class=\"chip__remove\""))
@@ -800,12 +800,12 @@ func webuiToastNotDismissible() {
 func composePage() {
     let page = Div(class: "page") {
         Header(class: "page-header") {
-            WebUIButton("Menu", variant: .ghost, size: .sm)
+            WebUIButton("Menu", appearance: .ghost, size: .sm)
             Heading("My App", level: .h1)
         }
         Main(class: "page-content") {
-            WebUICard(variant: .outlined) {
-                WebUIAlert(variant: .info, message: "Welcome back!")
+            WebUICard(elevation: .outlined) {
+                WebUIAlert(tone: .info, message: "Welcome back!")
                 WebUITable(
                     headers: ["Item", "Status"],
                     rows: [[Text("Task 1"), Text("Done")], [Text("Task 2"), Text("Pending")]]
@@ -831,7 +831,7 @@ func composePage() {
 @Test("HTMLDocument with full WebUI theme")
 func htmlDocumentWithTheme() {
     let body = Div(class: "app") {
-        WebUIButton("Get Started", variant: .primary)
+        WebUIButton("Get Started", appearance: .primary)
     }.markup.html
 
     let doc = HTMLDocument(

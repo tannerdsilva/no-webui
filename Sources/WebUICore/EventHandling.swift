@@ -1138,7 +1138,7 @@ extension RenderContext: LocalizedEnvironment {
 ///   `Element(_:control:)`, ``View/wire(_:)`` and the closure modifiers.
 ///   in-package code calls ``wiredControlAttributes(id:event:handler:)``,
 ///   the byte-identical twin; this spelling is removed in 6.0.0.
-@available(*, deprecated, message: "the string door is replaced by typed controls — Element(_:control:), View.wire(_:) and the closure modifiers; removed in 6.0.0 (in-package: wiredControlAttributes)")
+@available(*, unavailable, message: "the string door is replaced by typed controls — Element(_:control:), View.wire(_:) and the closure modifiers; removed in 6.0.0 (in-package: wiredControlAttributes)")
 public func controlAttributes(
     id: String,
     event: HTMLEvent = .click,
@@ -1175,7 +1175,7 @@ package func wiredControlAttributes(
 ///   modifiers. in-package code calls
 ///   ``wiredControlAttributes(id:event:outcome:)``, the byte-identical twin;
 ///   this spelling is removed in 6.0.0.
-@available(*, deprecated, message: "the string door is replaced by typed controls — Element(_:control:), View.wire(_:) and the outcome closure modifiers; removed in 6.0.0 (in-package: wiredControlAttributes)")
+@available(*, unavailable, message: "the string door is replaced by typed controls — Element(_:control:), View.wire(_:) and the outcome closure modifiers; removed in 6.0.0 (in-package: wiredControlAttributes)")
 public func controlAttributes(
     id: String,
     event: HTMLEvent = .click,

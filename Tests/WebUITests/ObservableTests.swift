@@ -382,9 +382,9 @@ func generateAlignmentClasses() {
 @Test("Full pipeline: View → HTMLDocument → render produces valid output")
 func fullPipelineRender() {
     let body = Div(class: "app") {
-        WebUIButton("Click me", variant: .primary, size: .lg)
+        WebUIButton("Click me", appearance: .primary, size: .lg)
             .id("main-btn")
-        WebUICard(variant: .elevated) {
+        WebUICard(elevation: .elevated) {
             Text("Card content")
         }
     }.markup.html

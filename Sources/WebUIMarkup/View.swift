@@ -54,7 +54,7 @@ extension View {
 	/// deprecated — ``BufferRendering/markup`` is the 2.0 door and it carries the
 	/// trust this spelling threw away. kept so 1.x call sites keep compiling and
 	/// rendering byte-identically.
-	@available(*, deprecated, message: "use `markup` — `render()` is the 1.x string spelling")
+	@available(*, unavailable, message: "use `markup` — `render()` is the 1.x string spelling")
 	public func render() -> String { markup.html }
 }
 

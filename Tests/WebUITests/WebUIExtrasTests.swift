@@ -23,7 +23,7 @@ func bottomNav() {
 
 @Test("WebUIFab renders with icon and label")
 func fab() {
-    let v = WebUIFab("Add", icon: .star, variant: .secondary, extended: true)
+    let v = WebUIFab("Add", icon: .star, tone: .secondary, extended: true)
     let h = v.markup.html
     #expect(h.contains("fab fab--secondary fab--extended"))
     #expect(h.contains("fab__label"))
@@ -77,7 +77,7 @@ func toc() {
 
 @Test("WebUIAccordion renders items")
 func accordion() {
-    let v = WebUIAccordion(items: [.init("One", open: true) { Text("body") }], variant: .card)
+    let v = WebUIAccordion(items: [.init("One", open: true) { Text("body") }], appearance: .card)
     let h = v.markup.html
     #expect(h.contains("class=\"accordion accordion--card\""))
     #expect(h.contains("accordion__item--open"))
@@ -99,7 +99,7 @@ func actionSheet() {
 
 @Test("WebUIBottomSheet renders dialog")
 func bottomSheet() {
-    let v = WebUIBottomSheet(title: "Sheet", variant: .half) { Text("body") } footer: { WebUIButton("Done") }
+    let v = WebUIBottomSheet(title: "Sheet", position: .half) { Text("body") } footer: { WebUIButton("Done") }
     let h = v.markup.html
     #expect(h.contains("class=\"bottom-sheet bottom-sheet--half\""))
     #expect(h.contains("bottom-sheet__footer"))
@@ -147,7 +147,7 @@ func lightbox() {
 
 @Test("WebUIMenu renders items with shortcuts")
 func menu() {
-    let v = WebUIMenu(items: [.init("Copy", shortcut: "⌘C", icon: .copy, destructive: false)])
+    let v = WebUIMenu(items: [.init("Copy", shortcut: "⌘C", icon: .copy, danger: false)])
     let h = v.markup.html
     #expect(h.contains("class=\"menu\" role=\"menu\""))
     #expect(h.contains("menu__shortcut"))
@@ -522,7 +522,7 @@ func rating() {
 
 @Test("WebUITag renders variants")
 func tag() {
-    let v = WebUITag("beta", variant: .primary, removable: true, count: 3)
+    let v = WebUITag("beta", appearance: .primary, removable: true, count: 3)
     let h = v.markup.html
     #expect(h.contains("class=\"tag tag--primary\""))
     #expect(h.contains("tag__remove"))
@@ -584,7 +584,7 @@ func notification() {
 
 @Test("WebUIToastStack wraps toasts")
 func toastStack() {
-    let v = WebUIToastStack { WebUIToast(variant: .success, message: "saved") }
+    let v = WebUIToastStack { WebUIToast(tone: .success, message: "saved") }
     #expect(v.markup.html.contains("class=\"toast-stack\""))
 }
 
@@ -644,7 +644,7 @@ func cookieConsent() {
 
 @Test("WebUIPullRefresh renders indicator")
 func pullRefresh() {
-    let v = WebUIPullRefresh(state: .active, text: "refreshing")
+    let v = WebUIPullRefresh(state: .loading, text: "refreshing")
     #expect(v.markup.html.contains("class=\"pull-refresh pull-refresh--active\""))
 }
 
@@ -966,7 +966,7 @@ func cookieConsentSelfWires() {
 
 @Test("WebUIPullRefresh self-wires on refresh")
 func pullRefreshSelfWires() {
-    let v = WebUIPullRefresh(state: .active, id: "pr", onRefresh: { _ in [] })
+    let v = WebUIPullRefresh(state: .loading, id: "pr", onRefresh: { _ in [] })
     let h = v.markup.html
     #expect(h.contains("data-component-id=\"pr\""))
 }

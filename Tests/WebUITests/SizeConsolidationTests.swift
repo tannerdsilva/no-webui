@@ -56,6 +56,9 @@ struct SizeConsolidationTests {
         for c in Self.sizedComponents {
             #expect(c.size == .md, "\(c.name) should default to .md")
         }
+        // the enumerated vocabulary is exactly the four real sizes: no renamed
+        // alias is a case, so `allCases` cannot grow behind a consumer's switch.
+        #expect(ControlSize.allCases == [.sm, .md, .lg, .xl])
     }
 
     @Test("the emitted class for sm/md/lg is unchanged")
@@ -138,25 +141,5 @@ struct SizeConsolidationTests {
         #expect(render(WebUIKbd("K", size: .sm)).contains("kbd kbd--sm"))
         #expect(render(WebUIKbd("K", size: .md)).contains("class=\"kbd\""))
         #expect(render(WebUIKbd("K", size: .lg)).contains("kbd kbd--lg"))
-    }
-
-    @Test("the 1.x size spellings still compile and mean the same thing")
-    func deprecatedSpellingsForward() {
-        // `small`/`medium`/`large` are deprecated static aliases on ControlSize so
-        // that `size: .medium` — the spelling WebUICircularProgress and WebUIKbd
-        // used — still compiles. they are aliases, not cases, so the enumerated
-        // vocabulary is unchanged.
-        #expect(ControlSize.small == .sm)
-        #expect(ControlSize.medium == .md)
-        #expect(ControlSize.large == .lg)
-        #expect(ControlSize.allCases == [.sm, .md, .lg, .xl], "aliases must not join allCases")
-    }
-
-    @Test("the 1.x nested Size name still resolves")
-    func deprecatedTypealiasResolves() {
-        // WebUIButton.Size.md written by a 1.x call site now routes to ControlSize.
-        let s: WebUIButton.Size = .lg
-        #expect(s == .lg)
-        #expect(render(WebUIButton("Go", size: s)).contains("button--lg"))
     }
 }

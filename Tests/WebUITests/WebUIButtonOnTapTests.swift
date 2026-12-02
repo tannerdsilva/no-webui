@@ -11,7 +11,7 @@ struct WebUIButtonOnTapTests {
 		let router = EventRouter()
 		let handler: EventHandler = { _ in [] }
 		let html = renderIn(router) {
-			WebUIButton("Go", variant: .primary, id: "btn-go", onTap: handler)
+			WebUIButton("Go", appearance: .primary, id: "btn-go", onTap: handler)
 		}
 		#expect(html.contains("data-component-id=\"btn-go\""))
 		#expect(html.contains("data-event=\"click\""))
@@ -22,7 +22,7 @@ struct WebUIButtonOnTapTests {
 	func staticByDefault() {
 		let router = EventRouter()
 		let html = renderIn(router) {
-			WebUIButton("Go", variant: .primary, id: "btn-go")
+			WebUIButton("Go", appearance: .primary, id: "btn-go")
 		}
 		#expect(!html.contains("data-component-id"))
 		#expect(router.handlerCount == 0)
