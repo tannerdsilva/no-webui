@@ -602,49 +602,63 @@ ship an artifact whose graph, symbols, or exports leave that capability's shape.
 | island | server renders; wasm owns one region | page's `EventRouter` for dom events; the island computes locally | only when the island asks |
 | static | `includeRuntime: false` | none (warn-and-drop) | none |
 
-building one is the `wasm-island` plugin verb:
+building them is the `wasm-island` plugin verb:
 
 ```bash
-swift package --disable-sandbox plugin wasm-island [--product TheirIsland] [--no-strip]
+swift package --disable-sandbox plugin wasm-island --all [--no-strip]
 ```
 
-it cross-builds into `.build/wasm-island-scratch` — an isolated root, because the
-plugin invocation already holds the package `.build` lock and building into it
-would deadlock — strips custom sections (name table + DWARF) unless `--no-strip`
-keeps devtools stack traces, and copies the artifact to
-`.build/out/Products/Release-webassembly-wasm32/<product>.wasm`. `WebUIWasmTool`
-is the strip step's tool (invoked through the plugin's own path, not a build
-plugin — there is no `WebUIWasmPlugin`), and it emits a `WebUIWasmInfo` enum from
-an artifact. `node designer/browser-smoke.mjs` is what verifies an island is
-genuinely browser-hosted once its env imports are linked.
+`--all` is the default and builds every `*Island` target. it cross-builds into
+`.build/wasm-island-scratch/<sdk>` — an isolated root per sdk, because the plugin
+invocation already holds the package `.build` lock and building into it would
+deadlock — strips custom sections (name table + DWARF) unless `--no-strip` keeps
+devtools stack traces, gzips each artifact, and writes one
+`.build/wasm-islands/IslandsManifest.json` recording name, size, sha-256, gzip twin
+and export set for every product. `WebUIWasmTool` is the strip step's tool (invoked
+through the plugin's own path, not a build plugin — there is no `WebUIWasmPlugin`).
+`node designer/browser-smoke.mjs` is what verifies an island is genuinely
+browser-hosted once its env imports are linked.
 
-**the typed surface (w3.6):** a page declares an island with the `Island`
-protocol and the `IslandRegion<I>` view, and declaring it is the whole wiring:
+**the island surface:** a page declares an island with the `Island` protocol and the
+`IslandView<I>` view, and declaring it is the whole wiring:
 
 ```swift
 public protocol Island: Sendable {
-    static var name: String { get }                 // wires to the capability grant
-    static func render(_ input: String) -> String
+    associatedtype Input: IslandPayloadEncodable & IslandPayloadDecodable = String
+    static var name: String { get }                                    // the capability grant
+    static var resizes: Bool { get }                                   // the client re-render loop
+    static func body(_ input: Input, width: Int?) -> ViewNode
 }
-public struct IslandRegion<I: Island>: View {       // declares the capability + mounts the region
-    public init(_ input: @autoclosure () -> String)
+public struct IslandView<I>: View {   // mounts the region; static, typed and interactive overloads
+    public init(_ type: I.Type, input: String) where I: Island, I.Input == String
 }
 ```
 
 `Island.name` is the capability grant — the engine fetches
 `/__assets/webui-<name>.wasm` only for a name in the emitted `capabilities`
-list. `render(_:)` is the same swift on both sides: it compiles (via the
+list. `body` is the same swift on both sides: it compiles (via the
 `wasm-island` verb) into the island's `webui_render_region` export, and the
 server calls it too for the region's first-render fallback, so an absent
 artifact degrades to server-rendered markup (`data-webui-island-state=
-"unmapped"`) and the page stays fully static. `IslandRegion` renders the engine's
-mount point — `data-webui-island="<name>"` plus a JSON `data-webui-args`
-envelope carrying the input as its `input` key, both escaped — and
+"unmapped"`) and the page stays fully static. `IslandView` renders the engine's
+mount point — `data-webui-island="<name>"`, `data-webui-island-resize="true"`
+when `resizes`, plus an escaped `data-webui-args` envelope — and
 `WebUIDocument` collects every `data-webui-island` name out of the rendered
 body (typed or hand-rolled) and folds it into the emitted `RuntimeConfig`
 capabilities, merging with any explicit `runtimeConfig:`/`clientMode:` list
 (deduplicated, caller order preserved). a body with no islands leaves the
 emitted config byte-identical.
+
+`InteractiveIsland` is the same idea with a state machine: one `State` per
+*region*, one `reduce` as the only mutation door, and `.islandAction(_:)` on a
+control. the engine resolves the nearest `[data-island-action]` inside a mounted
+region and calls the artifact's `webui_dispatch_event`, so the transition runs
+client-side with no websocket frame and no server round trip. `body` still
+serves the first paint (`initialState(from:)` at `width: nil`), which is what
+makes the mounted region and the fallback interchangeable. a typed payload
+(`@IslandPayload`) rides a versioned base64 frame in the same `data-webui-args`
+attribute, so the engine never learns what a frame is. the authoring contract is
+`Documentation/ISLANDS.md`.
 
 the import-surface pin (a fixed `wasi_snapshot_preview1` + `env` function count,
 once asserted by a `WasmIntegrityTests` suite) went with the chamber: it described

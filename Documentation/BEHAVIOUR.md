@@ -57,10 +57,10 @@ stays functional — it never sees a second protocol or a second name.
 | `data-scheme-choice` | a scheme picker's mode (legacy spelling kept live) | `WebUIShell`, scheme pickers |
 | `data-webui-key` | keyed reconciliation: the engine remembers a node's state by this key across patches | `.webuiKey(_:)` |
 | `data-webui-transition` | `"off"` applies a patch synchronously, bypassing the view-transition wrapper | fragment patches / host policy |
-| `data-webui-island` | mounts a wasm capability island by name | `Island`/`ResizableIsland`/`TypedIsland` |
-| `data-webui-island-resize` | `"true"` marks a resizable island | `ResizableIsland`/`TypedResizableIsland` |
+| `data-webui-island` | mounts a wasm capability island by name | `IslandView<I>` (`Island`/`InteractiveIsland`) |
+| `data-webui-island-resize` | `"true"` marks a resizable island | `IslandView<I>` for a conformer whose `resizes` is `true` |
 | `data-webui-island-state` | the mount state the engine writes back (`mounted`, `unmapped`, …) | engine (written) |
-| `data-webui-args` | the island's typed argument frame | the island primitives |
+| `data-webui-args` | the island's mount payload: `{"input": …}` for a string island, the base64 `{"frame": …}` for a typed one | `IslandView<I>` |
 | `data-island-input` | binds an input to an island region for local re-render | island input binding |
 | `data-island-action` | the local action a control fires: `webui_dispatch_event` reduces that region's state and patches only it, with no websocket frame | `.islandAction(_:)` on an `InteractiveIsland` |
 | `data-webui-state` | the client-state value the engine writes for a bound element | engine (written) |

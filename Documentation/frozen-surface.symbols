@@ -10,7 +10,7 @@
 # forced it. `Tests/WebUITests/FrozenSurfaceTests.swift` fails when this
 # file and a fresh extraction diverge, naming every added and removed symbol.
 #
-# re-measured 2026-12-02: 6081 symbols across 13 modules.
+# re-measured 2026-12-02: 6186 symbols across 15 modules.
 
 ## WebUISharedCore
 
@@ -2874,6 +2874,117 @@ ZStack.init(alignment:verticalAlignment:content:)
 ZStack.verticalAlignment
 ZStack.viewNode
 sanitizeURL(_:)
+
+## WebUIIslandWire
+
+InteractiveIsland
+InteractiveIsland.Action
+InteractiveIsland.Input
+InteractiveIsland.State
+InteractiveIsland.body(_:width:)
+InteractiveIsland.initialState(from:)
+InteractiveIsland.name
+InteractiveIsland.reduce(_:action:)
+InteractiveIsland.resizes
+Island
+Island.Input
+Island.body(_:width:)
+Island.name
+Island.resizes
+IslandCodecError
+IslandCodecError.Reason
+IslandCodecError.Reason.invalidBool
+IslandCodecError.Reason.invalidEnumCase
+IslandCodecError.Reason.invalidPresence
+IslandCodecError.Reason.invalidUTF8
+IslandCodecError.Reason.lengthExceedsRemaining
+IslandCodecError.Reason.trailingBytes
+IslandCodecError.Reason.truncated
+IslandCodecError.Reason.valueOutOfRange
+IslandCodecError.init(reason:offset:)
+IslandCodecError.offset
+IslandCodecError.reason
+IslandEnvelope
+IslandEnvelope.argsKey
+IslandEnvelope.decode(_:)
+IslandEnvelope.decodeMount(_:)
+IslandEnvelope.encode(_:)
+IslandEnvelope.headerByteCount
+IslandEnvelope.magic
+IslandEnvelope.version
+IslandPayload()
+IslandPayloadDecodable
+IslandPayloadDecodable.init(islandDecode:)
+IslandPayloadEncodable
+IslandPayloadEncodable.islandEncode(_:destination:)
+IslandPayloadEncodable.islandEncode(count:)
+IslandPayloadReadable
+IslandPayloadReadable.init(islandDecoding:)
+IslandPayloadReadable.islandDecoded(from:)
+IslandPayloadWritable
+IslandPayloadWritable.islandEncode(into:)
+IslandPayloadWritable.islandEncode(into:capacity:)
+IslandPayloadWritable.islandEncodedByteCount()
+IslandReader
+IslandReader.byteCount
+IslandReader.finish()
+IslandReader.init(_:)
+IslandReader.isAtEnd
+IslandReader.offset
+IslandReader.readBool()
+IslandReader.readDouble()
+IslandReader.readElementCount()
+IslandReader.readInt()
+IslandReader.readInt32()
+IslandReader.readInt64()
+IslandReader.readPresence()
+IslandReader.readString()
+IslandReader.readUInt()
+IslandReader.readUInt16()
+IslandReader.readUInt32()
+IslandReader.readUInt64()
+IslandReader.readUInt8()
+IslandReader.remaining
+IslandUTF8
+IslandUTF8.decode(_:)
+IslandUTF8.decodeReplacingInvalid(_:)
+IslandWriter
+IslandWriter.count
+IslandWriter.init(destination:capacity:)
+IslandWriter.isMeasuring
+IslandWriter.writeBool(_:)
+IslandWriter.writeDouble(_:)
+IslandWriter.writeElementCount(_:)
+IslandWriter.writeInt(_:)
+IslandWriter.writeInt32(_:)
+IslandWriter.writeInt64(_:)
+IslandWriter.writePresence(_:)
+IslandWriter.writeString(_:)
+IslandWriter.writeUInt(_:)
+IslandWriter.writeUInt16(_:)
+IslandWriter.writeUInt32(_:)
+IslandWriter.writeUInt64(_:)
+IslandWriter.writeUInt8(_:)
+String.init(islandDecode:)
+String.islandEncode(_:destination:)
+String.islandEncode(count:)
+
+## WebUIChartSpec
+
+ChartSpec
+ChartSpec.init(islandDecode:)
+ChartSpec.init(islandDecoding:)
+ChartSpec.init(title:values:)
+ChartSpec.islandEncode(_:destination:)
+ChartSpec.islandEncode(count:)
+ChartSpec.islandEncode(into:)
+ChartSpec.title
+ChartSpec.values
+ChartSpecIsland
+ChartSpecIsland.body(_:width:)
+ChartSpecIsland.name
+ChartSpecIsland.render(_:width:)
+ChartSpecIsland.resizes
 
 ## WebUI
 

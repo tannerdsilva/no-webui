@@ -622,8 +622,10 @@ string values are hand-escaped into safe json string literals.
 `capabilities` is the grade the engine checks before fetching an island
 artifact (`/__assets/webui-<name>.wasm`): a capability not granted by a page
 is never fetched. it is usually not set by hand — declaring an
-`IslandRegion<I>` makes `WebUIDocument` collect `I.name` out of the body and
-fold it into this list (see `Island`).
+`IslandView<I>` makes `WebUIDocument` collect `I.name` out of the body and
+fold it into this list (see `Island`). `islandURLs` is its companion: a
+`name → content-addressed path` map the engine prefers over the stable alias,
+so a page that publishes it never revalidates a `.wasm`.
 
 `stylesheetURL` and `themeStylesheetURL` are the two sheet slots, emitted in that
 order *before* the inline `<style>`: the base sheet (the design-system component css)
@@ -720,22 +722,35 @@ servers use the capped path) |
 ### Capability Islands
 
 pure-Swift logic that compiles into a small standalone wasm module and is
-fetched lazily by a page that declares the capability.
+fetched lazily by a page that declares the capability. the authoring contract is
+`Documentation/ISLANDS.md`; the two protocols live in `WebUIIslandWire`, which
+`WebUICore` re-exports, so `import WebUI` names all of it.
 
 | Type | Members | Description |
 |---|---|---|
-| `Island` | `static var name: String`, `static func render(_ input: String) -> String` | the capability contract: `name` wires to the grant (`/__assets/webui-<name>.wasm` is fetched only for a granted name), and `render(_:)` is the same Swift on both sides — it compiles into the wasm's `webui_render_region` export and runs server-side for the region's first-render fallback |
-| `IslandRegion<I: Island>` | `init(_ input: @autoclosure () -> String)` | declares the capability and mounts the region; renders the engine's mount point (`data-webui-island="<I.name>"` + a JSON-escaped `data-webui-args` envelope carrying the input under `input`) plus the server-rendered fallback |
+| `Island` | `static var name: String`, `static var resizes: Bool`, `static func body(_ input: Input, width: Int?) -> ViewNode` | the capability contract. `Input: IslandPayloadEncodable & IslandPayloadDecodable` defaults to `String`, and the default rides the engine's `{"input": …}` json envelope. `name` wires to the grant (`/__assets/webui-<name>.wasm` is fetched only for a granted name); `body` is the same Swift on both sides — it compiles into the wasm's `webui_render_region` export and runs server-side for the region's first-render fallback |
+| `InteractiveIsland` | `associatedtype State: Sendable`, `associatedtype Action: DecodableAction`, `func initialState(from:) -> State`, `func reduce(_:action:)`, `func body(_ state: State, width: Int?) -> ViewNode` | a region that holds client-side state per region and steps it locally: `reduce` is the only mutation door, and a click tagged `.islandAction(_:)` reduces and re-paints that one region through the artifact's `webui_dispatch_event` export — no websocket frame, no server round trip |
+| `IslandView<I>` | `init(_ type: I.Type, input: String)` / `init(_ type: I.Type, input: I.Input)`, each with a static and an interactive overload | mounts the region; renders the engine's mount point (`data-webui-island="<I.name>"`, `data-webui-island-resize` when `I.resizes`, and an escaped `data-webui-args` envelope) plus the server-rendered fallback |
 
-declaring an `IslandRegion<I>` is the whole wiring: `WebUIDocument` collects
+declaring an `IslandView<I>` is the whole wiring: `WebUIDocument` collects
 `I.name` out of the rendered body and folds it into the emitted
 `RuntimeConfig.capabilities`, so the engine's existing lazy fetch grants and
 mounts the region with no manual capabilities entry. an absent artifact
 degrades to the fallback markup (`data-webui-island-state="unmapped"`).
 
-build the artifact with
-`swift package --disable-sandbox plugin wasm-island --product TheirIsland` —
-see `Documentation/ARCHITECTURE.md` layer 5.
+| Type | Members | Description |
+|---|---|---|
+| `@IslandPayload` | attached macro on a struct | generates the payload codec from the stored properties (`IslandPayloadEncodable`/`IslandPayloadDecodable` plus the cursor pair), in the fixed big-endian layout `Documentation/ISLANDS.md` §4 documents. supported: `Bool`, the fixed-width integers, `Int`/`UInt`, `Double`, `String`, `[T]`, `T?`, a nested payload, an integer raw-value enum |
+| `IslandWriter` / `IslandReader` | `writeUInt8…writeString`, `readUInt8…readElementCount`, `finish()` | the public bounds-checked big-endian cursors behind that macro. `IslandWriter()` with no destination *measures* the layout without writing |
+| `IslandEnvelope` | `encode(_:)`, `decode(_:)`, `decodeMount(_:)`, `magic`, `version` | the versioned binary frame (`"WUI1"` + version + length + payload), base64-armored inside `{"frame": …}`. all-or-nothing: any header, version, length or payload mismatch is `nil`, and the region keeps its fallback |
+| `IslandCodecError` | `reason`, `offset` | the typed decode failure (`truncated`, `invalidBool`, `invalidPresence`, `invalidUTF8`, `lengthExceedsRemaining`, `valueOutOfRange`, `invalidEnumCase`, `trailingBytes`) |
+
+build every island product with
+`swift package --disable-sandbox plugin wasm-island --all` — it cross-builds each
+`*Island` target, gzips it, audits the graph/symbols/exports and writes
+`.build/wasm-islands/IslandsManifest.json`; the `WebUIEmbedPlugin` build tool then
+generates `WebUIIslandAssets` for every target that depends on `WebUIServer`. see
+`Documentation/ISLANDS.md` §5 and `Documentation/ARCHITECTURE.md` layer 5.
 
 ## WebUIDesignSystem
 

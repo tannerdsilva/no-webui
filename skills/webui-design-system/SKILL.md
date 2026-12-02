@@ -237,21 +237,32 @@ The same `View`/`ViewModifier` core can run **inside the browser** — the
   framework): a consumer app links `WebUICore` and nothing else. the published
   `WebUIClientRuntime` / `.wasm` client product **was deleted** — the engine plus
   per-page wasm capability islands is the client architecture now.
-- **capability islands are the wasm path**: cross-build one with
-  `swift package --disable-sandbox plugin wasm-island --product TheirIsland`
-  (isolated scratch root; custom sections stripped by default; needs
-  `--disable-sandbox`), declare the capability on the page, and the engine
-  lazy-loads it — degrading to the base path when the artifact is absent. the
+- **capability islands are the wasm path**: cross-build every `*Island` product with
+  `swift package --disable-sandbox plugin wasm-island --all` (isolated scratch root,
+  one per sdk; custom sections stripped by default; needs `--disable-sandbox`). the
+  verb gzips each artifact, audits its graph/symbols/exports and writes
+  `.build/wasm-islands/IslandsManifest.json`; the build-tool plugin then embeds it as
+  `WebUIIslandAssets` (`all` for the server config, `urls` for
+  `RuntimeConfig(islandURLs:)`), so the engine fetches a content-addressed
+  `immutable` url and degrades to the base path when the artifact is absent. the
   repo's `WebUIValidateIsland` is the reference island: one Foundation-free core,
   compiled to wasm and exercised natively by the same tests.
-- **declare an island, don't wire it**: `IslandRegion<MyIsland>(input)`
-  (`MyIsland: Island` with `static let name` + `static func render(_:)`, same
-  Swift both sides) renders the engine's mount point, and `WebUIDocument`
-  collects the name out of the body into the emitted config — declaring the
-  view is the whole wiring, no manual `capabilities:` entry. an absent
-  artifact degrades to the server-rendered fallback.
+- **declare an island, don't wire it**: `IslandView(MyIsland.self, input: value)`
+  (`MyIsland: Island` with `static let name` + `static func body(_:width:) -> ViewNode`,
+  the same Swift and the same `WebUIMarkup` DSL both sides) renders the engine's mount
+  point, and `WebUIDocument` collects the name out of the body into the emitted config
+  — declaring the view is the whole wiring, no manual `capabilities:` entry. an absent
+  artifact degrades to the server-rendered fallback. `body` returns a `ViewNode`
+  (5.0 removed the string-returning `render`), a resizable island says
+  `static var resizes: Bool { true }`, and a typed payload sets `typealias Input`.
+- **local interaction needs no server**: an `InteractiveIsland` keeps a `State` per
+  region, steps it in `reduce`, and a control tagged `.islandAction(_:)` re-renders
+  just that region through the artifact — zero websocket frames.
 - **if you came here for a wasm *client* app: that path is gone.** migrate to the
   engine, or to an island for the specific local behaviour you needed.
+
+the authoring contract, with both worked examples, is `Documentation/ISLANDS.md` in
+the framework repo.
 
 ## Tokens & theming
 

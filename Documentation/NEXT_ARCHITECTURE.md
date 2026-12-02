@@ -71,25 +71,27 @@ minimization, and a typed contract for wasm islands to avoid string marshaling i
 paths (charts, virtualized lists). it never leaks into the public api.
 
 **landed (2026-10-20, wasm-applogic-improve arc a):** the *string* rung of that ladder
-is real — `ResizableIsland: Island` + `ResizableIslandRegion` give a region a
-client-side re-render loop. the engine observes `[data-webui-island-resize="true"]`,
-injects the measured container width into the existing `{name, args}` envelope as an
-integer `width` (the server fallback renders `nil` — width is a client fact),
-re-invokes `webui_render_region` with 120 ms coalescing, and re-mounts island regions
-that a fragment patch replaced. the sibling-protocol shape (`ResizableIsland`, not a
-requirement on the frozen `Island`) is the precedent for the typed contract, and the
-measured-width fallback is what the typed door reuses.
+is real — a region gets a client-side re-render loop. the engine observes
+`[data-webui-island-resize="true"]`, injects the measured container width into the
+existing `{name, args}` envelope as an integer `width` (the server fallback renders
+`nil` — width is a client fact), re-invokes `webui_render_region` with 120 ms
+coalescing, and re-mounts island regions that a fragment patch replaced. at 5.0 the
+door is `Island.resizes`, a property on the one protocol rather than a sibling
+protocol — the sibling shape (`ResizableIsland: Island`) was the 4.x spelling and is
+gone, because one protocol with a defaulted flag cannot drift from its refinement.
 
-**landed (2026-10-20, arc b):** the typed contract is real too — `TypedIsland` /
-`TypedResizableIsland` + `IslandEnvelope` carry a *versioned binary frame* instead of
-json args (`{"frame":"…"}` in the same attribute, so the engine is unchanged and the
-typed door costs zero engine bytes). one finding re-shaped the codec: **rawdog cannot
-compile for embedded wasm** (`RAW` uses `Codable`, unavailable there; `CRAW` needs mmap
-emulation), so the payload pair (`IslandPayloadEncodable`/`IslandPayloadDecodable`) is
-the wasm-safe subset with rawdog's discipline — count, destination-advancing write,
-all-or-nothing read — rather than rawdog itself. the remaining rung is the chart/table
-*consumer* (adopting the typed door in the chart pipeline and virtualized lists), not
-the wire. authoring contract: `Documentation/ISLANDS.md` §3b.
+**landed (2026-10-20, arc b):** the typed contract is real too — a *versioned binary
+frame* instead of json args (`{"frame":"…"}` in the same attribute, so the engine is
+unchanged and the typed door costs zero engine bytes). one finding re-shaped the
+codec: **rawdog cannot compile for embedded wasm** (`RAW` uses `Codable`, unavailable
+there; `CRAW` needs mmap emulation), so the payload pair
+(`IslandPayloadEncodable`/`IslandPayloadDecodable`) is the wasm-safe subset with
+rawdog's discipline — count, destination-advancing write, all-or-nothing read —
+rather than rawdog itself. 5.0 finished the rung: `@IslandPayload` generates that pair
+from a struct's stored properties (`ChartSpec` is the reference payload), and
+`TypedIsland`/`TypedResizableIsland`/`TypedIslandEntry` collapsed into the `Input`
+associated type on `Island` plus the same one-line `IslandEntry.run`. authoring
+contract: `Documentation/ISLANDS.md` §4.
 
 ### layer b — the engine (new base client runtime)
 

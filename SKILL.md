@@ -55,7 +55,7 @@ modules). Full stage map: `Documentation/ASSEMBLY.md`.
 | `probe` | `swift package plugin probe [port]` | connect-based port check |
 | `showcase` | `swift package plugin showcase --allow-writing-to-package-directory` | regenerates `designer/previews/showcase.html` |
 | `showcase-serve` | `swift package --disable-sandbox plugin showcase-serve` | hosts the live swift-generated showcase on :9092 |
-| `wasm-island` | `swift package --disable-sandbox plugin wasm-island [--product TheirIsland] [--no-strip]` | cross-builds a capability island with the wasm SDK into the isolated `.build/wasm-island-scratch` root (strips name table + DWARF unless `--no-strip`) and copies it to `.build/out/Products/Release-webassembly-wasm32/<product>.wasm`; `WebUIWasmTool` strips and emits the `WebUIWasmInfo` metadata carrier |
+| `wasm-island` | `swift package --disable-sandbox plugin wasm-island [--all] [--product <Product>[=<name>]] [--no-strip]` | cross-builds every `*Island` product (or one `--product`) with the wasm SDK into the isolated `.build/wasm-island-scratch/<sdk>` root per sdk, gzips it, audits the dependency graph / symbols / exports, strips name table + DWARF unless `--no-strip`, and writes `.build/wasm-islands/IslandsManifest.json`; the `WebUIEmbedPlugin` build tool then embeds it as `WebUIIslandAssets` |
 | `budget` | `swift package plugin budget` | fails when any shipped surface (engine, design-system sheet, shell, island artifact) exceeds its pinned size ceiling. read-only, no sandbox flag |
 
 - **`--disable-sandbox` is mandatory for `serve`/`smoke`/`fullstack-smoke`/`showcase-serve`/`wasm-island`**

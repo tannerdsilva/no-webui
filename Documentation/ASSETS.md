@@ -202,12 +202,44 @@ entries) by listing them as `text` entries.
   stripping the query, so registering a *stamped* path answers 404 for the whole asset — the
   failure is pinned as a test, not a comment.
 
-## recipe 3 — serving a capability island from the manifest
+## recipe 3 — serving a capability island
 
-an island artifact (a stripped, deterministic `.wasm` the engine lazy-fetches at
-`/__assets/webui-<name>.wasm`) is a manifest entry like any other binary — declare it
-`application/wasm`, point the server at the exact path the engine fetches, and the
-registration carries the immutable year-long policy the sheet gets:
+an island artifact (a stripped, deterministic `.wasm` the engine lazy-fetches) is not a
+hand-declared asset entry any more: `plugin wasm-island --all` writes
+`.build/wasm-islands/IslandsManifest.json`, and attaching the `WebUIEmbedPlugin` build
+tool to the host target turns that record into `WebUIIslandAssets` on every build — no
+manifest entry, no path to keep in agreement with the engine.
+
+```swift
+// Package.swift — the host target
+.executableTarget(
+	name: "MyApp",
+	dependencies: ["WebUIServer", "WebUI"],
+	plugins: [.plugin(name: "WebUIEmbedPlugin")]
+),
+```
+
+```swift
+let config = WebUIServerConfig(port: 9090, assets: WebUIIslandAssets.all)
+let page = WebUIDocument(
+	…,
+	runtimeConfig: RuntimeConfig(islandURLs: WebUIIslandAssets.urls),
+	…
+)
+```
+
+`WebUIIslandAssets.all` carries **both** routes per island: the content-addressed
+`/__assets/webui-<name>.<sha8>.wasm` (immutable, one year — what the engine fetches) and
+the `/__assets/webui-<name>.wasm` alias (`no-store`, for a page rendered by an older
+build). the manifest is verified against every artifact's size and sha-256 before a byte
+is emitted, so an embed cannot ship a module at a url that lies about it. a cold checkout
+has no manifest: the table is empty, nothing is registered, and the request is the
+router's 404 — the engine's documented degrade path; `WEBUI_REQUIRE_ISLANDS=1` turns that
+into a build failure instead.
+
+a host that cannot attach the build tool (or serves one artifact from outside the
+package graph) can still declare the file by hand — the same two routes, spelled
+literally:
 
 ```json
 { "name": "WebUIValidateIslandAsset", "kind": "file", "path": "islands/webui-validate.wasm",
@@ -216,15 +248,11 @@ registration carries the immutable year-long policy the sheet gets:
 
 ```swift
 let island = WebUIAsset(WebUIValidateIslandAsset.self, path: "/__assets/webui-validate.wasm")
-// `island.url` for the config, `island.registration` for the server — both derive
-// from the same bytes, so the page and the server cannot disagree.
 let config = WebUIServerConfig(port: 9090, assets: [island.registration])
 ```
 
-`optional: true` is what makes a cold checkout build: the artifact does not exist until
-`swift package --disable-sandbox plugin wasm-island` produces it, and until then the entry
-ships nothing and the engine's documented degrade path serves the page without the island.
-once the artifact is present the same manifest embeds it — no code changes either way. the
-entry's *name* in the fetch path (`webui-validate`) must equal the island's `Island.name`.
-the smoke server's own `/__assets/webui-validate.wasm` route shows the hand-rolled shape this
-replaces, and its cache policy is the sheet's: `public, max-age=31536000, immutable`.
+`optional: true` is what makes that shape build on a cold checkout — the artifact does
+not exist until `swift package --disable-sandbox plugin wasm-island --all` produces it.
+the entry's *name* in the fetch path (`webui-validate`) must equal the island's
+`Island.name`. see `Documentation/ISLANDS.md` §5 for the manifest, the routes and the
+capability-name derivation.

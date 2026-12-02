@@ -23,6 +23,7 @@ arena**.
 | an empty `ForEach([])` | kept a presence node, `hasActions == true` | `.empty`, `hasActions == false` | a component that branched on `hasActions` for an empty loop |
 | `.attribute(_:_:)` | free-form name, passed through to the serializer | routed through `.custom`, so the attribute-name grammar is enforced | an attribute name outside `[a-zA-Z_:][-a-zA-Z0-9_:.]*` |
 | the server's multipart part | `WebUIServer.UploadedFile` | `WebUIServer.MultipartPart` — the name `UploadedFile` now belongs to the headless upload *receipt* in `WebUICore` | naming the server type, or importing both modules and relying on the bare name (it was ambiguous) |
+| capability islands | `Island` / `ResizableIsland` / `TypedIsland` / `TypedResizableIsland`, each with its own `*Region` view | `Island` / `InteractiveIsland`, one mount view `IslandView<I>`, one entry `IslandEntry.run` | naming any of the four old protocols or four old region views — they are removed, not deprecated (`Documentation/ISLANDS.md`, and **capability islands** below) |
 
 `View` itself is **unchanged**: `render(into:)` is still the sole requirement,
 inherited from `BufferRendering`. a view that implements only `render(into:)`
@@ -212,6 +213,60 @@ carries `// erased: <reason>` at its declaration: `WebUITable.rows` /
 `!node.isEmpty`, decided once at init (it used to be `blockIsEmpty(_:)` over a
 tuple).
 
+## capability islands — four protocols and four views removed
+
+5.0 collapses the island surface to **one protocol and one mount view**, ratified as a
+break in `5.0.0` rather than a deprecation, because the unified protocol takes the name
+the old one held: two protocols cannot share one name in one module. zero external
+conformers existed (`arc-agent` has no island usage), and the four in-package conformers
+were migrated in the same release. **there are no `@available` stubs** — the old
+spellings do not compile, which is the honest failure mode.
+
+### the four removed protocols
+
+| 4.x protocol | one-line replacement |
+|---|---|
+| `Island` (string-returning) | `Island` — same name, new shape: `body(_ input: Input, width: Int?) -> ViewNode` instead of `render(_ input: String) -> String`. `Input` defaults to `String`, and the default is the same `{"input": …}` envelope the 4.x string island shipped |
+| `ResizableIsland` (refined `Island`) | the `resizes` property on `Island` (`static var resizes: Bool { true }`). one protocol with a defaulted flag instead of a refinement, so a conformer cannot disagree with itself |
+| `TypedIsland` | `Island` with `typealias Input = MyPayload` — the payload type is the associated type, not a separate protocol |
+| `TypedResizableIsland` | `Island` with `typealias Input = MyPayload` **and** `resizes = true` |
+
+### the four removed region views
+
+| 4.x view | one-line replacement |
+|---|---|
+| `IslandRegion<I>` | `IslandView(I.self, input: "text")` |
+| `ResizableIslandRegion<I>` | `IslandView(I.self, input: "text")` — the resize flag comes from `I.resizes` |
+| `TypedIslandRegion<I>` | `IslandView(I.self, input: myPayload)` |
+| `TypedResizableIslandRegion<I>` | `IslandView(I.self, input: myPayload)` — again, `I.resizes` |
+
+the mount view's initializers are resolved at compile time, so the four call shapes are
+one spelling and the payload type picks the envelope.
+
+### the entry, in one call
+
+`TypedIslandEntry.install` / `TypedIslandEntry.installResizable` are gone. every product's
+`main` is one line, whatever the island is:
+
+```swift
+IslandEntry.run(MyIsland.self)          // static, typed, and interactive alike
+```
+
+`run` resolves on the conformance: `Island` installs the renderer, `InteractiveIsland`
+installs the renderer **and** the local dispatch (`webui_dispatch_event`), and a host
+build compiles the whole call to a no-op — so no `#if os(WASI)` at the call site.
+
+### the new doors
+
+| 5.0 surface | replaces |
+|---|---|
+| `InteractiveIsland` (`initialState`/`reduce`/`body` + `.islandAction(_:)`) | nothing — 4.x had no client-side state door (render-only, or raw JS) |
+| `@IslandPayload` | ~65 hand-rolled lines of `UnsafeMutableRawPointer`/`storeBytes`/`loadUnaligned` per typed payload |
+| `WebUIMarkup` (the shared leaf) | hand-built `"<div …>\(htmlEscape(…))"` strings in a capability module |
+| `plugin wasm-island --all` + `WebUIIslandAssets` | per-product CLI, a manual file read, and an unhashed url |
+
+the authoring contract for all of it is `Documentation/ISLANDS.md`.
+
 ## the guarantees
 
 | promise | measured by |
@@ -302,7 +357,10 @@ were amended in place as each one shipped.
   `CSSLength` types the style door (`.width`/`.height`/`.margin`/`.padding`/
   `.style`). the `String` `width`/`height` doors are **deprecated in 5.0.0,
   removed in 6.0.0** — see the note below.
-- **LP6** — capability islands are unchanged.
+- **LP6** — **landed in 5.0.0.** capability islands are one protocol, one mount view
+  and a one-line entry: `Island`, `IslandView`, `IslandEntry.run`, with
+  `InteractiveIsland` for client-side state and `@IslandPayload` for typed payloads.
+  the 4.x quartet is **removed, not deprecated** — see **capability islands** below.
 
 the deprecation shims remain and keep compiling, each carrying its marker
 (deprecated in 5.0.0, removed in 6.0.0): `@Wired`/`@WireGroup`,

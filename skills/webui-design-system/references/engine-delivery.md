@@ -48,28 +48,48 @@ gone; the wasm client remains available via an explicit
 
 ## Capability islands
 
-- the engine lazily fetches `/__assets/webui-<name>.wasm` only for capabilities
-  declared in `webui-config.capabilities`; an absent artifact degrades to
+- the engine lazily fetches the artifact only for capabilities declared in
+  `webui-config.capabilities`: the content-addressed
+  `/__assets/webui-<name>.<sha8>.wasm` when the page publishes
+  `webui-config.islandURLs`, otherwise the stable alias
+  `/__assets/webui-<name>.wasm`. an absent artifact degrades to
   `data-webui-island-state="unmapped"` with a console warning, and the page
   stays fully server-rendered + engine-driven.
 - a region is `<div data-webui-island="validate" data-webui-args='{…}'>`; the
-  module composes it via the region contract (`webui_input_ptr` /
-  `webui_render_region` / `webui_frame_ptr|len`), sanitized before mount.
+  module composes it via the export contract (`webui_input_ptr` /
+  `webui_render_region` / `webui_frame_ptr|len`, plus `webui_dispatch_event` for
+  an interactive island), sanitized before mount.
 - **declare, don't hand-wire**: a page declares an island with
-  `IslandRegion<MyIsland>(input)` (conformer: `static let name` — the grant —
-  and `static func render(_:)`, the same Swift both sides). `WebUIDocument`
-  collects every `data-webui-island` name out of the rendered body and folds
-  it into the emitted config, so **declaring the view replaces the manual
-  `capabilities:` entry**. the region's server-rendered fallback is
-  `MyIsland.render(input)`, so an absent artifact still shows the island's own
-  output (just static). inputs ride `data-webui-args` as a JSON
-  `{"input": …}` envelope.
+  `IslandView(MyIsland.self, input: value)` (conformer: `static let name` — the
+  grant — and `static func body(_ input: Input, width: Int?) -> ViewNode`, the
+  same Swift and the same `WebUIMarkup` DSL both sides). `WebUIDocument` collects
+  every `data-webui-island` name out of the rendered body and folds it into the
+  emitted config, so **declaring the view replaces the manual `capabilities:`
+  entry**. the region's server-rendered fallback is
+  `MyIsland.body(input, width: nil)`, so an absent artifact still shows the
+  island's own output (just static). inputs ride `data-webui-args` as a JSON
+  `{"input": …}` envelope; a typed island (`typealias Input = MyPayload`, the
+  payload marked `@IslandPayload`) rides a base64 `{"frame": …}` instead.
+- **resizable** is `static var resizes: Bool { true }` — there is no separate
+  protocol; the engine observes `[data-webui-island-resize="true"]` and
+  re-renders at the measured container width (the server passes `nil`).
+- **interactive** is `InteractiveIsland`: `State` + `reduce` + `body(_ state:)`,
+  and a control tagged `.islandAction(_:)`. the engine calls the artifact's
+  `webui_dispatch_event`, which reduces that region and re-paints it — no
+  websocket frame.
 - build islands with
-  `swift package --disable-sandbox plugin wasm-island --sdk swift-6.4.0-RELEASE_wasm-embedded`
-  (the plugin links the sdk's `libswiftUnicodeDataTables.a` automatically).
+  `swift package --disable-sandbox plugin wasm-island --all` (one scratch root per
+  sdk; it gzips each artifact, audits graph/symbols/exports and writes
+  `.build/wasm-islands/IslandsManifest.json`). the build tool then generates
+  `WebUIIslandAssets` for any target depending on `WebUIServer`:
+  `WebUIIslandAssets.all` for the server config and `WebUIIslandAssets.urls` for
+  `RuntimeConfig(islandURLs:)`. `WEBUI_REQUIRE_ISLANDS=1` makes a missing
+  manifest a build failure.
 - island logic must stay **scalar-clean** (no `Character(...)`, no
-  `String(decoding:as:)`, no `firstRange`) and dependency-free of swift-log —
-  see `WebUISharedCore` for the pattern and the measured 160 kb result.
+  `String(decoding:as:)`, no `firstRange(of:)`, no `String.contains(String)`, no
+  dynamic casts, no key paths, no `Codable`) and dependency-free of swift-log —
+  see `WebUISharedCore`/`WebUIMarkup` for the pattern. a 5.0-era artifact measures
+  345–378 KB raw / 144–156 KB gz against a per-file 400,000 ceiling.
 
 ## Verify (per change)
 
