@@ -74,8 +74,10 @@ public enum CSSLength: Sendable, Hashable {
 
 extension View {
 	/// one css declaration whose value is a typed length.
-	public func style(_ property: CSSProperty, _ length: CSSLength) -> ViewNode {
-		viewNode.adding(attributes: [.style(property, length.cssText)])
+	public consuming func style(_ property: CSSProperty, _ length: CSSLength) -> ViewNode {
+		let node = viewNode
+		_ = consume self
+		return node.adding(attributes: [.style(property, length.cssText)])
 	}
 
 	/// `width`, typed — the fractional, percentage and token forms the string
@@ -103,7 +105,9 @@ extension View {
 	///
 	/// css reads the first value as vertical, so the label order here is the
 	/// order it is written in — the same deliberate choice `margin(_:_:)` makes.
-	public func padding(vertical: CSSLength, horizontal: CSSLength) -> ViewNode {
-		viewNode.adding(attributes: [.style(.padding, "\(vertical.cssText) \(horizontal.cssText)")])
+	public consuming func padding(vertical: CSSLength, horizontal: CSSLength) -> ViewNode {
+		let node = viewNode
+		_ = consume self
+		return node.adding(attributes: [.style(.padding, "\(vertical.cssText) \(horizontal.cssText)")])
 	}
 }

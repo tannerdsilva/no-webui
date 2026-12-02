@@ -25,12 +25,14 @@ extension View {
 	/// travels in the same `adding` call as the marker, so both settle on one
 	/// tag — a non-nil empty id is the bare `data-focus-return`, which is the
 	/// element itself.
-	public func dismissible(layer: String = "", focusReturn openerID: String? = nil) -> ViewNode {
+	public consuming func dismissible(layer: String = "", focusReturn openerID: String? = nil) -> ViewNode {
 		var attributes: [ElementAttribute] = [.behavior(DismissStack(layer: layer))]
 		if let openerID {
 			attributes.append(.behavior(FocusReturn(id: openerID)))
 		}
-		return viewNode.adding(attributes: attributes)
+		let node = viewNode
+		_ = consume self
+		return node.adding(attributes: attributes)
 	}
 
 	// MARK: - focus
@@ -40,44 +42,58 @@ extension View {
 	/// the optional is the point: a caller with no opener id keeps the view
 	/// unmarked rather than emitting a bare attribute that would claim the
 	/// element itself as the target.
-	public func focusReturn(_ id: String?) -> ViewNode {
+	public consuming func focusReturn(_ id: String?) -> ViewNode {
 		guard let id else { return viewNode }
-		return viewNode.adding(attributes: [.behavior(FocusReturn(id: id))])
+		let node = viewNode
+		_ = consume self
+		return node.adding(attributes: [.behavior(FocusReturn(id: id))])
 	}
 
 	/// focus `id` inside a region a patch inserted or replaced; `nil` is a no-op.
-	public func focusInto(_ id: String?) -> ViewNode {
+	public consuming func focusInto(_ id: String?) -> ViewNode {
 		guard let id else { return viewNode }
-		return viewNode.adding(attributes: [.behavior(FocusInto(id: id))])
+		let node = viewNode
+		_ = consume self
+		return node.adding(attributes: [.behavior(FocusInto(id: id))])
 	}
 
 	/// take focus when this element appears; `false` is a no-op.
-	public func focusOnAppear(_ active: Bool = true) -> ViewNode {
+	public consuming func focusOnAppear(_ active: Bool = true) -> ViewNode {
 		guard active else { return viewNode }
-		return viewNode.adding(attributes: [.behavior(FocusOnAppear())])
+		let node = viewNode
+		_ = consume self
+		return node.adding(attributes: [.behavior(FocusOnAppear())])
 	}
 
 	// MARK: - navigation
 
 	/// copy `text` on activation; an empty text copies the element's own text.
-	public func clipboard(_ text: String) -> ViewNode {
-		viewNode.adding(attributes: [.behavior(Clipboard(text: text))])
+	public consuming func clipboard(_ text: String) -> ViewNode {
+		let node = viewNode
+		_ = consume self
+		return node.adding(attributes: [.behavior(Clipboard(text: text))])
 	}
 
 	/// open and close the drawer rooted at `targetID`.
-	public func drawerToggle(_ targetID: String) -> ViewNode {
-		viewNode.adding(attributes: [.behavior(DrawerToggle(drawerID: targetID))])
+	public consuming func drawerToggle(_ targetID: String) -> ViewNode {
+		let node = viewNode
+		_ = consume self
+		return node.adding(attributes: [.behavior(DrawerToggle(drawerID: targetID))])
 	}
 
 	/// keep exactly one tab stop for this group; `false` is a no-op.
-	public func roving(_ active: Bool = true) -> ViewNode {
+	public consuming func roving(_ active: Bool = true) -> ViewNode {
 		guard active else { return viewNode }
-		return viewNode.adding(attributes: [.behavior(Roving())])
+		let node = viewNode
+		_ = consume self
+		return node.adding(attributes: [.behavior(Roving())])
 	}
 
 	/// the id a skip link moves focus to.
-	public func skipTarget(_ id: String) -> ViewNode {
-		viewNode.adding(attributes: [.behavior(SkipTarget(id: id))])
+	public consuming func skipTarget(_ id: String) -> ViewNode {
+		let node = viewNode
+		_ = consume self
+		return node.adding(attributes: [.behavior(SkipTarget(id: id))])
 	}
 
 	// MARK: - scroll
@@ -86,26 +102,34 @@ extension View {
 	///
 	/// `.off` is a real value on the wire (`data-follow="off"`), not an absence:
 	/// a region that must not follow says so instead of inheriting a default.
-	public func scrollFollow(_ mode: ScrollFollowMode = .bottom) -> ViewNode {
-		viewNode.adding(attributes: [.behavior(ScrollFollow(mode: mode))])
+	public consuming func scrollFollow(_ mode: ScrollFollowMode = .bottom) -> ViewNode {
+		let node = viewNode
+		_ = consume self
+		return node.adding(attributes: [.behavior(ScrollFollow(mode: mode))])
 	}
 
 	/// remember this region's scroll offset under `key` across patches.
-	public func scrollKey(_ key: String) -> ViewNode {
-		viewNode.adding(attributes: [.behavior(ScrollKey(key: key))])
+	public consuming func scrollKey(_ key: String) -> ViewNode {
+		let node = viewNode
+		_ = consume self
+		return node.adding(attributes: [.behavior(ScrollKey(key: key))])
 	}
 
 	/// scroll `id` into view, with the engine's flash contract.
-	public func scrollTo(_ id: String) -> ViewNode {
-		viewNode.adding(attributes: [.behavior(ScrollTo(id: id))])
+	public consuming func scrollTo(_ id: String) -> ViewNode {
+		let node = viewNode
+		_ = consume self
+		return node.adding(attributes: [.behavior(ScrollTo(id: id))])
 	}
 
 	// MARK: - form
 
 	/// let a textarea grow with its content; `false` is a no-op.
-	public func autogrow(_ active: Bool = true) -> ViewNode {
+	public consuming func autogrow(_ active: Bool = true) -> ViewNode {
 		guard active else { return viewNode }
-		return viewNode.adding(attributes: [.behavior(Autogrow())])
+		let node = viewNode
+		_ = consume self
+		return node.adding(attributes: [.behavior(Autogrow())])
 	}
 
 	/// remember this control's unsubmitted value under `key`, starting from
@@ -115,40 +139,50 @@ extension View {
 	/// pair is the consequence. an empty seed is not a value: it would ship
 	/// `data-draft-value=""`, which is a different claim from "the server has
 	/// no text for this control", so it is omitted instead.
-	public func draft(id key: String, seed: String = "") -> ViewNode {
+	public consuming func draft(id key: String, seed: String = "") -> ViewNode {
 		var attributes: [ElementAttribute] = [.behavior(DraftIdentity(key: key))]
 		if !seed.isEmpty {
 			attributes.append(.behavior(DraftSeed(text: seed)))
 		}
-		return viewNode.adding(attributes: attributes)
+		let node = viewNode
+		_ = consume self
+		return node.adding(attributes: attributes)
 	}
 
 	/// declare this control's submit gesture; the default is `.plain`.
 	///
 	/// `.legacy` is the bare marker — the rule every existing page already
 	/// has — while `.plain` and `.meta` are opt-ins that must carry a value.
-	public func submitOnEnter(_ mode: SubmitOnEnterMode = .plain) -> ViewNode {
-		viewNode.adding(attributes: [.behavior(SubmitOnEnter(mode: mode))])
+	public consuming func submitOnEnter(_ mode: SubmitOnEnterMode = .plain) -> ViewNode {
+		let node = viewNode
+		_ = consume self
+		return node.adding(attributes: [.behavior(SubmitOnEnter(mode: mode))])
 	}
 
 	/// clear this control on a successful submit; `false` is a no-op.
 	///
 	/// a failed submit keeps the text: that is the one thing the reader cannot
 	/// retype from memory.
-	public func clearOnSubmit(_ active: Bool = true) -> ViewNode {
+	public consuming func clearOnSubmit(_ active: Bool = true) -> ViewNode {
 		guard active else { return viewNode }
-		return viewNode.adding(attributes: [.behavior(ClearOnSubmit())])
+		let node = viewNode
+		_ = consume self
+		return node.adding(attributes: [.behavior(ClearOnSubmit())])
 	}
 
 	/// clamp a number control to `min...max`, serialized as `min,max`.
-	public func numberClamp(min: Int, max: Int) -> ViewNode {
-		viewNode.adding(attributes: [.behavior(NumberClamp(min: min, max: max))])
+	public consuming func numberClamp(min: Int, max: Int) -> ViewNode {
+		let node = viewNode
+		_ = consume self
+		return node.adding(attributes: [.behavior(NumberClamp(min: min, max: max))])
 	}
 
 	/// keep the reader's state out of the restore pass; `false` is a no-op.
-	public func noRestore(_ active: Bool = true) -> ViewNode {
+	public consuming func noRestore(_ active: Bool = true) -> ViewNode {
 		guard active else { return viewNode }
-		return viewNode.adding(attributes: [.behavior(NoRestore())])
+		let node = viewNode
+		_ = consume self
+		return node.adding(attributes: [.behavior(NoRestore())])
 	}
 
 	// MARK: - upload
@@ -160,7 +194,7 @@ extension View {
 	/// `WebUIExtrasForm`'s dropzone has always emitted them — destination,
 	/// template when present, route — so the fluent door and the hand-built
 	/// component are byte-identical.
-	public func uploadZone(
+	public consuming func uploadZone(
 		into destination: UploadDestination,
 		to route: String,
 		nameTemplate: UploadNameTemplate? = nil
@@ -170,6 +204,8 @@ extension View {
 			attributes.append(.attribute(nameTemplate))
 		}
 		attributes.append(.data(name: "upload-to", value: route))
-		return viewNode.adding(attributes: attributes)
+		let node = viewNode
+		_ = consume self
+		return node.adding(attributes: attributes)
 	}
 }

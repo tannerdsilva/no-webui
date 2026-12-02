@@ -128,6 +128,24 @@ public struct HTMLBuffer {
 		storage.append(contentsOf: htmlEscape(text).utf8)
 	}
 
+	/// `htmlEscape`d text, appended without building the escaped `String` when
+	/// the text needs no escaping — the common case for an attribute value
+	/// (`padding`, `card__body`, `flex-start`).
+	///
+	/// the five characters `htmlEscape` rewrites are all ASCII, and their utf-8
+	/// bytes cannot appear inside a multi-byte scalar (every continuation byte
+	/// is >= 0x80), so a byte scan sees exactly what a scalar scan sees.
+	package mutating func appendEscapedFast(_ text: String) {
+		if text.utf8.allSatisfy({ byte in
+			byte != UInt8(ascii: "&") && byte != UInt8(ascii: "<") && byte != UInt8(ascii: ">")
+				&& byte != UInt8(ascii: "\"") && byte != UInt8(ascii: "'")
+		}) {
+			storage.append(contentsOf: text.utf8)
+		} else {
+			appendEscaped(text)
+		}
+	}
+
 	/// append bytes verbatim (already-encoded utf-8, or genuinely binary content).
 	public mutating func appendBytes(_ bytes: some Sequence<UInt8>) {
 		storage.append(contentsOf: bytes)
@@ -168,6 +186,49 @@ public struct HTMLBuffer {
 	/// element, and it leaves no frame behind: there is no content to close.
 	public mutating func voidElement(_ tag: String, _ attributes: String = "") {
 		writeOpenTag(tag, base: attributes, incoming: takePendingAttributes())
+	}
+
+	/// open an element whose single attribute is written straight into the tag.
+	///
+	/// the one-attribute fast path: the bytes are `serializeAttr`'s plain pair —
+	/// a space, the key, `="`, the escaped value, `"` — appended without
+	/// building an intermediate `String` or `[ParsedAttr]`.
+	///
+	/// returns `false`, writing nothing, when a contribution is already waiting:
+	/// that text has to merge with the element's own attributes, which is
+	/// `beginElement`/`endOpenTag`'s job.
+	package mutating func beginElementDirect(_ tag: String, _ attribute: DirectAttribute) -> Bool {
+		guard pending.isEmpty else { return false }
+		frames.append(Frame(tag: tag, base: "", startOffset: storage.count))
+		storage.append(UInt8(ascii: "<"))
+		storage.append(contentsOf: tag.utf8)
+		appendDirectAttribute(attribute)
+		storage.append(UInt8(ascii: ">"))
+		frames[frames.count - 1].openTagWritten = true
+		return true
+	}
+
+	/// `voidElement`'s one-attribute fast path — no frame to pop, no attribute
+	/// string, the same bytes.
+	package mutating func voidElementDirect(_ tag: String, _ attribute: DirectAttribute) -> Bool {
+		guard pending.isEmpty else { return false }
+		storage.append(UInt8(ascii: "<"))
+		storage.append(contentsOf: tag.utf8)
+		appendDirectAttribute(attribute)
+		storage.append(UInt8(ascii: ">"))
+		return true
+	}
+
+	/// `serializeAttr`'s plain pair as bytes: ` key="value"`, or ` key` for the
+	/// bare form. the value is escaped here, at this door.
+	private mutating func appendDirectAttribute(_ attribute: DirectAttribute) {
+		storage.append(UInt8(ascii: " "))
+		storage.append(contentsOf: attribute.key.utf8)
+		guard let value = attribute.value else { return }
+		storage.append(UInt8(ascii: "="))
+		storage.append(UInt8(ascii: "\""))
+		appendEscapedFast(value)
+		storage.append(UInt8(ascii: "\""))
 	}
 
 	/// the one place an opening tag is assembled, so a framed element and a

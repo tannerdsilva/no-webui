@@ -192,7 +192,9 @@ extension View {
 	/// the nearest `[data-island-action]` inside a mounted island region, hands
 	/// the frame to that region's artifact, and patches the region — no
 	/// websocket frame, no handler on the server.
-	public func islandAction(_ action: some DecodableAction) -> ViewNode {
-		viewNode.adding(attributes: [.data(name: "island-action", value: action.key.wireID)])
+	public consuming func islandAction(_ action: some DecodableAction) -> ViewNode {
+		let node = viewNode
+		_ = consume self
+		return node.adding(attributes: [.data(name: "island-action", value: action.key.wireID)])
 	}
 }

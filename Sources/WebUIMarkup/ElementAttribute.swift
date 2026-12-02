@@ -102,104 +102,144 @@ extension ElementAttribute {
 		return true
 	}
 
-	package func parsed() -> [ParsedAttr] {
+	/// this case's one plain entry, before escaping: `value` is `nil` for the
+	/// bare form.
+	///
+	/// `nil` means "not one plain pair, the render walk must merge": `.aria`
+	/// and `.wire` contribute a whole attribute string (several pairs), and
+	/// `.href`/`.src` contribute none at all when `sanitizeURL` rejects the
+	/// url. ``parsed()`` and ``directAttribute()`` both read this, so a key is
+	/// spelled once and the two paths cannot drift.
+	package func plainPair() -> (key: String, value: String?)? {
 		switch self {
 		case .id(let v):
-			return Self.pair("id", v)
+			return (key: "id", value: v)
 		case .`class`(let v):
-			return Self.pair("class", v.value)
+			return (key: "class", value: v.value)
 		case .style(let p, let v):
-			return Self.pair("style", "\(p.rawValue): \(v);")
+			return (key: "style", value: "\(p.rawValue): \(v);")
 		case .title(let v):
-			return Self.pair("title", v)
+			return (key: "title", value: v)
 		case .href(let v):
-			// a rejected url contributes NO attribute: an empty `href` would
-			// navigate to the current page, which is a different intent.
-			guard let safe = sanitizeURL(v) else { return [] }
-			return Self.pair("href", safe)
+			return sanitizeURL(v).map { (key: "href", value: $0) }
 		case .src(let v):
-			guard let safe = sanitizeURL(v) else { return [] }
-			return Self.pair("src", safe)
+			return sanitizeURL(v).map { (key: "src", value: $0) }
 		case .alt(let v):
-			return Self.pair("alt", v)
+			return (key: "alt", value: v)
 		case .type(let v):
-			return Self.pair("type", v)
+			return (key: "type", value: v)
 		case .name(let v):
-			return Self.pair("name", v)
+			return (key: "name", value: v)
 		case .value(let v):
-			return Self.pair("value", v)
+			return (key: "value", value: v)
 		case .placeholder(let v):
-			return Self.pair("placeholder", v)
+			return (key: "placeholder", value: v)
 		case .accept(let v):
-			return Self.pair("accept", v)
+			return (key: "accept", value: v)
 		case .rows(let v):
-			return Self.pair("rows", String(v))
+			return (key: "rows", value: String(v))
 		case .min(let v):
-			return Self.pair("min", v)
+			return (key: "min", value: v)
 		case .max(let v):
-			return Self.pair("max", v)
+			return (key: "max", value: v)
 		case .step(let v):
-			return Self.pair("step", v)
+			return (key: "step", value: v)
 		case .maxlength(let v):
-			return Self.pair("maxlength", String(v))
+			return (key: "maxlength", value: String(v))
 		case .inputmode(let v):
-			return Self.pair("inputmode", v)
+			return (key: "inputmode", value: v)
 		case .autocomplete(let v):
-			return Self.pair("autocomplete", v)
+			return (key: "autocomplete", value: v)
 		case .spellcheck(let v):
-			return Self.pair("spellcheck", v ? "true" : "false")
+			return (key: "spellcheck", value: v ? "true" : "false")
 		case .tabindex(let v):
-			return Self.pair("tabindex", String(v))
+			return (key: "tabindex", value: String(v))
 		case .draggable(let v):
-			return Self.pair("draggable", v ? "true" : "false")
+			return (key: "draggable", value: v ? "true" : "false")
 		case .role(let v):
-			return Self.pair("role", v.rawValue)
-		case .aria(let list):
-			// the aria surface already escapes its values; parsing the pair
-			// back keeps them verbatim instead of escaping twice.
-			return parseAttributeString(Aria.attributes(list))
+			return (key: "role", value: v.rawValue)
+		case .aria:
+			return nil
 		case .data(let name, let value):
 			let key = "data-\(name)"
 			precondition(Self.isValidAttributeName(key), "not an attribute name: \(key)")
-			return Self.pair(key, value)
+			return (key: key, value: value)
 		case .flag(let p):
-			return Self.bare(p.rawValue)
+			return (key: p.rawValue, value: nil)
 		case .`for`(let v):
-			return Self.pair("for", v)
+			return (key: "for", value: v)
 		case .colspan(let v):
-			return Self.pair("colspan", String(v))
+			return (key: "colspan", value: String(v))
 		case .rowspan(let v):
-			return Self.pair("rowspan", String(v))
+			return (key: "rowspan", value: String(v))
 		case .scope(let v):
-			return Self.pair("scope", v.rawValue)
+			return (key: "scope", value: v.rawValue)
 		case .rel(let v):
-			return Self.pair("rel", v)
+			return (key: "rel", value: v)
 		case .target(let v):
-			return Self.pair("target", v)
+			return (key: "target", value: v)
 		case .loading(let v):
-			return Self.pair("loading", v)
+			return (key: "loading", value: v)
 		case .lang(let v):
-			return Self.pair("lang", v)
+			return (key: "lang", value: v)
 		case .dir(let v):
-			return Self.pair("dir", v.rawValue)
-		case .wire(let w):
-			// the wire pair is the one spelling of the client-owned half; it
-			// is already escaped by `renderedAttributes`.
-			return parseAttributeString(w.attributeText)
+			return (key: "dir", value: v.rawValue)
+		case .wire:
+			return nil
 		case .custom(let name, let value):
 			precondition(Self.isValidAttributeName(name), "not an attribute name: \(name)")
 			// the name is escaped too: it is the one caller-supplied key in
 			// the vocabulary, and a valid name escapes to itself.
-			return Self.pair(htmlEscape(name), value)
+			return (key: htmlEscape(name), value: value)
 		case .behavior(let name, let value):
 			// the same door as `.custom`, for the same reason: the case is
 			// public, so the name is validated and escaped even though every
 			// factory passes a protocol constant. an empty value is the bare
 			// form — `data-dismiss` stays `hadValue == false`.
 			precondition(Self.isValidAttributeName(name), "not an attribute name: \(name)")
-			let key = htmlEscape(name)
-			return value.isEmpty ? Self.bare(key) : Self.pair(key, value)
+			return (key: htmlEscape(name), value: value.isEmpty ? nil : value)
 		}
+	}
+
+	package func parsed() -> [ParsedAttr] {
+		switch self {
+		case .aria(let list):
+			// the aria surface already escapes its values; parsing the pair
+			// back keeps them verbatim instead of escaping twice.
+			return parseAttributeString(Aria.attributes(list))
+		case .wire(let w):
+			// the wire pair is the one spelling of the client-owned half; it
+			// is already escaped by `renderedAttributes`.
+			return parseAttributeString(w.attributeText)
+		default:
+			// a rejected url contributes NO attribute: an empty `href` would
+			// navigate to the current page, which is a different intent.
+			guard let pair = plainPair() else { return [] }
+			guard let value = pair.value else { return Self.bare(pair.key) }
+			return Self.pair(pair.key, value)
+		}
+	}
+
+	/// this case as the one attribute the buffer can append itself.
+	///
+	/// `nil` for every case ``plainPair()`` refuses, so `.aria`, `.wire` and a
+	/// rejected `.href`/`.src` take the merge path and get its bytes.
+	package func directAttribute() -> DirectAttribute? {
+		guard let pair = plainPair() else { return nil }
+		return DirectAttribute(key: pair.key, value: pair.value)
+	}
+
+	/// write this case's one attribute straight into the buffer's open tag.
+	///
+	/// returns `false`, writing nothing, when this case is not one plain pair
+	/// (see ``plainPair()``) or when a contribution is already waiting to merge
+	/// into the tag. the caller then takes the merge path, which spells the same
+	/// bytes through ``parsed()`` and `serializeAttr` — the pair's value is
+	/// escaped at whichever door writes it, so neither can double-escape.
+	package func writeSingleDirect(tag: String, isVoid: Bool, into buffer: inout HTMLBuffer) -> Bool {
+		guard let attribute = directAttribute() else { return false }
+		if isVoid { return buffer.voidElementDirect(tag, attribute) }
+		return buffer.beginElementDirect(tag, attribute)
 	}
 
 	/// one quoted pair, escaped at this door.
@@ -252,17 +292,20 @@ extension View {
 	/// names an id shadows a batch `.id`; the stable identity stays the root's,
 	/// never the shadowed entry. an unidentified root takes the batch's first
 	/// id as both its emitted id and its stable identity.
-	public func attributes(_ bag: [ElementAttribute]) -> ViewNode {
-		guard !bag.isEmpty else { return viewNode }
+	public consuming func attributes(_ bag: [ElementAttribute]) -> ViewNode {
+		let node = viewNode
+		guard !bag.isEmpty else { return node }
 		// the first id wins in both `mergeAttributes` and `adding`: a root that
 		// already names one shadows a batch `.id`, and an unidentified root
 		// takes the batch's first. the settled `stableID` therefore already
 		// names the id the markup ships; this read restates the rule through
 		// `rootAttributeID` and is a no-op for every node built since
 		// `ViewNode.element` adopted its own bag.
-		let inherited = viewNode.stableID ?? viewNode.rootAttributeID
-		let settled = viewNode.adding(attributes: bag)
-		guard !viewNode.isEmpty, let effective = inherited ?? bag.firstID else { return settled }
+		let inherited = node.stableID ?? node.rootAttributeID
+		let wasEmpty = node.isEmpty
+		_ = consume self
+		let settled = node.adding(attributes: bag)
+		guard !wasEmpty, let effective = inherited ?? bag.firstID else { return settled }
 		var identified = settled
 		identified.stableID = effective
 		return identified

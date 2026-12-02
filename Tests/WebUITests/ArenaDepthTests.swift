@@ -78,6 +78,139 @@ struct ArenaDepthTests {
 		#expect(render(b).contains("b-only"))
 	}
 
+	// the in-place fast path settles a modifier chain into the chunk the
+	// previous modifier built. that is only safe while the chunk is uniquely
+	// referenced, so a named binding — which copies on the call — must keep
+	// rendering exactly the bytes it rendered before the modifier existed.
+	// three branches off one base are the pin: if the settle mutated a shared
+	// chunk, the earlier branches would start reporting a later one's class.
+	@Test("two bindings derived from one node render their own bytes, never each other's")
+	func consumingSettleStaysCopyOnWrite() {
+		let base = Div { Text("hi") }.id("a")
+		let first = base.class("one")
+		let second = base.class("two")
+
+		#expect(render(base) == "<div id=\"a\">hi</div>")
+		#expect(render(first) == "<div id=\"a\" class=\"one\">hi</div>")
+		#expect(render(second) == "<div id=\"a\" class=\"two\">hi</div>")
+		#expect(!render(base).contains("one"))
+		#expect(!render(base).contains("two"))
+		#expect(!render(first).contains("two"))
+		#expect(!render(second).contains("one"))
+	}
+
+	// MARK: single-attribute emission
+
+	// every case below yields exactly one plain pair, and the render walk writes
+	// it through the buffer's direct door instead of building an attribute
+	// `String`. the parity expectation is against the merge path that produced
+	// the bytes before the fast path existed — `parsed()` → `mergeAttributes` →
+	// `serializeAttr` — so a divergence in the direct spelling fails here rather
+	// than in a page nobody diffs.
+	//
+	// the special characters are the point of the second pass: `&`, `<`, `>` and
+	// both quotes must be escaped by the door that writes them, exactly once.
+	@Test("every single-pair attribute writes the bytes the merge path writes")
+	func singleAttributeParity() {
+		for attribute in Self.singlePairAttributes {
+			let direct = Element(.div, [attribute]).markup.html
+			#expect(direct == Self.mergePathOpenTag("div", [attribute]) + "</div>", "div \(attribute)")
+
+			let directVoid = VoidElement(.img, [attribute]).markup.html
+			#expect(directVoid == Self.mergePathOpenTag("img", [attribute]), "img \(attribute)")
+		}
+	}
+
+	// the cases the direct door must refuse: a case that contributes several
+	// pairs, and a url `sanitizeURL` rejects (which contributes none at all).
+	// refusing is not a fallback in name only — the bytes have to be the merge
+	// path's, and a rejected url has to write no attribute whatsoever.
+	@Test("multi-pair and rejected attributes decline the direct door and keep the merge bytes")
+	func directDoorDeclinesWhatItCannotSpellOnce() {
+		let refused: [ElementAttribute] = [
+			.aria([.label("close")]),
+			.aria([.label("close"), .hidden(.yes)]),
+			.wire(Wire(ComponentID("c7"), on: .click)),
+			.href("javascript:alert(1)"),
+			.href(" vbscript:msgbox(1)"),
+			.src("data:text/html,<script>"),
+		]
+		for attribute in refused {
+			#expect(attribute.directAttribute() == nil, "\(attribute)")
+
+			var buffer = HTMLBuffer()
+			let wrote = attribute.writeSingleDirect(tag: "div", isVoid: false, into: &buffer)
+			#expect(wrote == false, "\(attribute)")
+
+			let direct = Element(.div, [attribute]).markup.html
+			#expect(direct == Self.mergePathOpenTag("div", [attribute]) + "</div>", "\(attribute)")
+		}
+
+		// a rejected url is not an empty attribute: it is absent
+		#expect(Element(.div, [.href("javascript:alert(1)")]).markup.html == "<div></div>")
+	}
+
+	/// the cases whose `parsed()` is exactly one plain (` key="value"` or
+	/// ` key`) entry — every `ElementAttribute` case except `.aria` and `.wire`.
+	private static let singlePairAttributes: [ElementAttribute] = [
+		.id("a-b"),
+		.id("a&b<c>d\"e'f"),
+		.class(ClassName("card card--wide")),
+		.class(ClassName("a&b<c>d\"e'f")),
+		.style(.padding, "4px"),
+		.style(.padding, "a&b<c>d\"e'f"),
+		.title("t&<>\"'"),
+		.href("/docs?a=1&b=2"),
+		.href("/docs?a=1&b=<2>\"'"),
+		.src("/img/logo.png"),
+		.alt("a&<>\"'"),
+		.type("text"),
+		.name("q&<>\"'"),
+		.value("v&<>\"'"),
+		.placeholder("p&<>\"'"),
+		.accept("image/*"),
+		.rows(3),
+		.min("0"),
+		.max("9"),
+		.step("1"),
+		.maxlength(12),
+		.inputmode("numeric"),
+		.autocomplete("off"),
+		.spellcheck(true),
+		.spellcheck(false),
+		.tabindex(-1),
+		.draggable(false),
+		.role(.button),
+		.data(name: "k-1", value: "v&<>\"'"),
+		.flag(.disabled),
+		.flag(.novalidate),
+		.`for`("field&<>\"'"),
+		.colspan(2),
+		.rowspan(3),
+		.scope(.col),
+		.rel("noopener"),
+		.target("_blank"),
+		.loading("lazy"),
+		.lang("en-GB"),
+		.dir(.rtl),
+		.custom(name: "x-foo", value: "a&<>\"'"),
+		.custom(name: "x-empty", value: ""),
+		.behavior(name: "data-dismiss", value: ""),
+		.behavior(name: "data-open", value: "a&<>\"'"),
+	]
+
+	/// the opening tag through the merge path: `parsed()` → `mergeAttributes` →
+	/// `serializeAttr`, which is what every element wrote before the direct door
+	/// existed. `wireControls` contributes nothing here — a control-free bag is
+	/// what the fast path requires.
+	private static func mergePathOpenTag(_ tag: String, _ bag: [ElementAttribute]) -> String {
+		var out = "<" + tag
+		for attribute in mergeAttributes(base: bag.flatMap { $0.parsed() }, incoming: []) {
+			out += serializeAttr(attribute)
+		}
+		return out + ">"
+	}
+
 	// MARK: lock discipline
 
 	@Test("a rawRender closure may render its own node once: the chunk lock is released first")

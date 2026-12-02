@@ -250,13 +250,17 @@ public enum Aria: Sendable, Equatable, Hashable {
 
 public extension View {
 	/// expose this element with the given role: ` role="..."`.
-	func role(_ role: AriaRole) -> ViewNode {
-		viewNode.adding(attributes: [.role(role)])
+	consuming func role(_ role: AriaRole) -> ViewNode {
+		let node = viewNode
+		_ = consume self
+		return node.adding(attributes: [.role(role)])
 	}
 
 	/// one typed aria attribute.
-	func aria(_ attribute: Aria) -> ViewNode {
-		viewNode.adding(attributes: [.aria([attribute])])
+	consuming func aria(_ attribute: Aria) -> ViewNode {
+		let node = viewNode
+		_ = consume self
+		return node.adding(attributes: [.aria([attribute])])
 	}
 
 	/// `aria-label`, the most common attribute, spelled as its own modifier.
@@ -289,7 +293,9 @@ public extension View {
 
 	/// make this element keyboard-focusable (`tabindex="0"`); passing `false`
 	/// makes it explicitly unfocusable (`tabindex="-1"`).
-	func focusable(_ on: Bool = true) -> ViewNode {
-		viewNode.adding(attributes: [.tabindex(on ? 0 : -1)])
+	consuming func focusable(_ on: Bool = true) -> ViewNode {
+		let node = viewNode
+		_ = consume self
+		return node.adding(attributes: [.tabindex(on ? 0 : -1)])
 	}
 }

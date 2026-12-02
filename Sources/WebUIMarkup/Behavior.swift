@@ -106,7 +106,9 @@ extension View {
 	/// the way the buffer's contribution path did. the bytes do not move: an
 	/// empty value is the bare attribute (`data-dismiss`), a non-empty value is
 	/// quoted and escaped once by `parsed()`.
-	public func behavior<B: Behavior>(_ behavior: B) -> ViewNode {
-		viewNode.adding(attributes: [.behavior(behavior)])
+	public consuming func behavior<B: Behavior>(_ behavior: B) -> ViewNode {
+		let node = viewNode
+		_ = consume self
+		return node.adding(attributes: [.behavior(behavior)])
 	}
 }

@@ -170,6 +170,29 @@ package func parseOpeningTag(_ tag: String) -> (name: String, attrs: [ParsedAttr
 	return (name, attrs)
 }
 
+/// One attribute's plain spelling, before escaping: the key and the value
+/// `serializeAttr` writes as ` key="value"`, with `nil` for the bare form.
+///
+/// Every pair the typed vocabulary's `parsed()` builds takes `serializeAttr`'s
+/// plain branch — `htmlEscape` has already cleared the value of quotes, so the
+/// quote-selection branches cannot be reached. This shape is what lets the
+/// render walk hand one attribute to `HTMLBuffer` and have the bytes appended
+/// directly: the same five pieces, one `String` (`[ParsedAttr]`) fewer.
+/// ``ElementAttribute/directAttribute()`` is the only producer, and the parity
+/// test pins it against `serializeAttr` case by case.
+package struct DirectAttribute: Sendable {
+	/// the attribute name; a name that passed the vocabulary's grammar
+	/// escapes to itself, so it is written verbatim.
+	let key: String
+	/// the value BEFORE `htmlEscape`; `nil` is the bare form (`disabled`).
+	let value: String?
+
+	package init(key: String, value: String?) {
+		self.key = key
+		self.value = value
+	}
+}
+
 /// Serializes one attribute. Quote choice never re-escapes: a value that
 /// already carries a literal `"` (possible only when the source used single
 /// quotes) either keeps single quotes or is `&quot;`-escaped into double
@@ -280,6 +303,15 @@ package func appendClassList(existing: String, incoming: String) -> String {
 ///   the newer intent;
 /// - a key that does not exist yet is appended.
 package func mergeAttributes(base: [ParsedAttr], incoming: [ParsedAttr]) -> [ParsedAttr] {
+	// a small bag matches by linear scan: the merge runs once per element, and
+	// a `[String: Int]` index costs a heap allocation (and a rebuild after
+	// compaction) to answer a question eight string comparisons answer. the
+	// rules and the order are the same — `mergeSmallBag` is this function with
+	// the index replaced by a scan.
+	if base.count <= smallAttributeBagLimit, incoming.count <= smallAttributeBagLimit {
+		return mergeSmallBag(base: base, incoming: incoming)
+	}
+
 	var merged = base
 	var firstIndex: [String: Int] = [:]
 	for (idx, a) in base.enumerated() where firstIndex[a.keyLower] == nil {
@@ -328,6 +360,69 @@ package func mergeAttributes(base: [ParsedAttr], incoming: [ParsedAttr]) -> [Par
 		} else {
 			firstIndex[inc.keyLower] = merged.count
 			merged.append(inc)
+		}
+	}
+	return merged
+}
+
+/// the largest bag `mergeAttributes` merges by linear scan.
+///
+/// eight is measured, not guessed: the attribute bags this framework builds are
+/// one `style`/`class`/`id` entry per layer, and a showcase element carries a
+/// handful at most. a scan of eight keys is cheaper than the dictionary's first
+/// insert, and a bag that large still costs only 64 comparisons.
+private let smallAttributeBagLimit = 8
+
+/// `mergeAttributes` for small bags: the same rules in the same order, with the
+/// `[String: Int]` key index replaced by a scan over at most sixteen entries.
+///
+/// a duplicate folds into its first sibling and then leaves the array, which is
+/// what the tombstone-and-filter dance does in the large path — same positions,
+/// same order, no allocation.
+private func mergeSmallBag(base: [ParsedAttr], incoming: [ParsedAttr]) -> [ParsedAttr] {
+	var merged = base
+
+	// fold pre-existing duplicate occurrences into their first sibling
+	var cursor = 1
+	while cursor < merged.count {
+		let attribute = merged[cursor]
+		var first = 0
+		while first < cursor, merged[first].keyLower != attribute.keyLower { first += 1 }
+		guard first < cursor else {
+			cursor += 1
+			continue
+		}
+		if attribute.hadValue, !attribute.value.isEmpty, attribute.keyLower == "style" {
+			merged[first].value = appendStyleDeclaration(existing: merged[first].value, declaration: attribute.value)
+		} else if attribute.hadValue, !attribute.value.isEmpty, attribute.keyLower == "class" {
+			merged[first].value = appendClassList(existing: merged[first].value, incoming: attribute.value)
+		}
+		// any other duplicate is dropped: the browser keeps the first value, so
+		// shipping the rest would be a dead attribute
+		merged.remove(at: cursor)
+	}
+
+	// apply incoming attributes: merge into an existing first-occurrence or append
+	for attribute in incoming {
+		var first = 0
+		while first < merged.count, merged[first].keyLower != attribute.keyLower { first += 1 }
+		guard first < merged.count else {
+			merged.append(attribute)
+			continue
+		}
+		if attribute.hadValue, !attribute.value.isEmpty {
+			if attribute.keyLower == "style" {
+				merged[first].value = appendStyleDeclaration(existing: merged[first].value, declaration: attribute.value)
+			} else if attribute.keyLower == "class" {
+				// class merges: a component's own classes survive a caller's added ones
+				merged[first].value = appendClassList(existing: merged[first].value, incoming: attribute.value)
+			} else {
+				merged[first] = attribute // the newer value replaces the older
+			}
+		} else if attribute.keyLower == "style" {
+			// empty incoming style: leave the existing value untouched
+		} else {
+			merged[first] = attribute // explicit empty / boolean intent
 		}
 	}
 	return merged

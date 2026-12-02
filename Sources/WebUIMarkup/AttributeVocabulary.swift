@@ -59,9 +59,11 @@ extension View {
 	/// with the two things a real form needs: more than one attribute on one
 	/// element (`aria-invalid` travels with `aria-describedby`), and the
 	/// condition under which both appear.
-	public func aria(_ attributes: [Aria], when condition: Bool = true) -> ViewNode {
+	public consuming func aria(_ attributes: [Aria], when condition: Bool = true) -> ViewNode {
 		guard condition, !attributes.isEmpty else { return viewNode }
-		return viewNode.adding(attributes: [.aria(attributes)])
+		let node = viewNode
+		_ = consume self
+		return node.adding(attributes: [.aria(attributes)])
 	}
 }
 
@@ -74,10 +76,12 @@ extension View {
 	/// contract between markup and whatever reads it (the engine, an app's
 	/// client script), and 32 hand-written spellings is how one of them ends up
 	/// on the wrong element.
-	public func data(_ name: String, _ value: String, when condition: Bool = true) -> ViewNode {
+	public consuming func data(_ name: String, _ value: String, when condition: Bool = true) -> ViewNode {
 		let clean = name.hasPrefix("data-") ? String(name.dropFirst(5)) : name
 		guard condition else { return viewNode }
-		return viewNode.adding(attributes: [.data(name: clean, value: value)])
+		let node = viewNode
+		_ = consume self
+		return node.adding(attributes: [.data(name: clean, value: value)])
 	}
 }
 
@@ -98,18 +102,22 @@ extension View {
 	/// inferred as the element type of an `@ElementBuilder` loop body, so `some View`
 	/// here blocks `for` loops that apply a tooltip. the sibling `.id`/`.class`
 	/// return the same `ViewNode`.
-	public func title(_ text: String, when condition: Bool = true) -> ViewNode {
+	public consuming func title(_ text: String, when condition: Bool = true) -> ViewNode {
 		guard condition else { return viewNode }
-		return viewNode.adding(attributes: [.title(text)])
+		let node = viewNode
+		_ = consume self
+		return node.adding(attributes: [.title(text)])
 	}
 
 	/// a `value` attribute, optionally only when a condition holds.
 	///
 	/// the form-control payload a change wire reads back. `WebUIToggle` carries
 	/// its own; this is for the raw `<input>`/`<button>`/`<option>` spellings.
-	public func value(_ text: String, when condition: Bool = true) -> ViewNode {
+	public consuming func value(_ text: String, when condition: Bool = true) -> ViewNode {
 		guard condition else { return viewNode }
-		return viewNode.adding(attributes: [.value(text)])
+		let node = viewNode
+		_ = consume self
+		return node.adding(attributes: [.value(text)])
 	}
 }
 
@@ -143,9 +151,11 @@ public enum PresenceAttribute: String, Sendable, CaseIterable {
 extension View {
 	/// a presence-only attribute, emitted bare when `condition` holds and not
 	/// at all when it does not.
-	public func flag(_ attribute: PresenceAttribute, when condition: Bool = true) -> ViewNode {
+	public consuming func flag(_ attribute: PresenceAttribute, when condition: Bool = true) -> ViewNode {
 		guard condition else { return viewNode }
-		return viewNode.adding(attributes: [.flag(attribute)])
+		let node = viewNode
+		_ = consume self
+		return node.adding(attributes: [.flag(attribute)])
 	}
 
 	// MARK: - boolean shorthands
@@ -210,8 +220,10 @@ extension Wire {
 extension View {
 	/// address this element from the client: `data-component-id` +
 	/// `data-event`.
-	public func wire(_ wire: Wire) -> ViewNode {
-		viewNode.adding(attributes: [.wire(wire)])
+	public consuming func wire(_ wire: Wire) -> ViewNode {
+		let node = viewNode
+		_ = consume self
+		return node.adding(attributes: [.wire(wire)])
 	}
 
 	/// the common case: a click, addressed by component id.
@@ -236,8 +248,10 @@ extension View {
 	/// or the container would never see the click. one attribute, one
 	/// `data-event` on the container — the child says what it means, the
 	/// container says where it goes.
-	public func action(_ action: some DecodableAction) -> ViewNode {
-		viewNode.adding(attributes: [.data(name: "action", value: action.key.wireID)])
+	public consuming func action(_ action: some DecodableAction) -> ViewNode {
+		let node = viewNode
+		_ = consume self
+		return node.adding(attributes: [.data(name: "action", value: action.key.wireID)])
 	}
 }
 
@@ -246,9 +260,11 @@ extension View where Self: Identified {
 	///
 	/// `Identified.stableID` exists so a view can name itself once; asking the
 	/// same view for its component id at every wire site is how the two drift.
-	public func wire(on event: HTMLEvent = .click) -> ViewNode {
+	public consuming func wire(on event: HTMLEvent = .click) -> ViewNode {
 		guard let id = stableID else { return viewNode }
-		return viewNode.adding(attributes: [.wire(Wire(ComponentID(id), on: event))])
+		let node = viewNode
+		_ = consume self
+		return node.adding(attributes: [.wire(Wire(ComponentID(id), on: event))])
 	}
 }
 
@@ -260,9 +276,11 @@ extension View {
 	/// the engine already reads `data-webui-key`; emitting it from the same
 	/// place that reads it is what stops a keyed list from silently losing its
 	/// identity (and with it, focus) on the next render.
-	public func webuiKey(_ key: String, when condition: Bool = true) -> ViewNode {
+	public consuming func webuiKey(_ key: String, when condition: Bool = true) -> ViewNode {
 		guard condition else { return viewNode }
-		return viewNode.adding(attributes: [.data(name: "webui-key", value: key)])
+		let node = viewNode
+		_ = consume self
+		return node.adding(attributes: [.data(name: "webui-key", value: key)])
 	}
 }
 
@@ -313,8 +331,10 @@ extension View {
 	/// the sheet cannot know (a depth, a colour the user picked), while every
 	/// layout decision stays in the stylesheet. chained calls fold into ONE
 	/// `style` attribute with the declarations in order.
-	public func cssVar(_ variable: CSSVariable, _ value: CSSValue, when condition: Bool = true) -> ViewNode {
-		viewNode.adding(attributes: [.style(.custom(variable.name), condition ? value.text : "")])
+	public consuming func cssVar(_ variable: CSSVariable, _ value: CSSValue, when condition: Bool = true) -> ViewNode {
+		let node = viewNode
+		_ = consume self
+		return node.adding(attributes: [.style(.custom(variable.name), condition ? value.text : "")])
 	}
 }
 
