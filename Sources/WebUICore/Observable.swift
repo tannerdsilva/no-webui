@@ -2,6 +2,7 @@ import Logging
 import Synchronization
 
 // MARK: - ObservableEvent
+/// one thing a render session reports to its observers — a view rendered, an event received, a frame sent, a socket transition.
 public enum ObservableEvent: Sendable, Codable {
     case viewRendered(viewType: String, durationNanoseconds: UInt64)
     // the event payload is the same `HTMLEvent` the router dispatched — an
@@ -19,6 +20,7 @@ public enum ObservableEvent: Sendable, Codable {
 }
 
 // MARK: - Observable
+/// the shape a logger, metric sink or tracer conforms to: it receives one event per emission from a router or a document.
 public protocol Observable: AnyObject, Sendable {
     func observe(_ event: ObservableEvent)
 }

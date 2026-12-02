@@ -293,7 +293,7 @@ public final class SessionPages: Sendable {
 		// a reaped store whose session still routes is a leak: the handlers
 		// that pass registered hold the store's binding. drop both.
 		for evicted in resolution.evicted {
-			live.withLock { $0.removeValue(forKey: evicted) }
+			_ = live.withLock { $0.removeValue(forKey: evicted) }
 			await routers.drop(session: evicted)
 		}
 		guard let store = resolution.store else { throw SessionPageError.stateTypeConflict }
@@ -317,7 +317,7 @@ public final class SessionPages: Sendable {
 	) async throws -> Store<State> {
 		let resolution = stores.resolve(for: session, initial: initial)
 		for evicted in resolution.evicted {
-			live.withLock { $0.removeValue(forKey: evicted) }
+			_ = live.withLock { $0.removeValue(forKey: evicted) }
 			await routers.drop(session: evicted)
 		}
 		guard let store = resolution.store else { throw SessionPageError.stateTypeConflict }
@@ -328,7 +328,7 @@ public final class SessionPages: Sendable {
 	/// store is dropped by the registry, and the baseline that outlived it must
 	/// go with it.
 	func forget(_ session: SessionKey) {
-		live.withLock { $0.removeValue(forKey: session) }
+		_ = live.withLock { $0.removeValue(forKey: session) }
 	}
 
 	// MARK: the loop registry

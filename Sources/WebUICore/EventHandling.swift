@@ -2,9 +2,11 @@ import Logging
 import Synchronization
 
 // MARK: - EventHandler
+/// the shape of every registered handler: it receives the typed event and answers the fragments this session should render.
 public typealias EventHandler = @Sendable (EventData) async -> [FragmentUpdate]
 
 // MARK: - EventRouter
+/// the routing table a server holds: per render session it keeps the minted component ids and their handlers, and resolves an inbound event to the closure that answers it.
 public final class EventRouter: Sendable {
     public let maxHandlers: Int
     /// the most render sessions the router holds before evicting the
@@ -1031,6 +1033,7 @@ public final class EventRouter: Sendable {
 }
 
 // MARK: - RenderContext
+/// the environment one render pass runs under — the router it registers into, the session whose ids it mints, the boundary it sits inside, and the locale its components read.
 public struct RenderContext: Sendable {
     public var router: EventRouter
     /// the render session this pass mints ids and registers handlers in. a host

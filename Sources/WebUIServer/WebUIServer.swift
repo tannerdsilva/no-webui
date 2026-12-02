@@ -2294,7 +2294,7 @@ private func respondStream(
 		}
 	}
 	channel.closeFuture.whenComplete { _ in iteration.cancel() }
-	try await withTaskCancellationHandler {
+	await withTaskCancellationHandler {
 		await iteration.value
 	} onCancel: {
 		iteration.cancel()

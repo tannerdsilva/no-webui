@@ -40,6 +40,7 @@ public struct UploadedFile: Sendable, Equatable {
 	}
 }
 
+/// the headless drop zone and picker: a `div` the caller fills plus the hidden file input the engine's picker drives.
 public struct UploadZone: ArenaBackedView {
 	private let id: String?
 	private let `class`: ClassName?

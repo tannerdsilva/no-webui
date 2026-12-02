@@ -1,5 +1,6 @@
 // MARK: - RuntimeConfig
 
+/// the per-page client settings a document embeds — socket endpoints and timings, debounce windows, the render token — serialized into the `webui-config` meta.
 public struct RuntimeConfig: Sendable, Encodable {
 	public var wsUrl: String?
 	public var wsReconnect: Bool?

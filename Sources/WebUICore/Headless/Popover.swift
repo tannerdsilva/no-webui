@@ -22,6 +22,7 @@
 // as a dismiss surface, close on any click inside it, and answer an ancestor
 // layer's dismiss instead of its own.
 
+/// the layer a popover opens into — no trigger, no scrim, no positioning; open state is the `data-open` serial.
 public struct Popover: ArenaBackedView {
 	private let id: String?
 	private let `class`: ClassName?

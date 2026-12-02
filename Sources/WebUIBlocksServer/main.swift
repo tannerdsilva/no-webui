@@ -7,10 +7,12 @@ import WebUIServer
 // MARK: - Standalone blocks server
 //
 // one block per process: `--block <name>` (default `index`, which lists every
-// block). the framework's server takes a single render closure with no request
-// argument, so multi-route dispatch would mean changing a pinned public API;
-// serving one block at "/" keeps every block genuinely standalone, which is the
-// property the p6 exit gate asks for, and the index links them all.
+// block). the page is a `Router` — one `Route.page` for "/" and one for the
+// historic "/index.html" alias — handed to the server beside the `EventRouter`
+// the process's handlers register on, so the page and its events share one
+// socket. serving one block per process keeps every block genuinely
+// standalone, which is the property the p6 exit gate asks for, and the index
+// links them all.
 
 /// `--flag <int>` with a default (the same parser shape as the showcase server).
 func intFlag(named name: String, default fallback: Int) -> Int {

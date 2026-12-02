@@ -9,6 +9,7 @@
 /// a view whose content is emitted verbatim, with no escaping.
 import WebUISharedCore
 
+/// a view that emits its payload verbatim, bypassing escaping — the leaf's one trust door.
 public struct Raw: View {
     /// the trusted payload.
     public let markup: UnsafeMarkup

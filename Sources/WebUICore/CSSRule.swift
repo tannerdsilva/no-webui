@@ -1,4 +1,5 @@
 // MARK: - CSSDeclaration
+/// one `property: value` pair of a css rule — the unit the stylesheet builders assemble.
 public struct CSSDeclaration: Sendable, Equatable, Codable {
     public let property: String
     public let value: String
@@ -9,6 +10,7 @@ public struct CSSDeclaration: Sendable, Equatable, Codable {
 }
 
 // MARK: - CSSRule
+/// one selector and its declarations: a single css block the framework can render.
 public struct CSSRule: Sendable, Equatable, Codable {
     public let selector: String
     public let declarations: [CSSDeclaration]
@@ -19,6 +21,7 @@ public struct CSSRule: Sendable, Equatable, Codable {
 }
 
 // MARK: - CSSStylesheet
+/// an ordered list of css rules rendered as a stylesheet; it is not a view, so it frames no element.
 public struct CSSStylesheet: Sendable, BufferRendering {
     public let rules: [CSSRule]
     public init(_ rules: [CSSRule]) {
@@ -33,6 +36,7 @@ public struct CSSStylesheet: Sendable, BufferRendering {
 }
 
 // MARK: - CSSMediaQuery
+/// a stylesheet whose rules apply only while a media condition holds.
 public struct CSSMediaQuery: Sendable, BufferRendering {
     public let condition: String
     public let rules: [CSSRule]
@@ -55,6 +59,7 @@ public struct CSSMediaQuery: Sendable, BufferRendering {
 }
 
 // MARK: - CSSKeyframes
+/// a named `@keyframes` animation, the block a transition or a spinner refers to by name.
 public struct CSSKeyframes: Sendable, BufferRendering {
     public let name: String
     public let keyframes: [(String, [CSSDeclaration])]
@@ -76,6 +81,7 @@ public struct CSSKeyframes: Sendable, BufferRendering {
 }
 
 // MARK: - CSSFontFace
+/// a `@font-face` block declaring one typeface and where its bytes come from.
 public struct CSSFontFace: Sendable, BufferRendering {
     public let declarations: [CSSDeclaration]
 
@@ -93,6 +99,7 @@ public struct CSSFontFace: Sendable, BufferRendering {
 }
 
 // MARK: - Layout Styles
+/// the css rules the layout primitives rely on (`.vstack`, `.hstack`, `.grid`, …), collected so a host can ship them without the design-system sheet.
 public enum LayoutStyles {
     public static let all: [CSSRule] = [
         vstack, hstack, zstack, zstackOverlap, spacer, scrollview, grid,

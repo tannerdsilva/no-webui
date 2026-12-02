@@ -22,10 +22,12 @@
 /// a table cell's scope, as a closed vocabulary.
 import WebUISharedCore
 
+/// a table cell's scope: the column, row, column group or row group its header governs.
 public enum TableScope: String, Sendable, Hashable {
 	case col, row, colgroup, rowgroup
 }
 
+/// one attribute of an element, typed — the closed vocabulary the framework emits in place of raw strings.
 public enum ElementAttribute: Sendable, Hashable {
 	case id(String)
 	case `class`(ClassName)

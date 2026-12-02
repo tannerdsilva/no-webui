@@ -20,6 +20,7 @@
 // OPEN layer carries, for the same reason `Popover` conditions it: a closed
 // root is not a dismiss surface.
 
+/// the headless menu root: the `menu` role, the dismiss contract, and by default the roving tab stop that keeps items from becoming tab stops.
 public struct Menu: ArenaBackedView {
 	private let id: String?
 	private let `class`: ClassName?

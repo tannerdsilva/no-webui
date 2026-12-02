@@ -13,6 +13,7 @@
 /// family has one emitter and a new case cannot drift the served bytes.
 import WebUISharedCore
 
+/// a css length as a typed value, so a width is a number and a unit rather than a string a call site can mistype.
 public enum CSSLength: Sendable, Hashable {
 	/// `0` — the one length that needs no unit.
 	case zero

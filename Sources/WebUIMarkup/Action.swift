@@ -15,6 +15,7 @@
 /// first character decides its kind with no extra flag on the wire.
 import WebUISharedCore
 
+/// one slot of an action identity on the wire, written literally when it is url-safe and escaped otherwise.
 public struct ActionPart: Sendable, Hashable, CustomStringConvertible {
 	/// the sentinel an empty value writes. `.` is outside the literal alphabet
 	/// and outside the escaped one, so it reads back as `""` and cannot collide.

@@ -1,4 +1,5 @@
 // MARK: - Track Kind
+/// the kind of a media `<track>`: subtitles, captions, descriptions, chapters or metadata.
 public enum TrackKind: String, Sendable {
 	case subtitles = "subtitles"
 	case captions = "captions"
@@ -8,6 +9,7 @@ public enum TrackKind: String, Sendable {
 }
 
 // MARK: - Loading Strategy
+/// when a browser fetches a media resource or frame — up front, or as the reader approaches it.
 public enum LoadingStrategy: String, Sendable {
 	case eager = "eager"
 	case lazy = "lazy"

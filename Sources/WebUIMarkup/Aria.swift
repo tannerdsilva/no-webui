@@ -13,6 +13,7 @@
 /// spelled by case, so `role="cReAtIv3"` is unrepresentable in framework code.
 import WebUISharedCore
 
+/// one aria role the framework emits, spelled by case so a miscased role cannot reach the markup.
 public enum AriaRole: String, Sendable, CaseIterable {
 	case alert
 	case banner
@@ -79,21 +80,25 @@ public enum AriaExpanded: String, Sendable, CaseIterable {
 	case no = "false"
 }
 
+/// `aria-selected`: whether the element is the chosen one within its set.
 public enum AriaSelected: String, Sendable, CaseIterable {
 	case yes = "true"
 	case no = "false"
 }
 
+/// `aria-modal`: whether a dialog makes the rest of the page inert while it is open.
 public enum AriaModal: String, Sendable, CaseIterable {
 	case yes = "true"
 	case no = "false"
 }
 
+/// `aria-hidden`: whether assistive technology should ignore the element.
 public enum AriaHidden: String, Sendable, CaseIterable {
 	case yes = "true"
 	case no = "false"
 }
 
+/// `aria-busy`: whether a live region is still settling and its updates should wait.
 public enum AriaBusy: String, Sendable, CaseIterable {
 	case yes = "true"
 	case no = "false"

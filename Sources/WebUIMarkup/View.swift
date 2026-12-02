@@ -5,6 +5,7 @@
 /// and a caller that wants the finished markup asks for ``BufferRendering/markup``.
 import WebUISharedCore
 
+/// a renderable page element — the protocol every primitive, layout and component conforms to.
 public protocol View: BufferRendering, Sendable {}
 
 // MARK: - Flat bridge
@@ -77,6 +78,7 @@ public protocol ViewModifier: Sendable {
 }
 
 // MARK: - EmptyView
+/// the view that renders nothing: the sentinel an empty builder branch and an absent fallback produce.
 public struct EmptyView: View {
     public init() {}
     public func render(into buffer: inout HTMLBuffer) { buffer.append("") }

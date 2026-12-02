@@ -2,6 +2,7 @@ import Logging
 
 // MARK: - Typography Tokens
 
+/// one weight of the type scale, from thin to black, with `.custom` for a value the scale does not name.
 public enum FontWeight: Sendable {
     case thin
     case light
@@ -28,6 +29,7 @@ public enum FontWeight: Sendable {
     }
 }
 
+/// the horizontal alignment of a text block, as the css values it emits.
 public enum TextAlignment: String, Sendable {
     case left = "left"
     case center = "center"

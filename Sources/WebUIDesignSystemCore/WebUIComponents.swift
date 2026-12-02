@@ -74,6 +74,7 @@ func webuiZeroPad(_ value: Int, width: Int) -> String {
 }
 
 // MARK: - WebUI Button
+/// the design system's button: one of seven named appearances, an optional size and icon, and one routing or binding pair.
 public struct WebUIButton: View {
     /// the button's ONE appearance axis. measured (W1.3 part 3): these seven
     /// cases are discrete named appearances whose sheet classes CONFLICT — they
@@ -198,6 +199,7 @@ public struct WebUIButton: View {
 }
 
 // MARK: - WebUI Text Input
+/// the design system's text field: label, placeholder, help text and validation state in one control.
 public struct WebUIInput: View {
     @available(*, deprecated, renamed: "ValidationState")
     public typealias State = ValidationState
@@ -546,6 +548,7 @@ public struct WebUICard: View {
 }
 
 // MARK: - WebUI Badge
+/// a small status label attached to content — a count, a state or a category.
 public struct WebUIBadge: View {    @available(*, deprecated, renamed: "Tone")
     public typealias Variant = Tone
 
@@ -624,6 +627,7 @@ public struct WebUIBadge: View {    @available(*, deprecated, renamed: "Tone")
 }
 
 // MARK: - WebUI Alert
+/// an inline message block for a state the reader should see, from info through danger, dismissible when the page wants it.
 public struct WebUIAlert: View, Dismissible {    @available(*, deprecated, renamed: "Tone")
     public typealias Variant = Tone
 
@@ -734,6 +738,7 @@ public struct WebUIAlert: View, Dismissible {    @available(*, deprecated, renam
 }
 
 // MARK: - Tab Item
+/// one tab of a `WebUITabs`: the id it selects under and the label it shows.
 public struct TabItem: Sendable {
     public let id: String
     public let label: String
@@ -744,6 +749,7 @@ public struct TabItem: Sendable {
 }
 
 // MARK: - WebUI Tabs
+/// a tab list with one active panel id and an optional selection handler.
 public struct WebUITabs: View {
     public let tabs: [TabItem]
     public let activeTab: String
@@ -799,6 +805,7 @@ public extension WebUITabs {
 }
 
 // MARK: - WebUI Avatar
+/// a person or entity's identity mark: initials, an optional image, a size and an optional presence status.
 public struct WebUIAvatar: View {
     @available(*, deprecated, renamed: "ControlSize")
     public typealias Size = ControlSize
@@ -850,6 +857,7 @@ public struct WebUIAvatar: View {
 }
 
 // MARK: - WebUI Progress
+/// a progress bar for work the page is doing, determinate or not.
 public struct WebUIProgress: View {    @available(*, deprecated, renamed: "Tone")
     public typealias Variant = Tone
 
@@ -929,6 +937,7 @@ public struct WebUIProgress: View {    @available(*, deprecated, renamed: "Tone"
 }
 
 // MARK: - WebUI Skeleton
+/// placeholder shapes shown while content loads, so the layout settles before the data does.
 public struct WebUISkeleton: View {
     @available(*, deprecated, renamed: "SkeletonShape")
     public typealias Variant = SkeletonShape
@@ -989,6 +998,7 @@ public struct WebUISkeleton: View {
 }
 
 // MARK: - WebUI Toast
+/// a transient notification card, dismissible, for the outcome of an action.
 public struct WebUIToast: View, Dismissible {    @available(*, deprecated, renamed: "Tone")
     public typealias Variant = Tone
 
@@ -1065,6 +1075,7 @@ public struct WebUIToast: View, Dismissible {    @available(*, deprecated, renam
 }
 
 // MARK: - WebUI Modal
+/// a dialog card with a title, a body, an optional footer and a dismiss handler; trapping and focus return belong to the engine.
 public struct WebUIModal: View, Dismissible {
     public let title: String
     public let id: String?
@@ -1152,6 +1163,7 @@ public typealias TableSelectRowHandler = @Sendable (ElementRef, String) async ->
 public typealias TableExpandHandler = @Sendable (ElementRef, String) async -> [FragmentUpdate]
 
 // MARK: - WebUI Table
+/// a data table with typed column alignment, an optional empty state and the per-row controls a routed page needs.
 public struct WebUITable: View {
     /// Per-column cell alignment. `.trailing` maps to the `.num` class
     /// (right-aligned + tabular numerals, the numeric-column convention).
@@ -1497,6 +1509,7 @@ public extension WebUITable {
 }
 
 // MARK: - WebUI Chip
+/// a compact token for a filter, a tag or a selection, dismissible when the page wants it gone.
 public struct WebUIChip: View, Dismissible {    @available(*, deprecated, renamed: "Tone")
     public typealias Variant = Tone
 
@@ -1571,6 +1584,7 @@ public struct WebUIChip: View, Dismissible {    @available(*, deprecated, rename
 }
 
 // MARK: - WebUI Empty State
+/// the placeholder a page shows when a collection holds nothing: icon, title, message and one optional action.
 public struct WebUIEmptyState: View {
     public let icon: IconName
     public let title: String
@@ -1604,6 +1618,7 @@ public struct WebUIEmptyState: View {
 }
 
 // MARK: - WebUI Spinner
+/// a rotating busy indicator for a wait with no determinate progress.
 public struct WebUISpinner: View {
     @available(*, deprecated, renamed: "ControlSize")
     public typealias Size = ControlSize
@@ -1642,6 +1657,7 @@ public struct WebUISpinner: View {
 }
 
 // MARK: - WebUI Tooltip
+/// a short label revealed around the content it describes.
 public struct WebUITooltip: View {
     public enum Position: String, Sendable {
         case top    = "tooltip--top"

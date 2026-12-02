@@ -21,6 +21,7 @@
 /// one-token edit per field rather than a rewrite.
 import WebUISharedCore
 
+/// one form field's identity: the `id`, the posted `name` and the key its value is stored under, kept as one string.
 public struct FieldID: Sendable, Hashable, ExpressibleByStringLiteral, CustomStringConvertible {
 	/// the string that reaches the wire — used for `id=`, `name=`, and the
 	/// stored-value key alike.

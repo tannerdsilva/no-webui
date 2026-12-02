@@ -25,6 +25,7 @@
 /// parameter, so a call site never names the builder.
 import WebUISharedCore
 
+/// the flat result builder every component body and page body is written in: a block becomes one `ViewNode`.
 @resultBuilder
 public enum ElementBuilder {
 	/// several expressions, as one node — in source order.

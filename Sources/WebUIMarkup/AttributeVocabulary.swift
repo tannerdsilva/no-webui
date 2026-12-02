@@ -26,6 +26,7 @@
 /// needs the buffered door, and this is it. empty text is a no-op.
 import WebUISharedCore
 
+/// raw attribute text contributed to the element that opens next, for a caller that already holds the bytes.
 public struct AttributeContribution: ViewModifier {
 	public let text: String
 

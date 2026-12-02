@@ -23,6 +23,7 @@ extension ViewModifier {
 }
 
 // MARK: - Concrete Modifiers
+/// the modifier behind `.style(_:_:)`: one css declaration contributed to the element that opens next.
 public struct InlineStyle: ViewModifier {
     public let property: CSSProperty
     public let value: String
@@ -45,6 +46,7 @@ public struct InlineStyle: ViewModifier {
         "style=\"\(htmlEscape(property.rawValue)): \(htmlEscape(value));\""
     }
 }
+/// the modifier behind `.attribute(_:_:)`: one name/value pair contributed to the element that opens next.
 public struct HTMLAttribute: ViewModifier {
     public let key: String
     public let value: String
@@ -68,6 +70,7 @@ public struct HTMLAttribute: ViewModifier {
 }
 
 // MARK: - Modifier Composition
+/// two modifiers applied in order as one — the type `.andThen` returns.
 public struct ComposedModifier<First: ViewModifier, Second: ViewModifier>: ViewModifier {
     public let first: First
     public let second: Second
@@ -106,6 +109,7 @@ extension ViewModifier {
         ComposedModifier(first: self, second: other)
     }
 }
+/// a modifier that changes nothing, for a generic path that must carry a modifier type and has nothing to contribute.
 public struct NoopModifier: ViewModifier {
     public init() {}
 
@@ -117,6 +121,7 @@ public struct NoopModifier: ViewModifier {
 }
 
 // MARK: - Event Handler Modifier
+/// the modifier behind the typed event modifiers: it mints a component id, registers the handler, and stamps the routing pair onto the content's first element.
 public struct EventHandlerModifier: ViewModifier {
     public let event: HTMLEvent
     public let handler: EventHandler
@@ -311,6 +316,7 @@ extension View {
     }
 }
 
+/// a click modifier that also ships predicted fragment updates, which the client applies before the server answers and rolls back when the handler fails.
 public struct OptimisticClickModifier: ViewModifier {
     public let prediction: [FragmentUpdate]
     public let handler: EventHandler

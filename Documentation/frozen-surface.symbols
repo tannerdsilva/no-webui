@@ -10,7 +10,7 @@
 # forced it. `Tests/WebUITests/FrozenSurfaceTests.swift` fails when this
 # file and a fresh extraction diverge, naming every added and removed symbol.
 #
-# re-measured 2026-12-02: 6214 symbols across 15 modules.
+# re-measured 2026-12-02: 6316 symbols across 17 modules.
 
 ## WebUISharedCore
 
@@ -5953,6 +5953,114 @@ StaticCatalog.init(pages:fallback:)
 StaticCatalog.pages
 StaticCatalog.responder(for:)
 StaticCatalog.responder(for:principal:)
+
+## WebUIBuild
+
+Emitted
+Emitted.bytes
+Emitted.gzipBytes
+Emitted.stamp
+Emitted.typeName
+IslandsManifest
+IslandsManifest.Island
+IslandsManifest.Island.artifact
+IslandsManifest.Island.bytes
+IslandsManifest.Island.exports
+IslandsManifest.Island.gzip
+IslandsManifest.Island.gzipBytes
+IslandsManifest.Island.gzipSha256
+IslandsManifest.Island.name
+IslandsManifest.Island.product
+IslandsManifest.Island.sdk
+IslandsManifest.Island.sha256
+IslandsManifest.Island.stripped
+IslandsManifest.islands
+IslandsManifest.load(from:)
+IslandsManifest.schema
+IslandsManifest.sdk
+IslandsManifest.supportedSchema
+ProseFinding
+ProseFinding.line
+ProseFinding.text
+ProsePolicy
+ProsePolicy.check
+ProsePolicy.off
+WebUIAssetBuilder
+WebUIAssetBuilder.Options
+WebUIAssetBuilder.Options.contentType
+WebUIAssetBuilder.Options.init(minify:prose:contentType:)
+WebUIAssetBuilder.Options.minify
+WebUIAssetBuilder.Options.prose
+WebUIAssetBuilder.embed(manifest:to:)
+WebUIAssetBuilder.emit(shipped:typeName:options:to:)
+WebUIAssetBuilder.enforce(_:entry:)
+WebUIAssetBuilder.isTextContent(_:)
+WebUIAssetBuilder.prepare(_:entry:)
+WebUIAssetManifest
+WebUIAssetManifest.Entry
+WebUIAssetManifest.Entry.Kind
+WebUIAssetManifest.Entry.Kind.directory
+WebUIAssetManifest.Entry.Kind.file
+WebUIAssetManifest.Entry.Kind.init(rawValue:)
+WebUIAssetManifest.Entry.Kind.text
+WebUIAssetManifest.Entry.ceilingBytes
+WebUIAssetManifest.Entry.ceilingGzipBytes
+WebUIAssetManifest.Entry.contentType
+WebUIAssetManifest.Entry.extensions
+WebUIAssetManifest.Entry.kind
+WebUIAssetManifest.Entry.minify
+WebUIAssetManifest.Entry.name
+WebUIAssetManifest.Entry.optional
+WebUIAssetManifest.Entry.path
+WebUIAssetManifest.Entry.prose
+WebUIAssetManifest.Entry.text
+WebUIAssetManifest.entries
+WebUIAssetManifest.load(from:)
+WebUIBuildError
+WebUIBuildError.description
+WebUIBuildError.invalidTypeName(_:)
+WebUIBuildError.malformedManifest(_:)
+WebUIBuildError.missingAsset(entry:path:)
+WebUIBuildError.overCeiling(entry:measured:ceiling:isGzip:)
+WebUIBuildError.proseWouldShip(typeName:findings:)
+WebUIIslandAssetsBuilder
+WebUIIslandAssetsBuilder.Emitted
+WebUIIslandAssetsBuilder.Emitted.bytes
+WebUIIslandAssetsBuilder.Emitted.gzipBytes
+WebUIIslandAssetsBuilder.Emitted.name
+WebUIIslandAssetsBuilder.Emitted.path
+WebUIIslandAssetsBuilder.Emitted.sha8
+WebUIIslandAssetsBuilder.embed(manifest:packageRoot:to:)
+WebUIIslandAssetsBuilder.embedNone(to:)
+WebUIIslandsError
+WebUIIslandsError.description
+WebUIIslandsError.malformed(_:)
+WebUIIslandsError.mismatch(island:field:expected:measured:)
+WebUIIslandsError.missingArtifact(island:path:)
+WebUIIslandsError.missingManifest(_:)
+WebUIIslandsError.unsafeName(_:)
+WebUIIslandsError.unsupportedSchema(_:)
+gzip(_:)
+
+## WebUIBlocks
+
+Block
+Block.dashboard
+Block.init(rawValue:)
+Block.login
+Block.patterns
+Block.sidebarCollapsible
+Block.sidebarDefault
+Block.sidebarInset
+Block.sidebarRail
+Block.signup
+Block.summary
+Block.title
+WebUIBlocks
+WebUIBlocks.all
+WebUIBlocks.body(for:)
+WebUIBlocks.indexPage(dir:)
+WebUIBlocks.page(for:dir:)
 
 ## WebUIIslandWireRAW
 
