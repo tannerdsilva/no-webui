@@ -1,15 +1,13 @@
 import WebUIChartSpec
 import WebUIIslandRuntime
 
-// arc b's proof product: a typed chart spec arrives as a versioned rawdog
-// frame inside the mount envelope, decodes without a json parse, and renders
-// at the engine-measured container width. the shared harness owns the wasi
-// plumbing; this product owns the render hook.
+// arc b's proof product: a typed chart spec arrives as a versioned binary frame
+// inside the mount envelope, decodes without a json parse, and renders at the
+// engine-measured container width. the shared harness owns the wasi plumbing
+// and the mount decode; this product owns its body.
 @main
 struct WebUIChartIsland {
 	static func main() {
-		#if os(WASI)
-		TypedIslandEntry.installResizable(ChartSpec.self, render: ChartSpecIsland.render)
-		#endif
+		IslandEntry.run(ChartSpecIsland.self)
 	}
 }

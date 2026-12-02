@@ -238,12 +238,21 @@ let package = Package(
             name: "WebUIChartSpec",
             dependencies: [
                 "WebUIIslandWire",
+                // the renderer's figure/figcaption frame is the markup DSL;
+                // the one `Raw` svg subtree takes its trust token from the
+                // shared leaf.
+                "WebUIMarkup",
+                "WebUISharedCore",
             ]
         ),
-        // the smoke-page capability implementations (validate + width probe).
+        // the smoke-page capability implementations (validate, width probe,
+        // counter). each one is an island body in the markup DSL, so the host
+        // mount and the artifact run the same `body`.
         .target(
             name: "WebUIIslandFixtures",
             dependencies: [
+                "WebUIIslandWire",
+                "WebUIMarkup",
                 "WebUISharedCore",
             ]
         ),
@@ -272,9 +281,20 @@ let package = Package(
             ]
         ),
         // the reference product for the resizable-island contract: its entry
-        // is a hook assignment over the shared `IslandEntry` harness.
+        // is one `IslandEntry.run` call, and the harness decodes the mount
+        // envelope's input and measured width.
         .executableTarget(
             name: "WebUIWidthProbeIsland",
+            dependencies: [
+                "WebUIIslandRuntime",
+                "WebUIIslandFixtures",
+            ]
+        ),
+        // the interactive proof product: its whole entry is one call to
+        // `IslandEntry.run`, which installs both the renderer and the local
+        // action dispatch.
+        .executableTarget(
+            name: "WebUICounterIsland",
             dependencies: [
                 "WebUIIslandRuntime",
                 "WebUIIslandFixtures",
@@ -824,6 +844,11 @@ let package = Package(
             name: "WebUIIslandFixturesTests",
             dependencies: [
                 "WebUIIslandFixtures",
+                // the fixtures' bodies are `ViewNode`s and the harness lives
+                // in the core, so the suite names both.
+                "WebUICore",
+                "WebUIMarkup",
+                "WebUIIslandWire",
                 "WebUISharedCore",
             ]
         ),

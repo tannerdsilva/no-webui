@@ -1,17 +1,13 @@
 import WebUIIslandFixtures
 import WebUIIslandRuntime
-import WebUISharedCore
 
 // the width-probe capability island: the reference product for the resizable
-// contract. ~10 lines — the shared `IslandEntry` harness owns the wasi
-// plumbing, and this product owns only its logic.
+// contract. three lines — the shared `IslandEntry` harness owns the wasi
+// plumbing (and decodes the mount envelope's input + measured width), and this
+// product owns only its body.
 @main
 struct WebUIWidthProbeIsland {
 	static func main() {
-		#if os(WASI)
-		IslandEntry.render = { argsJSON in
-			WidthProbeIsland.render(argsJSON: argsJSON)
-		}
-		#endif
+		IslandEntry.run(WidthProbeIsland.self)
 	}
 }

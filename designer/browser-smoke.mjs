@@ -103,6 +103,13 @@ let validateFetchStatus = null;
 let validateFetchDegrade = false;
 // the typed island's artifact presence, for the same degrade branch.
 let chartFetchDegrade = false;
+// the interactive island's artifact: the fetch the W7 gate pins to the
+// content-hashed `immutable` route (status + cache header + url shape).
+let counterFetchStatus = null;
+let counterFetchHashed = false;
+let counterFetchImmutable = false;
+let counterFetchURL = null;
+let counterFetchDegrade = false;
 page.on("console", (m) => {
   if (m.type() === "error") consoleErrors.push(m.text());
 });
@@ -120,6 +127,17 @@ page.on("response", (r) => {
   }
   if (/\/__assets\/webui-chart[.-]/i.test(r.url())) {
     if (r.status() === 404) chartFetchDegrade = true;
+    else if (r.status() >= 400) failedRequests.push(`${r.status()} ${r.url()}`);
+    return;
+  }
+  if (/\/__assets\/webui-counter[.-]/i.test(r.url())) {
+    counterFetchStatus = r.status();
+    counterFetchURL = r.url();
+    // the route the engine asks for when the page publishes `islandURLs`:
+    // `/__assets/webui-counter.<sha8>.wasm`, served `immutable`.
+    counterFetchHashed = /\/__assets\/webui-counter\.[0-9a-f]{8}\.wasm$/.test(new URL(r.url()).pathname);
+    counterFetchImmutable = /immutable/i.test(r.headers()["cache-control"] ?? "");
+    if (r.status() === 404) counterFetchDegrade = true;
     else if (r.status() >= 400) failedRequests.push(`${r.status()} ${r.url()}`);
     return;
   }
@@ -517,6 +535,70 @@ if (chartInitial && chartResized && chartResized.state === "mounted" &&
 }
 await page.setViewportSize({ width: 1280, height: 900 });
 await page.waitForTimeout(500);
+
+// 6b-quinquies. the interactive island (W7): a click on the region's
+// `[data-island-action]` control reduces its state inside the artifact and
+// patches the region — NO websocket frame. the frames are observed from
+// outside the page by the websocket hook registered above (before `goto`), and
+// the assertion is scoped to the window between the click and the DOM update:
+// the page's own socket exists for the other probes, and its 30 s ping is the
+// only other frame it ever sends — filtered by name, so a heartbeat cannot
+// mask or fail a click frame.
+const readIslandCounter = () => page.evaluate(() => {
+  const el = document.querySelector('#island-counter [data-webui-island="counter"]');
+  const msg = el ? el.querySelector(".island__msg") : null;
+  const control = el ? el.querySelector("[data-island-action]") : null;
+  return el ? {
+    state: el.getAttribute("data-webui-island-state") ?? null,
+    text: msg ? msg.textContent : null,
+    action: control ? control.getAttribute("data-island-action") : null,
+    componentIds: el.querySelectorAll("[data-component-id]").length,
+  } : null;
+});
+await page.waitForSelector('#island-counter [data-webui-island-state]', { timeout: 15000 }).catch(() => {});
+await page.waitForTimeout(300);
+const counterBefore = await readIslandCounter();
+if (counterBefore && counterBefore.state === "mounted" &&
+    counterBefore.text === "count 0" && counterBefore.action === "counter~increment") {
+  ok(`interactive island mounted with its local action control (${counterBefore.text}, ${counterBefore.action})`);
+} else if (counterFetchDegrade && counterBefore && counterBefore.state === "unmapped") {
+  skipWithReason("interactive island DEGRADED to the server-rendered fallback (counter artifact absent — run `plugin wasm-island --all`)");
+} else {
+  bad(`interactive island did not mount: ${JSON.stringify(counterBefore)}`);
+}
+if (counterBefore && counterBefore.componentIds === 0) {
+  ok("interactive island control carries no data-component-id (the 27-component pin cannot move)");
+} else if (counterBefore) {
+  bad(`interactive island minted a routed component: ${JSON.stringify(counterBefore)}`);
+}
+
+const framesBeforeClick = wsFrames.length;
+await page.click('#island-counter [data-island-action="counter~increment"]');
+let counterAfter = counterBefore;
+for (let i = 0; i < 40; i++) {
+  await page.waitForTimeout(50);
+  counterAfter = await readIslandCounter();
+  if (counterAfter && counterBefore && counterAfter.text !== counterBefore.text) break;
+}
+const framesInWindow = wsFrames.slice(framesBeforeClick)
+  .filter((f) => !/"type"\s*:\s*"ping"/.test(f));
+if (counterBefore && counterAfter && counterAfter.state === "mounted" && counterAfter.text === "count 1") {
+  ok(`click reduced the island's local state and patched the DOM (${counterBefore.text} -> ${counterAfter.text})`);
+} else {
+  bad(`interactive island did not increment locally: ${JSON.stringify({ before: counterBefore, after: counterAfter })}`);
+}
+if (framesInWindow.length === 0) {
+  ok(`interactive island click sent 0 websocket frames (window: click -> DOM update; ${wsFrames.length} frame(s) total on the page, pings excluded)`);
+} else {
+  bad(`interactive island click sent ${framesInWindow.length} websocket frame(s): ${JSON.stringify(framesInWindow.slice(0, 3))}`);
+}
+if (counterFetchStatus === 200 && counterFetchHashed && counterFetchImmutable) {
+  ok(`counter artifact served 200 immutable from the content-hashed url (${counterFetchURL})`);
+} else if (counterFetchDegrade) {
+  skipWithReason("counter artifact fetch degraded (run `plugin wasm-island --all` to exercise the immutable route)");
+} else {
+  bad(`counter artifact fetch was not 200 immutable hashed: ${JSON.stringify({ status: counterFetchStatus, hashed: counterFetchHashed, immutable: counterFetchImmutable, url: counterFetchURL })}`);
+}
 
 // 6c. Progressive capability (p4, engine mode): offline shell service worker
 // registers from the declared capability, claims, and controls a reload; view

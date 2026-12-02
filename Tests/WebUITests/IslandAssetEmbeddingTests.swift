@@ -272,7 +272,11 @@ struct IslandAssetEmbeddingTests {
 		#expect(!host.contains("webui-chart-probe.wasm"))
 
 		let page = try packageSource("Sources/WebUISmokeTest/SmokePage.swift")
-		#expect(page.contains("static let name = \"chart\""), "the chart capability name must match the manifest")
+		// the page mounts the fixture the `chart` artifact is built from, so the
+		// capability name and the manifest's derived name are the same value by
+		// construction (the smoke-local conformer is gone).
+		#expect(page.contains("ChartSpecIsland.self"), "the chart region must mount the artifact's own type")
+		#expect(!page.contains("static let name = \"chart\""), "the chart capability name lives in the fixture")
 		#expect(page.contains("islandURLs: WebUIIslandAssets.urls"))
 	}
 

@@ -228,8 +228,11 @@ struct WebUIIslandPlugin: CommandPlugin {
 		build.standardError = pipe
 		build.environment = env
 		try build.run()
-		build.waitUntilExit()
+		// drain before waiting: a cold cross-build prints far more than a pipe
+		// buffer holds, and `waitUntilExit()` first deadlocks the moment the
+		// buffer fills (the child blocks writing, the parent blocks waiting).
 		let out = String(data: pipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
+		build.waitUntilExit()
 		guard build.terminationStatus == 0 else {
 			print(out)
 			print("WebUIIsland: cross-build failed (\(build.terminationStatus))")
@@ -275,8 +278,9 @@ struct WebUIIslandPlugin: CommandPlugin {
 			strip.standardOutput = spipe
 			strip.standardError = spipe
 			try strip.run()
-			strip.waitUntilExit()
+			// drain before waiting — same reason as the cross-build above.
 			let sout = String(data: spipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
+			strip.waitUntilExit()
 			guard strip.terminationStatus == 0, FileManager.default.fileExists(atPath: stripped) else {
 				print(sout)
 				throw WebUIIslandError.stripFailed
@@ -525,8 +529,11 @@ struct WebUIIslandPlugin: CommandPlugin {
 		process.standardOutput = pipe
 		process.standardError = pipe
 		try process.run()
-		process.waitUntilExit()
+		// drain before waiting: the same inverted-pipe pattern as the
+		// cross-build and the symbol audit — reading first is correct for any
+		// child output size, and is what keeps a large one from deadlocking.
 		let output = String(data: pipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
+		process.waitUntilExit()
 		guard process.terminationStatus == 0 else {
 			print(output)
 			throw WebUIIslandError.gzipFailed(destination)
@@ -911,8 +918,12 @@ struct WebUIIslandPlugin: CommandPlugin {
 		process.standardOutput = pipe
 		process.standardError = pipe
 		try process.run()
-		process.waitUntilExit()
+		// drain before waiting — `llvm-nm --defined-only` on the counter island
+		// prints 70,296 bytes, past the 64 KiB pipe buffer, so waiting first
+		// deadlocks the audit (the child blocks writing, this process blocks on
+		// `waitUntilExit`).
 		let data = pipe.fileHandleForReading.readDataToEndOfFile()
+		process.waitUntilExit()
 		return String(data: data, encoding: .utf8) ?? ""
 	}
 

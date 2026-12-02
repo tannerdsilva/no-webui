@@ -245,26 +245,35 @@ let smokePageStyle: String = """
 	</style>
 """
 
-// MARK: - Typed capability islands (W3.6)
+// MARK: - Capability islands
+//
+// the conformers below are the *fixtures themselves*, not smoke-local copies:
+// `IslandView` mounts `WidthProbeIsland`/`ChartSpecIsland`/`CounterIsland` from
+// the modules their artifacts are built from, so the server-rendered fallback
+// and the wasm mount are one `body` by construction. `SmokeValidateIsland`
+// stays local because the validate artifact's region is the rules envelope,
+// which the generic string mount does not carry.
 
-/// the typed surface behind `island-typed`: declares the `validate`
-/// capability (the existing artifact), so `WebUIDocument` grants it from the
-/// declaration alone and the raw region above shares the same single fetch.
-/// its `{"input":…}` mount envelope carries no validation rules, so the
-/// mounted chip is the vacuous `valid` — the rule-bearing envelope stays with
-/// the hand-rolled region. the server-rendered fallback below is byte-identical
-/// to what the artifact composes for that envelope (same swift, both sides).
+/// the typed surface behind `island-typed`: a `validate` region mounted through
+/// `IslandView` so `WebUIDocument` grants the capability from the declaration
+/// alone and the raw region above shares the same single fetch.
 ///
-/// the four conformers below keep their pre-rendered fallback markup verbatim
-/// through the leaf's trusted-markup door: `W7` rewrites the fixtures onto the
-/// `ViewNode` DSL, and until then the point of this slice is the protocol, not
-/// the fixtures' bodies.
+/// its `{"input":…}` mount envelope carries no validation rules, so the mounted
+/// chip is the vacuous `valid` — the rule-bearing envelope stays with the
+/// hand-rolled region.
 enum SmokeValidateIsland: Island {
 	static let name = "validate"
 	static func body(_ input: String, width: Int?) -> ViewNode {
-		Raw(UnsafeMarkup.trusted(
-			"<div class=\"island island--validate island--ok\" role=\"status\"><span class=\"island__dot\"></span><span class=\"island__msg\">valid</span></div>"
-		)).viewNode
+		Element(
+			.div,
+			[
+				.class(ClassName("island island--validate island--ok")),
+				.role(.status),
+			]
+		) {
+			Span(class: "island__dot") {}
+			Span(class: "island__msg") { Text("valid") }
+		}.viewNode
 	}
 }
 
@@ -275,30 +284,7 @@ enum SmokeValidateIsland: Island {
 enum SmokeGreetIsland: Island {
 	static let name = "typed-greet"
 	static func body(_ input: String, width: Int?) -> ViewNode {
-		Raw(UnsafeMarkup.trusted("<span class=\"island__msg\">hello, \(htmlEscape(input))</span>")).viewNode
-	}
-}
-
-/// the resizable capability: the same `WidthProbeIsland` logic its wasm
-/// product ships, so the server fallback (width nil) and the mounted region
-/// agree by construction.
-enum SmokeWidthProbeIsland: Island {
-	static let name = "width-probe"
-	static var resizes: Bool { true }
-	static func body(_ input: String, width: Int?) -> ViewNode {
-		Raw(UnsafeMarkup.trusted(WidthProbeIsland.render(input, width: width))).viewNode
-	}
-}
-
-/// arc b's typed capability: a `ChartSpec` crosses the wasm boundary as a
-/// versioned binary frame — base64 inside the same `data-webui-args`
-/// attribute — so the module decodes typed values instead of parsing json,
-/// and re-renders at the measured container width like any resizable region.
-enum SmokeChartProbeIsland: Island {
-	static let name = "chart"
-	static var resizes: Bool { true }
-	static func body(_ input: ChartSpec, width: Int?) -> ViewNode {
-		Raw(UnsafeMarkup.trusted(ChartSpecIsland.render(input, width: width))).viewNode
+		Span(class: "island__msg") { Text("hello, \(input)") }.viewNode
 	}
 }
 
@@ -498,25 +484,33 @@ func renderSmokePage(state: SmokeState, router: EventRouter, renderToken: String
 				// the resizable region: `data-webui-island-resize` makes the
 				// engine re-render it at the measured container width on
 				// mount and on every resize. the wrapper carries the id the
-				// patch-harness control below replaces.
+				// patch-harness control below replaces. the mounted type is
+				// the fixture the `width-probe` artifact is built from.
 				Div(id: "island-width") {
-					IslandView(SmokeWidthProbeIsland.self, input: "width probe")
+					IslandView(WidthProbeIsland.self, input: "width probe")
 				}
-				// the typed region: the args attribute carries a base64 rawdog
+				// the typed region: the args attribute carries a base64
 				// frame instead of json, which the engine passes through
 				// untouched — the resize loop re-invokes it exactly like any
 				// other resizable region. `data-chart-width` is the browser
 				// gate's witness that the marker followed the measurement.
 				Div(id: "island-chart") {
 					IslandView(
-						SmokeChartProbeIsland.self,
+						ChartSpecIsland.self,
 						input: ChartSpec(title: "quarterly", values: [3, 7, 2, 9, 5])
 					)
+				}
+				// the interactive region (W7): its control carries
+				// `data-island-action` and nothing else, so a click reduces
+				// the count inside the artifact and patches the region with
+				// no websocket frame. the browser gate asserts exactly that.
+				Div(id: "island-counter") {
+					IslandView(CounterIsland.self, input: "0")
 				}
 				Div(class: "smoke__actions") {
 					WebUIButton("Re-render island", variant: .secondary, size: .sm, id: "btn-island-rerender")
 						.onFragments(.click) { _ in
-							let region = IslandView(SmokeWidthProbeIsland.self, input: "width probe").markup.html
+							let region = IslandView(WidthProbeIsland.self, input: "width probe").markup.html
 							return [FragmentUpdate(id: "island-width", html: "<div id=\"island-width\">" + region + "</div>")]
 						}
 				}

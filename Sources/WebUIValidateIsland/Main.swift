@@ -2,8 +2,16 @@ import WebUIIslandFixtures
 import WebUIIslandRuntime
 import WebUISharedCore
 
-// the host build just needs a main (the target is wasm-only in practice);
-// the real surface is the wasi exports: the four standard ones live in
+// the validate product. unlike the other three it cannot take the one-line
+// `IslandEntry.run`: its region's `data-webui-args` is the rules envelope
+// (`{"value": …, "rules": […]}`, re-written by the engine's `data-island-input`
+// wiring), while the generic string entry decodes the `{"input": …}` envelope
+// `IslandView` mounts. routing it through `run` would render every region from
+// an empty input and silently drop the rules. so this product keeps the
+// rules-aware hook, and the shared harness still owns the other four exports.
+//
+// the host build just needs a main (the target is wasm-only in practice); the
+// real surface is the wasi exports: the five standard ones live in
 // `IslandEntry`, and this product adds `webui_validate` on top.
 @main
 struct WebUIValidateIsland {

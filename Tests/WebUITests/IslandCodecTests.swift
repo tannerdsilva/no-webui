@@ -69,8 +69,9 @@ struct EnumSample: Sendable, Equatable {
 	var severities: [Severity]
 }
 
-/// the macro's twin of the hand-rolled chart spec: same fields, same order,
-/// same types — so a byte difference is the macro's, not the shape's.
+/// a macro payload that mirrors the chart spec's shape: same fields, same
+/// order, same types, named apart so a test can hold both the fixture and the
+/// envelope without ambiguity.
 @IslandPayload
 struct GeneratedChartSpec: Sendable, Equatable {
 	var title: String
@@ -330,55 +331,57 @@ struct IslandWriterTests {
 	}
 }
 
-// MARK: - parity with the hand-rolled chart spec
+// MARK: - the chart spec's wire, pinned by bytes
+//
+// `ChartSpec` is `@IslandPayload`'s now, so a parity test against a
+// macro-generated twin would compare the macro with itself. the wire stays
+// independently pinned instead: a known value's exact hex, an independently
+// spelled decoder for it, and the clamp boundary — none of which go through the
+// generator's own code path for the expected value.
 
-@Suite("island codec parity with the chart spec")
-struct IslandCodecParityTests {
-	private static let spec = ChartSpec(title: "revenue — q3 ✓", values: [0, 1.5, 2, 1000])
-
-	@Test("the macro writes the same bytes the hand-rolled spec writes")
-	func bytesAreIdentical() {
-		let handRolled = payloadBytes(Self.spec)
-		let generated = generatedBytes(GeneratedChartSpec(title: Self.spec.title, values: Self.spec.values))
-		#expect(generated == handRolled)
+@Suite("chart spec wire layout")
+struct IslandChartSpecWireTests {
+	/// `ChartSpec(title: "hi", values: [1.0])`, byte for byte:
+	///   u16 0x0002, "hi" (0x68 0x69), u16 0x0001, f64 1.0 (0x3FF0000000000000)
+	@Test("a known spec is exactly the documented hex")
+	func knownValueLayout() {
+		let bytes = payloadBytes(ChartSpec(title: "hi", values: [1.0]))
+		#expect(bytes == [
+			0x00, 0x02, 0x68, 0x69,
+			0x00, 0x01,
+			0x3F, 0xF0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+		])
+		#expect(decodedChartSpec(bytes) == ChartSpec(title: "hi", values: [1.0]))
 	}
 
-	@Test("the hand-rolled spec decodes the macro's bytes")
-	func handRolledDecodesGeneratedBytes() {
-		let generated = generatedBytes(GeneratedChartSpec(title: Self.spec.title, values: Self.spec.values))
-		#expect(decodedChartSpec(generated) == Self.spec)
+	@Test("the empty spec is two zero counts")
+	func emptyLayout() {
+		let bytes = payloadBytes(ChartSpec(title: "", values: []))
+		#expect(bytes == [0x00, 0x00, 0x00, 0x00])
+		#expect(decodedChartSpec(bytes) == ChartSpec(title: "", values: []))
 	}
 
-	@Test("the macro decodes the hand-rolled spec's bytes")
-	func generatedDecodesHandRolledBytes() {
-		let handRolled = payloadBytes(Self.spec)
-		#expect(decoded(GeneratedChartSpec.self, handRolled) == GeneratedChartSpec(
-			title: Self.spec.title,
-			values: Self.spec.values
-		))
+	@Test("a multi-byte scalar counts utf-8 bytes, not characters")
+	func utf8LengthLayout() {
+		// "é" is two utf-8 bytes (0xC3 0xA9), so the count is 0x0002.
+		let bytes = payloadBytes(ChartSpec(title: "é", values: []))
+		#expect(bytes == [0x00, 0x02, 0xC3, 0xA9, 0x00, 0x00])
 	}
 
-	@Test("an empty series and an empty title agree byte for byte")
-	func emptySpecParity() {
-		let spec = ChartSpec(title: "", values: [])
-		#expect(generatedBytes(GeneratedChartSpec(title: "", values: [])) == payloadBytes(spec))
-	}
-
-	@Test("both sides clamp an over-long title at the same boundary")
-	func titleClampParity() {
+	@Test("a title is clamped at UInt16.max bytes")
+	func titleClamp() {
 		let long = String(repeating: "a", count: 65_536)
-		let handRolled = payloadBytes(ChartSpec(title: long, values: []))
-		let generated = generatedBytes(GeneratedChartSpec(title: long, values: []))
-		#expect(handRolled == generated)
-		#expect(handRolled.count == 2 + 65_535 + 2)
+		let bytes = payloadBytes(ChartSpec(title: long, values: []))
+		#expect(bytes.count == 2 + 65_535 + 2)
+		#expect(bytes[0] == 0xFF && bytes[1] == 0xFF)
 	}
 
-	@Test("a nan payload survives both codecs")
-	func nanParity() {
+	@Test("a nan payload survives the wire")
+	func nanRoundTrip() {
 		let spec = ChartSpec(title: "x", values: [.nan, 1])
-		let generated = generatedBytes(GeneratedChartSpec(title: "x", values: [.nan, 1]))
-		#expect(generated == payloadBytes(spec))
-		#expect(decodedChartSpec(generated)?.values.first?.isNaN == true)
+		let back = decodedChartSpec(payloadBytes(spec))
+		#expect(back?.values.first?.isNaN == true)
+		#expect(back?.values.last == 1)
 	}
 }
 

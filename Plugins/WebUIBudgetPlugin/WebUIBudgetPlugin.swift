@@ -351,7 +351,20 @@ struct WebUIBudgetPlugin: CommandPlugin {
     /// embedded compile therefore failed. the plugin defaults to
     /// `swift-6.4.0-RELEASE_wasm-embedded` now and the leaf is scalar-clean again; keep
     /// island-bound code free of the APIs named in `WebUIIslandPlugin`'s doc comment.
-    private static let islandCeiling = 200_000
+    ///
+    /// re-pinned 2026-12-01 (`W7`): the unified `Island.body -> ViewNode` walk replaced
+    /// hand-built strings, and a rendered island now links the flat arena plus the shared
+    /// attribute model. measured per artifact (raw / gzip):
+    ///   width-probe 165,980/78,072 -> 345,877/144,529
+    ///   chart       167,818/79,049 -> 345,807/145,240
+    ///   validate    173,039/80,912 -> 353,515/147,235
+    ///   counter     —              -> 378,452/155,891 (first interactive island)
+    /// a probe rendering ONE `Raw` node still strips to 322,243, so the arena walk is the
+    /// floor: slimming the attribute path recovers at most ~56 KB, and getting back under
+    /// 200,000 would need a different embedded renderer, not a tweak. the ceiling moves to
+    /// 400,000 — ~6% above the largest measured artifact — so it still catches a regression
+    /// without pinning the design to string rendering.
+    private static let islandCeiling = 400_000
 
     /// artifacts the architecture has retired. if one is still on disk it is a stale
     /// build product, not a shipped surface — reported so nobody ships it by accident,

@@ -362,13 +362,27 @@ func webuiRenderRegion(_ ptr: UnsafeRawPointer?, _ len: Int) -> Int {
 	guard let ptr, len > 0 else { return 0 }
 	guard let render = IslandEntry.render else { return 0 }
 	let json = IslandEntry.decode(ptr, len)
-	// the mount envelope is `{name, args}` — unwrap the args payload the same
-	// way the validate product always has.
+	// the mount envelope is `{name, args, region}` — unwrap the args payload the
+	// same way the validate product always has.
+	//
+	// an *interactive* island needs the envelope's `region` too: the engine keys
+	// a region's state by the id it minted, and that id rides beside `args`,
+	// not inside it. folding it into the payload the renderer sees is what makes
+	// the first render seed the same key `webui_dispatch_event` later reduces. a
+	// static island never reads it, and gets the args object untouched — the
+	// typed frame's bytes do not move.
 	let argsJSON: String
 	if let root = try? JSONValue.parse(json),
 	   case .object(let dict) = root,
 	   let argsValue = dict["args"] {
-		argsJSON = argsValue.serialize()
+		if IslandEntry.dispatch != nil,
+		   case .object(var args) = argsValue,
+		   case .string(let region)? = dict["region"] {
+			args["region"] = .string(region)
+			argsJSON = JSONValue.object(args).serialize()
+		} else {
+			argsJSON = argsValue.serialize()
+		}
 	} else {
 		argsJSON = json
 	}
