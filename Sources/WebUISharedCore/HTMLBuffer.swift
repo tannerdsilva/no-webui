@@ -80,12 +80,20 @@ private func regionHash(_ bytes: ArraySlice<UInt8>) -> UInt64 {
 /// and the one a modifier performs: `addAttribute(_:)`, which contributes
 /// attribute text to the element that is about to open.
 ///
-/// the type is `public` only because `View.render(into:)` names it in a
-/// protocol requirement, and a requirement is implicitly as visible as its
-/// protocol. every member stays `package`: this is the framework's own render
-/// path, not yet a consumer API. the members open up with the 2.0 flip, when
-/// `render(into:)` becomes *the* requirement and consumer views must write
-/// into a buffer of their own.
+/// the buffer is the consumer-facing render target: a `View` writes into it,
+/// and a `ViewModifier` observes and adjusts what its content wrote.
+///
+/// the modifier protocol is the marked pair: ``mark`` records a byte offset,
+/// ``addAttribute(_:)`` / ``addAttributeValue(_:_:)`` contribute to the element
+/// about to open, and ``settlePendingAttributes(from:)`` folds anything no
+/// element drained onto the bytes since that mark — wrapping bare text in a
+/// `<span>` when the content opened none.
+///
+/// the region door is the other pair: ``beginRegion(_:)`` /
+/// ``endRegion(_:from:)`` record a hash of the bytes a subtree rendered, and
+/// ``renderDigest`` hands the hashes to a differ. `RegionID` and `RenderDigest`
+/// were already public, so their producers are too: a published type with no
+/// reachable producer is a type nobody can use.
 public struct HTMLBuffer {
 	/// an open element, from `beginElement` to `endElement`.
 	private struct Frame {
@@ -291,19 +299,19 @@ public struct HTMLBuffer {
 	/// the recorder never writes to `storage` — rendered bytes are identical
 	/// with and without regions, which is what keeps a region a pure
 	/// observation.
-	package mutating func beginRegion(_ id: RegionID) -> Int {
+	public mutating func beginRegion(_ id: RegionID) -> Int {
 		storage.count
 	}
 
 	/// close `id`'s region, hashing everything written since `mark`.
-	package mutating func endRegion(_ id: RegionID, from mark: Int) {
+	public mutating func endRegion(_ id: RegionID, from mark: Int) {
 		precondition(mark >= 0 && mark <= storage.count, "endRegion mark out of range")
 		regions[id] = regionHash(storage[mark...])
 	}
 
 	/// the hashes recorded so far — what a differ compares against the previous
 	/// render.
-	package var renderDigest: RenderDigest {
+	public var renderDigest: RenderDigest {
 		RenderDigest(regions: regions)
 	}
 
@@ -338,9 +346,10 @@ public struct HTMLBuffer {
 
 	// MARK: inspect + conclude
 
-	/// the current byte count — also the mark a caller records before rendering
-	/// content it may need to wrap (see `wrapSpan(from:attributes:)`).
-	package var mark: Int { storage.count }
+	/// the current byte count — the offset a modifier records before rendering
+	/// content whose contributions it means to settle
+	/// (`settlePendingAttributes(from:)`).
+	public var mark: Int { storage.count }
 
 	/// how many bytes have been written so far.
 	public var byteCount: Int { storage.count }
@@ -406,7 +415,7 @@ public struct HTMLBuffer {
 	/// preamble as a tag name (`hi<div>…` → `<i <div …>`). that is
 	/// bug-compatibility on purpose — this migration's contract is byte-identity,
 	/// and the wart is pinned by tests; fixing it is its own decision.
-	package mutating func settlePendingAttributes(from mark: Int) {
+	public mutating func settlePendingAttributes(from mark: Int) {
 		precondition(mark >= 0 && mark <= storage.count, "settle mark out of range")
 		let attributes = takePendingAttributes()
 		guard !attributes.isEmpty else { return }

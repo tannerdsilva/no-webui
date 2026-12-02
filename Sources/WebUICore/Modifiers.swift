@@ -58,6 +58,12 @@ extension View {
         _ = consume self
         return node.adding(attributes: [.style(.backgroundColor, color)])
     }
+    /// the token form: `background-color: var(--color-primary-500);` for `.primary`.
+    public consuming func backgroundColor(_ token: ColorToken) -> ViewNode {
+        let node = viewNode
+        _ = consume self
+        return node.adding(attributes: [.style(.backgroundColor, "var(\(token.cssVariable))")])
+    }
     public consuming func foregroundColor(_ color: String) -> ViewNode {
         let node = viewNode
         _ = consume self
@@ -193,15 +199,33 @@ extension View {
         _ = consume self
         return node.adding(attributes: [.style(.maxWidth, width)])
     }
+    /// the typed form: `max-width: 48rem;`.
+    public consuming func maxWidth(_ length: CSSLength) -> ViewNode {
+        let node = viewNode
+        _ = consume self
+        return node.adding(attributes: [.style(.maxWidth, length.cssText)])
+    }
     public consuming func minWidth(_ width: String) -> ViewNode {
         let node = viewNode
         _ = consume self
         return node.adding(attributes: [.style(.custom("min-width"), width)])
     }
+    /// the typed form: `min-width: 200px;`.
+    public consuming func minWidth(_ length: CSSLength) -> ViewNode {
+        let node = viewNode
+        _ = consume self
+        return node.adding(attributes: [.style(.custom("min-width"), length.cssText)])
+    }
     public consuming func minHeight(_ height: String) -> ViewNode {
         let node = viewNode
         _ = consume self
         return node.adding(attributes: [.style(.custom("min-height"), height)])
+    }
+    /// the typed form: `min-height: 100vh;` — `CSSLength` spells it `.custom("100vh")`.
+    public consuming func minHeight(_ length: CSSLength) -> ViewNode {
+        let node = viewNode
+        _ = consume self
+        return node.adding(attributes: [.style(.custom("min-height"), length.cssText)])
     }
 
     // MARK: - Layout

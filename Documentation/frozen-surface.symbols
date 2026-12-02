@@ -10,7 +10,7 @@
 # forced it. `Tests/WebUITests/FrozenSurfaceTests.swift` fails when this
 # file and a fresh extraction diverge, naming every added and removed symbol.
 #
-# re-measured 2026-12-02: 6209 symbols across 15 modules.
+# re-measured 2026-12-02: 6214 symbols across 15 modules.
 
 ## WebUISharedCore
 
@@ -37,12 +37,17 @@ HTMLBuffer.append(_:)
 HTMLBuffer.appendBytes(_:)
 HTMLBuffer.appendEscaped(_:)
 HTMLBuffer.beginElement(_:_:)
+HTMLBuffer.beginRegion(_:)
 HTMLBuffer.byteCount
 HTMLBuffer.bytes
 HTMLBuffer.endElement()
 HTMLBuffer.endOpenTag()
+HTMLBuffer.endRegion(_:from:)
 HTMLBuffer.hasPendingAttributes
 HTMLBuffer.init(capacity:)
+HTMLBuffer.mark
+HTMLBuffer.renderDigest
+HTMLBuffer.settlePendingAttributes(from:)
 HTMLBuffer.voidElement(_:_:)
 HTTPCookie
 HTTPCookie.Attributes
