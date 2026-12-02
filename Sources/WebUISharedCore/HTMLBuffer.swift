@@ -227,6 +227,43 @@ public struct HTMLBuffer {
 		return true
 	}
 
+	/// open an element whose already-merged attribute list is written straight
+	/// into the tag.
+	///
+	/// the many-attribute door: `attributes` has been through `mergeAttributes`
+	/// already, so this appends each attribute's bytes and the closing `>`
+	/// rather than building the tag's whole attribute text as one `String`.
+	/// `appendSerializedAttr` is what makes the bytes identical to
+	/// `serializeAttr`'s, one attribute at a time.
+	///
+	/// returns `false`, writing nothing, when a contribution is waiting: that
+	/// text has to merge with these attributes, which is
+	/// ``beginElement(_:_:)`` / ``endOpenTag()``'s job.
+	package mutating func beginElementMerged(_ tag: String, _ attributes: [ParsedAttr]) -> Bool {
+		guard pending.isEmpty else { return false }
+		frames.append(Frame(tag: tag, base: "", startOffset: storage.count))
+		storage.append(UInt8(ascii: "<"))
+		storage.append(contentsOf: tag.utf8)
+		for attribute in attributes {
+			appendSerializedAttr(attribute, into: &storage)
+		}
+		storage.append(UInt8(ascii: ">"))
+		frames[frames.count - 1].openTagWritten = true
+		return true
+	}
+
+	/// `voidElement`'s merged-attribute door — no frame to pop, the same bytes.
+	package mutating func voidElementMerged(_ tag: String, _ attributes: [ParsedAttr]) -> Bool {
+		guard pending.isEmpty else { return false }
+		storage.append(UInt8(ascii: "<"))
+		storage.append(contentsOf: tag.utf8)
+		for attribute in attributes {
+			appendSerializedAttr(attribute, into: &storage)
+		}
+		storage.append(UInt8(ascii: ">"))
+		return true
+	}
+
 	/// `serializeAttr`'s plain pair as bytes: ` key="value"`, or ` key` for the
 	/// bare form. the value is escaped here, at this door.
 	private mutating func appendDirectAttribute(_ attribute: DirectAttribute) {

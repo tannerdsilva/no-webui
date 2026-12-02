@@ -121,6 +121,32 @@ struct ArenaDepthTests {
 		}
 	}
 
+	// the merged door is the many-attribute path: it writes `mergeAttributes`'
+	// output straight into the buffer instead of serializing it into one
+	// attribute `String`. the expectation is still the reference path —
+	// `parsed()` → `mergeAttributes` → `serializeAttr` — so a divergence in the
+	// byte-level writer fails here, on the bags that exercise it: two plain
+	// pairs, a duplicated `class`/`style` (the append rules), a multi-pair
+	// `.aria`, a `.wire` routing pair, and a rejected url that must vanish.
+	@Test("a merged multi-attribute tag writes the bytes the merge path writes")
+	func multiAttributeParity() {
+		let bags: [[ElementAttribute]] = [
+			[.id("a-b"), .class(ClassName("card"))],
+			[.class(ClassName("card")), .class(ClassName("card--wide")), .id("x")],
+			[.style(.padding, "4px"), .style(.margin, "a&b<c>d\"e'f")],
+			[.id("a&b<c>d\"e'f"), .title("t&<>\"'"), .aria([.label("close"), .hidden(.yes)])],
+			[.wire(Wire(ComponentID("c7"), on: .click)), .id("wired")],
+			[.href("javascript:alert(1)"), .class(ClassName("kept")), .flag(.disabled)],
+		]
+		for bag in bags {
+			let rendered = Element(.div, bag).markup.html
+			#expect(rendered == Self.mergePathOpenTag("div", bag) + "</div>", "div \(bag)")
+
+			let renderedVoid = VoidElement(.img, bag).markup.html
+			#expect(renderedVoid == Self.mergePathOpenTag("img", bag), "img \(bag)")
+		}
+	}
+
 	// the cases the direct door must refuse: a case that contributes several
 	// pairs, and a url `sanitizeURL` rejects (which contributes none at all).
 	// refusing is not a fallback in name only — the bytes have to be the merge

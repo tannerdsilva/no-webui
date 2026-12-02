@@ -204,21 +204,49 @@ extension ElementAttribute {
 	}
 
 	package func parsed() -> [ParsedAttr] {
+		var bag: [ParsedAttr] = []
+		appendParsed(into: &bag)
+		return bag
+	}
+
+	/// Append this case's attributes to `bag` — the form a caller that already
+	/// owns a bag uses, so one attribute costs no array of its own.
+	///
+	/// `parsed()` is this function with a fresh bag, so the escape rules, the
+	/// rejected-url rule and the `.aria`/`.wire` parse have one owner.
+	package func appendParsed(into bag: inout [ParsedAttr]) {
 		switch self {
 		case .aria(let list):
-			// the aria surface already escapes its values; parsing the pair
-			// back keeps them verbatim instead of escaping twice.
-			return parseAttributeString(Aria.attributes(list))
+			// the aria surface already escapes its values, so the pair is built
+			// from the typed pieces instead of re-parsing `Aria.attributes` —
+			// same key, same escaped value, same double quote, one array fewer.
+			for attribute in list {
+				bag.append(ParsedAttr(
+					key: attribute.key,
+					keyLower: attribute.key,
+					value: htmlEscape(attribute.value),
+					hadValue: true,
+					sourceQuote: "\""
+				))
+			}
 		case .wire(let w):
 			// the wire pair is the one spelling of the client-owned half; it
 			// is already escaped by `renderedAttributes`.
-			return parseAttributeString(w.attributeText)
+			bag.append(contentsOf: parseAttributeString(w.attributeText))
 		default:
 			// a rejected url contributes NO attribute: an empty `href` would
 			// navigate to the current page, which is a different intent.
-			guard let pair = plainPair() else { return [] }
-			guard let value = pair.value else { return Self.bare(pair.key) }
-			return Self.pair(pair.key, value)
+			guard let pair = plainPair() else { return }
+			guard let value = pair.value else {
+				// a presence attribute: bare, no `=`, no value.
+				bag.append(ParsedAttr(key: pair.key, keyLower: pair.key.lowercased(), value: "", hadValue: false, sourceQuote: nil))
+				return
+			}
+			// one quoted pair, escaped at this door. `ParsedAttr`'s initializer
+			// is package-level, so the typed vocabulary builds the shared model
+			// directly — no string round-trip, and the same `serializeAttr`
+			// that the buffer and the string renderers use.
+			bag.append(ParsedAttr(key: pair.key, keyLower: pair.key.lowercased(), value: htmlEscape(value), hadValue: true, sourceQuote: "\""))
 		}
 	}
 
@@ -242,20 +270,6 @@ extension ElementAttribute {
 		guard let attribute = directAttribute() else { return false }
 		if isVoid { return buffer.voidElementDirect(tag, attribute) }
 		return buffer.beginElementDirect(tag, attribute)
-	}
-
-	/// one quoted pair, escaped at this door.
-	///
-	/// `ParsedAttr`'s initializer is package-level, so the typed vocabulary
-	/// builds the shared model directly — no string round-trip, and the same
-	/// `serializeAttr` that the buffer and the string renderers use.
-	private static func pair(_ key: String, _ value: String) -> [ParsedAttr] {
-		[ParsedAttr(key: key, keyLower: key.lowercased(), value: htmlEscape(value), hadValue: true, sourceQuote: "\"")]
-	}
-
-	/// a presence attribute: bare, no `=`, no value.
-	private static func bare(_ key: String) -> [ParsedAttr] {
-		[ParsedAttr(key: key, keyLower: key.lowercased(), value: "", hadValue: false, sourceQuote: nil)]
 	}
 }
 

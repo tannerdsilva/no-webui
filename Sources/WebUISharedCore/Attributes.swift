@@ -215,6 +215,28 @@ package func serializeAttr(_ a: ParsedAttr) -> String {
 	return " \(a.key)=\"\(v)\""
 }
 
+/// Appends one attribute's bytes — exactly the text ``serializeAttr(_:)``
+/// returns, appended instead of built.
+///
+/// The plain branch (a quoted pair whose value carries neither quote
+/// character) is written byte by byte; every other shape delegates to
+/// ``serializeAttr(_:)``, which stays the single owner of the quote-choice
+/// rules. The value is never re-escaped here: `parsed()` escaped it at its own
+/// door, and `serializeAttr` re-emits it verbatim.
+package func appendSerializedAttr(_ a: ParsedAttr, into storage: inout [UInt8]) {
+	let value = a.value
+	if a.hadValue, a.sourceQuote != "'", !value.contains("\""), !value.contains("'") {
+		storage.append(UInt8(ascii: " "))
+		storage.append(contentsOf: a.key.utf8)
+		storage.append(UInt8(ascii: "="))
+		storage.append(UInt8(ascii: "\""))
+		storage.append(contentsOf: value.utf8)
+		storage.append(UInt8(ascii: "\""))
+		return
+	}
+	storage.append(contentsOf: serializeAttr(a).utf8)
+}
+
 /// Parses an injected attribute string (whitespace-separated `key=value`
 /// tokens; values quoted or unquoted). Values are returned verbatim — the
 /// emitters escape them, and re-escaping would double-escape entities.
@@ -302,7 +324,12 @@ package func appendClassList(existing: String, incoming: String) -> String {
 /// - any other incoming key REPLACES the first occurrence — a later value is
 ///   the newer intent;
 /// - a key that does not exist yet is appended.
-package func mergeAttributes(base: [ParsedAttr], incoming: [ParsedAttr]) -> [ParsedAttr] {
+///
+/// `base` is `consuming`: the array is about to become the result, so taking
+/// it by value lets the first `var merged = base` move it instead of bumping a
+/// copy-on-write reference the caller usually drops immediately anyway. every
+/// call site passes a freshly built bag, never a value it reads again.
+package func mergeAttributes(base: consuming [ParsedAttr], incoming: [ParsedAttr]) -> [ParsedAttr] {
 	// a small bag matches by linear scan: the merge runs once per element, and
 	// a `[String: Int]` index costs a heap allocation (and a rebuild after
 	// compaction) to answer a question eight string comparisons answer. the
@@ -314,12 +341,13 @@ package func mergeAttributes(base: [ParsedAttr], incoming: [ParsedAttr]) -> [Par
 
 	var merged = base
 	var firstIndex: [String: Int] = [:]
-	for (idx, a) in base.enumerated() where firstIndex[a.keyLower] == nil {
+	for (idx, a) in merged.enumerated() where firstIndex[a.keyLower] == nil {
 		firstIndex[a.keyLower] = idx
 	}
 
 	// fold pre-existing duplicate occurrences into their first sibling
-	for (idx, a) in base.enumerated() {
+	for idx in merged.indices {
+		let a = merged[idx]
 		guard let first = firstIndex[a.keyLower], first != idx else { continue }
 		if a.hadValue, !a.value.isEmpty, a.keyLower == "style" {
 			merged[first].value = appendStyleDeclaration(existing: merged[first].value, declaration: a.value)
@@ -378,8 +406,9 @@ private let smallAttributeBagLimit = 8
 ///
 /// a duplicate folds into its first sibling and then leaves the array, which is
 /// what the tombstone-and-filter dance does in the large path — same positions,
-/// same order, no allocation.
-private func mergeSmallBag(base: [ParsedAttr], incoming: [ParsedAttr]) -> [ParsedAttr] {
+/// same order, no allocation. `base` is consumed for the same reason
+/// ``mergeAttributes(base:incoming:)`` consumes it.
+private func mergeSmallBag(base: consuming [ParsedAttr], incoming: [ParsedAttr]) -> [ParsedAttr] {
 	var merged = base
 
 	// fold pre-existing duplicate occurrences into their first sibling

@@ -656,10 +656,12 @@ public struct ViewNode: ArenaBackedView, Identified {
 	/// `.wire` and a rejected url). everything else — a control to wire, two
 	/// attributes, a multi-pair case — merges: the routing pair folds in as
 	/// `incoming`, so a control's id replaces a caller-supplied duplicate rather
-	/// than doubling it.
+	/// than doubling it, and the merged list is written straight into the tag
+	/// by ``HTMLBuffer/beginElementMerged(_:_:)`` instead of being serialized
+	/// into one attribute `String` first.
 	///
 	/// every door writes the bytes `serializeAttr` would have produced, so the
-	/// three paths cannot drift into different html.
+	/// paths cannot drift into different html.
 	private static func openElement(
 		tag: Tag,
 		isVoid: Bool,
@@ -682,17 +684,32 @@ public struct ViewNode: ArenaBackedView, Identified {
 				return
 			}
 		}
-		let folded = mergeAttributes(
-			base: attributes.flatMap { $0.parsed() },
-			incoming: wireControls(controls, on: tag.rawValue).flatMap { $0.parsed() }
-		)
-		let attributeText = folded.map(serializeAttr).joined()
+		let folded = foldedBag(attributes, incoming: wireControls(controls, on: tag.rawValue))
 		if isVoid {
-			buffer.voidElement(tag.rawValue, attributeText)
+			if buffer.voidElementMerged(tag.rawValue, folded) { return }
+			buffer.voidElement(tag.rawValue, folded.map(serializeAttr).joined())
 		} else {
-			buffer.beginElement(tag.rawValue, attributeText)
+			if buffer.beginElementMerged(tag.rawValue, folded) { return }
+			buffer.beginElement(tag.rawValue, folded.map(serializeAttr).joined())
 			buffer.endOpenTag()
 		}
+	}
+
+	/// the merged attribute list for one element: the element's own bag as
+	/// `base`, then the routing pairs `wireControls` contributes as `incoming`,
+	/// so a control's id replaces a caller-supplied duplicate rather than
+	/// doubling it.
+	///
+	/// one array per side, appended in place — `appendParsed` costs no array of
+	/// its own per attribute, and `mergeAttributes` consumes `base`, so the
+	/// fold moves it instead of copying it.
+	private static func foldedBag(_ attributes: [ElementAttribute], incoming: [ElementAttribute]) -> [ParsedAttr] {
+		var base: [ParsedAttr] = []
+		base.reserveCapacity(attributes.count)
+		for attribute in attributes { attribute.appendParsed(into: &base) }
+		var incomingBag: [ParsedAttr] = []
+		for attribute in incoming { attribute.appendParsed(into: &incomingBag) }
+		return mergeAttributes(base: base, incoming: incomingBag)
 	}
 
 	/// every payload of type `T` in this subtree, in render order.

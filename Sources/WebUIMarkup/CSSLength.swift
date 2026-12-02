@@ -83,22 +83,22 @@ extension View {
 
 	/// `width`, typed — the fractional, percentage and token forms the string
 	/// door could not tell apart.
-	public func width(_ length: CSSLength) -> ViewNode {
+	public consuming func width(_ length: CSSLength) -> ViewNode {
 		style(.width, length)
 	}
 
 	/// `height`, typed.
-	public func height(_ length: CSSLength) -> ViewNode {
+	public consuming func height(_ length: CSSLength) -> ViewNode {
 		style(.height, length)
 	}
 
 	/// one side of the margin, typed: `margin-top: 8px;`.
-	public func margin(_ edge: Edge, _ length: CSSLength) -> ViewNode {
+	public consuming func margin(_ edge: Edge, _ length: CSSLength) -> ViewNode {
 		style(.custom("margin-\(edge.cssName)"), length)
 	}
 
 	/// one side of the padding, typed: `padding-left: 1.5rem;`.
-	public func padding(_ edge: Edge, _ length: CSSLength) -> ViewNode {
+	public consuming func padding(_ edge: Edge, _ length: CSSLength) -> ViewNode {
 		style(.custom("padding-\(edge.cssName)"), length)
 	}
 
