@@ -507,7 +507,7 @@ public struct WebUIBanner: View, Dismissible {    @available(*, deprecated, rena
 
 
     public init(
-        tone: Variant = .info,
+        tone: Tone = .info,
         title: String? = nil,
         message: String,
         dismissible: Bool = false,

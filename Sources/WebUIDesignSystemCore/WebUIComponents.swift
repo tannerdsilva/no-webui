@@ -599,7 +599,7 @@ public struct WebUIBadge: View {    @available(*, deprecated, renamed: "Tone")
 
     public init(
         _ text: String,
-        tone: Variant = .neutral,
+        tone: Tone = .neutral,
         size: ControlSize = .md,
         dot: Bool = false
     ) {
@@ -690,7 +690,7 @@ public struct WebUIAlert: View, Dismissible {    @available(*, deprecated, renam
 
 
     public init(
-        tone: Variant = .info,
+        tone: Tone = .info,
         title: String? = nil,
         message: String,
         dismissible: Bool = false,
@@ -903,7 +903,7 @@ public struct WebUIProgress: View {    @available(*, deprecated, renamed: "Tone"
 
     public init(
         value: Double,
-        tone: Variant = .primary,
+        tone: Tone = .primary,
         showLabel: Bool = false,
         size: ControlSize = .md
     ) {
@@ -1031,7 +1031,7 @@ public struct WebUIToast: View, Dismissible {    @available(*, deprecated, renam
 
 
     public init(
-        tone: Variant = .info,
+        tone: Tone = .info,
         message: String,
         id: String? = nil,
         dismissible: Bool = true
@@ -1540,7 +1540,7 @@ public struct WebUIChip: View, Dismissible {    @available(*, deprecated, rename
 
     public init(
         _ text: String,
-        tone: Variant = .neutral,
+        tone: Tone = .neutral,
         removable: Bool = false,
         id: String? = nil
     ) {
@@ -1716,7 +1716,7 @@ public struct WebUIStat: View {
         value: String,
         size: ControlSize = .md,
         trend: String? = nil,
-        trendDirection: Trend? = nil,
+        trendDirection: WebUIDesignSystemCore.Trend? = nil,
         compare: String? = nil,
         spark: [Double]? = nil
     ) {
@@ -2308,7 +2308,7 @@ public struct WebUICircularProgress: View {
     public let value: Double
     public let label: String?
     public let sublabel: String?
-    public let tone: Tone
+    public let tone: WebUIDesignSystemCore.Tone
     public let size: ControlSize
     public let indeterminate: Bool
     /// accessible name for the `progressbar` role.
@@ -2328,7 +2328,7 @@ public struct WebUICircularProgress: View {
     /// this component's own class for a shared tone — the 1.x nested enum's four
     /// fragments, byte for byte (`primary` was the empty string); the three the
     /// shared slot adds forward the ring's pattern.
-    private static func classFor(_ tone: Tone) -> String {
+    private static func classFor(_ tone: WebUIDesignSystemCore.Tone) -> String {
         switch tone {
             case .primary: return ""
             case .neutral: return "ring--neutral"
@@ -2344,7 +2344,7 @@ public struct WebUICircularProgress: View {
         value: Double,
         label: String? = nil,
         sublabel: String? = nil,
-        tone: Tone = .primary,
+        tone: WebUIDesignSystemCore.Tone = .primary,
         size: ControlSize = .md,
         indeterminate: Bool = false,
         ariaLabel: String = "progress"

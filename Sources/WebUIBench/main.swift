@@ -21,7 +21,7 @@ import Glibc
 // - `µs/render`: wall time of one full page render, mean over the measured
 //   iterations, and the fastest observed;
 // - `bytes`: the rendered page's utf-8 byte count — the showcase row must equal
-//   the artifact pin (`168,671`), so the bench cannot drift onto a page nobody
+//   the artifact pin (`169,659`), so the bench cannot drift onto a page nobody
 //   ships;
 // - `allocs/render`: how many allocations one render performs. counted on
 //   macOS through libmalloc's `malloc_logger` hook, in a pass of its own so the

@@ -212,7 +212,7 @@ public struct WebUIFab: View {    @available(*, deprecated, renamed: "Tone")
     }
 
 
-    public init(_ label: String? = nil, icon: IconName, tone: Variant = .primary,
+    public init(_ label: String? = nil, icon: IconName, tone: Tone = .primary,
                 size: ControlSize = .md, extended: Bool = false, id: String? = nil, onTap: EventHandler? = nil) {
         self.label = label; self.icon = icon; self.tone = tone
         self.size = size; self.extended = extended; self.id = id; self.onTap = onTap
