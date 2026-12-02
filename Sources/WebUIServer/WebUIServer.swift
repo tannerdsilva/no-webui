@@ -2447,7 +2447,7 @@ private struct KeepReading: Hashable {}
 /// read begun from this handler's position reaches the socket without
 /// crossing that gate, so the peer's fin is seen as an eof, the close future
 /// completes, and the producing stream is cancelled (see `respondStream`).
-final class StreamingReadKeeper: ChannelInboundHandler {
+final class StreamingReadKeeper: ChannelInboundHandler, Sendable {
 	typealias InboundIn = Never
 	func userInboundEventTriggered(context: ChannelHandlerContext, event: Any) {
 		if event is KeepReading {
