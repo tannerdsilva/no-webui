@@ -107,7 +107,12 @@ public struct RenderSnapshot: Sendable {
 		bytes: [UInt8], spans: [RegionSpan], root: Range<Int>? = nil,
 		excluded: Set<RegionID> = []
 	) {
-		let ordered = spans.sorted { $0.start < $1.start }
+		// ordered by start, ties outer-first. the outer-first tie-break is what
+		// lets `ownHash` walk forward from a span and stop at the first child
+		// that starts past it: a span that shares this one's start and contains
+		// it must come before it, and every span after it starts inside it
+		// until that stop. the list a snapshot keeps is this order.
+		let ordered = spans.sorted { $0.start != $1.start ? $0.start < $1.start : $0.end > $1.end }
 		var regions: [RegionID: UInt64] = [:]
 		regions.reserveCapacity(ordered.count)
 		for span in ordered {
@@ -116,8 +121,8 @@ public struct RenderSnapshot: Sendable {
 		let scope = root ?? 0..<bytes.count
 		var own: [RegionID: UInt64] = [:]
 		own.reserveCapacity(ordered.count)
-		for span in ordered where !excluded.contains(span.id) {
-			own[span.id] = ownHash(bytes, span: span, spans: ordered)
+		for (index, span) in ordered.enumerated() where !excluded.contains(span.id) {
+			own[span.id] = ownHash(bytes, span: span, spans: ordered, index: index)
 		}
 		self.bytes = bytes
 		self.spans = ordered
@@ -841,17 +846,33 @@ private func fnv1a(_ bytes: [UInt8], _ range: Range<Int>) -> UInt64 {
 /// the ranges are disjoint once the descendants are removed, so this walks the
 /// span list in start order and hashes the gaps — the region's opening tag and
 /// whatever markup it holds outside a tracked child. `spans` is the whole
-/// ordered list; a span contained in `span` is a descendant, and a nested one
-/// (a grandchild) is already inside a descendant that advanced the cursor.
-private func ownHash(_ bytes: [UInt8], span: RegionSpan, spans: [RegionSpan]) -> UInt64 {
+/// ordered list and `index` is `span`'s place in it; the scan starts at the
+/// next span and stops at the first one that starts past the region, because
+/// the list is sorted by start and no later span can be inside this one.
+///
+/// that bound is what keeps a wide page cheap: before it, every span was
+/// compared against every span, so a table with 2,000 tracked cells paid four
+/// million comparisons per render. walking forward from `index` costs the
+/// region's own subtree, and a grandchild is already inside a descendant that
+/// advanced the cursor. the hashes are byte-identical — the ordering only
+/// decides which spans are *examined*, never which bytes are hashed.
+private func ownHash(
+	_ bytes: [UInt8], span: RegionSpan, spans: [RegionSpan], index: Int
+) -> UInt64 {
 	var hash: UInt64 = 0xcbf2_9ce4_8422_2325
 	var cursor = span.start
-	for child in spans {
+	var j = index + 1
+	while j < spans.count {
+		let child = spans[j]
+		// the increment runs on every path: a `continue` that skipped it would
+		// spin forever on a span that is not a descendant.
+		j += 1
+		if child.start >= span.end { break }
 		guard child.start >= cursor, child.end <= span.end, child.end > child.start else { continue }
 		guard child.start > span.start || child.end < span.end else { continue }
 		if child.start > cursor {
-			for index in cursor..<child.start {
-				hash ^= UInt64(bytes[index])
+			for position in cursor..<child.start {
+				hash ^= UInt64(bytes[position])
 				hash = hash &* 0x0000_0100_0000_01b3
 			}
 		}

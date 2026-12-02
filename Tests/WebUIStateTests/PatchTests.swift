@@ -542,3 +542,157 @@ struct RenderPatchPropertyTests {
 		}
 	}
 }
+
+// MARK: - span scale
+
+/// the full-scan reference: `ownHash` before the bounded scan existed, written
+/// out verbatim, so the scale test compares the two algorithms rather than
+/// trusting either one.
+///
+/// every span is examined for every span — quadratic, and the reason a large
+/// table's render cost fell off a cliff. its answer is the contract.
+private func fullScanOwnHash(
+	_ bytes: [UInt8], span: RegionSpan, spans: [RegionSpan]
+) -> UInt64 {
+	var hash: UInt64 = 0xcbf2_9ce4_8422_2325
+	var cursor = span.start
+	for child in spans {
+		guard child.start >= cursor, child.end <= span.end, child.end > child.start else { continue }
+		guard child.start > span.start || child.end < span.end else { continue }
+		if child.start > cursor {
+			for index in cursor..<child.start {
+				hash ^= UInt64(bytes[index])
+				hash = hash &* 0x0000_0100_0000_01b3
+			}
+		}
+		cursor = max(cursor, child.end)
+	}
+	if cursor < span.end {
+		for index in cursor..<span.end {
+			hash ^= UInt64(bytes[index])
+			hash = hash &* 0x0000_0100_0000_01b3
+		}
+	}
+	return hash
+}
+
+@Suite("design e — span scale")
+struct SpanScaleTests {
+	/// 20 containers of 100 leaves, plus one span per container that shares the
+	/// container's start and ends early.
+	///
+	/// that shared start is the tie the `(start asc, end desc)` order exists
+	/// for: the outer span must be visited before the span it contains, or the
+	/// bounded scan — which only walks forward — would miss its child and hash
+	/// the child's bytes as the parent's own.
+	private func syntheticTable() -> (bytes: [UInt8], spans: [RegionSpan]) {
+		let containers = 20
+		let leavesPerContainer = 100
+		let stride = 19
+		let leafLength = 17
+		let containerLength = 1_980
+		let bytes = (0..<(containers * 2_000)).map { UInt8(truncatingIfNeeded: $0 &* 31 &+ 7) }
+		var spans: [RegionSpan] = []
+		spans.reserveCapacity(containers * (leavesPerContainer + 2))
+		for container in 0..<containers {
+			let start = container * 2_000
+			let box = RegionSpan(
+				id: RegionID(rawValue: "box-\(container)"), start: start, end: start + containerLength
+			)
+			// the equal-start child: same `start` as the box, ends before it.
+			// its end lands exactly on leaf 52's start, so it contains leaves
+			// 0...51 whole and no leaf straddles its edge.
+			let lid = RegionSpan(
+				id: RegionID(rawValue: "lid-\(container)"), start: start, end: start + 998
+			)
+			// half the containers list the child FIRST. the snapshot's order must
+			// come from its comparator, not from the caller's array: a sort that
+			// only looks at `start` leaves this child ahead of its box (a stable
+			// sort keeps the input order on a tie), and the bounded scan — which
+			// only walks forward — would then miss it and hash its bytes as the
+			// box's own.
+			if container.isMultiple(of: 2) {
+				spans.append(box)
+				spans.append(lid)
+			} else {
+				spans.append(lid)
+				spans.append(box)
+			}
+			for leaf in 0..<leavesPerContainer {
+				let leafStart = start + 10 + leaf * stride
+				spans.append(
+					RegionSpan(id: RegionID(rawValue: "leaf-\(container)-\(leaf)"), start: leafStart, end: leafStart + leafLength)
+				)
+			}
+		}
+		return (bytes, spans)
+	}
+
+	@Test("2,040 nested spans: the bounded scan's own hashes equal the full scan's, exactly")
+	func boundedScanMatchesTheFullScan() {
+		let (bytes, spans) = syntheticTable()
+		#expect(spans.count == 2_040)
+		let snapshot = RenderSnapshot(bytes: bytes, spans: spans)
+		#expect(snapshot.own.count == spans.count)
+
+		// the reference walks the old order: ascending start, ties in scan order.
+		let reference = spans.sorted { $0.start < $1.start }
+		var compared = 0
+		for span in spans {
+			let expected = fullScanOwnHash(bytes, span: span, spans: reference)
+			guard let actual = snapshot.own[span.id] else {
+				Issue.record("no own hash for \(span.id.rawValue)")
+				continue
+			}
+			compared += 1
+			if actual != expected {
+				Issue.record(
+					"\(span.id.rawValue) [\(span.start)..<\(span.end)]: bounded scan \(actual) != full scan \(expected)"
+				)
+			}
+		}
+		#expect(compared == 2_040, "every region must be compared, not a sample; compared \(compared)")
+	}
+
+	/// the page: 20 rows of 100 cells, each row and each cell a region.
+	private func table(changing change: Int?) -> String {
+		var html = "<table>"
+		for row in 0..<20 {
+			html += "<tr id=\"row-\(row)\" data-component-id=\"row-\(row)\">"
+			for cell in 0..<100 {
+				let index = row * 100 + cell
+				let text = index == change ? "changed" : "v\(index)"
+				html += "<td id=\"cell-\(index)\" data-component-id=\"cell-\(index)\">\(text)</td>"
+			}
+			html += "</tr>"
+		}
+		html += "</table>"
+		return html
+	}
+
+	@Test("a single-cell mutation in a 2,000-cell table ships exactly one fragment")
+	func singleCellMutationInALargeTable() {
+		let policy = RegionPolicy(coverage: .finest)
+		let before = table(changing: nil)
+		let after = table(changing: 1_234)
+		let snapshot = RenderSnapshot.derived(fromMarkup: before, policy: policy)
+		let mutated = RenderSnapshot.derived(fromMarkup: after, policy: policy)
+		#expect(snapshot.spans.count == 2_020, "20 rows + 2,000 cells; got \(snapshot.spans.count)")
+
+		let patch = RenderDiffer(previous: snapshot.baseline, policy: policy).patch(mutated)
+		#expect(!patch.isFullPage, "a cell change inside a tracked cell must patch")
+		#expect(patch.changed.count == 1, "one cell moved; got \(patch.changed.map(\.id))")
+		#expect(patch.changed.first?.id == "cell-1234")
+		#expect(patch.changed.first?.html.contains("changed") == true)
+
+		// the finest contract at scale: the parent row's own bytes did not move,
+		// so it must not be shipped — which is exactly what its own hash says.
+		let row = RegionID(rawValue: "row-12")
+		#expect(snapshot.own[row] == mutated.own[row], "the row's own bytes did not move")
+		#expect(
+			snapshot.own[RegionID(rawValue: "cell-1234")]
+				!= mutated.own[RegionID(rawValue: "cell-1234")],
+			"the mutated cell's own hash must move"
+		)
+	}
+}
