@@ -917,7 +917,7 @@ func renderBehaviourPage(
 	// `WebUIServer.pageRegionID`.
 	return WebUIDocument(
 		title: "Behavior fixture",
-		body: .trusted(Div(id: WebUIServer.pageRegionID) { Raw(body) }.markup.html),
+		body: .trusted(Div(id: WebUIServer.pageRegionID) { Raw(.trusted(body)) }.markup.html),
 		head: behaviourFixtureStyle,
 		clientMode: ClientBoot(config: RuntimeConfig(
 			renderToken: renderToken,

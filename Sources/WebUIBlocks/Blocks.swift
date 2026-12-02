@@ -89,7 +89,7 @@ public enum WebUIBlocks {
 	/// The blocks index: one card per block, linking to its standalone page.
 	public static func indexPage(dir: String? = nil) -> String {
  let cards = all.map { block in
-			WebUICard(variant: .outlined) {
+			WebUICard(elevation: .outlined) {
 				VStack(alignment: .leading, spacing: 8) {
 					Heading(block.title, level: .h2)
 					Paragraph(block.summary)
@@ -185,14 +185,14 @@ public enum WebUIBlocks {
 			Div(class: "grid grid--4") {
  statCards()
 			}
-			WebUICard(variant: .outlined) {
+			WebUICard(elevation: .outlined) {
 				VStack(alignment: .leading, spacing: 12) {
 					Heading("Traffic", level: .h2)
 					trendChart()
 				}
 				.padding(16)
 			}
-			WebUICard(variant: .outlined) {
+			WebUICard(elevation: .outlined) {
 				VStack(alignment: .leading, spacing: 12) {
 					Heading("Deploys", level: .h2)
 					deployTable()
@@ -208,7 +208,7 @@ public enum WebUIBlocks {
 
 	private static func authCard(title: String, subtitle: String, fields: [any View],
  action: String, footer: String, footerHref: String) -> some View {
-		WebUICard(variant: .elevated) {
+		WebUICard(elevation: .elevated) {
 			VStack(alignment: .leading, spacing: 16) {
 				VStack(alignment: .leading, spacing: 4) {
 					Heading(title, level: .h2)
@@ -284,21 +284,21 @@ public enum WebUIBlocks {
 
 	private static func patternsBody() -> String {
 		let slides: [any View] = [
-			WebUICard(variant: .elevated) {
+			WebUICard(elevation: .elevated) {
 				VStack(alignment: .leading, spacing: 8) {
 					Heading("Ship faster", level: .h3)
 					Paragraph("Server-owned state means every interaction is a round trip you can log and test.")
 				}
 				.padding(16)
 			},
-			WebUICard(variant: .elevated) {
+			WebUICard(elevation: .elevated) {
 				VStack(alignment: .leading, spacing: 8) {
 					Heading("No client script", level: .h3)
 					Paragraph("Scroll-snap, focus-visible and anchor dots: this carousel needs no javascript.")
 				}
 				.padding(16)
 			},
-			WebUICard(variant: .elevated) {
+			WebUICard(elevation: .elevated) {
 				VStack(alignment: .leading, spacing: 8) {
 					Heading("Divergences are documented", level: .h3)
 					Paragraph("Where fidelity would need script, the trade is written down instead of hidden.")
@@ -331,7 +331,7 @@ public enum WebUIBlocks {
 
 			VStack(alignment: .leading, spacing: 8) {
 				Heading("Questionnaire", level: .h2)
-				WebUICard(variant: .outlined) {
+				WebUICard(elevation: .outlined) {
 					VStack(alignment: .leading, spacing: 16) {
 						WebUIField(label: "How was the setup?", controlID: "blk-q1", required: true,
 						           helper: "Pick the closest answer.") {
@@ -383,7 +383,7 @@ public enum WebUIBlocks {
 			Div(class: "grid grid--4") {
  statCards()
 			}
-			WebUICard(variant: .outlined) {
+			WebUICard(elevation: .outlined) {
 				VStack(alignment: .leading, spacing: 12) {
 					Heading("Deploys", level: .h2)
 					deployTable()
