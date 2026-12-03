@@ -1185,3 +1185,42 @@ public struct ReadingKeysAttribute: AttributeRepresentable {
 
 	public var value: String { "" }
 }
+
+/// a text-selection quote affordance.
+///
+/// the element that carries this attribute is the region a reader may quote
+/// from: a non-collapsed selection wholly inside it raises a floating pill
+/// (the engine's, not the host's), and activating the pill sends the selected
+/// text to `component` as `{payload: <text>}`. the value carries both halves
+/// because the engine both renders and routes the affordance —
+/// `<component-id>|<label>`.
+///
+/// the label is the pill's visible text and must not contain `|`.
+public struct SelectionQuote: Behavior {
+	public let component: ComponentID
+	public let label: String
+
+	public init(component: ComponentID, label: String = "Reply with Section") {
+		self.component = component
+		self.label = label
+	}
+
+	public func attribute() -> SelectionQuoteAttribute {
+		SelectionQuoteAttribute(component: component, label: label)
+	}
+}
+
+/// `data-selection-quote` — the serialized form of ``SelectionQuote``.
+public struct SelectionQuoteAttribute: AttributeRepresentable {
+	public static let name = "data-selection-quote"
+
+	public let component: ComponentID
+	public let label: String
+
+	public init(component: ComponentID, label: String = "Reply with Section") {
+		self.component = component
+		self.label = label
+	}
+
+	public var value: String { "\(component.value)|\(label)" }
+}

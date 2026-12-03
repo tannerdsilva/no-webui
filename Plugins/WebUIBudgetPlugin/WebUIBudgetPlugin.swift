@@ -338,9 +338,17 @@ struct WebUIBudgetPlugin: CommandPlugin {
     /// the raw pin stands at 82,700 (the smallest hundred strictly above — 97 B of
     /// headroom); gz tightens 19,300 → 19,000, which is the same rule applied to the
     /// gz measurement.
+    ///
+    /// re-pinned 2026-12-02 (`U1`, `SelectionQuote`): the extension gained the
+    /// `[data-selection-quote]` binder — a floating pill over a selection wholly
+    /// inside a marked region, dispatching `{payload: <text>}` to that region's
+    /// component. measured 43,676 raw / 9,979 gz, so both ceilings move to the
+    /// smallest hundred strictly above (43,700 / 10,000 — 24 raw / 21 gz of
+    /// headroom). the shipped file stays comment-free: the contract is
+    /// `Documentation/BEHAVIOUR.md`'s row, never prose in the client bytes.
     private static let ceilings: [Ceiling] = [
         Ceiling(surface: "engine", label: "webui-engine.js", raw: 82_700, gz: 19_000),
-        Ceiling(surface: "engineExt", label: "webui-engine-ext.js", raw: 38_700, gz: 9_000),
+        Ceiling(surface: "engineExt", label: "webui-engine-ext.js", raw: 43_700, gz: 10_000),
         Ceiling(surface: "sheet", label: "design-system.css", raw: 335_000, gz: 49_500),
         Ceiling(surface: "shell", label: "webui-shell.js", raw: 1_700, gz: 650),
     ]

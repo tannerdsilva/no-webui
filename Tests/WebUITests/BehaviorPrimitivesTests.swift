@@ -323,6 +323,25 @@ struct BehaviorPrimitivesTests {
 		#expect(FilterListAttribute().token == "")
 	}
 
+	// MARK: - 23. selection quote
+
+	@Test("SelectionQuote serializes data-selection-quote as component|label")
+	func selectionQuote() {
+		#expect(SelectionQuoteAttribute.name == "data-selection-quote")
+		#expect(
+			SelectionQuote(component: ComponentID("selection-context-add")).attribute().value
+				== "selection-context-add|Reply with Section"
+		)
+		#expect(
+			SelectionQuote(component: ComponentID("quote"), label: "Quote").attribute().value
+				== "quote|Quote"
+		)
+		let html = Element(.div) { Text("x") }
+			.selectionQuote(ComponentID("selection-context-add"))
+			.markup.html
+		#expect(html.contains(" data-selection-quote=\"selection-context-add|Reply with Section\""))
+	}
+
 	// MARK: - the rules the register rests on
 
 	@Test("an empty value is the bare attribute; a non-empty value is quoted and escaped")
@@ -353,7 +372,7 @@ struct BehaviorPrimitivesTests {
 		#expect(!html.contains("onmouseover"), "attribute value escaped its quotes: \(html)")
 	}
 
-	@Test("the register's 27 attributes are distinct")
+	@Test("the register's 28 attributes are distinct")
 	func registerIsInjective() {
 		let names: [String] = [
 			ScrollFollowAttribute.name,
@@ -383,8 +402,9 @@ struct BehaviorPrimitivesTests {
 			FilterInsertAttribute.name,
 			FilterTemplateAttribute.name,
 			FilterClearAttribute.name,
+			SelectionQuoteAttribute.name,
 		]
-		#expect(names.count == 27)
+		#expect(names.count == 28)
 		#expect(Set(names).count == names.count, "two behaviors claim one attribute")
 	}
 
@@ -425,6 +445,7 @@ struct BehaviorPrimitivesTests {
 			FilterInsertAttribute.name,
 			FilterTemplateAttribute.name,
 			FilterClearAttribute.name,
+			SelectionQuoteAttribute.name,
 		]
 		let missing = Set(names).subtracting(documented).sorted()
 		#expect(

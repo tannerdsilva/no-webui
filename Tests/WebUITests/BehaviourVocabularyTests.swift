@@ -67,6 +67,7 @@ struct BehaviourVocabularyTests {
 		"data-filter-clear",
 		"data-open",
 		"data-drawer-toggle",
+		"data-selection-quote",
 	]
 
 	// MARK: - the two assets
@@ -181,6 +182,7 @@ struct BehaviourVocabularyTests {
 		"data-filter-list",
 		"data-upload-into",
 		"data-drawer-toggle",
+		"data-selection-quote",
 	]
 
 	enum EngineSourceError: Error, CustomStringConvertible {
@@ -259,13 +261,14 @@ struct BehaviourVocabularyTests {
 		let keys = core.union(ext)
 		#expect(keys.count >= 23, "the dispatch table read as \(keys.count) keys — the gate would pass vacuously")
 		// the split is a checked property, not a memory: nine patch-survival
-		// consequences in the engine, eighteen interaction consequences behind
+		// consequences in the engine, nineteen interaction consequences behind
 		// the extension's fetch (the upload transport is the fifteenth, the
 		// drawer toggle the sixteenth, focus-into and focus-on-appear the
-		// seventeenth and eighteenth), and no key registered twice (a
+		// seventeenth and eighteenth, the selection-quote pill the nineteenth),
+		// and no key registered twice (a
 		// duplicate binder is a dead copy of a consequence).
 		#expect(core.count == 9, "the engine's table read as \(core.count) keys, expected the 9 patch-survival consequences")
-		#expect(ext.count == 18, "the extension's table read as \(ext.count) keys, expected the 18 interaction consequences")
+		#expect(ext.count == 19, "the extension's table read as \(ext.count) keys, expected the 19 interaction consequences")
 		#expect(
 			core.intersection(ext).isEmpty,
 			"a consequence is registered in both assets: \(core.intersection(ext).sorted().joined(separator: ", "))"
