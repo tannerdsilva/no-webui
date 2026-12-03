@@ -208,4 +208,21 @@ extension View {
 		_ = consume self
 		return node.adding(attributes: attributes)
 	}
+
+	// MARK: - selection
+
+	/// raise a floating quote pill over a text selection inside this element.
+	///
+	/// the pill is the engine's: it appears while a non-collapsed selection is
+	/// wholly inside the region, and activating it sends the selected text to
+	/// `component` as `{payload: <text>}`. the host decides what that payload
+	/// means there — a quoted-context chip, a prefilled composer.
+	public consuming func selectionQuote(
+		_ component: ComponentID,
+		label: String = "Reply with Section"
+	) -> ViewNode {
+		let node = viewNode
+		_ = consume self
+		return node.adding(attributes: [.behavior(SelectionQuote(component: component, label: label))])
+	}
 }

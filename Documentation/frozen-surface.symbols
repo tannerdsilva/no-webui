@@ -10,7 +10,7 @@
 # forced it. `Tests/WebUITests/FrozenSurfaceTests.swift` fails when this
 # file and a fresh extraction diverge, naming every added and removed symbol.
 #
-# re-measured 2026-12-02: 6173 symbols across 17 modules.
+# re-measured 2026-12-03: 6185 symbols across 17 modules.
 
 ## WebUISharedCore
 
@@ -2450,6 +2450,17 @@ SelectOption
 SelectOption.init(value:label:)
 SelectOption.label
 SelectOption.value
+SelectionQuote
+SelectionQuote.attribute()
+SelectionQuote.component
+SelectionQuote.init(component:label:)
+SelectionQuote.label
+SelectionQuoteAttribute
+SelectionQuoteAttribute.component
+SelectionQuoteAttribute.init(component:label:)
+SelectionQuoteAttribute.label
+SelectionQuoteAttribute.name
+SelectionQuoteAttribute.value
 SkipTarget
 SkipTarget.attribute()
 SkipTarget.id
@@ -2759,6 +2770,7 @@ View.roving(_:)
 View.scrollFollow(_:)
 View.scrollKey(_:)
 View.scrollTo(_:)
+View.selectionQuote(_:label:)
 View.skipTarget(_:)
 View.style(_:_:)
 View.submitOnEnter(_:)

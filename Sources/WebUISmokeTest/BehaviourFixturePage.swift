@@ -742,6 +742,11 @@ func renderBehaviourPage(
 	<div id="reader" class="fx-reader" tabindex="0" aria-label="reader"\(ReadingKeys().serializedAttribute)>\(readerLines)</div>
 	</section>
 
+	<section class="fx-sec"><h2>selection quote</h2>
+	<p class="fx-muted">select a phrase inside the paragraph below; the floating pill names itself from the attribute and sends the selection to the region's component.</p>
+	<p id="fx-sq-text" class="fx-muted"\(SelectionQuote(component: ComponentID("fx-sq")).serializedAttribute)>The quick brown fox jumps over the lazy dog.</p>
+	</section>
+
 	<section class="fx-sec"><h2>page-level refresh</h2>
 	<p class="fx-muted">the control below is a <code>.control</code> whose handler returns <code>.refresh</code> too, but the state it moves renders <em>outside</em> every <code>data-component-id</code> region: the differ cannot express that change as a region patch, so the server ships the whole page region — as a fragment with no document head.</p>
 	<div class="fx-row">\(pageRefreshButton)</div>

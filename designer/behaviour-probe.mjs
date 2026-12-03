@@ -105,8 +105,12 @@ page.on("response", (r) => {
 // fragment from this collector rather than from any runtime hook: the frames
 // here are the bytes the server actually sent.
 const wsFrames = [];
+const wsSent = [];
 page.on("websocket", (ws) => ws.on("framereceived", (e) => {
   wsFrames.push(typeof e.payload === "string" ? e.payload : e.payload.toString("utf8"));
+}));
+page.on("websocket", (ws) => ws.on("framesent", (e) => {
+  wsSent.push(typeof e.payload === "string" ? e.payload : e.payload.toString("utf8"));
 }));
 
 await page.goto(BASE + "/behaviour", { waitUntil: "domcontentloaded" });
@@ -2162,6 +2166,59 @@ if (!clipboardGranted) {
     ok(`data-reltime: the label repaints on the 60 s tick (${before} -> ${after})`);
   } else {
     bad(`data-reltime: no repaint in 61 s (${JSON.stringify(before)} -> ${JSON.stringify(after)})`);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 22b. data-selection-quote — a selection inside the region raises the pill,
+//      and activating it sends {payload: <text>} to the region's component.
+// ---------------------------------------------------------------------------
+{
+  const phrase = "quick brown fox";
+  await page.evaluate(() => document.getElementById("fx-sq-text")?.scrollIntoView({ block: "center" }));
+  await page.waitForTimeout(120);
+  const from = wsSent.length;
+  const selected = await page.evaluate((text) => {
+    const root = document.getElementById("fx-sq-text");
+    const node = root && root.firstChild;
+    if (!node) { return null; }
+    const at = (node.textContent || "").indexOf(text);
+    if (at < 0) { return null; }
+    const range = document.createRange();
+    range.setStart(node, at);
+    range.setEnd(node, at + text.length);
+    const sel = window.getSelection();
+    sel.removeAllRanges();
+    sel.addRange(range);
+    document.dispatchEvent(new Event("selectionchange"));
+    return sel.toString();
+  }, phrase);
+  const pill = await settled(() => {
+    const el = document.querySelector(".selected-text-reply-btn.visible");
+    return { ok: !!el && (el.textContent || "").trim() === "Reply with Section", label: el ? el.textContent : null };
+  });
+  if (!selected) {
+    bad("data-selection-quote: the fixture region or its phrase is missing");
+  } else if (!pill?.ok) {
+    bad(`data-selection-quote: no visible pill after selecting inside the region (${JSON.stringify(pill)})`);
+  } else {
+    ok("data-selection-quote: a selection wholly inside the region raises the pill with the attribute's label");
+    await page.click(".selected-text-reply-btn.visible");
+    let sent = null;
+    for (let i = 0; i < 40 && !sent; i++) {
+      for (let f = from; f < wsSent.length; f++) {
+        let msg = null;
+        try { msg = JSON.parse(wsSent[f]); } catch (e) { continue; }
+        if (msg && msg.type === "event" && msg.component === "fx-sq" &&
+            msg.data && msg.data.payload === selected) { sent = msg; break; }
+      }
+      if (!sent) { await page.waitForTimeout(50); }
+    }
+    if (sent) ok(`data-selection-quote: activation sent {component: fx-sq, payload: ${JSON.stringify(selected)}}`);
+    else bad(`data-selection-quote: the click sent no matching frame (${wsSent.length - from} frame(s) sent)`);
+    const gone = await settled(() => ({ ok: !document.querySelector(".selected-text-reply-btn.visible") }), undefined, 10);
+    if (gone?.ok) ok("data-selection-quote: activation hides the pill");
+    else bad("data-selection-quote: the pill stayed visible after activation");
   }
 }
 
