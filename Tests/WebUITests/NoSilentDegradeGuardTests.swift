@@ -114,7 +114,7 @@ struct NoSilentDegradeGuardTests {
 			#expect(record < refuse, "the refusal must be counted and logged before it is returned")
 		}
 		// one decision point, so no second path can acquire without counting
-		let acquisitions = Self.lineNumbers(lines, containing: "gate.tryAcquire()")
+		let acquisitions = Self.lineNumbers(lines, containing: "gate.acquireConnectionSlot()")
 		#expect(
 			acquisitions.count == 1,
 			"the admission path must decide in exactly one place; found \(acquisitions.count)"

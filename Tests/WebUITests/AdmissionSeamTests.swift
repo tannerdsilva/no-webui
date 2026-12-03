@@ -69,7 +69,8 @@ struct AdmissionTests {
 	@Test("the answer disposition installs the responder on the refused channel")
 	func answerDisposition() throws {
 		let gate = ConnectionGate(maximum: 1)
-		#expect(gate.tryAcquire())
+		let held = try? gate.acquireConnectionSlot()
+		#expect(held != nil)
 		let admission = Admission(
 			gate: gate,
 			logger: rejectionLog,
@@ -77,19 +78,21 @@ struct AdmissionTests {
 			readIdleSeconds: 5
 		)
 		let channel = EmbeddedChannel()
-		#expect(admission.admit(channel) == false)
+		#expect(admission.admit(channel) == nil)
 
 		try channel.writeInbound(ByteBuffer(string: "GET / HTTP/1.1\r\n\r\n"))
 		let written = try #require(try channel.readOutbound(as: ByteBuffer.self))
 		#expect(String(buffer: written).hasPrefix("HTTP/1.1 503 Service Unavailable"))
 		#expect(admission.refusalCount == 1)
+		withExtendedLifetime(held) {}
 		_ = try? channel.finish()
 	}
 
 	@Test("the answer disposition installs a read-idle window and the idle close")
 	func answerDispositionInstallsIdleWindow() throws {
 		let gate = ConnectionGate(maximum: 1)
-		#expect(gate.tryAcquire())
+		let held = try? gate.acquireConnectionSlot()
+		#expect(held != nil)
 		let admission = Admission(
 			gate: gate,
 			logger: rejectionLog,
@@ -97,7 +100,7 @@ struct AdmissionTests {
 			readIdleSeconds: 5
 		)
 		let channel = EmbeddedChannel()
-		#expect(admission.admit(channel) == false)
+		#expect(admission.admit(channel) == nil)
 
 		// the timeout itself is `IdleStateHandler`'s, and its scheduling mixes
 		// wall-clock with event-loop time — so this pins what the seam installs
@@ -107,6 +110,7 @@ struct AdmissionTests {
 		let idle = try #require(idleContext.handler as? IdleStateHandler)
 		#expect(idle.readTimeout == .seconds(5))
 		_ = try channel.pipeline.context(handlerType: AdmissionIdleCloseHandler.self).wait()
+		withExtendedLifetime(held) {}
 		_ = try? channel.finish()
 	}
 
@@ -115,10 +119,23 @@ struct AdmissionTests {
 		let gate = ConnectionGate(maximum: 2)
 		let admission = Admission(gate: gate, logger: rejectionLog)
 
-		#expect(admission.decide() == AdmissionDecision.admit)
-		#expect(admission.decide() == AdmissionDecision.admit)
+		var firstPass: ConnectionGate.GatePass?
+		if case .admit(let pass) = admission.decide() {
+			firstPass = pass
+		} else {
+			Issue.record("the first acquisition against a cap of two must be admitted")
+			return
+		}
+		var secondPass: ConnectionGate.GatePass?
+		if case .admit(let pass) = admission.decide() {
+			secondPass = pass
+		} else {
+			Issue.record("the second acquisition against a cap of two must be admitted")
+			return
+		}
 		#expect(admission.refusalCount == 0)
 		#expect(admission.rejection == nil)
+		#expect(gate.activeCount == 2)
 
 		guard case .refuse(let rejection) = admission.decide() else {
 			Issue.record("a third acquisition against a cap of two must be refused")
@@ -128,22 +145,32 @@ struct AdmissionTests {
 		#expect(rejection.limit == 2)
 		#expect(admission.refusalCount == 1)
 		#expect(admission.rejection == rejection)
+		#expect(gate.activeCount == 2, "a refusal must not take a slot")
 
-		// a released slot is capacity again
-		gate.release()
-		#expect(admission.decide() == AdmissionDecision.admit)
+		// releasing one stored pass is capacity again: retention is the release,
+		// so clearing the last reference to the first pass frees its slot.
+		firstPass = nil
+		#expect(gate.activeCount == 1)
+		if case .admit(let replacement) = admission.decide() {
+			#expect(gate.activeCount == 2)
+			withExtendedLifetime((secondPass, replacement)) {}
+		} else {
+			Issue.record("a released slot must be capacity again")
+		}
 	}
 
 	@Test("today's disposition refuses with a bare close and no bytes")
 	func closeDispositionWritesNothing() throws {
 		let gate = ConnectionGate(maximum: 1)
-		#expect(gate.tryAcquire())
+		let held = try? gate.acquireConnectionSlot()
+		#expect(held != nil)
 		let admission = Admission(gate: gate, logger: rejectionLog)
 		let channel = EmbeddedChannel()
 
-		#expect(admission.admit(channel) == false)
+		#expect(admission.admit(channel) == nil)
 		channel.embeddedEventLoop.run()
 		#expect(channel.isActive == false)
 		#expect(try channel.readOutbound(as: ByteBuffer.self) == nil)
+		withExtendedLifetime(held) {}
 	}
 }

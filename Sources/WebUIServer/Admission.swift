@@ -86,8 +86,12 @@ package struct AdmissionRejection: Sendable, Equatable {
 }
 
 /// the outcome of asking to admit one connection.
-package enum AdmissionDecision: Sendable, Equatable {
-	case admit
+///
+/// an admitted decision carries the ``ConnectionGate/GatePass`` that owns the
+/// slot: the caller must keep it alive for the connection's lifetime, or the
+/// slot returns the moment the reference drops.
+package enum AdmissionDecision: Sendable {
+	case admit(ConnectionGate.GatePass)
 	case refuse(AdmissionRejection)
 }
 
@@ -181,13 +185,15 @@ package final class Admission: Sendable {
 	}
 
 	/// ask for a slot without touching a channel: the decision, on its own.
+	/// an admitted decision carries the pass, so a caller that asks and drops
+	/// the result returns the slot immediately — retention is the release.
 	package func decide() -> AdmissionDecision {
-		guard gate.tryAcquire() else {
-			let refusal = AdmissionRejection(kind: .connections, limit: gate.maximum)
-			record(refusal)
-			return .refuse(refusal)
+		if let pass = try? gate.acquireConnectionSlot() {
+			return .admit(pass)
 		}
-		return .admit
+		let refusal = AdmissionRejection(kind: .connections, limit: gate.maximum)
+		record(refusal)
+		return .refuse(refusal)
 	}
 
 	/// count and log a refusal. a capacity refusal is never silent.
@@ -201,13 +207,15 @@ package final class Admission: Sendable {
 
 	/// the server's one call: take a slot or refuse `channel`.
 	///
-	/// returns `true` when the connection was admitted (the caller installs the
-	/// real pipeline). on refusal the disposition decides what the client sees —
-	/// today, a close — and the caller fails the negotiation future either way.
-	package func admit(_ channel: any Channel) -> Bool {
+	/// returns the admission pass when the connection was admitted — the
+	/// caller installs the real pipeline and hands the pass to the releaser,
+	/// which owns it for the channel's lifetime. on refusal the disposition
+	/// decides what the client sees (today, a 503 answer) and the caller fails
+	/// the negotiation future.
+	package func admit(_ channel: any Channel) -> ConnectionGate.GatePass? {
 		switch decide() {
-		case .admit:
-			return true
+		case .admit(let pass):
+			return pass
 		case .refuse(let refusal):
 			switch disposition {
 			case .close:
@@ -233,7 +241,7 @@ package final class Admission: Sendable {
 					channel.close(promise: nil)
 				}
 			}
-			return false
+			return nil
 		}
 	}
 }

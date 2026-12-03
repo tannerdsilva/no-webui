@@ -393,14 +393,14 @@ public actor WebUIServer {
 				// client sees) lives in `Admission.swift` — not here — so a
 				// later stage can own capacity policy without editing this
 				// bootstrap.
-				guard runner.admission.admit(channel) else {
+				guard let pass = runner.admission.admit(channel) else {
 					return channel.eventLoop.makeFailedFuture(ServerGateError.atCapacity)
 				}
 				try channel.pipeline.syncOperations.addHandler(
 					IdleStateHandler(readTimeout: .seconds(cfg.readIdleSeconds))
 				)
 				try channel.pipeline.syncOperations.addHandler(ServerIdleCloseHandler())
-				try channel.pipeline.syncOperations.addHandler(ServerGateReleaser(gate: runner.gate))
+				try channel.pipeline.syncOperations.addHandler(ServerGateReleaser(pass: pass))
 
 				// the upgrade request belongs to this connection only, so it is
 				// carried here rather than in a table: `shouldUpgrade` sees the
@@ -2398,12 +2398,16 @@ final class ServerIdleCloseHandler: ChannelInboundHandler {
 }
 
 /// release a `ConnectionGate` slot when the channel closes.
-final class ServerGateReleaser: ChannelInboundHandler {
+///
+/// the pass owns the slot: dropping the reference in `channelInactive` is the
+/// release. the handler's mutable state is confined to its channel's event
+/// loop — the same guarantee every nio handler relies on.
+final class ServerGateReleaser: ChannelInboundHandler, @unchecked Sendable {
 	typealias InboundIn = IOData
-	private let gate: ConnectionGate
-	init(gate: ConnectionGate) { self.gate = gate }
+	private var pass: ConnectionGate.GatePass?
+	init(pass: ConnectionGate.GatePass) { self.pass = pass }
 	func channelInactive(context: ChannelHandlerContext) {
-		gate.release()
+		pass = nil
 		context.fireChannelInactive()
 	}
 }

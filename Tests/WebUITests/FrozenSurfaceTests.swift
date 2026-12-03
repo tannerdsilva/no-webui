@@ -37,6 +37,10 @@ enum FrozenSurface {
 		"WebUIState", "WebUIHost",
 		// the opt-in rawdog payload bridge: public surface, pinned like the rest.
 		"WebUIIslandWireRAW",
+		// the passkey product: cbor/cose parsing, the two webauthn ceremonies,
+		// the p-256 verifier seam and the views + bridge. a whole shipping
+		// product, so it is pinned like the rest.
+		"WebUIPasskey",
 	]
 
 	static let fileName = "Documentation/frozen-surface.symbols"

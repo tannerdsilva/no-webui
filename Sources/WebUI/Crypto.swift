@@ -1,44 +1,35 @@
-import Foundation
 import RAW
+import RAW_hex
 import RAW_hmac
 import RAW_sha256
 import WebUICore
 
-#if os(Linux)
-import Glibc
-#else
-import Security
-#endif
-
 // MARK: - HMAC-SHA256
 
-// thin facade over rawdog's official crypto suite (RAW_sha256 + RAW_hmac,
-// v21+). the framework delegates to it instead of carrying its own
-// implementation; outputs are pinned byte-for-byte against the rfc 4231
-// vectors in Tests/WebUITests/CryptoTests.swift.
+// the retired 1.x hmac facade: every member is unavailable and names the
+// rawdog one-shot that replaced it (`RAW_sha256.Hasher.hmac(key:message:)`
+// armored with `RAW_hex`). the vectors that pinned it are now pinned against
+// those primitives directly — Tests/WebUITests/CryptoTests.swift.
 public enum HMACSHA256 {
+
+	@available(*, unavailable, message:"use RAW_sha256.Hasher.hmac(key:message:) directly.")
 	public static func authenticate(message: [UInt8], with key: [UInt8]) throws -> [UInt8] {
-		var hmac = try RAW_hmac.HMAC<RAW_sha256.Hasher>(key: key)
-		try hmac.update(message: message)
-		var digest = [UInt8](repeating: 0, count: 32)
-		// the buffer is non-empty, so its base address is never nil; a nil base
-		// would mean the hasher and the buffer disagree about the digest size,
-		// which must fail loudly rather than yield an all-zero digest.
-		let finished = try digest.withUnsafeMutableBytes { buffer -> Bool in
-			guard let base = buffer.baseAddress else { return false }
-			try hmac.finish(into: base)
-			return true
-		}
-		precondition(finished, "HMAC-SHA256 digest buffer has no base address")
-		return digest
+		// tombstone: rawdog's one-shot owns the algorithm now.
+		let digest = try RAW_sha256.Hasher.hmac(key: key, message: message)
+		return digest.RAW_access_immutable(UnsafeRawBufferPointer.self) { [UInt8]($0) }
 	}
-
+	
+	@available(*, unavailable, message:"use String(RAW_hex.encode(RAW_sha256.Hasher.hmac(key:message:))) directly.")
 	public static func hex(message: [UInt8], key: [UInt8]) throws -> String {
-		bytesToHex(try authenticate(message: message, with: key))
+		String(RAW_hex.encode(try RAW_sha256.Hasher.hmac(key: key, message: message)))
 	}
 
+	@available(*, unavailable, message:"use String(RAW_hex.encode(RAW_sha256.Hasher.hmac(key:message:))) over utf-8 bytes.")
 	public static func hex(message: String, key: String) throws -> String? {
-		try hex(message: [UInt8](message.utf8), key: [UInt8](key.utf8))
+		String(RAW_hex.encode(try RAW_sha256.Hasher.hmac(
+			key: [UInt8](key.utf8),
+			message: [UInt8](message.utf8)
+		)))
 	}
 }
 
@@ -71,60 +62,30 @@ public enum SHA256 {
 			}
 		}
 		precondition(finished, "RAW_sha256.finish failed on a 32-byte buffer")
-		return bytesToHex(out)
+		return String(RAW_hex.encode(out))
 	}
 }
 
 // MARK: - Byte helpers
-
+@available(*, unavailable, message:"use String(RAW_hex.encode(_:)) instead")
 public func bytesToHex(_ bytes: [UInt8]) -> String {
-	let table = Array("0123456789abcdef".utf8)
-	var out = [UInt8]()
-	out.reserveCapacity(bytes.count * 2)
-	for byte in bytes {
-		out.append(table[Int(byte >> 4)])
-		out.append(table[Int(byte & 0x0f)])
-	}
-	return String(decoding: out, as: UTF8.self)
+	// tombstone: rawdog owns hex encoding now.
+	String(RAW_hex.encode(bytes))
 }
 
 // MARK: - Secure Random
 
-// cryptographically secure random bytes: /dev/urandom on linux, getrandom is
-// not exposed by every swift linux sdk's glibc module map; SecRandomCopyBytes
-// on apple platforms. a thin os-entropy wrapper — no algorithm implemented
-// here.
+// cryptographically secure random bytes come from rawdog's os entropy door
+// (`RAW.generateSecureRandomBytes`). this enum is the migration tombstone; the
+// injectable ``SecureRandomSource`` below is the surviving seam.
 public enum SecureRandom {
 	/// `count` fresh random bytes, or `nil` when the platform source fails.
+	@available(*, unavailable, message:"use generateSecureRandomBytes(count:) instead.")
 	public static func bytes(_ count: Int) -> [UInt8]? {
-		guard count > 0 else { return count == 0 ? [] : nil }
-		var out = [UInt8](repeating: 0, count: count)
-		#if os(Linux)
-		// O_CLOEXEC: the entropy descriptor must never leak into a spawned child.
-		let fd = open("/dev/urandom", O_RDONLY | O_CLOEXEC)
-		guard fd >= 0 else { return nil }
-		defer { close(fd) }
-		var offset = 0
-		while offset < count {
-			let n = read(fd, &out[offset], count - offset)
-			if n < 0 {
-				if errno == EINTR { continue }
-				return nil
-			}
-			if n == 0 { return nil }
-			offset += n
-		}
-		return out
-		#else
-		let status = out.withUnsafeMutableBytes { (ptr) -> Int32 in
-			// non-empty buffer ⇒ non-nil base address; treat a nil base like an
-			// entropy failure, which is what this function's optional reports.
-			guard let base = ptr.baseAddress else { return errSecParam }
-			return SecRandomCopyBytes(kSecRandomDefault, count, base)
-		}
-		guard status == errSecSuccess else { return nil }
-		return out
-		#endif
+		// tombstone: delegates to the seam that now owns the platform call, so
+		// a stale caller gets the migration message, never a second entropy
+		// implementation.
+		SystemSecureRandom().bytes(count)
 	}
 }
 
@@ -141,13 +102,18 @@ public protocol SecureRandomSource: Sendable {
 	func bytes(_ count: Int) -> [UInt8]?
 }
 
-/// the platform source: `/dev/urandom` on linux, `SecRandomCopyBytes` on apple
-/// platforms — exactly ``SecureRandom/bytes(_:)``.
+/// the platform source: rawdog's os entropy (`RAW.generateSecureRandomBytes`),
+/// the door ``SecureRandom/bytes(_:)`` used to wrap.
 public struct SystemSecureRandom: SecureRandomSource {
 	public init() {}
 
 	public func bytes(_ count: Int) -> [UInt8]? {
-		SecureRandom.bytes(count)
+		// rawdog's generator is capped at 256 bytes; a larger request is a
+		// source that cannot produce the value, which this door reports as nil
+		// rather than trapping.
+		guard count >= 0 else { return nil }
+		if count == 0 { return [] }
+		return try? generateSecureRandomBytes(count: count)
 	}
 }
 

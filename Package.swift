@@ -28,6 +28,12 @@ let package = Package(
             name: "WebUIAuth",
             targets: ["WebUIAuth"]
         ),
+        // the passkey product: a leaf that carries the two webauthn ceremonies,
+        // their stores, the browser bridge, and the views that emit it.
+        .library(
+            name: "WebUIPasskey",
+            targets: ["WebUIPasskey"]
+        ),
         .library(
             name: "WebUIDesignSystemCore",
             targets: ["WebUIDesignSystemCore"]
@@ -121,7 +127,12 @@ let package = Package(
     dependencies: [
         .package(url: "https://github.com/apple/swift-log.git", "1.0.0"..<"2.0.0"),
         .package(url: "https://github.com/apple/swift-nio.git", "2.0.0"..<"3.0.0"),
-        .package(url: "https://github.com/tannerdsilva/rawdog.git", "22.0.1"..<"23.0.0"),
+        // rawdog comes from the local sibling checkout: it carries the
+        // `RAW_p256` product (secp256r1 verification, tag 22.2.0) that
+        // `WebUIPasskey` needs, and the remote tag does not exist yet. a
+        // consumer resolving this package gets a path pin, so publishing
+        // rawdog 22.2.0 is what converts this line back to a URL requirement.
+        .package(path: "../rawdog"),
         .package(url: "https://github.com/swiftlang/swift-syntax.git", "603.0.0"..<"604.0.0"),
         .package(url: "https://github.com/swift-server/swift-service-lifecycle.git", "2.6.0"..<"3.0.0"),
     ],
@@ -157,6 +168,7 @@ let package = Package(
                 "WebUICore",
                 .product(name: "Logging", package: "swift-log"),
                 .product(name: "RAW", package: "rawdog"),
+                .product(name: "RAW_hex", package: "rawdog"),
                 .product(name: "RAW_sha256", package: "rawdog"),
                 .product(name: "RAW_hmac", package: "rawdog"),
             ],
@@ -327,6 +339,28 @@ let package = Package(
                 .product(name: "RAW_argon2", package: "rawdog"),
             ]
         ),
+        // passkeys: cbor -> cose -> authenticator data -> wire types -> stores
+        // and ceremonies -> the p-256 verifier -> views and the js bridge. the
+        // crypto is rawdog's; nothing here imports Foundation.
+        .target(
+            name: "WebUIPasskey",
+            dependencies: [
+                // the views render through the framework's `View` protocol (P6).
+                "WebUI",
+                "WebUICore",
+                "WebUISharedCore",
+                .product(name: "RAW", package: "rawdog"),
+                .product(name: "RAW_sha256", package: "rawdog"),
+                .product(name: "RAW_p256", package: "rawdog"),
+            ],
+            // `Assets/` is consumed by `WebUIEmbedPlugin`, not compiled: excluding it keeps
+            // swiftpm from warning about files it does not know how to handle (the plugin
+            // reads them through its own context, which exclusion does not affect).
+            exclude: ["Assets"],
+            plugins: [
+                "WebUIEmbedPlugin",
+            ]
+        ),
         // design B: the store, the render-diff patch and the stateful page. depends
         // on the core only — it is consumed by the host and, from stage 2, by the
         // server's diff wiring.
@@ -438,6 +472,9 @@ let package = Package(
                 "WebUIAuth",
                 "WebUIState",
                 "WebUIHost",
+                // the reference host: enrolment + passkey sign-in (P7).
+                "WebUIPasskey",
+                .product(name: "RAW", package: "rawdog"),
                 .product(name: "Logging", package: "swift-log"),
                 .product(name: "NIOPosix", package: "swift-nio"),
                 .product(name: "NIOHTTP1", package: "swift-nio"),
@@ -722,6 +759,11 @@ let package = Package(
                 "WebUIBuild",
                 .product(name: "ServiceLifecycle", package: "swift-service-lifecycle"),
                 .product(name: "Logging", package: "swift-log"),
+                // the crypto suite pins the rawdog primitives the framework
+                // facade now points callers at.
+                .product(name: "RAW_hex", package: "rawdog"),
+                .product(name: "RAW_sha256", package: "rawdog"),
+                .product(name: "RAW_hmac", package: "rawdog"),
             ],
             resources: [.copy("orphan-class-baseline.txt"), .copy("Fixtures")]
         ),
@@ -760,6 +802,21 @@ let package = Package(
                 // proves the deprecated shims are the moved shared types.
                 "WebUISharedCore",
             ]
+        ),
+        .testTarget(
+            name: "WebUIPasskeyTests",
+            dependencies: [
+                "WebUIPasskey",
+                // the tests construct `Epoch`-stamped fixtures and base64url
+                // documents by hand, so they link the same leaves the target does.
+                "WebUI",
+                "WebUICore",
+                "WebUISharedCore",
+                .product(name: "RAW_sha256", package: "rawdog"),
+            ],
+            // the browser-generated webauthn fixtures P5 pins the real es256
+            // verifier against.
+            resources: [.copy("Fixtures")]
         ),
         .testTarget(
             name: "WebUIDesignSystemMacroTests",

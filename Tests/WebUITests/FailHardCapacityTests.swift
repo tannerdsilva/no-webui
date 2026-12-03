@@ -31,7 +31,8 @@ struct FailHardCapacityTests {
 	func refusalIsCountedAndLogged() async throws {
 		let (logger, captured) = capturingLogger()
 		let gate = ConnectionGate(maximum: 1)
-		#expect(gate.tryAcquire())
+		let held = try? gate.acquireConnectionSlot()
+		#expect(held != nil)
 		// no explicit disposition: the default is the one the server gets.
 		let admission = Admission(gate: gate, logger: logger)
 
@@ -45,17 +46,19 @@ struct FailHardCapacityTests {
 		#expect(admission.refusalCount == 1)
 		#expect(captured.saw(.error, containing: "admission refused: connections at capacity (limit 1)"))
 		#expect(gate.activeCount == 1, "a refusal must not take a slot")
+		withExtendedLifetime(held) {}
 	}
 
 	@Test("a refused connection's first request is answered 503 with Retry-After")
 	func refusedConnectionIsAnswered() throws {
 		let (logger, _) = capturingLogger()
 		let gate = ConnectionGate(maximum: 1)
-		#expect(gate.tryAcquire())
+		let held = try? gate.acquireConnectionSlot()
+		#expect(held != nil)
 		let admission = Admission(gate: gate, logger: logger)
 		let channel = EmbeddedChannel()
 		let closed = ClosedFlag(channel)
-		#expect(admission.admit(channel) == false)
+		#expect(admission.admit(channel) == nil)
 		// nothing is written to a connection that has not asked anything yet
 		#expect(closed.value(channel) == false, "a refusal must not close before the first request")
 
@@ -71,6 +74,7 @@ struct FailHardCapacityTests {
 		#expect(closed.value(channel), "the refusal must close once its 503 is written")
 		try channel.writeInbound(ByteBuffer(string: "GET /again HTTP/1.1\r\n\r\n"))
 		#expect(try channel.readOutbound(as: ByteBuffer.self) == nil, "a pipelined second request is not served")
+		withExtendedLifetime(held) {}
 		_ = try? channel.finish()
 	}
 
@@ -78,12 +82,13 @@ struct FailHardCapacityTests {
 	func requestlessConnectIsNotAnswered() throws {
 		let (logger, _) = capturingLogger()
 		let gate = ConnectionGate(maximum: 1)
-		#expect(gate.tryAcquire())
+		let held = try? gate.acquireConnectionSlot()
+		#expect(held != nil)
 		let admission = Admission(gate: gate, logger: logger)
 		let channel = EmbeddedChannel()
 		let closed = ClosedFlag(channel)
 
-		#expect(admission.admit(channel) == false)
+		#expect(admission.admit(channel) == nil)
 		#expect(try channel.readOutbound(as: ByteBuffer.self) == nil)
 		// a connect that sent nothing has no request to refuse: it is held for
 		// the read-idle window, not written an unsolicited response
@@ -91,6 +96,7 @@ struct FailHardCapacityTests {
 		let idleContext = try channel.pipeline.context(handlerType: IdleStateHandler.self).wait()
 		let idle = try #require(idleContext.handler as? IdleStateHandler)
 		#expect(idle.readTimeout == .seconds(120))
+		withExtendedLifetime(held) {}
 		_ = try? channel.finish()
 	}
 

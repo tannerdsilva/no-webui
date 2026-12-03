@@ -1,12 +1,13 @@
 import WebUI
+import RAW
 import RAW_sha256
 
 // MARK: - Session token
 
 /// opaque client-held session tokens.
 ///
-/// `generate` draws 32 bytes exclusively from `SecureRandom` — it fails loudly
-/// if the OS entropy source is unavailable and never falls back to a PRNG
+/// `generate` draws 32 bytes exclusively from rawdog's OS entropy door — it
+/// fails loudly if the source is unavailable and never falls back to a PRNG
 /// (the `SystemRandomNumberGenerator` fallback elsewhere in the codebase is
 /// deliberately unreachable from here).
 public enum SessionToken {
@@ -21,10 +22,11 @@ public enum SessionToken {
 
 	/// generate a fresh 32-byte token.
 	public static func generate() throws -> [UInt8] {
-		guard let bytes = SecureRandom.bytes(byteCount) else {
+		do {
+			return try generateSecureRandomBytes(count: byteCount)
+		} catch {
 			throw TokenError.entropyUnavailable
 		}
-		return bytes
 	}
 
 	/// the SHA-256 of a token — the only form a session store may persist.

@@ -1,5 +1,6 @@
 import Foundation
 import Logging
+import RAW
 
 // MARK: - HTMLDocumentDiagnostic
 
@@ -117,8 +118,8 @@ public struct HTMLDocument: Sendable, BufferRendering {
     /// framework csp already permits `img-src data:`. pass an empty string to
     /// suppress it, or a full `<link ...>` element to override.
     public let icon: String
-    /// the render nonce — bytes from `SecureRandom`, base64-url encoded — or
-    /// `nil` when the os entropy source failed.
+    /// the render nonce — bytes from rawdog's os entropy, base64-url encoded —
+    /// or `nil` when the entropy source failed.
     ///
     /// optional because a page that cannot mint a nonce must still render: the
     /// nonce mints through a `throws` door (``mintNonce()``) rather than
@@ -141,7 +142,8 @@ public struct HTMLDocument: Sendable, BufferRendering {
     /// inline mode (`stylesheetURL: nil`) sets this; a core host that inlines
     /// `DesignSystemAssets.minifiedCss` should too.
     public let inlinedComponentStyles: Bool
-    /// mint a render nonce: 16 bytes from `SecureRandom`, base64-url encoded.
+    /// mint a render nonce: 16 bytes from rawdog's os entropy, base64-url
+    /// encoded.
     ///
     /// one door, one failure policy: this `throws` on entropy failure the way
     /// every other minting site in the layer does, instead of trapping the
@@ -149,10 +151,11 @@ public struct HTMLDocument: Sendable, BufferRendering {
     /// is the same suppression path a host policy naming no `'nonce-…'` source
     /// takes — never a weaker nonce, never a page whose csp and markup disagree.
     static func mintNonce() throws -> String {
-        guard let bytes = SecureRandom.bytes(16) else {
+        do {
+            return Base64.encodeURL(try generateSecureRandomBytes(count: 16))
+        } catch {
             throw CSRFError.entropyUnavailable
         }
-        return Base64.encodeURL(bytes)
     }
     /// the default branded tab icon: a 2×-supersampled 32 px png of the accent
     /// rounded tile with the window glyph, inlined as a data-uri. inlined (not

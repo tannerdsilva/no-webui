@@ -1,4 +1,5 @@
 import WebUI
+import RAW
 import RAW_sha256
 import RAW_argon2
 
@@ -87,12 +88,18 @@ public enum PasswordVerifier {
 
 	// MARK: salt
 
-	/// a fresh 16-byte salt from the OS entropy source only.
+	/// a fresh 16-byte salt from the OS entropy source only. lengths outside
+	/// rawdog's 1...256-byte generator window are an entropy failure rather
+	/// than a trap.
 	public static func makeSalt(length: Int = 16) throws -> [UInt8] {
-		guard let bytes = SecureRandom.bytes(length) else {
+		guard (1...256).contains(length) else {
 			throw VerifierError.entropyUnavailable
 		}
-		return bytes
+		do {
+			return try generateSecureRandomBytes(count: length)
+		} catch {
+			throw VerifierError.entropyUnavailable
+		}
 	}
 
 	// MARK: hash / verify

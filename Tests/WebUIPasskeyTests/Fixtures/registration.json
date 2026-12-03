@@ -1,0 +1,14 @@
+{
+  "id": "8j5E4IdUr-Frp6Govm50bp1y3Dg2BnwS0_AAp0YNTcM",
+  "rawId": "8j5E4IdUr-Frp6Govm50bp1y3Dg2BnwS0_AAp0YNTcM",
+  "type": "public-key",
+  "authenticatorAttachment": "platform",
+  "clientExtensionResults": {},
+  "response": {
+    "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uY3JlYXRlIiwiY2hhbGxlbmdlIjoiV2xwYVdscGFXbHBhV2xwYVdscGFXbHBhV2xwYVdscGFXbHBhV2xwYVdsbyIsIm9yaWdpbiI6Imh0dHA6Ly9sb2NhbGhvc3Q6OTA5NiIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+    "attestationObject": "o2NmbXRkbm9uZWdhdHRTdG10oGhhdXRoRGF0YVikSZYN5YgOjGh0NBcPZHZgW4_krrmihjLHmVzzuoMdl2NFAAAAAQECAwQFBgcIAQIDBAUGBwgAIPI-ROCHVK_ha6ehqL5udG6dctw4NgZ8EtPwAKdGDU3DpQECAyYgASFYIDt04d4uEHd3W33JV4LOi0SsId305cCS_mUg0-PmSM5SIlgg36kyj607uSttrOXdrvmlFJwjM9pLaUY-m-1xlcGbJPw",
+    "transports": [
+      "internal"
+    ]
+  }
+}

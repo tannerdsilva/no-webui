@@ -1,8 +1,12 @@
 import Foundation
+import RAW
+import RAW_hex
+import RAW_hmac
+import RAW_sha256
 import WebUICore
 
 // MARK: - CSRF Protection
-public enum CSRFError: Error, Equatable, Sendable {
+public enum CSRFError: Swift.Error, Equatable, Sendable {
     /// the os entropy source failed — no fallback was attempted. every minting
     /// door in this layer fails loudly rather than degrade to a prng (mirrors
     /// `SessionToken.generate`), and this one case is that failure for both
@@ -17,10 +21,18 @@ public enum CSRFProtection {
     /// representation (`Epoch` is unix seconds, defined in `WebUISharedCore`).
     public static let defaultMaxAge: Epoch = 1800
     public static func generateSecret() throws -> String {
-        guard let bytes = SecureRandom.bytes(32) else {
+        Base64.encode(try freshEntropy(32))
+    }
+    /// `count` bytes from rawdog's os entropy, or
+    /// ``CSRFError/entropyUnavailable``. one door, so both minting sites in
+    /// this file carry the same failure policy: fail loudly, never degrade to
+    /// a prng.
+    private static func freshEntropy(_ count: Int) throws -> [UInt8] {
+        do {
+            return try generateSecureRandomBytes(count: count)
+        } catch {
             throw CSRFError.entropyUnavailable
         }
-        return Base64.encode(bytes)
     }
     /// the one bridge from wall time to the framework's clock: `Date` speaks
     /// double seconds, everything else in this file speaks `Epoch`. computed and
@@ -49,15 +61,12 @@ public enum CSRFProtection {
         // same `now` would be byte-identical — harmless for stateless
         // validation, but fatal for the single-use login-token store, which
         // would reject the second one as consumed. the bytes come from
-        // `SecureRandom` — the same os-entropy door `generateSecret()` uses —
+        // `freshEntropy` — the same os-entropy door `generateSecret()` uses —
         // hex-encoded to the 32-character shape this payload always carried.
         // (a Foundation uuid string used to sit here: a second entropy source
         // with its own failure semantics, in a layer that otherwise refuses
-        // anything but `SecureRandom`.)
-        guard let nonceBytes = SecureRandom.bytes(16) else {
-            throw CSRFError.entropyUnavailable
-        }
-        let nonce = bytesToHex(nonceBytes)
+        // anything but the os source.)
+        let nonce = String(RAW_hex.encode(try freshEntropy(16)))
         // `expires` is an `Epoch` and interpolates as whole seconds — the same
         // digits the old `Int(expires)` truncation produced, so the wire format
         // (`base64(formID:expiry:nonce:signature)`) did not move.
@@ -125,6 +134,9 @@ public enum CSRFProtection {
         return Epoch(parts[1])
     }
     private static func hmacSHA256(key: String, message: String) throws -> String {
-        try HMACSHA256.hex(message: [UInt8](message.utf8), key: [UInt8](key.utf8))
+        String(RAW_hex.encode(try RAW_sha256.Hasher.hmac(
+            key: [UInt8](key.utf8),
+            message: [UInt8](message.utf8)
+        )))
     }
 }
