@@ -326,7 +326,7 @@ struct IconEmojiBridgeTests {
 struct ComponentMigrationTests {
 	@Test("alert renders its semantic glyph, never an emoji")
 	func alertUsesSvg() {
-		let html = WebUIAlert(variant: .warning, message: "Careful").markup.html
+		let html = WebUIAlert(tone: .warning, message: "Careful").markup.html
 		#expect(html.contains("alert__icon fill-slot"))
 		#expect(html.contains("<svg"))
 		// warning's semantic glyph is alert-triangle
@@ -336,7 +336,7 @@ struct ComponentMigrationTests {
 
 	@Test("alert danger default is the x-circle glyph")
 	func alertDanger() {
-		let html = WebUIAlert(variant: .danger, message: "Nope").markup.html
+		let html = WebUIAlert(tone: .danger, message: "Nope").markup.html
 		#expect(html.contains("alert__icon fill-slot"))
 		#expect(!html.contains("❌"))
 	}
@@ -368,10 +368,10 @@ struct ComponentMigrationTests {
 	@Test("no shipped icon slot emits an emoji code point")
 	func noEmojiAnyWhere() {
 		let samples = [
-			WebUIAlert(variant: .info, message: "a").markup.html,
-			WebUIAlert(variant: .success, message: "b").markup.html,
-			WebUIAlert(variant: .warning, message: "c").markup.html,
-			WebUIAlert(variant: .danger, message: "d").markup.html,
+			WebUIAlert(tone: .info, message: "a").markup.html,
+			WebUIAlert(tone: .success, message: "b").markup.html,
+			WebUIAlert(tone: .warning, message: "c").markup.html,
+			WebUIAlert(tone: .danger, message: "d").markup.html,
 			WebUIEmptyState(icon: .inbox, title: "e", message: "m").markup.html,
 			WebUITable(headers: ["h"], rows: [], emptyState: .init(icon: .search, title: "f", message: "g")).markup.html,
 			WebUITree(nodes: [WebUITree.Node(id: "x", label: "y", icon: .folder)]).markup.html,

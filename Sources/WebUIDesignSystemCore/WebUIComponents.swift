@@ -74,6 +74,7 @@ func webuiZeroPad(_ value: Int, width: Int) -> String {
 }
 
 // MARK: - WebUI Button
+/// the design system's button: one of seven named appearances, an optional size and icon, and one routing or binding pair.
 public struct WebUIButton: View {
     /// the button's ONE appearance axis. measured (W1.3 part 3): these seven
     /// cases are discrete named appearances whose sheet classes CONFLICT — they
@@ -90,10 +91,10 @@ public struct WebUIButton: View {
         case warning   = "button--warning"
     }
 
-    @available(*, deprecated, renamed: "Appearance")
+    @available(*, unavailable, renamed: "Appearance")
     public typealias Variant = Appearance
 
-    @available(*, deprecated, renamed: "ControlSize")
+    @available(*, unavailable, renamed: "ControlSize")
     public typealias Size = ControlSize
 
     public let label: String
@@ -144,7 +145,7 @@ public struct WebUIButton: View {
     /// parameter is renamed and forwards, so a 1.x call site keeps compiling
     /// with byte-identical output. the parameter is required (no default) so it
     /// discriminates cleanly from the `appearance:` initializer above.
-    @available(*, deprecated, message: "use appearance: — the members are the button's one appearance axis")
+    @available(*, unavailable, message: "use appearance: — the members are the button's one appearance axis")
     public init(
         _ label: String,
         variant: Appearance,
@@ -198,8 +199,9 @@ public struct WebUIButton: View {
 }
 
 // MARK: - WebUI Text Input
+/// the design system's text field: label, placeholder, help text and validation state in one control.
 public struct WebUIInput: View {
-    @available(*, deprecated, renamed: "ValidationState")
+    @available(*, unavailable, renamed: "ValidationState")
     public typealias State = ValidationState
 
     public let placeholder: String
@@ -277,7 +279,7 @@ public struct WebUICard: View {
     /// a `Variant` that could be `.disabled`, or `.compact`, was never a variant:
     /// it fused an elevation axis (`elevated`/`outlined`/`flat`) with five
     /// orthogonal flags. use `elevation:` plus the typed flags.
-    @available(*, deprecated, message: "use elevation: plus the typed flags")
+    @available(*, unavailable, message: "use elevation: plus the typed flags")
     public enum Variant: String, Sendable {
         case elevated = "card--elevated"
         case outlined = "card--outlined"
@@ -424,7 +426,7 @@ public struct WebUICard: View {
     /// surface with no elevation class, so it maps to `elevation: nil` + the flag.
     /// the parameter is required (no default) so it discriminates cleanly from
     /// the `elevation:` initializer above.
-    @available(*, deprecated, message: "use elevation: plus the typed flags")
+    @available(*, unavailable, message: "use elevation: plus the typed flags")
     public init(
         variant: Variant,
         id: String? = nil,
@@ -461,7 +463,7 @@ public struct WebUICard: View {
     }
 
     /// the 1.x initializer without an action bar.
-    @available(*, deprecated, message: "use elevation: plus the typed flags")
+    @available(*, unavailable, message: "use elevation: plus the typed flags")
     public init(
         variant: Variant,
         id: String? = nil,
@@ -546,7 +548,8 @@ public struct WebUICard: View {
 }
 
 // MARK: - WebUI Badge
-public struct WebUIBadge: View {    @available(*, deprecated, renamed: "Tone")
+/// a small status label attached to content — a count, a state or a category.
+public struct WebUIBadge: View {    @available(*, unavailable, renamed: "Tone")
     public typealias Variant = Tone
 
     /// this component's own class for a shared tone. a tone this component
@@ -564,7 +567,7 @@ public struct WebUIBadge: View {    @available(*, deprecated, renamed: "Tone")
         }
     }
 
-    @available(*, deprecated, renamed: "ControlSize")
+    @available(*, unavailable, renamed: "ControlSize")
     public typealias Size = ControlSize
 
     public let text: String
@@ -582,7 +585,7 @@ public struct WebUIBadge: View {    @available(*, deprecated, renamed: "Tone")
             case .xl: return "badge--xl"
         }
     }
-    @available(*, deprecated, message: "use tone: — Tone is the shared vocabulary")
+    @available(*, unavailable, message: "use tone: — Tone is the shared vocabulary")
 
     public init(
         _ text: String,
@@ -599,7 +602,7 @@ public struct WebUIBadge: View {    @available(*, deprecated, renamed: "Tone")
 
     public init(
         _ text: String,
-        tone: Variant = .neutral,
+        tone: Tone = .neutral,
         size: ControlSize = .md,
         dot: Bool = false
     ) {
@@ -624,7 +627,8 @@ public struct WebUIBadge: View {    @available(*, deprecated, renamed: "Tone")
 }
 
 // MARK: - WebUI Alert
-public struct WebUIAlert: View, Dismissible {    @available(*, deprecated, renamed: "Tone")
+/// an inline message block for a state the reader should see, from info through danger, dismissible when the page wants it.
+public struct WebUIAlert: View, Dismissible {    @available(*, unavailable, renamed: "Tone")
     public typealias Variant = Tone
 
     /// this component's own class for a shared tone. a tone this component
@@ -669,7 +673,7 @@ public struct WebUIAlert: View, Dismissible {    @available(*, deprecated, renam
     /// handler wired onto the close button; `nil` renders the static
     /// `data-dismiss` marker only.
     public var onDismiss: DismissHandler?
-    @available(*, deprecated, message: "use tone: — Tone is the shared vocabulary")
+    @available(*, unavailable, message: "use tone: — Tone is the shared vocabulary")
 
     public init(
         variant: Tone,
@@ -690,7 +694,7 @@ public struct WebUIAlert: View, Dismissible {    @available(*, deprecated, renam
 
 
     public init(
-        tone: Variant = .info,
+        tone: Tone = .info,
         title: String? = nil,
         message: String,
         dismissible: Bool = false,
@@ -734,6 +738,7 @@ public struct WebUIAlert: View, Dismissible {    @available(*, deprecated, renam
 }
 
 // MARK: - Tab Item
+/// one tab of a `WebUITabs`: the id it selects under and the label it shows.
 public struct TabItem: Sendable {
     public let id: String
     public let label: String
@@ -744,6 +749,7 @@ public struct TabItem: Sendable {
 }
 
 // MARK: - WebUI Tabs
+/// a tab list with one active panel id and an optional selection handler.
 public struct WebUITabs: View {
     public let tabs: [TabItem]
     public let activeTab: String
@@ -799,8 +805,9 @@ public extension WebUITabs {
 }
 
 // MARK: - WebUI Avatar
+/// a person or entity's identity mark: initials, an optional image, a size and an optional presence status.
 public struct WebUIAvatar: View {
-    @available(*, deprecated, renamed: "ControlSize")
+    @available(*, unavailable, renamed: "ControlSize")
     public typealias Size = ControlSize
 
     public let initials: String
@@ -850,7 +857,8 @@ public struct WebUIAvatar: View {
 }
 
 // MARK: - WebUI Progress
-public struct WebUIProgress: View {    @available(*, deprecated, renamed: "Tone")
+/// a progress bar for work the page is doing, determinate or not.
+public struct WebUIProgress: View {    @available(*, unavailable, renamed: "Tone")
     public typealias Variant = Tone
 
     /// this component's own class for a shared tone. a tone this component
@@ -868,7 +876,7 @@ public struct WebUIProgress: View {    @available(*, deprecated, renamed: "Tone"
         }
     }
 
-    @available(*, deprecated, renamed: "ControlSize")
+    @available(*, unavailable, renamed: "ControlSize")
     public typealias Size = ControlSize
 
     public let value: Double  // 0.0 to 1.0
@@ -886,7 +894,7 @@ public struct WebUIProgress: View {    @available(*, deprecated, renamed: "Tone"
             case .xl: return "progress--xl"
         }
     }
-    @available(*, deprecated, message: "use tone: — Tone is the shared vocabulary")
+    @available(*, unavailable, message: "use tone: — Tone is the shared vocabulary")
 
     public init(
         value: Double,
@@ -903,7 +911,7 @@ public struct WebUIProgress: View {    @available(*, deprecated, renamed: "Tone"
 
     public init(
         value: Double,
-        tone: Variant = .primary,
+        tone: Tone = .primary,
         showLabel: Bool = false,
         size: ControlSize = .md
     ) {
@@ -929,8 +937,9 @@ public struct WebUIProgress: View {    @available(*, deprecated, renamed: "Tone"
 }
 
 // MARK: - WebUI Skeleton
+/// placeholder shapes shown while content loads, so the layout settles before the data does.
 public struct WebUISkeleton: View {
-    @available(*, deprecated, renamed: "SkeletonShape")
+    @available(*, unavailable, renamed: "SkeletonShape")
     public typealias Variant = SkeletonShape
 
     public let shape: SkeletonShape
@@ -965,7 +974,7 @@ public struct WebUISkeleton: View {
 
     /// the 1.x initializer. `SkeletonShape` is the shared vocabulary, so the old
     /// spelling takes it directly rather than resolving the alias.
-    @available(*, deprecated, message: "use shape: — SkeletonShape is the shared vocabulary")
+    @available(*, unavailable, message: "use shape: — SkeletonShape is the shared vocabulary")
     public init(
         variant: SkeletonShape,
         width: String? = nil,
@@ -989,7 +998,8 @@ public struct WebUISkeleton: View {
 }
 
 // MARK: - WebUI Toast
-public struct WebUIToast: View, Dismissible {    @available(*, deprecated, renamed: "Tone")
+/// a transient notification card, dismissible, for the outcome of an action.
+public struct WebUIToast: View, Dismissible {    @available(*, unavailable, renamed: "Tone")
     public typealias Variant = Tone
 
     /// this component's own class for a shared tone. a tone this component
@@ -1014,7 +1024,7 @@ public struct WebUIToast: View, Dismissible {    @available(*, deprecated, renam
     /// handler wired onto the close button; `nil` renders the static
     /// `data-dismiss` marker only.
     public var onDismiss: DismissHandler?
-    @available(*, deprecated, message: "use tone: — Tone is the shared vocabulary")
+    @available(*, unavailable, message: "use tone: — Tone is the shared vocabulary")
 
     public init(
         variant: Tone,
@@ -1031,7 +1041,7 @@ public struct WebUIToast: View, Dismissible {    @available(*, deprecated, renam
 
 
     public init(
-        tone: Variant = .info,
+        tone: Tone = .info,
         message: String,
         id: String? = nil,
         dismissible: Bool = true
@@ -1065,6 +1075,7 @@ public struct WebUIToast: View, Dismissible {    @available(*, deprecated, renam
 }
 
 // MARK: - WebUI Modal
+/// a dialog card with a title, a body, an optional footer and a dismiss handler; trapping and focus return belong to the engine.
 public struct WebUIModal: View, Dismissible {
     public let title: String
     public let id: String?
@@ -1152,6 +1163,7 @@ public typealias TableSelectRowHandler = @Sendable (ElementRef, String) async ->
 public typealias TableExpandHandler = @Sendable (ElementRef, String) async -> [FragmentUpdate]
 
 // MARK: - WebUI Table
+/// a data table with typed column alignment, an optional empty state and the per-row controls a routed page needs.
 public struct WebUITable: View {
     /// Per-column cell alignment. `.trailing` maps to the `.num` class
     /// (right-aligned + tabular numerals, the numeric-column convention).
@@ -1497,7 +1509,8 @@ public extension WebUITable {
 }
 
 // MARK: - WebUI Chip
-public struct WebUIChip: View, Dismissible {    @available(*, deprecated, renamed: "Tone")
+/// a compact token for a filter, a tag or a selection, dismissible when the page wants it gone.
+public struct WebUIChip: View, Dismissible {    @available(*, unavailable, renamed: "Tone")
     public typealias Variant = Tone
 
     /// this component's own class for a shared tone. a tone this component
@@ -1522,7 +1535,7 @@ public struct WebUIChip: View, Dismissible {    @available(*, deprecated, rename
     /// handler wired onto the remove button; `nil` renders the static
     /// `data-remove` marker only.
     public var onDismiss: DismissHandler?
-    @available(*, deprecated, message: "use tone: — Tone is the shared vocabulary")
+    @available(*, unavailable, message: "use tone: — Tone is the shared vocabulary")
 
     public init(
         _ text: String,
@@ -1540,7 +1553,7 @@ public struct WebUIChip: View, Dismissible {    @available(*, deprecated, rename
 
     public init(
         _ text: String,
-        tone: Variant = .neutral,
+        tone: Tone = .neutral,
         removable: Bool = false,
         id: String? = nil
     ) {
@@ -1571,6 +1584,7 @@ public struct WebUIChip: View, Dismissible {    @available(*, deprecated, rename
 }
 
 // MARK: - WebUI Empty State
+/// the placeholder a page shows when a collection holds nothing: icon, title, message and one optional action.
 public struct WebUIEmptyState: View {
     public let icon: IconName
     public let title: String
@@ -1604,8 +1618,9 @@ public struct WebUIEmptyState: View {
 }
 
 // MARK: - WebUI Spinner
+/// a rotating busy indicator for a wait with no determinate progress.
 public struct WebUISpinner: View {
-    @available(*, deprecated, renamed: "ControlSize")
+    @available(*, unavailable, renamed: "ControlSize")
     public typealias Size = ControlSize
 
     public let size: ControlSize
@@ -1642,6 +1657,7 @@ public struct WebUISpinner: View {
 }
 
 // MARK: - WebUI Tooltip
+/// a short label revealed around the content it describes.
 public struct WebUITooltip: View {
     public enum Position: String, Sendable {
         case top    = "tooltip--top"
@@ -1682,10 +1698,10 @@ public struct WebUITooltip: View {
 /// trend (direction + magnitude) and compare note, and an optional
 /// sparkline. Renders the canonical `.stat` block.
 public struct WebUIStat: View {
-    @available(*, deprecated, renamed: "ControlSize")
+    @available(*, unavailable, renamed: "ControlSize")
     public typealias Size = ControlSize
 
-    @available(*, deprecated, renamed: "WebUIDesignSystemCore.Trend")
+    @available(*, unavailable, renamed: "WebUIDesignSystemCore.Trend")
     public typealias Trend = WebUIDesignSystemCore.Trend
 
     public let label: String
@@ -1716,7 +1732,7 @@ public struct WebUIStat: View {
         value: String,
         size: ControlSize = .md,
         trend: String? = nil,
-        trendDirection: Trend? = nil,
+        trendDirection: WebUIDesignSystemCore.Trend? = nil,
         compare: String? = nil,
         spark: [Double]? = nil
     ) {
@@ -1974,10 +1990,10 @@ public extension WebUIPagination {
 /// can be plain, completed (filled dot + check), current (pulsing dot), or
 /// error (danger dot). Renders `.timeline`.
 public struct WebUITimeline: View {
-    @available(*, deprecated, renamed: "Axis")
+    @available(*, unavailable, renamed: "Axis")
     public typealias Orientation = Axis
 
-    @available(*, deprecated, renamed: "StepStatus")
+    @available(*, unavailable, renamed: "StepStatus")
     public typealias Status = StepStatus
 
     public struct Event: Sendable {
@@ -2298,17 +2314,17 @@ public struct WebUICircularProgress: View {
     /// carries seven cases against this one's four, so the three it could not
     /// express (neutral, secondary, info) forward the ring's own pattern rather
     /// than being unrepresentable.
-    @available(*, deprecated, renamed: "WebUIDesignSystemCore.Tone")
+    @available(*, unavailable, renamed: "WebUIDesignSystemCore.Tone")
     public typealias Tone = WebUIDesignSystemCore.Tone
 
-    @available(*, deprecated, renamed: "ControlSize")
+    @available(*, unavailable, renamed: "ControlSize")
     public typealias Size = ControlSize
 
     /// completion in 0...1 (clamped). ignored when `indeterminate`.
     public let value: Double
     public let label: String?
     public let sublabel: String?
-    public let tone: Tone
+    public let tone: WebUIDesignSystemCore.Tone
     public let size: ControlSize
     public let indeterminate: Bool
     /// accessible name for the `progressbar` role.
@@ -2328,7 +2344,7 @@ public struct WebUICircularProgress: View {
     /// this component's own class for a shared tone — the 1.x nested enum's four
     /// fragments, byte for byte (`primary` was the empty string); the three the
     /// shared slot adds forward the ring's pattern.
-    private static func classFor(_ tone: Tone) -> String {
+    private static func classFor(_ tone: WebUIDesignSystemCore.Tone) -> String {
         switch tone {
             case .primary: return ""
             case .neutral: return "ring--neutral"
@@ -2344,7 +2360,7 @@ public struct WebUICircularProgress: View {
         value: Double,
         label: String? = nil,
         sublabel: String? = nil,
-        tone: Tone = .primary,
+        tone: WebUIDesignSystemCore.Tone = .primary,
         size: ControlSize = .md,
         indeterminate: Bool = false,
         ariaLabel: String = "progress"

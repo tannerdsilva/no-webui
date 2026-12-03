@@ -1,5 +1,6 @@
 // MARK: - SpaceToken
 
+/// the spacing scale's named steps, each naming the `--space-N` custom property it renders against.
 public enum SpaceToken: Int, CaseIterable, Sendable {
     case one = 1
     case two = 2
@@ -19,6 +20,7 @@ public enum SpaceToken: Int, CaseIterable, Sendable {
 
 // MARK: - ColorToken
 
+/// the semantic color vocabulary: role names (`text`, `danger`, `background`) that resolve to the sheet's `--color-*` variables.
 public enum ColorToken: String, CaseIterable, Sendable {
     case primary = "color-primary-500"
     case primarySolid = "color-primary-solid"

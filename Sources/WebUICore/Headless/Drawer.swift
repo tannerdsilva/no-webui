@@ -20,6 +20,7 @@
 // `type="button"` is deliberate: the toggle usually sits inside a form, and a
 // `<button>` with no type submits the form it is in.
 
+/// the control that opens and closes a named drawer, speaking the engine's `data-drawer-toggle` marker.
 public struct DrawerToggleButton: ArenaBackedView {
 	private let label: String
 	private let id: String?
@@ -57,6 +58,7 @@ public struct DrawerToggleButton: ArenaBackedView {
 	}
 }
 
+/// a drawer's backdrop, carrying the same toggle marker so a click on it closes the drawer and returns focus to the button.
 public struct DrawerScrim: ArenaBackedView {
 	private let id: String?
 	private let target: String

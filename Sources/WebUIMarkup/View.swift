@@ -5,6 +5,7 @@
 /// and a caller that wants the finished markup asks for ``BufferRendering/markup``.
 import WebUISharedCore
 
+/// a renderable page element — the protocol every primitive, layout and component conforms to.
 public protocol View: BufferRendering, Sendable {}
 
 // MARK: - Flat bridge
@@ -53,7 +54,7 @@ extension View {
 	/// deprecated — ``BufferRendering/markup`` is the 2.0 door and it carries the
 	/// trust this spelling threw away. kept so 1.x call sites keep compiling and
 	/// rendering byte-identically.
-	@available(*, deprecated, message: "use `markup` — `render()` is the 1.x string spelling")
+	@available(*, unavailable, message: "use `markup` — `render()` is the 1.x string spelling")
 	public func render() -> String { markup.html }
 }
 
@@ -77,6 +78,7 @@ public protocol ViewModifier: Sendable {
 }
 
 // MARK: - EmptyView
+/// the view that renders nothing: the sentinel an empty builder branch and an absent fallback produce.
 public struct EmptyView: View {
     public init() {}
     public func render(into buffer: inout HTMLBuffer) { buffer.append("") }

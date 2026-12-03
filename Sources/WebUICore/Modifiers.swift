@@ -2,6 +2,7 @@ import Logging
 
 // MARK: - Typography Tokens
 
+/// one weight of the type scale, from thin to black, with `.custom` for a value the scale does not name.
 public enum FontWeight: Sendable {
     case thin
     case light
@@ -28,6 +29,7 @@ public enum FontWeight: Sendable {
     }
 }
 
+/// the horizontal alignment of a text block, as the css values it emits.
 public enum TextAlignment: String, Sendable {
     case left = "left"
     case center = "center"
@@ -53,59 +55,91 @@ public enum SpacingAxis: Sendable, Hashable, CaseIterable { case horizontal, ver
 extension View {
 
     // MARK: - Background & Foreground
-    public func backgroundColor(_ color: String) -> ViewNode {
-        viewNode.adding(attributes: [.style(.backgroundColor, color)])
+    public consuming func backgroundColor(_ color: String) -> ViewNode {
+        let node = viewNode
+        _ = consume self
+        return node.adding(attributes: [.style(.backgroundColor, color)])
     }
-    public func foregroundColor(_ color: String) -> ViewNode {
-        viewNode.adding(attributes: [.style(.color, color)])
+    /// the token form: `background-color: var(--color-primary-500);` for `.primary`.
+    public consuming func backgroundColor(_ token: ColorToken) -> ViewNode {
+        let node = viewNode
+        _ = consume self
+        return node.adding(attributes: [.style(.backgroundColor, "var(\(token.cssVariable))")])
     }
-    public func foregroundColor(_ token: ColorToken) -> ViewNode {
-        viewNode.adding(attributes: [.style(.color, "var(\(token.cssVariable))")])
+    public consuming func foregroundColor(_ color: String) -> ViewNode {
+        let node = viewNode
+        _ = consume self
+        return node.adding(attributes: [.style(.color, color)])
+    }
+    public consuming func foregroundColor(_ token: ColorToken) -> ViewNode {
+        let node = viewNode
+        _ = consume self
+        return node.adding(attributes: [.style(.color, "var(\(token.cssVariable))")])
     }
 
     // MARK: - Typography
-    public func font(size: Int, weight: String = "normal") -> ViewNode {
-        viewNode.adding(attributes: [.style(.fontSize, "\(size)px"), .style(.fontWeight, weight)])
+    public consuming func font(size: Int, weight: String = "normal") -> ViewNode {
+        let node = viewNode
+        _ = consume self
+        return node.adding(attributes: [.style(.fontSize, "\(size)px"), .style(.fontWeight, weight)])
     }
     public func font(size: Int, weight: FontWeight) -> ViewNode {
         font(size: size, weight: weight.rawValue)
     }
-    public func fontFamily(_ family: String) -> ViewNode {
-        viewNode.adding(attributes: [.style(.fontFamily, family)])
+    public consuming func fontFamily(_ family: String) -> ViewNode {
+        let node = viewNode
+        _ = consume self
+        return node.adding(attributes: [.style(.fontFamily, family)])
     }
-    public func textAlign(_ alignment: String) -> ViewNode {
-        viewNode.adding(attributes: [.style(.textAlign, alignment)])
+    public consuming func textAlign(_ alignment: String) -> ViewNode {
+        let node = viewNode
+        _ = consume self
+        return node.adding(attributes: [.style(.textAlign, alignment)])
     }
     public func textAlign(_ alignment: TextAlignment) -> ViewNode {
         textAlign(alignment.rawValue)
     }
 
     // MARK: - Spacing
-    public func padding(_ all: Int) -> ViewNode {
-        viewNode.adding(attributes: [.style(.padding, "\(all)px")])
+    public consuming func padding(_ all: Int) -> ViewNode {
+        let node = viewNode
+        _ = consume self
+        return node.adding(attributes: [.style(.padding, "\(all)px")])
     }
-    public func padding(_ token: SpaceToken) -> ViewNode {
-        viewNode.adding(attributes: [.style(.padding, "var(\(token.cssVariable))")])
+    public consuming func padding(_ token: SpaceToken) -> ViewNode {
+        let node = viewNode
+        _ = consume self
+        return node.adding(attributes: [.style(.padding, "var(\(token.cssVariable))")])
     }
-    public func padding(horizontal: Int, vertical: Int) -> ViewNode {
-        viewNode.adding(attributes: [.style(.padding, "\(vertical)px \(horizontal)px")])
+    public consuming func padding(horizontal: Int, vertical: Int) -> ViewNode {
+        let node = viewNode
+        _ = consume self
+        return node.adding(attributes: [.style(.padding, "\(vertical)px \(horizontal)px")])
     }
-    public func margin(_ all: Int) -> ViewNode {
-        viewNode.adding(attributes: [.style(.margin, "\(all)px")])
+    public consuming func margin(_ all: Int) -> ViewNode {
+        let node = viewNode
+        _ = consume self
+        return node.adding(attributes: [.style(.margin, "\(all)px")])
     }
 
     // MARK: - Edge Spacing
     /// one token all round: `margin: var(--space-N);`.
-    public func margin(_ space: SpaceToken) -> ViewNode {
-        viewNode.adding(attributes: [.style(.margin, "var(\(space.cssVariable))")])
+    public consuming func margin(_ space: SpaceToken) -> ViewNode {
+        let node = viewNode
+        _ = consume self
+        return node.adding(attributes: [.style(.margin, "var(\(space.cssVariable))")])
     }
     /// one token on one side: `margin-top: var(--space-N);`.
-    public func margin(_ edge: Edge, _ space: SpaceToken) -> ViewNode {
-        viewNode.adding(attributes: [.style(.custom("margin-\(edge.cssName)"), "var(\(space.cssVariable))")])
+    public consuming func margin(_ edge: Edge, _ space: SpaceToken) -> ViewNode {
+        let node = viewNode
+        _ = consume self
+        return node.adding(attributes: [.style(.custom("margin-\(edge.cssName)"), "var(\(space.cssVariable))")])
     }
     /// one token on one side: `padding-left: var(--space-N);`.
-    public func padding(_ edge: Edge, _ space: SpaceToken) -> ViewNode {
-        viewNode.adding(attributes: [.style(.custom("padding-\(edge.cssName)"), "var(\(space.cssVariable))")])
+    public consuming func padding(_ edge: Edge, _ space: SpaceToken) -> ViewNode {
+        let node = viewNode
+        _ = consume self
+        return node.adding(attributes: [.style(.custom("padding-\(edge.cssName)"), "var(\(space.cssVariable))")])
     }
     /// the two-value shorthand: one declaration, `margin: <vertical> <horizontal>;`
     /// — css reads the first value as vertical, so the order here is deliberate.
@@ -115,17 +149,19 @@ extension View {
     /// both `margin(_ all: Int)` and `margin(_ space: SpaceToken)` in scope
     /// (`margin(.zero)` reports "ambiguous use of 'zero'"). both sides are
     /// required, so no call needs the token that cannot be spelled.
-    public func margin(
+    public consuming func margin(
         horizontal: SpaceToken,
         vertical: SpaceToken
     ) -> ViewNode {
-        viewNode.adding(attributes: [.style(.margin, "var(\(vertical.cssVariable)) var(\(horizontal.cssVariable))" )])
+        let node = viewNode
+        _ = consume self
+        return node.adding(attributes: [.style(.margin, "var(\(vertical.cssVariable)) var(\(horizontal.cssVariable))" )])
     }
     /// one token on both sides of an axis: two declarations, in one bag.
     ///
     /// both go through `ViewNode.adding`, so the pair folds onto the element
     /// in the order written — no composition type, and no second node.
-    public func margin(
+    public consuming func margin(
         _ axis: SpacingAxis,
         _ space: SpaceToken
     ) -> ViewNode {
@@ -139,37 +175,71 @@ extension View {
             first = .top
             second = .bottom
         }
-        return viewNode.adding(attributes: [
+        let node = viewNode
+        _ = consume self
+        return node.adding(attributes: [
             .style(.custom("margin-\(first.cssName)"), "var(\(space.cssVariable))"),
             .style(.custom("margin-\(second.cssName)"), "var(\(space.cssVariable))"),
         ])
     }
 
     // MARK: - Dimensions
-    @available(*, deprecated, message: "use the CSSLength overload — .percent(100), .px(300), or .custom(\"100vh\"); the String form is removed in 6.0.0")
-    public func width(_ width: String) -> ViewNode {
-        viewNode.adding(attributes: [.style(.width, width)])
+    @available(*, unavailable, message: "use the CSSLength overload — .percent(100), .px(300), or .custom(\"100vh\"); the String form is removed in 6.0.0")
+    public consuming func width(_ width: String) -> ViewNode {
+        let node = viewNode
+        _ = consume self
+        return node.adding(attributes: [.style(.width, width)])
     }
-    @available(*, deprecated, message: "use the CSSLength overload — .percent(100), .px(300), or .custom(\"100vh\"); the String form is removed in 6.0.0")
-    public func height(_ height: String) -> ViewNode {
-        viewNode.adding(attributes: [.style(.height, height)])
+    @available(*, unavailable, message: "use the CSSLength overload — .percent(100), .px(300), or .custom(\"100vh\"); the String form is removed in 6.0.0")
+    public consuming func height(_ height: String) -> ViewNode {
+        let node = viewNode
+        _ = consume self
+        return node.adding(attributes: [.style(.height, height)])
     }
-    public func maxWidth(_ width: String) -> ViewNode {
-        viewNode.adding(attributes: [.style(.maxWidth, width)])
+    public consuming func maxWidth(_ width: String) -> ViewNode {
+        let node = viewNode
+        _ = consume self
+        return node.adding(attributes: [.style(.maxWidth, width)])
     }
-    public func minWidth(_ width: String) -> ViewNode {
-        viewNode.adding(attributes: [.style(.custom("min-width"), width)])
+    /// the typed form: `max-width: 48rem;`.
+    public consuming func maxWidth(_ length: CSSLength) -> ViewNode {
+        let node = viewNode
+        _ = consume self
+        return node.adding(attributes: [.style(.maxWidth, length.cssText)])
     }
-    public func minHeight(_ height: String) -> ViewNode {
-        viewNode.adding(attributes: [.style(.custom("min-height"), height)])
+    public consuming func minWidth(_ width: String) -> ViewNode {
+        let node = viewNode
+        _ = consume self
+        return node.adding(attributes: [.style(.custom("min-width"), width)])
+    }
+    /// the typed form: `min-width: 200px;`.
+    public consuming func minWidth(_ length: CSSLength) -> ViewNode {
+        let node = viewNode
+        _ = consume self
+        return node.adding(attributes: [.style(.custom("min-width"), length.cssText)])
+    }
+    public consuming func minHeight(_ height: String) -> ViewNode {
+        let node = viewNode
+        _ = consume self
+        return node.adding(attributes: [.style(.custom("min-height"), height)])
+    }
+    /// the typed form: `min-height: 100vh;` — `CSSLength` spells it `.custom("100vh")`.
+    public consuming func minHeight(_ length: CSSLength) -> ViewNode {
+        let node = viewNode
+        _ = consume self
+        return node.adding(attributes: [.style(.custom("min-height"), length.cssText)])
     }
 
     // MARK: - Layout
-    public func display(_ display: String) -> ViewNode {
-        viewNode.adding(attributes: [.style(.display, display)])
+    public consuming func display(_ display: String) -> ViewNode {
+        let node = viewNode
+        _ = consume self
+        return node.adding(attributes: [.style(.display, display)])
     }
-    public func flex(_ flex: String) -> ViewNode {
-        viewNode.adding(attributes: [.style(.flex, flex)])
+    public consuming func flex(_ flex: String) -> ViewNode {
+        let node = viewNode
+        _ = consume self
+        return node.adding(attributes: [.style(.flex, flex)])
     }
 
     // MARK: - Fill
@@ -179,8 +249,10 @@ extension View {
     /// a table) scrolls the parent instead of blowing it open.
     /// the layout primitives (`VStack`, `HStack`, `ScrollView`) are
     /// content-sized by default — this is the explicit opt-in to filling.
-    public func fill() -> ViewNode {
-        viewNode.adding(attributes: [
+    public consuming func fill() -> ViewNode {
+        let node = viewNode
+        _ = consume self
+        return node.adding(attributes: [
             .style(.flex, "1 1 0%"),
             .style(.custom("min-width"), "0"),
             .style(.custom("min-height"), "0"),
@@ -191,8 +263,10 @@ extension View {
     /// stretch across the parent's cross axis without growing on the main
     /// axis — the fixed-size counterpart of ``fill()`` (a 220px sidebar that
     /// still spans the row's full height, a header bar that spans the width).
-    public func stretch() -> ViewNode {
-        viewNode.adding(attributes: [
+    public consuming func stretch() -> ViewNode {
+        let node = viewNode
+        _ = consume self
+        return node.adding(attributes: [
             .style(.custom("align-self"), "stretch"),
             .style(.custom("min-width"), "0"),
             .style(.custom("min-height"), "0"),
@@ -201,32 +275,46 @@ extension View {
 
     /// a single arbitrary css declaration — the escape hatch for properties
     /// the named modifiers don't cover (`border-bottom`, `z-index`, …).
-    public func style(_ property: String, _ value: String) -> ViewNode {
-        viewNode.adding(attributes: [.style(.custom(property), value)])
+    public consuming func style(_ property: String, _ value: String) -> ViewNode {
+        let node = viewNode
+        _ = consume self
+        return node.adding(attributes: [.style(.custom(property), value)])
     }
 
     // MARK: - Borders
-    public func border(_ border: String) -> ViewNode {
-        viewNode.adding(attributes: [.style(.border, border)])
+    public consuming func border(_ border: String) -> ViewNode {
+        let node = viewNode
+        _ = consume self
+        return node.adding(attributes: [.style(.border, border)])
     }
-    public func cornerRadius(_ radius: String) -> ViewNode {
-        viewNode.adding(attributes: [.style(.borderRadius, radius)])
+    public consuming func cornerRadius(_ radius: String) -> ViewNode {
+        let node = viewNode
+        _ = consume self
+        return node.adding(attributes: [.style(.borderRadius, radius)])
     }
 
     // MARK: - Visibility
-    public func showIf(_ condition: Bool) -> ViewNode {
-        condition ? viewNode : viewNode.adding(attributes: [.style(.display, "none")])
+    public consuming func showIf(_ condition: Bool) -> ViewNode {
+        let node = viewNode
+        _ = consume self
+        return condition ? node : node.adding(attributes: [.style(.display, "none")])
     }
 
     // MARK: - HTML Attributes
-    public func id(_ id: String) -> ViewNode {
-        viewNode.adding(attributes: [.id(id)])
+    public consuming func id(_ id: String) -> ViewNode {
+        let node = viewNode
+        _ = consume self
+        return node.adding(attributes: [.id(id)])
     }
-    public func `class`(_ name: String) -> ViewNode {
-        viewNode.adding(attributes: [.class(ClassName(name))])
+    public consuming func `class`(_ name: String) -> ViewNode {
+        let node = viewNode
+        _ = consume self
+        return node.adding(attributes: [.class(ClassName(name))])
     }
-    public func attribute(_ key: String, _ value: String) -> ViewNode {
-        viewNode.adding(attributes: [.custom(name: key, value: value)])
+    public consuming func attribute(_ key: String, _ value: String) -> ViewNode {
+        let node = viewNode
+        _ = consume self
+        return node.adding(attributes: [.custom(name: key, value: value)])
     }
 
     // MARK: - Event Handlers
@@ -247,7 +335,7 @@ extension View {
     package func onFragments(_ event: HTMLEvent, _ handler: @escaping EventHandler) -> ViewNode {
         viewNode.decorating(with: EventHandlerModifier(event: event, handler: handler))
     }
-    @available(*, deprecated, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
+    @available(*, unavailable, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
     public func onClick(perform handler: @escaping EventHandler) -> ViewNode {
         onFragments(.click, handler)
     }
@@ -259,66 +347,66 @@ extension View {
     /// sugar lands. it is what made the vocabulary's own escape hatch reachable:
     /// `HTMLEvent` has always accepted `.custom(_:)`, and until this existed no
     /// modifier could attach one.
-    @available(*, deprecated, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
+    @available(*, unavailable, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
     public func on(
         _ event: HTMLEvent,
         perform handler: @escaping EventHandler
     ) -> ViewNode {
         onFragments(event, handler)
     }
-    @available(*, deprecated, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
+    @available(*, unavailable, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
     public func onSubmit(perform handler: @escaping EventHandler) -> ViewNode {
         onFragments(.submit, handler)
     }
-    @available(*, deprecated, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
+    @available(*, unavailable, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
     public func onInput(perform handler: @escaping EventHandler) -> ViewNode {
         onFragments(.input, handler)
     }
-    @available(*, deprecated, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
+    @available(*, unavailable, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
     public func onChange(perform handler: @escaping EventHandler) -> ViewNode {
         onFragments(.change, handler)
     }
-    @available(*, deprecated, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
+    @available(*, unavailable, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
     public func onFocus(perform handler: @escaping EventHandler) -> ViewNode {
         onFragments(.focus, handler)
     }
-    @available(*, deprecated, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
+    @available(*, unavailable, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
     public func onBlur(perform handler: @escaping EventHandler) -> ViewNode {
         onFragments(.blur, handler)
     }
-    @available(*, deprecated, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
+    @available(*, unavailable, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
     public func onKeyDown(perform handler: @escaping EventHandler) -> ViewNode {
         onFragments(.keydown, handler)
     }
-    @available(*, deprecated, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
+    @available(*, unavailable, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
     public func onKeyUp(perform handler: @escaping EventHandler) -> ViewNode {
         onFragments(.keyup, handler)
     }
-    @available(*, deprecated, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
+    @available(*, unavailable, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
     public func onKeyPress(perform handler: @escaping EventHandler) -> ViewNode {
         onFragments(.keypress, handler)
     }
-    @available(*, deprecated, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
+    @available(*, unavailable, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
     public func onMouseDown(perform handler: @escaping EventHandler) -> ViewNode {
         onFragments(.mousedown, handler)
     }
-    @available(*, deprecated, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
+    @available(*, unavailable, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
     public func onMouseUp(perform handler: @escaping EventHandler) -> ViewNode {
         onFragments(.mouseup, handler)
     }
-    @available(*, deprecated, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
+    @available(*, unavailable, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
     public func onMouseOver(perform handler: @escaping EventHandler) -> ViewNode {
         onFragments(.mouseover, handler)
     }
-    @available(*, deprecated, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
+    @available(*, unavailable, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
     public func onMouseOut(perform handler: @escaping EventHandler) -> ViewNode {
         onFragments(.mouseout, handler)
     }
-    @available(*, deprecated, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
+    @available(*, unavailable, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
     public func onFocusIn(perform handler: @escaping EventHandler) -> ViewNode {
         onFragments(.focusin, handler)
     }
-    @available(*, deprecated, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
+    @available(*, unavailable, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
     public func onFocusOut(perform handler: @escaping EventHandler) -> ViewNode {
         onFragments(.focusout, handler)
     }
@@ -331,139 +419,139 @@ extension View {
     // `event.paste()`, ...) — the magic strings are retired for these events.
 
     // MARK: pointer
-    @available(*, deprecated, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
+    @available(*, unavailable, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
     public func onPointerDown(perform handler: @escaping EventHandler) -> ViewNode {
         onFragments(.pointerdown, handler)
     }
-    @available(*, deprecated, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
+    @available(*, unavailable, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
     public func onPointerMove(perform handler: @escaping EventHandler) -> ViewNode {
         onFragments(.pointermove, handler)
     }
-    @available(*, deprecated, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
+    @available(*, unavailable, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
     public func onPointerUp(perform handler: @escaping EventHandler) -> ViewNode {
         onFragments(.pointerup, handler)
     }
-    @available(*, deprecated, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
+    @available(*, unavailable, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
     public func onPointerCancel(perform handler: @escaping EventHandler) -> ViewNode {
         onFragments(.pointercancel, handler)
     }
-    @available(*, deprecated, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
+    @available(*, unavailable, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
     public func onPointerEnter(perform handler: @escaping EventHandler) -> ViewNode {
         onFragments(.pointerenter, handler)
     }
-    @available(*, deprecated, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
+    @available(*, unavailable, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
     public func onPointerLeave(perform handler: @escaping EventHandler) -> ViewNode {
         onFragments(.pointerleave, handler)
     }
 
     // MARK: touch
-    @available(*, deprecated, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
+    @available(*, unavailable, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
     public func onTouchStart(perform handler: @escaping EventHandler) -> ViewNode {
         onFragments(.touchstart, handler)
     }
-    @available(*, deprecated, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
+    @available(*, unavailable, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
     public func onTouchMove(perform handler: @escaping EventHandler) -> ViewNode {
         onFragments(.touchmove, handler)
     }
-    @available(*, deprecated, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
+    @available(*, unavailable, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
     public func onTouchEnd(perform handler: @escaping EventHandler) -> ViewNode {
         onFragments(.touchend, handler)
     }
 
     // MARK: drag & drop
-    @available(*, deprecated, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
+    @available(*, unavailable, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
     public func onDragStart(perform handler: @escaping EventHandler) -> ViewNode {
         onFragments(.dragstart, handler)
     }
-    @available(*, deprecated, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
+    @available(*, unavailable, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
     public func onDrag(perform handler: @escaping EventHandler) -> ViewNode {
         onFragments(.drag, handler)
     }
-    @available(*, deprecated, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
+    @available(*, unavailable, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
     public func onDragEnd(perform handler: @escaping EventHandler) -> ViewNode {
         onFragments(.dragend, handler)
     }
-    @available(*, deprecated, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
+    @available(*, unavailable, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
     public func onDragEnter(perform handler: @escaping EventHandler) -> ViewNode {
         onFragments(.dragenter, handler)
     }
-    @available(*, deprecated, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
+    @available(*, unavailable, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
     public func onDragOver(perform handler: @escaping EventHandler) -> ViewNode {
         onFragments(.dragover, handler)
     }
-    @available(*, deprecated, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
+    @available(*, unavailable, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
     public func onDragLeave(perform handler: @escaping EventHandler) -> ViewNode {
         onFragments(.dragleave, handler)
     }
-    @available(*, deprecated, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
+    @available(*, unavailable, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
     public func onDrop(perform handler: @escaping EventHandler) -> ViewNode {
         onFragments(.drop, handler)
     }
 
     // MARK: clipboard
-    @available(*, deprecated, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
+    @available(*, unavailable, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
     public func onCopy(perform handler: @escaping EventHandler) -> ViewNode {
         onFragments(.copy, handler)
     }
-    @available(*, deprecated, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
+    @available(*, unavailable, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
     public func onCut(perform handler: @escaping EventHandler) -> ViewNode {
         onFragments(.cut, handler)
     }
-    @available(*, deprecated, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
+    @available(*, unavailable, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
     public func onPaste(perform handler: @escaping EventHandler) -> ViewNode {
         onFragments(.paste, handler)
     }
 
     // MARK: wheel & scroll
-    @available(*, deprecated, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
+    @available(*, unavailable, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
     public func onWheel(perform handler: @escaping EventHandler) -> ViewNode {
         onFragments(.wheel, handler)
     }
-    @available(*, deprecated, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
+    @available(*, unavailable, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
     public func onScroll(perform handler: @escaping EventHandler) -> ViewNode {
         onFragments(.scroll, handler)
     }
 
     // MARK: misc
-    @available(*, deprecated, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
+    @available(*, unavailable, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
     public func onDoubleClick(perform handler: @escaping EventHandler) -> ViewNode {
         onFragments(.dblclick, handler)
     }
-    @available(*, deprecated, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
+    @available(*, unavailable, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
     public func onContextMenu(perform handler: @escaping EventHandler) -> ViewNode {
         onFragments(.contextmenu, handler)
     }
-    @available(*, deprecated, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
+    @available(*, unavailable, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
     public func onAnimationEnd(perform handler: @escaping EventHandler) -> ViewNode {
         onFragments(.animationend, handler)
     }
-    @available(*, deprecated, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
+    @available(*, unavailable, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
     public func onTransitionEnd(perform handler: @escaping EventHandler) -> ViewNode {
         onFragments(.transitionend, handler)
     }
 
     // MARK: media
-    @available(*, deprecated, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
+    @available(*, unavailable, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
     public func onPlay(perform handler: @escaping EventHandler) -> ViewNode {
         onFragments(.play, handler)
     }
-    @available(*, deprecated, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
+    @available(*, unavailable, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
     public func onPause(perform handler: @escaping EventHandler) -> ViewNode {
         onFragments(.pause, handler)
     }
-    @available(*, deprecated, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
+    @available(*, unavailable, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
     public func onEnded(perform handler: @escaping EventHandler) -> ViewNode {
         onFragments(.ended, handler)
     }
-    @available(*, deprecated, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
+    @available(*, unavailable, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
     public func onTimeUpdate(perform handler: @escaping EventHandler) -> ViewNode {
         onFragments(.timeupdate, handler)
     }
-    @available(*, deprecated, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
+    @available(*, unavailable, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
     public func onLoadedMetadata(perform handler: @escaping EventHandler) -> ViewNode {
         onFragments(.loadedmetadata, handler)
     }
-    @available(*, deprecated, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
+    @available(*, unavailable, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
     public func onError(perform handler: @escaping EventHandler) -> ViewNode {
         onFragments(.error, handler)
     }
@@ -498,8 +586,10 @@ extension View {
     }
 
     /// settle one binding onto this view's own element node.
-    private func settling(_ binding: ControlBinding) -> ViewNode {
-        viewNode.adding(attributes: [], controls: [binding])
+    private consuming func settling(_ binding: ControlBinding) -> ViewNode {
+        let node = viewNode
+        _ = consume self
+        return node.adding(attributes: [], controls: [binding])
     }
 
     /// a click whose body re-renders the page when it finishes.
@@ -606,17 +696,21 @@ extension View {
     /// each slot is optional, so `ClassName.when` composes a conditional list in
     /// one call. a list that contributes no token renders no `class` attribute —
     /// the view is returned unchanged.
-    public func classes(_ names: ClassName?...) -> ViewNode {
+    public consuming func classes(_ names: ClassName?...) -> ViewNode {
         let joined = names.compactMap { $0?.value }.joined(separator: " ")
         guard !joined.isEmpty else { return viewNode }
-        return viewNode.adding(attributes: [.class(ClassName(joined))])
+        let node = viewNode
+        _ = consume self
+        return node.adding(attributes: [.class(ClassName(joined))])
     }
 
     /// add one class name — the singular reading of `classes(_:)`, optionally
     /// only when a condition holds.
-    public func addClass(_ name: ClassName, when condition: Bool = true) -> ViewNode {
+    public consuming func addClass(_ name: ClassName, when condition: Bool = true) -> ViewNode {
         guard condition else { return viewNode }
-        return viewNode.adding(attributes: [.class(name)])
+        let node = viewNode
+        _ = consume self
+        return node.adding(attributes: [.class(name)])
     }
 }
 

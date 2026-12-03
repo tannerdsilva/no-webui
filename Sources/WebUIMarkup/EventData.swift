@@ -9,6 +9,7 @@
 import WebUISharedCore
 
 // MARK: - ComponentID
+/// the identity an event names — the `data-component-id` the router minted for a component.
 public struct ComponentID: Sendable, Hashable, ExpressibleByStringLiteral {
     public let value: String
     public init(_ value: String) { self.value = value }
@@ -17,6 +18,7 @@ public struct ComponentID: Sendable, Hashable, ExpressibleByStringLiteral {
 
 // MARK: - EventData
 
+/// the payload a handler receives: which component, which event, and the typed fields the engine attached.
 public struct EventData: Sendable {
     public let component: ComponentID
     public let event: HTMLEvent

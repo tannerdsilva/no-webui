@@ -1,7 +1,6 @@
 import Foundation
 import Logging
 import NIOHTTP1
-import NIOPosix
 import RAW
 import ServiceLifecycle
 import WebUI
@@ -135,20 +134,23 @@ struct AuthDemo: Sendable {
 	let host: AuthenticatedHost
 	let secret: String
 	let passwordRecord: PasswordRecord
-	let pool: NIOThreadPool
+	/// the thread pool's lifetime: the service starts and stops it inside
+	/// `run()`, so this type never calls start or shutdown itself.
+	let passwordService: PasswordThreadPoolService
 	/// the demo's passkey half: in-memory stores (a restart forgets every
 	/// credential) and the relying party that owns both ceremonies.
 	let passkeyCredentials: InMemoryPasskeyCredentialStore
 	let passkeyChallenges: InMemoryPasskeyChallengeStore
 	let passkeys: PasskeyRelyingParty
-	let limiter = AsyncSemaphore(permits: 4)
+	/// the argon2 seam: one global permit cap in front of the service's pool.
+	let passwordVerifier: BoundedPasswordVerifier
 	/// a page's mint refreshes must not burn submit attempts, so the page and the
 	/// submit keep separate budgets.
 	let pageThrottle = LoginThrottle(windowSeconds: 60, maxAttempts: 60)
 	let throttle = LoginThrottle(windowSeconds: 60, maxAttempts: 20)
 	let tokens = SingleUseTokenStore()
 
-	init(pool: NIOThreadPool, port: Int, passkeyRPID: String) throws {
+	init(passwordService: PasswordThreadPoolService, port: Int, passkeyRPID: String) throws {
 		let salt = try PasswordVerifier.makeSalt()
 		let store = InMemoryAuthSessionStore()
 		let resolver = CookieSessionResolver(store: store, identities: DictionaryIdentityDirectory([
@@ -186,7 +188,8 @@ struct AuthDemo: Sendable {
 		self.resolver = resolver
 		self.pages = pages
 		self.secret = secret
-		self.pool = pool
+		self.passwordService = passwordService
+		self.passwordVerifier = BoundedPasswordVerifier(permits: 4, executor: passwordService.executor)
 		self.passwordRecord = PasswordRecord(salt: salt, hash: hash, parameters: .interactive)
 		self.passkeyCredentials = passkeyCredentials
 		self.passkeyChallenges = passkeyChallenges
@@ -238,8 +241,9 @@ struct AuthDemo: Sendable {
 		}
 	}
 
-	/// the composition, as one `Service`: the server, the host's four ports, the
-	/// per-session state layer and the reaper.
+	/// the composition, as one `ServiceGroup`: the password pool, the server, the
+	/// host's four ports, the per-session state layer and the reaper. the group
+	/// owns every lifetime — the pool's start and stop included.
 	func run(port: Int, maxConnections: Int) async throws {
 		var config = WebUIServerConfig(port: port, maxConnections: maxConnections, requireRenderToken: true)
 		config.authorizer = HostAuthorizer(resolver: resolver)
@@ -254,7 +258,10 @@ struct AuthDemo: Sendable {
 			server: WebUIServer(router: routes, eventRouter: pages.events, config: config),
 			config: config
 		)
-		try await ServiceGroup(services: [service], gracefulShutdownSignals: [.sigterm, .sigint]).run()
+		try await ServiceGroup(
+			services: [passwordService, service],
+			gracefulShutdownSignals: [.sigterm, .sigint]
+		).run()
 	}
 }
 
@@ -352,15 +359,14 @@ extension AuthDemo {
 		let userKey = "user:\(username.lowercased())"
 		guard throttle.record(userKey) else { return Self.tooMany }
 
-		// constant-time username compare, then argon2 on the pool behind a global
-		// permit cap: an unknown user burns the same verify, so "no such user"
-		// costs what "wrong password" costs.
+		// constant-time username compare, then argon2 behind the global permit cap
+		// and the service's thread pool: an unknown user burns the same verify, so
+		// "no such user" costs what "wrong password" costs.
 		let matches = constantTimeEquals([UInt8](username.utf8), [UInt8](Self.username.utf8))
-		await limiter.wait()
-		let valid = (try? await pool.runIfActive {
-			try PasswordVerifier.verify(password: [UInt8](fields["password"]?.utf8 ?? "".utf8), record: passwordRecord)
-		}) ?? false
-		limiter.signal()
+		let valid = (try? await passwordVerifier.verify(
+			password: [UInt8](fields["password"]?.utf8 ?? "".utf8),
+			record: passwordRecord
+		)) ?? false
 		guard matches, valid else { return await failure("invalid credentials") }
 		throttle.reset(userKey)
 
@@ -473,14 +479,17 @@ extension AuthDemo {
 @main
 struct WebUIAuthExample {
 	static func main() async throws {
-		let pool = NIOThreadPool(numberOfThreads: intFlag("--argon2-workers", fallback: 2))
-		pool.start()
 		// one read: the port the relying party's origin names and the port the
 		// server binds must be the same number, or every ceremony fails on the
 		// browser's origin check.
 		let port = intFlag("--port", fallback: 9091)
+		// the pool's lifetime is the group's: `PasswordThreadPoolService.run()`
+		// starts it and stops it, so this entry point owns neither call.
+		let passwordService = PasswordThreadPoolService(
+			numberOfThreads: intFlag("--argon2-workers", fallback: 2)
+		)
 		let demo = try AuthDemo(
-			pool: pool,
+			passwordService: passwordService,
 			port: port,
 			passkeyRPID: stringFlag("--passkey-rp-id", fallback: "localhost")
 		)
@@ -488,7 +497,6 @@ struct WebUIAuthExample {
 			port: port,
 			maxConnections: intFlag("--max-connections", fallback: 256)
 		)
-		pool.shutdownGracefully { _ in }
 	}
 }
 

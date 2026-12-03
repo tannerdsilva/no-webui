@@ -9,12 +9,14 @@
 ///   The target must be a text-only element.
 import WebUISharedCore
 
+/// how the client applies a fragment update: replace the element, append a child, or set its text.
 public enum FragmentOp: String, Sendable, Equatable, Hashable {
     case replace
     case append
     case text
 }
 
+/// one patch the server sends the client — the target id, its new markup and how to apply it.
 public struct FragmentUpdate: Sendable, Equatable, Hashable {
     public let id: String
     public let html: String
@@ -64,6 +66,7 @@ extension FragmentUpdate: Codable {}
 #endif
 
 // MARK: - Incoming Messages (Client → Server)
+/// a frame the client sends the server: an event, a ping or a navigation request.
 public enum WSIncoming: Sendable, Equatable {
     // the inbound frame's `event` is the same type the router hands a handler —
     // decoded once at the door, never re-parsed downstream. `HTMLEvent`'s
@@ -109,6 +112,7 @@ extension WSIncoming: Decodable {
 #endif
 
 // MARK: - Outgoing Messages (Server → Client)
+/// a frame the server sends the client: fragments, a redirect, state, a reload, an error or a token.
 public enum WSOutgoing: Sendable {
     case update(fragments: [FragmentUpdate], seq: Int? = nil)
     case redirect(url: String, replace: Bool)

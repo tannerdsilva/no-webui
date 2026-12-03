@@ -96,7 +96,7 @@ public struct CookieSessionResolver: PrincipalResolver, SessionRevocation {
 	private func token(in request: HTTPRequest) -> [UInt8]? {
 		var value = request.cookies[cookieName]
 		if value == nil, let header = request.headers.first(name: "cookie") {
-			value = CookieParser.requestCookies(header)[cookieName]
+			value = WebUISharedCore.CookieParser.requestCookies(header)[cookieName]
 		}
 		guard let value, !value.isEmpty else { return nil }
 		guard let bytes = Base64.decodeURL(value), bytes.count == SessionToken.byteCount else {

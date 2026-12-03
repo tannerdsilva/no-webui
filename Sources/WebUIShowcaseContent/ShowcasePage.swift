@@ -99,7 +99,7 @@ public struct ShowcasePage: Sendable, BufferRendering {
                             }
                         }
                         demoCard("Raw HTML") {
-                            Raw("<div style=\"padding:12px;background:var(--color-bg-inset);border:1px solid var(--color-border);border-radius:8px;\">Raw HTML content — <strong>not escaped</strong></div>")
+                            Raw(.trusted("<div style=\"padding:12px;background:var(--color-bg-inset);border:1px solid var(--color-border);border-radius:8px;\">Raw HTML content — <strong>not escaped</strong></div>"))
                         }
                     }
                 }
@@ -282,7 +282,7 @@ public struct ShowcasePage: Sendable, BufferRendering {
                         Heading("Media — self-contained, CSP-friendly", level: .h2)
                         demoCard("Inline SVG placeholder") {
                             VStack(spacing: 8) {
-                                Raw(placeholderSVG())
+                                Raw(.trusted(placeholderSVG()))
                                 Paragraph("Self-contained inline SVG — no network requests, safe under the document's content-security-policy.")
                             }
                         }
@@ -408,13 +408,13 @@ public struct ShowcasePage: Sendable, BufferRendering {
                                 WebUITimeline(events: [
                                     WebUITimeline.Event(time: "14:02", title: "Build passed", desc: "main · 389 tests", status: .completed),
                                     WebUITimeline.Event(time: "14:05", title: "Deploying", desc: "canary 10%", status: .current),
-                                    WebUITimeline.Event(time: "14:06", title: "Rollout scheduled", status: .plain),
+                                    WebUITimeline.Event(time: "14:06", title: "Rollout scheduled", status: .pending),
                                 ])
                                 WebUITimeline(events: [
                                     WebUITimeline.Event(time: "Q1", title: "Planned", status: .completed),
                                     WebUITimeline.Event(time: "Q2", title: "In progress", status: .current),
-                                    WebUITimeline.Event(time: "Q3", title: "Review", status: .plain),
-                                    WebUITimeline.Event(time: "Q4", title: "Launch", status: .plain),
+                                    WebUITimeline.Event(time: "Q3", title: "Review", status: .pending),
+                                    WebUITimeline.Event(time: "Q4", title: "Launch", status: .pending),
                                 ], orientation: .horizontal)
                             }
                         }
@@ -579,35 +579,35 @@ public struct ShowcasePage: Sendable, BufferRendering {
                         demoCard("WebUIButton — all variants") {
                             VStack(spacing: 12) {
                                 HStack(spacing: 8) {
-                                    WebUIButton("Primary", variant: .primary, size: .md)
-                                    WebUIButton("Secondary", variant: .secondary, size: .md)
-                                    WebUIButton("Outline", variant: .outline, size: .md)
-                                    WebUIButton("Ghost", variant: .ghost, size: .md)
+                                    WebUIButton("Primary", appearance: .primary, size: .md)
+                                    WebUIButton("Secondary", appearance: .secondary, size: .md)
+                                    WebUIButton("Outline", appearance: .outline, size: .md)
+                                    WebUIButton("Ghost", appearance: .ghost, size: .md)
                                 }
                                 HStack(spacing: 8) {
-                                    WebUIButton("Danger", variant: .danger, size: .md)
-                                    WebUIButton("Success", variant: .success, size: .md)
-                                    WebUIButton("Warning", variant: .warning, size: .md)
+                                    WebUIButton("Danger", appearance: .danger, size: .md)
+                                    WebUIButton("Success", appearance: .success, size: .md)
+                                    WebUIButton("Warning", appearance: .warning, size: .md)
                                 }
                             }
                         }
                         demoCard("WebUIButton — all sizes") {
                             HStack(alignment: .center, spacing: 8) {
-                                WebUIButton("Small", variant: .primary, size: .sm)
-                                WebUIButton("Medium", variant: .primary, size: .md)
-                                WebUIButton("Large", variant: .primary, size: .lg)
+                                WebUIButton("Small", appearance: .primary, size: .sm)
+                                WebUIButton("Medium", appearance: .primary, size: .md)
+                                WebUIButton("Large", appearance: .primary, size: .lg)
                             }
                         }
                         demoCard("WebUIButton — states") {
                             HStack(spacing: 8) {
-                                WebUIButton("Disabled", variant: .primary, disabled: true)
-                                WebUIButton("Full Width", variant: .primary, fullWidth: true).width(.px(300))
-                                WebUIButton("Loading", variant: .primary, loading: true)
+                                WebUIButton("Disabled", appearance: .primary, disabled: true)
+                                WebUIButton("Full Width", appearance: .primary, fullWidth: true).width(.px(300))
+                                WebUIButton("Loading", appearance: .primary, loading: true)
                             }
                         }
                         demoCard("WebUIInput — all states") {
                             VStack(spacing: 12) {
-                                WebUIInput(placeholder: "Normal input", state: .normal, id: "demo-input-normal", label: "Normal input")
+                                WebUIInput(placeholder: "Normal input", state: .none, id: "demo-input-normal", label: "Normal input")
                                 WebUIInput(placeholder: "Error state", state: .error, id: "demo-input-error", label: "Error state")
                                 WebUIInput(placeholder: "Success state", state: .success, id: "demo-input-success", label: "Success state")
                                 WebUIInput(placeholder: "Warning state", state: .warning, id: "demo-input-warning", label: "Warning state")
@@ -619,25 +619,25 @@ public struct ShowcasePage: Sendable, BufferRendering {
                         }
                         demoCard("WebUICard — all variants") {
                             VStack(spacing: 12) {
-                                WebUICard(variant: .elevated) {
+                                WebUICard(elevation: .elevated) {
                                     VStack(spacing: 8) {
                                         Heading("Elevated Card", level: .h3)
                                         Paragraph("This card has a shadow/elevation effect.")
                                     }.padding(16)
                                 }
-                                WebUICard(variant: .outlined) {
+                                WebUICard(elevation: .outlined) {
                                     VStack(spacing: 8) {
                                         Heading("Outlined Card", level: .h3)
                                         Paragraph("This card has a border outline.")
                                     }.padding(16)
                                 }
-                                WebUICard(variant: .flat) {
+                                WebUICard(elevation: .flat) {
                                     VStack(spacing: 8) {
                                         Heading("Flat Card", level: .h3)
                                         Paragraph("This card has no shadow or border.")
                                     }.padding(16)
                                 }
-                                WebUICard(variant: .interactive) {
+                                WebUICard(elevation: nil, interactive: true) {
                                     VStack(spacing: 8) {
                                         Heading("Interactive Card", level: .h3)
                                         Paragraph("Hover over this card.")
@@ -648,38 +648,38 @@ public struct ShowcasePage: Sendable, BufferRendering {
                         demoCard("WebUIBadge — all variants and sizes") {
                             VStack(spacing: 12) {
                                 HStack(spacing: 8) {
-                                    WebUIBadge("Primary", variant: .primary)
-                                    WebUIBadge("Secondary", variant: .secondary)
-                                    WebUIBadge("Success", variant: .success)
-                                    WebUIBadge("Warning", variant: .warning)
-                                    WebUIBadge("Danger", variant: .danger)
-                                    WebUIBadge("Info", variant: .info)
-                                    WebUIBadge("Neutral", variant: .neutral)
+                                    WebUIBadge("Primary", tone: .primary)
+                                    WebUIBadge("Secondary", tone: .secondary)
+                                    WebUIBadge("Success", tone: .success)
+                                    WebUIBadge("Warning", tone: .warning)
+                                    WebUIBadge("Danger", tone: .danger)
+                                    WebUIBadge("Info", tone: .info)
+                                    WebUIBadge("Neutral", tone: .neutral)
                                 }
                                 HStack(alignment: .center, spacing: 8) {
-                                    WebUIBadge("SM", variant: .primary, size: .sm)
-                                    WebUIBadge("MD", variant: .primary, size: .md)
-                                    WebUIBadge("LG", variant: .primary, size: .lg)
+                                    WebUIBadge("SM", tone: .primary, size: .sm)
+                                    WebUIBadge("MD", tone: .primary, size: .md)
+                                    WebUIBadge("LG", tone: .primary, size: .lg)
                                 }
                                 HStack(spacing: 8) {
-                                    WebUIBadge("With dot", variant: .success, dot: true)
-                                    WebUIBadge("Alert", variant: .danger, dot: true)
+                                    WebUIBadge("With dot", tone: .success, dot: true)
+                                    WebUIBadge("Alert", tone: .danger, dot: true)
                                 }
                             }
                         }
                         demoCard("WebUIAlert — all variants") {
                             VStack(spacing: 12) {
-                                WebUIAlert(variant: .info, message: "This is an informational alert.")
-                                WebUIAlert(variant: .success, message: "Operation completed successfully!")
-                                WebUIAlert(variant: .warning, message: "Please review your input before continuing.")
-                                WebUIAlert(variant: .danger, message: "An error occurred while processing your request.")
+                                WebUIAlert(tone: .info, message: "This is an informational alert.")
+                                WebUIAlert(tone: .success, message: "Operation completed successfully!")
+                                WebUIAlert(tone: .warning, message: "Please review your input before continuing.")
+                                WebUIAlert(tone: .danger, message: "An error occurred while processing your request.")
                             }
                         }
                         demoCard("WebUIAlert — with title and dismissible") {
                             VStack(spacing: 12) {
-                                WebUIAlert(variant: .info, title: "Heads up!", message: "This alert has a title and can be dismissed.", dismissible: true, id: "alert-demo-info")
+                                WebUIAlert(tone: .info, title: "Heads up!", message: "This alert has a title and can be dismissed.", dismissible: true, id: "alert-demo-info")
                                     .onDismiss { me, _ in [me.remove()] }
-                                WebUIAlert(variant: .warning, title: "Warning", message: "Dismissible warning alert.", dismissible: true, id: "alert-demo-warning")
+                                WebUIAlert(tone: .warning, title: "Warning", message: "Dismissible warning alert.", dismissible: true, id: "alert-demo-warning")
                                     .onDismiss { me, _ in [me.remove()] }
                             }
                         }
@@ -711,38 +711,38 @@ public struct ShowcasePage: Sendable, BufferRendering {
                         }
                         demoCard("WebUIProgress — all variants") {
                             VStack(spacing: 12) {
-                                WebUIProgress(value: 0.25, variant: .primary, showLabel: true)
-                                WebUIProgress(value: 0.5, variant: .success, showLabel: true)
-                                WebUIProgress(value: 0.75, variant: .warning, showLabel: true)
-                                WebUIProgress(value: 1.0, variant: .danger, showLabel: true)
+                                WebUIProgress(value: 0.25, tone: .primary, showLabel: true)
+                                WebUIProgress(value: 0.5, tone: .success, showLabel: true)
+                                WebUIProgress(value: 0.75, tone: .warning, showLabel: true)
+                                WebUIProgress(value: 1.0, tone: .danger, showLabel: true)
                             }
                         }
                         demoCard("WebUIProgress — all sizes") {
                             VStack(spacing: 12) {
-                                WebUIProgress(value: 0.6, variant: .primary, size: .sm)
-                                WebUIProgress(value: 0.6, variant: .primary, size: .md)
-                                WebUIProgress(value: 0.6, variant: .primary, size: .lg)
+                                WebUIProgress(value: 0.6, tone: .primary, size: .sm)
+                                WebUIProgress(value: 0.6, tone: .primary, size: .md)
+                                WebUIProgress(value: 0.6, tone: .primary, size: .lg)
                             }
                         }
                         demoCard("WebUISkeleton — all variants") {
                             VStack(spacing: 12) {
-                                WebUISkeleton(variant: .text)
-                                WebUISkeleton(variant: .title)
-                                WebUISkeleton(variant: .avatar)
-                                WebUISkeleton(variant: .card)
-                                WebUISkeleton(variant: .text, count: 3)
+                                WebUISkeleton(shape: .text)
+                                WebUISkeleton(shape: .title)
+                                WebUISkeleton(shape: .avatar)
+                                WebUISkeleton(shape: .card)
+                                WebUISkeleton(shape: .text, count: 3)
                             }
                         }
                         demoCard("WebUIToast — all variants") {
                             VStack(spacing: 12) {
-                                WebUIToast(variant: .info, message: "Information toast message")
-                                WebUIToast(variant: .success, message: "Success! Your changes were saved.")
-                                WebUIToast(variant: .warning, message: "Warning: Your session is about to expire.")
-                                WebUIToast(variant: .danger, message: "Error: Could not save changes.")
+                                WebUIToast(tone: .info, message: "Information toast message")
+                                WebUIToast(tone: .success, message: "Success! Your changes were saved.")
+                                WebUIToast(tone: .warning, message: "Warning: Your session is about to expire.")
+                                WebUIToast(tone: .danger, message: "Error: Could not save changes.")
                             }
                         }
                         demoCard("WebUIToast — dismissible") {
-                            WebUIToast(variant: .info, message: "This toast can be dismissed.", id: "toast-demo", dismissible: true)
+                            WebUIToast(tone: .info, message: "This toast can be dismissed.", id: "toast-demo", dismissible: true)
                                 .onDismiss { me, _ in [me.remove()] }
                         }
                         demoCard("WebUIModal") {
@@ -752,10 +752,10 @@ public struct ShowcasePage: Sendable, BufferRendering {
                                     Paragraph("You can put any views here.")
                                 }
                             } footer: {
-                                WebUIButton("Close", variant: .ghost, size: .sm, id: "modal-close", onTap: { _ in
+                                WebUIButton("Close", appearance: .ghost, size: .sm, id: "modal-close", onTap: { _ in
                                     [FragmentUpdate(id: "demo-modal", html: "")]
                                 })
-                                WebUIButton("Save", variant: .primary, size: .sm)
+                                WebUIButton("Save", appearance: .primary, size: .sm)
                             }
                             .onDismiss { me, _ in [me.remove()] }
                         }
@@ -777,8 +777,8 @@ public struct ShowcasePage: Sendable, BufferRendering {
                                 WebUIKbd("K")
                                 WebUIKbd(["Ctrl", "K"])
                                 WebUIKbd(["Ctrl", "Shift", "P"], separator: "+")
-                                WebUIKbd("Esc", size: .small)
-                                WebUIKbd("Enter", size: .large)
+                                WebUIKbd("Esc", size: .sm)
+                                WebUIKbd("Enter", size: .lg)
                             }
                         }
                         demoCard("WebUIAspectRatio - wide, standard, photo, square, portrait, tall") {
@@ -799,8 +799,8 @@ public struct ShowcasePage: Sendable, BufferRendering {
                             HStack(alignment: .center, spacing: 24) {
                                 WebUICircularProgress(value: 0.72, label: "72", sublabel: "%", ariaLabel: "Storage used")
                                 WebUICircularProgress(value: 1, label: "100", sublabel: "%", tone: .success, ariaLabel: "Checks passed")
-                                WebUICircularProgress(value: 0.35, tone: .warning, size: .small, ariaLabel: "Warning level")
-                                WebUICircularProgress(value: 0.6, tone: .danger, size: .large, ariaLabel: "Error rate")
+                                WebUICircularProgress(value: 0.35, tone: .warning, size: .sm, ariaLabel: "Warning level")
+                                WebUICircularProgress(value: 0.6, tone: .danger, size: .lg, ariaLabel: "Error rate")
                                 WebUICircularProgress(value: 0, indeterminate: true, ariaLabel: "Loading")
                             }
                         }
@@ -814,11 +814,11 @@ public struct ShowcasePage: Sendable, BufferRendering {
                         }
                         demoCard("WebUIBanner - info, success, warning, danger, dismissible") {
                             VStack(spacing: 12) {
-                                WebUIBanner(variant: .info, message: "A new version is available.")
-                                WebUIBanner(variant: .success, title: "Deploy finished", message: "All 24 checks passed.")
-                                WebUIBanner(variant: .warning, message: "Your session expires in 5 minutes.")
-                                WebUIBanner(variant: .danger, title: "Payment failed", message: "The card was declined.")
-                                WebUIBanner(variant: .info, message: "This banner can be dismissed.", dismissible: true, id: "banner-demo")
+                                WebUIBanner(tone: .info, message: "A new version is available.")
+                                WebUIBanner(tone: .success, title: "Deploy finished", message: "All 24 checks passed.")
+                                WebUIBanner(tone: .warning, message: "Your session expires in 5 minutes.")
+                                WebUIBanner(tone: .danger, title: "Payment failed", message: "The card was declined.")
+                                WebUIBanner(tone: .info, message: "This banner can be dismissed.", dismissible: true, id: "banner-demo")
                                     .onDismiss { me, _ in [me.remove()] }
                             }
                         }
@@ -837,7 +837,7 @@ public struct ShowcasePage: Sendable, BufferRendering {
                         demoCard("WebUICard - anatomy slots and variants") {
                             VStack(spacing: 16) {
                                 WebUICard(
-                                    variant: .outlined,
+                                    elevation: .outlined,
                                     eyebrow: "Uptime",
                                     title: "99.98%",
                                     description: "Rolling 30 days",
@@ -845,18 +845,18 @@ public struct ShowcasePage: Sendable, BufferRendering {
                                     text: "Two incidents, both under five minutes.",
                                     footerMeta: "updated 2m ago",
                                     actions: {
-                                        WebUIButton("Inspect", variant: .ghost, size: .sm)
-                                        WebUIButton("Share", variant: .primary, size: .sm)
+                                        WebUIButton("Inspect", appearance: .ghost, size: .sm)
+                                        WebUIButton("Share", appearance: .primary, size: .sm)
                                     }
                                 ) {
                                     Text("The body keeps its own padding; every anatomy slot is optional.")
                                 }
                                 HStack(alignment: .top, spacing: 16) {
-                                    WebUICard(variant: .hover) { Text("hover") }
-                                    WebUICard(variant: .compact) { Text("compact") }
-                                    WebUICard(variant: .disabled) { Text("disabled") }
+                                    WebUICard(elevation: nil, hover: true) { Text("hover") }
+                                    WebUICard(elevation: nil, compact: true) { Text("compact") }
+                                    WebUICard(elevation: nil, disabled: true) { Text("disabled") }
                                 }
-                                WebUICard(variant: .horizontal, title: "Horizontal", description: "media beside the body", media: .image, mediaBadge: "PREVIEW") {
+                                WebUICard(elevation: nil, horizontal: true, title: "Horizontal", description: "media beside the body", media: .image, mediaBadge: "PREVIEW") {
                                     Text("card--horizontal moves the media block into the leading column.")
                                 }
                             }
@@ -877,11 +877,11 @@ public struct ShowcasePage: Sendable, BufferRendering {
                         demoCard("WebUIItem - rows with hover-revealed actions") {
                             Div {
                                 WebUIItem(title: "web-01", subtitle: "us-east-1", meta: "42 ms", icon: .server, selected: true, actions: [
-                                    WebUIButton("Open", variant: .ghost, size: .sm),
-                                    WebUIButton("Restart", variant: .danger, size: .sm)
+                                    WebUIButton("Open", appearance: .ghost, size: .sm),
+                                    WebUIButton("Restart", appearance: .danger, size: .sm)
                                 ])
                                 WebUIItem(title: "api-01", subtitle: "eu-west-2", meta: "18 ms", icon: .server, actions: [
-                                    WebUIButton("Open", variant: .ghost, size: .sm)
+                                    WebUIButton("Open", appearance: .ghost, size: .sm)
                                 ])
                                 WebUIItem(title: "search-01", subtitle: "us-west-2", meta: "61 ms", icon: .server)
                             }
@@ -908,7 +908,7 @@ public struct ShowcasePage: Sendable, BufferRendering {
                                     search: WebUINavbar.Search(placeholder: "Search runs", shortcut: "Ctrl K", id: "nav-search"),
                                     mobileMenu: true
                                 ) {
-                                    WebUIButton("New run", variant: .primary, size: .sm)
+                                    WebUIButton("New run", appearance: .primary, size: .sm)
                                 }
                             }
                         }
@@ -1014,19 +1014,19 @@ public struct ShowcasePage: Sendable, BufferRendering {
                             VStack(spacing: 16) {
                                 Paragraph("Click the buttons below. The counter updates via WebSocket.")
                                 Div(class: "counter-display") {
-                                    Raw(counterValueHTML(state.count))
+                                    Raw(.trusted(counterValueHTML(state.count)))
                                 }
                                 HStack(spacing: 12) {
-                                    WebUIButton("−", variant: .primary, size: .lg, id: "btn-decrement", onTap: { _ in
+                                    WebUIButton("−", appearance: .primary, size: .lg, id: "btn-decrement", onTap: { _ in
                                         state.count -= 1
                                         return [FragmentUpdate(id: "counter-value", html: counterValueHTML(state.count))]
                                     }).ariaLabel("Decrement")
-                                    WebUIButton("+", variant: .primary, size: .lg, id: "btn-increment", onTap: { _ in
+                                    WebUIButton("+", appearance: .primary, size: .lg, id: "btn-increment", onTap: { _ in
                                         state.count += 1
                                         return [FragmentUpdate(id: "counter-value", html: counterValueHTML(state.count))]
                                     })
                                 }
-                                WebUIButton("Reset", variant: .ghost, size: .sm, id: "btn-reset")
+                                WebUIButton("Reset", appearance: .ghost, size: .sm, id: "btn-reset")
                                     .onOptimisticClick(
                                         predict: { [FragmentUpdate(id: "counter-value", html: counterValueHTML(0))] },
                                         perform: { _ in
@@ -1043,14 +1043,14 @@ public struct ShowcasePage: Sendable, BufferRendering {
                                     VStack(spacing: 12) {
                                         Label("Your message:", for: "echo-input").class("demo-label")
                                         Input(id: "echo-input", name: "message", placeholder: "Type something...", type: .text)
-                                        WebUIButton("Send", variant: .primary, id: "echo-submit")
+                                        WebUIButton("Send", appearance: .primary, id: "echo-submit")
                                     }
                                 }
                                 .onFragments(.submit) { event in
                                     state.echo = event.string("message") ?? ""
                                     return [FragmentUpdate(id: "echo-result", html: echoResultHTML(state.echo))]
                                 }
-                                Raw(echoResultHTML(state.echo))
+                                Raw(.trusted(echoResultHTML(state.echo)))
                             }
                         }
                         demoCard("Live Preview") {
@@ -1063,7 +1063,7 @@ public struct ShowcasePage: Sendable, BufferRendering {
                                         return [FragmentUpdate(id: "preview-output", html: previewOutputHTML(state.preview))]
                                     }
                                 Div(class: "preview-box") {
-                                    Raw(previewOutputHTML(state.preview))
+                                    Raw(.trusted(previewOutputHTML(state.preview)))
                                 }
                             }
                         }
@@ -1071,7 +1071,7 @@ public struct ShowcasePage: Sendable, BufferRendering {
                             VStack(spacing: 12) {
                                 Paragraph("Click tabs to switch content via event handlers.")
                                 contentTabs(state: state)
-                                Raw(tabContentHTML(state.activeTab))
+                                Raw(.trusted(tabContentHTML(state.activeTab)))
                             }
                         }
                         demoCard("Chat - live websocket round-trip") {
@@ -1082,7 +1082,7 @@ public struct ShowcasePage: Sendable, BufferRendering {
                                     VStack(spacing: 12) {
                                         Label("Message:", for: "chat-input").class("demo-label")
                                         Input(id: "chat-input", name: "message", placeholder: "Say something...", type: .text)
-                                        WebUIButton("Send", variant: .primary, id: "chat-send")
+                                        WebUIButton("Send", appearance: .primary, id: "chat-send")
                                     }
                                 }
                                 .onFragments(.submit) { event in
@@ -1107,12 +1107,12 @@ public struct ShowcasePage: Sendable, BufferRendering {
                                 WebUIMarker("Pinned", icon: .clock, spread: false)
                                 HStack(alignment: .center, spacing: 12) {
                                     WebUIAttachment(name: "release-notes.md", meta: "12 KB - markdown")
-                                    WebUIAttachment(name: "screenshot.png", meta: "uploading...", state: .uploading)
+                                    WebUIAttachment(name: "screenshot.png", meta: "uploading...", state: .loading)
                                 }
                                 WebUIAttachment(
                                     name: "dataset.csv",
                                     meta: "rejected: over quota",
-                                    state: .error,
+                                    state: .failed,
                                     removable: true,
                                     id: "att-demo"
                                 )
@@ -1405,7 +1405,7 @@ public struct ShowcasePage: Sendable, BufferRendering {
                                     expanded: ["src", "views"]
                                 )
                                 WebUIEmptyState(icon: .inbox, title: "No messages yet", message: "Check back later or connect a new account.")
-                                WebUIAlert(variant: .success, title: "Deployed", message: "Release 2.3.1 is now live in production.")
+                                WebUIAlert(tone: .success, title: "Deployed", message: "Release 2.3.1 is now live in production.")
                             }
                         }
                         demoCard("Custom geometry (WebUIIconCustom, sanitized)") {
@@ -1466,7 +1466,7 @@ public struct ShowcasePage: Sendable, BufferRendering {
     }
 
     func demoCard<C: View>(_ title: String, @ElementBuilder content: () -> C) -> some View {
-        WebUICard(variant: .outlined) {
+        WebUICard(elevation: .outlined) {
             VStack(spacing: 12) {
                 Heading(title, level: .h3).class("demo-card-title")
                 Div(class: "demo-card-body") {

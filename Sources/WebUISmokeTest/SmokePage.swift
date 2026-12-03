@@ -181,7 +181,7 @@ func counterValueHTML(_ n: Int) -> String {
 }
 
 func progressValueHTML(_ value: Double) -> String {
-	let bar = WebUIProgress(value: value, variant: .primary, showLabel: true, size: .md).markup.html
+	let bar = WebUIProgress(value: value, tone: .primary, showLabel: true, size: .md).markup.html
 	return "<div id=\"progress-value\">\(bar)</div>"
 }
 
@@ -305,21 +305,21 @@ func renderSmokePage(state: SmokeState, router: EventRouter, renderToken: String
 			}
 			Main(class: "smoke__content") {
 				// Counter card
-				WebUICard(variant: .elevated) {
+				WebUICard(elevation: .elevated) {
 					Heading("Counter", level: .h3)
-					Raw(counterValueHTML(state.count))
+					Raw(.trusted(counterValueHTML(state.count)))
 					Div(class: "smoke__actions") {
-						WebUIButton("−", variant: .secondary, size: .md, id: "btn-dec")
+						WebUIButton("−", appearance: .secondary, size: .md, id: "btn-dec")
 							.onFragments(.click) { _ in
 								state.count -= 1
 								return [FragmentUpdate(id: "counter-value", html: counterValueHTML(state.count))]
 							}
-						WebUIButton("+", variant: .primary, size: .md, id: "btn-inc")
+						WebUIButton("+", appearance: .primary, size: .md, id: "btn-inc")
 							.onFragments(.click) { _ in
 								state.count += 1
 								return [FragmentUpdate(id: "counter-value", html: counterValueHTML(state.count))]
 							}
-						WebUIButton("Reset", variant: .ghost, size: .sm, id: "btn-reset")
+						WebUIButton("Reset", appearance: .ghost, size: .sm, id: "btn-reset")
 							.onOptimisticClick(
 								predict: { [FragmentUpdate(id: "counter-value", html: counterValueHTML(0))] },
 								perform: { _ in
@@ -330,16 +330,16 @@ func renderSmokePage(state: SmokeState, router: EventRouter, renderToken: String
 					}
 				}
 				// Progress card
-				WebUICard(variant: .outlined) {
+				WebUICard(elevation: .outlined) {
 					Heading("Progress", level: .h3)
-					Raw(progressValueHTML(state.progress))
+					Raw(.trusted(progressValueHTML(state.progress)))
 					Div(class: "smoke__actions") {
-						WebUIButton("−10%", variant: .secondary, size: .sm, id: "btn-pdec")
+						WebUIButton("−10%", appearance: .secondary, size: .sm, id: "btn-pdec")
 							.onFragments(.click) { _ in
 								state.progress = max(0, state.progress - 0.1)
 								return [FragmentUpdate(id: "progress-value", html: progressValueHTML(state.progress))]
 							}
-						WebUIButton("+10%", variant: .primary, size: .sm, id: "btn-pinc")
+						WebUIButton("+10%", appearance: .primary, size: .sm, id: "btn-pinc")
 							.onFragments(.click) { _ in
 								state.progress = min(1, state.progress + 0.1)
 								return [FragmentUpdate(id: "progress-value", html: progressValueHTML(state.progress))]
@@ -347,14 +347,14 @@ func renderSmokePage(state: SmokeState, router: EventRouter, renderToken: String
 					}
 				}
 				// Echo card
-				WebUICard(variant: .flat) {
+				WebUICard(elevation: .flat) {
 					Heading("Echo (input → server → DOM)", level: .h3)
 					WebUIInput(placeholder: "Type something…", id: "echo-input", label: "Input", helpText: "Round-trips over the WebSocket.")
 						.onFragments(.input) { event in
 							state.echo = event.value ?? ""
 							return [FragmentUpdate(id: "echo-out", html: echoOutHTML(state.echo))]
 						}
-					Raw(echoOutHTML(state.echo))
+					Raw(.trusted(echoOutHTML(state.echo)))
 				}
 				// Interactive table card — sortable · selectable · expandable.
 				// The persistent .table-wrap div carries the STABLE routing anchor
@@ -362,16 +362,16 @@ func renderSmokePage(state: SmokeState, router: EventRouter, renderToken: String
 				// re-patched wholesale on every state change. One container handler
 				// dispatches on event.data.targetId — the server is the source of
 				// truth for sort, selection and expansion.
-				WebUICard(variant: .outlined) {
+				WebUICard(elevation: .outlined) {
 					Heading("Table (sort · select · expand)", level: .h3)
 					Div(class: "smoke__columns") {
-						Raw(smokeColumnMenuHTML(state: state))
+						Raw(.trusted(smokeColumnMenuHTML(state: state)))
 						Div(class: "smoke__chart-hint") {
 							Text("Use the Columns menu to hide one - the server owns the state.")
 						}
 					}
 					Div(id: "interactive-table-anchor", class: "table-wrap") {
-						Raw(interactiveTableHTML(state: state))
+						Raw(.trusted(interactiveTableHTML(state: state)))
 					}
 				}
 				// Interactive chart card — WebUIChart bar chart; clicking a
@@ -382,10 +382,10 @@ func renderSmokePage(state: SmokeState, router: EventRouter, renderToken: String
 				// anchor (data-component-id="smoke-chart") and is NEVER
 				// patched; the inner figure is re-patched in place by its own
 				// id (the runtime replaces the element the fragment names).
-				WebUICard(variant: .elevated) {
+				WebUICard(elevation: .elevated) {
 					Heading("Chart (bars · selection)", level: .h3)
 					Div(id: "smoke-chart-anchor", class: "smoke__chart") {
-						Raw(smokeChartHTML(state: state))
+						Raw(.trusted(smokeChartHTML(state: state)))
 					}
 					Div(class: "smoke__chart-hint") {
 						Text("Click a bar to toggle its selection.")
@@ -395,7 +395,7 @@ func renderSmokePage(state: SmokeState, router: EventRouter, renderToken: String
 				// preview reflects the whole chart library. static — no handlers,
 				// so no data-component-id and the interactive-count pin is
 				// unaffected by this card (the routed chart is the one above).
-				WebUICard(variant: .elevated) {
+				WebUICard(elevation: .elevated) {
 					Heading("Charts (radar · radial · gradient)", level: .h3)
 					Div(class: "grid grid--2") {
 						Chart {
@@ -434,7 +434,7 @@ func renderSmokePage(state: SmokeState, router: EventRouter, renderToken: String
 				}
 				// p7 surface: the zero-js long tail. the entries carry no href, so
 				// they render as plain rows — nothing interactive, nothing to wire.
-				WebUICard(variant: .elevated) {
+				WebUICard(elevation: .elevated) {
 					Heading("Carousel · Menubar (no client script)", level: .h3)
 					WebUIMenubar(items: [
 						WebUIMenubar.Item("File", entries: [.init("New"), .init("Open"), .init("Export")]),
@@ -454,14 +454,14 @@ func renderSmokePage(state: SmokeState, router: EventRouter, renderToken: String
 						.padding(16),
 						])
 				}
-				WebUICard(variant: .elevated) {
+				WebUICard(elevation: .elevated) {
 					Heading("Island validation (same Swift in wasm)", level: .h3)
 					Div(class: "smoke__island-row") {
 						Text("Type a value: ")
-						Raw("<input id=\"island-input\" data-island-input=\"island-validate\" class=\"input\" type=\"text\" value=\"a\">")
+						Raw(.trusted("<input id=\"island-input\" data-island-input=\"island-validate\" class=\"input\" type=\"text\" value=\"a\">"))
 					}
-					Raw("<div id=\"island-validate\" data-webui-island=\"validate\" data-webui-args='{\"value\":\"a\",\"rules\":[{\"rule\":\"required\"},{\"rule\":\"minLength\",\"arg\":4}]}'></div>")
-					Raw("<div id=\"island-never\" data-webui-island=\"never-built\" data-webui-args='{}'></div>")
+					Raw(.trusted("<div id=\"island-validate\" data-webui-island=\"validate\" data-webui-args='{\"value\":\"a\",\"rules\":[{\"rule\":\"required\"},{\"rule\":\"minLength\",\"arg\":4}]}'></div>"))
+					Raw(.trusted("<div id=\"island-never\" data-webui-island=\"never-built\" data-webui-args='{}'></div>"))
 				// W3.6 — the typed capability surface: these two regions are
 				// declared, not hand-wired. `WebUIDocument` collects their
 				// names out of the body and folds them into the emitted
@@ -508,7 +508,7 @@ func renderSmokePage(state: SmokeState, router: EventRouter, renderToken: String
 					IslandView(CounterIsland.self, input: "0")
 				}
 				Div(class: "smoke__actions") {
-					WebUIButton("Re-render island", variant: .secondary, size: .sm, id: "btn-island-rerender")
+					WebUIButton("Re-render island", appearance: .secondary, size: .sm, id: "btn-island-rerender")
 						.onFragments(.click) { _ in
 							let region = IslandView(WidthProbeIsland.self, input: "width probe").markup.html
 							return [FragmentUpdate(id: "island-width", html: "<div id=\"island-width\">" + region + "</div>")]
@@ -525,7 +525,7 @@ func renderSmokePage(state: SmokeState, router: EventRouter, renderToken: String
 				// file input through (plan w3.3, G5). the fullstack gate
 				// drives it with playwright setInputFiles and asserts the
 				// server received exactly what it uploaded.
-				WebUICard(variant: .outlined) {
+				WebUICard(elevation: .outlined) {
 					Heading("File upload (real POST)", level: .h3)
 					Div(class: "smoke__chart-hint") {
 						Text("A file input inside a wired component submits natively; the server echoes the exact bytes back.")

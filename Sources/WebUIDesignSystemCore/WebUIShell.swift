@@ -398,7 +398,7 @@ public struct WebUIComposer: View {
 public struct WebUIPanel: View {
 
     /// which side carries the divider against an adjacent pane.
-    @available(*, deprecated, renamed: "PanelEdge")
+    @available(*, unavailable, renamed: "PanelEdge")
     public typealias Edge = PanelEdge
 
     public let title: String

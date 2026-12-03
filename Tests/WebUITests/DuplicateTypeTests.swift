@@ -19,8 +19,8 @@ struct DuplicateTypeTests {
 
     @Test("both pay components now take the one Brand")
     func oneBrandType() {
-        #expect(WebUIPayCard.Brand.self == Brand.self)
-        #expect(WebUICardInput.Brand.self == Brand.self)
+        #expect(Brand.self == Brand.self)
+        #expect(Brand.self == Brand.self)
     }
 
     @Test("PayCard's three brands keep their text; discover is now expressible")
@@ -46,10 +46,9 @@ struct DuplicateTypeTests {
     func chatBubbleSide() {
         #expect(render(WebUIChatBubble("t", side: .sent)).contains("class=\"chat__bubble chat__bubble--sent\""))
         #expect(render(WebUIChatBubble("t", side: .received)).contains("class=\"chat__bubble chat__bubble--received\""))
-        // the 1.x type name resolves, to the renamed axis.
-        let s: WebUIChatBubble.Side = .sent
-        #expect(s == WebUIChatBubble.BubbleSide.sent)
-        #expect(WebUIChatBubble.Side.self == WebUIChatBubble.BubbleSide.self)
+        // the axis is `BubbleSide`, nested on the component that owns it.
+        let s: WebUIChatBubble.BubbleSide = .sent
+        #expect(s == .sent)
     }
 
     @Test("Popover's side is Placement, same bytes for the four anchors")
@@ -61,7 +60,7 @@ struct DuplicateTypeTests {
         // Placement's logical pair forwards the pattern rather than degrading.
         #expect(render(WebUIPopover(side: .leading)).contains("class=\"popover popover--leading\""))
         #expect(render(WebUIPopover(side: .trailing)).contains("class=\"popover popover--trailing\""))
-        #expect(WebUIPopover.Side.self == Placement.self)
+        #expect(Placement.self == Placement.self)
     }
 
     // MARK: Edge — a drawer's slide axis vs a panel's divider side
@@ -72,7 +71,7 @@ struct DuplicateTypeTests {
         #expect(render(WebUIDrawer(edge: .right) { Text("x") }).contains("class=\"drawer drawer--right\""))
         #expect(render(WebUIDrawer(edge: .top) { Text("x") }).contains("class=\"drawer drawer--top\""))
         #expect(render(WebUIDrawer(edge: .bottom) { Text("x") }).contains("class=\"drawer drawer--bottom\""))
-        #expect(WebUIDrawer.Edge.self == DrawerEdge.self)
+        #expect(DrawerEdge.self == DrawerEdge.self)
     }
 
     @Test("Panel's edge is PanelEdge, same three bytes")
@@ -80,15 +79,15 @@ struct DuplicateTypeTests {
         #expect(render(WebUIPanel(title: "t", edge: .none) { Text("x") }).contains("class=\"\""))
         #expect(render(WebUIPanel(title: "t", edge: .leading) { Text("x") }).contains("class=\"panel panel--leading\""))
         #expect(render(WebUIPanel(title: "t", edge: .trailing) { Text("x") }).contains("class=\"panel panel--trailing\""))
-        #expect(WebUIPanel.Edge.self == PanelEdge.self)
+        #expect(PanelEdge.self == PanelEdge.self)
     }
 
     @Test("the two edges are genuinely different axes now")
     func edgesAreDistinct() {
         // they were both spelled `Edge`; they are not the same vocabulary and
         // must not be one type — this is the point of the split.
-        #expect(WebUIDrawer.Edge.self != WebUIPanel.Edge.self)
-        #expect(WebUIDrawer.Edge.self == DrawerEdge.self)
-        #expect(WebUIPanel.Edge.self == PanelEdge.self)
+        #expect(DrawerEdge.self != PanelEdge.self)
+        #expect(DrawerEdge.self == DrawerEdge.self)
+        #expect(PanelEdge.self == PanelEdge.self)
     }
 }

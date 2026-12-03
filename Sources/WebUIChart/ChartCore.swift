@@ -185,6 +185,7 @@ public struct AxisConfig: Sendable {
 
 // MARK: - Legend
 
+/// where a chart's legend sits against the plot; `.automatic` leaves the choice to the layout.
 public enum LegendPosition: Sendable, Hashable {
 	case automatic
 	case top
@@ -194,6 +195,7 @@ public enum LegendPosition: Sendable, Hashable {
 	case hidden
 }
 
+/// a chart's legend settings: where it sits and whether the series labels show.
 public struct LegendConfig: Sendable {
 	public var position: LegendPosition
 	public var showsLabels: Bool
@@ -207,11 +209,13 @@ public struct LegendConfig: Sendable {
 
 // MARK: - Selection & scrolling
 
+/// which axis of a chart a selection or a gesture addresses.
 public enum ChartAxis: Sendable, Hashable {
 	case x
 	case y
 }
 
+/// the server-driven chosen value a chart renders, on one named axis.
 public struct SelectionConfig: Sendable {
 	public var axis: ChartAxis
 	/// The currently-selected value (server-driven; nil = none selected).
@@ -225,6 +229,7 @@ public struct SelectionConfig: Sendable {
 
 // MARK: - Mark geometry options
 
+/// the glyph a point mark draws at each datum.
 public enum ChartSymbolShape: Sendable, Hashable {
 	case circle
 	case square
@@ -235,6 +240,7 @@ public enum ChartSymbolShape: Sendable, Hashable {
 	case none
 }
 
+/// how a line mark joins its points — straight, splined, or stepped.
 public enum InterpolationMethod: Sendable, Hashable {
 	case linear
 	case catmullRom
@@ -244,12 +250,14 @@ public enum InterpolationMethod: Sendable, Hashable {
 	case stepEnd
 }
 
+/// how marks that share a band combine: stacked, centered on a baseline, or each from zero.
 public enum MarkStackingMethod: Sendable, Hashable {
 	case normal
 	case centered
 	case unstacked
 }
 
+/// how wide a bar mark is within its band — a ratio, a fixed pixel width, or the band less its gap.
 public enum MarkDimension: Sendable, Hashable {
 	/// A proportion of the band (0…1) — how wide a bar is within its band.
 	case ratio(Double)
@@ -299,6 +307,7 @@ public struct MarkStyle: Sendable, Hashable {
 
 // MARK: - Annotation
 
+/// where an annotation's text sits relative to the mark it names.
 public enum AnnotationPosition: Sendable, Hashable {
 	case automatic
 	case top
@@ -308,6 +317,7 @@ public enum AnnotationPosition: Sendable, Hashable {
 	case overlay
 }
 
+/// one label attached to a chart, with the position it prefers.
 public struct ChartAnnotation: Sendable {
 	public var text: String
 	public var position: AnnotationPosition

@@ -115,6 +115,48 @@ struct InMemoryAuthSessionStoreTests {
 		#expect(try await store.find(tokenHash: dead.tokenHash) == nil)
 	}
 
+	@Test("create refuses past maxSessions and keeps the existing rows")
+	func capRefusesWhenFull() async throws {
+		let store = InMemoryAuthSessionStore(maxSessions: 2)
+		let first = makeSession(id: 1, createdAt: 1_000, expiresAt: 10_000)
+		let second = makeSession(id: 2, createdAt: 1_001, expiresAt: 10_000)
+		try await store.create(first)
+		try await store.create(second)
+
+		let third = makeSession(id: 3, createdAt: 1_002, expiresAt: 10_000)
+		do {
+			try await store.create(third)
+			Issue.record("expected capacityExceeded error")
+		} catch let error as AuthStoreError {
+			#expect(error == AuthStoreError.capacityExceeded)
+		} catch {
+			Issue.record("unexpected error: \(error)")
+		}
+
+		// fail closed: the refusal evicts nothing, so both live rows still resolve.
+		#expect(try await store.find(tokenHash: first.tokenHash) == first)
+		#expect(try await store.find(tokenHash: second.tokenHash) == second)
+		#expect(try await store.find(tokenHash: third.tokenHash) == nil)
+	}
+
+	@Test("create purges expired rows before refusing")
+	func capPurgesExpiredBeforeRefusing() async throws {
+		let store = InMemoryAuthSessionStore(maxSessions: 2)
+		let live = makeSession(id: 1, createdAt: 1_000, expiresAt: 10_000)
+		let stale = makeSession(id: 2, createdAt: 1_000, expiresAt: 1_500)
+		try await store.create(live)
+		try await store.create(stale)
+
+		// the new session's `createdAt` is the purge clock: the stale row is
+		// already expired there, so it pays for the new one.
+		let fresh = makeSession(id: 3, createdAt: 2_000, expiresAt: 10_000)
+		try await store.create(fresh)
+
+		#expect(try await store.find(tokenHash: stale.tokenHash) == nil, "the expired row paid for the new one")
+		#expect(try await store.find(tokenHash: live.tokenHash) == live)
+		#expect(try await store.find(tokenHash: fresh.tokenHash) == fresh)
+	}
+
 	@Test("concurrent create/invalidate stays consistent")
 	func concurrentStress() async throws {
 		let store = InMemoryAuthSessionStore()

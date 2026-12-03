@@ -21,6 +21,7 @@
 /// opts in by overriding `stableID` rather than by satisfying a requirement.
 import WebUISharedCore
 
+/// a view that keeps the same DOM id across renders instead of letting the pass mint one.
 public protocol Identified: View {
     /// the id this view keeps across renders, or `nil` when it keeps none.
     var stableID: String? { get }

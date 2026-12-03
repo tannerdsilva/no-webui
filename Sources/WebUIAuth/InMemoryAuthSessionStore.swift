@@ -13,11 +13,27 @@ public actor InMemoryAuthSessionStore: AuthSessionStore {
 	private var tokenIndex: [[UInt8]: [UInt8]] = [:]
 	private var byIdentity: [String: Set<[UInt8]>] = [:]
 
-	public init() {}
+	/// the ceiling on stored sessions. a write at capacity first evicts rows the
+	/// new session's `createdAt` has already outlived, then refuses rather than
+	/// growing without bound.
+	public let maxSessions: Int
+
+	public init(maxSessions: Int = 10_000) {
+		precondition(maxSessions > 0, "InMemoryAuthSessionStore requires a positive capacity")
+		self.maxSessions = maxSessions
+	}
 
 	public func create(_ session: AuthenticatedSession) throws {
 		guard sessions[session.id] == nil else {
 			throw AuthStoreError.duplicateSession
+		}
+		if sessions.count >= maxSessions {
+			// same actor: the purge is a plain call, not a hop. then fail closed
+			// if the store is still full of live rows.
+			_ = try purgeExpired(before: session.createdAt)
+			guard sessions.count < maxSessions else {
+				throw AuthStoreError.capacityExceeded
+			}
 		}
 		sessions[session.id] = session
 		tokenIndex[session.tokenHash] = session.id

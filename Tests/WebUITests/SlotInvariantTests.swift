@@ -66,27 +66,27 @@ struct SlotInvariantTests {
     /// the measured tone bearers, one render recipe each. keep in step with the
     /// conformance block in `SlotBearing.swift`.
     fileprivate static let toneCatalog: [ToneRecipe] = [
-        .init(name: "Alert") { tone in render(WebUIAlert(variant: tone, message: "m")) },
-        .init(name: "Badge") { tone in render(WebUIBadge("b", variant: tone)) },
-        .init(name: "Banner") { tone in render(WebUIBanner(variant: tone, message: "m")) },
-        .init(name: "Chip") { tone in render(WebUIChip("c", variant: tone)) },
+        .init(name: "Alert") { tone in render(WebUIAlert(tone: tone, message: "m")) },
+        .init(name: "Badge") { tone in render(WebUIBadge("b", tone: tone)) },
+        .init(name: "Banner") { tone in render(WebUIBanner(tone: tone, message: "m")) },
+        .init(name: "Chip") { tone in render(WebUIChip("c", tone: tone)) },
         .init(name: "CircularProgress") { tone in render(WebUICircularProgress(value: 0.5, tone: tone)) },
-        .init(name: "Fab") { tone in render(WebUIFab(icon: .check, variant: tone)) },
-        .init(name: "Progress") { tone in render(WebUIProgress(value: 0.5, variant: tone)) },
-        .init(name: "Toast") { tone in render(WebUIToast(variant: tone, message: "m")) },
+        .init(name: "Fab") { tone in render(WebUIFab(icon: .check, tone: tone)) },
+        .init(name: "Progress") { tone in render(WebUIProgress(value: 0.5, tone: tone)) },
+        .init(name: "Toast") { tone in render(WebUIToast(tone: tone, message: "m")) },
     ]
 
     /// the measured size bearers, one render recipe each.
     fileprivate static let sizeCatalog: [SizeRecipe] = [
         .init(name: "Avatar") { size in render(WebUIAvatar(initials: "A", size: size)) },
-        .init(name: "Badge") { size in render(WebUIBadge("b", variant: .primary, size: size)) },
+        .init(name: "Badge") { size in render(WebUIBadge("b", tone: .primary, size: size)) },
         .init(name: "Button") { size in render(WebUIButton("b", size: size)) },
         .init(name: "CircularProgress") { size in render(WebUICircularProgress(value: 0.5, size: size)) },
         .init(name: "Drawer") { size in render(WebUIDrawer(size: size) { Text("x") }) },
-        .init(name: "Fab") { size in render(WebUIFab(icon: .check, variant: .primary, size: size)) },
+        .init(name: "Fab") { size in render(WebUIFab(icon: .check, tone: .primary, size: size)) },
         .init(name: "Kbd") { size in render(WebUIKbd("k", size: size)) },
         .init(name: "OTP") { size in render(WebUIOTP(size: size)) },
-        .init(name: "Progress") { size in render(WebUIProgress(value: 0.5, variant: .primary, size: size)) },
+        .init(name: "Progress") { size in render(WebUIProgress(value: 0.5, tone: .primary, size: size)) },
         .init(name: "Rating") { size in render(WebUIRating(3, size: size)) },
         .init(name: "Slider") { size in render(WebUISlider(50, size: size)) },
         .init(name: "Spinner") { size in render(WebUISpinner(size: size)) },
@@ -160,7 +160,7 @@ struct SlotInvariantTests {
     @Test("the protocol reads the same slot the initializer took")
     func protocolReadsTheSlot() {
         #expect(WebUIButton("b", size: .lg).controlSize == .lg)
-        #expect(WebUIAlert(variant: .warning, message: "m").tone == .warning)
+        #expect(WebUIAlert(tone: .warning, message: "m").tone == .warning)
         #expect(WebUICard(elevation: nil) { Text("x") }.elevation == nil)
         #expect(WebUICard(elevation: .elevated) { Text("x") }.elevation == .elevated)
     }

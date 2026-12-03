@@ -275,14 +275,19 @@ public actor WebUIServer {
 	/// deprecated: a ``Router`` answers paths and parameters directly. this
 	/// init keeps its signature and stands on a single-route ``Router`` for
 	/// `config.pagePath`, so existing pages render byte-identically.
-	@available(*, deprecated, message: "build a Router and use init(router:config:logger:)")
+	@available(*, unavailable, message: "build a Router and use init(router:config:logger:)")
 	public init(
 		render: @escaping Render,
 		router: EventRouter,
 		config: WebUIServerConfig = WebUIServerConfig(),
 		logger: Logger = Logger(label: "webui.server")
 	) {
-		self.init(requestRender: { _ in try render() }, router: router, config: config, logger: logger)
+		self.init(
+			router: Self.deprecatedPageRouter(config: config, render: { _ in try render() }),
+			eventRouter: router,
+			config: config,
+			logger: logger
+		)
 	}
 
 	/// render from the request: path-dependent pages and `?s=<id>` deep links.
@@ -291,7 +296,7 @@ public actor WebUIServer {
 	/// deprecated: a ``Router`` answers paths and parameters directly. this
 	/// init keeps its signature and stands on a single-route ``Router`` for
 	/// `config.pagePath`, so existing pages render byte-identically.
-	@available(*, deprecated, message: "build a Router and use init(router:config:logger:)")
+	@available(*, unavailable, message: "build a Router and use init(router:config:logger:)")
 	public init(
 		requestRender: @escaping RequestRender,
 		router: EventRouter,
@@ -973,6 +978,86 @@ final class Runner: Sendable {
 		let principal: SessionKey?
 	}
 
+	/// a keyed table that remembers its newest `cap` entries and evicts the
+	/// oldest first, without a sort.
+	///
+	/// the previous shape kept a `(value, tick)` per key and, once the table
+	/// passed its cap, sorted the whole dictionary by tick to find the entries
+	/// to drop — O(S log S) plus an array allocation on every render past the
+	/// cap, under the same `Mutex` every other render takes.
+	///
+	/// this one keeps the map for O(1) lookup and an append-only order queue for
+	/// eviction. ticks are handed out monotonically by the caller, so the queue
+	/// is already oldest-first; `head` is how much of it has been consumed, and
+	/// an entry is stale when the key has been set again since (its recorded
+	/// tick no longer matches the live one). eviction skips stale entries and
+	/// drops the first live one, so a session re-rendered a thousand times
+	/// leaves a thousand dead queue entries behind but costs one eviction.
+	///
+	/// the queue is compacted only when it grows past `cap * 4` entries, and
+	/// compaction keeps exactly the live entries in tick order — so the queue is
+	/// bounded by the cap times a small constant and the amortised cost of a set
+	/// is O(1).
+	private struct BoundedTickTable<Key: Hashable & Sendable, Value: Sendable>: Sendable {
+		/// the live entries: key → its value and the tick it was written at.
+		private var live: [Key: (value: Value, tick: UInt64)] = [:]
+		/// every write's `(key, tick)`, oldest first. entries are never removed
+		/// in place; `head` consumes them and compaction rebuilds the rest.
+		private var order: [(key: Key, tick: UInt64)] = []
+		/// how many leading `order` entries have been consumed.
+		private var head = 0
+		/// how many live entries the table keeps.
+		private let cap: Int
+
+		init(cap: Int) {
+			self.cap = max(1, cap)
+		}
+
+		subscript(key: Key) -> Value? {
+			live[key]?.value
+		}
+
+		var count: Int { live.count }
+
+		mutating func set(_ value: Value, for key: Key, tick: UInt64) {
+			live[key] = (value, tick)
+			order.append((key, tick))
+			evictDownToCap()
+			compactIfNeeded()
+		}
+
+		/// drop the oldest live entries until the table holds `cap`.
+		///
+		/// a stale entry — one whose key was written again after it — is
+		/// skipped without touching the map: the key's newer entry is further
+		/// down the queue and will be seen (or consumed) then.
+		private mutating func evictDownToCap() {
+			while live.count > cap, head < order.count {
+				let entry = order[head]
+				head += 1
+				guard let current = live[entry.key], current.tick == entry.tick else { continue }
+				live.removeValue(forKey: entry.key)
+			}
+		}
+
+		/// rebuild the queue from the live entries when it has accumulated too
+		/// many dead ones. filtering preserves tick order, so eviction still
+		/// reads oldest-first afterwards.
+		private mutating func compactIfNeeded() {
+			// an absurd `maxSessions` must not trap on the multiply; the table
+			// simply never compacts, which is the unbounded behaviour it had.
+			let limit = cap > Int.max / 4 ? Int.max : cap * 4
+			guard order.count > limit else { return }
+			var kept: [(key: Key, tick: UInt64)] = []
+			kept.reserveCapacity(live.count)
+			for entry in order where live[entry.key]?.tick == entry.tick {
+				kept.append(entry)
+			}
+			order = kept
+			head = 0
+		}
+	}
+
 	/// what a re-render is diffed against: the last render's region hashes per
 	/// render session, the page each session last rendered, and the session
 	/// each live socket has already spoken as.
@@ -980,13 +1065,15 @@ final class Runner: Sendable {
 	/// hashes only — never html. 8 bytes per region per session is the whole
 	/// reason a patch can be built without keeping the previous page.
 	private struct DiffState: Sendable {
-		var baselines: [RenderSessionID: (baseline: RenderBaseline, tick: UInt64)] = [:]
+		/// the previous render's hashes per session, bounded oldest-first by
+		/// `maxSessions`.
+		var baselines: BoundedTickTable<RenderSessionID, RenderBaseline>
 		/// the remembered page per session. bounded by `maxSessions` and evicted
 		/// oldest-first beside the baselines: a page that fell off the router's
 		/// session table cannot speak, so it cannot refresh either — which is
 		/// what keeps this map from ever growing past the sessions that could
 		/// use it (plan risk 6).
-		var lastRenders: [RenderSessionID: (render: LastRender, tick: UInt64)] = [:]
+		var lastRenders: BoundedTickTable<RenderSessionID, LastRender>
 		/// connection id → the render session its page belongs to. the engine's
 		/// `navigate` frame carries no token (it is a client-side history
 		/// event), so the socket's last token-bearing frame is what a navigate
@@ -999,9 +1086,14 @@ final class Runner: Sendable {
 		/// frames a page sends.
 		var connections: [RenderSessionID: Set<Int>] = [:]
 		var tick: UInt64 = 0
+
+		init(cap: Int) {
+			self.baselines = BoundedTickTable(cap: cap)
+			self.lastRenders = BoundedTickTable(cap: cap)
+		}
 	}
 
-	private let diff = Mutex(DiffState())
+	private let diff: Mutex<DiffState>
 
 	/// the size of the refresh state, for the server's diagnostics accessor.
 	var refreshStateCounts: (renders: Int, baselines: Int, bindings: Int) {
@@ -1034,45 +1126,31 @@ final class Runner: Sendable {
 	/// its page can still speak, and a page that cannot is exactly the one whose
 	/// session the router reaped.
 	private func recordBaseline(_ snapshot: RenderSnapshot, for session: RenderSessionID) {
-		let cap = max(1, config.maxSessions)
 		diff.withLock { state in
 			state.tick &+= 1
-			state.baselines[session] = (snapshot.baseline, state.tick)
-			guard state.baselines.count > cap else { return }
-			let doomed = state.baselines
-				.sorted { $0.value.tick < $1.value.tick }
-				.prefix(state.baselines.count - cap)
-				.map(\.key)
-			for key in doomed { state.baselines.removeValue(forKey: key) }
+			state.baselines.set(snapshot.baseline, for: session, tick: state.tick)
 		}
 	}
 
 	/// remember the page a render just served, so `HandlerOutcome.refresh` can
 	/// re-render it. bounded exactly like the baselines, by the same cap.
 	private func recordLastRender(_ render: LastRender, for session: RenderSessionID) {
-		let cap = max(1, config.maxSessions)
 		diff.withLock { state in
 			state.tick &+= 1
-			state.lastRenders[session] = (render, state.tick)
-			guard state.lastRenders.count > cap else { return }
-			let doomed = state.lastRenders
-				.sorted { $0.value.tick < $1.value.tick }
-				.prefix(state.lastRenders.count - cap)
-				.map(\.key)
-			for key in doomed { state.lastRenders.removeValue(forKey: key) }
+			state.lastRenders.set(render, for: session, tick: state.tick)
 		}
 	}
 
 	/// the page `session` last rendered, or nil when no render of this server
 	/// served it (an evicted session, or a session nothing ever rendered).
 	private func lastRender(for session: RenderSessionID) -> LastRender? {
-		diff.withLock { $0.lastRenders[session]?.render }
+		diff.withLock { $0.lastRenders[session] }
 	}
 
 	/// the previous render's hashes for `session`, or nil when this session's
 	/// page has not been rendered by this server.
 	private func baseline(for session: RenderSessionID) -> RenderBaseline? {
-		diff.withLock { $0.baselines[session]?.baseline }
+		diff.withLock { $0.baselines[session] }
 	}
 
 	/// bind a socket to the render session its frames speak for.
@@ -1177,6 +1255,7 @@ final class Runner: Sendable {
 			readIdleSeconds: config.readIdleSeconds
 		)
 		self.sinks = sinks
+		self.diff = Mutex(DiffState(cap: max(1, config.maxSessions)))
 		var encoded: [String: HostAsset] = [:]
 		encoded.reserveCapacity(config.assets.count)
 		for asset in config.assets {
@@ -2220,7 +2299,7 @@ private func respondStream(
 		}
 	}
 	channel.closeFuture.whenComplete { _ in iteration.cancel() }
-	try await withTaskCancellationHandler {
+	await withTaskCancellationHandler {
 		await iteration.value
 	} onCancel: {
 		iteration.cancel()
@@ -2373,7 +2452,7 @@ private struct KeepReading: Hashable {}
 /// read begun from this handler's position reaches the socket without
 /// crossing that gate, so the peer's fin is seen as an eof, the close future
 /// completes, and the producing stream is cancelled (see `respondStream`).
-final class StreamingReadKeeper: ChannelInboundHandler {
+final class StreamingReadKeeper: ChannelInboundHandler, Sendable {
 	typealias InboundIn = Never
 	func userInboundEventTriggered(context: ChannelHandlerContext, event: Any) {
 		if event is KeepReading {

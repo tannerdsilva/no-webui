@@ -23,10 +23,11 @@ import Foundation
 // and an undeclared build dependency would break a fresh clone.
 
 enum FrozenSurface {
-	// the products plus the modules their `@_exported` cores re-export
-	// (WebUI → WebUICore → WebUISharedCore, WebUIDesignSystem →
-	// WebUIDesignSystemCore): the public surface a consumer reaches through
-	// `import WebUI` / `WebUIDesignSystem` / `WebUIAuth` / `WebUIChart`.
+	// the pinned modules: every shipping product's public surface, plus the
+	// modules their `@_exported` cores re-export (WebUI → WebUICore →
+	// WebUISharedCore, WebUIDesignSystem → WebUIDesignSystemCore), the leaves a
+	// consumer names directly (`WebUIMarkup`, `WebUIIslandWire`) and the island
+	// capability target whose payload type other islands copy.
 	static let modules: [String] = [
 		"WebUISharedCore", "WebUICore",
 		// the markup leaf is a product of its own: a consumer can `import
@@ -39,8 +40,11 @@ enum FrozenSurface {
 		// calls this surface, and `WebUIIslandWireRAW` (below) is a *consumer*
 		// of it — pinning the consumer while the dependency drifted was the hole.
 		"WebUIIslandWire",
-		// the chart-spec proof type: `@IslandPayload`'s reference payload, and
-		// the first product's public data contract.
+		// the island capability target behind `#island-chart`. NOT a `.library`
+		// product — the manifest declares it as a target only. its
+		// `@IslandPayload` type is the reference payload an island author copies,
+		// so it is pinned for the wire contract's reason: the copy is the only
+		// consumer that shape will ever have.
 		"WebUIChartSpec",
 		"WebUI",
 		"WebUIDesignSystemCore", "WebUIDesignSystem",
@@ -49,6 +53,10 @@ enum FrozenSurface {
 		// public surface is invisible to the pin — agent B found it: its 15
 		// WebUICore symbols drifted while 64 WebUIState declarations went unpinned.
 		"WebUIState", "WebUIHost",
+		// the host-side build library (gzip, generated-source emission, the asset
+		// manifest) and the standalone page scaffolds. both are `.library`
+		// products a consumer can depend on, so both are pinned.
+		"WebUIBuild", "WebUIBlocks",
 		// the opt-in rawdog payload bridge: public surface, pinned like the rest.
 		"WebUIIslandWireRAW",
 		// the passkey product: cbor/cose parsing, the two webauthn ceremonies,
@@ -56,6 +64,11 @@ enum FrozenSurface {
 		// product, so it is pinned like the rest.
 		"WebUIPasskey",
 	]
+
+	// `WebUIIslandRuntime` is a `.library` product but is deliberately absent
+	// from the list above: its whole body sits behind `#if os(WASI)`, so a host
+	// build of it extracts zero symbols. recording "not pinned, by decision"
+	// here keeps the omission from reading as an oversight.
 
 	static let fileName = "Documentation/frozen-surface.symbols"
 

@@ -139,10 +139,11 @@ struct WebUIServerSeamsTests {
 	@Test("hosts through a ServiceGroup and releases the port on shutdown")
 	func serviceHostsAndStops() async throws {
 		let port = try await freePort()
+		let config = WebUIServerConfig(host: "127.0.0.1", port: port)
 		let server = WebUIServer(
-			requestRender: { _ in "<p>service-up</p>" },
-			router: EventRouter(),
-			config: WebUIServerConfig(host: "127.0.0.1", port: port)
+			router: pageRouter(config: config, render: { _ in "<p>service-up</p>" }),
+			eventRouter: EventRouter(),
+			config: config
 		)
 		let group = ServiceGroup(
 			services: [WebUIServerService(server: server)],
@@ -171,10 +172,11 @@ struct WebUIServerSeamsTests {
 		#else
 		let port = try await freePort()
 		let target = "push-target"
+		let config = WebUIServerConfig(host: "127.0.0.1", port: port)
 		let server = WebUIServer(
-			requestRender: { _ in "<span id=\"\(target)\">before</span>" },
-			router: EventRouter(),
-			config: WebUIServerConfig(host: "127.0.0.1", port: port)
+			router: pageRouter(config: config, render: { _ in "<span id=\"\(target)\">before</span>" }),
+			eventRouter: EventRouter(),
+			config: config
 		)
 		let task = Task { try await server.start() }
 		_ = try await waitForServe(port: port)

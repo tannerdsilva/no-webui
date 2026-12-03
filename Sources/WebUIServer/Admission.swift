@@ -120,8 +120,13 @@ package final class AdmissionRejectionResponder: ChannelInboundHandler, @uncheck
 		answered = true
 		var buffer = context.channel.allocator.buffer(capacity: response.count)
 		buffer.writeBytes(response)
+		// the completion runs on the channel's event loop but is @Sendable, so
+		// it captures the channel (which is Sendable) rather than the context
+		// (which is not). both routes end at the pipeline head's close(.all):
+		// the context starts the outbound walk here, the channel at the tail.
+		let channel = context.channel
 		context.writeAndFlush(Self.wrapOutboundOut(buffer)).whenComplete { _ in
-			context.close(promise: nil)
+			channel.close(promise: nil)
 		}
 	}
 }

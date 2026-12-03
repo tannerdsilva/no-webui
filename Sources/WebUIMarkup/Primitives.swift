@@ -1,6 +1,7 @@
 // MARK: - Horizontal Alignment
 import WebUISharedCore
 
+/// how a stack's children line up across its horizontal axis.
 public enum HorizontalAlignment: Sendable {
     case leading
     case center
@@ -13,6 +14,7 @@ public enum HorizontalAlignment: Sendable {
         }
     }
 }
+/// how a stack's children line up across its vertical axis.
 public enum VerticalAlignment: Sendable {
     case top
     case center
@@ -27,6 +29,7 @@ public enum VerticalAlignment: Sendable {
 }
 
 // MARK: - Text
+/// literal text, escaped on the way out; it frames no element of its own.
 public struct Text: View {
     public let content: String
     public init(_ content: String) {
@@ -43,6 +46,7 @@ public struct Text: View {
 }
 
 // MARK: - Div
+/// a block container: an id, a class and the content it wraps.
 public struct Div: ArenaBackedView {
     public let id: String?
     public let `class`: ClassName?
@@ -66,6 +70,7 @@ public struct Div: ArenaBackedView {
 }
 
 // MARK: - Span
+/// an inline container for content that needs its own id, class or handlers.
 public struct Span: ArenaBackedView {
     public let id: String?
     public let `class`: ClassName?
@@ -102,6 +107,7 @@ public struct Span: ArenaBackedView {
 // and submits the form it sits in fires twice. the action-free title form is
 // the pre-5.0 spelling and keeps `.submit` — `Button("Save")` is
 // `<button type="submit">Save</button>`, byte for byte.
+/// a `<button>` with a type, a disabled state, an optional name and one routing or binding pair.
 public struct Button: ArenaBackedView {
     public let id: String?
     public let `class`: ClassName?
@@ -252,6 +258,7 @@ public struct Button: ArenaBackedView {
 }
 
 // MARK: - Input Type
+/// the `type` of an input control, as the closed set of values the framework emits.
 public enum InputType: String, Sendable {
     case button
     case checkbox
@@ -278,6 +285,7 @@ public enum InputType: String, Sendable {
 }
 
 // MARK: - Input
+/// a single-line form control: type, name, value, placeholder and the validation attributes.
 public struct Input: ArenaBackedView {
     public let id: String?
     public let name: String?
@@ -356,6 +364,7 @@ public struct Input: ArenaBackedView {
 }
 
 // MARK: - Image
+/// an `<img>` with its source, alt text and a loading and decoding strategy.
 public struct Image: View {
     public let src: String
     public let alt: String
@@ -399,6 +408,7 @@ public struct Image: View {
 }
 
 // MARK: - Link Target
+/// where a link opens: the same tab, a new one, the parent frame or the top frame.
 public enum LinkTarget: String, Sendable {
     case `self` = "_self"
     case blank = "_blank"
@@ -407,6 +417,7 @@ public enum LinkTarget: String, Sendable {
 }
 
 // MARK: - Link Rel
+/// the `rel` tokens a link can carry, combined as an option set.
 public struct LinkRel: OptionSet, Sendable {
     public let rawValue: Int
     public init(rawValue: Int) { self.rawValue = rawValue }
@@ -439,6 +450,7 @@ public struct LinkRel: OptionSet, Sendable {
 }
 
 // MARK: - Link
+/// an `<a>`: its text, its destination and the target and rel policy it opens under.
 public struct Link: View {
     public let text: String
     public let href: String
@@ -476,6 +488,7 @@ public struct Link: View {
 }
 
 // MARK: - Heading Level
+/// which rank a heading renders, h1 through h6.
 public enum HeadingLevel: Int, Sendable {
     case h1 = 1, h2 = 2, h3 = 3, h4 = 4, h5 = 5, h6 = 6
 }
@@ -496,6 +509,7 @@ private extension HeadingLevel {
 }
 
 // MARK: - Header Elements
+/// a heading element at a chosen rank, with an optional class.
 public struct Heading: View {
     public let level: HeadingLevel
     public let text: String
@@ -513,6 +527,7 @@ public struct Heading: View {
         Element(level.elementTag, class: `class`) { Text(text) }.render(into: &buffer)
     }
 }
+/// a `<p>` of escaped text, with an optional class.
 public struct Paragraph: View {
     public let text: String
     public let `class`: ClassName?
@@ -565,6 +580,7 @@ private func listItems(_ content: ViewNode) -> ViewNode {
     ViewNode.group(content.parts.map { ViewNode.element(tag: .li, children: $0) })
 }
 
+/// a `<ul>` whose items are written through the element builder.
 public struct UnorderedList: ArenaBackedView {
     public let content: ViewNode
     public let `class`: ClassName?
@@ -580,6 +596,7 @@ public struct UnorderedList: ArenaBackedView {
         return .element(tag: .ul, attributes: bag, children: listItems(content))
     }
 }
+/// an `<ol>` whose items are written through the element builder.
 public struct OrderedList: ArenaBackedView {
     public let content: ViewNode
     public let `class`: ClassName?
@@ -597,6 +614,7 @@ public struct OrderedList: ArenaBackedView {
 }
 
 // MARK: - Table Elements
+/// a simple table from header labels and rows of views, for tabular data that needs no routing.
 public struct Table: View {
     public let headers: [String]
     public let rows: [[any View]]
@@ -647,6 +665,7 @@ public struct Table: View {
 }
 
 // MARK: - Select Option
+/// one option of a `Select`: the value it posts and the label it shows.
 public struct SelectOption: Sendable {
     public let value: String
     public let label: String
@@ -657,6 +676,7 @@ public struct SelectOption: Sendable {
 }
 
 // MARK: - Form Elements
+/// a `<label>` bound to a control's id, so a click on the text reaches the field.
 public struct Label: View {
     public let text: String
     public let `for`: String?
@@ -676,6 +696,7 @@ public struct Label: View {
         Element(.label, bag) { Text(text) }.render(into: &buffer)
     }
 }
+/// a multi-line text field with rows, a placeholder and an optional input handler.
 public struct TextArea: ArenaBackedView {
     public let id: String?
     public let name: String?
@@ -727,6 +748,7 @@ public struct TextArea: ArenaBackedView {
         return Element(.textarea, bag, control: inputBinding) { Text(value) }.viewNode
     }
 }
+/// a `<select>` over a fixed option list, with one selected value and an optional change handler.
 public struct Select: ArenaBackedView {
     public let id: String?
     public let name: String?
@@ -825,6 +847,7 @@ public struct ForEach: ArenaBackedView {
 }
 
 // MARK: - Group
+/// a container that frames nothing: its node is its children's node, so nesting costs no depth.
 public struct Group: ArenaBackedView {
     public let content: ViewNode
     public init(@ElementBuilder content: () -> ViewNode) {
@@ -849,6 +872,7 @@ public enum FormMethod: String, Sendable, CaseIterable {
 }
 
 // MARK: - Form
+/// a `<form>` with its action, method and encoding, plus the submission wiring a handler needs.
 public struct Form: ArenaBackedView {
     public let action: String
     /// the emitted `method`, when non-nil. the default is `.post`, which is
@@ -972,6 +996,7 @@ public struct Form: ArenaBackedView {
 
 // MARK: - Inline elements
 
+/// the `<small>` inline hint, for text set below the body size.
 public struct Small: ArenaBackedView {
     public let content: ViewNode
     public init(_ text: String) { self.content = ViewNode.text(text) }
@@ -979,6 +1004,7 @@ public struct Small: ArenaBackedView {
     public var viewNode: ViewNode { .element(tag: .small, children: content) }
 }
 
+/// an inline `<code>` span for an identifier or a short snippet.
 public struct InlineCode: ArenaBackedView {
     public let content: ViewNode
     public init(_ text: String) { self.content = ViewNode.text(text) }
@@ -986,6 +1012,7 @@ public struct InlineCode: ArenaBackedView {
     public var viewNode: ViewNode { .element(tag: .code, children: content) }
 }
 
+/// a `<pre>` block that keeps its whitespace, for source or terminal output.
 public struct Preformatted: ArenaBackedView {
     public let content: ViewNode
     public init(_ text: String) { self.content = ViewNode.text(text) }
@@ -993,6 +1020,7 @@ public struct Preformatted: ArenaBackedView {
     public var viewNode: ViewNode { .element(tag: .pre, children: content) }
 }
 
+/// a `<strong>` span for text that carries importance.
 public struct Strong: ArenaBackedView {
     public let content: ViewNode
     public init(_ text: String) { self.content = ViewNode.text(text) }
@@ -1000,6 +1028,7 @@ public struct Strong: ArenaBackedView {
     public var viewNode: ViewNode { .element(tag: .strong, children: content) }
 }
 
+/// an `<em>` span for text that carries stress emphasis.
 public struct Emphasis: ArenaBackedView {
     public let content: ViewNode
     public init(_ text: String) { self.content = ViewNode.text(text) }
@@ -1007,6 +1036,7 @@ public struct Emphasis: ArenaBackedView {
     public var viewNode: ViewNode { .element(tag: .em, children: content) }
 }
 
+/// a `<blockquote>` for quoted content set apart from the flow.
 public struct Blockquote: ArenaBackedView {
     public let content: ViewNode
     public init(_ text: String) { self.content = ViewNode.text(text) }
@@ -1014,6 +1044,7 @@ public struct Blockquote: ArenaBackedView {
     public var viewNode: ViewNode { .element(tag: .blockquote, children: content) }
 }
 
+/// an `<article>` region for content that stands on its own.
 public struct Article: ArenaBackedView {
     public let content: ViewNode
     public init(_ text: String) { self.content = ViewNode.text(text) }
@@ -1021,6 +1052,7 @@ public struct Article: ArenaBackedView {
     public var viewNode: ViewNode { .element(tag: .article, children: content) }
 }
 
+/// a `<br>`, for a line break inside text that is one block.
 public struct LineBreak: View {
     public init() {}
     public func render(into buffer: inout HTMLBuffer) { buffer.voidElement("br") }

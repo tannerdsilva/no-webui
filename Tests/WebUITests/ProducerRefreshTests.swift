@@ -49,24 +49,19 @@ struct ProducerRefreshTests {
 		func bump() { value.withLock { $0 += 1 } }
 	}
 
-	// MARK: - the generated registrar
+	// MARK: - the host registration
 
-	/// a compiled `@WireGroup` fixture whose handler answers `HandlerOutcome`.
+	/// the host-table outcome registration a live server dispatches through.
 	///
-	/// this is the one path neither the expansion snapshot nor the router-level
-	/// dispatch covers: the macro's emitted `register(outcome:)` closure, called
-	/// by a live server dispatching a socket frame, returning `.refresh`, and
-	/// the same session re-render shipping the diff back over that socket.
-	@available(*, deprecated, message: "compiled fixture for a macro deprecated in 5.0.0")
-	@WireGroup("producer_e2e")
-	struct ProducerE2EWiring {
-		let counter: Counter
-
-		@Wired("e2e-refresh", events: [.click])
-		func refresh(_ event: EventData) async -> HandlerOutcome {
+	/// this is the one path neither the router-level dispatch tests nor the
+	/// session doors cover: an outcome handler in the HOST table, called by a
+	/// live server dispatching a socket frame, returning `.refresh`, and the
+	/// same session re-render shipping the diff back over that socket.
+	private func registerProducerE2E(_ router: EventRouter, counter: Counter) {
+		_ = router.register(outcome: { _ in
 			counter.bump()
 			return .refresh
-		}
+		}, for: ComponentID("e2e-refresh"))
 	}
 
 	/// every render token this server minted, in render order.
@@ -376,17 +371,16 @@ struct ProducerRefreshTests {
 		}
 	}
 
-	// MARK: - c. the generated registrar's outcome reaches the same pass
+	// MARK: - c. the host table's outcome reaches the same pass
 
-	@available(*, deprecated, message: "exercises a compiled fixture for a macro deprecated in 5.0.0")
-	@Test("a generated @Wired HandlerOutcome refreshes the page over a real socket")
+	@Test("a host outcome handler refreshes the page over a real socket")
 	func generatedOutcomeRegistrarRefreshes() async throws {
 		let counter = Counter()
 		let journal = TokenJournal()
 		let router = EventRouter()
 		// the host table, before `start()` seals it — the registrar's documented
 		// shape, and the table a tokenless dispatch consults.
-		ProducerE2EWiring(counter: counter).wireGroup_producer_e2e(router)
+		registerProducerE2E(router, counter: counter)
 
 		try await withServerHandle(
 			requestRender: { page($0, counter: counter, journal: journal) },

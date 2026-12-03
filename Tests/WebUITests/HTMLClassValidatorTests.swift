@@ -65,7 +65,7 @@ struct HTMLClassValidatorTests {
 		defer { HTMLClassValidator.onUndefined = nil }
 
 		let body = VStack(spacing: 16) {
-			WebUIButton("Go", variant: .primary)
+			WebUIButton("Go", appearance: .primary)
 			WebUICard { Text("card") }
 			WebUIInput(placeholder: "type")
 		}

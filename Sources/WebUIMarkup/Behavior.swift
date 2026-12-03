@@ -56,7 +56,7 @@ extension AttributeRepresentable {
 	/// reach it through one of the flat modifiers (`.dismissible()`,
 	/// `.scrollFollow()`, …). the byte form is unchanged — this alias is the
 	/// same computation.
-	@available(*, deprecated, message: "use ElementAttribute.behavior(_:) / ElementAttribute.attribute(_:) (or View.behavior / .attributes); removed in 6.0.0")
+	@available(*, unavailable, message: "use ElementAttribute.behavior(_:) / ElementAttribute.attribute(_:) (or View.behavior / .attributes); removed in 6.0.0")
 	public var attributeText: String { serializedAttribute }
 }
 
@@ -79,7 +79,7 @@ extension Behavior {
 
 	/// the public spelling of ``serializedAttribute`` — deprecated in 5.0.0,
 	/// removed in 6.0.0. the behavior belongs in the element's typed bag.
-	@available(*, deprecated, message: "use ElementAttribute.behavior(_:) / ElementAttribute.attribute(_:) (or View.behavior / .attributes); removed in 6.0.0")
+	@available(*, unavailable, message: "use ElementAttribute.behavior(_:) / ElementAttribute.attribute(_:) (or View.behavior / .attributes); removed in 6.0.0")
 	public var attributeText: String { serializedAttribute }
 }
 
@@ -106,7 +106,9 @@ extension View {
 	/// the way the buffer's contribution path did. the bytes do not move: an
 	/// empty value is the bare attribute (`data-dismiss`), a non-empty value is
 	/// quoted and escaped once by `parsed()`.
-	public func behavior<B: Behavior>(_ behavior: B) -> ViewNode {
-		viewNode.adding(attributes: [.behavior(behavior)])
+	public consuming func behavior<B: Behavior>(_ behavior: B) -> ViewNode {
+		let node = viewNode
+		_ = consume self
+		return node.adding(attributes: [.behavior(behavior)])
 	}
 }

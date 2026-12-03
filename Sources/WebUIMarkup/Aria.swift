@@ -13,6 +13,7 @@
 /// spelled by case, so `role="cReAtIv3"` is unrepresentable in framework code.
 import WebUISharedCore
 
+/// one aria role the framework emits, spelled by case so a miscased role cannot reach the markup.
 public enum AriaRole: String, Sendable, CaseIterable {
 	case alert
 	case banner
@@ -79,21 +80,25 @@ public enum AriaExpanded: String, Sendable, CaseIterable {
 	case no = "false"
 }
 
+/// `aria-selected`: whether the element is the chosen one within its set.
 public enum AriaSelected: String, Sendable, CaseIterable {
 	case yes = "true"
 	case no = "false"
 }
 
+/// `aria-modal`: whether a dialog makes the rest of the page inert while it is open.
 public enum AriaModal: String, Sendable, CaseIterable {
 	case yes = "true"
 	case no = "false"
 }
 
+/// `aria-hidden`: whether assistive technology should ignore the element.
 public enum AriaHidden: String, Sendable, CaseIterable {
 	case yes = "true"
 	case no = "false"
 }
 
+/// `aria-busy`: whether a live region is still settling and its updates should wait.
 public enum AriaBusy: String, Sendable, CaseIterable {
 	case yes = "true"
 	case no = "false"
@@ -250,13 +255,17 @@ public enum Aria: Sendable, Equatable, Hashable {
 
 public extension View {
 	/// expose this element with the given role: ` role="..."`.
-	func role(_ role: AriaRole) -> ViewNode {
-		viewNode.adding(attributes: [.role(role)])
+	consuming func role(_ role: AriaRole) -> ViewNode {
+		let node = viewNode
+		_ = consume self
+		return node.adding(attributes: [.role(role)])
 	}
 
 	/// one typed aria attribute.
-	func aria(_ attribute: Aria) -> ViewNode {
-		viewNode.adding(attributes: [.aria([attribute])])
+	consuming func aria(_ attribute: Aria) -> ViewNode {
+		let node = viewNode
+		_ = consume self
+		return node.adding(attributes: [.aria([attribute])])
 	}
 
 	/// `aria-label`, the most common attribute, spelled as its own modifier.
@@ -289,7 +298,9 @@ public extension View {
 
 	/// make this element keyboard-focusable (`tabindex="0"`); passing `false`
 	/// makes it explicitly unfocusable (`tabindex="-1"`).
-	func focusable(_ on: Bool = true) -> ViewNode {
-		viewNode.adding(attributes: [.tabindex(on ? 0 : -1)])
+	consuming func focusable(_ on: Bool = true) -> ViewNode {
+		let node = viewNode
+		_ = consume self
+		return node.adding(attributes: [.tabindex(on ? 0 : -1)])
 	}
 }

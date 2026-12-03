@@ -21,6 +21,7 @@
 /// different from saying nothing (the engine's default is per-region policy).
 import WebUISharedCore
 
+/// how a scrolling region follows new content: stick while the reader is at the bottom, or never.
 public enum ScrollFollowMode: String, Sendable {
 	/// stick while at the bottom, release on upward movement.
 	case bottom

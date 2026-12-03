@@ -187,15 +187,23 @@ struct WebUIShowcaseServer {
         // here) and every request re-renders from the same live state.
         let state = ShowcaseState()
         let router = EventRouter()
+        // the page router answers "/" plus the historic "/index.html" alias the
+        // request-render init served, threading the request's minted render
+        // token into the emitted `RuntimeConfig`.
+        let page: @Sendable (HTTPRequest) -> Raw = { request in
+            Raw(.trusted(renderShowcasePage(
+                state: state,
+                checkClasses: checkClasses,
+                renderToken: request.renderToken.value
+            )))
+        }
+        let pageRouter = Router {
+            Route.page("/", content: page)
+            Route.page("/index.html", content: page)
+        }
         let server = WebUIServer(
-            requestRender: { request in
-                renderShowcasePage(
-                    state: state,
-                    checkClasses: checkClasses,
-                    renderToken: request.renderToken.value
-                )
-            },
-            router: router,
+            router: pageRouter,
+            eventRouter: router,
             config: WebUIServerConfig(host: "0.0.0.0", port: port)
         )
         // a long-lived process is launched by the group, not awaited in main.

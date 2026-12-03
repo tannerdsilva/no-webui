@@ -13,6 +13,7 @@
 /// door the framework owns.
 import WebUISharedCore
 
+/// a value that writes itself into a render buffer — the one requirement views, documents and stylesheets share.
 public protocol BufferRendering: Sendable {
 	// no `package` on the requirement: a protocol's members inherit its access
 	// level, and the modifier is rejected inside a declaration body.

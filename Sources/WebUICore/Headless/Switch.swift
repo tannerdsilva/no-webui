@@ -18,6 +18,7 @@
 // `checked` in the change payload, so the typed door reads `EventData.checked`
 // instead of parsing the control's `value`.
 
+/// the headless switch: a checkbox inside a label, with the track and knob spans the caller styles.
 public struct Switch: ArenaBackedView {
 	private let id: String?
 	private let isOn: Bool

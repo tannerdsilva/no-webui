@@ -441,15 +441,70 @@ public struct ViewNode: ArenaBackedView, Identified {
 	/// one its own bag already carries, or else the first `.id` in the batch.
 	/// a later `.id` is shadowed in the markup and must not become the
 	/// identity a control inherits.
-	package func adding(attributes: [ElementAttribute], controls: [ControlBinding] = []) -> ViewNode {
+	///
+	/// the node is consumed, which is what lets a modifier chain settle in
+	/// place: an rvalue chain hands this method the chunk its previous modifier
+	/// just built, uniquely referenced, and the attributes append into that
+	/// chunk's root node — no new chunk, no node-array copy. a named binding
+	/// still copies on the call, so it keeps its own bytes
+	/// (`cowReuseIsolation` pins it).
+	package consuming func adding(attributes: [ElementAttribute], controls: [ControlBinding] = []) -> ViewNode {
 		guard !attributes.isEmpty || !controls.isEmpty else { return self }
-		guard let chunk else { return self }
-		var settled = self
-		if settled.stableID == nil, let first = attributes.firstID {
-			settled.stableID = first
+		var arena = self.chunk
+		let inheritedID = self.stableID
+		_ = consume self
+		guard arena != nil else { return ViewNode(chunk: nil, stableID: inheritedID) }
+		let settledID = inheritedID ?? attributes.firstID
+		if isKnownUniquelyReferenced(&arena),
+			Self.appendInPlace(&arena, attributes: attributes, controls: controls) {
+			return ViewNode(chunk: arena, stableID: settledID)
 		}
-		settled.chunk = Self.attaching(attributes: attributes, controls: controls, to: chunk)
-		return settled
+		guard let root = arena else { return ViewNode(chunk: nil, stableID: inheritedID) }
+		return ViewNode(
+			chunk: Self.attaching(attributes: attributes, controls: controls, to: root),
+			stableID: settledID
+		)
+	}
+
+	/// append one batch onto a uniquely referenced chunk's root element.
+	///
+	/// returns `false`, leaving the chunk untouched, when the root is not an
+	/// element or a raw-render node: a `.subArena` root and a text root settle
+	/// through `attaching`, whose walk is what keeps the contribution at depth
+	/// one (and which copies the chunks it rewrites).
+	private static func appendInPlace(
+		_ arena: inout ArenaChunk?,
+		attributes: [ElementAttribute],
+		controls: [ControlBinding]
+	) -> Bool {
+		guard let chunk = arena else { return false }
+		return chunk.storage.withLock { payload -> Bool in
+			guard payload.rootFirst >= 0, Int(payload.rootFirst) < payload.nodes.count else { return false }
+			let index = Int(payload.rootFirst)
+			switch payload.nodes[index] {
+			case .element(let tag, let isVoid, let attrs, let bound, let firstChild, let lastChild, let next):
+				payload.nodes[index] = .element(
+					tag: tag,
+					void: isVoid,
+					attrs: attrs + attributes,
+					controls: bound + controls,
+					firstChild: firstChild,
+					lastChild: lastChild,
+					next: next
+				)
+				return true
+			case .rawRender(let attrs, let bound, let render, let next):
+				payload.nodes[index] = .rawRender(
+					attrs: attrs + attributes,
+					controls: bound + controls,
+					render: render,
+					next: next
+				)
+				return true
+			default:
+				return false
+			}
+		}
 	}
 
 	private static func attaching(
@@ -568,19 +623,10 @@ public struct ViewNode: ArenaBackedView, Identified {
 					renderRaw(attrs, controls, render, into: &buffer)
 					push(&stack, nodes, next)
 				case .element(let tag, let isVoid, let attrs, let controls, let firstChild, _, let next):
-					// the routing pair folds in as `incoming`, so a control's id
-					// replaces a caller-supplied duplicate rather than doubling it.
-					let folded = mergeAttributes(
-						base: attrs.flatMap { $0.parsed() },
-						incoming: wireControls(controls, on: tag.rawValue).flatMap { $0.parsed() }
-					)
-					let attributeText = folded.map(serializeAttr).joined()
+					openElement(tag: tag, isVoid: isVoid, attributes: attrs, controls: controls, into: &buffer)
 					if isVoid {
-						buffer.voidElement(tag.rawValue, attributeText)
 						push(&stack, nodes, next)
 					} else {
-						buffer.beginElement(tag.rawValue, attributeText)
-						buffer.endOpenTag()
 						// pop order: children, then the close, then the sibling
 						push(&stack, nodes, next)
 						stack.append(.close)
@@ -600,6 +646,70 @@ public struct ViewNode: ArenaBackedView, Identified {
 	private static func push(_ stack: inout [Frame], _ nodes: [ArenaNode], _ index: Int32) {
 		guard index >= 0 else { return }
 		stack.append(.chain(nodes, index))
+	}
+
+	/// write one element's open tag by the cheapest door its bag allows.
+	///
+	/// a bag with nothing in it writes the tag and no attribute text at all; a
+	/// bag with one plain attribute appends that attribute's bytes straight into
+	/// the buffer (`ElementAttribute.writeSingleDirect`, which declines `.aria`,
+	/// `.wire` and a rejected url). everything else — a control to wire, two
+	/// attributes, a multi-pair case — merges: the routing pair folds in as
+	/// `incoming`, so a control's id replaces a caller-supplied duplicate rather
+	/// than doubling it, and the merged list is written straight into the tag
+	/// by ``HTMLBuffer/beginElementMerged(_:_:)`` instead of being serialized
+	/// into one attribute `String` first.
+	///
+	/// every door writes the bytes `serializeAttr` would have produced, so the
+	/// paths cannot drift into different html.
+	private static func openElement(
+		tag: Tag,
+		isVoid: Bool,
+		attributes: [ElementAttribute],
+		controls: [ControlBinding],
+		into buffer: inout HTMLBuffer
+	) {
+		if controls.isEmpty {
+			if attributes.isEmpty {
+				if isVoid {
+					buffer.voidElement(tag.rawValue)
+				} else {
+					buffer.beginElement(tag.rawValue)
+					buffer.endOpenTag()
+				}
+				return
+			}
+			if attributes.count == 1,
+				attributes[0].writeSingleDirect(tag: tag.rawValue, isVoid: isVoid, into: &buffer) {
+				return
+			}
+		}
+		let folded = foldedBag(attributes, incoming: wireControls(controls, on: tag.rawValue))
+		if isVoid {
+			if buffer.voidElementMerged(tag.rawValue, folded) { return }
+			buffer.voidElement(tag.rawValue, folded.map(serializeAttr).joined())
+		} else {
+			if buffer.beginElementMerged(tag.rawValue, folded) { return }
+			buffer.beginElement(tag.rawValue, folded.map(serializeAttr).joined())
+			buffer.endOpenTag()
+		}
+	}
+
+	/// the merged attribute list for one element: the element's own bag as
+	/// `base`, then the routing pairs `wireControls` contributes as `incoming`,
+	/// so a control's id replaces a caller-supplied duplicate rather than
+	/// doubling it.
+	///
+	/// one array per side, appended in place — `appendParsed` costs no array of
+	/// its own per attribute, and `mergeAttributes` consumes `base`, so the
+	/// fold moves it instead of copying it.
+	private static func foldedBag(_ attributes: [ElementAttribute], incoming: [ElementAttribute]) -> [ParsedAttr] {
+		var base: [ParsedAttr] = []
+		base.reserveCapacity(attributes.count)
+		for attribute in attributes { attribute.appendParsed(into: &base) }
+		var incomingBag: [ParsedAttr] = []
+		for attribute in incoming { attribute.appendParsed(into: &incomingBag) }
+		return mergeAttributes(base: base, incoming: incomingBag)
 	}
 
 	/// every payload of type `T` in this subtree, in render order.

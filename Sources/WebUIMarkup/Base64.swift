@@ -7,6 +7,7 @@
 /// alphabet, rejecting stray or non-ascii bytes.
 import WebUISharedCore
 
+/// the framework's data-free base64 codec — standard and url alphabets over `[UInt8]`, for the wire ids and payload slots that need one.
 public enum Base64 {
     private static let alphabet: [UInt8] = Array("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/".utf8)
     private static let urlAlphabet: [UInt8] = Array("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_".utf8)

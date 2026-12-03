@@ -78,7 +78,7 @@ func assetToolkitSurfacePins() throws {
 @Test("primitive views pin their markup contracts")
 func primitiveSurfacePins() {
 	#expect(rendered(Text("<b>x</b>")) == "&lt;b&gt;x&lt;/b&gt;")
-	#expect(rendered(Raw("<b>x</b>")) == "<b>x</b>")
+	#expect(rendered(Raw(.trusted("<b>x</b>"))) == "<b>x</b>")
 	let div = rendered(Div(id: "d", class: "c") { Text("in") })
 	#expect(div.contains("<div id=\"d\" class=\"c\">"))
 	#expect(div.contains("in"))
@@ -210,7 +210,7 @@ func eventModifierSurfacePins() {
 
 @Test("every design-system component pins its class/role contract")
 func componentSurfacePins() {
-	let button = rendered(WebUIButton("Save", variant: .primary, size: .md, disabled: false, id: "b1", fullWidth: true, loading: true))
+	let button = rendered(WebUIButton("Save", appearance: .primary, size: .md, disabled: false, id: "b1", fullWidth: true, loading: true))
 	#expect(button.contains("button button--primary button--md button--full button--loading"))
 	#expect(button.contains("aria-busy=\"true\""))
 	#expect(button.contains("button__label"))
@@ -220,7 +220,7 @@ func componentSurfacePins() {
 	#expect(input.contains("input__label"))
 	#expect(input.contains("input__help input__help--error"))
 
-	let badge = rendered(WebUIBadge("New", variant: .success, size: .sm, dot: true))
+	let badge = rendered(WebUIBadge("New", tone: .success, size: .sm, dot: true))
 	#expect(badge.contains("badge badge--success badge--sm badge--dot"))
 
 	let avatar = rendered(WebUIAvatar(initials: "JD", size: .md, src: nil, status: .online))
@@ -228,7 +228,7 @@ func componentSurfacePins() {
 	#expect(avatar.contains("avatar__status"))
 	#expect(avatar.contains("data-status=\"online\""))
 
-	let card = rendered(WebUICard(variant: .elevated, id: "c1") { Text("in") })
+	let card = rendered(WebUICard(elevation: .elevated, id: "c1") { Text("in") })
 	#expect(card.contains("card card--elevated"))
 	#expect(card.contains("card__body"))
 
@@ -246,19 +246,19 @@ func componentSurfacePins() {
 	#expect(tabsWired.contains("data-component-id=\"t1-a\""))
 	#expect(tabsWired.contains("data-event=\"click\""))
 
-	let alert = rendered(WebUIAlert(variant: .danger, title: "Error", message: "boom", dismissible: true))
+	let alert = rendered(WebUIAlert(tone: .danger, title: "Error", message: "boom", dismissible: true))
 	#expect(alert.contains("alert alert--danger"))
 	#expect(alert.contains("role=\"alert\""))
 
-	let progress = rendered(WebUIProgress(value: 0.5, variant: .warning, showLabel: true, size: .md))
+	let progress = rendered(WebUIProgress(value: 0.5, tone: .warning, showLabel: true, size: .md))
 	#expect(progress.contains("progress progress--warning"))
 	#expect(progress.contains("aria-valuenow"))
 
-	let skeleton = rendered(WebUISkeleton(variant: .card, count: 2))
+	let skeleton = rendered(WebUISkeleton(shape: .card, count: 2))
 	#expect(skeleton.contains("skeleton skeleton--card"))
 	#expect(skeleton.contains("aria-hidden=\"true\""))
 
-	let toast = rendered(WebUIToast(variant: .info, message: "saved", id: "t1", dismissible: false))
+	let toast = rendered(WebUIToast(tone: .info, message: "saved", id: "t1", dismissible: false))
 	#expect(toast.contains("toast toast--info"))
 	#expect(toast.contains("toast__message"))
 
@@ -280,7 +280,7 @@ func componentSurfacePins() {
 	#expect(emptyState.contains("empty-state"))
 	#expect(emptyState.contains("Empty"))
 
-	let chip = rendered(WebUIChip("tag", variant: .neutral, removable: true))
+	let chip = rendered(WebUIChip("tag", tone: .neutral, removable: true))
 	#expect(chip.contains("chip"))
 // p1 reachable-API sweep: components whose css shipped before their api did.
 	let separator = rendered(WebUISeparator("or"))
@@ -302,10 +302,10 @@ func componentSurfacePins() {
 	let combo = rendered(WebUIKbd(["Ctrl", "K"]))
 	#expect(combo.contains("kbd-combo"))
 	#expect(combo.contains("<kbd class=\"kbd\">Ctrl</kbd><kbd class=\"kbd\">K</kbd>"))
-	let sizedKbd = rendered(WebUIKbd(["Ctrl", "K"], size: .small, separator: "+"))
+	let sizedKbd = rendered(WebUIKbd(["Ctrl", "K"], size: .sm, separator: "+"))
 	#expect(sizedKbd.contains("kbd kbd--sm"))
 	#expect(sizedKbd.contains("kbd-sep"))
-	let largeKbd = rendered(WebUIKbd("Esc", size: .large))
+	let largeKbd = rendered(WebUIKbd("Esc", size: .lg))
 	#expect(largeKbd.contains("kbd--lg"))
 
 	let aspect = rendered(WebUIAspectRatio(.square, label: "1 / 1"))
@@ -325,9 +325,9 @@ func componentSurfacePins() {
 	#expect(ring.contains("ring__fill"))
 	#expect(ring.contains("ring__label"))
 	#expect(ring.contains("ring__label-sub"))
-	let smallRing = rendered(WebUICircularProgress(value: 0.5, tone: .success, size: .small))
+	let smallRing = rendered(WebUICircularProgress(value: 0.5, tone: .success, size: .sm))
 	#expect(smallRing.contains("ring ring--sm ring--success"))
-	#expect(rendered(WebUICircularProgress(value: 0.5, tone: .warning, size: .large)).contains("ring--lg"))
+	#expect(rendered(WebUICircularProgress(value: 0.5, tone: .warning, size: .lg)).contains("ring--lg"))
 	#expect(rendered(WebUICircularProgress(value: 0.5, tone: .danger)).contains("ring--danger"))
 	let busyRing = rendered(WebUICircularProgress(value: 0, indeterminate: true))
 	#expect(busyRing.contains("ring--indeterminate"))
@@ -347,7 +347,7 @@ func componentSurfacePins() {
 	#expect(errorGroup.contains("input__suffix input__suffix--error"))
 	#expect(errorGroup.contains("aria-invalid=\"true\""))
 
-	let banner = rendered(WebUIBanner(variant: .warning, title: "Heads up", message: "Watch out", dismissible: true, id: "bn"))
+	let banner = rendered(WebUIBanner(tone: .warning, title: "Heads up", message: "Watch out", dismissible: true, id: "bn"))
 	#expect(banner.contains("banner banner--warning"))
 	#expect(banner.contains("role=\"status\""))
 	#expect(banner.contains("banner__icon"))
@@ -355,9 +355,9 @@ func componentSurfacePins() {
 	#expect(banner.contains("banner__text"))
 	#expect(banner.contains("banner__close"))
 	#expect(banner.contains("data-dismiss"))
-	#expect(rendered(WebUIBanner(variant: .success, message: "x")).contains("banner--success"))
-	#expect(rendered(WebUIBanner(variant: .danger, message: "x")).contains("banner--error"))
-	#expect(rendered(WebUIBanner(variant: .info, message: "x")).contains("banner--info"))
+	#expect(rendered(WebUIBanner(tone: .success, message: "x")).contains("banner--success"))
+	#expect(rendered(WebUIBanner(tone: .danger, message: "x")).contains("banner--error"))
+	#expect(rendered(WebUIBanner(tone: .info, message: "x")).contains("banner--info"))
 
 	let feed = rendered(WebUIActivityFeed([
 		WebUIActivityFeed.Group("Today", items: [
@@ -411,8 +411,8 @@ func componentSurfacePins() {
 	#expect(attachment.contains("attachment__remove"))
 	#expect(attachment.contains("data-dismiss"))
 	#expect(attachment.contains("id=\"att\""))
-	#expect(rendered(WebUIAttachment(name: "x", meta: "y", state: .uploading)).contains("attachment--uploading"))
-	#expect(rendered(WebUIAttachment(name: "x", state: .error)).contains("attachment--error"))
+	#expect(rendered(WebUIAttachment(name: "x", meta: "y", state: .loading)).contains("attachment--uploading"))
+	#expect(rendered(WebUIAttachment(name: "x", state: .failed)).contains("attachment--error"))
 	#expect(rendered(WebUIAttachment(name: "<script>x</script>")).contains("&lt;script&gt;"))
 
 	let bubble = rendered(WebUIChatBubble("hi there", side: .sent, time: "09:41", receipt: .read))
@@ -439,7 +439,7 @@ func componentSurfacePins() {
 // p3 composition primitives: card anatomy, field, item, toggle group, scroll top.
 	let tap: EventHandler = { _ in [] }
 	let anatomy = rendered(WebUICard(
-		variant: .outlined,
+		elevation: .outlined,
 		eyebrow: "eyebrow",
 		title: "title",
 		description: "desc",
@@ -448,7 +448,7 @@ func componentSurfacePins() {
 		mediaBadge: "badge",
 		text: "text",
 		footerMeta: "meta",
-		actions: { WebUIButton("Go", variant: .primary) }
+		actions: { WebUIButton("Go", appearance: .primary) }
 	) {
 		Text("body")
 	})
@@ -470,10 +470,10 @@ func componentSurfacePins() {
 	#expect(bare.contains("card__body"))
 	#expect(!bare.contains("card__header"))
 	#expect(!bare.contains("card__actions"))
-	#expect(rendered(WebUICard(variant: .horizontal) { Text("x") }).contains("card card--horizontal"))
-	#expect(rendered(WebUICard(variant: .hover) { Text("x") }).contains("card--hover"))
-	#expect(rendered(WebUICard(variant: .compact) { Text("x") }).contains("card--compact"))
-	#expect(rendered(WebUICard(variant: .disabled) { Text("x") }).contains("card--disabled"))
+	#expect(rendered(WebUICard(elevation: nil, horizontal: true) { Text("x") }).contains("card card--horizontal"))
+	#expect(rendered(WebUICard(elevation: nil, hover: true) { Text("x") }).contains("card--hover"))
+	#expect(rendered(WebUICard(elevation: nil, compact: true) { Text("x") }).contains("card--compact"))
+	#expect(rendered(WebUICard(elevation: nil, disabled: true) { Text("x") }).contains("card--disabled"))
 
 	let field = rendered(WebUIField(
 		label: "Name",
@@ -504,7 +504,7 @@ func componentSurfacePins() {
 		icon: .server,
 		selected: true,
 		id: "row-1",
-		actions: [WebUIButton("Open", variant: .ghost, size: .sm)]
+		actions: [WebUIButton("Open", appearance: .ghost, size: .sm)]
 	))
 	#expect(row.contains("list__item list__item--selected"))
 	#expect(row.contains("list__icon"))

@@ -596,7 +596,7 @@ public struct WebUIQr: View {
 // MARK: WebUI Pay Card
 /// a payment card preview.
 public struct WebUIPayCard: View {
-    @available(*, deprecated, renamed: "WebUIDesignSystemCore.Brand")
+    @available(*, unavailable, renamed: "WebUIDesignSystemCore.Brand")
     public typealias Brand = WebUIDesignSystemCore.Brand
 
     public let number: String

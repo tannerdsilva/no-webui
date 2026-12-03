@@ -27,10 +27,11 @@ import WebUICore
 // (`"stat stat--\(size.rawValue)"`), so the vocabulary is shared while the css
 // stays per-component.
 //
-// the nested enums are the migration tail (W1.2-W1.7): each is replaced by the
-// matching type here, keeping an `@available(*, deprecated, renamed:)` shim so a
-// 1.x call site still compiles. the generated css classes must not change — the
-// byte-identity gate is the guard.
+// the nested enums were the migration tail (W1.2-W1.7): each is replaced by the
+// matching type here. 6.0.0 retired the `renamed:` aliases as unavailable
+// tombstones, so the canonical name below is the only spelling a call site can
+// use. the generated css classes must not change — the byte-identity gate is the
+// guard.
 
 // MARK: - appearance
 
@@ -39,8 +40,9 @@ public enum ControlSize: String, Sendable, CaseIterable {
     case sm, md, lg, xl
 }
 
-// the 1.x spellings, kept as deprecated aliases so a call site written against
-// `WebUICircularProgress.Size.medium` or `WebUIKbd.Size.large` still compiles.
+// the 1.x spellings, retired as unavailable aliases: a call site written
+// against `WebUICircularProgress.Size.medium` or `WebUIKbd.Size.large` gets a
+// rename diagnostic instead of silently compiling.
 //
 // these are static aliases rather than enum cases on purpose: `allCases` stays
 // four, so the vocabulary a catalog enumerates is unchanged, and the token rule
@@ -48,11 +50,11 @@ public enum ControlSize: String, Sendable, CaseIterable {
 // worked — the parameter *type* becomes `ControlSize`, so `.medium` has to
 // resolve on `ControlSize` for `size: .medium` to keep compiling.
 extension ControlSize {
-    @available(*, deprecated, renamed: "sm")
+    @available(*, unavailable, renamed: "sm")
     public static var small: ControlSize { .sm }
-    @available(*, deprecated, renamed: "md")
+    @available(*, unavailable, renamed: "md")
     public static var medium: ControlSize { .md }
-    @available(*, deprecated, renamed: "lg")
+    @available(*, unavailable, renamed: "lg")
     public static var large: ControlSize { .lg }
 }
 
@@ -122,23 +124,23 @@ public enum ValidationState: String, Sendable, CaseIterable {
 // shared enum now, so the old name has to resolve on the shared enum.
 extension ValidationState {
     /// `normal` was the input's "no verdict" state.
-    @available(*, deprecated, renamed: "none")
+    @available(*, unavailable, renamed: "none")
     public static var normal: ValidationState { .none }
 }
 extension LoadState {
     /// `active` was PullRefresh's "loading" state.
-    @available(*, deprecated, renamed: "loading")
+    @available(*, unavailable, renamed: "loading")
     public static var active: LoadState { .loading }
     /// `uploading` was Attachment's "loading" state.
-    @available(*, deprecated, renamed: "loading")
+    @available(*, unavailable, renamed: "loading")
     public static var uploading: LoadState { .loading }
     /// `error` was Attachment's "failed" state.
-    @available(*, deprecated, renamed: "failed")
+    @available(*, unavailable, renamed: "failed")
     public static var error: LoadState { .failed }
 }
 extension StepStatus {
     /// `plain` was the timeline/wizard's "no state" step.
-    @available(*, deprecated, renamed: "pending")
+    @available(*, unavailable, renamed: "pending")
     public static var plain: StepStatus { .pending }
 }
 

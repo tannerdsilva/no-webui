@@ -13,6 +13,7 @@
 
 import WebUISharedCore
 
+/// the html element vocabulary: every content element as a token, plus an audited door for a custom element name.
 public struct Tag: RawRepresentable, Sendable, Hashable, ExpressibleByStringLiteral, CustomStringConvertible {
 	public let rawValue: String
 

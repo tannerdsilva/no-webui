@@ -26,8 +26,8 @@ struct ModifierDecorateTests {
 
 	@Test("a contribution lands in the first tag of string-rendered content")
 	func contributionLandsInStringContent() {
-		#expect(Raw("<p>t</p>").attribute("data-x", "1").markup.html == "<p data-x=\"1\">t</p>")
-		#expect(Div { Raw("<p>t</p>") }.class("c").markup.html == "<div class=\"c\"><p>t</p></div>")
+		#expect(Raw(.trusted("<p>t</p>")).attribute("data-x", "1").markup.html == "<p data-x=\"1\">t</p>")
+		#expect(Div { Raw(.trusted("<p>t</p>")) }.class("c").markup.html == "<div class=\"c\"><p>t</p></div>")
 	}
 
 	@Test("content with no tag is wrapped in a span carrying the contribution")
@@ -38,9 +38,9 @@ struct ModifierDecorateTests {
 
 	@Test("a declaration or closing tag first leaves the content untouched")
 	func declarationFirstLeavesContentAlone() {
-		#expect(Raw("<!-- c -->text").class("x").markup.html == "<!-- c -->text")
-		#expect(Raw("<!doctype html><p>t</p>").class("x").markup.html == "<!doctype html><p>t</p>")
-		#expect(Raw("</div>tail").class("x").markup.html == "</div>tail")
+		#expect(Raw(.trusted("<!-- c -->text")).class("x").markup.html == "<!-- c -->text")
+		#expect(Raw(.trusted("<!doctype html><p>t</p>")).class("x").markup.html == "<!doctype html><p>t</p>")
+		#expect(Raw(.trusted("</div>tail")).class("x").markup.html == "</div>tail")
 	}
 
 	// MARK: chained contributions
@@ -75,10 +75,10 @@ struct ModifierDecorateTests {
 		// mangles the output. this migration's contract is byte-identity, so the
 		// buffer reproduces it; a fix must therefore be one deliberate decision
 		// covering both paths at once.
-		#expect(Raw("hi<div></div>").class("x").markup.html == "<i <div class=\"x\"></div>")
-		#expect(Raw("hello world <div></div>").class("x").markup.html == "<ello world <div class=\"x\"></div>")
+		#expect(Raw(.trusted("hi<div></div>")).class("x").markup.html == "<i <div class=\"x\"></div>")
+		#expect(Raw(.trusted("hello world <div></div>")).class("x").markup.html == "<ello world <div class=\"x\"></div>")
 		// a one-character preamble falls into the legacy append, which is right
-		#expect(Raw("a<div></div>").class("x").markup.html == "a<div class=\"x\"></div>")
+		#expect(Raw(.trusted("a<div></div>")).class("x").markup.html == "a<div class=\"x\"></div>")
 	}
 
 	// MARK: the doors — every conformer, both content shapes
@@ -240,7 +240,7 @@ struct ModifierDecorateTests {
 
 	@Test("the class-rewriting icon size modifier is byte-identical on both doors")
 	func iconSizeRetargetsBytes() {
-		let content = Raw("<svg class=\"icon icon--md\" viewBox=\"0 0 24 24\" width=\"20\" height=\"20\" fill=\"none\"></svg>")
+		let content = Raw(.trusted("<svg class=\"icon icon--md\" viewBox=\"0 0 24 24\" width=\"20\" height=\"20\" fill=\"none\"></svg>"))
 		let modifier = IconSizeModifier(size: .large)
 		let expected = "<svg class=\"icon icon--lg\" viewBox=\"0 0 24 24\" width=\"1.25em\" height=\"1.25em\" fill=\"none\"></svg>"
 		#expect(bothDoors(modifier, over: content).buffered == expected)

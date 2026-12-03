@@ -22,7 +22,7 @@ struct WebUIServerTests {
 
 		let render: @Sendable () -> String = {
 			let body = VStack(spacing: 16) {
-				WebUIButton("Go", variant: .primary)
+				WebUIButton("Go", appearance: .primary)
 			}
 			.padding(24)
 			.markup.html
@@ -31,10 +31,11 @@ struct WebUIServerTests {
 
 		for offset in 0..<10 {
 			let port = 19999 + offset * 7
+			let config = WebUIServerConfig(host: "127.0.0.1", port: port)
 			let server = WebUIServer(
-				render: render,
-				router: router,
-				config: WebUIServerConfig(host: "127.0.0.1", port: port)
+				router: pageRouter(config: config, render: { _ in render() }),
+				eventRouter: router,
+				config: config
 			)
 			let serverTask = Task { try await server.start() }
 			do {
@@ -202,40 +203,6 @@ struct TypedResponseTests {
 			}
 			// Set-Cookie survives through the typed response.
 			#expect(headers["set-cookie"]?.contains("sid=abc123") == true)
-		}
-	}
-
-	@Test("the deprecated String render inits still compile and serve their page")
-	func deprecatedRenderInitsStillServe() async throws {
-		// compiling through the deprecated `render:` and `requestRender:`
-		// overloads is the claim that matters — the deprecation warnings are
-		// the point, exactly as in DeprecatedVocabularyTests.
-		let unbound = WebUIServer(
-			render: {
-				WebUIDocument(title: "deprecated render page", body: .trusted("<p>a</p>")).markup.html
-			},
-			router: EventRouter()
-		)
-		let pathAware = WebUIServer(
-			requestRender: { request in
-				WebUIDocument(title: "deprecated requestRender page", body: .trusted("<p>\(request.path)</p>")).markup.html
-			},
-			router: EventRouter()
-		)
-		_ = unbound
-		_ = pathAware
-		// and one of them serves end-to-end, the string wrapped as `.html`.
-		try await withServer(
-			requestRender: { _ in
-				WebUIDocument(title: "deprecated requestRender page", body: .trusted("<p>b</p>")).markup.html
-			},
-			router: EventRouter(),
-			assets: [],
-			portBase: 35000
-		) { port in
-			let (html, status) = try await get("http://127.0.0.1:\(port)/")
-			#expect(status == 200)
-			#expect(html.contains("deprecated requestRender page"))
 		}
 	}
 

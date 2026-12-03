@@ -7,6 +7,7 @@
 // MARK: - CSS Property Enum
 import WebUISharedCore
 
+/// the css property names the framework emits, with `.custom` as the audited door for one it does not name.
 public enum CSSProperty: Sendable, Hashable {
     case backgroundColor
     case color

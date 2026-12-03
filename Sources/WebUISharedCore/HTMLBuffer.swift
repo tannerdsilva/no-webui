@@ -80,12 +80,20 @@ private func regionHash(_ bytes: ArraySlice<UInt8>) -> UInt64 {
 /// and the one a modifier performs: `addAttribute(_:)`, which contributes
 /// attribute text to the element that is about to open.
 ///
-/// the type is `public` only because `View.render(into:)` names it in a
-/// protocol requirement, and a requirement is implicitly as visible as its
-/// protocol. every member stays `package`: this is the framework's own render
-/// path, not yet a consumer API. the members open up with the 2.0 flip, when
-/// `render(into:)` becomes *the* requirement and consumer views must write
-/// into a buffer of their own.
+/// the buffer is the consumer-facing render target: a `View` writes into it,
+/// and a `ViewModifier` observes and adjusts what its content wrote.
+///
+/// the modifier protocol is the marked pair: ``mark`` records a byte offset,
+/// ``addAttribute(_:)`` / ``addAttributeValue(_:_:)`` contribute to the element
+/// about to open, and ``settlePendingAttributes(from:)`` folds anything no
+/// element drained onto the bytes since that mark — wrapping bare text in a
+/// `<span>` when the content opened none.
+///
+/// the region door is the other pair: ``beginRegion(_:)`` /
+/// ``endRegion(_:from:)`` record a hash of the bytes a subtree rendered, and
+/// ``renderDigest`` hands the hashes to a differ. `RegionID` and `RenderDigest`
+/// were already public, so their producers are too: a published type with no
+/// reachable producer is a type nobody can use.
 public struct HTMLBuffer {
 	/// an open element, from `beginElement` to `endElement`.
 	private struct Frame {
@@ -128,6 +136,24 @@ public struct HTMLBuffer {
 		storage.append(contentsOf: htmlEscape(text).utf8)
 	}
 
+	/// `htmlEscape`d text, appended without building the escaped `String` when
+	/// the text needs no escaping — the common case for an attribute value
+	/// (`padding`, `card__body`, `flex-start`).
+	///
+	/// the five characters `htmlEscape` rewrites are all ASCII, and their utf-8
+	/// bytes cannot appear inside a multi-byte scalar (every continuation byte
+	/// is >= 0x80), so a byte scan sees exactly what a scalar scan sees.
+	package mutating func appendEscapedFast(_ text: String) {
+		if text.utf8.allSatisfy({ byte in
+			byte != UInt8(ascii: "&") && byte != UInt8(ascii: "<") && byte != UInt8(ascii: ">")
+				&& byte != UInt8(ascii: "\"") && byte != UInt8(ascii: "'")
+		}) {
+			storage.append(contentsOf: text.utf8)
+		} else {
+			appendEscaped(text)
+		}
+	}
+
 	/// append bytes verbatim (already-encoded utf-8, or genuinely binary content).
 	public mutating func appendBytes(_ bytes: some Sequence<UInt8>) {
 		storage.append(contentsOf: bytes)
@@ -168,6 +194,86 @@ public struct HTMLBuffer {
 	/// element, and it leaves no frame behind: there is no content to close.
 	public mutating func voidElement(_ tag: String, _ attributes: String = "") {
 		writeOpenTag(tag, base: attributes, incoming: takePendingAttributes())
+	}
+
+	/// open an element whose single attribute is written straight into the tag.
+	///
+	/// the one-attribute fast path: the bytes are `serializeAttr`'s plain pair —
+	/// a space, the key, `="`, the escaped value, `"` — appended without
+	/// building an intermediate `String` or `[ParsedAttr]`.
+	///
+	/// returns `false`, writing nothing, when a contribution is already waiting:
+	/// that text has to merge with the element's own attributes, which is
+	/// `beginElement`/`endOpenTag`'s job.
+	package mutating func beginElementDirect(_ tag: String, _ attribute: DirectAttribute) -> Bool {
+		guard pending.isEmpty else { return false }
+		frames.append(Frame(tag: tag, base: "", startOffset: storage.count))
+		storage.append(UInt8(ascii: "<"))
+		storage.append(contentsOf: tag.utf8)
+		appendDirectAttribute(attribute)
+		storage.append(UInt8(ascii: ">"))
+		frames[frames.count - 1].openTagWritten = true
+		return true
+	}
+
+	/// `voidElement`'s one-attribute fast path — no frame to pop, no attribute
+	/// string, the same bytes.
+	package mutating func voidElementDirect(_ tag: String, _ attribute: DirectAttribute) -> Bool {
+		guard pending.isEmpty else { return false }
+		storage.append(UInt8(ascii: "<"))
+		storage.append(contentsOf: tag.utf8)
+		appendDirectAttribute(attribute)
+		storage.append(UInt8(ascii: ">"))
+		return true
+	}
+
+	/// open an element whose already-merged attribute list is written straight
+	/// into the tag.
+	///
+	/// the many-attribute door: `attributes` has been through `mergeAttributes`
+	/// already, so this appends each attribute's bytes and the closing `>`
+	/// rather than building the tag's whole attribute text as one `String`.
+	/// `appendSerializedAttr` is what makes the bytes identical to
+	/// `serializeAttr`'s, one attribute at a time.
+	///
+	/// returns `false`, writing nothing, when a contribution is waiting: that
+	/// text has to merge with these attributes, which is
+	/// ``beginElement(_:_:)`` / ``endOpenTag()``'s job.
+	package mutating func beginElementMerged(_ tag: String, _ attributes: [ParsedAttr]) -> Bool {
+		guard pending.isEmpty else { return false }
+		frames.append(Frame(tag: tag, base: "", startOffset: storage.count))
+		storage.append(UInt8(ascii: "<"))
+		storage.append(contentsOf: tag.utf8)
+		for attribute in attributes {
+			appendSerializedAttr(attribute, into: &storage)
+		}
+		storage.append(UInt8(ascii: ">"))
+		frames[frames.count - 1].openTagWritten = true
+		return true
+	}
+
+	/// `voidElement`'s merged-attribute door — no frame to pop, the same bytes.
+	package mutating func voidElementMerged(_ tag: String, _ attributes: [ParsedAttr]) -> Bool {
+		guard pending.isEmpty else { return false }
+		storage.append(UInt8(ascii: "<"))
+		storage.append(contentsOf: tag.utf8)
+		for attribute in attributes {
+			appendSerializedAttr(attribute, into: &storage)
+		}
+		storage.append(UInt8(ascii: ">"))
+		return true
+	}
+
+	/// `serializeAttr`'s plain pair as bytes: ` key="value"`, or ` key` for the
+	/// bare form. the value is escaped here, at this door.
+	private mutating func appendDirectAttribute(_ attribute: DirectAttribute) {
+		storage.append(UInt8(ascii: " "))
+		storage.append(contentsOf: attribute.key.utf8)
+		guard let value = attribute.value else { return }
+		storage.append(UInt8(ascii: "="))
+		storage.append(UInt8(ascii: "\""))
+		appendEscapedFast(value)
+		storage.append(UInt8(ascii: "\""))
 	}
 
 	/// the one place an opening tag is assembled, so a framed element and a
@@ -230,19 +336,19 @@ public struct HTMLBuffer {
 	/// the recorder never writes to `storage` — rendered bytes are identical
 	/// with and without regions, which is what keeps a region a pure
 	/// observation.
-	package mutating func beginRegion(_ id: RegionID) -> Int {
+	public mutating func beginRegion(_ id: RegionID) -> Int {
 		storage.count
 	}
 
 	/// close `id`'s region, hashing everything written since `mark`.
-	package mutating func endRegion(_ id: RegionID, from mark: Int) {
+	public mutating func endRegion(_ id: RegionID, from mark: Int) {
 		precondition(mark >= 0 && mark <= storage.count, "endRegion mark out of range")
 		regions[id] = regionHash(storage[mark...])
 	}
 
 	/// the hashes recorded so far — what a differ compares against the previous
 	/// render.
-	package var renderDigest: RenderDigest {
+	public var renderDigest: RenderDigest {
 		RenderDigest(regions: regions)
 	}
 
@@ -277,9 +383,10 @@ public struct HTMLBuffer {
 
 	// MARK: inspect + conclude
 
-	/// the current byte count — also the mark a caller records before rendering
-	/// content it may need to wrap (see `wrapSpan(from:attributes:)`).
-	package var mark: Int { storage.count }
+	/// the current byte count — the offset a modifier records before rendering
+	/// content whose contributions it means to settle
+	/// (`settlePendingAttributes(from:)`).
+	public var mark: Int { storage.count }
 
 	/// how many bytes have been written so far.
 	public var byteCount: Int { storage.count }
@@ -345,7 +452,7 @@ public struct HTMLBuffer {
 	/// preamble as a tag name (`hi<div>…` → `<i <div …>`). that is
 	/// bug-compatibility on purpose — this migration's contract is byte-identity,
 	/// and the wart is pinned by tests; fixing it is its own decision.
-	package mutating func settlePendingAttributes(from mark: Int) {
+	public mutating func settlePendingAttributes(from mark: Int) {
 		precondition(mark >= 0 && mark <= storage.count, "settle mark out of range")
 		let attributes = takePendingAttributes()
 		guard !attributes.isEmpty else { return }

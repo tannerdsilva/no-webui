@@ -33,7 +33,7 @@ import WebUI
 /// - Parameter events: the event types this handler accepts; anything else
 ///   returns no fragments from the generated registration block (`.fragments([])`
 ///   on the outcome path — the same nothing).
-@available(*, deprecated, message: "replaced by the render-time handler doors — .onClick(id:perform:), .control(id:on:perform:), .onAction(_:); @Wired/@WireGroup are removed in 6.0.0")
+@available(*, unavailable, message: "replaced by the render-time handler doors — .onClick(id:perform:), .control(id:on:perform:), .onAction(_:); @Wired/@WireGroup are removed in 6.0.0")
 @attached(peer)
 public macro Wired(_ id: String, events: [HTMLEvent] = [.click]) =
     #externalMacro(module: "WebUIDesignSystemMacros", type: "WiredMacro")
@@ -62,7 +62,7 @@ public macro Wired(_ id: String, events: [HTMLEvent] = [.click]) =
 // `prefixed(wireGroup_)` for a member macro whose name is built at expansion
 // time ("declaration name 'wireGroup_chat' is not covered by macro"). `arbitrary`
 // is therefore required, not a shortcut.
-@available(*, deprecated, message: "replaced by the render-time handler doors — .onClick(id:perform:), .control(id:on:perform:), .onAction(_:); @Wired/@WireGroup are removed in 6.0.0")
+@available(*, unavailable, message: "replaced by the render-time handler doors — .onClick(id:perform:), .control(id:on:perform:), .onAction(_:); @Wired/@WireGroup are removed in 6.0.0")
 @attached(member, names: arbitrary)
 public macro WireGroup(_ name: String) =
     #externalMacro(module: "WebUIDesignSystemMacros", type: "WireGroupMacro")

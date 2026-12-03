@@ -13,6 +13,7 @@
 /// family has one emitter and a new case cannot drift the served bytes.
 import WebUISharedCore
 
+/// a css length as a typed value, so a width is a number and a unit rather than a string a call site can mistype.
 public enum CSSLength: Sendable, Hashable {
 	/// `0` — the one length that needs no unit.
 	case zero
@@ -74,28 +75,30 @@ public enum CSSLength: Sendable, Hashable {
 
 extension View {
 	/// one css declaration whose value is a typed length.
-	public func style(_ property: CSSProperty, _ length: CSSLength) -> ViewNode {
-		viewNode.adding(attributes: [.style(property, length.cssText)])
+	public consuming func style(_ property: CSSProperty, _ length: CSSLength) -> ViewNode {
+		let node = viewNode
+		_ = consume self
+		return node.adding(attributes: [.style(property, length.cssText)])
 	}
 
 	/// `width`, typed — the fractional, percentage and token forms the string
 	/// door could not tell apart.
-	public func width(_ length: CSSLength) -> ViewNode {
+	public consuming func width(_ length: CSSLength) -> ViewNode {
 		style(.width, length)
 	}
 
 	/// `height`, typed.
-	public func height(_ length: CSSLength) -> ViewNode {
+	public consuming func height(_ length: CSSLength) -> ViewNode {
 		style(.height, length)
 	}
 
 	/// one side of the margin, typed: `margin-top: 8px;`.
-	public func margin(_ edge: Edge, _ length: CSSLength) -> ViewNode {
+	public consuming func margin(_ edge: Edge, _ length: CSSLength) -> ViewNode {
 		style(.custom("margin-\(edge.cssName)"), length)
 	}
 
 	/// one side of the padding, typed: `padding-left: 1.5rem;`.
-	public func padding(_ edge: Edge, _ length: CSSLength) -> ViewNode {
+	public consuming func padding(_ edge: Edge, _ length: CSSLength) -> ViewNode {
 		style(.custom("padding-\(edge.cssName)"), length)
 	}
 
@@ -103,7 +106,9 @@ extension View {
 	///
 	/// css reads the first value as vertical, so the label order here is the
 	/// order it is written in — the same deliberate choice `margin(_:_:)` makes.
-	public func padding(vertical: CSSLength, horizontal: CSSLength) -> ViewNode {
-		viewNode.adding(attributes: [.style(.padding, "\(vertical.cssText) \(horizontal.cssText)")])
+	public consuming func padding(vertical: CSSLength, horizontal: CSSLength) -> ViewNode {
+		let node = viewNode
+		_ = consume self
+		return node.adding(attributes: [.style(.padding, "\(vertical.cssText) \(horizontal.cssText)")])
 	}
 }

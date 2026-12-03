@@ -12,6 +12,7 @@
 // because the card is the region being focused into: the engine looks up the
 // named id inside it and falls back to the element carrying the marker.
 
+/// the headless modal shell: an overlay that owns the placement id and a card that owns the dialog role, the aria contract and the focus marker.
 public struct Dialog: ArenaBackedView {
 	private let id: String
 	private let titleID: String

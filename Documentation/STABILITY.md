@@ -27,19 +27,26 @@ the canonical list of what may not change in a minor/patch is known as the
 
 ## the frozen surface
 
-the frozen surface is the consumer-facing API of the library products
-(`WebUI`, `WebUIDesignSystem`, `WebUIAuth`, `WebUIChart`, `WebUIServer`,
-`WebUIState`, `WebUIHost`, `WebUIPasskey`, `WebUIChartSpec`) and the modules a
-consumer reaches through their `@_exported` cores or re-exports (`WebUICore`,
-`WebUIDesignSystemCore`, `WebUISharedCore`, `WebUIMarkup`, `WebUIIslandWire`) and
-the opt-in payload bridge (`WebUIIslandWireRAW`). it is enforced by **two
-mechanisms**, and only what a mechanism demonstrably checks is claimed here as
-checked:
+the frozen surface is the consumer-facing API of the package's **sixteen**
+`.library` products — `WebUI`, `WebUICore`, `WebUIMarkup`, `WebUIDesignSystem`,
+`WebUIDesignSystemCore`, `WebUIChart`, `WebUIAuth`, `WebUIPasskey`,
+`WebUIServer`, `WebUIState`, `WebUIHost`, `WebUIBuild`, `WebUIBlocks`,
+`WebUIIslandWire`, `WebUIIslandRuntime` and `WebUIIslandWireRAW` — enforced over
+**seventeen pinned modules**. the seventeenth is `WebUIChartSpec`, and it is
+*not* a `.library` product: the manifest declares it as a target only. it is the
+island capability target behind `#island-chart`, and its `@IslandPayload` type
+is the reference payload an island author copies, so its shape is pinned for the
+wire contract's reason — the copy is the only consumer that shape will ever
+have. the one product with no pinned section is `WebUIIslandRuntime`: its body
+is `#if os(WASI)`, a host build extracts zero symbols from it, and that
+exclusion is recorded in the test's own module list rather than left as a
+silent zero. it is enforced by **two** mechanisms, and only what a mechanism
+demonstrably checks is claimed here as checked:
 
 **the generated pin list.** `Documentation/frozen-surface.symbols` is a
 generated, member-level enumeration of the frozen surface: every declared
 public init, method, property, subscript, enum case, typealias and macro in
-the fifteen modules, emitted by the real toolchain tool
+the seventeen modules, emitted by the real toolchain tool
 `swift-symbolgraph-extract` (there is no `swift package api` verb, despite the
 earlier plan's claim — `swift package --help` has none, and the external
 `swift-package-tool` binary enumerates top-level declarations only).
@@ -51,8 +58,13 @@ left the tree. the list is generated, not hand-maintained: intentionally
 moving the surface means regenerating it (`FROZEN_SURFACE_EMIT=1 swift test
 --filter FrozenSurfaceTests` rewrites the file in place) and committing the
 regeneration in the same commit as the api change that forced it, justified
-there. re-measured 2026-11-21: **5,693 symbols** across 11 modules — 5,567 at
-`3.2.0`, plus 128 added and 2 removed for the element layer (net +126).
+there. re-measured 2026-12-02 (R7b): **6,316 symbols across 17 modules**. this
+paragraph had fallen behind the manifest — it still named the 2026-11-21 figure
+(5,693 across 11) while the generated header had already moved on to 6,214
+across 15. the +102 over that 6,214 is entirely the two products whose surface
+had been shipping unpinned: `WebUIBuild` (+85) and `WebUIBlocks` (+17), with
+**zero removals**. the 4.0.0 element layer is the earlier step on the same
+line: 5,567 at `3.2.0`, plus 128 added and 2 removed (net +126).
 compiler-synthesized members are excluded — a synthesized `==` is generated,
 not a declared contract, and including it would make the list churn on every
 equatable addition.
@@ -160,6 +172,42 @@ the frozen surface is:
   client-runtime suites and the served-bytes gates (`smoke`'s asset-byte
   checks and the showcase byte-count pin).
 
+### record versus promise
+
+two different lists wear the word "frozen", and keeping them apart is what makes
+the policy honest.
+
+**the record.** `Documentation/frozen-surface.symbols` *records* every public
+symbol of the seventeen pinned modules — proven or not, exercised or not. it is
+a census, not a promise: a type nothing renders still contributes its lines, and
+redesigning one is a regeneration, not a break. the gate enforces only that the
+record and the tree agree, which is why a deliberate redesign inside the record
+costs one `FROZEN_SURFACE_EMIT=1` run and argues with no gate.
+
+**the promise.** the semver promise covers the exercised list in this document —
+the bullets under "the frozen surface is:", the components a shipped page
+renders, and the tables in "measured consumption". a release is bound to *that*
+list. moving a name on it in a minor is a break even when the record regenerates
+cleanly, and the pin cannot tell the difference: that is what the review rule in
+"change discipline" and the surface suites are for.
+
+**how a name moves.** a name enters the promise when something real exercises it
+— a library target or a shipped page — not when it enters the record. the
+converse is a one-way ratchet: a name may sit in the record for a release before
+anyone promises it, and the unproven/long-tail tables below are exactly that
+waiting room.
+
+**the deprecations.** the **136** `@available(*, deprecated)` declarations
+measured at HEAD were carried — not deleted, not unavailable — through the
+`5.0` cycle so a consumer could migrate screen-by-screen, and are retired in
+`6.0.0` by slice **R8**: each is now an `unavailable` tombstone whose message
+names its replacement, and `Documentation/MIGRATION_6_0.md` is the consumer's
+checklist. because `swift-symbolgraph-extract` excludes unavailable
+declarations, the flip reads as a *removal* in the record: the regenerated
+delta (6,316 → 6,173 symbols, 143 lines) is the retirement's proof — 136
+declarations produce 143 lines because two share a name with a surviving
+canonical symbol (so they lose no line) while `WebUICard.Variant` owned ten.
+
 ### the 4.0.0 surface
 
 the element layer adds 128 symbols to the frozen surface and removes 2 — a net
@@ -221,7 +269,7 @@ earned a promise, and binding a release to an unvalidated shape costs more than
 it buys. treat any new use as a design review — the first real consumer is what
 freezes them, and that is now a one-line edit to the list above. note that the
 generated pin list *does* capture their current shape — it enumerates every
-public symbol of the fifteen modules, proven or not — but that is a record, not a
+public symbol of the seventeen modules, proven or not — but that is a record, not a
 promise: redesigning one in a minor means regenerating the list, and no gate
 argues against it. the semver promise applies to the frozen list, not to the
 record.
@@ -305,6 +353,11 @@ across **one full minor release**: a public `@available(*, deprecated, …)`
 marking (or a docs note for markup contracts) plus a changelog entry naming
 the replacement. removal lands in the next **major**.
 
+the retirement this rule had been waiting for landed in `6.0.0` as slice `R8`:
+the **136** declarations carried as deprecated are now
+`@available(*, unavailable)` tombstones that keep their bodies and name their
+replacement in the message.
+
 ### removals that were never functional (unreleased)
 
 three chart symbols were removed outright rather than deprecated —
@@ -376,7 +429,7 @@ frozen surface is a mistake:
    enforcement (tests, the generated surface, the showcase byte-count pin)
    guarantees the *current* epoch's surface, not the *transition* between
    epochs. what *is* mechanical now is the removal act itself: deleting a
-   public symbol from one of the fifteen modules fails the frozen-surface gate
+   public symbol from one of the seventeen modules fails the frozen-surface gate
    until the list is regenerated in a committing change — the timing rule
    ("one full minor of deprecation first") is the part that stays
    review-enforced.
@@ -521,7 +574,7 @@ toggle, its suppression and the mutual-exclusion matrix).
 
 - every public-surface change lands with (a) a test — in `APISurfaceTests`
   for the assembled W1-era surface, in the owning surface's suite otherwise —
-  plus, for any change touching one of the eight frozen modules, a
+  plus, for any change touching one of the seventeen pinned modules, a
   **regenerated** `Documentation/frozen-surface.symbols` (the gate names what
   regenerating restores), (b) `Documentation/DESIGN_SYSTEM.md` / `API.md`
   updates, (c) a `CHANGELOG.md` entry under `[unreleased]`, and where a

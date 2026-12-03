@@ -10,6 +10,8 @@ public enum AuthStoreError: Error, Equatable, Sendable {
 	case notFound
 	/// a stored record failed to decode.
 	case malformedRecord(String)
+	/// the store is at its capacity and refused the write (fail closed).
+	case capacityExceeded
 }
 
 // MARK: - AuthSessionStore

@@ -11,6 +11,7 @@
 // MARK: - HTML Event Type
 import WebUISharedCore
 
+/// the dom events the framework has typed modifiers for, plus `.custom` for a name this build has never heard of.
 public enum HTMLEvent: Sendable, Hashable {
     case click, submit, input, change
     case mouseover, mouseout, mousedown, mouseup

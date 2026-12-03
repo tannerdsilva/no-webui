@@ -9,6 +9,7 @@
 /// a view whose content is emitted verbatim, with no escaping.
 import WebUISharedCore
 
+/// a view that emits its payload verbatim, bypassing escaping — the leaf's one trust door.
 public struct Raw: View {
     /// the trusted payload.
     public let markup: UnsafeMarkup
@@ -22,11 +23,11 @@ public struct Raw: View {
     /// kept — and deprecated — because every 1.x call site still has to compile;
     /// the deprecation warning is the migration instruction, and the fix is one
     /// word (`Raw(UnsafeMarkup.trusted(...))`).
-    @available(*, deprecated, message: "wrap in UnsafeMarkup.trusted(_:) to make the trust explicit")
+    @available(*, unavailable, message: "wrap in UnsafeMarkup.trusted(_:) to make the trust explicit")
     public init(_ content: String) { self.markup = .trusted(content) }
 
     /// the 1.x spelling of the payload, kept for source compatibility.
-    @available(*, deprecated, renamed: "markup")
+    @available(*, unavailable, renamed: "markup")
     public var content: String { markup.html }
 
     /// the buffer route appends the caller's bytes verbatim — `Raw`'s contract.

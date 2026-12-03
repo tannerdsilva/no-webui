@@ -1,6 +1,7 @@
 // MARK: - VStack
 import WebUISharedCore
 
+/// a vertical stack: children in one column, aligned and spaced by the layout tokens.
 public struct VStack: ArenaBackedView {
     public let alignment: HorizontalAlignment
     public let spacing: Int
@@ -36,6 +37,7 @@ public struct VStack: ArenaBackedView {
 }
 
 // MARK: - HStack
+/// a horizontal row: children side by side, aligned and spaced by the layout tokens.
 public struct HStack: ArenaBackedView {
     public let alignment: VerticalAlignment
     public let spacing: Int
@@ -64,6 +66,7 @@ public struct HStack: ArenaBackedView {
 }
 
 // MARK: - ZStack
+/// children layered in one grid cell, aligned on both axes — the framework's overlay primitive.
 public struct ZStack: ArenaBackedView {
     public let alignment: HorizontalAlignment
     public let verticalAlignment: VerticalAlignment
@@ -93,6 +96,7 @@ public struct ZStack: ArenaBackedView {
 }
 
 // MARK: - Spacer
+/// flexible empty space that pushes its siblings apart, with an optional minimum size.
 public struct Spacer: View {
     public let minSize: Int
     public init(minSize: Int = 0) {
@@ -107,6 +111,7 @@ public struct Spacer: View {
 }
 
 // MARK: - ScrollView
+/// a scrolling region around its content, so a long child list scrolls instead of growing the page.
 public struct ScrollView: ArenaBackedView {
     public let content: ViewNode
     public init(@ElementBuilder content: () -> ViewNode) {
@@ -129,6 +134,7 @@ public struct ScrollView: ArenaBackedView {
 // legacy plain 1fr tracks. `.autoFill(n)`/`.autoFit(n)` treat n as the
 // minimum track size in px — `repeat(auto-fill, minmax(npx, 1fr))` — because
 // an auto-* repetition without a concrete min size is meaningless.
+/// the column tracks of a `Grid`, from a fixed count to an auto-fitting band.
 public enum GridColumns: Sendable {
     case fixed(Int)
     case fraction(Int)
@@ -150,6 +156,7 @@ public enum GridColumns: Sendable {
 }
 
 // MARK: - Grid
+/// a two-axis layout: children placed into a column track list at a uniform gap.
 public struct Grid: ArenaBackedView {
     public let columns: GridColumns
     public let spacing: Int
@@ -180,6 +187,7 @@ public struct Grid: ArenaBackedView {
 }
 
 // MARK: - Section
+/// a `<section>` region — an id, a class and the content it groups.
 public struct Section: ArenaBackedView {
     public let id: String?
     public let `class`: ClassName?
@@ -201,6 +209,7 @@ public struct Section: ArenaBackedView {
 }
 
 // MARK: - Navigation
+/// a `<nav>` landmark for a page's navigation links.
 public struct Navigation: ArenaBackedView {
     public let `class`: ClassName?
     public let content: ViewNode
@@ -219,6 +228,7 @@ public struct Navigation: ArenaBackedView {
 }
 
 // MARK: - Header
+/// a `<header>` landmark for the content that introduces a page or a region.
 public struct Header: ArenaBackedView {
     public let `class`: ClassName?
     public let content: ViewNode
@@ -237,6 +247,7 @@ public struct Header: ArenaBackedView {
 }
 
 // MARK: - Footer
+/// a `<footer>` landmark for the content that closes a page or a region.
 public struct Footer: ArenaBackedView {
     public let `class`: ClassName?
     public let content: ViewNode
@@ -255,6 +266,7 @@ public struct Footer: ArenaBackedView {
 }
 
 // MARK: - Main
+/// the `<main>` landmark — a page's one primary content region.
 public struct Main: ArenaBackedView {
     public let `class`: ClassName?
     public let content: ViewNode
@@ -273,6 +285,7 @@ public struct Main: ArenaBackedView {
 }
 
 // MARK: - Aside
+/// an `<aside>` landmark for content set beside the main flow.
 public struct Aside: ArenaBackedView {
     public let `class`: ClassName?
     public let content: ViewNode

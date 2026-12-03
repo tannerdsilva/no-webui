@@ -9,6 +9,7 @@
 // scalar-clean by design: the parser walks `unicodeScalars`, never
 // `Character` grapheme clusters — the embedded wasm runtime omits the
 // grapheme-break tables, so a Character-level parser would not link there.
+/// the framework's own json tree: event payloads, island frames and config values cross the wire as this, parsed and emitted without `Data` or reflection.
 public enum JSONValue: Equatable, Sendable {
     case null
     case bool(Bool)

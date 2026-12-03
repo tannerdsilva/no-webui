@@ -10,6 +10,7 @@
 /// spells `margin(.top, .three)` and never `View.Edge.top`.
 import WebUISharedCore
 
+/// one side of the box model, as the value the spacing modifiers take.
 public enum Edge: Sendable, Hashable, CaseIterable { case top, right, bottom, left }
 
 

@@ -4,6 +4,7 @@
 // unsigned 64-bit integer (big-endian in storage). `HTTPCookie` carries
 // `Expires` as `Epoch` so the cookie path stays foundation-free — a cookie in
 // the shared leaf cannot depend on `Date` or `DateFormatter`.
+/// whole seconds since the unix epoch — the shared leaf's date type, so a cookie or a session can carry time without Foundation's `Date`.
 public typealias Epoch = UInt64
 
 // MARK: - HTTPCookie
