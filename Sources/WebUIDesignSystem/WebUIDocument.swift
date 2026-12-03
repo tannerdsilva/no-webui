@@ -132,7 +132,7 @@ public struct WebUIDocument: View {
 			rawStyles.append(contentsOf: self.rawStyles)
 		}
 		// the island wiring: every `data-webui-island="..."` region in the
-		// body — typed `IslandRegion` or hand-rolled raw markup alike —
+		// body — typed `IslandView` or hand-rolled raw markup alike —
 		// declares a capability, and declaring it is the whole grant. fold
 		// the collected names into whichever config the page emits, so the
 		// engine's lazy fetch mounts the region with no manual `capabilities`
@@ -218,7 +218,7 @@ public struct WebUIDocument: View {
 
 	/// every island capability declared by a body: the `data-webui-island`
 	/// mount-point names, in first-seen order, deduplicated. typed
-	/// `IslandRegion` regions and hand-rolled raw mount points both count —
+	/// `IslandView` regions and hand-rolled raw mount points both count —
 	/// declaring a region is what grants its capability, and this scan is the
 	/// collector `render(into:)` folds into the emitted config.
 	///

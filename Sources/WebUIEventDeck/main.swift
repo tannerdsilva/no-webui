@@ -123,22 +123,22 @@ func deckBody() -> String {
         WebUICard(elevation: .outlined) {
             Heading("pointer", level: .h2)
             Div(class: "deck-row") {
-                Text("down").classes("deck-ctrl").id("deck-pd").onPointerDown { e in
+                Text("down").classes("deck-ctrl").id("deck-pd").onFragments(.pointerdown) { e in
                     logUpdate("pointer-log", pointerMessage("pointerdown", e.pointer()))
                 }
-                Text("move").classes("deck-ctrl").id("deck-pm").onPointerMove { e in
+                Text("move").classes("deck-ctrl").id("deck-pm").onFragments(.pointermove) { e in
                     logUpdate("pointer-log", pointerMessage("pointermove", e.pointer()))
                 }
-                Text("up").classes("deck-ctrl").id("deck-pu").onPointerUp { e in
+                Text("up").classes("deck-ctrl").id("deck-pu").onFragments(.pointerup) { e in
                     logUpdate("pointer-log", pointerMessage("pointerup", e.pointer()))
                 }
-                Text("cancel").classes("deck-ctrl").id("deck-pc").onPointerCancel { e in
+                Text("cancel").classes("deck-ctrl").id("deck-pc").onFragments(.pointercancel) { e in
                     logUpdate("pointer-log", pointerMessage("pointercancel", e.pointer()))
                 }
-                Text("enter").classes("deck-ctrl").id("deck-pe").onPointerEnter { e in
+                Text("enter").classes("deck-ctrl").id("deck-pe").onFragments(.pointerenter) { e in
                     logUpdate("pointer-log", pointerMessage("pointerenter", e.pointer()))
                 }
-                Text("leave").classes("deck-ctrl").id("deck-pl").onPointerLeave { e in
+                Text("leave").classes("deck-ctrl").id("deck-pl").onFragments(.pointerleave) { e in
                     logUpdate("pointer-log", pointerMessage("pointerleave", e.pointer()))
                 }
             }
@@ -149,13 +149,13 @@ func deckBody() -> String {
         WebUICard(elevation: .outlined) {
             Heading("touch", level: .h2)
             Div(class: "deck-row") {
-                Text("start").classes("deck-ctrl").id("deck-ts").onTouchStart { e in
+                Text("start").classes("deck-ctrl").id("deck-ts").onFragments(.touchstart) { e in
                     logUpdate("touch-log", touchMessage("touchstart", e.touch()))
                 }
-                Text("move").classes("deck-ctrl").id("deck-tm").onTouchMove { e in
+                Text("move").classes("deck-ctrl").id("deck-tm").onFragments(.touchmove) { e in
                     logUpdate("touch-log", touchMessage("touchmove", e.touch()))
                 }
-                Text("end").classes("deck-ctrl").id("deck-te").onTouchEnd { e in
+                Text("end").classes("deck-ctrl").id("deck-te").onFragments(.touchend) { e in
                     logUpdate("touch-log", touchMessage("touchend", e.touch()))
                 }
             }
@@ -166,25 +166,25 @@ func deckBody() -> String {
         WebUICard(elevation: .outlined) {
             Heading("drag & drop", level: .h2)
             Div(class: "deck-row") {
-                Text("start").classes("deck-ctrl").id("deck-ds").onDragStart { e in
+                Text("start").classes("deck-ctrl").id("deck-ds").onFragments(.dragstart) { e in
                     logUpdate("drag-log", dragMessage("dragstart", e.drag()))
                 }
-                Text("drag").classes("deck-ctrl").id("deck-dr").onDrag { e in
+                Text("drag").classes("deck-ctrl").id("deck-dr").onFragments(.drag) { e in
                     logUpdate("drag-log", dragMessage("drag", e.drag()))
                 }
-                Text("end").classes("deck-ctrl").id("deck-de").onDragEnd { e in
+                Text("end").classes("deck-ctrl").id("deck-de").onFragments(.dragend) { e in
                     logUpdate("drag-log", dragMessage("dragend", e.drag()))
                 }
-                Text("enter").classes("deck-ctrl").id("deck-denter").onDragEnter { e in
+                Text("enter").classes("deck-ctrl").id("deck-denter").onFragments(.dragenter) { e in
                     logUpdate("drag-log", dragMessage("dragenter", e.drag()))
                 }
-                Text("over").classes("deck-ctrl").id("deck-dover").onDragOver { e in
+                Text("over").classes("deck-ctrl").id("deck-dover").onFragments(.dragover) { e in
                     logUpdate("drag-log", dragMessage("dragover", e.drag()))
                 }
-                Text("leave").classes("deck-ctrl").id("deck-dleave").onDragLeave { e in
+                Text("leave").classes("deck-ctrl").id("deck-dleave").onFragments(.dragleave) { e in
                     logUpdate("drag-log", dragMessage("dragleave", e.drag()))
                 }
-                Text("drop").classes("deck-ctrl").id("deck-drop").onDrop { e in
+                Text("drop").classes("deck-ctrl").id("deck-drop").onFragments(.drop) { e in
                     logUpdate("drag-log", dragMessage("drop", e.drag()))
                 }
             }
@@ -195,13 +195,13 @@ func deckBody() -> String {
         WebUICard(elevation: .outlined) {
             Heading("clipboard", level: .h2)
             Div(class: "deck-row") {
-                Text("copy").classes("deck-ctrl").id("deck-copy").onCopy { e in
+                Text("copy").classes("deck-ctrl").id("deck-copy").onFragments(.copy) { e in
                     logUpdate("clipboard-log", pasteMessage("copy", e.paste()))
                 }
-                Text("cut").classes("deck-ctrl").id("deck-cut").onCut { e in
+                Text("cut").classes("deck-ctrl").id("deck-cut").onFragments(.cut) { e in
                     logUpdate("clipboard-log", pasteMessage("cut", e.paste()))
                 }
-                Text("paste").classes("deck-ctrl").id("deck-paste").onPaste { e in
+                Text("paste").classes("deck-ctrl").id("deck-paste").onFragments(.paste) { e in
                     logUpdate("clipboard-log", pasteMessage("paste", e.paste()))
                 }
             }
@@ -212,12 +212,12 @@ func deckBody() -> String {
         WebUICard(elevation: .outlined) {
             Heading("wheel & scroll", level: .h2)
             Div(class: "deck-row") {
-                Text("wheel").classes("deck-ctrl").id("deck-wheel").onWheel { e in
+                Text("wheel").classes("deck-ctrl").id("deck-wheel").onFragments(.wheel) { e in
                     logUpdate("scroll-log", "wheel dx=\(fmt(e.wheel().deltaX)) dy=\(fmt(e.wheel().deltaY))")
                 }
                 Div(class: "deck-scroll-box") {
                     Text("scroll me — the box reports its scrollTop/scrollLeft.").id("deck-scroll-inner")
-                }.id("deck-scroll").onScroll { e in
+                }.id("deck-scroll").onFragments(.scroll) { e in
                     logUpdate("scroll-log", "scroll top=\(fmt(e.scroll().scrollTop)) left=\(fmt(e.scroll().scrollLeft))")
                 }
             }
@@ -228,16 +228,16 @@ func deckBody() -> String {
         WebUICard(elevation: .outlined) {
             Heading("misc", level: .h2)
             Div(class: "deck-row") {
-                Text("dblclick").classes("deck-ctrl").id("deck-dbl").onDoubleClick { e in
+                Text("dblclick").classes("deck-ctrl").id("deck-dbl").onFragments(.dblclick) { e in
                     logUpdate("misc-log", pointerMessage("dblclick", e.pointer()))
                 }
-                Text("context menu").classes("deck-ctrl").id("deck-ctx").onContextMenu { e in
+                Text("context menu").classes("deck-ctrl").id("deck-ctx").onFragments(.contextmenu) { e in
                     logUpdate("misc-log", pointerMessage("contextmenu", e.pointer()))
                 }
-                Text("animation").classes("deck-ctrl deck-anim").id("deck-anim").onAnimationEnd { e in
+                Text("animation").classes("deck-ctrl deck-anim").id("deck-anim").onFragments(.animationend) { e in
                     logUpdate("misc-log", "animationend name=\(e.animation().animationName)")
                 }
-                Text("transition").classes("deck-ctrl deck-tran").id("deck-tran").onTransitionEnd { e in
+                Text("transition").classes("deck-ctrl deck-tran").id("deck-tran").onFragments(.transitionend) { e in
                     logUpdate("misc-log", "transitionend prop=\(e.transition().propertyName) t=\(fmt(e.transition().elapsedTime))")
                 }
             }
@@ -248,22 +248,22 @@ func deckBody() -> String {
         WebUICard(elevation: .outlined) {
             Heading("media", level: .h2)
             Div(class: "deck-row") {
-                Raw(UnsafeMarkup.trusted("<audio id=\"deck-m-play\" class=\"deck-audio\" preload=\"metadata\" muted playsinline></audio>")).onPlay { e in
+                Raw(UnsafeMarkup.trusted("<audio id=\"deck-m-play\" class=\"deck-audio\" preload=\"metadata\" muted playsinline></audio>")).onFragments(.play) { e in
                     logUpdate("media-log", mediaMessage("play", e.media()))
                 }
-                Raw(UnsafeMarkup.trusted("<audio id=\"deck-m-pause\" class=\"deck-audio\" preload=\"metadata\" muted playsinline></audio>")).onPause { e in
+                Raw(UnsafeMarkup.trusted("<audio id=\"deck-m-pause\" class=\"deck-audio\" preload=\"metadata\" muted playsinline></audio>")).onFragments(.pause) { e in
                     logUpdate("media-log", mediaMessage("pause", e.media()))
                 }
-                Raw(UnsafeMarkup.trusted("<audio id=\"deck-m-ended\" class=\"deck-audio\" preload=\"metadata\" muted playsinline></audio>")).onEnded { e in
+                Raw(UnsafeMarkup.trusted("<audio id=\"deck-m-ended\" class=\"deck-audio\" preload=\"metadata\" muted playsinline></audio>")).onFragments(.ended) { e in
                     logUpdate("media-log", mediaMessage("ended", e.media()))
                 }
-                Raw(UnsafeMarkup.trusted("<audio id=\"deck-m-time\" class=\"deck-audio\" preload=\"metadata\" muted playsinline></audio>")).onTimeUpdate { e in
+                Raw(UnsafeMarkup.trusted("<audio id=\"deck-m-time\" class=\"deck-audio\" preload=\"metadata\" muted playsinline></audio>")).onFragments(.timeupdate) { e in
                     logUpdate("media-log", mediaMessage("timeupdate", e.media()))
                 }
-                Raw(UnsafeMarkup.trusted("<audio id=\"deck-m-meta\" class=\"deck-audio\" preload=\"metadata\" muted playsinline></audio>")).onLoadedMetadata { e in
+                Raw(UnsafeMarkup.trusted("<audio id=\"deck-m-meta\" class=\"deck-audio\" preload=\"metadata\" muted playsinline></audio>")).onFragments(.loadedmetadata) { e in
                     logUpdate("media-log", mediaMessage("loadedmetadata", e.media()))
                 }
-                Raw(UnsafeMarkup.trusted("<audio id=\"deck-m-err\" class=\"deck-audio\" preload=\"metadata\" muted playsinline></audio>")).onError { e in
+                Raw(UnsafeMarkup.trusted("<audio id=\"deck-m-err\" class=\"deck-audio\" preload=\"metadata\" muted playsinline></audio>")).onFragments(.error) { e in
                     logUpdate("media-log", mediaMessage("error", e.media()))
                 }
             }
@@ -275,7 +275,7 @@ func deckBody() -> String {
             Heading("narrow by default", level: .h2)
             Paragraph("this control declares click only — hover/press noise must never reach it.")
             Div(class: "deck-row") {
-                Text("click only").classes("deck-ctrl").id("deck-click").onClick { e in
+                Text("click only").classes("deck-ctrl").id("deck-click").onFragments(.click) { e in
                     logUpdate("click-log", "click target=\(e.targetID ?? "<none>")")
                 }
             }

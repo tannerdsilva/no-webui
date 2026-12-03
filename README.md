@@ -21,7 +21,7 @@ targets. the consumer-facing ones:
 | `WebUIAuth` | authentication + sessions: identity model, session tokens, cookies, `AuthSessionStore` protocol + in-memory store, Argon2id verification, `AuthContext` | `WebUI`, swift-log, rawdog |
 | `WebUIBuild` | host-side asset toolkit: gzip, emitter, manifest, cache headers | rawdog |
 | `WebUIBlocks` | standalone page scaffolds — dashboard, login, signup, four sidebar variants, patterns — served one per process by `WebUIBlocksServer` | `WebUI`, `WebUIDesignSystem`, `WebUIChart` |
-| `WebUIIslandWire` | the typed island contract (envelope + payload pair) implemented by both host and wasm | `WebUISharedCore` |
+| `WebUIIslandWire` | the island contract: `Island`/`InteractiveIsland`, the `@IslandPayload` macro, the envelope and the payload cursors — implemented by both host and wasm | `WebUISharedCore`, `WebUIMarkup` |
 
 the remaining targets are the demo servers (`WebUIExample` :9090,
 `WebUIAuthExample` :9091, `WebUIShowcase`, `WebUIShowcaseServer`, `WebUISmokeTest`,
@@ -141,8 +141,8 @@ no-webui/
 │   ├── WebUIBuild/                # host-side asset toolkit (gzip, emitter, manifest)
 │   ├── WebUIBlocks/               # page scaffolds — also the block-sweep harness
 │   ├── WebUIBlocksServer/         # serves one block per process
-│   ├── WebUIIslandWire/           # typed island contract (host + wasm)
-│   ├── WebUIIslandRuntime/        # the wasi harness (wasm-only)
+│   ├── WebUIIslandWire/           # the island contract + typed payload wire (host + wasm)
+│   ├── WebUIIslandRuntime/        # the wasi entry harness (wasm-only)
 │   ├── WebUIExample/              # example server (:9090)
 │   ├── WebUIAuthExample/          # login-gated demo server (:9091)
 │   ├── WebUIShowcase/             # showcase server + static generator

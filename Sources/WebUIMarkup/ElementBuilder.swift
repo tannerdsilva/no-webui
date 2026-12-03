@@ -1,0 +1,80 @@
+// MARK: - ElementBuilder
+//
+// the framework's one result builder, and it is flat.
+//
+// every expression in a block becomes one `ViewNode` — a block becomes a group
+// of nodes, an `if` becomes the branch's node or `.empty`, a loop becomes a
+// group of nodes. the block's *type* is therefore always `ViewNode`, no matter
+// how many children, branches or iterations it holds, so a page's builder
+// depth is one rather than one generic wrapper per combinator.
+//
+// what the typed products did that a node cannot is read the block's arity
+// after the fact (`isEmpty`, `count`, a reverse walk). a node answers the one
+// question a component actually asks — `isEmpty` — and a component that needs
+// per-child or reverse order takes an explicit array, saying so at its
+// parameter. the erasure door is `[any View]` on the parameter, not a builder
+// product.
+//
+// measured on 2000 rows (release): 168 ns/row through the arena, against
+// 244 ns/row through the typed tuple.
+
+/// the result builder: a block becomes one flat `ViewNode`.
+///
+/// every block in the framework and the design system takes it — a component
+/// parameter, `ForEach`'s body, a page's body. the attribute lives on the
+/// parameter, so a call site never names the builder.
+import WebUISharedCore
+
+@resultBuilder
+public enum ElementBuilder {
+	/// several expressions, as one node — in source order.
+	///
+	/// the parameter is variadic, so a block with no expressions is the empty
+	/// node: `buildBlock()` is `buildBlock([])`.
+	public static func buildBlock(_ parts: ViewNode...) -> ViewNode { .group(parts) }
+
+	/// an expression becomes its node — the arena-backed fast path, or one
+	/// `rawRender` bridge for a view that only implements `render(into:)`.
+	public static func buildExpression<V: View>(_ view: V) -> ViewNode { view.viewNode }
+
+	/// a node is already the builder's product.
+	public static func buildExpression(_ node: ViewNode) -> ViewNode { node }
+
+	/// a list of nodes, in order.
+	public static func buildExpression(_ nodes: [ViewNode]) -> ViewNode { .group(nodes) }
+
+	/// a homogeneous array of views, in order — one part per element.
+	public static func buildExpression<V: View>(_ views: [V]) -> ViewNode {
+		.group(views.map { $0.viewNode })
+	}
+
+	#if !hasFeature(Embedded)
+	/// an array the caller already erased, in order.
+	///
+	/// erasure is the caller's choice, made by holding an `[any View]`; the
+	/// block repeats it rather than pretending otherwise, and the parts are
+	/// nodes like every other expression's.
+	///
+	/// host-only: `viewNode` is a default protocol method, and embedded Swift
+	/// cannot specialize one through an existential. an island block names
+	/// concrete views (or nodes), so the erasing door has no caller there.
+	public static func buildExpression(_ views: [any View]) -> ViewNode {
+		.group(views.map { $0.viewNode })
+	}
+	#endif
+
+	/// `if` with no `else`: the node, or nothing.
+	public static func buildOptional(_ node: ViewNode?) -> ViewNode { node ?? .empty }
+
+	/// the `if` branch of an `if`/`else` or a `switch`.
+	public static func buildEither(first: ViewNode) -> ViewNode { first }
+
+	/// the `else` branch of an `if`/`else` or a `switch`.
+	public static func buildEither(second: ViewNode) -> ViewNode { second }
+
+	/// `if #available` — the node stands as-is.
+	public static func buildLimitedAvailability(_ node: ViewNode) -> ViewNode { node }
+
+	/// a `for` loop: one group, one part per iteration.
+	public static func buildArray(_ parts: [ViewNode]) -> ViewNode { .group(parts) }
+}

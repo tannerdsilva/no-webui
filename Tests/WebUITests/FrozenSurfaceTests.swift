@@ -28,7 +28,21 @@ enum FrozenSurface {
 	// WebUIDesignSystemCore): the public surface a consumer reaches through
 	// `import WebUI` / `WebUIDesignSystem` / `WebUIAuth` / `WebUIChart`.
 	static let modules: [String] = [
-		"WebUISharedCore", "WebUICore", "WebUI",
+		"WebUISharedCore", "WebUICore",
+		// the markup leaf is a product of its own: a consumer can `import
+		// WebUIMarkup` (an island does, through `WebUIIslandWire`), so its public
+		// surface is pinned like the rest.
+		"WebUIMarkup",
+		// the island contract: `Island`/`InteractiveIsland`, the payload pair,
+		// `IslandEnvelope`, `IslandWriter`/`IslandReader` and `@IslandPayload`.
+		// every island product and every host that mounts one implements or
+		// calls this surface, and `WebUIIslandWireRAW` (below) is a *consumer*
+		// of it — pinning the consumer while the dependency drifted was the hole.
+		"WebUIIslandWire",
+		// the chart-spec proof type: `@IslandPayload`'s reference payload, and
+		// the first product's public data contract.
+		"WebUIChartSpec",
+		"WebUI",
 		"WebUIDesignSystemCore", "WebUIDesignSystem",
 		"WebUIAuth", "WebUIChart", "WebUIServer",
 		// stage 1's two new products. without these a whole shipping product's

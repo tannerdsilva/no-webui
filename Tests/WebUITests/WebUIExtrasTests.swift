@@ -413,7 +413,7 @@ func uploadDestination() {
     #expect(UploadDestination.name == "data-upload-into")
     #expect(UploadDestination.attachments.value == "attachments")
     #expect(UploadDestination.folder(path: "docs/x").value == "docs/x")
-    #expect(UploadDestination.attachments.attributeText == " data-upload-into=\"attachments\"")
+    #expect(UploadDestination.attachments.serializedAttribute == " data-upload-into=\"attachments\"")
 }
 
 @Test("a folder destination is a relative directory, normalized at emission")
@@ -438,7 +438,7 @@ func uploadNameTemplate() {
     #expect(UploadNameTemplate.name == "data-upload-name-template")
     #expect(UploadNameTemplate(template: "{name}-{seq}.{ext}").value == "{name}-{seq}.{ext}")
     #expect(
-        UploadNameTemplate(template: "{name}-{seq}.{ext}").attributeText
+        UploadNameTemplate(template: "{name}-{seq}.{ext}").serializedAttribute
             == " data-upload-name-template=\"{name}-{seq}.{ext}\""
     )
 }

@@ -155,7 +155,7 @@ func modifierSurfacePins() {
 	#expect(family.contains("font-family: var(--font-mono)"))
 	let minWidth = rendered(Text("x").minWidth("0"))
 	#expect(minWidth.contains("min-width: 0"))
-	let height = rendered(Text("x").height("100vh"))
+	let height = rendered(Text("x").height(.custom("100vh")))
 	#expect(height.contains("height: 100vh"))
 	let styled = rendered(
 		Text("x")
@@ -163,7 +163,7 @@ func modifierSurfacePins() {
 			.backgroundColor("var(--color-bg-raised)")
 			.foregroundColor(ColorToken.text)
 			.maxWidth("24rem")
-			.width("100%")
+			.width(.percent(100))
 	)
 	#expect(styled.contains("border-radius: var(--radius-xl)"))
 	#expect(styled.contains("background-color: var(--color-bg-raised)"))
@@ -184,23 +184,23 @@ func eventModifierSurfacePins() {
 	// against the documented shape even where their render path is inert
 	// outside a live session.
 	let handler: EventHandler = { _ in [] }
-	_ = Text("x").onClick(perform: handler)
-	_ = Text("x").onSubmit(perform: handler)
-	_ = Text("x").onInput(perform: handler)
-	_ = Text("x").onChange(perform: handler)
-	_ = Text("x").onFocus(perform: handler)
-	_ = Text("x").onBlur(perform: handler)
-	_ = Text("x").onKeyDown(perform: handler)
-	_ = Text("x").onKeyUp(perform: handler)
-	_ = Text("x").onKeyPress(perform: handler)
-	_ = Text("x").onMouseDown(perform: handler)
-	_ = Text("x").onMouseUp(perform: handler)
-	_ = Text("x").onMouseOver(perform: handler)
-	_ = Text("x").onMouseOut(perform: handler)
-	_ = Text("x").onFocusIn(perform: handler)
-	_ = Text("x").onFocusOut(perform: handler)
+	_ = Text("x").onFragments(.click, handler)
+	_ = Text("x").onFragments(.submit, handler)
+	_ = Text("x").onFragments(.input, handler)
+	_ = Text("x").onFragments(.change, handler)
+	_ = Text("x").onFragments(.focus, handler)
+	_ = Text("x").onFragments(.blur, handler)
+	_ = Text("x").onFragments(.keydown, handler)
+	_ = Text("x").onFragments(.keyup, handler)
+	_ = Text("x").onFragments(.keypress, handler)
+	_ = Text("x").onFragments(.mousedown, handler)
+	_ = Text("x").onFragments(.mouseup, handler)
+	_ = Text("x").onFragments(.mouseover, handler)
+	_ = Text("x").onFragments(.mouseout, handler)
+	_ = Text("x").onFragments(.focusin, handler)
+	_ = Text("x").onFragments(.focusout, handler)
 	_ = Text("x").onOptimisticClick(predict: { [] }, perform: handler)
-	let attrs = controlAttributes(id: "evt-click", event: .click, handler: handler)
+	let attrs = wiredControlAttributes(id: "evt-click", event: .click, handler: handler)
 	let injected = injectAttributes(into: Text("x").markup.html, attrs)
 	#expect(injected.contains("data-component-id=\"evt-click\""))
 	#expect(injected.contains("data-event=\"click\""))
@@ -769,108 +769,110 @@ func renderBufferAdditionsPin() {
 		}
 	}
 	var wrapped = HTMLBuffer()
-	ModifiedView(content: Text("z"), modifier: ModifierOnly()).render(into: &wrapped)
+	ComposedModifier(first: NoopModifier(), second: ModifierOnly()).decorate(Text("z"), into: &wrapped)
 	#expect(wrapped.finish() == "<b>z</b>")
 }
 
 // MARK: - variadic content shapes (design D)
 //
-// every pin below is compile-time first: the annotation (`WebUICard<Text,
-// EmptyView>`) and the typed reads (`let _: Text = card.children`) only
-// type-check if the component really carries one generic parameter per builder
-// case, in that order. a component that lost a parameter, gained one, or
-// regressed to `[any View]` stops compiling here — which is the point, because
-// the shape is the contract. the runtime half proves the specialization renders
-// what the erased array rendered.
+// every pin below is compile-time first: the annotation (`WebUICard`, no
+// generic arguments) and the typed reads (`let _: ViewNode = card.children`)
+// only type-check if the component stores its content as a `ViewNode` — a
+// component that regained a generic parameter, or regressed to `[any View]`,
+// stops compiling here. that is the point, because the shape is the contract.
+// the runtime half proves the node renders what the erased array rendered.
 
-@Test("every converted component pins its generic content shape")
+@Test("every converted component stores ViewNode")
 func componentContentShapesPin() {
-	// ── two builder cases: content first, then the optional one ────────────
-	let card: WebUICard<Text, EmptyView> = WebUICard(title: "t") { Text("in") }
-	let _: Text = card.children
-	let _: EmptyView = card.actions
+	// ── two stored nodes: content first, then the optional one ────────────
+	let card: WebUICard = WebUICard(title: "t") { Text("in") }
+	let _: ViewNode = card.children
+	let _: ViewNode = card.actions
+	#expect(card.actions.isEmpty)
+	#expect(!card.hasActions)
 	#expect(card.markup.html.contains("<div class=\"card__body\">"))
 	#expect(!card.markup.html.contains("card__actions"))
 
-	let cardWithActions: WebUICard<Text, Button> = WebUICard(title: "t", actions: { Button("a") }) { Text("in") }
-	let _: Button = cardWithActions.actions
+	let cardWithActions: WebUICard = WebUICard(title: "t", actions: { Button("a") }) { Text("in") }
+	let _: ViewNode = cardWithActions.actions
 	#expect(cardWithActions.hasActions)
 	#expect(cardWithActions.markup.html.contains("<div class=\"card__actions\"><button"))
 
-	let cardTuple: WebUICard<TupleView<Text, Text>, EmptyView> = WebUICard { Text("a"); Text("b") }
+	let cardTuple: WebUICard = WebUICard { Text("a"); Text("b") }
 	#expect(cardTuple.markup.html.contains("ab"))
 
-	let modal: WebUIModal<Text, EmptyView> = WebUIModal(title: "m") { Text("b") }
-	let _: EmptyView = modal.footer
+	let modal: WebUIModal = WebUIModal(title: "m") { Text("b") }
+	let _: ViewNode = modal.footer
+	#expect(modal.footer.isEmpty)
 	#expect(!modal.hasFooter)
 	#expect(!modal.markup.html.contains("modal__footer"))
 
-	let modalFooter: WebUIModal<Text, Text> = WebUIModal(title: "m", content: { Text("b") }, footer: { Text("f") })
+	let modalFooter: WebUIModal = WebUIModal(title: "m", content: { Text("b") }, footer: { Text("f") })
 	#expect(modalFooter.hasFooter)
 	#expect(modalFooter.markup.html.contains("modal__footer"))
 
-	let sheet: WebUIBottomSheet<Text, EmptyView> = WebUIBottomSheet(content: { Text("b") })
+	let sheet: WebUIBottomSheet = WebUIBottomSheet(content: { Text("b") })
 	#expect(!sheet.hasFooter)
-	let sheetFooter: WebUIBottomSheet<Text, Text> = WebUIBottomSheet(content: { Text("b") }, footer: { Text("f") })
+	let sheetFooter: WebUIBottomSheet = WebUIBottomSheet(content: { Text("b") }, footer: { Text("f") })
 	#expect(sheetFooter.hasFooter)
 
-	let drawer: WebUIDrawer<Text, EmptyView> = WebUIDrawer(content: { Text("b") })
+	let drawer: WebUIDrawer = WebUIDrawer(content: { Text("b") })
 	#expect(!drawer.hasFooter)
-	let drawerFooter: WebUIDrawer<Text, Text> = WebUIDrawer(content: { Text("b") }, footer: { Text("f") })
+	let drawerFooter: WebUIDrawer = WebUIDrawer(content: { Text("b") }, footer: { Text("f") })
 	#expect(drawerFooter.hasFooter)
 
-	// ── one builder case ───────────────────────────────────────────────────
-	let tooltip: WebUITooltip<Text> = WebUITooltip("t") { Text("c") }
-	let _: Text = tooltip.children
+	// ── one stored node ────────────────────────────────────────────────────
+	let tooltip: WebUITooltip = WebUITooltip("t") { Text("c") }
+	let _: ViewNode = tooltip.children
 	#expect(tooltip.markup.html.contains("tooltip__text"))
 
-	let field: WebUIField<Text> = WebUIField(label: "l") { Text("c") }
+	let field: WebUIField = WebUIField(label: "l") { Text("c") }
 	#expect(field.markup.html.contains("field__label"))
 
-	let speedDial: WebUISpeedDial<Text> = WebUISpeedDial { Text("a") }
+	let speedDial: WebUISpeedDial = WebUISpeedDial { Text("a") }
 	#expect(speedDial.markup.html.contains("fab-stage--dial"))
 
-	let buttonGroup: WebUIButtonGroup<Text> = WebUIButtonGroup { Text("a") }
+	let buttonGroup: WebUIButtonGroup = WebUIButtonGroup { Text("a") }
 	#expect(buttonGroup.markup.html.contains("button-group"))
 
-	let collapse: WebUICollapse<Text> = WebUICollapse("h") { Text("a") }
+	let collapse: WebUICollapse = WebUICollapse("h") { Text("a") }
 	#expect(collapse.markup.html.contains("collapse__inner"))
 
-	let popover: WebUIPopover<Text> = WebUIPopover(title: "p") { Text("a") }
+	let popover: WebUIPopover = WebUIPopover(title: "p") { Text("a") }
 	#expect(popover.hasContent)
-	let popoverEmpty: WebUIPopover<EmptyView> = WebUIPopover(title: "p")
+	let popoverEmpty: WebUIPopover = WebUIPopover(title: "p")
 	#expect(!popoverEmpty.hasContent)
 
-	let hoverCard: WebUIHoverCard<Text> = WebUIHoverCard(name: "n", handle: "h") { Text("a") }
+	let hoverCard: WebUIHoverCard = WebUIHoverCard(name: "n", handle: "h") { Text("a") }
 	#expect(hoverCard.hasContent)
 
-	let panel: WebUIPanel<Text> = WebUIPanel(title: "p") { Text("a") }
+	let panel: WebUIPanel = WebUIPanel(title: "p") { Text("a") }
 	#expect(panel.markup.html.contains("panel__body"))
 
-	let toastStack: WebUIToastStack<Text> = WebUIToastStack { Text("a") }
+	let toastStack: WebUIToastStack = WebUIToastStack { Text("a") }
 	#expect(toastStack.markup.html.contains("toast-stack"))
 
-	let consent: WebUICookieConsent<Button> = WebUICookieConsent(text: "t") { Button("ok") }
+	let consent: WebUICookieConsent = WebUICookieConsent(text: "t") { Button("ok") }
 	#expect(consent.markup.html.contains("cookie-consent__actions"))
 
 	// ── an optional action list, and the branch it drives ──────────────────
-	let navbar: WebUINavbar<EmptyView> = WebUINavbar(brand: "b")
+	let navbar: WebUINavbar = WebUINavbar(brand: "b")
 	#expect(!navbar.hasActions)
-	let navbarActions: WebUINavbar<Button> = WebUINavbar(brand: "b", actions: { Button("a") })
+	let navbarActions: WebUINavbar = WebUINavbar(brand: "b", actions: { Button("a") })
 	#expect(navbarActions.hasActions)
 
-	// ── two builder cases on one component, plus the label-only form ───────
-	let dropdown: WebUIDropdown<EmptyView, Text> = WebUIDropdown("M") { Text("p") }
+	// ── two stored nodes on one component, plus the label-only form ────────
+	let dropdown: WebUIDropdown = WebUIDropdown("M") { Text("p") }
 	#expect(!dropdown.hasTriggerViews)
-	let dropdownViews: WebUIDropdown<Button, Text> = WebUIDropdown(trigger: { Button("t") }, panel: { Text("p") })
+	let dropdownViews: WebUIDropdown = WebUIDropdown(trigger: { Button("t") }, panel: { Text("p") })
 	#expect(dropdownViews.hasTriggerViews)
 
 	// ── media: the tracks block is typed, not an array ────────────────────
-	let video: Video<Source> = Video(src: "v") { Source(src: "s", type: "video/mp4") }
+	let video: Video = Video(src: "v") { Source(src: "s", type: "video/mp4") }
 	#expect(video.markup.html.contains("<source"))
-	let audio: Audio<Source> = Audio(src: "a") { Source(src: "s", type: "audio/mpeg") }
+	let audio: Audio = Audio(src: "a") { Source(src: "s", type: "audio/mpeg") }
 	#expect(audio.markup.html.contains("<source"))
-	let picture: Picture<Source> = Picture { Source(src: "s", type: "image/webp") }
+	let picture: Picture = Picture { Source(src: "s", type: "image/webp") }
 	#expect(picture.markup.html.contains("<source"))
 
 	// ── non-generic types with a generic init ─────────────────────────────
@@ -895,23 +897,25 @@ func erasedContentSurvivorsPin() {
 
 @Test("an empty block takes the same branch an omitted one does")
 func emptyBlockArityPin() {
-	// `blockIsEmpty` reads the builder product's own arity once at init, so a
-	// block that yields nothing takes the branch an omitted block took over the
-	// erased array — `[any View]` was empty for exactly these products.
-	let falseIf: WebUICard<Text, OptionalView<Button>> = WebUICard(actions: { if false { Button("a") } }) { Text("x") }
+	// `isEmpty` reads the built node once at init, so a block that yields
+	// nothing takes the branch an omitted block took over the erased array —
+	// `[any View]` was empty for exactly these products.
+	let falseIf: WebUICard = WebUICard(actions: { if false { Button("a") } }) { Text("x") }
 	#expect(!falseIf.hasActions)
 	#expect(!falseIf.markup.html.contains("card__actions"))
 
-	let emptyLoop: WebUICard<Text, RepeatedView<Button>> = WebUICard(actions: { for _ in [String]() { Button("a") } }) { Text("x") }
+	let emptyLoop: WebUICard = WebUICard(actions: { for _ in [String]() { Button("a") } }) { Text("x") }
 	#expect(!emptyLoop.hasActions)
+	#expect(!emptyLoop.markup.html.contains("card__actions"))
 
-	// a `ForEach` is one view, not a list of them: the erased array held the
-	// `ForEach` itself, so this branch has always emitted the wrapper — an empty
-	// collection does not make it disappear, and the migration must not change
-	// that.
-	let emptyForEach: WebUICard<Text, ForEach<[String], Button>> = WebUICard(actions: {
+	// a `ForEach` is one view, but its node is its elements' group: an empty
+	// collection yields `.empty`, exactly like the empty loop above. the two
+	// spellings of "nothing" take the same branch and render the same bytes —
+	// 5.0 retired the presence marker that used to keep this one wrapper alive.
+	let emptyForEach: WebUICard = WebUICard(actions: {
 		ForEach([String]()) { name in Button(name) }
 	}) { Text("x") }
-	#expect(emptyForEach.hasActions)
-	#expect(emptyForEach.markup.html.contains("card__actions"))
+	#expect(!emptyForEach.hasActions)
+	#expect(!emptyForEach.markup.html.contains("card__actions"))
+	#expect(emptyForEach.markup.html == emptyLoop.markup.html)
 }

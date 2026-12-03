@@ -22,12 +22,18 @@ private let styledMacros: [String: Macro.Type] = [
 
 private func assertStyledExpansion(
     _ source: String,
-    expanded expected: String
+    expanded expected: String,
+    diagnostics: [DiagnosticSpec] = [],
+    applyFixIts: [String]? = nil,
+    fixedSource: String? = nil
 ) {
     assertMacroExpansion(
         source,
         expandedSource: expected,
+        diagnostics: diagnostics,
         macroSpecs: styledMacros.mapValues { MacroSpec(type: $0) },
+        applyFixIts: applyFixIts,
+        fixedSource: fixedSource,
         failureHandler: { spec in Issue.record(Comment(stringLiteral: spec.message)) }
     )
 }
@@ -59,13 +65,13 @@ struct StyledElementMacroExpansionTests {
         assertStyledExpansion(
             """
             @StyledElement(.div, class: .detailSub)
-            public struct DetailSub<Content: View> {
+            public struct DetailSub {
             }
             """,
             expanded: """
-            public struct DetailSub<Content: View> {
+            public struct DetailSub {
 
-                public let content: Content
+                public let content: ViewNode
 
                 public let id: String?
 
@@ -74,7 +80,7 @@ struct StyledElementMacroExpansionTests {
                 public init(
                     id: String? = nil,
                     class extra: ClassName? = nil,
-                    @ElementBuilder content: () -> Content
+                    @ElementBuilder content: () -> ViewNode
                 ) {
 
                     self.id = id
@@ -85,13 +91,11 @@ struct StyledElementMacroExpansionTests {
                 public init(
                     id: String? = nil,
                     class extra: ClassName? = nil
-                ) where Content == EmptyView {
-                    self.init(
-                        id: id,
-                        class: extra
-                    ) {
-                        EmptyView()
-                    }
+                ) {
+
+                    self.id = id
+                    self.extra = extra
+                    self.content = .empty
                 }
 
                 public static var tag: WebUICore.Tag? {
@@ -116,7 +120,7 @@ struct StyledElementMacroExpansionTests {
     func extensionRoleAddsTheConformance() throws {
         let source = """
             @StyledElement(.div, class: .detailSub)
-            public struct DetailSub<Content: View> {
+            public struct DetailSub {
             }
             """
         let file = Parser.parse(source: source)
@@ -142,7 +146,7 @@ struct StyledElementMacroExpansionTests {
         assertStyledExpansion(
             """
             @StyledElement(.div, class: .setRow)
-            struct SetRow<Content: View> {
+            struct SetRow {
                 enum Stack: String, ClassAxis {
                     case regular = "set-row-stack"
                 }
@@ -151,14 +155,14 @@ struct StyledElementMacroExpansionTests {
             }
             """,
             expanded: """
-            struct SetRow<Content: View> {
+            struct SetRow {
                 enum Stack: String, ClassAxis {
                     case regular = "set-row-stack"
                 }
                 var stack: Stack? = nil
                 let name: String
 
-                let content: Content
+                let content: ViewNode
 
                 let id: String?
 
@@ -169,7 +173,7 @@ struct StyledElementMacroExpansionTests {
                     stack: Stack? = nil,
                     id: String? = nil,
                     class extra: ClassName? = nil,
-                    @ElementBuilder content: () -> Content
+                    @ElementBuilder content: () -> ViewNode
                 ) {
                     self.name = name
                     self.stack = stack
@@ -183,15 +187,12 @@ struct StyledElementMacroExpansionTests {
                     stack: Stack? = nil,
                     id: String? = nil,
                     class extra: ClassName? = nil
-                ) where Content == EmptyView {
-                    self.init(
-                        name: name,
-                        stack: stack,
-                        id: id,
-                        class: extra
-                    ) {
-                        EmptyView()
-                    }
+                ) {
+                    self.name = name
+                    self.stack = stack
+                    self.id = id
+                    self.extra = extra
+                    self.content = .empty
                 }
 
                 static var tag: WebUICore.Tag? {
@@ -224,19 +225,19 @@ struct StyledElementMacroExpansionTests {
         assertStyledExpansion(
             """
             @StyledElement(.div, class: .detailCard)
-            struct DetailCard<Content: View> {
+            struct DetailCard {
                 @Part(.h1, class: .detailTitle) var title: String = ""
                 @Part(.div, class: .detailSub) var sub: String? = nil
                 let body: String
             }
             """,
             expanded: """
-            struct DetailCard<Content: View> {
+            struct DetailCard {
                 var title: String = ""
                 var sub: String? = nil
                 let body: String
 
-                let content: Content
+                let content: ViewNode
 
                 let id: String?
 
@@ -248,7 +249,7 @@ struct StyledElementMacroExpansionTests {
                     body: String,
                     id: String? = nil,
                     class extra: ClassName? = nil,
-                    @ElementBuilder content: () -> Content
+                    @ElementBuilder content: () -> ViewNode
                 ) {
                     self.title = title
                     self.sub = sub
@@ -264,16 +265,13 @@ struct StyledElementMacroExpansionTests {
                     body: String,
                     id: String? = nil,
                     class extra: ClassName? = nil
-                ) where Content == EmptyView {
-                    self.init(
-                        title: title,
-                        sub: sub,
-                        body: body,
-                        id: id,
-                        class: extra
-                    ) {
-                        EmptyView()
-                    }
+                ) {
+                    self.title = title
+                    self.sub = sub
+                    self.body = body
+                    self.id = id
+                    self.extra = extra
+                    self.content = .empty
                 }
 
                 static var tag: WebUICore.Tag? {
@@ -303,13 +301,13 @@ struct StyledElementMacroExpansionTests {
         assertStyledExpansion(
             """
             @StyledElement(nil)
-            struct PlainStack<Content: View> {
+            struct PlainStack {
             }
             """,
             expanded: """
-            struct PlainStack<Content: View> {
+            struct PlainStack {
 
-                let content: Content
+                let content: ViewNode
 
                 let id: String?
 
@@ -318,7 +316,7 @@ struct StyledElementMacroExpansionTests {
                 init(
                     id: String? = nil,
                     class extra: ClassName? = nil,
-                    @ElementBuilder content: () -> Content
+                    @ElementBuilder content: () -> ViewNode
                 ) {
 
                     self.id = id
@@ -329,13 +327,11 @@ struct StyledElementMacroExpansionTests {
                 init(
                     id: String? = nil,
                     class extra: ClassName? = nil
-                ) where Content == EmptyView {
-                    self.init(
-                        id: id,
-                        class: extra
-                    ) {
-                        EmptyView()
-                    }
+                ) {
+
+                    self.id = id
+                    self.extra = extra
+                    self.content = .empty
                 }
 
                 static var tag: WebUICore.Tag? {
@@ -358,7 +354,7 @@ struct StyledElementMacroExpansionTests {
             emittedDiagnostics(
                 """
                 @StyledElement(nil)
-                struct PlainStack<Content: View> {
+                struct PlainStack {
                 }
                 """
             ).isEmpty
@@ -374,13 +370,13 @@ struct StyledElementMacroExpansionTests {
         assertStyledExpansion(
             """
             @StyledElement(.div)
-            struct FormGrid2<Content: View> {
+            struct FormGrid2 {
             }
             """,
             expanded: """
-            struct FormGrid2<Content: View> {
+            struct FormGrid2 {
 
-                let content: Content
+                let content: ViewNode
 
                 let id: String?
 
@@ -389,7 +385,7 @@ struct StyledElementMacroExpansionTests {
                 init(
                     id: String? = nil,
                     class extra: ClassName? = nil,
-                    @ElementBuilder content: () -> Content
+                    @ElementBuilder content: () -> ViewNode
                 ) {
 
                     self.id = id
@@ -400,13 +396,11 @@ struct StyledElementMacroExpansionTests {
                 init(
                     id: String? = nil,
                     class extra: ClassName? = nil
-                ) where Content == EmptyView {
-                    self.init(
-                        id: id,
-                        class: extra
-                    ) {
-                        EmptyView()
-                    }
+                ) {
+
+                    self.id = id
+                    self.extra = extra
+                    self.content = .empty
                 }
 
                 static var tag: WebUICore.Tag? {
@@ -442,20 +436,70 @@ struct StyledElementMacroDiagnosticTests {
         #expect(messages.contains("@StyledElement can only be applied to a struct"), "got \(messages)")
     }
 
-    @Test("a host without one generic parameter is diagnosed")
-    func missingGenericParameterDiagnosed() {
-        let messages = emittedDiagnostics(
+    /// the migration error: a host that still declares the child-view generic
+    /// is refused at the clause, with a fix-it that removes it. the member and
+    /// extension roles both refuse, so there is no follow-on conformance error
+    /// beside the diagnostic — and nothing is emitted to redeclare `content`.
+    @Test("a leftover generic parameter is diagnosed, with the fix-it that removes it")
+    func leftoverGenericParameterDiagnosed() {
+        assertStyledExpansion(
             """
-            @StyledElement(.div)
-            struct NoGenerics {
+            @StyledElement(.div, class: .detailSub)
+            struct DetailSub<Content: View> {
+            }
+            """,
+            expanded: """
+            struct DetailSub<Content: View> {
+            }
+            """,
+            diagnostics: [
+                DiagnosticSpec(
+                    message: "@StyledElement no longer takes a child-view generic: `content` is stored as `ViewNode`, so remove the generic parameter clause",
+                    line: 2,
+                    column: 17,
+                    fixIts: [FixItSpec(message: "remove the generic parameter clause and any `where` clause")]
+                )
+            ],
+            applyFixIts: ["remove the generic parameter clause and any `where` clause"],
+            fixedSource: """
+            @StyledElement(.div, class: .detailSub)
+            struct DetailSub {
             }
             """
         )
-        #expect(
-            messages.contains(
-                "@StyledElement needs exactly one generic `: View` parameter for the element's children, e.g. `struct SetRow<Content: View>`"
-            ),
-            "got \(messages)"
+    }
+
+    /// the same fix-it drops a `where` clause on the host: after A6 nothing in
+    /// the emitted members names a generic, so the clause is dead too.
+    @Test("the fix-it removes the host's `where` clause with the generic clause")
+    func leftoverGenericAndWhereClauseFixed() {
+        assertStyledExpansion(
+            """
+            @StyledElement(.div)
+            struct Box<T> where T: Comparable {
+                let value: Int
+            }
+            """,
+            expanded: """
+            struct Box<T> where T: Comparable {
+                let value: Int
+            }
+            """,
+            diagnostics: [
+                DiagnosticSpec(
+                    message: "@StyledElement no longer takes a child-view generic: `content` is stored as `ViewNode`, so remove the generic parameter clause",
+                    line: 2,
+                    column: 11,
+                    fixIts: [FixItSpec(message: "remove the generic parameter clause and any `where` clause")]
+                )
+            ],
+            applyFixIts: ["remove the generic parameter clause and any `where` clause"],
+            fixedSource: """
+            @StyledElement(.div)
+            struct Box {
+                let value: Int
+            }
+            """
         )
     }
 
@@ -464,7 +508,7 @@ struct StyledElementMacroDiagnosticTests {
         let messages = emittedDiagnostics(
             """
             @StyledElement()
-            struct NoTag<Content: View> {
+            struct NoTag {
             }
             """
         )
@@ -482,7 +526,7 @@ struct StyledElementMacroDiagnosticTests {
         let messages = emittedDiagnostics(
             """
             @StyledElement(.img, class: .probe)
-            struct Probe<Content: View> {
+            struct Probe {
             }
             """
         )
@@ -505,7 +549,7 @@ struct StyledElementMacroDiagnosticTests {
         let messages = emittedDiagnostics(
             """
             @StyledElement(Tag("img"), class: .probe)
-            struct Probe<Content: View> {
+            struct Probe {
             }
             """
         )
@@ -526,7 +570,7 @@ struct PartMacroDiagnosticTests {
         // and no parent chain here, which is the "cannot be read" case the
         // macro skips rather than guesses.
         let source = """
-            struct NotAHost<Content: View> {
+            struct NotAHost {
                 @Part(.h1, class: .detailTitle) var title: String = ""
             }
             """
@@ -552,7 +596,7 @@ struct PartMacroDiagnosticTests {
     func partInsideAHostIsAccepted() throws {
         let source = """
             @StyledElement(.div)
-            struct Card<Content: View> {
+            struct Card {
                 @Part(.h1) var title: String = ""
             }
             """
@@ -575,7 +619,7 @@ struct PartMacroDiagnosticTests {
         let messages = emittedDiagnostics(
             """
             @StyledElement(.div)
-            struct Card<Content: View> {
+            struct Card {
                 @Part(.h1) let title: String
             }
             """
@@ -591,7 +635,7 @@ struct PartMacroDiagnosticTests {
         let messages = emittedDiagnostics(
             """
             @StyledElement(.div)
-            struct Card<Content: View> {
+            struct Card {
                 @Part(.h1) var title: String { "constant" }
             }
             """
@@ -607,7 +651,7 @@ struct PartMacroDiagnosticTests {
         let messages = emittedDiagnostics(
             """
             @StyledElement(.div)
-            struct Card<Content: View> {
+            struct Card {
                 @Part(.h1) var level: Int = 1
             }
             """
@@ -623,7 +667,7 @@ struct PartMacroDiagnosticTests {
         let messages = emittedDiagnostics(
             """
             @StyledElement(.div)
-            struct Card<Content: View> {
+            struct Card {
                 @Part(.h1) func title() -> String { "constant" }
             }
             """
@@ -639,7 +683,7 @@ struct PartMacroDiagnosticTests {
         let messages = emittedDiagnostics(
             """
             @StyledElement(.div)
-            struct Card<Content: View> {
+            struct Card {
                 @Part(.img) var icon: String = ""
             }
             """

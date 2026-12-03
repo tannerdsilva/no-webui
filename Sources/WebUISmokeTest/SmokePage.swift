@@ -245,19 +245,35 @@ let smokePageStyle: String = """
 	</style>
 """
 
-// MARK: - Typed capability islands (W3.6)
+// MARK: - Capability islands
+//
+// the conformers below are the *fixtures themselves*, not smoke-local copies:
+// `IslandView` mounts `WidthProbeIsland`/`ChartSpecIsland`/`CounterIsland` from
+// the modules their artifacts are built from, so the server-rendered fallback
+// and the wasm mount are one `body` by construction. `SmokeValidateIsland`
+// stays local because the validate artifact's region is the rules envelope,
+// which the generic string mount does not carry.
 
-/// the typed surface behind `island-typed`: declares the `validate`
-/// capability (the existing artifact), so `WebUIDocument` grants it from the
-/// declaration alone and the raw region above shares the same single fetch.
-/// its `{"input":…}` mount envelope carries no validation rules, so the
-/// mounted chip is the vacuous `valid` — the rule-bearing envelope stays with
-/// the hand-rolled region. the server-rendered fallback below is byte-identical
-/// to what the artifact composes for that envelope (same swift, both sides).
+/// the typed surface behind `island-typed`: a `validate` region mounted through
+/// `IslandView` so `WebUIDocument` grants the capability from the declaration
+/// alone and the raw region above shares the same single fetch.
+///
+/// its `{"input":…}` mount envelope carries no validation rules, so the mounted
+/// chip is the vacuous `valid` — the rule-bearing envelope stays with the
+/// hand-rolled region.
 enum SmokeValidateIsland: Island {
 	static let name = "validate"
-	static func render(_ input: String) -> String {
-		"<div class=\"island island--validate island--ok\" role=\"status\"><span class=\"island__dot\"></span><span class=\"island__msg\">valid</span></div>"
+	static func body(_ input: String, width: Int?) -> ViewNode {
+		Element(
+			.div,
+			[
+				.class(ClassName("island island--validate island--ok")),
+				.role(.status),
+			]
+		) {
+			Span(class: "island__dot") {}
+			Span(class: "island__msg") { Text("valid") }
+		}.viewNode
 	}
 }
 
@@ -267,35 +283,8 @@ enum SmokeValidateIsland: Island {
 /// island would have shipped.
 enum SmokeGreetIsland: Island {
 	static let name = "typed-greet"
-	static func render(_ input: String) -> String {
-		"<span class=\"island__msg\">hello, \(htmlEscape(input))</span>"
-	}
-}
-
-/// the resizable capability: the same `WidthProbeIsland` logic its wasm
-/// product ships, so the server fallback (width nil) and the mounted region
-/// agree by construction.
-enum SmokeWidthProbeIsland: ResizableIsland {
-	static let name = "width-probe"
-	static func render(_ input: String) -> String {
-		WidthProbeIsland.render(input, width: nil)
-	}
-	static func render(_ input: String, width: Int?) -> String {
-		WidthProbeIsland.render(input, width: width)
-	}
-}
-
-/// arc b's typed capability: a `ChartSpec` crosses the wasm boundary as a
-/// versioned binary frame — base64 inside the same `data-webui-args`
-/// attribute — so the module decodes typed values instead of parsing json,
-/// and re-renders at the measured container width like any resizable region.
-enum SmokeChartProbeIsland: TypedResizableIsland {
-	static let name = "chart-probe"
-	static func render(_ input: ChartSpec) -> String {
-		ChartSpecIsland.render(input, width: nil)
-	}
-	static func render(_ input: ChartSpec, width: Int?) -> String {
-		ChartSpecIsland.render(input, width: width)
+	static func body(_ input: String, width: Int?) -> ViewNode {
+		Span(class: "island__msg") { Text("hello, \(input)") }.viewNode
 	}
 }
 
@@ -321,12 +310,12 @@ func renderSmokePage(state: SmokeState, router: EventRouter, renderToken: String
 					Raw(counterValueHTML(state.count))
 					Div(class: "smoke__actions") {
 						WebUIButton("−", variant: .secondary, size: .md, id: "btn-dec")
-							.onClick { _ in
+							.onFragments(.click) { _ in
 								state.count -= 1
 								return [FragmentUpdate(id: "counter-value", html: counterValueHTML(state.count))]
 							}
 						WebUIButton("+", variant: .primary, size: .md, id: "btn-inc")
-							.onClick { _ in
+							.onFragments(.click) { _ in
 								state.count += 1
 								return [FragmentUpdate(id: "counter-value", html: counterValueHTML(state.count))]
 							}
@@ -346,12 +335,12 @@ func renderSmokePage(state: SmokeState, router: EventRouter, renderToken: String
 					Raw(progressValueHTML(state.progress))
 					Div(class: "smoke__actions") {
 						WebUIButton("−10%", variant: .secondary, size: .sm, id: "btn-pdec")
-							.onClick { _ in
+							.onFragments(.click) { _ in
 								state.progress = max(0, state.progress - 0.1)
 								return [FragmentUpdate(id: "progress-value", html: progressValueHTML(state.progress))]
 							}
 						WebUIButton("+10%", variant: .primary, size: .sm, id: "btn-pinc")
-							.onClick { _ in
+							.onFragments(.click) { _ in
 								state.progress = min(1, state.progress + 0.1)
 								return [FragmentUpdate(id: "progress-value", html: progressValueHTML(state.progress))]
 							}
@@ -361,7 +350,7 @@ func renderSmokePage(state: SmokeState, router: EventRouter, renderToken: String
 				WebUICard(variant: .flat) {
 					Heading("Echo (input → server → DOM)", level: .h3)
 					WebUIInput(placeholder: "Type something…", id: "echo-input", label: "Input", helpText: "Round-trips over the WebSocket.")
-						.onInput { event in
+						.onFragments(.input) { event in
 							state.echo = event.value ?? ""
 							return [FragmentUpdate(id: "echo-out", html: echoOutHTML(state.echo))]
 						}
@@ -484,35 +473,44 @@ func renderSmokePage(state: SmokeState, router: EventRouter, renderToken: String
 				// so the mounted chip is the vacuous `valid`, while the
 				// rule-bearing envelope stays with the raw region.
 				Div(id: "island-typed") {
-					IslandRegion<SmokeValidateIsland>("a")
+					IslandView(SmokeValidateIsland.self, input: "a")
 				}
 				// `typed-greet` has no artifact: the engine attempts the lazy
 				// fetch once, fails, and the region keeps its server-rendered
 				// fallback — the same swift a wasm build would have shipped.
 				Div(id: "island-greet") {
-					IslandRegion<SmokeGreetIsland>("world")
+					IslandView(SmokeGreetIsland.self, input: "world")
 				}
 				// the resizable region: `data-webui-island-resize` makes the
 				// engine re-render it at the measured container width on
 				// mount and on every resize. the wrapper carries the id the
-				// patch-harness control below replaces.
+				// patch-harness control below replaces. the mounted type is
+				// the fixture the `width-probe` artifact is built from.
 				Div(id: "island-width") {
-					ResizableIslandRegion<SmokeWidthProbeIsland>("width probe")
+					IslandView(WidthProbeIsland.self, input: "width probe")
 				}
-				// the typed region: the args attribute carries a base64 rawdog
+				// the typed region: the args attribute carries a base64
 				// frame instead of json, which the engine passes through
 				// untouched — the resize loop re-invokes it exactly like any
 				// other resizable region. `data-chart-width` is the browser
 				// gate's witness that the marker followed the measurement.
 				Div(id: "island-chart") {
-					TypedResizableIslandRegion<SmokeChartProbeIsland>(
-						ChartSpec(title: "quarterly", values: [3, 7, 2, 9, 5])
+					IslandView(
+						ChartSpecIsland.self,
+						input: ChartSpec(title: "quarterly", values: [3, 7, 2, 9, 5])
 					)
+				}
+				// the interactive region (W7): its control carries
+				// `data-island-action` and nothing else, so a click reduces
+				// the count inside the artifact and patches the region with
+				// no websocket frame. the browser gate asserts exactly that.
+				Div(id: "island-counter") {
+					IslandView(CounterIsland.self, input: "0")
 				}
 				Div(class: "smoke__actions") {
 					WebUIButton("Re-render island", variant: .secondary, size: .sm, id: "btn-island-rerender")
-						.onClick { _ in
-							let region = ResizableIslandRegion<SmokeWidthProbeIsland>("width probe").markup.html
+						.onFragments(.click) { _ in
+							let region = IslandView(WidthProbeIsland.self, input: "width probe").markup.html
 							return [FragmentUpdate(id: "island-width", html: "<div id=\"island-width\">" + region + "</div>")]
 						}
 				}
@@ -538,7 +536,7 @@ func renderSmokePage(state: SmokeState, router: EventRouter, renderToken: String
 							Input(type: .submit, value: "Upload")
 						}
 					}
-					.onSubmit { _ in [] }
+					.onFragments(.submit) { _ in [] }
 				}
 			}
 		}
@@ -552,7 +550,11 @@ func renderSmokePage(state: SmokeState, router: EventRouter, renderToken: String
 				// frame, and the server routes it only into the render that
 				// minted it.
 				renderToken: renderToken,
-				capabilities: ["validate", "never-built", "offline"]
+				capabilities: ["validate", "never-built", "offline"],
+				// the generated island table, as a consumer's host would
+				// publish it: the engine fetches `/__assets/webui-<name>.<sha8>.wasm`
+				// (immutable) instead of revalidating the alias on every boot.
+				islandURLs: WebUIIslandAssets.urls
 			)),
 			dir: smokeDir,
 		).markup.html

@@ -10,8 +10,8 @@
 | `View` | `func render() -> String` | **deprecated extension default**: `markup.html`. existing call sites keep compiling and rendering identically — the deprecation is the migration signal. it is not a way to *conform*: a type that implements only `render() -> String` does not satisfy the protocol |
 | `BufferRendering` | `var markup: UnsafeMarkup` | the materializer: renders this value's bytes into an `UnsafeMarkup` the framework vouches for. `View` refines `BufferRendering`, and so do `HTMLDocument`, `WebUIDocument` and `CSSStylesheet` — a document is not a `View`, but it sings the same door |
 | `ViewModifier` | `func decorate<C: View>(_ content: C, into buffer: inout HTMLBuffer)` | the **sole requirement**: apply the modifier by writing into the render buffer — `buffer.mark`, contribute an attribute or register a handler, render the content, `settlePendingAttributes(from:)`. one implementation per modifier, and both doors are that behaviour |
-| `ViewModifier` | `func apply(to html: String) -> String` | **derived extension, not a requirement**: decorates already-finished html through the buffered door, so it agrees byte for byte with `injectAttributes(into:_:)` — the oracle `ModifierDecorateTests` checks it against. `ModifierContractPinTests` pins that only `AnyViewModifier` and `IconSizeModifier` pay a round-trip, and that `apply` is declared in exactly one place |
-| `ModifiedView<Content: View, M: ViewModifier>` | `View` | type-preserving wrapper returned by every modifier |
+| `ViewModifier` | `func apply(to html: String) -> String` | **derived extension, not a requirement**: decorates already-finished html through the buffered door, so it agrees byte for byte with `injectAttributes(into:_:)` — the oracle `ModifierDecorateTests` checks it against. `ModifierContractPinTests` pins that only `IconSizeModifier` re-renders its content into a scratch buffer, and that `apply` is declared in exactly one place |
+| `View` | `var viewNode: ViewNode` | **extension default, not a requirement**: the flat bridge. an `ArenaBackedView` hands over the node it built; every other view is wrapped once in a `rawRender` node, so a custom view that implements only `render(into:)` keeps working unchanged. `ElementBuilder` takes this door for every expression |
 | `EmptyView` | `View` | renders nothing |
 
 `HTMLBuffer` is the **low-level** render buffer: a `public` type with **13
@@ -29,19 +29,75 @@ protocol — there is no default for the requirement (a kept `render()` would be
 silently bypassed through `any View`). see `Documentation/MIGRATION_2_0.md`
 (wave 2) for the flip and the shim.
 
-### ViewBuilder / ElementBuilder
+### ElementBuilder
 
-two result builders, chosen by the parameter's attribute — a call site never
-names one.
+`@ElementBuilder` is the framework's one result builder, and its product is one
+`ViewNode` — no matter how many children, branches or iterations the block
+holds. the attribute lives on the parameter, so a call site never names it.
 
-- `@ViewBuilder` — the block becomes `[any View]`. used by the design-system
-  components, which count and enumerate their children to decide markup.
-- `@ElementBuilder` — the block becomes concrete views (`TupleView`,
-  `OptionalView`, `EitherView`, `RepeatedView`, `ErasedViews`). used by
-  `ForEach` and every container primitive, which only forward their children.
+```swift
+@resultBuilder
+public enum ElementBuilder {
+    public static func buildBlock(_ parts: ViewNode...) -> ViewNode
+    public static func buildExpression<V: View>(_ view: V) -> ViewNode
+    public static func buildExpression(_ node: ViewNode) -> ViewNode
+    public static func buildExpression(_ nodes: [ViewNode]) -> ViewNode
+    public static func buildExpression<V: View>(_ views: [V]) -> ViewNode
+    public static func buildExpression(_ views: [any View]) -> ViewNode
+    public static func buildOptional(_ node: ViewNode?) -> ViewNode
+    public static func buildEither(first: ViewNode) -> ViewNode
+    public static func buildEither(second: ViewNode) -> ViewNode
+    public static func buildLimitedAvailability(_ node: ViewNode) -> ViewNode
+    public static func buildArray(_ parts: [ViewNode]) -> ViewNode
+}
+```
 
-same call-site syntax either way; the difference is one array versus a typed
-tuple. `Documentation/DESIGN_NOTES.md` records the measurement behind the split.
+a block is a group of nodes; `if` without `else` is `node ?? .empty`; a `for`
+loop is one group, one part per iteration. `[any View]` is still a legal
+expression, so a caller who holds a runtime-heterogeneous list passes it as
+itself — erasure is the caller's choice, made by holding the array, not a
+builder product. `ViewBuilder` (the `[any View]` twin) is gone.
+
+### ViewNode and the flat arena
+
+```swift
+public protocol ArenaBackedView: View {
+    var viewNode: ViewNode { get }     // this view's whole subtree, flat
+}
+
+public struct ViewNode: ArenaBackedView, Identified {
+    public static let empty: ViewNode
+    public var isEmpty: Bool
+    public var stableID: String?
+    public var viewNode: ViewNode     // itself
+
+    public static func payload(_ value: some Sendable) -> ViewNode
+    public static func tree<T>(root: T,
+                               children: (T) -> [T],
+                               wrap: (T, [ViewNode]) -> ViewNode) -> ViewNode
+    public func payloads<T: Sendable>(_ type: T.Type) -> [T]
+    public func render(into buffer: inout HTMLBuffer)
+}
+```
+
+a `ViewNode` is **24 B in two stored properties**: a reference to a chunk of
+arena nodes, and the `stableID` an `Identified` view asked to keep. copying one
+shares its chunk; every settling door (`adding`) rewrites the chunk it touches
+into a new one, so a derived node never changes the bytes an earlier node
+renders.
+
+`ViewNode.tree` builds a recursive domain value without recursing: `children` is
+asked once per value when its frame is pushed, `wrap` once per value after its
+children finished, receiving them in `children` order. the walk keeps one frame
+per open level on the heap, so a 50,000-deep domain builds wherever a
+50,000-deep render does. `payload(_:)` carries a value that renders no bytes
+(a chart's marks) in render order; `payloads(_:)` walks a subtree for it.
+
+the arena's structural promises — 24 B nodes, 200,000-deep build/render/teardown
+on a 512 KB `Task.detached`, 100 chained modifiers at depth one — are measured
+by `Tests/WebUITests/ArenaDepthTests.swift`, not asserted here. see
+`Documentation/ARCHITECTURE.md` → **the flat render arena** for the mechanism,
+and `Documentation/MIGRATION_5_0.md` for the consumer-side migration.
 
 ### Primitives
 
@@ -49,16 +105,16 @@ tuple. `Documentation/DESIGN_NOTES.md` records the measurement behind the split.
 |---|---|---|
 | `Text(_ content: String)` | escaped | plain text, html-escaped |
 | `Raw(_ content: String)` | unescaped | escape hatch — content goes through verbatim |
-| `Element<Content>` / `VoidElement` | `_ tag: Tag, class:id:content:` or `_ tag: Tag, _ attributes: [ElementAttribute]` | the typed element layer — see **Element authoring** below; `VoidElement` is the nine void tags, no closing tag, no children |
-| `Div` / `Span` | `id:class:content:` | generic containers |
+| `Element` / `VoidElement` | `_ tag: Tag, class:id:content:` or `_ tag: Tag, _ attributes: [ElementAttribute]` | the typed element layer — see **Element authoring** below; `VoidElement` is the nine void tags, no closing tag, no children |
+| `Div` / `Span` | `id:class:content:` | content containers, `@ElementBuilder` → `ViewNode` |
 | `Button(_ label:, id:class:type:disabled:name:)` | escaped label | `ButtonType` = `.submit/.button/.reset` |
 | `Input(id:name:placeholder:type:value:disabled:required:attributes:)` | escaped | `InputType` — 22 html input types |
 | `Image(src:alt:class:loading:decoding:)` | sanitized src | `ImageLoading`/`ImageDecoding` enums |
 | `Link(_ text:, href:class:target:rel:)` | sanitized href | `LinkTarget` enum, `LinkRel` option set |
 | `Heading(_ text:, level:class:)` | escaped | `HeadingLevel` = `.h1`…`.h6` |
 | `Paragraph`, `Label`, `TextArea`, `Select`, `Table`, `Form` | escaped | `SelectOption.value/label` |
-| `ForEach<Data: RandomAccessCollection, Content: View>` | — | renders each element; one concrete view per element (typed `@ElementBuilder`), no wrapper |
-| `Group` | — | renders children without a wrapper |
+| `ForEach` | `_ data: S, @ElementBuilder content: (S.Element) -> ViewNode` | renders each element of any `Sequence` (`Array`, `Range`, `Dictionary`, `ArraySlice`, `enumerated()`), one flat node per element with no wrapper; the body is non-escaping. non-generic, so the loop is actor-safe |
+| `Group` | — | renders children without a wrapper; its node *is* its content's node, so nesting costs no depth |
 | `WebUIIcon(_ name:, size:, title:)` | escaped title | inline svg from the generated `IconName` catalog; `currentColor` |
 | `WebUIIconCustom(name:body:size:title:)` | sanitized body | caller-supplied svg geometry (see the WebUIIcon section) |
 
@@ -112,7 +168,7 @@ stays on the icon/trusted path.
 
 #### `ElementAttribute` — the typed attribute bag
 
-37 cases, closed except for one audited door:
+38 cases, closed except for two audited doors:
 
 | group | cases |
 |---|---|
@@ -123,7 +179,8 @@ stays on the icon/trusted path.
 | aria and language | `.role(AriaRole)`, `.aria([Aria])`, `.lang(String)`, `.dir(Directionality)` |
 | presence | `.flag(PresenceAttribute)` — emitted bare, no `=` |
 | data and wiring | `.data(name: String, value: String)`, `.wire(Wire)` |
-| audited door | `.custom(name: String, value: String)` |
+| behaviors | `.behavior(name: String, value: String)` — the behavior vocabulary's entry; build it through `.behavior(_:)` / `.attribute(_:)`, never by hand |
+| audited doors | `.custom(name: String, value: String)` |
 
 the rules the cases share:
 
@@ -137,30 +194,53 @@ the rules the cases share:
   `data-component-id` + `data-event`.
 - `.data(name:value:)` composes its own `data-` prefix, so a data payload does
   not need `.custom`.
+- `.behavior(name:value:)` is how a `Behavior` reaches markup: `name` is the
+  behavior's `AttributeRepresentable.name` constant and `value` its `value`. an
+  empty value is the bare form (`data-dismiss`, never `data-dismiss=""`), a
+  non-empty one is quoted and escaped once by `parsed()`. the case is public —
+  the second caller-supplied key after `.custom` — so it gets the same name
+  grammar and the same key escaping.
 - `.custom(name:value:)` is the one door outside the vocabulary. its name must
   match `[a-zA-Z_:][-a-zA-Z0-9_:.]*` (an invalid name traps) and is escaped
   too; the value escapes at the same door. use it only for an attribute the
   vocabulary does not name — its call sites are counted as the audited census.
 
+two factories build the behavior cases:
+
+| factory | takes | why two |
+|---|---|---|
+| `.behavior(_ behavior: some Behavior)` | a `Behavior` | the common door: `.behavior(DismissStack())`, `.behavior(FocusReturn(id: "btn"))` |
+| `.attribute(_ attribute: some AttributeRepresentable)` | any `AttributeRepresentable` | a value that is not a behavior — `UploadDestination`, `UploadNameTemplate` — but still owns one attribute name |
+
+`AttributeRepresentable.attributeText` and `Behavior.attributeText` (the
+leading-space string form these factories replace) are **deprecated in 5.0.0
+and removed in 6.0.0**. both bodies are now the package-internal
+`serializedAttribute`, which is the same computation, so moving a caller onto
+`.behavior(_:)` / `.attribute(_:)` / a flat modifier below is byte-identical.
+
 #### `Element` and `VoidElement`
 
 ```swift
-public struct Element<Content: View>: View {
+public struct Element: ArenaBackedView {
     public let tag: Tag
     public let attributes: [ElementAttribute]
-    public let content: Content
+    public let control: ControlBinding?
+    public let content: ViewNode
 
     public init(_ tag: Tag, class: ClassName? = nil, id: String? = nil,
-                @ElementBuilder content: () -> Content)
-    public init(_ tag: Tag, _ attributes: [ElementAttribute],
-                @ElementBuilder content: () -> Content)
+                control: ControlBinding? = nil,
+                @ElementBuilder content: () -> ViewNode)
+    public init(_ tag: Tag, _ attributes: [ElementAttribute] = [],
+                control: ControlBinding? = nil,
+                @ElementBuilder content: () -> ViewNode = { .empty })
 }
 
 public struct VoidElement: View {
     public let tag: Tag
     public let attributes: [ElementAttribute]
+    public let control: ControlBinding?
 
-    public init(_ tag: Tag, _ attributes: [ElementAttribute] = [])
+    public init(_ tag: Tag, _ attributes: [ElementAttribute] = [], control: ControlBinding? = nil)
 }
 ```
 
@@ -170,6 +250,14 @@ public struct VoidElement: View {
   order — `id` first, then `class` — so every existing call site keeps its
   bytes. the parameter list reads `class:` then `id:`; the bag is `id` then
   `class`.
+- `control:` binds one interaction to the element. it is recorded on the arena
+  node, not wired at construction: the render walk resolves it against the pass
+  in force — an unnamed binding mints an id and registers its handler inside a
+  `RenderContext`, a binding with an explicit id registers under it and emits
+  its pair on **every** render (inside a pass or not) — and folds
+  `data-component-id`/`data-event` into the same open tag through the one
+  serializer. outside a pass an unnamed binding contributes no attributes and
+  logs one warning rather than minting an id the router does not know.
 - the bag door emits in the caller's order.
 - attribute order: the base bag order, then modifier contributions appended.
   `class`/`style` merge into their first occurrence; a duplicate
@@ -179,8 +267,8 @@ public struct VoidElement: View {
 - every value is escaped at `parsed()`; `serializeAttr` re-emits it verbatim
   with one leading space. one serializer serves the typed bag, the primitives
   and the buffer's modifier contributions.
-- children take `@ElementBuilder`, so a `for` loop's `[any View]` sits beside
-  typed siblings (`ErasedViews`).
+- children take `@ElementBuilder`, so every child — including a `for` loop's
+  group and a caller's `[any View]` — becomes one node in the element's chunk.
 
 ```swift
 // a table cell with a span
@@ -248,7 +336,32 @@ real `POST` — bodies, uploads, redirect-after-post — lands in **W3**
 
 `csrfToken:` emits a hidden `_csrf` input; see **CSRF Protection** below.
 
+### Headless primitives
+
+the semantic primitives (`Sources/WebUICore/Headless/`, plus `Details` in
+`Primitives.swift`) carry behaviour and aria, never appearance. every one of them
+renders **zero classes** by default: the unclassed shape is a working control,
+and a design system layers on top by passing its own `ClassName`s (or by
+wrapping the primitive). all of them are non-generic `ArenaBackedView`s whose
+`content` is `@ElementBuilder () -> ViewNode`, so they compose in a `ViewNode`
+tree with no generic argument.
+
+- **`Details`** — `Details(open: Bool = false, preserveOpen: Bool = false, attributes: [ElementAttribute] = [], summaryAttributes: [ElementAttribute] = [], summary: @ElementBuilder () -> ViewNode, content: @ElementBuilder () -> ViewNode)`. a native `<details>`/`<summary>`; `attributes` is the caller-ordered root bag (class, id, …) and `summaryAttributes` the summary's. `preserveOpen: true` emits `data-preserve-open`, the marker the engine uses to restore the reader's open state across a patch (meaningful only with an id).
+- **`Dialog`** — `Dialog(id: String = "modal-overlay", titleID: String, overlayClass: ClassName? = nil, cardClass: ClassName? = nil, initialFocusID: String? = nil, content: …)`. an overlay `div` holding a card that carries `role="dialog"`, `aria-modal="true"` and `aria-labelledby="<titleID>"`; `initialFocusID` adds `data-focus-into`, the engine's focus marker. the caller renders its own title (with that id) inside `content`.
+- **`Popover`** — `Popover(id: String? = nil, class: ClassName? = nil, openSerial: Int?, focusReturn: String? = nil, content: …)`. a dismissible layer root. `openSerial` is `nil` when closed and a serial when open, emitted as `data-open="<serial>"`; a changed serial re-fires the engine's open pass. `focusReturn` adds `data-focus-return`. only an **open** root carries `data-dismiss` — a closed layer is not a dismiss surface and must not answer an ancestor's dismiss.
+- **`Menu`** — `Menu(id: String? = nil, class: ClassName? = nil, openSerial: Int? = nil, roving: Bool = true, content: …)`. the container a menu's items live in: `role="menu"` and — unless `roving: false` — `data-roving`, which leaves one tab stop for the whole group. it emits `data-open="<serial>"` when a serial is passed, and `data-dismiss` only while open.
+- **`Switch`** — `Switch(id: String? = nil, isOn: Bool, value: String? = nil, ariaLabel: String? = nil, disabled: Bool = false, labelClass: ClassName? = nil, trackClass: ClassName? = nil, knobClass: ClassName? = nil, onChange: (@Sendable (Bool) async throws -> Void)? = nil)`. a `<label>` wrapping `<input type="checkbox">` plus a track/knob pair. the input always carries `data-no-restore` (a patch must not put the reader's pre-patch state back over the state the round trip just delivered), and `onChange` receives the event's `checked` as a `Bool`, never the control's `value` string.
+- **`DrawerToggleButton`** — `DrawerToggleButton(_ label: String, id: String? = nil, target: String, ariaLabel: String, expanded: Bool = false, class: ClassName? = nil)`. the control that opens a drawer: `type="button"`, `data-drawer-toggle="<target>"`, `aria-expanded`, `aria-label`. `aria-expanded="false"` is spelled, never omitted.
+- **`DrawerScrim`** — `DrawerScrim(id: String? = nil, target: String, class: ClassName? = nil)`. the backdrop that closes the same drawer: the same `data-drawer-toggle="<target>"` plus `aria-hidden="true"`, so a close returns focus to the control that opened it.
+- **`UploadZone`** — `UploadZone(id: String? = nil, class: ClassName? = nil, destination: UploadDestination, route: String, nameTemplate: UploadNameTemplate? = nil, onComplete: (@Sendable (UploadedFile) async throws -> Void)? = nil, content: …)`. a `role="button"` `div` with `tabindex="0"` and the hidden `input[type=file]` the engine's picker looks up. it owns `data-upload-into="<destination>"`, `data-upload-to="<route>"` and, when a template is passed, `data-upload-name-template`. `onComplete` fires on the engine's `upload-complete`.
+- **`UploadedFile`** — `UploadedFile(name: String, path: String, bytes: Int)`. the receipt an `UploadZone` reports: the file's name, the landed path the route composed, and the route's own byte count.
+
+`WebUIDisclosure` (design system) is the worked example of layering: it renders
+through `Details` with its class vocabulary and no behaviour of its own.
+
 ### Layouts
+
+all eleven layouts are non-generic: `content` is `@ElementBuilder () -> ViewNode`.
 
 | Type | Initializer | Output |
 |---|---|---|
@@ -270,6 +383,17 @@ real `POST` — bodies, uploads, redirect-after-post — lands in **W3**
 
 ### Modifiers
 
+every method here is an extension on `View` and returns **`ViewNode`** — a chain
+is a value, not a wrapper type. 42 pure-attribute doors settle their
+contribution onto the node's first element with `ViewNode.adding`, so a
+`padding` and a `font` and a `class` on one element stay one element at depth
+one; the render-time doors — event, control, optimistic and icon-size — keep
+their `ViewModifier` and cost one `.rawRender` node each. `ControlBinding` is
+the value a render-time door carries (component id or `nil`, event, handler).
+a behaviour is no longer a render-time door: `.behavior(_:)` and the flat
+behaviour modifiers below append a typed `ElementAttribute` at depth one, the
+same way a `padding` does.
+
 | Method | Effect |
 |---|---|
 | `.font(size:weight:)` | `style="font-size:Npx;font-weight:W"` — `weight` accepts `FontWeight` or `String` |
@@ -280,11 +404,30 @@ real `POST` — bodies, uploads, redirect-after-post — lands in **W3**
 | `.padding(_ value: Int)` | `style="padding:Npx"` |
 | `.padding(_ token: SpaceToken)` | `style="padding:var(--space-N)"` |
 | `.cornerRadius(_ value: Int)` | `style="border-radius:Npx"` |
-| `.width(_ value: String)` | `style="width:..."` |
-| `.height(_ value: String)` | `style="height:..."` |
+| `.width(_ length: CSSLength)` | `style="width:<length>"` — typed: `.px(300)`, `.percent(100)`, `.rem(2)`, `.var(...)`, `.custom("100vh")` |
+| `.height(_ length: CSSLength)` | `style="height:<length>"` |
+| `.width(_ value: String)` | **deprecated** in 5.0.0, removed in 6.0.0 — `style="width:..."`; use the `CSSLength` overload (`.percent(100)`, `.px(300)`, or `.custom("100vh")`) |
+| `.height(_ value: String)` | **deprecated** in 5.0.0, removed in 6.0.0 — `style="height:..."`; same replacement |
+| `.style(_ property: CSSProperty, _ length: CSSLength)` | `style="<property>:<length>"` — one declaration whose value is a typed length |
+| `.margin(_ edge: Edge, _ length: CSSLength)` | `style="margin-<edge>:<length>"` |
+| `.padding(_ edge: Edge, _ length: CSSLength)` | `style="padding-<edge>:<length>"` |
+| `.padding(vertical: CSSLength, horizontal: CSSLength)` | one declaration, `style="padding:<vertical> <horizontal>"` |
 | `.class(_ name: String)` | `class="..."` — **replaces** classes the view already emits (the later value wins in the attribute merge; `.class` on a `VStack`/`WebUICard` drops its `vstack`/`card__body` classes). wrap the view in `Div(class:)` to add one |
+| `.classes(_ names: ClassName?...)` | additive: merges every non-`nil` token into the view's own `class`, no repeats. an all-`nil` list returns the view unchanged — no `class` attribute at all |
+| `.addClass(_ name: ClassName, when condition: Bool = true)` | the singular `.classes`: one token, merged, only when the condition holds |
+| `.disabled(_ condition: Bool = true)` | bare `disabled`; `false` returns the view unchanged. the same bytes as `.flag(.disabled, when:)` |
+| `.hidden(_ condition: Bool = true)` | bare `hidden` — the html presence attribute, not `display:none` (that is `.showIf(_:)`) |
+| `.readonly(_ condition: Bool = true)` | bare `readonly` — renders and submits, takes no edit |
+| `.required(_ condition: Bool = true)` | bare `required` |
+| `.checked(_ condition: Bool = true)` | bare `checked` — a checkbox's or radio's state |
+| `.open(_ condition: Bool = true)` | bare `open` — `<details>`/`<dialog>` |
+| `.ariaHidden(_ hidden: Bool = true)` | `aria-hidden="true"/"false"` — always carries a value, unlike the bare `hidden` |
+| `.ariaExpanded(_ expanded: Bool)` | `aria-expanded="true"/"false"` — a disclosure's state |
+| `.ariaCurrent(_ current: AriaCurrent, when condition: Bool = true)` | `aria-current="page"`/`"step"`/`"location"`/`"date"`/`"time"`/`"true"`, only when the condition holds |
 | `.id(_ id: String)` | `id="..."` |
-| `.attribute(_ key: String, _ value: String)` | emits `key="value"` on the root element (e.g. `data-prevent-enter="false"`) |
+| `.attribute(_ key: String, _ value: String)` | emits `key="value"` on the root element (e.g. `data-prevent-enter="false"`); routes through `.custom`, so the name is checked against `[a-zA-Z_:][-a-zA-Z0-9_:.]*` and an invalid name traps |
+| `.attributes(_ bag: [ElementAttribute])` | appends a whole typed bag in one COW pass (`ViewNode.adding(attributes:)`). an `.id` in the bag becomes `stableID` unless the root already names one — `mergeAttributes` ships the first occurrence, so the root's identity wins and the shadowed entry never moves it. an empty bag is the view itself: no copy, no wrapper |
+| `.behavior(_ behavior: some Behavior)` | the behavior as its one typed attribute (`data-dismiss`, `data-follow="off"`, `data-focus-return="btn"`, …), bare when the value is empty. the same bytes as `[.behavior(…)]` in an `Element`/`VoidElement` bag |
 | `.showIf(_ condition: Bool)` | `display:none` when false |
 | `.onClick(_ handler:)` | `data-component-id="cN" data-event="click"` (auto-allocated id) |
 | `.onClick(id: String, perform: handler)` | `data-component-id="<id>" data-event="click"` — **stable** id you choose; registers under that id so re-rendered fragments keep routing (use for interactive regions like tables) |
@@ -305,10 +448,113 @@ real `POST` — bodies, uploads, redirect-after-post — lands in **W3**
 | `.onOptimisticClick(predict:perform:)` | click + `data-optimistic="{json prediction}"` — client patches before the round-trip, confirms on update, rolls back on timeout |
 | `.onDismiss(_ handler:)` | `Dismissible` views (`WebUIAlert`/`WebUIToast`/`WebUIModal`/`WebUIChip`) — wires the close button as a routed component; handler receives `(ElementRef, EventData)` targeting the component's own root |
 | `.control(id:on:perform:)` | a first-class stable-id control: emits `data-component-id`/`data-event` on **every** render — inside a `RenderContext` or not — and registers the `OutcomeHandler` only when a pass is present. the emission half is what a fragment re-rendered outside a pass needs (`.onClick(id:)` drops its pair there); `on:` defaults to `.click`, and `.control(id:on:fragments:)` takes the 1.x fragment handler |
-| `controlAttributes(id:event:handler:)` | free function for component authors: register a handler under a caller-stable id and emit `data-component-id`/`data-event`. registers when a `RenderContext` is present; re-emits the stable id on context-free fragment re-renders so page-build registrations keep routing |
+| `controlAttributes(id:event:handler:)` / `(…outcome:)` | **deprecated** in 5.0.0, removed in 6.0.0 — free function for component authors: register a handler under a caller-stable id and emit `data-component-id`/`data-event`. replaced by `Element(_:control:)`, `.wire(_:)`, `.control(id:on:perform:)` and the closure modifiers; in-package code uses the byte-identical `wiredControlAttributes(…)` |
 | `.onSort(_:)` / `.onSelectAll(_:)` / `.onSelect(_:)` / `.onToggleExpand(_:)` | `WebUITable` typed handlers — self-wire each sort header / select-all / row-select / expand button as a routed component; receive typed payloads (`column`, `rowID`) + an `ElementRef` to the table root |
 | `.onPageChange(_:)` / `.onRowsPerPageChange(_:)` | `WebUIPagination` typed handlers — prev/next/number buttons and the rows-per-page select are routed components; receive the computed page / parsed size + an `ElementRef` |
 | `.onSelectMark(_:)` | `WebUIChart` typed handler — each painted bar/sector is a routed component; receives the clicked category + an `ElementRef` to the chart root |
+
+the `.onClick(_:)` … `.onMouseOut(_:)` rows above are the 1.x `EventHandler`
+sugars — **deprecated** in 5.0.0 and removed in 6.0.0, together with the rest
+of the family (`.on(_:perform:)`, the pointer/touch/drag/clipboard/wheel/
+scroll/misc/media deck). their replacements are in "the 5.0 control surface"
+immediately below.
+
+#### the 5.0 control surface
+
+`RefreshAction` is the body of a 5.0 interactive control: nothing in, the page
+re-renders out — `public typealias RefreshAction = @Sendable () async throws -> Void`.
+
+| door | handler in | settles on the element |
+|---|---|---|
+| `.onClick(id:perform:)` / `.onClick(id:outcome:)` | `RefreshAction` / `OutcomeHandler` | one `ControlBinding`, `data-event="click"` |
+| `.onChange(id:perform:)` / `.onInput(id:perform:)` | `@Sendable (String) async throws -> Void` | one value-carrying `ControlBinding` — the handler reads the control's current value |
+| `.onSubmit(id:perform:)` | `@Sendable (FormValues) async throws -> Void` | one binding that hands the submitted field set to the handler |
+| `.on(_:id:outcome:)` | `OutcomeHandler` | one binding on any `HTMLEvent` |
+
+`id:` is `String? = nil` on every door: the binding routes under the caller's
+id, else the id the markup already ships (`ViewNode.stableID`), else the render
+pass mints one **at render time**. nothing mints at modifier-build time, so a
+`Div(id: "btn") { … }.onClick { … }` needs no second spelling of `"btn"`.
+
+`Button` has four inits: a builder label with an inline `action:` (a
+`RefreshAction`), a title with an `action:`, a title with no action (the
+pre-5.0 submit spelling), and a builder label with no action. `routing:
+ComponentID?` names the component the action routes under when the markup `id`
+is not the identity the event should address; `nil` settles on `id`, else the
+render pass mints.
+
+the controls carry their own closure slots — one per tag, deliberately, because
+a tag carries one `data-component-id`/`data-event` pair:
+
+| control | closure | receives |
+|---|---|---|
+| `Input(onChange:)` | `@Sendable (String) -> Void` | the current value |
+| `TextArea(onInput:)` | `@Sendable (String) -> Void` | the current value |
+| `Select(onChange:)` | `@Sendable (String) -> Void` | the chosen value |
+| `Form(onSubmit:)` | `@Sendable (FormValues) -> Void` | the submitted field set |
+
+`FormValues` is the decoded urlencoded/multipart field set: `values["name"]`
+(a string, or nil), `.string(_:)`, `.int(_:)`, `.bool(_:)`, `.all(_:)` for a
+repeated key, and `.isEmpty`. `FieldID` is one identity for a field — its `id`,
+its `name`, its stored-value key and its `#selector` — and is
+`ExpressibleByStringLiteral`, so `Input(field: "cat-name")`,
+`TextArea(field:)`, `Select(field:)` and `Label(_:for:)` adopt it one token at
+a time. `FormValues`' `FieldID` doors return non-optional values
+(`values[field]` is `String`, `.bool(_:)` is `Bool`).
+
+`DecodableAction` is an `Action` decodable from a frame's slots alone
+(`init?(parts:)`; slot 0 is the verb by convention). the child emits its
+identity with `.action(_:)` — one `data-action="family~verb~slots"` attribute,
+registering nothing — and the container reads it:
+
+| door | what it does |
+|---|---|
+| `.action(_ action: some DecodableAction)` | emits `data-action="<ActionKey.wireID>"`; the child registers nothing, so the click bubbles |
+| `.onAction(A.self, id:on:outcome:)` | one container binding; decodes the event payload's `actionKey` into `A` and hands it to `@Sendable (A, EventData) async throws -> HandlerOutcome` |
+| `.onAction(A.self, id:on:perform:)` | the same container, for a body answering `.refresh` |
+
+a frame that does not decode — malformed, or another family's — answers with
+`.fragments([])` and never reaches the handler.
+
+**deprecated in 5.0.0, removed in 6.0.0:**
+
+| deprecated | replaced by | notes |
+|---|---|---|
+| the 1.x `EventHandler` sugar family: `.onClick(perform:)`, `.onSubmit(perform:)`, `.onInput(perform:)`, `.onChange(perform:)`, `.onFocus(perform:)`, `.onBlur(perform:)`, the key/mouse/focus spellings, the whole wave-4 deck (pointer, touch, drag, clipboard, wheel/scroll, misc, media) and `.on(_:perform:)` | the doors above: `.onClick(id:perform:)`, `.onChange(id:perform:)`, `.on(_:id:outcome:)`, `.onAction(_:)`, or a `Button(action:)` | `EventHandler` itself is **not** deprecated — consumer handlers and `.onOptimisticClick(predict:perform:)` keep working without a warning. in-package code calls `onFragments(_:_:)` |
+| `controlAttributes(id:event:handler:)` and `controlAttributes(id:event:outcome:)` | `Element(_:control:)` (a `ControlBinding` on the element it belongs to), `.wire(_:)`, `.control(id:on:perform:)`, and the closure modifiers | in-package code calls `wiredControlAttributes(…)`, the byte-identical twin |
+| `@Wired` / `@WireGroup` | render-time handlers: `.onClick(id:perform:)`, `.control(id:on:perform:)`, `.onAction(_:)` | the macros stay compiled (their expansion is pinned); a compiled fixture is annotated, not deleted |
+
+#### behaviour modifiers
+
+one verb per behavior in `Documentation/BEHAVIOUR.md`, each returning `ViewNode`
+with the typed attribute appended at depth one — no wrapper node, no string
+splice, and the same bytes as the explicit `[.behavior(…)]` bag entry. a
+presence behavior takes `Bool = true`; `false` returns the view **unchanged**
+(no marker it did not ask for), and a `nil` id is the same no-op.
+
+| method | emits |
+|---|---|
+| `.dismissible(layer: String = "", focusReturn: String? = nil)` | `data-dismiss`, plus `data-focus-return="<opener>"` when the opener id is non-nil |
+| `.focusReturn(_ id: String?)` | `data-focus-return="<id>"` (`nil` is a no-op; `""` is the bare form — the element itself) |
+| `.focusInto(_ id: String?)` | `data-focus-into="<id>"` (`nil` is a no-op; `""` is the region itself) |
+| `.focusOnAppear(_ active: Bool = true)` | `data-focus-on-appear` |
+| `.clipboard(_ text: String)` | `data-copy="<text>"` — an empty text copies the element's own text |
+| `.drawerToggle(_ targetID: String)` | `data-drawer-toggle="<drawer root id>"` |
+| `.roving(_ active: Bool = true)` | `data-roving` |
+| `.skipTarget(_ id: String)` | `data-skip-to="<id>"` |
+| `.scrollFollow(_ mode: ScrollFollowMode = .bottom)` | `data-follow="bottom"` / `"off"` — `.off` is a real value, not an absence |
+| `.scrollKey(_ key: String)` | `data-scroll-key="<key>"` |
+| `.scrollTo(_ id: String)` | `data-scroll-to="<id>"` — an empty id scrolls the document to the top |
+| `.autogrow(_ active: Bool = true)` | `data-autogrow` |
+| `.draft(id key: String, seed: String = "")` | `data-draft-id="<key>"`, plus `data-draft-value="<seed>"` only when the seed is non-empty |
+| `.submitOnEnter(_ mode: SubmitOnEnterMode = .plain)` | `data-submit-on-enter` (bare = `.legacy`), `="plain"`, `="meta"` |
+| `.clearOnSubmit(_ active: Bool = true)` | `data-clear-on-submit` |
+| `.numberClamp(min: Int, max: Int)` | `data-clamp="<min>,<max>"` |
+| `.noRestore(_ active: Bool = true)` | `data-no-restore` |
+| `.uploadZone(into: UploadDestination, to route: String, nameTemplate: UploadNameTemplate? = nil)` | `data-upload-into="<dir>"`, `data-upload-name-template="<template>"` when given, `data-upload-to="<route>"` — the dropzone's order |
+
+the same set is expressible through the bag when a caller builds one:
+`Element(.div, [.behavior(ScrollFollow(mode: .off)), .behavior(Roving())])`.
 
 ### Event Handling
 
@@ -316,7 +562,11 @@ real `POST` — bodies, uploads, redirect-after-post — lands in **W3**
 |---|---|
 | `EventData` | `{ component: ComponentID, event: String, data: [String: JSONValue] }` — **not** `[String: String]`. read flat fields through `event.string(_:)` / `event.number(_:)`; structured values (search terms, row ids) arrive as `JSONValue` and are read through it. `click` data carries `targetId` and `targetClass` of the clicked element |
 | `EventHandler` | `@Sendable (EventData) async -> [FragmentUpdate]` |
-| `OutcomeHandler` | `@Sendable (EventData) async throws -> HandlerOutcome` — a handler that can answer with a redirect, a client-state write, a reload or a failure, and may throw. a throw becomes `HandlerOutcome.fail(code: "handler", …)`; register a fallback with `register(fallback:for:)` to keep the control usable. register with `register(outcome:for:)` / `controlAttributes(id:event:outcome:)` / `.control(id:on:perform:)`. `HandlerOutcome.refresh` re-renders the dispatch session's page and fans the diff out to its sockets — see "the refresh contract" below |
+| `OutcomeHandler` | `@Sendable (EventData) async throws -> HandlerOutcome` — a handler that can answer with a redirect, a client-state write, a reload or a failure, and may throw. a throw becomes `HandlerOutcome.fail(code: "handler", …)`; register a fallback with `register(fallback:for:)` to keep the control usable. register with `register(outcome:for:)` / `.control(id:on:perform:)`. `HandlerOutcome.refresh` re-renders the dispatch session's page and fans the diff out to its sockets — see "the refresh contract" below |
+| `RefreshAction` | `@Sendable () async throws -> Void` — the 5.0 body of an interactive control: nothing in, the page re-renders out. taken by `.onClick(id:perform:)`, `.onChange(id:perform:)`, `.onInput(id:perform:)`, `.onSubmit(id:perform:)` and `Button(action:)` |
+| `FormValues` | the decoded urlencoded/multipart field set a submit carried: string/`Int`/`Bool` getters, `all(_:)` for a repeated key, and `FieldID` doors whose answers are non-optional (`values[field]` is `String`) |
+| `FieldID` | one identity for a form field — the html `id`, the posted `name`, the stored-value key and `selector` — `ExpressibleByStringLiteral`, so the typed and string spellings read the same |
+| `DecodableAction` | an `Action` decodable from a `data-action` frame's slots alone (`init?(parts:)`). `.action(_:)` emits the child's identity; a container's `.onAction(A.self, id:on:outcome:)` decodes the payload's `actionKey` into it |
 | `EventRouter` | routes events to registered handlers. `maxHandlers: Int` (default 10,000), `handlerCount: Int`. one router per render pass — call `reset()` before rendering a fresh page. `begin(_:preservingRegistrations:)` starts a render pass, resetting the session; `preservingRegistrations: true` keeps the handlers and fallbacks it already holds and restarts only the mint counters — the in-place re-render shape the server's `navigate` answer uses, so handlers a host registered outside a render pass survive it. the default (`false`) is the original reset. note the signature moved from `begin(_:)` to `begin(_:preservingRegistrations:)` (defaulted, so source-compatible) |
 | `RenderContext` | `@TaskLocal` context providing component ID generation, element ID minting, and handler registration |
 | `ComponentID` | hashable/codable string wrapper for component ids |
@@ -324,6 +574,8 @@ real `POST` — bodies, uploads, redirect-after-post — lands in **W3**
 | `ElementRef` | typed handle to a rendered element minted by the framework. `remove()` → empty-html fragment (the runtime removes the element), `replace(with:)` → outerHTML swap, `update(view)` → re-render from a `View`. no caller-supplied ids |
 | `Dismissible` | protocol for views with a dismiss/remove affordance. `.onDismiss { me, _ in }` wires the close button to a routed component and receives the root `ElementRef` |
 | `FragmentUpdate` | `{ id: String, html: String }` — DOM patch instruction. `html: ""` removes the element (pinned contract, see the engine's fragment patcher) |
+| `ClassName` | a class token list. `ClassName("a b")` is the literal door; `ClassName(.a, .when(active, .b))` composes optional slots and drops the skipped ones; `ClassName.when(_:_:)` is the conditional slot itself (a `ClassName` token, or a `CSSClass` vocabulary case) |
+| `CSSLength` | one typed css length: `.zero`, `.auto`, `.px(Int)`, `.pxDouble(Double)`, `.percent(Double)`, `.rem(Double)`, `.em(Double)`, `.var(CSSVariable)`, `.custom(String)`. `cssText` is its one emitter — a new case cannot drift the served bytes |
 | `SpaceToken` | spacing-scale tokens (`.one`…`.twentyFour`) → `var(--space-N)` |
 | `ColorToken` | nexus color tokens (`.primary`, `.text`, `.danger`, …) → `var(--color-...)` |
 | `FontWeight` | `.thin` … `.black`, `.custom(_:)` → numeric `font-weight` |
@@ -370,8 +622,10 @@ string values are hand-escaped into safe json string literals.
 `capabilities` is the grade the engine checks before fetching an island
 artifact (`/__assets/webui-<name>.wasm`): a capability not granted by a page
 is never fetched. it is usually not set by hand — declaring an
-`IslandRegion<I>` makes `WebUIDocument` collect `I.name` out of the body and
-fold it into this list (see `Island`).
+`IslandView<I>` makes `WebUIDocument` collect `I.name` out of the body and
+fold it into this list (see `Island`). `islandURLs` is its companion: a
+`name → content-addressed path` map the engine prefers over the stable alias,
+so a page that publishes it never revalidates a `.wasm`.
 
 `stylesheetURL` and `themeStylesheetURL` are the two sheet slots, emitted in that
 order *before* the inline `<style>`: the base sheet (the design-system component css)
@@ -468,22 +722,35 @@ servers use the capped path) |
 ### Capability Islands
 
 pure-Swift logic that compiles into a small standalone wasm module and is
-fetched lazily by a page that declares the capability.
+fetched lazily by a page that declares the capability. the authoring contract is
+`Documentation/ISLANDS.md`; the two protocols live in `WebUIIslandWire`, which
+`WebUICore` re-exports, so `import WebUI` names all of it.
 
 | Type | Members | Description |
 |---|---|---|
-| `Island` | `static var name: String`, `static func render(_ input: String) -> String` | the capability contract: `name` wires to the grant (`/__assets/webui-<name>.wasm` is fetched only for a granted name), and `render(_:)` is the same Swift on both sides — it compiles into the wasm's `webui_render_region` export and runs server-side for the region's first-render fallback |
-| `IslandRegion<I: Island>` | `init(_ input: @autoclosure () -> String)` | declares the capability and mounts the region; renders the engine's mount point (`data-webui-island="<I.name>"` + a JSON-escaped `data-webui-args` envelope carrying the input under `input`) plus the server-rendered fallback |
+| `Island` | `static var name: String`, `static var resizes: Bool`, `static func body(_ input: Input, width: Int?) -> ViewNode` | the capability contract. `Input: IslandPayloadEncodable & IslandPayloadDecodable` defaults to `String`, and the default rides the engine's `{"input": …}` json envelope. `name` wires to the grant (`/__assets/webui-<name>.wasm` is fetched only for a granted name); `body` is the same Swift on both sides — it compiles into the wasm's `webui_render_region` export and runs server-side for the region's first-render fallback |
+| `InteractiveIsland` | `associatedtype State: Sendable`, `associatedtype Action: DecodableAction`, `func initialState(from:) -> State`, `func reduce(_:action:)`, `func body(_ state: State, width: Int?) -> ViewNode` | a region that holds client-side state per region and steps it locally: `reduce` is the only mutation door, and a click tagged `.islandAction(_:)` reduces and re-paints that one region through the artifact's `webui_dispatch_event` export — no websocket frame, no server round trip |
+| `IslandView<I>` | `init(_ type: I.Type, input: String)` / `init(_ type: I.Type, input: I.Input)`, each with a static and an interactive overload | mounts the region; renders the engine's mount point (`data-webui-island="<I.name>"`, `data-webui-island-resize` when `I.resizes`, and an escaped `data-webui-args` envelope) plus the server-rendered fallback |
 
-declaring an `IslandRegion<I>` is the whole wiring: `WebUIDocument` collects
+declaring an `IslandView<I>` is the whole wiring: `WebUIDocument` collects
 `I.name` out of the rendered body and folds it into the emitted
 `RuntimeConfig.capabilities`, so the engine's existing lazy fetch grants and
 mounts the region with no manual capabilities entry. an absent artifact
 degrades to the fallback markup (`data-webui-island-state="unmapped"`).
 
-build the artifact with
-`swift package --disable-sandbox plugin wasm-island --product TheirIsland` —
-see `Documentation/ARCHITECTURE.md` layer 5.
+| Type | Members | Description |
+|---|---|---|
+| `@IslandPayload` | attached macro on a struct | generates the payload codec from the stored properties (`IslandPayloadEncodable`/`IslandPayloadDecodable` plus the cursor pair), in the fixed big-endian layout `Documentation/ISLANDS.md` §4 documents. supported: `Bool`, the fixed-width integers, `Int`/`UInt`, `Double`, `String`, `[T]`, `T?`, a nested payload, an integer raw-value enum |
+| `IslandWriter` / `IslandReader` | `writeUInt8…writeString`, `readUInt8…readElementCount`, `finish()` | the public bounds-checked big-endian cursors behind that macro. `IslandWriter()` with no destination *measures* the layout without writing |
+| `IslandEnvelope` | `encode(_:)`, `decode(_:)`, `decodeMount(_:)`, `magic`, `version` | the versioned binary frame (`"WUI1"` + version + length + payload), base64-armored inside `{"frame": …}`. all-or-nothing: any header, version, length or payload mismatch is `nil`, and the region keeps its fallback |
+| `IslandCodecError` | `reason`, `offset` | the typed decode failure (`truncated`, `invalidBool`, `invalidPresence`, `invalidUTF8`, `lengthExceedsRemaining`, `valueOutOfRange`, `invalidEnumCase`, `trailingBytes`) |
+
+build every island product with
+`swift package --disable-sandbox plugin wasm-island --all` — it cross-builds each
+`*Island` target, gzips it, audits the graph/symbols/exports and writes
+`.build/wasm-islands/IslandsManifest.json`; the `WebUIEmbedPlugin` build tool then
+generates `WebUIIslandAssets` for every target that depends on `WebUIServer`. see
+`Documentation/ISLANDS.md` §5 and `Documentation/ARCHITECTURE.md` layer 5.
 
 ## WebUIDesignSystem
 
@@ -551,9 +818,9 @@ outranks the layered base sheet, and in turn loses to the app's own css.
 | `WebUIThemeProvider` | protocol with `static var theme: WebUITheme` plus identity (`themeID`/`themeLabel`/`themeSwatch`, all defaulted), so a hand-written conformer compiles for free. |
 | `ThemeCatalog` | `static var all: [any WebUIThemeProvider.Type]` + `static var defaultTheme`, with `entries` / `stylesheet()` / `theme(for:)` rendering the whole set — what a client-side switcher renders from. |
 || `@Theme` | attached macro: turns a struct of `static let` members into a `WebUIThemeProvider`. reserved members `palette`, `dark`, `defaultMode`, `rules`, `customTokens` map to the axes of `WebUITheme`; every other `static let <name> = <value>` is a token override whose member name must be a `DesignToken` case (compile error otherwise). `@Theme(base: Other.self)` layers the declared overrides over another provider, per palette. |
-|| `@Wired` | peer marker (empty expansion) on an `async` handler func returning `[FragmentUpdate]`; the enclosing `@WireGroup` member macro reads the markers and emits one `router.register(...)` per handler, in declaration order, under `wireGroup_<name>(_ router:)`. duplicate id inside a group is a compile error; non-func, non-`async`, or wrong-return are diagnostics. |
-|| `@WireGroup` | member macro generating one `wireGroup_<name>(_ router:)` registrar on the host (struct, class, or extension) from the `@Wired`-annotated func members it sees. group name must match `[a-z][a-z0-9_]*`; an empty group warns. one registration per annotated handler, declaration order. |
-|| `@HTMLComponent` | member macro on a `struct` that replaces the three-initializer + private `Content`-enum ceremony with one attribute declaration: one init per content case, every stored property a shared parameter (order and defaults preserved), computed properties skipped. at most one `.builder` (trailing, `@ViewBuilder`). |
+|| `@Wired` | **deprecated** in 5.0.0, removed in 6.0.0 — peer marker (empty expansion) on an `async` handler func returning `[FragmentUpdate]`; the enclosing `@WireGroup` member macro reads the markers and emits one `router.register(...)` per handler, in declaration order, under `wireGroup_<name>(_ router:)`. duplicate id inside a group is a compile error; non-func, non-`async`, or wrong-return are diagnostics. replaced by the render-time doors (`.onClick(id:perform:)`, `.control(id:on:perform:)`, `.onAction(_:)`). |
+|| `@WireGroup` | **deprecated** in 5.0.0, removed in 6.0.0 — member macro generating one `wireGroup_<name>(_ router:)` registrar on the host (struct, class, or extension) from the `@Wired`-annotated func members it sees. group name must match `[a-z][a-z0-9_]*`; an empty group warns. one registration per annotated handler, declaration order. the macros stay compiled until 6.0.0 (their expansion is pinned). |
+|| `@HTMLComponent` | member macro on a `struct` that replaces the three-initializer + private `Content`-enum ceremony with one attribute declaration: one init per content case, every stored property a shared parameter (order and defaults preserved), computed properties skipped. every `.builder` case is stored as `ViewNode` and takes `@ElementBuilder <case>: () -> ViewNode`; the host declares no child-view generic (a leftover `<Views: View>` is a diagnostic with a fix-it). |
 
 ```swift
 import WebUI
@@ -598,6 +865,25 @@ every `base` resolving) and the emitted scope shape are pinned by the theme
 suites.
 
 ### Components
+
+every component is non-generic: content parameters take `@ElementBuilder` →
+`ViewNode`, so `WebUICard { … }` has one type and `WebUICard<VStack<Text>>` is
+not a spellable type any more. the 17 containers that used to be generic on
+their content (`WebUICard`, `WebUIModal`, `WebUITooltip`, `WebUIToastStack`,
+`WebUICookieConsent`, `WebUIField`, `WebUINavbar`, `WebUISpeedDial`,
+`WebUIButtonGroup`, `WebUIDisclosure`, `WebUICollapse`, `WebUIBottomSheet`,
+`WebUIDrawer`, `WebUIPopover`, `WebUIHoverCard`, `WebUIDropdown`,
+`WebUIPanel`) decide their has-content branches from `!node.isEmpty` at init.
+a per-child or reverse-order component still takes an explicit `[any View]`,
+with `// erased: <reason>` at the parameter (`WebUITable.rows`,
+`WebUIMessageScroller.content`, `WebUICarousel.slides`, `WebUIPanel.actions`,
+`WebUIItem.actions`).
+
+`@StyledElement` stores `let content: ViewNode`; `@HTMLComponent` stores
+`private let <case>: ViewNode` per `.builder` case. a host that still declares
+`<Content: View>` / `<Views: View>` is a diagnosed error with the fix-it
+"remove the generic parameter clause and any `where` clause" — see
+`Documentation/DESIGN_SYSTEM.md` and `Documentation/MIGRATION_5_0.md`.
 
 | Component | Key Parameters |
 |---|---|
@@ -707,6 +993,13 @@ one-call serving of a no-webui page: http page routes, the framework asset
 routes (stylesheet, engine, shell) with cache headers, host assets, `/ws`
 upgrade, typed `Router` dispatch, ping/pong, read-idle reaping, and an
 admission cap — replaces the NIO boilerplate reference hosts used to copy.
+
+request bodies are bounded and typed: `BodyReader` enforces `maxBodyBytes` and
+`maxMultipartParts`, `MultipartForm` carries the decoded text fields plus its
+file parts, and `MultipartPart` is one part — the field it was uploaded under,
+the client filename, the content type and the exact bytes. (`MultipartPart` was
+named `UploadedFile` before 5.0; the name now belongs to
+`WebUICore.UploadedFile`, the upload *receipt* an `UploadZone` reports.)
 
 ```swift
 let router = Router {

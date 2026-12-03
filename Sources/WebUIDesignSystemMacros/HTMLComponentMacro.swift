@@ -11,23 +11,22 @@ import SwiftSyntaxMacros
 /// struct becomes a shared parameter (declaration order and default expressions
 /// preserved verbatim); computed properties are skipped.
 ///
-/// the host declares the generic parameter for every `.builder` case itself —
-/// a member macro cannot widen the host's generic parameter list, so the count
-/// is checked here and a short declaration is a diagnostic, never a broken
-/// expansion. builder case *n* in the attribute consumes the host's generic
-/// parameter *n*, in declaration order.
+/// the host declares no generic parameter: a `.builder` block already flattens
+/// to ``WebUICore/ViewNode``, so one storage holds it, and one init per case is
+/// enough — no phantom parameter is pinned to `EmptyView`, and no `where` clause
+/// is needed to keep an unused one typeable.
 ///
 /// ```swift
 /// @HTMLComponent(.text("label", unlabeled: true), .builder("views"))
-/// struct ArcButton<Views: WebUI.View>: WebUI.View {
+/// struct ArcButton: WebUI.View {
 ///     var id: String? = nil
 ///     var body: some View { … }
 /// }
 /// ```
 ///
 /// the emitted storage is a discriminator (`kind`), one `String` per text case
-/// and one generic value per builder case; an init for a text case pins every
-/// builder parameter to `EmptyView`, so the unused ones stay typeable.
+/// and one `ViewNode` per builder case; an init for a text case assigns the
+/// empty node to every builder storage, so the unused ones hold their zero.
 public struct ComponentMacro: MemberMacro {
     public static func expansion(
         of node: AttributeSyntax,
@@ -37,6 +36,19 @@ public struct ComponentMacro: MemberMacro {
     ) throws -> [DeclSyntax] {
         guard let structDecl = declaration.as(StructDeclSyntax.self) else {
             throw MacroExpansionErrorMessage("@HTMLComponent can only be applied to a struct")
+        }
+
+        // ── the leftover child-view generic: refused before anything else ─
+        // every other diagnostic would be a distraction from the one edit that
+        // unblocks the host, and no member can be emitted against a parameter
+        // the macro no longer names.
+        if ChildViewGeneric.reject(
+            structDecl,
+            macro: "@HTMLComponent",
+            storage: "every `.builder` case is stored as `ViewNode`",
+            in: context
+        ) {
+            return []
         }
 
         // ── parse the content cases from the attribute arguments ──────────
@@ -51,34 +63,12 @@ public struct ComponentMacro: MemberMacro {
         // ── names shared between a content case and a stored property ────
         checkCasePropertyCollisions(cases: cases, properties: properties, in: context)
 
-        // ── the host's own generic parameters: one per builder case ───────
-        let generics = genericParameterNames(structDecl)
-        let builders = cases.filter { $0.isBuilder }
-        guard builders.count <= generics.count else {
-            context.diagnose(
-                Diagnostic(
-                    node: structDecl.name,
-                    message: MacroExpansionErrorMessage(
-                        "@HTMLComponent declares \(builders.count) builder case(s) but the host declares \(generics.count) generic parameter(s) — one `: View` parameter per builder case, in declaration order"
-                    )
-                )
-            )
-            return []
-        }
-
         // ── generate members ─────────────────────────────────────────────
         return generateMembers(
             structDecl,
             cases: cases,
-            properties: properties,
-            generics: Array(generics.prefix(builders.count))
+            properties: properties
         )
-    }
-
-    /// the host struct's generic parameter names, in declaration order.
-    private static func genericParameterNames(_ structDecl: StructDeclSyntax) -> [String] {
-        guard let clause = structDecl.genericParameterClause else { return [] }
-        return clause.parameters.map { $0.name.text }
     }
 
     // MARK: - parsed representations
@@ -405,15 +395,14 @@ public struct ComponentMacro: MemberMacro {
     private static func generateMembers(
         _ structDecl: StructDeclSyntax,
         cases: [ParsedCase],
-        properties: [ParsedProperty],
-        generics: [String]
+        properties: [ParsedProperty]
     ) -> [DeclSyntax] {
         let access = accessPrefix(structDecl)
 
         var members: [DeclSyntax] = []
 
         // the discriminator: one bare case per content case. it carries no
-        // payload — the payloads are the storages below, one generic per
+        // payload — the payloads are the storages below, one `ViewNode` per
         // builder case, which an enum case cannot express.
         let kindCases = cases.map { "    case \($0.name)" }.joined(separator: "\n")
         members.append(DeclSyntax("""
@@ -424,16 +413,11 @@ public struct ComponentMacro: MemberMacro {
 
         // the discriminator storage, then one storage per content case in
         // declaration order (a text case holds its `String`, a builder case its
-        // generic content).
+        // flattened `ViewNode`).
         members.append(DeclSyntax("private let kind: ContentKind"))
-        var builderIndex = 0
-        var genericFor: [String: String] = [:]
         for case_ in cases {
             if case_.isBuilder {
-                let generic = generics[builderIndex]
-                genericFor[case_.name] = generic
-                builderIndex += 1
-                members.append(DeclSyntax("private let \(raw: case_.name): \(raw: generic)"))
+                members.append(DeclSyntax("private let \(raw: case_.name): ViewNode"))
             } else {
                 members.append(DeclSyntax("private let \(raw: case_.name): String"))
             }
@@ -457,8 +441,6 @@ public struct ComponentMacro: MemberMacro {
                         case_: case_,
                         cases: cases,
                         properties: properties,
-                        generic: genericFor[case_.name]!,
-                        otherGenerics: generics.filter { $0 != genericFor[case_.name]! },
                         access: access
                     )
                 )
@@ -468,7 +450,6 @@ public struct ComponentMacro: MemberMacro {
                         case_: case_,
                         cases: cases,
                         properties: properties,
-                        generics: generics,
                         access: access
                     )
                 )
@@ -511,14 +492,13 @@ public struct ComponentMacro: MemberMacro {
 
     /// generate the init for a single `.text` content case.
     ///
-    /// every builder parameter is pinned to `EmptyView` here: a text case has no
-    /// content for them, and the pin is what keeps the init typeable without a
-    /// second overload.
+    /// every builder storage is the empty node here: a text case has no content
+    /// for them, and `.empty` is the zero every `ViewNode` storage can hold
+    /// without a phantom generic parameter to pin.
     private static func generateTextInit(
         case_: ParsedCase,
         cases: [ParsedCase],
         properties: [ParsedProperty],
-        generics: [String],
         access: String
     ) -> DeclSyntax {
         // the content parameter comes first, then the shared properties
@@ -528,17 +508,13 @@ public struct ComponentMacro: MemberMacro {
         let shared = parameters(properties)
         let paramText = shared.isEmpty ? caseParameter : "\(caseParameter), \(shared)"
 
-        let whereClause = generics.isEmpty
-            ? ""
-            : " where " + generics.map { "\($0) == EmptyView" }.joined(separator: ", ")
-
         var lines = properties.map { "    self.\($0.name) = \($0.name)" }
         lines.append("    self.kind = .\(case_.name)")
         for other in cases {
             if other.name == case_.name {
                 lines.append("    self.\(other.name) = \(other.name)")
             } else if other.isBuilder {
-                lines.append("    self.\(other.name) = EmptyView()")
+                lines.append("    self.\(other.name) = .empty")
             } else {
                 lines.append("    self.\(other.name) = \"\"")
             }
@@ -546,7 +522,7 @@ public struct ComponentMacro: MemberMacro {
         let body = lines.joined(separator: "\n")
 
         return DeclSyntax("""
-        \(raw: access)init(\(raw: paramText))\(raw: whereClause) {
+        \(raw: access)init(\(raw: paramText)) {
         \(raw: body)
         }
         """)
@@ -554,27 +530,19 @@ public struct ComponentMacro: MemberMacro {
 
     /// generate the init for one `.builder` content case.
     ///
-    /// the case's own generic is inferred from the block (`@ElementBuilder`
-    /// yields the block's concrete type); every *other* builder parameter is
-    /// pinned to `EmptyView`, which is the phantom the plan describes: the
-    /// struct still carries a parameter for each case, and the init only
-    /// type-checks for the one it builds.
+    /// the case's own storage is the block's flattened `ViewNode`; every *other*
+    /// builder storage is the empty node, and the `@ElementBuilder` attribute on
+    /// the parameter is what keeps the call site's braces.
     private static func generateBuilderInit(
         case_: ParsedCase,
         cases: [ParsedCase],
         properties: [ParsedProperty],
-        generic: String,
-        otherGenerics: [String],
         access: String
     ) -> DeclSyntax {
         let paramText = parameters(
             properties,
-            appending: ["@ElementBuilder \(case_.name): () -> \(generic)"]
+            appending: ["@ElementBuilder \(case_.name): () -> ViewNode"]
         )
-
-        let whereClause = otherGenerics.isEmpty
-            ? ""
-            : " where " + otherGenerics.map { "\($0) == EmptyView" }.joined(separator: ", ")
 
         var lines = properties.map { "    self.\($0.name) = \($0.name)" }
         lines.append("    self.kind = .\(case_.name)")
@@ -582,7 +550,7 @@ public struct ComponentMacro: MemberMacro {
             if other.name == case_.name {
                 lines.append("    self.\(other.name) = \(other.name)()")
             } else if other.isBuilder {
-                lines.append("    self.\(other.name) = EmptyView()")
+                lines.append("    self.\(other.name) = .empty")
             } else {
                 lines.append("    self.\(other.name) = \"\"")
             }
@@ -590,7 +558,7 @@ public struct ComponentMacro: MemberMacro {
         let body = lines.joined(separator: "\n")
 
         return DeclSyntax("""
-        \(raw: access)init(\(raw: paramText))\(raw: whereClause) {
+        \(raw: access)init(\(raw: paramText)) {
         \(raw: body)
         }
         """)

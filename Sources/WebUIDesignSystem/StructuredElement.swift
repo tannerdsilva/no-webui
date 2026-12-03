@@ -102,8 +102,6 @@ public struct AttributeTokens: Sendable {
 /// the shared renderer before `content`, in declaration order, so a component
 /// that assembles a small subtree writes no `render(into:)` at all.
 public protocol StyledElement: View {
-    associatedtype Content: View
-
     /// the root element to emit, or nil for an element-free component.
     ///
     /// an element-free component frames nothing of its own: it emits its
@@ -115,8 +113,12 @@ public protocol StyledElement: View {
     /// the classes every instance carries. `ClassName("")` means none.
     static var base: ClassName { get }
 
-    /// the element's children.
-    var content: Content { get }
+    /// the element's children, flat.
+    ///
+    /// a `ViewNode`, not a `Content: View` parameter: a builder block already
+    /// flattens to one, so the component declares no child-view generic and
+    /// every element shares a single storage type.
+    var content: ViewNode { get }
 
     /// the element's `id` attribute.
     var id: String? { get }
@@ -236,7 +238,7 @@ public protocol ClassAxis: CSSClass {}
 ///
 /// ```swift
 /// @StyledElement(.div, class: .setRow)
-/// struct SetRow<Content: View> {
+/// struct SetRow {
 ///     enum Stack: String, ClassAxis { case regular = "set-row-stack" }
 ///     @Axis var stack: Stack? = nil          // a class axis
 ///     let rows: [Row]                        // payload, required at init
@@ -256,7 +258,7 @@ public macro Axis() = #externalMacro(module: "WebUIDesignSystemMacros", type: "A
 ///
 /// ```swift
 /// @StyledElement(.div, class: .detailCard)
-/// struct DetailCard<Content: View> {
+/// struct DetailCard {
 ///     @Part(.h1, class: .detailTitle) var title: String = ""
 ///     @Part(.div, class: .detailSub) var sub: String = ""
 /// }
@@ -290,14 +292,14 @@ public macro Part(_ tag: Tag, class: ClassName? = nil) =
 ///
 /// ```swift
 /// @StyledElement(.div, class: .detailSub)
-/// public struct DetailSub<Content: View>: View { }
+/// public struct DetailSub { }
 ///
 /// DetailSub { Text("Add or remove the model configurations…") }
 /// DetailSub(id: "hint", class: .cardSub) { … }
 /// ```
 ///
-/// the host declares exactly one generic `: View` parameter — a member macro
-/// cannot widen the host's generic parameter list.
+/// the host declares no child-view generic: the children are stored as
+/// ``WebUICore/ViewNode``, the product a builder block already has.
 ///
 /// - Parameters:
 ///   - tag: the element to emit, e.g. `.div`, `.span`, `.h1`; nil for an

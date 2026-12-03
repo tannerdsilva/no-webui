@@ -18,21 +18,21 @@ import WebUIDesignSystem
 // a part is a `String` with a default; `sub` is a `String?` — both omission
 // spellings (empty and nil) are declared here on purpose.
 @StyledElement(.div, class: "detail-card")
-struct PartTestCard<Content: View> {
+struct PartTestCard {
     @Part(.h1, class: "detail-title") var title: String = ""
     @Part(.div, class: "detail-sub") var sub: String? = nil
 }
 
 // element-free: no wrapper element at all, parts then content.
 @StyledElement(nil)
-struct PartTestStack<Content: View> {
+struct PartTestStack {
     @Part(.span, class: "dot") var marker: String? = nil
     @Part(.div, class: "msg") var note: String = ""
 }
 
 // a part with no `class:` argument carries no class attribute at all.
 @StyledElement(.div, class: "note")
-struct PartTestBare<Content: View> {
+struct PartTestBare {
     @Part(.h2) var heading: String = ""
 }
 

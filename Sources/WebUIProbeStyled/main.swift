@@ -32,7 +32,7 @@ extension ClassName {
 // MARK: - the components: base class once, axis enum scoped to the component
 
 @StyledElement(.div, class: .setRow)
-public struct SetRow<Content: View> {
+public struct SetRow {
     public enum Stack: String, ClassAxis {
         case regular = "set-row-stack"
         case large = "set-row-stack-lg"
@@ -42,7 +42,7 @@ public struct SetRow<Content: View> {
 }
 
 @StyledElement(.span, class: .plBadge)
-public struct PlBadge<Content: View> {
+public struct PlBadge {
     public enum State: String, ClassAxis {
         case active = "badge-active"
         case inactive = "badge-inactive"
@@ -52,7 +52,7 @@ public struct PlBadge<Content: View> {
 }
 
 @StyledElement(.div, class: .msg)
-public struct Msg<Content: View> {
+public struct Msg {
     // the raw values are the class tokens verbatim, so the cases need no spelling
     public enum Role: String, ClassAxis {
         case assistant
@@ -63,7 +63,7 @@ public struct Msg<Content: View> {
 }
 
 @StyledElement(.span, class: .dot)
-public struct Dot<Content: View> {
+public struct Dot {
     public enum Severity: String, ClassAxis {
         case info = "dot-info"
         case warn = "dot-warn"
@@ -73,7 +73,7 @@ public struct Dot<Content: View> {
 }
 
 @StyledElement(.div, class: .detailSub)
-public struct DetailSub<Content: View> {
+public struct DetailSub {
     public enum Placement: String, ClassAxis {
         case card = "card-sub"
     }
@@ -163,7 +163,7 @@ pair(
 // none of these compile, which is the point. a generic class argument checks
 // membership in the sheet; a scoped enum checks membership in this component:
 //
-//     SetRow(stack: .danger)        // type 'SetRow<Content>.Stack' has no member 'danger'
+//     SetRow(stack: .danger)        // type 'SetRow.Stack' has no member 'danger'
 //     SetRow(stack: .dotErr)        // 'dotErr' is not a Stack
 //     Dot(severity: .large)         // 'large' is not a Severity
 //     PlBadge(state: .streaming)    // 'streaming' is not a State
@@ -177,7 +177,7 @@ print("  info/warn/err. no other class in the sheet can reach either component."
 // MARK: - Layer 1, on a real component: arc's ArcButton
 
 // today: 61 lines, 23 of them assembling attribute text by hand
-public struct ArcButtonV1<Views: View>: View {
+public struct ArcButtonV1: View {
     public let label: String
     public var id: String? = nil
     public var component: String? = nil
@@ -186,7 +186,7 @@ public struct ArcButtonV1<Views: View>: View {
     public var tabIndex: Int? = nil
     public var disabled = false
     public var hidden = false
-    public var views: Views
+    public var views: ViewNode
 
     public func render(into buffer: inout HTMLBuffer) {
         var attributes = ""
@@ -211,7 +211,7 @@ public struct ArcButtonV1<Views: View>: View {
 // (root is div, not button: `Tag` deliberately excludes the tags that already
 // have a dedicated type — see Slice H. arc's ArcButton itself needs `Button`
 // to adopt StyledElement rather than Tag growing.)
-public struct ArcButtonV2<Views: View>: StyledElement {
+public struct ArcButtonV2: StyledElement {
     public var id: String? = nil
     public var component: String? = nil
     public var type: String = "button"
@@ -219,7 +219,7 @@ public struct ArcButtonV2<Views: View>: StyledElement {
     public var disabled = false
     public var hidden = false
     public var extra: ClassName? = nil
-    public let content: Views
+    public let content: ViewNode
 
     public static var tag: Tag? { .div }
     public static var base: ClassName { ClassName("primary-btn") }
@@ -236,13 +236,13 @@ public struct ArcButtonV2<Views: View>: StyledElement {
 let v1 = ArcButtonV1(
     label: "Remove", id: "mc-del-1", component: "mc-del-1",
     className: "primary-btn", tabIndex: nil, disabled: false, hidden: true,
-    views: Text("Remove")
+    views: Text("Remove").viewNode
 )
 
 let v2 = ArcButtonV2(
     id: "mc-del-1", component: "mc-del-1", type: "button",
     tabIndex: nil, disabled: false, hidden: true,
-    content: Text("Remove")
+    content: Text("Remove").viewNode
 )
 
 let a = v1.markup.html
@@ -266,7 +266,7 @@ if a == b {
 // `@Axis` is the discriminator: name and model are data the initializer
 // requires; stack is a class axis that contributes a token.
 @StyledElement(.div, class: .mcRow)
-public struct ModelConfigRow<Content: View> {
+public struct ModelConfigRow {
     public enum Stack: String, ClassAxis {
         case regular = "set-row-stack"
         case tight = "set-row-stack-tight"
@@ -290,11 +290,11 @@ print("  ModelConfigRow(name:model:stack:.tight) \(stackedRow.markup.html)")
 // no `class:` argument: `DetailCard` IS `detail-card`. no static, no marker
 // type, no name to collide with — and the class is written zero times.
 @StyledElement(.div)
-public struct DetailCard<Content: View> { }
+public struct DetailCard { }
 
 // a digit in the token needs an override: `FormGrid2` would derive `form-grid2`
 @StyledElement(.div, class: "form-grid-2")
-public struct FormGrid2<Content: View> { }
+public struct FormGrid2 { }
 
 let derived = DetailCard { Text("body") }
 let overridden = FormGrid2 { Text("cells") }
@@ -359,7 +359,7 @@ enum Legacy {
 // and the body. `title` is a `String` with a default and `sub` is a `String?`,
 // so both omission spellings (empty and nil) are exercised.
 @StyledElement(.div, class: .detailCard)
-public struct DetailCardDeclared<Content: View> {
+public struct DetailCardDeclared {
     @Part(.h1, class: .detailTitle) public var title: String = ""
     @Part(.div, class: .detailSub) public var sub: String? = nil
 }
@@ -407,7 +407,7 @@ pair(
 // `Text`, `Group` and the CSS serializers need: a declaration, not a second
 // protocol.
 @StyledElement(nil)
-public struct StyledStack<Content: View> {
+public struct StyledStack {
     @Part(.span, class: .dot) public var marker: String? = nil
 }
 

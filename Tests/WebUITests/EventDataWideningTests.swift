@@ -17,7 +17,7 @@ struct EventDataWideningTests {
 		]
 		let captured = Mutex<EventData?>(nil)
 		_ = RenderContext.$current.withValue(context) {
-			Button("go", type: .button).onClick { event in
+			Button("go", type: .button).onFragments(.click) { event in
 				captured.withLock { $0 = event }
 				return []
 			}

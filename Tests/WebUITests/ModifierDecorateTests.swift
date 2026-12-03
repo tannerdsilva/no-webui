@@ -120,8 +120,6 @@ struct ModifierDecorateTests {
 				first: InlineStyle(.padding, "4px"),
 				second: HTMLAttribute("id", "i")
 			)),
-			("AnyViewModifier", AnyViewModifier(InlineStyle(.padding, "4px"))),
-			("AnyViewModifier.noop", AnyViewModifier(NoopModifier())),
 			("StableIDEventHandlerModifier", StableIDEventHandlerModifier(
 				componentID: "s1",
 				event: .click,
@@ -206,7 +204,7 @@ struct ModifierDecorateTests {
 		let counter = ClickCounter()
 		let router = EventRouter()
 		let html = RenderContext.$current.withValue(RenderContext(router: router)) {
-			Div { Text("x") }.onClick { _ in counter.clicks += 1; return [] }.markup.html
+			Div { Text("x") }.onFragments(.click) { _ in counter.clicks += 1; return [] }.markup.html
 		}
 		// the one id on the element is the one the router answers to
 		guard let start = html.range(of: "data-component-id=\"")?.upperBound,
@@ -224,15 +222,18 @@ struct ModifierDecorateTests {
 
 	@Test("a noop modifier contributes nothing")
 	func noopContributesNothing() {
-		#expect(ModifiedView(content: Div { Text("x") }, modifier: NoopModifier()).markup.html == "<div>x</div>")
+		let doors = bothDoors(NoopModifier(), over: Div { Text("x") })
+		#expect(doors.buffered == "<div>x</div>")
+		#expect(doors.string == doors.buffered)
 	}
 
 	@Test("andThen composes in the same order on both paths")
 	func composedOrder() {
 		let composed = InlineStyle(.padding, "4px").andThen(HTMLAttribute("id", "i"))
 		let expected = "<span style=\"padding: 4px;\" id=\"i\">t</span>"
-		#expect(composed.apply(to: Text("t").markup.html) == expected)
-		#expect(ModifiedView(content: Text("t"), modifier: composed).markup.html == expected)
+		let doors = bothDoors(composed, over: Text("t"))
+		#expect(doors.string == expected)
+		#expect(doors.buffered == expected)
 	}
 
 	// MARK: the token-rewriting and erasing conformers
@@ -244,16 +245,17 @@ struct ModifierDecorateTests {
 		let expected = "<svg class=\"icon icon--lg\" viewBox=\"0 0 24 24\" width=\"1.25em\" height=\"1.25em\" fill=\"none\"></svg>"
 		#expect(bothDoors(modifier, over: content).buffered == expected)
 		#expect(bothDoors(modifier, over: content).string == expected)
-		#expect(ModifiedView(content: content, modifier: IconSizeModifier(size: .slot)).markup.html
+		#expect(bothDoors(IconSizeModifier(size: .slot), over: content).buffered
 			== "<svg class=\"icon\" viewBox=\"0 0 24 24\" fill=\"none\"></svg>")
 	}
 
-	@Test("the eraser keeps the string path and agrees with the direct modifier")
-	func eraserKeepsStringPath() {
-		let direct = ModifiedView(content: Text("t"), modifier: InlineStyle(.padding, "4px")).markup.html
-		let erased = ModifiedView(content: Text("t"), modifier: AnyViewModifier(InlineStyle(.padding, "4px"))).markup.html
-		#expect(erased == direct)
-		#expect(erased == "<span style=\"padding: 4px;\">t</span>")
+	@Test("a chained attribute modifier lands on one element, never a wrapper")
+	func chainedAttributesStayOnOneElement() {
+		// the eraser this replaced rendered its content to a string and appended
+		// it, which stranded every contribution after the first. `adding` folds
+		// them into the content's own tag instead.
+		let html = Text("t").padding(4).margin(8).class("x").markup.html
+		#expect(html == "<span style=\"padding: 4px; margin: 8px;\" class=\"x\">t</span>")
 	}
 
 	private func renderIn<R: View>(_ router: EventRouter, _ build: () -> R) -> String {
@@ -266,7 +268,7 @@ struct ModifierDecorateTests {
 		let router = EventRouter()
 		let handler: EventHandler = { _ in [] }
 		let html = renderIn(router) {
-			Div { Span { Text("x") }.onClick(perform: handler) }.onClick(perform: handler)
+			Div { Span { Text("x") }.onFragments(.click, handler) }.onFragments(.click, handler)
 		}
 		// inner mints c0, outer mints c1 — the string path's post-order. a
 		// buffer migration that minted before rendering the content would
@@ -281,13 +283,65 @@ struct ModifierDecorateTests {
 		let router = EventRouter()
 		let handler: EventHandler = { _ in [] }
 		let html = renderIn(router) {
-			Div { Text("x") }.onClick(id: "s1", perform: handler).padding(4)
+			Div { Text("x") }.onFragments(.click, id: "s1", handler).padding(4)
 		}
 		#expect(html == "<div data-component-id=\"s1\" data-event=\"click\" style=\"padding: 4px;\">x</div>")
 	}
 
 	@Test("a stable-id modifier outside a render context passes the content through")
 	func stableIDWithoutContext() {
-		#expect(Div { Text("x") }.onClick(id: "s1", perform: { _ in [] }).markup.html == "<div>x</div>")
+		#expect(Div { Text("x") }.onFragments(.click, id: "s1", { _ in [] }).markup.html == "<div>x</div>")
+	}
+
+	// MARK: - flat nodes (A3)
+
+	@Test("a hundred attribute modifiers still render one element")
+	func hundredAttributeModifiersStayFlat() {
+		let start: ViewNode = Div { Text("x") }.viewNode
+		let decorated = (0..<100).reduce(start) { node, index in
+			node.data("k\(index)", "v\(index)")
+		}
+		let html = decorated.markup.html
+		#expect(html.components(separatedBy: "<div").count == 2, "expected exactly one <div: \(html)")
+		#expect(html.components(separatedBy: "</div>").count == 2, "expected exactly one </div>: \(html)")
+		for index in 0..<100 {
+			#expect(html.contains(" data-k\(index)=\"v\(index)\""), "missing data-k\(index): \(html)")
+		}
+	}
+
+	/// a custom view that writes its own element and nothing else — the shape
+	/// every pre-arena `View` has. its modifiers must settle on the first tag it
+	/// writes, byte-identically to the string path.
+	private struct WritesOwnSection: View {
+		func render(into buffer: inout HTMLBuffer) {
+			buffer.beginElement("section")
+			buffer.endOpenTag()
+			buffer.append("hi")
+			buffer.endElement()
+		}
+	}
+
+	@Test("a rawRender view settles attribute modifiers on its first tag")
+	func rawRenderSettlesAttributes() {
+		let html = WritesOwnSection().style("color", "red").data("x", "1").markup.html
+		#expect(html == "<section style=\"color: red;\" data-x=\"1\">hi</section>")
+	}
+
+	@Test("an auto-minting modifier outside a render context emits no routing pair")
+	func autoMintingWithoutContext() {
+		#expect(Div { Text("x") }.onFragments(.click) { _ in [] }.markup.html == "<div>x</div>")
+	}
+
+	@Test("a stable-id control emits its pair inside and outside a pass, registering only inside")
+	func controlRegistrationDependsOnThePass() {
+		let router = EventRouter()
+		let outside = Div { Text("x") }.control(id: "fx") { _ in .refresh }.markup.html
+		#expect(outside == "<div data-component-id=\"fx\" data-event=\"click\">x</div>")
+		#expect(router.handlerCount == 0)
+		let inside = RenderContext.$current.withValue(RenderContext(router: router)) {
+			Div { Text("x") }.control(id: "fx") { _ in .refresh }.markup.html
+		}
+		#expect(inside == outside)
+		#expect(router.handlerCount == 1)
 	}
 }

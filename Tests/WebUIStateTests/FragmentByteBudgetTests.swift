@@ -35,7 +35,7 @@ private struct DashboardPage: StatefulPage {
 				Div {
 					Span { Text("node \(index)") }
 					Button(index == 7 ? state.label : "select")
-						.onClick(perform: { _ in [] })
+						.onFragments(.click, { _ in [] })
 				}
 			}
 			ForEach(0..<400) { row in

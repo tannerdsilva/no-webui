@@ -33,7 +33,7 @@ public struct WebUICalendar: View {
     }
 
     public func render(into buffer: inout HTMLBuffer) {
-        let attrs = id.map { controlAttributes(id: $0, event: .click, handler: onChange) } ?? ""
+        let attrs = id.map { wiredControlAttributes(id: $0, event: .click, handler: onChange) } ?? ""
         var html = "<div class=\"calendar\"\(attrs)>"
         html += "<div class=\"calendar__header\">"
         html += "<div class=\"calendar__month\">\(htmlEscape(month))</div>"
@@ -93,7 +93,7 @@ public struct WebUIDatePicker: View {
     }
 
     public func render(into buffer: inout HTMLBuffer) {
-        let attrs = id.map { controlAttributes(id: $0, event: .click, handler: onChange) } ?? ""
+        let attrs = id.map { wiredControlAttributes(id: $0, event: .click, handler: onChange) } ?? ""
         var html = "<div class=\"date-picker\"\(attrs)>"
         html += "<div class=\"date-picker__header\"><button class=\"date-picker__nav\"" + Aria.label(RenderContext.currentStrings.previous).render() + ">‹</button>"
         html += "<div class=\"date-picker__month\">\(htmlEscape(month))</div>"
@@ -131,7 +131,7 @@ public struct WebUITimeZonePicker: View {
     }
 
     public func render(into buffer: inout HTMLBuffer) {
-        let attrs = id.map { controlAttributes(id: $0, event: .click, handler: onSelect) } ?? ""
+        let attrs = id.map { wiredControlAttributes(id: $0, event: .click, handler: onSelect) } ?? ""
         var html = "<div class=\"tz-picker\"\(attrs)>"
         html += "<div class=\"tz-picker__search\"><input type=\"search\" placeholder=\"\(RenderContext.currentStrings.findTimezone)\"></div>"
         html += "<div class=\"tz-picker__list\">"
@@ -158,7 +158,7 @@ public struct WebUICountryPicker: View {
     }
 
     public func render(into buffer: inout HTMLBuffer) {
-        let attrs = id.map { controlAttributes(id: $0, event: .click, handler: onSelect) } ?? ""
+        let attrs = id.map { wiredControlAttributes(id: $0, event: .click, handler: onSelect) } ?? ""
         var html = "<div class=\"country-picker\"\(attrs)>"
         html += "<div class=\"country-picker__search\"><input type=\"search\" placeholder=\"\(RenderContext.currentStrings.searchCountries)\"></div>"
         html += "<div class=\"country-picker__list\">"
@@ -243,7 +243,7 @@ public struct WebUIKanban: View {
     public func render(into buffer: inout HTMLBuffer) {
         var html = "<div class=\"kanban\""
         if let id { html += " id=\"\(htmlEscape(id))\"" }
-        if let orderInputID { html += Reorder(inputID: orderInputID).attributeText }
+        if let orderInputID { html += Reorder(inputID: orderInputID).serializedAttribute }
         html += ">"
         for (index, column) in columns.enumerated() {
             let columnID = orderInputID.map { " id=\"\(htmlEscape("\($0)-col-\(index)"))\"" } ?? ""

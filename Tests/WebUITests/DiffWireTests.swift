@@ -57,7 +57,7 @@ struct DiffWireTests {
 			if wrapped { body += "<div id=\"webui-page\">" }
 			body += "<h1 class=\"board-headline\">\(state.headline)</h1>"
 			for (index, cell) in state.cells.enumerated() {
-				let attributes = controlAttributes(id: "cell-\(index)") { _ in
+				let attributes = wiredControlAttributes(id: "cell-\(index)") { _ in
 					// an interaction that changes the page: the re-render is
 					// what the navigate answer diffs.
 					self.setCell(index, "cell \(index) clicked")

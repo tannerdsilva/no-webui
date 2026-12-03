@@ -85,9 +85,13 @@ struct RenderIntoBufferTests {
 		return buffer.finish()
 	}
 
-	@Test("a modifier's decorate override wins through ModifiedView")
-	func modifierDispatchThroughModifiedView() {
-		#expect(ModifiedView(content: Text("x"), modifier: ModifierOverride()).markup.html == "from buffer")
+	@Test("a modifier's decorate override wins through the derived string door")
+	func modifierDispatchThroughDerivedDoor() {
+		// the wrapper type is retired; `decorate` is still the one behaviour,
+		// and the existential door must run it rather than the override's
+		// `apply(to:)`.
+		let modifier: any ViewModifier = ModifierOverride()
+		#expect(modifier.apply(to: "<div>x</div>") == "from buffer")
 	}
 
 	@Test("a modifier's decorate override wins through a generic call")

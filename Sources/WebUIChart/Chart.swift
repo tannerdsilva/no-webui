@@ -27,11 +27,12 @@ public struct Chart: View {
 	/// Accessible name for the whole chart.
 	public let ariaLabel: String?
 
-	/// the block is a typed `@ElementBuilder` block; its concrete type is read
-	/// once here and resolved to marks, because a chart's *output* is the mark
-	/// array, never the view tree. resolution is the dynamic walk
-	/// ``resolve(_:)-(C)`` describes — a styled mark, a `ForEach`, and a `Group`
-	/// are three different kinds of element — so it happens at init, once, and
+	/// the block is an `@ElementBuilder` block, so its product is one flat
+	/// `ViewNode`; the marks are read out of it once here, because a chart's
+	/// *output* is the mark array, never the view tree. ``resolve(_:)-(C)``
+	/// describes the walk: a mark carries itself as a payload node, a `ForEach`
+	/// of marks resolves through its own conformance, and either way the order
+	/// is the order the caller wrote. resolution happens at init, once, and
 	/// never on a render.
 	public init<Content: View>(@ElementBuilder content: () -> Content) {
 		self.marks = Chart.resolve(content())
@@ -55,36 +56,20 @@ public struct Chart: View {
 
 	/// extract marks from a typed block element.
 	///
-	/// the block yields concrete types, so this overload keeps the element typed
-	/// until the walk has to branch: a `Group` hands back `[any View]` by its own
-	/// definition (`ElementGroup`), and that recursion is the erased overload
-	/// below. nothing here is boxed per render — a chart renders its `marks`.
+	/// a block yields one `ViewNode`, and each mark in it put its own payload
+	/// node there (`ChartContent.viewNode`), so the walk is the arena's and the
+	/// order is the order the caller wrote. the `ChartIterableMark` and
+	/// `ChartContent` branches keep a mark typed when it is handed over
+	/// directly; a `ForEach` of marks reaches the payload walk, because its
+	/// node is its elements' group.
 	static func resolve<C: View>(_ view: C) -> [ChartMark] {
 		if let iterable = view as? ChartIterableMark {
 			return iterable.resolvedMarks
 		}
-		if let group = view as? ElementGroup {
-			return group.elements.flatMap { resolve($0) }
-		}
 		if let mark = view as? ChartContent {
 			return [mark.makeMark()]
 		}
-		return []
-	}
-
-	/// Extract marks from a view in the chart builder: a styled mark, a raw
-	/// mark, a `ForEach` of marks, or a `Group` of those.
-	static func resolve(_ view: any View) -> [ChartMark] {
-		if let iterable = view as? ChartIterableMark {
-			return iterable.resolvedMarks
-		}
-		if let group = view as? ElementGroup {
-			return group.elements.flatMap { resolve($0) }
-		}
-		if let mark = view as? ChartContent {
-			return [mark.makeMark()]
-		}
-		return []
+		return view.viewNode.payloads(ChartMark.self)
 	}
 }
 
@@ -184,17 +169,10 @@ extension Chart {
 
 // MARK: - Mark resolution bridge
 
-/// A view that can produce chart marks (implemented by `ForEach`).
+/// A view that can produce chart marks (a custom iterable; a `ForEach` of
+/// marks needs no conformance — its marks are payload nodes in the arena).
 public protocol ChartIterableMark: View {
 	var resolvedMarks: [ChartMark] { get }
-}
-
-extension ForEach: ChartIterableMark {
-	public var resolvedMarks: [ChartMark] {
-		data.flatMap { el -> [ChartMark] in
-			Chart.resolve(content(el))
-		}
-	}
 }
 
 // MARK: - Mark View conformances

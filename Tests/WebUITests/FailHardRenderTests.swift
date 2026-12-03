@@ -27,10 +27,10 @@ struct FailHardRenderTests {
 		let context = RenderContext(router: router, session: session)
 		return RenderContext.$current.withValue(context) {
 			Div {
-				Div { Text("one") }.onClick { _ in [] }
-				Div { Text("two") }.onClick { _ in [] }
-				Div { Text("three") }.onClick { _ in [] }
-				Div { Text("four") }.onClick { _ in [] }
+				Div { Text("one") }.onFragments(.click) { _ in [] }
+				Div { Text("two") }.onFragments(.click) { _ in [] }
+				Div { Text("three") }.onFragments(.click) { _ in [] }
+				Div { Text("four") }.onFragments(.click) { _ in [] }
 			}.markup.html
 		}
 	}
@@ -39,8 +39,8 @@ struct FailHardRenderTests {
 		let context = RenderContext(router: router, session: session)
 		return RenderContext.$current.withValue(context) {
 			Div {
-				Div { Text("one") }.onClick { _ in [] }
-				Div { Text("two") }.onClick { _ in [] }
+				Div { Text("one") }.onFragments(.click) { _ in [] }
+				Div { Text("two") }.onFragments(.click) { _ in [] }
 			}.markup.html
 		}
 	}

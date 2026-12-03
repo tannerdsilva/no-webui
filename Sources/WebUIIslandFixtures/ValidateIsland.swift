@@ -1,3 +1,4 @@
+import WebUIMarkup
 import WebUISharedCore
 
 // MARK: - Validate capability island
@@ -70,14 +71,29 @@ public enum ValidateIsland {
 
 	/// the region html emitted for a `data-webui-args` json payload — stamped
 	/// with `role="status"` so the live result is announced.
+	///
+	/// the markup is the `ViewNode` DSL: the same `Div`/`Span`/`Text` a page
+	/// uses, settled through the one arena serializer. the input stays the
+	/// region's whole json args (`{value, rules}`) because that is what this
+	/// artifact's `webui_render_region` receives — see `WebUIValidateIsland`'s
+	/// entry, which keeps the rules-aware hook rather than the generic string
+	/// `run` (the generic mount envelope carries `{"input": …}`, not rules).
 	public static func regionHTML(argsJSON: String) -> String {
 		let result = evaluate(json: argsJSON)
 		let stateClass = result.ok ? "island--ok" : "island--error"
 		let text = result.ok ? "valid" : (result.message.isEmpty ? "not valid" : result.message)
-		return "<div class=\"island island--validate \(stateClass)\" role=\"status\">"
-			+ "<span class=\"island__dot\"></span>"
-			+ "<span class=\"island__msg\">\(htmlEscape(text))</span>"
-			+ "</div>"
+		return Element(
+			.div,
+			[
+				.class(ClassName("island island--validate " + stateClass)),
+				.role(.status),
+			]
+		) {
+			Span(class: "island__dot") {}
+			Span(class: "island__msg") {
+				Text(text)
+			}
+		}.viewNode.markup.html
 	}
 
 	private static func rules(from value: JSONValue?) -> [ClientValidationRule]? {

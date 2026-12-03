@@ -2,6 +2,70 @@
 
 all notable changes to this project are documented here.
 
+## [5.0.0] — 2026-12-02 — the flat arena, render-time wiring, and capability islands
+
+one major release carrying six program slices (`LP1` arena, `LP3` typed behaviour
+attributes, `LP5` `ForEach`/`ClassName`/`CSSLength`, `LP2` render-time control closures,
+`LP4` the naming/absorption pass, `LP6` capability islands). the migration guide is
+`Documentation/MIGRATION_5_0.md`; the island authoring contract is
+`Documentation/ISLANDS.md`.
+
+- **breaking (LP1):** the generic view tree is gone. one flat arena: every block builds
+  a `ViewNode`, every modifier returns a `ViewNode`, and the containers
+  (`Element`, the 14 primitives, 11 layouts, `ErrorBoundary`, media, all 17
+  design-system containers) are non-generic on `ViewNode`. `TupleView`,
+  `OptionalView`, `EitherView`, `RepeatedView`, `ErasedViews`, `ElementGroup`,
+  `blockIsEmpty`, `ModifiedView` and `AnyViewModifier` are **removed** (not
+  deprecated) — a stored builder product becomes `ViewNode`, and a modifier chain's
+  type is `ViewNode`. `View.render(into:)` is unchanged, so a view that wrote only
+  that needs no edit.
+- **breaking (LP2/LP3/LP5):** controls carry one render-time `ControlBinding`
+  (`.onClick(id:perform:)`, `.onChange`/`.onInput`/`.onSubmit`, `.onAction(_:id:on:)`)
+  instead of returning `[FragmentUpdate]`; behaviour attributes have a typed
+  `ElementAttribute` spelling (`.behavior(_:)` / `.attribute(_:)`); `ForEach` is
+  non-generic over any `Sequence` with a non-escaping body; `ClassName` composes and
+  `CSSLength` types the style door. `@Wired`/`@WireGroup`, `attributeText`,
+  `controlAttributes(...) -> String`, the 1.x `EventHandler` overloads and the
+  `String` `width`/`height` doors are **deprecated in 5.0.0, removed in 6.0.0** —
+  they still compile and render the same bytes.
+- **breaking (LP6, ratified as a break at 5.0.0):** capability islands collapse to one
+  protocol and one mount view. `Island` now takes an `Input` (defaulting to `String`),
+  a `resizes` flag and `body(_:width:) -> ViewNode`; `ResizableIsland`,
+  `TypedIsland`, `TypedResizableIsland`, `IslandRegion`, `ResizableIslandRegion`,
+  `TypedIslandRegion`, `TypedResizableIslandRegion` and `TypedIslandEntry` are
+  **removed, not deprecated** — there are no `@available` stubs. the replacements are
+  `Island` + `IslandView` + `IslandEntry.run`, `resizes` instead of the refinement,
+  and `Input` instead of `TypedIsland`. zero external conformers existed.
+- **new:** `InteractiveIsland` — one `State` per region, `reduce` as the only mutation
+  door, and `.islandAction(_:)` on a control. the engine calls the artifact's
+  `webui_dispatch_event`, so a click reduces that region and patches it with **zero
+  websocket frames**. the five-export wire is uniform (`webui_input_ptr`,
+  `webui_frame_ptr`, `webui_frame_len`, `webui_render_region`,
+  `webui_dispatch_event`); a static island's dispatch returns `0`.
+- **new:** `@IslandPayload` generates a typed payload's codec from its stored
+  properties (`IslandWriter`/`IslandReader` are the public cursors) — fixed-width
+  big-endian, u16 string/array counts, a one-byte presence tag for optionals — where
+  5.0's first cut hand-rolled ~65 lines of `UnsafeMutableRawPointer` per payload.
+- **new:** `plugin wasm-island --all` cross-builds every `*Island` product, gzips each,
+  audits the dependency graph, symbols and exports, and writes a deterministic
+  `.build/wasm-islands/IslandsManifest.json`. the `WebUIEmbedPlugin` build tool consumes
+  that record into `WebUIIslandAssets`, so a host serves each artifact at a
+  content-addressed `immutable` `/__assets/webui-<name>.<sha8>.wasm` **and** a
+  `no-store` alias, and a page publishes `RuntimeConfig(islandURLs:)` to prefetch the
+  hashed url. `WEBUI_REQUIRE_ISLANDS=1` makes a missing manifest a build failure.
+- **measured:** `swift test` **2,654 / 0 across ten executables** (306 suites); frozen
+  surface **6,186 symbols across 15 modules** (+105: `WebUIIslandWire` 91,
+  `WebUIChartSpec` 14 — both were previously unpinned while `WebUIIslandWireRAW`
+  depended on the wire); engine 82,603 raw / 18,900 gz against its 82,700 / 19,300 pin;
+  four island artifacts at 345,807–378,452 raw / 144,529–155,891 gz against a
+  400,000-per-file ceiling. the arena walk is the floor: a probe rendering one `Raw`
+  node still strips to 322,243 bytes, so the DSL costs ~24 KB over a bare embedded
+  module and 4.x's ~164 KB string islands are not reachable without a different
+  embedded renderer.
+- the release gate (build, test, arena depth, budget, smoke, fullstack-smoke,
+  browser-smoke, bench, frozen surface, `wasm-island --all`) is recorded in the release
+  commit body.
+
 ## [4.0.0] — 2026-11-22 — the element layer
 
 the typed element is the general authoring path. `Tag` is an open, validated

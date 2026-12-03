@@ -1,62 +1,17 @@
 import NIOHTTP1
+import WebUI
 import WebUISharedCore
 
-// MARK: - FormValues
-//
-// the decoded urlencoded/multipart field set: a repeated key keeps its first
-// value for the dictionary-style getters and all of them for `all(_:)`. typed
-// getters coerce the form spellings a browser actually sends.
-
-/// the text fields of a parsed request body, keyed by field name.
-public struct FormValues: Sendable {
-	private let storage: [String: [String]]
-
-	init(_ storage: [String: [String]]) {
-		self.storage = storage
-	}
-
-	/// the first value for `name`, or nil.
-	public subscript(_ name: String) -> String? {
-		storage[name]?.first
-	}
-
-	/// the first value for `name`, or nil.
-	public func string(_ name: String) -> String? {
-		storage[name]?.first
-	}
-
-	/// the first value for `name` parsed as an integer, or nil.
-	public func int(_ name: String) -> Int? {
-		storage[name]?.first.flatMap(Int.init)
-	}
-
-	/// the first value for `name` parsed as a boolean, or nil. recognized
-	/// spellings are the ones a browser sends for checkboxes and switches.
-	public func bool(_ name: String) -> Bool? {
-		guard let raw = storage[name]?.first else { return nil }
-		switch raw.lowercased() {
-		case "true", "1", "on", "yes": return true
-		case "false", "0", "off", "no": return false
-		default: return nil
-		}
-	}
-
-	/// every value for a repeated `name`, in submission order.
-	public func all(_ name: String) -> [String] {
-		storage[name] ?? []
-	}
-
-	/// whether the body carried no fields at all.
-	public var isEmpty: Bool {
-		storage.isEmpty
-	}
-}
-
-// MARK: - UploadedFile
+// MARK: - MultipartPart
 
 /// one file part of a multipart body: the field it was uploaded under, the
 /// client-supplied filename, the part's content type, and the exact bytes.
-public struct UploadedFile: Sendable {
+///
+/// named for what it is — a *part* of the request body — rather than an
+/// uploaded file: `WebUICore.UploadedFile` is the upload **receipt** an
+/// `UploadZone` reports back, and the two shared one name until 5.0, which
+/// made the bare name ambiguous in any file importing both modules.
+public struct MultipartPart: Sendable {
 	public let field: String
 	public let filename: String
 	public let contentType: String
@@ -71,16 +26,16 @@ public struct UploadedFile: Sendable {
 /// a parsed multipart/form-data body: its text fields plus its file parts.
 public struct MultipartForm: Sendable {
 	public let values: FormValues
-	public let files: [UploadedFile]
+	public let files: [MultipartPart]
 
 	/// the first file uploaded under `field`, or nil.
-	public func file(_ field: String) -> UploadedFile? {
+	public func file(_ field: String) -> MultipartPart? {
 		files.first { $0.field == field }
 	}
 
 	/// every file uploaded under `field`, in submission order (a
 	/// `multiple` file input sends several).
-	public func files(_ field: String) -> [UploadedFile] {
+	public func files(_ field: String) -> [MultipartPart] {
 		files.filter { $0.field == field }
 	}
 }
@@ -187,7 +142,7 @@ public struct BodyReader: Sendable {
 		}
 
 		var values: [String: [String]] = [:]
-		var files: [UploadedFile] = []
+		var files: [MultipartPart] = []
 		var parts = 0
 		var cursor = first
 
@@ -221,7 +176,7 @@ public struct BodyReader: Sendable {
 			}
 			let content = [UInt8](bytes[contentStart..<contentEnd])
 			if let filename, !filename.isEmpty {
-				files.append(UploadedFile(
+				files.append(MultipartPart(
 					field: name, filename: filename, contentType: partContentType, bytes: content
 				))
 			} else {

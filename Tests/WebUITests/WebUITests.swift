@@ -322,7 +322,7 @@ func multipleModifiersChainOnDiv() {
 
 // MARK: - ElementBuilder Tests
 
-@Test("ElementBuilder builds several views as one tuple, in order")
+@Test("ElementBuilder builds several views as one node, in order")
 func elementBuilderBuildsSeveralViews() {
     let view = Div {
         Text("A")
@@ -342,7 +342,7 @@ func elementBuilderOptionalNil() {
 @Test("an erased array is the one erasure door, and it renders in order")
 func erasedViewsDoorRenders() {
     let erased: [any View] = [Text("Hello"), Text("World")]
-    let view = Div { ErasedViews(erased) }
+    let view = Div { erased }
     #expect(view.markup.html == "<div>HelloWorld</div>")
 }
 
@@ -1315,7 +1315,7 @@ func eventHandlerModifierEmitsComponentID() {
 
     let html = RenderContext.$current.withValue(context) {
         Text("Hello")
-            .onClick { _ in [] }
+            .onFragments(.click) { _ in [] }
             .markup.html
     }
 
@@ -1331,7 +1331,7 @@ func eventHandlerModifierEmitsRawComponentID() {
 
     let html = RenderContext.$current.withValue(context) {
         Text("Hello")
-            .onClick { _ in [] }
+            .onFragments(.click) { _ in [] }
             .markup.html
     }
 
@@ -1345,7 +1345,7 @@ func eventHandlerModifierEmitsRawComponentID() {
 @Test("EventHandlerModifier passes through without context")
 func eventHandlerModifierWithoutContext() {
     let html = Text("Hello")
-        .onClick { _ in [] }
+        .onFragments(.click) { _ in [] }
         .markup.html
 
     // Without RenderContext, the modifier passes content through unchanged
@@ -1359,7 +1359,7 @@ func eventHandlerModifierOnBlockView() {
 
     let html = RenderContext.$current.withValue(context) {
         Div { Text("Click me") }
-            .onClick { _ in [FragmentUpdate(id: "result", html: "<span>Clicked</span>")] }
+            .onFragments(.click) { _ in [FragmentUpdate(id: "result", html: "<span>Clicked</span>")] }
             .markup.html
     }
 
@@ -1375,11 +1375,11 @@ func handlerRegistrationMatchesRenderedComponents() async {
     let html: String = RenderContext.$current.withValue(RenderContext(router: router)) {
         Div(class: "demo") {
             Button("+")
-                .onClick { _ in counter.clicks += 1; return [] }
+                .onFragments(.click) { _ in counter.clicks += 1; return [] }
             Button("-")
-                .onClick { _ in counter.clicks -= 1; return [] }
+                .onFragments(.click) { _ in counter.clicks -= 1; return [] }
             Input(id: "echo-field", name: "echo")
-                .onInput { _ in [] }
+                .onFragments(.input) { _ in [] }
         }.markup.html
     }
     let renderedHandlers = html.components(separatedBy: "data-component-id=").count - 1
@@ -1430,13 +1430,13 @@ func expandedEventModifiersEmitDataEvent() {
     let router = EventRouter()
     let html: String = RenderContext.$current.withValue(RenderContext(router: router)) {
         Div {
-            Button("k").onKeyDown { _ in [] }
-            Button("u").onKeyUp { _ in [] }
-            Button("p").onKeyPress { _ in [] }
-            Button("md").onMouseDown { _ in [] }
-            Button("mo").onMouseOver { _ in [] }
-            Button("mu").onMouseUp { _ in [] }
-            Button("mout").onMouseOut { _ in [] }
+            Button("k").onFragments(.keydown) { _ in [] }
+            Button("u").onFragments(.keyup) { _ in [] }
+            Button("p").onFragments(.keypress) { _ in [] }
+            Button("md").onFragments(.mousedown) { _ in [] }
+            Button("mo").onFragments(.mouseover) { _ in [] }
+            Button("mu").onFragments(.mouseup) { _ in [] }
+            Button("mout").onFragments(.mouseout) { _ in [] }
         }.markup.html
     }
     for event in ["keydown", "keyup", "keypress", "mousedown", "mouseup", "mouseover", "mouseout"] {

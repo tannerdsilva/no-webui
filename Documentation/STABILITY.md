@@ -29,17 +29,17 @@ the canonical list of what may not change in a minor/patch is known as the
 
 the frozen surface is the consumer-facing API of the library products
 (`WebUI`, `WebUIDesignSystem`, `WebUIAuth`, `WebUIChart`, `WebUIServer`,
-`WebUIState`, `WebUIHost`) and the modules a consumer reaches through their
-`@_exported` cores (`WebUICore`, `WebUIDesignSystemCore`, `WebUISharedCore`)
-and direct imports (`WebUIState`, `WebUIHost` are products, not re-exports).
-it is enforced by **two
+`WebUIState`, `WebUIHost`, `WebUIPasskey`, `WebUIChartSpec`) and the modules a
+consumer reaches through their `@_exported` cores or re-exports (`WebUICore`,
+`WebUIDesignSystemCore`, `WebUISharedCore`, `WebUIMarkup`, `WebUIIslandWire`) and
+the opt-in payload bridge (`WebUIIslandWireRAW`). it is enforced by **two
 mechanisms**, and only what a mechanism demonstrably checks is claimed here as
 checked:
 
 **the generated pin list.** `Documentation/frozen-surface.symbols` is a
 generated, member-level enumeration of the frozen surface: every declared
 public init, method, property, subscript, enum case, typealias and macro in
-the eleven modules, emitted by the real toolchain tool
+the fifteen modules, emitted by the real toolchain tool
 `swift-symbolgraph-extract` (there is no `swift package api` verb, despite the
 earlier plan's claim — `swift package --help` has none, and the external
 `swift-package-tool` binary enumerates top-level declarations only).
@@ -100,6 +100,10 @@ the frozen surface is:
   materializer. `View`, `HTMLDocument`, `WebUIDocument` and `CSSStylesheet` all
   refine it, so `.markup` is the one public door to a rendered value, and
   `HTMLDocument.body`/`WebUIDocument.body` carry `UnsafeMarkup`.
+- the flat render tree (5.0, LP1): `ViewNode` (24 B; `empty`, `isEmpty`,
+  `stableID`, `payload(_:)`, `tree(root:children:wrap:)`, `payloads(_:)`),
+  `ArenaBackedView`, `View.viewNode`, and `ControlBinding`. see
+  `Documentation/MIGRATION_5_0.md` for the consumer-side shape.
 - view primitives: `Text`, `Raw`, `Div`, `Span`, `Button`, `Input`,
   `TextArea`, `Image`, `Form`, `Label`, `Heading`, `Link`, `Paragraph`,
   `Section`, `Navigation`, `Header`, `Main`, `Footer`, `UnorderedList`,
@@ -217,7 +221,7 @@ earned a promise, and binding a release to an unvalidated shape costs more than
 it buys. treat any new use as a design review — the first real consumer is what
 freezes them, and that is now a one-line edit to the list above. note that the
 generated pin list *does* capture their current shape — it enumerates every
-public symbol of the eight modules, proven or not — but that is a record, not a
+public symbol of the fifteen modules, proven or not — but that is a record, not a
 promise: redesigning one in a minor means regenerating the list, and no gate
 argues against it. the semver promise applies to the frozen list, not to the
 record.
@@ -252,7 +256,7 @@ verbs, docs, and internal target layout.
 ## the showcase byte pin
 
 the showcase artifact — the page `swift run WebUIShowcase --generate` writes —
-renders at exactly **168671 bytes** at this epoch. that number is now enforced
+renders at exactly **169659 bytes** at this epoch. that number is now enforced
 in-repo: `Tests/WebUITests/ShowcaseWiringTests.swift` renders the artifact
 in-process through the same path the generator uses (`RenderContext.$current`
 snapshot + `WebUIDocument(title:body:includeRuntime:false)`) and
@@ -341,12 +345,16 @@ frozen surface is a mistake:
    modal Escape-to-dismiss — plus modal focus trapping and focus return, probed
    in `designer/browser-smoke.mjs`. the capability-island authoring contract —
    including the resizable (client-re-render) door — is `Documentation/ISLANDS.md`;
-   `ResizableIsland` and `ResizableIslandRegion` are additive surface in the
-   frozen list, and the probe region in the smoke page is their live example.
-   the typed door — `TypedIsland`/`TypedResizableIsland` and their regions, plus
-   the `IslandEnvelope` frame — is additive surface too (+14 symbols in the
-   frozen list), with `Documentation/ISLANDS.md` §3b as its contract and the
-   `#island-chart` smoke region as the live example.
+   `Island` and `IslandView` are frozen surface, with `resizes` as the
+   client-re-render door and the `#island-width` smoke region as its live example.
+   the interactive door — `InteractiveIsland` plus the `webui_dispatch_event`
+   export the engine calls — is additive surface too, with
+   `Documentation/ISLANDS.md` §3 as its contract and the `#island-counter` smoke
+   region as the live example. the typed door — `@IslandPayload`,
+   `IslandWriter`/`IslandReader`, `IslandEnvelope` in `WebUIIslandWire` — is pinned
+   as its own module (91 symbols), and `WebUIChartSpec` (14) pins the reference
+   payload; `Documentation/ISLANDS.md` §4 is their contract and the `#island-chart`
+   smoke region is the live example.
 3. **modal focus management is engine-owned.** initial focus into a
    `WebUIModal` is still server-driven (the caller renders the modal open
    with the intended focus within its own markup); trapping and focus return
@@ -368,7 +376,7 @@ frozen surface is a mistake:
    enforcement (tests, the generated surface, the showcase byte-count pin)
    guarantees the *current* epoch's surface, not the *transition* between
    epochs. what *is* mechanical now is the removal act itself: deleting a
-   public symbol from one of the eight modules fails the frozen-surface gate
+   public symbol from one of the fifteen modules fails the frozen-surface gate
    until the list is regenerated in a committing change — the timing rule
    ("one full minor of deprecation first") is the part that stays
    review-enforced.

@@ -25,14 +25,18 @@ import Synchronization
 /// (`precondition`, a force unwrap, an out-of-bounds index) cannot be caught
 /// in-process — no view or server layer here pretends otherwise, and the
 /// limit is recorded in `STABILITY.md`.
-public struct ErrorBoundary<Content: View, Fallback: View>: View {
-	public let content: Content
+public struct ErrorBoundary: View {
+	/// the fallback a failure renders. `ViewNode` is a `View`, so the
+	/// `Recoverable` conformance below keeps its associated type.
+	public typealias Fallback = ViewNode
+
+	public let content: ViewNode
 	public let fallback: Fallback
 
-	// a typed block: `Content` is whatever the block yields, so a single view
-	// stays that view and several stay a tuple. no erasure, and the same
+	// a flat block: the boundary's content and fallback are nodes, so a
+	// boundary never adds a generic type per nesting level. the same
 	// `@ElementBuilder` every other block in the package takes.
-	public init(@ElementBuilder content: () -> Content, fallback: () -> Fallback) {
+	public init(@ElementBuilder content: () -> ViewNode, @ElementBuilder fallback: () -> ViewNode) {
 		self.content = content()
 		self.fallback = fallback()
 	}
@@ -76,7 +80,7 @@ public extension View {
 	/// guard this view's interactive subtree with an error boundary: a failing
 	/// handler inside renders `fallback` in this view's place.
 	func errorBoundary<V: View>(_ fallback: () -> V) -> some View {
-		ErrorBoundary(content: { self }, fallback: fallback)
+		ErrorBoundary(content: { self }, fallback: { fallback() })
 	}
 }
 

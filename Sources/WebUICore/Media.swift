@@ -112,7 +112,7 @@ public struct Track: View {
 /// `HTMLDocument`'s `contentSecurityPolicyExtras: "media-src 'self' data: blob:"`
 /// (the wave-4.1 event-deck fixture does exactly this). the framework's
 /// default csp is intentionally left untouched.
-public struct Video<Tracks: View>: View {
+public struct Video: ArenaBackedView {
 	public let src: String
 	public let poster: String?
 	public let controls: Bool
@@ -120,7 +120,7 @@ public struct Video<Tracks: View>: View {
 	public let muted: Bool
 	public let loop: Bool
 	public let playsInline: Bool
-	public let tracks: Tracks
+	public let tracks: ViewNode
 
 	public init(
 		src: String,
@@ -130,7 +130,7 @@ public struct Video<Tracks: View>: View {
 		muted: Bool = false,
 		loop: Bool = false,
 		playsInline: Bool = false,
-		@ElementBuilder tracks: () -> Tracks
+		@ElementBuilder tracks: () -> ViewNode
 	) {
 		self.src = src
 		self.poster = poster
@@ -142,21 +142,20 @@ public struct Video<Tracks: View>: View {
 		self.tracks = tracks()
 	}
 
-	public func render(into buffer: inout HTMLBuffer) {
-		guard let safeSrc = sanitizeURL(src) else { return }
-		var attributes = " src=\"\(htmlEscape(safeSrc))\""
+	public var viewNode: ViewNode {
+		guard sanitizeURL(src) != nil else { return .empty }
+		// `src`, then an allowed `poster`, then the flags in declaration order
+		// — the order the hand-built attribute text emitted.
+		var bag: [ElementAttribute] = [.src(src)]
 		if let poster, let safePoster = sanitizeURL(poster) {
-			attributes += " poster=\"\(htmlEscape(safePoster))\""
+			bag.append(.custom(name: "poster", value: safePoster))
 		}
-		if controls { attributes += " controls" }
-		if autoplay { attributes += " autoplay" }
-		if muted { attributes += " muted" }
-		if loop { attributes += " loop" }
-		if playsInline { attributes += " playsinline" }
-		buffer.beginElement("video", attributes)
-		buffer.endOpenTag()
-		tracks.render(into: &buffer)
-		buffer.endElement()
+		if controls { bag.append(.flag(.controls)) }
+		if autoplay { bag.append(.flag(.autoplay)) }
+		if muted { bag.append(.flag(.muted)) }
+		if loop { bag.append(.flag(.loop)) }
+		if playsInline { bag.append(.flag(.playsinline)) }
+		return .element(tag: .video, attributes: bag, children: tracks)
 	}
 }
 
@@ -170,13 +169,13 @@ public struct Video<Tracks: View>: View {
 /// (`MEDIA_ERR_SRC_NOT_SUPPORTED`, error code 4). a host adds `media-src`
 /// itself through `HTMLDocument`'s `contentSecurityPolicyExtras`; the
 /// framework default csp is not changed here.
-public struct Audio<Tracks: View>: View {
+public struct Audio: ArenaBackedView {
 	public let src: String
 	public let controls: Bool
 	public let autoplay: Bool
 	public let muted: Bool
 	public let loop: Bool
-	public let tracks: Tracks
+	public let tracks: ViewNode
 
 	public init(
 		src: String,
@@ -184,7 +183,7 @@ public struct Audio<Tracks: View>: View {
 		autoplay: Bool = false,
 		muted: Bool = false,
 		loop: Bool = false,
-		@ElementBuilder tracks: () -> Tracks
+		@ElementBuilder tracks: () -> ViewNode
 	) {
 		self.src = src
 		self.controls = controls
@@ -194,17 +193,14 @@ public struct Audio<Tracks: View>: View {
 		self.tracks = tracks()
 	}
 
-	public func render(into buffer: inout HTMLBuffer) {
-		guard let safeSrc = sanitizeURL(src) else { return }
-		var attributes = " src=\"\(htmlEscape(safeSrc))\""
-		if controls { attributes += " controls" }
-		if autoplay { attributes += " autoplay" }
-		if muted { attributes += " muted" }
-		if loop { attributes += " loop" }
-		buffer.beginElement("audio", attributes)
-		buffer.endOpenTag()
-		tracks.render(into: &buffer)
-		buffer.endElement()
+	public var viewNode: ViewNode {
+		guard sanitizeURL(src) != nil else { return .empty }
+		var bag: [ElementAttribute] = [.src(src)]
+		if controls { bag.append(.flag(.controls)) }
+		if autoplay { bag.append(.flag(.autoplay)) }
+		if muted { bag.append(.flag(.muted)) }
+		if loop { bag.append(.flag(.loop)) }
+		return .element(tag: .audio, attributes: bag, children: tracks)
 	}
 }
 
@@ -213,18 +209,15 @@ public struct Audio<Tracks: View>: View {
 /// constraints, in preference order) followed by the `Image` fallback the
 /// browser shows when none match. every child carries `sanitizeURL` itself,
 /// so a `javascript:`/`data:` candidate never reaches the document.
-public struct Picture<Tracks: View>: View {
-	public let tracks: Tracks
+public struct Picture: ArenaBackedView {
+	public let tracks: ViewNode
 
-	public init(@ElementBuilder tracks: () -> Tracks) {
+	public init(@ElementBuilder tracks: () -> ViewNode) {
 		self.tracks = tracks()
 	}
 
-	public func render(into buffer: inout HTMLBuffer) {
-		buffer.beginElement("picture", "")
-		buffer.endOpenTag()
-		tracks.render(into: &buffer)
-		buffer.endElement()
+	public var viewNode: ViewNode {
+		.element(tag: .picture, children: tracks)
 	}
 }
 
@@ -279,7 +272,7 @@ public struct Iframe: View {
 }
 
 // MARK: - Canvas
-/// a drawing surface. the `id` is what an `IslandRegion` pairs with — this
+/// a drawing surface. the `id` is what an `IslandView` pairs with — this
 /// primitive only emits the element; painting behaviour comes from the island
 /// that targets it. dimensions are declared (css can still scale the box).
 public struct Canvas: View {

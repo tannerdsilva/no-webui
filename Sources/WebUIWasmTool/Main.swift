@@ -1,5 +1,6 @@
 import Foundation
 import RAW_sha256
+import WebUIBuild
 
 // generated metadata carrier for the prebuilt wasm client artifact.
 //
@@ -39,6 +40,8 @@ enum WebUIWasmTool {
         var outputPath: String?
         var stripInput: String?
         var stripOutput: String?
+        var gzipInput: String?
+        var gzipOutput: String?
         var missing = false
         var sdkHint = "swift-6.4.0-RELEASE_wasm"
         var productName = "WebUIClient"
@@ -54,6 +57,10 @@ enum WebUIWasmTool {
                 stripInput = iterator.next()
             case "--strip-output":
                 stripOutput = iterator.next()
+            case "--gzip-input":
+                gzipInput = iterator.next()
+            case "--gzip-output":
+                gzipOutput = iterator.next()
             case "--missing":
                 missing = true
             case "--sdk":
@@ -63,6 +70,40 @@ enum WebUIWasmTool {
             default:
                 break
             }
+        }
+
+        // gzip mode: deterministic `gzip -n -9 -c` through the one implementation
+        // (`WebUIBuild.gzip`, the same door the asset tool takes), with both
+        // digests on stdout so the island plugin writes its manifest from this
+        // hasher instead of growing a second one. a compression failure is
+        // fatal: the plugin would otherwise pin a manifest entry to a file it
+        // never wrote.
+        if let gzipInput, let gzipOutput {
+            let data: Data
+            do {
+                data = try Data(contentsOf: URL(fileURLWithPath: gzipInput))
+            } catch {
+                print("WebUIWasmTool: cannot read \(gzipInput)")
+                exit(1)
+            }
+            guard !data.isEmpty else {
+                print("WebUIWasmTool: \(gzipInput) is empty")
+                exit(1)
+            }
+            guard let compressed = WebUIBuild.gzip(data) else {
+                print("WebUIWasmTool: gzip failed for \(gzipInput) (no working host gzip)")
+                exit(1)
+            }
+            do {
+                try compressed.write(to: URL(fileURLWithPath: gzipOutput))
+            } catch {
+                print("WebUIWasmTool: cannot write \(gzipOutput)")
+                exit(1)
+            }
+            let sha = sha256Hex(of: [UInt8](data))
+            let gzipSha = sha256Hex(of: [UInt8](compressed))
+            print("WebUIWasmTool: gzip \(gzipInput) → \(gzipOutput) bytes=\(data.count) sha256=\(sha) gzipBytes=\(compressed.count) gzipSha256=\(gzipSha)")
+            exit(0)
         }
 
         // strip mode: splice out custom sections (id 0 — the wasm name table
@@ -79,7 +120,7 @@ enum WebUIWasmTool {
         }
 
         guard let outputPath else {
-            print("usage: WebUIWasmTool --wasm-input <path> [--missing] --output <path> [--sdk <id>] [--product <name>] | --strip-input <wasm> --strip-output <wasm>")
+            print("usage: WebUIWasmTool --wasm-input <path> [--missing] --output <path> [--sdk <id>] [--product <name>] | --strip-input <wasm> --strip-output <wasm> | --gzip-input <wasm> --gzip-output <wasm.gz>")
             exit(2)
         }
 

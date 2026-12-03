@@ -20,7 +20,7 @@ private struct SplitPage: StatefulPage {
 	func body(_ state: State) -> some View {
 		VStack {
 			Text(state.heading)
-			Button(state.label).onClick(perform: { _ in [] })
+			Button(state.label).onFragments(.click, { _ in [] })
 		}
 	}
 }

@@ -177,7 +177,7 @@ public struct WebUIButton: View {
                 wireID = ""
             }
             if !wireID.isEmpty {
-                wireAttrs = controlAttributes(id: wireID, event: .click, handler: onTap)
+                wireAttrs = wiredControlAttributes(id: wireID, event: .click, handler: onTap)
             }
         }
 
@@ -271,7 +271,7 @@ public struct WebUIInput: View {
 /// glyph), the body itself, a footer meta line, and a full-bleed action bar.
 /// every anatomy slot defaults to absent, so a bare `WebUICard { … }` renders
 /// exactly the markup it always has.
-public struct WebUICard<Content: View, Actions: View>: View {
+public struct WebUICard: View {
     /// the 1.x fused enum, kept only for the deprecated initializer below.
     ///
     /// a `Variant` that could be `.disabled`, or `.compact`, was never a variant:
@@ -307,7 +307,7 @@ public struct WebUICard<Content: View, Actions: View>: View {
     public let compact: Bool
     public let disabled: Bool
     public let id: String?
-    public let children: Content
+    public let children: ViewNode
     /// small caps label above the title.
     public let eyebrow: String?
     public let title: String?
@@ -325,7 +325,7 @@ public struct WebUICard<Content: View, Actions: View>: View {
     /// footer's meta line.
     public let footerMeta: String?
     /// full-bleed action bar under the body.
-    public let actions: Actions
+    public let actions: ViewNode
     /// whether the actions block has content. the action bar exists only when it
     /// does — the `!actions.isEmpty` branch, decided once at init.
     public let hasActions: Bool
@@ -356,8 +356,8 @@ public struct WebUICard<Content: View, Actions: View>: View {
         mediaBadge: String? = nil,
         text: String? = nil,
         footerMeta: String? = nil,
-        @ElementBuilder actions: () -> Actions,
-        @ElementBuilder content: () -> Content
+        @ElementBuilder actions: () -> ViewNode,
+        @ElementBuilder content: () -> ViewNode
     ) {
         let builtActions = actions()
         self.elevation = elevation
@@ -376,11 +376,11 @@ public struct WebUICard<Content: View, Actions: View>: View {
         self.text = text
         self.footerMeta = footerMeta
         self.actions = builtActions
-        self.hasActions = !blockIsEmpty(builtActions)
+        self.hasActions = !builtActions.isEmpty
         self.children = content()
     }
 
-    /// no action bar: `Actions` is the phantom `EmptyView` and the bar is absent.
+    /// no action bar: the block yields nothing, so the bar is absent.
     public init(
         elevation: Elevation? = .elevated,
         interactive: Bool = false,
@@ -397,8 +397,8 @@ public struct WebUICard<Content: View, Actions: View>: View {
         mediaBadge: String? = nil,
         text: String? = nil,
         footerMeta: String? = nil,
-        @ElementBuilder content: () -> Content
-    ) where Actions == EmptyView {
+        @ElementBuilder content: () -> ViewNode
+    ) {
         self.elevation = elevation
         self.interactive = interactive
         self.horizontal = horizontal
@@ -414,7 +414,7 @@ public struct WebUICard<Content: View, Actions: View>: View {
         self.mediaBadge = mediaBadge
         self.text = text
         self.footerMeta = footerMeta
-        self.actions = EmptyView()
+        self.actions = .empty
         self.hasActions = false
         self.children = content()
     }
@@ -436,8 +436,8 @@ public struct WebUICard<Content: View, Actions: View>: View {
         mediaBadge: String? = nil,
         text: String? = nil,
         footerMeta: String? = nil,
-        @ElementBuilder actions: () -> Actions,
-        @ElementBuilder content: () -> Content
+        @ElementBuilder actions: () -> ViewNode,
+        @ElementBuilder content: () -> ViewNode
     ) {
         var elevation: Elevation? = .elevated
         var interactive = false, horizontal = false, hover = false, compact = false, disabled = false
@@ -473,8 +473,8 @@ public struct WebUICard<Content: View, Actions: View>: View {
         mediaBadge: String? = nil,
         text: String? = nil,
         footerMeta: String? = nil,
-        @ElementBuilder content: () -> Content
-    ) where Actions == EmptyView {
+        @ElementBuilder content: () -> ViewNode
+    ) {
         var elevation: Elevation? = .elevated
         var interactive = false, horizontal = false, hover = false, compact = false, disabled = false
         switch variant {
@@ -778,7 +778,7 @@ public struct WebUITabs: View {
             if wired, let onSelect, let base {
                 let handler = onSelect
                 let tabID = tab.id
-                route = controlAttributes(id: "\(base)-\(tabID)", handler: { _ in await handler(me, tabID) })
+                route = wiredControlAttributes(id: "\(base)-\(tabID)", handler: { _ in await handler(me, tabID) })
             }
             let idAttr = base.map { " id=\"\(htmlEscape($0))-\(htmlEscape(tab.id))\"" } ?? ""
             html += "<button class=\"tabs__tab\(active)\"\(Aria.attributes([.selected(tab.id == activeTab ? .yes : .no)], role: .tab)) data-tab=\"\(htmlEscape(tab.id))\"\(idAttr)\(route)>\(htmlEscape(tab.label))</button>"
@@ -1049,7 +1049,7 @@ public struct WebUIToast: View, Dismissible {    @available(*, deprecated, renam
 
     public func render(into buffer: inout HTMLBuffer) {
         let dismissal = makeDismissal(ariaLabel: RenderContext.currentStrings.dismiss)
-        var attributeText = " class=\"toast \(Self.classFor(tone))\"" + DismissStack().attributeText + AriaRole.alert.render()
+        var attributeText = " class=\"toast \(Self.classFor(tone))\"" + DismissStack().serializedAttribute + AriaRole.alert.render()
         if let elementID = dismissal.elementID ?? id {
             attributeText += " id=\"\(htmlEscape(elementID))\""
         }
@@ -1065,13 +1065,13 @@ public struct WebUIToast: View, Dismissible {    @available(*, deprecated, renam
 }
 
 // MARK: - WebUI Modal
-public struct WebUIModal<Content: View, Footer: View>: View, Dismissible {
+public struct WebUIModal: View, Dismissible {
     public let title: String
     public let id: String?
-    public let children: Content
-    public let footer: Footer
+    public let children: ViewNode
+    public let footer: ViewNode
     /// whether the footer block has content. the footer wrapper exists only when
-    /// it does — the `footer?.isEmpty` check, decided once at init.
+    /// it does — the `!footer.isEmpty` check, decided once at init.
     public let hasFooter: Bool
     /// handler wired onto the close button; `nil` renders the static
     /// `data-dismiss` marker only.
@@ -1080,28 +1080,28 @@ public struct WebUIModal<Content: View, Footer: View>: View, Dismissible {
     public init(
         title: String,
         id: String? = nil,
-        @ElementBuilder content: () -> Content,
-        @ElementBuilder footer: () -> Footer
+        @ElementBuilder content: () -> ViewNode,
+        @ElementBuilder footer: () -> ViewNode
     ) {
         let builtFooter = footer()
         self.title = title
         self.id = id
         self.children = content()
         self.footer = builtFooter
-        self.hasFooter = !blockIsEmpty(builtFooter)
+        self.hasFooter = !builtFooter.isEmpty
         self.onDismiss = nil
     }
 
-    /// no footer: `Footer` is the phantom `EmptyView` and the wrapper is absent.
+    /// no footer: the block yields nothing, so the wrapper is absent.
     public init(
         title: String,
         id: String? = nil,
-        @ElementBuilder content: () -> Content
-    ) where Footer == EmptyView {
+        @ElementBuilder content: () -> ViewNode
+    ) {
         self.title = title
         self.id = id
         self.children = content()
-        self.footer = EmptyView()
+        self.footer = .empty
         self.hasFooter = false
         self.onDismiss = nil
     }
@@ -1338,7 +1338,7 @@ public struct WebUITable: View {
                     selectAllHandler = { event in await h(me) }
                 }
                 let selectAllAttrs = wired
-                    ? controlAttributes(id: "\(base)-select-all", handler: selectAllHandler)
+                    ? wiredControlAttributes(id: "\(base)-select-all", handler: selectAllHandler)
                     : ""
                 html += "<th class=\"table__select-col align-center\" scope=\"col\"><span class=\"table__select\" id=\"\(htmlEscape(base))-select-all\"" + Aria.attributes([.checked(AriaChecked(rawValue: state) ?? .no), .label(RenderContext.currentStrings.selectAllRows)], role: .checkbox) + " tabindex=\"0\"\(selectAllAttrs)></span></th>"
             }
@@ -1354,7 +1354,7 @@ public struct WebUITable: View {
                     sortHandler = { event in await h(me, i) }
                 }
                 let sortAttrs = wired
-                    ? controlAttributes(id: "\(base)-sort-\(i)", handler: sortHandler)
+                    ? wiredControlAttributes(id: "\(base)-sort-\(i)", handler: sortHandler)
                     : ""
                 if let sort, sort.column == i {
                     let aria = sort.direction == .ascending ? "ascending" : "descending"
@@ -1402,7 +1402,7 @@ public struct WebUITable: View {
                         selectHandler = { event in await h(me, rowId) }
                     }
                     let selectAttrs = wired
-                        ? controlAttributes(id: "\(base)-select-\(rowId)", handler: selectHandler)
+                        ? wiredControlAttributes(id: "\(base)-select-\(rowId)", handler: selectHandler)
                         : ""
                     html += "<td class=\"table__select-col align-center\"><span class=\"table__select\" id=\"\(htmlEscape(base))-select-\(htmlEscape(rowId))\"" + Aria.attributes([.checked(selected ? .yes : .no), .label(RenderContext.currentStrings.selectRow(rowId))], role: .checkbox) + " tabindex=\"0\"\(selectAttrs)></span></td>"
                 }
@@ -1414,7 +1414,7 @@ public struct WebUITable: View {
                         expandHandler = { event in await h(me, rowId) }
                     }
                     let expandAttrs = wired
-                        ? controlAttributes(id: "\(base)-expand-\(rowId)", handler: expandHandler)
+                        ? wiredControlAttributes(id: "\(base)-expand-\(rowId)", handler: expandHandler)
                         : ""
                     if canExpand {
                         html += "<td class=\"table__expand-col\"><button type=\"button\" class=\"table__expand-btn\" id=\"\(htmlEscape(base))-expand-\(htmlEscape(rowId))\"" + Aria.attributes([.expanded(expanded ? .yes : .no), .label(RenderContext.currentStrings.expandRow(rowId))]) + "\(expandAttrs)>\(expandIcon)</button></td>"
@@ -1642,7 +1642,7 @@ public struct WebUISpinner: View {
 }
 
 // MARK: - WebUI Tooltip
-public struct WebUITooltip<Content: View>: View {
+public struct WebUITooltip: View {
     public enum Position: String, Sendable {
         case top    = "tooltip--top"
         case bottom = "tooltip--bottom"
@@ -1652,12 +1652,12 @@ public struct WebUITooltip<Content: View>: View {
 
     public let text: String
     public let position: Position
-    public let children: Content
+    public let children: ViewNode
 
     public init(
     _ text: String,
         position: Position = .top,
-        @ElementBuilder content: () -> Content
+        @ElementBuilder content: () -> ViewNode
     ) {
         self.text = text
         self.position = position
@@ -1854,7 +1854,7 @@ public struct WebUIPagination: View {
             prevHandler = { event in await h(me, max(1, page - 1)) }
         }
         let prevRoute = wired
-            ? controlAttributes(id: base.map { "\($0)-prev" } ?? "", handler: prevHandler)
+            ? wiredControlAttributes(id: base.map { "\($0)-prev" } ?? "", handler: prevHandler)
             : ""
         buffer.append("<button class=\"pagination__btn\"\(prevIdAttr) type=\"button\"" + Aria.label(RenderContext.currentStrings.previousPage).render() + "\(prevDisabled)\(prevRoute)>&#8249;</button>")
         for item in pageWindow(page: page, pages: pages) {
@@ -1872,7 +1872,7 @@ public struct WebUIPagination: View {
                     pageHandler = { event in await h(me, n) }
                 }
                 let pageRoute = wired
-                    ? controlAttributes(id: base.map { "\($0)-page-\(n)" } ?? "", handler: pageHandler)
+                    ? wiredControlAttributes(id: base.map { "\($0)-page-\(n)" } ?? "", handler: pageHandler)
                     : ""
                 buffer.append("<button class=\"\(cls)\"\(idAttr) type=\"button\"\(current)\(pageRoute)>\(n)</button>")
             }
@@ -1885,7 +1885,7 @@ public struct WebUIPagination: View {
             nextHandler = { event in await h(me, min(pages, page + 1)) }
         }
         let nextRoute = wired
-            ? controlAttributes(id: base.map { "\($0)-next" } ?? "", handler: nextHandler)
+            ? wiredControlAttributes(id: base.map { "\($0)-next" } ?? "", handler: nextHandler)
             : ""
         buffer.append("<button class=\"pagination__btn\"\(nextIdAttr) type=\"button\"" + Aria.label(RenderContext.currentStrings.nextPage).render() + "\(nextDisabled)\(nextRoute)>&#8250;</button>")
         if let rowsPerPage {
@@ -1900,7 +1900,7 @@ public struct WebUIPagination: View {
                 }
             }
             let rowsRoute = wired
-                ? controlAttributes(
+                ? wiredControlAttributes(
                     id: base.map { "\($0)-rows" } ?? "",
                     event: .change,
                     handler: rowsHandler
@@ -2085,7 +2085,7 @@ public struct WebUITree: View {
             html += " id=\"" + htmlEscape(id) + "\""
         }
         if onToggle != nil, let id = id {
-            html += controlAttributes(id: id, event: .click, handler: onToggle)
+            html += wiredControlAttributes(id: id, event: .click, handler: onToggle)
         }
         html += ">"
         for node in nodes { html += renderNode(node, level: 1, interactive: interactive) }

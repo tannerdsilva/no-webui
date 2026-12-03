@@ -65,14 +65,16 @@ handler is not offered: `ErrorBoundary` catches *failures*, never swift traps
 
 ## Layer 1: View Tree
 
-**Files:** `View.swift`, `ViewBuilder.swift`, `Primitives.swift`, `Layouts.swift`,
-`ModifiedView.swift`, `Modifiers.swift`, `Tag.swift`, `Element.swift`,
+**Files:** `View.swift`, `RenderArena.swift`, `ControlBinding.swift`,
+`ElementBuilder.swift`, `Primitives.swift`, `Layouts.swift`,
+`ConcreteModifiers.swift`, `Modifiers.swift`, `Tag.swift`, `Element.swift`,
 `ElementAttribute.swift`
 
 Every UI is a tree of `View` conformers. Each view implements the one
 requirement, `render(into:)`, writing its bytes into a shared `HTMLBuffer`
 (`WebUISharedCore/HTMLBuffer.swift`). Views are value types — constructed,
-rendered, and discarded within a single request.
+rendered, and discarded within a single request — and every block between them
+is one flat `ViewNode`, not a generic wrapper per level.
 
 ### View Protocol
 
@@ -109,12 +111,18 @@ one implementation and both doors are that behaviour — the property
 pins structurally. The inversion removed the old default `decorate`, which had
 rendered every unmigrated modifier to a `String` and parsed it back.
 
-Modifiers wrap rendered HTML with additional attributes or styles. They compose
-via `ModifiedView<Content>` which preserves the concrete type through the chain.
+Modifiers wrap rendered HTML with additional attributes or styles. A modifier
+door returns a `ViewNode`: 42 pure-attribute doors settle their contribution
+onto the node's first element with `ViewNode.adding`, and the 58 render-time
+doors (event, control, optimistic, icon-size, behaviour) keep their
+`ViewModifier` and cost one `.rawRender` node each — one node per modifier
+rather than one wrapper type per modifier, so a hundred chained modifiers still
+leave the root at depth one.
 
-### ViewBuilder
+### ElementBuilder
 
-`@ViewBuilder` is a Swift result builder that lets you compose views declaratively:
+`@ElementBuilder` is Swift's result-builder machinery, and it lets you compose
+views declaratively:
 
 ```swift
 VStack {
@@ -123,18 +131,90 @@ VStack {
 }
 ```
 
-a single-expression block preserves the concrete view
-type (`buildBlock<V: View>(_ view: V) -> V`); a multi-view block produces a tuple
-of concrete views (`TupleView`) when the parameter takes `@ElementBuilder`, and
-`[any View]` when it takes `@ViewBuilder`.
+the block's product is always one `ViewNode`, whatever the arity:
 
-the split is not taste, it is the array's one capability: `[any View]` can answer
-`count`, `isEmpty` and `enumerated`, and the design-system components use exactly
-that to decide markup. the primitives only forward their children, so they take
-the typed builder — no array, no per-child box. measured on a 2000-row render,
-the typed path costs 165 ns/row against the erased 366 ns/row; on the showcase
-page the two are within noise. see `Documentation/DESIGN_NOTES.md` for both
-measurements and the reason the earlier arc stalled.
+| block shape | builder call | node |
+|---|---|---|
+| one expression | `buildExpression` | that view's node (an `ArenaBackedView`'s own, or one `rawRender` bridge) |
+| several expressions | `buildBlock(_ parts: ViewNode...)` | one group, siblings in source order |
+| `if` without `else` | `buildOptional` | the node, or `.empty` |
+| `if`/`else`, `switch` | `buildEither` | the branch's node |
+| `for` loop | `buildArray` | one group, one part per iteration |
+| `[any View]` expression | `buildExpression(_: [any View])` | one group, one part per element |
+
+so a page's builder depth is one rather than one generic wrapper per
+combinator. the one capability a node does not carry is arity: a block has no
+`count`, no `enumerated`, no reverse walk. a node answers `isEmpty` — the
+question a component actually asks — and a component that genuinely needs the
+child set takes `[any View]` at its parameter, with `// erased: <reason>` beside
+it. erasure is the caller's choice now, not a builder product.
+
+### the flat render arena
+
+`ViewNode` (`RenderArena.swift`) is the whole tree. it is **24 B in two stored
+properties**: a reference to an `ArenaChunk` and the `stableID` an `Identified`
+view asked to keep. a chunk is one lock-guarded `[ArenaNode]` with its root
+sibling chain:
+
+```swift
+enum ArenaNode {                 // every index is an offset into the chunk
+    case text(String, next: Int32)
+    case trustedMarkup(String, source: TrustedSource, next: Int32)
+    case payload(any Sendable, next: Int32)
+    case rawRender(attrs: [ElementAttribute], controls: [ControlBinding],
+                   render: @Sendable (inout HTMLBuffer) -> Void, next: Int32)
+    case element(tag: Tag, void: Bool, attrs: [ElementAttribute],
+                 controls: [ControlBinding],
+                 firstChild: Int32, lastChild: Int32, next: Int32)
+    case subArena(ArenaChunk, next: Int32)
+}
+```
+
+two rules carry the depth story:
+
+- **splice small, link large.** a child chunk of at most `spliceThreshold` (16)
+  nodes is copied into its parent with one index rebase; a larger child is
+  linked as `.subArena` in O(1). so a short chain stays one array, and building
+  a deep tree never copies a big subtree once per level (no O(D²)).
+- **snapshot before anything runs.** `ArenaChunk.snapshot()` copies the payload
+  out under one `Mutex` acquire and releases the lock before any node is
+  iterated or any `rawRender` closure is invoked. a closure that renders its own
+  node therefore cannot deadlock against the snapshot that reached it
+  (`ArenaDepthTests.rawRenderReentrancy`).
+
+`ViewNode.adding` is the settling door: it walks to the root element through
+`.subArena` links, rewrites each chunk on the path and returns the new head — so
+a derived node never mutates the bytes of the node it came from
+(`ArenaDepthTests.cowReuseIsolation`). an element root takes the contribution
+directly (depth stays one); a `.rawRender` root carries it around its closure; a
+text/trusted/payload root is wrapped in a settling node that folds the
+attributes into the first tag the content writes.
+
+**render** (`ViewNode.renderChunk`) is one explicit frame stack — `.chain` to
+continue a sibling chain, `.close` to emit an end tag — never a call per level.
+so depth is bounded by memory, not by the thread's stack: a 200,000-deep chain
+builds, renders and tears down on one 512 KB `Task.detached`
+(`ArenaDepthTests.depthTwoHundredThousand`). **deinit** is iterative for the
+same reason: `ArenaChunk` drains its `.subArena` links through a heap worklist,
+emptying each chunk's nodes before its children are popped.
+
+`ViewNode.tree(root:children:wrap:)` is the builder for a recursive *domain*
+value: one heap frame per open level (the value, its children, the next child to
+descend into, the nodes built so far), `children` asked once per value when its
+frame is pushed, `wrap` called once per value after its children finish and
+receiving them in `children` order. a 50,000-deep domain tree builds where a
+50,000-deep render does (`ArenaDepthTests.domainTreeFiftyThousandDeep`).
+
+`payload(_:)` / `payloads(_:)` are how a view whose product is data rather than
+markup (a chart's marks) survives the flat builder: a payload node keeps the
+value in the arena in render order, contributes no bytes, and an ancestor walks
+the subtree for it. a payload inside a `.rawRender` closure is invisible to that
+walk — the arena does not know what the closure holds.
+
+the four structural promises — 24 B, depth 200,000, 50,000-deep `tree`, 100
+modifiers at depth one — are pinned by `Tests/WebUITests/ArenaDepthTests.swift`,
+in Debug and Release. the consumer-side migration is
+`Documentation/MIGRATION_5_0.md`.
 
 ### Primitives
 
@@ -243,9 +323,11 @@ The `EventRouter` connects server-side event handlers to client-side DOM events.
 
 **Flow:**
 
-1. During rendering, `EventHandlerModifier.apply()` reads the `RenderContext`
-   from the task-local, generates a unique component ID (`c0`, `c1`, ...), and
-   registers the handler closure with the router.
+1. During rendering, `EventHandlerModifier.decorate(_:into:)` reads the
+   `RenderContext` from the task-local, generates a unique component ID
+   (`c0`, `c1`, ...), and registers the handler closure with the router. the
+   modifier reaches the arena as one `.rawRender` node, so the registration runs
+   in render order exactly as the string path ran it.
 
 2. The modifier injects `data-component-id="c0" data-event="click"` attributes
    into the HTML element.
@@ -309,6 +391,44 @@ let html = RenderContext.$current.withValue(context) {
     myView.markup.html
 }
 ```
+
+### the two render-time tiers (5.0)
+
+5.0 wires interaction at render time, in two tiers. both end at the same
+router; they differ in *who* owns the registration.
+
+**tier 1 — a `ControlBinding` on the control itself.** `.onClick(id:perform:)`,
+`.onClick(id:outcome:)`, `.onChange(id:perform:)`, `.onInput(id:perform:)`,
+`.onSubmit(id:perform:)`, `.on(_:id:outcome:)`, `.control(id:on:perform:)` and
+the controls' own closure slots (`Input(onChange:)`, `TextArea(onInput:)`,
+`Select(onChange:)`, `Form(onSubmit:)`, `Button(action:)`) settle one
+`ControlBinding` on the node the control renders. the binding's id is the
+caller's `id:`, else the id the markup already ships (`ViewNode.stableID`),
+else the render pass mints one **at render time** — nothing mints at
+modifier-build time. the emitted pair is `data-component-id="…"
+data-event="…"`, and the engine delivers that one event to the registered
+handler. this tier replaces the 1.x `EventHandler` sugars, which are
+deprecated in 5.0.0: each sugar forwarded to `onFragments(_:_:)`, the
+byte-identical in-package door.
+
+**tier 2 — a container decodes `data-action`.** a child that carries a typed
+`DecodableAction` emits `.action(_:)` — one attribute,
+`data-action="family~verb~slots"` — and registers **nothing**. the click
+bubbles to the container, whose `.onAction(A.self, id:on:outcome:)` is the one
+place the frame is read. the wire contract (shipped by `C6`):
+
+- the attribute value is `ActionKey.wireID`: a `family` (`[a-z0-9-]+`) and
+  `~`-separated slots. slot 0 is the verb by convention; `~` is outside the
+  base64url and literal alphabets, so an unescaped slot can never contain one.
+- the engine resolves the **nearest ancestor** `[data-action]` inside the
+  clicked component's boundary (walking up from `event.target`, stopping at the
+  component element) and reports it as the `actionKey` string on the event
+  payload — the child never becomes a routed component, so one container
+  registration serves every descendant it renders.
+- `ActionKey.init?(wireID:)` is the total inverse; `DecodableAction` derives
+  the `Action` door (`init?(key:event:)`) from `init?(parts:)`. a frame that
+  does not decode — malformed, empty, or another family's — answers
+  `.fragments([])` and never reaches the handler.
 
 ### ObserverList
 
@@ -482,49 +602,63 @@ ship an artifact whose graph, symbols, or exports leave that capability's shape.
 | island | server renders; wasm owns one region | page's `EventRouter` for dom events; the island computes locally | only when the island asks |
 | static | `includeRuntime: false` | none (warn-and-drop) | none |
 
-building one is the `wasm-island` plugin verb:
+building them is the `wasm-island` plugin verb:
 
 ```bash
-swift package --disable-sandbox plugin wasm-island [--product TheirIsland] [--no-strip]
+swift package --disable-sandbox plugin wasm-island --all [--no-strip]
 ```
 
-it cross-builds into `.build/wasm-island-scratch` — an isolated root, because the
-plugin invocation already holds the package `.build` lock and building into it
-would deadlock — strips custom sections (name table + DWARF) unless `--no-strip`
-keeps devtools stack traces, and copies the artifact to
-`.build/out/Products/Release-webassembly-wasm32/<product>.wasm`. `WebUIWasmTool`
-is the strip step's tool (invoked through the plugin's own path, not a build
-plugin — there is no `WebUIWasmPlugin`), and it emits a `WebUIWasmInfo` enum from
-an artifact. `node designer/browser-smoke.mjs` is what verifies an island is
-genuinely browser-hosted once its env imports are linked.
+`--all` is the default and builds every `*Island` target. it cross-builds into
+`.build/wasm-island-scratch/<sdk>` — an isolated root per sdk, because the plugin
+invocation already holds the package `.build` lock and building into it would
+deadlock — strips custom sections (name table + DWARF) unless `--no-strip` keeps
+devtools stack traces, gzips each artifact, and writes one
+`.build/wasm-islands/IslandsManifest.json` recording name, size, sha-256, gzip twin
+and export set for every product. `WebUIWasmTool` is the strip step's tool (invoked
+through the plugin's own path, not a build plugin — there is no `WebUIWasmPlugin`).
+`node designer/browser-smoke.mjs` is what verifies an island is genuinely
+browser-hosted once its env imports are linked.
 
-**the typed surface (w3.6):** a page declares an island with the `Island`
-protocol and the `IslandRegion<I>` view, and declaring it is the whole wiring:
+**the island surface:** a page declares an island with the `Island` protocol and the
+`IslandView<I>` view, and declaring it is the whole wiring:
 
 ```swift
 public protocol Island: Sendable {
-    static var name: String { get }                 // wires to the capability grant
-    static func render(_ input: String) -> String
+    associatedtype Input: IslandPayloadEncodable & IslandPayloadDecodable = String
+    static var name: String { get }                                    // the capability grant
+    static var resizes: Bool { get }                                   // the client re-render loop
+    static func body(_ input: Input, width: Int?) -> ViewNode
 }
-public struct IslandRegion<I: Island>: View {       // declares the capability + mounts the region
-    public init(_ input: @autoclosure () -> String)
+public struct IslandView<I>: View {   // mounts the region; static, typed and interactive overloads
+    public init(_ type: I.Type, input: String) where I: Island, I.Input == String
 }
 ```
 
 `Island.name` is the capability grant — the engine fetches
 `/__assets/webui-<name>.wasm` only for a name in the emitted `capabilities`
-list. `render(_:)` is the same swift on both sides: it compiles (via the
+list. `body` is the same swift on both sides: it compiles (via the
 `wasm-island` verb) into the island's `webui_render_region` export, and the
 server calls it too for the region's first-render fallback, so an absent
 artifact degrades to server-rendered markup (`data-webui-island-state=
-"unmapped"`) and the page stays fully static. `IslandRegion` renders the engine's
-mount point — `data-webui-island="<name>"` plus a JSON `data-webui-args`
-envelope carrying the input as its `input` key, both escaped — and
+"unmapped"`) and the page stays fully static. `IslandView` renders the engine's
+mount point — `data-webui-island="<name>"`, `data-webui-island-resize="true"`
+when `resizes`, plus an escaped `data-webui-args` envelope — and
 `WebUIDocument` collects every `data-webui-island` name out of the rendered
 body (typed or hand-rolled) and folds it into the emitted `RuntimeConfig`
 capabilities, merging with any explicit `runtimeConfig:`/`clientMode:` list
 (deduplicated, caller order preserved). a body with no islands leaves the
 emitted config byte-identical.
+
+`InteractiveIsland` is the same idea with a state machine: one `State` per
+*region*, one `reduce` as the only mutation door, and `.islandAction(_:)` on a
+control. the engine resolves the nearest `[data-island-action]` inside a mounted
+region and calls the artifact's `webui_dispatch_event`, so the transition runs
+client-side with no websocket frame and no server round trip. `body` still
+serves the first paint (`initialState(from:)` at `width: nil`), which is what
+makes the mounted region and the fallback interchangeable. a typed payload
+(`@IslandPayload`) rides a versioned base64 frame in the same `data-webui-args`
+attribute, so the engine never learns what a frame is. the authoring contract is
+`Documentation/ISLANDS.md`.
 
 the import-surface pin (a fixed `wasi_snapshot_preview1` + `env` function count,
 once asserted by a `WasmIntegrityTests` suite) went with the chamber: it described
@@ -704,7 +838,7 @@ self-contained and runnable by one human:
 | cascade probe | `node designer/cascade-probe.mjs` | 12/0 |
 | theme default probe | `node designer/theme-default-probe.mjs` | 40/0 |
 | engine theme default probe | `node designer/engine-theme-default-probe.mjs` | 5/0 |
-| **the byte pin** | `swift run WebUIShowcase --generate <tmp file>` | exactly 168671 bytes — `showcaseArtifactByteCountIsPinned` asserts the count in-process too (`STABILITY.md`, "the showcase byte pin": the *count* is the enforced claim, never a hash of the raw bytes) |
+| **the byte pin** | `swift run WebUIShowcase --generate <tmp file>` | exactly 169659 bytes — `showcaseArtifactByteCountIsPinned` asserts the count in-process too (`STABILITY.md`, "the showcase byte pin": the *count* is the enforced claim, never a hash of the raw bytes) |
 
 `swift test` (the frozen surface + the byte pin) plus every gate above is run
 end-to-end before a wave commits; the byte pin and the frozen surface can each

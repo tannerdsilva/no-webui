@@ -44,7 +44,7 @@ public struct WebUISlider: View {
         let range = Swift.max(self.max - self.min, 1e-9)
         let pct = Swift.min(Swift.max((self.max - self.min) / range * 100.0, 0), 100)
         let inputID = id.map { htmlEscape("\($0)-input") } ?? ""
-        let inputAttrs = id.map { controlAttributes(id: "\($0)-input", event: .input, handler: onChange) } ?? ""
+        let inputAttrs = id.map { wiredControlAttributes(id: "\($0)-input", event: .input, handler: onChange) } ?? ""
         let idAttr = inputID.isEmpty ? "" : " id=\"\(inputID)\""
         var html = "<div class=\"slider\(Self.classFor(size))\(vertical ? " slider--vertical" : "")\">"
         html += "<input type=\"range\" class=\"slider__input\"\(idAttr) min=\"\(min)\" max=\"\(max)\" value=\"\(value)\"" + Aria.valuenowDouble(value).render() + "\(inputAttrs)>"
@@ -100,7 +100,7 @@ public struct WebUIToggle: View {
         if loading { classes += " toggle--loading" }
         if disabled { classes += " toggle--disabled" }
         let inputID = id.map { htmlEscape("\($0)-input") } ?? ""
-        let inputAttrs = id.map { controlAttributes(id: "\($0)-input", event: .change, handler: onChange) } ?? ""
+        let inputAttrs = id.map { wiredControlAttributes(id: "\($0)-input", event: .change, handler: onChange) } ?? ""
         let idAttr = inputID.isEmpty ? "" : " id=\"\(inputID)\""
         var html = "<label class=\"\(classes)\">"
         if labelLeft && !label.isEmpty { html += "<span class=\"toggle__label\">\(htmlEscape(label))</span>" }
@@ -141,7 +141,7 @@ public struct WebUIStepper: View {
     public func render(into buffer: inout HTMLBuffer) {
         let attrs: String
         if let id, let onChange {
-            attrs = controlAttributes(id: id, event: .click, handler: onChange)
+            attrs = wiredControlAttributes(id: id, event: .click, handler: onChange)
         } else {
             attrs = ""
         }
@@ -192,7 +192,7 @@ public struct WebUIOTP: View {
         for i in 0..<length {
             let filled = i < digits.count
             let cellID = id.map { " id=\"\(htmlEscape("\($0)-cell-\(i)"))\"" } ?? ""
-            let cellAttrs = id.map { controlAttributes(id: "\($0)-cell-\(i)", event: .input, handler: onChange) } ?? ""
+            let cellAttrs = id.map { wiredControlAttributes(id: "\($0)-cell-\(i)", event: .input, handler: onChange) } ?? ""
             html += "<input class=\"otp__cell\(filled ? " otp__cell--filled" : "")\(i == digits.count ? " otp__cell--active" : "")\"\(cellID) type=\"text\" inputmode=\"numeric\" maxlength=\"1\" value=\"\(filled ? "\(digits[i])" : "")\"\"" + Aria.label(RenderContext.currentStrings.digit(i + 1)).render() + "\(cellAttrs)>"
         }
         html += "</div>"
@@ -248,7 +248,7 @@ public struct WebUIRecurrence: View {
     }
 
     public func render(into buffer: inout HTMLBuffer) {
-        let rootAttrs = id.map { controlAttributes(id: $0, event: .click, handler: onChange) } ?? ""
+        let rootAttrs = id.map { wiredControlAttributes(id: $0, event: .click, handler: onChange) } ?? ""
         var html = "<div class=\"recurrence\"\(rootAttrs)>"
         html += "<div class=\"recurrence__options\">"
         for (i, opt) in options.enumerated() {
@@ -286,7 +286,7 @@ public struct WebUIMultiSelect: View {
 
     public func render(into buffer: inout HTMLBuffer) {
         let sel = options.filter(\.selected)
-        let rootAttrs = id.map { controlAttributes(id: $0, event: .click, handler: onChange) } ?? ""
+        let rootAttrs = id.map { wiredControlAttributes(id: $0, event: .click, handler: onChange) } ?? ""
         var html = "<div class=\"multiselect\"\(rootAttrs)>"
         html += "<button class=\"multiselect__trigger\">"
         if sel.isEmpty {
@@ -398,7 +398,7 @@ public struct WebUIDropZone: View {
         } ?? ""
         var html = "<div class=\"dropzone\(hover ? " dropzone--hover" : "")\""
         html += AriaRole.button.render() + " tabindex=\"0\""
-        html += destination.attributeText + (nameTemplate?.attributeText ?? "") + " data-upload-to=\"\(htmlEscape(route))\"" + wiring + ">"
+        html += destination.serializedAttribute + (nameTemplate?.serializedAttribute ?? "") + " data-upload-to=\"\(htmlEscape(route))\"" + wiring + ">"
         html += "<div class=\"file-drop__icon\"" + Aria.hidden(.yes).render() + ">⇪</div>"
         html += "<div class=\"file-drop__title\">\(htmlEscape(title))</div>"
         if !hint.isEmpty { html += "<div class=\"file-drop__hint\">\(htmlEscape(hint))</div>" }
@@ -461,10 +461,10 @@ public struct WebUIInlineEdit: View {
         // the save is a typed click (the form-submit door is the other allowed
         // shape, but this component has no <form> to submit from).
         let rootID = id.map { " id=\"\(htmlEscape($0))\"" } ?? ""
-        let saveAttrs = id.map { controlAttributes(id: "\($0)-save", event: .click, handler: onSave) } ?? ""
+        let saveAttrs = id.map { wiredControlAttributes(id: "\($0)-save", event: .click, handler: onSave) } ?? ""
         let saveID = id.map { " id=\"\(htmlEscape("\($0)-save"))\"" } ?? ""
         let cancelID = id.map { " id=\"\(htmlEscape("\($0)-cancel"))\"" } ?? ""
-        var html = "<div class=\"inline-edit\(Self.classFor(state))\(error ? " inline-edit--error" : "")\"\(rootID)\(InlineEdit().attributeText)>"
+        var html = "<div class=\"inline-edit\(Self.classFor(state))\(error ? " inline-edit--error" : "")\"\(rootID)\(InlineEdit().serializedAttribute)>"
         html += "<div class=\"inline-edit__value\">\(htmlEscape(value))<span class=\"inline-edit__pencil\"" + Aria.hidden(.yes).render() + ">✎</span></div>"
         if state == .editing {
             html += "<div class=\"inline-edit__editing\"><input class=\"inline-edit__input\(error ? " inline-edit__input--error" : "")\" value=\"\(htmlEscape(value))\">"
@@ -534,7 +534,7 @@ public struct WebUIRating: View {
         var classes = "rating\(Self.classFor(size))"
         if heart { classes += " rating--heart" }
         if full > 0 { classes += " rating--filled" }
-        let rootAttrs = id.map { controlAttributes(id: $0, event: .click, handler: onChange) } ?? ""
+        let rootAttrs = id.map { wiredControlAttributes(id: $0, event: .click, handler: onChange) } ?? ""
         var html = "<div class=\"\(classes)\"\(rootAttrs)" + Aria.attributes([.label(RenderContext.currentStrings.ratingValue(value, max))], role: .img) + ">"
         for i in 1...max {
             let glyph = heart ? "♥" : "★"
@@ -593,7 +593,7 @@ public struct WebUITag: View {
     public func render(into buffer: inout HTMLBuffer) {
         var classes = "tag\(appearance.rawValue)"
         if clickable { classes += " tag--clickable" }
-        let rootAttrs = id.map { controlAttributes(id: $0, event: .click, handler: onRemove) } ?? ""
+        let rootAttrs = id.map { wiredControlAttributes(id: $0, event: .click, handler: onRemove) } ?? ""
         let removeID = id.map { " id=\"\(htmlEscape("\($0)-remove"))\"" } ?? ""
         var html = "<span class=\"\(classes)\"\(rootAttrs)>"
         if let icon { html += "<span class=\"tag__icon\">\(WebUIIcon(icon, size: .small).markup.html)</span>" }
@@ -622,7 +622,7 @@ public struct WebUIChipInput: View {
     }
 
     public func render(into buffer: inout HTMLBuffer) {
-        let rootAttrs = id.map { controlAttributes(id: $0, event: .click, handler: onChange) } ?? ""
+        let rootAttrs = id.map { wiredControlAttributes(id: $0, event: .click, handler: onChange) } ?? ""
         var html = "<div class=\"chip-input\"\(rootAttrs)>"
         for (i, chip) in chips.enumerated() {
             let removeID = id.map { " id=\"\(htmlEscape("\($0)-chip-\(i)"))\"" } ?? ""
@@ -767,7 +767,7 @@ public struct WebUIInputGroup: View {
 /// a labelled form row: a label (with an optional required marker, a
 /// validation note and a counter on its row) above the control, and helper
 /// text below it. the control is whatever the caller passes as content.
-public struct WebUIField<Content: View>: View {
+public struct WebUIField: View {
     public enum Note: String, Sendable {
         case neutral = ""
         case error = "field__hint--error"
@@ -786,7 +786,7 @@ public struct WebUIField<Content: View>: View {
     /// helper text under the control; tinted when `helperIsError`.
     public let helper: String?
     public let helperIsError: Bool
-    public let children: Content
+    public let children: ViewNode
 
     public init(
         label: String? = nil,
@@ -797,7 +797,7 @@ public struct WebUIField<Content: View>: View {
         count: String? = nil,
         helper: String? = nil,
         helperIsError: Bool = false,
-        @ElementBuilder content: () -> Content
+        @ElementBuilder content: () -> ViewNode
     ) {
         self.label = label
         self.controlID = controlID
@@ -870,7 +870,7 @@ public struct WebUIToggleGroup: View {
     public func render(into buffer: inout HTMLBuffer) {
         let attrs: String
         if let id, let onToggle {
-            attrs = controlAttributes(id: id, event: .click, handler: onToggle)
+            attrs = wiredControlAttributes(id: id, event: .click, handler: onToggle)
         } else {
             attrs = ""
         }

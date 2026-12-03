@@ -19,6 +19,8 @@ enum WebUIAssetTool {
         var usedTokensPath: String?
         var guardCSSPaths: [String] = []
         var embedManifestPath: String?
+        var islandsManifestPath: String?
+        var islandsOutputPath: String?
 
         var iterator = args.makeIterator()
         while let flag = iterator.next() {
@@ -45,14 +47,61 @@ enum WebUIAssetTool {
                 if let path = iterator.next() { guardCSSPaths.append(path) }
             case "--embed-manifest":
                 embedManifestPath = iterator.next()
+            case "--islands-manifest":
+                islandsManifestPath = iterator.next()
+            case "--islands-output":
+                islandsOutputPath = iterator.next()
             default:
                 break
             }
         }
 
-        guard outputPath != nil || tokensOutputPath != nil else {
-            print("usage: WebUIAssetTool --css-input <path> --js-input <path> --engine-input <path> --shell-input <path> --ext-input <path> --output <path> [--tokens-output <path>] [--manifest-output <path>] [--used-tokens <path>] [--guard-css <path>]… | --embed-manifest <json> --output <path>")
+        guard outputPath != nil || tokensOutputPath != nil || islandsOutputPath != nil else {
+            print("usage: WebUIAssetTool --css-input <path> --js-input <path> --engine-input <path> --shell-input <path> --ext-input <path> --output <path> [--tokens-output <path>] [--manifest-output <path>] [--used-tokens <path>] [--guard-css <path>]… | --embed-manifest <json> --output <path> [--manifest-output <path>] | --islands-manifest <json> --islands-output <path>")
             exit(1)
+        }
+
+        // the islands mode: consume what `plugin wasm-island` already cross-built — no
+        // cross-build, no framework inputs, and nothing that runs at host-build time but a
+        // file read. a missing manifest emits the *empty* table rather than failing: a
+        // fresh clone has not built an island yet and must still compile its host. the
+        // release gate is `WEBUI_REQUIRE_ISLANDS=1`, which the embed plugin enforces where
+        // it can fail the build. a *present* manifest is held to its own record — a digest
+        // or size that disagrees fails here, naming the island and the command.
+        if let islandsManifestPath {
+            guard let islandsOutputPath else {
+                print("usage: --islands-manifest requires --islands-output <path>")
+                exit(1)
+            }
+            let manifestURL = URL(fileURLWithPath: islandsManifestPath)
+            let outputURL = URL(fileURLWithPath: islandsOutputPath)
+            guard FileManager.default.fileExists(atPath: manifestURL.path) else {
+                do {
+                    try WebUIIslandAssetsBuilder.embedNone(to: outputURL)
+                    print("islands: no manifest at \(islandsManifestPath) — embedded 0 islands (run `swift package --disable-sandbox plugin wasm-island --all` to embed the prebuilt ones)")
+                } catch {
+                    print("error: \(error)")
+                    exit(1)
+                }
+                exit(0)
+            }
+            do {
+                let manifest = try IslandsManifest.load(from: manifestURL)
+                let receipts = try WebUIIslandAssetsBuilder.embed(
+                    manifest: manifest,
+                    packageRoot: packageRoot(forManifest: manifestURL),
+                    to: outputURL
+                )
+                let sdk = manifest.sdk.isEmpty ? "" : " [\(manifest.sdk)]"
+                print("islands: embedded \(receipts.count) island(s) into \(islandsOutputPath)\(sdk)")
+                for receipt in receipts {
+                    print("  \(receipt.name): \(receipt.bytes) bytes, \(receipt.gzipBytes) gz, sha8 \(receipt.sha8) → \(receipt.path)")
+                }
+            } catch {
+                print("error: \(error)")
+                exit(1)
+            }
+            exit(0)
         }
 
         // the consumer-manifest mode: one command, no framework inputs — this is what a
@@ -274,6 +323,28 @@ enum WebUIAssetTool {
                 }
             }
         }
+    }
+
+    /// the package root a manifest's package-relative paths resolve against: the working
+    /// directory when it holds a `Package.swift` (how swiftpm runs a build command), else
+    /// the nearest ancestor of the manifest that does. the islands manifest lives at
+    /// `<root>/.build/wasm-islands/`, so the walk is two levels — the search is there
+    /// because a consumer's tool may place the manifest anywhere.
+    static func packageRoot(forManifest manifest: URL) -> URL {
+        let cwd = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
+        if FileManager.default.fileExists(atPath: cwd.appendingPathComponent("Package.swift").path) {
+            return cwd
+        }
+        var directory = manifest.deletingLastPathComponent()
+        for _ in 0..<8 {
+            if FileManager.default.fileExists(atPath: directory.appendingPathComponent("Package.swift").path) {
+                return directory
+            }
+            let parent = directory.deletingLastPathComponent()
+            if parent.path == directory.path { break }
+            directory = parent
+        }
+        return cwd
     }
 
     static func generateAssetsSource(

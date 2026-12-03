@@ -11,5 +11,6 @@ struct WebUIDesignSystemMacroPlugin: CompilerPlugin {
         StyledElementMacro.self,
         AxisMacro.self,
         PartMacro.self,
+        IslandPayloadMacro.self,
     ]
 }

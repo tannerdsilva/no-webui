@@ -373,15 +373,18 @@ private func replacingIconSizeToken(in html: String, requireLeadingSpace: Bool, 
 
 extension View where Self == WebUIIcon {
 	/// Set an explicit icon size (overrides the size chosen in `init`).
-	public func iconSize(_ size: IconSize) -> ModifiedView<Self, IconSizeModifier> {
-		ModifiedView(content: self, modifier: IconSizeModifier(size: size))
+	///
+	/// a render-time modifier: the size retargets tokens inside the root `<svg>`
+	/// the icon already wrote, which no attribute bag can express.
+	public func iconSize(_ size: IconSize) -> ViewNode {
+		decorating(with: IconSizeModifier(size: size))
 	}
 }
 
 extension View where Self == WebUIIconCustom {
 	/// Set an explicit icon size (overrides the size chosen in `init`).
-	public func iconSize(_ size: IconSize) -> ModifiedView<Self, IconSizeModifier> {
-		ModifiedView(content: self, modifier: IconSizeModifier(size: size))
+	public func iconSize(_ size: IconSize) -> ViewNode {
+		decorating(with: IconSizeModifier(size: size))
 	}
 }
 

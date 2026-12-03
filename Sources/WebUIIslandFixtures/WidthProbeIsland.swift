@@ -1,41 +1,39 @@
 // MARK: - width-probe capability island
 //
-// the reference conformer for the resizable contract: same swift renders the
-// server-side fallback (width nil) and the wasm mount (measured width), and
-// the region carries a stable `data-probe-width` marker so a gate can assert
-// a re-render by reading one attribute.
+// the reference conformer for the resizable contract: the same swift renders the
+// server-side fallback (width nil) and the wasm mount (measured width), and the
+// region carries a stable `data-probe-width` marker so a gate can assert a
+// re-render by reading one attribute.
+//
+// the body is the `ViewNode` DSL, not a hand-built string: the host mount
+// (`IslandView`) and the artifact (`IslandEntry.run`) both call `body`, so the
+// first paint and every resize render are the same bytes by construction. the
+// engine's args envelope is decoded once, by the shared entry harness.
 
-import WebUISharedCore
+import WebUIIslandWire
+import WebUIMarkup
 
-public enum WidthProbeIsland {
-	/// the region markup: the measured width as a stable attribute, `nil`
-	/// before any layout has happened.
-	public static func render(_ input: String, width: Int?) -> String {
+/// the resizable width probe: input text plus the measured container width.
+public enum WidthProbeIsland: Island {
+	public static let name = "width-probe"
+
+	/// the engine watches this region's container and re-renders on resize.
+	public static var resizes: Bool { true }
+
+	/// the measured width as a stable attribute, `nil` before any layout has
+	/// happened — the server always renders that case.
+	public static func body(_ input: String, width: Int?) -> ViewNode {
 		let widthText = width.map(String.init) ?? "nil"
-		var html = "<div class=\"island island--width-probe\" data-probe-width=\"\(widthText)\">"
-		html += "<span class=\"island__msg\">\(htmlEscape(input)) — width \(widthText)px</span>"
-		html += "</div>"
-		return html
-	}
-
-	/// decode the engine's args envelope (`{"input": …, "width": …}`) and
-	/// render; malformed json falls back to an empty input with no width.
-	///
-	/// on the server the region view calls ``render(_:width:)`` directly with
-	/// `nil`; on the wasm side this is the harness's render hook.
-	public static func render(argsJSON: String) -> String {
-		guard let root = try? JSONValue.parse(argsJSON),
-		      case .object(let dict) = root else {
-			return render("", width: nil)
-		}
-		var input = ""
-		if case .string(let value)? = dict["input"] { input = value }
-		var width: Int?
-		if case .number(let n)? = dict["width"] {
-			width = Int(n)
-		} else if case .string(let s)? = dict["width"] {
-			width = Int(s)
-		}
-		return render(input, width: width)
+		return Element(
+			.div,
+			[
+				.class(ClassName("island island--width-probe")),
+				.data(name: "probe-width", value: widthText),
+			]
+		) {
+			Span(class: "island__msg") {
+				Text("\(input) — width \(widthText)px")
+			}
+		}.viewNode
 	}
 }

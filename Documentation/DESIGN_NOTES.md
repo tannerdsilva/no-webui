@@ -12,6 +12,11 @@ each behind the byte gate. **Completed 2026-10-25** — all 26 container primiti
 and `ForEach` migrated in two slices; see the follow-up at the end of this note
 for the measurement W2.5 was missing.
 
+**Superseded by 5.0 (LP1):** the typed tuple builder (`TupleView`,
+`OptionalView`, `EitherView`, `RepeatedView`, `ErasedViews`, `ElementGroup`) was
+retired for the flat `ViewNode` arena. this note stays as the measurement record
+of the 4.x design, not as current api — see `Documentation/MIGRATION_5_0.md`.
+
 ### The question
 
 Every container in the framework took `@ViewBuilder content: () -> [any View]`:

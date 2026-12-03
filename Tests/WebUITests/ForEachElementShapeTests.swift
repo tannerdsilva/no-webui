@@ -1,29 +1,30 @@
 import Testing
 @testable import WebUI
 
-/// `ForEach`'s element is one concrete view, not `[any View]`.
+/// `ForEach`'s element is one concrete value, not `[any View]`.
 ///
-/// these pins are the point of the typed-builder arc: if the element reverts to
-/// an array, the array literal below stops type-checking (an array is not a
-/// `View`), so the regression is a compile error here rather than a silent
-/// per-row existential box.
+/// since A2 that value is the builder's product, `ViewNode`: the element is one
+/// node per row, never an array and never a per-row wrapper. the pins stay
+/// compile-time — an element that reverted to an array stops type-checking
+/// here — so the regression surfaces as a build error rather than a silent
+/// existential box.
 @Suite("ForEach element shape")
 struct ForEachElementShapeTests {
-	@Test("the element is the concrete view the body produced")
+	@Test("the element is the builder's product for the body")
 	func elementIsConcrete() {
 		let each = ForEach(0..<3) { i in Text("\(i)") }
-		// a single-view body yields the view itself — no wrapper, no array
-		#expect(type(of: each) == ForEach<Range<Int>, Text>.self)
+		// a single-view body yields one node — no array, no per-row wrapper
+		#expect(type(of: each) == ForEach.self)
 		#expect(each.markup.html == "012")
 	}
 
-	@Test("a multi-view body yields a typed tuple, never an array")
-	func multiViewBodyIsATuple() {
+	@Test("a multi-view body yields one node, never an array")
+	func multiViewBodyIsOneNode() {
 		let each = ForEach(0..<1) { i in
 			Text("a")
 			Div { Text("\(i)") }
 		}
-		#expect(type(of: each) == ForEach<Range<Int>, TupleView<Text, Div<Text>>>.self)
+		#expect(type(of: each) == ForEach.self)
 	}
 
 	@Test("an if/else body composes without an array")

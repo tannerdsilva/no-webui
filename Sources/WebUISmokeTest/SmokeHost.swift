@@ -1,9 +1,4 @@
 import Foundation
-#if canImport(Darwin)
-import Darwin
-#else
-import Glibc
-#endif
 import NIOHTTP1
 import WebUI
 import WebUIBlocks
@@ -24,28 +19,6 @@ let smokeNonce = ProcessInfo.processInfo.environment["WEBUI_SMOKE_NONCE"]
 func smokeHeaders() -> [String: String] {
 	guard let smokeNonce else { return [:] }
 	return ["X-WebUI-Smoke-Nonce": smokeNonce]
-}
-
-/// read a release wasm product (built separately with the wasm sdk) so the
-/// smoke server can serve it as a first-class static asset. an absent
-/// artifact yields empty bytes, and the route is never registered — the 404
-/// is the engine's documented degrade path (gates build it first).
-func readWasmArtifact(_ product: String) -> [UInt8] {
-	let url = URL(fileURLWithPath: ".build/out/Products/Release-webassembly-wasm32/\(product).wasm")
-	guard FileManager.default.fileExists(atPath: url.path) else { return [] }
-	let path = url.path
-	let fd = open(path, O_RDONLY | O_CLOEXEC)
-	guard fd >= 0 else { return [] }
-	defer { close(fd) }
-	var st = stat()
-	guard fstat(fd, &st) == 0, st.st_size > 0 else { return [] }
-	let size = Int(st.st_size)
-	var bytes = [UInt8](repeating: 0, count: size)
-	let n = bytes.withUnsafeMutableBytes { buf in
-		read(fd, buf.baseAddress, size)
-	}
-	guard n == size else { return [] }
-	return bytes
 }
 
 // MARK: - responders
@@ -199,10 +172,15 @@ func uploadContract(
 
 // MARK: - assets
 
-/// the host assets: the embed plugin's dogfood plus the three capability
-/// islands. an island rides `.bytes` at the exact url the engine fetches
-/// (`/__assets/webui-<name>.wasm`); an absent artifact registers nothing, so
-/// the request is the router's 404 — the documented degrade path.
+/// the host assets: the embed plugin's dogfood plus the prebuilt capability islands.
+///
+/// the islands come from `WebUIIslandAssets` — the table the embed plugin generates from
+/// `.build/wasm-islands/IslandsManifest.json` — not from a hand-registered route, so the
+/// smoke page serves through the same table a consumer's host mounts. each island answers
+/// twice: `/__assets/webui-<name>.<sha8>.wasm` (immutable, the url the engine fetches) and
+/// `/__assets/webui-<name>.wasm` (`no-store`, the alias an older page asks for). a build
+/// with no cross-built island embeds an empty table, registers nothing, and the request is
+/// the router's 404 — the documented degrade path.
 func smokeAssets() -> [WebUIServerAsset] {
 	var assets: [WebUIServerAsset] = [
 		.bytes(
@@ -210,15 +188,9 @@ func smokeAssets() -> [WebUIServerAsset] {
 			contentType: ProbeAsset.contentType, cacheSeconds: 31536000, immutable: true
 		),
 	]
-	let islands = [
-		"/__assets/webui-validate.wasm": readWasmArtifact("WebUIValidateIsland"),
-		"/__assets/webui-width-probe.wasm": readWasmArtifact("WebUIWidthProbeIsland"),
-		"/__assets/webui-chart-probe.wasm": readWasmArtifact("WebUIChartIsland"),
-	]
-	for (path, bytes) in islands where !bytes.isEmpty {
-		assets.append(
-			.bytes(path, bytes, contentType: "application/wasm", cacheSeconds: 31536000, immutable: true)
-		)
+	for island in WebUIIslandAssets.islands {
+		assets.append(island.hashed)
+		assets.append(island.alias)
 	}
 	return assets
 }

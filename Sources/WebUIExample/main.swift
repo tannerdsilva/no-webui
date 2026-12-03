@@ -55,7 +55,7 @@ func countMarkup(_ n: Int) -> String {
 /// persist one uploaded file under the system temp dir and return the receipt
 /// that proves it: the exact byte count, the sha-256 of those bytes, and the
 /// on-disk path. (plan w3.3 — the response reports what was stored.)
-func persistUpload(_ file: UploadedFile) throws -> DemoState.UploadReceipt {
+func persistUpload(_ file: MultipartPart) throws -> DemoState.UploadReceipt {
 	let dir = FileManager.default.temporaryDirectory
 		.appendingPathComponent("webui-acceptance-demo", isDirectory: true)
 	try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)

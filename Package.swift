@@ -16,6 +16,13 @@ let package = Package(
             name: "WebUICore",
             targets: ["WebUICore"]
         ),
+        // the markup leaf: the flat arena and the same-Swift markup DSL, shared
+        // by the host (through `WebUICore`) and by every island (through
+        // `WebUIIslandWire`). one product so an island author can name it.
+        .library(
+            name: "WebUIMarkup",
+            targets: ["WebUIMarkup"]
+        ),
         .library(
             name: "WebUIDesignSystem",
             targets: ["WebUIDesignSystem"]
@@ -150,9 +157,18 @@ let package = Package(
             ]
         ),
         .target(
+            name: "WebUIMarkup",
+            dependencies: [
+                "WebUISharedCore",
+            ]
+        ),
+        .target(
             name: "WebUICore",
             dependencies: [
                 "WebUISharedCore",
+                // the markup DSL and the flat arena: `@_exported`, so a
+                // `WebUICore` consumer sees `View`/`Div`/`ViewNode` unchanged.
+                "WebUIMarkup",
                 // the typed island contract: host targets need the wire
                 // (protocols + envelope), never the wasi runtime.
                 "WebUIIslandWire",
@@ -190,6 +206,14 @@ let package = Package(
             name: "WebUIIslandWire",
             dependencies: [
                 "WebUISharedCore",
+                // the same markup DSL the host renders with: an island's body
+                // is a `ViewNode`, so the leaf is the wire's one render edge.
+                "WebUIMarkup",
+                // `@IslandPayload` is declared here — an island may import the
+                // shared layer only, so the declaration cannot live in the host
+                // design-system module. a macro target is compile-time only: it
+                // contributes no symbol to an island artifact.
+                "WebUIDesignSystemMacros",
             ]
         ),
         .target(
@@ -214,12 +238,21 @@ let package = Package(
             name: "WebUIChartSpec",
             dependencies: [
                 "WebUIIslandWire",
+                // the renderer's figure/figcaption frame is the markup DSL;
+                // the one `Raw` svg subtree takes its trust token from the
+                // shared leaf.
+                "WebUIMarkup",
+                "WebUISharedCore",
             ]
         ),
-        // the smoke-page capability implementations (validate + width probe).
+        // the smoke-page capability implementations (validate, width probe,
+        // counter). each one is an island body in the markup DSL, so the host
+        // mount and the artifact run the same `body`.
         .target(
             name: "WebUIIslandFixtures",
             dependencies: [
+                "WebUIIslandWire",
+                "WebUIMarkup",
                 "WebUISharedCore",
             ]
         ),
@@ -248,9 +281,20 @@ let package = Package(
             ]
         ),
         // the reference product for the resizable-island contract: its entry
-        // is a hook assignment over the shared `IslandEntry` harness.
+        // is one `IslandEntry.run` call, and the harness decodes the mount
+        // envelope's input and measured width.
         .executableTarget(
             name: "WebUIWidthProbeIsland",
+            dependencies: [
+                "WebUIIslandRuntime",
+                "WebUIIslandFixtures",
+            ]
+        ),
+        // the interactive proof product: its whole entry is one call to
+        // `IslandEntry.run`, which installs both the renderer and the local
+        // action dispatch.
+        .executableTarget(
+            name: "WebUICounterIsland",
             dependencies: [
                 "WebUIIslandRuntime",
                 "WebUIIslandFixtures",
@@ -432,6 +476,11 @@ let package = Package(
             name: "WebUIWasmTool",
             dependencies: [
                 .product(name: "RAW_sha256", package: "rawdog"),
+                // one gzip implementation for the whole build: the asset tool and
+                // this tool both compress through `WebUIBuild.gzip`. host-only —
+                // no island product links this executable, and nothing wasm-side
+                // reaches the library through it.
+                .target(name: "WebUIBuild"),
             ]
         ),
 
@@ -739,6 +788,10 @@ let package = Package(
                 "WebUISharedCore",
                 "WebUIIslandWire",
                 "WebUIIslandWireRAW",
+                // the host build of the entry harness is a no-op, and the
+                // unified-island tests call `IslandEntry.run` on exactly that
+                // build to prove the call site needs no `#if os(WASI)`.
+                "WebUIIslandRuntime",
                 "WebUIChartSpec",
                 "WebUIDesignSystem",
                 .product(name: "RAW", package: "rawdog"),
@@ -791,6 +844,11 @@ let package = Package(
             name: "WebUIIslandFixturesTests",
             dependencies: [
                 "WebUIIslandFixtures",
+                // the fixtures' bodies are `ViewNode`s and the harness lives
+                // in the core, so the suite names both.
+                "WebUICore",
+                "WebUIMarkup",
+                "WebUIIslandWire",
                 "WebUISharedCore",
             ]
         ),

@@ -202,7 +202,7 @@ struct ChartRenderer {
 			let sectorLabel = sector.spec.series ?? sector.spec.angle?.label ?? "Sector"
 			if let handler = config.onSelectMark, let mid = markIdPrefix {
 				let me = ElementRef.stable(safeId ?? "chart")
-				attrs += controlAttributes(
+				attrs += wiredControlAttributes(
 					id: "\(mid)-\(i)",
 					handler: { event in await handler(me, sectorLabel) }
 				)
@@ -571,7 +571,7 @@ struct ChartRenderer {
 			attrs += " id=\"\(htmlEscape("\(mid)-\(cat)-\(series)"))\""
 			if let handler = config.onSelectMark {
 				let me = ElementRef.stable(safeId ?? "chart")
-				attrs += controlAttributes(
+				attrs += wiredControlAttributes(
 					id: "\(mid)-\(cat)-\(series)",
 					handler: { event in await handler(me, cat) }
 				)

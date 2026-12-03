@@ -24,7 +24,8 @@ Two rules make the contract hold:
 Islands are behavior-free (§19.1): markup inside `[data-webui-island]` is
 render-only, and the engine does not run behavior consequences there. A
 behavior attribute inside an island region is inert at boot and after a patch
-alike — an interactive control belongs outside the island boundary.
+alike. Local interaction inside a region is `[data-island-action]` instead —
+the artifact's own reducer, not a behavior.
 
 ## two assets, one vocabulary
 
@@ -47,7 +48,8 @@ stays functional — it never sees a second protocol or a second name.
 | `data-event` | the declared event name a component accepts; the runtime delivers only that event | the same modifiers |
 | `data-optimistic` | the render-time prediction payload applied in the click's own turn | `.onOptimisticClick(predict:perform:)` |
 | `data-prevent-enter` | `"false"` opts a form control out of enter-to-submit | form primitives |
-| `data-no-restore` | opts a control out of fragment value/checked/caret restoration | form primitives |
+| `data-no-restore` | opts a control out of fragment value/checked/caret restoration | form primitives; the typed door is `NoRestore` via `.noRestore(_:)` |
+| `data-action` | the typed action identity of a descendant control (`family~verb~slots`); the engine reports it as `actionKey` on the event payload so a container handler decodes it | `.action(_:)` on a `DecodableAction`; read by `.onAction(_:id:on:)` |
 | `data-dismiss` | the dismiss affordance a layer closes through (Escape and outside-click ordering); an open-stateful layer is armed only while its `data-open` holder is open | `WebUIDismissible` and overlay components |
 | `data-theme` | the theme the page roots at; the pre-paint prelude and the engine both write it | `WebUIDocument` prelude, theme switcher |
 | `data-theme-choice` | a theme picker's mode; the engine reconciles `aria-pressed` and applies the choice | `WebUIShell`, theme picker components |
@@ -55,11 +57,12 @@ stays functional — it never sees a second protocol or a second name.
 | `data-scheme-choice` | a scheme picker's mode (legacy spelling kept live) | `WebUIShell`, scheme pickers |
 | `data-webui-key` | keyed reconciliation: the engine remembers a node's state by this key across patches | `.webuiKey(_:)` |
 | `data-webui-transition` | `"off"` applies a patch synchronously, bypassing the view-transition wrapper | fragment patches / host policy |
-| `data-webui-island` | mounts a wasm capability island by name | `Island`/`ResizableIsland`/`TypedIsland` |
-| `data-webui-island-resize` | `"true"` marks a resizable island | `ResizableIsland`/`TypedResizableIsland` |
+| `data-webui-island` | mounts a wasm capability island by name | `IslandView<I>` (`Island`/`InteractiveIsland`) |
+| `data-webui-island-resize` | `"true"` marks a resizable island | `IslandView<I>` for a conformer whose `resizes` is `true` |
 | `data-webui-island-state` | the mount state the engine writes back (`mounted`, `unmapped`, …) | engine (written) |
-| `data-webui-args` | the island's typed argument frame | the island primitives |
+| `data-webui-args` | the island's mount payload: `{"input": …}` for a string island, the base64 `{"frame": …}` for a typed one | `IslandView<I>` |
 | `data-island-input` | binds an input to an island region for local re-render | island input binding |
+| `data-island-action` | the local action a control fires: `webui_dispatch_event` reduces that region's state and patches only it, with no websocket frame | `.islandAction(_:)` on an `InteractiveIsland` |
 | `data-webui-state` | the client-state value the engine writes for a bound element | engine (written) |
 | `data-webui-status` | the connection-status chip mount point | engine (written) |
 

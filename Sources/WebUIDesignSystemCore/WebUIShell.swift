@@ -61,7 +61,7 @@ public struct WebUISidebar: View {
 
     public func render(into buffer: inout HTMLBuffer) {
         let cls = style == .rail ? "sidebar sidebar--collapsed" : "sidebar"
-        let attrs = controlAttributes(id: id, event: .click, handler: onSelect)
+        let attrs = wiredControlAttributes(id: id, event: .click, handler: onSelect)
         var html = "<nav class=\"\(cls)\"\(attrs)>"
         html += "<div class=\"sidebar__section\">"
         if let header, style == .full {
@@ -136,7 +136,7 @@ public struct WebUISegmentedControl: View {
     public func render(into buffer: inout HTMLBuffer) {
         var cls = "segmented"
         if let size { cls += " \(size.rawValue)" }
-        let attrs = controlAttributes(id: id, event: .click, handler: onSelect)
+        let attrs = wiredControlAttributes(id: id, event: .click, handler: onSelect)
         var html = "<div class=\"\(cls)\"\(attrs)>"
         for item in items {
             let active = item.id == selectedID ? " segmented__item--active" : ""
@@ -186,7 +186,7 @@ public struct WebUISearchField: View {
     }
 
     public func render(into buffer: inout HTMLBuffer) {
-        let attrs = controlAttributes(id: id, event: .input, handler: onInput)
+        let attrs = wiredControlAttributes(id: id, event: .input, handler: onInput)
         var html = "<div class=\"search-field\"\(attrs)>"
         html += "<span class=\"search-field__icon\">"
         html += WebUIIcon(.search, size: .slot).markup.html
@@ -229,7 +229,7 @@ public struct WebUISelect: View {
     }
 
     public func render(into buffer: inout HTMLBuffer) {
-        let attrs = controlAttributes(id: id, event: .change, handler: onChange)
+        let attrs = wiredControlAttributes(id: id, event: .change, handler: onChange)
         var html = ""
         if let label {
             html += "<label class=\"field__label\" for=\"" + htmlEscape(id) + "\">" + htmlEscape(label) + "</label>"
@@ -287,7 +287,7 @@ public struct WebUIListView: View {
     }
 
     public func render(into buffer: inout HTMLBuffer) {
-        let attrs = controlAttributes(id: id, event: .click, handler: onSelect)
+        let attrs = wiredControlAttributes(id: id, event: .click, handler: onSelect)
         var html = "<ul class=\"list\" id=\"\(htmlEscape(id))\"\(attrs)>"
         for item in items {
             let selected = item.id == selectedID ? " list__item--selected" : ""
@@ -361,7 +361,7 @@ public struct WebUIComposer: View {
     }
 
     public func render(into buffer: inout HTMLBuffer) {
-        let attrs = controlAttributes(id: id, event: .submit, handler: onSubmit)
+        let attrs = wiredControlAttributes(id: id, event: .submit, handler: onSubmit)
         var html = "<form class=\"composer\" id=\"\(htmlEscape(id))\"\(attrs)>"
         html += "<div class=\"composer__input-row\">"
         html += "<textarea class=\"composer__textarea\" id=\"\(htmlEscape(inputID))\" name=\"message\" rows=\"1\""
@@ -369,7 +369,7 @@ public struct WebUIComposer: View {
         html += " placeholder=\"\(htmlEscape(placeholder))\"></textarea>"
         html += "<div class=\"composer__tools\">"
         let attachAttrs = onAttach != nil
-            ? controlAttributes(id: id + "-attach", event: .click, handler: onAttach)
+            ? wiredControlAttributes(id: id + "-attach", event: .click, handler: onAttach)
             : " disabled" + Aria.disabled(true).render()
         let toolClass = onAttach != nil ? "composer__tool" : "composer__tool composer__tool--disabled"
         html += "<button type=\"button\" class=\"\(toolClass)\"" + Aria.label("attach").render() + "\(attachAttrs)>"
@@ -395,7 +395,7 @@ public struct WebUIComposer: View {
 /// a titled side panel: a header row (title, optional count, trailing
 /// actions) above a body that owns its own scroll. the base for the
 /// conversations list and the workspace/file-tree pane.
-public struct WebUIPanel<Content: View>: View {
+public struct WebUIPanel: View {
 
     /// which side carries the divider against an adjacent pane.
     @available(*, deprecated, renamed: "PanelEdge")
@@ -407,7 +407,7 @@ public struct WebUIPanel<Content: View>: View {
     /// from a heterogeneous list (`[WebUIButton(...), WebUIBadge(...)]`), which a
     /// typed block cannot infer. `// erased: heterogeneous caller-built array`.
     public let actions: [any View]
-    public let content: Content
+    public let content: ViewNode
     public let id: String?
     public let edge: PanelEdge
 
@@ -427,7 +427,7 @@ public struct WebUIPanel<Content: View>: View {
         id: String? = nil,
         edge: PanelEdge = .leading,
         actions: [any View] = [],    // erased: heterogeneous caller-built array
-        @ElementBuilder content: () -> Content
+        @ElementBuilder content: () -> ViewNode
     ) {
         self.title = title
         self.subtitle = subtitle
@@ -524,9 +524,9 @@ public struct WebUIItem: View {
     public let id: String?
     /// trailing actions, erased: every action renders inside its own
     /// `list__action` span, so the component must walk the children one at a
-    /// time and wrap each — a typed block is a tuple with no per-child walk, and
+    /// time and wrap each — a flat node has no per-child wrapper door, and
     /// wrapping the whole block in one span would change the bytes. an erased
-    /// array is the one documented door (``ErasedViews``); N19 site.
+    /// array says so at the parameter; N19 site.
     public let actions: [any View]
 
     public init(

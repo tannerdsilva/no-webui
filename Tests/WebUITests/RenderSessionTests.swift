@@ -25,8 +25,8 @@ struct RenderSessionTests {
         let context = RenderContext(router: router, session: session)
         return RenderContext.$current.withValue(context) {
             Div {
-                Div { Text("one") }.onClick { _ in [] }
-                Div { Text("two") }.onClick { _ in [] }
+                Div { Text("one") }.onFragments(.click) { _ in [] }
+                Div { Text("two") }.onFragments(.click) { _ in [] }
             }.markup.html
         }
     }
@@ -43,8 +43,8 @@ struct RenderSessionTests {
         let context = RenderContext(router: router, session: session)
         return RenderContext.$current.withValue(context) {
             Div {
-                Div { Text("one") }.onClick { _ in [] }
-                Div { Text("two") }.onClick { _ in [] }
+                Div { Text("one") }.onFragments(.click) { _ in [] }
+                Div { Text("two") }.onFragments(.click) { _ in [] }
             }.markup.html
         }
     }
@@ -78,7 +78,7 @@ struct RenderSessionTests {
             router.begin(session)
             let context = RenderContext(router: router, session: session)
             _ = RenderContext.$current.withValue(context) {
-                Div { Text(label) }.onClick { _ in
+                Div { Text(label) }.onFragments(.click) { _ in
                     [FragmentUpdate(id: label, html: label)]
                 }.markup.html
             }
@@ -122,7 +122,7 @@ struct RenderSessionTests {
         // page routes in.
         let context = RenderContext(router: router)
         _ = RenderContext.$current.withValue(context) {
-            Div { Text("x") }.onClick { _ in [FragmentUpdate(id: "hit", html: "hit")] }.markup.html
+            Div { Text("x") }.onFragments(.click) { _ in [FragmentUpdate(id: "hit", html: "hit")] }.markup.html
         }
         #expect(router.handlerCount(in: .default) == 1)
 
