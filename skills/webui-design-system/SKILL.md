@@ -106,8 +106,9 @@ are now public Swift views, grouped by category:
 - data/rich display: `WebUICalendar`, `WebUIDatePicker`, `WebUITimeZonePicker`,
   `WebUICountryPicker`, `WebUIGantt`, `WebUIKanban`, `WebUIDataSheet`,
   `WebUIJsonTree`, `WebUIDiff`, `WebUITerminal`, `WebUICodeBlock`,
-  `WebUIBarChart`, `WebUILineChart`, `WebUIDonut`, `WebUIMasonry`, `WebUIMap`,
-  `WebUIQr`, `WebUIPayCard`;
+  `WebUIMasonry`, `WebUIMap`, `WebUIQr`, `WebUIPayCard` (the three retired
+  micro-charts — `WebUIBarChart`, `WebUILineChart`, `WebUIDonut` — are
+  unavailable tombstones; use `WebUIChart`'s `Chart`, see *Charts*);
 - forms: `WebUISlider`, `WebUIToggle`, `WebUIStepper`, `WebUIOTP`, `WebUIMFA`,
   `WebUIRecurrence`, `WebUIMultiSelect`, `WebUIValidation`, `WebUIDropZone`,
   `WebUISignature`, `WebUIInlineEdit`, `WebUIMasked`, `WebUIRating`,
@@ -390,8 +391,35 @@ event including `HTMLEvent.custom("…")` for one the vocabulary does not name.
 
 `WebUIChart` is a separate product — add it beside `WebUI` in your dependencies.
 It renders inline SVG inside a `<figure class="chart">`, styled entirely by the
-design-system tokens, with no client charting library.
+design-system tokens, with no client charting library. A chart is a **value**:
+marks are `ChartMark` static factories (no result builder, no `*Mark` view types),
+grouped into a `ChartSpec`.
 
+```swift
+import WebUIChart
+
+Chart(sales) { d in
+    .bar(x: .value("Month", d.month), y: .value("Sales", d.amount))
+        .foregroundStyle(by: d.product)     // series → palette slot + legend
+}
+.chartTitle("Quarterly sales")
+.chartHeight(150)                            // a 300-unit plot: fits a phone card
+.chartID("sales")
+.onSelectMark { me, category in [me.replace(with: "<p>selected \(category)</p>")] }
+```
+
+- **nine mark factories:** `.bar` (vertical, floating, horizontal-floating),
+  `.line`, `.area` (baseline, stacked, ranged), `.point`, `.rect` (heatmap cell),
+  `.rule` (reference line or bounded segment), `.sector` (pie/donut), `.radar`,
+  `.radial` (gauge). Geometry options are **factory arguments** —
+  `stacking: .normalized`, `interpolation: .monotone`, `symbol: .circle`,
+  `cornerRadius:`, `gradient: .fade(.c3)` — while `.foregroundStyle`, `.opacity`,
+  `.annotation`, `.tooltip` chain onto any mark.
+- **typed colors:** `.foregroundStyle(.c2)` or `.foregroundStyle(.token(.danger))`
+  — a `ChartColor` palette slot or semantic token, never a raw CSS string.
+- **typed data:** `.value("Month", 42)` / `.value("Month", "Q1")` /
+  `.epoch("Day", unixSeconds)` (`UInt64` Unix seconds, with
+  `.chartXScale(.timestamp)`); `.chartYScale(.logarithmic)` is available.
 - **declare the width you designed for.** A chart lays out for
   `height × aspectRatio` (default `320 × 2 = 640`) and renders at that width: it
   does not scale up, may compress to 92%, and **pans** below that, so labels
@@ -404,11 +432,17 @@ design-system tokens, with no client charting library.
   declared width or an explicit grid track: the same trap as *Filling the space*,
   with a bigger blast radius.
 - **interactive marks:** `.chartID("sales")` plus `.onSelectMark { me, category in … }`
-  wires each painted bar/sector as its own routed component and hands you the
-  clicked category with an `ElementRef` to the chart root — no `targetId`
-  string-matching, and re-rendered figures keep routing.
-- deep guide (marks, scales, axes, selection, gradients, the full width
-  contract): `Documentation/CHARTS.md` in the package checkout.
+  wires each painted mark (every mark family) as its own routed component and hands
+  you the clicked category with an `ElementRef` to the chart root — no `targetId`
+  string-matching, and re-rendered figures keep routing. `.onSelectMarkHit` hands
+  over the whole `ChartMarkHit` (id, category, series, value) when you need more.
+- **client-side rendering:** `.island()` mounts the chart as a resizable wasm
+  capability region (it re-lays the plot at the measured width with no round
+  trip); `.island(interactive: true)` makes mark clicks client-local — the
+  `chart-select` action toggles a category with **no websocket frame**.
+- deep guide (all marks, scales, axes, selection, gradients, islands, the full
+  width contract): `Documentation/CHARTS.md` in the package checkout; the
+  before/after for 6.x consumers is `Documentation/MIGRATION_7_0.md`.
 
 ## Serve your page (your server must do this)
 

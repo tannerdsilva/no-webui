@@ -920,51 +920,71 @@ to disambiguate (legacy pattern).
 
 ## WebUIChart
 
-Server-rendered charts (inline SVG in a `<figure class="chart">`). see
-`Documentation/CHARTS.md` for the full guide — marks, scales, selection,
-theming.
+server-rendered charts (inline SVG in a `<figure class="chart">`). `WebUIChart`
+re-exports the pure chart engine `WebUIChartSpec`, so one import names the
+grammar, the emitter, and the host view. see `Documentation/CHARTS.md` for the
+full guide — marks, scales, selection, islands, theming — and
+`Documentation/MIGRATION_7_0.md` for the 6.x → 7.0 move.
 
 ```swift
 import WebUIChart
 
-Chart {
-    ForEach(data) { d in
-        BarMark(x: .value("Month", d.month), y: .value("Sales", d.sales))
-            .foregroundStyle(by: d.product)   // series → palette slot + legend
-            .stacking(.unstacked)             // .normal (stack) is the default
-    }
-}.markup
+Chart(sales) { d in
+    .bar(x: .value("Month", d.month), y: .value("Sales", d.sales))
+        .foregroundStyle(by: d.product)   // series → palette slot + legend
+}
+.chartTitle("Quarterly sales")
+.chartID("sales")
+.onSelectMark { me, category in [me.replace(with: "<p>\(category)</p>")] }
 ```
 
-- **marks:** `BarMark`, `LineMark`, `AreaMark`, `PointMark`, `RectangleMark`,
-  `RuleMark`, `SectorMark` (pie/donut via `innerRadiusRatio`), `RadarMark`
-  (one closed polygon per series, needs ≥3 axes), `RadialMark` (a stroked gauge
-  ring with a centred percentage).
-- **plottables:** `.value("label", Int|Double|String|Date)` — strings/dates
-  make the axis categorical (or formatted-numeric); `yStart`/`yEnd` ranges.
-- **modifiers:** `.foregroundStyle(by:)` / `.foregroundStyle("var")`,
-  `.opacity`, `.cornerRadius`, `.stacking`, `.interpolation`
-  (`.linear`/`.monotone`/`.cardinal(t)`/`.catmullRom`/`.stepStart`/`.stepEnd`),
-  `.symbol`, `.lineStyle`, `.annotation`, `.areaGradient(.fade("var")|…)`,
-  `.tooltip("text")`.
-- **chart modifiers:** `.chartTitle`, `.chartID` (stable mark ids for WS
-  interactivity), `.onSelectMark { me, category in … }` (typed mark handler),
-  `.chartSelection(axis:value:)` / `.chartXSelection` / `.chartYSelection`,
-  `.chartXScale` / `.chartYScale`
-  (`.linear(domain:)`, `.date(domain:)`, `.categorical(domain:)`),
-  `.chartXDomain` / `.chartYDomain`, `.chartXAxis` / `.chartYAxis`
-  (`AxisConfig`: grid, ticks, `labelFormat`), `.chartLegend(position:)`,
-  `.chartForegroundStyleScale(domain:range:)`, `.chartInnerRadius`,
-  `.chartAngularInset`, `.chartAccessibilityLabel`, and the layout pair
-  `.chartHeight` / `.chartAspectRatio` (together they set the **design width**).
+- **five doors:** `Chart()`, `Chart([.sector(…), …])`, `Chart(data) { d in .bar(…) }`,
+  `Chart(data) { d in [.area(…), .line(…)] }`, `Chart(layers: …)` (variadic mark
+  arrays), and `Chart(spec)`. there is no chart result builder: `ChartMark` is a
+  value, not a `View`, so a mark cannot vanish inside a `VStack` and a `Div`
+  cannot vanish inside a chart.
+- **nine factories:** `.bar` (vertical, `yStart:yEnd:` floating,
+  `xStart:xEnd:` horizontal-floating), `.line`, `.area` (baseline, stacked,
+  `yStart:yEnd:` ranged), `.point`, `.rect` (heatmap cell or continuous
+  interval), `.rule` (reference line or bounded segment), `.sector`, `.radar`,
+  `.radial`. geometry options are factory parameters (`width:`, `stacking:`,
+  `interpolation:`, `lineStyle:`, `symbol:`, `symbolSize:`, `gradient:`,
+  `cornerRadius:`, `intensity:`, `innerRadiusRatio:`, `angularInset:`).
+- **mark metadata:** `.foregroundStyle(_ color: ChartColor)` — `ChartColor` is
+  `.automatic`, `.slot(_)` (`.c1 … .c8`), or `.token(_)` (`.primary`, `.danger`,
+  …), never a CSS string — plus `.foregroundStyle(by: "series")`, `.opacity`,
+  `.annotation(_:position:)`, `.tooltip(_:)`.
+- **plottables:** `.value("label", Int|Double|String)`, `.epoch("label", UInt64)`
+  (Unix seconds, a distinct type from a count), `yStart:`/`yEnd:` ranges,
+  `ChartEpoch`, and any `RawRepresentable`-String domain enum via
+  `ChartPlottable` (zero `.rawValue` at the call site).
+- **configuration (the 20 `ChartConfigurable` modifiers):** `.chartTitle`,
+  `.chartXScale`/`.chartYScale` (`.linear(domain:)`, `.logarithmic(base:domain:)`,
+  `.timestamp(domain:)`, `.categorical(domain:)`), `.chartXAxis`/`.chartYAxis`
+  (`AxisConfig`: `position` incl. `.trailing`/`.top`, `labelFormat` incl.
+  `.timestampMonthYear`, `showsGrid`, `showsTicks`, `tickCount`,
+  `explicitValues`, `axisLabel`), `.chartForegroundStyleScale([String: ChartColor])`,
+  `.chartXDomain`/`.chartYDomain`, `.chartLegend(LegendConfig(position:))`,
+  `.chartSelection(SelectionConfig?)`, `.chartXSelection(_:)`/`.chartYSelection(_:)`,
+  `.chartInnerRadius`, `.chartAngularInset`, `.chartDonutCenter(_:)`,
+  `.chartTooltips(_:)` (on by default), `.chartHeight`/`.chartAspectRatio`,
+  `.chartID`, `.chartAccessibilityLabel`.
+- **interactivity:** `.onSelectMark { me, category in … }` and
+  `.onSelectMarkHit { me, hit in … }` (`ChartMarkHit`) route over the WS event
+  system for every mark family, under stable mark ids minted from `chartID`.
+  `.island(interactive:)` mounts the chart as a resizable wasm capability region
+  (`ChartIsland`), with client-local selection when `interactive: true`.
 - **width:** a chart is laid out for a design width (`height × aspectRatio`,
   default `320 × 2 = 640`), renders at that width, may compress to 92% of it —
   12px text still paints 11.04px — and pans below that, so labels never paint
   under 11px at any container width. a chart contributes no intrinsic width, so
   a container that sizes to its content needs a declared width or a grid track.
   `Documentation/CHARTS.md` → *responsive layout* has the recipe.
-- **polar:** all `SectorMark` (or a single `.angle` value per mark) → pie;
-  `innerRadiusRatio > 0` → donut with a center total.
+- **polar:** `.sector` marks (or `.radial`) → pie / donut / gauge; a per-mark
+  `innerRadiusRatio > 0` (or `.chartInnerRadius`) → donut with a center total.
+- **a11y:** a `.chart__sr` data table mirrors the plotted values (one row per x
+  datum, one column per series; sectors/radar/radial get their own headers), and
+  bars, points, sectors, heatmap cells and radar vertices carry a `<title>`.
 
 ## WebUIIcon
 

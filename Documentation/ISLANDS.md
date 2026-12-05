@@ -351,7 +351,7 @@ write the type and its stored properties; the codec is generated:
 import WebUIIslandWire
 
 @IslandPayload
-public struct ChartSpec: Sendable, Equatable {
+public struct SeriesPage: Sendable, Equatable {
 	public var title: String
 	public var values: [Double]
 
@@ -367,8 +367,7 @@ envelope reads and writes (`IslandPayloadEncodable`, `IslandPayloadDecodable`) a
 cursor-level pair a nested payload composes through (`IslandPayloadWritable`,
 `IslandPayloadReadable`). zero reflection, zero `Codable`, zero Foundation: the generated
 body is straight-line cursor calls, so it compiles for the embedded wasm stdlib
-unchanged. the reference type is `Sources/WebUIChartSpec/ChartSpec.swift`, mounted by
-`ChartSpecIsland` — `@IslandPayload` in nine lines where 5.0's first cut hand-rolled 65.
+unchanged.
 
 supported stored-property types: `Bool`, `Int`, `UInt`, `Int32`, `Int64`, `UInt8`,
 `UInt16`, `UInt32`, `UInt64`, `Double`, `String`, `Optional<T>`, `[T]`, a nested
@@ -430,6 +429,54 @@ frame is**, which is why the typed door cost zero engine bytes. the header exist
 stale cached artifact and a fresh page cannot disagree about the payload layout: a
 version mismatch is a clean fallback (`IslandEnvelope.decodeMount` → `nil` → empty
 frame → the engine keeps the fallback), not a decoder reading garbage.
+
+### the chart island — `ChartIsland`
+
+the chart is the tree's reference *typed interactive* capability.
+`WebUIChartSpec.ChartIsland` (`Sources/WebUIChartSpec/ChartIsland.swift`) is an
+`InteractiveIsland` whose input is the whole chart declaration:
+
+```swift
+public enum ChartIsland: InteractiveIsland {
+	public typealias Input = ChartSpec          // marks + config + id + aria label
+	public typealias State = ChartIslandState   // the spec, plus the selected category
+	public typealias Action = ChartIslandAction // data-island-action="chart-select~<category>"
+
+	public static let name = "chart"
+	public static var resizes: Bool { true }    // re-layout at every measured width
+
+	// initialState / reduce / body are the real implementation; the reducer
+	// toggles `selectedCategory` and `body` resolves the spec at `width`.
+}
+```
+
+- **the frame.** `ChartSpec` travels as a `WUI1` frame — the same envelope and
+  cursors every typed payload uses, with the payload written by
+  `Sources/WebUIChartSpec/ChartWire.swift`. the codec is **hand-written, not
+  `@IslandPayload`-generated**: the declaration carries a discriminated nine-case
+  mark union, which the macro's stored-property grammar does not model. the wire
+  rules are the macro's, spelled explicitly — fixed-width big-endian scalars, one
+  tag byte per enum case (eighteen tag tables), a presence tag per optional, a u16
+  element count per array, and a key-sorted dictionary. every unknown tag, bad
+  presence byte, truncated buffer, and trailing byte throws `IslandCodecError`;
+  the buffer-level door turns that into `nil`, so a stale artifact degrades to the
+  server-rendered fallback instead of reading garbage.
+- **the loop.** `resizes == true` emits `data-webui-island-resize="true"`, so the
+  engine's `ResizeObserver` re-invokes the region renderer at each measured
+  container width. `body(_:width:)` calls `ChartSpec.resolve(widthOverride:)` at
+  that width, so the plot *re-lays out* (labels keep their size) instead of
+  scaling a fixed svg. the server's first paint is the same call with `width ==
+  nil`.
+- **selection.** `ChartIslandAction` is the `chart-select` family: a mark click
+  writes `data-island-action="chart-select~<category>"`, the reducer toggles
+  `selectedCategory` (a new category replaces the selection, the same one clears
+  it), and the region re-paints with **zero websocket frames**. a spec whose
+  `ChartConfig/enablesIslandSelection` is `true` (set by
+  `Chart.island(interactive: true)`) emits those actions; otherwise the region is
+  a static resizable mount.
+- **the mount.** `Chart.island(interactive:)` returns
+  `IslandView<ChartIsland>`; the declaration is the view's `input`, so mounting a
+  chart is one modifier and no payload plumbing.
 
 ## 5. the artifact contract
 
@@ -597,30 +644,43 @@ the island's own door and is the one exception. (`Documentation/BEHAVIOUR.md`.)
 
 ## 7. cost — the per-file ceiling and what the arena walk costs
 
-`swift package plugin budget` fails when any artifact exceeds **400,000 bytes** (the
-ceiling is per file; absence is reported, never failed — islands are opt-in). the pin is
-not a size target: it is a regression tripwire ~6% above the largest measured artifact.
+`swift package plugin budget` fails when any artifact exceeds its pinned ceiling (the
+ceiling is per file; absence is reported, never failed — islands are opt-in). the
+default is **400,000 bytes**; `WebUIChartIsland.wasm` carries its own pin of
+**700,000 bytes**. the pins are not size targets: they are regression tripwires a few
+percent above the measured artifact.
 
 measured on this tree (`plugin wasm-island --all`, stripped, with the full `WebUIMarkup`
 DSL linked):
 
-| island | product | raw | gzip |
-|---|---|---|---|
-| `width-probe` | `WebUIWidthProbeIsland` | 345,877 | 144,529 |
-| `chart` | `WebUIChartIsland` | 345,807 | 145,240 |
-| `validate` | `WebUIValidateIsland` | 353,515 | 147,235 |
-| `counter` | `WebUICounterIsland` | 378,452 | 155,891 |
+| island | product | raw | gzip | ceiling |
+|---|---|---|---|---|
+| `width-probe` | `WebUIWidthProbeIsland` | 352,225 | 147,584 | 400,000 |
+| `validate` | `WebUIValidateIsland` | 359,860 | 150,657 | 400,000 |
+| `counter` | `WebUICounterIsland` | 383,978 | 158,607 | 400,000 |
+| `chart` | `WebUIChartIsland` | 675,862 | 254,716 | 700,000 |
+
+**why the chart pin moved.** the chart artifact was pinned at 400,000 while it was a
+toy bar-loop. unifying it onto the real engine — the layout solver plus the full `WUI1`
+codec — put it at 675,862 bytes, 68.9% over that pin. stripping capability was not the
+answer, so the budget gate became per-artifact: the default stays 400,000 for the three
+lean islands and the chart is pinned at 700,000, ~3.6% above its measured size. the
+decomposition and the argument are recorded in
+`.hermes/plans/2026-12-04_130000-no-webui-chart-architecture-journal.md` §11.1; the
+number that justifies it is `WebUICounterIsland` at 383,978 — an island whose entire
+application is one counter already consumes 96% of the old pin, so the 400,000 figure
+described the toy renderer's world, not the engine's.
 
 **the `ViewNode` walk is the floor, not an accident.** 5.0's unified `Island.body ->
 ViewNode` replaced hand-built strings, and a rendered island now links the flat arena
-plus the shared attribute model. a probe that renders *one* `Raw` node still strips to
-**322,243 bytes**, so the arena walk costs roughly 24 KB on top of a bare embedded
-module and no amount of trimming the attribute path gets an island back under 200,000 —
-that would need a different embedded renderer, not a tweak. the 4.x string islands were
-~164 KB because they never linked the DSL at all; the 5.0 surface trades ~180 KB of
-artifact for markup that cannot drift from the page's.
+plus the shared attribute model. when the 5.0 surface landed, a probe that rendered
+*one* `Raw` node still stripped to **322,243 bytes**, so the arena walk — not any one
+capability — is most of a lean artifact, and no amount of trimming the attribute path
+gets an island back under 200,000: that would need a different embedded renderer, not a
+tweak. the 4.x string islands were ~164 KB because they never linked the DSL at all; the
+5.0 surface trades ~180 KB of artifact for markup that cannot drift from the page's.
 
-gzip is ~42% of raw and is what the host serves to a browser that accepts it.
+gzip runs 38–42% of raw and is what the host serves to a browser that accepts it.
 
 ## 8. embedded Swift — what the compiler refuses
 
@@ -685,7 +745,7 @@ encode/decode while a variable-length one uses `@IslandPayload`.
 | `swift test --filter IslandEnvelopeTests` | the frame header, version refusal, all-or-nothing decode, `decodeMount`'s width rule |
 | `swift test --filter IslandAssetEmbeddingTests` | manifest verification, and the empty-table degrade |
 | `swift test --filter ResizeContractTests` | region markup, byte-identity of the mount view, `width == nil` server-side |
-| `swift package plugin budget` | every shipped surface within its pinned ceiling (islands: 400,000 per file) |
+| `swift package plugin budget` | every shipped surface within its pinned ceiling (islands: 400,000 per file, `WebUIChartIsland.wasm` 700,000) |
 | `swift package --disable-sandbox plugin smoke` | the artifacts serve as `application/wasm`; the page pins its interactive count |
 | `swift package --disable-sandbox plugin fullstack-smoke` | live websocket round-trips beside the island regions |
 | `node designer/browser-smoke.mjs` | real-browser mount at measured width, resize re-render, a zero-WS interactive click, non-flagged isolation, patch re-mount |

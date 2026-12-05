@@ -33,11 +33,12 @@ the frozen surface is the consumer-facing API of the package's **sixteen**
 `WebUIServer`, `WebUIState`, `WebUIHost`, `WebUIBuild`, `WebUIBlocks`,
 `WebUIIslandWire`, `WebUIIslandRuntime` and `WebUIIslandWireRAW` — enforced over
 **seventeen pinned modules**. the seventeenth is `WebUIChartSpec`, and it is
-*not* a `.library` product: the manifest declares it as a target only. it is the
-island capability target behind `#island-chart`, and its `@IslandPayload` type
-is the reference payload an island author copies, so its shape is pinned for the
-wire contract's reason — the copy is the only consumer that shape will ever
-have. the one product with no pinned section is `WebUIIslandRuntime`: its body
+*not* a `.library` product: the manifest declares it as a target only, and a
+consumer reaches it through `WebUIChart`, which re-exports it. it is the unified
+chart engine — the value grammar, the scale and layout math, the SVG emitter,
+the `WUI1` codec, and the `ChartIsland` capability island — so its 424 symbols
+are consumer-facing through that re-export and pinned for the same reason as any
+product's. the one product with no pinned section is `WebUIIslandRuntime`: its body
 is `#if os(WASI)`, a host build extracts zero symbols from it, and that
 exclusion is recorded in the test's own module list rather than left as a
 silent zero. it is enforced by **two** mechanisms, and only what a mechanism
@@ -58,13 +59,19 @@ left the tree. the list is generated, not hand-maintained: intentionally
 moving the surface means regenerating it (`FROZEN_SURFACE_EMIT=1 swift test
 --filter FrozenSurfaceTests` rewrites the file in place) and committing the
 regeneration in the same commit as the api change that forced it, justified
-there. re-measured 2026-12-02 (R7b): **6,316 symbols across 17 modules**. this
-paragraph had fallen behind the manifest — it still named the 2026-11-21 figure
-(5,693 across 11) while the generated header had already moved on to 6,214
-across 15. the +102 over that 6,214 is entirely the two products whose surface
-had been shipping unpinned: `WebUIBuild` (+85) and `WebUIBlocks` (+17), with
-**zero removals**. the 4.0.0 element layer is the earlier step on the same
-line: 5,567 at `3.2.0`, plus 128 added and 2 removed (net +126).
+re-measured 2026-12-05: **6,285 symbols across 17 modules**. the chart program
+moved four sections and left the rest alone: `WebUIChartSpec` 14 → 424 (+410: the
+value grammar, the resolver, the emitter, the `WUI1` codec, and the island),
+`WebUIChart` 301 → 13 (−288: six legacy files deleted, leaving a facade),
+`WebUIDesignSystemCore` 1,788 → 1,749 (−39: the three retired micro-charts), and
+`WebUISharedCore` 123 → 174 (+51: `ColorToken` and `ChartColorSlot` promoted so
+the client build can name them). the remainder is a net −34 across the other
+modules, so the total is +100 over the 6,185 the generated header carried at
+`8d6ef0a`. (this paragraph's old figure, 6,316, was the R7b measurement of
+2026-12-02; it had already drifted from the file by the time the chart program
+started — the generated header is the number to trust.) the 4.0.0 element layer
+is the earlier step on the same line: 5,567 at `3.2.0`, plus 128 added and 2
+removed (net +126).
 compiler-synthesized members are excluded — a synthesized `==` is generated,
 not a declared contract, and including it would make the list churn on every
 equatable addition.
@@ -304,7 +311,11 @@ verbs, docs, and internal target layout.
 ## the showcase byte pin
 
 the showcase artifact — the page `swift run WebUIShowcase --generate` writes —
-renders at exactly **169659 bytes** at this epoch. that number is now enforced
+renders at exactly **176591 bytes** at this epoch. it moved from `169659` when
+the chart program landed: the 12 showcase charts now emit an SR-table
+`<thead>`, a `<title>` + `.chart__tip` per data mark (tooltips on), legend
+swatches per series, and two-decimal path coordinates — a 6932-byte move. that
+number is now enforced
 in-repo: `Tests/WebUITests/ShowcaseWiringTests.swift` renders the artifact
 in-process through the same path the generator uses (`RenderContext.$current`
 snapshot + `WebUIDocument(title:body:includeRuntime:false)`) and
@@ -414,8 +425,14 @@ frozen surface is a mistake:
    are implemented and probed in
    `designer/browser-smoke.mjs` (Escape probe). the deleted wasm path kept
    none of this.
-4. **`WebUIChart` pins live in `ChartTests`** and follow the same epoch, but
+4. **`WebUIChart`'s pins live in `ChartTests`** and follow the same epoch, but
    charts are the youngest surface — treat them as the least battle-tested. the
+   surface is the **value-driven** one: `ChartMark` static factories, typed
+   `ChartColor`, `UInt64` epoch timestamps, the `resolve` solver, and
+   `ChartIsland`; the 6.x chart types (`BarMark`, `LineMark`, `AreaMark`,
+   `PointMark`, `RectangleMark`, `RuleMark`, `SectorMark`, `RadarMark`,
+   `RadialMark`, `ChartMark: View`, `ChartIterableMark`) are gone, and
+   `Documentation/MIGRATION_7_0.md` is the consumer's checklist. the
    width/label contract has a second pin outside the unit suite:
    `designer/chart-mobile-audit.mjs` (six viewports × two themes; painted text
    ≥ 11px *and* the visible fraction of every plot).

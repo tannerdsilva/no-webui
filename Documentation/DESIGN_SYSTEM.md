@@ -967,7 +967,16 @@ detail panel.
 
 the chart suite renders inline SVG figures (`.chart` BEM). all styling comes
 from tokens — the palette, gridlines, axis text, legends, donut center and
-empty state.
+empty state. the chart grammar itself is value-driven and lives in
+`WebUIChartSpec`; `Documentation/CHARTS.md` is its guide.
+
+the three design-system micro-charts — `WebUIBarChart`, `WebUILineChart`, and
+`WebUIDonut` — are **retired**. they are `@available(*, unavailable)` tombstones
+(their bodies stay for the orphan-class ratchet, their names stay for a named
+compile error) and their message names the replacement: `WebUIChart`'s `Chart`
+with `.bar`, `.line`, and `.sector`. two inline KPI micro-charts are **not**
+retired, because they are not statistical plots: `WebUIStat`'s sparkline and
+`WebUICircularProgress`'s ring are chrome inside a stat or progress card.
 
 ### Chart Palette (`.chart__c1 … .chart__c8`)
 
@@ -984,8 +993,8 @@ empty state.
 
 each series is assigned a slot by first-seen order; the slot class
 (`.chart__c1`…) sets `--chart-mark-color`, which `fill`/`stroke` resolve. an
-explicit `.foregroundStyle("…")` overrides the slot inline. `--color-chart-rule`
-styles `RuleMark` reference lines.
+explicit `ChartColor` (`.c2`, `.token(.danger)`) overrides the slot inline.
+`--color-chart-rule` styles `.rule` reference lines.
 
 ### Structural Classes
 
@@ -1038,7 +1047,7 @@ for free.
 | file | components |
 |---|---|
 | `WebUIExtrasNavOverlay.swift` | `WebUINavbar`, `WebUIBottomNav`, `WebUIFab`, `WebUISpeedDial`, `WebUIWizard`, `WebUITransfer`, `WebUIButtonGroup`, `WebUISplitButton`, `WebUIToc`, `WebUIAccordion`, `WebUICollapse`, `WebUIActionSheet`, `WebUIBottomSheet`, `WebUIDrawer`, `WebUIPopover`, `WebUIHoverCard`, `WebUILinkPreview`, `WebUILightbox`, `WebUIMenu`, `WebUIContextMenu`, `WebUIDropdown`, `WebUIComboBox`, `WebUICommandPalette` |
-| `WebUIExtrasData.swift` | `WebUICalendar`, `WebUIDatePicker`, `WebUITimeZonePicker`, `WebUICountryPicker`, `WebUIGantt`, `WebUIKanban`, `WebUIDataSheet`, `WebUIJsonTree`, `WebUIDiff`, `WebUITerminal`, `WebUICodeBlock`, `WebUIBarChart`, `WebUILineChart`, `WebUIDonut`, `WebUIMasonry`, `WebUIMap`, `WebUIQr`, `WebUIPayCard` |
+| `WebUIExtrasData.swift` | `WebUICalendar`, `WebUIDatePicker`, `WebUITimeZonePicker`, `WebUICountryPicker`, `WebUIGantt`, `WebUIKanban`, `WebUIDataSheet`, `WebUIJsonTree`, `WebUIDiff`, `WebUITerminal`, `WebUICodeBlock`, `WebUIMasonry`, `WebUIMap`, `WebUIQr`, `WebUIPayCard` |
 | `WebUIExtrasForm.swift` | `WebUISlider`, `WebUIToggle`, `WebUIStepper`, `WebUIOTP`, `WebUIMFA`, `WebUIRecurrence`, `WebUIMultiSelect`, `WebUIValidation`, `WebUIDropZone`, `WebUISignature`, `WebUIInlineEdit`, `WebUIMasked`, `WebUIRating`, `WebUITag`, `WebUIChipInput`, `WebUICardInput` |
 | `WebUIExtrasCommsState.swift` | `WebUIMention`, `WebUIReactions`, `WebUITypingIndicator`, `WebUINotification`, `WebUIToastStack`, `WebUIBell`, `WebUIStatCard`, `WebUIDelta`, `WebUICelebrate`, `WebUIConfetti`, `WebUICountdown`, `WebUICookieConsent`, `WebUIPullRefresh`, `WebUISkeletonCard`, `WebUIAppletCard`, `WebUIAvatarStack`, `WebUIBadgeStatus`, `WebUIBadgeCount`, `WebUIRadioGroup`, `WebUICheckboxGroup` |
 
@@ -1046,6 +1055,9 @@ notes:
 
 - these cover the previously designed-but-unwrapped families; every class
   they emit is defined in `designer/assets/design-system.css`.
+- the retired `WebUIBarChart`, `WebUILineChart`, and `WebUIDonut` are not in the
+  table: they are `@available(*, unavailable)` tombstones now, replaced by
+  `WebUIChart`'s `Chart` (see *Charts* above).
 - they are **presentational** like the rest of the toolkit: they render static
   markup and do not self-wire a Swift handler. for an action path use an
   existing `controlAttributes`/self-wiring control, or extend the component.
