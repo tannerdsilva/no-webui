@@ -35,7 +35,7 @@ struct UnifiedResizableIsland: Island {
 struct UnifiedTypedIsland: Island {
 	static let name = "unified-typed"
 	static func body(_ input: ChartSpec, width: Int?) -> ViewNode {
-		Raw(UnsafeMarkup.trusted(ChartSpecIsland.render(input, width: nil))).viewNode
+		ChartIsland.body(ChartIsland.initialState(from: input), width: nil)
 	}
 }
 
@@ -44,7 +44,7 @@ struct UnifiedTypedResizableIsland: Island {
 	static let name = "unified-typed-resizable"
 	static var resizes: Bool { true }
 	static func body(_ input: ChartSpec, width: Int?) -> ViewNode {
-		Raw(UnsafeMarkup.trusted(ChartSpecIsland.render(input, width: width))).viewNode
+		ChartIsland.body(ChartIsland.initialState(from: input), width: width)
 	}
 }
 
@@ -85,7 +85,7 @@ struct UnifiedIslandTests {
 		#expect(html.contains("data-webui-args='{&quot;frame&quot;:&quot;"))
 		#expect(!html.contains("data-webui-island-resize"))
 		// the fallback is the nil-width render, the same swift the artifact runs
-		#expect(html.contains("data-chart-width=\"320\""))
+		#expect(html.contains("data-chart-width=\"640\""))
 
 		let armored = try #require(IslandTests.rawArgs(from: html)).replacingOccurrences(of: "&quot;", with: "\"")
 		let object = try #require(try JSONSerialization.jsonObject(with: Data(armored.utf8)) as? [String: String])
@@ -99,7 +99,7 @@ struct UnifiedIslandTests {
 		let html = IslandView(UnifiedTypedResizableIsland.self, input: spec).markup.html
 		#expect(html.contains("data-webui-island=\"unified-typed-resizable\""))
 		#expect(html.contains("data-webui-island-resize=\"true\""))
-		#expect(html.contains("data-chart-width=\"320\""))
+		#expect(html.contains("data-chart-width=\"640\""))
 	}
 
 	@Test("the initializer picks the wire from Input at compile time")

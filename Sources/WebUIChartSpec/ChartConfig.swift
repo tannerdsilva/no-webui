@@ -526,15 +526,33 @@ public struct ChartSpec: Sendable, Hashable, ChartConfigurable {
 
 	/// an indexed bar series from raw values.
 	///
-	/// `interactive` sets ``ChartConfig/enablesIslandSelection``, so a spec
-	/// mounted as an island answers mark clicks locally.
+	/// each value becomes one bar whose band is its index, written as a
+	/// category (`"0"`, `"1"`, …) rather than a numeric x: the island's local
+	/// selection is a *category* toggle, and a category can only resolve on a
+	/// band axis — the shape the smoke island mounts and the browser gate
+	/// clicks.
+	///
+	/// the chart carries an `id` because an anonymous chart mints no mark
+	/// identities, and only an identified mark can carry an island action (or
+	/// a server route). pass a distinct id when a page mounts more than one
+	/// convenience bar chart. `interactive` sets
+	/// ``ChartConfig/enablesIslandSelection``, so a spec mounted as an island
+	/// answers mark clicks locally.
 	public static func bars(
 		title: String = "",
 		values: [Double],
+		id: String = "chart",
 		interactive: Bool = false
 	) -> ChartSpec {
-		var spec = ChartSpec(title: title, values: values)
-		spec.config.enablesIslandSelection = interactive
-		return spec
+		var config = ChartConfig()
+		config.title = title
+		config.enablesIslandSelection = interactive
+		return ChartSpec(
+			values.enumerated().map { index, value in
+				.bar(x: .value("i", "\(index)"), y: .value("v", value))
+			},
+			config: config,
+			id: id
+		)
 	}
 }

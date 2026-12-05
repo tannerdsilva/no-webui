@@ -244,7 +244,7 @@ let smokePageStyle: String = """
 // MARK: - Capability islands
 //
 // the conformers below are the *fixtures themselves*, not smoke-local copies:
-// `IslandView` mounts `WidthProbeIsland`/`ChartSpecIsland`/`CounterIsland` from
+// `IslandView` mounts `WidthProbeIsland`/`ChartIsland`/`CounterIsland` from
 // the modules their artifacts are built from, so the server-rendered fallback
 // and the wasm mount are one `body` by construction. `SmokeValidateIsland`
 // stays local because the validate artifact's region is the rules envelope,
@@ -485,11 +485,13 @@ func renderSmokePage(state: SmokeState, router: EventRouter, renderToken: String
 				// frame instead of json, which the engine passes through
 				// untouched — the resize loop re-invokes it exactly like any
 				// other resizable region. `data-chart-width` is the browser
-				// gate's witness that the marker followed the measurement.
+				// gate's witness that the marker followed the measurement,
+				// and the mark clicks are client-local (`interactive: true`):
+				// no websocket frame, no server handler.
 				Div(id: "island-chart") {
 					IslandView(
-						ChartSpecIsland.self,
-						input: ChartSpec(title: "quarterly", values: [3, 7, 2, 9, 5])
+						ChartIsland.self,
+						input: .bars(title: "quarterly", values: [3, 7, 2, 9, 5], interactive: true)
 					)
 				}
 				// the interactive region (W7): its control carries

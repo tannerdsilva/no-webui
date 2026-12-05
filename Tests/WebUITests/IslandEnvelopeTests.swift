@@ -82,23 +82,25 @@ struct IslandEnvelopeTests {
 
 	@Test("a title longer than the buffer is refused")
 	func titleOverrun() {
-		let armored = Self.frame(payload: [0x00, 0x0A, 0x41, 0x42])
+		// no marks, then a title claiming ten bytes with two present.
+		let armored = Self.frame(payload: [0x00, 0x00, 0x00, 0x0A, 0x41, 0x42])
 		let decoded: ChartSpec? = IslandEnvelope.decode(armored)
 		#expect(decoded == nil)
 	}
 
 	@Test("an invalid utf-8 title is refused")
 	func invalidUTF8Title() {
-		// title length 2, bytes C3 28 — a truncated two-byte sequence
-		let armored = Self.frame(payload: [0x00, 0x02, 0xC3, 0x28, 0x00, 0x00])
+		// no marks, title length 2, bytes C3 28 — a truncated two-byte sequence
+		let armored = Self.frame(payload: [0x00, 0x00, 0x00, 0x02, 0xC3, 0x28, 0x00, 0x00])
 		let decoded: ChartSpec? = IslandEnvelope.decode(armored)
 		#expect(decoded == nil)
 	}
 
-	@Test("a value count that leaves a remainder is refused")
-	func valueRemainder() {
-		// empty title, count 1, four payload bytes where eight are required
-		let armored = Self.frame(payload: [0x00, 0x00, 0x00, 0x01, 0, 0, 0, 0])
+	@Test("a mark count that leaves a remainder is refused")
+	func markRemainder() {
+		// one declared mark with only its bar tag, orientation and extent tag
+		// present: the first label read runs off the end.
+		let armored = Self.frame(payload: [0x00, 0x01, 0x00, 0x00, 0x00])
 		let decoded: ChartSpec? = IslandEnvelope.decode(armored)
 		#expect(decoded == nil)
 	}

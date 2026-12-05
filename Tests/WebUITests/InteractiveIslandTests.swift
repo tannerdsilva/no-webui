@@ -288,6 +288,108 @@ struct InteractiveIslandTests {
 		#expect(IslandView(CounterIsland.self, input: "1").markup.html.contains("counter"))
 	}
 
+	// MARK: the chart island
+
+	@Test("the chart island declares the capability and watches its container")
+	func chartIslandContract() {
+		#expect(ChartIsland.name == "chart")
+		#expect(ChartIsland.resizes)
+		let html = IslandView(ChartIsland.self, input: .bars(title: "q", values: [1, 2], interactive: true)).markup.html
+		#expect(html.hasPrefix("<div data-webui-island=\"chart\" data-webui-island-resize=\"true\""))
+		#expect(html.contains("data-webui-args='{&quot;frame&quot;:&quot;"))
+		#expect(html.contains("data-chart-width=\"640\""), "the first paint is the nil-width render")
+		#expect(!html.contains("data-component-id"), "an island region mints no routed component (the 27-component pin)")
+	}
+
+	@Test("the initial state seeds a category selection and ignores a numeric one")
+	func chartIslandSeedsSelection() {
+		var spec = ChartSpec.bars(title: "q", values: [1, 2])
+		spec.config.selection = SelectionConfig(axis: .x, value: .category("1"))
+		#expect(ChartIsland.initialState(from: spec).selectedCategory == "1")
+
+		spec.config.selection = SelectionConfig(axis: .y, value: .number(4))
+		#expect(ChartIsland.initialState(from: spec).selectedCategory == nil)
+	}
+
+	@Test("reduce toggles a category on, moves it, and off")
+	func chartIslandReduceToggles() {
+		var state = ChartIsland.initialState(from: ChartSpec.bars(title: "q", values: [1, 2, 3]))
+		#expect(state.selectedCategory == nil)
+		ChartIsland.reduce(&state, action: ChartIslandAction(category: "0"))
+		#expect(state.selectedCategory == "0")
+		ChartIsland.reduce(&state, action: ChartIslandAction(category: "2"))
+		#expect(state.selectedCategory == "2")
+		ChartIsland.reduce(&state, action: ChartIslandAction(category: "2"))
+		#expect(state.selectedCategory == nil)
+	}
+
+	@Test("a selected category paints .chart__selection and a repeat click removes it")
+	func chartIslandBodySelection() {
+		let spec = ChartSpec.bars(title: "q", values: [3, 7, 2])
+		var state = ChartIsland.initialState(from: spec)
+		let initial = ChartIsland.body(state, width: 480).markup.html
+		#expect(initial.contains("data-chart-width=\"480\""))
+		#expect(!initial.contains("class=\"chart__selection\""))
+
+		ChartIsland.reduce(&state, action: ChartIslandAction(category: "1"))
+		let selected = ChartIsland.body(state, width: 480).markup.html
+		#expect(selected.contains("class=\"chart__selection\""))
+
+		ChartIsland.reduce(&state, action: ChartIslandAction(category: "1"))
+		let cleared = ChartIsland.body(state, width: 480).markup.html
+		#expect(!cleared.contains("class=\"chart__selection\""))
+	}
+
+	@Test("a resize re-lays the plot and keeps the selected category")
+	func chartIslandResizeKeepsSelection() {
+		let spec = ChartSpec.bars(title: "q", values: [3, 7, 2])
+		var state = ChartIsland.initialState(from: spec)
+		ChartIsland.reduce(&state, action: ChartIslandAction(category: "0"))
+		let narrow = ChartIsland.body(state, width: 480).markup.html
+		let wide = ChartIsland.body(state, width: 720).markup.html
+		#expect(narrow.contains("data-chart-width=\"480\""))
+		#expect(wide.contains("data-chart-width=\"720\""))
+		#expect(narrow.contains("class=\"chart__selection\""))
+		#expect(wide.contains("class=\"chart__selection\""))
+		#expect(wide.contains("viewBox=\"0 0 720 320\""))
+	}
+
+	@Test("a deselect clears a selection the declaration shipped with")
+	func chartIslandClearsSeededSelection() {
+		var spec = ChartSpec.bars(title: "q", values: [3, 7, 2])
+		spec.config.selection = SelectionConfig(axis: .x, value: .category("1"))
+		var state = ChartIsland.initialState(from: spec)
+		#expect(ChartIsland.body(state, width: 480).markup.html.contains("class=\"chart__selection\""))
+		ChartIsland.reduce(&state, action: ChartIslandAction(category: "1"))
+		#expect(!ChartIsland.body(state, width: 480).markup.html.contains("class=\"chart__selection\""))
+	}
+
+	@Test("a non-interactive spec paints the static wiring")
+	func chartIslandStaticWiring() {
+		let spec = ChartSpec.bars(title: "q", values: [1, 2])
+		let html = ChartIsland.body(ChartIsland.initialState(from: spec), width: 480).markup.html
+		#expect(!html.contains("data-island-action"))
+	}
+
+	@Test("the mark attribute is the frame the chart reducer decodes")
+	func chartIslandActionRoundTrips() throws {
+		let action = ChartIslandAction(category: "q1")
+		#expect(action.key.wireID == "chart-select~q1")
+		let key = try #require(ActionKey(wireID: action.key.wireID))
+		let decoded = try #require(ChartIslandAction(key: key, event: EventData(component: "island", event: .click)))
+		#expect(decoded == action)
+		#expect(ChartIslandAction(parts: []) == nil)
+		#expect(ChartIslandAction(parts: [ActionPart("a"), ActionPart("b")]) == nil)
+	}
+
+	@Test("an interactive bar carries the category its reducer toggles")
+	func chartIslandMarkAttribute() {
+		let spec = ChartSpec.bars(title: "q", values: [3, 7], interactive: true)
+		let html = ChartIsland.body(ChartIsland.initialState(from: spec), width: 480).markup.html
+		#expect(html.contains("data-island-action=\"chart-select~0\""))
+		#expect(html.contains("data-island-action=\"chart-select~1\""))
+	}
+
 	// MARK: the attribute
 
 	@Test("islandAction writes the action's wire id as the engine's attribute")

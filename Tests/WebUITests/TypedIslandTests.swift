@@ -7,12 +7,13 @@ import WebUIChartSpec
 // the typed region's job: declare the capability, encode the input as a
 // frame inside the args attribute, and render the same swift the island will
 // run as the server-side fallback. the conformers here live *outside* the
-// framework — the same shape a consumer package writes.
+// framework — the same shape a consumer package writes — and delegate their
+// body to the public `ChartIsland`, which is what the artifact runs.
 
 private struct TypedChartIsland: Island {
 	static let name = "typed-chart"
 	static func body(_ input: ChartSpec, width: Int?) -> ViewNode {
-		Raw(UnsafeMarkup.trusted(ChartSpecIsland.render(input, width: nil))).viewNode
+		ChartIsland.body(ChartIsland.initialState(from: input), width: width)
 	}
 }
 
@@ -20,7 +21,7 @@ private struct TypedResizableChartIsland: Island {
 	static let name = "typed-resizable-chart"
 	static var resizes: Bool { true }
 	static func body(_ input: ChartSpec, width: Int?) -> ViewNode {
-		Raw(UnsafeMarkup.trusted(ChartSpecIsland.render(input, width: width))).viewNode
+		ChartIsland.body(ChartIsland.initialState(from: input), width: width)
 	}
 }
 
@@ -36,8 +37,9 @@ struct TypedIslandRegionTests {
 		#expect(html.contains("data-webui-args='{&quot;frame&quot;:&quot;"))
 		#expect(!html.contains("data-webui-island-resize"))
 		#expect(html.contains(IslandEnvelope.encode(spec)))
-		// the fallback is the nil-width render
-		#expect(html.contains("data-chart-width=\"320\""))
+		// the fallback is the nil-width render: the declaration's own aspect
+		// ratio (320 × 2) decides the first-paint canvas.
+		#expect(html.contains("data-chart-width=\"640\""))
 	}
 
 	@Test("a typed resizable region carries the watch flag and the nil-width fallback")
@@ -45,7 +47,7 @@ struct TypedIslandRegionTests {
 		let html = IslandView(TypedResizableChartIsland.self, input: spec).markup.html
 		#expect(html.contains("data-webui-island=\"typed-resizable-chart\""))
 		#expect(html.contains("data-webui-island-resize=\"true\""))
-		#expect(html.contains("data-chart-width=\"320\""))
+		#expect(html.contains("data-chart-width=\"640\""))
 	}
 
 	@Test("the frame embedded in the region decodes back to the input")
@@ -66,15 +68,18 @@ struct TypedIslandRegionTests {
 
 	@Test("the renderer honors a measured width")
 	func measuredWidth() {
-		let html = ChartSpecIsland.render(spec, width: 774)
+		let html = ChartIsland.body(ChartIsland.initialState(from: spec), width: 774).markup.html
 		#expect(html.contains("data-chart-width=\"774\""))
-		#expect(html.contains("viewBox=\"0 0 774 120\""))
+		#expect(html.contains("viewBox=\"0 0 774 320\""))
 	}
 
 	@Test("the renderer keeps a sane canvas for absent or absurd widths")
 	func widthBounds() {
-		#expect(ChartSpecIsland.render(spec, width: nil).contains("data-chart-width=\"320\""))
-		#expect(ChartSpecIsland.render(spec, width: 0).contains("data-chart-width=\"160\""))
-		#expect(ChartSpecIsland.render(spec, width: 99_999).contains("data-chart-width=\"4096\""))
+		let render = { (width: Int?) in
+			ChartIsland.body(ChartIsland.initialState(from: self.spec), width: width).markup.html
+		}
+		#expect(render(nil).contains("data-chart-width=\"640\""))
+		#expect(render(0).contains("data-chart-width=\"160\""))
+		#expect(render(99_999).contains("data-chart-width=\"4096\""))
 	}
 }

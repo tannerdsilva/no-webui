@@ -1,6 +1,7 @@
 import Synchronization
 import Testing
 import WebUI
+import WebUIIslandWire
 import WebUIChartSpec
 @testable import WebUIChart
 
@@ -933,6 +934,42 @@ private struct CapturingChartWiring: ChartMarkWiring {
 		let html = ChartSVGEmitter.render(spec, wiring: IslandChartWiring()).markup.html
 		#expect(html.contains("data-island-action=\"chart-select~a&quot;b\""))
 		#expect(!html.contains("data-component-id"))
+	}
+
+	// MARK: the island door
+
+	@Test func islandMountsTheChartAsAResizableTypedRegion() throws {
+		let chart = Chart(["a", "b"]) { month in
+			.bar(x: .value("M", month), y: .value("V", 3.0))
+		}
+		.chartID("sales")
+		.island()
+		let html = chart.markup.html
+		#expect(html.contains("data-webui-island=\"chart\""))
+		#expect(html.contains("data-webui-island-resize=\"true\""))
+		#expect(html.contains("data-webui-args='{&quot;frame&quot;:&quot;"))
+		#expect(html.contains("data-chart-width=\"640\""), "the first paint is the nil-width render")
+		#expect(!html.contains("data-island-action"), "an island without interactive selection paints static wiring")
+
+		let args = try #require(IslandTests.decodedArgs(from: html))
+		let mount: (payload: ChartSpec, width: Int?)? = IslandEnvelope.decodeMount(args)
+		#expect(mount?.payload.id == "sales")
+		#expect(mount?.payload.config.enablesIslandSelection == false)
+	}
+
+	@Test func islandInteractiveEnablesLocalMarkSelection() throws {
+		let chart = Chart(["a", "b"]) { month in
+			.bar(x: .value("M", month), y: .value("V", 3.0))
+		}
+		.chartID("sales")
+		.island(interactive: true)
+		let html = chart.markup.html
+		#expect(html.contains("data-island-action=\"chart-select~a\""))
+		#expect(!html.contains("data-component-id"))
+
+		let args = try #require(IslandTests.decodedArgs(from: html))
+		let mount: (payload: ChartSpec, width: Int?)? = IslandEnvelope.decodeMount(args)
+		#expect(mount?.payload.config.enablesIslandSelection == true)
 	}
 
 	/// every interactive mark family offers a hit — bars, sectors, points,

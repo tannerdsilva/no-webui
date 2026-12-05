@@ -1,13 +1,15 @@
 import WebUIChartSpec
 import WebUIIslandRuntime
 
-// arc b's proof product: a typed chart spec arrives as a versioned binary frame
-// inside the mount envelope, decodes without a json parse, and renders at the
-// engine-measured container width. the shared harness owns the wasi plumbing
-// and the mount decode; this product owns its body.
+// arc b's product: a chart spec arrives as a versioned binary frame inside the
+// mount envelope, decodes without a json parse, and renders at the
+// engine-measured container width. the island is *interactive*: a mark click
+// reduces the region's selected category locally, with no websocket frame. the
+// shared harness owns the wasi plumbing, the mount decode, and the per-region
+// state table; this product owns its body and its reducer.
 @main
 struct WebUIChartIsland {
 	static func main() {
-		IslandEntry.run(ChartSpecIsland.self)
+		IslandEntry.run(ChartIsland.self)
 	}
 }

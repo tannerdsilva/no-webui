@@ -500,7 +500,8 @@ const readChart = () => page.evaluate(() => {
   return el ? {
     state: el.getAttribute("data-webui-island-state") ?? null,
     width: inner ? inner.getAttribute("data-chart-width") : null,
-    bars: el.querySelectorAll("rect").length,
+    // only the bars; a hover tip is also a <rect>, inside .chart__tip
+    bars: el.querySelectorAll("rect.chart__bar").length,
     scripts: el.querySelectorAll("script").length,
     args: el.getAttribute("data-webui-args") ?? null,
   } : null;
@@ -535,6 +536,97 @@ if (chartInitial && chartResized && chartResized.state === "mounted" &&
 }
 await page.setViewportSize({ width: 1280, height: 900 });
 await page.waitForTimeout(500);
+
+// 6b-quater-bis. the chart island is interactive as well as resizable: a bar
+// click reduces the selected category inside the artifact and patches the
+// region with NO websocket frame. the frame window is the click -> DOM update
+// interval, pings filtered, exactly as the counter probe below measures it.
+const readChartSelection = () => page.evaluate(() => {
+  const region = document.querySelector('#island-chart [data-webui-island="chart"]');
+  let bar = null;
+  let selected = false;
+  let width = null;
+  if (region) {
+    bar = region.querySelector("rect.chart__bar");
+    selected = !!region.querySelector(".chart__selection");
+    const marker = region.querySelector("[data-chart-width]");
+    width = marker ? marker.getAttribute("data-chart-width") : null;
+  }
+  return region ? {
+    state: region.getAttribute("data-webui-island-state") ?? null,
+    selected,
+    action: bar ? bar.getAttribute("data-island-action") : null,
+    width,
+  } : null;
+});
+await page.waitForTimeout(300);
+const chartBeforeClick = await readChartSelection();
+if (chartBeforeClick && chartBeforeClick.state === "mounted" &&
+    chartBeforeClick.action && chartBeforeClick.action.startsWith("chart-select~") &&
+    !chartBeforeClick.selected) {
+  ok(`chart island bars carry their local category action (${chartBeforeClick.action}, no selection yet)`);
+} else if (chartFetchDegrade && chartBeforeClick && chartBeforeClick.state === "unmapped") {
+  skipWithReason("chart bar-click selection needs the mounted module (artifact absent — run `plugin wasm-island --product WebUIChartIsland`)");
+} else {
+  bad(`chart island did not expose a selectable bar: ${JSON.stringify(chartBeforeClick)}`);
+}
+
+// a bar's centre is covered by the selection line once it is selected (the
+// line is painted last), and a real user clicks the bar's body, not its 1px
+// centre. click near the leading edge so the bar itself receives the event.
+const clickFirstChartBar = async () => {
+  await page.locator("#island-chart rect.chart__bar").first().click({ position: { x: 8, y: 20 } });
+};
+const framesBeforeChartClick = wsFrames.length;
+await clickFirstChartBar();
+let chartAfterClick = chartBeforeClick;
+for (let i = 0; i < 40; i++) {
+  await page.waitForTimeout(50);
+  chartAfterClick = await readChartSelection();
+  if (chartAfterClick && chartAfterClick.selected) break;
+}
+if (chartBeforeClick && chartAfterClick && chartAfterClick.state === "mounted" && chartAfterClick.selected) {
+  ok(`chart bar click painted .chart__selection locally (zero websocket, width ${chartAfterClick.width}px)`);
+} else if (chartFetchDegrade && chartBeforeClick?.state === "unmapped") {
+  skipWithReason("chart local selection needs the mounted module (artifact absent)");
+} else {
+  bad(`chart bar click did not select locally: ${JSON.stringify({ before: chartBeforeClick, after: chartAfterClick })}`);
+}
+let chartFramesInWindow = wsFrames.slice(framesBeforeChartClick)
+  .filter((f) => !/"type"\s*:\s*"ping"/.test(f));
+if (chartBeforeClick && chartAfterClick && chartAfterClick.selected && chartFramesInWindow.length === 0) {
+  ok("chart bar click sent 0 websocket frames (window: click -> selected DOM)");
+} else if (chartBeforeClick?.state === "unmapped") {
+  skipWithReason("chart zero-frame assertion needs the mounted module");
+} else {
+  bad(`chart bar click sent ${chartFramesInWindow.length} websocket frame(s): ${JSON.stringify(chartFramesInWindow.slice(0, 3))}`);
+}
+
+// a second click on the same bar toggles the selection off, still locally.
+const framesBeforeChartDeselect = wsFrames.length;
+await clickFirstChartBar();
+let chartAfterDeselect = chartAfterClick;
+for (let i = 0; i < 40; i++) {
+  await page.waitForTimeout(50);
+  chartAfterDeselect = await readChartSelection();
+  if (chartAfterDeselect && !chartAfterDeselect.selected) break;
+}
+if (chartAfterClick && chartAfterDeselect && chartAfterDeselect.state === "mounted" && !chartAfterDeselect.selected) {
+  ok("a repeat chart bar click cleared .chart__selection locally");
+} else if (chartBeforeClick?.state === "unmapped") {
+  skipWithReason("chart deselect needs the mounted module");
+} else {
+  bad(`chart bar click did not toggle off: ${JSON.stringify({ before: chartAfterClick, after: chartAfterDeselect })}`);
+}
+const chartFramesAfterDeselect = wsFrames.slice(framesBeforeChartDeselect)
+  .filter((f) => !/"type"\s*:\s*"ping"/.test(f));
+if (chartAfterDeselect && !chartAfterDeselect.selected && chartFramesAfterDeselect.length === 0) {
+  ok("chart deselect sent 0 websocket frames");
+} else if (chartBeforeClick?.state === "unmapped") {
+  skipWithReason("chart deselect zero-frame assertion needs the mounted module");
+} else {
+  bad(`chart deselect sent ${chartFramesAfterDeselect.length} websocket frame(s): ${JSON.stringify(chartFramesAfterDeselect.slice(0, 3))}`);
+}
 
 // 6b-quinquies. the interactive island (W7): a click on the region's
 // `[data-island-action]` control reduces its state inside the artifact and

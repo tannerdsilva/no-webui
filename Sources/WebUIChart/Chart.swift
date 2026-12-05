@@ -147,6 +147,22 @@ public struct Chart: View, ChartConfigurable {
 		copy.markHandler = handler
 		return copy
 	}
+
+	// MARK: island
+
+	/// mount this chart as a client-resizable `WebUIChartIsland` region.
+	///
+	/// the declaration travels as a `WUI1` binary frame; the artifact re-lays
+	/// the plot at every measured container width. `interactive` also makes
+	/// mark clicks client-local: a click toggles the mark's category inside
+	/// the artifact with no websocket frame, instead of calling a server
+	/// handler (an island mount ignores `markHandler`, which is server
+	/// transport).
+	public func island(interactive: Bool = false) -> IslandView<ChartIsland> {
+		var exported = chartSpec
+		exported.config.enablesIslandSelection = interactive
+		return IslandView(ChartIsland.self, input: exported)
+	}
 }
 
 // MARK: - ServerChartWiring

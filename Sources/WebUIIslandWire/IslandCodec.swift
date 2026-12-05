@@ -60,6 +60,9 @@ public struct IslandCodecError: Error, Equatable, Sendable {
 		case valueOutOfRange
 		/// an enum raw value has no case.
 		case invalidEnumCase
+		/// a closed range's bounds were inverted or non-finite, so the value
+		/// cannot be constructed (`lower ... upper` would trap).
+		case invalidRange
 		/// the value decoded, but bytes were left over.
 		case trailingBytes
 	}
@@ -372,5 +375,47 @@ extension IslandPayloadReadable {
 		guard let value = try? Self(islandDecoding: &reader) else { return nil }
 		guard reader.finish() else { return nil }
 		return value
+	}
+}
+
+// MARK: - cursor-backed buffer doors
+//
+// a payload declared over the cursor pair (`IslandPayloadWritable` +
+// `IslandPayloadReadable`) already has the whole layout: the buffer doors are
+// the same code with the cursor constructed for them. these two constrained
+// defaults let a conformer declare all four protocols and write the layout
+// once — the measure pass is the write pass with no destination, which is the
+// writer's own contract, so the reported count and the written bytes cannot
+// disagree.
+
+extension IslandPayloadEncodable where Self: IslandPayloadWritable {
+	/// the cursor's measure pass is the count door.
+	public func islandEncode(count: inout Int) {
+		var measure = IslandWriter()
+		islandEncode(into: &measure)
+		count = measure.count
+	}
+
+	/// measure, allocate nothing, and write the layout the count described.
+	@discardableResult
+	public func islandEncode(
+		_: UnsafeMutableRawPointer.Type,
+		destination: UnsafeMutableRawPointer
+	) -> UnsafeMutableRawPointer {
+		var count = 0
+		islandEncode(count: &count)
+		var writer = IslandWriter(destination: destination, capacity: count)
+		islandEncode(into: &writer)
+		return destination.advanced(by: writer.count)
+	}
+}
+
+extension IslandPayloadDecodable where Self: IslandPayloadReadable {
+	/// one cursor over the buffer, exact consumption.
+	public init?(islandDecode buffer: UnsafeRawBufferPointer) {
+		var reader = IslandReader(buffer)
+		guard let value = try? Self(islandDecoding: &reader) else { return nil }
+		guard reader.finish() else { return nil }
+		self = value
 	}
 }
