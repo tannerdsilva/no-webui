@@ -199,19 +199,15 @@ let smokeChartData: [(month: String, product: String, sales: Double)] = [
 ]
 
 func smokeChartHTML(state: SmokeState) -> String {
-	var marks: [WebUIChart.ChartMark] = []
-	for d in smokeChartData {
-		marks.append(BarMark(x: .value("Month", d.month), y: .value("Sales", d.sales))
+	Chart(smokeChartData) { d in
+		.bar(x: .value("Month", d.month), y: .value("Sales", d.sales), stacking: .unstacked)
 			.foregroundStyle(by: d.product)
-			.stacking(.unstacked)
-			.makeMark())
 	}
-	return Chart(marks)
 		.chartID("smoke-chart")
 		.chartTitle("Quarterly sales by product")
 		.chartAccessibilityLabel("Bar chart of quarterly sales by product")
 		.chartYScale(.linear(domain: 0...28))
-		.chartSelection(axis: .x, value: .category(state.chartSelected ?? ""))
+		.chartXSelection(state.chartSelected.map { Plottable.category($0) })
 		.onSelectMark { me, category in
 			state.chartSelected = (state.chartSelected == category) ? nil : category
 			return [me.replace(with: smokeChartHTML(state: state))]
@@ -398,39 +394,35 @@ func renderSmokePage(state: SmokeState, router: EventRouter, renderToken: String
 				WebUICard(elevation: .elevated) {
 					Heading("Charts (radar · radial · gradient)", level: .h3)
 					Div(class: "grid grid--2") {
-						Chart {
-							RadarMark([("speed", 8), ("reliability", 6), ("cost", 4), ("support", 7), ("reach", 5)], series: "eu")
-								.foregroundStyle(by: "eu")
-							RadarMark([("speed", 5), ("reliability", 9), ("cost", 7), ("support", 3), ("reach", 8)], series: "us")
-								.foregroundStyle(by: "us")
-						}
+						Chart([
+							.radar([("speed", 8), ("reliability", 6), ("cost", 4), ("support", 7), ("reach", 5)], series: "eu")
+								.foregroundStyle(by: "eu"),
+							.radar([("speed", 5), ("reliability", 9), ("cost", 7), ("support", 3), ("reach", 8)], series: "us")
+								.foregroundStyle(by: "us"),
+						])
 						.chartTitle("Radar")
 						.chartHeight(260)
 						.chartAspectRatio(1)
-						Chart {
-							RadialMark(value: 72, of: 100, series: "cpu")
-								.foregroundStyle(by: "cpu")
-						}
+						Chart([
+							.radial(value: 72, of: 100, series: "cpu")
+								.foregroundStyle(by: "cpu"),
+						])
 						.chartTitle("Radial gauge")
 						.chartHeight(260)
 						.chartAspectRatio(1)
-						.chartLegend(position: .hidden)
+						.chartLegend(LegendConfig(position: .hidden))
 					}
-					Chart {
-						ForEach(Array([12.0, 18.0, 15.0, 24.0, 31.0, 27.0, 38.0].enumerated().map { (x: Double($0.offset + 1), y: $0.element) })) { p in
-							Group {
-								AreaMark(x: .value("Week", p.x), y: .value("Requests", p.y))
-									.foregroundStyle(by: "requests")
-									.areaGradient(.fade(.explicit("var(--color-chart-3)")))
-								LineMark(x: .value("Week", p.x), y: .value("Requests", p.y))
-									.foregroundStyle(by: "requests")
-									.interpolation(.catmullRom)
-							}
-						}
+					Chart(Array([12.0, 18.0, 15.0, 24.0, 31.0, 27.0, 38.0].enumerated().map { (x: Double($0.offset + 1), y: $0.element) })) { p in
+						[
+							.area(x: .value("Week", p.x), y: .value("Requests", p.y), gradient: .fade(.c3))
+								.foregroundStyle(by: "requests"),
+							.line(x: .value("Week", p.x), y: .value("Requests", p.y), interpolation: .catmullRom)
+								.foregroundStyle(by: "requests"),
+						]
 					}
 					.chartTitle("Area with a gradient fill")
 					.chartHeight(240)
-					.chartLegend(position: .hidden)
+					.chartLegend(LegendConfig(position: .hidden))
 				}
 				// p7 surface: the zero-js long tail. the entries carry no href, so
 				// they render as plain rows — nothing interactive, nothing to wire.

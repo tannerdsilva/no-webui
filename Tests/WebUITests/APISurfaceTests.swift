@@ -878,7 +878,9 @@ func componentContentShapesPin() {
 	// ── non-generic types with a generic init ─────────────────────────────
 	let item: WebUIAccordion.Item = WebUIAccordion.Item("t") { Text("a") }
 	#expect(item.children == "a")
-	let chart: Chart = Chart { ForEach([("Jan", 5.0)]) { d in BarMark(x: .value("M", d.0), y: .value("V", d.1)) } }
+	let chart: Chart = Chart([("Jan", 5.0)]) { d in
+		.bar(x: .value("M", d.0), y: .value("V", d.1))
+	}
 	#expect(chart.markup.html.contains("<svg"))
 }
 

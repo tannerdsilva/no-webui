@@ -68,7 +68,7 @@ extension ChartSpec {
 	private var chartTitle: String? { config.title.isEmpty ? nil : config.title }
 
 	private func emptyChart(width: Double, height: Double) -> ResolvedChart {
-		ResolvedChart(metrics: chartMetrics(width: width, height: height), isEmpty: true, title: chartTitle)
+		ResolvedChart(metrics: chartMetrics(width: width, height: height), family: .empty, isEmpty: true, title: chartTitle)
 	}
 
 	/// the id html elements are named from; spaces are stripped because an html
@@ -489,12 +489,14 @@ extension ChartSpec {
 		shapes += axisTitleShapes(frame)
 		return ResolvedChart(
 			metrics: frame,
+			family: .cartesian,
 			title: chartTitle,
 			gridLines: gridLines(ticks, frame),
 			ticks: ticks,
 			marks: shapes,
 			selection: selectionShape(x: xScale, y: yScale, frame),
 			legendItems: cartesianLegend(),
+			legendPosition: config.legend.position,
 			accessibilityTable: cartesianTable()
 		)
 	}
@@ -1119,7 +1121,7 @@ extension ChartSpec {
 			return (mark, spec)
 		}
 		guard !sectors.isEmpty else {
-			return ResolvedChart(metrics: frame, isEmpty: true, title: chartTitle)
+			return ResolvedChart(metrics: frame, family: .polar, isEmpty: true, title: chartTitle)
 		}
 		let values = sectors.map { max($0.spec.angle.value.numericValue ?? 0, 0) }
 		let total = values.reduce(0, +)
@@ -1142,7 +1144,7 @@ extension ChartSpec {
 			let inset = min(gap / 2, sweep / 2)
 			let from = start + inset
 			let to = max(from, start + sweep - inset)
-			let resolved = resolvedColor(sector.mark)
+			let resolved = sectorColor(index, sector.mark)
 			if sweep > 0 {
 				var classes = ["chart__mark"] + (resolved.cssClass.isEmpty ? [] : [resolved.cssClass]) + ["chart__sector"]
 				if isSelectedSector(sector.mark, sector.spec, selected) { classes.append("chart__mark--selected") }
@@ -1193,14 +1195,31 @@ extension ChartSpec {
 		}
 		return ResolvedChart(
 			metrics: frame,
+			family: .polar,
 			title: chartTitle,
 			marks: shapes,
 			legendItems: (config.legend.position == .hidden || sectors.count < 2) ? [] : legend,
+			legendPosition: config.legend.position,
 			donutCenter: center,
 			accessibilityTable: total > 0
 				? ResolvedAccessibilityTable(header: ["Category", "Value", "Share"], rows: rows)
 				: nil
 		)
+	}
+
+	/// a sector's colour.
+	///
+	/// a sector styled by an explicit series (`.foregroundStyle(by:)`) keeps the
+	/// series palette, so several sectors of one series share a colour; an
+	/// unseries'd sector takes its own ordinal slot, which is what makes a pie's
+	/// categories read as distinct slices (the legacy `SectorMark` treated its
+	/// category as the series for exactly this reason).
+	private func sectorColor(_ index: Int, _ mark: ChartMark) -> (color: ChartColor, cssClass: String) {
+		if case .automatic = mark.style.color, mark.style.series == nil {
+			let slot = slotColor(index)
+			return (.slot(slot), slot.cssClass)
+		}
+		return resolvedColor(mark)
 	}
 
 	private func isSelectedSector(_ mark: ChartMark, _ spec: SectorMarkSpec, _ selection: Plottable?) -> Bool {
@@ -1226,7 +1245,7 @@ extension ChartSpec {
 			return (mark, values)
 		}
 		guard let firstEntry = entries.first, firstEntry.values.count >= 3 else {
-			return ResolvedChart(metrics: frame, isEmpty: true, title: chartTitle)
+			return ResolvedChart(metrics: frame, family: .radar, isEmpty: true, title: chartTitle)
 		}
 		let axes = firstEntry.values.map { $0.label }
 		let centerX = width / 2
@@ -1322,9 +1341,11 @@ extension ChartSpec {
 			: ["Value"]
 		return ResolvedChart(
 			metrics: frame,
+			family: .radar,
 			title: chartTitle,
 			marks: shapes,
 			legendItems: (config.legend.position == .hidden || entries.count < 2) ? [] : legend,
+			legendPosition: config.legend.position,
 			accessibilityTable: ResolvedAccessibilityTable(header: ["Axis"] + columns, rows: rows)
 		)
 	}
@@ -1340,7 +1361,7 @@ extension ChartSpec {
 			return (mark, spec)
 		}
 		guard !entries.isEmpty else {
-			return ResolvedChart(metrics: frame, isEmpty: true, title: chartTitle)
+			return ResolvedChart(metrics: frame, family: .radial, isEmpty: true, title: chartTitle)
 		}
 		let centerX = width / 2
 		let centerY = height / 2
@@ -1389,9 +1410,11 @@ extension ChartSpec {
 		))
 		return ResolvedChart(
 			metrics: frame,
+			family: .radial,
 			title: chartTitle,
 			marks: shapes,
 			legendItems: config.legend.position == .hidden ? [] : legend,
+			legendPosition: config.legend.position,
 			accessibilityTable: ResolvedAccessibilityTable(header: ["Series", "Value", "Percent"], rows: rows)
 		)
 	}

@@ -203,6 +203,10 @@ public struct ChartConfig: Sendable, Hashable {
 	public var angularInset: Double?
 	public var donutCenter: DonutCenterConfig
 	/// whether marks carry hover/focus tooltips.
+	///
+	/// on by default — the legacy renderer always emitted a hover tip, and the
+	/// responsive audit asserts tips stay inside the plot. a chart that wants
+	/// none opts out with `.chartTooltips(false)`.
 	public var tooltips: Bool
 	/// the plot's design height in viewbox units.
 	public var height: Int
@@ -227,7 +231,7 @@ public struct ChartConfig: Sendable, Hashable {
 		innerRadius: Double? = nil,
 		angularInset: Double? = nil,
 		donutCenter: DonutCenterConfig = .automatic,
-		tooltips: Bool = false,
+		tooltips: Bool = true,
 		height: Int = 320,
 		aspectRatio: Double = 2,
 		enablesIslandSelection: Bool = false
@@ -370,7 +374,7 @@ extension ChartConfigurable {
 		return copy
 	}
 
-	/// enable or disable mark tooltips.
+	/// enable or disable mark tooltips (they are on by default).
 	public consuming func chartTooltips(_ enabled: Bool = true) -> Self {
 		var copy = self
 		copy.chartSpec.config.tooltips = enabled

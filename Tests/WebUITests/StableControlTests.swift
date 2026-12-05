@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import Testing
 @testable import WebUI
 @testable import WebUIDesignSystem
@@ -57,11 +58,30 @@ struct StableControlAttributesTests {
 @Suite("WebUITable typed handlers (onSort/onSelectAll/onSelect/onToggleExpand)")
 struct TableTypedHandlerTests {
 
-    private final class Box: @unchecked Sendable {
-        var sortCalls: [(column: Int, ref: ElementRef)] = []
-        var selectAllCalls: Int = 0
-        var selectCalls: [String] = []
-        var expandCalls: [String] = []
+    /// the handler recorder, mutex-backed: every capture happens on the
+    /// router's task, every read here.
+    private final class Box: Sendable {
+        private struct State: Sendable {
+            var sortCalls: [(column: Int, ref: ElementRef)] = []
+            var selectAllCalls: Int = 0
+            var selectCalls: [String] = []
+            var expandCalls: [String] = []
+        }
+
+        private let state = Mutex(State())
+
+        var sortCalls: [(column: Int, ref: ElementRef)] { state.withLock { $0.sortCalls } }
+        var selectAllCalls: Int { state.withLock { $0.selectAllCalls } }
+        var selectCalls: [String] { state.withLock { $0.selectCalls } }
+        var expandCalls: [String] { state.withLock { $0.expandCalls } }
+
+        func recordSort(_ column: Int, _ ref: ElementRef) {
+            state.withLock { $0.sortCalls.append((column, ref)) }
+        }
+
+        func recordSelectAll() { state.withLock { $0.selectAllCalls += 1 } }
+        func recordSelect(_ id: String) { state.withLock { $0.selectCalls.append(id) } }
+        func recordExpand(_ id: String) { state.withLock { $0.expandCalls.append(id) } }
     }
 
     private func renderWiredTable(box: Box) -> (html: String, router: EventRouter) {
@@ -77,10 +97,10 @@ struct TableTypedHandlerTests {
                 rowIds: ["a", "b"],
                 rowDetails: ["a": Text("detail"), "b": Text("detail2")]
             )
-            .onSort { ref, column in box.sortCalls.append((column, ref)); return [] }
-            .onSelectAll { _ in box.selectAllCalls += 1; return [] }
-            .onSelect { _, rowID in box.selectCalls.append(rowID); return [] }
-            .onToggleExpand { _, rowID in box.expandCalls.append(rowID); return [] }
+            .onSort { ref, column in box.recordSort(column, ref); return [] }
+            .onSelectAll { _ in box.recordSelectAll(); return [] }
+            .onSelect { _, rowID in box.recordSelect(rowID); return [] }
+            .onToggleExpand { _, rowID in box.recordExpand(rowID); return [] }
             .markup.html
         }
         return (html, router)
@@ -143,9 +163,19 @@ struct TableTypedHandlerTests {
 @Suite("WebUIPagination typed handlers (onPageChange/onRowsPerPageChange)")
 struct PaginationTypedHandlerTests {
 
-    private final class Box: @unchecked Sendable {
-        var pages: [Int] = []
-        var rows: [Int] = []
+    private final class Box: Sendable {
+        private struct State: Sendable {
+            var pages: [Int] = []
+            var rows: [Int] = []
+        }
+
+        private let state = Mutex(State())
+
+        var pages: [Int] { state.withLock { $0.pages } }
+        var rows: [Int] { state.withLock { $0.rows } }
+
+        func recordPage(_ page: Int) { state.withLock { $0.pages.append(page) } }
+        func recordRows(_ size: Int) { state.withLock { $0.rows.append(size) } }
     }
 
     @Test("prev/next/number route to onPageChange with the computed page")
@@ -155,7 +185,7 @@ struct PaginationTypedHandlerTests {
         let context = RenderContext(router: router)
         let html = RenderContext.$current.withValue(context) {
             WebUIPagination(page: 5, pages: 12, id: "pg")
-                .onPageChange { _, page in box.pages.append(page); return [] }
+                .onPageChange { _, page in box.recordPage(page); return [] }
                 .markup.html
         }
 
@@ -178,7 +208,7 @@ struct PaginationTypedHandlerTests {
         let context = RenderContext(router: router)
         let html = RenderContext.$current.withValue(context) {
             WebUIPagination(page: 1, pages: 4, id: "pg", rowsPerPage: 25, rowsPerPageOptions: [10, 25, 50])
-                .onRowsPerPageChange { _, size in box.rows.append(size); return [] }
+                .onRowsPerPageChange { _, size in box.recordRows(size); return [] }
                 .markup.html
         }
 
@@ -207,14 +237,25 @@ struct PaginationTypedHandlerTests {
 @Suite("WebUIChart onSelectMark")
 struct ChartTypedHandlerTests {
 
-    private final class Box: @unchecked Sendable {
-        var categories: [String] = []
+    private final class Box: Sendable {
+        private struct State: Sendable {
+            var categories: [String] = []
+            var hits: [ChartMarkHit] = []
+        }
+
+        private let state = Mutex(State())
+
+        var categories: [String] { state.withLock { $0.categories } }
+        var hits: [ChartMarkHit] { state.withLock { $0.hits } }
+
+        func record(_ category: String) { state.withLock { $0.categories.append(category) } }
+        func record(_ hit: ChartMarkHit) { state.withLock { $0.hits.append(hit) } }
     }
 
     private func makeBars() -> [ChartMark] {
         [
-            BarMark(x: .value("Month", "Jan"), y: .value("Sales", 12)).foregroundStyle(by: "A").makeMark(),
-            BarMark(x: .value("Month", "Feb"), y: .value("Sales", 20)).foregroundStyle(by: "A").makeMark(),
+            .bar(x: .value("Month", "Jan"), y: .value("Sales", 12.0)).foregroundStyle(by: "A"),
+            .bar(x: .value("Month", "Feb"), y: .value("Sales", 20.0)).foregroundStyle(by: "A"),
         ]
     }
 
@@ -226,7 +267,7 @@ struct ChartTypedHandlerTests {
         let html = RenderContext.$current.withValue(context) {
             Chart(makeBars())
                 .chartID("chart-1")
-                .onSelectMark { _, category in box.categories.append(category); return [] }
+                .onSelectMark { _, category in box.record(category); return [] }
                 .markup.html
         }
 
@@ -241,5 +282,55 @@ struct ChartTypedHandlerTests {
     func noHandlerStatic() {
         let html = Chart(makeBars()).chartID("chart-1").markup.html
         #expect(!html.contains("data-component-id"), "emitted: \(html)")
+    }
+
+    /// every interactive mark family is a routed control: a click on the mark
+    /// the emitter registered reaches `.onSelectMark` with that mark's category.
+    @Test("sector, point, rect, radar and radial marks all route")
+    func everyMarkFamilyRoutes() async {
+        let cases: [(name: String, mark: ChartMark, category: String)] = [
+            ("sector", .sector(angle: .value("Share", 40.0), category: "iOS"), "iOS"),
+            ("point", .point(x: .value("X", 1.0), y: .value("Y", 5.0)), "1"),
+            ("rect", .rect(x: .value("C", "a"), y: .value("R", "b"), intensity: 0.5), "a"),
+            ("radar", .radar([("speed", 3.0), ("cost", 5.0), ("reach", 4.0)], series: "eu"), "speed"),
+            ("radial", .radial(value: 72, of: 100, series: "cpu"), "cpu"),
+        ]
+        for item in cases {
+            let box = Box()
+            let router = EventRouter()
+            let context = RenderContext(router: router)
+            let html = RenderContext.$current.withValue(context) {
+                Chart([item.mark])
+                    .chartID("fam")
+                    .onSelectMark { _, category in box.record(category); return [] }
+                    .markup.html
+            }
+            let ids = allCaptures(#/data-component-id="([^"]+)"/#, in: html)
+            #expect(!ids.isEmpty, "\(item.name) emitted no routed control: \(html)")
+            guard let id = ids.first else { continue }
+            _ = await router.handle(EventData(component: ComponentID(id), event: "click", data: [:]))
+            #expect(box.categories == [item.category], "\(item.name) routed \(box.categories)")
+        }
+    }
+
+    /// `.onSelectMarkHit` hands over the whole mark identity, not just the label.
+    @Test("onSelectMarkHit carries the mark id, series and value")
+    func hitDoorCarriesIdentity() async {
+        let box = Box()
+        let router = EventRouter()
+        let context = RenderContext(router: router)
+        let html = RenderContext.$current.withValue(context) {
+            Chart(makeBars())
+                .chartID("chart-1")
+                .onSelectMarkHit { _, hit in box.record(hit); return [] }
+                .markup.html
+        }
+        #expect(html.contains("data-component-id=\"chart-1-mark-Jan-A\""), "emitted: \(html)")
+        _ = await router.handle(EventData(component: "chart-1-mark-Jan-A", event: "click", data: [:]))
+        #expect(box.hits.count == 1)
+        #expect(box.hits.first?.markID == "chart-1-mark-Jan-A")
+        #expect(box.hits.first?.category == "Jan")
+        #expect(box.hits.first?.series == "A")
+        #expect(box.hits.first?.value == 12)
     }
 }

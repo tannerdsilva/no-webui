@@ -1,185 +1,173 @@
+// the host chart
+//
+// `Chart` is the server-side *view* over the chart grammar, and nothing more:
+// a ``ChartSpec`` (the declaration), plus the click handler the server routes
+// through its event router. construction, configuration, and geometry all
+// live in `WebUIChartSpec` — this target only adds what needs a live
+// `EventRouter`, so a chart on the server and a chart inside the wasm island
+// share one grammar, one layout solver, and one emitter.
+//
+// the fluent `.chart…` modifiers are not declared here: ``ChartConfigurable``
+// defines all of them once over `chartSpec`, and `Chart` inherits them, so the
+// host view and the pure spec cannot drift apart in spelling, argument order,
+// or defaults.
+//
+// mark selection has two doors. `.onSelectMark` keeps the original
+// `(me, category)` signature pages already use; `.onSelectMarkHit` hands over
+// the whole ``ChartMarkHit`` — its stable id, its category, its series, and its
+// value — for a handler that wants more than the label.
+
+@_exported import WebUIChartSpec
 import WebUICore
+
+// MARK: - handlers
+
+/// the handler attached via `.onSelectMark(_:)`: the chart's root element and
+/// the selected mark's category string.
+public typealias ChartSelectHandler = @Sendable (ElementRef, String) async -> [FragmentUpdate]
+
+/// the handler attached via `.onSelectMarkHit(_:)`: the chart's root element
+/// and the selected mark's full identity.
+public typealias ChartMarkSelectHandler = @Sendable (ElementRef, ChartMarkHit) async -> [FragmentUpdate]
 
 // MARK: - Chart
 
-/// A chart: renders a collection of marks (built with the same `ForEach` +
-/// mark composition style as Swift Charts) to a single self-contained inline
-/// `<svg>` inside a `.chart` figure. The server owns all state (selection,
-/// scroll, series) — the view is a pure function of its marks + config.
+/// a server-rendered chart: marks, configuration, and (optionally) a click
+/// handler wired per mark.
 ///
 /// ```swift
-/// Chart {
-///     ForEach(sales) { d in
-///         BarMark(x: .value("Month", d.month), y: .value("Sales", d.amount))
-///             .foregroundStyle(by: d.product)
-///     }
+/// Chart(sales) { d in
+///     .bar(x: .value("Month", d.month), y: .value("Sales", d.amount))
+///         .foregroundStyle(by: d.product)
 /// }
 /// .chartYScale(.linear(domain: 0...120))
-/// .chartLegend(position: .bottom)
-/// .chartXSelection(value: .category("March"))
+/// .chartLegend(LegendConfig(position: .bottom))
+/// .chartXSelection(.category("March"))
+/// .chartID("sales")
+/// .onSelectMark { me, category in [me.replace(with: page(state))] }
 /// ```
-public struct Chart: View {
-	public let marks: [ChartMark]
-	public let config: ChartConfig
-	/// Stable id for the outermost element (required for interactive
-	/// selection/scroll — mirrors the table's stable-anchor pattern).
-	public let id: String?
-	/// Accessible name for the whole chart.
-	public let ariaLabel: String?
+public struct Chart: View, ChartConfigurable {
+	/// the chart declaration: its marks, configuration, and identity.
+	public var chartSpec: ChartSpec
 
-	/// the block is an `@ElementBuilder` block, so its product is one flat
-	/// `ViewNode`; the marks are read out of it once here, because a chart's
-	/// *output* is the mark array, never the view tree. ``resolve(_:)-(C)``
-	/// describes the walk: a mark carries itself as a payload node, a `ForEach`
-	/// of marks resolves through its own conformance, and either way the order
-	/// is the order the caller wrote. resolution happens at init, once, and
-	/// never on a render.
-	public init<Content: View>(@ElementBuilder content: () -> Content) {
-		self.marks = Chart.resolve(content())
-		self.config = ChartConfig()
-		self.id = nil
-		self.ariaLabel = nil
+	/// the server-routed mark handler, when one was attached.
+	///
+	/// the handler is stored as the *hit* form because that is the shape the
+	/// wiring receives; `.onSelectMark` adapts the category door onto it, so
+	/// both spellings share one registration path and one set of mark ids.
+	var markHandler: ChartMarkSelectHandler?
+
+	/// the marks-first door: an explicit array, empty by default.
+	public init(
+		_ marks: [ChartMark] = [],
+		id: String? = nil,
+		ariaLabel: String? = nil
+	) {
+		self.chartSpec = ChartSpec(marks, id: id, ariaLabel: ariaLabel)
+		self.markHandler = nil
 	}
 
-	public init(_ marks: [ChartMark], config: ChartConfig = ChartConfig(), id: String? = nil, ariaLabel: String? = nil) {
-		self.marks = marks
-		self.config = config
-		self.id = id
-		self.ariaLabel = ariaLabel
+	/// the layer door: any number of mark arrays, concatenated in order.
+	public init(
+		layers: [ChartMark]...,
+		id: String? = nil,
+		ariaLabel: String? = nil
+	) {
+		self.chartSpec = ChartSpec(layers.flatMap { $0 }, id: id, ariaLabel: ariaLabel)
+		self.markHandler = nil
 	}
+
+	/// the sequence door: one mark per element.
+	public init<S: Sequence>(
+		_ data: S,
+		id: String? = nil,
+		ariaLabel: String? = nil,
+		mark: (S.Element) -> ChartMark
+	) {
+		self.chartSpec = ChartSpec(data, id: id, ariaLabel: ariaLabel, mark: mark)
+		self.markHandler = nil
+	}
+
+	/// the multi-mark sequence door: several marks per element.
+	public init<S: Sequence>(
+		_ data: S,
+		id: String? = nil,
+		ariaLabel: String? = nil,
+		marks: (S.Element) -> [ChartMark]
+	) {
+		self.chartSpec = ChartSpec(data, id: id, ariaLabel: ariaLabel, marks: marks)
+		self.markHandler = nil
+	}
+
+	/// the spec door: wrap an already-declared chart.
+	public init(_ spec: ChartSpec) {
+		self.chartSpec = spec
+		self.markHandler = nil
+	}
+
+	// MARK: render
 
 	public func render(into buffer: inout HTMLBuffer) {
-		// the renderer writes straight into the buffer: no intermediate string,
-		// same bytes.
-		ChartRenderer(marks: marks, config: config, id: id, ariaLabel: ariaLabel).render(into: &buffer)
+		let resolved = chartSpec.resolve(widthOverride: nil)
+		if let markHandler {
+			ChartSVGEmitter.render(
+				resolved,
+				id: chartSpec.id,
+				ariaLabel: chartSpec.ariaLabel,
+				wiring: ServerChartWiring(chartID: chartSpec.id ?? "chart", handler: markHandler)
+			).render(into: &buffer)
+		} else {
+			ChartSVGEmitter.render(
+				resolved,
+				id: chartSpec.id,
+				ariaLabel: chartSpec.ariaLabel,
+				wiring: StaticChartWiring()
+			).render(into: &buffer)
+		}
 	}
 
-	/// extract marks from a typed block element.
+	// MARK: selection
+
+	/// attach a mark-click handler. `me` references the chart root element (the
+	/// `<figure>` carrying the chart's id); the second argument is the clicked
+	/// mark's category — a bar's band, a sector's category, a radar spoke's
+	/// axis, or a point's x label.
 	///
-	/// a block yields one `ViewNode`, and each mark in it put its own payload
-	/// node there (`ChartContent.viewNode`), so the walk is the arena's and the
-	/// order is the order the caller wrote. the `ChartIterableMark` and
-	/// `ChartContent` branches keep a mark typed when it is handed over
-	/// directly; a `ForEach` of marks reaches the payload walk, because its
-	/// node is its elements' group.
-	static func resolve<C: View>(_ view: C) -> [ChartMark] {
-		if let iterable = view as? ChartIterableMark {
-			return iterable.resolvedMarks
-		}
-		if let mark = view as? ChartContent {
-			return [mark.makeMark()]
-		}
-		return view.viewNode.payloads(ChartMark.self)
-	}
-}
-
-// MARK: - Chart* modifiers (Swift Charts parity)
-
-extension Chart {
-	/// Override the x scale (mirrors `chartXScale`).
-	public func chartXScale(_ scale: ChartScaleType) -> Chart {
-		var c = config; c.xScale = scale; return Chart(marks, config: c, id: id, ariaLabel: ariaLabel)
-	}
-	/// Override the y scale.
-	public func chartYScale(_ scale: ChartScaleType) -> Chart {
-		var c = config; c.yScale = scale; return Chart(marks, config: c, id: id, ariaLabel: ariaLabel)
-	}
-	/// Pin the linear y-domain (e.g. bars from zero, or a fixed range).
-	public func chartYDomain(_ range: ClosedRange<Double>) -> Chart {
-		var c = config; c.yDomain = range; return Chart(marks, config: c, id: id, ariaLabel: ariaLabel)
-	}
-	/// Pin the linear x-domain.
-	public func chartXDomain(_ range: ClosedRange<Double>) -> Chart {
-		var c = config; c.xDomain = range; return Chart(marks, config: c, id: id, ariaLabel: ariaLabel)
-	}
-	/// Configure the x axis (mirrors `chartXAxis`).
-	public func chartXAxis(_ axis: AxisConfig) -> Chart {
-		var c = config; c.xAxis = axis; return Chart(marks, config: c, id: id, ariaLabel: ariaLabel)
-	}
-	/// Configure the y axis.
-	public func chartYAxis(_ axis: AxisConfig) -> Chart {
-		var c = config; c.yAxis = axis; return Chart(marks, config: c, id: id, ariaLabel: ariaLabel)
-	}
-	/// Configure the legend.
-	public func chartLegend(position: LegendPosition = .automatic, showsLabels: Bool = true) -> Chart {
-		var c = config; c.legend = LegendConfig(position: position, showsLabels: showsLabels)
-		return Chart(marks, config: c, id: id, ariaLabel: ariaLabel)
-	}
-	/// Map series names to colors (mirrors `chartForegroundStyleScale`).
-	public func chartForegroundStyleScale(domain: [String], range: [ChartColor]) -> Chart {
-		var c = config; c.foregroundDomain = domain; c.foregroundRange = range
-		return Chart(marks, config: c, id: id, ariaLabel: ariaLabel)
-	}
-	/// Enable + set the current selection (mirrors `chartXSelection(value:)` /
-	/// `chartYSelection(value:)`). Server-driven: pass the selected value.
-	public func chartSelection(axis: ChartAxis, value: Plottable?) -> Chart {
-		var c = config; c.selection = SelectionConfig(axis: axis, value: value)
-		return Chart(marks, config: c, id: id, ariaLabel: ariaLabel)
-	}
-	/// Select an x value (mirrors `chartXSelection(value:)`).
-	public func chartXSelection(value: Plottable?) -> Chart {
-		chartSelection(axis: .x, value: value)
-	}
-	/// Select a y value (mirrors `chartYSelection(value:)`).
-	public func chartYSelection(value: Plottable?) -> Chart {
-		chartSelection(axis: .y, value: value)
-	}
-	/// Polar inner-radius ratio 0…1 (mirrors `SectorMark`'s donut hole).
-	/// Per-mark `.innerRadius` wins when present.
-	public func chartInnerRadius(_ ratio: Double?) -> Chart {
-		var c = config; c.innerRadius = ratio; return Chart(marks, config: c, id: id, ariaLabel: ariaLabel)
-	}
-	/// Gap (degrees) between polar sectors.
-	public func chartAngularInset(_ degrees: Double?) -> Chart {
-		var c = config; c.angularInset = degrees; return Chart(marks, config: c, id: id, ariaLabel: ariaLabel)
-	}
-	/// Plot height in viewBox units.
-	public func chartHeight(_ height: Int) -> Chart {
-		var c = config; c.height = height; return Chart(marks, config: c, id: id, ariaLabel: ariaLabel)
-	}
-	/// The viewBox aspect ratio (width = height * ratio). Defaults to 2; use 1
-	/// for square charts such as a radial gauge.
-	public func chartAspectRatio(_ ratio: Double) -> Chart {
-		var c = config; c.aspectRatio = ratio; return Chart(marks, config: c, id: id, ariaLabel: ariaLabel)
-	}
-	/// A title rendered above the plot.
-	public func chartTitle(_ title: String) -> Chart {
-		var c = config; c.title = title; return Chart(marks, config: c, id: id, ariaLabel: ariaLabel)
-	}
-	/// An accessible label (overrides any inferred one).
-	public func chartAccessibilityLabel(_ label: String) -> Chart {
-		return Chart(marks, config: config, id: id, ariaLabel: label)
-	}
-	/// A stable id for interactive selection/scroll.
-	public func chartID(_ id: String) -> Chart {
-		return Chart(marks, config: config, id: id, ariaLabel: ariaLabel)
-	}
-
-	/// Attach a mark-click handler. `me` references the chart root element
-	/// (the `<figure>` carrying `chartID`); the second argument is the clicked
-	/// mark's category string (the bar's x-category, or the sector's
-	/// series/angle label). the component wires each mark as a routed
-	/// component under stable ids, so re-rendered figures keep routing.
+	/// the component wires each mark under a stable id minted from the chart id
+	/// and the mark's own category/series/index, so a re-rendered figure keeps
+	/// routing with no re-registration.
 	public func onSelectMark(_ handler: @escaping ChartSelectHandler) -> Chart {
-		var c = config
-		c.onSelectMark = handler
-		return Chart(marks, config: c, id: id, ariaLabel: ariaLabel)
+		onSelectMarkHit { me, hit in await handler(me, hit.category) }
+	}
+
+	/// attach a mark-click handler that receives the mark's whole identity —
+	/// stable id, category, series, and numeric value.
+	public func onSelectMarkHit(_ handler: @escaping ChartMarkSelectHandler) -> Chart {
+		var copy = self
+		copy.markHandler = handler
+		return copy
 	}
 }
 
-// MARK: - Mark resolution bridge
+// MARK: - ServerChartWiring
 
-/// A view that can produce chart marks (a custom iterable; a `ForEach` of
-/// marks needs no conformance — its marks are payload nodes in the arena).
-public protocol ChartIterableMark: View {
-	var resolvedMarks: [ChartMark] { get }
-}
+/// the host's ``ChartMarkWiring``: each interactive mark becomes a routed
+/// control the server's `EventRouter` dispatches to the chart's handler.
+///
+/// registration goes through `wiredControlAttributes`, the same in-package
+/// door the typed table and pagination controls use: the id is the mark's
+/// stable hit id, and the handler closes over the chart's root `ElementRef`
+/// plus the hit it was minted for.
+struct ServerChartWiring: ChartMarkWiring {
+	/// the chart figure's id — the anchor a handler addresses with `me`.
+	let chartID: String
+	/// the server handler the mark's click reduces to.
+	let handler: ChartMarkSelectHandler
 
-// MARK: - Mark View conformances
-
-/// A styled mark renders nothing on its own — it only has meaning inside a
-/// `Chart`. (Matches how a `ChartMark` is not a standalone SwiftUI view.)
-extension ChartMark: View, ChartContent {
-	public func render(into buffer: inout HTMLBuffer) { buffer.append("") }
-	public func makeMark() -> ChartMark { self }
+	func attributes(for hit: ChartMarkHit) -> String {
+		let me = ElementRef.stable(chartID)
+		return wiredControlAttributes(id: hit.markID) { _ in
+			await handler(me, hit)
+		}
+	}
 }

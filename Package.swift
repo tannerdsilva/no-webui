@@ -348,6 +348,7 @@ let package = Package(
             name: "WebUIChart",
             dependencies: [
                 "WebUICore",
+                "WebUIChartSpec",
             ]
         ),
         .target(

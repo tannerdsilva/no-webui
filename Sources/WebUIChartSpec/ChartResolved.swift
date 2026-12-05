@@ -270,6 +270,26 @@ package struct ChartMetrics: Sendable, Hashable {
 
 // MARK: - ResolvedChart
 
+/// which family of frame a resolved chart paints.
+///
+/// the emitter needs the family before it reads a single mark — the figure's
+/// kind class, and the empty state, are properties of the whole chart, not of
+/// any one shape. the layout knows the family by construction (it dispatched
+/// on it), so the resolved value carries it rather than making the emitter
+/// re-infer it from shapes a zero-valued chart may not have produced.
+package enum ChartFamily: Sendable, Hashable {
+	/// a cartesian plot (bars, lines, areas, points, rects, rules).
+	case cartesian
+	/// a pie or donut.
+	case polar
+	/// a radar plot.
+	case radar
+	/// a concentric radial gauge.
+	case radial
+	/// no marks at all: the empty state, which paints no plot.
+	case empty
+}
+
 /// one chart, resolved to pixel space.
 ///
 /// ``marks`` is in paint order: grid decorations first (the baseline, axis
@@ -277,6 +297,7 @@ package struct ChartMetrics: Sendable, Hashable {
 /// interactive; a shape with no `chart__mark` class is decoration.
 package struct ResolvedChart: Sendable, Hashable {
 	package var metrics: ChartMetrics
+	package var family: ChartFamily
 	package var isEmpty: Bool
 	package var title: String?
 	package var gridLines: [ResolvedGridLine]
@@ -284,11 +305,14 @@ package struct ResolvedChart: Sendable, Hashable {
 	package var marks: [ResolvedMarkShape]
 	package var selection: ResolvedSelection?
 	package var legendItems: [ResolvedLegendItem]
+	/// where the legend sits against the plot (the emitter's placement class).
+	package var legendPosition: LegendPosition
 	package var donutCenter: ResolvedDonutCenter?
 	package var accessibilityTable: ResolvedAccessibilityTable?
 
 	package init(
 		metrics: ChartMetrics,
+		family: ChartFamily = .cartesian,
 		isEmpty: Bool = false,
 		title: String? = nil,
 		gridLines: [ResolvedGridLine] = [],
@@ -296,10 +320,12 @@ package struct ResolvedChart: Sendable, Hashable {
 		marks: [ResolvedMarkShape] = [],
 		selection: ResolvedSelection? = nil,
 		legendItems: [ResolvedLegendItem] = [],
+		legendPosition: LegendPosition = .automatic,
 		donutCenter: ResolvedDonutCenter? = nil,
 		accessibilityTable: ResolvedAccessibilityTable? = nil
 	) {
 		self.metrics = metrics
+		self.family = family
 		self.isEmpty = isEmpty
 		self.title = title
 		self.gridLines = gridLines
@@ -307,6 +333,7 @@ package struct ResolvedChart: Sendable, Hashable {
 		self.marks = marks
 		self.selection = selection
 		self.legendItems = legendItems
+		self.legendPosition = legendPosition
 		self.donutCenter = donutCenter
 		self.accessibilityTable = accessibilityTable
 	}

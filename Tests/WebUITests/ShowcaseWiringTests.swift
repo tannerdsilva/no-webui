@@ -18,7 +18,16 @@ import WebUIShowcaseContent
 // and ` data-follow="bottom"` on the live chat scroller (21). no element,
 // class, or text changed; `Tests/WebUITests/Fixtures/showcase.normalized.html`
 // records the same three insertions.
-private let showcaseBytePin = 169659
+//
+// 169,659 -> 176,591 (chart C5): +6,932 bytes, the 12 showcase charts moving
+// onto the `WebUIChartSpec` emitter. every chart now carries: a `<thead>` on its
+// screen-reader table (5 cells x 12), a `<title>` plus a `.chart__tip` group per
+// data mark (tooltips are on by default again, so each bar/point/sector/radial
+// ring ships its hover text), a legend swatch per series, and fully resolved
+// path coordinates (two decimals) instead of the legacy renderer's rounded
+// integer shortcuts. no non-chart element changed; the mobile audit (77/77) and
+// the recorded render snapshot move with this pin.
+private let showcaseBytePin = 176591
 
 // pins the showcase's live interactive surface. if a wiring migration (like
 // the WebUIButton onTap flip, or a component dropping its typed handler)

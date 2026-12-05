@@ -1,0 +1,525 @@
+// MARK: - the resolved chart's svg emitter
+//
+// this is the second half of the two-phase pipeline: ``ChartSpec/resolve(widthOverride:)``
+// turns a declaration into pixel geometry, and this file paints that geometry
+// as one self-contained inline `<svg>` inside the design system's `.chart`
+// figure. it knows nothing about a declaration — every coordinate, class, and
+// tip is on the ``ResolvedChart`` it is handed — which is why the same emitter
+// serves the host server (routed through `WebUIChart`) and the wasm island.
+//
+// the one thing the emitter cannot decide for itself is *transport*: a mark's
+// click attributes belong to the server's event router or to the island's
+// client reducer, and neither may be imported here (this module links into
+// embedded wasm). ``ChartMarkWiring`` is that seam — a one-method generic port
+// the caller specializes. the emitter still owns the mark's `id` (identity is
+// geometry, not transport); the wiring contributes only the extra attributes
+// its transport needs, and returns either an empty string or a string that
+// begins with a space.
+//
+// this file is foundation-free, logging-free, and event-router-free by
+// construction.
+
+import WebUIMarkup
+import WebUISharedCore
+
+// MARK: - ChartMarkWiring
+
+/// the transport seam for a mark's click behaviour.
+///
+/// the emitter writes `id="<hit.markID>"` itself; a conformer contributes the
+/// attributes that make that id *actionable* on its side of the wire — the
+/// server's `data-component-id`/`data-event` pair, the island's
+/// `data-island-action`, or nothing at all for a static chart.
+///
+/// the returned string is spliced verbatim into the painted element's
+/// attribute list, so it must be empty or begin with a space.
+public protocol ChartMarkWiring: Sendable {
+	/// the transport attributes for one interactive mark, or `""`.
+	func attributes(for hit: ChartMarkHit) -> String
+}
+
+/// a chart that paints marks without routing their clicks.
+///
+/// this is the wiring a server-rendered chart with no `.onSelectMark` handler
+/// uses: the marks still carry stable ids (so a caller can address them), but
+/// nothing is registered and no click is delivered.
+public struct StaticChartWiring: ChartMarkWiring {
+	public init() {}
+
+	public func attributes(for hit: ChartMarkHit) -> String { "" }
+}
+
+/// the wiring the wasm island uses: a click carries the mark's category to the
+/// client-side reducer as a `chart-select` action, with no websocket traffic.
+public struct IslandChartWiring: ChartMarkWiring {
+	public init() {}
+
+	public func attributes(for hit: ChartMarkHit) -> String {
+		" data-island-action=\"chart-select~\(htmlEscape(hit.category))\""
+	}
+}
+
+// MARK: - ChartSVGEmitter
+
+/// paints a resolved chart as a single inline-svg figure.
+///
+/// the public door takes a declaration and resolves it; the package door takes
+/// an already-resolved chart, which is what the island's resize loop holds.
+public enum ChartSVGEmitter {
+	/// resolve `spec` and paint it. `width` overrides the aspect-derived design
+	/// width (the island passes its measured container width).
+	public static func render<W: ChartMarkWiring>(
+		_ spec: ChartSpec,
+		width: Int? = nil,
+		wiring: W
+	) -> ViewNode {
+		render(
+			spec.resolve(widthOverride: width),
+			id: spec.id,
+			ariaLabel: spec.ariaLabel,
+			wiring: wiring
+		)
+	}
+
+	/// paint an already-resolved chart.
+	///
+	/// `id` and `ariaLabel` travel beside the geometry because they are the
+	/// declaration's, not the layout's: the resolved marks carry their own hit
+	/// ids, and the figure's id and accessible name are what a caller asked for.
+	package static func render<W: ChartMarkWiring>(
+		_ resolved: ResolvedChart,
+		id: String?,
+		ariaLabel: String?,
+		wiring: W
+	) -> ViewNode {
+		let painter = ChartSVGPainter(resolved: resolved, id: id, ariaLabel: ariaLabel, wiring: wiring)
+		return ViewNode.trusted(painter.markup, from: .other("chart-svg"))
+	}
+}
+
+// MARK: - painter
+
+/// one resolved chart, painted. a pure function of its four inputs.
+private struct ChartSVGPainter<W: ChartMarkWiring> {
+	let resolved: ResolvedChart
+	let id: String?
+	let ariaLabel: String?
+	let wiring: W
+
+	/// html ids may not contain spaces; the layout sanitizes mark ids the same
+	/// way, so the figure and its marks agree on the prefix.
+	private var safeID: String? { id.map { String($0.filter { $0 != " " }) } }
+
+	private var metrics: ChartMetrics { resolved.metrics }
+
+	// MARK: document
+
+	var markup: String {
+		guard resolved.family != .empty else { return emptyMarkup }
+		var out = figureOpen
+		if let title = resolved.title {
+			out += "<figcaption class=\"chart__title\">\(htmlEscape(title))</figcaption>"
+		}
+		out += plotOpen
+		out += gradientDefs
+		out += gridMarkup
+		out += marksMarkup
+		out += ticksMarkup
+		out += selectionMarkup
+		out += "</svg></div>"
+		out += legendMarkup
+		out += donutCenterMarkup
+		out += tableMarkup
+		out += "</figure>"
+		return out
+	}
+
+	private var figureClass: String {
+		switch resolved.family {
+		case .empty: return "chart chart--empty"
+		case .polar: return "chart chart--pie"
+		case .radar: return "chart chart--radar"
+		case .radial: return "chart chart--radial"
+		case .cartesian: return "chart"
+		}
+	}
+
+	/// the figure publishes the width the plot was laid out for; the stylesheet
+	/// shows the plot at that width, compresses it to 92% at most, and pans
+	/// below that instead of shrinking its labels under 11px.
+	private var figureOpen: String {
+		var out = "<figure class=\"\(figureClass)\""
+		if let safeID { out += " id=\"\(htmlEscape(safeID))\"" }
+		out += " style=\"--chart-w:\(numText(metrics.width))px\" role=\"img\" aria-label=\"\(htmlEscape(accessibleName))\">"
+		return out
+	}
+
+	private var plotOpen: String {
+		let width = numText(metrics.width)
+		let height = numText(metrics.height)
+		return "<div class=\"chart__plot\"><svg class=\"chart__svg\" viewBox=\"0 0 \(width) \(height)\" width=\"\(width)\" height=\"\(height)\" role=\"presentation\">"
+	}
+
+	private var emptyMarkup: String {
+		var out = "<figure class=\"chart chart--empty\""
+		if let safeID { out += " id=\"\(htmlEscape(safeID))\"" }
+		out += " role=\"img\" aria-label=\"\(htmlEscape(accessibleName))\">"
+		out += "<figcaption class=\"chart__empty\"><span class=\"chart__empty-title\">No data</span>"
+		out += "<span class=\"chart__empty-message\">Add points to display a chart.</span></figcaption>"
+		out += "</figure>"
+		return out
+	}
+
+	/// the figure's accessible name: an explicit label wins, then the chart's
+	/// own title — the name a sighted reader already has — and only then the
+	/// mark count.
+	private var accessibleName: String {
+		if let ariaLabel, ariaLabel.contains(where: { !$0.isWhitespace }) { return ariaLabel }
+		if let title = resolved.title, title.contains(where: { !$0.isWhitespace }) { return title }
+		let count = resolved.marks.filter { $0.style.cssClasses.contains("chart__mark") }.count
+		return "Chart with \(count) \(count == 1 ? "mark" : "marks")"
+	}
+
+	// MARK: defs
+
+	/// one `<linearGradient>` per distinct gradient in paint order; the id is a
+	/// content hash, so the same gradient paints the same id on every render and
+	/// two different gradients never share one.
+	private var gradientDefs: String {
+		var defs = ""
+		var seen = Set<String>()
+		for shape in resolved.marks {
+			guard let gradient = shape.style.gradient else { continue }
+			let id = gradientID(gradient)
+			guard seen.insert(id).inserted else { continue }
+			defs += "<linearGradient id=\"\(id)\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\">"
+			let count = max(gradient.stops.count, 1)
+			for (index, stop) in gradient.stops.enumerated() {
+				let offset = gradient.stops.count <= 1 ? 0 : Double(index) / Double(count - 1)
+				defs += "<stop offset=\"\(numText(offset * 100))%\" style=\"stop-color:\(htmlEscape(stop.color.cssExpression()))\""
+				if stop.opacity != 1 {
+					defs += " stop-opacity=\"\(numText(stop.opacity))\""
+				}
+				defs += "/>"
+			}
+			defs += "</linearGradient>"
+		}
+		return defs.isEmpty ? "" : "<defs>\(defs)</defs>"
+	}
+
+	/// a stable, deterministic id for one gradient: fnv-1a over every stop's css
+	/// expression and opacity. no randomness, no per-process state.
+	private func gradientID(_ gradient: ChartGradient) -> String {
+		var hash: UInt64 = 0xcbf2_9ce4_8422_2325
+		for stop in gradient.stops {
+			for scalar in stop.color.cssExpression().unicodeScalars {
+				hash ^= UInt64(scalar.value)
+				hash = hash &* 0x0000_0100_0000_01b3
+			}
+			for scalar in numText(stop.opacity).unicodeScalars {
+				hash ^= UInt64(scalar.value)
+				hash = hash &* 0x0000_0100_0000_01b3
+			}
+		}
+		return "chart-grad-" + String(hash, radix: 16)
+	}
+
+	// MARK: grid
+
+	private var gridMarkup: String {
+		var out = ""
+		for line in resolved.gridLines {
+			let classes = line.axis == .x ? "chart__grid chart__grid--v" : "chart__grid"
+			out += "<line class=\"\(classes)\" x1=\"\(numText(line.x1))\" y1=\"\(numText(line.y1))\" x2=\"\(numText(line.x2))\" y2=\"\(numText(line.y2))\"/>"
+		}
+		return out
+	}
+
+	// MARK: marks
+
+	private var marksMarkup: String { resolved.marks.map(markMarkup).joined() }
+
+	/// one resolved shape, painted.
+	///
+	/// the shape's css class list decides the wrapper: a *filled* mark carries
+	/// its classes on a `<g>` around the painted shape (so the stylesheet's
+	/// `.chart__point circle` / `.chart__sector path` descendant rules match),
+	/// while a bar carries them on the rect itself — the element a click
+	/// targets, and the one the hover-tip sibling selector names.
+	private func markMarkup(_ shape: ResolvedMarkShape) -> String {
+		let classes = shape.style.cssClasses
+		if classes.contains("chart__bar") { return barMarkup(shape) }
+		if classes.contains("chart__rect") { return rectMarkup(shape) }
+		if classes.contains("chart__point") { return groupedMarkup(shape) }
+		if classes.contains("chart__sector") { return groupedMarkup(shape) }
+		if classes.contains("chart__radar-vertex") { return groupedMarkup(shape) }
+		return paintedMarkup(shape)
+	}
+
+	/// a bar: the rect carries the class list, its id and its transport
+	/// attributes; the tip is the rect's next sibling, which is the pair the
+	/// stylesheet's `.chart__bar:hover + .chart__tip` rule reveals.
+	private func barMarkup(_ shape: ResolvedMarkShape) -> String {
+		var out = "<g\(opacityAttribute(shape.style.opacity))>"
+		out += titleMarkup(shape)
+		out += element(
+			shape,
+			classes: shape.style.cssClasses,
+			identity: identityAttributes(shape.hit),
+			attributes: "",
+			styles: [colorDeclaration(shape.style, directStroke: false)].compactMap { $0 }
+		)
+		out += tipMarkup(shape.tooltip)
+		return out + "</g>"
+	}
+
+	/// a heatmap cell: classes on the group (the rect inherits fill/stroke), the
+	/// cell's intensity as `fill-opacity` on the rect itself.
+	private func rectMarkup(_ shape: ResolvedMarkShape) -> String {
+		var out = "<g\(classAttribute(shape.style.cssClasses))\(identityAttributes(shape.hit))"
+		out += styleAttribute([colorDeclaration(shape.style, directStroke: false)].compactMap { $0 })
+		out += ">"
+		out += titleMarkup(shape)
+		let intensity = shape.style.opacity == 1 ? [] : ["fill-opacity: \(numText(shape.style.opacity))"]
+		out += element(shape, classes: [], identity: "", attributes: "", styles: intensity)
+		out += tipMarkup(shape.tooltip)
+		return out + "</g>"
+	}
+
+	/// a filled mark whose stylesheet rules reach *inside* the group: point,
+	/// sector, radar vertex. the tip follows the group so the sibling-hover
+	/// selector can reveal it.
+	private func groupedMarkup(_ shape: ResolvedMarkShape) -> String {
+		var out = "<g\(classAttribute(shape.style.cssClasses))\(identityAttributes(shape.hit))"
+		out += styleAttribute([colorDeclaration(shape.style, directStroke: false)].compactMap { $0 })
+		out += opacityAttribute(shape.style.opacity) + ">"
+		out += titleMarkup(shape)
+		out += element(shape, classes: [], identity: "", attributes: "", styles: [])
+		out += "</g>"
+		out += tipMarkup(shape.tooltip)
+		return out
+	}
+
+	/// a mark that paints its own element: line, area, rule, radar polygon,
+	/// gauge arc, grid furniture, and every text decoration.
+	private func paintedMarkup(_ shape: ResolvedMarkShape) -> String {
+		if case .text = shape.geometry { return textElement(shape) }
+		let classes = shape.style.cssClasses
+		var attributes = ""
+		if classes.contains("chart__rule") {
+			if shape.style.lineWidth > 0 { attributes += " stroke-width=\"\(numText(shape.style.lineWidth))\"" }
+			if !shape.style.dash.isEmpty { attributes += " stroke-dasharray=\"\(dashText(shape.style.dash))\"" }
+		}
+		if classes.contains("chart__line") {
+			attributes += " stroke-width=\"\(numText(shape.style.lineWidth > 0 ? shape.style.lineWidth : 2))\""
+			if !shape.style.dash.isEmpty { attributes += " stroke-dasharray=\"\(dashText(shape.style.dash))\"" }
+		}
+		if classes.contains("chart__radial") || classes.contains("chart__radial-track") {
+			attributes += " fill=\"none\""
+			if shape.style.lineWidth > 0 { attributes += " stroke-width=\"\(numText(shape.style.lineWidth))\"" }
+			if classes.contains("chart__radial") { attributes += " stroke-linecap=\"round\"" }
+		}
+		if classes.contains("chart__mark") { attributes += opacityAttribute(shape.style.opacity) }
+		var styles = [colorDeclaration(shape.style, directStroke: classes.contains("chart__rule"))].compactMap { $0 }
+		// a gradient is an inline `fill` declaration, not the presentation
+		// attribute: `.chart__area` sets `fill` in the sheet, and a stylesheet
+		// declaration beats a presentation attribute — the attribute form would
+		// paint the flat colour and silently drop the gradient.
+		if let gradient = shape.style.gradient {
+			styles.append("fill:url(#\(gradientID(gradient)))")
+		}
+		return element(shape, classes: classes, identity: identityAttributes(shape.hit), attributes: attributes, styles: styles)
+	}
+
+	/// the painted svg element for one shape's geometry.
+	private func element(
+		_ shape: ResolvedMarkShape,
+		classes: [String],
+		identity: String,
+		attributes: String,
+		styles: [String]
+	) -> String {
+		let classText = classAttribute(classes)
+		let style = styleAttribute(styles)
+		switch shape.geometry {
+		case .rect(let x, let y, let width, let height, let cornerRadius):
+			return "<rect\(classText)\(identity) x=\"\(numText(x))\" y=\"\(numText(y))\" width=\"\(numText(width))\" height=\"\(numText(height))\" rx=\"\(numText(cornerRadius))\"\(attributes)\(style)/>"
+		case .path(let d, _):
+			return "<path\(classText)\(identity) d=\"\(htmlEscape(d))\"\(attributes)\(style)/>"
+		case .circle(let cx, let cy, let r):
+			return "<circle\(classText)\(identity) cx=\"\(numText(cx))\" cy=\"\(numText(cy))\" r=\"\(numText(r))\"\(attributes)\(style)/>"
+		case .line(let x1, let y1, let x2, let y2):
+			return "<line\(classText)\(identity) x1=\"\(numText(x1))\" y1=\"\(numText(y1))\" x2=\"\(numText(x2))\" y2=\"\(numText(y2))\"\(attributes)\(style)/>"
+		case .text:
+			return textElement(shape)
+		}
+	}
+
+	/// one `style` attribute from its declarations, in order.
+	private func styleAttribute(_ declarations: [String]) -> String {
+		declarations.isEmpty ? "" : " style=\"\(htmlEscape(declarations.joined(separator: ";")))\""
+	}
+
+	private func textElement(_ shape: ResolvedMarkShape) -> String {
+		guard case .text(let x, let y, let value, let anchor, _) = shape.geometry else { return "" }
+		return "<text\(classAttribute(shape.style.cssClasses)) x=\"\(numText(x))\" y=\"\(numText(y))\" text-anchor=\"\(htmlEscape(anchor))\">\(htmlEscape(value))</text>"
+	}
+
+	/// the browser's own hover text. a decorated mark carries the tip text as a
+	/// `<title>`; that is what a hover shows when css is unavailable, and it is
+	/// the legacy renderer's behaviour.
+	private func titleMarkup(_ shape: ResolvedMarkShape) -> String {
+		if let tooltip = shape.tooltip, !tooltip.text.isEmpty {
+			return "<title>\(htmlEscape(tooltip.text))</title>"
+		}
+		guard let hit = shape.hit else { return "" }
+		let label = hit.series ?? hit.category
+		if let value = hit.value {
+			return "<title>\(htmlEscape(label + " " + ChartValueFormat.format(value, style: .automatic)))</title>"
+		}
+		return "<title>\(htmlEscape(label))</title>"
+	}
+
+	private func tipMarkup(_ tooltip: ResolvedTooltip?) -> String {
+		guard let tooltip, !tooltip.text.isEmpty else { return "" }
+		let width = max(30, Double(tooltip.text.count) * 6.65 + 16)
+		let boxX = tooltip.x - width / 2
+		let boxY = tooltip.y - 30
+		return "<g class=\"chart__tip\" aria-hidden=\"true\">"
+			+ "<rect x=\"\(numText(boxX))\" y=\"\(numText(boxY))\" width=\"\(numText(width))\" height=\"20\" rx=\"4\"/>"
+			+ "<text x=\"\(numText(tooltip.x))\" y=\"\(numText(boxY + 14))\" text-anchor=\"middle\">\(htmlEscape(tooltip.text))</text>"
+			+ "</g>"
+	}
+
+	// MARK: selection
+
+	private var selectionMarkup: String {
+		guard let selection = resolved.selection else { return "" }
+		if selection.width <= selection.height {
+			let x = numText(selection.x + selection.width / 2)
+			return "<line class=\"chart__selection\" x1=\"\(x)\" y1=\"\(numText(selection.y))\" x2=\"\(x)\" y2=\"\(numText(selection.y + selection.height))\"/>"
+		}
+		let y = numText(selection.y + selection.height / 2)
+		return "<line class=\"chart__selection\" x1=\"\(numText(selection.x))\" y1=\"\(y)\" x2=\"\(numText(selection.x + selection.width))\" y2=\"\(y)\"/>"
+	}
+
+	// MARK: ticks
+
+	private var ticksMarkup: String {
+		var out = ""
+		for tick in resolved.ticks {
+			switch (tick.axis, tick.anchor) {
+			case (.y, "start"):
+				out += "<text class=\"chart__axis-label\" x=\"\(numText(metrics.plotRight + 6))\" y=\"\(numText(tick.position + 3))\" text-anchor=\"start\">\(htmlEscape(tick.label))</text>"
+			case (.y, _):
+				out += "<text class=\"chart__axis-label\" x=\"\(numText(metrics.plotLeft - 6))\" y=\"\(numText(tick.position + 3))\" text-anchor=\"end\">\(htmlEscape(tick.label))</text>"
+			case (.x, "top"):
+				out += "<text class=\"chart__axis-label chart__axis-label--x\" x=\"\(numText(tick.position))\" y=\"\(numText(metrics.plotTop - 8))\" text-anchor=\"middle\">\(htmlEscape(tick.label))</text>"
+			case (.x, _):
+				out += "<text class=\"chart__axis-label chart__axis-label--x\" x=\"\(numText(tick.position))\" y=\"\(numText(metrics.plotBottom + 16))\" text-anchor=\"middle\">\(htmlEscape(tick.label))</text>"
+			}
+		}
+		return out
+	}
+
+	// MARK: legend, donut centre, screen-reader table
+
+	private var legendMarkup: String {
+		guard !resolved.legendItems.isEmpty else { return "" }
+		var out = "<figcaption class=\"chart__legend chart__legend--\(legendSide)\">"
+		for item in resolved.legendItems {
+			out += "<span class=\"chart__legend-item\"><span class=\"chart__swatch \(htmlEscape(item.cssClass))\"></span>\(htmlEscape(item.label))</span>"
+		}
+		return out + "</figcaption>"
+	}
+
+	private var legendSide: String {
+		switch resolved.legendPosition {
+		case .top: return "top"
+		case .leading: return "left"
+		case .trailing: return "right"
+		case .bottom, .automatic, .hidden: return "bottom"
+		}
+	}
+
+	private var donutCenterMarkup: String {
+		guard let center = resolved.donutCenter else { return "" }
+		var out = "<figcaption class=\"chart__donut-center\"><span class=\"chart__donut-value\">\(htmlEscape(center.value))</span>"
+		if let label = center.label {
+			out += "<span class=\"chart__donut-label\">\(htmlEscape(label))</span>"
+		}
+		return out + "</figcaption>"
+	}
+
+	private var tableMarkup: String {
+		guard let table = resolved.accessibilityTable else { return "" }
+		var out = "<table class=\"chart__sr\" role=\"presentation\">"
+		out += "<caption>\(htmlEscape(resolved.title ?? "Chart data"))</caption>"
+		out += "<thead><tr>"
+		for column in table.header { out += "<th scope=\"col\">\(htmlEscape(column))</th>" }
+		out += "</tr></thead><tbody>"
+		for row in table.rows {
+			out += "<tr>"
+			for (index, cell) in row.enumerated() {
+				out += index == 0
+					? "<th scope=\"row\">\(htmlEscape(cell))</th>"
+					: "<td>\(htmlEscape(cell))</td>"
+			}
+			out += "</tr>"
+		}
+		return out + "</tbody></table>"
+	}
+
+	// MARK: attribute helpers
+
+	private func classAttribute(_ classes: [String]) -> String {
+		classes.isEmpty ? "" : " class=\"\(htmlEscape(classes.joined(separator: " ")))\""
+	}
+
+	/// the mark's own id plus whatever the transport adds. the emitter owns the
+	/// id; the wiring only contributes its attribute string.
+	private func identityAttributes(_ hit: ChartMarkHit?) -> String {
+		guard let hit else { return "" }
+		return " id=\"\(htmlEscape(hit.markID))\"" + wiring.attributes(for: hit)
+	}
+
+	private func opacityAttribute(_ opacity: Double) -> String {
+		opacity == 1 ? "" : " opacity=\"\(numText(opacity))\""
+	}
+
+	/// the color override for a mark the palette classes cannot paint: an
+	/// explicit slot, a semantic token, or a caller's series mapping. the
+	/// stylesheet reads `--chart-mark-color` for fills and strokes; a rule's
+	/// own rule hard-codes the faint reference color, so a rule writes `stroke`
+	/// directly.
+	private func colorDeclaration(_ style: ResolvedStyle, directStroke: Bool) -> String? {
+		guard !style.cssClasses.contains(where: { isSlotClass($0) }) else { return nil }
+		guard case .automatic = style.color else {
+			return directStroke ? "stroke:\(style.color.cssExpression())" : "--chart-mark-color:\(style.color.cssExpression())"
+		}
+		return nil
+	}
+
+	private func isSlotClass(_ name: String) -> Bool {
+		guard name.hasPrefix("chart__c") else { return false }
+		return ["chart__c1", "chart__c2", "chart__c3", "chart__c4", "chart__c5", "chart__c6", "chart__c7", "chart__c8"].contains(name)
+	}
+
+	private func dashText(_ dash: [Double]) -> String {
+		dash.map(numText).joined(separator: " ")
+	}
+}
+
+// MARK: - coordinate text
+
+/// a viewbox coordinate as text: two decimals at most, trailing zeros
+/// stripped, never `-0`, never `nan`. the same convention the layout's path
+/// builder uses, so a coordinate reads identically in an attribute and in a
+/// path.
+private func numText(_ value: Double) -> String {
+	guard value.isFinite else { return "0" }
+	var text = ChartMath.fixedString(value, decimals: 2)
+	while text.hasSuffix("0") { text.removeLast() }
+	if text.hasSuffix(".") { text.removeLast() }
+	return text == "-0" ? "0" : text
+}

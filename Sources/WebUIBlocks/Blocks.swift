@@ -140,21 +140,17 @@ public enum WebUIBlocks {
 	}
 
 	private static func trendChart() -> some View {
-		Chart {
-			ForEach(Array([12.0, 18.0, 15.0, 24.0, 31.0, 27.0, 38.0, 42.0].enumerated().map { (x: Double($0.offset + 1), y: $0.element) })) { p in
-				Group {
-					AreaMark(x: .value("Week", p.x), y: .value("Requests", p.y))
-						.foregroundStyle(by: "requests")
-						.areaGradient(.fade(.explicit("var(--color-chart-1)")))
-					LineMark(x: .value("Week", p.x), y: .value("Requests", p.y))
-						.foregroundStyle(by: "requests")
-						.interpolation(.catmullRom)
-				}
-			}
+		Chart(Array([12.0, 18.0, 15.0, 24.0, 31.0, 27.0, 38.0, 42.0].enumerated().map { (x: Double($0.offset + 1), y: $0.element) })) { p in
+			[
+				.area(x: .value("Week", p.x), y: .value("Requests", p.y), gradient: .fade(.c1))
+					.foregroundStyle(by: "requests"),
+				.line(x: .value("Week", p.x), y: .value("Requests", p.y), interpolation: .catmullRom)
+					.foregroundStyle(by: "requests"),
+			]
 		}
 		.chartTitle("Requests per week")
 		.chartHeight(260)
-		.chartLegend(position: .hidden)
+		.chartLegend(LegendConfig(position: .hidden))
 	}
 
 	private static func deployTable() -> some View {

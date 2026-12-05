@@ -1131,12 +1131,9 @@ public struct ShowcasePage: Sendable, BufferRendering {
                     Grid(columns: .custom("repeat(auto-fit, minmax(min(100%, 344px), 1fr))"), spacing: 16) {
                         demoCard("Grouped bars") {
                             VStack(spacing: 0) {
-                                Chart {
-                                    ForEach([("Q1", "A", 42.0), ("Q1", "B", 28.0), ("Q2", "A", 61.0), ("Q2", "B", 39.0), ("Q3", "A", 53.0), ("Q3", "B", 71.0)]) { d in
-                                        BarMark(x: .value("Quarter", d.0), y: .value("Value", d.2))
-                                            .foregroundStyle(by: d.1)
-                                            .stacking(.unstacked)
-                                    }
+                                Chart([("Q1", "A", 42.0), ("Q1", "B", 28.0), ("Q2", "A", 61.0), ("Q2", "B", 39.0), ("Q3", "A", 53.0), ("Q3", "B", 71.0)]) { d in
+                                    .bar(x: .value("Quarter", d.0), y: .value("Value", d.2), stacking: .unstacked)
+                                        .foregroundStyle(by: d.1)
                                 }
                                 .chartTitle("Revenue by quarter")
                                 .chartHeight(150)
@@ -1144,11 +1141,9 @@ public struct ShowcasePage: Sendable, BufferRendering {
                         }
                         demoCard("Stacked bars") {
                             VStack(spacing: 0) {
-                                Chart {
-                                    ForEach([("Mon", "Core", 120.0), ("Mon", "Web", 80.0), ("Tue", "Core", 95.0), ("Tue", "Web", 120.0), ("Wed", "Core", 140.0), ("Wed", "Web", 60.0)]) { d in
-                                        BarMark(x: .value("Day", d.0), y: .value("Requests", d.2))
-                                            .foregroundStyle(by: d.1)
-                                    }
+                                Chart([("Mon", "Core", 120.0), ("Mon", "Web", 80.0), ("Tue", "Core", 95.0), ("Tue", "Web", 120.0), ("Wed", "Core", 140.0), ("Wed", "Web", 60.0)]) { d in
+                                    .bar(x: .value("Day", d.0), y: .value("Requests", d.2))
+                                        .foregroundStyle(by: d.1)
                                 }
                                 .chartTitle("Requests by service")
                                 .chartHeight(150)
@@ -1156,19 +1151,15 @@ public struct ShowcasePage: Sendable, BufferRendering {
                         }
                         demoCard("Line + points + area") {
                             VStack(spacing: 0) {
-                                Chart {
-                                    ForEach(Array([12.0, 18.0, 15.0, 24.0, 31.0, 27.0, 38.0].enumerated().map { (x: Double($0.offset + 1), y: $0.element) })) { p in
-                                        Group {
-                                            AreaMark(x: .value("Week", p.x), y: .value("Value", p.y))
-                                                .foregroundStyle(by: "series")
-                                            LineMark(x: .value("Week", p.x), y: .value("Value", p.y))
-                                                .foregroundStyle(by: "series")
-                                                .interpolation(.catmullRom)
-                                            PointMark(x: .value("Week", p.x), y: .value("Value", p.y))
-                                                .foregroundStyle(by: "series")
-                                                .symbol(.circle)
-                                        }
-                                    }
+                                Chart(Array([12.0, 18.0, 15.0, 24.0, 31.0, 27.0, 38.0].enumerated().map { (x: Double($0.offset + 1), y: $0.element) })) { p in
+                                    [
+                                        .area(x: .value("Week", p.x), y: .value("Value", p.y))
+                                            .foregroundStyle(by: "series"),
+                                        .line(x: .value("Week", p.x), y: .value("Value", p.y), interpolation: .catmullRom)
+                                            .foregroundStyle(by: "series"),
+                                        .point(x: .value("Week", p.x), y: .value("Value", p.y), symbol: .circle)
+                                            .foregroundStyle(by: "series"),
+                                    ]
                                 }
                                 .chartTitle("Weekly growth")
                                 .chartHeight(150)
@@ -1177,12 +1168,12 @@ public struct ShowcasePage: Sendable, BufferRendering {
                         }
                         demoCard("Pie") {
                             VStack(spacing: 0) {
-                                Chart {
-                                    SectorMark(angle: .value("Share", 44.0), category: "iOS")
-                                    SectorMark(angle: .value("Share", 31.0), category: "Android")
-                                    SectorMark(angle: .value("Share", 18.0), category: "web")
-                                    SectorMark(angle: .value("Share", 7.0), category: "other")
-                                }
+                                Chart([
+                                    .sector(angle: .value("Share", 44.0), category: "iOS"),
+                                    .sector(angle: .value("Share", 31.0), category: "Android"),
+                                    .sector(angle: .value("Share", 18.0), category: "web"),
+                                    .sector(angle: .value("Share", 7.0), category: "other"),
+                                ])
                                 .chartTitle("Platform share")
                                 .chartHeight(300)
                                 .chartAspectRatio(1)
@@ -1190,32 +1181,29 @@ public struct ShowcasePage: Sendable, BufferRendering {
                         }
                         demoCard("Donut + selection") {
                             VStack(spacing: 0) {
-                                Chart {
-                                    SectorMark(angle: .value("Share", 44.0), category: "iOS")
-                                    SectorMark(angle: .value("Share", 31.0), category: "Android")
-                                    SectorMark(angle: .value("Share", 18.0), category: "web")
-                                    SectorMark(angle: .value("Share", 7.0), category: "other")
-                                }
+                                Chart([
+                                    .sector(angle: .value("Share", 44.0), category: "iOS"),
+                                    .sector(angle: .value("Share", 31.0), category: "Android"),
+                                    .sector(angle: .value("Share", 18.0), category: "web"),
+                                    .sector(angle: .value("Share", 7.0), category: "other"),
+                                ])
                                 .chartTitle("Platform share")
                                 .chartHeight(300)
                                 .chartAspectRatio(1)
                                 .chartInnerRadius(0.55)
                                 .chartAngularInset(1.5)
-                                .chartXSelection(value: .category("iOS"))
+                                .chartXSelection(.category("iOS"))
                             }
                         }
                         demoCard("Rules (grid + reference lines)") {
                             VStack(spacing: 0) {
-                                Chart {
-                                    ForEach(Array([8.0, 14.0, 11.0, 21.0, 26.0].enumerated().map { (x: Double($0.offset + 1), y: $0.element) })) { p in
-                                        LineMark(x: .value("X", p.x), y: .value("Y", p.y))
-                                            .foregroundStyle(by: "series")
-                                            .interpolation(.monotone)
-                                    }
-                                    RuleMark(y: .value("Target", 15.0))
-                                        .foregroundStyle("var(--chart-color-2)")
-                                        .lineStyle(ChartLineStyle(width: 2, dash: [6, 4]))
-                                }
+                                Chart(layers: [8.0, 14.0, 11.0, 21.0, 26.0].enumerated().map { p in
+                                    .line(x: .value("X", Double(p.offset + 1)), y: .value("Y", p.element), interpolation: .monotone)
+                                        .foregroundStyle(by: "series")
+                                }, [
+                                    .rule(y: .value("Target", 15.0), lineStyle: ChartLineStyle(width: 2, dash: [6, 4]))
+                                        .foregroundStyle(.c2),
+                                ])
                                 .chartTitle("Against target")
                                 .chartHeight(150)
                                 .chartYScale(.linear(domain: 0...30))
@@ -1236,12 +1224,12 @@ public struct ShowcasePage: Sendable, BufferRendering {
                         }
                         demoCard("Radar") {
                             VStack(spacing: 0) {
-                                Chart {
-                                    RadarMark([("speed", 8), ("reliability", 6), ("cost", 4), ("support", 7), ("reach", 5)], series: "eu")
-                                        .foregroundStyle(by: "eu")
-                                    RadarMark([("speed", 5), ("reliability", 9), ("cost", 7), ("support", 3), ("reach", 8)], series: "us")
-                                        .foregroundStyle(by: "us")
-                                }
+                                Chart([
+                                    .radar([("speed", 8), ("reliability", 6), ("cost", 4), ("support", 7), ("reach", 5)], series: "eu")
+                                        .foregroundStyle(by: "eu"),
+                                    .radar([("speed", 5), ("reliability", 9), ("cost", 7), ("support", 3), ("reach", 8)], series: "us")
+                                        .foregroundStyle(by: "us"),
+                                ])
                                 .chartTitle("Service profile")
                                 .chartHeight(300)
                                 .chartAspectRatio(1)
@@ -1249,50 +1237,45 @@ public struct ShowcasePage: Sendable, BufferRendering {
                         }
                         demoCard("Radial gauge") {
                             VStack(spacing: 0) {
-                                Chart {
-                                    RadialMark(value: 72, of: 100, series: "cpu")
-                                        .foregroundStyle(by: "cpu")
-                                }
+                                Chart([
+                                    .radial(value: 72, of: 100, series: "cpu")
+                                        .foregroundStyle(by: "cpu"),
+                                ])
                                 .chartTitle("CPU headroom")
                                 .chartHeight(260)
                                 .chartAspectRatio(1)
-                                .chartLegend(position: .hidden)
+                                .chartLegend(LegendConfig(position: .hidden))
                             }
                         }
                         demoCard("Area + gradient") {
                             VStack(spacing: 0) {
-                                Chart {
-                                    ForEach(Array([12.0, 18.0, 15.0, 24.0, 31.0, 27.0, 38.0].enumerated().map { (x: Double($0.offset + 1), y: $0.element) })) { p in
-                                        Group {
-                                            AreaMark(x: .value("Week", p.x), y: .value("Value", p.y))
-                                                .foregroundStyle(by: "signups")
-                                                .areaGradient(.fade(.explicit("var(--color-chart-3)")))
-                                            LineMark(x: .value("Week", p.x), y: .value("Value", p.y))
-                                                .foregroundStyle(by: "signups")
-                                                .interpolation(.catmullRom)
-                                        }
-                                    }
+                                Chart(Array([12.0, 18.0, 15.0, 24.0, 31.0, 27.0, 38.0].enumerated().map { (x: Double($0.offset + 1), y: $0.element) })) { p in
+                                    [
+                                        .area(x: .value("Week", p.x), y: .value("Value", p.y), gradient: .fade(.c3))
+                                            .foregroundStyle(by: "signups"),
+                                        .line(x: .value("Week", p.x), y: .value("Value", p.y), interpolation: .catmullRom)
+                                            .foregroundStyle(by: "signups"),
+                                    ]
                                 }
                                 .chartTitle("Weekly signups")
                                 .chartHeight(150)
-                                .chartLegend(position: .hidden)
+                                .chartLegend(LegendConfig(position: .hidden))
                             }
                         }
                         demoCard("Negative values") {
                             VStack(spacing: 0) {
-                                Chart {
-                                    ForEach([("Jan", -18.0), ("Feb", 12.0), ("Mar", -7.0), ("Apr", 23.0), ("May", -11.0)]) { d in
-                                        BarMark(x: .value("Month", d.0), y: .value("Change", d.1))
-                                            .foregroundStyle(by: "net")
-                                    }
+                                Chart([("Jan", -18.0), ("Feb", 12.0), ("Mar", -7.0), ("Apr", 23.0), ("May", -11.0)]) { d in
+                                    .bar(x: .value("Month", d.0), y: .value("Change", d.1))
+                                        .foregroundStyle(by: "net")
                                 }
                                 .chartTitle("Net change")
                                 .chartHeight(150)
-                                .chartLegend(position: .hidden)
+                                .chartLegend(LegendConfig(position: .hidden))
                             }
                         }
                     }
                 }
+
                 section("CSS Theme", "theme") {
                     VStack(spacing: 16) {
                         Heading("Design tokens and CSS custom properties", level: .h2)
@@ -1442,13 +1425,13 @@ public struct ShowcasePage: Sendable, BufferRendering {
         var marks: [ChartMark] = []
         for (h, row) in intensities.enumerated() {
             for (d, v) in row.enumerated() {
-                marks.append(RectangleMark(
+                marks.append(.rect(
                     xStart: .value("Hour", Double(h)),
                     xEnd: .value("Hour", Double(h + 1)),
                     yStart: .value("Day", Double(d)),
                     yEnd: .value("Day", Double(d + 1)),
-                    value: v
-                ).makeMark())
+                    intensity: v
+                ))
             }
         }
         return marks
