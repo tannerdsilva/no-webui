@@ -199,7 +199,7 @@ let smokeChartData: [(month: String, product: String, sales: Double)] = [
 ]
 
 func smokeChartHTML(state: SmokeState) -> String {
-	var marks: [ChartMark] = []
+	var marks: [WebUIChart.ChartMark] = []
 	for d in smokeChartData {
 		marks.append(BarMark(x: .value("Month", d.month), y: .value("Sales", d.sales))
 			.foregroundStyle(by: d.product)
