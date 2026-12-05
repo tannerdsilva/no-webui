@@ -379,6 +379,29 @@ struct WebUIBudgetPlugin: CommandPlugin {
     /// without pinning the design to string rendering.
     private static let islandCeiling = 400_000
 
+    /// per-artifact island ceilings, each naming the measurement that moved it.
+    ///
+    /// the shared ceiling above stays the default so the lean islands keep their tight
+    /// guard. only an artifact whose *legitimate* size exceeds it gets an entry here.
+    ///
+    /// `WebUIChartIsland.wasm` — re-pinned 2026-12-05 (`C6`): the chart island now links the
+    /// one unified engine (`WebUIChartSpec`: nine mark families, ticks/label formats, legend,
+    /// screen-reader tables, the `WUI1` codec) instead of the 92-line toy renderer the 400,000
+    /// pin was measured against. measured 675,862 stripped / 254,716 gz. the ceiling is not a
+    /// design target — it is the runtime floor plus the engine: `WebUICounterIsland`, whose
+    /// application code is a single counter, strips to 383,962 B, so the embedded runtime and
+    /// island harness alone consume 96% of the old pin and no real chart engine could fit.
+    /// set ~3.6% above the measured artifact, which still catches the build-mode regressions
+    /// this gate exists for (one such regression once produced a 7,168,189 B island).
+    private static let islandCeilings: [String: Int] = [
+        "WebUIChartIsland.wasm": 700_000,
+    ]
+
+    /// the ceiling that applies to one island artifact.
+    private static func islandCeiling(for artifact: String) -> Int {
+        islandCeilings[artifact] ?? islandCeiling
+    }
+
     /// artifacts the architecture has retired. if one is still on disk it is a stale
     /// build product, not a shipped surface — reported so nobody ships it by accident,
     /// but not a breach (it cannot ship: `.build/out` is gitignored).
@@ -497,13 +520,14 @@ struct WebUIBudgetPlugin: CommandPlugin {
                 let size = (try? entry.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
                 let name = entry.lastPathComponent
                 let verdict: String
+                let ceiling = Self.islandCeiling(for: name)
                 if Self.retiredArtifacts.contains(name) {
                     verdict = "stale"
-                } else if size <= Self.islandCeiling {
+                } else if size <= ceiling {
                     verdict = "ok"
                 } else {
                     verdict = "OVER"
-                    breaches.append("\(name): \(size) > \(Self.islandCeiling) pinned")
+                    breaches.append("\(name): \(size) > \(ceiling) pinned")
                 }
                 islandRows.append((name, size, verdict))
             }
@@ -535,7 +559,7 @@ struct WebUIBudgetPlugin: CommandPlugin {
         } else {
             for (name, size, verdict) in islandRows {
                 print("  " + pad(name, 10) + padLeft(String(size), 10) + padLeft("—", 10)
-                      + "  " + pad(verdict, 12) + pad("", 18) + "per-file ≤ \(Self.islandCeiling)")
+                      + "  " + pad(verdict, 12) + pad("", 18) + "per-file ≤ \(Self.islandCeiling(for: name))")
             }
         }
         print("─────────────────────────────────────────────────────────────────")
