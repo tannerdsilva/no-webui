@@ -275,30 +275,6 @@ func codeBlock() {
     #expect(h.contains("codeblock__lang"))
 }
 
-@Test("WebUIBarChart renders bars")
-func barChart() {
-    let v = WebUIBarChart(series: [.init("A", value: 3), .init("B", value: 8, accent: true)])
-    let h = v.markup.html
-    #expect(h.contains("class=\"bar-chart\""))
-    #expect(h.contains("bar-chart__bar--accent"))
-}
-
-@Test("WebUILineChart renders svg line")
-func lineChart() {
-    let v = WebUILineChart(points: [.init(0, 1), .init(1, 3), .init(2, 2)])
-    let h = v.markup.html
-    #expect(h.contains("class=\"line-chart\""))
-    #expect(h.contains("line-chart__line"))
-}
-
-@Test("WebUIDonut renders with center value")
-func donut() {
-    let v = WebUIDonut(slices: [.init("iOS", value: 44, color: .c1)], centerValue: "10", centerLabel: "total")
-    let h = v.markup.html
-    #expect(h.contains("class=\"donut\""))
-    #expect(h.contains("donut__center-value"))
-}
-
 @Test("WebUIMasonry renders items")
 func masonry() {
     let v = WebUIMasonry(items: [.init("a", meta: "m", accent: true)])

@@ -1,6 +1,7 @@
 import Testing
 import WebUI
 import WebUIDesignSystem
+import WebUISharedCore
 
 // MARK: - reading the shipped stylesheet independently
 
@@ -296,5 +297,64 @@ struct TokenVerifyTests {
 		#expect(DesignToken.verify(FullTheme.self).isEmpty)
 		// the whole vocabulary is read, so the fold is complete too.
 		#expect(FullTheme.resolvedPalette.tokens.count == DesignToken.allCases.count)
+	}
+}
+
+// MARK: - the shared leaf's index vocabularies
+
+/// `ColorToken` and `ChartColorSlot` are the two vocabularies a binary wire
+/// frame carries as one byte. a duplicated tag or a hole in the range would
+/// corrupt an island round-trip silently, so both directions are pinned here:
+/// every case has a distinct index, and the failable init inverts it.
+
+@Suite("ColorToken wire index — bijection")
+struct ColorTokenWireIndexTests {
+
+	@Test("every ColorToken names a distinct 1-byte tag, 0...16")
+	func everyWireIndexIsDistinct() {
+		#expect(ColorToken.allCases.count == 17)
+		let indices = ColorToken.allCases.map(\.wireIndex)
+		#expect(indices == (0...16).map { UInt8($0) })
+		#expect(Set(indices).count == indices.count)
+	}
+
+	@Test("wireIndex and init?(wireIndex:) round-trip in both directions")
+	func wireIndexRoundTrips() {
+		for token in ColorToken.allCases {
+			#expect(ColorToken(wireIndex: token.wireIndex) == token)
+		}
+		for index in UInt8(0)...16 {
+			let token = ColorToken(wireIndex: index)
+			#expect(token != nil, "wire index \(index) names no ColorToken")
+			#expect(token?.wireIndex == index)
+		}
+		// one past the range is not a token.
+		#expect(ColorToken(wireIndex: 17) == nil)
+	}
+}
+
+@Suite("ChartColorSlot index — bijection")
+struct ChartColorSlotIndexTests {
+
+	@Test("every slot names a distinct zero-based index, 0...7")
+	func everySlotIndexIsDistinct() {
+		#expect(ChartColorSlot.allCases.count == 8)
+		let indices = ChartColorSlot.allCases.map(\.slotIndex)
+		#expect(indices == (0...7).map { UInt8($0) })
+		#expect(Set(indices).count == indices.count)
+	}
+
+	@Test("slotIndex and init?(slotIndex:) round-trip in both directions")
+	func slotIndexRoundTrips() {
+		for slot in ChartColorSlot.allCases {
+			#expect(ChartColorSlot(slotIndex: slot.slotIndex) == slot)
+		}
+		for index in UInt8(0)...7 {
+			let slot = ChartColorSlot(slotIndex: index)
+			#expect(slot != nil, "slot index \(index) names no ChartColorSlot")
+			#expect(slot?.slotIndex == index)
+		}
+		// one past the palette is not a slot.
+		#expect(ChartColorSlot(slotIndex: 8) == nil)
 	}
 }

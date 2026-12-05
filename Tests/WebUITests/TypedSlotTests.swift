@@ -1,12 +1,14 @@
 import Testing
 import WebUI
 import WebUIDesignSystem
+import WebUISharedCore
 
 // W1.6: the six stringly-typed slots. each took a free string that the render
 // either interpolated into a class fragment or wrote into an attribute token.
 // each is a typed enum now, and each keeps the bytes it shipped — with one
-// deliberate exception, the donut's colour, which took raw css and now names the
-// sheet's own palette.
+// deliberate exception, the donut's colour, which took raw css and named the
+// sheet's chart palette instead. the palette vocabulary is now
+// `ChartColorSlot` in `WebUISharedCore`, shared with the chart engine.
 
 private func render(_ view: some View) -> String {
     RenderContext.$current.withValue(RenderContext(router: EventRouter())) { view.markup.html }
@@ -74,15 +76,18 @@ struct TypedSlotTests {
         #expect(!line(.plain).contains("terminal__line--"))
     }
 
-    @Test("Donut colour names the sheet's palette instead of raw css")
-    func donutColor() {
-        let hexed = render(WebUIDonut(slices: [.init("iOS", value: 44, color: .c1)], centerValue: "10"))
-        #expect(hexed.contains("var(--color-chart-1)"))
-        // the point of the slot: no raw css rides the call site any more.
-        #expect(!hexed.contains("#"))
+    @Test("Chart colour slots name the sheet's palette instead of raw css")
+    func chartColorSlot() {
+        // the slot vocabulary is the whole contract: each case names exactly
+        // one `--color-chart-N` token and its `chart__cN` class, its index
+        // inverts through the failable init, and no case carries raw css.
         for slot in ChartColorSlot.allCases {
-            let out = render(WebUIDonut(slices: [.init("s", value: 1, color: slot)], centerValue: "0"))
-            #expect(out.contains("var(--color-chart-"), "slot \(slot.rawValue) names no token")
+            let index = slot.slotIndex
+            #expect(slot.cssVariable == "--color-chart-\(index + 1)")
+            #expect(slot.cssClass == "chart__c\(index + 1)")
+            #expect(ChartColorSlot(slotIndex: index) == slot)
+            #expect(!slot.cssVariable.contains("#"), "slot \(slot.rawValue) carries raw css")
+            #expect(!slot.cssClass.contains("#"), "slot \(slot.rawValue) carries raw css")
         }
     }
 }

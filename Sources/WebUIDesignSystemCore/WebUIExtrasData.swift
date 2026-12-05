@@ -427,14 +427,16 @@ public struct WebUICodeBlock: View {
 
 // MARK: WebUI Bar Chart
 /// a simple CSS-bar chart.
+@available(*, unavailable, message: "WebUIBarChart is retired; use WebUIChart's Chart with BarMark instead")
 public struct WebUIBarChart: View {
+    @available(*, unavailable, message: "WebUIBarChart.Series is retired with its chart")
     public struct Series: Sendable { public let label: String; public let value: Double; public let accent: Bool
         public init(_ label: String, value: Double, accent: Bool = false) { self.label = label; self.value = value; self.accent = accent } }
     public let series: [Series]
     public init(series: [Series]) { self.series = series }
 
     public func render(into buffer: inout HTMLBuffer) {
-        let maxV = series.map(\.value).max() ?? 1
+        let maxV = max(series.map(\.value).max() ?? 0, 1e-9)
         var html = "<div class=\"bar-chart\">"
         for s in series {
             let h = Int((s.value / maxV) * 100.0)
@@ -447,7 +449,9 @@ public struct WebUIBarChart: View {
 
 // MARK: WebUI Line Chart
 /// a lightweight inline-SVG line chart.
+@available(*, unavailable, message: "WebUILineChart is retired; use WebUIChart's Chart with LineMark instead")
 public struct WebUILineChart: View {
+    @available(*, unavailable, message: "WebUILineChart.Point is retired with its chart")
     public struct Point: Sendable { public let x: Double; public let y: Double; public let label: String
         public init(_ x: Double, _ y: Double, label: String = "") { self.x = x; self.y = y; self.label = label } }
     public let points: [Point]
@@ -478,7 +482,9 @@ public struct WebUILineChart: View {
 
 // MARK: WebUI Donut
 /// a donut chart with a center value.
+@available(*, unavailable, message: "WebUIDonut is retired; use WebUIChart's Chart with SectorMark instead")
 public struct WebUIDonut: View {
+    @available(*, unavailable, message: "WebUIDonut.Slice is retired with its chart")
     public struct Slice: Sendable { public let label: String; public let value: Double; public let color: ChartColorSlot
         public init(_ label: String, value: Double, color: ChartColorSlot) { self.label = label; self.value = value; self.color = color } }
     public let slices: [Slice]

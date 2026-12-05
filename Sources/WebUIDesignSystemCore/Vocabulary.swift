@@ -259,11 +259,3 @@ public enum DiffLineKind: String, Sendable, CaseIterable {
 public enum TerminalLineKind: String, Sendable, CaseIterable {
     case plain, ok, warn, error
 }
-
-/// a chart series colour, drawn from the sheet's own palette.
-///
-/// the slots name `--color-chart-1` … `--color-chart-8`. a host that needs a
-/// different colour defines a token; raw css never rides a call site.
-public enum ChartColorSlot: String, Sendable, CaseIterable {
-    case c1, c2, c3, c4, c5, c6, c7, c8
-}
