@@ -353,7 +353,7 @@ package struct ChartBandedScale: Sendable {
 
 /// one resolved axis: a quantitative scale or a band scale, as a closed sum.
 ///
-/// the enum is the seam that ends `if xIsCategorical` branching: a mark layout
+/// the enum is the seam that ends axis-kind branching: a mark layout
 /// asks an axis for a plottable's coordinate and gets an optional back, so a
 /// category on a quantitative axis (or a number on a band axis) is `nil` — a
 /// mark that does not belong there simply is not drawn, rather than silently

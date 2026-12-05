@@ -10,7 +10,7 @@
 # forced it. `Tests/WebUITests/FrozenSurfaceTests.swift` fails when this
 # file and a fresh extraction diverge, naming every added and removed symbol.
 #
-# re-measured 2026-12-05: 6468 symbols across 17 modules.
+# re-measured 2026-12-05: 6475 symbols across 17 modules.
 
 ## WebUISharedCore
 
@@ -3115,6 +3115,13 @@ ChartMark.rule(y:xStart:xEnd:lineStyle:)
 ChartMark.sector(angle:category:innerRadiusRatio:angularInset:)
 ChartMark.style
 ChartMark.tooltip(_:)
+ChartMarkHit
+ChartMarkHit.category
+ChartMarkHit.init(markID:wireSlot:category:series:value:)
+ChartMarkHit.markID
+ChartMarkHit.series
+ChartMarkHit.value
+ChartMarkHit.wireSlot
 ChartMarkPayload
 ChartMarkPayload.area(_:)
 ChartMarkPayload.bar(_:)
