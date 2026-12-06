@@ -32,10 +32,11 @@ enum WebUIWasmToolError: Error, CustomStringConvertible {
     }
 }
 
-@main
 enum WebUIWasmTool {
-    static func main() throws {
-        let args = Array(ProcessInfo.processInfo.arguments.dropFirst())
+    /// the `wasm` subcommand's entry point: the arguments after the subcommand
+    /// word, parsed exactly as the standalone `WebUIWasmTool` binary parsed its
+    /// own argv.
+    static func run(_ args: [String]) throws {
         var wasmInput: String?
         var outputPath: String?
         var stripInput: String?

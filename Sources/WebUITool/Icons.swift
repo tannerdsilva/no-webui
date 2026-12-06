@@ -7,10 +7,11 @@ import Darwin
 
 // MARK: - Entry
 
-@main
 enum WebUIIconTool {
-	static func main() {
-		let argv = Array(CommandLine.arguments.dropFirst())
+	/// the `icons` subcommand's entry point: the arguments after the subcommand
+	/// word, dispatched on their own first element exactly as the standalone
+	/// `WebUIIconTool` binary dispatched its argv.
+	static func run(_ argv: [String]) {
 		guard !argv.isEmpty else {
 			printSelf()
 			exit(1)

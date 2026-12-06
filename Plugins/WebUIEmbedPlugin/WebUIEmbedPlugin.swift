@@ -53,7 +53,7 @@ struct WebUIEmbedPlugin: BuildToolPlugin {
 		let manifest = assets.appending("webui-assets.json")
 		guard FileManager.default.fileExists(atPath: manifest.string) else { return nil }
 
-		let tool = try context.tool(named: "WebUIAssetTool")
+		let tool = try context.tool(named: "WebUITool")
 		let output = context.pluginWorkDirectoryURL.appendingPathComponent("EmbeddedAssets.swift")
 		// the receipt the budget gate reads: per-type raw/gz sizes plus the manifest's pins.
 		let receipt = context.pluginWorkDirectoryURL.appendingPathComponent("EmbedReceipt.json")
@@ -62,6 +62,7 @@ struct WebUIEmbedPlugin: BuildToolPlugin {
 			displayName: "embedding \(target.name) assets",
 			executable: tool.url,
 			arguments: [
+				"assets",
 				"--embed-manifest", manifest.string,
 				"--output", output.path,
 				"--manifest-output", receipt.path,
@@ -100,7 +101,7 @@ struct WebUIEmbedPlugin: BuildToolPlugin {
 			)
 		}
 
-		let tool = try context.tool(named: "WebUIAssetTool")
+		let tool = try context.tool(named: "WebUITool")
 		let output = context.pluginWorkDirectoryURL.appendingPathComponent("IslandAssets+Generated.swift")
 		var inputs: [URL] = []
 		if exists {
@@ -110,7 +111,7 @@ struct WebUIEmbedPlugin: BuildToolPlugin {
 		return .buildCommand(
 			displayName: "embedding \(target.name) islands",
 			executable: tool.url,
-			arguments: ["--islands-manifest", manifest.path, "--islands-output", output.path],
+			arguments: ["assets", "--islands-manifest", manifest.path, "--islands-output", output.path],
 			inputFiles: inputs,
 			outputFiles: [output]
 		)

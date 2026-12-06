@@ -332,14 +332,14 @@ let package = Package(
 
         // ── Asset Build Library (host-side) ──────────────────────
         // the logic the framework's asset tool and a consumer's tool share, promoted out
-        // of `WebUIAssetTool` so there is one implementation of gzip, emission and the
+        // of the asset tool so there is one implementation of gzip, emission and the
         // manifest. host-only by construction: it may import Foundation and links the
         // wire leaf (for the minifier and the prose guard) — the client never sees any of it.
         .target(
             name: "WebUIBuild",
             dependencies: [
                 // sha-256 comes from rawdog directly, NOT through WebUI: WebUI's own asset
-                // plugin invokes `WebUIAssetTool`, which depends on this library, so a WebUI
+                // plugin invokes `WebUITool`, which depends on this library, so a WebUI
                 // dependency here is a manifest cycle SwiftPM refuses. the minifier and the
                 // prose guard moved to the wire leaf, which WebUI itself depends on. see
                 // `Hash.swift`.
@@ -349,14 +349,18 @@ let package = Package(
                 // WebUI itself depends on: `minifyCSS` is called by the renderer
                 // (`HTMLDocument`), and `ProseGuard` is `package`-level, so a consumer's
                 // tool meets both there without a WebUI dependency (which would cycle
-                // through WebUI's own asset plugin -> `WebUIAssetTool` -> this library).
+                // through WebUI's own asset plugin -> `WebUITool` -> this library).
                 .target(name: "WebUIWire"),
             ]
         ),
 
-        // ── Asset Tool ───────────────────────────────────────────
+        // ── Tool (assets / icons / wasm) ─────────────────────────
+        // one executable, three subcommands: the asset embedder, the svg icon
+        // generator/linter, and the island-artifact validator/stripper/gzipper.
+        // each subcommand is its former binary's entry, unchanged; the union of
+        // the three dependency sets is declared here.
         .executableTarget(
-            name: "WebUIAssetTool",
+            name: "WebUITool",
             dependencies: [
                 // the minifier and the layout rules live in the wire leaf, so the
                 // minified sheet is produced at BUILD time (and therefore
@@ -364,24 +368,7 @@ let package = Package(
                 .target(name: "WebUIWire"),
                 // the gzip/emit internals live in WebUIBuild; the tool is a CLI over them.
                 .target(name: "WebUIBuild"),
-            ]
-        ),
-
-        // ── Icon Tool (svg iconography generator + linter) ───────
-        .executableTarget(
-            name: "WebUIIconTool"
-        ),
-
-        // ── Wasm Tool (validates + hashes the prebuilt client artifact) ──
-        .executableTarget(
-            name: "WebUIWasmTool",
-            dependencies: [
                 .product(name: "RAW_sha256", package: "rawdog"),
-                // one gzip implementation for the whole build: the asset tool and
-                // this tool both compress through `WebUIBuild.gzip`. host-only —
-                // no island product links this executable, and nothing wasm-side
-                // reaches the library through it.
-                .target(name: "WebUIBuild"),
             ]
         ),
 
@@ -537,8 +524,7 @@ let package = Package(
             name: "WebUIBuildPlugin",
             capability: .buildTool(),
             dependencies: [
-                .target(name: "WebUIAssetTool"),
-                .target(name: "WebUIIconTool"),
+                .target(name: "WebUITool"),
             ]
         ),
         // the file half of the asset toolkit: a target shipping `Assets/webui-assets.json`
@@ -547,7 +533,7 @@ let package = Package(
             name: "WebUIEmbedPlugin",
             capability: .buildTool(),
             dependencies: [
-                .target(name: "WebUIAssetTool"),
+                .target(name: "WebUITool"),
             ]
         ),
         .plugin(
@@ -568,7 +554,7 @@ let package = Package(
                 )
             ),
             dependencies: [
-                .target(name: "WebUIWasmTool"),
+                .target(name: "WebUITool"),
             ]
         ),
         .plugin(
@@ -679,6 +665,10 @@ let package = Package(
         .testTarget(
             name: "WebUIWasmToolTests",
             dependencies: [
+                // the suite runs the merged tool as a subprocess, so the test
+                // target declares it: a build that never produced the binary
+                // must not turn the run into a silent skip.
+                "WebUITool",
                 .product(name: "RAW_sha256", package: "rawdog"),
             ]
         ),
@@ -687,7 +677,7 @@ let package = Package(
         .testTarget(
             name: "WebUIAssetToolTests",
             dependencies: [
-                "WebUIAssetTool",
+                "WebUITool",
             ]
         ),
         .testTarget(

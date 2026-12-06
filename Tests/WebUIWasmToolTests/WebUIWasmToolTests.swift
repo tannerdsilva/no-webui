@@ -1,10 +1,10 @@
 import Foundation
 import Testing
 
-// integration tests for `WebUIWasmTool` (the build-tool plugin's executable):
-// ran as a subprocess against both a synthetic wasm artifact and --missing,
-// so the plugin's generated carrier contract is pinned independently of the
-// SwiftPM plugin wiring.
+// integration tests for the merged tool's `wasm` subcommand (the build-tool
+// plugin's executable): ran as a subprocess against both a synthetic wasm
+// artifact and --missing, so the plugin's generated carrier contract is pinned
+// independently of the SwiftPM plugin wiring.
 struct WebUIWasmToolTests {
 	// a minimal valid wasm binary: magic "\0asm" + version 1 + one empty type
 	// section (section id 1, size 1: count 0) — structurally parseable.
@@ -22,7 +22,7 @@ struct WebUIWasmToolTests {
 	/// `.enabled(if:)` trait — one mechanism, so a new test cannot forget a
 	/// guard and abort the runner (which is how this target used to die on linux).
 	static var toolAvailable: Bool { toolURL() != nil }
-	static let unavailable: Comment = "WebUIWasmTool not built — run `swift build` first"
+	static let unavailable: Comment = "WebUITool not built — run `swift build` first"
 
 	static func toolURL() -> URL? {
 		// scanned, not hard-coded: the product directory carries a platform
@@ -33,14 +33,14 @@ struct WebUIWasmToolTests {
 		let root = ".build/out/Products"
 		if let entries = try? FileManager.default.contentsOfDirectory(atPath: root) {
 			for dir in entries.sorted() {
-				let candidate = root + "/" + dir + "/WebUIWasmTool"
+				let candidate = root + "/" + dir + "/WebUITool"
 				if FileManager.default.isExecutableFile(atPath: candidate) {
 					return URL(fileURLWithPath: candidate)
 				}
 			}
 		}
 		// legacy layout, for older SwiftPM
-		for legacy in [".build/debug/WebUIWasmTool", ".build/release/WebUIWasmTool"] {
+		for legacy in [".build/debug/WebUITool", ".build/release/WebUITool"] {
 			if FileManager.default.isExecutableFile(atPath: legacy) {
 				return URL(fileURLWithPath: legacy)
 			}
@@ -54,7 +54,9 @@ struct WebUIWasmToolTests {
 		let url = try #require(Self.toolURL(), "\(Self.unavailable)")
 		let process = Process()
 		process.executableURL = url
-		process.arguments = args
+		// the merged tool dispatches on its first argument: every invocation
+		// here is the `wasm` subcommand.
+		process.arguments = ["wasm"] + args
 		let pipe = Pipe()
 		process.standardOutput = pipe
 		process.standardError = pipe

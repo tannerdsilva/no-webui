@@ -1,10 +1,11 @@
 import Foundation
 import Testing
 
-// integration tests for `WebUIAssetTool` (the asset plugin's executable), ran as a
-// subprocess: the flags, the counts reported into the build manifest, the exit code, and
-// the real sheet. the pruner's parsing has unit tests in-process; what is asserted here is
-// the contract the plugin and a consumer's build actually see.
+// integration tests for the merged tool's `assets` subcommand (the asset plugin's
+// executable), ran as a subprocess: the flags, the counts reported into the build
+// manifest, the exit code, and the real sheet. the pruner's parsing has unit tests
+// in-process; what is asserted here is the contract the plugin and a consumer's
+// build actually see.
 //
 // the 40-of-174 case is T9's own acceptance criterion, on the sheet this repo ships.
 struct TokenPruningCLITests {
@@ -13,7 +14,7 @@ struct TokenPruningCLITests {
 	/// leaves it absent. every test carries this as an `.enabled(if:)` trait, so a missing
 	/// tool is a skip and never a Foundation trap inside `Process`.
 	static var toolAvailable: Bool { toolURL() != nil }
-	static let unavailable: Comment = "WebUIAssetTool not built — run `swift build` first"
+	static let unavailable: Comment = "WebUITool not built — run `swift build` first"
 
 	static func toolURL() -> URL? { assetToolURL() }
 

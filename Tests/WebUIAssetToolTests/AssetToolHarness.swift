@@ -10,7 +10,7 @@ import Testing
 
 var assetToolAvailable: Bool { assetToolURL() != nil }
 
-var assetToolUnavailableNote: Comment { "WebUIAssetTool not built — run `swift build` first" }
+var assetToolUnavailableNote: Comment { "WebUITool not built — run `swift build` first" }
 
 func assetToolURL() -> URL? {
 	// scanned, not hard-coded: the product directory carries a platform suffix off
@@ -18,13 +18,13 @@ func assetToolURL() -> URL? {
 	let root = ".build/out/Products"
 	if let entries = try? FileManager.default.contentsOfDirectory(atPath: root) {
 		for dir in entries.sorted() {
-			let candidate = root + "/" + dir + "/WebUIAssetTool"
+			let candidate = root + "/" + dir + "/WebUITool"
 			if FileManager.default.isExecutableFile(atPath: candidate) {
 				return URL(fileURLWithPath: candidate)
 			}
 		}
 	}
-	for legacy in [".build/debug/WebUIAssetTool", ".build/release/WebUIAssetTool"] {
+	for legacy in [".build/debug/WebUITool", ".build/release/WebUITool"] {
 		if FileManager.default.isExecutableFile(atPath: legacy) {
 			return URL(fileURLWithPath: legacy)
 		}
@@ -36,7 +36,9 @@ func runAssetTool(_ args: [String]) throws -> (status: Int32, out: String) {
 	let url = try #require(assetToolURL(), "\(assetToolUnavailableNote)")
 	let process = Process()
 	process.executableURL = url
-	process.arguments = args
+	// the merged tool dispatches on its first argument: every asset CLI
+	// invocation here is the `assets` subcommand.
+	process.arguments = ["assets"] + args
 	let pipe = Pipe()
 	process.standardOutput = pipe
 	process.standardError = pipe

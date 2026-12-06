@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import WebUIAssetTool
+@testable import WebUITool
 
 // MARK: - the token surface, pruned
 //

@@ -72,7 +72,7 @@ struct WebUIBuildPlugin: BuildToolPlugin {
 			throw BuildError("designer/assets/webui-engine-ext.js not found at \(assetsDir.path) — the engine's extension asset is required")
 		}
 
-		let assetTool = try context.tool(named: "WebUIAssetTool")
+		let assetTool = try context.tool(named: "WebUITool")
 
 		// the wasm-clean design-system core embeds the generated token
 		// vocabulary (`DesignTokens+Generated.swift`); the server-bound WebUI
@@ -85,7 +85,7 @@ struct WebUIBuildPlugin: BuildToolPlugin {
 				.buildCommand(
 					displayName: "Generating DesignToken from designer/assets/",
 					executable: assetTool.url,
-					arguments: ["--css-input", cssFile.path, "--tokens-output", tokensOutputURL.path],
+					arguments: ["assets", "--css-input", cssFile.path, "--tokens-output", tokensOutputURL.path],
 					inputFiles: [cssFile],
 					outputFiles: [tokensOutputURL]
 				)
@@ -95,7 +95,7 @@ struct WebUIBuildPlugin: BuildToolPlugin {
 		let outputURL = context.pluginWorkDirectoryURL
 			.appendingPathComponent("Assets+Generated.swift")
 
-		var args: [String] = []
+		var args: [String] = ["assets"]
 		var inputs: [URL] = []
 		if cssExists {
 			args += ["--css-input", cssFile.path]
@@ -144,9 +144,10 @@ struct WebUIBuildPlugin: BuildToolPlugin {
 		let outputURL = context.pluginWorkDirectoryURL
 			.appendingPathComponent("IconLibrary.swift")
 
-		let iconTool = try context.tool(named: "WebUIIconTool")
+		let iconTool = try context.tool(named: "WebUITool")
 
 		let args: [String] = [
+			"icons",
 			"generate",
 			"--manifest", manifest.path,
 			"--swift-output", outputURL.path,

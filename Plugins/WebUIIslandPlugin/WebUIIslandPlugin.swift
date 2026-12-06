@@ -255,7 +255,7 @@ struct WebUIIslandPlugin: CommandPlugin {
 		let destination = destinationOverride
 			?? packageDir + "/.build/out/Products/Release-webassembly-wasm32/" + product + ".wasm"
 
-		// the strip path below hands `WebUIWasmTool` an output beside `destination`, and the
+		// the strip path below hands `WebUITool wasm` an output beside `destination`, and the
 		// tool does not create directories — on a checkout where
 		// `.build/out/Products/Release-webassembly-wasm32/` does not exist yet (no artifact
 		// has been produced), the write fails and the plugin reports "custom-section strip …
@@ -266,14 +266,14 @@ struct WebUIIslandPlugin: CommandPlugin {
 			withIntermediateDirectories: true
 		)
 
-		let tool = try context.tool(named: "WebUIWasmTool")
+		let tool = try context.tool(named: "WebUITool")
 		if noStrip {
 			try Self.copyFile(from: builtArtifact, to: destination)
 		} else {
 			let stripped = destination + ".stripped"
 			let strip = Process()
 			strip.executableURL = tool.url
-			strip.arguments = ["--strip-input", builtArtifact, "--strip-output", stripped]
+			strip.arguments = ["wasm", "--strip-input", builtArtifact, "--strip-output", stripped]
 			let spipe = Pipe()
 			strip.standardOutput = spipe
 			strip.standardError = spipe
@@ -524,7 +524,7 @@ struct WebUIIslandPlugin: CommandPlugin {
 	) throws -> (bytes: Int, sha256: String, gzipBytes: Int, gzipSha256: String) {
 		let process = Process()
 		process.executableURL = tool
-		process.arguments = ["--gzip-input", source, "--gzip-output", destination]
+		process.arguments = ["wasm", "--gzip-input", source, "--gzip-output", destination]
 		let pipe = Pipe()
 		process.standardOutput = pipe
 		process.standardError = pipe

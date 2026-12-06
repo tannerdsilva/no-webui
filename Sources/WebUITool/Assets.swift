@@ -2,11 +2,12 @@ import Foundation
 import WebUIBuild
 import WebUIWire
 
-@main
 enum WebUIAssetTool {
 
-    static func main() throws {
-        let args = ProcessInfo.processInfo.arguments.dropFirst()
+    /// the `assets` subcommand's entry point: the arguments after the subcommand
+    /// word, parsed exactly as the standalone `WebUIAssetTool` binary parsed its
+    /// own argv.
+    static func run(_ args: [String]) throws {
 
         var cssInput: String?
         var jsInput: String?

@@ -8,7 +8,7 @@ import Testing
 struct ProseGuardCLITests {
 
 	static var toolAvailable: Bool { toolURL() != nil }
-	static let unavailable: Comment = "WebUIAssetTool not built — run `swift build` first"
+	static let unavailable: Comment = "WebUITool not built — run `swift build` first"
 
 	static func toolURL() -> URL? { assetToolURL() }
 
