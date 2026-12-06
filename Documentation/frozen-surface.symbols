@@ -10,7 +10,7 @@
 # forced it. `Tests/WebUITests/FrozenSurfaceTests.swift` fails when this
 # file and a fresh extraction diverge, naming every added and removed symbol.
 #
-# re-measured 2026-12-06: 6343 symbols across 10 modules.
+# re-measured 2026-12-06: 6404 symbols across 10 modules.
 
 ## WebUIWire
 
@@ -32,6 +32,33 @@ ActionPart.decoded
 ActionPart.description
 ActionPart.encoded
 ActionPart.init(_:)
+AnchorPlacement
+AnchorPlacement.Align
+AnchorPlacement.Align.center
+AnchorPlacement.Align.end
+AnchorPlacement.Align.init(rawValue:)
+AnchorPlacement.Align.start
+AnchorPlacement.Side
+AnchorPlacement.Side.bottom
+AnchorPlacement.Side.init(rawValue:)
+AnchorPlacement.Side.leading
+AnchorPlacement.Side.left
+AnchorPlacement.Side.right
+AnchorPlacement.Side.top
+AnchorPlacement.Side.trailing
+AnchorPlacement.align
+AnchorPlacement.attribute()
+AnchorPlacement.collisionPadding
+AnchorPlacement.flip
+AnchorPlacement.init(side:align:offset:flip:collisionPadding:)
+AnchorPlacement.offset
+AnchorPlacement.serialized
+AnchorPlacement.side
+AnchorPlacementAttribute
+AnchorPlacementAttribute.init(placement:)
+AnchorPlacementAttribute.name
+AnchorPlacementAttribute.placement
+AnchorPlacementAttribute.value
 AnimationPayload
 AnimationPayload.animationName
 AnimationPayload.init(animationName:)
@@ -1319,6 +1346,33 @@ OrderedList.content
 OrderedList.init(class:items:)
 OrderedList.viewNode
 OutcomeHandler
+OverlayContext
+OverlayContext.attribute()
+OverlayContext.init(panelID:)
+OverlayContext.panelID
+OverlayContextAttribute
+OverlayContextAttribute.init(panelID:)
+OverlayContextAttribute.name
+OverlayContextAttribute.panelID
+OverlayContextAttribute.value
+OverlayHover
+OverlayHover.attribute()
+OverlayHover.init(panelID:)
+OverlayHover.panelID
+OverlayHoverAttribute
+OverlayHoverAttribute.init(panelID:)
+OverlayHoverAttribute.name
+OverlayHoverAttribute.panelID
+OverlayHoverAttribute.value
+OverlayTrigger
+OverlayTrigger.attribute()
+OverlayTrigger.init(panelID:)
+OverlayTrigger.panelID
+OverlayTriggerAttribute
+OverlayTriggerAttribute.init(panelID:)
+OverlayTriggerAttribute.name
+OverlayTriggerAttribute.panelID
+OverlayTriggerAttribute.value
 Paragraph
 Paragraph.class
 Paragraph.init(_:class:)
@@ -3292,7 +3346,7 @@ Picture.init(tracks:)
 Picture.tracks
 Picture.viewNode
 Popover
-Popover.init(id:class:openSerial:focusReturn:content:)
+Popover.init(id:class:openSerial:focusReturn:placement:anchorID:content:)
 Popover.viewNode
 RenderContext
 RenderContext.$current
@@ -4465,9 +4519,10 @@ WebUIComposer.placeholder
 WebUIComposer.render(into:)
 WebUIContextMenu
 WebUIContextMenu.id
-WebUIContextMenu.init(items:id:onSelect:)
+WebUIContextMenu.init(items:id:onSelect:placement:)
 WebUIContextMenu.items
 WebUIContextMenu.onSelect
+WebUIContextMenu.placement
 WebUIContextMenu.render(into:)
 WebUICountryPicker
 WebUICountryPicker.Entry
@@ -4591,10 +4646,11 @@ WebUIDropdown
 WebUIDropdown.children
 WebUIDropdown.hasTriggerViews
 WebUIDropdown.id
-WebUIDropdown.init(_:id:onSelect:isOpen:content:)
-WebUIDropdown.init(id:onSelect:isOpen:trigger:panel:)
+WebUIDropdown.init(_:id:onSelect:isOpen:placement:content:)
+WebUIDropdown.init(id:onSelect:isOpen:placement:trigger:panel:)
 WebUIDropdown.isOpen
 WebUIDropdown.onSelect
+WebUIDropdown.placement
 WebUIDropdown.render(into:)
 WebUIDropdown.trigger
 WebUIDropdown.triggerViews
@@ -4808,19 +4864,24 @@ WebUIMenu.Item.avatar
 WebUIMenu.Item.danger
 WebUIMenu.Item.disabled
 WebUIMenu.Item.dividerBefore
+WebUIMenu.Item.hasSubmenu
 WebUIMenu.Item.hint
 WebUIMenu.Item.icon
-WebUIMenu.Item.init(_:shortcut:icon:disabled:avatar:hint:active:danger:submenu:dividerBefore:section:)
+WebUIMenu.Item.init(_:shortcut:icon:disabled:avatar:hint:active:danger:submenu:dividerBefore:section:submenuItems:)
 WebUIMenu.Item.label
 WebUIMenu.Item.section
 WebUIMenu.Item.shortcut
 WebUIMenu.Item.submenu
+WebUIMenu.Item.submenuItems
+WebUIMenu.cursor
+WebUIMenu.extraClass
 WebUIMenu.header
 WebUIMenu.id
-WebUIMenu.init(items:id:onSelect:header:search:panel:)
+WebUIMenu.init(items:id:onSelect:header:search:panel:placement:cursor:extraClass:)
 WebUIMenu.items
 WebUIMenu.onSelect
 WebUIMenu.panel
+WebUIMenu.placement
 WebUIMenu.render(into:)
 WebUIMenu.search
 WebUIMenubar

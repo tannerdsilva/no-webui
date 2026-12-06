@@ -389,9 +389,34 @@ struct WebUIBudgetPlugin: CommandPlugin {
     ///   shell        1,514 raw /    539 gz    (≤   1,700 /    650 — unchanged)
     /// both ceilings move to the smallest hundred strictly above the
     /// measurement — 100,400 / 22,600 and 52,800 / 11,800.
+    /// re-pinned 2026-12-06 (`D3` — client-side anchor positioning, Top-Layer
+    /// overlays and zero-round-trip cascading menus):
+    ///
+    /// the extension gained the anchor engine: the declared `data-anchor`
+    /// resolver (CSS `anchor-name`/`position-anchor`/`position-area` with
+    /// `flip-block`/`flip-inline` try-fallbacks, plus a JS flip/shift resolver
+    /// and rAF scroll/resize tracking for the unsupported path), native
+    /// `popover="manual"` Top-Layer promotion with an explicit positioned
+    /// fallback, the click toggle (`data-overlay-trigger`) that suppresses the
+    /// frame dispatch, the cursor context menu (`data-overlay-context`), the
+    /// hover group (`data-overlay-hover`), cascading submenus with the safe
+    /// triangle (`data-submenu-for`), and the menu keyboard contract
+    /// (typeahead, arrows, Home/End, ArrowRight/ArrowLeft, Escape + focus
+    /// return). measured on this tree, from the asset tool's manifest
+    /// (`served`):
+    ///   engine      100,322 raw / 22,571 gz   (≤ 100,400 / 22,600 — unchanged)
+    ///   engine-ext   73,804 raw / 15,849 gz   (was pinned 52,800 / 11,800;
+    ///                                          +21,071 raw / +4,049 gz)
+    ///   sheet      325,938 raw / 45,647 gz    (≤ 335,000 / 49,500 — unchanged)
+    ///   shell        1,514 raw /    539 gz    (≤   1,700 /    650 — unchanged)
+    /// the extension's ceilings move to the smallest hundred strictly above the
+    /// measurement — 73,900 / 15,900. the slice text's "~2.5 KB" was an
+    /// estimate; the safe triangle, typeahead, two positioning paths and the
+    /// three other entry points are more code than that, so the pin follows the
+    /// measurement rather than the estimate.
     private static let ceilings: [Ceiling] = [
         Ceiling(surface: "engine", label: "webui-engine.js", raw: 100_400, gz: 22_600),
-        Ceiling(surface: "engineExt", label: "webui-engine-ext.js", raw: 52_800, gz: 11_800),
+        Ceiling(surface: "engineExt", label: "webui-engine-ext.js", raw: 73_900, gz: 15_900),
         Ceiling(surface: "sheet", label: "design-system.css", raw: 335_000, gz: 49_500),
         Ceiling(surface: "shell", label: "webui-shell.js", raw: 1_700, gz: 650),
     ]

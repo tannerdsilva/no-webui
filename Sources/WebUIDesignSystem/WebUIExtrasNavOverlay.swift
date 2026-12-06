@@ -858,6 +858,18 @@ public struct WebUILightbox: View {
 
 // MARK: WebUI Menu
 /// a dropdown menu of actions with optional icons, shortcuts, and dividers.
+///
+/// `placement` turns the menu root into a client-resolved overlay: the engine
+/// promotes it to the top layer, resolves the declared anchor placement against
+/// the viewport, and re-resolves it on scroll/resize. `cursor` marks it as a
+/// right-click menu: the caller's region carries `data-overlay-context` naming
+/// this menu, and the engine opens it at the pointer.
+///
+/// an item with nested `submenuItems` opens a cascading submenu — the nested
+/// panel follows the item as a sibling, the engine opens it on hover or
+/// ArrowRight, and the safe triangle keeps it open while the pointer travels
+/// diagonally toward it. `submenu` stays the chevron-only flag it always was;
+/// an item with nested items is a submenu whether or not that flag is set.
 public struct WebUIMenu: View {
     public struct Item: Sendable {
         public let label: String
@@ -878,19 +890,25 @@ public struct WebUIMenu: View {
         public let dividerBefore: Bool
         /// renders a section label above this item.
         public let section: String?
+        /// nested items: when non-empty this item opens a cascading submenu.
+        public let submenuItems: [Item]
 
         public init(_ label: String, shortcut: String? = nil, icon: IconName? = nil,
                     disabled: Bool = false,
                     avatar: String? = nil, hint: String? = nil, active: Bool = false,
                     danger: Bool = false, submenu: Bool = false,
-                    dividerBefore: Bool = false, section: String? = nil) {
+                    dividerBefore: Bool = false, section: String? = nil,
+                    submenuItems: [Item] = []) {
             self.label = label; self.shortcut = shortcut; self.icon = icon
             self.disabled = disabled
             self.avatar = avatar; self.hint = hint; self.active = active
             self.danger = danger; self.submenu = submenu
             self.dividerBefore = dividerBefore; self.section = section
+            self.submenuItems = submenuItems
         }
 
+        /// whether this item opens a submenu — the chevron flag or nested items.
+        public var hasSubmenu: Bool { submenu || !submenuItems.isEmpty }
     }
     public let items: [Item]
     /// heading above the items.
@@ -903,25 +921,86 @@ public struct WebUIMenu: View {
     /// (`targetId == "<id>-item-<index>"`).
     public let id: String?
     public let onSelect: EventHandler?
+    /// declared anchor placement; `nil` keeps the pre-anchor bytes.
+    public let placement: AnchorPlacement?
+    /// cursor-anchored: the panel opens at the pointer on a right click.
+    public let cursor: Bool
+    /// one extra class token on the menu root (the context menu's own surface).
+    public let extraClass: ClassName?
     public init(items: [Item], id: String? = nil, onSelect: EventHandler? = nil,
-                header: String? = nil, search: String? = nil, panel: Bool = false) {
+                header: String? = nil, search: String? = nil, panel: Bool = false,
+                placement: AnchorPlacement? = nil, cursor: Bool = false,
+                extraClass: ClassName? = nil) {
         self.items = items; self.id = id; self.onSelect = onSelect
         self.header = header; self.search = search; self.panel = panel
+        self.placement = placement; self.cursor = cursor; self.extraClass = extraClass
     }
     /// one item's attribute bag, in the order a class-based menu pins it:
-    /// `class`, `id`, the menuitem role, then `disabled`.
-    private func itemAttributes(for item: Item, index: Int) -> [ElementAttribute] {
+    /// `class`, `id`, the menuitem role, then `disabled`. an item that opens a
+    /// submenu carries its popup pair after the role.
+    private func itemAttributes(for item: Item, index: Int, prefix: String?) -> [ElementAttribute] {
         var cls = "menu__item"
         // one class for one concept: two flags and two parallel css blocks were
         // the same treatment emitted twice.
         if item.danger { cls += " menu__item--danger" }
         if item.active { cls += " menu__item--active" }
-        if item.submenu { cls += " menu__item--has-sub" }
+        if item.hasSubmenu { cls += " menu__item--has-sub" }
         var bag: [ElementAttribute] = [.class(ClassName(cls))]
-        if let id { bag.append(.id("\(id)-item-\(index)")) }
+        if let prefix { bag.append(.id("\(prefix)-item-\(index)")) }
         bag.append(.role(.menuitem))
+        // only a real submenu (nested items) declares the popup pair: the
+        // chevron-only flag keeps the bytes it always shipped.
+        if !item.submenuItems.isEmpty { bag.append(.aria([.hasPopup(.menu), .expanded(.no)])) }
         if item.disabled { bag.append(.flag(.disabled)) }
         return bag
+    }
+
+    /// one item's own content, before the submenu panel (when it has one).
+    private func itemContent(for item: Item) -> ViewNode {
+        .group(itemContentParts(item))
+    }
+
+    private func itemContentParts(_ item: Item) -> [ViewNode] {
+        var parts: [ViewNode] = []
+        if let avatar = item.avatar {
+            parts.append(Element(.span, [.class(ClassName("menu__avatar"))]) {
+                Element(.span, [.class(ClassName("avatar avatar--initials avatar--sm"))]) { Text(avatar) }
+            }.viewNode)
+        }
+        if let icon = item.icon {
+            parts.append(Element(.span, [.class(ClassName("menu__icon"))]) {
+                WebUIIcon(icon, size: .small)
+            }.viewNode)
+        }
+        parts.append(Element(.span, [.class(ClassName("menu__label"))]) { Text(item.label) }.viewNode)
+        if let hint = item.hint { parts.append(Element(.span, [.class(ClassName("menu__hint"))]) { Text(hint) }.viewNode) }
+        if let shortcut = item.shortcut { parts.append(Element(.span, [.class(ClassName("menu__shortcut"))]) { Text(shortcut) }.viewNode) }
+        return parts
+    }
+
+    /// the items, flat plus one nested panel per submenu item. the panel is the
+    /// item's next sibling so the engine can find it without an id (and the
+    /// menu's id, when present, gives it one for `aria-controls`).
+    private func itemNodes(_ items: [Item], prefix: String?) -> [ViewNode] {
+        var nodes: [ViewNode] = []
+        for (index, item) in items.enumerated() {
+            if let section = item.section { nodes.append(Element(.span, [.class(ClassName("menu__section"))]) { Text(section) }.viewNode) }
+            if item.dividerBefore { nodes.append(Element(.div, [.class(ClassName("menu__divider"))]).viewNode) }
+            nodes.append(Element(.button, itemAttributes(for: item, index: index, prefix: prefix)) {
+                itemContent(for: item)
+            }.viewNode)
+            guard !item.submenuItems.isEmpty else { continue }
+            let subPrefix = prefix.map { "\($0)-sub-\(index)" }
+            var attrs: [ElementAttribute] = [.class(ClassName("menu menu__panel menu--submenu"))]
+            if let subPrefix { attrs.append(.id(subPrefix)) }
+            attrs.append(.role(.menu))
+            attrs.append(.data(name: "submenu-for", value: prefix.map { "\($0)-item-\(index)" } ?? ""))
+            attrs.append(.data(name: "anchor", value: "right start 0 flip 8"))
+            nodes.append(Element(.div, attrs) {
+                .group(itemNodes(item.submenuItems, prefix: subPrefix))
+            }.viewNode)
+        }
+        return nodes
     }
 
     public func render(into buffer: inout HTMLBuffer) {
@@ -934,9 +1013,11 @@ public struct WebUIMenu: View {
                 .fragments(await onSelect(event))
             })
         }
+        var className = "menu" + (panel ? " menu__panel" : "")
+        if let extraClass { className += " " + extraClass.value }
         let menu = Menu(
             id: id,
-            class: ClassName("menu" + (panel ? " menu__panel" : "")),
+            class: ClassName(className),
             openSerial: nil,
             roving: false,
             control: binding
@@ -947,43 +1028,48 @@ public struct WebUIMenu: View {
                     VoidElement(.input, [.type("search"), .placeholder(search), .aria([.label(search)])])
                 }
             }
-            for (index, item) in items.enumerated() {
-                if let section = item.section { Element(.span, [.class(ClassName("menu__section"))]) { Text(section) } }
-                if item.dividerBefore { Element(.div, [.class(ClassName("menu__divider"))]) }
-                Element(.button, itemAttributes(for: item, index: index)) {
-                    if let avatar = item.avatar {
-                        Element(.span, [.class(ClassName("menu__avatar"))]) {
-                            Element(.span, [.class(ClassName("avatar avatar--initials avatar--sm"))]) { Text(avatar) }
-                        }
-                    }
-                    if let icon = item.icon {
-                        Element(.span, [.class(ClassName("menu__icon"))]) {
-                            WebUIIcon(icon, size: .small)
-                        }
-                    }
-                    Element(.span, [.class(ClassName("menu__label"))]) { Text(item.label) }
-                    if let hint = item.hint { Element(.span, [.class(ClassName("menu__hint"))]) { Text(hint) } }
-                    if let shortcut = item.shortcut { Element(.span, [.class(ClassName("menu__shortcut"))]) { Text(shortcut) } }
-                }
-            }
+            .group(itemNodes(items, prefix: id))
         }
-        menu.render(into: &buffer)
+        var node = menu.viewNode
+        if let placement {
+            var attrs: [ElementAttribute] = [.behavior(placement)]
+            if cursor { attrs.append(.data(name: "anchor-cursor", value: "")) }
+            node = node.adding(attributes: attrs)
+        }
+        node.render(into: &buffer)
     }
 }
 
 // MARK: WebUI Context Menu
 /// a right-click context menu (a .menu with the context modifier).
+///
+/// `placement` makes it a cursor-anchored overlay: the menu root carries the
+/// declared placement plus the cursor marker, the caller's region carries
+/// `data-overlay-context` naming this menu's id, and the engine opens it at the
+/// pointer. `nil` keeps the static surface the component always rendered.
 public struct WebUIContextMenu: View {
     public let items: [WebUIMenu.Item]
     /// stable container id; when set with `onSelect` the inner menu self-wires
     /// each item (`targetId == "<id>-item-<index>"`).
     public let id: String?
     public let onSelect: EventHandler?
-    public init(items: [WebUIMenu.Item], id: String? = nil, onSelect: EventHandler? = nil) {
+    /// declared cursor placement; `nil` keeps the pre-anchor bytes.
+    public let placement: AnchorPlacement?
+    public init(items: [WebUIMenu.Item], id: String? = nil, onSelect: EventHandler? = nil,
+                placement: AnchorPlacement? = nil) {
         self.items = items; self.id = id; self.onSelect = onSelect
+        self.placement = placement
     }
 
     public func render(into buffer: inout HTMLBuffer) {
+        if let placement {
+            // cursor mode: one menu element is the surface and the layer, so a
+            // closed menu is hidden by the engine instead of leaving the
+            // wrapper's empty panel on screen.
+            WebUIMenu(items: items, id: id, onSelect: onSelect, placement: placement,
+                      cursor: true, extraClass: ClassName("context-menu")).render(into: &buffer)
+            return
+        }
         var html = "<div class=\"context-menu\">"
         let menu = WebUIMenu(items: items, id: id, onSelect: onSelect).markup.html
         html += menu
@@ -1017,6 +1103,21 @@ public struct WebUIContextMenu: View {
 /// server-driven, nothing in the client runtime toggles a dropdown, so opening
 /// and closing is a render that flips one bool — not client state, not an
 /// animation.
+///
+/// `placement` opts the dropdown into the client-side anchor engine: the
+/// component-rendered trigger carries `data-overlay-trigger`, `aria-haspopup`,
+/// `aria-controls` and `aria-expanded`, the panel carries the declared
+/// ``AnchorPlacement`` and `data-overlay-open-class="dropdown--open"`, and a
+/// click toggles the layer locally — no WebSocket frame is dispatched for the
+/// toggle. `isOpen` still seeds the initial state, so a server render can open
+/// the dropdown once and the client owns it from there. `nil` keeps the
+/// pre-anchor bytes and the server-wired trigger.
+///
+/// in placement mode the trigger's click is the toggle boundary, so `onSelect`
+/// is not registered for it: a toggle that round-trips would contradict the
+/// zero-frame contract. items inside the panel route as they always did. the
+/// caller-trigger form emits its trigger verbatim, so it cannot carry the
+/// toggle wiring — apply ``OverlayTrigger`` to that trigger yourself.
 public struct WebUIDropdown: View {
     /// the component-rendered trigger's label; `nil` when the caller supplies
     /// ``triggerViews`` instead.
@@ -1038,15 +1139,18 @@ public struct WebUIDropdown: View {
     /// the id the engine dispatches to is the id the caller keyed on.
     public let id: String?
     public let onSelect: EventHandler?
+    /// declared anchor placement; `nil` keeps the server-driven bytes.
+    public let placement: AnchorPlacement?
 
     /// a component-rendered text trigger: `trigger` plus the chevron, inside
     /// the button that is the click boundary.
     public init(_ trigger: String, id: String? = nil, onSelect: EventHandler? = nil,
-                isOpen: Bool = false,
+                isOpen: Bool = false, placement: AnchorPlacement? = nil,
                 @ElementBuilder content: () -> ViewNode) {
         self.trigger = trigger; self.triggerViews = .empty
         self.hasTriggerViews = false
         self.isOpen = isOpen; self.id = id; self.onSelect = onSelect
+        self.placement = placement
         self.children = content()
     }
 
@@ -1058,41 +1162,69 @@ public struct WebUIDropdown: View {
     /// register the handler too — this form emits no attributes of its own, so
     /// the markup carrying the matching `data-component-id` stays the caller's.
     public init(id: String? = nil, onSelect: EventHandler? = nil, isOpen: Bool = false,
+                placement: AnchorPlacement? = nil,
                 @ElementBuilder trigger: () -> ViewNode,
                 @ElementBuilder panel: () -> ViewNode) {
         let builtTrigger = trigger()
         self.trigger = nil; self.triggerViews = builtTrigger
         self.hasTriggerViews = !builtTrigger.isEmpty
         self.isOpen = isOpen; self.id = id; self.onSelect = onSelect
+        self.placement = placement
         self.children = panel()
         // register-only: the caller owns the attributes, so the canonical
         // routing string is discarded and only the registration is kept.
-        if let id, let onSelect, var context = RenderContext.current {
+        if placement == nil, let id, let onSelect, var context = RenderContext.current {
             context.register(handler: onSelect, for: ComponentID(id))
         }
     }
 
+    /// the panel's open tag: the declared placement and the wrapper class the
+    /// engine toggles, only when a placement was declared.
+    private func panelOpenTag(_ panelID: String?) -> String {
+        guard let placement else { return "<div class=\"dropdown__panel\">" }
+        var attrs = ""
+        if let panelID { attrs += " id=\"\(htmlEscape(panelID))\"" }
+        attrs += " data-anchor=\"\(placement.serialized)\""
+        attrs += " data-overlay-open-class=\"dropdown--open\""
+        return "<div class=\"dropdown__panel\"\(attrs)>"
+    }
+
     public func render(into buffer: inout HTMLBuffer) {
+        let panelID = placement.flatMap { _ in id.map { "\($0)-panel" } }
         var html = isOpen ? "<div class=\"dropdown dropdown--open\">" : "<div class=\"dropdown\">"
         if !hasTriggerViews {
             var attrs = ""
             if let id {
                 attrs += " id=\"\(htmlEscape(id))\""
-                attrs += wiredControlAttributes(id: id, event: .click, handler: onSelect)
+                if placement == nil {
+                    attrs += wiredControlAttributes(id: id, event: .click, handler: onSelect)
+                }
+            }
+            if placement != nil {
+                if let panelID {
+                    attrs += " data-overlay-trigger=\"\(htmlEscape(panelID))\""
+                    attrs += " aria-haspopup=\"menu\""
+                    attrs += " aria-controls=\"\(htmlEscape(panelID))\""
+                } else {
+                    attrs += " data-overlay-trigger=\"\""
+                    attrs += " aria-haspopup=\"menu\""
+                }
             }
             // expanded only while open: a closed dropdown keeps the bytes it
             // shipped before this state existed, and its panel is out of the
-            // accessibility tree either way (display: none).
-            let expanded = isOpen ? Aria.expanded(.yes).render() : ""
+            // accessibility tree either way (display: none). a placement
+            // declares the toggle contract, so its closed state spells `false`.
+            let expanded = isOpen ? Aria.expanded(.yes).render()
+                : (placement != nil ? Aria.expanded(.no).render() : "")
             html += "<button class=\"dropdown__trigger\"\(attrs)\(expanded)>"
             html += "\(htmlEscape(trigger ?? ""))<span class=\"dropdown__chevron\">▾</span></button>"
-            html += "<div class=\"dropdown__panel\">"
+            html += panelOpenTag(panelID)
             buffer.append(html)
         } else {
             // the caller's trigger is emitted verbatim, before the panel opens.
             buffer.append(html)
             triggerViews.render(into: &buffer)
-            buffer.append("<div class=\"dropdown__panel\">")
+            buffer.append(panelOpenTag(panelID))
         }
         children.render(into: &buffer)
         buffer.append("</div></div>")
