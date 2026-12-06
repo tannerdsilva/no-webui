@@ -1299,66 +1299,6 @@ public extension WebUITable {
     }
 }
 
-// MARK: - WebUI Chip
-/// a compact token for a filter, a tag or a selection, dismissible when the page wants it gone.
-public struct WebUIChip: View, Dismissible {
-
-    /// this component's own class for a shared tone. a tone this component
-    /// never offered forwards the same pattern (`"chip--neutral"`) rather than
-    /// silently rendering the default — the class stays an extension point.
-    private static func classFor(_ tone: Tone) -> String {
-        switch tone {
-            case .neutral: return "chip--neutral"
-            case .primary: return "chip--primary"
-            case .secondary: return "chip--secondary"
-            case .info: return "chip--info"
-            case .success: return "chip--success"
-            case .warning: return "chip--warning"
-            case .danger: return "chip--danger"
-        }
-    }
-
-    public let text: String
-    public let tone: Tone
-    public let removable: Bool
-    public let id: String?
-    /// handler wired onto the remove button; `nil` renders the static
-    /// `data-remove` marker only.
-    public var onDismiss: DismissHandler?
-
-
-    public init(
-        _ text: String,
-        tone: Tone = .neutral,
-        removable: Bool = false,
-        id: String? = nil
-    ) {
-        self.text = text
-        self.tone = tone
-        self.removable = removable
-        self.id = id
-        self.onDismiss = nil
-    }
-
-    public var dismissButtonClass: String { "chip__remove" }
-    public var dismissMarker: String { "data-remove" }
-    public var dismissRootIdentifier: String? { id }
-
-    public func render(into buffer: inout HTMLBuffer) {
-        let dismissal = makeDismissal(ariaLabel: RenderContext.currentStrings.remove)
-        var attributes: [ElementAttribute] = [.class(ClassName("chip \(Self.classFor(tone))"))]
-        if let elementID = dismissal.elementID ?? id {
-            attributes.append(.id(elementID))
-        }
-        Element(.span, attributes) {
-            Element(.span, [.class("chip__label")]) { Text(text) }
-            if removable || onDismiss != nil {
-                TrustedMarkup(dismissal.buttonHTML, from: .other("dismissal"))
-            }
-        }.render(into: &buffer)
-    }
-}
-
 // MARK: - WebUI Empty State
 /// the placeholder a page shows when a collection holds nothing: icon, title, message and one optional action.
 public struct WebUIEmptyState: View {
@@ -1390,43 +1330,6 @@ public struct WebUIEmptyState: View {
             buffer.append("<button class=\"button button--primary\" id=\"\(htmlEscape(actionId))\">\(htmlEscape(label))</button>")
         }
         buffer.endElement()
-    }
-}
-
-// MARK: - WebUI Spinner
-/// a rotating busy indicator for a wait with no determinate progress.
-public struct WebUISpinner: View {
-
-    public let size: ControlSize
-    public let label: String?
-
-    /// this component's own class for a shared size — the sheet's bytes are
-    /// unchanged for sm/md/lg; xl forwards the same pattern (a theme can honor it).
-    private static func classFor(_ size: ControlSize) -> String {
-        switch size {
-            case .sm: return "spinner--sm"
-            case .md: return "spinner--md"
-            case .lg: return "spinner--lg"
-            case .xl: return "spinner--xl"
-        }
-    }
-
-    public init(size: ControlSize = .md, label: String? = nil) {
-        self.size = size
-        self.label = label
-    }
-
-    public func render(into buffer: inout HTMLBuffer) {
-        Element(
-            .div,
-            [.class(ClassName("spinner \(Self.classFor(size))")), .role(.status)]
-                + (label.map { [.aria([.label($0)])] } ?? [])
-        ) {
-            Element(.div, [.class("spinner__ring")]) { EmptyView() }
-            if let label {
-                Element(.span, [.class("spinner__label")]) { Text(label) }
-            }
-        }.render(into: &buffer)
     }
 }
 

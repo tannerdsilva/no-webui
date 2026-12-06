@@ -538,14 +538,6 @@ struct BEMTests {
         #expect(y.contains("data-component-id="))
     }
 
-    @Test("WebUIChip uses correct BEM classes")
-    func chipBEM() {
-        let html = WebUIChip("Tag", tone: .info, removable: true).markup.html
-        #expect(html.contains("class=\"chip chip--info\""))
-        #expect(html.contains("class=\"chip__label\""))
-        #expect(html.contains("class=\"chip__remove\""))
-    }
-
     @Test("WebUIEmptyState uses correct BEM classes")
     func emptyStateBEM() {
         let html = WebUIEmptyState(icon: .inbox, title: "Empty", message: "Nothing here").markup.html
@@ -555,15 +547,6 @@ struct BEMTests {
         #expect(html.contains("class=\"empty-state__message\""))
         #expect(html.contains("<svg"))
         #expect(!html.contains("📭"))
-    }
-
-    @Test("WebUISpinner uses correct BEM classes")
-    func spinnerBEM() {
-        let html = WebUISpinner(size: .sm, label: "Loading").markup.html
-        #expect(html.contains("class=\"spinner spinner--sm\""))
-        #expect(html.contains("class=\"spinner__ring\""))
-        #expect(html.contains("class=\"spinner__label\""))
-        #expect(html.contains("role=\"status\""))
     }
 
     @Test("WebUITooltip uses correct BEM classes")
@@ -590,9 +573,7 @@ struct BEMTests {
             WebUIToast(tone: .info, message: "M"),
             WebUIModal(title: "T") { Text("") },
             WebUITable(headers: ["A"], rows: [[Text("1")]]),
-            WebUIChip("C"),
             WebUIEmptyState(title: "T", message: "M"),
-            WebUISpinner(),
             WebUITooltip("T") { Text("") },
             WebUIStat(label: "L", value: "1"),
             WebUIPagination(page: 2, pages: 12),
@@ -654,8 +635,8 @@ struct AttributeTests {
         let skeleton = WebUISkeleton().markup.html
         #expect(skeleton.contains("aria-hidden=\"true\""))
 
-        let spinner = WebUISpinner(label: "Loading").markup.html
-        #expect(spinner.contains("role=\"status\""))
+        let banner = WebUIBanner(message: "Loading").markup.html
+        #expect(banner.contains("role=\"status\""))
 
         let tabs = WebUITabs(tabs: [TabItem(id: "a", label: "A")], activeTab: "a").markup.html
         #expect(tabs.contains("role=\"tablist\""))
@@ -771,12 +752,6 @@ struct EscapingTests {
     @Test("WebUIBadge text is escaped")
     func webuiBadgeEscaped() {
         let html = WebUIBadge("<script>").markup.html
-        #expect(html.contains("&lt;script&gt;"))
-    }
-
-    @Test("WebUIChip text is escaped")
-    func webuiChipEscaped() {
-        let html = WebUIChip("<script>").markup.html
         #expect(html.contains("&lt;script&gt;"))
     }
 
@@ -1544,9 +1519,7 @@ struct IntegrationTests {
             WebUIToast(tone: .info, message: "Toast")
             WebUIModal(title: "Modal") { Text("Content") }
             WebUITable(headers: ["H"], rows: [[Text("R")]])
-            WebUIChip("Chip")
             WebUIEmptyState(title: "Empty", message: "State")
-            WebUISpinner()
             WebUITooltip("Tooltip") { Text("Hover") }
             WebUIStat(label: "Revenue", value: "$12k", trend: "+4.2%", trendDirection: .up, compare: "vs last week", spark: [1, 3, 2, 5, 4, 6])
             WebUIPagination(page: 5, pages: 12, id: "pg", rowsPerPage: 25)

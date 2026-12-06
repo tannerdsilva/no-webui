@@ -225,19 +225,6 @@ public struct WebUIFab: View {
     }
 }
 
-// MARK: WebUI Speed Dial
-/// a container that lays out its child fabs in a speed-dial stack.
-public struct WebUISpeedDial: View {
-    public let children: ViewNode
-    public init(@ElementBuilder content: () -> ViewNode) { self.children = content() }
-
-    public func render(into buffer: inout HTMLBuffer) {
-        buffer.append("<div class=\"fab-stage fab-stage--dial\">")
-        children.render(into: &buffer)
-        buffer.append("</div>")
-    }
-}
-
 // MARK: WebUI Wizard
 /// progress wizard with completed / current / error steps.
 public struct WebUIWizard: View {
@@ -825,33 +812,6 @@ public struct WebUIHoverCard: View {
             buffer.append("</div>")
         }
         buffer.append("</div></div>")
-    }
-}
-
-// MARK: WebUI Link Preview
-/// rich URL preview card.
-public struct WebUILinkPreview: View {
-    public let url: String
-    public let domain: String
-    public let title: String?
-    public let desc: String?
-    public let image: String?
-    public init(url: String, domain: String? = nil, title: String? = nil, desc: String? = nil, image: String? = nil) {
-        self.url = url; self.domain = domain ?? url; self.title = title; self.desc = desc; self.image = image
-    }
-
-    public func render(into buffer: inout HTMLBuffer) {
-        var html = "<a class=\"link-preview\" href=\"\(htmlEscape(url))\" target=\"_blank\" rel=\"noopener noreferrer\">"
-        if let image = image {
-            html += "<img class=\"link-preview__img\" src=\"\(htmlEscape(image))\" alt=\"\" loading=\"lazy\">"
-        }
-        html += "<div class=\"link-preview__body\">"
-        html += "<div class=\"link-preview__domain\">\(htmlEscape(domain))</div>"
-        if let title { html += "<div class=\"link-preview__title\">\(htmlEscape(title))</div>" }
-        if let desc { html += "<div class=\"link-preview__desc\">\(htmlEscape(desc))</div>" }
-        html += "<button class=\"link-preview__close\"" + Aria.label(RenderContext.currentStrings.close).render() + ">×</button>"
-        html += "</div></a>"
-        buffer.append(html)
     }
 }
 

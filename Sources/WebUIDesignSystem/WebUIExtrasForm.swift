@@ -221,43 +221,6 @@ public struct WebUIMFA: View {
     }
 }
 
-// MARK: WebUI Recurrence
-/// a recurring-event frequency selector.
-public struct WebUIRecurrence: View {
-    public struct Option: Sendable { public let label: String; public let active: Bool
-        public init(_ label: String, active: Bool = false) { self.label = label; self.active = active } }
-    public let options: [Option]
-    public let days: [String]
-    /// stable id; when set with `onChange` the root div self-wires
-    /// (`targetId == "<id>"`, event `.click`); each chip gets
-    /// `id == "<id>-chip-<index>"` and each day `id == "<id>-day-<index>"`.
-    public let id: String?
-    public let onChange: EventHandler?
-    public init(options: [Option], days: [String] = ["M", "T", "W", "T", "F", "S", "S"],
-                id: String? = nil, onChange: EventHandler? = nil) {
-        self.options = options; self.days = days
-        self.id = id; self.onChange = onChange
-    }
-
-    public func render(into buffer: inout HTMLBuffer) {
-        let rootAttrs = id.map { wiredControlAttributes(id: $0, event: .click, handler: onChange) } ?? ""
-        var html = "<div class=\"recurrence\"\(rootAttrs)>"
-        html += "<div class=\"recurrence__options\">"
-        for (i, opt) in options.enumerated() {
-            let chipID = id.map { " id=\"\(htmlEscape("\($0)-chip-\(i)"))\"" } ?? ""
-            html += "<button class=\"recurrence__chip\(opt.active ? " recurrence__chip--active" : "")\"\(chipID)>\(htmlEscape(opt.label))</button>"
-        }
-        html += "</div>"
-        html += "<div class=\"recurrence__days\">"
-        for (i, d) in days.enumerated() {
-            let dayID = id.map { " id=\"\(htmlEscape("\($0)-day-\(i)"))\"" } ?? ""
-            html += "<button class=\"recurrence__day\(i < 5 ? " recurrence__day--active" : "")\"\(dayID)>\(htmlEscape(d))</button>"
-        }
-        html += "</div></div>"
-        buffer.append(html)
-    }
-}
-
 // MARK: WebUI Multi Select
 /// a searchable multi-value select.
 public struct WebUIMultiSelect: View {

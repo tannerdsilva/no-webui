@@ -2,7 +2,7 @@ import Testing
 import WebUI
 import WebUIDesignSystem
 
-// the five-component sweep (E10): the simple outer-frame components render
+// the three-component sweep (E10): the simple outer-frame components render
 // through the public element layer. these pins are the bytes the string path
 // produced before the migration — they are the parity contract, so a change
 // here is a byte change. `WebUIAvatar`'s unsafe-src case is the one declared
@@ -12,76 +12,6 @@ import WebUIDesignSystem
 struct DesignSystemSweepTests {
 
 	private func markup(_ view: some View) -> String { view.markup.html }
-
-	// MARK: - chip
-
-	@Test("chip: default tone")
-	func chipDefault() {
-		let html = markup(WebUIChip("Tag"))
-		#expect(html == "<span class=\"chip chip--neutral\"><span class=\"chip__label\">Tag</span></span>", "got: \(html)")
-	}
-
-	@Test("chip: tone variants")
-	func chipTones() {
-		let html = markup(WebUIChip("Tag", tone: .primary))
-		#expect(html == "<span class=\"chip chip--primary\"><span class=\"chip__label\">Tag</span></span>", "got: \(html)")
-		let danger = markup(WebUIChip("Tag", tone: .danger))
-		#expect(danger == "<span class=\"chip chip--danger\"><span class=\"chip__label\">Tag</span></span>", "got: \(danger)")
-	}
-
-	@Test("chip: removable emits the static dismissal button")
-	func chipRemovable() {
-		let html = markup(WebUIChip("Tag", removable: true))
-		#expect(html == "<span class=\"chip chip--neutral\"><span class=\"chip__label\">Tag</span><button class=\"chip__remove\" data-remove aria-label=\"Remove\">&times;</button></span>", "got: \(html)")
-	}
-
-	@Test("chip: id rides the root element")
-	func chipID() {
-		let html = markup(WebUIChip("Tag", id: "tag-1"))
-		#expect(html == "<span class=\"chip chip--neutral\" id=\"tag-1\"><span class=\"chip__label\">Tag</span></span>", "got: \(html)")
-	}
-
-	@Test("chip: removable with an id")
-	func chipRemovableID() {
-		let html = markup(WebUIChip("Tag", tone: .info, removable: true, id: "tag-2"))
-		#expect(html == "<span class=\"chip chip--info\" id=\"tag-2\"><span class=\"chip__label\">Tag</span><button class=\"chip__remove\" data-remove aria-label=\"Remove\">&times;</button></span>", "got: \(html)")
-	}
-
-	@Test("chip: text is escaped")
-	func chipEscaping() {
-		let html = markup(WebUIChip("A&B <c> \"d\" 'e'"))
-		#expect(html == "<span class=\"chip chip--neutral\"><span class=\"chip__label\">A&amp;B &lt;c&gt; &quot;d&quot; &#39;e&#39;</span></span>", "got: \(html)")
-	}
-
-	// MARK: - spinner
-
-	@Test("spinner: no label")
-	func spinnerNoLabel() {
-		let html = markup(WebUISpinner())
-		#expect(html == "<div class=\"spinner spinner--md\" role=\"status\"><div class=\"spinner__ring\"></div></div>", "got: \(html)")
-	}
-
-	@Test("spinner: label rides role and aria-label")
-	func spinnerLabel() {
-		let html = markup(WebUISpinner(label: "Loading"))
-		#expect(html == "<div class=\"spinner spinner--md\" role=\"status\" aria-label=\"Loading\"><div class=\"spinner__ring\"></div><span class=\"spinner__label\">Loading</span></div>", "got: \(html)")
-	}
-
-	@Test("spinner: size variants")
-	func spinnerSizes() {
-		let sm = markup(WebUISpinner(size: .sm))
-		#expect(sm == "<div class=\"spinner spinner--sm\" role=\"status\"><div class=\"spinner__ring\"></div></div>", "got: \(sm)")
-		let lg = markup(WebUISpinner(size: .lg))
-		#expect(lg == "<div class=\"spinner spinner--lg\" role=\"status\"><div class=\"spinner__ring\"></div></div>", "got: \(lg)")
-		let xl = markup(WebUISpinner(size: .xl))
-		#expect(xl == "<div class=\"spinner spinner--xl\" role=\"status\"><div class=\"spinner__ring\"></div></div>", "got: \(xl)")
-	}
-
-	@Test("spinner: label is escaped")
-	func spinnerEscaping() {
-		let html = markup(WebUISpinner(label: "A&B <c> \"d\" 'e'"))
-		#expect(html == "<div class=\"spinner spinner--md\" role=\"status\" aria-label=\"A&amp;B &lt;c&gt; &quot;d&quot; &#39;e&#39;\"><div class=\"spinner__ring\"></div><span class=\"spinner__label\">A&amp;B &lt;c&gt; &quot;d&quot; &#39;e&#39;</span></div>", "got: \(html)")
-	}
 
 	// MARK: - description list
 

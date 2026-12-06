@@ -57,7 +57,6 @@ struct VariantSplitTests {
         #expect(render(WebUIAlert(tone: .success, message: "m")).contains("alert--success"))
         #expect(render(WebUIProgress(value: 0.5, tone: .warning)).contains("progress--warning"))
         #expect(render(WebUIToast(tone: .info, message: "m")).contains("toast--info"))
-        #expect(render(WebUIChip("c", tone: .neutral)).contains("chip--neutral"))
 
         // the trap: Banner's `danger` case has always emitted `banner--error`. any
         // mapping written from the case NAMES would emit `banner--danger` here and

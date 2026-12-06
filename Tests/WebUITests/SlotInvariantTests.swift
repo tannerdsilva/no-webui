@@ -69,7 +69,6 @@ struct SlotInvariantTests {
         .init(name: "Alert") { tone in render(WebUIAlert(tone: tone, message: "m")) },
         .init(name: "Badge") { tone in render(WebUIBadge("b", tone: tone)) },
         .init(name: "Banner") { tone in render(WebUIBanner(tone: tone, message: "m")) },
-        .init(name: "Chip") { tone in render(WebUIChip("c", tone: tone)) },
         .init(name: "CircularProgress") { tone in render(WebUICircularProgress(value: 0.5, tone: tone)) },
         .init(name: "Fab") { tone in render(WebUIFab(icon: .check, tone: tone)) },
         .init(name: "Progress") { tone in render(WebUIProgress(value: 0.5, tone: tone)) },
@@ -89,7 +88,6 @@ struct SlotInvariantTests {
         .init(name: "Progress") { size in render(WebUIProgress(value: 0.5, tone: .primary, size: size)) },
         .init(name: "Rating") { size in render(WebUIRating(3, size: size)) },
         .init(name: "Slider") { size in render(WebUISlider(50, size: size)) },
-        .init(name: "Spinner") { size in render(WebUISpinner(size: size)) },
         .init(name: "Stat") { size in render(WebUIStat(label: "l", value: "v", size: size)) },
         .init(name: "Stepper") { size in render(WebUIStepper(1, size: size)) },
     ]
@@ -153,8 +151,8 @@ struct SlotInvariantTests {
         // two halves of one claim: the conformances in `SlotBearing.swift` and
         // these recipes. a bearer added to one and not the other would silently
         // stop being checked, so the counts are pinned here.
-        #expect(Self.toneCatalog.count == 8)
-        #expect(Self.sizeCatalog.count == 14)
+        #expect(Self.toneCatalog.count == 7)
+        #expect(Self.sizeCatalog.count == 13)
     }
 
     @Test("the protocol reads the same slot the initializer took")

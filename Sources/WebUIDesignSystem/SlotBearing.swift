@@ -51,7 +51,6 @@ public protocol ElevationBearing: View {
 extension WebUIAlert: ToneBearing {}
 extension WebUIBadge: ToneBearing {}
 extension WebUIBanner: ToneBearing {}
-extension WebUIChip: ToneBearing {}
 extension WebUICircularProgress: ToneBearing {}
 extension WebUIFab: ToneBearing {}
 extension WebUIProgress: ToneBearing {}
@@ -68,7 +67,6 @@ extension WebUIOTP: SizeBearing { public var controlSize: ControlSize { size } }
 extension WebUIProgress: SizeBearing { public var controlSize: ControlSize { size } }
 extension WebUIRating: SizeBearing { public var controlSize: ControlSize { size } }
 extension WebUISlider: SizeBearing { public var controlSize: ControlSize { size } }
-extension WebUISpinner: SizeBearing { public var controlSize: ControlSize { size } }
 extension WebUIStat: SizeBearing { public var controlSize: ControlSize { size } }
 extension WebUIStepper: SizeBearing { public var controlSize: ControlSize { size } }
 

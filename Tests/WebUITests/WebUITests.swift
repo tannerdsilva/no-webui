@@ -703,14 +703,6 @@ func webuiTableRenders() {
     #expect(html.contains("<td>Alice</td>"))
 }
 
-@Test("WebUIChip renders with removable button")
-func webuiChipRemovable() {
-    let view = WebUIChip("Tag", tone: .info, removable: true)
-    let html = view.markup.html
-    #expect(html.contains("class=\"chip chip--info\""))
-    #expect(html.contains("class=\"chip__remove\""))
-}
-
 @Test("WebUIEmptyState renders with action button")
 func webuiEmptyStateWithAction() {
     let view = WebUIEmptyState(
@@ -725,15 +717,6 @@ func webuiEmptyStateWithAction() {
     #expect(html.contains("id=\"add-btn\""))
     #expect(html.contains("<svg"))
     #expect(!html.contains("📦"))
-}
-
-@Test("WebUISpinner renders with size")
-func webuiSpinnerRenders() {
-    let view = WebUISpinner(size: .lg, label: "Loading...")
-    let html = view.markup.html
-    #expect(html.contains("class=\"spinner spinner--lg\""))
-    #expect(html.contains("Loading..."))
-    #expect(html.contains("role=\"status\""))
 }
 
 @Test("WebUITooltip renders with position")

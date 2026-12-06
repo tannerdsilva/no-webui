@@ -23,15 +23,6 @@ struct DuplicateTypeTests {
         #expect(Brand.self == Brand.self)
     }
 
-    @Test("PayCard's three brands keep their text; discover is now expressible")
-    func payCardBrands() {
-        #expect(render(WebUIPayCard(number: "4242", holder: "A", brand: .visa)).contains(">VISA</span>"))
-        #expect(render(WebUIPayCard(number: "4242", holder: "A", brand: .mc)).contains(">MC</span>"))
-        #expect(render(WebUIPayCard(number: "4242", holder: "A", brand: .amex)).contains(">AMEX</span>"))
-        // the 1.x type had no `discover`; the shared one does, and PayCard forwards it.
-        #expect(render(WebUIPayCard(number: "4242", holder: "A", brand: .discover)).contains(">DISCOVER</span>"))
-    }
-
     @Test("CardInput's three brands keep their exact class fragments")
     func cardInputBrands() {
         #expect(render(WebUICardInput(number: "4242", holder: "A", brand: .visa)).contains("card-input__brand-icon card-input__brand-icon--visa"))

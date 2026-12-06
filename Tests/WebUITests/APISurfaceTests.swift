@@ -265,9 +265,6 @@ func componentSurfacePins() {
 	#expect(modal.contains("role=\"dialog\""))
 	#expect(modal.contains("aria-modal=\"true\""))
 
-	let spinner = rendered(WebUISpinner(size: .sm))
-	#expect(spinner.contains("spinner"))
-
 	let icon = rendered(WebUIIcon(.bot, size: .small, title: "bot"))
 	#expect(icon.contains("role=\"img\""))
 	#expect(icon.contains("aria-label=\"bot\""))
@@ -279,8 +276,6 @@ func componentSurfacePins() {
 	#expect(emptyState.contains("empty-state"))
 	#expect(emptyState.contains("Empty"))
 
-	let chip = rendered(WebUIChip("tag", tone: .neutral, removable: true))
-	#expect(chip.contains("chip"))
 // p1 reachable-API sweep: components whose css shipped before their api did.
 	let separator = rendered(WebUISeparator("or"))
 	#expect(separator.contains("divider-divider"))
@@ -619,10 +614,6 @@ func compositeSurfacePins() {
 	#expect(composer.contains("composer"))
 	#expect(composer.contains("name=\"message\""))
 
-	let select = rendered(WebUISelect(id: "sel", options: [WebUISelect.Option(value: "a", label: "A")], value: "a", onChange: nil))
-	#expect(select.contains("<select"))
-	#expect(select.contains("<select id=\"sel\""))
-
 	let descList = rendered(WebUIDescriptionList([("Key", "Value")]))
 	#expect(descList.contains("list--desc"))
 
@@ -828,9 +819,6 @@ func componentContentShapesPin() {
 	let field: WebUIField = WebUIField(label: "l") { Text("c") }
 	#expect(field.markup.html.contains("field__label"))
 
-	let speedDial: WebUISpeedDial = WebUISpeedDial { Text("a") }
-	#expect(speedDial.markup.html.contains("fab-stage--dial"))
-
 	let buttonGroup: WebUIButtonGroup = WebUIButtonGroup { Text("a") }
 	#expect(buttonGroup.markup.html.contains("button-group"))
 
@@ -850,9 +838,6 @@ func componentContentShapesPin() {
 
 	let toastStack: WebUIToastStack = WebUIToastStack { Text("a") }
 	#expect(toastStack.markup.html.contains("toast-stack"))
-
-	let consent: WebUICookieConsent = WebUICookieConsent(text: "t") { Button("ok") }
-	#expect(consent.markup.html.contains("cookie-consent__actions"))
 
 	// ── an optional action list, and the branch it drives ──────────────────
 	let navbar: WebUINavbar = WebUINavbar(brand: "b")

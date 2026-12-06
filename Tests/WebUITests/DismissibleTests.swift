@@ -118,10 +118,10 @@ struct DismissibleTests {
         #expect(!html.contains("data-component-id"))
     }
 
-    @Test("unwired removable chip keeps the legacy static marker")
-    func chipStaticMarkerUnchanged() {
-        let html = WebUIChip("Tag", removable: true).markup.html
-        #expect(html.contains("<button class=\"chip__remove\" data-remove aria-label=\"Remove\">&times;</button>"))
+    @Test("unwired dismissible banner keeps the legacy static marker")
+    func bannerStaticMarkerUnchanged() {
+        let html = WebUIBanner(message: "Saved", dismissible: true).markup.html
+        #expect(html.contains("<button class=\"banner__close\" data-dismiss aria-label=\"Dismiss\">&times;</button>"))
         #expect(!html.contains("data-component-id"))
     }
 
@@ -138,25 +138,25 @@ struct DismissibleTests {
         #expect(!html.contains("toast__close"))
     }
 
-    // MARK: chip uses the remove marker when wired
+    // MARK: banner uses the dismiss marker when wired
 
-    @Test("wired chip remove button carries data-remove plus component routing")
-    func chipOnDismissWiresRemoveButton() async {
+    @Test("wired banner close button carries data-dismiss plus component routing")
+    func bannerOnDismissWiresCloseButton() async {
         let router = EventRouter()
         let context = RenderContext(router: router)
 
         let html = RenderContext.$current.withValue(context) {
-            WebUIChip("Tag", id: "chip-1")
+            WebUIBanner(message: "Tag", id: "banner-1")
                 .onDismiss { me, _ in [me.remove()] }
                 .markup.html
         }
 
         #expect(html.contains("data-component-id=\"c0\""), "emitted: \(html)")
-        #expect(html.contains("data-remove"), "emitted: \(html)")
-        #expect(html.contains("id=\"chip-1\""), "emitted: \(html)")
+        #expect(html.contains("data-dismiss"), "emitted: \(html)")
+        #expect(html.contains("id=\"banner-1\""), "emitted: \(html)")
 
         let updates = await router.handle(EventData(component: "c0", event: "click", data: [:]))
-        #expect(updates == [FragmentUpdate(id: "chip-1", html: "")])
+        #expect(updates == [FragmentUpdate(id: "banner-1", html: "")])
     }
 
     @Test("wired modal close button returns fragments for a stable modal id")

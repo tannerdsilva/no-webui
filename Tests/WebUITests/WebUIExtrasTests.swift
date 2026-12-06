@@ -29,12 +29,6 @@ func fab() {
     #expect(h.contains("fab__label"))
 }
 
-@Test("WebUISpeedDial wraps children in a dial stage")
-func speedDial() {
-    let v = WebUISpeedDial { WebUIFab("A", icon: .star) }
-    #expect(v.markup.html.contains("class=\"fab-stage fab-stage--dial\""))
-}
-
 @Test("WebUIWizard renders steps and status")
 func wizard() {
     let v = WebUIWizard(steps: [.init("One", desc: "d", status: .current), .init("Two", status: .completed)], vertical: true)
@@ -127,14 +121,6 @@ func hoverCard() {
     let h = v.markup.html
     #expect(h.contains("class=\"hovercard\""))
     #expect(h.contains("hovercard__bio"))
-}
-
-@Test("WebUILinkPreview renders url preview")
-func linkPreview() {
-    let v = WebUILinkPreview(url: "https://example.com", title: "Title", desc: "Desc")
-    let h = v.markup.html
-    #expect(h.contains("class=\"link-preview\""))
-    #expect(h.contains("link-preview__domain"))
 }
 
 @Test("WebUILightbox renders viewer")
@@ -283,31 +269,6 @@ func masonry() {
     #expect(h.contains("masonry__item--accent"))
 }
 
-@Test("WebUIMap renders pins")
-func map() {
-    let v = WebUIMap(pins: [.init("HQ", x: 40, y: 60, active: true)])
-    let h = v.markup.html
-    #expect(h.contains("class=\"map\""))
-    #expect(h.contains("map__pin--active"))
-    #expect(h.contains("map__popup"))
-}
-
-@Test("WebUIQr renders matrix")
-func qr() {
-    let v = WebUIQr("hello", label: "scan")
-    let h = v.markup.html
-    #expect(h.contains("class=\"qr\""))
-    #expect(h.contains("qr__cell"))
-}
-
-@Test("WebUIPayCard renders preview")
-func payCard() {
-    let v = WebUIPayCard(number: "4111 1111 1111 1111", holder: "J Doe", brand: .visa)
-    let h = v.markup.html
-    #expect(h.contains("class=\"paycard\""))
-    #expect(h.contains("paycard__number"))
-}
-
 // MARK: - Forms & input extras
 
 @Test("WebUISlider renders track, fill, thumb")
@@ -350,14 +311,6 @@ func mfa() {
     let h = v.markup.html
     #expect(h.contains("class=\"mfa\""))
     #expect(h.contains("mfa__recovery-item"))
-}
-
-@Test("WebUIRecurrence renders options and days")
-func recurrence() {
-    let v = WebUIRecurrence(options: [.init("Daily", active: true), .init("Weekly")])
-    let h = v.markup.html
-    #expect(h.contains("class=\"recurrence\""))
-    #expect(h.contains("recurrence__chip--active"))
 }
 
 @Test("WebUIMultiSelect renders selected chips")
@@ -588,54 +541,10 @@ func delta() {
     #expect(v.markup.html.contains("class=\"delta delta--down\""))
 }
 
-@Test("WebUICelebrate renders celebration")
-func celebrate() {
-    let v = WebUICelebrate(emoji: "🎉", title: "Done", text: "nice")
-    let h = v.markup.html
-    #expect(h.contains("class=\"celebrate\""))
-    #expect(h.contains("celebrate__emoji"))
-}
-
-@Test("WebUIConfetti renders burst")
-func confetti() {
-    let v = WebUIConfetti()
-    #expect(v.markup.html.contains("class=\"confetti confetti--round\""))
-}
-
-@Test("WebUICountdown renders units")
-func countdown() {
-    let v = WebUICountdown(label: "Launch", units: [.init(5, label: "m"), .init(3, label: "s")], urgent: true)
-    let h = v.markup.html
-    #expect(h.contains("class=\"countdown countdown--urgent\""))
-    #expect(h.contains("countdown__unit"))
-}
-
-@Test("WebUICookieConsent renders banner")
-func cookieConsent() {
-    let v = WebUICookieConsent(title: "Cookies", text: "we use cookies") { WebUIButton("Accept") }
-    let h = v.markup.html
-    #expect(h.contains("class=\"cookie-consent\""))
-    #expect(h.contains("cookie-consent__actions"))
-}
-
-@Test("WebUIPullRefresh renders indicator")
-func pullRefresh() {
-    let v = WebUIPullRefresh(state: .loading, text: "refreshing")
-    #expect(v.markup.html.contains("class=\"pull-refresh pull-refresh--active\""))
-}
-
 @Test("WebUISkeletonCard renders placeholder")
 func skeletonCard() {
     let v = WebUISkeletonCard(withMedia: true)
     #expect(v.markup.html.contains("class=\"skeleton-card\""))
-}
-
-@Test("WebUIAppletCard renders tile")
-func appletCard() {
-    let v = WebUIAppletCard(title: "instances", value: "8")
-    let h = v.markup.html
-    #expect(h.contains("class=\"applet-card\""))
-    #expect(h.contains("applet-card__value"))
 }
 
 @Test("WebUIAvatarStack renders overlapping avatars")
@@ -878,15 +787,6 @@ func inlineEditSelfWires() {
     #expect(!h.contains("data-component-id=\"ie\""))
 }
 
-@Test("WebUIRecurrence self-wires chips and days")
-func recurrenceSelfWires() {
-    let v = WebUIRecurrence(options: [.init("Daily", active: true)], id: "rec", onChange: { _ in [] })
-    let h = v.markup.html
-    #expect(h.contains("data-component-id=\"rec\""))
-    #expect(h.contains("id=\"rec-chip-0\""))
-    #expect(h.contains("id=\"rec-day-0\""))
-}
-
 @Test("WebUIChipInput self-wires remove buttons")
 func chipInputSelfWires() {
     let v = WebUIChipInput(chips: ["a", "b"], id: "ci", onChange: { _ in [] })
@@ -931,20 +831,6 @@ func mentionSelfWires() {
     let h = v.markup.html
     #expect(h.contains("data-component-id=\"mn\""))
     #expect(h.contains("id=\"mn-option-0\""))
-}
-
-@Test("WebUICookieConsent self-wires")
-func cookieConsentSelfWires() {
-    let v = WebUICookieConsent(text: "c", id: "cc", onSelect: { _ in [] }) { WebUIButton("Accept") }
-    let h = v.markup.html
-    #expect(h.contains("data-component-id=\"cc\""))
-}
-
-@Test("WebUIPullRefresh self-wires on refresh")
-func pullRefreshSelfWires() {
-    let v = WebUIPullRefresh(state: .loading, id: "pr", onRefresh: { _ in [] })
-    let h = v.markup.html
-    #expect(h.contains("data-component-id=\"pr\""))
 }
 
 // MARK: - Dropdown contract: caller-owned trigger, server-owned open state

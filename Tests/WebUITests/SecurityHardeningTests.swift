@@ -427,9 +427,11 @@ struct DismissMarkerTests {
 		#expect(WebUIModal(title: "t") { Text("") }.markup.html.contains("data-dismiss"))
 	}
 
-	@Test("chip remove emits data-remove")
-	func removeMarker() {
-		#expect(WebUIChip("t", removable: true).markup.html.contains("data-remove"))
+	@Test("banner text is escaped")
+	func bannerEscaping() {
+		let html = WebUIBanner(message: "<script>alert(1)</script>").markup.html
+		#expect(html.contains("&lt;script&gt;"))
+		#expect(!html.contains("<script>"))
 	}
 
 	@Test("attribute modifier exposes arbitrary attributes")

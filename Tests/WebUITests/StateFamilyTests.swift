@@ -54,14 +54,6 @@ struct StateFamilyTests {
 
     // MARK: loads
 
-    @Test("PullRefresh's idle/active keep their bytes; active is loading")
-    func pullRefreshStates() {
-        #expect(render(WebUIPullRefresh(state: .idle)).contains("class=\"pull-refresh pull-refresh--idle\" role=\"status\""))
-        #expect(render(WebUIPullRefresh(state: .loading)).contains("class=\"pull-refresh pull-refresh--active\" role=\"status\""))
-        let slot: LoadState = WebUIPullRefresh(state: .loading).state
-        #expect(slot == .loading)
-    }
-
     @Test("Attachment's ready/uploading/error keep their bytes")
     func attachmentStates() {
         #expect(render(WebUIAttachment(name: "a", state: .ready)).contains("class=\"attachment\""))
