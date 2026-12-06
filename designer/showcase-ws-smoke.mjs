@@ -14,7 +14,7 @@
 // server's own bytes.
 //
 // usage: node designer/showcase-ws-smoke.mjs
-//   spawns WebUIShowcaseServer on :9092, probes, tears down. exits non-zero on failure.
+//   spawns WebUIShowcase --serve on :9092, probes, tears down. exits non-zero on failure.
 
 import { spawn } from "node:child_process";
 import { dirname, join } from "node:path";
@@ -148,7 +148,7 @@ async function navigateRoundTrip(id) {
   return result;
 }
 
-const server = spawn(join(ROOT, ".build/debug/WebUIShowcaseServer"), ["--port", String(PORT)], {
+const server = spawn(join(ROOT, ".build/debug/WebUIShowcase"), ["--serve", String(PORT)], {
   cwd: ROOT,
   stdio: ["ignore", "pipe", "pipe"],
 });

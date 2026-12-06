@@ -157,21 +157,10 @@ func renderBench(n: Int) {
     print("   (page under test: \(html.utf8.count) bytes, sheet: \(defined.count) classes)")
 }
 
-func intFlag(named name: String, default fallback: Int) -> Int {
-    if let i = CommandLine.arguments.firstIndex(of: name),
-       i + 1 < CommandLine.arguments.count,
-       let v = Int(CommandLine.arguments[i + 1]), v > 0 {
-        return v
-    }
-    return fallback
-}
-
 // MARK: - Server (WebUIServer: page + assets + /ws, content-addressed css)
 
-@main
 struct WebUIShowcaseServer {
-    static func main() async throws {
-        let port = intFlag(named: "--port", default: 9092)
+    static func run(port: Int) async throws {
         if let i = CommandLine.arguments.firstIndex(of: "--render-bench"),
            i + 1 < CommandLine.arguments.count,
            let n = Int(CommandLine.arguments[i + 1]) {

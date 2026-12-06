@@ -32,7 +32,7 @@ import { chromium } from "playwright";
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const PORT = 9094;
 const ORIGIN = `http://localhost:${PORT}`;
-const BINARY = join(ROOT, ".build", "out", "Products", "Debug", "WebUIAuthExample");
+const BINARY = join(ROOT, ".build", "out", "Products", "Debug", "WebUIExample");
 const LOGIN = `${ORIGIN}/login`;
 const SETTINGS = `${ORIGIN}/settings/passkeys`;
 
@@ -149,7 +149,7 @@ process.on("exit", () => {
 	}
 });
 
-server = spawn(BINARY, ["--port", String(PORT)], { cwd: ROOT, stdio: ["ignore", "pipe", "pipe"] });
+server = spawn(BINARY, ["--auth", String(PORT)], { cwd: ROOT, stdio: ["ignore", "pipe", "pipe"] });
 server.stdout.on("data", noteOutput);
 server.stderr.on("data", noteOutput);
 server.on("exit", (code, signal) => {

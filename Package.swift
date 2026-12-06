@@ -66,40 +66,27 @@ let package = Package(
             name: "WebUIClientRuntime",
             targets: ["WebUIClientRuntime"]
         ),
+        // the wave-3 acceptance demo (`--basic`, the default) and the auth demo
+        // (`--auth`) in one binary.
         .executable(
             name: "WebUIExample",
             targets: ["WebUIExample"]
         ),
+        // the probes and the benchmark: `--styled`, `--cascade`, `--event-deck`
+        // and `bench` (render µs, bytes per page, allocs/render, peak RSS).
         .executable(
-            name: "WebUIEventDeck",
-            targets: ["WebUIEventDeck"]
+            name: "WebUIProbe",
+            targets: ["WebUIProbe"]
         ),
-        .executable(
-            name: "WebUIAuthExample",
-            targets: ["WebUIAuthExample"]
-        ),
+        // the static generator (default, or `--generate <path>`), the live
+        // showcase (`--serve`) and one standalone block (`--block <name>`).
         .executable(
             name: "WebUIShowcase",
             targets: ["WebUIShowcase"]
         ),
         .executable(
-            name: "WebUICascadeProbe",
-            targets: ["WebUICascadeProbe"]
-        ),
-        .executable(
             name: "WebUISmokeTest",
             targets: ["WebUISmokeTest"]
-        ),
-        .executable(
-            name: "WebUIShowcaseServer",
-            targets: ["WebUIShowcaseServer"]
-        ),
-        // the repo's first benchmark target (plan §12 / task 0.7): render µs,
-        // bytes per page, peak RSS, and the allocation column (libmalloc's
-        // `malloc_logger` on macOS; `n/a (platform)` elsewhere).
-        .executable(
-            name: "WebUIBench",
-            targets: ["WebUIBench"]
         ),
     ],
     dependencies: [
@@ -206,11 +193,21 @@ let package = Package(
                 "WebUIWire",
             ]
         ),
+        // the probes and the benchmark in one binary: `--styled` (the
+        // styled-element comparisons), `--cascade` (the W5.3 host-cascade pair),
+        // `--event-deck` (the wave-4 deck) and `bench` (the render bench — µs,
+        // bytes, allocs/render, peak RSS). the union of the four dependency sets.
         .executableTarget(
-            name: "WebUIProbeStyled",
+            name: "WebUIProbe",
             dependencies: [
                 "WebUI",
                 "WebUIDesignSystem",
+                // the bench renders the hydration smoke view and the full
+                // showcase, both of which live in WebUIBlocks.
+                "WebUIBlocks",
+                // the event deck is a hosted page: the server + its lifecycle.
+                "WebUIServer",
+                .product(name: "ServiceLifecycle", package: "swift-service-lifecycle"),
             ]
         ),
 
@@ -383,33 +380,19 @@ let package = Package(
         ),
 
         // ── Example ──────────────────────────────────────────────
+        // `--basic` (the default) is the wave-3 acceptance demo; `--auth` is the
+        // password + passkey demo. the union of the two former targets' deps.
         .executableTarget(
             name: "WebUIExample",
             dependencies: [
                 "WebUI",
                 "WebUIDesignSystem",
                 "WebUIServer",
-                .product(name: "ServiceLifecycle", package: "swift-service-lifecycle"),
-            ]
-        ),
-        .executableTarget(
-            name: "WebUIEventDeck",
-            dependencies: [
-                "WebUI",
-                "WebUIDesignSystem",
-                "WebUIServer",
-                .product(name: "ServiceLifecycle", package: "swift-service-lifecycle"),
-            ]
-        ),
-        .executableTarget(
-            name: "WebUIAuthExample",
-            dependencies: [
-                "WebUI",
-                "WebUIDesignSystem",
                 "WebUIAuth",
                 "WebUIHost",
                 .product(name: "RAW", package: "rawdog"),
                 .product(name: "Logging", package: "swift-log"),
+                .product(name: "ServiceLifecycle", package: "swift-service-lifecycle"),
                 .product(name: "NIOPosix", package: "swift-nio"),
                 .product(name: "NIOHTTP1", package: "swift-nio"),
                 .product(name: "NIOCore", package: "swift-nio"),
@@ -418,6 +401,9 @@ let package = Package(
         ),
 
         // ── Showcase ─────────────────────────────────────────────
+        // no selector (or `--generate <path>`) renders the static artifact,
+        // `--serve` hosts the live showcase, `--block <name>` hosts one
+        // standalone block. the union of the three former targets' deps.
         .executableTarget(
             name: "WebUIShowcase",
             dependencies: [
@@ -425,7 +411,9 @@ let package = Package(
                 "WebUIDesignSystem",
                 "WebUIChart",
                 "WebUIBlocks",
+                "WebUIServer",
                 .product(name: "Logging", package: "swift-log"),
+                .product(name: "ServiceLifecycle", package: "swift-service-lifecycle"),
                 .product(name: "NIOPosix", package: "swift-nio"),
                 .product(name: "NIOHTTP1", package: "swift-nio"),
                 .product(name: "NIOCore", package: "swift-nio"),
@@ -460,44 +448,10 @@ let package = Package(
         ),
 
         // ── Live showcase server (serves the full showcase, swift-generated) ──
-        .executableTarget(
-            name: "WebUIShowcaseServer",
-            dependencies: [
-                "WebUI",
-                "WebUIDesignSystem",
-                "WebUIChart",
-                "WebUIBlocks",
-                "WebUIServer",
-                .product(name: "Logging", package: "swift-log"),
-                .product(name: "ServiceLifecycle", package: "swift-service-lifecycle"),
-            ]
-        ),
-
-        // ── Benchmark (plan §12 / task 0.7) ──────────────────────────────────
-        // the numbers D6's allocation gate reads: it renders the smoke view and
-        // the full showcase and prints µs/render, bytes, allocs/render (macOS
-        // only) and peak RSS. not a plugin: it binds nothing and writes nothing,
-        // so `swift run WebUIBench` is the whole invocation.
-        .executableTarget(
-            name: "WebUIBench",
-            dependencies: [
-                "WebUI",
-                "WebUIDesignSystem",
-                "WebUIBlocks",
-            ]
-        ),
+        // the `--serve` mode now lives in the merged WebUIShowcase target above.
 
         // ── Host-cascade probe (W5.3 browser gate) ──────────────────────────
-        // renders two self-contained pages through the real emission path —
-        // the framework sheet plus a host StyleSheet, and the same markup with
-        // no host sheet — for the designer/cascade-probe.mjs browser gate.
-        .executableTarget(
-            name: "WebUICascadeProbe",
-            dependencies: [
-                "WebUI",
-                "WebUIDesignSystem",
-            ]
-        ),
+        // the `--cascade` mode now lives in the merged WebUIProbe target above.
 
         // ── Blocks: standalone page scaffolds, composed from the existing set ──
         .target(
@@ -508,16 +462,7 @@ let package = Package(
                 "WebUIChart",
             ]
         ),
-        .executableTarget(
-            name: "WebUIBlocksServer",
-            dependencies: [
-                "WebUI",
-                "WebUIBlocks",
-                "WebUIServer",
-                .product(name: "Logging", package: "swift-log"),
-                .product(name: "ServiceLifecycle", package: "swift-service-lifecycle"),
-            ]
-        ),
+        // the `--block` mode now lives in the merged WebUIShowcase target above.
 
         // ── Plugins ──────────────────────────────────────────────
         .plugin(
@@ -590,7 +535,7 @@ let package = Package(
             ),
             dependencies: [
                 .target(name: "WebUISmokeTest"),
-                .target(name: "WebUIShowcaseServer"),
+                .target(name: "WebUIShowcase"),
             ]
         ),
         // `gate`: smoke / fullstack-smoke. each gate hosts its own server,

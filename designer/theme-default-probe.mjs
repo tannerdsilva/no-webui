@@ -90,7 +90,7 @@ const binPath = join(shown.out.trim(), "WebUIExample");
 
 let server = null;
 process.on("exit", () => { if (server) { try { server.kill("SIGKILL"); } catch {} } });
-server = spawn(binPath, ["--port", String(PORT)], { cwd: ROOT, stdio: ["ignore", "ignore", "ignore"] });
+server = spawn(binPath, ["--basic", String(PORT)], { cwd: ROOT, stdio: ["ignore", "ignore", "ignore"] });
 if (!(await waitForServer())) {
   bad("server did not become ready on :48000 (kill any WebUIExample holding the port and re-run)");
   process.exit(1);

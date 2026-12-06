@@ -102,8 +102,8 @@ const browser = await chromium.launch();
 
 for (const name of BLOCKS) {
   console.log("block: " + name);
-  const server = spawn(join(ROOT, ".build/debug/WebUIBlocksServer"),
-                       ["--port", String(PORT), "--block", name], { cwd: ROOT });
+  const server = spawn(join(ROOT, ".build/debug/WebUIShowcase"),
+                       ["--block", name, "--port", String(PORT)], { cwd: ROOT });
   let log = "";
   server.stdout.on("data", (d) => (log += d));
   server.stderr.on("data", (d) => (log += d));

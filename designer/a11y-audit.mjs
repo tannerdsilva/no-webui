@@ -13,7 +13,7 @@
 // not merely an unexercised code path.
 //
 // usage: node designer/a11y-audit.mjs
-//   spawns WebUIShowcaseServer on :43000, then WebUIBlocksServer per block on
+//   spawns WebUIShowcase --serve on :43000, then WebUIShowcase --block per block on
 //   the same port, probes, tears down each. exits non-zero on any failure.
 
 import { spawn } from "node:child_process";
@@ -442,10 +442,10 @@ console.log("");
 
 const BLOCKS = ["dashboard", "login", "signup", "sidebar-default", "sidebar-collapsible", "sidebar-rail", "sidebar-inset", "patterns"];
 
-await auditServed("showcase", [".build/debug/WebUIShowcaseServer", "--port", String(PORT)]);
-await auditServed("blocks index", [".build/debug/WebUIBlocksServer", "--port", String(PORT)]);
+await auditServed("showcase", [".build/debug/WebUIShowcase", "--serve", String(PORT)]);
+await auditServed("blocks index", [".build/debug/WebUIShowcase", "--block", "index", "--port", String(PORT)]);
 for (const block of BLOCKS) {
-  await auditServed(`block ${block}`, [".build/debug/WebUIBlocksServer", "--port", String(PORT), "--block", block]);
+  await auditServed(`block ${block}`, [".build/debug/WebUIShowcase", "--block", block, "--port", String(PORT)]);
 }
 
 console.log("");

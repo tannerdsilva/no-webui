@@ -10,8 +10,8 @@ import Darwin
 
 // MARK: - Auth server ceremony tests
 
-// end-to-end ceremony tests for the `WebUIAuthExample` server. each test
-// boots the real binary on an ephemeral port (via `--port`), then drives the
+// end-to-end ceremony tests for the `WebUIExample --auth` server. each test
+// boots the real binary on an ephemeral port (via `--auth --port`), then drives the
 // login / websocket / logout ceremony over raw POSIX sockets — no scripts, no
 // extra dependencies, and no shared state between tests (each test gets a
 // fresh server).
@@ -953,8 +953,8 @@ final class RawSocket {
 
 // MARK: - Auth server harness
 
-/// locates the built `WebUIAuthExample` binary and boots one instance on an
-/// ephemeral port for each test.
+/// locates the built `WebUIExample` binary (the merged target; `--auth` selects
+/// the ceremony demo) and boots one instance on an ephemeral port per test.
 final class AuthServer {
 	let process: Process?
 	let port: Int
@@ -969,7 +969,7 @@ final class AuthServer {
 		let port = try selectFreePort()
 		let process = Process()
 		process.executableURL = binary
-		process.arguments = ["--port", "\(port)"] + extraArguments
+		process.arguments = ["--auth", "--port", "\(port)"] + extraArguments
 		process.standardOutput = FileHandle.nullDevice
 		process.standardError = FileHandle.nullDevice
 		try process.run()
@@ -1004,13 +1004,13 @@ final class AuthServer {
 	private static func locateBinary() throws -> URL {
 		let build = packageRoot().appendingPathComponent(".build")
 		let fileManager = FileManager.default
-		let fast = build.appendingPathComponent("debug/WebUIAuthExample")
+		let fast = build.appendingPathComponent("debug/WebUIExample")
 		if fileManager.isExecutableFile(atPath: fast.path) {
 			return fast
 		}
 		let subdirs = (try? fileManager.contentsOfDirectory(at: build, includingPropertiesForKeys: nil)) ?? []
 		for sub in subdirs where sub.hasDirectoryPath {
-			let candidate = sub.appendingPathComponent("debug/WebUIAuthExample")
+			let candidate = sub.appendingPathComponent("debug/WebUIExample")
 			if fileManager.isExecutableFile(atPath: candidate.path) {
 				return candidate
 			}
@@ -1057,7 +1057,7 @@ enum AuthServerError: Error, CustomStringConvertible {
 	var description: String {
 		switch self {
 		case .binaryMissing:
-			"WebUIAuthExample binary not found under .build/ — run `swift build` first"
+			"WebUIExample binary not found under .build/ — run `swift build` first"
 		case .notReady(let port):
 			"auth server did not become ready on port \(port)"
 		}

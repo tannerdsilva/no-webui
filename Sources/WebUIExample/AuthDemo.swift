@@ -474,13 +474,11 @@ extension AuthDemo {
 
 // MARK: - entry point
 
-@main
 struct WebUIAuthExample {
-	static func main() async throws {
-		// one read: the port the relying party's origin names and the port the
-		// server binds must be the same number, or every ceremony fails on the
-		// browser's origin check.
-		let port = intFlag("--port", fallback: 9091)
+	static func run(port: Int) async throws {
+		// the port the relying party's origin names and the port the server
+		// binds must be the same number, or every ceremony fails on the
+		// browser's origin check — the dispatcher resolves it once.
 		// the pool's lifetime is the group's: `PasswordThreadPoolService.run()`
 		// starts it and stops it, so this entry point owns neither call.
 		let passwordService = PasswordThreadPoolService(

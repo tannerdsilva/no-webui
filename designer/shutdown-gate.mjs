@@ -18,7 +18,7 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const PORT = 9094;
-const BIN = join(ROOT, ".build/debug/WebUIBlocksServer");
+const BIN = join(ROOT, ".build/debug/WebUIShowcase");
 const EXIT_BUDGET_MS = 5000;
 
 let pass = 0, fail = 0;
@@ -37,7 +37,7 @@ async function waitReady(child) {
 
 // 1. the regression case: SIGTERM with a connected page must still exit.
 {
-  const server = spawn(BIN, ["--port", String(PORT), "--block", "dashboard", "--dir", "ltr"], { cwd: ROOT });
+  const server = spawn(BIN, ["--block", "dashboard", "--port", String(PORT), "--dir", "ltr"], { cwd: ROOT });
   let log = "";
   server.stdout.on("data", (d) => (log += d));
   server.stderr.on("data", (d) => (log += d));
@@ -73,7 +73,7 @@ async function waitReady(child) {
 
 // 2. the control: no connection, SIGTERM still exits (this one never regressed).
 {
-  const server = spawn(BIN, ["--port", String(PORT), "--block", "login", "--dir", "ltr"], { cwd: ROOT });
+  const server = spawn(BIN, ["--block", "login", "--port", String(PORT), "--dir", "ltr"], { cwd: ROOT });
   let log = "";
   server.stdout.on("data", (d) => (log += d));
   server.stderr.on("data", (d) => (log += d));

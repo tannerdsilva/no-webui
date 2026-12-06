@@ -23,7 +23,7 @@ import { chromium } from "playwright";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const PORT = 9099;
-const SERVER = process.env.WEBUI_CHART_AUDIT_SERVER ?? join(ROOT, ".build/debug/WebUIShowcaseServer");
+const SERVER = process.env.WEBUI_CHART_AUDIT_SERVER ?? join(ROOT, ".build/debug/WebUIShowcase");
 const VIEWPORTS = [{ w: 320, h: 900 }, { w: 390, h: 900 }, { w: 480, h: 900 },
                    { w: 768, h: 900 }, { w: 1024, h: 900 }, { w: 1440, h: 900 }];
 const THEMES = ["light", "dark"];
@@ -119,7 +119,7 @@ const MEASURE = () => {
   };
 };
 
-const server = spawn(SERVER, ["--port", String(PORT)], { cwd: ROOT });
+const server = spawn(SERVER, ["--serve", String(PORT)], { cwd: ROOT });
 let log = "";
 server.stdout.on("data", (d) => (log += d));
 server.stderr.on("data", (d) => (log += d));

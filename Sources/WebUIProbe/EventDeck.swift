@@ -286,9 +286,8 @@ func deckBody() -> String {
 
 // MARK: - server entry
 
-@main
 struct WebUIEventDeck {
-    static func main() async throws {
+    static func run(port: Int) async throws {
         let router = Router {
             Route.page("/") { request in
                 DeckDocument(renderToken: request.renderToken.value)
@@ -296,7 +295,7 @@ struct WebUIEventDeck {
         }
         let server = WebUIServer(
             router: router,
-            config: WebUIServerConfig(port: intFlag(named: "--port", default: 39000))
+            config: WebUIServerConfig(port: port)
         )
         // a long-lived process is launched by the group, not awaited in main.
         // the group traps nothing unless the signals are named (both lists default
@@ -311,15 +310,5 @@ struct WebUIEventDeck {
         } catch is CancellationError {
             // the signal asked for exactly this: the listener is already down.
         }
-    }
-
-    /// parse a positive-integer flag (`--name N`) with a fallback.
-    static func intFlag(named name: String, default fallback: Int) -> Int {
-        if let i = CommandLine.arguments.firstIndex(of: name),
-           i + 1 < CommandLine.arguments.count,
-           let v = Int(CommandLine.arguments[i + 1]), v > 0 {
-            return v
-        }
-        return fallback
     }
 }

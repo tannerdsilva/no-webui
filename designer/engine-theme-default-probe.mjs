@@ -11,13 +11,13 @@
 // discarded. the scheme half was fixed in 8c72e86; the prelude had both shapes right from
 // the start. this probe is the gate.
 //
-// the page under test is served by WebUIShowcaseServer, but the probe stamps the
+// the page under test is served by WebUIShowcase --serve, but the probe stamps the
 // `data-scheme`/`data-theme` a HOST would have server-rendered onto <html> via route
 // interception — so the default is deterministic and the engine's boot is the only
 // variable.
 //
 // usage: node designer/engine-theme-default-probe.mjs
-//   spawns WebUIShowcaseServer on :9093, runs two browser contexts, tears down.
+//   spawns WebUIShowcase --serve on :9093, runs two browser contexts, tears down.
 //   exits non-zero on failure. needs `playwright` resolvable from the repo root.
 
 import { spawn } from "node:child_process";
@@ -61,7 +61,7 @@ if (await ping()) {
   process.exit(1);
 }
 
-const server = spawn(join(ROOT, ".build/debug/WebUIShowcaseServer"), ["--port", String(PORT)], {
+const server = spawn(join(ROOT, ".build/debug/WebUIShowcase"), ["--serve", String(PORT)], {
   cwd: ROOT,
   stdio: ["ignore", "pipe", "pipe"],
 });

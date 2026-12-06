@@ -73,7 +73,7 @@ let server = null;
 // outlive the gate or poison :38000 for the next run.
 process.on("exit", () => { if (server) { try { server.kill("SIGKILL"); } catch {} } });
 
-server = spawn(binPath, ["--port", String(PORT)], {
+server = spawn(binPath, ["--basic", String(PORT)], {
   cwd: ROOT,
   stdio: ["ignore", "ignore", "ignore"],
 });

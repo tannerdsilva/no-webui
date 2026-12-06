@@ -6,10 +6,10 @@ import WebUIDesignSystem
 // emission path and exits, so the node gate (designer/cascade-probe.mjs) can
 // drive them in headless chromium:
 //
-//   WebUICascadeProbe --generate <path>   the host page: framework sheet +
-//                                         a host StyleSheet (the delivered artifact)
-//   WebUICascadeProbe --control <path>    the same markup, no host sheet — the
-//                                         framework baseline the host overrides
+//   WebUIProbe --cascade --generate <path>   the host page: framework sheet +
+//                                            a host StyleSheet (the delivered artifact)
+//   WebUIProbe --cascade --control <path>    the same markup, no host sheet — the
+//                                            framework baseline the host overrides
 //
 // the page uses raw framework-class markup on purpose: the question being
 // measured is the cascade, not a component render.
@@ -49,14 +49,21 @@ func write(_ html: String, to path: String) {
     try! html.write(to: URL(fileURLWithPath: path), atomically: true, encoding: .utf8)
 }
 
-let args = CommandLine.arguments
-if let i = args.firstIndex(of: "--generate"), i + 1 < args.count {
-    write(page(styled: true), to: args[i + 1])
-    print("host page written to \(args[i + 1])")
-} else if let i = args.firstIndex(of: "--control"), i + 1 < args.count {
-    write(page(styled: false), to: args[i + 1])
-    print("control page written to \(args[i + 1])")
-} else {
-    print("usage: WebUICascadeProbe --generate <path> | --control <path>")
-    exit(1)
+// MARK: - the cascade mode
+
+/// `--generate <path>` writes the host page (framework sheet + host StyleSheet),
+/// `--control <path>` writes the same markup with no host sheet. it lives in a
+/// function because a target has exactly one main.swift (the dispatcher).
+func runCascadeProbe() {
+    let args = CommandLine.arguments
+    if let i = args.firstIndex(of: "--generate"), i + 1 < args.count {
+        write(page(styled: true), to: args[i + 1])
+        print("host page written to \(args[i + 1])")
+    } else if let i = args.firstIndex(of: "--control"), i + 1 < args.count {
+        write(page(styled: false), to: args[i + 1])
+        print("control page written to \(args[i + 1])")
+    } else {
+        print("usage: WebUIProbe --cascade --generate <path> | --cascade --control <path>")
+        exit(1)
+    }
 }

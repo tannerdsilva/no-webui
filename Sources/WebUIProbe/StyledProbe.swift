@@ -98,81 +98,7 @@ func pair(
     print("             \(a == b ? "IDENTICAL" : "DIFFERENT  <-- regression")")
 }
 
-// MARK: - 1. the spacing axis (Views.swift:4477 and :3369)
 
-pair(
-    "Div(class: ClassName(.setRow, .setRowStackLg))",
-    Div(class: "set-row set-row-stack-lg") { Text("main model") },
-    SetRow(stack: .large) { Text("main model") },
-    "SetRow(stack: .large)"
-)
-
-pair(
-    "Div(class: ClassName(.setRow, .setRowStack))",
-    Div(class: "set-row set-row-stack") { Text("pinned") },
-    SetRow(stack: .regular) { Text("pinned") },
-    "SetRow(stack: .regular)"
-)
-
-// the axis is optional, so "no variant" is still expressible
-pair(
-    "Div(class: .setRow)",
-    Div(class: "set-row") { Text("plain") },
-    SetRow { Text("plain") },
-    "SetRow"
-)
-
-// MARK: - 2. the state axis (Views.swift:3242)
-
-pair(
-    "Span(class: ClassName(.plBadge, .badgeActive))",
-    Span(class: "pl-badge badge-active") { Text("ACTIVE") },
-    PlBadge(state: .active) { Text("ACTIVE") },
-    "PlBadge(state: .active)"
-)
-
-// MARK: - 3. the role axis (Views.swift:1629)
-
-pair(
-    "Div(class: ClassName(.msg, .assistant))",
-    Div(class: "msg assistant") { Text("hello") },
-    Msg(role: .assistant) { Text("hello") },
-    "Msg(role: .assistant)"
-)
-
-// MARK: - 4. the severity axis, with no children (Views.swift:5234)
-
-pair(
-    "Span(class: ClassName(.dot, .dotInfo)) {}",
-    Span(class: "dot dot-info") { EmptyView() },
-    Dot(severity: .info),
-    "Dot(severity: .info)"
-)
-
-// MARK: - 5. the placement axis (Views.swift:4444)
-
-pair(
-    "Div(class: ClassName(.detailSub, .cardSub))",
-    Div(class: "detail-sub card-sub") { Text("sub-line") },
-    DetailSub(placement: .card) { Text("sub-line") },
-    "DetailSub(placement: .card)"
-)
-
-// MARK: - what the scoped enum buys
-
-// none of these compile, which is the point. a generic class argument checks
-// membership in the sheet; a scoped enum checks membership in this component:
-//
-//     SetRow(stack: .danger)        // type 'SetRow.Stack' has no member 'danger'
-//     SetRow(stack: .dotErr)        // 'dotErr' is not a Stack
-//     Dot(severity: .large)         // 'large' is not a Severity
-//     PlBadge(state: .streaming)    // 'streaming' is not a State
-//
-// whereas `Div<CatDot, AkvV>` — two unrelated tokens — compiles.
-
-print("")
-print("  axes are scoped: SetRow.Stack is regular/large/tight, Dot.Severity is")
-print("  info/warn/err. no other class in the sheet can reach either component.")
 
 // MARK: - Layer 1, on a real component: arc's ArcButton
 
@@ -233,32 +159,6 @@ public struct ArcButtonV2: StyledElement {
     }
 }
 
-let v1 = ArcButtonV1(
-    label: "Remove", id: "mc-del-1", component: "mc-del-1",
-    className: "primary-btn", tabIndex: nil, disabled: false, hidden: true,
-    views: Text("Remove").viewNode
-)
-
-let v2 = ArcButtonV2(
-    id: "mc-del-1", component: "mc-del-1", type: "button",
-    tabIndex: nil, disabled: false, hidden: true,
-    content: Text("Remove").viewNode
-)
-
-let a = v1.markup.html
-let b = v2.markup.html
-print("")
-print("arc today  ArcButtonV1  (23 lines of attribute assembly)")
-print("           \(a)")
-print("after      ArcButtonV2  (6 lines of contribution, no renderer)")
-print("           \(b)")
-if a == b {
-    print("           IDENTICAL")
-} else {
-    print("           attribute ORDER differs — same set, different position:")
-    print("           v1: id, data-component-id, class, type, tabindex, disabled, hidden")
-    print("           v2: id, class, data-component-id, type, tabindex, disabled, hidden")
-}
 
 
 // MARK: - payload AND axes on one type
@@ -276,13 +176,6 @@ public struct ModelConfigRow {
     @Axis public var stack: Stack? = nil
 }
 
-let plainRow = ModelConfigRow(name: "deepseek-v4-flash", model: "custom") { Text("row") }
-let stackedRow = ModelConfigRow(name: "deepseek-v4-flash", model: "custom", stack: .tight) { Text("row") }
-
-print("")
-print("payload + axis, no class expression at the call site:")
-print("  ModelConfigRow(name:model:)          \(plainRow.markup.html)")
-print("  ModelConfigRow(name:model:stack:.tight) \(stackedRow.markup.html)")
 
 
 // MARK: - the class derived from the type name
@@ -296,12 +189,6 @@ public struct DetailCard { }
 @StyledElement(.div, class: "form-grid-2")
 public struct FormGrid2 { }
 
-let derived = DetailCard { Text("body") }
-let overridden = FormGrid2 { Text("cells") }
-print("")
-print("class derived from the type name:")
-print("  DetailCard            \(derived.markup.html)")
-print("  FormGrid2 (override)  \(overridden.markup.html)")
 
 // MARK: - 6. the declared child tree: DetailCard
 
@@ -364,42 +251,6 @@ public struct DetailCardDeclared {
     @Part(.div, class: .detailSub) public var sub: String? = nil
 }
 
-pair(
-    "Legacy.DetailCard(title:sub:)",
-    Legacy.DetailCard(title: "Storage", sub: "where sessions live") { Text("body") },
-    DetailCardDeclared(title: "Storage", sub: "where sessions live") { Text("body") },
-    "DetailCardDeclared(title:sub:)"
-)
-
-pair(
-    "Legacy.DetailCard(title:)",
-    Legacy.DetailCard(title: "Storage") { Text("body") },
-    DetailCardDeclared(title: "Storage") { Text("body") },
-    "DetailCardDeclared(title:)"
-)
-
-pair(
-    "Legacy.DetailCard(title: \"\", sub:)",
-    Legacy.DetailCard(title: "", sub: "where sessions live") { Text("body") },
-    DetailCardDeclared(sub: "where sessions live") { Text("body") },
-    "DetailCardDeclared(sub:)"
-)
-
-// the omission rule: an empty part is no part — not an empty element with the
-// sheet's own margins on it
-pair(
-    "Legacy.DetailCard(title: \"\", sub: \"\")",
-    Legacy.DetailCard(title: "", sub: "") { Text("body") },
-    DetailCardDeclared(title: "", sub: "") { Text("body") },
-    "DetailCardDeclared(title: \"\", sub: \"\")"
-)
-
-pair(
-    "Legacy.DetailCard(title:extraClass:)",
-    Legacy.DetailCard(title: "Storage", extraClass: "card-lead") { Text("body") },
-    DetailCardDeclared(title: "Storage", class: "card-lead") { Text("body") },
-    "DetailCardDeclared(title:class:)"
-)
 
 // MARK: - 7. element-free: a component with no wrapper of its own
 
@@ -411,19 +262,175 @@ public struct StyledStack {
     @Part(.span, class: .dot) public var marker: String? = nil
 }
 
-pair(
-    "Group { Span…; content }",
-    Group {
-        Span(class: "dot") { Text("m") }
-        Text("content")
-    },
-    StyledStack(marker: "m") { Text("content") },
-    "StyledStack(marker:)"
-)
+// MARK: - the probe run
 
-pair(
-    "Group { content }",
-    Group { Text("content") },
-    StyledStack { Text("content") },
-    "StyledStack"
-)
+/// the probe's executable half: every comparison this mode prints. it lives in
+/// a function because a target has exactly one main.swift (the dispatcher), and
+/// the declarations above stay at file scope so the macros expand.
+func runStyledProbe() {
+	// MARK: - 1. the spacing axis (Views.swift:4477 and :3369)
+
+	pair(
+	    "Div(class: ClassName(.setRow, .setRowStackLg))",
+	    Div(class: "set-row set-row-stack-lg") { Text("main model") },
+	    SetRow(stack: .large) { Text("main model") },
+	    "SetRow(stack: .large)"
+	)
+
+	pair(
+	    "Div(class: ClassName(.setRow, .setRowStack))",
+	    Div(class: "set-row set-row-stack") { Text("pinned") },
+	    SetRow(stack: .regular) { Text("pinned") },
+	    "SetRow(stack: .regular)"
+	)
+
+	// the axis is optional, so "no variant" is still expressible
+	pair(
+	    "Div(class: .setRow)",
+	    Div(class: "set-row") { Text("plain") },
+	    SetRow { Text("plain") },
+	    "SetRow"
+	)
+
+	// MARK: - 2. the state axis (Views.swift:3242)
+
+	pair(
+	    "Span(class: ClassName(.plBadge, .badgeActive))",
+	    Span(class: "pl-badge badge-active") { Text("ACTIVE") },
+	    PlBadge(state: .active) { Text("ACTIVE") },
+	    "PlBadge(state: .active)"
+	)
+
+	// MARK: - 3. the role axis (Views.swift:1629)
+
+	pair(
+	    "Div(class: ClassName(.msg, .assistant))",
+	    Div(class: "msg assistant") { Text("hello") },
+	    Msg(role: .assistant) { Text("hello") },
+	    "Msg(role: .assistant)"
+	)
+
+	// MARK: - 4. the severity axis, with no children (Views.swift:5234)
+
+	pair(
+	    "Span(class: ClassName(.dot, .dotInfo)) {}",
+	    Span(class: "dot dot-info") { EmptyView() },
+	    Dot(severity: .info),
+	    "Dot(severity: .info)"
+	)
+
+	// MARK: - 5. the placement axis (Views.swift:4444)
+
+	pair(
+	    "Div(class: ClassName(.detailSub, .cardSub))",
+	    Div(class: "detail-sub card-sub") { Text("sub-line") },
+	    DetailSub(placement: .card) { Text("sub-line") },
+	    "DetailSub(placement: .card)"
+	)
+	// MARK: - what the scoped enum buys
+
+	// none of these compile, which is the point. a generic class argument checks
+	// membership in the sheet; a scoped enum checks membership in this component:
+	//
+	//     SetRow(stack: .danger)        // type 'SetRow.Stack' has no member 'danger'
+	//     SetRow(stack: .dotErr)        // 'dotErr' is not a Stack
+	//     Dot(severity: .large)         // 'large' is not a Severity
+	//     PlBadge(state: .streaming)    // 'streaming' is not a State
+	//
+	// whereas `Div<CatDot, AkvV>` — two unrelated tokens — compiles.
+
+	print("")
+	print("  axes are scoped: SetRow.Stack is regular/large/tight, Dot.Severity is")
+	print("  info/warn/err. no other class in the sheet can reach either component.")
+	let v1 = ArcButtonV1(
+	    label: "Remove", id: "mc-del-1", component: "mc-del-1",
+	    className: "primary-btn", tabIndex: nil, disabled: false, hidden: true,
+	    views: Text("Remove").viewNode
+	)
+
+	let v2 = ArcButtonV2(
+	    id: "mc-del-1", component: "mc-del-1", type: "button",
+	    tabIndex: nil, disabled: false, hidden: true,
+	    content: Text("Remove").viewNode
+	)
+
+	let a = v1.markup.html
+	let b = v2.markup.html
+	print("")
+	print("arc today  ArcButtonV1  (23 lines of attribute assembly)")
+	print("           \(a)")
+	print("after      ArcButtonV2  (6 lines of contribution, no renderer)")
+	print("           \(b)")
+	if a == b {
+	    print("           IDENTICAL")
+	} else {
+	    print("           attribute ORDER differs — same set, different position:")
+	    print("           v1: id, data-component-id, class, type, tabindex, disabled, hidden")
+	    print("           v2: id, class, data-component-id, type, tabindex, disabled, hidden")
+	}
+	let plainRow = ModelConfigRow(name: "deepseek-v4-flash", model: "custom") { Text("row") }
+	let stackedRow = ModelConfigRow(name: "deepseek-v4-flash", model: "custom", stack: .tight) { Text("row") }
+
+	print("")
+	print("payload + axis, no class expression at the call site:")
+	print("  ModelConfigRow(name:model:)          \(plainRow.markup.html)")
+	print("  ModelConfigRow(name:model:stack:.tight) \(stackedRow.markup.html)")
+	let derived = DetailCard { Text("body") }
+	let overridden = FormGrid2 { Text("cells") }
+	print("")
+	print("class derived from the type name:")
+	print("  DetailCard            \(derived.markup.html)")
+	print("  FormGrid2 (override)  \(overridden.markup.html)")
+	pair(
+	    "Legacy.DetailCard(title:sub:)",
+	    Legacy.DetailCard(title: "Storage", sub: "where sessions live") { Text("body") },
+	    DetailCardDeclared(title: "Storage", sub: "where sessions live") { Text("body") },
+	    "DetailCardDeclared(title:sub:)"
+	)
+
+	pair(
+	    "Legacy.DetailCard(title:)",
+	    Legacy.DetailCard(title: "Storage") { Text("body") },
+	    DetailCardDeclared(title: "Storage") { Text("body") },
+	    "DetailCardDeclared(title:)"
+	)
+
+	pair(
+	    "Legacy.DetailCard(title: \"\", sub:)",
+	    Legacy.DetailCard(title: "", sub: "where sessions live") { Text("body") },
+	    DetailCardDeclared(sub: "where sessions live") { Text("body") },
+	    "DetailCardDeclared(sub:)"
+	)
+
+	// the omission rule: an empty part is no part — not an empty element with the
+	// sheet's own margins on it
+	pair(
+	    "Legacy.DetailCard(title: \"\", sub: \"\")",
+	    Legacy.DetailCard(title: "", sub: "") { Text("body") },
+	    DetailCardDeclared(title: "", sub: "") { Text("body") },
+	    "DetailCardDeclared(title: \"\", sub: \"\")"
+	)
+
+	pair(
+	    "Legacy.DetailCard(title:extraClass:)",
+	    Legacy.DetailCard(title: "Storage", extraClass: "card-lead") { Text("body") },
+	    DetailCardDeclared(title: "Storage", class: "card-lead") { Text("body") },
+	    "DetailCardDeclared(title:class:)"
+	)
+	pair(
+	    "Group { Span…; content }",
+	    Group {
+	        Span(class: "dot") { Text("m") }
+	        Text("content")
+	    },
+	    StyledStack(marker: "m") { Text("content") },
+	    "StyledStack(marker:)"
+	)
+
+	pair(
+	    "Group { content }",
+	    Group { Text("content") },
+	    StyledStack { Text("content") },
+	    "StyledStack"
+	)
+}

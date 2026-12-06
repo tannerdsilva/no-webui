@@ -2,7 +2,7 @@
 // designer/cascade-probe.mjs — browser proof that a host StyleSheet wins the
 // cascade by origin, with zero `!important`.
 //
-// the page bytes come from the REAL emission path: WebUICascadeProbe renders
+// the page bytes come from the REAL emission path: WebUIProbe --cascade renders
 // a host page (framework sheet + a host StyleSheet) and a control page (the
 // same markup, no host sheet) through WebUIDocument, and this gate drives both
 // in headless chromium. each probe pair faces a real shipped framework rule,
@@ -48,15 +48,15 @@ console.log("=== host cascade probe ===");
 const built = await run("swift", ["build"]);
 if (built.code !== 0) { console.log(built.out.slice(-400)); bad("swift build"); process.exit(1); }
 const shown = await run("swift", ["build", "--show-bin-path"]);
-const probeBin = join(shown.out.trim(), "WebUICascadeProbe");
+const probeBin = join(shown.out.trim(), "WebUIProbe");
 
 const tmp = mkdtempSync(join(tmpdir(), "w53-cascade-"));
 const hostPath = join(tmp, "host.html");
 const controlPath = join(tmp, "control.html");
-const g = await run(probeBin, ["--generate", hostPath]);
-const c = await run(probeBin, ["--control", controlPath]);
+const g = await run(probeBin, ["--cascade", "--generate", hostPath]);
+const c = await run(probeBin, ["--cascade", "--control", controlPath]);
 if (g.code !== 0 || c.code !== 0) {
-	bad(`WebUICascadeProbe failed (${g.code}/${c.code}): ${(g.out + c.out).slice(-400)}`);
+	bad(`WebUIProbe --cascade failed (${g.code}/${c.code}): ${(g.out + c.out).slice(-400)}`);
 	process.exit(1);
 }
 const hostPage = readFileSync(hostPath, "utf8");

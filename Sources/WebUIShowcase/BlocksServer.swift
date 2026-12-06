@@ -6,39 +6,18 @@ import WebUIServer
 
 // MARK: - Standalone blocks server
 //
-// one block per process: `--block <name>` (default `index`, which lists every
-// block). the page is a `Router` — one `Route.page` for "/" and one for the
-// historic "/index.html" alias — handed to the server beside the `EventRouter`
-// the process's handlers register on, so the page and its events share one
-// socket. serving one block per process keeps every block genuinely
+// one block per process: `WebUIShowcase --block <name>` (default `index`, which
+// lists every block). the page is a `Router` — one `Route.page` for "/" and one
+// for the historic "/index.html" alias — handed to the server beside the
+// `EventRouter` the process's handlers register on, so the page and its events
+// share one socket. serving one block per process keeps every block genuinely
 // standalone, which is the property the p6 exit gate asks for, and the index
 // links them all.
 
-/// `--flag <int>` with a default (the same parser shape as the showcase server).
-func intFlag(named name: String, default fallback: Int) -> Int {
-	if let i = CommandLine.arguments.firstIndex(of: name),
-	   i + 1 < CommandLine.arguments.count,
-	   let v = Int(CommandLine.arguments[i + 1]), v > 0 {
-		return v
-	}
-	return fallback
-}
-
-/// `--flag <string>` with a default.
-func stringFlag(named name: String, default fallback: String) -> String {
-	if let i = CommandLine.arguments.firstIndex(of: name),
-	   i + 1 < CommandLine.arguments.count {
-		return CommandLine.arguments[i + 1]
-	}
-	return fallback
-}
-
-@main
 struct WebUIBlocksServer {
-	static func main() async throws {
+	static func run(port: Int, blockName: String) async throws {
 		let logger = Logger(label: "webui.blocks")
-		let port = intFlag(named: "--port", default: 9093)
-		let name = stringFlag(named: "--block", default: "index")
+		let name = blockName
 		let dir = stringFlag(named: "--dir", default: "")
 		let block = Block(rawValue: name)
 

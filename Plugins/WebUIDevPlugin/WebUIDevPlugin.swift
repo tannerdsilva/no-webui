@@ -106,16 +106,19 @@ struct WebUIDevPlugin: CommandPlugin {
 	// MARK: - showcase-serve
 
 	// hosts the live swift-generated showcase server as a child, the same way
-	// `serve` hosts the smoke server.
+	// `serve` hosts the smoke server. the merged WebUIShowcase binary takes the
+	// `--serve` selector; its port rides `--port`, which the readiness check
+	// below already parses.
 	private func showcaseServe(context: PluginContext, arguments: [String]) async throws {
 		var extractor = ArgumentExtractor(arguments)
 		let port = extractor.extractOption(named: "port").first ?? "9092"
 		let base = "http://127.0.0.1:\(port)"
 
-		let server = try context.tool(named: "WebUIShowcaseServer")
+		let server = try context.tool(named: "WebUIShowcase")
 
 		let process = Process()
 		process.executableURL = server.url
+		process.arguments = ["--serve", "--port", port]
 		process.standardOutput = FileHandle.standardOutput
 		process.standardError = FileHandle.standardError
 		try process.run()

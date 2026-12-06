@@ -11,7 +11,7 @@ import Darwin
 import Glibc
 #endif
 
-// MARK: - WebUIBench
+// MARK: - the bench mode
 //
 // the repo's first benchmark target — the number the plan's §12 row and D6's
 // allocation gate read. it renders two pages that already exist (the hydration
@@ -41,7 +41,7 @@ struct BenchPage {
 /// the two pages, each holding one router for the whole run — the shape a
 /// long-lived server has, so a re-render is measured as a re-render.
 ///
-/// the document wraps the snapshot exactly as `WebUIShowcase/main.swift` does:
+/// the document wraps the snapshot exactly as `ShowcaseGenerate.swift` does:
 /// the page body renders under its own `RenderContext`, the document around it
 /// does not. that split is what keeps the showcase row's byte count equal to
 /// the artifact pin rather than a few bytes off it.
@@ -245,7 +245,7 @@ private func printTable(_ rows: [Measurement], iterations: Int, warmup: Int) {
 
 // MARK: - main
 
-let benchArguments = CommandLine.arguments
+private let benchArguments = CommandLine.arguments
 private func intArgument(_ name: String, default fallback: Int) -> Int {
 	guard let index = benchArguments.firstIndex(of: name), index + 1 < benchArguments.count,
 		let value = Int(benchArguments[index + 1]), value > 0
@@ -253,8 +253,13 @@ private func intArgument(_ name: String, default fallback: Int) -> Int {
 	return value
 }
 
-let iterations = intArgument("--iterations", default: 100)
-let warmup = intArgument("--warmup", default: 10)
+/// the bench mode's whole invocation: parse `--iterations`/`--warmup`, measure
+/// both pages, print the table. it lives in a function because a target has
+/// exactly one main.swift (the dispatcher); the numbers it prints are unchanged.
+func runBench() {
+	let iterations = intArgument("--iterations", default: 100)
+	let warmup = intArgument("--warmup", default: 10)
 
-let measurements = benchPages().map { measure($0, warmup: warmup, iterations: iterations) }
-printTable(measurements, iterations: iterations, warmup: warmup)
+	let measurements = benchPages().map { measure($0, warmup: warmup, iterations: iterations) }
+	printTable(measurements, iterations: iterations, warmup: warmup)
+}

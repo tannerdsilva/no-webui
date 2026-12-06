@@ -34,7 +34,7 @@
 // exists in the served markup with the right data-event declaration.
 //
 // usage: node designer/event-deck-probe.mjs
-//   spawns WebUIEventDeck on :39000 (fresh port band), probes, tears down.
+//   spawns WebUIProbe --event-deck on :39000 (fresh port band), probes, tears down.
 
 import { spawn } from "node:child_process";
 import { dirname, join } from "node:path";
@@ -203,7 +203,7 @@ const binPath = await (async () => {
     process.exit(1);
   }
   const shown = await run("swift", ["build", "--show-bin-path"]);
-  return join(shown.out.trim(), "WebUIEventDeck");
+  return join(shown.out.trim(), "WebUIProbe");
 })();
 
 let server = null;
@@ -212,11 +212,11 @@ process.on("exit", () => {
   if (browser) { try { browser.close(); } catch {} }
   if (server) { try { server.kill("SIGKILL"); } catch {} }
 });
-server = spawn(binPath, ["--port", String(PORT)], { cwd: ROOT, stdio: ["ignore", "ignore", "ignore"] });
+server = spawn(binPath, ["--event-deck", String(PORT)], { cwd: ROOT, stdio: ["ignore", "ignore", "ignore"] });
 
 const page = await waitForServer();
 if (page === null) {
-  bad(`deck server did not become ready on :${PORT} (kill any WebUIEventDeck holding it and re-run)`);
+  bad(`deck server did not become ready on :${PORT} (kill any WebUIProbe --event-deck holding it and re-run)`);
   process.exit(1);
 }
 ok(`deck server ready on :${PORT}`);
