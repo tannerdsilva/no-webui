@@ -346,9 +346,11 @@ let package = Package(
                 // `Hash.swift`.
                 .product(name: "RAW", package: "rawdog"),
                 .product(name: "RAW_sha256", package: "rawdog"),
-                // the minifier and the prose guard live in the wire leaf (`ProseGuard` is
-                // package-level, which is exactly why this library — not a plugin — is where
-                // a consumer's tool meets them).
+                // the minifier and the prose guard live in the shared wire leaf, which
+                // WebUI itself depends on: `minifyCSS` is called by the renderer
+                // (`HTMLDocument`), and `ProseGuard` is `package`-level, so a consumer's
+                // tool meets both there without a WebUI dependency (which would cycle
+                // through WebUI's own asset plugin -> `WebUIAssetTool` -> this library).
                 .target(name: "WebUIWire"),
             ]
         ),
