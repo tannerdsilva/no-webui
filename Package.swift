@@ -157,8 +157,7 @@ let package = Package(
                 .product(name: "RAW_hmac", package: "rawdog"),
             ],
             plugins: [
-                "WebUIAssetPlugin",
-                "WebUIIconPlugin",
+                "WebUIBuildPlugin",
             ]
         ),
         // ── capability islands ───────────────────────────────────
@@ -262,7 +261,7 @@ let package = Package(
                 .product(name: "Logging", package: "swift-log"),
             ],
             plugins: [
-                "WebUIAssetPlugin",
+                "WebUIBuildPlugin",
             ]
         ),
         .target(
@@ -535,16 +534,10 @@ let package = Package(
 
         // ── Plugins ──────────────────────────────────────────────
         .plugin(
-            name: "WebUIAssetPlugin",
+            name: "WebUIBuildPlugin",
             capability: .buildTool(),
             dependencies: [
                 .target(name: "WebUIAssetTool"),
-            ]
-        ),
-        .plugin(
-            name: "WebUIIconPlugin",
-            capability: .buildTool(),
-            dependencies: [
                 .target(name: "WebUIIconTool"),
             ]
         ),
@@ -593,67 +586,40 @@ let package = Package(
                 .target(name: "WebUIShowcase"),
             ]
         ),
+        // `dev`: serve / showcase-serve / probe. SwiftPM's command capability
+        // carries exactly one custom verb, and `performCommand` never receives
+        // the invoking verb — so the subcommand is dispatched from the first
+        // argument inside the plugin.
         .plugin(
-            name: "WebUIServePlugin",
+            name: "WebUIDevPlugin",
             capability: .command(
                 intent: .custom(
-                    verb: "serve",
-                    description: "Host the smoke/demo server on :9123 (requires --disable-sandbox)."
-                )
-            ),
-            dependencies: [
-                .target(name: "WebUISmokeTest"),
-            ]
-        ),
-        .plugin(
-            name: "WebUIShowcaseServePlugin",
-            capability: .command(
-                intent: .custom(
-                    verb: "showcase-serve",
-                    description: "Host the live swift-generated showcase server on :9092 (requires --disable-sandbox)."
-                )
-            ),
-            dependencies: [
-                .target(name: "WebUIShowcaseServer"),
-            ]
-        ),
-        .plugin(
-            name: "WebUISmokePlugin",
-            capability: .command(
-                intent: .custom(
-                    verb: "smoke",
-                    description: "Self-contained smoke gate: hosts the server, checks it, tears down."
-                )
-            ),
-            dependencies: [
-                .target(name: "WebUISmokeTest"),
-            ]
-        ),
-        .plugin(
-            name: "WebUIFullstackSmokePlugin",
-            capability: .command(
-                intent: .custom(
-                    verb: "fullstack-smoke",
-                    description: "Self-contained full-stack gate: hosts the server, drives live WS round-trips, tears down."
-                )
-            ),
-            dependencies: [
-                .target(name: "WebUISmokeTest"),
-            ]
-        ),
-        .plugin(
-            name: "WebUIProbePlugin",
-            capability: .command(
-                intent: .custom(
-                    verb: "probe",
-                    description: "Check whether a port is in use."
+                    verb: "dev",
+                    description: "serve / showcase-serve / probe (serve and showcase-serve require --disable-sandbox)."
                 ),
                 permissions: [
                     .allowNetworkConnections(scope: .local(ports: [9123]),
                                               reason: "connect-probe port 9123"),
                 ]
             ),
-            dependencies: []
+            dependencies: [
+                .target(name: "WebUISmokeTest"),
+                .target(name: "WebUIShowcaseServer"),
+            ]
+        ),
+        // `gate`: smoke / fullstack-smoke. each gate hosts its own server,
+        // checks it, and tears it down (bind requires --disable-sandbox).
+        .plugin(
+            name: "WebUIGatePlugin",
+            capability: .command(
+                intent: .custom(
+                    verb: "gate",
+                    description: "smoke / fullstack-smoke — self-contained gates: hosts the server, checks it, tears down (requires --disable-sandbox)."
+                )
+            ),
+            dependencies: [
+                .target(name: "WebUISmokeTest"),
+            ]
         ),
 
         // ── Tests ────────────────────────────────────────────────

@@ -600,7 +600,7 @@ struct WebUIBudgetPlugin: CommandPlugin {
             for target in targets {
                 let manifest = target
                     .appendingPathComponent("destination")
-                    .appendingPathComponent("WebUIAssetPlugin")
+                    .appendingPathComponent("WebUIBuildPlugin")
                     .appendingPathComponent("AssetsManifest.json")
                 guard let data = FileManager.default.contents(atPath: manifest.path),
                       let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
