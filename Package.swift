@@ -121,12 +121,34 @@ let package = Package(
                 // it, so a string island still links no rawdog code.
                 .product(name: "RAW", package: "rawdog"),
             ],
+            // `HostCalls.swift` declares the hostcall ABI with
+            // `@_extern(wasm, module:name:)`. the syntax is behind the `Extern`
+            // experimental feature: without this setting the compiler reports
+            // "expected '{' in body of function declaration" at each
+            // declaration (S1 measured it). the declarations themselves are
+            // `#if os(WASI)`, so a host build never parses them.
+            swiftSettings: [
+                .enableExperimentalFeature("Extern"),
+            ],
             linkerSettings: [
                 // `Double.rounded()` lowers to a plain `round` call, and an
                 // island product pulls in no other target that would bring libm
                 // along. apple platforms get their math from libSystem, so the
                 // setting is linux-only.
                 .linkedLibrary("m", .when(platforms: [.linux])),
+                // the embedded `_Concurrency` archive carries the donate entry
+                // point (`swift_task_donateThreadToGlobalExecutorUntil`) but
+                // leaves its `...Impl` undefined; the cooperative executor and
+                // its `RunLoopExecutor` conformance live in this archive, which
+                // SwiftPM does not add on its own (S1). declared here — not on
+                // the island runtime — because a leaf-only workspace kernel
+                // links this target without the runtime and still exports
+                // `webui_pump`. scoped to wasi: a global `-Xlinker` flag also
+                // lands on the host link of the macro targets in the graph,
+                // where ld rejects a wasm archive. the archive is referenced
+                // only by the `WEBUI_CLIENT_ABI` code path, so an ordinary
+                // island's link does not pull its members in.
+                .linkedLibrary("swift_ConcurrencyDefaultExecutor", .when(platforms: [.wasi])),
             ]
         ),
         .target(
@@ -171,6 +193,10 @@ let package = Package(
                 // macro dylib, say) never sees a wasm archive. this used to ride
                 // the plugin as a global -Xswiftc flag, which broke exactly that
                 // host link once an island depended on a macro-bearing package.
+                //
+                // the concurrency archive is NOT here: it belongs to
+                // `WebUIWire`, because a leaf-only workspace kernel links the
+                // wire without this runtime and still exports `webui_pump`.
                 .linkedLibrary("swiftUnicodeDataTables", .when(platforms: [.wasi])),
             ]
         ),

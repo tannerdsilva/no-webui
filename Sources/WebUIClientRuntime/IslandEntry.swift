@@ -15,6 +15,16 @@
 // returns `0` when the installed island has no reducer, which the engine reads
 // exactly as it reads a missing export — leave the region alone. one wire set,
 // zero per-product branching (the plugin's export audit pins it).
+//
+// a *capability-bearing* artifact additionally exports the client ABI's seven
+// doors (`webui_alloc`/`webui_free`/`webui_boot`/`webui_frame`/`webui_event`/
+// `webui_pump`/`webui_alloc_table`), and only then. they are declared in
+// `WebUIWire` (`ClientABI`, in `HostCalls.swift`) and compiled only when the
+// island plugin defines `WEBUI_CLIENT_ABI` — which it does exactly for a product
+// whose `Island.capabilities` is non-empty — so an ordinary island's export
+// surface is unchanged. `run` installs them at runtime only when the island's
+// grant is non-empty, so a product built with the flag but declaring nothing
+// still exports inert doors.
 
 import Synchronization
 import WebUIWire
@@ -88,6 +98,9 @@ public enum IslandEntry {
 	/// what the server rendered.
 	public static func run<I: Island>(_ type: I.Type) where I.Input == String {
 		#if os(WASI)
+		#if WEBUI_CLIENT_ABI
+		if !I.capabilities.isEmpty { ClientABI.install() }
+		#endif
 		render = { argsJSON in
 			let mount = islandStringMount(argsJSON)
 			let width = I.resizes ? mount.width : nil
@@ -108,6 +121,9 @@ public enum IslandEntry {
 	/// mechanism on the js side.
 	public static func run<I: Island, P: IslandPayloadEncodable & IslandPayloadDecodable>(_ type: I.Type) where I.Input == P {
 		#if os(WASI)
+		#if WEBUI_CLIENT_ABI
+		if !I.capabilities.isEmpty { ClientABI.install() }
+		#endif
 		render = { argsJSON in
 			guard let mount: (payload: P, width: Int?) = IslandEnvelope.decodeMount(argsJSON) else {
 				return ""
@@ -131,6 +147,9 @@ public enum IslandEntry {
 	/// the new width without losing what the user did.
 	public static func run<I: InteractiveIsland>(_ type: I.Type) where I.Input == String {
 		#if os(WASI)
+		#if WEBUI_CLIENT_ABI
+		if !I.capabilities.isEmpty { ClientABI.install() }
+		#endif
 		let regions = InteractiveRegionTable<I>()
 		render = { argsJSON in
 			let mount = islandStringMount(argsJSON)
@@ -150,6 +169,9 @@ public enum IslandEntry {
 	/// static typed island.
 	public static func run<I: InteractiveIsland, P: IslandPayloadEncodable & IslandPayloadDecodable>(_ type: I.Type) where I.Input == P {
 		#if os(WASI)
+		#if WEBUI_CLIENT_ABI
+		if !I.capabilities.isEmpty { ClientABI.install() }
+		#endif
 		let regions = InteractiveRegionTable<I>()
 		render = { argsJSON in
 			guard let mount: (payload: P, width: Int?) = IslandEnvelope.decodeMount(argsJSON) else {

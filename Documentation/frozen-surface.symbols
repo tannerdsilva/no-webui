@@ -10,7 +10,7 @@
 # forced it. `Tests/WebUITests/FrozenSurfaceTests.swift` fails when this
 # file and a fresh extraction diverge, naming every added and removed symbol.
 #
-# re-measured 2026-12-06: 6463 symbols across 10 modules.
+# re-measured 2026-12-06: 6549 symbols across 10 modules.
 
 ## WebUIWire
 
@@ -197,6 +197,9 @@ Aside.class
 Aside.content
 Aside.init(class:content:)
 Aside.viewNode
+AsyncPump
+AsyncPump.pump()
+AsyncPump.pumpCount
 AttributeContribution
 AttributeContribution.decorate(_:into:)
 AttributeContribution.init(_:)
@@ -270,6 +273,19 @@ Blockquote.content
 Blockquote.init(_:)
 Blockquote.init(content:)
 Blockquote.viewNode
+BrowserHandle
+BrowserHandle.Kind
+BrowserHandle.Kind.canvas
+BrowserHandle.Kind.dom
+BrowserHandle.Kind.editor
+BrowserHandle.Kind.image
+BrowserHandle.Kind.init(rawValue:)
+BrowserHandle.Kind.timer
+BrowserHandle.Kind.worker
+BrowserHandle.id
+BrowserHandle.init(kind:id:)
+BrowserHandle.kind
+BrowserHandle.release()
 BufferRendering
 BufferRendering.markup
 BufferRendering.render(into:)
@@ -398,6 +414,35 @@ ClearOnSubmitAttribute
 ClearOnSubmitAttribute.init()
 ClearOnSubmitAttribute.name
 ClearOnSubmitAttribute.value
+ClientABI
+ClientABI.allocate(_:)
+ClientABI.allocationTable()
+ClientABI.boot()
+ClientABI.deallocate(_:)
+ClientABI.event(_:_:)
+ClientABI.eventHook
+ClientABI.frame(_:)
+ClientABI.frameHook
+ClientABI.install()
+ClientABI.isInstalled
+ClientABI.pump()
+ClientABI.version
+ClientCapabilities
+ClientCapabilities.all
+ClientCapabilities.domOps
+ClientCapabilities.editor
+ClientCapabilities.graphics
+ClientCapabilities.init(rawValue:)
+ClientCapabilities.init(spelling:)
+ClientCapabilities.keymaps
+ClientCapabilities.named(_:)
+ClientCapabilities.names
+ClientCapabilities.orderedNames
+ClientCapabilities.rawValue
+ClientCapabilities.spelling
+ClientCapabilities.storage
+ClientCapabilities.sync
+ClientCapabilities.worker
 ClientFieldValidator
 ClientFieldValidator.failure(_:value:)
 ClientFieldValidator.init(rules:)
@@ -1016,6 +1061,18 @@ HorizontalAlignment.center
 HorizontalAlignment.cssValue
 HorizontalAlignment.leading
 HorizontalAlignment.trailing
+HostCallCatalog
+HostCallCatalog.all
+HostCallCatalog.capability(module:name:)
+HostCallCatalog.descriptor(module:name:)
+HostCallCatalog.isHostNamespace(_:)
+HostCallCatalog.namespaces
+HostCallDescriptor
+HostCallDescriptor.capability
+HostCallDescriptor.init(module:name:capability:)
+HostCallDescriptor.module
+HostCallDescriptor.name
+HostCallDescriptor.qualifiedName
 Identified
 Identified.stableID
 Image
@@ -1091,6 +1148,7 @@ InteractiveIsland.Action
 InteractiveIsland.Input
 InteractiveIsland.State
 InteractiveIsland.body(_:width:)
+InteractiveIsland.capabilities
 InteractiveIsland.initialState(from:)
 InteractiveIsland.name
 InteractiveIsland.reduce(_:action:)
@@ -1098,6 +1156,7 @@ InteractiveIsland.resizes
 Island
 Island.Input
 Island.body(_:width:)
+Island.capabilities
 Island.name
 Island.resizes
 IslandCodecError
@@ -1303,6 +1362,20 @@ MediaPayload.currentTime
 MediaPayload.duration
 MediaPayload.init(currentTime:duration:readyState:code:)
 MediaPayload.readyState
+MemoryAllocator
+MemoryAllocator.Entry
+MemoryAllocator.Entry.init(offset:length:)
+MemoryAllocator.Entry.length
+MemoryAllocator.Entry.offset
+MemoryAllocator.allocate(_:)
+MemoryAllocator.allocatedBytes
+MemoryAllocator.deallocate(_:)
+MemoryAllocator.entries()
+MemoryAllocator.entryStride
+MemoryAllocator.liveCount
+MemoryAllocator.peakCount
+MemoryAllocator.tableCapacity
+MemoryAllocator.tablePointer
 Mod
 Mod.command
 Mod.control
@@ -1921,6 +1994,19 @@ WSOutgoing.reload
 WSOutgoing.state(path:value:)
 WSOutgoing.token(_:)
 WSOutgoing.update(fragments:seq:)
+WebUICore
+WebUICore.applyDOMOperation(_:length:)
+WebUICore.cancelTimer(slot:)
+WebUICore.nowMilliseconds()
+WebUICore.scheduleTimer(afterMilliseconds:slot:)
+WebUIGraphics
+WebUIGraphics.flushCanvas(_:length:)
+WebUIIO
+WebUIIO.bindKeymap(_:chord:chordLength:)
+WebUIIO.postToWorker(_:length:)
+WebUIIO.readStorage(_:keyLength:into:capacity:)
+WebUIIO.runEditorCommand(_:argument:argumentLength:)
+WebUIIO.writeStorage(_:keyLength:value:valueLength:)
 WheelPayload
 WheelPayload.deltaX
 WheelPayload.deltaY

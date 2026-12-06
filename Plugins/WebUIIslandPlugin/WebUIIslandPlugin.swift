@@ -51,6 +51,27 @@ import PackagePlugin
 /// there are no timestamps and no absolute paths — the artifact is content-addressed, so
 /// two runs over unchanged sources produce byte-identical json.
 ///
+/// ## the capability grant and its audit (D5)
+///
+/// a product declares the host doors its artifact may reach with
+/// `static var capabilities: ClientCapabilities { [.domOps, .graphics] }` in its own
+/// target's sources (an island type living in a shared fixtures target declares it
+/// through an `extension` in the product). the verb parses that option-set literal,
+/// then:
+///
+/// 1. compiles the seven-export client ABI only for a product whose grant is non-empty
+///    (`-DWEBUI_CLIENT_ABI`), so an ordinary island keeps the five-export surface;
+/// 2. reads the built artifact's import section and fails when a `webui_*` import is not
+///    covered by the grant, or is not declared in `Sources/WebUIWire/HostCalls.swift`;
+/// 3. requires the ABI exports when the grant is non-empty, and rejects them when it is
+///    empty — the export surface must equal the declared one exactly.
+///
+/// both directions are gates: a product that imports `webui_gfx.canvas_flush` while
+/// declaring only `.domOps` fails, and a product that declares `.graphics` without the
+/// ABI exports fails. capability products build in their own scratch root
+/// (`.build/wasm-island-scratch/<sdk>/abi`) so the flag does not invalidate the ordinary
+/// islands' incremental state.
+///
 /// same constraints as the other cross-build verbs: `--disable-sandbox` (the nested swift
 /// build re-enters its own sandbox), an isolated scratch root per sdk (the plugin
 /// invocation holds the package `.build` lock, so it must never build into the package's
@@ -105,7 +126,10 @@ struct WebUIIslandPlugin: CommandPlugin {
 		let swiftBin = Self.swiftBinary(environment: env)
 		let sdk = try Self.resolveSDK(sdkOverride, swiftBin: swiftBin)
 		let packageDir = context.package.directoryURL.path
-		let scratch = packageDir + "/.build/wasm-island-scratch/" + Self.pathComponent(sdk)
+		// one scratch root per sdk *and per configuration*: `buildOne` appends
+		// `/plain` or `/abi`, because the client-ABI flag flips per product and
+		// a shared root would rebuild every island on every alternating run.
+		let scratchBase = packageDir + "/.build/wasm-island-scratch/" + Self.pathComponent(sdk)
 
 		let discovered = Self.islandProducts(in: context.package)
 		let runAll = explicitAll || selections.isEmpty
@@ -155,7 +179,7 @@ struct WebUIIslandPlugin: CommandPlugin {
 						sdk: sdk,
 						swiftBin: swiftBin,
 						packageDir: packageDir,
-						scratch: scratch,
+						scratchBase: scratchBase,
 						context: context,
 						noStrip: noStrip,
 						destinationOverride: outputOverride
@@ -198,23 +222,32 @@ struct WebUIIslandPlugin: CommandPlugin {
 		sdk: String,
 		swiftBin: String,
 		packageDir: String,
-		scratch: String,
+		scratchBase: String,
 		context: PluginContext,
 		noStrip: Bool,
 		destinationOverride: String?
 	) throws -> ManifestEntry {
 		let env = ProcessInfo.processInfo.environment
 
+		// the grant first: it decides both the build flags and the audit.
+		let capabilities = try declaredCapabilities(product: product, package: context.package)
+		// a capability product compiles the client ABI, so it builds in its own
+		// scratch root — a `-D` flag that flips per product would otherwise
+		// invalidate every other island's incremental state on each run.
+		let scratch = scratchBase + (capabilities.isEmpty ? "/plain" : "/abi")
+
 		// the embedded unicode tables are declared as a wasi-scoped linker
 		// setting on `WebUIClientRuntime` (see Package.swift), not passed here:
 		// a global `-Xswiftc -lswiftUnicodeDataTables` also lands on the host
 		// link of any macro target in the graph (rawdog's RAW_macros), where ld
-		// rejects the wasm archive ("not a mach-o file").
+		// rejects the wasm archive ("not a mach-o file"). the same is true of
+		// `swift_ConcurrencyDefaultExecutor`, which is why both are target
+		// settings rather than flags here.
 
-		print("WebUIIsland: cross-building '\(product)' with \(sdk) (via \(swiftBin))")
+		print("WebUIIsland: cross-building '\(product)' with \(sdk) (via \(swiftBin))\(capabilities.isEmpty ? "" : " [capabilities: \(capabilities.sorted().joined(separator: ","))]")")
 		let build = Process()
 		build.executableURL = URL(fileURLWithPath: swiftBin)
-		build.arguments = [
+		var buildArguments = [
 			"build",
 			"-c", "release",
 			"--swift-sdk", sdk,
@@ -223,6 +256,13 @@ struct WebUIIslandPlugin: CommandPlugin {
 			"--product", product,
 			"-Xswiftc", "-Osize",
 		]
+		// the seven-export client ABI is compiled only for a product that
+		// declares a capability: `IslandEntry` guards its exports on this flag,
+		// and an ordinary island must not carry the allocator/pump code.
+		if !capabilities.isEmpty {
+			buildArguments += ["-Xswiftc", "-DWEBUI_CLIENT_ABI"]
+		}
+		build.arguments = buildArguments
 		let pipe = Pipe()
 		build.standardOutput = pipe
 		build.standardError = pipe
@@ -289,10 +329,25 @@ struct WebUIIslandPlugin: CommandPlugin {
 			if let _ = try? FileManager.default.removeItem(atPath: stripped) {}
 		}
 
-		// artifact contract, part 2 — the export surface is the wire contract,
+		// artifact contract, part 2 — every `webui_*` import must be covered by
+		// the product's declared capabilities, and declared in the catalog. the
+		// import section survives stripping, so this reads the shipped bytes.
+		let hostImports = try auditImports(
+			artifact: destination,
+			product: product,
+			capabilities: capabilities,
+			context: context
+		)
+
+		// artifact contract, part 3 — the export surface is the wire contract,
 		// checked on the artifact that actually ships (stripping removes the name
 		// section, never the export section).
-		let exports = try auditExports(artifact: destination, product: product, context: context)
+		let exports = try auditExports(
+			artifact: destination,
+			product: product,
+			capabilities: capabilities,
+			context: context
+		)
 
 		// pre-gzip: the serving seam (and the embed plugin after it) ships the
 		// compressed bytes, so the manifest pins both forms and the digests the
@@ -300,7 +355,7 @@ struct WebUIIslandPlugin: CommandPlugin {
 		// reached through the tool the plugin already runs.
 		let gzipPath = destination + ".gz"
 		let digest = try Self.gzip(tool: tool.url, source: destination, destination: gzipPath)
-		print("WebUIIsland: ready \(product) (name '\(name)') — \(digest.bytes) B\(noStrip ? "" : " stripped") → \(digest.gzipBytes) B gz, sha \(digest.sha256.prefix(12))…, \(exports.count) exports")
+		print("WebUIIsland: ready \(product) (name '\(name)') — \(digest.bytes) B\(noStrip ? "" : " stripped") → \(digest.gzipBytes) B gz, sha \(digest.sha256.prefix(12))…, \(exports.count) exports, \(hostImports.count) host imports")
 
 		return ManifestEntry(
 			name: name,
@@ -689,26 +744,79 @@ struct WebUIIslandPlugin: CommandPlugin {
 	/// reducer installed), which the engine treats exactly like a missing
 	/// export. the alternative — a per-product export surface — would put a
 	/// static artifact one symbol away from an interactive one for no benefit.
-	private static let standardExports: Set<String> = [
+	private static let wireExports: Set<String> = [
 		"webui_input_ptr", "webui_frame_ptr", "webui_frame_len", "webui_render_region",
 		"webui_dispatch_event",
 	]
 
+	/// the client ABI's entry points (`D5`): exported only by an artifact whose
+	/// product declares capabilities, because `IslandEntry` compiles them behind
+	/// `WEBUI_CLIENT_ABI` — which this verb defines exactly for that product.
+	///
+	/// `webui_alloc_table` is the audit door beside the six: its address is the
+	/// `(u32 count, u32 offset, u32 length)` table a host reads to see what the
+	/// module still holds.
+	private static let abiExports: Set<String> = [
+		"webui_alloc", "webui_free", "webui_boot", "webui_frame", "webui_event",
+		"webui_pump", "webui_alloc_table",
+	]
+
 	/// returns the artifact's full export surface, sorted — the manifest's `exports`.
+	///
+	/// two artifact shapes are legal, and each has its own required surface:
+	///
+	/// - an *island* artifact (its closure links `WebUIClientRuntime`) exports the
+	///   five-export wire, plus the seven-export ABI only when the product
+	///   declares a capability;
+	/// - a *kernel* artifact (leaf-only, no island runtime) exports the seven
+	///   ABI doors and nothing else, so it must declare at least one capability.
+	///
+	/// the split is what lets a workspace kernel stay under the size ceiling: the
+	/// island runtime's five exports are roots that keep the json envelope, the
+	/// utf-8 scanner and the action vocabulary alive.
 	private func auditExports(
 		artifact: String,
 		product: String,
+		capabilities: Set<String>,
 		context: PluginContext
 	) throws -> [String] {
 		let bytes = Array(try Data(contentsOf: URL(fileURLWithPath: artifact)))
 		let exported = Set(try Self.exportNames(bytes))
+		// the runtime declares the wire set; the leaf declares the ABI set. each
+		// is cross-checked against its target's `@_expose` names, so the two
+		// cannot drift apart silently.
 		let runtimeExposed = Set(Self.exposedNames(in: context.package, target: "WebUIClientRuntime"))
-		if !runtimeExposed.isEmpty, runtimeExposed != Self.standardExports {
-			let drift = runtimeExposed.symmetricDifference(Self.standardExports).sorted()
+		if !runtimeExposed.isEmpty, runtimeExposed != Self.wireExports {
+			let drift = runtimeExposed.symmetricDifference(Self.wireExports).sorted()
 			print("WebUIIsland: export audit: wire contract drifted \(drift)")
 			throw WebUIIslandError.artifactViolation("WebUIClientRuntime exports \(drift) beyond the canonical wire set")
 		}
-		let declared = Self.standardExports.union(Self.exposedNames(in: context.package, target: product))
+		let leafExposed = Set(Self.exposedNames(in: context.package, target: "WebUIWire"))
+		if !leafExposed.isEmpty, leafExposed != Self.abiExports {
+			let drift = leafExposed.symmetricDifference(Self.abiExports).sorted()
+			print("WebUIIsland: export audit: client ABI drifted \(drift)")
+			throw WebUIIslandError.artifactViolation("WebUIWire exports \(drift) beyond the canonical ABI set")
+		}
+
+		var byName: [String: Target] = [:]
+		for target in context.package.targets { byName[target.name] = target }
+		let shape = Self.closure(of: product, in: byName)
+		let isIslandArtifact = shape.contains("WebUIClientRuntime")
+
+		let required: Set<String>
+		if isIslandArtifact {
+			required = capabilities.isEmpty
+				? Self.wireExports
+				: Self.wireExports.union(Self.abiExports)
+		} else {
+			guard !capabilities.isEmpty else {
+				throw WebUIIslandError.artifactViolation(
+					"\(product) links no island runtime and declares no capabilities — a kernel artifact must declare at least one host door"
+				)
+			}
+			required = Self.abiExports
+		}
+		let declared = required.union(Self.exposedNames(in: context.package, target: product))
 		// wasm always exports memory, and a wasi command module exports _start;
 		// everything else must be declared in source.
 		let baseline: Set<String> = ["memory", "_start"]
@@ -717,10 +825,273 @@ struct WebUIIslandPlugin: CommandPlugin {
 		guard missing.isEmpty, undeclared.isEmpty else {
 			if !missing.isEmpty { print("WebUIIsland: export audit: missing \(missing)") }
 			if !undeclared.isEmpty { print("WebUIIsland: export audit: undeclared \(undeclared)") }
+			let abiDrift = Set(missing).union(undeclared).intersection(Self.abiExports)
+			if !abiDrift.isEmpty {
+				print("WebUIIsland: export audit: the client ABI surface drifted \(abiDrift.sorted()) — the grant is \(capabilities.isEmpty ? "[]" : capabilities.sorted().joined(separator: ","))")
+			}
 			throw WebUIIslandError.artifactViolation("export surface of \(product) does not match its declarations")
 		}
-		print("WebUIIsland: export audit: \(exported.count) exports (\(exported.sorted().joined(separator: ", ")))")
+		print("WebUIIsland: export audit: \(exported.count) exports (\(exported.sorted().joined(separator: ", "))) [\(isIslandArtifact ? "island" : "kernel") shape]")
 		return exported.sorted()
+	}
+
+	// MARK: - the capability grant (D5)
+
+	/// the product's declared `Island.capabilities`, parsed from the product
+	/// target's own sources.
+	///
+	/// the grant is the *product's* declaration, never a dependency's: an island
+	/// type that lives in a shared fixtures target declares its grant through an
+	/// `extension` in the product target, so a fixture used by three products
+	/// cannot hand one of them a capability the others did not ask for.
+	///
+	/// the canonical spelling is one option-set literal on the declaration's
+	/// line:
+	///
+	/// ```swift
+	/// static var capabilities: ClientCapabilities { [.domOps, .graphics] }
+	/// ```
+	///
+	/// a computed grant (`.all`, a union, a conditional) is refused rather than
+	/// guessed — an audit that guessed would grant a door nobody declared. no
+	/// declaration at all is the empty grant.
+	private func declaredCapabilities(product: String, package: Package) throws -> Set<String> {
+		guard let target = package.targets.first(where: { $0.name == product }) as? SwiftSourceModuleTarget else {
+			return []
+		}
+		let vocabulary = Self.capabilityVocabulary(in: package)
+		var capabilities: Set<String> = []
+		for file in target.sourceFiles where file.path.string.hasSuffix(".swift") {
+			guard let text = try? String(contentsOfFile: file.path.string, encoding: .utf8) else { continue }
+			guard let tokens = try Self.capabilityTokens(in: text) else { continue }
+			for token in tokens {
+				guard let capability = Self.capabilityName(from: token), vocabulary.contains(capability) else {
+					throw WebUIIslandError.artifactViolation(
+						"\(product): '\(token)' is not a ClientCapabilities name (\(file.path.string)) — the vocabulary is [\(vocabulary.joined(separator: ", "))]"
+					)
+				}
+				capabilities.insert(capability)
+			}
+		}
+		return capabilities
+	}
+
+	/// every declared option-set literal in `text`, one token per capability.
+	///
+	/// a line that mentions `capabilities` without `ClientCapabilities` is not a
+	/// declaration (a doc comment, a variable of another type) and is ignored;
+	/// a line that names both must carry a `[...]` literal on that line, or the
+	/// audit refuses it rather than guessing.
+	private static func capabilityTokens(in text: String) throws -> [String]? {
+		var tokens: [String]? = nil
+		for (offset, line) in text.split(separator: "\n", omittingEmptySubsequences: false).enumerated() {
+			guard line.contains("capabilities"), line.contains("ClientCapabilities") else { continue }
+			// the protocol requirement (`{ get }`) is not a declaration.
+			guard !line.contains("{ get }") else { continue }
+			guard let open = line.firstIndex(of: "["), let close = line.lastIndex(of: "]"), open < close else {
+				throw WebUIIslandError.artifactViolation(
+					"a capabilities declaration has no option-set literal (line \(offset + 1)): '\(line.trimmingCharacters(in: .whitespaces))' — write it as `static var capabilities: ClientCapabilities { [.domOps, .graphics] }`"
+				)
+			}
+			let interior = line[line.index(after: open)..<close]
+			let names = interior
+				.split(separator: ",", omittingEmptySubsequences: false)
+				.map { $0.trimmingCharacters(in: .whitespaces) }
+				.filter { !$0.isEmpty }
+			tokens = (tokens ?? []) + names
+		}
+		return tokens
+	}
+
+	/// `.domOps` / `ClientCapabilities.domOps` / `domOps` → `domOps`.
+	private static func capabilityName(from token: String) -> String? {
+		let trimmed = token.trimmingCharacters(in: .whitespaces)
+		guard !trimmed.isEmpty else { return nil }
+		let name = trimmed.split(separator: ".").last.map(String.init) ?? trimmed
+		guard !name.isEmpty, name.allSatisfy({ $0.isLetter || $0.isNumber }) else { return nil }
+		return name
+	}
+
+	/// the canonical capability names, parsed out of `ClientCapabilities.swift`'s
+	/// `orderedNames` literal — the one vocabulary the Swift source, the plugin
+	/// audit and a manifest all speak.
+	private static func capabilityVocabulary(in package: Package) -> [String] {
+		for path in wireSourceFiles(in: package) {
+			guard let text = try? String(contentsOfFile: path, encoding: .utf8) else { continue }
+			guard let marker = text.range(of: "orderedNames: [String] = [") else { continue }
+			let remainder = text[marker.upperBound...]
+			guard let close = remainder.firstIndex(of: "]") else { continue }
+			var names: [String] = []
+			var cursor = remainder.startIndex
+			while cursor < close {
+				guard let open = remainder[cursor..<close].firstIndex(of: "\"") else { break }
+				guard let end = remainder[remainder.index(after: open)..<close].firstIndex(of: "\"") else { break }
+				names.append(String(remainder[remainder.index(after: open)..<end]))
+				cursor = remainder.index(after: end)
+			}
+			return names
+		}
+		return []
+	}
+
+	/// the hostcall catalog: `webui_core.now_ms -> sync`, parsed out of
+	/// `HostCalls.swift`'s `HostCallDescriptor(...)` table.
+	private static func hostCallCatalog(in package: Package) -> [String: String] {
+		var catalog: [String: String] = [:]
+		for path in wireSourceFiles(in: package) {
+			guard let text = try? String(contentsOfFile: path, encoding: .utf8) else { continue }
+			guard text.contains("HostCallDescriptor(module:") else { continue }
+			for line in text.split(separator: "\n") {
+				guard let range = line.range(of: "HostCallDescriptor(module:") else { continue }
+				let rest = line[range.upperBound...]
+				guard let moduleStart = rest.firstIndex(of: "\""),
+				      let moduleEnd = rest[rest.index(after: moduleStart)...].firstIndex(of: "\""),
+				      let nameMarker = rest.range(of: "name: \""),
+				      let nameEnd = rest[nameMarker.upperBound...].firstIndex(of: "\""),
+				      let capabilityMarker = rest.range(of: "capability: ."),
+				      let capabilityEnd = rest[capabilityMarker.upperBound...].firstIndex(where: { $0 == ")" || $0 == "," })
+				else { continue }
+				let module = String(rest[rest.index(after: moduleStart)..<moduleEnd])
+				let name = String(rest[nameMarker.upperBound..<nameEnd])
+				let capability = String(rest[capabilityMarker.upperBound..<capabilityEnd])
+					.trimmingCharacters(in: .whitespaces)
+				catalog[module + "." + name] = capability
+			}
+		}
+		return catalog
+	}
+
+	/// the ABI's import namespaces, parsed out of `HostCalls.swift`'s
+	/// `namespaces` literal.
+	private static func hostNamespaces(in package: Package) -> [String] {
+		for path in wireSourceFiles(in: package) {
+			guard let text = try? String(contentsOfFile: path, encoding: .utf8) else { continue }
+			guard let marker = text.range(of: "namespaces: [String] = [") else { continue }
+			let remainder = text[marker.upperBound...]
+			guard let close = remainder.firstIndex(of: "]") else { continue }
+			var names: [String] = []
+			var cursor = remainder.startIndex
+			while cursor < close {
+				guard let open = remainder[cursor..<close].firstIndex(of: "\"") else { break }
+				guard let end = remainder[remainder.index(after: open)..<close].firstIndex(of: "\"") else { break }
+				names.append(String(remainder[remainder.index(after: open)..<end]))
+				cursor = remainder.index(after: end)
+			}
+			return names
+		}
+		return []
+	}
+
+	/// every `.swift` source file of the `WebUIWire` target, in this package or
+	/// in a path dependency of it — a consumer invokes this verb through the
+	/// dependency graph, and the catalog lives with the target, not with the
+	/// consumer.
+	private static func wireSourceFiles(in package: Package) -> [String] {
+		guard let target = sourceTarget(named: "WebUIWire", in: package) else { return [] }
+		return target.sourceFiles.filter { $0.path.string.hasSuffix(".swift") }.map { $0.path.string }
+	}
+
+	/// the artifact's `webui_*` imports, audited against the product's grant.
+	///
+	/// every import from a `webui_*` module must be (1) in a declared namespace,
+	/// (2) declared in the hostcall catalog, and (3) covered by a capability the
+	/// product declares. any one missing fails the build that produced the
+	/// artifact — a kernel that reaches a door its grant does not name is the
+	/// exact thing the grant exists to prevent.
+	private func auditImports(
+		artifact: String,
+		product: String,
+		capabilities: Set<String>,
+		context: PluginContext
+	) throws -> [String] {
+		let bytes = Array(try Data(contentsOf: URL(fileURLWithPath: artifact)))
+		let imports = try Self.importEntries(bytes)
+		let namespaces = Self.hostNamespaces(in: context.package)
+		let catalog = Self.hostCallCatalog(in: context.package)
+		var hostImports: [String] = []
+		var violations: [String] = []
+		for entry in imports where namespaces.contains(entry.module) || entry.module.hasPrefix("webui_") {
+			let qualified = entry.module + "." + entry.name
+			hostImports.append(qualified)
+			guard namespaces.contains(entry.module) else {
+				violations.append("\(qualified) is not in a declared hostcall namespace [\(namespaces.joined(separator: ", "))]")
+				continue
+			}
+			guard let capability = catalog[qualified] else {
+				violations.append("\(qualified) is not declared in HostCalls.swift")
+				continue
+			}
+			if !capabilities.contains(capability) {
+				violations.append("\(qualified) needs '.\(capability)' but the product declares [\(capabilities.sorted().joined(separator: ","))]")
+			}
+		}
+		guard violations.isEmpty else {
+			for violation in violations.prefix(8) {
+				print("  import violation: \(violation)")
+			}
+			print("WebUIIsland: import audit FAILED — '\(product)' imports \(hostImports.count) hostcall(s), grant [\(capabilities.sorted().joined(separator: ","))]")
+			throw WebUIIslandError.artifactViolation(
+				"\(product) imports hostcalls its capabilities do not cover: \(violations.joined(separator: "; "))"
+			)
+		}
+		if catalog.isEmpty, !hostImports.isEmpty {
+			print("WebUIIsland: import audit SKIPPED (no HostCalls.swift in this package graph) — \(hostImports.count) hostcall import(s) unverified")
+			return hostImports
+		}
+		print("WebUIIsland: import audit: \(hostImports.count) hostcall import(s)\(hostImports.isEmpty ? "" : " (\(hostImports.sorted().joined(separator: ", ")))") covered by [\(capabilities.sorted().joined(separator: ","))]")
+		return hostImports
+	}
+
+	/// wasm import section (id 2): count, then (module, name, descriptor).
+	private static func importEntries(_ bytes: [UInt8]) throws -> [(module: String, name: String)] {
+		guard bytes.count > 8, bytes[0] == 0x00, bytes[1] == 0x61, bytes[2] == 0x73, bytes[3] == 0x6d else {
+			throw WebUIIslandError.artifactViolation("not a wasm binary")
+		}
+		var cursor = 8
+		func byte() -> UInt8 { defer { cursor += 1 }; return bytes[cursor] }
+		func leb() -> Int {
+			var result = 0
+			var shift = 0
+			while true {
+				let chunk = byte()
+				result |= Int(chunk & 0x7f) << shift
+				if chunk & 0x80 == 0 { return result }
+				shift += 7
+			}
+		}
+		func limits() {
+			let flags = leb()
+			_ = leb()
+			if flags & 1 != 0 { _ = leb() }
+		}
+		var entries: [(module: String, name: String)] = []
+		while cursor < bytes.count {
+			let section = byte()
+			let size = leb()
+			let end = cursor + size
+			guard section == 2 else {
+				cursor = end
+				continue
+			}
+			for _ in 0..<leb() {
+				let moduleLength = leb()
+				let module = String(decoding: bytes[cursor..<(cursor + moduleLength)], as: UTF8.self)
+				cursor += moduleLength
+				let nameLength = leb()
+				let name = String(decoding: bytes[cursor..<(cursor + nameLength)], as: UTF8.self)
+				cursor += nameLength
+				switch byte() {
+				case 0: _ = leb()      // function: type index
+				case 1: _ = byte(); limits()   // table: reference type + limits
+				case 2: limits()               // memory
+				case 3: _ = byte(); _ = byte() // global: value type + mutability
+				default: break
+				}
+				entries.append((module, name))
+			}
+			cursor = end
+		}
+		return entries
 	}
 
 	/// the shared layer every island links. nothing here may depend on a capability.
@@ -779,9 +1150,18 @@ struct WebUIIslandPlugin: CommandPlugin {
 				guard case .target(let target) = dependency, capability.contains(target.name) else { return nil }
 				return target.name
 			}
-			guard owned.count <= 1 else {
+			// a single-feature island owns at most one capability module. an
+			// app-scoped workspace product is multi-feature by design: it may
+			// own several, but never more than it declares — linking capability
+			// code its grant does not cover is what the import audit would
+			// otherwise have to catch one symbol at a time. nothing here forces
+			// the markup DSL: `WebUIWire` is the shared leaf every island
+			// already links, and `--gc-sections` drops what a kernel does not
+			// reference.
+			let grant = try declaredCapabilities(product: product.name, package: package)
+			guard owned.count <= 1 || owned.count <= grant.count else {
 				throw WebUIIslandError.artifactViolation(
-					"\(product.name) owns \(owned.count) capability modules (\(owned.sorted())) — a product is one capability"
+					"\(product.name) owns \(owned.count) capability modules (\(owned.sorted())) but declares \(grant.count) capabilities (\(grant.sorted())) — a workspace product links only what it grants"
 				)
 			}
 		}
@@ -814,10 +1194,13 @@ struct WebUIIslandPlugin: CommandPlugin {
 		return foreign
 	}
 
+	/// every `@_expose(wasm, "...")` name in a target's sources.
+	///
+	/// the target is looked up in this package *and* in its dependencies: a
+	/// consumer invokes this verb through the dependency graph, and the runtime
+	/// and leaf targets live with the framework, not with the consumer.
 	private static func exposedNames(in package: Package, target name: String) -> [String] {
-		guard let target = package.targets.first(where: { $0.name == name }) as? SwiftSourceModuleTarget else {
-			return []
-		}
+		guard let target = sourceTarget(named: name, in: package) else { return [] }
 		var names: [String] = []
 		for file in target.sourceFiles where file.path.string.hasSuffix(".swift") {
 			guard let text = try? String(contentsOfFile: file.path.string, encoding: .utf8) else { continue }
@@ -832,6 +1215,18 @@ struct WebUIIslandPlugin: CommandPlugin {
 			}
 		}
 		return names
+	}
+
+	/// a source-module target by name, in this package or a dependency of it.
+	private static func sourceTarget(named name: String, in package: Package) -> SwiftSourceModuleTarget? {
+		var candidates: [Package] = [package]
+		candidates.append(contentsOf: package.dependencies.map { $0.package })
+		for candidate in candidates {
+			if let target = candidate.targets.first(where: { $0.name == name }) as? SwiftSourceModuleTarget {
+				return target
+			}
+		}
+		return nil
 	}
 
 	/// module name out of a swift symbol ($e9WebUIWire… / $s9WebUIWire…):

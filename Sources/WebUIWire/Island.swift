@@ -48,6 +48,15 @@ public protocol Island: Sendable {
 	/// watches.
 	static var resizes: Bool { get }
 
+	/// the hostcall capabilities this island's artifact declares.
+	///
+	/// `[]` by default — an ordinary island reaches no host door, exports only
+	/// the five-export island wire, and keeps its bytes. declaring a capability
+	/// is what makes `IslandEntry.run` install the allocator/pump ABI, and what
+	/// the island plugin audits the artifact's `webui_*` imports against: an
+	/// import the grant does not cover fails the build that produced it.
+	static var capabilities: ClientCapabilities { get }
+
 	/// the region's output for a given input.
 	///
 	/// `width` is the measured container width in css pixels, or `nil` when
@@ -61,6 +70,10 @@ extension Island {
 	/// static by default: the engine renders the region once and never watches
 	/// its container.
 	public static var resizes: Bool { false }
+
+	/// no host door by default: the artifact exports only the five-export
+	/// island wire and imports nothing beyond wasi.
+	public static var capabilities: ClientCapabilities { [] }
 }
 
 // MARK: - the interactive island contract
@@ -116,6 +129,14 @@ public protocol InteractiveIsland: Sendable {
 	/// width (on mount and on every resize), as ``Island/resizes`` does.
 	static var resizes: Bool { get }
 
+	/// the hostcall capabilities this island's artifact declares, as
+	/// ``Island/capabilities`` does.
+	///
+	/// the reducer and the mount path are local; the capabilities are what an
+	/// interactive island additionally asks the host for — a canvas to draw
+	/// into, storage to keep a draft, a keymap. `[]` by default.
+	static var capabilities: ClientCapabilities { get }
+
 	/// the state a region starts in, derived from its mount input.
 	static func initialState(from input: Input) -> State
 
@@ -131,4 +152,7 @@ public protocol InteractiveIsland: Sendable {
 extension InteractiveIsland {
 	/// static by default, for the same reason ``Island/resizes`` is.
 	public static var resizes: Bool { false }
+
+	/// no host door by default, for the same reason ``Island/capabilities`` is.
+	public static var capabilities: ClientCapabilities { [] }
 }
