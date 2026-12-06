@@ -5,7 +5,7 @@ import WebUIServer
 
 // design B's gates (plan §6.6), one suite per slice so a failure names the slice.
 //
-// the suite lives in the `WebUIStateTests` bundle the spine declares (its
+// the suite lives in the `WebUIServerTests` bundle the spine declares (its
 // placeholder `StateTests.swift` is replaced by these files), so the state
 // target is a declared edge of a test target and nothing is imported across an
 // undeclared boundary.

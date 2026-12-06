@@ -184,7 +184,7 @@ struct AuthServerCeremonyTests {
 		// the in-place *refresh* has no transport on this path: the server
 		// dispatches through its own `EventRouter` and never consults the
 		// `SessionRouterTable`, so `EventDispatch.refreshedToken` (asserted
-		// against the host in `Tests/WebUIHostTests/CeremonyParityTests.swift`)
+		// against the host in `Tests/WebUIServerTests/CeremonyParityTests.swift`)
 		// is never written to a socket. the property this case pins is the one a
 		// client can observe: the evicted token keeps routing.
 	}

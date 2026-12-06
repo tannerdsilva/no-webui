@@ -554,17 +554,10 @@ let package = Package(
         ),
 
         // ── Tests ────────────────────────────────────────────────
-        // stage 1's isolated test targets. declared by the spine, not by the agents
-        // that fill them: two parallel tracks both needed a test bundle, and
-        // `Package.swift` is the one file neither may share.
+        // five aligned suites: the framework core, the server surface, auth,
+        // the build toolchain, and the design-system macros.
         .testTarget(
-            name: "WebUIStateTests",
-            dependencies: [
-                "WebUIServer",
-            ]
-        ),
-        .testTarget(
-            name: "WebUIHostTests",
+            name: "WebUIServerTests",
             dependencies: [
                 "WebUIHost",
                 "WebUIServer",
@@ -581,6 +574,9 @@ let package = Package(
                 // build to prove the call site needs no `#if os(WASI)`.
                 "WebUIClientRuntime",
                 "WebUIChartSpec",
+                // the island fixtures' bodies are `ViewNode`s and the harness
+                // lives in the merged framework module, so the suite names both.
+                "WebUIIslandFixtures",
                 "WebUIDesignSystem",
                 .product(name: "RAW", package: "rawdog"),
                 "WebUIChart",
@@ -607,39 +603,18 @@ let package = Package(
             ],
             resources: [.copy("orphan-class-baseline.txt"), .copy("Fixtures")]
         ),
-        .testTarget(
-            name: "WebUIWasmToolTests",
-            dependencies: [
-                // the suite runs the merged tool as a subprocess, so the test
-                // target declares it: a build that never produced the binary
-                // must not turn the run into a silent skip.
-                "WebUITool",
-                .product(name: "RAW_sha256", package: "rawdog"),
-            ]
-        ),
-        // the asset tool carries the token surface (T9 pruning), so its pruner is
-        // unit-tested in-process and its CLI is exercised as a subprocess.
-        .testTarget(
-            name: "WebUIAssetToolTests",
-            dependencies: [
-                "WebUITool",
-            ]
-        ),
+        // the build toolchain: the asset tool carries the token surface (T9
+        // pruning), so its pruner is unit-tested in-process and its CLI is
+        // exercised as a subprocess; the wasm suite runs the merged tool as a
+        // subprocess, so a build that never produced the binary must not turn
+        // the run into a silent skip.
         .testTarget(
             name: "WebUIBuildTests",
             dependencies: [
                 "WebUIBuild",
                 "WebUIWire",
-            ]
-        ),
-        .testTarget(
-            name: "WebUIIslandFixturesTests",
-            dependencies: [
-                "WebUIIslandFixtures",
-                // the fixtures' bodies are `ViewNode`s and the harness lives
-                // in the merged framework module, so the suite names both.
-                "WebUI",
-                "WebUIWire",
+                "WebUITool",
+                .product(name: "RAW_sha256", package: "rawdog"),
             ]
         ),
         .testTarget(
@@ -647,17 +622,10 @@ let package = Package(
             dependencies: [
                 "WebUIAuth",
                 "WebUI",
-                // proves the deprecated shims are the moved shared types.
-                "WebUIWire",
-            ]
-        ),
-        .testTarget(
-            name: "WebUIPasskeyTests",
-            dependencies: [
-                "WebUIAuth",
-                // the tests construct `Epoch`-stamped fixtures and base64url
-                // documents by hand, so they link the same leaves the target does.
-                "WebUI",
+                // proves the deprecated shims are the moved shared types, and
+                // the passkey tests construct `Epoch`-stamped fixtures and
+                // base64url documents by hand, so they link the same leaves
+                // the target does.
                 "WebUIWire",
                 .product(name: "RAW_sha256", package: "rawdog"),
             ],

@@ -1,4 +1,4 @@
-// MARK: - WebUIHostTests
+// MARK: - WebUIServerTests
 
 // the design-A suite. placeholder only, so the target has sources; agent C
 // replaces it with the resolver, catalog, router-table and revocation suites.

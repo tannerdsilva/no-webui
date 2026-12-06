@@ -3,6 +3,11 @@ import WebUI
 import WebUIIslandFixtures
 import WebUIWire
 
+// `WebUITests` also declares a local `CounterIsland` double for the generic
+// island-harness tests, so the fixture product is named through its module:
+// in one target the local declaration would otherwise shadow the import.
+private typealias FixtureCounterIsland = WebUIIslandFixtures.CounterIsland
+
 // the counter is the first interactive *product*: the same `CounterIsland.body`
 // the host mounts on the smoke page is the body its artifact's render export
 // calls. these tests drive the three things that can drift — the capability name
@@ -21,24 +26,24 @@ struct CounterIslandTests {
 
 	@Test("the capability name is the derived route and the region is static")
 	func capabilityName() {
-		#expect(CounterIsland.name == "counter")
-		#expect(CounterIsland.resizes == false)
+		#expect(FixtureCounterIsland.name == "counter")
+		#expect(FixtureCounterIsland.resizes == false)
 	}
 
 	@Test("the mount input seeds the count, and a non-number starts at zero")
 	func initialStateSeedsFromInput() {
-		#expect(CounterIsland.initialState(from: "7") == 7)
-		#expect(CounterIsland.initialState(from: "not a number") == 0)
+		#expect(FixtureCounterIsland.initialState(from: "7") == 7)
+		#expect(FixtureCounterIsland.initialState(from: "not a number") == 0)
 	}
 
 	@Test("the first paint is the seeded count in the region's exact bytes")
 	func firstPaintMarkup() {
-		#expect(IslandTestHarness.markup(CounterIsland.self, input: "7") == expected(7))
+		#expect(IslandTestHarness.markup(FixtureCounterIsland.self, input: "7") == expected(7))
 	}
 
 	@Test("the reducer steps one increment per action")
 	func reducerIncrements() {
-		let outcome = IslandTestHarness.reduce(CounterIsland.self, input: "0", .increment, .increment)
+		let outcome = IslandTestHarness.reduce(FixtureCounterIsland.self, input: "0", .increment, .increment)
 		#expect(outcome.state == 2)
 		#expect(outcome.markup == expected(2))
 	}

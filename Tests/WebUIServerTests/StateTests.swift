@@ -1,4 +1,4 @@
-// MARK: - WebUIStateTests
+// MARK: - WebUIServerTests
 
 // the design-B suite. this file is a placeholder that exists only so the target
 // has sources; agent B replaces it with the store, revision, session-scope and
