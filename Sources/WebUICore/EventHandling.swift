@@ -1119,34 +1119,6 @@ extension RenderContext: LocalizedEnvironment {
 
 // MARK: - Stable-ID Control Wiring
 
-/// Wire a caller-stable interactive control: register `handler` under the
-/// stable component `id` when a `RenderContext` is present, and return the
-/// `data-component-id`/`data-event` attributes to emit on the control.
-///
-/// When no `RenderContext` is present (a fragment re-render produced from
-/// inside a handler) the same stable attributes are emitted WITHOUT
-/// re-registering — the page-build registration persists in the router, so
-/// routing to the already-registered handler continues. This is what makes
-/// typed component handlers (`WebUITable.onSort`, chart mark selection, ...)
-/// survive fragment re-renders: the ids are a pure function of component
-/// state, so re-rendered HTML carries identical routing attributes.
-///
-/// Pass `nil` as `handler` to render the control statically (no routing
-/// attributes emitted), e.g. when the component has no interactive audience.
-///
-/// - deprecated: the string door is replaced in 5.0 by typed controls —
-///   `Element(_:control:)`, ``View/wire(_:)`` and the closure modifiers.
-///   in-package code calls ``wiredControlAttributes(id:event:handler:)``,
-///   the byte-identical twin; this spelling is removed in 6.0.0.
-@available(*, unavailable, message: "the string door is replaced by typed controls — Element(_:control:), View.wire(_:) and the closure modifiers; removed in 6.0.0 (in-package: wiredControlAttributes)")
-public func controlAttributes(
-    id: String,
-    event: HTMLEvent = .click,
-    handler: EventHandler?
-) -> String {
-    wiredControlAttributes(id: id, event: event, handler: handler)
-}
-
 /// the 5.0 in-package door: ``controlAttributes(id:event:handler:)``'s exact
 /// body, so the deprecated spelling and every internal call site emit the same
 /// bytes. `package`, not `public` — the public replacement is the typed
@@ -1161,27 +1133,6 @@ package func wiredControlAttributes(
         context.register(handler: handler, for: ComponentID(id))
     }
     return " data-component-id=\"\(htmlEscape(id))\" data-event=\"\(htmlEscape(event.rawValue))\""
-}
-
-/// Wire a caller-stable interactive control whose handler can answer with more
-/// than fragments — a redirect, a client-state write, a reload.
-///
-/// the same contract as ``controlAttributes(id:event:handler:)``: registration
-/// happens only when a `RenderContext` is present, so a fragment re-render
-/// re-emits identical routing attributes without re-registering.
-///
-/// - deprecated: the string door is replaced in 5.0 by typed controls —
-///   `Element(_:control:)`, ``View/wire(_:)`` and the outcome closure
-///   modifiers. in-package code calls
-///   ``wiredControlAttributes(id:event:outcome:)``, the byte-identical twin;
-///   this spelling is removed in 6.0.0.
-@available(*, unavailable, message: "the string door is replaced by typed controls — Element(_:control:), View.wire(_:) and the outcome closure modifiers; removed in 6.0.0 (in-package: wiredControlAttributes)")
-public func controlAttributes(
-    id: String,
-    event: HTMLEvent = .click,
-    outcome handler: OutcomeHandler?
-) -> String {
-    wiredControlAttributes(id: id, event: event, outcome: handler)
 }
 
 /// the 5.0 in-package twin of ``controlAttributes(id:event:outcome:)`` —

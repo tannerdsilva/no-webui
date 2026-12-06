@@ -426,108 +426,10 @@ public struct WebUICodeBlock: View {
 }
 
 // MARK: WebUI Bar Chart
-/// a simple CSS-bar chart.
-@available(*, unavailable, message: "WebUIBarChart is retired; use WebUIChart's Chart with BarMark instead")
-public struct WebUIBarChart: View {
-    @available(*, unavailable, message: "WebUIBarChart.Series is retired with its chart")
-    public struct Series: Sendable { public let label: String; public let value: Double; public let accent: Bool
-        public init(_ label: String, value: Double, accent: Bool = false) { self.label = label; self.value = value; self.accent = accent } }
-    public let series: [Series]
-    public init(series: [Series]) { self.series = series }
-
-    public func render(into buffer: inout HTMLBuffer) {
-        let maxV = max(series.map(\.value).max() ?? 0, 1e-9)
-        var html = "<div class=\"bar-chart\">"
-        for s in series {
-            let h = Int((s.value / maxV) * 100.0)
-            html += "<div class=\"bar-chart__col\"><div class=\"bar-chart__bar\(s.accent ? " bar-chart__bar--accent" : "")\" style=\"height:\(h)%\"></div><span class=\"bar-chart__label\">\(htmlEscape(s.label))</span></div>"
-        }
-        html += "</div>"
-        buffer.append(html)
-    }
-}
 
 // MARK: WebUI Line Chart
-/// a lightweight inline-SVG line chart.
-@available(*, unavailable, message: "WebUILineChart is retired; use WebUIChart's Chart with LineMark instead")
-public struct WebUILineChart: View {
-    @available(*, unavailable, message: "WebUILineChart.Point is retired with its chart")
-    public struct Point: Sendable { public let x: Double; public let y: Double; public let label: String
-        public init(_ x: Double, _ y: Double, label: String = "") { self.x = x; self.y = y; self.label = label } }
-    public let points: [Point]
-    public init(points: [Point]) { self.points = points }
-
-    public func render(into buffer: inout HTMLBuffer) {
-            let w = 320.0, h = 120.0, pad = 8.0
-            guard points.count > 1 else {
-                buffer.append("<div class=\"line-chart\"><svg viewBox=\"0 0 \(Int(w)) \(Int(h))\"></svg></div>")
-                return
-            }
-        let xs = points.map(\.x); let ys = points.map(\.y)
-        let minX = xs.min() ?? 0, maxX = xs.max() ?? 1
-        let minY = ys.min() ?? 0, maxY = ys.max() ?? 1
-        let rangeX = max(maxX - minX, 1e-9), rangeY = max(maxY - minY, 1e-9)
-        let coords = points.map { p in
-            (pad + ((p.x - minX) / rangeX) * (w - 2 * pad),
-             h - pad - ((p.y - minY) / rangeY) * (h - 2 * pad))
-        }
-        let lineStr = coords.map { "\(Int($0.0)),\(Int($0.1))" }.joined(separator: " ")
-        var html = "<div class=\"line-chart\"><svg viewBox=\"0 0 \(Int(w)) \(Int(h))\"" + Aria.attributes([.hidden(.yes)], role: .img) + ">"
-        html += "<polyline class=\"line-chart__line\" points=\"\(lineStr)\"></polyline>"
-        for c in coords { html += "<circle class=\"line-chart__dot\" cx=\"\(Int(c.0))\" cy=\"\(Int(c.1))\" r=\"3\"></circle>" }
-        html += "</svg></div>"
-        buffer.append(html)
-    }
-}
 
 // MARK: WebUI Donut
-/// a donut chart with a center value.
-@available(*, unavailable, message: "WebUIDonut is retired; use WebUIChart's Chart with SectorMark instead")
-public struct WebUIDonut: View {
-    @available(*, unavailable, message: "WebUIDonut.Slice is retired with its chart")
-    public struct Slice: Sendable { public let label: String; public let value: Double; public let color: ChartColorSlot
-        public init(_ label: String, value: Double, color: ChartColorSlot) { self.label = label; self.value = value; self.color = color } }
-    public let slices: [Slice]
-    public let centerValue: String
-    public let centerLabel: String
-
-    /// this component's own token for a shared colour slot — the sheet's chart
-    /// palette. this is the one W1.6 slot whose bytes *change*: the 1.x surface
-    /// took raw css, which is exactly what a token slot exists to stop.
-    private static func token(_ color: ChartColorSlot) -> String {
-        switch color {
-            case .c1: return "var(--color-chart-1)"
-            case .c2: return "var(--color-chart-2)"
-            case .c3: return "var(--color-chart-3)"
-            case .c4: return "var(--color-chart-4)"
-            case .c5: return "var(--color-chart-5)"
-            case .c6: return "var(--color-chart-6)"
-            case .c7: return "var(--color-chart-7)"
-            case .c8: return "var(--color-chart-8)"
-        }
-    }
-    public init(slices: [Slice], centerValue: String, centerLabel: String = "") {
-        self.slices = slices; self.centerValue = centerValue; self.centerLabel = centerLabel
-    }
-
-    public func render(into buffer: inout HTMLBuffer) {
-        let total = max(slices.map(\.value).reduce(0, +), 1e-9)
-        var segments: [String] = []
-        var acc = 0.0
-        for s in slices {
-            let start = acc / total * 360.0
-            let end = (acc + s.value) / total * 360.0
-            segments.append("\(Self.token(s.color)) \(webuiFixedPoint(start, places: 1))deg \(webuiFixedPoint(end, places: 1))deg")
-            acc += s.value
-        }
-        let conic = "conic-gradient(\(segments.joined(separator: ", ")))"
-        var html = "<div class=\"donut\" style=\"background:\(conic)\">"
-        html += "<div class=\"donut__center\"><div class=\"donut__center-value\">\(htmlEscape(centerValue))</div>"
-        if !centerLabel.isEmpty { html += "<div class=\"donut__center-label\">\(htmlEscape(centerLabel))</div>" }
-        html += "</div></div>"
-        buffer.append(html)
-    }
-}
 
 // MARK: WebUI Masonry
 /// a masonry grid of media/content cards.
@@ -602,8 +504,6 @@ public struct WebUIQr: View {
 // MARK: WebUI Pay Card
 /// a payment card preview.
 public struct WebUIPayCard: View {
-    @available(*, unavailable, renamed: "WebUIDesignSystemCore.Brand")
-    public typealias Brand = WebUIDesignSystemCore.Brand
 
     public let number: String
     public let holder: String

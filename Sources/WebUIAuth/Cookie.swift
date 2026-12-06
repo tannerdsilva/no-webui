@@ -9,12 +9,3 @@ import WebUISharedCore
 //
 // the deprecated `HTTPCookie.SameSite` rides along with the alias — the
 // nested enum is reached through the (shared) `HTTPCookie` type.
-
-/// deprecated — `HTTPCookie` now lives in `WebUISharedCore`, where the
-/// server can reach it.
-@available(*, unavailable, renamed: "WebUISharedCore.HTTPCookie")
-public typealias HTTPCookie = WebUISharedCore.HTTPCookie
-
-/// deprecated — `CookieParser` moved up with `HTTPCookie`.
-@available(*, unavailable, renamed: "WebUISharedCore.CookieParser")
-public typealias CookieParser = WebUISharedCore.CookieParser

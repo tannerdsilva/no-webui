@@ -184,18 +184,6 @@ extension View {
     }
 
     // MARK: - Dimensions
-    @available(*, unavailable, message: "use the CSSLength overload — .percent(100), .px(300), or .custom(\"100vh\"); the String form is removed in 6.0.0")
-    public consuming func width(_ width: String) -> ViewNode {
-        let node = viewNode
-        _ = consume self
-        return node.adding(attributes: [.style(.width, width)])
-    }
-    @available(*, unavailable, message: "use the CSSLength overload — .percent(100), .px(300), or .custom(\"100vh\"); the String form is removed in 6.0.0")
-    public consuming func height(_ height: String) -> ViewNode {
-        let node = viewNode
-        _ = consume self
-        return node.adding(attributes: [.style(.height, height)])
-    }
     public consuming func maxWidth(_ width: String) -> ViewNode {
         let node = viewNode
         _ = consume self
@@ -335,81 +323,6 @@ extension View {
     package func onFragments(_ event: HTMLEvent, _ handler: @escaping EventHandler) -> ViewNode {
         viewNode.decorating(with: EventHandlerModifier(event: event, handler: handler))
     }
-    @available(*, unavailable, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
-    public func onClick(perform handler: @escaping EventHandler) -> ViewNode {
-        onFragments(.click, handler)
-    }
-
-    /// declare any DOM event, including one the vocabulary does not name.
-    ///
-    /// every named case above has its own sugar; this is the way to the rest —
-    /// `HTMLEvent.custom("dragstart")`, or a case added to the enum before its
-    /// sugar lands. it is what made the vocabulary's own escape hatch reachable:
-    /// `HTMLEvent` has always accepted `.custom(_:)`, and until this existed no
-    /// modifier could attach one.
-    @available(*, unavailable, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
-    public func on(
-        _ event: HTMLEvent,
-        perform handler: @escaping EventHandler
-    ) -> ViewNode {
-        onFragments(event, handler)
-    }
-    @available(*, unavailable, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
-    public func onSubmit(perform handler: @escaping EventHandler) -> ViewNode {
-        onFragments(.submit, handler)
-    }
-    @available(*, unavailable, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
-    public func onInput(perform handler: @escaping EventHandler) -> ViewNode {
-        onFragments(.input, handler)
-    }
-    @available(*, unavailable, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
-    public func onChange(perform handler: @escaping EventHandler) -> ViewNode {
-        onFragments(.change, handler)
-    }
-    @available(*, unavailable, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
-    public func onFocus(perform handler: @escaping EventHandler) -> ViewNode {
-        onFragments(.focus, handler)
-    }
-    @available(*, unavailable, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
-    public func onBlur(perform handler: @escaping EventHandler) -> ViewNode {
-        onFragments(.blur, handler)
-    }
-    @available(*, unavailable, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
-    public func onKeyDown(perform handler: @escaping EventHandler) -> ViewNode {
-        onFragments(.keydown, handler)
-    }
-    @available(*, unavailable, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
-    public func onKeyUp(perform handler: @escaping EventHandler) -> ViewNode {
-        onFragments(.keyup, handler)
-    }
-    @available(*, unavailable, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
-    public func onKeyPress(perform handler: @escaping EventHandler) -> ViewNode {
-        onFragments(.keypress, handler)
-    }
-    @available(*, unavailable, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
-    public func onMouseDown(perform handler: @escaping EventHandler) -> ViewNode {
-        onFragments(.mousedown, handler)
-    }
-    @available(*, unavailable, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
-    public func onMouseUp(perform handler: @escaping EventHandler) -> ViewNode {
-        onFragments(.mouseup, handler)
-    }
-    @available(*, unavailable, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
-    public func onMouseOver(perform handler: @escaping EventHandler) -> ViewNode {
-        onFragments(.mouseover, handler)
-    }
-    @available(*, unavailable, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
-    public func onMouseOut(perform handler: @escaping EventHandler) -> ViewNode {
-        onFragments(.mouseout, handler)
-    }
-    @available(*, unavailable, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
-    public func onFocusIn(perform handler: @escaping EventHandler) -> ViewNode {
-        onFragments(.focusin, handler)
-    }
-    @available(*, unavailable, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
-    public func onFocusOut(perform handler: @escaping EventHandler) -> ViewNode {
-        onFragments(.focusout, handler)
-    }
 
     // MARK: - Wave-4 Event Deck (W4.1)
     //
@@ -419,142 +332,18 @@ extension View {
     // `event.paste()`, ...) — the magic strings are retired for these events.
 
     // MARK: pointer
-    @available(*, unavailable, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
-    public func onPointerDown(perform handler: @escaping EventHandler) -> ViewNode {
-        onFragments(.pointerdown, handler)
-    }
-    @available(*, unavailable, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
-    public func onPointerMove(perform handler: @escaping EventHandler) -> ViewNode {
-        onFragments(.pointermove, handler)
-    }
-    @available(*, unavailable, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
-    public func onPointerUp(perform handler: @escaping EventHandler) -> ViewNode {
-        onFragments(.pointerup, handler)
-    }
-    @available(*, unavailable, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
-    public func onPointerCancel(perform handler: @escaping EventHandler) -> ViewNode {
-        onFragments(.pointercancel, handler)
-    }
-    @available(*, unavailable, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
-    public func onPointerEnter(perform handler: @escaping EventHandler) -> ViewNode {
-        onFragments(.pointerenter, handler)
-    }
-    @available(*, unavailable, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
-    public func onPointerLeave(perform handler: @escaping EventHandler) -> ViewNode {
-        onFragments(.pointerleave, handler)
-    }
 
     // MARK: touch
-    @available(*, unavailable, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
-    public func onTouchStart(perform handler: @escaping EventHandler) -> ViewNode {
-        onFragments(.touchstart, handler)
-    }
-    @available(*, unavailable, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
-    public func onTouchMove(perform handler: @escaping EventHandler) -> ViewNode {
-        onFragments(.touchmove, handler)
-    }
-    @available(*, unavailable, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
-    public func onTouchEnd(perform handler: @escaping EventHandler) -> ViewNode {
-        onFragments(.touchend, handler)
-    }
 
     // MARK: drag & drop
-    @available(*, unavailable, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
-    public func onDragStart(perform handler: @escaping EventHandler) -> ViewNode {
-        onFragments(.dragstart, handler)
-    }
-    @available(*, unavailable, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
-    public func onDrag(perform handler: @escaping EventHandler) -> ViewNode {
-        onFragments(.drag, handler)
-    }
-    @available(*, unavailable, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
-    public func onDragEnd(perform handler: @escaping EventHandler) -> ViewNode {
-        onFragments(.dragend, handler)
-    }
-    @available(*, unavailable, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
-    public func onDragEnter(perform handler: @escaping EventHandler) -> ViewNode {
-        onFragments(.dragenter, handler)
-    }
-    @available(*, unavailable, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
-    public func onDragOver(perform handler: @escaping EventHandler) -> ViewNode {
-        onFragments(.dragover, handler)
-    }
-    @available(*, unavailable, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
-    public func onDragLeave(perform handler: @escaping EventHandler) -> ViewNode {
-        onFragments(.dragleave, handler)
-    }
-    @available(*, unavailable, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
-    public func onDrop(perform handler: @escaping EventHandler) -> ViewNode {
-        onFragments(.drop, handler)
-    }
 
     // MARK: clipboard
-    @available(*, unavailable, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
-    public func onCopy(perform handler: @escaping EventHandler) -> ViewNode {
-        onFragments(.copy, handler)
-    }
-    @available(*, unavailable, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
-    public func onCut(perform handler: @escaping EventHandler) -> ViewNode {
-        onFragments(.cut, handler)
-    }
-    @available(*, unavailable, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
-    public func onPaste(perform handler: @escaping EventHandler) -> ViewNode {
-        onFragments(.paste, handler)
-    }
 
     // MARK: wheel & scroll
-    @available(*, unavailable, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
-    public func onWheel(perform handler: @escaping EventHandler) -> ViewNode {
-        onFragments(.wheel, handler)
-    }
-    @available(*, unavailable, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
-    public func onScroll(perform handler: @escaping EventHandler) -> ViewNode {
-        onFragments(.scroll, handler)
-    }
 
     // MARK: misc
-    @available(*, unavailable, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
-    public func onDoubleClick(perform handler: @escaping EventHandler) -> ViewNode {
-        onFragments(.dblclick, handler)
-    }
-    @available(*, unavailable, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
-    public func onContextMenu(perform handler: @escaping EventHandler) -> ViewNode {
-        onFragments(.contextmenu, handler)
-    }
-    @available(*, unavailable, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
-    public func onAnimationEnd(perform handler: @escaping EventHandler) -> ViewNode {
-        onFragments(.animationend, handler)
-    }
-    @available(*, unavailable, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
-    public func onTransitionEnd(perform handler: @escaping EventHandler) -> ViewNode {
-        onFragments(.transitionend, handler)
-    }
 
     // MARK: media
-    @available(*, unavailable, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
-    public func onPlay(perform handler: @escaping EventHandler) -> ViewNode {
-        onFragments(.play, handler)
-    }
-    @available(*, unavailable, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
-    public func onPause(perform handler: @escaping EventHandler) -> ViewNode {
-        onFragments(.pause, handler)
-    }
-    @available(*, unavailable, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
-    public func onEnded(perform handler: @escaping EventHandler) -> ViewNode {
-        onFragments(.ended, handler)
-    }
-    @available(*, unavailable, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
-    public func onTimeUpdate(perform handler: @escaping EventHandler) -> ViewNode {
-        onFragments(.timeupdate, handler)
-    }
-    @available(*, unavailable, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
-    public func onLoadedMetadata(perform handler: @escaping EventHandler) -> ViewNode {
-        onFragments(.loadedmetadata, handler)
-    }
-    @available(*, unavailable, message: "the 1.x EventHandler sugar is replaced by the 5.0 control-closure doors (e.g. .onClick(id:perform:), .onChange(id:perform:), .onAction(_:)); removed in 6.0.0")
-    public func onError(perform handler: @escaping EventHandler) -> ViewNode {
-        onFragments(.error, handler)
-    }
 
     // MARK: - Optimistic Events
 

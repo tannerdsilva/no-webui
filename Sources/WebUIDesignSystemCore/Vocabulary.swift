@@ -49,14 +49,6 @@ public enum ControlSize: String, Sendable, CaseIterable {
 // (`VocabularyTests`) never sees them. a per-component static would not have
 // worked — the parameter *type* becomes `ControlSize`, so `.medium` has to
 // resolve on `ControlSize` for `size: .medium` to keep compiling.
-extension ControlSize {
-    @available(*, unavailable, renamed: "sm")
-    public static var small: ControlSize { .sm }
-    @available(*, unavailable, renamed: "md")
-    public static var medium: ControlSize { .md }
-    @available(*, unavailable, renamed: "lg")
-    public static var large: ControlSize { .lg }
-}
 
 /// how much visual weight a control carries.
 ///
@@ -122,27 +114,6 @@ public enum ValidationState: String, Sendable, CaseIterable {
 // deprecated aliases so a call site still compiles. aliases rather than cases,
 // so `allCases` is unchanged (the W1.2 precedent): the parameter *type* is the
 // shared enum now, so the old name has to resolve on the shared enum.
-extension ValidationState {
-    /// `normal` was the input's "no verdict" state.
-    @available(*, unavailable, renamed: "none")
-    public static var normal: ValidationState { .none }
-}
-extension LoadState {
-    /// `active` was PullRefresh's "loading" state.
-    @available(*, unavailable, renamed: "loading")
-    public static var active: LoadState { .loading }
-    /// `uploading` was Attachment's "loading" state.
-    @available(*, unavailable, renamed: "loading")
-    public static var uploading: LoadState { .loading }
-    /// `error` was Attachment's "failed" state.
-    @available(*, unavailable, renamed: "failed")
-    public static var error: LoadState { .failed }
-}
-extension StepStatus {
-    /// `plain` was the timeline/wizard's "no state" step.
-    @available(*, unavailable, renamed: "pending")
-    public static var plain: StepStatus { .pending }
-}
 
 /// where an editable value sits.
 public enum EditState: String, Sendable, CaseIterable {

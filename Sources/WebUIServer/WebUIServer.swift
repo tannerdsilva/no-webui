@@ -270,45 +270,6 @@ public actor WebUIServer {
 	/// matched before it, so a route can neither shadow nor disable them.
 	private let pageRouter: Router
 
-	/// render one fixed page and let the router carry all variation.
-	///
-	/// deprecated: a ``Router`` answers paths and parameters directly. this
-	/// init keeps its signature and stands on a single-route ``Router`` for
-	/// `config.pagePath`, so existing pages render byte-identically.
-	@available(*, unavailable, message: "build a Router and use init(router:config:logger:)")
-	public init(
-		render: @escaping Render,
-		router: EventRouter,
-		config: WebUIServerConfig = WebUIServerConfig(),
-		logger: Logger = Logger(label: "webui.server")
-	) {
-		self.init(
-			router: Self.deprecatedPageRouter(config: config, render: { _ in try render() }),
-			eventRouter: router,
-			config: config,
-			logger: logger
-		)
-	}
-
-	/// render from the request: path-dependent pages and `?s=<id>` deep links.
-	/// distinct label, so the two inits never compete in overload resolution.
-	///
-	/// deprecated: a ``Router`` answers paths and parameters directly. this
-	/// init keeps its signature and stands on a single-route ``Router`` for
-	/// `config.pagePath`, so existing pages render byte-identically.
-	@available(*, unavailable, message: "build a Router and use init(router:config:logger:)")
-	public init(
-		requestRender: @escaping RequestRender,
-		router: EventRouter,
-		config: WebUIServerConfig = WebUIServerConfig(),
-		logger: Logger = Logger(label: "webui.server")
-	) {
-		self.config = config
-		self.logger = logger
-		self.router = router
-		self.pageRouter = Self.deprecatedPageRouter(config: config, render: requestRender)
-	}
-
 	/// serve a typed route table, routing events through a host-owned ``EventRouter``.
 	///
 	/// additive beside ``init(router:config:logger:)``, which mints its own event

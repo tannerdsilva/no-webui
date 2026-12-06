@@ -48,16 +48,6 @@ extension AttributeRepresentable {
 		return " \(Self.name)=\"\(htmlEscape(value))\""
 	}
 
-	/// the public spelling of ``serializedAttribute`` — deprecated in 5.0.0,
-	/// removed in 6.0.0.
-	///
-	/// an attribute belongs in an element's typed bag now: pass the behavior
-	/// itself to `Element`/`VoidElement` (`[.behavior(DismissStack())]`), or
-	/// reach it through one of the flat modifiers (`.dismissible()`,
-	/// `.scrollFollow()`, …). the byte form is unchanged — this alias is the
-	/// same computation.
-	@available(*, unavailable, message: "use ElementAttribute.behavior(_:) / ElementAttribute.attribute(_:) (or View.behavior / .attributes); removed in 6.0.0")
-	public var attributeText: String { serializedAttribute }
 }
 
 // MARK: - behavior
@@ -77,10 +67,6 @@ extension Behavior {
 	/// internal call site uses.
 	package var serializedAttribute: String { attribute().serializedAttribute }
 
-	/// the public spelling of ``serializedAttribute`` — deprecated in 5.0.0,
-	/// removed in 6.0.0. the behavior belongs in the element's typed bag.
-	@available(*, unavailable, message: "use ElementAttribute.behavior(_:) / ElementAttribute.attribute(_:) (or View.behavior / .attributes); removed in 6.0.0")
-	public var attributeText: String { serializedAttribute }
 }
 
 // MARK: - emission

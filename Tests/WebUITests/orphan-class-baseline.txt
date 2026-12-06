@@ -52,7 +52,12 @@ badge__dot--live
 badge__dot-overlap
 banner__action
 banner__dismiss
+bar-chart
+bar-chart__bar
+bar-chart__bar--accent
 bar-chart__bar--muted
+bar-chart__col
+bar-chart__label
 breadcrumb--chevron
 breadcrumb__sep
 button--block
@@ -189,6 +194,9 @@ dnd__item--dragging
 dnd__placeholder
 dots--primary
 dots--success
+donut__center
+donut__center-label
+donut__center-value
 drawer__body
 dropdown--open
 duration__colon
@@ -327,9 +335,12 @@ lightbox__nav--next
 lightbox__nav--prev
 lightbox__next
 lightbox__prev
+line-chart
 line-chart__area
+line-chart__dot
 line-chart__dot-ring
 line-chart__grid
+line-chart__line
 link-preview--full
 link-preview__fav
 link-preview__media

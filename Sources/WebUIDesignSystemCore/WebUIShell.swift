@@ -397,10 +397,6 @@ public struct WebUIComposer: View {
 /// conversations list and the workspace/file-tree pane.
 public struct WebUIPanel: View {
 
-    /// which side carries the divider against an adjacent pane.
-    @available(*, unavailable, renamed: "PanelEdge")
-    public typealias Edge = PanelEdge
-
     public let title: String
     public let subtitle: String?
     /// trailing header actions. a plain array, deliberately: a caller builds it

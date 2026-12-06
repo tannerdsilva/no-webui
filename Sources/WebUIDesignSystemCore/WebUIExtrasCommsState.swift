@@ -80,8 +80,6 @@ public struct WebUINotification: View {
     // measured (W1.4): `Kind` was declared but never referenced — no property, no
     // init parameter, no render use. a vocabulary duplicate with no reader, so it
     // resolves to the shared `Tone` rather than carrying a private case set.
-    @available(*, unavailable, renamed: "Tone")
-    public typealias Kind = Tone
     public let title: String?
     public let text: String
     public let time: String
@@ -173,8 +171,6 @@ public struct WebUIStatCard: View {
 // MARK: WebUI Delta
 /// a small up/down trend indicator.
 public struct WebUIDelta: View {
-    @available(*, unavailable, renamed: "Trend")
-    public typealias Direction = Trend
 
     public let text: String
     public let direction: Trend
@@ -277,8 +273,6 @@ public struct WebUICookieConsent: View {
 // MARK: WebUI Pull Refresh
 /// a pull-to-refresh indicator.
 public struct WebUIPullRefresh: View {
-    @available(*, unavailable, renamed: "LoadState")
-    public typealias State = LoadState
 
     public let state: LoadState
     public let text: String?
@@ -360,8 +354,6 @@ public struct WebUIAvatarStack: View {
 // MARK: WebUI Badge Status
 /// an online/away/busy status badge.
 public struct WebUIBadgeStatus: View {
-    @available(*, unavailable, renamed: "Presence")
-    public typealias Status = Presence
 
     public let label: String
     public let status: Presence
@@ -451,8 +443,7 @@ public struct WebUICheckboxGroup: View {
 /// a page-level message strip: full-bleed, persistent, dismissible. distinct
 /// from the in-content alert, which is rounded and inset; the sheet gives the
 /// banner a bottom border and no radius, for the top of a page or a section.
-public struct WebUIBanner: View, Dismissible {    @available(*, unavailable, renamed: "Tone")
-    public typealias Variant = Tone
+public struct WebUIBanner: View, Dismissible {
 
     /// this component's own class for a shared tone. a tone this component
     /// never offered forwards the same pattern (`"banner--neutral"`) rather than
@@ -486,24 +477,6 @@ public struct WebUIBanner: View, Dismissible {    @available(*, unavailable, ren
     public let icon: IconName
     public let id: String?
     public var onDismiss: DismissHandler?
-    @available(*, unavailable, message: "use tone: — Tone is the shared vocabulary")
-
-    public init(
-        variant: Tone,
-        title: String? = nil,
-        message: String,
-        dismissible: Bool = false,
-        icon: IconName? = nil,
-        id: String? = nil
-    ) {
-        self.tone = variant
-        self.title = title
-        self.message = message
-        self.dismissible = dismissible
-        self.icon = icon ?? Self.defaultIcon(for: variant)
-        self.id = id
-        self.onDismiss = nil
-    }
 
 
     public init(
@@ -693,8 +666,6 @@ public struct WebUIMarker: View {
 /// optional remove affordance. conforms to `Dismissible`, so the remove button
 /// takes the standard `.onDismiss { me, _ in [me.remove()] }` handler.
 public struct WebUIAttachment: View, Dismissible {
-    @available(*, unavailable, renamed: "LoadState")
-    public typealias State = LoadState
 
     public let name: String
     /// secondary line: size, mime type, or the failure reason.
@@ -777,9 +748,6 @@ public struct WebUIChatBubble: View {
         case sent = "chat__bubble--sent"
         case received = "chat__bubble--received"
     }
-
-    @available(*, unavailable, renamed: "BubbleSide")
-    public typealias Side = BubbleSide
 
     /// delivery state of an outgoing bubble.
     public enum Receipt: String, Sendable {

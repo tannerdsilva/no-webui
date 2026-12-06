@@ -12,25 +12,6 @@ import WebUICore
 // those primitives directly — Tests/WebUITests/CryptoTests.swift.
 public enum HMACSHA256 {
 
-	@available(*, unavailable, message:"use RAW_sha256.Hasher.hmac(key:message:) directly.")
-	public static func authenticate(message: [UInt8], with key: [UInt8]) throws -> [UInt8] {
-		// tombstone: rawdog's one-shot owns the algorithm now.
-		let digest = try RAW_sha256.Hasher.hmac(key: key, message: message)
-		return digest.RAW_access_immutable(UnsafeRawBufferPointer.self) { [UInt8]($0) }
-	}
-	
-	@available(*, unavailable, message:"use String(RAW_hex.encode(RAW_sha256.Hasher.hmac(key:message:))) directly.")
-	public static func hex(message: [UInt8], key: [UInt8]) throws -> String {
-		String(RAW_hex.encode(try RAW_sha256.Hasher.hmac(key: key, message: message)))
-	}
-
-	@available(*, unavailable, message:"use String(RAW_hex.encode(RAW_sha256.Hasher.hmac(key:message:))) over utf-8 bytes.")
-	public static func hex(message: String, key: String) throws -> String? {
-		String(RAW_hex.encode(try RAW_sha256.Hasher.hmac(
-			key: [UInt8](key.utf8),
-			message: [UInt8](message.utf8)
-		)))
-	}
 }
 
 // MARK: - SHA-256
@@ -67,11 +48,6 @@ public enum SHA256 {
 }
 
 // MARK: - Byte helpers
-@available(*, unavailable, message:"use String(RAW_hex.encode(_:)) instead")
-public func bytesToHex(_ bytes: [UInt8]) -> String {
-	// tombstone: rawdog owns hex encoding now.
-	String(RAW_hex.encode(bytes))
-}
 
 // MARK: - Secure Random
 
@@ -79,14 +55,6 @@ public func bytesToHex(_ bytes: [UInt8]) -> String {
 // (`RAW.generateSecureRandomBytes`). this enum is the migration tombstone; the
 // injectable ``SecureRandomSource`` below is the surviving seam.
 public enum SecureRandom {
-	/// `count` fresh random bytes, or `nil` when the platform source fails.
-	@available(*, unavailable, message:"use generateSecureRandomBytes(count:) instead.")
-	public static func bytes(_ count: Int) -> [UInt8]? {
-		// tombstone: delegates to the seam that now owns the platform call, so
-		// a stale caller gets the migration message, never a second entropy
-		// implementation.
-		SystemSecureRandom().bytes(count)
-	}
 }
 
 // MARK: - Secure Random Source

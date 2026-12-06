@@ -7,8 +7,6 @@ import WebUICore
 // MARK: WebUI Slider
 /// a range slider with fill, thumb, ticks, and labels.
 public struct WebUISlider: View {
-    @available(*, unavailable, renamed: "ControlSize")
-    public typealias Size = ControlSize
     public let value: Double
     public let min: Double
     public let max: Double
@@ -63,8 +61,6 @@ public struct WebUISlider: View {
 // MARK: WebUI Toggle
 /// a switch control with label.
 public struct WebUIToggle: View {
-    @available(*, unavailable, renamed: "ControlSize")
-    public typealias Size = ControlSize
     public let label: String
     public let checked: Bool
     public let size: ControlSize
@@ -115,8 +111,6 @@ public struct WebUIToggle: View {
 // MARK: WebUI Stepper
 /// a numeric stepper with +/− buttons.
 public struct WebUIStepper: View {
-    @available(*, unavailable, renamed: "ControlSize")
-    public typealias Size = ControlSize
     public let value: Int
     public let size: ControlSize
     /// stable container id; when set with `onChange` the +/− buttons
@@ -159,8 +153,6 @@ public struct WebUIStepper: View {
 // MARK: WebUI OTP
 /// a one-time-code input with per-digit cells.
 public struct WebUIOTP: View {
-    @available(*, unavailable, renamed: "ControlSize")
-    public typealias Size = ControlSize
     public let length: Int
     public let value: [Int]?
     public let size: ControlSize
@@ -309,8 +301,6 @@ public struct WebUIMultiSelect: View {
 // MARK: WebUI Validation
 /// an inline validation message.
 public struct WebUIValidation: View {
-    @available(*, unavailable, renamed: "ValidationState")
-    public typealias State = ValidationState
 
     public let message: String
     public let state: ValidationState
@@ -426,8 +416,6 @@ public struct WebUISignature: View {
 // MARK: WebUI Inline Edit
 /// an editable inline value with idle/editing/saved states.
 public struct WebUIInlineEdit: View {
-    @available(*, unavailable, renamed: "EditState")
-    public typealias State = EditState
 
     public let value: String
     public let state: EditState
@@ -500,8 +488,6 @@ public struct WebUIMasked: View {
 // MARK: WebUI Rating
 /// a star rating.
 public struct WebUIRating: View {
-    @available(*, unavailable, renamed: "ControlSize")
-    public typealias Size = ControlSize
     public let value: Double
     public let max: Int
     public let size: ControlSize
@@ -558,9 +544,6 @@ public struct WebUITag: View {
     public enum Appearance: String, Sendable { case solid = " tag--solid", outlined = " tag--outlined", ghost = " tag--ghost",
         primary = " tag--primary", success = " tag--success", warning = " tag--warning", danger = " tag--danger", info = " tag--info" }
 
-    @available(*, unavailable, renamed: "Appearance")
-    public typealias Variant = Appearance
-
     public let label: String
     public let appearance: Appearance
     public let removable: Bool
@@ -578,16 +561,6 @@ public struct WebUITag: View {
         self.label = label; self.appearance = appearance; self.removable = removable
         self.clickable = clickable; self.count = count; self.icon = icon
         self.id = id; self.onRemove = onRemove
-    }
-
-    /// the 1.x initializer. required (no default) so it discriminates from the
-    /// `appearance:` one; forwards so a 1.x call site keeps compiling byte-identically.
-    @available(*, unavailable, message: "use appearance: — the members are the tag's one appearance axis")
-    public init(_ label: String, variant: Appearance, removable: Bool = false, clickable: Bool = false,
-                count: Int? = nil, icon: IconName? = nil,
-                id: String? = nil, onRemove: EventHandler? = nil) {
-        self.init(label, appearance: variant, removable: removable, clickable: clickable,
-                  count: count, icon: icon, id: id, onRemove: onRemove)
     }
 
     public func render(into buffer: inout HTMLBuffer) {
@@ -637,8 +610,6 @@ public struct WebUIChipInput: View {
 // MARK: WebUI Card Input
 /// a payment-card input with brand detection and preview.
 public struct WebUICardInput: View {
-    @available(*, unavailable, renamed: "WebUIDesignSystemCore.Brand")
-    public typealias Brand = WebUIDesignSystemCore.Brand
 
     public let number: String
     public let holder: String

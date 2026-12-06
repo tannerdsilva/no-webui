@@ -167,8 +167,7 @@ public struct WebUIBottomNav: View {
 
 // MARK: WebUI Fab
 /// a floating action button.
-public struct WebUIFab: View {    @available(*, unavailable, renamed: "Tone")
-    public typealias Variant = Tone
+public struct WebUIFab: View {
 
     /// this component's own class for a shared tone. a tone this component
     /// never offered forwards the same pattern (`" fab--neutral"`) rather than
@@ -184,8 +183,6 @@ public struct WebUIFab: View {    @available(*, unavailable, renamed: "Tone")
             case .danger: return " fab--danger"
         }
     }
-    @available(*, unavailable, renamed: "ControlSize")
-    public typealias Size = ControlSize
     public let label: String?
     public let icon: IconName
     public let tone: Tone
@@ -202,13 +199,6 @@ public struct WebUIFab: View {    @available(*, unavailable, renamed: "Tone")
             case .lg: return " fab--lg"
             case .xl: return " fab--xl"
         }
-    }
-    @available(*, unavailable, message: "use tone: — Tone is the shared vocabulary")
-
-    public init(_ label: String? = nil, icon: IconName, variant: Tone,
-                size: ControlSize = .md, extended: Bool = false, id: String? = nil, onTap: EventHandler? = nil) {
-        self.label = label; self.icon = icon; self.tone = variant
-        self.size = size; self.extended = extended; self.id = id; self.onTap = onTap
     }
 
 
@@ -251,8 +241,6 @@ public struct WebUISpeedDial: View {
 // MARK: WebUI Wizard
 /// progress wizard with completed / current / error steps.
 public struct WebUIWizard: View {
-    @available(*, unavailable, renamed: "StepStatus")
-    public typealias Status = StepStatus
 
     public struct Step: Sendable {
         public let label: String
@@ -421,8 +409,6 @@ public struct WebUIAccordion: View {
     /// `Variant`.
     public enum Appearance: String, Sendable { case default_ = "", card = " accordion--card", ghost = " accordion--ghost" }
 
-    @available(*, unavailable, renamed: "Appearance")
-    public typealias Variant = Appearance
     public struct Item: Sendable {
         public let title: String
         public let open: Bool
@@ -444,13 +430,6 @@ public struct WebUIAccordion: View {
     public let onToggle: EventHandler?
     public init(items: [Item], appearance: Appearance = .default_, id: String? = nil, onToggle: EventHandler? = nil) {
         self.items = items; self.appearance = appearance; self.id = id; self.onToggle = onToggle
-    }
-
-    /// the 1.x initializer. required (no default) so it discriminates from the
-    /// `appearance:` one; forwards so a 1.x call site keeps compiling byte-identically.
-    @available(*, unavailable, message: "use appearance: — the members are the accordion's one appearance axis")
-    public init(items: [Item], variant: Appearance, id: String? = nil, onToggle: EventHandler? = nil) {
-        self.init(items: items, appearance: variant, id: id, onToggle: onToggle)
     }
 
     public func render(into buffer: inout HTMLBuffer) {
@@ -588,8 +567,6 @@ public struct WebUIActionSheet: View {
 // MARK: WebUI Bottom Sheet
 /// bottom-anchored modal surface.
 public struct WebUIBottomSheet: View {
-    @available(*, unavailable, renamed: "SlidePosition")
-    public typealias Variant = SlidePosition
     public let title: String?
     public let children: ViewNode
     public let footer: ViewNode
@@ -629,20 +606,6 @@ public struct WebUIBottomSheet: View {
         self.hasFooter = false
     }
 
-    /// the 1.x initializer, kept so `variant:` call sites still compile.
-    @available(*, unavailable, message: "use position: — SlidePosition is the shared vocabulary")
-    public init(title: String? = nil, variant: SlidePosition, id: String? = nil, onDismiss: EventHandler? = nil,
-                @ElementBuilder content: () -> ViewNode, @ElementBuilder footer: () -> ViewNode) {
-        self.init(title: title, position: variant, id: id, onDismiss: onDismiss, content: content, footer: footer)
-    }
-
-    /// the 1.x initializer without a footer.
-    @available(*, unavailable, message: "use position: — SlidePosition is the shared vocabulary")
-    public init(title: String? = nil, variant: SlidePosition, id: String? = nil, onDismiss: EventHandler? = nil,
-                @ElementBuilder content: () -> ViewNode) {
-        self.init(title: title, position: variant, id: id, onDismiss: onDismiss, content: content)
-    }
-
     public func render(into buffer: inout HTMLBuffer) {
         let attrs: String
         if let id, let onDismiss {
@@ -672,11 +635,6 @@ public struct WebUIBottomSheet: View {
 // MARK: WebUI Drawer
 /// edge-anchored sliding surface.
 public struct WebUIDrawer: View {
-    @available(*, unavailable, renamed: "DrawerEdge")
-    public typealias Edge = DrawerEdge
-
-    @available(*, unavailable, renamed: "ControlSize")
-    public typealias Size = ControlSize
 
     public let title: String?
     public let edge: DrawerEdge
@@ -765,8 +723,6 @@ public struct WebUIDrawer: View {
 // MARK: WebUI Popover
 /// an anchored floating popover with arrow.
 public struct WebUIPopover: View {
-    @available(*, unavailable, renamed: "Placement")
-    public typealias Side = Placement
 
     public let title: String?
     public let text: String?
@@ -961,13 +917,6 @@ public struct WebUIMenu: View {
         public let dividerBefore: Bool
         /// renders a section label above this item.
         public let section: String?
-        /// the older spelling of ``danger``.
-        ///
-        /// both flags were live at once and the renderer read them separately, so
-        /// one item could carry both treatments or neither. this reads through to
-        /// `danger`, and exists so a 1.x read keeps compiling.
-        @available(*, unavailable, renamed: "danger")
-        public var destructive: Bool { danger }
 
         public init(_ label: String, shortcut: String? = nil, icon: IconName? = nil,
                     disabled: Bool = false,
@@ -981,20 +930,6 @@ public struct WebUIMenu: View {
             self.dividerBefore = dividerBefore; self.section = section
         }
 
-        /// the 1.x initializer, kept so a call site passing `destructive:` still
-        /// compiles. it writes through to `danger` — which is what the renderer
-        /// reads — so the deprecated spelling keeps its treatment.
-        @available(*, unavailable, renamed: "init(_:shortcut:icon:disabled:avatar:hint:active:danger:submenu:dividerBefore:section:)")
-        public init(_ label: String, shortcut: String? = nil, icon: IconName? = nil,
-                    destructive: Bool, disabled: Bool = false,
-                    avatar: String? = nil, hint: String? = nil, active: Bool = false,
-                    danger: Bool = false, submenu: Bool = false,
-                    dividerBefore: Bool = false, section: String? = nil) {
-            self.init(label, shortcut: shortcut, icon: icon, disabled: disabled,
-                      avatar: avatar, hint: hint, active: active,
-                      danger: danger || destructive, submenu: submenu,
-                      dividerBefore: dividerBefore, section: section)
-        }
     }
     public let items: [Item]
     /// heading above the items.
@@ -1298,8 +1233,6 @@ private extension Array where Element: Hashable {
 /// two-line pair (text between the lines, e.g. "or"); the glyph form puts an
 /// icon badge on the line itself.
 public struct WebUISeparator: View {
-    @available(*, unavailable, renamed: "Axis")
-    public typealias Orientation = Axis
 
     public let orientation: Axis
     /// text rendered between two lines. ignored when `icon` is set.
@@ -1343,8 +1276,6 @@ public struct WebUISeparator: View {
 /// combo whose keys sit adjacently (the macOS convention, `⌘K`) or with a
 /// separator glyph between them (`separator: "+"`).
 public struct WebUIKbd: View {
-    @available(*, unavailable, renamed: "ControlSize")
-    public typealias Size = ControlSize
 
     public let keys: [String]
     public let size: ControlSize

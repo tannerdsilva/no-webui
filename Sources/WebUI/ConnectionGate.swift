@@ -70,24 +70,3 @@ public final class ConnectionGate: Sendable {
 		}
 	}
 }
-
-extension ConnectionGate {
-	/// take a slot if capacity remains, else return `false` (caller closes the
-	/// connection).
-	@available(*, unavailable, message:"use acquireConnectionSlot()")
-	public func tryAcquire() -> Bool {
-		state.withLock { s in
-			guard s.active < maximum else { return false }
-			s.active += 1
-			return true
-		}
-	}
-
-	/// release a slot taken by `tryAcquire`.
-	@available(*, unavailable, message:"you are now expected to hold a `GatePass` instance reference and release your stored reference to it around the approximate location of this call site.")
-	public func release() {
-		state.withLock { s in
-			s.active = max(0, s.active - 1)
-		}
-	}
-}
