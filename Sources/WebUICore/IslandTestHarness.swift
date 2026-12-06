@@ -13,7 +13,7 @@
 // `WebUIIslandWire`, so it costs a host build nothing and an island nothing at
 // all (an island target never links `WebUICore`).
 
-import WebUIIslandWire
+import WebUIWire
 
 /// in-process access to an island's body and reducer — no wasm, no engine.
 public enum IslandTestHarness {

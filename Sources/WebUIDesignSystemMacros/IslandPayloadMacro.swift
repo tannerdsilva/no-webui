@@ -62,7 +62,7 @@ public struct IslandPayloadMacro: MemberMacro, ExtensionMacro {
 			        self = decoded
 			    }
 
-			    \(raw: access)init(islandDecoding reader: inout WebUIIslandWire.IslandReader) throws(WebUIIslandWire.IslandCodecError) {
+			    \(raw: access)init(islandDecoding reader: inout WebUIWire.IslandReader) throws(WebUIWire.IslandCodecError) {
 			\(raw: decodeBody)
 			    }
 			}
@@ -119,7 +119,7 @@ public struct IslandPayloadMacro: MemberMacro, ExtensionMacro {
 			"""),
 
 			DeclSyntax("""
-			\(raw: access)func islandEncode(into writer: inout WebUIIslandWire.IslandWriter) {
+			\(raw: access)func islandEncode(into writer: inout WebUIWire.IslandWriter) {
 			\(raw: encodeBody)
 			}
 			"""),
@@ -156,7 +156,7 @@ public struct IslandPayloadMacro: MemberMacro, ExtensionMacro {
 				"\(indent)let _islandRawStart = reader.offset",
 				"\(indent)let _islandRaw = try reader.\(scalar.read)()",
 				"\(indent)guard let _islandValue = Self(rawValue: _islandRaw) else {",
-				"\(indent)    throw WebUIIslandWire.IslandCodecError(reason: .invalidEnumCase, offset: _islandRawStart)",
+				"\(indent)    throw WebUIWire.IslandCodecError(reason: .invalidEnumCase, offset: _islandRawStart)",
 				"\(indent)}",
 				"\(indent)self = _islandValue",
 			]

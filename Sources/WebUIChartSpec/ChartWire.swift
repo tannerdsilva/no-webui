@@ -45,8 +45,7 @@
 //
 // this file is foundation-free and logging-free by construction.
 
-import WebUIIslandWire
-import WebUISharedCore
+import WebUIWire
 
 // MARK: - cursors
 

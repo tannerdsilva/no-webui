@@ -1,6 +1,6 @@
 import Testing
 import WebUI
-import WebUISharedCore
+import WebUIWire
 
 // the nine inline element primitives added for the arc markup migration:
 // Small, InlineCode, Preformatted, Strong, Emphasis, Blockquote, Article,

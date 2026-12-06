@@ -6,7 +6,7 @@ import FoundationNetworking
 #endif
 import Testing
 @testable import WebUIServer
-import WebUISharedCore
+import WebUIWire
 
 // MARK: - SSEEvent framing (the newline trap)
 

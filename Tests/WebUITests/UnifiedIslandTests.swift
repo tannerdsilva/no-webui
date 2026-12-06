@@ -2,7 +2,7 @@ import Foundation
 import Testing
 import WebUI
 import WebUICore
-import WebUIIslandWire
+import WebUIWire
 import WebUIIslandRuntime
 import WebUIChartSpec
 

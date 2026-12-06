@@ -1,7 +1,7 @@
 import Testing
 import WebUI
 import WebUIDesignSystem
-import WebUISharedCore
+import WebUIWire
 
 // MARK: - reading the shipped stylesheet independently
 

@@ -617,7 +617,7 @@ struct WebUIIslandPlugin: CommandPlugin {
 			printed += 1
 		}
 		if printed > 0 {
-			print("WebUIIsland: \(printed) embedded-swift hint(s); the island leaf (`WebUIMarkup`/`WebUIIslandWire`) is the reference for what compiles there")
+			print("WebUIIsland: \(printed) embedded-swift hint(s); the island leaf (`WebUIWire`) is the reference for what compiles there")
 		}
 	}
 
@@ -725,10 +725,10 @@ struct WebUIIslandPlugin: CommandPlugin {
 
 	/// the shared layer every island links. nothing here may depend on a capability.
 	private static let sharedModules: Set<String> = [
-		"WebUISharedCore", "WebUIMarkup", "WebUIIslandWire", "WebUIIslandWireRAW", "WebUIIslandRuntime",
+		"WebUIWire", "WebUIIslandRuntime",
 		// `@IslandPayload`'s implementation target: a compile-time plugin, not a
 		// capability. it contributes no symbol to any artifact, and without this
-		// entry the graph rule below reads `WebUIIslandWire` as depending on a
+		// entry the graph rule below reads `WebUIWire` as depending on a
 		// capability module.
 		"WebUIDesignSystemMacros",
 	]
@@ -834,7 +834,7 @@ struct WebUIIslandPlugin: CommandPlugin {
 		return names
 	}
 
-	/// module name out of a swift symbol ($e15WebUIIslandWire… / $s15WebUIIslandWire…):
+	/// module name out of a swift symbol ($e9WebUIWire… / $s9WebUIWire…):
 	/// skip the mangling prefix letters, read the length, take that many characters.
 	private static func moduleName(of symbol: String) -> String? {
 		guard let dollar = symbol.firstIndex(of: "$") else { return nil }

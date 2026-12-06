@@ -3,7 +3,7 @@ import Synchronization
 import WebUI
 import WebUIDesignSystem
 import WebUIServer
-import WebUISharedCore
+import WebUIWire
 
 // the residue proof page: every §20 row expressed with zero consumer
 // JavaScript — server fragments, typed behavior attributes, native HTML

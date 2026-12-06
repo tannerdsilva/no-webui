@@ -1,7 +1,6 @@
 import Testing
 import RAW
-import WebUIIslandWire
-import WebUIIslandWireRAW
+import WebUIWire
 
 // a rawdog-native fixed-layout payload, declared the way an island author would:
 // the storage macro plus the adapter conformance replaces a hand-written codec.

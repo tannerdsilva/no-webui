@@ -1,7 +1,7 @@
 import Testing
 import WebUI
 import WebUIDesignSystem
-import WebUISharedCore
+import WebUIWire
 
 // H7's byte contract: `WebUIDisclosure` is a thin layer over the headless
 // `Details` now, so the whole document it renders has to stay the bytes Nexus

@@ -15,8 +15,7 @@
 //
 // this file is foundation-free and logging-free by construction.
 
-import WebUIIslandWire
-import WebUIMarkup
+import WebUIWire
 
 // MARK: - ChartIslandState
 

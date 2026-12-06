@@ -1,7 +1,7 @@
 import Synchronization
 import Testing
 import WebUICore
-import WebUISharedCore
+import WebUIWire
 
 // A1: the flat arena's structural promises, measured rather than asserted in prose.
 //

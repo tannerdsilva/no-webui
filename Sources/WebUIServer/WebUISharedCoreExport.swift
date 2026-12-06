@@ -3,4 +3,4 @@
 // (`HandlerOutcome.response`), and this makes that split invisible to a host
 // that imports only WebUIServer — the same pattern WebUICore uses for its
 // consumers.
-@_exported import WebUISharedCore
+@_exported import WebUIWire

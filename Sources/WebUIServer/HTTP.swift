@@ -1,6 +1,6 @@
 import NIOHTTP1
 import WebUI
-import WebUISharedCore
+import WebUIWire
 
 // MARK: - HTTPMethod
 //

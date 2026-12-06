@@ -1,5 +1,5 @@
 import WebUICore
-import WebUISharedCore
+import WebUIWire
 
 // MARK: - PasskeyWireError
 

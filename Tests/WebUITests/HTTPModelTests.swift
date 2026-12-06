@@ -1,7 +1,7 @@
 import Testing
 import NIOHTTP1
 import WebUIServer
-import WebUISharedCore
+import WebUIWire
 
 // MARK: - HTTPModelTests
 //

@@ -16,13 +16,6 @@ let package = Package(
             name: "WebUICore",
             targets: ["WebUICore"]
         ),
-        // the markup leaf: the flat arena and the same-Swift markup DSL, shared
-        // by the host (through `WebUICore`) and by every island (through
-        // `WebUIIslandWire`). one product so an island author can name it.
-        .library(
-            name: "WebUIMarkup",
-            targets: ["WebUIMarkup"]
-        ),
         .library(
             name: "WebUIDesignSystem",
             targets: ["WebUIDesignSystem"]
@@ -81,19 +74,18 @@ let package = Package(
             name: "WebUIEmbedPlugin",
             targets: ["WebUIEmbedPlugin"]
         ),
+        // the wire leaf: the foundation-free shared core (json, escaping, the
+        // attribute model, the http model), the markup DSL, the island
+        // contract and the opt-in rawdog payload bridge — one target, because
+        // they are one layering (shared → markup → wire → raw) and a product
+        // boundary between them only re-exported each layer upward.
         .library(
-            name: "WebUIIslandWire",
-            targets: ["WebUIIslandWire"]
+            name: "WebUIWire",
+            targets: ["WebUIWire"]
         ),
         .library(
             name: "WebUIIslandRuntime",
             targets: ["WebUIIslandRuntime"]
-        ),
-        // opt-in: rawdog-native fixed-layout payloads, linked only by islands
-        // that ask for it (string islands stay rawdog-free).
-        .library(
-            name: "WebUIIslandWireRAW",
-            targets: ["WebUIIslandWireRAW"]
         ),
         .executable(
             name: "WebUIExample",
@@ -151,27 +143,34 @@ let package = Package(
         // other target that would bring libm along. apple platforms get their
         // math from libSystem, so the setting is linux-only.
         .target(
-            name: "WebUISharedCore",
-            linkerSettings: [
-                .linkedLibrary("m", .when(platforms: [.linux])),
-            ]
-        ),
-        .target(
-            name: "WebUIMarkup",
+            name: "WebUIWire",
             dependencies: [
-                "WebUISharedCore",
+                // `@IslandPayload` is declared here — an island may import the
+                // shared layer only, so the declaration cannot live in the host
+                // design-system module. a macro target is compile-time only: it
+                // contributes no symbol to an island artifact.
+                "WebUIDesignSystemMacros",
+                // opt-in: rawdog-native fixed-layout payloads. the bridge lives
+                // in this target; nothing on the string-island path instantiates
+                // it, so a string island still links no rawdog code.
+                .product(name: "RAW", package: "rawdog"),
+            ],
+            linkerSettings: [
+                // `Double.rounded()` lowers to a plain `round` call, and an
+                // island product pulls in no other target that would bring libm
+                // along. apple platforms get their math from libSystem, so the
+                // setting is linux-only.
+                .linkedLibrary("m", .when(platforms: [.linux])),
             ]
         ),
         .target(
             name: "WebUICore",
             dependencies: [
-                "WebUISharedCore",
-                // the markup DSL and the flat arena: `@_exported`, so a
-                // `WebUICore` consumer sees `View`/`Div`/`ViewNode` unchanged.
-                "WebUIMarkup",
-                // the typed island contract: host targets need the wire
-                // (protocols + envelope), never the wasi runtime.
-                "WebUIIslandWire",
+                // the wire leaf: the shared core, the markup DSL and the flat
+                // arena (`@_exported`, so a `WebUICore` consumer sees
+                // `View`/`Div`/`ViewNode` unchanged), and the typed island
+                // contract (protocols + envelope) — never the wasi runtime.
+                "WebUIWire",
                 .product(name: "Logging", package: "swift-log"),
             ],
             plugins: [
@@ -203,23 +202,9 @@ let package = Package(
         // dependency set (and its build invalidation) is its capability set.
         // everything here must stay foundation-free: it builds for wasm32-wasi.
         .target(
-            name: "WebUIIslandWire",
-            dependencies: [
-                "WebUISharedCore",
-                // the same markup DSL the host renders with: an island's body
-                // is a `ViewNode`, so the leaf is the wire's one render edge.
-                "WebUIMarkup",
-                // `@IslandPayload` is declared here — an island may import the
-                // shared layer only, so the declaration cannot live in the host
-                // design-system module. a macro target is compile-time only: it
-                // contributes no symbol to an island artifact.
-                "WebUIDesignSystemMacros",
-            ]
-        ),
-        .target(
             name: "WebUIIslandRuntime",
             dependencies: [
-                "WebUIIslandWire",
+                "WebUIWire",
             ],
             linkerSettings: [
                 // embedded swift on wasm leaves the stdlib's unicode
@@ -237,12 +222,10 @@ let package = Package(
         .target(
             name: "WebUIChartSpec",
             dependencies: [
-                "WebUIIslandWire",
-                // the renderer's figure/figcaption frame is the markup DSL;
-                // the one `Raw` svg subtree takes its trust token from the
-                // shared leaf.
-                "WebUIMarkup",
-                "WebUISharedCore",
+                // the renderer's figure/figcaption frame is the markup DSL, its
+                // svg subtree takes its trust token from the shared leaf, and
+                // the island contract is the wire — all one target now.
+                "WebUIWire",
             ]
         ),
         // the smoke-page capability implementations (validate, width probe,
@@ -251,18 +234,7 @@ let package = Package(
         .target(
             name: "WebUIIslandFixtures",
             dependencies: [
-                "WebUIIslandWire",
-                "WebUIMarkup",
-                "WebUISharedCore",
-            ]
-        ),
-        // opt-in bridge: rawdog's encode/decode protocols to the island payload pair.
-        // fixed-layout payloads only; see the file's doc comment.
-        .target(
-            name: "WebUIIslandWireRAW",
-            dependencies: [
-                "WebUIIslandWire",
-                .product(name: "RAW", package: "rawdog"),
+                "WebUIWire",
             ]
         ),
         .executableTarget(
@@ -278,6 +250,9 @@ let package = Package(
             dependencies: [
                 "WebUIIslandRuntime",
                 "WebUIIslandFixtures",
+                // `Main.swift` names `JSONValue` directly; the import was
+                // reaching the leaf transitively before the merge.
+                "WebUIWire",
             ]
         ),
         // the reference product for the resizable-island contract: its entry
@@ -357,8 +332,8 @@ let package = Package(
                 "WebUI",
                 "WebUIDesignSystem",
                 // the typed request/response model and the cookie types it
-                // carries (`HTTPResponse.cookies`) live on the shared leaf.
-                "WebUISharedCore",
+                // carries (`HTTPResponse.cookies`) live on the wire leaf.
+                "WebUIWire",
                 // design E's wire half: the server diffs a re-render by region
                 // hash and ships only the regions that moved. the edge is one
                 // way — WebUIState never imports the server — so the state
@@ -377,7 +352,7 @@ let package = Package(
             dependencies: [
                 "WebUI",
                 // the deprecated cookie re-export shims resolve here.
-                "WebUISharedCore",
+                "WebUIWire",
                 .product(name: "Logging", package: "swift-log"),
                 .product(name: "RAW", package: "rawdog"),
                 .product(name: "RAW_sha256", package: "rawdog"),
@@ -393,7 +368,7 @@ let package = Package(
                 // the views render through the framework's `View` protocol (P6).
                 "WebUI",
                 "WebUICore",
-                "WebUISharedCore",
+                "WebUIWire",
                 .product(name: "RAW", package: "rawdog"),
                 .product(name: "RAW_sha256", package: "rawdog"),
                 .product(name: "RAW_p256", package: "rawdog"),
@@ -566,8 +541,8 @@ let package = Package(
                 "WebUIIslandFixtures",
                 "WebUIChartSpec",
                 // the typed island conformers escape their fallback markup
-                // with the shared leaf's htmlEscape.
-                "WebUISharedCore",
+                // with the wire leaf's htmlEscape.
+                "WebUIWire",
                 .product(name: "Logging", package: "swift-log"),
                 .product(name: "ServiceLifecycle", package: "swift-service-lifecycle"),
             ],
@@ -790,9 +765,7 @@ let package = Package(
             name: "WebUITests",
             dependencies: [
                 "WebUI",
-                "WebUISharedCore",
-                "WebUIIslandWire",
-                "WebUIIslandWireRAW",
+                "WebUIWire",
                 // the host build of the entry harness is a no-op, and the
                 // unified-island tests call `IslandEntry.run` on exactly that
                 // build to prove the call site needs no `#if os(WASI)`.
@@ -852,9 +825,7 @@ let package = Package(
                 // the fixtures' bodies are `ViewNode`s and the harness lives
                 // in the core, so the suite names both.
                 "WebUICore",
-                "WebUIMarkup",
-                "WebUIIslandWire",
-                "WebUISharedCore",
+                "WebUIWire",
             ]
         ),
         .testTarget(
@@ -863,7 +834,7 @@ let package = Package(
                 "WebUIAuth",
                 "WebUI",
                 // proves the deprecated shims are the moved shared types.
-                "WebUISharedCore",
+                "WebUIWire",
             ]
         ),
         .testTarget(
@@ -874,7 +845,7 @@ let package = Package(
                 // documents by hand, so they link the same leaves the target does.
                 "WebUI",
                 "WebUICore",
-                "WebUISharedCore",
+                "WebUIWire",
                 .product(name: "RAW_sha256", package: "rawdog"),
             ],
             // the browser-generated webauthn fixtures P5 pins the real es256

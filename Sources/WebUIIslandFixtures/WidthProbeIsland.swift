@@ -10,8 +10,7 @@
 // first paint and every resize render are the same bytes by construction. the
 // engine's args envelope is decoded once, by the shared entry harness.
 
-import WebUIIslandWire
-import WebUIMarkup
+import WebUIWire
 
 /// the resizable width probe: input text plus the measured container width.
 public enum WidthProbeIsland: Island {

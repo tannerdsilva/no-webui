@@ -1,6 +1,6 @@
 import Logging
 
-// the host half of the render-environment seam (`WebUIMarkup.RenderEnvironment`).
+// the host half of the render-environment seam (`WebUIWire.RenderEnvironment`).
 //
 // the markup leaf renders a page and does not know what a render pass is; the
 // pass, the router and the warn-once latch all live here. this file installs the

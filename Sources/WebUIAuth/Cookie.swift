@@ -1,4 +1,4 @@
-import WebUISharedCore
+import WebUIWire
 
 // MARK: - deprecated re-export shims
 //

@@ -16,9 +16,8 @@
 // exactly as it reads a missing export — leave the region alone. one wire set,
 // zero per-product branching (the plugin's export audit pins it).
 
-@_exported import WebUIIslandWire
 import Synchronization
-import WebUISharedCore
+import WebUIWire
 
 /// the shared wasi entry harness behind every capability island artifact.
 ///

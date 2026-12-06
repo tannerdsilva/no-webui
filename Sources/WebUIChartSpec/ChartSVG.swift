@@ -19,8 +19,7 @@
 // this file is foundation-free, logging-free, and event-router-free by
 // construction.
 
-import WebUIMarkup
-import WebUISharedCore
+import WebUIWire
 
 // MARK: - ChartMarkWiring
 

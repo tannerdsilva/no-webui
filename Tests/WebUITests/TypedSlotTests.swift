@@ -1,7 +1,7 @@
 import Testing
 import WebUI
 import WebUIDesignSystem
-import WebUISharedCore
+import WebUIWire
 
 // W1.6: the six stringly-typed slots. each took a free string that the render
 // either interpolated into a class fragment or wrote into an attribute token.

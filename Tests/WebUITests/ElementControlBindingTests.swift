@@ -1,6 +1,6 @@
 import Testing
 import WebUI
-import WebUISharedCore
+import WebUIWire
 
 // the element layer's control door: `control:` binds one interaction to the
 // element an initializer builds, and the arena wires it at render time.

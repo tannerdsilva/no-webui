@@ -1,6 +1,6 @@
 import Testing
 import WebUI
-import WebUISharedCore
+import WebUIWire
 
 // MARK: - `.control` — the first-class stable-id modifier
 //

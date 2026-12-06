@@ -1,7 +1,6 @@
 import Testing
-import WebUIIslandWire
+import WebUIWire
 import WebUIChartSpec
-import WebUISharedCore
 
 // the codec is the wire contract: a value goes in, a fixed byte layout comes
 // out, and the same bytes come back as the same value — or the decode fails.

@@ -1,7 +1,7 @@
 import Synchronization
 import Testing
 import WebUI
-import WebUIIslandWire
+import WebUIWire
 import WebUIChartSpec
 @testable import WebUIChart
 

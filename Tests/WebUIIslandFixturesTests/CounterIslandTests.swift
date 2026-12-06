@@ -1,8 +1,7 @@
 import Testing
 import WebUICore
 import WebUIIslandFixtures
-import WebUIIslandWire
-import WebUIMarkup
+import WebUIWire
 
 // the counter is the first interactive *product*: the same `CounterIsland.body`
 // the host mounts on the smoke page is the body its artifact's render export

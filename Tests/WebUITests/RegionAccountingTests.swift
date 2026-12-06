@@ -1,6 +1,6 @@
 import Testing
 import WebUI
-import WebUISharedCore
+import WebUIWire
 
 // MARK: - 0.5 region accounting
 //

@@ -200,13 +200,13 @@ public struct WebUIDocument: View {
 	/// header) on GET builds its document and enriches the response here, so
 	/// the cookie rides the same response as the page itself.
 	///
-	/// the parameter is spelled `WebUISharedCore.HTTPCookie` because this file
+	/// the parameter is spelled `WebUIWire.HTTPCookie` because this file
 	/// imports Foundation, which would make the bare name ambiguous with
 	/// `NSHTTPCookie`.
 	public func renderedResponse(
 		status: HTTPStatus = .ok,
 		headers: [String: String] = [:],
-		cookies: [WebUISharedCore.HTTPCookie] = []
+		cookies: [WebUIWire.HTTPCookie] = []
 	) -> HTTPResponse {
 		HTTPResponse(
 			status: status,

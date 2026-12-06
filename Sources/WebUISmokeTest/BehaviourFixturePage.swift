@@ -3,7 +3,7 @@ import Synchronization
 import WebUI
 import WebUIDesignSystem
 import WebUIServer
-import WebUISharedCore
+import WebUIWire
 
 // the behavior fixture page: one page that renders every attribute in
 // `Documentation/BEHAVIOUR.md`'s register, plus the server handlers the

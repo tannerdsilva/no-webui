@@ -1,4 +1,4 @@
-import WebUISharedCore
+import WebUIWire
 
 // MARK: - SSEEvent
 

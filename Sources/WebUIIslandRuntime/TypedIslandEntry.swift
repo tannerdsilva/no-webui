@@ -1,5 +1,5 @@
 #if os(WASI)
-import WebUIIslandWire
+import WebUIWire
 
 // MARK: - the typed entry installer
 //

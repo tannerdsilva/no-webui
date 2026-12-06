@@ -7,7 +7,7 @@
 // attribute. the leaf that owns the token enums (``WebUISharedCore``) is the
 // one dependency this file takes.
 
-import WebUISharedCore
+import WebUIWire
 
 // MARK: - ChartColor
 

@@ -1,5 +1,4 @@
-import WebUIMarkup
-import WebUISharedCore
+import WebUIWire
 
 // MARK: - Validate capability island
 //

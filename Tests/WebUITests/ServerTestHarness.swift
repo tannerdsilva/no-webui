@@ -8,7 +8,7 @@ import Testing
 import WebUI
 import WebUIDesignSystem
 @testable import WebUIServer
-import WebUISharedCore
+import WebUIWire
 
 // MARK: - shared wiring fixtures
 

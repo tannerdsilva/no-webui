@@ -1,5 +1,5 @@
 import Testing
-import WebUIIslandWire
+import WebUIWire
 import WebUIChartSpec
 
 // the envelope's job: a value goes in, a base64 frame comes out, and only a

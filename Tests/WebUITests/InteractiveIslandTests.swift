@@ -3,7 +3,7 @@ import Testing
 import WebUI
 import WebUICore
 import WebUIIslandRuntime
-import WebUIIslandWire
+import WebUIWire
 import WebUIChartSpec
 
 // W4: the interactive island. a region holds a value of `State` on the client,

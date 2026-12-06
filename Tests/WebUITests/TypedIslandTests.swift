@@ -1,7 +1,7 @@
 import Testing
 import WebUI
 import WebUICore
-import WebUIIslandWire
+import WebUIWire
 import WebUIChartSpec
 
 // the typed region's job: declare the capability, encode the input as a

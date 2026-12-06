@@ -3,7 +3,7 @@ import Foundation
 import WebUIIslandFixtures
 // ClientFieldValidator lives in the zero-dep shared core leaf; it used to be
 // reachable through the (now deleted) wasm client runtime.
-import WebUISharedCore
+import WebUIWire
 
 // MARK: - Validate island (next architecture d3)
 

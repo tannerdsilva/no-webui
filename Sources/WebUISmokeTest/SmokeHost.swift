@@ -3,7 +3,7 @@ import NIOHTTP1
 import WebUI
 import WebUIBlocks
 import WebUIServer
-import WebUISharedCore
+import WebUIWire
 
 // MARK: - the smoke host's routes and assets
 //

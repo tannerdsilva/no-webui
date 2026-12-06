@@ -1,6 +1,6 @@
 import WebUIIslandFixtures
 import WebUIIslandRuntime
-import WebUISharedCore
+import WebUIWire
 
 // the validate product. unlike the other three it cannot take the one-line
 // `IslandEntry.run`: its region's `data-webui-args` is the rules envelope

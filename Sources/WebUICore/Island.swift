@@ -1,6 +1,6 @@
 // MARK: - Capability Islands
 
-import WebUIIslandWire
+import WebUIWire
 
 /// declares an island's capability and mounts a region for it.
 ///

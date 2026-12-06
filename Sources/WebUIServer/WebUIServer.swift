@@ -2207,7 +2207,7 @@ private func respondStream(
 	contentType: String,
 	status: HTTPResponseStatus,
 	extraHeaders: [String: String],
-	cookies: [WebUISharedCore.HTTPCookie]
+	cookies: [WebUIWire.HTTPCookie]
 ) async throws {
 	var head = HTTPResponseHead(version: .http1_1, status: status)
 	// chunked framing instead of a content-length: nio's http encoder frames

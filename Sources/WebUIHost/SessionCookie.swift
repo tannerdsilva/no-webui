@@ -12,6 +12,6 @@ import WebUIServer
 ///
 /// this alias is the single place that is resolved (this file imports only
 /// `WebUIServer`), and it is the name the host's own surface uses. it is not a
-/// new type: `SessionCookie` and `WebUISharedCore.HTTPCookie` are one type, so
+/// new type: `SessionCookie` and `WebUIWire.HTTPCookie` are one type, so
 /// `HTTPResponse.cookies` takes one without a conversion.
 public typealias SessionCookie = HTTPCookie

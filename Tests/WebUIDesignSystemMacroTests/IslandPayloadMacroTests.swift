@@ -68,7 +68,7 @@ struct IslandPayloadMacroExpansionTests {
 			        return destination.advanced(by: written)
 			    }
 
-			    public func islandEncode(into writer: inout WebUIIslandWire.IslandWriter) {
+			    public func islandEncode(into writer: inout WebUIWire.IslandWriter) {
 			        writer.writeString(self.title)
 			        let _islandValuesCount = min(self.values.count, Int(UInt16.max))
 			        writer.writeElementCount(_islandValuesCount)
@@ -92,7 +92,7 @@ struct IslandPayloadMacroExpansionTests {
 			        self = decoded
 			    }
 
-			    public init(islandDecoding reader: inout WebUIIslandWire.IslandReader) throws(WebUIIslandWire.IslandCodecError) {
+			    public init(islandDecoding reader: inout WebUIWire.IslandReader) throws(WebUIWire.IslandCodecError) {
 			        let _islandTitle = try reader.readString()
 			        self.title = _islandTitle
 			        var _islandValues: [Double] = []
@@ -142,7 +142,7 @@ struct IslandPayloadMacroExpansionTests {
 			        return destination.advanced(by: written)
 			    }
 
-			    func islandEncode(into writer: inout WebUIIslandWire.IslandWriter) {
+			    func islandEncode(into writer: inout WebUIWire.IslandWriter) {
 			        self.origin.islandEncode(into: &writer)
 			        let _islandPointsCount = min(self.points.count, Int(UInt16.max))
 			        writer.writeElementCount(_islandPointsCount)
@@ -170,7 +170,7 @@ struct IslandPayloadMacroExpansionTests {
 			        self = decoded
 			    }
 
-			    init(islandDecoding reader: inout WebUIIslandWire.IslandReader) throws(WebUIIslandWire.IslandCodecError) {
+			    init(islandDecoding reader: inout WebUIWire.IslandReader) throws(WebUIWire.IslandCodecError) {
 			        let _islandOrigin = try Point(islandDecoding: &reader)
 			        self.origin = _islandOrigin
 			        var _islandPoints: [Point] = []
@@ -224,7 +224,7 @@ struct IslandPayloadMacroExpansionTests {
 			        return destination.advanced(by: written)
 			    }
 
-			    func islandEncode(into writer: inout WebUIIslandWire.IslandWriter) {
+			    func islandEncode(into writer: inout WebUIWire.IslandWriter) {
 			        writer.writeUInt8(self.rawValue)
 			    }
 			}
@@ -237,11 +237,11 @@ struct IslandPayloadMacroExpansionTests {
 			        self = decoded
 			    }
 
-			    init(islandDecoding reader: inout WebUIIslandWire.IslandReader) throws(WebUIIslandWire.IslandCodecError) {
+			    init(islandDecoding reader: inout WebUIWire.IslandReader) throws(WebUIWire.IslandCodecError) {
 			        let _islandRawStart = reader.offset
 			        let _islandRaw = try reader.readUInt8()
 			        guard let _islandValue = Self(rawValue: _islandRaw) else {
-			            throw WebUIIslandWire.IslandCodecError(reason: .invalidEnumCase, offset: _islandRawStart)
+			            throw WebUIWire.IslandCodecError(reason: .invalidEnumCase, offset: _islandRawStart)
 			        }
 			        self = _islandValue
 			    }
@@ -277,7 +277,7 @@ struct IslandPayloadMacroExpansionTests {
 			        return destination.advanced(by: written)
 			    }
 
-			    func islandEncode(into writer: inout WebUIIslandWire.IslandWriter) {
+			    func islandEncode(into writer: inout WebUIWire.IslandWriter) {
 			        writer.writeDouble(self.x)
 			    }
 			}
@@ -290,7 +290,7 @@ struct IslandPayloadMacroExpansionTests {
 			        self = decoded
 			    }
 
-			    init(islandDecoding reader: inout WebUIIslandWire.IslandReader) throws(WebUIIslandWire.IslandCodecError) {
+			    init(islandDecoding reader: inout WebUIWire.IslandReader) throws(WebUIWire.IslandCodecError) {
 			        let _islandX = try reader.readDouble()
 			        self.x = _islandX
 			    }

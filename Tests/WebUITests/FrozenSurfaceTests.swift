@@ -25,21 +25,18 @@ import Foundation
 enum FrozenSurface {
 	// the pinned modules: every shipping product's public surface, plus the
 	// modules their `@_exported` cores re-export (WebUI → WebUICore →
-	// WebUISharedCore, WebUIDesignSystem → WebUIDesignSystemCore), the leaves a
-	// consumer names directly (`WebUIMarkup`, `WebUIIslandWire`) and the island
-	// capability target whose payload type other islands copy.
+	// WebUIWire, WebUIDesignSystem → WebUIDesignSystemCore), the leaf a
+	// consumer names directly (`WebUIWire`) and the island capability target
+	// whose payload type other islands copy.
 	static let modules: [String] = [
-		"WebUISharedCore", "WebUICore",
-		// the markup leaf is a product of its own: a consumer can `import
-		// WebUIMarkup` (an island does, through `WebUIIslandWire`), so its public
-		// surface is pinned like the rest.
-		"WebUIMarkup",
-		// the island contract: `Island`/`InteractiveIsland`, the payload pair,
-		// `IslandEnvelope`, `IslandWriter`/`IslandReader` and `@IslandPayload`.
-		// every island product and every host that mounts one implements or
-		// calls this surface, and `WebUIIslandWireRAW` (below) is a *consumer*
-		// of it — pinning the consumer while the dependency drifted was the hole.
-		"WebUIIslandWire",
+		// the wire leaf: the foundation-free shared core (`JSONValue`,
+		// `htmlEscape`, the attribute model, the http model), the markup DSL
+		// (`ViewNode`, `ElementBuilder`, `ClassName`) and the island contract
+		// (`Island`/`InteractiveIsland`, `IslandEnvelope`, `IslandWriter`/
+		// `IslandReader`, `@IslandPayload`) are one target now — the rawdog
+		// payload bridge included — so their surfaces are pinned as one module.
+		// an island author names exactly this module.
+		"WebUIWire", "WebUICore",
 		// the island capability target behind `#island-chart`. NOT a `.library`
 		// product — the manifest declares it as a target only. its
 		// `@IslandPayload` type is the reference payload an island author copies,
@@ -57,8 +54,6 @@ enum FrozenSurface {
 		// manifest) and the standalone page scaffolds. both are `.library`
 		// products a consumer can depend on, so both are pinned.
 		"WebUIBuild", "WebUIBlocks",
-		// the opt-in rawdog payload bridge: public surface, pinned like the rest.
-		"WebUIIslandWireRAW",
 		// the passkey product: cbor/cose parsing, the two webauthn ceremonies,
 		// the p-256 verifier seam and the views + bridge. a whole shipping
 		// product, so it is pinned like the rest.

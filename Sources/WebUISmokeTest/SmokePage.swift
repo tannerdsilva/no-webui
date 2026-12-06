@@ -4,7 +4,7 @@ import WebUIDesignSystem
 import WebUIChart
 import WebUIChartSpec
 import WebUIIslandFixtures
-import WebUISharedCore
+import WebUIWire
 import Synchronization
 
 // the smoke page itself: state, the interactive surfaces, and the page

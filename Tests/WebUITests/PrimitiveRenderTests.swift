@@ -1,6 +1,6 @@
 import Testing
 import WebUI
-import WebUISharedCore
+import WebUIWire
 
 // the S3 contract (`.hermes/plans/2026-09-28_123131-render-buffer-v2.md` §3 S3):
 // every primitive and layout writes its own element into the buffer, and the

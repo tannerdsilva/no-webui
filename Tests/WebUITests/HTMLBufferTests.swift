@@ -1,6 +1,6 @@
 import Testing
 import WebUI
-import WebUISharedCore
+import WebUIWire
 
 // the S0 contract for `HTMLBuffer` (`.hermes/plans/2026-09-28_123131-render-buffer-v2.md`).
 //

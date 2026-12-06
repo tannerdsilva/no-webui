@@ -11,8 +11,7 @@
 // wire — `IslandEntry.run` installs the reducer and the dispatch export, and
 // the engine hands the frame to it.
 
-import WebUIIslandWire
-import WebUIMarkup
+import WebUIWire
 
 /// an island whose regions hold a count the visitor can step locally.
 public enum CounterIsland: InteractiveIsland {

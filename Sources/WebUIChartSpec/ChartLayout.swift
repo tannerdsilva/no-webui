@@ -15,7 +15,7 @@
 //
 // this file is foundation-free and logging-free by construction.
 
-import WebUISharedCore
+import WebUIWire
 
 extension ChartSpec {
 	/// resolve this declaration into pixel-space geometry.
