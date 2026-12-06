@@ -63,11 +63,13 @@ public struct DrawerScrim: ArenaBackedView {
 	private let id: String?
 	private let target: String
 	private let `class`: ClassName?
+	private let ariaHidden: Bool
 
-	public init(id: String? = nil, target: String, class: ClassName? = nil) {
+	public init(id: String? = nil, target: String, class: ClassName? = nil, ariaHidden: Bool = true) {
 		self.id = id
 		self.target = target
 		self.class = `class`
+		self.ariaHidden = ariaHidden
 	}
 
 	public var viewNode: ViewNode {
@@ -75,7 +77,9 @@ public struct DrawerScrim: ArenaBackedView {
 		if let id { attributes.append(.id(id)) }
 		if let `class` { attributes.append(.class(`class`)) }
 		attributes.append(.behavior(DrawerToggle(drawerID: target)))
-		attributes.append(.aria([.hidden(.yes)]))
+		// `ariaHidden: false` ships no `aria-hidden` at all: the styled drawer's
+		// scrim predates the marker, and its bytes are pinned.
+		if ariaHidden { attributes.append(.aria([.hidden(.yes)])) }
 
 		return .element(tag: .div, attributes: attributes, children: .empty)
 	}

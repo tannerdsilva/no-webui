@@ -914,27 +914,33 @@ public struct WebUIModal: View, Dismissible {
 
     public func render(into buffer: inout HTMLBuffer) {
         let dismissal = makeDismissal(ariaLabel: RenderContext.currentStrings.close)
-        var attributeText = " class=\"modal-overlay\""
-        if let elementID = dismissal.elementID ?? id {
-            attributeText += " id=\"\(htmlEscape(elementID))\""
+        // the overlay owns the placement id; the card owns the aria contract.
+        // the label id keeps its historical spelling: the h2's id escapes the
+        // caller id once, the card's `aria-labelledby` escapes the already
+        // escaped form (the double escape the class-based modal always shipped).
+        let titleID = id ?? ""
+        let dialog = Dialog(
+            id: dismissal.elementID ?? id,
+            titleID: htmlEscape(titleID) + "-title",
+            overlayClass: ClassName("modal-overlay"),
+            cardClass: ClassName("modal")
+        ) {
+            Element(.div, [.class(ClassName("modal__header"))]) {
+                Element(.h2, [.class(ClassName("modal__title")), .id(titleID + "-title")]) {
+                    Text(title)
+                }
+                Raw(.trusted(dismissal.buttonHTML))
+            }
+            Element(.div, [.class(ClassName("modal__body"))]) {
+                children
+            }
+            if hasFooter {
+                Element(.div, [.class(ClassName("modal__footer"))]) {
+                    footer
+                }
+            }
         }
-        buffer.beginElement("div", attributeText)
-        buffer.endOpenTag()
-        buffer.append("<div class=\"modal\"" + Aria.attributes([.modal(.yes), .labelledby(htmlEscape(id ?? "") + "-title")], role: .dialog) + ">")
-        buffer.append("<div class=\"modal__header\">")
-        buffer.append("<h2 class=\"modal__title\" id=\"\(htmlEscape(id ?? ""))-title\">\(htmlEscape(title))</h2>")
-        buffer.append(dismissal.buttonHTML)
-        buffer.append("</div>")
-        buffer.append("<div class=\"modal__body\">")
-        children.render(into: &buffer)
-        buffer.append("</div>")
-        if hasFooter {
-            buffer.append("<div class=\"modal__footer\">")
-            footer.render(into: &buffer)
-            buffer.append("</div>")
-        }
-        buffer.append("</div>")
-        buffer.endElement()
+        dialog.render(into: &buffer)
     }
 }
 

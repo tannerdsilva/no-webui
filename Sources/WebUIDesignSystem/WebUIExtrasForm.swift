@@ -95,16 +95,36 @@ public struct WebUIToggle: View {
         if labelLeft { classes += " toggle--label-left" }
         if loading { classes += " toggle--loading" }
         if disabled { classes += " toggle--disabled" }
-        let inputID = id.map { htmlEscape("\($0)-input") } ?? ""
-        let inputAttrs = id.map { wiredControlAttributes(id: "\($0)-input", event: .change, handler: onChange) } ?? ""
-        let idAttr = inputID.isEmpty ? "" : " id=\"\(inputID)\""
-        var html = "<label class=\"\(classes)\">"
-        if labelLeft && !label.isEmpty { html += "<span class=\"toggle__label\">\(htmlEscape(label))</span>" }
-        html += "<input type=\"checkbox\" class=\"toggle__input\"\(idAttr)\(checked ? " checked" : "")\(disabled ? " disabled" : "")\(inputAttrs)>"
-        html += "<span class=\"toggle__track\"><span class=\"toggle__thumb\"></span></span>"
-        if !labelLeft && !label.isEmpty { html += "<span class=\"toggle__label\">\(htmlEscape(label))</span>" }
-        html += "</label>"
-        buffer.append(html)
+
+        // the input id is the derived one (`<id>-input`), and the routing pair
+        // carries that same id: the handler reads the whole event, so it goes
+        // through an explicit binding rather than the switch's Bool door.
+        var binding: ControlBinding?
+        if let id, let onChange {
+            binding = ControlBinding(id: ComponentID("\(id)-input"), event: .change, outcome: { event in
+                .fragments(await onChange(event))
+            })
+        }
+
+        var caption = ViewNode.empty
+        if !label.isEmpty {
+            caption = Element(.span, [.class(ClassName("toggle__label"))]) { Text(label) }.viewNode
+        }
+
+        let toggle = Switch(
+            id: id.map { "\($0)-input" },
+            isOn: checked,
+            disabled: disabled,
+            labelClass: ClassName(classes),
+            trackClass: ClassName("toggle__track"),
+            knobClass: ClassName("toggle__thumb"),
+            inputClass: ClassName("toggle__input"),
+            noRestore: false,
+            caption: caption,
+            captionLeading: labelLeft,
+            control: binding
+        )
+        toggle.render(into: &buffer)
     }
 }
 
@@ -345,19 +365,29 @@ public struct WebUIDropZone: View {
     public func render(into buffer: inout HTMLBuffer) {
         // the declared event is what keeps a DOM click from being routed as
         // one: the engine delivers only the event a component declares, and
-        // this component's event is the one its transport dispatches.
-        let wiring = id.map {
-            " data-component-id=\"\(htmlEscape($0))\" data-event=\"\(HTMLEvent.custom("upload-complete").rawValue)\""
-        } ?? ""
-        var html = "<div class=\"dropzone\(hover ? " dropzone--hover" : "")\""
-        html += AriaRole.button.render() + " tabindex=\"0\""
-        html += destination.serializedAttribute + (nameTemplate?.serializedAttribute ?? "") + " data-upload-to=\"\(htmlEscape(route))\"" + wiring + ">"
-        html += "<div class=\"file-drop__icon\"" + Aria.hidden(.yes).render() + ">⇪</div>"
-        html += "<div class=\"file-drop__title\">\(htmlEscape(title))</div>"
-        if !hint.isEmpty { html += "<div class=\"file-drop__hint\">\(htmlEscape(hint))</div>" }
-        html += "<input type=\"file\" style=\"display:none\">"
-        html += "</div>"
-        buffer.append(html)
+        // this component's event is the one its transport dispatches. the id
+        // is a component id, never an element id, so it rides `declaredRouting`.
+        let zone = UploadZone(
+            class: ClassName("dropzone" + (hover ? " dropzone--hover" : "")),
+            destination: destination,
+            route: route,
+            nameTemplate: nameTemplate,
+            declaredRouting: id.map { ($0, HTMLEvent.custom("upload-complete")) },
+            inputAttributes: [.custom(name: "style", value: "display:none")]
+        ) {
+            Element(.div, [.class(ClassName("file-drop__icon")), .aria([.hidden(.yes)])]) {
+                Text("⇪")
+            }
+            Element(.div, [.class(ClassName("file-drop__title"))]) {
+                Text(title)
+            }
+            if !hint.isEmpty {
+                Element(.div, [.class(ClassName("file-drop__hint"))]) {
+                    Text(hint)
+                }
+            }
+        }
+        zone.render(into: &buffer)
     }
 }
 

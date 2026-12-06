@@ -13,7 +13,13 @@
 //
 // the emit order is fixed because a class-based zone reads it: `class`, `id`,
 // `role`, `tabindex`, `data-upload-into`, `data-upload-name-template` when
-// present, `data-upload-to`, then the routing pair the arena appends last.
+// present, `data-upload-to`, then the routing pair last.
+//
+// two opt-in slots default to this file's own bytes: `inputAttributes` is the
+// hidden input's bag (the default is `hidden`; a zone whose bytes predate the
+// attribute passes `style="display:none"` instead), and `declaredRouting` ships
+// the `data-component-id`/`data-event` pair for a zone that declares an event
+// without handling it — a component id that is NOT the element's `id`.
 //
 // the event is `.custom("upload-complete")` because that is the name the
 // engine dispatches, and `bytes` is read as a *string*: the engine sends
@@ -47,6 +53,8 @@ public struct UploadZone: ArenaBackedView {
 	private let destination: UploadDestination
 	private let route: String
 	private let nameTemplate: UploadNameTemplate?
+	private let declaredRouting: (component: String, event: HTMLEvent)?
+	private let inputAttributes: [ElementAttribute]
 	private let onComplete: (@Sendable (UploadedFile) async throws -> Void)?
 	private let content: ViewNode
 
@@ -56,6 +64,8 @@ public struct UploadZone: ArenaBackedView {
 		destination: UploadDestination,
 		route: String,
 		nameTemplate: UploadNameTemplate? = nil,
+		declaredRouting: (component: String, event: HTMLEvent)? = nil,
+		inputAttributes: [ElementAttribute] = [.flag(.hidden)],
 		onComplete: (@Sendable (UploadedFile) async throws -> Void)? = nil,
 		@ElementBuilder content: () -> ViewNode
 	) {
@@ -64,6 +74,8 @@ public struct UploadZone: ArenaBackedView {
 		self.destination = destination
 		self.route = route
 		self.nameTemplate = nameTemplate
+		self.declaredRouting = declaredRouting
+		self.inputAttributes = inputAttributes
 		self.onComplete = onComplete
 		self.content = content()
 	}
@@ -96,10 +108,17 @@ public struct UploadZone: ArenaBackedView {
 		attributes.append(.attribute(destination))
 		if let nameTemplate { attributes.append(.attribute(nameTemplate)) }
 		attributes.append(.data(name: "upload-to", value: route))
+		// a zone that declares an event without a handler ships the routing pair
+		// as pure data — the same pair `wireControls` would fold in last, so the
+		// position matches the arena's. a handler's own binding owns the pair.
+		if let declaredRouting, onComplete == nil {
+			attributes.append(.custom(name: "data-component-id", value: declaredRouting.component))
+			attributes.append(.custom(name: "data-event", value: declaredRouting.event.rawValue))
+		}
 
 		return Element(.div, attributes, control: completionBinding) {
 			content
-			VoidElement(.input, [.type("file"), .flag(.hidden)])
+			VoidElement(.input, [.type("file")] + inputAttributes)
 		}.viewNode
 	}
 }

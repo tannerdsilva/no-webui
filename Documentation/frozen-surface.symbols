@@ -2245,7 +2245,7 @@ Dismissible.makeDismissal(ariaLabel:)
 Dismissible.onDismiss
 Dismissible.onDismiss(_:)
 DrawerScrim
-DrawerScrim.init(id:target:class:)
+DrawerScrim.init(id:target:class:ariaHidden:)
 DrawerScrim.viewNode
 DrawerToggleButton
 DrawerToggleButton.init(_:id:target:ariaLabel:expanded:class:)
@@ -3087,7 +3087,7 @@ LocalizedEnvironment.locale
 LocalizedEnvironment.strings
 Logger.emit(_:observers:)
 Menu
-Menu.init(id:class:openSerial:roving:content:)
+Menu.init(id:class:openSerial:roving:control:content:)
 Menu.viewNode
 NoopModifier
 NoopModifier.decorate(_:into:)
@@ -3217,7 +3217,7 @@ StyleSheet.layer
 StyleSheet.name
 StyleSheet.rules
 Switch
-Switch.init(id:isOn:value:ariaLabel:disabled:labelClass:trackClass:knobClass:onChange:)
+Switch.init(id:isOn:value:ariaLabel:disabled:labelClass:trackClass:knobClass:inputClass:noRestore:caption:captionLeading:control:onChange:)
 Switch.viewNode
 SystemSecureRandom
 SystemSecureRandom.bytes(_:)
@@ -3244,7 +3244,7 @@ TrackKind.init(rawValue:)
 TrackKind.metadata
 TrackKind.subtitles
 UploadZone
-UploadZone.init(id:class:destination:route:nameTemplate:onComplete:content:)
+UploadZone.init(id:class:destination:route:nameTemplate:declaredRouting:inputAttributes:onComplete:content:)
 UploadZone.viewNode
 UploadedFile
 UploadedFile.bytes

@@ -681,10 +681,10 @@ public struct WebUIDrawer: View {
         let rootID = id.map { " id=\"\(htmlEscape($0))\"" } ?? ""
         var html = "<div class=\"drawer\(Self.classFor(edge))\(Self.classFor(size))\"\(rootID)\(attrs)" + Aria.attributes([.modal(.yes)], role: .dialog) + ">"
         if let id {
-            // the scrim is the layer's outside surface: a click on it is a
-            // close, and it exists only on an id-bearing drawer (the id is
-            // the state the engine flips).
-            html += "<div class=\"drawer__scrim\"\(DrawerToggle(drawerID: id).serializedAttribute)></div>"
+            // the scrim is the drawer primitive's: it owns the toggle marker and
+            // the focus-return fallback. the styled drawer's scrim predates
+            // `aria-hidden`, so the primitive's marker is opted out here.
+            html += DrawerScrim(target: id, class: ClassName("drawer__scrim"), ariaHidden: false).markup.html
             html += "<div class=\"drawer__panel\"\(DismissStack().serializedAttribute) tabindex=\"-1\">"
         } else {
             html += "<div class=\"drawer__panel\"\(DismissStack().serializedAttribute)>"
@@ -748,19 +748,20 @@ public struct WebUIPopover: View {
     }
 
     public func render(into buffer: inout HTMLBuffer) {
-        var html = "<div class=\"popover\(Self.classFor(side))\">"
-        html += "<span class=\"popover__arrow\"></span>"
-        if let title { html += "<div class=\"popover__title\">\(htmlEscape(title))</div>" }
-        if let text { html += "<div class=\"popover__text\">\(htmlEscape(text))</div>" }
-        if hasContent {
-            html += "<div class=\"popover__actions\">"
+        // a styled popover is a CLOSED headless layer: it ships no `data-open`
+        // serial and therefore no dismiss marker. opening is a page-level
+        // concern (`Popover`'s serial), not this component's state.
+        let layer = Popover(class: ClassName("popover" + Self.classFor(side)), openSerial: nil) {
+            Element(.span, [.class(ClassName("popover__arrow"))])
+            if let title { Element(.div, [.class(ClassName("popover__title"))]) { Text(title) } }
+            if let text { Element(.div, [.class(ClassName("popover__text"))]) { Text(text) } }
+            if hasContent {
+                Element(.div, [.class(ClassName("popover__actions"))]) {
+                    children
+                }
+            }
         }
-        buffer.append(html)
-        if hasContent {
-            children.render(into: &buffer)
-            buffer.append("</div>")
-        }
-        buffer.append("</div>")
+        layer.render(into: &buffer)
     }
 }
 
@@ -907,44 +908,66 @@ public struct WebUIMenu: View {
         self.items = items; self.id = id; self.onSelect = onSelect
         self.header = header; self.search = search; self.panel = panel
     }
+    /// one item's attribute bag, in the order a class-based menu pins it:
+    /// `class`, `id`, the menuitem role, then `disabled`.
+    private func itemAttributes(for item: Item, index: Int) -> [ElementAttribute] {
+        var cls = "menu__item"
+        // one class for one concept: two flags and two parallel css blocks were
+        // the same treatment emitted twice.
+        if item.danger { cls += " menu__item--danger" }
+        if item.active { cls += " menu__item--active" }
+        if item.submenu { cls += " menu__item--has-sub" }
+        var bag: [ElementAttribute] = [.class(ClassName(cls))]
+        if let id { bag.append(.id("\(id)-item-\(index)")) }
+        bag.append(.role(.menuitem))
+        if item.disabled { bag.append(.flag(.disabled)) }
+        return bag
+    }
+
     public func render(into buffer: inout HTMLBuffer) {
-        let attrs: String
+        // the menu root is the click container: the routing pair carries the
+        // menu's own id, which is what a caller keys `targetId` on. the binding
+        // is built only when both halves are present, exactly as before.
+        var binding: ControlBinding?
         if let id, let onSelect {
-            attrs = wiredControlAttributes(id: id, event: .click, handler: onSelect)
-        } else {
-            attrs = ""
+            binding = ControlBinding(id: ComponentID(id), event: .click, outcome: { event in
+                .fragments(await onSelect(event))
+            })
         }
-        var html = "<div class=\"menu\(panel ? " menu__panel" : "")\""
-        if let id { html += " id=\"\(htmlEscape(id))\"" }
-        html += "\(attrs)" + AriaRole.menu.render() + ">"
-        if let header { html += "<div class=\"menu__header\">\(htmlEscape(header))</div>" }
-        if let search {
-            html += "<div class=\"menu__search\">"
-            html += "<input type=\"search\" placeholder=\"\(htmlEscape(search))\"" + Aria.label(search).render() + ">"
-            html += "</div>"
-        }
-        for (index, item) in items.enumerated() {
-            if let section = item.section { html += "<span class=\"menu__section\">\(htmlEscape(section))</span>" }
-            if item.dividerBefore { html += "<div class=\"menu__divider\"></div>" }
-            var cls = "menu__item"
-            // one class for one concept: two flags and two parallel css blocks were
-            // the same treatment emitted twice.
-            if item.danger { cls += " menu__item--danger" }
-            if item.active { cls += " menu__item--active" }
-            if item.submenu { cls += " menu__item--has-sub" }
-            let itemID = id.map { " id=\"\(htmlEscape("\($0)-item-\(index)"))\"" } ?? ""
-            html += "<button class=\"\(cls)\"\(itemID)" + AriaRole.menuitem.render() + "\(item.disabled ? " disabled" : "")>"
-            if let avatar = item.avatar {
-                html += "<span class=\"menu__avatar\"><span class=\"avatar avatar--initials avatar--sm\">\(htmlEscape(avatar))</span></span>"
+        let menu = Menu(
+            id: id,
+            class: ClassName("menu" + (panel ? " menu__panel" : "")),
+            openSerial: nil,
+            roving: false,
+            control: binding
+        ) {
+            if let header { Element(.div, [.class(ClassName("menu__header"))]) { Text(header) } }
+            if let search {
+                Element(.div, [.class(ClassName("menu__search"))]) {
+                    VoidElement(.input, [.type("search"), .placeholder(search), .aria([.label(search)])])
+                }
             }
-            if let icon = item.icon { html += "<span class=\"menu__icon\">\(WebUIIcon(icon, size: .small).markup.html)</span>" }
-            html += "<span class=\"menu__label\">\(htmlEscape(item.label))</span>"
-            if let hint = item.hint { html += "<span class=\"menu__hint\">\(htmlEscape(hint))</span>" }
-            if let shortcut = item.shortcut { html += "<span class=\"menu__shortcut\">\(htmlEscape(shortcut))</span>" }
-            html += "</button>"
+            for (index, item) in items.enumerated() {
+                if let section = item.section { Element(.span, [.class(ClassName("menu__section"))]) { Text(section) } }
+                if item.dividerBefore { Element(.div, [.class(ClassName("menu__divider"))]) }
+                Element(.button, itemAttributes(for: item, index: index)) {
+                    if let avatar = item.avatar {
+                        Element(.span, [.class(ClassName("menu__avatar"))]) {
+                            Element(.span, [.class(ClassName("avatar avatar--initials avatar--sm"))]) { Text(avatar) }
+                        }
+                    }
+                    if let icon = item.icon {
+                        Element(.span, [.class(ClassName("menu__icon"))]) {
+                            WebUIIcon(icon, size: .small)
+                        }
+                    }
+                    Element(.span, [.class(ClassName("menu__label"))]) { Text(item.label) }
+                    if let hint = item.hint { Element(.span, [.class(ClassName("menu__hint"))]) { Text(hint) } }
+                    if let shortcut = item.shortcut { Element(.span, [.class(ClassName("menu__shortcut"))]) { Text(shortcut) } }
+                }
+            }
         }
-        html += "</div>"
-        buffer.append(html)
+        menu.render(into: &buffer)
     }
 }
 

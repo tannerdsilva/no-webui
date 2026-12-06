@@ -14,7 +14,7 @@
 
 /// the headless modal shell: an overlay that owns the placement id and a card that owns the dialog role, the aria contract and the focus marker.
 public struct Dialog: ArenaBackedView {
-	private let id: String
+	private let id: String?
 	private let titleID: String
 	private let overlayClass: ClassName?
 	private let cardClass: ClassName?
@@ -22,7 +22,7 @@ public struct Dialog: ArenaBackedView {
 	private let content: ViewNode
 
 	public init(
-		id: String = "modal-overlay",
+		id: String? = "modal-overlay",
 		titleID: String,
 		overlayClass: ClassName? = nil,
 		cardClass: ClassName? = nil,
@@ -40,7 +40,9 @@ public struct Dialog: ArenaBackedView {
 	public var viewNode: ViewNode {
 		var overlay: [ElementAttribute] = []
 		if let overlayClass { overlay.append(.class(overlayClass)) }
-		overlay.append(.id(id))
+		// `nil` is "no placement id at all": a styled modal whose caller named
+		// no id and wired no dismissal ships no id, rather than the default one.
+		if let id { overlay.append(.id(id)) }
 
 		var card: [ElementAttribute] = []
 		if let cardClass { card.append(.class(cardClass)) }
