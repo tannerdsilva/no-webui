@@ -219,10 +219,18 @@ public struct WebUIKanban: View {
         public init(_ title: String, cards: [Card]) { self.title = title; self.cards = cards } }
     public let columns: [Column]
     /// stable board id. when set (or when `reorderInputID` is) the board emits
-    /// `data-reorder` and a hidden input the new order is written into. the
-    /// board's id-bearing direct children are the reorder items, so each
+    /// `data-reorder` and a hidden input the new column order is written into.
+    /// the board's id-bearing direct children are the reorder items, so each
     /// column gets `id == "<orderInputID>-col-<index>"` — without ids the
     /// engine has nothing to reorder and the drag writes an empty order.
+    ///
+    /// the same id arms cross-column card drag: every column body becomes a
+    /// `data-drag-source` + `data-drop-target` for the board's group, each card
+    /// gets an id and `draggable="true"`, and the engine writes the whole
+    /// arrangement (`{"<body-id>": ["<card-id>", …]}`) into the hidden
+    /// `"<id>-cards"` input after a drop. with no id the board is inert — no
+    /// drag attributes, no card ids, nothing that promises a move the page
+    /// cannot deliver.
     public let id: String?
     /// the hidden input the engine writes the dragged order into. `nil` derives
     /// `"<id>-order"` from `id`; with neither, the board is inert — no attribute,
@@ -240,16 +248,40 @@ public struct WebUIKanban: View {
         return nil
     }
 
+    /// the drag group and its order input; both `nil` when the board has no id.
+    private var dragGroup: String? {
+        guard let id, !id.isEmpty else { return nil }
+        return id
+    }
+
+    private var cardInputID: String? {
+        dragGroup.map { "\($0)-cards" }
+    }
+
+    /// ` id="<escaped>"`, the one spelling of an id attribute.
+    private static func idAttribute(_ value: String) -> String {
+        " id=\"" + htmlEscape(value) + "\""
+    }
+
     public func render(into buffer: inout HTMLBuffer) {
         var html = "<div class=\"kanban\""
         if let id { html += " id=\"\(htmlEscape(id))\"" }
         if let orderInputID { html += Reorder(inputID: orderInputID).serializedAttribute }
         html += ">"
         for (index, column) in columns.enumerated() {
-            let columnID = orderInputID.map { " id=\"\(htmlEscape("\($0)-col-\(index)"))\"" } ?? ""
-            html += "<div class=\"kanban__column\"\(columnID)><div class=\"kanban__header\">\(htmlEscape(column.title))<span class=\"kanban__count\">\(column.cards.count)</span></div><div class=\"kanban__body\">"
-            for card in column.cards {
-                html += "<div class=\"kanban__card\(card.wip ? " kanban__card--wip" : "")\">\(htmlEscape(card.title))"
+            let columnID = orderInputID.map { Self.idAttribute("\($0)-col-\(index)") } ?? ""
+            let bodyID = dragGroup.map { Self.idAttribute("\($0)-body-\(index)") } ?? ""
+            var dragAttributes = ""
+            if let dragGroup, let cardInputID {
+                dragAttributes += DragSource(group: dragGroup).attribute().serializedAttribute
+                dragAttributes += DropTarget(group: dragGroup).attribute().serializedAttribute
+                dragAttributes += DropOrderInput(inputID: cardInputID).attribute().serializedAttribute
+            }
+            html += "<div class=\"kanban__column\"\(columnID)><div class=\"kanban__header\">\(htmlEscape(column.title))<span class=\"kanban__count\">\(column.cards.count)</span></div><div class=\"kanban__body\"\(bodyID)\(dragAttributes)>"
+            for (cardIndex, card) in column.cards.enumerated() {
+                let cardID = dragGroup.map { Self.idAttribute("\($0)-card-\(index)-\(cardIndex)") } ?? ""
+                let dragAttribute = dragGroup == nil ? "" : " draggable=\"true\""
+                html += "<div class=\"kanban__card\(card.wip ? " kanban__card--wip" : "")\"\(cardID)\(dragAttribute)>\(htmlEscape(card.title))"
                 if !card.tags.isEmpty {
                     html += "<div class=\"kanban__card-tags\">"
                     for (i, tag) in card.tags.enumerated() {
@@ -266,6 +298,9 @@ public struct WebUIKanban: View {
         html += "</div>"
         if let orderInputID {
             html += "<input id=\"\(htmlEscape(orderInputID))\" type=\"hidden\" name=\"order\" value=\"\">"
+        }
+        if let cardInputID {
+            html += "<input id=\"\(htmlEscape(cardInputID))\" type=\"hidden\" name=\"cards\" value=\"\">"
         }
         buffer.append(html)
     }

@@ -80,6 +80,45 @@ public struct EventData: Sendable {
     /// a checkbox's checked state.
     public var checked: Bool? { bool("checked") }
 
+    /// the physical key from a keyboard event (`event.code`: `KeyS`, `Tab`).
+    /// the layout-independent half of a shortcut; `key` stays the typed one.
+    public var code: String? { string("code") }
+
+    /// whether a keydown is an auto-repeat (the key was held down).
+    public var isRepeat: Bool? { flag("repeat") }
+
+    /// whether a keydown belongs to an IME composition. a composition key is
+    /// never a shortcut and never an enter-to-submit.
+    public var isComposing: Bool? { flag("isComposing") }
+
+    /// the modifier set the event carried. reads both the boolean form the
+    /// click payload emits and the string form the keyboard payload has always
+    /// emitted, so a consumer reads one property across every event family.
+    public var modifiers: Mod {
+        var mods: Mod = []
+        if flag("shiftKey") == true { mods.insert(.shift) }
+        if flag("ctrlKey") == true { mods.insert(.control) }
+        if flag("altKey") == true { mods.insert(.option) }
+        if flag("metaKey") == true { mods.insert(.command) }
+        return mods
+    }
+
+    /// a boolean field that tolerates the two wire spellings the engine uses:
+    /// a json boolean (the deck payloads and the new key fields) and the string
+    /// `"true"`/`"false"` (the keyboard modifiers, kept stable since 1.x).
+    public func flag(_ key: String) -> Bool? {
+        if case .bool(let value)? = data[key] { return value }
+        if case .string(let value)? = data[key] {
+            switch value {
+                case "true", "1": return true
+                case "false", "0", "": return false
+                default: return nil
+            }
+        }
+        if case .number(let value)? = data[key] { return value != 0 }
+        return nil
+    }
+
     /// the fields this event carried, read as a form.
     public var formValues: FormValues { FormValues(event: self) }
 }
@@ -122,6 +161,23 @@ public struct TouchPayload: Sendable, Equatable {
     }
 }
 
+/// a keyboard event's payload: the typed key, the physical code, the exact
+/// modifier set, auto-repeat, and IME composition.
+public struct KeyPayload: Sendable, Equatable {
+    public let key: String?
+    public let code: String?
+    public let modifiers: Mod
+    public let isRepeat: Bool
+    public let isComposing: Bool
+    public init(key: String?, code: String?, modifiers: Mod, isRepeat: Bool, isComposing: Bool) {
+        self.key = key
+        self.code = code
+        self.modifiers = modifiers
+        self.isRepeat = isRepeat
+        self.isComposing = isComposing
+    }
+}
+
 /// one file carried by a drag: what the engine can read synchronously off the
 /// `DataTransfer`'s `File` object (`name`, `size`, `type`).
 public struct DroppedFile: Sendable, Equatable {
@@ -147,13 +203,16 @@ public struct DragPayload: Sendable, Equatable {
 }
 
 /// what a clipboard event carried: the plain-text and html halves of the
-/// clipboard, either of which may be absent.
+/// clipboard, plus every `text/*` type the payload exposed (the multi-mime
+/// map; `text` and `html` are its two named members).
 public struct PastePayload: Sendable, Equatable {
     public let text: String?
     public let html: String?
-    public init(text: String?, html: String?) {
+    public let data: [String: String]
+    public init(text: String?, html: String?, data: [String: String] = [:]) {
         self.text = text
         self.html = html
+        self.data = data
     }
 }
 
@@ -250,9 +309,28 @@ extension EventData {
         return DragPayload(data: dataMap, files: files)
     }
 
-    /// the clipboard payload — the plain-text/html halves, either nullable.
+    /// the keyboard family's payload — the typed key, physical code, exact
+    /// modifier set, repeat and composition flags. always decodes.
+    public func keyboard() -> KeyPayload {
+        KeyPayload(
+            key: string("key"),
+            code: string("code"),
+            modifiers: modifiers,
+            isRepeat: isRepeat ?? false,
+            isComposing: isComposing ?? false
+        )
+    }
+
+    /// the clipboard payload — the plain-text/html halves plus the multi-mime
+    /// map, either of the named halves nullable.
     public func paste() -> PastePayload {
-        PastePayload(text: string("text"), html: string("html"))
+        var dataMap: [String: String] = [:]
+        if case .object(let strData)? = self.data["data"] {
+            for (key, value) in strData {
+                if case .string(let text) = value { dataMap[key] = text }
+            }
+        }
+        return PastePayload(text: string("text"), html: string("html"), data: dataMap)
     }
 
     /// the wheel payload.

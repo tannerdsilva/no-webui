@@ -1,0 +1,265 @@
+import Testing
+import Foundation
+import WebUI
+import WebUIDesignSystem
+
+// the D2 input slice's gate: modifier clicks, the declarative keymap, the
+// multi-mime clipboard and cross-container drag.
+//
+// the Swift half pins the wire shapes (KeyChord/Mod, EventData's key fields,
+// the Kanban markup contract); the engine half pins the two behaviours that
+// cannot be observed without a browser (the modifier bailout and the
+// synchronous keymap claim). the browser gate itself is
+// `designer/desktop-input-probe.mjs`, which drives the real assets.
+
+@Suite("keymap and input")
+struct KeymapAndInputTests {
+	private static let packageRoot = FrozenSurface.packageRoot()
+
+	private static func read(_ relative: String) throws -> String {
+		try String(
+			contentsOf: packageRoot.appendingPathComponent(relative),
+			encoding: .utf8
+		)
+	}
+
+	// MARK: - Keymap
+
+	@Test("primary resolves to command on macOS and control elsewhere")
+	func primaryNormalizesPerPlatform() {
+		let chord = KeyChord(key: "s", mods: [.primary])
+		#expect(chord.resolved(for: .macOS).mods == [.command])
+		#expect(chord.resolved(for: .other).mods == [.control])
+		#expect(KeymapPlatform(hint: "macos") == .macOS)
+		#expect(KeymapPlatform(hint: "darwin") == .macOS)
+		#expect(KeymapPlatform(hint: "windows") == .other)
+		#expect(KeymapPlatform(hint: nil) == nil)
+		#expect(Mod(wireNames: ["primary"]).normalized(for: .macOS) == [.command])
+		#expect(Mod(wireNames: ["shift", "alt"]).wireNames == ["shift", "option"])
+	}
+
+	@Test("a chord matches an exact modifier set, key or code")
+	func chordMatchingIsExact() {
+		let save = KeyChord(key: "s", mods: [.primary])
+		#expect(save.matches(key: "s", code: "KeyS", mods: [.command], platform: .macOS))
+		#expect(save.matches(key: "S", code: "KeyS", mods: [.command], platform: .macOS))
+		#expect(save.matches(key: "s", code: "KeyS", mods: [.control], platform: .other))
+		#expect(!save.matches(key: "s", code: "KeyS", mods: [.command, .shift], platform: .macOS))
+		#expect(!save.matches(key: "s", code: "KeyS", mods: [], platform: .macOS))
+		#expect(!save.matches(key: "z", code: "KeyZ", mods: [.command], platform: .macOS))
+
+		let physical = KeyChord(code: "KeyS", mods: [.shift])
+		#expect(physical.matches(key: "S", code: "KeyS", mods: [.shift], platform: .macOS))
+		#expect(!physical.matches(key: "s", code: "KeyS", mods: [], platform: .macOS))
+	}
+
+	@Test("the matcher skips an IME composition")
+	func matcherSkipsComposition() {
+		let keymap = Keymap([
+			KeyBinding(KeyChord(key: "s", mods: [.primary]), action: "save", component: "editor"),
+		])
+		#expect(keymap.match(key: "s", code: "KeyS", mods: [.command], platform: .macOS)?.action == "save")
+		#expect(keymap.match(key: "s", code: "KeyS", mods: [.command], isComposing: true, platform: .macOS) == nil)
+	}
+
+	@Test("resolution keeps the first binding for a duplicate chord")
+	func resolutionDropsDuplicates() {
+		let keymap = Keymap([
+			KeyBinding(KeyChord(key: "s", mods: [.primary]), action: "save", component: "editor"),
+			KeyBinding(KeyChord(key: "s", mods: [.command]), action: "shadow", component: "other"),
+		])
+		let resolved = keymap.resolved(for: .macOS)
+		#expect(resolved.count == 1)
+		#expect(resolved.first?.action == "save")
+		#expect(keymap.match(key: "s", code: "KeyS", mods: [.command], platform: .macOS)?.action == "save")
+	}
+
+	@Test("the boot table is compact and keeps primary unresolved")
+	func keymapJSONShape() {
+		let keymap = Keymap([
+			KeyBinding(KeyChord(key: "s", mods: [.primary]), action: "save", component: "editor"),
+			KeyBinding(KeyChord(key: "Tab"), action: "next", component: "nav"),
+			KeyBinding(KeyChord(code: "KeyZ", mods: [.primary]), action: "undo", component: "editor"),
+		])
+		#expect(
+			keymap.encodedJSON()
+				== "[{\"key\":\"s\",\"mods\":[\"primary\"],\"action\":\"save\",\"component\":\"editor\"},"
+				+ "{\"key\":\"Tab\",\"action\":\"next\",\"component\":\"nav\"},"
+				+ "{\"code\":\"KeyZ\",\"mods\":[\"primary\"],\"action\":\"undo\",\"component\":\"editor\"}]"
+		)
+	}
+
+	// MARK: - RuntimeConfig
+
+	@Test("RuntimeConfig carries the platform hint and the keymap")
+	func runtimeConfigCarriesKeymap() {
+		let keymap = Keymap([
+			KeyBinding(KeyChord(key: "s", mods: [.primary]), action: "save", component: "editor"),
+		])
+		let config = RuntimeConfig(platform: "macos", keymap: keymap)
+		let json = config.encodedJSON()
+		#expect(json.contains("\"platform\":\"macos\""))
+		#expect(json.contains("\"keymap\":[{\"key\":\"s\",\"mods\":[\"primary\"]"))
+		#expect(!config.isEmpty)
+		#expect(RuntimeConfig().isEmpty)
+		#expect(!RuntimeConfig().encodedJSON().contains("\"platform\""))
+		#expect(!RuntimeConfig().encodedJSON().contains("\"keymap\""))
+	}
+
+	// MARK: - EventData
+
+	@Test("EventData reads code, repeat, composition and both flag spellings")
+	func eventDataReadsKeyboardFields() {
+		let event = EventData(component: "c", event: .keydown, data: [
+			"key": .string("s"),
+			"code": .string("KeyS"),
+			"repeat": .bool(true),
+			"isComposing": .bool(false),
+			"metaKey": .bool(true),
+			"shiftKey": .string("false"),
+			"ctrlKey": .string("true"),
+		])
+		#expect(event.code == "KeyS")
+		#expect(event.isRepeat == true)
+		#expect(event.isComposing == false)
+		#expect(event.modifiers.contains(.command))
+		#expect(event.modifiers.contains(.control))
+		#expect(!event.modifiers.contains(.shift))
+
+		let payload = event.keyboard()
+		#expect(payload.key == "s")
+		#expect(payload.code == "KeyS")
+		#expect(payload.isRepeat)
+		#expect(!payload.isComposing)
+		#expect(payload.modifiers == [.command, .control])
+	}
+
+	@Test("a click payload's boolean modifier flags decode through the same reader")
+	func clickModifiersDecode() {
+		let event = EventData(component: "c", event: .click, data: [
+			"targetId": .string("row-3"),
+			"shiftKey": .bool(true),
+			"metaKey": .bool(true),
+		])
+		#expect(event.targetID == "row-3")
+		#expect(event.modifiers == [.shift, .command])
+	}
+
+	@Test("a paste payload carries every text mime the clipboard exposed")
+	func pastePayloadIsMultiMime() {
+		let event = EventData(component: "c", event: .paste, data: [
+			"text": .string("hi"),
+			"html": .string("<b>hi</b>"),
+			"data": .object([
+				"text/plain": .string("hi"),
+				"text/html": .string("<b>hi</b>"),
+			]),
+		])
+		let payload = event.paste()
+		#expect(payload.text == "hi")
+		#expect(payload.html == "<b>hi</b>")
+		#expect(payload.data["text/plain"] == "hi")
+		#expect(payload.data["text/html"] == "<b>hi</b>")
+	}
+
+	// MARK: - Clipboard
+
+	@Test("ClipboardRich serializes a mime and its payload")
+	func clipboardRichShape() {
+		#expect(ClipboardRich(payload: "<b>hi</b>").attribute().value == "text/html|<b>hi</b>")
+		#expect(ClipboardRich(payload: "# hi", mime: "text/markdown").attribute().value == "text/markdown|# hi")
+		#expect(ClipboardRich(payload: "x", mime: "image/png").attribute().value == "text/html|x")
+	}
+
+	@Test("the clipboard modifier emits both representations")
+	func clipboardModifierEmitsRichAttribute() {
+		let html = Text("copy")
+			.clipboard("hi", rich: "<b>hi</b>")
+			.markup
+			.html
+		#expect(html.contains("data-copy=\"hi\""))
+		#expect(html.contains("data-copy-rich=\"text/html|&lt;b&gt;hi&lt;/b&gt;\""))
+	}
+
+	// MARK: - Kanban
+
+	@Test("WebUIKanban arms cross-column drag when it has an id")
+	func kanbanArmsCrossColumnDrag() {
+		let board = WebUIKanban(columns: [
+			.init("Todo", cards: [.init("A"), .init("B", wip: true)]),
+			.init("Done", cards: [.init("C")]),
+		], id: "board")
+		let html = board.markup.html
+		#expect(html.contains("data-drag-source=\"board\""))
+		#expect(html.contains("data-drop-target=\"board\""))
+		#expect(html.contains("data-drop-input=\"board-cards\""))
+		#expect(html.contains("id=\"board-body-0\""))
+		#expect(html.contains("id=\"board-body-1\""))
+		#expect(html.contains("id=\"board-card-0-0\""))
+		#expect(html.contains("id=\"board-card-0-1\""))
+		#expect(html.contains("id=\"board-card-1-0\""))
+		#expect(html.contains("draggable=\"true\""))
+		#expect(html.contains("<input id=\"board-cards\" type=\"hidden\" name=\"cards\" value=\"\">"))
+		// the column reorder keeps its own input and ids.
+		#expect(html.contains("data-reorder=\"board-order\""))
+		#expect(html.contains("id=\"board-order-col-0\""))
+	}
+
+	@Test("an id-less Kanban promises no drag")
+	func kanbanWithoutIDIsInert() {
+		let board = WebUIKanban(columns: [.init("Todo", cards: [.init("A")])])
+		let html = board.markup.html
+		#expect(!html.contains("data-drag-source"))
+		#expect(!html.contains("data-drop-target"))
+		#expect(!html.contains("draggable"))
+		#expect(!html.contains("board-card"))
+	}
+
+	// MARK: - the engine's half
+
+	@Test("the engine delivers modified clicks and bails only on a native link")
+	func engineDeliversModifiedClicks() throws {
+		let engine = try Self.read("designer/assets/webui-engine.js")
+		#expect(!engine.contains("if (event.metaKey || event.ctrlKey || event.shiftKey) return;"),
+			"the early modifier bailout is back — it swallows every modified click")
+		#expect(engine.contains("if ((event.metaKey || event.ctrlKey || event.shiftKey) && href) return;"),
+			"the link-only bailout is missing — a modified click on a real link would navigate")
+		#expect(engine.contains("clickData.shiftKey = true"))
+		#expect(engine.contains("clickData.metaKey = true"))
+	}
+
+	@Test("the engine claims a keymap chord in the keydown task, before any frame")
+	func engineClaimsKeymapSynchronously() throws {
+		let engine = try Self.read("designer/assets/webui-engine.js")
+		#expect(engine.contains("event.isComposing || event.keyCode === 229"),
+			"the IME guard is missing")
+		#expect(engine.contains("event.code || ''"))
+		#expect(engine.contains("repeat: !!event.repeat"))
+		#expect(engine.contains("isComposing: !!(event.isComposing || event.keyCode === 229)"))
+		guard let call = engine.range(of: "keyBinding = keymapMatch(event, config)") else {
+			Issue.record("the keymap matcher call is missing from handleEvent")
+			return
+		}
+		let tail = String(engine[call.upperBound...].prefix(400))
+		guard let prevent = tail.range(of: "event.preventDefault();"),
+			let send = tail.range(of: "sendFrame(keyBinding.component") else {
+			Issue.record("the keymap path does not both prevent and send")
+			return
+		}
+		#expect(prevent.lowerBound < send.lowerBound,
+			"preventDefault must run before the frame is queued")
+	}
+
+	@Test("the extension ships multi-mime clipboard and cross-container drag")
+	func extensionShipsTheBehaviors() throws {
+		let ext = try Self.read("designer/assets/webui-engine-ext.js")
+		#expect(ext.contains("new ClipboardItem(payload)"))
+		#expect(ext.contains("ClipboardItem.supports"))
+		#expect(ext.contains("payload['text/plain']"))
+		#expect(ext.contains("BEHAVIORS['data-drag-source']"))
+		#expect(ext.contains("BEHAVIORS['data-drop-target']"))
+		#expect(ext.contains("webui-drop-line"))
+		#expect(ext.contains("scrollTop += dndScrollDir * 12"))
+		#expect(ext.contains("application/x-webui-drag"))
+	}
+}

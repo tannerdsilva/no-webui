@@ -370,9 +370,28 @@ struct WebUIBudgetPlugin: CommandPlugin {
     ///   shell        1,514 raw /    539 gz   (≤   1,700 /    650 — unchanged)
     /// both ceilings move to the smallest hundred strictly above the measurement —
     /// 96,200 / 21,700 (27 raw / 10 gz of headroom).
+    /// re-pinned 2026-12-06 (`D2` — modifier clicks, declarative keymap,
+    /// multi-mime clipboard and cross-container drag):
+    ///
+    /// the engine gained the synchronous keymap matcher (`platformIsMac`,
+    /// `keymapMods`, `keymapMatch`) and the claim path that calls
+    /// `preventDefault()` before queueing the frame, the click payload's
+    /// modifier flags, and the keydown payload's `code`/`repeat`/`isComposing`.
+    /// the extension gained the `ClipboardItem` multi-mime path and the
+    /// `data-drag-source`/`data-drop-target` behaviours (drop line, edge
+    /// auto-scroll, arrangement input). measured on this tree, from the asset
+    /// tool's manifest (`served`):
+    ///   engine      100,322 raw / 22,571 gz   (was pinned 96,200 / 21,700;
+    ///                                          +4,122 raw / +871 gz)
+    ///   engine-ext   52,733 raw / 11,740 gz   (was pinned 43,700 / 10,000;
+    ///                                          +9,033 raw / +1,740 gz)
+    ///   sheet      325,938 raw / 45,647 gz    (≤ 335,000 / 49,500 — unchanged)
+    ///   shell        1,514 raw /    539 gz    (≤   1,700 /    650 — unchanged)
+    /// both ceilings move to the smallest hundred strictly above the
+    /// measurement — 100,400 / 22,600 and 52,800 / 11,800.
     private static let ceilings: [Ceiling] = [
-        Ceiling(surface: "engine", label: "webui-engine.js", raw: 96_200, gz: 21_700),
-        Ceiling(surface: "engineExt", label: "webui-engine-ext.js", raw: 43_700, gz: 10_000),
+        Ceiling(surface: "engine", label: "webui-engine.js", raw: 100_400, gz: 22_600),
+        Ceiling(surface: "engineExt", label: "webui-engine-ext.js", raw: 52_800, gz: 11_800),
         Ceiling(surface: "sheet", label: "design-system.css", raw: 335_000, gz: 49_500),
         Ceiling(surface: "shell", label: "webui-shell.js", raw: 1_700, gz: 650),
     ]

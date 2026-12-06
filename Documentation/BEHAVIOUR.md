@@ -91,7 +91,13 @@ control.
 | layer open state | `data-open` | presence while a client-owned panel is open (engine-written). CSS keys on `[data-open]` — never on a class — and the attribute's absence is the closed state. `.combo__panel` is hidden unless it carries the attribute: the field's focus opens it, typing keeps it open, and a selection, `Escape` or an outside click closes it. `.drawer` is the same state one level up: below 860px the root is off-canvas unless it carries the attribute, and the drawer's scrim, its close control and any host `data-drawer-toggle` flip it without a round-trip. not a dispatch key: the binders write it, `closeLayer` clears it |
 | `DrawerToggle` | `data-drawer-toggle` | the id of the drawer root a control opens and closes. a click flips `data-open` on `#<id>` with no round-trip: opening moves focus into `.drawer__panel` (its first focusable, else the panel itself through `tabindex="-1"`), and closing returns focus to the toggle that opened the drawer. `preventDefault()` always, so an anchor toggle never navigates; at 861px and wider the control is inert and the drawer keeps its static rail form. the drawer's own scrim and close control carry the attribute too |
 | `Reorder` | `data-reorder` | the hidden input id the engine writes the new order into |
-| `Clipboard` | `data-copy` | text to copy (empty = the element's own text). a copy control inside a `<summary>` takes the activation: the click copies and does **not** toggle the disclosure — the binder's `preventDefault()` is what keeps the two consequences apart. **the toast reports what happened:** `Copied` only when the write landed — `navigator.clipboard.writeText` resolved, or, on a host with no Clipboard API, the legacy `execCommand('copy')` returned true. a rejected `writeText` toasts `Copy failed` and is **not** retried through the legacy path (a refusal is an answer, not a fallback trigger), and a host where neither path works toasts `Copy failed` too |
+| `Clipboard` | `data-copy` | text to copy (empty = the element's own text). a copy control inside a `<summary>` takes the activation: the click copies and does **not** toggle the disclosure — the binder's `preventDefault()` is what keeps the two consequences apart. **the toast reports what happened:** `Copied` only when the write landed — `navigator.clipboard.writeText` resolved, or, on a host with no Clipboard API, the legacy `execCommand('copy')` returned true. a rejected `writeText` toasts `Copy failed` and is **not** retried through the legacy path (a refusal is an answer, not a fallback trigger), and a host where neither path works toasts `Copy failed` too. **multi-mime:** when the element also carries `data-copy-rich`, the binder writes one `ClipboardItem` carrying `text/plain` (the `data-copy` value) plus the richer type; a host without `ClipboardItem`, or one that rejects the type, falls back to `writeText` (and then to `execCommand`), so the plain half always lands |
+| `Clipboard` (rich) | `data-copy-rich` | the second representation, `<mime>\|<payload>` — `text/html\|<b>hi</b>`, `text/markdown\|# hi`. the prefix must match `text/*`; a value whose prefix is not a mime is a `text/html` payload verbatim, so a caller with only html need not spell the prefix. read inside the copy binder — not its own dispatch key |
+| `DragSource` | `data-drag-source` | the group whose id-bearing direct children are draggable. a `dragstart` on such a child records the drag (`application/x-webui-drag` plus `text/plain` = the child id) and marks it `data-dragging`. the child needs an id — an id-less child is not a drag item |
+| `DropTarget` | `data-drop-target` | the group this container accepts. while a drag from the same group is over it, the engine prevents the default (so the drop fires), marks the target `data-drop-active`, paints one fixed-position drop line (`.webui-drop-line`) at the insertion point between id-bearing children, and auto-scrolls the nearest scrollable ancestor while the pointer sits within 28px of the container's top/bottom edge. a drop moves the dragged child to that point; a target naming another group is ignored |
+| `DropTarget` (order) | `data-drop-input` | the hidden input a drop writes the group's arrangement into: one json object, `{"<container-id>": ["<child-id>", …]}`, followed by a `change` event — the same wire `Reorder` uses. read inside the drop binder — not its own dispatch key. absent, the drop still moves the card locally |
+| drag state | `data-dragging` | presence on the child being dragged (engine-written; removed on drop or dragend) |
+| drop state | `data-drop-active` | presence on the target the drag is over (engine-written; removed on leave, drop or dragend) |
 | `TableEnhance` | `data-table-enhance` | `sort`, `filter`, or `sort filter` |
 | `TableEnhance` (filter) | `data-table-filter` | the filter input inside the enhanced region (engine-read) |
 | `FilterList` | `data-filter-list` | presence (the region's own `input`) or the field that carries the query — a selector or a bare id, for a field outside the region. the items `[role=option]` / `[role=menuitem]` / `.command-palette__item` inside the region are filtered by case-insensitive substring, hiding non-matches. a source that does not resolve is inert. **token form:** the value is `prefix\|source` when the region declares a token prefix (`FilterList(source:token:)`, e.g. `/\|#composer`; a prefix with no source is `/\|`, so the two parts are never ambiguous). the query is then the last whitespace-delimited token **before the field's caret** with the prefix stripped, the panel carries `data-open` only while that token starts with the prefix, and a selection replaces that whole token — prefix included — with the template's output. an empty/whitespace token, or one without the prefix, closes the panel and leaves every item visible. a value with no `\|` is the whole-field form above, byte-identical to 2.17.0. **the keyboard half:** the gated form is a menu driven from the field — while the panel is `data-open` and a row is highlighted, `Enter` inside the source field selects that row and never reaches the form (a composer that submits on `Enter` inserts the command instead of sending the half-typed one), and `ArrowDown`/`ArrowUp` move the highlight over the **visible** rows only. the highlight is `data-highlight` on the one lit row plus `aria-activedescendant` on the field naming it; it is established on the first visible row when the panel opens or the query changes, cleared when the panel closes or a row is selected, and never written for the whole-field form |
@@ -122,6 +128,37 @@ control.
 | `BindAttr` | `data-bind-attr` | `attribute:path` — the attribute the binder writes from that state path. an empty state value removes the attribute (no stale `title=""`). several pairs may ride one attribute, comma-separated (`title:user.name,aria-label:user.label`), because an element carries only one `data-bind-attr` |
 | `BindStyle` | `data-bind-style` | `property:path` — one inline-style property (`color`, `--meter-fill`) written from that state path; an empty value removes the property, so the element's own stylesheet rule is in charge again. comma-separated pairs allowed |
 | `BindClass` | `data-bind-class` | `class:path` — a truthy state adds the class token, a falsy one removes it. `false`, `0`, `""` and the strings `"false"`/`"0"` are falsy, because a `state` frame carries strings and `"false"` must not read as a set class. comma-separated pairs allowed |
+
+## modified clicks
+
+a click on a wired component is delivered whatever modifiers it carries — the
+engine attaches `shiftKey`/`ctrlKey`/`altKey`/`metaKey` (only when pressed) to
+the click payload, so a container handler can implement shift-range selection
+and cmd/ctrl multi-select on the same `data-event="click"` declaration. the one
+place the browser keeps the default is a native `<a href>`: cmd/ctrl opens a new
+tab and shift a new window, so a modified click on a real link bails out before
+`preventDefault()`. a link with `download`, a `#` fragment or `target="_blank"`
+keeps its own bailout as before; a modified click on any other element —
+button, div, id-less anchor — is dispatched.
+
+## the declarative keymap
+
+a page declares its shortcuts as typed values in `RuntimeConfig(keymap:)`
+(`Keymap`/`KeyChord`/`Mod` in `WebUIWire`); the boot meta carries them as one
+compact table and the engine matches a keydown **synchronously**, in the same
+task, calling `preventDefault()` before any frame is queued. a match sends a
+`keymap` event frame — `{action, key, code, shiftKey, …, repeat, isComposing}` —
+to the binding's component, where `.on(.custom("keymap"), id:)` receives it.
+
+`Mod.primary` is the platform-relative accelerator: command on macOS, control
+elsewhere. the table carries `primary` unresolved and the engine resolves it
+from the page's `platform` hint (`"macos"`/`"other"`), falling back to the
+browser's own platform, so one page serves both conventions. matching is an
+**exact** modifier set — a chord with shift does not fire on a press without it.
+a keydown that is part of an IME composition (`isComposing`, or the legacy
+`keyCode === 229`) never matches and is never dispatched — a composition key is
+input for the IME, not a shortcut or an app keystroke — and a keydown inside
+`[data-webui-island]` never matches either: an island owns its own keys.
 
 the upload rows' transport — the headers, the route's json shape, the tray's
 DOM and class contract — is `Documentation/UPLOAD.md`.

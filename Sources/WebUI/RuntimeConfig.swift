@@ -49,6 +49,17 @@ public struct RuntimeConfig: Sendable, Encodable {
 	/// renders — leaves the engine's fallback as the only path, so an older
 	/// page's bytes are unchanged.
 	public var islandURLs: [String: String]?
+	/// the platform whose accelerator convention the page's keymap resolves
+	/// against (`"macos"`, `"other"`). a host may pin it for a kiosk or a test;
+	/// `nil` lets the engine read the browser's own platform. it changes only
+	/// what `Mod.primary` means — never which chord is declared.
+	public var platform: String?
+	/// the page's declarative shortcut table. the engine matches a keydown
+	/// synchronously (calling `preventDefault()` in the same task, before any
+	/// round trip), skips matching during an IME composition, and answers a
+	/// match with a `keymap` event frame carrying the action to the binding's
+	/// component.
+	public var keymap: Keymap?
 
 	public init(
 		wsUrl: String? = nil,
@@ -65,7 +76,9 @@ public struct RuntimeConfig: Sendable, Encodable {
 		capabilities: [String]? = nil,
 		persistence: String? = nil,
 		maxFrameBytes: Int? = nil,
-		islandURLs: [String: String]? = nil
+		islandURLs: [String: String]? = nil,
+		platform: String? = nil,
+		keymap: Keymap? = nil
 	) {
 		self.wsUrl = wsUrl
 		self.wsReconnect = wsReconnect
@@ -82,6 +95,8 @@ public struct RuntimeConfig: Sendable, Encodable {
 		self.persistence = persistence
 		self.maxFrameBytes = maxFrameBytes
 		self.islandURLs = islandURLs
+		self.platform = platform
+		self.keymap = keymap
 	}
 
 	/// a copy of this config with `names` folded into ``capabilities``
@@ -105,7 +120,7 @@ public struct RuntimeConfig: Sendable, Encodable {
 			&& debounceInputMs == nil && debounceMaxWaitMs == nil
 			&& optimisticSettleMs == nil && logLevel == nil && renderToken == nil
 			&& capabilities == nil && persistence == nil && maxFrameBytes == nil
-			&& islandURLs == nil
+			&& islandURLs == nil && platform == nil && keymap == nil
 	}
 
 	public func encodedJSON() -> String {
@@ -138,7 +153,13 @@ public struct RuntimeConfig: Sendable, Encodable {
 			}
 			entries.append("\"islandURLs\":{\(pairs.joined(separator: ","))}")
 		}
-		return "{\(entries.joined(separator: ","))}"
+		// the platform hint and the keymap last, for the same reason: a config
+		// that never sets them emits exactly the bytes it always did. the keymap
+		// keeps `primary` unresolved — the engine resolves it from the hint, so
+		// one page serves both accelerator conventions.
+		if let v = platform { entries.append("\"platform\":\(jsonStringLiteral(v))") }
+		if let v = keymap { entries.append("\"keymap\":\(v.encodedJSON())") }
+		return "{" + entries.joined(separator: ",") + "}"
 	}
 
 	private func jsonStringLiteral(_ string: String) -> String {

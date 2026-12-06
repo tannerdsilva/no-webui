@@ -66,10 +66,19 @@ extension View {
 	// MARK: - navigation
 
 	/// copy `text` on activation; an empty text copies the element's own text.
-	public consuming func clipboard(_ text: String) -> ViewNode {
+	///
+	/// `rich` adds a second representation to the clipboard (`text/html` by
+	/// default, or the mime `richType` names) through one `ClipboardItem`, so a
+	/// paste target that understands the richer type receives it and one that
+	/// does not still receives `text/plain`.
+	public consuming func clipboard(_ text: String, rich: String? = nil, richType: String = "text/html") -> ViewNode {
+		var attributes: [ElementAttribute] = [.behavior(Clipboard(text: text))]
+		if let rich {
+			attributes.append(.behavior(ClipboardRich(payload: rich, mime: richType)))
+		}
 		let node = viewNode
 		_ = consume self
-		return node.adding(attributes: [.behavior(Clipboard(text: text))])
+		return node.adding(attributes: attributes)
 	}
 
 	/// open and close the drawer rooted at `targetID`.

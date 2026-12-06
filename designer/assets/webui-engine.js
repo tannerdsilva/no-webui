@@ -18,6 +18,8 @@ window.WebUIEngine = (function () {
     persistence: null,
     maxFrameBytes: null,
     islandURLs: null,
+    platform: null,
+    keymap: null,
   };
 
   var LOG_LEVELS = { debug: 0, info: 1, warn: 2, error: 3, silent: 4 };
@@ -362,7 +364,81 @@ window.WebUIEngine = (function () {
       return types;
     }
 
+    function platformIsMac(hint) {
+      if (typeof hint === 'string' && hint) {
+        var h = hint.toLowerCase();
+        return h === 'macos' || h === 'mac' || h === 'darwin' || h === 'macintel';
+      }
+      try {
+        if (navigator.userAgentData && typeof navigator.userAgentData.platform === 'string') {
+          return /mac/i.test(navigator.userAgentData.platform);
+        }
+      } catch (e) { }
+      try { return /mac/i.test(navigator.platform || ''); } catch (e) { return false; }
+    }
+
+    function keymapMods(names, mac) {
+      var set = { shift: false, control: false, option: false, command: false };
+      for (var i = 0; i < names.length; i++) {
+        var name = names[i];
+        if (name === 'primary' || name === 'mod') { set[mac ? 'command' : 'control'] = true; }
+        else if (name === 'shift') { set.shift = true; }
+        else if (name === 'control' || name === 'ctrl') { set.control = true; }
+        else if (name === 'option' || name === 'alt') { set.option = true; }
+        else if (name === 'command' || name === 'meta' || name === 'cmd') { set.command = true; }
+      }
+      return set;
+    }
+
+    function keymapMatch(event, config) {
+      var table = config && config.keymap;
+      if (!table || !table.length) { return null; }
+      if (event.isComposing || event.keyCode === 229) { return null; }
+      if (event.defaultPrevented) { return null; }
+      if (event.target && event.target.closest && event.target.closest('[data-webui-island]')) { return null; }
+      var mac = platformIsMac(config.platform);
+      var pressed = {
+        shift: !!event.shiftKey,
+        control: !!event.ctrlKey,
+        option: !!event.altKey,
+        command: !!event.metaKey,
+      };
+      for (var i = 0; i < table.length; i++) {
+        var binding = table[i];
+        if (!binding) { continue; }
+        var want = keymapMods(binding.mods || [], mac);
+        if (want.shift !== pressed.shift || want.control !== pressed.control ||
+            want.option !== pressed.option || want.command !== pressed.command) { continue; }
+        if (binding.code) {
+          if (event.code !== binding.code) { continue; }
+        } else if (binding.key) {
+          var typed = String(event.key || '');
+          var expected = String(binding.key);
+          if (typed.length === 1 && expected.length === 1) {
+            if (typed.toLowerCase() !== expected.toLowerCase()) { continue; }
+          } else if (typed !== expected) {
+            continue;
+          }
+        } else {
+          continue;
+        }
+        return binding;
+      }
+      return null;
+    }
+
     function handleEvent(event) {
+      if (event.type === 'keydown') {
+        var keyBinding = keymapMatch(event, config);
+        if (keyBinding) {
+          event.preventDefault();
+          var keyData = extractEventData(event, null);
+          keyData.action = keyBinding.action;
+          sendFrame(keyBinding.component, 'keymap', keyData);
+          return;
+        }
+        if (event.isComposing || event.keyCode === 229) { return; }
+      }
       if (event.type === 'keydown') {
         var treeRow = event.target && event.target.closest && event.target.closest('.tree--interactive [role=treeitem]');
         if (treeRow && (event.key === 'Enter' || event.key === ' ')) {
@@ -406,13 +482,13 @@ window.WebUIEngine = (function () {
       }
 
       if (event.type === 'click') {
-        if (event.metaKey || event.ctrlKey || event.shiftKey) return;
         var link = event.target.closest('a');
         if (link) {
-
           if (link.hasAttribute('download')) return;
-          if (link.getAttribute('href') && link.getAttribute('href').startsWith('#')) return;
+          var href = link.getAttribute('href');
+          if (href && href.startsWith('#')) return;
           if (link.getAttribute('target') === '_blank') return;
+          if ((event.metaKey || event.ctrlKey || event.shiftKey) && href) return;
           event.preventDefault();
         }
       }
@@ -573,7 +649,12 @@ window.WebUIEngine = (function () {
       var target = event.target;
       switch (event.type) {
         case 'click':
-          return clickTargetData(target, componentEl);
+          var clickData = clickTargetData(target, componentEl);
+          if (event.shiftKey) { clickData.shiftKey = true; }
+          if (event.ctrlKey) { clickData.ctrlKey = true; }
+          if (event.altKey) { clickData.altKey = true; }
+          if (event.metaKey) { clickData.metaKey = true; }
+          return clickData;
 
         case 'input':
         case 'change':
@@ -590,10 +671,13 @@ window.WebUIEngine = (function () {
         case 'keypress':
           return {
             key: event.key,
+            code: event.code || '',
             ctrlKey: String(event.ctrlKey),
             shiftKey: String(event.shiftKey),
             altKey: String(event.altKey),
             metaKey: String(event.metaKey),
+            repeat: !!event.repeat,
+            isComposing: !!(event.isComposing || event.keyCode === 229),
           };
 
         case 'focus':
@@ -700,11 +784,27 @@ window.WebUIEngine = (function () {
     function extractClipboardData(cd) {
       var text = null;
       var html = null;
+      var data = {};
+      var count = 0;
       if (cd && typeof cd.getData === 'function') {
+        var types = [];
+        try { types = cd.types || []; } catch (e) { types = []; }
+        for (var i = 0; i < types.length; i++) {
+          var type = types[i];
+          if (typeof type !== 'string' || type.indexOf('text/') !== 0) { continue; }
+          try {
+            data[type] = cd.getData(type) || '';
+            count++;
+          } catch (e) { }
+        }
         try { text = cd.getData('text/plain') || null; } catch (e) { }
         try { html = cd.getData('text/html') || null; } catch (e) { }
+        if (text !== null && !data['text/plain']) { data['text/plain'] = text; count++; }
+        if (html !== null && !data['text/html']) { data['text/html'] = html; count++; }
       }
-      return { text: text, html: html };
+      var out = { text: text, html: html };
+      if (count) { out.data = data; }
+      return out;
     }
 
     function extractMediaData(el) {

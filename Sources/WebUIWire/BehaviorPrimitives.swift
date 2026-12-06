@@ -440,6 +440,48 @@ public struct ClipboardAttribute: AttributeRepresentable {
 	public var value: String { text }
 }
 
+/// a richer representation of the copied value, offered alongside `text/plain`.
+///
+/// the wire value is `<mime>|<payload>` — `text/html|<b>hi</b>`,
+/// `text/markdown|# hi`. the engine writes a `ClipboardItem` carrying
+/// `text/plain` plus this type when the browser has `ClipboardItem`, and falls
+/// back to `writeText` when it does not. a value whose prefix is not a
+/// `text/*` mime is a `text/html` payload verbatim, so a caller that only has
+/// html never has to spell the prefix.
+public struct ClipboardRich: Behavior {
+	/// the mime type of `payload`.
+	public let mime: String
+	/// the richer representation.
+	public let payload: String
+
+	public init(payload: String, mime: String = "text/html") {
+		self.mime = mime
+		self.payload = payload
+	}
+
+	public func attribute() -> ClipboardRichAttribute {
+		ClipboardRichAttribute(mime: mime, payload: payload)
+	}
+}
+
+/// `data-copy-rich` — the serialized form of ``ClipboardRich``.
+public struct ClipboardRichAttribute: AttributeRepresentable {
+	public static let name = "data-copy-rich"
+
+	public let mime: String
+	public let payload: String
+
+	public init(mime: String, payload: String) {
+		self.mime = mime
+		self.payload = payload
+	}
+
+	public var value: String {
+		let type = mime.hasPrefix("text/") ? mime : "text/html"
+		return "\(type)|\(payload)"
+	}
+}
+
 // MARK: - 9. table enhancement
 
 /// which table enhancements a table opts into.
