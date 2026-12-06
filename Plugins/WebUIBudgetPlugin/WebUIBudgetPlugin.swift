@@ -346,8 +346,32 @@ struct WebUIBudgetPlugin: CommandPlugin {
     /// smallest hundred strictly above (43,700 / 10,000 — 24 raw / 21 gz of
     /// headroom). the shipped file stays comment-free: the contract is
     /// `Documentation/BEHAVIOUR.md`'s row, never prose in the client bytes.
+    ///
+    /// re-pinned 2026-12-06 (`D1` — keyed morph, surgical FragmentOps and client
+    /// signal bindings):
+    ///
+    /// the engine gained `FragmentOp` v2's client half: `morphElement` (a keyed
+    /// child reconciliation with an O(n log n) LIS reorder, and atomic subtrees
+    /// for `<video>`/`<canvas>`/`<audio>`/`<iframe>`/`<object>`/`<embed>`), the
+    /// seven surgical ops (`setAttr`, `removeAttr`, `setStyle`, `toggleClass`,
+    /// `setProp`, `reorder`, `remove`) carrying the same sanitizer guards the
+    /// fragment path carries, and the four `data-bind-*` binders wired to the
+    /// existing state store — a `State.set` updates bound nodes in place, with
+    /// no fragment patch and no re-render. the state store's prototype guard was
+    /// repaired in the same slice: the old `{ '__proto__': true }` deny list
+    /// never became an own property (an object literal's `__proto__` key is a
+    /// prototype setter), so the path reached `Object.prototype`; the deny list
+    /// is an array and both maps are null-prototype now. measured on this tree,
+    /// from the asset tool's manifest (`served`):
+    ///   engine      96,173 raw / 21,690 gz   (was pinned 82,700 / 19,000;
+    ///                                         +13,570 raw / +2,790 gz)
+    ///   engine-ext  43,676 raw /  9,979 gz   (≤ 43,700 / 10,000 — unchanged)
+    ///   sheet      325,938 raw / 45,647 gz   (≤ 335,000 / 49,500 — unchanged)
+    ///   shell        1,514 raw /    539 gz   (≤   1,700 /    650 — unchanged)
+    /// both ceilings move to the smallest hundred strictly above the measurement —
+    /// 96,200 / 21,700 (27 raw / 10 gz of headroom).
     private static let ceilings: [Ceiling] = [
-        Ceiling(surface: "engine", label: "webui-engine.js", raw: 82_700, gz: 19_000),
+        Ceiling(surface: "engine", label: "webui-engine.js", raw: 96_200, gz: 21_700),
         Ceiling(surface: "engineExt", label: "webui-engine-ext.js", raw: 43_700, gz: 10_000),
         Ceiling(surface: "sheet", label: "design-system.css", raw: 335_000, gz: 49_500),
         Ceiling(surface: "shell", label: "webui-shell.js", raw: 1_700, gz: 650),

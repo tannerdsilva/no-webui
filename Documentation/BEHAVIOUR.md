@@ -118,9 +118,22 @@ control.
 | upload (drag state) | `data-upload-active` | presence on the zone while a drag is over it (engine-written, empty value). cleared on `dragleave` only when the pointer truly exits — a leave whose related target is still inside the zone keeps the mark, so crossing the zone's own children never flickers; cleared on `drop` and on a document-level `dragend` (a real `dragend` fires on the drag SOURCE, so the zone never hears it directly). `dragover` stays prevented either way: the affordance is additive, and the sheet styles it with `[data-upload-active]` |
 | upload (tray) | `data-webui-upload-tray` | the tray the transport mounts and owns (engine-written) |
 | upload (state) | `data-webui-upload-state` | a tray row's state: `uploading`, `done`, `error`, `cancelled` (engine-written) |
+| `BindText` | `data-bind-text` | the client-state path whose value becomes the element's text content. bound once at bind time with the current value, then on every write to exactly that path — a `state` frame or any host `State.set` updates the node in place, with no fragment patch and no re-render. the path is dotted (`user.name`) and read through the store's prototype-denying lookup, so `__proto__`/`constructor`/`prototype` resolve to nothing |
+| `BindAttr` | `data-bind-attr` | `attribute:path` — the attribute the binder writes from that state path. an empty state value removes the attribute (no stale `title=""`). several pairs may ride one attribute, comma-separated (`title:user.name,aria-label:user.label`), because an element carries only one `data-bind-attr` |
+| `BindStyle` | `data-bind-style` | `property:path` — one inline-style property (`color`, `--meter-fill`) written from that state path; an empty value removes the property, so the element's own stylesheet rule is in charge again. comma-separated pairs allowed |
+| `BindClass` | `data-bind-class` | `class:path` — a truthy state adds the class token, a falsy one removes it. `false`, `0`, `""` and the strings `"false"`/`"0"` are falsy, because a `state` frame carries strings and `"false"` must not read as a set class. comma-separated pairs allowed |
 
 the upload rows' transport — the headers, the route's json shape, the tray's
 DOM and class contract — is `Documentation/UPLOAD.md`.
+
+## client-state bindings are not fragment patches
+
+the four `data-bind-*` behaviors read the client state store, not the fragment
+wire. a `state` frame (`WSOutgoing.state`) writes one path; every node bound to
+that path updates in place. a fragment patch that inserts or replaces a bound
+node re-establishes its binding in the same bind pass every other behavior
+runs in, so a streamed row and a boot-time row behave alike. inside an island
+region they are inert, like every other behavior (§19.1).
 
 ## the migration seam
 

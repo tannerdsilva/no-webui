@@ -7,12 +7,34 @@
 ///   own id makes the append idempotent (a repeat is skipped).
 /// - `.text`: `text` becomes the id's text content — the token-append primitive.
 ///   The target must be a text-only element.
+/// - `.morph`: `html` reconciles the id's subtree in place — children match by
+///   `id` (then by position), the element itself is never recreated, and only the
+///   differing attributes and children move. The answer to wholesale destruction:
+///   `<video>`, `<canvas>` and a focused `<input>` keep their identity and caret.
+/// - `.setAttr` / `.removeAttr`: one attribute on the id's own element (`name`,
+///   plus `value` for the set). `on*` handlers and unsafe urls are refused
+///   client-side, so a surgical op cannot become a sanitizer bypass.
+/// - `.setStyle`: one css property on the id's inline style (`name`, `value`).
+/// - `.toggleClass`: one class (`name`); `force` adds (`true`) or removes
+///   (`false`), absent toggles.
+/// - `.setProp`: one dom property from the engine's allow-list (`name`, `value`).
+/// - `.reorder`: the id's children reorder to `order` (child ids), moving only
+///   what the longest increasing subsequence does not already place.
+/// - `.remove`: drop the element with this id.
 
-/// how the client applies a fragment update: replace the element, append a child, or set its text.
-public enum FragmentOp: String, Sendable, Equatable, Hashable {
+/// how the client applies a fragment update: replace, append, set text, morph in place, or one surgical op.
+public enum FragmentOp: String, Sendable, Equatable, Hashable, CaseIterable {
     case replace
     case append
     case text
+    case morph
+    case setAttr
+    case removeAttr
+    case setStyle
+    case toggleClass
+    case setProp
+    case reorder
+    case remove
 }
 
 /// one patch the server sends the client — the target id, its new markup and how to apply it.
@@ -29,13 +51,26 @@ public struct FragmentUpdate: Sendable, Equatable, Hashable {
     public let text: String?
     /// `.append` anchor: insert before this child id (default: at the end).
     public let before: String?
+    /// `.setAttr`/`.removeAttr`/`.setStyle`/`.toggleClass`/`.setProp` payload: the
+    /// attribute, css property, class or dom property the op addresses.
+    public let name: String?
+    /// `.setAttr`/`.setStyle`/`.setProp` payload: the value written.
+    public let value: String?
+    /// `.toggleClass` payload: `true` adds, `false` removes, `nil` toggles.
+    public let force: Bool?
+    /// `.reorder` payload: the child ids in their new order.
+    public let order: [String]?
     public init(
         id: String,
         html: String,
         transition: Bool? = nil,
         op: FragmentOp? = nil,
         text: String? = nil,
-        before: String? = nil
+        before: String? = nil,
+        name: String? = nil,
+        value: String? = nil,
+        force: Bool? = nil,
+        order: [String]? = nil
     ) {
         self.id = id
         self.html = html
@@ -43,6 +78,10 @@ public struct FragmentUpdate: Sendable, Equatable, Hashable {
         self.op = op
         self.text = text
         self.before = before
+        self.name = name
+        self.value = value
+        self.force = force
+        self.order = order
     }
 
     /// Insert `html` as a child of `#id` (before the named child when given)
@@ -54,6 +93,47 @@ public struct FragmentUpdate: Sendable, Equatable, Hashable {
     /// Write `value` into `#id`'s text content.
     public static func text(id: String, value: String, transition: Bool? = nil) -> FragmentUpdate {
         FragmentUpdate(id: id, html: "", transition: transition, op: .text, text: value)
+    }
+
+    /// Reconcile `#id`'s subtree in place: children match by `id` (then by
+    /// position), and the element itself is never recreated.
+    public static func morph(id: String, html: String, transition: Bool? = nil) -> FragmentUpdate {
+        FragmentUpdate(id: id, html: html, transition: transition, op: .morph)
+    }
+
+    /// Set one attribute on `#id`'s own element.
+    public static func setAttr(id: String, name: String, value: String) -> FragmentUpdate {
+        FragmentUpdate(id: id, html: "", op: .setAttr, name: name, value: value)
+    }
+
+    /// Remove one attribute from `#id`'s own element.
+    public static func removeAttr(id: String, name: String) -> FragmentUpdate {
+        FragmentUpdate(id: id, html: "", op: .removeAttr, name: name)
+    }
+
+    /// Set one css property on `#id`'s inline style.
+    public static func setStyle(id: String, name: String, value: String) -> FragmentUpdate {
+        FragmentUpdate(id: id, html: "", op: .setStyle, name: name, value: value)
+    }
+
+    /// Toggle one class on `#id`: `force` adds, removes, or (when nil) toggles.
+    public static func toggleClass(id: String, name: String, force: Bool? = nil) -> FragmentUpdate {
+        FragmentUpdate(id: id, html: "", op: .toggleClass, name: name, force: force)
+    }
+
+    /// Set one dom property on `#id` from the engine's allow-list.
+    public static func setProp(id: String, name: String, value: String) -> FragmentUpdate {
+        FragmentUpdate(id: id, html: "", op: .setProp, name: name, value: value)
+    }
+
+    /// Reorder `#id`'s children to `order` (child ids), with LIS-minimal moves.
+    public static func reorder(id: String, order: [String]) -> FragmentUpdate {
+        FragmentUpdate(id: id, html: "", op: .reorder, order: order)
+    }
+
+    /// Remove `#id` from the document.
+    public static func remove(id: String) -> FragmentUpdate {
+        FragmentUpdate(id: id, html: "", op: .remove)
     }
 }
 
@@ -256,6 +336,18 @@ extension WSOutgoing {
                 }
                 if let before = fragment.before {
                     encoded["before"] = .string(before)
+                }
+                if let name = fragment.name {
+                    encoded["name"] = .string(name)
+                }
+                if let value = fragment.value {
+                    encoded["value"] = .string(value)
+                }
+                if let force = fragment.force {
+                    encoded["force"] = .bool(force)
+                }
+                if let order = fragment.order {
+                    encoded["order"] = .array(order.map { .string($0) })
                 }
                 return .object(encoded)
             })

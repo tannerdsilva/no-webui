@@ -808,6 +808,8 @@ window.WebUIEngine = (function () {
     var callbackPending = false;
     var queued = [];
 
+    var OPS = { replace: 1, append: 1, text: 1, morph: 1, setAttr: 1, removeAttr: 1, setStyle: 1, toggleClass: 1, setProp: 1, reorder: 1, remove: 1 };
+    var COALESCE = { replace: 1, morph: 1, text: 1 };
 
     function patch(fragments, seq, optimistic) {
       if (!fragments || !fragments.length) return;
@@ -833,7 +835,7 @@ window.WebUIEngine = (function () {
       for (var i = 0; i < fragments.length; i++) {
         var f = fragments[i];
         var coalesced = false;
-        if (f.op !== 'append') {
+        if (owns(COALESCE, f.op === undefined || f.op === null ? 'replace' : String(f.op))) {
           for (var j = 0; j < queued.length; j++) {
             if (queued[j].id === f.id) { queued[j] = f; coalesced = true; break; }
           }
@@ -861,7 +863,7 @@ window.WebUIEngine = (function () {
       if (mm && mm('(prefers-reduced-motion: reduce)').matches) return false;
       for (var i = 0; i < fragments.length; i++) {
         var f = fragments[i];
-        if (f && (f.op === 'append' || f.op === 'text')) return false;
+        if (f && f.op !== undefined && f.op !== null && f.op !== 'replace' && f.op !== 'morph' && f.op !== 'remove') return false;
         if (f && f.transition === false) return false;
         var el = f && f.id ? regionElement(f.id) : null;
         if (el && el.closest && el.closest('[data-webui-transition="off"]')) return false;
@@ -899,41 +901,85 @@ window.WebUIEngine = (function () {
       }
     }
 
+    function fragmentValid(f, op) {
+      if (!f.id) { return false; }
+      switch (op) {
+        case 'replace':
+        case 'append':
+        case 'morph': return typeof f.html === 'string';
+        case 'text': return f.text !== undefined && f.text !== null;
+        case 'setAttr':
+        case 'setStyle':
+        case 'setProp': return typeof f.name === 'string' && f.name.length > 0 && f.value !== undefined && f.value !== null;
+        case 'removeAttr':
+        case 'toggleClass': return typeof f.name === 'string' && f.name.length > 0;
+        case 'reorder': return Array.isArray(f.order);
+        case 'remove': return true;
+        default: return false;
+      }
+    }
+
     function applyFragments(fragments, optimistic) {
       if (beforePatchHooks.length) { runHooks(beforePatchHooks, fragments); }
       var changed = [];
       var removedAny = false;
       for (var i = 0; i < fragments.length; i++) {
         var f = fragments[i];
-        if (!f.id || (f.html === undefined && f.op !== 'text')) {
-          if (optimistic) continue;
+        if (!f) { continue; }
+        var op = (f.op === undefined || f.op === null) ? 'replace' : String(f.op);
+        if (!owns(OPS, op)) {
+          log.warn('Unknown fragment op "' + op + '" for #' + f.id + ' \u2014 skipped');
+          continue;
+        }
+        if (!fragmentValid(f, op)) {
+          if (optimistic) { continue; }
           log.warn('Invalid fragment at index ' + i);
           continue;
         }
-        var op = (f.op === undefined || f.op === null) ? 'replace' : String(f.op);
-        if (op !== 'replace' && op !== 'append' && op !== 'text') {
-          log.warn('Unknown fragment op "' + op + '" for #' + f.id + ' — skipped');
-          continue;
-        }
+        var existed = (op === 'replace' || op === 'morph' || op === 'remove') ? !!regionElement(f.id) : false;
         if (optimistic) {
-          if (op === 'replace') { armPending(f.id); }
+          if (op === 'replace' || op === 'morph') { armPending(f.id); }
         } else {
           clearPending(f.id);
         }
-        if (op === 'text') {
-          setTextContent(f.id, f.text === undefined || f.text === null ? '' : String(f.text));
-          var textNode = document.getElementById(f.id);
-          if (textNode) { changed.push(textNode); }
-          continue;
+        var node = null;
+        switch (op) {
+          case 'text':
+            setTextContent(f.id, f.text === undefined || f.text === null ? '' : String(f.text));
+            node = document.getElementById(f.id);
+            break;
+          case 'append':
+            node = appendChildFragment(f.id, f.html, f.before);
+            break;
+          case 'morph':
+            node = morphElement(f.id, f.html);
+            break;
+          case 'setAttr':
+            node = setAttrOp(f.id, f.name, f.value);
+            break;
+          case 'removeAttr':
+            node = removeAttrOp(f.id, f.name);
+            break;
+          case 'setStyle':
+            node = setStyleOp(f.id, f.name, f.value);
+            break;
+          case 'toggleClass':
+            node = toggleClassOp(f.id, f.name, f.force);
+            break;
+          case 'setProp':
+            node = setPropOp(f.id, f.name, f.value);
+            break;
+          case 'reorder':
+            node = reorderOp(f.id, f.order);
+            break;
+          case 'remove':
+            node = removeOp(f.id);
+            break;
+          default:
+            replaceElement(f.id, f.html);
+            node = regionElement(f.id);
+            break;
         }
-        if (op === 'append') {
-          var added = appendChildFragment(f.id, f.html, f.before);
-          if (added) { changed.push(added); }
-          continue;
-        }
-        var existed = !!regionElement(f.id);
-        replaceElement(f.id, f.html);
-        var node = regionElement(f.id);
         if (node) { changed.push(node); }
         else if (existed) { removedAny = true; }
       }
@@ -1077,6 +1123,241 @@ window.WebUIEngine = (function () {
 
       log.debug('Replaced #' + id);
     }
+    var ATOMIC_TAGS = { CANVAS: 1, VIDEO: 1, AUDIO: 1, IFRAME: 1, OBJECT: 1, EMBED: 1 };
+    var BOOL_PROPS = { checked: 1, disabled: 1, readOnly: 1, selected: 1, hidden: 1, open: 1, indeterminate: 1, muted: 1 };
+    var NUM_PROPS = { volume: 1, currentTime: 1, scrollTop: 1, scrollLeft: 1 };
+    var PROP_NAMES = { value: 1, checked: 1, disabled: 1, readOnly: 1, selected: 1, hidden: 1, open: 1, textContent: 1, scrollTop: 1, scrollLeft: 1, indeterminate: 1, muted: 1, volume: 1, currentTime: 1 };
+
+    function owns(object, key) {
+      return Object.prototype.hasOwnProperty.call(object, key);
+    }
+
+    function childKey(node) {
+      if (node.nodeType !== 1) { return null; }
+      if (node.id) { return 'i:' + node.id; }
+      var key = node.getAttribute('data-webui-key');
+      return key ? 'k:' + key : null;
+    }
+
+    function lisKeep(sequence) {
+      var count = sequence.length;
+      var tails = [];
+      var previous = [];
+      for (var i = 0; i < count; i++) {
+        var low = 0;
+        var high = tails.length;
+        while (low < high) {
+          var mid = (low + high) >> 1;
+          if (sequence[tails[mid]] < sequence[i]) { low = mid + 1; } else { high = mid; }
+        }
+        previous[i] = low > 0 ? tails[low - 1] : -1;
+        tails[low] = i;
+      }
+      var keep = [];
+      for (var k = 0; k < count; k++) { keep[k] = false; }
+      var at = tails.length ? tails[tails.length - 1] : -1;
+      while (at !== -1) { keep[at] = true; at = previous[at]; }
+      return keep;
+    }
+
+    function reorderChildren(parent, desired) {
+      var position = new Map();
+      var kids = parent.childNodes;
+      var i;
+      for (i = 0; i < kids.length; i++) { position.set(kids[i], i); }
+      var sequence = [];
+      var nodes = [];
+      for (i = 0; i < desired.length; i++) {
+        var at = position.get(desired[i]);
+        if (at === undefined) { continue; }
+        sequence.push(at);
+        nodes.push(desired[i]);
+      }
+      var keep = lisKeep(sequence);
+      var anchor = null;
+      for (i = nodes.length - 1; i >= 0; i--) {
+        if (keep[i]) { anchor = nodes[i]; continue; }
+        parent.insertBefore(nodes[i], anchor);
+        anchor = nodes[i];
+      }
+    }
+
+    function syncAttributes(target, source) {
+      var incoming = Object.create(null);
+      var i;
+      for (i = 0; i < source.attributes.length; i++) {
+        var attribute = source.attributes[i];
+        incoming[attribute.name] = attribute.value;
+      }
+      for (i = target.attributes.length - 1; i >= 0; i--) {
+        var name = target.attributes[i].name;
+        if (name === 'id' || name === 'data-component-id') { continue; }
+        if (!owns(incoming, name)) { target.removeAttribute(name); }
+      }
+      for (var key in incoming) {
+        if (target.getAttribute(key) === incoming[key]) { continue; }
+        target.setAttribute(key, incoming[key]);
+      }
+    }
+
+    function morphChildren(target, source) {
+      if (ATOMIC_TAGS[target.tagName]) { return; }
+      var keyed = Object.create(null);
+      var elements = [];
+      var texts = [];
+      var current = [];
+      var kids = target.childNodes;
+      var i;
+      for (i = 0; i < kids.length; i++) {
+        var kid = kids[i];
+        if (kid.nodeType === 1) {
+          elements.push(kid);
+          current.push(kid);
+          var key = childKey(kid);
+          if (key) { keyed[key] = kid; }
+        } else if (kid.nodeType === 3) {
+          texts.push(kid);
+          current.push(kid);
+        }
+      }
+      var used = new Set();
+      var desired = [];
+      var elementAt = 0;
+      var textAt = 0;
+      var sourceKids = source.childNodes;
+      for (i = 0; i < sourceKids.length; i++) {
+        var incoming = sourceKids[i];
+        if (incoming.nodeType === 3) {
+          var text = texts[textAt++];
+          if (text && !used.has(text)) { used.add(text); }
+          else { text = document.createTextNode(incoming.data); target.appendChild(text); }
+          if (text.data !== incoming.data) { text.data = incoming.data; }
+          desired.push(text);
+          continue;
+        }
+        if (incoming.nodeType !== 1) { continue; }
+        var match = null;
+        var incomingKey = childKey(incoming);
+        if (incomingKey && keyed[incomingKey] && !used.has(keyed[incomingKey])) { match = keyed[incomingKey]; }
+        if (!match) {
+          var candidate = elements[elementAt++];
+          if (candidate && !used.has(candidate) && candidate.tagName === incoming.tagName) { match = candidate; }
+        }
+        if (match && match.tagName === incoming.tagName) {
+          used.add(match);
+          morphInto(match, incoming);
+          desired.push(match);
+          continue;
+        }
+        var fresh = incoming.cloneNode(true);
+        if (match && match.parentNode === target) {
+          used.add(match);
+          target.replaceChild(fresh, match);
+        } else {
+          target.appendChild(fresh);
+        }
+        desired.push(fresh);
+      }
+      for (i = 0; i < current.length; i++) {
+        if (!used.has(current[i]) && current[i].parentNode === target) { target.removeChild(current[i]); }
+      }
+      reorderChildren(target, desired);
+    }
+
+    function morphInto(target, source) {
+      syncAttributes(target, source);
+      morphChildren(target, source);
+    }
+
+    function morphElement(id, html) {
+      var el = regionElement(id);
+      if (!el) { log.warn('Element not found: #' + id); return null; }
+      var fragment = sanitizeFragment(html, el);
+      var first = fragment.firstChild;
+      if (!first) { el.remove(); log.debug('Removed #' + id); return null; }
+      if (first.nodeType !== 1) { el.parentNode.replaceChild(fragment, el); return regionElement(id); }
+      if (first.tagName !== el.tagName) { replaceElement(id, html); return regionElement(id); }
+      morphInto(el, first);
+      return el;
+    }
+
+    function surgicalTarget(id) {
+      var el = regionElement(id);
+      if (!el) { log.warn('Element not found: #' + id); }
+      return el;
+    }
+
+    function setAttrOp(id, name, value) {
+      var el = surgicalTarget(id);
+      if (!el) { return null; }
+      if (/^on/i.test(name)) { log.warn('setAttr refused event handler "' + name + '" on #' + id); return null; }
+      var lower = String(name).toLowerCase();
+      if (lower === 'srcdoc') { log.warn('setAttr refused srcdoc on #' + id); return null; }
+      if (URL_ATTRS.indexOf(lower) !== -1 && !isSafeUrl(value)) { log.warn('setAttr refused an unsafe url in ' + name + ' on #' + id); return null; }
+      el.setAttribute(name, value);
+      return el;
+    }
+
+    function removeAttrOp(id, name) {
+      var el = surgicalTarget(id);
+      if (!el) { return null; }
+      el.removeAttribute(name);
+      return el;
+    }
+
+    function setStyleOp(id, name, value) {
+      var el = surgicalTarget(id);
+      if (!el) { return null; }
+      if (/url\s*\(\s*['"]?\s*(javascript|vbscript):/i.test(value)) { log.warn('setStyle refused an unsafe url on #' + id); return null; }
+      try { el.style.setProperty(name, value); } catch (e) { log.warn('setStyle failed on #' + id + ': ' + e); return null; }
+      return el;
+    }
+
+    function toggleClassOp(id, name, force) {
+      var el = surgicalTarget(id);
+      if (!el) { return null; }
+      if (/\s/.test(name)) { log.warn('toggleClass refused a whitespace class on #' + id); return null; }
+      try {
+        if (force === undefined || force === null) { el.classList.toggle(name); }
+        else { el.classList.toggle(name, !!force); }
+      } catch (e) { log.warn('toggleClass failed on #' + id + ': ' + e); return null; }
+      return el;
+    }
+
+    function setPropOp(id, name, value) {
+      var el = surgicalTarget(id);
+      if (!el) { return null; }
+      if (!owns(PROP_NAMES, name)) { log.warn('setProp refused property "' + name + '" on #' + id); return null; }
+      var next = value;
+      if (owns(BOOL_PROPS, name)) { next = !(value === 'false' || value === '0' || value === ''); }
+      else if (owns(NUM_PROPS, name)) {
+        next = Number(value);
+        if (isNaN(next)) { log.warn('setProp refused a non-numeric ' + name + ' on #' + id); return null; }
+      } else { next = String(value); }
+      try { el[name] = next; } catch (e) { log.warn('setProp failed on #' + id + ': ' + e); return null; }
+      return el;
+    }
+
+    function reorderOp(id, order) {
+      var el = surgicalTarget(id);
+      if (!el) { return null; }
+      var desired = [];
+      for (var i = 0; i < order.length; i++) {
+        var child = document.getElementById(order[i]);
+        if (!child || child.parentNode !== el) { log.warn('reorder: #' + order[i] + ' is not a child of #' + id + ' \u2014 skipped'); continue; }
+        desired.push(child);
+      }
+      if (desired.length) { reorderChildren(el, desired); }
+      return el;
+    }
+
+    function removeOp(id) {
+      var el = surgicalTarget(id);
+      if (!el) { return null; }
+      el.remove();
+      return null;
+    }
+
 
 
     function inputStateKey(el, index) {
@@ -1336,13 +1617,13 @@ window.WebUIEngine = (function () {
   }
 
   function createStateStore(log) {
-    var store = {};
-    var subscribers = {};
+    var store = Object.create(null);
+    var subscribers = Object.create(null);
 
-    var PROTO_DENY = { '__proto__': true, 'constructor': true, 'prototype': true };
+    var PROTO_DENY = ['__proto__', 'constructor', 'prototype'];
 
     function isSafeKey(key) {
-      return !PROTO_DENY.hasOwnProperty(key);
+      return PROTO_DENY.indexOf(key) === -1;
     }
 
     function get(path) {
@@ -1402,7 +1683,7 @@ window.WebUIEngine = (function () {
       }
     }
 
-    function clear() { store = {}; subscribers = {}; }
+    function clear() { store = Object.create(null); subscribers = Object.create(null); }
 
     return { get: get, set: set, subscribe: subscribe, clear: clear };
   }
@@ -1801,7 +2082,7 @@ window.WebUIEngine = (function () {
 
   var BEHAVIORS = {};
 
-  function createBehaviors(log) {
+  function createBehaviors(log, stateStore) {
     var followMemo = {};
     var draftMemo = {};
     var scrollMemo = {};
@@ -2053,6 +2334,77 @@ window.WebUIEngine = (function () {
     };
 
 
+    function bindValue(value) {
+      if (value === undefined || value === null) { return ''; }
+      return String(value);
+    }
+
+    function bindTruth(value) {
+      return !(value === undefined || value === null || value === false || value === 0 || value === '' || value === '0' || value === 'false');
+    }
+
+    function applyBinding(el, kind, name, value) {
+      if (kind === 'text') {
+        var text = bindValue(value);
+        if (el.textContent !== text) { el.textContent = text; }
+        return;
+      }
+      if (kind === 'attr') {
+        var attribute = bindValue(value);
+        if (!attribute) { el.removeAttribute(name); return; }
+        if (el.getAttribute(name) !== attribute) { el.setAttribute(name, attribute); }
+        return;
+      }
+      if (kind === 'class') {
+        try { el.classList.toggle(name, bindTruth(value)); } catch (e) { }
+        return;
+      }
+      var css = bindValue(value);
+      try {
+        if (!css) { el.style.removeProperty(name); }
+        else { el.style.setProperty(name, css); }
+      } catch (e) { }
+    }
+
+    function bindPairs(spec, kind) {
+      var pairs = [];
+      var parts = String(spec || '').split(',');
+      for (var i = 0; i < parts.length; i++) {
+        var part = parts[i].replace(/^ +| +$/g, '');
+        if (!part) { continue; }
+        if (kind === 'text') { pairs.push(['', part]); continue; }
+        var colon = part.indexOf(':');
+        if (colon <= 0) { continue; }
+        var name = part.slice(0, colon).replace(/^ +| +$/g, '');
+        var path = part.slice(colon + 1).replace(/^ +| +$/g, '');
+        if (!name || !path) { continue; }
+        pairs.push([name, path]);
+      }
+      return pairs;
+    }
+
+    function bindingWriter(el, kind, name) {
+      return function (value) { applyBinding(el, kind, name, value); };
+    }
+
+    function bindState(el, kind) {
+      var pairs = bindPairs(el.getAttribute('data-bind-' + kind), kind);
+      if (!pairs.length) { return; }
+      var marks = el.__webuiBindings || (el.__webuiBindings = Object.create(null));
+      for (var i = 0; i < pairs.length; i++) {
+        var name = pairs[i][0];
+        var path = pairs[i][1];
+        var key = kind + '|' + name + '|' + path;
+        if (!marks[key]) { marks[key] = stateStore.subscribe(path, bindingWriter(el, kind, name)); }
+        applyBinding(el, kind, name, stateStore.get(path));
+      }
+    }
+
+    BEHAVIORS['data-bind-text'] = function (el) { bindState(el, 'text'); };
+    BEHAVIORS['data-bind-attr'] = function (el) { bindState(el, 'attr'); };
+    BEHAVIORS['data-bind-class'] = function (el) { bindState(el, 'class'); };
+    BEHAVIORS['data-bind-style'] = function (el) { bindState(el, 'style'); };
+
     function syncFollow() {
       var list = document.querySelectorAll('[data-follow]');
       for (var i = 0; i < list.length; i++) {
@@ -2094,7 +2446,7 @@ window.WebUIEngine = (function () {
       var replaced = false;
       for (var i = 0; i < fragments.length; i++) {
         var op = fragments[i] && fragments[i].op;
-        if (op !== 'append' && op !== 'text') { replaced = true; }
+        if (op === undefined || op === null || op === 'replace' || op === 'morph' || op === 'remove') { replaced = true; }
       }
       var list = document.querySelectorAll('[data-follow]');
       for (var a = 0; a < list.length; a++) {
@@ -2277,7 +2629,7 @@ window.WebUIEngine = (function () {
     var router = createRouter(log);
     var handleMessage = createMessageDispatcher(log, fragmentPatcher, stateStore, router, config);
     var wsClient = createWSClient(log, handleMessage);
-    var behaviors = createBehaviors(log);
+    var behaviors = createBehaviors(log, stateStore);
     var eventDelegator = createEventDelegator(log, wsClient.send, fragmentPatcher, behaviors);
 
     wsClient.reset(config);

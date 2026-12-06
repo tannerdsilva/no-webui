@@ -1223,3 +1223,153 @@ public struct SelectionQuoteAttribute: AttributeRepresentable {
 
 	public var value: String { "\(component.value)|\(label)" }
 }
+
+// MARK: - 25. client signal bindings
+
+/// bind an element's text to one client-state path.
+///
+/// the state store is the client's own: a `state` frame, or any `State.set`
+/// the host makes, writes the path and the bound node updates in place —
+/// no fragment patch, no re-render. the binding runs once at bind time with
+/// the current value, then on every write to exactly that path.
+///
+/// a path is dotted (`user.name`), read through the store's prototype-denying
+/// lookup, so `__proto__`/`constructor`/`prototype` resolve to nothing.
+public struct BindText: Behavior {
+	/// the client-state path whose value becomes this element's text.
+	public let path: String
+
+	public init(path: String) {
+		self.path = path
+	}
+
+	public func attribute() -> BindTextAttribute {
+		BindTextAttribute(path: path)
+	}
+}
+
+/// `data-bind-text` — the serialized form of ``BindText``.
+public struct BindTextAttribute: AttributeRepresentable {
+	public static let name = "data-bind-text"
+
+	public let path: String
+
+	public init(path: String) {
+		self.path = path
+	}
+
+	public var value: String { path }
+}
+
+/// bind one attribute to one client-state path.
+///
+/// the value is `name:path` — the attribute the binder writes and the state
+/// path it reads. an empty state value removes the attribute, so an unset
+/// path leaves no stale `title=""` behind. several pairs may ride one
+/// attribute, comma-separated, because an element can carry only one
+/// `data-bind-attr`.
+public struct BindAttr: Behavior {
+	/// the attribute the binder writes.
+	///
+	/// named `target` rather than `attribute` because the `Behavior` requirement
+	/// `attribute()` owns that spelling; the initializer keeps the readable label.
+	public let target: String
+	/// the client-state path the value comes from.
+	public let path: String
+
+	public init(attribute: String, path: String) {
+		self.target = attribute
+		self.path = path
+	}
+
+	public func attribute() -> BindAttrAttribute {
+		BindAttrAttribute(attribute: target, path: path)
+	}
+}
+
+/// `data-bind-attr` — the serialized form of ``BindAttr``.
+public struct BindAttrAttribute: AttributeRepresentable {
+	public static let name = "data-bind-attr"
+
+	public let attribute: String
+	public let path: String
+
+	public init(attribute: String, path: String) {
+		self.attribute = attribute
+		self.path = path
+	}
+
+	public var value: String { "\(attribute):\(path)" }
+}
+
+/// bind one inline-style property to one client-state path.
+///
+/// the value is `property:path`. an empty state value removes the property,
+/// so a cleared state leaves the element's own stylesheet rule in charge.
+public struct BindStyle: Behavior {
+	/// the css property the binder writes (`color`, `--meter-fill`, …).
+	public let property: String
+	/// the client-state path the value comes from.
+	public let path: String
+
+	public init(property: String, path: String) {
+		self.property = property
+		self.path = path
+	}
+
+	public func attribute() -> BindStyleAttribute {
+		BindStyleAttribute(property: property, path: path)
+	}
+}
+
+/// `data-bind-style` — the serialized form of ``BindStyle``.
+public struct BindStyleAttribute: AttributeRepresentable {
+	public static let name = "data-bind-style"
+
+	public let property: String
+	public let path: String
+
+	public init(property: String, path: String) {
+		self.property = property
+		self.path = path
+	}
+
+	public var value: String { "\(property):\(path)" }
+}
+
+/// bind one class to one client-state path.
+///
+/// the value is `class:path`. a truthy state adds the class, a falsy one
+/// removes it — `false`, `0`, `""` and the strings `"false"`/`"0"` are all
+/// falsy, because a `state` frame carries strings and `"false"` must not read
+/// as a set class.
+public struct BindClass: Behavior {
+	/// the class token the binder toggles.
+	public let className: String
+	/// the client-state path the presence comes from.
+	public let path: String
+
+	public init(className: String, path: String) {
+		self.className = className
+		self.path = path
+	}
+
+	public func attribute() -> BindClassAttribute {
+		BindClassAttribute(className: className, path: path)
+	}
+}
+
+/// `data-bind-class` — the serialized form of ``BindClass``.
+public struct BindClassAttribute: AttributeRepresentable {
+	public static let name = "data-bind-class"
+
+	public let className: String
+	public let path: String
+
+	public init(className: String, path: String) {
+		self.className = className
+		self.path = path
+	}
+
+	public var value: String { "\(className):\(path)" }
+}

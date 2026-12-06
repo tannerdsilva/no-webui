@@ -223,4 +223,34 @@ extension View {
 		_ = consume self
 		return node.adding(attributes: [.behavior(SelectionQuote(component: component, label: label))])
 	}
+
+	// MARK: - client signal bindings
+
+	/// bind this element's text to `path` in the client state store.
+	public consuming func bindText(_ path: String) -> ViewNode {
+		let node = viewNode
+		_ = consume self
+		return node.adding(attributes: [.behavior(BindText(path: path))])
+	}
+
+	/// bind one attribute (`attribute`) to `path` in the client state store.
+	public consuming func bindAttr(_ attribute: String, _ path: String) -> ViewNode {
+		let node = viewNode
+		_ = consume self
+		return node.adding(attributes: [.behavior(BindAttr(attribute: attribute, path: path))])
+	}
+
+	/// bind one inline-style property (`property`) to `path` in the client state store.
+	public consuming func bindStyle(_ property: String, _ path: String) -> ViewNode {
+		let node = viewNode
+		_ = consume self
+		return node.adding(attributes: [.behavior(BindStyle(property: property, path: path))])
+	}
+
+	/// bind one class (`className`) to `path` in the client state store.
+	public consuming func bindClass(_ className: String, _ path: String) -> ViewNode {
+		let node = viewNode
+		_ = consume self
+		return node.adding(attributes: [.behavior(BindClass(className: className, path: path))])
+	}
 }

@@ -68,6 +68,10 @@ struct BehaviourVocabularyTests {
 		"data-open",
 		"data-drawer-toggle",
 		"data-selection-quote",
+		"data-bind-text",
+		"data-bind-attr",
+		"data-bind-style",
+		"data-bind-class",
 	]
 
 	// MARK: - the two assets
@@ -183,6 +187,10 @@ struct BehaviourVocabularyTests {
 		"data-upload-into",
 		"data-drawer-toggle",
 		"data-selection-quote",
+		"data-bind-text",
+		"data-bind-attr",
+		"data-bind-style",
+		"data-bind-class",
 	]
 
 	enum EngineSourceError: Error, CustomStringConvertible {
@@ -260,14 +268,14 @@ struct BehaviourVocabularyTests {
 		let ext = try Self.dispatchTableKeys(in: sources[1])
 		let keys = core.union(ext)
 		#expect(keys.count >= 23, "the dispatch table read as \(keys.count) keys — the gate would pass vacuously")
-		// the split is a checked property, not a memory: nine patch-survival
-		// consequences in the engine, nineteen interaction consequences behind
-		// the extension's fetch (the upload transport is the fifteenth, the
-		// drawer toggle the sixteenth, focus-into and focus-on-appear the
-		// seventeenth and eighteenth, the selection-quote pill the nineteenth),
-		// and no key registered twice (a
-		// duplicate binder is a dead copy of a consequence).
-		#expect(core.count == 9, "the engine's table read as \(core.count) keys, expected the 9 patch-survival consequences")
+		// the split is a checked property, not a memory: thirteen patch-survival
+		// consequences in the engine (the nine originals plus the four client-state
+		// bindings), nineteen interaction consequences behind the extension's
+		// fetch (the upload transport is the fifteenth, the drawer toggle the
+		// sixteenth, focus-into and focus-on-appear the seventeenth and
+		// eighteenth, the selection-quote pill the nineteenth), and no key
+		// registered twice (a duplicate binder is a dead copy of a consequence).
+		#expect(core.count == 13, "the engine's table read as \(core.count) keys, expected the 13 patch-survival consequences")
 		#expect(ext.count == 19, "the extension's table read as \(ext.count) keys, expected the 19 interaction consequences")
 		#expect(
 			core.intersection(ext).isEmpty,

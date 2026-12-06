@@ -10,7 +10,7 @@
 # forced it. `Tests/WebUITests/FrozenSurfaceTests.swift` fails when this
 # file and a fresh extraction diverge, naming every added and removed symbol.
 #
-# re-measured 2026-12-06: 6172 symbols across 10 modules.
+# re-measured 2026-12-06: 6238 symbols across 10 modules.
 
 ## WebUIWire
 
@@ -196,6 +196,48 @@ BehaviorModifier
 BehaviorModifier.behavior
 BehaviorModifier.decorate(_:into:)
 BehaviorModifier.init(_:)
+BindAttr
+BindAttr.attribute()
+BindAttr.init(attribute:path:)
+BindAttr.path
+BindAttr.target
+BindAttrAttribute
+BindAttrAttribute.attribute
+BindAttrAttribute.init(attribute:path:)
+BindAttrAttribute.name
+BindAttrAttribute.path
+BindAttrAttribute.value
+BindClass
+BindClass.attribute()
+BindClass.className
+BindClass.init(className:path:)
+BindClass.path
+BindClassAttribute
+BindClassAttribute.className
+BindClassAttribute.init(className:path:)
+BindClassAttribute.name
+BindClassAttribute.path
+BindClassAttribute.value
+BindStyle
+BindStyle.attribute()
+BindStyle.init(property:path:)
+BindStyle.path
+BindStyle.property
+BindStyleAttribute
+BindStyleAttribute.init(property:path:)
+BindStyleAttribute.name
+BindStyleAttribute.path
+BindStyleAttribute.property
+BindStyleAttribute.value
+BindText
+BindText.attribute()
+BindText.init(path:)
+BindText.path
+BindTextAttribute
+BindTextAttribute.init(path:)
+BindTextAttribute.name
+BindTextAttribute.path
+BindTextAttribute.value
 Blockquote
 Blockquote.content
 Blockquote.init(_:)
@@ -680,19 +722,39 @@ FormValues.subscript(_:)
 FragmentOp
 FragmentOp.append
 FragmentOp.init(rawValue:)
+FragmentOp.morph
+FragmentOp.remove
+FragmentOp.removeAttr
+FragmentOp.reorder
 FragmentOp.replace
+FragmentOp.setAttr
+FragmentOp.setProp
+FragmentOp.setStyle
 FragmentOp.text
+FragmentOp.toggleClass
 FragmentUpdate
 FragmentUpdate.append(id:html:before:transition:)
 FragmentUpdate.before
+FragmentUpdate.force
 FragmentUpdate.html
 FragmentUpdate.id
 FragmentUpdate.init(from:)
-FragmentUpdate.init(id:html:transition:op:text:before:)
+FragmentUpdate.init(id:html:transition:op:text:before:name:value:force:order:)
+FragmentUpdate.morph(id:html:transition:)
+FragmentUpdate.name
 FragmentUpdate.op
+FragmentUpdate.order
+FragmentUpdate.remove(id:)
+FragmentUpdate.removeAttr(id:name:)
+FragmentUpdate.reorder(id:order:)
+FragmentUpdate.setAttr(id:name:value:)
+FragmentUpdate.setProp(id:name:value:)
+FragmentUpdate.setStyle(id:name:value:)
 FragmentUpdate.text
 FragmentUpdate.text(id:value:transition:)
+FragmentUpdate.toggleClass(id:name:force:)
 FragmentUpdate.transition
+FragmentUpdate.value
 Grid
 Grid.columns
 Grid.content
@@ -1618,6 +1680,10 @@ View.ariaLive(_:)
 View.attributes(_:)
 View.autogrow(_:)
 View.behavior(_:)
+View.bindAttr(_:_:)
+View.bindClass(_:_:)
+View.bindStyle(_:_:)
+View.bindText(_:)
 View.checked(_:)
 View.clearOnSubmit(_:)
 View.clipboard(_:)
