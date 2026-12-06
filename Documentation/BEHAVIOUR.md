@@ -65,6 +65,17 @@ stays functional — it never sees a second protocol or a second name.
 | `data-island-action` | the local action a control fires: `webui_dispatch_event` reduces that region's state and patches only it, with no websocket frame | `.islandAction(_:)` on an `InteractiveIsland` |
 | `data-webui-state` | the client-state value the engine writes for a bound element | engine (written) |
 | `data-webui-status` | the connection-status chip mount point | engine (written) |
+| `data-perf-tier` | the client tier the engine decided at boot: `constrained` when `navigator.deviceMemory <= 2` or `navigator.hardwareConcurrency <= 4`, else `full` (engine-written on `<html>` before the body parses; exposed as `WebUIEngine.perfTier`) | engine (written) |
+| `data-split-pane` | marks a split view's root; the binder reads the orientation, constraints, default ratio and storage key from the same element | `WebUISplitView` |
+| `data-split-orientation` | `horizontal` / `vertical` | `WebUISplitView` |
+| `data-split-ratio` | the leading pane's current ratio, in percent (the server renders the initial value; the engine rewrites it on drag/keyboard) | `WebUISplitView` (initial), engine (written) |
+| `data-split-default` | the ratio a double-click resets to, in percent | `WebUISplitView` |
+| `data-split-min` / `data-split-max` | the ratio constraints, in percent | `WebUISplitView` |
+| `data-split-storage` | the `localStorage` key suffix the ratio persists under (`webui-split:<key>`) | `WebUISplitView` |
+| `data-split-grip` | the focusable sash separator that owns pointer drag and keyboard resize | `WebUISplitView` |
+| `data-split-collapse` | `leading` / `trailing`: the sash's collapse toggle for that pane | `WebUISplitView` |
+| `data-split-collapsed` | presence while a pane is collapsed (engine-written; the value names the pane) | engine (written) |
+| `data-split-dragging` | presence while the sash is being dragged (engine-written) | engine (written) |
 
 ## the canonical behavior vocabulary
 
@@ -99,6 +110,7 @@ control.
 | overlay active item | `data-active` | presence on the item the menu's `aria-activedescendant` names (engine-written; cleared when the layer closes). the typeahead and arrow walk write it |
 | overlay strategy | `data-webui-anchor-mode` | `css`, `js` or `cursor` — which resolver placed the layer (engine-written). a probe reads it to prove the supported path did not silently fall back |
 | overlay layer | `data-webui-layer` | `popover` or `positioned` — how the layer was promoted (engine-written). `popover` means the native `popover="manual"` Top-Layer path; `positioned` is the explicit fixed-position fallback |
+| `SplitPane` | `data-split-pane` | the root a sash divides, with its geometry declared on the same element: `data-split-orientation` (`horizontal`/`vertical`), `data-split-ratio` (the leading pane's percent), `data-split-default` (double-click reset), `data-split-min`/`data-split-max`, and `data-split-storage` (persist under `webui-split:<key>`). `data-split-grip` is the focusable separator: pointer drag with capture, arrows move it 16 px, `Home`/`End` go to the constraints, a double-click resets, and `data-split-collapse` (`leading`/`trailing`) toggles `data-split-collapsed` and restores the prior ratio. `data-split-ratio`/`data-split-collapsed`/`data-split-dragging` are engine-written |
 | `DrawerToggle` | `data-drawer-toggle` | the id of the drawer root a control opens and closes. a click flips `data-open` on `#<id>` with no round-trip: opening moves focus into `.drawer__panel` (its first focusable, else the panel itself through `tabindex="-1"`), and closing returns focus to the toggle that opened the drawer. `preventDefault()` always, so an anchor toggle never navigates; at 861px and wider the control is inert and the drawer keeps its static rail form. the drawer's own scrim and close control carry the attribute too |
 | `Reorder` | `data-reorder` | the hidden input id the engine writes the new order into |
 | `Clipboard` | `data-copy` | text to copy (empty = the element's own text). a copy control inside a `<summary>` takes the activation: the click copies and does **not** toggle the disclosure — the binder's `preventDefault()` is what keeps the two consequences apart. **the toast reports what happened:** `Copied` only when the write landed — `navigator.clipboard.writeText` resolved, or, on a host with no Clipboard API, the legacy `execCommand('copy')` returned true. a rejected `writeText` toasts `Copy failed` and is **not** retried through the legacy path (a refusal is an answer, not a fallback trigger), and a host where neither path works toasts `Copy failed` too. **multi-mime:** when the element also carries `data-copy-rich`, the binder writes one `ClipboardItem` carrying `text/plain` (the `data-copy` value) plus the richer type; a host without `ClipboardItem`, or one that rejects the type, falls back to `writeText` (and then to `execCommand`), so the plain half always lands |

@@ -1341,6 +1341,11 @@ public struct WebUIEmptyState: View {
 
 // MARK: - WebUI Tooltip
 /// a short label revealed around the content it describes.
+///
+/// the bubble is an engine overlay, not a css-hover sibling: the container
+/// carries `data-overlay-hover` naming the panel's id, the panel carries
+/// `data-anchor`, and the engine's hover group opens/closes it with one grace
+/// window for travel between the two halves. no tooltip-specific script ships.
 public struct WebUITooltip: View {
     public enum Position: String, Sendable {
         case top    = "tooltip--top"
@@ -1351,24 +1356,59 @@ public struct WebUITooltip: View {
 
     public let text: String
     public let position: Position
+    /// explicit id for the bubble; nil derives a stable slug from the label
+    /// and position, so identical tooltips share one panel (and a caller that
+    /// needs two distinct panels on one page names them).
+    public let id: String?
     public let children: ViewNode
 
     public init(
     _ text: String,
         position: Position = .top,
+        id: String? = nil,
         @ElementBuilder content: () -> ViewNode
     ) {
         self.text = text
         self.position = position
+        self.id = id
         self.children = content()
     }
 
+    /// the side the engine's anchor placement resolves against (`leading` /
+    /// `trailing` are the direction-aware spellings the engine understands).
+    private var anchorSide: String {
+        switch position {
+            case .top: return "top"
+            case .bottom: return "bottom"
+            case .left: return "leading"
+            case .right: return "trailing"
+        }
+    }
+
+    /// fnv-1a over the bubble's own content: stable across renders and
+    /// processes, so the server-rendered id and a later re-render agree.
+    private var panelID: String {
+        if let id { return id }
+        var hash: UInt32 = 2_166_136_261
+        for byte in "\(position.rawValue)|\(text)".utf8 {
+            hash ^= UInt32(byte)
+            hash = hash &* 16_777_619
+        }
+        return "tooltip-\(String(hash, radix: 16))"
+    }
+
     public func render(into buffer: inout HTMLBuffer) {
+        let panel = panelID
         let attributeText = " class=\"tooltip-container\""
+            + " data-overlay-hover=\"\(htmlEscape(panel))\""
+            + " aria-describedby=\"\(htmlEscape(panel))\""
         buffer.beginElement("div", attributeText)
         buffer.endOpenTag()
         children.render(into: &buffer)
-        buffer.append("<div class=\"tooltip \(position.rawValue)\"" + AriaRole.tooltip.render() + ">")
+        buffer.append("<div class=\"tooltip \(position.rawValue)\""
+            + " id=\"\(htmlEscape(panel))\""
+            + " data-anchor=\"\(anchorSide) center\""
+            + AriaRole.tooltip.render() + ">")
         buffer.append("<span class=\"tooltip__arrow\"></span>")
         buffer.append("<span class=\"tooltip__text\">\(htmlEscape(text))</span>")
         buffer.append("</div>")

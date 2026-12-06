@@ -862,6 +862,57 @@ the tooltip text is the first, unlabeled parameter; **position** is
 CSS classes: `tooltip-container`, `tooltip tooltip--{position}`, children
 `tooltip__arrow`, `tooltip__text`; `role="tooltip"`.
 
+the bubble is an engine overlay, not a css-only sibling: the container carries
+`data-overlay-hover` naming the bubble's id, and the bubble carries
+`data-anchor="<side> center"`, so the engine's hover group opens/closes it on
+hover and focus (one grace window covers travel between the two halves). the id
+derives from the text + position unless you pass `id:` — two identical tooltips
+share one panel, and a page that needs two distinct panels names them.
+
+### Workspace shell: WebUISplitView, WebUIDockLayout, WebUITabBar, WebUIStatusBar
+
+```swift
+WebUIDockLayout(apps: [
+    .init(id: "explorer", label: "Explorer", icon: .folder, selected: true),
+    .init(id: "terminal", label: "Terminal", icon: .terminal),
+]) {
+    WebUITabBar(tabs: [.init(id: "main", title: "main.swift", closable: true)],
+                active: "main", id: "tabs")
+    WebUISplitView(ratio: 0.28, minimum: 0.18, maximum: 0.5,
+                   storageKey: "explorer", collapsible: .leading, id: "split") {
+        Explorer()
+    } trailing: {
+        Editor()
+    }
+    WebUIStatusBar(items: [.init(label: "engine", value: "connected", icon: .activity)])
+}
+```
+
+`WebUISplitView` renders two panes and a sash. the sash is a focusable
+`role="separator"`: pointer drag resizes, arrows move it 16 px, `Home`/`End` go
+to `minimum`/`maximum`, and a double-click resets to the initial ratio. with
+`storageKey:` the ratio persists under `webui-split:<key>`. `collapsible:` adds
+the sash's collapse toggle (`.leading` or `.trailing`) — collapsing keeps the
+pane in the DOM and restores its prior ratio.
+
+`WebUIDockLayout` is the dock rail + workspace grid; `WebUITabBar` is the
+window's tab strip (its typed `onSelect` door matches `WebUITabs`); and
+`WebUIStatusBar` is the bottom row of labelled values — an item's `id` names its
+value span, so a handler can patch one value.
+
+CSS classes: `split-view split-view--{horizontal|vertical}`, children
+`split-view__pane split-view__pane--{leading|trailing}`, `split-view__sash`,
+`split-view__grip`, `split-view__collapse`; `dock-layout`, children
+`dock-layout__rail`, `dock-layout__app(--active)`, `dock-layout__workspace`;
+`tab-bar`, children `tab-bar__tab(--active)`, `tab-bar__title`, `tab-bar__close`;
+`status-bar`, children `status-bar__item`, `status-bar__label`,
+`status-bar__value`.
+
+under `data-perf-tier="constrained"` — which the engine stamps on `<html>` at
+boot when `navigator.deviceMemory <= 2` or `hardwareConcurrency <= 4` — the
+sheet removes backdrop blur and the elevation shadow tokens, and drops the one
+`filter: drop-shadow`. the decision is exposed as `WebUIEngine.perfTier`.
+
 ### WebUIStat
 
 ```swift

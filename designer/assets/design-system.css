@@ -7815,12 +7815,18 @@ section,
 .tooltip-container .tooltip {
   position: absolute;
   z-index: var(--z-dropdown);
+}
+/* a wired tooltip is an engine overlay: `data-anchor` panels start hidden and
+   openLayer() promotes + places them on hover/focus. the opacity path stays
+   for hand-written tooltips that carry no anchor. */
+.tooltip-container .tooltip[data-anchor] { display: none; }
+.tooltip-container .tooltip:not([data-anchor]) {
   opacity: 0;
   pointer-events: none;
   transition: opacity var(--transition-fast);
 }
-.tooltip-container:hover .tooltip,
-.tooltip-container:focus-within .tooltip { opacity: 1; }
+.tooltip-container:hover .tooltip:not([data-anchor]),
+.tooltip-container:focus-within .tooltip:not([data-anchor]) { opacity: 1; }
 .tooltip-container .tooltip--top { bottom: calc(100% + 6px); left: 50%; transform: translateX(-50%); }
 .tooltip-container .tooltip--bottom { top: calc(100% + 6px); left: 50%; transform: translateX(-50%); }
 .tooltip-container .tooltip--left { right: calc(100% + 6px); top: 50%; transform: translateY(-50%); }
@@ -9452,5 +9458,223 @@ html[data-theme="dark"] {
   max-width: 100%;
   min-width: 0;
 }
+
+/* ── Workspace shell: split view ────────────────────────────
+   the pane ratio is a percentage in `--split-ratio`; the engine's
+   `data-split-pane` binder rewrites it on drag/keyboard. the leading pane is
+   ratio-sized, the trailing pane takes the rest, so one custom property is the
+   whole state. */
+.split-view {
+  --split-ratio: 50;
+  display: flex;
+  align-items: stretch;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--color-bg-raised);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-xl);
+}
+.split-view--vertical { flex-direction: column; }
+.split-view__pane {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+}
+.split-view__pane--leading { flex: 0 0 calc(var(--split-ratio) * 1%); }
+.split-view__pane--trailing { flex: 1 1 0; }
+.split-view__sash {
+  flex: none;
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 0.625rem;
+  background: var(--color-border);
+  color: var(--color-text-faint);
+}
+.split-view--vertical > .split-view__sash { width: auto; height: 0.625rem; }
+.split-view__grip {
+  position: absolute;
+  inset: 0;
+  cursor: col-resize;
+  touch-action: none;
+}
+.split-view--vertical .split-view__grip { cursor: row-resize; }
+.split-view__grip:focus-visible { outline: none; box-shadow: var(--ring-focus); }
+.split-view__grip::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 0.35rem;
+  height: 2.5rem;
+  transform: translate(-50%, -50%);
+  border-radius: var(--radius-full);
+  background: var(--color-neutral-400);
+  opacity: 0.6;
+}
+.split-view--vertical .split-view__grip::before { width: 2.5rem; height: 0.35rem; }
+.split-view[data-split-dragging] .split-view__grip::before { opacity: 1; }
+.split-view__collapse {
+  position: absolute;
+  top: 0.25rem;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 1.25rem;
+  height: 1.25rem;
+  padding: 0;
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-full);
+  background: var(--color-bg-raised);
+  color: var(--color-text-muted);
+  cursor: pointer;
+  box-shadow: var(--shadow-sm);
+}
+.split-view--vertical > .split-view__sash .split-view__collapse {
+  top: 50%;
+  left: 0.25rem;
+  transform: translateY(-50%);
+}
+.split-view__collapse:hover { color: var(--color-text); background: var(--color-bg-subtle); }
+.split-view__collapse svg { transition: transform var(--transition-fast); }
+.split-view--vertical .split-view__collapse svg { transform: rotate(90deg); }
+.split-view__collapse[data-split-collapse="trailing"] svg { transform: rotate(180deg); }
+.split-view--vertical .split-view__collapse[data-split-collapse="trailing"] svg { transform: rotate(-90deg); }
+.split-view[data-split-collapsed="leading"] .split-view__collapse svg { transform: rotate(180deg); }
+.split-view[data-split-collapsed="trailing"] .split-view__collapse svg { transform: rotate(0deg); }
+.split-view--vertical[data-split-collapsed="leading"] .split-view__collapse svg { transform: rotate(-90deg); }
+.split-view--vertical[data-split-collapsed="trailing"] .split-view__collapse svg { transform: rotate(90deg); }
+.split-view[data-split-collapsed="leading"] > .split-view__pane--leading,
+.split-view[data-split-collapsed="trailing"] > .split-view__pane--trailing {
+  flex-basis: 0;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+}
+
+/* ── Workspace shell: dock rail ─────────────────────────── */
+.dock-layout {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  min-height: 0;
+  height: 100%;
+  background: var(--color-bg);
+}
+.dock-layout__rail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-2);
+  background: var(--color-bg-inset);
+  border-inline-end: var(--border-width) solid var(--color-border);
+}
+.dock-layout__app {
+  display: grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border: var(--border-width) solid transparent;
+  border-radius: var(--radius-lg);
+  background: transparent;
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+.dock-layout__app:hover { background: var(--color-bg-subtle); color: var(--color-text); }
+.dock-layout__app--active {
+  background: var(--color-primary-soft);
+  color: var(--color-primary-700);
+  border-color: var(--color-primary-500);
+}
+.dock-layout__workspace {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* ── Workspace shell: tab bar ───────────────────────────── */
+.tab-bar {
+  display: flex;
+  align-items: stretch;
+  gap: var(--space-1);
+  padding: 0 var(--space-2);
+  background: var(--color-bg-inset);
+  border-bottom: var(--border-width) solid var(--color-border);
+  overflow-x: auto;
+}
+.tab-bar__tab {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: var(--border-width) solid transparent;
+  border-bottom: 0;
+  border-radius: var(--radius-md) var(--radius-md) 0 0;
+  background: transparent;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.tab-bar__tab:hover { color: var(--color-text); background: var(--color-bg-subtle); }
+.tab-bar__tab--active {
+  background: var(--color-bg-raised);
+  color: var(--color-text);
+  border-color: var(--color-border);
+  box-shadow: inset 0 2px 0 var(--color-primary-500);
+}
+.tab-bar__tab:focus-visible { outline: none; box-shadow: var(--ring-focus); }
+.tab-bar__close {
+  display: inline-grid;
+  place-items: center;
+  width: 1rem;
+  height: 1rem;
+  border-radius: var(--radius-sm);
+  color: var(--color-text-faint);
+}
+.tab-bar__close:hover { color: var(--color-text); background: var(--color-bg-inset); }
+
+/* ── Workspace shell: status bar ────────────────────────── */
+.status-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-1) var(--space-3);
+  background: var(--color-bg-inset);
+  border-top: var(--border-width) solid var(--color-border);
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+}
+.status-bar__item { display: inline-flex; align-items: center; gap: var(--space-1); }
+.status-bar__label { color: var(--color-text-faint); }
+.status-bar__value { color: var(--color-text); font-variant-numeric: tabular-nums; }
+
+/* ── Constrained perf tier ──────────────────────────────────
+   the engine stamps data-perf-tier="constrained" on <html> at boot when
+   navigator.deviceMemory <= 2 or hardwareConcurrency <= 4 — the 2 GB pi 5
+   client. the tier drops the compositor-expensive effects: backdrop blur,
+   the elevation shadow tokens, and the one drop-shadow filter. everything
+   here is inherited from <html>, so one attribute re-skins the page. */
+[data-perf-tier="constrained"] {
+  --shadow-sm: none;
+  --shadow-md: none;
+  --shadow-lg: none;
+  --shadow-xl: none;
+}
+[data-perf-tier="constrained"] *,
+[data-perf-tier="constrained"] *::before,
+[data-perf-tier="constrained"] *::after {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+[data-perf-tier="constrained"] .map__pin { filter: none; }
 
 } /* end @layer webui */

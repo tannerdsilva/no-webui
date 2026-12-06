@@ -1,0 +1,185 @@
+import Testing
+import WebUI
+import WebUIDesignSystem
+
+// MARK: - workspace shell components
+//
+// the phase-1 desktop shell: split view (pointer/keyboard resize + collapse),
+// dock rail, tab strip and status bar. these pin the markup the engine's
+// binders and the phase-1 gate read: `data-split-pane` / `data-split-grip`,
+// `data-dock-app`, `role=tablist` + `aria-selected`, and the status bar's
+// named value spans.
+
+@Suite("workspace shell")
+struct WorkspaceShellTests {
+
+	@Test("split view emits the pane ratio, constraints and the sash")
+	func splitViewMarkup() {
+		let html = WebUISplitView(
+			ratio: 0.3,
+			minimum: 0.2,
+			maximum: 0.8,
+			storageKey: "desk-main",
+			collapsible: .leading,
+			id: "split"
+		) {
+			Text("left")
+		} trailing: {
+			Text("right")
+		}.markup.html
+
+		#expect(html.contains("class=\"split-view split-view--horizontal\""))
+		#expect(html.contains("id=\"split\""))
+		#expect(html.contains("data-split-pane"))
+		#expect(html.contains("data-split-orientation=\"horizontal\""))
+		#expect(html.contains("data-split-ratio=\"30\""))
+		#expect(html.contains("data-split-default=\"30\""))
+		#expect(html.contains("data-split-min=\"20\""))
+		#expect(html.contains("data-split-max=\"80\""))
+		#expect(html.contains("data-split-storage=\"desk-main\""))
+		#expect(html.contains("style=\"--split-ratio:30\""))
+		#expect(html.contains("class=\"split-view__pane split-view__pane--leading\""))
+		#expect(html.contains("class=\"split-view__pane split-view__pane--trailing\""))
+		#expect(html.contains("class=\"split-view__grip\" data-split-grip"))
+		#expect(html.contains("role=\"separator\""))
+		#expect(html.contains("aria-orientation=\"vertical\""))
+		#expect(html.contains("aria-valuemin=\"20\""))
+		#expect(html.contains("aria-valuemax=\"80\""))
+		#expect(html.contains("aria-valuenow=\"30\""))
+		#expect(html.contains("data-split-collapse=\"leading\""))
+		#expect(html.contains("aria-expanded=\"true\""))
+		#expect(html.contains("left"))
+		#expect(html.contains("right"))
+	}
+
+	@Test("vertical split flips the sash orientation and class")
+	func splitViewVertical() {
+		let html = WebUISplitView(orientation: .vertical, ratio: 0.6, minimum: 0.25, maximum: 0.75) {
+			Text("top")
+		} trailing: {
+			Text("bottom")
+		}.markup.html
+		#expect(html.contains("class=\"split-view split-view--vertical\""))
+		#expect(html.contains("data-split-orientation=\"vertical\""))
+		#expect(html.contains("aria-orientation=\"horizontal\""))
+		#expect(!html.contains("data-split-storage"))
+	}
+
+	@Test("ratio and constraints are clamped into a usable range")
+	func splitViewClamping() {
+		let high = WebUISplitView(ratio: 0.95, minimum: 0.2, maximum: 0.8) { Text("a") } trailing: { Text("b") }.markup.html
+		#expect(high.contains("data-split-ratio=\"80\""))
+		#expect(high.contains("style=\"--split-ratio:80\""))
+
+		let low = WebUISplitView(ratio: 0.01, minimum: 0.2, maximum: 0.8) { Text("a") } trailing: { Text("b") }.markup.html
+		#expect(low.contains("data-split-ratio=\"20\""))
+
+		// an inverted pair collapses to its lower bound rather than emitting a
+		// negative range the binder cannot honour
+		let inverted = WebUISplitView(ratio: 0.5, minimum: 0.9, maximum: 0.1) { Text("a") } trailing: { Text("b") }.markup.html
+		#expect(inverted.contains("data-split-min=\"90\""))
+		#expect(inverted.contains("data-split-max=\"90\""))
+		#expect(inverted.contains("data-split-ratio=\"90\""))
+	}
+
+	@Test("dock layout emits a navigation rail with the selected app marked")
+	func dockLayoutMarkup() {
+		let html = WebUIDockLayout(
+			apps: [
+				.init(id: "explorer", label: "Explorer", icon: .folder, selected: true),
+				.init(id: "terminal", label: "Terminal", icon: .terminal),
+			],
+			label: "Apps",
+			id: "dock"
+		) {
+			Text("workspace")
+		}.markup.html
+
+		#expect(html.contains("class=\"dock-layout\" id=\"dock\""))
+		#expect(html.contains("class=\"dock-layout__rail\" role=\"navigation\" aria-label=\"Apps\""))
+		#expect(html.contains("data-dock-app=\"explorer\""))
+		#expect(html.contains("dock-layout__app--active"))
+		#expect(html.contains("aria-current=\"page\""))
+		#expect(html.contains("data-dock-app=\"terminal\""))
+		#expect(html.contains("class=\"dock-layout__workspace\""))
+		#expect(html.contains("workspace"))
+	}
+
+	@Test("tab bar emits one tablist with exactly one selected tab")
+	func tabBarMarkup() {
+		let html = WebUITabBar(
+			tabs: [
+				.init(id: "main", title: "main.swift", closable: true),
+				.init(id: "notes", title: "notes.md"),
+			],
+			active: "main",
+			id: "tabs"
+		).markup.html
+
+		#expect(html.contains("class=\"tab-bar\" id=\"tabs\" role=\"tablist\" aria-label=\"Open tabs\""))
+		#expect(html.contains("class=\"tab-bar__tab tab-bar__tab--active\" data-tab=\"main\""))
+		#expect(html.contains("aria-selected=\"true\""))
+		#expect(html.contains("class=\"tab-bar__tab\" data-tab=\"notes\""))
+		#expect(html.contains("aria-selected=\"false\""))
+		#expect(html.contains("class=\"tab-bar__close\""))
+		#expect(html.components(separatedBy: "role=\"tab\"").count == 3)
+	}
+
+	@Test("status bar emits labelled values and names the value spans")
+	func statusBarMarkup() {
+		let html = WebUIStatusBar(items: [
+			.init(label: "engine", value: "connected", icon: .activity),
+			.init(label: "sync", value: "idle", icon: .zap, id: "sync-state"),
+			.init(label: "ln", value: "42, 18"),
+		], id: "status").markup.html
+
+		#expect(html.contains("class=\"status-bar\" id=\"status\" aria-label=\"Status\""))
+		#expect(html.contains("<span class=\"status-bar__label\">engine</span>"))
+		#expect(html.contains("<span class=\"status-bar__value\">connected</span>"))
+		#expect(html.contains("id=\"sync-state\""))
+		#expect(html.contains("<span class=\"status-bar__label\">ln</span>"))
+	}
+
+	@Test("tooltip is an engine hover group: container names the panel, panel anchors")
+	func tooltipWiring() {
+		let html = WebUITooltip("Info", position: .right) { Text("Hover") }.markup.html
+		#expect(html.contains("class=\"tooltip-container\" data-overlay-hover=\"tooltip-"))
+		#expect(html.contains("aria-describedby=\"tooltip-"))
+		#expect(html.contains("class=\"tooltip tooltip--right\" id=\"tooltip-"))
+		#expect(html.contains("data-anchor=\"trailing center\""))
+		#expect(html.contains("role=\"tooltip\""))
+		// one panel id appears twice: the hover grant and the panel itself
+		guard let idRange = html.range(of: #"data-overlay-hover="(tooltip-[0-9a-f]+)""#, options: .regularExpression) else {
+			Issue.record("no hover grant emitted")
+			return
+		}
+		let grant = String(html[idRange])
+		let panelID = grant.split(separator: "\"").last.map(String.init) ?? ""
+		#expect(html.contains("id=\"\(panelID)\""))
+		#expect(html.contains("aria-describedby=\"\(panelID)\""))
+	}
+
+	@Test("tooltip ids are stable per content and distinct across content")
+	func tooltipIDs() {
+		func panelID(_ html: String) -> String {
+			guard let range = html.range(
+				of: #"data-overlay-hover="(tooltip-[0-9a-f]+)""#,
+				options: .regularExpression
+			) else { return "" }
+			return String(html[range].split(separator: "\"").last ?? "")
+		}
+		// the trigger content is not the bubble's content: two tooltips with
+		// the same label + position share one panel (the bubble text is the
+		// same), while a different label gets a different panel.
+		let a = panelID(WebUITooltip("Same") { Text("a") }.markup.html)
+		let b = panelID(WebUITooltip("Same") { Text("b") }.markup.html)
+		let c = panelID(WebUITooltip("Different") { Text("a") }.markup.html)
+		#expect(!a.isEmpty)
+		#expect(a == b)
+		#expect(a != c)
+
+		let named = WebUITooltip("Hint", id: "my-tip") { Text("a") }.markup.html
+		#expect(named.contains("data-overlay-hover=\"my-tip\""))
+		#expect(named.contains("id=\"my-tip\""))
+	}
+}

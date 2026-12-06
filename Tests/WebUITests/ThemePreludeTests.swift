@@ -111,7 +111,7 @@ struct ThemePreludeTests {
 		}
 		let nonce = String(match.1)
 		#expect(html.contains("'nonce-\(nonce)'"), "the policy must name the prelude's nonce")
-		#expect(html.contains("script-src 'self' 'wasm-unsafe-eval' 'nonce-\(nonce)'"))
+		#expect(html.contains("script-src 'self' 'nonce-\(nonce)'"))
 	}
 
 	@Test("a host policy with no nonce source suppresses the prelude instead of shipping a blocked script")

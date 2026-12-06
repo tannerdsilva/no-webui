@@ -142,7 +142,7 @@ struct DocumentNonceTests {
 
 		let html = doc.markup.html
 		#expect(html.contains("<meta http-equiv=\"Content-Security-Policy\""))
-		#expect(html.contains("script-src 'self' 'wasm-unsafe-eval' 'nonce-\(nonce)'"))
+		#expect(html.contains("script-src 'self' 'nonce-\(nonce)'"))
 		#expect(html.contains("<script nonce=\"\(nonce)\">"))
 		// never an empty attribute: a nonce-less inline script is exactly the
 		// page the suppression path exists to prevent.

@@ -2,7 +2,7 @@ import Foundation
 
 // MARK: - dispatcher
 //
-// one binary, four doors:
+// one binary, five doors:
 //
 //   WebUIProbe --styled                 the styled-element probe (byte-identical
 //                                       component comparisons, then exits)
@@ -10,12 +10,15 @@ import Foundation
 //   WebUIProbe --cascade --control <path>
 //                                       the host-cascade pair (W5.3)
 //   WebUIProbe --event-deck [port]      the wave-4 event deck (default :39000)
+//   WebUIProbe --desktop [port]         the phase-1 desktop workspace shell
+//                                       (default :39001)
 //   WebUIProbe bench                    the render benchmark (µs/render, bytes,
 //                                       allocs/render, peak RSS)
 //
 // a mode's own flags are unchanged from the binary it came from; the event
 // deck's port rides the selector positionally (`--event-deck 39000`) because
-// that is how the designer script calls it, and `--port N` still works.
+// that is how the designer script calls it, and `--port N` still works. the
+// desktop workspace follows the same selector form.
 
 let probeArguments = CommandLine.arguments
 
@@ -25,12 +28,15 @@ if probeArguments.contains("--styled") {
 	runCascadeProbe()
 } else if probeArguments.contains("--event-deck") {
 	try await WebUIEventDeck.run(port: selectorPort("--event-deck", default: 39000))
+} else if probeArguments.contains("--desktop") {
+	try await WebUIDesktopProbe.run(port: selectorPort("--desktop", default: 39001))
 } else if probeArguments.contains("bench") || probeArguments.contains("--bench") {
 	runBench()
 } else {
 	print("usage: WebUIProbe --styled")
 	print("       WebUIProbe --cascade --generate <path> | --cascade --control <path>")
 	print("       WebUIProbe --event-deck [port]")
+	print("       WebUIProbe --desktop [port]")
 	print("       WebUIProbe bench [--iterations N] [--warmup N]")
 	exit(1)
 }

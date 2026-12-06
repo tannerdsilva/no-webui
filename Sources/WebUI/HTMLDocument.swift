@@ -180,6 +180,18 @@ public struct HTMLDocument: Sendable, BufferRendering {
         return " dir=\"\(value)\""
     }
 
+    /// whether this document declares a wasm capability island: an explicit
+    /// `capabilities` grant in the boot config, or any `data-webui-island`
+    /// region in the body (declaring a region is the whole grant — see
+    /// `WebUIDocument.declaredIslandNames`). the csp's `'wasm-unsafe-eval'`
+    /// rides only such a page, so a page that mounts no island cannot compile
+    /// wasm even if its own script tried.
+    private func declaresWasm(_ boot: ClientBoot?) -> Bool {
+        if let capabilities = boot?.config?.capabilities, !capabilities.isEmpty { return true }
+        if let capabilities = runtimeConfig?.capabilities, !capabilities.isEmpty { return true }
+        return body.html.contains("data-webui-island=\"")
+    }
+
     private func effectiveCSP(nonce: String?, clientMode: ClientBoot?) -> String? {
         if let csp = contentSecurityPolicy {
             guard !csp.isEmpty else { return nil }
@@ -195,6 +207,7 @@ public struct HTMLDocument: Sendable, BufferRendering {
                 extras: contentSecurityPolicyExtras
             )
         }
+        let wasm = declaresWasm(clientMode)
         guard let nonce else {
             // no nonce could be minted, so the policy may not name a
             // `'nonce-…'` source: no markup carries one, and naming it would
@@ -202,14 +215,14 @@ public struct HTMLDocument: Sendable, BufferRendering {
             // policy — the directives a client boot always had — and the same
             // `inlineScriptsAllowed` check below suppresses the prelude.
             return ClientBoot.merging(
-                policy: ClientBoot.defaultCSP,
+                policy: wasm ? ClientBoot.defaultCSP : ClientBoot.defaultCSPNoWasm,
                 extras: contentSecurityPolicyExtras
             )
         }
-        // the client runtime needs wasm-unsafe-eval (the chamber compiles the
-        // module) and the render's nonce: the pre-paint prelude is an inline script,
-        // and a policy that names no nonce source blocks it outright.
-        return ClientBoot.csp(nonce: nonce, extras: contentSecurityPolicyExtras)
+        // the client runtime needs wasm-unsafe-eval only when it may mount a
+        // capability island, plus the render's nonce: the pre-paint prelude is
+        // an inline script, and a policy that names no nonce source blocks it.
+        return ClientBoot.csp(nonce: nonce, wasm: wasm, extras: contentSecurityPolicyExtras)
     }
     public init(
         title: String = "WebUI",

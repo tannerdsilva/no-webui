@@ -203,6 +203,7 @@ struct BehaviourVocabularyTests {
 		"data-overlay-trigger",
 		"data-overlay-hover",
 		"data-overlay-context",
+		"data-split-pane",
 		"data-bind-text",
 		"data-bind-attr",
 		"data-bind-style",
@@ -286,16 +287,17 @@ struct BehaviourVocabularyTests {
 		#expect(keys.count >= 23, "the dispatch table read as \(keys.count) keys — the gate would pass vacuously")
 		// the split is a checked property, not a memory: thirteen patch-survival
 		// consequences in the engine (the nine originals plus the four client-state
-		// bindings), twenty-five interaction consequences behind the extension's
+		// bindings), twenty-six interaction consequences behind the extension's
 		// fetch (the upload transport is the fifteenth, the drawer toggle the
 		// sixteenth, focus-into and focus-on-appear the seventeenth and
 		// eighteenth, the selection-quote pill the nineteenth, the drag source and
-		// drop target the twentieth and twenty-first, and the four overlay entry
+		// drop target the twentieth and twenty-first, the four overlay entry
 		// points — anchor placement, click toggle, hover group and cursor context
-		// menu — the twenty-second through twenty-fifth), and no key registered
-		// twice (a duplicate binder is a dead copy of a consequence).
+		// menu — the twenty-second through twenty-fifth, and the split-pane sash
+		// the twenty-sixth), and no key registered twice (a duplicate binder is a
+		// dead copy of a consequence).
 		#expect(core.count == 13, "the engine's table read as \(core.count) keys, expected the 13 patch-survival consequences")
-		#expect(ext.count == 25, "the extension's table read as \(ext.count) keys, expected the 25 interaction consequences")
+		#expect(ext.count == 26, "the extension's table read as \(ext.count) keys, expected the 26 interaction consequences")
 		#expect(
 			core.intersection(ext).isEmpty,
 			"a consequence is registered in both assets: \(core.intersection(ext).sorted().joined(separator: ", "))"

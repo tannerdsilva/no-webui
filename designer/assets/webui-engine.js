@@ -2,6 +2,14 @@
 window.WebUIEngine = (function () {
   'use strict';
 
+  var PERF_TIER = (function () {
+    var memory = typeof navigator.deviceMemory === 'number' ? navigator.deviceMemory : null;
+    var cores = typeof navigator.hardwareConcurrency === 'number' ? navigator.hardwareConcurrency : null;
+    var constrained = (memory !== null && memory <= 2) || (cores !== null && cores <= 4);
+    return constrained ? 'constrained' : 'full';
+  })();
+  try { document.documentElement.setAttribute('data-perf-tier', PERF_TIER); } catch (e) { }
+
   var DEFAULTS = {
     wsUrl: null,
     wsReconnect: true,
@@ -2816,6 +2824,7 @@ window.WebUIEngine = (function () {
   return {
     init: init,
     destroy: destroy,
+    perfTier: PERF_TIER,
 
     on: {
       afterPatch: function (fn) { if (typeof fn === 'function') { afterPatchHooks.push(fn); } },

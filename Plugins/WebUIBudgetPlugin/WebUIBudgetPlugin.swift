@@ -414,9 +414,30 @@ struct WebUIBudgetPlugin: CommandPlugin {
     /// estimate; the safe triangle, typeahead, two positioning paths and the
     /// three other entry points are more code than that, so the pin follows the
     /// measurement rather than the estimate.
+    /// re-pinned 2026-12-06 (`D4` — split-view workspace shell, constrained
+    /// perf tier and scoped wasm csp):
+    ///
+    /// the engine gained the boot-time perf-tier decision (`deviceMemory <= 2 ||
+    /// hardwareConcurrency <= 4` stamps `data-perf-tier="constrained"` on
+    /// `<html>` before the body parses, exposed as `WebUIEngine.perfTier`). the
+    /// extension gained the split-pane binder: pointer-capture drag, arrow-key
+    /// resize (±16 px), Home/End to the constraints, double-click reset, the
+    /// sash's collapse toggle and `localStorage` persistence. the sheet gained
+    /// the split-view / dock / tab-bar / status-bar rules and the constrained
+    /// tier's effect removals. measured on this tree, from the asset tool's
+    /// manifest (`served`):
+    ///   engine      100,819 raw / 22,735 gz   (was pinned 100,400 / 22,600;
+    ///                                          +419 raw / +135 gz)
+    ///   engine-ext   79,009 raw / 16,875 gz   (was pinned 73,900 / 15,900;
+    ///                                          +5,109 raw / +975 gz)
+    ///   sheet      332,094 raw / 46,493 gz    (≤ 335,000 / 49,500 — unchanged:
+    ///                                          the new rules cost 6,156 raw)
+    ///   shell        1,514 raw /    539 gz    (≤   1,700 /    650 — unchanged)
+    /// the two engine ceilings move to the smallest hundred strictly above the
+    /// measurement — 100,900 / 22,800 and 79,100 / 16,900.
     private static let ceilings: [Ceiling] = [
-        Ceiling(surface: "engine", label: "webui-engine.js", raw: 100_400, gz: 22_600),
-        Ceiling(surface: "engineExt", label: "webui-engine-ext.js", raw: 73_900, gz: 15_900),
+        Ceiling(surface: "engine", label: "webui-engine.js", raw: 100_900, gz: 22_800),
+        Ceiling(surface: "engineExt", label: "webui-engine-ext.js", raw: 79_100, gz: 16_900),
         Ceiling(surface: "sheet", label: "design-system.css", raw: 335_000, gz: 49_500),
         Ceiling(surface: "shell", label: "webui-shell.js", raw: 1_700, gz: 650),
     ]

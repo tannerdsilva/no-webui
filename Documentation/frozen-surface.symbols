@@ -10,7 +10,7 @@
 # forced it. `Tests/WebUITests/FrozenSurfaceTests.swift` fails when this
 # file and a fresh extraction diverge, naming every added and removed symbol.
 #
-# re-measured 2026-12-06: 6404 symbols across 10 modules.
+# re-measured 2026-12-06: 6463 symbols across 10 modules.
 
 ## WebUIWire
 
@@ -2430,8 +2430,9 @@ CascadeLayer.utilities
 CascadeLayer.webui
 ClientBoot
 ClientBoot.config
-ClientBoot.csp(nonce:extras:)
+ClientBoot.csp(nonce:wasm:extras:)
 ClientBoot.defaultCSP
+ClientBoot.defaultCSPNoWasm
 ClientBoot.defaultEngineScriptURL
 ClientBoot.headMarkup()
 ClientBoot.init(config:)
@@ -4591,6 +4592,19 @@ WebUIDisclosure.init(_:open:id:content:)
 WebUIDisclosure.open
 WebUIDisclosure.render(into:)
 WebUIDisclosure.summary
+WebUIDockLayout
+WebUIDockLayout.DockApp
+WebUIDockLayout.DockApp.icon
+WebUIDockLayout.DockApp.id
+WebUIDockLayout.DockApp.init(id:label:icon:selected:)
+WebUIDockLayout.DockApp.label
+WebUIDockLayout.DockApp.selected
+WebUIDockLayout.apps
+WebUIDockLayout.content
+WebUIDockLayout.id
+WebUIDockLayout.init(apps:label:id:content:)
+WebUIDockLayout.label
+WebUIDockLayout.render(into:)
 WebUIDocument
 WebUIDocument.body
 WebUIDocument.bodyAttributes
@@ -5154,6 +5168,26 @@ WebUISplitButton.init(_:caret:id:onSelect:)
 WebUISplitButton.label
 WebUISplitButton.onSelect
 WebUISplitButton.render(into:)
+WebUISplitView
+WebUISplitView.Collapsible
+WebUISplitView.Collapsible.init(rawValue:)
+WebUISplitView.Collapsible.leading
+WebUISplitView.Collapsible.trailing
+WebUISplitView.Orientation
+WebUISplitView.Orientation.horizontal
+WebUISplitView.Orientation.init(rawValue:)
+WebUISplitView.Orientation.vertical
+WebUISplitView.collapsible
+WebUISplitView.id
+WebUISplitView.init(orientation:ratio:minimum:maximum:storageKey:collapsible:id:leading:trailing:)
+WebUISplitView.leading
+WebUISplitView.maximum
+WebUISplitView.minimum
+WebUISplitView.orientation
+WebUISplitView.ratio
+WebUISplitView.render(into:)
+WebUISplitView.storageKey
+WebUISplitView.trailing
 WebUIStat
 WebUIStat.compare
 WebUIStat.controlSize
@@ -5173,6 +5207,17 @@ WebUIStatCard.label
 WebUIStatCard.render(into:)
 WebUIStatCard.trend
 WebUIStatCard.value
+WebUIStatusBar
+WebUIStatusBar.Item
+WebUIStatusBar.Item.icon
+WebUIStatusBar.Item.id
+WebUIStatusBar.Item.init(label:value:icon:id:)
+WebUIStatusBar.Item.label
+WebUIStatusBar.Item.value
+WebUIStatusBar.id
+WebUIStatusBar.init(items:id:)
+WebUIStatusBar.items
+WebUIStatusBar.render(into:)
 WebUIStepper
 WebUIStepper.controlSize
 WebUIStepper.id
@@ -5181,6 +5226,19 @@ WebUIStepper.onChange
 WebUIStepper.render(into:)
 WebUIStepper.size
 WebUIStepper.value
+WebUITabBar
+WebUITabBar.Tab
+WebUITabBar.Tab.closable
+WebUITabBar.Tab.id
+WebUITabBar.Tab.init(id:title:closable:)
+WebUITabBar.Tab.title
+WebUITabBar.active
+WebUITabBar.id
+WebUITabBar.init(tabs:active:id:onSelect:)
+WebUITabBar.onSelect
+WebUITabBar.onSelect(_:)
+WebUITabBar.render(into:)
+WebUITabBar.tabs
 WebUITable
 WebUITable.Alignment
 WebUITable.Alignment.center
@@ -5370,7 +5428,8 @@ WebUITooltip.Position.left
 WebUITooltip.Position.right
 WebUITooltip.Position.top
 WebUITooltip.children
-WebUITooltip.init(_:position:content:)
+WebUITooltip.id
+WebUITooltip.init(_:position:id:content:)
 WebUITooltip.position
 WebUITooltip.render(into:)
 WebUITooltip.text

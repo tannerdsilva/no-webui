@@ -15,11 +15,15 @@ public struct ClientBoot: Sendable {
 	/// the route the engine boot references.
 	public static let defaultEngineScriptURL = "/ui/webui-engine.js"
 
-	/// the csp for a page that boots the engine and may load a wasm capability
-	/// island (`wasm-unsafe-eval` is required to instantiate one). a page with no
-	/// island capability still carries it today; scoping it per declared
-	/// capability is a follow-up.
+	/// the csp for a page that boots the engine and declares a wasm capability
+	/// island (`wasm-unsafe-eval` is required to instantiate one). a page with
+	/// no island capability ships ``defaultCSPNoWasm`` instead — scoped by
+	/// `HTMLDocument`, which reads the page's declared capabilities.
 	public static let defaultCSP = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' ws: wss:;"
+
+	/// the policy for a page that boots the engine but declares no wasm
+	/// capability island: identical directives, no `'wasm-unsafe-eval'`.
+	public static let defaultCSPNoWasm = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' ws: wss:;"
 
 	/// The default policy with this render's nonce authorised for inline scripts, plus any
 	/// host directives (`extras`) merged per name.
@@ -32,12 +36,17 @@ public struct ClientBoot: Sendable {
 	/// whole own policy keeps it, and `HTMLDocument` skips the prelude in that case rather
 	/// than emitting a script the browser will refuse — which is exactly why a host that
 	/// needs one more directive should extend the default with `extras` instead.
-	public static func csp(nonce: String, extras: String? = nil) -> String {
-		merging(
-			policy: defaultCSP.replacingOccurrences(
-				of: "script-src 'self' 'wasm-unsafe-eval';",
-				with: "script-src 'self' 'wasm-unsafe-eval' 'nonce-\(nonce)';"
-			),
+	///
+	/// `wasm` selects the base: a page that declares a capability island keeps
+	/// `'wasm-unsafe-eval'`; a pure-SSR-with-engine page does not carry it at all.
+	public static func csp(nonce: String, wasm: Bool = true, extras: String? = nil) -> String {
+		let base = wasm ? defaultCSP : defaultCSPNoWasm
+		let anchor = wasm ? "script-src 'self' 'wasm-unsafe-eval';" : "script-src 'self';"
+		let replacement = wasm
+			? "script-src 'self' 'wasm-unsafe-eval' 'nonce-\(nonce)';"
+			: "script-src 'self' 'nonce-\(nonce)';"
+		return merging(
+			policy: base.replacingOccurrences(of: anchor, with: replacement),
 			extras: extras
 		)
 	}

@@ -45,7 +45,10 @@ struct CSPExtrasTests {
 		// a directive the default does not have is appended
 		#expect(policy.contains("font-src 'self' data:"))
 		// everything else is carried over untouched, nonce included
-		#expect(policy.contains("script-src 'self' 'wasm-unsafe-eval' 'nonce-"))
+		// no island capability is declared, so the policy carries the nonce but
+		// not `'wasm-unsafe-eval'` (scoped by `HTMLDocument.declaresWasm`)
+		#expect(policy.contains("script-src 'self' 'nonce-"))
+		#expect(!policy.contains("wasm-unsafe-eval"))
 		#expect(policy.contains("connect-src 'self' ws: wss:"))
 		// and the prelude is actually emitted, which is the point of keeping the nonce
 		#expect(html.range(of: #"<script nonce="[^"]+">"#, options: .regularExpression) != nil)
@@ -55,7 +58,7 @@ struct CSPExtrasTests {
 	func noExtrasIsTheDefault() {
 		let html = render()
 		let policy = policyLine(html)
-		#expect(policy.contains("default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'nonce-"))
+		#expect(policy.contains("default-src 'self'; script-src 'self' 'nonce-"))
 		#expect(!policy.contains("font-src"))
 		#expect(html.range(of: #"<script nonce="[^"]+">"#, options: .regularExpression) != nil)
 	}
