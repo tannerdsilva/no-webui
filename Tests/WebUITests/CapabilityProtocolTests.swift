@@ -1,6 +1,5 @@
 import Testing
 import WebUI
-import WebUICore
 
 // W2.1's invariant, enforced where it cannot be argued with: at compile time.
 //

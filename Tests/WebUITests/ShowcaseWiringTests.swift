@@ -1,7 +1,7 @@
 import Testing
 import WebUI
 import WebUIDesignSystem
-import WebUIShowcaseContent
+import WebUIBlocks
 
 // the showcase artifact's byte count, pinned in one place. this is the single
 // constant for the whole repo's showcase byte gate — it must never be

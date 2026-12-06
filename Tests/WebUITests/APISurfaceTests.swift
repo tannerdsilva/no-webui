@@ -1,7 +1,6 @@
 import Testing
 import Foundation
 import WebUI
-import WebUICore
 import WebUIDesignSystem
 import WebUIAuth
 import WebUIBuild

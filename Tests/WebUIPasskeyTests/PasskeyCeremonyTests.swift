@@ -1,8 +1,8 @@
 import RAW_sha256
 import Synchronization
 import Testing
-import WebUICore
-@testable import WebUIPasskey
+import WebUI
+@testable import WebUIAuth
 
 // MARK: - fixtures
 //

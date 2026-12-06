@@ -206,7 +206,7 @@ struct WebUIIslandPlugin: CommandPlugin {
 		let env = ProcessInfo.processInfo.environment
 
 		// the embedded unicode tables are declared as a wasi-scoped linker
-		// setting on `WebUIIslandRuntime` (see Package.swift), not passed here:
+		// setting on `WebUIClientRuntime` (see Package.swift), not passed here:
 		// a global `-Xswiftc -lswiftUnicodeDataTables` also lands on the host
 		// link of any macro target in the graph (rawdog's RAW_macros), where ld
 		// rejects the wasm archive ("not a mach-o file").
@@ -702,11 +702,11 @@ struct WebUIIslandPlugin: CommandPlugin {
 	) throws -> [String] {
 		let bytes = Array(try Data(contentsOf: URL(fileURLWithPath: artifact)))
 		let exported = Set(try Self.exportNames(bytes))
-		let runtimeExposed = Set(Self.exposedNames(in: context.package, target: "WebUIIslandRuntime"))
+		let runtimeExposed = Set(Self.exposedNames(in: context.package, target: "WebUIClientRuntime"))
 		if !runtimeExposed.isEmpty, runtimeExposed != Self.standardExports {
 			let drift = runtimeExposed.symmetricDifference(Self.standardExports).sorted()
 			print("WebUIIsland: export audit: wire contract drifted \(drift)")
-			throw WebUIIslandError.artifactViolation("WebUIIslandRuntime exports \(drift) beyond the canonical wire set")
+			throw WebUIIslandError.artifactViolation("WebUIClientRuntime exports \(drift) beyond the canonical wire set")
 		}
 		let declared = Self.standardExports.union(Self.exposedNames(in: context.package, target: product))
 		// wasm always exports memory, and a wasi command module exports _start;
@@ -725,7 +725,7 @@ struct WebUIIslandPlugin: CommandPlugin {
 
 	/// the shared layer every island links. nothing here may depend on a capability.
 	private static let sharedModules: Set<String> = [
-		"WebUIWire", "WebUIIslandRuntime",
+		"WebUIWire", "WebUIClientRuntime",
 		// `@IslandPayload`'s implementation target: a compile-time plugin, not a
 		// capability. it contributes no symbol to any artifact, and without this
 		// entry the graph rule below reads `WebUIWire` as depending on a

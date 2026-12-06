@@ -3,8 +3,7 @@ import Foundation
 import Synchronization
 import WebUI
 import WebUIDesignSystem
-import WebUIShowcaseContent
-import WebUISmokeShared
+import WebUIBlocks
 
 #if canImport(Darwin)
 import Darwin

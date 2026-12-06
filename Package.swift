@@ -13,10 +13,6 @@ let package = Package(
             targets: ["WebUI"]
         ),
         .library(
-            name: "WebUICore",
-            targets: ["WebUICore"]
-        ),
-        .library(
             name: "WebUIDesignSystem",
             targets: ["WebUIDesignSystem"]
         ),
@@ -28,26 +24,9 @@ let package = Package(
             name: "WebUIAuth",
             targets: ["WebUIAuth"]
         ),
-        // the passkey product: a leaf that carries the two webauthn ceremonies,
-        // their stores, the browser bridge, and the views that emit it.
-        .library(
-            name: "WebUIPasskey",
-            targets: ["WebUIPasskey"]
-        ),
-        .library(
-            name: "WebUIDesignSystemCore",
-            targets: ["WebUIDesignSystemCore"]
-        ),
         .library(
             name: "WebUIServer",
             targets: ["WebUIServer"]
-        ),
-        // design B's application-state target and design A's multi-tenant host.
-        // both are declared by the spine (stage 0) rather than by the agent that
-        // fills them, so stage 1's three parallel agents never edit this file.
-        .library(
-            name: "WebUIState",
-            targets: ["WebUIState"]
         ),
         .library(
             name: "WebUIHost",
@@ -84,8 +63,8 @@ let package = Package(
             targets: ["WebUIWire"]
         ),
         .library(
-            name: "WebUIIslandRuntime",
-            targets: ["WebUIIslandRuntime"]
+            name: "WebUIClientRuntime",
+            targets: ["WebUIClientRuntime"]
         ),
         .executable(
             name: "WebUIExample",
@@ -130,7 +109,7 @@ let package = Package(
         // standalone clone (a raspberry pi 5, ci, a fresh workstation) has no
         // sibling directories, so a local pin cannot resolve there. 22.2.0 is
         // the release that carries the `RAW_p256` product (secp256r1
-        // verification) `WebUIPasskey` links against.
+        // verification) `WebUIAuth` links against.
         .package(url: "https://github.com/tannerdsilva/rawdog.git", from: "22.2.0"),
         .package(url: "https://github.com/swiftlang/swift-syntax.git", "603.0.0"..<"604.0.0"),
         .package(url: "https://github.com/swift-server/swift-service-lifecycle.git", "2.6.0"..<"3.0.0"),
@@ -164,23 +143,13 @@ let package = Package(
             ]
         ),
         .target(
-            name: "WebUICore",
+            name: "WebUI",
             dependencies: [
                 // the wire leaf: the shared core, the markup DSL and the flat
-                // arena (`@_exported`, so a `WebUICore` consumer sees
+                // arena (`@_exported`, so a `WebUI` consumer sees
                 // `View`/`Div`/`ViewNode` unchanged), and the typed island
                 // contract (protocols + envelope) — never the wasi runtime.
                 "WebUIWire",
-                .product(name: "Logging", package: "swift-log"),
-            ],
-            plugins: [
-                "WebUIIconPlugin",
-            ]
-        ),
-        .target(
-            name: "WebUI",
-            dependencies: [
-                "WebUICore",
                 .product(name: "Logging", package: "swift-log"),
                 .product(name: "RAW", package: "rawdog"),
                 .product(name: "RAW_hex", package: "rawdog"),
@@ -189,6 +158,7 @@ let package = Package(
             ],
             plugins: [
                 "WebUIAssetPlugin",
+                "WebUIIconPlugin",
             ]
         ),
         // ── capability islands ───────────────────────────────────
@@ -202,7 +172,7 @@ let package = Package(
         // dependency set (and its build invalidation) is its capability set.
         // everything here must stay foundation-free: it builds for wasm32-wasi.
         .target(
-            name: "WebUIIslandRuntime",
+            name: "WebUIClientRuntime",
             dependencies: [
                 "WebUIWire",
             ],
@@ -248,7 +218,7 @@ let package = Package(
         .executableTarget(
             name: "WebUIValidateIsland",
             dependencies: [
-                "WebUIIslandRuntime",
+                "WebUIClientRuntime",
                 "WebUIIslandFixtures",
                 // `Main.swift` names `JSONValue` directly; the import was
                 // reaching the leaf transitively before the merge.
@@ -261,7 +231,7 @@ let package = Package(
         .executableTarget(
             name: "WebUIWidthProbeIsland",
             dependencies: [
-                "WebUIIslandRuntime",
+                "WebUIClientRuntime",
                 "WebUIIslandFixtures",
             ]
         ),
@@ -271,7 +241,7 @@ let package = Package(
         .executableTarget(
             name: "WebUICounterIsland",
             dependencies: [
-                "WebUIIslandRuntime",
+                "WebUIClientRuntime",
                 "WebUIIslandFixtures",
             ]
         ),
@@ -280,30 +250,15 @@ let package = Package(
         .executableTarget(
             name: "WebUIChartIsland",
             dependencies: [
-                "WebUIIslandRuntime",
+                "WebUIClientRuntime",
                 "WebUIChartSpec",
             ]
         ),
         .target(
-            name: "WebUISmokeShared",
-            dependencies: [
-                "WebUICore",
-            ]
-        ),
-        // the full showcase page, shared between the static generator
-        // (WebUIShowcase) and the always-on showcase server.
-        .target(
-            name: "WebUIShowcaseContent",
+            name: "WebUIDesignSystem",
             dependencies: [
                 "WebUI",
-                "WebUIDesignSystem",
-                "WebUIChart",
-            ]
-        ),
-        .target(
-            name: "WebUIDesignSystemCore",
-            dependencies: [
-                "WebUICore",
+                "WebUIDesignSystemMacros",
                 .product(name: "Logging", package: "swift-log"),
             ],
             plugins: [
@@ -311,18 +266,9 @@ let package = Package(
             ]
         ),
         .target(
-            name: "WebUIDesignSystem",
-            dependencies: [
-                "WebUIDesignSystemCore",
-                "WebUI",
-                "WebUIDesignSystemMacros",
-                .product(name: "Logging", package: "swift-log"),
-            ]
-        ),
-        .target(
             name: "WebUIChart",
             dependencies: [
-                "WebUICore",
+                "WebUI",
                 "WebUIChartSpec",
             ]
         ),
@@ -334,11 +280,6 @@ let package = Package(
                 // the typed request/response model and the cookie types it
                 // carries (`HTTPResponse.cookies`) live on the wire leaf.
                 "WebUIWire",
-                // design E's wire half: the server diffs a re-render by region
-                // hash and ships only the regions that moved. the edge is one
-                // way — WebUIState never imports the server — so the state
-                // layer stays testable without a socket.
-                "WebUIState",
                 .product(name: "Logging", package: "swift-log"),
                 .product(name: "ServiceLifecycle", package: "swift-service-lifecycle"),
                 .product(name: "NIOPosix", package: "swift-nio"),
@@ -347,6 +288,9 @@ let package = Package(
                 .product(name: "NIOWebSocket", package: "swift-nio"),
             ]
         ),
+        // passkeys: cbor -> cose -> authenticator data -> wire types -> stores
+        // and ceremonies -> the p-256 verifier -> views and the js bridge. the
+        // crypto is rawdog's; nothing here imports Foundation.
         .target(
             name: "WebUIAuth",
             dependencies: [
@@ -357,20 +301,6 @@ let package = Package(
                 .product(name: "RAW", package: "rawdog"),
                 .product(name: "RAW_sha256", package: "rawdog"),
                 .product(name: "RAW_argon2", package: "rawdog"),
-            ]
-        ),
-        // passkeys: cbor -> cose -> authenticator data -> wire types -> stores
-        // and ceremonies -> the p-256 verifier -> views and the js bridge. the
-        // crypto is rawdog's; nothing here imports Foundation.
-        .target(
-            name: "WebUIPasskey",
-            dependencies: [
-                // the views render through the framework's `View` protocol (P6).
-                "WebUI",
-                "WebUICore",
-                "WebUIWire",
-                .product(name: "RAW", package: "rawdog"),
-                .product(name: "RAW_sha256", package: "rawdog"),
                 .product(name: "RAW_p256", package: "rawdog"),
             ],
             // `Assets/` is consumed by `WebUIEmbedPlugin`, not compiled: excluding it keeps
@@ -381,15 +311,6 @@ let package = Package(
                 "WebUIEmbedPlugin",
             ]
         ),
-        // design B: the store, the render-diff patch and the stateful page. depends
-        // on the core only — it is consumed by the host and, from stage 2, by the
-        // server's diff wiring.
-        .target(
-            name: "WebUIState",
-            dependencies: [
-                "WebUICore",
-            ]
-        ),
         // design A: the composition point. the only target that imports both the
         // server and auth, which is what keeps `WebUIServer` free of auth.
         .target(
@@ -398,7 +319,6 @@ let package = Package(
                 "WebUI",
                 "WebUIServer",
                 "WebUIAuth",
-                "WebUIState",
                 // the lifecycle half: the host's services (the idle-session
                 // reaper, and the hosting service beside it) run inside a
                 // `ServiceGroup`, so this target links the framework directly
@@ -414,22 +334,22 @@ let package = Package(
         // ── Asset Build Library (host-side) ──────────────────────
         // the logic the framework's asset tool and a consumer's tool share, promoted out
         // of `WebUIAssetTool` so there is one implementation of gzip, emission and the
-        // manifest. host-only by construction: it may import Foundation and links WebUI
-        // (for `SHA256`) — the client never sees any of it.
+        // manifest. host-only by construction: it may import Foundation and links the
+        // wire leaf (for the minifier and the prose guard) — the client never sees any of it.
         .target(
             name: "WebUIBuild",
             dependencies: [
                 // sha-256 comes from rawdog directly, NOT through WebUI: WebUI's own asset
                 // plugin invokes `WebUIAssetTool`, which depends on this library, so a WebUI
-                // dependency here is a manifest cycle SwiftPM refuses. WebUICore — the other
-                // candidate — must stay rawdog-free, because the client build reaches
-                // `DesignToken` through it precisely to avoid rawdog. see `Hash.swift`.
+                // dependency here is a manifest cycle SwiftPM refuses. the minifier and the
+                // prose guard moved to the wire leaf, which WebUI itself depends on. see
+                // `Hash.swift`.
                 .product(name: "RAW", package: "rawdog"),
                 .product(name: "RAW_sha256", package: "rawdog"),
-                // the minifier and the prose guard live here (`ProseGuard` is package-level,
-                // which is exactly why this library — not a plugin — is where a consumer's
-                // tool meets them).
-                .target(name: "WebUICore"),
+                // the minifier and the prose guard live in the wire leaf (`ProseGuard` is
+                // package-level, which is exactly why this library — not a plugin — is where
+                // a consumer's tool meets them).
+                .target(name: "WebUIWire"),
             ]
         ),
 
@@ -437,10 +357,10 @@ let package = Package(
         .executableTarget(
             name: "WebUIAssetTool",
             dependencies: [
-                // the minifier and the layout rules live in WebUICore, so the
+                // the minifier and the layout rules live in the wire leaf, so the
                 // minified sheet is produced at BUILD time (and therefore
                 // compressible at build time — the runtime has no compressor).
-                .target(name: "WebUICore"),
+                .target(name: "WebUIWire"),
                 // the gzip/emit internals live in WebUIBuild; the tool is a CLI over them.
                 .target(name: "WebUIBuild"),
             ]
@@ -499,10 +419,7 @@ let package = Package(
                 "WebUI",
                 "WebUIDesignSystem",
                 "WebUIAuth",
-                "WebUIState",
                 "WebUIHost",
-                // the reference host: enrolment + passkey sign-in (P7).
-                "WebUIPasskey",
                 .product(name: "RAW", package: "rawdog"),
                 .product(name: "Logging", package: "swift-log"),
                 .product(name: "NIOPosix", package: "swift-nio"),
@@ -519,7 +436,7 @@ let package = Package(
                 "WebUI",
                 "WebUIDesignSystem",
                 "WebUIChart",
-                "WebUIShowcaseContent",
+                "WebUIBlocks",
                 .product(name: "Logging", package: "swift-log"),
                 .product(name: "NIOPosix", package: "swift-nio"),
                 .product(name: "NIOHTTP1", package: "swift-nio"),
@@ -534,7 +451,6 @@ let package = Package(
                 "WebUI",
                 "WebUIDesignSystem",
                 "WebUIChart",
-                "WebUISmokeShared",
                 "WebUIBlocks",
                 "WebUIServer",
                 // the resizable probe's shared logic (host + wasm sides).
@@ -562,7 +478,7 @@ let package = Package(
                 "WebUI",
                 "WebUIDesignSystem",
                 "WebUIChart",
-                "WebUIShowcaseContent",
+                "WebUIBlocks",
                 "WebUIServer",
                 .product(name: "Logging", package: "swift-log"),
                 .product(name: "ServiceLifecycle", package: "swift-service-lifecycle"),
@@ -579,8 +495,7 @@ let package = Package(
             dependencies: [
                 "WebUI",
                 "WebUIDesignSystem",
-                "WebUIShowcaseContent",
-                "WebUISmokeShared",
+                "WebUIBlocks",
             ]
         ),
 
@@ -746,8 +661,7 @@ let package = Package(
         .testTarget(
             name: "WebUIStateTests",
             dependencies: [
-                "WebUIState",
-                "WebUICore",
+                "WebUIServer",
             ]
         ),
         .testTarget(
@@ -756,9 +670,6 @@ let package = Package(
                 "WebUIHost",
                 "WebUIServer",
                 "WebUIAuth",
-                // the host's page layer is built from these, so a test that
-                // constructs a host names them.
-                "WebUIState",
             ]
         ),
         .testTarget(
@@ -769,13 +680,12 @@ let package = Package(
                 // the host build of the entry harness is a no-op, and the
                 // unified-island tests call `IslandEntry.run` on exactly that
                 // build to prove the call site needs no `#if os(WASI)`.
-                "WebUIIslandRuntime",
+                "WebUIClientRuntime",
                 "WebUIChartSpec",
                 "WebUIDesignSystem",
                 .product(name: "RAW", package: "rawdog"),
                 "WebUIChart",
                 "WebUIAuth",
-                "WebUIShowcaseContent",
                 "WebUIServer",
                 "WebUIBlocks",
                 // the typed http model's header collection is nio's own
@@ -816,6 +726,7 @@ let package = Package(
             name: "WebUIBuildTests",
             dependencies: [
                 "WebUIBuild",
+                "WebUIWire",
             ]
         ),
         .testTarget(
@@ -823,8 +734,8 @@ let package = Package(
             dependencies: [
                 "WebUIIslandFixtures",
                 // the fixtures' bodies are `ViewNode`s and the harness lives
-                // in the core, so the suite names both.
-                "WebUICore",
+                // in the merged framework module, so the suite names both.
+                "WebUI",
                 "WebUIWire",
             ]
         ),
@@ -840,11 +751,10 @@ let package = Package(
         .testTarget(
             name: "WebUIPasskeyTests",
             dependencies: [
-                "WebUIPasskey",
+                "WebUIAuth",
                 // the tests construct `Epoch`-stamped fixtures and base64url
                 // documents by hand, so they link the same leaves the target does.
                 "WebUI",
-                "WebUICore",
                 "WebUIWire",
                 .product(name: "RAW_sha256", package: "rawdog"),
             ],

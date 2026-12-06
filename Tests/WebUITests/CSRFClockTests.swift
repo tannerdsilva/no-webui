@@ -4,7 +4,6 @@ import RAW_hex
 import RAW_hmac
 import RAW_sha256
 import WebUI
-import WebUICore
 
 // one clock, one time representation, one entropy source, one failure policy.
 //

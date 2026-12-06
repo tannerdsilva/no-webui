@@ -98,7 +98,7 @@ struct StyledElementMacroExpansionTests {
                     self.content = .empty
                 }
 
-                public static var tag: WebUICore.Tag? {
+                public static var tag: WebUI.Tag? {
                     .div
                 }
 
@@ -195,7 +195,7 @@ struct StyledElementMacroExpansionTests {
                     self.content = .empty
                 }
 
-                static var tag: WebUICore.Tag? {
+                static var tag: WebUI.Tag? {
                     .div
                 }
 
@@ -274,7 +274,7 @@ struct StyledElementMacroExpansionTests {
                     self.content = .empty
                 }
 
-                static var tag: WebUICore.Tag? {
+                static var tag: WebUI.Tag? {
                     .div
                 }
 
@@ -334,7 +334,7 @@ struct StyledElementMacroExpansionTests {
                     self.content = .empty
                 }
 
-                static var tag: WebUICore.Tag? {
+                static var tag: WebUI.Tag? {
                     nil
                 }
 
@@ -403,7 +403,7 @@ struct StyledElementMacroExpansionTests {
                     self.content = .empty
                 }
 
-                static var tag: WebUICore.Tag? {
+                static var tag: WebUI.Tag? {
                     .div
                 }
 

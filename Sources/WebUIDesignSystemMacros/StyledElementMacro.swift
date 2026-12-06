@@ -208,9 +208,9 @@ public struct StyledElementMacro: MemberMacro, ExtensionMacro {
             // qualified on purpose: `Tag` is written into the *host's* file
             // scope, where another module's `Tag` (Testing vends one) can
             // shadow it. the host already has WebUI in scope to declare its
-            // content, and WebUI re-exports WebUICore.
+            // content, and WebUI re-exports the wire leaf.
             DeclSyntax("""
-            \(raw: access)static var tag: WebUICore.Tag? { \(raw: spec.tag) }
+            \(raw: access)static var tag: WebUI.Tag? { \(raw: spec.tag) }
             """),
 
             DeclSyntax("""
@@ -404,9 +404,9 @@ public struct StyledElementMacro: MemberMacro, ExtensionMacro {
 
     /// the nine void elements, by their token spelling.
     ///
-    /// `WebUICore.Tag.voidNames` is the source of truth, but this target cannot
+    /// `WebUI.Tag.voidNames` is the source of truth, but this target cannot
     /// see it: the macro is swift-syntax only and the tag vocabulary lives in
-    /// WebUICore. the set is repeated here, so it must move with that one — the
+    /// WebUI. the set is repeated here, so it must move with that one — the
     /// runtime `Tag.isVoid` stays the authority at render time.
     private static let voidNames: Set<String> = [
         "area", "br", "col", "hr", "img", "input", "source", "track", "wbr",

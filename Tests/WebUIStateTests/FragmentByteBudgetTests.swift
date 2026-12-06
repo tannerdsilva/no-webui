@@ -1,7 +1,7 @@
 import Foundation
 import Testing
-import WebUICore
-import WebUIState
+import WebUI
+import WebUIServer
 
 // the byte win, measured — not asserted as a shape.
 //

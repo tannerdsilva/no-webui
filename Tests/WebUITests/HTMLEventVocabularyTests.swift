@@ -2,7 +2,6 @@ import Foundation
 import Synchronization
 import Testing
 import WebUI
-import WebUICore
 
 // `HTMLEvent` is the framework's one event vocabulary — the modifiers' declared
 // type and the inbound frame's type. it is open by construction (`.custom`), so

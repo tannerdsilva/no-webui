@@ -1,9 +1,9 @@
 import Testing
-import WebUICore
+import WebUI
 
 // `Testing` vends its own `Tag` (the `.tags(...)` trait), so the element
 // vocabulary is named once here instead of qualified at every call site.
-private typealias Tag = WebUICore.Tag
+private typealias Tag = WebUI.Tag
 
 // the element vocabulary's contract.
 //

@@ -1,4 +1,3 @@
-import WebUIDesignSystemCore
 
 // MARK: - @Theme macro
 

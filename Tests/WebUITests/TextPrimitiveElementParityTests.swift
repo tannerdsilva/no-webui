@@ -1,5 +1,5 @@
 import Testing
-import WebUICore
+import WebUI
 
 // byte parity for the text primitives: `Heading`, `Paragraph`, `Label` and
 // `Link` frame through the element layer without moving a byte. every case

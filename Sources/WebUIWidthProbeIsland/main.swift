@@ -1,5 +1,5 @@
 import WebUIIslandFixtures
-import WebUIIslandRuntime
+import WebUIClientRuntime
 
 // the width-probe capability island: the reference product for the resizable
 // contract. three lines — the shared `IslandEntry` harness owns the wasi

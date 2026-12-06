@@ -1,4 +1,4 @@
-import WebUICore
+import WebUI
 
 /// the smallest `Dismissible`: `View` plus the protocol's own four members — no
 /// extra requirements.

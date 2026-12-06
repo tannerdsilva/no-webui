@@ -23,11 +23,11 @@ import Foundation
 // and an undeclared build dependency would break a fresh clone.
 
 enum FrozenSurface {
-	// the pinned modules: every shipping product's public surface, plus the
-	// modules their `@_exported` cores re-export (WebUI → WebUICore →
-	// WebUIWire, WebUIDesignSystem → WebUIDesignSystemCore), the leaf a
+	// the pinned modules: every shipping product's public surface, the leaf a
 	// consumer names directly (`WebUIWire`) and the island capability target
-	// whose payload type other islands copy.
+	// whose payload type other islands copy. the former split libraries are
+	// merged into their product modules (`WebUI`, `WebUIDesignSystem`,
+	// `WebUIAuth`, `WebUIServer`), so their surfaces are pinned there.
 	static let modules: [String] = [
 		// the wire leaf: the foundation-free shared core (`JSONValue`,
 		// `htmlEscape`, the attribute model, the http model), the markup DSL
@@ -36,7 +36,7 @@ enum FrozenSurface {
 		// `IslandReader`, `@IslandPayload`) are one target now — the rawdog
 		// payload bridge included — so their surfaces are pinned as one module.
 		// an island author names exactly this module.
-		"WebUIWire", "WebUICore",
+		"WebUIWire",
 		// the island capability target behind `#island-chart`. NOT a `.library`
 		// product — the manifest declares it as a target only. its
 		// `@IslandPayload` type is the reference payload an island author copies,
@@ -44,23 +44,18 @@ enum FrozenSurface {
 		// consumer that shape will ever have.
 		"WebUIChartSpec",
 		"WebUI",
-		"WebUIDesignSystemCore", "WebUIDesignSystem",
+		"WebUIDesignSystem",
 		"WebUIAuth", "WebUIChart", "WebUIServer",
-		// stage 1's two new products. without these a whole shipping product's
-		// public surface is invisible to the pin — agent B found it: its 15
-		// WebUICore symbols drifted while 64 WebUIState declarations went unpinned.
-		"WebUIState", "WebUIHost",
+		// the host product. without this a whole shipping product's public
+		// surface is invisible to the pin.
+		"WebUIHost",
 		// the host-side build library (gzip, generated-source emission, the asset
 		// manifest) and the standalone page scaffolds. both are `.library`
 		// products a consumer can depend on, so both are pinned.
 		"WebUIBuild", "WebUIBlocks",
-		// the passkey product: cbor/cose parsing, the two webauthn ceremonies,
-		// the p-256 verifier seam and the views + bridge. a whole shipping
-		// product, so it is pinned like the rest.
-		"WebUIPasskey",
 	]
 
-	// `WebUIIslandRuntime` is a `.library` product but is deliberately absent
+	// `WebUIClientRuntime` is a `.library` product but is deliberately absent
 	// from the list above: its whole body sits behind `#if os(WASI)`, so a host
 	// build of it extracts zero symbols. recording "not pinned, by decision"
 	// here keeps the omission from reading as an oversight.

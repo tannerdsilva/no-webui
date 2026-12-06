@@ -1,5 +1,5 @@
 import Foundation
-import WebUICore
+import WebUIWire
 
 // MARK: - the emitter
 
@@ -199,7 +199,7 @@ public enum WebUIAssetBuilder {
 	static func assemble(header: [String], blocks: [[String]]) -> String {
 		var lines = header
 		lines.append("")
-		lines.append("import WebUICore")
+		lines.append("import WebUI")
 		for block in blocks {
 			lines.append("")
 			lines.append(contentsOf: block)

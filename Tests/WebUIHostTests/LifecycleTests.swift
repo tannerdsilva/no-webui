@@ -1,9 +1,9 @@
 import Logging
 import Synchronization
 import Testing
-import WebUICore
+import WebUI
 import WebUIHost
-import WebUIState
+import WebUIServer
 
 // MARK: - C1 gate: the idle-session reaper
 //

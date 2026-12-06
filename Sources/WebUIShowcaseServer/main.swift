@@ -4,7 +4,7 @@ import ServiceLifecycle
 import WebUI
 import WebUIDesignSystem
 import WebUIServer
-import WebUIShowcaseContent
+import WebUIBlocks
 
 // MARK: - Live showcase generation (re-rendered per request, never a frozen file)
 

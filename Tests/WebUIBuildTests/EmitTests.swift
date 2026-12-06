@@ -40,7 +40,7 @@ struct EmitTests {
 		#expect(receipt.stamp == Self.expectedStamp)
 
 		let source = try String(contentsOf: out, encoding: .utf8)
-		#expect(source.contains("import WebUICore"))
+		#expect(source.contains("import WebUI"))
 		#expect(source.contains("public enum ProbeAsset: WebUIShippedAsset"))
 		#expect(source.contains("contentType = \"text/css; charset=utf-8\""))
 		#expect(source.contains("stamp = \"\(Self.expectedStamp)\""))

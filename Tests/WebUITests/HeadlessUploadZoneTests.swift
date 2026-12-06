@@ -1,6 +1,6 @@
 import Synchronization
 import Testing
-import WebUICore
+import WebUI
 
 // `UploadZone` is the headless upload surface: the caller's content and the
 // hidden file input the engine's picker looks up (`el.querySelector('input[type=file]')`),

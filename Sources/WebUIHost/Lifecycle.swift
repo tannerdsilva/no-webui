@@ -1,7 +1,7 @@
 import Logging
 import ServiceLifecycle
-import WebUICore
-import WebUIState
+import WebUI
+import WebUIServer
 
 // MARK: - the clock
 //

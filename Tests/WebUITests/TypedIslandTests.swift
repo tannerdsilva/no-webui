@@ -1,6 +1,5 @@
 import Testing
 import WebUI
-import WebUICore
 import WebUIWire
 import WebUIChartSpec
 

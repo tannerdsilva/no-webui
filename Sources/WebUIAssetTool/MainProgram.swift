@@ -1,6 +1,6 @@
 import Foundation
 import WebUIBuild
-import WebUICore
+import WebUIWire
 
 @main
 enum WebUIAssetTool {
@@ -405,7 +405,7 @@ enum WebUIAssetTool {
 
         let assets = """
         import Foundation
-        import WebUICore
+        import WebUIWire
         public enum WebUIAssets {
             public static let css: String = \"\"\"
         \(indentedCSS)

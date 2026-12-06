@@ -1,6 +1,6 @@
 import Testing
-import WebUICore
-import WebUIState
+import WebUI
+import WebUIServer
 
 // stage 0's fragment seam: the loop answers a patch with the per-control bytes
 // that moved, and keeps the previous render's region hashes — never its html.

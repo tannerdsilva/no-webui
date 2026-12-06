@@ -3,7 +3,6 @@ import RAW
 import RAW_hex
 import RAW_hmac
 import RAW_sha256
-import WebUICore
 
 // MARK: - CSRF Protection
 public enum CSRFError: Swift.Error, Equatable, Sendable {

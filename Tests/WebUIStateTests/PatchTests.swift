@@ -1,6 +1,6 @@
 import Testing
-import WebUICore
-import WebUIState
+import WebUI
+import WebUIServer
 
 // design E's differ (plan §9.5 E4, §13 D1, §14 N25).
 //

@@ -1,8 +1,7 @@
 import Foundation
 import Testing
 import WebUI
-import WebUICore
-import WebUIIslandRuntime
+import WebUIClientRuntime
 import WebUIWire
 import WebUIChartSpec
 

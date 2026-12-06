@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-import WebUICore
+import WebUI
 import WebUIBuild
 import WebUIServer
 import RAW_sha256

@@ -1,7 +1,6 @@
 import Foundation
 import Testing
 import WebUI
-import WebUICore
 import WebUIDesignSystem
 
 // MARK: - the resizable-island contract (rev 3, one protocol)

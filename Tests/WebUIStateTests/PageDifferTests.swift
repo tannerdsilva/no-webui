@@ -1,6 +1,6 @@
 import Testing
-import WebUICore
-import WebUIState
+import WebUI
+import WebUIServer
 
 // `PageDiffer` is the consumer-facing door: one value owns the baseline, the
 // exclusions, the transition flag and the root-replace fallback, so a consumer

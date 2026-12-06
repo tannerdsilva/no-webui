@@ -1,5 +1,5 @@
 import Testing
-import WebUICore
+import WebUI
 
 // byte parity for the simplest primitives: `Div` and `Span` frame through the
 // element layer without moving a byte. every case here passed against the

@@ -1,5 +1,5 @@
 import Testing
-import WebUICore
+import WebUI
 
 // `Popover` and `Menu` are the two headless overlay roots: the element that
 // carries the engine's open/dismiss contract and nothing else. zero css

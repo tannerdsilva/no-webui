@@ -8,7 +8,7 @@ import WebUIWire
 /// client-supplied filename, the part's content type, and the exact bytes.
 ///
 /// named for what it is — a *part* of the request body — rather than an
-/// uploaded file: `WebUICore.UploadedFile` is the upload **receipt** an
+/// uploaded file: `WebUI.UploadedFile` is the upload **receipt** an
 /// `UploadZone` reports back, and the two shared one name until 5.0, which
 /// made the bare name ambiguous in any file importing both modules.
 public struct MultipartPart: Sendable {

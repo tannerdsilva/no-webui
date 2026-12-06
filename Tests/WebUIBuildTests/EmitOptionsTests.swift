@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-import WebUICore
+import WebUIWire
 import WebUIBuild
 
 // MARK: - emit options

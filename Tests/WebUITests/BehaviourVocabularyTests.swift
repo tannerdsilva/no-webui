@@ -1,6 +1,6 @@
 import Testing
 import Foundation
-import WebUICore
+import WebUI
 
 // the engine's markup contract, pinned.
 //

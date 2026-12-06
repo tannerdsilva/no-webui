@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-import WebUICore
+import WebUIWire
 import WebUIBuild
 
 // MARK: - the manifest
@@ -77,7 +77,7 @@ struct ManifestTests {
 		#expect(receipts[2].gzipBytes == nil, "a directory bag is not one compressed payload")
 
 		let source = try String(contentsOf: out, encoding: .utf8)
-		#expect(source.contains("import WebUICore"))
+		#expect(source.contains("import WebUI"))
 		#expect(source.contains("public enum ProbeCSS: WebUIShippedAsset"))
 		#expect(source.contains("public enum ProbeInline: WebUIShippedAsset"))
 		#expect(source.contains("public enum ProbeFonts {"))

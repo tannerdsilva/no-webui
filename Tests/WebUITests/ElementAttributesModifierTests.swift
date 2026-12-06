@@ -1,5 +1,5 @@
 import Testing
-import WebUICore
+import WebUI
 
 // `.attributes(_:)` settles a whole typed bag onto the view's root element in
 // one `adding` pass: one chunk rewrite, no wrapper around an element subject,

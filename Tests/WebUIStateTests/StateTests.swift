@@ -6,5 +6,5 @@
 // count is unchanged until real tests land.
 
 import Testing
-@testable import WebUIState
-@testable import WebUICore
+@testable import WebUIServer
+@testable import WebUI

@@ -1,7 +1,7 @@
 import Foundation
 import Testing
 import WebUI
-import WebUIShowcaseContent
+import WebUIBlocks
 
 // a render snapshot with the per-render varying values normalized away.
 //

@@ -1,9 +1,8 @@
 import Foundation
 import Testing
 import WebUI
-import WebUICore
 import WebUIWire
-import WebUIIslandRuntime
+import WebUIClientRuntime
 import WebUIChartSpec
 
 // the unified island surface (5.0, F9): one protocol returning a `ViewNode`,

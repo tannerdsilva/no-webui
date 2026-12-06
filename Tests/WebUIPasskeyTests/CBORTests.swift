@@ -1,5 +1,5 @@
 import Testing
-@testable import WebUIPasskey
+@testable import WebUIAuth
 
 @Suite struct CBORTests {
 

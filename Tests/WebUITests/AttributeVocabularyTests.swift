@@ -1,5 +1,5 @@
 import Testing
-import WebUICore
+import WebUI
 
 // the attribute vocabulary's contract.
 //

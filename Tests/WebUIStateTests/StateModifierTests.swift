@@ -1,6 +1,6 @@
 import Testing
-import WebUICore
-import WebUIState
+import WebUI
+import WebUIServer
 
 // b5's gate (plan §6.6, read with §10.4's freeze): the store-aware modifier is
 // proved on ten controls here, not in `Sources/WebUIAuthExample` — the example is

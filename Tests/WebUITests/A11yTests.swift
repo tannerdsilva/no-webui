@@ -2,7 +2,6 @@ import Testing
 import WebUI
 import WebUIBlocks
 import WebUIDesignSystem
-import WebUIShowcaseContent
 
 // w4.4: accessibility is checkable. the six starter rules are proven on
 // synthetic markup (positive and negative controls), the typed aria surface

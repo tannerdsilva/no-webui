@@ -5,7 +5,7 @@ import NIOHTTP1
 import NIOPosix
 import WebUI
 import WebUIDesignSystem
-import WebUIShowcaseContent
+import WebUIBlocks
 
 let logger = Logger(label: "webui.showcase")
 

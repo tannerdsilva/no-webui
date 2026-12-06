@@ -1,5 +1,5 @@
 import Testing
-import WebUICore
+import WebUI
 
 // the flat behavior modifiers are a second spelling, not a second behavior:
 // each one settles the same typed attribute the explicit

@@ -1,5 +1,5 @@
 import Testing
-import WebUICore
+import WebUI
 
 // the void path: no closing tag, no children, the same typed attribute bag.
 

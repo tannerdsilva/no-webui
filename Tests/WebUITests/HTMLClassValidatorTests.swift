@@ -3,7 +3,7 @@ import Synchronization
 import Testing
 import WebUI
 import WebUIDesignSystem
-import WebUIShowcaseContent
+import WebUIBlocks
 
 // MARK: - HTMLClassValidator
 

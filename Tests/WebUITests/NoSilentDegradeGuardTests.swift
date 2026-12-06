@@ -37,7 +37,7 @@ struct NoSilentDegradeGuardTests {
 	}
 
 	private static let admission = "Sources/WebUIServer/Admission.swift"
-	private static let events = "Sources/WebUICore/EventHandling.swift"
+	private static let events = "Sources/WebUI/EventHandling.swift"
 	private static let crypto = "Sources/WebUI/Crypto.swift"
 	private static let gate = "Sources/WebUI/ConnectionGate.swift"
 

@@ -1,7 +1,6 @@
 import Foundation
 import Testing
 import WebUI
-import WebUICore
 import WebUIServer
 
 // MARK: - the shipped-asset protocol

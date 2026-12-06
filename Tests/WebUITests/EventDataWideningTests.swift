@@ -1,7 +1,6 @@
 import Testing
 import Synchronization
 import WebUI
-import WebUICore
 
 // p3-t1: `EventData.data` widened from `[String: String]` to
 // `[String: JSONValue]` — the wire bytes are unchanged; typed values (numbers,

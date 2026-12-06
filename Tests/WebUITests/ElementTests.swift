@@ -1,5 +1,5 @@
 import Testing
-import WebUICore
+import WebUI
 
 // the element layer's contract: the convenience door keeps the pre-4.0 bytes,
 // the bag door emits in the caller's order, and modifier contributions append

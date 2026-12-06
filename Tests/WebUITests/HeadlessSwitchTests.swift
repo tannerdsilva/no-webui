@@ -1,6 +1,6 @@
 import Synchronization
 import Testing
-import WebUICore
+import WebUI
 
 // `Switch` is the headless switch: a `<label>` wrapping a checkbox, then a
 // track span wrapping a knob span, and nothing else. zero css opinion — the

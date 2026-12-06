@@ -1,5 +1,5 @@
 import Testing
-import WebUICore
+import WebUI
 
 // the form primitives' contract: each one renders through the element layer
 // (`Element` / `VoidElement`) and the bytes do not move. the expectations

@@ -12,7 +12,7 @@ import WebUIDesignSystem
 // on regression, not a reader's eye.
 
 // `Testing` vends its own `Tag` (the `.tags(...)` trait), so `@StyledElement`
-// qualifies the type it emits (`WebUICore.Tag?`) rather than relying on the
+// qualifies the type it emits (`WebUI.Tag?`) rather than relying on the
 // host's file scope; no alias is needed here.
 
 // a part is a `String` with a default; `sub` is a `String?` — both omission

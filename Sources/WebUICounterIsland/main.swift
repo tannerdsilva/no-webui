@@ -1,5 +1,5 @@
 import WebUIIslandFixtures
-import WebUIIslandRuntime
+import WebUIClientRuntime
 
 // the interactive counter product: the first artifact whose entry is the
 // one-line `IslandEntry.run`. the shared harness installs both exports (the

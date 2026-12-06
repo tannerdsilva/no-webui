@@ -1,6 +1,6 @@
 import Testing
-import WebUICore
-import WebUIState
+import WebUI
+import WebUIServer
 
 // stage 0's reaper seam: the public `reapIdle()` is the clock's door, so it
 // drops idle stores without being over the cap and reports what it dropped.

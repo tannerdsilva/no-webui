@@ -1,5 +1,5 @@
 import Testing
-@testable import WebUIPasskey
+@testable import WebUIAuth
 
 /// base64url of the bytes `0...31`.
 private let challengeBase64URL = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8"

@@ -1,5 +1,5 @@
 import Testing
-@testable import WebUIPasskey
+@testable import WebUIAuth
 
 private let authRpIdHash: [UInt8] = (0..<32).map { UInt8($0) }
 private let authAAGUID: [UInt8] = [UInt8](repeating: 0x11, count: 16)

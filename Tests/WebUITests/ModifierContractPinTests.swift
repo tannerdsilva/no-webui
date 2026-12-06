@@ -50,7 +50,7 @@ struct ModifierContractPinTests {
 		// a second declaration is a conformer that kept the 1.x requirement. the
 		// derived door is the only legitimate one: it runs `decorate`, so both
 		// doors are one behaviour.
-		#expect(declarations == ["Sources/WebUICore/ConcreteModifiers.swift"])
+		#expect(declarations == ["Sources/WebUI/ConcreteModifiers.swift"])
 	}
 
 	@Test("the ViewModifier protocol requires decorate and nothing else")
@@ -87,7 +87,7 @@ struct ModifierContractPinTests {
 		let roundTrips = try Self.sources()
 			.filter { $0.text.contains("content.render(into: &rendered)") }
 			.map(\.path)
-		#expect(roundTrips == ["Sources/WebUICore/Icon.swift"])
+		#expect(roundTrips == ["Sources/WebUI/Icon.swift"])
 	}
 
 	/// the text between `protocol <name>` and its closing brace, brace-counted so

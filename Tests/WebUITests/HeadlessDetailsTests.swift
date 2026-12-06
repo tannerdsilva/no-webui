@@ -1,5 +1,5 @@
 import Testing
-import WebUICore
+import WebUI
 
 // `Details` is the headless native disclosure. zero css opinion: the caller
 // supplies the root attribute bag and the `<summary>`'s bag, and asks for the

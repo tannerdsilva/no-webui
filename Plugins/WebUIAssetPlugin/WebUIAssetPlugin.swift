@@ -49,7 +49,7 @@ struct WebUIAssetPlugin: BuildToolPlugin {
         // vocabulary (`DesignTokens+Generated.swift`); the server-bound WebUI
         // target embeds the assets (`Assets+Generated.swift`). the split (p5-t7)
         // keeps `DesignToken` reachable from the client build without rawdog.
-        if target.name == "WebUIDesignSystemCore" {
+        if target.name == "WebUIDesignSystem" {
             guard cssExists else {
                 throw AssetError("designer/assets/design-system.css not found — required to generate the DesignToken vocabulary")
             }

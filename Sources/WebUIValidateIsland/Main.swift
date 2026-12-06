@@ -1,5 +1,5 @@
 import WebUIIslandFixtures
-import WebUIIslandRuntime
+import WebUIClientRuntime
 import WebUIWire
 
 // the validate product. unlike the other three it cannot take the one-line

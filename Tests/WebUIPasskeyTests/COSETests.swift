@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import WebUIPasskey
+@testable import WebUIAuth
 
 private let coseX: [UInt8] = (0..<32).map { UInt8($0) }
 private let coseY: [UInt8] = [UInt8](repeating: 0x42, count: 32)

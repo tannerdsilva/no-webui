@@ -1,5 +1,5 @@
 import Testing
-import WebUICore
+import WebUI
 
 // `ElementAttribute` admits behaviors and attribute-representable values, not
 // just the closed primitive vocabulary: a behavior's attribute is typed data

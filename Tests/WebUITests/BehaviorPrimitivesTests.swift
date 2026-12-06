@@ -1,6 +1,6 @@
 import Testing
 import Foundation
-import WebUICore
+import WebUI
 
 // the 27 register rows, pinned one test each.
 //

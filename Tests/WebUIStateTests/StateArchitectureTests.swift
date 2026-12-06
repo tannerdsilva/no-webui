@@ -1,7 +1,7 @@
 import Synchronization
 import Testing
-import WebUICore
-import WebUIState
+import WebUI
+import WebUIServer
 
 // design B's gates (plan §6.6), one suite per slice so a failure names the slice.
 //

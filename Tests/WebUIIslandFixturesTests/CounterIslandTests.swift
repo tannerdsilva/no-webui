@@ -1,5 +1,5 @@
 import Testing
-import WebUICore
+import WebUI
 import WebUIIslandFixtures
 import WebUIWire
 

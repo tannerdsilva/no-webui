@@ -18,7 +18,7 @@
 // value — for a handler that wants more than the label.
 
 @_exported import WebUIChartSpec
-import WebUICore
+import WebUI
 
 // MARK: - handlers
 

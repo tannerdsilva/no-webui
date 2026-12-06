@@ -1,7 +1,6 @@
 import Foundation
 import Testing
 import WebUI
-import WebUICore
 
 // p5-t5: the url policy is single-sourced in swift (`sanitizeURL`); the js
 // copy is a mechanical pre-pass. the SHARED fixture (designer/url-payloads.json)

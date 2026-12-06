@@ -3,7 +3,7 @@ import Logging
 import ServiceLifecycle
 import WebUI
 import WebUIServer
-import WebUISmokeShared
+import WebUIBlocks
 
 // MARK: - the smoke host
 //

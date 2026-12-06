@@ -1,6 +1,6 @@
 import WebUI
 import WebUIDesignSystem
-import WebUIPasskey
+import WebUIAuth
 
 // MARK: - the passkey blocks
 //

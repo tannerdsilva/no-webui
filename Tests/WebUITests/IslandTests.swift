@@ -1,7 +1,6 @@
 import Foundation
 import Testing
 import WebUI
-import WebUICore
 import WebUIDesignSystem
 
 // MARK: - W3.6 capability islands: the typed declaration surface

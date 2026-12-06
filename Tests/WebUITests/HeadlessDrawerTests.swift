@@ -1,5 +1,5 @@
 import Testing
-import WebUICore
+import WebUI
 
 // `DrawerToggleButton` and `DrawerScrim` are the two controls every drawer
 // needs and nothing else. zero css opinion — the caller names a class (or

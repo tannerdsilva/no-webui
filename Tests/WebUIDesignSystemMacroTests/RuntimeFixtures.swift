@@ -1,7 +1,6 @@
 import Testing
 import WebUI
 import WebUIDesignSystem
-import WebUICore
 
 // MARK: - compiled fixtures
 //

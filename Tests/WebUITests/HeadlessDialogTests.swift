@@ -1,5 +1,5 @@
 import Testing
-import WebUICore
+import WebUI
 
 // `Dialog` is the headless modal shell: an overlay element that carries only
 // the id, and a card that carries every aria attribute and the focus marker.

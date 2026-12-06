@@ -1,7 +1,6 @@
 import Synchronization
 import Testing
 import WebUI
-import WebUICore
 import WebUIServer
 
 // stage 0's hosting seams: the two protocols a host is written against, and the

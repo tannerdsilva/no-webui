@@ -1,5 +1,5 @@
 import WebUIChartSpec
-import WebUIIslandRuntime
+import WebUIClientRuntime
 
 // arc b's product: a chart spec arrives as a versioned binary frame inside the
 // mount envelope, decodes without a json parse, and renders at the

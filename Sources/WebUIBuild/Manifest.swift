@@ -1,5 +1,5 @@
 import Foundation
-import WebUICore
+import WebUIWire
 
 // MARK: - the manifest
 

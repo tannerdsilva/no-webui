@@ -4,7 +4,7 @@ import FoundationNetworking
 #endif
 import Testing
 import WebUI
-import WebUIState
+import WebUIServer
 
 // MARK: - HostLab
 //
