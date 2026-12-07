@@ -43,6 +43,10 @@ enum FrozenSurface {
 		// this section is the sink side — the contexts, the camera, and the two
 		// resource ceilings.
 		"WebUICanvas",
+		// the sync leaf (D10): the crdt engine and the collaborative undo
+		// manager, a shipping `.library` product, so its public surface is
+		// pinned like every other product's.
+		"WebUISync",
 		// the island capability target behind `#island-chart`. NOT a `.library`
 		// product — the manifest declares it as a target only. its
 		// `@IslandPayload` type is the reference payload an island author copies,

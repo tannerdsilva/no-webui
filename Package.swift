@@ -79,6 +79,14 @@ let package = Package(
             name: "WebUICanvaWorkspace",
             targets: ["WebUICanvaWorkspace"]
         ),
+        // the sync leaf (D10): the pure-swift crdt engine and the collaborative
+        // undo manager. foundation-free and embedded-swift-clean, so the server
+        // and the browser wasm run the same convergence code. depends on the
+        // wire leaf only (the `HLC` stamp is wire vocabulary).
+        .library(
+            name: "WebUISync",
+            targets: ["WebUISync"]
+        ),
         .library(
             name: "WebUIClientRuntime",
             targets: ["WebUIClientRuntime"]
@@ -186,6 +194,17 @@ let package = Package(
             name: "WebUICanvaWorkspace",
             dependencies: [
                 "WebUICanvas",
+                "WebUIWire",
+            ]
+        ),
+        // the sync engine (D10). value types only: the ordering key, the lww
+        // map, the fugue sequence, the cycle-free tree, the state vector and
+        // the bounded edit history. no foundation, no logging, no async and no
+        // i/o — it must compile for the embedded wasm sdk, because the browser
+        // runs this same code against the server's ops.
+        .target(
+            name: "WebUISync",
+            dependencies: [
                 "WebUIWire",
             ]
         ),
@@ -734,6 +753,9 @@ let package = Package(
                 "WebUICanvas",
                 "WebUICanvaWorkspace",
                 "WebUIWire",
+                // D10's convergence gate: the fuzz suite drives WebUISync's
+                // CRDTs and its edit history.
+                "WebUISync",
             ]
         ),
     ]
