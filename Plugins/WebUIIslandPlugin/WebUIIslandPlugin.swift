@@ -1103,6 +1103,12 @@ struct WebUIIslandPlugin: CommandPlugin {
 		// workspace) may depend on it without the graph rule reading that edge
 		// as one capability module linking another.
 		"WebUICanvas",
+		// the sync leaf (D10): the crdts (hlc, fugue, lww, fractional key,
+		// state vector, edit history) every collaborative surface is built on.
+		// foundation-free, no host door, no async — the same argument as the
+		// canvas leaf: the document capability module (D15) may depend on it
+		// without the edge reading as capability-to-capability.
+		"WebUISync",
 		// `@IslandPayload`'s implementation target: a compile-time plugin, not a
 		// capability. it contributes no symbol to any artifact, and without this
 		// entry the graph rule below reads `WebUIWire` as depending on a

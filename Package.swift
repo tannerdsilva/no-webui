@@ -213,15 +213,18 @@ let package = Package(
                 "WebUIWire",
             ]
         ),
-        // the phase-4 grid engine (D14). pure value types: the sparse store,
-        // the lexer/parser/evaluator, the dirty dag, the frame resolver, the
-        // display-list renderer and the clipboard codec. foundation-free,
-        // no async and no i/o, so the embedded wasm sdk builds it — and the
-        // same code runs on the server, in the worker and in the tests.
+        // the phase-4 grid engine (D14) and the phase-5 document model (D15).
+        // pure value types: the sparse store, the lexer/parser/evaluator, the
+        // dirty dag, the frame resolver, the display-list renderer, the
+        // clipboard codec, and the document schema/steps/paste normalizer.
+        // foundation-free, no async and no i/o, so the embedded wasm sdk builds
+        // it — and the same code runs on the server, in the worker and in the
+        // tests. the document side is backed by the sync leaf's crdts.
         .target(
             name: "WebUIWorkspaces",
             dependencies: [
                 "WebUICanvas",
+                "WebUISync",
                 "WebUIWire",
             ]
         ),
