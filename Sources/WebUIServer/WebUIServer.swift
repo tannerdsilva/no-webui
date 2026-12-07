@@ -20,6 +20,7 @@ private enum CachedAssets {
 	static let gfx = ByteBuffer(string: WebUIAssets.gfx)
 	static let shell = ByteBuffer(string: WebUIAssets.shell)
 	static let sync = ByteBuffer(string: WebUIAssets.sync)
+	static let editor = ByteBuffer(string: WebUIAssets.editor)
 	static let syncOPFS = ByteBuffer(string: WebUIAssets.syncOPFS)
 	static let worker = ByteBuffer(string: WebUIAssets.worker)
 	/// the build-time pre-compressed variants, served when the client accepts gzip.
@@ -31,6 +32,7 @@ private enum CachedAssets {
 	static let gfxGzip = WebUIAssets.gfxGzip.map { ByteBuffer(bytes: $0) }
 	static let shellGzip = WebUIAssets.shellGzip.map { ByteBuffer(bytes: $0) }
 	static let syncGzip = WebUIAssets.syncGzip.map { ByteBuffer(bytes: $0) }
+	static let editorGzip = WebUIAssets.editorGzip.map { ByteBuffer(bytes: $0) }
 	static let syncOPFSGzip = WebUIAssets.syncOPFSGzip.map { ByteBuffer(bytes: $0) }
 	static let workerGzip = WebUIAssets.workerGzip.map { ByteBuffer(bytes: $0) }
 }
@@ -2244,6 +2246,7 @@ final class Runner: Sendable {
 			("/ui/webui-abi-gfx.js", SHA256Digest.hex(Array(WebUIAssets.gfx.utf8))),
 			("/ui/webui-abi-sync.js", SHA256Digest.hex(Array(WebUIAssets.sync.utf8))),
 			("/ui/webui-abi-sync-opfs.js", SHA256Digest.hex(Array(WebUIAssets.syncOPFS.utf8))),
+			("/ui/webui-abi-editor.js", SHA256Digest.hex(Array(WebUIAssets.editor.utf8))),
 			("/ui/webui-worker.js", SHA256Digest.hex(Array(WebUIAssets.worker.utf8))),
 			("/__assets/css", SHA256Digest.hex(Array(DesignSystemAssets.minifiedCss.utf8))),
 		]
@@ -2495,6 +2498,18 @@ final class Runner: Sendable {
 						channel: channel.channel,
 						bytes: CachedAssets.sync,
 						gzip: CachedAssets.syncGzip,
+						acceptEncoding: acceptEncoding,
+						contentType: "text/javascript; charset=utf-8",
+						cacheControl: "public, max-age=\(config.assetCacheSeconds)"
+					)
+				} else if path == "/ui/webui-abi-editor.js" {
+					// the editor shim (D16): lazy-loaded by the engine for a page
+					// with a `[data-webui-editor]` surface — the textarea proxy,
+					// the composition lifecycle and the caret overlay.
+					try await respond(
+						channel: channel.channel,
+						bytes: CachedAssets.editor,
+						gzip: CachedAssets.editorGzip,
 						acceptEncoding: acceptEncoding,
 						contentType: "text/javascript; charset=utf-8",
 						cacheControl: "public, max-age=\(config.assetCacheSeconds)"

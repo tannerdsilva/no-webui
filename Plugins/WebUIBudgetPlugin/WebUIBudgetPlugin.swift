@@ -508,7 +508,11 @@ struct WebUIBudgetPlugin: CommandPlugin {
         // `WebUIEngine.worker` / `WebUIEngine.sheet` doors) plus the sheet
         // clipboard bridge. measured 147,715 raw / 31,960 gz — the smallest
         // hundred strictly above.
-        Ceiling(surface: "engine", label: "webui-engine.js", raw: 147_800, gz: 32_000),
+        // re-pinned 2026-12-07 (d16): the engine gained `loadEditor`, the lazy
+        // door that fetches `webui-abi-editor.js` only for a page carrying a
+        // `[data-webui-editor]` surface. measured 148,575 raw / 32,073 gz —
+        // the smallest hundred strictly above.
+        Ceiling(surface: "engine", label: "webui-engine.js", raw: 148_600, gz: 32_100),
         Ceiling(surface: "engineExt", label: "webui-engine-ext.js", raw: 82_700, gz: 17_800),
         Ceiling(surface: "sheet", label: "design-system.css", raw: 335_000, gz: 49_500),
         Ceiling(surface: "shell", label: "webui-shell.js", raw: 4_500, gz: 1_400),
@@ -526,6 +530,11 @@ struct WebUIBudgetPlugin: CommandPlugin {
         // the one lazy compute worker (d14): a static same-origin script so the
         // worker-src CSP stays 'self'. measured 3,325 raw / 1,113 gz.
         Ceiling(surface: "worker", label: "webui-worker.js", raw: 3_400, gz: 1_200),
+        // d16's editor shim: measured 31,219 raw / 7,329 gz on this tree — the
+        // textarea proxy, the composition lifecycle, the key map, the caret
+        // overlay, the presence lane and the batched durable lane. lazy-loaded,
+        // so a page without an editing surface never fetches it.
+        Ceiling(surface: "editor", label: "webui-abi-editor.js", raw: 31_300, gz: 7_400),
     ]
 
     /// a capability island is a per-capability artifact; the ceiling is per file,
@@ -580,6 +589,11 @@ struct WebUIBudgetPlugin: CommandPlugin {
         // lexer/parser/evaluator and the dirty dag, and strips to 577,028 B /
         // 231,861 B gz. the ceiling is ~1.4% above the measurement.
         "WebUIWorkspacesIsland.wasm": 585_000,
+        // `WebUIEditorIsland.wasm` — measured 2026-12-07 (d16): the document
+        // editor links the canvas leaf, the d15 document model, the content-edit
+        // vocabulary, the layout and the seed, and strips to 616,358 B /
+        // 243,787 B gz. the ceiling is ~1.4% above the measurement.
+        "WebUIEditorIsland.wasm": 625_000,
     ]
 
     /// the ceiling that applies to one island artifact.

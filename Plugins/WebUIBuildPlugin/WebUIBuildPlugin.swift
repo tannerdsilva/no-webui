@@ -141,6 +141,15 @@ struct WebUIBuildPlugin: BuildToolPlugin {
 			args += ["--sync-opfs-input", syncOPFSFile.path]
 			inputs.append(syncOPFSFile)
 		}
+		// the editor shim is lazy-loaded (a page with a `[data-webui-editor]`
+		// surface fetches it); a missing file would ship an editing surface that
+		// silently stays read-only, so the build fails instead.
+		let editorFile = assetsDir.appendingPathComponent("webui-abi-editor.js")
+		guard FileManager.default.fileExists(atPath: editorFile.path) else {
+			throw BuildError("designer/assets/webui-abi-editor.js not found at \(assetsDir.path) — the editor shim is required")
+		}
+		args += ["--editor-input", editorFile.path]
+		inputs.append(editorFile)
 		let manifestURL = context.pluginWorkDirectoryURL
 			.appendingPathComponent("AssetsManifest.json")
 		args += ["--output", outputURL.path, "--manifest-output", manifestURL.path]

@@ -17,6 +17,7 @@ enum WebUIAssetTool {
         var gfxInput: String?
         var syncInput: String?
         var syncOPFSInput: String?
+        var editorInput: String?
         var workerInput: String?
         var outputPath: String?
         var tokensOutputPath: String?
@@ -46,6 +47,8 @@ enum WebUIAssetTool {
                 syncInput = iterator.next()
             case "--sync-opfs-input":
                 syncOPFSInput = iterator.next()
+            case "--editor-input":
+                editorInput = iterator.next()
             case "--worker-input":
                 workerInput = iterator.next()
             case "--output":
@@ -70,7 +73,7 @@ enum WebUIAssetTool {
         }
 
         guard outputPath != nil || tokensOutputPath != nil || islandsOutputPath != nil else {
-            print("usage: WebUIAssetTool --css-input <path> --js-input <path> --engine-input <path> --shell-input <path> --ext-input <path> --output <path> [--tokens-output <path>] [--manifest-output <path>] [--used-tokens <path>] [--guard-css <path>]… | --embed-manifest <json> --output <path> [--manifest-output <path>] | --islands-manifest <json> --islands-output <path>")
+            print("usage: WebUIAssetTool --css-input <path> --js-input <path> --engine-input <path> --shell-input <path> --ext-input <path> --output <path> [--tokens-output <path>] [--manifest-output <path>] [--used-tokens <path>] [--guard-css <path>]… [--editor-input <path>] | --embed-manifest <json> --output <path> [--manifest-output <path>] | --islands-manifest <json> --islands-output <path>")
             exit(1)
         }
 
@@ -211,6 +214,11 @@ enum WebUIAssetTool {
             syncOPFSContent = try String(contentsOfFile: syncOPFSInput, encoding: .utf8)
         }
 
+        var editorContent = ""
+        if let editorInput {
+            editorContent = try String(contentsOfFile: editorInput, encoding: .utf8)
+        }
+
         var workerContent = ""
         if let workerInput {
             workerContent = try String(contentsOfFile: workerInput, encoding: .utf8)
@@ -276,6 +284,7 @@ enum WebUIAssetTool {
             let gfxGz = gfxInput.flatMap { _ in WebUIBuild.gzip(gfxContent) }
             let syncGz = syncInput.flatMap { _ in WebUIBuild.gzip(syncContent) }
             let syncOPFSGz = syncOPFSInput.flatMap { _ in WebUIBuild.gzip(syncOPFSContent) }
+            let editorGz = editorInput.flatMap { _ in WebUIBuild.gzip(editorContent) }
             let workerGz = workerInput.flatMap { _ in WebUIBuild.gzip(workerContent) }
 
             // the first law, enforced where the payloads are fixed: prose never
@@ -294,6 +303,7 @@ enum WebUIAssetTool {
             payloads.append((gfxInput ?? "webui-abi-gfx.js", gfxContent, .javaScript))
             payloads.append((syncInput ?? "webui-abi-sync.js", syncContent, .javaScript))
             payloads.append((syncOPFSInput ?? "webui-abi-sync-opfs.js", syncOPFSContent, .javaScript))
+            payloads.append((editorInput ?? "webui-abi-editor.js", editorContent, .javaScript))
             payloads.append((workerInput ?? "webui-worker.js", workerContent, .javaScript))
             payloads.append(("design-system.css (minified)", cssMinified, .css))
             var proseFound = false
@@ -314,7 +324,7 @@ enum WebUIAssetTool {
             let generated = try generateAssetsSource(
                 css: cssContent, js: jsContent, engine: engineContent, shell: shellContent,
                 ext: extContent, gfx: gfxContent, sync: syncContent, syncOPFS: syncOPFSContent,
-                worker: workerContent,
+                editor: editorContent, worker: workerContent,
                 cssMinified: cssMinified,
                 cssGzip: cssGz?.base64EncodedString() ?? "",
                 jsGzip: jsGz?.base64EncodedString() ?? "",
@@ -324,6 +334,7 @@ enum WebUIAssetTool {
                 gfxGzip: gfxGz?.base64EncodedString() ?? "",
                 syncGzip: syncGz?.base64EncodedString() ?? "",
                 syncOPFSGzip: syncOPFSGz?.base64EncodedString() ?? "",
+                editorGzip: editorGz?.base64EncodedString() ?? "",
                 workerGzip: workerGz?.base64EncodedString() ?? ""
             )
 
@@ -337,8 +348,9 @@ enum WebUIAssetTool {
             let gfxBytes = gfxContent.utf8.count
             let syncBytes = syncContent.utf8.count
             let syncOPFSBytes = syncOPFSContent.utf8.count
+            let editorBytes = editorContent.utf8.count
             let workerBytes = workerContent.utf8.count
-            print("generated \(outputPath) (\(cssBytes) bytes CSS, \(jsBytes) bytes JS, \(engineBytes) bytes engine, \(shellBytes) bytes shell, \(extBytes) bytes engine-ext, \(gfxBytes) bytes gfx, \(syncBytes) bytes sync, \(syncOPFSBytes) bytes sync-opfs, \(workerBytes) bytes worker)")
+            print("generated \(outputPath) (\(cssBytes) bytes CSS, \(jsBytes) bytes JS, \(engineBytes) bytes engine, \(shellBytes) bytes shell, \(extBytes) bytes engine-ext, \(gfxBytes) bytes gfx, \(syncBytes) bytes sync, \(syncOPFSBytes) bytes sync-opfs, \(editorBytes) bytes editor, \(workerBytes) bytes worker)")
 
             // the SERVED numbers, for the budget gate. `plugin budget` otherwise has to
             // measure the working files, and the sheet differs from what ships by ~15%
@@ -353,6 +365,7 @@ enum WebUIAssetTool {
                     "gfx": ["raw": gfxBytes, "gz": gfxGz?.count ?? 0],
                     "sync": ["raw": syncBytes, "gz": syncGz?.count ?? 0],
                     "syncOPFS": ["raw": syncOPFSBytes, "gz": syncOPFSGz?.count ?? 0],
+                    "editor": ["raw": editorBytes, "gz": editorGz?.count ?? 0],
                     "worker": ["raw": workerBytes, "gz": workerGz?.count ?? 0],
                 ]
                 // the js asset is optional: a target that ships no separate js
@@ -403,10 +416,10 @@ enum WebUIAssetTool {
 
     static func generateAssetsSource(
         css: String, js: String, engine: String, shell: String, ext: String, gfx: String,
-        sync: String, syncOPFS: String, worker: String,
+        sync: String, syncOPFS: String, editor: String, worker: String,
         cssMinified: String,
         cssGzip: String, jsGzip: String, engineGzip: String, shellGzip: String, extGzip: String,
-        gfxGzip: String, syncGzip: String, syncOPFSGzip: String, workerGzip: String
+        gfxGzip: String, syncGzip: String, syncOPFSGzip: String, editorGzip: String, workerGzip: String
     ) throws -> String {
         let escapedCSS = css.replacingOccurrences(of: "\\", with: "\\\\")
         let escapedJS = js.replacingOccurrences(of: "\\", with: "\\\\")
@@ -416,6 +429,7 @@ enum WebUIAssetTool {
         let escapedGfx = gfx.replacingOccurrences(of: "\\", with: "\\\\")
         let escapedSync = sync.replacingOccurrences(of: "\\", with: "\\\\")
         let escapedSyncOPFS = syncOPFS.replacingOccurrences(of: "\\", with: "\\\\")
+        let escapedEditor = editor.replacingOccurrences(of: "\\", with: "\\\\")
         let escapedWorker = worker.replacingOccurrences(of: "\\", with: "\\\\")
 
         let indentedCSS = escapedCSS
@@ -454,6 +468,11 @@ enum WebUIAssetTool {
             .joined(separator: "\n")
 
         let indentedSyncOPFS = escapedSyncOPFS
+            .split(separator: "\n", omittingEmptySubsequences: false)
+            .map { "    \($0)" }
+            .joined(separator: "\n")
+
+        let indentedEditor = escapedEditor
             .split(separator: "\n", omittingEmptySubsequences: false)
             .map { "    \($0)" }
             .joined(separator: "\n")
@@ -517,6 +536,13 @@ enum WebUIAssetTool {
             public static let syncOPFS: String = \"\"\"
         \(indentedSyncOPFS)
             \"\"\"
+            /// the editor shim (D16): lazy-loaded by the engine only for a page
+            /// that carries a `[data-webui-editor]` surface. the textarea proxy,
+            /// the composition lifecycle, the caret overlay and the batched
+            /// durable lane all live here — never in the engine.
+            public static let editor: String = \"\"\"
+        \(indentedEditor)
+            \"\"\"
             /// the compute worker (D14): the one lazy worker a `.worker` island
             /// posts a job to; a static same-origin script so the worker-src CSP
             /// stays 'self'.
@@ -538,6 +564,7 @@ enum WebUIAssetTool {
             private static let gfxGzipBase64 = "\(gfxGzip)"
             private static let syncGzipBase64 = "\(syncGzip)"
             private static let syncOPFSGzipBase64 = "\(syncOPFSGzip)"
+            private static let editorGzipBase64 = "\(editorGzip)"
             private static let workerGzipBase64 = "\(workerGzip)"
             public static let cssGzip: [UInt8]? = decodeGzip(cssGzipBase64)
         \(jsGzipProperty)    public static let engineGzip: [UInt8]? = decodeGzip(engineGzipBase64)
@@ -546,6 +573,7 @@ enum WebUIAssetTool {
             public static let gfxGzip: [UInt8]? = decodeGzip(gfxGzipBase64)
             public static let syncGzip: [UInt8]? = decodeGzip(syncGzipBase64)
             public static let syncOPFSGzip: [UInt8]? = decodeGzip(syncOPFSGzipBase64)
+            public static let editorGzip: [UInt8]? = decodeGzip(editorGzipBase64)
             public static let workerGzip: [UInt8]? = decodeGzip(workerGzipBase64)
             private static func decodeGzip(_ text: String) -> [UInt8]? {
                 guard !text.isEmpty, let bytes = Base64.decode(text), !bytes.isEmpty else { return nil }

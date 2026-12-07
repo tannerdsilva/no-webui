@@ -404,6 +404,20 @@ let package = Package(
                 "WebUIWire",
             ]
         ),
+        // d16's phase-5 proof product: the document editor. the document model
+        // lives in the artifact; the shim drives it through one json door and
+        // paints the caret on its own canvas from the geometry the door
+        // returns. the grant is `.graphics` only — presence and the durable
+        // document ride the shim's own websocket, not a host import.
+        .executableTarget(
+            name: "WebUIEditorIsland",
+            dependencies: [
+                "WebUIClientRuntime",
+                "WebUICanvas",
+                "WebUIWorkspaces",
+                "WebUIWire",
+            ]
+        ),
         .target(
             name: "WebUIDesignSystem",
             dependencies: [

@@ -65,6 +65,12 @@ stays functional — it never sees a second protocol or a second name.
 | `data-gfx-island` | the island name whose wasm module paints a `data-webui-gfx` canvas when the canvas is not a descendant of its region; the clipboard bridge uses it to find the sheet door (`webui_sheet_call`) | `SheetsLite` (engine read) |
 | `data-sheet-status` | the status line the sheet clipboard bridge writes (`copied n rows`, `pasted`, `clipboard denied`) after a Meta+C/Meta+V over a canvas whose island exports the sheet door | engine (written) |
 | `data-webui-sync` | marks a collaboration region; its presence is what lazy-loads `webui-abi-sync.js` for a page (the region's `data-sync-room`/`data-sync-peer` name the room and the tab's peer) | `CanvaSyncWorkspace` |
+| `data-webui-editor` | marks an editor surface (the island name is the value); its presence is what lazy-loads `webui-abi-editor.js` for a page. the shim binds a hidden `textarea` inside it as the IME proxy, draws the caret and selection on the `data-doc-overlay` canvas from the island's model geometry, and batches the minted `DocStep`s to the room | `DocsLite` (engine read) |
+| `data-doc-canvas` | the canvas an editor island paints its document into (the document display list) | `DocsLite` |
+| `data-doc-overlay` | the canvas the editor shim paints the caret, the selection and remote carets on — model geometry, never a DOM measurement | `DocsLite` (shim painted) |
+| `data-doc-proxy` | the hidden `textarea` the browser composes into; the shim commits it once, at `compositionend` | `DocsLite` (shim read) |
+| `data-doc-room` / `data-doc-peer` | the editor's collaboration room and the tab's peer id | `DocsLite` |
+| `data-doc-caret` / `data-doc-words` / `data-doc-digest` / `data-doc-meta` / `data-doc-remote` | the editor's status line: caret `block:offset`, word count, the first eight hex digits of the canonical document digest, block/character counts and the remote-peer count (shim written) | engine (written by the editor shim) |
 | `data-webui-pump-drained` | how many continuations `webui_pump()` has drained for a capability kernel — observability only | engine (written) |
 | `data-webui-args` | the island's mount payload: `{"input": …}` for a string island, the base64 `{"frame": …}` for a typed one | `IslandView<I>` |
 | `data-island-input` | binds an input to an island region for local re-render | island input binding |

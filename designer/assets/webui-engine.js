@@ -3690,6 +3690,7 @@ window.WebUIEngine = (function () {
   var extState = 0;
   var gfxState = 0;
   var syncState = 0;
+  var editorState = 0;
   var bootSettled = false;
   var readyFired = false;
   var extStop = null;
@@ -3750,6 +3751,26 @@ window.WebUIEngine = (function () {
     script.onerror = function () {
       gfxState = 2;
       log.warn('graphics asset unavailable; canvas surfaces stay blank');
+    };
+    (document.head || document.documentElement).appendChild(script);
+  }
+
+  function loadEditor(log) {
+    if (editorState) { return; }
+    if (!document.querySelector('[data-webui-editor]')) { editorState = 2; return; }
+    editorState = 1;
+    var script = document.createElement('script');
+    script.async = true;
+    script.src = '/ui/webui-abi-editor.js';
+    script.onload = function () {
+      editorState = 2;
+      if (window.WebUIABIEditor && typeof window.WebUIABIEditor.mountAll === 'function') {
+        window.WebUIABIEditor.mountAll();
+      }
+    };
+    script.onerror = function () {
+      editorState = 2;
+      log.warn('editor asset unavailable; the editing surface stays read-only');
     };
     (document.head || document.documentElement).appendChild(script);
   }
@@ -3832,6 +3853,7 @@ window.WebUIEngine = (function () {
       });
       loadGfx(log);
       loadSync(log);
+      loadEditor(log);
       bindSheetClipboard();
       wireIslandInputs(); wireIslandActions(); mountAllIslands(); observeIslandRegions();
       bootSettled = true;
@@ -3886,6 +3908,7 @@ window.WebUIEngine = (function () {
     }
     if (extStop) { try { extStop(); } catch (e) { } extStop = null; }
     extState = 0;
+    editorState = 0;
     workerTerminate('destroy');
     bootSettled = false;
     readyFired = false;

@@ -295,7 +295,10 @@ public struct DocStep: Sendable, Equatable {
 		out.u8(kind.subkind)
 		out.u8(0)
 		out.hlc(stamp)
-		out.u32(UInt32(min(payload.bytes.count, Int(UInt32.max))))
+		// `UInt32(clamping:)`, not `UInt32(min(_, Int(UInt32.max)))`: on a
+		// 32-bit target (wasm32) `Int(UInt32.max)` itself overflows and traps,
+		// so the old clamp trapped on the one platform this wire exists for.
+		out.u32(UInt32(clamping: payload.bytes.count))
 		out.raw(payload.bytes)
 		return out.bytes
 	}
@@ -318,7 +321,7 @@ public struct DocStep: Sendable, Equatable {
 			let stamp = reader.hlc(),
 			let length = reader.u32()
 		else { return nil }
-		guard let body = reader.slice(Int(length)) else { return nil }
+		guard let body = reader.slice(Int(clamping: length)) else { return nil }
 
 		var payload = DocByteReader(body)
 		let kind: Kind

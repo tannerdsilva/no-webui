@@ -1,0 +1,168 @@
+import Foundation
+import ServiceLifecycle
+import WebUI
+import WebUIDesignSystem
+import WebUIServer
+import WebUIWorkspaces
+
+// the phase-5 proof page (d16).
+//
+// the editing surface is a canvas plus a hidden textarea: the textarea is the
+// only place the browser may compose into (proven by spike S3 — a
+// contenteditable's `insertCompositionText` is not cancelable and wrote 18
+// mid-composition mutations), and the caret is drawn on a second canvas from
+// the geometry the island computes out of the model.
+//
+// `designer/phase5-editor-gate.mjs` spawns `WebUIProbe --docs <port>` and drives
+// two tabs against it. the meta tags are the gate's server identity: a stale
+// process on the port answers without them.
+
+/// the wasm artifact path, package-relative.
+let docsArtifactPath = ".build/out/Products/Release-webassembly-wasm32/WebUIEditorIsland.wasm"
+
+// MARK: - DocsDocument
+
+/// the page: a header, the editor region and the status hint.
+struct DocsDocument: View {
+	/// the per-render token the server minted.
+	let renderToken: String
+	/// the gate's identity nonce, echoed into a head meta.
+	let nonce: String
+	/// whether the wasm artifact was found at startup.
+	let artifactAvailable: Bool
+	/// this tab's peer identity.
+	let peer: UInt32
+
+	func render(into buffer: inout HTMLBuffer) {
+		var head = "<meta name=\"webui-docs-nonce\" content=\"\(htmlEscape(nonce))\">"
+		head += "<meta name=\"webui-docs-artifact\" content=\"\(artifactAvailable ? "present" : "absent")\">"
+		head += "<meta name=\"webui-docs-peer\" content=\"\(peer)\">"
+		let document = WebUIDocument(
+			title: "DocsLite · phase 5",
+			body: .trusted(body()),
+			head: head,
+			runtimeConfig: renderToken.isEmpty ? nil : RuntimeConfig(
+				renderToken: renderToken,
+				capabilities: ["workspaces"],
+				islandURLs: ["docs": "/__assets/webui-docs.wasm"]
+			),
+			rawStyles: DocsLite.styles + Self.styles
+		)
+		buffer.append(document.markup.html)
+	}
+
+	/// the page body: the header, the island region and its fallback.
+	func body() -> String {
+		let input = "{\"title\":\"DocsLite\",\"room\":\"docs\",\"peer\":\(peer)}"
+		let args = "{\"input\":\(jsonString(input))}"
+		let fallback = DocsLite.body(input).markup.html
+		var html = "<div class=\"docs-page\">"
+		html += "<div class=\"docs-page__bar\"><h1 class=\"docs-page__title\">DocsLite · phase 5</h1>"
+		html += "<span class=\"docs-page__note\" data-gfx-status>textarea proxy · canvas caret · peer \(peer)</span></div>"
+		html += "<div class=\"docs-page__main\">"
+		html += "<div class=\"docs-page__doc\" data-webui-island=\"docs\" data-webui-island-resize=\"true\""
+		html += " data-webui-args=\"\(htmlEscape(args))\" data-doc-room=\"docs\" data-doc-peer=\"\(peer)\">"
+		html += fallback
+		html += "</div>"
+		html += "</div>"
+		html += "<div class=\"docs-page__hint\">type · shift+arrows select · ⌘B / ⌘I / ⌘U · ⌘Z undo · ⇧⌘Z redo</div>"
+		html += "</div>"
+		return html
+	}
+
+	/// page-scoped: the editor fills the viewport.
+	static let styles: [String] = [
+		".docs-page { display: flex; flex-direction: column; height: 100vh; min-height: 0; }",
+		".docs-page__bar { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-2) var(--space-3); border-bottom: var(--border-width) solid var(--color-border); background: var(--color-bg-raised); }",
+		".docs-page__title { margin: 0; font-size: var(--font-size-sm); font-weight: var(--font-weight-semibold); }",
+		".docs-page__note { color: var(--color-text-muted); font-size: var(--font-size-xs); }",
+		".docs-page__main { display: flex; flex: 1 1 auto; min-height: 0; padding: var(--space-2); }",
+		".docs-page__doc { display: flex; flex: 1 1 auto; min-width: 0; min-height: 0; }",
+		".docs-page__doc > .doc { flex: 1 1 auto; }",
+		".docs-page__hint { padding: var(--space-1) var(--space-3); border-top: var(--border-width) solid var(--color-border); color: var(--color-text-muted); font-size: var(--font-size-xs); }",
+	]
+}
+
+// MARK: - DocsProbe
+
+/// `WebUIProbe --docs [port]` — the phase-5 proof server.
+enum DocsProbe {
+	/// :9129 is deliberate: phase 2 owns :9127 and phases 3/4 own :9128.
+	static let defaultPort = 9129
+
+	static func run(port: Int) async throws {
+		let nonce = ProcessInfo.processInfo.environment["WEBUI_DOCS_NONCE"] ?? ""
+		let artifact = loadArtifact()
+		var assets: [WebUIServerAsset] = []
+		if let artifact {
+			assets.append(WebUIServerAsset.bytes(
+				"/__assets/webui-docs.wasm",
+				artifact,
+				contentType: "application/wasm",
+				cacheSeconds: 0
+			))
+		} else {
+			print("WebUIProbe --docs: no artifact at \(docsArtifactPath) — the region will stay server-rendered; run `swift package --disable-sandbox plugin wasm-island`")
+		}
+
+		let room = DocsRoom()
+		let router = Router {
+			Route.page("/") { request in
+				DocsDocument(
+					renderToken: request.renderToken.value,
+					nonce: nonce,
+					artifactAvailable: artifact != nil,
+					peer: UInt32(request.query["peer"] ?? "1") ?? 1
+				)
+			}
+			Route.get("/docs/stats") { _ in
+				let stats = await room.stats()
+				return HTTPResponse(
+					headers: ["Content-Type": "application/json", "Cache-Control": "no-store"],
+					body: .text(statsJSON(stats))
+				)
+			}
+		}
+		let server = WebUIServer(
+			router: router,
+			config: WebUIServerConfig(port: port, assets: assets, binaryIngress: room)
+		)
+		await room.attach { frame, connections in
+			await server.send(binary: frame, to: connections)
+		}
+		let group = ServiceGroup(
+			services: [WebUIServerService(server: server)],
+			gracefulShutdownSignals: [.sigterm, .sigint]
+		)
+		do {
+			try await group.run()
+		} catch is CancellationError {
+			// the signal asked for exactly this: the listener is already down.
+		}
+	}
+
+	/// the diagnostics document the gate parses.
+	static func statsJSON(_ stats: DocsRoom.Stats) -> String {
+		var json = "{"
+		json += "\"peers\":\(stats.peers),"
+		json += "\"boundPeers\":\(stats.boundPeers),"
+		json += "\"batches\":\(stats.batches),"
+		json += "\"steps\":\(stats.steps),"
+		json += "\"refused\":\(stats.refused),"
+		json += "\"presenceFrames\":\(stats.presenceFrames),"
+		json += "\"presencePeers\":\(stats.presencePeers),"
+		json += "\"logCount\":\(stats.logCount),"
+		json += "\"blocks\":\(stats.blocks),"
+		json += "\"characters\":\(stats.characters),"
+		json += "\"digest\":\"\(stats.digest)\""
+		json += "}"
+		return json
+	}
+
+	/// read the cross-built artifact, or `nil` when it has not been built.
+	private static func loadArtifact() -> [UInt8]? {
+		let path = FileManager.default.currentDirectoryPath + "/" + docsArtifactPath
+		guard let data = FileManager.default.contents(atPath: path), !data.isEmpty else { return nil }
+		return [UInt8](data)
+	}
+}

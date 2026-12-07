@@ -268,6 +268,13 @@ public struct FugueSequence<Element: Sendable & Equatable>: Sendable, Equatable 
 		return false
 	}
 
+	/// the sequence's ids in traversal order.
+	///
+	/// the walk is iterative on purpose. it used to recurse per node, which is
+	/// one stack frame per character of a block: a 1,000-character paragraph
+	/// overflowed a 512 KiB thread stack in a debug build, and the wasm island
+	/// has a smaller stack still. an explicit stack costs one array and makes
+	/// the depth the heap's problem, not the caller's.
 	private func traversal(includeTombstones: Bool) -> [HLC] {
 		var leftChildren: [HLC?: [HLC]] = [:]
 		var rightChildren: [HLC?: [HLC]] = [:]
@@ -279,51 +286,38 @@ public struct FugueSequence<Element: Sendable & Equatable>: Sendable, Equatable 
 				rightChildren[node.parent, default: []].append(node.id)
 			}
 		}
+		// the frame a recursive walk would have been in: either descend into a
+		// parent's children, or emit that parent between its two subtrees.
 		var ordered: [HLC] = []
+		ordered.reserveCapacity(nodes.count)
 		var visited: Set<HLC> = []
-		walk(
-			nil,
-			leftChildren: leftChildren,
-			rightChildren: rightChildren,
-			includeTombstones: includeTombstones,
-			visited: &visited,
-			into: &ordered
-		)
+		var stack: [TraversalFrame] = [.visit(nil)]
+		while let frame = stack.popLast() {
+			switch frame {
+			case .emit(let parent):
+				if let parent, includeTombstones || !deleted.contains(parent) {
+					ordered.append(parent)
+				}
+			case .visit(let parent):
+				for child in (rightChildren[parent] ?? []).sorted().reversed()
+				where visited.insert(child).inserted {
+					stack.append(.visit(child))
+				}
+				stack.append(.emit(parent))
+				for child in (leftChildren[parent] ?? []).sorted().reversed()
+				where visited.insert(child).inserted {
+					stack.append(.visit(child))
+				}
+			}
+		}
 		return ordered
 	}
 
-	private func walk(
-		_ parent: HLC?,
-		leftChildren: [HLC?: [HLC]],
-		rightChildren: [HLC?: [HLC]],
-		includeTombstones: Bool,
-		visited: inout Set<HLC>,
-		into ordered: inout [HLC]
-	) {
-		for child in (leftChildren[parent] ?? []).sorted() {
-			guard visited.insert(child).inserted else { continue }
-			walk(
-				child,
-				leftChildren: leftChildren,
-				rightChildren: rightChildren,
-				includeTombstones: includeTombstones,
-				visited: &visited,
-				into: &ordered
-			)
-		}
-		if let parent, includeTombstones || !deleted.contains(parent) {
-			ordered.append(parent)
-		}
-		for child in (rightChildren[parent] ?? []).sorted() {
-			guard visited.insert(child).inserted else { continue }
-			walk(
-				child,
-				leftChildren: leftChildren,
-				rightChildren: rightChildren,
-				includeTombstones: includeTombstones,
-				visited: &visited,
-				into: &ordered
-			)
-		}
-	}
+}
+
+/// one step of the iterative traversal: descend into a parent's children, or
+/// emit that parent between its two subtrees.
+private enum TraversalFrame {
+	case visit(HLC?)
+	case emit(HLC?)
 }
