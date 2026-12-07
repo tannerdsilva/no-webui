@@ -435,8 +435,31 @@ struct WebUIBudgetPlugin: CommandPlugin {
     ///   shell        1,514 raw /    539 gz    (≤   1,700 /    650 — unchanged)
     /// the two engine ceilings move to the smallest hundred strictly above the
     /// measurement — 100,900 / 22,800 and 79,100 / 16,900.
+    /// re-pinned 2026-12-06 (`D6` — engine kernel host, BinaryDOMOp, trap
+    /// recovery, morph-based island patches and the 8 MiB pre-grow removal):
+    ///
+    /// the engine gained the capability-kernel host (`webui_boot`/`webui_frame`/
+    /// `webui_event`/`webui_pump`/`webui_alloc`/`webui_free`/`webui_alloc_table`
+    /// detection, the rAF frame loop, the frame-buffer resolution through
+    /// `webui_frame_ptr` then the allocation table), the real host imports for
+    /// `webui_core` (`now_ms`, `timer_after_ms`, `cancel_timer`, `dom_apply`) and
+    /// `webui_dom` (`apply_ops`, `measure_rect`, `set_focus`, `set_cursor`), the
+    /// BinaryDOMOp decoder/applier over the `FragmentOp` v2 vocabulary, the
+    /// RuntimeError quarantine + re-instantiation path around every wasm entry,
+    /// the 1–2 MiB start floor with the 64 MiB host ceiling (replacing the 8 MiB
+    /// per-island pre-grow), and `islandPatch`'s move to the D1 morph machinery
+    /// with contenteditable caret capture beside the existing input/textarea
+    /// save/restore. measured on this tree, from the asset tool's manifest
+    /// (`served`):
+    ///   engine      128,110 raw / 27,892 gz   (was pinned 100,900 / 22,800;
+    ///                                          +27,210 raw / +5,192 gz)
+    ///   engine-ext   79,009 raw / 16,875 gz   (≤ 79,100 / 16,900 — unchanged)
+    ///   sheet      332,094 raw / 46,493 gz    (≤ 335,000 / 49,500 — unchanged)
+    ///   shell        1,514 raw /    539 gz    (≤   1,700 /    650 — unchanged)
+    /// the engine's ceilings move to the smallest hundred strictly above the
+    /// measurement — 128,200 / 27,900 (90 raw / 8 gz of headroom).
     private static let ceilings: [Ceiling] = [
-        Ceiling(surface: "engine", label: "webui-engine.js", raw: 100_900, gz: 22_800),
+        Ceiling(surface: "engine", label: "webui-engine.js", raw: 128_200, gz: 27_900),
         Ceiling(surface: "engineExt", label: "webui-engine-ext.js", raw: 79_100, gz: 16_900),
         Ceiling(surface: "sheet", label: "design-system.css", raw: 335_000, gz: 49_500),
         Ceiling(surface: "shell", label: "webui-shell.js", raw: 1_700, gz: 650),

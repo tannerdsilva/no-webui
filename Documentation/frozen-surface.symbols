@@ -10,7 +10,7 @@
 # forced it. `Tests/WebUITests/FrozenSurfaceTests.swift` fails when this
 # file and a fresh extraction diverge, naming every added and removed symbol.
 #
-# re-measured 2026-12-06: 6549 symbols across 10 modules.
+# re-measured 2026-12-06: 6552 symbols across 10 modules.
 
 ## WebUIWire
 
@@ -2643,6 +2643,7 @@ HTMLDocument.bodyAttributes
 HTMLDocument.clientMode
 HTMLDocument.contentSecurityPolicy
 HTMLDocument.contentSecurityPolicyExtras
+HTMLDocument.crossOriginIsolation
 HTMLDocument.defaultBoot
 HTMLDocument.defaultIcon
 HTMLDocument.devMode
@@ -2654,8 +2655,9 @@ HTMLDocument.headContent
 HTMLDocument.htmlAttributes
 HTMLDocument.icon
 HTMLDocument.includeRuntime
-HTMLDocument.init(title:body:styles:rawStyles:styleSheets:scripts:head:headContent:bodyAttributes:htmlAttributes:clientMode:devMode:lang:dir:direction:includeRuntime:themePrelude:runtimeConfig:contentSecurityPolicy:contentSecurityPolicyExtras:icon:preMinifiedStyles:stylesheetURL:themeStylesheetURL:inlinedComponentStyles:)
+HTMLDocument.init(title:body:styles:rawStyles:styleSheets:scripts:head:headContent:bodyAttributes:htmlAttributes:clientMode:devMode:lang:dir:direction:includeRuntime:themePrelude:runtimeConfig:contentSecurityPolicy:contentSecurityPolicyExtras:icon:preMinifiedStyles:stylesheetURL:themeStylesheetURL:inlinedComponentStyles:crossOriginIsolation:)
 HTMLDocument.inlinedComponentStyles
+HTMLDocument.isolationHeaders
 HTMLDocument.lang
 HTMLDocument.nonce
 HTMLDocument.preMinifiedStyles
@@ -6284,9 +6286,10 @@ WebUIServerConfig
 WebUIServerConfig.assetCacheSeconds
 WebUIServerConfig.assets
 WebUIServerConfig.authorizer
+WebUIServerConfig.crossOriginIsolation
 WebUIServerConfig.handlerFailurePolicy
 WebUIServerConfig.host
-WebUIServerConfig.init(host:port:maxConnections:maxSessions:maxHandlers:readIdleSeconds:assetCacheSeconds:pagePath:themeSheet:assets:requireRenderToken:handlerFailurePolicy:onRenderFailure:maxBodyBytes:maxMultipartParts:maxFrameSize:authorizer:socketObserver:refreshPolicy:)
+WebUIServerConfig.init(host:port:maxConnections:maxSessions:maxHandlers:readIdleSeconds:assetCacheSeconds:pagePath:themeSheet:assets:requireRenderToken:handlerFailurePolicy:onRenderFailure:maxBodyBytes:maxMultipartParts:maxFrameSize:authorizer:socketObserver:refreshPolicy:crossOriginIsolation:)
 WebUIServerConfig.maxBodyBytes
 WebUIServerConfig.maxConnections
 WebUIServerConfig.maxFrameSize

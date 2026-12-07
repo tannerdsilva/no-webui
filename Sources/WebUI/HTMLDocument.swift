@@ -142,6 +142,38 @@ public struct HTMLDocument: Sendable, BufferRendering {
     /// inline mode (`stylesheetURL: nil`) sets this; a core host that inlines
     /// `DesignSystemAssets.minifiedCss` should too.
     public let inlinedComponentStyles: Bool
+    /// opt-in cross-origin isolation for the page this document describes.
+    ///
+    /// a document renders markup, not an http response, so the three headers
+    /// this switch stands for cannot ride the bytes. ``isolationHeaders`` is
+    /// the emission door: a host that renders this document into its own
+    /// route applies that dictionary, and a host serving through
+    /// ``WebUIServer`` sets ``WebUIServerConfig/crossOriginIsolation`` instead
+    /// (the server writes the same three values on every response).
+    ///
+    /// `false` — the default — returns an empty dictionary, so a page that
+    /// never asked is byte-identical to what it was before this seam existed.
+    public let crossOriginIsolation: Bool
+
+    /// the http headers that make this document cross-origin isolated.
+    ///
+    /// empty unless ``crossOriginIsolation`` is true. when true:
+    ///
+    /// - `Cross-Origin-Opener-Policy: same-origin`
+    /// - `Cross-Origin-Embedder-Policy: require-corp`
+    /// - `Cross-Origin-Resource-Policy: same-origin`
+    ///
+    /// the values are the strict trio the browser requires for
+    /// `crossOriginIsolated === true`; `require-corp` is page-wide, which is
+    /// why the switch is opt-in rather than a default.
+    public var isolationHeaders: [String: String] {
+        guard crossOriginIsolation else { return [:] }
+        return [
+            "Cross-Origin-Opener-Policy": "same-origin",
+            "Cross-Origin-Embedder-Policy": "require-corp",
+            "Cross-Origin-Resource-Policy": "same-origin",
+        ]
+    }
     /// mint a render nonce: 16 bytes from rawdog's os entropy, base64-url
     /// encoded.
     ///
@@ -249,7 +281,8 @@ public struct HTMLDocument: Sendable, BufferRendering {
         preMinifiedStyles: Bool = false,
         stylesheetURL: String? = nil,
         themeStylesheetURL: String? = nil,
-        inlinedComponentStyles: Bool = false
+        inlinedComponentStyles: Bool = false,
+        crossOriginIsolation: Bool = false
     ) {
         self.title = title
         self.body = body
@@ -276,6 +309,7 @@ public struct HTMLDocument: Sendable, BufferRendering {
         self.themeStylesheetURL = themeStylesheetURL
         self.stylesheetURL = stylesheetURL
         self.inlinedComponentStyles = inlinedComponentStyles
+        self.crossOriginIsolation = crossOriginIsolation
         // entropy failure must not take the process down: a page that cannot
         // mint a nonce still renders, with the prelude and every `nonce="…"`
         // attribute suppressed (the same degrade path a policy naming no

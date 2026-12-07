@@ -2141,7 +2141,7 @@ final class Runner: Sendable {
 				chunks: chunks,
 				contentType: streamContentType,
 				status: HTTPResponseStatus(statusCode: response.status.code),
-				extraHeaders: response.headers,
+				extraHeaders: streamHeaders(response.headers),
 				cookies: response.cookies
 			) }
 			return lease
@@ -2319,6 +2319,12 @@ private func respondStream(
 		head.headers.replaceOrAdd(name: "X-Content-Type-Options", value: "nosniff")
 		head.headers.replaceOrAdd(name: "Service-Worker-Allowed", value: "/")
 		head.headers.replaceOrAdd(name: "Cache-Control", value: cacheControl)
+		// opt-in cross-origin isolation: the trio is what the browser requires
+		// for `crossOriginIsolated === true`. absent by default so a page that
+		// never asked ships exactly the bytes it did before this seam.
+		for header in isolationHeaders() {
+			head.headers.replaceOrAdd(name: header.name, value: header.value)
+		}
 		// per-response extras, applied last so a caller cannot have one silently
 		// overwritten by the block above.
 		for header in extraHeaders {
@@ -2331,6 +2337,26 @@ private func respondStream(
 		_ = channel.write(HTTPPart<HTTPResponseHead, ByteBuffer>.head(head))
 		_ = channel.write(HTTPPart<HTTPResponseHead, ByteBuffer>.body(body))
 		try await channel.writeAndFlush(HTTPPart<HTTPResponseHead, ByteBuffer>.end(nil)).get()
+	}
+
+	/// the isolation trio when ``WebUIServerConfig/crossOriginIsolation`` is on,
+	/// empty otherwise. one function so the byte responder and the stream
+	/// responder cannot disagree about the values.
+	private func isolationHeaders() -> [(name: String, value: String)] {
+		guard config.crossOriginIsolation else { return [] }
+		return [
+			(name: "Cross-Origin-Opener-Policy", value: "same-origin"),
+			(name: "Cross-Origin-Embedder-Policy", value: "require-corp"),
+			(name: "Cross-Origin-Resource-Policy", value: "same-origin"),
+		]
+	}
+
+	/// the stream responder takes a dictionary; merge the isolation trio over
+	/// the response's own headers so a streamed page is isolated like a byte one.
+	private func streamHeaders(_ headers: [String: String]) -> [String: String] {
+		var merged = headers
+		for header in isolationHeaders() { merged[header.name] = header.value }
+		return merged
 	}
 
 	/// the fallback for wire verbs the typed model cannot name. the router

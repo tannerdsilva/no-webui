@@ -88,6 +88,27 @@ public struct WebUIServerConfig: Sendable {
 	/// and logged once per refusal.
 	public var maxFrameSize: Int
 
+	/// opt-in cross-origin isolation.
+	///
+	/// `false` — the default — writes no isolation header, so a page is exactly
+	/// the bytes it was before this seam existed. `true` adds three headers to
+	/// every response this server writes:
+	///
+	/// - `Cross-Origin-Opener-Policy: same-origin`
+	/// - `Cross-Origin-Embedder-Policy: require-corp`
+	/// - `Cross-Origin-Resource-Policy: same-origin`
+	///
+	/// together they are what makes `crossOriginIsolated === true` in the
+	/// browser, which is the precondition for `SharedArrayBuffer` and
+	/// high-resolution timers — the workspace kernels D6 hosts need both.
+	///
+	/// it is opt-in because `require-corp` is a page-wide constraint: every
+	/// subresource must be same-origin or carry its own CORP/CORS grant, so a
+	/// host that embeds a third-party image or font must opt in deliberately.
+	/// the document's ``HTMLDocument/crossOriginIsolation`` is the same switch
+	/// for a page that renders its own response.
+	public var crossOriginIsolation: Bool
+
 	/// decides which session a request belongs to (see ``RequestAuthorizer``).
 	///
 	/// `nil` — the default — is "no authorizer": the server mints a render
@@ -145,7 +166,8 @@ public struct WebUIServerConfig: Sendable {
 		maxFrameSize: Int = 256 * 1024,
 		authorizer: (any RequestAuthorizer)? = nil,
 		socketObserver: (any SocketLifecycleObserver)? = nil,
-		refreshPolicy: RegionPolicy = .default
+		refreshPolicy: RegionPolicy = .default,
+		crossOriginIsolation: Bool = false
 	) {
 		// the decoder's own bound, refused here the way nio refuses it there
 		// (a `precondition`, not a clamp): a frame length above `UInt32.max` is
@@ -171,5 +193,6 @@ public struct WebUIServerConfig: Sendable {
 		self.authorizer = authorizer
 		self.socketObserver = socketObserver
 		self.refreshPolicy = refreshPolicy
+		self.crossOriginIsolation = crossOriginIsolation
 	}
 }

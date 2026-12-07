@@ -38,6 +38,11 @@ window.WebUIEngine = (function () {
   var RETAINED_OPEN = {};
   var THEME_PRESS = null;
 
+  function readU16LE(bytes, at) { return bytes[at] | (bytes[at + 1] << 8); }
+  function readU32LE(bytes, at) {
+    return (bytes[at] | (bytes[at + 1] << 8) | (bytes[at + 2] << 16) | (bytes[at + 3] << 24)) >>> 0;
+  }
+
   var afterPatchHooks = [];
   var beforePatchHooks = [];
   var readyHooks = [];
@@ -1332,7 +1337,7 @@ window.WebUIEngine = (function () {
       var desired = [];
       var elementAt = 0;
       var textAt = 0;
-      var sourceKids = source.childNodes;
+      var sourceKids = Array.prototype.slice.call(source.childNodes);
       for (i = 0; i < sourceKids.length; i++) {
         var incoming = sourceKids[i];
         if (incoming.nodeType === 3) {
@@ -1387,6 +1392,166 @@ window.WebUIEngine = (function () {
       if (first.tagName !== el.tagName) { replaceElement(id, html); return regionElement(id); }
       morphInto(el, first);
       return el;
+    }
+
+    function islandMorphInto(el, html) {
+      var fragment = sanitizeFragment(html, el);
+      var first = fragment.firstChild;
+      if (!first) {
+        while (el.firstChild) { el.removeChild(el.firstChild); }
+        return el;
+      }
+      if (first.nodeType !== 1) {
+        while (el.firstChild) { el.removeChild(el.firstChild); }
+        el.appendChild(fragment);
+        return el;
+      }
+      if (first.id && first.id === el.id && first.tagName === el.tagName) {
+        morphInto(el, first);
+        return el;
+      }
+      morphChildren(el, fragment);
+      return el;
+    }
+
+    function decodeBinaryOps(bytes) {
+      if (!bytes || bytes.length < 3 || bytes[0] !== 1) { return null; }
+      var count = readU16LE(bytes, 1);
+      if (count < 1 || count > 1024) { return null; }
+      var at = 3;
+      var ops = [];
+      function u8() {
+        if (at + 1 > bytes.length) { return -1; }
+        var value = bytes[at];
+        at += 1;
+        return value;
+      }
+      function u16() {
+        if (at + 2 > bytes.length) { return -1; }
+        var value = readU16LE(bytes, at);
+        at += 2;
+        return value;
+      }
+      function u32() {
+        if (at + 4 > bytes.length) { return -1; }
+        var value = readU32LE(bytes, at);
+        at += 4;
+        return value;
+      }
+      function string16() {
+        var length = u16();
+        if (length < 0 || length > 65536 || at + length > bytes.length) { return null; }
+        var text = new TextDecoder().decode(bytes.subarray(at, at + length));
+        at += length;
+        return text;
+      }
+      function string32() {
+        var length = u32();
+        if (length < 0 || length > 1048576 || at + length > bytes.length) { return null; }
+        var text = new TextDecoder().decode(bytes.subarray(at, at + length));
+        at += length;
+        return text;
+      }
+      for (var i = 0; i < count; i++) {
+        var code = u8();
+        if (code < 0) { return null; }
+        var id = string16();
+        if (id === null || id.length === 0 || id.length > 256) { return null; }
+        var op = { code: code, id: id };
+        if (code === 1 || code === 2 || code === 4) {
+          op.html = string32();
+          if (op.html === null) { return null; }
+          if (code === 2) {
+            var beforeLength = u16();
+            if (beforeLength < 0) { return null; }
+            if (beforeLength === 65535) {
+              op.before = null;
+            } else {
+              if (at + beforeLength > bytes.length) { return null; }
+              op.before = new TextDecoder().decode(bytes.subarray(at, at + beforeLength));
+              at += beforeLength;
+            }
+          }
+        } else if (code === 3) {
+          op.text = string32();
+          if (op.text === null) { return null; }
+        } else if (code === 5 || code === 7 || code === 9) {
+          op.name = string16();
+          op.value = string32();
+          if (op.name === null || op.value === null) { return null; }
+        } else if (code === 6) {
+          op.name = string16();
+          if (op.name === null) { return null; }
+        } else if (code === 8) {
+          op.name = string16();
+          var force = u8();
+          if (op.name === null || force < 0) { return null; }
+          op.force = force === 2 ? undefined : force === 1;
+        } else if (code === 10) {
+          var orderCount = u16();
+          if (orderCount < 0 || orderCount > 4096) { return null; }
+          op.order = [];
+          for (var k = 0; k < orderCount; k++) {
+            var childId = string16();
+            if (childId === null) { return null; }
+            op.order.push(childId);
+          }
+        } else if (code !== 11) {
+          return null;
+        }
+        ops.push(op);
+      }
+      if (at !== bytes.length) { return null; }
+      return ops;
+    }
+
+    function applyBinaryOps(bytes) {
+      var ops = decodeBinaryOps(bytes);
+      if (!ops) { return { applied: 0, refused: 0, malformed: true }; }
+      var applied = 0;
+      var refused = 0;
+      var changed = [];
+      var removedAny = false;
+      for (var i = 0; i < ops.length; i++) {
+        var op = ops[i];
+        var node = null;
+        var accepted = false;
+        if (op.code === 1) {
+          if (regionElement(op.id)) { replaceElement(op.id, op.html); accepted = true; node = regionElement(op.id); }
+        } else if (op.code === 2) {
+          node = appendChildFragment(op.id, op.html, op.before);
+          accepted = !!node;
+        } else if (op.code === 3) {
+          if (regionElement(op.id)) { setTextContent(op.id, op.text); accepted = true; node = document.getElementById(op.id); }
+        } else if (op.code === 4) {
+          if (regionElement(op.id)) { node = morphElement(op.id, op.html); accepted = true; }
+        } else if (op.code === 5) {
+          node = setAttrOp(op.id, op.name, op.value);
+          accepted = !!node;
+        } else if (op.code === 6) {
+          node = removeAttrOp(op.id, op.name);
+          accepted = !!node;
+        } else if (op.code === 7) {
+          node = setStyleOp(op.id, op.name, op.value);
+          accepted = !!node;
+        } else if (op.code === 8) {
+          node = toggleClassOp(op.id, op.name, op.force);
+          accepted = !!node;
+        } else if (op.code === 9) {
+          node = setPropOp(op.id, op.name, op.value);
+          accepted = !!node;
+        } else if (op.code === 10) {
+          node = reorderOp(op.id, op.order);
+          accepted = !!node;
+        } else if (op.code === 11) {
+          var doomed = regionElement(op.id);
+          if (doomed) { doomed.remove(); accepted = true; removedAny = true; }
+        }
+        if (accepted) { applied++; if (node) { changed.push(node); } }
+        else { refused++; }
+      }
+      if (changed.length || removedAny) { refreshIslandRegions(changed); runHooks(afterPatchHooks, changed); }
+      return { applied: applied, refused: refused, malformed: false };
     }
 
     function surgicalTarget(id) {
@@ -1478,6 +1643,36 @@ window.WebUIEngine = (function () {
       return !!(el.hasAttribute && el.hasAttribute('data-no-restore'));
     }
 
+    function caretOffset(el) {
+      var selection = null;
+      try { selection = window.getSelection ? window.getSelection() : null; } catch (e) { selection = null; }
+      if (!selection || selection.rangeCount === 0) { return null; }
+      var range = selection.getRangeAt(0);
+      if (!el.contains(range.startContainer)) { return null; }
+      var pre = range.cloneRange();
+      pre.selectNodeContents(el);
+      try { pre.setEnd(range.startContainer, range.startOffset); } catch (e) { return null; }
+      return pre.toString().length;
+    }
+
+    function setCaretOffset(el, offset) {
+      if (typeof offset !== 'number') { return; }
+      var selection = null;
+      try { selection = window.getSelection ? window.getSelection() : null; } catch (e) { return; }
+      if (!selection) { return; }
+      var range = document.createRange();
+      var walker = document.createTreeWalker(el, typeof NodeFilter === 'undefined' ? 4 : NodeFilter.SHOW_TEXT, null);
+      var remaining = offset;
+      var node = null;
+      while ((node = walker.nextNode())) {
+        if (remaining <= node.data.length) { range.setStart(node, remaining); break; }
+        remaining -= node.data.length;
+      }
+      if (!node) { range.selectNodeContents(el); }
+      range.collapse(true);
+      try { selection.removeAllRanges(); selection.addRange(range); } catch (e) { }
+    }
+
     function saveInputState(root) {
       var state = {};
       var inputs = root.querySelectorAll('input, textarea, select');
@@ -1500,6 +1695,14 @@ window.WebUIEngine = (function () {
         saveScroll(el, el.id || el.name || String(i), state);
       }
       var scrollers = root.querySelectorAll('div, section, ul, ol, main, aside, nav, [tabindex]');
+      var editables = root.querySelectorAll('[contenteditable]');
+      for (var c = 0; c < editables.length; c++) {
+        var ce = editables[c];
+        if (skipsRestore(ce)) continue;
+        var crec = { caret: caretOffset(ce) };
+        if (active === ce) crec.focused = true;
+        state['edit:' + inputStateKey(ce, c)] = crec;
+      }
       for (var j = 0; j < scrollers.length; j++) {
         var sc = scrollers[j];
         if (sc.tagName === 'TEXTAREA') continue;
@@ -1573,6 +1776,11 @@ window.WebUIEngine = (function () {
       if (!state) return;
       var root = document.getElementById(fragmentId);
       if (!root) return;
+      restoreInputStateIn(root, state, fragmentId);
+    }
+
+    function restoreInputStateIn(root, state, fragmentId) {
+      if (!state || !root) return;
       var inputs = root.querySelectorAll('input, textarea, select');
       var focusTarget = null;
       var focusState = null;
@@ -1600,6 +1808,17 @@ window.WebUIEngine = (function () {
         if (state[scrollKey]) {
           el.scrollTop = state[scrollKey].sTop;
           el.scrollLeft = state[scrollKey].sLeft;
+        }
+      }
+      var editables = root.querySelectorAll('[contenteditable]');
+      for (var c = 0; c < editables.length; c++) {
+        var ce = editables[c];
+        if (skipsRestore(ce)) continue;
+        var crec = state['edit:' + inputStateKey(ce, c)];
+        if (!crec) continue;
+        if (crec.focused && typeof ce.focus === 'function') {
+          try { ce.focus(); } catch (e) { }
+          if (crec.caret !== null && crec.caret !== undefined) { setCaretOffset(ce, crec.caret); }
         }
       }
       for (var sk in state) {
@@ -1690,7 +1909,16 @@ window.WebUIEngine = (function () {
       settleMs = ms;
     }
 
-    return { patch: patch, reset: reset, setSettle: setSettle, sanitize: sanitizeFragment };
+    return {
+      patch: patch,
+      reset: reset,
+      setSettle: setSettle,
+      sanitize: sanitizeFragment,
+      saveState: saveInputState,
+      restoreState: restoreInputStateIn,
+      morphInto: islandMorphInto,
+      binary: applyBinaryOps
+    };
   }
 
   var UNSAFE_PROTOCOLS = /^(javascript|data|vbscript):/i;
@@ -1899,63 +2127,273 @@ window.WebUIEngine = (function () {
     else if (!e.shiftKey && e.target === f[f.length - 1]) { e.preventDefault(); f[0].focus(); }
   }, true);
 
-  var _islandSanitize = null;
+  var ISLAND_MEMORY_START = PERF_TIER === 'constrained' ? 1048576 : 2097152;
+  var ISLAND_MEMORY_CEILING = 67108864;
+  var ISLAND_MEMORY_STEP = 262144;
+  var _islandMorph = null;
   var _islandConfig = null;
   var islandModules = {};
   var islandLoading = {};
   var _islandObserver = null;
   var islandRegionSeq = 0;
-  function buildImports(module) {
+  var islandTimerSlots = {};
+  var islandHostStats = { domApply: 0, domRefused: 0, pumpDrained: 0, traps: 0, recoveries: 0, memoryGrows: 0 };
+
+  function islandMemoryBytes(mod) {
+    var memory = mod && mod.exports ? mod.exports.memory : null;
+    return memory && memory.buffer ? memory.buffer.byteLength : 0;
+  }
+
+  function islandEnsureCapacity(mod, endOffset) {
+    var memory = mod && mod.exports ? mod.exports.memory : null;
+    if (!memory) { return true; }
+    if (endOffset <= memory.buffer.byteLength) { return true; }
+    if (endOffset > ISLAND_MEMORY_CEILING) { return false; }
+    var needed = Math.ceil((endOffset - memory.buffer.byteLength) / 65536);
+    var pages = Math.max(needed, ISLAND_MEMORY_STEP / 65536);
+    try { memory.grow(pages); } catch (e) { return false; }
+    islandHostStats.memoryGrows++;
+    return memory.buffer.byteLength >= endOffset;
+  }
+
+  function ensureIslandMemory(exports) {
+    if (!exports || !exports.memory) { return; }
+    var memory = exports.memory;
+    if (memory.buffer.byteLength >= ISLAND_MEMORY_START) { return; }
+    var pages = Math.ceil((ISLAND_MEMORY_START - memory.buffer.byteLength) / 65536);
+    try { memory.grow(pages); } catch (e) { }
+    islandHostStats.memoryGrows++;
+  }
+
+  function islandOverCeiling(mod) {
+    return islandMemoryBytes(mod) > ISLAND_MEMORY_CEILING;
+  }
+
+  function islandBudgetExceeded(mod) {
+    mod.dead = true;
+    islandStateAll(mod, 'unmapped');
+    _islandLog('island ' + mod.name + ' exceeded the 64 MiB host memory ceiling; stopped driving it', 'warn');
+  }
+
+  function islandReadId(mod, pointer, length) {
+    var memory = mod && mod.exports ? mod.exports.memory : null;
+    if (!memory || !pointer || length <= 0 || length > 4096) { return null; }
+    if (pointer + length > memory.buffer.byteLength) { return null; }
+    return new TextDecoder().decode(new Uint8Array(memory.buffer, pointer, length));
+  }
+
+  function islandDomApply(mod, pointer, length) {
+    var memory = mod && mod.exports ? mod.exports.memory : null;
+    if (!memory || !pointer || length <= 0 || length > 1048576 || pointer + length > memory.buffer.byteLength) {
+      islandHostStats.domRefused++;
+      return -1;
+    }
+    if (!_islandMorph) { islandHostStats.domRefused++; return -1; }
+    var result = _islandMorph.binary(new Uint8Array(memory.buffer, pointer, length));
+    if (!result || result.malformed) { islandHostStats.domRefused++; return -1; }
+    islandHostStats.domApply += result.applied;
+    islandHostStats.domRefused += result.refused;
+    return result.applied;
+  }
+
+  function islandMeasureRect(mod, pointer, length, outPointer) {
+    var id = islandReadId(mod, pointer, length);
+    var memory = mod && mod.exports ? mod.exports.memory : null;
+    if (!id || !memory || !outPointer || outPointer + 16 > memory.buffer.byteLength) { return 0; }
+    var el = document.getElementById(id);
+    if (!el || typeof el.getBoundingClientRect !== 'function') { return 0; }
+    var rect = el.getBoundingClientRect();
+    var view = new DataView(memory.buffer, outPointer, 16);
+    view.setFloat32(0, rect.x, true);
+    view.setFloat32(4, rect.y, true);
+    view.setFloat32(8, rect.width, true);
+    view.setFloat32(12, rect.height, true);
+    return 1;
+  }
+
+  function islandSetFocus(mod, pointer, length) {
+    var id = islandReadId(mod, pointer, length);
+    if (!id) { return 0; }
+    var el = document.getElementById(id);
+    if (!el || typeof el.focus !== 'function') { return 0; }
+    try { el.focus(); } catch (e) { return 0; }
+    return 1;
+  }
+
+  function islandSetCursor(mod, pointer, length, start, end) {
+    var id = islandReadId(mod, pointer, length);
+    if (!id) { return 0; }
+    var el = document.getElementById(id);
+    if (!el || typeof el.setSelectionRange !== 'function') { return 0; }
+    try { el.setSelectionRange(start, end); } catch (e) { return 0; }
+    return 1;
+  }
+
+  function islandHostImports(mod) {
+    return {
+      webui_core: {
+        now_ms: function () {
+          if (typeof performance !== 'undefined' && performance.now) { return performance.now(); }
+          return Date.now();
+        },
+        timer_after_ms: function (milliseconds, slot) {
+          var key = (mod && mod.name ? mod.name : '') + ':' + slot;
+          if (islandTimerSlots[key]) { clearTimeout(islandTimerSlots[key]); }
+          islandTimerSlots[key] = setTimeout(function () {
+            delete islandTimerSlots[key];
+            if (mod && mod.exports && typeof mod.exports.webui_pump === 'function' && !mod.dead && !mod.poisoned) {
+              islandInvoke(mod, 'webui_pump', []);
+            }
+          }, Math.max(0, milliseconds));
+        },
+        cancel_timer: function (slot) {
+          var key = (mod && mod.name ? mod.name : '') + ':' + slot;
+          if (islandTimerSlots[key]) { clearTimeout(islandTimerSlots[key]); delete islandTimerSlots[key]; }
+        },
+        dom_apply: function (pointer, length) { return islandDomApply(mod, pointer, length); }
+      },
+      webui_dom: {
+        apply_ops: function (pointer, length) { return islandDomApply(mod, pointer, length); },
+        measure_rect: function (pointer, length, outPointer) { return islandMeasureRect(mod, pointer, length, outPointer); },
+        set_focus: function (pointer, length) { return islandSetFocus(mod, pointer, length); },
+        set_cursor: function (pointer, length, start, end) { return islandSetCursor(mod, pointer, length, start, end); }
+      },
+      webui_gfx: {},
+      webui_io: {}
+    };
+  }
+
+  function buildImports(module, mod) {
     var imports = {};
     var declared = WebAssembly.Module.imports(module);
+    var host = islandHostImports(mod);
     for (var i = 0; i < declared.length; i++) {
       var imp = declared[i];
       var bucket = imports[imp.module] || (imports[imp.module] = {});
-      bucket[imp.name] = function () { return 0; };
+      var impl = host[imp.module] ? host[imp.module][imp.name] : null;
+      bucket[imp.name] = typeof impl === 'function' ? impl : function () { return 0; };
     }
     return imports;
   }
-  function instantiateIsland(module) {
-    return WebAssembly.instantiate(module, buildImports(module)).then(function (result) {
-      var inst = result && result.instance ? result.instance : result;
-      return inst.exports;
+
+  function instantiateIsland(module, mod) {
+    return WebAssembly.instantiate(module, buildImports(module, mod)).then(function (result) {
+      var instance = result && result.instance ? result.instance : result;
+      mod.exports = instance.exports;
+      mod.memory = instance.exports.memory || null;
+      return instance.exports;
     });
   }
-  function ensureIslandMemory(exports) {
-    var target = 8 * 1024 * 1024;
-    if (!exports.memory || exports.memory.buffer.byteLength >= target) { return; }
-    var grow = exports.memory.grow;
-    if (typeof grow !== 'function') { return; }
-    var pages = Math.ceil((target - exports.memory.buffer.byteLength) / 65536);
-    try { grow(pages); } catch (e) { }
-  }
+
   function islandState(el, state) {
     el.setAttribute('data-webui-island-state', state);
   }
+
+  function islandStateAll(mod, state) {
+    var regions = document.querySelectorAll('[data-webui-island="' + mod.name + '"]');
+    for (var i = 0; i < regions.length; i++) { islandState(regions[i], state); }
+  }
+
   function islandRegionID(el) {
     if (!el.__webuiIslandRegion) {
       el.__webuiIslandRegion = 'r' + (++islandRegionSeq);
     }
     return el.__webuiIslandRegion;
   }
-  function islandPatch(el, mod, outPtr, outLen) {
-    if (!outPtr || outLen === 0) { islandState(el, 'unmapped'); return false; }
-    var html = new TextDecoder().decode(new Uint8Array(mod.memory.buffer, outPtr, outLen));
-    while (el.firstChild) { el.removeChild(el.firstChild); }
-    if (_islandSanitize) {
-      el.appendChild(_islandSanitize(html, el));
+
+  function islandRuntimeTrap(error) {
+    if (!error) { return false; }
+    if (typeof WebAssembly.RuntimeError === 'function' && error instanceof WebAssembly.RuntimeError) { return true; }
+    return error.name === 'RuntimeError';
+  }
+
+  function islandInvoke(mod, name, args) {
+    var fn = mod && mod.exports ? mod.exports[name] : null;
+    if (typeof fn !== 'function') { return { missing: true, value: 0 }; }
+    try {
+      return { value: fn.apply(null, args || []) };
+    } catch (error) {
+      if (islandRuntimeTrap(error)) {
+        islandHostStats.traps++;
+        mod.trapsSinceSuccess = (mod.trapsSinceSuccess || 0) + 1;
+        return { trapped: true, error: error };
+      }
+      return { failed: true, error: error };
+    }
+  }
+
+  function recoverIsland(mod) {
+    if (mod.dead) { return Promise.resolve(null); }
+    if (mod.recovering) { return mod.recovering; }
+    if ((mod.trapsSinceSuccess || 0) > 5) {
+      mod.dead = true;
+      islandStateAll(mod, 'unmapped');
+      _islandLog('island ' + mod.name + ' trapped repeatedly and was quarantined; the region stays server-rendered', 'warn');
+      return Promise.resolve(null);
+    }
+    mod.poisoned = true;
+    mod.recoveries++;
+    islandHostStats.recoveries++;
+    mod.recovering = WebAssembly.instantiate(mod.module, buildImports(mod.module, mod)).then(function (result) {
+      var instance = result && result.instance ? result.instance : result;
+      mod.exports = instance.exports;
+      mod.memory = instance.exports.memory || null;
+      if (typeof mod.exports._start === 'function') { mod.exports._start(); }
+      ensureIslandMemory(mod.exports);
+      mod.poisoned = false;
+      mod.recovering = null;
+      mod.trapsSinceSuccess = 0;
+      if (mod.kernel) {
+        mod.booted = false;
+        var boot = islandInvoke(mod, 'webui_boot', []);
+        if (boot.trapped || !(boot.value > 0)) { mod.dead = true; }
+      }
+      return mod;
+    }).catch(function (error) {
+      mod.recovering = null;
+      mod.dead = true;
+      islandStateAll(mod, 'unmapped');
+      _islandLog('island ' + mod.name + ' could not be re-instantiated after a trap (' + (error && error.message ? error.message : error) + '); the region stays server-rendered', 'warn');
+      return null;
+    });
+    return mod.recovering;
+  }
+
+  function recoverThen(mod, continuation) {
+    var pending = recoverIsland(mod);
+    if (!pending) { return; }
+    pending.then(function (recovered) {
+      if (!recovered || mod.dead) { return; }
+      if (typeof continuation === 'function') { continuation(); }
+    });
+  }
+
+  function islandApplyHTML(el, html) {
+    if (!el) { return false; }
+    var fragmentId = el.id || islandRegionID(el);
+    var saved = _islandMorph ? _islandMorph.saveState(el) : null;
+    if (_islandMorph) {
+      _islandMorph.morphInto(el, html);
     } else {
+      while (el.firstChild) { el.removeChild(el.firstChild); }
       el.innerHTML = html;
     }
+    if (_islandMorph && saved) { _islandMorph.restoreState(el, saved, fragmentId); }
     islandState(el, 'mounted');
     return true;
   }
-  function islandRender(el, name) {
-    var mod = islandModules[name];
-    if (!mod || !mod.exports || !mod.exports.webui_render_region) {
-      islandState(el, 'unmapped');
-      return false;
-    }
+
+  function islandPatch(el, mod, outPointer, outLength) {
+    if (!outPointer || outLength <= 0) { islandState(el, 'unmapped'); return false; }
+    var memory = mod && mod.exports ? mod.exports.memory : null;
+    if (!memory || outPointer + outLength > memory.buffer.byteLength) { islandState(el, 'unmapped'); return false; }
+    var html = new TextDecoder().decode(new Uint8Array(memory.buffer, outPointer, outLength));
+    return islandApplyHTML(el, html);
+  }
+
+  function islandRender(el, name, mod, attempts) {
+    if (!mod || !mod.exports || typeof mod.exports.webui_render_region !== 'function') { islandState(el, 'unmapped'); return false; }
+    if (mod.dead || mod.poisoned) { return false; }
     var args = {};
     try { args = JSON.parse(el.getAttribute('data-webui-args') || '{}'); } catch (e) { }
     if (el.getAttribute('data-webui-island-resize') === 'true') {
@@ -1965,28 +2403,219 @@ window.WebUIEngine = (function () {
     }
     var payload = new TextEncoder().encode(JSON.stringify({ name: name, args: args, region: islandRegionID(el) }));
     if (payload.length > 65536) { islandState(el, 'unmapped'); return false; }
-    var ptr = mod.exports.webui_input_ptr();
-    new Uint8Array(mod.memory.buffer, ptr, payload.length).set(payload);
-    var outPtr = mod.exports.webui_render_region(ptr, payload.length);
-    var outLen = mod.exports.webui_frame_len();
-    return islandPatch(el, mod, outPtr, outLen);
+    var pointerResult = islandInvoke(mod, 'webui_input_ptr', []);
+    if (pointerResult.trapped) {
+      recoverThen(mod, function () { if (attempts > 0) { islandRender(el, name, mod, attempts - 1); } });
+      return false;
+    }
+    var pointer = pointerResult.value;
+    if (!pointer || !islandEnsureCapacity(mod, pointer + payload.length)) { islandState(el, 'unmapped'); return false; }
+    new Uint8Array(mod.exports.memory.buffer, pointer, payload.length).set(payload);
+    var renderResult = islandInvoke(mod, 'webui_render_region', [pointer, payload.length]);
+    if (renderResult.trapped) {
+      recoverThen(mod, function () { if (attempts > 0) { islandRender(el, name, mod, attempts - 1); } });
+      return false;
+    }
+    var lengthResult = islandInvoke(mod, 'webui_frame_len', []);
+    if (lengthResult.trapped) {
+      recoverThen(mod, function () { if (attempts > 0) { islandRender(el, name, mod, attempts - 1); } });
+      return false;
+    }
+    var patched = islandPatch(el, mod, renderResult.value, lengthResult.value);
+    if (patched) { mod.trapsSinceSuccess = 0; }
+    if (islandOverCeiling(mod)) { islandBudgetExceeded(mod); return false; }
+    el.setAttribute('data-webui-island-memory', String(islandMemoryBytes(mod)));
+    return patched;
   }
+
+  function islandKernelModule(exports) {
+    return !!exports && typeof exports.webui_boot === 'function' && typeof exports.webui_frame === 'function';
+  }
+
+  function islandFrameCallback(callback) {
+    if (typeof requestAnimationFrame === 'function') { return requestAnimationFrame(callback); }
+    return setTimeout(callback, 16);
+  }
+
+  function kernelBoot(mod) {
+    if (mod.booted) { return true; }
+    var boot = islandInvoke(mod, 'webui_boot', []);
+    if (boot.trapped) { recoverThen(mod, function () { }); return false; }
+    if (!(boot.value > 0)) { mod.dead = true; islandStateAll(mod, 'unmapped'); return false; }
+    mod.booted = true;
+    return true;
+  }
+
+  function kernelLiveRegions(mod) {
+    for (var i = 0; i < mod.regions.length; i++) {
+      var el = mod.regions[i];
+      if (el && el.isConnected && el.getAttribute('data-webui-island-state') === 'mounted') { return true; }
+    }
+    return false;
+  }
+
+  function kernelFramePointer(mod, length) {
+    var memory = mod && mod.exports ? mod.exports.memory : null;
+    if (!memory) { return null; }
+    if (typeof mod.exports.webui_frame_ptr === 'function') {
+      var pointerResult = islandInvoke(mod, 'webui_frame_ptr', []);
+      if (pointerResult.trapped) { recoverThen(mod, function () { }); return null; }
+      if (pointerResult.value > 0) { return pointerResult.value; }
+    }
+    if (typeof mod.exports.webui_alloc_table === 'function') {
+      var tableResult = islandInvoke(mod, 'webui_alloc_table', []);
+      if (tableResult.trapped) { recoverThen(mod, function () { }); return null; }
+      var table = tableResult.value;
+      if (!table || table + 4 > memory.buffer.byteLength) { return null; }
+      var count = readU32LE(new Uint8Array(memory.buffer, table, 4), 0);
+      var limit = Math.min(count, 64);
+      for (var i = 0; i < limit; i++) {
+        var at = table + 4 + i * 8;
+        if (at + 8 > memory.buffer.byteLength) { break; }
+        var bytes = new Uint8Array(memory.buffer, at, 8);
+        var offset = readU32LE(bytes, 0);
+        var capacity = readU32LE(bytes, 4);
+        if (capacity >= length && offset + length <= memory.buffer.byteLength) { return offset; }
+      }
+    }
+    return null;
+  }
+
+  function kernelApplyFrame(mod, html) {
+    for (var i = 0; i < mod.regions.length; i++) {
+      var el = mod.regions[i];
+      if (!el || !el.isConnected) { continue; }
+      if (el.getAttribute('data-webui-island-state') !== 'mounted') { continue; }
+      islandApplyHTML(el, html);
+      el.setAttribute('data-webui-island-memory', String(islandMemoryBytes(mod)));
+    }
+  }
+
+  function kernelTick(mod) {
+    if (mod.dead || mod.poisoned || mod.recovering) { return false; }
+    if (!kernelBoot(mod)) { return false; }
+    var timestamp = (typeof performance !== 'undefined' && performance.now) ? Math.round(performance.now()) : Date.now();
+    var frameResult = islandInvoke(mod, 'webui_frame', [timestamp]);
+    if (frameResult.trapped) { recoverThen(mod, function () { }); return false; }
+    if (frameResult.failed) {
+      _islandLog('kernel ' + mod.name + ' frame failed: ' + frameResult.error, 'warn');
+      return false;
+    }
+    var applied = false;
+    var produced = frameResult.value;
+    if (produced > 0) {
+      var pointer = kernelFramePointer(mod, produced);
+      if (pointer !== null) {
+        var html = new TextDecoder().decode(new Uint8Array(mod.exports.memory.buffer, pointer, produced));
+        kernelApplyFrame(mod, html);
+        applied = true;
+      } else {
+        _islandLog('kernel ' + mod.name + ' produced ' + produced + ' frame bytes with no readable buffer; the region stays as rendered', 'warn');
+      }
+    }
+    var pumpResult = islandInvoke(mod, 'webui_pump', []);
+    if (pumpResult.trapped) { recoverThen(mod, function () { }); return applied; }
+    if (pumpResult.value > 0) {
+      mod.pumpDrained = (mod.pumpDrained || 0) + pumpResult.value;
+      islandHostStats.pumpDrained += pumpResult.value;
+      for (var i = 0; i < mod.regions.length; i++) {
+        if (mod.regions[i] && mod.regions[i].setAttribute) {
+          mod.regions[i].setAttribute('data-webui-pump-drained', String(mod.pumpDrained));
+        }
+      }
+    }
+    if (islandOverCeiling(mod)) { islandBudgetExceeded(mod); return applied; }
+    return applied;
+  }
+
+  function kernelStart(mod) {
+    if (mod.rafActive || mod.dead) { return; }
+    mod.rafActive = true;
+    var step = function () {
+      mod.rafId = null;
+      if (mod.dead) { mod.rafActive = false; return; }
+      if (!kernelLiveRegions(mod)) { mod.rafActive = false; return; }
+      if (mod.poisoned || mod.recovering) { mod.rafId = islandFrameCallback(step); return; }
+      kernelTick(mod);
+      if (mod.dead) { mod.rafActive = false; return; }
+      mod.rafId = islandFrameCallback(step);
+    };
+    mod.rafId = islandFrameCallback(step);
+  }
+
+  function kernelAttach(el, mod) {
+    if (!kernelBoot(mod)) { islandState(el, 'unmapped'); return false; }
+    if (mod.regions.indexOf(el) === -1) { mod.regions.push(el); }
+    islandState(el, 'mounted');
+    var applied = kernelTick(mod);
+    if (!mod.rafActive) { kernelStart(mod); }
+    el.setAttribute('data-webui-island-memory', String(islandMemoryBytes(mod)));
+    return applied;
+  }
+
+  function kernelDispatch(region, mod, action) {
+    if (!kernelBoot(mod)) { return false; }
+    var payload = new TextEncoder().encode(String(action));
+    if (!payload.length || payload.length > 4096) { return false; }
+    var allocation = islandInvoke(mod, 'webui_alloc', [payload.length]);
+    if (allocation.trapped) { recoverThen(mod, function () { }); return false; }
+    var pointer = allocation.value;
+    if (!pointer || !islandEnsureCapacity(mod, pointer + payload.length)) { return false; }
+    new Uint8Array(mod.exports.memory.buffer, pointer, payload.length).set(payload);
+    var delivered = islandInvoke(mod, 'webui_event', [pointer, payload.length]);
+    islandInvoke(mod, 'webui_free', [pointer, payload.length]);
+    if (delivered.trapped) { recoverThen(mod, function () { }); return false; }
+    return !delivered.failed && !delivered.missing;
+  }
+
+  function islandMount(el, name) {
+    var mod = islandModules[name];
+    if (!mod || !mod.exports) { islandState(el, 'unmapped'); return false; }
+    if (mod.dead) { islandState(el, 'unmapped'); return false; }
+    if (mod.kernel) { return kernelAttach(el, mod); }
+    return islandRender(el, name, mod, 1);
+  }
+
   function dispatchIslandAction(el, action, value) {
     var region = el.closest('[data-webui-island]');
     if (!region || region.getAttribute('data-webui-island-state') !== 'mounted') { return false; }
-    var mod = islandModules[region.getAttribute('data-webui-island')];
-    if (!mod || !mod.exports || !mod.exports.webui_dispatch_event) { return false; }
+    var name = region.getAttribute('data-webui-island');
+    var mod = islandModules[name];
+    if (!mod || mod.dead || !mod.exports) { return false; }
+    if (mod.kernel) { return kernelDispatch(region, mod, action); }
+    if (typeof mod.exports.webui_dispatch_event !== 'function') { return false; }
     var request = { region: islandRegionID(region), action: action };
     if (value !== null) { request.value = value; }
     var payload = new TextEncoder().encode(JSON.stringify(request));
     if (payload.length > 65536) { return false; }
-    var ptr = mod.exports.webui_input_ptr();
-    new Uint8Array(mod.memory.buffer, ptr, payload.length).set(payload);
-    var outPtr = mod.exports.webui_dispatch_event(ptr, payload.length);
-    var outLen = mod.exports.webui_frame_len();
-    if (!outPtr || outLen === 0) { return false; }
-    return islandPatch(region, mod, outPtr, outLen);
+    var pointerResult = islandInvoke(mod, 'webui_input_ptr', []);
+    if (pointerResult.trapped) {
+      recoverThen(mod, function () { islandRender(region, name, mod, 1); });
+      return false;
+    }
+    var pointer = pointerResult.value;
+    if (!pointer || !islandEnsureCapacity(mod, pointer + payload.length)) { return false; }
+    new Uint8Array(mod.exports.memory.buffer, pointer, payload.length).set(payload);
+    var dispatchResult = islandInvoke(mod, 'webui_dispatch_event', [pointer, payload.length]);
+    if (dispatchResult.trapped) {
+      recoverThen(mod, function () { islandRender(region, name, mod, 1); });
+      return false;
+    }
+    var lengthResult = islandInvoke(mod, 'webui_frame_len', []);
+    if (lengthResult.trapped) {
+      recoverThen(mod, function () { islandRender(region, name, mod, 1); });
+      return false;
+    }
+    var outPointer = dispatchResult.value;
+    var outLength = lengthResult.value;
+    if (!outPointer || outLength <= 0) { return false; }
+    var patched = islandPatch(region, mod, outPointer, outLength);
+    if (patched) { mod.trapsSinceSuccess = 0; }
+    if (islandOverCeiling(mod)) { islandBudgetExceeded(mod); return false; }
+    region.setAttribute('data-webui-island-memory', String(islandMemoryBytes(mod)));
+    return patched;
   }
+
   function wireIslandActions() {
     document.addEventListener('click', function (e) {
       var t = e.target;
@@ -2003,37 +2632,70 @@ window.WebUIEngine = (function () {
       dispatchIslandAction(el, el.getAttribute('data-island-action'), t.value == null ? '' : String(t.value));
     }, true);
   }
+
   function loadIsland(name) {
     if (islandModules[name]) { return Promise.resolve(islandModules[name]); }
     if (islandLoading[name]) { return islandLoading[name]; }
     var url = (_islandConfig && _islandConfig.islandURLs && _islandConfig.islandURLs[name]) || ('/__assets/webui-' + name + '.wasm');
     islandLoading[name] = fetch(url)
-      .then(function (r) { if (!r.ok) { throw new Error('island fetch ' + r.status); } return r; })
-      .then(function (res) {
-        if (typeof WebAssembly.compileStreaming === 'function' && res && res.body) {
-          return WebAssembly.compileStreaming(Promise.resolve(res));
-        }
-        return res.arrayBuffer().then(function (bytes) { return new WebAssembly.Module(bytes); });
+      .then(function (response) {
+        if (!response.ok) { throw new Error('island fetch ' + response.status); }
+        return response;
       })
-      .then(instantiateIsland)
-      .then(function (exports) {
-        if (!exports) { return null; }
-        if (typeof exports._start === 'function') {
-          try { exports._start(); } catch (e) { }
+      .then(function (response) {
+        if (typeof WebAssembly.compileStreaming === 'function' && response && response.body) {
+          return WebAssembly.compileStreaming(Promise.resolve(response));
         }
-        ensureIslandMemory(exports);
-        islandModules[name] = { exports: exports, memory: exports.memory };
-        return islandModules[name];
+        return response.arrayBuffer().then(function (bytes) { return new WebAssembly.Module(bytes); });
       })
-      .catch(function (err) {
+      .then(function (module) {
+        var mod = {
+          name: name,
+          module: module,
+          exports: null,
+          memory: null,
+          kernel: false,
+          booted: false,
+          regions: [],
+          rafActive: false,
+          rafId: null,
+          dead: false,
+          poisoned: false,
+          recovering: null,
+          trapsSinceSuccess: 0,
+          recoveries: 0,
+          pumpDrained: 0
+        };
+        return instantiateIsland(module, mod).then(function () {
+          ensureIslandMemory(mod.exports);
+          mod.kernel = islandKernelModule(mod.exports);
+          if (typeof mod.exports._start === 'function') {
+            try { mod.exports._start(); }
+            catch (error) {
+              if (!islandRuntimeTrap(error)) { throw error; }
+              islandHostStats.traps++;
+              mod.trapsSinceSuccess++;
+              return recoverIsland(mod).then(function (recovered) { return recovered; });
+            }
+          }
+          return mod;
+        });
+      })
+      .then(function (mod) {
+        if (!mod || mod.dead) { return null; }
+        islandModules[name] = mod;
+        return mod;
+      })
+      .catch(function (error) {
         islandLoading[name] = null;
-        if (err && err.message) {
-          _islandLog('island ' + name + ' unavailable (' + err.message + '); page stays server-rendered', 'warn');
+        if (error && error.message) {
+          _islandLog('island ' + name + ' unavailable (' + error.message + '); page stays server-rendered', 'warn');
         }
         return null;
       });
     return islandLoading[name];
   }
+
   function mountAllIslands() {
     var regions = document.querySelectorAll('[data-webui-island]');
     for (var i = 0; i < regions.length; i++) {
@@ -2045,12 +2707,13 @@ window.WebUIEngine = (function () {
           return;
         }
         loadIsland(name).then(function (mod) {
-          if (mod) { islandRender(el, name); }
+          if (mod) { islandMount(el, name); }
           else { islandState(el, 'unmapped'); }
         });
       })(regions[i]);
     }
   }
+
   function wireIslandInputs() {
     document.addEventListener('input', function (e) {
       var t = e.target;
@@ -2065,9 +2728,10 @@ window.WebUIEngine = (function () {
       try { args = JSON.parse(region.getAttribute('data-webui-args') || '{}'); } catch (err) { }
       args.value = t.value;
       region.setAttribute('data-webui-args', JSON.stringify(args));
-      islandRender(region, name);
+      islandMount(region, name);
     });
   }
+
   function scheduleIslandRerender(el, name) {
     if (el.__webuiIslandTimer) { clearTimeout(el.__webuiIslandTimer); }
     el.__webuiIslandTimer = setTimeout(function () {
@@ -2076,9 +2740,10 @@ window.WebUIEngine = (function () {
       if (el.getAttribute('data-webui-island-state') !== 'mounted') { return; }
       var width = Math.round(el.getBoundingClientRect().width);
       if (width <= 0 || width === el.__webuiIslandWidth) { return; }
-      islandRender(el, name);
+      islandMount(el, name);
     }, 120);
   }
+
   function observeIslandRegions() {
     if (typeof ResizeObserver !== 'function') { return; }
     if (!_islandObserver) {
@@ -2097,6 +2762,7 @@ window.WebUIEngine = (function () {
     var regions = document.querySelectorAll('[data-webui-island][data-webui-island-resize="true"]');
     for (var j = 0; j < regions.length; j++) { _islandObserver.observe(regions[j]); }
   }
+
   function refreshIslandRegions(nodes) {
     var found = [];
     for (var i = 0; i < nodes.length; i++) {
@@ -2117,11 +2783,11 @@ window.WebUIEngine = (function () {
         continue;
       }
       if (islandModules[name]) {
-        islandRender(el, name);
+        islandMount(el, name);
       } else {
         loadIsland(name).then((function (target, islandName) {
           return function (mod) {
-            if (mod) { islandRender(target, islandName); }
+            if (mod) { islandMount(target, islandName); }
             else { islandState(target, 'unmapped'); }
           };
         })(el, name));
@@ -2131,6 +2797,7 @@ window.WebUIEngine = (function () {
       }
     }
   }
+
   function _islandLog(msg, level) {
     try {
       if (level === 'warn') { console.warn('[WebUIEngine] ' + msg); }
@@ -2744,7 +3411,7 @@ window.WebUIEngine = (function () {
     eventDelegator.reset(config);
     fragmentPatcher.setSettle(config.optimisticSettleMs);
 
-    _islandSanitize = fragmentPatcher.sanitize;
+    _islandMorph = fragmentPatcher;
     _islandConfig = config;
 
     eventDelegator.mount();
@@ -2825,6 +3492,16 @@ window.WebUIEngine = (function () {
     init: init,
     destroy: destroy,
     perfTier: PERF_TIER,
+
+    kernelStats: function () {
+      var copy = {};
+      for (var key in islandHostStats) {
+        if (Object.prototype.hasOwnProperty.call(islandHostStats, key)) { copy[key] = islandHostStats[key]; }
+      }
+      copy.start = ISLAND_MEMORY_START;
+      copy.ceiling = ISLAND_MEMORY_CEILING;
+      return copy;
+    },
 
     on: {
       afterPatch: function (fn) { if (typeof fn === 'function') { afterPatchHooks.push(fn); } },
