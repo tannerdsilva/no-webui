@@ -79,6 +79,14 @@ let package = Package(
             name: "WebUICanvaWorkspace",
             targets: ["WebUICanvaWorkspace"]
         ),
+        // the phase-4 workspace grid (D14): the sparse 64x16 cell store, the
+        // lazy formula dag, the canvas grid renderer and the Excel-compatible
+        // clipboard. the island product below is the browser half; this library
+        // is the server fallback, the probe's seed and the test surface.
+        .library(
+            name: "WebUIWorkspaces",
+            targets: ["WebUIWorkspaces"]
+        ),
         // the sync leaf (D10): the pure-swift crdt engine and the collaborative
         // undo manager. foundation-free and embedded-swift-clean, so the server
         // and the browser wasm run the same convergence code. depends on the
@@ -205,6 +213,18 @@ let package = Package(
                 "WebUIWire",
             ]
         ),
+        // the phase-4 grid engine (D14). pure value types: the sparse store,
+        // the lexer/parser/evaluator, the dirty dag, the frame resolver, the
+        // display-list renderer and the clipboard codec. foundation-free,
+        // no async and no i/o, so the embedded wasm sdk builds it — and the
+        // same code runs on the server, in the worker and in the tests.
+        .target(
+            name: "WebUIWorkspaces",
+            dependencies: [
+                "WebUICanvas",
+                "WebUIWire",
+            ]
+        ),
         // the sync engine (D10). value types only: the ordering key, the lww
         // map, the fugue sequence, the cycle-free tree, the state vector and
         // the bounded edit history. no foundation, no logging, no async and no
@@ -308,6 +328,9 @@ let package = Package(
                 // the same body the island artifact runs.
                 "WebUICanvaWorkspace",
                 "WebUICanvaSync",
+                // the phase-4 sheets probe renders the same seed the grid
+                // island mounts.
+                "WebUIWorkspaces",
                 // the event deck is a hosted page: the server + its lifecycle.
                 "WebUIServer",
                 .product(name: "ServiceLifecycle", package: "swift-service-lifecycle"),
@@ -365,11 +388,27 @@ let package = Package(
                 "WebUIWire",
             ]
         ),
+        // d14's phase-4 proof product: the million-row canvas grid. it grants
+        // `.graphics` (the sheet's display list) and `.worker` (the cascade a
+        // host worker evaluates), and exports one product door for the page's
+        // clipboard/scroll/stats calls and one for the worker's result.
+        .executableTarget(
+            name: "WebUIWorkspacesIsland",
+            dependencies: [
+                "WebUIClientRuntime",
+                "WebUICanvas",
+                "WebUIWorkspaces",
+                "WebUIWire",
+            ]
+        ),
         .target(
             name: "WebUIDesignSystem",
             dependencies: [
                 "WebUI",
                 "WebUIDesignSystemMacros",
+                // the data sheet renders from the real grid engine (D14)
+                // rather than a static cell list.
+                "WebUIWorkspaces",
                 .product(name: "Logging", package: "swift-log"),
             ],
             plugins: [
@@ -771,6 +810,9 @@ let package = Package(
                 "WebUICanvaWorkspace",
                 "WebUICanvaSync",
                 "WebUIWire",
+                // D14's grid engine: the store, the formula dag, the renderer
+                // and the clipboard are value types the suite drives directly.
+                "WebUIWorkspaces",
                 // D10's convergence gate: the fuzz suite drives WebUISync's
                 // CRDTs and its edit history.
                 "WebUISync",

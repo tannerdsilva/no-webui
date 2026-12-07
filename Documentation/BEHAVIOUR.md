@@ -62,6 +62,8 @@ stays functional — it never sees a second protocol or a second name.
 | `data-webui-island-state` | the mount state the engine writes back (`mounted`, `unmapped`, …) | engine (written) |
 | `data-webui-island-memory` | the bytes the host committed to an island's linear memory after instantiate and after each frame — observability only, never read back | engine (written) |
 | `data-webui-gfx` | a canvas surface the graphics shim binds (`signature`, or an island canvas); its presence is what lazy-loads `webui-abi-gfx.js` for a page | `WebUISignature`; `CanvaWorkspace` |
+| `data-gfx-island` | the island name whose wasm module paints a `data-webui-gfx` canvas when the canvas is not a descendant of its region; the clipboard bridge uses it to find the sheet door (`webui_sheet_call`) | `SheetsLite` (engine read) |
+| `data-sheet-status` | the status line the sheet clipboard bridge writes (`copied n rows`, `pasted`, `clipboard denied`) after a Meta+C/Meta+V over a canvas whose island exports the sheet door | engine (written) |
 | `data-webui-sync` | marks a collaboration region; its presence is what lazy-loads `webui-abi-sync.js` for a page (the region's `data-sync-room`/`data-sync-peer` name the room and the tab's peer) | `CanvaSyncWorkspace` |
 | `data-webui-pump-drained` | how many continuations `webui_pump()` has drained for a capability kernel — observability only | engine (written) |
 | `data-webui-args` | the island's mount payload: `{"input": …}` for a string island, the base64 `{"frame": …}` for a typed one | `IslandView<I>` |

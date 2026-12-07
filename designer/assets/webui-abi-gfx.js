@@ -12,6 +12,7 @@
   var OP_CLIP = 0x04;
   var OP_FILL = 0x05;
   var OP_IMAGE = 0x06;
+  var OP_TEXT = 0x07;
 
   var OP_DOWN = 0x01;
   var OP_MOVE = 0x02;
@@ -33,6 +34,7 @@
   var BITMAP_CAP = 320 * 1024;
 
   var BACKGROUND = '#f7f6f2';
+  var TEXT_DECODER = new TextDecoder();
 
   var targets = {};
   var signatures = [];
@@ -75,6 +77,8 @@
       maxPrimitives: 0,
       statusEl: null,
       colors: {},
+      font: null,
+      textAlign: null,
       bitmaps: {},
       bitmapBytes: 0,
       bitmapStamp: 0,
@@ -200,6 +204,21 @@
           }
         }
         i += 37;
+      } else if (op === OP_TEXT) {
+        var textLength = bytes[i + 18] | (bytes[i + 19] << 8);
+        if (!countOnly) {
+          var size = view.getFloat32(i + 9, true);
+          var alignment = bytes[i + 13];
+          var font = size + 'px system-ui,-apple-system,"Segoe UI",sans-serif';
+          if (target.font !== font) { context.font = font; target.font = font; }
+          var align = alignment === 1 ? 'center' : alignment === 2 ? 'right' : 'left';
+          if (target.textAlign !== align) { context.textAlign = align; target.textAlign = align; }
+          context.textBaseline = 'middle';
+          context.fillStyle = colorFor(target, bytes[i + 14], bytes[i + 15], bytes[i + 16], bytes[i + 17]);
+          context.fillText(TEXT_DECODER.decode(bytes.subarray(i + 20, i + 20 + textLength)),
+            view.getFloat32(i + 1, true), view.getFloat32(i + 5, true));
+        }
+        i += 20 + textLength;
       } else {
         break;
       }
@@ -476,6 +495,7 @@
       sendFrame(target, target.scratch, length);
     };
     var onKey = function (event) {
+      if (event.metaKey || event.ctrlKey || event.altKey) { return; }
       var name = null;
       if (event.key === 'Delete' || event.key === 'Backspace') { name = 'delete'; }
       else if (event.key === 'Escape') { name = 'fit'; }

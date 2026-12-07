@@ -12,6 +12,22 @@ import WebUIWire
 // a struct, so a renderer can hold one in a field and mutate it without a
 // class, a lock, or an allocation per primitive.
 
+// MARK: - TextAlignment
+
+/// how a text run anchors to its x coordinate.
+///
+/// the grid aligns numbers to the right edge of a column and labels to the
+/// left; the canvas shim maps these to `textAlign`, so the renderer never
+/// needs a text metric to place a run.
+public enum TextAlignment: UInt8, Sendable {
+	/// the run starts at x.
+	case left = 0
+	/// the run is centred on x.
+	case center = 1
+	/// the run ends at x.
+	case right = 2
+}
+
 // MARK: - GraphicsContext
 
 /// the primitive vocabulary a 2d renderer emits.
@@ -32,6 +48,27 @@ public protocol GraphicsContext {
 	mutating func fillRect(_ rect: RectF, color: RGBA8)
 	/// draw host image `imageID` from the `src` sub-rect into the `dst` rect.
 	mutating func drawImage(_ imageID: UInt32, src: RectF, dst: RectF)
+	/// draw one text run with its baseline centred on `y`.
+	///
+	/// `x` is the anchor the alignment names: the left edge, the centre, or
+	/// the right edge. a sink without a text primitive inherits the no-op
+	/// default below, which is the additive-evolution door for an external
+	/// conformer — every in-tree sink overrides it.
+	mutating func fillText(_ text: String, x: Float, y: Float, size: Float, alignment: TextAlignment, color: RGBA8)
+}
+
+extension GraphicsContext {
+	/// the compatibility default: a sink written before text existed keeps
+	/// compiling and draws its other primitives; an in-tree sink implements
+	/// the requirement.
+	public mutating func fillText(_ text: String, x: Float, y: Float, size: Float, alignment: TextAlignment, color: RGBA8) {
+		_ = text
+		_ = x
+		_ = y
+		_ = size
+		_ = alignment
+		_ = color
+	}
 }
 
 // MARK: - ByteWriter
@@ -50,6 +87,11 @@ struct ByteWriter: Sendable {
 
 	mutating func append(_ value: UInt8) {
 		bytes.append(value)
+	}
+
+	mutating func append(_ value: UInt16) {
+		bytes.append(UInt8(truncatingIfNeeded: value))
+		bytes.append(UInt8(truncatingIfNeeded: value >> 8))
 	}
 
 	mutating func append(_ value: UInt32) {
@@ -122,6 +164,9 @@ public struct DisplayListEncoder: GraphicsContext, Sendable {
 		case fillRect = 0x05
 		/// u32 image id + four f32 src + four f32 dst.
 		case drawImage = 0x06
+		/// four f32 + u8 alignment + four u8 color + u16 length + utf8 bytes: one
+		/// text run. `x`/`y` are the anchor and the vertically centred baseline.
+		case fillText = 0x07
 	}
 
 	/// the stream magic `WDL1`, version 1, flags 0, reserved 0 — 8 bytes.
@@ -175,6 +220,18 @@ public struct DisplayListEncoder: GraphicsContext, Sendable {
 		writer.append(imageID)
 		writer.append(src)
 		writer.append(dst)
+	}
+
+	public mutating func fillText(_ text: String, x: Float, y: Float, size: Float, alignment: TextAlignment, color: RGBA8) {
+		let utf8 = Array(text.utf8.prefix(0xFFFF))
+		writer.append(Opcode.fillText.rawValue)
+		writer.append(x)
+		writer.append(y)
+		writer.append(size)
+		writer.append(alignment.rawValue)
+		writer.append(color)
+		writer.append(UInt16(utf8.count))
+		for byte in utf8 { writer.append(byte) }
 	}
 
 	/// append the end opcode; idempotent until ``reset()``.
@@ -231,6 +288,9 @@ public struct WebGL2Encoder: GraphicsContext, Sendable {
 		case fillQuad = 0x14
 		/// u32 texture id + four f32 src + four f32 dst: one textured quad.
 		case imageQuad = 0x15
+		/// four f32 + u8 alignment + four u8 color + u16 length + utf8: a text
+		/// run a D17 glyph-atlas backend will instance.
+		case textRun = 0x16
 	}
 
 	/// `WGL2`, version 1, the instanced flag set, one reserved byte — 8 bytes.
@@ -286,6 +346,18 @@ public struct WebGL2Encoder: GraphicsContext, Sendable {
 		writer.append(dst)
 	}
 
+	public mutating func fillText(_ text: String, x: Float, y: Float, size: Float, alignment: TextAlignment, color: RGBA8) {
+		let utf8 = Array(text.utf8.prefix(0xFFFF))
+		writer.append(Opcode.textRun.rawValue)
+		writer.append(x)
+		writer.append(y)
+		writer.append(size)
+		writer.append(alignment.rawValue)
+		writer.append(color)
+		writer.append(UInt16(utf8.count))
+		for byte in utf8 { writer.append(byte) }
+	}
+
 	/// append the end opcode; idempotent until ``reset()``.
 	public mutating func finish() {
 		guard !isFinished else { return }
@@ -317,6 +389,7 @@ public struct RecordingGraphicsContext: GraphicsContext, Sendable {
 		case clipRect(RectF)
 		case fillRect(RectF, RGBA8)
 		case drawImage(imageID: UInt32, src: RectF, dst: RectF)
+		case fillText(String, x: Float, y: Float, size: Float, alignment: TextAlignment, color: RGBA8)
 	}
 
 	/// the primitives in emission order.
@@ -346,6 +419,10 @@ public struct RecordingGraphicsContext: GraphicsContext, Sendable {
 
 	public mutating func drawImage(_ imageID: UInt32, src: RectF, dst: RectF) {
 		primitives.append(.drawImage(imageID: imageID, src: src, dst: dst))
+	}
+
+	public mutating func fillText(_ text: String, x: Float, y: Float, size: Float, alignment: TextAlignment, color: RGBA8) {
+		primitives.append(.fillText(text, x: x, y: y, size: size, alignment: alignment, color: color))
 	}
 
 	/// drop the log.

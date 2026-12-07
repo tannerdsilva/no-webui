@@ -17,6 +17,7 @@ enum WebUIAssetTool {
         var gfxInput: String?
         var syncInput: String?
         var syncOPFSInput: String?
+        var workerInput: String?
         var outputPath: String?
         var tokensOutputPath: String?
         var manifestOutputPath: String?
@@ -45,6 +46,8 @@ enum WebUIAssetTool {
                 syncInput = iterator.next()
             case "--sync-opfs-input":
                 syncOPFSInput = iterator.next()
+            case "--worker-input":
+                workerInput = iterator.next()
             case "--output":
                 outputPath = iterator.next()
             case "--tokens-output":
@@ -208,6 +211,11 @@ enum WebUIAssetTool {
             syncOPFSContent = try String(contentsOfFile: syncOPFSInput, encoding: .utf8)
         }
 
+        var workerContent = ""
+        if let workerInput {
+            workerContent = try String(contentsOfFile: workerInput, encoding: .utf8)
+        }
+
         // the token vocabulary is written to its own output so the wasm-clean
         // design-system core can embed it without the server-bound WebUI target
         // (p5-t7: `DesignToken` is a client-reachable core surface).
@@ -268,6 +276,7 @@ enum WebUIAssetTool {
             let gfxGz = gfxInput.flatMap { _ in WebUIBuild.gzip(gfxContent) }
             let syncGz = syncInput.flatMap { _ in WebUIBuild.gzip(syncContent) }
             let syncOPFSGz = syncOPFSInput.flatMap { _ in WebUIBuild.gzip(syncOPFSContent) }
+            let workerGz = workerInput.flatMap { _ in WebUIBuild.gzip(workerContent) }
 
             // the first law, enforced where the payloads are fixed: prose never
             // reaches a client. the working sheet may carry designer notes —
@@ -285,6 +294,7 @@ enum WebUIAssetTool {
             payloads.append((gfxInput ?? "webui-abi-gfx.js", gfxContent, .javaScript))
             payloads.append((syncInput ?? "webui-abi-sync.js", syncContent, .javaScript))
             payloads.append((syncOPFSInput ?? "webui-abi-sync-opfs.js", syncOPFSContent, .javaScript))
+            payloads.append((workerInput ?? "webui-worker.js", workerContent, .javaScript))
             payloads.append(("design-system.css (minified)", cssMinified, .css))
             var proseFound = false
             for payload in payloads {
@@ -304,6 +314,7 @@ enum WebUIAssetTool {
             let generated = try generateAssetsSource(
                 css: cssContent, js: jsContent, engine: engineContent, shell: shellContent,
                 ext: extContent, gfx: gfxContent, sync: syncContent, syncOPFS: syncOPFSContent,
+                worker: workerContent,
                 cssMinified: cssMinified,
                 cssGzip: cssGz?.base64EncodedString() ?? "",
                 jsGzip: jsGz?.base64EncodedString() ?? "",
@@ -312,7 +323,8 @@ enum WebUIAssetTool {
                 extGzip: extGz?.base64EncodedString() ?? "",
                 gfxGzip: gfxGz?.base64EncodedString() ?? "",
                 syncGzip: syncGz?.base64EncodedString() ?? "",
-                syncOPFSGzip: syncOPFSGz?.base64EncodedString() ?? ""
+                syncOPFSGzip: syncOPFSGz?.base64EncodedString() ?? "",
+                workerGzip: workerGz?.base64EncodedString() ?? ""
             )
 
             try generated.write(toFile: outputPath, atomically: true, encoding: .utf8)
@@ -325,7 +337,8 @@ enum WebUIAssetTool {
             let gfxBytes = gfxContent.utf8.count
             let syncBytes = syncContent.utf8.count
             let syncOPFSBytes = syncOPFSContent.utf8.count
-            print("generated \(outputPath) (\(cssBytes) bytes CSS, \(jsBytes) bytes JS, \(engineBytes) bytes engine, \(shellBytes) bytes shell, \(extBytes) bytes engine-ext, \(gfxBytes) bytes gfx, \(syncBytes) bytes sync, \(syncOPFSBytes) bytes sync-opfs)")
+            let workerBytes = workerContent.utf8.count
+            print("generated \(outputPath) (\(cssBytes) bytes CSS, \(jsBytes) bytes JS, \(engineBytes) bytes engine, \(shellBytes) bytes shell, \(extBytes) bytes engine-ext, \(gfxBytes) bytes gfx, \(syncBytes) bytes sync, \(syncOPFSBytes) bytes sync-opfs, \(workerBytes) bytes worker)")
 
             // the SERVED numbers, for the budget gate. `plugin budget` otherwise has to
             // measure the working files, and the sheet differs from what ships by ~15%
@@ -340,6 +353,7 @@ enum WebUIAssetTool {
                     "gfx": ["raw": gfxBytes, "gz": gfxGz?.count ?? 0],
                     "sync": ["raw": syncBytes, "gz": syncGz?.count ?? 0],
                     "syncOPFS": ["raw": syncOPFSBytes, "gz": syncOPFSGz?.count ?? 0],
+                    "worker": ["raw": workerBytes, "gz": workerGz?.count ?? 0],
                 ]
                 // the js asset is optional: a target that ships no separate js
                 // (the framework itself, since the engine replaced the runtime)
@@ -389,10 +403,10 @@ enum WebUIAssetTool {
 
     static func generateAssetsSource(
         css: String, js: String, engine: String, shell: String, ext: String, gfx: String,
-        sync: String, syncOPFS: String,
+        sync: String, syncOPFS: String, worker: String,
         cssMinified: String,
         cssGzip: String, jsGzip: String, engineGzip: String, shellGzip: String, extGzip: String,
-        gfxGzip: String, syncGzip: String, syncOPFSGzip: String
+        gfxGzip: String, syncGzip: String, syncOPFSGzip: String, workerGzip: String
     ) throws -> String {
         let escapedCSS = css.replacingOccurrences(of: "\\", with: "\\\\")
         let escapedJS = js.replacingOccurrences(of: "\\", with: "\\\\")
@@ -402,6 +416,7 @@ enum WebUIAssetTool {
         let escapedGfx = gfx.replacingOccurrences(of: "\\", with: "\\\\")
         let escapedSync = sync.replacingOccurrences(of: "\\", with: "\\\\")
         let escapedSyncOPFS = syncOPFS.replacingOccurrences(of: "\\", with: "\\\\")
+        let escapedWorker = worker.replacingOccurrences(of: "\\", with: "\\\\")
 
         let indentedCSS = escapedCSS
             .split(separator: "\n", omittingEmptySubsequences: false)
@@ -439,6 +454,11 @@ enum WebUIAssetTool {
             .joined(separator: "\n")
 
         let indentedSyncOPFS = escapedSyncOPFS
+            .split(separator: "\n", omittingEmptySubsequences: false)
+            .map { "    \($0)" }
+            .joined(separator: "\n")
+
+        let indentedWorker = escapedWorker
             .split(separator: "\n", omittingEmptySubsequences: false)
             .map { "    \($0)" }
             .joined(separator: "\n")
@@ -497,6 +517,12 @@ enum WebUIAssetTool {
             public static let syncOPFS: String = \"\"\"
         \(indentedSyncOPFS)
             \"\"\"
+            /// the compute worker (D14): the one lazy worker a `.worker` island
+            /// posts a job to; a static same-origin script so the worker-src CSP
+            /// stays 'self'.
+            public static let worker: String = \"\"\"
+        \(indentedWorker)
+            \"\"\"
             /// the sheet exactly as it ships: minified at BUILD time, so the served
             /// bytes are build-time-known and therefore compressible at build time.
             public static let cssMinified: String = \"\"\"
@@ -512,6 +538,7 @@ enum WebUIAssetTool {
             private static let gfxGzipBase64 = "\(gfxGzip)"
             private static let syncGzipBase64 = "\(syncGzip)"
             private static let syncOPFSGzipBase64 = "\(syncOPFSGzip)"
+            private static let workerGzipBase64 = "\(workerGzip)"
             public static let cssGzip: [UInt8]? = decodeGzip(cssGzipBase64)
         \(jsGzipProperty)    public static let engineGzip: [UInt8]? = decodeGzip(engineGzipBase64)
             public static let shellGzip: [UInt8]? = decodeGzip(shellGzipBase64)
@@ -519,6 +546,7 @@ enum WebUIAssetTool {
             public static let gfxGzip: [UInt8]? = decodeGzip(gfxGzipBase64)
             public static let syncGzip: [UInt8]? = decodeGzip(syncGzipBase64)
             public static let syncOPFSGzip: [UInt8]? = decodeGzip(syncOPFSGzipBase64)
+            public static let workerGzip: [UInt8]? = decodeGzip(workerGzipBase64)
             private static func decodeGzip(_ text: String) -> [UInt8]? {
                 guard !text.isEmpty, let bytes = Base64.decode(text), !bytes.isEmpty else { return nil }
                 return bytes

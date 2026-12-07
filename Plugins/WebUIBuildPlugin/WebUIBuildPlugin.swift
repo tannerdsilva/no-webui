@@ -125,6 +125,12 @@ struct WebUIBuildPlugin: BuildToolPlugin {
 			args += ["--gfx-input", gfxFile.path]
 			inputs.append(gfxFile)
 		}
+		let workerFile = assetsDir.appendingPathComponent("webui-worker.js")
+		guard FileManager.default.fileExists(atPath: workerFile.path) else {
+			throw BuildError("designer/assets/webui-worker.js not found at \(assetsDir.path) — the compute-worker asset is required")
+		}
+		args += ["--worker-input", workerFile.path]
+		inputs.append(workerFile)
 		let syncFile = assetsDir.appendingPathComponent("webui-abi-sync.js")
 		let syncOPFSFile = assetsDir.appendingPathComponent("webui-abi-sync-opfs.js")
 		if FileManager.default.fileExists(atPath: syncFile.path) {

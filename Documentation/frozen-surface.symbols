@@ -10,7 +10,7 @@
 # forced it. `Tests/WebUITests/FrozenSurfaceTests.swift` fails when this
 # file and a fresh extraction diverge, naming every added and removed symbol.
 #
-# re-measured 2026-12-07: 7309 symbols across 12 modules.
+# re-measured 2026-12-07: 7325 symbols across 12 modules.
 
 ## WebUIWire
 
@@ -2412,6 +2412,7 @@ DisplayListEncoder.Opcode.clipRect
 DisplayListEncoder.Opcode.drawImage
 DisplayListEncoder.Opcode.end
 DisplayListEncoder.Opcode.fillRect
+DisplayListEncoder.Opcode.fillText
 DisplayListEncoder.Opcode.init(rawValue:)
 DisplayListEncoder.Opcode.restore
 DisplayListEncoder.Opcode.save
@@ -2421,6 +2422,7 @@ DisplayListEncoder.bytes
 DisplayListEncoder.clipRect(_:)
 DisplayListEncoder.drawImage(_:src:dst:)
 DisplayListEncoder.fillRect(_:color:)
+DisplayListEncoder.fillText(_:x:y:size:alignment:color:)
 DisplayListEncoder.finish()
 DisplayListEncoder.flush()
 DisplayListEncoder.header
@@ -2435,6 +2437,7 @@ GraphicsContext
 GraphicsContext.clipRect(_:)
 GraphicsContext.drawImage(_:src:dst:)
 GraphicsContext.fillRect(_:color:)
+GraphicsContext.fillText(_:x:y:size:alignment:color:)
 GraphicsContext.restore()
 GraphicsContext.save()
 GraphicsContext.setTransform(_:)
@@ -2443,18 +2446,25 @@ RecordingGraphicsContext.Primitive
 RecordingGraphicsContext.Primitive.clipRect(_:)
 RecordingGraphicsContext.Primitive.drawImage(imageID:src:dst:)
 RecordingGraphicsContext.Primitive.fillRect(_:_:)
+RecordingGraphicsContext.Primitive.fillText(_:x:y:size:alignment:color:)
 RecordingGraphicsContext.Primitive.restore
 RecordingGraphicsContext.Primitive.save
 RecordingGraphicsContext.Primitive.setTransform(_:)
 RecordingGraphicsContext.clipRect(_:)
 RecordingGraphicsContext.drawImage(_:src:dst:)
 RecordingGraphicsContext.fillRect(_:color:)
+RecordingGraphicsContext.fillText(_:x:y:size:alignment:color:)
 RecordingGraphicsContext.init()
 RecordingGraphicsContext.primitives
 RecordingGraphicsContext.reset()
 RecordingGraphicsContext.restore()
 RecordingGraphicsContext.save()
 RecordingGraphicsContext.setTransform(_:)
+TextAlignment
+TextAlignment.center
+TextAlignment.init(rawValue:)
+TextAlignment.left
+TextAlignment.right
 Tile
 Tile.byteCount
 Tile.init(key:slot:byteCount:isDirty:stamp:)
@@ -2491,12 +2501,14 @@ WebGL2Encoder.Opcode.init(rawValue:)
 WebGL2Encoder.Opcode.popState
 WebGL2Encoder.Opcode.pushState
 WebGL2Encoder.Opcode.scissor
+WebGL2Encoder.Opcode.textRun
 WebGL2Encoder.Opcode.transform
 WebGL2Encoder.byteCount
 WebGL2Encoder.bytes
 WebGL2Encoder.clipRect(_:)
 WebGL2Encoder.drawImage(_:src:dst:)
 WebGL2Encoder.fillRect(_:color:)
+WebGL2Encoder.fillText(_:x:y:size:alignment:color:)
 WebGL2Encoder.finish()
 WebGL2Encoder.header
 WebGL2Encoder.init()
@@ -4244,6 +4256,8 @@ WebUIAssets.sync
 WebUIAssets.syncGzip
 WebUIAssets.syncOPFS
 WebUIAssets.syncOPFSGzip
+WebUIAssets.worker
+WebUIAssets.workerGzip
 WebUIFailure
 WebUIFailure.atCapacity(kind:limit:)
 WebUIFailure.entropyUnavailable
@@ -5244,6 +5258,8 @@ WebUIDataSheet.Cell.selected
 WebUIDataSheet.Cell.value
 WebUIDataSheet.cells
 WebUIDataSheet.init(cells:)
+WebUIDataSheet.previewColumns
+WebUIDataSheet.previewRows
 WebUIDataSheet.render(into:)
 WebUIDatePicker
 WebUIDatePicker.Day

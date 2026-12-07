@@ -34,6 +34,8 @@ if probeArguments.contains("--styled") {
 	try await CanvaSyncProbe.run(port: selectorPort("--canva-sync", default: CanvaSyncProbe.defaultPort))
 } else if probeArguments.contains("--canva") {
 	try await CanvaProbe.run(port: selectorPort("--canva", default: CanvaProbe.defaultPort))
+} else if probeArguments.contains("--sheets") {
+	try await SheetsProbe.run(port: selectorPort("--sheets", default: SheetsProbe.defaultPort))
 } else if probeArguments.contains("bench") || probeArguments.contains("--bench") {
 	runBench()
 } else {
@@ -43,6 +45,7 @@ if probeArguments.contains("--styled") {
 	print("       WebUIProbe --desktop [port]")
 	print("       WebUIProbe --canva [port]")
 	print("       WebUIProbe --canva-sync [port]")
+	print("       WebUIProbe --sheets [port]")
 	print("       WebUIProbe bench [--iterations N] [--warmup N]")
 	exit(1)
 }

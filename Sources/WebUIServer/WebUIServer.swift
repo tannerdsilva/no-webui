@@ -21,6 +21,7 @@ private enum CachedAssets {
 	static let shell = ByteBuffer(string: WebUIAssets.shell)
 	static let sync = ByteBuffer(string: WebUIAssets.sync)
 	static let syncOPFS = ByteBuffer(string: WebUIAssets.syncOPFS)
+	static let worker = ByteBuffer(string: WebUIAssets.worker)
 	/// the build-time pre-compressed variants, served when the client accepts gzip.
 	/// `nil` when the build host had no `gzip`, in which case the raw bytes serve.
 	/// the runtime never compresses anything — see `WebUIAssetTool.gzipBase64`.
@@ -31,6 +32,7 @@ private enum CachedAssets {
 	static let shellGzip = WebUIAssets.shellGzip.map { ByteBuffer(bytes: $0) }
 	static let syncGzip = WebUIAssets.syncGzip.map { ByteBuffer(bytes: $0) }
 	static let syncOPFSGzip = WebUIAssets.syncOPFSGzip.map { ByteBuffer(bytes: $0) }
+	static let workerGzip = WebUIAssets.workerGzip.map { ByteBuffer(bytes: $0) }
 }
 
 // MARK: - host assets
@@ -44,7 +46,8 @@ private enum CachedAssets {
 ///
 /// the framework routes win: a host asset whose path collides with
 /// `/__assets/css`, `/__assets/css.<sha>`, `/ui/webui-engine.js`,
-/// `/ui/webui-engine-ext.js`, or `/ui/webui-shell.js` is never reached.
+/// `/ui/webui-engine-ext.js`, `/ui/webui-abi-gfx.js`, `/ui/webui-worker.js`,
+/// or `/ui/webui-shell.js` is never reached.
 public struct WebUIServerAsset: Sendable {
 	/// the response body. `text` covers css/js/html; `bytes` covers binary
 	/// payloads (fonts) that must not round-trip through `String`.
@@ -2241,6 +2244,7 @@ final class Runner: Sendable {
 			("/ui/webui-abi-gfx.js", SHA256Digest.hex(Array(WebUIAssets.gfx.utf8))),
 			("/ui/webui-abi-sync.js", SHA256Digest.hex(Array(WebUIAssets.sync.utf8))),
 			("/ui/webui-abi-sync-opfs.js", SHA256Digest.hex(Array(WebUIAssets.syncOPFS.utf8))),
+			("/ui/webui-worker.js", SHA256Digest.hex(Array(WebUIAssets.worker.utf8))),
 			("/__assets/css", SHA256Digest.hex(Array(DesignSystemAssets.minifiedCss.utf8))),
 		]
 		for asset in config.assets where asset.contentType == "application/wasm" {
@@ -2502,6 +2506,18 @@ final class Runner: Sendable {
 						channel: channel.channel,
 						bytes: CachedAssets.syncOPFS,
 						gzip: CachedAssets.syncOPFSGzip,
+						acceptEncoding: acceptEncoding,
+						contentType: "text/javascript; charset=utf-8",
+						cacheControl: "public, max-age=\(config.assetCacheSeconds)"
+					)
+				} else if path == "/ui/webui-worker.js" {
+					// the compute worker (D14): the one lazy worker a `.worker`
+					// island posts to. a same-origin static script so the CSP's
+					// worker-src stays 'self' (a blob worker would need blob:).
+					try await respond(
+						channel: channel.channel,
+						bytes: CachedAssets.worker,
+						gzip: CachedAssets.workerGzip,
 						acceptEncoding: acceptEncoding,
 						contentType: "text/javascript; charset=utf-8",
 						cacheControl: "public, max-age=\(config.assetCacheSeconds)"

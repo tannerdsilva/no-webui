@@ -1,4 +1,5 @@
 import WebUI
+import WebUIWorkspaces
 
 // ============================================================================
 // MARK: - Data & rich display extras
@@ -307,22 +308,74 @@ public struct WebUIKanban: View {
 }
 
 // MARK: WebUI Data Sheet
-/// a spreadsheet-style grid with a formula bar.
+/// a spreadsheet-style grid with a formula bar, rendered from the real grid
+/// engine (d14).
+///
+/// the cells no longer paint a static mockup: each one is seeded into a
+/// ``SheetModel``, formulas go through the lexer/parser and the dirty dag, and
+/// the markup shows the engine's evaluated values. the visible window is the
+/// resolved frame's first rows — a server preview, not the million-row canvas
+/// surface (which is the `SheetsLite` island). a formula cell carries
+/// `.sheet__cell--formula` and the formula bar shows its source, so what the
+/// reader sees and what the engine computed cannot disagree.
 public struct WebUIDataSheet: View {
+    /// how many rows the server preview shows.
+    public static let previewRows = 14
+    /// how many data columns the preview shows (the stylesheet's five-column
+    /// grid is the gutter plus these four).
+    public static let previewColumns = 4
+
     public struct Cell: Sendable { public let ref: String; public let value: String; public let num: Bool; public let selected: Bool
         public init(_ ref: String, _ value: String, num: Bool = false, selected: Bool = false) { self.ref = ref; self.value = value; self.num = num; self.selected = selected } }
     public let cells: [Cell]
     public init(cells: [Cell]) { self.cells = cells }
 
     public func render(into buffer: inout HTMLBuffer) {
-        var html = "<div class=\"sheet\">"
-        html += "<div class=\"sheet__formula\"><span class=\"sheet__cellref\">\(RenderContext.currentStrings.formula)</span><span class=\"sheet__formula-input\"></span></div>"
-        html += "<div class=\"sheet__grid\">"
-        html += "<div class=\"sheet__row\"><span class=\"sheet__corner\"></span>"
-        for col in ["A", "B", "C", "D", "E"] { html += "<span class=\"sheet__colhead\">\(col)</span>" }
-        html += "</div>"
+        var model = SheetModel(rows: min(64, max(Self.previewRows + 1, 24)), columns: 8)
+        model.geometry.frozenRows = 0
+        model.geometry.frozenColumns = 0
+        var selected: CellAddress?
+        var highestRow = 0
         for cell in cells {
-            html += "<div class=\"sheet__cell\(cell.num ? " sheet__cell--num" : "")\(cell.selected ? " sheet__cell--selected" : "")\" data-ref=\"\(htmlEscape(cell.ref))\">\(htmlEscape(cell.value))</div>"
+            guard let address = CellAddress(a1: cell.ref) else { continue }
+            highestRow = max(highestRow, address.row)
+            if cell.value.hasPrefix("=") {
+                model.engine.setFormula(cell.value, at: address)
+            } else if cell.num, let number = Double(cell.value) {
+                model.engine.setValue(.number(number), at: address)
+            } else {
+                model.engine.setValue(.text(cell.value), at: address)
+            }
+            if cell.selected { selected = address }
+        }
+        model.engine.evaluateDirty()
+        let active = selected ?? CellAddress(row: 0, column: 0)
+        model.selection.select(active)
+
+        let rows = min(24, max(Self.previewRows, highestRow + 1))
+        var html = "<div class=\"sheet\">"
+        html += "<div class=\"sheet__formula\"><span class=\"sheet__cellref\">\(active.a1)</span>"
+        html += "<span class=\"sheet__fx\">fx</span>"
+        let source = model.engine.formulaSource(at: active)
+        let formulaText = source.map { "=" + $0 } ?? model.engine.value(at: active).displayText
+        html += "<span class=\"sheet__formula-input\">\(htmlEscape(formulaText))</span></div>"
+        html += "<div class=\"sheet__grid\">"
+        html += "<span class=\"sheet__corner\"></span>"
+        for column in 0..<Self.previewColumns {
+            html += "<span class=\"sheet__colhead\">\(CellAddress.columnLabel(column))</span>"
+        }
+        for row in 0..<rows {
+            html += "<span class=\"sheet__rowhead\">\(row + 1)</span>"
+            for column in 0..<Self.previewColumns {
+                let address = CellAddress(row: row, column: column)
+                let value = model.engine.value(at: address)
+                let isFormula = model.engine.formulaSource(at: address) != nil
+                var classes = "sheet__cell"
+                if value.isNumeric { classes += " sheet__cell--num" }
+                if isFormula { classes += " sheet__cell--formula" }
+                if address == active { classes += " sheet__cell--selected" }
+                html += "<div class=\"\(classes)\" data-ref=\"\(address.a1)\">\(htmlEscape(value.displayText))</div>"
+            }
         }
         html += "</div></div>"
         buffer.append(html)

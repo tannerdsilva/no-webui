@@ -229,6 +229,23 @@ func dataSheet() {
     #expect(h.contains("sheet__cell--selected"))
 }
 
+@Test("WebUIDataSheet evaluates its formulas through the grid engine")
+func dataSheetFormulas() {
+    let v = WebUIDataSheet(cells: [
+        .init("A1", "2", num: true),
+        .init("B1", "3", num: true),
+        .init("C1", "=A1*B1"),
+        .init("C2", "=SUM(A1:B1)", selected: true),
+    ])
+    let h = v.markup.html
+    // the formula cells render the engine's values, not the source text
+    #expect(h.contains(">6</div>"))
+    #expect(h.contains(">5</div>"))
+    #expect(h.contains("sheet__cell--formula"))
+    // the formula bar shows the active cell's source
+    #expect(h.contains("=SUM(A1:B1)"))
+}
+
 @Test("WebUIJsonTree renders nested nodes")
 func jsonTree() {
     let v = WebUIJsonTree(nodes: [.init("user", value: "", type: .number, open: true, children: [.init("name", value: "a", type: .string)])])

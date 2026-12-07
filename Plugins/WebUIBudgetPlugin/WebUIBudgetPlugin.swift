@@ -503,7 +503,12 @@ struct WebUIBudgetPlugin: CommandPlugin {
     ///                                          +3,594 raw / +863 gz)
     /// both ceilings move to the smallest hundred strictly above — 82,700 / 17,800.
     private static let ceilings: [Ceiling] = [
-        Ceiling(surface: "engine", label: "webui-engine.js", raw: 136_600, gz: 29_700),
+        // re-pinned 2026-12-07 (d14): the engine gained the lazy compute-worker
+        // host (`webui_io.worker_post`, the 30 s idle reaper, and the
+        // `WebUIEngine.worker` / `WebUIEngine.sheet` doors) plus the sheet
+        // clipboard bridge. measured 147,715 raw / 31,960 gz — the smallest
+        // hundred strictly above.
+        Ceiling(surface: "engine", label: "webui-engine.js", raw: 147_800, gz: 32_000),
         Ceiling(surface: "engineExt", label: "webui-engine-ext.js", raw: 82_700, gz: 17_800),
         Ceiling(surface: "sheet", label: "design-system.css", raw: 335_000, gz: 49_500),
         Ceiling(surface: "shell", label: "webui-shell.js", raw: 4_500, gz: 1_400),
@@ -514,7 +519,13 @@ struct WebUIBudgetPlugin: CommandPlugin {
         // d8's canvas interpreter: measured 31,785 raw / 7,006 gz on this tree.
         // the smallest hundred strictly above the measurement — a lazy-loaded
         // asset whose whole point is that a non-graphics page never fetches it.
-        Ceiling(surface: "gfx", label: "webui-abi-gfx.js", raw: 31_800, gz: 7_100),
+        // re-pinned 2026-12-07 (d14): the display list gained the text
+        // primitive (`fillText`, opcode 0x07) a spreadsheet cannot exist
+        // without. measured 32,878 raw / 7,290 gz.
+        Ceiling(surface: "gfx", label: "webui-abi-gfx.js", raw: 32_900, gz: 7_300),
+        // the one lazy compute worker (d14): a static same-origin script so the
+        // worker-src CSP stays 'self'. measured 3,325 raw / 1,113 gz.
+        Ceiling(surface: "worker", label: "webui-worker.js", raw: 3_400, gz: 1_200),
     ]
 
     /// a capability island is a per-capability artifact; the ceiling is per file,
@@ -564,6 +575,11 @@ struct WebUIBudgetPlugin: CommandPlugin {
         // the shared renderer, and strips to 440,624 B / 184,439 B gz. the
         // ceiling is ~2% above the measurement, the same shape as the chart pin.
         "WebUICanvaWorkspaceIsland.wasm": 450_000,
+        // `WebUIWorkspacesIsland.wasm` — measured 2026-12-07 (d14): the
+        // million-row grid links the canvas leaf, the sparse store, the
+        // lexer/parser/evaluator and the dirty dag, and strips to 577,028 B /
+        // 231,861 B gz. the ceiling is ~1.4% above the measurement.
+        "WebUIWorkspacesIsland.wasm": 585_000,
     ]
 
     /// the ceiling that applies to one island artifact.
