@@ -526,7 +526,14 @@ struct WebUIBudgetPlugin: CommandPlugin {
         // re-pinned 2026-12-07 (d14): the display list gained the text
         // primitive (`fillText`, opcode 0x07) a spreadsheet cannot exist
         // without. measured 32,878 raw / 7,290 gz.
-        Ceiling(surface: "gfx", label: "webui-abi-gfx.js", raw: 32_900, gz: 7_300),
+        // re-pinned 2026-12-07 (d17): the shim gained the gles3 webgl2
+        // backend — the shader pair, the 64-byte instance decoder, the
+        // renderer probe, the swiftshader/llvmpipe fallback to the canvas 2d
+        // replay, the context-lost handoff and the 32 MiB texture pool.
+        // measured 56,734 raw / 12,122 gz — the smallest hundred above.
+        // pages without a `data-webui-gfx="webgl2"` canvas never create a gl
+        // context; pages that never draw never fetch this shard at all.
+        Ceiling(surface: "gfx", label: "webui-abi-gfx.js", raw: 56_800, gz: 12_200),
         // the one lazy compute worker (d14): a static same-origin script so the
         // worker-src CSP stays 'self'. measured 3,325 raw / 1,113 gz.
         Ceiling(surface: "worker", label: "webui-worker.js", raw: 3_400, gz: 1_200),

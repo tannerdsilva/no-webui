@@ -10,7 +10,7 @@
 # forced it. `Tests/WebUITests/FrozenSurfaceTests.swift` fails when this
 # file and a fresh extraction diverge, naming every added and removed symbol.
 #
-# re-measured 2026-12-07: 7327 symbols across 12 modules.
+# re-measured 2026-12-07: 7355 symbols across 12 modules.
 
 ## WebUIWire
 
@@ -2433,6 +2433,24 @@ DisplayListEncoder.restore()
 DisplayListEncoder.save()
 DisplayListEncoder.setTransform(_:)
 DisplayListEncoder.version
+GraphicsCapabilityError
+GraphicsCapabilityError.computeUnsupported(profile:)
+GraphicsCapabilityError.instanceBatchInsufficient(profile:limit:)
+GraphicsCapabilityError.instancingUnsupported(profile:)
+GraphicsCapabilityError.samplesExceeded(profile:requested:limit:)
+GraphicsCapabilityError.textureUnitsInsufficient(profile:required:limit:)
+GraphicsCapabilityError.uniformVectorsInsufficient(profile:required:limit:)
+GraphicsCapabilityProfile
+GraphicsCapabilityProfile.init(name:maxTextureSize:maxTextureUnits:maxSamples:maxUniformVectors:maxInstancesPerBatch:supportsInstancing:supportsCompute:)
+GraphicsCapabilityProfile.maxInstancesPerBatch
+GraphicsCapabilityProfile.maxSamples
+GraphicsCapabilityProfile.maxTextureSize
+GraphicsCapabilityProfile.maxTextureUnits
+GraphicsCapabilityProfile.maxUniformVectors
+GraphicsCapabilityProfile.name
+GraphicsCapabilityProfile.supportsCompute
+GraphicsCapabilityProfile.supportsInstancing
+GraphicsCapabilityProfile.videoCoreVII
 GraphicsContext
 GraphicsContext.clipRect(_:)
 GraphicsContext.drawImage(_:src:dst:)
@@ -2492,29 +2510,39 @@ TilePool.tileByteCount
 TilePool.tileEdge
 TilePool.tiles
 TilePool.totalBytes
+WebGL2EncodeError
+WebGL2EncodeError.textUnsupported
+WebGL2EncodeError.textureSizeExceeded(limit:width:height:)
+WebGL2EncodeError.textureUnitsExceeded(limit:)
 WebGL2Encoder
 WebGL2Encoder.Opcode
+WebGL2Encoder.Opcode.batch
 WebGL2Encoder.Opcode.end
-WebGL2Encoder.Opcode.fillQuad
-WebGL2Encoder.Opcode.imageQuad
+WebGL2Encoder.Opcode.image
 WebGL2Encoder.Opcode.init(rawValue:)
-WebGL2Encoder.Opcode.popState
-WebGL2Encoder.Opcode.pushState
 WebGL2Encoder.Opcode.scissor
-WebGL2Encoder.Opcode.textRun
-WebGL2Encoder.Opcode.transform
 WebGL2Encoder.byteCount
 WebGL2Encoder.bytes
 WebGL2Encoder.clipRect(_:)
+WebGL2Encoder.drawCalls
 WebGL2Encoder.drawImage(_:src:dst:)
+WebGL2Encoder.failure
 WebGL2Encoder.fillRect(_:color:)
 WebGL2Encoder.fillText(_:x:y:size:alignment:color:)
 WebGL2Encoder.finish()
+WebGL2Encoder.flush()
 WebGL2Encoder.header
-WebGL2Encoder.init()
+WebGL2Encoder.header(for:)
+WebGL2Encoder.init(profile:samples:requiresCompute:)
+WebGL2Encoder.instanceCount
+WebGL2Encoder.instanceStride
 WebGL2Encoder.isFinished
+WebGL2Encoder.profile
+WebGL2Encoder.quadVertexCount
+WebGL2Encoder.requiredUniformVectors
 WebGL2Encoder.reset()
 WebGL2Encoder.restore()
+WebGL2Encoder.samples
 WebGL2Encoder.save()
 WebGL2Encoder.setTransform(_:)
 WebGL2Encoder.version

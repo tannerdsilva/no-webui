@@ -330,6 +330,9 @@ let package = Package(
                 // the canva probe renders the workspace's server fallback from
                 // the same body the island artifact runs.
                 "WebUICanvaWorkspace",
+                // the D17 fixture mode encodes the real webgl2 stream the
+                // browser probe renders.
+                "WebUICanvas",
                 "WebUICanvaSync",
                 // the phase-4 sheets probe renders the same seed the grid
                 // island mounts.

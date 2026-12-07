@@ -277,27 +277,13 @@ import WebUIWire
 		#expect(recorder.primitives.isEmpty)
 	}
 
-	@Test func webGL2StreamHeader() {
-		var encoder = WebGL2Encoder()
+	@Test func webGL2StreamHeader() throws {
+		let encoder = try WebGL2Encoder()
 		#expect(encoder.bytes == WebGL2Encoder.header)
-		#expect(bytes(encoder, 0..<4) == [0x57, 0x47, 0x4C, 0x32])  // "WGL2"
-		#expect(encoder.bytes[4] == 1)  // version
-		#expect(encoder.bytes[5] == 1)  // instanced flag
-		encoder.save()
-		encoder.fillRect(RectF(x: 0, y: 0, width: 2, height: 2), color: .white)
-		encoder.drawImage(1, src: .zero, dst: .zero)
-		encoder.finish()
-		// 8 header + 1 push + 21 quad + 37 textured quad + 1 end
-		#expect(encoder.byteCount == 68)
-		#expect(bytes(encoder, 8..<9) == [0x10])
-		#expect(bytes(encoder, 9..<10) == [0x14])
-		#expect(bytes(encoder, 26..<30) == [0xFF, 0xFF, 0xFF, 0xFF])
-		#expect(bytes(encoder, 30..<31) == [0x15])
-		#expect(bytes(encoder, 67..<68) == [0x00])
-	}
-
-	private func bytes(_ encoder: WebGL2Encoder, _ range: Range<Int>) -> [UInt8] {
-		Array(encoder.bytes[range])
+		#expect(encoder.bytes[0..<4] == [0x57, 0x47, 0x4C, 0x32])  // "WGL2"
+		#expect(encoder.bytes[4] == 2)  // version
+		#expect(encoder.bytes[5] == 3)  // instanced | gles3
+		#expect(encoder.byteCount == 24)
 	}
 }
 

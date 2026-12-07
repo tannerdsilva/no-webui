@@ -38,6 +38,8 @@ if probeArguments.contains("--styled") {
 	try await SheetsProbe.run(port: selectorPort("--sheets", default: SheetsProbe.defaultPort))
 } else if probeArguments.contains("--docs") {
 	try await DocsProbe.run(port: selectorPort("--docs", default: DocsProbe.defaultPort))
+} else if probeArguments.contains("--webgl2-fixtures") {
+	WebGL2Fixtures.run()
 } else if probeArguments.contains("bench") || probeArguments.contains("--bench") {
 	runBench()
 } else {
@@ -49,6 +51,7 @@ if probeArguments.contains("--styled") {
 	print("       WebUIProbe --canva-sync [port]")
 	print("       WebUIProbe --sheets [port]")
 	print("       WebUIProbe --docs [port]")
+	print("       WebUIProbe --webgl2-fixtures")
 	print("       WebUIProbe bench [--iterations N] [--warmup N]")
 	exit(1)
 }

@@ -33,6 +33,59 @@
   var BITMAP_BYTES = BITMAP_SIZE * BITMAP_SIZE * 4;
   var BITMAP_CAP = 320 * 1024;
 
+  var WGL_VERSION = 2;
+  var WGL_HEADER_BYTES = 24;
+  var WGL_INSTANCE_BYTES = 64;
+  var WGL_END = 0x00;
+  var WGL_SCISSOR = 0x13;
+  var WGL_IMAGE = 0x18;
+  var WGL_BATCH = 0x20;
+  var GL_TEXTURE_BYTES_CAP = 32 * 1024 * 1024;
+  var GL_LIMITS = {
+    maxTextureSize: 4096,
+    maxTextureUnits: 16,
+    maxSamples: 4,
+    maxUniformVectors: 256,
+    maxInstancesPerBatch: 4096
+  };
+  var SOFTWARE_RENDERER = /swiftshader|llvmpipe|softpipe|software|basic render|microsoft basic/i;
+  var GL_VERTEX_SHADER = [
+    '#version 300 es',
+    'layout(location=0) in vec3 aXfA;',
+    'layout(location=1) in vec3 aXfB;',
+    'layout(location=2) in vec4 aRect;',
+    'layout(location=3) in vec4 aColor;',
+    'layout(location=4) in vec4 aUV;',
+    'uniform vec2 uViewport;',
+    'out vec4 vColor;',
+    'out vec2 vUV;',
+    'void main() {',
+    '  vec2 corner = vec2(float(gl_VertexID & 1), float((gl_VertexID >> 1) & 1));',
+    '  vec2 p = aRect.xy + corner * aRect.zw;',
+    '  vec2 t = vec2(aXfA.x * p.x + aXfB.x * p.y + aXfA.z, aXfA.y * p.x + aXfB.y * p.y + aXfB.z);',
+    '  gl_Position = vec4(t.x / uViewport.x * 2.0 - 1.0, 1.0 - t.y / uViewport.y * 2.0, 0.0, 1.0);',
+    '  vColor = aColor;',
+    '  vUV = aUV.xy + corner * (aUV.zw - aUV.xy);',
+    '}'
+  ].join('\n');
+  var GL_FRAGMENT_SHADER = [
+    '#version 300 es',
+    'precision mediump float;',
+    'uniform sampler2D uTex;',
+    'uniform vec2 uTexSize;',
+    'uniform int uTextured;',
+    'in vec4 vColor;',
+    'in vec2 vUV;',
+    'out vec4 outColor;',
+    'void main() {',
+    '  if (uTextured == 1) {',
+    '    outColor = texture(uTex, vUV / uTexSize) * vColor;',
+    '  } else {',
+    '    outColor = vColor;',
+    '  }',
+    '}'
+  ].join('\n');
+
   var BACKGROUND = '#f7f6f2';
   var TEXT_DECODER = new TextDecoder();
 
@@ -46,6 +99,8 @@
   var traps = 0;
   var recoveries = 0;
   var installed = false;
+  var glContexts = 0;
+  var rejections = 0;
 
   function now() {
     if (typeof performance !== 'undefined' && performance.now) { return performance.now(); }
@@ -57,12 +112,14 @@
   }
 
   function makeTarget(mod, canvas) {
-    var context = canvas.getContext('2d', { alpha: false });
-    if (!context) { return null; }
     var target = {
       mod: mod,
       canvas: canvas,
-      context: context,
+      context: null,
+      backend: 'canvas2d',
+      fallback: null,
+      renderer: null,
+      software: false,
       dpr: 1,
       width: 0,
       height: 0,
@@ -71,6 +128,7 @@
       copyMs: 0,
       retained: new Uint8Array(0),
       retainedLength: 0,
+      frameKind: 0,
       primitives: 0,
       bytes: 0,
       maxBytes: 0,
@@ -87,8 +145,46 @@
       scratch: new Uint8Array(POINTER_BYTES + SAMPLE_BYTES * MAX_COALESCED),
       observer: null,
       listeners: [],
-      attached: false
+      attached: false,
+      gl: null,
+      glLost: false,
+      glDraws: 0,
+      glInstances: 0,
+      glTextures: {},
+      glTextureBytes: 0,
+      glTextureStamp: 0,
+      glSlotImages: {},
+      fallbackCanvas: null,
+      fallbackContext: null,
+      wglDraws: 0,
+      wglInstances: 0,
+      lastReject: null
     };
+    if (canvas.getAttribute('data-webui-gfx') === 'webgl2') {
+      var probe = detectRenderer();
+      target.renderer = probe.renderer;
+      target.software = probe.software;
+      if (!probe.supported) { target.fallback = 'webgl2-unavailable'; }
+      else if (probe.software) { target.fallback = 'software-renderer'; }
+      else if (makeGL(target)) { target.backend = 'webgl2'; }
+      else { target.fallback = 'context-unavailable'; }
+    }
+    if (target.backend === 'canvas2d') {
+      target.context = canvas.getContext('2d', { alpha: false });
+      if (!target.context) { return null; }
+    }
+    canvas.addEventListener('webglcontextlost', function (event) {
+      if (target.backend !== 'webgl2') { return; }
+      event.preventDefault();
+      target.glLost = true;
+      target.backend = 'canvas2d';
+      target.fallback = 'context-lost';
+      target.context = fallbackSurface(target);
+      if (target.context && target.retainedLength) {
+        var view = new DataView(target.retained.buffer, 0, target.retainedLength);
+        renderCanvasWGL(target, target.retained, view, target.retainedLength);
+      }
+    }, false);
     return target;
   }
 
@@ -103,6 +199,17 @@
     return value;
   }
 
+  function paintBitmap(context, id) {
+    var hue = (id * 47) % 360;
+    var gradient = context.createLinearGradient(0, 0, BITMAP_SIZE, BITMAP_SIZE);
+    gradient.addColorStop(0, 'hsl(' + hue + ',58%,64%)');
+    gradient.addColorStop(1, 'hsl(' + ((hue + 44) % 360) + ',58%,46%)');
+    context.fillStyle = gradient;
+    context.fillRect(0, 0, BITMAP_SIZE, BITMAP_SIZE);
+    context.fillStyle = 'rgba(255,255,255,0.32)';
+    context.fillRect(7, 7, BITMAP_SIZE - 14, 5);
+  }
+
   function bitmapFor(target, id) {
     var entry = target.bitmaps[id];
     if (entry) {
@@ -113,14 +220,7 @@
     var offscreen = new OffscreenCanvas(BITMAP_SIZE, BITMAP_SIZE);
     var context = offscreen.getContext('2d');
     if (!context) { return null; }
-    var hue = (id * 47) % 360;
-    var gradient = context.createLinearGradient(0, 0, BITMAP_SIZE, BITMAP_SIZE);
-    gradient.addColorStop(0, 'hsl(' + hue + ',58%,64%)');
-    gradient.addColorStop(1, 'hsl(' + ((hue + 44) % 360) + ',58%,46%)');
-    context.fillStyle = gradient;
-    context.fillRect(0, 0, BITMAP_SIZE, BITMAP_SIZE);
-    context.fillStyle = 'rgba(255,255,255,0.32)';
-    context.fillRect(7, 7, BITMAP_SIZE - 14, 5);
+    paintBitmap(context, id);
     var bitmap = offscreen.transferToImageBitmap();
     if (!bitmap) { return null; }
     target.bitmaps[id] = { bitmap: bitmap, bytes: BITMAP_BYTES, stamp: ++target.bitmapStamp };
@@ -154,6 +254,395 @@
     }
     target.bitmaps = {};
     target.bitmapBytes = 0;
+  }
+
+  function detectRenderer() {
+    var result = { supported: false, software: true, renderer: 'unavailable' };
+    var canvas = document.createElement('canvas');
+    canvas.width = 1;
+    canvas.height = 1;
+    var gl = null;
+    try { gl = canvas.getContext('webgl2', { failIfMajorPerformanceCaveat: false }); } catch (error) { gl = null; }
+    if (!gl) { return result; }
+    result.supported = true;
+    var renderer = String(gl.getParameter(gl.RENDERER) || '');
+    try {
+      var extension = gl.getExtension('WEBGL_debug_renderer_info');
+      if (extension) { renderer = String(gl.getParameter(extension.UNMASKED_RENDERER_WEBGL) || renderer); }
+    } catch (error) { }
+    result.renderer = renderer;
+    result.software = SOFTWARE_RENDERER.test(renderer);
+    try {
+      var lose = gl.getExtension('WEBGL_lose_context');
+      if (lose) { lose.loseContext(); }
+    } catch (error) { }
+    return result;
+  }
+
+  function compileShader(gl, type, source) {
+    var shader = gl.createShader(type);
+    gl.shaderSource(shader, source);
+    gl.compileShader(shader);
+    return shader;
+  }
+
+  function makeGL(target) {
+    var canvas = target.canvas;
+    var gl = null;
+    try {
+      gl = canvas.getContext('webgl2', {
+        alpha: false, antialias: true, depth: false, stencil: false,
+        premultipliedAlpha: false, preserveDrawingBuffer: false
+      });
+    } catch (error) { gl = null; }
+    if (!gl) { return false; }
+    var vertex = compileShader(gl, gl.VERTEX_SHADER, GL_VERTEX_SHADER);
+    var fragment = compileShader(gl, gl.FRAGMENT_SHADER, GL_FRAGMENT_SHADER);
+    var program = gl.createProgram();
+    gl.attachShader(program, vertex);
+    gl.attachShader(program, fragment);
+    gl.linkProgram(program);
+    target.glVertexCompiled = !!gl.getShaderParameter(vertex, gl.COMPILE_STATUS);
+    target.glFragmentCompiled = !!gl.getShaderParameter(fragment, gl.COMPILE_STATUS);
+    target.glLinked = !!gl.getProgramParameter(program, gl.LINK_STATUS);
+    target.glLog = String(gl.getShaderInfoLog(vertex) || '') + String(gl.getShaderInfoLog(fragment) || '') + String(gl.getProgramInfoLog(program) || '');
+    if (!target.glVertexCompiled || !target.glFragmentCompiled || !target.glLinked) {
+      try { gl.deleteProgram(program); } catch (error) { }
+      return false;
+    }
+    var buffer = gl.createBuffer();
+    var vao = gl.createVertexArray();
+    gl.bindVertexArray(vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 3, gl.FLOAT, false, WGL_INSTANCE_BYTES, 0);
+    gl.vertexAttribDivisor(0, 1);
+    gl.enableVertexAttribArray(1);
+    gl.vertexAttribPointer(1, 3, gl.FLOAT, false, WGL_INSTANCE_BYTES, 12);
+    gl.vertexAttribDivisor(1, 1);
+    gl.enableVertexAttribArray(2);
+    gl.vertexAttribPointer(2, 4, gl.FLOAT, false, WGL_INSTANCE_BYTES, 24);
+    gl.vertexAttribDivisor(2, 1);
+    gl.enableVertexAttribArray(3);
+    gl.vertexAttribPointer(3, 4, gl.UNSIGNED_BYTE, true, WGL_INSTANCE_BYTES, 40);
+    gl.vertexAttribDivisor(3, 1);
+    gl.enableVertexAttribArray(4);
+    gl.vertexAttribPointer(4, 4, gl.FLOAT, false, WGL_INSTANCE_BYTES, 44);
+    gl.vertexAttribDivisor(4, 1);
+    gl.bindVertexArray(null);
+    var white = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, white);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([255, 255, 255, 255]));
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    target.gl = gl;
+    target.glProgram = program;
+    target.glBuffer = buffer;
+    target.glVao = vao;
+    target.glWhite = white;
+    target.uViewport = gl.getUniformLocation(program, 'uViewport');
+    target.uTexSize = gl.getUniformLocation(program, 'uTexSize');
+    target.uTextured = gl.getUniformLocation(program, 'uTextured');
+    target.uTex = gl.getUniformLocation(program, 'uTex');
+    target.glTextures = {};
+    target.glTextureBytes = 0;
+    target.glTextureStamp = 0;
+    target.glDraws = 0;
+    target.glInstances = 0;
+    target.glLost = false;
+    target.glSlotImages = {};
+    glContexts++;
+    return true;
+  }
+
+  function glTextureFor(target, id) {
+    var entry = target.glTextures[id];
+    if (entry) {
+      entry.stamp = ++target.glTextureStamp;
+      return entry.texture;
+    }
+    if (typeof OffscreenCanvas !== 'function') { return target.glWhite; }
+    var offscreen = new OffscreenCanvas(BITMAP_SIZE, BITMAP_SIZE);
+    var context = offscreen.getContext('2d');
+    if (!context) { return target.glWhite; }
+    paintBitmap(context, id);
+    var gl = target.gl;
+    var texture = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, offscreen);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    target.glTextures[id] = { texture: texture, bytes: BITMAP_BYTES, stamp: ++target.glTextureStamp };
+    target.glTextureBytes += BITMAP_BYTES;
+    evictGLTextures(target);
+    return texture;
+  }
+
+  function evictGLTextures(target) {
+    while (target.glTextureBytes > GL_TEXTURE_BYTES_CAP) {
+      var victim = null;
+      for (var key in target.glTextures) {
+        if (!Object.prototype.hasOwnProperty.call(target.glTextures, key)) { continue; }
+        if (victim === null || target.glTextures[key].stamp < target.glTextures[victim].stamp) { victim = key; }
+      }
+      if (victim === null) { return; }
+      try { target.gl.deleteTexture(target.glTextures[victim].texture); } catch (error) { }
+      target.glTextureBytes -= target.glTextures[victim].bytes;
+      delete target.glTextures[victim];
+    }
+  }
+
+  function releaseGL(target) {
+    if (!target.gl) { return; }
+    for (var key in target.glTextures) {
+      if (!Object.prototype.hasOwnProperty.call(target.glTextures, key)) { continue; }
+      try { target.gl.deleteTexture(target.glTextures[key].texture); } catch (error) { }
+    }
+    target.glTextures = {};
+    target.glTextureBytes = 0;
+    try { target.gl.deleteBuffer(target.glBuffer); } catch (error) { }
+    try { target.gl.deleteVertexArray(target.glVao); } catch (error) { }
+    try { target.gl.deleteProgram(target.glProgram); } catch (error) { }
+    try {
+      var lose = target.gl.getExtension('WEBGL_lose_context');
+      if (lose) { lose.loseContext(); }
+    } catch (error) { }
+    target.gl = null;
+  }
+
+  function fallbackSurface(target) {
+    if (target.fallbackContext) { return target.fallbackContext; }
+    var canvas = document.createElement('canvas');
+    canvas.width = target.canvas.width;
+    canvas.height = target.canvas.height;
+    canvas.setAttribute('data-webui-gfx-fallback', 'true');
+    canvas.style.position = 'absolute';
+    canvas.style.inset = '0';
+    canvas.style.width = '100%';
+    canvas.style.height = '100%';
+    canvas.style.pointerEvents = 'none';
+    if (target.canvas.parentNode) { target.canvas.parentNode.insertBefore(canvas, target.canvas.nextSibling); }
+    var context = canvas.getContext('2d', { alpha: false });
+    target.fallbackCanvas = canvas;
+    target.fallbackContext = context;
+    return context;
+  }
+
+  function surfaceWidth(target) {
+    return (target.fallbackCanvas || target.canvas).width;
+  }
+
+  function surfaceHeight(target) {
+    return (target.fallbackCanvas || target.canvas).height;
+  }
+
+  function renderGL(target, bytes, view, length) {
+    var gl = target.gl;
+    var width = target.canvas.width;
+    var height = target.canvas.height;
+    gl.viewport(0, 0, width, height);
+    gl.disable(gl.SCISSOR_TEST);
+    gl.clearColor(247 / 255, 246 / 255, 242 / 255, 1);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    gl.useProgram(target.glProgram);
+    gl.uniform2f(target.uViewport, width, height);
+    gl.uniform1i(target.uTex, 0);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindVertexArray(target.glVao);
+    target.glSlotImages = {};
+    var draws = 0;
+    var instances = 0;
+    var i = WGL_HEADER_BYTES;
+    while (i < length) {
+      var op = bytes[i];
+      if (op === WGL_END) { break; }
+      if (op === WGL_SCISSOR) {
+        if (bytes[i + 1]) {
+          var sx = view.getFloat32(i + 2, true);
+          var sy = view.getFloat32(i + 6, true);
+          var sw = view.getFloat32(i + 10, true);
+          var sh = view.getFloat32(i + 14, true);
+          gl.enable(gl.SCISSOR_TEST);
+          gl.scissor(sx, height - sy - sh, sw > 0 ? sw : 0, sh > 0 ? sh : 0);
+        } else {
+          gl.disable(gl.SCISSOR_TEST);
+        }
+        i += 18;
+      } else if (op === WGL_IMAGE) {
+        target.glSlotImages[view.getUint16(i + 1, true)] = view.getUint32(i + 3, true);
+        i += 7;
+      } else if (op === WGL_BATCH) {
+        var slot = view.getUint16(i + 1, true);
+        var flags = view.getUint16(i + 3, true);
+        var count = view.getUint32(i + 5, true);
+        gl.bindBuffer(gl.ARRAY_BUFFER, target.glBuffer);
+        gl.bufferData(gl.ARRAY_BUFFER,
+          new Uint8Array(bytes.buffer, bytes.byteOffset + i + 9, count * WGL_INSTANCE_BYTES), gl.STREAM_DRAW);
+        if ((flags & 1) && target.glSlotImages[slot] !== undefined) {
+          gl.bindTexture(gl.TEXTURE_2D, glTextureFor(target, target.glSlotImages[slot]));
+          gl.uniform1i(target.uTextured, 1);
+          gl.uniform2f(target.uTexSize, BITMAP_SIZE, BITMAP_SIZE);
+        } else {
+          gl.bindTexture(gl.TEXTURE_2D, target.glWhite);
+          gl.uniform1i(target.uTextured, 0);
+        }
+        gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
+        draws++;
+        instances += count;
+        i += 9 + count * WGL_INSTANCE_BYTES;
+      } else {
+        break;
+      }
+    }
+    gl.bindVertexArray(null);
+    gl.disable(gl.SCISSOR_TEST);
+    target.glDraws = draws;
+    target.glInstances = instances;
+    target.wglDraws = draws;
+    target.wglInstances = instances;
+  }
+
+  function renderCanvasWGL(target, bytes, view, length) {
+    var context = target.fallbackContext || target.context;
+    if (!context) { return 0; }
+    var width = surfaceWidth(target);
+    var height = surfaceHeight(target);
+    context.setTransform(1, 0, 0, 1, 0, 0);
+    context.globalAlpha = 1;
+    context.fillStyle = BACKGROUND;
+    context.fillRect(0, 0, width, height);
+    var images = {};
+    var draws = 0;
+    var instances = 0;
+    var clipDepth = 0;
+    var i = WGL_HEADER_BYTES;
+    while (i < length) {
+      var op = bytes[i];
+      if (op === WGL_END) { break; }
+      if (op === WGL_SCISSOR) {
+        if (bytes[i + 1]) {
+          var sx = view.getFloat32(i + 2, true);
+          var sy = view.getFloat32(i + 6, true);
+          var sw = view.getFloat32(i + 10, true);
+          var sh = view.getFloat32(i + 14, true);
+          context.save();
+          context.beginPath();
+          context.rect(sx, sy, sw > 0 ? sw : 0, sh > 0 ? sh : 0);
+          context.clip();
+          clipDepth++;
+        } else if (clipDepth > 0) {
+          context.restore();
+          clipDepth--;
+        }
+        i += 18;
+      } else if (op === WGL_IMAGE) {
+        images[view.getUint16(i + 1, true)] = view.getUint32(i + 3, true);
+        i += 7;
+      } else if (op === WGL_BATCH) {
+        var slot = view.getUint16(i + 1, true);
+        var flags = view.getUint16(i + 3, true);
+        var count = view.getUint32(i + 5, true);
+        for (var n = 0; n < count; n++) {
+          var o = i + 9 + n * WGL_INSTANCE_BYTES;
+          var a = view.getFloat32(o, true);
+          var b = view.getFloat32(o + 4, true);
+          var tx = view.getFloat32(o + 8, true);
+          var c = view.getFloat32(o + 12, true);
+          var d = view.getFloat32(o + 16, true);
+          var ty = view.getFloat32(o + 20, true);
+          var x = view.getFloat32(o + 24, true);
+          var y = view.getFloat32(o + 28, true);
+          var w = view.getFloat32(o + 32, true);
+          var h = view.getFloat32(o + 36, true);
+          var r = bytes[o + 40];
+          var g = bytes[o + 41];
+          var bl = bytes[o + 42];
+          var al = bytes[o + 43];
+          context.save();
+          context.setTransform(a, b, c, d, tx, ty);
+          if ((flags & 1) && images[slot] !== undefined) {
+            var bitmap = bitmapFor(target, images[slot]);
+            if (bitmap) {
+              context.globalAlpha = al / 255;
+              context.drawImage(bitmap,
+                view.getFloat32(o + 44, true), view.getFloat32(o + 48, true),
+                view.getFloat32(o + 52, true) - view.getFloat32(o + 44, true),
+                view.getFloat32(o + 56, true) - view.getFloat32(o + 48, true),
+                x, y, w, h);
+              context.globalAlpha = 1;
+            }
+          } else {
+            context.fillStyle = colorFor(target, r, g, bl, al);
+            context.fillRect(x, y, w, h);
+          }
+          context.restore();
+        }
+        draws++;
+        instances += count;
+        i += 9 + count * WGL_INSTANCE_BYTES;
+      } else {
+        break;
+      }
+    }
+    while (clipDepth > 0) {
+      context.restore();
+      clipDepth--;
+    }
+    target.wglDraws = draws;
+    target.wglInstances = instances;
+    return instances;
+  }
+
+  function validateWGL(bytes, view, length) {
+    if (length < WGL_HEADER_BYTES + 1) { return { code: 'frame.short' }; }
+    if (bytes[0] !== 0x57 || bytes[1] !== 0x47 || bytes[2] !== 0x4C || bytes[3] !== 0x32) {
+      return { code: 'frame.magic' };
+    }
+    if (bytes[4] !== WGL_VERSION) { return { code: 'frame.version' }; }
+    if ((bytes[5] & 3) !== 3) { return { code: 'frame.flags' }; }
+    if (view.getUint16(6, true) !== WGL_INSTANCE_BYTES) { return { code: 'frame.stride' }; }
+    if (view.getUint16(8, true) !== 4) { return { code: 'frame.quad' }; }
+    var maxInstances = view.getUint16(10, true);
+    var maxTexture = view.getUint16(12, true);
+    var maxSamples = view.getUint16(14, true);
+    var maxUnits = view.getUint16(16, true);
+    var maxUniforms = view.getUint16(18, true);
+    if (maxTexture > GL_LIMITS.maxTextureSize) { return { code: 'profile.texture-size' }; }
+    if (maxUnits > GL_LIMITS.maxTextureUnits) { return { code: 'profile.texture-units' }; }
+    if (maxUniforms > GL_LIMITS.maxUniformVectors) { return { code: 'profile.uniform-vectors' }; }
+    if (maxSamples > GL_LIMITS.maxSamples) { return { code: 'profile.samples' }; }
+    if (maxInstances > GL_LIMITS.maxInstancesPerBatch) { return { code: 'profile.instance-batch' }; }
+    var i = WGL_HEADER_BYTES;
+    while (i < length) {
+      var op = bytes[i];
+      if (op === WGL_END) { return null; }
+      if (op === WGL_SCISSOR) {
+        if (i + 18 > length) { return { code: 'frame.short' }; }
+        i += 18;
+      } else if (op === WGL_IMAGE) {
+        if (i + 7 > length) { return { code: 'frame.short' }; }
+        var slot = view.getUint16(i + 1, true);
+        if (slot < 1 || slot > maxUnits) { return { code: 'profile.texture-units' }; }
+        i += 7;
+      } else if (op === WGL_BATCH) {
+        if (i + 9 > length) { return { code: 'frame.short' }; }
+        var count = view.getUint32(i + 5, true);
+        if (count > maxInstances) { return { code: 'profile.instance-batch' }; }
+        if (view.getUint16(i + 1, true) > maxUnits) { return { code: 'profile.texture-units' }; }
+        if (i + 9 + count * WGL_INSTANCE_BYTES > length) { return { code: 'frame.short' }; }
+        i += 9 + count * WGL_INSTANCE_BYTES;
+      } else {
+        return { code: 'frame.opcode' };
+      }
+    }
+    return { code: 'frame.unterminated' };
   }
 
   function replay(target, bytes, view, length, context, countOnly) {
@@ -241,12 +730,22 @@
       if (!target.dirty) { return; }
       target.dirty = false;
       var started = now();
-      var context = target.context;
-      context.setTransform(1, 0, 0, 1, 0, 0);
-      context.fillStyle = BACKGROUND;
-      context.fillRect(0, 0, target.canvas.width, target.canvas.height);
       var view = new DataView(target.retained.buffer, 0, target.retainedLength);
-      var primitives = replay(target, target.retained, view, target.retainedLength, context, false);
+      var primitives;
+      if (target.frameKind === 1) {
+        if (target.backend === 'webgl2' && !target.glLost) {
+          renderGL(target, target.retained, view, target.retainedLength);
+        } else {
+          renderCanvasWGL(target, target.retained, view, target.retainedLength);
+        }
+        primitives = target.wglInstances;
+      } else {
+        var context = target.context;
+        context.setTransform(1, 0, 0, 1, 0, 0);
+        context.fillStyle = BACKGROUND;
+        context.fillRect(0, 0, target.canvas.width, target.canvas.height);
+        primitives = replay(target, target.retained, view, target.retainedLength, context, false);
+      }
       var elapsed = target.copyMs + (now() - started);
       target.primitives = primitives;
       if (primitives > target.maxPrimitives) { target.maxPrimitives = primitives; }
@@ -256,7 +755,9 @@
       var status = target.statusEl || document.querySelector('[data-gfx-status]');
       if (status) {
         target.statusEl = status;
-        status.textContent = 'canvas 2d · wdl1 · ' + primitives + ' prims · ' + elapsed.toFixed(2) + ' ms';
+        var backendName = target.backend === 'webgl2' ? 'webgl2' : 'canvas 2d';
+        var kindName = target.frameKind === 1 ? 'wgl2' : 'wdl1';
+        status.textContent = backendName + ' · ' + kindName + ' · ' + primitives + ' prims · ' + elapsed.toFixed(2) + ' ms';
       }
     });
   }
@@ -267,11 +768,30 @@
     var memory = mod.exports ? mod.exports.memory : null;
     if (!memory || pointer + length > memory.buffer.byteLength) { return 0; }
     var bytes = new Uint8Array(memory.buffer, pointer, length);
-    if (bytes[0] !== WDL_MAGIC_0 || bytes[1] !== WDL_MAGIC_1 || bytes[2] !== WDL_MAGIC_2 || bytes[3] !== WDL_MAGIC_3) {
+    var kind;
+    if (bytes[0] === WDL_MAGIC_0 && bytes[1] === WDL_MAGIC_1 && bytes[2] === WDL_MAGIC_2 && bytes[3] === WDL_MAGIC_3) {
+      kind = 0;
+    } else if (bytes[0] === 0x57 && bytes[1] === 0x47 && bytes[2] === 0x4C && bytes[3] === 0x32) {
+      kind = 1;
+    } else {
       return 0;
+    }
+    var frameView = new DataView(memory.buffer, pointer, length);
+    if (kind === 1) {
+      var rejection = validateWGL(bytes, frameView, length);
+      if (rejection) {
+        target.lastReject = rejection.code;
+        rejections++;
+        return 0;
+      }
     }
     var started = now();
     if (target.exportRequest) {
+      if (kind === 1) {
+        target.lastReject = "export.unsupported";
+        rejections++;
+        return 0;
+      }
       captureExport(target, bytes, length);
       return 1;
     }
@@ -279,6 +799,7 @@
     target.retained.set(bytes);
     target.retainedLength = length;
     target.bytes = length;
+    target.frameKind = kind;
     if (length > target.maxBytes) { target.maxBytes = length; }
     target.copyMs = now() - started;
     target.dirty = true;
@@ -450,6 +971,10 @@
     var deviceHeight = Math.round(height * dpr);
     if (target.canvas.width !== deviceWidth) { target.canvas.width = deviceWidth; }
     if (target.canvas.height !== deviceHeight) { target.canvas.height = deviceHeight; }
+    if (target.fallbackCanvas) {
+      target.fallbackCanvas.width = deviceWidth;
+      target.fallbackCanvas.height = deviceHeight;
+    }
     target.dpr = dpr;
     var length = sizeFrame(target, OP_RESIZE);
     sendFrame(target, target.scratch, length);
@@ -532,6 +1057,12 @@
     if (target.observer) { try { target.observer.disconnect(); } catch (error) { } }
     if (target.rafId !== null) { window.cancelAnimationFrame(target.rafId); target.rafId = null; }
     releaseBitmaps(target);
+    releaseGL(target);
+    if (target.fallbackCanvas && target.fallbackCanvas.parentNode) {
+      target.fallbackCanvas.parentNode.removeChild(target.fallbackCanvas);
+    }
+    target.fallbackCanvas = null;
+    target.fallbackContext = null;
     target.attached = false;
   }
 
@@ -824,7 +1355,18 @@
       recoveries: recoveries,
       memoryBytes: target && target.mod && target.mod.exports && target.mod.exports.memory
         ? target.mod.exports.memory.buffer.byteLength : 0,
-      attached: target ? target.attached : false
+      attached: target ? target.attached : false,
+      backend: target ? target.backend : null,
+      fallback: target ? target.fallback : null,
+      renderer: target ? target.renderer : null,
+      software: target ? target.software : false,
+      frameKind: target ? (target.frameKind === 1 ? 'wgl2' : 'wdl1') : null,
+      drawCalls: target ? (target.frameKind === 1 ? target.wglDraws : 0) : 0,
+      instances: target ? (target.frameKind === 1 ? target.wglInstances : 0) : 0,
+      textureBytes: target ? target.glTextureBytes : 0,
+      rejections: rejections,
+      lastReject: target ? target.lastReject : null,
+      surface: target && target.fallbackCanvas ? 'fallback' : 'primary'
     };
     return result;
   }
@@ -859,6 +1401,74 @@
     installed = false;
   }
 
+  function renderNow(name) {
+    var target = targets[name];
+    if (!target || !target.retainedLength) { return false; }
+    target.dirty = false;
+    var view = new DataView(target.retained.buffer, 0, target.retainedLength);
+    if (target.frameKind === 1) {
+      if (target.backend === 'webgl2' && !target.glLost) {
+        renderGL(target, target.retained, view, target.retainedLength);
+      } else {
+        renderCanvasWGL(target, target.retained, view, target.retainedLength);
+      }
+      return true;
+    }
+    var context = target.context;
+    context.setTransform(1, 0, 0, 1, 0, 0);
+    context.fillStyle = BACKGROUND;
+    context.fillRect(0, 0, target.canvas.width, target.canvas.height);
+    replay(target, target.retained, view, target.retainedLength, context, false);
+    return true;
+  }
+
+  function sample(name, x, y) {
+    var target = targets[name];
+    if (!target || !target.retainedLength) { return null; }
+    renderNow(name);
+    if (target.frameKind === 1 && target.backend === 'webgl2' && !target.glLost) {
+      var pixel = new Uint8Array(4);
+      target.gl.readPixels(x, target.canvas.height - 1 - y, 1, 1,
+        target.gl.RGBA, target.gl.UNSIGNED_BYTE, pixel);
+      return [pixel[0], pixel[1], pixel[2], pixel[3]];
+    }
+    var context = target.fallbackContext || target.context;
+    if (!context) { return null; }
+    var data = context.getImageData(x, y, 1, 1).data;
+    return [data[0], data[1], data[2], data[3]];
+  }
+
+  function glInfo(name) {
+    var target = targets[name];
+    if (!target) { return null; }
+    var limits = null;
+    if (target.gl) {
+      var gl = target.gl;
+      limits = {
+        maxTextureSize: gl.getParameter(gl.MAX_TEXTURE_SIZE),
+        maxTextureUnits: gl.getParameter(gl.MAX_TEXTURE_IMAGE_UNITS),
+        maxSamples: gl.getParameter(gl.MAX_SAMPLES),
+        maxUniformVectors: gl.getParameter(gl.MAX_VERTEX_UNIFORM_VECTORS)
+      };
+    }
+    return {
+      backend: target.backend,
+      fallback: target.fallback,
+      renderer: target.renderer,
+      software: target.software,
+      linked: !!target.glLinked,
+      vertexCompiled: !!target.glVertexCompiled,
+      fragmentCompiled: !!target.glFragmentCompiled,
+      log: target.glLog || '',
+      limits: limits,
+      contexts: glContexts,
+      vertexShader: GL_VERTEX_SHADER,
+      fragmentShader: GL_FRAGMENT_SHADER,
+      instanceStride: WGL_INSTANCE_BYTES,
+      profile: GL_LIMITS
+    };
+  }
+
   window.WebUIEngineGfx = {
     flush: flush,
     attachAll: attachAll,
@@ -867,6 +1477,9 @@
     resetStats: resetStats,
     requestExport: requestExport,
     injectTrap: injectTrap,
+    renderNow: renderNow,
+    sample: sample,
+    glInfo: glInfo,
     bitmapStats: function (name) {
       var target = targets[name];
       return target ? {

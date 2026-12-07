@@ -5,8 +5,9 @@ import WebUIWire
 // one protocol, three sinks. scene, chart and spreadsheet renderers encode
 // through `GraphicsContext` and never touch a browser API: the canvas 2d
 // encoder writes one contiguous little-endian display list per dirty frame,
-// the webgl2 encoder writes the instanced gles3 stream D17 fills in, and the
-// recording context is the test double that asserts the primitive sequence.
+// the webgl2 encoder (`WebGL2Encoder.swift`) writes a gles3 instanced stream
+// under the VideoCore VII profile, and the recording context is the test
+// double that asserts the primitive sequence.
 //
 // the protocol is synchronous and value-shaped on purpose. every conformer is
 // a struct, so a renderer can hold one in a field and mutate it without a
@@ -87,6 +88,10 @@ struct ByteWriter: Sendable {
 
 	mutating func append(_ value: UInt8) {
 		bytes.append(value)
+	}
+
+	mutating func append(contentsOf values: [UInt8]) {
+		bytes.append(contentsOf: values)
 	}
 
 	mutating func append(_ value: UInt16) {
@@ -256,119 +261,6 @@ public struct DisplayListEncoder: GraphicsContext, Sendable {
 		writer.bytes.withUnsafeBytes { raw in
 			WebUIGraphics.flushCanvas(raw.baseAddress, length: raw.count)
 		}
-	}
-}
-
-// MARK: - WebGL2Encoder
-
-/// the webgl2 sink: an instanced gles3 stream header plus one instance record
-/// per primitive.
-///
-/// this is the D7 stub, deliberately: it encodes the stream a D17 backend will
-/// consume — the header names the format and marks it instanced, every
-/// `fillRect` becomes one quad instance and every `drawImage` one textured
-/// quad — and leaves the shader/program pair, the uniform buffer and the
-/// instance attributes to D17. the opcode values are distinct from the canvas
-/// stream's so a decoder cannot confuse the two.
-public struct WebGL2Encoder: GraphicsContext, Sendable {
-
-	/// the gles3 stream's opcodes.
-	public enum Opcode: UInt8, Sendable, CaseIterable {
-		/// end of frame; a decoder stops here.
-		case end = 0x00
-		/// push transform + scissor state.
-		case pushState = 0x10
-		/// pop transform + scissor state.
-		case popState = 0x11
-		/// six f32: the `mat3` uniform.
-		case transform = 0x12
-		/// four f32: the scissor rect.
-		case scissor = 0x13
-		/// four f32 rect + four u8 color: one quad instance.
-		case fillQuad = 0x14
-		/// u32 texture id + four f32 src + four f32 dst: one textured quad.
-		case imageQuad = 0x15
-		/// four f32 + u8 alignment + four u8 color + u16 length + utf8: a text
-		/// run a D17 glyph-atlas backend will instance.
-		case textRun = 0x16
-	}
-
-	/// `WGL2`, version 1, the instanced flag set, one reserved byte — 8 bytes.
-	public static let header: [UInt8] = [0x57, 0x47, 0x4C, 0x32, 0x01, 0x01, 0x00, 0x00]
-
-	/// the format version this encoder writes.
-	public static let version: UInt8 = 1
-
-	private var writer: ByteWriter
-
-	/// whether ``finish()`` has sealed the frame.
-	public private(set) var isFinished: Bool
-
-	public init() {
-		writer = ByteWriter(Self.header)
-		isFinished = false
-	}
-
-	/// the encoded stream so far, header included.
-	public var bytes: [UInt8] { writer.bytes }
-
-	/// the encoded byte count, header included.
-	public var byteCount: Int { writer.bytes.count }
-
-	public mutating func save() {
-		writer.append(Opcode.pushState.rawValue)
-	}
-
-	public mutating func restore() {
-		writer.append(Opcode.popState.rawValue)
-	}
-
-	public mutating func setTransform(_ transform: AffineTransform2D) {
-		writer.append(Opcode.transform.rawValue)
-		writer.append(transform)
-	}
-
-	public mutating func clipRect(_ rect: RectF) {
-		writer.append(Opcode.scissor.rawValue)
-		writer.append(rect)
-	}
-
-	public mutating func fillRect(_ rect: RectF, color: RGBA8) {
-		writer.append(Opcode.fillQuad.rawValue)
-		writer.append(rect)
-		writer.append(color)
-	}
-
-	public mutating func drawImage(_ imageID: UInt32, src: RectF, dst: RectF) {
-		writer.append(Opcode.imageQuad.rawValue)
-		writer.append(imageID)
-		writer.append(src)
-		writer.append(dst)
-	}
-
-	public mutating func fillText(_ text: String, x: Float, y: Float, size: Float, alignment: TextAlignment, color: RGBA8) {
-		let utf8 = Array(text.utf8.prefix(0xFFFF))
-		writer.append(Opcode.textRun.rawValue)
-		writer.append(x)
-		writer.append(y)
-		writer.append(size)
-		writer.append(alignment.rawValue)
-		writer.append(color)
-		writer.append(UInt16(utf8.count))
-		for byte in utf8 { writer.append(byte) }
-	}
-
-	/// append the end opcode; idempotent until ``reset()``.
-	public mutating func finish() {
-		guard !isFinished else { return }
-		writer.append(Opcode.end.rawValue)
-		isFinished = true
-	}
-
-	/// drop the frame and reopen at the header.
-	public mutating func reset() {
-		writer = ByteWriter(Self.header)
-		isFinished = false
 	}
 }
 
