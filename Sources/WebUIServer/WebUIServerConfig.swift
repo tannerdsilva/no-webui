@@ -88,6 +88,36 @@ public struct WebUIServerConfig: Sendable {
 	/// and logged once per refusal.
 	public var maxFrameSize: Int
 
+	/// the largest binary (WUI2) frame the server accepts, in bytes. default
+	/// 128 KiB.
+	///
+	/// binary frames are additive beside the text path: a text frame keeps the
+	/// ``maxFrameSize`` budget exactly as before, while a binary frame over
+	/// this cap is refused by the server (not the decoder) with a 1009
+	/// `messageTooLarge` close, counted once in
+	/// ``WebUIServer/refusedBinaryFrameCount`` and logged once per refusal —
+	/// never per byte.
+	public var maxBinaryFrameSize: Int
+
+	/// the most bytes one socket's outbound ring may hold. default 256 KiB.
+	///
+	/// the ring is the per-socket backpressure boundary: a page that cannot
+	/// drain its frames is disconnected with 1011 after the ring stays over
+	/// budget, rather than the server buffering without bound. one frame
+	/// larger than the cap is still accepted when the ring is empty — the cap
+	/// bounds queued work, not one frame's bytes, so a maximum-size fragment
+	/// can always be sent.
+	public var maxOutboundBytesPerSocket: Int
+
+	/// the most frames one socket's outbound ring may hold. default 64.
+	/// whichever of this and ``maxOutboundBytesPerSocket`` binds first wins.
+	public var maxOutboundFramesPerSocket: Int
+
+	/// the most active room state the server may hold in RAM, in bytes.
+	/// default 256 MiB; ``pi5_2GB`` pins the documented 64 MiB (D11 consumes
+	/// this number when it lands the room cache).
+	public var maxRoomCacheBytes: Int
+
 	/// opt-in cross-origin isolation.
 	///
 	/// `false` — the default — writes no isolation header, so a page is exactly
@@ -164,6 +194,10 @@ public struct WebUIServerConfig: Sendable {
 		maxBodyBytes: Int = 1 << 20,
 		maxMultipartParts: Int = 64,
 		maxFrameSize: Int = 256 * 1024,
+		maxBinaryFrameSize: Int = 128 * 1024,
+		maxOutboundBytesPerSocket: Int = 256 * 1024,
+		maxOutboundFramesPerSocket: Int = 64,
+		maxRoomCacheBytes: Int = 256 * 1024 * 1024,
 		authorizer: (any RequestAuthorizer)? = nil,
 		socketObserver: (any SocketLifecycleObserver)? = nil,
 		refreshPolicy: RegionPolicy = .default,
@@ -174,6 +208,10 @@ public struct WebUIServerConfig: Sendable {
 		// not a budget any client could honour, and silently accepting it would
 		// mean the number the page is told and the number enforced differ.
 		precondition(maxFrameSize <= UInt32.max, "invalid overlarge max frame size")
+		precondition(maxBinaryFrameSize > 0, "invalid binary frame size")
+		precondition(maxOutboundBytesPerSocket > 0, "invalid outbound ring byte budget")
+		precondition(maxOutboundFramesPerSocket > 0, "invalid outbound ring frame budget")
+		precondition(maxRoomCacheBytes > 0, "invalid room cache budget")
 		self.host = host
 		self.port = port
 		self.maxConnections = maxConnections
@@ -190,9 +228,69 @@ public struct WebUIServerConfig: Sendable {
 		self.maxBodyBytes = maxBodyBytes
 		self.maxMultipartParts = maxMultipartParts
 		self.maxFrameSize = maxFrameSize
+		self.maxBinaryFrameSize = maxBinaryFrameSize
+		self.maxOutboundBytesPerSocket = maxOutboundBytesPerSocket
+		self.maxOutboundFramesPerSocket = maxOutboundFramesPerSocket
+		self.maxRoomCacheBytes = maxRoomCacheBytes
 		self.authorizer = authorizer
 		self.socketObserver = socketObserver
 		self.refreshPolicy = refreshPolicy
 		self.crossOriginIsolation = crossOriginIsolation
+	}
+
+	/// the 2 GB Raspberry Pi 5 server preset (F16).
+	///
+	/// every number is the documented §0.2 hard budget for a server-only 2 GB
+	/// Pi 5 (`Documentation/PI5_2GB_BUDGETS.md`):
+	///
+	/// - 64 concurrent sockets — `ConnectionGate`'s admission cap;
+	/// - 128 render sessions — `EventRouter`'s LRU bound;
+	/// - a 128 KiB websocket frame cap — the text budget and the binary
+	///   (WUI2) budget are the same number on this tier;
+	/// - a 256 KiB / 64-frame per-socket outbound ring — presence coalescing
+	///   (one slot per peer) plus slow-consumer eviction keep the steady
+	///   buffer under 16 KiB;
+	/// - a 64 MiB active room cache — the ceiling D11's room directory
+	///   enforces when it evicts idle rooms to disk.
+	///
+	/// host, port, page, theme, assets and the two seams stay caller-supplied:
+	/// a preset pins the budgets, not the deployment's identity. every other
+	/// knob keeps its documented default, so the preset is one readable row of
+	/// numbers rather than a second config surface.
+	public static func pi5_2GB(
+		host: String = "0.0.0.0",
+		port: Int = 9090,
+		pagePath: String = "/",
+		themeSheet: ThemeSheet? = nil,
+		assets: [WebUIServerAsset] = [],
+		authorizer: (any RequestAuthorizer)? = nil,
+		socketObserver: (any SocketLifecycleObserver)? = nil
+	) -> WebUIServerConfig {
+		WebUIServerConfig(
+			host: host,
+			port: port,
+			maxConnections: 64,
+			maxSessions: 128,
+			maxHandlers: 10_000,
+			readIdleSeconds: 120,
+			assetCacheSeconds: 3600,
+			pagePath: pagePath,
+			themeSheet: themeSheet,
+			assets: assets,
+			requireRenderToken: false,
+			handlerFailurePolicy: .notifyClient,
+			onRenderFailure: nil,
+			maxBodyBytes: 1 << 20,
+			maxMultipartParts: 64,
+			maxFrameSize: 128 * 1024,
+			maxBinaryFrameSize: 128 * 1024,
+			maxOutboundBytesPerSocket: 256 * 1024,
+			maxOutboundFramesPerSocket: 64,
+			maxRoomCacheBytes: 64 * 1024 * 1024,
+			authorizer: authorizer,
+			socketObserver: socketObserver,
+			refreshPolicy: .default,
+			crossOriginIsolation: false
+		)
 	}
 }

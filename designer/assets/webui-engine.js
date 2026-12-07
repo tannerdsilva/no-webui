@@ -152,6 +152,7 @@ window.WebUIEngine = (function () {
     var reconnectTimer = null;
     var reconnectAttempts = 0;
     var messageQueue = [];
+    var binaryQueue = [];
     var isConnected = false;
     var pingTimer = null;
     var pongTimer = null;
@@ -169,6 +170,7 @@ window.WebUIEngine = (function () {
       var wsUrl = url || config.wsUrl || 'ws://' + location.host + '/ws';
       log.info('Connecting to ' + wsUrl);
       ws = new WebSocket(wsUrl);
+      ws.binaryType = 'arraybuffer';
 
       ws.onopen = function () {
         if (destroyed) return;
@@ -176,12 +178,17 @@ window.WebUIEngine = (function () {
         isConnected = true;
         reconnectAttempts = 0;
         flushQueue();
+        flushBinaryQueue();
         startPing();
         dispatchEvent('webui:connected', {});
       };
 
       ws.onmessage = function (e) {
         if (destroyed) return;
+        if (e.data instanceof ArrayBuffer) {
+          handleBinaryFrame(new Uint8Array(e.data), log);
+          return;
+        }
         try {
           var msg = JSON.parse(e.data);
           if (msg && msg.type === 'pong' && pongTimer) {
@@ -267,6 +274,33 @@ window.WebUIEngine = (function () {
       }
     }
 
+    function sendBinary(header, payload) {
+      if (destroyed) return false;
+      var headerBytes = header instanceof Uint8Array ? header : new Uint8Array(header || []);
+      if (headerBytes.length !== 16) {
+        log.error('webui:binary-refused — a WUI2 header must be 16 bytes');
+        return false;
+      }
+      var payloadBytes = payload instanceof Uint8Array ? payload : new Uint8Array(payload || []);
+      var frame = new Uint8Array(16 + payloadBytes.length);
+      frame.set(headerBytes, 0);
+      frame.set(payloadBytes, 16);
+      if (config.maxFrameBytes && config.maxFrameBytes > 0 && frame.length > config.maxFrameBytes) {
+        log.error('webui:frame-too-large — a ' + frame.length + '-byte binary frame exceeds the ' + config.maxFrameBytes + '-byte budget; not sent');
+        return false;
+      }
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(frame.buffer);
+        return true;
+      }
+      if (binaryQueue.length >= config.maxQueueSize) {
+        binaryQueue.shift();
+      }
+      binaryQueue.push(frame);
+      if (!reconnectTimer) connect();
+      return true;
+    }
+
     function flushQueue() {
       while (messageQueue.length > 0) {
         var item = messageQueue.shift();
@@ -274,6 +308,18 @@ window.WebUIEngine = (function () {
           ws.send(item);
         } else {
           messageQueue.unshift(item);
+          break;
+        }
+      }
+    }
+
+    function flushBinaryQueue() {
+      while (binaryQueue.length > 0) {
+        var item = binaryQueue.shift();
+        if (ws && ws.readyState === WebSocket.OPEN) {
+          ws.send(item.buffer);
+        } else {
+          binaryQueue.unshift(item);
           break;
         }
       }
@@ -307,6 +353,7 @@ window.WebUIEngine = (function () {
       destroyed = false;
       config = config_;
       messageQueue = [];
+      binaryQueue = [];
       reconnectAttempts = 0;
     }
 
@@ -314,6 +361,7 @@ window.WebUIEngine = (function () {
       connect: connect,
       disconnect: disconnect,
       send: send,
+      sendBinary: sendBinary,
       reset: reset,
       isConnected: function () { return isConnected; },
     };
@@ -2132,6 +2180,7 @@ window.WebUIEngine = (function () {
   var ISLAND_MEMORY_STEP = 262144;
   var _islandMorph = null;
   var _islandConfig = null;
+  var _wsSendBinary = null;
   var islandModules = {};
   var islandLoading = {};
   var _islandObserver = null;
@@ -2266,7 +2315,18 @@ window.WebUIEngine = (function () {
       webui_gfx: {
         canvas_flush: function (pointer, length) { return islandCanvasFlush(mod, pointer, length); }
       },
-      webui_io: {}
+      webui_io: {
+        send_binary: function (headerPointer, headerLength, payloadPointer, payloadLength) {
+          if (!_wsSendBinary || !mod || !mod.exports || !mod.exports.memory) { return 0; }
+          if (headerLength !== 16 || payloadLength < 0) { return 0; }
+          var memory = new Uint8Array(mod.exports.memory.buffer);
+          if (headerPointer < 0 || headerPointer + headerLength > memory.length) { return 0; }
+          if (payloadPointer < 0 || payloadPointer + payloadLength > memory.length) { return 0; }
+          var header = memory.subarray(headerPointer, headerPointer + headerLength);
+          var payload = memory.subarray(payloadPointer, payloadPointer + payloadLength);
+          return _wsSendBinary(header, payload) ? 1 : 0;
+        }
+      }
     };
   }
 
@@ -2576,6 +2636,87 @@ window.WebUIEngine = (function () {
     if (delivered.trapped) { recoverThen(mod, function () { }); return false; }
     if (!mod.rafActive) { kernelStart(mod); }
     return !delivered.failed && !delivered.missing;
+  }
+
+  function readWUI2Header(bytes) {
+    if (!bytes || bytes.byteLength < 16) { return null; }
+    var view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    if (view.getUint8(0) !== 2) { return null; }
+    var seq;
+    if (typeof view.getBigUint64 === 'function') {
+      seq = Number(view.getBigUint64(8));
+    } else {
+      seq = view.getUint32(8) * 4294967296 + view.getUint32(12);
+    }
+    return {
+      version: 2,
+      lane: view.getUint8(1),
+      msgKind: view.getUint8(2),
+      flags: view.getUint8(3),
+      roomID: view.getUint32(4),
+      seq: seq,
+      peerID: bytes.byteLength >= 20 ? view.getUint32(16) : 0,
+      payload: bytes.subarray(16)
+    };
+  }
+
+  function dispatchBinaryEvent(name, header) {
+    try {
+      document.dispatchEvent(new CustomEvent(name, {
+        detail: {
+          lane: header.lane,
+          msgKind: header.msgKind,
+          flags: header.flags,
+          roomID: header.roomID,
+          seq: header.seq,
+          peerID: header.peerID,
+          payload: header.payload
+        }
+      }));
+    } catch (e) { }
+  }
+
+  function deliverBinaryToKernels(bytes) {
+    var delivered = 0;
+    for (var name in islandModules) {
+      if (!Object.prototype.hasOwnProperty.call(islandModules, name)) { continue; }
+      var mod = islandModules[name];
+      if (!mod || !mod.kernel || !mod.exports || mod.dead || mod.poisoned) { continue; }
+      if (!kernelLiveRegions(mod)) { continue; }
+      var allocation = islandInvoke(mod, 'webui_alloc', [bytes.byteLength]);
+      if (allocation.trapped || !allocation.value) { continue; }
+      var pointer = allocation.value;
+      if (!islandEnsureCapacity(mod, pointer + bytes.byteLength)) {
+        islandInvoke(mod, 'webui_free', [pointer, bytes.byteLength]);
+        continue;
+      }
+      new Uint8Array(mod.exports.memory.buffer, pointer, bytes.byteLength).set(bytes);
+      var result = islandInvoke(mod, 'webui_event', [pointer, bytes.byteLength]);
+      islandInvoke(mod, 'webui_free', [pointer, bytes.byteLength]);
+      if (result.trapped || result.failed || result.missing) { continue; }
+      delivered++;
+      if (!mod.rafActive) { kernelStart(mod); }
+    }
+    return delivered;
+  }
+
+  function handleBinaryFrame(bytes, log) {
+    var header = readWUI2Header(bytes);
+    if (!header) {
+      log.warn('webui:binary-refused — a binary frame is shorter than 16 bytes or is not WUI2');
+      return;
+    }
+    var delivered = deliverBinaryToKernels(bytes);
+    if (header.lane === 1) {
+      dispatchBinaryEvent('webui:presence', header);
+    } else if (header.lane === 3) {
+      dispatchBinaryEvent('webui:control', header);
+    } else {
+      dispatchBinaryEvent('webui:binary', header);
+    }
+    if (delivered === 0 && header.lane !== 1 && header.lane !== 3) {
+      log.debug('webui:binary-unclaimed — a ' + header.lane + '-lane frame arrived with no live kernel');
+    }
   }
 
   function islandMount(el, name) {
@@ -3438,6 +3579,10 @@ window.WebUIEngine = (function () {
     var router = createRouter(log);
     var handleMessage = createMessageDispatcher(log, fragmentPatcher, stateStore, router, config);
     var wsClient = createWSClient(log, handleMessage);
+    _wsSendBinary = wsClient.sendBinary;
+    window.ws_send_binary = function (header, payload) {
+      return wsClient.sendBinary(header, payload);
+    };
     var behaviors = createBehaviors(log, stateStore);
     var eventDelegator = createEventDelegator(log, wsClient.send, fragmentPatcher, behaviors);
 

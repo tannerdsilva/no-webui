@@ -458,8 +458,26 @@ struct WebUIBudgetPlugin: CommandPlugin {
     ///   shell        1,514 raw /    539 gz    (≤   1,700 /    650 — unchanged)
     /// the engine's ceilings move to the smallest hundred strictly above the
     /// measurement — 128,200 / 27,900 (90 raw / 8 gz of headroom).
+    /// re-pinned 2026-12-06 (`D9` — WUI2 binary framing, the engine's binary
+    /// lane router and the `ws_send_binary`/`webui_io.send_binary` doors):
+    ///
+    /// the engine gained `ws.binaryType = 'arraybuffer'`, the binary branch
+    /// that precedes the json parse, `readWUI2Header` (a DataView read of the
+    /// 16-byte big-endian header, no json), `deliverBinaryToKernels` (the
+    /// frame bytes copied into a live kernel's linear memory through
+    /// `webui_alloc` + `webui_event`), the presence/control/binary DOM events,
+    /// `sendBinary` (header + payload → one arraybuffer frame), its offline
+    /// queue, and the `webui_io.send_binary` host import. measured on this
+    /// tree, from the asset tool's manifest (`served`):
+    ///   engine      135,609 raw / 29,434 gz   (was pinned 130,100 / 28,300;
+    ///                                          +5,509 raw / +1,542 gz)
+    ///   engine-ext   79,009 raw / 16,875 gz   (≤ 79,100 / 16,900 — unchanged)
+    ///   sheet      332,142 raw / 46,518 gz    (≤ 335,000 / 49,500 — unchanged)
+    ///   shell        1,514 raw /    539 gz    (≤   1,700 /    650 — unchanged)
+    /// the engine's ceilings move to the smallest hundred strictly above the
+    /// measurement — 135,700 / 29,500.
     private static let ceilings: [Ceiling] = [
-        Ceiling(surface: "engine", label: "webui-engine.js", raw: 130_100, gz: 28_300),
+        Ceiling(surface: "engine", label: "webui-engine.js", raw: 135_700, gz: 29_500),
         Ceiling(surface: "engineExt", label: "webui-engine-ext.js", raw: 79_100, gz: 16_900),
         Ceiling(surface: "sheet", label: "design-system.css", raw: 335_000, gz: 49_500),
         Ceiling(surface: "shell", label: "webui-shell.js", raw: 1_700, gz: 650),

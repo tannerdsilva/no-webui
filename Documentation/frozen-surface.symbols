@@ -10,7 +10,7 @@
 # forced it. `Tests/WebUITests/FrozenSurfaceTests.swift` fails when this
 # file and a fresh extraction diverge, naming every added and removed symbol.
 #
-# re-measured 2026-12-07: 6902 symbols across 11 modules.
+# re-measured 2026-12-07: 6946 symbols across 11 modules.
 
 ## WebUIWire
 
@@ -2050,6 +2050,41 @@ VoidElement.control
 VoidElement.init(_:_:control:)
 VoidElement.tag
 VoidElement.viewNode
+WSBinaryControlKind
+WSBinaryControlKind.init(rawValue:)
+WSBinaryControlKind.ping
+WSBinaryControlKind.pong
+WSBinaryFrame
+WSBinaryFrame.byteCount
+WSBinaryFrame.decode(_:)
+WSBinaryFrame.encoded
+WSBinaryFrame.header
+WSBinaryFrame.init(header:payload:)
+WSBinaryFrame.payload
+WSBinaryFrame.presence(roomID:peerID:seq:msgKind:flags:body:)
+WSBinaryFrame.presencePeerID
+WSBinaryHeader
+WSBinaryHeader.byteCount
+WSBinaryHeader.currentVersion
+WSBinaryHeader.decode(_:)
+WSBinaryHeader.decode(_:at:)
+WSBinaryHeader.encode(into:)
+WSBinaryHeader.encoded
+WSBinaryHeader.flags
+WSBinaryHeader.init(lane:msgKind:flags:roomID:seq:)
+WSBinaryHeader.init(version:lane:msgKind:flags:roomID:seq:)
+WSBinaryHeader.lane
+WSBinaryHeader.laneKind
+WSBinaryHeader.msgKind
+WSBinaryHeader.roomID
+WSBinaryHeader.seq
+WSBinaryHeader.version
+WSBinaryLane
+WSBinaryLane.control
+WSBinaryLane.durableOp
+WSBinaryLane.ephemeralPresence
+WSBinaryLane.init(rawValue:)
+WSBinaryLane.syncCatchup
 WSIncoming
 WSIncoming.event(component:event:data:token:)
 WSIncoming.init(from:)
@@ -6614,11 +6649,15 @@ WebUIServer
 WebUIServer.Render
 WebUIServer.RequestRender
 WebUIServer.broadcast(_:)
+WebUIServer.broadcast(binary:)
 WebUIServer.connectedPages
+WebUIServer.evictedSocketCount
 WebUIServer.init(router:config:logger:)
 WebUIServer.init(router:eventRouter:config:logger:)
 WebUIServer.pageRegionID
+WebUIServer.receivedBinaryFrameCount
 WebUIServer.refresh(session:)
+WebUIServer.refusedBinaryFrameCount
 WebUIServer.refusedFrameCount
 WebUIServer.start()
 WebUIServer.stop()
@@ -6642,15 +6681,20 @@ WebUIServerConfig.authorizer
 WebUIServerConfig.crossOriginIsolation
 WebUIServerConfig.handlerFailurePolicy
 WebUIServerConfig.host
-WebUIServerConfig.init(host:port:maxConnections:maxSessions:maxHandlers:readIdleSeconds:assetCacheSeconds:pagePath:themeSheet:assets:requireRenderToken:handlerFailurePolicy:onRenderFailure:maxBodyBytes:maxMultipartParts:maxFrameSize:authorizer:socketObserver:refreshPolicy:crossOriginIsolation:)
+WebUIServerConfig.init(host:port:maxConnections:maxSessions:maxHandlers:readIdleSeconds:assetCacheSeconds:pagePath:themeSheet:assets:requireRenderToken:handlerFailurePolicy:onRenderFailure:maxBodyBytes:maxMultipartParts:maxFrameSize:maxBinaryFrameSize:maxOutboundBytesPerSocket:maxOutboundFramesPerSocket:maxRoomCacheBytes:authorizer:socketObserver:refreshPolicy:crossOriginIsolation:)
+WebUIServerConfig.maxBinaryFrameSize
 WebUIServerConfig.maxBodyBytes
 WebUIServerConfig.maxConnections
 WebUIServerConfig.maxFrameSize
 WebUIServerConfig.maxHandlers
 WebUIServerConfig.maxMultipartParts
+WebUIServerConfig.maxOutboundBytesPerSocket
+WebUIServerConfig.maxOutboundFramesPerSocket
+WebUIServerConfig.maxRoomCacheBytes
 WebUIServerConfig.maxSessions
 WebUIServerConfig.onRenderFailure
 WebUIServerConfig.pagePath
+WebUIServerConfig.pi5_2GB(host:port:pagePath:themeSheet:assets:authorizer:socketObserver:)
 WebUIServerConfig.port
 WebUIServerConfig.readIdleSeconds
 WebUIServerConfig.refreshPolicy

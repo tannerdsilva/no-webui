@@ -296,6 +296,7 @@ public actor WebUIServer {
 		self.logger = logger
 		self.router = eventRouter
 		self.pageRouter = router
+		self.sinks = ConnectionSinks(logger: logger)
 	}
 
 	/// serve a typed route table: many paths, path parameters, methods, and
@@ -316,12 +317,13 @@ public actor WebUIServer {
 		self.logger = logger
 		self.router = EventRouter(maxHandlers: config.maxHandlers, maxSessions: config.maxSessions)
 		self.pageRouter = router
+		self.sinks = ConnectionSinks(logger: logger)
 	}
 
 	private let router: EventRouter
 	/// the connected pages a push reaches. created at init, so a broadcast
 	/// issued before `start()` is a no-op rather than a crash.
-	private let sinks = ConnectionSinks()
+	private let sinks: ConnectionSinks
 	/// fired by `stop()`; the accept loop races it so a connected page cannot
 	/// hold the process open.
 	private let shutdown = ShutdownSignal()
@@ -512,9 +514,36 @@ public actor WebUIServer {
 		await sinks.broadcast(WSOutgoing.update(fragments: updates).jsonBytes)
 	}
 
+	/// push one binary (WUI2) frame to every connected page.
+	///
+	/// the binary analogue of ``broadcast(_:)``: a room or presence producer
+	/// hands the frame here and each socket's outbound ring queues it. an
+	/// ephemeral presence frame is coalesced per `(roomID, peerID)` — a newer
+	/// frame replaces the pending one, so a cursor flood costs one slot per
+	/// peer rather than one frame per move.
+	public func broadcast(binary frame: WSBinaryFrame) async {
+		await sinks.broadcastBinary(frame)
+	}
+
 	/// how many pages are connected right now (diagnostics and tests).
 	public var connectedPages: Int {
 		sinks.count
+	}
+
+	/// how many binary (WUI2) frames the server accepted since it started.
+	public var receivedBinaryFrameCount: Int {
+		runner?.receivedBinaryFrameCount ?? 0
+	}
+
+	/// how many binary frames the server refused as oversized or malformed.
+	public var refusedBinaryFrameCount: Int {
+		runner?.refusedBinaryFrameCount ?? 0
+	}
+
+	/// how many sockets were disconnected as slow consumers — a ring that
+	/// stayed over budget past its drain window.
+	public var evictedSocketCount: Int {
+		sinks.evictedCount
 	}
 
 	/// re-render the page `session` last rendered and fan the diff out to every
@@ -736,37 +765,328 @@ final class ShutdownSignal: Sendable {
 	}
 }
 
+// MARK: - outbound ring
+
+/// one frame queued for a socket's outbound ring.
+struct OutboundFrame: Sendable, Equatable {
+	/// which websocket opcode the frame is written with.
+	enum Kind: Sendable, Equatable {
+		case text
+		case binary
+	}
+
+	/// the `(roomID, peerID)` slot an ephemeral presence frame occupies.
+	/// one slot per peer: a newer presence frame replaces the pending one.
+	struct PresenceKey: Sendable, Hashable {
+		let roomID: UInt32
+		let peerID: UInt32
+	}
+
+	let kind: Kind
+	let bytes: [UInt8]
+	/// `nil` for every frame that must not be coalesced (text and every
+	/// non-presence binary lane).
+	let presence: PresenceKey?
+}
+
+/// the bounded, per-socket outbound queue behind every websocket.
+///
+/// one socket, one ring, one drainer. producers enqueue; a drain task owned by
+/// the socket's task group pops and writes. the ring is bounded by `maxBytes`
+/// and `maxFrames` — whichever binds first — so a slow consumer cannot grow
+/// the server's memory without bound.
+///
+/// **presence coalescing.** a frame whose ``OutboundFrame/presence`` slot is
+/// set is queued once per `(roomID, peerID)`: a newer frame replaces the
+/// pending one in place, so a cursor flood costs one slot per peer instead of
+/// one frame per pointer move. ephemeral by definition — the newest state is
+/// the whole value of the frame.
+///
+/// **wedged sockets.** `enqueue(_:within:)` waits up to `budget` for the drain
+/// to make room. a ring that cannot make room inside that window returns
+/// ``EnqueueResult/overflow``; the owner closes the socket with 1011 instead of
+/// buffering forever. a single frame larger than `maxBytes` is accepted when
+/// the ring is empty: the cap bounds queued work, not one frame's bytes, so a
+/// maximum-size fragment can always be sent.
+///
+/// `final class` because the socket writer, the room fan-out and the drain task
+/// must alias one queue: a value copy would fork queue depth and defeat the
+/// per-socket bound (journal §6 heap table).
+final class OutboundRing: Sendable {
+	enum EnqueueResult: Sendable, Equatable {
+		case enqueued
+		case coalesced
+		case overflow
+		case closed
+	}
+
+	enum DrainOutcome: Sendable, Equatable {
+		case closed
+		case failed
+	}
+
+	private struct State: Sendable {
+		/// the queued frames, oldest first. `head` is the first live index.
+		var frames: [OutboundFrame] = []
+		var head = 0
+		/// presence slot → absolute frame index.
+		var presenceSlots: [OutboundFrame.PresenceKey: Int] = [:]
+		var byteCount = 0
+		var closed = false
+		var progress: UInt64 = 0
+		var nextWaiterID: UInt64 = 0
+		var waiters: [UInt64: CheckedContinuation<Bool, Never>] = [:]
+	}
+
+	let maxBytes: Int
+	let maxFrames: Int
+	/// how long an enqueue may wait for the drain before the socket is wedged.
+	let budget: Duration
+	private let state = Mutex(State())
+	private let wake: AsyncStream<Void>
+	private let wakeContinuation: AsyncStream<Void>.Continuation
+
+	init(maxBytes: Int, maxFrames: Int, budget: Duration = .milliseconds(250)) {
+		precondition(maxBytes > 0, "an outbound ring needs a byte budget")
+		precondition(maxFrames > 0, "an outbound ring needs a frame budget")
+		self.maxBytes = maxBytes
+		self.maxFrames = maxFrames
+		self.budget = budget
+		var continuation: AsyncStream<Void>.Continuation!
+		self.wake = AsyncStream(bufferingPolicy: .bufferingNewest(1)) { continuation = $0 }
+		self.wakeContinuation = continuation
+	}
+
+	/// how many frames are queued right now.
+	var pendingCount: Int {
+		state.withLock { $0.frames.count - $0.head }
+	}
+
+	/// how many bytes the queued frames hold.
+	var pendingBytes: Int {
+		state.withLock { $0.byteCount }
+	}
+
+	var isClosed: Bool {
+		state.withLock { $0.closed }
+	}
+
+	/// enqueue without waiting: the synchronous door tests use to pin the
+	/// cap arithmetic. a producer on the serving path calls the budgeted form.
+	func enqueue(_ frame: OutboundFrame) -> EnqueueResult {
+		tryEnqueue(frame)
+	}
+
+	/// enqueue, waiting up to `budget` for the drain to make room.
+	func enqueue(_ frame: OutboundFrame, within budget: Duration) async -> EnqueueResult {
+		var observed = state.withLock { $0.progress }
+		let deadline = ContinuousClock.now.advanced(by: budget)
+		while true {
+			let result = tryEnqueue(frame)
+			if result != .overflow { return result }
+			guard ContinuousClock.now < deadline else { return .overflow }
+			guard await waitForProgress(since: observed, until: deadline) else {
+				return isClosed ? .closed : .overflow
+			}
+			observed = state.withLock { $0.progress }
+		}
+	}
+
+	/// stop the ring: finish the wake stream (a waiting drainer returns), and
+	/// release every enqueue waiter with `false` so none parks forever.
+	func close() {
+		let waiters = state.withLock { state -> [CheckedContinuation<Bool, Never>] in
+			guard !state.closed else { return [] }
+			state.closed = true
+			let all = Array(state.waiters.values)
+			state.waiters.removeAll()
+			return all
+		}
+		for waiter in waiters { waiter.resume(returning: false) }
+		wakeContinuation.finish()
+	}
+
+	/// pop and write every queued frame, waiting for the next one when the
+	/// queue is empty. returns when the ring closes or a write fails.
+	///
+	/// exactly one drainer per ring: the socket's task group owns it, so a
+	/// frame is written once and in queue order.
+	func drain(_ write: @Sendable (OutboundFrame) async throws -> Void) async -> DrainOutcome {
+		var iterator = wake.makeAsyncIterator()
+		while true {
+			if let frame = pop() {
+				do {
+					try await write(frame)
+				} catch {
+					close()
+					return .failed
+				}
+				continue
+			}
+			if isClosed { return .closed }
+			guard await iterator.next() != nil else { return .closed }
+		}
+	}
+
+	// MARK: queue internals
+
+	private func tryEnqueue(_ frame: OutboundFrame) -> EnqueueResult {
+		var wakeDrainer = false
+		let result: EnqueueResult = state.withLock { state in
+			if state.closed { return .closed }
+			if let key = frame.presence {
+				if let index = state.presenceSlots[key],
+				   index >= state.head,
+				   index < state.frames.count {
+					let old = state.frames[index]
+					let delta = frame.bytes.count - old.bytes.count
+					// one slot per peer, newest wins — but the slot must still
+					// fit. a presence frame that cannot replace within the cap
+					// is dropped; the pending one stays the newest that fits.
+					guard state.byteCount + delta <= maxBytes else { return .coalesced }
+					state.byteCount += delta
+					state.frames[index] = frame
+					return .coalesced
+				}
+			}
+			let pending = state.frames.count - state.head
+			// an empty ring accepts one frame of any size: a maximum-size
+			// fragment must always have somewhere to go.
+			let fitsBytes = pending == 0 || state.byteCount + frame.bytes.count <= maxBytes
+			guard pending + 1 <= maxFrames, fitsBytes else { return .overflow }
+			state.frames.append(frame)
+			state.byteCount += frame.bytes.count
+			if let key = frame.presence {
+				state.presenceSlots[key] = state.frames.count - 1
+			}
+			wakeDrainer = pending == 0
+			return .enqueued
+		}
+		if wakeDrainer { wakeContinuation.yield() }
+		return result
+	}
+
+	private func pop() -> OutboundFrame? {
+		var waiters: [CheckedContinuation<Bool, Never>] = []
+		let frame: OutboundFrame? = state.withLock { state -> OutboundFrame? in
+			guard state.head < state.frames.count else { return nil }
+			let frame = state.frames[state.head]
+			if let key = frame.presence, state.presenceSlots[key] == state.head {
+				state.presenceSlots.removeValue(forKey: key)
+			}
+			state.head += 1
+			state.byteCount -= frame.bytes.count
+			state.progress &+= 1
+			waiters = Array(state.waiters.values)
+			state.waiters.removeAll()
+			compact(&state)
+			return frame
+		}
+		for waiter in waiters { waiter.resume(returning: true) }
+		return frame
+	}
+
+	/// drop the consumed prefix once it is worth the copy, and rebase the
+	/// presence slot indices onto the compacted array.
+	private func compact(_ state: inout State) {
+		guard state.head >= 64, state.head * 2 >= state.frames.count else { return }
+		state.frames.removeFirst(state.head)
+		var slots: [OutboundFrame.PresenceKey: Int] = [:]
+		slots.reserveCapacity(state.presenceSlots.count)
+		for (key, index) in state.presenceSlots where index >= state.head {
+			slots[key] = index - state.head
+		}
+		state.presenceSlots = slots
+		state.head = 0
+	}
+
+	/// park until the drain pops a frame (progress moves past `observed`) or
+	/// the deadline passes. returns `true` when progress moved (or the ring
+	/// closed), `false` on timeout.
+	private func waitForProgress(since observed: UInt64, until deadline: ContinuousClock.Instant) async -> Bool {
+		let id = state.withLock { state -> UInt64 in
+			state.nextWaiterID &+= 1
+			return state.nextWaiterID
+		}
+		return await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
+			let immediate = state.withLock { state -> Bool in
+				if state.closed || state.progress != observed { return true }
+				state.waiters[id] = continuation
+				return false
+			}
+			if immediate {
+				continuation.resume(returning: true)
+				return
+			}
+			Task { [weak self] in
+				try? await Task.sleep(until: deadline, clock: .continuous)
+				self?.expireWaiter(id)
+			}
+		}
+	}
+
+	private func expireWaiter(_ id: UInt64) {
+		let waiter = state.withLock { $0.waiters.removeValue(forKey: id) }
+		waiter?.resume(returning: false)
+	}
+}
+
+/// a one-shot claim shared by two racing tasks: exactly one runs the close.
+final class OnceClaim: Sendable {
+	private let claimed = Mutex(false)
+
+	func claim() -> Bool {
+		claimed.withLock { value -> Bool in
+			guard !value else { return false }
+			value = true
+			return true
+		}
+	}
+}
+
 // MARK: - connected pages
 
 /// the live websocket outbound writers, keyed by connection id — the targets a
 /// server-initiated push writes to. the accept side registers on upgrade and
 /// removes on close; `Mutex`-backed and `Sendable`, matching the gate.
 ///
+/// every socket owns one ``OutboundRing``. a push enqueues into each target's
+/// ring rather than writing inline: a consumer that cannot drain is bounded by
+/// its ring and disconnected with 1011, so one slow page cannot block a
+/// broadcast or grow the server's memory.
+///
 /// a socket whose `render` token the server rejects is already closed, so a
 /// push can never reach a stale page from a former session: the render-binding
 /// invariant is enforced when the connection is admitted, not per message.
 final class ConnectionSinks: Sendable {
-	/// one live socket: the writer a push targets, and the way to close it.
-	/// the close closure is held so shutdown can end idle connections — an
-	/// idle websocket is not in-flight work, but it does hold its channel
-	/// open, and `shutdownGracefully` waits on every channel.
+	/// one live socket: the writer a push targets, its ring, and the way to
+	/// close it. `close(nil)` is an immediate channel close (shutdown);
+	/// `close(code)` makes a best-effort clean close with that websocket code.
 	private struct Target: Sendable {
 		let outbound: NIOAsyncChannelOutboundWriter<WebSocketFrame>
-		let close: @Sendable () -> Void
+		let ring: OutboundRing
+		let close: @Sendable (UInt16?) -> Void
 	}
 	private let state = Mutex<[Int: Target]>([:])
 	private let counter = Mutex<Int>(0)
+	private let evictions = Mutex<Int>(0)
+	private let logger: Logger
+
+	init(logger: Logger) {
+		self.logger = logger
+	}
 
 	/// register a connection and return its id.
 	func register(
 		_ outbound: NIOAsyncChannelOutboundWriter<WebSocketFrame>,
-		close: @escaping @Sendable () -> Void
+		ring: OutboundRing,
+		close: @escaping @Sendable (UInt16?) -> Void
 	) -> Int {
 		let id = counter.withLock { value -> Int in
 			value += 1
 			return value
 		}
-		state.withLock { $0[id] = Target(outbound: outbound, close: close) }
+		state.withLock { $0[id] = Target(outbound: outbound, ring: ring, close: close) }
 		return id
 	}
 
@@ -779,42 +1099,72 @@ final class ConnectionSinks: Sendable {
 		state.withLock { $0.count }
 	}
 
-	/// push `bytes` to every connected page. a connection that fails to write
-	/// is dropped here rather than in its own read loop.
+	/// how many sockets this table has evicted as slow consumers.
+	var evictedCount: Int {
+		evictions.withLock { $0 }
+	}
+
+	/// push `bytes` to every connected page.
 	///
-	/// the snapshot is taken under the lock and written outside it: awaiting
+	/// the snapshot is taken under the lock and enqueued outside it: awaiting
 	/// while holding a `Mutex` would deadlock. a page that accepts between the
-	/// snapshot and the writes simply misses this push — it will be rendered
+	/// snapshot and the enqueue simply misses this push — it will be rendered
 	/// from current state on its own first request.
 	func broadcast(_ bytes: [UInt8]) async {
-		await write(bytes, to: state.withLock { Array($0) })
+		await enqueue(OutboundFrame(kind: .text, bytes: bytes, presence: nil), to: snapshot())
 	}
 
 	/// push `bytes` to the named connections only — the session-scoped arm.
 	///
 	/// a refresh fans out to the sockets that speak for one render session, so
 	/// a page in another session is never woken by it. an id that closed
-	/// between the snapshot and the write is simply absent; a failed write
+	/// between the snapshot and the enqueue is simply absent; a failed write
 	/// drops the entry, exactly as a global push does.
 	func send(_ bytes: [UInt8], to ids: [Int]) async {
 		let targets = state.withLock { table in
 			ids.compactMap { id in table[id].map { (id, $0) } }
 		}
-		await write(bytes, to: targets)
+		await enqueue(OutboundFrame(kind: .text, bytes: bytes, presence: nil), to: targets)
 	}
 
-	private func write(_ bytes: [UInt8], to targets: [(Int, Target)]) async {
-		guard !targets.isEmpty else { return }
+	/// push one binary frame to every connected page, coalescing ephemeral
+	/// presence by `(roomID, peerID)` in each target's ring.
+	func broadcastBinary(_ frame: WSBinaryFrame) async {
+		let presence: OutboundFrame.PresenceKey? = frame.header.laneKind == .ephemeralPresence
+			? frame.presencePeerID.map { OutboundFrame.PresenceKey(roomID: frame.header.roomID, peerID: $0) }
+			: nil
+		let queued = OutboundFrame(kind: .binary, bytes: frame.encoded, presence: presence)
+		await enqueue(queued, to: snapshot())
+	}
+
+	private func snapshot() -> [(Int, Target)] {
+		state.withLock { Array($0) }
+	}
+
+	private func enqueue(_ frame: OutboundFrame, to targets: [(Int, Target)]) async {
 		for (id, target) in targets {
-			var buffer = ByteBufferAllocator().buffer(capacity: bytes.count)
-			buffer.writeBytes(bytes)
-			let frame = WebSocketFrame(fin: true, opcode: .text, data: buffer)
-			do {
-				try await target.outbound.write(frame)
-			} catch {
+			let result = await target.ring.enqueue(frame, within: target.ring.budget)
+			switch result {
+			case .enqueued, .coalesced:
+				break
+			case .closed:
 				_ = state.withLock { $0.removeValue(forKey: id) }
+			case .overflow:
+				evict(id: id, target: target)
 			}
 		}
+	}
+
+	/// a ring stayed over budget past its drain window: drop the target and
+	/// close the socket with 1011 (`internal error`), not a silent buffer.
+	private func evict(id: Int, target: Target) {
+		_ = state.withLock { $0.removeValue(forKey: id) }
+		target.ring.close()
+		evictions.withLock { $0 += 1 }
+		logger.warning(
+			"WebUIServer: disconnected socket \(id) — its outbound ring stayed over budget (\(target.ring.maxBytes) bytes / \(target.ring.maxFrames) frames)"
+		)
+		target.close(1011)
 	}
 
 	/// close every live socket.
@@ -829,7 +1179,8 @@ final class ConnectionSinks: Sendable {
 		let targets = state.withLock { Array($0.values) }
 		for target in targets {
 			target.outbound.finish()
-			target.close()
+			target.ring.close()
+			target.close(nil)
 		}
 	}
 }
@@ -916,6 +1267,18 @@ final class Runner: Sendable {
 	let admission: Admission
 	/// the push targets this connection joins for its lifetime.
 	let sinks: ConnectionSinks
+	/// how many binary frames this runner accepted.
+	private let binaryAccepted = Mutex(Int(0))
+	/// how many binary frames it refused as oversized or malformed.
+	private let binaryRefused = Mutex(Int(0))
+
+	var receivedBinaryFrameCount: Int {
+		binaryAccepted.withLock { $0 }
+	}
+
+	var refusedBinaryFrameCount: Int {
+		binaryRefused.withLock { $0 }
+	}
 
 	/// host assets, pre-encoded: path → body + content type + cache policy.
 	/// fixed for the life of the process, so each body is built exactly once
@@ -1304,9 +1667,36 @@ final class Runner: Sendable {
 		}
 		let observer = config.socketObserver
 		try await channel.executeThenClose { inbound, outbound in
-			// a connected page is a push target for the life of the socket.
-			let connectionID = sinks.register(outbound, close: { channel.channel.close(promise: nil) })
+			// a connected page is a push target for the life of the socket,
+			// and every push lands in this socket's bounded ring first.
+			let ring = OutboundRing(
+				maxBytes: config.maxOutboundBytesPerSocket,
+				maxFrames: config.maxOutboundFramesPerSocket
+			)
+			let close: @Sendable (UInt16?) -> Void = { code in
+				guard let code else {
+					channel.channel.close(promise: nil)
+					return
+				}
+				var buffer = ByteBuffer()
+				buffer.writeInteger(code)
+				let frame = WebSocketFrame(fin: true, opcode: .connectionClose, data: buffer)
+				// best-effort clean close: give the close frame one write
+				// window, then end the channel either way. a peer that never
+				// drains must not hold the socket open past its ring budget.
+				let claim = OnceClaim()
+				Task {
+					try? await outbound.write(frame)
+					if claim.claim() { channel.channel.close(promise: nil) }
+				}
+				Task {
+					try? await Task.sleep(for: .milliseconds(100))
+					if claim.claim() { channel.channel.close(promise: nil) }
+				}
+			}
+			let connectionID = sinks.register(outbound, ring: ring, close: close)
 			defer {
+				ring.close()
 				sinks.unregister(connectionID)
 				releaseConnection(connectionID)
 			}
@@ -1338,6 +1728,10 @@ final class Runner: Sendable {
 									principal: principal
 								)
 								if !keepGoing { return }
+							case .binary:
+								let payload = Array(frame.unmaskedData.readableBytesView)
+								let keepGoing = await self.receiveBinary(payload, outbound: outbound)
+								if !keepGoing { return }
 							case .ping:
 								let buf = ByteBuffer()
 								let pong = WebSocketFrame(fin: true, opcode: .pong, data: buf)
@@ -1351,6 +1745,14 @@ final class Runner: Sendable {
 							default:
 								break
 							}
+						}
+					}
+					tg.addTask {
+						_ = await ring.drain { frame in
+							var buffer = ByteBufferAllocator().buffer(capacity: frame.bytes.count)
+							buffer.writeBytes(frame.bytes)
+							let opcode: WebSocketOpcode = frame.kind == .text ? .text : .binary
+							try await outbound.write(WebSocketFrame(fin: true, opcode: opcode, data: buffer))
 						}
 					}
 					try await tg.next()
@@ -1442,6 +1844,66 @@ final class Runner: Sendable {
 			try? await writeJSON(err, outbound: outbound)
 		}
 		return true
+	}
+
+	/// handle one binary websocket frame.
+	///
+	/// the WUI2 header is decoded once; an oversized frame is refused with
+	/// 1009 before its payload is copied further, and a malformed header is a
+	/// protocol error (1002). the control lane's ping is answered with a
+	/// binary pong carrying the same room and sequence; the durable, presence
+	/// and sync lanes are accepted and counted here — D10/D11 own what a
+	/// kernel or a room does with them.
+	private func receiveBinary(
+		_ bytes: [UInt8],
+		outbound: NIOAsyncChannelOutboundWriter<WebSocketFrame>
+	) async -> Bool {
+		guard bytes.count <= config.maxBinaryFrameSize else {
+			binaryRefused.withLock { $0 += 1 }
+			logger.warning(
+				"WebUIServer: refused a \(bytes.count)-byte binary frame over the \(config.maxBinaryFrameSize)-byte WUI2 budget — closed with 1009 (message too large)"
+			)
+			return await closeSocket(code: 1009, outbound: outbound)
+		}
+		guard let frame = WSBinaryFrame.decode(bytes),
+			frame.header.version == WSBinaryHeader.currentVersion
+		else {
+			binaryRefused.withLock { $0 += 1 }
+			logger.warning(
+				"WebUIServer: refused a malformed binary frame (\(bytes.count) bytes) — closed with 1002 (protocol error)"
+			)
+			return await closeSocket(code: 1002, outbound: outbound)
+		}
+		binaryAccepted.withLock { $0 += 1 }
+		if frame.header.laneKind == .control,
+			frame.header.msgKind == WSBinaryControlKind.ping.rawValue {
+			let pong = WSBinaryFrame(
+				header: WSBinaryHeader(
+					lane: .control,
+					msgKind: WSBinaryControlKind.pong.rawValue,
+					flags: frame.header.flags,
+					roomID: frame.header.roomID,
+					seq: frame.header.seq
+				)
+			)
+			var buffer = ByteBufferAllocator().buffer(capacity: pong.byteCount)
+			buffer.writeBytes(pong.encoded)
+			try? await outbound.write(WebSocketFrame(fin: true, opcode: .binary, data: buffer))
+		}
+		return true
+	}
+
+	/// write one close frame and report "do not keep reading". the caller
+	/// returns from the read loop, which ends the socket cleanly.
+	private func closeSocket(
+		code: UInt16,
+		outbound: NIOAsyncChannelOutboundWriter<WebSocketFrame>
+	) async -> Bool {
+		var buffer = ByteBuffer()
+		buffer.writeInteger(code)
+		let frame = WebSocketFrame(fin: true, opcode: .connectionClose, data: buffer)
+		try? await outbound.write(frame)
+		return false
 	}
 
 	/// the frames to send for `outcome`, after applying the failure policy.
