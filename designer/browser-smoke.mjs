@@ -18,9 +18,11 @@
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync, statSync } from "node:fs";
 import { randomUUID } from "node:crypto";
+import http from "node:http";
 import { tmpdir, homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { brotliDecompressSync, gunzipSync } from "node:zlib";
 import { chromium } from "playwright";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -210,6 +212,181 @@ if (realErrors.length === 0) ok("no uncaught console errors (ws:// handshake noi
 else bad(`console errors: ${JSON.stringify(realErrors)}`);
 if (failedRequests.length === 0) ok("no failed resource loads");
 else bad(`failed requests: ${JSON.stringify(failedRequests)}`);
+
+// ── D19: the pruned sheet is style-identical to the full sheet ────────────
+//
+// the page declares its own reachability (the smoke page prunes the sheet to
+// the classes its markup carries), so a browser is the only place the claim can
+// be checked: every element's *computed* style — including ::before/::after —
+// must be identical under the pruned shard and under the full sheet. swapping
+// the link's href keeps the sheet in the same cascade position, so a difference
+// here is a rule the prune wrongly dropped, not a cascade-order artefact.
+//
+// animations are pinned off first: a spinner mid-rotation would differ between
+// two snapshots of the *same* sheet, which would fail the check for the wrong
+// reason.
+await page.addStyleTag({
+  content: "*,*::before,*::after{animation:none!important;transition:none!important}",
+});
+
+const sheetHref = await page.evaluate(() => {
+  const link = document.querySelector('link[rel="stylesheet"][href*="/__assets/css"]');
+  return link ? link.getAttribute("href") : null;
+});
+if (sheetHref && sheetHref !== "/__assets/css") {
+  ok(`page links a pruned sheet shard (${sheetHref.slice(0, 32)}…)`);
+} else {
+  bad(`page did not link a pruned shard (href=${sheetHref})`);
+}
+
+const snapshotStyles = () =>
+  page.evaluate(() => {
+    const pseudo = (el, which) => {
+      const ps = getComputedStyle(el, which);
+      return ["content", "display", "background-color", "border-top-color", "width", "height", "transform", "font-size"]
+        .map((p) => ps.getPropertyValue(p))
+        .join("|");
+    };
+    return Array.from(document.querySelectorAll("body, body *")).map((el) => {
+      const cs = getComputedStyle(el);
+      const values = [];
+      for (let i = 0; i < cs.length; i++) values.push(cs.getPropertyValue(cs[i]));
+      return {
+        tag: `${el.tagName}${el.id ? "#" + el.id : ""}`,
+        cls: typeof el.className === "string" ? el.className : "",
+        style: values.join("|"),
+        before: pseudo(el, "::before"),
+        after: pseudo(el, "::after"),
+      };
+    });
+  });
+
+const rootTokens = () =>
+  page.evaluate(() =>
+    ["--color-primary-500", "--color-neutral-900", "--space-4", "--radius-md", "--shadow-lg", "--font-sans"]
+      .map((n) => `${n}=${getComputedStyle(document.documentElement).getPropertyValue(n).trim()}`)
+  );
+
+const swapSheet = (href) =>
+  page.evaluate(
+    (h) =>
+      new Promise((resolve) => {
+        const link = document.querySelector('link[rel="stylesheet"][href*="/__assets/css"]');
+        if (!link) return resolve(false);
+        link.addEventListener("load", () => resolve(true), { once: true });
+        link.addEventListener("error", () => resolve(false), { once: true });
+        link.setAttribute("href", h);
+      }),
+    href
+  );
+
+const prunedStyles = await snapshotStyles();
+const prunedTokens = await rootTokens();
+const swapped = await swapSheet("/__assets/css");
+await page.waitForTimeout(150);
+const fullStyles = await snapshotStyles();
+const fullTokens = await rootTokens();
+
+if (swapped) ok("full sheet loaded in place of the pruned shard");
+else bad("the full sheet did not load for the equivalence check");
+
+if (prunedStyles.length === fullStyles.length && prunedStyles.length > 50) {
+  ok(`pruned and full sheets cover the same ${prunedStyles.length} elements`);
+} else {
+  bad(`element count differs: pruned ${prunedStyles.length} vs full ${fullStyles.length}`);
+}
+
+const styleDiffs = [];
+for (let i = 0; i < Math.min(prunedStyles.length, fullStyles.length); i++) {
+  const a = prunedStyles[i];
+  const b = fullStyles[i];
+  if (a.style !== b.style || a.before !== b.before || a.after !== b.after) {
+    styleDiffs.push(`${a.tag}.${a.cls.slice(0, 40)}`);
+  }
+}
+if (styleDiffs.length === 0 && prunedStyles.length === fullStyles.length) {
+  ok("computed styles are identical under the pruned sheet and the full sheet");
+} else {
+  bad(`computed styles differ on ${styleDiffs.length} element(s): ${JSON.stringify(styleDiffs.slice(0, 5))}`);
+}
+
+if (prunedTokens.join(",") === fullTokens.join(",") && !prunedTokens.every((t) => t.endsWith("="))) {
+  ok("every probed :root token resolves identically under the pruned sheet");
+} else {
+  bad(`token probe differs: pruned ${JSON.stringify(prunedTokens)} vs full ${JSON.stringify(fullTokens)}`);
+}
+
+// restore the served sheet so the rest of the gate drives the page as a client
+// receives it, not the full fallback this check swapped in.
+await swapSheet(sheetHref);
+await page.waitForTimeout(100);
+
+// ── D19: brotli pre-compression, negotiated before gzip ───────────────────
+//
+// node's http client does not decompress, so the assertions are on real octets:
+// the served br body must decode to exactly the identity body, and gzip must
+// still work for a client that asks for it.
+function rawGet(path, acceptEncoding) {
+  return new Promise((resolve, reject) => {
+    const req = http.request(
+      { host: "127.0.0.1", port: PORT, path, method: "GET", headers: { "accept-encoding": acceptEncoding } },
+      (res) => {
+        const chunks = [];
+        res.on("data", (c) => chunks.push(c));
+        res.on("end", () => resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(chunks) }));
+      }
+    );
+    req.on("error", reject);
+    req.end();
+  });
+}
+
+// the *build-declared* sheet is the one with pre-compressed variants: a shard
+// a page declares at render time is pruned on the server, where there is no
+// compressor (compression is a build step). so the byte-level claims are made
+// against `/__assets/css` — the full sheet the build compressed — and the
+// page's own shard is checked separately for its cache/type contract.
+if (sheetHref && sheetHref !== "/__assets/css") {
+  const own = await rawGet(sheetHref, "identity");
+  if (own.status === 200 && own.headers["cache-control"]?.includes("immutable") &&
+      own.headers["content-type"] === "text/css; charset=utf-8") {
+    ok(`page shard is served immutable as css (${own.body.length} bytes)`);
+  } else {
+    bad(`page shard contract wrong: ${own.status} ${own.headers["cache-control"]} ${own.headers["content-type"]}`);
+  }
+
+  const identity = await rawGet("/__assets/css", "identity");
+  const gzip = await rawGet("/__assets/css", "gzip");
+  const br = await rawGet("/__assets/css", "br, gzip");
+
+  if (identity.status === 200 && !identity.headers["content-encoding"]) {
+    ok("sheet identity variant carries no Content-Encoding");
+  } else {
+    bad(`sheet identity variant: ${identity.status} ${identity.headers["content-encoding"]}`);
+  }
+  if (gzip.headers["content-encoding"] === "gzip" && gunzipSync(gzip.body).equals(identity.body)) {
+    ok(`gzip still works: ${gzip.body.length} bytes decode to the ${identity.body.length}-byte sheet`);
+  } else {
+    bad(`gzip variant wrong: ${gzip.headers["content-encoding"]} ${gzip.body.length} bytes`);
+  }
+  if (br.headers["content-encoding"] === "br" && brotliDecompressSync(br.body).equals(identity.body)) {
+    ok(`br decodes to the same sheet (${br.body.length} bytes vs ${gzip.body.length} gzip)`);
+  } else {
+    bad(`br variant wrong: ${br.headers["content-encoding"]} ${br.body.length} bytes`);
+  }
+  if (br.body.length < gzip.body.length) ok("br is smaller than gzip for the sheet");
+  else bad(`br (${br.body.length}) is not smaller than gzip (${gzip.body.length})`);
+  if ((br.headers["vary"] || "").includes("Accept-Encoding")) ok("Vary: Accept-Encoding on the sheet");
+  else bad(`missing Vary on the sheet: ${br.headers["vary"]}`);
+
+  const engineIdentity = await rawGet("/ui/webui-engine.js", "identity");
+  const engineBr = await rawGet("/ui/webui-engine.js", "br");
+  if (engineBr.headers["content-encoding"] === "br" && brotliDecompressSync(engineBr.body).equals(engineIdentity.body)) {
+    ok(`engine br decodes to the served engine (${engineBr.body.length} bytes)`);
+  } else {
+    bad(`engine br variant wrong: ${engineBr.headers["content-encoding"]} ${engineBr.body.length} bytes`);
+  }
+}
 
 // Screenshot for visual reference.
 const shotDir = join(ROOT, ".smoke");

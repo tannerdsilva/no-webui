@@ -35,26 +35,70 @@ private enum CachedAssets {
 	static let editorGzip = WebUIAssets.editorGzip.map { ByteBuffer(bytes: $0) }
 	static let syncOPFSGzip = WebUIAssets.syncOPFSGzip.map { ByteBuffer(bytes: $0) }
 	static let workerGzip = WebUIAssets.workerGzip.map { ByteBuffer(bytes: $0) }
+	/// the build-time brotli variants (D19), preferred over gzip when the client
+	/// accepts `br`. `nil` when the build host had no `brotli`, in which case the
+	/// gzip variant (or the raw bytes) serves.
+	static let cssBrotli = WebUIAssets.cssBrotli.map { ByteBuffer(bytes: $0) }
+	static let engineBrotli = WebUIAssets.engineBrotli.map { ByteBuffer(bytes: $0) }
+	static let engineExtBrotli = WebUIAssets.engineExtBrotli.map { ByteBuffer(bytes: $0) }
+	static let gfxBrotli = WebUIAssets.gfxBrotli.map { ByteBuffer(bytes: $0) }
+	static let shellBrotli = WebUIAssets.shellBrotli.map { ByteBuffer(bytes: $0) }
+	static let syncBrotli = WebUIAssets.syncBrotli.map { ByteBuffer(bytes: $0) }
+	static let editorBrotli = WebUIAssets.editorBrotli.map { ByteBuffer(bytes: $0) }
+	static let syncOPFSBrotli = WebUIAssets.syncOPFSBrotli.map { ByteBuffer(bytes: $0) }
+	static let workerBrotli = WebUIAssets.workerBrotli.map { ByteBuffer(bytes: $0) }
 
 	/// one strong validator per representation, computed once: hashing the 320 kb sheet on
 	/// every request would cost more than serving it. the gzip variant gets its own tag
 	/// because a range over it addresses gzip octets.
 	static let cssTag = entityTag(css)
 	static let cssGzipTag = cssGzip.map(entityTag)
+	static let cssBrotliTag = cssBrotli.map(entityTag)
 	static let engineTag = entityTag(engine)
 	static let engineGzipTag = engineGzip.map(entityTag)
+	static let engineBrotliTag = engineBrotli.map(entityTag)
 	static let engineExtTag = entityTag(engineExt)
 	static let engineExtGzipTag = engineExtGzip.map(entityTag)
+	static let engineExtBrotliTag = engineExtBrotli.map(entityTag)
 	static let gfxTag = entityTag(gfx)
 	static let gfxGzipTag = gfxGzip.map(entityTag)
+	static let gfxBrotliTag = gfxBrotli.map(entityTag)
 	static let syncTag = entityTag(sync)
 	static let syncGzipTag = syncGzip.map(entityTag)
+	static let syncBrotliTag = syncBrotli.map(entityTag)
 	static let editorTag = entityTag(editor)
 	static let editorGzipTag = editorGzip.map(entityTag)
+	static let editorBrotliTag = editorBrotli.map(entityTag)
 	static let syncOPFSTag = entityTag(syncOPFS)
 	static let syncOPFSGzipTag = syncOPFSGzip.map(entityTag)
+	static let syncOPFSBrotliTag = syncOPFSBrotli.map(entityTag)
 	static let workerTag = entityTag(worker)
 	static let workerGzipTag = workerGzip.map(entityTag)
+	static let workerBrotliTag = workerBrotli.map(entityTag)
+
+	/// one strong validator per representation of a *sheet variant* (the full
+	/// sheet and each pruned shard). hashed once, on first request, because a
+	/// shard's etag is derived from its bytes rather than pinned at build time —
+	/// and a 130 kb rehash on every request would cost more than the response.
+	struct SheetTags {
+		let plain: String
+		let gzip: String?
+		let brotli: String?
+	}
+
+	private static let sheetTags = Mutex<[String: SheetTags]>([:])
+
+	static func tags(for sheet: DesignSystemAssets.Sheet) -> SheetTags {
+		if let cached = sheetTags.withLock({ $0[sheet.tag] }) { return cached }
+		let plain = ByteBuffer(string: sheet.css)
+		let computed = SheetTags(
+			plain: entityTag(plain),
+			gzip: sheet.gzip.map { entityTag(ByteBuffer(bytes: $0)) },
+			brotli: sheet.brotli.map { entityTag(ByteBuffer(bytes: $0)) }
+		)
+		sheetTags.withLock { $0[sheet.tag] = computed }
+		return computed
+	}
 }
 
 // MARK: - host assets
@@ -2471,28 +2515,56 @@ final class Runner: Sendable {
 						channel: channel.channel,
 						bytes: CachedAssets.css,
 						gzip: CachedAssets.cssGzip,
+						brotli: CachedAssets.cssBrotli,
 						acceptEncoding: acceptEncoding,
 						contentType: "text/css; charset=utf-8",
 						cacheControl: "public, max-age=\(config.assetCacheSeconds)",
 						etag: CachedAssets.cssTag,
 						etagGzip: CachedAssets.cssGzipTag,
+						etagBrotli: CachedAssets.cssBrotliTag,
 						conditions: conditions,
 					)
 				} else if path.hasPrefix("/__assets/css.") {
 					// content-addressed sheet: a rebuilt sheet is a new url, so
 					// the response is immutable — a year-long, revalidation-free
 					// cache with no stale-sheet window.
-					try await respond(
-						channel: channel.channel,
-						bytes: CachedAssets.css,
-						gzip: CachedAssets.cssGzip,
-						acceptEncoding: acceptEncoding,
-						contentType: "text/css; charset=utf-8",
-						cacheControl: "public, max-age=31536000, immutable",
-						etag: CachedAssets.cssTag,
-						etagGzip: CachedAssets.cssGzipTag,
-						conditions: conditions,
-					)
+					//
+					// the tag names a *sheet*, not just the full one: the build
+					// emits one pruned shard per declared page scope (D19), and a
+					// page that declared its classes registered its own. an
+					// unknown tag serves the full sheet, so a url minted before
+					// the pruned sheets existed keeps working.
+					let tag = String(path.dropFirst("/__assets/css.".count))
+					if let sheet = DesignSystemAssets.sheet(tag: tag) {
+						let tags = CachedAssets.tags(for: sheet)
+						try await respond(
+							channel: channel.channel,
+							bytes: ByteBuffer(string: sheet.css),
+							gzip: sheet.gzip.map { ByteBuffer(bytes: $0) },
+							brotli: sheet.brotli.map { ByteBuffer(bytes: $0) },
+							acceptEncoding: acceptEncoding,
+							contentType: "text/css; charset=utf-8",
+							cacheControl: "public, max-age=31536000, immutable",
+							etag: tags.plain,
+							etagGzip: tags.gzip,
+							etagBrotli: tags.brotli,
+							conditions: conditions,
+						)
+					} else {
+						try await respond(
+							channel: channel.channel,
+							bytes: CachedAssets.css,
+							gzip: CachedAssets.cssGzip,
+							brotli: CachedAssets.cssBrotli,
+							acceptEncoding: acceptEncoding,
+							contentType: "text/css; charset=utf-8",
+							cacheControl: "public, max-age=31536000, immutable",
+							etag: CachedAssets.cssTag,
+							etagGzip: CachedAssets.cssGzipTag,
+							etagBrotli: CachedAssets.cssBrotliTag,
+							conditions: conditions,
+						)
+					}
 				} else if let sheet = themeSheet, path == themeSheetPath {
 					// the host's theme catalog. content-addressed, so immutable: a rebuilt
 					// sheet is a different url and no cache invalidation is ever needed. it
@@ -2513,11 +2585,13 @@ final class Runner: Sendable {
 						channel: channel.channel,
 						bytes: CachedAssets.engine,
 						gzip: CachedAssets.engineGzip,
+						brotli: CachedAssets.engineBrotli,
 						acceptEncoding: acceptEncoding,
 						contentType: "text/javascript; charset=utf-8",
 						cacheControl: "public, max-age=\(config.assetCacheSeconds)",
 						etag: CachedAssets.engineTag,
 						etagGzip: CachedAssets.engineGzipTag,
+						etagBrotli: CachedAssets.engineBrotliTag,
 						conditions: conditions,
 					)
 				} else if path == "/ui/webui-engine-ext.js" {
@@ -2528,11 +2602,13 @@ final class Runner: Sendable {
 						channel: channel.channel,
 						bytes: CachedAssets.engineExt,
 						gzip: CachedAssets.engineExtGzip,
+						brotli: CachedAssets.engineExtBrotli,
 						acceptEncoding: acceptEncoding,
 						contentType: "text/javascript; charset=utf-8",
 						cacheControl: "public, max-age=\(config.assetCacheSeconds)",
 						etag: CachedAssets.engineExtTag,
 						etagGzip: CachedAssets.engineExtGzipTag,
+						etagBrotli: CachedAssets.engineExtBrotliTag,
 						conditions: conditions,
 					)
 				} else if path == "/ui/webui-abi-gfx.js" {
@@ -2544,11 +2620,13 @@ final class Runner: Sendable {
 						channel: channel.channel,
 						bytes: CachedAssets.gfx,
 						gzip: CachedAssets.gfxGzip,
+						brotli: CachedAssets.gfxBrotli,
 						acceptEncoding: acceptEncoding,
 						contentType: "text/javascript; charset=utf-8",
 						cacheControl: "public, max-age=\(config.assetCacheSeconds)",
 						etag: CachedAssets.gfxTag,
 						etagGzip: CachedAssets.gfxGzipTag,
+						etagBrotli: CachedAssets.gfxBrotliTag,
 						conditions: conditions,
 					)
 				} else if path == "/ui/webui-abi-sync.js" {
@@ -2558,11 +2636,13 @@ final class Runner: Sendable {
 						channel: channel.channel,
 						bytes: CachedAssets.sync,
 						gzip: CachedAssets.syncGzip,
+						brotli: CachedAssets.syncBrotli,
 						acceptEncoding: acceptEncoding,
 						contentType: "text/javascript; charset=utf-8",
 						cacheControl: "public, max-age=\(config.assetCacheSeconds)",
 						etag: CachedAssets.syncTag,
 						etagGzip: CachedAssets.syncGzipTag,
+						etagBrotli: CachedAssets.syncBrotliTag,
 						conditions: conditions,
 					)
 				} else if path == "/ui/webui-abi-editor.js" {
@@ -2573,11 +2653,13 @@ final class Runner: Sendable {
 						channel: channel.channel,
 						bytes: CachedAssets.editor,
 						gzip: CachedAssets.editorGzip,
+						brotli: CachedAssets.editorBrotli,
 						acceptEncoding: acceptEncoding,
 						contentType: "text/javascript; charset=utf-8",
 						cacheControl: "public, max-age=\(config.assetCacheSeconds)",
 						etag: CachedAssets.editorTag,
 						etagGzip: CachedAssets.editorGzipTag,
+						etagBrotli: CachedAssets.editorBrotliTag,
 						conditions: conditions,
 					)
 				} else if path == "/ui/webui-abi-sync-opfs.js" {
@@ -2587,11 +2669,13 @@ final class Runner: Sendable {
 						channel: channel.channel,
 						bytes: CachedAssets.syncOPFS,
 						gzip: CachedAssets.syncOPFSGzip,
+						brotli: CachedAssets.syncOPFSBrotli,
 						acceptEncoding: acceptEncoding,
 						contentType: "text/javascript; charset=utf-8",
 						cacheControl: "public, max-age=\(config.assetCacheSeconds)",
 						etag: CachedAssets.syncOPFSTag,
 						etagGzip: CachedAssets.syncOPFSGzipTag,
+						etagBrotli: CachedAssets.syncOPFSBrotliTag,
 						conditions: conditions,
 					)
 				} else if path == "/ui/webui-worker.js" {
@@ -2602,11 +2686,13 @@ final class Runner: Sendable {
 						channel: channel.channel,
 						bytes: CachedAssets.worker,
 						gzip: CachedAssets.workerGzip,
+						brotli: CachedAssets.workerBrotli,
 						acceptEncoding: acceptEncoding,
 						contentType: "text/javascript; charset=utf-8",
 						cacheControl: "public, max-age=\(config.assetCacheSeconds)",
 						etag: CachedAssets.workerTag,
 						etagGzip: CachedAssets.workerGzipTag,
+						etagBrotli: CachedAssets.workerBrotliTag,
 						conditions: conditions,
 					)
 				} else if path == "/ui/webui-shell.js" {
@@ -3024,29 +3110,50 @@ private func respondStream(
 		channel: Channel,
 		bytes: ByteBuffer,
 		gzip: ByteBuffer? = nil,
+		brotli: ByteBuffer? = nil,
 		acceptEncoding: String? = nil,
 		contentType: String,
 		status: HTTPResponseStatus = .ok,
 		cacheControl: String = "no-store",
 		etag: String? = nil,
 		etagGzip: String? = nil,
+		etagBrotli: String? = nil,
 		conditions: AssetConditions? = nil,
 		extraHeaders: [(name: String, value: String)] = []
 	) async throws {
-		// negotiate once. a client that accepts gzip gets the pre-compressed body, and
-		// `Vary` goes out whenever a variant EXISTS — not only when it was chosen — or a
-		// shared cache would hand the compressed body to the next client that did not ask.
-		let useGzip = gzip != nil && (acceptEncoding?.contains("gzip") ?? false)
-		let body = useGzip ? gzip! : bytes
+		// negotiate once. the client's `Accept-Encoding` picks among the variants
+		// this server actually holds (`br` before `gzip` on a tie), and `Vary` goes
+		// out whenever ANY variant exists — not only when one was chosen — or a
+		// shared cache would hand the compressed body to the next client that did
+		// not ask.
+		var available: [ContentEncoding] = [.identity]
+		if gzip != nil { available.append(.gzip) }
+		if brotli != nil { available.append(.brotli) }
+		let chosen = AcceptEncoding.preferred(from: acceptEncoding, available: available)
+		let body: ByteBuffer
+		switch chosen {
+		case .brotli: body = brotli ?? bytes
+		case .gzip: body = gzip ?? bytes
+		case .identity: body = bytes
+		}
 		// the validator identifies the representation, not the resource: a range over
-		// the gzip variant addresses gzip octets, so the two variants must never share
-		// a tag. a caller that supplied only one tag gets no validator on the other
-		// variant rather than a wrong one.
-		let variantTag: String? = useGzip ? (etagGzip ?? nil) : etag
+		// the compressed variant addresses compressed octets, so the variants must
+		// never share a tag. a caller that supplied only one tag gets no validator on
+		// the other variants rather than a wrong one.
+		let variantTag: String?
+		switch chosen {
+		case .brotli: variantTag = etagBrotli
+		case .gzip: variantTag = etagGzip
+		case .identity: variantTag = etag
+		}
 		var head = HTTPResponseHead(version: .http1_1, status: status)
 		head.headers.replaceOrAdd(name: "Content-Type", value: contentType)
-		if gzip != nil { head.headers.replaceOrAdd(name: "Vary", value: "Accept-Encoding") }
-		if useGzip { head.headers.replaceOrAdd(name: "Content-Encoding", value: "gzip") }
+		if gzip != nil || brotli != nil {
+			head.headers.replaceOrAdd(name: "Vary", value: "Accept-Encoding")
+		}
+		if chosen != .identity {
+			head.headers.replaceOrAdd(name: "Content-Encoding", value: chosen.rawValue)
+		}
 		// security headers — parity with the reference servers.
 		head.headers.replaceOrAdd(name: "X-Frame-Options", value: "SAMEORIGIN")
 		head.headers.replaceOrAdd(name: "X-Content-Type-Options", value: "nosniff")

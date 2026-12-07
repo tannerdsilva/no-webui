@@ -10,7 +10,7 @@
 # forced it. `Tests/WebUITests/FrozenSurfaceTests.swift` fails when this
 # file and a fresh extraction diverge, naming every added and removed symbol.
 #
-# re-measured 2026-12-07: 7449 symbols across 12 modules.
+# re-measured 2026-12-07: 7531 symbols across 12 modules.
 
 ## WebUIWire
 
@@ -404,11 +404,24 @@ CSSProperty.placeItems
 CSSProperty.rawValue
 CSSProperty.textAlign
 CSSProperty.width
+CSSPruneOutcome
+CSSPruneOutcome.css
+CSSPruneOutcome.droppedRules
+CSSPruneOutcome.droppedSelectors
+CSSPruneOutcome.init(css:keptRules:droppedRules:keptSelectors:droppedSelectors:retainedForTokens:inputBytes:outputBytes:)
+CSSPruneOutcome.inputBytes
+CSSPruneOutcome.keptFraction
+CSSPruneOutcome.keptRules
+CSSPruneOutcome.keptSelectors
+CSSPruneOutcome.outputBytes
+CSSPruneOutcome.retainedForTokens
 CSSRule
 CSSRule.declarations
 CSSRule.init(_:_:)
 CSSRule.init(from:)
 CSSRule.selector
+CSSRulePruner
+CSSRulePruner.pruning(_:usedClasses:)
 CSSStylesheet
 CSSStylesheet.init(_:)
 CSSStylesheet.render(into:)
@@ -1573,6 +1586,12 @@ Raw
 Raw.init(_:)
 Raw.markup
 Raw.render(into:)
+Reachability
+Reachability.classes
+Reachability.contains(_:)
+Reachability.init(classes:)
+Reachability.stem(of:)
+Reachability.stems
 ReadingKeys
 ReadingKeys.attribute()
 ReadingKeys.init()
@@ -4284,24 +4303,40 @@ ViewModifier.andThen(_:)
 ViewModifier.apply(to:)
 WebUIAssets
 WebUIAssets.css
+WebUIAssets.cssBrotli
 WebUIAssets.cssGzip
 WebUIAssets.cssMinified
+WebUIAssets.cssShards
 WebUIAssets.editor
+WebUIAssets.editorBrotli
 WebUIAssets.editorGzip
 WebUIAssets.engine
+WebUIAssets.engineBrotli
 WebUIAssets.engineExt
+WebUIAssets.engineExtBrotli
 WebUIAssets.engineExtGzip
 WebUIAssets.engineGzip
 WebUIAssets.gfx
+WebUIAssets.gfxBrotli
 WebUIAssets.gfxGzip
 WebUIAssets.shell
+WebUIAssets.shellBrotli
 WebUIAssets.shellGzip
 WebUIAssets.sync
+WebUIAssets.syncBrotli
 WebUIAssets.syncGzip
 WebUIAssets.syncOPFS
+WebUIAssets.syncOPFSBrotli
 WebUIAssets.syncOPFSGzip
 WebUIAssets.worker
+WebUIAssets.workerBrotli
 WebUIAssets.workerGzip
+WebUICSSShard
+WebUICSSShard.brotli
+WebUICSSShard.classes
+WebUICSSShard.css
+WebUICSSShard.gzip
+WebUICSSShard.name
 WebUIFailure
 WebUIFailure.atCapacity(kind:limit:)
 WebUIFailure.entropyUnavailable
@@ -4505,10 +4540,25 @@ DerivedTheme.spacing
 DerivedTheme.typography
 DerivedTheme.webUITheme()
 DesignSystemAssets
+DesignSystemAssets.Sheet
+DesignSystemAssets.Sheet.brotli
+DesignSystemAssets.Sheet.css
+DesignSystemAssets.Sheet.gzip
+DesignSystemAssets.Sheet.init(name:css:gzip:brotli:)
+DesignSystemAssets.Sheet.name
+DesignSystemAssets.Sheet.tag
+DesignSystemAssets.Sheet.url
 DesignSystemAssets.cssSHA256
+DesignSystemAssets.declaredCss
+DesignSystemAssets.fullSheet
 DesignSystemAssets.minifiedCss
 DesignSystemAssets.prewarm()
+DesignSystemAssets.shards
+DesignSystemAssets.sheet(tag:)
 DesignSystemAssets.stylesheetURL
+DesignSystemAssets.stylesheetURL(declaring:)
+DesignSystemAssets.stylesheetURL(declaringClassesIn:)
+DesignSystemAssets.stylesheetURL(for:)
 DesignTheme
 DesignTheme.motion
 DesignTheme.overriding(_:mode:)
@@ -4749,9 +4799,11 @@ GanttBarState.warn
 HTMLClassReport
 HTMLClassReport.undefined
 HTMLClassValidator
+HTMLClassValidator.classes(in:)
 HTMLClassValidator.definedClasses(css:)
+HTMLClassValidator.engineClasses
 HTMLClassValidator.onUndefined
-HTMLClassValidator.orphanClasses(in:extra:)
+HTMLClassValidator.orphanClasses(in:extra:defined:)
 HTMLClassValidator.registerKnownPrefix(_:)
 HTMLClassValidator.report(html:extra:)
 HTMLClassValidator.undefinedClasses(in:extra:)
@@ -6697,6 +6749,8 @@ ChartSelectHandler
 
 ## WebUIServer
 
+AcceptEncoding
+AcceptEncoding.preferred(from:available:)
 ArenaDiffer
 ArenaDiffer.diff(previous:next:root:)
 ArenaDiffer.init()
@@ -6785,6 +6839,12 @@ ChunkedUploadStore.sanitizedName(_:)
 ChunkedUploadStore.stats()
 ChunkedUploadStore.status(id:)
 ChunkedUploadStore.sweep()
+ContentEncoding
+ContentEncoding.brotli
+ContentEncoding.gzip
+ContentEncoding.identity
+ContentEncoding.init(rawValue:)
+ContentEncoding.preference
 ContinuousRoomClock
 ContinuousRoomClock.init()
 ContinuousRoomClock.now()
@@ -7391,6 +7451,26 @@ StaticCatalog.responder(for:principal:)
 
 ## WebUIBuild
 
+CSSPageScope
+CSSPageScope.classes
+CSSPageScope.init(name:classes:)
+CSSPageScope.name
+CSSScopeFile
+CSSScopeFile.Failure
+CSSScopeFile.Failure.continuationWithoutScope(_:)
+CSSScopeFile.Failure.description
+CSSScopeFile.Failure.emptyScope(_:)
+CSSScopeFile.Failure.malformedLine(_:_:)
+CSSScopeFile.load(from:)
+CSSScopeFile.parse(_:)
+CSSScopeFile.render(_:)
+CSSShard
+CSSShard.brotli
+CSSShard.classes
+CSSShard.css
+CSSShard.gzip
+CSSShard.init(name:classes:css:gzip:brotli:)
+CSSShard.name
 Emitted
 Emitted.bytes
 Emitted.gzipBytes
@@ -7475,6 +7555,8 @@ WebUIIslandsError.missingArtifact(island:path:)
 WebUIIslandsError.missingManifest(_:)
 WebUIIslandsError.unsafeName(_:)
 WebUIIslandsError.unsupportedSchema(_:)
+brotli(_:)
+brotliSize(of:)
 gzip(_:)
 
 ## WebUIBlocks

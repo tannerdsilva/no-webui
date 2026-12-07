@@ -1,0 +1,137 @@
+# page scopes — which design-system classes each shipped page renders.
+#
+# the asset tool prunes the sheet to these sets (one shard per scope), so
+# a page never downloads a rule it cannot reach. the list is generated,
+# not hand-maintained: `WEBUI_SCOPES_EMIT=1 swift test --filter
+# PageScopeCensusTests` rewrites it from the pages themselves, and the
+# same test fails when a rendered page names a class this file omits.
+#
+# format: `name: class class …` (`#` starts a comment); a wrapped line is
+# indented and continues the scope above it.
+showcase: activity activity__group activity__icon activity__item activity__text activity__time
+  alert alert--danger alert--info alert--success alert--warning alert__body alert__close
+  alert__icon alert__message alert__title align-center align-flex-start aspect aspect--1-1
+  aspect--16-9 aspect--21-9 aspect--3x4 aspect--4-3 aspect--9x16 aspect__label attachment
+  attachment--error attachment--uploading attachment__body attachment__icon attachment__meta
+  attachment__name attachment__remove avatar avatar--initials avatar--lg avatar--md avatar--sm
+  avatar--xl avatar__initials avatar__status badge badge--danger badge--dot badge--info
+  badge--lg badge--md badge--neutral badge--primary badge--secondary badge--sm badge--success
+  badge--warning badge__dot banner banner--error banner--info banner--success banner--warning
+  banner__body banner__close banner__icon banner__text banner__title breadcrumb
+  breadcrumb--slash breadcrumb__ellipsis breadcrumb__item breadcrumb__item--current
+  breadcrumb__separator button button--danger button--full button--ghost button--lg
+  button--loading button--md button--outline button--primary button--secondary button--sm
+  button--success button--warning button__label button__spinner card card--compact
+  card--disabled card--elevated card--flat card--horizontal card--hover card--interactive
+  card--outlined card__actions card__body card__desc card__eyebrow card__footer card__header
+  card__icon card__media card__media-badge card__meta card__text card__title chart chart--empty
+  chart--pie chart--radar chart--radial chart__area chart__area--fade chart__axis-label
+  chart__axis-label--x chart__bar chart__baseline chart__c1 chart__c2 chart__c3 chart__c4
+  chart__donut-center chart__donut-label chart__donut-value chart__empty chart__empty-message
+  chart__empty-title chart__grid chart__grid--v chart__grid-line chart__grid-ring chart__legend
+  chart__legend--bottom chart__legend-item chart__line chart__mark chart__mark--selected
+  chart__plot chart__point chart__radar chart__radar-vertex chart__radial chart__radial-track
+  chart__radial-value chart__rect chart__rule chart__sector chart__sr chart__svg chart__swatch
+  chart__tip chart__title chat__bubble chat__bubble--own chat__bubble--received
+  chat__bubble--sent chat__meta chat__reaction chat__reaction--active chat__reactions
+  chat__receipt chat__thread chat__thread--own chat__time chip chip--filter chip--filter-active
+  composer composer__input-row composer__send composer__textarea composer__tool
+  composer__tool--disabled composer__tools counter-display counter-number demo-box
+  demo-box--large demo-card-body demo-card-title demo-highlight demo-image demo-image--sanitized
+  demo-label demo-list demo-nav demo-overlay demo-section demo-semantic divider divider--icon
+  divider--strong divider--vertical divider-divider divider-divider__label divider__label
+  empty-state empty-state__icon empty-state__message empty-state__title engine-status-mirror
+  engine-status-mirror__dot engine-status-mirror__state engine-status-mirror__state--connected
+  engine-status-mirror__state--reconnecting field field__count field__helper
+  field__helper--error field__hint field__hint--error field__hint--success field__label
+  field__label--required field__row fill-slot grid highlight-box hstack icon icon--lg icon--md
+  icon--sm icon--xl input input--error input--success input--warning input--with-affix
+  input-wrapper input__affix input__affix--left input__el input__help input__label input__prefix
+  input__suffix input__suffix--error kbd kbd--lg kbd--sm kbd-combo kbd-sep list list--desc
+  list__action list__actions list__body list__icon list__item list__item--selected list__meta
+  list__sub list__title marker marker__glyph marker__label marker__rule menu menu__avatar
+  menu__divider menu__header menu__hint menu__icon menu__item menu__item--active
+  menu__item--danger menu__item--has-sub menu__label menu__panel menu__search menu__section
+  modal modal-overlay modal__body modal__close modal__footer modal__header modal__title navbar
+  navbar__actions navbar__brand navbar__brand-mark navbar__hamburger navbar__link
+  navbar__link--active navbar__links navbar__search num pagination pagination__btn
+  pagination__btn--active pagination__ellipsis pagination__meta panel panel--leading panel__body
+  panel__header panel__subtitle panel__title preview-box progress progress--danger progress--lg
+  progress--md progress--primary progress--sm progress--success progress--warning progress__bar
+  progress__label radius-sample ring ring--danger ring--indeterminate ring--lg ring--sm
+  ring--success ring--warning ring__fill ring__label ring__label-sub ring__track scroll-area
+  scroll-area--fade-y scroll-area--reverse scroll-top scroll-top--ring scroll-top-stage
+  scroll-top__icon scroll-top__ring scrollview search-field search-field__icon
+  search-field__input segmented segmented__count segmented__item segmented__item--active
+  segmented__label select shadow-sample showcase-badge showcase-content showcase-header
+  showcase-section showcase-shell showcase-sidebar showcase-sidebar-link showcase-status
+  showcase-title sidebar sidebar--collapsed sidebar__icon sidebar__item sidebar__item--active
+  sidebar__item-badge sidebar__item-label sidebar__section sidebar__section-label skeleton
+  skeleton--avatar skeleton--card skeleton--text skeleton--title sort sort--active sort--desc
+  sort-cell sort__arrow spacer spacing-sample stat stat--lg stat--sm stat__compare stat__label
+  stat__row stat__spark stat__spark-area stat__spark-line stat__trend stat__trend--down
+  stat__trend--up stat__trend-arrow stat__value swatch swatch-danger swatch-info swatch-neutral
+  swatch-primary swatch-success swatch-warning tab-content-box table table--compact
+  table--hoverable table--responsive table--striped table-wrap table__detail table__detail-row
+  table__empty table__empty-icon table__empty-message table__empty-title table__expand-btn
+  table__expand-col table__expand-icon table__select table__select-col tabs tabs__tab
+  tabs__tab--active text-escaped theme-toggle theme-toggle__btn timeline timeline--horizontal
+  timeline__desc timeline__dot timeline__event timeline__event--completed
+  timeline__event--current timeline__time timeline__title toast toast--danger toast--info
+  toast--success toast--warning toast__close toast__icon toast__message tr--expanded
+  tr--selected tree tree--interactive tree__caret tree__caret--leaf tree__children tree__icon
+  tree__label tree__node tree__node--open tree__row tree__row--selected typing typing--inline
+  typing__dot vstack zstack
+blocks-index: align-flex-start button button--secondary button--sm card card--outlined
+  card__body grid grid--4 vstack
+blocks-dashboard: align-flex-start card card--outlined card__body chart chart__area
+  chart__area--fade chart__axis-label chart__axis-label--x chart__baseline chart__c1 chart__grid
+  chart__grid--v chart__line chart__mark chart__plot chart__sr chart__svg chart__title
+  engine-status-mirror engine-status-mirror__dot engine-status-mirror__state
+  engine-status-mirror__state--connected engine-status-mirror__state--reconnecting grid grid--2
+  grid--4 num stat stat--lg stat__compare stat__label stat__row stat__spark stat__spark-area
+  stat__spark-line stat__trend stat__trend--down stat__trend--up stat__trend-arrow stat__value
+  table table--hoverable table--striped table-wrap theme-toggle theme-toggle__btn vstack
+blocks-login: align-center align-flex-start button button--md button--primary card
+  card--elevated card__body field field__label field__label--required field__row vstack
+blocks-signup: align-center align-flex-start button button--md button--primary card
+  card--elevated card__body field field__count field__helper field__helper--error field__hint
+  field__hint--error field__hint--success field__label field__label--required field__row vstack
+blocks-sidebar-default: align-flex-start card card--outlined card__body engine-status-mirror
+  engine-status-mirror__dot engine-status-mirror__state engine-status-mirror__state--connected
+  engine-status-mirror__state--reconnecting fill-slot grid grid--2 grid--4 hstack icon num
+  sidebar sidebar__icon sidebar__item sidebar__item--active sidebar__item-badge
+  sidebar__item-label sidebar__section sidebar__section-label stat stat--lg stat__compare
+  stat__label stat__row stat__spark stat__spark-area stat__spark-line stat__trend
+  stat__trend--down stat__trend--up stat__trend-arrow stat__value table table--hoverable
+  table--striped table-wrap theme-toggle theme-toggle__btn vstack
+blocks-sidebar-collapsible: align-flex-start card card--outlined card__body engine-status-mirror
+  engine-status-mirror__dot engine-status-mirror__state engine-status-mirror__state--connected
+  engine-status-mirror__state--reconnecting fill-slot grid grid--2 grid--4 hstack icon num
+  sidebar sidebar__icon sidebar__item sidebar__item--active sidebar__item-badge
+  sidebar__item-label sidebar__section sidebar__section-label stat stat--lg stat__compare
+  stat__label stat__row stat__spark stat__spark-area stat__spark-line stat__trend
+  stat__trend--down stat__trend--up stat__trend-arrow stat__value table table--hoverable
+  table--striped table-wrap theme-toggle theme-toggle__btn vstack
+blocks-sidebar-rail: align-flex-start card card--outlined card__body engine-status-mirror
+  engine-status-mirror__dot engine-status-mirror__state engine-status-mirror__state--connected
+  engine-status-mirror__state--reconnecting fill-slot grid grid--2 grid--4 hstack icon num
+  sidebar sidebar--collapsed sidebar__icon sidebar__item sidebar__item--active
+  sidebar__item-badge sidebar__item-label sidebar__section stat stat--lg stat__compare
+  stat__label stat__row stat__spark stat__spark-area stat__spark-line stat__trend
+  stat__trend--down stat__trend--up stat__trend-arrow stat__value table table--hoverable
+  table--striped table-wrap theme-toggle theme-toggle__btn vstack
+blocks-sidebar-inset: align-flex-start card card--outlined card__body engine-status-mirror
+  engine-status-mirror__dot engine-status-mirror__state engine-status-mirror__state--connected
+  engine-status-mirror__state--reconnecting fill-slot grid grid--2 grid--4 hstack icon num
+  sidebar sidebar__icon sidebar__item sidebar__item--active sidebar__item-badge
+  sidebar__item-label sidebar__section sidebar__section-label stat stat--lg stat__compare
+  stat__label stat__row stat__spark stat__spark-area stat__spark-line stat__trend
+  stat__trend--down stat__trend--up stat__trend-arrow stat__value table table--hoverable
+  table--striped table-wrap theme-toggle theme-toggle__btn vstack
+blocks-patterns: align-flex-start button button--md button--primary card card--elevated
+  card--outlined card__body carousel carousel__dot carousel__dots carousel__slide
+  carousel__track checkbox checkbox-group checkbox__box checkbox__input checkbox__label field
+  field__count field__helper field__label field__label--required field__row menubar
+  menubar__item menubar__link menubar__panel menubar__trigger radio radio-group radio__circle
+  radio__input radio__label vstack

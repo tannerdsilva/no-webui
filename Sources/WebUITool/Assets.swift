@@ -23,6 +23,7 @@ enum WebUIAssetTool {
         var tokensOutputPath: String?
         var manifestOutputPath: String?
         var usedTokensPath: String?
+        var cssScopesPath: String?
         var guardCSSPaths: [String] = []
         var embedManifestPath: String?
         var islandsManifestPath: String?
@@ -59,6 +60,8 @@ enum WebUIAssetTool {
                 manifestOutputPath = iterator.next()
             case "--used-tokens":
                 usedTokensPath = iterator.next()
+            case "--css-scopes":
+                cssScopesPath = iterator.next()
             case "--guard-css":
                 if let path = iterator.next() { guardCSSPaths.append(path) }
             case "--embed-manifest":
@@ -73,7 +76,7 @@ enum WebUIAssetTool {
         }
 
         guard outputPath != nil || tokensOutputPath != nil || islandsOutputPath != nil else {
-            print("usage: WebUIAssetTool --css-input <path> --js-input <path> --engine-input <path> --shell-input <path> --ext-input <path> --output <path> [--tokens-output <path>] [--manifest-output <path>] [--used-tokens <path>] [--guard-css <path>]… [--editor-input <path>] | --embed-manifest <json> --output <path> [--manifest-output <path>] | --islands-manifest <json> --islands-output <path>")
+            print("usage: WebUIAssetTool --css-input <path> --js-input <path> --engine-input <path> --shell-input <path> --ext-input <path> --output <path> [--tokens-output <path>] [--manifest-output <path>] [--used-tokens <path>] [--css-scopes <path>] [--guard-css <path>]… [--editor-input <path>] | --embed-manifest <json> --output <path> [--manifest-output <path>] | --islands-manifest <json> --islands-output <path>")
             exit(1)
         }
 
@@ -274,18 +277,59 @@ enum WebUIAssetTool {
                     + CSSStylesheet(LayoutStyles.complete).markup.html
                     + "\n}\n\n" + cssContent
             )
+            // page shards (D19): one pruned sheet per declared page scope. the
+            // full sheet above stays the fallback — a page that declares no
+            // classes links it unchanged. pruning happens here, at build time,
+            // so the served shard is byte-known and compressible at build time.
+            var shards: [CSSShard] = []
+            if let cssScopesPath {
+                do {
+                    let scopes = try CSSScopeFile.load(from: cssScopesPath)
+                    for scope in scopes {
+                        let outcome = CSSRulePruner.pruning(cssMinified, usedClasses: Set(scope.classes))
+                        let shard = CSSShard(
+                            name: scope.name,
+                            classes: scope.classes,
+                            css: outcome.css,
+                            gzip: WebUIBuild.gzip(outcome.css),
+                            brotli: WebUIBuild.brotli(outcome.css)
+                        )
+                        shards.append(shard)
+                        let percent = outcome.inputBytes == 0
+                            ? 0
+                            : Int((1 - Double(outcome.outputBytes) / Double(outcome.inputBytes)) * 100)
+                        print("shard \(scope.name): \(outcome.keptRules) rules kept, "
+                            + "\(outcome.droppedRules) dropped, \(outcome.retainedForTokens) kept for tokens — "
+                            + "\(outcome.inputBytes) → \(outcome.outputBytes) bytes (\(percent)% pruned), "
+                            + "\(shard.gzip?.count ?? 0) gz, \(shard.brotli?.count ?? 0) br")
+                    }
+                } catch {
+                    print("error: \(error)")
+                    exit(1)
+                }
+            }
             // the compression helpers live in WebUIBuild now: the tool is a CLI over the
             // same library a consumer's tool calls, so the bytes come from one implementation.
             let cssGz = WebUIBuild.gzip(cssMinified)
+            let cssBr = WebUIBuild.brotli(cssMinified)
             let jsGz = jsInput.flatMap { _ in WebUIBuild.gzip(jsContent) }
+            let jsBr = jsInput.flatMap { _ in WebUIBuild.brotli(jsContent) }
             let engineGz = engineInput.flatMap { _ in WebUIBuild.gzip(engineContent) }
+            let engineBr = engineInput.flatMap { _ in WebUIBuild.brotli(engineContent) }
             let shellGz = shellInput.flatMap { _ in WebUIBuild.gzip(shellContent) }
+            let shellBr = shellInput.flatMap { _ in WebUIBuild.brotli(shellContent) }
             let extGz = extInput.flatMap { _ in WebUIBuild.gzip(extContent) }
+            let extBr = extInput.flatMap { _ in WebUIBuild.brotli(extContent) }
             let gfxGz = gfxInput.flatMap { _ in WebUIBuild.gzip(gfxContent) }
+            let gfxBr = gfxInput.flatMap { _ in WebUIBuild.brotli(gfxContent) }
             let syncGz = syncInput.flatMap { _ in WebUIBuild.gzip(syncContent) }
+            let syncBr = syncInput.flatMap { _ in WebUIBuild.brotli(syncContent) }
             let syncOPFSGz = syncOPFSInput.flatMap { _ in WebUIBuild.gzip(syncOPFSContent) }
+            let syncOPFSBr = syncOPFSInput.flatMap { _ in WebUIBuild.brotli(syncOPFSContent) }
             let editorGz = editorInput.flatMap { _ in WebUIBuild.gzip(editorContent) }
+            let editorBr = editorInput.flatMap { _ in WebUIBuild.brotli(editorContent) }
             let workerGz = workerInput.flatMap { _ in WebUIBuild.gzip(workerContent) }
+            let workerBr = workerInput.flatMap { _ in WebUIBuild.brotli(workerContent) }
 
             // the first law, enforced where the payloads are fixed: prose never
             // reaches a client. the working sheet may carry designer notes —
@@ -306,6 +350,9 @@ enum WebUIAssetTool {
             payloads.append((editorInput ?? "webui-abi-editor.js", editorContent, .javaScript))
             payloads.append((workerInput ?? "webui-worker.js", workerContent, .javaScript))
             payloads.append(("design-system.css (minified)", cssMinified, .css))
+            for shard in shards {
+                payloads.append(("css shard \(shard.name)", shard.css, .css))
+            }
             var proseFound = false
             for payload in payloads {
                 let findings = ProseGuard.findings(in: payload.text, language: payload.language)
@@ -335,7 +382,20 @@ enum WebUIAssetTool {
                 syncGzip: syncGz?.base64EncodedString() ?? "",
                 syncOPFSGzip: syncOPFSGz?.base64EncodedString() ?? "",
                 editorGzip: editorGz?.base64EncodedString() ?? "",
-                workerGzip: workerGz?.base64EncodedString() ?? ""
+                workerGzip: workerGz?.base64EncodedString() ?? "",
+                brotli: [
+                    "css": cssBr?.base64EncodedString() ?? "",
+                    "js": jsBr?.base64EncodedString() ?? "",
+                    "engine": engineBr?.base64EncodedString() ?? "",
+                    "shell": shellBr?.base64EncodedString() ?? "",
+                    "engineExt": extBr?.base64EncodedString() ?? "",
+                    "gfx": gfxBr?.base64EncodedString() ?? "",
+                    "sync": syncBr?.base64EncodedString() ?? "",
+                    "syncOPFS": syncOPFSBr?.base64EncodedString() ?? "",
+                    "editor": editorBr?.base64EncodedString() ?? "",
+                    "worker": workerBr?.base64EncodedString() ?? "",
+                ],
+                shards: shards
             )
 
             try generated.write(toFile: outputPath, atomically: true, encoding: .utf8)
@@ -356,23 +416,41 @@ enum WebUIAssetTool {
             // measure the working files, and the sheet differs from what ships by ~15%
             // (it is minified) — a budget on the wrong number is a false sense of safety.
             if let manifestOutputPath {
+                func surface(_ raw: Int, _ gz: Int?, _ br: Int?, working: Int? = nil) -> [String: Any] {
+                    var row: [String: Any] = ["raw": raw, "gz": gz ?? 0, "br": br ?? 0]
+                    if let working { row["workingRaw"] = working }
+                    return row
+                }
                 var served: [String: Any] = [
-                    "sheet": ["raw": cssMinified.utf8.count, "gz": cssGz?.count ?? 0,
-                              "workingRaw": cssBytes],
-                    "engine": ["raw": engineBytes, "gz": engineGz?.count ?? 0],
-                    "engineExt": ["raw": extBytes, "gz": extGz?.count ?? 0],
-                    "shell": ["raw": shellBytes, "gz": shellGz?.count ?? 0],
-                    "gfx": ["raw": gfxBytes, "gz": gfxGz?.count ?? 0],
-                    "sync": ["raw": syncBytes, "gz": syncGz?.count ?? 0],
-                    "syncOPFS": ["raw": syncOPFSBytes, "gz": syncOPFSGz?.count ?? 0],
-                    "editor": ["raw": editorBytes, "gz": editorGz?.count ?? 0],
-                    "worker": ["raw": workerBytes, "gz": workerGz?.count ?? 0],
+                    "sheet": surface(cssMinified.utf8.count, cssGz?.count, cssBr?.count, working: cssBytes),
+                    "engine": surface(engineBytes, engineGz?.count, engineBr?.count),
+                    "engineExt": surface(extBytes, extGz?.count, extBr?.count),
+                    "shell": surface(shellBytes, shellGz?.count, shellBr?.count),
+                    "gfx": surface(gfxBytes, gfxGz?.count, gfxBr?.count),
+                    "sync": surface(syncBytes, syncGz?.count, syncBr?.count),
+                    "syncOPFS": surface(syncOPFSBytes, syncOPFSGz?.count, syncOPFSBr?.count),
+                    "editor": surface(editorBytes, editorGz?.count, editorBr?.count),
+                    "worker": surface(workerBytes, workerGz?.count, workerBr?.count),
                 ]
                 // the js asset is optional: a target that ships no separate js
                 // (the framework itself, since the engine replaced the runtime)
                 // records no entry rather than a zero.
                 if jsInput != nil {
-                    served["js"] = ["raw": jsBytes, "gz": jsGz?.count ?? 0]
+                    served["js"] = surface(jsBytes, jsGz?.count, jsBr?.count)
+                }
+                // the pruned sheets, one row per declared page scope. the budget
+                // plugin reports each separately — an aggregate css number is
+                // exactly how one heavy page hides inside an average.
+                if !shards.isEmpty {
+                    served["shards"] = shards.map { shard -> [String: Any] in
+                        [
+                            "name": shard.name,
+                            "classes": shard.classes.count,
+                            "raw": shard.css.utf8.count,
+                            "gz": shard.gzip?.count ?? 0,
+                            "br": shard.brotli?.count ?? 0,
+                        ]
+                    }
                 }
                 // pruning is a build-time decision, so its effect belongs in the build-time
                 // record: a sheet that quietly stopped declaring 134 tokens should be
@@ -414,175 +492,143 @@ enum WebUIAssetTool {
         return cwd
     }
 
+    /// emit `Assets+Generated.swift`: the embedded assets, their build-time
+    /// compressed variants, and the page shards D19 prunes the sheet into.
+    ///
+    /// `brotli` and `shards` default to empty so a caller that only wants the
+    /// full-sheet emission (a consumer's tool predating the shard work) gets the
+    /// same file it always did, plus nothing.
     static func generateAssetsSource(
         css: String, js: String, engine: String, shell: String, ext: String, gfx: String,
         sync: String, syncOPFS: String, editor: String, worker: String,
         cssMinified: String,
         cssGzip: String, jsGzip: String, engineGzip: String, shellGzip: String, extGzip: String,
-        gfxGzip: String, syncGzip: String, syncOPFSGzip: String, editorGzip: String, workerGzip: String
+        gfxGzip: String, syncGzip: String, syncOPFSGzip: String, editorGzip: String, workerGzip: String,
+        brotli: [String: String] = [:],
+        shards: [CSSShard] = []
     ) throws -> String {
-        let escapedCSS = css.replacingOccurrences(of: "\\", with: "\\\\")
-        let escapedJS = js.replacingOccurrences(of: "\\", with: "\\\\")
-        let escapedEngine = engine.replacingOccurrences(of: "\\", with: "\\\\")
-        let escapedShell = shell.replacingOccurrences(of: "\\", with: "\\\\")
-        let escapedExt = ext.replacingOccurrences(of: "\\", with: "\\\\")
-        let escapedGfx = gfx.replacingOccurrences(of: "\\", with: "\\\\")
-        let escapedSync = sync.replacingOccurrences(of: "\\", with: "\\\\")
-        let escapedSyncOPFS = syncOPFS.replacingOccurrences(of: "\\", with: "\\\\")
-        let escapedEditor = editor.replacingOccurrences(of: "\\", with: "\\\\")
-        let escapedWorker = worker.replacingOccurrences(of: "\\", with: "\\\\")
+        var lines: [String] = []
+        func emit(_ line: String = "") { lines.append(line) }
 
-        let indentedCSS = escapedCSS
-            .split(separator: "\n", omittingEmptySubsequences: false)
-            .map { "    \($0)" }
-            .joined(separator: "\n")
+        /// one `"""` literal, opened on the declaration's own line (the shape
+        /// every consumer and the CLI tests expect) and indented four spaces to
+        /// sit inside the enum. a backslash is doubled: the shipped css carries
+        /// escapes, and the literal must reproduce them.
+        func emitString(_ declaration: String, _ text: String) {
+            emit("    \(declaration) = \"\"\"")
+            let escaped = text.replacingOccurrences(of: "\\", with: "\\\\")
+            for line in escaped.split(separator: "\n", omittingEmptySubsequences: false) {
+                emit("    \(line)")
+            }
+            emit("    \"\"\"")
+        }
+        func base64(_ key: String) -> String { brotli[key] ?? "" }
+        func compressedProperty(_ name: String, _ gz: String, _ br: String) {
+            emit("    private static let \(name)GzipBase64 = \"\(gz)\"")
+            emit("    private static let \(name)BrotliBase64 = \"\(br)\"")
+            emit("    public static let \(name)Gzip: [UInt8]? = decodeCompressed(\(name)GzipBase64)")
+            emit("    public static let \(name)Brotli: [UInt8]? = decodeCompressed(\(name)BrotliBase64)")
+        }
 
-        let indentedJS = escapedJS
-            .split(separator: "\n", omittingEmptySubsequences: false)
-            .map { "    \($0)" }
-            .joined(separator: "\n")
-
-        let indentedEngine = escapedEngine
-            .split(separator: "\n", omittingEmptySubsequences: false)
-            .map { "    \($0)" }
-            .joined(separator: "\n")
-
-        let indentedShell = escapedShell
-            .split(separator: "\n", omittingEmptySubsequences: false)
-            .map { "    \($0)" }
-            .joined(separator: "\n")
-
-        let indentedExt = escapedExt
-            .split(separator: "\n", omittingEmptySubsequences: false)
-            .map { "    \($0)" }
-            .joined(separator: "\n")
-
-        let indentedGfx = escapedGfx
-            .split(separator: "\n", omittingEmptySubsequences: false)
-            .map { "    \($0)" }
-            .joined(separator: "\n")
-
-        let indentedSync = escapedSync
-            .split(separator: "\n", omittingEmptySubsequences: false)
-            .map { "    \($0)" }
-            .joined(separator: "\n")
-
-        let indentedSyncOPFS = escapedSyncOPFS
-            .split(separator: "\n", omittingEmptySubsequences: false)
-            .map { "    \($0)" }
-            .joined(separator: "\n")
-
-        let indentedEditor = escapedEditor
-            .split(separator: "\n", omittingEmptySubsequences: false)
-            .map { "    \($0)" }
-            .joined(separator: "\n")
-
-        let indentedWorker = escapedWorker
-            .split(separator: "\n", omittingEmptySubsequences: false)
-            .map { "    \($0)" }
-            .joined(separator: "\n")
-
-        let escapedMinified = cssMinified.replacingOccurrences(of: "\\", with: "\\\\")
-        let indentedMinified = escapedMinified
-            .split(separator: "\n", omittingEmptySubsequences: false)
-            .map { "    \($0)" }
-            .joined(separator: "\n")
+        emit("import Foundation")
+        emit("import WebUIWire")
+        emit("")
+        emit("/// one pruned stylesheet as it ships: the page scope that selected it,")
+        emit("/// the bytes, and the build-time compressed variants. `gzip`/`brotli` are")
+        emit("/// `nil` when the build host lacked the compressor.")
+        emit("public struct WebUICSSShard: Sendable {")
+        emit("    public let name: String")
+        emit("    public let classes: [String]")
+        emit("    public let css: String")
+        emit("    public let gzip: [UInt8]?")
+        emit("    public let brotli: [UInt8]?")
+        emit("}")
+        emit("")
+        emit("public enum WebUIAssets {")
+        emitString("public static let css: String", css)
 
         // the js asset is optional: the framework ships none now that the engine
         // replaced the legacy runtime, so when no `--js-input` is supplied the
-        // generated enum declares no `js`/`jsGzip` at all. emitting an empty
-        // string instead would read as a live (but blank) asset.
-        let jsProperty = js.isEmpty
-            ? ""
-            : "    public static let js: String = \"\"\"\n\(indentedJS)\n    \"\"\"\n"
-        let jsGzipDeclaration = js.isEmpty
-            ? ""
-            : "    private static let jsGzipBase64 = \"\(jsGzip)\"\n"
-        let jsGzipProperty = js.isEmpty
-            ? ""
-            : "    public static let jsGzip: [UInt8]? = decodeGzip(jsGzipBase64)\n"
+        // generated enum declares no `js`/`jsGzip`/`jsBrotli` at all. emitting an
+        // empty string instead would read as a live (but blank) asset.
+        if !js.isEmpty {
+            emitString("public static let js: String", js)
+            compressedProperty("js", jsGzip, base64("js"))
+        }
 
-        let assets = """
-        import Foundation
-        import WebUIWire
-        public enum WebUIAssets {
-            public static let css: String = \"\"\"
-        \(indentedCSS)
-            \"\"\"
-        \(jsProperty)    public static let engine: String = \"\"\"
-        \(indentedEngine)
-            \"\"\"
-            public static let shell: String = \"\"\"
-        \(indentedShell)
-            \"\"\"
-            /// the interaction consequences the engine fetches once at boot: same
-            /// vocabulary, same dispatch table, a second asset so the patch-survival
-            /// core stays small enough to apply before the first paint.
-            public static let engineExt: String = \"\"\"
-        \(indentedExt)
-            \"\"\"
-            /// the canvas 2d interpreter (D8): lazy-loaded by the engine only for a
-            /// page that carries a `canvas[data-webui-gfx]` surface.
-            public static let gfx: String = \"\"\"
-        \(indentedGfx)
-            \"\"\"
-            /// the collaboration shim (D12): lazy-loaded by the engine only for a
-            /// page whose runtime names `.sync` or `.storage`.
-            public static let sync: String = \"\"\"
-        \(indentedSync)
-            \"\"\"
-            /// the OPFS blob writer (D12): a dedicated worker because a sync access
-            /// handle exists only off the window.
-            public static let syncOPFS: String = \"\"\"
-        \(indentedSyncOPFS)
-            \"\"\"
-            /// the editor shim (D16): lazy-loaded by the engine only for a page
-            /// that carries a `[data-webui-editor]` surface. the textarea proxy,
-            /// the composition lifecycle, the caret overlay and the batched
-            /// durable lane all live here — never in the engine.
-            public static let editor: String = \"\"\"
-        \(indentedEditor)
-            \"\"\"
-            /// the compute worker (D14): the one lazy worker a `.worker` island
-            /// posts a job to; a static same-origin script so the worker-src CSP
-            /// stays 'self'.
-            public static let worker: String = \"\"\"
-        \(indentedWorker)
-            \"\"\"
-            /// the sheet exactly as it ships: minified at BUILD time, so the served
-            /// bytes are build-time-known and therefore compressible at build time.
-            public static let cssMinified: String = \"\"\"
-        \(indentedMinified)
-            \"\"\"
-            /// pre-compressed variants, base64 (a 52k-element `[UInt8]` literal is
-            /// slow to type-check). `nil` means the build host had no `gzip`; the
-            /// server then falls back to the raw bytes rather than serving nothing.
-            private static let cssGzipBase64 = "\(cssGzip)"
-        \(jsGzipDeclaration)    private static let engineGzipBase64 = "\(engineGzip)"
-            private static let shellGzipBase64 = "\(shellGzip)"
-            private static let engineExtGzipBase64 = "\(extGzip)"
-            private static let gfxGzipBase64 = "\(gfxGzip)"
-            private static let syncGzipBase64 = "\(syncGzip)"
-            private static let syncOPFSGzipBase64 = "\(syncOPFSGzip)"
-            private static let editorGzipBase64 = "\(editorGzip)"
-            private static let workerGzipBase64 = "\(workerGzip)"
-            public static let cssGzip: [UInt8]? = decodeGzip(cssGzipBase64)
-        \(jsGzipProperty)    public static let engineGzip: [UInt8]? = decodeGzip(engineGzipBase64)
-            public static let shellGzip: [UInt8]? = decodeGzip(shellGzipBase64)
-            public static let engineExtGzip: [UInt8]? = decodeGzip(engineExtGzipBase64)
-            public static let gfxGzip: [UInt8]? = decodeGzip(gfxGzipBase64)
-            public static let syncGzip: [UInt8]? = decodeGzip(syncGzipBase64)
-            public static let syncOPFSGzip: [UInt8]? = decodeGzip(syncOPFSGzipBase64)
-            public static let editorGzip: [UInt8]? = decodeGzip(editorGzipBase64)
-            public static let workerGzip: [UInt8]? = decodeGzip(workerGzipBase64)
-            private static func decodeGzip(_ text: String) -> [UInt8]? {
-                guard !text.isEmpty, let bytes = Base64.decode(text), !bytes.isEmpty else { return nil }
-                return bytes
+        emitString("public static let engine: String", engine)
+        emitString("public static let shell: String", shell)
+        emit("    /// the interaction consequences the engine fetches once at boot: same")
+        emit("    /// vocabulary, same dispatch table, a second asset so the patch-survival")
+        emit("    /// core stays small enough to apply before the first paint.")
+        emitString("public static let engineExt: String", ext)
+        emit("    /// the canvas 2d interpreter (D8): lazy-loaded by the engine only for a")
+        emit("    /// page that carries a `canvas[data-webui-gfx]` surface.")
+        emitString("public static let gfx: String", gfx)
+        emit("    /// the collaboration shim (D12): lazy-loaded by the engine only for a")
+        emit("    /// page whose runtime names `.sync` or `.storage`.")
+        emitString("public static let sync: String", sync)
+        emit("    /// the OPFS blob writer (D12): a dedicated worker because a sync access")
+        emit("    /// handle exists only off the window.")
+        emitString("public static let syncOPFS: String", syncOPFS)
+        emit("    /// the editor shim (D16): lazy-loaded by the engine only for a page")
+        emit("    /// that carries a `[data-webui-editor]` surface.")
+        emitString("public static let editor: String", editor)
+        emit("    /// the compute worker (D14): the one lazy worker a `.worker` island")
+        emit("    /// posts a job to; a static same-origin script so the worker-src CSP")
+        emit("    /// stays 'self'.")
+        emitString("public static let worker: String", worker)
+        emit("    /// the sheet exactly as it ships: minified at BUILD time, so the served")
+        emit("    /// bytes are build-time-known and therefore compressible at build time.")
+        emitString("public static let cssMinified: String", cssMinified)
+        emit("    /// pre-compressed variants, base64 (a 52k-element `[UInt8]` literal is")
+        emit("    /// slow to type-check). `nil` means the build host had no `gzip`/`brotli`;")
+        emit("    /// the server then falls back to the raw bytes rather than serving nothing.")
+        compressedProperty("css", cssGzip, base64("css"))
+        compressedProperty("engine", engineGzip, base64("engine"))
+        compressedProperty("shell", shellGzip, base64("shell"))
+        compressedProperty("engineExt", extGzip, base64("engineExt"))
+        compressedProperty("gfx", gfxGzip, base64("gfx"))
+        compressedProperty("sync", syncGzip, base64("sync"))
+        compressedProperty("syncOPFS", syncOPFSGzip, base64("syncOPFS"))
+        compressedProperty("editor", editorGzip, base64("editor"))
+        compressedProperty("worker", workerGzip, base64("worker"))
+
+        if shards.isEmpty {
+            emit("    /// the pruned sheets a build declared (`--css-scopes`). empty when the")
+            emit("    /// tree declares no page scopes — every page then links the full sheet.")
+            emit("    public static let cssShards: [WebUICSSShard] = []")
+        } else {
+            emit("    /// one pruned sheet per declared page scope (D19). a page links the")
+            emit("    /// shard whose `classes` it declared; a page that declares nothing")
+            emit("    /// links `cssMinified` — the full sheet, the fallback.")
+            emit("    public static let cssShards: [WebUICSSShard] = [")
+            for (index, shard) in shards.enumerated() {
+                let classes = shard.classes.map { "\"\($0)\"" }.joined(separator: ", ")
+                emit("        WebUICSSShard(")
+                emit("            name: \"\(shard.name)\",")
+                emit("            classes: [\(classes)],")
+                emit("            css: cssShardText\(index),")
+                emit("            gzip: cssShardGzip\(index),")
+                emit("            brotli: cssShardBrotli\(index)")
+                emit("        ),")
+            }
+            emit("    ]")
+            for (index, shard) in shards.enumerated() {
+                emitString("private static let cssShardText\(index): String", shard.css)
+                emit("    private static let cssShardGzip\(index)Base64 = \"\(shard.gzip?.base64EncodedString() ?? "")\"")
+                emit("    private static let cssShardBrotli\(index)Base64 = \"\(shard.brotli?.base64EncodedString() ?? "")\"")
+                emit("    private static let cssShardGzip\(index): [UInt8]? = decodeCompressed(cssShardGzip\(index)Base64)")
+                emit("    private static let cssShardBrotli\(index): [UInt8]? = decodeCompressed(cssShardBrotli\(index)Base64)")
             }
         }
-        """
 
-        return assets
+        emit("    private static func decodeCompressed(_ text: String) -> [UInt8]? {")
+        emit("        guard !text.isEmpty, let bytes = Base64.decode(text), !bytes.isEmpty else { return nil }")
+        emit("        return bytes")
+        emit("    }")
+        emit("}")
+        return lines.joined(separator: "\n") + "\n"
     }
 
     // MARK: - DesignToken generation

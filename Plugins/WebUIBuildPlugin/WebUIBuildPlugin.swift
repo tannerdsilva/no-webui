@@ -152,6 +152,15 @@ struct WebUIBuildPlugin: BuildToolPlugin {
 		inputs.append(editorFile)
 		let manifestURL = context.pluginWorkDirectoryURL
 			.appendingPathComponent("AssetsManifest.json")
+		// the page scopes are the build's declaration of which design-system
+		// classes each shipped page uses (D19). they are optional on purpose: a
+		// tree without the file builds the full sheet, which is exactly the
+		// fallback a page that declares nothing links.
+		let scopesFile = assetsDir.appendingPathComponent("page-scopes.txt")
+		if FileManager.default.fileExists(atPath: scopesFile.path) {
+			args += ["--css-scopes", scopesFile.path]
+			inputs.append(scopesFile)
+		}
 		args += ["--output", outputURL.path, "--manifest-output", manifestURL.path]
 
 		return [

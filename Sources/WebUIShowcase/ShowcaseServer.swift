@@ -38,6 +38,9 @@ func renderShowcasePage(state: ShowcaseState, checkClasses: Bool = true, renderT
         body: Div(id: "webui-page") { Raw(ShowcasePage(state: state).markup) }.markup,
         includeRuntime: true,
         runtimeConfig: renderToken.isEmpty ? nil : RuntimeConfig(renderToken: renderToken),
+        // the pruned shard the build produced for this page's declared scope
+        // (D19). the live page and the frozen artifact link the same sheet.
+        stylesheetURL: DesignSystemAssets.stylesheetURL(for: "showcase"),
         checkClasses: checkClasses
     )
     return doc.markup.html

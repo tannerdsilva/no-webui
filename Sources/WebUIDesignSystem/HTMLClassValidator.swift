@@ -26,6 +26,31 @@ public enum HTMLClassValidator {
 	private static let _defined = Mutex<Set<String>?>(nil)
 	private static let _prefixes = Mutex<[String]>(["chart__"])
 
+	/// class tokens only the client runtime writes (`className = …` in
+	/// `webui-engine.js` and the lazy shims). no swift render can emit them, so:
+	/// the orphan census must never call them orphans, and a page that prunes its
+	/// sheet to its own markup must declare them anyway — the engine mounts its
+	/// own DOM (the status chip, the upload tray, the drop indicator) and that DOM
+	/// is styled by the same sheet.
+	public static let engineClasses: Set<String> = [
+		"engine-status",
+		"engine-status--visible",
+		"engine-status__dot",
+		"engine-status__text",
+		"upload-tray",
+		"upload-tray__row",
+		"upload-tray__name",
+		"upload-tray__status",
+		"upload-tray__cancel",
+		"upload-tray__pause",
+		"upload-tray__track",
+		"upload-tray__bar",
+		"webui-drop-line",
+		"canva-collab__cursor",
+		"canva-collab__cursor-label",
+		"selected-text-reply-btn",
+	]
+
 	/// register a class-name prefix as framework-defined (the toolkit's own
 	/// inline-styled families — e.g. `WebUIChart`'s `chart__*` marks, which
 	/// carry their presentation in `style=` attributes rather than sheet
@@ -70,10 +95,24 @@ public enum HTMLClassValidator {
 	/// of `undefinedClasses(in:)`. the forward check catches "styled nothing";
 	/// this one catches "styled but unreachable from any api". `extra` carries
 	/// js-toggled and page-scoped names so they never read as orphans.
-	public static func orphanClasses(in htmls: [String], extra: Set<String> = []) -> [String] {
+	///
+	/// `defined` overrides the sheet the census measures. the default is the full
+	/// shipped sheet; a caller auditing the pruned delivery passes
+	/// ``WebUIDesignSystem/DesignSystemAssets/declaredCss`` and measures the
+	/// reachable sheet instead.
+	public static func orphanClasses(
+		in htmls: [String], extra: Set<String> = [], defined: Set<String>? = nil
+	) -> [String] {
 		var emitted = Set<String>()
 		for html in htmls { emitted.formUnion(classTokens(in: html)) }
-		return definedClasses().subtracting(emitted).subtracting(extra).sorted()
+		return (defined ?? definedClasses()).subtracting(emitted).subtracting(extra).sorted()
+	}
+
+	/// every class token on a `class="...` attribute in `html`. the public door
+	/// onto the same scanner the validators use, so a page can declare its own
+	/// reachability set without a second parser.
+	public static func classes(in html: String) -> Set<String> {
+		classTokens(in: html)
 	}
 
 	/// every class token appearing on a `class="..."` attribute in `html`.

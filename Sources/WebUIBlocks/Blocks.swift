@@ -68,6 +68,10 @@ public enum WebUIBlocks {
         body: .trusted(body(for: block)),
  dir: dir,
  includeRuntime: true,
+ // the page's own pruned shard (D19): each block links the sheet the build
+ // pruned to that block's declared class scope, so no block pays for another's
+ // rules. a scope the build did not produce falls back to the full sheet.
+ stylesheetURL: DesignSystemAssets.stylesheetURL(for: "blocks-\(block.rawValue)"),
  checkClasses: true
 ).markup.html
 	}
@@ -111,6 +115,7 @@ public enum WebUIBlocks {
 			.markup,
 			dir: dir,
  includeRuntime: true,
+ stylesheetURL: DesignSystemAssets.stylesheetURL(for: "blocks-index"),
  checkClasses: true
 ).markup.html
 	}
@@ -214,7 +219,7 @@ public enum WebUIBlocks {
  fields
 				}
 				Button(action, class: "button button--primary button--md", type: .submit)
-				Link(footer, href: footerHref, class: "link")
+				Link(footer, href: footerHref)
 			}
 			 .padding(24)
 		}

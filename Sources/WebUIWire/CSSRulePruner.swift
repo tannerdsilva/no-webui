@@ -1,0 +1,690 @@
+// MARK: - CSS rule reachability
+//
+// the sheet is written for every component the design system can render; a page
+// renders a few dozen of them. the gap between those two facts is dead weight a
+// client pays for — measured at ~1,800 class selectors in the shipped sheet
+// against the ~300 one page reaches.
+//
+// this pruner removes the rules a page cannot reach, and only those. it is a
+// structural pass, not a minifier: a kept rule's declaration text is copied
+// byte for byte, and the cascade order of the surviving rules is the order they
+// had in the input.
+//
+// the preservation rules, each of which a test pins:
+//
+//   - a rule whose selector names no class is kept. `:root`, `html`, `body`,
+//     `*`, `[data-theme]` and the layer-order statements are the sheet's
+//     structure, not a component's style — pruning them would change the
+//     document, not shrink it.
+//   - a rule is kept when at least one complex selector in its list can still
+//     match: every class that selector names (outside `:not()`) must be
+//     *reachable* — declared, or a member of a declared BEM family (see
+//     `Reachability`) — and every `:is()`/`:where()` branch must have one
+//     alternative that is reachable. an element matches a complex selector only
+//     when it carries all of that selector's classes, so requiring all of them
+//     is the exact test, not an approximation.
+//   - a class inside `:not()` never disqualifies a selector: `.card:not(.flat)`
+//     still matches a plain `.card`, so ignoring the negation is the safe
+//     direction (it can only keep too much, never drop a live rule).
+//   - `@layer`, `@media`, `@supports`, `@container`, `@scope` and
+//     `@starting-style` wrappers survive with their pruned children; their
+//     preludes are never rewritten, so layer order and conditions stay exactly
+//     as authored.
+//   - `@keyframes`, `@font-face`, `@property` and `@page` blocks are kept whole:
+//     their contents are not selector-gated (an inline `style=` or a script can
+//     name a keyframe), so reachability cannot be decided here.
+//   - custom-property closure: a pruned rule that declares a `--token` a
+//     surviving rule still reads with `var()` is kept, transitively. dropping it
+//     would silently change the surviving rule's computed value — the one way a
+//     structural prune could alter semantics without touching a selector.
+
+/// what a prune kept, dropped, and why — the numbers the build records so a
+/// sheet that quietly stopped declaring a component is visible in the manifest.
+public struct CSSPruneOutcome: Sendable, Equatable {
+    /// the pruned stylesheet.
+    public let css: String
+    /// qualified rules kept, at every nesting depth.
+    public let keptRules: Int
+    /// qualified rules dropped.
+    public let droppedRules: Int
+    /// complex selectors kept. a selector list survives whole when any branch
+    /// reaches, so `kept + dropped` is the branch count, not the rule count.
+    public let keptSelectors: Int
+    /// complex selectors dropped.
+    public let droppedSelectors: Int
+    /// rules kept only because a surviving rule reads a custom property they declare.
+    public let retainedForTokens: Int
+    /// bytes in, bytes out — the two numbers a budget row reports.
+    public let inputBytes: Int
+    public let outputBytes: Int
+
+    public init(
+        css: String, keptRules: Int, droppedRules: Int, keptSelectors: Int,
+        droppedSelectors: Int, retainedForTokens: Int, inputBytes: Int, outputBytes: Int
+    ) {
+        self.css = css
+        self.keptRules = keptRules
+        self.droppedRules = droppedRules
+        self.keptSelectors = keptSelectors
+        self.droppedSelectors = droppedSelectors
+        self.retainedForTokens = retainedForTokens
+        self.inputBytes = inputBytes
+        self.outputBytes = outputBytes
+    }
+
+    /// kept ÷ total rules, in [0, 1].
+    public var keptFraction: Double {
+        let total = keptRules + droppedRules
+        return total == 0 ? 1 : Double(keptRules) / Double(total)
+    }
+}
+
+// MARK: - CSSRulePruner
+
+public enum CSSRulePruner {
+
+    /// prune `css` to the rules `usedClasses` can reach.
+    ///
+    /// an empty `usedClasses` set is a legitimate input — a page that declares
+    /// no class gets the structural rules and the token blocks, nothing else.
+    /// a caller that has no declaration at all must not call this: the
+    /// fallback is the untouched sheet (see `Assets`/`DesignSystemAssets`).
+    public static func pruning(_ css: String, usedClasses: Set<String>) -> CSSPruneOutcome {
+        let clean = strippingComments(css)
+        var items = Parser(clean).parse()
+        // phase 1 — selector reachability
+        //
+        // a declaration names classes, and this sheet names them in BEM families:
+        // `button`, `button__icon`, `button--danger`. declaring `button` declares
+        // the family, because the *state* tokens (`island--error`, added by a
+        // mounted island) and the *element* tokens (`card__body`, emitted by the
+        // card's own renderer) never appear in the page's own markup but are
+        // reached by the component the page did declare. keeping a family whole
+        // can only over-keep, never drop a live rule.
+        let reach = Reachability(classes: usedClasses)
+        for index in items.indices {
+            guard case .rule(let prelude, _) = items[index].kind else { continue }
+            let verdict = SelectorList.reach(prelude, used: reach)
+            items[index].keep = verdict.keeps
+            items[index].keptSelectors = verdict.kept
+            items[index].droppedSelectors = verdict.dropped
+        }
+        // phase 2 — custom-property closure over the surviving rules
+        let retained = retainTokenDeclarations(in: &items)
+        // phase 3 — emit in authored order
+        var out: [String] = []
+        var keptRules = 0
+        var droppedRules = 0
+        var keptSelectors = 0
+        var droppedSelectors = 0
+        for item in items {
+            switch item.kind {
+            case .verbatim(let text):
+                out.append(String(text))
+            case .groupOpen(let text):
+                out.append(String(text) + " {")
+            case .groupClose:
+                out.append("}")
+            case .rule(let prelude, let body):
+                if item.keep {
+                    keptRules += 1
+                    keptSelectors += item.keptSelectors
+                    droppedSelectors += item.droppedSelectors
+                    // the declaration text is copied, not rewritten: only its
+                    // outer whitespace goes, so a minified body stays minified
+                    // and a hand-written one keeps its inner layout.
+                    out.append(String(prelude) + "{" + body.trimmedEdges + "}")
+                } else {
+                    droppedRules += 1
+                    droppedSelectors += item.droppedSelectors
+                }
+            }
+        }
+        let joined = out.joined(separator: "\n")
+        return CSSPruneOutcome(
+            css: joined,
+            keptRules: keptRules,
+            droppedRules: droppedRules,
+            keptSelectors: keptSelectors,
+            droppedSelectors: droppedSelectors,
+            retainedForTokens: retained,
+            inputBytes: css.utf8.count,
+            outputBytes: joined.utf8.count
+        )
+    }
+
+    // MARK: - token closure
+
+    /// keep any dropped rule that declares a custom property a surviving rule
+    /// reads, transitively. a re-kept rule's own reads join the worklist, which
+    /// is why this runs to a fixpoint rather than one pass.
+    private static func retainTokenDeclarations(in items: inout [Item]) -> Int {
+        var retained = 0
+        while true {
+            var reads = Set<String>()
+            var declared = Set<String>()
+            for item in items where item.keep {
+                guard case .rule(_, let body) = item.kind else { continue }
+                collectReads(body, into: &reads)
+                collectDeclarations(body, into: &declared)
+            }
+            var keptAnother = false
+            for index in items.indices where !items[index].keep {
+                guard case .rule(_, let body) = items[index].kind else { continue }
+                var declares = Set<String>()
+                collectDeclarations(body, into: &declares)
+                guard !declares.isDisjoint(with: reads.subtracting(declared)) else { continue }
+                items[index].keep = true
+                retained += 1
+                keptAnother = true
+            }
+            if !keptAnother { return retained }
+        }
+    }
+
+    /// the next `var(` occurrence at or after `from`, as a range of its end.
+    /// `Substring` has no `range(of:)` off Foundation, and the wire leaf is
+    /// Foundation-free, so the scan is explicit.
+    private static func findVarCall(
+        in body: Substring, from start: Substring.Index
+    ) -> Range<Substring.Index>? {
+        var i = start
+        while i < body.endIndex {
+            guard body[i] == "v", i < body.endIndex else {
+                i = body.index(after: i)
+                continue
+            }
+            var j = body.index(after: i)
+            var matched = true
+            for expected in ["a", "r", "("] {
+                guard j < body.endIndex, body[j] == Character(expected) else {
+                    matched = false
+                    break
+                }
+                j = body.index(after: j)
+            }
+            if matched { return i..<j }
+            i = body.index(after: i)
+        }
+        return nil
+    }
+
+    /// `var(--name` references in a declaration body, with an optional fallback —
+    /// `var(--x, 4px)` still reads `--x` whenever it is defined.
+    private static func collectReads(_ body: Substring, into reads: inout Set<String>) {
+        var i = body.startIndex
+        while let found = findVarCall(in: body, from: i) {
+            var j = found.upperBound
+            while j < body.endIndex, body[j] == " " || body[j] == "\t" || body[j] == "\n" {
+                j = body.index(after: j)
+            }
+            guard j < body.endIndex, body[j] == "-",
+                  body.index(after: j) < body.endIndex, body[body.index(after: j)] == "-"
+            else {
+                i = found.upperBound
+                continue
+            }
+            var k = body.index(after: body.index(after: j))
+            var name = "--"
+            while k < body.endIndex, isNameByte(body[k]) {
+                name.append(body[k])
+                k = body.index(after: k)
+            }
+            if name.count > 2 { reads.insert(name) }
+            i = found.upperBound
+        }
+    }
+
+    /// custom properties a rule *declares* (`--name:` at a declaration boundary).
+    private static func collectDeclarations(_ body: Substring, into declared: inout Set<String>) {
+        var i = body.startIndex
+        while i < body.endIndex {
+            guard body[i] == "-", i < body.endIndex else {
+                i = body.index(after: i)
+                continue
+            }
+            // a declaration starts at the body start, after `;`, or after `{`
+            // (a nested block's first declaration). anything else is a value.
+            let previous = i == body.startIndex ? nil : body[body.index(before: i)]
+            let atBoundary = previous == nil
+                || previous == ";"
+                || previous == "{"
+                || previous == " "
+                || previous == "\t"
+                || previous == "\n"
+            guard atBoundary,
+                  let name = declarationName(body, at: i)
+            else {
+                i = body.index(after: i)
+                continue
+            }
+            declared.insert(name)
+            i = body.index(after: i)
+        }
+    }
+
+    /// parses `--name:` at `i`; nil when the `--` is a `var()` reference or a
+    /// value fragment rather than a declaration.
+    private static func declarationName(_ body: Substring, at i: Substring.Index) -> String? {
+        var j = body.index(after: i)
+        guard j < body.endIndex, body[j] == "-" else { return nil }
+        j = body.index(after: j)
+        var name = "--"
+        while j < body.endIndex, isNameByte(body[j]) {
+            name.append(body[j])
+            j = body.index(after: j)
+        }
+        guard name.count > 2 else { return nil }
+        while j < body.endIndex, body[j] == " " || body[j] == "\t" {
+            j = body.index(after: j)
+        }
+        guard j < body.endIndex, body[j] == ":" else { return nil }
+        return name
+    }
+
+    private static func isNameByte(_ c: Character) -> Bool {
+        c.isLetter || c.isNumber || c == "-" || c == "_"
+    }
+
+    // MARK: - comments
+
+    /// drop `/* … */` runs before parsing: a note may carry a brace, and the
+    /// parser must never see one. an unterminated comment is dropped to the end
+    /// (the minifier's contract: shipped bytes carry no prose).
+    static func strippingComments(_ css: String) -> String {
+        var out = ""
+        out.reserveCapacity(css.utf8.count)
+        var i = css.startIndex
+        while i < css.endIndex {
+            let c = css[i]
+            if c == "/", css.index(after: i) < css.endIndex, css[css.index(after: i)] == "*" {
+                var j = css.index(after: css.index(after: i))
+                while j < css.endIndex {
+                    if css[j] == "*", css.index(after: j) < css.endIndex,
+                       css[css.index(after: j)] == "/" {
+                        j = css.index(after: css.index(after: j))
+                        break
+                    }
+                    j = css.index(after: j)
+                }
+                i = j
+                continue
+            }
+            out.append(c)
+            i = css.index(after: i)
+        }
+        return out
+    }
+
+    // MARK: - items
+
+    /// one flat, ordered item of a stylesheet. keeping the tree flat is what
+    /// makes the rebuild a single pass in authored order — a nested
+    /// representation would have to re-walk to place a re-kept rule back where
+    /// it was written, and cascade order is exactly that position.
+    struct Item {
+        enum Kind {
+            /// a `@layer a, b;` statement, a `@keyframes`/`@font-face` block, or
+            /// anything else copied through untouched.
+            case verbatim(Substring)
+            /// the prelude of a grouping at-rule (`@layer webui {`, `@media … {`).
+            case groupOpen(Substring)
+            /// the matching `}` of a grouping at-rule.
+            case groupClose(Substring)
+            /// a qualified rule: selector(s) and the raw declaration text.
+            case rule(prelude: Substring, body: Substring)
+        }
+
+        var kind: Kind
+        var keep: Bool = true
+        var keptSelectors: Int = 0
+        var droppedSelectors: Int = 0
+    }
+
+    // MARK: - parser
+
+    /// a byte scanner, not a regex: the sheet is ~340 KB and a rule-level parse
+    /// runs at build time on every target that embeds it.
+    struct Parser {
+        let text: Substring
+
+        init(_ text: String) { self.text = Substring(text) }
+
+        /// grouping at-rules whose body contains rules, not declarations.
+        private static let groupingAtRules: Set<String> = [
+            "layer", "media", "supports", "container", "scope", "starting-style", "document",
+        ]
+
+        func parse() -> [Item] {
+            var items: [Item] = []
+            var pending = text.startIndex
+            var i = text.startIndex
+            // a `{`/`}`/`;` inside a quoted string or inside parens is data, not
+            // structure: the sheet carries `url("data:image/svg+xml,…;…")`, whose
+            // semicolons would otherwise split a rule apart.
+            var quote: Character? = nil
+            var depth = 0
+            while i < text.endIndex {
+                if let active = quote {
+                    if text[i] == active { quote = nil }
+                    i = text.index(after: i)
+                    continue
+                }
+                switch text[i] {
+                case "\"", "'":
+                    quote = text[i]
+                    i = text.index(after: i)
+                case "(":
+                    depth += 1
+                    i = text.index(after: i)
+                case ")":
+                    depth = max(0, depth - 1)
+                    i = text.index(after: i)
+                case "{" where depth == 0:
+                    let prelude = text[pending..<i]
+                    guard let close = matchingBrace(from: i) else {
+                        // unbalanced input: copy the rest verbatim rather than
+                        // guessing. a build gate fails elsewhere; the pruner stays
+                        // total so a hand-edited sheet cannot crash a build.
+                        items.append(Item(kind: .verbatim(text[pending..<text.endIndex])))
+                        return items
+                    }
+                    let bodyStart = text.index(after: i)
+                    let body = text[bodyStart..<close]
+                    let trimmedPrelude = trimming(prelude)
+                    if isGrouping(trimmedPrelude) {
+                        items.append(Item(kind: .groupOpen(trimmedPrelude)))
+                        let inner = Parser(String(body))
+                        items.append(contentsOf: inner.parse())
+                        items.append(Item(kind: .groupClose("}")))
+                    } else if trimmedPrelude.hasPrefix("@") {
+                        // a verbatim block is copied with its edges trimmed: the
+                        // whitespace between items is the emitter's business, and
+                        // keeping the source's would grow on every re-prune
+                        // (idempotence is a test).
+                        items.append(Item(kind: .verbatim(trimming(text[pending..<text.index(after: close)]))))
+                    } else {
+                        var rule = Item(kind: .rule(prelude: trimmedPrelude, body: body))
+                        rule.keep = true
+                        items.append(rule)
+                    }
+                    i = text.index(after: close)
+                    pending = i
+                case ";" where depth == 0:
+                    let statement = trimming(text[pending...i])
+                    if !statement.isEmpty {
+                        items.append(Item(kind: .verbatim(statement)))
+                    }
+                    i = text.index(after: i)
+                    pending = i
+                default:
+                    i = text.index(after: i)
+                }
+            }
+            let tail = trimming(text[pending..<text.endIndex])
+            if !tail.isEmpty {
+                items.append(Item(kind: .verbatim(tail)))
+            }
+            return items
+        }
+
+        /// `@media (…)` and friends: the body holds rules. `@keyframes`,
+        /// `@font-face`, `@property`, `@page`, `@counter-style` hold
+        /// declarations or keyframe selectors and are copied whole.
+        private func isGrouping(_ prelude: Substring) -> Bool {
+            guard prelude.hasPrefix("@") else { return false }
+            var name = ""
+            var i = prelude.index(after: prelude.startIndex)
+            while i < prelude.endIndex, prelude[i].isLetter || prelude[i] == "-" {
+                name.append(prelude[i])
+                i = prelude.index(after: i)
+            }
+            return Self.groupingAtRules.contains(name.lowercased())
+        }
+
+        /// the index of the `}` matching the `{` at `open`, or nil when the
+        /// sheet is unbalanced.
+        private func matchingBrace(from open: Substring.Index) -> Substring.Index? {
+            var depth = 0
+            var i = open
+            var quote: Character? = nil
+            while i < text.endIndex {
+                if let active = quote {
+                    if text[i] == active { quote = nil }
+                    i = text.index(after: i)
+                    continue
+                }
+                switch text[i] {
+                case "\"", "'": quote = text[i]
+                case "{": depth += 1
+                case "}":
+                    depth -= 1
+                    if depth == 0 { return i }
+                default: break
+                }
+                i = text.index(after: i)
+            }
+            return nil
+        }
+
+        private func trimming(_ slice: Substring) -> Substring {
+            var start = slice.startIndex
+            var end = slice.endIndex
+            while start < end, isSpace(slice[start]) { start = slice.index(after: start) }
+            while start < end, isSpace(slice[slice.index(before: end)]) { end = slice.index(before: end) }
+            return slice[start..<end]
+        }
+
+        private func isSpace(_ c: Character) -> Bool {
+            c == " " || c == "\t" || c == "\n" || c == "\r"
+        }
+    }
+}
+
+// MARK: - selectors
+
+/// what a page declared, in the form the selector test consumes: the classes
+/// themselves plus their BEM stems, so `button` also reaches `button--danger`.
+public struct Reachability: Sendable, Equatable {
+    public let classes: Set<String>
+    public let stems: Set<String>
+
+    public init(classes: Set<String>) {
+        self.classes = classes
+        self.stems = Set(classes.map(Self.stem(of:)))
+    }
+
+    /// whether a selector's class is reachable.
+    public func contains(_ name: String) -> Bool {
+        classes.contains(name) || stems.contains(Self.stem(of: name))
+    }
+
+    /// the family stem of a BEM token: everything before the first `__` or `--`.
+    public static func stem(of name: String) -> String {
+        let characters = Array(name)
+        var index = 0
+        while index + 1 < characters.count {
+            let pair = (characters[index], characters[index + 1])
+            if pair == ("_", "_") || pair == ("-", "-") {
+                return String(characters[0..<index])
+            }
+            index += 1
+        }
+        return name
+    }
+}
+
+// MARK: - selectors
+
+/// the reachability test for one selector list.
+enum SelectorList {
+
+    struct Verdict {
+        let keeps: Bool
+        let kept: Int
+        let dropped: Int
+    }
+
+    /// true when at least one comma-separated branch of `selector` is reachable.
+    static func reach(_ selector: Substring, used: Reachability) -> Verdict {
+        let branches = split(selector, on: ",")
+        var kept = 0
+        var dropped = 0
+        for branch in branches where !branch.isEmpty {
+            if complexReaches(branch, used: used) { kept += 1 } else { dropped += 1 }
+        }
+        return Verdict(keeps: kept > 0, kept: kept, dropped: dropped)
+    }
+
+    /// one complex selector reaches when every class it names (outside `:not`)
+    /// is used, and every `:is()`/`:where()` alternative has one reachable
+    /// branch of its own.
+    ///
+    /// a function's contents are skipped by the flat scan and judged separately:
+    /// `:not(...)` and `:has(...)` never disqualify (ignoring them can only keep
+    /// too much, and a dropped live rule is the one outcome this must never
+    /// produce), while `:is()`/`:where()` are selector lists whose branches are
+    /// alternatives — the selector matches when *any* branch does.
+    static func complexReaches(_ selector: Substring, used: Reachability) -> Bool {
+        var i = selector.startIndex
+        var alternatives: [[Substring]] = []
+        while i < selector.endIndex {
+            let c = selector[i]
+            if c == "[" {
+                // an attribute selector: its contents are not classes.
+                guard let close = matching(selector, from: i, open: "[", close: "]") else {
+                    return false
+                }
+                i = selector.index(after: close)
+                continue
+            }
+            if c == ":" {
+                // a pseudo-class or pseudo-element; `::` carries no function of interest.
+                var j = selector.index(after: i)
+                if j < selector.endIndex, selector[j] == ":" {
+                    i = selector.index(after: j)
+                    continue
+                }
+                var name = ""
+                while j < selector.endIndex, selector[j].isLetter || selector[j] == "-" {
+                    name.append(selector[j])
+                    j = selector.index(after: j)
+                }
+                if j < selector.endIndex, selector[j] == "(" {
+                    guard let close = matching(selector, from: j, open: "(", close: ")") else {
+                        return false
+                    }
+                    let inner = selector[selector.index(after: j)..<close]
+                    switch name.lowercased() {
+                    case "is", "where", "matches", "any":
+                        alternatives.append(split(inner, on: ","))
+                    default:
+                        break
+                    }
+                    i = selector.index(after: close)
+                    continue
+                }
+                i = j
+                continue
+            }
+            if c == "." {
+                var j = selector.index(after: i)
+                var name = ""
+                while j < selector.endIndex, isClassByte(selector[j]) {
+                    name.append(selector[j])
+                    j = selector.index(after: j)
+                }
+                if !name.isEmpty, !used.contains(name) { return false }
+                i = j
+                continue
+            }
+            i = selector.index(after: i)
+        }
+        // every `:is()` group must have at least one branch that reaches. a
+        // group with no reachable branch means this complex selector cannot
+        // match anything, so the whole branch is dropped.
+        for group in alternatives {
+            guard group.contains(where: { complexReaches($0, used: used) }) else { return false }
+        }
+        return true
+    }
+
+    private static func isClassByte(_ c: Character) -> Bool {
+        c.isLetter || c.isNumber || c == "-" || c == "_"
+    }
+
+    private static func matching(
+        _ text: Substring, from start: Substring.Index, open: Character, close: Character
+    ) -> Substring.Index? {
+        var depth = 0
+        var i = start
+        while i < text.endIndex {
+            if text[i] == open { depth += 1 }
+            if text[i] == close {
+                depth -= 1
+                if depth == 0 { return i }
+            }
+            i = text.index(after: i)
+        }
+        return nil
+    }
+
+    /// split on a top-level separator (commas), ignoring separators inside
+    /// parentheses, brackets or quoted strings — `.a:not(.b, .c), .d` has two
+    /// branches, not three.
+    static func split(_ text: Substring, on separator: Character) -> [Substring] {
+        var parts: [Substring] = []
+        var depth = 0
+        var start = text.startIndex
+        var i = text.startIndex
+        var quote: Character? = nil
+        while i < text.endIndex {
+            let c = text[i]
+            if let q = quote {
+                if c == q { quote = nil }
+                i = text.index(after: i)
+                continue
+            }
+            switch c {
+            case "\"", "'": quote = c
+            case "(", "[": depth += 1
+            case ")", "]": depth -= 1
+            case separator where depth == 0:
+                parts.append(text[start..<i])
+                start = text.index(after: i)
+            default: break
+            }
+            i = text.index(after: i)
+        }
+        parts.append(text[start..<text.endIndex])
+        return parts.map { part in
+            var s = part.startIndex
+            var e = part.endIndex
+            while s < e, part[s] == " " || part[s] == "\t" || part[s] == "\n" || part[s] == "\r" {
+                s = part.index(after: s)
+            }
+            while s < e, part[part.index(before: e)] == " " || part[part.index(before: e)] == "\t"
+                || part[part.index(before: e)] == "\n" || part[part.index(before: e)] == "\r" {
+                e = part.index(before: e)
+            }
+            return part[s..<e]
+        }
+    }
+}
+
+extension Substring {
+    /// the slice without leading or trailing whitespace — the pruner's one
+    /// normalisation of copied declaration text.
+    var trimmedEdges: Substring {
+        var start = startIndex
+        var end = endIndex
+        while start < end, self[start] == " " || self[start] == "\t" || self[start] == "\n" || self[start] == "\r" {
+            start = index(after: start)
+        }
+        while start < end, self[index(before: end)] == " " || self[index(before: end)] == "\t"
+            || self[index(before: end)] == "\n" || self[index(before: end)] == "\r" {
+            end = index(before: end)
+        }
+        return self[start..<end]
+    }
+}

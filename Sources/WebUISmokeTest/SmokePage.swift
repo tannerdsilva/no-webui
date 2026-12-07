@@ -551,6 +551,13 @@ func renderSmokePage(state: SmokeState, router: EventRouter, renderToken: String
 				islandURLs: WebUIIslandAssets.urls
 			)),
 			dir: smokeDir,
+			// this page declares its own reachability (D19): the sheet is pruned
+			// to the classes the markup above actually carries, so the browser
+			// gate can prove pruned-vs-full equivalence on a real page. the
+			// engine's own class vocabulary is part of every declaration
+			// (`DesignSystemAssets.stylesheetURL(declaring:)` unions it), so the
+			// status chip and upload tray keep their rules.
+			stylesheetURL: DesignSystemAssets.stylesheetURL(declaringClassesIn: body)
 		).markup.html
 	}
 

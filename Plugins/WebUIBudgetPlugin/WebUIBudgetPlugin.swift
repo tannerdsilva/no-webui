@@ -17,8 +17,11 @@ private struct Ceiling {
     let label: String
     /// bytes as served (the minified sheet), or as written for the fallback.
     let raw: Int
-    /// gzip bytes as served. this is the number that reaches a client.
+    /// gzip bytes as served.
     let gz: Int?
+    /// brotli bytes as served (D19). this is the number a `br`-capable client
+    /// actually transfers, so it is the tightest column of the three.
+    let br: Int?
 }
 
 @main
@@ -523,14 +526,14 @@ struct WebUIBudgetPlugin: CommandPlugin {
         // door that fetches `webui-abi-editor.js` only for a page carrying a
         // `[data-webui-editor]` surface. measured 148,575 raw / 32,073 gz —
         // the smallest hundred strictly above.
-        Ceiling(surface: "engine", label: "webui-engine.js", raw: 148_600, gz: 32_100),
-        Ceiling(surface: "engineExt", label: "webui-engine-ext.js", raw: 97_400, gz: 21_600),
-        Ceiling(surface: "sheet", label: "design-system.css", raw: 335_000, gz: 49_500),
-        Ceiling(surface: "shell", label: "webui-shell.js", raw: 4_500, gz: 1_400),
+        Ceiling(surface: "engine", label: "webui-engine.js", raw: 148_600, gz: 32_100, br: 27_400),
+        Ceiling(surface: "engineExt", label: "webui-engine-ext.js", raw: 97_400, gz: 21_600, br: 18_700),
+        Ceiling(surface: "sheet", label: "design-system.css", raw: 335_000, gz: 49_500, br: 36_700),
+        Ceiling(surface: "shell", label: "webui-shell.js", raw: 4_500, gz: 1_400, br: 1_200),
         // d12's collaboration shim and its OPFS writer: both lazy-loaded, both
         // comment-free by the asset tool's prose guard.
-        Ceiling(surface: "sync", label: "webui-abi-sync.js", raw: 36_100, gz: 8_500),
-        Ceiling(surface: "syncOPFS", label: "webui-abi-sync-opfs.js", raw: 4_400, gz: 1_400),
+        Ceiling(surface: "sync", label: "webui-abi-sync.js", raw: 36_100, gz: 8_500, br: 7_600),
+        Ceiling(surface: "syncOPFS", label: "webui-abi-sync-opfs.js", raw: 4_400, gz: 1_400, br: 1_200),
         // d8's canvas interpreter: measured 31,785 raw / 7,006 gz on this tree.
         // the smallest hundred strictly above the measurement — a lazy-loaded
         // asset whose whole point is that a non-graphics page never fetches it.
@@ -544,15 +547,15 @@ struct WebUIBudgetPlugin: CommandPlugin {
         // measured 56,734 raw / 12,122 gz — the smallest hundred above.
         // pages without a `data-webui-gfx="webgl2"` canvas never create a gl
         // context; pages that never draw never fetch this shard at all.
-        Ceiling(surface: "gfx", label: "webui-abi-gfx.js", raw: 56_800, gz: 12_200),
+        Ceiling(surface: "gfx", label: "webui-abi-gfx.js", raw: 56_800, gz: 12_200, br: 10_600),
         // the one lazy compute worker (d14): a static same-origin script so the
         // worker-src CSP stays 'self'. measured 3,325 raw / 1,113 gz.
-        Ceiling(surface: "worker", label: "webui-worker.js", raw: 3_400, gz: 1_200),
+        Ceiling(surface: "worker", label: "webui-worker.js", raw: 3_400, gz: 1_200, br: 1_000),
         // d16's editor shim: measured 31,219 raw / 7,329 gz on this tree — the
         // textarea proxy, the composition lifecycle, the key map, the caret
         // overlay, the presence lane and the batched durable lane. lazy-loaded,
         // so a page without an editing surface never fetches it.
-        Ceiling(surface: "editor", label: "webui-abi-editor.js", raw: 31_300, gz: 7_400),
+        Ceiling(surface: "editor", label: "webui-abi-editor.js", raw: 31_300, gz: 7_400, br: 6_500),
     ]
 
     /// a capability island is a per-capability artifact; the ceiling is per file,
@@ -626,6 +629,35 @@ struct WebUIBudgetPlugin: CommandPlugin {
     /// this list is where that decision becomes operational.
     private static let retiredArtifacts: Set<String> = ["WebUIClient.wasm"]
 
+    /// per-scope ceilings for the pruned sheets (D19). every shipped page scope
+    /// gets its own row AND its own ceiling: an average over the blocks family
+    /// would let one heavy page hide, which is the exact failure this section is
+    /// for.
+    ///
+    /// measured 2026-12-07 on this tree, from the asset tool's manifest:
+    /// the numbers include the BEM *family* closure: declaring `button` keeps
+    /// `button--danger` and `button__icon`, because a mounted component (and a
+    /// client-toggled state token) emits those without the page's markup naming
+    /// them.
+    ///
+    ///   showcase            127,269 raw / 20,262 gz / 16,844 br  (453 classes)
+    ///   blocks-index         26,925 / 6,019 / 5,210   (10 classes)
+    ///   blocks-dashboard     36,815 / 7,542 / 6,532   (48)
+    ///   blocks-login         27,908 / 6,174 / 5,346   (14)
+    ///   blocks-signup        27,908 / 6,174 / 5,346   (20)
+    ///   blocks-sidebar-*     34,560 / 7,077 / 6,165   (44)
+    ///   blocks-patterns      33,813 / 7,019 / 6,095   (35)
+    ///
+    /// the showcase demos a third of the sheet, so it carries its own pin; every
+    /// other page is pinned at the blocks family's largest measurement + ~8%.
+    private static let showcaseShardCeiling = (raw: 135_000, gz: 21_500, br: 18_000)
+    private static let pageShardCeiling = (raw: 39_000, gz: 8_200, br: 7_200)
+
+    /// the ceiling that applies to one page shard, by scope name.
+    private static func shardCeiling(for scope: String) -> (raw: Int, gz: Int, br: Int) {
+        scope == "showcase" ? showcaseShardCeiling : pageShardCeiling
+    }
+
     func performCommand(context: PluginContext, arguments: [String]) async throws {
         let packageDir = context.package.directoryURL
         let assets = packageDir
@@ -634,17 +666,19 @@ struct WebUIBudgetPlugin: CommandPlugin {
 
         let manifest = Self.servedManifest(in: packageDir)
         var breaches: [String] = []
-        var rows: [(String, String, Int, String, String, String)] = []
+        var rows: [(String, String, Int, String, String, String, String)] = []
 
         for ceiling in Self.ceilings {
             var raw: Int
             var gz: Int?
+            var br: Int?
             var source: String
 
-            if let served = manifest?[ceiling.surface],
+            if let served = manifest?.surfaces[ceiling.surface],
                let servedRaw = served["raw"], let servedGz = served["gz"] {
                 raw = servedRaw
                 gz = servedGz > 0 ? servedGz : nil
+                br = (served["br"] ?? 0) > 0 ? served["br"] : nil
                 source = "served"
             } else {
                 // no manifest yet (nothing built, or the tool predates it): measure the
@@ -658,6 +692,7 @@ struct WebUIBudgetPlugin: CommandPlugin {
                 }
                 raw = data.count
                 gz = gzipSize(of: url)
+                br = brotliSize(of: url)
                 source = "working*"
             }
 
@@ -671,14 +706,22 @@ struct WebUIBudgetPlugin: CommandPlugin {
                     breaches.append("\(ceiling.surface): \(gz) gzip bytes > \(limit) pinned")
                 }
             }
+            var brVerdict = "—"
+            if let br, let limit = ceiling.br {
+                brVerdict = br <= limit ? "ok" : "OVER"
+                if brVerdict == "OVER" {
+                    breaches.append("\(ceiling.surface): \(br) brotli bytes > \(limit) pinned")
+                }
+            }
             let rawVerdict = raw <= ceiling.raw ? "ok" : "OVER"
             rows.append((
                 ceiling.surface,
-                "\(rawVerdict)/\(gzVerdict)",
+                "\(rawVerdict)/\(gzVerdict)/\(brVerdict)",
                 raw,
                 gz.map(String.init) ?? "n/a",
+                br.map(String.init) ?? "n/a",
                 source,
-                "raw≤\(ceiling.raw) gz≤\(ceiling.gz.map(String.init) ?? "-")"
+                "raw≤\(ceiling.raw) gz≤\(ceiling.gz.map(String.init) ?? "-") br≤\(ceiling.br.map(String.init) ?? "-")"
             ))
         }
 
@@ -686,7 +729,7 @@ struct WebUIBudgetPlugin: CommandPlugin {
         // own pins. a breach here is defense in depth — the build that produced the receipt
         // would already have failed — but the row is what makes a consumer's bytes visible
         // next to the framework's own.
-        var consumerRows: [(String, String, Int, String, String, String)] = []
+        var consumerRows: [(String, String, Int, String, String, String, String)] = []
         for receiptFile in Self.embedReceipts(in: packageDir) {
             guard
                 let data = FileManager.default.contents(atPath: receiptFile.path),
@@ -717,6 +760,7 @@ struct WebUIBudgetPlugin: CommandPlugin {
                     verdict,
                     raw,
                     gz > 0 ? String(gz) : "n/a",
+                    "—",
                     "manifest",
                     pinned.isEmpty ? "unpinned" : pinned
                 ))
@@ -750,6 +794,43 @@ struct WebUIBudgetPlugin: CommandPlugin {
             }
         }
 
+        // page shards (D19): the pruned sheets, each held to its own ceiling.
+        // a page that grew a component shows up as its own row and its own
+        // breach — never as a bump in a family average.
+        var shardRows: [(String, String, Int, String, String, Int, String)] = []
+        let engineRaw = manifest?.surfaces["engine"]?["raw"] ?? 0
+        let engineExtRaw = manifest?.surfaces["engineExt"]?["raw"] ?? 0
+        for shard in manifest?.shards ?? [] {
+            let ceiling = Self.shardCeiling(for: shard.name)
+            var verdicts: [String] = []
+            if shard.raw > ceiling.raw {
+                verdicts.append("raw")
+                breaches.append("shard \(shard.name): \(shard.raw) raw bytes > \(ceiling.raw) pinned")
+            }
+            if shard.gz > 0, shard.gz > ceiling.gz {
+                verdicts.append("gzip")
+                breaches.append("shard \(shard.name): \(shard.gz) gzip bytes > \(ceiling.gz) pinned")
+            }
+            if shard.br > 0, shard.br > ceiling.br {
+                verdicts.append("br")
+                breaches.append("shard \(shard.name): \(shard.br) brotli bytes > \(ceiling.br) pinned")
+            }
+            let verdict = verdicts.isEmpty ? "ok" : "OVER(\(verdicts.joined(separator: ",")))"
+            shardRows.append((
+                shard.name,
+                verdict,
+                shard.raw,
+                shard.gz > 0 ? String(shard.gz) : "n/a",
+                shard.br > 0 ? String(shard.br) : "n/a",
+                // what a page's FIRST load costs: its own sheet plus the boot
+                // engine and the extension asset. the three are already pinned
+                // separately, so this column is the per-page total the plan asks
+                // for, not a second ceiling on the same bytes.
+                shard.raw + engineRaw + engineExtRaw,
+                "raw≤\(ceiling.raw) gz≤\(ceiling.gz) br≤\(ceiling.br) (\(shard.classes) classes)"
+            ))
+        }
+
         // report. plain concatenation — never `String(format:)` with `%s`, because a
         // Swift String is not a C string and passing one is undefined behaviour (it
         // segfaulted this plugin on its first run).
@@ -762,22 +843,34 @@ struct WebUIBudgetPlugin: CommandPlugin {
 
         print("── webui shipped-surface budget ─────────────────────────────────")
         print("  " + pad("surface", 10) + padLeft("raw", 10) + padLeft("gzip", 10)
-              + "  " + pad("verdict", 12) + pad("source", 18) + "pinned")
-        for (surface, verdict, raw, gz, source, pinned) in rows {
+              + padLeft("brotli", 10) + "  " + pad("verdict", 14) + pad("source", 18) + "pinned")
+        for (surface, verdict, raw, gz, br, source, pinned) in rows {
             print("  " + pad(surface, 10) + padLeft(String(raw), 10) + padLeft(gz, 10)
-                  + "  " + pad(verdict, 12) + pad(source, 18) + pinned)
+                  + padLeft(br, 10) + "  " + pad(verdict, 14) + pad(source, 18) + pinned)
         }
-        for (surface, verdict, raw, gz, source, pinned) in consumerRows {
+        for (surface, verdict, raw, gz, br, source, pinned) in consumerRows {
             print("  " + pad(surface, 28) + padLeft(String(raw), 10) + padLeft(gz, 10)
-                  + "  " + pad(verdict, 12) + pad(source, 18) + pinned)
+                  + padLeft(br, 10) + "  " + pad(verdict, 14) + pad(source, 18) + pinned)
         }
         if islandRows.isEmpty {
             print("  islands: none built (opt-in — run `plugin wasm-island` to produce one)")
         } else {
             for (name, size, verdict) in islandRows {
                 print("  " + pad(name, 10) + padLeft(String(size), 10) + padLeft("—", 10)
-                      + "  " + pad(verdict, 12) + pad("", 18) + "per-file ≤ \(Self.islandCeiling(for: name))")
+                      + padLeft("—", 10) + "  " + pad(verdict, 14) + pad("", 18)
+                      + "per-file ≤ \(Self.islandCeiling(for: name))")
             }
+        }
+        if !shardRows.isEmpty {
+            print("── page shards (css pruned to each page's declared classes) ────")
+            print("  " + pad("page", 24) + padLeft("raw", 10) + padLeft("gzip", 10)
+                  + padLeft("brotli", 10) + padLeft("page+js", 10) + "  " + pad("verdict", 8) + "pinned")
+            for (name, verdict, raw, gz, br, total, pinned) in shardRows {
+                print("  " + pad(name, 24) + padLeft(String(raw), 10) + padLeft(gz, 10)
+                      + padLeft(br, 10) + padLeft(String(total), 10) + "  " + pad(verdict, 8) + pinned)
+            }
+            print("  page+js = the page's own sheet + the shared engine + the extension asset,")
+            print("  i.e. what a first load of that page transfers before compression.")
         }
         print("─────────────────────────────────────────────────────────────────")
         if manifest == nil {
@@ -799,10 +892,28 @@ struct WebUIBudgetPlugin: CommandPlugin {
 
     // MARK: - the served manifest
 
+    /// one pruned page sheet as the build recorded it.
+    private struct ServedShard {
+        let name: String
+        let classes: Int
+        let raw: Int
+        let gz: Int
+        let br: Int
+    }
+
+    /// the `served` block `WebUIAssetTool` wrote: per-surface byte rows plus the
+    /// page shards. split out because `shards` is an array, and a naive
+    /// `[String: [String: Int]]` cast over the whole block silently fails — which
+    /// would drop the gate back to measuring working files without saying so.
+    private struct ServedManifest {
+        var surfaces: [String: [String: Int]]
+        var shards: [ServedShard]
+    }
+
     /// `WebUIAssetTool` writes the served byte counts next to the generated assets, which
     /// live in a plugin-work path whose hash SwiftPM owns. found by walking the known
     /// shape rather than guessing the hash.
-    private static func servedManifest(in packageDir: URL) -> [String: [String: Int]]? {
+    private static func servedManifest(in packageDir: URL) -> ServedManifest? {
         let outputs = packageDir
             .appendingPathComponent(".build")
             .appendingPathComponent("plugins")
@@ -821,12 +932,51 @@ struct WebUIBudgetPlugin: CommandPlugin {
                     .appendingPathComponent("AssetsManifest.json")
                 guard let data = FileManager.default.contents(atPath: manifest.path),
                       let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                      let served = root["served"] as? [String: [String: Int]]
+                      let served = root["served"] as? [String: Any]
                 else { continue }
-                return served
+                var surfaces: [String: [String: Int]] = [:]
+                for (key, value) in served {
+                    guard let row = value as? [String: Any] else { continue }
+                    var numbers: [String: Int] = [:]
+                    for (field, raw) in row {
+                        if let number = raw as? Int { numbers[field] = number }
+                    }
+                    surfaces[key] = numbers
+                }
+                var shards: [ServedShard] = []
+                for entry in (served["shards"] as? [[String: Any]]) ?? [] {
+                    shards.append(ServedShard(
+                        name: entry["name"] as? String ?? "?",
+                        classes: entry["classes"] as? Int ?? 0,
+                        raw: entry["raw"] as? Int ?? 0,
+                        gz: entry["gz"] as? Int ?? 0,
+                        br: entry["br"] as? Int ?? 0
+                    ))
+                }
+                return ServedManifest(surfaces: surfaces, shards: shards)
             }
         }
         return nil
+    }
+
+    /// brotli byte count for a file — the `working*` fallback's third column.
+    /// `nil` when the host has no `brotli`; the raw ceilings still enforce.
+    private func brotliSize(of url: URL) -> Int? {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+        process.arguments = ["brotli", "-q", "11", "-c", url.path]
+        let pipe = Pipe()
+        process.standardOutput = pipe
+        process.standardError = Pipe()
+        do {
+            try process.run()
+        } catch {
+            return nil
+        }
+        let data = pipe.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        guard process.terminationStatus == 0, !data.isEmpty else { return nil }
+        return data.count
     }
 
     /// every `EmbedReceipt.json` the embed plugin wrote — found by walking the known

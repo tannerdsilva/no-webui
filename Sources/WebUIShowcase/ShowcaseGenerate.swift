@@ -18,7 +18,11 @@ func renderShowcase() -> String {
 	let doc = WebUIDocument(
 		title: "WebUI Showcase",
 		body: snapshot,
-		includeRuntime: false
+		includeRuntime: false,
+		// the showcase declares its page scope: it links the pruned shard the
+		// build produced for exactly the classes this page renders (D19), not the
+		// full 332 KB sheet.
+		stylesheetURL: DesignSystemAssets.stylesheetURL(for: "showcase")
 	)
 	return doc.markup.html
 }

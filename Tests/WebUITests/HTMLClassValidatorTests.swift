@@ -105,24 +105,11 @@ struct HTMLClassValidatorTests {
 
 	/// class tokens only the client engine writes — `webui-engine.js` builds its
 	/// own status element via `className = ...`, so these can never appear in a
-	/// Swift render. every shipped js mutation was enumerated when this list was
-	/// written; if the engine grows another className write, extend this set in
-	/// the same commit or the ratchet will (correctly) flag the new token.
-	private static let jsOnlyClasses: Set<String> = [
-		"engine-status",
-		"engine-status--visible",
-		"engine-status__dot",
-		"engine-status__text",
-		// the upload tray is engine-owned DOM (plan §22.3): the transport mounts
-		// it, so no swift render can emit these names.
-		"upload-tray",
-		"upload-tray__row",
-		"upload-tray__name",
-		"upload-tray__status",
-		"upload-tray__cancel",
-		"upload-tray__track",
-		"upload-tray__bar",
-	]
+	/// Swift render. the vocabulary lives in `HTMLClassValidator.engineClasses`
+	/// now: the pruner needs the same list (a page that declares its classes must
+	/// declare the engine's own DOM too), so one list serves both, and the engine
+	/// growing a className write is a one-place edit.
+	private static let jsOnlyClasses: Set<String> = HTMLClassValidator.engineClasses
 
 	private static let baselinePath = "Tests/WebUITests/orphan-class-baseline.txt"
 
@@ -143,7 +130,19 @@ struct HTMLClassValidatorTests {
 	private func measuredOrphans() throws -> Set<String> {
 		let html = ShowcasePage(state: ShowcaseState()).markup.html
 		let extra = try swiftTokens().union(Self.jsOnlyClasses)
-		return Set(HTMLClassValidator.orphanClasses(in: [html], extra: extra))
+		return Set(HTMLClassValidator.orphanClasses(
+			in: [html], extra: extra, defined: Self.declaredSheetClasses()
+		))
+	}
+
+	/// the classes the *reachable* sheet defines: the union of the page shards
+	/// the build prunes (D19). the census measures this rather than the full
+	/// sheet, because the full sheet is the fallback — no page ships it whole —
+	/// and a rule no declared page can reach is exactly the weight pruning
+	/// removes. a class that survives here but no page emits is still an orphan,
+	/// and still trips the ratchet.
+	private static func declaredSheetClasses() -> Set<String> {
+		HTMLClassValidator.definedClasses(css: DesignSystemAssets.declaredCss)
 	}
 
 	/// the tightness direction's census: what the sheet defines and no rendered
@@ -160,7 +159,9 @@ struct HTMLClassValidatorTests {
 	/// plus the js-only names the engine writes.
 	private func measuredUnemitted() throws -> Set<String> {
 		let html = ShowcasePage(state: ShowcaseState()).markup.html
-		return Set(HTMLClassValidator.orphanClasses(in: [html], extra: Self.jsOnlyClasses))
+		return Set(HTMLClassValidator.orphanClasses(
+			in: [html], extra: Self.jsOnlyClasses, defined: Self.declaredSheetClasses()
+		))
 	}
 
 	/// every word token across `Sources/**/*.swift` — the growth direction's
@@ -194,8 +195,23 @@ struct HTMLClassValidatorTests {
 			.filter { !$0.isEmpty && !$0.hasPrefix("#") })
 	}
 
+	/// the committed file's header, reproduced byte for byte on emit so a
+	/// regenerated baseline is a pure data change.
+	private static let baselineHeader = """
+		# orphan-class baseline: classes the reachable (pruned) sheet defines but no
+		# swift source names and no rendered page emits (see HTMLClassValidatorTests.swift).
+		# the ratchet fails when this list grows; the tightness test fails when it rots.
+		# regenerate: WEBUI_ORPHANS_EMIT=1 swift test --filter HTMLClassValidatorTests
+		"""
+
 	@Test("orphan classes do not grow: every class the sheet defines is reachable")
 	func orphanRatchet() throws {
+		if ProcessInfo.processInfo.environment["WEBUI_ORPHANS_EMIT"] == "1" {
+			let emitted = try measuredUnemitted().sorted()
+			let text = Self.baselineHeader + "\n" + emitted.joined(separator: "\n") + "\n"
+			try text.write(toFile: Self.baselinePath, atomically: true, encoding: .utf8)
+			print("orphan baseline: wrote \(emitted.count) classes to \(Self.baselinePath)")
+		}
 		let grown = try measuredOrphans().subtracting(baselineClasses())
 		#expect(grown.isEmpty, """
 			orphan classes with no emitter in swift and none on a rendered page — wire a \
