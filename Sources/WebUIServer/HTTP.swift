@@ -1,3 +1,4 @@
+import NIOCore
 import NIOHTTP1
 import WebUI
 import WebUIWire
@@ -92,4 +93,156 @@ public enum RequestBody: Sendable {
 	case bytes([UInt8])
 	case form(FormValues)
 	case multipart(MultipartForm)
+}
+
+// MARK: - byte ranges
+
+/// one satisfiable byte range of an entity: `start...end`, inclusive, with the
+/// entity's full length carried so the `Content-Range` value needs no second
+/// look-up.
+public struct HTTPByteRange: Sendable, Equatable {
+	public let start: Int
+	/// inclusive, always `< total`.
+	public let end: Int
+	/// the entity's length in bytes.
+	public let total: Int
+
+	public var length: Int { end - start + 1 }
+
+	/// what a `Range` header asked for, resolved against the entity's length.
+	public enum Resolution: Sendable, Equatable {
+		/// serve the whole entity: no header, an unknown unit, a malformed
+		/// spec, or a multi-range request (this server does not build
+		/// `multipart/byteranges` bodies, and rfc 9110 lets it answer 200
+		/// instead).
+		case ignored
+		/// serve `206` with this slice.
+		case satisfiable(HTTPByteRange)
+		/// answer `416` with `Content-Range: bytes */total`.
+		case unsatisfiable
+	}
+
+	/// resolve a `Range` header against an entity of `total` bytes.
+	///
+	/// one range at minimum: `bytes=100-199`, `bytes=100-`, and the suffix
+	/// form `bytes=-500`. every malformed shape is *ignored* rather than
+	/// rejected — a bad `Range` must never cost a client its representation —
+	/// while a well-formed range that names no byte of the entity is
+	/// unsatisfiable, which is the one case the client is told about.
+	public static func resolve(_ header: String?, total: Int) -> Resolution {
+		guard let header else { return .ignored }
+		let trimmed = header.trimmingCharacters(in: .whitespacesAndNewlines)
+		guard trimmed.count >= 6, trimmed.lowercased().hasPrefix("bytes=") else { return .ignored }
+		let specs = trimmed.dropFirst("bytes=".count).split(separator: ",", omittingEmptySubsequences: false)
+		// a multi-range request would need a multipart body; answering the
+		// whole entity is the documented alternative.
+		guard specs.count == 1, let spec = specs.first else { return .ignored }
+		let parts = spec.split(separator: "-", maxSplits: 1, omittingEmptySubsequences: false)
+		guard parts.count == 2 else { return .ignored }
+		let first = parts[0].trimmingCharacters(in: .whitespaces)
+		let last = parts[1].trimmingCharacters(in: .whitespaces)
+
+		guard !(first.isEmpty && last.isEmpty) else { return .ignored }
+
+		if first.isEmpty {
+			// `bytes=-500`: the final 500 bytes.
+			guard let suffix = Self.number(last) else { return .ignored }
+			guard suffix > 0 else { return .unsatisfiable }
+			guard total > 0 else { return .unsatisfiable }
+			let length = min(suffix, total)
+			return .satisfiable(HTTPByteRange(start: total - length, end: total - 1, total: total))
+		}
+
+		guard let start = Self.number(first) else { return .ignored }
+		let end: Int
+		if last.isEmpty {
+			end = total - 1
+		} else {
+			guard let candidate = Self.number(last) else { return .ignored }
+			guard candidate >= start else { return .ignored }
+			end = candidate
+		}
+		guard total > 0, start < total else { return .unsatisfiable }
+		return .satisfiable(HTTPByteRange(start: start, end: min(end, total - 1), total: total))
+	}
+
+	/// a decimal byte offset. `nil` for anything else (a sign, a fraction, a
+	/// value that does not fit an `Int`), which the caller reads as "ignore
+	/// the header".
+	private static func number(_ text: String) -> Int? {
+		guard !text.isEmpty, text.count <= 18, text.allSatisfy({ "0123456789".contains($0) }) else {
+			return nil
+		}
+		return Int(text)
+	}
+}
+
+/// the validator/conditional inputs one asset response reads off its request.
+///
+/// passed as one value so a new conditional header reaches the responder by
+/// being read once in the request loop, rather than by threading another
+/// parameter through every asset branch.
+public struct AssetConditions: Sendable {
+	/// the raw `Range` header, resolved per response against the variant actually
+	/// served (gzip and identity have different lengths).
+	public var range: String?
+	/// the raw `If-Range` header. a value that is not the chosen variant's
+	/// `ETag` means "send the whole thing".
+	public var ifRange: String?
+	/// the raw `If-None-Match` header.
+	public var ifNoneMatch: String?
+
+	public init(range: String? = nil, ifRange: String? = nil, ifNoneMatch: String? = nil) {
+		self.range = range
+		self.ifRange = ifRange
+		self.ifNoneMatch = ifNoneMatch
+	}
+
+	/// read the three conditionals off a request's headers.
+	public init(headers: HTTPHeaders) {
+		self.init(
+			range: headers.first(name: "Range"),
+			ifRange: headers.first(name: "If-Range"),
+			ifNoneMatch: headers.first(name: "If-None-Match")
+		)
+	}
+
+	/// whether this request's `If-None-Match` already holds `tag`.
+	///
+	/// `*` matches any current representation, per rfc 9110; a comma-separated
+	/// list matches on any member. the comparison is exact because the tag is
+	/// opaque — no weak/strong prefix parsing, since every tag this server
+	/// mints is strong.
+	public func matchesTag(_ tag: String?) -> Bool {
+		guard let tag, let header = ifNoneMatch else { return false }
+		for piece in header.split(separator: ",") {
+			let candidate = piece.trimmingCharacters(in: .whitespacesAndNewlines)
+			if candidate == "*" || candidate == tag { return true }
+		}
+		return false
+	}
+
+	/// whether the range may be honoured: no `If-Range`, or one that names the
+	/// chosen variant's tag.
+	public func rangeIsFresh(tag: String?) -> Bool {
+		guard let ifRange else { return true }
+		let candidate = ifRange.trimmingCharacters(in: .whitespacesAndNewlines)
+		guard let tag else { return false }
+		return candidate == tag
+	}
+}
+
+/// a strong `ETag` for one representation.
+///
+/// truncated sha-256 of the bytes, quoted, plus the length — enough collision
+/// resistance for a cache validator without shipping 64 hex chars, and cheap
+/// because every caller computes it once per process (the framework's assets at
+/// first use, a host's assets in the config's own build), never per request.
+public func entityTag(_ bytes: ByteBuffer) -> String {
+	var hasher = SHA256Digest.Hasher()
+	bytes.withUnsafeReadableBytes { raw in
+		hasher.update(Array(raw.bindMemory(to: UInt8.self)))
+	}
+	let hex = SHA256Digest.hexEncoded(Array(hasher.finalize().prefix(8)))
+	return "\"\(hex)-\(bytes.readableBytes)\""
 }

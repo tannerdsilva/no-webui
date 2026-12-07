@@ -10,7 +10,7 @@
 # forced it. `Tests/WebUITests/FrozenSurfaceTests.swift` fails when this
 # file and a fresh extraction diverge, naming every added and removed symbol.
 #
-# re-measured 2026-12-07: 7355 symbols across 12 modules.
+# re-measured 2026-12-07: 7449 symbols across 12 modules.
 
 ## WebUIWire
 
@@ -1634,9 +1634,14 @@ RovingAttribute.init()
 RovingAttribute.name
 RovingAttribute.value
 SHA256Digest
+SHA256Digest.Hasher
+SHA256Digest.Hasher.finalize()
+SHA256Digest.Hasher.init()
+SHA256Digest.Hasher.update(_:)
 SHA256Digest.byteCount
 SHA256Digest.hash(_:)
 SHA256Digest.hex(_:)
+SHA256Digest.hexEncoded(_:)
 ScrollFollow
 ScrollFollow.attribute()
 ScrollFollow.init(mode:)
@@ -3159,6 +3164,13 @@ CascadeLayer.orderStatement
 CascadeLayer.utilities
 CascadeLayer.webui
 ClientBoot
+ClientBoot.CSPCapability
+ClientBoot.CSPCapability.extras(for:)
+ClientBoot.CSPCapability.localMedia
+ClientBoot.CSPCapability.normalizedOrigin(_:)
+ClientBoot.CSPCapability.sandboxedExtensions(origins:)
+ClientBoot.CSPCapability.wasm
+ClientBoot.CSPCapability.workers
 ClientBoot.config
 ClientBoot.csp(nonce:wasm:extras:)
 ClientBoot.defaultCSP
@@ -3286,6 +3298,7 @@ HTMLDocument.body
 HTMLDocument.bodyAttributes
 HTMLDocument.clientMode
 HTMLDocument.contentSecurityPolicy
+HTMLDocument.contentSecurityPolicyCapabilities
 HTMLDocument.contentSecurityPolicyExtras
 HTMLDocument.crossOriginIsolation
 HTMLDocument.defaultBoot
@@ -3299,7 +3312,7 @@ HTMLDocument.headContent
 HTMLDocument.htmlAttributes
 HTMLDocument.icon
 HTMLDocument.includeRuntime
-HTMLDocument.init(title:body:styles:rawStyles:styleSheets:scripts:head:headContent:bodyAttributes:htmlAttributes:clientMode:devMode:lang:dir:direction:includeRuntime:themePrelude:runtimeConfig:contentSecurityPolicy:contentSecurityPolicyExtras:icon:preMinifiedStyles:stylesheetURL:themeStylesheetURL:inlinedComponentStyles:crossOriginIsolation:)
+HTMLDocument.init(title:body:styles:rawStyles:styleSheets:scripts:head:headContent:bodyAttributes:htmlAttributes:clientMode:devMode:lang:dir:direction:includeRuntime:themePrelude:runtimeConfig:contentSecurityPolicy:contentSecurityPolicyExtras:contentSecurityPolicyCapabilities:icon:preMinifiedStyles:stylesheetURL:themeStylesheetURL:inlinedComponentStyles:crossOriginIsolation:)
 HTMLDocument.inlinedComponentStyles
 HTMLDocument.isolationHeaders
 HTMLDocument.lang
@@ -3307,6 +3320,7 @@ HTMLDocument.nonce
 HTMLDocument.preMinifiedStyles
 HTMLDocument.rawStyles
 HTMLDocument.render(into:)
+HTMLDocument.resolvedContentSecurityPolicy()
 HTMLDocument.runtimeConfig
 HTMLDocument.scripts
 HTMLDocument.styleSheets
@@ -5355,6 +5369,7 @@ WebUIDocument.bodyAttributes
 WebUIDocument.checkClasses
 WebUIDocument.clientMode
 WebUIDocument.contentSecurityPolicy
+WebUIDocument.contentSecurityPolicyCapabilities
 WebUIDocument.contentSecurityPolicyExtras
 WebUIDocument.devMode
 WebUIDocument.dir
@@ -5362,7 +5377,7 @@ WebUIDocument.direction
 WebUIDocument.head
 WebUIDocument.headContent
 WebUIDocument.includeRuntime
-WebUIDocument.init(title:body:scripts:head:headContent:bodyAttributes:clientMode:devMode:lang:locale:strings:dir:direction:includeRuntime:runtimeConfig:contentSecurityPolicy:contentSecurityPolicyExtras:theme:rawStyles:styleSheets:stylesheetURL:themeStylesheetURL:checkClasses:)
+WebUIDocument.init(title:body:scripts:head:headContent:bodyAttributes:clientMode:devMode:lang:locale:strings:dir:direction:includeRuntime:runtimeConfig:contentSecurityPolicy:contentSecurityPolicyExtras:contentSecurityPolicyCapabilities:theme:rawStyles:styleSheets:stylesheetURL:themeStylesheetURL:checkClasses:)
 WebUIDocument.lang
 WebUIDocument.locale
 WebUIDocument.minifiedDesignStyles
@@ -6685,6 +6700,14 @@ ChartSelectHandler
 ArenaDiffer
 ArenaDiffer.diff(previous:next:root:)
 ArenaDiffer.init()
+AssetConditions
+AssetConditions.ifNoneMatch
+AssetConditions.ifRange
+AssetConditions.init(headers:)
+AssetConditions.init(range:ifRange:ifNoneMatch:)
+AssetConditions.matchesTag(_:)
+AssetConditions.range
+AssetConditions.rangeIsFresh(tag:)
 BinaryFrameIngress
 BinaryFrameIngress.disconnected(connection:)
 BinaryFrameIngress.receive(_:connection:)
@@ -6702,6 +6725,66 @@ BodyReader.multipart(_:contentType:)
 BodyReader.urlencoded(_:)
 BodyReader.validateContentLength(_:)
 BodyReader.validateLength(declared:actual:)
+ChunkedUploadConfig
+ChunkedUploadConfig.chunkBytes
+ChunkedUploadConfig.directory
+ChunkedUploadConfig.idleSeconds
+ChunkedUploadConfig.init(chunkBytes:maxUploadBytes:maxSessions:idleSeconds:directory:)
+ChunkedUploadConfig.maxSessions
+ChunkedUploadConfig.maxUploadBytes
+ChunkedUploadConfig.pi5_2GB(directory:)
+ChunkedUploadError
+ChunkedUploadError.badDigest(_:)
+ChunkedUploadError.badOffset(expected:received:)
+ChunkedUploadError.badTotal(_:)
+ChunkedUploadError.chunkTooLarge(limit:received:)
+ChunkedUploadError.description
+ChunkedUploadError.digestMismatch(expected:actual:)
+ChunkedUploadError.exceedsTotal(total:received:)
+ChunkedUploadError.incomplete(received:total:)
+ChunkedUploadError.io(_:)
+ChunkedUploadError.tooLarge(limit:declared:)
+ChunkedUploadError.tooManySessions(limit:)
+ChunkedUploadError.unknownSession
+ChunkedUploadOpening
+ChunkedUploadOpening.resumed
+ChunkedUploadOpening.session
+ChunkedUploadOutcome
+ChunkedUploadOutcome.bytes
+ChunkedUploadOutcome.digest
+ChunkedUploadOutcome.name
+ChunkedUploadOutcome.path
+ChunkedUploadReaper
+ChunkedUploadReaper.init(store:interval:)
+ChunkedUploadReaper.run()
+ChunkedUploadRoutes
+ChunkedUploadRoutes.routes(_:prefix:)
+ChunkedUploadSession
+ChunkedUploadSession.complete
+ChunkedUploadSession.createdAt
+ChunkedUploadSession.digest
+ChunkedUploadSession.id
+ChunkedUploadSession.name
+ChunkedUploadSession.received
+ChunkedUploadSession.total
+ChunkedUploadSession.touchedAt
+ChunkedUploadStore
+ChunkedUploadStore.Stats
+ChunkedUploadStore.Stats.bytesOnDisk
+ChunkedUploadStore.Stats.resumed
+ChunkedUploadStore.Stats.sessions
+ChunkedUploadStore.Stats.swept
+ChunkedUploadStore.append(id:offset:chunk:)
+ChunkedUploadStore.chunkBytes
+ChunkedUploadStore.chunkLimit
+ChunkedUploadStore.complete(id:digest:)
+ChunkedUploadStore.discard(id:)
+ChunkedUploadStore.init(config:logger:)
+ChunkedUploadStore.open(name:total:digest:)
+ChunkedUploadStore.sanitizedName(_:)
+ChunkedUploadStore.stats()
+ChunkedUploadStore.status(id:)
+ChunkedUploadStore.sweep()
 ContinuousRoomClock
 ContinuousRoomClock.init()
 ContinuousRoomClock.now()
@@ -6722,6 +6805,16 @@ DocumentPersistence
 DocumentPersistence.appendWAL(roomID:frame:)
 DocumentPersistence.compact(roomID:snapshot:throughSeq:)
 DocumentPersistence.load(roomID:)
+HTTPByteRange
+HTTPByteRange.Resolution
+HTTPByteRange.Resolution.ignored
+HTTPByteRange.Resolution.satisfiable(_:)
+HTTPByteRange.Resolution.unsatisfiable
+HTTPByteRange.end
+HTTPByteRange.length
+HTTPByteRange.resolve(_:total:)
+HTTPByteRange.start
+HTTPByteRange.total
 HTTPMethod
 HTTPMethod.delete
 HTTPMethod.get
@@ -6943,7 +7036,7 @@ Route.page(_:content:)
 Route.pattern
 Route.post(_:_:)
 Route.render(_:_:)
-Route.upload(_:limit:handler:)
+Route.upload(method:_:limit:handler:)
 RouteBuilder
 RouteBuilder.buildArray(_:)
 RouteBuilder.buildBlock(_:)
@@ -7116,6 +7209,7 @@ WebUIServerService
 WebUIServerService.init(server:logger:)
 WebUIServerService.run()
 WebUIServerService.server
+entityTag(_:)
 
 ## WebUIHost
 

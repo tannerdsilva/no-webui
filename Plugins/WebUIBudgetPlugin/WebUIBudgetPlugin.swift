@@ -502,6 +502,17 @@ struct WebUIBudgetPlugin: CommandPlugin {
     ///   engine-ext   82,603 raw / 17,738 gz   (was pinned 79,100 / 16,900;
     ///                                          +3,594 raw / +863 gz)
     /// both ceilings move to the smallest hundred strictly above — 82,700 / 17,800.
+    /// re-pinned 2026-12-07 (`D18` — chunked uploads and the file pickers):
+    ///
+    /// the extension gained the resumable chunked uploader (`uploadChunked`, its
+    /// `hashFile` sha-256 over the file, the pause/resume state, the retry and
+    /// re-init path) and the File System Access doors (`data-webui-save`'s
+    /// picker-then-fetch write through `createWritable`, `data-webui-open`'s
+    /// picker-to-drop-zone handoff) with the anchor-download and file-input
+    /// fallbacks. the engine did not change. measured on this tree:
+    ///   engine-ext   97,393 raw / 21,578 gz   (was pinned 82,700 / 17,800;
+    ///                                          +14,693 raw / +3,778 gz)
+    /// both ceilings move to the smallest hundred strictly above — 97,400 / 21,600.
     private static let ceilings: [Ceiling] = [
         // re-pinned 2026-12-07 (d14): the engine gained the lazy compute-worker
         // host (`webui_io.worker_post`, the 30 s idle reaper, and the
@@ -513,7 +524,7 @@ struct WebUIBudgetPlugin: CommandPlugin {
         // `[data-webui-editor]` surface. measured 148,575 raw / 32,073 gz —
         // the smallest hundred strictly above.
         Ceiling(surface: "engine", label: "webui-engine.js", raw: 148_600, gz: 32_100),
-        Ceiling(surface: "engineExt", label: "webui-engine-ext.js", raw: 82_700, gz: 17_800),
+        Ceiling(surface: "engineExt", label: "webui-engine-ext.js", raw: 97_400, gz: 21_600),
         Ceiling(surface: "sheet", label: "design-system.css", raw: 335_000, gz: 49_500),
         Ceiling(surface: "shell", label: "webui-shell.js", raw: 4_500, gz: 1_400),
         // d12's collaboration shim and its OPFS writer: both lazy-loaded, both

@@ -205,6 +205,8 @@ struct BehaviourVocabularyTests {
 		"data-overlay-context",
 		"data-split-pane",
 		"data-virtual-list",
+		"data-webui-save",
+		"data-webui-open",
 		"data-bind-text",
 		"data-bind-attr",
 		"data-bind-style",
@@ -295,11 +297,13 @@ struct BehaviourVocabularyTests {
 		// drop target the twentieth and twenty-first, the four overlay entry
 		// points — anchor placement, click toggle, hover group and cursor context
 		// menu — the twenty-second through twenty-fifth, the split-pane sash
-		// the twenty-sixth, and the virtual list's recycled slot pool the
-		// twenty-seventh), and no key registered twice (a duplicate binder is a
-		// dead copy of a consequence).
+		// twenty-sixth, and the virtual list's recycled slot pool the
+		// twenty-seventh; the chunked uploader's resumable transport the
+		// twenty-eighth and the file-system handoff's save and open doors
+		// the twenty-ninth), and no key registered twice (a duplicate binder
+		// is a dead copy of a consequence).
 		#expect(core.count == 13, "the engine's table read as \(core.count) keys, expected the 13 patch-survival consequences")
-		#expect(ext.count == 27, "the extension's table read as \(ext.count) keys, expected the 27 interaction consequences")
+		#expect(ext.count == 29, "the extension's table read as \(ext.count) keys, expected the 29 interaction consequences")
 		#expect(
 			core.intersection(ext).isEmpty,
 			"a consequence is registered in both assets: \(core.intersection(ext).sorted().joined(separator: ", "))"

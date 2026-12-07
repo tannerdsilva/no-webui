@@ -296,12 +296,13 @@ public struct Route: Sendable {
 	///     never from `Content-Length`.
 	///   - handler: consumes the head and the body, and answers the request.
 	public static func upload(
+		method: HTTPMethod = .post,
 		_ pattern: PathPattern,
 		limit: Int,
 		handler: @escaping @Sendable (UploadHead, consuming UploadBody) async throws -> HTTPResponse
 	) -> Route {
 		Route(
-			method: .post,
+			method: method,
 			pattern: pattern,
 			action: .upload(UploadRoute(limit: limit, handler: handler))
 		)

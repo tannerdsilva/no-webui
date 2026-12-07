@@ -112,6 +112,20 @@ public struct HTMLDocument: Sendable, BufferRendering {
     /// is what drops the render nonce — and with it the pre-paint theme prelude, which the
     /// browser then refuses as an unauthorised inline script.
     public let contentSecurityPolicyExtras: String?
+    /// Capabilities this page declares, each contributing its own directives to the
+    /// policy (``ClientBoot/CSPCapability``).
+    ///
+    /// This is the typed door for the common policy extensions: local media needs
+    /// `media-src 'self' blob: data:`, a blob worker needs `worker-src 'self' blob:`, and a
+    /// page that embeds user content in a frame needs `frame-src <origin>`. Naming the
+    /// capability instead of the directive keeps the default policy intact — nothing here
+    /// can drop `default-src 'self'` or widen a directive to `*`.
+    ///
+    /// A declared origin is parsed and re-serialized
+    /// (``ClientBoot/CSPCapability/normalizedOrigin(_:)``); an unparsable one is dropped
+    /// and the page keeps the default. Host-authored ``contentSecurityPolicyExtras`` merge
+    /// *over* these, so a host can still narrow or extend what a capability implies.
+    public let contentSecurityPolicyCapabilities: Set<ClientBoot.CSPCapability>
     /// the tab icon: a data-uri (2×-supersampled 32 px png of the accent
     /// rounded tile with the window glyph) so every host gets a branded tab
     /// without a `/favicon.ico` route — no http request, no 404, and the
@@ -212,6 +226,21 @@ public struct HTMLDocument: Sendable, BufferRendering {
         return " dir=\"\(value)\""
     }
 
+    /// the boot this document emits: an explicit `clientMode` wins regardless of
+    /// `includeRuntime` (its contract meta + scripts are pinned by the client-surface
+    /// tests), a runtime config with anything in it boots the engine with that config, and
+    /// `includeRuntime: false` ships no client at all — no `webui-config` meta, no engine
+    /// script tag, no wasm-permissive csp.
+    ///
+    /// one function so `render` and ``resolvedContentSecurityPolicy()`` cannot disagree
+    /// about which policy a document has.
+    private func resolvedBoot() -> ClientBoot? {
+        if let clientMode { return clientMode }
+        guard includeRuntime else { return nil }
+        if let cfg = runtimeConfig, !cfg.isEmpty { return ClientBoot(config: cfg) }
+        return Self.defaultBoot
+    }
+
     /// whether this document declares a wasm capability island: an explicit
     /// `capabilities` grant in the boot config, or any `data-webui-island`
     /// region in the body (declaring a region is the whole grant — see
@@ -219,15 +248,25 @@ public struct HTMLDocument: Sendable, BufferRendering {
     /// rides only such a page, so a page that mounts no island cannot compile
     /// wasm even if its own script tried.
     private func declaresWasm(_ boot: ClientBoot?) -> Bool {
+        if contentSecurityPolicyCapabilities.contains(.wasm) { return true }
         if let capabilities = boot?.config?.capabilities, !capabilities.isEmpty { return true }
         if let capabilities = runtimeConfig?.capabilities, !capabilities.isEmpty { return true }
         return body.html.contains("data-webui-island=\"")
     }
 
+    /// the host's raw extras with this page's capability directives underneath them.
+    /// capabilities first, host extras over — both through the same per-name merge, so
+    /// neither can produce a duplicate directive and neither is concatenated as text.
+    private var effectiveExtras: String? {
+        let fromCapabilities = ClientBoot.CSPCapability.extras(for: contentSecurityPolicyCapabilities)
+        guard let fromCapabilities else { return contentSecurityPolicyExtras }
+        return ClientBoot.merging(policy: fromCapabilities, extras: contentSecurityPolicyExtras)
+    }
+
     private func effectiveCSP(nonce: String?, clientMode: ClientBoot?) -> String? {
         if let csp = contentSecurityPolicy {
             guard !csp.isEmpty else { return nil }
-            return ClientBoot.merging(policy: csp, extras: contentSecurityPolicyExtras)
+            return ClientBoot.merging(policy: csp, extras: effectiveExtras)
         }
         guard clientMode != nil else {
             // a document with no client runtime needs no wasm-unsafe-eval and
@@ -236,7 +275,7 @@ public struct HTMLDocument: Sendable, BufferRendering {
             // page-scoped sheet.
             return ClientBoot.merging(
                 policy: "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:;",
-                extras: contentSecurityPolicyExtras
+                extras: effectiveExtras
             )
         }
         let wasm = declaresWasm(clientMode)
@@ -248,14 +287,26 @@ public struct HTMLDocument: Sendable, BufferRendering {
             // `inlineScriptsAllowed` check below suppresses the prelude.
             return ClientBoot.merging(
                 policy: wasm ? ClientBoot.defaultCSP : ClientBoot.defaultCSPNoWasm,
-                extras: contentSecurityPolicyExtras
+                extras: effectiveExtras
             )
         }
         // the client runtime needs wasm-unsafe-eval only when it may mount a
         // capability island, plus the render's nonce: the pre-paint prelude is
         // an inline script, and a policy that names no nonce source blocks it.
-        return ClientBoot.csp(nonce: nonce, wasm: wasm, extras: contentSecurityPolicyExtras)
+        return ClientBoot.csp(nonce: nonce, wasm: wasm, extras: effectiveExtras)
     }
+
+    /// The policy this document will render into its `http-equiv` meta, for a host that
+    /// wants to send the same policy as a header (a header covers the directives a meta
+    /// cannot carry, e.g. `frame-ancestors`).
+    ///
+    /// Computed from the same inputs `render` uses — the same boot resolution, the same
+    /// capability assembly, the same nonce — so the header and the meta cannot disagree.
+    /// `nil` when this document carries no policy at all.
+    public func resolvedContentSecurityPolicy() -> String? {
+        effectiveCSP(nonce: nonce, clientMode: resolvedBoot())
+    }
+
     public init(
         title: String = "WebUI",
         body: UnsafeMarkup,
@@ -277,6 +328,7 @@ public struct HTMLDocument: Sendable, BufferRendering {
         runtimeConfig: RuntimeConfig? = nil,
         contentSecurityPolicy: String? = nil,
         contentSecurityPolicyExtras: String? = nil,
+        contentSecurityPolicyCapabilities: Set<ClientBoot.CSPCapability> = [],
         icon: String = Self.defaultIcon,
         preMinifiedStyles: Bool = false,
         stylesheetURL: String? = nil,
@@ -304,6 +356,7 @@ public struct HTMLDocument: Sendable, BufferRendering {
         self.runtimeConfig = runtimeConfig
         self.contentSecurityPolicy = contentSecurityPolicy
         self.contentSecurityPolicyExtras = contentSecurityPolicyExtras
+        self.contentSecurityPolicyCapabilities = contentSecurityPolicyCapabilities
         self.icon = icon
         self.preMinifiedStyles = preMinifiedStyles
         self.themeStylesheetURL = themeStylesheetURL
@@ -359,25 +412,7 @@ public struct HTMLDocument: Sendable, BufferRendering {
         + "catch(e){}})();"
 
     public func render(into buffer: inout HTMLBuffer) {
-        let boot: ClientBoot?
-        if let clientMode {
-            // an explicit client-mode wins regardless of includeRuntime (its
-            // contract meta + scripts are pinned by the client-surface tests).
-            boot = clientMode
-        } else if includeRuntime {
-            let base = Self.defaultBoot
-            if let cfg = runtimeConfig, !cfg.isEmpty {
-                boot = ClientBoot(config: cfg)
-            } else {
-                boot = base
-            }
-        } else {
-            // includeRuntime: false = no client at all — no webui-config meta,
-            // no engine/chamber script tag, no wasm permissive csp. this is
-            // the parameter's documented meaning; it is what a static or
-            // third-party-driven document asks for.
-            boot = nil
-        }
+        let boot = resolvedBoot()
         let styleTag: String
         let scriptTag: String
         let cspValue = effectiveCSP(nonce: nonce, clientMode: boot)

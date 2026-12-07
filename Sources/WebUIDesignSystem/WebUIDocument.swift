@@ -31,6 +31,9 @@ public struct WebUIDocument: View {
 	/// Directives merged per name into the effective policy (the framework's nonce-aware
 	/// default, or ``contentSecurityPolicy`` when set) — see `HTMLDocument`.
 	public let contentSecurityPolicyExtras: String?
+	/// Capabilities this page declares, each contributing its own policy directives —
+	/// see ``HTMLDocument/contentSecurityPolicyCapabilities``.
+	public let contentSecurityPolicyCapabilities: Set<ClientBoot.CSPCapability>
 	public let theme: WebUITheme
 	public let clientMode: ClientBoot?
 	public let rawStyles: [String]
@@ -73,6 +76,7 @@ public struct WebUIDocument: View {
 		runtimeConfig: RuntimeConfig? = nil,
 		contentSecurityPolicy: String? = nil,
 		contentSecurityPolicyExtras: String? = nil,
+		contentSecurityPolicyCapabilities: Set<ClientBoot.CSPCapability> = [],
 		theme: WebUITheme = .standard,
 		rawStyles: [String] = [],
 		styleSheets: [StyleSheet] = [],
@@ -97,6 +101,7 @@ public struct WebUIDocument: View {
 		self.runtimeConfig = runtimeConfig
 		self.contentSecurityPolicy = contentSecurityPolicy
 		self.contentSecurityPolicyExtras = contentSecurityPolicyExtras
+		self.contentSecurityPolicyCapabilities = contentSecurityPolicyCapabilities
 		self.theme = theme
 		self.rawStyles = rawStyles
 		self.styleSheets = styleSheets
@@ -178,6 +183,7 @@ public struct WebUIDocument: View {
 			runtimeConfig: effectiveRuntimeConfig,
 			contentSecurityPolicy: contentSecurityPolicy,
 			contentSecurityPolicyExtras: contentSecurityPolicyExtras,
+			contentSecurityPolicyCapabilities: contentSecurityPolicyCapabilities,
 			preMinifiedStyles: true,
 			stylesheetURL: stylesheetURL,
 			themeStylesheetURL: themeStylesheetURL,

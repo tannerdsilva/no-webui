@@ -35,6 +35,26 @@ private enum CachedAssets {
 	static let editorGzip = WebUIAssets.editorGzip.map { ByteBuffer(bytes: $0) }
 	static let syncOPFSGzip = WebUIAssets.syncOPFSGzip.map { ByteBuffer(bytes: $0) }
 	static let workerGzip = WebUIAssets.workerGzip.map { ByteBuffer(bytes: $0) }
+
+	/// one strong validator per representation, computed once: hashing the 320 kb sheet on
+	/// every request would cost more than serving it. the gzip variant gets its own tag
+	/// because a range over it addresses gzip octets.
+	static let cssTag = entityTag(css)
+	static let cssGzipTag = cssGzip.map(entityTag)
+	static let engineTag = entityTag(engine)
+	static let engineGzipTag = engineGzip.map(entityTag)
+	static let engineExtTag = entityTag(engineExt)
+	static let engineExtGzipTag = engineExtGzip.map(entityTag)
+	static let gfxTag = entityTag(gfx)
+	static let gfxGzipTag = gfxGzip.map(entityTag)
+	static let syncTag = entityTag(sync)
+	static let syncGzipTag = syncGzip.map(entityTag)
+	static let editorTag = entityTag(editor)
+	static let editorGzipTag = editorGzip.map(entityTag)
+	static let syncOPFSTag = entityTag(syncOPFS)
+	static let syncOPFSGzipTag = syncOPFSGzip.map(entityTag)
+	static let workerTag = entityTag(worker)
+	static let workerGzipTag = workerGzip.map(entityTag)
 }
 
 // MARK: - host assets
@@ -1340,6 +1360,9 @@ final class Runner: Sendable {
 	private let themeSheet: ByteBuffer?
 	/// the catalog's pre-compressed variant, when the host shipped one.
 	private let themeSheetGzip: ByteBuffer?
+	/// validators for the host's theme catalog — see `CachedAssets.cssTag`.
+	private let themeSheetTag: String?
+	private let themeSheetGzipTag: String?
 	private let themeSheetPath: String?
 
 	// MARK: region diff state (design E)
@@ -1609,6 +1632,10 @@ final class Runner: Sendable {
 		let gzip: ByteBuffer?
 		let contentType: String
 		let cacheControl: String
+		/// one strong validator per representation, computed when the config is
+		/// encoded rather than per request (see `entityTag`).
+		let etag: String
+		let etagGzip: String?
 	}
 
 	init(
@@ -1643,21 +1670,31 @@ final class Runner: Sendable {
 			let cacheControl = asset.cacheSeconds.map {
 				"public, max-age=\($0)" + (asset.immutable ? ", immutable" : "")
 			} ?? "no-store"
+			let body = ByteBuffer(bytes: bytes)
+			let gzip = asset.gzip.map { ByteBuffer(bytes: $0) }
 			encoded[asset.path] = HostAsset(
-				body: ByteBuffer(bytes: bytes),
-				gzip: asset.gzip.map { ByteBuffer(bytes: $0) },
+				body: body,
+				gzip: gzip,
 				contentType: asset.contentType,
-				cacheControl: cacheControl
+				cacheControl: cacheControl,
+				etag: entityTag(body),
+				etagGzip: gzip.map(entityTag)
 			)
 		}
 		self.assets = encoded
 		if let sheet = config.themeSheet, !sheet.isEmpty {
-			self.themeSheet = ByteBuffer(bytes: Array(sheet.css.utf8))
-			self.themeSheetGzip = sheet.gzip.map { ByteBuffer(bytes: $0) }
+			let body = ByteBuffer(bytes: Array(sheet.css.utf8))
+			let gzip = sheet.gzip.map { ByteBuffer(bytes: $0) }
+			self.themeSheet = body
+			self.themeSheetGzip = gzip
+			self.themeSheetTag = entityTag(body)
+			self.themeSheetGzipTag = gzip.map(entityTag)
 			self.themeSheetPath = sheet.url
 		} else {
 			self.themeSheet = nil
 			self.themeSheetGzip = nil
+			self.themeSheetTag = nil
+			self.themeSheetGzipTag = nil
 			self.themeSheetPath = nil
 		}
 	}
@@ -2314,6 +2351,11 @@ final class Runner: Sendable {
 				let uri = head.uri
 				// read once; every asset response below negotiates against it
 				let acceptEncoding = head.headers.first(name: "Accept-Encoding")
+				// the conditional request inputs (`Range`, `If-Range`, `If-None-Match`),
+				// read once per request and handed to every asset branch below. a page
+				// response never sees it: the byte responder only advertises ranges when
+				// it is given one of these.
+				let conditions = AssetConditions(headers: head.headers)
 				// strip the query once: routing and the host-asset table both
 				// key on the bare path, so a cache-busting `?v=41` still
 				// resolves, and the bare page path accepts `?s=<id>`.
@@ -2431,7 +2473,10 @@ final class Runner: Sendable {
 						gzip: CachedAssets.cssGzip,
 						acceptEncoding: acceptEncoding,
 						contentType: "text/css; charset=utf-8",
-						cacheControl: "public, max-age=\(config.assetCacheSeconds)"
+						cacheControl: "public, max-age=\(config.assetCacheSeconds)",
+						etag: CachedAssets.cssTag,
+						etagGzip: CachedAssets.cssGzipTag,
+						conditions: conditions,
 					)
 				} else if path.hasPrefix("/__assets/css.") {
 					// content-addressed sheet: a rebuilt sheet is a new url, so
@@ -2443,7 +2488,10 @@ final class Runner: Sendable {
 						gzip: CachedAssets.cssGzip,
 						acceptEncoding: acceptEncoding,
 						contentType: "text/css; charset=utf-8",
-						cacheControl: "public, max-age=31536000, immutable"
+						cacheControl: "public, max-age=31536000, immutable",
+						etag: CachedAssets.cssTag,
+						etagGzip: CachedAssets.cssGzipTag,
+						conditions: conditions,
 					)
 				} else if let sheet = themeSheet, path == themeSheetPath {
 					// the host's theme catalog. content-addressed, so immutable: a rebuilt
@@ -2455,7 +2503,10 @@ final class Runner: Sendable {
 						gzip: themeSheetGzip,
 						acceptEncoding: acceptEncoding,
 						contentType: "text/css; charset=utf-8",
-						cacheControl: "public, max-age=31536000, immutable"
+						cacheControl: "public, max-age=31536000, immutable",
+						etag: themeSheetTag,
+						etagGzip: themeSheetGzipTag,
+						conditions: conditions,
 					)
 				} else if path == "/ui/webui-engine.js" {
 					try await respond(
@@ -2464,7 +2515,10 @@ final class Runner: Sendable {
 						gzip: CachedAssets.engineGzip,
 						acceptEncoding: acceptEncoding,
 						contentType: "text/javascript; charset=utf-8",
-						cacheControl: "public, max-age=\(config.assetCacheSeconds)"
+						cacheControl: "public, max-age=\(config.assetCacheSeconds)",
+						etag: CachedAssets.engineTag,
+						etagGzip: CachedAssets.engineGzipTag,
+						conditions: conditions,
 					)
 				} else if path == "/ui/webui-engine-ext.js" {
 					// the engine's second asset: same cache policy as the engine, because the
@@ -2476,7 +2530,10 @@ final class Runner: Sendable {
 						gzip: CachedAssets.engineExtGzip,
 						acceptEncoding: acceptEncoding,
 						contentType: "text/javascript; charset=utf-8",
-						cacheControl: "public, max-age=\(config.assetCacheSeconds)"
+						cacheControl: "public, max-age=\(config.assetCacheSeconds)",
+						etag: CachedAssets.engineExtTag,
+						etagGzip: CachedAssets.engineExtGzipTag,
+						conditions: conditions,
 					)
 				} else if path == "/ui/webui-abi-gfx.js" {
 					// the canvas interpreter: lazy-loaded by the engine for a page with a
@@ -2489,7 +2546,10 @@ final class Runner: Sendable {
 						gzip: CachedAssets.gfxGzip,
 						acceptEncoding: acceptEncoding,
 						contentType: "text/javascript; charset=utf-8",
-						cacheControl: "public, max-age=\(config.assetCacheSeconds)"
+						cacheControl: "public, max-age=\(config.assetCacheSeconds)",
+						etag: CachedAssets.gfxTag,
+						etagGzip: CachedAssets.gfxGzipTag,
+						conditions: conditions,
 					)
 				} else if path == "/ui/webui-abi-sync.js" {
 					// the collaboration shim (D12): lazy-loaded by the engine for a
@@ -2500,7 +2560,10 @@ final class Runner: Sendable {
 						gzip: CachedAssets.syncGzip,
 						acceptEncoding: acceptEncoding,
 						contentType: "text/javascript; charset=utf-8",
-						cacheControl: "public, max-age=\(config.assetCacheSeconds)"
+						cacheControl: "public, max-age=\(config.assetCacheSeconds)",
+						etag: CachedAssets.syncTag,
+						etagGzip: CachedAssets.syncGzipTag,
+						conditions: conditions,
 					)
 				} else if path == "/ui/webui-abi-editor.js" {
 					// the editor shim (D16): lazy-loaded by the engine for a page
@@ -2512,7 +2575,10 @@ final class Runner: Sendable {
 						gzip: CachedAssets.editorGzip,
 						acceptEncoding: acceptEncoding,
 						contentType: "text/javascript; charset=utf-8",
-						cacheControl: "public, max-age=\(config.assetCacheSeconds)"
+						cacheControl: "public, max-age=\(config.assetCacheSeconds)",
+						etag: CachedAssets.editorTag,
+						etagGzip: CachedAssets.editorGzipTag,
+						conditions: conditions,
 					)
 				} else if path == "/ui/webui-abi-sync-opfs.js" {
 					// the OPFS blob writer (D12): a worker, because a sync access
@@ -2523,7 +2589,10 @@ final class Runner: Sendable {
 						gzip: CachedAssets.syncOPFSGzip,
 						acceptEncoding: acceptEncoding,
 						contentType: "text/javascript; charset=utf-8",
-						cacheControl: "public, max-age=\(config.assetCacheSeconds)"
+						cacheControl: "public, max-age=\(config.assetCacheSeconds)",
+						etag: CachedAssets.syncOPFSTag,
+						etagGzip: CachedAssets.syncOPFSGzipTag,
+						conditions: conditions,
 					)
 				} else if path == "/ui/webui-worker.js" {
 					// the compute worker (D14): the one lazy worker a `.worker`
@@ -2535,7 +2604,10 @@ final class Runner: Sendable {
 						gzip: CachedAssets.workerGzip,
 						acceptEncoding: acceptEncoding,
 						contentType: "text/javascript; charset=utf-8",
-						cacheControl: "public, max-age=\(config.assetCacheSeconds)"
+						cacheControl: "public, max-age=\(config.assetCacheSeconds)",
+						etag: CachedAssets.workerTag,
+						etagGzip: CachedAssets.workerGzipTag,
+						conditions: conditions,
 					)
 				} else if path == "/ui/webui-shell.js" {
 					// the service worker (D12 v2): the precache manifest is minted
@@ -2561,7 +2633,10 @@ final class Runner: Sendable {
 						gzip: asset.gzip,
 						acceptEncoding: acceptEncoding,
 						contentType: asset.contentType,
-						cacheControl: asset.cacheControl
+						cacheControl: asset.cacheControl,
+						etag: asset.etag,
+						etagGzip: asset.etagGzip,
+						conditions: conditions
 					)
 				} else {
 					// everything the asset chain does not answer is the router's:
@@ -2939,6 +3014,12 @@ private func respondStream(
 	/// http/1.1 keep-alive is the default here (no `Connection: close`): the
 	/// read-idle handler still reaps an abandoned connection after
 	/// `readIdleSeconds`, and the admission gate still bounds the total.
+	///
+	/// `conditions` is the asset door: pass a value and the response carries
+	/// `Accept-Ranges`, a variant-specific `ETag`, and honours `If-None-Match`
+	/// (304), `If-Range` and `Range` (206/416). leave it nil and the response is
+	/// byte-identical to the pre-D18 one — a page body is not a cacheable
+	/// entity and must not advertise byte ranges it cannot serve.
 	private func respond(
 		channel: Channel,
 		bytes: ByteBuffer,
@@ -2947,6 +3028,9 @@ private func respondStream(
 		contentType: String,
 		status: HTTPResponseStatus = .ok,
 		cacheControl: String = "no-store",
+		etag: String? = nil,
+		etagGzip: String? = nil,
+		conditions: AssetConditions? = nil,
 		extraHeaders: [(name: String, value: String)] = []
 	) async throws {
 		// negotiate once. a client that accepts gzip gets the pre-compressed body, and
@@ -2954,9 +3038,13 @@ private func respondStream(
 		// shared cache would hand the compressed body to the next client that did not ask.
 		let useGzip = gzip != nil && (acceptEncoding?.contains("gzip") ?? false)
 		let body = useGzip ? gzip! : bytes
+		// the validator identifies the representation, not the resource: a range over
+		// the gzip variant addresses gzip octets, so the two variants must never share
+		// a tag. a caller that supplied only one tag gets no validator on the other
+		// variant rather than a wrong one.
+		let variantTag: String? = useGzip ? (etagGzip ?? nil) : etag
 		var head = HTTPResponseHead(version: .http1_1, status: status)
 		head.headers.replaceOrAdd(name: "Content-Type", value: contentType)
-		head.headers.replaceOrAdd(name: "Content-Length", value: "\(body.readableBytes)")
 		if gzip != nil { head.headers.replaceOrAdd(name: "Vary", value: "Accept-Encoding") }
 		if useGzip { head.headers.replaceOrAdd(name: "Content-Encoding", value: "gzip") }
 		// security headers — parity with the reference servers.
@@ -2966,10 +3054,55 @@ private func respondStream(
 		head.headers.replaceOrAdd(name: "Cache-Control", value: cacheControl)
 		// opt-in cross-origin isolation: the trio is what the browser requires
 		// for `crossOriginIsolated === true`. absent by default so a page that
-		// never asked ships exactly the bytes it did before this seam.
+		// never asked ships exactly the bytes it did before this seam existed.
 		for header in isolationHeaders() {
 			head.headers.replaceOrAdd(name: header.name, value: header.value)
 		}
+
+		var outbound = body
+		if let conditions {
+			head.headers.replaceOrAdd(name: "Accept-Ranges", value: "bytes")
+			if let variantTag { head.headers.replaceOrAdd(name: "ETag", value: variantTag) }
+			if conditions.matchesTag(variantTag) {
+				// 304: no body, and the validators a cache needs to refresh its entry.
+				head.status = .notModified
+				head.headers.remove(name: "Content-Length")
+				head.headers.remove(name: "Content-Encoding")
+				for header in extraHeaders {
+					head.headers.replaceOrAdd(name: header.name, value: header.value)
+				}
+				_ = channel.write(HTTPPart<HTTPResponseHead, ByteBuffer>.head(head))
+				try await channel.writeAndFlush(HTTPPart<HTTPResponseHead, ByteBuffer>.end(nil)).get()
+				return
+			}
+			// an `If-Range` that does not name the chosen variant means the client's
+			// copy is stale: send the whole representation, never a slice of a
+			// different entity.
+			let mayRange = conditions.rangeIsFresh(tag: variantTag)
+			// resolve once: the same `total` decides satisfiable and unsatisfiable,
+			// and resolving twice would be one parser run per response twice over.
+			if mayRange {
+				switch HTTPByteRange.resolve(conditions.range, total: body.readableBytes) {
+				case .satisfiable(let range):
+					head.status = .partialContent
+					head.headers.replaceOrAdd(
+						name: "Content-Range",
+						value: "bytes \(range.start)-\(range.end)/\(range.total)"
+					)
+					// `getSlice(at:)` is an absolute storage index, so the reader's
+					// own offset has to be added — every buffer here starts at 0,
+					// but a slice of a slice would not.
+					outbound = body.getSlice(at: body.readerIndex + range.start, length: range.length) ?? ByteBuffer()
+				case .unsatisfiable:
+					head.status = .rangeNotSatisfiable
+					head.headers.replaceOrAdd(name: "Content-Range", value: "bytes */\(body.readableBytes)")
+					outbound = ByteBuffer()
+				case .ignored:
+					break
+				}
+			}
+		}
+		head.headers.replaceOrAdd(name: "Content-Length", value: "\(outbound.readableBytes)")
 		// per-response extras, applied last so a caller cannot have one silently
 		// overwritten by the block above.
 		for header in extraHeaders {
@@ -2980,7 +3113,7 @@ private func respondStream(
 		// buffer would otherwise lose its tail when the connection closes
 		// right after writing (probe-verified truncation).
 		_ = channel.write(HTTPPart<HTTPResponseHead, ByteBuffer>.head(head))
-		_ = channel.write(HTTPPart<HTTPResponseHead, ByteBuffer>.body(body))
+		_ = channel.write(HTTPPart<HTTPResponseHead, ByteBuffer>.body(outbound))
 		try await channel.writeAndFlush(HTTPPart<HTTPResponseHead, ByteBuffer>.end(nil)).get()
 	}
 
