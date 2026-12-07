@@ -62,6 +62,15 @@ let package = Package(
             name: "WebUIWire",
             targets: ["WebUIWire"]
         ),
+        // the 2d canvas leaf (D7): the batched display-list encoders, the
+        // camera, the spatial index's consumer side and the two pi-5 resource
+        // ceilings (32 MiB decoded bitmaps, 16 dirty tiles). depends on the
+        // wire leaf only and stays foundation-free: it builds for the embedded
+        // wasm sdk.
+        .library(
+            name: "WebUICanvas",
+            targets: ["WebUICanvas"]
+        ),
         .library(
             name: "WebUIClientRuntime",
             targets: ["WebUIClientRuntime"]
@@ -149,6 +158,17 @@ let package = Package(
                 // only by the `WEBUI_CLIENT_ABI` code path, so an ordinary
                 // island's link does not pull its members in.
                 .linkedLibrary("swift_ConcurrencyDefaultExecutor", .when(platforms: [.wasi])),
+            ]
+        ),
+        // the 2d canvas leaf (D7). geometry and the spatial index live in the
+        // wire leaf (an island that draws links the wire only); this target is
+        // the sink side — the display-list/webgl2/recording contexts, the
+        // camera, and the two resource ceilings. no foundation, no logging,
+        // no nio: it must compile for the embedded wasm sdk.
+        .target(
+            name: "WebUICanvas",
+            dependencies: [
+                "WebUIWire",
             ]
         ),
         .target(
@@ -580,8 +600,9 @@ let package = Package(
         ),
 
         // ── Tests ────────────────────────────────────────────────
-        // five aligned suites: the framework core, the server surface, auth,
-        // the build toolchain, and the design-system macros.
+        // six aligned suites: the framework core, the server surface, auth,
+        // the build toolchain, the design-system macros, and the canvas /
+        // workspace leaf.
         .testTarget(
             name: "WebUIServerTests",
             dependencies: [
@@ -669,6 +690,16 @@ let package = Package(
                 .product(name: "SwiftSyntaxMacrosGenericTestSupport", package: "swift-syntax"),
                 .product(name: "SwiftParser", package: "swift-syntax"),
                 .product(name: "SwiftDiagnostics", package: "swift-syntax"),
+            ]
+        ),
+        // the canvas leaf's suite (D7): geometry layout, the quadtree marquee
+        // on 10k nodes, the display-list byte layout, the camera's focal zoom,
+        // and the two resource ceilings' exact byte accounting.
+        .testTarget(
+            name: "WebUIWorkspaceTests",
+            dependencies: [
+                "WebUICanvas",
+                "WebUIWire",
             ]
         ),
     ]

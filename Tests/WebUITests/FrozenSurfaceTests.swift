@@ -37,6 +37,12 @@ enum FrozenSurface {
 		// payload bridge included — so their surfaces are pinned as one module.
 		// an island author names exactly this module.
 		"WebUIWire",
+		// the 2d canvas leaf (D7): a shipping `.library` product, so its public
+		// surface is pinned like every other product's. the geometry and
+		// spatial-index types a consumer names live on the wire leaf above, so
+		// this section is the sink side — the contexts, the camera, and the two
+		// resource ceilings.
+		"WebUICanvas",
 		// the island capability target behind `#island-chart`. NOT a `.library`
 		// product — the manifest declares it as a target only. its
 		// `@IslandPayload` type is the reference payload an island author copies,
