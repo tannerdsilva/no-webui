@@ -6118,8 +6118,11 @@ code, .inline-code {
   overflow: hidden;
 }
 .sigpad__canvas {
-  position: relative;
+  display: block;
+  width: 100%;
   height: 8rem;
+  touch-action: none;
+  cursor: crosshair;
   background:
     linear-gradient(to bottom, transparent calc(100% - 1.25rem), var(--color-border) calc(100% - 1.25rem), var(--color-border) calc(100% - 1.2rem), transparent calc(100% - 1.2rem));
 }

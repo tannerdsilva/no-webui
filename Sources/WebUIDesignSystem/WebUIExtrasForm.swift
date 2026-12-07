@@ -398,9 +398,18 @@ public struct WebUISignature: View {
     public init(_ label: String = WebUIStrings.english.signHere) { self.label = label }
 
     public func render(into buffer: inout HTMLBuffer) {
+        // the pad is a real stroke surface (d8): a canvas the graphics shim binds
+        // to pointer capture, coalesced samples and stylus pressure. the canvas
+        // ships transparent, so the ruled baseline stays the sheet's background;
+        // `data-webui-gfx` is what makes the engine lazy-load `webui-abi-gfx.js`
+        // for this page, and the two tool buttons are the shim's actions.
         var html = "<div class=\"sigpad\">"
-        html += "<div class=\"sigpad__canvas\"" + Aria.attributes([.label(label)], role: .img) + "></div>"
-        html += "<div class=\"sigpad__tools\"><button class=\"button button--ghost button--sm\">\(RenderContext.currentStrings.clear)</button></div>"
+        html += "<canvas class=\"sigpad__canvas\" data-webui-gfx=\"signature\" width=\"520\" height=\"128\""
+        html += Aria.attributes([.label(label)], role: .img) + "></canvas>"
+        html += "<div class=\"sigpad__tools\">"
+        html += "<button class=\"button button--ghost button--sm\" type=\"button\" data-gfx-action=\"signature-clear\">\(RenderContext.currentStrings.clear)</button>"
+        html += "<button class=\"button button--ghost button--sm\" type=\"button\" data-gfx-action=\"signature-export\">Export PNG</button>"
+        html += "</div>"
         html += "</div>"
         buffer.append(html)
     }

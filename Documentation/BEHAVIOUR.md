@@ -61,6 +61,7 @@ stays functional — it never sees a second protocol or a second name.
 | `data-webui-island-resize` | `"true"` marks a resizable island | `IslandView<I>` for a conformer whose `resizes` is `true` |
 | `data-webui-island-state` | the mount state the engine writes back (`mounted`, `unmapped`, …) | engine (written) |
 | `data-webui-island-memory` | the bytes the host committed to an island's linear memory after instantiate and after each frame — observability only, never read back | engine (written) |
+| `data-webui-gfx` | a canvas surface the graphics shim binds (`signature`, or an island canvas); its presence is what lazy-loads `webui-abi-gfx.js` for a page | `WebUISignature`; `CanvaWorkspace` |
 | `data-webui-pump-drained` | how many continuations `webui_pump()` has drained for a capability kernel — observability only | engine (written) |
 | `data-webui-args` | the island's mount payload: `{"input": …}` for a string island, the base64 `{"frame": …}` for a typed one | `IslandView<I>` |
 | `data-island-input` | binds an input to an island region for local re-render | island input binding |

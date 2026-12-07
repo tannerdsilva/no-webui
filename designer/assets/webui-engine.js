@@ -2229,6 +2229,11 @@ window.WebUIEngine = (function () {
     return 1;
   }
 
+  function islandCanvasFlush(mod, pointer, length) {
+    if (!window.WebUIEngineGfx || typeof WebUIEngineGfx.flush !== 'function') { return 0; }
+    try { return WebUIEngineGfx.flush(mod, pointer, length); } catch (error) { return 0; }
+  }
+
   function islandHostImports(mod) {
     return {
       webui_core: {
@@ -2258,7 +2263,9 @@ window.WebUIEngine = (function () {
         set_focus: function (pointer, length) { return islandSetFocus(mod, pointer, length); },
         set_cursor: function (pointer, length, start, end) { return islandSetCursor(mod, pointer, length, start, end); }
       },
-      webui_gfx: {},
+      webui_gfx: {
+        canvas_flush: function (pointer, length) { return islandCanvasFlush(mod, pointer, length); }
+      },
       webui_io: {}
     };
   }
@@ -2525,6 +2532,7 @@ window.WebUIEngine = (function () {
       }
     }
     if (islandOverCeiling(mod)) { islandBudgetExceeded(mod); return applied; }
+    mod.idleTicks = (applied || produced > 0) ? 0 : (mod.idleTicks || 0) + 1;
     return applied;
   }
 
@@ -2536,8 +2544,9 @@ window.WebUIEngine = (function () {
       if (mod.dead) { mod.rafActive = false; return; }
       if (!kernelLiveRegions(mod)) { mod.rafActive = false; return; }
       if (mod.poisoned || mod.recovering) { mod.rafId = islandFrameCallback(step); return; }
-      kernelTick(mod);
+      var applied = kernelTick(mod);
       if (mod.dead) { mod.rafActive = false; return; }
+      if (!applied && (mod.idleTicks || 0) >= 2) { mod.rafActive = false; return; }
       mod.rafId = islandFrameCallback(step);
     };
     mod.rafId = islandFrameCallback(step);
@@ -2565,6 +2574,7 @@ window.WebUIEngine = (function () {
     var delivered = islandInvoke(mod, 'webui_event', [pointer, payload.length]);
     islandInvoke(mod, 'webui_free', [pointer, payload.length]);
     if (delivered.trapped) { recoverThen(mod, function () { }); return false; }
+    if (!mod.rafActive) { kernelStart(mod); }
     return !delivered.failed && !delivered.missing;
   }
 
@@ -2572,8 +2582,11 @@ window.WebUIEngine = (function () {
     var mod = islandModules[name];
     if (!mod || !mod.exports) { islandState(el, 'unmapped'); return false; }
     if (mod.dead) { islandState(el, 'unmapped'); return false; }
-    if (mod.kernel) { return kernelAttach(el, mod); }
-    return islandRender(el, name, mod, 1);
+    var mounted = mod.kernel ? kernelAttach(el, mod) : islandRender(el, name, mod, 1);
+    if (mounted && window.WebUIEngineGfx && typeof WebUIEngineGfx.attachAll === 'function') {
+      WebUIEngineGfx.attachAll();
+    }
+    return mounted;
   }
 
   function dispatchIslandAction(el, action, value) {
@@ -3339,6 +3352,7 @@ window.WebUIEngine = (function () {
   }
 
   var extState = 0;
+  var gfxState = 0;
   var bootSettled = false;
   var readyFired = false;
   var extStop = null;
@@ -3380,6 +3394,26 @@ window.WebUIEngine = (function () {
     script.src = '/ui/webui-engine-ext.js';
     script.onload = install;
     script.onerror = function () { failed('fetch failed'); };
+    (document.head || document.documentElement).appendChild(script);
+  }
+
+  function loadGfx(log) {
+    if (gfxState) { return; }
+    if (!document.querySelector('canvas[data-webui-gfx]')) { gfxState = 2; return; }
+    gfxState = 1;
+    var script = document.createElement('script');
+    script.async = true;
+    script.src = '/ui/webui-abi-gfx.js';
+    script.onload = function () {
+      gfxState = 2;
+      if (window.WebUIEngineGfx && typeof WebUIEngineGfx.attachAll === 'function') {
+        WebUIEngineGfx.attachAll();
+      }
+    };
+    script.onerror = function () {
+      gfxState = 2;
+      log.warn('graphics asset unavailable; canvas surfaces stay blank');
+    };
     (document.head || document.documentElement).appendChild(script);
   }
 
@@ -3431,6 +3465,7 @@ window.WebUIEngine = (function () {
       window.addEventListener('online', function () {
         if (instance && instance.wsClient) { instance.wsClient.connect(); }
       });
+      loadGfx(log);
       wireIslandInputs(); wireIslandActions(); mountAllIslands(); observeIslandRegions();
       bootSettled = true;
       settle(log);
@@ -3479,6 +3514,9 @@ window.WebUIEngine = (function () {
     instance.behaviors.destroy();
     instance.fragmentPatcher.reset();
     instance.stateStore.clear();
+    if (window.WebUIEngineGfx && typeof WebUIEngineGfx.detachAll === 'function') {
+      try { WebUIEngineGfx.detachAll(); } catch (e) { }
+    }
     if (extStop) { try { extStop(); } catch (e) { } extStop = null; }
     extState = 0;
     bootSettled = false;
@@ -3492,6 +3530,18 @@ window.WebUIEngine = (function () {
     init: init,
     destroy: destroy,
     perfTier: PERF_TIER,
+
+    graphics: {
+      module: function (name) { return islandModules[name] || null; },
+      recover: function (name) {
+        var mod = islandModules[name];
+        if (!mod) { return null; }
+        return recoverIsland(mod);
+      },
+      stats: function () {
+        return { traps: islandHostStats.traps, recoveries: islandHostStats.recoveries };
+      },
+    },
 
     kernelStats: function () {
       var copy = {};

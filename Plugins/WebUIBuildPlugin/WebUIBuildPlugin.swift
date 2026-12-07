@@ -57,10 +57,12 @@ struct WebUIBuildPlugin: BuildToolPlugin {
 		let engineFile = assetsDir.appendingPathComponent("webui-engine.js")
 		let shellFile = assetsDir.appendingPathComponent("webui-shell.js")
 		let extFile = assetsDir.appendingPathComponent("webui-engine-ext.js")
+		let gfxFile = assetsDir.appendingPathComponent("webui-abi-gfx.js")
 		let cssExists = FileManager.default.fileExists(atPath: cssFile.path)
 		let engineExists = FileManager.default.fileExists(atPath: engineFile.path)
 		let shellExists = FileManager.default.fileExists(atPath: shellFile.path)
 		let extExists = FileManager.default.fileExists(atPath: extFile.path)
+		let gfxExists = FileManager.default.fileExists(atPath: gfxFile.path)
 
 		guard cssExists else {
 			throw BuildError("no css file found in designer/assets/ at \(assetsDir.path) — required to embed the shipped sheet")
@@ -70,6 +72,12 @@ struct WebUIBuildPlugin: BuildToolPlugin {
 		// degrade warning forever, so it fails the build instead.
 		guard extExists else {
 			throw BuildError("designer/assets/webui-engine-ext.js not found at \(assetsDir.path) — the engine's extension asset is required")
+		}
+		// the canvas interpreter is lazy-loaded by the engine for a page with a
+		// `canvas[data-webui-gfx]`; an absent file would ship a page that logs the
+		// degrade forever, so it fails the build instead.
+		guard gfxExists else {
+			throw BuildError("designer/assets/webui-abi-gfx.js not found at \(assetsDir.path) — the canvas interpreter asset is required")
 		}
 
 		let assetTool = try context.tool(named: "WebUITool")
@@ -112,6 +120,10 @@ struct WebUIBuildPlugin: BuildToolPlugin {
 		if extExists {
 			args += ["--ext-input", extFile.path]
 			inputs.append(extFile)
+		}
+		if gfxExists {
+			args += ["--gfx-input", gfxFile.path]
+			inputs.append(gfxFile)
 		}
 		let manifestURL = context.pluginWorkDirectoryURL
 			.appendingPathComponent("AssetsManifest.json")

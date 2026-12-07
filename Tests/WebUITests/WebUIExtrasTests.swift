@@ -417,10 +417,16 @@ func uploadDestinationEscapes() {
     #expect(h.contains("data-upload-into=\"&quot; ondrop=&quot;alert(1)\""))
 }
 
-@Test("WebUISignature renders pad")
+@Test("WebUISignature renders a real stroke surface")
 func signature() {
     let v = WebUISignature("Sign here")
-    #expect(v.markup.html.contains("class=\"sigpad\""))
+    let h = v.markup.html
+    #expect(h.contains("class=\"sigpad\""))
+    // d8: the empty div became a canvas the graphics shim binds.
+    #expect(h.contains("<canvas"))
+    #expect(h.contains("data-webui-gfx=\"signature\""))
+    #expect(h.contains("data-gfx-action=\"signature-clear\""))
+    #expect(h.contains("data-gfx-action=\"signature-export\""))
 }
 
 @Test("WebUIInlineEdit renders states")

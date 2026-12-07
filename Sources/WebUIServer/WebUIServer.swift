@@ -17,6 +17,7 @@ private enum CachedAssets {
 	static let css = ByteBuffer(string: DesignSystemAssets.minifiedCss)
 	static let engine = ByteBuffer(string: WebUIAssets.engine)
 	static let engineExt = ByteBuffer(string: WebUIAssets.engineExt)
+	static let gfx = ByteBuffer(string: WebUIAssets.gfx)
 	static let shell = ByteBuffer(string: WebUIAssets.shell)
 	/// the build-time pre-compressed variants, served when the client accepts gzip.
 	/// `nil` when the build host had no `gzip`, in which case the raw bytes serve.
@@ -24,6 +25,7 @@ private enum CachedAssets {
 	static let cssGzip = WebUIAssets.cssGzip.map { ByteBuffer(bytes: $0) }
 	static let engineGzip = WebUIAssets.engineGzip.map { ByteBuffer(bytes: $0) }
 	static let engineExtGzip = WebUIAssets.engineExtGzip.map { ByteBuffer(bytes: $0) }
+	static let gfxGzip = WebUIAssets.gfxGzip.map { ByteBuffer(bytes: $0) }
 	static let shellGzip = WebUIAssets.shellGzip.map { ByteBuffer(bytes: $0) }
 }
 
@@ -1891,6 +1893,19 @@ final class Runner: Sendable {
 						channel: channel.channel,
 						bytes: CachedAssets.engineExt,
 						gzip: CachedAssets.engineExtGzip,
+						acceptEncoding: acceptEncoding,
+						contentType: "text/javascript; charset=utf-8",
+						cacheControl: "public, max-age=\(config.assetCacheSeconds)"
+					)
+				} else if path == "/ui/webui-abi-gfx.js" {
+					// the canvas interpreter: lazy-loaded by the engine for a page with a
+					// `canvas[data-webui-gfx]`. same cache policy as the engine, because
+					// the two are versioned together (the shim speaks the WDL1 stream the
+					// framework's encoder writes).
+					try await respond(
+						channel: channel.channel,
+						bytes: CachedAssets.gfx,
+						gzip: CachedAssets.gfxGzip,
 						acceptEncoding: acceptEncoding,
 						contentType: "text/javascript; charset=utf-8",
 						cacheControl: "public, max-age=\(config.assetCacheSeconds)"

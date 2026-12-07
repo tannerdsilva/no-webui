@@ -30,6 +30,8 @@ if probeArguments.contains("--styled") {
 	try await WebUIEventDeck.run(port: selectorPort("--event-deck", default: 39000))
 } else if probeArguments.contains("--desktop") {
 	try await WebUIDesktopProbe.run(port: selectorPort("--desktop", default: 39001))
+} else if probeArguments.contains("--canva") {
+	try await CanvaProbe.run(port: selectorPort("--canva", default: CanvaProbe.defaultPort))
 } else if probeArguments.contains("bench") || probeArguments.contains("--bench") {
 	runBench()
 } else {
@@ -37,6 +39,7 @@ if probeArguments.contains("--styled") {
 	print("       WebUIProbe --cascade --generate <path> | --cascade --control <path>")
 	print("       WebUIProbe --event-deck [port]")
 	print("       WebUIProbe --desktop [port]")
+	print("       WebUIProbe --canva [port]")
 	print("       WebUIProbe bench [--iterations N] [--warmup N]")
 	exit(1)
 }

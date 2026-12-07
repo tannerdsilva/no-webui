@@ -459,10 +459,14 @@ struct WebUIBudgetPlugin: CommandPlugin {
     /// the engine's ceilings move to the smallest hundred strictly above the
     /// measurement — 128,200 / 27,900 (90 raw / 8 gz of headroom).
     private static let ceilings: [Ceiling] = [
-        Ceiling(surface: "engine", label: "webui-engine.js", raw: 128_200, gz: 27_900),
+        Ceiling(surface: "engine", label: "webui-engine.js", raw: 130_100, gz: 28_300),
         Ceiling(surface: "engineExt", label: "webui-engine-ext.js", raw: 79_100, gz: 16_900),
         Ceiling(surface: "sheet", label: "design-system.css", raw: 335_000, gz: 49_500),
         Ceiling(surface: "shell", label: "webui-shell.js", raw: 1_700, gz: 650),
+        // d8's canvas interpreter: measured 31,785 raw / 7,006 gz on this tree.
+        // the smallest hundred strictly above the measurement — a lazy-loaded
+        // asset whose whole point is that a non-graphics page never fetches it.
+        Ceiling(surface: "gfx", label: "webui-abi-gfx.js", raw: 31_800, gz: 7_100),
     ]
 
     /// a capability island is a per-capability artifact; the ceiling is per file,
@@ -507,6 +511,11 @@ struct WebUIBudgetPlugin: CommandPlugin {
     /// this gate exists for (one such regression once produced a 7,168,189 B island).
     private static let islandCeilings: [String: Int] = [
         "WebUIChartIsland.wasm": 700_000,
+        // `WebUICanvaWorkspaceIsland.wasm` — measured 2026-12-06 (d8): the
+        // ten-thousand-shape workspace links the canvas leaf, the scene math and
+        // the shared renderer, and strips to 440,624 B / 184,439 B gz. the
+        // ceiling is ~2% above the measurement, the same shape as the chart pin.
+        "WebUICanvaWorkspaceIsland.wasm": 450_000,
     ]
 
     /// the ceiling that applies to one island artifact.

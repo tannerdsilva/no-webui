@@ -71,6 +71,14 @@ let package = Package(
             name: "WebUICanvas",
             targets: ["WebUICanvas"]
         ),
+        // the canvalite workspace (D8): the scene, its input state machine and
+        // the display-list renderer. the island product is the executable below;
+        // this library is what the probe renders its server fallback from, so the
+        // first paint and the mounted artifact cannot drift.
+        .library(
+            name: "WebUICanvaWorkspace",
+            targets: ["WebUICanvaWorkspace"]
+        ),
         .library(
             name: "WebUIClientRuntime",
             targets: ["WebUIClientRuntime"]
@@ -171,6 +179,16 @@ let package = Package(
                 "WebUIWire",
             ]
         ),
+        // the canvalite scene and its shell (D8). pure value types: the document,
+        // the camera, the gizmo/snap math, the binary pointer-frame decoder and
+        // the display-list renderer. foundation-free, so it builds for wasm32.
+        .target(
+            name: "WebUICanvaWorkspace",
+            dependencies: [
+                "WebUICanvas",
+                "WebUIWire",
+            ]
+        ),
         .target(
             name: "WebUI",
             dependencies: [
@@ -251,6 +269,9 @@ let package = Package(
                 // the bench renders the hydration smoke view and the full
                 // showcase, both of which live in WebUIBlocks.
                 "WebUIBlocks",
+                // the canva probe renders the workspace's server fallback from
+                // the same body the island artifact runs.
+                "WebUICanvaWorkspace",
                 // the event deck is a hosted page: the server + its lifecycle.
                 "WebUIServer",
                 .product(name: "ServiceLifecycle", package: "swift-service-lifecycle"),
@@ -294,6 +315,18 @@ let package = Package(
             dependencies: [
                 "WebUIClientRuntime",
                 "WebUIChartSpec",
+            ]
+        ),
+        // d8's phase-2 proof product: the ten-thousand-shape editing workspace.
+        // its grant is `.graphics` only, so the artifact imports
+        // `webui_gfx.canvas_flush` and the plugin's import audit pins that.
+        .executableTarget(
+            name: "WebUICanvaWorkspaceIsland",
+            dependencies: [
+                "WebUIClientRuntime",
+                "WebUICanvas",
+                "WebUICanvaWorkspace",
+                "WebUIWire",
             ]
         ),
         .target(
@@ -699,6 +732,7 @@ let package = Package(
             name: "WebUIWorkspaceTests",
             dependencies: [
                 "WebUICanvas",
+                "WebUICanvaWorkspace",
                 "WebUIWire",
             ]
         ),

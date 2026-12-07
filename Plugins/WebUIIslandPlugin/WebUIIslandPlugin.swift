@@ -1097,6 +1097,12 @@ struct WebUIIslandPlugin: CommandPlugin {
 	/// the shared layer every island links. nothing here may depend on a capability.
 	private static let sharedModules: Set<String> = [
 		"WebUIWire", "WebUIClientRuntime",
+		// the 2d canvas leaf (D7): the display-list/webgl2/recording contexts,
+		// the camera and the two resource ceilings. it is foundation-free and
+		// reaches no host door, so a graphics capability module (the canvalite
+		// workspace) may depend on it without the graph rule reading that edge
+		// as one capability module linking another.
+		"WebUICanvas",
 		// `@IslandPayload`'s implementation target: a compile-time plugin, not a
 		// capability. it contributes no symbol to any artifact, and without this
 		// entry the graph rule below reads `WebUIWire` as depending on a
