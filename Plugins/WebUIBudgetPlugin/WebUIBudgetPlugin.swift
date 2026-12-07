@@ -493,9 +493,18 @@ struct WebUIBudgetPlugin: CommandPlugin {
     ///   sheet       332,142 raw / 46,518 gz   (≤ 335,000 / 49,500 — unchanged)
     ///   gfx          31,785 raw /  6,989 gz   (≤ 31,800 / 7,100 — unchanged)
     /// every ceiling is the smallest hundred strictly above the measurement.
+    /// re-pinned 2026-12-07 (`D13` — the virtual list's recycled slot pool):
+    ///
+    /// the extension gained `data-virtual-list` — the binder that recycles row
+    /// shells on scroll (slot-keyed nodes reused, `data-virtual-index` and any
+    /// `[data-virtual-label]` text updated in place) and maps the capped 15M-px
+    /// sizer back to the full logical list. measured on this tree:
+    ///   engine-ext   82,603 raw / 17,738 gz   (was pinned 79,100 / 16,900;
+    ///                                          +3,594 raw / +863 gz)
+    /// both ceilings move to the smallest hundred strictly above — 82,700 / 17,800.
     private static let ceilings: [Ceiling] = [
         Ceiling(surface: "engine", label: "webui-engine.js", raw: 136_600, gz: 29_700),
-        Ceiling(surface: "engineExt", label: "webui-engine-ext.js", raw: 79_100, gz: 16_900),
+        Ceiling(surface: "engineExt", label: "webui-engine-ext.js", raw: 82_700, gz: 17_800),
         Ceiling(surface: "sheet", label: "design-system.css", raw: 335_000, gz: 49_500),
         Ceiling(surface: "shell", label: "webui-shell.js", raw: 4_500, gz: 1_400),
         // d12's collaboration shim and its OPFS writer: both lazy-loaded, both

@@ -214,6 +214,9 @@ private enum MarkupScan {
 	static func scan(
 		_ bytes: [UInt8], identity: RegionPolicy.Identity
 	) -> (body: Range<Int>?, spans: [RegionSpan]) {
+		// the diff gate's proof: every byte scan bumps a process-wide counter,
+		// so `ArenaDiffer`'s zero-scan claim is measured, not asserted.
+		MarkupScanProbe.record()
 		struct Open {
 			let name: Range<Int>
 			let start: Int

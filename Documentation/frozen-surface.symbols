@@ -10,7 +10,7 @@
 # forced it. `Tests/WebUITests/FrozenSurfaceTests.swift` fails when this
 # file and a fresh extraction diverge, naming every added and removed symbol.
 #
-# re-measured 2026-12-07: 7213 symbols across 12 modules.
+# re-measured 2026-12-07: 7309 symbols across 12 modules.
 
 ## WebUIWire
 
@@ -82,6 +82,29 @@ AnimationPayload.init(animationName:)
 ArenaBackedView
 ArenaBackedView.render(into:)
 ArenaBackedView.viewNode
+ArenaOutline
+ArenaOutline.Attribute
+ArenaOutline.Attribute.hadValue
+ArenaOutline.Attribute.name
+ArenaOutline.Attribute.value
+ArenaOutline.Content
+ArenaOutline.Content.element(tag:void:)
+ArenaOutline.Content.payload
+ArenaOutline.Content.raw(_:)
+ArenaOutline.Content.text(_:)
+ArenaOutline.Content.trusted(_:)
+ArenaOutline.Node
+ArenaOutline.Node.attributes
+ArenaOutline.Node.children
+ArenaOutline.Node.content
+ArenaOutline.Node.domID
+ArenaOutline.Node.hash
+ArenaOutline.Node.key
+ArenaOutline.isEmpty
+ArenaOutline.markup(at:)
+ArenaOutline.nodes
+ArenaOutline.rootMarkup()
+ArenaOutline.roots
 Aria
 Aria.attributes(_:role:)
 Aria.busy(_:)
@@ -741,6 +764,17 @@ EventData.touch()
 EventData.transition()
 EventData.value
 EventData.wheel()
+FenwickTree
+FenwickTree.add(_:at:)
+FenwickTree.count
+FenwickTree.index(atOffset:)
+FenwickTree.init(count:value:)
+FenwickTree.init(values:)
+FenwickTree.prefixSum(upTo:)
+FenwickTree.range(offset:extent:)
+FenwickTree.setValue(_:at:)
+FenwickTree.total
+FenwickTree.value(at:)
 FieldID
 FieldID.description
 FieldID.init(_:)
@@ -2054,6 +2088,7 @@ View.wire(on:)
 ViewModifier
 ViewModifier.decorate(_:into:)
 ViewNode
+ViewNode.arenaOutline()
 ViewNode.empty
 ViewNode.isEmpty
 ViewNode.payload(_:)
@@ -2062,6 +2097,46 @@ ViewNode.render(into:)
 ViewNode.stableID
 ViewNode.tree(root:children:wrap:)
 ViewNode.viewNode
+VirtualViewport
+VirtualViewport.GridWindow
+VirtualViewport.GridWindow.columnStart
+VirtualViewport.GridWindow.columns
+VirtualViewport.GridWindow.horizontal
+VirtualViewport.GridWindow.layerLeft
+VirtualViewport.GridWindow.layerTop
+VirtualViewport.GridWindow.rowStart
+VirtualViewport.GridWindow.rows
+VirtualViewport.GridWindow.vertical
+VirtualViewport.PagedScroll
+VirtualViewport.PagedScroll.contentHeight
+VirtualViewport.PagedScroll.isPaged
+VirtualViewport.PagedScroll.layerTop(windowStart:)
+VirtualViewport.PagedScroll.logicalExtent
+VirtualViewport.PagedScroll.logicalOffset
+VirtualViewport.PagedScroll.scrollHeight
+VirtualViewport.PagedScroll.scrollTop
+VirtualViewport.Point
+VirtualViewport.Point.init(x:y:)
+VirtualViewport.Point.x
+VirtualViewport.Point.y
+VirtualViewport.Size
+VirtualViewport.Size.height
+VirtualViewport.Size.init(width:height:)
+VirtualViewport.Size.width
+VirtualViewport.Window
+VirtualViewport.Window.layerTop
+VirtualViewport.Window.range
+VirtualViewport.Window.scroll
+VirtualViewport.Window.windowStart
+VirtualViewport.defaultPageHeight
+VirtualViewport.gridWindow(offset:extent:itemSize:columns:rows:)
+VirtualViewport.init(itemHeight:overscan:pageHeight:)
+VirtualViewport.itemHeight
+VirtualViewport.overscan
+VirtualViewport.pageHeight
+VirtualViewport.pagedScroll(offset:extent:contentHeight:)
+VirtualViewport.visibleRange(offset:extent:count:)
+VirtualViewport.window(offset:extent:count:)
 VoidElement
 VoidElement.attributes
 VoidElement.control
@@ -6094,6 +6169,17 @@ WebUIValidation.init(_:state:)
 WebUIValidation.message
 WebUIValidation.render(into:)
 WebUIValidation.state
+WebUIVirtualList
+WebUIVirtualList.id
+WebUIVirtualList.init(id:itemCount:itemHeight:overscan:viewportHeight:pageHeight:labelFormat:row:)
+WebUIVirtualList.itemCount
+WebUIVirtualList.itemHeight
+WebUIVirtualList.labelFormat
+WebUIVirtualList.overscan
+WebUIVirtualList.pageHeight
+WebUIVirtualList.render(into:)
+WebUIVirtualList.row
+WebUIVirtualList.viewportHeight
 WebUIWizard
 WebUIWizard.Step
 WebUIWizard.Step.desc
@@ -6550,6 +6636,9 @@ ChartSelectHandler
 
 ## WebUIServer
 
+ArenaDiffer
+ArenaDiffer.diff(previous:next:root:)
+ArenaDiffer.init()
 BinaryFrameIngress
 BinaryFrameIngress.disconnected(connection:)
 BinaryFrameIngress.receive(_:connection:)
@@ -6637,6 +6726,13 @@ ManualRoomClock.advance(byMilliseconds:)
 ManualRoomClock.init(startingAt:)
 ManualRoomClock.now()
 ManualRoomClock.sleep(for:)
+MarkupScanProbe
+MarkupScanProbe.$insideDiff
+MarkupScanProbe.armedPasses
+MarkupScanProbe.insideDiff
+MarkupScanProbe.passes
+MarkupScanProbe.record()
+MarkupScanProbe.reset()
 MultipartForm
 MultipartForm.file(_:)
 MultipartForm.files
