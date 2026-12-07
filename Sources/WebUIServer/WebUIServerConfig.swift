@@ -159,6 +159,14 @@ public struct WebUIServerConfig: Sendable {
 	/// an observer and no authorizer announces nothing.
 	public var socketObserver: (any SocketLifecycleObserver)?
 
+	/// a host's room transport, mounted on the binary (WUI2) lane.
+	///
+	/// `nil` — the default — keeps the pre-D12 behaviour: a binary frame is
+	/// decoded, bounded and counted, and a control ping is answered. a host
+	/// that mounts rooms supplies a conformer and every other binary frame is
+	/// handed to it with the connection it arrived on.
+	public var binaryIngress: (any BinaryFrameIngress)?
+
 	/// how every server diff collapses a re-render into frames.
 	///
 	/// `.default` — coarse coverage, component-attribute identity, a full page
@@ -200,6 +208,7 @@ public struct WebUIServerConfig: Sendable {
 		maxRoomCacheBytes: Int = 256 * 1024 * 1024,
 		authorizer: (any RequestAuthorizer)? = nil,
 		socketObserver: (any SocketLifecycleObserver)? = nil,
+		binaryIngress: (any BinaryFrameIngress)? = nil,
 		refreshPolicy: RegionPolicy = .default,
 		crossOriginIsolation: Bool = false
 	) {
@@ -234,6 +243,7 @@ public struct WebUIServerConfig: Sendable {
 		self.maxRoomCacheBytes = maxRoomCacheBytes
 		self.authorizer = authorizer
 		self.socketObserver = socketObserver
+		self.binaryIngress = binaryIngress
 		self.refreshPolicy = refreshPolicy
 		self.crossOriginIsolation = crossOriginIsolation
 	}

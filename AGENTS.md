@@ -145,6 +145,15 @@ reachable from the client build without rawdog). no manual
 render time the css is minified (comments + blank lines stripped) so the client
 never receives the designer notes kept in the working file (see the first law).
 
+`designer/assets/webui-abi-sync.js` is the phase-3 collaboration shim and
+`webui-abi-sync-opfs.js` its OPFS writer worker; both are embedded and served at
+`/ui/…` like the graphics shim. the engine fetches the sync shim lazily — only
+for a runtime that names `.sync`/`.storage` or a page carrying a
+`[data-webui-sync]` region. the room transport itself is a host seam:
+`WebUIServerConfig.binaryIngress` hands decoded WUI2 frames to a
+`BinaryFrameIngress`, and `WebUIProbe --canva-sync` mounts the D12 room on it.
+`Documentation/OFFLINE_SYNC.md` is the authoring/architecture contract.
+
 ### why serve/smoke/fullstack-smoke need `--disable-sandbox`
 
 the command-plugin sandbox forbids listening: `bind()` fails with `EPERM` even

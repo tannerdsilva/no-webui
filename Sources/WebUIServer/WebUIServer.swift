@@ -19,6 +19,8 @@ private enum CachedAssets {
 	static let engineExt = ByteBuffer(string: WebUIAssets.engineExt)
 	static let gfx = ByteBuffer(string: WebUIAssets.gfx)
 	static let shell = ByteBuffer(string: WebUIAssets.shell)
+	static let sync = ByteBuffer(string: WebUIAssets.sync)
+	static let syncOPFS = ByteBuffer(string: WebUIAssets.syncOPFS)
 	/// the build-time pre-compressed variants, served when the client accepts gzip.
 	/// `nil` when the build host had no `gzip`, in which case the raw bytes serve.
 	/// the runtime never compresses anything — see `WebUIAssetTool.gzipBase64`.
@@ -27,6 +29,8 @@ private enum CachedAssets {
 	static let engineExtGzip = WebUIAssets.engineExtGzip.map { ByteBuffer(bytes: $0) }
 	static let gfxGzip = WebUIAssets.gfxGzip.map { ByteBuffer(bytes: $0) }
 	static let shellGzip = WebUIAssets.shellGzip.map { ByteBuffer(bytes: $0) }
+	static let syncGzip = WebUIAssets.syncGzip.map { ByteBuffer(bytes: $0) }
+	static let syncOPFSGzip = WebUIAssets.syncOPFSGzip.map { ByteBuffer(bytes: $0) }
 }
 
 // MARK: - host assets
@@ -147,7 +151,7 @@ public struct WebUIAsset: Sendable {
 		self.bytes = bytes
 		self.gzip = gzip
 		self.contentType = contentType
-		self.stamp = String(SHA256.hex(bytes).prefix(12))
+		self.stamp = String(SHA256Digest.hex(bytes).prefix(12))
 	}
 
 	/// a utf-8 text asset.
@@ -525,9 +529,26 @@ public actor WebUIServer {
 		await sinks.broadcastBinary(frame)
 	}
 
+	/// push one binary (WUI2) frame to the named connections only.
+	///
+	/// the room arm beside ``broadcast(binary:)``: a room leader's socket is the
+	/// one a durable op or a coalesced presence frame travels through, and the
+	/// leader mirrors it to its own peers. an id that closed between the
+	/// snapshot and the enqueue is simply absent.
+	public func send(binary frame: WSBinaryFrame, to connections: [Int]) async {
+		guard !connections.isEmpty else { return }
+		await sinks.sendBinary(frame, to: connections)
+	}
+
 	/// how many pages are connected right now (diagnostics and tests).
 	public var connectedPages: Int {
 		sinks.count
+	}
+
+	/// how many http requests this server has read (diagnostics: an offline
+	/// reload is proven by this number not moving).
+	public var servedRequestCount: Int {
+		runner?.servedRequestCount ?? 0
 	}
 
 	/// how many binary (WUI2) frames the server accepted since it started.
@@ -1137,6 +1158,23 @@ final class ConnectionSinks: Sendable {
 		await enqueue(queued, to: snapshot())
 	}
 
+	/// push one binary frame to the named connections only — the room arm.
+	///
+	/// a room transport owns fan-out: the leader's socket is the one the room
+	/// writes through, and the leader mirrors to its peers over their own
+	/// channel. this is that write, and it keeps the same coalescing rule a
+	/// broadcast has.
+	func sendBinary(_ frame: WSBinaryFrame, to ids: [Int]) async {
+		let presence: OutboundFrame.PresenceKey? = frame.header.laneKind == .ephemeralPresence
+			? frame.presencePeerID.map { OutboundFrame.PresenceKey(roomID: frame.header.roomID, peerID: $0) }
+			: nil
+		let queued = OutboundFrame(kind: .binary, bytes: frame.encoded, presence: presence)
+		let targets = state.withLock { table in
+			ids.compactMap { id in table[id].map { (id, $0) } }
+		}
+		await enqueue(queued, to: targets)
+	}
+
 	private func snapshot() -> [(Int, Target)] {
 		state.withLock { Array($0) }
 	}
@@ -1267,10 +1305,17 @@ final class Runner: Sendable {
 	let admission: Admission
 	/// the push targets this connection joins for its lifetime.
 	let sinks: ConnectionSinks
+	/// how many http requests this runner read, head by head — the number an
+	/// offline reload must not move.
+	private let requestCount = Mutex(Int(0))
 	/// how many binary frames this runner accepted.
 	private let binaryAccepted = Mutex(Int(0))
 	/// how many binary frames it refused as oversized or malformed.
 	private let binaryRefused = Mutex(Int(0))
+
+	var servedRequestCount: Int {
+		requestCount.withLock { $0 }
+	}
 
 	var receivedBinaryFrameCount: Int {
 		binaryAccepted.withLock { $0 }
@@ -1699,6 +1744,9 @@ final class Runner: Sendable {
 				ring.close()
 				sinks.unregister(connectionID)
 				releaseConnection(connectionID)
+				if let ingress = config.binaryIngress {
+					Task { await ingress.disconnected(connection: connectionID) }
+				}
 			}
 			// once, before a frame is read: the socket is up and the socket
 			// has an owner. nothing is announced for a socket that never
@@ -1730,7 +1778,7 @@ final class Runner: Sendable {
 								if !keepGoing { return }
 							case .binary:
 								let payload = Array(frame.unmaskedData.readableBytesView)
-								let keepGoing = await self.receiveBinary(payload, outbound: outbound)
+								let keepGoing = await self.receiveBinary(payload, connection: connectionID, outbound: outbound)
 								if !keepGoing { return }
 							case .ping:
 								let buf = ByteBuffer()
@@ -1856,6 +1904,7 @@ final class Runner: Sendable {
 	/// kernel or a room does with them.
 	private func receiveBinary(
 		_ bytes: [UInt8],
+		connection: Int,
 		outbound: NIOAsyncChannelOutboundWriter<WebSocketFrame>
 	) async -> Bool {
 		guard bytes.count <= config.maxBinaryFrameSize else {
@@ -1889,6 +1938,17 @@ final class Runner: Sendable {
 			var buffer = ByteBufferAllocator().buffer(capacity: pong.byteCount)
 			buffer.writeBytes(pong.encoded)
 			try? await outbound.write(WebSocketFrame(fin: true, opcode: .binary, data: buffer))
+			return true
+		}
+		// a host that mounts a room transport gets the decoded frame here. the
+		// replies go back to this socket only; fan-out is the room's decision.
+		if let ingress = config.binaryIngress {
+			let replies = await ingress.receive(frame, connection: connection)
+			for reply in replies {
+				var buffer = ByteBufferAllocator().buffer(capacity: reply.byteCount)
+				buffer.writeBytes(reply.encoded)
+				try? await outbound.write(WebSocketFrame(fin: true, opcode: .binary, data: buffer))
+			}
 		}
 		return true
 	}
@@ -2156,6 +2216,57 @@ final class Runner: Sendable {
 		try await outbound.write(frame)
 	}
 
+	// MARK: - the precache manifest
+
+	/// the shell's body with a content-hashed precache manifest substituted for
+	/// the template's marker.
+	///
+	/// the manifest names every framework surface the offline shell must answer
+	/// from cache and every `.wasm` module this host serves — a granted
+	/// capability island, never a guess. each entry carries the sha-256 of the
+	/// bytes this server actually sends, so the worker's install verifies the
+	/// cache rather than trusting it.
+	private let precacheManifest = Mutex<String?>(nil)
+
+	private func shellSource() -> String {
+		if let cached = precacheManifest.withLock({ $0 }) {
+			return WebUIAssets.shell.replacingOccurrences(
+				of: "\"__WEBUI_PRECACHE__\"",
+				with: cached
+			)
+		}
+		var entries: [(String, String)] = [
+			("/ui/webui-engine.js", SHA256Digest.hex(Array(WebUIAssets.engine.utf8))),
+			("/ui/webui-engine-ext.js", SHA256Digest.hex(Array(WebUIAssets.engineExt.utf8))),
+			("/ui/webui-abi-gfx.js", SHA256Digest.hex(Array(WebUIAssets.gfx.utf8))),
+			("/ui/webui-abi-sync.js", SHA256Digest.hex(Array(WebUIAssets.sync.utf8))),
+			("/ui/webui-abi-sync-opfs.js", SHA256Digest.hex(Array(WebUIAssets.syncOPFS.utf8))),
+			("/__assets/css", SHA256Digest.hex(Array(DesignSystemAssets.minifiedCss.utf8))),
+		]
+		for asset in config.assets where asset.contentType == "application/wasm" {
+			switch asset.body {
+			case .bytes(let bytes) where !bytes.isEmpty:
+				entries.append((asset.path, SHA256Digest.hex(bytes)))
+			case .text(let text) where !text.isEmpty:
+				entries.append((asset.path, SHA256Digest.hex(Array(text.utf8))))
+			default:
+				break
+			}
+		}
+		var seen: [String: Bool] = [:]
+		var manifest: [String] = []
+		for (url, hash) in entries where seen[url] == nil {
+			seen[url] = true
+			manifest.append("{\"u\":\"\(url)\",\"h\":\"\(hash)\"}")
+		}
+		let json = "[" + manifest.joined(separator: ",") + "]"
+		precacheManifest.withLock { $0 = json }
+		return WebUIAssets.shell.replacingOccurrences(
+			of: "\"__WEBUI_PRECACHE__\"",
+			with: json
+		)
+	}
+
 	// MARK: http
 
 	private func handleHTTP(
@@ -2178,6 +2289,7 @@ final class Runner: Sendable {
 
 			while let part = try await parts.next() {
 				guard case .head(let head) = part else { continue }
+				requestCount.withLock { $0 += 1 }
 				// a request that arrived while a stream is still answering the
 				// previous one cannot be answered out of order (http/1.1), so
 				// defer it until the stream's response is complete.
@@ -2372,14 +2484,39 @@ final class Runner: Sendable {
 						contentType: "text/javascript; charset=utf-8",
 						cacheControl: "public, max-age=\(config.assetCacheSeconds)"
 					)
-				} else if path == "/ui/webui-shell.js" {
+				} else if path == "/ui/webui-abi-sync.js" {
+					// the collaboration shim (D12): lazy-loaded by the engine for a
+					// page whose runtime names `.sync` or `.storage`.
 					try await respond(
 						channel: channel.channel,
-						bytes: CachedAssets.shell,
-						gzip: CachedAssets.shellGzip,
+						bytes: CachedAssets.sync,
+						gzip: CachedAssets.syncGzip,
 						acceptEncoding: acceptEncoding,
 						contentType: "text/javascript; charset=utf-8",
 						cacheControl: "public, max-age=\(config.assetCacheSeconds)"
+					)
+				} else if path == "/ui/webui-abi-sync-opfs.js" {
+					// the OPFS blob writer (D12): a worker, because a sync access
+					// handle exists only off the window.
+					try await respond(
+						channel: channel.channel,
+						bytes: CachedAssets.syncOPFS,
+						gzip: CachedAssets.syncOPFSGzip,
+						acceptEncoding: acceptEncoding,
+						contentType: "text/javascript; charset=utf-8",
+						cacheControl: "public, max-age=\(config.assetCacheSeconds)"
+					)
+				} else if path == "/ui/webui-shell.js" {
+					// the service worker (D12 v2): the precache manifest is minted
+					// from the bytes this server actually serves, so an install
+					// verifies every entry by sha-256 before it caches it. the body
+					// is therefore dynamic and must not be cached by the browser —
+					// a cached worker never updates.
+					try await respond(
+						channel: channel.channel,
+						body: shellSource(),
+						contentType: "text/javascript; charset=utf-8",
+						cacheControl: "no-cache"
 					)
 				} else if let asset = assets[path] {
 					// host asset: vendor css/js, fonts, app scripts. the

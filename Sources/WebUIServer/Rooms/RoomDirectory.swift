@@ -196,7 +196,7 @@ public actor RoomDirectory: Service {
 		residentBytes = rooms.values.reduce(0) { $0 + $1.residentBytes }
 		do {
 			try await persistence.appendWAL(roomID: roomID, frame: frame)
-		} catch let error as StorageError {
+		} catch let error {
 			throw RoomError.storage(error)
 		}
 		await backplane.publish(roomID: roomID, frame: frame)
@@ -240,7 +240,7 @@ public actor RoomDirectory: Service {
 				snapshot: snapshot.payload,
 				throughSeq: snapshot.throughSeq
 			)
-		} catch let error as StorageError {
+		} catch let error {
 			rooms[roomID] = room
 			throw RoomError.storage(error)
 		}
@@ -266,7 +266,7 @@ public actor RoomDirectory: Service {
 		let loaded: (snapshot: [UInt8]?, walOps: [[UInt8]])
 		do {
 			loaded = try await persistence.load(roomID: roomID)
-		} catch let error as StorageError {
+		} catch let error {
 			throw RoomError.storage(error)
 		}
 		let room = ActiveRoomState(roomID: roomID, now: clock.now())

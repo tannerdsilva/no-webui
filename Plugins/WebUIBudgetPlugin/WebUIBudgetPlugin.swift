@@ -476,11 +476,32 @@ struct WebUIBudgetPlugin: CommandPlugin {
     ///   shell        1,514 raw /    539 gz    (≤   1,700 /    650 — unchanged)
     /// the engine's ceilings move to the smallest hundred strictly above the
     /// measurement — 135,700 / 29,500.
+    /// re-pinned 2026-12-07 (`D12` — the offline sync shim, SW v2 and the
+    /// canvalite collaboration layer):
+    ///
+    /// the engine gained `loadSync` — the lazy door that fetches
+    /// `webui-abi-sync.js` only for a page whose runtime names `.sync`/`.storage`
+    /// or that carries a `[data-webui-sync]` region. the shell was replaced by
+    /// service-worker v2 (a content-hashed precache manifest, a marker header
+    /// and an install that verifies every entry's sha-256), so its pin moves.
+    /// measured on this tree, from the asset tool's manifest (`served`):
+    ///   engine      136,526 raw / 29,578 gz   (was pinned 135,700 / 29,500)
+    ///   shell         4,434 raw /  1,331 gz   (was pinned   1,700 /    650)
+    ///   sync         36,011 raw /  8,482 gz   (new: the collaboration shim)
+    ///   syncOPFS      4,363 raw /  1,326 gz   (new: the OPFS writer worker)
+    ///   engine-ext   79,009 raw / 16,875 gz   (≤ 79,100 / 16,900 — unchanged)
+    ///   sheet       332,142 raw / 46,518 gz   (≤ 335,000 / 49,500 — unchanged)
+    ///   gfx          31,785 raw /  6,989 gz   (≤ 31,800 / 7,100 — unchanged)
+    /// every ceiling is the smallest hundred strictly above the measurement.
     private static let ceilings: [Ceiling] = [
-        Ceiling(surface: "engine", label: "webui-engine.js", raw: 135_700, gz: 29_500),
+        Ceiling(surface: "engine", label: "webui-engine.js", raw: 136_600, gz: 29_700),
         Ceiling(surface: "engineExt", label: "webui-engine-ext.js", raw: 79_100, gz: 16_900),
         Ceiling(surface: "sheet", label: "design-system.css", raw: 335_000, gz: 49_500),
-        Ceiling(surface: "shell", label: "webui-shell.js", raw: 1_700, gz: 650),
+        Ceiling(surface: "shell", label: "webui-shell.js", raw: 4_500, gz: 1_400),
+        // d12's collaboration shim and its OPFS writer: both lazy-loaded, both
+        // comment-free by the asset tool's prose guard.
+        Ceiling(surface: "sync", label: "webui-abi-sync.js", raw: 36_100, gz: 8_500),
+        Ceiling(surface: "syncOPFS", label: "webui-abi-sync-opfs.js", raw: 4_400, gz: 1_400),
         // d8's canvas interpreter: measured 31,785 raw / 7,006 gz on this tree.
         // the smallest hundred strictly above the measurement — a lazy-loaded
         // asset whose whole point is that a non-graphics page never fetches it.

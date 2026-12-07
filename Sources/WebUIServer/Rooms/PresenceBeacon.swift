@@ -35,6 +35,10 @@ public actor PresenceBeacon: Service {
 		var x: Float
 		var y: Float
 		var selection: [UInt32]
+		/// the client's send stamp, in milliseconds, echoed so a receiver can
+		/// measure one-way latency without a second channel. 32 bits wrap; the
+		/// receiver does the subtraction modulo 2^32.
+		var stamp: UInt32
 		var updated: UInt64
 		var dirty: Bool
 	}
@@ -69,12 +73,14 @@ public actor PresenceBeacon: Service {
 		peerID: UInt32,
 		x: Float,
 		y: Float,
-		selection: [UInt32] = []
+		selection: [UInt32] = [],
+		stamp: UInt32 = 0
 	) {
 		slots[roomID, default: [:]][peerID] = Slot(
 			x: x,
 			y: y,
 			selection: selection,
+			stamp: stamp,
 			updated: clock.now(),
 			dirty: true
 		)
@@ -119,6 +125,7 @@ public actor PresenceBeacon: Service {
 					for id in slot.selection {
 						Self.appendUInt32(id, into: &payload)
 					}
+					Self.appendUInt32(slot.stamp, into: &payload)
 				}
 				let header = WSBinaryHeader(lane: .ephemeralPresence, msgKind: 1, seq: publishedFrames)
 				let frame = WSBinaryFrame(header: header, payload: payload).encoded

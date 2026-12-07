@@ -10,7 +10,7 @@
 # forced it. `Tests/WebUITests/FrozenSurfaceTests.swift` fails when this
 # file and a fresh extraction diverge, naming every added and removed symbol.
 #
-# re-measured 2026-12-07: 7199 symbols across 12 modules.
+# re-measured 2026-12-07: 7213 symbols across 12 modules.
 
 ## WebUIWire
 
@@ -1599,6 +1599,10 @@ RovingAttribute
 RovingAttribute.init()
 RovingAttribute.name
 RovingAttribute.value
+SHA256Digest
+SHA256Digest.byteCount
+SHA256Digest.hash(_:)
+SHA256Digest.hex(_:)
 ScrollFollow
 ScrollFollow.attribute()
 ScrollFollow.init(mode:)
@@ -4161,6 +4165,10 @@ WebUIAssets.gfx
 WebUIAssets.gfxGzip
 WebUIAssets.shell
 WebUIAssets.shellGzip
+WebUIAssets.sync
+WebUIAssets.syncGzip
+WebUIAssets.syncOPFS
+WebUIAssets.syncOPFSGzip
 WebUIFailure
 WebUIFailure.atCapacity(kind:limit:)
 WebUIFailure.entropyUnavailable
@@ -6542,6 +6550,9 @@ ChartSelectHandler
 
 ## WebUIServer
 
+BinaryFrameIngress
+BinaryFrameIngress.disconnected(connection:)
+BinaryFrameIngress.receive(_:connection:)
 BodyParseError
 BodyParseError.lengthMismatch(declared:actual:)
 BodyParseError.malformedMultipart(_:)
@@ -6674,7 +6685,7 @@ PresenceBeacon.publishedFrameCount
 PresenceBeacon.removePeer(roomID:peerID:)
 PresenceBeacon.run()
 PresenceBeacon.slotCount(roomID:)
-PresenceBeacon.update(roomID:peerID:x:y:selection:)
+PresenceBeacon.update(roomID:peerID:x:y:selection:stamp:)
 PubSubBackplane
 PubSubBackplane.publish(roomID:frame:)
 PubSubBackplane.subscribe(roomID:)
@@ -6908,6 +6919,8 @@ WebUIServer.receivedBinaryFrameCount
 WebUIServer.refresh(session:)
 WebUIServer.refusedBinaryFrameCount
 WebUIServer.refusedFrameCount
+WebUIServer.send(binary:to:)
+WebUIServer.servedRequestCount
 WebUIServer.start()
 WebUIServer.stop()
 WebUIServerAsset
@@ -6927,10 +6940,11 @@ WebUIServerConfig
 WebUIServerConfig.assetCacheSeconds
 WebUIServerConfig.assets
 WebUIServerConfig.authorizer
+WebUIServerConfig.binaryIngress
 WebUIServerConfig.crossOriginIsolation
 WebUIServerConfig.handlerFailurePolicy
 WebUIServerConfig.host
-WebUIServerConfig.init(host:port:maxConnections:maxSessions:maxHandlers:readIdleSeconds:assetCacheSeconds:pagePath:themeSheet:assets:requireRenderToken:handlerFailurePolicy:onRenderFailure:maxBodyBytes:maxMultipartParts:maxFrameSize:maxBinaryFrameSize:maxOutboundBytesPerSocket:maxOutboundFramesPerSocket:maxRoomCacheBytes:authorizer:socketObserver:refreshPolicy:crossOriginIsolation:)
+WebUIServerConfig.init(host:port:maxConnections:maxSessions:maxHandlers:readIdleSeconds:assetCacheSeconds:pagePath:themeSheet:assets:requireRenderToken:handlerFailurePolicy:onRenderFailure:maxBodyBytes:maxMultipartParts:maxFrameSize:maxBinaryFrameSize:maxOutboundBytesPerSocket:maxOutboundFramesPerSocket:maxRoomCacheBytes:authorizer:socketObserver:binaryIngress:refreshPolicy:crossOriginIsolation:)
 WebUIServerConfig.maxBinaryFrameSize
 WebUIServerConfig.maxBodyBytes
 WebUIServerConfig.maxConnections

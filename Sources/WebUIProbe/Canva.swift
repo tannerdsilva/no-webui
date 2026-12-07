@@ -22,7 +22,7 @@ import WebUIServer
 // port answers without it.
 
 /// the wasm artifact path, package-relative.
-private let canvaArtifactPath = ".build/out/Products/Release-webassembly-wasm32/WebUICanvaWorkspaceIsland.wasm"
+let canvaArtifactPath = ".build/out/Products/Release-webassembly-wasm32/WebUICanvaWorkspaceIsland.wasm"
 
 /// the page: a toolbar strip, the workspace region and the sign-off panel.
 struct CanvaDocument: View {
@@ -103,7 +103,7 @@ struct CanvaDocument: View {
 }
 
 /// one json string literal, escaped.
-private func jsonString(_ value: String) -> String {
+func jsonString(_ value: String) -> String {
 	var result = "\""
 	for scalar in value.unicodeScalars {
 		switch scalar {

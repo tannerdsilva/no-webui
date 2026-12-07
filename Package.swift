@@ -87,6 +87,14 @@ let package = Package(
             name: "WebUISync",
             targets: ["WebUISync"]
         ),
+        // the canvalite collaboration document (D12): the LWW pose map, the
+        // 38-byte op codec and the layer markup. beside `WebUICanvaWorkspace`
+        // because the capability island must stay a leaf — the renderer links
+        // no CRDT, and the CRDT links no renderer.
+        .library(
+            name: "WebUICanvaSync",
+            targets: ["WebUICanvaSync"]
+        ),
         .library(
             name: "WebUIClientRuntime",
             targets: ["WebUIClientRuntime"]
@@ -209,6 +217,14 @@ let package = Package(
             ]
         ),
         .target(
+            name: "WebUICanvaSync",
+            dependencies: [
+                "WebUI",
+                "WebUIWire",
+                "WebUISync",
+            ]
+        ),
+        .target(
             name: "WebUI",
             dependencies: [
                 // the wire leaf: the shared core, the markup DSL and the flat
@@ -291,6 +307,7 @@ let package = Package(
                 // the canva probe renders the workspace's server fallback from
                 // the same body the island artifact runs.
                 "WebUICanvaWorkspace",
+                "WebUICanvaSync",
                 // the event deck is a hosted page: the server + its lifecycle.
                 "WebUIServer",
                 .product(name: "ServiceLifecycle", package: "swift-service-lifecycle"),
@@ -752,6 +769,7 @@ let package = Package(
             dependencies: [
                 "WebUICanvas",
                 "WebUICanvaWorkspace",
+                "WebUICanvaSync",
                 "WebUIWire",
                 // D10's convergence gate: the fuzz suite drives WebUISync's
                 // CRDTs and its edit history.

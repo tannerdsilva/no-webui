@@ -125,6 +125,16 @@ struct WebUIBuildPlugin: BuildToolPlugin {
 			args += ["--gfx-input", gfxFile.path]
 			inputs.append(gfxFile)
 		}
+		let syncFile = assetsDir.appendingPathComponent("webui-abi-sync.js")
+		let syncOPFSFile = assetsDir.appendingPathComponent("webui-abi-sync-opfs.js")
+		if FileManager.default.fileExists(atPath: syncFile.path) {
+			args += ["--sync-input", syncFile.path]
+			inputs.append(syncFile)
+		}
+		if FileManager.default.fileExists(atPath: syncOPFSFile.path) {
+			args += ["--sync-opfs-input", syncOPFSFile.path]
+			inputs.append(syncOPFSFile)
+		}
 		let manifestURL = context.pluginWorkDirectoryURL
 			.appendingPathComponent("AssetsManifest.json")
 		args += ["--output", outputURL.path, "--manifest-output", manifestURL.path]

@@ -3494,6 +3494,7 @@ window.WebUIEngine = (function () {
 
   var extState = 0;
   var gfxState = 0;
+  var syncState = 0;
   var bootSettled = false;
   var readyFired = false;
   var extStop = null;
@@ -3558,6 +3559,30 @@ window.WebUIEngine = (function () {
     (document.head || document.documentElement).appendChild(script);
   }
 
+  function loadSync(log) {
+    if (syncState) { return; }
+    var capabilities = (_islandConfig && _islandConfig.capabilities) || [];
+    var wanted = !!document.querySelector('[data-webui-sync]')
+      || capabilities.indexOf('sync') !== -1
+      || capabilities.indexOf('storage') !== -1;
+    if (!wanted) { syncState = 2; return; }
+    syncState = 1;
+    var script = document.createElement('script');
+    script.async = true;
+    script.src = '/ui/webui-abi-sync.js';
+    script.onload = function () {
+      syncState = 2;
+      if (window.WebUIABISync && typeof window.WebUIABISync.mountAll === 'function') {
+        window.WebUIABISync.mountAll();
+      }
+    };
+    script.onerror = function () {
+      syncState = 2;
+      log.warn('sync asset unavailable; collaboration stays local');
+    };
+    (document.head || document.documentElement).appendChild(script);
+  }
+
   function init(opts) {
     if (instance) {
       console.warn('[WebUIEngine] Already initialized');
@@ -3611,6 +3636,7 @@ window.WebUIEngine = (function () {
         if (instance && instance.wsClient) { instance.wsClient.connect(); }
       });
       loadGfx(log);
+      loadSync(log);
       wireIslandInputs(); wireIslandActions(); mountAllIslands(); observeIslandRegions();
       bootSettled = true;
       settle(log);
