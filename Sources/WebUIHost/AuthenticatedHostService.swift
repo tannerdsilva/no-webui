@@ -136,6 +136,11 @@ public struct AuthenticatedHostService: Service, Sendable {
 	/// server closes its listener and the reaper returns on its own.
 	public let shutdownGrace: Duration
 
+	/// additional services composed into the same `ServiceGroup` — room
+	/// storage, the room directory, the presence beacon. one group, because a
+	/// second group would be a second lifecycle to stop.
+	public let extras: [any Service]
+
 	private let logger: Logger
 
 	/// build the whole product from its ports.
@@ -207,13 +212,15 @@ public struct AuthenticatedHostService: Service, Sendable {
 		server: WebUIServer,
 		config: WebUIServerConfig = WebUIServerConfig(),
 		shutdownGrace: Duration = .seconds(5),
-		logger: Logger = Logger(label: "webui.host")
+		logger: Logger = Logger(label: "webui.host"),
+		extras: [any Service] = []
 	) {
 		self.host = host
 		self.server = server
 		self.config = config
 		self.shutdownGrace = shutdownGrace
 		self.logger = logger
+		self.extras = extras
 	}
 
 	// MARK: the route table
@@ -247,7 +254,7 @@ public struct AuthenticatedHostService: Service, Sendable {
 			services: [
 				WebUIServerService(server: server, logger: logger),
 				IdleSessionReaper(stores: host.stores, routers: host.routers, logger: logger),
-			],
+			] + extras,
 			logger: logger
 		)
 		configuration.maximumGracefulShutdownDuration = shutdownGrace
