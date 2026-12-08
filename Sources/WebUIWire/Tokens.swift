@@ -112,3 +112,29 @@ public enum ChartColorSlot: String, Sendable, Hashable, CaseIterable {
 	/// `chart__c1` … `chart__c8`.
 	public var cssClass: String { "chart__c\(slotIndex + 1)" }
 }
+
+// MARK: - RadiusToken
+
+/// the sheet's corner-radius scale: named steps that resolve to its `--radius-*` custom properties.
+///
+/// the first seven are the raw scale the sheet defines; the last four are the
+/// component aliases it defines over that scale (`--radius-button` is
+/// `var(--radius-md)`), so a control names its intent rather than a step and
+/// re-skinning the sheet moves the control with it.
+public enum RadiusToken: String, CaseIterable, Sendable, Hashable {
+	case none = "radius-none"
+	case sm = "radius-sm"
+	case md = "radius-md"
+	case lg = "radius-lg"
+	case xl = "radius-xl"
+	/// the sheet spells the largest step `2xl`; the case cannot lead with a digit.
+	case xxl = "radius-2xl"
+	/// the pill radius (`9999px`).
+	case full = "radius-full"
+	case button = "radius-button"
+	case input = "radius-input"
+	case card = "radius-card"
+	case elevated = "radius-elevated"
+
+	public var cssVariable: String { "--\(rawValue)" }
+}

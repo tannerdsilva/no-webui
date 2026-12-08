@@ -1,15 +1,52 @@
 // MARK: - View Protocol
-/// a renderable page element.
-///
-/// the requirement is inherited from ``BufferRendering``: a view writes bytes,
-/// and a caller that wants the finished markup asks for ``BufferRendering/markup``.
+//
+// a view is one of two things, and the type says which:
+//
+// - a primitive: it renders its own bytes (`render(into:)`) and has no body, so
+//   `Body == Never` and the flat bridge wraps it in exactly one node.
+// - a composition: it returns another view from `body`, and both `render` and
+//   `viewNode` forward to that view.
+//
+// `viewNode` is a REQUIREMENT, not an extension-only convenience. a body-based
+// view's `body` is an opaque `some View`, and an opaque type forwards only
+// protocol requirements — an extension-only `viewNode` dispatched to the
+// default and recursed into `body` (measured: SIGTRAP). as a requirement the
+// opaque type forwards to the underlying view's witness, so one level of
+// composition costs one forwarding call and no extra node.
 
 /// a renderable page element — the protocol every primitive, layout and component conforms to.
-public protocol View: BufferRendering, Sendable {}
+public protocol View: BufferRendering, Sendable {
+	/// what ``body`` produces: `Never` for a view that renders itself.
+	associatedtype Body: View = Never
+	/// the view this one is composed from, or a trap for a primitive view.
+	var body: Body { get }
+	/// this view's subtree, as one flat node.
+	///
+	/// a requirement rather than a default: an opaque `some View` forwards only
+	/// requirements, so this is the door a body-based view's `body` reaches the
+	/// arena through.
+	var viewNode: ViewNode { get }
+}
+
+// MARK: - Never
+
+/// the sentinel `Body` of a primitive view: a view with no body of its own.
+extension Never: View {
+	public typealias Body = Never
+	/// a `Never` body is never read — asking a primitive for its body is a bug,
+	/// and the trap names it.
+	public var body: Never { fatalError("Never.body") }
+	/// the empty node: a `Never` view frames nothing.
+	public var viewNode: ViewNode { .empty }
+	public func render(into buffer: inout HTMLBuffer) {}
+}
 
 // MARK: - Flat bridge
 
-extension View {
+extension View where Body == Never {
+	/// a primitive has no body to render; the trap names the mistake.
+	public var body: Never { fatalError("primitive view has no body") }
+
 	/// this view's subtree, as one flat node.
 	///
 	/// an arena-backed view hands over the node it already built; every other
@@ -31,6 +68,16 @@ extension View {
 		return ViewNode.rawRender { buffer in self.render(into: &buffer) }
 		#endif
 	}
+}
+
+// MARK: - Composed views
+
+extension View {
+	/// a composed view's node is its body's node.
+	public var viewNode: ViewNode { body.viewNode }
+
+	/// a composed view renders its body.
+	public func render(into buffer: inout HTMLBuffer) { body.render(into: &buffer) }
 }
 
 extension View {

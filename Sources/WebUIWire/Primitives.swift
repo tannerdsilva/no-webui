@@ -291,6 +291,9 @@ public struct Input: ArenaBackedView {
     public let placeholder: String
     public let type: InputType?
     public let value: String
+    /// whether a checkbox/radio renders checked — the SSR state a two-way
+    /// binding's `Toggle` reads back from.
+    public let checked: Bool
     public let disabled: Bool
     public let required: Bool
     public let accept: String
@@ -308,6 +311,7 @@ public struct Input: ArenaBackedView {
         placeholder: String = "",
         type: InputType? = .text,
         value: String = "",
+        checked: Bool = false,
         disabled: Bool = false,
         required: Bool = false,
         accept: String = "",
@@ -320,6 +324,7 @@ public struct Input: ArenaBackedView {
         self.placeholder = placeholder
         self.type = type
         self.value = value
+        self.checked = checked
         self.disabled = disabled
         self.required = required
         self.accept = accept
@@ -349,6 +354,7 @@ public struct Input: ArenaBackedView {
         if let type { bag.append(.type(type.rawValue)) }
         if !placeholder.isEmpty { bag.append(.placeholder(placeholder)) }
         if !value.isEmpty { bag.append(.value(value)) }
+        if checked { bag.append(.flag(.checked)) }
         if disabled { bag.append(.flag(.disabled)) }
         if required { bag.append(.flag(.required)) }
         // a file input's picker filters by `accept` and `multiple` lets the

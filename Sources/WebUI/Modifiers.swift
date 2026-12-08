@@ -136,7 +136,10 @@ extension View {
         return node.adding(attributes: [.style(.custom("margin-\(edge.cssName)"), "var(\(space.cssVariable))")])
     }
     /// one token on one side: `padding-left: var(--space-N);`.
-    public consuming func padding(_ edge: Edge, _ space: SpaceToken) -> ViewNode {
+    ///
+    /// `token` defaults to `.four`, the scale step the no-argument
+    /// `.padding()` uses, so `.padding(.top)` is the one-sided spelling of it.
+    public consuming func padding(_ edge: Edge, _ space: SpaceToken = .four) -> ViewNode {
         let node = viewNode
         _ = consume self
         return node.adding(attributes: [.style(.custom("padding-\(edge.cssName)"), "var(\(space.cssVariable))")])
@@ -584,5 +587,331 @@ extension View {
         perform mutation: @escaping @Sendable (StateBinding<State>) -> Void
     ) -> ViewNode {
         viewNode.decorating(with: EventHandlerModifier(event: event, handler: stateHandler(event, binding: binding, mutation: mutation)))
+    }
+}
+
+// MARK: - SwiftUI Alignment
+//
+// the two-axis placement a frame and an overlay take. SwiftUI spells it with
+// eight points around a centre; the CSS it lands on has two vocabularies —
+// flex alignment (`align-items` across the cross axis, `justify-content` along
+// the main one) and absolute insets — so the enum carries both readings and
+// neither modifier invents its own.
+
+/// where content sits inside its frame: the eight points around the centre, as SwiftUI names them.
+public enum Alignment: Sendable, Hashable, CaseIterable {
+    case center
+    case top
+    case bottom
+    case leading
+    case trailing
+    case topLeading
+    case topTrailing
+    case bottomLeading
+    case bottomTrailing
+
+    /// the flex cross-axis value (`align-items`) for this placement.
+    public var alignItems: String {
+        switch self {
+        case .top, .topLeading, .topTrailing: return "flex-start"
+        case .bottom, .bottomLeading, .bottomTrailing: return "flex-end"
+        case .center, .leading, .trailing: return "center"
+        }
+    }
+
+    /// the flex main-axis value (`justify-content`) for this placement.
+    public var justifyContent: String {
+        switch self {
+        case .leading, .topLeading, .bottomLeading: return "flex-start"
+        case .trailing, .topTrailing, .bottomTrailing: return "flex-end"
+        case .center, .top, .bottom: return "center"
+        }
+    }
+}
+
+// MARK: - SwiftUI typography
+//
+// the sheet's type scale is one dimensional (`--font-size-2xs` … `--font-size-5xl`)
+// and SwiftUI's text styles are eleven named sizes; the mapping below is the
+// nearest step on that scale, kept in the enum so a call site names a style and
+// the sheet keeps owning the numbers.
+//
+// | style       | size token        | extra declaration                      |
+// | ----------- | ----------------- | -------------------------------------- |
+// | largeTitle  | --font-size-5xl   | —                                      |
+// | title       | --font-size-4xl   | —                                      |
+// | title2      | --font-size-3xl   | —                                      |
+// | title3      | --font-size-2xl   | —                                      |
+// | headline    | --font-size-xl    | font-weight: var(--font-weight-semibold) |
+// | body        | --font-size-base  | —                                      |
+// | callout     | --font-size-base  | —                                      |
+// | subheadline | --font-size-sm    | —                                      |
+// | caption     | --font-size-xs    | —                                      |
+// | monospaced  | --font-size-base  | font-family: var(--font-mono)          |
+//
+// callout and body share a step: the sheet has no size between 1rem and
+// 0.875rem, and collapsing them keeps the order (body ≥ callout > subheadline)
+// that a reader sees rather than inventing a token the sheet does not define.
+
+/// one of SwiftUI's named text styles, mapped onto the sheet's `--font-size-*` / `--font-weight-*` steps.
+public enum TextStyle: Sendable, Hashable, CaseIterable {
+    case largeTitle
+    case title
+    case title2
+    case title3
+    case headline
+    case subheadline
+    case body
+    case callout
+    case caption
+    case monospaced
+
+    /// the `--font-size-*` custom property this style renders at.
+    public var fontSizeVariable: String {
+        switch self {
+        case .largeTitle: return "--font-size-5xl"
+        case .title: return "--font-size-4xl"
+        case .title2: return "--font-size-3xl"
+        case .title3: return "--font-size-2xl"
+        case .headline: return "--font-size-xl"
+        case .subheadline: return "--font-size-sm"
+        case .body, .callout, .monospaced: return "--font-size-base"
+        case .caption: return "--font-size-xs"
+        }
+    }
+
+    /// the `--font-weight-*` step this style carries, when it carries one.
+    public var fontWeightVariable: String? {
+        switch self {
+        case .headline: return "--font-weight-semibold"
+        default: return nil
+        }
+    }
+
+    /// the `--font-*` family this style carries, when it is a face rather than a size.
+    public var fontFamilyVariable: String? {
+        switch self {
+        case .monospaced: return "--font-mono"
+        default: return nil
+        }
+    }
+}
+
+// MARK: - SwiftUI Modifier Methods
+//
+// the SwiftUI spellings, each settling onto the content's own node through the
+// same `adding(attributes:)` door every 1.x modifier uses, so a chain costs no
+// wrapper type and the bytes are the ones the existing `style` vocabulary
+// already emits.
+//
+// two names were already taken and keep their 1.x declaration: `cornerRadius(_
+// radius: String)` gains the token overload beside it, and `disabled(_:)` /
+// `hidden()` are the 1.x presence-attribute doors (they emit the html
+// attribute, not a css rule), so no second spelling of them exists here.
+
+extension View {
+    /// a fixed and/or bounded size, with the content's placement inside it.
+    ///
+    /// the width and height families are inline declarations, so a frame costs
+    /// no class and no generated rule. `alignment` is emitted only when it is
+    /// not `.center`: SwiftUI's default placement is already the css default
+    /// for a centred flex line, and the two flex properties are inert on a
+    /// block box — so a non-centre alignment declares the flex container it
+    /// means (`display: flex`) instead of shipping properties nothing applies.
+    public consuming func frame(
+        width: CSSLength? = nil,
+        height: CSSLength? = nil,
+        minWidth: CSSLength? = nil,
+        maxWidth: CSSLength? = nil,
+        minHeight: CSSLength? = nil,
+        maxHeight: CSSLength? = nil,
+        alignment: Alignment = .center
+    ) -> ViewNode {
+        var bag: [ElementAttribute] = []
+        if let width { bag.append(.style(.width, width.cssText)) }
+        if let height { bag.append(.style(.height, height.cssText)) }
+        if let minWidth { bag.append(.style(.custom("min-width"), minWidth.cssText)) }
+        if let maxWidth { bag.append(.style(.maxWidth, maxWidth.cssText)) }
+        if let minHeight { bag.append(.style(.custom("min-height"), minHeight.cssText)) }
+        if let maxHeight { bag.append(.style(.custom("max-height"), maxHeight.cssText)) }
+        if alignment != .center {
+            bag.append(.style(.display, "flex"))
+            bag.append(.style(.alignItems, alignment.alignItems))
+            bag.append(.style(.custom("justify-content"), alignment.justifyContent))
+        }
+        let node = viewNode
+        _ = consume self
+        return node.adding(attributes: bag)
+    }
+
+    /// the token form of `backgroundColor`: `background-color: var(--color-…);`.
+    public consuming func background(_ token: ColorToken) -> ViewNode {
+        let node = viewNode
+        _ = consume self
+        return node.adding(attributes: [.style(.backgroundColor, "var(\(token.cssVariable))")])
+    }
+
+    /// the SwiftUI spelling of `foregroundColor(_:)`: `color: var(--color-…);`.
+    public consuming func foregroundStyle(_ token: ColorToken) -> ViewNode {
+        let node = viewNode
+        _ = consume self
+        return node.adding(attributes: [.style(.color, "var(\(token.cssVariable))")])
+    }
+
+    /// one of SwiftUI's named text styles, as the sheet's size (and weight or family) tokens.
+    public consuming func font(_ style: TextStyle) -> ViewNode {
+        var bag: [ElementAttribute] = [.style(.fontSize, "var(\(style.fontSizeVariable))")]
+        if let weight = style.fontWeightVariable {
+            bag.append(.style(.fontWeight, "var(\(weight))"))
+        }
+        if let family = style.fontFamilyVariable {
+            bag.append(.style(.fontFamily, "var(\(family))"))
+        }
+        let node = viewNode
+        _ = consume self
+        return node.adding(attributes: bag)
+    }
+
+    /// the type scale's weight step, as the numeric `font-weight` the sheet compares against.
+    public consuming func fontWeight(_ weight: FontWeight) -> ViewNode {
+        let node = viewNode
+        _ = consume self
+        return node.adding(attributes: [.style(.fontWeight, weight.rawValue)])
+    }
+
+    /// `font-weight: 700;` — the sheet's bold step.
+    public consuming func bold() -> ViewNode {
+        let node = viewNode
+        _ = consume self
+        return node.adding(attributes: [.style(.fontWeight, FontWeight.bold.rawValue)])
+    }
+
+    /// `font-style: italic;`.
+    public consuming func italic() -> ViewNode {
+        let node = viewNode
+        _ = consume self
+        return node.adding(attributes: [.style(.custom("font-style"), "italic")])
+    }
+
+    /// the sheet's monospace family: `font-family: var(--font-mono);`.
+    public consuming func monospaced() -> ViewNode {
+        let node = viewNode
+        _ = consume self
+        return node.adding(attributes: [.style(.fontFamily, "var(--font-mono)")])
+    }
+
+    /// one spacing token all round: `padding: var(--space-4);` — SwiftUI's `.padding()`.
+    public consuming func padding() -> ViewNode {
+        let node = viewNode
+        _ = consume self
+        return node.adding(attributes: [.style(.padding, "var(\(SpaceToken.four.cssVariable))")])
+    }
+
+    /// one token on both sides of an axis: two longhand declarations, in one bag.
+    public consuming func padding(_ axis: SpacingAxis, _ space: SpaceToken = .four) -> ViewNode {
+        let first: Edge
+        let second: Edge
+        switch axis {
+        case .horizontal:
+            first = .left
+            second = .right
+        case .vertical:
+            first = .top
+            second = .bottom
+        }
+        let node = viewNode
+        _ = consume self
+        return node.adding(attributes: [
+            .style(.custom("padding-\(first.cssName)"), "var(\(space.cssVariable))"),
+            .style(.custom("padding-\(second.cssName)"), "var(\(space.cssVariable))"),
+        ])
+    }
+
+    /// `opacity: 0.5;` — clamped to `0...1`, because a value outside it is not a
+    /// state css can show (both ends are already transparent).
+    public consuming func opacity(_ value: Double) -> ViewNode {
+        let clamped = Swift.min(Swift.max(value, 0), 1)
+        let node = viewNode
+        _ = consume self
+        return node.adding(attributes: [.style(.custom("opacity"), Self.cssNumber(clamped))])
+    }
+
+    /// a corner radius from the sheet's `--radius-*` scale.
+    public consuming func cornerRadius(_ token: RadiusToken) -> ViewNode {
+        let node = viewNode
+        _ = consume self
+        return node.adding(attributes: [.style(.borderRadius, "var(\(token.cssVariable))")])
+    }
+
+    /// layer `content` over this view at `alignment`.
+    ///
+    /// the host is a positioned box (`position: relative`) holding the content
+    /// and one absolutely-positioned layer, so the overlay follows its content
+    /// instead of the nearest positioned ancestor — which is what SwiftUI's
+    /// `.overlay` means. the layer is one plain `div` with the placement
+    /// inline; there is no generated class, so a page that never overlays
+    /// ships no bytes for it.
+    public func overlay(
+        alignment: Alignment = .center,
+        @ElementBuilder content: () -> ViewNode
+    ) -> ViewNode {
+        let layered = content()
+        let layer = Element(.div, Self.overlayInsets(alignment)) { layered }.viewNode
+        return Element(.div, [.style(.custom("position"), "relative")]) {
+            viewNode
+            layer
+        }.viewNode
+    }
+
+    /// the SwiftUI spelling of `.onClick`: a tap re-renders the page.
+    public func onTapGesture(perform action: @escaping RefreshAction) -> ViewNode {
+        onClick(perform: action)
+    }
+
+    /// one double without a trailing `.0`: `opacity: 1;`, not `opacity: 1.0;`.
+    private static func cssNumber(_ value: Double) -> String {
+        var text = String(value)
+        if text.hasSuffix(".0") { text.removeLast(2) }
+        return text
+    }
+
+    /// the absolute-placement declarations one alignment means, in emit order.
+    private static func overlayInsets(_ alignment: Alignment) -> [ElementAttribute] {
+        var bag: [ElementAttribute] = [.style(.custom("position"), "absolute")]
+        switch alignment {
+        case .center:
+            bag.append(.style(.custom("top"), "50%"))
+            bag.append(.style(.custom("left"), "50%"))
+            bag.append(.style(.custom("transform"), "translate(-50%, -50%)"))
+        case .top:
+            bag.append(.style(.custom("top"), "0"))
+            bag.append(.style(.custom("left"), "50%"))
+            bag.append(.style(.custom("transform"), "translateX(-50%)"))
+        case .bottom:
+            bag.append(.style(.custom("bottom"), "0"))
+            bag.append(.style(.custom("left"), "50%"))
+            bag.append(.style(.custom("transform"), "translateX(-50%)"))
+        case .leading:
+            bag.append(.style(.custom("top"), "50%"))
+            bag.append(.style(.custom("left"), "0"))
+            bag.append(.style(.custom("transform"), "translateY(-50%)"))
+        case .trailing:
+            bag.append(.style(.custom("top"), "50%"))
+            bag.append(.style(.custom("right"), "0"))
+            bag.append(.style(.custom("transform"), "translateY(-50%)"))
+        case .topLeading:
+            bag.append(.style(.custom("top"), "0"))
+            bag.append(.style(.custom("left"), "0"))
+        case .topTrailing:
+            bag.append(.style(.custom("top"), "0"))
+            bag.append(.style(.custom("right"), "0"))
+        case .bottomLeading:
+            bag.append(.style(.custom("bottom"), "0"))
+            bag.append(.style(.custom("left"), "0"))
+        case .bottomTrailing:
+            bag.append(.style(.custom("bottom"), "0"))
+            bag.append(.style(.custom("right"), "0"))
+        }
+        return bag
     }
 }

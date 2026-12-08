@@ -29,18 +29,30 @@ public protocol AnyStateBinding: Sendable {
 /// `commit` runs the mutation through the store's own door, so the revision bump
 /// and the observer notification happen exactly where every other write happens:
 /// a binding cannot produce a change no observer hears about.
+///
+/// `read` is the other half of a two-way binding. it is optional because the
+/// write door is the one every caller needs: `Store.binding` is a write-only
+/// door, and only the render loop — which holds the store — can also hand over a
+/// reader. a projected `Binding` needs both halves, so `StatefulPage.stateBinding`
+/// and `Binding.page(_:as:)` answer `nil` for a reader-less binding rather than
+/// trapping at a getter nobody expected to run.
 public struct StateBinding<State: Sendable>: AnyStateBinding {
 	/// the store's revision when this binding was handed out — what a render
 	/// that used it was looking at.
 	public let revision: UInt64
 
+	/// the store's committed state, when this binding was made with a reader.
+	public let read: (@Sendable () -> State)?
+
 	private let commit: @Sendable (@Sendable (inout State) -> Void) -> Void
 
 	public init(
 		revision: UInt64,
+		read: (@Sendable () -> State)? = nil,
 		commit: @escaping @Sendable (@Sendable (inout State) -> Void) -> Void
 	) {
 		self.revision = revision
+		self.read = read
 		self.commit = commit
 	}
 
@@ -65,5 +77,41 @@ public enum StateRenderScope {
 	/// is not bound to a store of that state type.
 	public static func binding<State: Sendable>(of _: State.Type) -> StateBinding<State>? {
 		current as? StateBinding<State>
+	}
+}
+
+// MARK: - The page-state binding
+//
+// the bridge from the ambient render scope to a SwiftUI `Binding`. it lives
+// here, not in `WebUIWire`: the wire leaf cannot name `StateBinding` (it is in
+// this target, above the leaf), and a `Binding` is the only thing this file
+// adds to it — the leaf keeps the value type, this target keeps the door to the
+// store a render pass installed.
+
+extension Binding {
+	/// the live page-state binding this render pass installed, projected to `Subject`.
+	///
+	/// `nil` outside a state-bound render (a bare `.markup`, a fragment patch) and
+	/// `nil` when the installed binding carries no reader — the two cases where a
+	/// getter has nothing to answer. the setter is always live: it runs the
+	/// key-path write through ``StateBinding/mutate(_:)``, so a control's write
+	/// bumps the store's revision exactly like any other commit, and it writes the
+	/// *current* state rather than a copy the render happened to hold.
+	///
+	/// the base type is the page's state: `Binding.page(\.name, as: State.self)` is a
+	/// projection of `Binding<State>` onto one field, so the key path's root and the
+	/// state type are the same type — which is also what lets the call infer the
+	/// generic base of a static factory.
+	public static func page<Subject: Sendable>(
+		_ keyPath: WritableKeyPath<Value, Subject> & Sendable,
+		as _: Value.Type
+	) -> Binding<Subject>? {
+		guard let scope = StateRenderScope.binding(of: Value.self), let read = scope.read else {
+			return nil
+		}
+		return Binding<Subject>(
+			get: { read()[keyPath: keyPath] },
+			set: { next in scope.mutate { $0[keyPath: keyPath] = next } }
+		)
 	}
 }

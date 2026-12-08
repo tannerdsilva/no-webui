@@ -10,7 +10,7 @@
 # forced it. `Tests/WebUITests/FrozenSurfaceTests.swift` fails when this
 # file and a fresh extraction diverge, naming every added and removed symbol.
 #
-# re-measured 2026-12-08: 7840 symbols across 12 modules.
+# re-measured 2026-12-08: 7950 symbols across 12 modules.
 
 ## WebUIWire
 
@@ -308,6 +308,12 @@ BindTextAttribute.init(path:)
 BindTextAttribute.name
 BindTextAttribute.path
 BindTextAttribute.value
+Binding
+Binding.constant(_:)
+Binding.init(get:set:)
+Binding.projectedValue
+Binding.subscript(dynamicMember:)
+Binding.wrappedValue
 Blockquote
 Blockquote.content
 Blockquote.init(_:)
@@ -1313,10 +1319,11 @@ InlineEditAttribute.value
 Input
 Input.accept
 Input.attributes
+Input.checked
 Input.disabled
 Input.id
 Input.init(field:placeholder:type:value:disabled:required:accept:multiple:attributes:onChange:)
-Input.init(id:name:placeholder:type:value:disabled:required:accept:multiple:attributes:onChange:)
+Input.init(id:name:placeholder:type:value:checked:disabled:required:accept:multiple:attributes:onChange:)
 Input.multiple
 Input.name
 Input.onChange
@@ -1605,10 +1612,14 @@ Navigation.class
 Navigation.content
 Navigation.init(class:content:)
 Navigation.viewNode
+Never.Body
+Never.body
 Never.family
 Never.init(key:event:)
 Never.init(parts:)
 Never.parts
+Never.render(into:)
+Never.viewNode
 NoRestore
 NoRestore.attribute()
 NoRestore.init()
@@ -1738,6 +1749,20 @@ RGBA8.init(r:g:b:a:)
 RGBA8.packed
 RGBA8.r
 RGBA8.white
+RadiusToken
+RadiusToken.button
+RadiusToken.card
+RadiusToken.cssVariable
+RadiusToken.elevated
+RadiusToken.full
+RadiusToken.init(rawValue:)
+RadiusToken.input
+RadiusToken.lg
+RadiusToken.md
+RadiusToken.none
+RadiusToken.sm
+RadiusToken.xl
+RadiusToken.xxl
 Raw
 Raw.init(_:)
 Raw.markup
@@ -2246,6 +2271,7 @@ VerticalAlignment.center
 VerticalAlignment.cssValue
 VerticalAlignment.top
 View
+View.Body
 View.action(_:)
 View.action(_:on:)
 View.aria(_:)
@@ -2262,6 +2288,7 @@ View.bindAttr(_:_:)
 View.bindClass(_:_:)
 View.bindStyle(_:_:)
 View.bindText(_:)
+View.body
 View.checked(_:)
 View.clearOnSubmit(_:)
 View.clipboard(_:rich:richType:)
@@ -2286,6 +2313,7 @@ View.open(_:)
 View.padding(_:_:)
 View.padding(vertical:horizontal:)
 View.readonly(_:)
+View.render(into:)
 View.required(_:)
 View.role(_:)
 View.roving(_:)
@@ -3420,6 +3448,18 @@ A11yFinding.element
 A11yFinding.init(rule:element:message:)
 A11yFinding.message
 A11yFinding.rule
+Alignment
+Alignment.alignItems
+Alignment.bottom
+Alignment.bottomLeading
+Alignment.bottomTrailing
+Alignment.center
+Alignment.justifyContent
+Alignment.leading
+Alignment.top
+Alignment.topLeading
+Alignment.topTrailing
+Alignment.trailing
 AnyStateBinding
 AnyStateBinding.revision
 Audio
@@ -3431,6 +3471,7 @@ Audio.muted
 Audio.src
 Audio.tracks
 Audio.viewNode
+Binding.page(_:as:)
 CSRFError
 CSRFError.entropyUnavailable
 CSRFError.signingFailed
@@ -3511,6 +3552,9 @@ Dismissible.dismissRootIdentifier
 Dismissible.makeDismissal(ariaLabel:)
 Dismissible.onDismiss
 Dismissible.onDismiss(_:)
+Divider
+Divider.init()
+Divider.viewNode
 DrawerScrim
 DrawerScrim.init(id:target:class:ariaHidden:)
 DrawerScrim.viewNode
@@ -4389,6 +4433,17 @@ OptimisticClickModifier.decorate(_:into:)
 OptimisticClickModifier.handler
 OptimisticClickModifier.init(prediction:handler:)
 OptimisticClickModifier.prediction
+Picker
+Picker.content
+Picker.init(_:selection:content:)
+Picker.selection
+Picker.title
+Picker.viewNode
+PickerOption
+PickerOption.init(_:value:)
+PickerOption.label
+PickerOption.value
+PickerOption.viewNode
 Picture
 Picture.init(tracks:)
 Picture.tracks
@@ -4446,6 +4501,11 @@ RuntimeConfig.wsReconnect
 RuntimeConfig.wsUrl
 SHA256
 SHA256.hex(_:)
+SecureField
+SecureField.init(_:text:)
+SecureField.prompt
+SecureField.text
+SecureField.viewNode
 SecureRandom
 SecureRandom.requireBytes(_:using:)
 SecureRandomSource
@@ -4456,6 +4516,12 @@ SessionKey
 SessionKey.hash
 SessionKey.init(hash:)
 Set.strict
+Slider
+Slider.bounds
+Slider.init(value:in:step:)
+Slider.step
+Slider.value
+Slider.viewNode
 Source
 Source.init(src:type:media:)
 Source.media
@@ -4472,8 +4538,9 @@ StableIDEventHandlerModifier.event
 StableIDEventHandlerModifier.handler
 StableIDEventHandlerModifier.init(componentID:event:handler:)
 StateBinding
-StateBinding.init(revision:commit:)
+StateBinding.init(revision:read:commit:)
 StateBinding.mutate(_:)
+StateBinding.read
 StateBinding.revision
 StateRenderScope
 StateRenderScope.$current
@@ -4502,6 +4569,30 @@ TextAlignment.init(rawValue:)
 TextAlignment.justify
 TextAlignment.left
 TextAlignment.right
+TextField
+TextField.init(_:text:)
+TextField.prompt
+TextField.text
+TextField.viewNode
+TextStyle
+TextStyle.body
+TextStyle.callout
+TextStyle.caption
+TextStyle.fontFamilyVariable
+TextStyle.fontSizeVariable
+TextStyle.fontWeightVariable
+TextStyle.headline
+TextStyle.largeTitle
+TextStyle.monospaced
+TextStyle.subheadline
+TextStyle.title
+TextStyle.title2
+TextStyle.title3
+Toggle
+Toggle.init(_:isOn:)
+Toggle.isOn
+Toggle.title
+Toggle.viewNode
 Track
 Track.default
 Track.init(src:kind:srclang:label:default:)
@@ -4539,7 +4630,9 @@ Video.viewNode
 View.a11yAudit()
 View.addClass(_:when:)
 View.attribute(_:_:)
+View.background(_:)
 View.backgroundColor(_:)
+View.bold()
 View.border(_:)
 View.class(_:)
 View.classes(_:)
@@ -4550,17 +4643,23 @@ View.display(_:)
 View.errorBoundary(_:)
 View.fill()
 View.flex(_:)
+View.font(_:)
 View.font(size:weight:)
 View.fontFamily(_:)
+View.fontWeight(_:)
 View.foregroundColor(_:)
+View.foregroundStyle(_:)
+View.frame(width:height:minWidth:maxWidth:minHeight:maxHeight:alignment:)
 View.iconSize(_:)
 View.id(_:)
+View.italic()
 View.margin(_:)
 View.margin(_:_:)
 View.margin(horizontal:vertical:)
 View.maxWidth(_:)
 View.minHeight(_:)
 View.minWidth(_:)
+View.monospaced()
 View.on(_:_:perform:)
 View.on(_:id:outcome:)
 View.onAction(_:id:on:outcome:)
@@ -4575,6 +4674,10 @@ View.onInput(id:perform:)
 View.onOptimisticClick(predict:perform:)
 View.onSubmit(_:perform:)
 View.onSubmit(id:perform:)
+View.onTapGesture(perform:)
+View.opacity(_:)
+View.overlay(alignment:content:)
+View.padding()
 View.padding(_:)
 View.padding(_:_:)
 View.padding(horizontal:vertical:)
@@ -4584,6 +4687,12 @@ View.style(_:_:)
 View.textAlign(_:)
 ViewModifier.andThen(_:)
 ViewModifier.apply(to:)
+ViewSnapshot
+ViewSnapshot.description
+ViewSnapshot.diff(_:)
+ViewSnapshot.init(_:)
+ViewSnapshot.markup
+ViewSnapshot.of(_:)
 WebUIAssets
 WebUIAssets.css
 WebUIAssets.cssBrotli
@@ -7457,6 +7566,7 @@ StatefulPage.State
 StatefulPage.binding
 StatefulPage.body(_:)
 StatefulPage.initialState()
+StatefulPage.stateBinding
 StatefulPageSession
 StatefulPageSession.init(_:maxRenderPasses:)
 StatefulPageSession.init(_:store:maxRenderPasses:)

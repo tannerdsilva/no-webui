@@ -23,10 +23,45 @@ public protocol StatefulPage: Sendable {
 	func initialState() -> State
 
 	/// the page, rendered from `state`.
+	///
+	/// implement this door, or the binding one — a page implements ONE of the
+	/// two, and each has a default that forwards to the other.
 	func body(_ state: State) -> Body
+
+	/// the page, rendered from a two-way binding to its state.
+	///
+	/// the render loop calls THIS door. the default below forwards it to
+	/// `body(_ state: State)`, so a page written against the value form compiles
+	/// and renders unchanged; a page written against this form is reached here
+	/// directly, and `state.name` is a `Binding` to hand a `TextField`.
+	func body(_ state: Binding<State>) -> Body
 }
 
 extension StatefulPage {
+	/// the binding door's default: a page that never opted into bindings keeps
+	/// rendering from the state the pass read.
+	public func body(_ state: Binding<State>) -> Body {
+		body(state.wrappedValue)
+	}
+
+	/// the value door's default: a page that writes only the binding form is
+	/// reached from the value the pass rendered, forwarded to the live binding the
+	/// pass installed.
+	///
+	/// a page that implements the value form never reaches this default — its own
+	/// declaration is the witness the loop's call resolves to. the trap names the
+	/// one case neither default can serve: a page with only a binding body
+	/// rendered outside a state-bound pass, where there is no binding to hand
+	/// over and no value form to fall back to.
+	public func body(_ state: State) -> Body {
+		guard let live = stateBinding else {
+			fatalError(
+				"\(Self.self) implements body(_ state: Binding<State>) but was rendered outside a state-bound pass: run it through StatefulPageSession so the store's binding is in scope."
+			)
+		}
+		return body(live)
+	}
+
 	/// the store this render is bound to, as a typed door.
 	///
 	/// nil outside a state-bound render (a fragment re-render, a bare
@@ -34,6 +69,23 @@ extension StatefulPage {
 	/// of mutating a store nobody observes.
 	public var binding: StateBinding<State>? {
 		StateRenderScope.binding(of: State.self)
+	}
+
+	/// the same door as a SwiftUI ``Binding``, for a body that writes state
+	/// directly rather than through the state it was handed.
+	///
+	/// it is ``Binding/page(_:as:)`` projected onto the whole state (`\.self`), so
+	/// the two ways into the store's binding cannot drift.
+	///
+	/// the spelling is `stateBinding`, not `$state`: swift reserves a `$` prefix
+	/// for the members a property wrapper synthesizes, so a hand-written `$state`
+	/// is rejected by the compiler ("cannot declare entity named '$state'").
+	/// inside the binding body overload the author already holds a
+	/// `Binding<State>`, whose own `projectedValue` is the same projection, so the
+	/// SwiftUI reading (`state.name` for a control, `state.name.wrappedValue` for
+	/// a direct write) is unchanged for the one place a page body writes state.
+	public var stateBinding: Binding<State>? {
+		Binding.page(\.self, as: State.self)
 	}
 }
 
@@ -242,6 +294,9 @@ public final class StatefulPageSession<Page: StatefulPage>: Sendable {
 
 	/// render → revision check → re-render, bounded by `maxRenderPasses`.
 	private func renderSettled(in context: RenderContext) -> PageRender {
+		// one local: the closures below are `@Sendable` and escaping, so they
+		// capture the store itself rather than reaching for `self.store`.
+		let store = self.store
 		var passes = 0
 		while true {
 			passes += 1
@@ -250,14 +305,26 @@ public final class StatefulPageSession<Page: StatefulPage>: Sendable {
 			// patch's controls routing to the handlers the page built, and it is
 			// why one click is one patch rather than a re-registration storm.
 			context.router.begin(context.session)
-			let state = store.read()
 			let revision = store.revision
-			let binding = store.binding
+			// the pass's binding carries a reader as well as the writer: a
+			// projected `state.field` getter reads the store's committed state,
+			// and its setter is a key-path write through the store's own commit
+			// door, so a control cannot write a stale copy of the fields it does
+			// not name.
+			let scope = StateBinding(
+				revision: revision,
+				read: { store.read() },
+				commit: { mutation in _ = store.commit(mutation) }
+			)
+			let binding = Binding<Page.State>(
+				get: { store.read() },
+				set: { next in scope.mutate { $0 = next } }
+			)
 			var buffer = HTMLBuffer()
 			let mark = buffer.beginRegion(Self.bodyRegion)
-			StateRenderScope.$current.withValue(binding) {
+			StateRenderScope.$current.withValue(scope) {
 				RenderContext.$current.withValue(context) {
-					page.body(state).render(into: &buffer)
+					page.body(binding).render(into: &buffer)
 				}
 			}
 			buffer.endRegion(Self.bodyRegion, from: mark)

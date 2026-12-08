@@ -1,0 +1,504 @@
+import Testing
+import Synchronization
+import WebUI
+import WebUIServer
+
+// n1c: the swiftui authoring surface.
+//
+// four groups, in the order the surface was built: `View.body` (composition that
+// costs no wrapper type), `Binding` and its page-state bridge (two-way state with
+// no macro), the five two-way controls (SSR state plus one routing pair each),
+// and the modifier set (each one a `style` declaration on the content's own
+// node, so the content's bytes are still there underneath it).
+//
+// the markup assertions are exact strings where the bytes are the contract (a
+// control's attribute order is what a client script matches on) and substring
+// assertions where the contract is one declaration inside a style attribute the
+// merge step owns the separator of.
+
+extension WebUITestRoot {
+	@Suite("swiftui surface", .serialized)
+	struct SwiftUISurfaceTests {
+		/// render `view` inside a pass against `context`'s router.
+		private func render(_ view: some View, in context: RenderContext) -> String {
+			RenderContext.$current.withValue(context) { view.markup.html }
+		}
+
+		/// a fresh pass with its own router and session, so minted ids restart at `c0`.
+		private func pass(_ name: String = "swiftui-surface") -> RenderContext {
+			RenderContext(router: EventRouter(), session: RenderSessionID(name))
+		}
+
+		// MARK: - View.body
+
+		/// a composed view: three levels of `body`, none of which renders bytes of its own.
+		private struct Heading: View {
+			var body: some View { Div { Text("heading") } }
+		}
+
+		private struct Wrapper: View {
+			var body: some View { Heading() }
+		}
+
+		@Test("a primitive renders its own bytes")
+		func primitiveRendersItsOwnBytes() {
+			#expect(Text("hello").markup.html == "hello")
+			#expect(Div { Text("x") }.markup.html == "<div>x</div>")
+			#expect(EmptyView().markup.html == "")
+		}
+
+		@Test("a body view forwards to its body")
+		func bodyViewForwards() {
+			#expect(Heading().markup.html == "<div>heading</div>")
+		}
+
+		@Test("nested body views forward, one node per level")
+		func nestedBodyViewsForward() {
+			#expect(Wrapper().markup.html == "<div>heading</div>")
+		}
+
+		@Test("a body view inside a builder renders once, not once per level")
+		func bodyViewInsideBuilderRendersOnce() {
+			// the measured regression this pins: with `viewNode` as an
+			// extension-only member, an opaque `some View` forwarded the
+			// protocol requirements only, so the default recursed into `body`
+			// and trapped. as a requirement it forwards to the witness.
+			#expect(Div { Wrapper() }.markup.html == "<div><div>heading</div></div>")
+		}
+
+		@Test("erased views render both")
+		func erasedViewsRenderBoth() {
+			let views: [any View] = [Text("a"), Heading()]
+			#expect(Div { views }.markup.html == "<div>a<div>heading</div></div>")
+		}
+
+		@Test("a body view's node is its body's node")
+		func bodyViewNodeIsItsBodysNode() {
+			#expect(Heading().viewNode.markup.html == Heading().body.viewNode.markup.html)
+			#expect(Heading().viewNode.markup.html == "<div>heading</div>")
+		}
+
+		// MARK: - Binding
+
+		/// the page state the binding tests mutate.
+		private struct Form: Sendable, Equatable {
+			var name = "Ada"
+			var dark = false
+		}
+
+		@Test("@dynamicMemberLookup projects one field, read and write")
+		func bindingProjectsAField() {
+			let box = Box(Form())
+			let name = box.binding.name
+
+			#expect(name.wrappedValue == "Ada")
+			name.wrappedValue = "Grace"
+			#expect(box.value.name == "Grace")
+			#expect(box.value.dark == false, "a projected write must not touch its siblings")
+
+			// `projectedValue` is the binding itself, so `$name` and `name` are one
+			// door — that is what lets a control take either spelling.
+			#expect(box.binding.projectedValue.name.wrappedValue == "Grace")
+		}
+
+		@Test("a binding writes through to a page store, not to a copy")
+		func bindingWritesThrough() {
+			let store = Store(Form())
+			let scope = StateBinding(
+				revision: store.revision,
+				read: { store.read() },
+				commit: { mutation in _ = store.commit(mutation) }
+			)
+			let projected = StateRenderScope.$current.withValue(scope) {
+				Binding.page(\.name, as: Form.self)
+			}
+
+			#expect(projected?.wrappedValue == "Ada")
+			projected?.wrappedValue = "Grace"
+			#expect(store.read().name == "Grace")
+			#expect(store.revision == 1, "a binding's write is a store commit")
+		}
+
+		@Test("the page bridge answers nil outside a state-bound render")
+		func pageBridgeIsNilWithoutAScope() {
+			#expect(Binding.page(\.name, as: Form.self) == nil)
+		}
+
+		// MARK: - Controls
+
+		@Test("TextField renders the SSR value and wires the input event")
+		func textFieldMarkup() {
+			let name = Box("Ada")
+			#expect(
+				render(TextField("Name", text: name.binding), in: pass())
+					== #"<input type="text" placeholder="Name" value="Ada" class="input" data-component-id="c0" data-event="input">"#
+			)
+		}
+
+		@Test("SecureField is the password spelling of the same control")
+		func secureFieldMarkup() {
+			let secret = Box("hunter2")
+			#expect(
+				render(SecureField("Password", text: secret.binding), in: pass())
+					== #"<input type="password" placeholder="Password" value="hunter2" class="input" data-component-id="c0" data-event="input">"#
+			)
+		}
+
+		@Test("Toggle renders checked when on")
+		func toggleCheckedMarkup() {
+			let on = Box(true)
+			#expect(
+				render(Toggle("Dark", isOn: on.binding), in: pass())
+					== #"<label class="checkbox"><input type="checkbox" checked class="checkbox__input" data-component-id="c0" data-event="change"><span class="checkbox__box"></span><span>Dark</span></label>"#
+			)
+		}
+
+		@Test("Toggle renders unchecked when off")
+		func toggleUncheckedMarkup() {
+			let off = Box(false)
+			#expect(
+				render(Toggle("Dark", isOn: off.binding), in: pass())
+					== #"<label class="checkbox"><input type="checkbox" class="checkbox__input" data-component-id="c0" data-event="change"><span class="checkbox__box"></span><span>Dark</span></label>"#
+			)
+		}
+
+		@Test("a toggle's change event writes the parsed value back")
+		func toggleChangeWritesBack() async {
+			let router = EventRouter()
+			let session = RenderSessionID("swiftui-toggle")
+			let on = Box(false)
+			_ = render(Toggle("Dark", isOn: on.binding), in: RenderContext(router: router, session: session))
+
+			_ = await router.handle(EventData(component: "c0", event: .change, data: ["value": .string("on")]), in: session)
+			#expect(on.value, "the html checkbox value is `on`, and it means checked")
+			_ = await router.handle(EventData(component: "c0", event: .change, data: ["value": .string("false")]), in: session)
+			#expect(on.value == false)
+		}
+
+		@Test("Picker renders options with values and marks the selected one")
+		func pickerMarkup() {
+			let fruit = Box("b")
+			#expect(
+				render(Picker("Fruit", selection: fruit.binding) {
+					PickerOption("Apple", value: "a")
+					PickerOption("Banana", value: "b")
+				}, in: pass())
+					== #"<label class="field"><span class="field__label">Fruit</span><select class="select" data-component-id="c0" data-event="change"><option value="a">Apple</option><option value="b" selected>Banana</option></select></label>"#
+			)
+		}
+
+		@Test("Picker moves its selected flag with the binding")
+		func pickerSelectionFollowsTheBinding() {
+			let fruit = Box("a")
+			let html = render(Picker("Fruit", selection: fruit.binding) {
+				PickerOption("Apple", value: "a")
+				PickerOption("Banana", value: "b")
+			}, in: pass())
+			#expect(html.contains(#"<option value="a" selected>Apple</option>"#), "got: \(html)")
+			#expect(html.contains(#"<option value="b">Banana</option>"#), "got: \(html)")
+		}
+
+		@Test("Slider renders its bounds, step and value")
+		func sliderMarkup() {
+			let level = Box(3.5)
+			#expect(
+				render(Slider(value: level.binding, in: 0...10, step: 0.5), in: pass())
+					== #"<input type="range" min="0" max="10" step="0.5" value="3.5" data-component-id="c0" data-event="input">"#
+			)
+		}
+
+		@Test("a slider's input parses and clamps to the bounds")
+		func sliderInputParsesAndClamps() async {
+			let router = EventRouter()
+			let session = RenderSessionID("swiftui-slider")
+			let level = Box(5.0)
+			_ = render(Slider(value: level.binding, in: 0...10), in: RenderContext(router: router, session: session))
+
+			_ = await router.handle(EventData(component: "c0", event: .input, data: ["value": .string("7")]), in: session)
+			#expect(level.value == 7)
+			_ = await router.handle(EventData(component: "c0", event: .input, data: ["value": .string("99")]), in: session)
+			#expect(level.value == 10, "a value outside the bounds is clamped, not stored")
+		}
+
+		@Test("Divider is a separator")
+		func dividerMarkup() {
+			#expect(Divider().markup.html == #"<hr class="divider" role="separator">"#)
+		}
+
+		// MARK: - Modifiers
+
+		@Test("frame emits its size family inline and keeps the content")
+		func frameSettlesSizes() {
+			let html = Div { Text("x") }.frame(
+				width: .px(320),
+				height: .px(48),
+				minWidth: .px(100),
+				maxWidth: .px(900),
+				minHeight: .px(10),
+				maxHeight: .px(80)
+			).markup.html
+			#expect(
+				html == #"<div style="width: 320px; height: 48px; min-width: 100px; max-width: 900px; min-height: 10px; max-height: 80px;">x</div>"#
+			)
+		}
+
+		@Test("frame emits alignment only when it is not centre, and as a flex container")
+		func frameEmitsNonCentreAlignment() {
+			let centre = Div { Text("x") }.frame(width: .px(320)).markup.html
+			#expect(!centre.contains("align-items"), "the default alignment emits nothing: \(centre)")
+
+			let topLeading = Div { Text("x") }.frame(width: .px(320), alignment: .topLeading).markup.html
+			#expect(topLeading.contains("display: flex;"), "got: \(topLeading)")
+			#expect(topLeading.contains("align-items: flex-start;"), "got: \(topLeading)")
+			#expect(topLeading.contains("justify-content: flex-start;"), "got: \(topLeading)")
+		}
+
+		@Test("background and foregroundStyle emit the sheet's colour tokens")
+		func colourModifiers() {
+			let background = Div { Text("x") }.background(.backgroundRaised).markup.html
+			#expect(background == #"<div style="background-color: var(--color-bg-raised);">x</div>"#)
+
+			let foreground = Div { Text("x") }.foregroundStyle(.textMuted).markup.html
+			#expect(foreground == #"<div style="color: var(--color-text-muted);">x</div>"#)
+		}
+
+		@Test("font maps every style onto a real --font-size step")
+		func fontStyles() {
+			#expect(Div { Text("x") }.font(.largeTitle).markup.html.contains("font-size: var(--font-size-5xl);"))
+			#expect(Div { Text("x") }.font(.title).markup.html.contains("font-size: var(--font-size-4xl);"))
+			#expect(Div { Text("x") }.font(.title2).markup.html.contains("font-size: var(--font-size-3xl);"))
+			#expect(Div { Text("x") }.font(.title3).markup.html.contains("font-size: var(--font-size-2xl);"))
+			#expect(Div { Text("x") }.font(.subheadline).markup.html.contains("font-size: var(--font-size-sm);"))
+			#expect(Div { Text("x") }.font(.body).markup.html.contains("font-size: var(--font-size-base);"))
+			#expect(Div { Text("x") }.font(.callout).markup.html.contains("font-size: var(--font-size-base);"))
+			#expect(Div { Text("x") }.font(.caption).markup.html.contains("font-size: var(--font-size-xs);"))
+
+			// headline carries its weight, monospaced its family.
+			#expect(
+				Div { Text("x") }.font(.headline).markup.html
+					== #"<div style="font-size: var(--font-size-xl); font-weight: var(--font-weight-semibold);">x</div>"#
+			)
+			#expect(
+				Div { Text("x") }.font(.monospaced).markup.html
+					== #"<div style="font-size: var(--font-size-base); font-family: var(--font-mono);">x</div>"#
+			)
+		}
+
+		@Test("weight, bold, italic and monospaced emit one declaration each")
+		func fontFaces() {
+			#expect(Div { Text("x") }.fontWeight(.semibold).markup.html == #"<div style="font-weight: 600;">x</div>"#)
+			#expect(Div { Text("x") }.bold().markup.html == #"<div style="font-weight: 700;">x</div>"#)
+			#expect(Div { Text("x") }.italic().markup.html == #"<div style="font-style: italic;">x</div>"#)
+			#expect(Div { Text("x") }.monospaced().markup.html == #"<div style="font-family: var(--font-mono);">x</div>"#)
+		}
+
+		@Test("the three padding spellings emit the longhands they mean")
+		func paddingShorthands() {
+			#expect(Div { Text("x") }.padding().markup.html == #"<div style="padding: var(--space-4);">x</div>"#)
+			#expect(
+				Div { Text("x") }.padding(.horizontal).markup.html
+					== #"<div style="padding-left: var(--space-4); padding-right: var(--space-4);">x</div>"#
+			)
+			#expect(
+				Div { Text("x") }.padding(.vertical, .two).markup.html
+					== #"<div style="padding-top: var(--space-2); padding-bottom: var(--space-2);">x</div>"#
+			)
+			#expect(Div { Text("x") }.padding(.top).markup.html == #"<div style="padding-top: var(--space-4);">x</div>"#)
+			#expect(Div { Text("x") }.padding(.left, .six).markup.html == #"<div style="padding-left: var(--space-6);">x</div>"#)
+		}
+
+		@Test("opacity clamps to 0...1")
+		func opacityClamps() {
+			#expect(Div { Text("x") }.opacity(0.5).markup.html == #"<div style="opacity: 0.5;">x</div>"#)
+			#expect(Div { Text("x") }.opacity(-2).markup.html == #"<div style="opacity: 0;">x</div>"#)
+			#expect(Div { Text("x") }.opacity(4).markup.html == #"<div style="opacity: 1;">x</div>"#)
+		}
+
+		@Test("cornerRadius names the sheet's radius scale")
+		func cornerRadiusUsesTheSheet() {
+			#expect(Div { Text("x") }.cornerRadius(.card).markup.html == #"<div style="border-radius: var(--radius-card);">x</div>"#)
+			#expect(Div { Text("x") }.cornerRadius(.full).markup.html == #"<div style="border-radius: var(--radius-full);">x</div>"#)
+			// the string door is still the string door.
+			#expect(Div { Text("x") }.cornerRadius("2px").markup.html == #"<div style="border-radius: 2px;">x</div>"#)
+		}
+
+		@Test("overlay wraps its content in a positioned host and places the layer")
+		func overlayPlacesItsLayer() {
+			let html = Div { Text("x") }.overlay(alignment: .topTrailing) { Text("badge") }.markup.html
+			#expect(
+				html == #"<div style="position: relative;"><div>x</div><div style="position: absolute; top: 0; right: 0;">badge</div></div>"#
+			)
+
+			let centred = Div { Text("x") }.overlay { Text("badge") }.markup.html
+			#expect(centred.contains("top: 50%;"), "got: \(centred)")
+			#expect(centred.contains("transform: translate(-50%, -50%);"), "got: \(centred)")
+		}
+
+		@Test("onTapGesture is the onClick door")
+		func onTapGestureIsOnClick() {
+			let router = EventRouter()
+			let html = render(Div { Text("x") }.onTapGesture { }, in: RenderContext(router: router))
+			#expect(html == #"<div data-component-id="c0" data-event="click">x</div>"#)
+			#expect(router.handlerCount == 1)
+		}
+
+		@Test("the presence-attribute hidden and disabled doors are unchanged")
+		func hiddenAndDisabled() {
+			// `hidden()` is the 1.x presence attribute (pinned by
+			// `BooleanAriaModifierTests`), not a css `visibility` rule: this slice
+			// adds no second meaning under an existing spelling.
+			#expect(Div { Text("x") }.hidden().markup.html == #"<div hidden>x</div>"#)
+			#expect(Div { Text("x") }.hidden(false).markup.html == #"<div>x</div>"#)
+			#expect(Div { Text("x") }.disabled().markup.html == #"<div disabled>x</div>"#)
+			#expect(Div { Text("x") }.disabled(false).markup.html == #"<div>x</div>"#)
+		}
+
+		// MARK: - ViewSnapshot
+
+		@Test("equal snapshots diff to nothing")
+		func equalSnapshotsDiffEmpty() {
+			let a = ViewSnapshot(Text("hello"))
+			#expect(a == ViewSnapshot.of(Text("hello")))
+			#expect(a.diff(ViewSnapshot.of(Text("hello"))) == [])
+			#expect(a.description == "hello")
+		}
+
+		@Test("one changed byte is one diff entry")
+		func oneChangedByteIsOneEntry() {
+			let a = ViewSnapshot(Text("hello"))
+			let b = ViewSnapshot(Text("hello!"))
+			let entries = a.diff(b)
+			#expect(entries.count == 1, "got: \(entries)")
+			#expect(entries.first == "line 1: hello -> hello!")
+		}
+
+		@Test("a structural change names the first difference and the line counts")
+		func structuralChangeDiffs() {
+			// a stack keeps the newlines its children are spaced by, so this pair
+			// differs in structure (three lines against one), not in one value.
+			let a = ViewSnapshot(VStack { Text("a") })
+			let b = ViewSnapshot(Text("a"))
+			let entries = a.diff(b)
+			#expect(entries.count == 3, "got: \(entries)")
+			#expect(entries[0].hasPrefix("line 1: - "), "got: \(entries)")
+			#expect(entries[1] == "line 1: + a", "got: \(entries)")
+			#expect(entries[2] == "lines: 3 -> 1", "got: \(entries)")
+		}
+
+		// MARK: - StatefulPage
+
+		/// a page whose body writes state through the two-way binding it is handed.
+		private struct BoundCounter: StatefulPage {
+			struct State: Sendable, Equatable {
+				var count = 0
+				var label = ""
+			}
+
+			func initialState() -> State { State() }
+
+			func body(_ state: Binding<State>) -> some View {
+				VStack {
+					Text("count \(state.count.wrappedValue)")
+					Button("bump").onClick { state.count.wrappedValue += 1 }
+					TextField("Label", text: state.label)
+				}
+			}
+		}
+
+		/// a page written against the value form — every page that existed before
+		/// this slice, and the one the loop must keep rendering unchanged.
+		private struct ValueCounter: StatefulPage {
+			struct State: Sendable, Equatable { var count = 0 }
+
+			func initialState() -> State { State() }
+
+			func body(_ state: State) -> some View {
+				VStack {
+					Text("count \(state.count)")
+					Button("bump").onClick(binding) { store in
+						store.mutate { $0.count += 1 }
+					}
+				}
+			}
+		}
+
+		@Test("a binding page mutates through its binding and re-renders with the new value")
+		func bindingPageMutatesAndReRenders() async throws {
+			let router = EventRouter()
+			let session = RenderSessionID("swiftui-bound-page")
+			let context = RenderContext(router: router, session: session)
+			let loop = StatefulPageSession(BoundCounter())
+
+			let first = try #require(loop.patch(in: context))
+			#expect(first.html.contains("count 0"), "got: \(first.html)")
+			#expect(first.html.contains(#"<input type="text" placeholder="Label" class="input""#), "got: \(first.html)")
+
+			// `c0` is the bump button, `c1` the text field: one mint order per pass.
+			_ = await router.handle(EventData(component: "c0", event: .click), in: session)
+			#expect(loop.store.read().count == 1)
+
+			let second = try #require(loop.patch(in: context))
+			#expect(second.html.contains("count 1"), "got: \(second.html)")
+			#expect(second.revision == 1)
+
+			// the text field's binding writes the same store, through its SSR value.
+			_ = await router.handle(EventData(component: "c1", event: .input, data: ["value": .string("hi")]), in: session)
+			#expect(loop.store.read().label == "hi")
+			let third = try #require(loop.patch(in: context))
+			#expect(third.html.contains(#"value="hi""#), "got: \(third.html)")
+		}
+
+		@Test("a value page still renders through the loop")
+		func valuePageStillRenders() async throws {
+			let router = EventRouter()
+			let session = RenderSessionID("swiftui-value-page")
+			let context = RenderContext(router: router, session: session)
+			let loop = StatefulPageSession(ValueCounter())
+
+			let first = try #require(loop.patch(in: context))
+			#expect(first.html.contains("count 0"), "got: \(first.html)")
+
+			_ = await router.handle(EventData(component: "c0", event: .click), in: session)
+			let second = try #require(loop.patch(in: context))
+			#expect(second.html.contains("count 1"), "got: \(second.html)")
+		}
+
+		@Test("stateBinding is the page's own door to the ambient binding")
+		func pageStateBindingDoor() {
+			struct Probe: StatefulPage {
+				struct State: Sendable { var count = 0 }
+				func initialState() -> State { State() }
+				func body(_ state: State) -> some View {
+					// read the ambient projection the pass installed; nil is the
+					// only alternative outside a pass
+					Text(stateBinding == nil ? "unbound" : "bound")
+				}
+			}
+
+			let router = EventRouter()
+			let context = RenderContext(router: router, session: RenderSessionID("swiftui-state-door"))
+			let html = StatefulPageSession(Probe()).patch(in: context)?.html ?? ""
+			#expect(html.contains("bound"), "got: \(html)")
+			#expect(Probe().stateBinding == nil, "outside a pass there is no binding")
+		}
+	}
+}
+
+/// a sendable box, so a test's binding storage can live outside the `@Sendable`
+/// closures a control captures.
+final class Box<Value: Sendable>: Sendable {
+	private let storage: Mutex<Value>
+
+	init(_ initial: Value) {
+		self.storage = Mutex(initial)
+	}
+
+	var value: Value {
+		get { storage.withLock { $0 } }
+		set { storage.withLock { $0 = newValue } }
+	}
+
+	var binding: Binding<Value> {
+		Binding(get: { self.value }, set: { self.value = $0 })
+	}
+}
