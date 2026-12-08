@@ -195,9 +195,10 @@ struct WebUIGreetingIsland {
 `IslandEntry` (in `WebUIClientRuntime`) owns the wasi plumbing — the input and frame
 buffers, utf-8 decode, the five standard exports (§5), and the mount-envelope decode —
 so a product's `main` is one unconditional line with no `#if os(WASI)` at the call site:
-the conditional lives inside `run`, which compiles to a no-op on a host build. a product
-with an extra capability export (the validate island's `webui_validate`) adds just that
-one `@_expose(wasm, …)` function.
+the conditional lives inside `run`, which compiles to a no-op on a host build. a
+*capability* product adds no export of its own — its surface is exactly the wire ∪ ABI
+set — while a static island may keep one (the grant-less validate island's
+`webui_validate`), declared as a single `@_expose(wasm, …)` function.
 
 ### step 3 — the manifest
 
@@ -495,10 +496,13 @@ set, zero per-product branching: a static island installs no dispatch, and
 `webui_dispatch_event` then returns `0` — which the engine reads exactly as it reads a
 missing export, i.e. leave the region alone.
 
-a product may add its own export on top (the validate island's `webui_validate`), and
-the export audit derives the expected set from the sources: exports must equal the
-runtime's `@_expose` set plus this product's own, so a fifth export nobody declared is
-a wire change that belongs in source, and a new capability is covered automatically.
+a *capability* island's export set is exactly the wire set or the wire ∪ ABI set: the
+export audit parses the product's own sources and fails the cross-build with a named
+error when a per-app `@_expose` (`webui_editor_call`, `webui_sheet_call`, …) rides beside
+them. a static island (an empty grant) may keep one export of its own — the reference
+product's `webui_validate` — because it names no host door for the grant audit to
+cover. a fifth *wire* export nobody declared is still a wire change that belongs in
+source, and a new capability is covered automatically.
 
 ### building — `wasm-island --all`
 

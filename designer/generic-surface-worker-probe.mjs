@@ -14,13 +14,14 @@
 // What each browser must show:
 //   1. `{kind:'init', url}` → `{kind:'ready'}` (the wasm instantiates with
 //      stub imports and `_start` runs).
-//   2. one legacy `{kind:'call', id, request}` → `{kind:'result', id, output,
-//      tail, ms}` whose `output` parses as JSON and whose `ms` is a number.
-//   3. one `{kind:'exec', id, request}` (string form). The workspaces artifact
-//      exports `webui_worker_exec` but installs no `ClientABI.workerHook`, so
-//      the door answers `0`: the documented reply is `{kind:'error', id,
-//      message:'webui_worker_exec unavailable'}` — never a silent sheet
-//      fall-through for binary input.
+//   2. one legacy `{kind:'call', id, request}` → `{kind:'error', id, message}`:
+//      N3c deleted the last per-app compute door, so the legacy JSON entry
+//      names its replacement instead of answering a result.
+//   3. one `{kind:'exec', id, bytes}` (binary form). The workspaces artifact now
+//      installs `ClientABI.workerHook` through `SheetSession`'s `WorkerCompute`,
+//      so the door runs the cascade and answers a binary reply
+//      (`evaluated u32 | count u32 | sum f64 | count × f64`, big-endian) — never
+//      a JSON fall-through.
 //   4. OPFS: `put` → `get` (byte-identical) → `stats` (total > 0) → `trim`
 //      (over-budget eviction) → `clear` → `stats` (total 0). A browser without
 //      `navigator.storage.getDirectory`/`createSyncAccessHandle` in a worker is
@@ -237,48 +238,48 @@ async function runOne(engineName, launcher, wasmURL, origin) {
     if (boot.kind === "ready") ok("init → ready (wasm instantiated, _start ran)");
     else bad(`init → ${boot.kind}: ${boot.message}`);
 
-    // 2. the legacy JSON sheet door, byte-for-byte
+    // 2. the legacy JSON door is gone, and says so
     const call = await page.evaluate(async () => {
       const reply = await window.probe.send({ kind: "call", id: "legacy", request: JSON.stringify({ op: "stats" }) });
-      let parsed = null;
-      try { parsed = JSON.parse(reply.output); } catch (error) { parsed = null; }
-      return {
-        kind: reply.kind,
-        ms: reply.ms,
-        outputLength: typeof reply.output === "string" ? reply.output.length : 0,
-        parsed,
-        tail: reply.tail ? reply.tail.byteLength : 0,
-        message: reply.message || null,
-      };
+      return { kind: reply.kind, message: reply.message || null, output: reply.output === undefined ? null : reply.output };
     });
-    if (call.kind !== "result") {
-      bad(`legacy call answered ${call.kind}: ${call.message}`);
+    if (call.kind === "error" && /deleted/.test(String(call.message)) && call.output === null) {
+      ok("the legacy JSON compute door answered its removal, not a result");
     } else {
-      if (typeof call.ms === "number" && call.ms >= 0) ok(`legacy call replied with numeric ms (${call.ms.toFixed(2)})`);
-      else bad(`legacy call ms is ${JSON.stringify(call.ms)}`);
-      if (call.outputLength > 0) ok(`legacy call output is non-empty (${call.outputLength} B of JSON)`);
-      else bad("legacy call output was empty");
-      if (call.parsed && typeof call.parsed === "object") ok("legacy call output parses as JSON");
-      else bad("legacy call output did not parse as JSON");
+      bad(`legacy call answered ${call.kind}: ${JSON.stringify(call.message)} output=${JSON.stringify(call.output)}`);
     }
 
-    // 3. the generic exec door, string form — no workerHook in this artifact
+    // 3. the generic exec door — the workspaces island's WorkerCompute is wired now
     const exec = await page.evaluate(async () => {
-      const reply = await window.probe.send({ kind: "exec", id: "exec-string", request: "hello" });
+      const buffer = new ArrayBuffer(12);
+      const view = new DataView(buffer);
+      view.setUint32(0, 3, false);
+      view.setFloat64(4, 1000, false);
+      const reply = await window.probe.send({ kind: "exec", id: "exec-binary", bytes: buffer }, [buffer]);
       return {
         kind: reply.kind,
         message: reply.message || null,
-        bytes: reply.bytes ? reply.bytes.byteLength : null,
+        bytes: reply.bytes ? Array.from(new Uint8Array(reply.bytes)) : null,
         ms: reply.ms,
       };
     });
-    if (exec.kind === "error" && exec.message === "webui_worker_exec unavailable") {
-      ok("exec (string) answered the documented error: webui_worker_exec unavailable");
+    if (exec.kind !== "result" || !exec.bytes) {
+      bad(`exec answered kind=${exec.kind} message=${JSON.stringify(exec.message)} — expected a binary result`);
+    } else if (exec.bytes.length >= 1 && exec.bytes[0] === 0x7b) {
+      bad(`exec returned a JSON object (${JSON.stringify(exec.bytes.slice(0, 8))}), not the binary answer`);
+    } else if (exec.bytes.length !== 16 + 3 * 8) {
+      bad(`exec answered ${exec.bytes.length} bytes, expected 16 + 3*8`);
     } else {
-      bad(`exec (string) answered kind=${exec.kind} message=${JSON.stringify(exec.message)} bytes=${exec.bytes} — expected the documented error reply`);
+      const reply = new DataView(new Uint8Array(exec.bytes).buffer);
+      const evaluated = reply.getUint32(0, false);
+      const count = reply.getUint32(4, false);
+      const sum = reply.getFloat64(8, false);
+      if (evaluated !== 2 || count !== 3 || sum !== 3003) {
+        bad(`exec answer decoded evaluated=${evaluated} count=${count} sum=${sum}, expected 2/3/3003`);
+      } else {
+        ok(`exec (binary) ran WorkerCompute: evaluated=${evaluated}, count=${count}, sum=${sum}, ${exec.bytes.length} bytes, ${Number(exec.ms).toFixed(2)} ms`);
+      }
     }
-    if (exec.kind !== "result" || exec.bytes === null) ok("exec did not fall back to the sheet door for binary input");
-    else bad("exec returned a sheet-door result for binary input");
 
     // 4. OPFS in the same isolate
     if (!capability.ok) {

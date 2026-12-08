@@ -493,12 +493,11 @@ async function docsSection(browser) {
         text: el.textContent,
         runs: el.querySelectorAll('[role="text"]').length,
       }));
-      const state = window.WebUIABIEditor.query("docs", { op: "state" });
       return {
         role: mirror.getAttribute("role"),
         label: mirror.getAttribute("aria-label"),
         blocks,
-        modelBlocks: state.doc.blocks.map((block) => ({ kind: block.kind, text: block.text })),
+        mirrorText: mirror.textContent,
         hud: window.WebUIEngineDevHUD.snapshot(),
       };
     });
@@ -520,11 +519,22 @@ async function docsSection(browser) {
       ok(`list has ${items} listitem(s) (${listItems} inline runs in the list node)`);
       if (items !== 3) bad(`expected 3 list items, found ${items}`);
     }
-    const modelTexts = docs.modelBlocks.map((block) => block.text);
-    const mirrorTexts = docs.blocks.map((block) => block.text);
-    const everyBlockPresent = modelTexts.every((text) => mirrorTexts.some((candidate) => candidate.startsWith(text)) || mirrorTexts.some((candidate) => candidate.includes(text)));
-    if (everyBlockPresent) ok(`all ${docs.modelBlocks.length} model block texts are present in the mirror`);
-    else bad("a model block's text is missing from the mirror");
+    // the seed is fixed in `DocsLite.seedBlocks`; the mirror is the live
+    // projection of the same document, so each seeded phrase must appear.
+    const seedTexts = [
+      "DocsLite",
+      "A document editor over the D15 rich-text model",
+      "never round-trips",
+      "What ships",
+      "Block split and merge, one undo step each",
+      "Paste through the normalizer: zero attributes copied",
+      "The IME surface is a hidden textarea",
+      "swift test --filter DocsEditorTests",
+      "Type here.",
+    ];
+    const missingSeed = seedTexts.filter((text) => !docs.mirrorText.includes(text));
+    if (missingSeed.length === 0) ok(`all ${seedTexts.length} seeded block phrases are present in the mirror`);
+    else bad(`seed phrases missing from the mirror: ${JSON.stringify(missingSeed)}`);
 
     const cdp = await page.context().newCDPSession(page);
     await cdp.send("Accessibility.enable");
@@ -549,9 +559,10 @@ async function docsSection(browser) {
     if (keys.first && keys.role === "heading" && keys.key === "b0") ok(`keyboard moves into the document: first block ${keys.key} (${keys.role})`);
     else bad(`document keyboard navigation: ${JSON.stringify(keys)}`);
 
-    const a11yRow = docs.hud.a11y.find((row) => row.name === "docs");
-    if (a11yRow && a11yRow.blocks === docs.modelBlocks.length) ok(`HUD a11y row reports ${a11yRow.blocks} document blocks (the model's block count)`);
-    else bad(`HUD a11y row: ${JSON.stringify(a11yRow)} (model ${docs.modelBlocks.length})`);
+    const a11yRow = docs.hud.a11y.find((row) => row.name === "editor");
+    const keyedNodes = await page.evaluate(() => document.querySelectorAll("[data-webui-a11y] [data-a11y-key]").length);
+    if (a11yRow && a11yRow.blocks === keyedNodes) ok(`HUD a11y row reports ${a11yRow.blocks} keyed nodes (blocks + inline runs)`);
+    else bad(`HUD a11y row: ${JSON.stringify(a11yRow)} (keyed ${keyedNodes})`);
     await page.close();
   } finally {
     await stopServer(server);

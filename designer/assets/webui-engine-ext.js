@@ -81,8 +81,8 @@ window.WebUIEngineExt = (function () {
     }
 
     function cellText(row, idx) {
-      var cell = row.cells[idx];
-      return cell ? cell.textContent.replace(/^\s+|\s+$/g, '') : '';
+      var td = row.cells[idx];
+      return td ? td.textContent.replace(/^\s+|\s+$/g, '') : '';
     }
 
     function sortBy(table, th) {
@@ -825,8 +825,8 @@ window.WebUIEngineExt = (function () {
         }
         node = node.parentNode;
       }
-      var doc = document.scrollingElement || document.documentElement;
-      if (doc && doc.scrollHeight > doc.clientHeight + 1) { return doc; }
+      var sc = document.scrollingElement || document.documentElement;
+      if (sc && sc.scrollHeight > sc.clientHeight + 1) { return sc; }
       return null;
     }
 
@@ -2450,13 +2450,13 @@ window.WebUIEngineExt = (function () {
       if (event.origin !== 'null') { refused++; return; }
       if (data.kind !== 'hello') { return; }
       if (data.id !== slot.id) { refused++; return; }
-      var doc = typeof data.doc === 'string' ? data.doc.slice(0, 64) : '';
-      if (!doc) { refused++; return; }
-      if (slot.port && slot.doc === doc) { return; }
-      grant(slot, doc);
+      var want = typeof data.doc === 'string' ? data.doc.slice(0, 64) : '';
+      if (!want) { refused++; return; }
+      if (slot.port && slot.target === want) { return; }
+      grant(slot, want);
     }
 
-    function grant(slot, doc) {
+    function grant(slot, want) {
       var target = slot.frame.contentWindow;
       if (!target) { return; }
       if (slot.port) {
@@ -2466,7 +2466,7 @@ window.WebUIEngineExt = (function () {
       slot.inflight = {};
       var channel = new MessageChannel();
       slot.port = channel.port1;
-      slot.doc = doc;
+      slot.target = want;
       channel.port1.onmessage = function (event) { onPortMessage(slot, event.data); };
       handshakes++;
       slot.state = 'connected';

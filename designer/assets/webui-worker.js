@@ -17,20 +17,6 @@
 		try { return call(pointer, bytes.length) || 0; }
 		finally { try { exportsRef.webui_free(pointer); } catch (error) { } }
 	}
-	function callDoor(text) {
-		var out = door(encoder.encode(text), exportsRef.webui_sheet_call);
-		if (!out) { throw new Error('sheet door unavailable'); }
-		var memory = exportsRef.memory.buffer;
-		var length = new DataView(memory).getUint32(out, true);
-		var header = new TextDecoder().decode(new Uint8Array(memory, out + 4, length));
-		var tail = null;
-		try {
-			var parsed = JSON.parse(header);
-			var count = parsed && typeof parsed.tailValues === 'number' ? parsed.tailValues : 0;
-			if (count > 0) { tail = new Uint8Array(memory, out + 4 + length, count * 8).slice().buffer; }
-		} catch (error) { }
-		return { output: header, tail: tail };
-	}
 	function execDoor(bytes) {
 		var out = typeof exportsRef.webui_worker_exec === 'function' ? door(bytes, exportsRef.webui_worker_exec) : 0;
 		if (!out) { throw new Error('webui_worker_exec unavailable'); }
@@ -144,20 +130,18 @@
 			});
 			return;
 		}
-		if (kind === 'call' || kind === 'exec') {
+		if (kind === 'call') {
+			self.postMessage({ kind: 'error', id: data.id, message: 'the legacy JSON compute door was deleted; send kind exec' });
+			return;
+		}
+		if (kind === 'exec') {
 			var started = performance.now();
 			try {
-				if (kind === 'call') {
-					var sheet = callDoor(String(data.request || ''));
-					var message = { kind: 'result', id: data.id, output: sheet.output, tail: sheet.tail, ms: performance.now() - started };
-					self.postMessage(message, sheet.tail ? [sheet.tail] : []);
-				} else {
-					var bytes = typeof data.request === 'string' ? encoder.encode(data.request)
-						: data.bytes ? new Uint8Array(data.bytes) : null;
-					if (!bytes) { throw new Error('exec needs a request or bytes'); }
-					var result = execDoor(bytes);
-					self.postMessage({ kind: 'result', id: data.id, bytes: result, ms: performance.now() - started }, [result]);
-				}
+				var bytes = typeof data.request === 'string' ? encoder.encode(data.request)
+					: data.bytes ? new Uint8Array(data.bytes) : null;
+				if (!bytes) { throw new Error('exec needs a request or bytes'); }
+				var result = execDoor(bytes);
+				self.postMessage({ kind: 'result', id: data.id, bytes: result, ms: performance.now() - started }, [result]);
 			} catch (error) {
 				self.postMessage({ kind: 'error', id: data.id, message: String(error && error.message ? error.message : error) });
 			}

@@ -57,13 +57,11 @@ struct WebUIBuildPlugin: BuildToolPlugin {
 		let engineFile = assetsDir.appendingPathComponent("webui-engine.js")
 		let shellFile = assetsDir.appendingPathComponent("webui-shell.js")
 		let extFile = assetsDir.appendingPathComponent("webui-engine-ext.js")
-		let gfxFile = assetsDir.appendingPathComponent("webui-abi-gfx.js")
 		let surfaceFile = assetsDir.appendingPathComponent("webui-abi-surface.js")
 		let cssExists = FileManager.default.fileExists(atPath: cssFile.path)
 		let engineExists = FileManager.default.fileExists(atPath: engineFile.path)
 		let shellExists = FileManager.default.fileExists(atPath: shellFile.path)
 		let extExists = FileManager.default.fileExists(atPath: extFile.path)
-		let gfxExists = FileManager.default.fileExists(atPath: gfxFile.path)
 
 		guard cssExists else {
 			throw BuildError("no css file found in designer/assets/ at \(assetsDir.path) — required to embed the shipped sheet")
@@ -74,16 +72,11 @@ struct WebUIBuildPlugin: BuildToolPlugin {
 		guard extExists else {
 			throw BuildError("designer/assets/webui-engine-ext.js not found at \(assetsDir.path) — the engine's extension asset is required")
 		}
-		// the canvas interpreter is lazy-loaded by the engine for a page with a
-		// `canvas[data-webui-gfx]`; an absent file would ship a page that logs the
-		// degrade forever, so it fails the build instead.
-		guard gfxExists else {
-			throw BuildError("designer/assets/webui-abi-gfx.js not found at \(assetsDir.path) — the canvas interpreter asset is required")
-		}
-		// the domain-agnostic surface shim (N2a-2) replaces the gfx + editor pair
-		// in N3c. it is required now: a page whose engine routes the webui_gfx /
-		// webui_input doors to a global that was never shipped answers 0 forever,
-		// so a missing file fails the build rather than degrading silently.
+		// the domain-agnostic surface shim is the one graphics/input asset now
+		// (N3c deleted `webui-abi-gfx.js` and `webui-abi-editor.js`). it is
+		// required: a page whose engine routes the webui_gfx / webui_input doors
+		// to a global that was never shipped answers 0 forever, so a missing file
+		// fails the build rather than degrading silently.
 		guard FileManager.default.fileExists(atPath: surfaceFile.path) else {
 			throw BuildError("designer/assets/webui-abi-surface.js not found at \(assetsDir.path) — the domain-agnostic surface shim is required")
 		}
@@ -129,10 +122,6 @@ struct WebUIBuildPlugin: BuildToolPlugin {
 			args += ["--ext-input", extFile.path]
 			inputs.append(extFile)
 		}
-		if gfxExists {
-			args += ["--gfx-input", gfxFile.path]
-			inputs.append(gfxFile)
-		}
 		args += ["--surface-input", surfaceFile.path]
 		inputs.append(surfaceFile)
 		// the domain-agnostic link transport (N2b-1): leader election, WUI2 `/ws`
@@ -151,18 +140,9 @@ struct WebUIBuildPlugin: BuildToolPlugin {
 		}
 		args += ["--worker-input", workerFile.path]
 		inputs.append(workerFile)
-		// the editor shim is lazy-loaded (a page with a `[data-webui-editor]`
-		// surface fetches it); a missing file would ship an editing surface that
-		// silently stays read-only, so the build fails instead.
-		let editorFile = assetsDir.appendingPathComponent("webui-abi-editor.js")
-		guard FileManager.default.fileExists(atPath: editorFile.path) else {
-			throw BuildError("designer/assets/webui-abi-editor.js not found at \(assetsDir.path) — the editor shim is required")
-		}
-		args += ["--editor-input", editorFile.path]
-		inputs.append(editorFile)
-		// the development hud is lazy-loaded exactly like the editor shim: only
-		// an engine whose runtime config sets `devHUD` fetches it, so a
-		// production page carries neither the bytes nor the request.
+		// the development hud is lazy-loaded: only an engine whose runtime config
+		// sets `devHUD` fetches it, so a production page carries neither the
+		// bytes nor the request.
 		let devHUDFile = assetsDir.appendingPathComponent("webui-dev-hud.js")
 		guard FileManager.default.fileExists(atPath: devHUDFile.path) else {
 			throw BuildError("designer/assets/webui-dev-hud.js not found at \(assetsDir.path) — the development hud asset is required")

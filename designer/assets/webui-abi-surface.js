@@ -1011,6 +1011,15 @@ void main() {
 		mirror.__a11yActive = el;
 	}
 
+	function a11yDocumentBlocks(mirror) {
+		var nodes = mirror.querySelectorAll('[data-a11y-key]');
+		var blocks = [];
+		for (var i = 0; i < nodes.length; i++) {
+			if (/^b\d+$/.test(nodes[i].getAttribute('data-a11y-key') || '')) { blocks.push(nodes[i]); }
+		}
+		return blocks;
+	}
+
 	function a11ySkeleton(payload) {
 		var out = payload.role, children = payload.children || [];
 		for (var i = 0; i < children.length; i++) { out += '|' + (children[i].key || children[i].role); }
@@ -1050,10 +1059,25 @@ void main() {
 			a11yEmit(mirror, 'a11y-active', node.getAttribute('data-a11y-key'));
 		});
 		mirror.addEventListener('keydown', function (event) {
-			if (event.key !== 'Enter' && event.key !== ' ') { return; }
-			var active = mirror.__a11yActive;
-			event.preventDefault();
-			a11yEmit(mirror, 'a11y-activate', active ? active.getAttribute('data-a11y-key') : null);
+			var role = mirror.__a11yRole, key = event.key;
+			if (role === 'document') {
+				var blocks = a11yDocumentBlocks(mirror);
+				if (!blocks.length) { return; }
+				if (key === 'Enter' || key === ' ') {
+					var active = mirror.__a11yActive || blocks[0];
+					a11yEmit(mirror, 'a11y-activate', active.getAttribute('data-a11y-key'));
+					event.preventDefault();
+					return;
+				}
+				if (key !== 'ArrowUp' && key !== 'ArrowDown' && key !== 'Home' && key !== 'End') { return; }
+				var at = blocks.indexOf(document.activeElement);
+				at = key === 'Home' ? 0 : key === 'End' ? blocks.length - 1
+					: at < 0 ? 0 : Math.max(0, Math.min(blocks.length - 1, at + (key === 'ArrowDown' ? 1 : -1)));
+				a11yFocus(mirror, blocks[at]);
+				a11yEmit(mirror, 'a11y-active', blocks[at].getAttribute('data-a11y-key'));
+				event.preventDefault();
+				return;
+			}
 		});
 		mirror.addEventListener('focusin', function () { canvas.setAttribute('data-webui-a11y-focus', 'true'); });
 		mirror.addEventListener('focusout', function () { canvas.removeAttribute('data-webui-a11y-focus'); });
@@ -1081,9 +1105,9 @@ void main() {
 			if (canvas.parentNode) { canvas.parentNode.insertBefore(mirror, canvas.nextSibling); }
 			bindMirror(mirror, canvas);
 		}
-		var signature = String(text);
-		if (mirror.__a11ySignature === signature) { return 1; }
-		mirror.__a11ySignature = signature;
+		var stamp = String(text);
+		if (mirror.__a11ySignature === stamp) { return 1; }
+		mirror.__a11ySignature = stamp;
 		var skeleton = a11ySkeleton(payload);
 		if (mirror.__a11ySkeleton === skeleton && a11yIncremental(mirror, payload)) {
 			a11yUpdates++;
@@ -1184,9 +1208,11 @@ void main() {
 			width: Number(width) > 0 ? Number(width) : 1,
 			height: Number(height) > 0 ? Number(height) : 1
 		};
+		var target = targets[activeModule && activeModule.name];
+		var box = target && target.canvas ? target.canvas.getBoundingClientRect() : null;
 		ime.rect = rect;
-		el.style.left = rect.x + 'px';
-		el.style.top = rect.y + 'px';
+		el.style.left = (rect.x + (box ? box.left : 0)) + 'px';
+		el.style.top = (rect.y + (box ? box.top : 0)) + 'px';
 		el.style.width = rect.width + 'px';
 		el.style.height = rect.height + 'px';
 		return 1;
@@ -1408,6 +1434,9 @@ void main() {
 			texts: target ? target.texts : 0,
 			bytes: target ? target.bytes : 0,
 			maxBytes: target ? target.maxBytes : 0,
+			maxPrimitives: target ? target.maxPrimitives : 0,
+			memoryBytes: target && target.mod && target.mod.exports && target.mod.exports.memory
+				? target.mod.exports.memory.buffer.byteLength : 0,
 			bitmaps: Object.keys(images).length,
 			bitmapBytes: imageBytes,
 			bitmapCreated: imageCreated,
@@ -1533,20 +1562,9 @@ void main() {
 		releaseHandle: releaseHandle
 	};
 
-	window.WebUIEngineGfx = {
-		flush: flush,
-		a11yFlush: a11yFlush,
-		attachAll: attachAll,
-		detachAll: detachAll,
-		stats: stats,
-		a11yStats: a11yStats,
-		resetStats: resetStats,
-		requestExport: requestExport,
-		injectTrap: injectTrap,
-		renderNow: renderNow,
-		sample: sample,
-		glInfo: glInfo,
-		bitmapStats: bitmapStats,
-		releaseHandle: releaseHandle
-	};
+	window.WebUIABISurface.flush = flush;
+	window.WebUIABISurface.a11yFlush = a11yFlush;
+	window.WebUIABISurface.a11yStats = a11yStats;
+	window.WebUIABISurface.injectTrap = injectTrap;
+	window.WebUIEngineGfx = window.WebUIABISurface;
 })();

@@ -10,7 +10,7 @@
 # forced it. `Tests/WebUITests/FrozenSurfaceTests.swift` fails when this
 # file and a fresh extraction diverge, naming every added and removed symbol.
 #
-# re-measured 2026-12-08: 7994 symbols across 12 modules.
+# re-measured 2026-12-08: 7988 symbols across 12 modules.
 
 ## WebUIWire
 
@@ -4723,18 +4723,12 @@ WebUIAssets.cssShards
 WebUIAssets.devHUD
 WebUIAssets.devHUDBrotli
 WebUIAssets.devHUDGzip
-WebUIAssets.editor
-WebUIAssets.editorBrotli
-WebUIAssets.editorGzip
 WebUIAssets.engine
 WebUIAssets.engineBrotli
 WebUIAssets.engineExt
 WebUIAssets.engineExtBrotli
 WebUIAssets.engineExtGzip
 WebUIAssets.engineGzip
-WebUIAssets.gfx
-WebUIAssets.gfxBrotli
-WebUIAssets.gfxGzip
 WebUIAssets.link
 WebUIAssets.linkBrotli
 WebUIAssets.linkGzip

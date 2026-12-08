@@ -780,6 +780,23 @@ struct WebUIIslandPlugin: CommandPlugin {
 			: Self.abiExports.subtracting(["webui_worker_exec"])
 	}
 
+	/// the `@_expose` names a *capability* island declares on top of the
+	/// canonical set: exactly none.
+	///
+	/// the expected export surface is the wire set (5) or the wire ∪ ABI set
+	/// (7, plus `webui_worker_exec` when `.worker` is granted). a product that
+	/// adds its own name — `webui_editor_call`, `webui_sheet_call`, the
+	/// `webui_worker_pump`/`webui_worker_result` pair — is a per-app door the
+	/// grant cannot audit, so it fails the cross-build naming the extra
+	/// symbol. `memory` and `_start` are the wasm/wasi baseline, not
+	/// declarations.
+	///
+	/// a static island (an empty grant) is not covered: it names no host door,
+	/// so the reference product's own export survives.
+	private static func customExports(productExposed: Set<String>, canonical: Set<String>) -> [String] {
+		productExposed.subtracting(canonical).subtracting(["memory", "_start"]).sorted()
+	}
+
 	/// returns the artifact's full export surface, sorted — the manifest's `exports`.
 	///
 	/// two artifact shapes are legal, and each has its own required surface:
@@ -816,6 +833,13 @@ struct WebUIIslandPlugin: CommandPlugin {
 			print("WebUIIsland: export audit: client ABI drifted \(drift)")
 			throw WebUIIslandError.artifactViolation("WebUIWire exports \(drift) beyond the canonical ABI set")
 		}
+		// the product's own `@_expose` names. a *capability* island may add
+		// none: its export surface is exactly the canonical wire ∪ ABI set, so
+		// no product can smuggle a per-app door (`webui_editor_call`,
+		// `webui_sheet_call`, …) past the grant audit. a static island (an empty
+		// grant) keeps the reference product's extra export — the validate
+		// island's `webui_validate` — because it names no host door at all.
+		let productExposed = Set(Self.exposedNames(in: context.package, target: product))
 
 		var byName: [String: Target] = [:]
 		for target in context.package.targets { byName[target.name] = target }
@@ -835,7 +859,16 @@ struct WebUIIslandPlugin: CommandPlugin {
 			}
 			required = Self.abiSurface(for: capabilities)
 		}
-		let declared = required.union(Self.exposedNames(in: context.package, target: product))
+		let declared = required.union(productExposed)
+		if !capabilities.isEmpty {
+			let custom = Self.customExports(productExposed: productExposed, canonical: required)
+			guard custom.isEmpty else {
+				print("WebUIIsland: export audit: \(product) adds \(custom)")
+				throw WebUIIslandError.artifactViolation(
+					"\(product) exports \(custom.joined(separator: ", ")) beyond the canonical wire ∪ ABI set — a capability island may not add a per-app @_expose"
+				)
+			}
+		}
 		// wasm always exports memory, and a wasi command module exports _start;
 		// everything else must be declared in source.
 		let baseline: Set<String> = ["memory", "_start"]

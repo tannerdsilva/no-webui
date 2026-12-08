@@ -17,11 +17,9 @@ private enum CachedAssets {
 	static let css = ByteBuffer(string: DesignSystemAssets.minifiedCss)
 	static let engine = ByteBuffer(string: WebUIAssets.engine)
 	static let engineExt = ByteBuffer(string: WebUIAssets.engineExt)
-	static let gfx = ByteBuffer(string: WebUIAssets.gfx)
 	static let surface = ByteBuffer(string: WebUIAssets.surface)
 	static let link = ByteBuffer(string: WebUIAssets.link)
 	static let shell = ByteBuffer(string: WebUIAssets.shell)
-	static let editor = ByteBuffer(string: WebUIAssets.editor)
 	static let worker = ByteBuffer(string: WebUIAssets.worker)
 	static let devHUD = ByteBuffer(string: WebUIAssets.devHUD)
 	/// the build-time pre-compressed variants, served when the client accepts gzip.
@@ -30,11 +28,9 @@ private enum CachedAssets {
 	static let cssGzip = WebUIAssets.cssGzip.map { ByteBuffer(bytes: $0) }
 	static let engineGzip = WebUIAssets.engineGzip.map { ByteBuffer(bytes: $0) }
 	static let engineExtGzip = WebUIAssets.engineExtGzip.map { ByteBuffer(bytes: $0) }
-	static let gfxGzip = WebUIAssets.gfxGzip.map { ByteBuffer(bytes: $0) }
 	static let surfaceGzip = WebUIAssets.surfaceGzip.map { ByteBuffer(bytes: $0) }
 	static let linkGzip = WebUIAssets.linkGzip.map { ByteBuffer(bytes: $0) }
 	static let shellGzip = WebUIAssets.shellGzip.map { ByteBuffer(bytes: $0) }
-	static let editorGzip = WebUIAssets.editorGzip.map { ByteBuffer(bytes: $0) }
 	static let workerGzip = WebUIAssets.workerGzip.map { ByteBuffer(bytes: $0) }
 	static let devHUDGzip = WebUIAssets.devHUDGzip.map { ByteBuffer(bytes: $0) }
 	/// the build-time brotli variants (D19), preferred over gzip when the client
@@ -43,11 +39,9 @@ private enum CachedAssets {
 	static let cssBrotli = WebUIAssets.cssBrotli.map { ByteBuffer(bytes: $0) }
 	static let engineBrotli = WebUIAssets.engineBrotli.map { ByteBuffer(bytes: $0) }
 	static let engineExtBrotli = WebUIAssets.engineExtBrotli.map { ByteBuffer(bytes: $0) }
-	static let gfxBrotli = WebUIAssets.gfxBrotli.map { ByteBuffer(bytes: $0) }
 	static let surfaceBrotli = WebUIAssets.surfaceBrotli.map { ByteBuffer(bytes: $0) }
 	static let linkBrotli = WebUIAssets.linkBrotli.map { ByteBuffer(bytes: $0) }
 	static let shellBrotli = WebUIAssets.shellBrotli.map { ByteBuffer(bytes: $0) }
-	static let editorBrotli = WebUIAssets.editorBrotli.map { ByteBuffer(bytes: $0) }
 	static let workerBrotli = WebUIAssets.workerBrotli.map { ByteBuffer(bytes: $0) }
 	static let devHUDBrotli = WebUIAssets.devHUDBrotli.map { ByteBuffer(bytes: $0) }
 
@@ -63,18 +57,12 @@ private enum CachedAssets {
 	static let engineExtTag = entityTag(engineExt)
 	static let engineExtGzipTag = engineExtGzip.map(entityTag)
 	static let engineExtBrotliTag = engineExtBrotli.map(entityTag)
-	static let gfxTag = entityTag(gfx)
 	static let surfaceTag = entityTag(surface)
-	static let gfxGzipTag = gfxGzip.map(entityTag)
 	static let surfaceGzipTag = surfaceGzip.map(entityTag)
-	static let gfxBrotliTag = gfxBrotli.map(entityTag)
 	static let surfaceBrotliTag = surfaceBrotli.map(entityTag)
 	static let linkTag = entityTag(link)
 	static let linkGzipTag = linkGzip.map(entityTag)
 	static let linkBrotliTag = linkBrotli.map(entityTag)
-	static let editorTag = entityTag(editor)
-	static let editorGzipTag = editorGzip.map(entityTag)
-	static let editorBrotliTag = editorBrotli.map(entityTag)
 	static let workerTag = entityTag(worker)
 	static let workerGzipTag = workerGzip.map(entityTag)
 	static let workerBrotliTag = workerBrotli.map(entityTag)
@@ -118,8 +106,8 @@ private enum CachedAssets {
 ///
 /// the framework routes win: a host asset whose path collides with
 /// `/__assets/css`, `/__assets/css.<sha>`, `/ui/webui-engine.js`,
-/// `/ui/webui-engine-ext.js`, `/ui/webui-abi-gfx.js`,
-/// `/ui/webui-abi-surface.js`, `/ui/webui-worker.js`,
+/// `/ui/webui-engine-ext.js`, `/ui/webui-abi-surface.js`,
+/// `/ui/webui-abi-link.js`, `/ui/webui-worker.js`,
 /// or `/ui/webui-shell.js` is never reached.
 public struct WebUIServerAsset: Sendable {
 	/// the response body. `text` covers css/js/html; `bytes` covers binary
@@ -2331,10 +2319,8 @@ final class Runner: Sendable {
 		var entries: [(String, String)] = [
 			("/ui/webui-engine.js", SHA256Digest.hex(Array(WebUIAssets.engine.utf8))),
 			("/ui/webui-engine-ext.js", SHA256Digest.hex(Array(WebUIAssets.engineExt.utf8))),
-			("/ui/webui-abi-gfx.js", SHA256Digest.hex(Array(WebUIAssets.gfx.utf8))),
 			("/ui/webui-abi-surface.js", SHA256Digest.hex(Array(WebUIAssets.surface.utf8))),
 			("/ui/webui-abi-link.js", SHA256Digest.hex(Array(WebUIAssets.link.utf8))),
-			("/ui/webui-abi-editor.js", SHA256Digest.hex(Array(WebUIAssets.editor.utf8))),
 			("/ui/webui-worker.js", SHA256Digest.hex(Array(WebUIAssets.worker.utf8))),
 			("/__assets/css", SHA256Digest.hex(Array(DesignSystemAssets.minifiedCss.utf8))),
 		]
@@ -2618,24 +2604,6 @@ final class Runner: Sendable {
 						etagBrotli: CachedAssets.engineExtBrotliTag,
 						conditions: conditions,
 					)
-				} else if path == "/ui/webui-abi-gfx.js" {
-					// the canvas interpreter: lazy-loaded by the engine for a page with a
-					// `canvas[data-webui-gfx]`. same cache policy as the engine, because
-					// the two are versioned together (the shim speaks the WDL1 stream the
-					// framework's encoder writes).
-					try await respond(
-						channel: channel.channel,
-						bytes: CachedAssets.gfx,
-						gzip: CachedAssets.gfxGzip,
-						brotli: CachedAssets.gfxBrotli,
-						acceptEncoding: acceptEncoding,
-						contentType: "text/javascript; charset=utf-8",
-						cacheControl: "public, max-age=\(config.assetCacheSeconds)",
-						etag: CachedAssets.gfxTag,
-						etagGzip: CachedAssets.gfxGzipTag,
-						etagBrotli: CachedAssets.gfxBrotliTag,
-						conditions: conditions,
-					)
 				} else if path == "/ui/webui-abi-surface.js" {
 					// the domain-agnostic surface shim (N2a-2): the graphics
 					// executor and the generic input bridge. the engine routes the
@@ -2670,23 +2638,6 @@ final class Runner: Sendable {
 						etag: CachedAssets.linkTag,
 						etagGzip: CachedAssets.linkGzipTag,
 						etagBrotli: CachedAssets.linkBrotliTag,
-						conditions: conditions,
-					)
-				} else if path == "/ui/webui-abi-editor.js" {
-					// the editor shim (D16): lazy-loaded by the engine for a page
-					// with a `[data-webui-editor]` surface — the textarea proxy,
-					// the composition lifecycle and the caret overlay.
-					try await respond(
-						channel: channel.channel,
-						bytes: CachedAssets.editor,
-						gzip: CachedAssets.editorGzip,
-						brotli: CachedAssets.editorBrotli,
-						acceptEncoding: acceptEncoding,
-						contentType: "text/javascript; charset=utf-8",
-						cacheControl: "public, max-age=\(config.assetCacheSeconds)",
-						etag: CachedAssets.editorTag,
-						etagGzip: CachedAssets.editorGzipTag,
-						etagBrotli: CachedAssets.editorBrotliTag,
 						conditions: conditions,
 					)
 				} else if path == "/ui/webui-worker.js" {

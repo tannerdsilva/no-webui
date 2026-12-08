@@ -84,9 +84,9 @@ struct ProseGuardTests {
 		let payloads: [(String, String, ProseGuard.Language)] = [
 			("WebUIAssets.engine", WebUIAssets.engine, .javaScript),
 			("WebUIAssets.engineExt", WebUIAssets.engineExt, .javaScript),
-			("WebUIAssets.gfx", WebUIAssets.gfx, .javaScript),
 			("WebUIAssets.surface", WebUIAssets.surface, .javaScript),
 			("WebUIAssets.link", WebUIAssets.link, .javaScript),
+			("WebUIAssets.worker", WebUIAssets.worker, .javaScript),
 			("WebUIAssets.devHUD", WebUIAssets.devHUD, .javaScript),
 			("WebUIAssets.shell", WebUIAssets.shell, .javaScript),
 			("WebUIAssets.cssMinified", WebUIAssets.cssMinified, .css),

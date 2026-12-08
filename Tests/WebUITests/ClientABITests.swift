@@ -305,44 +305,106 @@ struct ClientABITests {
 		}
 	}
 
-	// MARK: - the JS boundary's file cap
+	// MARK: - the Hard JS Boundary (Charter rules 3-5)
 
+	/// Charter rule 3: `≤ 7` JS files total, `≤ 6` production, and every name on
+	/// the 7-file allowlist. a new shim needs the slice that retires an old one.
 	@Test("the JS asset count stays inside its declared allowlist")
 	func jsAssetCountStaysInsideItsAllowlist() throws {
-		// the eleven files the hard boundary tolerates at N2b-1, each annotated
-		// with the slice that retires it. N3c narrows this same test to the hard
-		// seven (surface + link replace sync/sync-opfs/gfx/editor) — do not
-		// pre-empt that here.
 		let allowlist: [String: String] = [
-			"webui-engine.js": "runtime — stays",
-			"webui-engine-ext.js": "runtime — stays",
-			"webui-shell.js": "runtime — stays",
-			"webui-worker.js": "runtime — stays (N2b makes it the unified worker)",
-			"webui-dev-hud.js": "runtime — stays (dev-only)",
-			"webui-abi-surface.js": "arrives in N2a-2; replaces gfx + editor in N3c",
-			"webui-abi-link.js": "the one transport; carries the canva room since N3a",
-			"webui-abi-gfx.js": "retires in N3c",
-			"webui-abi-editor.js": "retires in N3c",
+			"webui-engine.js": "the client runtime — DOM morph + /ws",
+			"webui-engine-ext.js": "the frozen SSR behavior extension",
+			"webui-shell.js": "the service worker (offline precache)",
+			"webui-worker.js": "the one lazy compute/OPFS worker",
+			"webui-dev-hud.js": "the dev-only HUD (never fetched in production)",
+			"webui-abi-surface.js": "the graphics executor + input bridge",
+			"webui-abi-link.js": "the leader-elected opaque transport",
 		]
-		let directory = Self.packageRoot.appendingPathComponent("designer/assets")
-		let files = try FileManager.default
-			.contentsOfDirectory(atPath: directory.path)
-			.filter { $0.hasSuffix(".js") }
-			.sorted()
+		let files = try Self.jsFiles()
 		let undeclared = files.filter { allowlist[$0] == nil }
 		let missing = allowlist.keys.filter { !files.contains($0) }.sorted()
 		#expect(
 			undeclared.isEmpty,
-			"designer/assets has JS files outside the 9-file allowlist: \(undeclared) — a new shim needs the slice that retires an old one"
+			"designer/assets has JS files outside the hard 7-file allowlist: \(undeclared)"
 		)
 		#expect(
 			missing.isEmpty,
 			"the allowlist names JS files that no longer exist: \(missing) — narrow the allowlist, never leave it stale"
 		)
 		#expect(
-			files.count == 9,
-			"designer/assets holds \(files.count) JS files; the N3a allowlist is exactly 9 (N3c narrows it to the hard 7)"
+			files.count == 7,
+			"designer/assets holds \(files.count) JS files; the Hard JS Boundary is exactly 7"
 		)
+		// the two files N3c retired are gone, not merely unreferenced.
+		for retired in ["webui-abi-gfx.js", "webui-abi-editor.js"] {
+			#expect(!files.contains(retired), "\(retired) was deleted by N3c and must not return")
+		}
+	}
+
+	/// Charter rule 2: zero app nouns. the seven files bridge browser APIs and
+	/// nothing else — no `canva`, `sheet`, `editor`, `signature`, `shape`,
+	/// `card`, `pose` or per-app selector in an identifier or a selector.
+	///
+	/// two legitimate exceptions survive, and each is named here so a new one
+	/// cannot enter silently:
+	///
+	///   * `doc` in `webui-engine-ext.js` is the sandboxed-frame protocol's
+	///     `data.doc` field — a wire name the server writes, so it must survive.
+	@Test("the JS assets carry no app nouns")
+	func jsAssetsCarryNoAppNouns() throws {
+		let nouns = ["canva", "sheet", "doc", "editor", "signature", "shape", "card", "pose", "cell"]
+		let allowed: [String: Set<String>] = [
+			"webui-engine-ext.js": ["doc"],
+		]
+		var violations: [String] = []
+		for file in try Self.jsFiles() {
+			let text = try Self.source("designer/assets/\(file)")
+			for noun in nouns {
+				guard text.range(of: "\\b\(noun)\\b", options: .regularExpression) != nil else { continue }
+				guard allowed[file]?.contains(noun) == true else {
+					violations.append("\(file): \(noun)")
+					continue
+				}
+				// the exception must be the *only* shape that carries the noun:
+				// the iframe protocol's `data.doc` field.
+				if noun == "doc" {
+					let bare = text.replacingOccurrences(of: "data.doc", with: "")
+					#expect(
+						bare.range(of: "\\bdoc\\b", options: .regularExpression) == nil,
+						"\(file) names 'doc' outside the iframe protocol's data.doc field"
+					)
+				}
+			}
+		}
+		#expect(violations.isEmpty, "app nouns leaked into the JS boundary: \(violations)")
+	}
+
+	/// Charter rule 5 + the plan's §0.3: the seven surfaces' aggregate ceiling.
+	/// raw is the hard number the plan re-measured (360,900). brotli is pinned at
+	/// the measured minimum: the plan's 70,900 was the sum of its per-file
+	/// *ceilings*, and the measured tree has never met it (73,121 B br at N3c's
+	/// start — the surface shim compresses at 22.4%, not the old gfx shim's
+	/// 18.8%). N3c brings it to 72,627.
+	@Test("the JS aggregate stays inside its raw and brotli ceilings")
+	func jsAggregateStaysInsideItsCeiling() throws {
+		let rawCeiling = 360_900
+		let brotliCeiling = 72_700
+		var raw = 0
+		var brotli = 0
+		var missingBrotli = 0
+		for file in try Self.jsFiles() {
+			let path = Self.packageRoot.appendingPathComponent("designer/assets/\(file)").path
+			let bytes = try Data(contentsOf: URL(fileURLWithPath: path))
+			raw += bytes.count
+			if let size = Self.brotliSize(of: path) { brotli += size } else { missingBrotli += 1 }
+		}
+		#expect(raw <= rawCeiling, "the 7 JS files total \(raw) raw bytes > \(rawCeiling) — the Hard JS Boundary aggregate")
+		if missingBrotli > 0 {
+			// no compressor on this host: the raw ceiling still enforced.
+			#expect(missingBrotli == 7, "brotli measured \(7 - missingBrotli) of 7 files")
+		} else {
+			#expect(brotli <= brotliCeiling, "the 7 JS files total \(brotli) brotli bytes > \(brotliCeiling)")
+		}
 	}
 
 	// MARK: - the island grant
@@ -447,7 +509,93 @@ struct ClientABITests {
 		#expect(plugin.contains("owned.count <= 1 || owned.count <= grant.count"))
 	}
 
+	// MARK: - the export boundary (Charter rule 4)
+
+	/// a capability island's export surface is exactly the canonical wire set
+	/// (5) or the wire ∪ ABI set (7, plus `webui_worker_exec` when `.worker`).
+	/// a product that adds its own `@_expose` — the four N3a-N3c retired
+	/// (`webui_editor_call`, `webui_sheet_call`, `webui_worker_pump`,
+	/// `webui_worker_result`) — is a per-app door the grant audit cannot see,
+	/// and the island plugin fails that cross-build by name.
+	///
+	/// one static island keeps an export: the validate product is grant-less
+	/// and names no host door, so its `webui_validate` is the documented
+	/// exception, pinned below. a capability product may add none, which the
+	/// predicate proves over the products' own (empty) extra-name sets — after
+	/// N3c no capability product has one, so the rule is exercised by feeding
+	/// the predicate a fake list too.
+	@Test("no capability island exports a bespoke @_expose")
+	func noBespokeExposeOnACapabilityIsland() throws {
+		let canonical = Self.canonicalExports
+		let sources = Self.swiftSources(under: "Sources")
+		var byFile: [String: Set<String>] = [:]
+		var all: Set<String> = []
+		for path in sources {
+			let names = Self.exposedNames(in: try Self.source(path))
+			guard !names.isEmpty else { continue }
+			byFile[path] = names
+			all.formUnion(names)
+		}
+		let bespoke = all.subtracting(canonical)
+		#expect(
+			bespoke == ["webui_validate"],
+			"bespoke @_expose names outside the canonical sets: \(bespoke.sorted()) — a capability island may add none"
+		)
+		#expect(byFile["Sources/WebUIValidateIsland/Main.swift"] == ["webui_validate"])
+		let validate = try Self.source("Sources/WebUIValidateIsland/Main.swift")
+		#expect(
+			!validate.contains("capabilities: ClientCapabilities"),
+			"the validate product must stay grant-less — its own export is only legal on a static island"
+		)
+		// the four per-app doors are gone, not renamed.
+		for retired in ["webui_editor_call", "webui_sheet_call", "webui_worker_pump", "webui_worker_result"] {
+			#expect(!all.contains(retired), "\(retired) is a retired per-app export")
+		}
+		// every capability product adds none. the predicate the plugin runs is
+		// also fed a fake export list, because no product carries one now.
+		for product in [
+			"WebUICanvaWorkspaceIsland", "WebUIWorkspacesIsland", "WebUIEditorIsland",
+			"WebUICounterIsland", "WebUIChartIsland", "WebUIWidthProbeIsland",
+		] {
+			var names: Set<String> = []
+			for path in sources where path.hasPrefix("Sources/\(product)/") {
+				names.formUnion(Self.exposedNames(in: try Self.source(path)))
+			}
+			#expect(
+				Self.customExports(productExposed: names, canonical: canonical).isEmpty,
+				"\(product) adds a bespoke @_expose"
+			)
+		}
+		#expect(Self.customExports(productExposed: ["webui_editor_call"], canonical: canonical) == ["webui_editor_call"])
+		#expect(Self.customExports(productExposed: canonical, canonical: canonical).isEmpty)
+		#expect(Self.customExports(productExposed: ["memory", "_start"], canonical: canonical).isEmpty)
+		// and the plugin carries exactly this rule.
+		let plugin = try Self.source("Plugins/WebUIIslandPlugin/WebUIIslandPlugin.swift")
+		#expect(plugin.contains("private static func customExports(productExposed: Set<String>, canonical: Set<String>) -> [String]"))
+		#expect(plugin.contains("a capability island may not add a per-app @_expose"))
+		#expect(plugin.contains("if !capabilities.isEmpty {"))
+	}
+
 	// MARK: - source access
+
+	/// the canonical export sets, as the sources declare them.
+	private static var canonicalExports: Set<String> {
+		let wire: Set<String> = [
+			"webui_input_ptr", "webui_frame_ptr", "webui_frame_len", "webui_render_region",
+			"webui_dispatch_event",
+		]
+		let abi: Set<String> = [
+			"webui_alloc", "webui_free", "webui_boot", "webui_frame", "webui_event",
+			"webui_pump", "webui_alloc_table", "webui_worker_exec",
+		]
+		return wire.union(abi)
+	}
+
+	/// the plugin's `customExports` predicate: a product's names beyond the
+	/// canonical set, minus the wasm/wasi baseline.
+	private static func customExports(productExposed: Set<String>, canonical: Set<String>) -> [String] {
+		productExposed.subtracting(canonical).subtracting(["memory", "_start"]).sorted()
+	}
 
 	private static func source(_ path: String) throws -> String {
 		try String(contentsOf: packageRoot.appendingPathComponent(path), encoding: .utf8)
@@ -517,18 +665,29 @@ struct ClientABITests {
 		return names
 	}
 
-	/// every quoted name in the engine's declared `islandHostImportNames` array.
+	/// every `module.name` the engine's `islandHostImports` table serves.
+	///
+	/// the table *is* the declaration now (N3c deleted the parallel
+	/// `islandHostImportNames` array — a second list can only drift from the
+	/// functions that answer): `webui_x: {` opens a bucket and each
+	/// `name: function` / `name: abiDoor(` line is one import.
 	private static func declaredHostImports(in source: String) -> [String] {
-		guard let open = source.range(of: "var islandHostImportNames = ["),
-		      let close = source.range(of: "];", range: open.upperBound..<source.endIndex)
-		else { return [] }
+		guard let start = source.range(of: "function islandHostImports(") else { return [] }
 		var names: [String] = []
-		var cursor = open.upperBound
-		while cursor < close.lowerBound {
-			guard let single = source[cursor..<close.lowerBound].firstIndex(of: "'") else { break }
-			guard let end = source[source.index(after: single)..<close.lowerBound].firstIndex(of: "'") else { break }
-			names.append(String(source[source.index(after: single)..<end]))
-			cursor = source.index(after: end)
+		var module: String?
+		for line in source[start.upperBound...].split(separator: "\n", omittingEmptySubsequences: false) {
+			let text = String(line)
+			if text == "  }" { break }
+			if text.hasPrefix("      ") && !text.hasPrefix("       ") {
+				guard let colon = text.firstIndex(of: ":") else { continue }
+				let head = String(text[text.index(text.startIndex, offsetBy: 6)..<colon])
+				if head.hasPrefix("webui_") { module = head }
+				continue
+			}
+			guard let module, text.hasPrefix("        "), !text.hasPrefix("         "),
+			      let colon = text.firstIndex(of: ":") else { continue }
+			let name = String(text[text.index(text.startIndex, offsetBy: 8)..<colon])
+			names.append(module + "." + name)
 		}
 		return names
 	}
@@ -545,6 +704,45 @@ struct ClientABITests {
 		guard let entry = body.range(of: "        \(parts[1]): ") else { return false }
 		return body[entry.upperBound...].hasPrefix("function")
 			|| body[entry.upperBound...].hasPrefix("abiDoor(")
+	}
+
+	/// every `.js` file in `designer/assets`, sorted.
+	private static func jsFiles() throws -> [String] {
+		let directory = packageRoot.appendingPathComponent("designer/assets")
+		return try FileManager.default
+			.contentsOfDirectory(atPath: directory.path)
+			.filter { $0.hasSuffix(".js") }
+			.sorted()
+	}
+
+	/// every `.swift` file under `root`, package-relative, sorted.
+	private static func swiftSources(under root: String) -> [String] {
+		let base = packageRoot.appendingPathComponent(root)
+		guard let enumerator = FileManager.default.enumerator(atPath: base.path) else { return [] }
+		var paths: [String] = []
+		for case let path as String in enumerator where path.hasSuffix(".swift") {
+			paths.append(root + "/" + path)
+		}
+		return paths.sorted()
+	}
+
+	/// brotli byte count for a file, or `nil` when the host has no compressor.
+	private static func brotliSize(of path: String) -> Int? {
+		let process = Process()
+		process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+		process.arguments = ["brotli", "-q", "11", "-c", path]
+		let pipe = Pipe()
+		process.standardOutput = pipe
+		process.standardError = Pipe()
+		do {
+			try process.run()
+		} catch {
+			return nil
+		}
+		let data = pipe.fileHandleForReading.readDataToEndOfFile()
+		process.waitUntilExit()
+		guard process.terminationStatus == 0, !data.isEmpty else { return nil }
+		return data.count
 	}
 
 	/// the quoted strings inside the `[...]` that follows `marker`.

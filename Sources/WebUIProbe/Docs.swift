@@ -5,13 +5,17 @@ import WebUIDesignSystem
 import WebUIServer
 import WebUIWorkspaces
 
-// the phase-5 proof page (d16).
+// the phase-5 proof page (d16, n3c).
 //
-// the editing surface is a canvas plus a hidden textarea: the textarea is the
-// only place the browser may compose into (proven by spike S3 — a
+// the editing surface is one canvas and the surface shim's own hidden IME
+// element: the browser composes into that textarea (proven by spike S3 — a
 // contenteditable's `insertCompositionText` is not cancelable and wrote 18
-// mid-composition mutations), and the caret is drawn on a second canvas from
-// the geometry the island computes out of the model.
+// mid-composition mutations), and the shim positions it at the caret rectangle
+// the island computes from the text layout — never at (0,0).
+//
+// the region is an `InteractiveIsland` (`DocsLite`), so the page ships one
+// `data-webui-island` wrapper and the engine mounts the artifact; there is no
+// editor JS API and no `webui-abi-editor.js` fetch.
 //
 // `designer/phase5-editor-gate.mjs` spawns `WebUIProbe --docs <port>` and drives
 // two tabs against it. the meta tags are the gate's server identity: a stale
@@ -45,8 +49,12 @@ struct DocsDocument: View {
 			head: head,
 			runtimeConfig: renderToken.isEmpty && !hud ? nil : RuntimeConfig(
 				renderToken: renderToken.isEmpty ? nil : renderToken,
-				capabilities: ["workspaces"],
-				islandURLs: ["docs": "/__assets/webui-docs.wasm"],
+				// the island's name mounts it; `input` is the grant that makes
+				// the engine load the domain-agnostic surface shim (the caret
+				// IME, the clipboard, the chord table), and `sync`/`storage` the
+				// opaque link with its durable byte log.
+				capabilities: ["editor", "input", "sync", "storage"],
+				islandURLs: ["editor": "/__assets/webui-editor.wasm"],
 				devHUD: hud ? true : nil
 			),
 			rawStyles: DocsLite.styles + Self.styles
@@ -61,9 +69,9 @@ struct DocsDocument: View {
 		let fallback = DocsLite.body(input).markup.html
 		var html = "<div class=\"docs-page\">"
 		html += "<div class=\"docs-page__bar\"><h1 class=\"docs-page__title\">DocsLite · phase 5</h1>"
-		html += "<span class=\"docs-page__note\" data-gfx-status>textarea proxy · canvas caret · peer \(peer)</span></div>"
+		html += "<span class=\"docs-page__note\" data-gfx-status>canvas surface · caret IME · peer \(peer)</span></div>"
 		html += "<div class=\"docs-page__main\">"
-		html += "<div class=\"docs-page__doc\" data-webui-island=\"docs\" data-webui-island-resize=\"true\""
+		html += "<div class=\"docs-page__doc\" data-webui-island=\"editor\" data-webui-island-resize=\"true\""
 		html += " data-webui-args=\"\(htmlEscape(args))\" data-doc-room=\"docs\" data-doc-peer=\"\(peer)\">"
 		html += fallback
 		html += "</div>"
@@ -99,7 +107,7 @@ enum DocsProbe {
 		var assets: [WebUIServerAsset] = []
 		if let artifact {
 			assets.append(WebUIServerAsset.bytes(
-				"/__assets/webui-docs.wasm",
+				"/__assets/webui-editor.wasm",
 				artifact,
 				contentType: "application/wasm",
 				cacheSeconds: 0

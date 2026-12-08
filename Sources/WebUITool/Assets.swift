@@ -14,10 +14,8 @@ enum WebUIAssetTool {
         var engineInput: String?
         var shellInput: String?
         var extInput: String?
-        var gfxInput: String?
         var surfaceInput: String?
         var linkInput: String?
-        var editorInput: String?
         var workerInput: String?
         var devHUDInput: String?
         var outputPath: String?
@@ -43,14 +41,10 @@ enum WebUIAssetTool {
                 shellInput = iterator.next()
             case "--ext-input":
                 extInput = iterator.next()
-            case "--gfx-input":
-                gfxInput = iterator.next()
             case "--surface-input":
                 surfaceInput = iterator.next()
             case "--link-input":
                 linkInput = iterator.next()
-            case "--editor-input":
-                editorInput = iterator.next()
             case "--worker-input":
                 workerInput = iterator.next()
             case "--devhud-input":
@@ -79,7 +73,7 @@ enum WebUIAssetTool {
         }
 
         guard outputPath != nil || tokensOutputPath != nil || islandsOutputPath != nil else {
-            print("usage: WebUIAssetTool --css-input <path> --js-input <path> --engine-input <path> --shell-input <path> --ext-input <path> --output <path> [--tokens-output <path>] [--manifest-output <path>] [--used-tokens <path>] [--css-scopes <path>] [--guard-css <path>]… [--editor-input <path>] | --embed-manifest <json> --output <path> [--manifest-output <path>] | --islands-manifest <json> --islands-output <path>")
+            print("usage: WebUIAssetTool --css-input <path> --js-input <path> --engine-input <path> --shell-input <path> --ext-input <path> --output <path> [--tokens-output <path>] [--manifest-output <path>] [--used-tokens <path>] [--css-scopes <path>] [--guard-css <path>]… | --embed-manifest <json> --output <path> [--manifest-output <path>] | --islands-manifest <json> --islands-output <path>")
             exit(1)
         }
 
@@ -205,11 +199,6 @@ enum WebUIAssetTool {
             extContent = try String(contentsOfFile: extInput, encoding: .utf8)
         }
 
-        var gfxContent = ""
-        if let gfxInput {
-            gfxContent = try String(contentsOfFile: gfxInput, encoding: .utf8)
-        }
-
         var surfaceContent = ""
         if let surfaceInput {
             surfaceContent = try String(contentsOfFile: surfaceInput, encoding: .utf8)
@@ -218,11 +207,6 @@ enum WebUIAssetTool {
         var linkContent = ""
         if let linkInput {
             linkContent = try String(contentsOfFile: linkInput, encoding: .utf8)
-        }
-
-        var editorContent = ""
-        if let editorInput {
-            editorContent = try String(contentsOfFile: editorInput, encoding: .utf8)
         }
 
         var workerContent = ""
@@ -328,14 +312,10 @@ enum WebUIAssetTool {
             let shellBr = shellInput.flatMap { _ in WebUIBuild.brotli(shellContent) }
             let extGz = extInput.flatMap { _ in WebUIBuild.gzip(extContent) }
             let extBr = extInput.flatMap { _ in WebUIBuild.brotli(extContent) }
-            let gfxGz = gfxInput.flatMap { _ in WebUIBuild.gzip(gfxContent) }
-            let gfxBr = gfxInput.flatMap { _ in WebUIBuild.brotli(gfxContent) }
             let surfaceGz = surfaceInput.flatMap { _ in WebUIBuild.gzip(surfaceContent) }
             let surfaceBr = surfaceInput.flatMap { _ in WebUIBuild.brotli(surfaceContent) }
             let linkGz = linkInput.flatMap { _ in WebUIBuild.gzip(linkContent) }
             let linkBr = linkInput.flatMap { _ in WebUIBuild.brotli(linkContent) }
-            let editorGz = editorInput.flatMap { _ in WebUIBuild.gzip(editorContent) }
-            let editorBr = editorInput.flatMap { _ in WebUIBuild.brotli(editorContent) }
             let workerGz = workerInput.flatMap { _ in WebUIBuild.gzip(workerContent) }
             let workerBr = workerInput.flatMap { _ in WebUIBuild.brotli(workerContent) }
             let devHUDGz = devHUDInput.flatMap { _ in WebUIBuild.gzip(devHUDContent) }
@@ -354,10 +334,8 @@ enum WebUIAssetTool {
             payloads.append((engineInput ?? "webui-engine.js", engineContent, .javaScript))
             payloads.append((shellInput ?? "webui-shell.js", shellContent, .javaScript))
             payloads.append((extInput ?? "webui-engine-ext.js", extContent, .javaScript))
-            payloads.append((gfxInput ?? "webui-abi-gfx.js", gfxContent, .javaScript))
             payloads.append((surfaceInput ?? "webui-abi-surface.js", surfaceContent, .javaScript))
             payloads.append((linkInput ?? "webui-abi-link.js", linkContent, .javaScript))
-            payloads.append((editorInput ?? "webui-abi-editor.js", editorContent, .javaScript))
             payloads.append((workerInput ?? "webui-worker.js", workerContent, .javaScript))
             payloads.append((devHUDInput ?? "webui-dev-hud.js", devHUDContent, .javaScript))
             payloads.append(("design-system.css (minified)", cssMinified, .css))
@@ -381,18 +359,16 @@ enum WebUIAssetTool {
 
             let generated = try generateAssetsSource(
                 css: cssContent, js: jsContent, engine: engineContent, shell: shellContent,
-                ext: extContent, gfx: gfxContent, surface: surfaceContent, link: linkContent,
-                editor: editorContent, worker: workerContent, devHUD: devHUDContent,
+                ext: extContent, surface: surfaceContent, link: linkContent,
+                worker: workerContent, devHUD: devHUDContent,
                 cssMinified: cssMinified,
                 cssGzip: cssGz?.base64EncodedString() ?? "",
                 jsGzip: jsGz?.base64EncodedString() ?? "",
                 engineGzip: engineGz?.base64EncodedString() ?? "",
                 shellGzip: shellGz?.base64EncodedString() ?? "",
                 extGzip: extGz?.base64EncodedString() ?? "",
-                gfxGzip: gfxGz?.base64EncodedString() ?? "",
                 surfaceGzip: surfaceGz?.base64EncodedString() ?? "",
                 linkGzip: linkGz?.base64EncodedString() ?? "",
-                editorGzip: editorGz?.base64EncodedString() ?? "",
                 workerGzip: workerGz?.base64EncodedString() ?? "",
                 devHUDGzip: devHUDGz?.base64EncodedString() ?? "",
                 brotli: [
@@ -401,10 +377,8 @@ enum WebUIAssetTool {
                     "engine": engineBr?.base64EncodedString() ?? "",
                     "shell": shellBr?.base64EncodedString() ?? "",
                     "engineExt": extBr?.base64EncodedString() ?? "",
-                    "gfx": gfxBr?.base64EncodedString() ?? "",
                     "surface": surfaceBr?.base64EncodedString() ?? "",
                     "link": linkBr?.base64EncodedString() ?? "",
-                    "editor": editorBr?.base64EncodedString() ?? "",
                     "worker": workerBr?.base64EncodedString() ?? "",
                     "devHUD": devHUDBr?.base64EncodedString() ?? "",
                 ],
@@ -418,13 +392,11 @@ enum WebUIAssetTool {
             let engineBytes = engineContent.utf8.count
             let shellBytes = shellContent.utf8.count
             let extBytes = extContent.utf8.count
-            let gfxBytes = gfxContent.utf8.count
             let surfaceBytes = surfaceContent.utf8.count
             let linkBytes = linkContent.utf8.count
-            let editorBytes = editorContent.utf8.count
             let workerBytes = workerContent.utf8.count
             let devHUDBytes = devHUDContent.utf8.count
-            print("generated \(outputPath) (\(cssBytes) bytes CSS, \(jsBytes) bytes JS, \(engineBytes) bytes engine, \(shellBytes) bytes shell, \(extBytes) bytes engine-ext, \(gfxBytes) bytes gfx, \(surfaceBytes) bytes surface, \(linkBytes) bytes link, \(editorBytes) bytes editor, \(workerBytes) bytes worker, \(devHUDBytes) bytes dev-hud)")
+            print("generated \(outputPath) (\(cssBytes) bytes CSS, \(jsBytes) bytes JS, \(engineBytes) bytes engine, \(shellBytes) bytes shell, \(extBytes) bytes engine-ext, \(surfaceBytes) bytes surface, \(linkBytes) bytes link, \(workerBytes) bytes worker, \(devHUDBytes) bytes dev-hud)")
 
             // the SERVED numbers, for the budget gate. `plugin budget` otherwise has to
             // measure the working files, and the sheet differs from what ships by ~15%
@@ -440,10 +412,8 @@ enum WebUIAssetTool {
                     "engine": surface(engineBytes, engineGz?.count, engineBr?.count),
                     "engineExt": surface(extBytes, extGz?.count, extBr?.count),
                     "shell": surface(shellBytes, shellGz?.count, shellBr?.count),
-                    "gfx": surface(gfxBytes, gfxGz?.count, gfxBr?.count),
                     "surface": surface(surfaceBytes, surfaceGz?.count, surfaceBr?.count),
                     "link": surface(linkBytes, linkGz?.count, linkBr?.count),
-                    "editor": surface(editorBytes, editorGz?.count, editorBr?.count),
                     "worker": surface(workerBytes, workerGz?.count, workerBr?.count),
                     "devHUD": surface(devHUDBytes, devHUDGz?.count, devHUDBr?.count),
                 ]
@@ -514,11 +484,11 @@ enum WebUIAssetTool {
     /// full-sheet emission (a consumer's tool predating the shard work) gets the
     /// same file it always did, plus nothing.
     static func generateAssetsSource(
-        css: String, js: String, engine: String, shell: String, ext: String, gfx: String, surface: String,
-        link: String, editor: String, worker: String, devHUD: String,
+        css: String, js: String, engine: String, shell: String, ext: String, surface: String,
+        link: String, worker: String, devHUD: String,
         cssMinified: String,
         cssGzip: String, jsGzip: String, engineGzip: String, shellGzip: String, extGzip: String,
-        gfxGzip: String, surfaceGzip: String, linkGzip: String, editorGzip: String, workerGzip: String, devHUDGzip: String,
+        surfaceGzip: String, linkGzip: String, workerGzip: String, devHUDGzip: String,
         brotli: [String: String] = [:],
         shards: [CSSShard] = []
     ) throws -> String {
@@ -577,9 +547,6 @@ enum WebUIAssetTool {
         emit("    /// vocabulary, same dispatch table, a second asset so the patch-survival")
         emit("    /// core stays small enough to apply before the first paint.")
         emitString("public static let engineExt: String", ext)
-        emit("    /// the canvas 2d interpreter (D8): lazy-loaded by the engine only for a")
-        emit("    /// page that carries a `canvas[data-webui-gfx]` surface.")
-        emitString("public static let gfx: String", gfx)
         emit("    /// the domain-agnostic browser-surface shim (N2a-2): the graphics")
         emit("    /// executor plus the generic input bridge the `webui_gfx` and")
         emit("    /// `webui_input` doors call through `window.WebUIABISurface`.")
@@ -588,9 +555,6 @@ enum WebUIAssetTool {
         emit("    /// `navigator.locks`, WUI2 `/ws` framing and a `BroadcastChannel` relay")
         emit("    /// the `webui_link` doors call through `window.WebUIABILink`.")
         emitString("public static let link: String", link)
-        emit("    /// the editor shim (D16): lazy-loaded by the engine only for a page")
-        emit("    /// that carries a `[data-webui-editor]` surface.")
-        emitString("public static let editor: String", editor)
         emit("    /// the compute worker (D14): the one lazy worker a `.worker` island")
         emit("    /// posts a job to; a static same-origin script so the worker-src CSP")
         emit("    /// stays 'self'.")
@@ -608,10 +572,8 @@ enum WebUIAssetTool {
         compressedProperty("engine", engineGzip, base64("engine"))
         compressedProperty("shell", shellGzip, base64("shell"))
         compressedProperty("engineExt", extGzip, base64("engineExt"))
-        compressedProperty("gfx", gfxGzip, base64("gfx"))
         compressedProperty("surface", surfaceGzip, base64("surface"))
         compressedProperty("link", linkGzip, base64("link"))
-        compressedProperty("editor", editorGzip, base64("editor"))
         compressedProperty("worker", workerGzip, base64("worker"))
         compressedProperty("devHUD", devHUDGzip, base64("devHUD"))
 

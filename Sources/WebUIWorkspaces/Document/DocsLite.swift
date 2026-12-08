@@ -14,10 +14,10 @@ import WebUIWire
 // MARK: - DocsLite
 
 /// the proof document's seed and chrome.
-public enum DocsLite {
+public enum DocsLite: Sendable {
 
 	/// the island's capability name and asset alias stem.
-	public static let islandName = "docs"
+	public static let islandName = "editor"
 
 	/// the seed's clock epoch: fixed, so every replica seeds byte-identically.
 	public static let seedEpoch: UInt64 = 1_780_000_000
@@ -82,14 +82,19 @@ public enum DocsLite {
 
 	// MARK: - the document
 
-	/// the region body: a toolbar, the canvas, the caret overlay, the hidden
-	/// input proxy and the status line.
+	/// the region body: a toolbar, the canvas and the status line.
 	///
-	/// six elements plus the two labels. the document's characters exist only
-	/// in the CRDT; the canvas's display list is a projection of it.
+	/// four elements plus the status spans. the document's characters exist only
+	/// in the CRDT; the canvas's display list is a projection of it, and the
+	/// hidden IME element is the surface shim's (it is positioned at the caret
+	/// rectangle this region computes — never parked at (0,0)).
 	public static func body(_ input: String) -> ViewNode {
-		let config = DocsLiteConfig.decode(input)
-		return Div(class: "doc") {
+		body(DocsLiteConfig.decode(input))
+	}
+
+	/// the region body for a decoded config.
+	public static func body(_ config: DocsLiteConfig) -> ViewNode {
+		Div(class: "doc") {
 			Div(class: "doc__bar") {
 				Element(.span, [.class(ClassName("doc__title"))]) { Text(config.title) }
 				Element(.span, [
@@ -101,10 +106,7 @@ public enum DocsLite {
 					.custom(name: "data-doc-status", value: "ready"),
 				]) { Text("ready") }
 			}
-			Element(.div, [
-				.class(ClassName("doc__surface")),
-				.custom(name: "data-webui-editor", value: islandName),
-			]) {
+			Element(.div, [.class(ClassName("doc__surface"))]) {
 				Element(.canvas, [
 					.class(ClassName("doc__canvas")),
 					.data(name: "webui-gfx", value: "doc"),
@@ -113,43 +115,27 @@ public enum DocsLite {
 					.role(.img),
 					.aria([.label("DocsLite editor, one document")]),
 				])
-				Element(.canvas, [
-					.class(ClassName("doc__overlay")),
-					.custom(name: "data-doc-overlay", value: ""),
-				])
-				Element(.textarea, [
-					.class(ClassName("doc__proxy")),
-					.custom(name: "data-doc-proxy", value: ""),
-					.custom(name: "autocapitalize", value: "off"),
-					.custom(name: "autocorrect", value: "off"),
-					.custom(name: "autocomplete", value: "off"),
-					.custom(name: "spellcheck", value: "false"),
-					.aria([.label("DocsLite hidden input proxy")]),
-				]) { Text("") }
 			}
 			Div(class: "doc__status") {
 				Element(.span, [
 					.class(ClassName("doc__stat")),
-					.custom(name: "data-doc-caret", value: "0:0"),
-				]) { Text("0:0") }
+					.custom(name: "data-doc-peer", value: "\(config.peer)"),
+				]) { Text("peer \(config.peer)") }
 				Element(.span, [
 					.class(ClassName("doc__stat")),
-					.custom(name: "data-doc-words", value: "0"),
-				]) { Text("0 words") }
-				Element(.span, [
-					.class(ClassName("doc__stat")),
-					.custom(name: "data-doc-digest", value: ""),
-				]) { Text("—") }
+					.custom(name: "data-doc-room", value: config.room),
+				]) { Text("room \(config.room)") }
 				Element(.span, [
 					.class(ClassName("doc__hint")),
-					.custom(name: "data-doc-remote", value: "0"),
-				]) { Text("no peers") }
+					.custom(name: "data-doc-hint", value: ""),
+				]) { Text("type · ⌘B / ⌘I / ⌘U · ⌘Z undo · ⇧⌘Z redo") }
 			}
 		}.viewNode
 	}
 
-	/// the page-scoped rules: the surface owns the pointer, the overlay and the
-	/// proxy are transparent to it, and the proxy is invisible but focusable.
+	/// the page-scoped rules: the surface owns the pointer, and the canvas fills
+	/// it. the IME element belongs to the surface shim, so there is no proxy
+	/// textarea and no caret overlay here.
 	public static let styles: [String] = [
 		".doc { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; min-width: 0; border: var(--border-width) solid var(--color-border); border-radius: var(--radius-md); overflow: hidden; background: var(--color-bg-raised); }",
 		".doc__bar { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-1) var(--space-3); border-bottom: var(--border-width) solid var(--color-border); background: var(--color-bg-subtle); }",
@@ -158,8 +144,6 @@ public enum DocsLite {
 		".doc__state { color: var(--color-text-muted); font-size: var(--font-size-xs); }",
 		".doc__surface { position: relative; flex: 1 1 auto; min-height: 0; min-width: 0; }",
 		".doc__canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: text; outline: none; }",
-		".doc__overlay { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }",
-		".doc__proxy { position: absolute; left: 0; top: 0; width: 1px; height: 1px; padding: 0; border: 0; margin: 0; opacity: 0; resize: none; overflow: hidden; pointer-events: none; caret-color: transparent; }",
 		".doc__status { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-1) var(--space-3); border-top: var(--border-width) solid var(--color-border); font-size: var(--font-size-xs); color: var(--color-text-muted); background: var(--color-bg-raised); }",
 		".doc__stat { font-family: var(--font-mono); color: var(--color-text); }",
 		".doc__hint { margin-inline-start: auto; color: var(--color-text-muted); }",
