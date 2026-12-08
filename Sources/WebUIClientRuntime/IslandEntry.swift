@@ -145,20 +145,16 @@ public enum IslandEntry {
 	/// frame, reduces that region's state, and returns the region's new html.
 	/// state survives every later render, so a resize re-paints the region at
 	/// the new width without losing what the user did.
+	///
+	/// a grant-bearing island additionally gets the client ABI's binary doors:
+	/// `webui_event` delivers one `HostEvent` to every live region and
+	/// `webui_frame` repaints their host side. a grant-less one installs
+	/// nothing, exactly as before — its artifact stays the five-export wire.
 	public static func run<I: InteractiveIsland>(_ type: I.Type) where I.Input == String {
 		#if os(WASI)
-		#if WEBUI_CLIENT_ABI
-		if !I.capabilities.isEmpty { ClientABI.install() }
-		#endif
 		let regions = InteractiveRegionTable<I>()
-		render = { argsJSON in
-			let mount = islandStringMount(argsJSON)
-			let width = I.resizes ? mount.width : nil
-			return regions.render(region: mount.region, input: mount.input, width: width)
-		}
-		dispatch = { region, action, value in
-			regions.dispatch(region: region, wireAction: action, value: value)
-		}
+		installClientDoors(I.self, regions: regions)
+		installStringDoors(regions: regions)
 		#else
 		_ = type
 		#endif
@@ -169,10 +165,103 @@ public enum IslandEntry {
 	/// static typed island.
 	public static func run<I: InteractiveIsland, P: IslandPayloadEncodable & IslandPayloadDecodable>(_ type: I.Type) where I.Input == P {
 		#if os(WASI)
-		#if WEBUI_CLIENT_ABI
-		if !I.capabilities.isEmpty { ClientABI.install() }
-		#endif
 		let regions = InteractiveRegionTable<I>()
+		installClientDoors(I.self, regions: regions)
+		installTypedDoors(I.self, regions: regions)
+		#else
+		_ = type
+		#endif
+	}
+
+	/// install an interactive string island that also answers
+	/// `webui_worker_exec` — the generic compute door.
+	///
+	/// everything the plain interactive overload installs, plus the worker
+	/// hook: `I.compute` is the artifact's answer to one opaque request. the
+	/// export itself is compiled only for a `.worker` grant, so a conformer
+	/// without that grant carries a hook nothing can call.
+	///
+	/// overload resolution picks this one for a `WorkerCompute` conformer — no
+	/// dynamic cast, no runtime branch.
+	public static func run<I: InteractiveIsland & WorkerCompute>(_ type: I.Type) where I.Input == String {
+		#if os(WASI)
+		let regions = InteractiveRegionTable<I>()
+		installClientDoors(I.self, regions: regions)
+		installWorkerDoor(I.self, regions: regions)
+		installStringDoors(regions: regions)
+		#else
+		_ = type
+		#endif
+	}
+
+	/// install an interactive typed island that also answers
+	/// `webui_worker_exec`.
+	public static func run<I: InteractiveIsland & WorkerCompute, P: IslandPayloadEncodable & IslandPayloadDecodable>(_ type: I.Type) where I.Input == P {
+		#if os(WASI)
+		let regions = InteractiveRegionTable<I>()
+		installClientDoors(I.self, regions: regions)
+		installWorkerDoor(I.self, regions: regions)
+		installTypedDoors(I.self, regions: regions)
+		#else
+		_ = type
+		#endif
+	}
+
+	#if os(WASI)
+	/// the shared half of every interactive `run`: install the client ABI for a
+	/// grant-bearing island, and wire its binary event and frame doors to the
+	/// region table.
+	///
+	/// a grant-less island installs nothing — both doors then answer `0`,
+	/// exactly as an uninstalled export does.
+	private static func installClientDoors<I: InteractiveIsland>(
+		_: I.Type,
+		regions: InteractiveRegionTable<I>
+	) {
+		#if WEBUI_CLIENT_ABI
+		guard !I.capabilities.isEmpty else { return }
+		ClientABI.install()
+		ClientABI.eventHook = { channel, pointer, length in
+			regions.handle(channel: channel, pointer: pointer, length: length)
+		}
+		ClientABI.frameHook = { nowMilliseconds in
+			regions.renderHost(nowMilliseconds: nowMilliseconds)
+		}
+		#endif
+	}
+
+	/// the worker half: `webui_worker_exec` answers through `I.compute`.
+	private static func installWorkerDoor<I: InteractiveIsland & WorkerCompute>(
+		_: I.Type,
+		regions: InteractiveRegionTable<I>
+	) {
+		#if WEBUI_CLIENT_ABI
+		guard !I.capabilities.isEmpty else { return }
+		ClientABI.workerHook = { pointer, length in
+			regions.computeWorker(pointer: pointer, length: length)
+		}
+		#endif
+	}
+
+	/// the render/dispatch pair a string interactive island installs.
+	private static func installStringDoors<I: InteractiveIsland>(
+		regions: InteractiveRegionTable<I>
+	) where I.Input == String {
+		render = { argsJSON in
+			let mount = islandStringMount(argsJSON)
+			let width = I.resizes ? mount.width : nil
+			return regions.render(region: mount.region, input: mount.input, width: width)
+		}
+		dispatch = { region, action, value in
+			regions.dispatch(region: region, wireAction: action, value: value)
+		}
+	}
+
+	/// the render/dispatch pair a typed interactive island installs.
+	private static func installTypedDoors<I: InteractiveIsland, P: IslandPayloadEncodable & IslandPayloadDecodable>(
+		_: I.Type,
+		regions: InteractiveRegionTable<I>
+	) where I.Input == P {
 		render = { argsJSON in
 			guard let mount: (payload: P, width: Int?) = IslandEnvelope.decodeMount(argsJSON) else {
 				return ""
@@ -183,10 +272,8 @@ public enum IslandEntry {
 		dispatch = { region, action, value in
 			regions.dispatch(region: region, wireAction: action, value: value)
 		}
-		#else
-		_ = type
-		#endif
 	}
+	#endif
 
 	#if os(WASI)
 	/// decode a string island's mount args: `{"input": …, "width": …, "region": …}`.
@@ -320,6 +407,92 @@ public final class InteractiveRegionTable<I: InteractiveIsland>: Sendable {
 	/// the region's bytes alone, which is the degrade a static island gets.
 	public func dispatch(region: String, wireAction: String, value: String?) -> String? {
 		guard let key = ActionKey(wireID: wireAction) else { return nil }
+		guard let outcome = apply(key: key, value: value, to: region) else { return nil }
+		return I.body(outcome.state, width: outcome.width).markup.html
+	}
+
+	// MARK: - the binary host doors
+
+	/// deliver one `webui_event` frame — a channel and its payload — to this
+	/// table.
+	///
+	/// an `.action` frame is the local-action door in its binary spelling: its
+	/// payload names the region, the action's wire identity and the control's
+	/// value, and it reduces that one region through exactly the door the json
+	/// `dispatch` uses, then writes the region's new html into the frame
+	/// buffer.
+	///
+	/// every other channel is a host event: it is handed to
+	/// ``InteractiveIsland/handle(_:state:host:)`` and then
+	/// ``InteractiveIsland/render(_:state:host:)`` for every live region, with a
+	/// fresh `WasmHostSink` — the event steps each region's own state, and the
+	/// render is where the island reaches the host for the state it reached.
+	///
+	/// returns `1` when the event was consumed — a frame written for an
+	/// `.action`, or at least one live region for any other channel — and `0`
+	/// for a malformed payload, an action the island does not model, a region
+	/// that never mounted, or an empty table. a malformed frame mutates
+	/// nothing: the decode happens before the lock is taken.
+	public func handle(channel: Int32, pointer: UnsafeRawPointer?, length: Int) -> Int32 {
+		guard let eventChannel = EventChannel(rawValue: channel),
+		      let event = HostEvent.decode(channel: eventChannel, pointer: pointer, length: length) else {
+			return 0
+		}
+		if case .action(let region, let wireAction, let value) = event {
+			guard let key = ActionKey(wireID: wireAction) else { return 0 }
+			guard let outcome = apply(key: key, value: value, to: region) else { return 0 }
+			return writeRegionFrame(I.body(outcome.state, width: outcome.width).markup.html)
+		}
+		let delivered = regions.withLock { table -> Bool in
+			guard !table.isEmpty else { return false }
+			var host = WasmHostSink()
+			for name in Array(table.keys) {
+				guard var entry = table[name] else { continue }
+				var state = entry.state ?? I.initialState(from: entry.input)
+				I.handle(event, state: &state, host: &host)
+				I.render(state, host: &host)
+				entry.state = state
+				table[name] = entry
+			}
+			return true
+		}
+		return delivered ? 1 : 0
+	}
+
+	/// repaint every live region's host side for the frame the engine is
+	/// painting: `webui_frame(now_ms)`.
+	///
+	/// the render pass is the island's own — `render(state, host:)` for each
+	/// live region through a fresh `WasmHostSink` — so a canvas island flushes
+	/// its display list here and a static one answers nothing. the timestamp is
+	/// advisory: the production sink reads the host clock itself
+	/// (`now_ms`), so a renderer that wants a frame time asks the sink.
+	///
+	/// returns `1` when at least one region rendered, `0` for an empty table.
+	public func renderHost(nowMilliseconds: Double) -> Int32 {
+		_ = nowMilliseconds
+		let rendered = regions.withLock { table -> Bool in
+			guard !table.isEmpty else { return false }
+			var host = WasmHostSink()
+			for name in Array(table.keys) {
+				guard var entry = table[name] else { continue }
+				let state = entry.state ?? I.initialState(from: entry.input)
+				I.render(state, host: &host)
+				entry.state = state
+				table[name] = entry
+			}
+			return true
+		}
+		return rendered ? 1 : 0
+	}
+
+	/// reduce one action into `region` and return the state it reached and the
+	/// width it last measured.
+	///
+	/// the one place a decoded action steps a region, shared by the json
+	/// `dispatch` door and the binary `.action` channel so the two spellings of
+	/// one action cannot diverge.
+	private func apply(key: ActionKey, value: String?, to region: String) -> (state: I.State, width: Int?)? {
 		// the event is derived, not carried: an input/change is the one case
 		// with a value, and a conformer that wants it implements
 		// `init?(key:event:)` instead of the slots-only door.
@@ -329,7 +502,7 @@ public final class InteractiveRegionTable<I: InteractiveIsland>: Sendable {
 			data: value.map { ["value": JSONValue.string($0)] } ?? [:]
 		)
 		guard let action = I.Action(key: key, event: event) else { return nil }
-		let outcome = regions.withLock { table -> (state: I.State, width: Int?)? in
+		return regions.withLock { table -> (state: I.State, width: Int?)? in
 			guard var entry = table[region] else { return nil }
 			var state = entry.state ?? I.initialState(from: entry.input)
 			I.reduce(&state, action: action)
@@ -337,9 +510,81 @@ public final class InteractiveRegionTable<I: InteractiveIsland>: Sendable {
 			table[region] = entry
 			return (state, entry.width)
 		}
-		guard let outcome else { return nil }
-		return I.body(outcome.state, width: outcome.width).markup.html
 	}
+}
+
+// MARK: - the compute door
+
+extension InteractiveRegionTable where I: WorkerCompute {
+	/// run one generic compute request through `I.compute` and answer it in the
+	/// module's worker buffer.
+	///
+	/// the request is the raw bytes the engine handed `webui_worker_exec`; the
+	/// answer is the ABI's layout — `u32 little-endian length` followed by the
+	/// raw result — and the return value is the buffer's base pointer. the
+	/// buffer holds `WorkerOutput.capacity` bytes, so a result longer than
+	/// `capacity - 4` is truncated at the buffer's edge and the declared length
+	/// is the truncated count: a consumer reads exactly what is there and never
+	/// past it.
+	public func computeWorker(pointer: UnsafeRawPointer?, length: Int) -> Int32 {
+		var request: [UInt8] = []
+		if let pointer, length > 0 {
+			request = Array(UnsafeRawBufferPointer(start: pointer, count: length))
+		}
+		return WorkerOutput.store(I.compute(request))
+	}
+}
+
+/// the module-owned buffer `webui_worker_exec` answers from.
+///
+/// one buffer per artifact, allocated once: the export returns a pointer into
+/// linear memory, the engine reads it before the next call, and a second
+/// request overwrites the first by contract. `u32` length first, little-endian
+/// because that is how a wasm linear-memory reader loads it.
+///
+/// `package`, not `private`: the export's answer is this buffer's *address*
+/// truncated to the ABI's `Int32`, which is the whole address on wasm32 and a
+/// lossy one on a 64-bit host — so a host test can only check the bytes by
+/// naming the buffer itself. nothing outside the package can.
+package enum WorkerOutput {
+	static let capacity = 1 << 18
+
+	package nonisolated(unsafe) static let buffer = UnsafeMutableRawPointer.allocate(
+		byteCount: capacity,
+		alignment: 16
+	)
+
+	/// `u32 little-endian length` + the payload (truncated at the buffer's
+	/// edge); returns the buffer's base pointer.
+	static func store(_ bytes: [UInt8]) -> Int32 {
+		let count = min(bytes.count, capacity - 4)
+		buffer.storeBytes(of: UInt8(truncatingIfNeeded: count), toByteOffset: 0, as: UInt8.self)
+		buffer.storeBytes(of: UInt8(truncatingIfNeeded: count >> 8), toByteOffset: 1, as: UInt8.self)
+		buffer.storeBytes(of: UInt8(truncatingIfNeeded: count >> 16), toByteOffset: 2, as: UInt8.self)
+		buffer.storeBytes(of: UInt8(truncatingIfNeeded: count >> 24), toByteOffset: 3, as: UInt8.self)
+		if count > 0 {
+			bytes.withUnsafeBytes { raw in
+				guard let base = raw.baseAddress else { return }
+				buffer.advanced(by: 4).copyMemory(from: base, byteCount: count)
+			}
+		}
+		return Int32(truncatingIfNeeded: Int(bitPattern: buffer))
+	}
+}
+
+/// write a region's html into the module's frame buffer and return its base
+/// pointer.
+///
+/// the host build has no frame buffer (the exports only exist on wasm32-wasi),
+/// so the bytes are dropped and the door reports `0` — the same degrade an
+/// uninstalled export gets.
+private func writeRegionFrame(_ html: String) -> Int32 {
+	#if os(WASI)
+	return Int32(truncatingIfNeeded: IslandEntry.writeFrame(html))
+	#else
+	_ = html
+	return 0
+	#endif
 }
 
 #if os(WASI)

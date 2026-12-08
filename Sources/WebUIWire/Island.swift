@@ -57,6 +57,17 @@ public protocol Island: Sendable {
 	/// import the grant does not cover fails the build that produced it.
 	static var capabilities: ClientCapabilities { get }
 
+	/// the payload schema this island writes into its mount frame's header.
+	///
+	/// `0` by default, and `0` is the legacy wire: the frame's schema word is
+	/// zero, exactly the reserved word every 6.x frame already carries, so a
+	/// static island's bytes do not move. an island whose payload layout
+	/// changes raises this, the frame carries the number, and a decoder that
+	/// expects a schema refuses a frame that does not match — a stale cached
+	/// artifact and a fresh page then disagree about the layout instead of
+	/// decoding garbage.
+	static var schemaVersion: UInt16 { get }
+
 	/// the region's output for a given input.
 	///
 	/// `width` is the measured container width in css pixels, or `nil` when
@@ -74,6 +85,10 @@ extension Island {
 	/// no host door by default: the artifact exports only the five-export
 	/// island wire and imports nothing beyond wasi.
 	public static var capabilities: ClientCapabilities { [] }
+
+	/// the legacy wire by default: the frame's schema word stays zero, which is
+	/// what every 6.x typed frame already carried in its reserved bytes.
+	public static var schemaVersion: UInt16 { 0 }
 }
 
 // MARK: - the interactive island contract
@@ -93,6 +108,32 @@ extension Island {
 // the state is per *region*, not per artifact: two mounts of the same island
 // on one page hold two states, and a region's state is seeded from the input
 // its own mount envelope carried.
+
+// MARK: - the empty action
+//
+// `Never` is the default `InteractiveIsland.Action`, so an island whose regions
+// step no action at all — a canvas that only paints from its input, a probe
+// with a host-door render — conforms without naming an action type and without
+// writing a reducer. the conformance is deliberately *uninhabited*: no frame
+// can ever decode into it, so the action door stays inert by construction
+// rather than by a flag.
+
+extension Never: Action {
+	/// a family no wire id can spell as this type's own: `never`.
+	public static let family = "never"
+
+	/// no slots — there is no instance to carry any.
+	public var parts: [ActionPart] { [] }
+}
+
+extension Never: DecodableAction {
+	/// nothing decodes: an empty action type models no frame.
+	public init?(parts: [ActionPart]) { return nil }
+
+	/// nothing decodes: the derived door would say the same, spelled here so
+	/// the empty action's inertness is visible at the declaration.
+	public init?(key: ActionKey, event: EventData) { return nil }
+}
 
 /// an island whose regions hold client-side state and step it locally.
 ///
@@ -119,7 +160,12 @@ public protocol InteractiveIsland: Sendable {
 	/// the actions this island models. the wire frame names the family and its
 	/// slots; a frame this type does not model is dropped, leaving the region
 	/// as it was.
-	associatedtype Action: DecodableAction
+	///
+	/// `Never` by default: an island that steps state from binary host events
+	/// (`handle(_:state:host:)`) rather than from action frames names no action
+	/// type and writes no reducer, and the action door stays inert because no
+	/// frame can decode into an uninhabited type.
+	associatedtype Action: DecodableAction = Never
 
 	/// the capability grant — the engine fetches `/__assets/webui-<name>.wasm`
 	/// only for a name the page's emitted config grants.
@@ -137,6 +183,15 @@ public protocol InteractiveIsland: Sendable {
 	/// into, storage to keep a draft, a keymap. `[]` by default.
 	static var capabilities: ClientCapabilities { get }
 
+	/// the payload schema this island writes into its mount frame's header, as
+	/// ``Island/schemaVersion`` does.
+	///
+	/// `1` by default: an interactive island's artifact reads binary host
+	/// events and its state survives across renders, so its frame is versioned
+	/// from the start. `0` is the legacy wire and stays readable by a decoder
+	/// that expects either `0` or nothing.
+	static var schemaVersion: UInt16 { get }
+
 	/// the state a region starts in, derived from its mount input.
 	static func initialState(from input: Input) -> State
 
@@ -147,6 +202,28 @@ public protocol InteractiveIsland: Sendable {
 	/// the region's output for a given state. `width` is the measured container
 	/// width in css pixels, or `nil` on the server and for a static island.
 	static func body(_ state: State, width: Int?) -> ViewNode
+
+	/// step `state` by one binary host event — a pointer sample, a key, a
+	/// timer, a blob reply.
+	///
+	/// the door the client ABI's event/frame hooks call: the engine hands the
+	/// artifact one `webui_event(channel, ptr, len)` frame, the region decodes
+	/// it into a ``HostEvent``, and this is where the island's state steps. the
+	/// `host` sink is how the handler answers the host — arm a timer, request a
+	/// frame, decode an image — without naming a wasm import.
+	///
+	/// empty by default: an island that models no host event keeps its state
+	/// exactly as it was.
+	static func handle(_ event: HostEvent, state: inout State, host: inout some HostSink)
+
+	/// paint the host's side of the region for `state` — the display list a
+	/// canvas flush carries, the accessibility mirror, an exported surface.
+	///
+	/// called for every live region after ``handle(_:state:host:)`` and on
+	/// every `webui_frame(now_ms)`, so a render loop is state → `render` →
+	/// host. empty by default: an island that draws no canvas has nothing to
+	/// paint.
+	static func render(_ state: State, host: inout some HostSink)
 }
 
 extension InteractiveIsland {
@@ -155,4 +232,32 @@ extension InteractiveIsland {
 
 	/// no host door by default, for the same reason ``Island/capabilities`` is.
 	public static var capabilities: ClientCapabilities { [] }
+
+	/// versioned from the start: an interactive island's frame carries schema
+	/// `1`, and the legacy `0` stays readable.
+	public static var schemaVersion: UInt16 { 1 }
+
+	/// no reducer by default: an island that steps only binary host events
+	/// leaves every action frame alone.
+	public static func reduce(_ state: inout State, action: Action) {}
+
+	/// no event handling by default.
+	public static func handle(_ event: HostEvent, state: inout State, host: inout some HostSink) {}
+
+	/// nothing to paint by default.
+	public static func render(_ state: State, host: inout some HostSink) {}
+}
+
+// MARK: - the compute contract
+//
+// the fourth island door: `webui_worker_exec(ptr, len)` — one opaque request
+// in, one opaque answer out, no json and no region. an island that conforms
+// answers the host's generic compute request; `IslandEntry.run` installs the
+// worker hook for exactly those conformers, and the artifact compiles the
+// export only when its grant names `.worker`.
+
+/// an island (or kernel) that answers one opaque binary compute request.
+public protocol WorkerCompute: Sendable {
+	/// the request's answer: one byte array in, one byte array out.
+	static func compute(_ request: [UInt8]) -> [UInt8]
 }

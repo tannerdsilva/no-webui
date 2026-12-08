@@ -54,7 +54,9 @@ public struct IslandView<I>: View {
 	public init(_ type: I.Type, input: I.Input) where I: Island {
 		self.name = I.name
 		self.resize = I.resizes
-		self.argsJSON = islandFrameArgsJSON(IslandEnvelope.encode(input))
+		self.argsJSON = islandFrameArgsJSON(
+			IslandEnvelope.encode(input, schemaVersion: I.schemaVersion)
+		)
 		self.fallback = I.body(input, width: nil).markup.html
 	}
 
@@ -75,7 +77,9 @@ public struct IslandView<I>: View {
 	public init(_ type: I.Type, input: I.Input) where I: InteractiveIsland {
 		self.name = I.name
 		self.resize = I.resizes
-		self.argsJSON = islandFrameArgsJSON(IslandEnvelope.encode(input))
+		self.argsJSON = islandFrameArgsJSON(
+			IslandEnvelope.encode(input, schemaVersion: I.schemaVersion)
+		)
 		self.fallback = I.body(I.initialState(from: input), width: nil).markup.html
 	}
 
