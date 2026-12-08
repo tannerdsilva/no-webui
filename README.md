@@ -1,51 +1,54 @@
 # no-webui
 
 A SwiftUI-for-web framework: server-rendered HTML with a SwiftUI-like declarative
-API, a design system with 174 CSS custom properties and 133 component types, and a JS runtime
-for live UI updates.
+API, a design system with 174 CSS custom properties and 123 public component
+types, and a JS runtime for live UI updates.
 
 ## Modules
 
-the package ships 55 targets — 35 in `Sources/` (14 library products, 12
-executable products, 3 CLI tools, 1 macro, 5 internal), 11 plugins and 9 test
-targets. the consumer-facing ones:
+the package ships **43 targets** — 17 libraries, 12 executables, 7 plugins,
+6 test targets and 1 macro — and **12 frozen public modules**
+(`WebUICanvaWorkspace`, `WebUICanvaSync` and `WebUIClientRuntime` are separate
+library products outside the frozen surface). the consumer-facing ones:
 
 | Module (import) | what it is | depends on |
 |---|---|---|
-| `WebUI` | the framework: view protocol, primitives, layouts, modifiers, CSS system, `HTMLDocument`/`WebUIDocument` assembly, WebSocket protocol, and the embedded css/js assets | `WebUICore`, swift-log, rawdog |
-| `WebUICore` | the render core *without* the embedded assets — view protocol, primitives, layouts, modifiers, `EventRouter`, `JSONValue`, `ClientBoot`. import this when you want the engine without the asset blob | `WebUISharedCore`, swift-log |
-| `WebUIDesignSystem` | the design system: 174 CSS custom properties, 133 component types, `WebUITheme`/`ThemePalette`, the `@Theme` macro, `DesignSystemAssets` | `WebUIDesignSystemCore`, `WebUI`, `WebUIDesignSystemMacros` |
-| `WebUIDesignSystemCore` | the wasm-clean component layer plus the generated `DesignToken` vocabulary. separate from `WebUIDesignSystem` because the island build reaches `DesignToken` through it precisely to stay rawdog-free | `WebUICore`, swift-log |
-| `WebUIChart` | declarative server-rendered inline-SVG charts: 9 mark types (`BarMark`, `LineMark`, `AreaMark`, `PointMark`, `RectangleMark`, `RuleMark`, `SectorMark`, `RadarMark`, `RadialMark`), scales, axes, selection, palette tokens | `WebUICore` |
-| `WebUIServer` | the NIO server hosting a page, its assets and the `/ws` socket | `WebUI`, `WebUIDesignSystem`, swift-nio, swift-service-lifecycle |
-| `WebUIAuth` | authentication + sessions: identity model, session tokens, cookies, `AuthSessionStore` protocol + in-memory store, Argon2id verification, `AuthContext` | `WebUI`, swift-log, rawdog |
-| `WebUIBuild` | host-side asset toolkit: gzip, emitter, manifest, cache headers | rawdog |
-| `WebUIBlocks` | standalone page scaffolds — dashboard, login, signup, four sidebar variants, patterns — served one per process by `WebUIBlocksServer` | `WebUI`, `WebUIDesignSystem`, `WebUIChart` |
-| `WebUIIslandWire` | the island contract: `Island`/`InteractiveIsland`, the `@IslandPayload` macro, the envelope and the payload cursors — implemented by both host and wasm | `WebUISharedCore`, `WebUIMarkup` |
+| `WebUI` | the framework: view protocol, primitives, layouts, modifiers, CSS system, `HTMLDocument`/`WebUIDocument` assembly, WebSocket protocol, and the embedded css/js assets; re-exports `WebUIWire` | `WebUIWire`, swift-log, rawdog |
+| `WebUIWire` | the foundation-free leaf: `ViewNode`/`Element`/`HTMLBuffer`, `WSOutgoing`/`FragmentOp`, `Island`/`InteractiveIsland`/`@IslandPayload`, the WUI2 header, the `ClientCapabilities`/`BrowserHandle` ABI, `CSSRulePruner`/`minifyCSS`/`ProseGuard`, SHA-256 | rawdog (opt-in) |
+| `WebUIDesignSystem` | the design system: 174 CSS custom properties, 123 public component types, `WebUITheme`/`ThemePalette`, the `@Theme` macro, `DesignSystemAssets` | `WebUI`, `WebUIWorkspaces`, `WebUIDesignSystemMacros` |
+| `WebUICanvas` | canvas/GPU leaf: geometry, `SpatialIndex`, `DisplayListEncoder`, `CanvasCamera`, `BitmapLRU`, `TilePool`, `WebGL2Encoder`, `CanvasA11yMirror` | `WebUIWire` |
+| `WebUISync` | CRDT leaf: `HLC`, `FractionalKey`, `LWWMap`, `FugueSequence`, `CycleFreeTree`, `StateVector`, `EditHistory` | `WebUIWire` |
+| `WebUIWorkspaces` | grid + document engines: `SparseCellStore`/`FormulaEngine`/`GridA11yMirror`, `Schema`/`DocStep`/`PasteNormalizer`/`AnchorPos`/`DocA11yMirror` | `WebUIWire`, `WebUICanvas`, `WebUISync` |
+| `WebUIChart` | declarative server-rendered inline-SVG charts: 9 mark types, scales, axes, selection, palette tokens | `WebUIChartSpec`, `WebUI` |
+| `WebUIServer` | the NIO server hosting a page, its assets, the `/ws` socket, rooms/WAL/presence, chunked uploads and the extension host | `WebUI`, `WebUIDesignSystem`, swift-nio, swift-service-lifecycle |
+| `WebUIAuth` | authentication + sessions + WebAuthn passkeys: identity model, session tokens, cookies, `AuthSessionStore` protocol + in-memory store, Argon2id verification, `AuthContext` | `WebUI`, swift-log, rawdog |
+| `WebUIBuild` | host-side asset toolkit: gzip, brotli, CSS rule pruning, emitter, manifest, cache headers | rawdog |
+| `WebUIBlocks` | standalone page scaffolds — dashboard, login, signup, four sidebar variants, patterns — served one per process by `WebUIShowcase --block` | `WebUI`, `WebUIDesignSystem`, `WebUIChart` |
 
-the remaining targets are the demo servers (`WebUIExample` :9090,
-`WebUIAuthExample` :9091, `WebUIShowcase`, `WebUIShowcaseServer`, `WebUISmokeTest`,
-`WebUIBlocksServer`, `WebUIValidateIsland`), the gate-hosting probes
-(`WebUIEventDeck` — the event-deck gate's server; `WebUICascadeProbe` — the
-cascade gate's two probe pages), the tools (`WebUIAssetTool`, `WebUIIconTool`,
-`WebUIWasmTool`) and the shared bits they have in common
-(`WebUISharedCore`, `WebUISmokeShared`, `WebUIShowcaseContent`).
+`WebUICanvaWorkspace` and `WebUICanvaSync` are the CanvaLite workspace and its
+offline-sync shim; `WebUIClientRuntime` is the wasi entry harness an island
+artifact links.
 
-the 11 plugins split into 3 **build tools** — `WebUIAssetPlugin` (embeds
-`designer/assets` into the `WebUI` target and generates the design-token
-vocabulary), `WebUIEmbedPlugin` (embeds a *consumer's* own
-`Assets/webui-assets.json`) and `WebUIIconPlugin` (generates
-`IconLibrary.swift`) — and 8 **command verbs**, exactly as
+the remaining targets are the demo/gate hosts (`WebUIShowcase`, `WebUISmokeTest`,
+`WebUIProbe`), the seven `*Island` artifacts, and `WebUITool` (the merged
+`assets`/`icons`/`wasm` CLI). `WebUIHost` composes auth, state and the server
+for a multi-tenant app.
+
+the 7 plugins split into 2 **build tools** — `WebUIBuildPlugin` (embeds
+`designer/assets` into the `WebUI` target, generates the design-token vocabulary
+and the icon catalog) and `WebUIEmbedPlugin` (embeds a *consumer's* own
+`Assets/webui-assets.json`) — and 5 **command verbs**, exactly as
 `swift package plugin --list` reports them:
 
 ```bash
 swift package plugin --list
-# ‘budget’  ‘fullstack-smoke’  ‘wasm-island’  ‘probe’
-# ‘serve’   ‘showcase’         ‘showcase-serve’  ‘smoke’
+# ‘budget’  ‘dev’  ‘gate’  ‘showcase’  ‘wasm-island’
 ```
 
-the gate verbs (`serve`, `smoke`, `fullstack-smoke`, `probe`, `wasm-island`) need
-`--disable-sandbox`, because the command-plugin sandbox denies `bind()`.
+`dev` dispatches `serve` / `showcase-serve` / `probe` / `watch`; `gate`
+dispatches `smoke` / `fullstack-smoke`. the verbs that bind (`dev serve`,
+`dev showcase-serve`, `gate`, `wasm-island`) need `--disable-sandbox`, because
+the command-plugin sandbox denies `bind()`.
 
 ## Quick start
 
@@ -71,21 +74,20 @@ See `Sources/WebUIExample/main.swift` and `Documentation/GETTING_STARTED.md`.
 ## Build and test
 
 ```bash
-swift build          # WebUIAssetPlugin auto-generates Assets+Generated.swift
-swift test           # 1774 tests, 9 test targets
-swift run WebUIExample  # example server on :9090
+swift build          # WebUIBuildPlugin auto-generates Assets+Generated.swift + DesignTokens+Generated.swift + IconLibrary.swift
+swift test           # 3,172 tests in 6 runs (187 + 2,273 + 232 + 105 + 68 + 307)
 ```
 
 all project tooling is command plugins — no shell scripts. see
 `Documentation/ASSEMBLY.md` for the full stage map.
 
 ```bash
-swift package plugin --list                     # the 8 command verbs
-swift package --disable-sandbox plugin serve    # host the smoke/demo server on :9123 (Ctrl+C stops)
-swift package --disable-sandbox plugin smoke    # self-contained smoke gate (server + checks + teardown)
-swift package --disable-sandbox plugin fullstack-smoke  # self-contained full-stack gate (live WS round-trips)
+swift package plugin --list                     # the 5 command verbs
+swift package --disable-sandbox plugin dev serve    # host the smoke/demo server on :9123 (Ctrl+C stops)
+swift package --disable-sandbox plugin gate smoke   # self-contained smoke gate (server + checks + teardown)
+swift package --disable-sandbox plugin gate fullstack-smoke  # self-contained full-stack gate (live WS round-trips)
 node designer/browser-smoke.mjs                 # browser layout gate (playwright, self-contained)
-swift package plugin probe 9123                 # is a port in use?
+swift package plugin dev probe 9123             # is a port in use?
 swift package plugin showcase --allow-writing-to-package-directory  # refresh designer/previews/showcase.html
 ```
 
@@ -102,7 +104,7 @@ swift package plugin showcase --allow-writing-to-package-directory  # refresh de
   (`Route.get`/`Route.post`/`Route.page`), forms (`FormMethod`, multipart
   uploads via `UploadedFile`), streaming and server-sent events, and
   status/headers/cookies (`HTTPResponse`, `HTTPCookie`);
-- a typed design system (174 css custom properties + 133 component types)
+- a typed design system (174 css custom properties + 123 public component types)
   that ships as css compiled into the binary, plus a wasm **capability
   island** path for pure-swift client-side logic;
 - zero npm, zero node_modules, zero client-side frameworks: the whole
@@ -127,46 +129,50 @@ swift package plugin showcase --allow-writing-to-package-directory  # refresh de
 
 ```
 no-webui/
-├── Package.swift                  # one manifest: 55 targets, 11 plugins, 9 test targets
-├── Sources/                       # 26 target directories
-│   ├── WebUI/                     # framework entry: re-exports core + embedded assets
-│   ├── WebUICore/                 # render core (view protocol, router, JSONValue, ClientBoot)
-│   ├── WebUISharedCore/           # the zero-dependency leaf (shared with island builds)
-│   ├── WebUIDesignSystemCore/     # wasm-clean components + generated DesignToken vocabulary
-│   ├── WebUIDesignSystem/         # host-facing design system (themes, @Theme macro, documents)
+├── Package.swift                  # one manifest: 43 targets, 7 plugins, 6 test targets
+├── Sources/                       # 30 target directories
+│   ├── WebUI/                     # framework entry: re-exports WebUIWire + embedded assets
+│   ├── WebUIWire/                 # the foundation-free leaf (markup, wire, island ABI, CSS pruner)
+│   ├── WebUIDesignSystem/         # components, themes, @Theme macro, documents, tokens
 │   ├── WebUIDesignSystemMacros/   # the @Theme macro implementation
-│   ├── WebUIChart/                # declarative inline-SVG charts
-│   ├── WebUIServer/               # the NIO server + ServiceGroup integration
-│   ├── WebUIAuth/                 # authentication + sessions
-│   ├── WebUIBuild/                # host-side asset toolkit (gzip, emitter, manifest)
+│   ├── WebUICanvas/               # DisplayList/SpatialIndex/WebGL2Encoder/a11y mirror
+│   ├── WebUISync/                 # HLC, CRDTs, EditHistory
+│   ├── WebUIWorkspaces/           # Grid + Document engines
+│   ├── WebUICanvaWorkspace/       # the CanvaLite workspace library
+│   ├── WebUICanvaSync/            # the offline-sync shim library
+│   ├── WebUIClientRuntime/        # the wasi entry harness
+│   ├── WebUIChartSpec/            # chart grammar + solver + SVG emitter
+│   ├── WebUIChart/                # the Chart host view + .island()
+│   ├── WebUIServer/               # NIO server, rooms/WAL/presence, uploads, extensions
+│   ├── WebUIAuth/                 # authentication + sessions + passkeys
+│   ├── WebUIHost/                 # multi-tenant composition
+│   ├── WebUIBuild/                # host-side asset toolkit (gzip, brotli, pruning)
 │   ├── WebUIBlocks/               # page scaffolds — also the block-sweep harness
-│   ├── WebUIBlocksServer/         # serves one block per process
-│   ├── WebUIIslandWire/           # the island contract + typed payload wire (host + wasm)
-│   ├── WebUIIslandRuntime/        # the wasi entry harness (wasm-only)
-│   ├── WebUIExample/              # example server (:9090)
-│   ├── WebUIAuthExample/          # login-gated demo server (:9091)
-│   ├── WebUIShowcase/             # showcase server + static generator
-│   ├── WebUIShowcaseServer/       # the served showcase
-│   ├── WebUIShowcaseContent/      # the showcase page content (shared by both)
+│   ├── WebUIExample/              # `--basic` (:9090) and `--auth` (:9091) demos
+│   ├── WebUIProbe/                # `--styled`/`--cascade`/`--event-deck`/`bench`
+│   ├── WebUIShowcase/             # showcase server + static generator + `--block`
 │   ├── WebUISmokeTest/            # smoke/demo server (hosted by the plugins)
-│   ├── WebUISmokeShared/          # helpers shared by the smoke + block harnesses
-│   ├── WebUIEventDeck/            # event-deck probe server (the event-deck gate's host)
-│   ├── WebUICascadeProbe/         # host-cascade probe pages (the cascade gate's host)
-│   ├── WebUIValidateIsland/       # the reference capability island
-│   └── WebUIAssetTool · WebUIIconTool · WebUIWasmTool   # build tools (CLIs)
-├── Plugins/                       # 11 plugin target directories
-│   ├── WebUIAssetPlugin/          # build tool: embeds designer/assets; generates tokens
-│   ├── WebUIIconPlugin/           # build tool: generates the icon catalog
-│   ├── WebUIEmbedPlugin/          # build tool: embeds a consumer's own asset manifest
-│   └── WebUIServePlugin/ · WebUISmokePlugin/ · WebUIFullstackSmokePlugin/
-│       WebUIProbePlugin/ · WebUIShowcasePlugin/ · WebUIShowcaseServePlugin/
-│       WebUIBudgetPlugin/ · WebUIIslandPlugin/         # the 8 command verbs
-├── Tests/                         # 9 test targets
-│   ├── WebUITests/                # the bulk of the suite (+ WebUIAuthTests, the tool suites)
-│   └── WebUIAuthTests/ · WebUIBuildTests/ · WebUIAssetToolTests/
-│       WebUIWasmToolTests/ · WebUIIslandFixturesTests/ · WebUIDesignSystemMacroTests/
-│       WebUIStateTests/ · WebUIHostTests/
-├── Documentation/                 # 18 documentation files (see below)
+│   ├── WebUITool/                 # merged assets/icons/wasm CLI
+│   ├── WebUIValidateIsland/       # reference island
+│   ├── WebUIWidthProbeIsland/     # measured-width island
+│   ├── WebUIChartIsland/          # chart island
+│   ├── WebUICounterIsland/        # interactive counter island
+│   ├── WebUIEditorIsland/         # DocsLite editor island
+│   ├── WebUIWorkspacesIsland/     # SheetsLite grid island
+│   └── WebUICanvaWorkspaceIsland/ # CanvaLite workspace island
+├── Plugins/                       # 7 plugin targets
+│   ├── WebUIBuildPlugin/          # build tool: assets + tokens + icons
+│   ├── WebUIEmbedPlugin/          # build tool: a consumer's asset manifest
+│   └── WebUIBudgetPlugin/ · WebUIDevPlugin/ · WebUIGatePlugin/
+│       WebUIIslandPlugin/ · WebUIShowcasePlugin/      # the 5 command verbs
+├── Tests/                         # 6 test targets
+│   ├── WebUITests/                # the bulk of the suite
+│   ├── WebUIServerTests/          # server, uploads, extensions, auth ceremonies
+│   ├── WebUIAuthTests/            # KDF, sessions, passkeys
+│   ├── WebUIWorkspaceTests/       # canvas, sync, grid, document, a11y
+│   ├── WebUIBuildTests/           # rule pruning, content encoding
+│   └── WebUIDesignSystemMacroTests/
+├── Documentation/                 # 28 documentation files (see below)
 ├── designer/                      # designer sandbox: css/js, icon manifest, node gates, previews
 ├── CHANGELOG.md
 └── AGENTS.md
@@ -185,9 +191,9 @@ designer/assets/webui-engine.js
 open designer/previews/designer-preview.html
 
 # See your work in the real framework:
-swift package --disable-sandbox plugin serve    # live server on :9123
-swift package --disable-sandbox plugin smoke    # asset + page-integrity gate
-swift package --disable-sandbox plugin fullstack-smoke  # live WS gate
+swift package --disable-sandbox plugin dev serve    # live server on :9123
+swift package --disable-sandbox plugin gate smoke    # asset + page-integrity gate
+swift package --disable-sandbox plugin gate fullstack-smoke  # live WS gate
 node designer/browser-smoke.mjs                 # browser layout gate
 ```
 
@@ -210,6 +216,8 @@ See `designer/README.md` for the full designer guide.
 - `Documentation/ICONS.md` — icon catalog, tooling and SVG sanitization
 - `Documentation/SHEETS_CLASS.md` — the emitted class vocabulary
 - `Documentation/NEXT_ARCHITECTURE.md` — the engine + capability-island target architecture
+- `Documentation/DEPLOYMENT_PI5.md` — the 2 GB Raspberry Pi 5 deployment guide
+- `Documentation/MIGRATION_8_0.md` — the 7.x → 8.0 migration checklist
 - `Documentation/README.md` — the docs index
 - `CHANGELOG.md` (repo root) — all notable changes
 

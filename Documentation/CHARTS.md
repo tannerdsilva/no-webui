@@ -7,10 +7,9 @@ chart product:
   `ChartMark`, `Plottable`), the scale and layout math, the pure
   `ChartSpec.resolve(widthOverride:) -> ResolvedChart` solver, the SVG emitter,
   the `WUI1` binary codec, and the `ChartIsland` capability island. it imports
-  only `WebUISharedCore`, `WebUIMarkup`, and `WebUIIslandWire`, so it is
-  Foundation-free and compiles into both a host build and an embedded wasm
-  artifact. `WebUIChart` re-exports it (`@_exported import`), so `import
-  WebUIChart` names the whole surface.
+  only `WebUIWire`, so it is Foundation-free and compiles into both a host build
+  and an embedded wasm artifact. `WebUIChart` re-exports it (`@_exported import`),
+  so `import WebUIChart` names the whole surface.
 - **`WebUIChart`** — the host view: `Chart`, which adds what needs a live
   `EventRouter` (the `.onSelectMark` / `.onSelectMarkHit` handlers) and
   `.island()`. it is a facade — construction, configuration, and geometry all
@@ -357,6 +356,10 @@ let local = Chart(rows) { d in
   shrinking.
 - the authoring contract for islands generally is `Documentation/ISLANDS.md`;
   the chart's contract is §"chart island" there.
+- the shipped artifact is `WebUIChartIsland.wasm` at **674,290 bytes** stripped
+  (254,656 gzip), pinned at 700,000 by `swift package plugin budget`. the chart
+  island links the full `WebUIWire` DSL, which is why its pin is per-artifact
+  rather than the 400,000 default.
 
 ## theming
 

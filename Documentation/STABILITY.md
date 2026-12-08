@@ -47,7 +47,7 @@ demonstrably checks is claimed here as checked:
 **the generated pin list.** `Documentation/frozen-surface.symbols` is a
 generated, member-level enumeration of the frozen surface: every declared
 public init, method, property, subscript, enum case, typealias and macro in
-the seventeen modules, emitted by the real toolchain tool
+the twelve modules, emitted by the real toolchain tool
 `swift-symbolgraph-extract` (there is no `swift package api` verb, despite the
 earlier plan's claim — `swift package --help` has none, and the external
 `swift-package-tool` binary enumerates top-level declarations only).
@@ -69,7 +69,9 @@ the client build can name them). the remainder is a net −34 across the other
 modules, so the total is +100 over the 6,185 the generated header carried at
 `8d6ef0a`. (this paragraph's old figure, 6,316, was the R7b measurement of
 2026-12-02; it had already drifted from the file by the time the chart program
-started — the generated header is the number to trust.) the 4.0.0 element layer
+started — the generated header is the number to trust.) **re-measured at the 8.0
+closeout: 7,593 symbols across 12 modules**, after the 8.0 target consolidation
+and the desktop leaves. the 4.0.0 element layer
 is the earlier step on the same line: 5,567 at `3.2.0`, plus 128 added and 2
 removed (net +126).
 compiler-synthesized members are excluded — a synthesized `==` is generated,

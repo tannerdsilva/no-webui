@@ -6,18 +6,29 @@ zero external CSS/JS frameworks — the entire UI compiles into the binary.
 
 ## Modules
 
+the package ships **43 targets** (17 libraries, 12 executables, 7 plugins,
+6 test targets, 1 macro) and **12 frozen public modules**
+(`WebUICanvaWorkspace`, `WebUICanvaSync` and `WebUIClientRuntime` are additional
+library products outside the frozen surface).
+
 | Module | Path | Purpose |
 |---|---|---|
-| `WebUI` | `Sources/WebUI/` | Core: View protocol, ViewBuilder, primitives, layouts, modifiers, CSS system, HTML document assembly, WebSocket protocol, JS runtime, native svg iconography (`WebUIIcon`, `IconName`) |
-| `WebUIDesignSystem` | `Sources/WebUIDesignSystem/` | Design system: 205 CSS custom properties (tokens), 133 component types (Button, Card, Input, Modal, …) |
-| `WebUIAuth` | `Sources/WebUIAuth/` | Authentication + sessions: identity model, session tokens, cookies, the `AuthSessionStore` protocol + in-memory store, Argon2id password verification (thread-pool offloaded in the reference server), constant-time compare, `AuthContext` — a persistent store is backend-provided (the LMDB store was removed from the package 2026-09); the passkey path signs in through `WebUIPasskey` and mints the same session cookie |
-| `WebUIPasskey` | `Sources/WebUIPasskey/` | WebAuthn passkeys: strict CBOR + COSE parsing, authenticator data, the two ceremonies (`PasskeyRelyingParty`), a rawdog ES256 verifier (`RawP256Verifier`), credential/challenge store protocols + in-memory stores, and the `PasskeyButton`/`PasskeyAutofill` views with their JS bridge (see `Documentation/PASSKEYS.md`) |
-| `WebUIAssetTool` | `Sources/WebUIAssetTool/` | Build-time executable that embeds CSS + JS as Swift string constants |
-| `WebUIIconTool` | `Sources/WebUIIconTool/` | Build-time + standalone svg icon toolset (`generate`/`lint`/`list`/`stats`/`render-preview`) that turns `designer/icons/icon-manifest.json` into the `IconName` catalog (see `Documentation/ICONS.md`) |
-| `WebUIExample` | `Sources/WebUIExample/` | HTTP/WebSocket example server (SwiftNIO-based counter app; awaited-write responses, accept-time `ConnectionGate`, 120 s idle reaper, security headers) |
-| `WebUIAuthExample` | `Sources/WebUIAuthExample/` | Login-gated interactive demo: native-POST login page + authenticated dashboard (admin / password), plus the passkey path — enrollment at `/settings/passkeys` and sign-in with a passkey |
-| `WebUIShowcase` | `Sources/WebUIShowcase/` | Showcase server + static HTML generator (`showcase` plugin) |
-| `WebUISmokeTest` | `Sources/WebUISmokeTest/` | Smoke/demo server hosted by the `serve`/`smoke`/`fullstack-smoke` plugins |
+| `WebUI` | `Sources/WebUI/` | Core: View protocol, ElementBuilder, primitives, layouts, modifiers, CSS system, HTML document assembly, WebSocket protocol, JS runtime, native svg iconography (`WebUIIcon`, `IconName`); re-exports `WebUIWire` |
+| `WebUIWire` | `Sources/WebUIWire/` | the foundation-free leaf: render record, markup DSL, HTTP model, WUI2 header, island contract + ABI, CSS rule pruner / minifier / prose guard, SHA-256 |
+| `WebUIDesignSystem` | `Sources/WebUIDesignSystem/` | Design system: 174 CSS custom properties (tokens), 123 public component types, `WebUITheme`/`ThemePalette`, `@Theme`, `WebUIDocument`, `DesignSystemAssets` |
+| `WebUICanvas` | `Sources/WebUICanvas/` | DisplayListEncoder, SpatialIndex, CanvasCamera, BitmapLRU, TilePool, WebGL2Encoder, CanvasA11yMirror |
+| `WebUISync` | `Sources/WebUISync/` | HLC, FractionalKey, LWWMap, FugueSequence, CycleFreeTree, StateVector, EditHistory |
+| `WebUIWorkspaces` | `Sources/WebUIWorkspaces/` | Grid (`SparseCellStore`, `FormulaEngine`, `GridA11yMirror`) and Document (`Schema`, `DocStep`, `PasteNormalizer`, `AnchorPos`, `DocA11yMirror`) engines |
+| `WebUICanvaWorkspace` / `WebUICanvaSync` | `Sources/…` | the CanvaLite workspace and its offline-sync shim |
+| `WebUIClientRuntime` | `Sources/WebUIClientRuntime/` | the wasi entry harness an island artifact links |
+| `WebUIChart` / `WebUIChartSpec` | `Sources/…` | declarative server-rendered inline-SVG charts |
+| `WebUIServer` | `Sources/WebUIServer/` | NIO server: page/assets/websocket, rooms + WAL + presence, chunked uploads, extension host |
+| `WebUIAuth` | `Sources/WebUIAuth/` | authentication, sessions, Argon2id, WebAuthn passkeys |
+| `WebUIHost` | `Sources/WebUIHost/` | multi-tenant composition of auth, state and the server |
+| `WebUIBuild` | `Sources/WebUIBuild/` | host-side asset toolkit: gzip, brotli, CSS pruning, emitter, manifest |
+| `WebUIBlocks` | `Sources/WebUIBlocks/` | standalone page scaffolds (dashboard, login, signup, sidebars, patterns) |
+| `WebUIShowcase` / `WebUISmokeTest` / `WebUIProbe` / `WebUIExample` | `Sources/…` | demo and gate hosts; `--block` serves one scaffold per process |
+| `WebUITool` | `Sources/WebUITool/` | merged `assets` / `icons` / `wasm` CLI |
 
 ## Quick Start
 
@@ -52,14 +63,16 @@ Client event → EventRouter.handle() → [FragmentUpdate] → WS send → DOM p
 
 See `Documentation/ARCHITECTURE.md` for the complete flow. For the login page +
 session authentication design (protocols, cookie layer, WebSocket binding,
-hardening deltas), see `Documentation/AUTH_SESSIONS.md`.
+hardening deltas), see `Documentation/AUTH_SESSIONS.md`. For the 2 GB Pi 5
+deployment floor, see `Documentation/DEPLOYMENT_PI5.md`; for the 7.x → 8.0
+changes, `Documentation/MIGRATION_8_0.md`.
 
 ## Tooling
 
 every developer action is a single command — there are no shell scripts. see
 `Documentation/ASSEMBLY.md` for the stage map (`swift build`, `swift test`,
-`serve`, `smoke`, `fullstack-smoke`, `probe`, `showcase`, and the node browser
-gate).
+`dev serve`, `gate smoke`, `gate fullstack-smoke`, `showcase`, `wasm-island`,
+`budget`, and the node browser gates).
 
 ## Design Principles
 
@@ -69,10 +82,8 @@ gate).
    runtime only patches DOM fragments and sends events back.
 3. **Value types everywhere** — views are structs, rendered and discarded per
    request. no mutable shared state.
-4. **Zero JS framework** — the JS runtime is ~900 lines of vanilla JS. no React,
-   no Vue, no build step.
-5. **Dependency-light** — swift-log + rawdog (official sha-256 / hmac / argon2
-   crypto) for the core framework. SwiftNIO for the example server (not
-   required by the library). session storage is protocol-driven
-   (`AuthSessionStore`); the core ships an in-memory store and no database
-   dependency.
+4. **Zero JS framework** — the JS runtime is vanilla JS. no React, no Vue, no
+   build step.
+5. **Dependency-light** — swift-log + rawdog for the core framework; SwiftNIO
+   for the server. session storage is protocol-driven (`AuthSessionStore`); the
+   core ships an in-memory store and no database dependency.

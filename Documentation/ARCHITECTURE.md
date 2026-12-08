@@ -72,7 +72,7 @@ handler is not offered: `ErrorBoundary` catches *failures*, never swift traps
 
 Every UI is a tree of `View` conformers. Each view implements the one
 requirement, `render(into:)`, writing its bytes into a shared `HTMLBuffer`
-(`WebUISharedCore/HTMLBuffer.swift`). Views are value types — constructed,
+(`WebUIWire/HTMLBuffer.swift`). Views are value types — constructed,
 rendered, and discarded within a single request — and every block between them
 is one flat `ViewNode`, not a generic wrapper per level.
 
@@ -235,7 +235,7 @@ in Debug and Release. the consumer-side migration is
 
 ### Element and the one attribute serializer
 
-`Element`/`VoidElement` (`Sources/WebUICore/Element.swift`) frame a typed
+`Element`/`VoidElement` (`Sources/WebUIWire/Element.swift`) frame a typed
 element; `Tag` (`Tag.swift`) is the validated name; `ElementAttribute`
 (`ElementAttribute.swift`) is the typed attribute bag. the render path is one
 chain, shared with the string primitives and the buffer's modifier
@@ -245,12 +245,12 @@ contributions:
 ElementAttribute.parsed() -> [ParsedAttr] -> mergeAttributes(base:incoming:) -> serializeAttr -> String
 ```
 
-- `parsed()` (`package`, `WebUICore`) is the escaping door: every case hands
+- `parsed()` (`package`, `WebUIWire`) is the escaping door: every case hands
   `serializeAttr` an already-escaped value. `.aria([Aria])` and `.wire(Wire)`
   expand to multiple attributes by parsing text their own surfaces already
   escaped, so nothing double-escapes. `.href`/`.src` sanitize first; a rejected
   url returns no attribute.
-- `ParsedAttr` (`package`, `WebUISharedCore/Attributes.swift`) is the shared
+- `ParsedAttr` (`package`, `WebUIWire/Attributes.swift`) is the shared
   model: `key`, `keyLower`, `value`, `hadValue`, `sourceQuote`. `value` is
   re-emitted verbatim, never re-escaped.
 - `mergeAttributes` keeps the first position for every key; a duplicated
@@ -586,12 +586,13 @@ booting a content-addressed ~55 mb module — was deleted. it fetched and
 instantiated that module on every app-mode page for work a ~58 kb runtime does,
 and it could not render server views at all. the `webui-wasm` meta contract, the
 `ClientBoot(flavor: .wasm, …)` spelling and the `clientMode: ClientBoot(wasmURL: …)`
-argument went with it. `designer/assets/` ships four files today: the sheet, the
-engine, the legacy runtime and the shell.
+argument went with it. `designer/assets/` ships ten files today: the sheet, the
+core engine, the extension engine, the shell, the graphics/sync/editor/worker
+shims, and the dev HUD.
 
 what remains is **islands**: a page declares a capability, and that island's
 compiled artifact is fetched lazily when the capability first needs it. pure-Swift
-logic (a capability target on `WebUIIslandWire`, e.g. `WebUIValidateIsland`)
+logic (a capability target on `WebUIWire`, e.g. `WebUIValidateIsland`)
 cross-compiles with the officially hosted swift 6.4 wasm sdk and is served as a
 `.wasm` the engine mounts into a declared region. `plugin wasm-island` refuses to
 ship an artifact whose graph, symbols, or exports leave that capability's shape.
@@ -614,7 +615,7 @@ invocation already holds the package `.build` lock and building into it would
 deadlock — strips custom sections (name table + DWARF) unless `--no-strip` keeps
 devtools stack traces, gzips each artifact, and writes one
 `.build/wasm-islands/IslandsManifest.json` recording name, size, sha-256, gzip twin
-and export set for every product. `WebUIWasmTool` is the strip step's tool (invoked
+and export set for every product. `WebUITool wasm` is the strip step's tool (invoked
 through the plugin's own path, not a build plugin — there is no `WebUIWasmPlugin`).
 `node designer/browser-smoke.mjs` is what verifies an island is genuinely
 browser-hosted once its env imports are linked.
@@ -668,24 +669,43 @@ historical detail — `Documentation/WASM_BOOTSTRAP.md` and
 `Documentation/WASM_IMPLEMENTATION_PLAN.md` — was deleted with the chamber; the
 island machinery that remains is described in `NEXT_ARCHITECTURE.md` §2c–§2d.
 
+## Layer 5.5: desktop delivery surfaces (8.0)
+
+the desktop release adds five surfaces on top of the engine/island core. each is
+a leaf or a server seam, not a second runtime:
+
+| surface | where | what it does |
+|---|---|---|
+| GPU tier-2 | `WebUICanvas.WebGL2Encoder` + `designer/assets/webui-abi-gfx.js` | encodes a GLES3-safe instanced stream against `GraphicsCapabilityProfile.videoCoreVII`; refuses a frame the profile cannot carry. Canvas 2D remains tier-1 and the text-capable path. the shim detects `WEBGL_debug_renderer_info` and falls back to Canvas 2D when it sees SwiftShader/llvmpipe, or when a `WEBGL_lose_context` handoff fires |
+| media + uploads | `WebUIServer.ChunkedUpload*`, `HTTPByteRange`, `ClientBoot.CSPCapability` | 64 KiB resumable `PATCH` uploads with a server-verified digest; `206`/`416` range responses against the selected compressed variant; per-page `media-src`/`worker-src`/`frame-src` grants instead of a loosened global policy |
+| delivery | `WebUIWire.CSSRulePruner`, `WebUIBuild.brotli`, `DesignSystemAssets.shards` | per-page pruned stylesheet shards with gzip + brotli twins; the server negotiates `br > gzip > identity` with a real `Accept-Encoding` parse and variant-specific ETags |
+| extensions | `WebUIServer.Extensions` + `designer/assets/webui-engine-ext.js` | a `<iframe sandbox="allow-scripts">` hosted at a validated origin; a `MessageChannel` port is minted only after an opaque-origin hello from that frame's own `contentWindow`, and only methods in `ExtensionCapability` are routed |
+| dev + a11y | `WebUIDevPlugin` `watch`/HUD, `WebUICanvas.CanvasA11yMirror`, `WebUIWorkspaces.*A11yMirror` | a lazily fetched HUD (only a page with `RuntimeConfig.devHUD == true` requests it); a non-visual mirror built from the same frame the renderer encoded, bounded to the visible window so a 1M-row sheet never materialises a 1M-node tree |
+
+the rule for all five is the same as the rest of the framework: the decision is a
+pure Swift value; the browser half is a thin adapter; no surface ships a second
+protocol name or a second state store.
+
 ## Layer 6: application state and the multi-tenant host
 
 two products sit above the layers above, and both exist because an app was
 hand-rolling them:
 
 ```
-WebUIHost ──▶ WebUIServer ──▶ WebUICore ──▶ WebUISharedCore
+WebUIHost ──▶ WebUIServer ──▶ WebUI ──▶ WebUIWire
     │
-    ├────────▶ WebUIAuth ────▶ WebUI ──▶ WebUICore
+    ├────────▶ WebUIAuth ────▶ WebUI ──▶ WebUIWire
     │
-    └────────▶ WebUIState
+    └────────▶ WebUIServer (rooms, state, sessions)
 ```
 
 `WebUIServer` still has **no edge to `WebUIAuth`** — the absent arrow is the
 compile-time proof that identity is not the transport's job. `WebUIHost` is the
 only target that knows both, so it is the composition point, not a second server.
+`WebUIState` was folded into `WebUIServer` in the 8.0 consolidation; the store
+and session types are named below under their new module.
 
-### WebUIState — a page as a pure function of state
+### application state (formerly `WebUIState`)
 
 `Store<State>` is a `final class` over a `Mutex`, not an actor: render is
 synchronous (`func render(into:)`, `View` is not `async`), so a store an actor
@@ -753,7 +773,7 @@ would be the rot this file is supposed to avoid:
 - **no auth flow.** `WebUIHost` resolves an existing session and revokes one; it
   does not sign anyone in. login/signup ceremony (csrf, throttle, password
   verification, session minting, cookie issuance) stays the application's — it
-  is the 77-line `ceremony` section of `Sources/WebUIAuthExample/MainProgram.swift`
+  is the 77-line `ceremony` section of `Sources/WebUIExample/PasskeyPages.swift`
   and the only reason that file is not a page plus a `Service`.
 - **no extra-route door on `AuthenticatedHostService`.** its primary init builds
   the server's route table from the declared `Page`s, so an app that also serves
@@ -796,12 +816,18 @@ would be the rot this file is supposed to avoid:
 | Accessibility-label injection | every `aria-*`/`role` emission escapes via `htmlEscape()`, including the chart empty-state figure — the one prior raw site, probe-verified fixed (2026-09) |
 | SVG icon injection | `IconSanitizer.sanitize()` (applied to every `WebUIIconCustom` body) is a parse-and-reemit **allowlist** — only geometry elements (`path`/`line`/`circle`/`rect`/`polyline`/`polygon`/`ellipse`) and geometry/stroke/fill presentation attributes survive, self-closing and html-escaped; `script`, `foreignObject`, url-bearing attributes, and `on*` handlers are absent by construction, so whitespace- and entity-obfuscated `javascript:`/`data:` schemes cannot ride in (replaced a regex denylist 2026-09). icon `aria-label`/`class`/`data-icon` are `htmlEscape()`d, so a hostile title cannot break out of the attribute (see `Documentation/ICONS.md`) |
 | CSP bypass | Auto-generated nonce per document, default CSP with `script-src 'nonce-...'` |
+| CSP widening for media/workers/frames | `ClientBoot.CSPCapability` emits one directive per declared capability (`media-src`, `worker-src`, `frame-src`) instead of a global `unsafe-eval`-style loosening. an origin is normalized (scheme/host/port only, no credentials/fragment), a wildcard origin is dropped, and a token carrying a directive separator cannot smuggle a second directive |
+| Cross-origin isolation | `WebUIServerConfig.crossOriginIsolation` / `HTMLDocument.crossOriginIsolation` add COOP `same-origin` + COEP `require-corp` + CORP `same-origin`. opt-in because `require-corp` constrains every subresource; the proxy must forward the trio untouched |
+| Upload abuse | `ChunkedUploadStore` bounds the file (`maxUploadBytes`), the live sessions (`maxSessions`), the idle window, and each `PATCH` by the chunk size — the route refuses an over-sized chunk before reading it. the digest is verified at completion; a spent id answers `404` |
+| Range abuse | `HTTPByteRange` resolves a suffix/open range against the actual entity length, refuses a multi-range or malformed header by serving the full representation (never a partial 200), and answers `416` with `Content-Range: bytes */total` |
+| Sandboxed extension escape | `ExtensionHostView` renders `sandbox="allow-scripts"` only; the runtime refuses a container with `allow-same-origin`, a missing scripts grant, a tuple origin, a non-canonical source, or an id mismatch. a port is minted only after an opaque-origin (`event.origin === "null"`) hello from that frame's own `contentWindow`; capabilities are a closed enum, and an undeclared method is refused and counted (`data-ext-denied`) |
+| Canvas a11y drift | `CanvasA11yMirror` is built from the same model/frame the renderer encoded, never from a DOM read, and is bounded to the visible window. the arithmetic gate asserts mirror nodes == frame cells/rows |
 | CSRF | `CSRFProtection` enum with HMAC-SHA256 stateless tokens, optional `Form.csrfToken` parameter — secret/token minting throws on entropy or hmac failure (no prng fallback) and `validate` rejects on signing failure, never accepting an empty signature |
 | Stack overflow via deeply nested json | `JSONValue.parse` caps container nesting at 128 (`JSONError.nestingTooDeep`); a nested-bracket frame inside NIO's 16 kb frame budget was probe-verified to segfault the process before the cap (2026-09) |
 | Login-token exhaustion | `SingleUseTokenStore` budgets outstanding (reserved, unsubmitted) tokens per issuer key (`maxOutstandingPerKey`, default 5), and the auth demo throttles both the mint page (60/min) and submit attempts (20/min per account) — one caller cannot stockpile login tokens and flood the store past capacity. note: `HTTPRequest` carries no transport peer, so the mint bucket is process-wide rather than per-IP (see "what these products do not yet carry") |
-| Passkey (webauthn) ceremony forgery | `WebUIPasskey.PasskeyRelyingParty` is the only door a ceremony response is accepted through, in a fixed order. the challenge is consumed **before** any cryptographic check — 32 csprng bytes, single-use, ttl 300 s, bound to one ceremony kind and (for enrollment) to the session, so a captured response is worth exactly one attempt and a challenge minted for one session cannot be finished from another. `clientData.type` must be exactly `webauthn.create` / `webauthn.get`; the origin must equal the configured string byte for byte and `crossOrigin` must not be `true`; `authData.rpIdHash == sha256(rpID)`; the ES256 signature is verified against the **stored** cose key over `authData ‖ sha256(clientDataJSON)` — the wire never supplies a key — and an assertion `userHandle`, when present, must equal the stored one. the sign counter must strictly increase unless the credential is backup-eligible/backed-up or both counts are 0, and the store's compare-and-set must then win, so two racing assertions cannot both move it; a second registration of the same credential id is refused (`credentialAlreadyRegistered`). parsing is bounded end to end: 64 KiB response document, 64 KiB cbor with depth 16 and 256 items per container (non-minimal, indefinite, tagged and duplicate-key cbor refused), 8 KiB `clientDataJSON`. attestation `fmt`/`aaguid` are recorded but `attStmt` is never verified or trusted. the 13-invariant table with its named tests is `Documentation/PASSKEYS.md` §2 |
+| Passkey (webauthn) ceremony forgery | `WebUIAuth.PasskeyRelyingParty` is the only door a ceremony response is accepted through, in a fixed order. the challenge is consumed **before** any cryptographic check — 32 csprng bytes, single-use, ttl 300 s, bound to one ceremony kind and (for enrollment) to the session, so a captured response is worth exactly one attempt and a challenge minted for one session cannot be finished from another. `clientData.type` must be exactly `webauthn.create` / `webauthn.get`; the origin must equal the configured string byte for byte and `crossOrigin` must not be `true`; `authData.rpIdHash == sha256(rpID)`; the ES256 signature is verified against the **stored** cose key over `authData ‖ sha256(clientDataJSON)` — the wire never supplies a key — and an assertion `userHandle`, when present, must equal the stored one. the sign counter must strictly increase unless the credential is backup-eligible/backed-up or both counts are 0, and the store's compare-and-set must then win, so two racing assertions cannot both move it; a second registration of the same credential id is refused (`credentialAlreadyRegistered`). parsing is bounded end to end: 64 KiB response document, 64 KiB cbor with depth 16 and 256 items per container (non-minimal, indefinite, tagged and duplicate-key cbor refused), 8 KiB `clientDataJSON`. attestation `fmt`/`aaguid` are recorded but `attStmt` is never verified or trusted. the 13-invariant table with its named tests is `Documentation/PASSKEYS.md` §2 |
 | Cross-session ws replay | pages mint a per-render token (`RuntimeConfig.renderToken`) that the runtime echoes with every `event`/`ping`; the server resolves each message against the render token it names and — under `WebUIServerConfig.requireRenderToken` — answers an unknown or missing token with an `error` frame (`code: "token"`) and closes the socket, so a stale page from another user's (or a former) session cannot drive the current session's router. `RouterTable` additionally keeps a per-session render window with a bounded forward chain, and `AuthenticatedHost.dispatch` reports `needsRefresh` when a token resolved through it; the server's own socket path dispatches through its `EventRouter` and does not consult that table, so no `token` refresh frame reaches a client yet (the gap is named under "what these products do not yet carry"). `requireRenderToken` defaults off so a 1.x host is unaffected; the auth example turns it on |
-| wasm compilation under a strict csp | island-capable pages carry `script-src 'self' 'wasm-unsafe-eval'` (still `'self'`, still no `'unsafe-inline'`); `'wasm-unsafe-eval'` only permits wasm compilation, narrowing the old blanket `'unsafe-eval'` risk. the delivered default carries it on every page today — a page that declares no island capability still gets it; scoping it to declared capabilities is a follow-up (`ClientBoot.defaultCSP`) |
+| wasm compilation under a strict csp | island-capable pages carry `script-src 'self' 'wasm-unsafe-eval'` (still `'self'`, still no `'unsafe-inline'`); `'wasm-unsafe-eval'` only permits wasm compilation. it is scoped to a page that declares a Wasm capability (`WasmCSPScopingTests`, both directions); a page with no island gets `ClientBoot.defaultCSPNoWasm`, and an explicit host policy is left untouched |
 | transmitted code | server→client updates carry data, never code: `WSOutgoing` has no script-message type, so a compromised or buggy server response cannot become executable in the page. the engine sanitizes every fragment it applies, so the patch path never bypasses the sanitizer either |
 | Large-response truncation | http responses are written through the raw channel and the terminal write's promise is awaited before closing — the async channel writer does not await write promises, so a response larger than the socket send buffer silently lost its tail at close (probe-verified) |
 | Data race | `Mutex` (Swift `Synchronization`) on all `EventRouter.State` and `ObserverList` mutations |
@@ -817,19 +843,30 @@ would be the rot this file is supposed to avoid:
 ## verification ladder
 
 no CI in this repo's gate story (the five-step sketch in `STABILITY.md` is the
-headline subset); the full ladder is **fourteen gates plus the byte pin**, each
-self-contained and runnable by one human:
+headline subset); the full ladder is self-contained gates plus the byte pin, each
+runnable by one human:
 
 | gate | run as | passes expected |
 |---|---|---|
-| build | `swift build` | clean |
-| test | `swift test` | 1774 tests in 9 runs / 0 issues — includes the frozen-surface gate and the showcase byte pin. re-measure rather than trust: the number is the sum of the `Test run with …` lines, because argument-parameterized tests expand and a `@Test` grep over-counts |
-| smoke | `swift package --disable-sandbox plugin smoke` | 19/0 |
-| fullstack smoke | `swift package --disable-sandbox plugin fullstack-smoke` | 24/0 |
-| browser layout | `node designer/browser-smoke.mjs` | 50/0 |
+| build | `swift build --build-tests` | clean, 0 warnings in `Sources/` and `Plugins/` |
+| test | `swift test` | 3,172 tests in 6 runs (187 + 2,273 + 232 + 105 + 68 + 307) / 0 issues — includes the frozen-surface gate and the showcase byte pin. re-measure rather than trust: the number is the sum of the `Test run with …` lines, because argument-parameterized tests expand and a `@Test` grep over-counts |
+| smoke | `swift package --disable-sandbox plugin gate smoke` | 22/0 |
+| fullstack smoke | `swift package --disable-sandbox plugin gate fullstack-smoke` | 24/0 |
+| browser layout | `node designer/browser-smoke.mjs` | 114/0 |
+| blocks sweep | `node designer/blocks-sweep.mjs` | 107/0 |
+| phase 1 desktop | `node designer/phase1-desktop-gate.mjs` | PASS (DOM/heap/pointer/keyboard/persistence) |
+| phase 2 Canva | `node designer/phase2-canva-gate.mjs` | 26/0 |
+| phase 3 multiplayer/offline | `node designer/phase3-multiplayer-offline-gate.mjs` | 46/0 |
+| phase 4 sheets | `node designer/phase4-sheets-gate.mjs` | 31/0 |
+| phase 5 editor | `node designer/phase5-editor-gate.mjs` | 45/0 |
+| media pipeline | `node designer/media-pipeline-probe.mjs` | 71/0 |
+| extension RPC | `node designer/extension-rpc-probe.mjs` | 68/0 |
+| desktop a11y | `node designer/a11y-desktop-audit.mjs` | 46/0 |
+| WebGL2 | `node designer/webgl2-probe.mjs` | 26/0 |
+| budget | `swift package plugin budget` | PASS — every surface and page shard under its pin |
+| journal | `python3 .hermes/tools/validate-journal.py` | PASS |
 | passkey smoke | `node designer/passkey-smoke.mjs` | 19/0 |
 | showcase ws dispatch | `node designer/showcase-ws-smoke.mjs` | 9/0 |
-| blocks sweep | `node designer/blocks-sweep.mjs` | 107/0 |
 | chart mobile audit | `node designer/chart-mobile-audit.mjs` | 77/0 |
 | rtl audit | `node designer/rtl-audit.mjs` | 54/0 |
 | acceptance demo | `node designer/acceptance-demo.mjs` | 8/0 |
@@ -838,7 +875,7 @@ self-contained and runnable by one human:
 | cascade probe | `node designer/cascade-probe.mjs` | 12/0 |
 | theme default probe | `node designer/theme-default-probe.mjs` | 40/0 |
 | engine theme default probe | `node designer/engine-theme-default-probe.mjs` | 5/0 |
-| **the byte pin** | `swift run WebUIShowcase --generate <tmp file>` | exactly 169659 bytes — `showcaseArtifactByteCountIsPinned` asserts the count in-process too (`STABILITY.md`, "the showcase byte pin": the *count* is the enforced claim, never a hash of the raw bytes) |
+| **the byte pin** | `swift run WebUIShowcase --generate <tmp file>` | exactly 176,591 bytes — `showcaseArtifactByteCountIsPinned` asserts the count in-process too (`STABILITY.md`, "the showcase byte pin": the *count* is the enforced claim, never a hash of the raw bytes) |
 
 `swift test` (the frozen surface + the byte pin) plus every gate above is run
 end-to-end before a wave commits; the byte pin and the frozen surface can each

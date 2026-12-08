@@ -70,8 +70,34 @@ gate measures the tier selection today.
 
 ## enforcement and gate status, row by row
 
-"today" is `06b9eb9`. a mechanism that exists but is not yet wired to the pi 5
-value is named as it is, and the slice that lands the value is named beside it.
+"today" in the table below is `06b9eb9`, the baseline this document was written
+against; the table is kept as provenance, not as a claim about 8.0. at the 8.0
+closeout the mechanisms named "enforced by \<slice\>" have landed:
+
+| budget row | mechanism at 8.0 | gate at 8.0 |
+|---|---|---|
+| server rss ≤ 350 MiB (≤ 128 MiB steady) | `WebUIServerConfig.pi5_2GB` pins 64 sockets / 128 sessions / 128 KiB frames / 256 KiB-64 frame ring / 64 MiB room cache; `ChunkedUploadConfig.pi5_2GB` pins 4 × 256 MiB uploads | no board rss measurement; `plugin budget` measures artifact bytes, not process rss |
+| argon2id 1 permit (19 MiB) | `BoundedPasswordVerifier(permits: 1, executor: PasswordThreadPoolService(numberOfThreads: 1))` is the documented 2 GB deployment shape (`DEPLOYMENT_PI5.md`) | no board KDF latency measurement |
+| 64 sockets / 128 sessions / 128 KiB frame | `ConnectionGate`, `EventRouter` LRU, `maxFrameSize`/`maxBinaryFrameSize` in the preset | `BinaryWebSocketTests` + `gate smoke`/`fullstack-smoke` |
+| per-socket outbound ring 256 KiB / 64 frames | `OutboundRing` coalesces presence and evicts a wedged socket (`1011`) | `BinaryWebSocketTests` |
+| room cache ≤ 64 MiB | `RoomDirectory` evicts idle rooms to `DiskWALStore` after 60 s | `RoomLifecycleTests` |
+| 256 KiB buffered POST / 64 KiB stream chunk | `ChunkedUploadStore` streams 64 KiB `PATCH` slices; buffered bodies stay under `maxBodyBytes` | `ChunkedUploadAndRangeTests` + `media-pipeline-probe` 71/0 |
+| client tab ≤ 192 MiB | no whole-tab gate; js heap is measured by `perf-gate.mjs` | `perf-gate.mjs` (js heap only) |
+| wasm32 linear memory ≤ 64 MiB | 2 MiB start / 1 MiB constrained, 256 KiB growth, 64 MiB quarantine ceiling | `wasm-kernel-probe`, `phase2`/`phase3` wasm readings |
+| bitmap/texture LRU ≤ 32 MiB | `BitmapLRU` strict byte accounting + `imageBitmap.close()` | `CanvasTests` |
+| tile cache ≤ 16 × 512² | `TilePool` | `CanvasTests` |
+| ≤ 1 lazy worker | one `webui-worker.js`, idle-reaped at 30 s | `phase4` (worker target gone after idle) |
+| live dom nodes ≤ 1,500 | viewport virtualizers in the workspace engines | `perf-gate.mjs`, `phase1`/`phase4` |
+| frame p99 ≤ 16.6 ms | Canvas 2D/WebGL2 display lists + coalesced pointer | `phase1`–`phase5` (macOS, throttled) |
+| OPFS ≤ 128 MiB LRU, ≥ 500 ms coalesce | `webui-abi-sync-opfs.js` LRU + coalesced writes | `phase3` |
+| co-hosted ≤ 1,450 MiB | no combined measurement | none — board sign-off owed |
+
+**no physical Pi 5 reading is recorded anywhere in this repository.** every
+timing and memory row above that has a gate was measured on arm64 macOS (Apple
+silicon), usually under Chromium `--cpu-throttle=4`; the Pi 5 numbers remain
+projected. see `DEPLOYMENT_PI5.md` → "measured vs projected".
+
+the historical table follows.
 
 | budget row | enforcement today | gate today |
 |---|---|---|

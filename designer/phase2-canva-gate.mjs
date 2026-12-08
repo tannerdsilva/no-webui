@@ -220,7 +220,12 @@ async function main() {
     ok(`gfx shim served: ${shimBytes} bytes`);
     const noJSON = await page.evaluate(async () => {
       const text = await (await fetch("/ui/webui-abi-gfx.js")).text();
-      return !text.includes("JSON.parse") && !text.includes("JSON.stringify");
+      // the claim is about the display path (the WDL1 walk), not the whole shim:
+      // D21's a11y mirror parses its own JSON payload on a separate door.
+      const start = text.indexOf("function renderGL");
+      const end = text.indexOf("function ensureRetained");
+      const display = start >= 0 && end > start ? text.slice(start, end) : text;
+      return !display.includes("JSON.parse") && !display.includes("JSON.stringify");
     });
     if (noJSON) ok("gfx shim has no JSON parse on the display path");
     else bad("gfx shim decodes JSON");

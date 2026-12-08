@@ -338,7 +338,7 @@ real `POST` — bodies, uploads, redirect-after-post — lands in **W3**
 
 ### Headless primitives
 
-the semantic primitives (`Sources/WebUICore/Headless/`, plus `Details` in
+the semantic primitives (`Sources/WebUI/Headless/`, plus `Details` in
 `Primitives.swift`) carry behaviour and aria, never appearance. every one of them
 renders **zero classes** by default: the unclassed shape is a working control,
 and a design system layers on top by passing its own `ClassName`s (or by
@@ -594,7 +594,7 @@ the same set is expressible through the bag when a caller builds one:
 
 | Type | Parameters | Description |
 |---|---|---|
-| `HTMLDocument` | title, body, styles, rawStyles, scripts, contentSecurityPolicy, contentSecurityPolicyExtras, includeRuntime, runtimeConfig, devMode, head, bodyAttributes, lang, preMinifiedStyles, stylesheetURL, themeStylesheetURL, inlinedComponentStyles | complete HTML document with auto-generated CSP and nonce. shipped css is minified (comments + blank lines stripped) unless `preMinifiedStyles: true` embeds the caller-provided combined sheet verbatim (used by `WebUIDocument`'s hoisted sheet) |
+| `HTMLDocument` | title, body, styles, rawStyles, scripts, contentSecurityPolicy, contentSecurityPolicyExtras, includeRuntime, runtimeConfig, devMode, head, bodyAttributes, lang, preMinifiedStyles, stylesheetURL, themeStylesheetURL, inlinedComponentStyles, crossOriginIsolation | complete HTML document with auto-generated CSP and nonce. `crossOriginIsolation: true` emits the COOP/COEP pair for a page that renders its own response. shipped css is minified (comments + blank lines stripped) unless `preMinifiedStyles: true` embeds the caller-provided combined sheet verbatim (used by `WebUIDocument`'s hoisted sheet) |
 | `WebUIDocument` | same as HTMLDocument | HTML document with the full design system css — the record sheet (layout rules + embedded css) is minified once into `WebUIDocument.minifiedDesignStyles` and embedded verbatim on every render (`preMinifiedStyles: true`), removing the old per-render minify of ~350 kb css (~11 ms in release → <0.01 ms) |
 
 `contentSecurityPolicyExtras` is the seam for a host that needs one more directive than
@@ -612,7 +612,7 @@ the meta carries `{}` and the engine boots with its defaults.
 `RuntimeConfig` keys: `wsUrl`, `wsReconnect`, `wsMaxReconnectDelay`,
 `wsPingInterval`, `wsPongTimeout`, `maxQueueSize`, `debounceInputMs`,
 `debounceMaxWaitMs`, `optimisticSettleMs`, `logLevel`, `renderToken`,
-`capabilities`, and `persistence`. the
+`capabilities`, `persistence`, `islandURLs`, `platform`, `keymap`, and `devHUD`. the
 `renderToken` (a per-render id minted by the server) is echoed back with every
 websocket `event`/`ping` so a server that mints tokens can route each message
 to the page's router and reject stale pages from other sessions — see
@@ -723,8 +723,8 @@ servers use the capped path) |
 
 pure-Swift logic that compiles into a small standalone wasm module and is
 fetched lazily by a page that declares the capability. the authoring contract is
-`Documentation/ISLANDS.md`; the two protocols live in `WebUIIslandWire`, which
-`WebUICore` re-exports, so `import WebUI` names all of it.
+`Documentation/ISLANDS.md`; the two protocols live in `WebUIWire`, which
+`WebUI` re-exports, so `import WebUI` names all of it.
 
 | Type | Members | Description |
 |---|---|---|
@@ -809,7 +809,7 @@ outranks the layered base sheet, and in turn loses to the app's own css.
 
 | Type | Role |
 |---|---|
-| `DesignToken` | generated enum of the 174 `:root`-scoped tokens from `design-system.css` (the only custom properties a later `:root` override can restyle). **generated into the wasm-clean `WebUIDesignSystemCore` target** (`DesignTokens+Generated.swift`) so the client build can reference it without rawdog. case name = camelCased css name (`color-primary-solid` → `.colorPrimarySolid`), `rawValue` = the exact kebab name, `cssVariable` = `--<rawValue>`. component-scoped custom properties (`.btn { --btn-bg: … }`) are excluded by construction — restyle those via a theme's `rules`. |
+| `DesignToken` | generated enum of the 174 `:root`-scoped tokens from `design-system.css` (the only custom properties a later `:root` override can restyle). **generated into the `WebUIDesignSystem` target** (`DesignTokens+Generated.swift`) so the client build can reference it without rawdog. case name = camelCased css name (`color-primary-solid` → `.colorPrimarySolid`), `rawValue` = the exact kebab name, `cssVariable` = `--<rawValue>`. component-scoped custom properties (`.btn { --btn-bg: … }`) are excluded by construction — restyle those via a theme's `rules`. |
 | `ThemeMode` | `.automatic` / `.light` / `.dark`. a fixed mode emits `color-scheme:`; `.automatic` emits nothing and follows the OS. (renamed from `ColorScheme` — which is the name an app gives its *own* scheme type.) |
 | `ThemePalette` | one mode's overrides: `tokens: [DesignToken: String]` + `customTokens: [String: String]` (app-invented `--name` keys). `.overlaying(_:)` merges per key. |
 | `WebUITheme` | `palette`, `dark` (the dark override palette), `defaultMode`, `rules: [CSSRule]` (escape hatch, last resort), `aliases: [TokenAlias]`. `.standard` is the empty theme; `.overlaying(_:)` merges per palette; `stylesheet(scope:)` renders deterministically (declarations sorted by css name, so the bytes are stable and cacheable). |
@@ -870,10 +870,10 @@ every component is non-generic: content parameters take `@ElementBuilder` →
 `ViewNode`, so `WebUICard { … }` has one type and `WebUICard<VStack<Text>>` is
 not a spellable type any more. the 17 containers that used to be generic on
 their content (`WebUICard`, `WebUIModal`, `WebUITooltip`, `WebUIToastStack`,
-`WebUICookieConsent`, `WebUIField`, `WebUINavbar`, `WebUISpeedDial`,
-`WebUIButtonGroup`, `WebUIDisclosure`, `WebUICollapse`, `WebUIBottomSheet`,
-`WebUIDrawer`, `WebUIPopover`, `WebUIHoverCard`, `WebUIDropdown`,
-`WebUIPanel`) decide their has-content branches from `!node.isEmpty` at init.
+`WebUIField`, `WebUINavbar`, `WebUIButtonGroup`, `WebUIDisclosure`,
+`WebUICollapse`, `WebUIBottomSheet`, `WebUIDrawer`, `WebUIPopover`,
+`WebUIHoverCard`, `WebUIDropdown`, `WebUIPanel`) decide their has-content
+branches from `!node.isEmpty` at init.
 a per-child or reverse-order component still takes an explicit `[any View]`,
 with `// erased: <reason>` at the parameter (`WebUITable.rows`,
 `WebUIMessageScroller.content`, `WebUICarousel.slides`, `WebUIPanel.actions`,
@@ -899,9 +899,7 @@ with `// erased: <reason>` at the parameter (`WebUITable.rows`,
 | `WebUIToast` | variant, message, id, dismissible — close button carries `data-dismiss` |
 | `WebUIModal` | title, id, content, footer — close button carries `data-dismiss` |
 | `WebUITable` | headers, rows ([[any View]]), striped, hoverable, compact, responsive, wrapped, alignments, footer, emptyState, id, `sortableColumns: Set<Int>`, `hiddenColumns: Set<Int>`, `sort: (column: Int, direction: SortDirection)?`, `selectable: Bool`, rowIds, `selectedRows: Set<String>`, `expandedRows: Set<String>`, rowDetails — typed handlers `.onSort`/`.onSelectAll`/`.onSelect`/`.onToggleExpand` (routed per control) |
-| `WebUIChip` | text, variant, removable, id — remove button carries `data-remove` |
 | `WebUIEmptyState` | icon, title, message, action (label, id) |
-| `WebUISpinner` | size, label |
 | `WebUITooltip` | text, position, content |
 | `WebUIStat` | label, value, size (sm/md/lg), trend + trendDirection (up/down), compare, spark ([Double] → inline svg) |
 | `WebUIPagination` | page, pages, id (stable control ids), rowsPerPage (+options) — windowed `…` list, `aria-current`. typed handlers `.onPageChange`/`.onRowsPerPageChange` (routed per button/select) |
@@ -917,6 +915,60 @@ element (`me.remove()` removes it), no container handler or `targetClass`
 matching needed. without a handler the marker renders statically and a
 container `.onClick` may still read `event.data["targetId"]`/`event.data["targetClass"]`
 to disambiguate (legacy pattern).
+
+## WebUICanvas
+
+the canvas/GPU leaf. it imports `WebUIWire` only, so it compiles into an
+embedded wasm artifact unchanged.
+
+| Type | Members | Description |
+|---|---|---|
+| `GraphicsContext` | `save`/`restore`, path and fill/stroke ops | the synchronous drawing port; `DisplayListEncoder` and `WebGL2Encoder` implement it |
+| `DisplayListEncoder` | `header`, op stream, `finish()` | encodes one WDL1 frame (8-byte header + 7 ops) for the Canvas 2D interpreter |
+| `WebGL2Encoder` | `init(profile:)`, `finish()`/`flush()` | the GLES3-safe tier-2 sink; refuses a frame the profile cannot carry (`GraphicsCapabilityError`, `WebGL2EncodeError`) |
+| `GraphicsCapabilityProfile` | `maxTextureSize`, `maxTextureUnits`, `maxSamples`, `maxUniformVectors`, `maxInstancesPerBatch`, `supportsInstancing`, `supportsCompute` | a floor, not a wish. `.videoCoreVII` is 4096 / 16 / 4 / 256 / 4096, instancing on, compute off |
+| `SpatialIndex` | build, `hitTest`, marquee/frustum queries | MX-CIF quadtree for hit-testing and culling |
+| `CanvasCamera` | viewport, zoom focal point, clamped DPR | pure-value 2D viewport transform |
+| `BitmapLRU` | `insert`/`touch`/`evict`, byte-exact cap | decoded-pixel cache; eviction releases the `BrowserHandle` |
+| `TilePool` / `Tile` / `TileKey` | acquire/release, 16 × 512² | offscreen dirty-tile atlas |
+| `CanvasA11yMirror` | `Node`, `Role`, `markup`, `json`, `flush` | a non-visual tree built from the same frame the renderer encoded; `GridA11yMirror`/`DocA11yMirror` build the two concrete shapes |
+
+text is not in the WebGL2 backend yet: a glyph atlas is its own slice, so
+`fillText` fails typed (`textUnsupported`) rather than silently dropping labels.
+Canvas 2D remains the text-capable tier-1 path.
+
+## WebUISync
+
+pure-value CRDTs, embedded-wasm clean:
+
+| Type | Description |
+|---|---|
+| `HLC` | 16-byte big-endian time-first hybrid logical clock (`epochSeconds: UInt64`, `counter: UInt32`, `peerID: UInt32`) |
+| `FractionalKey` | byte-string ordering key for O(1) list/card reorder |
+| `LWWMap` | last-writer-wins map with tombstones |
+| `FugueSequence` | sequence CRDT with tombstones and deterministic traversal |
+| `CycleFreeTree` | per-node LWW tree with a deterministic cycle resolution |
+| `StateVector` | sorted big-endian peer vector |
+| `EditHistory` / `EditRecord` / `UndoableDocument` | 200-step, transaction-grouped undo/redo that transforms inverses over remote ops |
+
+`CRDTFuzzTests` drives 10,000 seeded trials across 5 peers with partition,
+reorder, duplicate, reparent and undo; `undo`/`redo` tick the clock internally,
+so a caller must advance its own clock past the returned stamps.
+
+## WebUIWorkspaces
+
+the grid and document engines, both pure and embedded-clean.
+
+| Area | Types | Description |
+|---|---|---|
+| grid storage | `SparseCellStore`, `CellAddress`, `CellRange`, `CellReference`, `CellValue` | 64×16 chunked sparse store; a 1M×100 sheet allocates 0 B empty |
+| formulas | `FormulaEngine`, `FormulaGraph`, `FormulaEvaluator`, `FormulaContext` | lexer/AST, Kahn dirty-DAG recalculation, cycle → `#CYCLE!` |
+| grid view | `GridModel`, `GridGeometry`, `GridScroll`, `GridClipboard`, `GridRenderer`, `WebUIDataSheet` | display-list grid, Excel TSV/CSV clipboard, engine-backed sheet |
+| document | `RichTextDocument`, `Schema` types (`BlockKind`, `Mark`, `MarkSet`), `DocStep`, `DocTransaction`, `DocRange`, `DocSelection`, `AnchorPos` | schema-validated rich text with invertible steps and left/right-gravity anchors |
+| editing | `DocsEditor`, `DocEditModel`, `DocLayout`, `DocsLite` | `beforeinput`/IME bridge model, Canvas text proxy, DocsLite scaffold |
+| paste | `PasteNormalizer`, `PasteResult`, `PasteBlock`, `PasteRun` | Word/Docs HTML → schema text + bold ranges |
+| comments | `Comment`, `CommentThread`, `CommentStore`, `AnchoredRange` | anchored comments that survive concurrent edits |
+| a11y | `GridA11yMirror`, `DocA11yMirror` | window-bounded mirror trees (rows × cells / blocks × runs) |
 
 ## WebUIChart
 
@@ -1019,7 +1071,7 @@ request bodies are bounded and typed: `BodyReader` enforces `maxBodyBytes` and
 file parts, and `MultipartPart` is one part — the field it was uploaded under,
 the client filename, the content type and the exact bytes. (`MultipartPart` was
 named `UploadedFile` before 5.0; the name now belongs to
-`WebUICore.UploadedFile`, the upload *receipt* an `UploadZone` reports.)
+`WebUI.UploadedFile`, the upload *receipt* an `UploadZone` reports.)
 
 ```swift
 let router = Router {
@@ -1165,6 +1217,62 @@ in its own asset tooling) and passes both:
       cacheSeconds: 31536000, gzip: appCSSGzip)
 ```
 
+### chunked uploads
+
+`ChunkedUploadStore` streams a file in 64 KiB slices instead of buffering it:
+
+| Type | Members | Description |
+|---|---|---|
+| `ChunkedUploadConfig` | `chunkBytes`, `maxUploadBytes`, `maxSessions`, `idleSeconds`, `directory` | defaults 64 KiB / 512 MiB / 8 sessions / 900 s; `.pi5_2GB(directory:)` pins 64 KiB / 256 MiB / 4 / 900 s |
+| `ChunkedUploadStore` | `open(name:total:digest:)`, `status(id:)`, `append(id:offset:chunk:)`, `complete(id:digest:)`, `discard(id:)`, `sweep()`, `stats()` | part files under `<directory>/parts/<id>.part`; an id is spent after a successful `complete` |
+| `ChunkedUploadRoutes` | `routes(_:prefix:)` | `POST /__upload/init`, `GET`/`DELETE /__upload/:id`, `PATCH /__upload/:id`, `POST /__upload/:id/complete` |
+| `ChunkedUploadReaper` | `init(store:interval:)`, `run()` | a `Service` that sweeps idle sessions (60 s tick by default) |
+| `ChunkedUploadError` | `unknownSession`, `tooLarge`, `chunkTooLarge`, `badOffset`, `incomplete`, `digestMismatch`, … | maps to `404`/`413`/`409`/`503`/`500`; a digest mismatch answers the actual sha-256 |
+
+the route's body limit is the store's chunk size, so an over-sized `PATCH` is
+refused before it is read. authorization is the host's: the session id is
+unguessable but is not an ACL.
+
+### HTTP range
+
+`HTTPByteRange.resolve(_:total:)` returns `.satisfiable(range)` or
+`.unsatisfiable` from a `Range` header. the asset responder adds
+`Accept-Ranges: bytes`, answers `206` with `Content-Range`, `416` for an
+unsatisfiable range, and resolves against the compressed variant actually
+selected. `AssetConditions` carries `range`, `ifRange` and `ifNoneMatch` read
+off one request; an `If-Range` that names a different variant's ETag falls back
+to the full representation.
+
+### CSP capabilities
+
+`ClientBoot.CSPCapability` builds one directive at a time instead of loosening
+the global policy:
+
+| case | directive |
+|---|---|
+| `.media` | `media-src 'self' blob: data:` |
+| `.workers` | `worker-src 'self' blob:` |
+| `.sandboxedExtensions(origins:)` | `frame-src` naming exactly the normalized origins |
+
+`HTMLDocument(contentSecurityPolicyExtras:)` / `WebUIDocument` merge the
+directive into the effective policy per name; the render nonce is carried over,
+and a host policy that names no `'nonce-…'` source suppresses the pre-paint
+theme prelude rather than shipping a script the browser refuses.
+
+### extension host
+
+| Type | Members | Description |
+|---|---|---|
+| `ExtensionManifest` | `source`, `origin`, `capabilities`, `capabilityAttribute`, `cspCapability` | validates a frame source (`https`/`http`, no credentials/fragment), re-serializes the origin, and derives the `frame-src` grant |
+| `ExtensionCapability` | `readDocument`, `writeSelection`, `notify` | the closed method vocabulary; anything else is refused and counted |
+| `ExtensionHostView` | `init(manifest:height:)` | renders the `allow-scripts` iframe + `data-webui-extension`/`data-ext-*` mount point |
+
+the runtime mints a `MessageChannel` port only after an opaque-origin
+(`event.origin === "null"`) hello from the frame's own `contentWindow`, and only
+for a hello naming the manifest's id. a frame with `allow-same-origin`, a tuple
+origin, or an undeclared method never reaches the host. see
+`Documentation/BEHAVIOUR.md` for the emitted attributes.
+
 ### hosting as a Service
 
 `WebUIServerService` wraps the server for `swift-service-lifecycle`, so a
@@ -1262,7 +1370,7 @@ threat model live in `Documentation/AUTH_SESSIONS.md`.
 | `LoginThrottle` | fixed-window attempt limiter keyed by caller strings (`"ip:…"`, `"user:…"`). `record(_:now:)` returns whether the attempt is within the window budget; `reset(_:)` clears on success; `prune(before:)` bounds memory |
 | `SingleUseTokenStore` | bounded, expiring set of reserved + consumed stateless tokens; makes pre-auth CSRF tokens single-use. `reserve(_:expiresAt:key:)` budgets unsubmitted issuance per key (`maxOutstandingPerKey`, default 5) so one issuer cannot stockpile tokens and flood the store past capacity; `consume(_:expiresAt:key:)` records the token (releasing the issuer's budget) and fails closed at capacity |
 
-## WebUIPasskey
+## WebUIPasskey (in `WebUIAuth`)
 
 passkey (WebAuthn) ceremonies — registration and assertion — against injected
 stores and a P-256 verifier, plus the browser bridge and the two views that emit
@@ -1322,7 +1430,7 @@ a loopback host, never `127.0.0.1` (an ip literal is refused by the browser).
 `userHandleMismatch`, `signCountRegression`, `credentialAlreadyRegistered`),
 `P256VerificationError`, `PasskeyStoreError`.
 
-## WebUIState
+## WebUIState (in `WebUIServer`)
 
 the application-state layer. a page is a pure function of its state, a control
 mutates that state, and the host re-renders — no handler authors a fragment.
@@ -1345,7 +1453,7 @@ mutates that state, and the host re-renders — no handler authors a fragment.
 ## WebUIHost
 
 the multi-tenant composition point: the one target that knows `WebUIServer`,
-`WebUIAuth` and `WebUIState` together. `WebUIServer` has no edge to
+`WebUIAuth` and `WebUIServer` together. `WebUIServer` has no edge to
 `WebUIAuth`, and that absent edge is the compile-time proof that identity is
 not the transport's job.
 
@@ -1375,13 +1483,13 @@ not the transport's job.
 | `RouterTable` | `final class` + `Mutex`. per session, `maxRendersPerSession` recent render tokens (default 8) each bound to the router its pass registered into, plus a bounded forward chain: an evicted token resolves to the token that replaced it and reports `needsRefresh` |
 | `SocketRevocationBus` | `actor`: session → live connections; `revoke` drains the map before closing, so a re-entrant `untrack` finds nothing |
 | `ConnectionToken` | `id` + `close: @Sendable () -> Void`; `next(close:)` draws a process-unique id |
-| `SessionKey` / `RenderKey` | the two routing keys (in `WebUICore`): a session's token hash and one render token |
+| `SessionKey` / `RenderKey` | the two routing keys (in `WebUI`): a session's token hash and one render token |
 | `SessionCookie` | `typealias` for `HTTPCookie` |
 | `AuthenticatedHostService` | the whole product as a `Service`: the server, the host's four ports, the per-session state layer and an `IdleSessionReaper` in one `ServiceGroup`, started and stopped together. the primary init takes the ports (`resolver:routers:revocation:sessions:stores:loginPath:cookieName:secureCookies:config:shutdownGrace:logger:routes:`) and builds the host, the catalog and the server — `routes` receives the `SessionPages` so a page value is never built before the store it renders is reachable — and wires `HostAuthorizer` + `SessionLivenessObserver` into the server config. `init(host:server:config:)` hosts a composition assembled elsewhere, which is the door an app needs when it serves routes of its own (a login form) beside the host's pages |
 | `SessionPages` | the per-session render table: one `Store` per session (via `SessionStores`), one `HostedPage` (loop, and therefore the `RenderBaseline`) per session and page, and the `EventRouter` every pass registers into. `page(_:at:title:requiresRole:document:)` declares a page; `render(_:for:document:)` renders the session's own store; `store(for:initial:)` is the door a test or a background job reaches a session's state through. the server must be handed `events` (`WebUIServer.init(router:eventRouter:…)`), or a rendered page's controls are unreachable from its socket |
 | `IdleSessionReaper` / `LifecycleClock` | a `Service` that ticks `SessionStores.reapIdle()` and drops each reaped session's routers. the interval is a dependency and the *sleeping* is one (`LifecycleClock`, production conformer `ContinuousLifecycleClock`), so a test drives the same loop with no real time. cleanup is the last thing `run()` does |
 
-## WebUIAuthExample
+## Auth demo (`WebUIExample --auth`)
 
 a login-gated interactive demo on :9091 (sign in with `admin` / `password`),
 built on `WebUIHost` + `WebUIState` + `WebUIServer`. it is the framework's worked
@@ -1495,7 +1603,7 @@ let receipts = try WebUIAssetBuilder.embed(
 
 ### the toolkit's other halves
 
-- `WebUIShippedAsset` (`WebUICore`) — the protocol generated code conforms to:
+- `WebUIShippedAsset` (`WebUI`) — the protocol generated code conforms to:
   `contentType`, `stamp` (the first 12 hex of the sha256 of `body`), `body: [UInt8]`,
   `gzip: [UInt8]?`. foundation-free, because generated code must conform without linking a
   server, the view dsl or a runtime.

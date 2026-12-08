@@ -11,10 +11,10 @@ when the work needs server state or persistence: the server stays authoritative,
 round trip is the correct price.
 
 this guide is the end-user contract. the machinery lives in
-`Sources/WebUIMarkup/` (the shared leaf both sides build against),
-`Sources/WebUIIslandWire/` (the protocols and the wire contract),
-`Sources/WebUICore/Island.swift` (the mount view and the region emitter),
-`Sources/WebUIIslandRuntime/` (the wasi entry harness), one target per capability, and
+`Sources/WebUIWire/` (the shared leaf both sides build against),
+`Sources/WebUIWire/Island.swift` (the protocols and the wire contract),
+`Sources/WebUI/Island.swift` (the mount view and the region emitter),
+`Sources/WebUIClientRuntime/` (the wasi entry harness), one target per capability, and
 the engine's island block in `designer/assets/webui-engine.js`.
 
 ---
@@ -25,16 +25,16 @@ an island is four declarations, and nothing else:
 
 | declaration | lives in | what it is |
 |---|---|---|
-| `WebUIMarkup` | `Sources/WebUIMarkup/` | the shared leaf: `ViewNode`, `ElementBuilder`, the primitive views, `ActionKey`/`ActionPart`/`DecodableAction`, `ClassName`. both the host (`import WebUI`) and an island artifact build against it, so the island's markup and the page's markup are one DSL |
-| `Island` | `WebUIIslandWire` | a region's output as a pure function of its input |
-| `InteractiveIsland` | `WebUIIslandWire` | a region that holds client-side state and steps it locally, with no websocket frame |
-| `IslandView<I>` | `WebUICore` | the one mount view; the initializer selects static/typed/interactive |
+| `WebUIWire` | `Sources/WebUIWire/` | the shared leaf: `ViewNode`, `ElementBuilder`, the primitive views, `ActionKey`/`ActionPart`/`DecodableAction`, `ClassName`. both the host (`import WebUI`) and an island artifact build against it, so the island's markup and the page's markup are one DSL |
+| `Island` | `WebUIWire` | a region's output as a pure function of its input |
+| `InteractiveIsland` | `WebUIWire` | a region that holds client-side state and steps it locally, with no websocket frame |
+| `IslandView<I>` | `WebUI` | the one mount view; the initializer selects static/typed/interactive |
 
-`WebUICore` re-exports `WebUIMarkup` and `WebUIIslandWire` (`@_exported`), so `import
-WebUI` names all four without a second import, and a file that imports only the leaf
-still compiles the island's `body`. the protocol lives in the wire rather than in
-`WebUICore` because an artifact links only the shared layer — `WebUICore` links
-swift-log and cannot join an embedded wasm build.
+`WebUI` re-exports `WebUIWire` (`@_exported`), so `import WebUI` names all four
+without a second import, and a file that imports only the leaf still compiles the
+island's `body`. the protocol lives in the wire rather than in `WebUI` because an
+artifact links only the shared layer — `WebUI` links swift-log and cannot join an
+embedded wasm build.
 
 ### `Island`
 
@@ -84,7 +84,7 @@ transitions are exactly the function a test drives, and a reducer that ignores a
 leaves the region's bytes unchanged.
 
 the action vocabulary is the one the router already speaks: `ActionPart` / `ActionKey` /
-`DecodableAction` live in `WebUIMarkup`, so an island's control and a server-routed
+`DecodableAction` live in `WebUIWire`, so an island's control and a server-routed
 control spell their payload the same way. `.islandAction(_:)` writes
 `data-island-action="<family>~<slot>…"`, the engine resolves the nearest
 `[data-island-action]` inside a mounted region, calls the artifact's
@@ -146,8 +146,7 @@ layer.
 
 ```swift
 // Sources/MyCapability/GreetingIsland.swift
-import WebUIIslandWire
-import WebUIMarkup
+import WebUIWire
 
 public enum GreetingIsland: Island {
 	/// the capability grant: the engine fetches
@@ -183,7 +182,7 @@ public enum ProbeIsland: Island {
 ```swift
 // Sources/WebUIGreetingIsland/Main.swift
 import MyCapability
-import WebUIIslandRuntime
+import WebUIClientRuntime
 
 @main
 struct WebUIGreetingIsland {
@@ -193,7 +192,7 @@ struct WebUIGreetingIsland {
 }
 ```
 
-`IslandEntry` (in `WebUIIslandRuntime`) owns the wasi plumbing — the input and frame
+`IslandEntry` (in `WebUIClientRuntime`) owns the wasi plumbing — the input and frame
 buffers, utf-8 decode, the five standard exports (§5), and the mount-envelope decode —
 so a product's `main` is one unconditional line with no `#if os(WASI)` at the call site:
 the conditional lives inside `run`, which compiles to a no-op on a host build. a product
@@ -203,10 +202,10 @@ one `@_expose(wasm, …)` function.
 ### step 3 — the manifest
 
 ```swift
-.target(name: "MyCapability", dependencies: ["WebUIIslandWire", "WebUIMarkup"]),
+.target(name: "MyCapability", dependencies: ["WebUIWire"]),
 .executableTarget(
 	name: "WebUIGreetingIsland",
-	dependencies: ["WebUIIslandRuntime", "MyCapability"]
+	dependencies: ["WebUIClientRuntime", "MyCapability"]
 ),
 ```
 
@@ -254,8 +253,7 @@ the reference implementation is `Sources/WebUIIslandFixtures/CounterIsland.swift
 ### the island
 
 ```swift
-import WebUIIslandWire
-import WebUIMarkup
+import WebUIWire
 
 public enum CounterIsland: InteractiveIsland {
 	public typealias Input = String
@@ -310,7 +308,7 @@ public enum CounterIslandAction: DecodableAction {
 
 ```swift
 import WebUIIslandFixtures
-import WebUIIslandRuntime
+import WebUIClientRuntime
 
 @main
 struct WebUICounterIsland {
@@ -348,7 +346,7 @@ the wire size matters.
 write the type and its stored properties; the codec is generated:
 
 ```swift
-import WebUIIslandWire
+import WebUIWire
 
 @IslandPayload
 public struct SeriesPage: Sendable, Equatable {
@@ -650,15 +648,18 @@ default is **400,000 bytes**; `WebUIChartIsland.wasm` carries its own pin of
 **700,000 bytes**. the pins are not size targets: they are regression tripwires a few
 percent above the measured artifact.
 
-measured on this tree (`plugin wasm-island --all`, stripped, with the full `WebUIMarkup`
+measured on this tree (`plugin wasm-island --all`, stripped, with the full `WebUIWire`
 DSL linked):
 
 | island | product | raw | gzip | ceiling |
 |---|---|---|---|---|
-| `width-probe` | `WebUIWidthProbeIsland` | 352,225 | 147,584 | 400,000 |
-| `validate` | `WebUIValidateIsland` | 359,860 | 150,657 | 400,000 |
-| `counter` | `WebUICounterIsland` | 383,978 | 158,607 | 400,000 |
-| `chart` | `WebUIChartIsland` | 675,862 | 254,716 | 700,000 |
+| `width-probe` | `WebUIWidthProbeIsland` | 350,753 | 147,922 | 400,000 |
+| `validate` | `WebUIValidateIsland` | 358,202 | 150,988 | 400,000 |
+| `counter` | `WebUICounterIsland` | 382,307 | 158,868 | 400,000 |
+| `chart` | `WebUIChartIsland` | 674,290 | 254,656 | 700,000 |
+| `canva-workspace` | `WebUICanvaWorkspaceIsland` | 442,599 | 185,038 | 450,000 |
+| `editor` | `WebUIEditorIsland` | 631,866 | 247,973 | 632,100 |
+| `workspaces` | `WebUIWorkspacesIsland` | 591,810 | 237,169 | 592,400 |
 
 **why the chart pin moved.** the chart artifact was pinned at 400,000 while it was a
 toy bar-loop. unifying it onto the real engine — the layout solver plus the full `WUI1`
@@ -698,16 +699,16 @@ subset. these are the signatures the compiler actually emits, and each one has o
 | unavailable in embedded Swift | `@_unavailableInEmbedded` symbols: `Codable`/`Decodable`/`Encodable`, `String(describing:)`, reflection | `@IslandPayload` for payloads, hand-written formatting for strings, `#if !hasFeature(Embedded)` around host-only conformances |
 | untyped throws performs heap allocation | untyped `throws` boxes `any Error` on every throw | typed throws (`throws(MyError)`), or return a result value |
 
-`WebUIMarkup`, `WebUISharedCore` and `WebUIIslandWire` are the reference for what
-compiles there — they are scalar-clean by construction (`Sources/WebUISharedCore/Attributes.swift`
-documents the two substitutions). when a cross-build fails, the verb prints the
-compiler's own errors and then one hint per matched signature, each quoting the
+`WebUIWire` is the reference for what compiles there — it is scalar-clean by
+construction (`Sources/WebUIWire/Attributes.swift` documents the two
+substitutions). when a cross-build fails, the verb prints the compiler's own
+errors and then one hint per matched signature, each quoting the
 `file:line:col` the compiler named.
 
-a `@RAW_staticbuff` payload from rawdog needs the opt-in `WebUIIslandWireRAW` product
-(`RAWIslandPayload`), not the core: `RAW` uses `Codable`, which is unavailable in
-embedded Swift, so a *fixed-layout* payload can cross the boundary through rawdog's
-encode/decode while a variable-length one uses `@IslandPayload`.
+a `@RAW_staticbuff` payload from rawdog uses `RAWIslandPayload` from `WebUIWire`;
+the old `WebUIIslandWireRAW` product is gone. `RAW` uses `Codable`, which is
+unavailable in embedded Swift, so a *fixed-layout* payload can cross the boundary
+through rawdog's encode/decode while a variable-length one uses `@IslandPayload`.
 
 ## 9. gotchas
 
@@ -718,7 +719,7 @@ encode/decode while a variable-length one uses `@IslandPayload`.
   `/__assets/webui-width-probe.<sha8>.wasm`. a mismatch is a silent `unmapped`, and the
   console warning names the fetch that failed, not the mismatch.
 - **the island targets stay Foundation-free.** a `Foundation` import in any capability
-  target breaks the wasm build; `WebUIIslandWire` and `WebUIIslandRuntime` never import it.
+  target breaks the wasm build; `WebUIWire` and `WebUIClientRuntime` never import it.
 - **width is a client fact.** never trust a width for anything but layout; the server
   render has none, and `nil` must render a legible default.
 - **an interactive island's state is client-only and per region.** a reload re-seeds from

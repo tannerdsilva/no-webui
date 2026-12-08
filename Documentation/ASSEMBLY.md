@@ -12,25 +12,31 @@ every developer action is a single command. there are no shell scripts.
 |---|---|---|
 | build (embeds assets) | `swift build` | — |
 | unit tests | `swift test` | — |
-| host the smoke/demo server on :9123 | `swift package --disable-sandbox plugin serve` | disabled (bind requires it) |
-| host the auth demo on :9091 | `swift run WebUIAuthExample` | — |
-| smoke gate (server + 7 checks + teardown) | `swift package --disable-sandbox plugin smoke` | disabled |
-| full-stack gate (server + live WS round-trips + teardown) | `swift package --disable-sandbox plugin fullstack-smoke` | disabled |
+| host the smoke/demo server on :9123 | `swift package --disable-sandbox plugin dev serve` | disabled (bind requires it) |
+| host the auth demo on :9091 | `swift run WebUIExample --auth` | — |
+| smoke gate (server + checks + teardown) | `swift package --disable-sandbox plugin gate smoke` | disabled |
+| full-stack gate (server + live WS round-trips + teardown) | `swift package --disable-sandbox plugin gate fullstack-smoke` | disabled |
+| watch loop (rebuild + restart on source change) | `swift package --disable-sandbox plugin dev watch` | disabled |
 | browser gate (playwright layout, self-contained) | `node designer/browser-smoke.mjs` | none (not a plugin) |
-| port probe | `swift package plugin probe [port]` | on |
+| port probe | `swift package plugin dev probe [port]` | on |
 | regenerate showcase into designer/previews/ | `swift package plugin showcase --allow-writing-to-package-directory` | on (write permission) |
 | ad-hoc showcase to any path | `swift package plugin showcase --output <path> --allow-writing-to-package-directory` | on |
-| svg icon tooling (generate/lint/list/stats/render-preview) | `swift run WebUIIconTool <verb> --manifest designer/icons/icon-manifest.json …` | on |
+| cross-build the capability islands | `swift package --disable-sandbox plugin wasm-island [--product X] [--no-strip]` | disabled |
+| shipped-surface budget | `swift package plugin budget` | on (read-only) |
+| svg icon tooling (generate/lint/list/stats/render-preview) | `swift run WebUITool icons <verb> --manifest designer/icons/icon-manifest.json …` | on |
 
 ## stage 1 — asset embedding (build time, automatic)
 
-`WebUIAssetPlugin` (build tool plugin, applied to the `WebUI` target) runs
-`WebUIAssetTool` during every `swift build`. it reads
-`designer/assets/design-system.css`, `webui-engine.js`, `webui-engine-ext.js` and
-`webui-shell.js` — the canonical source of truth — and generates
+`WebUIBuildPlugin` (build tool plugin, applied to the `WebUI` target) runs
+`WebUITool assets` during every `swift build`. it reads the files in
+`designer/assets/` — the canonical source of truth (`design-system.css`,
+`webui-engine.js`, `webui-engine-ext.js`, `webui-shell.js`, the graphics/sync/
+editor/worker shims, and `webui-dev-hud.js`) — and generates
 `Assets+Generated.swift` into the
 plugin work directory (under `.build/`, gitignored) as swift string constants
-consumed by `WebUIDocument` and `ClientBoot`.
+consumed by `WebUIDocument` and `ClientBoot`. the same invocation generates
+`DesignTokens+Generated.swift` (`DesignToken` vocabulary) and the pruned
+per-page stylesheet shards from `designer/assets/page-scopes.txt`.
 
 to update assets: edit the files in `designer/assets/`, then `swift build`
 (any plugin/gate invocation that builds `WebUI` also picks them up).
@@ -41,7 +47,7 @@ the working sheet — which is itself wrapped in `@layer webui` in the source, s
 the working file the dev preview links behaves exactly like the served bytes.
 unlayered css (the app's own sheet, `rawStyles`, the theme sheet) outranks both
 layers by cascade origin. and the payloads are prose-free by construction:
-`WebUICore.ProseGuard` scans the runtime, engine, shell and minified sheet and
+`WebUIWire.ProseGuard` scans the runtime, engine, shell and minified sheet and
 fails the build naming file, line and text — the first law, enforced where the
 payloads are fixed. `--used-tokens <path> [--guard-css <path>]` optionally prunes
 the sheet's `:root` surface to the reachable set (T9), recording the counts in the
@@ -49,8 +55,8 @@ build manifest; omitted, the sheet ships whole.
 
 ## stage 1b — svg icon generation (build time, automatic)
 
-`WebUIIconPlugin` (build tool plugin, applied to the `WebUI` target, alongside
-`WebUIAssetPlugin`) runs `WebUIIconTool generate` during every `swift build`.
+`WebUIBuildPlugin` (build tool plugin, applied to the `WebUI` target) runs the
+icon half (`WebUITool icons generate`) during every `swift build`.
 it reads `designer/icons/icon-manifest.json` — the canonical icon catalog — and
 generates `IconLibrary.swift` into the plugin work directory (under `.build/`,
 gitignored): the `IconName` enum (618 glyphs), the `WebUIIcons` catalog table,
@@ -61,7 +67,7 @@ plugin's output never drifts from the manifest and produces no spurious diffs.
 the same tool backs the standalone verbs (`lint` for a CI gate, `list` for
 discovery, `stats` for the payload report, `render-preview` for the visual QA
 page). to update the catalog: edit `designer/icons/icon-manifest.json`, run
-`swift run WebUIIconTool lint --manifest designer/icons/icon-manifest.json`,
+`swift run WebUITool icons lint --manifest designer/icons/icon-manifest.json`,
 then `swift build`. see `Documentation/ICONS.md`.
 
 ## stage 2 — unit verification
@@ -71,7 +77,7 @@ routing, sanitization, the svg icon catalog + api, design-system components,
 web-ui hardening (url sanitization, escaping, the icon allowlist, the json
 nesting cap), the `ConnectionGate`, the `WebUIAuth` authentication
 foundation (tokens, cookies, stores, Argon2id, throttles, single-use csrf),
-the `WebUIPasskey` webauthn ceremonies (strict cbor + cose parsing,
+the `WebUIAuth` webauthn ceremonies (strict cbor + cose parsing,
 authenticator data, the two ceremonies, the rawdog ES256 verifier, the
 credential/challenge stores, the views and the js bridge),
 plus end-to-end ceremony tests that boot the real auth server over raw
@@ -80,22 +86,22 @@ delivery, accept-time connection cap).
 
 ## stage 3 — the server
 
-`serve` hosts the `WebUISmokeTest` server (the full NIO HTTP + WebSocket stack,
+`dev serve` hosts the `WebUISmokeTest` server (the full NIO HTTP + WebSocket stack,
 the interactive counter/progress/echo demo page) as a child process, binding and
 listening on :9123. the command-plugin sandbox forbids `bind()` — even with the
-local network permission — so the verb is run with the sandbox disabled. `serve`
-keeps running until Ctrl+C (SIGINT/SIGTERM are forwarded to the child, leaving
-no orphans).
+local network permission — so the subcommand is run with the sandbox disabled.
+`dev serve` keeps running until Ctrl+C (SIGINT/SIGTERM are forwarded to the
+child, leaving no orphans).
 
 note: a running plugin invocation holds the package `.build` lock for its whole
-run, so `serve` cannot run concurrently with other `swift package` commands.
+run, so `dev serve` cannot run concurrently with other `swift package` commands.
 run it standalone, then Ctrl+C before the next invocation.
 
 ## stage 3b — the auth demo (opt-in)
 
-`swift run WebUIAuthExample` hosts the login-gated interactive demo on :9091
-(no plugin, no sandbox — it is a plain executable like `WebUIExample`). sign in
-with `admin` / `password`.
+`swift run WebUIExample --auth` hosts the login-gated interactive demo on :9091
+(no plugin, no sandbox — it is a plain executable). sign in with `admin` /
+`password`.
 
 what it demonstrates:
 
@@ -135,9 +141,11 @@ lock above), so hosting and checking happen inside one invocation.
 
 | gate | what it proves |
 |---|---|
-| `smoke` | served asset bytes == `designer/assets/` source; page-structure signatures; self-containment; CSP |
-| `fullstack-smoke` | live WebSocket round-trips (ping/pong, click/echo, DOM patch via FragmentUpdate) driven through node |
+| `gate smoke` | served asset bytes == `designer/assets/` source; page-structure signatures; self-containment; CSP |
+| `gate fullstack-smoke` | live WebSocket round-trips (ping/pong, click/echo, DOM patch via FragmentUpdate) driven through node |
 | `browser-smoke` (node) | real-layout invariants in headless Chromium (playwright), screenshot to `.smoke/browser.png`; not a plugin verb because chromium cannot run inside the plugin sandbox |
+| `phase1`–`phase5` (node) | the five desktop vertical proofs: shell/tier, Canva, 3-tab offline, sheets, editor/IME |
+| `media-pipeline-probe`, `extension-rpc-probe`, `a11y-desktop-audit`, `webgl2-probe` (node) | upload/range/CSP, sandboxed RPC, canvas a11y mirrors + dev watch, GLES3/fallback |
 
 all gates exit non-zero on the first failure.
 
@@ -146,14 +154,15 @@ all gates exit non-zero on the first failure.
 ```
 edit designer/assets/*        →  swift build (stage 1)      →  swift test (stage 2)
 edit designer/icons/*.json    →  swift build (stage 1b)
-→  serve (stage 3, optional interactive)  →  smoke + fullstack-smoke + browser-smoke (stage 4)
+→  dev serve (stage 3, optional interactive)  →  gate smoke + gate fullstack-smoke + browser-smoke (stage 4)
 →  showcase  (regenerated reference page)
 ```
 
 ## blocks (p6)
 
-`WebUIBlocks` is a library product of standalone page scaffolds; `WebUIBlocksServer`
-serves one of them per process (``--block <name>``, default ``index``) on :9093.
+`WebUIBlocks` is a library product of standalone page scaffolds; the
+`WebUIShowcase` executable serves one of them per process (``--block <name>``,
+default ``index``) on :9093.
 
 the plan proposed routing them on the showcase server at ``/blocks/<name>``. that
 would have required changing ``WebUIServer.Render`` (``@Sendable () -> String``,

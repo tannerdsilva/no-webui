@@ -230,6 +230,25 @@ node re-establishes its binding in the same bind pass every other behavior
 runs in, so a streamed row and a boot-time row behave alike. inside an island
 region they are inert, like every other behavior (§19.1).
 
+## engine-owned surfaces (not behavior vocabulary)
+
+two Phase 6 surfaces write DOM and state but are deliberately **not** behavior
+keys — a page never hand-writes them, and `.behavior(_:)` has no case for them:
+
+- **`RuntimeConfig.devHUD`** — when a page sets it to `true`, the engine lazily
+  fetches `/ui/webui-dev-hud.js` and mounts one overlay with frame timings, wasm
+  memory, island/worker state and the last wasm trap's symbolized stack. the
+  default (`nil`/`false`) ships no element, no timer and no request; the engine's
+  only cost at boot is one comparison. `dev watch` serves that asset while it
+  rebuilds.
+- **canvas a11y mirrors** — `CanvasA11yMirror` serializes a non-visual tree
+  (`.webui-a11y-mirror` with `data-webui-a11y="<role>"`), and the graphics shim
+  reconciles it from the same frame the renderer painted. the mirror is bounded
+  to the visible window: a 1M-row sheet mirrors only the rows the frame carries,
+  not the sheet's model. `aria-activedescendant` tracks the active grid cell;
+  document mirrors expose `role="document"` with heading/paragraph/list/code
+  blocks. neither surface changes the behavior vocabulary or its dispatch set.
+
 ## the migration seam
 
 Two engine hooks are the only client seam a consumer may use while adopting
