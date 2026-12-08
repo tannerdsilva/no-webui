@@ -1,11 +1,12 @@
 // SHA-256 over bytes, in the wire leaf.
 //
-// the sync layer needs one digest both sides agree on: the server's
-// `CanvaSyncDocument` and the browser shim hash the same canonical bytes, so
-// "the tabs converged" is a byte comparison rather than a claim. the wire leaf
-// is the only target both sides already link, and the implementation is plain
+// the framework needs one digest both sides agree on: an asset's served bytes,
+// a page's integrity check, an island artifact's provenance. the wire leaf is
+// the only target both sides already link, and the implementation is plain
 // integer arithmetic (no Foundation, no platform crypto), so the embedded wasm
-// build can hash too.
+// build can hash too. (the canvalite pose digest is fnv-1a 64 in
+// `WebUICanvas.CanvaPoseHash`, not this: it is an equality check between
+// replicas and the artifact's headroom is measured in hundreds of bytes.)
 //
 // this is FIPS 180-4's transform: the 64-round compression over eight 32-bit
 // state words. the padding and the length field are part of the contract; a

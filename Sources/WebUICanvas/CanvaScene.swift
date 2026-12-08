@@ -34,6 +34,16 @@ public struct CanvaShape: Sendable, Equatable {
 	public var color: RGBA8
 	/// the host image handle; `0` is a fill rect.
 	public var imageID: UInt32
+	/// the size the shape was seeded at; ``poseScale`` multiplies it.
+	///
+	/// a replicated pose carries one uniform scale, so the local size stays
+	/// `baseSize × poseScale` and a remote write is idempotent: applying the
+	/// same scale twice yields the same geometry.
+	public var baseSize: SizeF
+	/// the winning pose's uniform scale. `1` until a pose has won.
+	public var poseScale: Float
+	/// the stamp of the pose that last won; `.zero` until one has.
+	public var poseStamp: HLC
 
 	public init(
 		id: UInt32,
@@ -41,7 +51,10 @@ public struct CanvaShape: Sendable, Equatable {
 		size: SizeF,
 		rotation: Float = 0,
 		color: RGBA8,
-		imageID: UInt32 = 0
+		imageID: UInt32 = 0,
+		baseSize: SizeF? = nil,
+		poseScale: Float = 1,
+		poseStamp: HLC = .zero
 	) {
 		self.id = id
 		self.center = center
@@ -49,6 +62,9 @@ public struct CanvaShape: Sendable, Equatable {
 		self.rotation = rotation
 		self.color = color
 		self.imageID = imageID
+		self.baseSize = baseSize ?? size
+		self.poseScale = poseScale
+		self.poseStamp = poseStamp
 	}
 
 	/// the local (unrotated) rect, centered on the origin.
@@ -321,6 +337,107 @@ public struct CanvaScene: Sendable {
 	public func shape(id: UInt32) -> CanvaShape? {
 		guard let position = position(of: id) else { return nil }
 		return shapes[position]
+	}
+
+	// MARK: - replicated poses
+
+	/// one shape's pose as the wire carries it.
+	public struct PoseFields: Sendable, Equatable {
+		public var x: Float
+		public var y: Float
+		public var rotation: Float
+		public var scale: Float
+		public var stamp: HLC
+
+		public init(x: Float, y: Float, rotation: Float, scale: Float, stamp: HLC) {
+			self.x = x
+			self.y = y
+			self.rotation = rotation
+			self.scale = scale
+			self.stamp = stamp
+		}
+	}
+
+	/// the pose the wire would read off `id`, or `nil`.
+	public func poseFields(of id: UInt32) -> PoseFields? {
+		guard let shape = shape(id: id) else { return nil }
+		return PoseFields(
+			x: shape.center.x,
+			y: shape.center.y,
+			rotation: shape.rotation,
+			scale: shape.poseScale,
+			stamp: shape.poseStamp
+		)
+	}
+
+	/// apply one replicated pose under the per-shape last-writer-wins rule.
+	///
+	/// the stamp is resident on the shape, so the whole merge is one
+	/// comparison: `stamp > existing.poseStamp`. a stale or duplicate record
+	/// returns `false` and touches nothing, which is what makes a replayed log
+	/// and a duplicated relay frame converge without a second mechanism.
+	///
+	/// the applied geometry is `baseSize × scale`, so the transform is
+	/// idempotent: applying the same record twice — or the same scale after a
+	/// local resize — yields the same rect.
+	@discardableResult
+	public mutating func applyPose(
+		shapeID: UInt32,
+		x: Float,
+		y: Float,
+		rotation: Float,
+		scale: Float,
+		stamp: HLC
+	) -> Bool {
+		guard let position = position(of: shapeID) else { return false }
+		guard stamp > shapes[position].poseStamp else { return false }
+		shapes[position].center = PointF(x: x, y: y)
+		shapes[position].rotation = rotation
+		shapes[position].poseScale = scale
+		shapes[position].poseStamp = stamp
+		shapes[position].size = SizeF(
+			width: shapes[position].baseSize.width * scale,
+			height: shapes[position].baseSize.height * scale
+		)
+		worldBounds = Self.union(of: shapes.map { $0.bounds })
+		return true
+	}
+
+	/// record that a local gesture moved `id`, under `stamp`, with `scale`.
+	///
+	/// the geometry is already in place — this is the bookkeeping half of a
+	/// local edit, so the next merge compares against the stamp this replica
+	/// authored instead of the `.zero` a fresh shape carries.
+	public mutating func markPose(shapeID: UInt32, scale: Float, stamp: HLC) {
+		guard let position = position(of: shapeID) else { return }
+		shapes[position].poseScale = scale
+		shapes[position].poseStamp = stamp
+	}
+
+	/// the digest of every shape with a winning pose, ascending by id.
+	///
+	/// the server's ``CanvaPoseDocument`` hashes the same six fields in the same
+	/// order, so one string compares a browser replica against the room.
+	public func poseDigest() -> String {
+		var bytes: [UInt8] = []
+		bytes.reserveCapacity(shapes.count * 36)
+		for shape in shapes where shape.poseStamp != .zero {
+			CanvaPoseHash.append(
+				shapeID: shape.id,
+				x: shape.center.x,
+				y: shape.center.y,
+				rotation: shape.rotation,
+				scale: shape.poseScale,
+				stamp: shape.poseStamp,
+				into: &bytes
+			)
+		}
+		return CanvaPoseHash.hex(bytes)
+	}
+
+	/// the ids that carry a winning pose, ascending.
+	public func stampedShapeIDs() -> [UInt32] {
+		shapes.filter { $0.poseStamp != .zero }.map { $0.id }
 	}
 
 	/// the index of `id` in document order.

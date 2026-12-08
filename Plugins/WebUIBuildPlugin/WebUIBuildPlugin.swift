@@ -151,16 +151,6 @@ struct WebUIBuildPlugin: BuildToolPlugin {
 		}
 		args += ["--worker-input", workerFile.path]
 		inputs.append(workerFile)
-		let syncFile = assetsDir.appendingPathComponent("webui-abi-sync.js")
-		let syncOPFSFile = assetsDir.appendingPathComponent("webui-abi-sync-opfs.js")
-		if FileManager.default.fileExists(atPath: syncFile.path) {
-			args += ["--sync-input", syncFile.path]
-			inputs.append(syncFile)
-		}
-		if FileManager.default.fileExists(atPath: syncOPFSFile.path) {
-			args += ["--sync-opfs-input", syncOPFSFile.path]
-			inputs.append(syncOPFSFile)
-		}
 		// the editor shim is lazy-loaded (a page with a `[data-webui-editor]`
 		// surface fetches it); a missing file would ship an editing surface that
 		// silently stays read-only, so the build fails instead.

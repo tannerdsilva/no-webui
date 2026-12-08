@@ -14,20 +14,13 @@
   var OP_IMAGE = 0x06;
   var OP_TEXT = 0x07;
 
-  var OP_DOWN = 0x01;
-  var OP_MOVE = 0x02;
-  var OP_UP = 0x03;
-  var OP_CANCEL = 0x04;
-  var OP_WHEEL = 0x10;
-  var OP_RESIZE = 0x11;
-  var OP_ACTION = 0x12;
-  var OP_ATTACH = 0x13;
-  var OP_EXPORT = 0x14;
-  var OP_TRAP = 0x7F;
+  var CH_POINTER = 1;
+  var CH_WHEEL = 2;
+  var CH_RESIZE = 6;
+  var CH_ACTION = 8;
 
-  var POINTER_BYTES = 28;
-  var SAMPLE_BYTES = 12;
-  var MAX_COALESCED = 64;
+  var POINTER_BYTES = 19;
+  var SCRATCH_BYTES = 1024;
 
   var BITMAP_SIZE = 64;
   var BITMAP_BYTES = BITMAP_SIZE * BITMAP_SIZE * 4;
@@ -146,7 +139,7 @@
       bitmapStamp: 0,
       exportRequest: null,
       pointerId: -1,
-      scratch: new Uint8Array(POINTER_BYTES + SAMPLE_BYTES * MAX_COALESCED),
+      scratch: new Uint8Array(SCRATCH_BYTES),
       observer: null,
       listeners: [],
       attached: false,
@@ -814,7 +807,7 @@
     return 1;
   }
 
-  function sendFrame(target, bytes, length) {
+  function sendFrame(target, channel, bytes, length) {
     var mod = target.mod;
     if (!mod || !mod.exports || mod.dead) { return false; }
     var exports = mod.exports;
@@ -828,7 +821,7 @@
     if (!pointer) { return false; }
     new Uint8Array(exports.memory.buffer, pointer, length).set(bytes.subarray(0, length));
     try {
-      exports.webui_event(1, pointer, length);
+      exports.webui_event(channel, pointer, length);
     } catch (error) {
       try { exports.webui_free(pointer); } catch (cleanup) { }
       return trap(target, error);
@@ -860,119 +853,61 @@
     return false;
   }
 
-  function pointerFrame(target, op, event, samples) {
+  function pointerFrame(target, phase, event) {
     var buffer = target.scratch;
     var view = new DataView(buffer.buffer, buffer.byteOffset, buffer.byteLength);
     var rect = target.canvas.getBoundingClientRect();
-    var count = samples ? Math.min(samples.length, MAX_COALESCED) : 0;
-    buffer[0] = op;
-    buffer[1] = (event.pointerType === 'pen' ? 1 : 0) | (count > 0 ? 2 : 0) | (event.shiftKey ? 4 : 0) | (event.isPrimary ? 8 : 0);
-    view.setUint32(2, event.pointerId || 0, true);
-    view.setFloat32(6, event.clientX - rect.left, true);
-    view.setFloat32(10, event.clientY - rect.top, true);
-    view.setFloat32(14, event.pointerType === 'pen' ? (event.pressure || 0.5) : 0.5, true);
-    view.setFloat32(18, event.tiltX || 0, true);
-    view.setFloat32(22, event.tiltY || 0, true);
-    view.setUint16(26, count, true);
-    for (var i = 0; i < count; i++) {
-      var sample = samples[i];
-      var offset = POINTER_BYTES + i * SAMPLE_BYTES;
-      view.setFloat32(offset, sample.clientX - rect.left, true);
-      view.setFloat32(offset + 4, sample.clientY - rect.top, true);
-      view.setFloat32(offset + 8, sample.pointerType === 'pen' ? (sample.pressure || 0.5) : 0.5, true);
-    }
-    return POINTER_BYTES + count * SAMPLE_BYTES;
+    view.setFloat32(0, event.clientX - rect.left, false);
+    view.setFloat32(4, event.clientY - rect.top, false);
+    view.setFloat32(8, event.pointerType === 'pen' ? (event.pressure || 0.5) : 0.5, false);
+    buffer[12] = event.pointerType === 'pen' ? 2 : event.pointerType === 'touch' ? 1 : 0;
+    buffer[13] = phase;
+    view.setUint32(14, event.pointerId || 0, false);
+    buffer[18] = event.buttons || 0;
+    return POINTER_BYTES;
   }
 
   function wheelFrame(target, event) {
     var buffer = target.scratch;
     var view = new DataView(buffer.buffer, buffer.byteOffset, buffer.byteLength);
-    var rect = target.canvas.getBoundingClientRect();
-    var zoom = event.ctrlKey;
-    var scale = 1;
-    var dx = 0;
-    var dy = 0;
-    if (zoom) {
-      scale = Math.exp(-event.deltaY * 0.01);
-      if (scale < 0.2) { scale = 0.2; }
-      if (scale > 5) { scale = 5; }
-    } else {
-      dx = -event.deltaX;
-      dy = -event.deltaY;
-    }
-    buffer[0] = OP_WHEEL;
-    buffer[1] = event.shiftKey ? 4 : 0;
-    view.setUint32(2, 0, true);
-    view.setFloat32(6, event.clientX - rect.left, true);
-    view.setFloat32(10, event.clientY - rect.top, true);
-    view.setFloat32(14, scale, true);
-    view.setFloat32(18, dx, true);
-    view.setFloat32(22, dy, true);
-    view.setUint16(26, 0, true);
-    return POINTER_BYTES;
-  }
-
-  function sizeFrame(target, op) {
-    var buffer = target.scratch;
-    var view = new DataView(buffer.buffer, buffer.byteOffset, buffer.byteLength);
-    buffer[0] = op;
-    buffer[1] = 0;
-    view.setUint32(2, 0, true);
-    view.setFloat32(6, target.canvas.clientWidth, true);
-    view.setFloat32(10, target.canvas.clientHeight, true);
-    view.setFloat32(14, window.devicePixelRatio || 1, true);
-    view.setFloat32(18, 0, true);
-    view.setFloat32(22, 0, true);
-    view.setUint16(26, 0, true);
-    return POINTER_BYTES;
+    view.setFloat32(0, event.deltaX || 0, false);
+    view.setFloat32(4, event.deltaY || 0, false);
+    buffer[8] = event.deltaMode || 0;
+    buffer[9] = (event.shiftKey ? 1 : 0) | (event.ctrlKey ? 2 : 0) | (event.altKey ? 4 : 0) | (event.metaKey ? 8 : 0);
+    return 10;
   }
 
   function actionFrame(target, name) {
-    var bytes = [];
-    for (var i = 0; i < name.length; i++) { bytes.push(name.charCodeAt(i) & 0xFF); }
-    var length = 6 + bytes.length;
     var buffer = target.scratch;
     var view = new DataView(buffer.buffer, buffer.byteOffset, buffer.byteLength);
-    buffer[0] = OP_ACTION;
-    buffer[1] = 0;
-    view.setUint32(2, 0, true);
-    for (var j = 0; j < bytes.length; j++) { buffer[6 + j] = bytes[j]; }
-    return length;
+    var region = target.region && target.region.__webuiIslandRegion ? String(target.region.__webuiIslandRegion) : '';
+    var action = String(name || '');
+    view.setUint32(0, region.length, false);
+    for (var i = 0; i < region.length && 4 + i < SCRATCH_BYTES; i++) { buffer[4 + i] = region.charCodeAt(i) & 0xFF; }
+    var offset = 4 + region.length;
+    view.setUint32(offset, action.length, false);
+    for (var j = 0; j < action.length && offset + 4 + j < SCRATCH_BYTES; j++) { buffer[offset + 4 + j] = action.charCodeAt(j) & 0xFF; }
+    offset += 4 + action.length;
+    buffer[offset] = 0;
+    return offset + 1;
   }
 
-  function exportFrame(target, width, height) {
+  function sizeFrame(target) {
     var buffer = target.scratch;
     var view = new DataView(buffer.buffer, buffer.byteOffset, buffer.byteLength);
-    buffer[0] = OP_EXPORT;
-    buffer[1] = 0;
-    view.setUint32(2, 0, true);
-    view.setFloat32(6, width, true);
-    view.setFloat32(10, height, true);
-    view.setFloat32(14, 1, true);
-    view.setFloat32(18, 0, true);
-    view.setFloat32(22, 0, true);
-    view.setUint16(26, 0, true);
-    return POINTER_BYTES;
-  }
-
-  function trapFrame(target) {
-    var buffer = target.scratch;
-    var view = new DataView(buffer.buffer, buffer.byteOffset, buffer.byteLength);
-    buffer[0] = OP_TRAP;
-    buffer[1] = 0;
-    view.setUint32(2, 0xFFFFFFF0, true);
-    view.setFloat32(6, 0, true);
-    view.setFloat32(10, 0, true);
-    view.setFloat32(14, 0, true);
-    view.setFloat32(18, 0, true);
-    view.setFloat32(22, 0, true);
-    view.setUint16(26, 0, true);
-    return POINTER_BYTES;
+    view.setInt32(0, target.canvas.clientWidth, false);
+    view.setInt32(4, target.canvas.clientHeight, false);
+    view.setFloat32(8, window.devicePixelRatio || 1, false);
+    return 12;
   }
 
   function sendAttach(target) {
-    var length = sizeFrame(target, OP_ATTACH);
-    sendFrame(target, target.scratch, length);
+    if (!target.host) {
+      var canvas = target.canvas;
+      return sendFrame(target, CH_RESIZE, target.scratch, legacy(target, 0x13, 0,
+        canvas.clientWidth, canvas.clientHeight, window.devicePixelRatio || 1, 0, 0));
+    }
+    sendFrame(target, CH_RESIZE, target.scratch, sizeFrame(target));
   }
 
   function sendResize(target) {
@@ -989,70 +924,104 @@
       target.fallbackCanvas.height = deviceHeight;
     }
     target.dpr = dpr;
-    var length = sizeFrame(target, OP_RESIZE);
-    sendFrame(target, target.scratch, length);
+    if (!target.host) {
+      return sendFrame(target, CH_RESIZE, target.scratch, legacy(target, 0x11, 0,
+        width, height, dpr, 0, 0));
+    }
+    sendFrame(target, CH_RESIZE, target.scratch, sizeFrame(target));
+  }
+
+  function legacy(target, op, pointerId, x, y, pressure, dx, dy) {
+    var b = target.scratch, v = new DataView(b.buffer);
+    b[0] = op;
+    b[1] = 0;
+    v.setUint32(2, pointerId, true);
+    v.setFloat32(6, x, true);
+    v.setFloat32(10, y, true);
+    v.setFloat32(14, pressure, true);
+    v.setFloat32(18, dx, true);
+    v.setFloat32(22, dy, true);
+    v.setUint16(26, 0, true);
+    return 28;
+  }
+
+  function legacyAction(target, name) {
+    var b = target.scratch, v = new DataView(b.buffer);
+    b[0] = 0x12;
+    b[1] = 0;
+    v.setUint32(2, 0, true);
+    for (var i = 0; i < name.length; i++) { b[6 + i] = name.charCodeAt(i) & 0xFF; }
+    return 6 + name.length;
+  }
+
+  function wireAction(target, verb) {
+    var family = target.canvas.getAttribute('data-gfx-actions');
+    return family ? family + '~' + verb : verb;
+  }
+
+  function sendAction(target, name) {
+    if (!target.host) { return sendFrame(target, CH_ACTION, target.scratch, legacyAction(target, name)); }
+    return sendFrame(target, CH_ACTION, target.scratch, actionFrame(target, name));
+  }
+
+  function emitPointer(target, phase, event) {
+    if (target.host) { return sendFrame(target, CH_POINTER, target.scratch, pointerFrame(target, phase, event)); }
+    var r = target.canvas.getBoundingClientRect();
+    var pressure = event.pointerType === 'pen' ? (event.pressure || 0.5) : 0.5;
+    return sendFrame(target, CH_POINTER, target.scratch, legacy(target, phase + 1, event.pointerId || 0,
+      event.clientX - r.left, event.clientY - r.top, pressure, 0, 0));
+  }
+
+  function emitWheel(target, event) {
+    if (target.host) { return sendFrame(target, CH_WHEEL, target.scratch, wheelFrame(target, event)); }
+    var r = target.canvas.getBoundingClientRect();
+    return sendFrame(target, CH_WHEEL, target.scratch, legacy(target, 0x10, 0,
+      event.clientX - r.left, event.clientY - r.top, 1, -event.deltaX, -event.deltaY));
   }
 
   function attachIsland(mod, canvas) {
     var target = makeTarget(mod, canvas);
     if (!target) { return null; }
+    target.region = canvas.closest ? canvas.closest('[data-webui-island]') : null;
+    target.host = canvas.getAttribute('data-gfx-events') === 'host';
     targets[mod.name] = target;
     var onDown = function (event) {
       if (event.button !== undefined && event.button !== 0 && event.pointerType === 'mouse') { return; }
       try { canvas.setPointerCapture(event.pointerId); } catch (error) { }
       target.pointerId = event.pointerId;
       canvas.focus();
-      var length = pointerFrame(target, OP_DOWN, event, null);
-      sendFrame(target, target.scratch, length);
+      emitPointer(target, 0, event);
       event.preventDefault();
     };
     var onMove = function (event) {
       if (target.pointerId !== event.pointerId) { return; }
-      var samples = typeof event.getCoalescedEvents === 'function' ? event.getCoalescedEvents() : null;
-      var length = pointerFrame(target, OP_MOVE, event, samples);
-      sendFrame(target, target.scratch, length);
+      emitPointer(target, 1, event);
       event.preventDefault();
     };
     var onUp = function (event) {
       if (target.pointerId !== event.pointerId) { return; }
       try { canvas.releasePointerCapture(event.pointerId); } catch (error) { }
       target.pointerId = -1;
-      var length = pointerFrame(target, OP_UP, event, null);
-      sendFrame(target, target.scratch, length);
+      emitPointer(target, 2, event);
       event.preventDefault();
     };
     var onCancel = function (event) {
       if (target.pointerId !== event.pointerId) { return; }
       target.pointerId = -1;
-      var length = pointerFrame(target, OP_CANCEL, event, null);
-      sendFrame(target, target.scratch, length);
+      emitPointer(target, 3, event);
     };
     var onWheel = function (event) {
       event.preventDefault();
-      var length = wheelFrame(target, event);
-      sendFrame(target, target.scratch, length);
-    };
-    var onKey = function (event) {
-      if (event.metaKey || event.ctrlKey || event.altKey) { return; }
-      var name = null;
-      if (event.key === 'Delete' || event.key === 'Backspace') { name = 'delete'; }
-      else if (event.key === 'Escape') { name = 'fit'; }
-      else if (event.key === 'p' || event.key === 'P') { name = 'tool-pen'; }
-      else if (event.key === 'v' || event.key === 'V') { name = 'tool-select'; }
-      if (!name) { return; }
-      event.preventDefault();
-      var length = actionFrame(target, name);
-      sendFrame(target, target.scratch, length);
+      emitWheel(target, event);
     };
     canvas.addEventListener('pointerdown', onDown);
     canvas.addEventListener('pointermove', onMove);
     canvas.addEventListener('pointerup', onUp);
     canvas.addEventListener('pointercancel', onCancel);
     canvas.addEventListener('wheel', onWheel, { passive: false });
-    canvas.addEventListener('keydown', onKey);
     target.listeners = [
       ['pointerdown', onDown], ['pointermove', onMove], ['pointerup', onUp],
-      ['pointercancel', onCancel], ['wheel', onWheel], ['keydown', onKey]
+      ['pointercancel', onCancel], ['wheel', onWheel]
     ];
     if (typeof ResizeObserver === 'function') {
       target.observer = new ResizeObserver(function () { sendResize(target); });
@@ -1139,6 +1108,7 @@
     var finish = function (png) {
       window.__webuiGfxExport = { png: png, svg: svg, width: width, height: height, primitives: primitives };
       if (request.resolve) { request.resolve(window.__webuiGfxExport); }
+      sendAction(target, wireAction(target, 'export-done'));
     };
     if (typeof canvas.convertToBlob === 'function') {
       canvas.convertToBlob({ type: 'image/png' }).then(function (blob) {
@@ -1153,12 +1123,11 @@
     }
   }
 
-  function requestExport(name, width, height) {
+  function requestExport(name, width, height, kind) {
     var target = targets[name];
     if (!target) { return null; }
     var promise = new Promise(function (resolve) { target.exportRequest = { width: width, height: height, resolve: resolve }; });
-    var length = exportFrame(target, width, height);
-    if (!sendFrame(target, target.scratch, length)) {
+    if (!sendAction(target, wireAction(target, kind === 2 ? 'export-svg' : 'export-png'))) {
       target.exportRequest = null;
       return null;
     }
@@ -1612,15 +1581,13 @@
       if (!target) { return; }
       event.preventDefault();
       if (action === 'export-png') {
-        requestExport(name, 1600, 1000);
+        requestExport(name, 1600, 1000, 0);
       } else if (action === 'export-svg') {
-        requestExport(name, 1600, 1000);
+        requestExport(name, 1600, 1000, 2);
       } else if (action === 'export-trap') {
-        var length = trapFrame(target);
-        sendFrame(target, target.scratch, length);
+        injectTrap(name);
       } else {
-        var actionLength = actionFrame(target, action);
-        sendFrame(target, target.scratch, actionLength);
+        sendAction(target, wireAction(target, action));
       }
     }, true);
   }
@@ -1681,9 +1648,16 @@
 
   function injectTrap(name) {
     var target = targets[name];
-    if (!target) { return false; }
-    var length = trapFrame(target);
-    return sendFrame(target, target.scratch, length);
+    if (!target || !target.mod || !target.mod.exports) { return false; }
+    var exports = target.mod.exports;
+    if (typeof exports.webui_event !== 'function') { return false; }
+    try {
+      exports.webui_event(CH_POINTER, 0x7FFFFFF0, POINTER_BYTES);
+    } catch (error) {
+      trap(target, error);
+      return true;
+    }
+    return false;
   }
 
   function detachAll() {

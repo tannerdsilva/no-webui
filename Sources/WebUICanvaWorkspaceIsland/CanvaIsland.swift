@@ -1,24 +1,192 @@
 import WebUICanvaWorkspace
+import WebUICanvas
 import WebUIWire
 
-// the canvalite product's island declaration (d8).
+// the canvalite product's island declaration (d8, n3a).
 //
-// the body and the scene math live in the `WebUICanvaWorkspace` library, so the
-// server-rendered fallback and the mounted artifact run the same `body`. this
-// extension is the product's half: the capability grant the island plugin
-// parses, the measured-width flag, and the capability name the engine mounts.
+// the state machine, the pose codec and the region markup live in the
+// `WebUICanvaWorkspace` library, so the server-rendered fallback and the
+// mounted artifact run the same code. this extension is the product's half: the
+// one conformance the island plugin parses (name, grant, resizes flag, schema)
+// and the four doors the unified `InteractiveIsland` contract asks for —
+// `initialState`, `reduce`, `handle`, `render`.
 //
-// the grant is `.graphics` and only `.graphics`: the artifact imports
-// `webui_gfx.canvas_flush` and nothing else from the host. the plugin compiles
-// the client ABI for this product and audits the built artifact's imports
-// against the grant, so a stray `webui_dom` or `webui_io` import fails the
+// the grant is `.graphics` (the display list and its accessibility mirror),
+// `.input` (the keymap door the shortcut table answers), `.sync` (the WUI2 link
+// the pose writes ride) and `.storage` (the durable byte log an offline tab
+// replays). the plugin compiles the client ABI for this product and audits the
+// artifact's imports against exactly these four, so a stray hostcall fails the
 // cross-build that produced it.
-extension CanvaWorkspace: Island {
+
+extension CanvaWorkspace: InteractiveIsland {
+	/// the per-region state is the interaction itself: one value owns the
+	/// scene, the camera, the gesture and the replicated-pose bookkeeping.
+	public typealias State = CanvaInteraction
+	/// the toolbar's local action vocabulary.
+	public typealias Action = CanvaAction
+
+	/// the capability name the engine mounts (`data-webui-island`).
 	public static var name: String { CanvaWorkspace.islandName }
 
 	/// the engine re-renders the region at the measured container width; the
 	/// camera reprojects on every resize.
 	public static var resizes: Bool { true }
 
-	public static var capabilities: ClientCapabilities { [.graphics] }
+	/// the four doors this artifact reaches.
+	public static var capabilities: ClientCapabilities { [.graphics, .input, .sync, .storage] }
+
+	/// the mount frame's payload schema.
+	public static var schemaVersion: UInt16 { 1 }
+
+	/// the WUI2 room the pose writes ride.
+	public static var syncRoom: String? { "canva" }
+
+	/// the region starts from its mount input, authored by this replica's peer.
+	public static func initialState(from input: String) -> State {
+		CanvaWorkspace.seed(input, peer: syncPeer)
+	}
+
+	/// the toolbar's reducer; a verb that only arms a host capture reports
+	/// `false` because the document itself did not move.
+	public static func reduce(_ state: inout State, action: CanvaAction) {
+		state.reduce(action)
+	}
+
+	/// the region's markup for a state — the same `region` the server fallback
+	/// renders.
+	public static func body(_ state: State, width: Int?) -> ViewNode {
+		CanvaWorkspace.region(state, width: width)
+	}
+
+	// MARK: - the binary host events
+
+	/// step the state by one binary host event.
+	///
+	/// the mapping is the whole contract between the client ABI's channels and
+	/// the state machine:
+	///
+	///   * `.pointer`  a `PointerSample` becomes the `CanvaInputFrame` the
+	///                 gesture machine already speaks (down/move/up/cancel,
+	///                 pressure, pointer id), so the pointer pipeline has one
+	///                 implementation and the host's channel layout none.
+	///   * `.wheel`    raw deltas: `ctrl` zooms about the last pointer, a bare
+	///                 wheel pans. the curve lives in swift, not the shim.
+	///   * `.key`      the shortcut table (`p`/`v`, delete, escape, meta-z/y).
+	///   * `.resize`   a new container measurement: dpr and viewport.
+	///   * `.timer`    a host timer slot fired; this island arms none, so the
+	///                 coalesced flush it would carry is the next frame's.
+	///   * `.linkFrame` one opaque room relay: a `CanvaSyncRecord` applied by
+	///                 per-shape stamp.
+	///   * `.logReplay` one durable record replayed from IndexedDB: applied the
+	///                 same way, then re-sent on the link so an offline tab's
+	///                 outbox drains on the next join.
+	public static func handle(_ event: HostEvent, state: inout State, host: inout some HostSink) {
+		let now = host.nowMilliseconds()
+		switch event {
+		case .pointer(let sample):
+			state.pointer(sample, now: now)
+		case .wheel(let dx, let dy, _, let modifiers):
+			state.wheel(dx: dx, dy: dy, modifiers: modifiers)
+		case .key(let key, _, let phase, let modifiers, _):
+			state.key(key, phase: phase, modifiers: modifiers, now: now)
+		case .resize(let width, let height, let dpr):
+			state.resize(width: width, height: height, dpr: dpr)
+		case .timer:
+			break
+		case .linkFrame(let bytes):
+			if let record = CanvaSyncRecord(payload: bytes) {
+				state.applyRemote(record)
+			}
+		case .logReplay(_, _, let bytes):
+			guard let record = CanvaSyncRecord(payload: bytes) else { break }
+			state.applyRemote(record)
+			send(record, host: &host, log: false)
+		default:
+			break
+		}
+		publish(&state, host: &host)
+	}
+
+	// MARK: - the render doors
+
+	/// paint the host's side of the region: the display list the surface shim
+	/// replays, the accessibility mirror beside it, and — when the host armed
+	/// one — the full-document export frame the capture replays into its own
+	/// canvas.
+	///
+	/// no direct `WebUIGraphics` call remains: the bytes go through
+	/// `host.flushSurface` / `host.flushAccessibility`, which is what makes the
+	/// same render assertable on the host through `RecordingHost`.
+	public static func render(_ state: State, host: inout some HostSink) {
+		if let request = state.exportRequest {
+			var export = DisplayListEncoder()
+			CanvaRenderer.renderExport(
+				scene: state.scene,
+				size: SizeF(width: request.width, height: request.height),
+				into: &export
+			)
+			export.finish()
+			flush(export.bytes, host: &host)
+		}
+		var frame = DisplayListEncoder()
+		state.encode(fullDocument: state.pendingFullPaint, into: &frame)
+		flush(frame.bytes, host: &host)
+		flushAccessibility(state, host: &host)
+	}
+
+	/// hand one display list to the surface door.
+	private static func flush(_ bytes: [UInt8], host: inout some HostSink) {
+		bytes.withUnsafeBufferPointer { buffer in
+			guard let base = buffer.baseAddress, buffer.count > 0 else { return }
+			_ = host.flushSurface(base, length: buffer.count)
+		}
+	}
+
+	/// mirror the region's accessibility name — the pose digest every replica
+	/// compares — through the a11y door.
+	///
+	/// the payload is the shim's own small vocabulary (`role`, `label`,
+	/// `children`), written by hand rather than through the mirror builder: the
+	/// canvas draws rectangles, and the one thing a reader (and the phase-3
+	/// gate) needs from it is which document state this replica is showing.
+	private static func flushAccessibility(_ state: State, host: inout some HostSink) {
+		// one keyed paragraph carries the digest: the shim reconciles a keyed
+		// child's text in place on every later flush, which is what makes the
+		// label a live reading of this replica's document rather than the value
+		// its first paint happened to carry.
+		var payload = "{\"role\":\"document\",\"label\":\"poses\",\"children\":[{\"role\":\"paragraph\",\"key\":\"poses\",\"text\":\""
+			+ state.poseDigest() + "\"}]}"
+		payload.withUTF8 { buffer in
+			guard let base = buffer.baseAddress, buffer.count > 0 else { return }
+			_ = host.flushAccessibility(base, length: buffer.count)
+		}
+	}
+
+	// MARK: - the replicated pose outbox
+
+	/// drain the pose writes the last event produced onto the link and the log.
+	///
+	/// a durable op is one `link_send` on the durable lane plus — when
+	/// `.storage` is granted — one `log_append`, so the same record survives a
+	/// reload and drains to the room on the next join.
+	private static func publish(_ state: inout State, host: inout some HostSink) {
+		let records = state.drainPoseRecords()
+		guard !records.isEmpty else { return }
+		for record in records {
+			send(record, host: &host, log: capabilities.contains(.storage))
+		}
+	}
+
+	/// send one record; `log` also appends it to the durable byte log.
+	private static func send(_ record: CanvaSyncRecord, host: inout some HostSink, log: Bool) {
+		let origin = Int32(bitPattern: record.stamp.peerID)
+		let bytes = record.encoded
+		bytes.withUnsafeBufferPointer { buffer in
+			guard let base = buffer.baseAddress, buffer.count > 0 else { return }
+			_ = host.sendLink(lane: 0, kind: Int32(record.op.kind.rawValue), flags: 0, base, length: buffer.count)
+			if log {
+				_ = host.appendLog(request: 0, origin: origin, base, length: buffer.count)
+			}
+		}
+	}
 }

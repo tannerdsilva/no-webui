@@ -85,7 +85,7 @@ struct CanvaDocument: View {
 	func canvaBody() -> String {
 		let input = "{\"count\":10000,\"seed\":7}"
 		let args = "{\"input\":\(jsonString(input))}"
-		let fallback = CanvaWorkspace.body(input, width: nil).markup.html
+		let fallback = CanvaWorkspace.region(CanvaWorkspace.seed(input), width: nil).markup.html
 		var html = "<div class=\"canva-page\">"
 		html += "<div class=\"canva-page__bar\"><h1 class=\"canva-page__title\">CanvaLite · 10,000 shapes</h1>"
 		html += "<span class=\"canva-page__note\" data-gfx-status>canvas 2d · wdl1</span></div>"

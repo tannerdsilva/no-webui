@@ -21,9 +21,7 @@ private enum CachedAssets {
 	static let surface = ByteBuffer(string: WebUIAssets.surface)
 	static let link = ByteBuffer(string: WebUIAssets.link)
 	static let shell = ByteBuffer(string: WebUIAssets.shell)
-	static let sync = ByteBuffer(string: WebUIAssets.sync)
 	static let editor = ByteBuffer(string: WebUIAssets.editor)
-	static let syncOPFS = ByteBuffer(string: WebUIAssets.syncOPFS)
 	static let worker = ByteBuffer(string: WebUIAssets.worker)
 	static let devHUD = ByteBuffer(string: WebUIAssets.devHUD)
 	/// the build-time pre-compressed variants, served when the client accepts gzip.
@@ -36,9 +34,7 @@ private enum CachedAssets {
 	static let surfaceGzip = WebUIAssets.surfaceGzip.map { ByteBuffer(bytes: $0) }
 	static let linkGzip = WebUIAssets.linkGzip.map { ByteBuffer(bytes: $0) }
 	static let shellGzip = WebUIAssets.shellGzip.map { ByteBuffer(bytes: $0) }
-	static let syncGzip = WebUIAssets.syncGzip.map { ByteBuffer(bytes: $0) }
 	static let editorGzip = WebUIAssets.editorGzip.map { ByteBuffer(bytes: $0) }
-	static let syncOPFSGzip = WebUIAssets.syncOPFSGzip.map { ByteBuffer(bytes: $0) }
 	static let workerGzip = WebUIAssets.workerGzip.map { ByteBuffer(bytes: $0) }
 	static let devHUDGzip = WebUIAssets.devHUDGzip.map { ByteBuffer(bytes: $0) }
 	/// the build-time brotli variants (D19), preferred over gzip when the client
@@ -51,9 +47,7 @@ private enum CachedAssets {
 	static let surfaceBrotli = WebUIAssets.surfaceBrotli.map { ByteBuffer(bytes: $0) }
 	static let linkBrotli = WebUIAssets.linkBrotli.map { ByteBuffer(bytes: $0) }
 	static let shellBrotli = WebUIAssets.shellBrotli.map { ByteBuffer(bytes: $0) }
-	static let syncBrotli = WebUIAssets.syncBrotli.map { ByteBuffer(bytes: $0) }
 	static let editorBrotli = WebUIAssets.editorBrotli.map { ByteBuffer(bytes: $0) }
-	static let syncOPFSBrotli = WebUIAssets.syncOPFSBrotli.map { ByteBuffer(bytes: $0) }
 	static let workerBrotli = WebUIAssets.workerBrotli.map { ByteBuffer(bytes: $0) }
 	static let devHUDBrotli = WebUIAssets.devHUDBrotli.map { ByteBuffer(bytes: $0) }
 
@@ -78,15 +72,9 @@ private enum CachedAssets {
 	static let linkTag = entityTag(link)
 	static let linkGzipTag = linkGzip.map(entityTag)
 	static let linkBrotliTag = linkBrotli.map(entityTag)
-	static let syncTag = entityTag(sync)
-	static let syncGzipTag = syncGzip.map(entityTag)
-	static let syncBrotliTag = syncBrotli.map(entityTag)
 	static let editorTag = entityTag(editor)
 	static let editorGzipTag = editorGzip.map(entityTag)
 	static let editorBrotliTag = editorBrotli.map(entityTag)
-	static let syncOPFSTag = entityTag(syncOPFS)
-	static let syncOPFSGzipTag = syncOPFSGzip.map(entityTag)
-	static let syncOPFSBrotliTag = syncOPFSBrotli.map(entityTag)
 	static let workerTag = entityTag(worker)
 	static let workerGzipTag = workerGzip.map(entityTag)
 	static let workerBrotliTag = workerBrotli.map(entityTag)
@@ -2346,8 +2334,6 @@ final class Runner: Sendable {
 			("/ui/webui-abi-gfx.js", SHA256Digest.hex(Array(WebUIAssets.gfx.utf8))),
 			("/ui/webui-abi-surface.js", SHA256Digest.hex(Array(WebUIAssets.surface.utf8))),
 			("/ui/webui-abi-link.js", SHA256Digest.hex(Array(WebUIAssets.link.utf8))),
-			("/ui/webui-abi-sync.js", SHA256Digest.hex(Array(WebUIAssets.sync.utf8))),
-			("/ui/webui-abi-sync-opfs.js", SHA256Digest.hex(Array(WebUIAssets.syncOPFS.utf8))),
 			("/ui/webui-abi-editor.js", SHA256Digest.hex(Array(WebUIAssets.editor.utf8))),
 			("/ui/webui-worker.js", SHA256Digest.hex(Array(WebUIAssets.worker.utf8))),
 			("/__assets/css", SHA256Digest.hex(Array(DesignSystemAssets.minifiedCss.utf8))),
@@ -2686,22 +2672,6 @@ final class Runner: Sendable {
 						etagBrotli: CachedAssets.linkBrotliTag,
 						conditions: conditions,
 					)
-				} else if path == "/ui/webui-abi-sync.js" {
-					// the collaboration shim (D12): lazy-loaded by the engine for a
-					// page whose runtime names `.sync` or `.storage`.
-					try await respond(
-						channel: channel.channel,
-						bytes: CachedAssets.sync,
-						gzip: CachedAssets.syncGzip,
-						brotli: CachedAssets.syncBrotli,
-						acceptEncoding: acceptEncoding,
-						contentType: "text/javascript; charset=utf-8",
-						cacheControl: "public, max-age=\(config.assetCacheSeconds)",
-						etag: CachedAssets.syncTag,
-						etagGzip: CachedAssets.syncGzipTag,
-						etagBrotli: CachedAssets.syncBrotliTag,
-						conditions: conditions,
-					)
 				} else if path == "/ui/webui-abi-editor.js" {
 					// the editor shim (D16): lazy-loaded by the engine for a page
 					// with a `[data-webui-editor]` surface — the textarea proxy,
@@ -2717,22 +2687,6 @@ final class Runner: Sendable {
 						etag: CachedAssets.editorTag,
 						etagGzip: CachedAssets.editorGzipTag,
 						etagBrotli: CachedAssets.editorBrotliTag,
-						conditions: conditions,
-					)
-				} else if path == "/ui/webui-abi-sync-opfs.js" {
-					// the OPFS blob writer (D12): a worker, because a sync access
-					// handle exists only off the window.
-					try await respond(
-						channel: channel.channel,
-						bytes: CachedAssets.syncOPFS,
-						gzip: CachedAssets.syncOPFSGzip,
-						brotli: CachedAssets.syncOPFSBrotli,
-						acceptEncoding: acceptEncoding,
-						contentType: "text/javascript; charset=utf-8",
-						cacheControl: "public, max-age=\(config.assetCacheSeconds)",
-						etag: CachedAssets.syncOPFSTag,
-						etagGzip: CachedAssets.syncOPFSGzipTag,
-						etagBrotli: CachedAssets.syncOPFSBrotliTag,
 						conditions: conditions,
 					)
 				} else if path == "/ui/webui-worker.js" {

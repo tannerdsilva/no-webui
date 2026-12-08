@@ -1,23 +1,24 @@
 import Foundation
 import ServiceLifecycle
 import WebUI
-import WebUICanvaSync
-import WebUICanvaWorkspace
 import WebUIDesignSystem
+import WebUICanvaWorkspace
+import WebUICanvas
 import WebUIServer
 
-// the phase-3 proof page (d12).
+// the phase-3 proof page (d12, n3a).
 //
-// the artboard is the same ten-thousand-shape canvalite island the phase-2
-// gate drives. over it sits the collaboration layer: twelve cards whose poses
-// are the replicated document, a cursor layer fed by the presence lane, and
-// the status line the gate reads. `designer/phase3-multiplayer-offline-gate.mjs`
-// spawns `WebUIProbe --canva-sync <port>` and drives three tabs against it.
+// the artboard is the same ten-thousand-shape canvalite island the phase-2 gate
+// drives. since n3a the collaboration layer is not a shim: the island itself
+// joins the `canva` room over `webui-abi-link.js`, stamps every pose write with
+// a hybrid logical clock, and applies a remote record by the stamp resident on
+// the shape. `designer/phase3-multiplayer-offline-gate.mjs` spawns
+// `WebUIProbe --canva-sync <port>` and drives three tabs against it.
 //
 // the meta tags are the gate's server identity: a stale process on the port
 // answers without them.
 
-/// the page: the phase-2 workspace, the collaboration layer and its status.
+/// the page: the workspace region and the status line the gate reads.
 struct CanvaSyncPage: View {
 	/// the per-render token the server minted.
 	let renderToken: String
@@ -38,31 +39,31 @@ struct CanvaSyncPage: View {
 				capabilities: ["canva-workspace", "sync", "storage", "offline"],
 				islandURLs: ["canva-workspace": "/__assets/webui-canva-workspace.wasm"]
 			),
-			rawStyles: CanvaDocument.styles + CanvaSyncWorkspace.styles + [CanvaSyncWorkspace.stageStyle]
+			rawStyles: CanvaDocument.styles
 		)
 		buffer.append(document.markup.html)
 	}
 
-	/// the page body: the artboard in a positioned stage, the cards over it, and
-	/// the side panel that explains what the gate is measuring.
+	/// the page body: the artboard and the side panel that explains what the
+	/// gate is measuring.
 	static func body() -> String {
 		let input = "{\"count\":10000,\"seed\":7}"
 		let args = "{\"input\":\(jsonString(input))}"
-		let fallback = CanvaWorkspace.body(input, width: nil).markup.html
+		let fallback = CanvaWorkspace.region(CanvaWorkspace.seed(input), width: nil).markup.html
 		var html = "<div class=\"canva-page\">"
 		html += "<div class=\"canva-page__bar\"><h1 class=\"canva-page__title\">CanvaLite · multiplayer</h1>"
 		html += "<span class=\"canva-page__note\" data-gfx-status>canvas 2d · wdl1 · 3 peers</span></div>"
 		html += "<div class=\"canva-page__main\">"
-		html += "<div class=\"canva-page__workspace canva-collab-stage\">"
+		html += "<div class=\"canva-page__workspace\">"
 		html += "<div data-webui-island=\"canva-workspace\" data-webui-island-resize=\"true\" data-webui-args=\"\(htmlEscape(args))\">"
 		html += fallback
 		html += "</div>"
-		html += CanvaSyncWorkspace.body(peer: 1).markup.html
 		html += "</div>"
 		html += "<div class=\"canva-page__side\">"
-		html += "<h2 class=\"canva-page__title\">Offline sync</h2>"
-		html += "<p class=\"canva-page__note\">IndexedDB op log · OPFS asset cache · one leader tab · service-worker shell v2</p>"
-		html += "<p class=\"canva-page__note\">go offline in one tab, edit, undo, reload — the op log replays from IndexedDB and the tabs converge on reconnect.</p>"
+		html += "<h2 class=\"canva-page__title\">Multiplayer</h2>"
+		html += "<p class=\"canva-page__note\">leader-elected WUI2 link · one room socket · BroadcastChannel mirrors</p>"
+		html += "<p class=\"canva-page__note\">drag a shape: the pose is stamped in swift, sent on the durable lane and applied by every replica that sees a newer stamp.</p>"
+		html += "<p class=\"canva-page__note\">go offline, drag, reload — the IndexedDB byte log replays through the island's own log door.</p>"
 		html += "</div>"
 		html += "</div>"
 		html += "</div>"

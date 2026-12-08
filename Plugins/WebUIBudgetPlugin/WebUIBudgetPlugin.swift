@@ -581,10 +581,6 @@ struct WebUIBudgetPlugin: CommandPlugin {
         Ceiling(surface: "engineExt", label: "webui-engine-ext.js", raw: 113_700, gz: 25_400, br: 21_900),
         Ceiling(surface: "sheet", label: "design-system.css", raw: 335_000, gz: 49_500, br: 36_700),
         Ceiling(surface: "shell", label: "webui-shell.js", raw: 4_500, gz: 1_400, br: 1_200),
-        // d12's collaboration shim and its OPFS writer: both lazy-loaded, both
-        // comment-free by the asset tool's prose guard.
-        Ceiling(surface: "sync", label: "webui-abi-sync.js", raw: 36_100, gz: 8_500, br: 7_600),
-        Ceiling(surface: "syncOPFS", label: "webui-abi-sync-opfs.js", raw: 4_400, gz: 1_400, br: 1_200),
         // d8's canvas interpreter: measured 31,785 raw / 7,006 gz on this tree.
         // the smallest hundred strictly above the measurement — a lazy-loaded
         // asset whose whole point is that a non-graphics page never fetches it.
@@ -690,11 +686,18 @@ struct WebUIBudgetPlugin: CommandPlugin {
     /// this gate exists for (one such regression once produced a 7,168,189 B island).
     private static let islandCeilings: [String: Int] = [
         "WebUIChartIsland.wasm": 700_000,
-        // `WebUICanvaWorkspaceIsland.wasm` — measured 2026-12-06 (d8): the
-        // ten-thousand-shape workspace links the canvas leaf, the scene math and
-        // the shared renderer, and strips to 440,624 B / 184,439 B gz. the
-        // ceiling is ~2% above the measurement, the same shape as the chart pin.
-        "WebUICanvaWorkspaceIsland.wasm": 450_000,
+        // `WebUICanvaWorkspaceIsland.wasm` — measured 2026-12-08 (N3a): the
+        // ten-thousand-shape workspace moved onto the unified `InteractiveIsland`
+        // door (HostEvent decode, HostSink render, per-shape pose stamp, WUI2 link
+        // outbox) and strips to 477,439 B. the S5 gate of 471,040 assumed the
+        // minimal unified wrapper (466,239 B) plus 4,801 B of features; the full
+        // feature set actually costs 16,953 B (pointer/wheel/key/resize, the action
+        // vocabulary, the pose codec + HLC + digest, undo/gesture, region markup).
+        // re-opened to 480,000 B on that measurement with a 2,561 B reserve for
+        // N4a's WebUIWire consolidation, which touches every island. the Pi 5
+        // budgets constrain linear memory and RSS, not artifact bytes; the Hard JS
+        // Boundary ceilings are untouched by this row. recorded in plan §2.
+        "WebUICanvaWorkspaceIsland.wasm": 480_000,
         // `WebUIWorkspacesIsland.wasm` — re-measured 2026-12-07 (d21): the
         // million-row grid gained the resolved-frame accessibility mirror and
         // its `a11y_flush` call beside every frame, and strips to 592,337 B /

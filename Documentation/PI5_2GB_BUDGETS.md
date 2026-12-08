@@ -89,7 +89,7 @@ closeout the mechanisms named "enforced by \<slice\>" have landed:
 | ≤ 1 lazy worker | one `webui-worker.js`, idle-reaped at 30 s | `phase4` (worker target gone after idle) |
 | live dom nodes ≤ 1,500 | viewport virtualizers in the workspace engines | `perf-gate.mjs`, `phase1`/`phase4` |
 | frame p99 ≤ 16.6 ms | Canvas 2D/WebGL2 display lists + coalesced pointer | `phase1`–`phase5` (macOS, throttled) |
-| OPFS ≤ 128 MiB LRU, ≥ 500 ms coalesce | `webui-abi-sync-opfs.js` LRU + coalesced writes | `phase3` |
+| OPFS ≤ 128 MiB LRU, ≥ 500 ms coalesce | `webui-worker.js` LRU + the link shim's coalesced IndexedDB log | `generic-link-offline-probe` |
 | co-hosted ≤ 1,450 MiB | no combined measurement | none — board sign-off owed |
 
 **no physical Pi 5 reading is recorded anywhere in this repository.** every

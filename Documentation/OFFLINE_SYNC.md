@@ -6,21 +6,29 @@ requests, and an op log in IndexedDB that survives it. this file is the
 architecture and the authoring contract; the numbers live in
 `designer/phase3-multiplayer-offline-gate.mjs`.
 
+since N3a the document is the **island's own state**: `CanvaWorkspace` is an
+`InteractiveIsland`, its `State` is the interaction that owns the scene, and
+every shape record carries the stamp of the pose that last won. there is no
+separate collaboration document, no `LWWMap`, and no per-app browser shim.
+
 ## the pieces
 
 | piece | where | what it is |
 |---|---|---|
-| `CanvaSyncDocument` | `Sources/WebUICanvaSync` | the replicated document: `LWWMap<UInt32, CanvaPose>` (`WebUISync`), the 38-byte op codec, `UndoableDocument` |
-| `CanvaSyncWorkspace` | same target | the layer's markup: the region (`data-webui-sync`), twelve cards, the cursor layer, the status line |
-| `webui-abi-sync.js` | `designer/assets` | the browser shim: IndexedDB op log + outbox, OPFS client, `navigator.locks` election, `BroadcastChannel` mirror |
-| `webui-abi-sync-opfs.js` | `designer/assets` | the OPFS blob writer: a dedicated worker, because a sync access handle exists only off the window |
+| `CanvaShape.poseStamp` | `Sources/WebUICanvas` | the last-writer-wins stamp, resident on the shape the canvas already owns (no separate pose map: the s5 spike priced one at 8,061 B) |
+| `CanvaPose` / `CanvaSyncOp` / `CanvaSyncRecord` | `Sources/WebUICanvaWorkspace` | the pose, the op, and the 38-byte durable wire unit with its `HLC` |
+| `CanvaPoseDocument` | same target | the *room's* per-shape register (sorted array, binary search) and the digest the server reports; the browser never instantiates it |
+| `CanvaWorkspace.handle` / `render` | `Sources/WebUICanvaWorkspaceIsland` | the unified island doors: a `.linkFrame` is decoded and applied by stamp, a pointer gesture queues its pose writes, `render` flushes the display list and the accessibility digest |
+| `webui-abi-link.js` | `designer/assets` | the domain-agnostic transport: `navigator.locks` election, WUI2 `/ws`, `BroadcastChannel` relay, the coalesced IndexedDB byte log |
+| `webui-worker.js` | `designer/assets` | the one lazy worker: generic compute and the OPFS blob store the link shim relays to |
 | `webui-shell.js` | `designer/assets` | service worker v2: content-hashed precache, offline route shell, marker header |
-| `RoomHub` | `Sources/WebUIProbe/RoomHub.swift` | the probe's room transport: `RoomDirectory` + `PresenceBeacon` on a WUI2 ingress |
+| `RoomHub` | `Sources/WebUIProbe/RoomHub.swift` | the probe's room transport: `RoomDirectory` + `PresenceBeacon` on a WUI2 ingress, and a `CanvaPoseDocument` |
 | `WebUIServerConfig.binaryIngress` | `Sources/WebUIServer` | the host seam that hands decoded WUI2 frames to a room |
 
-the capability island (`WebUICanvaWorkspaceIsland`) stays a leaf: it links the
-renderer and no CRDT. the collaboration document sits beside it in
-`WebUICanvaSync`, which is also where a consumer composes it.
+the capability island stays a leaf: it links the renderer, the wire and the
+canvas — and no CRDT. the merge rule is one comparison on a stamp the shape
+already carries, which is why the collaboration layer costs the artifact
+almost nothing.
 
 ## the op
 
@@ -41,74 +49,64 @@ offset  size  field
 34      4     stamp.peerID
 ```
 
-the stamp is a `WebUIWire.HLC`. the document keeps, per card, the entry with
-the greatest stamp — `max` under a total order is commutative, associative and
-idempotent, so any order of the same op set reaches the same document, and a
-reconnect that replays an outbox changes nothing.
+the stamp is a `WebUIWire.HLC`. a record applies exactly when its stamp is
+strictly greater than the stamp resident on the shape — `max` under a total
+order is commutative, associative and idempotent, so any order of the same op
+set reaches the same document, and a reconnect that replays the log changes
+nothing.
 
-the canonical digest both sides compute is sha-256 over the live entries by
-ascending shape id, each entry `id | x | y | rotation | scale | stamp` (36
-bytes). `WebUIWire.SHA256Digest` is the Swift half (Foundation-free, so the
-embedded build can reach it); the shim uses `crypto.subtle`. equality of that
-one string is what "the tabs converged" means.
+the digest both sides compute is fnv-1a 64 over the live entries by ascending
+shape id, each entry `id | x | y | rotation | scale | stamp` (36 bytes),
+rendered as 16 lowercase hex characters. `CanvaScene.poseDigest()` and
+`CanvaPoseDocument.digest()` are the two halves; equality of that one string is
+what "the tabs converged" means. fnv-1a rather than sha-256 on purpose: the
+artifact's headroom is measured in hundreds of bytes and the digest is an
+equality check, not a signature.
 
-## presence
+## the browser side
 
-lane 1 carries one coalesced frame per tick (33 ms, `PresenceBeacon`):
-
-```text
-peer u32 | x f32 | y f32 | selectionCount u32 | ids u32… | sentAt u32
-```
-
-`sentAt` is the sender's `Date.now() & 0xFFFFFFFF`. the beacon echoes it, and a
-receiver subtracts modulo 2^32 — one-way latency with no second channel. the
-receiver measures *before* it paints, so a slow layout pass cannot be mistaken
-for the lane's transit.
-
-## the browser shim
-
-- **lazy.** the engine fetches `/ui/webui-abi-sync.js` only when the runtime
-  names `.sync`/`.storage` or the page carries a `[data-webui-sync]` region.
-- **no per-op allocation.** durable op bytes are written into a preallocated
-  512-slot ring (`38 × 512` bytes); the send path reuses one 54-byte frame
-  buffer; IndexedDB and `postMessage` receive `subarray` views (both clone
-  synchronously), so no `ArrayBuffer` is minted per op.
-- **coalesced writes.** one `setTimeout` per window (750 ms) writes every
-  unpersisted ring record in a single IndexedDB transaction. the outbox is the
-  same table: `origin: 1` records are local, and `sent` flips when the server's
-  echo carries the stamp back.
-- **replay by sequence.** records persist with a local `seq`; a reload reads
-  them all, sorts by `seq`, and re-applies. the ring is repopulated so an
-  offline reload still has an outbox to drain.
-- **leader election.** `navigator.locks.request('webui-sync-leader:<room>')`
-  is held for the tab's lifetime. the holder opens the room's WebSocket; the
-  others mirror over `BroadcastChannel` (`op`, `presence`, `frame`). the lock
-  releases when the tab closes, when the network goes away, and when the socket
-  fails — the next waiter takes over.
-- **OPFS.** the shim posts to the worker; the worker holds one sync access
-  handle at a time behind `navigator.locks`, writes, and evicts least-recently
-  used blobs until the budget (128 MiB) holds.
-- **offline mode.** `navigator.onLine` is the signal, with one correction: a
-  headless page can report offline at mount before the network service settles,
-  so the shim re-checks once at 300 ms. `WebUIABISync.setForcedOffline(flag)`
-  is the explicit switch an app (and the gate) can use; it persists in
-  `sessionStorage` so a reload keeps it.
+- **lazy.** the engine fetches `/ui/webui-abi-link.js` only when the runtime
+  names `.sync`/`.storage`. a production page that names neither carries
+  neither the request nor the bytes.
+- **join once.** `IslandEntry.run` calls `webui_link.link_join` once per
+  artifact for the island's `syncRoom`, with the peer id derived from the room
+  name. a join that arrives before the shim's script has executed is parked on
+  the window by the engine and drained when the shim installs — the wasm module
+  and the script are two async fetches and either may land first.
+- **framed payloads.** the shim frames every channel-9 payload as
+  `u32 length + bytes`, which is the layout `HostEvent.linkFrame` decodes; the
+  engine writes an allocated copy into the module's linear memory and calls
+  `webui_event(9, ptr, len)`.
+- **leader election.** `navigator.locks.request('webui-link:<room>')` is held
+  for the tab's lifetime. the holder opens the room's WebSocket; the others
+  mirror over `BroadcastChannel`. closing the tab releases the lock and the
+  next waiter takes over — that is the phase-3 takeover proof.
+- **bind on connect.** the shim's socket sends a control hello (lane 3,
+  `msgKind` 4, the peer id) as soon as it opens; the room binds that connection
+  as the leader and answers with the canonical log.
+- **coalesced writes.** `logAppend` only queues; one `setTimeout` per 500 ms
+  window writes the whole batch in a single IndexedDB transaction.
+- **the log is the outbox.** on every (re)connect the shim walks the log cursor
+  and re-sends each record on the durable lane, so a tab that edited with no
+  socket drains into the room once one exists. the room de-duplicates by stamp,
+  so a redundant replay costs nothing.
+- **OPFS.** the shim posts blob requests to `webui-worker.js`, which holds one
+  sync access handle at a time behind `navigator.locks` and evicts
+  least-recently-used blobs until the 128 MiB budget holds.
+- **no forced-offline switch.** the gate emulates the network with CDP and the
+  shim reacts to its own socket lifecycle; there is no app-visible flag to set.
 
 ## service worker v2
 
 `/ui/webui-shell.js` is a template with a `"__WEBUI_PRECACHE__"` marker. the
 server replaces it with `[{"u":…,"h":…}]` computed from the bytes it actually
-serves — engine, engine-ext, gfx, sync, sync-opfs, the sheet, and every
-`.wasm` asset in `WebUIServerConfig.assets`. install fetches each entry,
+serves — engine, engine-ext, gfx, surface, link, editor, worker, the sheet, and
+every `.wasm` asset in `WebUIServerConfig.assets`. install fetches each entry,
 hashes it, and refuses to cache a mismatch. the page response is cached under
 `/`; a navigation matches with `ignoreSearch: true`, which is what makes
 `/?peer=3` resolve while offline. every served response carries
 `X-WebUI-Served-By: webui-sw-v2`. the shell body is `no-cache` (a cached worker
 never updates), and `Service-Worker-Allowed: /` is already on every response.
-
-the shim owns the outbox drain; the worker only nudges it (`webui-drain` on
-activate and on message). a drain on `online` is the shim's, because the
-service worker has no network-state signal of its own.
 
 ## running the proof
 
@@ -117,10 +115,12 @@ swift package --disable-sandbox plugin wasm-island --all
 node designer/phase3-multiplayer-offline-gate.mjs
 ```
 
-the gate prints three tabs, the cursor distribution, the 50 offline edits and
-5 undos, the zero-request reload, the converged sha-256, the heap and wasm
-budgets, the ACL refusals and the leader takeover. it never reuses a port with
-another gate: :9128 is the sync probe's.
+the gate prints the leader election, the room's bound peer, a drag on the
+leader converging three tabs on the room's digest, a drag in a *follower*
+reaching the room through the leader's socket, the leader takeover, the
+offline edits, the zero-request reload, the log drain on reconnect, the fresh
+tab's catch-up, the heap and wasm budgets, the ACL refusals and the CSP. it
+never reuses a port with another gate: :9128 is the sync probe's.
 
 ## limits worth naming
 
@@ -128,9 +128,15 @@ another gate: :9128 is the sync probe's.
   offline reload the page's ordinary event socket is stale by construction; the
   room lane is binary and token-free, so collaboration works while a
   token-bound event would be refused. a host that reloads online re-renders.
-- the collaboration layer is the editing surface; the ten-thousand-shape
-  artboard is the wasm renderer behind it. the island ABI has no sync door, so
-  the artboard is not op-replicated.
+- the graphics shim still forwards **no keys** to an island: the shortcut table
+  (`p`/`v`, delete, escape, meta-z/y) lives in `CanvaInteraction.key` and is
+  proven through `HostTestRig`, and the browser door for it is
+  `webui_input.keymap_register` — which the surface shim owns and which this
+  shim does not implement yet. the shim's own size ceiling has no room for it.
+- `webui-abi-gfx.js` carries two input vocabularies: the unified host events,
+  for a canvas that sets `data-gfx-events="host"`, and the legacy 28-byte
+  `CanvaInputFrame` every other product still decodes. the sheets product moves
+  to the unified door in N3b; the legacy encoder retires with it.
 - CDP network emulation is reset by a cross-document navigation in some
   chromium builds; the gate therefore asserts the *server's* request counter
   and the navigation's `transferSize`, not `navigator.onLine`, for the

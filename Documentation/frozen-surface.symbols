@@ -10,7 +10,7 @@
 # forced it. `Tests/WebUITests/FrozenSurfaceTests.swift` fails when this
 # file and a fresh extraction diverge, naming every added and removed symbol.
 #
-# re-measured 2026-12-08: 7956 symbols across 12 modules.
+# re-measured 2026-12-08: 7994 symbols across 12 modules.
 
 ## WebUIWire
 
@@ -1369,6 +1369,8 @@ InteractiveIsland.reduce(_:action:)
 InteractiveIsland.render(_:host:)
 InteractiveIsland.resizes
 InteractiveIsland.schemaVersion
+InteractiveIsland.syncPeer
+InteractiveIsland.syncRoom
 Island
 Island.Input
 Island.body(_:width:)
@@ -2612,6 +2614,10 @@ CanvaInputOp.resize
 CanvaInputOp.trap
 CanvaInputOp.up
 CanvaInputOp.wheel
+CanvaPoseHash
+CanvaPoseHash.append(shapeID:x:y:rotation:scale:stamp:into:)
+CanvaPoseHash.appendUInt32(_:into:)
+CanvaPoseHash.hex(_:)
 CanvaRenderer
 CanvaRenderer.accent
 CanvaRenderer.background
@@ -2624,8 +2630,16 @@ CanvaRenderer.marqueeFill
 CanvaRenderer.render(scene:camera:chrome:into:)
 CanvaRenderer.renderExport(scene:size:into:)
 CanvaScene
+CanvaScene.PoseFields
+CanvaScene.PoseFields.init(x:y:rotation:scale:stamp:)
+CanvaScene.PoseFields.rotation
+CanvaScene.PoseFields.scale
+CanvaScene.PoseFields.stamp
+CanvaScene.PoseFields.x
+CanvaScene.PoseFields.y
 CanvaScene.addStroke(_:)
 CanvaScene.addToSelection(_:)
+CanvaScene.applyPose(shapeID:x:y:rotation:scale:stamp:)
 CanvaScene.clearSelection()
 CanvaScene.count
 CanvaScene.deleteSelection()
@@ -2635,10 +2649,13 @@ CanvaScene.ids(in:)
 CanvaScene.index
 CanvaScene.init(count:seed:)
 CanvaScene.init(shapes:)
+CanvaScene.markPose(shapeID:scale:stamp:)
 CanvaScene.marquee(_:mode:)
 CanvaScene.moveSelection(by:)
 CanvaScene.moveShape(_:by:)
 CanvaScene.palette
+CanvaScene.poseDigest()
+CanvaScene.poseFields(of:)
 CanvaScene.position(of:)
 CanvaScene.rebuildIndex()
 CanvaScene.resizeSelection(handle:to:)
@@ -2649,17 +2666,21 @@ CanvaScene.selectionBounds
 CanvaScene.shape(id:)
 CanvaScene.shapes
 CanvaScene.snapMove(delta:threshold:)
+CanvaScene.stampedShapeIDs()
 CanvaScene.strokes
 CanvaScene.worldBounds
 CanvaShape
+CanvaShape.baseSize
 CanvaShape.bounds
 CanvaShape.center
 CanvaShape.color
 CanvaShape.contains(_:)
 CanvaShape.id
 CanvaShape.imageID
-CanvaShape.init(id:center:size:rotation:color:imageID:)
+CanvaShape.init(id:center:size:rotation:color:imageID:baseSize:poseScale:poseStamp:)
 CanvaShape.localRect
+CanvaShape.poseScale
+CanvaShape.poseStamp
 CanvaShape.rotation
 CanvaShape.size
 CanvaSnapGuide
@@ -4723,12 +4744,6 @@ WebUIAssets.shellGzip
 WebUIAssets.surface
 WebUIAssets.surfaceBrotli
 WebUIAssets.surfaceGzip
-WebUIAssets.sync
-WebUIAssets.syncBrotli
-WebUIAssets.syncGzip
-WebUIAssets.syncOPFS
-WebUIAssets.syncOPFSBrotli
-WebUIAssets.syncOPFSGzip
 WebUIAssets.worker
 WebUIAssets.workerBrotli
 WebUIAssets.workerGzip
@@ -5251,6 +5266,19 @@ Presence.init(rawValue:)
 Presence.live
 Presence.offline
 Presence.online
+SignatureAction
+SignatureAction.clear
+SignatureAction.family
+SignatureAction.init(parts:)
+SignatureAction.parts
+SignatureAction.undo
+SignatureAction.verb
+SignatureState
+SignatureState.active
+SignatureState.init(label:)
+SignatureState.label
+SignatureState.strokeCount
+SignatureState.strokes
 SizeBearing
 SizeBearing.controlSize
 SkeletonShape
@@ -6345,9 +6373,19 @@ WebUISidebarItem.id
 WebUISidebarItem.init(id:label:icon:badge:href:)
 WebUISidebarItem.label
 WebUISignature
+WebUISignature.Action
+WebUISignature.State
+WebUISignature.body(_:width:)
+WebUISignature.capabilities
+WebUISignature.handle(_:state:host:)
 WebUISignature.init(_:)
+WebUISignature.initialState(from:)
 WebUISignature.label
+WebUISignature.name
+WebUISignature.reduce(_:action:)
+WebUISignature.render(_:host:)
 WebUISignature.render(into:)
+WebUISignature.resizes
 WebUISkeleton
 WebUISkeleton.count
 WebUISkeleton.height

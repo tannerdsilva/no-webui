@@ -1,32 +1,37 @@
 #!/usr/bin/env node
-// designer/phase3-multiplayer-offline-gate.mjs — the phase-3 proof (D12).
+// designer/phase3-multiplayer-offline-gate.mjs — the phase-3 proof (D12, N3a).
 //
-// the claim: three tabs edit one canvalite document through one leader socket,
-// remote cursors land under 100 ms, and a tab that goes offline, makes 50
-// edits plus 5 gesture undos, reloads from the service worker with zero server
-// requests, and reconnects converges byte-identically with the other two.
+// The claim: the canvalite island itself is the collaborative replica. It joins
+// the `canva` room over `webui-abi-link.js`, stamps every pose write with a
+// hybrid logical clock in Swift, sends the 38-byte record on the durable lane,
+// and applies a remote record by the stamp resident on the shape. Nothing about
+// the document lives in javascript any more: `webui-abi-sync.js` and its OPFS
+// writer are gone, and the only browser-side pieces are the opaque transport
+// (leader election, WUI2 `/ws`, BroadcastChannel) and the graphics shim that
+// replays the display list the island flushes.
 //
-// what is measured, not asserted:
+// What is measured, not asserted:
 //
-//   1. three tabs, one leader        exactly one `role: leader`, one bound
-//                                    peer, one room socket (server counter),
-//                                    and two mirrors fed by BroadcastChannel
-//   2. cursor latency                p50/p95 from the receiving tab's own clock
-//   3. coalescing                    N edits inside the window cost one IDB
-//                                    flush; the window is printed
-//   4. offline edit log              50 edits in 10 gestures + 5 undos, and
-//                                    the shim reports the counts by delta
-//   5. offline reload                service-worker marker header, the same
-//                                    digest before and after, and ZERO server
-//                                    requests (`/sync/stats` requests delta 1)
-//   6. convergence                   one sha-256 across three tabs and the
-//                                    server's `CanvaSyncDocument`
-//   7. leader takeover               close the leader, another tab binds, and
-//                                    an edit on it reaches the survivor
-//   8. budgets                       tab heap ≤ 192 MiB, wasm ≤ 64 MiB
-//   9. security                      ACL self-check true, an unbound socket's
-//                                    durable frame refused, WUI2 bytes on the
-//                                    wire, CSP unchanged
+//   1. one transport             three tabs load ONE lazy `/ui/webui-abi-link.js`
+//                                and elect exactly one leader; the room sees one
+//                                bound peer and one leader socket
+//   2. an edit in Swift          a pointer drag on the canvas moves a shape in the
+//                                island, the island's pose digest changes, and the
+//                                server commits the record it sent
+//   3. mirror -> room -> mirror  an edit made in a follower tab reaches the room
+//                                through the leader's socket and every replica
+//                                converges on the server's digest
+//   4. leader takeover           close the leader: another tab takes the lock, binds,
+//                                and an edit on it reaches the survivor
+//   5. offline log replay        with no room socket, edits still append to the
+//                                IndexedDB byte log; a service-worker reload replays
+//                                them with ZERO server requests and the digest is
+//                                unchanged
+//   6. outbox drain              back online, the durable log re-sends the offline
+//                                records to the room, and a fresh tab's catch-up
+//                                reaches the same digest
+//   7. budgets + security        tab heap ≤ 192 MiB, wasm ≤ 64 MiB, ACL self-check,
+//                                an unbound socket's durable frame refused, CSP
 //
 // usage: node designer/phase3-multiplayer-offline-gate.mjs
 //
@@ -45,10 +50,6 @@ const PORT = 9128;
 const BASE = `http://127.0.0.1:${PORT}`;
 const HEAP_CEILING_BYTES = 192 * 1024 * 1024;
 const WASM_CEILING_BYTES = 64 * 1024 * 1024;
-const LATENCY_CEILING_MS = 100;
-const OFFLINE_EDITS = 50;
-const OFFLINE_GESTURES = 10;
-const OFFLINE_UNDOS = 5;
 
 let pass = 0;
 let fail = 0;
@@ -124,12 +125,23 @@ async function waitUntil(label, predicate, timeoutMs = 20000) {
   return null;
 }
 
-async function shimStats(page) {
-  return page.evaluate(() => (window.WebUIABISync ? window.WebUIABISync.stats() : null));
+// ── the island's own state, read through its accessibility mirror ──────────
+//
+// the island flushes `{"role":"document","label":"poses <digest>"}` on every
+// render, so the digest of the shapes this replica has stamped is one attribute
+// away — written by Swift, not by the probe.
+async function digest(page) {
+  return page.evaluate(() => {
+    const mirror = document.querySelector('[data-webui-island="canva-workspace"] [data-webui-a11y]');
+    if (!mirror) return "";
+    const node = mirror.querySelector('[data-a11y-key="poses"]');
+    const text = node ? node.textContent : "";
+    return /^[0-9a-f]{16}$/.test(text) ? text : "";
+  });
 }
 
-async function shimDigest(page) {
-  return page.evaluate(() => (window.WebUIABISync ? window.WebUIABISync.digest() : ""));
+async function linkStats(page) {
+  return page.evaluate(() => (window.WebUIABILink ? window.WebUIABILink.stats() : null));
 }
 
 async function openTab(context, peer) {
@@ -139,22 +151,48 @@ async function openTab(context, peer) {
   return page;
 }
 
-async function waitForShim(page) {
-  const ready = await waitUntil("shim", () => page.evaluate(() => {
-    return !!window.WebUIABISync
-      && !!document.querySelector("[data-sync-mounted]")
-      && window.WebUIABISync.role() !== "none";
-  }), 20000);
-  if (ready) await page.waitForTimeout(400);
-  return !!ready;
+async function waitForIsland(page) {
+  return waitUntil("island", () => page.evaluate(() => {
+    const region = document.querySelector('[data-webui-island="canva-workspace"]');
+    const mounted = region && region.getAttribute("data-webui-island-state") === "mounted";
+    return !!mounted && !!window.WebUIABILink && window.WebUIABILink.role() !== "none";
+  }), 30000);
 }
 
-async function waitForController(page) {
-  return waitUntil("service worker controller", () => page.evaluate(async () => {
-    if (!navigator.serviceWorker) return false;
-    await navigator.serviceWorker.ready;
-    return !!navigator.serviceWorker.controller;
-  }), 20000);
+async function waitForDigest(page) {
+  // the empty document hashes to the fnv-1a offset basis, so the first mirror
+  // legitimately carries `cbf29ce484222325`; any 16-hex label is a flush.
+  return waitUntil("digest", async () => {
+    const value = await digest(page);
+    return value && /^[0-9a-f]{16}$/.test(value) ? value : null;
+  }, 20000);
+}
+
+// drag a shape: press inside the canvas, move, release. the probe tries a grid
+// of points because the seeded document's first shapes sit near the top-left
+// corner but the exact hit is the document's, not the gate's, to know.
+async function dragShape(page, step) {
+  const box = await page.locator('[data-webui-island="canva-workspace"] canvas').boundingBox();
+  if (!box) return false;
+  const before = await digest(page);
+  const points = [
+    [56, 44], [120, 44], [184, 44], [56, 110], [120, 110], [248, 44], [312, 44], [56, 176],
+  ];
+  for (const [dx, dy] of points) {
+    const x = box.x + dx;
+    const y = box.y + dy;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    for (let i = 1; i <= 6; i++) {
+      await page.mouse.move(x + i * step, y + i * Math.round(step / 2), { steps: 1 });
+      await page.waitForTimeout(12);
+    }
+    await page.mouse.up();
+    await page.waitForTimeout(250);
+    const after = await digest(page);
+    if (after && after !== before) return true;
+  }
+  return false;
 }
 
 let server = null;
@@ -217,49 +255,55 @@ async function main() {
     return;
   }
 
-  const shimBytes = (await (await fetch(BASE + "/ui/webui-abi-sync.js")).text()).length;
-  const opfsBytes = (await (await fetch(BASE + "/ui/webui-abi-sync-opfs.js")).text()).length;
+  const linkBytes = (await (await fetch(BASE + "/ui/webui-abi-link.js")).text()).length;
   const shellBody = await (await fetch(BASE + "/ui/webui-shell.js")).text();
-  const shellBytes = shellBody.length;
   const manifestMatch = shellBody.match(/var PRECACHE = (\[.*?\]);/s);
   let manifest = [];
   try { manifest = manifestMatch ? JSON.parse(manifestMatch[1]) : []; } catch { manifest = []; }
-  console.log(`  shim: ${shimBytes} bytes · opfs worker: ${opfsBytes} bytes · shell: ${shellBytes} bytes`);
-  if (manifest.length >= 6 && manifest.some((entry) => entry.u === "/ui/webui-abi-sync.js")) {
-    ok(`service worker v2 manifest: ${manifest.length} content-hashed entries`);
+  console.log(`  link: ${linkBytes} bytes · shell: ${shellBody.length} bytes`);
+  if (manifest.length >= 6 && manifest.some((entry) => entry.u === "/ui/webui-abi-link.js")) {
+    ok(`service worker v2 manifest: ${manifest.length} content-hashed entries, link present`);
   } else {
-    bad(`service worker manifest has ${manifest.length} entries`);
+    bad(`service worker manifest has ${manifest.length} entries and no link entry`);
   }
+  const retired = await (async () => {
+    const response = await fetch(BASE + "/ui/webui-abi-sync.js");
+    return response.status;
+  })();
+  if (retired === 404) ok("the retired webui-abi-sync.js is no longer served (404)");
+  else bad(`/ui/webui-abi-sync.js answered ${retired}`);
 
   const browser = await chromium.launch();
   try {
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     const page1 = await openTab(context, 1);
-    if (!(await waitForShim(page1))) { bad("tab 1 never mounted the sync shim"); throw new Error("tab 1 mount"); }
-    const leaderReady = await waitUntil("tab 1 leader", async () => (await shimStats(page1))?.role === "leader", 15000);
+    if (!(await waitForIsland(page1))) { bad("tab 1 never mounted the island"); throw new Error("tab 1 mount"); }
+    if (!(await waitForDigest(page1))) { bad("tab 1 never flushed an accessibility mirror"); throw new Error("tab 1 a11y"); }
+    const leaderReady = await waitUntil("tab 1 leader", async () => (await linkStats(page1))?.role === "leader", 15000);
     if (!leaderReady) { bad("tab 1 never became the leader"); throw new Error("tab 1 leader"); }
     ok("tab 1 is the leader (first tab acquires the lock)");
 
     const page2 = await openTab(context, 2);
     const page3 = await openTab(context, 3);
     for (const [label, page] of [["2", page2], ["3", page3]]) {
-      if (!(await waitForShim(page))) { bad(`tab ${label} never mounted the sync shim`); throw new Error(`tab ${label} mount`); }
+      if (!(await waitForIsland(page))) { bad(`tab ${label} never mounted the island`); throw new Error(`tab ${label} mount`); }
+      if (!(await waitForDigest(page))) { bad(`tab ${label} never flushed an accessibility mirror`); throw new Error(`tab ${label} a11y`); }
     }
-    ok("three tabs mounted the sync shim");
+    ok("three tabs mounted the island over the link transport");
 
     const roles = [
-      await page1.evaluate(() => window.WebUIABISync.role()),
-      await page2.evaluate(() => window.WebUIABISync.role()),
-      await page3.evaluate(() => window.WebUIABISync.role()),
+      await page1.evaluate(() => window.WebUIABILink.role()),
+      await page2.evaluate(() => window.WebUIABILink.role()),
+      await page3.evaluate(() => window.WebUIABILink.role()),
     ];
     const leaders = roles.filter((role) => role === "leader").length;
     console.log(`  roles: tab1 ${roles[0]} · tab2 ${roles[1]} · tab3 ${roles[2]}`);
     if (leaders === 1) ok("exactly one leader among three tabs");
     else bad(`${leaders} leaders among three tabs`);
 
-    const scripts = await page2.evaluate(() => document.querySelectorAll('script[src="/ui/webui-abi-sync.js"]').length);
-    if (scripts === 1) ok("sync shim is a single lazy script include (engine-loaded)");
-    else bad(`sync shim included ${scripts} times`);
+    const scripts = await page2.evaluate(() => document.querySelectorAll('script[src="/ui/webui-abi-link.js"]').length);
+    if (scripts === 1) ok("the link shim is a single lazy script include (engine-loaded)");
+    else bad(`the link shim was included ${scripts} times`);
 
     const early = await serverStats();
     if (early.boundPeers === 1 && early.leaderBound === true) {
@@ -269,296 +313,55 @@ async function main() {
     }
 
     for (const [label, page] of [["1", page1], ["2", page2], ["3", page3]]) {
-      if (!(await waitForController(page))) { bad(`tab ${label} has no service worker controller`); throw new Error(`sw tab ${label}`); }
+      if (!(await waitUntil(`sw controller ${label}`, () => page.evaluate(async () => {
+        if (!navigator.serviceWorker) return false;
+        await navigator.serviceWorker.ready;
+        return !!navigator.serviceWorker.controller;
+      }), 20000))) { bad(`tab ${label} has no service worker controller`); throw new Error(`sw tab ${label}`); }
     }
     ok("service worker v2 controls all three tabs");
 
-    // ── concurrent editing ─────────────────────────────────────────────
-    await page1.evaluate(() => {
-      window.WebUIABISync.beginGesture();
-      for (let index = 0; index < 4; index++) window.WebUIABISync.edit(index, 120 + index * 10, 96, 0, 1);
-      window.WebUIABISync.endGesture();
-    });
-    await page2.evaluate(() => {
-      window.WebUIABISync.beginGesture();
-      for (let index = 4; index < 8; index++) window.WebUIABISync.edit(index, 220 + index * 10, 160, 0.04, 1);
-      window.WebUIABISync.endGesture();
-    });
-    await page3.evaluate(() => {
-      window.WebUIABISync.beginGesture();
-      for (let index = 8; index < 12; index++) window.WebUIABISync.edit(index, 320 + index * 10, 224, 0, 1.1);
-      window.WebUIABISync.endGesture();
-    });
-    const converged = await waitUntil("first convergence", async () => {
-      const [d1, d2, d3, serverNow] = await Promise.all([shimDigest(page1), shimDigest(page2), shimDigest(page3), serverStats()]);
-      return d1 && d1 === d2 && d2 === d3 && d3 === serverNow.digest ? d1 : null;
-    }, 20000);
-    if (converged) ok(`three tabs edited concurrently and converged: ${converged.slice(0, 16)}…`);
-    else bad("concurrent edits did not converge");
-    const afterEdits = await serverStats();
-    if (afterEdits.documentEntries === 12) ok("document holds 12 cards");
-    else bad(`document holds ${afterEdits.documentEntries} cards`);
-
-    // ── cursor latency ──────────────────────────────────────────────────
-    // the receiver is the leader tab and it is foregrounded: the presence
-    // frame reaches it on its own socket, so the measured delta is the lane's
-    // transit (sender stamp → server 30 Hz tick → socket → apply), not a
-    // background tab's deferred task queue.
+    // ── an edit in the leader reaches the room and the mirrors ─────────────
+    const beforeEdit = await serverStats();
     await page1.bringToFront();
-    for (let step = 0; step < 200; step++) {
-      await page2.evaluate((index) => window.WebUIABISync.setCursor(180 + (index % 40) * 5, 150 + (index % 30) * 2, [0]), step);
-      await page2.waitForTimeout(25);
-    }
-    await page1.waitForTimeout(800);
-    const latency = await shimStats(page1);
-    console.log(`  cursor latency: p50 ${latency.latencyP50} ms · p95 ${latency.latencyP95} ms · max ${latency.latencyMax} ms · ${latency.latencySamples} samples (200 sends)`);
-    if (latency.latencySamples >= 20) ok(`${latency.latencySamples} remote cursor samples received`);
-    else bad(`only ${latency.latencySamples} remote cursor samples`);
-    if (latency.latencyP95 > 0 && latency.latencyP95 < LATENCY_CEILING_MS) {
-      ok(`remote cursor p95 ${latency.latencyP95} ms < ${LATENCY_CEILING_MS} ms`);
-    } else {
-      bad(`remote cursor p95 ${latency.latencyP95} ms (ceiling ${LATENCY_CEILING_MS} ms)`);
-    }
-    const cursors = await page1.evaluate(() => document.querySelectorAll(".canva-collab__cursor").length);
-    if (cursors >= 1) ok(`remote cursor rendered in the leader tab (${cursors} peer marker)`);
-    else bad("no remote cursor element rendered");
+    if (!(await dragShape(page1, 9))) { bad("a drag on the leader never moved a shape"); throw new Error("leader drag"); }
+    const leaderDigest = await digest(page1);
+    console.log(`  leader pose digest after the drag: ${leaderDigest}`);
+    const committed = await waitUntil("leader commit", async () => {
+      const now = await serverStats();
+      return now.commits > beforeEdit.commits ? now : null;
+    }, 15000);
+    if (committed) ok(`the leader's drag reached the room: ${committed.commits - beforeEdit.commits} commit(s)`);
+    else bad("the leader's drag never reached the room");
+    const roomDigest = (await serverStats()).digest;
+    if (roomDigest === leaderDigest) ok(`the room's document digest equals the island's: ${roomDigest.slice(0, 12)}…`);
+    else bad(`room digest ${roomDigest} ≠ island digest ${leaderDigest}`);
+    const mirrored = await waitUntil("leader mirror", async () => {
+      const [d2, d3] = await Promise.all([digest(page2), digest(page3)]);
+      return d2 === leaderDigest && d3 === leaderDigest ? true : null;
+    }, 20000);
+    if (mirrored) ok("both mirrors applied the leader's record (one digest across three tabs)");
+    else bad("the mirrors did not converge on the leader's digest");
 
-    // ── coalescing window ───────────────────────────────────────────────
-    const flushBefore = (await shimStats(page2)).flushes;
-    for (let step = 0; step < 20; step++) {
-      await page2.evaluate((index) => window.WebUIABISync.edit(1, 130 + index, 100 + index, 0, 1), step);
-    }
-    const flushDuring = (await shimStats(page2)).flushes;
-    await page2.waitForTimeout(1000);
-    const flushAfter = (await shimStats(page2)).flushes;
-    console.log(`  idb flushes: before ${flushBefore} · immediately after 20 edits ${flushDuring} · after the window ${flushAfter}`);
-    if (flushDuring - flushBefore <= 1) ok("20 edits inside the window coalesced into at most one flush");
-    else bad(`${flushDuring - flushBefore} flushes for 20 edits inside the window`);
-    if (flushAfter > flushDuring) ok("the coalescing timer fired once the window elapsed");
-    else bad("no flush after the coalescing window");
-
-    // ── offline phase on tab 3 ──────────────────────────────────────────
-    const cdp3 = await context.newCDPSession(page3);
-    await cdp3.send("Network.enable");
-    await cdp3.send("Network.emulateNetworkConditions", {
-      offline: true, latency: 0, downloadThroughput: -1, uploadThroughput: -1,
-    });
-    await page3.evaluate(() => window.WebUIABISync.setForcedOffline(true));
-    const wentOffline = await waitUntil("tab 3 offline", () => page3.evaluate(() => {
-      return navigator.onLine === false && window.WebUIABISync.stats().online === false;
-    }), 10000);
-    if (wentOffline) ok("tab 3 is offline (network emulation + shim offline mode)"); else bad("tab 3 did not go offline");
-
-    const beforeOffline = await shimStats(page3);
-    for (let gesture = 0; gesture < OFFLINE_GESTURES; gesture++) {
-      await page3.evaluate(({ g, per }) => {
-        window.WebUIABISync.beginGesture();
-        for (let index = 0; index < per; index++) {
-          window.WebUIABISync.edit((g + index) % 12, 80 + index * 11 + g, 70 + g * 7, 0.01 * g, 1);
-        }
-        window.WebUIABISync.endGesture();
-      }, { g: gesture, per: OFFLINE_EDITS / OFFLINE_GESTURES });
-    }
-    const afterEditsOffline = await shimStats(page3);
-    const gestureSteps = afterEditsOffline.undoCount - beforeOffline.undoCount;
-    const editOps = afterEditsOffline.localOps - beforeOffline.localOps;
-    console.log(`  offline: ${editOps} edits in ${gestureSteps} gesture steps (${OFFLINE_EDITS} expected, ${OFFLINE_GESTURES} gestures)`);
-    if (editOps === OFFLINE_EDITS) ok(`${OFFLINE_EDITS} offline edits recorded`);
-    else bad(`${editOps} offline edits (expected ${OFFLINE_EDITS})`);
-    if (gestureSteps === OFFLINE_GESTURES) ok(`gestures grouped: ${gestureSteps} undo steps for ${OFFLINE_EDITS} edits`);
-    else bad(`gestures grouped into ${gestureSteps} undo steps (expected ${OFFLINE_GESTURES})`);
-
-    for (let undo = 0; undo < OFFLINE_UNDOS; undo++) {
-      await page3.evaluate(() => window.WebUIABISync.undo());
-    }
-    const afterUndo = await shimStats(page3);
-    const undoOps = afterUndo.localOps - afterEditsOffline.localOps;
-    const remainingSteps = afterUndo.undoCount - beforeOffline.undoCount;
-    console.log(`  offline undo: ${undoOps} inverse ops for ${OFFLINE_UNDOS} undos; undo steps now ${remainingSteps}`);
-    if (afterUndo.undos - beforeOffline.undos === OFFLINE_UNDOS) ok(`${OFFLINE_UNDOS} undos applied`);
-    else bad(`${afterUndo.undos - beforeOffline.undos} undos applied`);
-    if (remainingSteps === OFFLINE_GESTURES - OFFLINE_UNDOS) ok(`undo stack drained to ${remainingSteps} steps`);
-    else bad(`undo stack holds ${remainingSteps} steps`);
-
-    await page3.evaluate(() => window.WebUIABISync.flush());
-    await page3.waitForTimeout(250);
-    const persisted = await shimStats(page3);
-    const persistedDelta = persisted.persisted - beforeOffline.persisted;
-    if (persistedDelta >= OFFLINE_EDITS + undoOps) ok(`IndexedDB persisted ${persistedDelta} records`);
-    else bad(`IndexedDB persisted ${persistedDelta} of ${OFFLINE_EDITS + undoOps}`);
-
-    const digestBeforeReload = await shimDigest(page3);
-    const statsBeforeReload = await serverStats();
-
-    // ── offline reload ─────────────────────────────────────────────────
-    await page3.reload({ waitUntil: "domcontentloaded" });
-    const reloaded = await waitUntil("offline reload", () => page3.evaluate(() => {
-      return !!window.WebUIABISync && window.WebUIABISync.stats().replayed > 0;
-    }), 20000);
-    if (reloaded) ok("tab 3 reloaded while offline and replayed its op log");
-    else bad("tab 3 did not replay from IndexedDB after reload");
-
-    const stillOffline = await page3.evaluate(() => window.WebUIABISync.stats().online === false);
-    if (stillOffline) ok("the reload happened while still offline");
-    else bad("the reload came back online");
-    const transferSize = await page3.evaluate(() => {
-      const entry = performance.getEntriesByType("navigation")[0];
-      return entry ? entry.transferSize : -1;
-    });
-    if (transferSize === 0) ok("the navigation transferred 0 bytes from the network");
-    else bad(`the navigation transferred ${transferSize} bytes`);
-
-    const controlledAgain = await waitForController(page3);
-    const controlled = controlledAgain && await page3.evaluate(() => !!navigator.serviceWorker.controller);
-    if (controlled) ok("the reloaded page is controlled by the service worker");
-    else bad("the reloaded page has no service worker controller");
-
-    const marker = await page3.evaluate(async () => {
-      const response = await fetch("/ui/webui-abi-sync.js");
-      return response.headers.get("X-WebUI-Served-By");
-    });
-    if (marker === "webui-sw-v2") ok("cached response carries the service-worker marker header");
-    else bad(`cached response marker is ${marker}`);
-
-    const digestAfterReload = await shimDigest(page3);
-    if (digestAfterReload === digestBeforeReload) {
-      ok(`offline reload digest identical: ${digestAfterReload.slice(0, 16)}…`);
-    } else {
-      bad(`digest changed across the offline reload (${digestBeforeReload.slice(0, 12)} → ${digestAfterReload.slice(0, 12)})`);
-    }
-    const statsAfterReload = await serverStats();
-    const requestDelta = statsAfterReload.requests - statsBeforeReload.requests;
-    console.log(`  server requests: ${statsBeforeReload.requests} before · ${statsAfterReload.requests} after (the stats call itself is the +1)`);
-    if (requestDelta === 1) ok("offline reload cost zero server requests");
-    else bad(`offline reload cost ${requestDelta - 1} server requests`);
-
-    // ── reconnect and converge ─────────────────────────────────────────
-    const commitsBeforeReconnect = statsAfterReload.commits;
-    await cdp3.send("Network.emulateNetworkConditions", {
-      offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1,
-    });
-    await page3.evaluate(() => window.WebUIABISync.setForcedOffline(false));
-    const backOnline = await waitUntil("tab 3 online", () => page3.evaluate(() => window.WebUIABISync.stats().online === true), 10000);
-    if (backOnline) ok("tab 3 is back online"); else bad("tab 3 stayed offline");
-
-    const finalDigest = await waitUntil("reconnect convergence", async () => {
-      const [d1, d2, d3, serverNow] = await Promise.all([shimDigest(page1), shimDigest(page2), shimDigest(page3), serverStats()]);
-      return d1 && d1 === d2 && d2 === d3 && d3 === serverNow.digest ? d1 : null;
-    }, 30000);
-    if (finalDigest) ok(`all three tabs and the server converged byte-identically: ${finalDigest}`);
-    else bad("tabs did not converge after reconnect");
-
-    const drained = await serverStats();
-    const newCommits = drained.commits - commitsBeforeReconnect;
-    console.log(`  reconnect: ${newCommits} durable commits landed (${OFFLINE_EDITS} edits + ${undoOps} inverse ops expected)`);
-    if (newCommits >= OFFLINE_EDITS + undoOps) ok(`outbox drained ${newCommits} ops on reconnect`);
-    else bad(`outbox drained only ${newCommits} ops`);
-
-    // ── budgets ────────────────────────────────────────────────────────
-    const heaps = [];
-    for (const [label, page] of [["1", page1], ["2", page2], ["3", page3]]) {
-      const bytes = await measureHeap(page);
-      heaps.push({ label, bytes });
-    }
-    for (const row of heaps) {
-      if (row.bytes <= HEAP_CEILING_BYTES) ok(`tab ${row.label} heap ${mib(row.bytes)} MiB ≤ ${mib(HEAP_CEILING_BYTES)} MiB`);
-      else bad(`tab ${row.label} heap ${mib(row.bytes)} MiB > ${mib(HEAP_CEILING_BYTES)} MiB`);
-    }
+    // ── an edit in a follower goes mirror -> leader -> room -> mirrors ─────
+    const beforeFollower = await serverStats();
     await page2.bringToFront();
-    const attached = await waitUntil("island attach", () => page2.evaluate(() => {
-      if (!window.WebUIEngineGfx || typeof window.WebUIEngineGfx.stats !== "function") return false;
-      const stats = window.WebUIEngineGfx.stats("canva-workspace");
-      if (stats && stats.attached && stats.memoryBytes > 0) return true;
-      if (window.WebUIEngineGfx.attachAll) window.WebUIEngineGfx.attachAll();
-      return false;
-    }), 20000);
-    if (!attached) console.log("  (island did not attach for the wasm measurement)");
-    const wasm = await page2.evaluate(() => {
-      const region = document.querySelector('[data-webui-island="canva-workspace"]');
-      const mounted = region ? region.getAttribute("data-webui-island-state") : null;
-      if (!window.WebUIEngineGfx || typeof window.WebUIEngineGfx.stats !== "function") {
-        return { memoryBytes: 0, frames: 0, mounted, gfx: false };
-      }
-      const stats = window.WebUIEngineGfx.stats("canva-workspace");
-      return {
-        memoryBytes: stats ? stats.memoryBytes : 0,
-        frames: stats ? stats.frames : 0,
-        mounted,
-        gfx: true,
-      };
-    });
-    if (wasm && wasm.memoryBytes > 0 && wasm.memoryBytes <= WASM_CEILING_BYTES) {
-      ok(`wasm memory ${mib(wasm.memoryBytes)} MiB ≤ ${mib(WASM_CEILING_BYTES)} MiB (${wasm.frames} frames)`);
-    } else {
-      bad(`wasm memory ${wasm ? mib(wasm.memoryBytes) : "absent"} MiB (island ${wasm ? wasm.mounted : "?"}, gfx ${wasm ? wasm.gfx : false})`);
-    }
+    if (!(await dragShape(page2, 7))) { bad("a drag on the follower never moved a shape"); throw new Error("follower drag"); }
+    const followerDigest = await digest(page2);
+    const followerCommitted = await waitUntil("follower commit", async () => {
+      const now = await serverStats();
+      return now.commits > beforeFollower.commits ? now : null;
+    }, 15000);
+    if (followerCommitted) ok(`a follower's drag reached the room through the leader: ${followerCommitted.commits - beforeFollower.commits} commit(s)`);
+    else bad("a follower's drag never reached the room");
+    const allConverged = await waitUntil("follower convergence", async () => {
+      const [d1, d2, d3, now] = await Promise.all([digest(page1), digest(page2), digest(page3), serverStats()]);
+      return d1 && d1 === d2 && d2 === d3 && d3 === now.digest ? d1 : null;
+    }, 20000);
+    if (allConverged) ok(`three tabs and the room converged byte-identically: ${allConverged}`);
+    else bad("the tabs did not converge after the follower's edit");
 
-    // ── OPFS ───────────────────────────────────────────────────────────
-    const opfs = await page2.evaluate(async () => {
-      const payload = new Uint8Array(1024 * 1024);
-      for (let index = 0; index < payload.length; index += 1024) { payload[index] = (index / 1024) & 255; }
-      const hex = async (view) => {
-        const hash = await crypto.subtle.digest("SHA-256", view);
-        return Array.from(new Uint8Array(hash)).map((byte) => byte.toString(16).padStart(2, "0")).join("");
-      };
-      const before = await hex(payload);
-      const put = await WebUIABISync.cacheAsset("gate-blob", payload.buffer);
-      const read = await WebUIABISync.readAsset("gate-blob");
-      const after = await hex(new Uint8Array(read.bytes));
-      const stats = await WebUIABISync.storageStats();
-      const trim = await WebUIABISync.trimStorage(256 * 1024);
-      const trimmed = await WebUIABISync.storageStats();
-      let windowWorkerOnly = false;
-      try {
-        const root = await navigator.storage.getDirectory();
-        const handle = await root.getFileHandle("window-probe", { create: true });
-        windowWorkerOnly = typeof handle.createSyncAccessHandle === "undefined";
-        await root.removeEntry("window-probe");
-      } catch (error) { windowWorkerOnly = false; }
-      return {
-        same: before === after,
-        digest: before.slice(0, 16),
-        put: put && put.size,
-        total: stats.total,
-        budget: stats.budget,
-        entries: stats.entries,
-        afterTotal: trimmed.total,
-        evicted: trim.evicted,
-        windowWorkerOnly,
-      };
-    });
-    console.log(`  opfs: ${opfs.put} B round-tripped · total ${opfs.total} B / ${opfs.budget} B · ${opfs.entries} entries · trim → ${opfs.afterTotal} B (${opfs.evicted} evicted)`);
-    if (opfs.windowWorkerOnly) ok("sync access handles are worker-only (absent on a window handle)");
-    else bad("a window file handle exposed createSyncAccessHandle");
-    if (opfs.same) ok(`OPFS round-trip is byte-identical (sha-256 ${opfs.digest}…)`);
-    else bad("OPFS round-trip changed the bytes");
-    if (opfs.total <= 128 * 1024 * 1024 && opfs.budget === 128 * 1024 * 1024) {
-      ok(`OPFS LRU ceiling ${mib(opfs.budget)} MiB, used ${mib(opfs.total)} MiB`);
-    } else {
-      bad(`OPFS ceiling ${opfs.budget} B, used ${opfs.total} B`);
-    }
-    if (opfs.evicted >= 1 && opfs.afterTotal <= 256 * 1024) ok(`OPFS LRU evicted ${opfs.evicted} entry to ${opfs.afterTotal} B`);
-    else bad(`OPFS trim evicted ${opfs.evicted} to ${opfs.afterTotal} B`);
-
-    // ── security ───────────────────────────────────────────────────────
-    const security = await serverStats();
-    if (security.aclSelfCheck === true) ok("room ACL refuses an unadmitted session (self-check)");
-    else bad("room ACL self-check did not refuse");
-    if (security.aclRefusals >= 1) ok(`ACL refusals counted: ${security.aclRefusals}`);
-    else bad("no ACL refusal counted");
-
-    const refusal = await unboundRefusal(page2);
-    if (refusal) ok("an unbound socket's durable frame is refused (binary WUI2 control reply)");
-    else bad("an unbound socket's durable frame was not refused");
-
-    const csp = await page1.evaluate(() => {
-      const meta = document.querySelector('meta[http-equiv="Content-Security-Policy"]');
-      return meta ? meta.getAttribute("content") : "";
-    });
-    if (csp.includes("default-src 'self'") && csp.includes("'wasm-unsafe-eval'") && !csp.includes("'unsafe-eval'")) ok("CSP unchanged (wasm-unsafe-eval only, no unsafe-eval, no worker relaxation)");
-    else bad(`CSP changed: ${csp}`);
-
-    // ── leader takeover ────────────────────────────────────────────────
+    // ── leader takeover ────────────────────────────────────────────────────
     const beforeTakeover = await serverStats();
     const closingLeader = roles.indexOf("leader") === 0 ? page1 : page2;
     const survivor = closingLeader === page1 ? page2 : page1;
@@ -566,28 +369,133 @@ async function main() {
     await closingLeader.close();
     const takeover = await waitUntil("leader takeover", async () => {
       const now = await serverStats();
-      const survivorRole = await shimStats(survivor);
-      const otherRole = await shimStats(other);
-      if (!survivorRole || !otherRole) return null;
-      const leaderCount = [survivorRole, otherRole].filter((row) => row.role === "leader").length;
+      const survivorStats = await linkStats(survivor);
+      const otherStats = await linkStats(other);
+      if (!survivorStats || !otherStats) return null;
+      const leaderCount = [survivorStats, otherStats].filter((row) => row.role === "leader").length;
       if (leaderCount !== 1 || now.boundPeers !== 1 || !now.leaderBound) return null;
       if (now.leaderConnection === beforeTakeover.leaderConnection) return null;
-      return { now, survivorRole, otherRole };
-    }, 20000);
+      return { now, survivorStats };
+    }, 25000);
     if (takeover) {
       ok(`leader takeover: connection ${beforeTakeover.leaderConnection} → ${takeover.now.leaderConnection}`);
-      const editDigest = await survivor.evaluate(() => {
-        window.WebUIABISync.edit(0, 333, 222, 0.2, 1);
-        return window.WebUIABISync.digest();
-      });
-      const mirrored = await waitUntil("takeover edit", async () => {
-        const d = await shimDigest(other);
-        return d === editDigest ? d : null;
-      }, 10000);
-      if (mirrored) ok("an edit on the new leader reached the surviving mirror");
-      else bad("the takeover edit did not reach the mirror");
+      const before = await digest(survivor);
+      await survivor.bringToFront();
+      if (!(await dragShape(survivor, 11))) { bad("the new leader could not move a shape"); }
+      const takeoverDigest = await digest(survivor);
+      const reached = await waitUntil("takeover edit", async () => {
+        const [mirror, now] = await Promise.all([digest(other), serverStats()]);
+        return mirror === takeoverDigest && now.digest === takeoverDigest ? takeoverDigest : null;
+      }, 20000);
+      if (reached) ok(`an edit on the new leader reached the survivor: ${reached.slice(0, 12)}…`);
+      else bad("the takeover edit did not reach the survivor");
+      if (before !== takeoverDigest) ok("the takeover edit changed the document");
+      else bad("the takeover edit changed nothing");
     } else {
       bad("no leader took over after the leader tab closed");
+    }
+
+    // ── offline: no room socket, the durable log still takes the writes ────
+    const offlineTab = await survivor; // the current leader
+    await page3.close();
+    const cdp = await context.newCDPSession(offlineTab);
+    await cdp.send("Network.enable");
+    const beforeOffline = await serverStats();
+    const digestBeforeOffline = await digest(offlineTab);
+    await cdp.send("Network.emulateNetworkConditions", {
+      offline: true, latency: 0, downloadThroughput: -1, uploadThroughput: -1,
+    });
+    await offlineTab.waitForTimeout(500);
+    await offlineTab.bringToFront();
+    if (!(await dragShape(offlineTab, 13))) bad("an offline drag never moved a shape");
+    else ok("an offline drag moved a shape with no room socket");
+    await offlineTab.waitForTimeout(1200); // the 500 ms log coalescing window
+    const digestOffline = await digest(offlineTab);
+    if (digestOffline !== digestBeforeOffline) ok(`offline edits changed the replica: ${digestOffline.slice(0, 12)}…`);
+    else bad("offline edits changed nothing");
+
+    // ── the offline reload: service worker only, zero requests ─────────────
+    const statsBeforeReload = await serverStats();
+    await offlineTab.reload({ waitUntil: "domcontentloaded" });
+    const replayed = await waitUntil("offline replay", () => offlineTab.evaluate(() => {
+      const mirror = document.querySelector('[data-webui-island="canva-workspace"] [data-webui-a11y]');
+      return !!mirror && !!window.WebUIABILink;
+    }), 25000);
+    if (replayed) ok("the offline tab reloaded with no network and remounted the island");
+    else bad("the offline tab did not remount after the reload");
+    const replayedDigest = await waitUntil("replay digest", async () => {
+      const value = await digest(offlineTab);
+      return value === digestOffline ? value : null;
+    }, 20000);
+    if (replayedDigest) ok(`the durable log replayed the offline writes: ${replayedDigest.slice(0, 12)}…`);
+    else bad(`the replay left a different digest (${await digest(offlineTab)} ≠ ${digestOffline})`);
+    const transferSize = await offlineTab.evaluate(() => {
+      const entry = performance.getEntriesByType("navigation")[0];
+      return entry ? entry.transferSize : -1;
+    });
+    if (transferSize === 0) ok("the navigation transferred 0 bytes from the network");
+    else bad(`the navigation transferred ${transferSize} bytes`);
+    const statsAfterReload = await serverStats();
+    if (statsAfterReload.requests - statsBeforeReload.requests === 1) ok("the offline reload cost zero server requests");
+    else bad(`the offline reload cost ${statsAfterReload.requests - statsBeforeReload.requests - 1} server requests`);
+
+    // ── back online: the log drains, a fresh tab catches up ────────────────
+    await cdp.send("Network.emulateNetworkConditions", {
+      offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1,
+    });
+    const drained = await waitUntil("log drain", async () => {
+      const now = await serverStats();
+      return now.commits > statsAfterReload.commits && now.digest === digestOffline ? now : null;
+    }, 30000);
+    if (drained) ok(`the durable log drained ${drained.commits - statsAfterReload.commits} offline record(s) to the room`);
+    else bad(`the room did not receive the offline records (digest ${(await serverStats()).digest} ≠ ${digestOffline})`);
+
+    const page4 = await openTab(context, 4);
+    if (!(await waitForIsland(page4))) bad("a fresh tab never mounted the island");
+    const caughtUp = await waitUntil("fresh tab catch-up", async () => {
+      const [fresh, now] = await Promise.all([digest(page4), serverStats()]);
+      return fresh && fresh === now.digest ? fresh : null;
+    }, 25000);
+    if (caughtUp) ok(`a fresh tab's catch-up reaches the room's digest: ${caughtUp.slice(0, 12)}…`);
+    else bad("a fresh tab did not catch up to the room");
+
+    // ── budgets ────────────────────────────────────────────────────────────
+    const heap = await measureHeap(page4);
+    if (heap <= HEAP_CEILING_BYTES) ok(`tab heap ${mib(heap)} MiB ≤ ${mib(HEAP_CEILING_BYTES)} MiB`);
+    else bad(`tab heap ${mib(heap)} MiB > ${mib(HEAP_CEILING_BYTES)} MiB`);
+    await page4.bringToFront();
+    const wasm = await page4.evaluate(() => {
+      const region = document.querySelector('[data-webui-island="canva-workspace"]');
+      const mounted = region ? region.getAttribute("data-webui-island-memory") : null;
+      const gfx = window.WebUIEngineGfx && typeof window.WebUIEngineGfx.stats === "function"
+        ? window.WebUIEngineGfx.stats("canva-workspace") : null;
+      return { memoryBytes: gfx ? gfx.memoryBytes : 0, frames: gfx ? gfx.frames : 0, mounted };
+    });
+    if (wasm.memoryBytes > 0 && wasm.memoryBytes <= WASM_CEILING_BYTES) {
+      ok(`wasm memory ${mib(wasm.memoryBytes)} MiB ≤ ${mib(WASM_CEILING_BYTES)} MiB (${wasm.frames} frames)`);
+    } else {
+      bad(`wasm memory ${wasm ? mib(wasm.memoryBytes) : "absent"} MiB (island memory attribute ${wasm ? wasm.mounted : "?"})`);
+    }
+
+    // ── security ───────────────────────────────────────────────────────────
+    const security = await serverStats();
+    if (security.aclSelfCheck === true) ok("room ACL refuses an unadmitted session (self-check)");
+    else bad("room ACL self-check did not refuse");
+    if (security.aclRefusals >= 1) ok(`ACL refusals counted: ${security.aclRefusals}`);
+    else bad("no ACL refusal counted");
+
+    const refusal = await unboundRefusal(page4);
+    if (refusal) ok("an unbound socket's durable frame is refused (binary WUI2 control reply)");
+    else bad("an unbound socket's durable frame was not refused");
+
+    const csp = await page4.evaluate(() => {
+      const meta = document.querySelector('meta[http-equiv="Content-Security-Policy"]');
+      return meta ? meta.getAttribute("content") : "";
+    });
+    if (csp.includes("default-src 'self'") && csp.includes("'wasm-unsafe-eval'") && !csp.includes("'unsafe-eval'")) {
+      ok("CSP unchanged (wasm-unsafe-eval only, no unsafe-eval, no worker relaxation)");
+    } else {
+      bad(`CSP changed: ${csp}`);
     }
 
     console.log(`  final: ${pass} passed, ${fail} failed`);

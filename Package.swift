@@ -95,14 +95,6 @@ let package = Package(
             name: "WebUISync",
             targets: ["WebUISync"]
         ),
-        // the canvalite collaboration document (D12): the LWW pose map, the
-        // 38-byte op codec and the layer markup. beside `WebUICanvaWorkspace`
-        // because the capability island must stay a leaf — the renderer links
-        // no CRDT, and the CRDT links no renderer.
-        .library(
-            name: "WebUICanvaSync",
-            targets: ["WebUICanvaSync"]
-        ),
         .library(
             name: "WebUIClientRuntime",
             targets: ["WebUIClientRuntime"]
@@ -240,14 +232,6 @@ let package = Package(
             ]
         ),
         .target(
-            name: "WebUICanvaSync",
-            dependencies: [
-                "WebUI",
-                "WebUIWire",
-                "WebUISync",
-            ]
-        ),
-        .target(
             name: "WebUI",
             dependencies: [
                 // the wire leaf: the shared core, the markup DSL and the flat
@@ -333,7 +317,6 @@ let package = Package(
                 // the D17 fixture mode encodes the real webgl2 stream the
                 // browser probe renders.
                 "WebUICanvas",
-                "WebUICanvaSync",
                 // the phase-4 sheets probe renders the same seed the grid
                 // island mounts.
                 "WebUIWorkspaces",
@@ -752,6 +735,11 @@ let package = Package(
                 // the island fixtures' bodies are `ViewNode`s and the harness
                 // lives in the merged framework module, so the suite names both.
                 "WebUIIslandFixtures",
+                // the canva product's `InteractiveIsland` conformance lives in
+                // the product target (the island plugin parses its grant), so
+                // `CanvaIslandTests` drives the shipped conformance rather than
+                // a test-local copy of it.
+                "WebUICanvaWorkspaceIsland",
                 "WebUIDesignSystem",
                 .product(name: "RAW", package: "rawdog"),
                 "WebUIChart",
@@ -828,7 +816,6 @@ let package = Package(
             dependencies: [
                 "WebUICanvas",
                 "WebUICanvaWorkspace",
-                "WebUICanvaSync",
                 "WebUIWire",
                 // D14's grid engine: the store, the formula dag, the renderer
                 // and the clipboard are value types the suite drives directly.

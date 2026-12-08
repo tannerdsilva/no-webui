@@ -18,8 +18,8 @@
 //   2. a follower's `send(2, 7, 0, bytes)` reaches the leader's socket within 2 s
 //      as a WUI2 frame: header `[2, 2, 7, 0]`, the room's FNV-1a hash, a u64 seq,
 //      then exactly `bytes`.
-//   3. `__inject(frame)` on the leader delivers `(9, payload)` to all three sinks
-//      exactly once.
+//   3. `__inject(frame)` on the leader delivers `(9, u32 BE length + payload)` to all
+//      three sinks exactly once (the length prefix is what `HostEvent.linkFrame` decodes).
 //   4. closing the leader promotes exactly one survivor within 2 s, and a send
 //      from the other survivor reaches the new leader's socket.
 //   5. `leave()` on the survivors answers `role() === 'none'` and raises nothing.
@@ -344,14 +344,20 @@ async function runOne(engineName, launcher, origin) {
     const seen = await waitForDeliveries(pages, 4000);
     const counts = seen.map((frames) => frames.length);
     const payloads = seen.map((frames) => (frames[0] ? frames[0].bytes : null));
+    const decoded = payloads.map((bytes) => {
+      if (!Array.isArray(bytes) || bytes.length < 4) { return null; }
+      const declared = ((bytes[0] << 24) | (bytes[1] << 16) | (bytes[2] << 8) | bytes[3]) >>> 0;
+      if (declared !== inbound.length || bytes.length !== 4 + declared) { return null; }
+      return bytes.slice(4);
+    });
     if (!injected) {
       bad("window.__inject could not hand a frame to the leader's socket");
     } else if (!counts.every((count) => count === 1)) {
       bad(`sink deliveries are [${counts.join(",")}], expected exactly one per page`);
-    } else if (!payloads.every((bytes) => sameBytes(bytes, inbound))) {
-      bad(`sink payloads are ${JSON.stringify(payloads)}, expected ${JSON.stringify(inbound)}`);
+    } else if (!decoded.every((bytes) => bytes && sameBytes(bytes, inbound))) {
+      bad(`sink payloads are ${JSON.stringify(payloads)}, expected u32 BE ${inbound.length} + ${JSON.stringify(inbound)}`);
     } else {
-      ok(`__inject delivered (9, ${inbound.length} bytes) to all three sinks exactly once (lane 3 relayed opaquely)`);
+      ok(`__inject delivered (9, u32 BE length + ${inbound.length} bytes) to all three sinks exactly once (lane 3 relayed opaquely)`);
     }
 
     // 4. leader takeover

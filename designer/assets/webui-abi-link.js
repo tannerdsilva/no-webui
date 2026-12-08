@@ -41,20 +41,10 @@
     bytes[1] = lane & 255;
     bytes[2] = kind & 255;
     bytes[3] = flags & 255;
-    bytes[4] = (hash >>> 24) & 255;
-    bytes[5] = (hash >>> 16) & 255;
-    bytes[6] = (hash >>> 8) & 255;
-    bytes[7] = hash & 255;
-    var high = Math.floor(seq / 4294967296);
-    var low = seq >>> 0;
-    bytes[8] = (high >>> 24) & 255;
-    bytes[9] = (high >>> 16) & 255;
-    bytes[10] = (high >>> 8) & 255;
-    bytes[11] = high & 255;
-    bytes[12] = (low >>> 24) & 255;
-    bytes[13] = (low >>> 16) & 255;
-    bytes[14] = (low >>> 8) & 255;
-    bytes[15] = low & 255;
+    var view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    view.setUint32(4, hash, false);
+    view.setUint32(8, Math.floor(seq / 4294967296), false);
+    view.setUint32(12, seq >>> 0, false);
   }
 
   function toBytes(value) {
@@ -120,6 +110,10 @@
     socket.onopen = function () {
       ctx.connected = true;
       ctx.attempts = 0;
+      var hello = new Uint8Array(4);
+      writeBE32(hello, 0, ctx.peer >>> 0);
+      writeSocket(ctx, 3, 4, 0, hello);
+      drainLog(ctx);
     };
     socket.onmessage = function (event) { onSocketFrame(ctx, event.data); };
     socket.onclose = function () {
@@ -145,7 +139,7 @@
       } catch (error) { }
     }
     if (typeof ctx.sink === 'function') {
-      try { ctx.sink(LINK_CHANNEL, payload); } catch (error) { }
+      try { ctx.sink(LINK_CHANNEL, linkPayload(payload)); } catch (error) { }
     }
   }
 
@@ -164,7 +158,7 @@
       var frame = message.bytes instanceof Uint8Array ? message.bytes : new Uint8Array(message.bytes);
       if (frame.length < HEADER_BYTES) { return; }
       if (typeof ctx.sink === 'function') {
-        try { ctx.sink(LINK_CHANNEL, frame.slice(HEADER_BYTES)); } catch (error) { }
+        try { ctx.sink(LINK_CHANNEL, linkPayload(frame.subarray(HEADER_BYTES))); } catch (error) { }
       }
     }
   }
@@ -372,6 +366,14 @@
     return payload;
   }
 
+  function linkPayload(bytes) {
+    var body = bytes || new Uint8Array(0);
+    var out = new Uint8Array(body.length + 4);
+    writeBE32(out, 0, body.length);
+    out.set(body, 4);
+    return out;
+  }
+
   function writeBE32(target, offset, value) {
     target[offset] = (value >>> 24) & 255;
     target[offset + 1] = (value >>> 16) & 255;
@@ -405,6 +407,26 @@
       for (var i = 0; i < batch.length; i++) {
         try { store.add(batch[i]); } catch (error) { fail(); }
       }
+    });
+  }
+
+  function drainLog(ctx) {
+    if (!logAvailable()) { return; }
+    logHandle().then(function (db) {
+      if (!db) { return; }
+      var transaction;
+      try {
+        transaction = db.transaction(LOG_STORE, 'readonly');
+      } catch (error) { return; }
+      var cursor = transaction.objectStore(LOG_STORE).openCursor();
+      cursor.onsuccess = function () {
+        var row = cursor.result;
+        if (!row) { return; }
+        var record = row.value || {};
+        var body = record.bytes ? new Uint8Array(record.bytes) : new Uint8Array(0);
+        if (body.length) { writeSocket(ctx, 0, 0, 0, body); }
+        row.continue();
+      };
     });
   }
 
@@ -565,4 +587,8 @@
     role: role,
     stats: stats
   };
+
+  var q = window.__webuiLink || [];
+  window.__webuiLink = null;
+  for (var i = 0; i < q.length; i += 2) { window.WebUIABILink[q[i]](...q[i + 1]); }
 })();

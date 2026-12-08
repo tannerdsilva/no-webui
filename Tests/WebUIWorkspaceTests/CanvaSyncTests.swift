@@ -1,19 +1,23 @@
 import Testing
-import WebUICanvaSync
 import WebUICanvaWorkspace
-import WebUISync
+import WebUICanvas
 import WebUIWire
 
-// the phase-3 collaboration document's proofs (d12).
+// the canvalite collaboration suite (d12, n3a).
 //
 // three claims are worth a test rather than a caption:
 //
 // - the op codec is byte-exact (the server and the browser decode the same 38
 //   bytes, so a field reorder must fail here, not in a browser);
-// - the document converges whatever order the records arrive in, and a
-//   duplicate changes nothing (the reconnect path replays an outbox);
-// - `EditHistory` groups a gesture into one step and its inverse restores the
-//   pre-gesture pose, which is what the offline tab's 5 undos rely on.
+// - the pose state is the shape's own stamp, and the merge is one comparison —
+//   converging whatever order the records arrive in, and idempotent under a
+//   replay (the reconnect path drains an outbox);
+// - one gesture is one undo step, and its inverse is a *write*: a fresh stamp
+//   that reaches the room like any other local edit.
+//
+// before n3a this file pinned `CanvaSyncDocument` (`LWWMap<UInt32, CanvaPose>`).
+// the s5 spike priced that dictionary inside the artifact at 8,061 B, over the
+// slice's gate, so the pose map is gone and the stamp lives on `CanvaShape`.
 
 // MARK: - SHA-256
 
@@ -36,17 +40,9 @@ import WebUIWire
 	}
 }
 
-// MARK: - the document
+// MARK: - the wire unit
 
-@Suite struct CanvaSyncDocumentTests {
-	/// one record at a stamp.
-	private func record(_ shape: UInt32, x: Float, y: Float, second: UInt64, counter: UInt32, peer: UInt32) -> CanvaSyncRecord {
-		CanvaSyncRecord(
-			op: CanvaSyncOp(shapeID: shape, pose: CanvaPose(x: x, y: y, rotation: 0, scale: 1)),
-			stamp: HLC(epochSeconds: second, counter: counter, peerID: peer)
-		)
-	}
-
+@Suite struct CanvaSyncRecordTests {
 	@Test("a record round-trips through its 38 wire bytes")
 	func codecRoundTrip() {
 		let original = CanvaSyncRecord(
@@ -62,126 +58,261 @@ import WebUIWire
 		#expect(bytes[5] == 0x04)
 		// the stamp is the last 16 bytes, big-endian.
 		#expect(Array(bytes[22..<30]) == [0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08])
-		let decoded = CanvaSyncRecord(payload: bytes)
-		#expect(decoded == original)
+		#expect(CanvaSyncRecord(payload: bytes) == original)
 	}
 
 	@Test("a malformed or short payload is refused")
 	func codecRejects() {
 		#expect(CanvaSyncRecord(payload: [1, 0, 0]) == nil)
+		#expect(CanvaSyncRecord(payload: []) == nil)
 		var bytes = [UInt8](repeating: 0, count: CanvaSyncRecord.payloadByteCount)
 		bytes[0] = 9
 		#expect(CanvaSyncRecord(payload: bytes) == nil)
+	}
+}
+
+// MARK: - the per-shape stamp
+
+@Suite struct CanvaPoseMergeTests {
+	private func scene() -> CanvaScene {
+		CanvaScene(shapes: [
+			CanvaShape(id: 0, center: PointF(x: 50, y: 25), size: SizeF(width: 100, height: 50),
+					   color: RGBA8(r: 10, g: 20, b: 30, a: 255)),
+			CanvaShape(id: 1, center: PointF(x: 250, y: 25), size: SizeF(width: 100, height: 50),
+					   color: RGBA8(r: 40, g: 50, b: 60, a: 255)),
+		])
+	}
+
+	private func stamp(_ second: UInt64, _ counter: UInt32 = 0, _ peer: UInt32 = 1) -> HLC {
+		HLC(epochSeconds: second, counter: counter, peerID: peer)
+	}
+
+	@Test("the stamp is resident on the shape record")
+	func stampLivesOnTheShape() {
+		var scene = scene()
+		#expect(scene.shape(id: 0)?.poseStamp == .zero)
+		let applied = scene.applyPose(shapeID: 0, x: 10, y: 20, rotation: 0, scale: 1, stamp: stamp(2))
+		#expect(applied)
+		#expect(scene.shape(id: 0)?.poseStamp == stamp(2))
+		#expect(scene.shape(id: 0)?.center == PointF(x: 10, y: 20))
+		// the untouched shape keeps the zero stamp, so it is not in the document.
+		#expect(scene.stampedShapeIDs() == [0])
+	}
+
+	@Test("a newer stamp wins and an older one is ignored")
+	func staleWriteLoses() {
+		var scene = scene()
+		let newer = scene.applyPose(shapeID: 0, x: 100, y: 0, rotation: 0, scale: 1, stamp: stamp(5))
+		#expect(newer)
+		let stale = scene.applyPose(shapeID: 0, x: 999, y: 999, rotation: 0, scale: 1, stamp: stamp(4))
+		#expect(!stale)
+		#expect(scene.shape(id: 0)?.center == PointF(x: 100, y: 0))
+		let newest = scene.applyPose(shapeID: 0, x: 200, y: 0, rotation: 0, scale: 1, stamp: stamp(6))
+		#expect(newest)
+		#expect(scene.shape(id: 0)?.center == PointF(x: 200, y: 0))
+	}
+
+	@Test("applying the same record twice changes nothing")
+	func idempotentReplay() {
+		var scene = scene()
+		let first = scene.applyPose(shapeID: 0, x: 33, y: 44, rotation: 0, scale: 1, stamp: stamp(7, 2))
+		#expect(first)
+		let digest = scene.poseDigest()
+		let replay = scene.applyPose(shapeID: 0, x: 33, y: 44, rotation: 0, scale: 1, stamp: stamp(7, 2))
+		#expect(!replay)
+		#expect(scene.poseDigest() == digest)
 	}
 
 	@Test("two replicas converge whatever order the records arrive in")
 	func orderFreeConvergence() {
 		let records = [
-			record(3, x: 10, y: 20, second: 100, counter: 0, peer: 1),
-			record(3, x: 30, y: 40, second: 100, counter: 1, peer: 2),
-			record(7, x: 50, y: 60, second: 101, counter: 0, peer: 1),
-			record(3, x: 70, y: 80, second: 99, counter: 5, peer: 3),
+			(shape: UInt32(0), pose: CanvaPose(x: 10, y: 20, rotation: 0, scale: 1), stamp: stamp(100, 0, 1)),
+			(shape: UInt32(0), pose: CanvaPose(x: 30, y: 40, rotation: 0.1, scale: 1.1), stamp: stamp(100, 1, 2)),
+			(shape: UInt32(1), pose: CanvaPose(x: 50, y: 60, rotation: 0, scale: 0.5), stamp: stamp(101, 0, 1)),
+			(shape: UInt32(0), pose: CanvaPose(x: 70, y: 80, rotation: 0, scale: 1), stamp: stamp(99, 5, 3)),
 		]
-		var forward = CanvaSyncDocument()
-		var backward = CanvaSyncDocument()
-		for item in records { forward.apply(item) }
-		for item in records.reversed() { backward.apply(item) }
-		#expect(forward.digest() == backward.digest())
-		#expect(forward.pose(of: 3)?.x == 30)
-		#expect(forward.liveCount == 2)
-	}
-
-	@Test("applying the same record twice changes nothing")
-	func idempotentReplay() {
-		let item = record(1, x: 4, y: 5, second: 10, counter: 0, peer: 1)
-		var document = CanvaSyncDocument()
-		let first = document.apply(item)
-		#expect(first)
-		let digest = document.digest()
-		let replay = document.apply(item)
-		#expect(replay == false)
-		#expect(document.digest() == digest)
-	}
-
-	@Test("a lower stamp never overwrites a higher one")
-	func staleWriteLoses() {
-		var document = CanvaSyncDocument()
-		document.apply(record(1, x: 9, y: 9, second: 200, counter: 0, peer: 2))
-		document.apply(record(1, x: 1, y: 1, second: 100, counter: 9, peer: 9))
-		#expect(document.pose(of: 1)?.x == 9)
-	}
-}
-
-// MARK: - the undo history
-
-@Suite struct CanvaSyncHistoryTests {
-	@Test("a gesture is one undo step and its inverse restores the pose")
-	func gestureGroupsAndUndoes() {
-		var document = CanvaSyncDocument()
-		var history = EditHistory<CanvaSyncDocument>(origin: 7)
-		let start = CanvaPose(x: 1, y: 2, rotation: 0, scale: 1)
-		document.apply(CanvaSyncRecord(
-			op: CanvaSyncOp(shapeID: 4, pose: start),
-			stamp: HLC(epochSeconds: 10, counter: 0, peerID: 7)
-		))
-
-		history.beginTransaction()
-		var stamp = HLC(epochSeconds: 11, counter: 0, peerID: 7)
-		for step in 0..<10 {
-			let op = CanvaSyncOp(shapeID: 4, pose: CanvaPose(x: Float(10 + step), y: Float(20 + step), rotation: 0, scale: 1))
-			history.record(op, origin: 7, in: &document, at: stamp)
-			stamp = stamp.tick()
+		var forward = scene()
+		var backward = scene()
+		for item in records {
+			forward.applyPose(shapeID: item.shape, x: item.pose.x, y: item.pose.y,
+							  rotation: item.pose.rotation, scale: item.pose.scale, stamp: item.stamp)
 		}
-		let committed = history.commitTransaction()
-		#expect(committed)
-		#expect(history.undoCount == 1)
-		#expect(document.pose(of: 4)?.x == 19)
-
-		let applied = history.undo(in: &document, at: HLC(epochSeconds: 12, counter: 0, peerID: 7))
-		#expect(!applied.isEmpty)
-		#expect(history.undoCount == 0)
-		#expect(history.redoCount == 1)
-		#expect(document.pose(of: 4) == start)
+		for item in records.reversed() {
+			backward.applyPose(shapeID: item.shape, x: item.pose.x, y: item.pose.y,
+							   rotation: item.pose.rotation, scale: item.pose.scale, stamp: item.stamp)
+		}
+		#expect(forward.poseDigest() == backward.poseDigest())
+		#expect(forward.shape(id: 0)?.center == PointF(x: 30, y: 40))
+		#expect(forward.stampedShapeIDs().count == 2)
 	}
 
-	@Test("a remote write that lands after a gesture survives its undo")
-	func undoComposesWithRemoteWrite() {
-		var document = CanvaSyncDocument()
-		var history = EditHistory<CanvaSyncDocument>(origin: 1)
-		document.apply(CanvaSyncRecord(
-			op: CanvaSyncOp(shapeID: 2, pose: CanvaPose(x: 0, y: 0)),
-			stamp: HLC(epochSeconds: 1, counter: 0, peerID: 1)
-		))
-		history.record(
-			CanvaSyncOp(shapeID: 2, pose: CanvaPose(x: 5, y: 5)),
-			origin: 1,
-			in: &document,
-			at: HLC(epochSeconds: 2, counter: 0, peerID: 1)
+	@Test("the scene and the room's document hash the same bytes")
+	func digestParity() {
+		var scene = scene()
+		var document = CanvaPoseDocument()
+		let records = [
+			CanvaSyncRecord(op: CanvaSyncOp(shapeID: 0, pose: CanvaPose(x: 4, y: 5, rotation: 0.1, scale: 2)),
+							stamp: stamp(9, 0, 3)),
+			CanvaSyncRecord(op: CanvaSyncOp(shapeID: 1, pose: CanvaPose(x: -7, y: 8, rotation: -0.2, scale: 0.5)),
+							stamp: stamp(9, 1, 3)),
+		]
+		for record in records {
+			scene.applyPose(shapeID: record.op.shapeID, x: record.op.pose.x, y: record.op.pose.y,
+							rotation: record.op.pose.rotation, scale: record.op.pose.scale, stamp: record.stamp)
+			document.apply(record)
+		}
+		#expect(scene.poseDigest() == document.digest())
+		#expect(document.liveCount == 2)
+	}
+
+	@Test("the document refuses a duplicate and a stale record")
+	func documentMerge() {
+		var document = CanvaPoseDocument()
+		let newer = CanvaSyncRecord(
+			op: CanvaSyncOp(shapeID: 3, pose: CanvaPose(x: 1, y: 2, rotation: 0, scale: 1)),
+			stamp: stamp(10)
 		)
-		// a peer writes the same shape after the local gesture, and a different
-		// shape concurrently: the undo restores the shape it owns and never
-		// touches the other.
-		document.apply(CanvaSyncRecord(
-			op: CanvaSyncOp(shapeID: 3, pose: CanvaPose(x: 42, y: 42)),
-			stamp: HLC(epochSeconds: 3, counter: 0, peerID: 2)
-		))
-		_ = history.undo(in: &document, at: HLC(epochSeconds: 4, counter: 0, peerID: 1))
-		#expect(document.pose(of: 2)?.x == 0)
-		#expect(document.pose(of: 3)?.x == 42)
+		let older = CanvaSyncRecord(
+			op: CanvaSyncOp(shapeID: 3, pose: CanvaPose(x: 9, y: 9, rotation: 0, scale: 1)),
+			stamp: stamp(8)
+		)
+		let inserted = document.apply(newer)
+		#expect(inserted)
+		let duplicate = document.apply(newer)
+		#expect(!duplicate)
+		let olderResult = document.apply(older)
+		#expect(!olderResult)
+		#expect(document.pose(of: 3) == CanvaPose(x: 1, y: 2, rotation: 0, scale: 1))
+		#expect(document.stamp(of: 3) == stamp(10))
 	}
 }
 
-// MARK: - the layer markup
+// MARK: - the interaction's outbox and its undo stack
 
-@Suite struct CanvaSyncWorkspaceTests {
-	@Test("the layer carries the shim's region, room, peer and cards")
+@Suite struct CanvaInteractionSyncTests {
+	/// a 100-shape board with a viewport and a fitted camera, so a pointer
+	/// sample lands on a shape this replica owns.
+	private func interaction() -> CanvaInteraction {
+		var interaction = CanvaInteraction(config: CanvaWorkspaceConfig(count: 100, seed: 3), peerID: 12)
+		_ = interaction.handle(CanvaInputFrame(op: .attach, x: 800, y: 600, pressure: 1))
+		interaction.fitToDocument()
+		return interaction
+	}
+
+	/// the css-pixel point that presses a shape whose centre is its own hit.
+	private func pressPoint(_ interaction: CanvaInteraction) -> (shape: CanvaShape, x: Float, y: Float)? {
+		guard let shape = interaction.scene.shapes.first(where: { interaction.scene.hitTest($0.center) == $0.id }) else {
+			return nil
+		}
+		let view = interaction.camera.viewPoint(fromWorld: shape.center)
+		return (shape, view.x / interaction.camera.dpr, view.y / interaction.camera.dpr)
+	}
+
+	@Test("a drag stamps the moved shapes and queues their records")
+	func dragEmitsRecords() {
+		var interaction = interaction()
+		guard let target = pressPoint(interaction) else {
+			Issue.record("no pressable shape")
+			return
+		}
+		_ = interaction.handle(CanvaInputFrame(op: .down, flags: 8, pointerID: 1, x: target.x, y: target.y, pressure: 0.5), now: 1_000)
+		_ = interaction.handle(CanvaInputFrame(op: .move, flags: 8, pointerID: 1, x: target.x + 12, y: target.y + 6, pressure: 0.5), now: 1_010)
+		_ = interaction.handle(CanvaInputFrame(op: .up, flags: 8, pointerID: 1, x: target.x + 12, y: target.y + 6, pressure: 0.5), now: 1_020)
+		let records = interaction.drainPoseRecords()
+		#expect(!records.isEmpty)
+		#expect(records.allSatisfy { $0.stamp.peerID == 12 })
+		#expect(records.contains { $0.op.shapeID == target.shape.id })
+		#expect(interaction.poseDigest() != CanvaInteraction(config: CanvaWorkspaceConfig(count: 100, seed: 3)).poseDigest())
+		// draining twice yields nothing: the outbox is the send.
+		#expect(interaction.drainPoseRecords().isEmpty)
+	}
+
+	@Test("one gesture is one undo step and its inverse is a fresh write")
+	func gestureGroupsAndUndoes() {
+		var interaction = interaction()
+		guard let target = pressPoint(interaction) else {
+			Issue.record("no pressable shape")
+			return
+		}
+		_ = interaction.handle(CanvaInputFrame(op: .down, flags: 8, pointerID: 1, x: target.x, y: target.y), now: 2_000)
+		_ = interaction.handle(CanvaInputFrame(op: .move, flags: 8, pointerID: 1, x: target.x + 12, y: target.y + 6), now: 2_010)
+		_ = interaction.handle(CanvaInputFrame(op: .up, flags: 8, pointerID: 1, x: target.x + 12, y: target.y + 6), now: 2_020)
+		let moved = interaction.scene.shape(id: target.shape.id)?.center
+		#expect(moved != target.shape.center)
+		_ = interaction.drainPoseRecords()
+		let undone = interaction.undo(now: 2_030)
+		#expect(undone)
+		#expect(interaction.scene.shape(id: target.shape.id)?.center == target.shape.center)
+		// the inverse is a write, not a rewind: it carries a newer stamp and it
+		// reaches the room like any other local edit.
+		let inverses = interaction.drainPoseRecords()
+		#expect(!inverses.isEmpty)
+		let redone = interaction.redo(now: 2_040)
+		#expect(redone)
+		#expect(interaction.scene.shape(id: target.shape.id)?.center == moved)
+	}
+
+	@Test("a remote record with a newer stamp wins, an older one is ignored")
+	func remoteRecordMerge() {
+		var interaction = interaction()
+		let newer = CanvaSyncRecord(
+			op: CanvaSyncOp(shapeID: 0, pose: CanvaPose(x: 100, y: 200, rotation: 0.5, scale: 1.5)),
+			stamp: HLC(epochSeconds: 9_000, counter: 0, peerID: 77)
+		)
+		let appliedNewer = interaction.applyRemote(newer)
+		#expect(appliedNewer)
+		#expect(interaction.scene.shape(id: 0)?.center == PointF(x: 100, y: 200))
+		let stale = CanvaSyncRecord(
+			op: CanvaSyncOp(shapeID: 0, pose: CanvaPose(x: 0, y: 0, rotation: 0, scale: 1)),
+			stamp: HLC(epochSeconds: 1, counter: 0, peerID: 77)
+		)
+		let appliedStale = interaction.applyRemote(stale)
+		#expect(!appliedStale)
+		#expect(interaction.scene.shape(id: 0)?.center == PointF(x: 100, y: 200))
+		// every record the merge rejected queued nothing.
+		#expect(interaction.drainPoseRecords().isEmpty)
+	}
+
+	@Test("the toolbar verbs reduce and the action frames still name them")
+	func actionsReduce() {
+		var interaction = interaction()
+		#expect(CanvaInteraction.actionName(Array("tool-pen".utf8)) == "tool-pen")
+		#expect(CanvaInteraction.actionName(Array("nope".utf8)) == nil)
+		_ = interaction.handle(CanvaInputFrame(op: .action, actionBytes: Array("tool-pen".utf8)))
+		#expect(interaction.chrome.tool == .pen)
+		interaction.reduce(.toolSelect)
+		#expect(interaction.chrome.tool == .select)
+	}
+
+	@Test("an armed export renders the full document at the export size")
+	func exportRequest() {
+		var interaction = interaction()
+		interaction.reduce(.exportPNG)
+		#expect(interaction.exportRequest == CanvaExportRequest(width: CanvaWorkspace.exportWidth, height: CanvaWorkspace.exportHeight))
+		interaction.reduce(.exportDone)
+		#expect(interaction.exportRequest == nil)
+	}
+}
+
+// MARK: - the region markup
+
+@Suite struct CanvaWorkspaceMarkupTests {
+	@Test("the region carries the island name, the action family and the count")
 	func markup() {
-		let html = CanvaSyncWorkspace.body(peer: 3).markup.html
-		#expect(html.contains("data-webui-sync"))
-		#expect(html.contains("data-sync-peer=\"3\""))
-		#expect(html.contains("data-sync-room=\"canva\""))
-		#expect(html.contains("data-canva-card=\"0\""))
-		#expect(html.contains("data-canva-card=\"11\""))
-		#expect(html.contains("data-canva-digest"))
+		let html = CanvaWorkspace.region(CanvaWorkspace.seed("{\"count\":10000}"), width: nil).markup.html
+		#expect(html.contains("data-gfx-island=\"canva-workspace\""))
+		#expect(html.contains("data-canva-shapes=\"10000\""))
+		#expect(html.contains("data-gfx-actions=\"canva\""))
+		#expect(html.contains("data-gfx-action=\"tool-pen\""))
+		#expect(html.contains("data-webui-gfx=\"canva\""))
+	}
+
+	@Test("the toolbar's verbs decode as the island's action vocabulary")
+	func actionVocabulary() {
+		#expect(CanvaAction(parts: [ActionPart("tool-pen")]) == .toolPen)
+		#expect(CanvaAction(parts: [ActionPart("export-png")]) == .exportPNG)
+		#expect(CanvaAction(parts: [ActionPart("export-done")]) == .exportDone)
+		#expect(CanvaAction(parts: [ActionPart("nope")]) == nil)
+		#expect(ActionKey(wireID: CanvaAction.toolSelect.key.wireID)?.family == "canva")
 	}
 }

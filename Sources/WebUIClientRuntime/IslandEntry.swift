@@ -154,6 +154,7 @@ public enum IslandEntry {
 		#if os(WASI)
 		let regions = InteractiveRegionTable<I>()
 		installClientDoors(I.self, regions: regions)
+		installLinkDoor(I.self)
 		installStringDoors(regions: regions)
 		#else
 		_ = type
@@ -167,6 +168,7 @@ public enum IslandEntry {
 		#if os(WASI)
 		let regions = InteractiveRegionTable<I>()
 		installClientDoors(I.self, regions: regions)
+		installLinkDoor(I.self)
 		installTypedDoors(I.self, regions: regions)
 		#else
 		_ = type
@@ -187,6 +189,7 @@ public enum IslandEntry {
 		#if os(WASI)
 		let regions = InteractiveRegionTable<I>()
 		installClientDoors(I.self, regions: regions)
+		installLinkDoor(I.self)
 		installWorkerDoor(I.self, regions: regions)
 		installStringDoors(regions: regions)
 		#else
@@ -200,6 +203,7 @@ public enum IslandEntry {
 		#if os(WASI)
 		let regions = InteractiveRegionTable<I>()
 		installClientDoors(I.self, regions: regions)
+		installLinkDoor(I.self)
 		installWorkerDoor(I.self, regions: regions)
 		installTypedDoors(I.self, regions: regions)
 		#else
@@ -239,6 +243,33 @@ public enum IslandEntry {
 		guard !I.capabilities.isEmpty else { return }
 		ClientABI.workerHook = { pointer, length in
 			regions.computeWorker(pointer: pointer, length: length)
+		}
+		#endif
+	}
+
+	/// the collaborative half: join the island's room once, and replay the
+	/// durable byte log an offline tab left behind.
+	///
+	/// one `link_join` per artifact — the shim elects a leader, holds the one
+	/// `/ws`, and fans the room's frames into `webui_event(channel: 9)`, which
+	/// the region table hands to `handle(_:state:host:)` as a `.linkFrame`. the
+	/// peer id is the product's ``InteractiveIsland/syncPeer``, so the room's
+	/// ACL and the stamp's tie-breaker name the same replica.
+	///
+	/// a `.storage` grant additionally asks for one `log_replay`: every record
+	/// the tab appended while offline arrives on `EventChannel.logReplay` and is
+	/// applied (and re-sent) by the island itself.
+	private static func installLinkDoor<I: InteractiveIsland>(_: I.Type) {
+		#if WEBUI_CLIENT_ABI
+		guard I.capabilities.contains(.sync), let room = I.syncRoom, !room.isEmpty else { return }
+		var host = WasmHostSink()
+		var roomBytes = Array(room.utf8)
+		roomBytes.withUnsafeBufferPointer { buffer in
+			guard let base = buffer.baseAddress, buffer.count > 0 else { return }
+			_ = host.joinLink(room: base, roomLength: buffer.count, peer: Int32(bitPattern: I.syncPeer))
+		}
+		if I.capabilities.contains(.storage) {
+			_ = host.replayLog(request: 1)
 		}
 		#endif
 	}
@@ -408,6 +439,7 @@ public final class InteractiveRegionTable<I: InteractiveIsland>: Sendable {
 	public func dispatch(region: String, wireAction: String, value: String?) -> String? {
 		guard let key = ActionKey(wireID: wireAction) else { return nil }
 		guard let outcome = apply(key: key, value: value, to: region) else { return nil }
+		paint(outcome.state)
 		return I.body(outcome.state, width: outcome.width).markup.html
 	}
 
@@ -441,6 +473,7 @@ public final class InteractiveRegionTable<I: InteractiveIsland>: Sendable {
 		if case .action(let region, let wireAction, let value) = event {
 			guard let key = ActionKey(wireID: wireAction) else { return 0 }
 			guard let outcome = apply(key: key, value: value, to: region) else { return 0 }
+			paint(outcome.state)
 			return writeRegionFrame(I.body(outcome.state, width: outcome.width).markup.html)
 		}
 		let delivered = regions.withLock { table -> Bool in
@@ -510,6 +543,18 @@ public final class InteractiveRegionTable<I: InteractiveIsland>: Sendable {
 			table[region] = entry
 			return (state, entry.width)
 		}
+	}
+
+	/// paint a region's host side after its reducer stepped.
+	///
+	/// an action is a state change like any other event, so the artifact's
+	/// `render` door runs for it too: a canvas island repaints the frame the
+	/// action produced (a fit, a delete, an armed export) without waiting for the
+	/// next pointer sample. outside the table's lock, exactly as the binary doors
+	/// render.
+	private func paint(_ state: I.State) {
+		var host = WasmHostSink()
+		I.render(state, host: &host)
 	}
 }
 

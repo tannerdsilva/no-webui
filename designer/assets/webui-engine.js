@@ -2565,9 +2565,13 @@ window.WebUIEngine = (function () {
 
   function islandLinkCall(name, args) {
     var link = window.WebUIABILink;
-    if (!link || typeof link[name] !== 'function') { return 0; }
-    try { return link[name].apply(link, args) || 0; } catch (error) { return 0; }
+    if (link && typeof link[name] === 'function') {
+      try { return link[name].apply(link, args) || 0; } catch (error) { return 0; }
+    }
+    (window.__webuiLink || (window.__webuiLink = [])).push(name, args);
+    return 0;
   }
+
 
   function islandLinkSink(mod) {
     return function (channel, bytes) {
@@ -3921,16 +3925,10 @@ window.WebUIEngine = (function () {
 
   function loadSync(log) {
     var capabilities = (_islandConfig && _islandConfig.capabilities) || [];
-    loadShim(log, 'sync', '/ui/webui-abi-sync.js',
-      function () {
-        return !!document.querySelector('[data-webui-sync]')
-          || capabilities.indexOf('sync') !== -1
-          || capabilities.indexOf('storage') !== -1;
-      },
-      function () {
-        if (window.WebUIABISync && typeof window.WebUIABISync.mountAll === 'function') { window.WebUIABISync.mountAll(); }
-      },
-      'sync asset unavailable; collaboration stays local');
+    loadShim(log, 'sync', '/ui/webui-abi-link.js',
+      function () { return ~capabilities.indexOf('sync') || ~capabilities.indexOf('storage'); },
+      function () { },
+      'no link; sync stays local');
   }
 
   function init(opts) {

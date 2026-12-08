@@ -192,6 +192,22 @@ public protocol InteractiveIsland: Sendable {
 	/// that expects either `0` or nothing.
 	static var schemaVersion: UInt16 { get }
 
+	/// the WUI2 room this island's pose writes ride, or `nil` for an island
+	/// that speaks no collaborative transport.
+	///
+	/// `nil` by default. a conformer that names a room has its artifact join it
+	/// once, at start-up, through `webui_link.link_join`; the peer id it binds as
+	/// is ``syncPeer``. an island whose grant omits `.sync` joins nothing, so a
+	/// room name alone ships no bytes and no connection.
+	static var syncRoom: String? { get }
+
+	/// the peer id this replica binds and stamps its writes with.
+	///
+	/// a small stable integer derived from ``syncRoom`` — every tab of one
+	/// product derives the same number, and the stamp's epoch/counter is what
+	/// separates their writes. a product that needs one id per tab overrides it.
+	static var syncPeer: UInt32 { get }
+
 	/// the state a region starts in, derived from its mount input.
 	static func initialState(from input: Input) -> State
 
@@ -236,6 +252,25 @@ extension InteractiveIsland {
 	/// versioned from the start: an interactive island's frame carries schema
 	/// `1`, and the legacy `0` stays readable.
 	public static var schemaVersion: UInt16 { 1 }
+
+	/// no collaborative transport by default.
+	public static var syncRoom: String? { nil }
+
+	/// a stable, small peer id derived from ``syncRoom``.
+	///
+	/// fnv-1a 32 over the room name, folded to 16 bits and never zero (zero is
+	/// the "no author" stamp the room refuses). both the browser and the host
+	/// derive the same number from the same string, so a peer id is a property of
+	/// the product, not of a build.
+	public static var syncPeer: UInt32 {
+		var hash: UInt32 = 2_166_136_261
+		for byte in (syncRoom ?? "").utf8 {
+			hash ^= UInt32(byte)
+			hash = hash &* 16_777_619
+		}
+		let folded = hash & 0x0000_FFFF
+		return folded == 0 ? 1 : folded
+	}
 
 	/// no reducer by default: an island that steps only binary host events
 	/// leaves every action frame alone.

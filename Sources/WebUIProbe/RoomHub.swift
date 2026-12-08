@@ -1,9 +1,8 @@
 import Foundation
 import Logging
 import Synchronization
-import WebUICanvaSync
+import WebUICanvaWorkspace
 import WebUIServer
-import WebUISync
 import WebUIWire
 
 // the phase-3 room transport (d12).
@@ -77,8 +76,7 @@ actor RoomHub: BinaryFrameIngress {
 
 	private var peers: [Int: UInt32] = [:]
 	private var leader: Int?
-	private var document = CanvaSyncDocument()
-	private var histories: [UInt32: EditHistory<CanvaSyncDocument>] = [:]
+	private var document = CanvaPoseDocument()
 	private var committed: [CanvaSyncRecord] = []
 	private var seen: Set<String> = []
 	private var commits = 0
@@ -222,9 +220,7 @@ actor RoomHub: BinaryFrameIngress {
 			return [Self.refusal(.notAuthorized, roomID: roomHash)]
 		}
 		seen.insert(key)
-		var history = histories[author] ?? EditHistory(origin: author)
-		_ = history.record(record.op, origin: author, in: &document, at: record.stamp)
-		histories[author] = history
+		document.apply(record)
 		committed.append(record)
 		if committed.count > 4_096 { committed.removeFirst(committed.count - 4_096) }
 		commits += 1

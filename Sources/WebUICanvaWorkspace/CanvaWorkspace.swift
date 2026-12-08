@@ -1,17 +1,29 @@
 import WebUICanvas
 import WebUIWire
 
-// the canvalite workspace (d8).
+// the canvalite workspace (d8, n3a).
 //
 // this target is the shell half: the region's markup, the input state machine
-// that turns pointer frames into scene edits, and the one-frame render call.
-// the document, the hit/marquee/gizmo/snap math and the display-list encoder
-// live in `WebUICanvas`; the wasm entry lives in `WebUICanvaWorkspaceIsland`.
+// that turns host events into scene edits, the replicated pose bookkeeping and
+// the region's two render doors. the document, the hit/marquee/gizmo/snap math
+// and the display-list encoder live in `WebUICanvas`; the wasm entry lives in
+// `WebUICanvaWorkspaceIsland`.
 //
-// the state machine is host-testable: every `handle(_:)` is a pure function of
-// the frame and the current state, and `renderFrame()` encodes through the same
-// `DisplayListEncoder` the island flushes. a test drives a drag and asserts the
-// bytes a browser would receive.
+// n3a moved the island onto the unified `InteractiveIsland` door. the state is
+// ``CanvaInteraction`` — the value that already owned the scene, the camera and
+// the gesture — so the artifact's per-region state and its event machine are
+// one type, and `CanvaWorkspace` is the stateless namespace the product's
+// conformance and the probe's server fallback both call:
+//
+//   * `seed(_:peer:)`        the state a mount input starts in.
+//   * `region(_:width:)`     the region's markup for a state.
+//   * `CanvaAction`          the toolbar's wire vocabulary (reduced locally).
+//   * `CanvaInteraction.handle(_:)`  the binary host events (pointer, wheel,
+//                            key, resize, link) the artifact's event hook maps.
+//
+// the state machine is host-testable: every mutation is a pure function of the
+// event and the current state, and `HostTestRig<CanvaWorkspace>` drives the
+// same `handle`/`render` pair the artifact calls.
 
 // MARK: - CanvaWorkspaceConfig
 
@@ -42,54 +54,65 @@ public struct CanvaWorkspaceConfig: Sendable, Equatable {
 
 // MARK: - CanvaWorkspace
 
-/// the region's markup and its mount input.
+/// the region's markup and mount input, as free functions over the state.
 public enum CanvaWorkspace: Sendable {
 	/// the capability name the engine mounts (`data-webui-island`).
 	public static let islandName = "canva-workspace"
 
+	/// the toolbar's verbs in draw order: the label and the action verb.
+	///
+	/// one table rather than six nested builder closures — the wire verb the
+	/// button carries is the same string the shim prefixes with the canvas's
+	/// action family, so the markup, the shim and the reducer cannot disagree.
+	static let tools: [(label: String, action: String)] = [
+		("Select", "tool-select"),
+		("Pen", "tool-pen"),
+		("Fit", "fit"),
+		("Delete", "delete"),
+		("PNG", "export-png"),
+		("SVG", "export-svg"),
+	]
+
+	/// the export size the toolbar's PNG/SVG buttons produce.
+	///
+	/// it matches the surface shim's own export canvas, so the display list the
+	/// island flushes and the canvas the host replays it into agree 1:1.
+	public static let exportWidth: Float = 1600
+	public static let exportHeight: Float = 1000
+
+	/// the state a region starts in, seeded from its mount input.
+	public static func seed(_ input: String, peer: UInt32 = 0) -> CanvaInteraction {
+		CanvaInteraction(config: CanvaWorkspaceConfig.decode(input), peerID: peer)
+	}
+
 	/// the region: a toolbar, the canvas surface, and a status line carrying the
 	/// document's measured shape count.
-	public static func body(_ input: String, width: Int?) -> ViewNode {
-		let config = CanvaWorkspaceConfig.decode(input)
+	public static func region(_ state: CanvaInteraction, width: Int?) -> ViewNode {
+		let count = state.scene.count
 		return Div(class: "canva") {
 			Div(class: "canva__toolbar") {
 				Element(.span, [.class(ClassName("canva__title"))]) { Text("CanvaLite") }
-				Element(.button, [
-					.class(ClassName("button button--ghost button--sm")),
-					.custom(name: "data-gfx-action", value: "tool-select"),
-					.type("button"),
-				]) { Text("Select") }
-				Element(.button, [
-					.class(ClassName("button button--ghost button--sm")),
-					.custom(name: "data-gfx-action", value: "tool-pen"),
-					.type("button"),
-				]) { Text("Pen") }
-				Element(.button, [
-					.class(ClassName("button button--ghost button--sm")),
-					.custom(name: "data-gfx-action", value: "fit"),
-					.type("button"),
-				]) { Text("Fit") }
-				Element(.button, [
-					.class(ClassName("button button--ghost button--sm")),
-					.custom(name: "data-gfx-action", value: "delete"),
-					.type("button"),
-				]) { Text("Delete") }
-				Element(.button, [
-					.class(ClassName("button button--ghost button--sm")),
-					.custom(name: "data-gfx-action", value: "export-png"),
-					.type("button"),
-				]) { Text("PNG") }
-				Element(.button, [
-					.class(ClassName("button button--ghost button--sm")),
-					.custom(name: "data-gfx-action", value: "export-svg"),
-					.type("button"),
-				]) { Text("SVG") }
+				for tool in tools {
+					Element(.button, [
+						.class(ClassName("button button--ghost button--sm")),
+						.custom(name: "data-gfx-action", value: tool.action),
+						.type("button"),
+					]) { Text(tool.label) }
+				}
 			}
 			Div(class: "canva__stage") {
 				Element(.canvas, [
 					.class(ClassName("canva__surface")),
 					.data(name: "webui-gfx", value: "canva"),
 					.custom(name: "data-gfx-island", value: islandName),
+					// the island's action family: the shim prefixes every
+					// `data-gfx-action` value with it, so the control's markup
+					// stays a bare verb while the wire frame is a full action id.
+					.custom(name: "data-gfx-actions", value: CanvaAction.family),
+					// the unified host events: this island reads the client ABI's
+					// channels, not the 28-byte legacy frame the sheets product
+					// still decodes until N3b migrates it.
+					.custom(name: "data-gfx-events", value: "host"),
 					.tabindex(0),
 					.role(.img),
 					.aria([.label("CanvaLite workspace")]),
@@ -98,21 +121,151 @@ public enum CanvaWorkspace: Sendable {
 			Div(class: "canva__status") {
 				Element(.span, [
 					.class(ClassName("canva__count")),
-					.data(name: "canva-shapes", value: String(config.count)),
-				]) { Text(String(config.count) + " shapes") }
+					.data(name: "canva-shapes", value: String(count)),
+				]) { Text(String(count) + " shapes") }
 				Element(.span, [.class(ClassName("canva__hint"))]) { Text("drag to pan · ctrl+wheel to zoom · marquee to select") }
 			}
 		}.viewNode
 	}
 }
 
+// MARK: - CanvaAction
+
+/// the toolbar's wire vocabulary.
+///
+/// the same `ActionKey` spelling a page-routed control uses: the shim reads the
+/// button's `data-gfx-action`, prefixes the canvas's action family and hands the
+/// frame to the artifact's action door, which decodes it here and reduces it
+/// against the region's state. no command table lives in javascript.
+public enum CanvaAction: DecodableAction {
+	/// the family every toolbar verb belongs to.
+	public static let family = "canva"
+
+	/// the select tool.
+	case toolSelect
+	/// the freehand pen.
+	case toolPen
+	/// fit the whole document into the viewport.
+	case fit
+	/// delete the selection.
+	case delete
+	/// render the full document as a PNG.
+	case exportPNG
+	/// render the full document as an SVG.
+	case exportSVG
+	/// disarm the export request the host just captured.
+	case exportDone
+
+	/// the verb, as the one slot the wire id carries.
+	public var verb: String {
+		switch self {
+		case .toolSelect: return "tool-select"
+		case .toolPen: return "tool-pen"
+		case .fit: return "fit"
+		case .delete: return "delete"
+		case .exportPNG: return "export-png"
+		case .exportSVG: return "export-svg"
+		case .exportDone: return "export-done"
+		}
+	}
+
+	/// the encoder half: what a `data-island-action` would write.
+	public var parts: [ActionPart] { [ActionPart(verb)] }
+
+	/// the decoder half: any other frame in this family is not modelled.
+	///
+	/// the comparison is on the segment's *encoded* text, not its decoded
+	/// value: every verb here is `[a-z0-9-]+`, so the two are the same string and
+	/// the base64 door — a whole decoder — never enters the artifact.
+	public init?(parts: [ActionPart]) {
+		guard parts.count == 1 else { return nil }
+		switch parts[0].encoded {
+		case "tool-select": self = .toolSelect
+		case "tool-pen": self = .toolPen
+		case "fit": self = .fit
+		case "delete": self = .delete
+		case "export-png": self = .exportPNG
+		case "export-svg": self = .exportSVG
+		case "export-done": self = .exportDone
+		default: return nil
+		}
+	}
+}
+
+// MARK: - CanvaExportRequest
+
+/// one armed export: the surface size and the image kind the host will capture.
+public struct CanvaExportRequest: Sendable, Equatable {
+	/// the export surface's width in device pixels.
+	public var width: Float
+	/// the export surface's height in device pixels.
+	public var height: Float
+	/// `0` png, `1` webp, `2` svg — the host shim's kind numbering.
+	public var kind: UInt8
+
+	public init(width: Float, height: Float, kind: UInt8 = 0) {
+		self.width = width
+		self.height = height
+		self.kind = kind
+	}
+}
+
+// MARK: - CanvaStampClock
+
+/// the hybrid logical clock one replica stamps its pose writes with.
+///
+/// wall time plus a same-instant counter: two edits in one millisecond still
+/// get a total order, and a remote stamp ahead of the local clock pulls it
+/// forward (`observe`), so an edit made after receiving a record always wins.
+public struct CanvaStampClock: Sendable, Equatable {
+	/// the last stamp this clock issued or observed.
+	public private(set) var last: HLC = .zero
+
+	public init() {}
+
+	/// mint the next stamp for `peer` at `nowMilliseconds`.
+	///
+	/// the first stamp is at least counter `1`, so it is strictly greater than
+	/// the `.zero` a shape carries before it has ever been posed.
+	public mutating func mint(nowMilliseconds: Double, peer: UInt32) -> HLC {
+		let seconds = UInt64(max(nowMilliseconds, 0) / 1000)
+		if seconds > last.epochSeconds {
+			last = HLC(epochSeconds: seconds, counter: 0, peerID: peer)
+		} else {
+			last = HLC(epochSeconds: last.epochSeconds, counter: last.counter + 1, peerID: peer)
+		}
+		return last
+	}
+
+	/// pull the clock forward past a remote stamp.
+	public mutating func observe(_ stamp: HLC) {
+		if stamp > last { last = stamp }
+	}
+}
+
+// MARK: - CanvaPoseStep
+
+/// one shape's pose at a point in time — the unit the undo stack stores.
+public struct CanvaPoseStep: Sendable, Equatable {
+	/// the shape.
+	public var shapeID: UInt32
+	/// the pose it had.
+	public var pose: CanvaPose
+
+	public init(shapeID: UInt32, pose: CanvaPose) {
+		self.shapeID = shapeID
+		self.pose = pose
+	}
+}
+
 // MARK: - CanvaInteraction
 
-/// the workspace's input state machine.
+/// the workspace's state: the scene, the camera, the chrome and the gesture,
+/// plus the replicated-pose bookkeeping the client keeps for them.
 ///
-/// one instance owns the scene, the camera, the chrome and the active gesture.
-/// `handle(_:)` returns whether the frame changed anything the client should
-/// paint, so an idle pointer event never costs a draw.
+/// one instance owns the document; `handle(_:)` returns whether the frame
+/// changed anything the client should paint, so an idle pointer event never
+/// costs a draw.
 public struct CanvaInteraction: Sendable {
 
 	/// the document.
@@ -121,6 +274,21 @@ public struct CanvaInteraction: Sendable {
 	public private(set) var camera: CanvasCamera
 	/// the transient overlays.
 	public private(set) var chrome: CanvaChrome
+
+	/// the peer id this replica authors pose writes under.
+	public private(set) var peerID: UInt32
+	/// the stamp clock behind every local write.
+	public private(set) var clock = CanvaStampClock()
+	/// the pose writes waiting for the link and log doors.
+	private var pendingRecords: [CanvaSyncRecord] = []
+	/// the pose each gesture started from, so its end can diff.
+	private var gestureStart: [CanvaPoseStep] = []
+	/// the poses the last gesture replaced — the one undo step this replica keeps.
+	private var undoStep: [CanvaPoseStep] = []
+	/// the poses the last undo replaced — the one redo step.
+	private var redoStep: [CanvaPoseStep] = []
+	/// the armed export, when the host asked for one.
+	public private(set) var exportRequest: CanvaExportRequest?
 
 	/// the gesture in progress.
 	private enum Gesture: Sendable, Equatable {
@@ -135,22 +303,25 @@ public struct CanvaInteraction: Sendable {
 	private var gesture: Gesture = .none
 	private var dragOrigin: PointF = .zero
 	private var lastWorld: PointF = .zero
+	/// the last pointer sample's view-space point, the focal point a wheel uses.
+	private var lastPointer: PointF = .zero
 	private var baseBounds: RectF = .zero
 	private var rotateCenter: PointF = .zero
 	private var rotateStartAngle: Float = 0
-	/// whether the first full-document frame has been painted.
-	public private(set) var didPaintFullDocument = false
-
-	/// record that the full-document frame has been painted.
-	public mutating func markFullDocumentPainted() {
-		didPaintFullDocument = true
-	}
+	/// whether the next render must paint the whole document.
+	///
+	/// set by a container measurement (the mount frame and every resize) and
+	/// cleared by the next event: the first paint cannot cull — the camera has no
+	/// viewport until the client measures the canvas — and a resize changes the
+	/// frustum, so one full frame is the honest answer to both.
+	public private(set) var pendingFullPaint = true
 
 	/// build an interaction over a seeded document.
-	public init(config: CanvaWorkspaceConfig = CanvaWorkspaceConfig()) {
+	public init(config: CanvaWorkspaceConfig = CanvaWorkspaceConfig(), peerID: UInt32 = 0) {
 		scene = CanvaScene(count: config.count, seed: config.seed)
 		camera = CanvasCamera()
 		chrome = CanvaChrome()
+		self.peerID = peerID
 	}
 
 	// MARK: - frames
@@ -161,31 +332,45 @@ public struct CanvaInteraction: Sendable {
 	/// lands in one wasm call and one display list. every op leaves the state
 	/// consistent: a malformed sample is ignored, a resize never inverts a
 	/// shape, and a wheel's focal point stays under the cursor.
-	public mutating func handle(_ frame: CanvaInputFrame) -> Bool {
+	public mutating func handle(_ frame: CanvaInputFrame, now: Double = 0) -> Bool {
+		pendingFullPaint = false
 		switch frame.op {
 		case .attach, .resize:
 			let dpr = min(max(frame.pressure, 1), 4)
 			camera.setDPR(dpr)
 			camera.setViewport(SizeF(width: frame.x * dpr, height: frame.y * dpr))
+			pendingFullPaint = true
 			return true
 		case .down:
 			return pointerDown(frame)
 		case .move:
 			return pointerMove(frame)
 		case .up:
-			finishGesture()
+			finishGesture(now: now)
 			return true
 		case .cancel:
 			gesture = .none
+			gestureStart = []
 			chrome.marquee = nil
 			chrome.activeStroke = nil
 			chrome.guides = []
 			return true
 		case .wheel:
-			return wheel(frame)
+			return legacyWheel(frame)
 		case .action:
-			return action(frame)
+			// the binary frame's toolbar verb. the mounted client sends the
+			// island's `CanvaAction` frames instead (the action door), but the
+			// frame path stays: the renderer's tests drive it directly.
+			guard let name = Self.actionName(frame.actionBytes) else { return false }
+			switch name {
+			case "tool-select": return reduce(.toolSelect)
+			case "tool-pen": return reduce(.toolPen)
+			case "delete": return reduce(.delete, now: now)
+			case "fit": return reduce(.fit)
+			default: return false
+			}
 		case .export:
+			exportRequest = CanvaExportRequest(width: frame.x, height: frame.y)
 			return true
 		case .trap:
 			// the gate's fault-injection door: read outside linear memory so the
@@ -194,6 +379,258 @@ public struct CanvaInteraction: Sendable {
 			_ = pointer.load(as: UInt32.self)
 			return false
 		}
+	}
+
+	/// apply one standard pointer sample; `true` when the client should paint.
+	///
+	/// this is the unified door's shape of the same gesture: a `PointerSample`
+	/// becomes the `CanvaInputFrame` op the state machine already speaks, so the
+	/// pointer pipeline has one implementation and the host's channel layout has
+	/// nothing to do with it.
+	public mutating func pointer(_ sample: PointerSample, now: Double = 0) -> Bool {
+		lastPointer = viewPoint(sample.x, sample.y)
+		let op: CanvaInputOp
+		switch sample.phase {
+		case .down: op = .down
+		case .move: op = .move
+		case .up: op = .up
+		case .cancel: op = .cancel
+		}
+		let flags: UInt8 = (sample.kind == .pen ? 0x01 : 0) | (isShiftHeld ? 0x04 : 0)
+		let frame = CanvaInputFrame(
+			op: op,
+			flags: flags,
+			pointerID: sample.pointerID,
+			x: sample.x,
+			y: sample.y,
+			pressure: sample.pressure
+		)
+		return handle(frame, now: now)
+	}
+
+	/// whether a shift modifier is held for the pointer stream.
+	///
+	/// the pointer channel carries buttons, not modifiers; the key channel is
+	/// where a chord arrives, so the state machine remembers the last key's shift
+	/// bit and a drag reads it here.
+	private var isShiftHeld = false
+
+	// MARK: - wheel
+
+	/// apply one `CanvaInputFrame` wheel op: `pressure` is the zoom scale,
+	/// `tiltX`/`tiltY` the pan delta.
+	///
+	/// the binary frame's own vocabulary, kept for the frame door the renderer's
+	/// tests drive. the mounted client sends the unified wheel event instead,
+	/// whose raw deltas `wheel(dx:dy:modifiers:)` interprets.
+	private mutating func legacyWheel(_ frame: CanvaInputFrame) -> Bool {
+		pendingFullPaint = false
+		let focal = viewPoint(frame.x, frame.y)
+		let scale = frame.pressure
+		if scale > 0, abs(scale - 1) > 0.0001 {
+			camera.setZoom(camera.zoom * scale, focalPoint: focal)
+		} else {
+			camera.pan(byView: PointF(x: frame.tiltX * camera.dpr, y: frame.tiltY * camera.dpr))
+		}
+		return true
+	}
+
+	/// apply one wheel delta; `true` when the client should paint.
+	///
+	/// `ctrl` (the trackpad pinch's modifier) zooms about the last pointer
+	/// position with the same `exp(-dy/100)` curve the shim used to compute in
+	/// javascript; a bare wheel pans. the curve and the clamp live here now — the
+	/// shim forwards raw deltas.
+	public mutating func wheel(dx: Float, dy: Float, modifiers: UInt8) -> Bool {
+		pendingFullPaint = false
+		let focal = lastPointer
+		if modifiers & 0x02 != 0 {
+			var scale = 1 - dy * 0.01
+			if scale < 0.2 { scale = 0.2 }
+			if scale > 5 { scale = 5 }
+			camera.setZoom(camera.zoom * scale, focalPoint: focal)
+		} else {
+			camera.pan(byView: PointF(x: -dx * camera.dpr, y: -dy * camera.dpr))
+		}
+		return true
+	}
+
+	/// apply one container measurement: css pixels and the device ratio.
+	public mutating func resize(width: Int32, height: Int32, dpr: Float) -> Bool {
+		let ratio = min(max(dpr, 1), 4)
+		camera.setDPR(ratio)
+		camera.setViewport(SizeF(width: Float(width) * ratio, height: Float(height) * ratio))
+		pendingFullPaint = true
+		return true
+	}
+
+	// MARK: - keys
+
+	/// the shortcut table, in swift.
+	///
+	/// the same verbs the toolbar's buttons carry: `p`/`v` switch tools, delete
+	/// removes the selection, `escape` fits the document, and the meta chords are
+	/// undo/redo. `true` when the key changed the document. the table lives here
+	/// — never in javascript — so the shim forwards keys and knows no commands.
+	public mutating func key(_ key: String, phase: UInt8, modifiers: UInt8, now: Double = 0) -> Bool {
+		isShiftHeld = modifiers & 0x01 != 0
+		guard phase == 0 else { return false }
+		pendingFullPaint = false
+		let meta = modifiers & 0x08 != 0
+		let shift = modifiers & 0x01 != 0
+		if meta {
+			switch key {
+			case "z", "Z":
+				return shift ? redo(now: now) : undo(now: now)
+			case "y", "Y":
+				return redo(now: now)
+			default:
+				return false
+			}
+		}
+		switch key {
+		case "p", "P":
+			chrome.tool = .pen
+			return true
+		case "v", "V":
+			chrome.tool = .select
+			return true
+		case "Delete", "Backspace":
+			scene.deleteSelection()
+			finishGesture(now: now)
+			return true
+		case "Escape":
+			fitToDocument()
+			return true
+		default:
+			return false
+		}
+	}
+
+	// MARK: - actions
+
+	/// reduce one toolbar verb; `true` when the document changed.
+	///
+	/// the action door (`IslandEntry`'s reducer) calls this; a verb that only
+	/// arms a host capture — the export pair — reports `false` because the
+	/// document itself did not move.
+	@discardableResult
+	public mutating func reduce(_ action: CanvaAction, now: Double = 0) -> Bool {
+		pendingFullPaint = false
+		switch action {
+		case .toolSelect:
+			chrome.tool = .select
+			return false
+		case .toolPen:
+			chrome.tool = .pen
+			return false
+		case .fit:
+			fitToDocument()
+			return true
+		case .delete:
+			scene.deleteSelection()
+			finishGesture(now: now)
+			return true
+		case .exportPNG:
+			exportRequest = CanvaExportRequest(width: CanvaWorkspace.exportWidth, height: CanvaWorkspace.exportHeight, kind: 0)
+			return false
+		case .exportSVG:
+			exportRequest = CanvaExportRequest(width: CanvaWorkspace.exportWidth, height: CanvaWorkspace.exportHeight, kind: 2)
+			return false
+		case .exportDone:
+			exportRequest = nil
+			return false
+		}
+	}
+
+	// MARK: - replicated poses
+
+	/// the pose writes this replica owes the link and the log.
+	///
+	/// draining is the send: the artifact's event hook hands each record to
+	/// `link_send` (and `log_append` when `.storage` is granted) right after the
+	/// handler returns, so the state stays the single source of truth.
+	public mutating func drainPoseRecords() -> [CanvaSyncRecord] {
+		guard !pendingRecords.isEmpty else { return [] }
+		let drained = pendingRecords
+		pendingRecords = []
+		return drained
+	}
+
+	/// apply one remote record under the per-shape last-writer-wins rule.
+	///
+	/// the stamp is resident on the shape, so the merge is one comparison. the
+	/// local clock is pulled past the remote stamp first: a local edit made after
+	/// receiving this record always wins, whatever the two wall clocks say.
+	@discardableResult
+	public mutating func applyRemote(_ record: CanvaSyncRecord) -> Bool {
+		guard record.op.kind == .setPose else { return false }
+		pendingFullPaint = false
+		clock.observe(record.stamp)
+		let pose = record.op.pose
+		return scene.applyPose(
+			shapeID: record.op.shapeID,
+			x: pose.x,
+			y: pose.y,
+			rotation: pose.rotation,
+			scale: pose.scale,
+			stamp: record.stamp
+		)
+	}
+
+	/// the digest of every shape with a winning pose.
+	public func poseDigest() -> String {
+		scene.poseDigest()
+	}
+
+	/// undo the last gesture; `true` when anything moved.
+	///
+	/// the restore is a new write, not a rewind: it mints a fresh stamp per
+	/// shape, so an undo beats a concurrent remote write the way any other local
+	/// edit does, and it reaches the room like one. one gesture is one step — the
+	/// same granularity the phase-3 proof's undo counted.
+	@discardableResult
+	public mutating func undo(now: Double = 0) -> Bool {
+		guard !undoStep.isEmpty else { return false }
+		redoStep = restore(undoStep, now: now)
+		undoStep = []
+		scene.rebuildIndex()
+		return true
+	}
+
+	/// redo the gesture the last undo took back.
+	@discardableResult
+	public mutating func redo(now: Double = 0) -> Bool {
+		guard !redoStep.isEmpty else { return false }
+		undoStep = restore(redoStep, now: now)
+		redoStep = []
+		scene.rebuildIndex()
+		return true
+	}
+
+	/// apply `steps` under fresh stamps and answer the poses they replaced.
+	private mutating func restore(_ steps: [CanvaPoseStep], now: Double) -> [CanvaPoseStep] {
+		var replaced: [CanvaPoseStep] = []
+		replaced.reserveCapacity(steps.count)
+		for entry in steps {
+			if let current = scene.poseFields(of: entry.shapeID) {
+				replaced.append(CanvaPoseStep(
+					shapeID: entry.shapeID,
+					pose: CanvaPose(x: current.x, y: current.y, rotation: current.rotation, scale: current.scale)
+				))
+			}
+			let stamp = clock.mint(nowMilliseconds: now, peer: peerID)
+			scene.applyPose(
+				shapeID: entry.shapeID,
+				x: entry.pose.x,
+				y: entry.pose.y,
+				rotation: entry.pose.rotation,
+				scale: entry.pose.scale,
+				stamp: stamp
+			)
+			enqueuePose(entry.shapeID, stamp: stamp)
+		}
+		return replaced
 	}
 
 	/// the view-space point of a css-pixel sample.
@@ -209,10 +646,12 @@ public struct CanvaInteraction: Sendable {
 
 	private mutating func pointerDown(_ frame: CanvaInputFrame) -> Bool {
 		let world = worldPoint(frame.x, frame.y)
+		lastPointer = viewPoint(frame.x, frame.y)
 		lastWorld = world
 		dragOrigin = world
 		chrome.guides = []
 		chrome.marquee = nil
+		gestureStart = []
 		let scale = max(camera.scale, 0.0001)
 
 		if chrome.tool == .pen {
@@ -236,6 +675,7 @@ public struct CanvaInteraction: Sendable {
 			default:
 				gesture = .resize(handle: handle)
 			}
+			gestureStart = poses(of: scene.selection)
 			return true
 		}
 
@@ -247,6 +687,7 @@ public struct CanvaInteraction: Sendable {
 			}
 			baseBounds = scene.selectionBounds
 			gesture = .move
+			gestureStart = poses(of: scene.selection)
 			return true
 		}
 
@@ -262,6 +703,7 @@ public struct CanvaInteraction: Sendable {
 			changed = applyMove(worldPoint(sample.x, sample.y), pressure: sample.pressure) || changed
 		}
 		changed = applyMove(worldPoint(frame.x, frame.y), pressure: frame.pressure) || changed
+		lastPointer = viewPoint(frame.x, frame.y)
 		return changed
 	}
 
@@ -307,7 +749,12 @@ public struct CanvaInteraction: Sendable {
 		}
 	}
 
-	private mutating func finishGesture() {
+	/// close the gesture: publish the pose writes it produced, and close it.
+	///
+	/// one gesture is one undo step and one batch of records: every shape whose
+	/// pose actually moved is stamped, marked and queued, so a drag of a
+	/// twelve-shape selection is twelve writes in one frame, not twelve frames.
+	private mutating func finishGesture(now: Double = 0) {
 		if case .stroke = gesture, let stroke = chrome.activeStroke {
 			scene.addStroke(stroke)
 		}
@@ -316,45 +763,68 @@ public struct CanvaInteraction: Sendable {
 		chrome.marquee = nil
 		chrome.guides = []
 		scene.rebuildIndex()
+		publishGesturePoses(now: now)
 	}
 
-	// MARK: - wheel
-
-	private mutating func wheel(_ frame: CanvaInputFrame) -> Bool {
-		let focal = viewPoint(frame.x, frame.y)
-		let scale = frame.pressure
-		if scale > 0, abs(scale - 1) > 0.0001 {
-			camera.setZoom(camera.zoom * scale, focalPoint: focal)
-		} else {
-			camera.pan(byView: PointF(x: frame.tiltX * camera.dpr, y: frame.tiltY * camera.dpr))
+	/// diff the gesture's start snapshot against the scene and queue the writes.
+	private mutating func publishGesturePoses(now: Double) {
+		guard !gestureStart.isEmpty else { return }
+		var before: [CanvaPoseStep] = []
+		for entry in gestureStart {
+			guard let current = scene.poseFields(of: entry.shapeID) else { continue }
+			let pose = CanvaPose(x: current.x, y: current.y, rotation: current.rotation, scale: poseScale(of: entry.shapeID))
+			guard pose != entry.pose else { continue }
+			before.append(entry)
+			let stamp = clock.mint(nowMilliseconds: now, peer: peerID)
+			scene.markPose(shapeID: entry.shapeID, scale: pose.scale, stamp: stamp)
+			enqueuePose(entry.shapeID, stamp: stamp)
 		}
-		return true
+		gestureStart = []
+		guard !before.isEmpty else { return }
+		undoStep = before
+		redoStep = []
 	}
 
-	// MARK: - actions
+	/// the uniform scale a shape's live size represents over its seeded size.
+	private func poseScale(of id: UInt32) -> Float {
+		guard let shape = scene.shape(id: id), shape.baseSize.width > 0 else { return 1 }
+		return shape.size.width / shape.baseSize.width
+	}
 
-	private mutating func action(_ frame: CanvaInputFrame) -> Bool {
-		switch Self.actionName(frame.actionBytes) {
-		case "tool-select":
-			chrome.tool = .select
-		case "tool-pen":
-			chrome.tool = .pen
-		case "delete":
-			scene.deleteSelection()
-			finishGesture()
-		case "fit":
-			fitToDocument()
-		default:
-			return false
+	/// the current poses of `ids`, as undo steps.
+	private func poses(of ids: [UInt32]) -> [CanvaPoseStep] {
+		var steps: [CanvaPoseStep] = []
+		steps.reserveCapacity(ids.count)
+		for id in ids {
+			guard let fields = scene.poseFields(of: id) else { continue }
+			steps.append(CanvaPoseStep(
+				shapeID: id,
+				pose: CanvaPose(x: fields.x, y: fields.y, rotation: fields.rotation, scale: fields.scale)
+			))
 		}
-		return true
+		return steps
 	}
+
+	/// queue one record for the shape's current pose at `stamp`.
+	private mutating func enqueuePose(_ id: UInt32, stamp: HLC) {
+		guard let fields = scene.poseFields(of: id) else { return }
+		pendingRecords.append(CanvaSyncRecord(
+			op: CanvaSyncOp(shapeID: id, pose: CanvaPose(
+				x: fields.x,
+				y: fields.y,
+				rotation: fields.rotation,
+				scale: fields.scale
+			)),
+			stamp: stamp
+		))
+	}
+
+	// MARK: - actions (legacy frame path)
 
 	/// match an action payload against the toolbar's ascii names.
 	///
-	/// the island's embedded stdlib has no replacement-decoding `String`
-	/// initializer, and an action is a fixed ascii word, so the comparison runs
-	/// over bytes and never builds a string for an unknown action.
+	/// the island's action door decodes ``CanvaAction``; this stays for the
+	/// binary `CanvaInputFrame` path the renderer's tests drive.
 	public static func actionName(_ bytes: [UInt8]) -> String? {
 		for name in ["tool-select", "tool-pen", "delete", "fit"] {
 			if bytes == Array(name.utf8) { return name }
@@ -385,15 +855,9 @@ public struct CanvaInteraction: Sendable {
 	@discardableResult
 	public mutating func renderFrame(fullDocument: Bool = false) -> Int {
 		var encoder = DisplayListEncoder()
-		if fullDocument {
-			CanvaRenderer.renderExport(scene: scene, size: camera.viewport, into: &encoder)
-		} else {
-			CanvaRenderer.render(scene: scene, camera: camera, chrome: chrome, into: &encoder)
-		}
-		encoder.finish()
-		let bytes = encoder.byteCount
+		encode(fullDocument: fullDocument, into: &encoder)
 		encoder.flush()
-		return bytes
+		return encoder.byteCount
 	}
 
 	/// encode the whole document at `width` × `height` device pixels and flush.
@@ -402,9 +866,21 @@ public struct CanvaInteraction: Sendable {
 		var encoder = DisplayListEncoder()
 		CanvaRenderer.renderExport(scene: scene, size: SizeF(width: width, height: height), into: &encoder)
 		encoder.finish()
-		let bytes = encoder.byteCount
 		encoder.flush()
-		return bytes
+		return encoder.byteCount
+	}
+
+	/// encode one frame into `encoder` without flushing it.
+	///
+	/// the island's `render(_:host:)` uses this: it hands the finished bytes to
+	/// `host.flushSurface` instead of reaching for the graphics import itself.
+	public func encode(fullDocument: Bool, into encoder: inout DisplayListEncoder) {
+		if fullDocument {
+			CanvaRenderer.renderExport(scene: scene, size: camera.viewport, into: &encoder)
+		} else {
+			CanvaRenderer.render(scene: scene, camera: camera, chrome: chrome, into: &encoder)
+		}
+		encoder.finish()
 	}
 }
 
