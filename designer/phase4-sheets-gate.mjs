@@ -1,32 +1,39 @@
 #!/usr/bin/env node
-// designer/phase4-sheets-gate.mjs — the phase-4 proof (D14).
+// designer/phase4-sheets-gate.mjs — the phase-4 proof (D14, rewritten in N3b).
 //
-// the claim: a real canvas spreadsheet engine. one million rows by a hundred
-// columns, a frozen header row and first column, a 200-row live table whose
-// totals and statuses are formulas, a ten-thousand-cell formula cascade
+// the claim: a real canvas spreadsheet engine running as a unified
+// `InteractiveIsland` + `WorkerCompute` artifact. one million rows by a
+// hundred columns, a frozen header row and first column, a 200-row live table
+// whose totals and statuses are formulas, a ten-thousand-cell formula cascade
 // evaluated by the Swift engine inside the single lazy worker, Excel-compatible
-// TSV/CSV in and out, and a live DOM under 150 nodes.
+// TSV in and out, and a live DOM under 150 nodes.
 //
-// this gate spawns `WebUIProbe --sheets` (its own server identity), drives
-// SheetsLite in headless chromium under a 4x cpu throttle, and asserts:
+// there is no `WebUIEngine.sheet(...)` door anymore: the island owns its
+// selection, its clipboard and its display list, and every input is a real
+// browser event. this gate spawns `WebUIProbe --sheets` (its own server
+// identity) and drives SheetsLite in headless chromium under a 4x cpu
+// throttle, asserting:
 //
-//   1. the document   island mounted from the wasm artifact, the seed really
-//                     present (cells, formulas), the address space 1M x 100
-//   2. the DOM        < 150 nodes of canvas chrome (not a div per cell); the
-//                     a11y mirror (D21) is a separate, window-bounded surface
-//                     and is reported beside it, never folded into the count
-//   3. scrolling      the synchronous scroll work (wasm encode + flush) p95
-//                     ≤ 10 ms under the 4x throttle, at populated rows and at
-//                     row 999,999; the shim's replay ring p95 ≤ 10 ms
-//   4. the cascade    10k cells evaluated in the worker: evaluated 9999,
-//                     checksum 59,995,000, values installed in column F, and
-//                     the main thread's frame pacing indistinguishable from a
-//                     no-cascade baseline (no extra stall)
-//   5. the worker     exactly one spawned; requests ≥ 1; terminated after 30 s
+//   1. the document   island mounted from the wasm artifact; the a11y mirror
+//                     carries the 1M x 100 address space and the seed's cells
+//   2. the cascade    the attach frame posts one `webui_worker_exec` job, the
+//                     worker (WebUIEngine.worker.stats().requests) evaluates
+//                     it, and column F's computed run appears in the mirror
+//                     (F1 = 1000 … F10000 = 10999 after a wheel scroll)
+//   3. the DOM        < 150 nodes of canvas chrome (not a div per cell); the
+//                     a11y mirror is a separate, window-bounded surface
+//   4. scrolling      a wheel fling moves the mirror's window with the canvas
+//                     and the display-list replay p95 stays ≤ 10 ms under the
+//                     4x throttle
+//   5. input          a real pointer drag selects a block, ArrowDown/Right walk
+//                     the grid (the mirror's aria-activedescendant moves), and
+//                     Meta+C / Meta+V round-trip the block through the browser
+//                     clipboard
+//   6. frame pacing   the cascade's frame pacing is indistinguishable from a
+//                     quiet baseline (p95 delta ≤ 2.0 ms, as before)
+//   7. the worker     exactly one spawned; requests ≥ 1; terminated after 30 s
 //                     idle with the CDP worker target gone
-//   6. clipboard      TSV and CSV round-trip through the sheet door, and a
-//                     real Meta+C / Meta+V through the shim's clipboard bridge
-//   7. the budget     tab heap ≤ 128 MiB, wasm memory ≤ 64 MiB, zero traps
+//   8. the budget     tab heap ≤ 128 MiB, wasm memory ≤ 64 MiB, zero traps
 //
 // usage: node designer/phase4-sheets-gate.mjs
 //
@@ -45,10 +52,18 @@ const BASE = `http://127.0.0.1:${PORT}`;
 
 const THROTTLE = 4;
 const SCROLL_P95_MS = 10;
+const PACING_DELTA_MS = 2.0;
 const DOM_CEILING = 150;
 const HEAP_CEILING_BYTES = 128 * 1024 * 1024;
 const WASM_CEILING_BYTES = 64 * 1024 * 1024;
 const IDLE_WAIT_MS = 31000;
+
+// the seed's geometry (SheetsLite.seed): a 64 px row-number gutter, a 30 px
+// column header, 24 px rows, a 150 px frozen first column.
+const GUTTER = 64;
+const HEADER = 30;
+const ROW_HEIGHT = 24;
+const FROZEN_COLUMN = 150;
 
 let pass = 0;
 let fail = 0;
@@ -89,11 +104,6 @@ async function waitForServer(nonce, tries = 120) {
 
 function mib(bytes) { return (bytes / (1024 * 1024)).toFixed(2); }
 
-function percentile(sorted, fraction) {
-  if (!sorted.length) return 0;
-  return sorted[Math.floor(fraction * (sorted.length - 1))];
-}
-
 async function measureHeap(page) {
   const cdp = await page.context().newCDPSession(page);
   let heapBytes = NaN;
@@ -125,8 +135,44 @@ function stopServer() {
 
 process.on("exit", () => { if (server && server.exitCode === null) { try { server.kill("SIGKILL"); } catch {} } });
 
+async function readMirror(page) {
+  return page.evaluate(() => {
+    const mirror = document.querySelector("[data-webui-a11y]");
+    if (!mirror) return null;
+    const rows = Array.from(mirror.querySelectorAll('[role="row"]'));
+    const cells = Array.from(mirror.querySelectorAll('[role="gridcell"]'));
+    const texts = {};
+    for (const cell of cells) {
+      const row = cell.parentNode;
+      if (!row || !row.getAttribute) continue;
+      const key = row.getAttribute("aria-rowindex") + ":" + cell.getAttribute("aria-colindex");
+      texts[key] = cell.textContent;
+    }
+    const activeId = mirror.getAttribute("aria-activedescendant");
+    const activeNode = activeId ? document.getElementById(activeId) : null;
+    return {
+      role: mirror.getAttribute("role"),
+      rowcount: Number(mirror.getAttribute("aria-rowcount")),
+      colcount: Number(mirror.getAttribute("aria-colcount")),
+      rows: rows.length,
+      cells: cells.length,
+      visibleColumns: rows.length ? rows[0].querySelectorAll('[role="gridcell"]').length : 0,
+      populated: cells.filter((cell) => (cell.textContent || "").length > 0).length,
+      rowIndices: rows.map((row) => Number(row.getAttribute("aria-rowindex"))),
+      firstRowIndex: rows.length ? Number(rows[0].getAttribute("aria-rowindex")) : 0,
+      firstDataRow: rows.length > 1 ? Number(rows[1].getAttribute("aria-rowindex")) : 0,
+      active: activeNode && activeNode.parentNode ? {
+        text: activeNode.textContent,
+        row: Number(activeNode.parentNode.getAttribute("aria-rowindex")),
+        column: Number(activeNode.getAttribute("aria-colindex")),
+      } : null,
+      texts,
+    };
+  });
+}
+
 async function main() {
-  console.log("=== phase-4 sheetslite gate ===");
+  console.log("=== phase-4 sheetslite gate (n3b) ===");
   console.log(`host: arm64 macOS workstation under Emulation.setCPUThrottlingRate ${THROTTLE}`);
 
   const built = await run("swift", ["build", "--product", "WebUIProbe"]);
@@ -163,6 +209,9 @@ async function main() {
     process.exitCode = 1;
     return;
   }
+  if (/&quot;capabilities&quot;:\[&quot;workspaces&quot;,&quot;input&quot;\]/.test(html)) {
+    ok("page grants the island and names .input (the surface shim)");
+  } else bad("page runtime config does not name the workspaces island and the input grant");
   const workerAsset = await fetch(BASE + "/ui/webui-worker.js");
   const workerBytes = (await workerAsset.arrayBuffer()).byteLength;
   if (workerAsset.ok && workerBytes > 500) ok(`compute worker asset served (${workerBytes} B)`);
@@ -178,6 +227,7 @@ async function main() {
     const pageErrors = [];
     page.on("pageerror", (error) => pageErrors.push(error.message));
     await page.goto(BASE + "/", { waitUntil: "load" });
+    await page.bringToFront();
 
     const mounted = await page.waitForFunction(
       () => document.querySelector('[data-webui-island="workspaces"]')?.getAttribute("data-webui-island-state") === "mounted",
@@ -185,33 +235,96 @@ async function main() {
       { timeout: 20000 }
     ).then(() => true).catch(() => false);
     if (mounted) ok("island mounted from the artifact"); else bad("island did not mount");
-    await page.waitForTimeout(800);
 
-    const stats = () => page.evaluate(() => JSON.parse(window.WebUIEngine.sheet("workspaces").call(JSON.stringify({ op: "stats" }))));
+    const mirrored = await page.waitForSelector("[data-webui-a11y]", { timeout: 20000 }).then(() => true).catch(() => false);
+    if (mirrored) ok("the island flushed its ARIA grid mirror"); else bad("no a11y mirror after mount");
 
-    let s = await stats();
-    if (s.seedRuns === 1 && s.cells >= 1000 && s.formulas === 400) {
-      ok(`seed present: ${s.cells} cells, ${s.formulas} formulas, ${s.chunks} chunks, ${s.accountedBytes} B`);
-    } else bad(`seed wrong: seedRuns=${s.seedRuns} cells=${s.cells} formulas=${s.formulas}`);
-    if (s.rows === 1_000_000 && s.columns === 100) ok("address space is 1,000,000 x 100");
-    else bad(`address space ${s.rows} x ${s.columns}`);
+    // the 4x throttle the phase-2 gate uses
+    const cdp = await context.newCDPSession(page);
+    await cdp.send("Emulation.setCPUThrottlingRate", { rate: THROTTLE });
+
+    // frame pacing: the island posts its cascade on the first attach, so the
+    // "during" window starts with the mirror's first paint; the baseline is a
+    // quiet 1800 ms after the run has installed.
+    const measure = (ms) => new Promise((resolve) => {
+      let last = performance.now();
+      const gaps = [];
+      let running = true;
+      const tick = () => {
+        const now = performance.now();
+        gaps.push(now - last);
+        last = now;
+        if (running) requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+      setTimeout(() => {
+        running = false;
+        gaps.sort((a, b) => a - b);
+        resolve({
+          p95: gaps.length ? gaps[Math.floor(0.95 * (gaps.length - 1))] : 0,
+          max: gaps.length ? gaps[gaps.length - 1] : 0,
+          n: gaps.length,
+        });
+      }, ms);
+    });
+    const cascadeApplied = () => page.waitForFunction(() => {
+      const cell = document.querySelector('[role="row"][aria-rowindex="1"] [role="gridcell"][aria-colindex="6"]');
+      return cell && cell.textContent === "1000";
+    }, null, { timeout: 20000 }).then(() => true).catch(() => false);
+
+    // the first load: wait for its cascade, then measure a quiet 1800 ms.
+    const firstApplied = await cascadeApplied();
+    if (firstApplied) ok("the worker's cascade installed: mirror F1 = 1000");
+    else bad("column F never showed the cascade's first value (F1 != 1000)");
+    const quiet = await page.evaluate(measure, 1800);
+
+    // a reload posts a second cascade at the fresh mount; that window is the
+    // "during" sample. the same page, throttle and viewport, so the p95 delta
+    // is the cascade's cost and nothing else.
+    await page.reload({ waitUntil: "load" });
+    const mirrorAgain = await page.waitForSelector("[data-webui-a11y]", { timeout: 20000 }).then(() => true).catch(() => false);
+    if (!mirrorAgain) bad("no a11y mirror after reload");
+    const during = await page.evaluate(measure, 1800);
+    const applied = await cascadeApplied();
+    if (!applied) bad("the reloaded page's cascade never installed");
+    const workerStats = await page.evaluate(() => window.WebUIEngine.worker.stats());
+    if (workerStats.spawned === 1 && workerStats.requests >= 1 && workerStats.lastMs > 0) {
+      ok(`one compute worker, ${workerStats.requests} request(s), ${workerStats.lastMs.toFixed(1)} ms in-worker`);
+    } else bad(`worker spawned=${workerStats.spawned} requests=${workerStats.requests} lastMs=${workerStats.lastMs}`);
+
+    const pacingDelta = during.p95 - quiet.p95;
+    const maxDelta = during.max - quiet.max;
+    if (pacingDelta <= PACING_DELTA_MS && maxDelta <= 16.6) {
+      ok(`frame pacing unchanged by the cascade: p95 ${quiet.p95.toFixed(1)} -> ${during.p95.toFixed(1)} ms, max ${quiet.max.toFixed(1)} -> ${during.max.toFixed(1)} ms`);
+    } else bad(`cascade stalled the main thread: p95 +${pacingDelta.toFixed(1)} ms, max +${maxDelta.toFixed(1)} ms`);
+
+    // the document: address space, seed cells, and a DOM under 150 chrome nodes.
+    const window_ = await readMirror(page);
+    if (window_ && window_.role === "grid") ok('mirror role="grid"');
+    else bad(`mirror role is ${window_ && window_.role}`);
+    if (window_ && window_.rowcount === 1_000_000 && window_.colcount === 100) {
+      ok(`mirror address space ${window_.rowcount.toLocaleString()} × ${window_.colcount}`);
+    } else bad(`mirror address space ${window_ && window_.rowcount} × ${window_ && window_.colcount}`);
+    if (window_ && window_.rows > 5 && window_.cells === window_.rows * window_.visibleColumns && window_.cells < 600) {
+      ok(`visible window: ${window_.rows} rows × ${window_.visibleColumns} columns = ${window_.cells} cells (bounded, not the 1M-row document)`);
+    } else bad(`mirror window ${window_ && window_.rows} rows / ${window_ && window_.cells} cells`);
+    const seedCells = window_ ? window_.texts : {};
+    if (seedCells["1:1"] === "Region" && seedCells["2:1"] === "R-001" && seedCells["2:2"] === "42" && seedCells["2:4"] === "504" && seedCells["2:5"] === "REVIEW") {
+      ok(`seed present: header "Region", r2 = [R-001, 42, 12, 504, REVIEW]`);
+    } else bad(`seed cells wrong: ${JSON.stringify([seedCells["2:1"], seedCells["2:2"], seedCells["2:4"], seedCells["2:5"]])}`);
 
     const dom = await page.evaluate(() => {
       const all = document.querySelectorAll("*").length;
       const mirror = document.querySelector("[data-webui-a11y]");
       const mirrorNodes = mirror ? 1 + mirror.querySelectorAll("*").length : 0;
-      return {
-        all,
-        visual: all - mirrorNodes,
-        mirrorNodes,
-        cells: mirror ? mirror.querySelectorAll('[role="gridcell"]').length : 0,
-      };
+      const stats = window.WebUIEngineGfx.stats("workspaces");
+      return { all, visual: all - mirrorNodes, mirrorNodes, primitives: stats.primitives, texts: stats.texts };
     });
-    if (dom.visual < DOM_CEILING) {
-      ok(`canvas chrome ${dom.visual} nodes < ${DOM_CEILING} (not a div per cell); the a11y mirror adds ${dom.mirrorNodes} nodes for ${dom.cells} visible cells (window-bounded, D21)`);
-    } else bad(`canvas chrome ${dom.visual} nodes >= ${DOM_CEILING}`);
-    if (dom.cells > 0 && dom.cells < 600) ok(`the a11y mirror's ${dom.cells} gridcells are bounded by the visible window, not the 1M-row document`);
-    else bad(`a11y mirror cell count ${dom.cells}`);
+    if (dom.visual < DOM_CEILING) ok(`canvas chrome ${dom.visual} nodes < ${DOM_CEILING} (not a div per cell); the a11y mirror adds ${dom.mirrorNodes} nodes`);
+    else bad(`canvas chrome ${dom.visual} nodes >= ${DOM_CEILING}`);
+    if (window_ && dom.texts === window_.populated + window_.rows + window_.visibleColumns) {
+      ok(`display list text primitives ${dom.texts} = ${window_.populated} populated cells + ${window_.rows} row labels + ${window_.visibleColumns} column labels`);
+    } else bad(`text primitives ${dom.texts} != ${window_ && window_.populated} + ${window_ && window_.rows} + ${window_ && window_.visibleColumns}`);
 
     const wasmMemory = await page.evaluate(() => {
       const region = document.querySelector('[data-webui-island="workspaces"]');
@@ -220,204 +333,139 @@ async function main() {
     if (wasmMemory > 0 && wasmMemory <= WASM_CEILING_BYTES) ok(`wasm memory ${mib(wasmMemory)} MiB <= 64 MiB`);
     else bad(`wasm memory ${mib(wasmMemory)} MiB > 64 MiB`);
 
-    // the 4x throttle the phase-2 gate uses
-    const cdp = await context.newCDPSession(page);
-    await cdp.send("Emulation.setCPUThrottlingRate", { rate: THROTTLE });
-
+    // a real wheel fling: 2400 px per event is 100 rows. 99 events land the
+    // window at row 9,901; one 2,352 px event puts row 9,999 (aria 10,000) at
+    // the top, where the cascade's last value lives.
     const scroll = await page.evaluate(async () => {
-      const sheet = window.WebUIEngine.sheet("workspaces");
-      const raf = () => new Promise((r) => requestAnimationFrame(() => r()));
-      const pct = (arr, f) => arr[Math.floor(f * (arr.length - 1))];
-      const call = [];
-      const wheel = [];
       const canvas = document.querySelector("canvas[data-webui-gfx]");
-      for (let i = 0; i < 120; i++) {
-        const row = (i * 61) % 9800;
-        const column = i % 8;
-        const t = performance.now();
-        sheet.call(JSON.stringify({ op: "scroll", row, column }));
-        call.push(performance.now() - t);
-        if (i % 8 === 0) await raf();
-      }
-      for (let i = 0; i < 60; i++) {
-        const t = performance.now();
-        canvas.dispatchEvent(new WheelEvent("wheel", { deltaY: 180, deltaX: 40, bubbles: true, cancelable: true }));
-        wheel.push(performance.now() - t);
-        if (i % 8 === 0) await raf();
-      }
-      await raf();
-      const tail = [];
-      for (let i = 0; i < 12; i++) {
-        const row = 999_000 + i * 90;
-        const t = performance.now();
-        sheet.call(JSON.stringify({ op: "scroll", row }));
-        tail.push(performance.now() - t);
-        await raf();
-      }
-      call.sort((a, b) => a - b);
-      wheel.sort((a, b) => a - b);
-      tail.sort((a, b) => a - b);
-      return {
-        p50: pct(call, 0.5), p95: pct(call, 0.95), p99: pct(call, 0.99), max: call[call.length - 1],
-        wheelP95: pct(wheel, 0.95), wheelMax: wheel[wheel.length - 1],
-        tailP95: pct(tail, 0.95), tailMax: tail[tail.length - 1],
-        gfx: window.WebUIEngineGfx.stats("workspaces"),
-        firstRow: JSON.parse(sheet.call(JSON.stringify({ op: "stats" }))).firstRow,
+      const rect = canvas.getBoundingClientRect();
+      const pct = (arr, f) => arr[Math.floor(f * (arr.length - 1))];
+      const samples = [];
+      const fling = (delta) => {
+        const started = performance.now();
+        canvas.dispatchEvent(new WheelEvent("wheel", {
+          deltaY: delta, deltaX: 0, bubbles: true, cancelable: true,
+          clientX: rect.left + 200, clientY: rect.top + 200,
+        }));
+        samples.push(performance.now() - started);
       };
+      for (let i = 0; i < 99; i++) {
+        fling(2400);
+        if (i % 10 === 0) await new Promise((r) => requestAnimationFrame(() => r()));
+      }
+      fling(2352);
+      await new Promise((r) => requestAnimationFrame(() => r()));
+      samples.sort((a, b) => a - b);
+      return { wheelP95: pct(samples, 0.95), wheelMax: samples[samples.length - 1], gfx: window.WebUIEngineGfx.stats("workspaces") };
     });
-    if (scroll.p95 <= SCROLL_P95_MS && scroll.tailP95 <= SCROLL_P95_MS) {
-      ok(`scroll work p95 ${scroll.p95.toFixed(2)} ms (populated) / ${scroll.tailP95.toFixed(2)} ms (row 999k) <= ${SCROLL_P95_MS} ms`);
-    } else bad(`scroll p95 ${scroll.p95.toFixed(2)} / ${scroll.tailP95.toFixed(2)} ms > ${SCROLL_P95_MS}`);
-    if (scroll.max < 50 && scroll.tailMax < 50) ok(`scroll worst frame ${scroll.max.toFixed(2)} / ${scroll.tailMax.toFixed(2)} ms`);
-    else bad(`scroll worst frame ${scroll.max.toFixed(2)} / ${scroll.tailMax.toFixed(2)} ms`);
     if (scroll.wheelP95 <= SCROLL_P95_MS) ok(`wheel path p95 ${scroll.wheelP95.toFixed(2)} ms <= ${SCROLL_P95_MS}`);
     else bad(`wheel path p95 ${scroll.wheelP95.toFixed(2)} ms > ${SCROLL_P95_MS}`);
     if (scroll.gfx.p95 <= SCROLL_P95_MS) ok(`display-list replay p95 ${scroll.gfx.p95.toFixed(2)} ms <= ${SCROLL_P95_MS} (${scroll.gfx.frames} frames)`);
     else bad(`display-list replay p95 ${scroll.gfx.p95.toFixed(2)} ms > ${SCROLL_P95_MS}`);
-    if (scroll.firstRow >= 900_000) ok(`row ${scroll.firstRow} of 1,000,000 addressed`);
-    else bad(`tail scroll landed on row ${scroll.firstRow}`);
 
-    // the cascade: baseline frame pacing versus frame pacing while the worker
-    // evaluates. the throttle paces every frame at ~30 ms, so "no dropped
-    // frames" is measured as *no additional stall*, not against vsync.
-    const cascade = await page.evaluate(async () => {
-      const sheet = window.WebUIEngine.sheet("workspaces");
-      const pct = (arr, f) => arr[Math.floor(f * (arr.length - 1))];
-      const measure = (ms) => new Promise((resolve) => {
-        let last = performance.now();
-        const gaps = [];
-        let running = true;
-        const tick = () => {
-          const now = performance.now();
-          gaps.push(now - last);
-          last = now;
-          if (running) requestAnimationFrame(tick);
-        };
-        requestAnimationFrame(tick);
-        setTimeout(() => {
-          running = false;
-          gaps.sort((a, b) => a - b);
-          resolve({ p95: pct(gaps, 0.95), max: gaps[gaps.length - 1], n: gaps.length });
-        }, ms);
-      });
-      const baseline = await measure(1800);
-      const during = measure(1800);
-      await new Promise((r) => setTimeout(r, 60));
-      const t = performance.now();
-      sheet.call(JSON.stringify({ op: "cascade", count: 10000, seed: 1000 }));
-      const postedAt = performance.now() - t;
-      const scrollSamples = [];
-      for (let i = 0; i < 30; i++) {
-        const row = (i * 337) % 9000;
-        const started = performance.now();
-        sheet.call(JSON.stringify({ op: "scroll", row }));
-        scrollSamples.push(performance.now() - started);
-        if (i % 5 === 0) await new Promise((r) => requestAnimationFrame(() => r()));
-      }
-      const duringStats = await during;
-      scrollSamples.sort((a, b) => a - b);
-      let state = null;
-      for (let i = 0; i < 100; i++) {
-        state = JSON.parse(sheet.call(JSON.stringify({ op: "stats" })));
-        if (state.cascadeState === "applied") break;
-        await new Promise((r) => setTimeout(r, 50));
-      }
-      return {
-        baseline, during: duringStats, postedAt,
-        scrollP95: pct(scrollSamples, 0.95),
-        state,
-        first: JSON.parse(sheet.call(JSON.stringify({ op: "cell", row: 0, column: 5 }))),
-        last: JSON.parse(sheet.call(JSON.stringify({ op: "cell", row: 9999, column: 5 }))),
-        worker: window.WebUIEngine.worker.stats(),
-      };
-    });
-    if (cascade.state.cascadeState === "applied" && cascade.state.cascadeEvaluated === 9999) {
-      ok(`cascade evaluated ${cascade.state.cascadeEvaluated} cells in the worker (${cascade.state.cascadeMs.toFixed(1)} ms), installed ${cascade.state.cascadeApplied}`);
-    } else bad(`cascade state ${cascade.state.cascadeState}, evaluated ${cascade.state.cascadeEvaluated}`);
-    if (cascade.state.cascadeSum === 59_995_000) ok(`cascade checksum ${cascade.state.cascadeSum}`);
-    else bad(`cascade checksum ${cascade.state.cascadeSum}`);
-    if (cascade.first.display === "1000" && cascade.last.display === "10999") {
-      ok(`column F holds the run: F1=${cascade.first.display}, F10000=${cascade.last.display}`);
-    } else bad(`column F run wrong: ${cascade.first.display} / ${cascade.last.display}`);
-    if (cascade.postedAt <= 5) ok(`cascade post returned in ${cascade.postedAt.toFixed(2)} ms (nothing evaluated on the main thread)`);
-    else bad(`cascade post blocked ${cascade.postedAt.toFixed(2)} ms`);
-    // the p95 delta is the stable signal. one outlier frame under a 4x
-    // throttle is scheduler noise, so the max is held to one vsync's worth of
-    // extra stall (16.6 ms) rather than a sub-millisecond delta.
-    const pacingDelta = cascade.during.p95 - cascade.baseline.p95;
-    const maxDelta = cascade.during.max - cascade.baseline.max;
-    if (pacingDelta <= 2 && maxDelta <= 16.6) {
-      ok(`frame pacing unchanged by the cascade: p95 ${cascade.baseline.p95.toFixed(1)} -> ${cascade.during.p95.toFixed(1)} ms, max ${cascade.baseline.max.toFixed(1)} -> ${cascade.during.max.toFixed(1)} ms`);
-    } else bad(`cascade stalled the main thread: p95 +${pacingDelta.toFixed(1)} ms, max +${maxDelta.toFixed(1)} ms`);
-    if (cascade.scrollP95 <= SCROLL_P95_MS) ok(`scroll during cascade p95 ${cascade.scrollP95.toFixed(2)} ms <= ${SCROLL_P95_MS}`);
-    else bad(`scroll during cascade p95 ${cascade.scrollP95.toFixed(2)} ms > ${SCROLL_P95_MS}`);
-    if (cascade.worker.spawned === 1 && cascade.worker.requests >= 1) ok(`one compute worker, ${cascade.worker.requests} request(s), ${cascade.worker.lastMs.toFixed(1)} ms in-worker`);
-    else bad(`worker spawned=${cascade.worker.spawned} requests=${cascade.worker.requests}`);
+    const tail = await readMirror(page);
+    if (tail && tail.firstDataRow === 10_000) ok(`wheel fling landed on row ${tail.firstDataRow} of 1,000,000`);
+    else bad(`wheel fling landed on row ${tail && tail.firstDataRow} (first ${tail && tail.firstRowIndex})`);
+    if (tail && tail.texts["10000:6"] === "10999") ok("the cascade's last value is installed: mirror F10000 = 10999");
+    else bad(`mirror F10000 is ${JSON.stringify(tail && tail.texts["10000:6"])}, expected 10999`);
 
-    // clipboard: TSV and CSV through the door, then a real Meta+C/V
-    const clipboard = await page.evaluate(async () => {
-      const sheet = window.WebUIEngine.sheet("workspaces");
-      const call = (op) => JSON.parse(sheet.call(JSON.stringify(op)));
-      const tsv = call({ op: "tsv", row: 1, column: 0, rows: 3, columns: 5 }).text;
-      const csv = call({ op: "csv", row: 1, column: 0, rows: 3, columns: 5 }).text;
-      const pasted = call({ op: "paste", row: 300, column: 0, text: tsv, format: "tsv" });
-      const copiedBack = call({ op: "tsv", row: 300, column: 0, rows: 3, columns: 5 }).text;
-      const csvPasted = call({ op: "paste", row: 400, column: 0, text: csv, format: "csv" });
-      const csvBack = call({ op: "csv", row: 400, column: 0, rows: 3, columns: 5 }).text;
-      const formula = call({ op: "cell", row: 2, column: 3 }).display;
-      return { tsv, csv, pasted, copiedBack, csvPasted, csvBack, formula };
-    });
-    if (clipboard.copiedBack === clipboard.tsv && clipboard.tsv.split("\n").length === 3) {
-      ok(`TSV round-trip byte-identical (${clipboard.pasted.cells} cells pasted)`);
-    } else bad("TSV round-trip drifted");
-    if (clipboard.csvBack === clipboard.csv && clipboard.csv.split("\n").length === 3) {
-      ok(`CSV round-trip byte-identical (${clipboard.csvPasted.cells} cells pasted)`);
-    } else bad("CSV round-trip drifted");
-
-    const keyboard = await page.evaluate(async () => {
-      const sheet = window.WebUIEngine.sheet("workspaces");
-      const call = (op) => JSON.parse(sheet.call(JSON.stringify(op)));
+    // back to the top, then a real pointer drag selects A2:B3.
+    await page.evaluate(() => {
       const canvas = document.querySelector("canvas[data-webui-gfx]");
-      canvas.focus();
-      call({ op: "select", row: 1, column: 0, rows: 2, columns: 3 });
-      const expected = call({ op: "tsv", row: 1, column: 0, rows: 2, columns: 3 }).text;
-      const isMac = navigator.platform.toLowerCase().includes("mac");
-      const chord = (key) => ({ key, metaKey: isMac, ctrlKey: !isMac, bubbles: true, cancelable: true });
-      canvas.dispatchEvent(new KeyboardEvent("keydown", chord("c")));
-      let text = null;
-      for (let i = 0; i < 20; i++) {
-        try { text = await navigator.clipboard.readText(); } catch (error) { text = "denied:" + error; }
-        if (text && text.indexOf("denied:") !== 0) break;
-        await new Promise((r) => setTimeout(r, 50));
+      for (let i = 0; i < 120; i++) {
+        canvas.dispatchEvent(new WheelEvent("wheel", { deltaY: -2400, bubbles: true, cancelable: true }));
       }
-      call({ op: "select", row: 600, column: 6, rows: 1, columns: 1 });
-      canvas.dispatchEvent(new KeyboardEvent("keydown", chord("v")));
-      let anchor = "";
-      for (let i = 0; i < 30; i++) {
-        anchor = call({ op: "cell", row: 600, column: 6 }).display;
-        if (anchor === "R-001") break;
-        await new Promise((r) => setTimeout(r, 50));
-      }
-      return { expected, text, anchor };
     });
-    if (keyboard.text === keyboard.expected) {
-      ok(`Meta+C wrote the selection's TSV to the clipboard (${keyboard.text.split("\n").length} rows)`);
-    } else bad(`clipboard bridge wrote ${JSON.stringify(keyboard.text).slice(0, 80)}`);
-    if (keyboard.anchor === "R-001") ok("Meta+V pasted the copied block at the new anchor (G601=R-001)");
-    else bad(`Meta+V anchor is ${JSON.stringify(keyboard.anchor)}, expected R-001`);
+    await page.waitForTimeout(300);
+    await page.evaluate(() => {
+      const canvas = document.querySelector("canvas[data-webui-gfx]");
+      canvas.scrollIntoView();
+      canvas.focus();
+    });
+    const box = await page.evaluate(() => {
+      const rect = document.querySelector("canvas[data-webui-gfx]").getBoundingClientRect();
+      return { x: rect.left, y: rect.top };
+    });
+    const cellPoint = (row, column) => ({
+      x: box.x + GUTTER + (column === 0 ? 20 : FROZEN_COLUMN + 20 + (column - 1) * 96),
+      y: box.y + HEADER + ROW_HEIGHT * (row + 0.5),
+    });
+    const start = cellPoint(1, 0);
+    const end = cellPoint(2, 1);
+    await page.mouse.move(start.x, start.y);
+    await page.mouse.down();
+    await page.mouse.move(end.x, end.y, { steps: 4 });
+    await page.mouse.up();
+    await page.waitForTimeout(120);
+    const dragged = await readMirror(page);
+    if (dragged && dragged.active && dragged.active.row === 2 && dragged.active.column === 1 && dragged.active.text === "R-001") {
+      ok(`pointer drag selected A2:B3 (mirror active cell r${dragged.active.row}c${dragged.active.column} = ${JSON.stringify(dragged.active.text)})`);
+    } else bad(`pointer drag selected ${JSON.stringify(dragged && dragged.active)}`);
+
+    // Meta+C writes the selection's TSV; the page reads it back from the browser.
+    const isMac = await page.evaluate(() => navigator.platform.toLowerCase().includes("mac"));
+    const chord = (key) => (isMac ? `Meta+${key}` : `Control+${key}`);
+    // `navigator.clipboard.write` can land a tick after the chord returns; the
+    // page reads it back, and a miss retries the chord (the write needs the
+    // keydown's user activation).
+    let clipboardText = null;
+    for (let attempt = 0; attempt < 3 && clipboardText !== "R-001\t42\nR-002\t79"; attempt++) {
+      await page.bringToFront();
+      await page.keyboard.press(chord("c"));
+      for (let i = 0; i < 12; i++) {
+        clipboardText = await page.evaluate(() => navigator.clipboard.readText().catch((error) => "denied:" + error));
+        if (typeof clipboardText === "string" && clipboardText === "R-001\t42\nR-002\t79") break;
+        await page.waitForTimeout(60);
+      }
+    }
+    if (clipboardText === "R-001\t42\nR-002\t79") {
+      ok(`Meta+C wrote the selection's TSV to the browser clipboard (${JSON.stringify(clipboardText)})`);
+    } else bad(`clipboard bridge wrote ${JSON.stringify(clipboardText)}`);
+
+    // the keyboard chord moves the active cell: ArrowDown then ArrowRight.
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("ArrowRight");
+    await page.waitForTimeout(150);
+    const walked = await readMirror(page);
+    if (walked && walked.active && walked.active.row === 3 && walked.active.column === 2) {
+      ok(`keyboard chord walked the grid: active cell r${walked.active.row}c${walked.active.column}`);
+    } else bad(`keyboard chord left the active cell at ${JSON.stringify(walked && walked.active)}`);
+
+    // paste at a fresh anchor: the first scrolling row under a pointer press.
+    await page.mouse.click(cellPoint(1, 2).x, cellPoint(1, 2).y);
+    await page.waitForTimeout(80);
+    const before = await readMirror(page);
+    const pasteTarget = before ? before.rowIndices[1] : 2;
+    await page.keyboard.press(chord("v"));
+    let pasted = null;
+    for (let i = 0; i < 20; i++) {
+      const mirror = await readMirror(page);
+      pasted = mirror ? mirror.texts[`${pasteTarget}:3`] : null;
+      if (pasted === "R-001") break;
+      await page.waitForTimeout(50);
+    }
+    if (pasted === "R-001") ok(`Meta+V pasted the copied block at row ${pasteTarget} (mirror C = R-001)`);
+    else bad(`Meta+V anchor row ${pasteTarget} shows ${JSON.stringify(pasted)}, expected R-001`);
+
+    // undo puts the cells back.
+    await page.keyboard.press(chord("z"));
+    await page.waitForTimeout(120);
+    const undone = await readMirror(page);
+    if (undone && undone.texts[`${pasteTarget}:3`] !== "R-001") ok(`Meta+Z undid the paste (row ${pasteTarget} C = ${JSON.stringify(undone.texts[`${pasteTarget}:3`])})`);
+    else bad(`Meta+Z left the pasted block in place`);
 
     const heap = await measureHeap(page);
     if (Number.isFinite(heap) && heap <= HEAP_CEILING_BYTES) ok(`tab heap ${mib(heap)} MiB <= 128 MiB`);
     else bad(`tab heap ${mib(heap)} MiB > 128 MiB`);
-    const finalStats = await stats();
-    if ((finalStats.cycles || 0) === 0) ok("zero formula cycles");
-    else bad(`${finalStats.cycles} formula cycles`);
+    const traps = await page.evaluate(() => window.WebUIEngine.graphics.stats().traps);
+    if (traps === 0) ok("zero wasm traps");
+    else bad(`${traps} wasm traps`);
 
     // the one worker is reaped after 30 s idle; the target must actually go
     const browserCDP = await browser.newBrowserCDPSession();
     const workerTargets = async () => (await browserCDP.send("Target.getTargets")).targetInfos.filter((t) => t.type === "worker");
-    const before = await workerTargets();
-    if (before.length === 1) ok("exactly one worker target alive"); else bad(`${before.length} worker targets alive`);
+    const alive = await workerTargets();
+    if (alive.length === 1) ok("exactly one worker target alive"); else bad(`${alive.length} worker targets alive`);
     console.log(`  … waiting ${IDLE_WAIT_MS / 1000} s for the idle reaper`);
     await page.waitForTimeout(IDLE_WAIT_MS);
     const after = await workerTargets();

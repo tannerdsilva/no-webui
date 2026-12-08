@@ -2298,8 +2298,6 @@ window.WebUIEngine = (function () {
     }
   }
 
-  var sheetClipboardBound = false;
-
   var workerHost = {
     worker: null,
     alive: false,
@@ -2318,21 +2316,18 @@ window.WebUIEngine = (function () {
     name: ''
   };
 
-  function workerClearIdle() {
+  function workerIdle(arm) {
     if (workerHost.idleTimer) { clearTimeout(workerHost.idleTimer); workerHost.idleTimer = null; }
-  }
-
-  function workerArmIdle() {
-    workerClearIdle();
-    if (!workerHost.worker) { return; }
-    workerHost.idleTimer = setTimeout(function () {
-      workerHost.idleTimer = null;
-      workerTerminate('idle');
-    }, workerHost.idleTimeoutMs);
+    if (arm && workerHost.worker) {
+      workerHost.idleTimer = setTimeout(function () {
+        workerHost.idleTimer = null;
+        workerTerminate('idle');
+      }, workerHost.idleTimeoutMs);
+    }
   }
 
   function workerTerminate(reason) {
-    workerClearIdle();
+    workerIdle(false);
     if (workerHost.worker) {
       try { workerHost.worker.terminate(); } catch (error) { }
       workerHost.terminated++;
@@ -2345,17 +2340,14 @@ window.WebUIEngine = (function () {
     workerHost.lastTerminatedReason = reason || 'manual';
   }
 
-  function workerWasmURL(name) {
-    var url = (_islandConfig && _islandConfig.islandURLs && _islandConfig.islandURLs[name])
-      || ('/__assets/webui-' + name + '.wasm');
-    try { return new URL(url, location.href).href; } catch (error) { return url; }
-  }
-
   function workerEnsure(name) {
     if (workerHost.worker) {
       if (name) { workerHost.name = name; }
       return true;
     }
+    var url = (_islandConfig && _islandConfig.islandURLs && _islandConfig.islandURLs[name])
+      || ('/__assets/webui-' + name + '.wasm');
+    try { url = new URL(url, location.href).href; } catch (error) { }
     try {
       var worker = new Worker('/ui/webui-worker.js');
       workerHost.worker = worker;
@@ -2368,7 +2360,7 @@ window.WebUIEngine = (function () {
         workerHost.failures++;
         workerHost.lastError = String(event && event.message ? event.message : 'worker error');
       };
-      worker.postMessage({ kind: 'init', url: workerWasmURL(workerHost.name) });
+      worker.postMessage({ kind: 'init', url: url });
       return true;
     } catch (error) {
       workerHost.failures++;
@@ -2379,72 +2371,30 @@ window.WebUIEngine = (function () {
     }
   }
 
-  function workerDispatch(id) {
-    if (!workerHost.worker || !workerHost.ready) { return; }
+  function workerSend(id) {
     var entry = workerHost.pending[id];
-    if (!entry) { return; }
+    if (!workerHost.worker || !workerHost.ready || !entry) { return; }
     try {
-      workerHost.worker.postMessage({ kind: 'call', id: id, request: entry.request });
+      var bytes = entry.bytes;
+      entry.bytes = null;
+      workerHost.worker.postMessage({ kind: 'exec', id: id, bytes: bytes }, [bytes]);
     } catch (error) {
       workerHost.failures++;
       workerHost.lastError = String(error && error.message ? error.message : error);
     }
   }
 
-  function moduleString(mod, pointer) {
-    var memory = mod && mod.exports ? mod.exports.memory : null;
-    if (!memory || !pointer) { return null; }
-    if (pointer + 4 > memory.buffer.byteLength) { return null; }
-    var view = new DataView(memory.buffer);
-    var length = view.getUint32(pointer, true);
-    if (pointer + 4 + length > memory.buffer.byteLength) { return null; }
-    return new TextDecoder().decode(new Uint8Array(memory.buffer, pointer + 4, length));
-  }
-
-  function workerDeliver(name, milliseconds, output, tail) {
+  function islandWorkerReply(name, request, ok, bytes) {
     var mod = islandModules[name];
-    if (!mod || !mod.exports || typeof mod.exports.webui_worker_result !== 'function') { return false; }
-    if (typeof mod.exports.webui_alloc !== 'function') { return false; }
-    var envelope = '{"ms":' + (Number(milliseconds) || 0) + ',"result":' + output + '}';
-    var bytes = new TextEncoder().encode(envelope);
-    var tailBytes = tail ? new Uint8Array(tail) : new Uint8Array(0);
-    var total = 4 + bytes.length + tailBytes.length;
-    var pointer = 0;
-    try { pointer = mod.exports.webui_alloc(total); } catch (error) { return false; }
-    if (!pointer) { return false; }
-    var memory = new Uint8Array(mod.exports.memory.buffer);
-    new DataView(mod.exports.memory.buffer).setUint32(pointer, bytes.length, true);
-    memory.set(bytes, pointer + 4);
-    if (tailBytes.length) { memory.set(tailBytes, pointer + 4 + bytes.length); }
-    try {
-      mod.exports.webui_worker_result(pointer, total);
-    } finally {
-      try { mod.exports.webui_free(pointer); } catch (error) { }
-    }
-    workerPump(name);
-    return true;
-  }
-
-  function workerPump(name) {
-    var mod = islandModules[name];
-    if (!mod || !mod.exports || typeof mod.exports.webui_worker_pump !== 'function') { return; }
-    if (mod.workerPumping) { return; }
-    mod.workerPumping = true;
-    var step = function () {
-      var live = islandModules[name];
-      if (!live || !live.exports || typeof live.exports.webui_worker_pump !== 'function' || live.dead) {
-        if (live) { live.workerPumping = false; }
-        return;
-      }
-      var more = 0;
-      try { more = live.exports.webui_worker_pump(); } catch (error) { live.workerPumping = false; return; }
-      if (more > 0) {
-        requestAnimationFrame(step);
-      } else {
-        live.workerPumping = false;
-      }
-    };
-    requestAnimationFrame(step);
+    if (!mod) { return false; }
+    var payload = bytes || new Uint8Array(0);
+    var frame = new Uint8Array(9 + payload.length);
+    var view = new DataView(frame.buffer);
+    view.setUint32(0, request >>> 0, false);
+    frame[4] = ok ? 1 : 0;
+    view.setUint32(5, payload.length >>> 0, false);
+    frame.set(payload, 9);
+    return islandLinkSink(mod)(12, frame) === 1;
   }
 
   function workerMessage(data) {
@@ -2452,8 +2402,8 @@ window.WebUIEngine = (function () {
       workerHost.ready = true;
       var queued = workerHost.queue;
       workerHost.queue = [];
-      for (var i = 0; i < queued.length; i++) { workerDispatch(queued[i]); }
-      if (!queued.length) { workerArmIdle(); }
+      for (var i = 0; i < queued.length; i++) { workerSend(queued[i]); }
+      if (!queued.length) { workerIdle(true); }
       return;
     }
     if (data.kind === 'failed') {
@@ -2465,14 +2415,17 @@ window.WebUIEngine = (function () {
     if (data.kind === 'result' || data.kind === 'error') {
       var entry = workerHost.pending[data.id];
       delete workerHost.pending[data.id];
-      if (data.kind === 'result') {
-        workerHost.lastMs = Number(data.ms) || 0;
-        if (entry) { workerDeliver(entry.name, workerHost.lastMs, String(data.output || ''), data.tail || null); }
-      } else {
-        workerHost.failures++;
-        workerHost.lastError = data.message || 'worker call failed';
+      if (entry) {
+        if (data.kind === 'result') {
+          workerHost.lastMs = Number(data.ms) || 0;
+          islandWorkerReply(entry.name, data.id, true, new Uint8Array(data.bytes || 0));
+        } else {
+          workerHost.failures++;
+          workerHost.lastError = data.message || 'worker call failed';
+          islandWorkerReply(entry.name, data.id, false, new Uint8Array(0));
+        }
       }
-      workerArmIdle();
+      workerIdle(true);
     }
   }
 
@@ -2480,12 +2433,11 @@ window.WebUIEngine = (function () {
     if (!mod || !pointer || length <= 0) { return 0; }
     var memory = mod.exports ? mod.exports.memory : null;
     if (!memory || pointer + length > memory.buffer.byteLength) { return 0; }
-    var payload = new TextDecoder().decode(new Uint8Array(memory.buffer, pointer, length));
     if (!workerEnsure(mod.name)) { return 0; }
-    workerHost.pending[request] = { name: mod.name, request: payload };
+    workerHost.pending[request] = { name: mod.name, bytes: new Uint8Array(memory.buffer, pointer, length).slice().buffer };
     workerHost.requests++;
-    workerClearIdle();
-    if (workerHost.ready) { workerDispatch(request); } else { workerHost.queue.push(request); }
+    workerIdle(false);
+    if (workerHost.ready) { workerSend(request); } else { workerHost.queue.push(request); }
     return 1;
   }
 
@@ -3894,14 +3846,17 @@ window.WebUIEngine = (function () {
     (document.head || document.documentElement).appendChild(script);
   }
 
-  function loadGfx(log) {
-    loadShim(log, 'gfx', '/ui/webui-abi-gfx.js',
-      function () { return !!document.querySelector('canvas[data-webui-gfx]'); },
+  function loadCanvasShim(log) {
+    var capabilities = (_islandConfig && _islandConfig.capabilities) || [];
+    var input = capabilities.indexOf('input') !== -1;
+    loadShim(log, 'gfx', input ? '/ui/webui-abi-surface.js' : '/ui/webui-abi-gfx.js',
+      function () { return input || !!document.querySelector('canvas[data-webui-gfx]'); },
       function () {
         if (window.WebUIEngineGfx && typeof WebUIEngineGfx.attachAll === 'function') { WebUIEngineGfx.attachAll(); }
         flushPendingA11y();
       },
-      'graphics asset unavailable; canvas surfaces stay blank');
+      input ? 'surface asset unavailable; the input doors stay inert'
+        : 'graphics asset unavailable; canvas surfaces stay blank');
   }
 
   function loadEditor(log) {
@@ -3983,10 +3938,9 @@ window.WebUIEngine = (function () {
       window.addEventListener('online', function () {
         if (instance && instance.wsClient) { instance.wsClient.connect(); }
       });
-      loadGfx(log);
+      loadCanvasShim(log);
       loadSync(log);
       loadEditor(log);
-      bindSheetClipboard();
       wireIslandInputs(); wireIslandActions(); mountAllIslands(); observeIslandRegions();
       bootSettled = true;
       settle(log);
@@ -4053,74 +4007,6 @@ window.WebUIEngine = (function () {
     instance = null;
   }
 
-  function sheetReady(name) {
-    var mod = islandModules[name];
-    return !!(mod && !mod.dead && mod.exports && typeof mod.exports.webui_sheet_call === 'function');
-  }
-
-  function sheetCall(name, request) {
-    var mod = islandModules[name];
-    if (!mod || !mod.exports || typeof mod.exports.webui_sheet_call !== 'function') { return null; }
-    if (typeof mod.exports.webui_alloc !== 'function') { return null; }
-    var bytes = new TextEncoder().encode(String(request || ''));
-    var pointer = 0;
-    try { pointer = mod.exports.webui_alloc(bytes.length); } catch (error) { return null; }
-    if (!pointer) { return null; }
-    new Uint8Array(mod.exports.memory.buffer, pointer, bytes.length).set(bytes);
-    var outputPointer = 0;
-    try {
-      outputPointer = mod.exports.webui_sheet_call(pointer, bytes.length);
-    } finally {
-      try { mod.exports.webui_free(pointer); } catch (error) { }
-    }
-    return moduleString(mod, outputPointer);
-  }
-
-  function sheetStatus(canvas, message) {
-    var region = canvas.closest ? canvas.closest('[data-webui-island]') : null;
-    var status = region ? region.querySelector('[data-sheet-status]') : null;
-    if (status) { status.textContent = message; }
-  }
-
-  function sheetCanvasDoor(canvas) {
-    var region = canvas.closest ? canvas.closest('[data-webui-island]') : null;
-    var name = canvas.getAttribute('data-gfx-island') || (region ? region.getAttribute('data-webui-island') : null);
-    if (!name || !sheetReady(name)) { return null; }
-    return name;
-  }
-
-  function bindSheetClipboard() {
-    if (sheetClipboardBound) { return; }
-    sheetClipboardBound = true;
-    document.addEventListener('keydown', function (event) {
-      if (!(event.metaKey || event.ctrlKey) || event.altKey) { return; }
-      var canvas = event.target && event.target.closest ? event.target.closest('canvas[data-webui-gfx]') : null;
-      if (!canvas) { return; }
-      var name = sheetCanvasDoor(canvas);
-      if (!name) { return; }
-      if (event.key === 'c' || event.key === 'C') {
-        var response = sheetCall(name, JSON.stringify({ op: 'tsv' }));
-        var text = null;
-        try { text = response ? JSON.parse(response).text : null; } catch (error) { }
-        if (typeof text !== 'string') { return; }
-        event.preventDefault();
-        if (!navigator.clipboard || !navigator.clipboard.writeText) { return; }
-        navigator.clipboard.writeText(text).then(function () {
-          sheetStatus(canvas, 'copied ' + text.split('\n').length + ' rows');
-        }, function () { sheetStatus(canvas, 'clipboard denied'); });
-        return;
-      }
-      if (event.key === 'v' || event.key === 'V') {
-        if (!navigator.clipboard || !navigator.clipboard.readText) { return; }
-        event.preventDefault();
-        navigator.clipboard.readText().then(function (text) {
-          var result = sheetCall(name, JSON.stringify({ op: 'paste', text: text, format: 'tsv' }));
-          sheetStatus(canvas, result && result.indexOf('"error"') === -1 ? 'pasted' : 'paste failed');
-        }, function () { sheetStatus(canvas, 'clipboard denied'); });
-      }
-    }, true);
-  }
-
   window.addEventListener('beforeunload', destroy);
 
   return {
@@ -4175,13 +4061,6 @@ window.WebUIEngine = (function () {
         workerHost.idleTimeoutMs = Math.max(1000, Number(milliseconds) || 30000);
         if (workerHost.alive) { workerArmIdle(); }
       }
-    },
-
-    sheet: function (name) {
-      return {
-        ready: function () { return sheetReady(name); },
-        call: function (request) { return sheetCall(name, request); }
-      };
     },
 
     on: {

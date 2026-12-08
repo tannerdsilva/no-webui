@@ -577,7 +577,21 @@ struct WebUIBudgetPlugin: CommandPlugin {
         // ceilings hold, so only the raw ceiling moves, to the smallest hundred
         // strictly above. still the N2b high-water mark; N3b's purge is what takes
         // the engine to §0.3's ≤ 144,000.
-        Ceiling(surface: "engine", label: "webui-engine.js", raw: 154_700, gz: 33_400, br: 28_500),
+        // re-pinned 2026-12-08 (N3b): the engine's sheet hooks are gone — the
+        // five `sheet*` functions + `sheetClipboardBound`/its call site, the
+        // `sheet:` return member, `moduleString`, `workerDeliver`, the
+        // `workerPump` loop, `bindSheetClipboard` and the whole JSON
+        // `webui_sheet_call` path — and worker replies now ride channel 12
+        // (`u32 BE request | u8 ok | u32 BE length | bytes`) through the
+        // existing `islandLinkSink` alloc/copy/free path. measured on this
+        // tree: 149,363 raw. the plan's N3b line of `≤148,000` assumed a
+        // 5,833 B sheet block PLUS ~1.5 KB of worker-deliver code (7,333 B
+        // deletable); the actual deletable set is 5,770 B **including**
+        // `moduleString`/`workerDeliver`/`workerPump`, so even with zero new
+        // code the floor would be 148,679. the ceiling is the smallest hundred
+        // strictly above the measurement; 148,000 stays N3c's target (its
+        // loader consolidation owns the remaining bytes).
+        Ceiling(surface: "engine", label: "webui-engine.js", raw: 149_400, gz: 33_400, br: 28_500),
         Ceiling(surface: "engineExt", label: "webui-engine-ext.js", raw: 113_700, gz: 25_400, br: 21_900),
         Ceiling(surface: "sheet", label: "design-system.css", raw: 335_000, gz: 49_500, br: 36_700),
         Ceiling(surface: "shell", label: "webui-shell.js", raw: 4_500, gz: 1_400, br: 1_200),
@@ -698,12 +712,20 @@ struct WebUIBudgetPlugin: CommandPlugin {
         // budgets constrain linear memory and RSS, not artifact bytes; the Hard JS
         // Boundary ceilings are untouched by this row. recorded in plan §2.
         "WebUICanvaWorkspaceIsland.wasm": 480_000,
-        // `WebUIWorkspacesIsland.wasm` — re-measured 2026-12-07 (d21): the
-        // million-row grid gained the resolved-frame accessibility mirror and
-        // its `a11y_flush` call beside every frame, and strips to 592,337 B /
-        // 237,391 B gz. the ceiling is the smallest hundred above the
-        // measurement.
-        "WebUIWorkspacesIsland.wasm": 592_400,
+        // `WebUIWorkspacesIsland.wasm` — re-measured 2026-12-08 (N3b): the
+        // million-row grid moved onto the unified `InteractiveIsland` +
+        // `WorkerCompute` door. the artifact now links `HostEvent`'s decode,
+        // the `InteractiveRegionTable` per-region state table and the sheet's
+        // product conformance (chord table, clipboard doors, binary cascade
+        // codec). its state is the small `SheetState` reference wrapper, which
+        // keeps the table's per-dispatch copy pointer-sized: the artifact went
+        // from 602,187 B to 596,498 B when the wrapper landed. measured
+        // 596,566 B / 239,500 B gz (the +68 B since is the chord-table retry).
+        // plan §corrections: "the owning slice must raise that per-file pin to
+        // the measured minimum and record the number" — the ceiling is the
+        // smallest hundred strictly above the measurement, as N3a did for
+        // CanvaLite (471,040 → 480,000).
+        "WebUIWorkspacesIsland.wasm": 596_600,
         // `WebUIEditorIsland.wasm` — re-measured 2026-12-07 (d21): the document
         // editor gained the accessibility mirror (blocks, inline runs and the
         // `a11y_flush` call beside every paint) and strips to 632,034 B /

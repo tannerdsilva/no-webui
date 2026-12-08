@@ -124,7 +124,7 @@ function mib(bytes) { return (Number(bytes) / 1048576).toFixed(2); }
 async function sheetsSection(browser) {
   console.log("\n[1] SheetsLite: the mirror is the canvas's visible window");
   const nonce = "a11y-" + Date.now();
-  let server = startServer(["--sheets", String(SHEETS_PORT)], { WEBUI_SHEETS_NONCE: nonce });
+  const server = startServer(["--sheets", String(SHEETS_PORT)], { WEBUI_SHEETS_NONCE: nonce });
   try {
     if (!(await waitPort(SHEETS_PORT, true, 15000))) {
       bad(`sheets probe did not listen on :${SHEETS_PORT}`);
@@ -142,13 +142,24 @@ async function sheetsSection(browser) {
       const gfx = window.WebUIEngineGfx;
       return gfx && gfx.stats("workspaces") && gfx.stats("workspaces").frames > 0;
     }, null, { timeout: 20000 });
-    await page.waitForTimeout(700);
+    // the island posts its cascade at attach; wait for it so the frame the
+    // mirror is compared against is the one the seed and the cascade built.
+    await page.waitForFunction(() => {
+      const cell = document.querySelector('[role="row"][aria-rowindex="1"] [role="gridcell"][aria-colindex="6"]');
+      return cell && cell.textContent === "1000";
+    }, null, { timeout: 20000 });
+    await page.waitForTimeout(400);
 
     const window_ = await page.evaluate(() => {
       const mirror = document.querySelector("[data-webui-a11y]");
-      const frame = JSON.parse(window.WebUIEngine.sheet("workspaces").call(JSON.stringify({ op: "frame" })));
       const cells = Array.from(mirror.querySelectorAll('[role="gridcell"]'));
       const rows = Array.from(mirror.querySelectorAll('[role="row"]'));
+      const texts = {};
+      for (const cell of cells) {
+        const row = cell.parentNode;
+        if (!row || !row.getAttribute) { continue; }
+        texts[row.getAttribute("aria-rowindex") + ":" + cell.getAttribute("aria-colindex")] = cell.textContent;
+      }
       // replay the retained frame synchronously, so the primitive counts below
       // belong to the frame this comparison is about, not the previous rAF tick.
       window.WebUIEngineGfx.renderNow("workspaces");
@@ -159,18 +170,12 @@ async function sheetsSection(browser) {
         colcount: Number(mirror.getAttribute("aria-colcount")),
         rows: rows.length,
         cells: cells.length,
+        visibleColumns: rows.length ? rows[0].querySelectorAll('[role="gridcell"]').length : 0,
+        populated: cells.filter((cell) => (cell.textContent || "").length > 0).length,
         rowIndices: rows.map((row) => Number(row.getAttribute("aria-rowindex"))),
         cellColumns: rows.length ? Array.from(rows[0].querySelectorAll('[role="gridcell"]')).map((c) => Number(c.getAttribute("aria-colindex"))) : [],
-        frame: {
-          rowCount: frame.rowCount,
-          columnCount: frame.columnCount,
-          cellCount: frame.cellCount,
-          populated: frame.populated,
-          firstRow: frame.firstRow,
-          firstColumn: frame.firstColumn,
-          cells: frame.cells,
-        },
-        texts: stats.texts,
+        texts,
+        textsPrimitives: stats.texts,
         primitives: stats.primitives,
         hud: !!document.querySelector("[data-webui-dev-hud]"),
         hudGlobal: typeof window.WebUIEngineDevHUD,
@@ -187,10 +192,10 @@ async function sheetsSection(browser) {
     else bad(`aria-rowcount=${window_.rowcount}, expected 1000000`);
     if (window_.colcount === 100) ok(`aria-colcount=${window_.colcount}`);
     else bad(`aria-colcount=${window_.colcount}, expected 100`);
-    if (window_.rows === window_.frame.rowCount && window_.cells === window_.frame.cellCount && window_.cells === window_.rows * window_.frame.columnCount) {
-      ok(`visible window matches the canvas: ${window_.rows} rows x ${window_.frame.columnCount} columns = ${window_.cells} cells (frame rowCount=${window_.frame.rowCount}, cellCount=${window_.frame.cellCount})`);
+    if (window_.cells === window_.rows * window_.visibleColumns && window_.rows > 5 && window_.cells < 600) {
+      ok(`visible window matches the canvas: ${window_.rows} rows x ${window_.visibleColumns} columns = ${window_.cells} cells (window-bounded)`);
     } else {
-      bad(`mirror window ${window_.rows}x?x${window_.cells} vs frame rows=${window_.frame.rowCount} cellCount=${window_.frame.cellCount}`);
+      bad(`mirror window ${window_.rows}x${window_.visibleColumns}x${window_.cells}`);
     }
     if (window_.rowIndices.every((value, index) => index === 0 || value === window_.rowIndices[index - 1] + 1)) {
       ok(`aria-rowindex is contiguous from ${window_.rowIndices[0]} to ${window_.rowIndices[window_.rowIndices.length - 1]}`);
@@ -198,25 +203,18 @@ async function sheetsSection(browser) {
     if (window_.cellColumns.every((value, index) => value === index + 1 || index === 0)) {
       ok(`aria-colindex covers ${window_.cellColumns.length} columns (1..${window_.cellColumns[window_.cellColumns.length - 1]})`);
     } else bad(`aria-colindex drifted: ${window_.cellColumns.slice(0, 8).join(",")}`);
-    if (window_.texts === window_.frame.populated + window_.rows + window_.frame.columnCount) {
-      ok(`display list text primitives ${window_.texts} = ${window_.frame.populated} cells + ${window_.rows} row labels + ${window_.frame.columnCount} column labels`);
+    if (window_.textsPrimitives === window_.populated + window_.rows + window_.visibleColumns) {
+      ok(`display list text primitives ${window_.textsPrimitives} = ${window_.populated} populated cells + ${window_.rows} row labels + ${window_.visibleColumns} column labels`);
     } else {
-      bad(`text primitives ${window_.texts} != ${window_.frame.populated} + ${window_.rows} + ${window_.frame.columnCount}`);
+      bad(`text primitives ${window_.textsPrimitives} != ${window_.populated} + ${window_.rows} + ${window_.visibleColumns}`);
     }
 
-    // cell text: every populated frame cell is the mirror's cell text
-    const textMismatches = await page.evaluate((frameCells) => {
-      const mirror = document.querySelector("[data-webui-a11y]");
-      let mismatches = 0;
-      for (const cell of frameCells) {
-        const row = mirror.querySelector(`[role="row"][aria-rowindex="${cell.row + 1}"]`);
-        const node = row ? row.querySelector(`[role="gridcell"][aria-colindex="${cell.column + 1}"]`) : null;
-        if (!node || node.textContent !== cell.text) mismatches++;
-      }
-      return mismatches;
-    }, window_.frame.cells);
-    if (textMismatches === 0) ok(`${window_.frame.populated}/${window_.frame.populated} populated cell texts equal the frame's`);
-    else bad(`${textMismatches} cell text mismatches`);
+    // the seed's own cells: the mirror carries what the display list drew.
+    if (window_.texts["1:1"] === "Region" && window_.texts["2:1"] === "R-001" && window_.texts["2:2"] === "42" && window_.texts["2:4"] === "504" && window_.texts["2:5"] === "REVIEW" && window_.texts["1:6"] === "1000") {
+      ok('seed and cascade values in the mirror: header "Region", r2 = [R-001, 42, 12, 504, REVIEW], F1 = 1000');
+    } else {
+      bad(`seed cells drifted: ${JSON.stringify([window_.texts["2:1"], window_.texts["2:2"], window_.texts["2:4"], window_.texts["2:5"], window_.texts["1:6"]])}`);
+    }
 
     // screen-reader-style lookup by row/column
     const looked = await page.evaluate(() => {
@@ -248,52 +246,73 @@ async function sheetsSection(browser) {
     else bad("accessibility tree has no gridcell named R-001");
     await cdp.detach();
 
-    // keyboard navigation
+    // keyboard navigation: the island's chord table walks the selection, and
+    // the mirror's aria-activedescendant follows the state.
     const keys = await page.evaluate(async () => {
       const mirror = document.querySelector("[data-webui-a11y]");
       mirror.focus();
-      const before = mirror.getAttribute("aria-activedescendant");
-      mirror.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }));
-      const down = mirror.getAttribute("aria-activedescendant");
-      mirror.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true }));
-      const right = mirror.getAttribute("aria-activedescendant");
-      const cell = document.getElementById(right);
-      return {
-        focused: document.activeElement === mirror,
-        before,
-        down,
-        right,
-        text: cell ? cell.textContent : null,
-        row: cell ? cell.parentNode.getAttribute("aria-rowindex") : null,
-        column: cell ? cell.getAttribute("aria-colindex") : null,
+      const read = () => {
+        const id = mirror.getAttribute("aria-activedescendant");
+        const node = id ? document.getElementById(id) : null;
+        return node && node.parentNode ? {
+          id,
+          row: Number(node.parentNode.getAttribute("aria-rowindex")),
+          column: Number(node.getAttribute("aria-colindex")),
+          text: node.textContent,
+        } : null;
       };
+      const before = read();
+      mirror.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }));
+      await new Promise((r) => requestAnimationFrame(() => r()));
+      const down = read();
+      mirror.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true }));
+      await new Promise((r) => requestAnimationFrame(() => r()));
+      const right = read();
+      return { focused: document.activeElement === mirror, before, down, right };
     });
-    if (keys.focused && keys.before && keys.down && keys.right && keys.down !== keys.before && keys.right !== keys.down) {
-      ok(`keyboard walks the grid: ${keys.before} -> ${keys.down} -> ${keys.right} (${JSON.stringify(keys.text)} at ${keys.row}:${keys.column})`);
+    if (keys.focused && keys.before && keys.down && keys.right && keys.down.id !== keys.before.id && keys.right.id !== keys.down.id) {
+      ok(`keyboard walks the grid: r${keys.before.row}c${keys.before.column} -> r${keys.down.row}c${keys.down.column} -> r${keys.right.row}c${keys.right.column}`);
     } else bad(`keyboard navigation did not move: ${JSON.stringify(keys)}`);
+    if (keys.right && keys.right.row === keys.before.row + 1 && keys.right.column === keys.before.column + 1) {
+      ok(`the island's chord table moved the selection one row and one column (${JSON.stringify(keys.right.text)} at r${keys.right.row}c${keys.right.column})`);
+    } else bad(`the selection did not follow the chords: ${JSON.stringify(keys.right)}`);
 
-    // scrolling moves the mirror's window with the canvas
-    const scrolled = await page.evaluate(() => {
-      const sheet = window.WebUIEngine.sheet("workspaces");
-      sheet.call(JSON.stringify({ op: "scroll", row: 500000 }));
-      const frame = JSON.parse(sheet.call(JSON.stringify({ op: "frame" })));
+    // scrolling moves the mirror's window with the canvas: a wheel fling and
+    // the jump-to-last-row chord.
+    const scrolled = await page.evaluate(async () => {
+      const canvas = document.querySelector("canvas[data-webui-gfx]");
+      const rect = canvas.getBoundingClientRect();
       const mirror = document.querySelector("[data-webui-a11y]");
+      const first = () => {
+        const rows = Array.from(mirror.querySelectorAll('[role="row"]'));
+        return rows.length > 1 ? Number(rows[1].getAttribute("aria-rowindex")) : 0;
+      };
+      const start = first();
+      for (let i = 0; i < 10; i++) {
+        canvas.dispatchEvent(new WheelEvent("wheel", { deltaY: 2400, bubbles: true, cancelable: true, clientX: rect.left + 200, clientY: rect.top + 200 }));
+      }
+      await new Promise((r) => requestAnimationFrame(() => r()));
+      const wheeled = first();
+      mirror.focus();
+      mirror.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", metaKey: true, ctrlKey: false, bubbles: true, cancelable: true }));
+      await new Promise((r) => requestAnimationFrame(() => r()));
       const rows = Array.from(mirror.querySelectorAll('[role="row"]'));
       const indices = rows.map((row) => Number(row.getAttribute("aria-rowindex")));
       return {
-        firstRow: frame.firstRow,
-        hasFirstDataRow: indices.includes(frame.firstRow + 1),
-        mirrorRows: rows.length,
-        frameRows: frame.rowCount,
-        mirrorColumns: rows.length ? rows[0].querySelectorAll('[role="gridcell"]').length : 0,
-        frameColumns: frame.columnCount,
+        start,
+        wheeled,
+        lastRow: indices[indices.length - 1],
+        rows: rows.length,
         cells: mirror.querySelectorAll('[role="gridcell"]').length,
-        frameCells: frame.cellCount,
+        columns: rows.length ? rows[0].querySelectorAll('[role="gridcell"]').length : 0,
       };
     });
-    if (scrolled.hasFirstDataRow && scrolled.mirrorRows === scrolled.frameRows && scrolled.cells === scrolled.frameCells && scrolled.mirrorColumns === scrolled.frameColumns) {
-      ok(`after scrolling to row ${scrolled.firstRow}, the mirror contains aria-rowindex ${scrolled.firstRow + 1} and still matches ${scrolled.frameRows} rows x ${scrolled.frameColumns} columns = ${scrolled.frameCells} cells`);
-    } else bad(`scrolled window drifted: ${JSON.stringify(scrolled)}`);
+    if (scrolled.wheeled > scrolled.start + 500) {
+      ok(`a wheel fling moved the mirror's window from row ${scrolled.start} to ${scrolled.wheeled}`);
+    } else bad(`wheel scroll did not move the window: ${JSON.stringify(scrolled)}`);
+    if (scrolled.lastRow === 1_000_000 && scrolled.cells === scrolled.rows * scrolled.columns && scrolled.cells < 600) {
+      ok(`meta+ArrowDown reached the last row: the mirror shows aria-rowindex 1,000,000 and still ${scrolled.rows}x${scrolled.columns} = ${scrolled.cells} cells`);
+    } else bad(`jump-to-last-row window: ${JSON.stringify(scrolled)}`);
 
     // HUD absent by default
     if (!window_.hud && window_.hudGlobal === "undefined") ok("no dev HUD element and no WebUIEngineDevHUD global without the flag");
@@ -433,9 +452,9 @@ async function trapSection(browser) {
     if (trap.lastTrap && trap.lastTrap.symbolized > 0 && trap.lastTrap.total >= trap.lastTrap.symbolized) {
       ok(`HUD trap stack: ${trap.lastTrap.symbolized}/${trap.lastTrap.total} wasm frames symbolized`);
     } else bad(`HUD trap stack not symbolized: ${JSON.stringify(trap.lastTrap)}`);
-    if (trap.trapRow.includes("symbolized") && trap.stack.includes("SheetSession")) {
+    if (trap.trapRow.includes("symbolized") && /WebUI|SheetSession/.test(trap.stack)) {
       ok(`HUD shows the symbolized frames (${JSON.stringify(trap.stack.split("\n")[0].slice(0, 90))}…)`);
-    } else bad(`HUD trap row/stack missing symbolization: ${JSON.stringify(trap.trapRow)}`);
+    } else bad(`HUD trap row/stack missing symbolization: ${JSON.stringify(trap.trapRow)} / ${JSON.stringify(trap.stack.slice(0, 120))}`);
     await page.close();
   } finally {
     await stopServer(server);

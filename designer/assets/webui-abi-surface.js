@@ -691,6 +691,7 @@ void main() {
 		traps++;
 		lastTrap = {
 			message: String(error.message || error),
+			stack: String(error.stack || ''),
 			module: target && target.mod && target.mod.name ? target.mod.name : null,
 			at: now()
 		};
@@ -711,17 +712,8 @@ void main() {
 		var pressure = event.pointerType === 'pen' ? (event.pressure || 0.5) : 0.5;
 		var kind = event.pointerType === 'pen' ? 2 : event.pointerType === 'touch' ? 1 : 0;
 		var phaseIndex = phase === 'down' ? 0 : phase === 'move' ? 1 : phase === 'up' ? 2 : 3;
-		var parts = [f32(event.clientX - rect.left), f32(event.clientY - rect.top), f32(pressure),
-			u8(kind), u8(phaseIndex), u32(event.pointerId || 0), u8(event.buttons || 0)];
-		var samples = phase === 'move' && typeof event.getCoalescedEvents === 'function' ? event.getCoalescedEvents() : null;
-		if (samples && samples.length) {
-			var count = Math.min(samples.length, 64);
-			for (var i = 0; i < count; i++) {
-				parts.push(f32(samples[i].clientX - rect.left), f32(samples[i].clientY - rect.top),
-					f32(samples[i].pointerType === 'pen' ? (samples[i].pressure || 0.5) : 0.5));
-			}
-		}
-		return join(parts);
+		return join([f32(event.clientX - rect.left), f32(event.clientY - rect.top), f32(pressure),
+			u8(kind), u8(phaseIndex), u32(event.pointerId || 0), u8(event.buttons || 0)]);
 	}
 
 	function wheelFrame(event) {
@@ -1449,7 +1441,16 @@ void main() {
 
 	function injectTrap(name) {
 		var target = targets[name];
-		return target ? sendTo(target, CH_ACTION, actionFrame(target, 'trap', null)) === 1 : false;
+		if (!target || !target.mod || !target.mod.exports) { return false; }
+		var exports = target.mod.exports;
+		if (typeof exports.webui_event !== 'function') { return false; }
+		try {
+			exports.webui_event(CH_POINTER, 0x7FFFFFF0, 16);
+		} catch (error) {
+			trap(target, error);
+			return true;
+		}
+		return false;
 	}
 
 	function detachAll() {

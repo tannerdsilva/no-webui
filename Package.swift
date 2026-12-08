@@ -740,6 +740,10 @@ let package = Package(
                 // `CanvaIslandTests` drives the shipped conformance rather than
                 // a test-local copy of it.
                 "WebUICanvaWorkspaceIsland",
+                // d14's product conformance (N3b): SheetsLite's `InteractiveIsland`
+                // + `WorkerCompute` declaration lives in the product target for the
+                // same reason, and `SheetIslandTests` drives it with a HostTestRig.
+                "WebUIWorkspacesIsland",
                 "WebUIDesignSystem",
                 .product(name: "RAW", package: "rawdog"),
                 "WebUIChart",

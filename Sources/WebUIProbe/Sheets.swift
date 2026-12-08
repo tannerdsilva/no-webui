@@ -104,7 +104,10 @@ struct SheetsDocument: View {
 			head: head,
 			runtimeConfig: renderToken.isEmpty && !hud ? nil : RuntimeConfig(
 				renderToken: renderToken.isEmpty ? nil : renderToken,
-				capabilities: ["workspaces"],
+				// the island's name mounts it; `input` is the grant that makes the
+				// engine load the domain-agnostic surface shim (clipboard, IME,
+				// keymap) instead of the legacy gfx interpreter.
+				capabilities: ["workspaces", "input"],
 				islandURLs: ["workspaces": "/__assets/webui-workspaces.wasm"],
 				devHUD: hud ? true : nil
 			),

@@ -2,16 +2,19 @@
 //
 // a ``SheetSession`` is the whole client-side sheet: the model, the measured
 // viewport, the display-list encoder and the counters the status line shows.
-// it is deliberately a value with no clock and no I/O of its own — the wasm
-// product owns the one global instance and forwards its exports here, and the
+// it is deliberately a value with no clock and no I/O of its own — the island
+// product owns the one global instance and forwards its doors here, and the
 // native tests drive the same value directly, so the frame a test asserts is
 // the frame the browser receives.
 //
-// the door is ``handleCall(_:)``: a json request in, a json response out. the
-// page (and the gate) use it for selection, scrolling, clipboard and stats;
-// the worker uses the same door to evaluate a cascade. keeping the worker on
-// the same request shape is what lets the cascade run the *same* engine code
-// off the main thread rather than a second implementation of it.
+// two shapes of door exist. the binary host events (`select`, `moveSelection`,
+// `scroll`, `pasteTSV`, `undo`, `receiveWorkerResult`) are what the mounted
+// island's `handle(_:state:host:)` calls; the json ``handleCall(_:)`` door is
+// the diagnostic/test surface the library suite drives (the artifact never
+// links it — nothing in the island references it). the worker is
+// ``SheetCompute``: one opaque request out, one opaque answer back, so the
+// cascade runs the *same* engine off the main thread rather than a second
+// implementation of it.
 
 import Synchronization
 import WebUICanvas
@@ -53,6 +56,33 @@ public struct SheetStats: Sendable {
 	public var seedRuns: Int = 0
 }
 
+// MARK: - SheetState
+
+/// the island's region state: one reference to the sheet session.
+///
+/// the unified `InteractiveRegionTable` stores a state per region and copies
+/// it on every dispatch; an embedded build monomorphizes that copy, so a large
+/// value state makes the harness itself expensive. this wrapper is what took
+/// the artifact from 602,187 B to 596,498 B in N3b — pointer-sized table
+/// copies instead of session-sized ones. the session keeps its own `Mutex`:
+/// wasm32-wasi is single-threaded, but the lock is the contract the harness
+/// is written against.
+public final class SheetState: Sendable {
+	/// the one live session behind the region.
+	private let storage: Mutex<SheetSession>
+
+	public init(_ session: SheetSession) {
+		self.storage = Mutex(session)
+	}
+
+	/// run one step against the session, in place.
+	public func withSession<R>(_ body: (inout SheetSession) throws -> R) rethrows -> R {
+		try storage.withLock { value in
+			try body(&value)
+		}
+	}
+}
+
 // MARK: - SheetSession
 
 /// one live sheet: model, viewport, encoder and door.
@@ -76,29 +106,33 @@ public struct SheetSession: Sendable {
 	/// cascade is not the main thread's work.
 	public static let inlineEvaluationLimit = 512
 
-	/// how many cascade values one frame installs. a ten-thousand-row result
-	/// arrives in four frame-sized slices, so delivery never blocks a frame.
-	public static let cascadeChunk = 2500
-
 	/// the column the cascade lives in (F).
 	public static let cascadeColumn = 5
 	/// the row the cascade starts at.
 	public static let cascadeStartRow = 0
 
 	private var lastFrame: [UInt8]
-	/// the window/content signature of the last a11y flush, so a repaint that
-	/// changes no visible text (a cascade post, a stats refresh) skips the
-	/// mirror rebuild.
+	/// the window/content signature of the last a11y mirror build, so a
+	/// repaint that changes no visible text (a cascade post, a stats refresh)
+	/// skips the rebuild.
 	private var lastA11ySignature: String?
-	/// the cascade values waiting to be applied, and how many are in.
-	private var pendingRun: [Double]
-	private var pendingOffset: Int
+	/// the aria mirror payload for the last frame whose window or selection
+	/// moved. the island's `render` flushes it through `host.flushAccessibility`
+	/// — the session itself names no host door.
+	private var lastMirror: String?
 	/// the values a `handleCall` left for the caller to carry beside the json.
 	///
-	/// the worker door writes them as a raw little-endian f64 tail after the
-	/// json, so a ten-thousand-row result never crosses as base64 or as ten
-	/// thousand `JSONValue`s.
+	/// the diagnostic `evaluate` op writes them as a raw little-endian f64
+	/// tail after the json, so a ten-thousand-row result never crosses as
+	/// base64 or as ten thousand `JSONValue`s.
 	public private(set) var outboundTail: [Double]
+	/// whether the island has registered its keymap with the host (N3b): the
+	/// chords the sheet claims arrive as binary `.key` events.
+	public var keymapRegistered: Bool
+	/// whether the island has posted its demo cascade once (N3b).
+	public var cascadeRequested: Bool
+	/// the undo history: one entry per paste, oldest first, bounded.
+	public private(set) var undoStack: [SheetUndo]
 
 	/// a session over `rows` × `columns` with a default viewport.
 	public init(rows: Int, columns: Int, viewport: SizeF = SizeF(width: 960, height: 520), scale: Float = 1) {
@@ -109,8 +143,9 @@ public struct SheetSession: Sendable {
 		stats = SheetStats()
 		accessibilityLabel = "Spreadsheet"
 		lastFrame = []
-		pendingRun = []
-		pendingOffset = 0
+		keymapRegistered = false
+		cascadeRequested = false
+		undoStack = []
 		outboundTail = []
 	}
 
@@ -127,6 +162,11 @@ public struct SheetSession: Sendable {
 	public var frameBytes: [UInt8] { lastFrame }
 
 	/// encode and flush one frame.
+	///
+	/// the frame is *encoded* here and flushed by the caller: an island's
+	/// `render` hands ``frameBytes`` to `host.flushSurface` and ``mirrorJSON``
+	/// to `host.flushAccessibility`, so the same encode is assertable on the
+	/// host through `RecordingHost`. no host door is named in this file.
 	public mutating func render() {
 		var encoder = DisplayListEncoder()
 		let frame = model.resolve(width: viewport.width, height: viewport.height)
@@ -136,7 +176,6 @@ public struct SheetSession: Sendable {
 		stats.frames += 1
 		stats.lastFrameBytes = lastFrame.count
 		stats.maxFrameBytes = max(stats.maxFrameBytes, lastFrame.count)
-		encoder.flush()
 		// the mirror is built from the same resolved frame, so the assistive
 		// tree's window is the display list's window — never a second scroll
 		// calculation that could disagree with what the canvas drew. the
@@ -147,9 +186,13 @@ public struct SheetSession: Sendable {
 		let signature = "\(frame.firstScrollRow):\(frame.firstScrollColumn):\(frame.rows.count):\(frame.columns.count):\(frame.cells.count):\(model.selection.anchor.row):\(model.selection.anchor.column):\(model.selection.focus.row):\(model.selection.focus.column):\(model.engine.store.revision)"
 		if signature != lastA11ySignature {
 			lastA11ySignature = signature
-			GridA11yMirror.flush(frame, label: accessibilityLabel, selection: model.selection)
+			lastMirror = GridA11yMirror.mirror(frame, label: accessibilityLabel, selection: model.selection).json
 		}
 	}
+
+	/// the aria mirror payload for the last encoded frame, or `nil` before the
+	/// first render.
+	public var mirrorJSON: String? { lastMirror }
 
 	// MARK: - input
 
@@ -159,73 +202,81 @@ public struct SheetSession: Sendable {
 		render()
 	}
 
-	/// handle one canvas pointer frame: press, drag (selection), release.
-	///
-	/// attach/resize/wheel frames are handled here too, so the product's event
-	/// hook stays a one-line forwarder.
+	/// select the cell under a css-pixel point; `false` over the chrome.
 	@discardableResult
-	public mutating func handle(frame: CanvaInputFrame) -> Bool {
-		stats.events += 1
-		switch frame.op {
-			case .attach:
-				attach(width: frame.x, height: frame.y, scale: frame.pressure)
-				return true
-			case .resize:
-				viewport = SizeF(width: max(1, frame.x), height: max(1, frame.y))
-				scale = max(0.5, frame.pressure)
-				render()
-				return true
-			case .wheel:
-				// the shim reports the *inverse* of the browser's delta so a
-				// native pan and a browser scroll agree; a positive tiltY is
-				// therefore a downward scroll.
-				scroll(dx: -frame.tiltX, dy: -frame.tiltY)
-				return true
-			case .down:
-				guard let address = address(atX: frame.x, y: frame.y) else { return false }
-				model.selection.select(address)
-				render()
-				return true
-			case .move:
-				guard let address = address(atX: frame.x, y: frame.y) else { return false }
-				model.selection.extend(to: address)
-				render()
-				return true
-			case .up, .cancel:
-				return true
-			case .action:
-				return handle(action: frame.actionBytes)
-			case .trap:
-				// the audit gate's fault-injection door: read outside linear
-				// memory so the dev hud's trap panel formats a real
-				// `RuntimeError` (and, on an unstripped artifact, its
-				// symbolized frames) rather than a simulated one.
-				#if os(WASI)
-				let pointer = UnsafeRawPointer(bitPattern: Int(frame.pointerID)) ?? UnsafeRawPointer(bitPattern: 1)!
-				_ = pointer.load(as: UInt32.self)
-				#endif
-				return false
-			default:
-				return false
+	public mutating func select(atX x: Float, y: Float) -> Bool {
+		guard let address = address(atX: x, y: y) else { return false }
+		model.selection.select(address)
+		ensureVisible(address)
+		render()
+		return true
+	}
+
+	/// extend the selection to the cell under a css-pixel point.
+	@discardableResult
+	public mutating func extendSelection(toX x: Float, y: Float) -> Bool {
+		guard let address = address(atX: x, y: y) else { return false }
+		model.selection.extend(to: address)
+		ensureVisible(address)
+		render()
+		return true
+	}
+
+	/// move the selection by grid cells; `extend` keeps the anchor (shift).
+	///
+	/// a plain arrow moves both ends; a shift+arrow grows the block from the
+	/// anchor, exactly the rule a spreadsheet's readers expect.
+	public mutating func moveSelection(dRow: Int, dColumn: Int, extend: Bool) {
+		let current = extend ? model.selection.focus : model.selection.anchor
+		let row = min(max(0, current.row + dRow), max(0, model.geometry.rows - 1))
+		let column = min(max(0, current.column + dColumn), max(0, model.geometry.columns - 1))
+		let address = CellAddress(row: row, column: column)
+		if extend {
+			model.selection.extend(to: address)
+		} else {
+			model.selection.select(address)
+		}
+		ensureVisible(address)
+		render()
+	}
+
+	/// jump the selection to `row` (both ends) and scroll it to the top.
+	public mutating func jump(toRow row: Int) {
+		let target = min(max(0, row), max(0, model.geometry.rows - 1))
+		let address = CellAddress(row: target, column: model.selection.anchor.column)
+		model.selection.select(address)
+		model.scrollTo(row: target)
+		render()
+	}
+
+	/// scroll the selected row into the measured window.
+	///
+	/// vertical only: the proof sheet's six visible columns fit the measured
+	/// width, and a horizontal scroll would be a second arithmetic path the
+	/// display list already owns.
+	private mutating func ensureVisible(_ address: CellAddress) {
+		let rowHeight = Double(model.geometry.rowHeight)
+		guard rowHeight > 0 else { return }
+		let first = model.geometry.frozenRows + Int(model.scroll.rowPixels / rowHeight)
+		let bodyHeight = Double(viewport.height) - Double(model.geometry.frozenHeight)
+		let visibleRows = max(1, Int(bodyHeight / rowHeight) - 1)
+		if address.row < first {
+			model.scrollTo(row: address.row)
+		} else if address.row > first + visibleRows {
+			model.scrollTo(row: address.row - visibleRows)
 		}
 	}
 
-	/// handle a toolbar action name (`copy`, `paste-cursor`, `scroll-top`, ...).
-	private mutating func handle(action bytes: [UInt8]) -> Bool {
-		var name = ""
-		for byte in bytes where byte >= 0x20 && byte < 0x7F { name.append(Character(Unicode.Scalar(byte))) }
-		switch name {
-			case "scroll-top":
-				model.scrollTo(row: model.geometry.frozenRows)
-				render()
-				return true
-			case "scroll-bottom":
-				model.scrollTo(row: max(0, model.geometry.rows - 1))
-				render()
-				return true
-			default:
-				return false
-		}
+	/// scroll so the first data row (below the frozen band) is the top row.
+	public mutating func scrollToTop() {
+		model.scrollTo(row: model.geometry.frozenRows)
+		render()
+	}
+
+	/// scroll so the last row is the top row.
+	public mutating func scrollToBottom() {
+		model.scrollTo(row: max(0, model.geometry.rows - 1))
+		render()
 	}
 
 	/// the cell under a css-pixel point, or `nil` over the chrome.
@@ -244,6 +295,47 @@ public struct SheetSession: Sendable {
 		}
 		guard let rowIndex, let columnIndex else { return nil }
 		return CellAddress(row: rowIndex, column: columnIndex)
+	}
+
+	/// select the cell an a11y mirror node names (`r2c1` — one-based).
+	///
+	/// the surface shim emits the cell's key as `data-a11y-key` and the
+	/// mirror's click/activate actions carry it back, so an assistive
+	/// technology's cell choice reaches the same selection door a pointer does.
+	@discardableResult
+	public mutating func select(a11yKey key: String) -> Bool {
+		let scalars = Array(key.utf8)
+		var index = 0
+		guard scalars.count >= 4, scalars[0] == 114 else { return false } // 'r'
+		index = 1
+		var row = 0
+		while index < scalars.count, scalars[index] >= 48, scalars[index] <= 57 {
+			row = row * 10 + Int(scalars[index] - 48)
+			index += 1
+		}
+		guard index < scalars.count, scalars[index] == 99 else { return false } // 'c'
+		index += 1
+		var column = 0
+		while index < scalars.count, scalars[index] >= 48, scalars[index] <= 57 {
+			column = column * 10 + Int(scalars[index] - 48)
+			index += 1
+		}
+		guard index == scalars.count, row > 0, column > 0 else { return false }
+		let address = CellAddress(row: row - 1, column: column - 1)
+		guard address.row < model.geometry.rows, address.column < model.geometry.columns else { return false }
+		model.selection.select(address)
+		ensureVisible(address)
+		render()
+		return true
+	}
+
+	/// read outside linear memory on purpose: the dev hud's fault-injection
+	/// door needs a real `RuntimeError` to symbolize, not a simulated one.
+	public mutating func trap() {
+		#if os(WASI)
+		let pointer = UnsafeRawPointer(bitPattern: 1)!
+		_ = pointer.load(as: UInt32.self)
+		#endif
 	}
 
 	// MARK: - the door
@@ -409,29 +501,9 @@ public struct SheetSession: Sendable {
 		let format: GridClipboard.Format = (Self.string(object, "format") ?? "tsv") == "csv" ? .csv : .tsv
 		let anchor = CellAddress(row: max(0, Self.int(object, "row") ?? model.selection.range.start.row),
 			column: max(0, Self.int(object, "column") ?? model.selection.range.start.column))
-		let parsed = GridClipboard.parse(text, delimiter: format.delimiter)
-		var cells = 0
-		for (rowOffset, line) in parsed.enumerated() {
-			for (columnOffset, field) in line.enumerated() {
-				let address = CellAddress(row: anchor.row + rowOffset, column: anchor.column + columnOffset)
-				guard address.row < model.geometry.rows, address.column < model.geometry.columns else { continue }
-				let typed = GridClipboard.value(for: field)
-				if let formula = typed.formula {
-					model.engine.setFormula(formula, at: address)
-				} else {
-					model.engine.setValue(typed.value, at: address)
-				}
-				cells += 1
-			}
-		}
-		var evaluated = 0
-		if model.engine.graph.dirtyCount > 0, model.engine.graph.dirtyCount <= Self.inlineEvaluationLimit {
-			evaluated = model.engine.evaluateDirty()
-			stats.evaluated += evaluated
-			stats.lastEvaluated = evaluated
-		}
+		let outcome = paste(text, format: format, at: anchor, recordingUndo: false)
 		render()
-		return Self.success(["cells": .number(Double(cells)), "evaluated": .number(Double(evaluated))])
+		return Self.success(["cells": .number(Double(outcome.cells)), "evaluated": .number(Double(outcome.evaluated))])
 	}
 
 	private mutating func cascadeResponse(_ object: [String: JSONValue]) -> String {
@@ -540,6 +612,105 @@ public struct SheetSession: Sendable {
 		return rows
 	}
 
+	// MARK: - clipboard and undo
+
+	/// one paste's undo record: the block's anchor and the text the cells held
+	/// before it. a string, not an array of cells — the embedded build pays for
+	/// every generic instantiation, and a TSV block is what both the clipboard
+	/// and the paste path already speak.
+	public struct SheetUndo: Sendable {
+		/// the block's top-left cell.
+		public var anchor: CellAddress
+		/// the block's previous contents, tab-separated.
+		public var text: String
+
+		public init(anchor: CellAddress, text: String) {
+			self.anchor = anchor
+			self.text = text
+		}
+	}
+
+	/// the selection's display text as tab-separated rows — the block a
+	/// meta-c writes to the clipboard.
+	public func copySelectionTSV() -> String {
+		GridClipboard.encode(clipboardRows(model.selection.range), as: .tsv)
+	}
+
+	/// paste one block at the selection's anchor; returns the cells written.
+	@discardableResult
+	public mutating func pasteTSV(_ text: String) -> (cells: Int, evaluated: Int) {
+		let outcome = paste(text, format: .tsv, at: model.selection.range.start, recordingUndo: true)
+		if outcome.cells > 0 { render() }
+		return outcome
+	}
+
+	/// undo the last paste; `false` when there is nothing to undo.
+	@discardableResult
+	public mutating func undo() -> Bool {
+		guard let entry = undoStack.popLast() else { return false }
+		_ = paste(entry.text, format: .tsv, at: entry.anchor, recordingUndo: false)
+		render()
+		return true
+	}
+
+	/// the shared paste path: decode a delimited block into cells at `anchor`.
+	private mutating func paste(
+		_ text: String,
+		format: GridClipboard.Format,
+		at anchor: CellAddress,
+		recordingUndo: Bool
+	) -> (cells: Int, evaluated: Int) {
+		let parsed = GridClipboard.parse(text, delimiter: format.delimiter)
+		if recordingUndo {
+			var previous = ""
+			for (rowOffset, line) in parsed.enumerated() {
+				if rowOffset > 0 { previous.append("\n") }
+				for columnOffset in 0..<line.count {
+					if columnOffset > 0 { previous.append("\t") }
+					let address = CellAddress(row: anchor.row + rowOffset, column: anchor.column + columnOffset)
+					previous += Self.undoField(address, in: model)
+				}
+			}
+			if !previous.isEmpty {
+				undoStack.append(SheetUndo(anchor: anchor, text: previous))
+				if undoStack.count > 8 { undoStack.removeFirst() }
+			}
+		}
+		var cells = 0
+		for (rowOffset, line) in parsed.enumerated() {
+			for (columnOffset, field) in line.enumerated() {
+				let address = CellAddress(row: anchor.row + rowOffset, column: anchor.column + columnOffset)
+				guard address.row < model.geometry.rows, address.column < model.geometry.columns else { continue }
+				let typed = GridClipboard.value(for: field)
+				if let formula = typed.formula {
+					model.engine.setFormula(formula, at: address)
+				} else {
+					model.engine.setValue(typed.value, at: address)
+				}
+				cells += 1
+			}
+		}
+		var evaluated = 0
+		if model.engine.graph.dirtyCount > 0, model.engine.graph.dirtyCount <= Self.inlineEvaluationLimit {
+			evaluated = model.engine.evaluateDirty()
+			stats.evaluated += evaluated
+			stats.lastEvaluated = evaluated
+		}
+		return (cells, evaluated)
+	}
+
+	/// one cell's restorable clipboard field: `=source` for a formula, `'text`
+	/// for a string (the apostrophe is the clipboard codec's literal-string
+	/// escape), otherwise the displayed value.
+	private static func undoField(_ address: CellAddress, in model: SheetModel) -> String {
+		guard let cell = model.engine.store.cell(row: address.row, column: address.column) else { return "" }
+		if let formula = cell.formula { return "=" + formula }
+		switch cell.value {
+			case .text(let value): return "'" + value
+			default: return cell.value.displayText
+		}
+	}
+
 	// MARK: - the cascade
 
 	/// evaluate a detached `count`-cell chain: `A1 = seed`, `A2 = A1 + 1`, …
@@ -588,63 +759,45 @@ public struct SheetSession: Sendable {
 		} ?? false
 	}
 
-	/// apply one worker result envelope.
+	/// apply one binary worker result.
 	///
-	/// the engine's worker host delivers `{"ms":…,"result":{…}}`; the result is
-	/// the same json the worker's door returned. the session installs the
-	/// cascade values and repaints, which is what makes the off-thread compute
+	/// the engine's worker host delivers the compute answer on channel 12
+	/// (`webui_worker.workerReply`): the request id, the ok flag and the bytes
+	/// `I.compute` wrote. the session installs the cascade values as column F's
+	/// computed run and repaints, which is what makes the off-thread compute
 	/// visible without a reload.
-	public mutating func handleWorkerResult(_ text: String, values: [Double] = []) -> Bool {
-		guard let root = try? JSONValue.parse(text), case .object(let envelope) = root else { return false }
-		let milliseconds = Self.double(envelope, "ms")
-		guard case .object(let result)? = envelope["result"] else { return false }
-		var fields = result
-		if let milliseconds { fields["ms"] = .number(milliseconds) }
-		guard Self.string(fields, "op") == "cascadeResult" else { return false }
-		if !values.isEmpty {
-			pendingRun = values
-			pendingOffset = 0
-			var sum = 0.0
-			for value in values { sum += value }
-			stats.cascadeEvaluated = Self.int(fields, "evaluated") ?? values.count
-			stats.cascadeSum = Self.double(fields, "sum") ?? sum
-			stats.cascadeMs = Self.double(fields, "ms") ?? 0
-			stats.cascadeState = "applying"
-			stats.cascadeApplied = 0
-			applyPendingRun()
-			return true
+	@discardableResult
+	public mutating func receiveWorkerResult(_ bytes: [UInt8]) -> Bool {
+		guard let output = SheetCompute.decodeOutput(bytes) else {
+			stats.cascadeState = "unavailable"
+			return false
 		}
-		_ = cascadeResultResponse(fields)
+		let written = model.engine.store.setNumberRun(
+			output.values,
+			column: Self.cascadeColumn,
+			startRow: Self.cascadeStartRow
+		)
+		stats.cascadeState = "applied"
+		stats.cascadeCount = max(stats.cascadeCount, written)
+		stats.cascadeApplied = written
+		stats.cascadeEvaluated = output.evaluated
+		stats.cascadeSum = output.sum
+		stats.cascadeMs = 0
+		render()
 		return true
 	}
 
-	/// install the next frame-sized slice of a worker run.
-	///
-	/// the engine calls the island's `webui_worker_pump` export once per
-	/// animation frame after delivering a result; this returns `true` while
-	/// more values remain, which is the engine's signal to keep pumping.
-	@discardableResult
-	public mutating func pumpWorkerResult() -> Bool {
-		guard !pendingRun.isEmpty else { return false }
-		applyPendingRun()
-		return !pendingRun.isEmpty
-	}
-
-	private mutating func applyPendingRun() {
-		guard !pendingRun.isEmpty else { return }
-		let end = min(pendingRun.count, pendingOffset + Self.cascadeChunk)
-		var slice: [Double] = []
-		slice.reserveCapacity(end - pendingOffset)
-		for index in pendingOffset..<end { slice.append(pendingRun[index]) }
-		let written = model.engine.store.setNumberRun(slice, column: Self.cascadeColumn, startRow: Self.cascadeStartRow + pendingOffset)
-		pendingOffset = end
-		stats.cascadeApplied += written
-		if pendingOffset >= pendingRun.count {
-			pendingRun = []
-			pendingOffset = 0
-			stats.cascadeState = "applied"
-		}
+	/// arm the cascade counters for one posted job.
+	public mutating func requestCascade(count: Int, seed: Double) -> SheetCompute.Request {
+		let request = SheetCompute.Request(count: count, seed: seed)
+		stats.cascadeCount = request.count
+		stats.cascadeEvaluated = 0
+		stats.cascadeApplied = 0
+		stats.cascadeSum = 0
+		stats.cascadeState = "posted"
+		stats.workerPosts += 1
 		render()
+		return request
 	}
 
 	// MARK: - visible indices

@@ -75,20 +75,33 @@ public enum SheetsLite {
 
 	// MARK: - the document
 
+	/// the region body for a mounted session: the same chrome the server
+	/// fallback renders, at the session's own address space. two integers, not
+	/// the session — the artifact's copy of a session value is measurable in an
+	/// embedded build.
+	public static func region(rows: Int, columns: Int, width: Int?) -> ViewNode {
+		chrome(rows: rows, columns: columns)
+	}
+
 	/// the region body: a toolbar, the canvas surface and a status line.
 	///
 	/// ten elements, one of them the canvas. the sheet's 1M rows exist only in
 	/// the display list.
 	public static func body(_ input: String, width: Int?) -> ViewNode {
 		let config = SheetsLiteConfig.decode(input)
+		return chrome(rows: config.rows, columns: config.columns)
+	}
+
+	/// the chrome the server-rendered fallback and the mounted artifact share.
+	private static func chrome(rows: Int, columns: Int) -> ViewNode {
 		return Div(class: "sheet") {
 			Div(class: "sheet__bar") {
 				Element(.span, [.class(ClassName("sheet__title"))]) { Text("SheetsLite") }
 				Element(.span, [
 					.class(ClassName("sheet__meta")),
-					.custom(name: "data-sheet-rows", value: String(config.rows)),
-					.custom(name: "data-sheet-columns", value: String(config.columns)),
-				]) { Text(rowsLabel(config.rows) + " × " + String(config.columns) + " columns") }
+					.custom(name: "data-sheet-rows", value: String(rows)),
+					.custom(name: "data-sheet-columns", value: String(columns)),
+				]) { Text(rowsLabel(rows) + " × " + String(columns) + " columns") }
 				Element(.button, [
 					.class(ClassName("button button--ghost button--sm")),
 					.custom(name: "data-gfx-action", value: "scroll-top"),
@@ -132,6 +145,115 @@ public enum SheetsLite {
 			grouped.insert(contentsOf: [","] + Array(tail), at: 0)
 		}
 		return String(digits) + String(grouped)
+	}
+}
+
+// MARK: - SheetCompute
+
+/// the sheet's opaque worker protocol (N3b).
+///
+/// `webui_worker_exec` is one byte array in and one byte array out. the
+/// request names the cascade the worker should evaluate; the answer carries
+/// the count it evaluated, the checksum, and the run's values. both layouts
+/// are big-endian (the house wire convention `HostEvent` and the typed island
+/// payload already use):
+///
+///   request   count u32 | seed f64
+///   answer    evaluated u32 | count u32 | sum f64 | count × f64 values
+///
+/// the answer's `evaluated` is what the engine actually ran (the chain's
+/// length minus the seed cell), so a caller can prove the worker did the work
+/// rather than echoing the request.
+public enum SheetCompute {
+
+	/// one compute request: the cascade's size and its seed.
+	public struct Request: Sendable {
+		/// how many cells the run should hold.
+		public var count: Int
+		/// the first cell's value.
+		public var seed: Double
+
+		public init(count: Int = 10_000, seed: Double = 1000) {
+			self.count = count
+			self.seed = seed
+		}
+	}
+
+	/// one compute answer: the evaluated count, the checksum and the run.
+	public struct Output: Sendable {
+		/// cells the engine evaluated.
+		public var evaluated: Int
+		/// the sum of the run's values.
+		public var sum: Double
+		/// the run, row-major.
+		public var values: [Double]
+
+		public init(evaluated: Int, sum: Double, values: [Double]) {
+			self.evaluated = evaluated
+			self.sum = sum
+			self.values = values
+		}
+	}
+
+	/// the largest run one answer can carry inside the ABI's 256 KiB worker
+	/// buffer: `16 + 8 × count` must fit `WorkerOutput.capacity - 4`.
+	public static let maximumCount = 30_000
+
+	/// the request's bytes: `count u32` then `seed f64`.
+	public static func encode(_ request: Request) -> [UInt8] {
+		var writer = ByteWriter()
+		writer.writeUInt32(UInt32(clamping: request.count))
+		writer.writeDouble(request.seed)
+		return writer.bytes
+	}
+
+	/// decode a request; `nil` on any malformation.
+	public static func decodeRequest(_ bytes: [UInt8]) -> Request? {
+		var reader = ByteReader(bytes)
+		guard let count = try? reader.readUInt32(), let seed = try? reader.readDouble(), reader.finish() else {
+			return nil
+		}
+		return Request(count: Int(count), seed: seed)
+	}
+
+	/// the answer's bytes: `evaluated u32 | count u32 | sum f64 | values`.
+	public static func encode(_ output: Output) -> [UInt8] {
+		var writer = ByteWriter()
+		writer.writeUInt32(UInt32(clamping: output.evaluated))
+		writer.writeUInt32(UInt32(clamping: output.values.count))
+		writer.writeDouble(output.sum)
+		for value in output.values { writer.writeDouble(value) }
+		return writer.bytes
+	}
+
+	/// decode an answer; `nil` when the declared count does not fit the bytes.
+	public static func decodeOutput(_ bytes: [UInt8]) -> Output? {
+		var reader = ByteReader(bytes)
+		guard let evaluated = try? reader.readUInt32(),
+		      let declared = try? reader.readUInt32(),
+		      let sum = try? reader.readDouble() else {
+			return nil
+		}
+		let count = Int(declared)
+		guard count >= 0, count <= reader.remaining / 8 else { return nil }
+		var values: [Double] = []
+		values.reserveCapacity(count)
+		for _ in 0..<count {
+			guard let value = try? reader.readDouble() else { return nil }
+			values.append(value)
+		}
+		guard reader.finish() else { return nil }
+		return Output(evaluated: Int(evaluated), sum: sum, values: values)
+	}
+
+	/// run one request: the cascade the sheet's worker exists for.
+	public static func compute(_ bytes: [UInt8]) -> [UInt8] {
+		guard let request = decodeRequest(bytes) else {
+			return encode(Output(evaluated: 0, sum: 0, values: []))
+		}
+		let count = max(1, min(request.count, maximumCount))
+		let run = SheetSession.evaluateCascade(count: count, seed: request.seed)
+		return encode(Output(evaluated: run.evaluated, sum: run.sum, values: run.values))
 	}
 }
 

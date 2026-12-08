@@ -158,21 +158,21 @@ struct SheetSessionTests {
 		session.attach(width: 960, height: 520, scale: 2)
 		_ = session.handleCall("{\"op\":\"cascade\",\"count\":500,\"seed\":7}")
 		let result = SheetSession.evaluateCascade(count: 500, seed: 7)
-		let payload = JSONValue.object([
-			"ms": .number(4.5),
-			"result": .object([
-				"op": .string("cascadeResult"),
-				"evaluated": .number(Double(result.evaluated)),
-				"sum": .number(result.sum),
-				"values": .array(result.values.map { .number($0) })
-			])
-		]).serialize()
-		let applied = session.handleWorkerResult(payload)
+		// the worker answers in `SheetCompute`'s binary envelope — the bytes
+		// `webui_worker_exec` returns and the engine delivers on channel 12.
+		let envelope = SheetCompute.encode(SheetCompute.Output(
+			evaluated: result.evaluated,
+			sum: result.sum,
+			values: result.values
+		))
+		let applied = session.receiveWorkerResult(envelope)
 		#expect(applied)
 		#expect(session.stats.cascadeState == "applied")
-		#expect(session.stats.cascadeMs == 4.5)
+		#expect(session.stats.cascadeEvaluated == result.evaluated)
 		#expect(session.model.engine.value(at: CellAddress(row: 0, column: 5)) == .number(7))
 		#expect(session.model.engine.value(at: CellAddress(row: 499, column: 5)) == .number(506))
+		// a truncated or foreign payload is refused, not partially installed.
+		#expect(session.receiveWorkerResult([1, 2, 3]) == false)
 		// the chain is built and evaluated in the worker, so the main sheet's
 		// graph holds no per-cell source for it — only the computed values.
 		#expect(session.model.engine.formulaSource(at: CellAddress(row: 1, column: 5)) == nil)
