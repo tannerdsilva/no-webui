@@ -62,7 +62,7 @@ enum SheetRuntime {
 		IslandEntry.render = { argsJSON in
 			renderRegion(argsJSON)
 		}
-		ClientABI.eventHook = { pointer, length in
+		ClientABI.eventHook = { _, pointer, length in
 			handleEvent(pointer, length)
 		}
 	}

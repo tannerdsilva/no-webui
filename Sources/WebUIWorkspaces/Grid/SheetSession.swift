@@ -13,6 +13,7 @@
 // the same request shape is what lets the cascade run the *same* engine code
 // off the main thread rather than a second implementation of it.
 
+import Synchronization
 import WebUICanvas
 import WebUIWire
 
@@ -565,11 +566,25 @@ public struct SheetSession: Sendable {
 		return (values, evaluated, sum)
 	}
 
+	/// the next request id the worker door carries.
+	///
+	/// the host keys its pending map by this id, so two in-flight jobs must
+	/// never share one — a fixed `0` would make the second post overwrite the
+	/// first's entry, re-dispatch the second job instead of the first, and drop
+	/// one reply. the counter is a `Mutex` because a kernel may post from a
+	/// timer callback and an input dispatch in the same turn; an
+	/// `nonisolated(unsafe)` static would hand both the same id.
+	private static let workerRequestCounter = Mutex<Int32>(0)
+
 	/// hand a job to the host's single worker; `false` when no host worker is
 	/// reachable (the native build, or a page that granted no `.worker`).
 	private func post(_ text: String) -> Bool {
-		text.utf8.withContiguousStorageIfAvailable { buffer in
-			WebUIIO.postToWorker(buffer.baseAddress, length: buffer.count) > 0
+		let request = Self.workerRequestCounter.withLock { counter -> Int32 in
+			counter += 1
+			return counter
+		}
+		return text.utf8.withContiguousStorageIfAvailable { buffer in
+			WebUIWorker.call(request: request, buffer.baseAddress, length: buffer.count) > 0
 		} ?? false
 	}
 

@@ -1,6 +1,6 @@
 // the client ABI (D5): the capability vocabulary, the browser handle, the
-// module allocator, the async pump, the hostcall catalog, and the island
-// plugin's audit contract.
+// module allocator, the async pump, the hostcall catalog, the Swift↔JS parity
+// the ABI charter requires, and the island plugin's audit contract.
 //
 // the suite is serialized because three of the surfaces are module-level state
 // by design — the allocator's audit table and the ABI's install flag are the
@@ -21,22 +21,28 @@ struct ClientABITests {
 	@Test("the capability vocabulary is one ordered spelling")
 	func capabilityVocabularyIsOneOrderedSpelling() throws {
 		#expect(ClientCapabilities.orderedNames == [
-			"domOps", "graphics", "sync", "storage", "keymaps", "worker", "editor",
+			"domOps", "graphics", "sync", "storage", "input", "worker",
 		])
 		// the static constants and `orderedNames` must agree by bit: the plugin
 		// parses the array, and `named` maps its index back to the bit.
-		let expected: [(String, UInt8)] = [
+		let expected: [(String, UInt16)] = [
 			("domOps", 1 << 0), ("graphics", 1 << 1), ("sync", 1 << 2),
-			("storage", 1 << 3), ("keymaps", 1 << 4), ("worker", 1 << 5),
-			("editor", 1 << 6),
+			("storage", 1 << 3), ("input", 1 << 4), ("worker", 1 << 5),
 		]
 		for (index, entry) in expected.enumerated() {
 			let capability = try #require(ClientCapabilities.named(entry.0))
 			#expect(capability.rawValue == entry.1)
 			#expect(ClientCapabilities.orderedNames[index] == entry.0)
 		}
-		#expect(ClientCapabilities.all.rawValue == 0b0111_1111)
+		#expect(ClientCapabilities.all.rawValue == 0b0011_1111)
 		#expect(ClientCapabilities.named("nope") == nil)
+		// the retired names are gone: `.input` absorbed both of them.
+		#expect(ClientCapabilities.named("keymaps") == nil)
+		#expect(ClientCapabilities.named("editor") == nil)
+		// `.any` is the empty grant — the "no grant required" spelling a catalog
+		// entry carries.
+		#expect(ClientCapabilities.any == [])
+		#expect(ClientCapabilities.any.rawValue == 0)
 	}
 
 	@Test("a grant round-trips through its stable spelling")
@@ -49,13 +55,13 @@ struct ClientABITests {
 		#expect(ClientCapabilities(spelling: "") == [])
 		#expect(ClientCapabilities(spelling: "domOps, graphics") == [.domOps, .graphics])
 		#expect(ClientCapabilities(spelling: "domOps,bogus") == nil)
-		#expect(ClientCapabilities.all.spelling == "domOps,graphics,sync,storage,keymaps,worker,editor")
+		#expect(ClientCapabilities.all.spelling == "domOps,graphics,sync,storage,input,worker")
 	}
 
 	@Test("a grant names its capabilities in bit order")
 	func grantNamesInBitOrder() {
-		let grant: ClientCapabilities = [.editor, .keymaps, .domOps]
-		#expect(grant.names == ["domOps", "keymaps", "editor"])
+		let grant: ClientCapabilities = [.worker, .input, .domOps]
+		#expect(grant.names == ["domOps", "input", "worker"])
 		#expect(ClientCapabilities([]).names.isEmpty)
 	}
 
@@ -64,14 +70,15 @@ struct ClientABITests {
 	@Test("a browser handle carries a kind and a slot, and release consumes it")
 	func browserHandleCarriesKindAndSlot() {
 		#expect(BrowserHandle.Kind.dom.rawValue == 0)
-		#expect(BrowserHandle.Kind.canvas.rawValue == 1)
+		#expect(BrowserHandle.Kind.surface.rawValue == 1)
 		#expect(BrowserHandle.Kind.image.rawValue == 2)
 		#expect(BrowserHandle.Kind.timer.rawValue == 3)
 		#expect(BrowserHandle.Kind.worker.rawValue == 4)
-		#expect(BrowserHandle.Kind.editor.rawValue == 5)
+		#expect(BrowserHandle.Kind.file.rawValue == 5)
+		#expect(BrowserHandle.Kind.allCases.count == 6)
 
-		let handle = BrowserHandle(kind: .canvas, id: 7)
-		#expect(handle.kind == .canvas)
+		let handle = BrowserHandle(kind: .surface, id: 7)
+		#expect(handle.kind == .surface)
 		#expect(handle.id == 7)
 		// consuming: the value is spent by the release, so the slot cannot be
 		// released twice through one handle.
@@ -84,6 +91,20 @@ struct ClientABITests {
 		}
 	}
 
+	@Test("the handle release is wired to the hostcall door, not a stub")
+	func handleReleaseIsWiredToTheCatalog() throws {
+		// the host build compiles the call away, so the pin is the source: the
+		// helper reaches `WebUICore.releaseHandle`, and that facade calls the
+		// `webui_core.handle_release` extern.
+		let handle = try Self.source("Sources/WebUIWire/BrowserHandle.swift")
+		#expect(handle.contains("WebUICore.releaseHandle(Int32(kind.rawValue), id: Int32(bitPattern: id))"))
+		#expect(handle.contains("public consuming func release()"))
+		#expect(handle.contains("deinit {"))
+		let leaf = try Self.source("Sources/WebUIWire/HostCalls.swift")
+		#expect(leaf.contains("@_extern(wasm, module: \"webui_core\", name: \"handle_release\")"))
+		#expect(HostCallCatalog.capability(module: "webui_core", name: "handle_release") == .any)
+	}
+
 	// MARK: - the ABI doors
 
 	@Test("the client ABI is inert until it is installed")
@@ -92,7 +113,8 @@ struct ClientABITests {
 		#expect(ClientABI.boot() == 0)
 		#expect(ClientABI.allocate(16) == nil)
 		#expect(ClientABI.frame(0) == 0)
-		#expect(ClientABI.event(nil, 0) == 0)
+		#expect(ClientABI.event(0, nil, 0) == 0)
+		#expect(ClientABI.worker(nil, 0) == 0)
 		#expect(ClientABI.pump() == 0)
 		#expect(ClientABI.allocationTable() == 0)
 	}
@@ -102,7 +124,7 @@ struct ClientABITests {
 		ClientABI.install()
 		#expect(ClientABI.isInstalled)
 		#expect(ClientABI.boot() == ClientABI.version)
-		#expect(ClientABI.boot() == 1)
+		#expect(ClientABI.boot() == 2)
 
 		let live = MemoryAllocator.liveCount
 		let pointer = try #require(ClientABI.allocate(24))
@@ -113,21 +135,26 @@ struct ClientABITests {
 		#expect(ClientABI.allocate(-4) == nil)
 	}
 
-	@Test("a frame and an event route through the installed hooks")
+	@Test("a frame, an event and a worker request route through the installed hooks")
 	func frameAndEventRouteThroughHooks() throws {
 		ClientABI.install()
 		#expect(ClientABI.frame(3) == 0, "no hook is installed, so the tick door degrades to 0")
 
-		ClientABI.frameHook = { tick in tick * 2 }
-		ClientABI.eventHook = { pointer, length in pointer == nil ? 0 : Int32(length) }
+		ClientABI.frameHook = { now in Int32(now) * 2 }
+		ClientABI.eventHook = { channel, pointer, length in pointer == nil ? 0 : channel + Int32(length) }
+		ClientABI.workerHook = { pointer, length in pointer == nil ? 0 : Int32(length) }
 		defer {
 			ClientABI.frameHook = nil
 			ClientABI.eventHook = nil
+			ClientABI.workerHook = nil
 		}
 		#expect(ClientABI.frame(3) == 6)
+		#expect(ClientABI.frame(12.5) == 24)
 		let byte: UInt8 = 1
-		#expect(withUnsafeBytes(of: byte) { ClientABI.event($0.baseAddress, 1) } == 1)
-		#expect(ClientABI.event(nil, 0) == 0)
+		#expect(withUnsafeBytes(of: byte) { ClientABI.event(8, $0.baseAddress, 1) } == 9)
+		#expect(ClientABI.event(8, nil, 0) == 0)
+		#expect(withUnsafeBytes(of: byte) { ClientABI.worker($0.baseAddress, 1) } == 1)
+		#expect(ClientABI.worker(nil, 0) == 0)
 	}
 
 	// MARK: - the allocator
@@ -199,9 +226,34 @@ struct ClientABITests {
 
 	// MARK: - the hostcall catalog
 
+	@Test("the catalog is 28 hostcalls across the five namespaces")
+	func catalogIsTwentyEightCallsAcrossFiveNamespaces() throws {
+		#expect(HostCallCatalog.namespaces == [
+			"webui_core", "webui_gfx", "webui_input", "webui_link", "webui_worker",
+		])
+		#expect(HostCallCatalog.all.count == 28)
+		// per namespace: 8 + 5 + 7 + 6 + 2.
+		let counts = HostCallCatalog.namespaces.map { namespace in
+			HostCallCatalog.all.filter { $0.module == namespace }.count
+		}
+		#expect(counts == [8, 5, 7, 6, 2])
+		// `capability: .any` is the "no grant required" spelling.
+		#expect(HostCallCatalog.capability(module: "webui_core", name: "now_ms") == .any)
+		#expect(HostCallCatalog.capability(module: "webui_core", name: "request_frame") == .any)
+		#expect(HostCallCatalog.capability(module: "webui_core", name: "handle_release") == .any)
+		#expect(HostCallCatalog.capability(module: "webui_worker", name: "worker_call") == .worker)
+		#expect(HostCallCatalog.capability(module: "webui_gfx", name: "surface_flush") == .graphics)
+		#expect(HostCallCatalog.capability(module: "webui_input", name: "keymap_register") == .input)
+		#expect(HostCallCatalog.capability(module: "webui_link", name: "blob_get") == .storage)
+		// the retired v1 names are gone, not aliased.
+		#expect(HostCallCatalog.capability(module: "webui_gfx", name: "canvas_flush") == nil)
+		#expect(HostCallCatalog.capability(module: "webui_io", name: "worker_post") == nil)
+		#expect(HostCallCatalog.capability(module: "webui_core", name: "timer_after_ms") == nil)
+		#expect(HostCallCatalog.isHostNamespace("webui_io") == false)
+	}
+
 	@Test("the catalog maps every capability to at least one host door")
 	func catalogMapsEveryCapability() throws {
-		#expect(HostCallCatalog.namespaces == ["webui_core", "webui_gfx", "webui_io"])
 		for name in ClientCapabilities.orderedNames {
 			let capability = try #require(ClientCapabilities.named(name))
 			#expect(
@@ -215,8 +267,6 @@ struct ClientABITests {
 			#expect(HostCallCatalog.descriptor(module: descriptor.module, name: descriptor.name) == descriptor)
 			#expect(HostCallCatalog.capability(module: descriptor.module, name: descriptor.name) == descriptor.capability)
 		}
-		#expect(HostCallCatalog.capability(module: "webui_gfx", name: "canvas_flush") == .graphics)
-		#expect(HostCallCatalog.capability(module: "webui_io", name: "storage_get") == .storage)
 		#expect(HostCallCatalog.capability(module: "webui_gfx", name: "nope") == nil)
 		#expect(HostCallCatalog.isHostNamespace("wasi_snapshot_preview1") == false)
 	}
@@ -227,6 +277,72 @@ struct ClientABITests {
 		let declared = Self.externPairs(in: source)
 		let catalogued = Set(HostCallCatalog.all.map(\.qualifiedName))
 		#expect(declared == catalogued, "HostCalls.swift declares \(declared.sorted()) but the catalog is \(catalogued.sorted())")
+	}
+
+	@Test("the engine's declared host imports are 1:1 with the Swift catalog")
+	func hostcallParityMatchesEngine() throws {
+		let leaf = try Self.source("Sources/WebUIWire/HostCalls.swift")
+		let engine = try Self.source("designer/assets/webui-engine.js")
+
+		let swiftNames = Set(Self.descriptorNames(in: leaf))
+		let jsNames = Set(Self.declaredHostImports(in: engine))
+		let swiftOnly = swiftNames.subtracting(jsNames).sorted()
+		let jsOnly = jsNames.subtracting(swiftNames).sorted()
+
+		#expect(swiftNames.count == 28, "the Swift catalog parsed \(swiftNames.count) descriptor lines, not 28")
+		#expect(jsNames.count == 28, "the engine declared \(jsNames.count) host imports, not 28")
+		#expect(
+			swiftOnly.isEmpty && jsOnly.isEmpty,
+			"hostcall parity broke — Swift only: \(swiftOnly); JS only: \(jsOnly)"
+		)
+		// the declared literal must also be the table the engine actually serves:
+		// every named call has a function in `islandHostImports`.
+		for name in jsNames.sorted() {
+			#expect(
+				Self.engineServesHostImport(name, in: engine),
+				"the engine declares \(name) but its islandHostImports table does not implement it — the buildImports fallback would answer 0"
+			)
+		}
+	}
+
+	// MARK: - the JS boundary's file cap
+
+	@Test("the JS asset count stays inside its declared allowlist")
+	func jsAssetCountStaysInsideItsAllowlist() throws {
+		// the nine files the hard boundary tolerates at N1a, each annotated with
+		// the slice that retires it. N3c narrows this same test to the hard
+		// seven (surface + link replace sync/sync-opfs/gfx/editor) — do not
+		// pre-empt that here.
+		let allowlist: [String: String] = [
+			"webui-engine.js": "runtime — stays",
+			"webui-engine-ext.js": "runtime — stays",
+			"webui-shell.js": "runtime — stays",
+			"webui-worker.js": "runtime — stays (N2b makes it the unified worker)",
+			"webui-dev-hud.js": "runtime — stays (dev-only)",
+			"webui-abi-sync.js": "retires in N3a",
+			"webui-abi-sync-opfs.js": "retires in N3a",
+			"webui-abi-gfx.js": "retires in N3c",
+			"webui-abi-editor.js": "retires in N3c",
+		]
+		let directory = Self.packageRoot.appendingPathComponent("designer/assets")
+		let files = try FileManager.default
+			.contentsOfDirectory(atPath: directory.path)
+			.filter { $0.hasSuffix(".js") }
+			.sorted()
+		let undeclared = files.filter { allowlist[$0] == nil }
+		let missing = allowlist.keys.filter { !files.contains($0) }.sorted()
+		#expect(
+			undeclared.isEmpty,
+			"designer/assets has JS files outside the 9-file allowlist: \(undeclared) — a new shim needs the slice that retires an old one"
+		)
+		#expect(
+			missing.isEmpty,
+			"the allowlist names JS files that no longer exist: \(missing) — narrow the allowlist, never leave it stale"
+		)
+		#expect(
+			files.count == 9,
+			"designer/assets holds \(files.count) JS files; the N1a allowlist is exactly 9 (N3c narrows it to the hard 7)"
+		)
 	}
 
 	// MARK: - the island grant
@@ -283,7 +399,8 @@ struct ClientABITests {
 		#expect(pluginABI == Self.exposedNames(in: leaf), "the plugin's ABI set drifted from WebUIWire's @_expose names")
 		#expect(pluginWire == Self.exposedNames(in: runtime), "the plugin's wire set drifted from WebUIClientRuntime's @_expose names")
 		#expect(pluginWire.count == 5)
-		#expect(pluginABI.count == 7)
+		#expect(pluginABI.count == 8)
+		#expect(pluginABI.contains("webui_worker_exec"))
 	}
 
 	@Test("the plugin audits imports against the grant, and compiles the ABI only for a grant")
@@ -296,20 +413,27 @@ struct ClientABITests {
 		#expect(plugin.contains("entry.module.hasPrefix(\"webui_\")"))
 		#expect(plugin.contains("is not declared in HostCalls.swift"))
 		#expect(plugin.contains("needs '."))
+		// `.any` is covered by any grant, including the empty one.
+		#expect(plugin.contains("if capability != \"any\", !capabilities.contains(capability)"))
 		// the catalog and the vocabulary are parsed out of the wire sources, not
 		// mirrored here.
 		#expect(plugin.contains("HostCallDescriptor(module:"))
 		#expect(plugin.contains("orderedNames: [String] = ["))
-		// the ABI flag is defined exactly for a product whose grant is non-empty.
+		// the ABI flag is defined exactly for a product whose grant is non-empty,
+		// and the worker entry is a second gate.
 		#expect(plugin.contains("-DWEBUI_CLIENT_ABI"))
 		#expect(plugin.contains("if !capabilities.isEmpty {"))
+		#expect(plugin.contains("-DWEBUI_CLIENT_WORKER"))
+		#expect(plugin.contains("private static func abiSurface(for capabilities: Set<String>) -> Set<String>"))
 		// and the runtime compiles its exports behind that same flag.
 		let runtime = try Self.source("Sources/WebUIClientRuntime/IslandEntry.swift")
 		#expect(runtime.contains("if !I.capabilities.isEmpty { ClientABI.install() }"))
 		#expect(runtime.contains("#if WEBUI_CLIENT_ABI"))
 		let leaf = try Self.source("Sources/WebUIWire/HostCalls.swift")
 		#expect(leaf.contains("#if os(WASI) && WEBUI_CLIENT_ABI"))
+		#expect(leaf.contains("#if os(WASI) && WEBUI_CLIENT_ABI && WEBUI_CLIENT_WORKER"))
 		#expect(leaf.contains("@_expose(wasm, \"webui_pump\")"))
+		#expect(leaf.contains("@_expose(wasm, \"webui_worker_exec\")"))
 	}
 
 	@Test("the plugin reads a product's grant from its own sources")
@@ -373,6 +497,54 @@ struct ClientABITests {
 			remainder = remainder[nameClose...]
 		}
 		return pairs
+	}
+
+	/// every `module.name` a `HostCallDescriptor(module:name:capability:)` line
+	/// declares — the same shape the island plugin parses.
+	private static func descriptorNames(in source: String) -> [String] {
+		var names: [String] = []
+		for line in source.split(separator: "\n") {
+			guard line.contains("HostCallDescriptor(module:"),
+			      let moduleStart = line.firstIndex(of: "\""),
+			      let moduleEnd = line[line.index(after: moduleStart)...].firstIndex(of: "\""),
+			      let nameMarker = line.range(of: "name: \""),
+			      let nameEnd = line[nameMarker.upperBound...].firstIndex(of: "\"")
+			else { continue }
+			let module = String(line[line.index(after: moduleStart)..<moduleEnd])
+			let name = String(line[nameMarker.upperBound..<nameEnd])
+			names.append(module + "." + name)
+		}
+		return names
+	}
+
+	/// every quoted name in the engine's declared `islandHostImportNames` array.
+	private static func declaredHostImports(in source: String) -> [String] {
+		guard let open = source.range(of: "var islandHostImportNames = ["),
+		      let close = source.range(of: "];", range: open.upperBound..<source.endIndex)
+		else { return [] }
+		var names: [String] = []
+		var cursor = open.upperBound
+		while cursor < close.lowerBound {
+			guard let single = source[cursor..<close.lowerBound].firstIndex(of: "'") else { break }
+			guard let end = source[source.index(after: single)..<close.lowerBound].firstIndex(of: "'") else { break }
+			names.append(String(source[source.index(after: single)..<end]))
+			cursor = source.index(after: end)
+		}
+		return names
+	}
+
+	/// whether `islandHostImports`' bucket for `qualified` defines that name as a
+	/// function. the literal and the table can drift; this is what forbids it.
+	private static func engineServesHostImport(_ qualified: String, in source: String) -> Bool {
+		let parts = qualified.split(separator: ".")
+		guard parts.count == 2 else { return false }
+		guard let bucket = source.range(of: "      \(parts[0]): {") else { return false }
+		// the bucket ends at the next `      }` — a two-space-deeper close.
+		guard let end = source.range(of: "\n      }", range: bucket.upperBound..<source.endIndex) else { return false }
+		let body = source[bucket.upperBound..<end.lowerBound]
+		guard let entry = body.range(of: "        \(parts[1]): ") else { return false }
+		return body[entry.upperBound...].hasPrefix("function")
+			|| body[entry.upperBound...].hasPrefix("abiDoor(")
 	}
 
 	/// the quoted strings inside the `[...]` that follows `marker`.

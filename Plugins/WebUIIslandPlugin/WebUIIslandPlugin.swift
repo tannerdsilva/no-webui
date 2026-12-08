@@ -233,8 +233,10 @@ struct WebUIIslandPlugin: CommandPlugin {
 		let capabilities = try declaredCapabilities(product: product, package: context.package)
 		// a capability product compiles the client ABI, so it builds in its own
 		// scratch root — a `-D` flag that flips per product would otherwise
-		// invalidate every other island's incremental state on each run.
-		let scratch = scratchBase + (capabilities.isEmpty ? "/plain" : "/abi")
+		// invalidate every other island's incremental state on each run. a
+		// `.worker` grant adds a second define, hence a third root.
+		let shape = capabilities.isEmpty ? "plain" : (capabilities.contains("worker") ? "abi-worker" : "abi")
+		let scratch = scratchBase + "/" + shape
 
 		// the embedded unicode tables are declared as a wasi-scoped linker
 		// setting on `WebUIClientRuntime` (see Package.swift), not passed here:
@@ -256,11 +258,16 @@ struct WebUIIslandPlugin: CommandPlugin {
 			"--product", product,
 			"-Xswiftc", "-Osize",
 		]
-		// the seven-export client ABI is compiled only for a product that
-		// declares a capability: `IslandEntry` guards its exports on this flag,
-		// and an ordinary island must not carry the allocator/pump code.
+		// the client ABI is compiled only for a product that declares a
+		// capability: `IslandEntry` guards its exports on this flag, and an
+		// ordinary island must not carry the allocator/pump code. the generic
+		// worker entry is a second gate — only a `.worker` grant compiles
+		// `webui_worker_exec`.
 		if !capabilities.isEmpty {
 			buildArguments += ["-Xswiftc", "-DWEBUI_CLIENT_ABI"]
+		}
+		if capabilities.contains("worker") {
+			buildArguments += ["-Xswiftc", "-DWEBUI_CLIENT_WORKER"]
 		}
 		build.arguments = buildArguments
 		let pipe = Pipe()
@@ -755,11 +762,23 @@ struct WebUIIslandPlugin: CommandPlugin {
 	///
 	/// `webui_alloc_table` is the audit door beside the six: its address is the
 	/// `(u32 count, u32 offset, u32 length)` table a host reads to see what the
-	/// module still holds.
+	/// module still holds. `webui_worker_exec` is the generic compute entry, and
+	/// it is gated a second time on `WEBUI_CLIENT_WORKER` — only a `.worker`
+	/// grant compiles it, so ``abiSurface(for:)`` is what an artifact must match.
 	private static let abiExports: Set<String> = [
 		"webui_alloc", "webui_free", "webui_boot", "webui_frame", "webui_event",
-		"webui_pump", "webui_alloc_table",
+		"webui_pump", "webui_alloc_table", "webui_worker_exec",
 	]
+
+	/// the ABI doors an artifact with `capabilities` must export:
+	/// ``abiExports``, minus `webui_worker_exec` unless the grant names
+	/// `.worker`. the source scan sees all eight declarations regardless of
+	/// their `#if`, so the artifact check is the one that has to be conditional.
+	private static func abiSurface(for capabilities: Set<String>) -> Set<String> {
+		capabilities.contains("worker")
+			? Self.abiExports
+			: Self.abiExports.subtracting(["webui_worker_exec"])
+	}
 
 	/// returns the artifact's full export surface, sorted — the manifest's `exports`.
 	///
@@ -807,14 +826,14 @@ struct WebUIIslandPlugin: CommandPlugin {
 		if isIslandArtifact {
 			required = capabilities.isEmpty
 				? Self.wireExports
-				: Self.wireExports.union(Self.abiExports)
+				: Self.wireExports.union(Self.abiSurface(for: capabilities))
 		} else {
 			guard !capabilities.isEmpty else {
 				throw WebUIIslandError.artifactViolation(
 					"\(product) links no island runtime and declares no capabilities — a kernel artifact must declare at least one host door"
 				)
 			}
-			required = Self.abiExports
+			required = Self.abiSurface(for: capabilities)
 		}
 		let declared = required.union(Self.exposedNames(in: context.package, target: product))
 		// wasm always exports memory, and a wasi command module exports _start;
@@ -1021,7 +1040,9 @@ struct WebUIIslandPlugin: CommandPlugin {
 				violations.append("\(qualified) is not declared in HostCalls.swift")
 				continue
 			}
-			if !capabilities.contains(capability) {
+			// `.any` is the empty grant: the door is covered by any grant,
+			// including one that declares nothing.
+			if capability != "any", !capabilities.contains(capability) {
 				violations.append("\(qualified) needs '.\(capability)' but the product declares [\(capabilities.sorted().joined(separator: ","))]")
 			}
 		}

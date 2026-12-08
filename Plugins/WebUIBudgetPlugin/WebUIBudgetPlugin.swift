@@ -549,7 +549,17 @@ struct WebUIBudgetPlugin: CommandPlugin {
         // (one comparison, then a lazy fetch of `/ui/webui-dev-hud.js`) and the
         // `webui_gfx.a11y_flush` host import the canvas shim answers. measured
         // 150,982 raw / 32,453 gz / 27,598 br — the smallest hundred above.
-        Ceiling(surface: "engine", label: "webui-engine.js", raw: 151_000, gz: 32_500, br: 27_600),
+        // re-pinned 2026-12-07 (N1a): the engine gained the 28-call HostABI v2
+        // host-import table (5 namespace buckets, the declared
+        // `islandHostImportNames` mirror the parity test reads, the JS handle
+        // table, the coalesced `request_frame` driver, the request-id worker
+        // door) and lost the four per-app shim loaders, which collapsed into
+        // one `loadShim` + four thin doors, plus the dead `webui_dom` bucket
+        // and `islandSetCursor`. `webui_io.send_binary` stays: it is the
+        // island→host WUI2 door a N2b consumer will use, and
+        // `BinaryWebSocketTests` pins it. measured 152,922 raw / 33,139 gz /
+        // 28,280 br — the smallest hundred strictly above.
+        Ceiling(surface: "engine", label: "webui-engine.js", raw: 153_000, gz: 33_200, br: 28_300),
         Ceiling(surface: "engineExt", label: "webui-engine-ext.js", raw: 113_700, gz: 25_400, br: 21_900),
         Ceiling(surface: "sheet", label: "design-system.css", raw: 335_000, gz: 49_500, br: 36_700),
         Ceiling(surface: "shell", label: "webui-shell.js", raw: 4_500, gz: 1_400, br: 1_200),

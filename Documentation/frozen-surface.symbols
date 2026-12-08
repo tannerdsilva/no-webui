@@ -10,7 +10,7 @@
 # forced it. `Tests/WebUITests/FrozenSurfaceTests.swift` fails when this
 # file and a fresh extraction diverge, naming every added and removed symbol.
 #
-# re-measured 2026-12-08: 7593 symbols across 12 modules.
+# re-measured 2026-12-08: 7614 symbols across 12 modules.
 
 ## WebUIWire
 
@@ -315,11 +315,11 @@ Blockquote.init(content:)
 Blockquote.viewNode
 BrowserHandle
 BrowserHandle.Kind
-BrowserHandle.Kind.canvas
 BrowserHandle.Kind.dom
-BrowserHandle.Kind.editor
+BrowserHandle.Kind.file
 BrowserHandle.Kind.image
 BrowserHandle.Kind.init(rawValue:)
+BrowserHandle.Kind.surface
 BrowserHandle.Kind.timer
 BrowserHandle.Kind.worker
 BrowserHandle.id
@@ -472,7 +472,7 @@ ClientABI.allocate(_:)
 ClientABI.allocationTable()
 ClientABI.boot()
 ClientABI.deallocate(_:)
-ClientABI.event(_:_:)
+ClientABI.event(_:_:_:)
 ClientABI.eventHook
 ClientABI.frame(_:)
 ClientABI.frameHook
@@ -480,14 +480,16 @@ ClientABI.install()
 ClientABI.isInstalled
 ClientABI.pump()
 ClientABI.version
+ClientABI.worker(_:_:)
+ClientABI.workerHook
 ClientCapabilities
 ClientCapabilities.all
+ClientCapabilities.any
 ClientCapabilities.domOps
-ClientCapabilities.editor
 ClientCapabilities.graphics
 ClientCapabilities.init(rawValue:)
 ClientCapabilities.init(spelling:)
-ClientCapabilities.keymaps
+ClientCapabilities.input
 ClientCapabilities.named(_:)
 ClientCapabilities.names
 ClientCapabilities.orderedNames
@@ -2224,18 +2226,37 @@ WSOutgoing.token(_:)
 WSOutgoing.update(fragments:seq:)
 WebUICore
 WebUICore.applyDOMOperation(_:length:)
-WebUICore.cancelTimer(slot:)
+WebUICore.focusDOMElement(_:length:)
+WebUICore.measureDOMElement(_:length:into:)
 WebUICore.nowMilliseconds()
-WebUICore.scheduleTimer(afterMilliseconds:slot:)
+WebUICore.releaseHandle(_:id:)
+WebUICore.requestFrame()
+WebUICore.timerCancel(slot:)
+WebUICore.timerSet(slot:milliseconds:)
 WebUIGraphics
+WebUIGraphics.decodeImage(request:_:length:)
+WebUIGraphics.exportSurface(request:kind:width:height:)
 WebUIGraphics.flushAccessibility(_:length:)
 WebUIGraphics.flushCanvas(_:length:)
-WebUIIO
-WebUIIO.bindKeymap(_:chord:chordLength:)
-WebUIIO.postToWorker(_:length:)
-WebUIIO.readStorage(_:keyLength:into:capacity:)
-WebUIIO.runEditorCommand(_:argument:argumentLength:)
-WebUIIO.writeStorage(_:keyLength:value:valueLength:)
+WebUIGraphics.measureFont(_:length:into:)
+WebUIInput
+WebUIInput.focusIME(_:)
+WebUIInput.openFile(request:_:length:)
+WebUIInput.readClipboard(request:mime:mimeLength:)
+WebUIInput.registerKeymap(_:length:)
+WebUIInput.saveFile(name:nameLength:_:length:)
+WebUIInput.setIMERect(x:y:width:height:)
+WebUIInput.writeClipboard(mime:mimeLength:_:length:)
+WebUILink
+WebUILink.appendLog(request:origin:_:length:)
+WebUILink.getBlob(request:id:idLength:)
+WebUILink.join(_:length:peer:)
+WebUILink.putBlob(request:id:idLength:_:length:)
+WebUILink.replayLog(request:)
+WebUILink.send(lane:kind:flags:_:length:)
+WebUIWorker
+WebUIWorker.call(request:_:length:)
+WebUIWorker.cancel(request:)
 WheelPayload
 WheelPayload.deltaX
 WheelPayload.deltaY

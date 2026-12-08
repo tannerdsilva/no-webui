@@ -648,7 +648,10 @@ struct BinaryWebSocketTests {
 		#expect(engine.contains("function sendBinary(header, payload)"))
 		#expect(engine.contains("window.ws_send_binary = function (header, payload)"))
 		#expect(engine.contains("ws.send(frame.buffer);"))
-		#expect(engine.contains("send_binary: function (headerPointer, headerLength, payloadPointer, payloadLength)"))
+		#expect(
+			!engine.contains("webui_io: {"),
+			"the import table must expose only the five declared hostcall namespaces — webui_io was retired with HostABI v2"
+		)
 		#expect(engine.contains("webui_event"))
 
 		guard let binaryAt = engine.range(of: "if (e.data instanceof ArrayBuffer)"),

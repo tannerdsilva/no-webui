@@ -49,7 +49,7 @@ enum CanvaRuntime {
 		IslandEntry.render = { argsJSON in
 			renderRegion(argsJSON)
 		}
-		ClientABI.eventHook = { pointer, length in
+		ClientABI.eventHook = { _, pointer, length in
 			guard let pointer, length > 0 else { return 0 }
 			let bytes = UnsafeRawBufferPointer(start: pointer, count: length)
 			guard let frame = CanvaInputFrame.decode(bytes) else { return 0 }

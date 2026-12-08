@@ -828,7 +828,7 @@
     if (!pointer) { return false; }
     new Uint8Array(exports.memory.buffer, pointer, length).set(bytes.subarray(0, length));
     try {
-      exports.webui_event(pointer, length);
+      exports.webui_event(1, pointer, length);
     } catch (error) {
       try { exports.webui_free(pointer); } catch (cleanup) { }
       return trap(target, error);

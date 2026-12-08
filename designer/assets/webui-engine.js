@@ -2270,15 +2270,6 @@ window.WebUIEngine = (function () {
     return 1;
   }
 
-  function islandSetCursor(mod, pointer, length, start, end) {
-    var id = islandReadId(mod, pointer, length);
-    if (!id) { return 0; }
-    var el = document.getElementById(id);
-    if (!el || typeof el.setSelectionRange !== 'function') { return 0; }
-    try { el.setSelectionRange(start, end); } catch (e) { return 0; }
-    return 1;
-  }
-
   function islandCanvasFlush(mod, pointer, length) {
     if (!window.WebUIEngineGfx || typeof WebUIEngineGfx.flush !== 'function') { return 0; }
     try { return WebUIEngineGfx.flush(mod, pointer, length); } catch (error) { return 0; }
@@ -2324,7 +2315,6 @@ window.WebUIEngine = (function () {
     idleTimer: null,
     pending: {},
     queue: [],
-    seq: 0,
     name: ''
   };
 
@@ -2486,28 +2476,96 @@ window.WebUIEngine = (function () {
     }
   }
 
-  function islandWorkerPost(mod, pointer, length) {
+  function islandWorkerPost(mod, request, pointer, length) {
     if (!mod || !pointer || length <= 0) { return 0; }
     var memory = mod.exports ? mod.exports.memory : null;
     if (!memory || pointer + length > memory.buffer.byteLength) { return 0; }
-    var request = new TextDecoder().decode(new Uint8Array(memory.buffer, pointer, length));
+    var payload = new TextDecoder().decode(new Uint8Array(memory.buffer, pointer, length));
     if (!workerEnsure(mod.name)) { return 0; }
-    var id = ++workerHost.seq;
-    workerHost.pending[id] = { name: mod.name, request: request };
+    workerHost.pending[request] = { name: mod.name, request: payload };
     workerHost.requests++;
     workerClearIdle();
-    if (workerHost.ready) { workerDispatch(id); } else { workerHost.queue.push(id); }
+    if (workerHost.ready) { workerDispatch(request); } else { workerHost.queue.push(request); }
     return 1;
   }
+
+  function islandWorkerCancel(request) {
+    delete workerHost.pending[request];
+    var index = workerHost.queue.indexOf(request);
+    if (index !== -1) { workerHost.queue.splice(index, 1); }
+    return 1;
+  }
+
+  function abiDoor(host, method) {
+    return function () {
+      var api = window[host];
+      if (!api || typeof api[method] !== 'function') { return 0; }
+      try { return api[method].apply(api, arguments) || 0; } catch (error) { return 0; }
+    };
+  }
+
+  var islandHandles = {};
+
+  function islandHandleRelease(kind, id) {
+    var key = kind + ':' + id;
+    var entry = islandHandles[key];
+    if (entry === undefined) { return; }
+    delete islandHandles[key];
+    try {
+      if (typeof entry === 'function') { entry(); }
+      else if (entry && typeof entry.close === 'function') { entry.close(); }
+    } catch (error) { }
+  }
+
+  function islandNow() {
+    return (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+  }
+
+  var islandHostImportNames = [
+    'webui_core.now_ms',
+    'webui_core.request_frame',
+    'webui_core.timer_set',
+    'webui_core.timer_cancel',
+    'webui_core.handle_release',
+    'webui_core.dom_apply',
+    'webui_core.dom_measure',
+    'webui_core.dom_focus',
+    'webui_gfx.surface_flush',
+    'webui_gfx.a11y_flush',
+    'webui_gfx.image_decode',
+    'webui_gfx.font_measure',
+    'webui_gfx.surface_export',
+    'webui_input.ime_set_rect',
+    'webui_input.ime_focus',
+    'webui_input.clipboard_write',
+    'webui_input.clipboard_read',
+    'webui_input.keymap_register',
+    'webui_input.file_open',
+    'webui_input.file_save',
+    'webui_link.link_join',
+    'webui_link.link_send',
+    'webui_link.log_append',
+    'webui_link.log_replay',
+    'webui_link.blob_put',
+    'webui_link.blob_get',
+    'webui_worker.worker_call',
+    'webui_worker.worker_cancel'
+  ];
 
   function islandHostImports(mod) {
     return {
       webui_core: {
-        now_ms: function () {
-          if (typeof performance !== 'undefined' && performance.now) { return performance.now(); }
-          return Date.now();
+        now_ms: function () { return islandNow(); },
+        request_frame: function () {
+          if (!mod || mod.frameRequested || mod.dead) { return; }
+          mod.frameRequested = true;
+          islandFrameCallback(function () {
+            mod.frameRequested = false;
+            if (mod.dead || mod.poisoned) { return; }
+            islandInvoke(mod, 'webui_frame', [islandNow()]);
+          });
         },
-        timer_after_ms: function (milliseconds, slot) {
+        timer_set: function (slot, milliseconds) {
           var key = (mod && mod.name ? mod.name : '') + ':' + slot;
           if (islandTimerSlots[key]) { clearTimeout(islandTimerSlots[key]); }
           islandTimerSlots[key] = setTimeout(function () {
@@ -2517,34 +2575,42 @@ window.WebUIEngine = (function () {
             }
           }, Math.max(0, milliseconds));
         },
-        cancel_timer: function (slot) {
+        timer_cancel: function (slot) {
           var key = (mod && mod.name ? mod.name : '') + ':' + slot;
           if (islandTimerSlots[key]) { clearTimeout(islandTimerSlots[key]); delete islandTimerSlots[key]; }
         },
-        dom_apply: function (pointer, length) { return islandDomApply(mod, pointer, length); }
-      },
-      webui_dom: {
-        apply_ops: function (pointer, length) { return islandDomApply(mod, pointer, length); },
-        measure_rect: function (pointer, length, outPointer) { return islandMeasureRect(mod, pointer, length, outPointer); },
-        set_focus: function (pointer, length) { return islandSetFocus(mod, pointer, length); },
-        set_cursor: function (pointer, length, start, end) { return islandSetCursor(mod, pointer, length, start, end); }
+        handle_release: function (kind, id) { islandHandleRelease(kind, id); },
+        dom_apply: function (pointer, length) { return islandDomApply(mod, pointer, length); },
+        dom_measure: function (pointer, length, outPointer) { return islandMeasureRect(mod, pointer, length, outPointer); },
+        dom_focus: function (pointer, length) { return islandSetFocus(mod, pointer, length); }
       },
       webui_gfx: {
-        canvas_flush: function (pointer, length) { return islandCanvasFlush(mod, pointer, length); },
-        a11y_flush: function (pointer, length) { return islandA11yFlush(mod, pointer, length); }
+        surface_flush: function (pointer, length) { return islandCanvasFlush(mod, pointer, length); },
+        a11y_flush: function (pointer, length) { return islandA11yFlush(mod, pointer, length); },
+        image_decode: abiDoor('WebUIABISurface', 'imageDecode'),
+        font_measure: abiDoor('WebUIABISurface', 'fontMeasure'),
+        surface_export: abiDoor('WebUIABISurface', 'surfaceExport')
       },
-      webui_io: {
-        worker_post: function (pointer, length) { return islandWorkerPost(mod, pointer, length); },
-        send_binary: function (headerPointer, headerLength, payloadPointer, payloadLength) {
-          if (!_wsSendBinary || !mod || !mod.exports || !mod.exports.memory) { return 0; }
-          if (headerLength !== 16 || payloadLength < 0) { return 0; }
-          var memory = new Uint8Array(mod.exports.memory.buffer);
-          if (headerPointer < 0 || headerPointer + headerLength > memory.length) { return 0; }
-          if (payloadPointer < 0 || payloadPointer + payloadLength > memory.length) { return 0; }
-          var header = memory.subarray(headerPointer, headerPointer + headerLength);
-          var payload = memory.subarray(payloadPointer, payloadPointer + payloadLength);
-          return _wsSendBinary(header, payload) ? 1 : 0;
-        }
+      webui_input: {
+        ime_set_rect: abiDoor('WebUIABISurface', 'imeSetRect'),
+        ime_focus: abiDoor('WebUIABISurface', 'imeFocus'),
+        clipboard_write: abiDoor('WebUIABISurface', 'clipboardWrite'),
+        clipboard_read: abiDoor('WebUIABISurface', 'clipboardRead'),
+        keymap_register: abiDoor('WebUIABISurface', 'keymapRegister'),
+        file_open: abiDoor('WebUIABISurface', 'fileOpen'),
+        file_save: abiDoor('WebUIABISurface', 'fileSave')
+      },
+      webui_link: {
+        link_join: abiDoor('WebUIABILink', 'join'),
+        link_send: abiDoor('WebUIABILink', 'send'),
+        log_append: abiDoor('WebUIABILink', 'logAppend'),
+        log_replay: abiDoor('WebUIABILink', 'logReplay'),
+        blob_put: abiDoor('WebUIABILink', 'blobPut'),
+        blob_get: abiDoor('WebUIABILink', 'blobGet')
+      },
+      webui_worker: {
+        worker_call: function (request, pointer, length) { return islandWorkerPost(mod, request, pointer, length); },
+        worker_cancel: function (request) { return islandWorkerCancel(request); }
       }
     };
   }
@@ -2781,8 +2847,7 @@ window.WebUIEngine = (function () {
   function kernelTick(mod) {
     if (mod.dead || mod.poisoned || mod.recovering) { return false; }
     if (!kernelBoot(mod)) { return false; }
-    var timestamp = (typeof performance !== 'undefined' && performance.now) ? Math.round(performance.now()) : Date.now();
-    var frameResult = islandInvoke(mod, 'webui_frame', [timestamp]);
+    var frameResult = islandInvoke(mod, 'webui_frame', [islandNow()]);
     if (frameResult.trapped) { recoverThen(mod, function () { }); return false; }
     if (frameResult.failed) {
       _islandLog('kernel ' + mod.name + ' frame failed: ' + frameResult.error, 'warn');
@@ -2851,7 +2916,7 @@ window.WebUIEngine = (function () {
     var pointer = allocation.value;
     if (!pointer || !islandEnsureCapacity(mod, pointer + payload.length)) { return false; }
     new Uint8Array(mod.exports.memory.buffer, pointer, payload.length).set(payload);
-    var delivered = islandInvoke(mod, 'webui_event', [pointer, payload.length]);
+    var delivered = islandInvoke(mod, 'webui_event', [8, pointer, payload.length]);
     islandInvoke(mod, 'webui_free', [pointer, payload.length]);
     if (delivered.trapped) { recoverThen(mod, function () { }); return false; }
     if (!mod.rafActive) { kernelStart(mod); }
@@ -2911,7 +2976,7 @@ window.WebUIEngine = (function () {
         continue;
       }
       new Uint8Array(mod.exports.memory.buffer, pointer, bytes.byteLength).set(bytes);
-      var result = islandInvoke(mod, 'webui_event', [pointer, bytes.byteLength]);
+      var result = islandInvoke(mod, 'webui_event', [9, pointer, bytes.byteLength]);
       islandInvoke(mod, 'webui_free', [pointer, bytes.byteLength]);
       if (result.trapped || result.failed || result.missing) { continue; }
       delivered++;
@@ -3713,10 +3778,7 @@ window.WebUIEngine = (function () {
   }
 
   var extState = 0;
-  var gfxState = 0;
-  var syncState = 0;
-  var editorState = 0;
-  var devHUDState = 0;
+  var shimStates = { gfx: 0, sync: 0, editor: 0, devHUD: 0 };
   var bootSettled = false;
   var readyFired = false;
   var extStop = null;
@@ -3761,91 +3823,65 @@ window.WebUIEngine = (function () {
     (document.head || document.documentElement).appendChild(script);
   }
 
-  function loadGfx(log) {
-    if (gfxState) { return; }
-    if (!document.querySelector('canvas[data-webui-gfx]')) { gfxState = 2; return; }
-    gfxState = 1;
+  function loadShim(log, key, src, wanted, install, warning) {
+    if (shimStates[key]) { return; }
+    if (wanted && !wanted()) { shimStates[key] = 2; return; }
+    shimStates[key] = 1;
+    var settle = function (failure) {
+      shimStates[key] = 2;
+      if (failure) { log.warn(warning + ' (' + failure + ')'); return; }
+      try { install(); } catch (error) { log.warn(warning + ' (' + error + ')'); }
+    };
+    if (!src) { settle(null); return; }
     var script = document.createElement('script');
     script.async = true;
-    script.src = '/ui/webui-abi-gfx.js';
-    script.onload = function () {
-      gfxState = 2;
-      if (window.WebUIEngineGfx && typeof WebUIEngineGfx.attachAll === 'function') {
-        WebUIEngineGfx.attachAll();
-      }
-      flushPendingA11y();
-    };
-    script.onerror = function () {
-      gfxState = 2;
-      log.warn('graphics asset unavailable; canvas surfaces stay blank');
-    };
+    script.src = src;
+    script.onload = function () { settle(null); };
+    script.onerror = function () { settle('fetch failed'); };
     (document.head || document.documentElement).appendChild(script);
+  }
+
+  function loadGfx(log) {
+    loadShim(log, 'gfx', '/ui/webui-abi-gfx.js',
+      function () { return !!document.querySelector('canvas[data-webui-gfx]'); },
+      function () {
+        if (window.WebUIEngineGfx && typeof WebUIEngineGfx.attachAll === 'function') { WebUIEngineGfx.attachAll(); }
+        flushPendingA11y();
+      },
+      'graphics asset unavailable; canvas surfaces stay blank');
   }
 
   function loadEditor(log) {
-    if (editorState) { return; }
-    if (!document.querySelector('[data-webui-editor]')) { editorState = 2; return; }
-    editorState = 1;
-    var script = document.createElement('script');
-    script.async = true;
-    script.src = '/ui/webui-abi-editor.js';
-    script.onload = function () {
-      editorState = 2;
-      if (window.WebUIABIEditor && typeof window.WebUIABIEditor.mountAll === 'function') {
-        window.WebUIABIEditor.mountAll();
-      }
-    };
-    script.onerror = function () {
-      editorState = 2;
-      log.warn('editor asset unavailable; the editing surface stays read-only');
-    };
-    (document.head || document.documentElement).appendChild(script);
+    loadShim(log, 'editor', '/ui/webui-abi-editor.js',
+      function () { return !!document.querySelector('[data-webui-editor]'); },
+      function () {
+        if (window.WebUIABIEditor && typeof window.WebUIABIEditor.mountAll === 'function') { window.WebUIABIEditor.mountAll(); }
+      },
+      'editor asset unavailable; the editing surface stays read-only');
   }
 
   function loadDevHUD(log) {
-    if (devHUDState) { return; }
-    devHUDState = 1;
-    var failed = function (why) {
-      devHUDState = 2;
-      log.warn('dev hud unavailable (' + why + '); the page is unaffected');
-    };
-    var install = function () {
-      var hud = window.WebUIEngineDevHUD;
-      if (!hud || typeof hud.mount !== 'function') { failed('no installer'); return; }
-      try { hud.mount(); } catch (error) { failed('mount threw: ' + error); return; }
-      devHUDState = 2;
-    };
-    if (window.WebUIEngineDevHUD) { install(); return; }
-    var script = document.createElement('script');
-    script.async = true;
-    script.src = '/ui/webui-dev-hud.js';
-    script.onload = install;
-    script.onerror = function () { failed('fetch failed'); };
-    (document.head || document.documentElement).appendChild(script);
+    loadShim(log, 'devHUD', window.WebUIEngineDevHUD ? null : '/ui/webui-dev-hud.js', null,
+      function () {
+        var hud = window.WebUIEngineDevHUD;
+        if (!hud || typeof hud.mount !== 'function') { throw 'no installer'; }
+        hud.mount();
+      },
+      'dev hud unavailable; the page is unaffected');
   }
 
   function loadSync(log) {
-    if (syncState) { return; }
     var capabilities = (_islandConfig && _islandConfig.capabilities) || [];
-    var wanted = !!document.querySelector('[data-webui-sync]')
-      || capabilities.indexOf('sync') !== -1
-      || capabilities.indexOf('storage') !== -1;
-    if (!wanted) { syncState = 2; return; }
-    syncState = 1;
-    var script = document.createElement('script');
-    script.async = true;
-    script.src = '/ui/webui-abi-sync.js';
-    script.onload = function () {
-      syncState = 2;
-      if (window.WebUIABISync && typeof window.WebUIABISync.mountAll === 'function') {
-        window.WebUIABISync.mountAll();
-      }
-    };
-    script.onerror = function () {
-      syncState = 2;
-      log.warn('sync asset unavailable; collaboration stays local');
-    };
-    (document.head || document.documentElement).appendChild(script);
+    loadShim(log, 'sync', '/ui/webui-abi-sync.js',
+      function () {
+        return !!document.querySelector('[data-webui-sync]')
+          || capabilities.indexOf('sync') !== -1
+          || capabilities.indexOf('storage') !== -1;
+      },
+      function () {
+        if (window.WebUIABISync && typeof window.WebUIABISync.mountAll === 'function') { window.WebUIABISync.mountAll(); }
+      },
+      'sync asset unavailable; collaboration stays local');
   }
 
   function init(opts) {
@@ -3961,8 +3997,8 @@ window.WebUIEngine = (function () {
       try { window.WebUIEngineDevHUD.unmount(); } catch (e) { }
     }
     extState = 0;
-    editorState = 0;
-    devHUDState = 0;
+    shimStates.editor = 0;
+    shimStates.devHUD = 0;
     pendingA11y = {};
     workerTerminate('destroy');
     bootSettled = false;
