@@ -69,6 +69,20 @@ public struct RuntimeConfig: Sendable, Encodable {
 	/// element, no timer and no request for the asset: the engine's only cost
 	/// is one comparison at boot.
 	public var devHUD: Bool?
+	/// the build this page's bytes came from: 12 lowercase hex characters a
+	/// `WebApp` mints once per process from the client assets it serves.
+	///
+	/// the engine echoes it in the socket's hello frame, and the server answers
+	/// a tab whose stamp no longer matches the running build with
+	/// `{"type":"upgrade","buildStamp":"…"}` — so a rolling deploy tells stale
+	/// open tabs to reload onto the new frontend instead of letting them drive a
+	/// router that has moved on.
+	///
+	/// `nil` — the default, and every page a host that does not serve a
+	/// `WebApp` renders — sends no stamp at all: the hello frame is omitted, the
+	/// server never answers an upgrade, and the emitted bytes are exactly the
+	/// bytes the meta carried before this knob existed.
+	public var buildStamp: String?
 
 	public init(
 		wsUrl: String? = nil,
@@ -88,7 +102,8 @@ public struct RuntimeConfig: Sendable, Encodable {
 		islandURLs: [String: String]? = nil,
 		platform: String? = nil,
 		keymap: Keymap? = nil,
-		devHUD: Bool? = nil
+		devHUD: Bool? = nil,
+		buildStamp: String? = nil
 	) {
 		self.wsUrl = wsUrl
 		self.wsReconnect = wsReconnect
@@ -108,6 +123,7 @@ public struct RuntimeConfig: Sendable, Encodable {
 		self.platform = platform
 		self.keymap = keymap
 		self.devHUD = devHUD
+		self.buildStamp = buildStamp
 	}
 
 	/// a copy of this config with `names` folded into ``capabilities``
@@ -132,8 +148,8 @@ public struct RuntimeConfig: Sendable, Encodable {
 			&& optimisticSettleMs == nil && logLevel == nil && renderToken == nil
 			&& capabilities == nil && persistence == nil && maxFrameBytes == nil
 			&& islandURLs == nil && platform == nil && keymap == nil
-			&& devHUD == nil
-	}
+			&& devHUD == nil && buildStamp == nil
+			}
 
 	public func encodedJSON() -> String {
 		var entries: [String] = []
@@ -175,6 +191,9 @@ public struct RuntimeConfig: Sendable, Encodable {
 		// emits exactly the bytes it always did, and a production page carries
 		// not one byte of development surface.
 		if let v = devHUD { entries.append("\"devHUD\":\(v)") }
+		// the build stamp last, for the same reason: a config that never sets it
+		// emits exactly the bytes it always did, and the meta is byte-identical.
+		if let v = buildStamp { entries.append("\"buildStamp\":\(jsonStringLiteral(v))") }
 		return "{" + entries.joined(separator: ",") + "}"
 	}
 

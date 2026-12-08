@@ -358,12 +358,14 @@ public actor WebUIServer {
 		router: Router,
 		eventRouter: EventRouter,
 		config: WebUIServerConfig = WebUIServerConfig(),
+		buildStamp: String? = nil,
 		logger: Logger = Logger(label: "webui.server")
 	) {
 		self.config = config
 		self.logger = logger
 		self.router = eventRouter
 		self.pageRouter = router
+		self.buildStamp = buildStamp
 		self.sinks = ConnectionSinks(logger: logger)
 	}
 
@@ -379,16 +381,22 @@ public actor WebUIServer {
 	public init(
 		router: Router,
 		config: WebUIServerConfig = WebUIServerConfig(),
+		buildStamp: String? = nil,
 		logger: Logger = Logger(label: "webui.server")
 	) {
 		self.config = config
 		self.logger = logger
 		self.router = EventRouter(maxHandlers: config.maxHandlers, maxSessions: config.maxSessions)
 		self.pageRouter = router
+		self.buildStamp = buildStamp
 		self.sinks = ConnectionSinks(logger: logger)
 	}
 
 	private let router: EventRouter
+	/// the build this process serves, compared against every socket's hello
+	/// frame. `nil` — the default — answers no hello at all, so a host that
+	/// never minted a stamp serves exactly the bytes it always did.
+	private let buildStamp: String?
 	/// the connected pages a push reaches. created at init, so a broadcast
 	/// issued before `start()` is a no-op rather than a crash.
 	private let sinks: ConnectionSinks
@@ -400,7 +408,7 @@ public actor WebUIServer {
 	public func start() async throws {
 		DesignSystemAssets.prewarm()
 		let cfg = config
-		let runner = Runner(router: router, pageRouter: pageRouter, config: cfg, logger: logger, sinks: sinks)
+		let runner = Runner(router: router, pageRouter: pageRouter, config: cfg, buildStamp: buildStamp, logger: logger, sinks: sinks)
 		self.runner = runner
 		let group = MultiThreadedEventLoopGroup(numberOfThreads: System.coreCount)
 		let bootstrap = ServerBootstrap(group: group)
@@ -1362,6 +1370,9 @@ final class Runner: Sendable {
 	/// framework does not already answer.
 	private let pageRouter: Router
 	private let config: WebUIServerConfig
+	/// the build this process serves: the stamp every socket's hello frame is
+	/// compared against (`nil` — no handshake at all).
+	private let buildStamp: String?
 	private let logger: Logger
 	let gate: ConnectionGate
 	/// the admission seam: the slot decision and what a refusal looks like.
@@ -1681,12 +1692,14 @@ final class Runner: Sendable {
 		router: EventRouter,
 		pageRouter: Router,
 		config: WebUIServerConfig,
+		buildStamp: String?,
 		logger: Logger,
 		sinks: ConnectionSinks
 	) {
 		self.router = router
 		self.pageRouter = pageRouter
 		self.config = config
+		self.buildStamp = buildStamp
 		self.logger = logger
 		let gate = ConnectionGate(maximum: config.maxConnections)
 		self.gate = gate
@@ -1908,6 +1921,21 @@ final class Runner: Sendable {
 		connection: Int,
 		principal: SessionKey?
 	) async -> Bool {
+		// the rolling-deploy handshake's inbound half: the page's first frame
+		// names the build its bytes came from. a socket that names this build is
+		// answered with nothing at all (it is current); a socket that names
+		// another one is answered with exactly one upgrade frame, so the page can
+		// drain its outbox and reload onto the bytes this process now serves. a
+		// server without a stamp (`nil`) never answers — the frame is a no-op,
+		// byte for byte, on every pre-WebApp host.
+		if let hello = BuildStampHandshake.helloStamp(in: payload) {
+			guard let buildStamp, hello != buildStamp else { return true }
+			try? await writeText(
+				BuildStampHandshake.upgradeFrame(buildStamp: buildStamp),
+				outbound: outbound
+			)
+			return true
+		}
 		do {
 			let msg = try WSIncoming(jsonText: payload)
 			switch msg {
@@ -2290,9 +2318,20 @@ final class Runner: Sendable {
 	}
 
 	private func writeJSON(_ msg: WSOutgoing, outbound: NIOAsyncChannelOutboundWriter<WebSocketFrame>) async throws {
-		let bytes = msg.jsonBytes
+		try await writeText(msg.jsonText, outbound: outbound)
+	}
+
+	/// write one already-encoded text frame.
+	///
+	/// the seam a frame the typed wire does not carry (the build-stamp upgrade)
+	/// is written through: one text frame, no envelope, exactly the bytes the
+	/// client reads.
+	private func writeText(
+		_ text: String,
+		outbound: NIOAsyncChannelOutboundWriter<WebSocketFrame>
+	) async throws {
 		var buf = ByteBuffer()
-		buf.writeBytes(bytes)
+		buf.writeBytes(text.utf8)
 		let frame = WebSocketFrame(fin: true, opcode: .text, data: buf)
 		try await outbound.write(frame)
 	}

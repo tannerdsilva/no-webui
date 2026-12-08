@@ -178,8 +178,9 @@ window.WebUIEngine = (function () {
         log.info('Connected');
         isConnected = true;
         reconnectAttempts = 0;
-        flushQueue();
-        flushBinaryQueue();
+        flush(messageQueue);
+        flush(binaryQueue, 1);
+        if (config.buildStamp) send({ type: 'hello', buildStamp: config.buildStamp });
         startPing();
         dispatchEvent('webui:connected', {});
       };
@@ -196,6 +197,7 @@ window.WebUIEngine = (function () {
             clearTimeout(pongTimer);
             pongTimer = null;
           }
+          if (msg && msg.type === 'upgrade') { flush(messageQueue); flush(binaryQueue, 1); location.reload(); return; }
           onMessage(msg);
         } catch (err) {
           log.error('Failed to parse message: ' + err.message);
@@ -279,7 +281,7 @@ window.WebUIEngine = (function () {
       if (destroyed) return false;
       var headerBytes = header instanceof Uint8Array ? header : new Uint8Array(header || []);
       if (headerBytes.length !== 16) {
-        log.error('webui:binary-refused — a WUI2 header must be 16 bytes');
+        log.error('webui:binary-refused — a header must be 16 bytes');
         return false;
       }
       var payloadBytes = payload instanceof Uint8Array ? payload : new Uint8Array(payload || []);
@@ -302,27 +304,10 @@ window.WebUIEngine = (function () {
       return true;
     }
 
-    function flushQueue() {
-      while (messageQueue.length > 0) {
-        var item = messageQueue.shift();
-        if (ws && ws.readyState === WebSocket.OPEN) {
-          ws.send(item);
-        } else {
-          messageQueue.unshift(item);
-          break;
-        }
-      }
-    }
-
-    function flushBinaryQueue() {
-      while (binaryQueue.length > 0) {
-        var item = binaryQueue.shift();
-        if (ws && ws.readyState === WebSocket.OPEN) {
-          ws.send(item.buffer);
-        } else {
-          binaryQueue.unshift(item);
-          break;
-        }
+    function flush(list, binary) {
+      while (list.length) {
+        var item = list.shift();
+        if (ws && ws.readyState === WebSocket.OPEN) { ws.send(binary ? item.buffer : item); } else { list.unshift(item); break; }
       }
     }
 
@@ -704,7 +689,7 @@ window.WebUIEngine = (function () {
       for (var k in BEHAVIORS) { if (el.hasAttribute(k)) return; }
       if (UNWIRED_WARNED && UNWIRED_WARNED.has(el)) return;
       if (UNWIRED_WARNED) UNWIRED_WARNED.add(el);
-      log.warn('click on unwired control' + (el.id ? ' #' + el.id : ' <' + tag.toLowerCase() + '>') + ' — no data-component-id in the path, no server handler. wire it with onTap/onClick/controlAttributes.');
+      log.warn('click on unwired control' + (el.id ? ' #' + el.id : ' <' + tag.toLowerCase() + '>') + ' — no data-component-id: wire it with onTap/onClick/controlAttributes.');
     }
 
     function extractEventData(event, componentEl) {
@@ -1266,7 +1251,7 @@ window.WebUIEngine = (function () {
         var wired = nt === 1 && fragment.firstChild.hasAttribute && fragment.firstChild.hasAttribute('data-component-id');
         if (!wired && anchor && !LOST_ANCHOR_WARNED[anchor]) {
           LOST_ANCHOR_WARNED[anchor] = true;
-          log.warn('Patch for #' + id + ' dropped routing anchor data-component-id=' + anchor + ' — events on this region are no longer delivered');
+          log.warn('Patch for #' + id + ' dropped routing anchor data-component-id=' + anchor + ' — its events are no longer routed');
         }
       }
 
@@ -2222,7 +2207,7 @@ window.WebUIEngine = (function () {
   function islandBudgetExceeded(mod) {
     mod.dead = true;
     islandStateAll(mod, 'unmapped');
-    _islandLog('island ' + mod.name + ' exceeded the 64 MiB host memory ceiling; stopped driving it', 'warn');
+    _islandLog('island ' + mod.name + ' exceeded the 64 MiB host memory ceiling', 'warn');
   }
 
   function islandDomApply(mod, pointer, length) {
@@ -2611,7 +2596,7 @@ window.WebUIEngine = (function () {
     if ((mod.trapsSinceSuccess || 0) > 5) {
       mod.dead = true;
       islandStateAll(mod, 'unmapped');
-      _islandLog('island ' + mod.name + ' trapped repeatedly and was quarantined; the region stays server-rendered', 'warn');
+      _islandLog('island ' + mod.name + ' trapped repeatedly; quarantined, the region stays server-rendered', 'warn');
       return Promise.resolve(null);
     }
     mod.poisoned = true;
@@ -2793,7 +2778,7 @@ window.WebUIEngine = (function () {
         kernelApplyFrame(mod, html);
         applied = true;
       } else {
-        _islandLog('kernel ' + mod.name + ' produced ' + produced + ' frame bytes with no readable buffer; the region stays as rendered', 'warn');
+        _islandLog('kernel ' + mod.name + ' produced ' + produced + ' frame bytes with no readable buffer; region stays as rendered', 'warn');
       }
     }
     var pumpResult = islandInvoke(mod, 'webui_pump', []);
@@ -2919,7 +2904,7 @@ window.WebUIEngine = (function () {
   function handleBinaryFrame(bytes, log) {
     var header = readWUI2Header(bytes);
     if (!header) {
-      log.warn('webui:binary-refused — a binary frame is shorter than 16 bytes or is not WUI2');
+      log.warn('webui:binary-refused — a frame is shorter than 16 bytes or not WUI2');
       return;
     }
     var delivered = deliverBinaryToKernels(bytes);

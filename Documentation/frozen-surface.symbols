@@ -10,7 +10,7 @@
 # forced it. `Tests/WebUITests/FrozenSurfaceTests.swift` fails when this
 # file and a fresh extraction diverge, naming every added and removed symbol.
 #
-# re-measured 2026-12-08: 7988 symbols across 12 modules.
+# re-measured 2026-12-08: 8036 symbols across 12 modules.
 
 ## WebUIWire
 
@@ -4499,12 +4499,13 @@ RenderSessionID.init(_:)
 RenderSessionID.rawValue
 RuntimeConfig
 RuntimeConfig.addingCapabilities(_:)
+RuntimeConfig.buildStamp
 RuntimeConfig.capabilities
 RuntimeConfig.debounceInputMs
 RuntimeConfig.debounceMaxWaitMs
 RuntimeConfig.devHUD
 RuntimeConfig.encodedJSON()
-RuntimeConfig.init(wsUrl:wsReconnect:wsMaxReconnectDelayMs:wsPingIntervalMs:wsPongTimeoutMs:maxQueueSize:debounceInputMs:debounceMaxWaitMs:optimisticSettleMs:logLevel:renderToken:capabilities:persistence:maxFrameBytes:islandURLs:platform:keymap:devHUD:)
+RuntimeConfig.init(wsUrl:wsReconnect:wsMaxReconnectDelayMs:wsPingIntervalMs:wsPongTimeoutMs:maxQueueSize:debounceInputMs:debounceMaxWaitMs:optimisticSettleMs:logLevel:renderToken:capabilities:persistence:maxFrameBytes:islandURLs:platform:keymap:devHUD:buildStamp:)
 RuntimeConfig.isEmpty
 RuntimeConfig.islandURLs
 RuntimeConfig.keymap
@@ -7212,6 +7213,11 @@ BodyReader.multipart(_:contentType:)
 BodyReader.urlencoded(_:)
 BodyReader.validateContentLength(_:)
 BodyReader.validateLength(declared:actual:)
+BuildStamp
+BuildStamp.mint()
+BuildStampHandshake
+BuildStampHandshake.helloStamp(in:)
+BuildStampHandshake.upgradeFrame(buildStamp:)
 ChunkedUploadConfig
 ChunkedUploadConfig.chunkBytes
 ChunkedUploadConfig.directory
@@ -7560,6 +7566,9 @@ RouteBuilder.buildEither(first:)
 RouteBuilder.buildEither(second:)
 RouteBuilder.buildExpression(_:)
 RouteBuilder.buildOptional(_:)
+RoutePath
+RoutePath.href
+RoutePath.pattern
 Router
 Router.init(_:)
 Router.respond(to:)
@@ -7573,6 +7582,10 @@ SSEEvent.event
 SSEEvent.id
 SSEEvent.init(event:data:id:retryMs:)
 SSEEvent.retryMs
+SceneDocument
+SceneStatefulPage
+SceneStatefulPage.init()
+SceneStore
 SessionStores
 SessionStores.Resolution
 SessionStores.Resolution.evicted
@@ -7621,6 +7634,8 @@ StaticRoomAuthorizer.Grant.sessionID
 StaticRoomAuthorizer.init(_:)
 StaticRoomAuthorizer.init(sessionID:roomID:role:)
 StaticRoomAuthorizer.role(for:roomID:)
+StaticRoutePath
+StaticRoutePath.href
 StorageError
 StorageError.ioFailed
 StorageError.lockContention
@@ -7646,6 +7661,34 @@ UploadHead
 UploadHead.contentLength
 UploadHead.headers
 UploadHead.path
+WebApp
+WebApp.body
+WebApp.configuration
+WebApp.init()
+WebApp.main()
+WebApp.roomStorageRoot
+WebApp.run()
+WebPage
+WebPage.document(for:runtime:)
+WebSceneBuilder
+WebSceneBuilder.buildArray(_:)
+WebSceneBuilder.buildBlock(_:)
+WebSceneBuilder.buildEither(first:)
+WebSceneBuilder.buildEither(second:)
+WebSceneBuilder.buildExpression(_:)
+WebSceneBuilder.buildOptional(_:)
+WebSceneError
+WebSceneError.description
+WebSceneError.noRenderContext
+WebSceneError.renderBusy
+WebSceneItem
+WebSceneItem.durable
+WebSceneItem.island(_:_:page:)
+WebSceneItem.page(_:_:)
+WebSceneItem.post(_:_:)
+WebSceneItem.sse(_:_:)
+WebSceneItem.stateful(_:_:store:document:)
+WebSceneItem.upload(_:_:)
 WebUIAsset
 WebUIAsset.bytes
 WebUIAsset.contentType
@@ -7664,8 +7707,8 @@ WebUIServer.broadcast(_:)
 WebUIServer.broadcast(binary:)
 WebUIServer.connectedPages
 WebUIServer.evictedSocketCount
-WebUIServer.init(router:config:logger:)
-WebUIServer.init(router:eventRouter:config:logger:)
+WebUIServer.init(router:config:buildStamp:logger:)
+WebUIServer.init(router:eventRouter:config:buildStamp:logger:)
 WebUIServer.pageRegionID
 WebUIServer.receivedBinaryFrameCount
 WebUIServer.refresh(session:)
@@ -8030,6 +8073,11 @@ Block.sidebarRail
 Block.signup
 Block.summary
 Block.title
+BlockPath
+BlockPath.block
+BlockPath.href
+BlockPath.init(_:)
+BlockPath.pattern
 WebUIBlocks
 WebUIBlocks.all
 WebUIBlocks.body(for:)

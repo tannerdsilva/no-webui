@@ -54,6 +54,30 @@ public enum Block: String, CaseIterable, Sendable {
 	}
 }
 
+// MARK: - Paths
+
+/// the block library's own typed route: the pattern the blocks server answers a
+/// block under, and the href a block links to.
+///
+/// the framework's `RoutePath` lives in `WebUIServer`, which this library does
+/// not depend on — a page scaffold sits below the server that serves it — so the
+/// shape is declared here instead of importing the server into every page. one
+/// spelling per fact either way: the index's link and the route the server
+/// registers derive from the same value.
+public struct BlockPath: Sendable, Hashable {
+	/// the pattern every block is served under (`/blocks/:name`).
+	public static let pattern = "/blocks/:name"
+
+	public let block: Block
+
+	public init(_ block: Block) {
+		self.block = block
+	}
+
+	/// the path this block is served at.
+	public var href: String { "/blocks/" + block.rawValue }
+}
+
 // MARK: - Pages
 
 public enum WebUIBlocks {
@@ -97,7 +121,7 @@ public enum WebUIBlocks {
 				VStack(alignment: .leading, spacing: 8) {
 					Heading(block.title, level: .h2)
 					Paragraph(block.summary)
-					Link("Open block", href: "/blocks/" + block.rawValue,
+					Link("Open block", href: BlockPath(block).href,
 					     class: "button button--secondary button--sm")
 				}
 				.padding(16)
@@ -173,36 +197,43 @@ public enum WebUIBlocks {
 
 	// MARK: Dashboard
 
-	private static func dashboardBody() -> String {
-		VStack(alignment: .leading, spacing: 24) {
-			Div(class: "grid grid--2") {
-				VStack(alignment: .leading, spacing: 4) {
-					Heading("Overview", level: .h1)
-					Paragraph("Production, last 7 days")
+	/// the dashboard scaffold, as a `View` with a `body`: the composition is the
+	/// page, and `markup` is the only thing the document asks of it.
+	struct DashboardBlock: View {
+		var body: some View {
+			VStack(alignment: .leading, spacing: 24) {
+				Div(class: "grid grid--2") {
+					VStack(alignment: .leading, spacing: 4) {
+						Heading("Overview", level: .h1)
+						Paragraph("Production, last 7 days")
+					}
+					WebUIEngineStatus()
+					WebUIThemeToggle()
 				}
-				WebUIEngineStatus()
-				WebUIThemeToggle()
-			}
-			Div(class: "grid grid--4") {
- statCards()
-			}
-			WebUICard(elevation: .outlined) {
-				VStack(alignment: .leading, spacing: 12) {
-					Heading("Traffic", level: .h2)
-					trendChart()
+				Div(class: "grid grid--4") {
+					statCards()
 				}
-				.padding(16)
-			}
-			WebUICard(elevation: .outlined) {
-				VStack(alignment: .leading, spacing: 12) {
-					Heading("Deploys", level: .h2)
-					deployTable()
+				WebUICard(elevation: .outlined) {
+					VStack(alignment: .leading, spacing: 12) {
+						Heading("Traffic", level: .h2)
+						trendChart()
+					}
+					.padding(16)
 				}
-				.padding(16)
+				WebUICard(elevation: .outlined) {
+					VStack(alignment: .leading, spacing: 12) {
+						Heading("Deploys", level: .h2)
+						deployTable()
+					}
+					.padding(16)
+				}
 			}
+			.padding(24)
 		}
-		.padding(24)
-		.markup.html
+	}
+
+	private static func dashboardBody() -> String {
+		DashboardBlock().markup.html
 	}
 
 	// MARK: Auth

@@ -1,0 +1,567 @@
+import Foundation
+import NIOHTTP1
+import ServiceLifecycle
+import Synchronization
+import WebUI
+
+// MARK: - RoutePath
+//
+// the typed route vocabulary a page is linked by: one pattern the router matches
+// and one href a value of the type emits. a route spelled twice — once as the
+// string a `Link` carries and once as the pattern a `Route` registers — drifts
+// the first time one of them is edited, and the drift is silent: the link
+// answers a 404 that no compiler saw. declaring the pattern once, as `static`,
+// and deriving every href from the value that names the destination is what
+// makes the two unrepresentable as two facts.
+//
+// `pattern` is `PathPattern`, the router's own type, not a `String`: a value
+// that carries a pattern its router cannot compile is not a route.
+
+/// a destination a page can be linked to: the pattern the router matches, and
+/// the href a value of the type emits.
+///
+/// ```swift
+/// struct PostPath: RoutePath {
+///     static let pattern = PathPattern("/posts/:id")
+///     let id: String
+///     var href: String { "/posts/\(id)" }
+/// }
+/// ```
+public protocol RoutePath: Sendable {
+	/// the pattern the router registers (and the one `href` must parse as).
+	static var pattern: PathPattern { get }
+	/// the path this value links to.
+	var href: String { get }
+}
+
+/// a route with no parameters: its href is its pattern, spelled once.
+public protocol StaticRoutePath: RoutePath {}
+
+extension StaticRoutePath {
+	/// the pattern's own text — the href a parameterless route emits.
+	public var href: String { Self.pattern.pattern }
+}
+
+// MARK: - WebPage
+//
+// a plain page: the document a route serves, rendered from the request. the
+// door is `static` because a scene names a type — the app's route table is a
+// list of pages, not a list of instances, and a page that needs per-request
+// values reads them off the request it is handed.
+//
+// a page that needs a knob the app chose (a title, a stylesheet, a locale)
+// stores it on the type; a page that needs request state (a render token, the
+// path parameters, the session) reads it from `request` or from the `runtime`
+// the app hands over.
+
+/// a page a ``WebSceneItem`` serves: one document, rendered per request.
+public protocol WebPage: Sendable {
+	/// the whole document this page answers `request` with.
+	///
+	/// `runtime` is the app's own client config for this render: the render
+	/// token the server minted, the build stamp, the island capabilities the app
+	/// declares. a page folds it into its document (`WebUIDocument`/`HTMLDocument`
+	/// take it verbatim) or, for a document that sets its own knobs, merges it —
+	/// never drops it, because a page without the render token is a page whose
+	/// socket cannot route.
+	static func document(for request: HTTPRequest, runtime: RuntimeConfig) throws -> any BufferRendering
+}
+
+// MARK: - stateful scenes
+//
+// a `StatefulPage` renders a *body*; a scene serves a *document*. the two extra
+// facts a scene needs are therefore the document a body is wrapped in and — for
+// an app whose state belongs to the process rather than to one tab — the store
+// it renders from.
+
+/// a stateful page a scene can construct.
+///
+/// the one requirement above ``StatefulPage`` is `init()`: a scene names a type,
+/// so the app must be able to mint the value the render loop drives.
+public protocol SceneStatefulPage: StatefulPage {
+	init()
+}
+
+/// the store a stateful scene renders from, type-erased.
+///
+/// ``Store`` is the only conformer: `nil` in a scene means "one store per render
+/// session, seeded from `initialState()`", and a store means "the app's own
+/// state, shared by every session" — the demo/single-room shape, where two tabs
+/// are two views of one model.
+public protocol SceneStore: Sendable {}
+
+extension Store: SceneStore {}
+
+/// how a scene turns a rendered body into the document a client receives.
+public typealias SceneDocument = @Sendable (String, RuntimeConfig) -> String
+
+// MARK: - WebSceneItem
+
+/// one entry in a ``WebApp``'s route table.
+///
+/// every case answers one typed path — the app's scenes are a route table, so the
+/// route is part of the scene and not a convention the server has to guess, and
+/// the pattern is the same value a link's href derives from.
+public enum WebSceneItem: Sendable {
+	/// a plain page: it renders its own document.
+	case page(any RoutePath.Type, any WebPage.Type)
+	/// a stateful page: the app hosts one store + render loop per render
+	/// session, and hands the rendered body to `document`.
+	case stateful(any RoutePath.Type, any SceneStatefulPage.Type, store: (any SceneStore)?, document: SceneDocument)
+	/// an island-backed page: `island` names the capability the app grants every
+	/// page it serves, `page` renders the document that mounts it.
+	case island(any RoutePath.Type, any Island.Type, page: any WebPage.Type)
+	/// a POST answered by a handler.
+	case post(any RoutePath.Type, @Sendable (HTTPRequest) async throws -> HTTPResponse)
+	/// a streamed upload: the handler pulls the body as it arrives.
+	case upload(any RoutePath.Type, @Sendable (UploadHead, consuming UploadBody) async throws -> HTTPResponse)
+	/// a server-sent-event stream.
+	case sse(any RoutePath.Type, @Sendable (HTTPRequest) -> AsyncStream<SSEEvent>)
+	/// declare that this app mounts the durable room services
+	/// (`DiskWALStore`, `PresenceBeacon`, `RoomDirectory`). a scene set without
+	/// one serves pages and nothing else: no room directory, no WAL, no beacon.
+	case durable
+
+}
+
+// MARK: - WebSceneBuilder
+
+/// the scene list a ``WebApp/body`` builds.
+///
+/// one builder, not a second view builder: a scene produces routes, and the
+/// markup DSL's `ElementBuilder` stays the only thing that produces views.
+@resultBuilder public enum WebSceneBuilder {
+	public static func buildExpression(_ item: WebSceneItem) -> [WebSceneItem] { [item] }
+	public static func buildExpression(_ items: [WebSceneItem]) -> [WebSceneItem] { items }
+	public static func buildBlock(_ components: [WebSceneItem]...) -> [WebSceneItem] {
+		components.flatMap { $0 }
+	}
+	public static func buildOptional(_ items: [WebSceneItem]?) -> [WebSceneItem] { items ?? [] }
+	public static func buildEither(first component: [WebSceneItem]) -> [WebSceneItem] { component }
+	public static func buildEither(second component: [WebSceneItem]) -> [WebSceneItem] { component }
+	public static func buildArray(_ components: [[WebSceneItem]]) -> [WebSceneItem] {
+		components.flatMap { $0 }
+	}
+}
+
+// MARK: - WebApp
+
+/// a whole server as one value: the route table, the client config every page
+/// carries, and one `ServiceGroup` that runs it.
+///
+/// ```swift
+/// @main struct MyApp: WebApp {
+///     var body: [WebSceneItem] {
+///         WebSceneItem.page(HomePath.self, HomePage.self)
+///         .post(PostPath.pattern) { request in … }
+///     }
+/// }
+/// ```
+///
+/// `main()` is the only process launch door: it mints the build stamp, builds
+/// the router with the render token / island capabilities / build stamp folded
+/// into every page's ``RuntimeConfig``, mounts the durable room services only
+/// when a scene asks for them (``WebSceneItem/durable``), and runs one
+/// `ServiceGroup`. cleanup lives at the end of that group's `run()` — there is
+/// no `shutdown()` on this type to call.
+public protocol WebApp: Sendable {
+	init()
+	/// the server's tuning. the default is ``WebUIServerConfig``'s own.
+	var configuration: WebUIServerConfig { get }
+	@WebSceneBuilder var body: [WebSceneItem] { get }
+}
+
+extension WebApp {
+	public var configuration: WebUIServerConfig { WebUIServerConfig() }
+
+	/// where the durable room services keep their files: a `.webui-rooms`
+	/// directory in the working directory, overridable per app.
+	public var roomStorageRoot: URL {
+		URL(fileURLWithPath: FileManager.default.currentDirectoryPath, isDirectory: true)
+			.appendingPathComponent(".webui-rooms", isDirectory: true)
+	}
+}
+
+// MARK: - the plan
+
+/// what one ``WebApp`` serves, built before anything binds: the route table, the
+/// event router the server dispatches through, the config, the build stamp and
+/// the room services a `.durable` scene asked for.
+///
+/// `package`, not `public`: `main()` is the launch door, and a test drives the
+/// same construction through ``WebApp/plan()`` rather than through a second
+/// public surface.
+package struct WebAppPlan: Sendable {
+	package let router: Router
+	package let events: EventRouter
+	package let configuration: WebUIServerConfig
+	package let buildStamp: String
+	/// the island names every page's config grants.
+	package let capabilities: [String]
+	/// the durable room services, in start order. empty unless a scene declared
+	/// ``WebSceneItem/durable``.
+	package let roomServices: [any Service]
+}
+
+/// why a scene could not render.
+public enum WebSceneError: Error, CustomStringConvertible {
+	/// a stateful scene was rendered outside the server's render pass, so there
+	/// is no render context to mint ids or register handlers in.
+	case noRenderContext
+	/// another pass was already rendering this session's page.
+	case renderBusy
+
+	public var description: String {
+		switch self {
+		case .noRenderContext:
+			return "a stateful scene was rendered outside a render pass: serve it through WebApp.main()"
+		case .renderBusy:
+			return "another render pass is already in flight for this session"
+		}
+	}
+}
+
+// MARK: - the hosted stateful scene
+
+/// one app's stateful scene, type-erased: a body rendered through a per-session
+/// render loop and wrapped in the scene's document.
+private protocol AnyScenePage: Sendable {
+	func page(for request: HTTPRequest, runtime: RuntimeConfig) throws -> any BufferRendering
+}
+
+/// one stateful scene's store + loop per render session.
+///
+/// reference semantics are the requirement — the handler a control registered in
+/// pass N must find pass N's baseline in pass N+1 — so this is a final class
+/// over the loop table's own lock, and its rows are the loops themselves.
+private final class StatefulSceneHost<Page: SceneStatefulPage>: AnyScenePage, Sendable {
+	private struct Row: Sendable {
+		let store: Store<Page.State>
+		let loop: StatefulPageSession<Page>
+	}
+
+	private let page: Page
+	/// the app's own store, or nil for one store per render session.
+	private let shared: Store<Page.State>?
+	private let document: SceneDocument
+	/// render token → that session's store and loop. one page per token, which is
+	/// one page per open document (a reconnect re-presents its token).
+	///
+	/// the table is bounded: a page load mints a token, so an unbounded table
+	/// would keep every document ever served. past the cap the oldest row is
+	/// dropped — its token is one the server's own session table has already
+	/// evicted, so no frame can reach it again.
+	private struct Table: Sendable {
+		var rows: [String: Row] = [:]
+		var order: [String] = []
+	}
+	private let live = Mutex(Table())
+	private let cap: Int
+
+	init(page: Page, store: Store<Page.State>?, document: @escaping SceneDocument, cap: Int) {
+		self.page = page
+		self.shared = store
+		self.document = document
+		self.cap = max(1, cap)
+	}
+
+	func page(for request: HTTPRequest, runtime: RuntimeConfig) throws -> any BufferRendering {
+		// the render pass the server established: its router and the session the
+		// minted token names. without one there is nowhere to register a handler.
+		guard let context = RenderContext.current else { throw WebSceneError.noRenderContext }
+		guard let patch = row(for: request.renderToken.value).loop.patch(in: context) else {
+			throw WebSceneError.renderBusy
+		}
+		return TrustedPage(html: document(patch.html, runtime))
+	}
+
+	private func row(for token: String) -> Row {
+		live.withLock { table in
+			if let existing = table.rows[token] { return existing }
+			let store = shared ?? Store(page.initialState())
+			let fresh = Row(store: store, loop: StatefulPageSession(page, store: store))
+			table.rows[token] = fresh
+			table.order.append(token)
+			while table.order.count > cap {
+				table.rows.removeValue(forKey: table.order.removeFirst())
+			}
+			return fresh
+		}
+	}
+}
+
+/// bytes the framework produced, as a ``BufferRendering`` — the seam a scene's
+/// document closure returns through.
+private struct TrustedPage: BufferRendering {
+	let html: String
+	func render(into buffer: inout HTMLBuffer) { buffer.append(html) }
+}
+
+/// one route answered by a throwing closure: the shape ``Route/init(method:pattern:responder:)``
+/// takes, so a page that throws reaches the server's failure answer instead of
+/// having its error swallowed by a non-throwing adapter.
+private struct SceneResponder: Responder {
+	let body: @Sendable (HTTPRequest) async throws -> HTTPResponse
+	func respond(to request: HTTPRequest) async throws -> HTTPResponse { try await body(request) }
+}
+
+// MARK: - the build stamp
+
+/// the rolling-deploy identity of one build: 12 lowercase hex characters,
+/// derived from the client bytes this process serves.
+///
+/// hashing the assets rather than a timestamp is what makes the stamp mean
+/// something: two runs of one build agree (so a restart is not an upgrade), and
+/// a deploy that changes one byte of the engine disagrees (so the tabs holding
+/// the old bytes are told). the sheet is included because a css-only deploy is
+/// exactly the case a cached page keeps painting stale.
+public enum BuildStamp {
+	/// the stamp for the client bytes this process serves.
+	///
+	/// the asset list is fixed and ordered — the order is part of the derivation,
+	/// which is what makes the digest stable across processes of one build.
+	public static func mint() -> String {
+		let assets = [
+			WebUIAssets.engine,
+			WebUIAssets.engineExt,
+			WebUIAssets.shell,
+			WebUIAssets.surface,
+			WebUIAssets.link,
+			WebUIAssets.worker,
+			WebUIAssets.cssMinified,
+		]
+		var bytes: [UInt8] = []
+		for asset in assets {
+			bytes.append(contentsOf: asset.utf8)
+			// a separator, so a boundary shift between two assets cannot collide
+			// with a byte inside either of them.
+			bytes.append(0x0a)
+		}
+		return String(SHA256Digest.hex(bytes).prefix(12))
+	}
+}
+
+// MARK: - the handshake
+
+/// the rolling-deploy handshake, as bytes: what a page says when its socket
+/// opens, and what the server says back to a page whose build has moved on.
+///
+/// one frame in each direction, no second handshake: the stamp rides the
+/// connection's first frame (there is no earlier one), and the server answers a
+/// stale stamp with exactly one upgrade frame on the socket that asked.
+public enum BuildStampHandshake {
+	/// the stamp a hello frame carries, or nil when `text` is not one.
+	///
+	/// parsed off the wire rather than through ``WSIncoming``: the hello is a
+	/// pre-session frame (it carries no render token), it is additive beside the
+	/// event/ping/navigate vocabulary, and a server that does not serve a
+	/// `WebApp` must answer it exactly as it answered an unknown type before —
+	/// which is what happens when this returns nil.
+	public static func helloStamp(in text: String) -> String? {
+		// the hot-path guard: this runs before every socket frame's typed parse,
+		// and a hello is ~50 bytes. an event frame is parsed only when it could
+		// be one — a length bound plus one substring scan, not a second json
+		// parse of every click.
+		guard text.utf8.count < 160, text.contains("\"hello\"") else { return nil }
+		guard case .object(let object) = (try? JSONValue.parse(text)) ?? .null,
+			case .string(let type) = object["type"], type == "hello",
+			case .string(let stamp) = object["buildStamp"]
+		else { return nil }
+		return stamp
+	}
+
+	/// the frame a stale page receives.
+	public static func upgradeFrame(buildStamp: String) -> String {
+		JSONValue.object([
+			"type": .string("upgrade"),
+			"buildStamp": .string(buildStamp),
+		]).serialize()
+	}
+}
+
+// MARK: - the launch door
+
+extension WebApp {
+	/// run this app: build the plan, then host it in one `ServiceGroup`.
+	///
+	/// the cancellation `ServiceGroup.run()` reports is the shutdown a caller
+	/// asked for — the listener is already down by the time it lands here — so it
+	/// is swallowed, exactly as the reference servers do. everything else
+	/// propagates: a bind failure must fail the process.
+	public func run() async throws {
+		let plan = Self.plan(
+			app: self,
+			buildStamp: BuildStamp.mint(),
+			roomStorageRoot: roomStorageRoot
+		)
+		let server = WebUIServer(
+			router: plan.router,
+			eventRouter: plan.events,
+			config: plan.configuration,
+			buildStamp: plan.buildStamp
+		)
+		var services: [any Service] = [WebUIServerService(server: server)]
+		services.append(contentsOf: plan.roomServices)
+		let group = ServiceGroup(
+			services: services,
+			gracefulShutdownSignals: [.sigterm, .sigint]
+		)
+		do {
+			try await group.run()
+		} catch is CancellationError {
+			// the signal asked for exactly this: the listener is already down.
+		}
+	}
+
+	/// the process entry point: `main()` is this call, and this call is the only
+	/// door that constructs the services.
+	public static func main() async throws {
+		try await Self().run()
+	}
+
+	/// build everything this app serves, without binding.
+	///
+	/// `package`: `main()`'s own first step, kept reachable so a test can assert
+	/// the router a `WebApp` builds (the render token every page carries, the
+	/// capabilities it grants, the stamp it folds in) without a socket.
+	package static func plan(
+		app: Self,
+		buildStamp: String,
+		roomStorageRoot: URL
+	) -> WebAppPlan {
+		let scenes = app.body
+		let configuration = app.configuration
+		var capabilities: [String] = []
+		var durable = false
+		for scene in scenes {
+			switch scene {
+			case .island(_, let island, _) where !capabilities.contains(island.name):
+				capabilities.append(island.name)
+			case .durable:
+				durable = true
+			default:
+				break
+			}
+		}
+		let routes = Self.routes(
+			for: scenes,
+			stamp: buildStamp,
+			capabilities: capabilities,
+			configuration: configuration
+		)
+		return WebAppPlan(
+			router: Router { routes },
+			events: EventRouter(
+				maxHandlers: configuration.maxHandlers,
+				maxSessions: configuration.maxSessions
+			),
+			configuration: configuration,
+			buildStamp: buildStamp,
+			capabilities: capabilities,
+			roomServices: durable ? Self.roomServices(root: roomStorageRoot) : []
+		)
+	}
+
+	/// the client config one page render hands its page: this render's token, the
+	/// build's stamp, and every capability the app declares.
+	package static func runtimeConfig(
+		for request: HTTPRequest,
+		stamp: String,
+		capabilities: [String]
+	) -> RuntimeConfig {
+		let runtime = RuntimeConfig(renderToken: request.renderToken.value, buildStamp: stamp)
+		// an app with no island scene emits no `capabilities` key at all: the
+		// meta is the bytes it was before this door existed.
+		return capabilities.isEmpty ? runtime : runtime.addingCapabilities(capabilities)
+	}
+
+	/// one `Route` per scene, in declaration order.
+	private static func routes(
+		for scenes: [WebSceneItem],
+		stamp: String,
+		capabilities: [String],
+		configuration: WebUIServerConfig
+	) -> [Route] {
+		var routes: [Route] = []
+		for scene in scenes {
+			switch scene {
+			case .page(let path, let page), .island(let path, _, let page):
+				// an island scene is a page whose island capability the plan
+				// grants: same route, same document door.
+				routes.append(Route(
+					method: .get,
+					pattern: path.pattern,
+					responder: SceneResponder { request in
+						let runtime = Self.runtimeConfig(for: request, stamp: stamp, capabilities: capabilities)
+						return HTTPResponse(try page.document(for: request, runtime: runtime).markup)
+					}
+				))
+			case .stateful(let path, let page, let store, let document):
+				let host = Self.sceneHost(
+					page,
+					store: store,
+					document: document,
+					cap: configuration.maxSessions
+				)
+				routes.append(Route(
+					method: .get,
+					pattern: path.pattern,
+					responder: SceneResponder { request in
+						let runtime = Self.runtimeConfig(for: request, stamp: stamp, capabilities: capabilities)
+						return HTTPResponse(try host.page(for: request, runtime: runtime).markup)
+					}
+				))
+			case .post(let path, let handler):
+				routes.append(Route(
+					method: .post,
+					pattern: path.pattern,
+					responder: SceneResponder { try await handler($0) }
+				))
+			case .upload(let path, let handler):
+				// the route's budget is the host's own request-body budget: an
+				// upload that could exceed what the server buffers is a route the
+				// server would refuse before the handler ran.
+				routes.append(Route.upload(path.pattern, limit: configuration.maxBodyBytes) { head, body in
+					try await handler(head, body)
+				})
+			case .sse(let path, let stream):
+				routes.append(Route.get(path.pattern) { request in SSE.response(stream(request)) })
+			case .durable:
+				// a declaration, not a route: the services it asks for are mounted
+				// by `plan(_:buildStamp:roomStorageRoot:)`.
+				continue
+			}
+		}
+		return routes
+	}
+
+	/// mint the type-erased host for one stateful scene.
+	private static func sceneHost<Page: SceneStatefulPage>(
+		_ page: Page.Type,
+		store: (any SceneStore)?,
+		document: @escaping SceneDocument,
+		cap: Int
+	) -> any AnyScenePage {
+		StatefulSceneHost(
+			page: page.init(),
+			store: store as? Store<Page.State>,
+			document: document,
+			cap: cap
+		)
+	}
+
+	/// the durable room services, in start order: the WAL the rooms persist
+	/// through, the beacon that fans presence out, and the directory that owns
+	/// both.
+	private static func roomServices(root: URL) -> [any Service] {
+		let store = DiskWALStore(configuration: DiskWALStore.Configuration(root: root))
+		let backplane = InMemoryPubSubBackplane()
+		let presence = PresenceBeacon(backplane: backplane)
+		let rooms = RoomDirectory(
+			authorizer: StaticRoomAuthorizer(),
+			persistence: store,
+			backplane: backplane
+		)
+		return [store, presence, rooms]
+	}
+}
