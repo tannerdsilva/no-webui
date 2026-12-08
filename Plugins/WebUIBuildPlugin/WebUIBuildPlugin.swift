@@ -58,6 +58,7 @@ struct WebUIBuildPlugin: BuildToolPlugin {
 		let shellFile = assetsDir.appendingPathComponent("webui-shell.js")
 		let extFile = assetsDir.appendingPathComponent("webui-engine-ext.js")
 		let gfxFile = assetsDir.appendingPathComponent("webui-abi-gfx.js")
+		let surfaceFile = assetsDir.appendingPathComponent("webui-abi-surface.js")
 		let cssExists = FileManager.default.fileExists(atPath: cssFile.path)
 		let engineExists = FileManager.default.fileExists(atPath: engineFile.path)
 		let shellExists = FileManager.default.fileExists(atPath: shellFile.path)
@@ -78,6 +79,13 @@ struct WebUIBuildPlugin: BuildToolPlugin {
 		// degrade forever, so it fails the build instead.
 		guard gfxExists else {
 			throw BuildError("designer/assets/webui-abi-gfx.js not found at \(assetsDir.path) — the canvas interpreter asset is required")
+		}
+		// the domain-agnostic surface shim (N2a-2) replaces the gfx + editor pair
+		// in N3c. it is required now: a page whose engine routes the webui_gfx /
+		// webui_input doors to a global that was never shipped answers 0 forever,
+		// so a missing file fails the build rather than degrading silently.
+		guard FileManager.default.fileExists(atPath: surfaceFile.path) else {
+			throw BuildError("designer/assets/webui-abi-surface.js not found at \(assetsDir.path) — the domain-agnostic surface shim is required")
 		}
 
 		let assetTool = try context.tool(named: "WebUITool")
@@ -125,6 +133,8 @@ struct WebUIBuildPlugin: BuildToolPlugin {
 			args += ["--gfx-input", gfxFile.path]
 			inputs.append(gfxFile)
 		}
+		args += ["--surface-input", surfaceFile.path]
+		inputs.append(surfaceFile)
 		let workerFile = assetsDir.appendingPathComponent("webui-worker.js")
 		guard FileManager.default.fileExists(atPath: workerFile.path) else {
 			throw BuildError("designer/assets/webui-worker.js not found at \(assetsDir.path) — the compute-worker asset is required")

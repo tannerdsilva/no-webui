@@ -588,6 +588,18 @@ struct WebUIBudgetPlugin: CommandPlugin {
         // reconciliation (a cascade slice updates 234 cells' text rather than
         // rebuilding the tree) — the smallest hundred above.
         Ceiling(surface: "gfx", label: "webui-abi-gfx.js", raw: 69_600, gz: 15_200, br: 13_100),
+        // the domain-agnostic surface shim (N2a-2): one asset carrying the gfx
+        // executor (WDL1/WGL2, the image LRU, export) plus the generic input
+        // bridge (ime, clipboard, keymap, file pickers) — the pair that replaces
+        // `webui-abi-gfx.js` + `webui-abi-editor.js` in N3c. measured 60,905 raw
+        // / 15,559 gz / 13,621 br on this tree (from the asset tool's manifest).
+        // raw is the plan's §0.3 post-N2a cap (≤ 62,000). gz/br are the smallest
+        // hundred strictly above the measurement: the port carries more distinct
+        // code than either old file did alone, so it brotli-compresses worse per
+        // byte (22.4% vs gfx's 18.8%) even while shipping 8,614 B fewer raw bytes.
+        // §0.3's ≤ 11,800 br is the post-N3c target, not reachable with the
+        // editor's input bridge folded in — N3c trims toward it.
+        Ceiling(surface: "surface", label: "webui-abi-surface.js", raw: 62_000, gz: 15_600, br: 13_700),
         // the one lazy compute worker (d14): a static same-origin script so the
         // worker-src CSP stays 'self'. measured 3,325 raw / 1,113 gz.
         // re-pinned 2026-12-08 (N2a-1): it is now the ONE unified isolate — the

@@ -18,6 +18,7 @@ private enum CachedAssets {
 	static let engine = ByteBuffer(string: WebUIAssets.engine)
 	static let engineExt = ByteBuffer(string: WebUIAssets.engineExt)
 	static let gfx = ByteBuffer(string: WebUIAssets.gfx)
+	static let surface = ByteBuffer(string: WebUIAssets.surface)
 	static let shell = ByteBuffer(string: WebUIAssets.shell)
 	static let sync = ByteBuffer(string: WebUIAssets.sync)
 	static let editor = ByteBuffer(string: WebUIAssets.editor)
@@ -31,6 +32,7 @@ private enum CachedAssets {
 	static let engineGzip = WebUIAssets.engineGzip.map { ByteBuffer(bytes: $0) }
 	static let engineExtGzip = WebUIAssets.engineExtGzip.map { ByteBuffer(bytes: $0) }
 	static let gfxGzip = WebUIAssets.gfxGzip.map { ByteBuffer(bytes: $0) }
+	static let surfaceGzip = WebUIAssets.surfaceGzip.map { ByteBuffer(bytes: $0) }
 	static let shellGzip = WebUIAssets.shellGzip.map { ByteBuffer(bytes: $0) }
 	static let syncGzip = WebUIAssets.syncGzip.map { ByteBuffer(bytes: $0) }
 	static let editorGzip = WebUIAssets.editorGzip.map { ByteBuffer(bytes: $0) }
@@ -44,6 +46,7 @@ private enum CachedAssets {
 	static let engineBrotli = WebUIAssets.engineBrotli.map { ByteBuffer(bytes: $0) }
 	static let engineExtBrotli = WebUIAssets.engineExtBrotli.map { ByteBuffer(bytes: $0) }
 	static let gfxBrotli = WebUIAssets.gfxBrotli.map { ByteBuffer(bytes: $0) }
+	static let surfaceBrotli = WebUIAssets.surfaceBrotli.map { ByteBuffer(bytes: $0) }
 	static let shellBrotli = WebUIAssets.shellBrotli.map { ByteBuffer(bytes: $0) }
 	static let syncBrotli = WebUIAssets.syncBrotli.map { ByteBuffer(bytes: $0) }
 	static let editorBrotli = WebUIAssets.editorBrotli.map { ByteBuffer(bytes: $0) }
@@ -64,8 +67,11 @@ private enum CachedAssets {
 	static let engineExtGzipTag = engineExtGzip.map(entityTag)
 	static let engineExtBrotliTag = engineExtBrotli.map(entityTag)
 	static let gfxTag = entityTag(gfx)
+	static let surfaceTag = entityTag(surface)
 	static let gfxGzipTag = gfxGzip.map(entityTag)
+	static let surfaceGzipTag = surfaceGzip.map(entityTag)
 	static let gfxBrotliTag = gfxBrotli.map(entityTag)
+	static let surfaceBrotliTag = surfaceBrotli.map(entityTag)
 	static let syncTag = entityTag(sync)
 	static let syncGzipTag = syncGzip.map(entityTag)
 	static let syncBrotliTag = syncBrotli.map(entityTag)
@@ -118,7 +124,8 @@ private enum CachedAssets {
 ///
 /// the framework routes win: a host asset whose path collides with
 /// `/__assets/css`, `/__assets/css.<sha>`, `/ui/webui-engine.js`,
-/// `/ui/webui-engine-ext.js`, `/ui/webui-abi-gfx.js`, `/ui/webui-worker.js`,
+/// `/ui/webui-engine-ext.js`, `/ui/webui-abi-gfx.js`,
+/// `/ui/webui-abi-surface.js`, `/ui/webui-worker.js`,
 /// or `/ui/webui-shell.js` is never reached.
 public struct WebUIServerAsset: Sendable {
 	/// the response body. `text` covers css/js/html; `bytes` covers binary
@@ -2331,6 +2338,7 @@ final class Runner: Sendable {
 			("/ui/webui-engine.js", SHA256Digest.hex(Array(WebUIAssets.engine.utf8))),
 			("/ui/webui-engine-ext.js", SHA256Digest.hex(Array(WebUIAssets.engineExt.utf8))),
 			("/ui/webui-abi-gfx.js", SHA256Digest.hex(Array(WebUIAssets.gfx.utf8))),
+			("/ui/webui-abi-surface.js", SHA256Digest.hex(Array(WebUIAssets.surface.utf8))),
 			("/ui/webui-abi-sync.js", SHA256Digest.hex(Array(WebUIAssets.sync.utf8))),
 			("/ui/webui-abi-sync-opfs.js", SHA256Digest.hex(Array(WebUIAssets.syncOPFS.utf8))),
 			("/ui/webui-abi-editor.js", SHA256Digest.hex(Array(WebUIAssets.editor.utf8))),
@@ -2633,6 +2641,24 @@ final class Runner: Sendable {
 						etag: CachedAssets.gfxTag,
 						etagGzip: CachedAssets.gfxGzipTag,
 						etagBrotli: CachedAssets.gfxBrotliTag,
+						conditions: conditions,
+					)
+				} else if path == "/ui/webui-abi-surface.js" {
+					// the domain-agnostic surface shim (N2a-2): the graphics
+					// executor and the generic input bridge. the engine routes the
+					// `webui_gfx`/`webui_input` doors to `window.WebUIABISurface`, so
+					// the cache policy matches the engine the shim speaks to.
+					try await respond(
+						channel: channel.channel,
+						bytes: CachedAssets.surface,
+						gzip: CachedAssets.surfaceGzip,
+						brotli: CachedAssets.surfaceBrotli,
+						acceptEncoding: acceptEncoding,
+						contentType: "text/javascript; charset=utf-8",
+						cacheControl: "public, max-age=\(config.assetCacheSeconds)",
+						etag: CachedAssets.surfaceTag,
+						etagGzip: CachedAssets.surfaceGzipTag,
+						etagBrotli: CachedAssets.surfaceBrotliTag,
 						conditions: conditions,
 					)
 				} else if path == "/ui/webui-abi-sync.js" {
