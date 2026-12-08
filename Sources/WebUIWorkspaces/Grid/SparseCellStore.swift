@@ -82,6 +82,12 @@ public struct SparseCellStore: Sendable {
 	public let columns: Int
 	/// the materialised chunks, keyed by `(rowChunk << 32) | colChunk`.
 	private var chunks: [UInt64: Chunk]
+	/// a monotonic counter bumped by every mutation.
+	///
+	/// the accessibility mirror reads it as a cheap "did any text change"
+	/// signature, so a repaint that only updates counters (a cascade post, a
+	/// stats refresh) does not rebuild the mirror's DOM.
+	public private(set) var revision: UInt64 = 0
 
 	/// a store with `rows` × `columns` addressable cells and no allocation.
 	public init(rows: Int, columns: Int) {
@@ -154,6 +160,7 @@ public struct SparseCellStore: Sendable {
 	/// the sheet is a clipped paste, not a crash.
 	@discardableResult
 	public mutating func set(_ cell: Cell?, row: Int, column: Int) -> Bool {
+		revision &+= 1
 		guard let (key, local) = Self.slot(row: row, column: column, rows: rows, columns: columns) else {
 			return false
 		}
@@ -180,6 +187,7 @@ public struct SparseCellStore: Sendable {
 	/// write a value, keeping any formula source already stored.
 	@discardableResult
 	public mutating func setValue(_ value: CellValue, row: Int, column: Int) -> Bool {
+		revision &+= 1
 		let formula = cell(row: row, column: column)?.formula
 		return set(Cell(value: value, formula: formula), row: row, column: column)
 	}
@@ -193,6 +201,7 @@ public struct SparseCellStore: Sendable {
 	/// cells written.
 	@discardableResult
 	public mutating func setNumberRun(_ values: [Double], column: Int, startRow: Int) -> Int {
+		revision &+= 1
 		guard column >= 0, column < columns, !values.isEmpty else { return 0 }
 		let firstRow = max(0, startRow)
 		let lastRow = min(rows, startRow + values.count)
@@ -225,6 +234,7 @@ public struct SparseCellStore: Sendable {
 
 	/// drop every cell in the store, keeping its address space.
 	public mutating func removeAll() {
+		revision &+= 1
 		chunks.removeAll(keepingCapacity: false)
 	}
 

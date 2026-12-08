@@ -150,6 +150,15 @@ struct WebUIBuildPlugin: BuildToolPlugin {
 		}
 		args += ["--editor-input", editorFile.path]
 		inputs.append(editorFile)
+		// the development hud is lazy-loaded exactly like the editor shim: only
+		// an engine whose runtime config sets `devHUD` fetches it, so a
+		// production page carries neither the bytes nor the request.
+		let devHUDFile = assetsDir.appendingPathComponent("webui-dev-hud.js")
+		guard FileManager.default.fileExists(atPath: devHUDFile.path) else {
+			throw BuildError("designer/assets/webui-dev-hud.js not found at \(assetsDir.path) — the development hud asset is required")
+		}
+		args += ["--devhud-input", devHUDFile.path]
+		inputs.append(devHUDFile)
 		let manifestURL = context.pluginWorkDirectoryURL
 			.appendingPathComponent("AssetsManifest.json")
 		// the page scopes are the build's declaration of which design-system

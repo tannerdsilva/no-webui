@@ -77,6 +77,7 @@ enum SheetRuntime {
 		let config = SheetsLiteConfig.decode(mount.input)
 		if !seeded {
 			session = SheetSession(rows: config.rows, columns: config.columns)
+			session.accessibilityLabel = "SheetsLite spreadsheet"
 			SheetsLite.seed(&session.model)
 			session.stats.seedRuns += 1
 			seeded = true

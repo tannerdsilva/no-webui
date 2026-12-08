@@ -12,7 +12,9 @@
 //
 //   1. the document   island mounted from the wasm artifact, the seed really
 //                     present (cells, formulas), the address space 1M x 100
-//   2. the DOM        < 150 nodes total (canvas chrome, not a div per cell)
+//   2. the DOM        < 150 nodes of canvas chrome (not a div per cell); the
+//                     a11y mirror (D21) is a separate, window-bounded surface
+//                     and is reported beside it, never folded into the count
 //   3. scrolling      the synchronous scroll work (wasm encode + flush) p95
 //                     ≤ 10 ms under the 4x throttle, at populated rows and at
 //                     row 999,999; the shim's replay ring p95 ≤ 10 ms
@@ -194,9 +196,22 @@ async function main() {
     if (s.rows === 1_000_000 && s.columns === 100) ok("address space is 1,000,000 x 100");
     else bad(`address space ${s.rows} x ${s.columns}`);
 
-    const nodes = await page.evaluate(() => document.querySelectorAll("*").length);
-    if (nodes < DOM_CEILING) ok(`live DOM ${nodes} nodes < ${DOM_CEILING}`);
-    else bad(`live DOM ${nodes} nodes >= ${DOM_CEILING}`);
+    const dom = await page.evaluate(() => {
+      const all = document.querySelectorAll("*").length;
+      const mirror = document.querySelector("[data-webui-a11y]");
+      const mirrorNodes = mirror ? 1 + mirror.querySelectorAll("*").length : 0;
+      return {
+        all,
+        visual: all - mirrorNodes,
+        mirrorNodes,
+        cells: mirror ? mirror.querySelectorAll('[role="gridcell"]').length : 0,
+      };
+    });
+    if (dom.visual < DOM_CEILING) {
+      ok(`canvas chrome ${dom.visual} nodes < ${DOM_CEILING} (not a div per cell); the a11y mirror adds ${dom.mirrorNodes} nodes for ${dom.cells} visible cells (window-bounded, D21)`);
+    } else bad(`canvas chrome ${dom.visual} nodes >= ${DOM_CEILING}`);
+    if (dom.cells > 0 && dom.cells < 600) ok(`the a11y mirror's ${dom.cells} gridcells are bounded by the visible window, not the 1M-row document`);
+    else bad(`a11y mirror cell count ${dom.cells}`);
 
     const wasmMemory = await page.evaluate(() => {
       const region = document.querySelector('[data-webui-island="workspaces"]');

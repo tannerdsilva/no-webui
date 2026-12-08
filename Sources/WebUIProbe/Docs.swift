@@ -32,6 +32,8 @@ struct DocsDocument: View {
 	let artifactAvailable: Bool
 	/// this tab's peer identity.
 	let peer: UInt32
+	/// whether the development HUD is mounted (`?hud=1`).
+	let hud: Bool
 
 	func render(into buffer: inout HTMLBuffer) {
 		var head = "<meta name=\"webui-docs-nonce\" content=\"\(htmlEscape(nonce))\">"
@@ -41,10 +43,11 @@ struct DocsDocument: View {
 			title: "DocsLite · phase 5",
 			body: .trusted(body()),
 			head: head,
-			runtimeConfig: renderToken.isEmpty ? nil : RuntimeConfig(
-				renderToken: renderToken,
+			runtimeConfig: renderToken.isEmpty && !hud ? nil : RuntimeConfig(
+				renderToken: renderToken.isEmpty ? nil : renderToken,
 				capabilities: ["workspaces"],
-				islandURLs: ["docs": "/__assets/webui-docs.wasm"]
+				islandURLs: ["docs": "/__assets/webui-docs.wasm"],
+				devHUD: hud ? true : nil
 			),
 			rawStyles: DocsLite.styles + Self.styles
 		)
@@ -112,7 +115,8 @@ enum DocsProbe {
 					renderToken: request.renderToken.value,
 					nonce: nonce,
 					artifactAvailable: artifact != nil,
-					peer: UInt32(request.query["peer"] ?? "1") ?? 1
+					peer: UInt32(request.query["peer"] ?? "1") ?? 1,
+					hud: request.query["hud"] == "1"
 				)
 			}
 			Route.get("/docs/stats") { _ in

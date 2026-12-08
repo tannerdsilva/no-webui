@@ -64,6 +64,7 @@ public enum HostCallCatalog {
 		HostCallDescriptor(module: "webui_core", name: "cancel_timer", capability: .sync),
 		HostCallDescriptor(module: "webui_core", name: "dom_apply", capability: .domOps),
 		HostCallDescriptor(module: "webui_gfx", name: "canvas_flush", capability: .graphics),
+		HostCallDescriptor(module: "webui_gfx", name: "a11y_flush", capability: .graphics),
 		HostCallDescriptor(module: "webui_io", name: "storage_get", capability: .storage),
 		HostCallDescriptor(module: "webui_io", name: "storage_set", capability: .storage),
 		HostCallDescriptor(module: "webui_io", name: "keymap_bind", capability: .keymaps),
@@ -146,6 +147,21 @@ public enum WebUIGraphics {
 	public static func flushCanvas(_ pointer: UnsafeRawPointer?, length: Int) {
 		#if os(WASI)
 		webuiGraphicsCanvasFlush(pointer, length)
+		#else
+		_ = pointer
+		_ = length
+		#endif
+	}
+
+	/// send the accessibility shadow tree that mirrors the frame just flushed.
+	///
+	/// the payload is the mirror's json (see `CanvasA11yMirror`): the same
+	/// model value the renderer encoded, serialized for the client shim to
+	/// reconcile into the non-visual DOM. a page whose shim never mounted the
+	/// mirror simply ignores it — the display list is still the visual surface.
+	public static func flushAccessibility(_ pointer: UnsafeRawPointer?, length: Int) {
+		#if os(WASI)
+		webuiGraphicsA11yFlush(pointer, length)
 		#else
 		_ = pointer
 		_ = length
@@ -256,6 +272,9 @@ private func webuiCoreDomApply(_ pointer: UnsafeRawPointer?, _ length: Int) -> I
 
 @_extern(wasm, module: "webui_gfx", name: "canvas_flush")
 private func webuiGraphicsCanvasFlush(_ pointer: UnsafeRawPointer?, _ length: Int)
+
+@_extern(wasm, module: "webui_gfx", name: "a11y_flush")
+private func webuiGraphicsA11yFlush(_ pointer: UnsafeRawPointer?, _ length: Int)
 
 @_extern(wasm, module: "webui_io", name: "storage_get")
 private func webuiIOStorageGet(

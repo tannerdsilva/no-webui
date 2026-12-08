@@ -41,3 +41,23 @@ func shellAssetEmbedded() {
 	#expect(WebUIAssets.shell.contains("X-WebUI-Served-By"))
 	#expect(!WebUIAssets.shell.contains("/*"))
 }
+// MARK: - D21: the development HUD
+
+@Test("devHUD is absent by default and emits one json key when set")
+func devHUDConfig() {
+	#expect(RuntimeConfig().encodedJSON() == "{}")
+	#expect(RuntimeConfig().isEmpty)
+	#expect(RuntimeConfig(devHUD: true).encodedJSON() == "{\"devHUD\":true}")
+	#expect(RuntimeConfig(devHUD: false).encodedJSON() == "{\"devHUD\":false}")
+	#expect(!RuntimeConfig(devHUD: false).isEmpty)
+}
+
+@Test("the dev HUD asset is embedded comment-free and fetched only behind the flag")
+func devHUDAssetEmbedded() {
+	#expect(WebUIAssets.devHUD.contains("WebUIEngineDevHUD"))
+	#expect(WebUIAssets.devHUD.contains("WEBUI DEV HUD"))
+	#expect(!WebUIAssets.devHUD.contains("/*"))
+	#expect(!WebUIAssets.devHUD.contains("//"))
+	#expect(WebUIAssets.engine.contains("config.devHUD === true"))
+	#expect(WebUIAssets.engine.contains("/ui/webui-dev-hud.js"))
+}

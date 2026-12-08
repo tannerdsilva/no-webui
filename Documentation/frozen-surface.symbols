@@ -10,7 +10,7 @@
 # forced it. `Tests/WebUITests/FrozenSurfaceTests.swift` fails when this
 # file and a fresh extraction diverge, naming every added and removed symbol.
 #
-# re-measured 2026-12-08: 7554 symbols across 12 modules.
+# re-measured 2026-12-08: 7593 symbols across 12 modules.
 
 ## WebUIWire
 
@@ -2228,6 +2228,7 @@ WebUICore.cancelTimer(slot:)
 WebUICore.nowMilliseconds()
 WebUICore.scheduleTimer(afterMilliseconds:slot:)
 WebUIGraphics
+WebUIGraphics.flushAccessibility(_:length:)
 WebUIGraphics.flushCanvas(_:length:)
 WebUIIO
 WebUIIO.bindKeymap(_:chord:chordLength:)
@@ -2410,6 +2411,40 @@ CanvaTool
 CanvaTool.init(rawValue:)
 CanvaTool.pen
 CanvaTool.select
+CanvasA11yMirror
+CanvasA11yMirror.Node
+CanvasA11yMirror.Node.active
+CanvasA11yMirror.Node.children
+CanvasA11yMirror.Node.column
+CanvasA11yMirror.Node.columnCount
+CanvasA11yMirror.Node.init(role:text:label:level:row:rowCount:column:columnCount:active:key:children:)
+CanvasA11yMirror.Node.key
+CanvasA11yMirror.Node.label
+CanvasA11yMirror.Node.level
+CanvasA11yMirror.Node.role
+CanvasA11yMirror.Node.row
+CanvasA11yMirror.Node.rowCount
+CanvasA11yMirror.Node.text
+CanvasA11yMirror.Role
+CanvasA11yMirror.Role.blockquote
+CanvasA11yMirror.Role.code
+CanvasA11yMirror.Role.document
+CanvasA11yMirror.Role.grid
+CanvasA11yMirror.Role.gridcell
+CanvasA11yMirror.Role.heading
+CanvasA11yMirror.Role.init(rawValue:)
+CanvasA11yMirror.Role.list
+CanvasA11yMirror.Role.listItem
+CanvasA11yMirror.Role.paragraph
+CanvasA11yMirror.Role.row
+CanvasA11yMirror.Role.text
+CanvasA11yMirror.activeKey
+CanvasA11yMirror.flush()
+CanvasA11yMirror.init(root:)
+CanvasA11yMirror.json
+CanvasA11yMirror.label
+CanvasA11yMirror.markup
+CanvasA11yMirror.root
 CanvasCamera
 CanvasCamera.center(on:)
 CanvasCamera.dpr
@@ -4144,8 +4179,9 @@ RuntimeConfig.addingCapabilities(_:)
 RuntimeConfig.capabilities
 RuntimeConfig.debounceInputMs
 RuntimeConfig.debounceMaxWaitMs
+RuntimeConfig.devHUD
 RuntimeConfig.encodedJSON()
-RuntimeConfig.init(wsUrl:wsReconnect:wsMaxReconnectDelayMs:wsPingIntervalMs:wsPongTimeoutMs:maxQueueSize:debounceInputMs:debounceMaxWaitMs:optimisticSettleMs:logLevel:renderToken:capabilities:persistence:maxFrameBytes:islandURLs:platform:keymap:)
+RuntimeConfig.init(wsUrl:wsReconnect:wsMaxReconnectDelayMs:wsPingIntervalMs:wsPongTimeoutMs:maxQueueSize:debounceInputMs:debounceMaxWaitMs:optimisticSettleMs:logLevel:renderToken:capabilities:persistence:maxFrameBytes:islandURLs:platform:keymap:devHUD:)
 RuntimeConfig.isEmpty
 RuntimeConfig.islandURLs
 RuntimeConfig.keymap
@@ -4307,6 +4343,9 @@ WebUIAssets.cssBrotli
 WebUIAssets.cssGzip
 WebUIAssets.cssMinified
 WebUIAssets.cssShards
+WebUIAssets.devHUD
+WebUIAssets.devHUDBrotli
+WebUIAssets.devHUDGzip
 WebUIAssets.editor
 WebUIAssets.editorBrotli
 WebUIAssets.editorGzip

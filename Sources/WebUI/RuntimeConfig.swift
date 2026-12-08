@@ -60,6 +60,15 @@ public struct RuntimeConfig: Sendable, Encodable {
 	/// match with a `keymap` event frame carrying the action to the binding's
 	/// component.
 	public var keymap: Keymap?
+	/// whether this page mounts the development HUD (D21).
+	///
+	/// `true` is a development-only flag: the engine lazily fetches
+	/// `/ui/webui-dev-hud.js` and mounts one overlay with frame timings, wasm
+	/// memory, island/worker state and the last wasm trap's (symbolized) stack.
+	/// `nil`/`false` — the default, and every production page — ships no HUD
+	/// element, no timer and no request for the asset: the engine's only cost
+	/// is one comparison at boot.
+	public var devHUD: Bool?
 
 	public init(
 		wsUrl: String? = nil,
@@ -78,7 +87,8 @@ public struct RuntimeConfig: Sendable, Encodable {
 		maxFrameBytes: Int? = nil,
 		islandURLs: [String: String]? = nil,
 		platform: String? = nil,
-		keymap: Keymap? = nil
+		keymap: Keymap? = nil,
+		devHUD: Bool? = nil
 	) {
 		self.wsUrl = wsUrl
 		self.wsReconnect = wsReconnect
@@ -97,6 +107,7 @@ public struct RuntimeConfig: Sendable, Encodable {
 		self.islandURLs = islandURLs
 		self.platform = platform
 		self.keymap = keymap
+		self.devHUD = devHUD
 	}
 
 	/// a copy of this config with `names` folded into ``capabilities``
@@ -121,6 +132,7 @@ public struct RuntimeConfig: Sendable, Encodable {
 			&& optimisticSettleMs == nil && logLevel == nil && renderToken == nil
 			&& capabilities == nil && persistence == nil && maxFrameBytes == nil
 			&& islandURLs == nil && platform == nil && keymap == nil
+			&& devHUD == nil
 	}
 
 	public func encodedJSON() -> String {
@@ -159,6 +171,10 @@ public struct RuntimeConfig: Sendable, Encodable {
 		// one page serves both accelerator conventions.
 		if let v = platform { entries.append("\"platform\":\(jsonStringLiteral(v))") }
 		if let v = keymap { entries.append("\"keymap\":\(v.encodedJSON())") }
+		// the dev hud flag last, for the same reason: a page that never sets it
+		// emits exactly the bytes it always did, and a production page carries
+		// not one byte of development surface.
+		if let v = devHUD { entries.append("\"devHUD\":\(v)") }
 		return "{" + entries.joined(separator: ",") + "}"
 	}
 

@@ -19,6 +19,7 @@ enum WebUIAssetTool {
         var syncOPFSInput: String?
         var editorInput: String?
         var workerInput: String?
+        var devHUDInput: String?
         var outputPath: String?
         var tokensOutputPath: String?
         var manifestOutputPath: String?
@@ -52,6 +53,8 @@ enum WebUIAssetTool {
                 editorInput = iterator.next()
             case "--worker-input":
                 workerInput = iterator.next()
+            case "--devhud-input":
+                devHUDInput = iterator.next()
             case "--output":
                 outputPath = iterator.next()
             case "--tokens-output":
@@ -227,6 +230,11 @@ enum WebUIAssetTool {
             workerContent = try String(contentsOfFile: workerInput, encoding: .utf8)
         }
 
+        var devHUDContent = ""
+        if let devHUDInput {
+            devHUDContent = try String(contentsOfFile: devHUDInput, encoding: .utf8)
+        }
+
         // the token vocabulary is written to its own output so the wasm-clean
         // design-system core can embed it without the server-bound WebUI target
         // (p5-t7: `DesignToken` is a client-reachable core surface).
@@ -330,6 +338,8 @@ enum WebUIAssetTool {
             let editorBr = editorInput.flatMap { _ in WebUIBuild.brotli(editorContent) }
             let workerGz = workerInput.flatMap { _ in WebUIBuild.gzip(workerContent) }
             let workerBr = workerInput.flatMap { _ in WebUIBuild.brotli(workerContent) }
+            let devHUDGz = devHUDInput.flatMap { _ in WebUIBuild.gzip(devHUDContent) }
+            let devHUDBr = devHUDInput.flatMap { _ in WebUIBuild.brotli(devHUDContent) }
 
             // the first law, enforced where the payloads are fixed: prose never
             // reaches a client. the working sheet may carry designer notes —
@@ -349,6 +359,7 @@ enum WebUIAssetTool {
             payloads.append((syncOPFSInput ?? "webui-abi-sync-opfs.js", syncOPFSContent, .javaScript))
             payloads.append((editorInput ?? "webui-abi-editor.js", editorContent, .javaScript))
             payloads.append((workerInput ?? "webui-worker.js", workerContent, .javaScript))
+            payloads.append((devHUDInput ?? "webui-dev-hud.js", devHUDContent, .javaScript))
             payloads.append(("design-system.css (minified)", cssMinified, .css))
             for shard in shards {
                 payloads.append(("css shard \(shard.name)", shard.css, .css))
@@ -371,7 +382,7 @@ enum WebUIAssetTool {
             let generated = try generateAssetsSource(
                 css: cssContent, js: jsContent, engine: engineContent, shell: shellContent,
                 ext: extContent, gfx: gfxContent, sync: syncContent, syncOPFS: syncOPFSContent,
-                editor: editorContent, worker: workerContent,
+                editor: editorContent, worker: workerContent, devHUD: devHUDContent,
                 cssMinified: cssMinified,
                 cssGzip: cssGz?.base64EncodedString() ?? "",
                 jsGzip: jsGz?.base64EncodedString() ?? "",
@@ -383,6 +394,7 @@ enum WebUIAssetTool {
                 syncOPFSGzip: syncOPFSGz?.base64EncodedString() ?? "",
                 editorGzip: editorGz?.base64EncodedString() ?? "",
                 workerGzip: workerGz?.base64EncodedString() ?? "",
+                devHUDGzip: devHUDGz?.base64EncodedString() ?? "",
                 brotli: [
                     "css": cssBr?.base64EncodedString() ?? "",
                     "js": jsBr?.base64EncodedString() ?? "",
@@ -394,6 +406,7 @@ enum WebUIAssetTool {
                     "syncOPFS": syncOPFSBr?.base64EncodedString() ?? "",
                     "editor": editorBr?.base64EncodedString() ?? "",
                     "worker": workerBr?.base64EncodedString() ?? "",
+                    "devHUD": devHUDBr?.base64EncodedString() ?? "",
                 ],
                 shards: shards
             )
@@ -410,7 +423,8 @@ enum WebUIAssetTool {
             let syncOPFSBytes = syncOPFSContent.utf8.count
             let editorBytes = editorContent.utf8.count
             let workerBytes = workerContent.utf8.count
-            print("generated \(outputPath) (\(cssBytes) bytes CSS, \(jsBytes) bytes JS, \(engineBytes) bytes engine, \(shellBytes) bytes shell, \(extBytes) bytes engine-ext, \(gfxBytes) bytes gfx, \(syncBytes) bytes sync, \(syncOPFSBytes) bytes sync-opfs, \(editorBytes) bytes editor, \(workerBytes) bytes worker)")
+            let devHUDBytes = devHUDContent.utf8.count
+            print("generated \(outputPath) (\(cssBytes) bytes CSS, \(jsBytes) bytes JS, \(engineBytes) bytes engine, \(shellBytes) bytes shell, \(extBytes) bytes engine-ext, \(gfxBytes) bytes gfx, \(syncBytes) bytes sync, \(syncOPFSBytes) bytes sync-opfs, \(editorBytes) bytes editor, \(workerBytes) bytes worker, \(devHUDBytes) bytes dev-hud)")
 
             // the SERVED numbers, for the budget gate. `plugin budget` otherwise has to
             // measure the working files, and the sheet differs from what ships by ~15%
@@ -431,6 +445,7 @@ enum WebUIAssetTool {
                     "syncOPFS": surface(syncOPFSBytes, syncOPFSGz?.count, syncOPFSBr?.count),
                     "editor": surface(editorBytes, editorGz?.count, editorBr?.count),
                     "worker": surface(workerBytes, workerGz?.count, workerBr?.count),
+                    "devHUD": surface(devHUDBytes, devHUDGz?.count, devHUDBr?.count),
                 ]
                 // the js asset is optional: a target that ships no separate js
                 // (the framework itself, since the engine replaced the runtime)
@@ -500,10 +515,10 @@ enum WebUIAssetTool {
     /// same file it always did, plus nothing.
     static func generateAssetsSource(
         css: String, js: String, engine: String, shell: String, ext: String, gfx: String,
-        sync: String, syncOPFS: String, editor: String, worker: String,
+        sync: String, syncOPFS: String, editor: String, worker: String, devHUD: String,
         cssMinified: String,
         cssGzip: String, jsGzip: String, engineGzip: String, shellGzip: String, extGzip: String,
-        gfxGzip: String, syncGzip: String, syncOPFSGzip: String, editorGzip: String, workerGzip: String,
+        gfxGzip: String, syncGzip: String, syncOPFSGzip: String, editorGzip: String, workerGzip: String, devHUDGzip: String,
         brotli: [String: String] = [:],
         shards: [CSSShard] = []
     ) throws -> String {
@@ -578,6 +593,9 @@ enum WebUIAssetTool {
         emit("    /// posts a job to; a static same-origin script so the worker-src CSP")
         emit("    /// stays 'self'.")
         emitString("public static let worker: String", worker)
+        emit("    /// the development hud (D21): fetched only by an engine whose")
+        emit("    /// runtime config sets `devHUD`. a production page never requests it.")
+        emitString("public static let devHUD: String", devHUD)
         emit("    /// the sheet exactly as it ships: minified at BUILD time, so the served")
         emit("    /// bytes are build-time-known and therefore compressible at build time.")
         emitString("public static let cssMinified: String", cssMinified)
@@ -593,6 +611,7 @@ enum WebUIAssetTool {
         compressedProperty("syncOPFS", syncOPFSGzip, base64("syncOPFS"))
         compressedProperty("editor", editorGzip, base64("editor"))
         compressedProperty("worker", workerGzip, base64("worker"))
+        compressedProperty("devHUD", devHUDGzip, base64("devHUD"))
 
         if shards.isEmpty {
             emit("    /// the pruned sheets a build declared (`--css-scopes`). empty when the")

@@ -32,11 +32,14 @@ struct CanvaDocument: View {
 	let nonce: String
 	/// whether the wasm artifact was found at startup.
 	let artifactAvailable: Bool
+	/// whether the development HUD is mounted (`?hud=1`).
+	let hud: Bool
 
-	init(renderToken: String = "", nonce: String = "", artifactAvailable: Bool = false) {
+	init(renderToken: String = "", nonce: String = "", artifactAvailable: Bool = false, hud: Bool = false) {
 		self.renderToken = renderToken
 		self.nonce = nonce
 		self.artifactAvailable = artifactAvailable
+		self.hud = hud
 	}
 
 	func render(into buffer: inout HTMLBuffer) {
@@ -46,10 +49,11 @@ struct CanvaDocument: View {
 			title: "CanvaLite · phase 2",
 			body: .trusted(canvaBody()),
 			head: head,
-			runtimeConfig: renderToken.isEmpty ? nil : RuntimeConfig(
-				renderToken: renderToken,
+			runtimeConfig: renderToken.isEmpty && !hud ? nil : RuntimeConfig(
+				renderToken: renderToken.isEmpty ? nil : renderToken,
 				capabilities: ["canva-workspace"],
-				islandURLs: ["canva-workspace": "/__assets/webui-canva-workspace.wasm"]
+				islandURLs: ["canva-workspace": "/__assets/webui-canva-workspace.wasm"],
+				devHUD: hud ? true : nil
 			),
 			rawStyles: Self.styles
 		)
@@ -149,7 +153,8 @@ enum CanvaProbe {
 				CanvaDocument(
 					renderToken: request.renderToken.value,
 					nonce: nonce,
-					artifactAvailable: artifact != nil
+					artifactAvailable: artifact != nil,
+					hud: request.query["hud"] == "1"
 				)
 			}
 		}

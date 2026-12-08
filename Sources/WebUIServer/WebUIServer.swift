@@ -23,6 +23,7 @@ private enum CachedAssets {
 	static let editor = ByteBuffer(string: WebUIAssets.editor)
 	static let syncOPFS = ByteBuffer(string: WebUIAssets.syncOPFS)
 	static let worker = ByteBuffer(string: WebUIAssets.worker)
+	static let devHUD = ByteBuffer(string: WebUIAssets.devHUD)
 	/// the build-time pre-compressed variants, served when the client accepts gzip.
 	/// `nil` when the build host had no `gzip`, in which case the raw bytes serve.
 	/// the runtime never compresses anything — see `WebUIAssetTool.gzipBase64`.
@@ -35,6 +36,7 @@ private enum CachedAssets {
 	static let editorGzip = WebUIAssets.editorGzip.map { ByteBuffer(bytes: $0) }
 	static let syncOPFSGzip = WebUIAssets.syncOPFSGzip.map { ByteBuffer(bytes: $0) }
 	static let workerGzip = WebUIAssets.workerGzip.map { ByteBuffer(bytes: $0) }
+	static let devHUDGzip = WebUIAssets.devHUDGzip.map { ByteBuffer(bytes: $0) }
 	/// the build-time brotli variants (D19), preferred over gzip when the client
 	/// accepts `br`. `nil` when the build host had no `brotli`, in which case the
 	/// gzip variant (or the raw bytes) serves.
@@ -47,6 +49,7 @@ private enum CachedAssets {
 	static let editorBrotli = WebUIAssets.editorBrotli.map { ByteBuffer(bytes: $0) }
 	static let syncOPFSBrotli = WebUIAssets.syncOPFSBrotli.map { ByteBuffer(bytes: $0) }
 	static let workerBrotli = WebUIAssets.workerBrotli.map { ByteBuffer(bytes: $0) }
+	static let devHUDBrotli = WebUIAssets.devHUDBrotli.map { ByteBuffer(bytes: $0) }
 
 	/// one strong validator per representation, computed once: hashing the 320 kb sheet on
 	/// every request would cost more than serving it. the gzip variant gets its own tag
@@ -75,6 +78,9 @@ private enum CachedAssets {
 	static let workerTag = entityTag(worker)
 	static let workerGzipTag = workerGzip.map(entityTag)
 	static let workerBrotliTag = workerBrotli.map(entityTag)
+	static let devHUDTag = entityTag(devHUD)
+	static let devHUDGzipTag = devHUDGzip.map(entityTag)
+	static let devHUDBrotliTag = devHUDBrotli.map(entityTag)
 
 	/// one strong validator per representation of a *sheet variant* (the full
 	/// sheet and each pruned shard). hashed once, on first request, because a
@@ -2693,6 +2699,24 @@ final class Runner: Sendable {
 						etag: CachedAssets.workerTag,
 						etagGzip: CachedAssets.workerGzipTag,
 						etagBrotli: CachedAssets.workerBrotliTag,
+						conditions: conditions,
+					)
+				} else if path == "/ui/webui-dev-hud.js" {
+					// the development hud (D21): fetched only by an engine whose
+					// runtime config sets `devHUD`. no-cache, because a rebuild
+					// must be visible on the next reload and the file is never
+					// part of a production page's bytes.
+					try await respond(
+						channel: channel.channel,
+						bytes: CachedAssets.devHUD,
+						gzip: CachedAssets.devHUDGzip,
+						brotli: CachedAssets.devHUDBrotli,
+						acceptEncoding: acceptEncoding,
+						contentType: "text/javascript; charset=utf-8",
+						cacheControl: "no-cache",
+						etag: CachedAssets.devHUDTag,
+						etagGzip: CachedAssets.devHUDGzipTag,
+						etagBrotli: CachedAssets.devHUDBrotliTag,
 						conditions: conditions,
 					)
 				} else if path == "/ui/webui-shell.js" {

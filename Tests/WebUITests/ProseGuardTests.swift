@@ -85,6 +85,7 @@ struct ProseGuardTests {
 			("WebUIAssets.engine", WebUIAssets.engine, .javaScript),
 			("WebUIAssets.engineExt", WebUIAssets.engineExt, .javaScript),
 			("WebUIAssets.gfx", WebUIAssets.gfx, .javaScript),
+			("WebUIAssets.devHUD", WebUIAssets.devHUD, .javaScript),
 			("WebUIAssets.shell", WebUIAssets.shell, .javaScript),
 			("WebUIAssets.cssMinified", WebUIAssets.cssMinified, .css),
 		]

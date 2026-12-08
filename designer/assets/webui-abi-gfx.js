@@ -101,6 +101,10 @@
   var installed = false;
   var glContexts = 0;
   var rejections = 0;
+  var lastTrap = null;
+  var a11yMirrors = 0;
+  var a11yUpdates = 0;
+  var a11yStyleInstalled = false;
 
   function now() {
     if (typeof performance !== 'undefined' && performance.now) { return performance.now(); }
@@ -648,6 +652,7 @@
   function replay(target, bytes, view, length, context, countOnly) {
     var i = 8;
     var primitives = 0;
+    var texts = 0;
     while (i < length) {
       var op = bytes[i];
       if (op === OP_END) { break; }
@@ -708,11 +713,13 @@
             view.getFloat32(i + 1, true), view.getFloat32(i + 5, true));
         }
         i += 20 + textLength;
+        texts++;
       } else {
         break;
       }
       primitives++;
     }
+    target.texts = texts;
     return primitives;
   }
 
@@ -835,6 +842,12 @@
       return false;
     }
     traps++;
+    lastTrap = {
+      message: String(error && error.message ? error.message : error),
+      stack: String(error && error.stack ? error.stack : ''),
+      module: target && target.mod && target.mod.name ? target.mod.name : null,
+      at: now()
+    };
     var engine = window.WebUIEngine;
     if (!engine || !engine.graphics || typeof engine.graphics.recover !== 'function') { return false; }
     var pending = engine.graphics.recover(target.mod.name);
@@ -1267,6 +1280,293 @@
     });
   }
 
+
+  function ensureA11yStyle() {
+    if (a11yStyleInstalled || !document.head) { return; }
+    a11yStyleInstalled = true;
+    var style = document.createElement('style');
+    style.setAttribute('data-webui-a11y-style', 'true');
+    style.textContent = '.webui-a11y-mirror{position:absolute;top:0;left:0;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap;border:0}.webui-a11y-mirror:focus{outline:none}.webui-a11y-mirror__node{display:block}canvas[data-webui-a11y-focus]{outline:2px solid #2f6fdc;outline-offset:-2px}';
+    document.head.appendChild(style);
+  }
+
+  function a11yRegion(name) {
+    var regions = document.querySelectorAll('[data-webui-island]');
+    for (var i = 0; i < regions.length; i++) {
+      if (regions[i].getAttribute('data-webui-island') === name) { return regions[i]; }
+    }
+    return null;
+  }
+
+  function a11yCellID(mirror, key) {
+    return 'wui-a11y-' + mirror.__a11ySeq + '-' + key;
+  }
+
+  function a11yBuildNode(mirror, node, parent) {
+    var el = document.createElement('div');
+    el.className = 'webui-a11y-mirror__node';
+    el.setAttribute('role', node.role);
+    if (node.key) {
+      el.id = a11yCellID(mirror, node.key);
+      el.setAttribute('data-a11y-key', node.key);
+      if (mirror.__a11yByKey) { mirror.__a11yByKey[node.key] = el; }
+    }
+    if (node.label) { el.setAttribute('aria-label', node.label); }
+    if (node.level !== undefined) { el.setAttribute('aria-level', String(node.level)); }
+    if (node.row !== undefined) { el.setAttribute('aria-rowindex', String(node.row)); }
+    if (node.colcount !== undefined) { el.setAttribute('aria-colcount', String(node.colcount)); }
+    if (node.column !== undefined) { el.setAttribute('aria-colindex', String(node.column)); }
+    if (node.active) {
+      el.setAttribute('data-a11y-active', 'true');
+      mirror.__a11yActive = el;
+    }
+    if (node.role === 'gridcell' || node.role === 'heading' || node.role === 'paragraph' ||
+        node.role === 'listitem' || node.role === 'blockquote' || node.role === 'code') {
+      el.setAttribute('tabindex', '-1');
+    }
+    var children = node.children || [];
+    if (children.length) {
+      for (var i = 0; i < children.length; i++) { a11yBuildNode(mirror, children[i], el); }
+    } else if (node.text !== undefined && node.text !== null) {
+      el.textContent = node.text;
+    }
+    parent.appendChild(el);
+    return el;
+  }
+
+  function a11yFocusElement(mirror, el) {
+    if (!el) { return; }
+    try { el.focus(); } catch (error) { }
+    mirror.__a11yActive = el;
+  }
+
+  function a11yGridMove(mirror, dRow, dColumn) {
+    var rows = mirror.__a11yGridRows;
+    if (!rows || !rows.length) { return; }
+    var current = mirror.__a11yActive;
+    var rowIndex = 0;
+    var columnIndex = 0;
+    if (current && current.parentNode && current.parentNode.parentNode === mirror) {
+      rowIndex = Array.prototype.indexOf.call(mirror.children, current.parentNode);
+    }
+    if (current) {
+      columnIndex = Array.prototype.indexOf.call(current.parentNode.children, current);
+    }
+    rowIndex = Math.max(0, Math.min(rows.length - 1, rowIndex + dRow));
+    var cells = rows[rowIndex].children || [];
+    if (!cells.length) { return; }
+    columnIndex = Math.max(0, Math.min(cells.length - 1, columnIndex + dColumn));
+    var target = mirror.children[rowIndex] ? mirror.children[rowIndex].children[columnIndex] : null;
+    if (!target) { return; }
+    mirror.setAttribute('aria-activedescendant', target.id);
+    mirror.__a11yActive = target;
+    var row = Number(target.parentNode.getAttribute('aria-rowindex'));
+    var column = Number(target.getAttribute('aria-colindex'));
+    var engine = window.WebUIEngine;
+    if (engine && typeof engine.sheet === 'function') {
+      try {
+        var door = engine.sheet(mirror.__a11yName);
+        if (door && door.ready()) {
+          door.call(JSON.stringify({ op: 'select', row: row - 1, column: column - 1 }));
+        }
+      } catch (error) { }
+    }
+  }
+
+  function a11yGridKey(event, mirror) {
+    var key = event.key;
+    var moves = {
+      ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1],
+      PageUp: [-5, 0], PageDown: [5, 0]
+    };
+    if (key === 'Home') {
+      mirror.__a11yActive = null;
+      a11yGridMove(mirror, 0, -9999);
+    } else if (key === 'End') {
+      a11yGridMove(mirror, 0, 9999);
+    } else if (moves[key]) {
+      a11yGridMove(mirror, moves[key][0], moves[key][1]);
+    } else {
+      return;
+    }
+    event.preventDefault();
+  }
+
+  function a11yDocBlocks(mirror) {
+    var nodes = mirror.querySelectorAll('[data-a11y-key]');
+    var blocks = [];
+    for (var i = 0; i < nodes.length; i++) {
+      if (/^b\d+$/.test(nodes[i].getAttribute('data-a11y-key') || '')) { blocks.push(nodes[i]); }
+    }
+    return blocks;
+  }
+
+  function a11yDocKey(event, mirror) {
+    var key = event.key;
+    if (key !== 'ArrowUp' && key !== 'ArrowDown' && key !== 'Home' && key !== 'End' && key !== 'Enter') { return; }
+    var blocks = a11yDocBlocks(mirror);
+    if (!blocks.length) { return; }
+    var current = blocks.indexOf(document.activeElement);
+    if (key === 'Enter') {
+      if (current < 0) { current = 0; }
+      var index = Number((blocks[current].getAttribute('data-a11y-key') || 'b0').slice(1));
+      if (window.WebUIABIEditor && typeof window.WebUIABIEditor.call === 'function') {
+        try { window.WebUIABIEditor.call(mirror.__a11yName, { op: 'setCaret', block: index, offset: 0 }); } catch (error) { }
+      }
+      event.preventDefault();
+      return;
+    }
+    if (key === 'Home') { current = 0; }
+    else if (key === 'End') { current = blocks.length - 1; }
+    else if (current < 0) { current = 0; }
+    else { current = Math.max(0, Math.min(blocks.length - 1, current + (key === 'ArrowDown' ? 1 : -1))); }
+    a11yFocusElement(mirror, blocks[current]);
+    event.preventDefault();
+  }
+
+  function a11yBindKeys(mirror, role) {
+    mirror.addEventListener('keydown', function (event) {
+      if (role === 'grid') { a11yGridKey(event, mirror); }
+      else if (role === 'document') { a11yDocKey(event, mirror); }
+    });
+  }
+
+  function a11yWindowKey(payload) {
+    if (!payload || payload.role !== 'grid') { return payload ? payload.role : ''; }
+    var children = payload.children || [];
+    var rowKey = [];
+    for (var i = 0; i < children.length; i++) { rowKey.push(children[i].row); }
+    var columnKey = [];
+    var first = children[0] && children[0].children ? children[0].children : [];
+    for (var c = 0; c < first.length; c++) { columnKey.push(first[c].column); }
+    return 'grid|' + rowKey.join(',') + '|' + columnKey.join(',');
+  }
+
+  function a11yApplyIncremental(mirror, payload) {
+    var byKey = mirror.__a11yByKey;
+    if (!byKey) { return false; }
+    var active = null;
+    var queue = payload.children ? payload.children.slice() : [];
+    while (queue.length) {
+      var node = queue.shift();
+      var el = node.key ? byKey[node.key] : null;
+      if (el) {
+        if (node.text !== undefined && node.text !== null && el.textContent !== node.text) {
+          el.textContent = node.text;
+        }
+        if (node.active) { active = el; }
+      } else if (node.role === 'gridcell' || node.role === 'row' || node.role === 'text' ||
+                 node.role === 'heading' || node.role === 'paragraph' || node.role === 'listitem' ||
+                 node.role === 'blockquote' || node.role === 'code' || node.role === 'list') {
+        return false;
+      }
+      if (node.children) {
+        for (var i = 0; i < node.children.length; i++) { queue.push(node.children[i]); }
+      }
+    }
+    if (active) {
+      mirror.__a11yActive = active;
+      if (active.id) { mirror.setAttribute('aria-activedescendant', active.id); }
+    }
+    return true;
+  }
+
+  function a11yFlush(name, text) {
+    if (!name || !text) { return 0; }
+    var payload;
+    try { payload = JSON.parse(String(text)); } catch (error) { return 0; }
+    if (!payload || !payload.role) { return 0; }
+    var region = a11yRegion(name);
+    var canvas = region ? region.querySelector('canvas[data-webui-gfx]') : null;
+    if (!region || !canvas) { return 0; }
+    ensureA11yStyle();
+    var mirror = region.querySelector('[data-webui-a11y]');
+    if (!mirror) {
+      mirror = document.createElement('div');
+      mirror.className = 'webui-a11y-mirror';
+      mirror.setAttribute('data-webui-a11y', payload.role);
+      mirror.setAttribute('aria-hidden', 'false');
+      mirror.setAttribute('tabindex', '0');
+      mirror.__a11yName = name;
+      mirror.__a11ySeq = ++a11yMirrors;
+      mirror.__a11yRole = payload.role;
+      if (canvas.parentNode) { canvas.parentNode.insertBefore(mirror, canvas.nextSibling); }
+      a11yBindKeys(mirror, payload.role);
+      mirror.addEventListener('focusin', function () { canvas.setAttribute('data-webui-a11y-focus', 'true'); });
+      mirror.addEventListener('focusout', function () { canvas.removeAttribute('data-webui-a11y-focus'); });
+    }
+    var signature = String(text);
+    if (mirror.__a11ySignature === signature) { return 1; }
+    mirror.__a11ySignature = signature;
+    var windowKey = a11yWindowKey(payload);
+    if (mirror.__a11yWindow === windowKey && a11yApplyIncremental(mirror, payload)) {
+      a11yUpdates++;
+      return 1;
+    }
+    mirror.__a11yWindow = windowKey;
+    var focusedKey = null;
+    var active = document.activeElement;
+    if (mirror.contains(active) && active !== mirror && active.getAttribute) {
+      focusedKey = active.getAttribute('data-a11y-key');
+    }
+    while (mirror.firstChild) { mirror.removeChild(mirror.firstChild); }
+    mirror.__a11yActive = null;
+    mirror.__a11yGridRows = null;
+    mirror.__a11yByKey = {};
+    mirror.setAttribute('role', payload.role);
+    if (payload.label) { mirror.setAttribute('aria-label', payload.label); }
+    if (payload.rowcount !== undefined) { mirror.setAttribute('aria-rowcount', String(payload.rowcount)); }
+    if (payload.colcount !== undefined) { mirror.setAttribute('aria-colcount', String(payload.colcount)); }
+    var children = payload.children || [];
+    for (var i = 0; i < children.length; i++) { a11yBuildNode(mirror, children[i], mirror); }
+    if (payload.role === 'grid') { mirror.__a11yGridRows = children; }
+    if (!mirror.__a11yActive) {
+      var first = mirror.querySelector('[role="gridcell"]') || mirror.querySelector('[data-a11y-key]');
+      if (first) { mirror.__a11yActive = first; }
+    }
+    if (mirror.__a11yActive && mirror.__a11yActive.id) {
+      mirror.setAttribute('aria-activedescendant', mirror.__a11yActive.id);
+    }
+    var rows = payload.role === 'grid' ? children.length : 0;
+    var columns = payload.role === 'grid' && children[0] && children[0].children ? children[0].children.length : 0;
+    if (payload.role === 'grid') {
+      mirror.setAttribute('data-a11y-rows', String(rows));
+      mirror.setAttribute('data-a11y-columns', String(columns));
+      mirror.setAttribute('data-a11y-cells', String(rows * columns));
+    } else {
+      mirror.setAttribute('data-a11y-blocks', String(children.length));
+    }
+    if (focusedKey) {
+      var again = mirror.querySelector('[data-a11y-key="' + focusedKey + '"]');
+      if (again) { a11yFocusElement(mirror, again); }
+    }
+    a11yUpdates++;
+    return 1;
+  }
+
+  function a11yStats(name) {
+    var region = a11yRegion(name);
+    var mirror = region ? region.querySelector('[data-webui-a11y]') : null;
+    if (!mirror) { return null; }
+    var cells = mirror.querySelectorAll('[role="gridcell"]').length;
+    var rows = mirror.querySelectorAll('[role="row"]').length;
+    var keyed = mirror.querySelectorAll('[data-a11y-key]');
+    var blocks = 0;
+    for (var i = 0; i < keyed.length; i++) {
+      if (/^b\d+$/.test(keyed[i].getAttribute('data-a11y-key') || '')) { blocks++; }
+    }
+    return {
+      role: mirror.getAttribute('role'),
+      rows: rows,
+      columns: mirror.getAttribute('data-a11y-columns') ? Number(mirror.getAttribute('data-a11y-columns')) : 0,
+      cells: cells,
+      blocks: mirror.getAttribute('role') === 'document' ? blocks : 0,
+      updates: a11yUpdates,
+      active: mirror.getAttribute('aria-activedescendant') || null,
+      text: mirror.textContent || ''
+    };
+  }
+
   function attachAll() {
     var canvases = document.querySelectorAll('canvas[data-webui-gfx]');
     for (var i = 0; i < canvases.length; i++) {
@@ -1344,6 +1644,7 @@
       p99: percentile(values, 0.99),
       max: values.length ? values[values.length - 1] : 0,
       primitives: target ? target.primitives : 0,
+      texts: target ? (target.texts || 0) : 0,
       bytes: target ? target.bytes : 0,
       maxBytes: target ? target.maxBytes : 0,
       maxPrimitives: target ? target.maxPrimitives : 0,
@@ -1353,6 +1654,7 @@
       bitmapClosed: bitmapClosed,
       traps: traps,
       recoveries: recoveries,
+      lastTrap: lastTrap,
       memoryBytes: target && target.mod && target.mod.exports && target.mod.exports.memory
         ? target.mod.exports.memory.buffer.byteLength : 0,
       attached: target ? target.attached : false,
@@ -1474,6 +1776,8 @@
     attachAll: attachAll,
     detachAll: detachAll,
     stats: stats,
+    a11yFlush: a11yFlush,
+    a11yStats: a11yStats,
     resetStats: resetStats,
     requestExport: requestExport,
     injectTrap: injectTrap,

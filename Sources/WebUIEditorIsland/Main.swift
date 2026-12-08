@@ -643,6 +643,9 @@ extension EditorRuntime {
 		encoder.finish()
 		encoder.flush()
 		frames += 1
+		// the same snapshot the layout wrapped, projected into the assistive
+		// tree: headings, paragraphs, list items and their inline runs.
+		DocA11yMirror.flush(editor.document.snapshot(), label: "DocsLite editor")
 	}
 
 	/// the selection rectangles that fall on one line.

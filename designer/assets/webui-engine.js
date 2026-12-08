@@ -28,6 +28,7 @@ window.WebUIEngine = (function () {
     islandURLs: null,
     platform: null,
     keymap: null,
+    devHUD: false,
   };
 
   var LOG_LEVELS = { debug: 0, info: 1, warn: 2, error: 3, silent: 4 };
@@ -2283,6 +2284,29 @@ window.WebUIEngine = (function () {
     try { return WebUIEngineGfx.flush(mod, pointer, length); } catch (error) { return 0; }
   }
 
+  var pendingA11y = {};
+
+  function islandA11yFlush(mod, pointer, length) {
+    var name = mod && mod.name ? mod.name : '';
+    var memory = mod && mod.exports ? mod.exports.memory : null;
+    if (!name || !memory || !pointer || length <= 0 || pointer + length > memory.buffer.byteLength) { return 0; }
+    var text;
+    try { text = new TextDecoder().decode(new Uint8Array(memory.buffer, pointer, length)); } catch (error) { return 0; }
+    pendingA11y[name] = text;
+    if (window.WebUIEngineGfx && typeof WebUIEngineGfx.a11yFlush === 'function') {
+      try { return WebUIEngineGfx.a11yFlush(name, text); } catch (error) { return 0; }
+    }
+    return 0;
+  }
+
+  function flushPendingA11y() {
+    if (!window.WebUIEngineGfx || typeof WebUIEngineGfx.a11yFlush !== 'function') { return; }
+    for (var name in pendingA11y) {
+      if (!Object.prototype.hasOwnProperty.call(pendingA11y, name)) { continue; }
+      try { WebUIEngineGfx.a11yFlush(name, pendingA11y[name]); } catch (error) { }
+    }
+  }
+
   var sheetClipboardBound = false;
 
   var workerHost = {
@@ -2506,7 +2530,8 @@ window.WebUIEngine = (function () {
         set_cursor: function (pointer, length, start, end) { return islandSetCursor(mod, pointer, length, start, end); }
       },
       webui_gfx: {
-        canvas_flush: function (pointer, length) { return islandCanvasFlush(mod, pointer, length); }
+        canvas_flush: function (pointer, length) { return islandCanvasFlush(mod, pointer, length); },
+        a11y_flush: function (pointer, length) { return islandA11yFlush(mod, pointer, length); }
       },
       webui_io: {
         worker_post: function (pointer, length) { return islandWorkerPost(mod, pointer, length); },
@@ -3691,6 +3716,7 @@ window.WebUIEngine = (function () {
   var gfxState = 0;
   var syncState = 0;
   var editorState = 0;
+  var devHUDState = 0;
   var bootSettled = false;
   var readyFired = false;
   var extStop = null;
@@ -3747,6 +3773,7 @@ window.WebUIEngine = (function () {
       if (window.WebUIEngineGfx && typeof WebUIEngineGfx.attachAll === 'function') {
         WebUIEngineGfx.attachAll();
       }
+      flushPendingA11y();
     };
     script.onerror = function () {
       gfxState = 2;
@@ -3772,6 +3799,28 @@ window.WebUIEngine = (function () {
       editorState = 2;
       log.warn('editor asset unavailable; the editing surface stays read-only');
     };
+    (document.head || document.documentElement).appendChild(script);
+  }
+
+  function loadDevHUD(log) {
+    if (devHUDState) { return; }
+    devHUDState = 1;
+    var failed = function (why) {
+      devHUDState = 2;
+      log.warn('dev hud unavailable (' + why + '); the page is unaffected');
+    };
+    var install = function () {
+      var hud = window.WebUIEngineDevHUD;
+      if (!hud || typeof hud.mount !== 'function') { failed('no installer'); return; }
+      try { hud.mount(); } catch (error) { failed('mount threw: ' + error); return; }
+      devHUDState = 2;
+    };
+    if (window.WebUIEngineDevHUD) { install(); return; }
+    var script = document.createElement('script');
+    script.async = true;
+    script.src = '/ui/webui-dev-hud.js';
+    script.onload = install;
+    script.onerror = function () { failed('fetch failed'); };
     (document.head || document.documentElement).appendChild(script);
   }
 
@@ -3887,6 +3936,7 @@ window.WebUIEngine = (function () {
     };
 
     loadExt(log);
+    if (config.devHUD === true) { loadDevHUD(log); }
 
     log.info('WebUI Engine initialized');
   }
@@ -3907,8 +3957,13 @@ window.WebUIEngine = (function () {
       try { WebUIEngineGfx.detachAll(); } catch (e) { }
     }
     if (extStop) { try { extStop(); } catch (e) { } extStop = null; }
+    if (window.WebUIEngineDevHUD && typeof window.WebUIEngineDevHUD.unmount === 'function') {
+      try { window.WebUIEngineDevHUD.unmount(); } catch (e) { }
+    }
     extState = 0;
     editorState = 0;
+    devHUDState = 0;
+    pendingA11y = {};
     workerTerminate('destroy');
     bootSettled = false;
     readyFired = false;

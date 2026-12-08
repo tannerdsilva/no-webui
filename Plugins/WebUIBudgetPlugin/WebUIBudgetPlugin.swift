@@ -545,7 +545,11 @@ struct WebUIBudgetPlugin: CommandPlugin {
         // door that fetches `webui-abi-editor.js` only for a page carrying a
         // `[data-webui-editor]` surface. measured 148,575 raw / 32,073 gz —
         // the smallest hundred strictly above.
-        Ceiling(surface: "engine", label: "webui-engine.js", raw: 148_800, gz: 32_200, br: 27_400),
+        // re-pinned 2026-12-07 (D21): the engine gained the `devHUD` boot door
+        // (one comparison, then a lazy fetch of `/ui/webui-dev-hud.js`) and the
+        // `webui_gfx.a11y_flush` host import the canvas shim answers. measured
+        // 150,982 raw / 32,453 gz / 27,598 br — the smallest hundred above.
+        Ceiling(surface: "engine", label: "webui-engine.js", raw: 151_000, gz: 32_500, br: 27_600),
         Ceiling(surface: "engineExt", label: "webui-engine-ext.js", raw: 113_700, gz: 25_400, br: 21_900),
         Ceiling(surface: "sheet", label: "design-system.css", raw: 335_000, gz: 49_500, br: 36_700),
         Ceiling(surface: "shell", label: "webui-shell.js", raw: 4_500, gz: 1_400, br: 1_200),
@@ -566,7 +570,14 @@ struct WebUIBudgetPlugin: CommandPlugin {
         // measured 56,734 raw / 12,122 gz — the smallest hundred above.
         // pages without a `data-webui-gfx="webgl2"` canvas never create a gl
         // context; pages that never draw never fetch this shard at all.
-        Ceiling(surface: "gfx", label: "webui-abi-gfx.js", raw: 56_800, gz: 12_200, br: 10_600),
+        // re-pinned 2026-12-07 (D21): the shim gained the accessibility mirror —
+        // the json→DOM reconciliation, the roving grid cell / document block
+        // keyboard rules, the visually-hidden surface the canvas focus ring
+        // marks, and the last-trap record the dev hud formats. measured
+        // 69,516 raw / 15,141 gz / 13,058 br after the in-place mirror
+        // reconciliation (a cascade slice updates 234 cells' text rather than
+        // rebuilding the tree) — the smallest hundred above.
+        Ceiling(surface: "gfx", label: "webui-abi-gfx.js", raw: 69_600, gz: 15_200, br: 13_100),
         // the one lazy compute worker (d14): a static same-origin script so the
         // worker-src CSP stays 'self'. measured 3,325 raw / 1,113 gz.
         Ceiling(surface: "worker", label: "webui-worker.js", raw: 3_400, gz: 1_200, br: 1_000),
@@ -575,6 +586,11 @@ struct WebUIBudgetPlugin: CommandPlugin {
         // overlay, the presence lane and the batched durable lane. lazy-loaded,
         // so a page without an editing surface never fetches it.
         Ceiling(surface: "editor", label: "webui-abi-editor.js", raw: 31_300, gz: 7_400, br: 6_500),
+        // d21's development hud: fetched only by an engine whose runtime config
+        // sets `devHUD`, so it is never part of a production page's bytes or
+        // requests. measured on this tree: 11,226 raw / 3,478 gz / 3,042 br —
+        // the smallest hundred strictly above each measurement.
+        Ceiling(surface: "devHUD", label: "webui-dev-hud.js", raw: 11_300, gz: 3_500, br: 3_100),
     ]
 
     /// a capability island is a per-capability artifact; the ceiling is per file,
@@ -624,16 +640,18 @@ struct WebUIBudgetPlugin: CommandPlugin {
         // the shared renderer, and strips to 440,624 B / 184,439 B gz. the
         // ceiling is ~2% above the measurement, the same shape as the chart pin.
         "WebUICanvaWorkspaceIsland.wasm": 450_000,
-        // `WebUIWorkspacesIsland.wasm` — measured 2026-12-07 (d14): the
-        // million-row grid links the canvas leaf, the sparse store, the
-        // lexer/parser/evaluator and the dirty dag, and strips to 577,028 B /
-        // 231,861 B gz. the ceiling is ~1.4% above the measurement.
-        "WebUIWorkspacesIsland.wasm": 585_000,
-        // `WebUIEditorIsland.wasm` — measured 2026-12-07 (d16): the document
-        // editor links the canvas leaf, the d15 document model, the content-edit
-        // vocabulary, the layout and the seed, and strips to 616,358 B /
-        // 243,787 B gz. the ceiling is ~1.4% above the measurement.
-        "WebUIEditorIsland.wasm": 625_000,
+        // `WebUIWorkspacesIsland.wasm` — re-measured 2026-12-07 (d21): the
+        // million-row grid gained the resolved-frame accessibility mirror and
+        // its `a11y_flush` call beside every frame, and strips to 592,337 B /
+        // 237,391 B gz. the ceiling is the smallest hundred above the
+        // measurement.
+        "WebUIWorkspacesIsland.wasm": 592_400,
+        // `WebUIEditorIsland.wasm` — re-measured 2026-12-07 (d21): the document
+        // editor gained the accessibility mirror (blocks, inline runs and the
+        // `a11y_flush` call beside every paint) and strips to 632,034 B /
+        // 247,991 B gz. the ceiling is the smallest hundred above the
+        // measurement.
+        "WebUIEditorIsland.wasm": 632_100,
     ]
 
     /// the ceiling that applies to one island artifact.

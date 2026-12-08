@@ -67,6 +67,8 @@ public struct SheetSession: Sendable {
 	public var palette: GridPalette
 	/// the counters.
 	public var stats: SheetStats
+	/// the accessible name the mirror's `grid` carries.
+	public var accessibilityLabel: String
 
 	/// how many dirty cells the main thread will evaluate inline before it
 	/// defers to the worker. a paste of a handful of formulas is instant; a
@@ -83,6 +85,10 @@ public struct SheetSession: Sendable {
 	public static let cascadeStartRow = 0
 
 	private var lastFrame: [UInt8]
+	/// the window/content signature of the last a11y flush, so a repaint that
+	/// changes no visible text (a cascade post, a stats refresh) skips the
+	/// mirror rebuild.
+	private var lastA11ySignature: String?
 	/// the cascade values waiting to be applied, and how many are in.
 	private var pendingRun: [Double]
 	private var pendingOffset: Int
@@ -100,6 +106,7 @@ public struct SheetSession: Sendable {
 		self.scale = scale
 		palette = GridPalette()
 		stats = SheetStats()
+		accessibilityLabel = "Spreadsheet"
 		lastFrame = []
 		pendingRun = []
 		pendingOffset = 0
@@ -129,6 +136,18 @@ public struct SheetSession: Sendable {
 		stats.lastFrameBytes = lastFrame.count
 		stats.maxFrameBytes = max(stats.maxFrameBytes, lastFrame.count)
 		encoder.flush()
+		// the mirror is built from the same resolved frame, so the assistive
+		// tree's window is the display list's window — never a second scroll
+		// calculation that could disagree with what the canvas drew. the
+		// signature skips the rebuild when the frame only re-encodes: a
+		// cascade post changes no visible cell, and rebuilding 286 mirror
+		// nodes for it would be the main-thread stall the worker exists to
+		// avoid.
+		let signature = "\(frame.firstScrollRow):\(frame.firstScrollColumn):\(frame.rows.count):\(frame.columns.count):\(frame.cells.count):\(model.selection.anchor.row):\(model.selection.anchor.column):\(model.selection.focus.row):\(model.selection.focus.column):\(model.engine.store.revision)"
+		if signature != lastA11ySignature {
+			lastA11ySignature = signature
+			GridA11yMirror.flush(frame, label: accessibilityLabel, selection: model.selection)
+		}
 	}
 
 	// MARK: - input
@@ -175,6 +194,16 @@ public struct SheetSession: Sendable {
 				return true
 			case .action:
 				return handle(action: frame.actionBytes)
+			case .trap:
+				// the audit gate's fault-injection door: read outside linear
+				// memory so the dev hud's trap panel formats a real
+				// `RuntimeError` (and, on an unstripped artifact, its
+				// symbolized frames) rather than a simulated one.
+				#if os(WASI)
+				let pointer = UnsafeRawPointer(bitPattern: Int(frame.pointerID)) ?? UnsafeRawPointer(bitPattern: 1)!
+				_ = pointer.load(as: UInt32.self)
+				#endif
+				return false
 			default:
 				return false
 		}
@@ -232,6 +261,8 @@ public struct SheetSession: Sendable {
 		switch op {
 			case "stats":
 				return statsResponse()
+			case "frame":
+				return frameResponse()
 			case "scroll":
 				return scrollResponse(object)
 			case "select":
@@ -293,6 +324,45 @@ public struct SheetSession: Sendable {
 			"selectionColumn": .number(Double(model.selection.range.start.column)),
 			"selectionRows": .number(Double(model.selection.range.end.row - model.selection.range.start.row + 1)),
 			"selectionColumns": .number(Double(model.selection.range.end.column - model.selection.range.start.column + 1))
+		])
+	}
+
+	/// the resolved visible window — the value the canvas painted and the
+	/// mirror describes. the audit gate compares this to the mirror's DOM
+	/// (same rows, same columns, same cell count, same text) without trusting
+	/// either side's scroll arithmetic.
+	private func frameResponse() -> String {
+		let frame = model.resolve(width: viewport.width, height: viewport.height)
+		let counts = GridA11yMirror.windowCounts(frame)
+		var rows: [JSONValue] = []
+		rows.reserveCapacity(frame.rows.count)
+		for row in frame.rows { rows.append(.number(Double(row.index))) }
+		var columns: [JSONValue] = []
+		columns.reserveCapacity(frame.columns.count)
+		for column in frame.columns { columns.append(.number(Double(column.index))) }
+		var cells: [JSONValue] = []
+		cells.reserveCapacity(frame.cells.count)
+		for cell in frame.cells {
+			cells.append(.object([
+				"row": .number(Double(cell.row)),
+				"column": .number(Double(cell.column)),
+				"text": .string(cell.text),
+			]))
+		}
+		return Self.success([
+			"rows": .array(rows),
+			"columns": .array(columns),
+			"cells": .array(cells),
+			"rowCount": .number(Double(counts.rows)),
+			"columnCount": .number(Double(counts.columns)),
+			"cellCount": .number(Double(counts.cells)),
+			"populated": .number(Double(counts.populated)),
+			"contentRows": .number(Double(frame.contentRows)),
+			"contentColumns": .number(Double(frame.contentColumns)),
+			"firstRow": .number(Double(frame.firstScrollRow)),
+			"firstColumn": .number(Double(frame.firstScrollColumn)),
+			"viewportWidth": .number(Double(frame.viewport.width)),
+			"viewportHeight": .number(Double(frame.viewport.height)),
 		])
 	}
 
