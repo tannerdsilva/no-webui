@@ -126,7 +126,7 @@ struct InteractiveIslandHostTests {
 			.a11y(bytes: [9, 8, 7]),
 			.action(region: "r1", action: "counter~increment", value: nil),
 			.linkFrame(bytes: [0x57, 0x55, 0x49, 0x32]),
-			.logReplay(request: 3, bytes: [4, 5]),
+			.logReplay(request: 3, origin: 7, bytes: [4, 5]),
 			.blobReply(request: 9, ok: true, bytes: [6]),
 			.workerReply(request: 11, ok: false, bytes: []),
 			.timer(slot: -1),

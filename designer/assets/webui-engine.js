@@ -2645,16 +2645,16 @@ window.WebUIEngine = (function () {
           return islandLinkCall('send', [lane, kind, flags, islandLinkBytes(mod, pointer, length)]);
         },
         log_append: function (request, origin, pointer, length) {
-          return islandLinkCall('logAppend', [request, origin, islandLinkBytes(mod, pointer, length)]);
+          return islandLinkCall('logAppend', [request, origin, islandLinkBytes(mod, pointer, length), islandLinkSink(mod)]);
         },
         log_replay: function (request) {
-          return islandLinkCall('logReplay', [request]);
+          return islandLinkCall('logReplay', [request, islandLinkSink(mod)]);
         },
         blob_put: function (request, idPointer, idLength, pointer, length) {
-          return islandLinkCall('blobPut', [request, islandLinkString(mod, idPointer, idLength), islandLinkBytes(mod, pointer, length)]);
+          return islandLinkCall('blobPut', [request, islandLinkString(mod, idPointer, idLength), islandLinkBytes(mod, pointer, length), islandLinkSink(mod)]);
         },
         blob_get: function (request, idPointer, idLength) {
-          return islandLinkCall('blobGet', [request, islandLinkString(mod, idPointer, idLength)]);
+          return islandLinkCall('blobGet', [request, islandLinkString(mod, idPointer, idLength), islandLinkSink(mod)]);
         }
       },
       webui_worker: {

@@ -5,11 +5,27 @@
   var VERSION = '1.0.0';
   var HEADER_BYTES = 16;
   var LINK_CHANNEL = 9;
+  var LOG_CHANNEL = 10;
+  var BLOB_CHANNEL = 11;
   var BACKOFF_MIN = 250;
   var BACKOFF_MAX = 5000;
+  var LOG_DB = 'webui-link';
+  var LOG_STORE = 'log';
+  var COALESCE_MS = 500;
+  var WORKER_URL = '/ui/webui-worker.js';
 
   var rooms = {};
   var current = null;
+  var logDb = null;
+  var logOpening = null;
+  var logUnavailable = false;
+  var logQueue = [];
+  var logTimer = null;
+  var logFailures = 0;
+  var blobWorker = null;
+  var blobPending = {};
+  var blobFailures = 0;
+  var blobSeq = 2147483647;
 
   function roomHash(room) {
     var hash = 2166136261;
@@ -295,17 +311,256 @@
       framesReceived: totals.framesReceived,
       bcMessages: totals.bcMessages,
       reconnects: totals.reconnects,
-      room: current ? current.room : ''
+      room: current ? current.room : '',
+      logFailures: logFailures,
+      logPending: logQueue.length,
+      blobFailures: blobFailures
     };
+  }
+
+  function logAvailable() {
+    if (logUnavailable) { return false; }
+    if (typeof indexedDB === 'undefined' || !indexedDB) {
+      logUnavailable = true;
+      return false;
+    }
+    return true;
+  }
+
+  function logHandle() {
+    if (logDb) { return Promise.resolve(logDb); }
+    if (!logAvailable()) { return Promise.resolve(null); }
+    if (logOpening) { return logOpening; }
+    logOpening = new Promise(function (resolve) {
+      var request;
+      try {
+        request = indexedDB.open(LOG_DB, 1);
+      } catch (error) {
+        logUnavailable = true;
+        resolve(null);
+        return;
+      }
+      request.onupgradeneeded = function () {
+        var db = request.result;
+        if (db && !db.objectStoreNames.contains(LOG_STORE)) {
+          db.createObjectStore(LOG_STORE, { autoIncrement: true });
+        }
+      };
+      request.onsuccess = function () {
+        logDb = request.result;
+        resolve(logDb);
+      };
+      request.onerror = function () {
+        logUnavailable = true;
+        resolve(null);
+      };
+      request.onblocked = function () {
+        logUnavailable = true;
+        resolve(null);
+      };
+    });
+    return logOpening;
+  }
+
+  function logPayload(request, origin, bytes) {
+    var body = bytes || new Uint8Array(0);
+    var payload = new Uint8Array(12 + body.length);
+    writeBE32(payload, 0, request);
+    writeBE32(payload, 4, origin);
+    writeBE32(payload, 8, body.length);
+    payload.set(body, 12);
+    return payload;
+  }
+
+  function writeBE32(target, offset, value) {
+    target[offset] = (value >>> 24) & 255;
+    target[offset + 1] = (value >>> 16) & 255;
+    target[offset + 2] = (value >>> 8) & 255;
+    target[offset + 3] = value & 255;
+  }
+
+  function flushLog() {
+    logTimer = null;
+    var batch = logQueue;
+    logQueue = [];
+    if (!batch.length) { return; }
+    logHandle().then(function (db) {
+      if (!db) { logFailures++; return; }
+      var transaction;
+      try {
+        transaction = db.transaction(LOG_STORE, 'readwrite');
+      } catch (error) {
+        logFailures++;
+        return;
+      }
+      var store = transaction.objectStore(LOG_STORE);
+      var failed = false;
+      function fail() {
+        if (failed) { return; }
+        failed = true;
+        logFailures++;
+      }
+      transaction.onerror = fail;
+      transaction.onabort = fail;
+      for (var i = 0; i < batch.length; i++) {
+        try { store.add(batch[i]); } catch (error) { fail(); }
+      }
+    });
+  }
+
+  function logAppend(request, origin, bytes, sink) {
+    if (!logAvailable()) { return 0; }
+    logQueue.push({ origin: origin >>> 0, bytes: toBytes(bytes), at: Date.now() });
+    if (!logTimer) { logTimer = setTimeout(flushLog, COALESCE_MS); }
+    return 1;
+  }
+
+  function logReplay(request, sink) {
+    if (typeof sink !== 'function' || !logAvailable()) { return 0; }
+    logHandle().then(function (db) {
+      if (!db) { return; }
+      var transaction;
+      try {
+        transaction = db.transaction(LOG_STORE, 'readonly');
+      } catch (error) { return; }
+      var cursorRequest = transaction.objectStore(LOG_STORE).openCursor();
+      cursorRequest.onsuccess = function () {
+        var cursor = cursorRequest.result;
+        if (!cursor) { return; }
+        var record = cursor.value || {};
+        var body = record.bytes ? new Uint8Array(record.bytes) : new Uint8Array(0);
+        try { sink(LOG_CHANNEL, logPayload(request >>> 0, record.origin >>> 0, body)); } catch (error) { }
+        cursor.continue();
+      };
+    });
+    return 1;
+  }
+
+  function logCount() {
+    if (!logAvailable()) { return Promise.resolve(0); }
+    return logHandle().then(function (db) {
+      if (!db) { return 0; }
+      return new Promise(function (resolve) {
+        var request;
+        try {
+          request = db.transaction(LOG_STORE, 'readonly').objectStore(LOG_STORE).count();
+        } catch (error) { resolve(0); return; }
+        request.onsuccess = function () { resolve(request.result || 0); };
+        request.onerror = function () { resolve(0); };
+      });
+    });
+  }
+
+  function logClear() {
+    logQueue = [];
+    if (logTimer) { clearTimeout(logTimer); logTimer = null; }
+    if (!logAvailable()) { return Promise.resolve(0); }
+    return logHandle().then(function (db) {
+      if (!db) { return 0; }
+      return new Promise(function (resolve) {
+        var transaction;
+        try {
+          transaction = db.transaction(LOG_STORE, 'readwrite');
+        } catch (error) { resolve(0); return; }
+        transaction.objectStore(LOG_STORE).clear();
+        transaction.oncomplete = function () { resolve(1); };
+        transaction.onerror = function () { resolve(0); };
+        transaction.onabort = function () { resolve(0); };
+      });
+    });
+  }
+
+  function blobPayload(request, ok, bytes) {
+    var body = bytes || new Uint8Array(0);
+    var payload = new Uint8Array(9 + body.length);
+    writeBE32(payload, 0, request);
+    payload[4] = ok ? 1 : 0;
+    writeBE32(payload, 5, body.length);
+    payload.set(body, 9);
+    return payload;
+  }
+
+  function deliverBlob(entry, ok, bytes) {
+    if (!entry || typeof entry.sink !== 'function') { return; }
+    try { entry.sink(BLOB_CHANNEL, blobPayload(entry.request >>> 0, ok, bytes)); } catch (error) { }
+  }
+
+  function onBlobReply(reply) {
+    var key = String(reply.request);
+    var entry = blobPending[key];
+    if (!entry) { return; }
+    delete blobPending[key];
+    var ok = !reply.error && typeof reply.size === 'number' && reply.size >= 0;
+    var body = new Uint8Array(0);
+    if (ok && reply.bytes && typeof reply.bytes.byteLength === 'number') {
+      try { body = new Uint8Array(reply.bytes); } catch (error) { body = new Uint8Array(0); }
+    }
+    deliverBlob(entry, ok, body);
+  }
+
+  function failBlobs() {
+    blobFailures++;
+    var pending = blobPending;
+    blobPending = {};
+    for (var key in pending) {
+      if (!Object.prototype.hasOwnProperty.call(pending, key)) { continue; }
+      deliverBlob(pending[key], false, new Uint8Array(0));
+    }
+  }
+
+  function blobHandle() {
+    if (blobWorker) { return blobWorker; }
+    if (typeof Worker !== 'function') { return null; }
+    try {
+      blobWorker = new Worker(WORKER_URL);
+    } catch (error) {
+      blobWorker = null;
+      return null;
+    }
+    blobWorker.onmessage = function (event) { onBlobReply(event.data || {}); };
+    blobWorker.onerror = function () { failBlobs(); };
+    return blobWorker;
+  }
+
+  function blobPost(message, transfer, request, sink) {
+    var worker = blobHandle();
+    if (!worker) { return 0; }
+    var key = String(request);
+    blobPending[key] = { request: request, sink: typeof sink === 'function' ? sink : null };
+    try {
+      worker.postMessage(message, transfer || []);
+    } catch (error) {
+      delete blobPending[key];
+      return 0;
+    }
+    return 1;
+  }
+
+  function blobPut(request, id, bytes, sink) {
+    var view = toBytes(bytes);
+    var message = { t: 'put', request: request, id: String(id), bytes: view.buffer, size: view.length };
+    return blobPost(message, [view.buffer], request, sink);
+  }
+
+  function blobGet(request, id, sink) {
+    return blobPost({ t: 'get', request: request, id: String(id) }, [], request, sink);
+  }
+
+  function blobTrim(budget, sink) {
+    blobSeq = (blobSeq + 1) >>> 0;
+    return blobPost({ t: 'trim', request: blobSeq, budget: budget }, [], blobSeq, sink);
   }
 
   window.WebUIABILink = {
     join: join,
     send: send,
-    logAppend: function (request, origin, bytes) { return 0; },
-    logReplay: function (request) { return 0; },
-    blobPut: function (request, id, bytes) { return 0; },
-    blobGet: function (request, id) { return 0; },
+    logAppend: logAppend,
+    logReplay: logReplay,
+    logCount: logCount,
+    logClear: logClear,
+    blobPut: blobPut,
+    blobGet: blobGet,
+    blobTrim: blobTrim,
     leave: leave,
     role: role,
     stats: stats

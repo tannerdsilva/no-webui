@@ -569,7 +569,15 @@ struct WebUIBudgetPlugin: CommandPlugin {
         // this is the N2b-1 high-water mark, not a new floor: N3b's engine purge
         // (`sheetCall`, `bindSheetClipboard`, the `webui_sheet_call` door) is what
         // takes the engine to §0.3's ≤ 144,000.
-        Ceiling(surface: "engine", label: "webui-engine.js", raw: 154_600, gz: 33_400, br: 28_500),
+        // re-pinned 2026-12-08 (N2b-2): the four `webui_link` adapters now pass the
+        // calling module's `islandLinkSink(mod)` as the last argument, so a channel-10
+        // (`logReplay`) or channel-11 (`blobReply`) answer reaches the island that
+        // asked instead of the shim's own `window` — four 21-byte argument lists,
+        // +84 raw. measured 154,615 raw / 33,361 gz / 28,417 br: both compressed
+        // ceilings hold, so only the raw ceiling moves, to the smallest hundred
+        // strictly above. still the N2b high-water mark; N3b's purge is what takes
+        // the engine to §0.3's ≤ 144,000.
+        Ceiling(surface: "engine", label: "webui-engine.js", raw: 154_700, gz: 33_400, br: 28_500),
         Ceiling(surface: "engineExt", label: "webui-engine-ext.js", raw: 113_700, gz: 25_400, br: 21_900),
         Ceiling(surface: "sheet", label: "design-system.css", raw: 335_000, gz: 49_500, br: 36_700),
         Ceiling(surface: "shell", label: "webui-shell.js", raw: 4_500, gz: 1_400, br: 1_200),

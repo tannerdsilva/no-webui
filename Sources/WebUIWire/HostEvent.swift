@@ -17,7 +17,7 @@
 //	a11y         bytes
 //	action       region string, action string, value optional-string
 //	linkFrame    bytes
-//	logReplay    request u32, bytes
+//	logReplay    request u32, origin u32, bytes
 //	blobReply    request u32, ok bool, bytes
 //	workerReply  request u32, ok bool, bytes
 //	timer        slot i32
@@ -163,7 +163,7 @@ public enum HostEvent: Sendable, Equatable {
 	/// one opaque link frame from the room relay.
 	case linkFrame(bytes: [UInt8])
 	/// the answer to a durable-log replay request.
-	case logReplay(request: UInt32, bytes: [UInt8])
+	case logReplay(request: UInt32, origin: UInt32, bytes: [UInt8])
 	/// the answer to a blob-store request.
 	case blobReply(request: UInt32, ok: Bool, bytes: [UInt8])
 	/// the answer to a worker request.
@@ -245,8 +245,9 @@ public enum HostEvent: Sendable, Equatable {
 			writer.writeOptionalString(value)
 		case .linkFrame(let bytes):
 			writer.writeBytes(bytes)
-		case .logReplay(let request, let bytes):
+		case .logReplay(let request, let origin, let bytes):
 			writer.writeUInt32(request)
+			writer.writeUInt32(origin)
 			writer.writeBytes(bytes)
 		case .blobReply(let request, let ok, let bytes):
 			writer.writeUInt32(request)
@@ -371,8 +372,9 @@ public enum HostEvent: Sendable, Equatable {
 			return .linkFrame(bytes: try reader.readBytes())
 		case .logReplay:
 			let request = try reader.readUInt32()
+			let origin = try reader.readUInt32()
 			let bytes = try reader.readBytes()
-			return .logReplay(request: request, bytes: bytes)
+			return .logReplay(request: request, origin: origin, bytes: bytes)
 		case .blobReply:
 			let request = try reader.readUInt32()
 			let ok = try reader.readBool()
