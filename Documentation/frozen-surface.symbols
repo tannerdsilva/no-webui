@@ -10,7 +10,7 @@
 # forced it. `Tests/WebUITests/FrozenSurfaceTests.swift` fails when this
 # file and a fresh extraction diverge, naming every added and removed symbol.
 #
-# re-measured 2026-12-07: 7531 symbols across 12 modules.
+# re-measured 2026-12-08: 7554 symbols across 12 modules.
 
 ## WebUIWire
 
@@ -6865,6 +6865,29 @@ DocumentPersistence
 DocumentPersistence.appendWAL(roomID:frame:)
 DocumentPersistence.compact(roomID:snapshot:throughSeq:)
 DocumentPersistence.load(roomID:)
+ExtensionCapability
+ExtensionCapability.init(rawValue:)
+ExtensionCapability.method
+ExtensionCapability.method(named:)
+ExtensionCapability.notify
+ExtensionCapability.readDocument
+ExtensionCapability.writeSelection
+ExtensionHostView
+ExtensionHostView.height
+ExtensionHostView.init(manifest:height:)
+ExtensionHostView.manifest
+ExtensionHostView.render(into:)
+ExtensionHostView.sandbox
+ExtensionManifest
+ExtensionManifest.capabilities
+ExtensionManifest.capabilityAttribute
+ExtensionManifest.capabilityNames
+ExtensionManifest.cspCapability
+ExtensionManifest.id
+ExtensionManifest.init(id:title:source:capabilities:)
+ExtensionManifest.origin
+ExtensionManifest.source
+ExtensionManifest.title
 HTTPByteRange
 HTTPByteRange.Resolution
 HTTPByteRange.Resolution.ignored

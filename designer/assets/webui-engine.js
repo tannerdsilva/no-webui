@@ -4051,6 +4051,11 @@ window.WebUIEngine = (function () {
       ready: function (fn) { if (typeof fn === 'function') { readyHooks.push(fn); } },
     },
 
+    sanitize: function (html, el) {
+      if (!instance) { return null; }
+      return instance.fragmentPatcher.sanitize(html, el);
+    },
+
     _reset: function () { instance = null; },
     _getInstance: function () { return instance; },
   };

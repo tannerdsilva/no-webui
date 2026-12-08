@@ -516,6 +516,25 @@ struct WebUIBudgetPlugin: CommandPlugin {
     ///   engine-ext   97,393 raw / 21,578 gz   (was pinned 82,700 / 17,800;
     ///                                          +14,693 raw / +3,778 gz)
     /// both ceilings move to the smallest hundred strictly above — 97,400 / 21,600.
+    /// re-pinned 2026-12-07 (`D20` — the sandboxed extension host):
+    ///
+    /// the extension gained `createExtensionHost`: the `[data-webui-extension]`
+    /// scanner, the sandbox-token refusal (no `allow-same-origin`, no top
+    /// navigation, no popups), the opaque-origin hello assertion, the
+    /// `MessageChannel` mint with a per-document id, the closed three-method
+    /// allowlist (`readDocument`/`writeSelection`/`notify`), the bounded
+    /// request/id/payload validation, cancellation with a reply, the per-slot
+    /// denial counter and the `window.WebUIExtensions` stats door. the engine
+    /// gained the public `sanitize` door (`WebUIEngine.sanitize`) so extension
+    /// markup runs through the one fragment sanitizer rather than a second one.
+    /// measured on this tree, from the asset tool's manifest (`served`):
+    ///   engine      148,715 raw / 32,107 gz   (was pinned 148,600 / 32,100;
+    ///                                          +115 raw / +14 gz)
+    ///   engine-ext  113,653 raw / 25,356 gz   (was pinned  97,400 / 21,600;
+    ///                                          +16,253 raw / +3,778 gz)
+    /// the ceilings move to the smallest hundred strictly above — 148,800 /
+    /// 32,200 and 113,700 / 25,400 — with brotli at 27,400 (measured 27,326)
+    /// and 21,900 (measured 21,812).
     private static let ceilings: [Ceiling] = [
         // re-pinned 2026-12-07 (d14): the engine gained the lazy compute-worker
         // host (`webui_io.worker_post`, the 30 s idle reaper, and the
@@ -526,8 +545,8 @@ struct WebUIBudgetPlugin: CommandPlugin {
         // door that fetches `webui-abi-editor.js` only for a page carrying a
         // `[data-webui-editor]` surface. measured 148,575 raw / 32,073 gz —
         // the smallest hundred strictly above.
-        Ceiling(surface: "engine", label: "webui-engine.js", raw: 148_600, gz: 32_100, br: 27_400),
-        Ceiling(surface: "engineExt", label: "webui-engine-ext.js", raw: 97_400, gz: 21_600, br: 18_700),
+        Ceiling(surface: "engine", label: "webui-engine.js", raw: 148_800, gz: 32_200, br: 27_400),
+        Ceiling(surface: "engineExt", label: "webui-engine-ext.js", raw: 113_700, gz: 25_400, br: 21_900),
         Ceiling(surface: "sheet", label: "design-system.css", raw: 335_000, gz: 49_500, br: 36_700),
         Ceiling(surface: "shell", label: "webui-shell.js", raw: 4_500, gz: 1_400, br: 1_200),
         // d12's collaboration shim and its OPFS writer: both lazy-loaded, both

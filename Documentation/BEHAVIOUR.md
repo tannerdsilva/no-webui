@@ -99,6 +99,14 @@ stays functional — it never sees a second protocol or a second name.
 | `data-virtual-row` | one recycled row shell; the binder reuses slots rather than creating rows on scroll | `WebUIVirtualList` (initial window), engine (recycled) |
 | `data-virtual-index` | the zero-based row a shell currently renders (engine-rewritten on reuse) | `WebUIVirtualList` (initial), engine (written) |
 | `data-virtual-label` | the row-content element whose text the binder renumbers from `data-virtual-format` | `WebUIVirtualList` (via `labelFormat`) |
+| `data-webui-extension` | marks a sandboxed extension host; the runtime wires an iframe only when its rendered sandbox is exactly `allow-scripts` (no `allow-same-origin`, no top navigation, no popups) and mints a `MessageChannel` port only after an opaque-origin hello from that frame | `ExtensionHostView` |
+| `data-ext-id` | the extension's slug: the hello must name it, and the two page sinks are keyed by it | `ExtensionHostView` |
+| `data-ext-capabilities` | the grant list, space separated — `readDocument`, `writeSelection`, `notify`. a method outside the list, or outside the closed vocabulary, is refused and counted | `ExtensionHostView` (from `ExtensionManifest`) |
+| `data-ext-state` | the connection state the runtime writes: `idle`, `connected` or `refused` | engine (written) |
+| `data-ext-refused` | why the runtime refused to wire the container: `same-origin`, `no-scripts`, `over-granted`, `bad-src`, `bad-id`, `no-frame` | engine (written) |
+| `data-ext-denied` | how many undeclared rpc calls this extension has made | engine (written) |
+| `data-webui-extension-output` | the page-declared sink `writeSelection` writes into: text by `textContent`, markup through `WebUIEngine.sanitize` | page author |
+| `data-webui-extension-status` | the page-declared status line `notify` writes into (text only) | page author |
 
 ## the canonical behavior vocabulary
 

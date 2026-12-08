@@ -40,6 +40,8 @@ if probeArguments.contains("--styled") {
 	try await DocsProbe.run(port: selectorPort("--docs", default: DocsProbe.defaultPort))
 } else if probeArguments.contains("--media") {
 	try await MediaProbe.run(port: selectorPort("--media", default: MediaProbe.defaultPort))
+} else if probeArguments.contains("--extensions") {
+	try await ExtensionProbe.run(port: selectorPort("--extensions", default: ExtensionProbe.defaultPort))
 } else if probeArguments.contains("--webgl2-fixtures") {
 	WebGL2Fixtures.run()
 } else if probeArguments.contains("bench") || probeArguments.contains("--bench") {
@@ -54,6 +56,7 @@ if probeArguments.contains("--styled") {
 	print("       WebUIProbe --sheets [port]")
 	print("       WebUIProbe --docs [port]")
 	print("       WebUIProbe --media [port]")
+	print("       WebUIProbe --extensions [port]")
 	print("       WebUIProbe --webgl2-fixtures")
 	print("       WebUIProbe bench [--iterations N] [--warmup N]")
 	exit(1)
