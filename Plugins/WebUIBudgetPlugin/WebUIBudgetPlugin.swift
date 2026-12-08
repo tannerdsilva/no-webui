@@ -559,7 +559,17 @@ struct WebUIBudgetPlugin: CommandPlugin {
         // island→host WUI2 door a N2b consumer will use, and
         // `BinaryWebSocketTests` pins it. measured 152,922 raw / 33,139 gz /
         // 28,280 br — the smallest hundred strictly above.
-        Ceiling(surface: "engine", label: "webui-engine.js", raw: 153_000, gz: 33_200, br: 28_300),
+        // re-pinned 2026-12-08 (N2b-1): the `webui_link` bucket's six doors can
+        // no longer ride `abiDoor` — that door passes no module, so it cannot read
+        // wasm memory. they now decode the room/id strings and payload bytes out
+        // of the island's memory and copy a reply back through `webui_event`
+        // (`islandLinkBytes`/`islandLinkString`/`islandLinkCall`/`islandLinkSink`),
+        // so the opaque transport is usable from Swift at all. measured 154,531
+        // raw / 33,358 gz / 28,414 br — the smallest hundred strictly above each.
+        // this is the N2b-1 high-water mark, not a new floor: N3b's engine purge
+        // (`sheetCall`, `bindSheetClipboard`, the `webui_sheet_call` door) is what
+        // takes the engine to §0.3's ≤ 144,000.
+        Ceiling(surface: "engine", label: "webui-engine.js", raw: 154_600, gz: 33_400, br: 28_500),
         Ceiling(surface: "engineExt", label: "webui-engine-ext.js", raw: 113_700, gz: 25_400, br: 21_900),
         Ceiling(surface: "sheet", label: "design-system.css", raw: 335_000, gz: 49_500, br: 36_700),
         Ceiling(surface: "shell", label: "webui-shell.js", raw: 4_500, gz: 1_400, br: 1_200),
@@ -600,6 +610,11 @@ struct WebUIBudgetPlugin: CommandPlugin {
         // §0.3's ≤ 11,800 br is the post-N3c target, not reachable with the
         // editor's input bridge folded in — N3c trims toward it.
         Ceiling(surface: "surface", label: "webui-abi-surface.js", raw: 62_000, gz: 15_600, br: 13_700),
+        // the leader-elected opaque transport (N2b-1): `navigator.locks` leader
+        // election, WUI2 `/ws` framing and the `BroadcastChannel` relay. domain
+        // agnostic by construction — no crdt, no hlc, no undo, no dom, no app
+        // nouns. the plan's §0.3 post-n2b ceiling; measured below the pin.
+        Ceiling(surface: "link", label: "webui-abi-link.js", raw: 18_000, gz: 4_700, br: 4_400),
         // the one lazy compute worker (d14): a static same-origin script so the
         // worker-src CSP stays 'self'. measured 3,325 raw / 1,113 gz.
         // re-pinned 2026-12-08 (N2a-1): it is now the ONE unified isolate — the

@@ -2552,6 +2552,43 @@ window.WebUIEngine = (function () {
     'webui_worker.worker_cancel'
   ];
 
+  function islandLinkBytes(mod, pointer, length) {
+    if (!mod || !mod.memory || !length) { return new Uint8Array(0); }
+    try { return new Uint8Array(mod.memory.buffer, pointer, length).slice(); } catch (error) { return new Uint8Array(0); }
+  }
+
+  function islandLinkString(mod, pointer, length) {
+    var bytes = islandLinkBytes(mod, pointer, length);
+    if (!bytes.length) { return ''; }
+    try { return new TextDecoder().decode(bytes); } catch (error) { return ''; }
+  }
+
+  function islandLinkCall(name, args) {
+    var link = window.WebUIABILink;
+    if (!link || typeof link[name] !== 'function') { return 0; }
+    try { return link[name].apply(link, args) || 0; } catch (error) { return 0; }
+  }
+
+  function islandLinkSink(mod) {
+    return function (channel, bytes) {
+      if (!mod || mod.dead || mod.poisoned) { return 0; }
+      var payload = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes || 0);
+      var allocation = islandInvoke(mod, 'webui_alloc', [payload.length || 1]);
+      if (allocation.trapped) { recoverThen(mod, function () { }); return 0; }
+      var pointer = allocation.value;
+      if (!pointer || !islandEnsureCapacity(mod, pointer + payload.length)) { return 0; }
+      try {
+        new Uint8Array(mod.memory.buffer, pointer, payload.length).set(payload);
+      } catch (error) {
+        return 0;
+      }
+      var delivered = islandInvoke(mod, 'webui_event', [channel, pointer, payload.length]);
+      islandInvoke(mod, 'webui_free', [pointer, payload.length]);
+      if (delivered.trapped) { recoverThen(mod, function () { }); return 0; }
+      return delivered.failed || delivered.missing ? 0 : 1;
+    };
+  }
+
   function islandHostImports(mod) {
     return {
       webui_core: {
@@ -2601,12 +2638,24 @@ window.WebUIEngine = (function () {
         file_save: abiDoor('WebUIABISurface', 'fileSave')
       },
       webui_link: {
-        link_join: abiDoor('WebUIABILink', 'join'),
-        link_send: abiDoor('WebUIABILink', 'send'),
-        log_append: abiDoor('WebUIABILink', 'logAppend'),
-        log_replay: abiDoor('WebUIABILink', 'logReplay'),
-        blob_put: abiDoor('WebUIABILink', 'blobPut'),
-        blob_get: abiDoor('WebUIABILink', 'blobGet')
+        link_join: function (roomPointer, roomLength, peer) {
+          return islandLinkCall('join', [islandLinkString(mod, roomPointer, roomLength), peer, islandLinkSink(mod)]);
+        },
+        link_send: function (lane, kind, flags, pointer, length) {
+          return islandLinkCall('send', [lane, kind, flags, islandLinkBytes(mod, pointer, length)]);
+        },
+        log_append: function (request, origin, pointer, length) {
+          return islandLinkCall('logAppend', [request, origin, islandLinkBytes(mod, pointer, length)]);
+        },
+        log_replay: function (request) {
+          return islandLinkCall('logReplay', [request]);
+        },
+        blob_put: function (request, idPointer, idLength, pointer, length) {
+          return islandLinkCall('blobPut', [request, islandLinkString(mod, idPointer, idLength), islandLinkBytes(mod, pointer, length)]);
+        },
+        blob_get: function (request, idPointer, idLength) {
+          return islandLinkCall('blobGet', [request, islandLinkString(mod, idPointer, idLength)]);
+        }
       },
       webui_worker: {
         worker_call: function (request, pointer, length) { return islandWorkerPost(mod, request, pointer, length); },

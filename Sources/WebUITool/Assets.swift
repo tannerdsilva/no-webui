@@ -16,6 +16,7 @@ enum WebUIAssetTool {
         var extInput: String?
         var gfxInput: String?
         var surfaceInput: String?
+        var linkInput: String?
         var syncInput: String?
         var syncOPFSInput: String?
         var editorInput: String?
@@ -48,6 +49,8 @@ enum WebUIAssetTool {
                 gfxInput = iterator.next()
             case "--surface-input":
                 surfaceInput = iterator.next()
+            case "--link-input":
+                linkInput = iterator.next()
             case "--sync-input":
                 syncInput = iterator.next()
             case "--sync-opfs-input":
@@ -223,6 +226,11 @@ enum WebUIAssetTool {
             syncContent = try String(contentsOfFile: syncInput, encoding: .utf8)
         }
 
+        var linkContent = ""
+        if let linkInput {
+            linkContent = try String(contentsOfFile: linkInput, encoding: .utf8)
+        }
+
         var syncOPFSContent = ""
         if let syncOPFSInput {
             syncOPFSContent = try String(contentsOfFile: syncOPFSInput, encoding: .utf8)
@@ -342,6 +350,8 @@ enum WebUIAssetTool {
             let surfaceBr = surfaceInput.flatMap { _ in WebUIBuild.brotli(surfaceContent) }
             let syncGz = syncInput.flatMap { _ in WebUIBuild.gzip(syncContent) }
             let syncBr = syncInput.flatMap { _ in WebUIBuild.brotli(syncContent) }
+            let linkGz = linkInput.flatMap { _ in WebUIBuild.gzip(linkContent) }
+            let linkBr = linkInput.flatMap { _ in WebUIBuild.brotli(linkContent) }
             let syncOPFSGz = syncOPFSInput.flatMap { _ in WebUIBuild.gzip(syncOPFSContent) }
             let syncOPFSBr = syncOPFSInput.flatMap { _ in WebUIBuild.brotli(syncOPFSContent) }
             let editorGz = editorInput.flatMap { _ in WebUIBuild.gzip(editorContent) }
@@ -366,6 +376,7 @@ enum WebUIAssetTool {
             payloads.append((extInput ?? "webui-engine-ext.js", extContent, .javaScript))
             payloads.append((gfxInput ?? "webui-abi-gfx.js", gfxContent, .javaScript))
             payloads.append((surfaceInput ?? "webui-abi-surface.js", surfaceContent, .javaScript))
+            payloads.append((linkInput ?? "webui-abi-link.js", linkContent, .javaScript))
             payloads.append((syncInput ?? "webui-abi-sync.js", syncContent, .javaScript))
             payloads.append((syncOPFSInput ?? "webui-abi-sync-opfs.js", syncOPFSContent, .javaScript))
             payloads.append((editorInput ?? "webui-abi-editor.js", editorContent, .javaScript))
@@ -392,7 +403,7 @@ enum WebUIAssetTool {
 
             let generated = try generateAssetsSource(
                 css: cssContent, js: jsContent, engine: engineContent, shell: shellContent,
-                ext: extContent, gfx: gfxContent, surface: surfaceContent, sync: syncContent, syncOPFS: syncOPFSContent,
+                ext: extContent, gfx: gfxContent, surface: surfaceContent, link: linkContent, sync: syncContent, syncOPFS: syncOPFSContent,
                 editor: editorContent, worker: workerContent, devHUD: devHUDContent,
                 cssMinified: cssMinified,
                 cssGzip: cssGz?.base64EncodedString() ?? "",
@@ -402,6 +413,7 @@ enum WebUIAssetTool {
                 extGzip: extGz?.base64EncodedString() ?? "",
                 gfxGzip: gfxGz?.base64EncodedString() ?? "",
                 surfaceGzip: surfaceGz?.base64EncodedString() ?? "",
+                linkGzip: linkGz?.base64EncodedString() ?? "",
                 syncGzip: syncGz?.base64EncodedString() ?? "",
                 syncOPFSGzip: syncOPFSGz?.base64EncodedString() ?? "",
                 editorGzip: editorGz?.base64EncodedString() ?? "",
@@ -415,6 +427,7 @@ enum WebUIAssetTool {
                     "engineExt": extBr?.base64EncodedString() ?? "",
                     "gfx": gfxBr?.base64EncodedString() ?? "",
                     "surface": surfaceBr?.base64EncodedString() ?? "",
+                    "link": linkBr?.base64EncodedString() ?? "",
                     "sync": syncBr?.base64EncodedString() ?? "",
                     "syncOPFS": syncOPFSBr?.base64EncodedString() ?? "",
                     "editor": editorBr?.base64EncodedString() ?? "",
@@ -433,12 +446,13 @@ enum WebUIAssetTool {
             let extBytes = extContent.utf8.count
             let gfxBytes = gfxContent.utf8.count
             let surfaceBytes = surfaceContent.utf8.count
+            let linkBytes = linkContent.utf8.count
             let syncBytes = syncContent.utf8.count
             let syncOPFSBytes = syncOPFSContent.utf8.count
             let editorBytes = editorContent.utf8.count
             let workerBytes = workerContent.utf8.count
             let devHUDBytes = devHUDContent.utf8.count
-            print("generated \(outputPath) (\(cssBytes) bytes CSS, \(jsBytes) bytes JS, \(engineBytes) bytes engine, \(shellBytes) bytes shell, \(extBytes) bytes engine-ext, \(gfxBytes) bytes gfx, \(surfaceBytes) bytes surface, \(syncBytes) bytes sync, \(syncOPFSBytes) bytes sync-opfs, \(editorBytes) bytes editor, \(workerBytes) bytes worker, \(devHUDBytes) bytes dev-hud)")
+            print("generated \(outputPath) (\(cssBytes) bytes CSS, \(jsBytes) bytes JS, \(engineBytes) bytes engine, \(shellBytes) bytes shell, \(extBytes) bytes engine-ext, \(gfxBytes) bytes gfx, \(surfaceBytes) bytes surface, \(linkBytes) bytes link, \(syncBytes) bytes sync, \(syncOPFSBytes) bytes sync-opfs, \(editorBytes) bytes editor, \(workerBytes) bytes worker, \(devHUDBytes) bytes dev-hud)")
 
             // the SERVED numbers, for the budget gate. `plugin budget` otherwise has to
             // measure the working files, and the sheet differs from what ships by ~15%
@@ -456,6 +470,7 @@ enum WebUIAssetTool {
                     "shell": surface(shellBytes, shellGz?.count, shellBr?.count),
                     "gfx": surface(gfxBytes, gfxGz?.count, gfxBr?.count),
                     "surface": surface(surfaceBytes, surfaceGz?.count, surfaceBr?.count),
+                    "link": surface(linkBytes, linkGz?.count, linkBr?.count),
                     "sync": surface(syncBytes, syncGz?.count, syncBr?.count),
                     "syncOPFS": surface(syncOPFSBytes, syncOPFSGz?.count, syncOPFSBr?.count),
                     "editor": surface(editorBytes, editorGz?.count, editorBr?.count),
@@ -530,10 +545,10 @@ enum WebUIAssetTool {
     /// same file it always did, plus nothing.
     static func generateAssetsSource(
         css: String, js: String, engine: String, shell: String, ext: String, gfx: String, surface: String,
-        sync: String, syncOPFS: String, editor: String, worker: String, devHUD: String,
+        link: String, sync: String, syncOPFS: String, editor: String, worker: String, devHUD: String,
         cssMinified: String,
         cssGzip: String, jsGzip: String, engineGzip: String, shellGzip: String, extGzip: String,
-        gfxGzip: String, surfaceGzip: String, syncGzip: String, syncOPFSGzip: String, editorGzip: String, workerGzip: String, devHUDGzip: String,
+        gfxGzip: String, surfaceGzip: String, linkGzip: String, syncGzip: String, syncOPFSGzip: String, editorGzip: String, workerGzip: String, devHUDGzip: String,
         brotli: [String: String] = [:],
         shards: [CSSShard] = []
     ) throws -> String {
@@ -599,6 +614,10 @@ enum WebUIAssetTool {
         emit("    /// executor plus the generic input bridge the `webui_gfx` and")
         emit("    /// `webui_input` doors call through `window.WebUIABISurface`.")
         emitString("public static let surface: String", surface)
+        emit("    /// the leader-elected opaque transport (N2b-1): leader election via")
+        emit("    /// `navigator.locks`, WUI2 `/ws` framing and a `BroadcastChannel` relay")
+        emit("    /// the `webui_link` doors call through `window.WebUIABILink`.")
+        emitString("public static let link: String", link)
         emit("    /// the collaboration shim (D12): lazy-loaded by the engine only for a")
         emit("    /// page whose runtime names `.sync` or `.storage`.")
         emitString("public static let sync: String", sync)
@@ -627,6 +646,7 @@ enum WebUIAssetTool {
         compressedProperty("engineExt", extGzip, base64("engineExt"))
         compressedProperty("gfx", gfxGzip, base64("gfx"))
         compressedProperty("surface", surfaceGzip, base64("surface"))
+        compressedProperty("link", linkGzip, base64("link"))
         compressedProperty("sync", syncGzip, base64("sync"))
         compressedProperty("syncOPFS", syncOPFSGzip, base64("syncOPFS"))
         compressedProperty("editor", editorGzip, base64("editor"))

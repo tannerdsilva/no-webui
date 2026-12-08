@@ -135,6 +135,16 @@ struct WebUIBuildPlugin: BuildToolPlugin {
 		}
 		args += ["--surface-input", surfaceFile.path]
 		inputs.append(surfaceFile)
+		// the domain-agnostic link transport (N2b-1): leader election, WUI2 `/ws`
+		// framing and a `BroadcastChannel` relay. it is required now: the engine's
+		// `webui_link` doors answer 0 forever when `window.WebUIABILink` was never
+		// shipped, so a missing file fails the build rather than degrading silently.
+		let linkFile = assetsDir.appendingPathComponent("webui-abi-link.js")
+		guard FileManager.default.fileExists(atPath: linkFile.path) else {
+			throw BuildError("designer/assets/webui-abi-link.js not found at \(assetsDir.path) — the leader-elected link transport is required")
+		}
+		args += ["--link-input", linkFile.path]
+		inputs.append(linkFile)
 		let workerFile = assetsDir.appendingPathComponent("webui-worker.js")
 		guard FileManager.default.fileExists(atPath: workerFile.path) else {
 			throw BuildError("designer/assets/webui-worker.js not found at \(assetsDir.path) — the compute-worker asset is required")

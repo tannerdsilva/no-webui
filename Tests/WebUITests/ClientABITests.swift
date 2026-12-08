@@ -309,7 +309,7 @@ struct ClientABITests {
 
 	@Test("the JS asset count stays inside its declared allowlist")
 	func jsAssetCountStaysInsideItsAllowlist() throws {
-		// the ten files the hard boundary tolerates at N2a-2, each annotated
+		// the eleven files the hard boundary tolerates at N2b-1, each annotated
 		// with the slice that retires it. N3c narrows this same test to the hard
 		// seven (surface + link replace sync/sync-opfs/gfx/editor) — do not
 		// pre-empt that here.
@@ -322,6 +322,7 @@ struct ClientABITests {
 			"webui-abi-sync.js": "retires in N3a",
 			"webui-abi-sync-opfs.js": "retires in N3a",
 			"webui-abi-surface.js": "arrives in N2a-2; replaces gfx + editor in N3c",
+			"webui-abi-link.js": "retires nothing; replaces webui-abi-sync.js in N3a",
 			"webui-abi-gfx.js": "retires in N3c",
 			"webui-abi-editor.js": "retires in N3c",
 		]
@@ -334,15 +335,15 @@ struct ClientABITests {
 		let missing = allowlist.keys.filter { !files.contains($0) }.sorted()
 		#expect(
 			undeclared.isEmpty,
-			"designer/assets has JS files outside the 10-file allowlist: \(undeclared) — a new shim needs the slice that retires an old one"
+			"designer/assets has JS files outside the 11-file allowlist: \(undeclared) — a new shim needs the slice that retires an old one"
 		)
 		#expect(
 			missing.isEmpty,
 			"the allowlist names JS files that no longer exist: \(missing) — narrow the allowlist, never leave it stale"
 		)
 		#expect(
-			files.count == 10,
-			"designer/assets holds \(files.count) JS files; the N2a-2 allowlist is exactly 10 (N3c narrows it to the hard 7)"
+			files.count == 11,
+			"designer/assets holds \(files.count) JS files; the N2b-1 allowlist is exactly 11 (N3c narrows it to the hard 7)"
 		)
 	}
 

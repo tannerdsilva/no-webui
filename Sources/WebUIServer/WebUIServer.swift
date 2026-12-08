@@ -19,6 +19,7 @@ private enum CachedAssets {
 	static let engineExt = ByteBuffer(string: WebUIAssets.engineExt)
 	static let gfx = ByteBuffer(string: WebUIAssets.gfx)
 	static let surface = ByteBuffer(string: WebUIAssets.surface)
+	static let link = ByteBuffer(string: WebUIAssets.link)
 	static let shell = ByteBuffer(string: WebUIAssets.shell)
 	static let sync = ByteBuffer(string: WebUIAssets.sync)
 	static let editor = ByteBuffer(string: WebUIAssets.editor)
@@ -33,6 +34,7 @@ private enum CachedAssets {
 	static let engineExtGzip = WebUIAssets.engineExtGzip.map { ByteBuffer(bytes: $0) }
 	static let gfxGzip = WebUIAssets.gfxGzip.map { ByteBuffer(bytes: $0) }
 	static let surfaceGzip = WebUIAssets.surfaceGzip.map { ByteBuffer(bytes: $0) }
+	static let linkGzip = WebUIAssets.linkGzip.map { ByteBuffer(bytes: $0) }
 	static let shellGzip = WebUIAssets.shellGzip.map { ByteBuffer(bytes: $0) }
 	static let syncGzip = WebUIAssets.syncGzip.map { ByteBuffer(bytes: $0) }
 	static let editorGzip = WebUIAssets.editorGzip.map { ByteBuffer(bytes: $0) }
@@ -47,6 +49,7 @@ private enum CachedAssets {
 	static let engineExtBrotli = WebUIAssets.engineExtBrotli.map { ByteBuffer(bytes: $0) }
 	static let gfxBrotli = WebUIAssets.gfxBrotli.map { ByteBuffer(bytes: $0) }
 	static let surfaceBrotli = WebUIAssets.surfaceBrotli.map { ByteBuffer(bytes: $0) }
+	static let linkBrotli = WebUIAssets.linkBrotli.map { ByteBuffer(bytes: $0) }
 	static let shellBrotli = WebUIAssets.shellBrotli.map { ByteBuffer(bytes: $0) }
 	static let syncBrotli = WebUIAssets.syncBrotli.map { ByteBuffer(bytes: $0) }
 	static let editorBrotli = WebUIAssets.editorBrotli.map { ByteBuffer(bytes: $0) }
@@ -72,6 +75,9 @@ private enum CachedAssets {
 	static let surfaceGzipTag = surfaceGzip.map(entityTag)
 	static let gfxBrotliTag = gfxBrotli.map(entityTag)
 	static let surfaceBrotliTag = surfaceBrotli.map(entityTag)
+	static let linkTag = entityTag(link)
+	static let linkGzipTag = linkGzip.map(entityTag)
+	static let linkBrotliTag = linkBrotli.map(entityTag)
 	static let syncTag = entityTag(sync)
 	static let syncGzipTag = syncGzip.map(entityTag)
 	static let syncBrotliTag = syncBrotli.map(entityTag)
@@ -2339,6 +2345,7 @@ final class Runner: Sendable {
 			("/ui/webui-engine-ext.js", SHA256Digest.hex(Array(WebUIAssets.engineExt.utf8))),
 			("/ui/webui-abi-gfx.js", SHA256Digest.hex(Array(WebUIAssets.gfx.utf8))),
 			("/ui/webui-abi-surface.js", SHA256Digest.hex(Array(WebUIAssets.surface.utf8))),
+			("/ui/webui-abi-link.js", SHA256Digest.hex(Array(WebUIAssets.link.utf8))),
 			("/ui/webui-abi-sync.js", SHA256Digest.hex(Array(WebUIAssets.sync.utf8))),
 			("/ui/webui-abi-sync-opfs.js", SHA256Digest.hex(Array(WebUIAssets.syncOPFS.utf8))),
 			("/ui/webui-abi-editor.js", SHA256Digest.hex(Array(WebUIAssets.editor.utf8))),
@@ -2659,6 +2666,24 @@ final class Runner: Sendable {
 						etag: CachedAssets.surfaceTag,
 						etagGzip: CachedAssets.surfaceGzipTag,
 						etagBrotli: CachedAssets.surfaceBrotliTag,
+						conditions: conditions,
+					)
+				} else if path == "/ui/webui-abi-link.js" {
+					// the leader-elected opaque transport (N2b-1): the leader
+					// holds the room's web lock and owns the one `/ws` socket;
+					// followers relay through `BroadcastChannel`. lazy-loaded by
+					// a page whose runtime names `.sync`/`.storage`.
+					try await respond(
+						channel: channel.channel,
+						bytes: CachedAssets.link,
+						gzip: CachedAssets.linkGzip,
+						brotli: CachedAssets.linkBrotli,
+						acceptEncoding: acceptEncoding,
+						contentType: "text/javascript; charset=utf-8",
+						cacheControl: "public, max-age=\(config.assetCacheSeconds)",
+						etag: CachedAssets.linkTag,
+						etagGzip: CachedAssets.linkGzipTag,
+						etagBrotli: CachedAssets.linkBrotliTag,
 						conditions: conditions,
 					)
 				} else if path == "/ui/webui-abi-sync.js" {
