@@ -590,7 +590,17 @@ struct WebUIBudgetPlugin: CommandPlugin {
         Ceiling(surface: "gfx", label: "webui-abi-gfx.js", raw: 69_600, gz: 15_200, br: 13_100),
         // the one lazy compute worker (d14): a static same-origin script so the
         // worker-src CSP stays 'self'. measured 3,325 raw / 1,113 gz.
-        Ceiling(surface: "worker", label: "webui-worker.js", raw: 3_400, gz: 1_200, br: 1_000),
+        // re-pinned 2026-12-08 (N2a-1): it is now the ONE unified isolate — the
+        // legacy `webui_sheet_call` json door, the generic `webui_worker_exec`
+        // binary door (`u32 length` + raw bytes, transferred) and the opfs blob
+        // store folded in from `webui-abi-sync-opfs.js` (128 MiB lru,
+        // `navigator.locks`, sync access handles), all dispatching on `kind` then
+        // `t`. measured 7,157 raw / 2,276 gz / 2,025 br. raw and br are the
+        // smallest hundred strictly above the measurement (the plan's §0.3
+        // post-N2a numbers); gz is pinned at §0.3's 2,600 allowance. the fold
+        // retires a second worker isolate — `webui-abi-sync-opfs.js` and its
+        // 4,363 B stay on disk only until N3a drops their last consumer.
+        Ceiling(surface: "worker", label: "webui-worker.js", raw: 7_200, gz: 2_600, br: 2_100),
         // d16's editor shim: measured 31,219 raw / 7,329 gz on this tree — the
         // textarea proxy, the composition lifecycle, the key map, the caret
         // overlay, the presence lane and the batched durable lane. lazy-loaded,
