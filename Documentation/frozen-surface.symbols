@@ -10,7 +10,7 @@
 # forced it. `Tests/WebUITests/FrozenSurfaceTests.swift` fails when this
 # file and a fresh extraction diverge, naming every added and removed symbol.
 #
-# re-measured 2026-12-09: 8483 symbols across 12 modules.
+# re-measured 2026-12-09: 8510 symbols across 12 modules.
 
 ## WebUIWire
 
@@ -5124,8 +5124,8 @@ AsyncImage.Aspect.standard
 AsyncImage.Aspect.widescreen
 AsyncImage.alt
 AsyncImage.aspect
+AsyncImage.body
 AsyncImage.init(_:alt:aspect:)
-AsyncImage.render(into:)
 AsyncImage.url
 AttributeTokens
 AttributeTokens.add(_:_:)
@@ -5161,10 +5161,10 @@ ClassTokens.init(_:)
 ClassTokens.isEmpty
 ClassTokens.joined
 ColorPicker
+ColorPicker.body
 ColorPicker.id
 ColorPicker.init(_:value:id:onChange:)
 ColorPicker.onChange
-ColorPicker.render(into:)
 ColorPicker.title
 ColorPicker.value
 ContentCase
@@ -5177,9 +5177,9 @@ ContentCase.style
 ContentCase.text(_:unlabeled:)
 ContentCase.unlabeled
 ControlGroup
+ControlGroup.body
 ControlGroup.children
 ControlGroup.init(content:)
-ControlGroup.render(into:)
 ControlSize
 ControlSize.init(rawValue:)
 ControlSize.lg
@@ -5197,12 +5197,12 @@ DatePicker.Day.rangeEnd
 DatePicker.Day.rangeStart
 DatePicker.Day.selected
 DatePicker.Day.today
+DatePicker.body
 DatePicker.days
 DatePicker.id
 DatePicker.init(month:weekdays:days:id:onChange:)
 DatePicker.month
 DatePicker.onChange
-DatePicker.render(into:)
 DatePicker.weekdays
 DefaultDesignTheme
 DefaultDesignTheme.motion
@@ -5449,11 +5449,11 @@ DiffLineKind.init(rawValue:)
 DiffLineKind.removed
 Directionality
 DisclosureGroup
+DisclosureGroup.body
 DisclosureGroup.children
 DisclosureGroup.id
 DisclosureGroup.init(_:isExpanded:id:content:)
 DisclosureGroup.isExpanded
-DisclosureGroup.render(into:)
 DisclosureGroup.summary
 DrawerEdge
 DrawerEdge.bottom
@@ -5485,9 +5485,9 @@ GanttBarState.done
 GanttBarState.init(rawValue:)
 GanttBarState.warn
 Gauge
+Gauge.body
 Gauge.display
 Gauge.init(_:value:tone:display:)
-Gauge.render(into:)
 Gauge.title
 Gauge.tone
 Gauge.value
@@ -5515,6 +5515,7 @@ LabeledContent.Note.error
 LabeledContent.Note.init(rawValue:)
 LabeledContent.Note.neutral
 LabeledContent.Note.success
+LabeledContent.body
 LabeledContent.children
 LabeledContent.controlID
 LabeledContent.count
@@ -5524,25 +5525,24 @@ LabeledContent.init(label:controlID:required:note:noteKind:count:helper:helperIs
 LabeledContent.label
 LabeledContent.note
 LabeledContent.noteKind
-LabeledContent.render(into:)
 LabeledContent.required
 LazyHGrid
+LazyHGrid.body
 LazyHGrid.children
 LazyHGrid.init(content:)
-LazyHGrid.render(into:)
 LazyHStack
+LazyHStack.body
 LazyHStack.children
 LazyHStack.init(content:)
-LazyHStack.render(into:)
 LazyVGrid
+LazyVGrid.body
 LazyVGrid.children
 LazyVGrid.columns
 LazyVGrid.init(columns:content:)
-LazyVGrid.render(into:)
 LazyVStack
+LazyVStack.body
 LazyVStack.children
 LazyVStack.init(content:)
-LazyVStack.render(into:)
 List
 List.Item
 List.Item.icon
@@ -5551,11 +5551,11 @@ List.Item.init(id:title:subtitle:meta:icon:)
 List.Item.meta
 List.Item.subtitle
 List.Item.title
+List.body
 List.id
 List.init(items:selectedID:id:onSelect:)
 List.items
 List.onSelect
-List.render(into:)
 List.selectedID
 LoadState
 LoadState.failed
@@ -5574,10 +5574,10 @@ MissingToken.kind
 MissingToken.name
 NavigationLink
 NavigationLink.active
+NavigationLink.body
 NavigationLink.destination
 NavigationLink.id
 NavigationLink.init(_:destination:active:id:)
-NavigationLink.render(into:)
 NavigationLink.title
 NavigationStack
 NavigationStack.Link
@@ -5591,6 +5591,7 @@ NavigationStack.Search.init(placeholder:shortcut:id:)
 NavigationStack.Search.placeholder
 NavigationStack.Search.shortcut
 NavigationStack.actions
+NavigationStack.body
 NavigationStack.brand
 NavigationStack.hasActions
 NavigationStack.id
@@ -5601,7 +5602,6 @@ NavigationStack.links
 NavigationStack.mobileMenu
 NavigationStack.mobileMenuLabel
 NavigationStack.onNavigate
-NavigationStack.render(into:)
 NavigationStack.search
 NavigationStack.sticky
 PanelEdge
@@ -5630,13 +5630,13 @@ ProgressView.Shape
 ProgressView.Shape.circular
 ProgressView.Shape.linear
 ProgressView.ariaLabel
+ProgressView.body
 ProgressView.controlSize(_:)
 ProgressView.indeterminate
 ProgressView.init(value:label:sublabel:tone:size:indeterminate:ariaLabel:)
 ProgressView.init(value:tone:showLabel:size:)
 ProgressView.label
 ProgressView.progressViewStyle(_:)
-ProgressView.render(into:)
 ProgressView.shape
 ProgressView.showLabel
 ProgressView.size
@@ -5666,12 +5666,12 @@ StepStatus.error
 StepStatus.init(rawValue:)
 StepStatus.pending
 Stepper
+Stepper.body
 Stepper.controlSize(_:)
 Stepper.id
 Stepper.init(_:size:id:onChange:)
 Stepper.init(_:value:in:size:id:onChange:)
 Stepper.onChange
-Stepper.render(into:)
 Stepper.size
 Stepper.title
 Stepper.value
@@ -5697,11 +5697,11 @@ TabView.Tab.id
 TabView.Tab.init(id:label:)
 TabView.Tab.label
 TabView.activeTab
+TabView.body
 TabView.id
 TabView.init(tabs:activeTab:id:onSelect:)
 TabView.onSelect
 TabView.onSelect(_:)
-TabView.render(into:)
 TabView.tabs
 TableExpandHandler
 TableSelectAllHandler
@@ -5714,11 +5714,11 @@ TerminalLineKind.ok
 TerminalLineKind.plain
 TerminalLineKind.warn
 TextEditor
+TextEditor.body
 TextEditor.id
 TextEditor.init(_:placeholder:rows:id:onChange:)
 TextEditor.onChange
 TextEditor.placeholder
-TextEditor.render(into:)
 TextEditor.rows
 TextEditor.text
 Theme(base:)
@@ -5798,10 +5798,10 @@ ToolbarItem
 ToolbarItem.Placement
 ToolbarItem.Placement.leading
 ToolbarItem.Placement.trailing
+ToolbarItem.body
 ToolbarItem.children
 ToolbarItem.init(placement:content:)
 ToolbarItem.placement
-ToolbarItem.render(into:)
 Trend
 Trend.down
 Trend.flat
@@ -5815,9 +5815,9 @@ ValidationState.success
 ValidationState.warning
 VideoPlayer
 VideoPlayer.aspect
+VideoPlayer.body
 VideoPlayer.controls
 VideoPlayer.init(_:controls:aspect:)
-VideoPlayer.render(into:)
 VideoPlayer.src
 WebUIAccordion
 WebUIAccordion.Appearance
@@ -7391,11 +7391,11 @@ PasskeyAssertion.signCount
 PasskeyAssertion.userHandle
 PasskeyAssertion.userVerified
 PasskeyAutofill
+PasskeyAutofill.body
 PasskeyAutofill.init(ceremony:endpoint:placeholder:csrfToken:)
-PasskeyAutofill.render(into:)
 PasskeyButton
+PasskeyButton.body
 PasskeyButton.init(_:ceremony:endpoint:csrfToken:)
-PasskeyButton.render(into:)
 PasskeyCeremony
 PasskeyCeremony.authentication
 PasskeyCeremony.init(rawValue:)
@@ -7573,6 +7573,7 @@ UserVerificationRequirement.required
 ## WebUIChart
 
 Chart
+Chart.body
 Chart.chartSpec
 Chart.init(_:)
 Chart.init(_:id:ariaLabel:)
@@ -7582,7 +7583,6 @@ Chart.init(layers:id:ariaLabel:)
 Chart.island(interactive:)
 Chart.onSelectMark(_:)
 Chart.onSelectMarkHit(_:)
-Chart.render(into:)
 ChartMarkSelectHandler
 ChartSelectHandler
 
@@ -8520,13 +8520,40 @@ Block.sidebarRail
 Block.signup
 Block.summary
 Block.title
-BlockPath
-BlockPath.block
-BlockPath.href
-BlockPath.init(_:)
-BlockPath.pattern
+BlockRoute
+BlockRoute.block
+BlockRoute.href
+BlockRoute.init(_:)
+BlockRoute.pattern
+BlocksIndexView
+BlocksIndexView.body
+BlocksIndexView.init()
+DashboardBlock
+DashboardBlock.body
+DashboardBlock.init()
+LoginBlock
+LoginBlock.body
+LoginBlock.init()
+PatternsBlock
+PatternsBlock.body
+PatternsBlock.init()
+SidebarBlock
+SidebarBlock.Mode
+SidebarBlock.Mode.collapsible
+SidebarBlock.Mode.default
+SidebarBlock.Mode.inset
+SidebarBlock.Mode.rail
+SidebarBlock.body
+SidebarBlock.init(mode:)
+SidebarBlock.mode
+SignupBlock
+SignupBlock.body
+SignupBlock.init()
 WebUIBlocks
 WebUIBlocks.all
 WebUIBlocks.body(for:)
+WebUIBlocks.document(for:dir:runtime:)
+WebUIBlocks.indexDocument(dir:runtime:)
 WebUIBlocks.indexPage(dir:)
 WebUIBlocks.page(for:dir:)
+WebUIBlocks.view(for:)
