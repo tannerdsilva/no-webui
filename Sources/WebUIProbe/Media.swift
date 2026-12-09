@@ -53,60 +53,75 @@ enum MediaProbe {
 
 	static let payloadPath = "/media/payload.bin"
 
-	static func run(port: Int) async throws {
-		let uploads = ChunkedUploadStore(
-			config: ChunkedUploadConfig(
-				chunkBytes: 64 * 1024,
-				maxUploadBytes: 128 * 1024 * 1024,
-				maxSessions: 4,
-				idleSeconds: 600,
-				directory: FileManager.default.temporaryDirectory
-					.appendingPathComponent("webui-media-probe-\(UUID().uuidString)", isDirectory: true)
-			)
-		)
+	/// a closure as a responder: the probe's three page routes need nothing more.
+	private struct ProbeResponder: Responder {
+		let answer: @Sendable (HTTPRequest) async throws -> HTTPResponse
+		func respond(to request: HTTPRequest) async throws -> HTTPResponse { try await answer(request) }
+	}
 
-		let router = Router {
-			Route.get("/") { _ in mediaPage(framedOrigin: nil) }
-			Route.get("/csp") { request in
-				mediaPage(framedOrigin: request.query["origin"])
-			}
-			Route.get("/media/stats") { _ in
+	private struct MediaRootPath: StaticRoutePath { static let pattern: PathPattern = "/" }
+	private struct MediaCSPPath: StaticRoutePath { static let pattern: PathPattern = "/csp" }
+	private struct MediaStatsPath: StaticRoutePath { static let pattern: PathPattern = "/media/stats" }
+
+	/// the probe's app: three page routes, the framework's chunked-upload family
+	/// adopted as one route table, and the reaper that sweeps it.
+	struct MediaProbeApp: WebApp {
+		let port: Int
+		let uploads: ChunkedUploadStore
+
+		init() { self.init(port: MediaProbe.defaultPort) }
+
+		init(port: Int) {
+			self.port = port
+			self.uploads = ChunkedUploadStore(
+				config: ChunkedUploadConfig(
+					chunkBytes: 64 * 1024,
+					maxUploadBytes: 128 * 1024 * 1024,
+					maxSessions: 4,
+					idleSeconds: 600,
+					directory: FileManager.default.temporaryDirectory
+						.appendingPathComponent("webui-media-probe-\(UUID().uuidString)", isDirectory: true)
+				)
+			)
+		}
+
+		var configuration: WebUIServerConfig {
+			WebUIServerConfig(port: port, assets: [
+				WebUIServerAsset.bytes(
+					MediaProbe.payloadPath,
+					MediaProbe.payload,
+					contentType: "application/octet-stream",
+					cacheSeconds: 3600,
+					immutable: false
+				),
+			])
+		}
+
+		var extraServices: [any Service] {
+			[ChunkedUploadReaper(store: uploads, interval: .seconds(30))]
+		}
+
+		@WebSceneBuilder var body: [WebSceneItem] {
+			WebSceneItem.responder(.get, MediaRootPath.self, ProbeResponder { _ in
+				MediaProbe.mediaPage(framedOrigin: nil)
+			})
+			WebSceneItem.responder(.get, MediaCSPPath.self, ProbeResponder { request in
+				MediaProbe.mediaPage(framedOrigin: request.query["origin"])
+			})
+			WebSceneItem.responder(.get, MediaStatsPath.self, ProbeResponder { _ in
 				let stats = await uploads.stats()
 				let json = "{\"sessions\":\(stats.sessions),\"bytes\":\(stats.bytesOnDisk),\"swept\":\(stats.swept),\"resumed\":\(stats.resumed)}"
 				return HTTPResponse(
 					headers: ["Content-Type": "application/json", "Cache-Control": "no-store"],
 					body: .text(json)
 				)
-			}
-			ChunkedUploadRoutes.routes(uploads)
+			})
+			WebSceneItem.routes(ChunkedUploadRoutes.routes(uploads))
 		}
+	}
 
-		let assets: [WebUIServerAsset] = [
-			WebUIServerAsset.bytes(
-				payloadPath,
-				payload,
-				contentType: "application/octet-stream",
-				cacheSeconds: 3600,
-				immutable: false
-			),
-		]
-
-		let server = WebUIServer(
-			router: router,
-			config: WebUIServerConfig(port: port, assets: assets)
-		)
-		let group = ServiceGroup(
-			services: [
-				WebUIServerService(server: server),
-				ChunkedUploadReaper(store: uploads, interval: .seconds(30)),
-			],
-			gracefulShutdownSignals: [.sigterm, .sigint]
-		)
-		do {
-			try await group.run()
-		} catch is CancellationError {
-			// the signal asked for exactly this.
-		}
+	static func run(port: Int) async throws {
+		try await MediaProbeApp(port: port).run()
 	}
 
 	/// the probe page.

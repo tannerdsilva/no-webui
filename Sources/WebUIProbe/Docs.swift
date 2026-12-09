@@ -190,15 +190,20 @@ actor DocsRoomState {
 /// `WebUIProbe --docs [port]` — the phase-5 proof server.
 ///
 /// the room is the probe's own: the app-owned `DocsRoomState` commit step and
-/// the `/docs/stats` diagnostics are what the gate reads, and neither is
-/// expressible through `WebSceneItem` (a scene's page render is synchronous and
-/// headerless; the stats route awaits the ingress, the room's actor and the
-/// presence beacon). the launch therefore stays on the router/ServiceGroup door.
+/// the `/docs/stats` diagnostics are what the gate reads. both routes are
+/// ``WebSceneItem/responder`` rows — a responder owns its status, headers and
+/// body, and it can await the ingress, the room's actor and the presence
+/// beacon, which a scene's page door (synchronous, headerless) cannot.
 enum DocsProbe {
 	/// :9129 is deliberate: phase 2 owns :9127 and phases 3/4 own :9128.
 	static let defaultPort = 9129
 
 	static func run(port: Int) async throws {
+		try await app(port: port).run()
+	}
+
+	/// the probe's composition, built once and handed to its app.
+	static func app(port: Int) async -> DocsProbeApp {
 		let nonce = ProcessInfo.processInfo.environment["WEBUI_DOCS_NONCE"] ?? ""
 		let artifact = DocsArtifacts.editor
 		var assets: [WebUIServerAsset] = []
@@ -232,46 +237,16 @@ enum DocsProbe {
 			await state.apply(batch: frame.payload)
 			return []
 		}
-		let router = Router {
-			Route.page("/") { request in
-				DocsDocument(
-					renderToken: request.renderToken.value,
-					nonce: nonce,
-					artifactAvailable: artifact != nil,
-					peer: UInt32(request.query["peer"] ?? "1") ?? 1,
-					hud: request.query["hud"] == "1"
-				)
-			}
-			Route.get("/docs/stats") { _ in
-				let stats = await ingress.stats()
-				let document = await state.snapshot()
-				let presencePeers = await presence.slotCount(roomID: "docs")
-				return HTTPResponse(
-					headers: ["Content-Type": "application/json", "Cache-Control": "no-store"],
-					body: .text(statsJSON(stats, document, presencePeers: presencePeers))
-				)
-			}
-		}
-		let server = WebUIServer(
-			router: router,
-			config: WebUIServerConfig(port: port, assets: assets, binaryIngress: ingress)
-		)
-		await ingress.attach { frame, connections in
-			await server.send(binary: frame, to: connections)
-		}
-		let group = ServiceGroup(
-			services: [
-				WebUIServerService(server: server),
-				rooms,
-				presence,
-			],
-			gracefulShutdownSignals: [.sigterm, .sigint]
-		)
-		do {
-			try await group.run()
-		} catch is CancellationError {
-			// the signal asked for exactly this: the listener is already down.
-		}
+		return DocsProbeApp(DocsProbeApp.Composition(
+			port: port,
+			nonce: nonce,
+			artifactAvailable: artifact != nil,
+			assets: assets,
+			rooms: rooms,
+			presence: presence,
+			ingress: ingress,
+			state: state
+		))
 	}
 
 	/// the diagnostics document the gate parses.
@@ -294,5 +269,102 @@ enum DocsProbe {
 		json += "\"digest\":\"\(document.digest)\""
 		json += "}"
 		return json
+	}
+}
+
+// MARK: - the app
+
+/// one typed path per destination: the pattern is spelled once.
+struct DocsRootPath: StaticRoutePath { static let pattern: PathPattern = "/" }
+struct DocsStatsPath: StaticRoutePath { static let pattern: PathPattern = "/docs/stats" }
+
+/// the page: the editor document, rendered with the token this request minted.
+struct DocsPageResponder: Responder {
+	let nonce: String
+	let artifactAvailable: Bool
+
+	func respond(to request: HTTPRequest) async throws -> HTTPResponse {
+		let document = DocsDocument(
+			renderToken: request.renderToken.value,
+			nonce: nonce,
+			artifactAvailable: artifactAvailable,
+			peer: UInt32(request.query["peer"] ?? "1") ?? 1,
+			hud: request.query["hud"] == "1"
+		)
+		return HTTPResponse(document.markup)
+	}
+}
+
+/// the diagnostics route: the ingress's counters, the room's document digest
+/// and the presence slots, read live.
+struct DocsStatsResponder: Responder {
+	let ingress: RoomIngress
+	let state: DocsRoomState
+	let presence: PresenceBeacon
+
+	func respond(to request: HTTPRequest) async throws -> HTTPResponse {
+		let stats = await ingress.stats()
+		let document = await state.snapshot()
+		let presencePeers = await presence.slotCount(roomID: "docs")
+		return HTTPResponse(
+			headers: ["Content-Type": "application/json", "Cache-Control": "no-store"],
+			body: .text(DocsProbe.statsJSON(stats, document, presencePeers: presencePeers))
+		)
+	}
+}
+
+/// the docs probe as one `WebApp`.
+///
+/// the room is the probe's own (`configuration.binaryIngress`), never the
+/// zero-configuration room a `.durable` scene mounts: the phase-5 gate reads
+/// this room's commits, log and digest. the room's services ride
+/// `extraServices`, so the group's reverse stop takes the listener down before
+/// the room it serves.
+struct DocsProbeApp: WebApp {
+	/// everything the probe built: the room, its transport, and the page's knobs.
+	struct Composition: Sendable {
+		let port: Int
+		let nonce: String
+		let artifactAvailable: Bool
+		let assets: [WebUIServerAsset]
+		let rooms: RoomDirectory
+		let presence: PresenceBeacon
+		let ingress: RoomIngress
+		let state: DocsRoomState
+	}
+
+	/// nil only for the protocol's door: an app with no composition serves no
+	/// routes, and the probe always builds it through `DocsProbe.app(port:)`.
+	let composition: Composition?
+
+	init() { self.composition = nil }
+	init(_ composition: Composition) { self.composition = composition }
+
+	var configuration: WebUIServerConfig {
+		guard let composition else { return WebUIServerConfig() }
+		return WebUIServerConfig(
+			port: composition.port,
+			assets: composition.assets,
+			binaryIngress: RoomEcho(inner: composition.ingress)
+		)
+	}
+
+	var extraServices: [any Service] {
+		guard let composition else { return [] }
+		return [composition.rooms, composition.presence]
+	}
+
+	@WebSceneBuilder var body: [WebSceneItem] {
+		if let composition {
+			WebSceneItem.responder(.get, DocsRootPath.self, DocsPageResponder(
+				nonce: composition.nonce,
+				artifactAvailable: composition.artifactAvailable
+			))
+			WebSceneItem.responder(.get, DocsStatsPath.self, DocsStatsResponder(
+				ingress: composition.ingress,
+				state: composition.state,
+				presence: composition.presence
+			))
+		}
 	}
 }

@@ -7,9 +7,11 @@ import WebUIWire
 
 // MARK: - the smoke host's routes and assets
 //
-// everything the hand-rolled NIO host used to answer by hand is now a row in
-// this table plus a `WebUIServerAsset`; `WebUIServer` owns the render, the
-// framework assets, `/ws`, dispatch, ping/pong, idle reaping and the cap.
+// every route this process serves is a `WebSceneItem`: the two root aliases
+// answer their nonce through a responder, the fixture pages render through
+// their own scene doors, and the upload contract is a responder that owns its
+// 64 KiB budget. `WebUIServer` still owns the render, the framework assets,
+// `/ws`, dispatch, ping/pong, idle reaping and the cap.
 
 /// the gate's identity, when a gate spawned this process: every response
 /// carries it so a gate can never mistake a stale/foreign process for its own
@@ -56,12 +58,29 @@ func blocksPage(_ path: String) -> String {
 		+ "<p><a href=\"/blocks\">all blocks</a></p></body></html>"
 }
 
+/// the blocks preview scenes: the index and one block per name.
+struct BlocksResponder: Responder {
+	/// whether this scene answers the index (the wildcard scene names one).
+	let isIndex: Bool
+
+	func respond(to request: HTTPRequest) async throws -> HTTPResponse {
+		// the wildcard capture, not `request.path`: the pattern has already
+		// decoded the segment, so an encoded name reaches `Block` spelled the
+		// way the index links it.
+		let path = isIndex ? "/blocks" : "/blocks/" + (request.params["name"] ?? "")
+		return HTTPResponse(
+			headers: smokeHeaders(),
+			body: .html(UnsafeMarkup.trusted(blocksPage(path)))
+		)
+	}
+}
+
 // MARK: - the upload contract route
 
 /// the byte budget the contract route pins. small on purpose: the probe's
-/// limit case is one file over it, and the framework's own counted refusal —
-/// 413 plus the server's text — is what answers, so this route never
-/// re-implements a limit of its own (plan §22.3: limits stay server-owned).
+/// limit case is one file over it, and it is the route's own number — never
+/// `WebUIServerConfig.maxBodyBytes`, which stays the server's 1 MiB default
+/// for the native `/upload` POST beside it.
 let uploadContractLimit = 65_536
 
 /// one json answer for `/upload/contract`: the shape `Documentation/UPLOAD.md`
@@ -84,58 +103,74 @@ func uploadContractJSON(_ fields: [String: JSONValue], status: HTTPStatus = .ok)
 /// from the destination and the name — a route that did would hide a broken
 /// engine behind its own arithmetic, which is how this probe passed before the
 /// 2.11.0 wire change.
-func uploadContract(
-	head: UploadHead,
-	body: consuming UploadBody
-) async throws -> HTTPResponse {
-	// the browser owns `Origin` on a same-origin POST; the engine never sets
-	// it. when it is present it must name this host, so a cross-origin page
-	// cannot drive the route.
-	if let origin = head.headers.first(name: "Origin"), !origin.isEmpty {
-		let host = head.headers.first(name: "Host") ?? ""
-		let stripped = origin.hasPrefix("https://") ? String(origin.dropFirst("https://".count))
-			: origin.hasPrefix("http://") ? String(origin.dropFirst("http://".count)) : origin
-		guard stripped == host else {
+///
+/// the route was a streaming `Route.upload`; it is a `WebSceneItem.responder`
+/// now, because a scene is the only route door a `WebApp` has and `.upload`
+/// pins a route's budget to `configuration.maxBodyBytes`. the budget here is
+/// the route's own 64 KiB, counted from the bytes it was handed — the server's
+/// larger default bounds what this route can ever see, and the gate's
+/// over-sized file is refused below it.
+struct UploadContractResponder: Responder {
+	func respond(to request: HTTPRequest) async throws -> HTTPResponse {
+		// the browser owns `Origin` on a same-origin POST; the engine never sets
+		// it. when it is present it must name this host, so a cross-origin page
+		// cannot drive the route.
+		if let origin = request.headers.first(name: "Origin"), !origin.isEmpty {
+			let host = request.headers.first(name: "Host") ?? ""
+			let stripped = origin.hasPrefix("https://") ? String(origin.dropFirst("https://".count))
+				: origin.hasPrefix("http://") ? String(origin.dropFirst("http://".count)) : origin
+			guard stripped == host else {
+				return uploadContractJSON(
+					["ok": .bool(false), "error": .string("cross-origin upload refused")],
+					status: HTTPStatus(403)
+				)
+			}
+		}
+		let name = request.headers.first(name: "X-Upload-Name") ?? ""
+		guard !name.isEmpty else {
 			return uploadContractJSON(
-				["ok": .bool(false), "error": .string("cross-origin upload refused")],
-				status: HTTPStatus(403)
+				["ok": .bool(false), "error": .string("missing X-Upload-Name header")],
+				status: HTTPStatus(400)
 			)
 		}
+		let path = request.headers.first(name: "X-Upload-Path") ?? ""
+		guard !path.isEmpty else {
+			return uploadContractJSON(
+				["ok": .bool(false), "error": .string("missing X-Upload-Path header")],
+				status: HTTPStatus(400)
+			)
+		}
+		guard !path.hasPrefix("folder:") else {
+			return uploadContractJSON(
+				["ok": .bool(false), "error": .string("X-Upload-Path must be a relative file path, not a destination")],
+				status: HTTPStatus(400)
+			)
+		}
+		guard path == name || path.hasSuffix("/" + name) else {
+			return uploadContractJSON(
+				["ok": .bool(false), "error": .string("X-Upload-Path must name the file it carries")],
+				status: HTTPStatus(400)
+			)
+		}
+		guard case .bytes(let received) = request.body else {
+			return uploadContractJSON(
+				["ok": .bool(false), "error": .string("the contract route takes a raw file body")],
+				status: HTTPStatus(400)
+			)
+		}
+		guard received.count <= uploadContractLimit else {
+			return uploadContractJSON(
+				["ok": .bool(false), "error": .string("413 — request body too large: /upload/contract is \(uploadContractLimit) bytes; received \(received.count)")],
+				status: HTTPStatus(413)
+			)
+		}
+		return uploadContractJSON([
+			"ok": .bool(true),
+			"path": .string(path),
+			"name": .string(name),
+			"bytes": .number(Double(received.count)),
+		])
 	}
-	let name = head.headers.first(name: "X-Upload-Name") ?? ""
-	guard !name.isEmpty else {
-		return uploadContractJSON(
-			["ok": .bool(false), "error": .string("missing X-Upload-Name header")],
-			status: HTTPStatus(400)
-		)
-	}
-	let path = head.headers.first(name: "X-Upload-Path") ?? ""
-	guard !path.isEmpty else {
-		return uploadContractJSON(
-			["ok": .bool(false), "error": .string("missing X-Upload-Path header")],
-			status: HTTPStatus(400)
-		)
-	}
-	guard !path.hasPrefix("folder:") else {
-		return uploadContractJSON(
-			["ok": .bool(false), "error": .string("X-Upload-Path must be a relative file path, not a destination")],
-			status: HTTPStatus(400)
-		)
-	}
-	guard path == name || path.hasSuffix("/" + name) else {
-		return uploadContractJSON(
-			["ok": .bool(false), "error": .string("X-Upload-Path must name the file it carries")],
-			status: HTTPStatus(400)
-		)
-	}
-	var received = 0
-	for try await chunk in body { received += chunk.count }
-	return uploadContractJSON([
-		"ok": .bool(true),
-		"path": .string(path),
-		"name": .string(name),
-		"bytes": .number(Double(received)),
-	])
 }
 
 // MARK: - assets
@@ -172,52 +207,58 @@ struct SmokeIndexPath: StaticRoutePath { static let pattern: PathPattern = "/ind
 struct BehaviourPath: StaticRoutePath { static let pattern: PathPattern = "/behaviour" }
 struct ResiduePath: StaticRoutePath { static let pattern: PathPattern = "/residue" }
 struct UploadPath: StaticRoutePath { static let pattern: PathPattern = "/upload" }
+struct BlocksPath: StaticRoutePath { static let pattern: PathPattern = "/blocks" }
+struct BlockNamePath: StaticRoutePath { static let pattern: PathPattern = "/blocks/*name" }
+struct UploadContractPath: StaticRoutePath { static let pattern: PathPattern = "/upload/contract" }
 
-// MARK: - the request table
+// MARK: - the page table
 
-/// the app's scene table, plus the one seam `WebSceneItem` does not express
-/// yet: the gate's per-response identity header.
+/// the two root aliases, as a scene table of their own.
 ///
-/// every page and the upload POST are ``WebSceneItem`` rows — the pages render
-/// through their own `WebPage`/`SceneStatefulPage` doors and the framework's
-/// per-session stateful host.
-/// the two root routes are wrapped so `GET /` and its historic alias answer
-/// with `X-WebUI-Smoke-Nonce`: the gates' readiness probes read that header to
-/// prove the responding server is their own child, and a scene responder has no
-/// door for response headers (see `main.swift`).
-func smokeRouter(plan: WebAppPlan) -> Router {
-	let page = IdentityHeaderResponder(inner: plan.router)
-	return Router {
-		Route(method: .get, pattern: "/", responder: page)
-		Route(method: .get, pattern: "/index.html", responder: page)
-		// the blocks preview is still a string page (WebUIBlocks owns its own
-		// document builders), so its two routes stay ordinary responders.
-		Route.get("/blocks") { _ in
-			HTTPResponse(headers: smokeHeaders(), body: .html(UnsafeMarkup.trusted(blocksPage("/blocks"))))
-		}
-		Route.get("/blocks/*name") { request in
-			HTTPResponse(
-				headers: smokeHeaders(),
-				body: .html(UnsafeMarkup.trusted(blocksPage("/blocks/" + (request.params["name"] ?? ""))))
-			)
-		}
-		// the engine's XHR transport posts here: a streamed body, a JSON
-		// answer, and the two headers that name the destination and the file.
-		// it stays an ordinary upload route because `WebSceneItem.upload` pins
-		// the route's byte budget to `configuration.maxBodyBytes`; this route's
-		// 64 KiB refusal is the contract the browser gate measures, and the
-		// native `/upload` POST must keep the server's larger default.
-		Route.upload("/upload/contract", limit: uploadContractLimit, handler: uploadContract)
-		plan.router.routes
+/// a `.stateful` scene is the only door to the framework's per-session render
+/// loop, and a scene *is* the route — so `GET /` and `/index.html` cannot be
+/// both a stateful scene and a responder carrying the gate's identity header.
+/// the header wins (all three gates fail readiness without it), and the pages
+/// render through this table: the plan `WebApp` builds for it is the same
+/// construction the stateful scene would have made, so the render loop, the
+/// shared store and the render token are unchanged.
+struct SmokePageScenes: WebApp {
+	init() {}
+
+	@WebSceneBuilder var body: [WebSceneItem] {
+		// both the historic `/` and `/index.html` aliases render the one stateful
+		// scene; the shared store is the process-wide page state the gates drive.
+		WebSceneItem.stateful(
+			SmokeRootPath.self,
+			SmokePage.self,
+			store: SmokePage.store,
+			document: SmokePage.document
+		)
+		WebSceneItem.stateful(
+			SmokeIndexPath.self,
+			SmokePage.self,
+			store: SmokePage.store,
+			document: SmokePage.document
+		)
+	}
+
+	/// the route table a responder scene delegates to.
+	static func router() -> Router {
+		Self.plan(
+			app: Self(),
+			buildStamp: BuildStamp.mint(),
+			roomStorageRoot: URL(fileURLWithPath: FileManager.default.currentDirectoryPath, isDirectory: true)
+				.appendingPathComponent(".webui-rooms", isDirectory: true)
+		).router
 	}
 }
 
 /// answers the wrapped router's response with the gate's identity header added.
 ///
-/// `package` routers answer a page render as a typed ``HTTPResponse``; this is
-/// the one adapter that folds `X-WebUI-Smoke-Nonce` into it. the inner router
-/// is the app's own scene table, so the page still renders through its
-/// `SceneStatefulPage` host and the request's render session.
+/// the inner router is the page table above: the page still renders through its
+/// `SceneStatefulPage` host and the request's render session, and this adapter
+/// is the one thing a scene cannot express on its own — a response header on a
+/// rendered document.
 struct IdentityHeaderResponder: Responder {
 	let inner: Router
 

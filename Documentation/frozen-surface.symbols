@@ -10,7 +10,7 @@
 # forced it. `Tests/WebUITests/FrozenSurfaceTests.swift` fails when this
 # file and a fresh extraction diverge, naming every added and removed symbol.
 #
-# re-measured 2026-12-09: 8512 symbols across 12 modules.
+# re-measured 2026-12-09: 8513 symbols across 12 modules.
 
 ## WebUIWire
 
@@ -8133,6 +8133,7 @@ WebSceneItem.island(_:_:page:)
 WebSceneItem.page(_:_:)
 WebSceneItem.post(_:_:)
 WebSceneItem.responder(_:_:_:)
+WebSceneItem.routes(_:)
 WebSceneItem.sse(_:_:)
 WebSceneItem.stateful(_:_:store:document:)
 WebSceneItem.upload(_:_:)

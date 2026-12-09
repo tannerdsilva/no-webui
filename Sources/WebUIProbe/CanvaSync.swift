@@ -124,15 +124,20 @@ actor CanvaRoomState {
 /// `WebUIProbe --canva-sync [port]` — the phase-3 proof server.
 ///
 /// the room is the probe's own: the app-owned `CanvaRoomState` commit step and
-/// the `/sync/stats` diagnostics are what the gate reads, and neither is
-/// expressible through `WebSceneItem` (a scene's page render is synchronous and
-/// headerless; the stats route awaits the ingress and the room's actor). the
-/// launch therefore stays on the router/ServiceGroup door.
+/// the `/sync/stats` diagnostics are what the gate reads. both routes are
+/// ``WebSceneItem/responder`` rows — a responder owns its status, headers and
+/// body, and it can await the ingress and the room's actor, which a scene's
+/// page door (synchronous, headerless) cannot.
 enum CanvaSyncProbe {
 	/// :9128 is deliberate: phase2 owns :9127 and every other gate its own port.
 	static let defaultPort = 9128
 
 	static func run(port: Int) async throws {
+		try await app(port: port).run()
+	}
+
+	/// the probe's composition, built once and handed to its app.
+	static func app(port: Int) async -> CanvaSyncProbeApp {
 		let nonce = ProcessInfo.processInfo.environment["WEBUI_SYNC_NONCE"] ?? ""
 		let artifact = CanvaArtifacts.workspace
 		var assets: [WebUIServerAsset] = []
@@ -168,47 +173,19 @@ enum CanvaSyncProbe {
 			}
 			return []
 		}
-		let router = Router {
-			Route.page("/") { request in
-				CanvaSyncPage(
-					renderToken: request.renderToken.value,
-					nonce: nonce,
-					artifactAvailable: artifact != nil
-				)
-			}
-			Route.get("/sync/stats") { _ in
-				let stats = await ingress.stats()
-				let document = await state.snapshot()
-				return HTTPResponse(
-					headers: ["Content-Type": "application/json", "Cache-Control": "no-store"],
-					body: .text(statsJSON(stats, document))
-				)
-			}
-		}
-		let server = WebUIServer(
-			router: router,
-			config: WebUIServerConfig(port: port, assets: assets, binaryIngress: ingress)
-		)
-		await ingress.attach { frame, connections in
-			await server.send(binary: frame, to: connections)
-		}
-		await ingress.setRequestCounter { await server.servedRequestCount }
 		// the gate reads this as proof the ACL door is not a claim; it is a
 		// door, not a constructor side effect, so the host asks once here.
 		await ingress.runACLSelfCheck()
-		let group = ServiceGroup(
-			services: [
-				WebUIServerService(server: server),
-				rooms,
-				presence,
-			],
-			gracefulShutdownSignals: [.sigterm, .sigint]
-		)
-		do {
-			try await group.run()
-		} catch is CancellationError {
-			// the signal asked for exactly this: the listener is already down.
-		}
+		return CanvaSyncProbeApp(CanvaSyncProbeApp.Composition(
+			port: port,
+			nonce: nonce,
+			artifactAvailable: artifact != nil,
+			assets: assets,
+			rooms: rooms,
+			presence: presence,
+			ingress: ingress,
+			state: state
+		))
 	}
 
 	/// the diagnostics document the gate parses.
@@ -230,5 +207,96 @@ enum CanvaSyncProbe {
 		json += "\"digest\":\"\(document.digest)\""
 		json += "}"
 		return json
+	}
+}
+
+// MARK: - the app
+
+/// one typed path per destination: the pattern is spelled once.
+struct CanvaSyncRootPath: StaticRoutePath { static let pattern: PathPattern = "/" }
+struct CanvaSyncStatsPath: StaticRoutePath { static let pattern: PathPattern = "/sync/stats" }
+
+/// the page: the workspace document, rendered with the token this request minted.
+struct CanvaSyncPageResponder: Responder {
+	let nonce: String
+	let artifactAvailable: Bool
+
+	func respond(to request: HTTPRequest) async throws -> HTTPResponse {
+		let page = CanvaSyncPage(
+			renderToken: request.renderToken.value,
+			nonce: nonce,
+			artifactAvailable: artifactAvailable
+		)
+		return HTTPResponse(page.markup)
+	}
+}
+
+/// the diagnostics route: the ingress's counters and the room's pose digest.
+struct CanvaSyncStatsResponder: Responder {
+	let ingress: RoomIngress
+	let state: CanvaRoomState
+
+	func respond(to request: HTTPRequest) async throws -> HTTPResponse {
+		let stats = await ingress.stats()
+		let document = await state.snapshot()
+		return HTTPResponse(
+			headers: ["Content-Type": "application/json", "Cache-Control": "no-store"],
+			body: .text(CanvaSyncProbe.statsJSON(stats, document))
+		)
+	}
+}
+
+/// the canva probe as one `WebApp`.
+///
+/// the room is the probe's own (`configuration.binaryIngress`), never the
+/// zero-configuration room a `.durable` scene mounts: the phase-3 gate reads
+/// this room's domain commits, log and digest. the room's services ride
+/// `extraServices`, so the group's reverse stop takes the listener down before
+/// the room it serves.
+struct CanvaSyncProbeApp: WebApp {
+	/// everything the probe built: the room, its transport, and the page's knobs.
+	struct Composition: Sendable {
+		let port: Int
+		let nonce: String
+		let artifactAvailable: Bool
+		let assets: [WebUIServerAsset]
+		let rooms: RoomDirectory
+		let presence: PresenceBeacon
+		let ingress: RoomIngress
+		let state: CanvaRoomState
+	}
+
+	/// nil only for the protocol's door: an app with no composition serves no
+	/// routes, and the probe always builds it through `CanvaSyncProbe.app(port:)`.
+	let composition: Composition?
+
+	init() { self.composition = nil }
+	init(_ composition: Composition) { self.composition = composition }
+
+	var configuration: WebUIServerConfig {
+		guard let composition else { return WebUIServerConfig() }
+		return WebUIServerConfig(
+			port: composition.port,
+			assets: composition.assets,
+			binaryIngress: RoomEcho(inner: composition.ingress)
+		)
+	}
+
+	var extraServices: [any Service] {
+		guard let composition else { return [] }
+		return [composition.rooms, composition.presence]
+	}
+
+	@WebSceneBuilder var body: [WebSceneItem] {
+		if let composition {
+			WebSceneItem.responder(.get, CanvaSyncRootPath.self, CanvaSyncPageResponder(
+				nonce: composition.nonce,
+				artifactAvailable: composition.artifactAvailable
+			))
+			WebSceneItem.responder(.get, CanvaSyncStatsPath.self, CanvaSyncStatsResponder(
+				ingress: composition.ingress,
+				state: composition.state
+			))
+		}
 	}
 }
