@@ -261,6 +261,117 @@ struct ArenaDepthTests {
 		#expect(String(decoding: buffer.bytes, as: UTF8.self) == "|once|once")
 	}
 
+	// MARK: scaling
+
+	// the latent O(M^2): `adding` used to build `attrs + attributes`, and the
+	// arrays the case pattern bound were still owned by the node sitting in
+	// `payload.nodes[index]`, so `+` copied the whole bag every time — a chain
+	// of M modifiers copied M/2 attributes per step. the pin is a ratio, not a
+	// budget: 4,000 attributes should cost about four times what 1,000 costs,
+	// while a quadratic chain reads ~16x. each size is the minimum of three
+	// passes, because one sample on a loaded box can read double.
+	@Test("4,000 attribute additions on one node stay at depth one and scale linearly")
+	func attributeChainScalesLinearly() {
+		let baseline = Self.attributeChainSample(count: 1_000)
+		let scaled = Self.attributeChainSample(count: 4_000)
+		let ratio = scaled.best / baseline.best
+		print("attribute chain — 1,000: \(baseline.runs)s, 4,000: \(scaled.runs)s, ratio \(ratio)x")
+		#expect(ratio <= 6.0, "4,000 attributes cost \(ratio)x the 1,000-attribute chain (bound 6.0x)")
+
+		let html = render(scaled.output)
+		// depth one: one open tag, one close tag, no wrapper per modifier
+		#expect(occurrences(of: "<div", in: html) == 1)
+		#expect(occurrences(of: "</div>", in: html) == 1)
+		#expect(html.hasPrefix("<div data-k0=\"v0\" data-k1=\"v1\""))
+		// and every one of the 4,000 survived the appends
+		#expect(occurrences(of: "data-k", in: html) == 4_000)
+		#expect(html.contains("data-k3999=\"v3999\""))
+	}
+
+	// the width story: a list of N siblings is one chunk of N nodes, so both
+	// the splice in `group` and the render walk must stay linear in N. 50,000
+	// rows against 10,000 is a 5x size step; the bound leaves room for
+	// allocator and buffer-growth noise on a shared machine.
+	@Test("50,000 sibling rows build and render in linear time")
+	func siblingWidthScalesLinearly() {
+		let baseline = Self.siblingWidthSample(rows: 10_000)
+		let scaled = Self.siblingWidthSample(rows: 50_000)
+		let ratio = scaled.best / baseline.best
+		print("sibling width — 10,000: \(baseline.runs)s, 50,000: \(scaled.runs)s, ratio \(ratio)x")
+		#expect(ratio <= 7.0, "50,000 rows cost \(ratio)x the 10,000-row list (bound 7.0x)")
+
+		let html = String(decoding: scaled.output, as: UTF8.self)
+		#expect(occurrences(of: "<li", in: html) == 50_000)
+		#expect(occurrences(of: "</li>", in: html) == 50_000)
+		#expect(html.hasPrefix("<li class=\"row\">row-0</li>"))
+		#expect(html.hasSuffix("<li class=\"row\">row-49999</li>"))
+	}
+
+	/// one scaling measurement: every pass's seconds, the best (minimum) of
+	/// them, and what the last pass produced.
+	private struct Sample<Output> {
+		let best: Double
+		let runs: [Double]
+		let output: Output
+	}
+
+	/// time `count` attribute additions on one element, `runs` times over.
+	///
+	/// each step hands the node on as `consuming` — the ownership transfer a
+	/// modifier chain performs — so the arena can settle the addition into the
+	/// chunk the previous step built. a plain `node = node.adding(...)` loop
+	/// leaves the caller's own reference alive for the duration of the call, so
+	/// the settle cannot prove the chunk is unshared and copies it instead; that
+	/// shape is O(M^2) in every build and cannot pin anything.
+	private static func attributeChainSample(count: Int, runs: Int = 3) -> Sample<ViewNode> {
+		var samples: [Double] = []
+		samples.reserveCapacity(runs)
+		var last = ViewNode.empty
+		for _ in 0..<runs {
+			var node = ViewNode.element(tag: .div, attributes: [], children: .text("leaf"))
+			let clock = ContinuousClock()
+			let elapsed = clock.measure {
+				for index in 0..<count {
+					node = Self.settleOne(consume node, index)
+				}
+			}
+			last = node
+			samples.append(seconds(elapsed))
+		}
+		return Sample(best: samples.min() ?? .infinity, runs: samples, output: last)
+	}
+
+	/// one attribute addition, through a consuming parameter.
+	private static func settleOne(_ node: consuming ViewNode, _ index: Int) -> ViewNode {
+		node.adding(attributes: [.data(name: "k\(index)", value: "v\(index)")])
+	}
+
+	/// time building and rendering `rows` sibling list items, `runs` times over.
+	private static func siblingWidthSample(rows: Int, runs: Int = 3) -> Sample<[UInt8]> {
+		var samples: [Double] = []
+		samples.reserveCapacity(runs)
+		var last: [UInt8] = []
+		for _ in 0..<runs {
+			var buffer = HTMLBuffer(capacity: 1 << 16)
+			let clock = ContinuousClock()
+			let elapsed = clock.measure {
+				var parts: [ViewNode] = []
+				parts.reserveCapacity(rows)
+				for index in 0..<rows {
+					parts.append(ViewNode.element(
+						tag: .li,
+						attributes: [.class(ClassName("row"))],
+						children: .text("row-\(index)")
+					))
+				}
+				ViewNode.group(parts).render(into: &buffer)
+			}
+			last = buffer.bytes
+			samples.append(seconds(elapsed))
+		}
+		return Sample(best: samples.min() ?? .infinity, runs: samples, output: last)
+	}
+
 	// MARK: layout
 
 	@Test("a node is two words: the chunk reference and the stable id")
@@ -377,6 +488,13 @@ private func render(_ node: ViewNode) -> String {
 	var buffer = HTMLBuffer()
 	node.render(into: &buffer)
 	return String(decoding: buffer.bytes, as: UTF8.self)
+}
+
+/// a duration as fractional seconds, from the clock's own components — no
+/// `DispatchTime`, so the measurement never touches a queue.
+private func seconds(_ duration: Duration) -> Double {
+	let parts = duration.components
+	return Double(parts.seconds) + Double(parts.attoseconds) / 1e18
 }
 
 /// how many times `needle` appears in `haystack`, scanned over utf-8 bytes so

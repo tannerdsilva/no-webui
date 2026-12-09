@@ -471,6 +471,14 @@ public struct ViewNode: ArenaBackedView, Identified {
 	/// element or a raw-render node: a `.subArena` root and a text root settle
 	/// through `attaching`, whose walk is what keeps the contribution at depth
 	/// one (and which copies the chunks it rewrites).
+	///
+	/// the node's reference to the bag is dropped *before* the append: the
+	/// arrays a `case` pattern binds share storage with the node still stored in
+	/// `payload.nodes[index]`, so an append into them would copy the whole bag
+	/// (copy-on-write, once per modifier — a chain of M modifiers is O(M^2)).
+	/// writing a placeholder first leaves the bound arrays uniquely referenced,
+	/// so `append(contentsOf:)` grows their own storage instead, which is
+	/// amortized O(1) per modifier.
 	private static func appendInPlace(
 		_ arena: inout ArenaChunk?,
 		attributes: [ElementAttribute],
@@ -481,24 +489,29 @@ public struct ViewNode: ArenaBackedView, Identified {
 			guard payload.rootFirst >= 0, Int(payload.rootFirst) < payload.nodes.count else { return false }
 			let index = Int(payload.rootFirst)
 			switch payload.nodes[index] {
-			case .element(let tag, let isVoid, let attrs, let bound, let firstChild, let lastChild, let next):
+			case .element(let tag, let isVoid, var attrs, var bound, let firstChild, let lastChild, let next):
+				payload.nodes[index] = .text("", next: ArenaNode.none)
+				attrs.reserveCapacity(attrs.count + attributes.count)
+				bound.reserveCapacity(bound.count + controls.count)
+				attrs.append(contentsOf: attributes)
+				bound.append(contentsOf: controls)
 				payload.nodes[index] = .element(
 					tag: tag,
 					void: isVoid,
-					attrs: attrs + attributes,
-					controls: bound + controls,
+					attrs: attrs,
+					controls: bound,
 					firstChild: firstChild,
 					lastChild: lastChild,
 					next: next
 				)
 				return true
-			case .rawRender(let attrs, let bound, let render, let next):
-				payload.nodes[index] = .rawRender(
-					attrs: attrs + attributes,
-					controls: bound + controls,
-					render: render,
-					next: next
-				)
+			case .rawRender(var attrs, var bound, let render, let next):
+				payload.nodes[index] = .text("", next: ArenaNode.none)
+				attrs.reserveCapacity(attrs.count + attributes.count)
+				bound.reserveCapacity(bound.count + controls.count)
+				attrs.append(contentsOf: attributes)
+				bound.append(contentsOf: controls)
+				payload.nodes[index] = .rawRender(attrs: attrs, controls: bound, render: render, next: next)
 				return true
 			default:
 				return false
