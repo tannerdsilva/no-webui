@@ -48,26 +48,38 @@ public protocol ElevationBearing: View {
 // system (`public let tone: Tone`, `public let size: ControlSize`,
 // `public let elevation: Elevation?`) and are pinned by `SlotInvariantTests`.
 
+// the deprecated twins keep their slot conformance so a legacy call site still
+// renders its slot; the conformance is deprecated with the type, which is what
+// keeps this file warning-free while the twin is only a compatibility door.
+@available(*, deprecated, message: "legacy twin; the SwiftUI control carries its own slot")
 extension WebUIAlert: ToneBearing {}
 extension WebUIBadge: ToneBearing {}
 extension WebUIBanner: ToneBearing {}
+@available(*, deprecated, message: "legacy twin; the SwiftUI control carries its own slot")
 extension WebUICircularProgress: ToneBearing {}
 extension WebUIFab: ToneBearing {}
+@available(*, deprecated, message: "legacy twin; the SwiftUI control carries its own slot")
 extension WebUIProgress: ToneBearing {}
 extension WebUIToast: ToneBearing {}
 
 extension WebUIAvatar: SizeBearing { public var controlSize: ControlSize { size } }
 extension WebUIBadge: SizeBearing { public var controlSize: ControlSize { size } }
+@available(*, deprecated, message: "legacy twin; the SwiftUI control carries its own slot")
 extension WebUIButton: SizeBearing { public var controlSize: ControlSize { size } }
+@available(*, deprecated, message: "legacy twin; the SwiftUI control carries its own slot")
 extension WebUICircularProgress: SizeBearing { public var controlSize: ControlSize { size } }
+@available(*, deprecated, message: "legacy twin; the SwiftUI control carries its own slot")
 extension WebUIDrawer: SizeBearing { public var controlSize: ControlSize { size } }
 extension WebUIFab: SizeBearing { public var controlSize: ControlSize { size } }
 extension WebUIKbd: SizeBearing { public var controlSize: ControlSize { size } }
 extension WebUIOTP: SizeBearing { public var controlSize: ControlSize { size } }
+@available(*, deprecated, message: "legacy twin; the SwiftUI control carries its own slot")
 extension WebUIProgress: SizeBearing { public var controlSize: ControlSize { size } }
 extension WebUIRating: SizeBearing { public var controlSize: ControlSize { size } }
+@available(*, deprecated, message: "legacy twin; the SwiftUI control carries its own slot")
 extension WebUISlider: SizeBearing { public var controlSize: ControlSize { size } }
 extension WebUIStat: SizeBearing { public var controlSize: ControlSize { size } }
+@available(*, deprecated, message: "legacy twin; the SwiftUI control carries its own slot")
 extension WebUIStepper: SizeBearing { public var controlSize: ControlSize { size } }
 
 extension WebUICard: ElevationBearing {}
