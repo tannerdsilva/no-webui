@@ -7,6 +7,12 @@ first readings from `designer/perf-gate.mjs`. a row with no gate yet is marked
 `enforced by <slice>`: nothing in this table reads as already-measured when it is
 not.
 
+> **not measured on a board.** no physical raspberry pi 5 reading exists in this
+> repository. `designer/pi5-board-gate.mjs` is the procedure that closes the gap;
+> until a maintainer runs it on a board and commits the record, the board columns
+> below read `not measured`, and every number this document calls measured was
+> measured on arm64 macOS.
+
 ## the floor
 
 a **2 GB raspberry pi 5** (`BCM2712`: 4× Cortex-A76 @ 2.4 GHz, VideoCore VII GPU
@@ -22,8 +28,10 @@ the invariants that drive the architecture:
   the swift server all draw from the same 2,048 MiB pool.
 - **wasm32 linear memory never shrinks.** once `memory.grow()` commits pages, the
   os never reclaims them until the wasm instance/worker terminates.
-  `webui-engine.js` pre-grows **8 MiB per island** today (`ensureIslandMemory`) —
-  four islands burn 32 MiB before painting a pixel (`D6` removes it).
+  `webui-engine.js` starts each island at **2 MiB** (1 MiB on the constrained
+  tier), grows in 256 KiB steps and quarantines above 64 MiB
+  (`ISLAND_MEMORY_START` / `ISLAND_MEMORY_CEILING`); four islands commit 8 MiB
+  before painting a pixel, and that commitment is not returned mid-session.
 - **no reliable webgpu on rpi os chromium.** VideoCore VII on Mesa V3D supports
   hardware-accelerated Skia Canvas 2D and OpenGL ES 3.1 / WebGL2 (`≤ 4096×4096`
   textures), **not** production WebGPU. software WebGL (`SwiftShader`/`llvmpipe`)
@@ -76,21 +84,21 @@ closeout the mechanisms named "enforced by \<slice\>" have landed:
 
 | budget row | mechanism at 8.0 | gate at 8.0 |
 |---|---|---|
-| server rss ≤ 350 MiB (≤ 128 MiB steady) | `WebUIServerConfig.pi5_2GB` pins 64 sockets / 128 sessions / 128 KiB frames / 256 KiB-64 frame ring / 64 MiB room cache; `ChunkedUploadConfig.pi5_2GB` pins 4 × 256 MiB uploads | no board rss measurement; `plugin budget` measures artifact bytes, not process rss |
+| server rss ≤ 350 MiB (≤ 128 MiB steady) | `WebUIServerConfig.pi5_2GB` pins 64 sockets / 128 sessions / 128 KiB frames / 256 KiB-64 frame ring / 64 MiB room cache; `ChunkedUploadConfig.pi5_2GB` pins 4 × 256 MiB uploads | no board reading yet; `designer/pi5-board-gate.mjs` reads `/proc/<pid>/status` `VmRSS`/`VmHWM`/`Threads` when run on a board (`plugin budget` measures artifact bytes, not process rss) |
 | argon2id 1 permit (19 MiB) | `BoundedPasswordVerifier(permits: 1, executor: PasswordThreadPoolService(numberOfThreads: 1))` is the documented 2 GB deployment shape (`DEPLOYMENT_PI5.md`) | no board KDF latency measurement |
 | 64 sockets / 128 sessions / 128 KiB frame | `ConnectionGate`, `EventRouter` LRU, `maxFrameSize`/`maxBinaryFrameSize` in the preset | `BinaryWebSocketTests` + `gate smoke`/`fullstack-smoke` |
 | per-socket outbound ring 256 KiB / 64 frames | `OutboundRing` coalesces presence and evicts a wedged socket (`1011`) | `BinaryWebSocketTests` |
 | room cache ≤ 64 MiB | `RoomDirectory` evicts idle rooms to `DiskWALStore` after 60 s | `RoomLifecycleTests` |
 | 256 KiB buffered POST / 64 KiB stream chunk | `ChunkedUploadStore` streams 64 KiB `PATCH` slices; buffered bodies stay under `maxBodyBytes` | `ChunkedUploadAndRangeTests` + `media-pipeline-probe` 71/0 |
-| client tab ≤ 192 MiB | no whole-tab gate; js heap is measured by `perf-gate.mjs` | `perf-gate.mjs` (js heap only) |
+| client tab ≤ 192 MiB | no whole-tab gate; js heap is measured by `perf-gate.mjs` | `perf-gate.mjs` (js heap only); `pi5-board-gate.mjs` records `JSHeapUsedSize` + `Memory.getDOMCounters` on a board |
 | wasm32 linear memory ≤ 64 MiB | 2 MiB start / 1 MiB constrained, 256 KiB growth, 64 MiB quarantine ceiling | `wasm-kernel-probe`, `phase2`/`phase3` wasm readings |
 | bitmap/texture LRU ≤ 32 MiB | `BitmapLRU` strict byte accounting + `imageBitmap.close()` | `CanvasTests` |
 | tile cache ≤ 16 × 512² | `TilePool` | `CanvasTests` |
-| ≤ 1 lazy worker | one `webui-worker.js`, idle-reaped at 30 s | `phase4` (worker target gone after idle) |
+| ≤ 1 lazy worker | one `webui-worker.js` carries chunked compute and coalesced OPFS in a single isolate (`N2a`; the sync/OPFS pair is deleted), idle-reaped at 30 s | `phase4` (worker target gone after idle) |
 | live dom nodes ≤ 1,500 | viewport virtualizers in the workspace engines | `perf-gate.mjs`, `phase1`/`phase4` |
-| frame p99 ≤ 16.6 ms | Canvas 2D/WebGL2 display lists + coalesced pointer | `phase1`–`phase5` (macOS, throttled) |
+| frame p99 ≤ 16.6 ms | Canvas 2D/WebGL2 display lists + coalesced pointer | `phase1`–`phase5` (macOS, throttled); `pi5-board-gate.mjs` rAF p50/p95/p99 on a board |
 | OPFS ≤ 128 MiB LRU, ≥ 500 ms coalesce | `webui-worker.js` LRU + the link shim's coalesced IndexedDB log | `generic-link-offline-probe` |
-| co-hosted ≤ 1,450 MiB | no combined measurement | none — board sign-off owed |
+| co-hosted ≤ 1,450 MiB | no combined measurement | none — board sign-off owed; `pi5-board-gate.mjs` records the server and tab halves, not the kernel/compositor/Caddy total |
 
 **no physical Pi 5 reading is recorded anywhere in this repository.** every
 timing and memory row above that has a gate was measured on arm64 macOS (Apple
@@ -116,6 +124,120 @@ the historical table follows.
 | frame p99 ≤ 16.6 ms (p95 ≤ 10 ms) | no frame-time gate today. `enforced by D8` (`p95`/`p99` under cpu throttle) and `D22` hardware sign-off | none |
 | OPFS ≤ 128 MiB LRU, ≥ 500 ms write coalesce | `webui-shell.js` caches two static urls; no IndexedDB/OPFS writer, no coalescing. `enforced by D12` | none |
 | co-hosted ≤ 1,450 MiB total | no combined client + server measurement. `enforced by D22` hardware sign-off | none |
+
+## the board gate (`designer/pi5-board-gate.mjs`)
+
+`designer/pi5-board-gate.mjs` is the physical telemetry harness. it runs on the
+workstation and drives the board over `ssh`; nothing is installed on the board
+except the sampler script it writes to `/tmp/webui-pi5-gate/sampler.mjs`. node 22
+on both ends (the CDP client is the global `WebSocket`), no npm, no playwright.
+
+### two modes
+
+| mode | what it does | exit |
+|---|---|---|
+| `--dry-run` (the default with no `--host`) | validates the harness locally — node ≥ 22, `ssh` on `PATH`, the wasm artifacts and the seven JS surfaces present, and the exact serialized sampler runs its `--plan` — then prints the ssh shape, the `/proc` fields, the CDP calls, the frame method and the JSON schema. measures nothing. | `0` only if every locally checkable prerequisite holds |
+| `--host user@pi5` | measures the board: server rss, tab memory + dom, frame percentiles. prints one JSON record and writes `designer/pi5-board-<timestamp>.json`. | `0` measured · `2` ssh unreachable · `3` a requested metric was skipped |
+
+### what each metric means
+
+- **server rss** — the `/proc/<pid>/status` field `VmRSS` (resident set in KiB:
+  the kernel's accounting for that process, shared pages included, so it is
+  comparable to the `≤ 350 MiB` / `≤ 128 MiB` rows for the Swift process alone,
+  not to the whole board). `VmHWM` is the peak high-water mark and `Threads` the
+  thread count. `VmRSS` is sampled at 1 Hz for `--duration` seconds; the record
+  keeps before/after plus min/median/max.
+- **tab memory and dom** — CDP `Performance.getMetrics` → `JSHeapUsedSize`, and
+  `Memory.getDOMCounters` → `documents`, `nodes`, `jsEventListeners`. the JS heap
+  is **one component** of the `≤ 192 MiB` whole-tab budget: wasm linear memory,
+  GPU textures, canvas backing stores and worker isolates are outside it. the
+  DOM node count is elements **and** text nodes, so it is not the `≤ 1,500`
+  element count `perf-gate.mjs` asserts.
+- **frame times** — a `requestAnimationFrame` delta array over 600 frames (601
+  rAF callbacks), sorted ascending, nearest-rank percentiles
+  (`index = ceil(p·n) − 1`): p50/p95/p99 plus max. the default launch is
+  `--headless=new`, whose rAF cadence is the renderer's, not the VideoCore VII
+  compositor's; pass `--headed` on a board with a display for the compositor
+  path, and the record names the mode.
+
+### the command a maintainer runs on the board
+
+```bash
+# once, on the board: node 22 and chromium present, the server already listening
+ssh user@pi5 'node --version && command -v chromium'
+
+# from the workstation, in the repo:
+node designer/pi5-board-gate.mjs --dry-run
+node designer/pi5-board-gate.mjs --host user@pi5 --port 9123 --duration 60
+```
+
+the pid is discovered from `ss -ltnp` on `--port` (fallback
+`lsof -tiTCP:<port> -sTCP:LISTEN`), so the gate measures the server actually
+serving that port rather than a pid guessed from its name; `--pid` overrides the
+lookup. `--url` points at a page other than `/`, `--ssh-port` selects a non-22
+ssh port, and `--tab-timeout` (seconds, default 180) bounds the tab phase. the
+`--duration` window should be at least as long as the tab phase, since the rss
+samples stop when it ends even if the tab phase runs on.
+
+### the JSON record
+
+```
+{
+  "schema": "webui.pi5-board-gate/1",
+  "timestamp": "<ISO-8601 UTC>",
+  "host": "<user@host>",
+  "board": {
+    "kernel": "<uname -srm>",
+    "node": "<node --version on the board>",
+    "memTotalMiB": "<integer, /proc/meminfo MemTotal / 1024>",
+    "chromium": "<absolute chromium path, or null>",
+    "chromiumVersion": "<chromium --version output, or null>"
+  },
+  "server": {
+    "pid": "<integer>",
+    "port": "<integer>",
+    "samples": "<integer, 1 Hz VmRSS samples during the window>",
+    "rssKb": { "before": "<integer>", "min": "<integer>", "median": "<integer>", "max": "<integer>", "after": "<integer>" },
+    "vmHWMKb": { "before": "<integer>", "after": "<integer>" },
+    "threads": { "before": "<integer>", "after": "<integer>" }
+  },
+  "tab": {
+    "jsHeapUsedSizeB": "<integer, Performance.getMetrics>",
+    "dom": { "documents": "<integer>", "nodes": "<integer>", "jsEventListeners": "<integer>" },
+    "targets": "<integer, Target.getTargets length>",
+    "mode": "headless|headed"
+  },
+  "frames": {
+    "count": "<integer, 600 when the window completes>",
+    "p50Ms": "<number>", "p95Ms": "<number>", "p99Ms": "<number>", "maxMs": "<number>",
+    "method": "requestAnimationFrame delta array, sorted, nearest-rank percentiles"
+  },
+  "status": "measured|partial",
+  "skipped": ["<reason>", "..."]
+}
+```
+
+a missing metric is `null` and named in `skipped`; the run prints `SKIP (reason)`
+and exits `3`. nothing is ever filled in: a skipped server rss leaves
+`"server": null` and a failed CDP attach leaves `"tab": null` / `"frames": null`
+with the CDP reason in `skipped`. the record is written under `designer/` and is
+not git-ignored — commit it only when it is a real board reading you intend to
+cite.
+
+### board readings
+
+| metric | ceiling | board reading |
+|---|---|---|
+| server `VmRSS`, steady | ≤ 128 MiB | `not measured` |
+| server `VmRSS`, hard | ≤ 350 MiB | `not measured` |
+| tab `JSHeapUsedSize` (one component of the whole-tab row) | — | `not measured` |
+| tab DOM nodes (`Memory.getDOMCounters`, elements + text) | — | `not measured` |
+| frame p95 @1080p | ≤ 10 ms | `not measured` |
+| frame p99 @1080p | ≤ 16.6 ms | `not measured` |
+
+every row above reads `not measured` because no `--host` run has been made
+against a pi 5. the harness is the procedure, not the reading; the columns move
+only when a maintainer runs it on a board and commits the record.
 
 ## baseline at `06b9eb9`
 
@@ -182,6 +304,9 @@ pinned ceiling.`
 ─────────────────────────────────────────────────────────────────
 ```
 
+these are the `06b9eb9` bytes. the current artifact table is under **shipped
+surfaces at `N5c`** below.
+
 ### perf gate, first readings
 
 `node designer/perf-gate.mjs` → PASS, exit `0`:
@@ -242,6 +367,53 @@ SELF-TEST PASS — the gate reported all 3 criteria as failed on a page that vio
 if any criterion passes on that page the self-test exits `2` instead: a criterion
 that cannot fail is blind, not green.
 
+## shipped surfaces at `N5c` (post-`N3`)
+
+re-measured with `swift package plugin budget` on this host at the `N5c` commit;
+the bytes are that gate's `raw` column. these are **build artifacts** — what a
+client downloads and what the wasm loader maps — not board readings. the pins
+live in `WebUIBudgetPlugin`; this table is a measurement, so re-run the gate
+rather than trusting it.
+
+### capability islands (stripped wasm)
+
+| artifact | raw | pinned | headroom |
+|---|---:|---:|---:|
+| `WebUICanvaWorkspaceIsland.wasm` | 481,459 | 482,100 | 641 |
+| `WebUIWorkspacesIsland.wasm` | 596,407 | 596,600 | 193 |
+| `WebUISignatureIsland.wasm` | 423,352 | 423,800 | 448 |
+| `WebUIEditorIsland.wasm` | 624,393 | 632,100 | 7,707 |
+| `WebUIChartIsland.wasm` | 673,285 | 700,000 | 26,715 |
+| `WebUICounterIsland.wasm` | 381,883 | 400,000 | 18,117 |
+| `WebUIValidateIsland.wasm` | 357,753 | 400,000 | 42,247 |
+| `WebUIWidthProbeIsland.wasm` | 350,426 | 400,000 | 49,574 |
+
+the two tight rows are the canva workspace (641 B under its pin) and the
+workspaces island (193 B): neither has room for a new field without a budget
+decision.
+
+### the seven JS surfaces (the Hard JS Boundary)
+
+| surface | raw | gzip | brotli | pinned |
+|---|---:|---:|---:|---|
+| `webui-engine.js` | 144,726 | 31,591 | 27,032 | raw ≤ 145,000 · gz ≤ 31,600 · br ≤ 27,100 |
+| `webui-engine-ext.js` | 113,654 | 25,363 | 21,831 | raw ≤ 113,700 · gz ≤ 25,400 · br ≤ 21,900 |
+| `webui-shell.js` | 4,434 | 1,331 | 1,151 | raw ≤ 4,500 · gz ≤ 1,400 · br ≤ 1,200 |
+| `webui-abi-surface.js` | 61,883 | 15,862 | 13,867 | raw ≤ 61,900 · gz ≤ 15,900 · br ≤ 13,900 |
+| `webui-abi-link.js` | 17,977 | 4,345 | 3,810 | raw ≤ 18,000 · gz ≤ 4,700 · br ≤ 4,400 |
+| `webui-worker.js` | 6,355 | 2,099 | 1,852 | raw ≤ 7,200 · gz ≤ 2,600 · br ≤ 2,100 |
+| `webui-dev-hud.js` | 11,226 | 3,478 | 3,042 | raw ≤ 11,300 · gz ≤ 3,500 · br ≤ 3,100 |
+| **7-file aggregate** | **360,255** | — | **72,585** | **7 files · raw ≤ 360,900 · br ≤ 72,700** |
+
+the sheet (`design-system.css`, 332,142 raw / 46,518 gz / 36,600 br, pinned
+raw ≤ 335,000 / gz ≤ 49,500 / br ≤ 36,700) is served alongside them but is not one
+of the seven: the boundary counts JS files.
+
+the single-worker row is now literal: `webui-worker.js` carries both the chunked
+compute and the coalesced OPFS access in **one** lazy isolate. the
+`webui-abi-sync.js` / `webui-abi-sync-opfs.js` pair is deleted (`N3a`), so the
+`≤ 1` worker ceiling no longer depends on which feature a page touches.
+
 ## what this host is not
 
 this baseline was measured on an **arm64 macOS workstation**, not a 2 GB
@@ -261,10 +433,13 @@ what the proxy does not cover:
 - **cpu throttle rate 4 is not a calibrated 4x** (~2.6x observed here). the three
   budget assertions are not timing-sensitive, so the throttle is recorded as
   evidence only.
-- **nothing measures rss, wasm memory, bitmap/tile caches, worker count, frame
-  p99, OPFS size, or the co-hosted total yet.** those rows stay `enforced by
-  <slice>` until their gate lands, and the real board reading is recorded by
-  `D22`.
+- **the board gate has never run on a board.** `designer/pi5-board-gate.mjs`
+  exists and its `--dry-run` passes on this host, but no `--host` run has been
+  made against a pi 5: server `VmRSS`/`VmHWM`/`Threads`, tab `JSHeapUsedSize`
+  and frame p50/p95/p99 all remain `not measured`. even when it is run it does
+  not measure whole-tab memory (wasm linear memory, GPU textures, canvas stores,
+  workers), the co-hosted total (kernel/compositor/Caddy), argon2id latency,
+  OPFS size, or worker count. the real board reading is still owed by `D22`.
 
 ## how to run
 
@@ -273,6 +448,8 @@ swift test
 swift package plugin budget
 node designer/perf-gate.mjs
 node designer/perf-gate.mjs --self-test
+node designer/pi5-board-gate.mjs --dry-run
+node designer/pi5-board-gate.mjs --host user@pi5 --port 9123 --duration 60
 ```
 
 the perf gate builds, serves `WebUISmokeTest` on `:9124` with a
@@ -281,3 +458,9 @@ the perf gate builds, serves `WebUISmokeTest` on `:9124` with a
 `designer/browser-smoke.mjs` and `:9125` is the self-test's synthetic page, so no
 two gates can collide. `--self-test` exits non-zero on purpose — it proves the
 gate's failure direction.
+
+the board gate is the only entry that leaves this host: `--dry-run` is a local
+self-check and the gate this repository can run today; the `--host` form needs a
+pi 5 with node 22, chromium, `/proc`, and the server already listening on the
+port (`serve` uses `:9123`, so start it there or pass `--port`). its record is
+written under `designer/` and is only meaningful when it came from a board.
