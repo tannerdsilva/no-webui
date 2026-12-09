@@ -90,13 +90,23 @@ struct WebUIBuildPlugin: BuildToolPlugin {
 		if target.name == "WebUIDesignSystem" {
 			let tokensOutputURL = context.pluginWorkDirectoryURL
 				.appendingPathComponent("DesignTokens+Generated.swift")
+			// the typed class catalog lands beside the token vocabulary: the
+			// design system is the only target that may carry `SheetClass` — a
+			// second copy in `WebUI` would be a distinct type under one name.
+			let sheetClassOutputURL = context.pluginWorkDirectoryURL
+				.appendingPathComponent("SheetClass+Generated.swift")
 			return [
 				.buildCommand(
-					displayName: "Generating DesignToken from designer/assets/",
+					displayName: "Generating DesignToken and SheetClass from designer/assets/",
 					executable: assetTool.url,
-					arguments: ["assets", "--css-input", cssFile.path, "--tokens-output", tokensOutputURL.path],
+					arguments: [
+						"assets",
+						"--css-input", cssFile.path,
+						"--tokens-output", tokensOutputURL.path,
+						"--sheet-class-output", sheetClassOutputURL.path,
+					],
 					inputFiles: [cssFile],
-					outputFiles: [tokensOutputURL]
+					outputFiles: [tokensOutputURL, sheetClassOutputURL]
 				)
 			]
 		}
