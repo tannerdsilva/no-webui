@@ -5,10 +5,28 @@ import WebUIWire
 // the same swift validation logic the server/authority runs
 // (`ClientFieldValidator`), compiled into a small standalone wasm module
 // (next architecture d3). the engine lazily fetches the artifact when a page
-// declares the `validate` capability, calls `webui_render_region` /
-// `webui_validate`, and applies the result locally — no round trip.
+// declares the `validate` capability, calls `webui_render_region`, and applies
+// the result locally — no round trip.
+//
+// the region's `data-webui-args` is the whole payload
+// (`{"value": …, "rules": […]}`), which the engine rewrites in place on
+// `data-island-input`, so the product mounts through `IslandEntry.runArgs`:
+// the args object *is* the input, and no envelope extraction can drop the
+// rules.
 
-public enum ValidateIsland {
+/// the validate island: a field's rules and its current value in, its result
+/// markup out.
+///
+/// ``body(_:width:)`` is both the page's server-rendered fallback and the
+/// artifact's `webui_render_region` answer — one markup path, so the two
+/// cannot drift.
+public enum ValidateIsland: Island {
+	/// the mount args object, verbatim: `{"value": …, "rules": […]}`.
+	public typealias Input = String
+
+	/// the capability name the engine fetches `/__assets/webui-validate.wasm`
+	/// under.
+	public static let name = "validate"
 
 	/// decode a rules array from js object form:
 	/// `{"rules":[{"rule":"required"},{"rule":"minLength","arg":3},{"rule":"email"}]}`
@@ -68,16 +86,12 @@ public enum ValidateIsland {
 		return (true, "")
 	}
 
-	/// the region html emitted for a `data-webui-args` json payload — stamped
-	/// with `role="status"` so the live result is announced.
+	/// the region's markup for its mount args: the dot and the message, stamped
+	/// `role="status"` so the live result is announced.
 	///
-	/// the markup is the `ViewNode` DSL: the same `Div`/`Span`/`Text` a page
-	/// uses, settled through the one arena serializer. the input stays the
-	/// region's whole json args (`{value, rules}`) because that is what this
-	/// artifact's `webui_render_region` receives — see `WebUIValidateIsland`'s
-	/// entry, which keeps the rules-aware hook rather than the generic string
-	/// `run` (the generic mount envelope carries `{"input": …}`, not rules).
-	public static func regionHTML(argsJSON: String) -> String {
+	/// `width` is not consulted — the strip is a two-span row that wraps on its
+	/// own — but the island contract carries it.
+	public static func body(_ argsJSON: String, width: Int?) -> ViewNode {
 		let result = evaluate(json: argsJSON)
 		let stateClass = result.ok ? "island--ok" : "island--error"
 		let text = result.ok ? "valid" : (result.message.isEmpty ? "not valid" : result.message)
@@ -92,7 +106,13 @@ public enum ValidateIsland {
 			Span(class: "island__msg") {
 				Text(text)
 			}
-		}.viewNode.markup.html
+		}.viewNode
+	}
+
+	/// the region html for a `data-webui-args` payload — the server-side
+	/// fallback, rendered through ``body(_:width:)`` so there is one markup path.
+	public static func regionHTML(argsJSON: String) -> String {
+		body(argsJSON, width: nil).markup.html
 	}
 
 	private static func rules(from value: JSONValue?) -> [ClientValidationRule]? {

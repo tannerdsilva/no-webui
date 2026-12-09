@@ -518,45 +518,36 @@ struct ClientABITests {
 	/// `webui_worker_result`) — is a per-app door the grant audit cannot see,
 	/// and the island plugin fails that cross-build by name.
 	///
-	/// one static island keeps an export: the validate product is grant-less
-	/// and names no host door, so its `webui_validate` is the documented
-	/// exception, pinned below. a capability product may add none, which the
-	/// predicate proves over the products' own (empty) extra-name sets — after
-	/// N3c no capability product has one, so the rule is exercised by feeding
-	/// the predicate a fake list too.
-	@Test("no capability island exports a bespoke @_expose")
-	func noBespokeExposeOnACapabilityIsland() throws {
+	/// the bespoke set is empty across **all eight** island products. the last
+	/// one, `webui_validate`, is gone: the validate region carries the rules
+	/// envelope as its whole `data-webui-args`, and `IslandEntry.runArgs` hands
+	/// that object to `body` verbatim, so a product-specific revalidation
+	/// export has nothing left to answer. every product is proved one at a
+	/// time below, and the product list is pinned against the source tree so a
+	/// ninth cannot go uncovered.
+	@Test("no island product exports a bespoke @_expose")
+	func noIslandProductExportsABespokeExpose() throws {
 		let canonical = Self.canonicalExports
 		let sources = Self.swiftSources(under: "Sources")
-		var byFile: [String: Set<String>] = [:]
 		var all: Set<String> = []
 		for path in sources {
-			let names = Self.exposedNames(in: try Self.source(path))
-			guard !names.isEmpty else { continue }
-			byFile[path] = names
-			all.formUnion(names)
+			all.formUnion(Self.exposedNames(in: try Self.source(path)))
 		}
 		let bespoke = all.subtracting(canonical)
 		#expect(
-			bespoke == ["webui_validate"],
-			"bespoke @_expose names outside the canonical sets: \(bespoke.sorted()) — a capability island may add none"
+			bespoke.isEmpty,
+			"bespoke @_expose names outside the canonical sets: \(bespoke.sorted()) — no island product may add one"
 		)
-		#expect(byFile["Sources/WebUIValidateIsland/Main.swift"] == ["webui_validate"])
-		let validate = try Self.source("Sources/WebUIValidateIsland/Main.swift")
+		// every island product adds none, read out of its own target's sources.
+		let directories = try FileManager.default
+			.contentsOfDirectory(atPath: Self.packageRoot.appendingPathComponent("Sources").path)
+			.filter { $0.hasSuffix("Island") }
+			.sorted()
 		#expect(
-			!validate.contains("capabilities: ClientCapabilities"),
-			"the validate product must stay grant-less — its own export is only legal on a static island"
+			directories == Self.islandProducts,
+			"the island product list drifted from Sources/: \(directories)"
 		)
-		// the four per-app doors are gone, not renamed.
-		for retired in ["webui_editor_call", "webui_sheet_call", "webui_worker_pump", "webui_worker_result"] {
-			#expect(!all.contains(retired), "\(retired) is a retired per-app export")
-		}
-		// every capability product adds none. the predicate the plugin runs is
-		// also fed a fake export list, because no product carries one now.
-		for product in [
-			"WebUICanvaWorkspaceIsland", "WebUIWorkspacesIsland", "WebUIEditorIsland",
-			"WebUICounterIsland", "WebUIChartIsland", "WebUIWidthProbeIsland",
-		] {
+		for product in Self.islandProducts {
 			var names: Set<String> = []
 			for path in sources where path.hasPrefix("Sources/\(product)/") {
 				names.formUnion(Self.exposedNames(in: try Self.source(path)))
@@ -565,7 +556,26 @@ struct ClientABITests {
 				Self.customExports(productExposed: names, canonical: canonical).isEmpty,
 				"\(product) adds a bespoke @_expose"
 			)
+			#expect(
+				names.isSubset(of: canonical),
+				"\(product) exports \(names.sorted()) — the canonical set is the whole surface"
+			)
 		}
+		// the retired bespoke door is gone from the validate product, whose
+		// entry is now the shared harness plus the whole-args door.
+		let validate = try Self.source("Sources/WebUIValidateIsland/Main.swift")
+		#expect(!validate.contains("@_expose"))
+		#expect(validate.contains("IslandEntry.runArgs(ValidateIsland.self)"))
+		#expect(
+			!validate.contains("capabilities: ClientCapabilities"),
+			"the validate product must stay grant-less — it declares no host door"
+		)
+		// the four per-app doors are gone, not renamed.
+		for retired in ["webui_editor_call", "webui_sheet_call", "webui_worker_pump", "webui_worker_result"] {
+			#expect(!all.contains(retired), "\(retired) is a retired per-app export")
+		}
+		// the predicate the plugin runs is also fed a fake export list, because
+		// no product carries one now.
 		#expect(Self.customExports(productExposed: ["webui_editor_call"], canonical: canonical) == ["webui_editor_call"])
 		#expect(Self.customExports(productExposed: canonical, canonical: canonical).isEmpty)
 		#expect(Self.customExports(productExposed: ["memory", "_start"], canonical: canonical).isEmpty)
@@ -577,6 +587,15 @@ struct ClientABITests {
 	}
 
 	// MARK: - source access
+
+	/// the eight island products, sorted — every target under `Sources/` whose
+	/// directory name ends in `Island`. the export charter covers exactly this
+	/// list, and pins the list against the tree.
+	private static let islandProducts = [
+		"WebUICanvaWorkspaceIsland", "WebUIChartIsland", "WebUICounterIsland",
+		"WebUIEditorIsland", "WebUISignatureIsland", "WebUIValidateIsland",
+		"WebUIWidthProbeIsland", "WebUIWorkspacesIsland",
+	]
 
 	/// the canonical export sets, as the sources declare them.
 	private static var canonicalExports: Set<String> {

@@ -111,6 +111,34 @@ public enum IslandEntry {
 		#endif
 	}
 
+	/// install this island as the artifact's region renderer — a string island
+	/// whose mount args **are** its payload.
+	///
+	/// the sibling ``run(_:)`` decodes the engine's `{"input": …, "width": …}`
+	/// envelope and hands `body` the `input` half. a region whose
+	/// `data-webui-args` is the structured payload itself — the validate
+	/// island's `{"value": …, "rules": […]}` — cannot ride that door: the
+	/// engine rewrites `args.value` in place on `data-island-input` and
+	/// re-renders the mount envelope, so extracting one field would drop every
+	/// other one. this door hands the whole args object through verbatim, and
+	/// reads the measured width out of the same object, so a resizable island
+	/// keeps the width ``run(_:)`` gives it.
+	///
+	/// on a host build this is a no-op, exactly as ``run(_:)`` is.
+	public static func runArgs<I: Island>(_ type: I.Type) where I.Input == String {
+		#if os(WASI)
+		#if WEBUI_CLIENT_ABI
+		if !I.capabilities.isEmpty { ClientABI.install() }
+		#endif
+		render = { argsJSON in
+			let width = I.resizes ? islandWidth(argsJSON) : nil
+			return I.body(argsJSON, width: width).markup.html
+		}
+		#else
+		_ = type
+		#endif
+	}
+
 	/// install this island as the artifact's region renderer — a typed island.
 	///
 	/// the mount args' frame is the whole input: the envelope's versioned
@@ -321,13 +349,32 @@ public enum IslandEntry {
 		}
 		var input = ""
 		if case .string(let value)? = dict["input"] { input = value }
-		var width: Int?
-		if case .number(let number)? = dict["width"] {
-			width = Int(number)
-		} else if case .string(let text)? = dict["width"] {
-			width = Int(text)
+		return (input, islandWidth(in: dict), islandRegion(in: dict))
+	}
+
+	/// the measured width out of an already-parsed mount object, or `nil` when
+	/// it is absent.
+	///
+	/// a width that arrives as a quoted number is accepted too: the engine
+	/// writes a number, but a hand-rolled args attribute need not.
+	private static func islandWidth(in object: [String: JSONValue]) -> Int? {
+		if case .number(let number)? = object["width"] {
+			return Int(number)
 		}
-		return (input, width, islandRegion(in: dict))
+		if case .string(let text)? = object["width"] {
+			return Int(text)
+		}
+		return nil
+	}
+
+	/// the measured width out of a mount args json, or `nil` when the payload
+	/// is not an object.
+	private static func islandWidth(_ argsJSON: String) -> Int? {
+		guard let root = try? JSONValue.parse(argsJSON),
+		      case .object(let dict) = root else {
+			return nil
+		}
+		return islandWidth(in: dict)
 	}
 	#endif
 }
