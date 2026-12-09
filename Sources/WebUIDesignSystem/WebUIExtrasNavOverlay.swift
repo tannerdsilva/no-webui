@@ -1233,7 +1233,7 @@ public struct WebUIDropdown: View {
 
     public var body: some View {
         let panelID = placement.flatMap { _ in id.map { "\($0)-panel" } }
-        var root: [ElementAttribute] = [.class(ClassName(isOpen ? "dropdown dropdown--open" : "dropdown"))]
+        let root: [ElementAttribute] = [.class(ClassName(isOpen ? "dropdown dropdown--open" : "dropdown"))]
 
         var triggerAttrs: [ElementAttribute] = []
         if !hasTriggerViews {
