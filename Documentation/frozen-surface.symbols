@@ -10,7 +10,7 @@
 # forced it. `Tests/WebUITests/FrozenSurfaceTests.swift` fails when this
 # file and a fresh extraction diverge, naming every added and removed symbol.
 #
-# re-measured 2026-12-09: 8225 symbols across 12 modules.
+# re-measured 2026-12-09: 8280 symbols across 12 modules.
 
 ## WebUIWire
 
@@ -3552,6 +3552,11 @@ Audio.muted
 Audio.src
 Audio.tracks
 Audio.viewNode
+Bindable
+Bindable.init(_:)
+Bindable.init(wrappedValue:)
+Bindable.projectedValue
+Bindable.wrappedValue
 Binding.page(_:as:)
 BorderedButtonStyle
 BorderedButtonStyle.classTokens
@@ -3628,6 +3633,12 @@ ClientBoot.defaultCSPNoWasm
 ClientBoot.defaultEngineScriptURL
 ClientBoot.headMarkup()
 ClientBoot.init(config:)
+ClipShape
+ClipShape.capsule
+ClipShape.circle
+ClipShape.clipPath
+ClipShape.ellipse
+ClipShape.roundedRect(_:)
 ComposedModifier
 ComposedModifier.decorate(_:into:)
 ComposedModifier.first
@@ -3677,6 +3688,17 @@ ElementRef.remove()
 ElementRef.replace(with:)
 ElementRef.stable(_:)
 ElementRef.update(_:)
+Environment
+Environment.init(_:)
+Environment.wrappedValue
+EnvironmentValues
+EnvironmentValues.current
+EnvironmentValues.direction
+EnvironmentValues.hasRenderPass
+EnvironmentValues.init(locale:direction:session:hasRenderPass:stateRevision:)
+EnvironmentValues.locale
+EnvironmentValues.session
+EnvironmentValues.stateRevision
 ErrorBoundary
 ErrorBoundary.Fallback
 ErrorBoundary.content
@@ -3732,6 +3754,10 @@ EventRouter.sessionCount
 FailurePolicy
 FailurePolicy.degrade
 FailurePolicy.strict
+FocusState
+FocusState.init(wrappedValue:)
+FocusState.projectedValue
+FocusState.wrappedValue
 FontWeight
 FontWeight.black
 FontWeight.bold
@@ -4690,9 +4716,9 @@ Slider.viewNode
 Source
 Source.init(src:type:media:)
 Source.media
-Source.render(into:)
 Source.src
 Source.type
+Source.viewNode
 SpacingAxis
 SpacingAxis.horizontal
 SpacingAxis.vertical
@@ -4702,6 +4728,10 @@ StableIDEventHandlerModifier.decorate(_:into:)
 StableIDEventHandlerModifier.event
 StableIDEventHandlerModifier.handler
 StableIDEventHandlerModifier.init(componentID:event:handler:)
+State
+State.init(wrappedValue:)
+State.projectedValue
+State.wrappedValue
 StateBinding
 StateBinding.init(revision:read:commit:)
 StateBinding.mutate(_:)
@@ -4716,6 +4746,10 @@ StateStore.State
 StateStore.mutate(_:)
 StateStore.read()
 StateStore.revision
+StringSelection
+StringSelection.init(_:)
+StringSelection.init(rawValue:)
+StringSelection.rawValue
 StyleSheet
 StyleSheet.css
 StyleSheet.init(name:layer:_:)
@@ -4782,9 +4816,9 @@ Track.default
 Track.init(src:kind:srclang:label:default:)
 Track.kind
 Track.label
-Track.render(into:)
 Track.src
 Track.srclang
+Track.viewNode
 TrackKind
 TrackKind.captions
 TrackKind.chapters
@@ -4812,21 +4846,29 @@ Video.src
 Video.tracks
 Video.viewNode
 View.a11yAudit()
+View.accessibilityHidden(_:)
+View.accessibilityLabel(_:)
 View.addClass(_:when:)
+View.alert(_:isPresented:actions:message:)
 View.attribute(_:_:)
 View.background(_:)
 View.backgroundColor(_:)
+View.blur(radius:)
 View.bold()
 View.border(_:)
+View.border(_:width:)
 View.buttonStyle(_:)
 View.class(_:)
 View.classes(_:)
+View.clipShape(_:)
+View.contextMenu(menuItems:)
 View.control(id:on:fragments:)
 View.control(id:on:perform:)
 View.cornerRadius(_:)
 View.display(_:)
 View.errorBoundary(_:)
 View.fill()
+View.fixedSize(horizontal:vertical:)
 View.flex(_:)
 View.font(_:)
 View.font(size:weight:)
@@ -4838,6 +4880,7 @@ View.frame(width:height:minWidth:maxWidth:minHeight:maxHeight:alignment:)
 View.iconSize(_:)
 View.id(_:)
 View.italic()
+View.lineLimit(_:)
 View.margin(_:)
 View.margin(_:_:)
 View.margin(horizontal:vertical:)
@@ -4845,6 +4888,9 @@ View.maxWidth(_:)
 View.minHeight(_:)
 View.minWidth(_:)
 View.monospaced()
+View.multilineTextAlignment(_:)
+View.navigationTitle(_:)
+View.offset(x:y:)
 View.on(_:_:perform:)
 View.on(_:id:outcome:)
 View.onAction(_:id:on:outcome:)
@@ -4867,12 +4913,21 @@ View.padding(_:)
 View.padding(_:_:)
 View.padding(horizontal:vertical:)
 View.pickerStyle(_:)
+View.popover(isPresented:content:)
 View.progressViewStyle(_:)
+View.rotationEffect(_:)
+View.scaleEffect(_:)
+View.shadow(color:radius:x:y:)
+View.sheet(isPresented:content:)
 View.showIf(_:)
 View.stretch()
 View.style(_:_:)
 View.textAlign(_:)
+View.textSelection(_:)
+View.tint(_:)
 View.toggleStyle(_:)
+View.toolbar(content:)
+View.zIndex(_:)
 ViewModifier.andThen(_:)
 ViewModifier.apply(to:)
 ViewSnapshot
