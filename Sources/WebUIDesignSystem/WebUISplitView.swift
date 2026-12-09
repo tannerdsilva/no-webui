@@ -66,7 +66,7 @@ public struct WebUISplitView: View {
 		self.trailing = trailing()
 	}
 
-	public func render(into buffer: inout HTMLBuffer) {
+	public var body: some View {
 		let percent = Int((ratio * 100).rounded())
 		let low = Int((minimum * 100).rounded())
 		let high = Int((maximum * 100).rounded())
@@ -75,48 +75,60 @@ public struct WebUISplitView: View {
 		// name is invisible to it.
 		let orientationClass = orientation == .vertical ? "split-view split-view--vertical" : "split-view split-view--horizontal"
 
-		var html = "<div class=\"\(orientationClass)\""
-		if let id { html += " id=\"\(htmlEscape(id))\"" }
-		html += " data-split-pane"
-		html += " data-split-orientation=\"\(orientation.rawValue)\""
-		html += " data-split-ratio=\"\(percent)\""
-		html += " data-split-default=\"\(percent)\""
-		html += " data-split-min=\"\(low)\""
-		html += " data-split-max=\"\(high)\""
-		if let storageKey { html += " data-split-storage=\"\(htmlEscape(storageKey))\"" }
-		html += " style=\"--split-ratio:\(percent)\">"
-		html += "<div class=\"split-view__pane split-view__pane--leading\">"
-		buffer.append(html)
-		leading.render(into: &buffer)
-		buffer.append("</div>")
+		var root: [ElementAttribute] = [.class(ClassName(orientationClass))]
+		if let id { root.append(.id(id)) }
+		root.append(.behavior(name: "data-split-pane", value: ""))
+		root.append(.data(name: "split-orientation", value: orientation.rawValue))
+		root.append(.data(name: "split-ratio", value: String(percent)))
+		root.append(.data(name: "split-default", value: String(percent)))
+		root.append(.data(name: "split-min", value: String(low)))
+		root.append(.data(name: "split-max", value: String(high)))
+		if let storageKey { root.append(.data(name: "split-storage", value: storageKey)) }
+		// `style` is carried verbatim: the declaration has no `; ` pair spelling.
+		root.append(.custom(name: "style", value: "--split-ratio:\(percent)"))
 
-		var sash = "<div class=\"split-view__sash\">"
-		sash += "<div class=\"split-view__grip\" data-split-grip"
-		sash += Aria.attributes(
-			[
+		// the grip's aria run is role-first, then the five pairs in source order.
+		let grip: [ElementAttribute] = [
+			.class(ClassName("split-view__grip")),
+			.behavior(name: "data-split-grip", value: ""),
+			.role(.separator),
+			.aria([
 				.label("Resize panes"),
 				.orientation(orientation == .horizontal ? .vertical : .horizontal),
 				.valuemin(low),
 				.valuemax(high),
 				.valuenow(percent),
-			],
-			role: .separator
-		)
-		sash += " tabindex=\"0\"></div>"
-		if let collapsible {
-			sash += "<button type=\"button\" class=\"split-view__collapse\""
-			sash += " data-split-collapse=\"\(collapsible.rawValue)\""
-			sash += Aria.expanded(.yes).render()
-			sash += " aria-label=\"Collapse \(collapsible.rawValue) pane\">"
-			sash += WebUIIcon(.chevronLeft, size: .small).markup.html
-			sash += "</button>"
-		}
-		sash += "</div>"
-		buffer.append(sash)
+			]),
+			.tabindex(0),
+		]
 
-		buffer.append("<div class=\"split-view__pane split-view__pane--trailing\">")
-		trailing.render(into: &buffer)
-		buffer.append("</div></div>")
+		// the sash's children are built outside the builder: the collapse
+		// button's bag is assembled conditionally, and a builder block admits
+		// view expressions, not attribute mutation.
+		var sashChildren: [ViewNode] = [Element(.div, grip) { EmptyView() }.viewNode]
+		if let collapsible {
+			var collapse: [ElementAttribute] = [
+				.type("button"),
+				.class(ClassName("split-view__collapse")),
+				.data(name: "split-collapse", value: collapsible.rawValue),
+			]
+			collapse.append(.aria([.expanded(.yes), .label("Collapse \(collapsible.rawValue) pane")]))
+			sashChildren.append(Element(.button, collapse) {
+				WebUIIcon(.chevronLeft, size: .small)
+			}.viewNode)
+		}
+
+		return Element(.div, root) {
+			Element(.div, [.class(ClassName("split-view__pane split-view__pane--leading"))]) {
+				leading
+			}
+			Element(.div, [.class(ClassName("split-view__sash"))]) {
+				.group(sashChildren)
+			}
+			Element(.div, [.class(ClassName("split-view__pane split-view__pane--trailing"))]) {
+				trailing
+			}
+		}
 	}
 }
 
@@ -159,30 +171,35 @@ public struct WebUIDockLayout: View {
 		self.content = content()
 	}
 
-	public func render(into buffer: inout HTMLBuffer) {
-		var html = "<div class=\"dock-layout\""
-		if let id { html += " id=\"\(htmlEscape(id))\"" }
-		html += ">"
-		html += "<nav class=\"dock-layout__rail\""
-		html += Aria.attributes([.label(label)], role: .navigation)
-		html += ">"
+	public var body: some View {
+		var root: [ElementAttribute] = [.class(ClassName("dock-layout"))]
+		if let id { root.append(.id(id)) }
+		let rail: [ElementAttribute] = [
+			.class(ClassName("dock-layout__rail")),
+			.role(.navigation),
+			.aria([.label(label)]),
+		]
+		var appNodes: [ViewNode] = []
 		for app in apps {
-			html += "<button type=\"button\" class=\"dock-layout__app"
-			html += app.selected ? " dock-layout__app--active" : ""
-			html += "\" data-dock-app=\"\(htmlEscape(app.id))\""
-			html += Aria.attributes(
-				[.label(app.label)] + (app.selected ? [.current(.page)] : []),
-				role: nil
-			)
-			html += ">"
-			html += WebUIIcon(app.icon, size: .medium).markup.html
-			html += "</button>"
+			var button: [ElementAttribute] = [
+				.type("button"),
+				.class(ClassName("dock-layout__app" + (app.selected ? " dock-layout__app--active" : ""))),
+				.data(name: "dock-app", value: app.id),
+				.aria([.label(app.label)]),
+			]
+			if app.selected { button.append(.aria([.current(.page)])) }
+			appNodes.append(Element(.button, button) {
+				WebUIIcon(app.icon, size: .medium)
+			}.viewNode)
 		}
-		html += "</nav>"
-		html += "<div class=\"dock-layout__workspace\">"
-		buffer.append(html)
-		content.render(into: &buffer)
-		buffer.append("</div></div>")
+		return Element(.div, root) {
+			Element(.nav, rail) {
+				.group(appNodes)
+			}
+			Element(.div, [.class(ClassName("dock-layout__workspace"))]) {
+				content
+			}
+		}
 	}
 }
 
@@ -226,36 +243,41 @@ public struct WebUITabBar: View {
 		self.onSelect = onSelect
 	}
 
-	public func render(into buffer: inout HTMLBuffer) {
+	public var body: some View {
 		let base = id
 		let wired = onSelect != nil && base != nil
 		let me = base.map { ElementRef.stable($0) } ?? ElementRef.stable("webui-tab-bar")
-		var html = "<nav class=\"tab-bar\""
-		if let id { html += " id=\"\(htmlEscape(id))\"" }
-		html += Aria.attributes([.label("Open tabs")], role: .tablist)
-		html += ">"
+		var root: [ElementAttribute] = [.class(ClassName("tab-bar"))]
+		if let id { root.append(.id(id)) }
+		root.append(.role(.tablist))
+		root.append(.aria([.label("Open tabs")]))
+		var tabNodes: [ViewNode] = []
 		for tab in tabs {
 			let isActive = tab.id == active
-			html += "<button class=\"tab-bar__tab"
-			html += isActive ? " tab-bar__tab--active" : ""
-			html += "\" data-tab=\"\(htmlEscape(tab.id))\""
-			html += Aria.attributes([.selected(isActive ? .yes : .no)], role: .tab)
-			if let base { html += " id=\"\(htmlEscape(base))-\(htmlEscape(tab.id))\"" }
+			var attrs: [ElementAttribute] = [
+				.class(ClassName("tab-bar__tab" + (isActive ? " tab-bar__tab--active" : ""))),
+				.data(name: "tab", value: tab.id),
+				.role(.tab),
+				.aria([.selected(isActive ? .yes : .no)]),
+			]
+			if let base { attrs.append(.id("\(base)-\(tab.id)")) }
 			if wired, let onSelect, let base {
 				let handler = onSelect
 				let tabID = tab.id
-				html += wiredControlAttributes(id: "\(base)-\(tabID)", handler: { _ in await handler(me, tabID) })
+				attrs.append(contentsOf: wiredControlAttributeList(id: "\(base)-\(tabID)", handler: { _ in await handler(me, tabID) }))
 			}
-			html += "><span class=\"tab-bar__title\">\(htmlEscape(tab.title))</span>"
-			if tab.closable {
-				html += "<span class=\"tab-bar__close\">"
-				html += WebUIIcon(.x, size: .small).markup.html
-				html += "</span>"
-			}
-			html += "</button>"
+			tabNodes.append(Element(.button, attrs) {
+				Element(.span, [.class(ClassName("tab-bar__title"))]) { Text(tab.title) }
+				if tab.closable {
+					Element(.span, [.class(ClassName("tab-bar__close"))]) {
+						WebUIIcon(.x, size: .small)
+					}
+				}
+			}.viewNode)
 		}
-		html += "</nav>"
-		buffer.append(html)
+		return Element(.nav, root) {
+			.group(tabNodes)
+		}
 	}
 }
 
@@ -297,25 +319,26 @@ public struct WebUIStatusBar: View {
 		self.id = id
 	}
 
-	public func render(into buffer: inout HTMLBuffer) {
-		var html = "<footer class=\"status-bar\""
-		if let id { html += " id=\"\(htmlEscape(id))\"" }
-		html += Aria.attributes([.label("Status")], role: nil)
-		html += ">"
+	public var body: some View {
+		var root: [ElementAttribute] = [.class(ClassName("status-bar"))]
+		if let id { root.append(.id(id)) }
+		root.append(.aria([.label("Status")]))
+		var itemNodes: [ViewNode] = []
 		for item in items {
-			html += "<span class=\"status-bar__item\">"
-			if let icon = item.icon {
-				html += WebUIIcon(icon, size: .small).markup.html
-			}
-			html += "<span class=\"status-bar__label\">\(htmlEscape(item.label))</span>"
-			if let value = item.value {
-				html += "<span class=\"status-bar__value\""
-				if let itemID = item.id { html += " id=\"\(htmlEscape(itemID))\"" }
-				html += ">\(htmlEscape(value))</span>"
-			}
-			html += "</span>"
+			var valueAttrs: [ElementAttribute] = [.class(ClassName("status-bar__value"))]
+			if let itemID = item.id { valueAttrs.append(.id(itemID)) }
+			itemNodes.append(Element(.span, [.class(ClassName("status-bar__item"))]) {
+				if let icon = item.icon {
+					WebUIIcon(icon, size: .small)
+				}
+				Element(.span, [.class(ClassName("status-bar__label"))]) { Text(item.label) }
+				if let value = item.value {
+					Element(.span, valueAttrs) { Text(value) }
+				}
+			}.viewNode)
 		}
-		html += "</footer>"
-		buffer.append(html)
+		return Element(.footer, root) {
+			.group(itemNodes)
+		}
 	}
 }

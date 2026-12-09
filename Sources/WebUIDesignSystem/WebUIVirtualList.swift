@@ -72,38 +72,63 @@ public struct WebUIVirtualList: View {
 		self.row = row
 	}
 
-	public func render(into buffer: inout HTMLBuffer) {
+	public var body: some View {
 		let viewport = VirtualViewport(
 			itemHeight: itemHeight, overscan: overscan, pageHeight: pageHeight
 		)
 		let window = viewport.window(offset: 0, extent: viewportHeight, count: itemCount)
-		var open = "<div role=\"list\""
-		if let id { open += " id=\"\(htmlEscape(id))\"" }
-		open += " data-virtual-list"
-		open += " data-virtual-count=\"\(itemCount)\""
-		open += " data-virtual-item-height=\"\(itemHeight)\""
-		open += " data-virtual-overscan=\"\(overscan)\""
-		open += " data-virtual-page-height=\"\(pageHeight)\""
-		if let labelFormat { open += " data-virtual-format=\"\(htmlEscape(labelFormat))\"" }
-		open += " style=\"position:relative;height:\(viewportHeight)px;overflow-y:auto;overflow-x:hidden\""
-		open += ">"
-		open += "<div role=\"presentation\" data-virtual-sizer style=\"position:relative;height:\(window.scroll.scrollHeight)px\">"
-		open += "<div role=\"presentation\" data-virtual-window style=\"position:absolute;left:0;right:0;top:0;transform:translateY(\(window.layerTop)px)\">"
-		buffer.append(open)
-		let first = window.range.lowerBound
-		for index in window.range {
-			let top = (index - first) * itemHeight
-			var rowOpen = "<div data-virtual-row data-virtual-index=\"\(index)\" role=\"listitem\""
-			rowOpen += " aria-posinset=\"\(index + 1)\" aria-setsize=\"\(itemCount)\""
-			rowOpen += " style=\"position:absolute;left:0;right:0;top:0;height:\(itemHeight)px;transform:translateY(\(top)px)\">"
-			buffer.append(rowOpen)
-			row(index).render(into: &buffer)
-			if let labelFormat {
-				buffer.append("<span data-virtual-label>\(htmlEscape(label(labelFormat, index: index)))</span>")
+		// the scroller's bag is emitted in the exact order the string builder
+		// wrote it: role, id, the four data counters, the optional format, style.
+		// no class names and no sheet dependency — the geometry is inline, so
+		// every style value is carried verbatim through `.custom` (the typed
+		// `.style` door spells `property: value;`, which is different bytes).
+		var outer: [ElementAttribute] = [.custom(name: "role", value: "list")]
+		if let id { outer.append(.id(id)) }
+		outer.append(.behavior(name: "data-virtual-list", value: ""))
+		outer.append(.data(name: "virtual-count", value: String(itemCount)))
+		outer.append(.data(name: "virtual-item-height", value: String(itemHeight)))
+		outer.append(.data(name: "virtual-overscan", value: String(overscan)))
+		outer.append(.data(name: "virtual-page-height", value: String(pageHeight)))
+		if let labelFormat { outer.append(.data(name: "virtual-format", value: labelFormat)) }
+		outer.append(.custom(name: "style", value: "position:relative;height:\(viewportHeight)px;overflow-y:auto;overflow-x:hidden"))
+
+		let sizer: [ElementAttribute] = [
+			.custom(name: "role", value: "presentation"),
+			.behavior(name: "data-virtual-sizer", value: ""),
+			.custom(name: "style", value: "position:relative;height:\(window.scroll.scrollHeight)px"),
+		]
+		let layer: [ElementAttribute] = [
+			.custom(name: "role", value: "presentation"),
+			.behavior(name: "data-virtual-window", value: ""),
+			.custom(name: "style", value: "position:absolute;left:0;right:0;top:0;transform:translateY(\(window.layerTop)px)"),
+		]
+
+		return Element(.div, outer) {
+			Element(.div, sizer) {
+				Element(.div, layer) {
+					let first = window.range.lowerBound
+					for index in window.range {
+						let top = (index - first) * itemHeight
+						let rowAttrs: [ElementAttribute] = [
+							.behavior(name: "data-virtual-row", value: ""),
+							.data(name: "virtual-index", value: String(index)),
+							.custom(name: "role", value: "listitem"),
+							.custom(name: "aria-posinset", value: String(index + 1)),
+							.custom(name: "aria-setsize", value: String(itemCount)),
+							.custom(name: "style", value: "position:absolute;left:0;right:0;top:0;height:\(itemHeight)px;transform:translateY(\(top)px)"),
+						]
+						Element(.div, rowAttrs) {
+							row(index)
+							if let labelFormat {
+								Element(.span, [.behavior(name: "data-virtual-label", value: "")]) {
+									Text(label(labelFormat, index: index))
+								}
+							}
+						}
+					}
+				}
 			}
-			buffer.append("</div>")
 		}
-		buffer.append("</div></div></div>")
 	}
 
 	/// the server-side spelling of the label the client re-applies.

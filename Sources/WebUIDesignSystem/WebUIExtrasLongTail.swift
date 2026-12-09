@@ -32,24 +32,39 @@ public struct WebUICarousel: View {
         self.slides = slides
     }
 
-    public func render(into buffer: inout HTMLBuffer) {
-        var html = "<div class=\"carousel\" id=\"\(htmlEscape(id))\">"
-        html += "<div class=\"carousel__track\" tabindex=\"0\"" + Aria.attributes([.label(label)], role: .group) + ">"
+    public var body: some View {
+        let track: [ElementAttribute] = [
+            .class(ClassName("carousel__track")),
+            .tabindex(0),
+            .role(.group),
+            .aria([.label(label)]),
+        ]
+        var slideNodes: [ViewNode] = []
         for (i, slide) in slides.enumerated() {
-            html += "<div class=\"carousel__slide\" id=\"\(htmlEscape(id))-\(i)\">"
-            html += slide.markup.html
-            html += "</div>"
+            slideNodes.append(Element(.div, [.class(ClassName("carousel__slide")), .id("\(id)-\(i)")]) {
+                slide.viewNode
+            }.viewNode)
         }
-        html += "</div>"
+        var dotNodes: [ViewNode] = []
         if showsDots && slides.count > 1 {
-            html += "<div class=\"carousel__dots\">"
             for i in slides.indices {
-                html += "<a class=\"carousel__dot\" href=\"#\(htmlEscape(id))-\(i)\"" + Aria.label(RenderContext.currentStrings.slide(i + 1)).render() + "></a>"
+                dotNodes.append(Element(.a, [
+                    .class(ClassName("carousel__dot")),
+                    .href("#\(id)-\(i)"),
+                    .aria([.label(RenderContext.currentStrings.slide(i + 1))]),
+                ]) { EmptyView() }.viewNode)
             }
-            html += "</div>"
         }
-        html += "</div>"
-        buffer.append(html)
+        return Element(.div, [.class(ClassName("carousel")), .id(id)]) {
+            Element(.div, track) {
+                .group(slideNodes)
+            }
+            if showsDots && slides.count > 1 {
+                Element(.div, [.class(ClassName("carousel__dots"))]) {
+                    .group(dotNodes)
+                }
+            }
+        }
     }
 }
 
@@ -92,30 +107,48 @@ public struct WebUIMenubar: View {
         self.id = id
     }
 
-    public func render(into buffer: inout HTMLBuffer) {
-        var html = "<nav class=\"menubar\""
-        if let id { html += " id=\"\(htmlEscape(id))\"" }
-        html += Aria.label(RenderContext.currentStrings.mainNavigation).render() + ">"
+    public var body: some View {
+        var root: [ElementAttribute] = [.class(ClassName("menubar"))]
+        if let id { root.append(.id(id)) }
+        root.append(.aria([.label(RenderContext.currentStrings.mainNavigation)]))
+        var itemNodes: [ViewNode] = []
         for (i, item) in items.enumerated() {
-            html += "<div class=\"menubar__item\">"
-            html += "<button type=\"button\" class=\"menubar__trigger\"" + Aria.attributes([.hasPopup(.yes), .expanded(.no)])
-            html += Aria.controls("\(id ?? "menubar")-panel-\(i)").render() + ">"
-            html += htmlEscape(item.label)
-            html += "</button>"
-            html += "<div class=\"menubar__panel\" id=\"\(htmlEscape(id ?? "menubar"))-panel-\(i)\"" + AriaRole.menu.render() + ">"
+            let trigger: [ElementAttribute] = [
+                .type("button"),
+                .class(ClassName("menubar__trigger")),
+                .aria([
+                    .hasPopup(.yes),
+                    .expanded(.no),
+                    .controls("\(id ?? "menubar")-panel-\(i)"),
+                ]),
+            ]
+            let panel: [ElementAttribute] = [
+                .class(ClassName("menubar__panel")),
+                .id("\(id ?? "menubar")-panel-\(i)"),
+                .role(.menu),
+            ]
+            var entryNodes: [ViewNode] = []
             for entry in item.entries {
                 if let href = entry.href {
-                    html += "<a class=\"menubar__link\"" + AriaRole.menuitem.render() + " href=\"\(htmlEscape(href))\">"
+                    entryNodes.append(Element(.a, [
+                        .class(ClassName("menubar__link")),
+                        .role(.menuitem),
+                        .href(href),
+                    ]) { Text(entry.label) }.viewNode)
                 } else {
-                    html += "<span class=\"menubar__link\"" + AriaRole.menuitem.render() + ">"
+                    entryNodes.append(Element(.span, [
+                        .class(ClassName("menubar__link")),
+                        .role(.menuitem),
+                    ]) { Text(entry.label) }.viewNode)
                 }
-                html += htmlEscape(entry.label)
-                html += entry.href == nil ? "</span>" : "</a>"
             }
-            html += "</div>"
-            html += "</div>"
+            itemNodes.append(Element(.div, [.class(ClassName("menubar__item"))]) {
+                Element(.button, trigger) { Text(item.label) }
+                Element(.div, panel) { .group(entryNodes) }
+            }.viewNode)
         }
-        html += "</nav>"
-        buffer.append(html)
+        return Element(.nav, root) {
+            .group(itemNodes)
+        }
     }
 }

@@ -74,8 +74,8 @@ public struct WebUINavbar: View {
         self.hasActions = false
     }
 
-    public func render(into buffer: inout HTMLBuffer) {
-        let stack = NavigationStack(
+    public var body: some View {
+        NavigationStack(
             brand: brand,
             links: links.map { NavigationStack.Link($0.label, href: $0.href, active: $0.active) },
             sticky: sticky,
@@ -88,7 +88,6 @@ public struct WebUINavbar: View {
             onNavigate: onNavigate,
             actions: { actions }
         )
-        stack.render(into: &buffer)
     }
 }
 
@@ -113,25 +112,32 @@ public struct WebUIBottomNav: View {
         self.items = items; self.id = id; self.onSelect = onSelect
     }
 
-    public func render(into buffer: inout HTMLBuffer) {
-        let attrs: String
+    public var body: some View {
+        var root: [ElementAttribute] = [.class(ClassName("bottom-nav"))]
         if let id, let onSelect {
-            attrs = wiredControlAttributes(id: id, event: .click, handler: onSelect)
-        } else {
-            attrs = ""
+            root.append(contentsOf: wiredControlAttributeList(id: id, event: .click, handler: onSelect))
         }
-        var html = "<nav class=\"bottom-nav\"\(attrs)" + Aria.label(RenderContext.currentStrings.primary).render() + ">"
+        root.append(.aria([.label(RenderContext.currentStrings.primary)]))
+        var itemNodes: [ViewNode] = []
         for (index, item) in items.enumerated() {
-            let itemID = id.map { " id=\"\(htmlEscape("\($0)-item-\(index)"))\"" } ?? ""
-            html += "<a class=\"bottom-nav__item\(item.active ? " bottom-nav__item--active" : "")\"\(itemID) href=\"#\">"
-            html += "<span class=\"bottom-nav__icon\">\(WebUIIcon(item.icon, size: .medium).markup.html)</span>"
-            if let badge = item.badge {
-                html += "<span class=\"bottom-nav__badge\">\(htmlEscape(badge))</span>"
-            }
-            html += "<span class=\"bottom-nav__label\">\(htmlEscape(item.label))</span></a>"
+            var attrs: [ElementAttribute] = [
+                .class(ClassName("bottom-nav__item" + (item.active ? " bottom-nav__item--active" : ""))),
+            ]
+            if let id { attrs.append(.id("\(id)-item-\(index)")) }
+            attrs.append(.href("#"))
+            itemNodes.append(Element(.a, attrs) {
+                Element(.span, [.class(ClassName("bottom-nav__icon"))]) {
+                    WebUIIcon(item.icon, size: .medium)
+                }
+                if let badge = item.badge {
+                    Element(.span, [.class(ClassName("bottom-nav__badge"))]) { Text(badge) }
+                }
+                Element(.span, [.class(ClassName("bottom-nav__label"))]) { Text(item.label) }
+            }.viewNode)
         }
-        html += "</nav>"
-        buffer.append(html)
+        return Element(.nav, root) {
+            .group(itemNodes)
+        }
     }
 }
 
@@ -178,20 +184,23 @@ public struct WebUIFab: View {
         self.size = size; self.extended = extended; self.id = id; self.onTap = onTap
     }
 
-    public func render(into buffer: inout HTMLBuffer) {
+    public var body: some View {
         var classes = "fab\(Self.classFor(tone))\(Self.classFor(size))"
         if extended { classes += " fab--extended" }
-        let tapAttrs = id.map { wiredControlAttributes(id: $0, event: .click, handler: onTap) } ?? ""
-        var html = "<button class=\"\(classes)\""
-        if let id { html += " id=\"\(htmlEscape(id))\"" }
-        html += "\(tapAttrs)"
-        html += Aria.label(label ?? "").render() + ">"
-        html += "<span class=\"fab__icon\">\(WebUIIcon(icon, size: .medium).markup.html)</span>"
-        if let label {
-            html += "<span class=\"fab__label\">\(htmlEscape(label))</span>"
+        var root: [ElementAttribute] = [.class(ClassName(classes))]
+        if let id {
+            root.append(.id(id))
+            root.append(contentsOf: wiredControlAttributeList(id: id, event: .click, handler: onTap))
         }
-        html += "</button>"
-        buffer.append(html)
+        root.append(.aria([.label(label ?? "")]))
+        return Element(.button, root) {
+            Element(.span, [.class(ClassName("fab__icon"))]) {
+                WebUIIcon(icon, size: .medium)
+            }
+            if let label {
+                Element(.span, [.class(ClassName("fab__label"))]) { Text(label) }
+            }
+        }
     }
 }
 
@@ -224,19 +233,20 @@ public struct WebUIWizard: View {
         }
     }
 
-    public func render(into buffer: inout HTMLBuffer) {
-        var html = "<ol class=\"wizard\(vertical ? " wizard--vertical" : "")\">"
+    public var body: some View {
+        var itemNodes: [ViewNode] = []
         for step in steps {
-            html += "<li class=\"wizard__step\(Self.classFor(step.status))\">"
-            html += "<span class=\"wizard__dot\"></span>"
-            html += "<span class=\"wizard__label\">\(htmlEscape(step.label))</span>"
-            if let desc = step.desc {
-                html += "<span class=\"wizard__desc\">\(htmlEscape(desc))</span>"
-            }
-            html += "</li>"
+            itemNodes.append(Element(.li, [.class(ClassName("wizard__step\(Self.classFor(step.status))"))]) {
+                Element(.span, [.class(ClassName("wizard__dot"))]) { EmptyView() }
+                Element(.span, [.class(ClassName("wizard__label"))]) { Text(step.label) }
+                if let desc = step.desc {
+                    Element(.span, [.class(ClassName("wizard__desc"))]) { Text(desc) }
+                }
+            }.viewNode)
         }
-        html += "</ol>"
-        buffer.append(html)
+        return Element(.ol, [.class(ClassName("wizard\(vertical ? " wizard--vertical" : "")"))]) {
+            .group(itemNodes)
+        }
     }
 }
 
@@ -258,23 +268,42 @@ public struct WebUITransfer: View {
         self.title = title; self.options = options; self.searchPlaceholder = searchPlaceholder
     }
 
-    public func render(into buffer: inout HTMLBuffer) {
-        var html = "<div class=\"transfer\">"
-        html += "<div class=\"transfer__head\"><span class=\"transfer__title\">\(htmlEscape(title))</span><span class=\"transfer__count\">\(options.count)</span></div>"
-        html += "<div class=\"transfer__search\"><input type=\"search\" placeholder=\"\(htmlEscape(searchPlaceholder))\"></div>"
-        html += "<div class=\"transfer__list\">"
+    public var body: some View {
+        var listNodes: [ViewNode] = []
         for option in options {
             let cls = "transfer__item\(option.selected ? " transfer__item--selected" : "")\(option.moved ? " transfer__row--moved" : "")"
-            html += "<div class=\"\(cls)\"><span class=\"transfer__row-label\">\(htmlEscape(option.label))</span>"
-            if option.moved {
-                html += "<button class=\"transfer__remove\"" + Aria.label(RenderContext.currentStrings.remove).render() + ">×</button>"
-            }
-            html += "</div>"
+            listNodes.append(Element(.div, [.class(ClassName(cls))]) {
+                Element(.span, [.class(ClassName("transfer__row-label"))]) { Text(option.label) }
+                if option.moved {
+                    Element(.button, [
+                        .class(ClassName("transfer__remove")),
+                        .aria([.label(RenderContext.currentStrings.remove)]),
+                    ]) { Text("×") }
+                }
+            }.viewNode)
         }
-        html += "</div>"
-        html += "<div class=\"transfer__controls\"><button class=\"transfer__btn\"" + Aria.label(RenderContext.currentStrings.add).render() + ">→</button><button class=\"transfer__btn\"" + Aria.label(RenderContext.currentStrings.remove).render() + ">←</button></div>"
-        html += "</div>"
-        buffer.append(html)
+        return Element(.div, [.class(ClassName("transfer"))]) {
+            Element(.div, [.class(ClassName("transfer__head"))]) {
+                Element(.span, [.class(ClassName("transfer__title"))]) { Text(title) }
+                Element(.span, [.class(ClassName("transfer__count"))]) { Text(String(options.count)) }
+            }
+            Element(.div, [.class(ClassName("transfer__search"))]) {
+                VoidElement(.input, [.type("search"), .placeholder(searchPlaceholder)])
+            }
+            Element(.div, [.class(ClassName("transfer__list"))]) {
+                .group(listNodes)
+            }
+            Element(.div, [.class(ClassName("transfer__controls"))]) {
+                Element(.button, [
+                    .class(ClassName("transfer__btn")),
+                    .aria([.label(RenderContext.currentStrings.add)]),
+                ]) { Text("→") }
+                Element(.button, [
+                    .class(ClassName("transfer__btn")),
+                    .aria([.label(RenderContext.currentStrings.remove)]),
+                ]) { Text("←") }
+            }
+        }
     }
 }
 
@@ -285,8 +314,8 @@ public struct WebUIButtonGroup: View {
     public let children: ViewNode
     public init(@ViewBuilder content: () -> ViewNode) { self.children = content() }
 
-    public func render(into buffer: inout HTMLBuffer) {
-        ControlGroup(content: { children }).render(into: &buffer)
+    public var body: some View {
+        ControlGroup(content: { children })
     }
 }
 
@@ -303,22 +332,24 @@ public struct WebUISplitButton: View {
         self.label = label; self.caret = caret; self.id = id; self.onSelect = onSelect
     }
 
-    public func render(into buffer: inout HTMLBuffer) {
-        let attrs: String
+    public var body: some View {
+        var root: [ElementAttribute] = [.class(ClassName("split-button"))]
         if let id, let onSelect {
-            attrs = wiredControlAttributes(id: id, event: .click, handler: onSelect)
-        } else {
-            attrs = ""
+            root.append(contentsOf: wiredControlAttributeList(id: id, event: .click, handler: onSelect))
         }
-        var html = "<div class=\"split-button\"\(attrs)>"
-        let mainID = id.map { " id=\"\(htmlEscape("\($0)-main"))\"" } ?? ""
-        html += "<button class=\"button button--primary\"\(mainID)>\(htmlEscape(label))</button>"
-        if caret {
-            let caretID = id.map { " id=\"\(htmlEscape("\($0)-caret"))\"" } ?? ""
-            html += "<button class=\"button button--primary button--caret\"\(caretID)" + Aria.label(RenderContext.currentStrings.options).render() + ">▾</button>"
+        var main: [ElementAttribute] = [.class(ClassName("button button--primary"))]
+        if let id { main.append(.id("\(id)-main")) }
+        var caretAttrs: [ElementAttribute] = [
+            .class(ClassName("button button--primary button--caret")),
+        ]
+        if let id { caretAttrs.append(.id("\(id)-caret")) }
+        caretAttrs.append(.aria([.label(RenderContext.currentStrings.options)]))
+        return Element(.div, root) {
+            Element(.button, main) { Text(label) }
+            if caret {
+                Element(.button, caretAttrs) { Text("▾") }
+            }
         }
-        html += "</div>"
-        buffer.append(html)
     }
 }
 
@@ -338,17 +369,24 @@ public struct WebUIToc: View {
     public let title: String
     public init(title: String = WebUIStrings.english.onThisPage, entries: [Entry]) { self.title = title; self.entries = entries }
 
-    public func render(into buffer: inout HTMLBuffer) {
-        var html = "<nav class=\"toc-rail\"" + Aria.label(RenderContext.currentStrings.tableOfContents).render() + ">"
-        html += "<div class=\"toc-rail__title\">\(htmlEscape(title))</div>"
+    public var body: some View {
+        var entryNodes: [ViewNode] = []
         for entry in entries {
             var cls = "toc-rail__item"
             if entry.depth > 0 { cls += entry.depth > 1 ? " toc__link--nested-2" : " toc__link--nested" }
             if entry.active { cls += " toc-rail__item--active" }
-            html += "<a class=\"\(cls)\" href=\"\(htmlEscape(entry.href))\">\(htmlEscape(entry.label))</a>"
+            entryNodes.append(Element(.a, [
+                .class(ClassName(cls)),
+                .href(entry.href),
+            ]) { Text(entry.label) }.viewNode)
         }
-        html += "</nav>"
-        buffer.append(html)
+        return Element(.nav, [
+            .class(ClassName("toc-rail")),
+            .aria([.label(RenderContext.currentStrings.tableOfContents)]),
+        ]) {
+            Element(.div, [.class(ClassName("toc-rail__title"))]) { Text(title) }
+            ViewNode.group(entryNodes)
+        }
     }
 }
 
@@ -368,13 +406,20 @@ public struct WebUIAccordion: View {
     public struct Item: Sendable {
         public let title: String
         public let open: Bool
+        /// the item's content as the rendered markup the 1.x API exposed
+        /// (`APISurfaceTests` pins it). an `Item` is a `Sendable` value held in
+        /// an array, so a generic item would make `[Item]` heterogeneous; the
+        /// block is typed, so its type reaches this init — the flattening
+        /// happens once, here, and never per render.
         public let children: String
-        /// the item stores rendered markup (`children: String`), because an
-        /// `Item` is a `Sendable` value held in an array and a generic item would
-        /// make `[Item]` heterogeneous. the block is typed, so its type reaches
-        /// this init — the flattening happens once, here, and never per render.
+        /// the same content as one arena node — what the body composes, so the
+        /// render path never splices pre-rendered markup.
+        package let childrenNode: ViewNode
         public init<Content: View>(_ title: String, open: Bool = false, @ViewBuilder content: () -> Content) {
-            self.title = title; self.open = open; self.children = content().markup.html
+            let built = content()
+            self.title = title; self.open = open
+            self.children = built.markup.html
+            self.childrenNode = built.viewNode
         }
     }
     public let items: [Item]
@@ -388,23 +433,29 @@ public struct WebUIAccordion: View {
         self.items = items; self.appearance = appearance; self.id = id; self.onToggle = onToggle
     }
 
-    public func render(into buffer: inout HTMLBuffer) {
-        let attrs: String
+    public var body: some View {
+        var root: [ElementAttribute] = [.class(ClassName("accordion\(appearance.rawValue)"))]
         if let id, let onToggle {
-            attrs = wiredControlAttributes(id: id, event: .click, handler: onToggle)
-        } else {
-            attrs = ""
+            root.append(contentsOf: wiredControlAttributeList(id: id, event: .click, handler: onToggle))
         }
-        var html = "<div class=\"accordion\(appearance.rawValue)\"\(attrs)>"
+        var itemNodes: [ViewNode] = []
         for (index, item) in items.enumerated() {
-            html += "<div class=\"accordion__item\(item.open ? " accordion__item--open" : "")\">"
-            let headerID = id.map { " id=\"\(htmlEscape("\($0)-item-\(index)"))\"" } ?? ""
-            html += "<button class=\"accordion__header\"\(headerID)" + Aria.expanded(item.open ? .yes : .no).render() + "><span class=\"accordion__chevron\"></span>\(htmlEscape(item.title))</button>"
-            html += "<div class=\"accordion__body\">\(item.children)</div>"
-            html += "</div>"
+            var header: [ElementAttribute] = [.class(ClassName("accordion__header"))]
+            if let id { header.append(.id("\(id)-item-\(index)")) }
+            header.append(.aria([.expanded(item.open ? .yes : .no)]))
+            itemNodes.append(Element(.div, [
+                .class(ClassName("accordion__item\(item.open ? " accordion__item--open" : "")")),
+            ]) {
+                Element(.button, header) {
+                    Element(.span, [.class(ClassName("accordion__chevron"))]) { EmptyView() }
+                    Text(item.title)
+                }
+                Element(.div, [.class(ClassName("accordion__body"))]) { item.childrenNode }
+            }.viewNode)
         }
-        html += "</div>"
-        buffer.append(html)
+        return Element(.div, root) {
+            .group(itemNodes)
+        }
     }
 }
 
@@ -432,8 +483,8 @@ public struct WebUIDisclosure: View {
         self.children = content()
     }
 
-    public func render(into buffer: inout HTMLBuffer) {
-        DisclosureGroup(summary, isExpanded: open, id: id, content: { children }).render(into: &buffer)
+    public var body: some View {
+        DisclosureGroup(summary, isExpanded: open, id: id, content: { children })
     }
 }
 
@@ -453,20 +504,23 @@ public struct WebUICollapse: View {
         self.header = header; self.open = open; self.id = id; self.onToggle = onToggle; self.children = content()
     }
 
-    public func render(into buffer: inout HTMLBuffer) {
-        let attrs: String
+    public var body: some View {
+        var root: [ElementAttribute] = [.class(ClassName("collapse\(open ? " collapse--open" : "")"))]
         if let id, let onToggle {
-            attrs = wiredControlAttributes(id: id, event: .click, handler: onToggle)
-        } else {
-            attrs = ""
+            root.append(contentsOf: wiredControlAttributeList(id: id, event: .click, handler: onToggle))
         }
-        var html = "<div class=\"collapse\(open ? " collapse--open" : "")\"\(attrs)>"
-        let headerID = id.map { " id=\"\(htmlEscape($0))\"" } ?? ""
-        html += "<button class=\"collapse__header\"\(headerID)" + Aria.expanded(open ? .yes : .no).render() + "><span class=\"collapse__chevron\"></span>\(htmlEscape(header))</button>"
-        html += "<div class=\"collapse__content\"><div class=\"collapse__inner\">"
-        buffer.append(html)
-        children.render(into: &buffer)
-        buffer.append("</div></div></div>")
+        var headerAttrs: [ElementAttribute] = [.class(ClassName("collapse__header"))]
+        if let id { headerAttrs.append(.id(id)) }
+        headerAttrs.append(.aria([.expanded(open ? .yes : .no)]))
+        return Element(.div, root) {
+            Element(.button, headerAttrs) {
+                Element(.span, [.class(ClassName("collapse__chevron"))]) { EmptyView() }
+                Text(header)
+            }
+            Element(.div, [.class(ClassName("collapse__content"))]) {
+                Element(.div, [.class(ClassName("collapse__inner"))]) { children }
+            }
+        }
     }
 }
 
@@ -492,26 +546,36 @@ public struct WebUIActionSheet: View {
         self.id = id; self.onSelect = onSelect
     }
 
-    public func render(into buffer: inout HTMLBuffer) {
-        let attrs: String
+    public var body: some View {
+        var root: [ElementAttribute] = [.class(ClassName("action-sheet"))]
         if let id, let onSelect {
-            attrs = wiredControlAttributes(id: id, event: .click, handler: onSelect)
-        } else {
-            attrs = ""
+            root.append(contentsOf: wiredControlAttributeList(id: id, event: .click, handler: onSelect))
         }
-        var html = "<div class=\"action-sheet\"\(attrs)" + AriaRole.menu.render() + ">"
-        if let title { html += "<div class=\"action-sheet__header\"><div class=\"action-sheet__title\">\(htmlEscape(title))</div>" }
-        if let sub { html += "<div class=\"action-sheet__sub\">\(htmlEscape(sub))</div>" }
-        if title != nil { html += "</div>" }
+        root.append(.role(.menu))
+        var actionNodes: [ViewNode] = []
         for (index, action) in actions.enumerated() {
-            let itemID = id.map { " id=\"\(htmlEscape("\($0)-item-\(index)"))\"" } ?? ""
-            html += "<button class=\"action-sheet__item\(action.destructive ? " action-sheet__item--destructive" : "")\"\(itemID)" + AriaRole.menuitem.render() + ">\(htmlEscape(action.label))</button>"
+            var item: [ElementAttribute] = [
+                .class(ClassName("action-sheet__item" + (action.destructive ? " action-sheet__item--destructive" : ""))),
+            ]
+            if let id { item.append(.id("\(id)-item-\(index)")) }
+            item.append(.role(.menuitem))
+            actionNodes.append(Element(.button, item) { Text(action.label) }.viewNode)
         }
-        html += "<div class=\"action-sheet__divider\"></div>"
-        let cancelID = id.map { " id=\"\(htmlEscape("\($0)-cancel"))\"" } ?? ""
-        html += "<button class=\"action-sheet__cancel\"\(cancelID)>\(htmlEscape(cancel))</button>"
-        html += "</div>"
-        buffer.append(html)
+        var cancelAttrs: [ElementAttribute] = [.class(ClassName("action-sheet__cancel"))]
+        if let id { cancelAttrs.append(.id("\(id)-cancel")) }
+        return Element(.div, root) {
+            if let title {
+                Element(.div, [.class(ClassName("action-sheet__header"))]) {
+                    Element(.div, [.class(ClassName("action-sheet__title"))]) { Text(title) }
+                    if let sub { Element(.div, [.class(ClassName("action-sheet__sub"))]) { Text(sub) } }
+                }
+            } else if let sub {
+                Element(.div, [.class(ClassName("action-sheet__sub"))]) { Text(sub) }
+            }
+            ViewNode.group(actionNodes)
+            Element(.div, [.class(ClassName("action-sheet__divider"))]) { EmptyView() }
+            Element(.button, cancelAttrs) { Text(cancel) }
+        }
     }
 }
 
@@ -558,29 +622,29 @@ public struct WebUIBottomSheet: View {
         self.hasFooter = false
     }
 
-    public func render(into buffer: inout HTMLBuffer) {
-        let attrs: String
+    public var body: some View {
+        var root: [ElementAttribute] = [.class(ClassName("bottom-sheet\(Self.classFor(position))"))]
         if let id, let onDismiss {
-            attrs = wiredControlAttributes(id: id, event: .click, handler: onDismiss)
-        } else {
-            attrs = ""
+            root.append(contentsOf: wiredControlAttributeList(id: id, event: .click, handler: onDismiss))
         }
-        var html = "<div class=\"bottom-sheet\(Self.classFor(position))\"\(attrs)" + Aria.attributes([.modal(.yes)], role: .dialog) + ">"
-        html += "<div class=\"bottom-sheet__handle\"></div>"
-        if let title {
-            let closeID = id.map { " id=\"\(htmlEscape("\($0)-close"))\"" } ?? ""
-            html += "<div class=\"bottom-sheet__header\"><div class=\"bottom-sheet__title\">\(htmlEscape(title))</div><button class=\"bottom-sheet__close\"\(closeID)" + Aria.label(RenderContext.currentStrings.close).render() + ">×</button></div>"
+        root.append(.role(.dialog))
+        root.append(.aria([.modal(.yes)]))
+        var closeAttrs: [ElementAttribute] = [.class(ClassName("bottom-sheet__close"))]
+        if let id { closeAttrs.append(.id("\(id)-close")) }
+        closeAttrs.append(.aria([.label(RenderContext.currentStrings.close)]))
+        return Element(.div, root) {
+            Element(.div, [.class(ClassName("bottom-sheet__handle"))]) { EmptyView() }
+            if let title {
+                Element(.div, [.class(ClassName("bottom-sheet__header"))]) {
+                    Element(.div, [.class(ClassName("bottom-sheet__title"))]) { Text(title) }
+                    Element(.button, closeAttrs) { Text("×") }
+                }
+            }
+            Element(.div, [.class(ClassName("bottom-sheet__body"))]) { children }
+            if hasFooter {
+                Element(.div, [.class(ClassName("bottom-sheet__footer"))]) { footer }
+            }
         }
-        html += "<div class=\"bottom-sheet__body\">"
-        buffer.append(html)
-        children.render(into: &buffer)
-        buffer.append("</div>")
-        if hasFooter {
-            buffer.append("<div class=\"bottom-sheet__footer\">")
-            footer.render(into: &buffer)
-            buffer.append("</div>")
-        }
-        buffer.append("</div>")
     }
 }
 
@@ -637,39 +701,44 @@ public struct WebUIDrawer: View {
         self.hasFooter = false
     }
 
-    public func render(into buffer: inout HTMLBuffer) {
-        let attrs: String
+    public var body: some View {
+        var root: [ElementAttribute] = [.class(ClassName("drawer\(Self.classFor(edge))\(Self.classFor(size))"))]
+        if let id { root.append(.id(id)) }
         if let id, let onDismiss {
-            attrs = wiredControlAttributes(id: id, event: .click, handler: onDismiss)
-        } else {
-            attrs = ""
+            root.append(contentsOf: wiredControlAttributeList(id: id, event: .click, handler: onDismiss))
         }
-        let rootID = id.map { " id=\"\(htmlEscape($0))\"" } ?? ""
-        var html = "<div class=\"drawer\(Self.classFor(edge))\(Self.classFor(size))\"\(rootID)\(attrs)" + Aria.attributes([.modal(.yes)], role: .dialog) + ">"
-        if let id {
-            // the scrim is the drawer primitive's: it owns the toggle marker and
-            // the focus-return fallback. the styled drawer's scrim predates
-            // `aria-hidden`, so the primitive's marker is opted out here.
-            html += DrawerScrim(target: id, class: ClassName("drawer__scrim"), ariaHidden: false).markup.html
-            html += "<div class=\"drawer__panel\"\(DismissStack().serializedAttribute) tabindex=\"-1\">"
-        } else {
-            html += "<div class=\"drawer__panel\"\(DismissStack().serializedAttribute)>"
+        root.append(.role(.dialog))
+        root.append(.aria([.modal(.yes)]))
+        var panel: [ElementAttribute] = [
+            .class(ClassName("drawer__panel")),
+            .behavior(DismissStack()),
+        ]
+        if id != nil { panel.append(.tabindex(-1)) }
+        var closeAttrs: [ElementAttribute] = [.class(ClassName("drawer__close"))]
+        if let id { closeAttrs.append(.id("\(id)-close")) }
+        closeAttrs.append(.behavior(DismissStack()))
+        if let id { closeAttrs.append(.behavior(DrawerToggle(drawerID: id))) }
+        closeAttrs.append(.aria([.label(RenderContext.currentStrings.close)]))
+        return Element(.div, root) {
+            if let id {
+                // the scrim is the drawer primitive's: it owns the toggle marker
+                // and the focus-return fallback. the styled drawer's scrim
+                // predates `aria-hidden`, so the primitive's marker is opted out.
+                DrawerScrim(target: id, class: ClassName("drawer__scrim"), ariaHidden: false)
+            }
+            Element(.div, panel) {
+                if let title {
+                    Element(.div, [.class(ClassName("drawer__header"))]) {
+                        Element(.div, [.class(ClassName("drawer__title"))]) { Text(title) }
+                        Element(.button, closeAttrs) { Text("×") }
+                    }
+                }
+                Element(.div, [.class(ClassName("drawer__content"))]) { children }
+                if hasFooter {
+                    Element(.div, [.class(ClassName("drawer__footer"))]) { footer }
+                }
+            }
         }
-        if let title {
-            let closeID = id.map { " id=\"\(htmlEscape("\($0)-close"))\"" } ?? ""
-            let toggle = id.map { DrawerToggle(drawerID: $0).serializedAttribute } ?? ""
-            html += "<div class=\"drawer__header\"><div class=\"drawer__title\">\(htmlEscape(title))</div><button class=\"drawer__close\"\(closeID)\(DismissStack().serializedAttribute)\(toggle)" + Aria.label(RenderContext.currentStrings.close).render() + ">×</button></div>"
-        }
-        html += "<div class=\"drawer__content\">"
-        buffer.append(html)
-        children.render(into: &buffer)
-        buffer.append("</div>")
-        if hasFooter {
-            buffer.append("<div class=\"drawer__footer\">")
-            footer.render(into: &buffer)
-            buffer.append("</div>")
-        }
-        buffer.append("</div></div>")
     }
 }
 
@@ -714,11 +783,11 @@ public struct WebUIPopover: View {
         self.hasContent = false
     }
 
-    public func render(into buffer: inout HTMLBuffer) {
+    public var body: some View {
         // a styled popover is a CLOSED headless layer: it ships no `data-open`
         // serial and therefore no dismiss marker. opening is a page-level
         // concern (`Popover`'s serial), not this component's state.
-        let layer = Popover(class: ClassName("popover" + Self.classFor(side)), openSerial: nil) {
+        Popover(class: ClassName("popover" + Self.classFor(side)), openSerial: nil) {
             Element(.span, [.class(ClassName("popover__arrow"))])
             if let title { Element(.div, [.class(ClassName("popover__title"))]) { Text(title) } }
             if let text { Element(.div, [.class(ClassName("popover__text"))]) { Text(text) } }
@@ -728,7 +797,6 @@ public struct WebUIPopover: View {
                 }
             }
         }
-        layer.render(into: &buffer)
     }
 }
 
@@ -760,26 +828,32 @@ public struct WebUIHoverCard: View {
         self.hasContent = false
     }
 
-    public func render(into buffer: inout HTMLBuffer) {
-        var html = "<div class=\"hovercard\"><div class=\"hovercard__body\">"
-        html += "<div class=\"hovercard__name\">\(htmlEscape(name))</div>"
-        html += "<div class=\"hovercard__handle\">\(htmlEscape(handle))</div>"
-        if let bio { html += "<div class=\"hovercard__bio\">\(htmlEscape(bio))</div>" }
-        if !meta.isEmpty {
-            html += "<div class=\"hovercard__meta\">"
-            for (k, v) in meta { html += "<span>\(htmlEscape(k)): <strong>\(htmlEscape(v))</strong></span>" }
-            html += "</div>"
+    public var body: some View {
+        var metaNodes: [ViewNode] = []
+        for (k, v) in meta {
+            metaNodes.append(Element(.span) {
+                Text("\(k): ")
+                Element(.strong) { Text(v) }
+            }.viewNode)
         }
-        if !domain.isEmpty { html += "<div class=\"hovercard__domain\">\(htmlEscape(domain))</div>" }
-        if hasContent {
-            html += "<div class=\"hovercard__actions\">"
+        return Element(.div, [.class(ClassName("hovercard"))]) {
+            Element(.div, [.class(ClassName("hovercard__body"))]) {
+                Element(.div, [.class(ClassName("hovercard__name"))]) { Text(name) }
+                Element(.div, [.class(ClassName("hovercard__handle"))]) { Text(handle) }
+                if let bio { Element(.div, [.class(ClassName("hovercard__bio"))]) { Text(bio) } }
+                if !meta.isEmpty {
+                    Element(.div, [.class(ClassName("hovercard__meta"))]) {
+                        ViewNode.group(metaNodes)
+                    }
+                }
+                if !domain.isEmpty { Element(.div, [.class(ClassName("hovercard__domain"))]) { Text(domain) } }
+                if hasContent {
+                    Element(.div, [.class(ClassName("hovercard__actions"))]) {
+                        children
+                    }
+                }
+            }
         }
-        buffer.append(html)
-        if hasContent {
-            children.render(into: &buffer)
-            buffer.append("</div>")
-        }
-        buffer.append("</div></div>")
     }
 }
 
@@ -799,27 +873,38 @@ public struct WebUILightbox: View {
         self.id = id; self.onNavigate = onNavigate
     }
 
-    public func render(into buffer: inout HTMLBuffer) {
-        let attrs: String
+    public var body: some View {
+        var root: [ElementAttribute] = [.class(ClassName("lightbox"))]
         if let id, let onNavigate {
-            attrs = wiredControlAttributes(id: id, event: .click, handler: onNavigate)
-        } else {
-            attrs = ""
+            root.append(contentsOf: wiredControlAttributeList(id: id, event: .click, handler: onNavigate))
         }
-        var html = "<div class=\"lightbox\"\(attrs)" + Aria.attributes([.modal(.yes)], role: .dialog) + ">"
-        html += "<div class=\"lightbox__stage\"><img class=\"lightbox__img\" src=\"\(htmlEscape(image))\" alt=\"\(htmlEscape(caption ?? ""))\"></div>"
-        html += "<div class=\"lightbox__toolbar\">"
-        if let count { html += "<div class=\"lightbox__counter\">\(htmlEscape(count))</div>" }
-        let prevID = id.map { " id=\"\(htmlEscape("\($0)-prev"))\"" } ?? ""
-        let nextID = id.map { " id=\"\(htmlEscape("\($0)-next"))\"" } ?? ""
-        let closeID = id.map { " id=\"\(htmlEscape("\($0)-close"))\"" } ?? ""
-        html += "<button class=\"lightbox__tool\"\(prevID)" + Aria.label(RenderContext.currentStrings.previous).render() + ">‹</button>"
-        html += "<button class=\"lightbox__tool\"\(nextID)" + Aria.label(RenderContext.currentStrings.next).render() + ">›</button>"
-        html += "<button class=\"lightbox__close\"\(closeID)" + Aria.label(RenderContext.currentStrings.close).render() + ">×</button>"
-        html += "</div>"
-        if let caption { html += "<div class=\"lightbox__caption\">\(htmlEscape(caption))</div>" }
-        html += "</div>"
-        buffer.append(html)
+        root.append(.role(.dialog))
+        root.append(.aria([.modal(.yes)]))
+        var prev: [ElementAttribute] = [.class(ClassName("lightbox__tool"))]
+        if let id { prev.append(.id("\(id)-prev")) }
+        prev.append(.aria([.label(RenderContext.currentStrings.previous)]))
+        var next: [ElementAttribute] = [.class(ClassName("lightbox__tool"))]
+        if let id { next.append(.id("\(id)-next")) }
+        next.append(.aria([.label(RenderContext.currentStrings.next)]))
+        var closeAttrs: [ElementAttribute] = [.class(ClassName("lightbox__close"))]
+        if let id { closeAttrs.append(.id("\(id)-close")) }
+        closeAttrs.append(.aria([.label(RenderContext.currentStrings.close)]))
+        return Element(.div, root) {
+            Element(.div, [.class(ClassName("lightbox__stage"))]) {
+                VoidElement(.img, [
+                    .class(ClassName("lightbox__img")),
+                    .src(image),
+                    .alt(caption ?? ""),
+                ])
+            }
+            Element(.div, [.class(ClassName("lightbox__toolbar"))]) {
+                if let count { Element(.div, [.class(ClassName("lightbox__counter"))]) { Text(count) } }
+                Element(.button, prev) { Text("‹") }
+                Element(.button, next) { Text("›") }
+                Element(.button, closeAttrs) { Text("×") }
+            }
+            if let caption { Element(.div, [.class(ClassName("lightbox__caption"))]) { Text(caption) } }
+        }
     }
 }
 
@@ -971,7 +1056,7 @@ public struct WebUIMenu: View {
         return nodes
     }
 
-    public func render(into buffer: inout HTMLBuffer) {
+    public var body: some View {
         // the menu root is the click container: the routing pair carries the
         // menu's own id, which is what a caller keys `targetId` on. the binding
         // is built only when both halves are present, exactly as before.
@@ -996,7 +1081,7 @@ public struct WebUIMenu: View {
                     VoidElement(.input, [.type("search"), .placeholder(search), .aria([.label(search)])])
                 }
             }
-            .group(itemNodes(items, prefix: id))
+            ViewNode.group(itemNodes(items, prefix: id))
         }
         var node = menu.viewNode
         if let placement {
@@ -1004,7 +1089,7 @@ public struct WebUIMenu: View {
             if cursor { attrs.append(.data(name: "anchor-cursor", value: "")) }
             node = node.adding(attributes: attrs)
         }
-        node.render(into: &buffer)
+        return node
     }
 }
 
@@ -1030,20 +1115,19 @@ public struct WebUIContextMenu: View {
         self.placement = placement
     }
 
-    public func render(into buffer: inout HTMLBuffer) {
+    @ViewBuilder
+    public var body: some View {
         if let placement {
             // cursor mode: one menu element is the surface and the layer, so a
             // closed menu is hidden by the engine instead of leaving the
             // wrapper's empty panel on screen.
             WebUIMenu(items: items, id: id, onSelect: onSelect, placement: placement,
-                      cursor: true, extraClass: ClassName("context-menu")).render(into: &buffer)
-            return
+                      cursor: true, extraClass: ClassName("context-menu"))
+        } else {
+            Element(.div, [.class(ClassName("context-menu"))]) {
+                WebUIMenu(items: items, id: id, onSelect: onSelect)
+            }
         }
-        var html = "<div class=\"context-menu\">"
-        let menu = WebUIMenu(items: items, id: id, onSelect: onSelect).markup.html
-        html += menu
-        html += "</div>"
-        buffer.append(html)
     }
 }
 
@@ -1147,56 +1231,63 @@ public struct WebUIDropdown: View {
         }
     }
 
-    /// the panel's open tag: the declared placement and the wrapper class the
-    /// engine toggles, only when a placement was declared.
-    private func panelOpenTag(_ panelID: String?) -> String {
-        guard let placement else { return "<div class=\"dropdown__panel\">" }
-        var attrs = ""
-        if let panelID { attrs += " id=\"\(htmlEscape(panelID))\"" }
-        attrs += " data-anchor=\"\(placement.serialized)\""
-        attrs += " data-overlay-open-class=\"dropdown--open\""
-        return "<div class=\"dropdown__panel\"\(attrs)>"
-    }
-
-    public func render(into buffer: inout HTMLBuffer) {
+    public var body: some View {
         let panelID = placement.flatMap { _ in id.map { "\($0)-panel" } }
-        var html = isOpen ? "<div class=\"dropdown dropdown--open\">" : "<div class=\"dropdown\">"
+        var root: [ElementAttribute] = [.class(ClassName(isOpen ? "dropdown dropdown--open" : "dropdown"))]
+
+        var triggerAttrs: [ElementAttribute] = []
         if !hasTriggerViews {
-            var attrs = ""
+            triggerAttrs.append(.class(ClassName("dropdown__trigger")))
             if let id {
-                attrs += " id=\"\(htmlEscape(id))\""
+                triggerAttrs.append(.id(id))
                 if placement == nil {
-                    attrs += wiredControlAttributes(id: id, event: .click, handler: onSelect)
+                    triggerAttrs.append(contentsOf: wiredControlAttributeList(id: id, event: .click, handler: onSelect))
                 }
             }
             if placement != nil {
                 if let panelID {
-                    attrs += " data-overlay-trigger=\"\(htmlEscape(panelID))\""
-                    attrs += " aria-haspopup=\"menu\""
-                    attrs += " aria-controls=\"\(htmlEscape(panelID))\""
+                    triggerAttrs.append(.data(name: "overlay-trigger", value: panelID))
+                    triggerAttrs.append(.aria([.hasPopup(.menu)]))
+                    triggerAttrs.append(.aria([.controls(panelID)]))
                 } else {
-                    attrs += " data-overlay-trigger=\"\""
-                    attrs += " aria-haspopup=\"menu\""
+                    triggerAttrs.append(.data(name: "overlay-trigger", value: ""))
+                    triggerAttrs.append(.aria([.hasPopup(.menu)]))
                 }
             }
             // expanded only while open: a closed dropdown keeps the bytes it
             // shipped before this state existed, and its panel is out of the
             // accessibility tree either way (display: none). a placement
             // declares the toggle contract, so its closed state spells `false`.
-            let expanded = isOpen ? Aria.expanded(.yes).render()
-                : (placement != nil ? Aria.expanded(.no).render() : "")
-            html += "<button class=\"dropdown__trigger\"\(attrs)\(expanded)>"
-            html += "\(htmlEscape(trigger ?? ""))<span class=\"dropdown__chevron\">▾</span></button>"
-            html += panelOpenTag(panelID)
-            buffer.append(html)
-        } else {
-            // the caller's trigger is emitted verbatim, before the panel opens.
-            buffer.append(html)
-            triggerViews.render(into: &buffer)
-            buffer.append(panelOpenTag(panelID))
+            if isOpen {
+                triggerAttrs.append(.aria([.expanded(.yes)]))
+            } else if placement != nil {
+                triggerAttrs.append(.aria([.expanded(.no)]))
+            }
         }
-        children.render(into: &buffer)
-        buffer.append("</div></div>")
+
+        // the panel's open tag: the declared placement and the wrapper class the
+        // engine toggles, only when a placement was declared.
+        var panelAttrs: [ElementAttribute] = [.class(ClassName("dropdown__panel"))]
+        if let placement {
+            if let panelID { panelAttrs.append(.id(panelID)) }
+            panelAttrs.append(.behavior(placement))
+            panelAttrs.append(.data(name: "overlay-open-class", value: "dropdown--open"))
+        }
+
+        return Element(.div, root) {
+            if hasTriggerViews {
+                // the caller's trigger is emitted verbatim, before the panel opens.
+                triggerViews
+            } else {
+                Element(.button, triggerAttrs) {
+                    Text(trigger ?? "")
+                    Element(.span, [.class(ClassName("dropdown__chevron"))]) { Text("▾") }
+                }
+            }
+            Element(.div, panelAttrs) {
+                children
+            }
+        }
     }
 }
 
@@ -1224,27 +1315,35 @@ public struct WebUIComboBox: View {
         self.id = id; self.onChange = onChange
     }
 
-    public func render(into buffer: inout HTMLBuffer) {
-        let attrs: String
+    public var body: some View {
+        var root: [ElementAttribute] = [.class(ClassName("combo"))]
         if let id, let onChange {
-            attrs = wiredControlAttributes(id: id, event: .click, handler: onChange)
-        } else {
-            attrs = ""
+            root.append(contentsOf: wiredControlAttributeList(id: id, event: .click, handler: onChange))
         }
-        var html = "<div class=\"combo\"\(attrs)\(FilterList().serializedAttribute)>"
-        html += "<div class=\"combo__input\"><input type=\"text\" placeholder=\"\(htmlEscape(placeholder))\"><span class=\"dropdown__chevron\">▾</span></div>"
-        html += "<div class=\"combo__panel\"\(DismissStack().serializedAttribute)\(Roving().serializedAttribute)>"
-        if options.isEmpty {
-            html += "<div class=\"combo__empty\">\(htmlEscape(emptyMessage))</div>"
-        }
+        root.append(.behavior(FilterList()))
+        var optionNodes: [ViewNode] = []
         for (index, option) in options.enumerated() {
             var cls = "combo__option"
             if option.selected { cls += " combo__option--selected" }
-            let optID = id.map { " id=\"\(htmlEscape("\($0)-opt-\(index)"))\"" } ?? ""
-            html += "<div class=\"\(cls)\"\(optID) tabindex=\"-1\"" + Aria.attributes([.selected(option.selected ? .yes : .no)], role: .option) + ">\(htmlEscape(option.label))</div>"
+            var attrs: [ElementAttribute] = [.class(ClassName(cls))]
+            if let id { attrs.append(.id("\(id)-opt-\(index)")) }
+            attrs.append(.tabindex(-1))
+            attrs.append(.role(.option))
+            attrs.append(.aria([.selected(option.selected ? .yes : .no)]))
+            optionNodes.append(Element(.div, attrs) { Text(option.label) }.viewNode)
         }
-        html += "</div></div>"
-        buffer.append(html)
+        return Element(.div, root) {
+            Element(.div, [.class(ClassName("combo__input"))]) {
+                VoidElement(.input, [.type("text"), .placeholder(placeholder)])
+                Element(.span, [.class(ClassName("dropdown__chevron"))]) { Text("▾") }
+            }
+            Element(.div, [.class(ClassName("combo__panel")), .behavior(DismissStack()), .behavior(Roving())]) {
+                if options.isEmpty {
+                    Element(.div, [.class(ClassName("combo__empty"))]) { Text(emptyMessage) }
+                }
+                ViewNode.group(optionNodes)
+            }
+        }
     }
 }
 
@@ -1272,34 +1371,44 @@ public struct WebUICommandPalette: View {
         self.id = id; self.onSelect = onSelect
     }
 
-    public func render(into buffer: inout HTMLBuffer) {
-        let attrs: String
+    public var body: some View {
+        var root: [ElementAttribute] = [.class(ClassName("command-palette"))]
         if let id, let onSelect {
-            attrs = wiredControlAttributes(id: id, event: .click, handler: onSelect)
-        } else {
-            attrs = ""
+            root.append(contentsOf: wiredControlAttributeList(id: id, event: .click, handler: onSelect))
         }
-        var html = "<div class=\"command-palette\"\(attrs)\(DismissStack().serializedAttribute)\(FilterList().serializedAttribute)" + Aria.attributes([.modal(.yes)], role: .dialog) + ">"
-        html += "<div class=\"command-palette__input\"><input type=\"text\" placeholder=\"\(htmlEscape(placeholder))\"></div>"
-        html += "<div class=\"command-palette__results\"\(Roving().serializedAttribute)>"
+        root.append(.behavior(DismissStack()))
+        root.append(.behavior(FilterList()))
+        root.append(.role(.dialog))
+        root.append(.aria([.modal(.yes)]))
         let groupsOrdered = commands.map(\.group).filter { !$0.isEmpty }.uniquePreservingOrder
         var cmdIndex = 0
+        var groupNodes: [ViewNode] = []
         for group in groupsOrdered {
-            html += "<div class=\"command-palette__group\"><div class=\"command-palette__group-label\">\(htmlEscape(group))</div>"
+            var cmdNodes: [ViewNode] = []
             for c in commands where c.group == group {
-                let cmdID = id.map { " id=\"\(htmlEscape("\($0)-cmd-\(cmdIndex)"))\"" } ?? ""
-                html += "<div class=\"command-palette__item\"\(cmdID) tabindex=\"-1\">"
-                html += "<span class=\"command-palette__item-label\">\(htmlEscape(c.label))</span>"
-                if let sc = c.shortcut { html += "<kbd>\(htmlEscape(sc))</kbd>" }
-                html += "</div>"
+                var attrs: [ElementAttribute] = [.class(ClassName("command-palette__item"))]
+                if let id { attrs.append(.id("\(id)-cmd-\(cmdIndex)")) }
+                attrs.append(.tabindex(-1))
+                cmdNodes.append(Element(.div, attrs) {
+                    Element(.span, [.class(ClassName("command-palette__item-label"))]) { Text(c.label) }
+                    if let sc = c.shortcut { Element(.kbd) { Text(sc) } }
+                }.viewNode)
                 cmdIndex += 1
             }
-            html += "</div>"
+            groupNodes.append(Element(.div, [.class(ClassName("command-palette__group"))]) {
+                Element(.div, [.class(ClassName("command-palette__group-label"))]) { Text(group) }
+                ViewNode.group(cmdNodes)
+            }.viewNode)
         }
-        html += "</div>"
-        if let footer { html += "<div class=\"command-palette__footer\">\(htmlEscape(footer))</div>" }
-        html += "</div>"
-        buffer.append(html)
+        return Element(.div, root) {
+            Element(.div, [.class(ClassName("command-palette__input"))]) {
+                VoidElement(.input, [.type("text"), .placeholder(placeholder)])
+            }
+            Element(.div, [.class(ClassName("command-palette__results")), .behavior(Roving())]) {
+                ViewNode.group(groupNodes)
+            }
+            if let footer { Element(.div, [.class(ClassName("command-palette__footer"))]) { Text(footer) } }
+        }
     }
 }
 
@@ -1338,21 +1447,36 @@ public struct WebUISeparator: View {
         self.strong = strong
     }
 
-    public func render(into buffer: inout HTMLBuffer) {
-            if orientation == .vertical {
-                buffer.append("<div class=\"divider divider--vertical\"" + Aria.attributes([.orientation(.vertical)], role: .separator) + "></div>")
-                return
+    @ViewBuilder
+    public var body: some View {
+        if orientation == .vertical {
+            Element(.div, [
+                .class(ClassName("divider divider--vertical")),
+                .role(.separator),
+                .aria([.orientation(.vertical)]),
+            ]) { EmptyView() }
+        } else if let icon {
+            Element(.div, [
+                .class(ClassName("divider divider--icon\(strong ? " divider--strong" : "")")),
+                .role(.separator),
+            ]) {
+                Element(.span, [.class(ClassName("divider__label"))]) {
+                    WebUIIcon(icon, size: .slot)
+                }
             }
-            if let icon {
-                let glyph = WebUIIcon(icon, size: .slot).markup.html
-                buffer.append("<div class=\"divider divider--icon\(strong ? " divider--strong" : "")\"" + AriaRole.separator.render() + "><span class=\"divider__label\">\(glyph)</span></div>")
-                return
+        } else if let label {
+            Element(.div, [
+                .class(ClassName("divider-divider")),
+                .role(.separator),
+            ]) {
+                Element(.span, [.class(ClassName("divider-divider__label"))]) { Text(label) }
             }
-            if let label {
-                buffer.append("<div class=\"divider-divider\"" + AriaRole.separator.render() + "><span class=\"divider-divider__label\">\(htmlEscape(label))</span></div>")
-                return
-            }
-            buffer.append("<div class=\"divider\(strong ? " divider--strong" : "")\"" + AriaRole.separator.render() + "></div>")
+        } else {
+            Element(.div, [
+                .class(ClassName("divider\(strong ? " divider--strong" : "")")),
+                .role(.separator),
+            ]) { EmptyView() }
+        }
     }
 }
 
@@ -1390,28 +1514,28 @@ public struct WebUIKbd: View {
         self.separator = separator
     }
 
-    private func keyHTML(_ key: String) -> String {
+    private func keyNode(_ key: String) -> ViewNode {
         // kbd appends the size class after the base class, so an empty mapping
         // means no trailing space — the shape the 1.x raw values encoded.
         let kbdSize = Self.classFor(size)
         let sizeClass = kbdSize.isEmpty ? "" : " \(kbdSize)"
-        return "<kbd class=\"kbd\(sizeClass)\">\(htmlEscape(key))</kbd>"
+        return Element(.kbd, [.class(ClassName("kbd\(sizeClass)"))]) { Text(key) }.viewNode
     }
 
-    public func render(into buffer: inout HTMLBuffer) {
-        guard keys.count > 1 else {
-            buffer.append(keyHTML(keys.first ?? ""))
-            return
-        }
-        var html = "<span class=\"kbd-combo\">"
-        for (index, key) in keys.enumerated() {
-            if index > 0, let separator, !separator.isEmpty {
-                html += "<span class=\"kbd-sep\">\(htmlEscape(separator))</span>"
+    @ViewBuilder
+    public var body: some View {
+        if keys.count > 1 {
+            Element(.span, [.class(ClassName("kbd-combo"))]) {
+                for (index, key) in keys.enumerated() {
+                    if index > 0, let separator, !separator.isEmpty {
+                        Element(.span, [.class(ClassName("kbd-sep"))]) { Text(separator) }
+                    }
+                    keyNode(key)
+                }
             }
-            html += keyHTML(key)
+        } else {
+            keyNode(keys.first ?? "")
         }
-        html += "</span>"
-        buffer.append(html)
     }
 }
 
