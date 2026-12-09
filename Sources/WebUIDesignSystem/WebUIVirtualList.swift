@@ -31,6 +31,7 @@ import WebUI
 /// the component emits no class names and no css: the geometry is inline, so
 /// it inherits the page's theme and never depends on the design-system sheet
 /// for correctness.
+@available(*, deprecated, message: "use LazyVStack(content:) for the windowed-render case; this geometry has no SwiftUI twin")
 public struct WebUIVirtualList: View {
 	/// the scroller's dom id, when the caller wants to address it.
 	public let id: String?

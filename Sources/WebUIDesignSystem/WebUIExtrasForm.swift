@@ -6,6 +6,7 @@ import WebUI
 
 // MARK: WebUI Slider
 /// a range slider with fill, thumb, ticks, and labels.
+@available(*, deprecated, message: "use Slider(value:in:step:) with .controlSize(_:)")
 public struct WebUISlider: View {
     public let value: Double
     public let min: Double
@@ -60,6 +61,7 @@ public struct WebUISlider: View {
 
 // MARK: WebUI Toggle
 /// a switch control with label.
+@available(*, deprecated, message: "use Toggle(_:isOn:) with .toggleStyle(.switch)")
 public struct WebUIToggle: View {
     public let label: String
     public let checked: Bool
@@ -111,7 +113,7 @@ public struct WebUIToggle: View {
             caption = Element(.span, [.class(ClassName("toggle__label"))]) { Text(label) }.viewNode
         }
 
-        let toggle = Switch(
+        let toggle = Toggle(
             id: id.map { "\($0)-input" },
             isOn: checked,
             disabled: disabled,
@@ -130,6 +132,7 @@ public struct WebUIToggle: View {
 
 // MARK: WebUI Stepper
 /// a numeric stepper with +/− buttons.
+@available(*, deprecated, message: "use Stepper(_:value:in:size:id:onChange:)")
 public struct WebUIStepper: View {
     public let value: Int
     public let size: ControlSize
@@ -153,20 +156,7 @@ public struct WebUIStepper: View {
     }
 
     public func render(into buffer: inout HTMLBuffer) {
-        let attrs: String
-        if let id, let onChange {
-            attrs = wiredControlAttributes(id: id, event: .click, handler: onChange)
-        } else {
-            attrs = ""
-        }
-        let decID = id.map { " id=\"\(htmlEscape("\($0)-dec"))\"" } ?? ""
-        let incID = id.map { " id=\"\(htmlEscape("\($0)-inc"))\"" } ?? ""
-        var html = "<div class=\"stepper\(Self.classFor(size))\"\(attrs)" + Aria.attributes([.label(RenderContext.currentStrings.stepper)], role: .group) + ">"
-        html += "<button class=\"stepper__btn\"\(decID)" + Aria.label(RenderContext.currentStrings.decrease).render() + ">−</button>"
-        html += "<span class=\"stepper__value\">\(value)</span>"
-        html += "<button class=\"stepper__btn\"\(incID)" + Aria.label(RenderContext.currentStrings.increase).render() + ">+</button>"
-        html += "</div>"
-        buffer.append(html)
+        Stepper(value, size: size, id: id, onChange: onChange).render(into: &buffer)
     }
 }
 
@@ -740,6 +730,7 @@ public struct WebUIInputGroup: View {
 /// a labelled form row: a label (with an optional required marker, a
 /// validation note and a counter on its row) above the control, and helper
 /// text below it. the control is whatever the caller passes as content.
+@available(*, deprecated, message: "use LabeledContent(label:controlID:required:note:noteKind:count:helper:helperIsError:content:)")
 public struct WebUIField: View {
     public enum Note: String, Sendable {
         case neutral = ""
@@ -784,30 +775,23 @@ public struct WebUIField: View {
     }
 
     public func render(into buffer: inout HTMLBuffer) {
-        var html = "<div class=\"field\">"
-        if label != nil || note != nil || count != nil {
-            html += "<div class=\"field__row\">"
-            if let label {
-                html += "<label class=\"field__label\(required ? " field__label--required" : "")\""
-                if let controlID { html += " for=\"\(htmlEscape(controlID))\"" }
-                html += ">\(htmlEscape(label))</label>"
-            }
-            if let note {
-                html += "<span class=\"field__hint\(noteKind.rawValue.isEmpty ? "" : " " + noteKind.rawValue)\">\(htmlEscape(note))</span>"
-            }
-            if let count {
-                html += "<span class=\"field__count\">\(htmlEscape(count))</span>"
-            }
-            html += "</div>"
+        let kind: LabeledContent.Note
+        switch noteKind {
+            case .neutral: kind = .neutral
+            case .error: kind = .error
+            case .success: kind = .success
         }
-        buffer.append(html)
-        children.render(into: &buffer)
-        var tail = ""
-        if let helper {
-            tail += "<span class=\"field__helper\(helperIsError ? " field__helper--error" : "")\">\(htmlEscape(helper))</span>"
-        }
-        tail += "</div>"
-        buffer.append(tail)
+        LabeledContent(
+            label: label,
+            controlID: controlID,
+            required: required,
+            note: note,
+            noteKind: kind,
+            count: count,
+            helper: helper,
+            helperIsError: helperIsError,
+            content: { children }
+        ).render(into: &buffer)
     }
 }
 
@@ -815,6 +799,7 @@ public struct WebUIField: View {
 /// a row of independently toggleable filter chips (several may be active). single-select
 /// segmentation is `WebUISegmentedControl`'s shape; this is the filter bar: the
 /// sheet's `chip--filter` / `chip--filter-active` pair.
+@available(*, deprecated, message: "use Toggle(_:isOn:) with .toggleStyle(.button) inside a ControlGroup")
 public struct WebUIToggleGroup: View {
     public struct Option: Sendable {
         public let id: String

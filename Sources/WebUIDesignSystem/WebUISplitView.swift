@@ -192,6 +192,7 @@ public struct WebUIDockLayout: View {
 /// close affordance, and the same typed `onSelect` door ``WebUITabs`` uses.
 /// this is the window chrome's strip (denser, edge-to-edge); the content tabs
 /// inside a panel remain ``WebUITabs``.
+@available(*, deprecated, message: "use TabView(tabs:activeTab:id:onSelect:) for content tabs; the window strip keeps its own renderer")
 public struct WebUITabBar: View {
 	public struct Tab: Sendable, Equatable {
 		public let id: String
@@ -258,6 +259,7 @@ public struct WebUITabBar: View {
 	}
 }
 
+@available(*, deprecated, message: "use TabView(tabs:activeTab:id:onSelect:)")
 public extension WebUITabBar {
 	/// attach a tab-switch handler (fluent form; same drill as ``WebUITabs``).
 	func onSelect(_ handler: @escaping @Sendable (ElementRef, String) async -> [FragmentUpdate]) -> Self {

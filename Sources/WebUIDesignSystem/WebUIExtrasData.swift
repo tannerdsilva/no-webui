@@ -65,6 +65,7 @@ public struct WebUICalendar: View {
 
 // MARK: WebUI Date Picker
 /// a compact day-grid date picker.
+@available(*, deprecated, message: "use DatePicker(month:weekdays:days:id:onChange:)")
 public struct WebUIDatePicker: View {
     public struct Day: Sendable {
         public let num: Int
@@ -94,27 +95,24 @@ public struct WebUIDatePicker: View {
     }
 
     public func render(into buffer: inout HTMLBuffer) {
-        let attrs = id.map { wiredControlAttributes(id: $0, event: .click, handler: onChange) } ?? ""
-        var html = "<div class=\"date-picker\"\(attrs)>"
-        html += "<div class=\"date-picker__header\"><button class=\"date-picker__nav\"" + Aria.label(RenderContext.currentStrings.previous).render() + ">‹</button>"
-        html += "<div class=\"date-picker__month\">\(htmlEscape(month))</div>"
-        html += "<button class=\"date-picker__nav\"" + Aria.label(RenderContext.currentStrings.next).render() + ">›</button></div>"
-        html += "<div class=\"date-picker__grid\">"
-        for wd in weekdays { html += "<div class=\"date-picker__weekday\">\(htmlEscape(wd))</div>" }
-        for (i, day) in days.enumerated() {
-            var cls = "date-picker__day"
-            if day.muted { cls += " date-picker__day--muted" }
-            if day.disabled { cls += " date-picker__day--disabled" }
-            if day.selected { cls += " date-picker__day--selected" }
-            if day.today { cls += " date-picker__day--today" }
-            if day.rangeStart { cls += " date-picker__day--range-start" }
-            if day.rangeEnd { cls += " date-picker__day--range-end" }
-            if day.inRange { cls += " date-picker__day--in-range" }
-            let dayID = id.map { " id=\"\(htmlEscape($0))-day-\(i)\"" } ?? ""
-            html += "<button class=\"\(cls)\"\(dayID)\(day.disabled ? " disabled" : "")>\(day.num)</button>"
-        }
-        html += "</div></div>"
-        buffer.append(html)
+        DatePicker(
+            month: month,
+            weekdays: weekdays,
+            days: days.map {
+                DatePicker.Day(
+                    $0.num,
+                    muted: $0.muted,
+                    disabled: $0.disabled,
+                    selected: $0.selected,
+                    today: $0.today,
+                    rangeStart: $0.rangeStart,
+                    rangeEnd: $0.rangeEnd,
+                    inRange: $0.inRange
+                )
+            },
+            id: id,
+            onChange: onChange
+        ).render(into: &buffer)
     }
 }
 

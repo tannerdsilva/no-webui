@@ -75,6 +75,7 @@ func webuiZeroPad(_ value: Int, width: Int) -> String {
 
 // MARK: - WebUI Button
 /// the design system's button: one of seven named appearances, an optional size and icon, and one routing or binding pair.
+@available(*, deprecated, message: "use Button(_:action:) with .buttonStyle(_:) and .controlSize(_:)")
 public struct WebUIButton: View {
     /// the button's ONE appearance axis. measured (W1.3 part 3): these seven
     /// cases are discrete named appearances whose sheet classes CONFLICT — they
@@ -176,6 +177,7 @@ public struct WebUIButton: View {
 
 // MARK: - WebUI Text Input
 /// the design system's text field: label, placeholder, help text and validation state in one control.
+@available(*, deprecated, message: "use TextField(_:text:) or SecureField(_:text:)")
 public struct WebUIInput: View {
 
     public let placeholder: String
@@ -486,6 +488,7 @@ public struct WebUIBadge: View {
 
 // MARK: - WebUI Alert
 /// an inline message block for a state the reader should see, from info through danger, dismissible when the page wants it.
+@available(*, deprecated, message: "use Div { } with the alert classes, or the alert presentation modifier")
 public struct WebUIAlert: View, Dismissible {
 
     /// this component's own class for a shared tone. a tone this component
@@ -589,6 +592,7 @@ public struct TabItem: Sendable {
 
 // MARK: - WebUI Tabs
 /// a tab list with one active panel id and an optional selection handler.
+@available(*, deprecated, message: "use TabView(tabs:activeTab:id:onSelect:)")
 public struct WebUITabs: View {
     public let tabs: [TabItem]
     public let activeTab: String
@@ -611,28 +615,16 @@ public struct WebUITabs: View {
     }
 
     public func render(into buffer: inout HTMLBuffer) {
-        let base = id
-        let wired = onSelect != nil && base != nil
-        let me = base.map { ElementRef.stable($0) } ?? ElementRef.stable("webui-tabs")
-        var html = "<nav class=\"tabs\""
-        if let id { html += " id=\"\(htmlEscape(id))\"" }
-        html += AriaRole.tablist.render() + ">"
-        for tab in tabs {
-            let active = tab.id == activeTab ? " tabs__tab--active" : ""
-            var route = ""
-            if wired, let onSelect, let base {
-                let handler = onSelect
-                let tabID = tab.id
-                route = wiredControlAttributes(id: "\(base)-\(tabID)", handler: { _ in await handler(me, tabID) })
-            }
-            let idAttr = base.map { " id=\"\(htmlEscape($0))-\(htmlEscape(tab.id))\"" } ?? ""
-            html += "<button class=\"tabs__tab\(active)\"\(Aria.attributes([.selected(tab.id == activeTab ? .yes : .no)], role: .tab)) data-tab=\"\(htmlEscape(tab.id))\"\(idAttr)\(route)>\(htmlEscape(tab.label))</button>"
-        }
-        html += "</nav>"
-        buffer.append(html)
+        TabView(
+            tabs: tabs.map { TabView.Tab(id: $0.id, label: $0.label) },
+            activeTab: activeTab,
+            id: id,
+            onSelect: onSelect
+        ).render(into: &buffer)
     }
 }
 
+@available(*, deprecated, message: "use TabView(tabs:activeTab:id:onSelect:)")
 public extension WebUITabs {
     /// attach a tab-switch handler (fluent form; same drill as the table's
     /// typed handlers).
@@ -695,6 +687,7 @@ public struct WebUIAvatar: View {
 
 // MARK: - WebUI Progress
 /// a progress bar for work the page is doing, determinate or not.
+@available(*, deprecated, message: "use ProgressView(value:tone:showLabel:size:)")
 public struct WebUIProgress: View {
 
     /// this component's own class for a shared tone. a tone this component
@@ -742,17 +735,7 @@ public struct WebUIProgress: View {
     }
 
     public func render(into buffer: inout HTMLBuffer) {
-        let classes = "progress \(Self.classFor(tone)) \(Self.classFor(size))"
-
-        let attributeText = " class=\"\(classes)\"" + Aria.attributes([.valuenow(Int(value * 100)), .valuemin(0), .valuemax(100)], role: .progressbar)
-        buffer.beginElement("div", attributeText)
-        buffer.endOpenTag()
-        buffer.append("<div class=\"progress__bar\" style=\"width: \(Int(value * 100))%\">")
-        if showLabel {
-            buffer.append("<span class=\"progress__label\">\(Int(value * 100))%</span>")
-        }
-        buffer.append("</div>")
-        buffer.endElement()
+        ProgressView(value: value, tone: tone, showLabel: showLabel, size: size).render(into: &buffer)
     }
 }
 
@@ -867,6 +850,7 @@ public struct WebUIToast: View, Dismissible {
 
 // MARK: - WebUI Modal
 /// a dialog card with a title, a body, an optional footer and a dismiss handler; trapping and focus return belong to the engine.
+@available(*, deprecated, message: "use Dialog(...) or the sheet presentation modifier")
 public struct WebUIModal: View, Dismissible {
     public let title: String
     public let id: String?
@@ -2022,6 +2006,7 @@ public struct WebUIAspectRatio: View {
 /// a radial progress ring with an optional centre label. the arc uses the
 /// sheet's stroke-dashoffset technique on a 36-unit viewBox, so the
 /// circumference is 100 and the dash offset reads directly as a percentage.
+@available(*, deprecated, message: "use ProgressView(value:label:sublabel:tone:size:indeterminate:ariaLabel:) with .progressViewStyle(.circular)")
 public struct WebUICircularProgress: View {
 
     /// completion in 0...1 (clamped). ignored when `indeterminate`.
@@ -2079,34 +2064,14 @@ public struct WebUICircularProgress: View {
     }
 
     public func render(into buffer: inout HTMLBuffer) {
-        let clamped = value < 0 ? 0 : (value > 1 ? 1 : value)
-        var classes = ["ring"]
-        if !Self.classFor(size).isEmpty { classes.append(Self.classFor(size)) }
-        let toneClass = Self.classFor(tone)
-        if !toneClass.isEmpty { classes.append(toneClass) }
-        if indeterminate { classes.append("ring--indeterminate") }
-        var attributeText = " class=\"\(classes.joined(separator: " "))\"" + AriaRole.progressbar.render()
-        attributeText += Aria.label(ariaLabel).render()
-        if !indeterminate {
-            attributeText += Aria.attributes([.valuemin(0), .valuemax(100), .valuenow(Int((clamped * 100).rounded()))])
-        }
-        buffer.beginElement("div", attributeText)
-        buffer.endOpenTag()
-        buffer.append("<svg viewBox=\"0 0 36 36\"" + Aria.hidden(.yes).render() + ">")
-        buffer.append("<circle class=\"ring__track\" cx=\"18\" cy=\"18\" r=\"15.915\"/>")
-        if indeterminate {
-            buffer.append("<circle class=\"ring__fill\" cx=\"18\" cy=\"18\" r=\"15.915\"/>")
-        } else {
-            let offset = webuiFixedPoint((1 - clamped) * 100, places: 1)
-            buffer.append("<circle class=\"ring__fill\" cx=\"18\" cy=\"18\" r=\"15.915\" stroke-dasharray=\"100\" stroke-dashoffset=\"\(offset)\"/>")
-        }
-        buffer.append("</svg>")
-        if label != nil || sublabel != nil {
-            buffer.append("<span class=\"ring__label\">")
-            if let label { buffer.append(htmlEscape(label)) }
-            if let sublabel { buffer.append("<span class=\"ring__label-sub\">\(htmlEscape(sublabel))</span>") }
-            buffer.append("</span>")
-        }
-        buffer.endElement()
+        ProgressView(
+            value: value,
+            label: label,
+            sublabel: sublabel,
+            tone: tone,
+            size: size,
+            indeterminate: indeterminate,
+            ariaLabel: ariaLabel
+        ).render(into: &buffer)
     }
 }

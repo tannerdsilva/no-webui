@@ -226,6 +226,7 @@ public struct WebUIListItem: Sendable, Equatable {
 /// rows route a click to the single `onSelect` handler, dispatched on
 /// `event.data["targetId"]`. row children are `pointer-events: none` so
 /// clicks resolve to the row.
+@available(*, deprecated, message: "use List(items:selectedID:id:onSelect:)")
 public struct WebUIListView: View {
 
     public let items: [WebUIListItem]
@@ -246,29 +247,15 @@ public struct WebUIListView: View {
     }
 
     public func render(into buffer: inout HTMLBuffer) {
-        let attrs = wiredControlAttributes(id: id, event: .click, handler: onSelect)
-        var html = "<ul class=\"list\" id=\"\(htmlEscape(id))\"\(attrs)>"
-        for item in items {
-            let selected = item.id == selectedID ? " list__item--selected" : ""
-            html += "<li class=\"list__item\(selected)\" id=\"\(htmlEscape(item.id))\">"
-            if let icon = item.icon {
-                html += "<span class=\"list__icon fill-slot\">"
-                html += WebUIIcon(icon, size: .slot).markup.html
-                html += "</span>"
-            }
-            html += "<span class=\"list__body\">"
-            html += "<span class=\"list__title\">\(htmlEscape(item.title))</span>"
-            if let subtitle = item.subtitle {
-                html += "<span class=\"list__sub\">\(htmlEscape(subtitle))</span>"
-            }
-            html += "</span>"
-            if let meta = item.meta {
-                html += "<span class=\"list__meta\">\(htmlEscape(meta))</span>"
-            }
-            html += "</li>"
-        }
-        html += "</ul>"
-        buffer.append(html)
+        let list = List(
+            items: items.map {
+                List.Item(id: $0.id, title: $0.title, subtitle: $0.subtitle, meta: $0.meta, icon: $0.icon)
+            },
+            selectedID: selectedID,
+            id: id,
+            onSelect: onSelect
+        )
+        list.render(into: &buffer)
     }
 }
 

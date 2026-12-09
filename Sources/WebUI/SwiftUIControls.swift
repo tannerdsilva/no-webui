@@ -66,16 +66,142 @@ public struct SecureField: ArenaBackedView {
 /// `"true"` in the engine's encoder, but a form-derived event may carry the
 /// html `"on"` or a `"1"`, and all three mean checked. anything else is
 /// unchecked, which is the browser's own reading of an absent flag.
+///
+/// two shapes ride this one type: the sheet's drawn checkbox (`.checkbox`) and
+/// the sliding switch (`.toggle`). `.toggleStyle(_:)` selects the shape
+/// structurally — a class token alone could not turn a checkbox's box into a
+/// switch's track — and the headless initializer carries every slot the
+/// switch shape's caller names, so `Switch` forwards here with its own bytes.
 public struct Toggle: ArenaBackedView {
 	public let title: String
 	public let isOn: Binding<Bool>
 
+	/// every slot the switch shape carries. the checkbox door leaves it nil.
+	struct Headless {
+		let id: String?
+		let isOn: Bool
+		let value: String?
+		let ariaLabel: String?
+		let disabled: Bool
+		let labelClass: ClassName?
+		let trackClass: ClassName?
+		let knobClass: ClassName?
+		let inputClass: ClassName?
+		let noRestore: Bool
+		let caption: ViewNode
+		let captionLeading: Bool
+		let control: ControlBinding?
+		let onChange: (@Sendable (Bool) async throws -> Void)?
+	}
+
+	/// which of the two shapes the control renders.
+	public enum Shape: Sendable {
+		case checkbox
+		case switchShape
+	}
+
+	private let headless: Headless?
+	/// the shape `.toggleStyle(_:)` selected; `.checkbox` is the default.
+	public var shape: Shape
+
 	public init(_ title: String, isOn: Binding<Bool>) {
 		self.title = title
 		self.isOn = isOn
+		self.headless = nil
+		self.shape = .checkbox
+	}
+
+	/// the headless switch door: every slot a styled switch names, including
+	/// the routing pair a caller that already holds one passes as `control`.
+	public init(
+		id: String? = nil,
+		isOn: Bool,
+		value: String? = nil,
+		ariaLabel: String? = nil,
+		disabled: Bool = false,
+		labelClass: ClassName? = nil,
+		trackClass: ClassName? = nil,
+		knobClass: ClassName? = nil,
+		inputClass: ClassName? = nil,
+		noRestore: Bool = true,
+		caption: ViewNode = .empty,
+		captionLeading: Bool = false,
+		control: ControlBinding? = nil,
+		onChange: (@Sendable (Bool) async throws -> Void)? = nil
+	) {
+		self.title = ""
+		self.isOn = .constant(isOn)
+		self.headless = Headless(
+			id: id,
+			isOn: isOn,
+			value: value,
+			ariaLabel: ariaLabel,
+			disabled: disabled,
+			labelClass: labelClass,
+			trackClass: trackClass,
+			knobClass: knobClass,
+			inputClass: inputClass,
+			noRestore: noRestore,
+			caption: caption,
+			captionLeading: captionLeading,
+			control: control,
+			onChange: onChange
+		)
+		self.shape = .switchShape
+	}
+
+	/// select the sliding-switch shape.
+	public func toggleStyle(_ style: SwitchToggleStyle) -> Toggle {
+		var copy = self
+		copy.shape = .switchShape
+		return copy
+	}
+
+	/// select the drawn-checkbox shape.
+	public func toggleStyle(_ style: CheckboxToggleStyle) -> Toggle {
+		var copy = self
+		copy.shape = .checkbox
+		return copy
+	}
+
+	/// the headless slots for a `.switch` over the checkbox door: the sheet's
+	/// toggle classes, the caption from the title, and a change binding that
+	/// writes `isOn`.
+	private var effectiveHeadless: Headless {
+		if let headless { return headless }
+		let binding = ControlBinding(event: .change, outcome: { event in
+			isOn.wrappedValue = (event.checked ?? false)
+			return .refresh
+		})
+		let caption: ViewNode = title.isEmpty
+			? .empty
+			: Element(.span, [.class(ClassName("toggle__label"))]) { Text(title) }.viewNode
+		return Headless(
+			id: nil,
+			isOn: isOn.wrappedValue,
+			value: nil,
+			ariaLabel: nil,
+			disabled: false,
+			labelClass: ClassName("toggle"),
+			trackClass: ClassName("toggle__track"),
+			knobClass: ClassName("toggle__thumb"),
+			inputClass: ClassName("toggle__input"),
+			noRestore: false,
+			caption: caption,
+			captionLeading: false,
+			control: binding,
+			onChange: nil
+		)
 	}
 
 	public var viewNode: ViewNode {
+		switch shape {
+			case .checkbox: return checkboxNode
+			case .switchShape: return switchNode
+		}
+	}
+
+	private var checkboxNode: ViewNode {
 		// the sheet's checkbox is a drawn box: the real input is visually
 		// hidden beside it, and `:checked ~ .checkbox__box` is what paints it,
 		// so the box must follow the input in document order.
@@ -90,6 +216,51 @@ public struct Toggle: ArenaBackedView {
 				Element(.span, [.class(ClassName("checkbox__box"))]) {}
 				Element(.span) { Text(title) }
 			}
+		}.viewNode
+	}
+
+	private var switchNode: ViewNode {
+		let slots = effectiveHeadless
+		var input: [ElementAttribute] = [.type("checkbox")]
+		// the input's own class slot sits right after `type`: a class-based
+		// switch pins `type`, `class`, `id`, then the state flags.
+		if let inputClass = slots.inputClass { input.append(.class(inputClass)) }
+		if let id = slots.id { input.append(.id(id)) }
+		if slots.isOn { input.append(.flag(.checked)) }
+		if slots.disabled { input.append(.flag(.disabled)) }
+		if let value = slots.value { input.append(.value(value)) }
+		if let ariaLabel = slots.ariaLabel { input.append(.aria([.label(ariaLabel)])) }
+		if slots.noRestore { input.append(.behavior(NoRestore())) }
+
+		var label: [ElementAttribute] = []
+		if let labelClass = slots.labelClass { label.append(.class(labelClass)) }
+		var track: [ElementAttribute] = []
+		if let trackClass = slots.trackClass { track.append(.class(trackClass)) }
+		var knob: [ElementAttribute] = []
+		if let knobClass = slots.knobClass { knob.append(.class(knobClass)) }
+
+		// an explicit `control` wins: it is the door for a caller that already
+		// holds the routing pair (a styled switch whose input id is derived,
+		// and whose handler reads the whole event).
+		let changeBinding: ControlBinding?
+		if let control = slots.control {
+			changeBinding = control
+		} else if let action = slots.onChange {
+			changeBinding = ControlBinding(id: slots.id.map { ComponentID($0) }, event: .change, outcome: { event in
+				try await action(event.checked ?? false)
+				return .refresh
+			})
+		} else {
+			changeBinding = nil
+		}
+
+		return Element(.label, label) {
+			if slots.captionLeading { slots.caption }
+			VoidElement(.input, input, control: changeBinding)
+			Element(.span, track) {
+				Element(.span, knob) {}
+			}
+			if !slots.captionLeading { slots.caption }
 		}.viewNode
 	}
 }

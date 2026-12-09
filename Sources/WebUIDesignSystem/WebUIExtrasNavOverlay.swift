@@ -6,6 +6,7 @@ import WebUI
 
 // MARK: WebUI Navbar
 /// a top application bar: brand, nav links, and trailing actions.
+@available(*, deprecated, message: "use NavigationStack(brand:links:sticky:search:mobileMenu:id:onNavigate:actions:)")
 public struct WebUINavbar: View {
     public struct Link: Sendable {
         public let label: String
@@ -74,51 +75,20 @@ public struct WebUINavbar: View {
     }
 
     public func render(into buffer: inout HTMLBuffer) {
-        let attrs: String
-        if let id, let onNavigate {
-            attrs = wiredControlAttributes(id: id, event: .click, handler: onNavigate)
-        } else {
-            attrs = ""
-        }
-        var html = "<nav class=\"navbar\(sticky ? " navbar--sticky" : "")\"\(attrs)>"
-        if let brand {
-            html += "<a class=\"navbar__brand\" href=\"/\"><span class=\"navbar__brand-mark\"></span>\(htmlEscape(brand))</a>"
-        }
-        if let search {
-            html += "<label class=\"navbar__search\"" + AriaRole.search.render() + ">"
-            html += "<input type=\"search\""
-            if let sid = search.id { html += " id=\"\(htmlEscape(sid))\"" }
-            html += " placeholder=\"\(htmlEscape(search.placeholder))\"" + Aria.label(search.placeholder).render() + ">"
-            if let shortcut = search.shortcut { html += "<kbd>\(htmlEscape(shortcut))</kbd>" }
-            html += "</label>"
-        }
-        if !links.isEmpty {
-            html += "<div class=\"navbar__links\">"
-            for (index, link) in links.enumerated() {
-                let linkID = id.map { " id=\"\(htmlEscape("\($0)-link-\(index)"))\"" } ?? ""
-                html += "<a class=\"navbar__link\(link.active ? " navbar__link--active" : "")\"\(linkID) href=\"\(htmlEscape(link.href))\">\(htmlEscape(link.label))</a>"
-            }
-            html += "</div>"
-        }
-        if hasActions {
-            html += "<div class=\"navbar__actions\">"
-        }
-        // the actions are a typed block: they render straight into the buffer
-        // between the prefix and the tail instead of being concatenated into one
-        // string. the bytes are the concatenation's.
-        buffer.append(html)
-        if hasActions {
-            actions.render(into: &buffer)
-            buffer.append("</div>")
-        }
-        html = ""
-        if mobileMenu {
-            html += "<button class=\"navbar__hamburger\" type=\"button\"" + Aria.label(mobileMenuLabel).render() + ">"
-            html += "<span></span><span></span><span></span>"
-            html += "</button>"
-        }
-        html += "</nav>"
-        buffer.append(html)
+        let stack = NavigationStack(
+            brand: brand,
+            links: links.map { NavigationStack.Link($0.label, href: $0.href, active: $0.active) },
+            sticky: sticky,
+            search: search.map {
+                NavigationStack.Search(placeholder: $0.placeholder, shortcut: $0.shortcut, id: $0.id)
+            },
+            mobileMenu: mobileMenu,
+            mobileMenuLabel: mobileMenuLabel,
+            id: id,
+            onNavigate: onNavigate,
+            actions: { actions }
+        )
+        stack.render(into: &buffer)
     }
 }
 
@@ -310,14 +280,13 @@ public struct WebUITransfer: View {
 
 // MARK: WebUI Button Group
 /// a joined group of buttons.
+@available(*, deprecated, message: "use ControlGroup(content:)")
 public struct WebUIButtonGroup: View {
     public let children: ViewNode
     public init(@ViewBuilder content: () -> ViewNode) { self.children = content() }
 
     public func render(into buffer: inout HTMLBuffer) {
-        buffer.append("<div class=\"button-group\"" + AriaRole.group.render() + ">")
-        children.render(into: &buffer)
-        buffer.append("</div>")
+        ControlGroup(content: { children }).render(into: &buffer)
     }
 }
 
@@ -446,6 +415,7 @@ public struct WebUIAccordion: View {
 /// is the reader's choice, so an `id` also carries `data-preserve-open` and the
 /// engine restores `open` across a replace. no id means no memo key, so the
 /// marker is omitted rather than emitted inert.
+@available(*, deprecated, message: "use DisclosureGroup(_:isExpanded:id:content:)")
 public struct WebUIDisclosure: View {
     public let summary: String
     public let open: Bool
@@ -463,19 +433,13 @@ public struct WebUIDisclosure: View {
     }
 
     public func render(into buffer: inout HTMLBuffer) {
-        Details(
-            open: open,
-            preserveOpen: id != nil,
-            attributes: [.class(ClassName("disclosure"))] + (id.map { [.id($0)] } ?? []),
-            summaryAttributes: [.class(ClassName("disclosure__summary"))],
-            summary: { Text(summary) },
-            content: { Div(class: ClassName("disclosure__body")) { children } }
-        ).viewNode.render(into: &buffer)
+        DisclosureGroup(summary, isExpanded: open, id: id, content: { children }).render(into: &buffer)
     }
 }
 
 // MARK: WebUI Collapse
 /// a single collapsible region.
+@available(*, deprecated, message: "use DisclosureGroup(_:isExpanded:id:content:) where a native <details> fits, or Div { } with the collapse classes where a routed toggle is needed")
 public struct WebUICollapse: View {
     public let header: String
     public let open: Bool
@@ -553,6 +517,7 @@ public struct WebUIActionSheet: View {
 
 // MARK: WebUI Bottom Sheet
 /// bottom-anchored modal surface.
+@available(*, deprecated, message: "use the sheet presentation modifier over a Div { } surface")
 public struct WebUIBottomSheet: View {
     public let title: String?
     public let children: ViewNode
@@ -621,6 +586,7 @@ public struct WebUIBottomSheet: View {
 
 // MARK: WebUI Drawer
 /// edge-anchored sliding surface.
+@available(*, deprecated, message: "use Drawer(content:) with the sheet's drawer classes")
 public struct WebUIDrawer: View {
 
     public let title: String?
@@ -709,6 +675,7 @@ public struct WebUIDrawer: View {
 
 // MARK: WebUI Popover
 /// an anchored floating popover with arrow.
+@available(*, deprecated, message: "use Popover(class:openSerial:content:)")
 public struct WebUIPopover: View {
 
     public let title: String?
@@ -870,6 +837,7 @@ public struct WebUILightbox: View {
 /// ArrowRight, and the safe triangle keeps it open while the pointer travels
 /// diagonally toward it. `submenu` stays the chevron-only flag it always was;
 /// an item with nested items is a submenu whether or not that flag is set.
+@available(*, deprecated, message: "use Menu(items:id:onSelect:) with .contextMenu(_:)")
 public struct WebUIMenu: View {
     public struct Item: Sendable {
         public let label: String
@@ -1047,6 +1015,7 @@ public struct WebUIMenu: View {
 /// declared placement plus the cursor marker, the caller's region carries
 /// `data-overlay-context` naming this menu's id, and the engine opens it at the
 /// pointer. `nil` keeps the static surface the component always rendered.
+@available(*, deprecated, message: "use Menu(items:id:onSelect:) with .contextMenu(_:)")
 public struct WebUIContextMenu: View {
     public let items: [WebUIMenu.Item]
     /// stable container id; when set with `onSelect` the inner menu self-wires
@@ -1347,6 +1316,7 @@ private extension Array where Element: Hashable {
 /// shapes: plain, strong, vertical, and a labelled rule. the label form is the
 /// two-line pair (text between the lines, e.g. "or"); the glyph form puts an
 /// icon badge on the line itself.
+@available(*, deprecated, message: "use Divider() for a plain rule, or Div { } with the divider classes for the labelled and glyph shapes")
 public struct WebUISeparator: View {
 
     public let orientation: Axis
