@@ -144,6 +144,19 @@ private struct ArenaOutlineBuilder {
 					pushChain(sub, subPayload.rootFirst, parent: frame.parent, into: &stack)
 				}
 				continue
+			case .styleScope(_, let firstChild, _, _), .styleContext(_, let firstChild, _, _):
+				// transparent, exactly as at render: a style catalog and a
+				// control-role context write no bytes, so neither contributes an
+				// outline node — their children take their place in the shape.
+				// the sibling chain is already below on the stack, so the
+				// children go on top of it and are visited first.
+				pushChain(frame.chunk, firstChild, parent: frame.parent, into: &stack)
+				continue
+			case .islandMount(_, _, _, let firstChild, _, _):
+				// the mount point writes no bytes of its own: its children are
+				// the server-rendered fallback, and they take its place.
+				pushChain(frame.chunk, firstChild, parent: frame.parent, into: &stack)
+				continue
 			case .text(let text, _):
 				append(
 					ArenaOutline.Node(

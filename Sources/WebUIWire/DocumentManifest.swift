@@ -1,0 +1,165 @@
+// the document-level facts one render walk harvests.
+//
+// a page's document assembly needs three things the body only knows while it
+// renders: the styles the body might address, the islands it mounts, and
+// whether it emitted framework markup that needs the design-system sheet.
+// every one of those used to be recovered by scanning the finished html
+// (`body.contains("class=\"icon\")`, a `data-webui-island="…"` regex), which is
+// a second pass over bytes the renderer had just written.
+//
+// the manifest is filled by the fused walk (`ViewNode.render(into:harvesting:)`)
+// instead: the walk that writes the bytes records what it wrote. a `nil`
+// manifest is the wasm path — no optional traffic beyond one branch per node,
+// no manifest, no harvest.
+//
+// this file is Foundation-free on purpose: it is part of the wire leaf, and an
+// island artifact links the wire.
+
+// MARK: - IslandDescriptor
+
+/// one capability island a rendered arena mounts.
+///
+/// the descriptor is what a document needs to boot a region: the grant name the
+/// engine matches `data-webui-island="…"` against, the artifact url it fetches
+/// lazily, and the hostcall capabilities the mount declares. it is a value, so
+/// the arena carries it — and a document reads it — without parsing rendered
+/// html for an attribute.
+public struct IslandDescriptor: Sendable, Hashable {
+	/// the capability grant: the engine fetches the artifact only for a name
+	/// the page's config carries.
+	public let name: String
+	/// the artifact url the engine fetches on first mount.
+	public let entryURL: String
+	/// the hostcall capabilities this mount declares.
+	public let capabilities: ClientCapabilities
+	/// whether the engine re-renders the region at its measured container
+	/// width (on mount and on every resize).
+	public let resizes: Bool
+
+	/// one island mount.
+	///
+	/// `entryURL` defaults to the engine's own lazy-fetch path
+	/// (`/__assets/webui-<name>.wasm`), which is the one spelling a product
+	/// almost always means.
+	public init(
+		name: String,
+		entryURL: String? = nil,
+		capabilities: ClientCapabilities = [],
+		resizes: Bool = false
+	) {
+		self.name = name
+		self.entryURL = entryURL ?? IslandDescriptor.assetURL(for: name)
+		self.capabilities = capabilities
+		self.resizes = resizes
+	}
+
+	/// the engine's lazy-fetch path for an island artifact: `/__assets/webui-<name>.wasm`.
+	public static func assetURL(for name: String) -> String {
+		"/__assets/webui-" + name + ".wasm"
+	}
+}
+
+// MARK: - DocumentManifest
+
+/// what a render walk recorded about the document it rendered.
+///
+/// a default-constructed manifest is empty: no rules, no islands, neither
+/// markup flag set. the walk fills it in render order, so `styles` reads in
+/// first-seen cascade order and `islands` in first-seen mount order.
+public struct DocumentManifest: Sendable {
+	/// every style the walk harvested, deduplicated by ``Style/token``.
+	///
+	/// the order is first-seen render order, which is the cascade order the
+	/// compiled sheet emits.
+	public private(set) var styles: [Style] = []
+
+	/// ``styles`` compiled into one sheet in the host layer.
+	///
+	/// it is compiled once, at the end of the walk that harvested the styles
+	/// (not per style and not per element), so a body that stacks the same six
+	/// styles on 50,000 rows compiles six rules once.
+	public private(set) var compiledStyles = CompiledStyleSheet(css: "", ruleCount: 0)
+
+	/// every island the walk mounted, deduplicated by name, in first-seen order.
+	public private(set) var islands: [IslandDescriptor] = []
+
+	/// whether the walk emitted an icon element — a `class="icon"` marker.
+	///
+	/// this is the fact `HTMLDocument.diagnostics` used to recover with
+	/// `body.contains("class=\"icon\")`.
+	public private(set) var usesIcons: Bool = false
+
+	/// whether the walk emitted a design-system component class.
+	///
+	/// the wire leaf cannot see the design system's generated class catalog
+	/// (`SheetClass` lives above it), so this reads the closed vocabulary the
+	/// leaf does own: the measured ``ControlClass`` tokens, plus the `icon`
+	/// marker, which is the framework's own component class.
+	public private(set) var usesDesignSystem: Bool = false
+
+	/// the style tokens already recorded — the dedupe, by 8-byte token.
+	private var seenStyleTokens: Set<StyleToken> = []
+
+	/// an empty manifest: nothing rendered yet.
+	public init() {}
+
+	// MARK: harvest doors
+	//
+	// package-scoped: the fused walk is the only producer. a caller reads the
+	// manifest, it does not build one.
+
+	/// record a style catalog the walk passed through.
+	package mutating func record(styles newStyles: [Style]) {
+		guard !newStyles.isEmpty else { return }
+		for style in newStyles where seenStyleTokens.insert(style.token).inserted {
+			styles.append(style)
+		}
+	}
+
+	/// record one island mount.
+	///
+	/// a repeat mount of the same name merges into the entry already recorded:
+	/// the capabilities union (a second mount can only grant more) and the
+	/// resize flag is the first mount that asked for it. this is the dedupe
+	/// `WebUIDocument.declaredIslandNames` performed with a `Set<String>`.
+	package mutating func record(island descriptor: IslandDescriptor, resizes: Bool) {
+		guard !descriptor.name.isEmpty else { return }
+		let entry = IslandDescriptor(
+			name: descriptor.name,
+			entryURL: descriptor.entryURL,
+			capabilities: descriptor.capabilities,
+			resizes: descriptor.resizes || resizes
+		)
+		guard let index = islands.firstIndex(where: { $0.name == entry.name }) else {
+			islands.append(entry)
+			return
+		}
+		let existing = islands[index]
+		islands[index] = IslandDescriptor(
+			name: existing.name,
+			entryURL: existing.entryURL,
+			capabilities: existing.capabilities.union(entry.capabilities),
+			resizes: existing.resizes || entry.resizes
+		)
+	}
+
+	/// record the icon marker.
+	package mutating func markUsesIcons() {
+		usesIcons = true
+	}
+
+	/// record a design-system component class.
+	package mutating func markUsesDesignSystem() {
+		usesDesignSystem = true
+	}
+
+	/// compile the harvested styles into ``compiledStyles``.
+	///
+	/// called once, at the end of a walk: compiling per style would rebuild the
+	/// sheet on every `styleScope` node, which is the O(U²) this door exists to
+	/// avoid.
+	package mutating func compileStyles() {
+		guard !styles.isEmpty else { return }
+		compiledStyles = StyleCompiler.compile(styles)
+	}
+}

@@ -80,6 +80,27 @@ enum ArenaNode: Sendable {
 	)
 	/// a child chunk linked instead of spliced.
 	case subArena(ArenaChunk, next: Int32)
+	/// a component, page or island's closed style catalog.
+	///
+	/// transparent: it contributes no bytes and its children render in order.
+	/// the catalog exists for the harvest — a document compiles the rules the
+	/// page might address from what the walk passed through, not from a scan of
+	/// the bytes it wrote.
+	case styleScope([Style], firstChild: Int32, lastChild: Int32, next: Int32)
+	/// the control roles a subtree inherits.
+	///
+	/// transparent like ``styleScope``: no bytes, children in order. the walk
+	/// carries the context on an O(1) stack, so a context pushed at depth one
+	/// is the one a node 200,000 levels down reads.
+	case styleContext(InheritedStyleContext, firstChild: Int32, lastChild: Int32, next: Int32)
+	/// a capability island's mount point.
+	///
+	/// transparent in bytes too, but its children are the server-rendered
+	/// fallback the region shows before (or without) the artifact, so they
+	/// render exactly like any other children. the harvest records the
+	/// descriptor, which is the typed replacement for scanning the body for
+	/// `data-webui-island="…"`.
+	case islandMount(IslandDescriptor, argsJSON: String, resize: Bool, firstChild: Int32, lastChild: Int32, next: Int32)
 
 	/// the absent-link sentinel.
 	static let none: Int32 = -1
@@ -113,6 +134,19 @@ extension ArenaNode {
 			)
 		case .subArena(let sub, let next):
 			return .subArena(sub, next: shift(next))
+		case .styleScope(let styles, let firstChild, let lastChild, let next):
+			return .styleScope(styles, firstChild: shift(firstChild), lastChild: shift(lastChild), next: shift(next))
+		case .styleContext(let context, let firstChild, let lastChild, let next):
+			return .styleContext(context, firstChild: shift(firstChild), lastChild: shift(lastChild), next: shift(next))
+		case .islandMount(let island, let args, let resize, let firstChild, let lastChild, let next):
+			return .islandMount(
+				island,
+				argsJSON: args,
+				resize: resize,
+				firstChild: shift(firstChild),
+				lastChild: shift(lastChild),
+				next: shift(next)
+			)
 		}
 	}
 
@@ -139,6 +173,19 @@ extension ArenaNode {
 			)
 		case .subArena(let sub, _):
 			return .subArena(sub, next: next)
+		case .styleScope(let styles, let firstChild, let lastChild, _):
+			return .styleScope(styles, firstChild: firstChild, lastChild: lastChild, next: next)
+		case .styleContext(let context, let firstChild, let lastChild, _):
+			return .styleContext(context, firstChild: firstChild, lastChild: lastChild, next: next)
+		case .islandMount(let island, let args, let resize, let firstChild, let lastChild, _):
+			return .islandMount(
+				island,
+				argsJSON: args,
+				resize: resize,
+				firstChild: firstChild,
+				lastChild: lastChild,
+				next: next
+			)
 		}
 	}
 
@@ -152,6 +199,10 @@ extension ArenaNode {
 		case .element(_, _, _, _, _, _, let next):
 			return next
 		case .subArena(_, let next):
+			return next
+		case .styleScope(_, _, _, let next), .styleContext(_, _, _, let next):
+			return next
+		case .islandMount(_, _, _, _, _, let next):
 			return next
 		}
 	}
@@ -330,6 +381,79 @@ public struct ViewNode: ArenaBackedView, Identified {
 		))
 		leaf.stableID = stableID
 		return leaf
+	}
+
+	/// a component, page or island's closed style catalog, with its content.
+	///
+	/// the node writes no bytes and renders `children` in order; it exists so
+	/// the harvest can compile the rules the page might address. the children
+	/// splice or link by the same `spliceThreshold` rule an element keeps, so a
+	/// scope wrapping a small subtree costs one extra node and a scope wrapping
+	/// a big one costs one link.
+	package static func styleScope(_ styles: [Style], children: ViewNode = .empty) -> ViewNode {
+		wrapped(children: children) { first, last in
+			.styleScope(styles, firstChild: first, lastChild: last, next: ArenaNode.none)
+		}
+	}
+
+	/// the control roles a subtree inherits, with its content.
+	///
+	/// transparent in bytes, like ``styleScope(_:children:)``: the walk pushes
+	/// the context on entry and restores the outer one after the children.
+	package static func styleContext(_ context: InheritedStyleContext, children: ViewNode = .empty) -> ViewNode {
+		wrapped(children: children) { first, last in
+			.styleContext(context, firstChild: first, lastChild: last, next: ArenaNode.none)
+		}
+	}
+
+	/// a capability island's mount point, with its server-rendered fallback.
+	///
+	/// `children` is the markup the region shows before (or without) the
+	/// artifact, so it renders exactly like any other children and the mount
+	/// contributes no bytes of its own. `resize` asks the engine to re-render
+	/// the region at its measured container width; `argsJSON` is the payload
+	/// the region carries in `data-webui-args`.
+	package static func islandMount(
+		_ island: IslandDescriptor,
+		argsJSON: String = "",
+		resize: Bool = false,
+		children: ViewNode = .empty
+	) -> ViewNode {
+		wrapped(children: children) { first, last in
+			.islandMount(island, argsJSON: argsJSON, resize: resize, firstChild: first, lastChild: last, next: ArenaNode.none)
+		}
+	}
+
+	/// one transparent container around `children`.
+	///
+	/// the child chunk is spliced into the parent when it is at most
+	/// `spliceThreshold` nodes and linked as a `.subArena` in O(1) when it is
+	/// larger — the same rule `element` keeps, so a modifier chain over a
+	/// transparent node cannot reintroduce the O(D²) copy the threshold exists
+	/// to prevent. `make` receives the child range, already rebased.
+	private static func wrapped(
+		children: ViewNode,
+		_ make: (Int32, Int32) -> ArenaNode
+	) -> ViewNode {
+		if let childChunk = children.chunk {
+			let childPayload = childChunk.snapshot()
+			if childPayload.rootFirst >= 0, !childPayload.nodes.isEmpty {
+				if childPayload.nodes.count <= spliceThreshold {
+					let base: Int32 = 1
+					var nodes: [ArenaNode] = []
+					nodes.reserveCapacity(1 + childPayload.nodes.count)
+					nodes.append(make(childPayload.rootFirst + base, childPayload.rootLast + base))
+					for child in childPayload.nodes { nodes.append(child.rebased(by: base)) }
+					return ViewNode(chunk: ArenaChunk(ChunkPayload(nodes: nodes, rootFirst: 0, rootLast: 0)))
+				}
+				var nodes: [ArenaNode] = []
+				nodes.reserveCapacity(2)
+				nodes.append(make(1, 1))
+				nodes.append(.subArena(childChunk, next: ArenaNode.none))
+				return ViewNode(chunk: ArenaChunk(ChunkPayload(nodes: nodes, rootFirst: 0, rootLast: 0)))
+			}
+		}
+		return node(make(ArenaNode.none, ArenaNode.none))
 	}
 
 	/// siblings in one chunk when they are small, linked when they are not.
@@ -557,11 +681,14 @@ public struct ViewNode: ArenaBackedView, Identified {
 			case .subArena(let sub, _):
 				parents.append((current, index))
 				current = sub
-			case .text, .trustedMarkup, .payload:
+			case .text, .trustedMarkup, .payload, .styleScope, .styleContext, .islandMount:
 				// no element can carry these: wrap the content in a settling
 				// node, which contributes the attributes and then lets the
 				// buffer fold them into the first tag it renders — or wrap the
 				// text in a span — exactly as `settlePendingAttributes` does.
+				// a transparent container settles the same way: the first
+				// element its children render is the one that takes the
+				// contribution.
 				let leaf = current
 				let wrapper = ArenaNode.rawRender(
 					attrs: attributes,
@@ -597,29 +724,68 @@ public struct ViewNode: ArenaBackedView, Identified {
 
 	// MARK: rendering
 
-	/// one frame of the walk: a sibling chain to continue, or an element to close.
+	/// one frame of the walk: a sibling chain to continue, an element to close,
+	/// or a control-role context to restore.
 	enum Frame {
 		case chain([ArenaNode], Int32)
 		case close
+		/// restore the outer control-role context once a `.styleContext`
+		/// subtree has rendered. pushed only by `.styleContext`, so a body with
+		/// no contexts never pays for it beyond the enum's tag.
+		case popStyleContext
 	}
 
 	/// the walk. one explicit frame stack — never a call per level, so depth is
 	/// bounded by memory rather than by the thread's stack.
 	public func render(into buffer: inout HTMLBuffer) {
 		guard let chunk else { return }
-		Self.renderChunk(chunk, into: &buffer)
+		var manifest: DocumentManifest? = nil
+		Self.renderChunk(chunk, into: &buffer, harvesting: &manifest)
+	}
+
+	/// the walk, recording what it renders into `manifest`.
+	///
+	/// one pass writes the bytes and harvests the document facts
+	/// (``DocumentManifest``) a page's assembly needs: the style catalogs it
+	/// passed through, the islands it mounted, and whether it emitted framework
+	/// markup. `nil` is the wasm path and the plain ``render(into:)`` door: no
+	/// manifest, no harvest, and the bytes are exactly the ones a render with
+	/// an empty manifest writes.
+	///
+	/// a `.styleContext` pushes an `InheritedStyleContext` frame, so the
+	/// context a node renders under is an O(1) stack pop away — and
+	/// `.styleScope`/`.styleContext`/`.islandMount` are all transparent: they
+	/// write no bytes of their own and their children render in order.
+	public func render(into buffer: inout HTMLBuffer, harvesting manifest: inout DocumentManifest?) {
+		guard let chunk else { return }
+		Self.renderChunk(chunk, into: &buffer, harvesting: &manifest)
 	}
 
 	static func renderChunk(_ chunk: ArenaChunk, into buffer: inout HTMLBuffer) {
+		var manifest: DocumentManifest? = nil
+		renderChunk(chunk, into: &buffer, harvesting: &manifest)
+	}
+
+	static func renderChunk(
+		_ chunk: ArenaChunk,
+		into buffer: inout HTMLBuffer,
+		harvesting manifest: inout DocumentManifest?
+	) {
 		let payload = chunk.snapshot()
 		guard payload.rootFirst >= 0 else { return }
 		var stack: [Frame] = []
 		stack.reserveCapacity(32)
 		stack.append(.chain(payload.nodes, payload.rootFirst))
+		// the inherited control-role contexts, innermost last: pushed on a
+		// `.styleContext` entry, popped when its subtree closes. one array, so
+		// 2,000 nested contexts cost 2,000 values and no recursion.
+		var contexts: [InheritedStyleContext] = []
 		while let frame = stack.popLast() {
 			switch frame {
 			case .close:
 				buffer.endElement()
+			case .popStyleContext:
+				contexts.removeLast()
 			case .chain(let nodes, let index):
 				switch nodes[Int(index)] {
 				case .text(let text, let next):
@@ -635,6 +801,7 @@ public struct ViewNode: ArenaBackedView, Identified {
 					renderRaw(attrs, controls, render, into: &buffer)
 					push(&stack, nodes, next)
 				case .element(let tag, let isVoid, let attrs, let controls, let firstChild, _, let next):
+					if manifest != nil { Self.harvestClasses(attrs, into: &manifest) }
 					openElement(tag: tag, isVoid: isVoid, attributes: attrs, controls: controls, into: &buffer)
 					if isVoid {
 						push(&stack, nodes, next)
@@ -650,9 +817,67 @@ public struct ViewNode: ArenaBackedView, Identified {
 					if subPayload.rootFirst >= 0 {
 						stack.append(.chain(subPayload.nodes, subPayload.rootFirst))
 					}
+				case .styleScope(let styles, let firstChild, _, let next):
+					// transparent: the catalog emits no bytes, its children do.
+					manifest?.record(styles: styles)
+					push(&stack, nodes, next)
+					push(&stack, nodes, firstChild)
+				case .styleContext(let inherited, let firstChild, _, let next):
+					// transparent: enter the context, render the children, and
+					// restore the outer one — the pop rides the same stack, so
+					// nesting costs no call.
+					push(&stack, nodes, next)
+					stack.append(.popStyleContext)
+					contexts.append(inherited)
+					push(&stack, nodes, firstChild)
+				case .islandMount(let island, _, let resize, let firstChild, _, let next):
+					// transparent: the children are the server-rendered
+					// fallback the region paints before the artifact mounts.
+					manifest?.record(island: island, resizes: resize)
+					push(&stack, nodes, next)
+					push(&stack, nodes, firstChild)
 				}
 			}
 		}
+		// one compile per walk, not one per scope: the sheet is built from every
+		// style the walk recorded, deduplicated by token.
+		manifest?.compileStyles()
+	}
+
+	/// record the framework markup one element's attribute bag carries.
+	///
+	/// this is the typed replacement for scanning the rendered body for
+	/// `class="icon"`: the walk knows the class tokens it is about to write, so
+	/// it reads them off the bag instead of off the bytes. only the class bag is
+	/// inspected — a `data-` value that happens to contain `icon` never counts.
+	private static func harvestClasses(_ attributes: [ElementAttribute], into manifest: inout DocumentManifest?) {
+		for attribute in attributes {
+			guard case .class(let name) = attribute else { continue }
+			for token in name.value.split(whereSeparator: isClassTokenSeparator) {
+				if token == "icon" { manifest?.markUsesIcons() }
+				if isDesignSystemClassToken(token) { manifest?.markUsesDesignSystem() }
+			}
+		}
+	}
+
+	/// the whitespace a `class` attribute separates its tokens with.
+	private static func isClassTokenSeparator(_ character: Character) -> Bool {
+		character.isWhitespace
+	}
+
+	/// whether a class token is one the design-system sheet declares.
+	///
+	/// the wire leaf cannot see the generated `SheetClass` catalog (it lives in
+	/// `WebUIDesignSystem`, above this leaf), so the closed vocabulary it can
+	/// check is ``ControlClass`` — the 17 measured control selectors — plus the
+	/// `icon` marker, which is the framework's own component class. a host's own
+	/// class names are never counted, so the flag means "framework markup",
+	/// which is what the missing-stylesheet diagnostic asks.
+	private static func isDesignSystemClassToken(_ token: Substring) -> Bool {
+		for controlClass in ControlClass.allCases where controlClass.cssClass == token {
+			return true
+		}
+		return token == "icon"
 	}
 
 	private static func push(_ stack: inout [Frame], _ nodes: [ArenaNode], _ index: Int32) {
@@ -738,7 +963,7 @@ public struct ViewNode: ArenaBackedView, Identified {
 		var stack: [Frame] = [.chain(root.nodes, root.rootFirst)]
 		while let frame = stack.popLast() {
 			switch frame {
-			case .close:
+			case .close, .popStyleContext:
 				continue
 			case .chain(let nodes, let index):
 				switch nodes[Int(index)] {
@@ -755,6 +980,16 @@ public struct ViewNode: ArenaBackedView, Identified {
 					if subPayload.rootFirst >= 0 {
 						stack.append(.chain(subPayload.nodes, subPayload.rootFirst))
 					}
+				case .styleScope(_, let firstChild, _, let next), .styleContext(_, let firstChild, _, let next):
+					// transparent, exactly as at render: no bytes, so no node —
+					// the children are visited before the next sibling.
+					Self.push(&stack, nodes, next)
+					Self.push(&stack, nodes, firstChild)
+				case .islandMount(_, _, _, let firstChild, _, let next):
+					// the children are the server-rendered fallback, so a
+					// payload inside one is still in this subtree.
+					Self.push(&stack, nodes, next)
+					Self.push(&stack, nodes, firstChild)
 				case .text(_, let next), .trustedMarkup(_, _, let next), .rawRender(_, _, _, let next):
 					Self.push(&stack, nodes, next)
 				}
@@ -796,5 +1031,23 @@ public struct ViewNode: ArenaBackedView, Identified {
 			buffer.addAttribute(routingAttributeText([wire]))
 		}
 		buffer.settlePendingAttributes(from: mark)
+	}
+}
+
+// MARK: - style class emission
+
+extension StyleToken {
+	/// append this token's ten class-name bytes (`w-` plus eight base36 digits)
+	/// to `buffer`, building no `String`.
+	///
+	/// this is the emit door a style class takes onto an element: ``cssClass``
+	/// is the readable spelling, but a page with U styles would then allocate U
+	/// class strings per element. `writeBytes(into:)` packs the digits into a
+	/// byte array and `appendBytes` moves them into the buffer's own storage, so
+	/// `scratch` is the walk's one reusable array rather than one per element.
+	package func appendClassBytes(to buffer: inout HTMLBuffer, scratch: inout [UInt8]) {
+		scratch.removeAll(keepingCapacity: true)
+		writeBytes(into: &scratch)
+		buffer.appendBytes(scratch)
 	}
 }
