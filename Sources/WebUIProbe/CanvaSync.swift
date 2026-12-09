@@ -287,6 +287,14 @@ struct CanvaSyncProbeApp: WebApp {
 		return [composition.rooms, composition.presence]
 	}
 
+	/// the room reports the server's own request count: the phase-3 gate asserts
+	/// an offline reload costs exactly one request, so the counter has to be the
+	/// server's, not the probe's.
+	func configure(server: WebUIServer) async {
+		guard let composition else { return }
+		await composition.ingress.setRequestCounter { await server.servedRequestCount }
+	}
+
 	@WebSceneBuilder var body: [WebSceneItem] {
 		if let composition {
 			WebSceneItem.responder(.get, CanvaSyncRootPath.self, CanvaSyncPageResponder(

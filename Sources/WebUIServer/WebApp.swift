@@ -160,6 +160,14 @@ public protocol WebApp: Sendable {
 	/// in this order after it, so their cleanup is the group's: there is no
 	/// `shutdown()` to call and no ad-hoc task to cancel by hand.
 	var extraServices: [any Service] { get }
+	/// wire something to the server this app just built, before it binds.
+	///
+	/// the door for an app that has to hand the server's own identity to a
+	/// component — a room ingress reporting the request count a stats route
+	/// publishes, a publisher that fans out through the socket. it runs once,
+	/// after the server exists and before the group starts it, so the wiring is
+	/// in place for the first request.
+	func configure(server: WebUIServer) async
 	@WebSceneBuilder var body: [WebSceneItem] { get }
 }
 
@@ -167,6 +175,8 @@ extension WebApp {
 	public var configuration: WebUIServerConfig { WebUIServerConfig() }
 	/// no extra services by default: an app with nothing to run but the server.
 	public var extraServices: [any Service] { [] }
+	/// nothing to wire by default.
+	public func configure(server: WebUIServer) async {}
 
 	/// the room a `.durable` scene mounts when the app does not build its own
 	/// ingress.
@@ -406,6 +416,9 @@ extension WebApp {
 			buildStamp: plan.buildStamp
 		)
 		var services: [any Service] = [WebUIServerService(server: server)]
+		// the app's own wiring exists before the first request: a stats route
+		// must read a counter that is already incrementing.
+		await configure(server: server)
 		services.append(contentsOf: plan.roomServices)
 		// the app's own services run in the same group, after the server: the
 		// group starts them in order and — on shutdown — stops them in reverse,

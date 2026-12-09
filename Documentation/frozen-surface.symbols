@@ -10,7 +10,7 @@
 # forced it. `Tests/WebUITests/FrozenSurfaceTests.swift` fails when this
 # file and a fresh extraction diverge, naming every added and removed symbol.
 #
-# re-measured 2026-12-09: 8513 symbols across 12 modules.
+# re-measured 2026-12-09: 8514 symbols across 12 modules.
 
 ## WebUIWire
 
@@ -8108,6 +8108,7 @@ WALWorkExecutor.perform(_:)
 WebApp
 WebApp.body
 WebApp.configuration
+WebApp.configure(server:)
 WebApp.durableRoomID
 WebApp.extraServices
 WebApp.init()
