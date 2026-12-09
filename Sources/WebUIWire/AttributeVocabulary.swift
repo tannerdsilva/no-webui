@@ -99,7 +99,7 @@ extension View {
 	/// condition holds.
 	///
 	/// concrete return type, not `some View`: an opaque result cannot be
-	/// inferred as the element type of an `@ElementBuilder` loop body, so `some View`
+	/// inferred as the element type of an `@ViewBuilder` loop body, so `some View`
 	/// here blocks `for` loops that apply a tooltip. the sibling `.id`/`.class`
 	/// return the same `ViewNode`.
 	public consuming func title(_ text: String, when condition: Bool = true) -> ViewNode {

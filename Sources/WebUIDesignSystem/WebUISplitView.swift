@@ -48,8 +48,8 @@ public struct WebUISplitView: View {
 		storageKey: String? = nil,
 		collapsible: Collapsible? = nil,
 		id: String? = nil,
-		@ElementBuilder leading: () -> ViewNode,
-		@ElementBuilder trailing: () -> ViewNode
+		@ViewBuilder leading: () -> ViewNode,
+		@ViewBuilder trailing: () -> ViewNode
 	) {
 		// a ratio outside its own constraints is not a usable pane: clamp the
 		// constraints first (a caller may pass them inverted), then the ratio.
@@ -151,7 +151,7 @@ public struct WebUIDockLayout: View {
 		apps: [DockApp],
 		label: String = "Dock",
 		id: String? = nil,
-		@ElementBuilder content: () -> ViewNode
+		@ViewBuilder content: () -> ViewNode
 	) {
 		self.apps = apps
 		self.label = label

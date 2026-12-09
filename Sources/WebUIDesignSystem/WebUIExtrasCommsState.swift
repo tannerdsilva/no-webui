@@ -109,7 +109,7 @@ public struct WebUINotification: View {
 /// a stack container for toasts.
 public struct WebUIToastStack: View {
     public let children: ViewNode
-    public init(@ElementBuilder content: () -> ViewNode) { self.children = content() }
+    public init(@ViewBuilder content: () -> ViewNode) { self.children = content() }
 
     public func render(into buffer: inout HTMLBuffer) {
         buffer.append("<div class=\"toast-stack\"" + Aria.live(.polite).render() + ">")

@@ -80,7 +80,7 @@ struct StyledElementMacroExpansionTests {
                 public init(
                     id: String? = nil,
                     class extra: ClassName? = nil,
-                    @ElementBuilder content: () -> ViewNode
+                    @ViewBuilder content: () -> ViewNode
                 ) {
 
                     self.id = id
@@ -173,7 +173,7 @@ struct StyledElementMacroExpansionTests {
                     stack: Stack? = nil,
                     id: String? = nil,
                     class extra: ClassName? = nil,
-                    @ElementBuilder content: () -> ViewNode
+                    @ViewBuilder content: () -> ViewNode
                 ) {
                     self.name = name
                     self.stack = stack
@@ -249,7 +249,7 @@ struct StyledElementMacroExpansionTests {
                     body: String,
                     id: String? = nil,
                     class extra: ClassName? = nil,
-                    @ElementBuilder content: () -> ViewNode
+                    @ViewBuilder content: () -> ViewNode
                 ) {
                     self.title = title
                     self.sub = sub
@@ -316,7 +316,7 @@ struct StyledElementMacroExpansionTests {
                 init(
                     id: String? = nil,
                     class extra: ClassName? = nil,
-                    @ElementBuilder content: () -> ViewNode
+                    @ViewBuilder content: () -> ViewNode
                 ) {
 
                     self.id = id
@@ -385,7 +385,7 @@ struct StyledElementMacroExpansionTests {
                 init(
                     id: String? = nil,
                     class extra: ClassName? = nil,
-                    @ElementBuilder content: () -> ViewNode
+                    @ViewBuilder content: () -> ViewNode
                 ) {
 
                     self.id = id

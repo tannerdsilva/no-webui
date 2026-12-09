@@ -19,6 +19,11 @@ public protocol View: BufferRendering, Sendable {
 	/// what ``body`` produces: `Never` for a view that renders itself.
 	associatedtype Body: View = Never
 	/// the view this one is composed from, or a trap for a primitive view.
+	///
+	/// no result-builder attribute here: on a protocol requirement it rewrites
+	/// every witness — including `Never`'s `fatalError()` — and does not let a
+	/// conformer write a multi-statement block anyway (compile-probed on
+	/// Swift 6.4). a composition annotates its own `body` with `@ViewBuilder`.
 	var body: Body { get }
 	/// this view's subtree, as one flat node.
 	///

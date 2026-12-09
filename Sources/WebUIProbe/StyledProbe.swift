@@ -207,7 +207,7 @@ enum Legacy {
             title: String? = nil,
             sub: String? = nil,
             extraClass: String? = nil,
-            @ElementBuilder body: () -> Body
+            @ViewBuilder body: () -> Body
         ) {
             self.title = title
             self.sub = sub

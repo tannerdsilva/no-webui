@@ -853,7 +853,7 @@ extension View {
     /// ships no bytes for it.
     public func overlay(
         alignment: Alignment = .center,
-        @ElementBuilder content: () -> ViewNode
+        @ViewBuilder content: () -> ViewNode
     ) -> ViewNode {
         let layered = content()
         let layer = Element(.div, Self.overlayInsets(alignment)) { layered }.viewNode

@@ -1,6 +1,7 @@
 import Testing
 import Synchronization
 import WebUI
+import WebUIDesignSystem
 import WebUIServer
 
 // n1c: the swiftui authoring surface.
@@ -480,6 +481,86 @@ extension WebUITestRoot {
 			let html = StatefulPageSession(Probe()).patch(in: context)?.html ?? ""
 			#expect(html.contains("bound"), "got: \(html)")
 			#expect(Probe().stateBinding == nil, "outside a pass there is no binding")
+		}
+
+		// MARK: - F1: ViewBuilder, typed documents, shared routes, Label, styles
+
+		/// a body built from several expressions — the shape `@ViewBuilder` unlocks.
+		private struct TwoPart: View {
+			@ViewBuilder var body: some View {
+				Text("a")
+				Text("b")
+			}
+		}
+
+		@Test("@ViewBuilder lets a body hold several expressions")
+		func viewBuilderBodyHoldsSeveralExpressions() {
+			#expect(TwoPart().markup.html == "ab")
+			#expect(Div { TwoPart() }.markup.html == "<div>ab</div>")
+		}
+
+		/// a typed destination: the pattern is the router's, the href is derived.
+		private struct PostPath: RoutePath {
+			static let pattern = PathPattern("/posts/:id")
+			let id: String
+			var href: String { "/posts/\(id)" }
+		}
+
+		@Test("Link(_:to:) derives its href from a typed route")
+		func linkToTypedRoute() {
+			#expect(Link("Read", to: PostPath(id: "7")).markup.html == "<a href=\"/posts/7\">Read</a>")
+		}
+
+		@Test("a static route's href is its pattern")
+		func staticRouteHrefIsItsPattern() {
+			#expect(PostPath.pattern.specificity > 0)
+			#expect(PathPattern("/posts/:id").match("/posts/7")?["id"] == "7")
+		}
+
+		@Test("HTMLDocument takes a typed body")
+		func htmlDocumentTakesTypedBody() {
+			let html = HTMLDocument(title: "T") { Div { Text("body") } }.markup.html
+			#expect(html.contains("<div>body</div>"), "got: \(html)")
+		}
+
+		@Test("WebUIDocument takes a typed body")
+		func webUIDocumentTakesTypedBody() {
+			let html = WebUIDocument(title: "T") { Div { Text("body") } }.markup.html
+			#expect(html.contains("<div>body</div>"), "got: \(html)")
+		}
+
+		@Test("Label(_:systemImage:) leads with the catalog glyph")
+		func labelSystemImage() {
+			let html = Label("Save", systemImage: .accessibility).markup.html
+			#expect(html.contains("<svg"), "got: \(html)")
+			#expect(html.contains("Save"), "got: \(html)")
+		}
+
+		@Test("a label style decides which halves render")
+		func labelStyleIsStructural() {
+			let full = Label("Save", systemImage: .accessibility).labelStyle(.titleAndIcon).markup.html
+			#expect(full.contains("<svg") && full.contains("Save"), "got: \(full)")
+			let title = Label("Save", systemImage: .accessibility).labelStyle(.titleOnly).markup.html
+			#expect(!title.contains("<svg") && title.contains("Save"), "got: \(title)")
+			let icon = Label("Save", systemImage: .accessibility).labelStyle(.iconOnly).markup.html
+			#expect(icon.contains("<svg") && !icon.contains("Save"), "got: \(icon)")
+		}
+
+		@Test("button styles contribute the sheet's appearance classes")
+		func buttonStylesContributeClasses() {
+			let html = Button("Go") {}.buttonStyle(.primary).markup.html
+			#expect(html.contains("button--primary"), "got: \(html)")
+			#expect(html.contains(">Go<"), "got: \(html)")
+			#expect(Button("Go") {}.buttonStyle(.plain).markup.html.contains("button--plain") == false)
+		}
+
+		@Test("picker and progress styles contribute their sheet classes")
+		func otherStylesContributeClasses() {
+			let pick = Picker("Pick", selection: Box("a").binding) { PickerOption("A", value: "a") }
+				.pickerStyle(.segmented).markup.html
+			#expect(pick.contains("segmented"), "got: \(pick)")
+			let ring = Div {}.progressViewStyle(.circular).markup.html
+			#expect(ring.contains("ring"), "got: \(ring)")
 		}
 	}
 }

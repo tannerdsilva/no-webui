@@ -770,7 +770,7 @@ public struct WebUIField: View {
         count: String? = nil,
         helper: String? = nil,
         helperIsError: Bool = false,
-        @ElementBuilder content: () -> ViewNode
+        @ViewBuilder content: () -> ViewNode
     ) {
         self.label = label
         self.controlID = controlID

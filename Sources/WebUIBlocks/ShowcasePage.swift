@@ -1442,13 +1442,13 @@ package struct ShowcasePage: Sendable, BufferRendering {
     /// the builder already hands every block a `ViewNode`, so this helper takes
     /// one and adds nothing — no erasure boundary, no per-section frame. the
     /// markup is identical: a node renders its children in order.
-    func section(_ title: String, _ id: String, @ElementBuilder content: () -> ViewNode) -> ViewNode {
+    func section(_ title: String, _ id: String, @ViewBuilder content: () -> ViewNode) -> ViewNode {
         Section(class: "showcase-section") {
             content()
         }.id(id).viewNode
     }
 
-    func demoCard<C: View>(_ title: String, @ElementBuilder content: () -> C) -> some View {
+    func demoCard<C: View>(_ title: String, @ViewBuilder content: () -> C) -> some View {
         WebUICard(elevation: .outlined) {
             VStack(spacing: 12) {
                 Heading(title, level: .h3).class("demo-card-title")

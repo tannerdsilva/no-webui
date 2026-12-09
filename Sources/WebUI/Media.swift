@@ -132,7 +132,7 @@ public struct Video: ArenaBackedView {
 		muted: Bool = false,
 		loop: Bool = false,
 		playsInline: Bool = false,
-		@ElementBuilder tracks: () -> ViewNode
+		@ViewBuilder tracks: () -> ViewNode
 	) {
 		self.src = src
 		self.poster = poster
@@ -185,7 +185,7 @@ public struct Audio: ArenaBackedView {
 		autoplay: Bool = false,
 		muted: Bool = false,
 		loop: Bool = false,
-		@ElementBuilder tracks: () -> ViewNode
+		@ViewBuilder tracks: () -> ViewNode
 	) {
 		self.src = src
 		self.controls = controls
@@ -214,7 +214,7 @@ public struct Audio: ArenaBackedView {
 public struct Picture: ArenaBackedView {
 	public let tracks: ViewNode
 
-	public init(@ElementBuilder tracks: () -> ViewNode) {
+	public init(@ViewBuilder tracks: () -> ViewNode) {
 		self.tracks = tracks()
 	}
 

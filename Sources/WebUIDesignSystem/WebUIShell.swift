@@ -382,7 +382,7 @@ public struct WebUIPanel: View {
         id: String? = nil,
         edge: PanelEdge = .leading,
         actions: [any View] = [],    // erased: heterogeneous caller-built array
-        @ElementBuilder content: () -> ViewNode
+        @ViewBuilder content: () -> ViewNode
     ) {
         self.title = title
         self.subtitle = subtitle

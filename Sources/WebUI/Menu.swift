@@ -35,7 +35,7 @@ public struct Menu: ArenaBackedView {
 		openSerial: Int? = nil,
 		roving: Bool = true,
 		control: ControlBinding? = nil,
-		@ElementBuilder content: () -> ViewNode
+		@ViewBuilder content: () -> ViewNode
 	) {
 		self.id = id
 		self.class = `class`

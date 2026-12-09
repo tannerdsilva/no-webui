@@ -53,7 +53,7 @@ public struct Div: ArenaBackedView {
     public init(
         id: String? = nil,
         class: ClassName? = nil,
-        @ElementBuilder content: () -> ViewNode
+        @ViewBuilder content: () -> ViewNode
     ) {
         self.id = id
         self.class = `class`
@@ -77,7 +77,7 @@ public struct Span: ArenaBackedView {
     public init(
         id: String? = nil,
         class: ClassName? = nil,
-        @ElementBuilder content: () -> ViewNode
+        @ViewBuilder content: () -> ViewNode
     ) {
         self.id = id
         self.class = `class`
@@ -92,7 +92,7 @@ public struct Span: ArenaBackedView {
 // MARK: - Button
 //
 // one non-generic shape for every button: a `ViewNode` label — escaped text
-// from a title, or an `@ElementBuilder` body — and an optional inline action
+// from a title, or an `@ViewBuilder` body — and an optional inline action
 // that settles ONE `ControlBinding` on the button's own element node.
 //
 // the binding routes under `routing`, else `id`, else `nil` so the render pass
@@ -164,7 +164,7 @@ public struct Button: ArenaBackedView {
         name: String? = nil,
         routing: ComponentID? = nil,
         action: @escaping RefreshAction,
-        @ElementBuilder label: () -> ViewNode
+        @ViewBuilder label: () -> ViewNode
     ) {
         self.init(
             id: id,
@@ -229,7 +229,7 @@ public struct Button: ArenaBackedView {
         type: ButtonType = .button,
         disabled: Bool = false,
         name: String? = nil,
-        @ElementBuilder label: () -> ViewNode
+        @ViewBuilder label: () -> ViewNode
     ) {
         self.init(
             id: id,
@@ -476,6 +476,18 @@ public struct Link: View {
         self.rel = rel
     }
 
+    /// a link to a typed route: the href is derived from the value, so the
+    /// pattern the router registers and the path the anchor emits cannot drift.
+    public init(
+        _ text: String,
+        to route: some RoutePath,
+        class: ClassName? = nil,
+        target: LinkTarget? = nil,
+        rel: LinkRel? = nil
+    ) {
+        self.init(text, href: route.href, class: `class`, target: target, rel: rel)
+    }
+
     public func render(into buffer: inout HTMLBuffer) {
         // a rejected href still renders the text alone, never an empty `<a>`;
         // `.href` sanitizes the already-sanitized value again (idempotent) and
@@ -590,7 +602,7 @@ public struct UnorderedList: ArenaBackedView {
     public let content: ViewNode
     public let `class`: ClassName?
 
-    public init(class: ClassName? = nil, @ElementBuilder items: () -> ViewNode) {
+    public init(class: ClassName? = nil, @ViewBuilder items: () -> ViewNode) {
         self.class = `class`
         self.content = items()
     }
@@ -606,7 +618,7 @@ public struct OrderedList: ArenaBackedView {
     public let content: ViewNode
     public let `class`: ClassName?
 
-    public init(class: ClassName? = nil, @ElementBuilder items: () -> ViewNode) {
+    public init(class: ClassName? = nil, @ViewBuilder items: () -> ViewNode) {
         self.class = `class`
         self.content = items()
     }
@@ -686,14 +698,39 @@ public struct Label: View {
     public let text: String
     public let `for`: String?
     public let `class`: ClassName?
+    /// a leading glyph (the `Label(_:systemImage:)` door renders its icon here).
+    /// nil keeps the 8.x byte-identical `<label>` shape.
+    public let leading: ViewNode?
 
     public init(_ text: String, for: String? = nil, class: ClassName? = nil) {
         self.text = text
         self.for = `for`
         self.class = `class`
+        self.leading = nil
+    }
+
+    /// a label with a leading view — the shape `Label("Save", systemImage: .check)`
+    /// settles into. `for` is ignored: an icon label is not a form label.
+    public init(_ text: String, leading: ViewNode, class: ClassName? = nil) {
+        self.text = text
+        self.for = nil
+        self.class = `class`
+        self.leading = leading
     }
 
     public func render(into buffer: inout HTMLBuffer) {
+        if let leading {
+            // the swiftui shape: glyph then title, inside one inline span.
+            // no class is invented — the sheet declares no `.label` token, so
+            // the span borrows its context's typography.
+            Element(.span, `class`.map { [.class($0)] } ?? []) {
+                Group {
+                    leading
+                    Text(text)
+                }
+            }.render(into: &buffer)
+            return
+        }
         // `for` then `class` — the emitted order, each conditional.
         var bag: [ElementAttribute] = []
         if let forVal = `for` { bag.append(.for(forVal)) }
@@ -846,7 +883,7 @@ public struct ForEach: ArenaBackedView {
 	public let viewNode: ViewNode
 
 	/// builds `content` once per element, now, in the caller's isolation.
-	public init<S: Sequence>(_ data: S, @ElementBuilder content: (S.Element) -> ViewNode) {
+	public init<S: Sequence>(_ data: S, @ViewBuilder content: (S.Element) -> ViewNode) {
 		self.viewNode = .group(data.map { content($0) })
 	}
 }
@@ -855,7 +892,7 @@ public struct ForEach: ArenaBackedView {
 /// a container that frames nothing: its node is its children's node, so nesting costs no depth.
 public struct Group: ArenaBackedView {
     public let content: ViewNode
-    public init(@ElementBuilder content: () -> ViewNode) {
+    public init(@ViewBuilder content: () -> ViewNode) {
         self.content = content()
     }
 
@@ -913,7 +950,7 @@ public struct Form: ArenaBackedView {
         class: ClassName? = nil,
         csrfToken: String? = nil,
         onSubmit: (@Sendable (FormValues) -> Void)? = nil,
-        @ElementBuilder content: () -> ViewNode
+        @ViewBuilder content: () -> ViewNode
     ) {
         self.action = action
         self.method = method
@@ -936,7 +973,7 @@ public struct Form: ArenaBackedView {
         class: ClassName? = nil,
         csrfToken: String? = nil,
         onSubmit: (@Sendable (FormValues) -> Void)? = nil,
-        @ElementBuilder content: () -> ViewNode
+        @ViewBuilder content: () -> ViewNode
     ) {
         self.action = action
         self.method = FormMethod(rawValue: method) ?? .post
@@ -1005,7 +1042,7 @@ public struct Form: ArenaBackedView {
 public struct Small: ArenaBackedView {
     public let content: ViewNode
     public init(_ text: String) { self.content = ViewNode.text(text) }
-    public init(@ElementBuilder content: () -> ViewNode) { self.content = content() }
+    public init(@ViewBuilder content: () -> ViewNode) { self.content = content() }
     public var viewNode: ViewNode { .element(tag: .small, children: content) }
 }
 
@@ -1013,7 +1050,7 @@ public struct Small: ArenaBackedView {
 public struct InlineCode: ArenaBackedView {
     public let content: ViewNode
     public init(_ text: String) { self.content = ViewNode.text(text) }
-    public init(@ElementBuilder content: () -> ViewNode) { self.content = content() }
+    public init(@ViewBuilder content: () -> ViewNode) { self.content = content() }
     public var viewNode: ViewNode { .element(tag: .code, children: content) }
 }
 
@@ -1021,7 +1058,7 @@ public struct InlineCode: ArenaBackedView {
 public struct Preformatted: ArenaBackedView {
     public let content: ViewNode
     public init(_ text: String) { self.content = ViewNode.text(text) }
-    public init(@ElementBuilder content: () -> ViewNode) { self.content = content() }
+    public init(@ViewBuilder content: () -> ViewNode) { self.content = content() }
     public var viewNode: ViewNode { .element(tag: .pre, children: content) }
 }
 
@@ -1029,7 +1066,7 @@ public struct Preformatted: ArenaBackedView {
 public struct Strong: ArenaBackedView {
     public let content: ViewNode
     public init(_ text: String) { self.content = ViewNode.text(text) }
-    public init(@ElementBuilder content: () -> ViewNode) { self.content = content() }
+    public init(@ViewBuilder content: () -> ViewNode) { self.content = content() }
     public var viewNode: ViewNode { .element(tag: .strong, children: content) }
 }
 
@@ -1037,7 +1074,7 @@ public struct Strong: ArenaBackedView {
 public struct Emphasis: ArenaBackedView {
     public let content: ViewNode
     public init(_ text: String) { self.content = ViewNode.text(text) }
-    public init(@ElementBuilder content: () -> ViewNode) { self.content = content() }
+    public init(@ViewBuilder content: () -> ViewNode) { self.content = content() }
     public var viewNode: ViewNode { .element(tag: .em, children: content) }
 }
 
@@ -1045,7 +1082,7 @@ public struct Emphasis: ArenaBackedView {
 public struct Blockquote: ArenaBackedView {
     public let content: ViewNode
     public init(_ text: String) { self.content = ViewNode.text(text) }
-    public init(@ElementBuilder content: () -> ViewNode) { self.content = content() }
+    public init(@ViewBuilder content: () -> ViewNode) { self.content = content() }
     public var viewNode: ViewNode { .element(tag: .blockquote, children: content) }
 }
 
@@ -1053,7 +1090,7 @@ public struct Blockquote: ArenaBackedView {
 public struct Article: ArenaBackedView {
     public let content: ViewNode
     public init(_ text: String) { self.content = ViewNode.text(text) }
-    public init(@ElementBuilder content: () -> ViewNode) { self.content = content() }
+    public init(@ViewBuilder content: () -> ViewNode) { self.content = content() }
     public var viewNode: ViewNode { .element(tag: .article, children: content) }
 }
 
@@ -1084,8 +1121,8 @@ public struct Details: ArenaBackedView {
                 preserveOpen: Bool = false,
                 attributes: [ElementAttribute] = [],
                 summaryAttributes: [ElementAttribute] = [],
-                @ElementBuilder summary: () -> ViewNode,
-                @ElementBuilder content: () -> ViewNode) {
+                @ViewBuilder summary: () -> ViewNode,
+                @ViewBuilder content: () -> ViewNode) {
         self.isOpen = open
         self.preserveOpen = preserveOpen
         self.attributes = attributes

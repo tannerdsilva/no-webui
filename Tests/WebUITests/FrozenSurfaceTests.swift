@@ -118,13 +118,20 @@ enum FrozenSurface {
 	}
 
 	static func extractorPath() throws -> String {
+		// PATH first, xcrun second: the extractor must be the SAME toolchain
+		// that built the modules. xcrun answers with Xcode's default
+		// toolchain, and a module built by a Swiftly toolchain is rejected by
+		// Xcode's extractor ("compiled module was created by a different
+		// version of the compiler"). a caller running a non-Xcode toolchain
+		// prefixes PATH with it, which is what the error message already says.
+		let viaWhich = try run("which", ["swift-symbolgraph-extract"])
+		if viaWhich.code == 0 {
+			let path = viaWhich.out.trimmingCharacters(in: .whitespacesAndNewlines)
+			if !path.isEmpty { return path }
+		}
 		let viaXcrun = try run("xcrun", ["-f", "swift-symbolgraph-extract"])
 		if viaXcrun.code == 0, !viaXcrun.out.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
 			return viaXcrun.out.trimmingCharacters(in: .whitespacesAndNewlines)
-		}
-		let viaPath = try run("swift-symbolgraph-extract", ["--version"])
-		if viaPath.code == 0 {
-			return "swift-symbolgraph-extract"
 		}
 		throw FrozenSurfaceError.toolMissing
 	}

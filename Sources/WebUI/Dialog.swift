@@ -27,7 +27,7 @@ public struct Dialog: ArenaBackedView {
 		overlayClass: ClassName? = nil,
 		cardClass: ClassName? = nil,
 		initialFocusID: String? = nil,
-		@ElementBuilder content: () -> ViewNode
+		@ViewBuilder content: () -> ViewNode
 	) {
 		self.id = id
 		self.titleID = titleID

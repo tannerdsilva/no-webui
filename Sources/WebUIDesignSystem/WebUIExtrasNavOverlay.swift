@@ -49,7 +49,7 @@ public struct WebUINavbar: View {
                 search: Search? = nil, mobileMenu: Bool = false,
                 mobileMenuLabel: String = WebUIStrings.english.menu,
                 id: String? = nil, onNavigate: EventHandler? = nil,
-                @ElementBuilder actions: () -> ViewNode) {
+                @ViewBuilder actions: () -> ViewNode) {
         let built = actions()
         self.brand = brand; self.links = links; self.sticky = sticky
         self.search = search; self.mobileMenu = mobileMenu
@@ -312,7 +312,7 @@ public struct WebUITransfer: View {
 /// a joined group of buttons.
 public struct WebUIButtonGroup: View {
     public let children: ViewNode
-    public init(@ElementBuilder content: () -> ViewNode) { self.children = content() }
+    public init(@ViewBuilder content: () -> ViewNode) { self.children = content() }
 
     public func render(into buffer: inout HTMLBuffer) {
         buffer.append("<div class=\"button-group\"" + AriaRole.group.render() + ">")
@@ -404,7 +404,7 @@ public struct WebUIAccordion: View {
         /// `Item` is a `Sendable` value held in an array and a generic item would
         /// make `[Item]` heterogeneous. the block is typed, so its type reaches
         /// this init — the flattening happens once, here, and never per render.
-        public init<Content: View>(_ title: String, open: Bool = false, @ElementBuilder content: () -> Content) {
+        public init<Content: View>(_ title: String, open: Bool = false, @ViewBuilder content: () -> Content) {
             self.title = title; self.open = open; self.children = content().markup.html
         }
     }
@@ -455,7 +455,7 @@ public struct WebUIDisclosure: View {
     public let children: ViewNode
 
     public init(_ summary: String, open: Bool = false, id: String? = nil,
-                @ElementBuilder content: () -> ViewNode) {
+                @ViewBuilder content: () -> ViewNode) {
         self.summary = summary
         self.open = open
         self.id = id
@@ -485,7 +485,7 @@ public struct WebUICollapse: View {
     public let id: String?
     public let onToggle: EventHandler?
     public init(_ header: String, open: Bool = false, id: String? = nil, onToggle: EventHandler? = nil,
-                @ElementBuilder content: () -> ViewNode) {
+                @ViewBuilder content: () -> ViewNode) {
         self.header = header; self.open = open; self.id = id; self.onToggle = onToggle; self.children = content()
     }
 
@@ -578,7 +578,7 @@ public struct WebUIBottomSheet: View {
     }
 
     public init(title: String? = nil, position: SlidePosition = .half, id: String? = nil, onDismiss: EventHandler? = nil,
-                @ElementBuilder content: () -> ViewNode, @ElementBuilder footer: () -> ViewNode) {
+                @ViewBuilder content: () -> ViewNode, @ViewBuilder footer: () -> ViewNode) {
         let builtFooter = footer()
         self.title = title; self.position = position; self.id = id; self.onDismiss = onDismiss
         self.children = content(); self.footer = builtFooter
@@ -587,7 +587,7 @@ public struct WebUIBottomSheet: View {
 
     /// no footer: the block yields nothing, so the wrapper is absent.
     public init(title: String? = nil, position: SlidePosition = .half, id: String? = nil, onDismiss: EventHandler? = nil,
-                @ElementBuilder content: () -> ViewNode) {
+                @ViewBuilder content: () -> ViewNode) {
         self.title = title; self.position = position; self.id = id; self.onDismiss = onDismiss
         self.children = content(); self.footer = .empty
         self.hasFooter = false
@@ -656,7 +656,7 @@ public struct WebUIDrawer: View {
     }
 
     public init(title: String? = nil, edge: DrawerEdge = .right, size: ControlSize = .md, id: String? = nil, onDismiss: EventHandler? = nil,
-                @ElementBuilder content: () -> ViewNode, @ElementBuilder footer: () -> ViewNode) {
+                @ViewBuilder content: () -> ViewNode, @ViewBuilder footer: () -> ViewNode) {
         let builtFooter = footer()
         self.title = title; self.edge = edge; self.size = size; self.id = id; self.onDismiss = onDismiss
         self.children = content(); self.footer = builtFooter
@@ -665,7 +665,7 @@ public struct WebUIDrawer: View {
 
     /// no footer: the block yields nothing, so the wrapper is absent.
     public init(title: String? = nil, edge: DrawerEdge = .right, size: ControlSize = .md, id: String? = nil, onDismiss: EventHandler? = nil,
-                @ElementBuilder content: () -> ViewNode) {
+                @ViewBuilder content: () -> ViewNode) {
         self.title = title; self.edge = edge; self.size = size; self.id = id; self.onDismiss = onDismiss
         self.children = content(); self.footer = .empty
         self.hasFooter = false
@@ -733,7 +733,7 @@ public struct WebUIPopover: View {
     }
 
     public init(title: String? = nil, text: String? = nil, side: Placement = .bottom,
-                @ElementBuilder content: () -> ViewNode) {
+                @ViewBuilder content: () -> ViewNode) {
         let built = content()
         self.title = title; self.text = text; self.side = side
         self.children = built
@@ -778,7 +778,7 @@ public struct WebUIHoverCard: View {
     /// decided once at init.
     public let hasContent: Bool
     public init(name: String, handle: String, bio: String? = nil, meta: [(String, String)] = [],
-                domain: String = "", @ElementBuilder content: () -> ViewNode) {
+                domain: String = "", @ViewBuilder content: () -> ViewNode) {
         let built = content()
         self.name = name; self.handle = handle; self.bio = bio; self.meta = meta
         self.domain = domain; self.children = built
@@ -1146,7 +1146,7 @@ public struct WebUIDropdown: View {
     /// the button that is the click boundary.
     public init(_ trigger: String, id: String? = nil, onSelect: EventHandler? = nil,
                 isOpen: Bool = false, placement: AnchorPlacement? = nil,
-                @ElementBuilder content: () -> ViewNode) {
+                @ViewBuilder content: () -> ViewNode) {
         self.trigger = trigger; self.triggerViews = .empty
         self.hasTriggerViews = false
         self.isOpen = isOpen; self.id = id; self.onSelect = onSelect
@@ -1163,8 +1163,8 @@ public struct WebUIDropdown: View {
     /// the markup carrying the matching `data-component-id` stays the caller's.
     public init(id: String? = nil, onSelect: EventHandler? = nil, isOpen: Bool = false,
                 placement: AnchorPlacement? = nil,
-                @ElementBuilder trigger: () -> ViewNode,
-                @ElementBuilder panel: () -> ViewNode) {
+                @ViewBuilder trigger: () -> ViewNode,
+                @ViewBuilder panel: () -> ViewNode) {
         let builtTrigger = trigger()
         self.trigger = nil; self.triggerViews = builtTrigger
         self.hasTriggerViews = !builtTrigger.isEmpty

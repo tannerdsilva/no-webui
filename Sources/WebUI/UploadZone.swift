@@ -67,7 +67,7 @@ public struct UploadZone: ArenaBackedView {
 		declaredRouting: (component: String, event: HTMLEvent)? = nil,
 		inputAttributes: [ElementAttribute] = [.flag(.hidden)],
 		onComplete: (@Sendable (UploadedFile) async throws -> Void)? = nil,
-		@ElementBuilder content: () -> ViewNode
+		@ViewBuilder content: () -> ViewNode
 	) {
 		self.id = id
 		self.class = `class`

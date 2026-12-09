@@ -128,7 +128,7 @@ public struct Picker: ArenaBackedView {
 	public init(
 		_ title: String,
 		selection: Binding<String>,
-		@ElementBuilder content: () -> ViewNode
+		@ViewBuilder content: () -> ViewNode
 	) {
 		self.title = title
 		self.selection = selection

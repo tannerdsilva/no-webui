@@ -5,6 +5,8 @@ import WebUI
 public struct WebUIDocument: View {
 	public let title: String
 	public let body: UnsafeMarkup
+	/// the typed body a `@ViewBuilder` initializer carried (see `HTMLDocument`).
+	private(set) public var bodyNode: ViewNode?
 	public let scripts: String
 	/// Raw `<head>` markup, verbatim — the escape hatch; prefer ``headContent``.
 	public let head: String
@@ -58,6 +60,7 @@ public struct WebUIDocument: View {
 	/// `HTMLClassValidator.onUndefined`. catches typo'd class names that
 	/// otherwise render silently unstyled. default false.
 	public let checkClasses: Bool
+	@available(*, deprecated, message: "pass a @ViewBuilder body closure instead of a pre-rendered UnsafeMarkup body")
 	public init(
 		title: String = "WebUI",
 		body: UnsafeMarkup,
@@ -84,8 +87,68 @@ public struct WebUIDocument: View {
 		themeStylesheetURL: String? = nil,
 		checkClasses: Bool = false
 	) {
+		self.init(
+			title: title,
+			body: body,
+			bodyNode: nil,
+			scripts: scripts,
+			head: head,
+			headContent: headContent,
+			bodyAttributes: bodyAttributes,
+			clientMode: clientMode,
+			devMode: devMode,
+			lang: lang,
+			locale: locale,
+			strings: strings,
+			dir: dir,
+			direction: direction,
+			includeRuntime: includeRuntime,
+			runtimeConfig: runtimeConfig,
+			contentSecurityPolicy: contentSecurityPolicy,
+			contentSecurityPolicyExtras: contentSecurityPolicyExtras,
+			contentSecurityPolicyCapabilities: contentSecurityPolicyCapabilities,
+			theme: theme,
+			rawStyles: rawStyles,
+			styleSheets: styleSheets,
+			stylesheetURL: stylesheetURL,
+			themeStylesheetURL: themeStylesheetURL,
+			checkClasses: checkClasses
+		)
+	}
+
+	/// the designated storage initializer: one body, either pre-rendered markup
+	/// or a typed node materialized at render time. both public doors forward
+	/// here, so neither door is deprecated in the other's implementation.
+	init(
+		title: String = "WebUI",
+		body: UnsafeMarkup,
+		bodyNode: ViewNode?,
+		scripts: String = "",
+		head: String = "",
+		headContent: HeadContent? = nil,
+		bodyAttributes: String = "",
+		clientMode: ClientBoot? = nil,
+		devMode: Bool = false,
+		lang: String = "en",
+		locale: String? = nil,
+		strings: WebUIStrings? = nil,
+		dir: String? = nil,
+		direction: Directionality? = nil,
+		includeRuntime: Bool = true,
+		runtimeConfig: RuntimeConfig? = nil,
+		contentSecurityPolicy: String? = nil,
+		contentSecurityPolicyExtras: String? = nil,
+		contentSecurityPolicyCapabilities: Set<ClientBoot.CSPCapability> = [],
+		theme: WebUITheme = .standard,
+		rawStyles: [String] = [],
+		styleSheets: [StyleSheet] = [],
+		stylesheetURL: String? = DesignSystemAssets.stylesheetURL,
+		themeStylesheetURL: String? = nil,
+		checkClasses: Bool = false
+	) {
 		self.title = title
 		self.body = body
+		self.bodyNode = bodyNode
 		self.scripts = scripts
 		self.head = head
 		self.headContent = headContent
@@ -110,6 +173,71 @@ public struct WebUIDocument: View {
 		self.checkClasses = checkClasses
 	}
 
+
+	/// a typed body: the closure builds one node, rendered when the document
+	/// renders. the spelling every in-tree page uses.
+	public init(
+		title: String = "WebUI",
+		@ViewBuilder body: () -> some View,
+		scripts: String = "",
+		head: String = "",
+		headContent: HeadContent? = nil,
+		bodyAttributes: String = "",
+		clientMode: ClientBoot? = nil,
+		devMode: Bool = false,
+		lang: String = "en",
+		locale: String? = nil,
+		strings: WebUIStrings? = nil,
+		dir: String? = nil,
+		direction: Directionality? = nil,
+		includeRuntime: Bool = true,
+		runtimeConfig: RuntimeConfig? = nil,
+		contentSecurityPolicy: String? = nil,
+		contentSecurityPolicyExtras: String? = nil,
+		contentSecurityPolicyCapabilities: Set<ClientBoot.CSPCapability> = [],
+		theme: WebUITheme = .standard,
+		rawStyles: [String] = [],
+		styleSheets: [StyleSheet] = [],
+		stylesheetURL: String? = DesignSystemAssets.stylesheetURL,
+		themeStylesheetURL: String? = nil,
+		checkClasses: Bool = false
+	) {
+		self.init(
+			title: title,
+			body: .rendered(""),
+			bodyNode: body().viewNode,
+			scripts: scripts,
+			head: head,
+			headContent: headContent,
+			bodyAttributes: bodyAttributes,
+			clientMode: clientMode,
+			devMode: devMode,
+			lang: lang,
+			locale: locale,
+			strings: strings,
+			dir: dir,
+			direction: direction,
+			includeRuntime: includeRuntime,
+			runtimeConfig: runtimeConfig,
+			contentSecurityPolicy: contentSecurityPolicy,
+			contentSecurityPolicyExtras: contentSecurityPolicyExtras,
+			contentSecurityPolicyCapabilities: contentSecurityPolicyCapabilities,
+			theme: theme,
+			rawStyles: rawStyles,
+			styleSheets: styleSheets,
+			stylesheetURL: stylesheetURL,
+			themeStylesheetURL: themeStylesheetURL,
+			checkClasses: checkClasses
+		)
+	}
+
+	/// the body bytes this render emits: a typed body's node materialized now,
+	/// or the caller's markup verbatim.
+	private var resolvedBody: UnsafeMarkup {
+		guard let bodyNode else { return body }
+		return bodyNode.markup
+	}
+
 	/// the design-system sheet (layout rules + embedded css), minified once —
 	/// the same bytes the servers serve on `/__assets/css` (see
 	/// `DesignSystemAssets.minifiedCss`), so a page that links instead of
@@ -117,6 +245,7 @@ public struct WebUIDocument: View {
 	public static let minifiedDesignStyles: String = DesignSystemAssets.minifiedCss
 
 	public func render(into buffer: inout HTMLBuffer) {
+		let body = resolvedBody
 		// the theme block lands after the base sheet, so its `:root`
 		// overrides win the cascade. `.standard` contributes nothing and the
 		// document stays byte-identical to the unthemed one.
@@ -167,6 +296,7 @@ public struct WebUIDocument: View {
 		let doc = HTMLDocument(
 			title: title,
 			body: body,
+			bodyNode: nil,
 			styles: CSSStylesheet([]),
 			rawStyles: rawStyles,
 			styleSheets: styleSheets,

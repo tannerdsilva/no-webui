@@ -310,8 +310,8 @@ public struct WebUICard: View {
         mediaBadge: String? = nil,
         text: String? = nil,
         footerMeta: String? = nil,
-        @ElementBuilder actions: () -> ViewNode,
-        @ElementBuilder content: () -> ViewNode
+        @ViewBuilder actions: () -> ViewNode,
+        @ViewBuilder content: () -> ViewNode
     ) {
         let builtActions = actions()
         self.elevation = elevation
@@ -351,7 +351,7 @@ public struct WebUICard: View {
         mediaBadge: String? = nil,
         text: String? = nil,
         footerMeta: String? = nil,
-        @ElementBuilder content: () -> ViewNode
+        @ViewBuilder content: () -> ViewNode
     ) {
         self.elevation = elevation
         self.interactive = interactive
@@ -882,8 +882,8 @@ public struct WebUIModal: View, Dismissible {
     public init(
         title: String,
         id: String? = nil,
-        @ElementBuilder content: () -> ViewNode,
-        @ElementBuilder footer: () -> ViewNode
+        @ViewBuilder content: () -> ViewNode,
+        @ViewBuilder footer: () -> ViewNode
     ) {
         let builtFooter = footer()
         self.title = title
@@ -898,7 +898,7 @@ public struct WebUIModal: View, Dismissible {
     public init(
         title: String,
         id: String? = nil,
-        @ElementBuilder content: () -> ViewNode
+        @ViewBuilder content: () -> ViewNode
     ) {
         self.title = title
         self.id = id
@@ -1366,7 +1366,7 @@ public struct WebUITooltip: View {
     _ text: String,
         position: Position = .top,
         id: String? = nil,
-        @ElementBuilder content: () -> ViewNode
+        @ViewBuilder content: () -> ViewNode
     ) {
         self.text = text
         self.position = position

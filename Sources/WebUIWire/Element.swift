@@ -41,7 +41,7 @@ public struct Element: ArenaBackedView {
 		class className: ClassName? = nil,
 		id: String? = nil,
 		control: ControlBinding? = nil,
-		@ElementBuilder content: () -> ViewNode
+		@ViewBuilder content: () -> ViewNode
 	) {
 		precondition(!tag.isVoid, "void tag \(tag) requires VoidElement")
 		self.tag = tag
@@ -60,7 +60,7 @@ public struct Element: ArenaBackedView {
 		_ tag: Tag,
 		_ attributes: [ElementAttribute] = [],
 		control: ControlBinding? = nil,
-		@ElementBuilder content: () -> ViewNode = { .empty }
+		@ViewBuilder content: () -> ViewNode = { .empty }
 	) {
 		precondition(!tag.isVoid, "void tag \(tag) requires VoidElement")
 		self.tag = tag

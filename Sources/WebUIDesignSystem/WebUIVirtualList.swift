@@ -59,7 +59,7 @@ public struct WebUIVirtualList: View {
 		viewportHeight: Int = 480,
 		pageHeight: Int = VirtualViewport.defaultPageHeight,
 		labelFormat: String? = nil,
-		@ElementBuilder row: @escaping @Sendable (Int) -> ViewNode
+		@ViewBuilder row: @escaping @Sendable (Int) -> ViewNode
 	) {
 		self.id = id
 		self.itemCount = max(0, itemCount)

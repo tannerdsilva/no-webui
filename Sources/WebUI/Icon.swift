@@ -439,3 +439,28 @@ extension IconName {
 		}
 	}
 }
+
+// MARK: - Label(systemImage:) & LabelStyle
+
+extension Label {
+    /// a label with a catalog glyph: `Label("Saved", systemImage: .check)`.
+    public init(_ title: String, systemImage: IconName) {
+        self.init(title, leading: WebUIIcon(systemImage).viewNode)
+    }
+
+    /// apply a label style structurally: the style decides which halves render,
+    /// because no sheet token hides a child. this overload is what a `Label`
+    /// call site resolves; the class-based style modifiers stay for the other
+    /// four vocabularies.
+    public func labelStyle(_ style: some LabelStyle) -> ViewNode {
+        let glyph = style.showsIcon ? leading : nil
+        guard style.showsTitle else { return glyph ?? .empty }
+        guard let glyph else { return Text(text).viewNode }
+        return Element(.span, `class`.map { [.class($0)] } ?? []) {
+            Group {
+                glyph
+                Text(text)
+            }
+        }.viewNode
+    }
+}

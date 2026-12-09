@@ -531,7 +531,7 @@ public struct ComponentMacro: MemberMacro {
     /// generate the init for one `.builder` content case.
     ///
     /// the case's own storage is the block's flattened `ViewNode`; every *other*
-    /// builder storage is the empty node, and the `@ElementBuilder` attribute on
+    /// builder storage is the empty node, and the `@ViewBuilder` attribute on
     /// the parameter is what keeps the call site's braces.
     private static func generateBuilderInit(
         case_: ParsedCase,
@@ -541,7 +541,7 @@ public struct ComponentMacro: MemberMacro {
     ) -> DeclSyntax {
         let paramText = parameters(
             properties,
-            appending: ["@ElementBuilder \(case_.name): () -> ViewNode"]
+            appending: ["@ViewBuilder \(case_.name): () -> ViewNode"]
         )
 
         var lines = properties.map { "    self.\($0.name) = \($0.name)" }

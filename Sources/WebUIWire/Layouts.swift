@@ -8,7 +8,7 @@ public struct VStack: ArenaBackedView {
     public init(
         alignment: HorizontalAlignment = .leading,
         spacing: Int = 8,
-        @ElementBuilder content: () -> ViewNode
+        @ViewBuilder content: () -> ViewNode
     ) {
         self.alignment = alignment
         self.spacing = spacing
@@ -44,7 +44,7 @@ public struct HStack: ArenaBackedView {
     public init(
         alignment: VerticalAlignment = .center,
         spacing: Int = 8,
-        @ElementBuilder content: () -> ViewNode
+        @ViewBuilder content: () -> ViewNode
     ) {
         self.alignment = alignment
         self.spacing = spacing
@@ -73,7 +73,7 @@ public struct ZStack: ArenaBackedView {
     public init(
         alignment: HorizontalAlignment = .center,
         verticalAlignment: VerticalAlignment = .center,
-        @ElementBuilder content: () -> ViewNode
+        @ViewBuilder content: () -> ViewNode
     ) {
         self.alignment = alignment
         self.verticalAlignment = verticalAlignment
@@ -113,7 +113,7 @@ public struct Spacer: View {
 /// a scrolling region around its content, so a long child list scrolls instead of growing the page.
 public struct ScrollView: ArenaBackedView {
     public let content: ViewNode
-    public init(@ElementBuilder content: () -> ViewNode) {
+    public init(@ViewBuilder content: () -> ViewNode) {
         self.content = content()
     }
 
@@ -163,7 +163,7 @@ public struct Grid: ArenaBackedView {
     public init(
         columns: GridColumns = .fraction(2),
         spacing: Int = 16,
-        @ElementBuilder content: () -> ViewNode
+        @ViewBuilder content: () -> ViewNode
     ) {
         self.columns = columns
         self.spacing = spacing
@@ -195,7 +195,7 @@ public struct Section: ArenaBackedView {
     public init(
         id: String? = nil,
         class: ClassName? = nil,
-        @ElementBuilder content: () -> ViewNode
+        @ViewBuilder content: () -> ViewNode
     ) {
         self.id = id
         self.class = `class`
@@ -215,7 +215,7 @@ public struct Navigation: ArenaBackedView {
 
     public init(
         class: ClassName? = nil,
-        @ElementBuilder content: () -> ViewNode
+        @ViewBuilder content: () -> ViewNode
     ) {
         self.class = `class`
         self.content = content()
@@ -234,7 +234,7 @@ public struct Header: ArenaBackedView {
 
     public init(
         class: ClassName? = nil,
-        @ElementBuilder content: () -> ViewNode
+        @ViewBuilder content: () -> ViewNode
     ) {
         self.class = `class`
         self.content = content()
@@ -253,7 +253,7 @@ public struct Footer: ArenaBackedView {
 
     public init(
         class: ClassName? = nil,
-        @ElementBuilder content: () -> ViewNode
+        @ViewBuilder content: () -> ViewNode
     ) {
         self.class = `class`
         self.content = content()
@@ -272,7 +272,7 @@ public struct Main: ArenaBackedView {
 
     public init(
         class: ClassName? = nil,
-        @ElementBuilder content: () -> ViewNode
+        @ViewBuilder content: () -> ViewNode
     ) {
         self.class = `class`
         self.content = content()
@@ -291,7 +291,7 @@ public struct Aside: ArenaBackedView {
 
     public init(
         class: ClassName? = nil,
-        @ElementBuilder content: () -> ViewNode
+        @ViewBuilder content: () -> ViewNode
     ) {
         self.class = `class`
         self.content = content()

@@ -62,7 +62,7 @@ public struct ContentCase: Sendable {
 /// }
 /// ```
 /// - Parameter cases: the content cases; each `.builder` case is a
-///   `@ElementBuilder` parameter whose block becomes one node.
+///   `@ViewBuilder` parameter whose block becomes one node.
 // the emitted members are `init`, the `ContentKind` discriminator, `kind` and
 // one storage named after each content case — the last are built from the
 // attribute's arguments, so `named(...)` cannot enumerate them. `arbitrary` is

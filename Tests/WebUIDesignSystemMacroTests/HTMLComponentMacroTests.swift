@@ -118,7 +118,7 @@ struct HTMLComponentMacroExpansionTests {
                     self.views = .empty
                 }
 
-                init(id: String? = nil, @ElementBuilder views: () -> ViewNode) {
+                init(id: String? = nil, @ViewBuilder views: () -> ViewNode) {
                     self.id = id
                     self.kind = .views
                     self.label = ""
@@ -245,7 +245,7 @@ struct HTMLComponentMacroExpansionTests {
                     self.views = .empty
                 }
 
-                init(id: String? = nil, @ElementBuilder views: () -> ViewNode) {
+                init(id: String? = nil, @ViewBuilder views: () -> ViewNode) {
                     self.id = id
                     self.kind = .views
                     self.title = ""
@@ -281,14 +281,14 @@ struct HTMLComponentMacroExpansionTests {
 
                 private let body: ViewNode
 
-                init(id: String? = nil, @ElementBuilder header: () -> ViewNode) {
+                init(id: String? = nil, @ViewBuilder header: () -> ViewNode) {
                     self.id = id
                     self.kind = .header
                     self.header = header()
                     self.body = .empty
                 }
 
-                init(id: String? = nil, @ElementBuilder body: () -> ViewNode) {
+                init(id: String? = nil, @ViewBuilder body: () -> ViewNode) {
                     self.id = id
                     self.kind = .body
                     self.header = .empty
@@ -326,7 +326,7 @@ struct HTMLComponentMacroExpansionTests {
 
                 private let trailing: ViewNode
 
-                init(gap: Int = 0, @ElementBuilder leading: () -> ViewNode) {
+                init(gap: Int = 0, @ViewBuilder leading: () -> ViewNode) {
                     self.gap = gap
                     self.kind = .leading
                     self.leading = leading()
@@ -334,7 +334,7 @@ struct HTMLComponentMacroExpansionTests {
                     self.trailing = .empty
                 }
 
-                init(gap: Int = 0, @ElementBuilder content: () -> ViewNode) {
+                init(gap: Int = 0, @ViewBuilder content: () -> ViewNode) {
                     self.gap = gap
                     self.kind = .content
                     self.leading = .empty
@@ -342,7 +342,7 @@ struct HTMLComponentMacroExpansionTests {
                     self.trailing = .empty
                 }
 
-                init(gap: Int = 0, @ElementBuilder trailing: () -> ViewNode) {
+                init(gap: Int = 0, @ViewBuilder trailing: () -> ViewNode) {
                     self.gap = gap
                     self.kind = .trailing
                     self.leading = .empty

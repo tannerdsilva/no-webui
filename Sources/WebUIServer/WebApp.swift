@@ -4,44 +4,6 @@ import ServiceLifecycle
 import Synchronization
 import WebUI
 
-// MARK: - RoutePath
-//
-// the typed route vocabulary a page is linked by: one pattern the router matches
-// and one href a value of the type emits. a route spelled twice — once as the
-// string a `Link` carries and once as the pattern a `Route` registers — drifts
-// the first time one of them is edited, and the drift is silent: the link
-// answers a 404 that no compiler saw. declaring the pattern once, as `static`,
-// and deriving every href from the value that names the destination is what
-// makes the two unrepresentable as two facts.
-//
-// `pattern` is `PathPattern`, the router's own type, not a `String`: a value
-// that carries a pattern its router cannot compile is not a route.
-
-/// a destination a page can be linked to: the pattern the router matches, and
-/// the href a value of the type emits.
-///
-/// ```swift
-/// struct PostPath: RoutePath {
-///     static let pattern = PathPattern("/posts/:id")
-///     let id: String
-///     var href: String { "/posts/\(id)" }
-/// }
-/// ```
-public protocol RoutePath: Sendable {
-	/// the pattern the router registers (and the one `href` must parse as).
-	static var pattern: PathPattern { get }
-	/// the path this value links to.
-	var href: String { get }
-}
-
-/// a route with no parameters: its href is its pattern, spelled once.
-public protocol StaticRoutePath: RoutePath {}
-
-extension StaticRoutePath {
-	/// the pattern's own text — the href a parameterless route emits.
-	public var href: String { Self.pattern.pattern }
-}
-
 // MARK: - WebPage
 //
 // a plain page: the document a route serves, rendered from the request. the

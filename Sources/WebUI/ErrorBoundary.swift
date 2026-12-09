@@ -35,8 +35,8 @@ public struct ErrorBoundary: View {
 
 	// a flat block: the boundary's content and fallback are nodes, so a
 	// boundary never adds a generic type per nesting level. the same
-	// `@ElementBuilder` every other block in the package takes.
-	public init(@ElementBuilder content: () -> ViewNode, @ElementBuilder fallback: () -> ViewNode) {
+	// `@ViewBuilder` every other block in the package takes.
+	public init(@ViewBuilder content: () -> ViewNode, @ViewBuilder fallback: () -> ViewNode) {
 		self.content = content()
 		self.fallback = fallback()
 	}

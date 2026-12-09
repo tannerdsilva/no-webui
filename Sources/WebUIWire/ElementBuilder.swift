@@ -26,7 +26,7 @@
 
 /// the flat result builder every component body and page body is written in: a block becomes one `ViewNode`.
 @resultBuilder
-public enum ElementBuilder {
+public enum ViewBuilder {
 	/// several expressions, as one node — in source order.
 	///
 	/// the parameter is variadic, so a block with no expressions is the empty
@@ -78,3 +78,10 @@ public enum ElementBuilder {
 	/// a `for` loop: one group, one part per iteration.
 	public static func buildArray(_ parts: [ViewNode]) -> ViewNode { .group(parts) }
 }
+
+// MARK: - Deprecated spelling
+/// the 8.x spelling of ``ViewBuilder``. renamed in 9.1; the alias keeps an
+/// out-of-tree call site compiling with a fix-it while the in-tree surface
+/// reads `@ViewBuilder` everywhere.
+@available(*, deprecated, renamed: "ViewBuilder")
+public typealias ElementBuilder = ViewBuilder

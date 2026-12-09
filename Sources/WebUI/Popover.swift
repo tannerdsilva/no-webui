@@ -49,7 +49,7 @@ public struct Popover: ArenaBackedView {
 		focusReturn: String? = nil,
 		placement: AnchorPlacement? = nil,
 		anchorID: String? = nil,
-		@ElementBuilder content: () -> ViewNode
+		@ViewBuilder content: () -> ViewNode
 	) {
 		self.id = id
 		self.class = `class`

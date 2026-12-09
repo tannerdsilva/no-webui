@@ -39,6 +39,10 @@ public enum HTMLDocumentDiagnostic: String, Sendable, CaseIterable {
 public struct HTMLDocument: Sendable, BufferRendering {
     public let title: String
     public let body: UnsafeMarkup
+    /// the typed body a `@ViewBuilder` initializer carried. materialized at
+    /// render time (the render context is active then, so a component's ids and
+    /// handlers mint correctly), and `body` stays the empty markup in that case.
+    private(set) public var bodyNode: ViewNode?
     public let styles: CSSStylesheet
     public let rawStyles: [String]
     /// Host-defined ``StyleSheet``s, emitted after every other css so their
@@ -251,7 +255,7 @@ public struct HTMLDocument: Sendable, BufferRendering {
         if contentSecurityPolicyCapabilities.contains(.wasm) { return true }
         if let capabilities = boot?.config?.capabilities, !capabilities.isEmpty { return true }
         if let capabilities = runtimeConfig?.capabilities, !capabilities.isEmpty { return true }
-        return body.html.contains("data-webui-island=\"")
+        return resolvedBody.html.contains("data-webui-island=\"")
     }
 
     /// the host's raw extras with this page's capability directives underneath them.
@@ -307,6 +311,7 @@ public struct HTMLDocument: Sendable, BufferRendering {
         effectiveCSP(nonce: nonce, clientMode: resolvedBoot())
     }
 
+    @available(*, deprecated, message: "pass a @ViewBuilder body closure instead of a pre-rendered UnsafeMarkup body")
     public init(
         title: String = "WebUI",
         body: UnsafeMarkup,
@@ -336,8 +341,74 @@ public struct HTMLDocument: Sendable, BufferRendering {
         inlinedComponentStyles: Bool = false,
         crossOriginIsolation: Bool = false
     ) {
+        self.init(
+            title: title,
+            body: body,
+            bodyNode: nil,
+            styles: styles,
+            rawStyles: rawStyles,
+            styleSheets: styleSheets,
+            scripts: scripts,
+            head: head,
+            headContent: headContent,
+            bodyAttributes: bodyAttributes,
+            htmlAttributes: htmlAttributes,
+            clientMode: clientMode,
+            devMode: devMode,
+            lang: lang,
+            dir: dir,
+            direction: direction,
+            includeRuntime: includeRuntime,
+            themePrelude: themePrelude,
+            runtimeConfig: runtimeConfig,
+            contentSecurityPolicy: contentSecurityPolicy,
+            contentSecurityPolicyExtras: contentSecurityPolicyExtras,
+            contentSecurityPolicyCapabilities: contentSecurityPolicyCapabilities,
+            icon: icon,
+            preMinifiedStyles: preMinifiedStyles,
+            stylesheetURL: stylesheetURL,
+            themeStylesheetURL: themeStylesheetURL,
+            inlinedComponentStyles: inlinedComponentStyles,
+            crossOriginIsolation: crossOriginIsolation
+        )
+    }
+
+    /// the designated storage initializer: one body, either pre-rendered markup
+    /// or a typed node materialized at render time. both public doors forward
+    /// here, so neither door is deprecated in the other's implementation.
+    package init(
+        title: String = "WebUI",
+        body: UnsafeMarkup,
+        bodyNode: ViewNode?,
+        styles: CSSStylesheet = CSSStylesheet([]),
+        rawStyles: [String] = [],
+        styleSheets: [StyleSheet] = [],
+        scripts: String = "",
+        head: String = "",
+        headContent: HeadContent? = nil,
+        bodyAttributes: String = "",
+        htmlAttributes: String = "",
+        clientMode: ClientBoot? = nil,
+        devMode: Bool = false,
+        lang: String = "en",
+        dir: String? = nil,
+        direction: Directionality? = nil,
+        includeRuntime: Bool = true,
+        themePrelude: Bool = true,
+        runtimeConfig: RuntimeConfig? = nil,
+        contentSecurityPolicy: String? = nil,
+        contentSecurityPolicyExtras: String? = nil,
+        contentSecurityPolicyCapabilities: Set<ClientBoot.CSPCapability> = [],
+        icon: String = Self.defaultIcon,
+        preMinifiedStyles: Bool = false,
+        stylesheetURL: String? = nil,
+        themeStylesheetURL: String? = nil,
+        inlinedComponentStyles: Bool = false,
+        crossOriginIsolation: Bool = false
+    ) {
         self.title = title
         self.body = body
+        self.bodyNode = bodyNode
         self.styles = styles
         self.rawStyles = rawStyles
         self.styleSheets = styleSheets
@@ -376,6 +447,78 @@ public struct HTMLDocument: Sendable, BufferRendering {
             )
         }
     }
+
+    /// a typed body: the closure builds one node, rendered when this document
+    /// renders. this is the spelling every in-tree page uses — `.trusted(...)`
+    /// and `.markup` stay the compatibility door for a caller holding bytes.
+    public init(
+        title: String = "WebUI",
+        @ViewBuilder body: () -> some View,
+        styles: CSSStylesheet = CSSStylesheet([]),
+        rawStyles: [String] = [],
+        styleSheets: [StyleSheet] = [],
+        scripts: String = "",
+        head: String = "",
+        headContent: HeadContent? = nil,
+        bodyAttributes: String = "",
+        htmlAttributes: String = "",
+        clientMode: ClientBoot? = nil,
+        devMode: Bool = false,
+        lang: String = "en",
+        dir: String? = nil,
+        direction: Directionality? = nil,
+        includeRuntime: Bool = true,
+        themePrelude: Bool = true,
+        runtimeConfig: RuntimeConfig? = nil,
+        contentSecurityPolicy: String? = nil,
+        contentSecurityPolicyExtras: String? = nil,
+        contentSecurityPolicyCapabilities: Set<ClientBoot.CSPCapability> = [],
+        icon: String = Self.defaultIcon,
+        preMinifiedStyles: Bool = false,
+        stylesheetURL: String? = nil,
+        themeStylesheetURL: String? = nil,
+        inlinedComponentStyles: Bool = false,
+        crossOriginIsolation: Bool = false
+    ) {
+        self.init(
+            title: title,
+            body: .rendered(""),
+            bodyNode: body().viewNode,
+            styles: styles,
+            rawStyles: rawStyles,
+            styleSheets: styleSheets,
+            scripts: scripts,
+            head: head,
+            headContent: headContent,
+            bodyAttributes: bodyAttributes,
+            htmlAttributes: htmlAttributes,
+            clientMode: clientMode,
+            devMode: devMode,
+            lang: lang,
+            dir: dir,
+            direction: direction,
+            includeRuntime: includeRuntime,
+            themePrelude: themePrelude,
+            runtimeConfig: runtimeConfig,
+            contentSecurityPolicy: contentSecurityPolicy,
+            contentSecurityPolicyExtras: contentSecurityPolicyExtras,
+            contentSecurityPolicyCapabilities: contentSecurityPolicyCapabilities,
+            icon: icon,
+            preMinifiedStyles: preMinifiedStyles,
+            stylesheetURL: stylesheetURL,
+            themeStylesheetURL: themeStylesheetURL,
+            inlinedComponentStyles: inlinedComponentStyles,
+            crossOriginIsolation: crossOriginIsolation
+        )
+    }
+
+    /// the body bytes this render emits: a typed body's node materialized now,
+    /// or the caller's markup verbatim.
+    private var resolvedBody: UnsafeMarkup {
+        guard let bodyNode else { return body }
+        return bodyNode.markup
+    }
+
     private static let documentLogger = Logger(label: "webui.document")
 
     /// the diagnostics that apply to this document's stylesheet wiring. pure,
@@ -412,6 +555,7 @@ public struct HTMLDocument: Sendable, BufferRendering {
         + "catch(e){}})();"
 
     public func render(into buffer: inout HTMLBuffer) {
+        let body = resolvedBody
         let boot = resolvedBoot()
         let styleTag: String
         let scriptTag: String

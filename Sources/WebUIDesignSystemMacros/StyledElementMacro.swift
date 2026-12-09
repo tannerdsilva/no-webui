@@ -180,7 +180,7 @@ public struct StyledElementMacro: MemberMacro, ExtensionMacro {
             DeclSyntax("""
             \(raw: access)init(
             \(raw: head),
-                @ElementBuilder content: () -> ViewNode
+                @ViewBuilder content: () -> ViewNode
             ) {
             \(raw: assign)
                 self.id = id
