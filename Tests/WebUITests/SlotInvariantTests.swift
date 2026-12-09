@@ -2,12 +2,6 @@ import Testing
 import WebUI
 import WebUIDesignSystem
 
-// the wire leaf declares its own `ControlSize` (T01), and `WebUI` re-exports that
-// leaf, so an unqualified name here would be ambiguous. the catalog invariants below
-// are about the design system's vocabulary, which becomes a typealias of the wire
-// type in T09.
-private typealias ControlSize = WebUIDesignSystem.ControlSize
-
 // W1.7: the catalog invariants. `SlotBearing` makes a component's slot readable
 // from the outside; these tests make the *promise* checkable — a tone bearer
 // never emits another tone's class, and no component puts two size classes on

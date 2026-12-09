@@ -2,11 +2,6 @@ import Testing
 import WebUI
 import WebUIDesignSystem
 
-// the wire leaf declares its own `ControlSize` (T01), and `WebUI` re-exports that
-// leaf, so an unqualified name here would be ambiguous. these assertions are about
-// the design system's vocabulary, which becomes a typealias of the wire type in T09.
-private typealias ControlSize = WebUIDesignSystem.ControlSize
-
 // one ControlSize
 // (`.hermes/plans/2026-10-08_151549-GENERAL_WEB_CAPABILITY.md`, W1.2; defect T1).
 //

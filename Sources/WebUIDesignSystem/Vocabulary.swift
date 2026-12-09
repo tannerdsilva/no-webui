@@ -36,9 +36,12 @@ import WebUI
 // MARK: - appearance
 
 /// a control's size, on the sheet's scale.
-public enum ControlSize: String, Sendable, CaseIterable {
-    case sm, md, lg, xl
-}
+///
+/// the four cases are `WebUIWire`'s, so this is a `typealias` rather than a
+/// second vocabulary: the host and the wire agree on the size set by
+/// construction, and a call site keeps naming `ControlSize` with no import of
+/// its own.
+public typealias ControlSize = WebUIWire.ControlSize
 
 // the 1.x spellings, retired as unavailable aliases: a call site written
 // against `WebUICircularProgress.Size.medium` or `WebUIKbd.Size.large` gets a
