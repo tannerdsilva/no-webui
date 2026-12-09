@@ -59,18 +59,25 @@ public enum CanvaWorkspace: Sendable {
 	/// the capability name the engine mounts (`data-webui-island`).
 	public static let islandName = "canva-workspace"
 
-	/// the toolbar's verbs in draw order: the label and the action verb.
+	/// the toolbar's verbs in draw order: the label, the gfx verb the surface
+	/// shim reads, and the island action the same click dispatches.
 	///
 	/// one table rather than six nested builder closures — the wire verb the
 	/// button carries is the same string the shim prefixes with the canvas's
 	/// action family, so the markup, the shim and the reducer cannot disagree.
-	static let tools: [(label: String, action: String)] = [
-		("Select", "tool-select"),
-		("Pen", "tool-pen"),
-		("Fit", "fit"),
-		("Delete", "delete"),
-		("PNG", "export-png"),
-		("SVG", "export-svg"),
+	///
+	/// a control carries both ids: `data-gfx-action` keeps the shim's own
+	/// capture path (its `export-png` arm is what sizes the surface), and
+	/// `data-island-action` is what makes the click reach swift at all — the
+	/// shim's binary action frame names a bare verb, which no `ActionKey` can
+	/// resolve to a family, so a gfx-only control would reduce nothing.
+	static let tools: [(label: String, action: String, verb: CanvaAction)] = [
+		("Select", "tool-select", .toolSelect),
+		("Pen", "tool-pen", .toolPen),
+		("Fit", "fit", .fit),
+		("Delete", "delete", .delete),
+		("PNG", "export-png", .exportPNG),
+		("SVG", "export-svg", .exportSVG),
 	]
 
 	/// the export size the toolbar's PNG/SVG buttons produce.
@@ -79,6 +86,35 @@ public enum CanvaWorkspace: Sendable {
 	/// island flushes and the canvas the host replays it into agree 1:1.
 	public static let exportWidth: Float = 1600
 	public static let exportHeight: Float = 1000
+
+	/// the request id an export arms for `kind`: the host's kind numbering plus
+	/// one.
+	///
+	/// the reply carries the same number back, so the door that answers derives
+	/// the kind from the id instead of keeping a table of armed requests — the
+	/// render door takes the state immutably, so there is nowhere honest to keep
+	/// one.
+	public static func exportRequestID(kind: UInt8) -> UInt32 {
+		UInt32(kind) + 1
+	}
+
+	/// the kind a reply's request id names, or `nil` for an id nobody armed.
+	public static func exportKind(forRequest request: UInt32) -> UInt8? {
+		guard request > 0, request <= 3 else { return nil }
+		return UInt8(request - 1)
+	}
+
+	/// the most export bytes one region carries inline.
+	///
+	/// the region's html travels through the island's frame buffer, which is
+	/// 256 KiB, and base64 costs 4/3 of the bytes it carries — so a
+	/// full-document export (166 kb of png, ~1.2 MB of svg on the
+	/// ten-thousand-shape document) cannot ride one attribute whole. the prefix
+	/// is what a probe decodes: a png's signature and IHDR and an svg's
+	/// prologue and rects are all at the front. `data-bytes-total` names the
+	/// length the host actually returned, which is what says the whole document
+	/// was exported rather than the viewport.
+	public static let exportAttributeBytes = 48_000
 
 	/// the state a region starts in, seeded from its mount input.
 	public static func seed(_ input: String, peer: UInt32 = 0) -> CanvaInteraction {
@@ -96,6 +132,12 @@ public enum CanvaWorkspace: Sendable {
 					Element(.button, [
 						.class(ClassName("button button--ghost button--sm")),
 						.custom(name: "data-gfx-action", value: tool.action),
+						// `family~verb` is exactly `key.wireID` for this table:
+						// every canva verb is `[a-z0-9-]+`, so its `ActionPart`
+						// encodes literally and the two spellings are one string.
+						// building it from the two type-checked halves keeps the
+						// key machinery out of the artifact.
+						.custom(name: "data-island-action", value: CanvaAction.family + "~" + tool.verb.verb),
 						.type("button"),
 					]) { Text(tool.label) }
 				}
@@ -105,10 +147,6 @@ public enum CanvaWorkspace: Sendable {
 					.class(ClassName("canva__surface")),
 					.data(name: "webui-gfx", value: "canva"),
 					.custom(name: "data-gfx-island", value: islandName),
-					// the island's action family: the shim prefixes every
-					// `data-gfx-action` value with it, so the control's markup
-					// stays a bare verb while the wire frame is a full action id.
-					.custom(name: "data-gfx-actions", value: CanvaAction.family),
 					// the unified host events: this island reads the client ABI's
 					// channels, not the 28-byte legacy frame the sheets product
 					// still decodes until N3b migrates it.
@@ -124,6 +162,20 @@ public enum CanvaWorkspace: Sendable {
 					.data(name: "canva-shapes", value: String(count)),
 				]) { Text(String(count) + " shapes") }
 				Element(.span, [.class(ClassName("canva__hint"))]) { Text("drag to pan · ctrl+wheel to zoom · marquee to select") }
+			}
+			// the exports the host answered, as base64 in the region — the probe
+			// reads them from the DOM with no javascript. `data-bytes-total` is
+			// the length the host returned (the proof the whole document was
+			// exported); `data-bytes` is that payload, or its prefix when the
+			// whole image cannot ride one frame (see `exportAttributeBytes`).
+			if let export = state.export {
+				Element(.div, [
+					.class(ClassName("canva__export")),
+					.custom(name: "data-canva-export", value: export.name),
+					.custom(name: "data-bytes", value: Base64.encode(export.bytes)),
+					.custom(name: "data-bytes-total", value: String(export.total)),
+					.custom(name: "data-truncated", value: export.truncated ? "true" : "false"),
+				])
 			}
 		}.viewNode
 	}
@@ -210,6 +262,43 @@ public struct CanvaExportRequest: Sendable, Equatable {
 	}
 }
 
+// MARK: - CanvaExport
+
+/// one export the host answered: the kind it encoded and the bytes it returned.
+///
+/// the payload is the host's own encoding — a png/webp raster or the svg
+/// source — and this layer never inspects it, which is what lets the export
+/// codec move without touching the island.
+public struct CanvaExport: Sendable, Equatable {
+	/// the host's kind numbering: `0` png, `1` webp, `2` svg.
+	public var kind: UInt8
+	/// the bytes the region carries, capped at
+	/// ``CanvaWorkspace/exportAttributeBytes``.
+	public var bytes: [UInt8]
+	/// the length the host returned, before the cap.
+	public var total: Int
+
+	public init(kind: UInt8, bytes: [UInt8]) {
+		self.kind = kind
+		self.bytes = bytes.count > CanvaWorkspace.exportAttributeBytes
+			? Array(bytes.prefix(CanvaWorkspace.exportAttributeBytes))
+			: bytes
+		self.total = bytes.count
+	}
+
+	/// whether the region carries a prefix rather than the whole payload.
+	public var truncated: Bool { bytes.count < total }
+
+	/// the attribute value the region carries: `png`, `webp` or `svg`.
+	public var name: String {
+		switch kind {
+		case 1: return "webp"
+		case 2: return "svg"
+		default: return "png"
+		}
+	}
+}
+
 // MARK: - CanvaStampClock
 
 /// the hybrid logical clock one replica stamps its pose writes with.
@@ -289,6 +378,13 @@ public struct CanvaInteraction: Sendable {
 	private var redoStep: [CanvaPoseStep] = []
 	/// the armed export, when the host asked for one.
 	public private(set) var exportRequest: CanvaExportRequest?
+	/// the export the host answered last, or `nil`.
+	///
+	/// one slot, not a table: the region carries the export the host most
+	/// recently produced, which is what a person who just clicked PNG (or SVG)
+	/// expects to find there — and one optional links no hashing and no array
+	/// copy-on-write into the artifact.
+	public private(set) var export: CanvaExport?
 
 	/// the gesture in progress.
 	private enum Gesture: Sendable, Equatable {
@@ -541,6 +637,32 @@ public struct CanvaInteraction: Sendable {
 			exportRequest = nil
 			return false
 		}
+	}
+
+	// MARK: - the export reply
+
+	/// store one host-captured export; `true` when it answered the armed request.
+	///
+	/// the reply carries its request id, and the id is the kind plus one, so the
+	/// kind needs no table kept between the render that armed the capture and the
+	/// event that answers it. a reply that does not answer the request this
+	/// replica currently holds armed — a stale frame, another island's export on
+	/// the same page, a second kind armed before the first answered — is dropped,
+	/// which is what keeps the two islands on the phase-2 page from trading
+	/// captures.
+	///
+	/// a stored capture is a repaint, and the armed request is spent: the export
+	/// must not re-fire on the next frame.
+	@discardableResult
+	public mutating func captureExport(request: UInt32, ok: Bool, bytes: [UInt8]) -> Bool {
+		guard ok, !bytes.isEmpty,
+		      let kind = CanvaWorkspace.exportKind(forRequest: request),
+		      exportRequest?.kind == kind
+		else { return false }
+		export = CanvaExport(kind: kind, bytes: bytes)
+		reduce(.exportDone)
+		pendingFullPaint = true
+		return true
 	}
 
 	// MARK: - replicated poses

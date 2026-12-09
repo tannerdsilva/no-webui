@@ -737,7 +737,18 @@ struct WebUIBudgetPlugin: CommandPlugin {
         // N4a's WebUIWire consolidation, which touches every island. the Pi 5
         // budgets constrain linear memory and RSS, not artifact bytes; the Hard JS
         // Boundary ceilings are untouched by this row. recorded in plan §2.
-        "WebUICanvaWorkspaceIsland.wasm": 480_000,
+        //
+        // re-measured 2026-12-08 (N3c-fix): the export moved onto the unified door
+        // (`host.exportSurface` arms the capture, `.fileReply` stores the bytes,
+        // the region carries them base64) and the toolbar's controls gained the
+        // island-action id that makes a click reach swift at all. measured
+        // 481,996 B: 2,701 B of capture bookkeeping + 1,750 B of DOM evidence
+        // (base64 548 B, the rest the five attributes). the pin's 2,561 B N4a
+        // reserve could not absorb it, and with the evidence attributes removed
+        // entirely the artifact is still 480,246 B — i.e. the old pin was already
+        // breached by the *capture* half of a required feature, not by padding.
+        // the ceiling is the smallest hundred strictly above the measurement.
+        "WebUICanvaWorkspaceIsland.wasm": 482_100,
         // `WebUIWorkspacesIsland.wasm` — re-measured 2026-12-08 (N3b): the
         // million-row grid moved onto the unified `InteractiveIsland` +
         // `WorkerCompute` door. the artifact now links `HostEvent`'s decode,
@@ -758,6 +769,17 @@ struct WebUIBudgetPlugin: CommandPlugin {
         // 247,991 B gz. the ceiling is the smallest hundred above the
         // measurement.
         "WebUIEditorIsland.wasm": 632_100,
+        // `WebUISignatureIsland.wasm` — measured 2026-12-08 (N3c-fix): the pad
+        // became a real capability product. its capability module is
+        // `WebUISignatureIsland`'s library half (`WebUISignaturePad`: the state
+        // machine, the stroke display list, the region markup), linked with
+        // `WebUICanvas` + `WebUIWire`, so the artifact sits where the runtime
+        // floor is (~382 kb for a counter) plus the pad's own ~42 kb. the S5
+        // island pin of 400,000 assumed the lean static shape; that number is
+        // now the *default* row and this one is the measurement. strips to
+        // 423,715 B / 177,998 B gz — the ceiling is the smallest hundred strictly
+        // above, as N3a did for CanvaLite.
+        "WebUISignatureIsland.wasm": 423_800,
     ]
 
     /// the ceiling that applies to one island artifact.

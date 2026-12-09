@@ -121,6 +121,13 @@ let package = Package(
             name: "WebUISmokeTest",
             targets: ["WebUISmokeTest"]
         ),
+        // the signature pad's island artifact (n3c-fix): a capability product
+        // the phase-2 page mounts, so its wasm is cross-built by
+        // `plugin wasm-island` like every other island's.
+        .executable(
+            name: "WebUISignatureIsland",
+            targets: ["WebUISignatureIsland"]
+        ),
     ],
     dependencies: [
         .package(url: "https://github.com/apple/swift-log.git", "1.0.0"..<"2.0.0"),
@@ -314,6 +321,10 @@ let package = Package(
                 // the canva probe renders the workspace's server fallback from
                 // the same body the island artifact runs.
                 "WebUICanvaWorkspace",
+                // the phase-2 page mounts the signature pad as a capability
+                // island beside the workspace, so the probe renders its region
+                // from the same library the artifact links.
+                "WebUISignaturePad",
                 // the D17 fixture mode encodes the real webgl2 stream the
                 // browser probe renders.
                 "WebUICanvas",
@@ -374,6 +385,28 @@ let package = Package(
                 "WebUIClientRuntime",
                 "WebUICanvas",
                 "WebUICanvaWorkspace",
+                "WebUIWire",
+            ]
+        ),
+        // the signature pad's capability library (n3c-fix): the state machine,
+        // the stroke display list and the region markup. it sits beside
+        // `WebUICanvas` in the shared layer — foundation-free, no host door — so
+        // the product below can link it into an embedded wasm build.
+        .target(
+            name: "WebUISignaturePad",
+            dependencies: [
+                "WebUICanvas",
+                "WebUIWire",
+            ]
+        ),
+        // the signature pad's proof product (n3c-fix): the pad as a real
+        // capability island, mounted beside the canva workspace on the phase-2
+        // page. its grant is `.graphics` + `.input`.
+        .executableTarget(
+            name: "WebUISignatureIsland",
+            dependencies: [
+                "WebUIClientRuntime",
+                "WebUISignaturePad",
                 "WebUIWire",
             ]
         ),
@@ -744,6 +777,11 @@ let package = Package(
                 // + `WorkerCompute` declaration lives in the product target for the
                 // same reason, and `SheetIslandTests` drives it with a HostTestRig.
                 "WebUIWorkspacesIsland",
+                // the signature pad (N3c-fix): its grant lives in the product
+                // target and its state machine in the capability library, so the
+                // suite names both — the shipped conformance is what it drives.
+                "WebUISignatureIsland",
+                "WebUISignaturePad",
                 "WebUIDesignSystem",
                 .product(name: "RAW", package: "rawdog"),
                 "WebUIChart",

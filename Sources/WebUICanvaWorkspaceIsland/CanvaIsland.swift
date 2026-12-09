@@ -93,6 +93,10 @@ extension CanvaWorkspace: InteractiveIsland {
 			state.resize(width: width, height: height, dpr: dpr)
 		case .timer:
 			break
+		case .fileReply(let request, let ok, _, let bytes):
+			// the export the render armed, answered: the bytes land in the state
+			// and the region carries them on the next patch.
+			state.captureExport(request: request, ok: ok, bytes: bytes)
 		case .linkFrame(let bytes):
 			if let record = CanvaSyncRecord(payload: bytes) {
 				state.applyRemote(record)
@@ -109,16 +113,31 @@ extension CanvaWorkspace: InteractiveIsland {
 
 	// MARK: - the render doors
 
-	/// paint the host's side of the region: the display list the surface shim
-	/// replays, the accessibility mirror beside it, and — when the host armed
-	/// one — the full-document export frame the capture replays into its own
-	/// canvas.
+	/// paint the host's side of the region: the frame the surface shim replays,
+	/// the accessibility mirror beside it, and — when the state has one armed —
+	/// the full-document export the host captures and answers on `fileReply`.
 	///
 	/// no direct `WebUIGraphics` call remains: the bytes go through
-	/// `host.flushSurface` / `host.flushAccessibility`, which is what makes the
-	/// same render assertable on the host through `RecordingHost`.
+	/// `host.flushSurface` / `host.flushAccessibility` / `host.exportSurface`,
+	/// which is what makes the same render assertable on the host through
+	/// `RecordingHost`.
+	///
+	/// the order is load-bearing. the export door arms the surface shim's
+	/// **active** module's target, and a flush is what names the active module —
+	/// so the region's own frame is flushed first, then the export is armed, then
+	/// the export frame is flushed and captured. a page hosting a second island
+	/// (the phase-2 sign-off pad) would otherwise arm that pad's canvas.
 	public static func render(_ state: State, host: inout some HostSink) {
+		var frame = DisplayListEncoder()
+		state.encode(fullDocument: state.pendingFullPaint, into: &frame)
+		flush(frame.bytes, host: &host)
 		if let request = state.exportRequest {
+			_ = host.exportSurface(
+				request: CanvaWorkspace.exportRequestID(kind: request.kind),
+				kind: Int32(request.kind),
+				width: Int32(request.width),
+				height: Int32(request.height)
+			)
 			var export = DisplayListEncoder()
 			CanvaRenderer.renderExport(
 				scene: state.scene,
@@ -128,9 +147,6 @@ extension CanvaWorkspace: InteractiveIsland {
 			export.finish()
 			flush(export.bytes, host: &host)
 		}
-		var frame = DisplayListEncoder()
-		state.encode(fullDocument: state.pendingFullPaint, into: &frame)
-		flush(frame.bytes, host: &host)
 		flushAccessibility(state, host: &host)
 	}
 

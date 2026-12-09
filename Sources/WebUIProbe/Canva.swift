@@ -4,25 +4,30 @@ import WebUI
 import WebUICanvaWorkspace
 import WebUIDesignSystem
 import WebUIServer
+import WebUISignaturePad
 
 // MARK: - Phase 2 CanvaLite probe
 //
 // the proof page for the canvas pipeline: a ten-thousand-shape editing
 // workspace hosted by a `.graphics` island, plus the design system's real
-// signature surface. `designer/phase2-canva-gate.mjs` spawns
-// `WebUIProbe --canva <port>` and drives this page in headless chromium.
+// signature surface — mounted as its own capability island.
+// `designer/phase2-canva-gate.mjs` spawns `WebUIProbe --canva <port>` and drives
+// this page in headless chromium.
 //
-// the island artifact is served from `.build/out/…/WebUICanvaWorkspaceIsland.wasm`
-// at the stable alias (`/__assets/webui-canva-workspace.wasm`). absent, the
-// alias answers 404 and the region stays server-rendered — the engine's
-// documented degrade path, which is why a fresh clone runs
+// both island artifacts are served from `.build/out/…/` at the stable aliases
+// (`/__assets/webui-canva-workspace.wasm`, `/__assets/webui-signature.wasm`).
+// absent, an alias answers 404 and that region stays server-rendered — the
+// engine's documented degrade path, which is why a fresh clone runs
 // `plugin wasm-island` before this probe means anything.
 //
-// the meta tag below is the gate's server identity: a stale process on the
-// port answers without it.
+// the meta tags below are the gate's server identity: a stale process on the
+// port answers without them.
 
 /// the wasm artifact path, package-relative.
 let canvaArtifactPath = ".build/out/Products/Release-webassembly-wasm32/WebUICanvaWorkspaceIsland.wasm"
+
+/// the signature pad's artifact path, package-relative.
+let signatureArtifactPath = ".build/out/Products/Release-webassembly-wasm32/WebUISignatureIsland.wasm"
 
 /// the page: a toolbar strip, the workspace region and the sign-off panel.
 struct CanvaDocument: View {
@@ -32,27 +37,40 @@ struct CanvaDocument: View {
 	let nonce: String
 	/// whether the wasm artifact was found at startup.
 	let artifactAvailable: Bool
+	/// whether the signature pad's artifact was found at startup.
+	let signatureAvailable: Bool
 	/// whether the development HUD is mounted (`?hud=1`).
 	let hud: Bool
 
-	init(renderToken: String = "", nonce: String = "", artifactAvailable: Bool = false, hud: Bool = false) {
+	init(
+		renderToken: String = "",
+		nonce: String = "",
+		artifactAvailable: Bool = false,
+		signatureAvailable: Bool = false,
+		hud: Bool = false
+	) {
 		self.renderToken = renderToken
 		self.nonce = nonce
 		self.artifactAvailable = artifactAvailable
+		self.signatureAvailable = signatureAvailable
 		self.hud = hud
 	}
 
 	func render(into buffer: inout HTMLBuffer) {
 		var head = "<meta name=\"webui-canva-nonce\" content=\"\(htmlEscape(nonce))\">"
 		head += "<meta name=\"webui-canva-artifact\" content=\"\(artifactAvailable ? "present" : "absent")\">"
+		head += "<meta name=\"webui-signature-artifact\" content=\"\(signatureAvailable ? "present" : "absent")\">"
 		let document = WebUIDocument(
 			title: "CanvaLite · phase 2",
 			body: .trusted(canvaBody()),
 			head: head,
 			runtimeConfig: renderToken.isEmpty && !hud ? nil : RuntimeConfig(
 				renderToken: renderToken.isEmpty ? nil : renderToken,
-				capabilities: ["canva-workspace"],
-				islandURLs: ["canva-workspace": "/__assets/webui-canva-workspace.wasm"],
+				capabilities: [CanvaWorkspace.islandName, SignaturePad.islandName],
+				islandURLs: [
+					CanvaWorkspace.islandName: "/__assets/webui-canva-workspace.wasm",
+					SignaturePad.islandName: "/__assets/webui-signature.wasm",
+				],
 				devHUD: hud ? true : nil
 			),
 			rawStyles: Self.styles
@@ -97,7 +115,17 @@ struct CanvaDocument: View {
 		html += "</div>"
 		html += "<div class=\"canva-page__side\">"
 		html += "<h2 class=\"canva-page__title\">Sign-off</h2>"
-		html += WebUISignature("Sign here").markup.html
+		// the pad is a capability island, not a static view: the engine fetches
+		// `/__assets/webui-signature.wasm` and mounts the region, and the region's
+		// first paint is the same `region` markup an absent artifact leaves in
+		// place. `islandRegionMarkup` is the shared emitter `IslandView` uses, so
+		// the page's hand-built mount cannot drift from a view-mounted one.
+		html += islandRegionMarkup(
+			name: SignaturePad.islandName,
+			argsJSON: islandArgsJSON("Sign here"),
+			resize: true,
+			fallback: SignaturePad.region(SignaturePad.initialState(from: "Sign here"), width: nil).markup.html
+		)
 		html += "<p class=\"canva-page__note\">Pressure-aware smoothing, pointer capture, exported png.</p>"
 		html += "</div>"
 		html += "</div>"
@@ -136,7 +164,8 @@ enum CanvaProbe {
 
 	static func run(port: Int) async throws {
 		let nonce = ProcessInfo.processInfo.environment["WEBUI_CANVA_NONCE"] ?? ""
-		let artifact = loadArtifact()
+		let artifact = loadArtifact(at: canvaArtifactPath)
+		let signature = loadArtifact(at: signatureArtifactPath)
 		var assets: [WebUIServerAsset] = []
 		if let artifact {
 			assets.append(WebUIServerAsset.bytes(
@@ -148,12 +177,23 @@ enum CanvaProbe {
 		} else {
 			print("WebUIProbe --canva: no artifact at \(canvaArtifactPath) — the region will stay server-rendered; run `swift package --disable-sandbox plugin wasm-island`")
 		}
+		if let signature {
+			assets.append(WebUIServerAsset.bytes(
+				"/__assets/webui-signature.wasm",
+				signature,
+				contentType: "application/wasm",
+				cacheSeconds: 0
+			))
+		} else {
+			print("WebUIProbe --canva: no artifact at \(signatureArtifactPath) — the pad will stay server-rendered; run `swift package --disable-sandbox plugin wasm-island`")
+		}
 		let router = Router {
 			Route.page("/") { request in
 				CanvaDocument(
 					renderToken: request.renderToken.value,
 					nonce: nonce,
 					artifactAvailable: artifact != nil,
+					signatureAvailable: signature != nil,
 					hud: request.query["hud"] == "1"
 				)
 			}
@@ -173,10 +213,10 @@ enum CanvaProbe {
 		}
 	}
 
-	/// read the cross-built artifact, or `nil` when it has not been built.
-	private static func loadArtifact() -> [UInt8]? {
-		let path = FileManager.default.currentDirectoryPath + "/" + canvaArtifactPath
-		guard let data = FileManager.default.contents(atPath: path), !data.isEmpty else { return nil }
+	/// read the cross-built artifact at `path`, or `nil` when it has not been built.
+	private static func loadArtifact(at path: String) -> [UInt8]? {
+		let full = FileManager.default.currentDirectoryPath + "/" + path
+		guard let data = FileManager.default.contents(atPath: full), !data.isEmpty else { return nil }
 		return [UInt8](data)
 	}
 }

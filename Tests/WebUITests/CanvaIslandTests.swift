@@ -3,6 +3,8 @@ import WebUICanvaWorkspace
 import WebUICanvaWorkspaceIsland
 import WebUICanvas
 import WebUIDesignSystem
+import WebUISignatureIsland
+import WebUISignaturePad
 import WebUIWire
 
 // the canvalite island's host-side proof (n3a).
@@ -173,7 +175,7 @@ import WebUIWire
 		#expect(CanvaWorkspace.syncPeer == CanvaWorkspace.syncPeer)
 	}
 
-	@Test("the export action arms a full-document frame the render flushes")
+	@Test("an export arms the host's surface door and flushes the document frame")
 	func exportFrame() {
 		var rig = rig()
 		rig.dispatch(.resize(width: 800, height: 600, dpr: 1))
@@ -182,14 +184,66 @@ import WebUIWire
 		#expect(state.exportRequest != nil)
 		var host = RecordingHost()
 		CanvaWorkspace.render(state, host: &host)
+		// the door the unified contract asks for: the host captures the surface.
+		let exports = host.calls.filter { $0.name == "exportSurface" }
+		#expect(exports.count == 1)
+		if case .scalars(let fields)? = exports.first?.detail {
+			#expect(fields == [
+				Double(CanvaWorkspace.exportRequestID(kind: 0)),
+				0,
+				Double(CanvaWorkspace.exportWidth),
+				Double(CanvaWorkspace.exportHeight),
+			])
+		} else {
+			Issue.record("exportSurface did not record its scalars")
+		}
+		// the viewport frame first — it is what names the active module the export
+		// door arms — then the export frame the capture replays.
 		let flushes = host.calls.filter { $0.name == "flushSurface" }
-		// the export frame, then the viewport frame that keeps the canvas right.
 		#expect(flushes.count >= 2)
 		let sizes = flushes.compactMap { call -> Int? in
 			if case .bytes(let bytes) = call.detail { return bytes.count }
 			return nil
 		}
-		#expect((sizes.first ?? 0) > (sizes.last ?? 0))
+		#expect((sizes.last ?? 0) > (sizes.first ?? 0))
+	}
+
+	@Test("a file reply stores the export, clears the request and reaches the DOM")
+	func exportReply() {
+		var rig = rig()
+		rig.dispatch(.resize(width: 800, height: 600, dpr: 1))
+		var state = rig.state
+		CanvaWorkspace.reduce(&state, action: .exportSVG)
+		var host = RecordingHost()
+		CanvaWorkspace.render(state, host: &host)
+		// the host answers the request the render armed.
+		let payload: [UInt8] = [0x3C, 0x73, 0x76, 0x67, 0x3E, 0x3C, 0x72, 0x65, 0x63, 0x74, 0x3E]
+		CanvaWorkspace.handle(
+			.fileReply(
+				request: CanvaWorkspace.exportRequestID(kind: 2),
+				ok: true,
+				name: "surface.svg",
+				bytes: payload
+			),
+			state: &state,
+			host: &host
+		)
+		// the armed request is spent, so the next render cannot re-fire it.
+		#expect(state.exportRequest == nil)
+		#expect(state.export?.kind == 2)
+		#expect(state.export?.bytes == payload)
+		let html = CanvaWorkspace.region(state, width: 800).markup.html
+		#expect(html.contains("data-canva-export=\"svg\""))
+		#expect(html.contains("data-bytes=\"" + Base64.encode(payload) + "\""))
+		#expect(html.contains("data-bytes-total=\"" + String(payload.count) + "\""))
+		#expect(html.contains("data-truncated=\"false\""))
+		// a reply nobody armed is dropped, so two islands on one page cannot
+		// trade captures.
+		let staleReply = state.captureExport(request: 7, ok: true, bytes: payload)
+		#expect(!staleReply)
+		let failedReply = state.captureExport(request: CanvaWorkspace.exportRequestID(kind: 0), ok: false, bytes: payload)
+		#expect(!failedReply)
+		#expect(state.export?.kind != 0)
 	}
 }
 
@@ -197,19 +251,23 @@ import WebUIWire
 
 @Suite struct SignatureIslandTests {
 	/// a pad mounted at the canvas's own size.
-	private func rig() -> HostTestRig<WebUISignature> {
-		HostTestRig<WebUISignature>(input: "Sign here")
+	private func rig() -> HostTestRig<SignaturePad> {
+		HostTestRig<SignaturePad>(input: "Sign here")
+	}
+
+	/// the pad's first stroke, as four pointer samples.
+	private func draw(_ rig: inout HostTestRig<SignaturePad>) {
+		rig.dispatch(.pointer(PointerSample(x: 40, y: 60, pressure: 0.2, kind: .pen, phase: .down, pointerID: 3, buttons: 1)))
+		rig.dispatch(.pointer(PointerSample(x: 90, y: 80, pressure: 0.5, kind: .pen, phase: .move, pointerID: 3, buttons: 1)))
+		rig.dispatch(.pointer(PointerSample(x: 140, y: 50, pressure: 0.8, kind: .pen, phase: .move, pointerID: 3, buttons: 1)))
+		rig.dispatch(.pointer(PointerSample(x: 190, y: 90, pressure: 1.0, kind: .pen, phase: .up, pointerID: 3, buttons: 0)))
 	}
 
 	@Test("pointer samples become one smoothed stroke and the render flushes it")
 	func strokeCapture() {
 		var rig = rig()
 		#expect(rig.state.strokeCount == 0)
-		rig.dispatch(.pointer(PointerSample(x: 40, y: 60, pressure: 0.2, kind: .pen, phase: .down, pointerID: 3, buttons: 1)))
-		rig.dispatch(.pointer(PointerSample(x: 90, y: 80, pressure: 0.5, kind: .pen, phase: .move, pointerID: 3, buttons: 1)))
-		rig.dispatch(.pointer(PointerSample(x: 140, y: 50, pressure: 0.8, kind: .pen, phase: .move, pointerID: 3, buttons: 1)))
-		#expect(rig.state.active != nil)
-		rig.dispatch(.pointer(PointerSample(x: 190, y: 90, pressure: 1.0, kind: .pen, phase: .up, pointerID: 3, buttons: 0)))
+		draw(&rig)
 		#expect(rig.state.strokes.count == 1)
 		#expect(rig.state.active == nil)
 		// the smoothing is swift's: the second sample moved halfway to the raw
@@ -228,31 +286,91 @@ import WebUIWire
 		#expect(carried.contains { $0.count > DisplayListEncoder.header.count })
 	}
 
-	@Test("clear and undo are the pad's reducer")
+	@Test("clear, undo and export are the pad's reducer")
 	func reducer() {
-		var state = WebUISignature.initialState(from: "Sign here")
+		var state = SignaturePad.initialState(from: "Sign here")
 		var stroke = CanvaStroke(baseWidth: 2)
 		stroke.append(CanvaStroke.Sample(x: 0, y: 0, pressure: 0.5))
 		stroke.append(CanvaStroke.Sample(x: 10, y: 10, pressure: 0.5))
 		state.strokes = [stroke, stroke]
-		WebUISignature.reduce(&state, action: .undo)
+		SignaturePad.reduce(&state, action: .undo)
 		#expect(state.strokes.count == 1)
-		WebUISignature.reduce(&state, action: .clear)
+		SignaturePad.reduce(&state, action: .clear)
 		#expect(state.strokes.isEmpty)
+		// the export verb arms a host capture and leaves the sheet alone.
+		state.strokes = [stroke]
+		SignaturePad.reduce(&state, action: .export)
+		#expect(state.exportRequested)
+		#expect(state.strokes.count == 1)
 		#expect(SignatureAction(parts: [ActionPart("clear")]) == .clear)
+		#expect(SignatureAction(parts: [ActionPart("export")]) == .export)
 		#expect(SignatureAction(parts: [ActionPart("nope")]) == nil)
 	}
 
-	@Test("the region carries the pad's two controls and the stroke count")
+	@Test("the conformance declares the two doors the plugin audits")
+	func grant() {
+		#expect(SignaturePad.name == "signature")
+		#expect(SignaturePad.resizes)
+		#expect(SignaturePad.capabilities == [.graphics, .input])
+	}
+
+	@Test("the region carries the pad's two controls, the stroke count and the export")
 	func markup() {
-		var state = WebUISignature.initialState(from: "Sign here")
+		var state = SignaturePad.initialState(from: "Sign here")
 		var stroke = CanvaStroke(baseWidth: 2)
 		stroke.append(CanvaStroke.Sample(x: 0, y: 0, pressure: 0.5))
 		stroke.append(CanvaStroke.Sample(x: 10, y: 10, pressure: 0.5))
 		state.strokes = [stroke]
-		let html = WebUISignature.body(state, width: 520).markup.html
+		let html = SignaturePad.region(state, width: 520).markup.html
 		#expect(html.contains("data-sig-strokes=\"1\""))
 		#expect(html.contains("signature~clear"))
 		#expect(html.contains("signature~undo"))
+		#expect(html.contains("signature~export"))
+		#expect(html.contains("data-gfx-action=\"signature-export\""))
+		#expect(!html.contains("data-signature-export"))
+	}
+
+	@Test("an export arms the host's surface door, and the reply lands in the DOM")
+	func export() {
+		var rig = rig()
+		draw(&rig)
+		var state = rig.state
+		SignaturePad.reduce(&state, action: .export)
+		var host = RecordingHost()
+		SignaturePad.render(state, host: &host)
+		let exports = host.calls.filter { $0.name == "exportSurface" }
+		#expect(exports.count == 1)
+		if case .scalars(let fields)? = exports.first?.detail {
+			#expect(fields == [
+				Double(SignaturePad.exportRequestID),
+				0,
+				Double(SignaturePad.width),
+				Double(SignaturePad.height),
+			])
+		} else {
+			Issue.record("exportSurface did not record its scalars")
+		}
+		// the frame that names the module, then the frame the capture replays.
+		#expect(host.calls.filter { $0.name == "flushSurface" }.count == 2)
+		// the host answers the armed request.
+		let png: [UInt8] = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]
+		SignaturePad.handle(
+			.fileReply(request: SignaturePad.exportRequestID, ok: true, name: "surface.png", bytes: png),
+			state: &state,
+			host: &host
+		)
+		#expect(!state.exportRequested)
+		#expect(state.export == png)
+		let html = SignaturePad.region(state, width: 520).markup.html
+		#expect(html.contains("data-signature-export=\"png\""))
+		#expect(html.contains("data-bytes=\"" + Base64.encode(png) + "\""))
+		#expect(html.contains("data-bytes-total=\"" + String(png.count) + "\""))
+		// a reply with no armed request, or the wrong id, stores nothing.
+		var idle = SignaturePad.initialState(from: "Sign here")
+		let unarmed = SignaturePad.capture(&idle, request: SignaturePad.exportRequestID, ok: true, bytes: png)
+		#expect(!unarmed)
+		#expect(idle.export == nil)
+		let wrongID = SignaturePad.capture(&state, request: 9, ok: true, bytes: png)
+		#expect(!wrongID)
 	}
 }
