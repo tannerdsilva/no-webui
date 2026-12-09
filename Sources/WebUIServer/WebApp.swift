@@ -144,11 +144,20 @@ public protocol WebApp: Sendable {
 	init()
 	/// the server's tuning. the default is ``WebUIServerConfig``'s own.
 	var configuration: WebUIServerConfig { get }
+	/// long-lived services this app runs beside the server — a password work
+	/// pool, a revocation bus, a beacon.
+	///
+	/// they are started and stopped by the same ``run()`` group as the server,
+	/// in this order after it, so their cleanup is the group's: there is no
+	/// `shutdown()` to call and no ad-hoc task to cancel by hand.
+	var extraServices: [any Service] { get }
 	@WebSceneBuilder var body: [WebSceneItem] { get }
 }
 
 extension WebApp {
 	public var configuration: WebUIServerConfig { WebUIServerConfig() }
+	/// no extra services by default: an app with nothing to run but the server.
+	public var extraServices: [any Service] { [] }
 
 	/// the room a `.durable` scene mounts when the app does not build its own
 	/// ingress.
@@ -389,6 +398,10 @@ extension WebApp {
 		)
 		var services: [any Service] = [WebUIServerService(server: server)]
 		services.append(contentsOf: plan.roomServices)
+		// the app's own services run in the same group, after the server: the
+		// group starts them in order and — on shutdown — stops them in reverse,
+		// so the listener is down before a pool that a request might still use.
+		services.append(contentsOf: extraServices)
 		let group = ServiceGroup(
 			services: services,
 			gracefulShutdownSignals: [.sigterm, .sigint]
