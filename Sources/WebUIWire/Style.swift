@@ -1,0 +1,337 @@
+// the type-tagged css value vocabulary and the one declared-style value type.
+//
+// `StyleValue` is what makes a custom property typed: `StyleVar<SpaceToken>` can
+// only be set from a `SpaceToken`, so a length written into a colour's slot does
+// not compile. `Style` is the other half — a flat, depth-1 list of declarations
+// plus its scoped branches, addressed by a hash of its own canonical css bytes.
+
+// MARK: - StyleValue
+
+/// a typed css value that can travel across dom inheritance through ``StyleVar``.
+///
+/// conformance is the claim that the type has exactly one canonical css spelling:
+/// ``cssText``. a value with two spellings (`red` and `#f00`) would give one
+/// property two names, and a `StyleVar` written under one and read under the
+/// other would silently miss.
+public protocol StyleValue: Sendable, Hashable {
+	/// the canonical css text for this value.
+	var cssText: String { get }
+}
+
+// MARK: - SheetClassToken
+
+/// a class token a stylesheet actually declares. a raw string never conforms.
+///
+/// the wire leaf cannot see the design system's generated `SheetClass` (that
+/// would be a plugin cycle) and cannot box an existential in a selector, so this
+/// protocol is the seam: `ControlClass` here and the generated `SheetClass` there
+/// both conform, and ``SelectorTarget`` stores the resolved `String` it hands over.
+public protocol SheetClassToken: Sendable, Hashable {
+	/// the class token exactly as the sheet spells it, without the leading dot.
+	var cssClass: String { get }
+}
+
+// MARK: - StyleValue conformances
+
+extension CSSLength: StyleValue {}
+
+extension SpaceToken: StyleValue {
+	/// `var(--space-N)`.
+	public var cssText: String { "var(\(cssVariable))" }
+}
+
+extension ColorToken: StyleValue {
+	/// `var(--color-…)`.
+	public var cssText: String { "var(\(cssVariable))" }
+}
+
+extension RadiusToken: StyleValue {
+	/// `var(--radius-…)`.
+	public var cssText: String { "var(\(cssVariable))" }
+}
+
+/// the sheet's elevation scale: the four `--shadow-*` steps it defines.
+public enum ShadowToken: String, Sendable, Hashable, CaseIterable {
+	case sm = "shadow-sm"
+	case md = "shadow-md"
+	case lg = "shadow-lg"
+	case xl = "shadow-xl"
+
+	/// `--shadow-…`.
+	public var cssVariable: String { "--\(rawValue)" }
+}
+
+extension ShadowToken: StyleValue {
+	/// `var(--shadow-…)`.
+	public var cssText: String { "var(\(cssVariable))" }
+}
+
+/// the sheet's type scale, as the `--font-size-*` steps it defines.
+public enum FontSizeToken: String, Sendable, Hashable, CaseIterable {
+	case xxs = "font-size-2xs"
+	case xs = "font-size-xs"
+	case sm = "font-size-sm"
+	case md = "font-size-md"
+	case base = "font-size-base"
+	case lg = "font-size-lg"
+	case xl = "font-size-xl"
+	case xxl = "font-size-2xl"
+	case xxxl = "font-size-3xl"
+	case huge = "font-size-4xl"
+	case display = "font-size-5xl"
+
+	/// `--font-size-…`.
+	public var cssVariable: String { "--\(rawValue)" }
+}
+
+extension FontSizeToken: StyleValue {
+	/// `var(--font-size-…)`.
+	public var cssText: String { "var(\(cssVariable))" }
+}
+
+/// the sheet's weight scale, as the `--font-weight-*` steps it defines.
+public enum FontWeightToken: String, Sendable, Hashable, CaseIterable {
+	case normal = "font-weight-normal"
+	case medium = "font-weight-medium"
+	case semibold = "font-weight-semibold"
+	case bold = "font-weight-bold"
+
+	/// `--font-weight-…`.
+	public var cssVariable: String { "--\(rawValue)" }
+}
+
+extension FontWeightToken: StyleValue {
+	/// `var(--font-weight-…)`.
+	public var cssText: String { "var(\(cssVariable))" }
+}
+
+/// the sheet's font faces, as the `--font-*` families it defines.
+public enum FontFamilyToken: String, Sendable, Hashable, CaseIterable {
+	case sans = "font-sans"
+	case mono = "font-mono"
+	case display = "font-display"
+
+	/// `--font-…`.
+	public var cssVariable: String { "--\(rawValue)" }
+}
+
+extension FontFamilyToken: StyleValue {
+	/// `var(--font-…)`.
+	public var cssText: String { "var(\(cssVariable))" }
+}
+
+// MARK: - StyleState
+
+/// the pseudo-class a ``StyleRuleBranch/state(_:)`` branch rides.
+///
+/// closed on purpose: a selector the sheet never styles is a rule that ships
+/// bytes and matches nothing.
+public enum StyleState: String, Sendable, Hashable, CaseIterable {
+	case hover
+	case focus
+	case focusWithin = "focus-within"
+	case focusVisible = "focus-visible"
+	case active
+	case disabled
+	case checked
+	case invalid
+	case placeholderShown = "placeholder-shown"
+	case firstChild = "first-child"
+	case lastChild = "last-child"
+}
+
+// MARK: - AttributeSelector
+
+/// one attribute selector, as the presence test or the operator and value.
+///
+/// the value is stored only for the operators that read one, so
+/// `[disabled]` cannot be built with a value no browser would compare.
+public struct AttributeSelector: Sendable, Hashable {
+	/// how the attribute is compared.
+	public enum Match: String, Sendable, Hashable, CaseIterable {
+		/// `[attr]` — the attribute is present.
+		case present = ""
+		/// `[attr=value]`.
+		case equals = "="
+		/// `[attr~=value]` — one whitespace-separated word matches.
+		case includes = "~="
+		/// `[attr^=value]`.
+		case prefix = "^="
+		/// `[attr$=value]`.
+		case suffix = "$="
+		/// `[attr*=value]`.
+		case substring = "*="
+		/// `[attr|=value]` — the value or a `value-` prefix.
+		case dashMatch = "|="
+	}
+
+	/// the attribute name, without brackets.
+	public let name: String
+	/// the comparison operator.
+	public let match: Match
+	/// the compared value; empty for ``Match/present``.
+	public let value: String
+
+	private init(name: String, match: Match, value: String) {
+		self.name = name
+		self.match = match
+		self.value = value
+	}
+
+	/// `[name]` — the attribute is present.
+	public static func present(_ name: String) -> AttributeSelector {
+		AttributeSelector(name: name, match: .present, value: "")
+	}
+
+	/// `[name=value]`.
+	public static func equals(_ name: String, _ value: String) -> AttributeSelector {
+		AttributeSelector(name: name, match: .equals, value: value)
+	}
+
+	/// `[name~=value]`.
+	public static func includes(_ name: String, _ value: String) -> AttributeSelector {
+		AttributeSelector(name: name, match: .includes, value: value)
+	}
+
+	/// `[name^=value]`.
+	public static func prefix(_ name: String, _ value: String) -> AttributeSelector {
+		AttributeSelector(name: name, match: .prefix, value: value)
+	}
+
+	/// `[name$=value]`.
+	public static func suffix(_ name: String, _ value: String) -> AttributeSelector {
+		AttributeSelector(name: name, match: .suffix, value: value)
+	}
+
+	/// `[name*=value]`.
+	public static func substring(_ name: String, _ value: String) -> AttributeSelector {
+		AttributeSelector(name: name, match: .substring, value: value)
+	}
+
+	/// `[name|=value]`.
+	public static func dashMatch(_ name: String, _ value: String) -> AttributeSelector {
+		AttributeSelector(name: name, match: .dashMatch, value: value)
+	}
+
+	/// the selector text, brackets included.
+	public var cssText: String {
+		match == .present ? "[\(name)]" : "[\(name)\(match.rawValue)\(value)]"
+	}
+}
+
+// MARK: - SelectorTarget
+
+/// what a ``StyleRuleBranch`` selects, as a value rather than a string.
+///
+/// `some SheetClassToken` appears only as a factory parameter: the case stores
+/// the resolved token, so a selector in an array (or on an arena root) is a plain
+/// value with no existential box, no witness table and no heap box beyond its
+/// payload's own storage.
+public enum SelectorTarget: Sendable, Hashable {
+	/// `*`.
+	case any
+	/// an element name.
+	case tag(Tag)
+	/// another declared style, selected by its token: `.w-<8 base36>`.
+	case style(Style)
+	/// a class token a sheet declares: `.<token>`.
+	case sheet(String)
+	/// an attribute selector.
+	case attribute(AttributeSelector)
+
+	/// a class token a sheet declares, resolved to its stored spelling.
+	public static func sheet(_ token: some SheetClassToken) -> SelectorTarget {
+		.sheet(token.cssClass)
+	}
+
+	/// the selector text this target renders.
+	public var cssText: String {
+		switch self {
+		case .any:
+			return "*"
+		case .tag(let tag):
+			return tag.rawValue
+		case .style(let style):
+			return "." + style.token.cssClass
+		case .sheet(let token):
+			return "." + token
+		case .attribute(let selector):
+			return selector.cssText
+		}
+	}
+}
+
+// MARK: - StyleRuleBranch
+
+/// one scoped branch a style's declarations ride, beyond the bare class rule.
+///
+/// the branch is a value, not a rendered string: this slice stores and hashes it,
+/// and the compiler that turns it into css is a later slice. ``canonicalText`` is
+/// the one spelling the hash folds, so two branches that render the same selector
+/// cannot hash differently.
+public enum StyleRuleBranch: Sendable, Hashable {
+	/// the style's own element in a pseudo-class: `&:hover`.
+	case state(StyleState)
+	/// a direct child: `& > <target>`.
+	case child(SelectorTarget)
+	/// a descendant: `& <target>`.
+	case descendant(SelectorTarget)
+	/// a media query: `@media <query>`.
+	case media(String)
+	/// a container query: `@container <query>`.
+	case container(String)
+
+	/// the branch's canonical text, marker included.
+	///
+	/// the marker is part of the bytes so a `.child(x)` branch and a
+	/// `.descendant(x)` branch cannot collide in a style token.
+	public var canonicalText: String {
+		switch self {
+		case .state(let state):
+			return ":" + state.rawValue
+		case .child(let target):
+			return ">" + target.cssText
+		case .descendant(let target):
+			return " " + target.cssText
+		case .media(let query):
+			return "@media " + query
+		case .container(let query):
+			return "@container " + query
+		}
+	}
+}
+
+// MARK: - Style
+
+/// one declared style: its declarations, its scoped branches, and the opaque
+/// class token derived from both.
+///
+/// the token folds the canonical css bytes of the content — `property`, `:`,
+/// `value`, `;` per declaration, then each branch's marker and selector text — so
+/// two `Style` values built from the same content in a different order of *call*
+/// sites still agree, and two different contents do not.
+public struct Style: Sendable, Hashable {
+	/// the class token this style's rule is addressed by.
+	public let token: StyleToken
+	/// the declarations, in emit order.
+	public let declarations: [StyleDecl]
+	/// the scoped branches, in emit order.
+	public let branches: [StyleRuleBranch]
+
+	/// one style from its declarations and branches.
+	public init(_ declarations: [StyleDecl], branches: [StyleRuleBranch] = []) {
+		self.declarations = declarations
+		self.branches = branches
+		var hash = StyleHash()
+		for declaration in declarations {
+			hash.combine(declaration.property)
+			hash.combine(":")
+			hash.combine(declaration.value)
+			hash.combine(";")
+		}
+		for branch in branches {
+			hash.combine(branch.canonicalText)
+		}
+		self.token = StyleToken(hash: hash.state)
+	}
+}

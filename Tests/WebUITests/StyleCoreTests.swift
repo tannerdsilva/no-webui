@@ -1,0 +1,319 @@
+import Foundation
+import Testing
+import WebUIWire
+
+// MARK: - package root
+//
+// the control-token test reads the *designer's working sheet*, not the embedded
+// payload: the claim under test is that every token the wire vocabulary names is a
+// selector that file declares. an unreadable path is a failure, never a skip.
+
+/// the package root, found by walking up from this file until `Package.swift` sits beside it.
+private func styleCorePackageRoot() -> URL? {
+	var url = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+	for _ in 0..<8 {
+		if FileManager.default.fileExists(atPath: url.appendingPathComponent("Package.swift").path) {
+			return url
+		}
+		url = url.deletingLastPathComponent()
+	}
+	return nil
+}
+
+/// the designer's working sheet, or `nil` when the package root could not be found.
+private func styleCoreSheet() -> String? {
+	guard let root = styleCorePackageRoot() else { return nil }
+	let path = root.appendingPathComponent("designer/assets/design-system.css")
+	return try? String(contentsOf: path, encoding: .utf8)
+}
+
+/// whether `css` declares a rule whose selector names `.token`, on a selector boundary.
+///
+/// a bare `contains(".button")` would pass on `button--primary`, so the character
+/// after the token is the check.
+private func sheetDeclares(_ token: String, in css: String) -> Bool {
+	let needle = "." + token
+	var searchRange = css.startIndex..<css.endIndex
+	while let found = css.range(of: needle, range: searchRange) {
+		let after = found.upperBound
+		if after == css.endIndex { return true }
+		let next = css[after]
+		if !(next.isLetter || next.isNumber || next == "-" || next == "_") { return true }
+		searchRange = found.upperBound..<css.endIndex
+	}
+	return false
+}
+
+// MARK: - style core
+
+@Suite("style core")
+struct StyleCoreTests {
+
+	// MARK: layout of the wire values
+
+	@Test("a style token is one 64-bit word")
+	func styleTokenSize() {
+		#expect(MemoryLayout<StyleToken>.size == 8)
+	}
+
+	@Test("the inherited control context fits the render frame")
+	func inheritedStyleContextSize() {
+		#expect(MemoryLayout<InheritedStyleContext>.size <= 12)
+		#expect(MemoryLayout<ControlClassSet>.size == 4)
+	}
+
+	// MARK: determinism
+
+	@Test("fnv-1a folds a known input to a fixed state and token")
+	func fnvDeterminism() {
+		// the expected literals are the published fnv-1a 64 values for these bytes
+		// with the `0xff` terminator appended. a seed, a prime or a terminator change
+		// moves them, which is exactly the regression this pins.
+		var webui = StyleHash()
+		webui.combine("webui")
+		#expect(webui.state == 0x7107_bc38_372b_7a60)
+		#expect(webui.token(prefix: "w-") == "w-32x1dt9c")
+
+		var empty = StyleHash()
+		empty.combine("")
+		#expect(empty.state == 0xaf64_724c_8602_eb6e)
+
+		var nonASCII = StyleHash()
+		nonASCII.combine("héllo")
+		#expect(nonASCII.state == 0x9e51_09ab_e5d2_f4ad)
+	}
+
+	@Test("the base36 suffix is always eight characters")
+	func tokenWidth() {
+		for prefix in ["w-", "--v-", "id-"] {
+			for value in [UInt64(0), 1, 35, 36, 1_000_000, .max] {
+				var hash = StyleHash()
+				hash.combine("\(value)")
+				let token = hash.token(prefix: prefix)
+				#expect(token.hasPrefix(prefix))
+				#expect(token.count == prefix.count + 8, "\(prefix) token was \(token)")
+			}
+		}
+		// the low 41 bits are the whole suffix, so the top of the word cannot widen it.
+		let saturated = StyleHash()
+		#expect(saturated.token(prefix: "w-").count == 10)
+	}
+
+	@Test("the emitter path writes exactly the class name")
+	func tokenWriteBytes() {
+		let style = Style([.display(.flex), .padding(.four)])
+		var bytes: [UInt8] = []
+		style.token.writeBytes(into: &bytes)
+		#expect(bytes.count == 10)
+		#expect(String(decoding: bytes, as: UTF8.self) == style.token.cssClass)
+		#expect(style.token.cssClass.hasPrefix("w-"))
+	}
+
+	@Test("ten thousand distinct styles mint ten thousand distinct tokens")
+	func tokenCollisions() {
+		var styles: [Style] = []
+		styles.reserveCapacity(10_000)
+		for index in 0..<10_000 {
+			let branches: [StyleRuleBranch] = index.isMultiple(of: 2) ? [] : [.state(.hover)]
+			styles.append(Style([.zIndex(index), .opacity(Double(index % 100) / 100)], branches: branches))
+		}
+		let tokens = Set(styles.map(\.token))
+		#expect(tokens.count == 10_000, "\(10_000 - tokens.count) token collisions")
+		#expect(Set(styles).count == 10_000)
+	}
+
+	@Test("equal content is an equal style and an equal token")
+	func equalContent() {
+		let first = Style([.padding(.four), .display(.flex)], branches: [.state(.hover)])
+		let second = Style([.padding(.four), .display(.flex)], branches: [.state(.hover)])
+		#expect(first == second)
+		#expect(first.token == second.token)
+		#expect(first.token.cssClass == second.token.cssClass)
+	}
+
+	@Test("a different branch is a different token")
+	func branchChangesToken() {
+		let plain = Style([.display(.flex)])
+		let hover = Style([.display(.flex)], branches: [.state(.hover)])
+		let focused = Style([.display(.flex)], branches: [.state(.focus)])
+		let child = Style([.display(.flex)], branches: [.child(.tag("span"))])
+		let descendant = Style([.display(.flex)], branches: [.descendant(.tag("span"))])
+		let tokens = Set([plain.token, hover.token, focused.token, child.token, descendant.token])
+		#expect(tokens.count == 5)
+	}
+
+	// MARK: declarations
+
+	@Test("the factories emit the declaration the modifiers emit")
+	func declarationText() {
+		#expect(StyleDecl.display(.flex).property == "display")
+		#expect(StyleDecl.display(.flex).value == "flex")
+		#expect(StyleDecl.padding(.four).property == "padding")
+		#expect(StyleDecl.padding(.four).value == "var(--space-4)")
+		#expect(StyleDecl.padding(.top, .two).property == "padding-top")
+		#expect(StyleDecl.margin(.left, .two).property == "margin-left")
+		#expect(StyleDecl.minWidth(.px(0)).property == "min-width")
+		#expect(StyleDecl.maxHeight(.custom("40vh")).value == "40vh")
+		#expect(StyleDecl.border(.hairline, color: .border).value == "var(--border-width) solid var(--color-border)")
+		#expect(StyleDecl.cornerRadius(.md).value == "var(--radius-md)")
+		#expect(StyleDecl.shadow(.lg).value == "var(--shadow-lg)")
+		#expect(StyleDecl.shadow(x: 0, y: 1, blur: 2, color: .borderStrong).value == "0px 1px 2px var(--color-border-strong)")
+		#expect(StyleDecl.flex(.fill).value == "1 1 0%")
+		#expect(StyleDecl.opacity(1.0).value == "1")
+		#expect(StyleDecl.opacity(4).value == "1", "opacity clamps above 1")
+		#expect(StyleDecl.scale(1.5).value == "1.5")
+		#expect(StyleDecl.rotate(90.0).value == "90deg")
+		#expect(StyleDecl.transform(.translate(.percent(-50), .percent(-50))).value == "translate(-50%, -50%)")
+		#expect(StyleDecl.clipPath(.inset(round: .full)).value == "inset(0 round var(--radius-full))")
+		#expect(StyleDecl.accentColor(.primary).property == "accent-color")
+		#expect(StyleDecl.lineClamp(3).value == "3")
+		#expect(StyleDecl.boxOrient(.vertical).property == "-webkit-box-orient")
+		#expect(StyleDecl.userSelect(.none).value == "none")
+	}
+
+	@Test("the raw door rejects every payload that ends a declaration or escapes the style element")
+	func rawRejectsInjection() {
+		let payloads = [
+			"red;",
+			"red }",
+			"{ color: red",
+			"red /* unterminated",
+			"red</style><script>alert(1)</script>",
+			"red</STYLE>",
+		]
+		for payload in payloads {
+			#expect(StyleDecl.raw(.color, payload) == nil, "raw accepted \(payload)")
+		}
+		#expect(StyleDecl.raw(.color, "") == nil)
+		#expect(StyleDecl.raw(.custom("bad name"), "red") == nil)
+		#expect(StyleDecl.raw(.custom("9lives"), "red") == nil)
+	}
+
+	@Test("the raw door accepts a value it can prove safe")
+	func rawAcceptsBenign() {
+		let declaration = StyleDecl.raw(.custom("--brand"), "var(--color-primary-500)")
+		#expect(declaration?.property == "--brand")
+		#expect(declaration?.value == "var(--color-primary-500)")
+		#expect(StyleDecl.raw(.backgroundColor, "color-mix(in srgb, red 40%, blue)") != nil)
+	}
+
+	// MARK: style variables
+
+	@Test("a style variable is a typed --v- custom property")
+	func styleVarName() {
+		let gutter = StyleVar<SpaceToken>("gutter")
+		#expect(gutter.cssName.hasPrefix("--v-"))
+		#expect(gutter.cssName.count == 12)
+
+		// the same site mints the same name; a different key at the same site does not.
+		let sameSite = StyleVar<SpaceToken>("gutter", file: #fileID, line: 7)
+		let sameAgain = StyleVar<SpaceToken>("gutter", file: #fileID, line: 7)
+		let otherKey = StyleVar<SpaceToken>("padding", file: #fileID, line: 7)
+		let otherLine = StyleVar<SpaceToken>("gutter", file: #fileID, line: 8)
+		#expect(sameSite.cssName == sameAgain.cssName)
+		#expect(otherKey.cssName != sameSite.cssName)
+		#expect(otherLine.cssName != sameSite.cssName)
+
+		let declaration = StyleDecl.set(sameSite, .four)
+		#expect(declaration.property == sameSite.cssName)
+		#expect(declaration.value == "var(--space-4)")
+	}
+
+	// MARK: control vocabulary
+
+	@Test("all seventeen control tokens are declared by the design-system sheet")
+	func controlTokensExistInSheet() throws {
+		guard let css = styleCoreSheet() else {
+			#expect(Bool(false), "could not read designer/assets/design-system.css from the package root")
+			return
+		}
+		#expect(ControlClass.allCases.count == 17)
+		for token in ControlClass.allCases {
+			#expect(css.contains(token.cssClass), "\(token.cssClass) is not literally in design-system.css")
+			#expect(sheetDeclares(token.cssClass, in: css), "\(token.cssClass) is not a declared selector")
+		}
+		// the class the host copy invented: the sheet has never declared it, which is
+		// why the wire conformance must not emit it.
+		#expect(!sheetDeclares("toggle--button", in: css))
+	}
+
+	@Test("the control class set packs, tests and unions tokens")
+	func controlClassSet() {
+		let set: ControlClassSet = [.button, .buttonGhost]
+		#expect(set.contains(.button))
+		#expect(set.contains(.buttonGhost))
+		#expect(!set.contains(.buttonPrimary))
+		#expect(set.rawValue == (1 << 0) | (1 << 4))
+		#expect(ControlClassSet([.button, .buttonGhost]) == set)
+		#expect(set.union(.buttonSmall).contains(.buttonSmall))
+		#expect(set.classes == [.button, .buttonGhost])
+		#expect(ControlClassSet().rawValue == 0)
+	}
+
+	@Test("every control style emits only declared tokens")
+	func controlStyleTokens() throws {
+		guard let css = styleCoreSheet() else {
+			#expect(Bool(false), "could not read designer/assets/design-system.css from the package root")
+			return
+		}
+		let buttonStyles: [any ButtonStyle] = [
+			PrimaryButtonStyle(), SecondaryButtonStyle(), OutlineButtonStyle(),
+			GhostButtonStyle(), DangerButtonStyle(), SuccessButtonStyle(),
+			WarningButtonStyle(), BorderedProminentButtonStyle(), BorderedButtonStyle(),
+			PlainButtonStyle(),
+		]
+		let toggleStyles: [any ToggleStyle] = [
+			SwitchToggleStyle(), CheckboxToggleStyle(), ButtonToggleStyle(),
+		]
+		let pickerStyles: [any PickerStyle] = [
+			MenuPickerStyle(), SegmentedPickerStyle(), InlinePickerStyle(), RadioGroupPickerStyle(),
+		]
+		let progressStyles: [any ProgressViewStyle] = [
+			LinearProgressViewStyle(), CircularProgressViewStyle(),
+		]
+		let all = buttonStyles.flatMap { $0.controlClasses }
+			+ toggleStyles.flatMap { $0.controlClasses }
+			+ pickerStyles.flatMap { $0.controlClasses }
+			+ progressStyles.flatMap { $0.controlClasses }
+		#expect(!all.isEmpty)
+		for token in all {
+			#expect(css.contains(token.cssClass), "\(token.cssClass) is not literally in design-system.css")
+			#expect(sheetDeclares(token.cssClass, in: css), "\(token.cssClass) is not a declared selector")
+		}
+		#expect(ButtonToggleStyle().controlClasses == [.toggle, .button])
+	}
+
+	@Test("a control size round-trips through its one-byte wire code")
+	func controlSizeWireIndex() {
+		for size in ControlSize.allCases {
+			#expect(size.wireIndex != 0)
+			#expect(ControlSize(wireIndex: size.wireIndex) == size)
+		}
+		#expect(ControlSize(wireIndex: 0) == nil)
+		#expect(ControlSize(wireIndex: 255) == nil)
+	}
+
+	// MARK: selectors, scopes and layers
+
+	@Test("a sheet class token resolves into a stored selector")
+	func selectorTargetFromSheetToken() {
+		#expect(SelectorTarget.sheet(ControlClass.button).cssText == ".button")
+		#expect(SelectorTarget.any.cssText == "*")
+		#expect(SelectorTarget.tag("span").cssText == "span")
+		#expect(SelectorTarget.attribute(.equals("data-state", "open")).cssText == "[data-state=open]")
+		#expect(SelectorTarget.attribute(.present("disabled")).cssText == "[disabled]")
+		#expect(SelectorTarget.style(Style([.display(.flex)])).cssText.hasPrefix(".w-"))
+	}
+
+	@Test("the cascade layer order places the host layer last")
+	func cascadeLayerOrder() {
+		#expect(CascadeLayer.orderStatement == "@layer webui, webui.utilities, host;")
+		#expect(CascadeLayer.utilities.rawValue == "webui.utilities")
+		#expect(CascadeLayer.allCases == [.webui, .utilities, .host])
+	}
+
+	@Test("the empty scope declares no styles")
+	func emptyScope() {
+		#expect(EmptyStyleScope.allStyles.isEmpty)
+	}
+}
