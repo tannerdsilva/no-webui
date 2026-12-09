@@ -4,28 +4,34 @@ import WebUIDesignSystem
 import WebUIChart
 
 // MARK: - Showcase Page
-package struct ShowcasePage: Sendable, BufferRendering {
-	/// the live demo state. the page renders FROM this state and every wired
-	/// handler mutates it — serve through `WebUIServer` (which injects its own
-	/// router as the render context) or wrap a `RenderContext` yourself for
-	/// the static artifact. rendering without a context emits no handler
-	/// registration (a static snapshot).
+/// the whole showcase page, as a `View`: every section is a composed view, and
+/// the page's only state is the `ShowcaseState` it renders plus the door a
+/// handler commits through (`ShowcaseStateDoor`).
+///
+/// the page renders FROM the state it was handed and every wired handler commits
+/// a mutation through the render pass's store binding — serve it through a
+/// `WebApp` `.stateful` scene (which installs that binding) for a live page, or
+/// wrap a `RenderContext` yourself for the static artifact. rendering without a
+/// bound store emits no live writes (a static snapshot) but the same markup.
+package struct ShowcasePage: View {
+	/// the live demo state this render is built from.
 	package let state: ShowcaseState
 
 	package init(state: ShowcaseState) {
 		self.state = state
 	}
 
-	package func render(into buffer: inout HTMLBuffer) {
-		VStack(spacing: 0) {
+	package var body: some View {
+		let door = ShowcaseStateDoor(state)
+		return VStack(spacing: 0) {
 			topBar()
 			Div(class: "showcase-shell") {
 				HStack(alignment: .top, spacing: 0) {
 					sidebar()
-					mainContent()
+					mainContent(door)
 				}
 			}
-		}.render(into: &buffer)
+		}
 	}
 
     // MARK: - Top Bar
@@ -68,7 +74,7 @@ package struct ShowcasePage: Sendable, BufferRendering {
     }
 
     // MARK: - Main Content
-    func mainContent() -> some View {
+    func mainContent(_ door: ShowcaseStateDoor) -> some View {
         return Main(class: "showcase-content") {
             VStack(spacing: 32) {
                 // 1. Typography
@@ -369,12 +375,13 @@ package struct ShowcasePage: Sendable, BufferRendering {
                         }
                         demoCard("Table — interactive (sortable · selectable · expandable)") {
                         	// live round-trips (sort toggle, select-all, row
-                        	// select, expand) — typed handlers mutate the
-                        	// server-side state; the table region is re-patched
-                        	// with post-state markup via the typed `me` ref.
+                        	// select, expand) — typed handlers commit through
+                        	// the page's state door; the table region is
+                        	// re-patched with post-state markup via the typed
+                        	// `me` ref.
                         	VStack(spacing: 12) {
-                        		columnMenu(state: state)
-                        		interactiveTable(state: state)
+                        		columnMenu(door)
+                        		interactiveTable(door)
                         	}
                         }
                     }
@@ -400,7 +407,7 @@ package struct ShowcasePage: Sendable, BufferRendering {
                         }
 
                         demoCard("Pagination — windowed, page 5 of 12") {
-                            paginationDemo(state: state)
+                            paginationDemo(door)
                         }
 
                         demoCard("Timeline — vertical + horizontal") {
@@ -420,7 +427,7 @@ package struct ShowcasePage: Sendable, BufferRendering {
                         }
 
                         demoCard("Tree — file explorer (server-driven open/selection)") {
-                            treeDemo(state: state)
+                            treeDemo(door)
                         }
 
                         demoCard("Breadcrumb — collapsed + short trail") {
@@ -863,13 +870,13 @@ package struct ShowcasePage: Sendable, BufferRendering {
                         }
                         demoCard("WebUIField - label, note, counter, helper") {
                             VStack(spacing: 16) {
-                                WebUIField(label: "Workspace name", controlID: "field-name", required: true, count: "4 / 32", helper: "Shown to everyone in the org.") {
+                                LabeledContent(label: "Workspace name", controlID: "field-name", required: true, count: "4 / 32", helper: "Shown to everyone in the org.") {
                                     WebUIInput(placeholder: "acme", id: "field-name")
                                 }
-                                WebUIField(label: "API key", controlID: "field-key", note: "invalid", noteKind: .error, helper: "Regenerate it from the console.", helperIsError: true) {
+                                LabeledContent(label: "API key", controlID: "field-key", note: "invalid", noteKind: .error, helper: "Regenerate it from the console.", helperIsError: true) {
                                     WebUIInput(placeholder: "key_...", id: "field-key")
                                 }
-                                WebUIField(label: "Domain", controlID: "field-domain", note: "available", noteKind: .success) {
+                                LabeledContent(label: "Domain", controlID: "field-domain", note: "available", noteKind: .success) {
                                     WebUIInput(placeholder: "acme.dev", id: "field-domain")
                                 }
                             }
@@ -1014,24 +1021,24 @@ package struct ShowcasePage: Sendable, BufferRendering {
                             VStack(spacing: 16) {
                                 Paragraph("Click the buttons below. The counter updates via WebSocket.")
                                 Div(class: "counter-display") {
-                                    Raw(.trusted(counterValueHTML(state.count)))
+                                    counterValue(state.count)
                                 }
                                 HStack(spacing: 12) {
                                     WebUIButton("−", appearance: .primary, size: .lg, id: "btn-decrement", onTap: { _ in
-                                        state.count -= 1
-                                        return [FragmentUpdate(id: "counter-value", html: counterValueHTML(state.count))]
+                                        let next = door.commit { $0.count -= 1 }
+                                        return [FragmentUpdate(id: "counter-value", html: counterValue(next.state.count).markup.html)]
                                     }).ariaLabel("Decrement")
                                     WebUIButton("+", appearance: .primary, size: .lg, id: "btn-increment", onTap: { _ in
-                                        state.count += 1
-                                        return [FragmentUpdate(id: "counter-value", html: counterValueHTML(state.count))]
+                                        let next = door.commit { $0.count += 1 }
+                                        return [FragmentUpdate(id: "counter-value", html: counterValue(next.state.count).markup.html)]
                                     })
                                 }
                                 WebUIButton("Reset", appearance: .ghost, size: .sm, id: "btn-reset")
                                     .onOptimisticClick(
-                                        predict: { [FragmentUpdate(id: "counter-value", html: counterValueHTML(0))] },
+                                        predict: { [FragmentUpdate(id: "counter-value", html: counterValue(0).markup.html)] },
                                         perform: { _ in
-                                            state.count = 0
-                                            return [FragmentUpdate(id: "counter-value", html: counterValueHTML(0))]
+                                            let next = door.commit { $0.count = 0 }
+                                            return [FragmentUpdate(id: "counter-value", html: counterValue(next.state.count).markup.html)]
                                         }
                                     )
                             }
@@ -1047,10 +1054,10 @@ package struct ShowcasePage: Sendable, BufferRendering {
                                     }
                                 }
                                 .onFragments(.submit) { event in
-                                    state.echo = event.string("message") ?? ""
-                                    return [FragmentUpdate(id: "echo-result", html: echoResultHTML(state.echo))]
+                                    let next = door.commit { $0.echo = event.string("message") ?? "" }
+                                    return [FragmentUpdate(id: "echo-result", html: echoResult(next.state.echo).markup.html)]
                                 }
-                                Raw(.trusted(echoResultHTML(state.echo)))
+                                echoResult(state.echo)
                             }
                         }
                         demoCard("Live Preview") {
@@ -1059,25 +1066,25 @@ package struct ShowcasePage: Sendable, BufferRendering {
                                 Label("Type here:", for: "preview-input").class("demo-label")
                                 Input(id: "preview-input", placeholder: "Type to preview...", type: .text)
                                     .onFragments(.input) { event in
-                                        state.preview = event.value ?? ""
-                                        return [FragmentUpdate(id: "preview-output", html: previewOutputHTML(state.preview))]
+                                        let next = door.commit { $0.preview = event.value ?? "" }
+                                        return [FragmentUpdate(id: "preview-output", html: previewOutput(next.state.preview).markup.html)]
                                     }
                                 Div(class: "preview-box") {
-                                    Raw(.trusted(previewOutputHTML(state.preview)))
+                                    previewOutput(state.preview)
                                 }
                             }
                         }
                         demoCard("Tab Content Switching") {
                             VStack(spacing: 12) {
                                 Paragraph("Click tabs to switch content via event handlers.")
-                                contentTabs(state: state)
-                                Raw(.trusted(tabContentHTML(state.activeTab)))
+                                contentTabs(door)
+                                tabContent(state.activeTab)
                             }
                         }
                         demoCard("Chat - live websocket round-trip") {
                             VStack(spacing: 12) {
                                 Paragraph("Send a message: it round-trips over the websocket and the server appends it.")
-                                liveChat(state: state)
+                                liveChat(state)
                                 Form(action: "#", method: "post", id: "chat-form") {
                                     VStack(spacing: 12) {
                                         Label("Message:", for: "chat-input").class("demo-label")
@@ -1088,8 +1095,8 @@ package struct ShowcasePage: Sendable, BufferRendering {
                                 .onFragments(.submit) { event in
                                     let text = event.string("message") ?? ""
                                     guard !text.isEmpty else { return [] }
-                                    state.appendChat(text)
-                                    return [FragmentUpdate(id: "live-chat", html: liveChat(state: state).markup.html)]
+                                    let next = door.commit { $0.appendChat(text) }
+                                    return [FragmentUpdate(id: "live-chat", html: liveChat(next.state).markup.html)]
                                 }
                             }
                         }

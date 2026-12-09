@@ -1,49 +1,121 @@
 import Foundation
 import Logging
-import ServiceLifecycle
 import WebUI
 import WebUIDesignSystem
 import WebUIServer
 import WebUIBlocks
 
-// MARK: - Live showcase generation (re-rendered per request, never a frozen file)
+// MARK: - the showcase app
+//
+// the live showcase is one `WebApp`: two routes (the showcase at `/` plus the
+// historic `/index.html` alias the request-render init served), one stateful
+// scene, and one process-wide store — the demo shape where two tabs are two
+// views of one model. `WebApp.main()` is the only launch door: it mints the
+// build stamp, folds the render token / stamp / capabilities into every page's
+// `RuntimeConfig`, and runs the one `ServiceGroup`. the hand-rolled
+// `EventRouter` + `Router` + `WebUIServer` + `ServiceGroup` bootstrap that used
+// to live here is gone.
 
-/// Build the full showcase document from Swift views right now. Unlike the
-/// static `designer/previews/showcase.html` artifact, every request reflects
-/// the current source: change a component or the css and this server serves
-/// it immediately. The runtime is enabled (and served a working `/ws` below),
-/// so the client boots cleanly with no failed-handshake error.
+/// the showcase's typed route: the page's own path, spelled once.
+struct ShowcasePath: StaticRoutePath {
+	static let pattern = PathPattern("/")
+}
+
+/// the historic alias: the path the render-closure init answered beside `/`.
+struct ShowcaseIndexPath: StaticRoutePath {
+	static let pattern = PathPattern("/index.html")
+}
+
+/// the showcase as a stateful scene.
 ///
-/// `renderToken` threads the server's minted render token into the emitted
-/// `RuntimeConfig`, exactly as `RenderToken` documents: a page that echoes it
-/// binds its events back to this render's session, which is what the
-/// stable-id dispatch gate (and a real browser) relies on.
-func renderShowcasePage(state: ShowcaseState, checkClasses: Bool = true, renderToken: String = "") -> String {
-    HTMLClassValidator.onUndefined = { className in
-        // the one page-scoped structural wrapper (documented in the class pin
-        // test) — everything else should be in the sheet.
-        if className == "demo-section" { return }
-        Logger(label: "webui.showcase-server").warning(
-            "undefined design-system class on showcase: \(className)"
-        )
-    }
-    // the page region: `webui-page` is `WebUIServer.pageRegionID` — the element
-    // an in-place `navigate` patches. the constant is server-internal, so the id
-    // is spelled here as the wire contract it is. a re-render the region differ
-    // cannot express (a first render, a change outside every control) ships as
-    // this element's replacement; without it the server has nowhere to put the
-    // bytes and honestly answers a full document load instead.
-    let doc = WebUIDocument(
-        title: "WebUI Showcase",
-        body: Div(id: "webui-page") { Raw(ShowcasePage(state: state).markup) }.markup,
-        includeRuntime: true,
-        runtimeConfig: renderToken.isEmpty ? nil : RuntimeConfig(renderToken: renderToken),
-        // the pruned shard the build produced for this page's declared scope
-        // (D19). the live page and the frozen artifact link the same sheet.
-        stylesheetURL: DesignSystemAssets.stylesheetURL(for: "showcase"),
-        checkClasses: checkClasses
-    )
-    return doc.markup.html
+/// `ShowcasePage` renders from the store's committed value; the binding the
+/// render loop hands this page is what every wired handler commits through
+/// (`ShowcaseStateDoor`), so a click mutates the app's store and the re-render
+/// reads the committed state — no page-owned lock, no stale copy.
+struct ShowcaseScene: SceneStatefulPage {
+	typealias State = ShowcaseState
+	typealias Body = ShowcasePage
+
+	init() {}
+
+	func initialState() -> ShowcaseState { ShowcaseState() }
+
+	func body(_ state: Binding<ShowcaseState>) -> ShowcasePage {
+		ShowcasePage(state: state.wrappedValue)
+	}
+}
+
+// MARK: - the document
+
+/// dev page: class validation is on by default so a typo'd class is loud, and
+/// `--no-class-check` serves/measures the page without the validator in the
+/// request path.
+let showcaseChecksClasses = !CommandLine.arguments.contains("--no-class-check")
+
+/// the document one rendered body is wrapped in.
+///
+/// `webui-page` is `WebUIServer.pageRegionID` — the element an in-place
+/// `navigate` patches — and the runtime config (this render's token, the build's
+/// stamp, the capabilities the app declares) travels verbatim. the sheet is the
+/// pruned shard the build produced for this page's declared scope (D19): the
+/// live page and the frozen artifact link the same one.
+@Sendable func showcaseDocument(
+	_ html: String,
+	_ runtime: RuntimeConfig?,
+	checkClasses: Bool = showcaseChecksClasses
+) -> String {
+	HTMLClassValidator.onUndefined = { className in
+		// the one page-scoped structural wrapper (documented in the class pin
+		// test) — everything else should be in the sheet.
+		if className == "demo-section" { return }
+		Logger(label: "webui.showcase-server").warning(
+			"undefined design-system class on showcase: \(className)"
+		)
+	}
+	return WebUIDocument(
+		title: "WebUI Showcase",
+		body: { Div(id: WebUIServer.pageRegionID) { Raw(.trusted(html)) } },
+		includeRuntime: true,
+		runtimeConfig: runtime,
+		stylesheetURL: DesignSystemAssets.stylesheetURL(for: "showcase"),
+		checkClasses: checkClasses
+	).markup.html
+}
+
+// MARK: - the app
+
+/// the live showcase, as one `WebApp`.
+struct WebUIShowcaseApp: WebApp {
+	/// the demo's state belongs to the process, not to a tab: two tabs are two
+	/// views of one model, which is what `store:` (rather than `nil`) says.
+	let state: Store<ShowcaseState>
+	let port: Int
+
+	init() {
+		self.init(port: selectorPort("--serve", default: 9092))
+	}
+
+	init(port: Int) {
+		self.port = port
+		self.state = Store(ShowcaseState())
+	}
+
+	var configuration: WebUIServerConfig { WebUIServerConfig(port: port) }
+
+	@WebSceneBuilder var body: [WebSceneItem] {
+		WebSceneItem.stateful(
+			ShowcasePath.self,
+			ShowcaseScene.self,
+			store: state,
+			document: { html, runtime in showcaseDocument(html, runtime) }
+		)
+		WebSceneItem.stateful(
+			ShowcaseIndexPath.self,
+			ShowcaseScene.self,
+			store: state,
+			document: { html, runtime in showcaseDocument(html, runtime) }
+		)
+	}
 }
 
 // MARK: - render profiling
@@ -75,7 +147,7 @@ func renderBench(n: Int) {
     for check in [true, false] {
         report("page, class-check \(check ? "on " : "off")", iterations: n) {
             _ = RenderContext.$current.withValue(ctx) {
-                renderShowcasePage(state: state, checkClasses: check)
+                showcaseDocument(ShowcasePage(state: state).markup.html, nil, checkClasses: check)
             }
         }
     }
@@ -141,7 +213,7 @@ func renderBench(n: Int) {
     // between these two as ~42 ms, but that comparison was polluted by log
     // writes inside the timed region — this one is not.
     let html = RenderContext.$current.withValue(ctx) {
-        renderShowcasePage(state: state, checkClasses: false)
+        showcaseDocument(ShowcasePage(state: state).markup.html, nil, checkClasses: false)
     }
     let defined = HTMLClassValidator.definedClasses()
     let retired = /class\s*=\s*["']([^"']*)["']/
@@ -160,8 +232,10 @@ func renderBench(n: Int) {
     print("   (page under test: \(html.utf8.count) bytes, sheet: \(defined.count) classes)")
 }
 
-// MARK: - Server (WebUIServer: page + assets + /ws, content-addressed css)
+// MARK: - the process door
 
+/// the showcase server's entry: `--render-bench <n>` profiles and returns,
+/// anything else hosts the app.
 struct WebUIShowcaseServer {
     static func run(port: Int) async throws {
         if let i = CommandLine.arguments.firstIndex(of: "--render-bench"),
@@ -170,47 +244,6 @@ struct WebUIShowcaseServer {
             renderBench(n: n)
             return
         }
-        // the showcase is a dev page: class validation is on by default so a
-        // typo'd class is loud, and can be switched off to measure/serve the
-        // page without the validator in the request path.
-        let checkClasses = !CommandLine.arguments.contains("--no-class-check")
-        // one state box + one router for the whole process: the server injects
-        // its router as the render context (so the page's handlers register
-        // here) and every request re-renders from the same live state.
-        let state = ShowcaseState()
-        let router = EventRouter()
-        // the page router answers "/" plus the historic "/index.html" alias the
-        // request-render init served, threading the request's minted render
-        // token into the emitted `RuntimeConfig`.
-        let page: @Sendable (HTTPRequest) -> Raw = { request in
-            Raw(.trusted(renderShowcasePage(
-                state: state,
-                checkClasses: checkClasses,
-                renderToken: request.renderToken.value
-            )))
-        }
-        let pageRouter = Router {
-            Route.page("/", content: page)
-            Route.page("/index.html", content: page)
-        }
-        let server = WebUIServer(
-            router: pageRouter,
-            eventRouter: router,
-            config: WebUIServerConfig(host: "0.0.0.0", port: port)
-        )
-        // a long-lived process is launched by the group, not awaited in main.
-        // the group traps nothing unless the signals are named (both lists default
-        // to empty), and these are graceful: the group runs the service's
-        // `withGracefulShutdownHandler`, which closes the listener, so `run()` returns.
-        let group = ServiceGroup(
-            services: [WebUIServerService(server: server)],
-            gracefulShutdownSignals: [.sigterm, .sigint],
-            logger: Logger(label: "webui.showcase-server")
-        )
-        do {
-            try await group.run()
-        } catch is CancellationError {
-            // the signal asked for exactly this: the listener is already down.
-        }
+        try await WebUIShowcaseApp(port: port).run()
     }
 }

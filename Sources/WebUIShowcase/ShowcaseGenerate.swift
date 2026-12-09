@@ -12,19 +12,17 @@ import WebUIBlocks
 /// entirely — no script tag, no config meta — so a bare file host 404s
 /// nothing. for real interactivity run `WebUIShowcase --serve`.
 func renderShowcase() -> String {
-	let snapshot = RenderContext.$current.withValue(RenderContext(router: EventRouter())) {
-		ShowcasePage(state: ShowcaseState()).markup
+	RenderContext.$current.withValue(RenderContext(router: EventRouter())) {
+		WebUIDocument(
+			title: "WebUI Showcase",
+			body: { ShowcasePage(state: ShowcaseState()) },
+			includeRuntime: false,
+			// the showcase declares its page scope: it links the pruned shard the
+			// build produced for exactly the classes this page renders (D19), not the
+			// full 332 KB sheet.
+			stylesheetURL: DesignSystemAssets.stylesheetURL(for: "showcase")
+		).markup.html
 	}
-	let doc = WebUIDocument(
-		title: "WebUI Showcase",
-		body: snapshot,
-		includeRuntime: false,
-		// the showcase declares its page scope: it links the pruned shard the
-		// build produced for exactly the classes this page renders (D19), not the
-		// full 332 KB sheet.
-		stylesheetURL: DesignSystemAssets.stylesheetURL(for: "showcase")
-	)
-	return doc.markup.html
 }
 
 // MARK: - Artifact emission

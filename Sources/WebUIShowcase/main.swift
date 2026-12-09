@@ -22,10 +22,7 @@ let showcaseArguments = CommandLine.arguments
 if showcaseArguments.contains("--serve") {
 	try await WebUIShowcaseServer.run(port: selectorPort("--serve", default: 9092))
 } else if showcaseArguments.contains("--block") {
-	try await WebUIBlocksServer.run(
-		port: selectorPort("--block", default: 9093),
-		blockName: selectorValue("--block", default: "index")
-	)
+	try await WebUIBlocksServer.run(port: selectorPort("--block", default: 9093))
 } else if showcaseArguments.contains("--render-bench") {
 	// the old showcase server's profiling flag printed its table and exited;
 	// it stays reachable without the selector so that invocation is unchanged.

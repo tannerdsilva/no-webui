@@ -1,66 +1,88 @@
 import Logging
-import ServiceLifecycle
 import WebUI
 import WebUIBlocks
 import WebUIServer
 
-// MARK: - Standalone blocks server
+// MARK: - the standalone blocks app
 //
 // one block per process: `WebUIShowcase --block <name>` (default `index`, which
-// lists every block). the page is a `Router` — one `Route.page` for "/" and one
-// for the historic "/index.html" alias — handed to the server beside the
-// `EventRouter` the process's handlers register on, so the page and its events
-// share one socket. serving one block per process keeps every block genuinely
-// standalone, which is the property the p6 exit gate asks for, and the index
-// links them all.
+// lists every block). the app's route table is two scenes — the block at `/`
+// plus the historic `/index.html` alias the render-closure init served — served
+// through `WebApp`, so the page and its events share the one runtime the app
+// mints. serving one block per process keeps every block genuinely standalone,
+// which is the property the p6 exit gate asks for, and the index links them all.
 
-struct WebUIBlocksServer {
-	static func run(port: Int, blockName: String) async throws {
-		let logger = Logger(label: "webui.blocks")
-		let name = blockName
+/// the block this process serves, read once from the process arguments.
+///
+/// one block per process is a process-level fact, and a `WebPage` is named by
+/// type (not by instance), so the selection is a static: `--block <name>`
+/// selects one block, absent/`index` selects the index.
+enum ServedBlock {
+	/// the raw `--block` value, default `index`.
+	static let name = selectorValue("--block", default: "index")
+
+	/// the selected block, or nil for the index.
+	static let block = Block(rawValue: name)
+
+	/// `--dir` (the document's base direction), or nil when absent/empty.
+	static let dir: String? = {
 		let dir = stringFlag(named: "--dir", default: "")
-		let block = Block(rawValue: name)
+		return dir.isEmpty ? nil : dir
+	}()
+}
 
-		guard name == "index" || block != nil else {
+/// the block page: one block's standalone document, with the app's runtime
+/// config folded in.
+struct BlocksPage: WebPage {
+	static func document(for request: HTTPRequest, runtime: RuntimeConfig) throws -> any BufferRendering {
+		guard let block = ServedBlock.block else {
+			return WebUIBlocks.indexDocument(dir: ServedBlock.dir, runtime: runtime)
+		}
+		return WebUIBlocks.document(for: block, dir: ServedBlock.dir, runtime: runtime)
+	}
+}
+
+/// the block's route: the root path, spelled once.
+struct BlocksRootPath: StaticRoutePath {
+	static let pattern = PathPattern("/")
+}
+
+/// the historic alias the render-closure init answered beside `/`.
+struct BlocksIndexAliasPath: StaticRoutePath {
+	static let pattern = PathPattern("/index.html")
+}
+
+/// the standalone blocks server, as one `WebApp`.
+struct WebUIBlocksApp: WebApp {
+	let port: Int
+
+	init() {
+		self.init(port: selectorPort("--block", default: 9093))
+	}
+
+	init(port: Int) {
+		self.port = port
+	}
+
+	var configuration: WebUIServerConfig { WebUIServerConfig(port: port) }
+
+	@WebSceneBuilder var body: [WebSceneItem] {
+		WebSceneItem.page(BlocksRootPath.self, BlocksPage.self)
+		WebSceneItem.page(BlocksIndexAliasPath.self, BlocksPage.self)
+	}
+}
+
+/// the process door `main.swift` dispatches to.
+struct WebUIBlocksServer {
+	static func run(port: Int) async throws {
+		guard ServedBlock.name == "index" || ServedBlock.block != nil else {
 			let known = (["index"] + Block.allCases.map { $0.rawValue }).joined(separator: ", ")
-			logger.error("unknown block '\(name)'; known blocks: \(known)")
+			Logger(label: "webui.blocks").error("unknown block '\(ServedBlock.name)'; known blocks: \(known)")
 			return
 		}
-
-		// one router for the process: a block that grows handlers registers them
-		// here and the server routes its events over the same socket.
-		let router = EventRouter()
-		// the page router answers the block at "/" plus the historic
-		// "/index.html" alias the render-closure init served.
-		let page: @Sendable (HTTPRequest) -> Raw = { _ in
-			if let block {
-				return Raw(.trusted(WebUIBlocks.page(for: block, dir: dir.isEmpty ? nil : dir)))
-			}
-			return Raw(.trusted(WebUIBlocks.indexPage(dir: dir.isEmpty ? nil : dir)))
-		}
-		let pageRouter = Router {
-			Route.page("/", content: page)
-			Route.page("/index.html", content: page)
-		}
-		let server = WebUIServer(
-			router: pageRouter,
-			eventRouter: router,
-			config: WebUIServerConfig(host: "0.0.0.0", port: port)
+		Logger(label: "webui.blocks").info(
+			"serving block '\(ServedBlock.name)' on http://0.0.0.0:\(port)"
 		)
-		logger.info("serving block '\(name)' on http://0.0.0.0:\(port)")
-		// a long-lived process is launched by the group, not awaited in main.
-		// the group traps nothing unless the signals are named (both lists default
-		// to empty), and these are graceful: the group runs the service's
-		// `withGracefulShutdownHandler`, which closes the listener, so `run()` returns.
-		let group = ServiceGroup(
-			services: [WebUIServerService(server: server)],
-			gracefulShutdownSignals: [.sigterm, .sigint],
-			logger: logger
-		)
-		do {
-			try await group.run()
-		} catch is CancellationError {
-			// the signal asked for exactly this: the listener is already down.
-		}
+		try await WebUIBlocksApp(port: port).run()
 	}
 }

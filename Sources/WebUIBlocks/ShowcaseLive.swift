@@ -1,134 +1,134 @@
-import Synchronization
 import WebUI
 import WebUIDesignSystem
 
 // MARK: - ShowcaseState
+//
+// everything the live showcase remembers, as one value. the page renders from
+// it, and a control's handler commits a mutation through the store binding the
+// render pass installed — the server's committed state is the one source of
+// truth, and the fragment a handler returns is rendered from the post-state.
+//
+// the 3.x shape was a hand-rolled `Mutex` class with thirteen per-field get/set
+// pairs and an `appendChat` reaching for the lock. the value is a struct now:
+// the scene's `Store<ShowcaseState>` owns the locking, and the page never sees
+// a lock at all.
 
-/// server-side state for the live showcase demos. mutex-backed value box
-/// (same pattern as the smoke page): handlers mutate, render reads — the
-/// server is the source of truth, every patch re-emits post-state markup.
-/// package so the showcase server can own one instance and share it with
-/// both the render closure and the wired handlers.
 /// one line of the chat demo: which side it renders on, the text, and the label
 /// the bubble shows as a timestamp.
-struct ChatLine: Sendable {
-	var side: String
-	var text: String
-	var time: String
+package struct ChatLine: Sendable {
+	package var side: String
+	package var text: String
+	package var time: String
 }
 
-package final class ShowcaseState: Sendable {
+package struct ShowcaseState: Sendable {
+	package var count = 0
+	package var echo = ""
+	package var preview = ""
+	package var activeTab = "tab-info"
+	package var tableSortColumn: Int? = 2
+	package var tableSortAscending = false
+	package var tableSelected: Set<String> = ["search"]
+	package var tableExpanded: Set<String> = ["web"]
+	package var page = 5
+	package var rowsPerPage = 25
+	package var treeExpanded: Set<String> = ["src", "ui"]
+	package var treeSelected: String? = "view"
+	package var hiddenColumns: Set<Int> = []
+	package var chat: [ChatLine] = [
+		ChatLine(side: "received", text: "Deploy went out at 09:12.", time: "09:12"),
+		ChatLine(side: "sent", text: "Watching the dashboards.", time: "09:13"),
+		ChatLine(side: "received", text: "All green on my side.", time: "09:14"),
+	]
+
 	package init() {}
 
-	private struct Values {
-		var count = 0
-		var echo = ""
-		var preview = ""
-		var activeTab = "tab-info"
-		var tableSortColumn: Int? = 2
-		var tableSortAscending = false
-		var tableSelected: Set<String> = ["search"]
-		var tableExpanded: Set<String> = ["web"]
-		var page = 5
-		var rowsPerPage = 25
-		var treeExpanded: Set<String> = ["src", "ui"]
-		var treeSelected: String? = "view"
-		var hiddenColumns: Set<Int> = []
-		var chat: [ChatLine] = [
-			ChatLine(side: "received", text: "Deploy went out at 09:12.", time: "09:12"),
-			ChatLine(side: "sent", text: "Watching the dashboards.", time: "09:13"),
-			ChatLine(side: "received", text: "All green on my side.", time: "09:14"),
-		]
-	}
-
-	private let values = Mutex(Values())
-
-	var count: Int {
-		get { values.withLock { $0.count } }
-		set { values.withLock { $0.count = newValue } }
-	}
-	var echo: String {
-		get { values.withLock { $0.echo } }
-		set { values.withLock { $0.echo = newValue } }
-	}
-	var preview: String {
-		get { values.withLock { $0.preview } }
-		set { values.withLock { $0.preview = newValue } }
-	}
-	var activeTab: String {
-		get { values.withLock { $0.activeTab } }
-		set { values.withLock { $0.activeTab = newValue } }
-	}
-	var tableSortColumn: Int? {
-		get { values.withLock { $0.tableSortColumn } }
-		set { values.withLock { $0.tableSortColumn = newValue } }
-	}
-	var tableSortAscending: Bool {
-		get { values.withLock { $0.tableSortAscending } }
-		set { values.withLock { $0.tableSortAscending = newValue } }
-	}
-	var tableSelected: Set<String> {
-		get { values.withLock { $0.tableSelected } }
-		set { values.withLock { $0.tableSelected = newValue } }
-	}
-	var tableExpanded: Set<String> {
-		get { values.withLock { $0.tableExpanded } }
-		set { values.withLock { $0.tableExpanded = newValue } }
-	}
-	var page: Int {
-		get { values.withLock { $0.page } }
-		set { values.withLock { $0.page = newValue } }
-	}
-	var rowsPerPage: Int {
-		get { values.withLock { $0.rowsPerPage } }
-		set { values.withLock { $0.rowsPerPage = newValue } }
-	}
-	var treeExpanded: Set<String> {
-		get { values.withLock { $0.treeExpanded } }
-		set { values.withLock { $0.treeExpanded = newValue } }
-	}
-	var treeSelected: String? {
-		get { values.withLock { $0.treeSelected } }
-		set { values.withLock { $0.treeSelected = newValue } }
-	}
-
-	var hiddenColumns: Set<Int> {
-		get { values.withLock { $0.hiddenColumns } }
-		set { values.withLock { $0.hiddenColumns = newValue } }
-	}
-
-	var chat: [ChatLine] {
-		get { values.withLock { $0.chat } }
-		set { values.withLock { $0.chat = newValue } }
-	}
-
 	/// append one outgoing line: the chat demo's server-side mutation.
-	func appendChat(_ text: String) {
-		values.withLock { $0.chat.append(ChatLine(side: "sent", text: text, time: "just now")) }
+	package mutating func appendChat(_ text: String) {
+		chat.append(ChatLine(side: "sent", text: text, time: "just now"))
 	}
 
 	var tableSort: (column: Int, direction: WebUITable.SortDirection)? {
-		values.withLock { v in
-			v.tableSortColumn.map { ($0, v.tableSortAscending ? .ascending : .descending) }
-		}
+		tableSortColumn.map { ($0, tableSortAscending ? .ascending : .descending) }
 	}
 }
 
-// MARK: - live demo HTML builders
+// MARK: - the state door
 
-func counterValueHTML(_ value: Int) -> String {
-	"<span id=\"counter-value\" class=\"counter-number\">\(value)</span>"
+/// one render's door to the showcase state: the committed value this pass
+/// renders from, and the store binding a handler writes through.
+///
+/// `binding` is the render pass's own `StateBinding` (the scene's
+/// `Store<ShowcaseState>` installs it, through `StateRenderScope`), and nil
+/// outside a state-bound render — a static artifact, a bare `.markup`. a commit
+/// with no binding mutates a local copy, so the fragment a handler renders is
+/// still post-state while nothing is stored: exactly what a page with no live
+/// store means.
+///
+/// `commit` answers the post-state door rather than the raw value, so a
+/// re-rendered fragment (`me.update(interactiveTable(door))`) renders from the
+/// committed state and keeps the live write door for the next interaction.
+package struct ShowcaseStateDoor: Sendable {
+	package let state: ShowcaseState
+	private let binding: StateBinding<ShowcaseState>?
+
+	/// the door one render pass opens: the value it renders and the binding it
+	/// finds in scope.
+	package init(_ state: ShowcaseState) {
+		self.state = state
+		self.binding = StateRenderScope.binding(of: ShowcaseState.self)
+	}
+
+	private init(state: ShowcaseState, binding: StateBinding<ShowcaseState>?) {
+		self.state = state
+		self.binding = binding
+	}
+
+	/// commit a mutation and answer the post-state door.
+	@discardableResult
+	package func commit(_ body: @Sendable (inout ShowcaseState) -> Void) -> ShowcaseStateDoor {
+		guard let binding else {
+			var copy = state
+			body(&copy)
+			return ShowcaseStateDoor(state: copy, binding: nil)
+		}
+		binding.mutate(body)
+		// the session's binding carries a reader, so the fragment renders the
+		// committed value. a write-only binding (`Store.binding`, the door a
+		// host hands its own controls) has none: the local copy is the
+		// post-state, and the commit still landed.
+		guard let read = binding.read else {
+			var copy = state
+			body(&copy)
+			return ShowcaseStateDoor(state: copy, binding: binding)
+		}
+		return ShowcaseStateDoor(state: read(), binding: binding)
+	}
 }
 
-func echoResultHTML(_ text: String) -> String {
-	"<div id=\"echo-result\">\(htmlEscape(text))</div>"
+// MARK: - live demo views
+//
+// the four patched regions are views, not hand-built html strings: a fragment's
+// payload is `render` output whichever door produced it, and a typed view cannot
+// drift from the element the page initially renders.
+
+/// the counter's value span — the element `btn-decrement`/`btn-increment` patch.
+func counterValue(_ value: Int) -> some View {
+	Span(id: "counter-value", class: "counter-number") { Text("\(value)") }
 }
 
-func previewOutputHTML(_ text: String) -> String {
-	"<span id=\"preview-output\">\(htmlEscape(text))</span>"
+/// the echo demo's answer, escaped by `Text`.
+func echoResult(_ text: String) -> some View {
+	Div(id: "echo-result") { Text(text) }
 }
 
-func tabContentHTML(_ tabID: String) -> String {
+/// the live preview's answer.
+func previewOutput(_ text: String) -> some View {
+	Span(id: "preview-output") { Text(text) }
+}
+
+/// the tab panel body for one tab id.
+func tabContent(_ tabID: String) -> some View {
 	let body: String
 	switch tabID {
 	case "tab-stats":
@@ -141,25 +141,23 @@ func tabContentHTML(_ tabID: String) -> String {
 	// re-emits the same anchored container the page renders initially: the
 	// fragment patch replaces the element whose id matches, so the anchor and
 	// its class must be carried by the patched html itself.
-	return "<div id=\"tab-content\" class=\"tab-content-box\"><p>\(body)</p></div>"
+	return Div(id: "tab-content", class: "tab-content-box") { Paragraph(body) }
 }
 
-// MARK: - live demo views
-
-func contentTabs(state: ShowcaseState) -> WebUITabs {
-	WebUITabs(
+func contentTabs(_ door: ShowcaseStateDoor) -> TabView {
+	TabView(
 		tabs: [
-			TabItem(id: "tab-info", label: "Info"),
-			TabItem(id: "tab-stats", label: "Stats"),
-			TabItem(id: "tab-log", label: "Log"),
+			TabView.Tab(id: "tab-info", label: "Info"),
+			TabView.Tab(id: "tab-stats", label: "Stats"),
+			TabView.Tab(id: "tab-log", label: "Log"),
 		],
-		activeTab: state.activeTab,
+		activeTab: door.state.activeTab,
 		id: "content-tabs",
 		onSelect: { me, tabID in
-			state.activeTab = tabID
+			let next = door.commit { $0.activeTab = tabID }
 			return [
-				me.update(contentTabs(state: state)),
-				FragmentUpdate(id: "tab-content", html: tabContentHTML(tabID)),
+				me.update(contentTabs(next)),
+				FragmentUpdate(id: "tab-content", html: tabContent(tabID).markup.html),
 			]
 		}
 	)
@@ -168,7 +166,7 @@ func contentTabs(state: ShowcaseState) -> WebUITabs {
 /// the live chat demo: a bottom-anchored scroller over the server-held lines,
 /// with a typing indicator pinned at the newest edge. the scroller reverses its
 /// children internally, so this list stays chronological.
-func liveChat(state: ShowcaseState) -> WebUIMessageScroller {
+func liveChat(_ state: ShowcaseState) -> WebUIMessageScroller {
 	// a runtime list of mixed bubble/marker/indicator views is exactly what the
 	// erased door is for: the scroller reverses its children, so it takes the
 	// array rather than a typed block.
@@ -196,13 +194,13 @@ func liveChat(state: ShowcaseState) -> WebUIMessageScroller {
 /// `WebUIMenu` whose selection is dispatched by `targetId` — the container-handler
 /// pattern — and whose effect is host state: toggling an index re-renders the menu
 /// (for the check marks) and the table (which simply stops emitting that column).
-func columnMenu(state: ShowcaseState) -> WebUIMenu {
+func columnMenu(_ door: ShowcaseStateDoor) -> WebUIMenu {
 	let columns = ["Service", "Region", "p95"]
 	return WebUIMenu(
 		items: columns.enumerated().map { index, name in
 			WebUIMenu.Item(
 				name,
-				icon: state.hiddenColumns.contains(index) ? .xCircle : .checkCircle
+				icon: door.state.hiddenColumns.contains(index) ? .xCircle : .checkCircle
 			)
 		},
 		id: "column-menu",
@@ -210,14 +208,16 @@ func columnMenu(state: ShowcaseState) -> WebUIMenu {
 			guard let raw = event.targetID,
 			      let last = raw.split(separator: "-").last,
 			      let index = Int(last) else { return [] }
-			if state.hiddenColumns.contains(index) {
-				state.hiddenColumns.remove(index)
-			} else {
-				state.hiddenColumns.insert(index)
+			let next = door.commit { state in
+				if state.hiddenColumns.contains(index) {
+					state.hiddenColumns.remove(index)
+				} else {
+					state.hiddenColumns.insert(index)
+				}
 			}
 			return [
-				FragmentUpdate(id: "column-menu", html: columnMenu(state: state).markup.html),
-				FragmentUpdate(id: "demo-interactive", html: interactiveTable(state: state).markup.html),
+				FragmentUpdate(id: "column-menu", html: columnMenu(next).markup.html),
+				FragmentUpdate(id: "demo-interactive", html: interactiveTable(next).markup.html),
 			]
 		},
 		header: "Columns",
@@ -225,7 +225,7 @@ func columnMenu(state: ShowcaseState) -> WebUIMenu {
 	)
 }
 
-func interactiveTable(state: ShowcaseState) -> WebUITable {
+func interactiveTable(_ door: ShowcaseStateDoor) -> some View {
 	WebUITable(
 		headers: ["Service", "Region", "p95"],
 		rows: [
@@ -240,65 +240,75 @@ func interactiveTable(state: ShowcaseState) -> WebUITable {
 		alignments: [.leading, .leading, .trailing],
 		id: "demo-interactive",
 		sortableColumns: [0, 1, 2],
-		hiddenColumns: state.hiddenColumns,
-		sort: state.tableSort,
+		hiddenColumns: door.state.hiddenColumns,
+		sort: door.state.tableSort,
 		selectable: true,
 		rowIds: ["web", "api", "search"],
-		selectedRows: state.tableSelected,
-		expandedRows: state.tableExpanded,
+		selectedRows: door.state.tableSelected,
+		expandedRows: door.state.tableExpanded,
 		rowDetails: [
 			"web": Text("8 instances · 99.98% SLA · canary 10% to v2.14"),
 			"api": Text("4 instances · 99.95% SLA · zero-downtime deploys"),
 		]
 	)
 	.onSort { me, column in
-		if state.tableSortColumn == column {
-			state.tableSortAscending.toggle()
-		} else {
-			state.tableSortColumn = column
-			state.tableSortAscending = true
+		let next = door.commit { state in
+			if state.tableSortColumn == column {
+				state.tableSortAscending.toggle()
+			} else {
+				state.tableSortColumn = column
+				state.tableSortAscending = true
+			}
 		}
-		return [me.update(interactiveTable(state: state))]
+		return [me.update(interactiveTable(next))]
 	}
 	.onSelectAll { me in
-		state.tableSelected = state.tableSelected.count == 3 ? [] : ["web", "api", "search"]
-		return [me.update(interactiveTable(state: state))]
+		let next = door.commit { state in
+			state.tableSelected = state.tableSelected.count == 3 ? [] : ["web", "api", "search"]
+		}
+		return [me.update(interactiveTable(next))]
 	}
 	.onSelect { me, rowID in
-		if state.tableSelected.contains(rowID) {
-			state.tableSelected.remove(rowID)
-		} else {
-			state.tableSelected.insert(rowID)
+		let next = door.commit { state in
+			if state.tableSelected.contains(rowID) {
+				state.tableSelected.remove(rowID)
+			} else {
+				state.tableSelected.insert(rowID)
+			}
 		}
-		return [me.update(interactiveTable(state: state))]
+		return [me.update(interactiveTable(next))]
 	}
 	.onToggleExpand { me, rowID in
-		if state.tableExpanded.contains(rowID) {
-			state.tableExpanded.remove(rowID)
-		} else {
-			state.tableExpanded.insert(rowID)
+		let next = door.commit { state in
+			if state.tableExpanded.contains(rowID) {
+				state.tableExpanded.remove(rowID)
+			} else {
+				state.tableExpanded.insert(rowID)
+			}
 		}
-		return [me.update(interactiveTable(state: state))]
+		return [me.update(interactiveTable(next))]
 	}
 }
 
-func paginationDemo(state: ShowcaseState) -> some View {
+func paginationDemo(_ door: ShowcaseStateDoor) -> some View {
 	Div(id: "demo-pagination") {
 		WebUIPagination(
-			page: state.page,
+			page: door.state.page,
 			pages: 12,
 			id: "demo-pagination",
-			rowsPerPage: state.rowsPerPage,
+			rowsPerPage: door.state.rowsPerPage,
 			rowsPerPageOptions: [10, 25, 50, 100]
 		)
 		.onPageChange { me, page in
-			state.page = page
-			return [me.update(paginationDemo(state: state))]
+			let next = door.commit { $0.page = page }
+			return [me.update(paginationDemo(next))]
 		}
 		.onRowsPerPageChange { me, size in
-			state.rowsPerPage = size
-			state.page = 1
-			return [me.update(paginationDemo(state: state))]
+			let next = door.commit { state in
+				state.rowsPerPage = size
+				state.page = 1
+			}
+			return [me.update(paginationDemo(next))]
 		}
 	}
 }
@@ -330,27 +340,29 @@ private func treeNodeHasChildren(_ id: String) -> Bool {
 	return find(showcaseTreeNodes)
 }
 
-func treeDemo(state: ShowcaseState) -> WebUITree {
+func treeDemo(_ door: ShowcaseStateDoor) -> WebUITree {
 	WebUITree(
 		nodes: showcaseTreeNodes,
 		id: "demo-tree",
-		expanded: state.treeExpanded,
-		selected: state.treeSelected,
+		expanded: door.state.treeExpanded,
+		selected: door.state.treeSelected,
 		onToggle: { event in
 			let raw = event.targetID ?? ""
 			let prefix = "demo-tree-node-"
 			guard raw.hasPrefix(prefix) else { return [] }
 			let nodeID = String(raw.dropFirst(prefix.count))
-			if treeNodeHasChildren(nodeID) {
-				if state.treeExpanded.contains(nodeID) {
-					state.treeExpanded.remove(nodeID)
+			let next = door.commit { state in
+				if treeNodeHasChildren(nodeID) {
+					if state.treeExpanded.contains(nodeID) {
+						state.treeExpanded.remove(nodeID)
+					} else {
+						state.treeExpanded.insert(nodeID)
+					}
 				} else {
-					state.treeExpanded.insert(nodeID)
+					state.treeSelected = nodeID
 				}
-			} else {
-				state.treeSelected = nodeID
 			}
-			return [FragmentUpdate(id: "demo-tree", html: treeDemo(state: state).markup.html)]
+			return [FragmentUpdate(id: "demo-tree", html: treeDemo(next).markup.html)]
 		}
 	)
 }

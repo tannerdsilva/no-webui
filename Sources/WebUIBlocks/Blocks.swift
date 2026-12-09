@@ -10,6 +10,11 @@ import WebUIChart
 // block needs application wiring the consumer supplies the handlers, which is
 // what keeps a block a library view rather than an app.
 //
+// Every block is a `View` with a `body` — the composition is the block, and the
+// page's document is the only thing that materializes it. Nothing here is
+// presentational-only by accident: a scaffold ships no `data-component-id`
+// because it registers no handler, which is what `BlocksTests` pins.
+//
 // Everything here composes classes that already exist in the sheet, so the
 // orphan-class ratchet is unaffected by this target.
 
@@ -27,46 +32,44 @@ public enum Block: String, CaseIterable, Sendable {
 
 	/// Human title (document title + index page).
 	public var title: String {
- switch self {
- case .dashboard: return "Dashboard"
- case .login: return "Login"
- case .signup: return "Sign up"
- case .sidebarDefault: return "Sidebar: default"
- case .sidebarCollapsible: return "Sidebar: collapsible"
- case .sidebarRail: return "Sidebar: rail"
- case .sidebarInset: return "Sidebar: inset"
+		switch self {
+		case .dashboard: return "Dashboard"
+		case .login: return "Login"
+		case .signup: return "Sign up"
+		case .sidebarDefault: return "Sidebar: default"
+		case .sidebarCollapsible: return "Sidebar: collapsible"
+		case .sidebarRail: return "Sidebar: rail"
+		case .sidebarInset: return "Sidebar: inset"
 		case .patterns: return "Patterns"
 		}
 	}
 
 	/// One line describing what the block demonstrates.
 	public var summary: String {
- switch self {
- case .dashboard: return "Stat row, a charted trend and a data table in a padded content column."
- case .login: return "A centered auth card: two fiddlesticks fields, a primary action and a secondary link."
- case .signup: return "Registration with validation states (error, success, requirements)."
- case .sidebarDefault: return "A fixed navigation sidebar beside the content column."
- case .sidebarCollapsible: return "The same shell with a header toggle for the collapsed state."
- case .sidebarRail: return "Icon-only rail (labels and section header hidden)."
- case .sidebarInset: return "Sidebar outside a padded, inset content surface."
+		switch self {
+		case .dashboard: return "Stat row, a charted trend and a data table in a padded content column."
+		case .login: return "A centered auth card: two fiddlesticks fields, a primary action and a secondary link."
+		case .signup: return "Registration with validation states (error, success, requirements)."
+		case .sidebarDefault: return "A fixed navigation sidebar beside the content column."
+		case .sidebarCollapsible: return "The same shell with a header toggle for the collapsed state."
+		case .sidebarRail: return "Icon-only rail (labels and section header hidden)."
+		case .sidebarInset: return "Sidebar outside a padded, inset content surface."
 		case .patterns: return "Carousel, menubar and a questionnaire: composition over the existing set."
 		}
 	}
 }
 
-// MARK: - Paths
+// MARK: - Routes
 
-/// the block library's own typed route: the pattern the blocks server answers a
-/// block under, and the href a block links to.
+/// the block library's typed route: the pattern the blocks server answers a block
+/// under, and the href a block links to.
 ///
-/// the framework's `RoutePath` lives in `WebUIServer`, which this library does
-/// not depend on — a page scaffold sits below the server that serves it — so the
-/// shape is declared here instead of importing the server into every page. one
-/// spelling per fact either way: the index's link and the route the server
-/// registers derive from the same value.
-public struct BlockPath: Sendable, Hashable {
+/// `RoutePath` is the wire leaf's own vocabulary (`WebUI` re-exports it), so the
+/// index's link and the route the server registers derive from one value — the
+/// shape the showcase and every host use, with no private duplicate here.
+public struct BlockRoute: RoutePath {
 	/// the pattern every block is served under (`/blocks/:name`).
-	public static let pattern = "/blocks/:name"
+	public static let pattern = PathPattern("/blocks/:name")
 
 	public let block: Block
 
@@ -88,60 +91,68 @@ public enum WebUIBlocks {
 	/// A complete standalone document for one block (its own runtime boot, so
 	/// the socket-backed status chip and the theme toggle behave like a page).
 	public static func page(for block: Block, dir: String? = nil) -> String {
-		WebUIDocument(title: "WebUI block - " + block.title,
-        body: .trusted(body(for: block)),
- dir: dir,
- includeRuntime: true,
- // the page's own pruned shard (D19): each block links the sheet the build
- // pruned to that block's declared class scope, so no block pays for another's
- // rules. a scope the build did not produce falls back to the full sheet.
- stylesheetURL: DesignSystemAssets.stylesheetURL(for: "blocks-\(block.rawValue)"),
- checkClasses: true
-).markup.html
+		document(for: block, dir: dir).markup.html
+	}
+
+	/// The block's document, as a value: the same page `page(for:)` renders,
+	/// with a host's `RuntimeConfig` (render token, build stamp, capabilities)
+	/// folded in — the door a `WebApp` page serves.
+	public static func document(
+		for block: Block,
+		dir: String? = nil,
+		runtime: RuntimeConfig? = nil
+	) -> WebUIDocument {
+		WebUIDocument(
+			title: "WebUI block - " + block.title,
+			body: { view(for: block) },
+			dir: dir,
+			includeRuntime: true,
+			runtimeConfig: runtime,
+			// the page's own pruned shard (D19): each block links the sheet the
+			// build pruned to that block's declared class scope, so no block pays
+			// for another's rules. a scope the build did not produce falls back to
+			// the full sheet.
+			stylesheetURL: DesignSystemAssets.stylesheetURL(for: "blocks-\(block.rawValue)"),
+			checkClasses: true
+		)
 	}
 
 	/// The block's page body (no document chrome).
 	public static func body(for block: Block) -> String {
- switch block {
- case .dashboard: return dashboardBody()
- case .login: return loginBody()
- case .signup: return signupBody()
- case .sidebarDefault: return sidebarBody(mode: .default)
- case .sidebarCollapsible: return sidebarBody(mode: .collapsible)
- case .sidebarRail: return sidebarBody(mode: .rail)
- case .sidebarInset: return sidebarBody(mode: .inset)
-		case .patterns: return patternsBody()
+		view(for: block).markup.html
+	}
+
+	/// The block itself: the view its page (and any host embedding it) renders.
+	@ViewBuilder public static func view(for block: Block) -> some View {
+		switch block {
+		case .dashboard: DashboardBlock()
+		case .login: LoginBlock()
+		case .signup: SignupBlock()
+		case .sidebarDefault: SidebarBlock(mode: .default)
+		case .sidebarCollapsible: SidebarBlock(mode: .collapsible)
+		case .sidebarRail: SidebarBlock(mode: .rail)
+		case .sidebarInset: SidebarBlock(mode: .inset)
+		case .patterns: PatternsBlock()
 		}
 	}
 
 	/// The blocks index: one card per block, linking to its standalone page.
 	public static func indexPage(dir: String? = nil) -> String {
- let cards = all.map { block in
-			WebUICard(elevation: .outlined) {
-				VStack(alignment: .leading, spacing: 8) {
-					Heading(block.title, level: .h2)
-					Paragraph(block.summary)
-					Link("Open block", href: BlockPath(block).href,
-					     class: "button button--secondary button--sm")
-				}
-				.padding(16)
-			}
-		}
- return WebUIDocument(title: "WebUI blocks",
- body: VStack(spacing: 24) {
-				Heading("Blocks", level: .h1)
-				Paragraph("\(all.count) standalone page scaffolds, composed from the existing component set.")
-				Div(class: "grid grid--4") {
- cards
-				}
-			}
-			.padding(24)
-			.markup,
+		indexDocument(dir: dir).markup.html
+	}
+
+	/// The index page's document, as a value: `indexPage()` with a host's
+	/// `RuntimeConfig` folded in.
+	public static func indexDocument(dir: String? = nil, runtime: RuntimeConfig? = nil) -> WebUIDocument {
+		WebUIDocument(
+			title: "WebUI blocks",
+			body: { BlocksIndexView() },
 			dir: dir,
- includeRuntime: true,
- stylesheetURL: DesignSystemAssets.stylesheetURL(for: "blocks-index"),
- checkClasses: true
-).markup.html
+			includeRuntime: true,
+			runtimeConfig: runtime,
+			stylesheetURL: DesignSystemAssets.stylesheetURL(for: "blocks-index"),
+			checkClasses: true
+		)
 	}
 
 	// MARK: Shared chrome
@@ -153,22 +164,22 @@ public enum WebUIBlocks {
 		WebUISidebarItem(id: "nav-incidents", label: "Incidents", icon: .bell, badge: "3"),
 		WebUISidebarItem(id: "nav-databases", label: "Databases", icon: .database),
 		WebUISidebarItem(id: "nav-settings", label: "Settings", icon: .settings),
-]
+	]
 
-	private static func statCards() -> [any View] {
+	static func statCards() -> [any View] {
 		[
 			WebUIStat(label: "Requests", value: "12.4M", size: .lg, trend: "+8.1%", trendDirection: .up,
- compare: "vs last week", spark: [3, 5, 4, 8, 7, 10, 12]),
+				compare: "vs last week", spark: [3, 5, 4, 8, 7, 10, 12]),
 			WebUIStat(label: "p95 latency", value: "42ms", size: .lg, trend: "-6.4%", trendDirection: .down,
- compare: "vs last week", spark: [12, 11, 9, 10, 8, 7, 7]),
+				compare: "vs last week", spark: [12, 11, 9, 10, 8, 7, 7]),
 			WebUIStat(label: "Error rate", value: "0.21%", size: .lg, trend: "+0.03%", trendDirection: .up,
- compare: "vs last week", spark: [2, 2, 3, 2, 4, 3, 5]),
+				compare: "vs last week", spark: [2, 2, 3, 2, 4, 3, 5]),
 			WebUIStat(label: "Uptime", value: "99.98%", size: .lg, trend: "+0.01%", trendDirection: .up,
- compare: "30 days", spark: [9, 9, 10, 9, 10, 10, 10]),
-]
+				compare: "30 days", spark: [9, 9, 10, 9, 10, 10, 10]),
+		]
 	}
 
-	private static func trendChart() -> some View {
+	static func trendChart() -> some View {
 		Chart(Array([12.0, 18.0, 15.0, 24.0, 31.0, 27.0, 38.0, 42.0].enumerated().map { (x: Double($0.offset + 1), y: $0.element) })) { p in
 			[
 				.area(x: .value("Week", p.x), y: .value("Requests", p.y), gradient: .fade(.c1))
@@ -182,64 +193,72 @@ public enum WebUIBlocks {
 		.chartLegend(LegendConfig(position: .hidden))
 	}
 
-	private static func deployTable() -> some View {
+	static func deployTable() -> some View {
 		WebUITable(headers: ["Service", "Region", "p95", "Status"],
- rows: [
+			rows: [
 				[Text("web"), Text("us-east-1"), Text("42 ms"), Text("healthy")],
 				[Text("api"), Text("eu-west-2"), Text("18 ms"), Text("healthy")],
 				[Text("search"), Text("us-west-2"), Text("61 ms"), Text("degraded")],
 				[Text("worker"), Text("ap-south-1"), Text("27 ms"), Text("healthy")],
-],
- wrapped: true,
- alignments: [.leading, .leading, .trailing, .leading]
-)
+			],
+			wrapped: true,
+			alignments: [.leading, .leading, .trailing, .leading]
+		)
 	}
+}
 
-	// MARK: Dashboard
+// MARK: - Dashboard
 
-	/// the dashboard scaffold, as a `View` with a `body`: the composition is the
-	/// page, and `markup` is the only thing the document asks of it.
-	struct DashboardBlock: View {
-		var body: some View {
-			VStack(alignment: .leading, spacing: 24) {
-				Div(class: "grid grid--2") {
-					VStack(alignment: .leading, spacing: 4) {
-						Heading("Overview", level: .h1)
-						Paragraph("Production, last 7 days")
-					}
-					WebUIEngineStatus()
-					WebUIThemeToggle()
+/// the dashboard scaffold, as a `View`: the composition is the page, and
+/// `markup` is the only thing the document asks of it.
+public struct DashboardBlock: View {
+	public init() {}
+
+	public var body: some View {
+		VStack(alignment: .leading, spacing: 24) {
+			Div(class: "grid grid--2") {
+				VStack(alignment: .leading, spacing: 4) {
+					Heading("Overview", level: .h1)
+					Paragraph("Production, last 7 days")
 				}
-				Div(class: "grid grid--4") {
-					statCards()
-				}
-				WebUICard(elevation: .outlined) {
-					VStack(alignment: .leading, spacing: 12) {
-						Heading("Traffic", level: .h2)
-						trendChart()
-					}
-					.padding(16)
-				}
-				WebUICard(elevation: .outlined) {
-					VStack(alignment: .leading, spacing: 12) {
-						Heading("Deploys", level: .h2)
-						deployTable()
-					}
-					.padding(16)
-				}
+				WebUIEngineStatus()
+				WebUIThemeToggle()
 			}
-			.padding(24)
+			Div(class: "grid grid--4") {
+				WebUIBlocks.statCards()
+			}
+			WebUICard(elevation: .outlined) {
+				VStack(alignment: .leading, spacing: 12) {
+					Heading("Traffic", level: .h2)
+					WebUIBlocks.trendChart()
+				}
+				.padding(.four)
+			}
+			WebUICard(elevation: .outlined) {
+				VStack(alignment: .leading, spacing: 12) {
+					Heading("Deploys", level: .h2)
+					WebUIBlocks.deployTable()
+				}
+				.padding(.four)
+			}
 		}
+		.padding(.six)
 	}
+}
 
-	private static func dashboardBody() -> String {
-		DashboardBlock().markup.html
-	}
+// MARK: - Auth
 
-	// MARK: Auth
+/// the auth card both credential blocks share: a title, a stack of fields, the
+/// primary action and the footer link.
+struct AuthCard: View {
+	let title: String
+	let subtitle: String
+	let fields: [any View]
+	let action: String
+	let footer: String
+	let footerHref: String
 
-	private static func authCard(title: String, subtitle: String, fields: [any View],
- action: String, footer: String, footerHref: String) -> some View {
+	var body: some View {
 		WebUICard(elevation: .elevated) {
 			VStack(alignment: .leading, spacing: 16) {
 				VStack(alignment: .leading, spacing: 4) {
@@ -247,95 +266,109 @@ public enum WebUIBlocks {
 					Paragraph(subtitle)
 				}
 				VStack(alignment: .leading, spacing: 12) {
- fields
+					fields
 				}
 				Button(action, class: "button button--primary button--md", type: .submit)
 				Link(footer, href: footerHref)
 			}
-			 .padding(24)
+			.padding(.six)
 		}
-		.maxWidth("26rem")
+		.frame(maxWidth: .rem(26))
 	}
+}
 
-	private static func loginBody() -> String {
+/// the sign-in scaffold: a centered auth card.
+public struct LoginBlock: View {
+	public init() {}
+
+	public var body: some View {
 		VStack(alignment: .center, spacing: 24) {
- authCard(title: "Sign in",
- subtitle: "Use your workspace account to continue.",
- fields: [
-					WebUIField(label: "Email", controlID: "block-login-email", required: true) {
+			AuthCard(
+				title: "Sign in",
+				subtitle: "Use your workspace account to continue.",
+				fields: [
+					LabeledContent(label: "Email", controlID: "block-login-email", required: true) {
 						Input(id: "block-login-email", name: "email", placeholder: "you@example.com", type: .email)
 					},
-					WebUIField(label: "Password", controlID: "block-login-password", required: true) {
+					LabeledContent(label: "Password", controlID: "block-login-password", required: true) {
 						Input(id: "block-login-password", name: "password", type: .password)
 					},
-],
- action: "Sign in",
- footer: "Forgot your password?",
- footerHref: "/blocks/login"
-)
+				],
+				action: "Sign in",
+				footer: "Forgot your password?",
+				footerHref: "/blocks/login"
+			)
 		}
-		.padding(24)
-		.markup.html
+		.padding(.six)
 	}
+}
 
-	private static func signupBody() -> String {
+/// the registration scaffold: validation states on the same card.
+public struct SignupBlock: View {
+	public init() {}
+
+	public var body: some View {
 		VStack(alignment: .center, spacing: 24) {
- authCard(title: "Create your account",
- subtitle: "Two minutes, no credit card.",
- fields: [
-					WebUIField(label: "Full name", controlID: "block-signup-name", required: true) {
+			AuthCard(
+				title: "Create your account",
+				subtitle: "Two minutes, no credit card.",
+				fields: [
+					LabeledContent(label: "Full name", controlID: "block-signup-name", required: true) {
 						Input(id: "block-signup-name", name: "name", placeholder: "Ada Lovelace", type: .text)
 					},
-					WebUIField(label: "Work email", controlID: "block-signup-email", required: true,
- note: "Already registered", noteKind: .error,
- helper: "That address already has an account; sign in instead.",
- helperIsError: true) {
+					LabeledContent(label: "Work email", controlID: "block-signup-email", required: true,
+						note: "Already registered", noteKind: .error,
+						helper: "That address already has an account; sign in instead.",
+						helperIsError: true) {
 						Input(id: "block-signup-email", name: "email", type: .email, value: "ada@example.com")
 					},
-					WebUIField(label: "Workspace slug", controlID: "block-signup-slug", required: true,
- note: "Available", noteKind: .success, count: "2 / 32") {
+					LabeledContent(label: "Workspace slug", controlID: "block-signup-slug", required: true,
+						note: "Available", noteKind: .success, count: "2 / 32") {
 						Input(id: "block-signup-slug", name: "slug", type: .text, value: "acme")
 					},
-					WebUIField(label: "Password", controlID: "block-signup-password", required: true,
- helper: "At least 12 characters, with a number and a symbol.") {
+					LabeledContent(label: "Password", controlID: "block-signup-password", required: true,
+						helper: "At least 12 characters, with a number and a symbol.") {
 						Input(id: "block-signup-password", name: "password", type: .password)
 					},
-],
- action: "Create account",
- footer: "Already have an account?",
- footerHref: "/blocks/login"
-)
+				],
+				action: "Create account",
+				footer: "Already have an account?",
+				footerHref: "/blocks/login"
+			)
 		}
-		.padding(24)
-		.markup.html
+		.padding(.six)
 	}
+}
 
-// MARK: Patterns (p7 long tail)
+// MARK: - Patterns (p7 long tail)
 
+/// three long-tail compositions that are not a control family: a carousel, a
+/// menubar and a questionnaire, built from the surface that already exists.
+public struct PatternsBlock: View {
+	public init() {}
 
-
-	private static func patternsBody() -> String {
+	public var body: some View {
 		let slides: [any View] = [
 			WebUICard(elevation: .elevated) {
 				VStack(alignment: .leading, spacing: 8) {
 					Heading("Ship faster", level: .h3)
 					Paragraph("Server-owned state means every interaction is a round trip you can log and test.")
 				}
-				.padding(16)
+				.padding(.four)
 			},
 			WebUICard(elevation: .elevated) {
 				VStack(alignment: .leading, spacing: 8) {
 					Heading("No client script", level: .h3)
 					Paragraph("Scroll-snap, focus-visible and anchor dots: this carousel needs no javascript.")
 				}
-				.padding(16)
+				.padding(.four)
 			},
 			WebUICard(elevation: .elevated) {
 				VStack(alignment: .leading, spacing: 8) {
 					Heading("Divergences are documented", level: .h3)
 					Paragraph("Where fidelity would need script, the trade is written down instead of hidden.")
 				}
-				.padding(16)
+				.padding(.four)
 			},
 		]
 
@@ -365,72 +398,75 @@ public enum WebUIBlocks {
 				Heading("Questionnaire", level: .h2)
 				WebUICard(elevation: .outlined) {
 					VStack(alignment: .leading, spacing: 16) {
-						WebUIField(label: "How was the setup?", controlID: "blk-q1", required: true,
-						           helper: "Pick the closest answer.") {
+						LabeledContent(label: "How was the setup?", controlID: "blk-q1", required: true,
+							helper: "Pick the closest answer.") {
 							WebUIRadioGroup(options: [
 								.init("Effortless"), .init("Fine"), .init("Painful"),
 							], selected: "Fine")
 						}
-						WebUIField(label: "Which surfaces do you use?", controlID: "blk-q2") {
+						LabeledContent(label: "Which surfaces do you use?", controlID: "blk-q2") {
 							WebUICheckboxGroup(options: [
 								.init("Dashboard", checked: true), .init("Blocks"), .init("Charts", checked: true),
 							])
 						}
-						WebUIField(label: "Anything else?", controlID: "blk-q3", count: "0 / 200") {
+						LabeledContent(label: "Anything else?", controlID: "blk-q3", count: "0 / 200") {
 							Input(id: "blk-q3", name: "notes", placeholder: "Optional", type: .text)
 						}
 						Button("Submit answers", class: "button button--primary button--md", type: .submit)
 					}
-					.padding(16)
+					.padding(.four)
 				}
 			}
 		}
-		.padding(24)
-		.markup.html
+		.padding(.six)
+	}
+}
+
+// MARK: - Sidebar family
+
+/// the four sidebar scaffolds: one shell, four modes.
+public struct SidebarBlock: View {
+	/// the sidebar's shape: full, collapsible, icon-only, or inset in a padded
+	/// content surface.
+	public enum Mode: Sendable {
+		case `default`
+		case collapsible
+		case rail
+		case inset
 	}
 
-	// MARK: Sidebar family
+	public let mode: Mode
 
-	enum SidebarMode {
- case `default`
- case collapsible
- case rail
- case inset
+	public init(mode: Mode) {
+		self.mode = mode
 	}
 
-	private static func sidebarBody(mode: SidebarMode) -> String {
- let rail = mode == .rail
- let sidebar = WebUISidebar(items: navItems,
- activeID: "nav-overview",
- id: "block-sidebar",
- style: rail ? .rail : .full,
- header: "Acme"
-)
- let content = VStack(alignment: .leading, spacing: 16) {
+	@ViewBuilder public var body: some View {
+		let rail = mode == .rail
+		let sidebar = WebUISidebar(items: WebUIBlocks.navItems,
+			activeID: "nav-overview",
+			id: "block-sidebar",
+			style: rail ? .rail : .full,
+			header: "Acme"
+		)
+		let content = VStack(alignment: .leading, spacing: 16) {
 			Div(class: "grid grid--2") {
 				Heading("Overview", level: .h1)
 				WebUIEngineStatus()
 				WebUIThemeToggle()
 			}
 			Div(class: "grid grid--4") {
- statCards()
+				WebUIBlocks.statCards()
 			}
 			WebUICard(elevation: .outlined) {
 				VStack(alignment: .leading, spacing: 12) {
 					Heading("Deploys", level: .h2)
-					deployTable()
+					WebUIBlocks.deployTable()
 				}
-				.padding(16)
+				.padding(.four)
 			}
 		}
-		.padding(24)
-
- let shell = HStack(alignment: .top, spacing: 0) {
- sidebar
-			Main {
- content
-			}
-		}
+		.padding(.six)
 
 		// inset: the page margin goes on the shell itself, so the content column
 		// reads as a surface inset from the window edge. an extra wrapper is not
@@ -438,15 +474,48 @@ public enum WebUIBlocks {
 		// shell past a 320px viewport (the measured track was 543px). the shell
 		// stays a direct child, like the variants that already pass the sweep.
 		if mode == .inset {
-			return HStack(alignment: .top, spacing: 0) {
+			HStack(alignment: .top, spacing: 0) {
 				sidebar
 				Main {
 					content
 				}
 			}
-			.padding(16)
-			.markup.html
+			.padding(.four)
+		} else {
+			HStack(alignment: .top, spacing: 0) {
+				sidebar
+				Main {
+					content
+				}
+			}
 		}
-		return shell.markup.html
+	}
+}
+
+// MARK: - The index
+
+/// the blocks index: one card per block, linking to its standalone page.
+public struct BlocksIndexView: View {
+	public init() {}
+
+	@ViewBuilder public var body: some View {
+		let cards = WebUIBlocks.all.map { block in
+			WebUICard(elevation: .outlined) {
+				VStack(alignment: .leading, spacing: 8) {
+					Heading(block.title, level: .h2)
+					Paragraph(block.summary)
+					Link("Open block", to: BlockRoute(block), class: "button button--secondary button--sm")
+				}
+				.padding(.four)
+			}
+		}
+		VStack(spacing: 24) {
+			Heading("Blocks", level: .h1)
+			Paragraph("\(WebUIBlocks.all.count) standalone page scaffolds, composed from the existing component set.")
+			Div(class: "grid grid--4") {
+				cards
+			}
+		}
+		.padding(.six)
 	}
 }

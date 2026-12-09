@@ -20,7 +20,7 @@ package struct HydrationView: View {
 		self.model = model
 	}
 
-	package func render(into buffer: inout HTMLBuffer) {
+	package var body: some View {
 		Div(class: "smoke") {
 			Header(class: "smoke__header") {
 				Heading("Hydration Gate — client render core", level: .h1)
@@ -55,6 +55,5 @@ package struct HydrationView: View {
 				}
 			}
 		}
-		.render(into: &buffer)
 	}
 }
