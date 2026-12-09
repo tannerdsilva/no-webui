@@ -406,3 +406,141 @@ public enum ClassNameAudit {
 	}
 }
 
+// MARK: - closed html vocabularies
+//
+// the three vocabularies below were string arguments on `ElementAttribute`
+// (`inputmode`, `autocomplete`, `data-*`) with no closed set behind them, so a
+// typo compiled and shipped a token no browser reads. each is now a type with
+// one canonical spelling, and the attribute door takes the type.
+//
+// `Button.ButtonType` is the fourth of that family and already lives on
+// `Button` (`Primitives.swift`), so it is reused rather than redeclared — the
+// brief for this slice named it as new, and the tree is the authority.
+
+/// the on-screen keyboard a text control requests, as `inputmode`.
+///
+/// closed on purpose: the attribute is a hint to a soft keyboard, and a value
+/// outside this set is one no keyboard claims.
+public enum InputMode: String, Sendable, Hashable, CaseIterable {
+	/// no virtual keyboard — for a control that only takes hardware input.
+	case none
+	/// the platform's default text keyboard.
+	case text
+	/// a telephone keypad.
+	case tel
+	/// a keyboard with a `/` and `.` key, for urls.
+	case url
+	/// a keyboard with an `@` and `.` key, for addresses.
+	case email
+	/// a digit keyboard that also carries a sign.
+	case numeric
+	/// a digit keyboard that also carries a decimal separator.
+	case decimal
+	/// a text keyboard whose return key is labelled search.
+	case search
+}
+
+/// the autofill token a control advertises, as `autocomplete`.
+///
+/// the tokens are the html autofill field names, verbatim: a browser matches
+/// them exactly, so the case name is the readable spelling and the raw value is
+/// the token the browser keys on. the set is the field names a form UI actually
+/// renders; `off` and `on` stay the two doors that switch autofill wholesale.
+public enum Autocomplete: String, Sendable, Hashable, CaseIterable {
+	/// disable autofill for this control.
+	case off
+	/// let the browser decide.
+	case on
+
+	// the contact fields
+	case name
+	case honorificPrefix = "honorific-prefix"
+	case givenName = "given-name"
+	case additionalName = "additional-name"
+	case familyName = "family-name"
+	case honorificSuffix = "honorific-suffix"
+	case nickname
+	case organizationTitle = "organization-title"
+	case organization
+
+	// the credential fields
+	case username
+	case newPassword = "new-password"
+	case currentPassword = "current-password"
+	case oneTimeCode = "one-time-code"
+
+	// the postal address fields
+	case streetAddress = "street-address"
+	case addressLine1 = "address-line1"
+	case addressLine2 = "address-line2"
+	case addressLine3 = "address-line3"
+	case addressLevel4 = "address-level4"
+	case addressLevel3 = "address-level3"
+	case addressLevel2 = "address-level2"
+	case addressLevel1 = "address-level1"
+	case country
+	case countryName = "country-name"
+	case postalCode = "postal-code"
+
+	// the payment fields
+	case ccName = "cc-name"
+	case ccGivenName = "cc-given-name"
+	case ccAdditionalName = "cc-additional-name"
+	case ccFamilyName = "cc-family-name"
+	case ccNumber = "cc-number"
+	case ccExp = "cc-exp"
+	case ccExpMonth = "cc-exp-month"
+	case ccExpYear = "cc-exp-year"
+	case ccCsc = "cc-csc"
+	case ccType = "cc-type"
+	case transactionCurrency = "transaction-currency"
+	case transactionAmount = "transaction-amount"
+
+	// the remaining identity fields
+	case language
+	case bday
+	case bdayDay = "bday-day"
+	case bdayMonth = "bday-month"
+	case bdayYear = "bday-year"
+	case sex
+	case url
+	case photo
+
+	// the telephony fields
+	case tel
+	case telCountryCode = "tel-country-code"
+	case telNational = "tel-national"
+	case telAreaCode = "tel-area-code"
+	case telLocal = "tel-local"
+	case telLocalPrefix = "tel-local-prefix"
+	case telLocalSuffix = "tel-local-suffix"
+	case telExtension = "tel-extension"
+
+	// the messaging fields
+	case email
+	case impp
+	/// a passkey credential, for the browser's webauthn autofill.
+	case webauthn
+}
+
+/// a `data-*` key, tied to the value type it carries.
+///
+/// the `data-` prefix is composed by the attribute door, so the key names the
+/// suffix alone: `DataKey<CSSLength>("depth")` renders `data-depth="4px"`. the
+/// value type is the point of the type — a key that carries a length cannot be
+/// handed a string, so the payload reaches the markup through its one canonical
+/// spelling (``StyleValue/cssText``).
+public struct DataKey<Value: StyleValue>: Sendable, Hashable {
+	/// the key without its `data-` prefix.
+	public let name: String
+
+	/// name a data key. a name that already carries the prefix keeps exactly
+	/// one, the same idempotence `View.data(_:_:)` applies.
+	public init(_ name: String) {
+		self.name = name.hasPrefix("data-") ? String(name.dropFirst(5)) : name
+	}
+
+	/// `data-<name>` — the attribute this key spells.
+	public var attributeName: String { "data-" + name }
+}
+

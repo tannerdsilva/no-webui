@@ -5,10 +5,12 @@
 // actually emits. a key typo is a compile error, and a value is escaped at
 // one door (`parsed()`) instead of at every call site.
 //
-// `.custom` is the one audited door out of the closed set for a name the
+// `.custom` is the audited door out of the closed set for a name the
 // vocabulary does not know: a name outside the vocabulary is validated against
 // the html attribute-name grammar before it ships, and the census of its call
-// sites is recorded per slice. `.behavior` is the same door for the behavior
+// sites is recorded per slice. `.unsafeCustom` is the second: the same escape
+// at the render door without the grammar check, for a key the vocabulary cannot
+// name, and the same audited census. `.behavior` is the same door for the behavior
 // vocabulary: a `Behavior`'s `AttributeRepresentable.name` is a compile-time
 // constant, so the entry is typed while the name keeps the grammar check.
 // `data(name:value:)` composes its own `data-` prefix, so a data payload does
@@ -81,6 +83,45 @@ public enum ElementAttribute: Sendable, Hashable {
 	/// public — it is the second caller-supplied key after `.custom`, so it
 	/// gets the same name grammar and the same key escaping.
 	case behavior(name: String, value: String)
+
+	// MARK: typed doors
+	//
+	// the cases below are the typed counterparts of the string spellings above.
+	// they are additive on purpose: every string case keeps its bytes and its
+	// call sites until `T33` deprecates them, so a consumer migrates one door at
+	// a time and the served markup never moves underneath it.
+
+	/// a declared style's class: `class="w-<token>"`, nothing inline.
+	///
+	/// the `Style` is kept rather than lowered to a string, because the class
+	/// token is the selector and the declarations are the rule: the sheet
+	/// compiler reads the styles a page uses out of the bag, and a string
+	/// spelling would have thrown the declarations away.
+	case styled(Style)
+
+	/// a class token a stylesheet declares, resolved to its spelling.
+	///
+	/// the factory takes `some SheetClassToken` and stores the resolved
+	/// `String`: a bag that rides an arena node carries no existential box.
+	case sheetClass(String)
+
+	/// the `type=` token of an `<input>`, from the closed ``InputKind`` set.
+	///
+	/// `.textarea` is unrepresentable here — it names an element, not a type
+	/// token — and the door traps instead of shipping `type="textarea"`.
+	case inputType(InputKind)
+
+	/// the `type=` token of a `<button>`, from `ButtonType`'s vocabulary.
+	case buttonType(Button.ButtonType)
+
+	/// the audited escape hatch: an attribute the closed vocabulary does not
+	/// name.
+	///
+	/// the value is escaped at the render door like every other value, and the
+	/// name is escaped too, so a crafted pair cannot close the attribute or the
+	/// tag. the name is deliberately **not** validated — that is what `.custom`
+	/// is for — and the census of `.unsafeCustom` call sites is the audit.
+	case unsafeCustom(name: String, value: String)
 }
 
 extension ElementAttribute {
@@ -199,6 +240,29 @@ extension ElementAttribute {
 			// form — `data-dismiss` stays `hadValue == false`.
 			precondition(Self.isValidAttributeName(name), "not an attribute name: \(name)")
 			return (key: htmlEscape(name), value: value.isEmpty ? nil : value)
+		case .styled(let style):
+			// the style's class, and nothing inline: the declarations live in
+			// the sheet, addressed by the token. a duplicate `class` folds with
+			// this one through `mergeAttributes`, so `.class` and `.styled`
+			// both survive on one element.
+			return (key: "class", value: style.token.cssClass)
+		case .sheetClass(let token):
+			// the resolved spelling the factory stored — no existential box.
+			return (key: "class", value: token)
+		case .inputType(let kind):
+			// `.textarea` names an element, not a `type=` token; `type="textarea"`
+			// is bytes no browser defines, so it is unrepresentable rather than
+			// shipped.
+			precondition(kind != .textarea, "`.textarea` is an element, not a `type=` token")
+			return (key: "type", value: kind.rawValue)
+		case .buttonType(let type):
+			return (key: "type", value: type.rawValue)
+		case .unsafeCustom(let name, let value):
+			// the audited door: the name grammar is deliberately not checked
+			// (that is `.custom`'s job), but the name is escaped so a crafted
+			// key cannot close the attribute or the tag. the value escapes at
+			// the shared render door, like every other value.
+			return (key: htmlEscape(name), value: value)
 		}
 	}
 
@@ -289,6 +353,68 @@ extension ElementAttribute {
 	/// door for a value that is not a `Behavior` (``UploadDestination``).
 	public static func attribute<A: AttributeRepresentable>(_ attribute: A) -> ElementAttribute {
 		.behavior(name: A.name, value: attribute.value)
+	}
+}
+
+// MARK: - typed doors
+
+extension ElementAttribute {
+	/// a dom target as the id it renders — the identity a fragment patch
+	/// replaces and an aria reference points at is minted once, by the type,
+	/// and the attribute carries its `idToken`.
+	public static func id(_ target: some DOMTarget) -> ElementAttribute {
+		ElementAttribute.id(target.idToken)
+	}
+
+	/// a form field as the name that labels and posts it.
+	///
+	/// `Label(for:)` and `Input(field:)` name the same ``FormField``, and this
+	/// door makes the attribute spell the field's `wireName` instead of a
+	/// second string a call site can drift.
+	public static func `for`<Value: FormFieldValue>(_ field: FormField<Value>) -> ElementAttribute {
+		ElementAttribute.for(field.wireName)
+	}
+
+	/// an input mode from the closed ``InputMode`` vocabulary.
+	public static func inputmode(_ mode: InputMode) -> ElementAttribute {
+		ElementAttribute.inputmode(mode.rawValue)
+	}
+
+	/// an autofill token from the closed ``Autocomplete`` vocabulary.
+	public static func autocomplete(_ token: Autocomplete) -> ElementAttribute {
+		ElementAttribute.autocomplete(token.rawValue)
+	}
+
+	/// the `rel` tokens, in the order given.
+	///
+	/// an array rather than an option set at the door: `rel` is an ordered
+	/// token list in the markup, and the caller that names `[.noopener,
+	/// .noreferrer]` gets those two words in that order. an empty list is not
+	/// an attribute — there is nothing to relate — so it traps rather than
+	/// shipping `rel=""`.
+	public static func rel(_ rels: [LinkRel]) -> ElementAttribute {
+		precondition(!rels.isEmpty, "a rel attribute with no tokens is not an attribute")
+		return ElementAttribute.rel(rels.map(\.htmlValue).filter { !$0.isEmpty }.joined(separator: " "))
+	}
+
+	/// a link target from the closed ``LinkTarget`` vocabulary.
+	public static func target(_ target: LinkTarget) -> ElementAttribute {
+		ElementAttribute.target(target.rawValue)
+	}
+
+	/// a class token a stylesheet declares, resolved here so the bag stores the
+	/// spelling and not an existential.
+	public static func sheetClass(_ token: some SheetClassToken) -> ElementAttribute {
+		ElementAttribute.sheetClass(token.cssClass)
+	}
+
+	/// a typed `data-*` payload: the key names it, the value spells its css text.
+	///
+	/// the twin of `.data(name:value:)` for a value that already knows its one
+	/// canonical spelling — a length, a space step, a colour token — so the
+	/// payload cannot arrive as a hand-written string.
+	public static func data<Value: StyleValue>(_ key: DataKey<Value>, _ value: Value) -> ElementAttribute {
+		ElementAttribute.data(name: key.name, value: value.cssText)
 	}
 }
 
