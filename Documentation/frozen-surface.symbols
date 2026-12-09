@@ -10,7 +10,7 @@
 # forced it. `Tests/WebUITests/FrozenSurfaceTests.swift` fails when this
 # file and a fresh extraction diverge, naming every added and removed symbol.
 #
-# re-measured 2026-12-09: 8056 symbols across 12 modules.
+# re-measured 2026-12-09: 8111 symbols across 12 modules.
 
 ## WebUIWire
 
@@ -428,6 +428,8 @@ ByteWriter.writeUInt16(_:)
 ByteWriter.writeUInt32(_:)
 ByteWriter.writeUInt64(_:)
 ByteWriter.writeUInt8(_:)
+CRC32
+CRC32.checksum(_:)
 CSSClass
 CSSClass.token
 CSSDeclaration
@@ -7310,8 +7312,9 @@ ContinuousRoomClock.now()
 ContinuousRoomClock.sleep(for:)
 DiskWALStore
 DiskWALStore.Configuration
+DiskWALStore.Configuration.executor
 DiskWALStore.Configuration.flushInterval
-DiskWALStore.Configuration.init(root:flushInterval:)
+DiskWALStore.Configuration.init(root:flushInterval:executor:)
 DiskWALStore.Configuration.root
 DiskWALStore.appendWAL(roomID:frame:)
 DiskWALStore.compact(roomID:snapshot:throughSeq:)
@@ -7396,6 +7399,9 @@ InMemoryPubSubBackplane.init()
 InMemoryPubSubBackplane.publish(roomID:frame:)
 InMemoryPubSubBackplane.subscribe(roomID:)
 InMemoryPubSubBackplane.subscriberCount(roomID:)
+InlineWALWorkExecutor
+InlineWALWorkExecutor.init()
+InlineWALWorkExecutor.perform(_:)
 LoopbackClusterBackplane
 LoopbackClusterBackplane.init(nodeCount:)
 LoopbackClusterBackplane.nodeCount
@@ -7428,6 +7434,9 @@ MultipartPart.size
 Mutation
 Mutation.apply
 Mutation.init(_:)
+NIOWALWorkExecutor
+NIOWALWorkExecutor.init(pool:)
+NIOWALWorkExecutor.perform(_:)
 PageDiffer
 PageDiffer.init(policy:)
 PageDiffer.messages(forMarkup:root:)
@@ -7451,6 +7460,10 @@ PathPattern.init(stringLiteral:)
 PathPattern.match(_:)
 PathPattern.pattern
 PathPattern.specificity
+PeerRoomAuthorizer
+PeerRoomAuthorizer.init()
+PeerRoomAuthorizer.role(for:roomID:)
+PeerRoomAuthorizer.sessionPrefix
 PresenceBeacon
 PresenceBeacon.Configuration
 PresenceBeacon.Configuration.init(interval:ttlMilliseconds:)
@@ -7552,6 +7565,7 @@ RoomDirectory.commit(roomID:sessionID:frame:)
 RoomDirectory.evictIdleRooms()
 RoomDirectory.evictedRoomCount
 RoomDirectory.flushAll()
+RoomDirectory.history(roomID:)
 RoomDirectory.init(configuration:authorizer:persistence:backplane:clock:logger:)
 RoomDirectory.isResident(roomID:)
 RoomDirectory.join(roomID:sessionID:)
@@ -7560,6 +7574,37 @@ RoomDirectory.leave(roomID:sessionID:)
 RoomDirectory.residentByteCount()
 RoomDirectory.residentRoomCount()
 RoomDirectory.run()
+RoomIngress
+RoomIngress.Refusal
+RoomIngress.Refusal.init(rawValue:)
+RoomIngress.Refusal.malformed
+RoomIngress.Refusal.notAuthorized
+RoomIngress.Refusal.notBound
+RoomIngress.Refusal.wrongRoom
+RoomIngress.Stats
+RoomIngress.Stats.aclRefusals
+RoomIngress.Stats.aclSelfCheck
+RoomIngress.Stats.boundPeers
+RoomIngress.Stats.commits
+RoomIngress.Stats.lastSequence
+RoomIngress.Stats.leaderBound
+RoomIngress.Stats.leaderConnection
+RoomIngress.Stats.logCount
+RoomIngress.Stats.presenceFrames
+RoomIngress.Stats.presenceUpdates
+RoomIngress.Stats.refusals
+RoomIngress.Stats.requests
+RoomIngress.attach(_:)
+RoomIngress.disconnected(connection:)
+RoomIngress.init(roomID:rooms:presence:authorizer:commit:logger:)
+RoomIngress.receive(_:connection:)
+RoomIngress.roomHash(_:)
+RoomIngress.roomID
+RoomIngress.runACLSelfCheck()
+RoomIngress.sessionID(_:)
+RoomIngress.sessionPrefix
+RoomIngress.setRequestCounter(_:)
+RoomIngress.stats()
 RoomRole
 RoomRole.<(_:_:)
 RoomRole.canCommitDurableOps
@@ -7681,9 +7726,17 @@ UploadHead
 UploadHead.contentLength
 UploadHead.headers
 UploadHead.path
+WALThreadPoolService
+WALThreadPoolService.executor
+WALThreadPoolService.init(numberOfThreads:logger:)
+WALThreadPoolService.pool
+WALThreadPoolService.run()
+WALWorkExecutor
+WALWorkExecutor.perform(_:)
 WebApp
 WebApp.body
 WebApp.configuration
+WebApp.durableRoomID
 WebApp.init()
 WebApp.main()
 WebApp.roomStorageRoot
@@ -7757,9 +7810,11 @@ WebUIServerConfig.assets
 WebUIServerConfig.authorizer
 WebUIServerConfig.binaryIngress
 WebUIServerConfig.crossOriginIsolation
+WebUIServerConfig.devIslandDirectory
+WebUIServerConfig.devReload
 WebUIServerConfig.handlerFailurePolicy
 WebUIServerConfig.host
-WebUIServerConfig.init(host:port:maxConnections:maxSessions:maxHandlers:readIdleSeconds:assetCacheSeconds:pagePath:themeSheet:assets:requireRenderToken:handlerFailurePolicy:onRenderFailure:maxBodyBytes:maxMultipartParts:maxFrameSize:maxBinaryFrameSize:maxOutboundBytesPerSocket:maxOutboundFramesPerSocket:maxRoomCacheBytes:authorizer:socketObserver:binaryIngress:refreshPolicy:crossOriginIsolation:)
+WebUIServerConfig.init(host:port:maxConnections:maxSessions:maxHandlers:readIdleSeconds:assetCacheSeconds:pagePath:themeSheet:assets:requireRenderToken:handlerFailurePolicy:onRenderFailure:maxBodyBytes:maxMultipartParts:maxFrameSize:maxBinaryFrameSize:maxOutboundBytesPerSocket:maxOutboundFramesPerSocket:maxRoomCacheBytes:authorizer:socketObserver:binaryIngress:refreshPolicy:crossOriginIsolation:devReload:devIslandDirectory:)
 WebUIServerConfig.maxBinaryFrameSize
 WebUIServerConfig.maxBodyBytes
 WebUIServerConfig.maxConnections
