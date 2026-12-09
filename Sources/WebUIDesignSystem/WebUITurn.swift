@@ -18,10 +18,11 @@ public struct WebUIReasoningBlock: View {
         self.reasoning = reasoning
     }
 
-    public func render(into buffer: inout HTMLBuffer) {
-        buffer.append("<details class=\"turn-reasoning\"><summary>\(RenderContext.currentStrings.reasoning)</summary><pre>"
-            + htmlEscape(reasoning)
-            + "</pre></details>")
+    public var body: some View {
+        Element(.details, [.class(ClassName("turn-reasoning"))]) {
+            Element(.summary, []) { Text(RenderContext.currentStrings.reasoning) }
+            Element(.pre, []) { Text(reasoning) }
+        }
     }
 }
 
@@ -50,20 +51,15 @@ public struct WebUIToolStep: View {
         self.meta = meta
     }
 
-    public func render(into buffer: inout HTMLBuffer) {
-        var classes = "turn-tool"
-        if isError { classes += " turn-tool--error" }
-
-        var html = "<div class=\"\(classes)\"><span class=\"turn-tool__name\">"
-        html += htmlEscape(name)
-        if let meta {
-            html += htmlEscape(meta)
+    public var body: some View {
+        Element(.div, [.class(ClassName("turn-tool\(isError ? " turn-tool--error" : "")"))]) {
+            Element(.span, [.class(ClassName("turn-tool__name"))]) {
+                Text(name)
+                if let meta { Text(meta) }
+            }
+            Element(.pre, [.class(ClassName("turn-tool__args"))]) { Text(arguments) }
+            Element(.pre, [.class(ClassName("turn-tool__result"))]) { Text(result) }
         }
-        html += "</span>"
-        html += "<pre class=\"turn-tool__args\">" + htmlEscape(arguments) + "</pre>"
-        html += "<pre class=\"turn-tool__result\">" + htmlEscape(result) + "</pre>"
-        html += "</div>"
-        buffer.append(html)
     }
 }
 
@@ -76,7 +72,7 @@ public struct WebUITurnSummary: View {
         self.text = text
     }
 
-    public func render(into buffer: inout HTMLBuffer) {
-        buffer.append("<div class=\"turn-summary\">" + htmlEscape(text) + "</div>")
+    public var body: some View {
+        Element(.div, [.class(ClassName("turn-summary"))]) { Text(text) }
     }
 }
