@@ -48,7 +48,7 @@ struct CanvaSyncPage: View {
 	/// gate is measuring.
 	static func body() -> String {
 		let input = "{\"count\":10000,\"seed\":7}"
-		let args = "{\"input\":\(jsonString(input))}"
+		let args = "{\"input\":\(JSONString.quote(input))}"
 		let fallback = CanvaWorkspace.region(CanvaWorkspace.seed(input), width: nil).markup.html
 		var html = "<div class=\"canva-page\">"
 		html += "<div class=\"canva-page__bar\"><h1 class=\"canva-page__title\">CanvaLite · multiplayer</h1>"

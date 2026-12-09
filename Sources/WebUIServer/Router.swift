@@ -1,5 +1,6 @@
 import NIOHTTP1
 import WebUI
+import WebUIWire
 
 // MARK: - Responder
 //
@@ -125,7 +126,7 @@ public struct PathPattern: Sendable, ExpressibleByStringLiteral {
 		while i < input.count {
 			let byte = input[i]
 			if byte == 0x25, i + 2 < input.count,
-			   let hi = Self.hex(input[i + 1]), let lo = Self.hex(input[i + 2]) {
+			   let hi = HexCodec.nibble(input[i + 1]), let lo = HexCodec.nibble(input[i + 2]) {
 				bytes.append(hi << 4 | lo)
 				i += 3
 			} else {
@@ -134,15 +135,6 @@ public struct PathPattern: Sendable, ExpressibleByStringLiteral {
 			}
 		}
 		return String(decoding: bytes, as: UTF8.self)
-	}
-
-	private static func hex(_ byte: UInt8) -> UInt8? {
-		switch byte {
-		case 0x30...0x39: return byte - 0x30                  // 0-9
-		case 0x41...0x46: return byte - 0x41 + 10             // A-F
-		case 0x61...0x66: return byte - 0x61 + 10             // a-f
-		default: return nil
-		}
 	}
 }
 

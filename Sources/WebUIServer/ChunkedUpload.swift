@@ -644,33 +644,12 @@ public enum ChunkedUploadRoutes {
 		// shared `ok`/`error` pair, and the protocol comment above documents it.
 		if case .digestMismatch(_, let actual) = error {
 			return json(
-				[("ok", "false"), ("error", quote(error.description)), ("sha256", quote(actual))],
+				[("ok", "false"), ("error", JSONString.quote(error.description)), ("sha256", JSONString.quote(actual))],
 				status: status
 			)
 		}
-		return json([("ok", "false"), ("error", quote(error.description))], status: status)
+		return json([("ok", "false"), ("error", JSONString.quote(error.description))], status: status)
 	}
-
-	static func quote(_ text: String) -> String {
-		var out = "\""
-		for scalar in text.unicodeScalars {
-			switch scalar {
-			case "\"": out += "\\\""
-			case "\\": out += "\\\\"
-			case "\n": out += "\\n"
-			case "\r": out += "\\r"
-			case "\t": out += "\\t"
-			default:
-				if scalar.value < 0x20 {
-					out += String(format: "\\u%04x", scalar.value)
-				} else {
-					out.unicodeScalars.append(scalar)
-				}
-			}
-		}
-		return out + "\""
-	}
-
 }
 
 // MARK: - responders
@@ -694,8 +673,8 @@ struct UploadInitResponder: Responder {
 			let chunk = await store.chunkBytes
 			return ChunkedUploadRoutes.json(
 				[
-					("upload", ChunkedUploadRoutes.quote(opening.session.id)),
-					("name", ChunkedUploadRoutes.quote(opening.session.name)),
+					("upload", JSONString.quote(opening.session.id)),
+					("name", JSONString.quote(opening.session.name)),
 					("chunk", "\(chunk)"),
 					("offset", "\(opening.session.received)"),
 					("received", "\(opening.session.received)"),
@@ -720,8 +699,8 @@ struct UploadStatusResponder: Responder {
 		}
 		let chunk = await store.chunkBytes
 		return ChunkedUploadRoutes.json([
-			("upload", ChunkedUploadRoutes.quote(session.id)),
-			("name", ChunkedUploadRoutes.quote(session.name)),
+			("upload", JSONString.quote(session.id)),
+			("name", JSONString.quote(session.name)),
 			("chunk", "\(chunk)"),
 			("offset", "\(session.received)"),
 			("received", "\(session.received)"),
@@ -755,10 +734,10 @@ struct UploadCompleteResponder: Responder {
 			let outcome = try await store.complete(id: id, digest: request.headers.first(name: "X-Upload-SHA256"))
 			return ChunkedUploadRoutes.json([
 				("ok", "true"),
-				("name", ChunkedUploadRoutes.quote(outcome.name)),
+				("name", JSONString.quote(outcome.name)),
 				("bytes", "\(outcome.bytes)"),
-				("sha256", ChunkedUploadRoutes.quote(outcome.digest)),
-				("path", ChunkedUploadRoutes.quote(outcome.path)),
+				("sha256", JSONString.quote(outcome.digest)),
+				("path", JSONString.quote(outcome.path)),
 			])
 		} catch let error as ChunkedUploadError {
 			return ChunkedUploadRoutes.failure(error)
@@ -804,7 +783,7 @@ func uploadChunk(
 	do {
 		let session = try await store.append(id: id, offset: offset, chunk: buffer)
 		return ChunkedUploadRoutes.json([
-			("upload", ChunkedUploadRoutes.quote(session.id)),
+			("upload", JSONString.quote(session.id)),
 			("offset", "\(session.received)"),
 			("received", "\(session.received)"),
 			("total", "\(session.total)"),

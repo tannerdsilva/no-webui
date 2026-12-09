@@ -655,10 +655,10 @@ public enum DocsSurface {
 	/// layout (`DocsRoom.decodeBatch`), which is also the durable log's record.
 	public static func encodeBatch(_ steps: [DocStep]) -> [UInt8] {
 		var out: [UInt8] = []
-		appendBigEndian(UInt32(steps.count), into: &out)
+		ByteCodec.appendUInt32(UInt32(steps.count), into: &out)
 		for step in steps {
 			let bytes = step.encoded
-			appendBigEndian(UInt32(clamping: bytes.count), into: &out)
+			ByteCodec.appendUInt32(UInt32(clamping: bytes.count), into: &out)
 			out.append(contentsOf: bytes)
 		}
 		return out
@@ -690,11 +690,13 @@ public enum DocsSurface {
 	/// step the document's state vector has not observed.
 	@discardableResult
 	public static func applyBatch(_ payload: [UInt8], session: inout DocsSession) -> Int {
-		guard payload.count >= 4, let count = readBigEndian(payload, 0) else { return 0 }
+		guard payload.count >= 4 else { return 0 }
+		let count = ByteCodec.readUInt32(payload, at: 0)
 		var offset = 4
 		var steps: [DocStep] = []
 		for _ in 0..<count {
-			guard let length = readBigEndian(payload, offset) else { break }
+			guard offset + 4 <= payload.count else { break }
+			let length = ByteCodec.readUInt32(payload, at: offset)
 			offset += 4
 			let end = offset + Int(length)
 			guard end <= payload.count else { break }
@@ -714,22 +716,5 @@ public enum DocsSurface {
 		session.dirty = true
 		session.relayout()
 		return steps.count
-	}
-
-	/// `u32 BE` at `offset`.
-	private static func readBigEndian(_ bytes: [UInt8], _ offset: Int) -> UInt32? {
-		guard offset >= 0, offset + 4 <= bytes.count else { return nil }
-		return UInt32(bytes[offset]) << 24
-			| UInt32(bytes[offset + 1]) << 16
-			| UInt32(bytes[offset + 2]) << 8
-			| UInt32(bytes[offset + 3])
-	}
-
-	/// append a big-endian `u32`.
-	private static func appendBigEndian(_ value: UInt32, into out: inout [UInt8]) {
-		out.append(UInt8((value >> 24) & 0xff))
-		out.append(UInt8((value >> 16) & 0xff))
-		out.append(UInt8((value >> 8) & 0xff))
-		out.append(UInt8(value & 0xff))
 	}
 }

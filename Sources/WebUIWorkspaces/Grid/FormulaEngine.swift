@@ -1,3 +1,5 @@
+import WebUIWire
+
 // the lazy formula engine (d14).
 //
 // three pieces live here: the evaluator (a pure function from an ast and a
@@ -344,16 +346,14 @@ public enum FormulaEvaluator {
 		return exponent < 0 ? 1 / result : result
 	}
 
-	/// newton's method; the embedded stdlib has no `sqrt` for `Double`.
+	/// newton's method, through the wire leaf's one implementation; the
+	/// embedded stdlib has no `sqrt` for `Double`. the evaluator's domain rule
+	/// is unchanged: a non-positive argument is 0 (`SQRT(0)` is 0 and a
+	/// negative has no sheet value), so the wire function's `NaN` answer never
+	/// reaches a cell.
 	static func squareRoot(_ value: Double) -> Double {
 		guard value > 0 else { return 0 }
-		var guess = value >= 1 ? value / 2 : 1
-		for _ in 0..<40 {
-			let next = (guess + value / guess) / 2
-			if abs(next - guess) <= abs(next) * 1e-15 { return next }
-			guess = next
-		}
-		return guess
+		return WebUIMath.squareRoot(value)
 	}
 
 	/// excel's round-half-away-from-zero, to `digits` decimal places.

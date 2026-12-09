@@ -23,18 +23,12 @@ public enum CanvaPoseHash {
 			hash ^= UInt64(byte)
 			hash = hash &* 0x0000_0100_0000_01b3
 		}
-		return hex(hash)
+		return HexCodec.encode(hash)
 	}
 
 	/// the lowercase hex of one 64-bit value, 16 characters.
 	public static func hex(_ value: UInt64) -> String {
-		var out = ""
-		out.reserveCapacity(16)
-		for shift in stride(from: 60, through: 0, by: -4) {
-			let nibble = UInt8((value >> UInt64(shift)) & 0xf)
-			out.append(Character(UnicodeScalar(nibble < 10 ? 48 + nibble : 87 + nibble)))
-		}
-		return out
+		HexCodec.encode(value)
 	}
 
 	/// append one entry's bytes: id, pose fields, stamp — big-endian.
@@ -47,19 +41,16 @@ public enum CanvaPoseHash {
 		stamp: HLC,
 		into bytes: inout [UInt8]
 	) {
-		appendUInt32(shapeID, into: &bytes)
-		appendUInt32(x.bitPattern, into: &bytes)
-		appendUInt32(y.bitPattern, into: &bytes)
-		appendUInt32(rotation.bitPattern, into: &bytes)
-		appendUInt32(scale.bitPattern, into: &bytes)
+		ByteCodec.appendUInt32(shapeID, into: &bytes)
+		ByteCodec.appendUInt32(x.bitPattern, into: &bytes)
+		ByteCodec.appendUInt32(y.bitPattern, into: &bytes)
+		ByteCodec.appendUInt32(rotation.bitPattern, into: &bytes)
+		ByteCodec.appendUInt32(scale.bitPattern, into: &bytes)
 		stamp.encode(into: &bytes)
 	}
 
 	/// append one big-endian `UInt32`.
 	public static func appendUInt32(_ value: UInt32, into bytes: inout [UInt8]) {
-		bytes.append(UInt8((value >> 24) & 0xff))
-		bytes.append(UInt8((value >> 16) & 0xff))
-		bytes.append(UInt8((value >> 8) & 0xff))
-		bytes.append(UInt8(value & 0xff))
+		ByteCodec.appendUInt32(value, into: &bytes)
 	}
 }

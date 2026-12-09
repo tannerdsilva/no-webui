@@ -201,6 +201,206 @@ public struct ByteWriter: Sendable {
 	}
 }
 
+// MARK: - the in-place primitives
+
+/// the tree's shared big-endian primitives over a caller-owned `[UInt8]`.
+///
+/// ``ByteWriter`` grows its own array, ``IslandWriter`` writes through a
+/// pointer, and this enum is the third shape: append into an array the caller
+/// already owns, or read at an offset the caller has already bounds-checked.
+/// it is the one spelling the hand-rolled per-target helpers collapse onto.
+///
+/// the caller owns the bounds check. a read past the end traps exactly as
+/// `bytes[i]` does, which is why a site that answers `nil` for a short buffer
+/// keeps its guard and then calls in; the hot paths (a frame header, a presence
+/// payload, a pose record) have checked their length before the first read.
+///
+/// every entry point is `@inline(never)` on purpose. inlining these into a
+/// caller inlines `Array.append`'s unique-buffer check and growth path at every
+/// call site, which measured +6.7 kb on the canva island (five appends in
+/// `CanvaSyncRecord.encoded` alone) — the consolidation's whole point is one
+/// shared body, not one copy per field.
+public enum ByteCodec {
+
+	@inline(never)
+	public static func appendUInt16(_ value: UInt16, into bytes: inout [UInt8]) {
+		bytes.append(UInt8(truncatingIfNeeded: value >> 8))
+		bytes.append(UInt8(truncatingIfNeeded: value))
+	}
+
+	@inline(never)
+	public static func appendUInt32(_ value: UInt32, into bytes: inout [UInt8]) {
+		bytes.append(UInt8(truncatingIfNeeded: value >> 24))
+		bytes.append(UInt8(truncatingIfNeeded: value >> 16))
+		bytes.append(UInt8(truncatingIfNeeded: value >> 8))
+		bytes.append(UInt8(truncatingIfNeeded: value))
+	}
+
+	@inline(never)
+	public static func appendUInt64(_ value: UInt64, into bytes: inout [UInt8]) {
+		bytes.append(UInt8(truncatingIfNeeded: value >> 56))
+		bytes.append(UInt8(truncatingIfNeeded: value >> 48))
+		bytes.append(UInt8(truncatingIfNeeded: value >> 40))
+		bytes.append(UInt8(truncatingIfNeeded: value >> 32))
+		bytes.append(UInt8(truncatingIfNeeded: value >> 24))
+		bytes.append(UInt8(truncatingIfNeeded: value >> 16))
+		bytes.append(UInt8(truncatingIfNeeded: value >> 8))
+		bytes.append(UInt8(truncatingIfNeeded: value))
+	}
+
+	/// a 32-bit ieee-754 float, through its big-endian bit pattern.
+	@inline(never)
+	public static func appendFloat32(_ value: Float, into bytes: inout [UInt8]) {
+		appendUInt32(value.bitPattern, into: &bytes)
+	}
+
+	@inline(never)
+	public static func readUInt16(_ bytes: [UInt8], at offset: Int) -> UInt16 {
+		UInt16(bytes[offset]) << 8 | UInt16(bytes[offset + 1])
+	}
+
+	@inline(never)
+	public static func readUInt32(_ bytes: [UInt8], at offset: Int) -> UInt32 {
+		UInt32(bytes[offset]) << 24
+			| UInt32(bytes[offset + 1]) << 16
+			| UInt32(bytes[offset + 2]) << 8
+			| UInt32(bytes[offset + 3])
+	}
+
+	@inline(never)
+	public static func readUInt64(_ bytes: [UInt8], at offset: Int) -> UInt64 {
+		UInt64(bytes[offset]) << 56
+			| UInt64(bytes[offset + 1]) << 48
+			| UInt64(bytes[offset + 2]) << 40
+			| UInt64(bytes[offset + 3]) << 32
+			| UInt64(bytes[offset + 4]) << 24
+			| UInt64(bytes[offset + 5]) << 16
+			| UInt64(bytes[offset + 6]) << 8
+			| UInt64(bytes[offset + 7])
+	}
+
+	/// a 32-bit ieee-754 float, rebuilt from its big-endian bit pattern.
+	@inline(never)
+	public static func readFloat32(_ bytes: [UInt8], at offset: Int) -> Float {
+		Float(bitPattern: readUInt32(bytes, at: offset))
+	}
+}
+
+// MARK: - the capacity cursor
+
+/// a big- or little-endian sink over one pre-sized allocation.
+///
+/// ``ByteWriter`` grows as it writes; this cursor is handed its capacity up
+/// front and fills it, which is the shape a coalesced batch wants: one
+/// allocation, no growth step, and ``bytes`` hands back exactly the storage
+/// when the layout fills the capacity it was given (the exact-fit path adds no
+/// second allocation).
+///
+/// a write past capacity is dropped and ``count`` stands still — the cursor
+/// never traps and never grows. both hot-path callers size the capacity from
+/// the same layout they then write, so a drop is a layout bug rather than a
+/// truncation the wire can see; `count == capacity` is the assertion a test
+/// makes about a complete batch.
+public struct ByteCursor: Sendable {
+	private var storage: [UInt8]
+	/// the bytes written so far.
+	public private(set) var count: Int
+	/// the order every multi-byte scalar is written in.
+	public let order: ByteOrder
+
+	public init(capacity: Int, order: ByteOrder = .big) {
+		self.storage = [UInt8](repeating: 0, count: capacity > 0 ? capacity : 0)
+		self.count = 0
+		self.order = order
+	}
+
+	/// the storage the cursor was handed.
+	public var capacity: Int { storage.count }
+	/// the bytes still writable.
+	public var remaining: Int { storage.count - count }
+	/// whether every byte of the capacity has been written.
+	public var isFull: Bool { count == storage.count }
+
+	/// the bytes written so far.
+	///
+	/// an exact fit returns the storage array itself; a partial fill copies the
+	/// prefix. either way the result is the batch, never the unwritten tail.
+	public var bytes: [UInt8] {
+		count == storage.count ? storage : Array(storage[0..<count])
+	}
+
+	private mutating func put(_ value: UInt8) {
+		guard count < storage.count else { return }
+		storage[count] = value
+		count += 1
+	}
+
+	public mutating func writeUInt8(_ value: UInt8) {
+		put(value)
+	}
+
+	public mutating func writeUInt16(_ value: UInt16) {
+		switch order {
+		case .big:
+			put(UInt8(truncatingIfNeeded: value >> 8))
+			put(UInt8(truncatingIfNeeded: value))
+		case .little:
+			put(UInt8(truncatingIfNeeded: value))
+			put(UInt8(truncatingIfNeeded: value >> 8))
+		}
+	}
+
+	public mutating func writeUInt32(_ value: UInt32) {
+		switch order {
+		case .big:
+			put(UInt8(truncatingIfNeeded: value >> 24))
+			put(UInt8(truncatingIfNeeded: value >> 16))
+			put(UInt8(truncatingIfNeeded: value >> 8))
+			put(UInt8(truncatingIfNeeded: value))
+		case .little:
+			put(UInt8(truncatingIfNeeded: value))
+			put(UInt8(truncatingIfNeeded: value >> 8))
+			put(UInt8(truncatingIfNeeded: value >> 16))
+			put(UInt8(truncatingIfNeeded: value >> 24))
+		}
+	}
+
+	public mutating func writeUInt64(_ value: UInt64) {
+		switch order {
+		case .big:
+			put(UInt8(truncatingIfNeeded: value >> 56))
+			put(UInt8(truncatingIfNeeded: value >> 48))
+			put(UInt8(truncatingIfNeeded: value >> 40))
+			put(UInt8(truncatingIfNeeded: value >> 32))
+			put(UInt8(truncatingIfNeeded: value >> 24))
+			put(UInt8(truncatingIfNeeded: value >> 16))
+			put(UInt8(truncatingIfNeeded: value >> 8))
+			put(UInt8(truncatingIfNeeded: value))
+		case .little:
+			put(UInt8(truncatingIfNeeded: value))
+			put(UInt8(truncatingIfNeeded: value >> 8))
+			put(UInt8(truncatingIfNeeded: value >> 16))
+			put(UInt8(truncatingIfNeeded: value >> 24))
+			put(UInt8(truncatingIfNeeded: value >> 32))
+			put(UInt8(truncatingIfNeeded: value >> 40))
+			put(UInt8(truncatingIfNeeded: value >> 48))
+			put(UInt8(truncatingIfNeeded: value >> 56))
+		}
+	}
+
+	/// a 32-bit ieee-754 float, through its bit pattern.
+	public mutating func writeFloat32(_ value: Float) {
+		writeUInt32(value.bitPattern)
+	}
+
+	/// the bytes verbatim, with no length prefix.
+	public mutating func writeRawBytes(_ value: [UInt8]) {
+		for byte in value {
+			put(byte)
+		}
+	}
+}
+
 // MARK: - the reader
 
 /// a bounds-checked big- or little-endian cursor over a byte array.
@@ -389,6 +589,19 @@ public enum HexCodec {
 		return text
 	}
 
+	/// the lowercase hex of one 64-bit value, 16 characters.
+	///
+	/// the fixed-width encoding a digest is spelled with: high nibble first, so
+	/// two digests compare as strings in the same order they compare as values.
+	public static func encode(_ value: UInt64) -> String {
+		var text = ""
+		text.reserveCapacity(16)
+		for shift in stride(from: 60, through: 0, by: -4) {
+			text.unicodeScalars.append(Unicode.Scalar(digits[Int((value >> UInt64(shift)) & 0xf)]))
+		}
+		return text
+	}
+
 	/// the bytes `text` spells, or `nil` when it is not whole hex bytes.
 	public static func decode(_ text: String) -> [UInt8]? {
 		let scalars = Array(text.utf8)
@@ -406,7 +619,11 @@ public enum HexCodec {
 		return out
 	}
 
-	private static func nibble(_ ascii: UInt8) -> UInt8? {
+	/// one hex digit's value, either case, or `nil` for any other byte.
+	///
+	/// the shared nibble decoder behind ``decode(_:)`` and the percent-decoding
+	/// paths: a `%XX` escape and a hex string accept exactly the same digits.
+	public static func nibble(_ ascii: UInt8) -> UInt8? {
 		switch ascii {
 		case 48 ... 57: return ascii - 48            // 0-9
 		case 97 ... 102: return ascii - 87           // a-f

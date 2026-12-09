@@ -302,7 +302,10 @@ import WebUIWire
 		let html = CanvaWorkspace.region(CanvaWorkspace.seed("{\"count\":10000}"), width: nil).markup.html
 		#expect(html.contains("data-gfx-island=\"canva-workspace\""))
 		#expect(html.contains("data-canva-shapes=\"10000\""))
-		#expect(html.contains("data-gfx-actions=\"canva\""))
+		// `data-gfx-actions` was retired with the legacy gfx shim in n3c-fix:
+		// the island's actions carry `data-island-action` now, and the unified
+		// host channel is what the region declares.
+		#expect(html.contains("data-gfx-events=\"host\""))
 		#expect(html.contains("data-gfx-action=\"tool-pen\""))
 		#expect(html.contains("data-webui-gfx=\"canva\""))
 	}

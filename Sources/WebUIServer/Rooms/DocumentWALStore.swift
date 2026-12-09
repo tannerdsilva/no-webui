@@ -18,6 +18,7 @@
 import Foundation
 import Logging
 import ServiceLifecycle
+import WebUIWire
 
 /// the three failures a persistence conformer can report.
 public enum StorageError: Error, Sendable, Equatable {
@@ -199,7 +200,7 @@ public actor DiskWALStore: DocumentPersistence, Service {
 			var offset = 0
 			let bytes = [UInt8](data)
 			while offset + 4 <= bytes.count {
-				let length = Int(readUInt32(bytes, at: offset))
+				let length = Int(ByteCodec.readUInt32(bytes, at: offset))
 				guard offset + 4 + length <= bytes.count else { throw StorageError.ioFailed }
 				walOps.append(Array(bytes[(offset + 4)..<(offset + 4 + length)]))
 				offset += 4 + length
@@ -229,8 +230,10 @@ public actor DiskWALStore: DocumentPersistence, Service {
 		let walURL = directory.appendingPathComponent("wal.log")
 		do {
 			try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-			var data = Data()
-			appendUInt64(throughSeq, into: &data)
+			var header: [UInt8] = []
+			header.reserveCapacity(8)
+			ByteCodec.appendUInt64(throughSeq, into: &header)
+			var data = Data(header)
 			data.append(contentsOf: snapshot)
 			try data.write(to: snapshotURL, options: .atomic)
 			// truncate after the snapshot is in place; a crash before this
@@ -325,11 +328,19 @@ public actor DiskWALStore: DocumentPersistence, Service {
 		let directory = roomDirectory(roomID)
 		try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
 		let walURL = directory.appendingPathComponent("wal.log")
-		var data = Data()
+		// one pre-sized allocation for the whole coalesced batch: the layout is
+		// `u32 BE length | frame` per record, so the exact capacity is known
+		// before the first byte is written and the cursor never grows.
+		var capacity = 0
 		for frame in frames {
-			appendUInt32(UInt32(frame.count), into: &data)
-			data.append(contentsOf: frame)
+			capacity += 4 + frame.count
 		}
+		var cursor = ByteCursor(capacity: capacity)
+		for frame in frames {
+			cursor.writeUInt32(UInt32(frame.count))
+			cursor.writeRawBytes(frame)
+		}
+		let data = Data(cursor.bytes)
 		let handle: FileHandle
 		if FileManager.default.fileExists(atPath: walURL.path) {
 			handle = try FileHandle(forWritingTo: walURL)
@@ -344,26 +355,4 @@ public actor DiskWALStore: DocumentPersistence, Service {
 		try handle.synchronize()
 		try handle.close()
 	}
-}
-
-// MARK: - big-endian primitives
-
-private func appendUInt32(_ value: UInt32, into data: inout Data) {
-	data.append(UInt8((value >> 24) & 0xff))
-	data.append(UInt8((value >> 16) & 0xff))
-	data.append(UInt8((value >> 8) & 0xff))
-	data.append(UInt8(value & 0xff))
-}
-
-private func appendUInt64(_ value: UInt64, into data: inout Data) {
-	for shift in stride(from: 56, through: 0, by: -8) {
-		data.append(UInt8((value >> UInt64(shift)) & 0xff))
-	}
-}
-
-private func readUInt32(_ bytes: [UInt8], at offset: Int) -> UInt32 {
-	(UInt32(bytes[offset]) << 24)
-		| (UInt32(bytes[offset + 1]) << 16)
-		| (UInt32(bytes[offset + 2]) << 8)
-		| UInt32(bytes[offset + 3])
 }

@@ -248,12 +248,13 @@ public struct AffineTransform2D: Sendable, Hashable {
 
 	/// a counter-clockwise rotation by `radians` around the origin.
 	///
-	/// the cosine and sine come from the deterministic series below, not from
-	/// libm, so the same angle yields the same bits on the host and in an
-	/// embedded wasm island.
+	/// the cosine and sine come from ``WebUIMath``'s deterministic series, not
+	/// from libm, so the same angle yields the same bits on the host and in an
+	/// embedded wasm island. the series runs in double precision and the pair
+	/// is rounded once to `Float`, which is the transform's storage width.
 	public static func rotation(radians: Float) -> AffineTransform2D {
-		let cosine = geometryCos(radians)
-		let sine = geometrySin(radians)
+		let cosine = Float(WebUIMath.cosine(Double(radians)))
+		let sine = Float(WebUIMath.sine(Double(radians)))
 		return AffineTransform2D(a: cosine, b: sine, c: -sine, d: cosine, tx: 0, ty: 0)
 	}
 
@@ -310,45 +311,4 @@ public struct AffineTransform2D: Sendable, Hashable {
 		let y1 = max(max(p0.y, p1.y), max(p2.y, p3.y))
 		return RectF(x: x0, y: y0, width: x1 - x0, height: y1 - y0)
 	}
-}
-
-// MARK: - deterministic trigonometry
-//
-// `sin`/`cos` for a rotation. the embedded wasm stdlib carries no libm, so a
-// range reduction plus a Taylor series is the whole implementation — the same
-// shape `ChartMath` uses one target up. accuracy is ~1e-7 for float, below a
-// pixel at any zoom a camera allows, and the host test diffs it against libm.
-
-private let geometryTwoPi: Float = 2 * Float.pi
-
-private func geometrySinSeries(_ x: Float) -> Float {
-	var term = x
-	var sum = x
-	let squared = x * x
-	for n in 1...12 {
-		term *= -squared / Float((2 * n) * (2 * n + 1))
-		sum += term
-		if abs(term) < 1e-8 { break }
-	}
-	return sum
-}
-
-private func geometrySin(_ x: Float) -> Float {
-	guard x.isFinite else { return .nan }
-	var reduced = x.truncatingRemainder(dividingBy: geometryTwoPi)
-	if reduced > Float.pi {
-		reduced -= geometryTwoPi
-	} else if reduced < -Float.pi {
-		reduced += geometryTwoPi
-	}
-	let positive = reduced >= 0
-	let magnitude = positive ? reduced : -reduced
-	let series = magnitude <= Float.pi / 2
-		? geometrySinSeries(magnitude)
-		: geometrySinSeries(Float.pi - magnitude)
-	return positive ? series : -series
-}
-
-private func geometryCos(_ x: Float) -> Float {
-	geometrySin(x + Float.pi / 2)
 }

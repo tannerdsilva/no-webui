@@ -10,7 +10,7 @@
 # forced it. `Tests/WebUITests/FrozenSurfaceTests.swift` fails when this
 # file and a fresh extraction diverge, naming every added and removed symbol.
 #
-# re-measured 2026-12-08: 8036 symbols across 12 modules.
+# re-measured 2026-12-09: 8056 symbols across 12 modules.
 
 ## WebUIWire
 
@@ -354,6 +354,15 @@ Button.name
 Button.routing
 Button.type
 Button.viewNode
+ByteCodec
+ByteCodec.appendFloat32(_:into:)
+ByteCodec.appendUInt16(_:into:)
+ByteCodec.appendUInt32(_:into:)
+ByteCodec.appendUInt64(_:into:)
+ByteCodec.readFloat32(_:at:)
+ByteCodec.readUInt16(_:at:)
+ByteCodec.readUInt32(_:at:)
+ByteCodec.readUInt64(_:at:)
 ByteCodecError
 ByteCodecError.Reason
 ByteCodecError.Reason.invalidBool
@@ -364,6 +373,20 @@ ByteCodecError.Reason.truncated
 ByteCodecError.init(reason:offset:)
 ByteCodecError.offset
 ByteCodecError.reason
+ByteCursor
+ByteCursor.bytes
+ByteCursor.capacity
+ByteCursor.count
+ByteCursor.init(capacity:order:)
+ByteCursor.isFull
+ByteCursor.order
+ByteCursor.remaining
+ByteCursor.writeFloat32(_:)
+ByteCursor.writeRawBytes(_:)
+ByteCursor.writeUInt16(_:)
+ByteCursor.writeUInt32(_:)
+ByteCursor.writeUInt64(_:)
+ByteCursor.writeUInt8(_:)
 ByteOrder
 ByteOrder.big
 ByteOrder.little
@@ -1213,6 +1236,7 @@ HeadingLevel.init(rawValue:)
 HexCodec
 HexCodec.decode(_:)
 HexCodec.encode(_:)
+HexCodec.nibble(_:)
 HorizontalAlignment
 HorizontalAlignment.center
 HorizontalAlignment.cssValue
@@ -1461,6 +1485,8 @@ JSONError.invalidToken(_:)
 JSONError.nestingTooDeep
 JSONError.trailingCharacters
 JSONError.unexpectedEnd
+JSONString
+JSONString.quote(_:)
 JSONValue
 JSONValue.array(_:)
 JSONValue.bool(_:)
@@ -1640,6 +1666,14 @@ NumberClampAttribute.max
 NumberClampAttribute.min
 NumberClampAttribute.name
 NumberClampAttribute.value
+NumberFormat
+NumberFormat.decimalExponent(_:)
+NumberFormat.fixed(_:decimals:)
+NumberFormat.grouped(_:decimals:)
+NumberFormat.percent(_:decimals:)
+NumberFormat.pow10(_:)
+NumberFormat.rounded(_:decimals:)
+NumberFormat.scientific(_:decimals:)
 OrderedList
 OrderedList.class
 OrderedList.content
@@ -2508,6 +2542,15 @@ WebUILink.join(_:length:peer:)
 WebUILink.putBlob(request:id:idLength:_:length:)
 WebUILink.replayLog(request:)
 WebUILink.send(lane:kind:flags:_:length:)
+WebUIMath
+WebUIMath.arcTangent2(_:_:)
+WebUIMath.cosine(_:)
+WebUIMath.exponential(_:)
+WebUIMath.logarithm(_:)
+WebUIMath.power(_:_:)
+WebUIMath.sine(_:)
+WebUIMath.squareRoot(_:)
+WebUIMath.tangent(_:)
 WebUIWorker
 WebUIWorker.call(request:_:length:)
 WebUIWorker.cancel(request:)
@@ -5261,19 +5304,6 @@ Presence.init(rawValue:)
 Presence.live
 Presence.offline
 Presence.online
-SignatureAction
-SignatureAction.clear
-SignatureAction.family
-SignatureAction.init(parts:)
-SignatureAction.parts
-SignatureAction.undo
-SignatureAction.verb
-SignatureState
-SignatureState.active
-SignatureState.init(label:)
-SignatureState.label
-SignatureState.strokeCount
-SignatureState.strokes
 SizeBearing
 SizeBearing.controlSize
 SkeletonShape
@@ -6368,19 +6398,9 @@ WebUISidebarItem.id
 WebUISidebarItem.init(id:label:icon:badge:href:)
 WebUISidebarItem.label
 WebUISignature
-WebUISignature.Action
-WebUISignature.State
-WebUISignature.body(_:width:)
-WebUISignature.capabilities
-WebUISignature.handle(_:state:host:)
 WebUISignature.init(_:)
-WebUISignature.initialState(from:)
 WebUISignature.label
-WebUISignature.name
-WebUISignature.reduce(_:action:)
-WebUISignature.render(_:host:)
 WebUISignature.render(into:)
-WebUISignature.resizes
 WebUISkeleton
 WebUISkeleton.count
 WebUISkeleton.height

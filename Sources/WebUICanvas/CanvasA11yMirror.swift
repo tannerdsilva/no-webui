@@ -179,9 +179,9 @@ public struct CanvasA11yMirror: Sendable, Equatable {
 	private static func appendJSON(_ node: Node) -> String {
 		var fields: [String] = []
 		fields.append("\"role\":\"" + node.role.rawValue + "\"")
-		if let key = node.key { fields.append("\"key\":" + jsonString(key)) }
-		if let text = node.text { fields.append("\"text\":" + jsonString(text)) }
-		if let label = node.label { fields.append("\"label\":" + jsonString(label)) }
+		if let key = node.key { fields.append("\"key\":" + JSONString.quote(key)) }
+		if let text = node.text { fields.append("\"text\":" + JSONString.quote(text)) }
+		if let label = node.label { fields.append("\"label\":" + JSONString.quote(label)) }
 		if let level = node.level { fields.append("\"level\":" + String(level)) }
 		if let row = node.row { fields.append("\"row\":" + String(row)) }
 		if let rows = node.rowCount { fields.append("\"rowcount\":" + String(rows)) }
@@ -195,30 +195,6 @@ public struct CanvasA11yMirror: Sendable, Equatable {
 			fields.append("\"children\":[" + children.joined(separator: ",") + "]")
 		}
 		return "{" + fields.joined(separator: ",") + "}"
-	}
-
-	/// a json string literal. cell text is user data, so every control
-	/// character and quote is escaped.
-	private static func jsonString(_ string: String) -> String {
-		var result = "\""
-		for scalar in string.unicodeScalars {
-			switch scalar {
-			case "\\": result += "\\\\"
-			case "\"": result += "\\\""
-			case "\n": result += "\\n"
-			case "\r": result += "\\r"
-			case "\t": result += "\\t"
-			default:
-				if scalar.value < 0x20 {
-					let digits = String(scalar.value, radix: 16)
-					result += "\\u" + String(repeating: "0", count: 4 - digits.count) + digits
-				} else {
-					result.unicodeScalars.append(scalar)
-				}
-			}
-		}
-		result += "\""
-		return result
 	}
 
 	// MARK: - the flush

@@ -102,7 +102,7 @@ struct CanvaDocument: View {
 	/// the page body: the workspace island beside the signature panel.
 	func canvaBody() -> String {
 		let input = "{\"count\":10000,\"seed\":7}"
-		let args = "{\"input\":\(jsonString(input))}"
+		let args = "{\"input\":\(JSONString.quote(input))}"
 		let fallback = CanvaWorkspace.region(CanvaWorkspace.seed(input), width: nil).markup.html
 		var html = "<div class=\"canva-page\">"
 		html += "<div class=\"canva-page__bar\"><h1 class=\"canva-page__title\">CanvaLite · 10,000 shapes</h1>"
@@ -132,27 +132,6 @@ struct CanvaDocument: View {
 		html += "</div>"
 		return html
 	}
-}
-
-/// one json string literal, escaped.
-func jsonString(_ value: String) -> String {
-	var result = "\""
-	for scalar in value.unicodeScalars {
-		switch scalar {
-		case "\\": result += "\\\\"
-		case "\"": result += "\\\""
-		case "\n": result += "\\n"
-		case "\r": result += "\\r"
-		case "\t": result += "\\t"
-		default:
-			if scalar.value < 0x20 {
-				result += String(format: "\\u%04x", scalar.value)
-			} else {
-				result.unicodeScalars.append(scalar)
-			}
-		}
-	}
-	return result + "\""
 }
 
 // MARK: - CanvaProbe

@@ -69,17 +69,9 @@ public struct HLC: Sendable, Hashable, Comparable {
 
 	/// append the stamp's 16 wire bytes to `bytes`.
 	public func encode(into bytes: inout [UInt8]) {
-		for shift in stride(from: 56, through: 0, by: -8) {
-			bytes.append(UInt8((epochSeconds >> UInt64(shift)) & 0xff))
-		}
-		bytes.append(UInt8((counter >> 24) & 0xff))
-		bytes.append(UInt8((counter >> 16) & 0xff))
-		bytes.append(UInt8((counter >> 8) & 0xff))
-		bytes.append(UInt8(counter & 0xff))
-		bytes.append(UInt8((peerID >> 24) & 0xff))
-		bytes.append(UInt8((peerID >> 16) & 0xff))
-		bytes.append(UInt8((peerID >> 8) & 0xff))
-		bytes.append(UInt8(peerID & 0xff))
+		ByteCodec.appendUInt64(epochSeconds, into: &bytes)
+		ByteCodec.appendUInt32(counter, into: &bytes)
+		ByteCodec.appendUInt32(peerID, into: &bytes)
 	}
 
 	/// decode a stamp from the start of `bytes`, or `nil` when fewer than 16
@@ -92,19 +84,11 @@ public struct HLC: Sendable, Hashable, Comparable {
 	/// `offset + 16`.
 	public static func decode(_ bytes: [UInt8], at offset: Int) -> HLC? {
 		guard offset >= 0, bytes.count >= offset + HLC.byteCount else { return nil }
-		var epoch: UInt64 = 0
-		for index in offset..<(offset + 8) {
-			epoch = (epoch << 8) | UInt64(bytes[index])
-		}
-		let counter = (UInt32(bytes[offset + 8]) << 24)
-			| (UInt32(bytes[offset + 9]) << 16)
-			| (UInt32(bytes[offset + 10]) << 8)
-			| UInt32(bytes[offset + 11])
-		let peer = (UInt32(bytes[offset + 12]) << 24)
-			| (UInt32(bytes[offset + 13]) << 16)
-			| (UInt32(bytes[offset + 14]) << 8)
-			| UInt32(bytes[offset + 15])
-		return HLC(epochSeconds: epoch, counter: counter, peerID: peer)
+		return HLC(
+			epochSeconds: ByteCodec.readUInt64(bytes, at: offset),
+			counter: ByteCodec.readUInt32(bytes, at: offset + 8),
+			peerID: ByteCodec.readUInt32(bytes, at: offset + 12)
+		)
 	}
 
 	/// decode a stamp from a slice, or `nil` when it holds fewer than 16 bytes.

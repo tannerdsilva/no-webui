@@ -140,7 +140,7 @@ struct SheetsDocument: View {
 	/// the page body: the header and the sheet region.
 	func sheetsBody() -> String {
 		let input = "{\"rows\":1000000,\"columns\":100}"
-		let args = "{\"input\":\(jsonString(input))}"
+		let args = "{\"input\":\(JSONString.quote(input))}"
 		let fallback = SheetsLite.body(input, width: nil).markup.html
 		var html = "<div class=\"sheets-page\">"
 		html += "<div class=\"sheets-page__bar\"><h1 class=\"sheets-page__title\">SheetsLite · 1,000,000 × 100</h1>"

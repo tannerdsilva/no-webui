@@ -130,34 +130,9 @@ package func islandFrameArgsJSON(_ armoredFrame: String) -> String {
 }
 
 /// a foundation-free json string literal (WebUICore never imports
-/// Foundation): backslash and quote escaped, control characters as
-/// `\uXXXX` — the same hand-rolled encoder `RuntimeConfig` uses.
+/// Foundation): the shared ``JSONString`` encoder, which spells backslash,
+/// quote, the three named controls and every other control scalar as
+/// `\uXXXX` — the same bytes `RuntimeConfig` emits.
 private func islandJSONString(_ string: String) -> String {
-	var result = "\""
-	for scalar in string.unicodeScalars {
-		switch scalar {
-		case "\\": result += "\\\\"
-		case "\"": result += "\\\""
-		case "\n": result += "\\n"
-		case "\r": result += "\\r"
-		case "\t": result += "\\t"
-		case "\0": result += "\\u0000"
-		default:
-			if scalar.value < 0x20 {
-				result += "\\u" + islandHex4LowerCase(scalar.value)
-			} else {
-				result.unicodeScalars.append(scalar)
-			}
-		}
-	}
-	result += "\""
-	return result
-}
-
-/// 4 lowercase zero-padded hex digits of a unicode scalar value (the
-/// `\uXXXX` half of a foundation-free json escape).
-private func islandHex4LowerCase(_ value: UInt32) -> String {
-	let digits = Array("0123456789abcdef")
-	func d(_ shift: UInt32) -> Character { digits[Int((value >> shift) & 0xf)] }
-	return String([d(12), d(8), d(4), d(0)])
+	JSONString.quote(string)
 }

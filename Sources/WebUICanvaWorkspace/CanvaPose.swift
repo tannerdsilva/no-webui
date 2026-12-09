@@ -108,11 +108,11 @@ public struct CanvaSyncRecord: Sendable, Equatable {
 		out.reserveCapacity(Self.payloadByteCount)
 		out.append(op.kind.rawValue)
 		out.append(0)
-		canvaAppendUInt32(op.shapeID, into: &out)
-		canvaAppendUInt32(op.pose.x.bitPattern, into: &out)
-		canvaAppendUInt32(op.pose.y.bitPattern, into: &out)
-		canvaAppendUInt32(op.pose.rotation.bitPattern, into: &out)
-		canvaAppendUInt32(op.pose.scale.bitPattern, into: &out)
+		ByteCodec.appendUInt32(op.shapeID, into: &out)
+		ByteCodec.appendUInt32(op.pose.x.bitPattern, into: &out)
+		ByteCodec.appendUInt32(op.pose.y.bitPattern, into: &out)
+		ByteCodec.appendUInt32(op.pose.rotation.bitPattern, into: &out)
+		ByteCodec.appendUInt32(op.pose.scale.bitPattern, into: &out)
 		stamp.encode(into: &out)
 		return out
 	}
@@ -122,13 +122,12 @@ public struct CanvaSyncRecord: Sendable, Equatable {
 	public init?(payload: [UInt8]) {
 		guard payload.count == Self.payloadByteCount else { return nil }
 		guard let kind = CanvaSyncOp.Kind(rawValue: payload[0]) else { return nil }
-		guard let shapeID = canvaReadUInt32(payload, 2),
-			let x = canvaReadUInt32(payload, 6),
-			let y = canvaReadUInt32(payload, 10),
-			let rotation = canvaReadUInt32(payload, 14),
-			let scale = canvaReadUInt32(payload, 18),
-			let stamp = HLC.decode(Array(payload[22..<38]))
-		else { return nil }
+		let shapeID = ByteCodec.readUInt32(payload, at: 2)
+		let x = ByteCodec.readUInt32(payload, at: 6)
+		let y = ByteCodec.readUInt32(payload, at: 10)
+		let rotation = ByteCodec.readUInt32(payload, at: 14)
+		let scale = ByteCodec.readUInt32(payload, at: 18)
+		guard let stamp = HLC.decode(Array(payload[22..<38])) else { return nil }
 		self.op = CanvaSyncOp(
 			kind: kind,
 			shapeID: shapeID,
@@ -244,23 +243,4 @@ public struct CanvaPoseDocument: Sendable {
 		}
 		return nil
 	}
-}
-
-// MARK: - big-endian primitives
-
-/// append one big-endian `UInt32`.
-func canvaAppendUInt32(_ value: UInt32, into bytes: inout [UInt8]) {
-	bytes.append(UInt8((value >> 24) & 0xff))
-	bytes.append(UInt8((value >> 16) & 0xff))
-	bytes.append(UInt8((value >> 8) & 0xff))
-	bytes.append(UInt8(value & 0xff))
-}
-
-/// read one big-endian `UInt32`, or `nil` when the bytes are short.
-func canvaReadUInt32(_ bytes: [UInt8], _ offset: Int) -> UInt32? {
-	guard offset >= 0, offset + 4 <= bytes.count else { return nil }
-	return UInt32(bytes[offset]) << 24
-		| UInt32(bytes[offset + 1]) << 16
-		| UInt32(bytes[offset + 2]) << 8
-		| UInt32(bytes[offset + 3])
 }

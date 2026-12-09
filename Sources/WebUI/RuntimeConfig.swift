@@ -153,7 +153,7 @@ public struct RuntimeConfig: Sendable, Encodable {
 
 	public func encodedJSON() -> String {
 		var entries: [String] = []
-		if let v = wsUrl { entries.append("\"wsUrl\":\(jsonStringLiteral(v))") }
+		if let v = wsUrl { entries.append("\"wsUrl\":\(JSONString.quote(v))") }
 		if let v = wsReconnect { entries.append("\"wsReconnect\":\(v)") }
 		if let v = wsMaxReconnectDelayMs { entries.append("\"wsMaxReconnectDelay\":\(v)") }
 		if let v = wsPingIntervalMs { entries.append("\"wsPingInterval\":\(v)") }
@@ -162,13 +162,13 @@ public struct RuntimeConfig: Sendable, Encodable {
 		if let v = debounceInputMs { entries.append("\"debounceInputMs\":\(v)") }
 		if let v = debounceMaxWaitMs { entries.append("\"debounceMaxWaitMs\":\(v)") }
 		if let v = optimisticSettleMs { entries.append("\"optimisticSettleMs\":\(v)") }
-		if let v = logLevel { entries.append("\"logLevel\":\(jsonStringLiteral(v))") }
-		if let v = renderToken { entries.append("\"renderToken\":\(jsonStringLiteral(v))") }
+		if let v = logLevel { entries.append("\"logLevel\":\(JSONString.quote(v))") }
+		if let v = renderToken { entries.append("\"renderToken\":\(JSONString.quote(v))") }
 		if let v = capabilities {
-			let escaped = v.map(jsonStringLiteral).joined(separator: ",")
+			let escaped = v.map { JSONString.quote($0) }.joined(separator: ",")
 			entries.append("\"capabilities\":[\(escaped)]")
 		}
-		if let v = persistence { entries.append("\"persistence\":\(jsonStringLiteral(v))") }
+		if let v = persistence { entries.append("\"persistence\":\(JSONString.quote(v))") }
 		// after `persistence`, so a config that sets both keeps its byte order
 		// and a config that sets neither emits the same bytes it always did.
 		if let v = maxFrameBytes { entries.append("\"maxFrameBytes\":\(v)") }
@@ -177,7 +177,7 @@ public struct RuntimeConfig: Sendable, Encodable {
 		// the page bytes are a test surface.
 		if let v = islandURLs {
 			let pairs = v.sorted { $0.key < $1.key }.map { entry in
-				"\(jsonStringLiteral(entry.key)):\(jsonStringLiteral(entry.value))"
+				"\(JSONString.quote(entry.key)):\(JSONString.quote(entry.value))"
 			}
 			entries.append("\"islandURLs\":{\(pairs.joined(separator: ","))}")
 		}
@@ -185,7 +185,7 @@ public struct RuntimeConfig: Sendable, Encodable {
 		// that never sets them emits exactly the bytes it always did. the keymap
 		// keeps `primary` unresolved — the engine resolves it from the hint, so
 		// one page serves both accelerator conventions.
-		if let v = platform { entries.append("\"platform\":\(jsonStringLiteral(v))") }
+		if let v = platform { entries.append("\"platform\":\(JSONString.quote(v))") }
 		if let v = keymap { entries.append("\"keymap\":\(v.encodedJSON())") }
 		// the dev hud flag last, for the same reason: a page that never sets it
 		// emits exactly the bytes it always did, and a production page carries
@@ -193,39 +193,7 @@ public struct RuntimeConfig: Sendable, Encodable {
 		if let v = devHUD { entries.append("\"devHUD\":\(v)") }
 		// the build stamp last, for the same reason: a config that never sets it
 		// emits exactly the bytes it always did, and the meta is byte-identical.
-		if let v = buildStamp { entries.append("\"buildStamp\":\(jsonStringLiteral(v))") }
+		if let v = buildStamp { entries.append("\"buildStamp\":\(JSONString.quote(v))") }
 		return "{" + entries.joined(separator: ",") + "}"
-	}
-
-	private func jsonStringLiteral(_ string: String) -> String {
-		var result = "\""
-		for scalar in string.unicodeScalars {
-			switch scalar {
-			case "\\": result += "\\\\"
-			case "\"": result += "\\\""
-			case "\n": result += "\\n"
-			case "\r": result += "\\r"
-			case "\t": result += "\\t"
-			case "\0": result += "\\u0000"
-			default:
-				if scalar.value < 0x20 {
-					// Foundation-free stand-in for `String(format: "\\u%04x", …)`:
-					// backslash + 4 lowercase zero-padded hex digits.
-					result += "\\u" + Self.hex4LowerCase(scalar.value)
-				} else {
-					result.unicodeScalars.append(scalar)
-				}
-			}
-		}
-		result += "\""
-		return result
-	}
-
-	/// 4 lowercase zero-padded hex digits of a unicode scalar value
-	/// (the `%04x` half of the replaced `String(format:)` call).
-	private static func hex4LowerCase(_ value: UInt32) -> String {
-		let digits = Array("0123456789abcdef")
-		func d(_ shift: UInt32) -> Character { digits[Int((value >> shift) & 0xf)] }
-		return String([d(12), d(8), d(4), d(0)])
 	}
 }

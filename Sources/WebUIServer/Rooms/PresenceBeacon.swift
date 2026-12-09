@@ -115,20 +115,33 @@ public actor PresenceBeacon: Service {
 
 			let dirty = room.filter { $0.value.dirty }
 			if !dirty.isEmpty {
-				var payload: [UInt8] = []
+				// one pre-sized allocation for the coalesced payload. the
+				// layout is `u32 peer | f32 x | f32 y | u32 count | u32 id… |
+				// u32 stamp` per dirty peer, all big-endian.
+				var capacity = 0
+				for slot in dirty.values {
+					capacity += 20 + 4 * slot.selection.count
+				}
+				var payload = ByteCursor(capacity: capacity)
 				for peerID in dirty.keys.sorted() {
 					guard let slot = dirty[peerID] else { continue }
-					Self.appendUInt32(peerID, into: &payload)
-					Self.appendFloat(slot.x, into: &payload)
-					Self.appendFloat(slot.y, into: &payload)
-					Self.appendUInt32(UInt32(slot.selection.count), into: &payload)
+					payload.writeUInt32(peerID)
+					// the peer reads these with `DataView.getFloat32(offset,
+					// false)` — littleEndian = false, i.e. big-endian — and
+					// `RoomHub.readFloat` decodes the same order. the bits go
+					// out unswapped: `bitPattern.bigEndian` here would swap
+					// them a second time and put presence on the wire
+					// little-endian, which is the bug this line pins.
+					payload.writeFloat32(slot.x)
+					payload.writeFloat32(slot.y)
+					payload.writeUInt32(UInt32(slot.selection.count))
 					for id in slot.selection {
-						Self.appendUInt32(id, into: &payload)
+						payload.writeUInt32(id)
 					}
-					Self.appendUInt32(slot.stamp, into: &payload)
+					payload.writeUInt32(slot.stamp)
 				}
 				let header = WSBinaryHeader(lane: .ephemeralPresence, msgKind: 1, seq: publishedFrames)
-				let frame = WSBinaryFrame(header: header, payload: payload).encoded
+				let frame = WSBinaryFrame(header: header, payload: payload.bytes).encoded
 				await backplane.publish(roomID: roomID, frame: frame)
 				publishedFrames &+= 1
 				for peerID in dirty.keys {
@@ -174,18 +187,5 @@ public actor PresenceBeacon: Service {
 			}
 			await broadcastTick()
 		}
-	}
-
-	// MARK: big-endian payload primitives
-
-	private static func appendUInt32(_ value: UInt32, into bytes: inout [UInt8]) {
-		bytes.append(UInt8((value >> 24) & 0xff))
-		bytes.append(UInt8((value >> 16) & 0xff))
-		bytes.append(UInt8((value >> 8) & 0xff))
-		bytes.append(UInt8(value & 0xff))
-	}
-
-	private static func appendFloat(_ value: Float, into bytes: inout [UInt8]) {
-		appendUInt32(value.bitPattern.bigEndian, into: &bytes)
 	}
 }

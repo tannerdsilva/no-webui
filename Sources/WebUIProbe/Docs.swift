@@ -65,7 +65,7 @@ struct DocsDocument: View {
 	/// the page body: the header, the island region and its fallback.
 	func body() -> String {
 		let input = "{\"title\":\"DocsLite\",\"room\":\"docs\",\"peer\":\(peer)}"
-		let args = "{\"input\":\(jsonString(input))}"
+		let args = "{\"input\":\(JSONString.quote(input))}"
 		let fallback = DocsLite.body(input).markup.html
 		var html = "<div class=\"docs-page\">"
 		html += "<div class=\"docs-page__bar\"><h1 class=\"docs-page__title\">DocsLite · phase 5</h1>"

@@ -6,6 +6,7 @@ import NIOPosix
 import NIOWebSocket
 import Synchronization
 import WebUI
+import WebUIWire
 import WebUIDesignSystem
 
 // MARK: - cached assets
@@ -3308,7 +3309,7 @@ func percentDecode(_ text: Substring) -> String {
 			bytes.append(0x20)
 			i += 1
 		} else if byte == 0x25, i + 2 < input.count,         // '%XX'
-			let hi = hexValue(input[i + 1]), let lo = hexValue(input[i + 2]) {
+			let hi = HexCodec.nibble(input[i + 1]), let lo = HexCodec.nibble(input[i + 2]) {
 			bytes.append(hi << 4 | lo)
 			i += 3
 		} else {
@@ -3317,15 +3318,6 @@ func percentDecode(_ text: Substring) -> String {
 		}
 	}
 	return String(decoding: bytes, as: UTF8.self)
-}
-
-private func hexValue(_ byte: UInt8) -> UInt8? {
-	switch byte {
-	case 0x30...0x39: return byte - 0x30                 // 0-9
-	case 0x41...0x46: return byte - 0x41 + 10            // A-F
-	case 0x61...0x66: return byte - 0x61 + 10            // a-f
-	default: return nil
-	}
 }
 
 // MARK: - pipeline helpers

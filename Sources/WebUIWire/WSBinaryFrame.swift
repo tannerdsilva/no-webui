@@ -113,8 +113,8 @@ public struct WSBinaryHeader: Sendable, Equatable, Hashable {
 		bytes.append(lane)
 		bytes.append(msgKind)
 		bytes.append(flags)
-		appendUInt32(roomID, into: &bytes)
-		appendUInt64(seq, into: &bytes)
+		ByteCodec.appendUInt32(roomID, into: &bytes)
+		ByteCodec.appendUInt64(seq, into: &bytes)
 	}
 
 	/// decode a header from the start of `bytes`, or `nil` when fewer than 16
@@ -132,8 +132,8 @@ public struct WSBinaryHeader: Sendable, Equatable, Hashable {
 			lane: bytes[offset + 1],
 			msgKind: bytes[offset + 2],
 			flags: bytes[offset + 3],
-			roomID: readUInt32(bytes, at: offset + 4),
-			seq: readUInt64(bytes, at: offset + 8)
+			roomID: ByteCodec.readUInt32(bytes, at: offset + 4),
+			seq: ByteCodec.readUInt64(bytes, at: offset + 8)
 		)
 	}
 
@@ -191,7 +191,7 @@ public struct WSBinaryFrame: Sendable, Equatable, Hashable {
 	/// bytes.
 	public var presencePeerID: UInt32? {
 		guard header.laneKind == .ephemeralPresence, payload.count >= 4 else { return nil }
-		return readUInt32(payload, at: 0)
+		return ByteCodec.readUInt32(payload, at: 0)
 	}
 
 	/// build a presence frame: the peer id is the payload's first four bytes,
@@ -206,49 +206,11 @@ public struct WSBinaryFrame: Sendable, Equatable, Hashable {
 	) -> WSBinaryFrame {
 		var payload: [UInt8] = []
 		payload.reserveCapacity(4 + body.count)
-		appendUInt32(peerID, into: &payload)
+		ByteCodec.appendUInt32(peerID, into: &payload)
 		payload.append(contentsOf: body)
 		return WSBinaryFrame(
 			header: WSBinaryHeader(lane: .ephemeralPresence, msgKind: msgKind, flags: flags, roomID: roomID, seq: seq),
 			payload: payload
 		)
 	}
-}
-
-// MARK: - big-endian primitives
-//
-// hand-written rather than `withUnsafeBytes(of:)` / `UInt32(bigEndian:)`: the
-// bytes are the contract, and an explicit shift is the only spelling that
-// cannot pick up a host-endianness assumption on the way to wasm32.
-
-@inline(__always)
-private func appendUInt32(_ value: UInt32, into bytes: inout [UInt8]) {
-	bytes.append(UInt8((value >> 24) & 0xff))
-	bytes.append(UInt8((value >> 16) & 0xff))
-	bytes.append(UInt8((value >> 8) & 0xff))
-	bytes.append(UInt8(value & 0xff))
-}
-
-@inline(__always)
-private func appendUInt64(_ value: UInt64, into bytes: inout [UInt8]) {
-	for shift in stride(from: 56, through: 0, by: -8) {
-		bytes.append(UInt8((value >> UInt64(shift)) & 0xff))
-	}
-}
-
-@inline(__always)
-private func readUInt32(_ bytes: [UInt8], at offset: Int) -> UInt32 {
-	(UInt32(bytes[offset]) << 24)
-		| (UInt32(bytes[offset + 1]) << 16)
-		| (UInt32(bytes[offset + 2]) << 8)
-		| UInt32(bytes[offset + 3])
-}
-
-@inline(__always)
-private func readUInt64(_ bytes: [UInt8], at offset: Int) -> UInt64 {
-	var value: UInt64 = 0
-	for index in offset..<(offset + 8) {
-		value = (value << 8) | UInt64(bytes[index])
-	}
-	return value
 }
