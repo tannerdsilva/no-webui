@@ -472,17 +472,17 @@ public struct WebUIBadge: View {
         self.dot = dot
     }
 
-    public func render(into buffer: inout HTMLBuffer) {
+    public var body: some View {
         var classes = "badge \(Self.classFor(tone)) \(Self.classFor(size))"
         if dot { classes += " badge--dot" }
 
-        Element(.span, [.class(ClassName(classes))]) {
+        return Element(.span, [.class(ClassName(classes))]) {
             if dot {
                 Element(.span, [.class("badge__dot")]) { EmptyView() }
                 Text(" ")
             }
             Text(text)
-        }.render(into: &buffer)
+        }
     }
 }
 
