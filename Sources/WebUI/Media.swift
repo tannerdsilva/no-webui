@@ -51,7 +51,7 @@ extension Set where Element == IframeSandbox {
 /// least preferred. the `src` runs `sanitizeURL` exactly as `Image` and
 /// `Link` do — a `javascript:`/`data:` source is dropped from the document
 /// entirely, never emitted.
-public struct Source: View {
+public struct Source: ArenaBackedView {
 	public let src: String
 	public let type: String
 	public let media: String?
@@ -62,11 +62,13 @@ public struct Source: View {
 		self.media = media
 	}
 
-	public func render(into buffer: inout HTMLBuffer) {
-		guard let safeSrc = sanitizeURL(src) else { return }
-		var attributes = " src=\"\(htmlEscape(safeSrc))\" type=\"\(htmlEscape(type))\""
-		if let media { attributes += " media=\"\(htmlEscape(media))\"" }
-		buffer.voidElement("source", attributes)
+	/// the void `<source>` element: `src`, then `type`, then an allowed `media` —
+	/// the attribute order the hand-built text emitted.
+	public var viewNode: ViewNode {
+		guard let safeSrc = sanitizeURL(src) else { return .empty }
+		var bag: [ElementAttribute] = [.src(safeSrc), .type(type)]
+		if let media { bag.append(.custom(name: "media", value: media)) }
+		return VoidElement(.source, bag).viewNode
 	}
 }
 
@@ -76,7 +78,7 @@ public struct Source: View {
 /// `captions`, and the primitive enforces the pair by making it a plain
 /// parameter rather than an optional. the `src` runs `sanitizeURL`; a hostile
 /// one drops the track.
-public struct Track: View {
+public struct Track: ArenaBackedView {
 	public let src: String
 	public let kind: TrackKind
 	public let srclang: String
@@ -91,11 +93,20 @@ public struct Track: View {
 		self.default = `default`
 	}
 
-	public func render(into buffer: inout HTMLBuffer) {
-		guard let safeSrc = sanitizeURL(src) else { return }
-		var attributes = " src=\"\(htmlEscape(safeSrc))\" kind=\"\(kind.rawValue)\" srclang=\"\(htmlEscape(srclang))\" label=\"\(htmlEscape(label))\""
-		if `default` { attributes += " default" }
-		buffer.voidElement("track", attributes)
+	/// the void `<track>` element: `src`, `kind`, `srclang`, `label`, then the
+	/// bare `default` flag — the hand-built order, through the typed vocabulary.
+	public var viewNode: ViewNode {
+		guard let safeSrc = sanitizeURL(src) else { return .empty }
+		var bag: [ElementAttribute] = [
+			.src(safeSrc),
+			.custom(name: "kind", value: kind.rawValue),
+			.custom(name: "srclang", value: srclang),
+			.custom(name: "label", value: label),
+		]
+		// a presence-only attribute with no vocabulary case of its own: the
+		// empty value is the bare form, so the flag keeps its ` default` bytes.
+		if `default` { bag.append(.behavior(name: "default", value: "")) }
+		return VoidElement(.track, bag).viewNode
 	}
 }
 
@@ -259,17 +270,27 @@ public struct Iframe: View {
 		self.loading = loading
 	}
 
+	/// the `<iframe>` start tag: `src`, `title`, the always-present `sandbox`, an
+	/// `allow` when the set is not empty, then `loading`.
+	///
+	/// the bag is the typed vocabulary; the render stays primitive because
+	/// `iframe` is not in the arena's element vocabulary at all (`Tag` excludes
+	/// the scripting/embedding tags) and the pinned bytes are a start tag with no
+	/// closing tag. `sandbox` is spelled even when empty — `sandbox=""` is the
+	/// strictest permission set, and an absent attribute is the opposite
+	/// statement — so the bag carries a quoted empty value rather than skipping.
 	public func render(into buffer: inout HTMLBuffer) {
 		guard let safeSrc = sanitizeURL(src) else { return }
-		var attributes = " src=\"\(htmlEscape(safeSrc))\" title=\"\(htmlEscape(title))\""
-		let tokens = sandbox.map(\.rawValue).sorted()
-		attributes += " sandbox=\"\(htmlEscape(tokens.joined(separator: " ")))\""
+		var bag: [ElementAttribute] = [
+			.src(safeSrc),
+			.title(title),
+			.custom(name: "sandbox", value: sandbox.map(\.rawValue).sorted().joined(separator: " ")),
+		]
 		if !allow.isEmpty {
-			let policies = allow.sorted().joined(separator: "; ")
-			attributes += " allow=\"\(htmlEscape(policies))\""
+			bag.append(.custom(name: "allow", value: allow.sorted().joined(separator: "; ")))
 		}
-		attributes += " loading=\"\(loading.rawValue)\""
-		buffer.voidElement("iframe", attributes)
+		bag.append(.loading(loading.rawValue))
+		buffer.voidElement("iframe", bag.flatMap { $0.parsed() }.map(serializeAttr).joined())
 	}
 }
 
@@ -288,7 +309,19 @@ public struct Canvas: View {
 		self.height = height
 	}
 
+	/// the `<canvas>` start tag: `id`, `width`, `height`, through the typed bag.
+	///
+	/// the render stays primitive for one measured reason: `canvas` is a content
+	/// element in the arena's vocabulary, so an arena node always closes it
+	/// (`<canvas …></canvas>`), and the pinned bytes of this primitive are the
+	/// start tag alone. everything else — the attribute names, the escaping — is
+	/// the shared vocabulary, not a hand-built string.
 	public func render(into buffer: inout HTMLBuffer) {
-		buffer.voidElement("canvas", " id=\"\(htmlEscape(id))\" width=\"\(width)\" height=\"\(height)\"")
+		let bag: [ElementAttribute] = [
+			.id(id),
+			.custom(name: "width", value: String(width)),
+			.custom(name: "height", value: String(height)),
+		]
+		buffer.voidElement("canvas", bag.flatMap { $0.parsed() }.map(serializeAttr).joined())
 	}
 }

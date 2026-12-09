@@ -29,7 +29,7 @@ public struct TextField: ArenaBackedView {
 
 	public var viewNode: ViewNode {
 		Input(placeholder: prompt, value: text.wrappedValue)
-			.addClass(ClassName("input"))
+			.class("input")
 			.onInput { next in
 				text.wrappedValue = next
 			}
@@ -50,7 +50,7 @@ public struct SecureField: ArenaBackedView {
 
 	public var viewNode: ViewNode {
 		Input(placeholder: prompt, type: .password, value: text.wrappedValue)
-			.addClass(ClassName("input"))
+			.class("input")
 			.onInput { next in
 				text.wrappedValue = next
 			}
@@ -80,7 +80,7 @@ public struct Toggle: ArenaBackedView {
 		// hidden beside it, and `:checked ~ .checkbox__box` is what paints it,
 		// so the box must follow the input in document order.
 		let box = Input(type: .checkbox, checked: isOn.wrappedValue)
-			.addClass(ClassName("checkbox__input"))
+			.class("checkbox__input")
 			.onChange { next in
 				isOn.wrappedValue = (next == "true" || next == "on" || next == "1")
 			}
@@ -114,20 +114,33 @@ public struct PickerOption: ArenaBackedView {
 }
 
 /// a `<select>` over the ``PickerOption``s its block names, with the option
-/// matching `selection` rendered `selected`.
+/// whose raw value matches `selection` rendered `selected`.
 ///
 /// the block's product is data, not markup: `PickerOption` carries its pair to
 /// this type through the arena's payload nodes, so the option elements are
 /// built here — with `value`, and with `selected` on the one the binding
 /// currently holds — instead of being assembled by hand at the call site.
-public struct Picker: ArenaBackedView {
+///
+/// `Selection` is the typed selection swiftui spells: an enum whose raw values
+/// are the option values. the option's `value` is compared against
+/// `selection.wrappedValue.rawValue`, and the change event is parsed back
+/// through `Selection(rawValue:)` — a value the type does not decode (a
+/// hand-written raw string in the options list) leaves the selection unchanged
+/// instead of trapping, because the browser can post anything.
+///
+/// a caller holding a `Binding<String>` keeps the string door:
+/// ``init(_:selection:content:)`` in `Selection == StringSelection` projects the
+/// string onto ``StringSelection`` — `String` is not `RawRepresentable`, so the
+/// generic parameter cannot be `String` itself.
+public struct Picker<Selection: RawRepresentable & Hashable & Sendable>: ArenaBackedView
+where Selection.RawValue == String {
 	public let title: String
-	public let selection: Binding<String>
+	public let selection: Binding<Selection>
 	public let content: ViewNode
 
 	public init(
 		_ title: String,
-		selection: Binding<String>,
+		selection: Binding<Selection>,
 		@ViewBuilder content: () -> ViewNode
 	) {
 		self.title = title
@@ -141,9 +154,12 @@ public struct Picker: ArenaBackedView {
 		}
 		let select = Select(
 			options: options,
-			selected: selection.wrappedValue,
+			selected: selection.wrappedValue.rawValue,
 			class: ClassName("select"),
-			onChange: { next in selection.wrappedValue = next }
+			onChange: { next in
+				guard let parsed = Selection(rawValue: next) else { return }
+				selection.wrappedValue = parsed
+			}
 		)
 		return Element(.label, [.class(ClassName("field"))]) {
 			Group {
@@ -151,6 +167,44 @@ public struct Picker: ArenaBackedView {
 				select
 			}
 		}.viewNode
+	}
+}
+
+/// the selection a `Binding<String>` picker projects onto.
+///
+/// `String` is not `RawRepresentable`, so a picker over raw strings cannot be
+/// `Picker<String>`; this one-case type is the projection the string
+/// initializer builds, and `rawValue` is the string itself.
+public struct StringSelection: RawRepresentable, Hashable, Sendable {
+	public var rawValue: String
+
+	public init(rawValue: String) {
+		self.rawValue = rawValue
+	}
+
+	/// the non-failable spelling the projection uses — every string is a
+	/// selection, so there is no `nil` to carry.
+	public init(_ rawValue: String) {
+		self.rawValue = rawValue
+	}
+}
+
+extension Picker where Selection == StringSelection {
+	/// the pre-generic door: a `Binding<String>` selection, unchanged for every
+	/// caller written before the picker took a typed selection.
+	public init(
+		_ title: String,
+		selection: Binding<String>,
+		@ViewBuilder content: () -> ViewNode
+	) {
+		self.init(
+			title,
+			selection: Binding(
+				get: { StringSelection(selection.wrappedValue) },
+				set: { selection.wrappedValue = $0.rawValue }
+			),
+			content: content
+		)
 	}
 }
 

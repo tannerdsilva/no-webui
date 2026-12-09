@@ -41,6 +41,14 @@ public struct ErrorBoundary: View {
 		self.fallback = fallback()
 	}
 
+	/// render the wrapper element and the content inside it.
+	///
+	/// a primitive and not an `ArenaBackedView`: the ids this boundary answers
+	/// are recorded when the content's controls WIRE — which happens while the
+	/// arena walks, not while the node is built — so the walk itself has to run
+	/// inside the boundary's scoped context. a `viewNode` getter returns before
+	/// the walk, so building one could only record the ids of a render that had
+	/// not happened yet.
 	public func render(into buffer: inout HTMLBuffer) {
 		guard var context = RenderContext.current else {
 			BoundaryLog.log.warning("ErrorBoundary used without RenderContext. Wrap your render call in RenderContext.$current.withValue(...). The fallback will not fire.")
@@ -55,9 +63,10 @@ public struct ErrorBoundary: View {
 		var scoped = context
 		scoped.boundary = record
 		RenderContext.$current.withValue(scoped) {
-			buffer.append("<div id=\"\(htmlEscape(elementID))\">")
-			content.render(into: &buffer)
-			buffer.append("</div>")
+			// the wrapper a failure replaces, as one arena element: the id is the
+			// only attribute, and the content's own bytes render inside it — the
+			// same two-tag pair the hand-written string wrote.
+			Element(.div, [.id(elementID)]) { content }.render(into: &buffer)
 		}
 		// the fallback renders outside the boundary scope, so ids its own
 		// controls mint are not recorded against this boundary.

@@ -319,8 +319,8 @@ extension WebUITestRoot {
 		func cornerRadiusUsesTheSheet() {
 			#expect(Div { Text("x") }.cornerRadius(.card).markup.html == #"<div style="border-radius: var(--radius-card);">x</div>"#)
 			#expect(Div { Text("x") }.cornerRadius(.full).markup.html == #"<div style="border-radius: var(--radius-full);">x</div>"#)
-			// the string door is still the string door.
-			#expect(Div { Text("x") }.cornerRadius("2px").markup.html == #"<div style="border-radius: 2px;">x</div>"#)
+			// the string door is still the string door — exercised with the other
+			// deprecated doors in `deprecatedModifiersStillRender`.
 		}
 
 		@Test("overlay wraps its content in a positioned host and places the layer")
@@ -561,6 +561,441 @@ extension WebUITestRoot {
 			#expect(pick.contains("segmented"), "got: \(pick)")
 			let ring = Div {}.progressViewStyle(.circular).markup.html
 			#expect(ring.contains("ring"), "got: \(ring)")
+		}
+
+		// MARK: - F2: effects, geometry & type control
+
+		@Test("tint declares the accent colour a control inherits")
+		func tintMarkup() {
+			#expect(
+				Div { Text("x") }.tint(.primary).markup.html
+					== #"<div style="accent-color: var(--color-primary-500);">x</div>"#
+			)
+		}
+
+		@Test("clipShape names the css clip-path its case means")
+		func clipShapeMarkup() {
+			#expect(
+				Div { Text("x") }.clipShape(.circle).markup.html
+					== #"<div style="clip-path: circle(50%);">x</div>"#
+			)
+			#expect(
+				Div { Text("x") }.clipShape(.roundedRect(.card)).markup.html
+					== #"<div style="clip-path: inset(0 round var(--radius-card));">x</div>"#
+			)
+			#expect(ClipShape.capsule.clipPath == "inset(0 round var(--radius-full))")
+			#expect(ClipShape.ellipse.clipPath == "ellipse(50% 50%)")
+		}
+
+		@Test("shadow emits x, y, blur and a token colour")
+		func shadowMarkup() {
+			#expect(
+				Div { Text("x") }.shadow().markup.html
+					== #"<div style="box-shadow: 0px 0px 4px var(--color-border-strong);">x</div>"#
+			)
+			#expect(
+				Div { Text("x") }.shadow(color: .text, radius: 8, x: 0, y: 2).markup.html
+					== #"<div style="box-shadow: 0px 2px 8px var(--color-text);">x</div>"#
+			)
+		}
+
+		@Test("blur is one filter declaration")
+		func blurMarkup() {
+			#expect(Div { Text("x") }.blur(radius: 4).markup.html == #"<div style="filter: blur(4px);">x</div>"#)
+		}
+
+		@Test("border takes a colour token and the sheet's own width steps")
+		func borderMarkup() {
+			#expect(
+				Div { Text("x") }.border(.border).markup.html
+					== #"<div style="border: var(--border-width) solid var(--color-border);">x</div>"#
+			)
+			#expect(
+				Div { Text("x") }.border(.danger, width: 2).markup.html
+					== #"<div style="border: var(--border-width-2) solid var(--color-danger);">x</div>"#
+			)
+		}
+
+		@Test("lineLimit declares the clamp box, and nil declares nothing")
+		func lineLimitMarkup() {
+			#expect(
+				Div { Text("x") }.lineLimit(2).markup.html
+					== #"<div style="display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;">x</div>"#
+			)
+			#expect(Div { Text("x") }.lineLimit(nil).markup.html == "<div>x</div>")
+		}
+
+		@Test("multilineTextAlignment is the text-align declaration")
+		func multilineAlignmentMarkup() {
+			#expect(
+				Div { Text("x") }.multilineTextAlignment(.center).markup.html
+					== #"<div style="text-align: center;">x</div>"#
+			)
+			#expect(
+				Div { Text("x") }.multilineTextAlignment(.justify).markup.html
+					== Div { Text("x") }.textAlign(.justify).markup.html
+			)
+		}
+
+		@Test("textSelection declares user-select both ways")
+		func textSelectionMarkup() {
+			#expect(Div { Text("x") }.textSelection().markup.html == #"<div style="user-select: text;">x</div>"#)
+			#expect(Div { Text("x") }.textSelection(false).markup.html == #"<div style="user-select: none;">x</div>"#)
+		}
+
+		@Test("fixedSize sizes to content on the axes it names")
+		func fixedSizeMarkup() {
+			#expect(
+				Div { Text("x") }.fixedSize(horizontal: true).markup.html
+					== #"<div style="width: max-content; flex-shrink: 0;">x</div>"#
+			)
+			#expect(
+				Div { Text("x") }.fixedSize(horizontal: true, vertical: true).markup.html
+					== #"<div style="width: max-content; height: max-content; flex-shrink: 0;">x</div>"#
+			)
+			#expect(Div { Text("x") }.fixedSize().markup.html == "<div>x</div>", "no axis is no declaration")
+		}
+
+		@Test("offset, scaleEffect and rotationEffect are the independent transform properties")
+		func transformMarkup() {
+			#expect(Div { Text("x") }.offset(x: 4, y: -2).markup.html == #"<div style="translate: 4px -2px;">x</div>"#)
+			#expect(Div { Text("x") }.scaleEffect(1.5).markup.html == #"<div style="scale: 1.5;">x</div>"#)
+			#expect(Div { Text("x") }.rotationEffect(-15).markup.html == #"<div style="rotate: -15deg;">x</div>"#)
+			// the three compose: three declarations on one element, no shorthand.
+			let composed = Div { Text("x") }.offset(x: 1, y: 1).scaleEffect(2).rotationEffect(45).markup.html
+			#expect(composed.contains("translate: 1px 1px;"), "got: \(composed)")
+			#expect(composed.contains("scale: 2;"), "got: \(composed)")
+			#expect(composed.contains("rotate: 45deg;"), "got: \(composed)")
+			#expect(!composed.contains("transform:"), "got: \(composed)")
+		}
+
+		@Test("zIndex is the stack order inside the parent")
+		func zIndexMarkup() {
+			#expect(Div { Text("x") }.zIndex(3).markup.html == #"<div style="z-index: 3;">x</div>"#)
+		}
+
+		@Test("accessibilityLabel names the view and accessibilityHidden hides the subtree")
+		func accessibilityMarkup() {
+			#expect(Div { Text("×") }.accessibilityLabel("Close").markup.html == #"<div aria-label="Close">×</div>"#)
+			#expect(Div { Text("x") }.accessibilityHidden().markup.html == #"<div aria-hidden="true">x</div>"#)
+			#expect(
+				Div { Text("x") }.accessibilityHidden(false).markup.html == "<div>x</div>",
+				"false ships no attribute: absence is 'not hidden'"
+			)
+		}
+
+		// MARK: - F2: the presentation modifiers
+
+		@Test("sheet renders its panel only while the binding is true")
+		func sheetMarkup() {
+			let closed = Box(false)
+			#expect(Div { Text("x") }.sheet(isPresented: closed.binding) { Text("panel") }.markup.html == "<div>x</div>")
+
+			let open = Box(true)
+			#expect(
+				Div { Text("x") }.sheet(isPresented: open.binding) { Text("panel") }.markup.html
+					== #"<div>x</div><div class="modal-overlay"><div class="modal">panel</div></div>"#
+			)
+		}
+
+		@Test("alert renders its title, message and actions in the sheet's alert panel")
+		func alertMarkup() {
+			let closed = Box(false)
+			#expect(
+				Div { Text("x") }
+					.alert("Saved", isPresented: closed.binding) { Text("actions") } message: { Text("message") }
+					.markup.html == "<div>x</div>"
+			)
+
+			let open = Box(true)
+			#expect(
+				Div { Text("x") }
+					.alert("Saved", isPresented: open.binding) { Text("actions") } message: { Text("message") }
+					.markup.html
+					== #"<div>x</div><div class="alert" role="alert"><div class="alert__body"><span class="alert__title">Saved</span>messageactions</div></div>"#
+			)
+		}
+
+		@Test("popover renders its panel only while the binding is true")
+		func popoverMarkup() {
+			let closed = Box(false)
+			#expect(Div { Text("x") }.popover(isPresented: closed.binding) { Text("panel") }.markup.html == "<div>x</div>")
+			let open = Box(true)
+			#expect(
+				Div { Text("x") }.popover(isPresented: open.binding) { Text("panel") }.markup.html
+					== #"<div>x</div><div class="popover">panel</div>"#
+			)
+		}
+
+		@Test("contextMenu contributes the menu panel after the wrapped view")
+		func contextMenuMarkup() {
+			#expect(
+				Div { Text("x") }.contextMenu { Text("item") }.markup.html
+					== #"<div>x</div><div class="context-menu">item</div>"#
+			)
+		}
+
+		@Test("navigationTitle heads the wrapped view with a token-styled heading")
+		func navigationTitleMarkup() {
+			#expect(
+				Div { Text("x") }.navigationTitle("Posts").markup.html
+					== #"<h1 style="font-size: var(--font-size-3xl); font-weight: var(--font-weight-semibold); margin: 0 0 var(--space-3);">Posts</h1><div>x</div>"#
+			)
+		}
+
+		@Test("toolbar contributes its items into the bar above the wrapped view")
+		func toolbarMarkup() {
+			#expect(
+				Div { Text("x") }.toolbar { Text("b") }.markup.html
+					== #"<div class="navbar">b</div><div>x</div>"#
+			)
+		}
+
+		// MARK: - F2: the state wrappers
+
+		/// the page state the wrapper tests bind to.
+		private struct Profile: Sendable, Equatable {
+			var name = "Ada"
+		}
+
+		/// one `@State` over the page state: bound to a store when one is in
+		/// scope, seeded from its own value when none is.
+		private struct StateProbe: View {
+			@State var state = Profile()
+			var body: some View { Text(state.name) }
+		}
+
+		/// one `@State` over a value that is not the page state: the local cell.
+		private struct LocalStateProbe: View {
+			@State var label = "seed"
+			var body: some View { Text(label) }
+		}
+
+		@Test("@State reads its seed outside a state-bound render")
+		func stateSeedOutsideABoundRender() {
+			#expect(StateProbe().markup.html == "Ada")
+			#expect(LocalStateProbe().markup.html == "seed")
+		}
+
+		@Test("@State writes its local cell when no store is in scope")
+		func stateWritesItsLocalCell() {
+			let probe = LocalStateProbe()
+			probe.$label.wrappedValue = "changed"
+			#expect(probe.markup.html == "changed")
+		}
+
+		@Test("@State reads and writes the ambient page store")
+		func stateBindsToTheAmbientStore() {
+			let store = Store(Profile())
+			let scope = StateBinding(
+				revision: store.revision,
+				read: { store.read() },
+				commit: { mutation in _ = store.commit(mutation) }
+			)
+			let probe = StateProbe()
+
+			// bound: the store's value wins over the wrapper's seed.
+			#expect(StateRenderScope.$current.withValue(scope) { probe.markup.html } == "Ada")
+			store.commit { $0.name = "Grace" }
+			#expect(StateRenderScope.$current.withValue(scope) { probe.markup.html } == "Grace")
+
+			// bound: a write through the projection commits to the store.
+			StateRenderScope.$current.withValue(scope) {
+				probe.$state.wrappedValue = Profile(name: "Hopper")
+			}
+			#expect(store.read().name == "Hopper")
+		}
+
+		/// one `@Bindable` over the page state.
+		private struct BindableProbe: View {
+			@Bindable var state: Profile
+			var body: some View { Text(state.name) }
+		}
+
+		@Test("@Bindable borrows the binding it was handed")
+		func bindableBorrowsItsBinding() {
+			let box = Box(Profile())
+			let bindable = Bindable(box.binding)
+			#expect(bindable.wrappedValue.name == "Ada")
+			bindable.wrappedValue.name = "Grace"
+			#expect(box.value.name == "Grace", "a bindable write goes through the binding it wraps")
+			#expect(bindable.projectedValue.wrappedValue.name == "Grace", "$state is that binding")
+		}
+
+		@Test("@Bindable projects the ambient store, and drops a write when there is none")
+		func bindableAmbientAndConstant() {
+			let store = Store(Profile())
+			let scope = StateBinding(
+				revision: store.revision,
+				read: { store.read() },
+				commit: { mutation in _ = store.commit(mutation) }
+			)
+			// the wrapper resolves the ambient store when it is built — which is
+			// inside the render pass in a page, so that is where this builds it.
+			let probe = StateRenderScope.$current.withValue(scope) { BindableProbe(state: Profile()) }
+			#expect(probe.state.name == "Ada")
+
+			probe.$state.wrappedValue = Profile(name: "Grace")
+			#expect(store.read().name == "Grace", "a bound bindable writes the store")
+
+			// no store in scope: the value is a constant, so the write is dropped.
+			let unbound = BindableProbe(state: Profile(name: "seed"))
+			unbound.$state.wrappedValue = Profile(name: "lost")
+			#expect(unbound.state.name == "seed")
+		}
+
+		/// one `@Environment` per fact the pass carries.
+		private struct EnvironmentProbe: View {
+			@Environment(\.locale) var locale
+			@Environment(\.hasRenderPass) var hasRenderPass
+			@Environment(\.stateRevision) var revision
+
+			var body: some View {
+				Text("\(locale)/\(hasRenderPass ? "pass" : "bare")/\(revision.map { String($0) } ?? "none")")
+			}
+		}
+
+		@Test("@Environment answers the defaults outside a pass")
+		func environmentDefaultsOutsideAPass() {
+			#expect(EnvironmentProbe().markup.html == "en/bare/none")
+			#expect(EnvironmentValues.current.hasRenderPass == false)
+			#expect(EnvironmentValues.current.locale == "en")
+		}
+
+		@Test("@Environment reads the pass and the store it renders under")
+		func environmentReadsThePass() {
+			let context = RenderContext(router: EventRouter(), session: RenderSessionID("swiftui-environment"))
+			#expect(RenderContext.$current.withValue(context) { EnvironmentProbe().markup.html } == "en/pass/none")
+
+			let store = Store(Profile())
+			let scope = StateBinding(
+				revision: store.revision,
+				read: { store.read() },
+				commit: { mutation in _ = store.commit(mutation) }
+			)
+			#expect(
+				RenderContext.$current.withValue(context) {
+					StateRenderScope.$current.withValue(scope) { EnvironmentProbe().markup.html }
+				} == "en/pass/0"
+			)
+		}
+
+		/// one `@FocusState` flag.
+		private struct FocusProbe: View {
+			@FocusState var focused
+			var body: some View { Text(focused ? "focused" : "idle") }
+		}
+
+		@Test("@FocusState carries the flag and its binding")
+		func focusStateFlag() {
+			#expect(FocusProbe().markup.html == "idle")
+
+			let probe = FocusProbe()
+			probe.$focused.wrappedValue = true
+			#expect(probe.focused, "$isFocused writes the flag the body reads")
+			#expect(probe.markup.html == "focused")
+		}
+
+		// MARK: - F2: the generic picker
+
+		/// the typed selection a generic picker takes.
+		private enum Fruit: String, Hashable, Sendable {
+			case apple = "a"
+			case banana = "b"
+		}
+
+		@Test("Picker takes an enum selection and marks its raw value")
+		func pickerTakesAnEnumSelection() {
+			let fruit = Box(Fruit.banana)
+			#expect(
+				render(Picker("Fruit", selection: fruit.binding) {
+					PickerOption("Apple", value: "a")
+					PickerOption("Banana", value: "b")
+				}, in: pass())
+					== #"<label class="field"><span class="field__label">Fruit</span><select class="select" data-component-id="c0" data-event="change"><option value="a">Apple</option><option value="b" selected>Banana</option></select></label>"#
+			)
+		}
+
+		@Test("Picker parses the change event back through the raw value")
+		func pickerParsesTheChangeEvent() async {
+			let router = EventRouter()
+			let session = RenderSessionID("swiftui-generic-picker")
+			let fruit = Box(Fruit.banana)
+			_ = render(Picker("Fruit", selection: fruit.binding) {
+				PickerOption("Apple", value: "a")
+				PickerOption("Banana", value: "b")
+			}, in: RenderContext(router: router, session: session))
+
+			_ = await router.handle(EventData(component: "c0", event: .change, data: ["value": .string("a")]), in: session)
+			#expect(fruit.value == .apple)
+
+			// a raw value the enum does not decode leaves the selection alone.
+			_ = await router.handle(EventData(component: "c0", event: .change, data: ["value": .string("z")]), in: session)
+			#expect(fruit.value == .apple)
+		}
+
+		@Test("a Binding<String> picker still compiles through StringSelection")
+		func pickerStringDoorStillWorks() {
+			let fruit = Box("b")
+			let html = render(Picker("Fruit", selection: fruit.binding) {
+				PickerOption("Apple", value: "a")
+				PickerOption("Banana", value: "b")
+			}, in: pass())
+			#expect(html.contains(#"<option value="b" selected>Banana</option>"#), "got: \(html)")
+			#expect(StringSelection("a").rawValue == "a")
+		}
+
+		// MARK: - F2: the deprecated doors still render
+
+		/// every deprecated modifier, exercised on purpose: deprecation is a
+		/// warning at the call site, never a change in the bytes. the body lives
+		/// in a deprecated declaration so the calls do not warn in this file.
+		@available(*, deprecated, message: "exercises the 26 deprecated modifier doors")
+		@Test("every deprecated modifier still renders its 1.x bytes")
+		func deprecatedModifiersStillRender() {
+			let x = { Div { Text("x") } }
+			#expect(x().backgroundColor("red").markup.html == #"<div style="background-color: red;">x</div>"#)
+			#expect(
+				x().backgroundColor(.primary).markup.html
+					== #"<div style="background-color: var(--color-primary-500);">x</div>"#
+			)
+			#expect(x().foregroundColor("blue").markup.html == #"<div style="color: blue;">x</div>"#)
+			#expect(x().foregroundColor(.text).markup.html == #"<div style="color: var(--color-text);">x</div>"#)
+			#expect(
+				x().font(size: 14, weight: "500").markup.html
+					== #"<div style="font-size: 14px; font-weight: 500;">x</div>"#
+			)
+			#expect(
+				x().font(size: 14, weight: .semibold).markup.html
+					== #"<div style="font-size: 14px; font-weight: 600;">x</div>"#
+			)
+			#expect(x().padding(8).markup.html == #"<div style="padding: 8px;">x</div>"#)
+			#expect(x().padding(horizontal: 8, vertical: 4).markup.html == #"<div style="padding: 4px 8px;">x</div>"#)
+			#expect(x().margin(8).markup.html == #"<div style="margin: 8px;">x</div>"#)
+			#expect(x().margin(.two).markup.html == #"<div style="margin: var(--space-2);">x</div>"#)
+			#expect(x().margin(.top, .two).markup.html == #"<div style="margin-top: var(--space-2);">x</div>"#)
+			#expect(
+				x().margin(horizontal: .two, vertical: .three).markup.html
+					== #"<div style="margin: var(--space-3) var(--space-2);">x</div>"#
+			)
+			#expect(
+				x().margin(.vertical, .two).markup.html
+					== #"<div style="margin-top: var(--space-2); margin-bottom: var(--space-2);">x</div>"#
+			)
+			#expect(x().maxWidth("50%").markup.html == #"<div style="max-width: 50%;">x</div>"#)
+			#expect(x().maxWidth(.percent(50)).markup.html == #"<div style="max-width: 50%;">x</div>"#)
+			#expect(x().minWidth("10rem").markup.html == #"<div style="min-width: 10rem;">x</div>"#)
+			#expect(x().minWidth(.rem(10)).markup.html == #"<div style="min-width: 10rem;">x</div>"#)
+			#expect(x().minHeight("100vh").markup.html == #"<div style="min-height: 100vh;">x</div>"#)
+			#expect(x().minHeight(.custom("100vh")).markup.html == #"<div style="min-height: 100vh;">x</div>"#)
+			#expect(x().display("flex").markup.html == #"<div style="display: flex;">x</div>"#)
+			#expect(x().flex("1").markup.html == #"<div style="flex: 1;">x</div>"#)
+			#expect(x().style("gap", "1rem").markup.html == #"<div style="gap: 1rem;">x</div>"#)
+			#expect(x().border("1px solid red").markup.html == #"<div style="border: 1px solid red;">x</div>"#)
+			#expect(x().cornerRadius("2px").markup.html == #"<div style="border-radius: 2px;">x</div>"#)
+			#expect(x().classes(ClassName("a"), ClassName("b")).markup.html == #"<div class="a b">x</div>"#)
+			#expect(x().addClass(ClassName("a")).markup.html == #"<div class="a">x</div>"#)
+			#expect(x().addClass(ClassName("a"), when: false).markup.html == "<div>x</div>")
 		}
 	}
 }

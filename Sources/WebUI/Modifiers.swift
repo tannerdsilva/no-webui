@@ -55,22 +55,26 @@ public enum SpacingAxis: Sendable, Hashable, CaseIterable { case horizontal, ver
 extension View {
 
     // MARK: - Background & Foreground
+    @available(*, deprecated, message: "use .background(_: ColorToken) — a colour is a sheet token, not a css string")
     public consuming func backgroundColor(_ color: String) -> ViewNode {
         let node = viewNode
         _ = consume self
         return node.adding(attributes: [.style(.backgroundColor, color)])
     }
     /// the token form: `background-color: var(--color-primary-500);` for `.primary`.
+    @available(*, deprecated, message: "use .background(_: ColorToken)")
     public consuming func backgroundColor(_ token: ColorToken) -> ViewNode {
         let node = viewNode
         _ = consume self
         return node.adding(attributes: [.style(.backgroundColor, "var(\(token.cssVariable))")])
     }
+    @available(*, deprecated, message: "use .foregroundStyle(_: ColorToken)")
     public consuming func foregroundColor(_ color: String) -> ViewNode {
         let node = viewNode
         _ = consume self
         return node.adding(attributes: [.style(.color, color)])
     }
+    @available(*, deprecated, message: "use .foregroundStyle(_: ColorToken)")
     public consuming func foregroundColor(_ token: ColorToken) -> ViewNode {
         let node = viewNode
         _ = consume self
@@ -78,13 +82,15 @@ extension View {
     }
 
     // MARK: - Typography
+    @available(*, deprecated, message: "use .font(_: TextStyle) and .fontWeight(_:)")
     public consuming func font(size: Int, weight: String = "normal") -> ViewNode {
         let node = viewNode
         _ = consume self
         return node.adding(attributes: [.style(.fontSize, "\(size)px"), .style(.fontWeight, weight)])
     }
+    @available(*, deprecated, message: "use .font(_: TextStyle) and .fontWeight(_:)")
     public func font(size: Int, weight: FontWeight) -> ViewNode {
-        font(size: size, weight: weight.rawValue)
+        viewNode.adding(attributes: [.style(.fontSize, "\(size)px"), .style(.fontWeight, weight.rawValue)])
     }
     public consuming func fontFamily(_ family: String) -> ViewNode {
         let node = viewNode
@@ -101,6 +107,7 @@ extension View {
     }
 
     // MARK: - Spacing
+    @available(*, deprecated, message: "use .padding(_: SpaceToken)")
     public consuming func padding(_ all: Int) -> ViewNode {
         let node = viewNode
         _ = consume self
@@ -111,11 +118,13 @@ extension View {
         _ = consume self
         return node.adding(attributes: [.style(.padding, "var(\(token.cssVariable))")])
     }
+    @available(*, deprecated, message: "use .padding(_: SpaceToken) on each axis")
     public consuming func padding(horizontal: Int, vertical: Int) -> ViewNode {
         let node = viewNode
         _ = consume self
         return node.adding(attributes: [.style(.padding, "\(vertical)px \(horizontal)px")])
     }
+    @available(*, deprecated, message: "use the stack's spacing: or .padding(_:)")
     public consuming func margin(_ all: Int) -> ViewNode {
         let node = viewNode
         _ = consume self
@@ -124,12 +133,14 @@ extension View {
 
     // MARK: - Edge Spacing
     /// one token all round: `margin: var(--space-N);`.
+    @available(*, deprecated, message: "use the stack's spacing: or .padding(_:)")
     public consuming func margin(_ space: SpaceToken) -> ViewNode {
         let node = viewNode
         _ = consume self
         return node.adding(attributes: [.style(.margin, "var(\(space.cssVariable))")])
     }
     /// one token on one side: `margin-top: var(--space-N);`.
+    @available(*, deprecated, message: "use the stack's spacing: or .padding(_:)")
     public consuming func margin(_ edge: Edge, _ space: SpaceToken) -> ViewNode {
         let node = viewNode
         _ = consume self
@@ -152,6 +163,7 @@ extension View {
     /// both `margin(_ all: Int)` and `margin(_ space: SpaceToken)` in scope
     /// (`margin(.zero)` reports "ambiguous use of 'zero'"). both sides are
     /// required, so no call needs the token that cannot be spelled.
+    @available(*, deprecated, message: "use the stack's spacing:")
     public consuming func margin(
         horizontal: SpaceToken,
         vertical: SpaceToken
@@ -164,6 +176,7 @@ extension View {
     ///
     /// both go through `ViewNode.adding`, so the pair folds onto the element
     /// in the order written — no composition type, and no second node.
+    @available(*, deprecated, message: "use the stack's spacing:")
     public consuming func margin(
         _ axis: SpacingAxis,
         _ space: SpaceToken
@@ -187,34 +200,40 @@ extension View {
     }
 
     // MARK: - Dimensions
+    @available(*, deprecated, message: "use .frame(maxWidth:) with a CSSLength")
     public consuming func maxWidth(_ width: String) -> ViewNode {
         let node = viewNode
         _ = consume self
         return node.adding(attributes: [.style(.maxWidth, width)])
     }
     /// the typed form: `max-width: 48rem;`.
+    @available(*, deprecated, message: "use .frame(maxWidth:)")
     public consuming func maxWidth(_ length: CSSLength) -> ViewNode {
         let node = viewNode
         _ = consume self
         return node.adding(attributes: [.style(.maxWidth, length.cssText)])
     }
+    @available(*, deprecated, message: "use .frame(minWidth:)")
     public consuming func minWidth(_ width: String) -> ViewNode {
         let node = viewNode
         _ = consume self
         return node.adding(attributes: [.style(.custom("min-width"), width)])
     }
     /// the typed form: `min-width: 200px;`.
+    @available(*, deprecated, message: "use .frame(minWidth:)")
     public consuming func minWidth(_ length: CSSLength) -> ViewNode {
         let node = viewNode
         _ = consume self
         return node.adding(attributes: [.style(.custom("min-width"), length.cssText)])
     }
+    @available(*, deprecated, message: "use .frame(minHeight:)")
     public consuming func minHeight(_ height: String) -> ViewNode {
         let node = viewNode
         _ = consume self
         return node.adding(attributes: [.style(.custom("min-height"), height)])
     }
     /// the typed form: `min-height: 100vh;` — `CSSLength` spells it `.custom("100vh")`.
+    @available(*, deprecated, message: "use .frame(minHeight:)")
     public consuming func minHeight(_ length: CSSLength) -> ViewNode {
         let node = viewNode
         _ = consume self
@@ -222,11 +241,13 @@ extension View {
     }
 
     // MARK: - Layout
+    @available(*, deprecated, message: "use a layout container: HStack, VStack or Grid")
     public consuming func display(_ display: String) -> ViewNode {
         let node = viewNode
         _ = consume self
         return node.adding(attributes: [.style(.display, display)])
     }
+    @available(*, deprecated, message: "use .frame(...) or Spacer")
     public consuming func flex(_ flex: String) -> ViewNode {
         let node = viewNode
         _ = consume self
@@ -266,6 +287,7 @@ extension View {
 
     /// a single arbitrary css declaration — the escape hatch for properties
     /// the named modifiers don't cover (`border-bottom`, `z-index`, …).
+    @available(*, deprecated, message: "use the typed style modifiers")
     public consuming func style(_ property: String, _ value: String) -> ViewNode {
         let node = viewNode
         _ = consume self
@@ -273,11 +295,13 @@ extension View {
     }
 
     // MARK: - Borders
+    @available(*, deprecated, message: "use .border(_: ColorToken, width:)")
     public consuming func border(_ border: String) -> ViewNode {
         let node = viewNode
         _ = consume self
         return node.adding(attributes: [.style(.border, border)])
     }
+    @available(*, deprecated, message: "use .cornerRadius(_: RadiusToken)")
     public consuming func cornerRadius(_ radius: String) -> ViewNode {
         let node = viewNode
         _ = consume self
@@ -488,6 +512,7 @@ extension View {
     /// each slot is optional, so `ClassName.when` composes a conditional list in
     /// one call. a list that contributes no token renders no `class` attribute —
     /// the view is returned unchanged.
+    @available(*, deprecated, message: "use the style modifiers")
     public consuming func classes(_ names: ClassName?...) -> ViewNode {
         let joined = names.compactMap { $0?.value }.joined(separator: " ")
         guard !joined.isEmpty else { return viewNode }
@@ -498,6 +523,7 @@ extension View {
 
     /// add one class name — the singular reading of `classes(_:)`, optionally
     /// only when a condition holds.
+    @available(*, deprecated, message: "use the style modifiers")
     public consuming func addClass(_ name: ClassName, when condition: Bool = true) -> ViewNode {
         guard condition else { return viewNode }
         let node = viewNode
@@ -914,4 +940,340 @@ extension View {
         }
         return bag
     }
+}
+
+// MARK: - SwiftUI Effects, Type Control & Presentation (F2)
+//
+// the twenty-one modifiers this slice adds, each settling onto the content's
+// own node through the same `adding(attributes:)` door every other modifier
+// uses, so a chain costs no wrapper type and the content's bytes are still
+// there underneath.
+//
+// two rules shape them:
+//
+// - no new css class. the sheet is the vocabulary: a modifier may reuse a
+//   class it already declares (`modal-overlay`, `modal`, `popover`,
+//   `context-menu`, `alert`, `navbar`) or emit an inline declaration built from
+//   the typed tokens, never a class the sheet would not style.
+// - `offset`, `scaleEffect` and `rotationEffect` write the independent css
+//   transform properties (`translate`, `scale`, `rotate`) rather than one
+//   `transform` shorthand: the three compose in one element, where a second
+//   `transform` declaration would silently replace the first.
+
+/// the shape a ``View/clipShape(_:)`` clips its content to.
+///
+/// the sheet has no clip vocabulary, so the cases are the css `clip-path`
+/// functions their names mean; the rounded rectangle takes a ``RadiusToken``, so
+/// the corner is the sheet's own step rather than a number this enum invents.
+public enum ClipShape: Sendable, Hashable {
+	/// `clip-path: circle(50%)`.
+	case circle
+	/// `clip-path: ellipse(50% 50%)`.
+	case ellipse
+	/// `clip-path: inset(0 round var(--radius-full))` — the pill.
+	case capsule
+	/// `clip-path: inset(0 round var(--radius-…))` — a rounded rectangle at a scale step.
+	case roundedRect(RadiusToken)
+
+	/// the `clip-path` value this shape emits.
+	public var clipPath: String {
+		switch self {
+		case .circle: return "circle(50%)"
+		case .ellipse: return "ellipse(50% 50%)"
+		case .capsule: return "inset(0 round var(--radius-full))"
+		case .roundedRect(let token): return "inset(0 round var(\(token.cssVariable)))"
+		}
+	}
+}
+
+extension View {
+	// MARK: - Colour, shape & effects
+
+	/// the control tint: `accent-color: var(--color-…);`.
+	///
+	/// the one declaration a browser paints a checked checkbox, a range's filled
+	/// track and a text selection's caret from, so a control inherits the token
+	/// instead of a colour literal.
+	public consuming func tint(_ token: ColorToken) -> ViewNode {
+		let node = viewNode
+		_ = consume self
+		return node.adding(attributes: [.style(.custom("accent-color"), "var(\(token.cssVariable))")])
+	}
+
+	/// clip this view to `shape` — one `clip-path` declaration.
+	public consuming func clipShape(_ shape: ClipShape) -> ViewNode {
+		let node = viewNode
+		_ = consume self
+		return node.adding(attributes: [.style(.custom("clip-path"), shape.clipPath)])
+	}
+
+	/// a drop shadow: `box-shadow: <x> <y> <radius> var(--color-…);`.
+	///
+	/// the offsets and the blur are px because the sheet names no scale for
+	/// them; the colour is a token, so the shadow follows the theme. defaults
+	/// put a four-pixel blur straight down at the border colour — the sheet's
+	/// own elevation, spelled by hand.
+	public consuming func shadow(
+		color: ColorToken = .borderStrong,
+		radius: Int = 4,
+		x: Int = 0,
+		y: Int = 0
+	) -> ViewNode {
+		let node = viewNode
+		_ = consume self
+		return node.adding(attributes: [
+			.style(.custom("box-shadow"), "\(x)px \(y)px \(radius)px var(\(color.cssVariable))"),
+		])
+	}
+
+	/// a gaussian blur: `filter: blur(<radius>px);`.
+	public consuming func blur(radius: Int) -> ViewNode {
+		let node = viewNode
+		_ = consume self
+		return node.adding(attributes: [.style(.custom("filter"), "blur(\(radius)px)")])
+	}
+
+	/// a solid border in a token colour: `border: <width> solid var(--color-…);`.
+	///
+	/// the width is an `Int` so the two steps the sheet declares are the ones a
+	/// caller asks for — `1` emits `var(--border-width)`, `2` emits
+	/// `var(--border-width-2)`, and anything else is the px length it says.
+	public consuming func border(_ token: ColorToken, width: Int = 1) -> ViewNode {
+		let widthText: String
+		switch width {
+		case 1: widthText = "var(--border-width)"
+		case 2: widthText = "var(--border-width-2)"
+		default: widthText = "\(width)px"
+		}
+		let node = viewNode
+		_ = consume self
+		return node.adding(attributes: [.style(.border, "\(widthText) solid var(\(token.cssVariable))")])
+	}
+
+	// MARK: - Type control
+
+	/// clamp the text to `limit` lines — the `-webkit-line-clamp` box.
+	///
+	/// `nil` is swiftui's "no limit" and emits nothing at all; a number declares
+	/// the clamp box the browser paints, with `overflow: hidden` so the clipped
+	/// line does not bleed. the display is part of the clamp, so a view that also
+	/// sets `display` should say which one wins — css keeps the last.
+	public consuming func lineLimit(_ limit: Int?) -> ViewNode {
+		guard let limit else { return viewNode }
+		let node = viewNode
+		_ = consume self
+		return node.adding(attributes: [
+			.style(.display, "-webkit-box"),
+			.style(.custom("-webkit-box-orient"), "vertical"),
+			.style(.custom("-webkit-line-clamp"), "\(limit)"),
+			.style(.overflow, "hidden"),
+		])
+	}
+
+	/// the alignment of a text block's wrapped lines: `text-align: …;`.
+	///
+	/// the swiftui spelling of `textAlign(_:)`, which is the 1.x name for the
+	/// same declaration.
+	public consuming func multilineTextAlignment(_ alignment: TextAlignment) -> ViewNode {
+		let node = viewNode
+		_ = consume self
+		return node.adding(attributes: [.style(.textAlign, alignment.rawValue)])
+	}
+
+	/// whether a reader may select this view's text: `user-select: text|none;`.
+	public consuming func textSelection(_ enabled: Bool = true) -> ViewNode {
+		let node = viewNode
+		_ = consume self
+		return node.adding(attributes: [.style(.custom("user-select"), enabled ? "text" : "none")])
+	}
+
+	/// size this view to its content on the named axes, keeping a flex parent
+	/// from growing or shrinking it — `width/height: max-content` plus
+	/// `flex-shrink: 0`.
+	///
+	/// both axes false is the view itself: no declaration, no node.
+	public consuming func fixedSize(horizontal: Bool = false, vertical: Bool = false) -> ViewNode {
+		guard horizontal || vertical else { return viewNode }
+		var bag: [ElementAttribute] = []
+		if horizontal { bag.append(.style(.width, "max-content")) }
+		if vertical { bag.append(.style(.height, "max-content")) }
+		bag.append(.style(.custom("flex-shrink"), "0"))
+		let node = viewNode
+		_ = consume self
+		return node.adding(attributes: bag)
+	}
+
+	// MARK: - Geometry
+
+	/// a visual offset that does not move the layout: `translate: <x>px <y>px;`.
+	///
+	/// the independent `translate` property, not `transform`: it composes with
+	/// `scaleEffect` and `rotationEffect` on the same element.
+	public consuming func offset(x: Int = 0, y: Int = 0) -> ViewNode {
+		let node = viewNode
+		_ = consume self
+		return node.adding(attributes: [.style(.custom("translate"), "\(x)px \(y)px")])
+	}
+
+	/// the stacking order inside the parent's stacking context: `z-index: <n>;`.
+	public consuming func zIndex(_ value: Int) -> ViewNode {
+		let node = viewNode
+		_ = consume self
+		return node.adding(attributes: [.style(.custom("z-index"), "\(value)")])
+	}
+
+	/// a uniform scale: `scale: <factor>;`.
+	public consuming func scaleEffect(_ factor: Double) -> ViewNode {
+		let node = viewNode
+		_ = consume self
+		return node.adding(attributes: [.style(.custom("scale"), Self.cssNumber(factor))])
+	}
+
+	/// a rotation in degrees: `rotate: <degrees>deg;`.
+	public consuming func rotationEffect(_ degrees: Double) -> ViewNode {
+		let node = viewNode
+		_ = consume self
+		return node.adding(attributes: [.style(.custom("rotate"), "\(Self.cssNumber(degrees))deg")])
+	}
+
+	// MARK: - Accessibility
+
+	/// the accessible name of a view whose visible content is not its name:
+	/// `aria-label="…"`.
+	public consuming func accessibilityLabel(_ text: String) -> ViewNode {
+		let node = viewNode
+		_ = consume self
+		return node.adding(attributes: [.aria([.label(text)])])
+	}
+
+	/// hide this subtree from assistive technology: `aria-hidden="true"`.
+	///
+	/// `false` ships no attribute at all — absence is "not hidden", and the
+	/// framework's other aria doors keep the same rule.
+	public consuming func accessibilityHidden(_ hidden: Bool = true) -> ViewNode {
+		guard hidden else { return viewNode }
+		let node = viewNode
+		_ = consume self
+		return node.adding(attributes: [.aria([.hidden(.yes)])])
+	}
+
+	// MARK: - Presentation
+
+	/// present `content` in a modal overlay while `isPresented` is true.
+	///
+	/// the host is the sheet's own modal pair: a `modal-overlay` (the scrim and
+	/// the centring grid) holding one `modal` card. the wrapped view always
+	/// renders — a sheet is presented *over* it, not instead of it — and a false
+	/// binding emits the wrapped view alone, so a page that never presents a
+	/// sheet ships no overlay bytes.
+	///
+	/// server-rendered, with no client script: the overlay is present exactly
+	/// when the binding is true at render time. a dismissal is a state write
+	/// that re-renders the page.
+	public func sheet(
+		isPresented: Binding<Bool>,
+		@ViewBuilder content: () -> ViewNode
+	) -> ViewNode {
+		guard isPresented.wrappedValue else { return viewNode }
+		let overlay = Element(.div, [.class(ClassName("modal-overlay"))]) {
+			Element(.div, [.class(ClassName("modal"))]) { content() }
+		}
+		return Group {
+			viewNode
+			overlay
+		}.viewNode
+	}
+
+	/// present `title`, `message` and `actions` as an alert while `isPresented`
+	/// is true.
+	///
+	/// the host is the sheet's `alert` panel with `role="alert"`, its
+	/// `alert__body`, and the `alert__title` the sheet styles — message first,
+	/// then the actions, which is the reading order of a dialog's text before its
+	/// buttons.
+	public func alert(
+		_ title: String,
+		isPresented: Binding<Bool>,
+		@ViewBuilder actions: () -> ViewNode,
+		@ViewBuilder message: () -> ViewNode
+	) -> ViewNode {
+		guard isPresented.wrappedValue else { return viewNode }
+		let panel = Element(.div, [.class(ClassName("alert")), .role(.alert)]) {
+			Element(.div, [.class(ClassName("alert__body"))]) {
+				Element(.span, [.class(ClassName("alert__title"))]) { Text(title) }
+				message()
+				actions()
+			}
+		}
+		return Group {
+			viewNode
+			panel
+		}.viewNode
+	}
+
+	/// present `content` as a popover panel while `isPresented` is true.
+	///
+	/// one `popover` panel — the sheet's own layer — placed after the wrapped
+	/// view, which always renders. the engine's anchor placement is
+	/// ``Popover``'s business; this modifier is the plain "the panel is in the
+	/// document when the state says so" shape.
+	public func popover(
+		isPresented: Binding<Bool>,
+		@ViewBuilder content: () -> ViewNode
+	) -> ViewNode {
+		guard isPresented.wrappedValue else { return viewNode }
+		let panel = Element(.div, [.class(ClassName("popover"))]) { content() }
+		return Group {
+			viewNode
+			panel
+		}.viewNode
+	}
+
+	/// the menu items a context menu shows: one `context-menu` panel after the
+	/// wrapped view.
+	///
+	/// there is no binding — swiftui's spelling has none either — so the panel is
+	/// part of the markup and a page reveals it with whatever client behaviour it
+	/// adds. the panel is the sheet's own menu surface (raised, bordered,
+	/// `--z-modal`), so it needs no styling of its own.
+	public func contextMenu(@ViewBuilder menuItems: () -> ViewNode) -> ViewNode {
+		let panel = Element(.div, [.class(ClassName("context-menu"))]) { menuItems() }
+		return Group {
+			viewNode
+			panel
+		}.viewNode
+	}
+
+	/// the page's title, as the heading that introduces this view.
+	///
+	/// the sheet declares no page-title class, so the heading is a plain `h1`
+	/// carrying the token declarations a title reads at: the `3xl` step, the
+	/// semibold weight, and the stack's `space-3` under it. it renders before the
+	/// wrapped view — a navigation title heads what follows it.
+	public consuming func navigationTitle(_ title: String) -> ViewNode {
+		let node = viewNode
+		_ = consume self
+		let heading = Element(.h1, [
+			.style(.fontSize, "var(--font-size-3xl)"),
+			.style(.fontWeight, "var(--font-weight-semibold)"),
+			.style(.margin, "0 0 var(--space-3)"),
+		]) { Text(title) }
+		return Group {
+			heading
+			node
+		}.viewNode
+	}
+
+	/// the controls a page's toolbar holds, as one bar above the wrapped view.
+	///
+	/// the sheet has no `.toolbar` rule; the bar it does declare is `navbar` — a
+	/// flex row with the gap, the padding and the bottom border a toolbar wants —
+	/// so that is the host, and the wrapped view follows it.
+	public func toolbar(@ViewBuilder content: () -> ViewNode) -> ViewNode {
+		let bar = Element(.div, [.class(ClassName("navbar"))]) { content() }
+		return Group {
+			bar
+			viewNode
+		}.viewNode
+	}
 }
