@@ -3,6 +3,7 @@ import ServiceLifecycle
 import WebUI
 import WebUIDesignSystem
 import WebUIServer
+import WebUIWire
 import WebUIWorkspaces
 
 // the phase-5 proof page (d16, n3c).
@@ -16,6 +17,10 @@ import WebUIWorkspaces
 // the region is an `InteractiveIsland` (`DocsLite`), so the page ships one
 // `data-webui-island` wrapper and the engine mounts the artifact; there is no
 // editor JS API and no `webui-abi-editor.js` fetch.
+//
+// since n5a the room is `WebUIServer.RoomIngress` — the same transport the
+// phase-3 canva room runs — and this file owns only the Docs step: decode the
+// batch and apply each `DocStep` to the room's document.
 //
 // `designer/phase5-editor-gate.mjs` spawns `WebUIProbe --docs <port>` and drives
 // two tabs against it. the meta tags are the gate's server identity: a stale
@@ -94,6 +99,73 @@ struct DocsDocument: View {
 	]
 }
 
+// MARK: - DocsRoomState
+
+/// the room's domain document: the seeded `RichTextDocument` the island runs,
+/// with the same deterministic seed the pages seed from.
+///
+/// that is what makes "the tabs converged" a server fact as well as a
+/// two-browser one: the digest is computed from the steps the room accepted, by
+/// the same document type the islands run.
+actor DocsRoomState {
+	/// the numbers the stats route reports.
+	struct Snapshot: Sendable {
+		var batches = 0
+		var steps = 0
+		var blocks = 0
+		var characters = 0
+		var digest = ""
+	}
+
+	private var document = DocsLite.seedDocument()
+	private var batches = 0
+	private var steps = 0
+
+	/// apply one durable batch of `DocStep`s.
+	///
+	/// a duplicate step is still counted and still applied (the document's
+	/// replay is idempotent); a batch that does not decode is a refusal the
+	/// ingress already journaled, and changes nothing here.
+	func apply(batch payload: [UInt8]) {
+		guard let entries = Self.decodeBatch(payload), !entries.isEmpty else { return }
+		batches += 1
+		for bytes in entries {
+			guard let step = DocStep(decoding: bytes) else { continue }
+			_ = document.apply(step)
+			steps += 1
+		}
+	}
+
+	func snapshot() -> Snapshot {
+		Snapshot(
+			batches: batches,
+			steps: steps,
+			blocks: document.blockCount,
+			characters: document.characterCount,
+			digest: document.snapshot().digest()
+		)
+	}
+
+	/// decode `u32 count` + `count × (u32 length + bytes)`.
+	static func decodeBatch(_ payload: [UInt8]) -> [[UInt8]]? {
+		guard payload.count >= 4 else { return nil }
+		let count = ByteCodec.readUInt32(payload, at: 0)
+		var offset = 4
+		var out: [[UInt8]] = []
+		out.reserveCapacity(Int(count))
+		for _ in 0..<count {
+			guard offset + 4 <= payload.count else { return nil }
+			let length = Int(ByteCodec.readUInt32(payload, at: offset))
+			offset += 4
+			let end = offset + length
+			guard end <= payload.count else { return nil }
+			out.append(Array(payload[offset..<end]))
+			offset = end
+		}
+		return out
+	}
+}
+
 // MARK: - DocsProbe
 
 /// `WebUIProbe --docs [port]` — the phase-5 proof server.
@@ -116,7 +188,27 @@ enum DocsProbe {
 			print("WebUIProbe --docs: no artifact at \(docsArtifactPath) — the region will stay server-rendered; run `swift package --disable-sandbox plugin wasm-island`")
 		}
 
-		let room = DocsRoom()
+		let backplane = InMemoryPubSubBackplane()
+		let presence = PresenceBeacon(backplane: backplane)
+		let authorizer = PeerRoomAuthorizer()
+		let rooms = RoomDirectory(
+			authorizer: authorizer,
+			persistence: InMemoryDocumentStore(),
+			backplane: backplane
+		)
+		let state = DocsRoomState()
+		// the app's durable step: one batch, applied in order. the ingress has
+		// already committed the frame, so the batch a mirror receives is the
+		// batch the room's log replays to the next joiner.
+		let ingress = RoomIngress(
+			roomID: "docs",
+			rooms: rooms,
+			presence: presence,
+			authorizer: authorizer
+		) { frame, _ in
+			await state.apply(batch: frame.payload)
+			return []
+		}
 		let router = Router {
 			Route.page("/") { request in
 				DocsDocument(
@@ -128,22 +220,28 @@ enum DocsProbe {
 				)
 			}
 			Route.get("/docs/stats") { _ in
-				let stats = await room.stats()
+				let stats = await ingress.stats()
+				let document = await state.snapshot()
+				let presencePeers = await presence.slotCount(roomID: "docs")
 				return HTTPResponse(
 					headers: ["Content-Type": "application/json", "Cache-Control": "no-store"],
-					body: .text(statsJSON(stats))
+					body: .text(statsJSON(stats, document, presencePeers: presencePeers))
 				)
 			}
 		}
 		let server = WebUIServer(
 			router: router,
-			config: WebUIServerConfig(port: port, assets: assets, binaryIngress: room)
+			config: WebUIServerConfig(port: port, assets: assets, binaryIngress: ingress)
 		)
-		await room.attach { frame, connections in
+		await ingress.attach { frame, connections in
 			await server.send(binary: frame, to: connections)
 		}
 		let group = ServiceGroup(
-			services: [WebUIServerService(server: server)],
+			services: [
+				WebUIServerService(server: server),
+				rooms,
+				presence,
+			],
 			gracefulShutdownSignals: [.sigterm, .sigint]
 		)
 		do {
@@ -154,19 +252,23 @@ enum DocsProbe {
 	}
 
 	/// the diagnostics document the gate parses.
-	static func statsJSON(_ stats: DocsRoom.Stats) -> String {
+	static func statsJSON(
+		_ stats: RoomIngress.Stats,
+		_ document: DocsRoomState.Snapshot,
+		presencePeers: Int
+	) -> String {
 		var json = "{"
-		json += "\"peers\":\(stats.peers),"
+		json += "\"peers\":\(stats.boundPeers),"
 		json += "\"boundPeers\":\(stats.boundPeers),"
-		json += "\"batches\":\(stats.batches),"
-		json += "\"steps\":\(stats.steps),"
-		json += "\"refused\":\(stats.refused),"
+		json += "\"batches\":\(document.batches),"
+		json += "\"steps\":\(document.steps),"
+		json += "\"refused\":\(stats.refusals),"
 		json += "\"presenceFrames\":\(stats.presenceFrames),"
-		json += "\"presencePeers\":\(stats.presencePeers),"
+		json += "\"presencePeers\":\(presencePeers),"
 		json += "\"logCount\":\(stats.logCount),"
-		json += "\"blocks\":\(stats.blocks),"
-		json += "\"characters\":\(stats.characters),"
-		json += "\"digest\":\"\(stats.digest)\""
+		json += "\"blocks\":\(document.blocks),"
+		json += "\"characters\":\(document.characters),"
+		json += "\"digest\":\"\(document.digest)\""
 		json += "}"
 		return json
 	}

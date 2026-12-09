@@ -121,12 +121,23 @@ public actor InMemoryDocumentStore: DocumentPersistence {
 ///
 /// ```text
 /// <root>/<hex(roomID)>/snapshot.bin   [UInt64 throughSeq][snapshot payload]
-/// <root>/<hex(roomID)>/wal.log        [UInt32 length][frame]...
+/// <root>/<hex(roomID)>/wal.log        [UInt32 length][UInt32 crc32][frame]...
 /// ```
 ///
 /// every multi-byte field is big-endian, matching the WUI2 header's house
 /// style. the room id is hex-encoded before it names a directory, so no room
 /// id can traverse out of the root or collide with another's path.
+///
+/// the CRC32 is IEEE 802.3 over the frame's bytes only — not over the length —
+/// so a record whose prefix survived but whose body is short fails the length
+/// check, and a record whose body is the wrong bytes fails the checksum. the
+/// recovery rules on ``load(roomID:)`` are the two cases that distinction buys:
+/// an incomplete trailing record is a torn tail (truncated), a complete record
+/// with a bad checksum is corruption (reported, never silently repaired).
+///
+/// every blocking call — the snapshot read, the WAL read, the truncation, the
+/// append, the fsync and the compact rename — runs through
+/// ``Configuration/executor``, never on the cooperative pool.
 ///
 /// a `Service` because the coalescing timer is a long-lived loop: appends are
 /// buffered in memory and written in one batch per ``Configuration/flushInterval``
@@ -142,10 +153,22 @@ public actor DiskWALStore: DocumentPersistence, Service {
 		/// loses at most half a second of durable ops — and the WAL's whole
 		/// point is that a compacted snapshot is never far behind.
 		public var flushInterval: Duration
+		/// where every blocking filesystem call runs.
+		///
+		/// the default is the inline conformer, so a unit test — or an embedded
+		/// host with no thread pool — drives the store on its own task. a server
+		/// passes ``WALThreadPoolService/executor`` so no `FileHandle` call ever
+		/// blocks a cooperative thread.
+		public var executor: any WALWorkExecutor
 
-		public init(root: URL, flushInterval: Duration = .milliseconds(500)) {
+		public init(
+			root: URL,
+			flushInterval: Duration = .milliseconds(500),
+			executor: any WALWorkExecutor = InlineWALWorkExecutor()
+		) {
 			self.root = root
 			self.flushInterval = flushInterval
+			self.executor = executor
 		}
 	}
 
@@ -153,6 +176,7 @@ public actor DiskWALStore: DocumentPersistence, Service {
 	private let flushInterval: Duration
 	private let clock: any RoomClock
 	private let logger: Logger
+	private let executor: any WALWorkExecutor
 	/// roomID → frames not yet written. drained by ``flushPending()``.
 	private var pending: [String: [[UInt8]]] = [:]
 
@@ -165,6 +189,7 @@ public actor DiskWALStore: DocumentPersistence, Service {
 		self.flushInterval = configuration.flushInterval
 		self.clock = clock
 		self.logger = logger
+		self.executor = configuration.executor
 	}
 
 	// MARK: DocumentPersistence
@@ -173,44 +198,21 @@ public actor DiskWALStore: DocumentPersistence, Service {
 		let directory = roomDirectory(roomID)
 		let snapshotURL = directory.appendingPathComponent("snapshot.bin")
 		let walURL = directory.appendingPathComponent("wal.log")
-		let manager = FileManager.default
-
-		var snapshot: [UInt8]?
-		if manager.fileExists(atPath: snapshotURL.path) {
-			let data: Data
-			do {
-				data = try Data(contentsOf: snapshotURL)
-			} catch {
-				throw StorageError.ioFailed
+		let logger = self.logger
+		do {
+			return try await executor.perform {
+				try Self.readRoom(snapshotURL: snapshotURL, walURL: walURL, logger: logger)
 			}
-			// the header is the store's own bookkeeping; the caller gets the
-			// payload it handed `compact`, byte for byte.
-			guard data.count >= 8 else { throw StorageError.ioFailed }
-			snapshot = Array(data.dropFirst(8))
+		} catch {
+			throw StorageError.ioFailed
 		}
-
-		var walOps: [[UInt8]] = []
-		if manager.fileExists(atPath: walURL.path) {
-			let data: Data
-			do {
-				data = try Data(contentsOf: walURL)
-			} catch {
-				throw StorageError.ioFailed
-			}
-			var offset = 0
-			let bytes = [UInt8](data)
-			while offset + 4 <= bytes.count {
-				let length = Int(ByteCodec.readUInt32(bytes, at: offset))
-				guard offset + 4 + length <= bytes.count else { throw StorageError.ioFailed }
-				walOps.append(Array(bytes[(offset + 4)..<(offset + 4 + length)]))
-				offset += 4 + length
-			}
-			guard offset == bytes.count else { throw StorageError.ioFailed }
-		}
-		return (snapshot, walOps)
 	}
 
 	public func appendWAL(roomID: String, frame: [UInt8]) async throws(StorageError) {
+		// a buffer append, not a disk call: the contract is durability by the
+		// time ``compact(roomID:snapshot:throughSeq:)`` or the service's final
+		// flush returns, and the bytes that reach the disk go out through
+		// ``Configuration/executor`` in ``appendRecords(roomID:frames:)``.
 		pending[roomID, default: []].append(frame)
 	}
 
@@ -229,16 +231,18 @@ public actor DiskWALStore: DocumentPersistence, Service {
 		let snapshotURL = directory.appendingPathComponent("snapshot.bin")
 		let walURL = directory.appendingPathComponent("wal.log")
 		do {
-			try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-			var header: [UInt8] = []
-			header.reserveCapacity(8)
-			ByteCodec.appendUInt64(throughSeq, into: &header)
-			var data = Data(header)
-			data.append(contentsOf: snapshot)
-			try data.write(to: snapshotURL, options: .atomic)
-			// truncate after the snapshot is in place; a crash before this
-			// leaves WAL frames the snapshot's header already covers.
-			try Data().write(to: walURL, options: .atomic)
+			try await executor.perform {
+				try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+				var header: [UInt8] = []
+				header.reserveCapacity(8)
+				ByteCodec.appendUInt64(throughSeq, into: &header)
+				var data = Data(header)
+				data.append(contentsOf: snapshot)
+				try data.write(to: snapshotURL, options: .atomic)
+				// truncate after the snapshot is in place; a crash before this
+				// leaves WAL frames the snapshot's header already covers.
+				try Data().write(to: walURL, options: .atomic)
+			}
 		} catch {
 			throw StorageError.ioFailed
 		}
@@ -248,15 +252,14 @@ public actor DiskWALStore: DocumentPersistence, Service {
 
 	/// write every buffered room's appends in one batch per room.
 	///
-	/// a room whose write fails stays buffered for the next attempt; the other
-	/// rooms' batches are already on disk and are not replayed.
+	/// a room whose write fails stays buffered for the next attempt.
 	public func flushPending() async throws(StorageError) {
 		guard !pending.isEmpty else { return }
 		let batch = pending
 		pending.removeAll()
 		for (roomID, frames) in batch {
 			do {
-				try appendRecords(roomID: roomID, frames: frames)
+				try await appendRecords(roomID: roomID, frames: frames)
 			} catch {
 				pending[roomID] = frames
 				throw StorageError.ioFailed
@@ -324,35 +327,107 @@ public actor DiskWALStore: DocumentPersistence, Service {
 		RoomSessionID.encode(Array(roomID.utf8))
 	}
 
-	private func appendRecords(roomID: String, frames: [[UInt8]]) throws {
+	private func appendRecords(roomID: String, frames: [[UInt8]]) async throws {
 		let directory = roomDirectory(roomID)
-		try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
 		let walURL = directory.appendingPathComponent("wal.log")
-		// one pre-sized allocation for the whole coalesced batch: the layout is
-		// `u32 BE length | frame` per record, so the exact capacity is known
-		// before the first byte is written and the cursor never grows.
-		var capacity = 0
-		for frame in frames {
-			capacity += 4 + frame.count
+		try await executor.perform {
+			try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+			// one pre-sized allocation for the whole coalesced batch: the layout
+			// is `u32 BE length | u32 BE crc32 | frame` per record, so the exact
+			// capacity is known before the first byte is written and the cursor
+			// never grows.
+			var capacity = 0
+			for frame in frames {
+				capacity += 8 + frame.count
+			}
+			var cursor = ByteCursor(capacity: capacity)
+			for frame in frames {
+				cursor.writeUInt32(UInt32(frame.count))
+				cursor.writeUInt32(CRC32.checksum(frame))
+				cursor.writeRawBytes(frame)
+			}
+			let data = Data(cursor.bytes)
+			let handle: FileHandle
+			if FileManager.default.fileExists(atPath: walURL.path) {
+				handle = try FileHandle(forWritingTo: walURL)
+			} else {
+				FileManager.default.createFile(atPath: walURL.path, contents: nil)
+				handle = try FileHandle(forWritingTo: walURL)
+			}
+			try handle.seekToEnd()
+			try handle.write(contentsOf: data)
+			// one fsync per coalesced batch, not per frame: the durability point
+			// the room directory relies on.
+			try handle.synchronize()
+			try handle.close()
 		}
-		var cursor = ByteCursor(capacity: capacity)
-		for frame in frames {
-			cursor.writeUInt32(UInt32(frame.count))
-			cursor.writeRawBytes(frame)
+	}
+
+	// MARK: recovery
+
+	/// the record header's byte count: `u32 length | u32 crc32`.
+	private static let recordHeaderByteCount = 8
+
+	/// read one room's snapshot and WAL, repairing exactly one kind of damage:
+	/// an incomplete trailing record.
+	///
+	/// runs on the configured executor — it reads, and it may truncate.
+	private static func readRoom(
+		snapshotURL: URL,
+		walURL: URL,
+		logger: Logger
+	) throws -> (snapshot: [UInt8]?, walOps: [[UInt8]]) {
+		let manager = FileManager.default
+
+		var snapshot: [UInt8]?
+		if manager.fileExists(atPath: snapshotURL.path) {
+			let data = try Data(contentsOf: snapshotURL)
+			// the header is the store's own bookkeeping; the caller gets the
+			// payload it handed `compact`, byte for byte.
+			guard data.count >= 8 else { throw StorageError.ioFailed }
+			snapshot = Array(data.dropFirst(8))
 		}
-		let data = Data(cursor.bytes)
-		let handle: FileHandle
-		if FileManager.default.fileExists(atPath: walURL.path) {
-			handle = try FileHandle(forWritingTo: walURL)
-		} else {
-			FileManager.default.createFile(atPath: walURL.path, contents: nil)
-			handle = try FileHandle(forWritingTo: walURL)
+
+		var walOps: [[UInt8]] = []
+		guard manager.fileExists(atPath: walURL.path) else { return (snapshot, walOps) }
+		let bytes = [UInt8](try Data(contentsOf: walURL))
+
+		var offset = 0
+		var validEnd = 0
+		while offset < bytes.count {
+			// a torn header: the crash landed inside a record's length/crc.
+			guard offset + recordHeaderByteCount <= bytes.count else { break }
+			let length = Int(ByteCodec.readUInt32(bytes, at: offset))
+			let checksum = ByteCodec.readUInt32(bytes, at: offset + 4)
+			let bodyStart = offset + recordHeaderByteCount
+			// a torn body: the length survived, the frame did not.
+			guard length <= bytes.count - bodyStart else { break }
+			let body = Array(bytes[bodyStart..<(bodyStart + length)])
+			guard CRC32.checksum(body) == checksum else {
+				// a complete record whose bytes disagree with its checksum is
+				// corruption, not a torn write: stop at the last valid record
+				// and name the offset. the tail is left in place — a repair
+				// would destroy the only evidence of what went wrong.
+				logger.warning(
+					"webui rooms: WAL checksum mismatch at byte \(offset) — keeping the \(walOps.count) valid record(s) before it"
+				)
+				return (snapshot, walOps)
+			}
+			walOps.append(body)
+			offset = bodyStart + length
+			validEnd = offset
 		}
-		try handle.seekToEnd()
-		try handle.write(contentsOf: data)
-		// one fsync per coalesced batch, not per frame: the durability point
-		// the room directory relies on.
-		try handle.synchronize()
-		try handle.close()
+
+		if offset < bytes.count {
+			// the tail is incomplete: truncate it so the next append starts at
+			// a record boundary, then answer the valid prefix.
+			logger.warning(
+				"webui rooms: WAL torn tail at byte \(offset) — truncating \(bytes.count - offset) incomplete byte(s), keeping \(walOps.count) record(s)"
+			)
+			let handle = try FileHandle(forWritingTo: walURL)
+			try handle.truncate(atOffset: UInt64(validEnd))
+			try handle.close()
+		}
+		return (snapshot, walOps)
 	}
 }

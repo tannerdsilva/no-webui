@@ -118,8 +118,10 @@ public enum WebSceneItem: Sendable {
 	/// a server-sent-event stream.
 	case sse(any RoutePath.Type, @Sendable (HTTPRequest) -> AsyncStream<SSEEvent>)
 	/// declare that this app mounts the durable room services
-	/// (`DiskWALStore`, `PresenceBeacon`, `RoomDirectory`). a scene set without
-	/// one serves pages and nothing else: no room directory, no WAL, no beacon.
+	/// (`WALThreadPoolService`, `DiskWALStore`, `PresenceBeacon`,
+	/// `RoomDirectory`) and the default `room` transport they back. a scene set
+	/// without one serves pages and nothing else: no room directory, no WAL, no
+	/// beacon, no binary ingress.
 	case durable
 
 }
@@ -173,6 +175,17 @@ public protocol WebApp: Sendable {
 
 extension WebApp {
 	public var configuration: WebUIServerConfig { WebUIServerConfig() }
+
+	/// the room a `.durable` scene mounts when the app does not build its own
+	/// ingress.
+	///
+	/// the name is the string an island's `syncRoom` has to hash: the client
+	/// writes it into every WUI2 header, and a frame for another room is
+	/// refused rather than folded into this one. an app whose island names a
+	/// different room constructs its own ``RoomIngress`` and sets
+	/// `configuration.binaryIngress` — `.durable` is the zero-configuration
+	/// room, not the only one.
+	public static var durableRoomID: String { "app" }
 
 	/// where the durable room services keep their files: a `.webui-rooms`
 	/// directory in the working directory, overridable per app.
@@ -430,7 +443,7 @@ extension WebApp {
 		roomStorageRoot: URL
 	) -> WebAppPlan {
 		let scenes = app.body
-		let configuration = app.configuration
+		var configuration = app.configuration
 		var capabilities: [String] = []
 		var durable = false
 		for scene in scenes {
@@ -442,6 +455,15 @@ extension WebApp {
 			default:
 				break
 			}
+		}
+		// a `.durable` scene mounts the four room services and hands the
+		// server the transport they back. the ingress is not a `Service` — it
+		// has nothing to start — so it rides the configuration, not the group.
+		var roomServices: [any Service] = []
+		if durable {
+			let mount = Self.roomMount(root: roomStorageRoot)
+			configuration.binaryIngress = mount.ingress
+			roomServices = mount.services
 		}
 		let routes = Self.routes(
 			for: scenes,
@@ -458,7 +480,7 @@ extension WebApp {
 			configuration: configuration,
 			buildStamp: buildStamp,
 			capabilities: capabilities,
-			roomServices: durable ? Self.roomServices(root: roomStorageRoot) : []
+			roomServices: roomServices
 		)
 	}
 
@@ -550,18 +572,37 @@ extension WebApp {
 		)
 	}
 
-	/// the durable room services, in start order: the WAL the rooms persist
-	/// through, the beacon that fans presence out, and the directory that owns
+	/// the durable room services, in start order, and the ingress they back:
+	/// the pool the WAL's blocking calls run on, the WAL the rooms persist
+	/// through, the beacon that coalesces presence, and the directory that owns
 	/// both.
-	private static func roomServices(root: URL) -> [any Service] {
-		let store = DiskWALStore(configuration: DiskWALStore.Configuration(root: root))
+	///
+	/// the pool comes first because the store it serves is started behind it,
+	/// and a shutdown unwinds the group in reverse — the store's final flush
+	/// runs while the pool it dispatches onto is still up.
+	private static func roomMount(root: URL) -> (services: [any Service], ingress: RoomIngress) {
+		let pool = WALThreadPoolService()
+		let store = DiskWALStore(
+			configuration: DiskWALStore.Configuration(root: root, executor: pool.executor)
+		)
 		let backplane = InMemoryPubSubBackplane()
 		let presence = PresenceBeacon(backplane: backplane)
+		let authorizer = PeerRoomAuthorizer()
 		let rooms = RoomDirectory(
-			authorizer: StaticRoomAuthorizer(),
+			authorizer: authorizer,
 			persistence: store,
 			backplane: backplane
 		)
-		return [store, presence, rooms]
+		let ingress = RoomIngress(
+			roomID: Self.durableRoomID,
+			rooms: rooms,
+			presence: presence,
+			authorizer: authorizer
+		) { _, _ in
+			// the zero-configuration room has no domain projection: the frame is
+			// already in the room's log, and the fan-out is the frame itself.
+			[]
+		}
+		return ([pool, store, presence, rooms], ingress)
 	}
 }

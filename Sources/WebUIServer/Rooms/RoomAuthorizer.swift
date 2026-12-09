@@ -136,3 +136,27 @@ public struct StaticRoomAuthorizer: RoomAuthorizer {
 		return nil
 	}
 }
+
+// MARK: - PeerRoomAuthorizer
+
+/// the WUI2 socket's own grant rule: a `peer-<n>` session is an editor, and
+/// nothing else is admitted.
+///
+/// this is the rule the collaboration probes share, and it is a rule about the
+/// *transport*, not about an auth stack: the link shim binds its socket with
+/// the replica's peer id, the ingress spells that as `peer-<n>`, and the room
+/// admits the replica it is already talking to. a deployment with real
+/// identities answers with its own ``RoomAuthorizer`` (the demo's
+/// `HostRoomAuthorizer`); this conformer exists so a probe — or a
+/// ``WebApp``'s default `.durable` room — needs no identity service to be a
+/// working room.
+public struct PeerRoomAuthorizer: RoomAuthorizer {
+	/// the session-name prefix a peer id is spelled with on the room wire.
+	public static let sessionPrefix = RoomIngress.sessionPrefix
+
+	public init() {}
+
+	public func role(for sessionID: String, roomID: String) async -> RoomRole? {
+		sessionID.hasPrefix(Self.sessionPrefix) ? .editor : nil
+	}
+}

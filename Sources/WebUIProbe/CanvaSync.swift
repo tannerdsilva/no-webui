@@ -15,6 +15,11 @@ import WebUIServer
 // the shape. `designer/phase3-multiplayer-offline-gate.mjs` spawns
 // `WebUIProbe --canva-sync <port>` and drives three tabs against it.
 //
+// since n5a the transport is `WebUIServer.RoomIngress`, not a probe-local room:
+// the ingress owns the bind, the ACL, presence, catch-up, the canonical log and
+// the fan-out, and this file owns only the Canva step — decode the record and
+// apply it to the room's document.
+//
 // the meta tags are the gate's server identity: a stale process on the port
 // answers without them.
 
@@ -71,6 +76,33 @@ struct CanvaSyncPage: View {
 	}
 }
 
+// MARK: - CanvaRoomState
+
+/// the room's domain document: the per-shape pose register the digest is
+/// computed from.
+///
+/// it is the app-owned half of the room — the ingress never sees it. the
+/// `commit` closure is the only writer, so "the room's digest" is a fact the
+/// server can report without trusting a socket.
+actor CanvaRoomState {
+	/// the numbers the stats route reports.
+	struct Snapshot: Sendable {
+		var entries = 0
+		var digest = ""
+	}
+
+	private var document = CanvaPoseDocument()
+
+	/// apply one durable record; a stale or duplicate stamp changes nothing.
+	func apply(_ record: CanvaSyncRecord) {
+		document.apply(record)
+	}
+
+	func snapshot() -> Snapshot {
+		Snapshot(entries: document.liveCount, digest: document.digest())
+	}
+}
+
 // MARK: - CanvaSyncProbe
 
 /// `WebUIProbe --canva-sync [port]` — the phase-3 proof server.
@@ -93,7 +125,29 @@ enum CanvaSyncProbe {
 			print("WebUIProbe --canva-sync: no artifact at \(canvaArtifactPath) — the region will stay server-rendered; run `swift package --disable-sandbox plugin wasm-island`")
 		}
 
-		let hub = RoomHub()
+		let backplane = InMemoryPubSubBackplane()
+		let presence = PresenceBeacon(backplane: backplane)
+		let authorizer = PeerRoomAuthorizer()
+		let rooms = RoomDirectory(
+			authorizer: authorizer,
+			persistence: InMemoryDocumentStore(),
+			backplane: backplane
+		)
+		let state = CanvaRoomState()
+		// the app's durable step: one WUI2 payload, one Canva record. the
+		// ingress has already put the frame in the room's log, so a peer that
+		// hears the fan-out can rely on it surviving a reconnect's catch-up.
+		let ingress = RoomIngress(
+			roomID: "canva",
+			rooms: rooms,
+			presence: presence,
+			authorizer: authorizer
+		) { frame, _ in
+			if let record = CanvaSyncRecord(payload: frame.payload) {
+				await state.apply(record)
+			}
+			return []
+		}
 		let router = Router {
 			Route.page("/") { request in
 				CanvaSyncPage(
@@ -103,26 +157,30 @@ enum CanvaSyncProbe {
 				)
 			}
 			Route.get("/sync/stats") { _ in
-				let stats = await hub.stats()
+				let stats = await ingress.stats()
+				let document = await state.snapshot()
 				return HTTPResponse(
 					headers: ["Content-Type": "application/json", "Cache-Control": "no-store"],
-					body: .text(statsJSON(stats))
+					body: .text(statsJSON(stats, document))
 				)
 			}
 		}
 		let server = WebUIServer(
 			router: router,
-			config: WebUIServerConfig(port: port, assets: assets, binaryIngress: hub)
+			config: WebUIServerConfig(port: port, assets: assets, binaryIngress: ingress)
 		)
-		await hub.attach { frame, connections in
+		await ingress.attach { frame, connections in
 			await server.send(binary: frame, to: connections)
 		}
-		await hub.setRequestCounter { await server.servedRequestCount }
+		await ingress.setRequestCounter { await server.servedRequestCount }
+		// the gate reads this as proof the ACL door is not a claim; it is a
+		// door, not a constructor side effect, so the host asks once here.
+		await ingress.runACLSelfCheck()
 		let group = ServiceGroup(
 			services: [
 				WebUIServerService(server: server),
-				hub.directory,
-				hub.presence,
+				rooms,
+				presence,
 			],
 			gracefulShutdownSignals: [.sigterm, .sigint]
 		)
@@ -134,7 +192,7 @@ enum CanvaSyncProbe {
 	}
 
 	/// the diagnostics document the gate parses.
-	static func statsJSON(_ stats: RoomHub.Stats) -> String {
+	static func statsJSON(_ stats: RoomIngress.Stats, _ document: CanvaRoomState.Snapshot) -> String {
 		var json = "{"
 		json += "\"commits\":\(stats.commits),"
 		json += "\"refusals\":\(stats.refusals),"
@@ -145,11 +203,11 @@ enum CanvaSyncProbe {
 		json += "\"boundPeers\":\(stats.boundPeers),"
 		json += "\"leaderBound\":\(stats.leaderBound),"
 		json += "\"leaderConnection\":\(stats.leaderConnection),"
-		json += "\"documentEntries\":\(stats.documentEntries),"
+		json += "\"documentEntries\":\(document.entries),"
 		json += "\"logCount\":\(stats.logCount),"
 		json += "\"lastSequence\":\(stats.lastSequence),"
 		json += "\"requests\":\(stats.requests),"
-		json += "\"digest\":\"\(stats.documentDigest)\""
+		json += "\"digest\":\"\(document.digest)\""
 		json += "}"
 		return json
 	}

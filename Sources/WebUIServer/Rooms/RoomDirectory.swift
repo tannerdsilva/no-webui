@@ -96,6 +96,15 @@ final class ActiveRoomState: Sendable {
 			return (payload, $0.lastSeq, $0.residentBytes)
 		}
 	}
+
+	/// the room's canonical log, oldest first, as the encoded frames it
+	/// accepted.
+	///
+	/// a copy, taken under the same lock the append path holds: a catch-up
+	/// reads one consistent prefix, never a log with a half-appended frame.
+	func frames() -> [[UInt8]] {
+		state.withLock { $0.log }
+	}
 }
 
 // MARK: - RoomDirectory
@@ -210,6 +219,16 @@ public actor RoomDirectory: Service {
 	public func isResident(roomID: String) -> Bool { rooms[roomID] != nil }
 	public var evictedRoomCount: UInt64 { evictedRooms }
 	public func lastSequence(roomID: String) -> UInt64? { rooms[roomID]?.lastSequence }
+
+	/// the room's canonical log, oldest first, as the encoded frames it
+	/// accepted — what a reconnecting peer is replayed.
+	///
+	/// an unknown (or evicted and not yet reloaded) room is empty. the caller
+	/// that needs a resident room joins first, which is what ``RoomIngress``'s
+	/// bind does before it asks.
+	public func history(roomID: String) -> [[UInt8]] {
+		rooms[roomID]?.frames() ?? []
+	}
 
 	// MARK: eviction
 

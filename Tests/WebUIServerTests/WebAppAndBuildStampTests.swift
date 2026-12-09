@@ -174,7 +174,8 @@ struct WebAppPlanTests {
 			roomStorageRoot: FileManager.default.temporaryDirectory
 				.appendingPathComponent("n3d-rooms", isDirectory: true)
 		)
-		#expect(plan.roomServices.count == 3, "the WAL, the presence beacon and the room directory")
+		#expect(plan.roomServices.count == 4, "the WAL pool, the WAL, the presence beacon and the room directory")
+		#expect(plan.configuration.binaryIngress != nil, "the durable room's ingress rides the server configuration")
 	}
 }
 
