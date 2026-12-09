@@ -31,6 +31,9 @@ private struct ResponderApp: WebApp {
 
 	@WebSceneBuilder var body: [WebSceneItem] {
 		WebSceneItem.responder(.delete, ItemPath.self, MethodEchoResponder())
+		WebSceneItem.routes([
+			Route(method: .get, pattern: PathPattern("/table"), responder: MethodEchoResponder()),
+		])
 	}
 }
 
@@ -53,6 +56,14 @@ struct ResponderSceneTests {
 		// the scene named ONE method: the same path on a GET must not reach it.
 		let (_, getResponse) = try await URLSession.shared.data(from: URL(string: "http://127.0.0.1:\(port)/item")!)
 		#expect((getResponse as? HTTPURLResponse)?.statusCode != 200, "an unrouted method must not answer 200")
+
+		// an adopted route table answers too: this is the door a framework
+		// route family (a chunked-upload set) uses, and it must route exactly
+		// as a scene row does.
+		let (_, tableResponse) = try await URLSession.shared.data(from: URL(string: "http://127.0.0.1:\(port)/table")!)
+		let tableHTTP = try #require(tableResponse as? HTTPURLResponse)
+		#expect(tableHTTP.statusCode == 200, "an adopted route must answer")
+		#expect(tableHTTP.value(forHTTPHeaderField: "x-echo-method") == "get")
 
 		running.cancel()
 		try await hostRun(bounded: .seconds(15), "the responder app's group to finish shutting down") {

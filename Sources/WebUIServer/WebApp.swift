@@ -91,6 +91,15 @@ public enum WebSceneItem: Sendable {
 	/// the general one, and it is the only scene that can answer `DELETE`/
 	/// `PATCH` or attach headers to a rendered document.
 	case responder(_ method: HTTPMethod, _ path: any RoutePath.Type, _ responder: any Responder)
+	/// a route table that already exists — the door for a framework-provided
+	/// family whose handlers are internal but whose routes are complete.
+	///
+	/// a chunked-upload family is the motivating case: it spans GET, DELETE and
+	/// a streaming `PATCH` with its own byte budget, so no per-route scene can
+	/// spell it, and re-implementing it in the caller would fork a framework
+	/// contract. the table is adopted verbatim, which is why this is a scene and
+	/// not a second server.
+	case routes([Route])
 	/// declare that this app mounts the durable room services
 	/// (`WALThreadPoolService`, `DiskWALStore`, `PresenceBeacon`,
 	/// `RoomDirectory`) and the default `room` transport they back. a scene set
@@ -540,6 +549,9 @@ extension WebApp {
 				// body, so a host or a probe route is one scene row rather than
 				// a second server.
 				routes.append(Route(method: method, pattern: path.pattern, responder: responder))
+			case .routes(let table):
+				// a complete table, adopted verbatim (a chunked-upload family).
+				routes.append(contentsOf: table)
 			case .durable:
 				// a declaration, not a route: the services it asks for are mounted
 				// by `plan(_:buildStamp:roomStorageRoot:)`.
