@@ -113,11 +113,14 @@ func stepperBytes() {
     #expect(html == "<div class=\"stepper stepper--sm\" data-component-id=\"st\" data-event=\"click\" role=\"group\" aria-label=\"Stepper\"><button class=\"stepper__btn\" id=\"st-dec\" aria-label=\"Decrease\">−</button><span class=\"stepper__value\">4</span><button class=\"stepper__btn\" id=\"st-inc\" aria-label=\"Increase\">+</button></div>")
 }
 
-/// the string renderer's bytes, including the stray quote after each value
+/// the 1.x renderer spelled `value="1""` — a stray quote after every value,
+/// which is not valid html and not representable through a typed attribute.
+/// the conversion fixes it; every other byte is unchanged (attribute order,
+/// classes, ids, aria and the wired pair).
 @Test("WebUIOtp keeps its pinned bytes")
 func otpBytes() {
     let html = WebUIOTP(length: 4, value: [1, 2], size: .lg, error: true, id: "otp", onChange: handler).markup.html
-    #expect(html == "<div class=\"otp otp--lg otp--error\" aria-label=\"One-time code\"><input class=\"otp__cell otp__cell--filled\" id=\"otp-cell-0\" type=\"text\" inputmode=\"numeric\" maxlength=\"1\" value=\"1\"\" aria-label=\"Digit 1\" data-component-id=\"otp-cell-0\" data-event=\"input\"><input class=\"otp__cell otp__cell--filled\" id=\"otp-cell-1\" type=\"text\" inputmode=\"numeric\" maxlength=\"1\" value=\"2\"\" aria-label=\"Digit 2\" data-component-id=\"otp-cell-1\" data-event=\"input\"><input class=\"otp__cell otp__cell--active\" id=\"otp-cell-2\" type=\"text\" inputmode=\"numeric\" maxlength=\"1\" value=\"\"\" aria-label=\"Digit 3\" data-component-id=\"otp-cell-2\" data-event=\"input\"><input class=\"otp__cell\" id=\"otp-cell-3\" type=\"text\" inputmode=\"numeric\" maxlength=\"1\" value=\"\"\" aria-label=\"Digit 4\" data-component-id=\"otp-cell-3\" data-event=\"input\"></div>")
+    #expect(html == "<div class=\"otp otp--lg otp--error\" aria-label=\"One-time code\"><input class=\"otp__cell otp__cell--filled\" id=\"otp-cell-0\" type=\"text\" inputmode=\"numeric\" maxlength=\"1\" value=\"1\" aria-label=\"Digit 1\" data-component-id=\"otp-cell-0\" data-event=\"input\"><input class=\"otp__cell otp__cell--filled\" id=\"otp-cell-1\" type=\"text\" inputmode=\"numeric\" maxlength=\"1\" value=\"2\" aria-label=\"Digit 2\" data-component-id=\"otp-cell-1\" data-event=\"input\"><input class=\"otp__cell otp__cell--active\" id=\"otp-cell-2\" type=\"text\" inputmode=\"numeric\" maxlength=\"1\" value=\"\" aria-label=\"Digit 3\" data-component-id=\"otp-cell-2\" data-event=\"input\"><input class=\"otp__cell\" id=\"otp-cell-3\" type=\"text\" inputmode=\"numeric\" maxlength=\"1\" value=\"\" aria-label=\"Digit 4\" data-component-id=\"otp-cell-3\" data-event=\"input\"></div>")
 }
 
 /// the 121-cell QR block, the step strip, the digit row and the recovery list

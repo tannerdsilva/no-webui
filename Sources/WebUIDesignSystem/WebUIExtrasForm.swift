@@ -211,21 +211,41 @@ public struct WebUIOTP: View {
         self.id = id; self.onChange = onChange
     }
 
-    // this renderer stays string-shaped: it emits `<input … value="1""`, a stray
-    // double quote after the value (a 1.x bug kept for byte identity). no typed
-    // attribute door can spell an unbalanced quote — `.value`/`.custom` escape
-    // `"` to `&quot;` — so converting it would change the served bytes.
-    public func render(into buffer: inout HTMLBuffer) {
-        let digits = value ?? []
-        var html = "<div class=\"otp\(Self.classFor(size))\(error ? " otp--error" : "")\"" + Aria.label(RenderContext.currentStrings.oneTimeCode).render() + ">"
-        for i in 0..<length {
-            let filled = i < digits.count
-            let cellID = id.map { " id=\"\(htmlEscape("\($0)-cell-\(i)"))\"" } ?? ""
-            let cellAttrs = id.map { wiredControlAttributes(id: "\($0)-cell-\(i)", event: .input, handler: onChange) } ?? ""
-            html += "<input class=\"otp__cell\(filled ? " otp__cell--filled" : "")\(i == digits.count ? " otp__cell--active" : "")\"\(cellID) type=\"text\" inputmode=\"numeric\" maxlength=\"1\" value=\"\(filled ? "\(digits[i])" : "")\"\"" + Aria.label(RenderContext.currentStrings.digit(i + 1)).render() + "\(cellAttrs)>"
+    /// one cell's attributes, in the order the 1.x renderer emitted them.
+    /// the value is the only byte that moved: the old renderer spelled
+    /// `value="1""` (a stray quote after the value), which is not representable
+    /// through a typed attribute and is not valid html either.
+    private func cellAttributes(index i: Int, digits: [Int]) -> [ElementAttribute] {
+        let filled = i < digits.count
+        var attributes: [ElementAttribute] = [
+            .class(ClassName("otp__cell\(filled ? " otp__cell--filled" : "")\(i == digits.count ? " otp__cell--active" : "")")),
+        ]
+        if let id { attributes.append(.id("\(id)-cell-\(i)")) }
+        attributes.append(.type("text"))
+        attributes.append(.inputmode("numeric"))
+        attributes.append(.maxlength(1))
+        attributes.append(.value(filled ? "\(digits[i])" : ""))
+        attributes.append(.aria([.label(RenderContext.currentStrings.digit(i + 1))]))
+        if let id {
+            attributes.append(contentsOf: wiredControlAttributeList(
+                id: "\(id)-cell-\(i)", event: .input, handler: onChange
+            ))
         }
-        html += "</div>"
-        buffer.append(html)
+        return attributes
+    }
+
+    public var body: some View {
+        let digits = value ?? []
+        let rootAttributes: [ElementAttribute] = [
+            .class(ClassName("otp\(Self.classFor(size))\(error ? " otp--error" : "")")),
+            .aria([.label(RenderContext.currentStrings.oneTimeCode)]),
+        ]
+
+        return Element(.div, rootAttributes) {
+            for i in 0..<length {
+                VoidElement(.input, cellAttributes(index: i, digits: digits))
+            }
+        }
     }
 }
 
