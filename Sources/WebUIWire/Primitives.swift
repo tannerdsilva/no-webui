@@ -333,6 +333,45 @@ public struct Input: ArenaBackedView {
         self.onChange = onChange
     }
 
+	/// a control for a typed form field.
+	///
+	/// the `name` is the field's own `wireName` and the `type` is the kind its
+	/// value type declares, so the control a page renders and the decode its
+	/// handler reads name the same field. `accept` is the mime vocabulary a file
+	/// field advertises, joined into the one `accept` attribute.
+	///
+	/// `type` overrides the kind the field declares — the element's own
+	/// ``InputType`` (a superset of ``InputKind``: it can say `radio`, `range`,
+	/// `submit`, which a value type cannot). `nil` is "derive from the field",
+	/// so this door has no spelling for "emit no `type` attribute": a control
+	/// with no type posts as text, and a typed field always knows its kind.
+	///
+	/// a `.textarea` kind is the one field kind with no `<input type>` spelling —
+	/// it is an element, not an input — so a multi-line field renders here as its
+	/// text entry and belongs to ``TextArea`` instead.
+	public init<V: FormFieldValue>(
+		_ field: FormField<V>,
+		placeholder: String? = nil,
+		value: String? = nil,
+		required: Bool = false,
+		accept: [MIMEType] = [],
+		type: InputType? = nil
+	) {
+		self.init(
+			name: field.wireName,
+			placeholder: placeholder ?? "",
+			type: type ?? Self.elementType(for: field.inputKind),
+			value: value ?? "",
+			required: required,
+			accept: accept.map(\.rawValue).joined(separator: ",")
+		)
+	}
+
+	/// the `<input type>` a form-field kind renders as.
+	private static func elementType(for kind: InputKind) -> InputType {
+		InputType(rawValue: kind.rawValue) ?? .text
+	}
+
     /// the caller's closure as the one binding this element carries: it routes
     /// under the input's own `id` (the pass mints when there is none) and
     /// answers `.refresh`, so the page re-renders after the body ran.
@@ -488,6 +527,23 @@ public struct Link: View {
         self.init(text, href: route.href, class: `class`, target: target, rel: rel)
     }
 
+	/// a link to a readable in-page anchor: the href is the target's fragment.
+	///
+	/// the destination is spelled `#` + the slug, so it resolves as a fragment of
+	/// the current page and never as a scheme of its own; it is then handed to the
+	/// `href` door, which is where every destination this type emits is sanitized
+	/// (a slug cannot escape the fragment, and a rejected href renders its text
+	/// alone rather than an `<a>` with no destination).
+	public init(
+		_ label: String,
+		to anchor: AnchorTarget,
+		class: ClassName? = nil,
+		target: LinkTarget? = nil,
+		rel: LinkRel? = nil
+	) {
+		self.init(label, href: "#" + anchor.fragmentSlug, class: `class`, target: target, rel: rel)
+	}
+
     public func render(into buffer: inout HTMLBuffer) {
         // a rejected href still renders the text alone, never an empty `<a>`;
         // `.href` sanitizes the already-sanitized value again (idempotent) and
@@ -632,11 +688,24 @@ public struct OrderedList: ArenaBackedView {
 
 // MARK: - Table Elements
 /// a simple table from header labels and rows of views, for tabular data that needs no routing.
+///
+/// a cell is a ``ViewNode``: the builder's own product, so a row costs no
+/// existential box per cell. the `[[any View]]` door stays for the call sites
+/// that still hold erased views (deprecated in `T33`); it maps each cell to the
+/// node it would have bridged to, which renders the same bytes.
 public struct Table: View {
     public let headers: [String]
-    public let rows: [[any View]]
+    public let rows: [[ViewNode]]
     public let `class`: ClassName?
+    /// rows of views the caller already erased — each cell becomes its node.
     public init(headers: [String], rows: [[any View]], class: ClassName? = nil) {
+        self.headers = headers
+        self.rows = rows.map { $0.map { $0.viewNode } }
+        self.class = `class`
+    }
+
+    /// rows the builder already produced.
+    public init(headers: [String], rows: [[ViewNode]], class: ClassName? = nil) {
         self.headers = headers
         self.rows = rows
         self.class = `class`
@@ -708,6 +777,13 @@ public struct Label: View {
         self.class = `class`
         self.leading = nil
     }
+
+	/// a label bound to a typed form field's control: `for` is the field's own
+	/// `wireName`, so the text a reader clicks and the input that receives the
+	/// focus cannot name different fields.
+	public init<V: FormFieldValue>(_ text: String, for field: FormField<V>, class: ClassName? = nil) {
+		self.init(text, for: field.wireName, class: `class`)
+	}
 
     /// a label with a leading view — the shape `Label("Save", systemImage: .check)`
     /// settles into. `for` is ignored: an icon label is not a form label.
@@ -985,6 +1061,33 @@ public struct Form: ArenaBackedView {
         self.onSubmit = onSubmit
         self.content = content()
     }
+
+	/// a form that posts to a typed route, under a typed encoding.
+	///
+	/// `action` is the route's own ``RoutePath/href`` and `enctype` is the
+	/// encoding's mime spelling, so the path a form posts to and the pattern the
+	/// router registers cannot drift — and a form cannot post a body encoding the
+	/// server was never told to parse.
+	///
+	/// the default encoding is `urlencoded`, so this door always emits
+	/// `enctype`; the string door emits it only when asked. the two are
+	/// byte-identical once the string door is given the same enctype (pinned by
+	/// `TypedPrimitivesTests`).
+	public init(
+		to route: some RoutePath,
+		method: FormMethod = .post,
+		encoding: FormEncoding = .urlencoded,
+		csrfToken: String? = nil,
+		@ViewBuilder content: () -> ViewNode
+	) {
+		self.init(
+			action: route.href,
+			method: method,
+			enctype: encoding.rawValue,
+			csrfToken: csrfToken,
+			content: content
+		)
+	}
 
     /// the exact `method` attribute value this form emits, or nil when the
     /// attribute should be omitted entirely.
