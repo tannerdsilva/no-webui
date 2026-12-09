@@ -27,6 +27,35 @@ import Synchronization
 // page agree by construction), the observer keeps the store registry's
 // liveness table honest, and the reaper drops an idle session's store once its
 // last socket is gone.
+//
+// MARK: - why this is not a `WebApp` yet
+//
+// `WebSceneItem` is a compile-time scene list: `.page(route, page.Type)` names a
+// TYPE and calls its `static document(for:runtime:)`, and the other cases are
+// equally type- or declaration-shaped. a host's route table is a *value* — one
+// entry per `Page` a caller declared at run time, each answered by the host
+// responder because only it can resolve the cookie, pick the session's store
+// and render for that principal. `WebSceneItem` has no case for "GET this path,
+// answered by this responder instance": `.post`/`.upload` pin a non-GET method,
+// and `.sse` — the one instance-closure case that does answer a GET — hard-wires
+// its body to `SSE.response`, so an html page cannot ride it.
+//
+// the narrowest seam that would close it is one enum case and one switch arm:
+//
+//     case responder(any RoutePath.Type, any Responder)          // WebSceneItem
+//     // in WebApp.routes(for:):
+//     case .responder(let path, let responder):
+//         routes.append(Route(method: .get, pattern: path.pattern, responder: responder))
+//
+// with that, this type's `run()` becomes `try await app.run()` (the app's body
+// is `[.responder("/", host), …]`, one per declaration, with `configuration`
+// carrying `HostAuthorizer`/`SessionLivenessObserver`), and the server
+// construction and the group below move into `WebApp` where every other product
+// keeps them. it is not done here because `Sources/WebUIServer/` is a
+// different slice's file set; until then the pieces this type owns are the
+// host's own — its ports, its state layer, its reaper, its sweep — and the
+// server and its group are the two lines the framework already owns everywhere
+// else.
 
 // MARK: - the two server seams, answered by the host
 
@@ -192,6 +221,12 @@ public struct AuthenticatedHostService: Service, Sendable {
 		serverConfig.socketObserver = SessionLivenessObserver(stores: stores, revocation: revocation)
 		self.init(
 			host: host,
+			// one dispatch table: the server routes events through `pages.events`,
+			// and every render pass registers into the `RenderContext` the server
+			// established for the request — which names that same router. handing
+			// the router over keeps a deployment's host-table registrations
+			// reachable, and the pass keeps the render and the socket on one
+			// table even when a page wraps a context of its own.
 			server: WebUIServer(
 				router: Self.routeTable(declarations, host: host),
 				eventRouter: pages.events,

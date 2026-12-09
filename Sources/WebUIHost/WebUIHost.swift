@@ -21,11 +21,15 @@
 //   (`SocketRevocationBus`, an actor).
 // - `SessionPages.swift` — the per-session state layer (`SessionStores` +
 //   one render loop per session), and `PageActions`, the door a control uses
-//   to mutate and ship the patch it caused.
+//   to mutate and ship the patch it caused. every pass renders inside the
+//   `RenderContext` the server established for the request, so the page's
+//   controls and the socket that reaches them share one router and one render
+//   token; `events` is the fallback for a render no server is driving.
 // - `AuthenticatedHost.swift` — the struct façade that composes all four.
 // - `AuthenticatedHostService.swift` — the same composition as a `Service`:
 //   the server, its authorizer and observer, and the idle-session reaper in
-//   one `ServiceGroup`.
+//   one `ServiceGroup`. it is not a `WebApp` yet, and the file's header says
+//   exactly which `WebSceneItem` case is missing and why.
 //
 // the target depends on `WebUIState`, and `SessionPages` is what makes that
 // edge real: the manifest declared it from the start, and until the host owned

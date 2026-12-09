@@ -47,11 +47,6 @@ enum PasskeyMarkup {
 		return out
 	}
 
-	/// `name="value"`, leading space included, both halves escaped.
-	static func attribute(_ name: String, _ value: String) -> String {
-		" " + htmlEscape(name) + "=\"" + htmlEscape(value) + "\""
-	}
-
 	/// the options json with every `<` written as the six characters
 	/// backslash-u-0-0-3-c, so a display name containing a closing script tag
 	/// cannot terminate the block.
@@ -74,29 +69,85 @@ enum PasskeyMarkup {
 		return out
 	}
 
-	/// the inert options block the bridge reads by id.
-	static func writeOptionsScript(_ optionsJSON: String, id: String, into buffer: inout HTMLBuffer) {
-		buffer.append("<script type=\"application/json\" id=\"")
-		buffer.append(htmlEscape(id))
-		buffer.append("\">")
-		buffer.append(escapedJSON(optionsJSON))
-		buffer.append("</script>")
-	}
-
-	/// the `role="alert"` paragraph the bridge fills in and reveals.
-	static func writeErrorParagraph(id: String, into buffer: inout HTMLBuffer) {
-		buffer.append("<p id=\"" + htmlEscape(id) + "-error\" class=\"webui-passkey-error\"")
-		buffer.append(" role=\"alert\" hidden></p>")
-	}
-
-	/// the data attributes both controls share — endpoint, options id, and the
-	/// csrf token only when a host passed one.
-	static func controlAttributes(endpoint: String, optionsID: String, csrfToken: String?) -> String {
-		var text = attribute("data-endpoint", endpoint) + attribute("data-options", optionsID)
+	/// the data and aria attributes both controls share — endpoint, options id,
+	/// the csrf token only when a host passed one, and the error paragraph the
+	/// bridge reveals — as the typed attribute bag the serializer escapes.
+	///
+	/// this was a pre-rendered attribute string; the bag is its typed
+	/// equivalent. the order is the string's order (it is part of the pinned
+	/// markup), and every value is escaped at `ElementAttribute.parsed()` — the
+	/// one door — so a data payload cannot ship unescaped.
+	static func controlAttributes(
+		endpoint: String,
+		optionsID: String,
+		csrfToken: String?
+	) -> [ElementAttribute] {
+		var bag: [ElementAttribute] = [
+			.data(name: "endpoint", value: endpoint),
+			.data(name: "options", value: optionsID),
+		]
 		if let csrfToken {
-			text += attribute("data-csrf", csrfToken)
+			bag.append(.data(name: "csrf", value: csrfToken))
 		}
-		return text + attribute("aria-describedby", optionsID + "-error")
+		bag.append(.aria([.describedby(optionsID + "-error")]))
+		return bag
+	}
+
+	/// the inert options block the bridge reads by id.
+	///
+	/// a `<script>` element is outside `Tag`'s element vocabulary by
+	/// construction (document-level and scripting tags belong to
+	/// `HTMLDocument`), so this is the one narrow primitive that writes it — the
+	/// same shape `Iframe` takes: a typed attribute bag folded through the one
+	/// serializer, then the json (whose `<` is already a unicode escape) as the
+	/// element's raw text.
+	static func writeOptionsScript(_ optionsJSON: String, id: String, into buffer: inout HTMLBuffer) {
+		let bag: [ElementAttribute] = [.type("application/json"), .id(id)]
+		buffer.beginElement("script", bag.flatMap { $0.parsed() }.map(serializeAttr).joined())
+		buffer.endOpenTag()
+		buffer.append(escapedJSON(optionsJSON))
+		buffer.endElement()
+	}
+}
+
+// MARK: - the two script primitives
+
+/// the inert options block, as a view.
+private struct PasskeyOptionsScript: View {
+	let optionsJSON: String
+	let id: String
+
+	func render(into buffer: inout HTMLBuffer) {
+		PasskeyMarkup.writeOptionsScript(optionsJSON, id: id, into: &buffer)
+	}
+}
+
+/// the bridge's script tag, as a view. same reason: a `<script>` is not a
+/// content element the typed `Tag` vocabulary names.
+private struct PasskeyRuntimeScript: View {
+	func render(into buffer: inout HTMLBuffer) {
+		buffer.append(PasskeyRuntime.scriptTag)
+	}
+}
+
+/// the `role="alert"` paragraph the bridge fills in and reveals.
+///
+/// typed: the id, the class, the alert role and the bare `hidden` flag are all
+/// entries in the one attribute vocabulary, so the paragraph's bytes are the
+/// serializer's and not a hand-built string.
+private struct PasskeyErrorParagraph: View {
+	let id: String
+
+	var body: some View {
+		Element(
+			.p,
+			[
+				.id(id + "-error"),
+				.class(ClassName("webui-passkey-error")),
+				.role(.alert),
+				.flag(.hidden),
+			]
+		)
 	}
 }
 
@@ -129,17 +180,28 @@ public struct PasskeyButton<C: PasskeyCeremonyKind>: View {
 		self.csrfToken = csrfToken
 	}
 
-	public func render(into buffer: inout HTMLBuffer) {
+	/// the control's attributes: `type`, the ceremony mode, then the shared
+	/// pair (endpoint, options id, csrf, describedby), in the pinned order.
+	private func attributes(optionsID: String) -> [ElementAttribute] {
+		[
+			.type("button"),
+			.data(name: "webui-passkey", value: C.mode.rawValue),
+		] + PasskeyMarkup.controlAttributes(
+			endpoint: endpoint,
+			optionsID: optionsID,
+			csrfToken: csrfToken
+		)
+	}
+
+	@ViewBuilder
+	public var body: some View {
 		let id = PasskeyMarkup.optionsID(for: ceremony.optionsJSON, kind: "button")
-		PasskeyMarkup.writeOptionsScript(ceremony.optionsJSON, id: id, into: &buffer)
-		buffer.append("<button type=\"button\"")
-		buffer.append(PasskeyMarkup.attribute("data-webui-passkey", C.mode.rawValue))
-		buffer.append(PasskeyMarkup.controlAttributes(endpoint: endpoint, optionsID: id, csrfToken: csrfToken))
-		buffer.append(">")
-		buffer.appendEscaped(label ?? C.defaultLabel)
-		buffer.append("</button>")
-		PasskeyMarkup.writeErrorParagraph(id: id, into: &buffer)
-		buffer.append(PasskeyRuntime.scriptTag)
+		PasskeyOptionsScript(optionsJSON: ceremony.optionsJSON, id: id)
+		Element(.button, attributes(optionsID: id)) {
+			Text(label ?? C.defaultLabel)
+		}
+		PasskeyErrorParagraph(id: id)
+		PasskeyRuntimeScript()
 	}
 }
 
@@ -172,15 +234,27 @@ public struct PasskeyAutofill<C: PasskeyCeremonyKind>: View {
 		self.csrfToken = csrfToken
 	}
 
-	public func render(into buffer: inout HTMLBuffer) {
+	/// the field's attributes: `type`, the autofill hint, the placeholder, the
+	/// ceremony mode, then the shared pair — in the pinned order.
+	private func attributes(optionsID: String) -> [ElementAttribute] {
+		[
+			.type("text"),
+			.autocomplete("username webauthn"),
+			.placeholder(placeholder),
+			.data(name: "webui-passkey-autofill", value: C.mode.rawValue),
+		] + PasskeyMarkup.controlAttributes(
+			endpoint: endpoint,
+			optionsID: optionsID,
+			csrfToken: csrfToken
+		)
+	}
+
+	@ViewBuilder
+	public var body: some View {
 		let id = PasskeyMarkup.optionsID(for: ceremony.optionsJSON, kind: "autofill")
-		PasskeyMarkup.writeOptionsScript(ceremony.optionsJSON, id: id, into: &buffer)
-		buffer.append("<input type=\"text\" autocomplete=\"username webauthn\"")
-		buffer.append(PasskeyMarkup.attribute("placeholder", placeholder))
-		buffer.append(PasskeyMarkup.attribute("data-webui-passkey-autofill", C.mode.rawValue))
-		buffer.append(PasskeyMarkup.controlAttributes(endpoint: endpoint, optionsID: id, csrfToken: csrfToken))
-		buffer.append(">")
-		PasskeyMarkup.writeErrorParagraph(id: id, into: &buffer)
-		buffer.append(PasskeyRuntime.scriptTag)
+		PasskeyOptionsScript(optionsJSON: ceremony.optionsJSON, id: id)
+		VoidElement(.input, attributes(optionsID: id))
+		PasskeyErrorParagraph(id: id)
+		PasskeyRuntimeScript()
 	}
 }

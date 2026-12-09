@@ -73,17 +73,32 @@ extension PageRequest {
 	/// restart, so ids are stable), render under the render context that carries
 	/// this pass's router and session, and hand back the router so the catalog
 	/// can bind it. a page author writes the body and nothing else.
+	///
+	/// **the ambient pass wins.** a server that already opened `renderSession` on
+	/// its own router established a ``RenderContext`` for the request, and that
+	/// router is the ONE table the socket dispatches through. installing
+	/// `router` here would register this page's controls in a second table the
+	/// transport never consults — the classic "page-local vs server-router"
+	/// mismatch, where the page looks right and every control is dead. so the
+	/// caller-supplied router is the fallback for a render that has no pass
+	/// around it (a test, an embedded channel, a background job), and the
+	/// ambient context is used verbatim — locale, boundary and all — when it
+	/// names this pass.
 	public func render<D: BufferRendering>(
 		on router: EventRouter,
 		_ body: () throws -> D
 	) rethrows -> RenderedPage {
-		router.begin(renderSession)
-		let html = try RenderContext.$current.withValue(
-			RenderContext(router: router, session: renderSession)
-		) {
+		let context: RenderContext
+		if let ambient = RenderContext.current, ambient.session == renderSession {
+			context = ambient
+		} else {
+			router.begin(renderSession)
+			context = RenderContext(router: router, session: renderSession)
+		}
+		let html = try RenderContext.$current.withValue(context) {
 			try body().markup
 		}
-		return RenderedPage(html: html, router: router, renderToken: renderToken)
+		return RenderedPage(html: html, router: context.router, renderToken: renderToken)
 	}
 }
 
@@ -187,7 +202,7 @@ public struct AuthenticatedCatalog: PageCatalog {
 
 /// renders one page for one principal and binds the result.
 ///
-/// the ordering is the security property: the token is minted *here*, the page
+/// the ordering is the security property: the token is settled *here*, the page
 /// is rendered against it, and only then is the router bound. a render that
 /// throws leaves nothing bound, so a failed render cannot leave a live entry
 /// pointing at a half-registered router.
@@ -197,11 +212,7 @@ struct CatalogPageResponder: Responder {
 	let table: any SessionRouterTable
 
 	func respond(to request: HTTPRequest) async throws -> HTTPResponse {
-		// §7.2 rule 4: entropy failure fails the render. a tokenless page would
-		// ship every control inert — worse than an error, because it looks fine.
-		guard let token = RenderToken.mint() else {
-			throw WebUIFailure.entropyUnavailable
-		}
+		let token = try Self.renderToken(for: request)
 		let rendered = try await page.render(
 			PageRequest(
 				path: request.path,
@@ -216,6 +227,28 @@ struct CatalogPageResponder: Responder {
 			renderToken: RenderKey(value: rendered.renderToken.value)
 		)
 		return HTTPResponse(rendered.html)
+	}
+
+	/// the render token this pass runs under.
+	///
+	/// **one token per pass.** a server mints a token per page request and
+	/// stamps it on the request; that token names the render session the server
+	/// opened, so it is also the token the page must publish and the socket will
+	/// echo. minting a second one here would open a second render session on the
+	/// same router — a page whose controls register under a token the server
+	/// never minted, and a dispatch table that keeps one dead entry per page
+	/// load (exactly the leak `RouterTable`'s LRU exists to bound).
+	///
+	/// a request assembled by hand (a test, an embedded channel) carries no
+	/// token, and that is the only case this mints one.
+	static func renderToken(for request: HTTPRequest) throws -> RenderToken {
+		guard request.renderToken.value.isEmpty else { return request.renderToken }
+		// §7.2 rule 4: entropy failure fails the render. a tokenless page would
+		// ship every control inert — worse than an error, because it looks fine.
+		guard let minted = RenderToken.mint() else {
+			throw WebUIFailure.entropyUnavailable
+		}
+		return minted
 	}
 }
 

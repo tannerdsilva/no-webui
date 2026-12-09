@@ -105,24 +105,31 @@ public struct Chart: View, ChartConfigurable {
 		self.markHandler = nil
 	}
 
-	// MARK: render
+	// MARK: body
 
-	public func render(into buffer: inout HTMLBuffer) {
-		let resolved = chartSpec.resolve(widthOverride: nil)
+	/// the figure, as one arena node: the emitter already paints a `ViewNode`,
+	/// so there is nothing left for this view to concatenate.
+	///
+	/// the two wirings differ only in the per-mark attributes they contribute,
+	/// so the branch is at the composition and not inside the painter: a
+	/// server-routed chart registers each mark with the event router, a static
+	/// one leaves them addressable and inert.
+	@ViewBuilder
+	public var body: some View {
 		if let markHandler {
 			ChartSVGEmitter.render(
-				resolved,
+				chartSpec.resolve(widthOverride: nil),
 				id: chartSpec.id,
 				ariaLabel: chartSpec.ariaLabel,
 				wiring: ServerChartWiring(chartID: chartSpec.id ?? "chart", handler: markHandler)
-			).render(into: &buffer)
+			)
 		} else {
 			ChartSVGEmitter.render(
-				resolved,
+				chartSpec.resolve(widthOverride: nil),
 				id: chartSpec.id,
 				ariaLabel: chartSpec.ariaLabel,
 				wiring: StaticChartWiring()
-			).render(into: &buffer)
+			)
 		}
 	}
 

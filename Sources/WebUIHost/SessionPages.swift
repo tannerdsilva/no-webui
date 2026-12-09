@@ -219,8 +219,15 @@ public final class SessionPages: Sendable {
 	/// the registry every session's store lives in.
 	public let stores: SessionStores
 
-	/// the router every render pass registers into, and the one the server
-	/// dispatches events through.
+	/// the router a render pass registers into when it runs *outside* a server
+	/// pass, and the router a host hands its server so both agree.
+	///
+	/// a hosted render never installs this router: the server establishes a
+	/// ``RenderContext`` for every page request, and that context's router is the
+	/// table the socket dispatches through. this one is the fallback for a
+	/// render the server is not driving — a test's own loop, a background job, an
+	/// embedded channel — which is exactly the case ``render(_:for:document:)``
+	/// serves when it finds no pass around it.
 	public let events: EventRouter
 
 	private let routers: any SessionRouterTable
@@ -264,11 +271,16 @@ public final class SessionPages: Sendable {
 
 	/// the default document: a body, a title, and the render token the client
 	/// echoes back on its socket.
+	///
+	/// the body arrives already rendered — it is the pass's bytes — so it enters
+	/// the document through `Raw`: the provenance is the render pass one frame
+	/// up the stack, not a caller's string, and re-materializing it through the
+	/// node walk would be the same bytes for a copy.
 	public static func plainDocument(title: String) -> @Sendable (String, RenderToken) -> String {
 		{ body, token in
 			HTMLDocument(
 				title: title,
-				body: .trusted(body),
+				body: { Raw(UnsafeMarkup.trusted(body)) },
 				runtimeConfig: RuntimeConfig(renderToken: token.value)
 			).markup.html
 		}
@@ -282,6 +294,12 @@ public final class SessionPages: Sendable {
 	/// on first use), take the session's loop, install the actions a control
 	/// uses, and let the loop diff. a first render is a full page by
 	/// definition; every later pass ships only what moved.
+	///
+	/// the context is the ambient one when a server established it for this
+	/// request, and the host's own ``events`` router otherwise. one pass, one
+	/// router: the server opened `request.renderSession` on the table its socket
+	/// dispatches through, so registering anywhere else would ship controls the
+	/// transport can never reach.
 	public func render<P: StatefulPage>(
 		_ page: P,
 		for request: PageRequest,
@@ -298,11 +316,16 @@ public final class SessionPages: Sendable {
 		guard let store = resolution.store else { throw SessionPageError.stateTypeConflict }
 
 		let loop = hostedPage(for: key, page: page, store: store)
-		let context = RenderContext(router: events, session: request.renderSession)
+		let context: RenderContext
+		if let ambient = RenderContext.current, ambient.session == request.renderSession {
+			context = ambient
+		} else {
+			context = RenderContext(router: events, session: request.renderSession)
+		}
 		guard let patch = loop.render(in: context) else { throw SessionPageError.renderBusy }
 
 		let markup = document(patch.html, request.renderToken)
-		return RenderedPage(html: .trusted(markup), router: events, renderToken: request.renderToken)
+		return RenderedPage(html: .trusted(markup), router: context.router, renderToken: request.renderToken)
 	}
 
 	/// the store `session` holds, created from `initial` when it holds none.
