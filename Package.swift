@@ -819,6 +819,12 @@ let package = Package(
                 "WebUIBuild",
                 "WebUIWire",
                 "WebUITool",
+                // the devx suite (N4b) drives the server's dev reload door on a
+                // real socket: a command plugin's module is not importable from a
+                // test target (SwiftPM refuses plugin → library edges), so the
+                // door the `gate release`/`dev watch` verbs use is proven where
+                // it is implemented — the server — rather than through the plugin.
+                "WebUIServer",
                 .product(name: "RAW_sha256", package: "rawdog"),
             ]
         ),

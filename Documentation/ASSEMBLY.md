@@ -16,7 +16,8 @@ every developer action is a single command. there are no shell scripts.
 | host the auth demo on :9091 | `swift run WebUIExample --auth` | — |
 | smoke gate (server + checks + teardown) | `swift package --disable-sandbox plugin gate smoke` | disabled |
 | full-stack gate (server + live WS round-trips + teardown) | `swift package --disable-sandbox plugin gate fullstack-smoke` | disabled |
-| watch loop (rebuild + restart on source change) | `swift package --disable-sandbox plugin dev watch` | disabled |
+| release gate (islands → release build → budget → both smoke gates, on `.build/release-gate`) | `swift package --disable-sandbox plugin gate release` | disabled |
+| watch loop (rebuild + restart on source change; `--islands none\|all\|Product,...` also cross-builds `--no-strip` islands into its own `wasm/` scratch and broadcasts a dev-reload frame, `--cycles N` counts build+serve rounds, `--dry-run` prints the plan) | `swift package --disable-sandbox plugin dev watch` | disabled |
 | browser gate (playwright layout, self-contained) | `node designer/browser-smoke.mjs` | none (not a plugin) |
 | port probe | `swift package plugin dev probe [port]` | on |
 | regenerate showcase into designer/previews/ | `swift package plugin showcase --allow-writing-to-package-directory` | on (write permission) |
@@ -143,6 +144,7 @@ lock above), so hosting and checking happen inside one invocation.
 |---|---|
 | `gate smoke` | served asset bytes == `designer/assets/` source; page-structure signatures; self-containment; CSP |
 | `gate fullstack-smoke` | live WebSocket round-trips (ping/pong, click/echo, DOM patch via FragmentUpdate) driven through node |
+| `gate release` | the whole release ladder in one command: `wasm-island --all` → `swift build -c release` → `gate budget` → `smoke` + `fullstack-smoke`, every rung on the separate `.build/release-gate` scratch (the invocation holds `.build`) |
 | `browser-smoke` (node) | real-layout invariants in headless Chromium (playwright), screenshot to `.smoke/browser.png`; not a plugin verb because chromium cannot run inside the plugin sandbox |
 | `phase1`–`phase5` (node) | the five desktop vertical proofs: shell/tier, Canva, 3-tab offline, sheets, editor/IME |
 | `media-pipeline-probe`, `extension-rpc-probe`, `a11y-desktop-audit`, `webgl2-probe` (node) | upload/range/CSP, sandboxed RPC, canvas a11y mirrors + dev watch, GLES3/fallback |

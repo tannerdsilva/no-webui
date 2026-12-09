@@ -18,6 +18,7 @@ import PackagePlugin
 //   swift package --disable-sandbox plugin dev watch [--port 9123] [--product WebUISmokeTest]
 //                                                      [--scratch .build/dev-watch] [--cycles N]
 //                                                      [--interval-ms 250] [--timeout S]
+//                                                      [--islands none|all|Product,...] [--dry-run]
 //
 // serve / showcase-serve bind, so the command-plugin sandbox must be disabled
 // (bind() fails with EPERM even with the local network permission — that
@@ -47,6 +48,80 @@ private func forwardDevTermination(_ sig: Int32) {
 		kill(devChildPID, sig)
 	}
 	exit(0)
+}
+
+/// the dev reload door's wire names (N4b). the server's spelling lives in
+/// `WebUIServer.DevReloadDoor`, which a command plugin cannot import (a plugin
+/// target may depend on executables only), so the watcher restates the two
+/// constants the wire *is*: the path it posts to and the header it proves
+/// itself with.
+private let DevReloadPath = "/__webui/dev-reload"
+private let DevReloadHeader = "X-WebUI-Dev"
+
+/// a `--islands` value that names nothing this package ships.
+struct IslandSelectionError: Error, CustomStringConvertible {
+	let description: String
+}
+
+/// the `--islands` selection: none (the default), every island product, or a
+/// named list. parsing is separate from building so a typo fails before the
+/// loop spends a cross-build on it.
+enum IslandSelection: Equatable {
+	case none
+	case all
+	case products([String])
+
+	/// parse one `--islands` value against the island products this package
+	/// declares. a value that names no product, or one the package does not
+	/// ship, is a failure carrying the message to print.
+	static func parse(_ value: String, available: [String]) -> Result<IslandSelection, IslandSelectionError> {
+		let text = value.trimmingCharacters(in: .whitespaces)
+		if text.isEmpty || text == "none" { return .success(.none) }
+		if text == "all" { return .success(.all) }
+		var products: [String] = []
+		for piece in text.split(separator: ",") {
+			let name = piece.trimmingCharacters(in: .whitespaces)
+			guard !name.isEmpty else { continue }
+			guard available.contains(name) else {
+				return .failure(IslandSelectionError(
+					description: "unknown island product '\(name)' — expected none, all, or a comma-separated list of: \(available.joined(separator: ", "))"
+				))
+			}
+			if !products.contains(name) { products.append(name) }
+		}
+		guard !products.isEmpty else {
+			return .failure(IslandSelectionError(description: "--islands needs none, all, or a comma-separated product list"))
+		}
+		return .success(.products(products))
+	}
+
+	/// one line naming the selection.
+	var summary: String {
+		switch self {
+		case .none: return "none"
+		case .all: return "all"
+		case .products(let products): return products.joined(separator: ", ")
+		}
+	}
+
+	/// whether a product is in this selection (the manifest walk asks).
+	func selects(_ product: String) -> Bool {
+		switch self {
+		case .none: return false
+		case .all: return true
+		case .products(let products): return products.contains(product)
+		}
+	}
+
+	/// the wasm-island invocations this selection becomes, one argument list each
+	/// (`--product` takes exactly one product per invocation; `--all` is one run).
+	var commands: [String] {
+		switch self {
+		case .none: return []
+		case .all: return ["--all"]
+		case .products(let products): return products.map { "--product \($0)" }
+		}
+	}
 }
 
 @main
@@ -227,6 +302,17 @@ struct WebUIDevPlugin: CommandPlugin {
 	/// page up until the next successful build. every child is terminated on
 	/// the way out, including on SIGINT/SIGTERM, so no orphan server survives
 	/// the invocation.
+	///
+	/// `--cycles N` counts completed build+serve rounds: the initial serve is
+	/// round 1, each successful change-driven rebuild is one more. `--cycles 1`
+	/// is therefore "build, serve once, and exit" — the shape a gate wants —
+	/// while a developer watching a tree simply omits the flag.
+	///
+	/// `--islands` cross-builds islands after the host build (see
+	/// `rebuildIslands`): the nested invocation runs on `<scratch>/wasm`, a
+	/// scratch root of its own, for the reason above. the artifacts land in that
+	/// directory as `webui-<name>.wasm`, which is what the server's dev island
+	/// door serves in front of the embedded table.
 	private func watch(context: PluginContext, arguments: [String]) async throws {
 		var extractor = ArgumentExtractor(arguments)
 		let port = extractor.extractOption(named: "port").first ?? "9123"
@@ -235,12 +321,48 @@ struct WebUIDevPlugin: CommandPlugin {
 		let intervalMS = max(50, Int(extractor.extractOption(named: "interval-ms").first ?? "250") ?? 250)
 		let cycles = extractor.extractOption(named: "cycles").first.flatMap(Int.init)
 		let timeoutSeconds = extractor.extractOption(named: "timeout").first.flatMap(Double.init) ?? 0
+		let islandsOption = extractor.extractOption(named: "islands").first ?? "none"
+		let dryRun = extractor.extractFlag(named: "dry-run") > 0
 
 		let root = context.package.directoryURL
 		let scratch = scratchOption.hasPrefix("/")
 			? URL(fileURLWithPath: scratchOption)
 			: root.appendingPathComponent(scratchOption)
 		let base = "http://127.0.0.1:\(port)"
+
+		// the island selection is parsed before anything is built, so a typo is a
+		// usage error rather than a cross-build five minutes into the loop.
+		let availableIslands = context.package.products
+			.map(\.name)
+			.filter { $0.hasSuffix("Island") }
+			.sorted()
+		let islands: IslandSelection
+		switch IslandSelection.parse(islandsOption, available: availableIslands) {
+		case .success(let selection):
+			islands = selection
+		case .failure(let message):
+			Diagnostics.error("dev watch: \(message)")
+			return
+		}
+
+		if dryRun {
+			// the resolved plan, printed without building or serving. a gate (or a
+			// developer) can read what the loop *would* do, so argument handling is
+			// checkable without waiting on a cross-build.
+			print("watch plan:")
+			print("  product \(product) on :\(port)")
+			print("  scratch \(scratch.path)")
+			print("  islands \(islands.summary)")
+			if islands != .none {
+				print("  island scratch \(watchWasmDirectory(scratch).path) → artifacts at \(watchWasmDirectory(scratch).path)/webui-<name>.wasm")
+				for command in islands.commands {
+					print("  island command swift package --scratch-path \(watchWasmDirectory(scratch).path) --disable-sandbox plugin wasm-island --no-strip \(command)")
+				}
+			}
+			print("  reload POST \(base)\(DevReloadPath) (header \(DevReloadHeader): 1)")
+			print("  cycles \(cycles.map(String.init) ?? "unbounded")")
+			return
+		}
 
 		try? FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true)
 		_ = FileManager.default.createFile(atPath: scratch.appendingPathComponent("watch.log").path, contents: nil)
@@ -254,19 +376,29 @@ struct WebUIDevPlugin: CommandPlugin {
 			devWatchChildPID = -1
 		}
 
+		let wasmDirectory = islands == .none ? nil : watchWasmDirectory(scratch)
 		watchLog("watch: \(product) · watching Sources/, Plugins/, designer/assets/, Package.swift")
 		watchLog("watch: build scratch \(scratch.path) (the invocation holds .build; a nested build there would deadlock)")
+		if let wasmDirectory {
+			watchLog("watch: islands \(islands.summary) → \(wasmDirectory.path) (built there, served there — its own scratch root)")
+		}
 
 		let initial = await runBuild(root: root, scratch: scratch, product: product)
 		watchRecord(scratch, "initial " + (initial.code == 0 ? "ok" : "failed") + " \(Int(initial.seconds * 1000))")
+		var rounds = 0
 		if initial.code == 0 {
 			watchLog(String(format: "watch: initial build ok in %.0f ms", initial.seconds * 1000))
-			if let next = try? spawnServer(scratch: scratch, product: product, port: port) {
+			if let wasmDirectory { await rebuildIslands(root: root, scratch: scratch, selection: islands) }
+			if let next = try? spawnServer(
+				scratch: scratch, product: product, port: port, wasmDirectory: wasmDirectory
+			) {
 				child = next
 				devWatchChildPID = next.processIdentifier
 				if await waitReady(base: base, process: next) {
 					watchLog("watch: serving \(base)")
 					watchRecord(scratch, "serving \(port)")
+					await reload(port: port, scratch: scratch)
+					rounds = 1
 				} else {
 					watchLog("watch: server did not become ready on :\(port) — run with --disable-sandbox")
 					watchRecord(scratch, "not-ready \(port)")
@@ -281,10 +413,16 @@ struct WebUIDevPlugin: CommandPlugin {
 			watchLog(String(format: "watch: initial build FAILED in %.0f ms (exit %d); watching for a fix", initial.seconds * 1000, initial.code))
 			watchLog(errorLines(initial.output))
 		}
+		if let cycles, rounds >= max(1, cycles) {
+			if let child { stopChild(child) }
+			devWatchChildPID = -1
+			watchLog("watch: stopped after \(rounds) round(s)")
+			watchRecord(scratch, "stopped \(rounds)")
+			return
+		}
 
 		var last = snapshot(root: root)
 		let started = Date()
-		var rebuilds = 0
 
 		while devWatchStop == 0 {
 			if timeoutSeconds > 0, Date().timeIntervalSince(started) > timeoutSeconds {
@@ -317,19 +455,26 @@ struct WebUIDevPlugin: CommandPlugin {
 				watchLog(errorLines(rebuild.output))
 				continue
 			}
-			rebuilds += 1
 			watchLog(String(format: "watch: rebuilt in %.0f ms", rebuild.seconds * 1000))
 			watchRecord(scratch, "rebuild ok \(Int(rebuild.seconds * 1000))")
+
+			// islands ride the host rebuild: a failed island build keeps the last
+			// good artifacts (and the running server) rather than stopping the loop.
+			if let wasmDirectory { await rebuildIslands(root: root, scratch: scratch, selection: islands) }
 
 			if let child { stopChild(child) }
 			child = nil
 			devWatchChildPID = -1
-			if let next = try? spawnServer(scratch: scratch, product: product, port: port) {
+			if let next = try? spawnServer(
+				scratch: scratch, product: product, port: port, wasmDirectory: wasmDirectory
+			) {
 				child = next
 				devWatchChildPID = next.processIdentifier
 				if await waitReady(base: base, process: next) {
 					watchLog("watch: serving \(base)")
 					watchRecord(scratch, "restart ok \(port)")
+					await reload(port: port, scratch: scratch)
+					rounds += 1
 				} else {
 					watchLog("watch: server did not become ready on :\(port) after the rebuild")
 					watchRecord(scratch, "restart failed \(port)")
@@ -340,13 +485,227 @@ struct WebUIDevPlugin: CommandPlugin {
 			} else {
 				watchLog("watch: rebuilt, but no \(product) binary at \(binaryPath(scratch: scratch, product: product).path)")
 			}
-			if let cycles, rebuilds >= cycles { break }
+			if let cycles, rounds >= max(1, cycles) { break }
 		}
 
 		if let child { stopChild(child) }
 		devWatchChildPID = -1
-		watchLog("watch: stopped (\(rebuilds) rebuild(s))")
-		watchRecord(scratch, "stopped \(rebuilds)")
+		watchLog("watch: stopped (\(rounds) round(s))")
+		watchRecord(scratch, "stopped \(rounds)")
+	}
+
+	// MARK: - watch: islands
+
+	/// `<scratch>/wasm`: the nested island invocation's `--scratch-path` and the
+	/// directory the dev island door serves from. one path, two roles, on
+	/// purpose — the build root is the door's directory, so the bytes a rebuild
+	/// writes are the bytes a reload fetches, with no copy in between.
+	///
+	/// it is separate from both the package's `.build` (the invocation's lock)
+	/// and the loop's own `--scratch` (which the host build owns): two SwiftPM
+	/// processes never share a build root, so neither waits on the other's lock.
+	private func watchWasmDirectory(_ scratch: URL) -> URL {
+		scratch.appendingPathComponent("wasm")
+	}
+
+	/// the package's shipped island state: the stripped artifacts the embed table
+	/// and the budget gate read, plus the manifest that names them.
+	///
+	/// a dev cross-build overwrites both, so the loop snapshots them first and
+	/// puts them back after it has copied the fresh (unstripped) bytes into its
+	/// own directory. `restore` deletes an artifact the dev build created where
+	/// no shipped one existed, so a first-ever `--islands` run on a fresh clone
+	/// leaves no `--no-strip` artifact behind either.
+	struct ShippedIslandArtifacts {
+		let artifacts: [String: Data]
+		let manifest: Data?
+
+		static func artifactDirectory(_ root: URL) -> URL {
+			root.appendingPathComponent(".build/out/Products/Release-webassembly-wasm32")
+		}
+
+		static func manifestURL(_ root: URL) -> URL {
+			root.appendingPathComponent(".build/wasm-islands/IslandsManifest.json")
+		}
+
+		static func capture(root: URL) -> ShippedIslandArtifacts {
+			var artifacts: [String: Data] = [:]
+			let directory = Self.artifactDirectory(root)
+			if let names = try? FileManager.default.contentsOfDirectory(atPath: directory.path) {
+				for name in names where name.hasSuffix(".wasm") || name.hasSuffix(".wasm.gz") {
+					let path = directory.appendingPathComponent(name).path
+					if let bytes = FileManager.default.contents(atPath: path) { artifacts[path] = bytes }
+				}
+			}
+			return ShippedIslandArtifacts(
+				artifacts: artifacts,
+				manifest: FileManager.default.contents(atPath: Self.manifestURL(root).path)
+			)
+		}
+
+		func restore(root: URL) {
+			let directory = Self.artifactDirectory(root)
+			let current = (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []
+			for name in current where name.hasSuffix(".wasm") || name.hasSuffix(".wasm.gz") {
+				let path = directory.appendingPathComponent(name).path
+				if artifacts[path] == nil { try? FileManager.default.removeItem(atPath: path) }
+			}
+			for (path, bytes) in artifacts {
+				try? bytes.write(to: URL(fileURLWithPath: path), options: .atomic)
+			}
+			if let manifest {
+				try? FileManager.default.createDirectory(
+					at: Self.manifestURL(root).deletingLastPathComponent(), withIntermediateDirectories: true
+				)
+				try? manifest.write(to: Self.manifestURL(root), options: .atomic)
+			}
+		}
+	}
+
+	/// cross-build the selected islands after a host build, copy each artifact to
+	/// `<scratch>/wasm/webui-<name>.wasm`, and log its bytes.
+	///
+	/// every failure is logged and swallowed: the loop keeps serving the last good
+	/// artifacts, because an island mid-edit is the normal case this loop exists
+	/// for.
+	///
+	/// **the shipped-artifact directory is restored afterwards.** the island verb
+	/// writes into the package's `.build/out/Products/Release-webassembly-wasm32/`
+	/// and patches `.build/wasm-islands/IslandsManifest.json`; a `--no-strip` dev
+	/// artifact is 4 MB where the stripped one is 480 KB, so leaving it there
+	/// would trip the budget gate and embed debug sections into the next host
+	/// build. the dev loop takes a snapshot, copies the fresh bytes into its own
+	/// directory, and puts the shipped state back — the dev artifact never
+	/// escapes `<scratch>/wasm/`.
+	private func rebuildIslands(root: URL, scratch: URL, selection: IslandSelection) async {
+		let directory = watchWasmDirectory(scratch)
+		try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+		let shipped = ShippedIslandArtifacts.capture(root: root)
+		defer { shipped.restore(root: root) }
+		let logURL = scratch.appendingPathComponent("watch-islands.log")
+		_ = FileManager.default.createFile(atPath: logURL.path, contents: nil)
+		let logHandle = try? FileHandle(forWritingTo: logURL)
+		defer { try? logHandle?.close() }
+
+		let started = Date()
+		var invocations: [[String]] = []
+		switch selection {
+		case .none:
+			return
+		case .all:
+			invocations.append(["--all"])
+		case .products(let products):
+			invocations = products.map { ["--product", $0] }
+		}
+		var failed: [String] = []
+		for extra in invocations {
+			let process = Process()
+			process.currentDirectoryURL = root
+			process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+			// one nested invocation per product (or one `--all`), each on the
+			// island plugin's own scratch path: `--disable-sandbox` lifts the
+			// sandbox for the nested plugin invocation, and `--scratch-path`
+			// gives it a build root the outer invocation does not hold.
+			process.arguments = [
+				"swift", "package",
+				"--package-path", root.path,
+				"--scratch-path", directory.path,
+				"--disable-sandbox",
+				"plugin", "wasm-island",
+				"--no-strip",
+			] + extra
+			let sink = logHandle ?? FileHandle.standardOutput
+			process.standardOutput = sink
+			process.standardError = sink
+			do {
+				try process.run()
+			} catch {
+				failed.append(extra.last ?? extra.joined(separator: " "))
+				watchLog("watch: island build could not start: \(error)")
+				continue
+			}
+			process.waitUntilExit()
+			if process.terminationStatus != 0 {
+				failed.append(extra.last ?? extra.joined(separator: " "))
+			}
+		}
+
+		let names = islandCapabilityNames(root: root)
+		var copied: [(name: String, bytes: Int)] = []
+		for (product, name) in names.sorted(by: { $0.key < $1.key }) {
+			guard selection.selects(product) else { continue }
+			let source = root
+				.appendingPathComponent(".build/out/Products/Release-webassembly-wasm32")
+				.appendingPathComponent(product + ".wasm")
+				let destination = directory.appendingPathComponent("webui-\(name).wasm")
+			guard let bytes = try? Data(contentsOf: source) else {
+				watchLog("watch: island \(product) has no artifact at \(source.path) — the last good copy keeps serving")
+				continue
+			}
+			do {
+				try bytes.write(to: destination, options: .atomic)
+				copied.append((name, bytes.count))
+			} catch {
+				watchLog("watch: island \(product) could not be copied: \(error)")
+			}
+		}
+
+		let elapsed = Int(Date().timeIntervalSince(started) * 1000)
+		if failed.isEmpty {
+			let summary = copied.map { "\($0.name) \($0.bytes) B" }.joined(separator: ", ")
+			watchLog(String(format: "watch: islands ok in %d ms — ", elapsed) + (summary.isEmpty ? "no artifacts" : summary))
+			watchRecord(scratch, "islands ok \(copied.count) \(copied.reduce(0) { $0 + $1.bytes })")
+		} else {
+			watchLog(String(format: "watch: islands FAILED in %d ms", elapsed) + " — \(failed.joined(separator: ", ")); the last good artifacts keep serving")
+			watchRecord(scratch, "islands failed \(failed.count)")
+		}
+	}
+
+	/// product → capability name, read from the manifest the island plugin writes.
+	///
+	/// the name is not guessable from the product without re-deriving the
+	/// plugin's camelCase → kebab-case rule, and a page asks for the name, not the
+	/// product: reading the manifest keeps the dev directory's filenames and the
+	/// page's URLs the same single source of truth.
+	private func islandCapabilityNames(root: URL) -> [String: String] {
+		let manifest = root.appendingPathComponent(".build/wasm-islands/IslandsManifest.json")
+		guard let data = try? Data(contentsOf: manifest),
+			let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+			let islands = object["islands"] as? [[String: Any]]
+		else { return [:] }
+		var names: [String: String] = [:]
+		for island in islands {
+			guard let product = island["product"] as? String, let name = island["name"] as? String else { continue }
+			names[product] = name
+		}
+		return names
+	}
+
+	/// ask a freshly restarted server to reload every page it has.
+	///
+	/// a plain `URLSession` POST with the watcher's header: the same Foundation
+	/// stack the readiness probe already uses (`FoundationNetworking` on Linux,
+	/// imported at the top of this file), so the loop needs no extra socket code.
+	/// a server that does not answer 204 (an older host, or one built without the
+	/// dev door) is a logged note, not a failure: the loop restarted it anyway.
+	private func reload(port: String, scratch: URL) async {
+		guard let url = URL(string: "http://127.0.0.1:\(port)\(DevReloadPath)") else { return }
+		var request = URLRequest(url: url)
+		request.httpMethod = "POST"
+		request.setValue("1", forHTTPHeaderField: DevReloadHeader)
+		request.setValue("0", forHTTPHeaderField: "Content-Length")
+		request.httpBody = Data()
+		let session = URLSession(configuration: .ephemeral)
+		defer { session.invalidateAndCancel() }
+		guard let (_, response) = try? await session.data(for: request),
+			let http = response as? HTTPURLResponse, http.statusCode == 204
+		else {
+			watchLog("watch: dev reload not acknowledged on :\(port) (the server has no dev-reload door)")
+			watchRecord(scratch, "reload ignored \(port)")
+			return
+		}
+		watchLog("watch: dev reload broadcast on :\(port)")
+		watchRecord(scratch, "reload \(port)")
 	}
 
 	/// run one `swift build` into the loop's own scratch root.
@@ -384,12 +743,26 @@ struct WebUIDevPlugin: CommandPlugin {
 		scratch.appendingPathComponent("debug").appendingPathComponent(product)
 	}
 
-	private func spawnServer(scratch: URL, product: String, port: String) throws -> Process? {
+	private func spawnServer(
+		scratch: URL,
+		product: String,
+		port: String,
+		wasmDirectory: URL?
+	) throws -> Process? {
 		let binary = binaryPath(scratch: scratch, product: product)
 		guard FileManager.default.isExecutableFile(atPath: binary.path) else { return nil }
 		let process = Process()
 		process.executableURL = binary
 		process.arguments = ["--port", port]
+		// the two development doors ride the environment, so the spawned host
+		// needs no new flag: `WEBUI_DEV_RELOAD` registers the reload route and
+		// `WEBUI_DEV_ISLAND_DIR` points the island artifact door at the
+		// directory the island rebuild just wrote. a host that reads neither
+		// (anything but `WebUISmokeTest`) behaves exactly as before.
+		var environment = ProcessInfo.processInfo.environment
+		environment["WEBUI_DEV_RELOAD"] = "1"
+		if let wasmDirectory { environment["WEBUI_DEV_ISLAND_DIR"] = wasmDirectory.path }
+		process.environment = environment
 		process.standardOutput = FileHandle.standardOutput
 		process.standardError = FileHandle.standardError
 		try process.run()

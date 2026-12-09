@@ -595,7 +595,10 @@ async function watchSection() {
     "--port", String(WATCH_PORT),
     "--product", "WebUISmokeTest",
     "--scratch", ".build/dev-watch",
-    "--cycles", "1",
+    // two rounds: the initial build+serve, then the touched rebuild. `--cycles`
+    // counts completed build+serve rounds (N4b), so 1 would exit after the
+    // initial serve and never observe the touch this section is about.
+    "--cycles", "2",
     "--timeout", "300",
   ], { cwd: ROOT, stdio: ["ignore", "pipe", "pipe"], detached: true });
 

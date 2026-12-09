@@ -2532,6 +2532,41 @@ final class Runner: Sendable {
 						)
 						continue
 					}
+					// the dev reload door (N4b): a loopback `POST` from `dev watch`
+					// answers 204 and broadcasts the reload frame to every connected
+					// page. the whole decision is `DevReloadDoor`'s, so a production
+					// config (`devReload == false`) is `.absent` here and the request
+					// takes the ordinary route path — the route does not exist.
+					switch DevReloadDoor.verdict(
+						devReload: config.devReload,
+						method: method,
+						path: path,
+						header: head.headers.first(name: DevReloadDoor.header),
+						isLoopback: isLoopbackPeer(channel.channel.remoteAddress)
+					) {
+					case .absent:
+						break
+					case .refused:
+						logger.warning(
+							"WebUIServer: refused a dev-reload request from \(channel.channel.remoteAddress.map { "\($0)" } ?? "an unknown peer") — the door is loopback-only and requires \(DevReloadDoor.header): 1"
+						)
+						try await respond(
+							channel: channel.channel,
+							body: "403 — the dev reload door is loopback-only and requires \(DevReloadDoor.header): 1",
+							contentType: "text/plain; charset=utf-8",
+							status: .forbidden
+						)
+						continue
+					case .accepted:
+						await sinks.broadcast(Array(DevReloadDoor.frame.utf8))
+						try await respond(
+							channel: channel.channel,
+							body: "",
+							contentType: "text/plain; charset=utf-8",
+							status: .noContent
+						)
+						continue
+					}
 					streaming = try await routePage(
 						channel: channel.channel,
 						method: method,
@@ -2727,6 +2762,22 @@ final class Runner: Sendable {
 						contentType: "text/javascript; charset=utf-8",
 						cacheControl: "no-cache"
 					)
+				} else if let directory = config.devIslandDirectory,
+					let artifact = DevIslandDirectory.artifact(directory: directory, path: path) {
+					// a rebuilt island artifact from `dev watch --islands`: served
+					// ahead of the embedded table so a reload picks up the bytes the
+					// rebuild just wrote, and `no-store` because the next rebuild
+					// replaces them under the same URL. only a dev config sets the
+					// directory, so a production page's island URL resolves exactly
+					// as before.
+					var buffer = channel.channel.allocator.buffer(capacity: artifact.count)
+					buffer.writeBytes(artifact)
+					try await respond(
+						channel: channel.channel,
+						bytes: buffer,
+						contentType: "application/wasm",
+						cacheControl: "no-store"
+					)
 				} else if let asset = assets[path] {
 					// host asset: vendor css/js, fonts, app scripts. the
 					// framework routes above win, so a host asset can never
@@ -2761,6 +2812,17 @@ final class Runner: Sendable {
 			}
 			if let lease = streaming { await lease.value }
 		}
+	}
+
+	/// whether a peer address is loopback: `127.0.0.0/8`, `::1`, or the
+	/// IPv4-mapped form of a v4 loopback. the dev reload door's only network
+	/// bound — an interface-bound server still refuses a remote caller.
+	private func isLoopbackPeer(_ address: SocketAddress?) -> Bool {
+		guard let address, let ip = address.ipAddress else { return false }
+		if ip == "::1" || ip.hasPrefix("127.") { return true }
+		let lower = ip.lowercased()
+		guard lower.hasPrefix("::ffff:") else { return false }
+		return lower.dropFirst("::ffff:".count).hasPrefix("127.")
 	}
 
 	/// route one request through the typed ``Router``.
@@ -3386,5 +3448,91 @@ final class ServerHTTPResponsePartHandler: ChannelOutboundHandler {
 		case .end(let trailers):
 			context.write(Self.wrapOutboundOut(.end(trailers)), promise: promise)
 		}
+	}
+}
+// MARK: - the dev reload door
+
+/// the dev-only reload door (N4b): one loopback `POST`, one broadcast.
+///
+/// the decision is a value function rather than three conditions inline, so the
+/// guard has one spelling and a test can drive it without a socket. a
+/// production config (`devReload == false`) answers ``Verdict/absent`` for
+/// every request — the same path that leaves an unmatched request to the
+/// router — so the route does not exist rather than existing and refusing.
+package enum DevReloadDoor {
+	/// the route `dev watch` posts to.
+	package static let path = "/__webui/dev-reload"
+	/// the header the watcher sends. a nonce for the watcher, not
+	/// authentication: the loopback check is what bounds the door.
+	package static let header = "X-WebUI-Dev"
+	/// the frame every connected page receives, byte for byte — a plain object
+	/// with a `type`, the shape the engine's dispatcher already parses.
+	package static let frame = "{\"type\":\"dev-reload\"}"
+
+	package enum Verdict: Equatable, Sendable {
+		/// not this door: the request takes the ordinary path (router → 404).
+		case absent
+		/// the door, but the guard failed: answer 403 and broadcast nothing.
+		case refused
+		/// the door, admitted: answer 204 and broadcast.
+		case accepted
+	}
+
+	/// the whole guard: the door must be enabled, the request must be the
+	/// door's `POST`, the watcher's header must be present, and the peer must
+	/// be loopback.
+	package static func verdict(
+		devReload: Bool,
+		method: HTTPMethod,
+		path: String,
+		header: String?,
+		isLoopback: Bool
+	) -> Verdict {
+		guard devReload, method == .post, path == DevReloadDoor.path else { return .absent }
+		guard header == "1", isLoopback else { return .refused }
+		return .accepted
+	}
+}
+
+// MARK: - the dev island directory
+
+/// the dev-only island artifact door (N4b): a rebuilt `.wasm` in the watcher's
+/// scratch directory is served at the same `/__assets/<file>` URL the embedded
+/// artifact answers, so a page's island fetch picks up the rebuild on reload.
+///
+/// the watcher names each artifact after its capability (`webui-<name>.wasm`),
+/// and the door resolves both the stable alias (`webui-<name>.wasm`) and the
+/// content-addressed form (`webui-<name>.<sha8>.wasm`) to that one file — a
+/// rebuild changes the hash the page publishes, so a hashed-only door would
+/// miss exactly the reload it exists for. only a `webui-<name>[.<sha8>].wasm`
+/// basename is eligible (no separator, no `..`, no other extension), so the
+/// door cannot be walked out of, and an absent file is `nil` so the embedded
+/// table answers unchanged.
+package enum DevIslandDirectory {
+	/// the file a request asks for, or nil when the door does not serve it.
+	package static func artifact(directory: String, path: String) -> [UInt8]? {
+		guard let name = assetName(path: path) else { return nil }
+		let file = (directory.hasSuffix("/") ? directory : directory + "/") + name + ".wasm"
+		guard let bytes = FileManager.default.contents(atPath: file), !bytes.isEmpty else { return nil }
+		return Array(bytes)
+	}
+
+	/// `webui-<name>` out of `/__assets/webui-<name>[.<sha8>].wasm`, or nil when
+	/// the path is not an island artifact URL.
+	package static func assetName(path: String) -> String? {
+		let prefix = "/__assets/"
+		guard path.hasPrefix(prefix) else { return nil }
+		var name = String(path.dropFirst(prefix.count))
+		guard name.hasSuffix(".wasm") else { return nil }
+		name = String(name.dropLast(".wasm".count))
+		if let dot = name.lastIndex(of: ".") {
+			let tag = name[name.index(after: dot)...]
+			if tag.count == 8, tag.allSatisfy({ $0.isHexDigit }) {
+				name = String(name[..<dot])
+			}
+		}
+		guard name.hasPrefix("webui-"), name.count > "webui-".count else { return nil }
+		guard name.allSatisfy({ $0.isLowercase || $0.isNumber || $0 == "-" }) else { return nil }
+		return name
 	}
 }

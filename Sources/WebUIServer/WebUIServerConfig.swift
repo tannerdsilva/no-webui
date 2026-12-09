@@ -185,6 +185,32 @@ public struct WebUIServerConfig: Sendable {
 	/// the two in-place paths cannot disagree about which regions ship.
 	public var refreshPolicy: RegionPolicy
 
+	/// the development reload door (N4b).
+	///
+	/// `false` — the default — registers nothing and answers exactly the bytes
+	/// it did before this seam existed: a production host cannot reach the
+	/// route because it does not exist.
+	///
+	/// `true` registers `POST /__webui/dev-reload` on the same host and port.
+	/// an accepted request (the `X-WebUI-Dev: 1` header from a loopback peer)
+	/// answers `204` and broadcasts the text frame ``{"type":"dev-reload"}`` to
+	/// every connected socket, which is how `dev watch` reloads a browser
+	/// without a second connection. it is a development seam, not a control
+	/// plane: the header is a nonce for the watcher, not authentication, and
+	/// the loopback check is what keeps it off a shared interface.
+	public var devReload: Bool
+
+	/// a directory of freshly cross-built island artifacts to serve at
+	/// `/__assets/<file>` **in front of** the embedded asset table (N4b).
+	///
+	/// `nil` — the default — serves only the embedded assets. `dev watch
+	/// --islands` points it at its own `wasm/` scratch, so the page's
+	/// `webui-<name>.wasm` fetch reaches the artifact that rebuild just wrote
+	/// instead of the one the host binary embedded. it never changes the
+	/// production asset path: only a file that exists in this directory and
+	/// ends in `.wasm` is served from it, and only a dev config sets it.
+	public var devIslandDirectory: String?
+
 	public init(
 		host: String = "0.0.0.0",
 		port: Int = 9090,
@@ -210,7 +236,9 @@ public struct WebUIServerConfig: Sendable {
 		socketObserver: (any SocketLifecycleObserver)? = nil,
 		binaryIngress: (any BinaryFrameIngress)? = nil,
 		refreshPolicy: RegionPolicy = .default,
-		crossOriginIsolation: Bool = false
+		crossOriginIsolation: Bool = false,
+		devReload: Bool = false,
+		devIslandDirectory: String? = nil
 	) {
 		// the decoder's own bound, refused here the way nio refuses it there
 		// (a `precondition`, not a clamp): a frame length above `UInt32.max` is
@@ -246,6 +274,8 @@ public struct WebUIServerConfig: Sendable {
 		self.binaryIngress = binaryIngress
 		self.refreshPolicy = refreshPolicy
 		self.crossOriginIsolation = crossOriginIsolation
+		self.devReload = devReload
+		self.devIslandDirectory = devIslandDirectory
 	}
 
 	/// the 2 GB Raspberry Pi 5 server preset (F16).
@@ -300,7 +330,9 @@ public struct WebUIServerConfig: Sendable {
 			authorizer: authorizer,
 			socketObserver: socketObserver,
 			refreshPolicy: .default,
-			crossOriginIsolation: false
+			crossOriginIsolation: false,
+			devReload: false,
+			devIslandDirectory: nil
 		)
 	}
 }

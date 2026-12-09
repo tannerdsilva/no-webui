@@ -289,6 +289,8 @@
     mounted = false;
   }
 
+  document.addEventListener('dev-reload', function () { location.reload(); });
+
   window.WebUIEngineDevHUD = {
     version: 1,
     mount: mount,

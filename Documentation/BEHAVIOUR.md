@@ -241,6 +241,14 @@ keys — a page never hand-writes them, and `.behavior(_:)` has no case for them
   default (`nil`/`false`) ships no element, no timer and no request; the engine's
   only cost at boot is one comparison. `dev watch` serves that asset while it
   rebuilds.
+  the HUD also listens for `dev-reload` on `document`: a `dev watch` rebuild
+  posts `/__webui/dev-reload` (loopback + `X-WebUI-Dev: 1`, a dev-only server
+  route) and the server broadcasts `{"type":"dev-reload"}` to every socket, so a
+  connected page reloads itself with no second socket in the page. the message
+  reaches the DOM through the dispatcher's last arm: **a message type the engine
+  does not consume is re-emitted on `document` as a `CustomEvent` named for its
+  type** — the HUD's one listener is `dev-reload`, and a production page (no HUD
+  fetched) simply never subscribes.
 - **canvas a11y mirrors** — `CanvasA11yMirror` serializes a non-visual tree
   (`.webui-a11y-mirror` with `data-webui-a11y="<role>"`), and the graphics shim
   reconciles it from the same frame the renderer painted. the mirror is bounded

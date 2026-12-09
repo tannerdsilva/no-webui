@@ -38,6 +38,18 @@ struct WebUISmokeHost {
 		let state = SmokeState()
 		let router = EventRouter()
 
+		// the `dev watch` loop turns on two development doors through the
+		// environment, so a spawned server needs no new flags and a server
+		// started any other way keeps a production config byte for byte:
+		//
+		// - `WEBUI_DEV_RELOAD=1` registers `POST /__webui/dev-reload` (loopback
+		//   + `X-WebUI-Dev: 1`) so the watcher can reload a connected page;
+		// - `WEBUI_DEV_ISLAND_DIR` points the island artifact door at the
+		//   watcher's own `wasm/` scratch, ahead of the embedded artifacts.
+		let environment = ProcessInfo.processInfo.environment
+		let devReload = environment["WEBUI_DEV_RELOAD"] == "1"
+		let devIslandDirectory = environment["WEBUI_DEV_ISLAND_DIR"].flatMap { $0.isEmpty ? nil : $0 }
+
 		// `requireRenderToken` stays OFF: see `SmokePageResponder` — the gates'
 		// wire clients speak the 1.x tokenless envelope, so enforcement would
 		// refuse the first ping and close the socket.
@@ -53,7 +65,9 @@ struct WebUISmokeHost {
 				// `request.renderToken` into RuntimeConfig), so the server can
 				// bind every frame to the render that minted it — a stale page
 				// from a former session cannot drive this router.
-				requireRenderToken: true
+				requireRenderToken: true,
+				devReload: devReload,
+				devIslandDirectory: devIslandDirectory
 			),
 			logger: logger
 		)

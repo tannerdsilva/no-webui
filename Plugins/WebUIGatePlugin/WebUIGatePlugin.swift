@@ -19,28 +19,36 @@ import PackagePlugin
 //
 //   swift package --disable-sandbox plugin gate smoke [--port 9123]
 //   swift package --disable-sandbox plugin gate fullstack-smoke [--port 9123]
+//   swift package --disable-sandbox plugin gate release [--scratch .build/release-gate] [--dry-run]
 
 @main
 struct WebUIGatePlugin: CommandPlugin {
 	func performCommand(context: PluginContext, arguments: [String]) async throws {
 		guard let subcommand = arguments.first else {
-			Diagnostics.error("gate: missing subcommand — expected one of smoke, fullstack-smoke")
+			Diagnostics.error("gate: missing subcommand — expected one of smoke, fullstack-smoke, release")
 			return
 		}
 		let rest = Array(arguments.dropFirst())
 		switch subcommand {
 		case "smoke":
-			try await smoke(context: context, arguments: rest)
+			_ = try await smoke(context: context, arguments: rest)
 		case "fullstack-smoke":
-			try await fullstackSmoke(context: context, arguments: rest)
+			_ = try await fullstackSmoke(context: context, arguments: rest)
+		case "release":
+			try await release(context: context, arguments: rest)
 		default:
-			Diagnostics.error("gate: unknown subcommand '\(subcommand)' — expected one of smoke, fullstack-smoke")
+			Diagnostics.error("gate: unknown subcommand '\(subcommand)' — expected one of smoke, fullstack-smoke, release")
 		}
 	}
 
 	// MARK: - smoke
 
-	private func smoke(context: PluginContext, arguments: [String]) async throws {
+	/// run the smoke checks against a server this call owns.
+	///
+	/// returns whether every check passed, so the release ladder can treat a
+	/// failing rung exactly like a failing command. `Diagnostics.error` still
+	/// fires on failure, so invoking `gate smoke` itself keeps exiting non-zero.
+	private func smoke(context: PluginContext, arguments: [String]) async throws -> Bool {
 		var extractor = ArgumentExtractor(arguments)
 		let port = extractor.extractOption(named: "port").first ?? "9123"
 		let base = "http://127.0.0.1:\(port)"
@@ -95,7 +103,7 @@ struct WebUIGatePlugin: CommandPlugin {
 		}
 		guard ready else {
 			Diagnostics.error("server did not become ready on :\(port) with the gate's own identity (stale server holds the port, or --disable-sandbox was forgotten) — kill any WebUISmokeTest and re-run")
-			return
+			return false
 		}
 		ok("server ready on :\(port) (identity verified)")
 
@@ -198,7 +206,7 @@ struct WebUIGatePlugin: CommandPlugin {
 		guard let pageData = await GET(session, "\(base)/"),
 		      let html = String(data: pageData, encoding: .utf8) else {
 			Diagnostics.error("page not reachable at \(base)/")
-			return
+			return false
 		}
 
 		let signatures: [(sig: String, label: String)] = [
@@ -271,14 +279,18 @@ struct WebUIGatePlugin: CommandPlugin {
 			} else {
 				print("SMOKE PASS")
 			}
-		} else {
-			Diagnostics.error("smoke gate failed")
+			return true
 		}
+		Diagnostics.error("smoke gate failed")
+		return false
 	}
 
 	// MARK: - fullstack-smoke
 
-	private func fullstackSmoke(context: PluginContext, arguments: [String]) async throws {
+	/// run the live websocket round-trips against a server this call owns.
+	/// returns whether the node driver passed, for the release ladder — and still
+	/// raises `Diagnostics.error` so `gate fullstack-smoke` alone exits non-zero.
+	private func fullstackSmoke(context: PluginContext, arguments: [String]) async throws -> Bool {
 		var extractor = ArgumentExtractor(arguments)
 		let port = extractor.extractOption(named: "port").first ?? "9123"
 		let base = "http://127.0.0.1:\(port)"
@@ -321,7 +333,7 @@ struct WebUIGatePlugin: CommandPlugin {
 		}
 		guard ready else {
 			Diagnostics.error("server did not become ready on :\(port) with the gate's own identity (stale server holds the port, or --disable-sandbox was forgotten) — kill any WebUISmokeTest and re-run")
-			return
+			return false
 		}
 		print("  PASS server ready on :\(port) (identity verified)")
 
@@ -337,7 +349,204 @@ struct WebUIGatePlugin: CommandPlugin {
 
 		if driver.terminationStatus != 0 {
 			Diagnostics.error("full-stack smoke gate failed (exit \(driver.terminationStatus))")
+			return false
 		}
+		return true
+	}
+
+	// MARK: - release
+
+	/// one rung of the release ladder.
+	///
+	/// a rung is either a `swift` invocation or an in-process gate check — the
+	/// two kinds of work the ladder actually does — so the ladder is data a
+	/// reader (and a dry run) can see in order instead of a chain of ifs.
+	struct ReleaseStep {
+		let label: String
+		/// the `swift …` arguments, for a command rung.
+		let arguments: [String]?
+		/// the in-process check, for a check rung (`smoke`/`fullstack-smoke`).
+		let check: String?
+
+		var line: String {
+			if let arguments { return "swift " + arguments.joined(separator: " ") }
+			return "in-process " + (check ?? "?")
+		}
+	}
+
+	/// run the ladder in order and stop at the first failing rung.
+	///
+	/// `runner` is a parameter rather than an inline `Process` call so the
+	/// ordering and the stop rule are one testable loop: a caller can hand in a
+	/// fake runner and watch the sequence fail on rung N without spawning swift.
+	@discardableResult
+	func runReleasePlan(
+		_ steps: [ReleaseStep],
+		runner: (ReleaseStep) async -> Int32
+	) async -> [(step: ReleaseStep, status: Int32)] {
+		var results: [(step: ReleaseStep, status: Int32)] = []
+		for step in steps {
+			let status = await runner(step)
+			results.append((step, status))
+			if status != 0 { break }
+		}
+		return results
+	}
+
+	/// the one-command release gate (N4b): cross-build every island, build the
+	/// release binaries, check the shipped surfaces, then run both smoke gates —
+	/// all against a scratch root of its own.
+	///
+	/// the separate `--scratch` is the whole trick: this plugin invocation holds
+	/// the package's `.build` lock for its entire run, so a nested `swift`
+	/// command that used `.build` would wait on its parent forever. every rung
+	/// therefore names `.build/release-gate`, whose lock nothing else holds, and
+	/// the nested `swift package … plugin wasm-island` is itself handed
+	/// `--disable-sandbox` so its own nested cross-build can bind its build root.
+	private func release(context: PluginContext, arguments: [String]) async throws {
+		var extractor = ArgumentExtractor(arguments)
+		let scratchOption = extractor.extractOption(named: "scratch").first ?? ".build/release-gate"
+		let dryRun = extractor.extractFlag(named: "dry-run") > 0
+		let root = context.package.directoryURL
+		let scratch = scratchOption.hasPrefix("/")
+			? URL(fileURLWithPath: scratchOption)
+			: root.appendingPathComponent(scratchOption)
+		let steps = releasePlan(root: root, scratch: scratch)
+
+		print("=== WebUI release gate ===")
+		print("  package: \(root.path)")
+		print("  scratch: \(scratch.path) (the invocation holds .build; every rung uses this separate root)")
+		for (index, step) in steps.enumerated() {
+			print("  [\(index + 1)/\(steps.count)] \(step.label): \(step.line)")
+		}
+		if dryRun {
+			print("RELEASE PLAN (dry run — nothing was built)")
+			return
+		}
+
+		let results = await runReleasePlan(steps) { step in
+			if let check = step.check {
+				// the smoke gates stay in-process: they own a `WebUISmokeTest`
+				// child, drive it over loopback and tear it down, which a nested
+				// `swift package` invocation cannot do (two servers, one port).
+				switch check {
+				case "smoke":
+					return await runCheck { try await smoke(context: context, arguments: []) ? 0 : 1 }
+				case "fullstack-smoke":
+					return await runCheck { try await fullstackSmoke(context: context, arguments: []) ? 0 : 1 }
+				default:
+					print("  FAIL unknown check '\(check)'")
+					return 1
+				}
+			}
+			guard let arguments = step.arguments else { return 1 }
+			return runSwift(arguments, in: root, label: step.label)
+		}
+
+		var failed = false
+		for (step, status) in results {
+			print("  \(status == 0 ? "PASS" : "FAIL") \(step.label) (exit \(status))")
+			if status != 0 { failed = true }
+		}
+		let binaries = releasedProducts(products: context.package.products.map(\.name), scratch: scratch)
+		print("  released binaries: " + (binaries.isEmpty ? "(none found under \(scratch.path))" : binaries.joined(separator: ", ")))
+		let artifacts = releasedIslands(root: root)
+		print("  island artifacts: " + (artifacts.isEmpty ? "(none — the island rung did not produce one)" : artifacts.joined(separator: ", ")))
+
+		if failed {
+			Diagnostics.error("release gate failed at \(results.last?.step.label ?? "a rung") (exit \(results.last?.status ?? 1))")
+			return
+		}
+		print("RELEASE PASS (\(results.count)/\(steps.count) rungs, both smoke gates)")
+	}
+
+	/// the ladder, in order. `.build/release-gate` is the one scratch every rung
+	/// names; the two smoke gates are in-process and take no scratch.
+	private func releasePlan(root: URL, scratch: URL) -> [ReleaseStep] {
+		let scratchPath = scratch.path
+		return [
+			ReleaseStep(
+				label: "wasm-island --all",
+				arguments: [
+					"package", "--package-path", root.path, "--scratch-path", scratchPath,
+					"--disable-sandbox", "plugin", "wasm-island", "--all",
+				],
+				check: nil
+			),
+			ReleaseStep(
+				label: "release build",
+				arguments: [
+					"build", "-c", "release", "--package-path", root.path, "--scratch-path", scratchPath,
+				],
+				check: nil
+			),
+			ReleaseStep(
+				label: "budget",
+				arguments: [
+					"package", "--package-path", root.path, "--scratch-path", scratchPath, "plugin", "budget",
+				],
+				check: nil
+			),
+			ReleaseStep(label: "smoke", arguments: nil, check: "smoke"),
+			ReleaseStep(label: "fullstack-smoke", arguments: nil, check: "fullstack-smoke"),
+		]
+	}
+
+	/// run one `swift` invocation under the release scratch, streaming its output.
+	private func runSwift(_ arguments: [String], in root: URL, label: String) -> Int32 {
+		let process = Process()
+		process.currentDirectoryURL = root
+		process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+		process.arguments = ["swift"] + arguments
+		process.standardOutput = FileHandle.standardOutput
+		process.standardError = FileHandle.standardError
+		let started = Date()
+		do {
+			try process.run()
+		} catch {
+			print("  FAIL \(label) could not start: \(error)")
+			return -1
+		}
+		process.waitUntilExit()
+		let milliseconds = Int(Date().timeIntervalSince(started) * 1000)
+		print("  \(label) exited \(process.terminationStatus) in \(milliseconds) ms")
+		return process.terminationStatus
+	}
+
+	/// run one in-process check, turning a thrown or failed gate into a non-zero
+	/// status so the ladder's stop rule sees it exactly like a command failure.
+	private func runCheck(_ body: () async throws -> Int32) async -> Int32 {
+		do {
+			return try await body()
+		} catch {
+			print("  FAIL check threw: \(error)")
+			return 1
+		}
+	}
+
+	/// the release binaries this ladder produced, named by path.
+	private func releasedProducts(products: [String], scratch: URL) -> [String] {
+		var found: [String] = []
+		for product in products.sorted() {
+			for candidate in [
+				scratch.appendingPathComponent("out/Products/Release/\(product)"),
+				scratch.appendingPathComponent("release/\(product)"),
+			] where FileManager.default.isExecutableFile(atPath: candidate.path) {
+				found.append("\(product)=\(candidate.path)")
+				break
+			}
+		}
+		return found
+	}
+
+	/// the island artifacts the island rung wrote (the embed table's source).
+	private func releasedIslands(root: URL) -> [String] {
+		let directory = root.appendingPathComponent(".build/out/Products/Release-webassembly-wasm32")
+		guard let entries = try? FileManager.default.contentsOfDirectory(atPath: directory.path) else { return [] }
+		return entries
+			.filter { $0.hasSuffix(".wasm") }
+			.sorted()
+			.map { "\($0)=\(directory.appendingPathComponent($0).path)" }
 	}
 
 	// MARK: - shared helpers

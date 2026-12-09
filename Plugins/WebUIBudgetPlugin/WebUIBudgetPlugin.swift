@@ -658,7 +658,18 @@ struct WebUIBudgetPlugin: CommandPlugin {
         // sets `devHUD`, so it is never part of a production page's bytes or
         // requests. measured on this tree: 11,226 raw / 3,478 gz / 3,042 br —
         // the smallest hundred strictly above each measurement.
-        Ceiling(surface: "devHUD", label: "webui-dev-hud.js", raw: 11_300, gz: 3_500, br: 3_100),
+        // re-pinned 2026-12-08 (N4b): the hud gained the `dev-reload` listener —
+        // one line on `document` that reloads the page when `dev watch`
+        // broadcasts the frame. measured 11,306 raw / 3,517 gz / 3,065 br; the
+        // ceiling moves to 11,500 (the brief's ceiling for this slice) so the
+        // next dev-only line has a hundred bytes of room. the matching engine
+        // change is a *shrink*: the dispatcher's unknown-type arm now re-emits
+        // the frame on `document` under its own type instead of logging it, 28
+        // raw bytes less than before (144,698 / 31,584 / 27,030, all three pins
+        // held). the aggregate moves 360,255 → 360,307, keeping 593 B of the
+        // 645 B of raw headroom the boundary had. `0 B` of the hud still
+        // reaches a production page.
+        Ceiling(surface: "devHUD", label: "webui-dev-hud.js", raw: 11_500, gz: 3_600, br: 3_200),
     ]
 
     /// the Hard JS Boundary's aggregate ratchet (Charter rule 4): the seven JS

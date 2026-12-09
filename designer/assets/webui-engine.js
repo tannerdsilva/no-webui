@@ -2087,16 +2087,14 @@ window.WebUIEngine = (function () {
           log.error('Server error [' + (msg.code || 'UNKNOWN') + ']: ' + (msg.message || 'No message'));
           break;
 
-        case 'pong':
-
-          break;
+        case 'pong': break;
 
         case 'token':
           if (msg.token) config.renderToken = msg.token;
           break;
 
         default:
-          log.warn('Unknown message type: ' + msg.type);
+          dispatchEvent(msg.type, msg);
           break;
       }
     };
