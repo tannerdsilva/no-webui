@@ -79,6 +79,18 @@ public enum WebSceneItem: Sendable {
 	case upload(any RoutePath.Type, @Sendable (UploadHead, consuming UploadBody) async throws -> HTTPResponse)
 	/// a server-sent-event stream.
 	case sse(any RoutePath.Type, @Sendable (HTTPRequest) -> AsyncStream<SSEEvent>)
+	/// an arbitrary responder at a route, for the app whose route table is a
+	/// runtime value rather than a type: one responder per declaration,
+	/// answering from the request's own session.
+	///
+	/// this is the door a host needs — an authenticated host answers each
+	/// declaration by resolving the request's cookie and picking that session's
+	/// store, which no static `WebPage.Type` can express — and the door a probe
+	/// needs for a route that carries response headers or a non-GET method.
+	/// `.page`/`.stateful`/`.post`/`.upload` stay the typed spellings; this is
+	/// the general one, and it is the only scene that can answer `DELETE`/
+	/// `PATCH` or attach headers to a rendered document.
+	case responder(_ method: HTTPMethod, _ path: any RoutePath.Type, _ responder: any Responder)
 	/// declare that this app mounts the durable room services
 	/// (`WALThreadPoolService`, `DiskWALStore`, `PresenceBeacon`,
 	/// `RoomDirectory`) and the default `room` transport they back. a scene set
@@ -510,6 +522,11 @@ extension WebApp {
 				})
 			case .sse(let path, let stream):
 				routes.append(Route.get(path.pattern) { request in SSE.response(stream(request)) })
+			case .responder(let method, let path, let responder):
+				// the general door: the responder owns its method, headers and
+				// body, so a host or a probe route is one scene row rather than
+				// a second server.
+				routes.append(Route(method: method, pattern: path.pattern, responder: responder))
 			case .durable:
 				// a declaration, not a route: the services it asks for are mounted
 				// by `plan(_:buildStamp:roomStorageRoot:)`.
