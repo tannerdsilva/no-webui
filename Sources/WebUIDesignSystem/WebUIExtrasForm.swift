@@ -39,23 +39,47 @@ public struct WebUISlider: View {
         self.id = id; self.onChange = onChange
     }
 
-    public func render(into buffer: inout HTMLBuffer) {
+    public var body: some View {
         let range = Swift.max(self.max - self.min, 1e-9)
         let pct = Swift.min(Swift.max((self.max - self.min) / range * 100.0, 0), 100)
-        let inputID = id.map { htmlEscape("\($0)-input") } ?? ""
-        let inputAttrs = id.map { wiredControlAttributes(id: "\($0)-input", event: .input, handler: onChange) } ?? ""
-        let idAttr = inputID.isEmpty ? "" : " id=\"\(inputID)\""
-        var html = "<div class=\"slider\(Self.classFor(size))\(vertical ? " slider--vertical" : "")\">"
-        html += "<input type=\"range\" class=\"slider__input\"\(idAttr) min=\"\(min)\" max=\"\(max)\" value=\"\(value)\"" + Aria.valuenowDouble(value).render() + "\(inputAttrs)>"
-        html += "<div class=\"slider__track\"><div class=\"slider__fill\" style=\"width:\(webuiFixedPoint(pct, places: 2))%\"></div><span class=\"slider__thumb\" style=\"left:\(webuiFixedPoint(pct, places: 2))%\"></span></div>"
-        html += "<div class=\"slider__ticks\">"
-        for _ in 0..<11 { html += "<span class=\"slider__tick\"></span>" }
-        html += "</div>"
-        if showLabels {
-            html += "<div class=\"slider__labels\"><span>\(htmlEscape(minLabel.isEmpty ? "\(min)" : minLabel))</span><span>\(htmlEscape(maxLabel.isEmpty ? "\(max)" : maxLabel))</span></div>"
+        var inputAttributes: [ElementAttribute] = [
+            .type("range"),
+            .class(ClassName("slider__input")),
+        ]
+        if let id { inputAttributes.append(.id("\(id)-input")) }
+        inputAttributes.append(contentsOf: [
+            .min("\(min)"),
+            .max("\(max)"),
+            .value("\(value)"),
+            .aria([.valuenowDouble(value)]),
+        ])
+        if let id {
+            inputAttributes += wiredControlAttributeList(id: "\(id)-input", event: .input, handler: onChange)
         }
-        html += "</div>"
-        buffer.append(html)
+        return Element(.div, [
+            .class(ClassName("slider\(Self.classFor(size))\(vertical ? " slider--vertical" : "")")),
+        ]) {
+            VoidElement(.input, inputAttributes)
+            Element(.div, [.class(ClassName("slider__track"))]) {
+                Element(.div, [
+                    .class(ClassName("slider__fill")),
+                    .custom(name: "style", value: "width:\(webuiFixedPoint(pct, places: 2))%"),
+                ])
+                Element(.span, [
+                    .class(ClassName("slider__thumb")),
+                    .custom(name: "style", value: "left:\(webuiFixedPoint(pct, places: 2))%"),
+                ])
+            }
+            Element(.div, [.class(ClassName("slider__ticks"))]) {
+                (0..<11).map { _ in Element(.span, [.class(ClassName("slider__tick"))]) }
+            }
+            if showLabels {
+                Element(.div, [.class(ClassName("slider__labels"))]) {
+                    Element(.span) { Text(minLabel.isEmpty ? "\(min)" : minLabel) }
+                    Element(.span) { Text(maxLabel.isEmpty ? "\(max)" : maxLabel) }
+                }
+            }
+        }
     }
 }
 
@@ -92,7 +116,7 @@ public struct WebUIToggle: View {
         self.id = id; self.onChange = onChange
     }
 
-    public func render(into buffer: inout HTMLBuffer) {
+    public var body: some View {
         var classes = "toggle\(Self.classFor(size))"
         if labelLeft { classes += " toggle--label-left" }
         if loading { classes += " toggle--loading" }
@@ -113,7 +137,7 @@ public struct WebUIToggle: View {
             caption = Element(.span, [.class(ClassName("toggle__label"))]) { Text(label) }.viewNode
         }
 
-        let toggle = Toggle(
+        return Toggle(
             id: id.map { "\($0)-input" },
             isOn: checked,
             disabled: disabled,
@@ -126,7 +150,6 @@ public struct WebUIToggle: View {
             captionLeading: labelLeft,
             control: binding
         )
-        toggle.render(into: &buffer)
     }
 }
 
@@ -155,8 +178,8 @@ public struct WebUIStepper: View {
         self.value = value; self.size = size; self.id = id; self.onChange = onChange
     }
 
-    public func render(into buffer: inout HTMLBuffer) {
-        Stepper(value, size: size, id: id, onChange: onChange).render(into: &buffer)
+    public var body: some View {
+        Stepper(value, size: size, id: id, onChange: onChange)
     }
 }
 
@@ -188,6 +211,10 @@ public struct WebUIOTP: View {
         self.id = id; self.onChange = onChange
     }
 
+    // this renderer stays string-shaped: it emits `<input … value="1""`, a stray
+    // double quote after the value (a 1.x bug kept for byte identity). no typed
+    // attribute door can spell an unbalanced quote — `.value`/`.custom` escape
+    // `"` to `&quot;` — so converting it would change the served bytes.
     public func render(into buffer: inout HTMLBuffer) {
         let digits = value ?? []
         var html = "<div class=\"otp\(Self.classFor(size))\(error ? " otp--error" : "")\"" + Aria.label(RenderContext.currentStrings.oneTimeCode).render() + ">"
@@ -210,24 +237,45 @@ public struct WebUIMFA: View {
     public let recoveryCodes: [Recovery]
     public init(recoveryCodes: [Recovery] = []) { self.recoveryCodes = recoveryCodes }
 
-    public func render(into buffer: inout HTMLBuffer) {
-        var html = "<div class=\"mfa\">"
-        html += "<div class=\"mfa__qr\"><div class=\"qr\"><div class=\"qr__code\">"
-        for _ in 0..<(11 * 11) { html += "<span class=\"qr__cell\"></span>" }
-        html += "</div></div></div>"
-        html += "<div class=\"mfa__steps\"><div class=\"mfa__step\"><span class=\"mfa__step-label\">\(RenderContext.currentStrings.scan)</span></div><div class=\"mfa__step mfa__step--current\"><span class=\"mfa__step-label\">\(RenderContext.currentStrings.enterCode)</span></div><div class=\"mfa__step\"><span class=\"mfa__step-label\">\(RenderContext.currentStrings.verify)</span></div></div>"
-        html += "<div class=\"mfa__code\">"
-        for i in 0..<6 {
-            html += "<span class=\"mfa__digit\">\(i < 2 ? "•" : "·")</span>"
+    public var body: some View {
+        Element(.div, [.class(ClassName("mfa"))]) {
+            Element(.div, [.class(ClassName("mfa__qr"))]) {
+                Element(.div, [.class(ClassName("qr"))]) {
+                    Element(.div, [.class(ClassName("qr__code"))]) {
+                        (0..<(11 * 11)).map { _ in Element(.span, [.class(ClassName("qr__cell"))]) }
+                    }
+                }
+            }
+            Element(.div, [.class(ClassName("mfa__steps"))]) {
+                Element(.div, [.class(ClassName("mfa__step"))]) {
+                    Element(.span, [.class(ClassName("mfa__step-label"))]) {
+                        Text(RenderContext.currentStrings.scan)
+                    }
+                }
+                Element(.div, [.class(ClassName("mfa__step mfa__step--current"))]) {
+                    Element(.span, [.class(ClassName("mfa__step-label"))]) {
+                        Text(RenderContext.currentStrings.enterCode)
+                    }
+                }
+                Element(.div, [.class(ClassName("mfa__step"))]) {
+                    Element(.span, [.class(ClassName("mfa__step-label"))]) {
+                        Text(RenderContext.currentStrings.verify)
+                    }
+                }
+            }
+            Element(.div, [.class(ClassName("mfa__code"))]) {
+                (0..<6).map { index in
+                    Element(.span, [.class(ClassName("mfa__digit"))]) { Text(index < 2 ? "•" : "·") }
+                }
+            }
+            if !recoveryCodes.isEmpty {
+                Element(.div, [.class(ClassName("mfa__recovery"))]) {
+                    recoveryCodes.map { recovery in
+                        Element(.div, [.class(ClassName("mfa__recovery-item"))]) { Text(recovery.code) }
+                    }
+                }
+            }
         }
-        html += "</div>"
-        if !recoveryCodes.isEmpty {
-            html += "<div class=\"mfa__recovery\">"
-            for r in recoveryCodes { html += "<div class=\"mfa__recovery-item\">\(htmlEscape(r.code))</div>" }
-            html += "</div>"
-        }
-        html += "</div>"
-        buffer.append(html)
     }
 }
 
@@ -249,25 +297,39 @@ public struct WebUIMultiSelect: View {
         self.id = id; self.onChange = onChange
     }
 
-    public func render(into buffer: inout HTMLBuffer) {
-        let sel = options.filter(\.selected)
-        let rootAttrs = id.map { wiredControlAttributes(id: $0, event: .click, handler: onChange) } ?? ""
-        var html = "<div class=\"multiselect\"\(rootAttrs)>"
-        html += "<button class=\"multiselect__trigger\">"
-        if sel.isEmpty {
-            html += "<span class=\"multiselect__placeholder\">\(htmlEscape(placeholder))</span>"
-        } else {
-            for s in sel { html += "<span class=\"chip chip--sm\">\(htmlEscape(s.label))</span>" }
-            if sel.count > 2 { html += "<span class=\"multiselect__more\">+\(sel.count - 2)</span>" }
+    public var body: some View {
+        let selectedOptions = options.filter(\.selected)
+        var attributes: [ElementAttribute] = [.class(ClassName("multiselect"))]
+        if let id { attributes += wiredControlAttributeList(id: id, event: .click, handler: onChange) }
+        return Element(.div, attributes) {
+            Element(.button, [.class(ClassName("multiselect__trigger"))]) {
+                if selectedOptions.isEmpty {
+                    Element(.span, [.class(ClassName("multiselect__placeholder"))]) { Text(placeholder) }
+                } else {
+                    selectedOptions.map { option in
+                        Element(.span, [.class(ClassName("chip chip--sm"))]) { Text(option.label) }
+                    }
+                    if selectedOptions.count > 2 {
+                        Element(.span, [.class(ClassName("multiselect__more"))]) {
+                            Text("+\(selectedOptions.count - 2)")
+                        }
+                    }
+                }
+                Element(.span, [.class(ClassName("multiselect__chevron"))]) { Text("▾") }
+            }
+            Element(.div, [.class(ClassName("multiselect__panel"))]) {
+                Element(.div, [.class(ClassName("multiselect__search"))]) {
+                    VoidElement(.input, [.type("search"), .placeholder(RenderContext.currentStrings.filter)])
+                }
+                options.enumerated().map { optIndex, option in
+                    var row: [ElementAttribute] = [
+                        .class(ClassName("multiselect__option" + (option.selected ? " multiselect__option--selected" : ""))),
+                    ]
+                    if let id { row.append(.id("\(id)-opt-\(optIndex)")) }
+                    return Element(.div, row) { Text(option.label) }
+                }
+            }
         }
-        html += "<span class=\"multiselect__chevron\">▾</span></button>"
-        html += "<div class=\"multiselect__panel\"><div class=\"multiselect__search\"><input type=\"search\" placeholder=\"\(RenderContext.currentStrings.filter)\"></div>"
-        for (i, option) in options.enumerated() {
-            let optID = id.map { " id=\"\(htmlEscape("\($0)-opt-\(i)"))\"" } ?? ""
-            html += "<div class=\"multiselect__option\(option.selected ? " multiselect__option--selected" : "")\"\(optID)>\(htmlEscape(option.label))</div>"
-        }
-        html += "</div></div>"
-        buffer.append(html)
     }
 }
 
@@ -301,12 +363,19 @@ public struct WebUIValidation: View {
 
     public init(_ message: String, state: ValidationState = .error) { self.message = message; self.state = state }
 
-    public func render(into buffer: inout HTMLBuffer) {
-        var html = "<div class=\"validation\(Self.classFor(state))\"" + AriaRole.status.render() + ">"
-        html += "<span class=\"validation__icon\"" + Aria.hidden(.yes).render() + ">\(Self.icon(for: state))</span>"
-        html += "<span class=\"validation__text\">\(htmlEscape(message))</span>"
-        html += "</div>"
-        buffer.append(html)
+    public var body: some View {
+        Element(.div, [
+            .class(ClassName("validation\(Self.classFor(state))")),
+            .role(.status),
+        ]) {
+            Element(.span, [
+                .class(ClassName("validation__icon")),
+                .aria([.hidden(.yes)]),
+            ]) {
+                Text(Self.icon(for: state))
+            }
+            Element(.span, [.class(ClassName("validation__text"))]) { Text(message) }
+        }
     }
 }
 
@@ -352,12 +421,12 @@ public struct WebUIDropZone: View {
         self.nameTemplate = nameTemplate
     }
 
-    public func render(into buffer: inout HTMLBuffer) {
+    public var body: some View {
         // the declared event is what keeps a DOM click from being routed as
         // one: the engine delivers only the event a component declares, and
         // this component's event is the one its transport dispatches. the id
         // is a component id, never an element id, so it rides `declaredRouting`.
-        let zone = UploadZone(
+        UploadZone(
             class: ClassName("dropzone" + (hover ? " dropzone--hover" : "")),
             destination: destination,
             route: route,
@@ -377,7 +446,6 @@ public struct WebUIDropZone: View {
                 }
             }
         }
-        zone.render(into: &buffer)
     }
 }
 
@@ -387,21 +455,38 @@ public struct WebUISignature: View {
     public let label: String
     public init(_ label: String = WebUIStrings.english.signHere) { self.label = label }
 
-    public func render(into buffer: inout HTMLBuffer) {
+    public var body: some View {
         // the pad is a real stroke surface (d8): a canvas the graphics shim binds
         // to pointer capture, coalesced samples and stylus pressure. the canvas
         // ships transparent, so the ruled baseline stays the sheet's background;
         // `data-webui-gfx` is what makes the engine lazy-load `webui-abi-gfx.js`
         // for this page, and the two tool buttons are the shim's actions.
-        var html = "<div class=\"sigpad\">"
-        html += "<canvas class=\"sigpad__canvas\" data-webui-gfx=\"signature\" width=\"520\" height=\"128\""
-        html += Aria.attributes([.label(label)], role: .img) + "></canvas>"
-        html += "<div class=\"sigpad__tools\">"
-        html += "<button class=\"button button--ghost button--sm\" type=\"button\" data-gfx-action=\"signature-clear\">\(RenderContext.currentStrings.clear)</button>"
-        html += "<button class=\"button button--ghost button--sm\" type=\"button\" data-gfx-action=\"signature-export\">Export PNG</button>"
-        html += "</div>"
-        html += "</div>"
-        buffer.append(html)
+        Element(.div, [.class(ClassName("sigpad"))]) {
+            Element(.canvas, [
+                .class(ClassName("sigpad__canvas")),
+                .data(name: "webui-gfx", value: "signature"),
+                .custom(name: "width", value: "520"),
+                .custom(name: "height", value: "128"),
+                .role(.img),
+                .aria([.label(label)]),
+            ])
+            Element(.div, [.class(ClassName("sigpad__tools"))]) {
+                Element(.button, [
+                    .class(ClassName("button button--ghost button--sm")),
+                    .type("button"),
+                    .data(name: "gfx-action", value: "signature-clear"),
+                ]) {
+                    Text(RenderContext.currentStrings.clear)
+                }
+                Element(.button, [
+                    .class(ClassName("button button--ghost button--sm")),
+                    .type("button"),
+                    .data(name: "gfx-action", value: "signature-export"),
+                ]) {
+                    Text("Export PNG")
+                }
+            }
+        }
     }
 }
 
@@ -434,27 +519,61 @@ public struct WebUIInlineEdit: View {
         self.id = id; self.onSave = onSave
     }
 
-    public func render(into buffer: inout HTMLBuffer) {
+    public var body: some View {
         // the check is the save control: the handler registers against
         // "<id>-save", never the root, so a click on the value display or the
         // cancel pencil cannot save an edit the reader meant to discard.
         // the save is a typed click (the form-submit door is the other allowed
         // shape, but this component has no <form> to submit from).
-        let rootID = id.map { " id=\"\(htmlEscape($0))\"" } ?? ""
-        let saveAttrs = id.map { wiredControlAttributes(id: "\($0)-save", event: .click, handler: onSave) } ?? ""
-        let saveID = id.map { " id=\"\(htmlEscape("\($0)-save"))\"" } ?? ""
-        let cancelID = id.map { " id=\"\(htmlEscape("\($0)-cancel"))\"" } ?? ""
-        var html = "<div class=\"inline-edit\(Self.classFor(state))\(error ? " inline-edit--error" : "")\"\(rootID)\(InlineEdit().serializedAttribute)>"
-        html += "<div class=\"inline-edit__value\">\(htmlEscape(value))<span class=\"inline-edit__pencil\"" + Aria.hidden(.yes).render() + ">✎</span></div>"
-        if state == .editing {
-            html += "<div class=\"inline-edit__editing\"><input class=\"inline-edit__input\(error ? " inline-edit__input--error" : "")\" value=\"\(htmlEscape(value))\">"
-            // the check saves through its own typed handler; the cancel is
-            // explicitly a plain button — the engine's inline-edit binder
-            // reads it as the local cancel gesture.
-            html += "<div class=\"inline-edit__actions\"><button class=\"inline-edit__check\" type=\"button\"\(saveID)\(saveAttrs)" + Aria.label(RenderContext.currentStrings.save).render() + ">✓</button><button class=\"inline-edit__pencil\" type=\"button\"\(cancelID)" + Aria.label(RenderContext.currentStrings.cancel).render() + ">✕</button></div></div>"
+        var rootAttributes: [ElementAttribute] = [
+            .class(ClassName("inline-edit\(Self.classFor(state))\(error ? " inline-edit--error" : "")")),
+        ]
+        if let id { rootAttributes.append(.id(id)) }
+        rootAttributes.append(.behavior(InlineEdit()))
+
+        var saveAttributes: [ElementAttribute] = [
+            .class(ClassName("inline-edit__check")),
+            .type("button"),
+        ]
+        if let id { saveAttributes.append(.id("\(id)-save")) }
+        if let id {
+            saveAttributes += wiredControlAttributeList(id: "\(id)-save", event: .click, handler: onSave)
         }
-        html += "</div>"
-        buffer.append(html)
+        saveAttributes.append(.aria([.label(RenderContext.currentStrings.save)]))
+
+        var cancelAttributes: [ElementAttribute] = [
+            .class(ClassName("inline-edit__pencil")),
+            .type("button"),
+        ]
+        if let id { cancelAttributes.append(.id("\(id)-cancel")) }
+        cancelAttributes.append(.aria([.label(RenderContext.currentStrings.cancel)]))
+
+        return Element(.div, rootAttributes) {
+            Element(.div, [.class(ClassName("inline-edit__value"))]) {
+                Text(value)
+                Element(.span, [
+                    .class(ClassName("inline-edit__pencil")),
+                    .aria([.hidden(.yes)]),
+                ]) {
+                    Text("✎")
+                }
+            }
+            if state == .editing {
+                Element(.div, [.class(ClassName("inline-edit__editing"))]) {
+                    VoidElement(.input, [
+                        .class(ClassName("inline-edit__input\(error ? " inline-edit__input--error" : "")")),
+                        .value(value),
+                    ])
+                    // the check saves through its own typed handler; the cancel is
+                    // explicitly a plain button — the engine's inline-edit binder
+                    // reads it as the local cancel gesture.
+                    Element(.div, [.class(ClassName("inline-edit__actions"))]) {
+                        Element(.button, saveAttributes) { Text("✓") }
+                        Element(.button, cancelAttributes) { Text("✕") }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -466,14 +585,20 @@ public struct WebUIMasked: View {
     public let masked: Bool
     public init(_ value: String, prefix: String? = nil, masked: Bool = true) { self.value = value; self.prefix = prefix; self.masked = masked }
 
-    public func render(into buffer: inout HTMLBuffer) {
+    public var body: some View {
         let display = masked ? String(repeating: "•", count: value.count) : value
-        var html = "<div class=\"masked\">"
-        if let prefix { html += "<span class=\"masked__prefix\">\(htmlEscape(prefix))</span>" }
-        html += "<input type=\"text\" value=\"\(htmlEscape(display))\"" + Aria.label(RenderContext.currentStrings.maskedValue).render() + ">"
-        html += "<span class=\"masked__caret\"" + Aria.hidden(.yes).render() + "></span>"
-        html += "</div>"
-        buffer.append(html)
+        return Element(.div, [.class(ClassName("masked"))]) {
+            if let prefix { Element(.span, [.class(ClassName("masked__prefix"))]) { Text(prefix) } }
+            VoidElement(.input, [
+                .type("text"),
+                .value(display),
+                .aria([.label(RenderContext.currentStrings.maskedValue)]),
+            ])
+            Element(.span, [
+                .class(ClassName("masked__caret")),
+                .aria([.hidden(.yes)]),
+            ])
+        }
     }
 }
 
@@ -507,22 +632,29 @@ public struct WebUIRating: View {
         self.id = id; self.onChange = onChange
     }
 
-    public func render(into buffer: inout HTMLBuffer) {
+    public var body: some View {
         let full = Int(value)
         var classes = "rating\(Self.classFor(size))"
         if heart { classes += " rating--heart" }
         if full > 0 { classes += " rating--filled" }
-        let rootAttrs = id.map { wiredControlAttributes(id: $0, event: .click, handler: onChange) } ?? ""
-        var html = "<div class=\"\(classes)\"\(rootAttrs)" + Aria.attributes([.label(RenderContext.currentStrings.ratingValue(value, max))], role: .img) + ">"
-        for i in 1...max {
-            let glyph = heart ? "♥" : "★"
-            let filled = i <= full
-            let starID = id.map { " id=\"\(htmlEscape("\($0)-star-\(i)"))\"" } ?? ""
-            html += "<span class=\"rating__star\(filled ? " rating__star--filled" : "")\"\(starID)" + Aria.hidden(.yes).render() + ">\(glyph)</span>"
+        var attributes: [ElementAttribute] = [.class(ClassName(classes))]
+        if let id { attributes += wiredControlAttributeList(id: id, event: .click, handler: onChange) }
+        attributes.append(.role(.img))
+        attributes.append(.aria([.label(RenderContext.currentStrings.ratingValue(value, max))]))
+        return Element(.div, attributes) {
+            (1...max).map { starIndex in
+                let filled = starIndex <= full
+                var star: [ElementAttribute] = [
+                    .class(ClassName("rating__star" + (filled ? " rating__star--filled" : ""))),
+                ]
+                if let id { star.append(.id("\(id)-star-\(starIndex)")) }
+                star.append(.aria([.hidden(.yes)]))
+                return Element(.span, star) { Text(heart ? "♥" : "★") }
+            }
+            if showValue {
+                Element(.span, [.class(ClassName("rating__value"))]) { Text("\(value)") }
+            }
         }
-        if showValue { html += "<span class=\"rating__value\">\(value)</span>" }
-        html += "</div>"
-        buffer.append(html)
     }
 }
 
@@ -555,18 +687,26 @@ public struct WebUITag: View {
         self.id = id; self.onRemove = onRemove
     }
 
-    public func render(into buffer: inout HTMLBuffer) {
+    public var body: some View {
         var classes = "tag\(appearance.rawValue)"
         if clickable { classes += " tag--clickable" }
-        let rootAttrs = id.map { wiredControlAttributes(id: $0, event: .click, handler: onRemove) } ?? ""
-        let removeID = id.map { " id=\"\(htmlEscape("\($0)-remove"))\"" } ?? ""
-        var html = "<span class=\"\(classes)\"\(rootAttrs)>"
-        if let icon { html += "<span class=\"tag__icon\">\(WebUIIcon(icon, size: .small).markup.html)</span>" }
-        html += "<span class=\"tag__label\">\(htmlEscape(label))</span>"
-        if let count { html += "<span class=\"tag__count\">\(count)</span>" }
-        if removable { html += "<button class=\"tag__remove\"\(removeID)" + Aria.label(RenderContext.currentStrings.removeItem(label)).render() + ">×</button>" }
-        html += "</span>"
-        buffer.append(html)
+        var attributes: [ElementAttribute] = [.class(ClassName(classes))]
+        if let id { attributes += wiredControlAttributeList(id: id, event: .click, handler: onRemove) }
+        var removeAttributes: [ElementAttribute] = [.class(ClassName("tag__remove"))]
+        if let id { removeAttributes.append(.id("\(id)-remove")) }
+        removeAttributes.append(.aria([.label(RenderContext.currentStrings.removeItem(label))]))
+        return Element(.span, attributes) {
+            if let icon {
+                Element(.span, [.class(ClassName("tag__icon"))]) { WebUIIcon(icon, size: .small) }
+            }
+            Element(.span, [.class(ClassName("tag__label"))]) { Text(label) }
+            if let count {
+                Element(.span, [.class(ClassName("tag__count"))]) { Text(String(count)) }
+            }
+            if removable {
+                Element(.button, removeAttributes) { Text("×") }
+            }
+        }
     }
 }
 
@@ -586,16 +726,21 @@ public struct WebUIChipInput: View {
         self.id = id; self.onChange = onChange
     }
 
-    public func render(into buffer: inout HTMLBuffer) {
-        let rootAttrs = id.map { wiredControlAttributes(id: $0, event: .click, handler: onChange) } ?? ""
-        var html = "<div class=\"chip-input\"\(rootAttrs)>"
-        for (i, chip) in chips.enumerated() {
-            let removeID = id.map { " id=\"\(htmlEscape("\($0)-chip-\(i)"))\"" } ?? ""
-            html += "<span class=\"chip chip--sm chip--primary\">\(htmlEscape(chip))<button class=\"chip__remove\"\(removeID)" + Aria.label(RenderContext.currentStrings.remove).render() + ">×</button></span>"
+    public var body: some View {
+        var attributes: [ElementAttribute] = [.class(ClassName("chip-input"))]
+        if let id { attributes += wiredControlAttributeList(id: id, event: .click, handler: onChange) }
+        return Element(.div, attributes) {
+            chips.enumerated().map { chipIndex, chip in
+                var removeAttributes: [ElementAttribute] = [.class(ClassName("chip__remove"))]
+                if let id { removeAttributes.append(.id("\(id)-chip-\(chipIndex)")) }
+                removeAttributes.append(.aria([.label(RenderContext.currentStrings.remove)]))
+                return Element(.span, [.class(ClassName("chip chip--sm chip--primary"))]) {
+                    Text(chip)
+                    Element(.button, removeAttributes) { Text("×") }
+                }
+            }
+            VoidElement(.input, [.type("text"), .placeholder(placeholder)])
         }
-        html += "<input type=\"text\" placeholder=\"\(htmlEscape(placeholder))\">"
-        html += "</div>"
-        buffer.append(html)
     }
 }
 
@@ -620,15 +765,31 @@ public struct WebUICardInput: View {
 
     public init(number: String, holder: String, brand: WebUIDesignSystem.Brand? = nil) { self.number = number; self.holder = holder; self.brand = brand }
 
-    public func render(into buffer: inout HTMLBuffer) {
-        var html = "<div class=\"card-input\">"
-        html += "<div class=\"card-input__row\"><div class=\"card-input__preview\"><span class=\"card-input__chip\"></span><span class=\"card-input__number\">\(htmlEscape(number))</span><span class=\"card-input__holder\">\(htmlEscape(holder))</span>"
-        if let brand { html += "<span class=\"card-input__brand-icon\(Self.classFor(brand))\"></span>" }
-        html += "</div></div>"
-        html += "<div class=\"card-input__row\"><div class=\"card-input__field\"><label>\(RenderContext.currentStrings.cardNumber)</label><input class=\"input\" value=\"\(htmlEscape(number))\"></div></div>"
-        html += "<div class=\"card-input__row\"><div class=\"card-input__field\"><label>\(RenderContext.currentStrings.cardHolder)</label><input class=\"input\" value=\"\(htmlEscape(holder))\"></div></div>"
-        html += "</div>"
-        buffer.append(html)
+    public var body: some View {
+        Element(.div, [.class(ClassName("card-input"))]) {
+            Element(.div, [.class(ClassName("card-input__row"))]) {
+                Element(.div, [.class(ClassName("card-input__preview"))]) {
+                    Element(.span, [.class(ClassName("card-input__chip"))])
+                    Element(.span, [.class(ClassName("card-input__number"))]) { Text(number) }
+                    Element(.span, [.class(ClassName("card-input__holder"))]) { Text(holder) }
+                    if let brand {
+                        Element(.span, [.class(ClassName("card-input__brand-icon\(Self.classFor(brand))"))])
+                    }
+                }
+            }
+            Element(.div, [.class(ClassName("card-input__row"))]) {
+                Element(.div, [.class(ClassName("card-input__field"))]) {
+                    Element(.label) { Text(RenderContext.currentStrings.cardNumber) }
+                    VoidElement(.input, [.class(ClassName("input")), .value(number)])
+                }
+            }
+            Element(.div, [.class(ClassName("card-input__row"))]) {
+                Element(.div, [.class(ClassName("card-input__field"))]) {
+                    Element(.label) { Text(RenderContext.currentStrings.cardHolder) }
+                    VoidElement(.input, [.class(ClassName("input")), .value(holder)])
+                }
+            }
+        }
     }
 }
 
@@ -696,32 +857,41 @@ public struct WebUIInputGroup: View {
         self.ariaLabel = ariaLabel
     }
 
-    public func render(into buffer: inout HTMLBuffer) {
-        var html = "<div class=\"input input--with-affix"
+    public var body: some View {
+        var classes = "input input--with-affix"
         let stateClass = Self.classFor(state)
-        if !stateClass.isEmpty { html += " \(stateClass)" }
-        html += "\">"
-        if let icon {
-            html += "<span class=\"input__affix input__affix--left\">" + WebUIIcon(icon, size: .small).markup.html + "</span>"
+        if !stateClass.isEmpty { classes += " \(stateClass)" }
+
+        var inputAttributes: [ElementAttribute] = [
+            .class(ClassName("input__el")),
+            .type(type.rawValue),
+        ]
+        if let id { inputAttributes.append(.id(id)) }
+        if let ariaLabel { inputAttributes.append(.aria([.label(ariaLabel)])) }
+        if let name { inputAttributes.append(.name(name)) }
+        inputAttributes.append(.placeholder(placeholder))
+        if let value { inputAttributes.append(.value(value)) }
+        if state == .error { inputAttributes.append(.aria([.invalid(true)])) }
+        if disabled { inputAttributes.append(.flag(.disabled)) }
+
+        return Element(.div, [.class(ClassName(classes))]) {
+            if let icon {
+                Element(.span, [.class(ClassName("input__affix input__affix--left"))]) {
+                    WebUIIcon(icon, size: .small)
+                }
+            }
+            if let prefix {
+                Element(.span, [.class(ClassName("input__prefix"))]) { Text(prefix) }
+            }
+            VoidElement(.input, inputAttributes)
+            if let suffix {
+                Element(.span, [
+                    .class(ClassName(state == .error ? "input__suffix input__suffix--error" : "input__suffix")),
+                ]) {
+                    Text(suffix)
+                }
+            }
         }
-        if let prefix {
-            html += "<span class=\"input__prefix\">\(htmlEscape(prefix))</span>"
-        }
-        html += "<input class=\"input__el\" type=\"\(type.rawValue)\""
-        if let id { html += " id=\"\(htmlEscape(id))\"" }
-        if let ariaLabel { html += Aria.label(ariaLabel).render() }
-        if let name { html += " name=\"\(htmlEscape(name))\"" }
-        html += " placeholder=\"\(htmlEscape(placeholder))\""
-        if let value { html += " value=\"\(htmlEscape(value))\"" }
-        if state == .error { html += Aria.invalid(true).render() }
-        if disabled { html += " disabled" }
-        html += ">"
-        if let suffix {
-            let suffixClass = state == .error ? "input__suffix input__suffix--error" : "input__suffix"
-            html += "<span class=\"\(suffixClass)\">\(htmlEscape(suffix))</span>"
-        }
-        html += "</div>"
-        buffer.append(html)
     }
 }
 
@@ -774,14 +944,14 @@ public struct WebUIField: View {
         self.children = content()
     }
 
-    public func render(into buffer: inout HTMLBuffer) {
+    public var body: some View {
         let kind: LabeledContent.Note
         switch noteKind {
             case .neutral: kind = .neutral
             case .error: kind = .error
             case .success: kind = .success
         }
-        LabeledContent(
+        return LabeledContent(
             label: label,
             controlID: controlID,
             required: required,
@@ -791,7 +961,7 @@ public struct WebUIField: View {
             helper: helper,
             helperIsError: helperIsError,
             content: { children }
-        ).render(into: &buffer)
+        )
     }
 }
 
@@ -825,25 +995,25 @@ public struct WebUIToggleGroup: View {
         self.onToggle = onToggle
     }
 
-    public func render(into buffer: inout HTMLBuffer) {
-        let attrs: String
-        if let id, let onToggle {
-            attrs = wiredControlAttributes(id: id, event: .click, handler: onToggle)
-        } else {
-            attrs = ""
+    public var body: some View {
+        var attributes: [ElementAttribute] = [
+            .custom(name: "style", value: "display: flex; flex-wrap: wrap; gap: var(--space-2)"),
+        ]
+        if let id { attributes.append(.id(id)) }
+        attributes.append(.role(.group))
+        if let id {
+            attributes += wiredControlAttributeList(id: id, event: .click, handler: onToggle)
         }
-        var html = "<div style=\"display: flex; flex-wrap: wrap; gap: var(--space-2)\""
-        if let id { html += " id=\"\(htmlEscape(id))\"" }
-        html += AriaRole.group.render() + "\(attrs)>"
-        for (index, option) in options.enumerated() {
-            var cls = "chip chip--filter"
-            if option.selected { cls += " chip--filter-active" }
-            let chipID = id.map { " id=\"\(htmlEscape("\($0)-opt-\(index)"))\"" } ?? ""
-            html += "<button type=\"button\" class=\"\(cls)\"\(chipID)"
-            if option.selected { html += Aria.pressed(.yes).render() }
-            html += ">\(htmlEscape(option.label))</button>"
+        return Element(.div, attributes) {
+            options.enumerated().map { optIndex, option in
+                var chipAttributes: [ElementAttribute] = [
+                    .type("button"),
+                    .class(ClassName("chip chip--filter" + (option.selected ? " chip--filter-active" : ""))),
+                ]
+                if let id { chipAttributes.append(.id("\(id)-opt-\(optIndex)")) }
+                if option.selected { chipAttributes.append(.aria([.pressed(.yes)])) }
+                return Element(.button, chipAttributes) { Text(option.label) }
+            }
         }
-        html += "</div>"
-        buffer.append(html)
     }
 }

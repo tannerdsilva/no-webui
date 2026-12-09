@@ -33,33 +33,48 @@ public struct WebUICalendar: View {
         self.id = id; self.onChange = onChange
     }
 
-    public func render(into buffer: inout HTMLBuffer) {
-        let attrs = id.map { wiredControlAttributes(id: $0, event: .click, handler: onChange) } ?? ""
-        var html = "<div class=\"calendar\"\(attrs)>"
-        html += "<div class=\"calendar__header\">"
-        html += "<div class=\"calendar__month\">\(htmlEscape(month))</div>"
-        html += "<div class=\"calendar__nav\"><button" + Aria.label(RenderContext.currentStrings.previous).render() + ">‹</button><button" + Aria.label(RenderContext.currentStrings.next).render() + ">›</button><button class=\"calendar__today\">\(RenderContext.currentStrings.today)</button></div>"
-        html += "</div>"
-        html += "<div class=\"calendar__grid\">"
-        for wd in weekdays { html += "<div class=\"calendar__weekday\">\(htmlEscape(wd))</div>" }
-        for (i, day) in days.enumerated() {
-            var cls = "calendar__day"
-            if day.muted { cls += " calendar__day--muted" }
-            if day.selected { cls += " calendar__day--selected" }
-            if day.today { cls += " calendar__day--today" }
-            if day.inRange { cls += " calendar__day--range" }
-            if day.events > 0 { cls += " calendar__day--event" }
-            let dayID = id.map { " id=\"\(htmlEscape($0))-day-\(i)\"" } ?? ""
-            html += "<button class=\"\(cls)\"\(dayID)>\(day.num)"
-            if day.events > 0 {
-                html += "<span class=\"calendar__events\">"
-                for _ in 0..<min(day.events, 3) { html += "<i class=\"calendar__event-dot\"></i>" }
-                html += "</span>"
+    public var body: some View {
+        var attributes: [ElementAttribute] = [.class(ClassName("calendar"))]
+        if let id { attributes += wiredControlAttributeList(id: id, event: .click, handler: onChange) }
+        return Element(.div, attributes) {
+            Element(.div, [.class(ClassName("calendar__header"))]) {
+                Element(.div, [.class(ClassName("calendar__month"))]) { Text(month) }
+                Element(.div, [.class(ClassName("calendar__nav"))]) {
+                    Element(.button, [.aria([.label(RenderContext.currentStrings.previous)])]) { Text("‹") }
+                    Element(.button, [.aria([.label(RenderContext.currentStrings.next)])]) { Text("›") }
+                    Element(.button, [.class(ClassName("calendar__today"))]) {
+                        Text(RenderContext.currentStrings.today)
+                    }
+                }
             }
-            html += "</button>"
+            Element(.div, [.class(ClassName("calendar__grid"))]) {
+                weekdays.map { weekday in Element(.div, [.class(ClassName("calendar__weekday"))]) { Text(weekday) } }
+                days.enumerated().map { dayNode($0.element, index: $0.offset) }
+            }
         }
-        html += "</div></div>"
-        buffer.append(html)
+    }
+
+    /// one day cell: the modifier classes in the order the sheet appends them,
+    /// then the routed child id, then the number and its event dots.
+    private func dayNode(_ day: Day, index: Int) -> ViewNode {
+        var classes = "calendar__day"
+        if day.muted { classes += " calendar__day--muted" }
+        if day.selected { classes += " calendar__day--selected" }
+        if day.today { classes += " calendar__day--today" }
+        if day.inRange { classes += " calendar__day--range" }
+        if day.events > 0 { classes += " calendar__day--event" }
+        var attributes: [ElementAttribute] = [.class(ClassName(classes))]
+        if let id { attributes.append(.id("\(id)-day-\(index)")) }
+        return Element(.button, attributes) {
+            Text(String(day.num))
+            if day.events > 0 {
+                Element(.span, [.class(ClassName("calendar__events"))]) {
+                    (0..<Swift.min(day.events, 3)).map { _ in
+                        Element(.i, [.class(ClassName("calendar__event-dot"))])
+                    }
+                }
+            }
+        }.viewNode
     }
 }
 
@@ -94,7 +109,7 @@ public struct WebUIDatePicker: View {
         self.id = id; self.onChange = onChange
     }
 
-    public func render(into buffer: inout HTMLBuffer) {
+    public var body: some View {
         DatePicker(
             month: month,
             weekdays: weekdays,
@@ -112,7 +127,7 @@ public struct WebUIDatePicker: View {
             },
             id: id,
             onChange: onChange
-        ).render(into: &buffer)
+        )
     }
 }
 
@@ -129,17 +144,26 @@ public struct WebUITimeZonePicker: View {
         self.entries = entries; self.id = id; self.onSelect = onSelect
     }
 
-    public func render(into buffer: inout HTMLBuffer) {
-        let attrs = id.map { wiredControlAttributes(id: $0, event: .click, handler: onSelect) } ?? ""
-        var html = "<div class=\"tz-picker\"\(attrs)>"
-        html += "<div class=\"tz-picker__search\"><input type=\"search\" placeholder=\"\(RenderContext.currentStrings.findTimezone)\"></div>"
-        html += "<div class=\"tz-picker__list\">"
-        for (i, e) in entries.enumerated() {
-            let entryID = id.map { " id=\"\(htmlEscape($0))-tz-\(i)\"" } ?? ""
-            html += "<div class=\"tz\(e.selected ? " tz--selected" : "")\"\(entryID)><span class=\"tz__city\">\(htmlEscape(e.city))</span><span class=\"tz__offset\">\(htmlEscape(e.offset))</span></div>"
+    public var body: some View {
+        var attributes: [ElementAttribute] = [.class(ClassName("tz-picker"))]
+        if let id { attributes += wiredControlAttributeList(id: id, event: .click, handler: onSelect) }
+        return Element(.div, attributes) {
+            Element(.div, [.class(ClassName("tz-picker__search"))]) {
+                VoidElement(.input, [.type("search"), .placeholder(RenderContext.currentStrings.findTimezone)])
+            }
+            Element(.div, [.class(ClassName("tz-picker__list"))]) {
+                entries.enumerated().map { index, entry in
+                    var row: [ElementAttribute] = [
+                        .class(ClassName("tz" + (entry.selected ? " tz--selected" : ""))),
+                    ]
+                    if let id { row.append(.id("\(id)-tz-\(index)")) }
+                    return Element(.div, row) {
+                        Element(.span, [.class(ClassName("tz__city"))]) { Text(entry.city) }
+                        Element(.span, [.class(ClassName("tz__offset"))]) { Text(entry.offset) }
+                    }
+                }
+            }
         }
-        html += "</div></div>"
-        buffer.append(html)
     }
 }
 
@@ -156,20 +180,26 @@ public struct WebUICountryPicker: View {
         self.entries = entries; self.id = id; self.onSelect = onSelect
     }
 
-    public func render(into buffer: inout HTMLBuffer) {
-        let attrs = id.map { wiredControlAttributes(id: $0, event: .click, handler: onSelect) } ?? ""
-        var html = "<div class=\"country-picker\"\(attrs)>"
-        html += "<div class=\"country-picker__search\"><input type=\"search\" placeholder=\"\(RenderContext.currentStrings.searchCountries)\"></div>"
-        html += "<div class=\"country-picker__list\">"
-        for (i, e) in entries.enumerated() {
-            let rowID = id.map { " id=\"\(htmlEscape($0))-row-\(i)\"" } ?? ""
-            html += "<div class=\"country-picker__row\"\(rowID)><span class=\"country-picker__flag\">\(htmlEscape(e.flag))</span>"
-            html += "<span class=\"country-picker__name\">\(htmlEscape(e.name))</span>"
-            html += "<span class=\"country-picker__code\">\(htmlEscape(e.code))</span>"
-            html += "<span class=\"country-picker__offset\">\(htmlEscape(e.offset))</span></div>"
+    public var body: some View {
+        var attributes: [ElementAttribute] = [.class(ClassName("country-picker"))]
+        if let id { attributes += wiredControlAttributeList(id: id, event: .click, handler: onSelect) }
+        return Element(.div, attributes) {
+            Element(.div, [.class(ClassName("country-picker__search"))]) {
+                VoidElement(.input, [.type("search"), .placeholder(RenderContext.currentStrings.searchCountries)])
+            }
+            Element(.div, [.class(ClassName("country-picker__list"))]) {
+                entries.enumerated().map { index, entry in
+                    var row: [ElementAttribute] = [.class(ClassName("country-picker__row"))]
+                    if let id { row.append(.id("\(id)-row-\(index)")) }
+                    return Element(.div, row) {
+                        Element(.span, [.class(ClassName("country-picker__flag"))]) { Text(entry.flag) }
+                        Element(.span, [.class(ClassName("country-picker__name"))]) { Text(entry.name) }
+                        Element(.span, [.class(ClassName("country-picker__code"))]) { Text(entry.code) }
+                        Element(.span, [.class(ClassName("country-picker__offset"))]) { Text(entry.offset) }
+                    }
+                }
+            }
         }
-        html += "</div></div>"
-        buffer.append(html)
     }
 }
 
@@ -193,19 +223,31 @@ public struct WebUIGantt: View {
         }
     }
 
-    public func render(into buffer: inout HTMLBuffer) {
-        var html = "<div class=\"gantt\">"
-        html += "<div class=\"gantt__header\"><div class=\"gantt__label-col\">\(RenderContext.currentStrings.tasks)</div><div class=\"gantt__week\"></div></div>"
-        for row in rows {
-            html += "<div class=\"gantt__row\"><div class=\"gantt__label-col gantt__label\">\(htmlEscape(row.label))</div><div class=\"gantt__track\">"
-            for bar in row.bars {
-                let stateClass = bar.state.map { Self.classFor($0) } ?? ""
-                html += "<div class=\"gantt__bar \(stateClass)\" style=\"margin-left:\(bar.start * 10)%;width:\(bar.span)px\"><span class=\"gantt__bar-label\">\(htmlEscape(bar.label))</span></div>"
+    public var body: some View {
+        Element(.div, [.class(ClassName("gantt"))]) {
+            Element(.div, [.class(ClassName("gantt__header"))]) {
+                Element(.div, [.class(ClassName("gantt__label-col"))]) {
+                    Text(RenderContext.currentStrings.tasks)
+                }
+                Element(.div, [.class(ClassName("gantt__week"))])
             }
-            html += "</div></div>"
+            rows.map { row in
+                Element(.div, [.class(ClassName("gantt__row"))]) {
+                    Element(.div, [.class(ClassName("gantt__label-col gantt__label"))]) { Text(row.label) }
+                    Element(.div, [.class(ClassName("gantt__track"))]) {
+                        row.bars.map { bar in
+                            let stateClass = bar.state.map { Self.classFor($0) } ?? ""
+                            return Element(.div, [
+                                .class(ClassName("gantt__bar \(stateClass)")),
+                                .custom(name: "style", value: "margin-left:\(bar.start * 10)%;width:\(bar.span)px"),
+                            ]) {
+                                Element(.span, [.class(ClassName("gantt__bar-label"))]) { Text(bar.label) }
+                            }
+                        }
+                    }
+                }
+            }
         }
-        html += "</div>"
-        buffer.append(html)
     }
 }
 
@@ -257,51 +299,78 @@ public struct WebUIKanban: View {
         dragGroup.map { "\($0)-cards" }
     }
 
-    /// ` id="<escaped>"`, the one spelling of an id attribute.
-    private static func idAttribute(_ value: String) -> String {
-        " id=\"" + htmlEscape(value) + "\""
+    public var body: some View {
+        var attributes: [ElementAttribute] = [.class(ClassName("kanban"))]
+        if let id { attributes.append(.id(id)) }
+        if let orderInputID { attributes.append(.behavior(Reorder(inputID: orderInputID))) }
+        return Group {
+            Element(.div, attributes) {
+                columns.enumerated().map { columnNode($0.element, index: $0.offset) }
+            }
+            if let orderInputID {
+                VoidElement(.input, [
+                    .id(orderInputID),
+                    .type("hidden"),
+                    .name("order"),
+                    .value(""),
+                ])
+            }
+            if let cardInputID {
+                VoidElement(.input, [
+                    .id(cardInputID),
+                    .type("hidden"),
+                    .name("cards"),
+                    .value(""),
+                ])
+            }
+        }
     }
 
-    public func render(into buffer: inout HTMLBuffer) {
-        var html = "<div class=\"kanban\""
-        if let id { html += " id=\"\(htmlEscape(id))\"" }
-        if let orderInputID { html += Reorder(inputID: orderInputID).serializedAttribute }
-        html += ">"
-        for (index, column) in columns.enumerated() {
-            let columnID = orderInputID.map { Self.idAttribute("\($0)-col-\(index)") } ?? ""
-            let bodyID = dragGroup.map { Self.idAttribute("\($0)-body-\(index)") } ?? ""
-            var dragAttributes = ""
-            if let dragGroup, let cardInputID {
-                dragAttributes += DragSource(group: dragGroup).attribute().serializedAttribute
-                dragAttributes += DropTarget(group: dragGroup).attribute().serializedAttribute
-                dragAttributes += DropOrderInput(inputID: cardInputID).attribute().serializedAttribute
+    /// one column: its reorder id, its header count, then the drag-enabled body.
+    private func columnNode(_ column: Column, index: Int) -> ViewNode {
+        var columnAttributes: [ElementAttribute] = [.class(ClassName("kanban__column"))]
+        if let orderInputID { columnAttributes.append(.id("\(orderInputID)-col-\(index)")) }
+        var bodyAttributes: [ElementAttribute] = [.class(ClassName("kanban__body"))]
+        if let dragGroup { bodyAttributes.append(.id("\(dragGroup)-body-\(index)")) }
+        if let dragGroup, let cardInputID {
+            bodyAttributes.append(.behavior(DragSource(group: dragGroup)))
+            bodyAttributes.append(.behavior(DropTarget(group: dragGroup)))
+            bodyAttributes.append(.behavior(DropOrderInput(inputID: cardInputID)))
+        }
+        return Element(.div, columnAttributes) {
+            Element(.div, [.class(ClassName("kanban__header"))]) {
+                Text(column.title)
+                Element(.span, [.class(ClassName("kanban__count"))]) { Text(String(column.cards.count)) }
             }
-            html += "<div class=\"kanban__column\"\(columnID)><div class=\"kanban__header\">\(htmlEscape(column.title))<span class=\"kanban__count\">\(column.cards.count)</span></div><div class=\"kanban__body\"\(bodyID)\(dragAttributes)>"
-            for (cardIndex, card) in column.cards.enumerated() {
-                let cardID = dragGroup.map { Self.idAttribute("\($0)-card-\(index)-\(cardIndex)") } ?? ""
-                let dragAttribute = dragGroup == nil ? "" : " draggable=\"true\""
-                html += "<div class=\"kanban__card\(card.wip ? " kanban__card--wip" : "")\"\(cardID)\(dragAttribute)>\(htmlEscape(card.title))"
-                if !card.tags.isEmpty {
-                    html += "<div class=\"kanban__card-tags\">"
-                    for (i, tag) in card.tags.enumerated() {
-                        let variant = ["kanban__card-tag--blue", "kanban__card-tag--amber", "kanban__card-tag--violet"][i % 3]
-                        html += "<span class=\"kanban__card-tag \(variant)\">\(htmlEscape(tag))</span>"
+            Element(.div, bodyAttributes) {
+                column.cards.enumerated().map { cardNode($0.element, column: index, index: $0.offset) }
+            }
+        }.viewNode
+    }
+
+    /// one card: its per-board id, the drag flag, the tag strip and the meta foot.
+    private func cardNode(_ card: Card, column: Int, index: Int) -> ViewNode {
+        var attributes: [ElementAttribute] = [
+            .class(ClassName("kanban__card" + (card.wip ? " kanban__card--wip" : ""))),
+        ]
+        if let dragGroup { attributes.append(.id("\(dragGroup)-card-\(column)-\(index)")) }
+        if dragGroup != nil { attributes.append(.draggable(true)) }
+        return Element(.div, attributes) {
+            Text(card.title)
+            if !card.tags.isEmpty {
+                Element(.div, [.class(ClassName("kanban__card-tags"))]) {
+                    card.tags.enumerated().map { tagIndex, tag in
+                        let variant = ["kanban__card-tag--blue", "kanban__card-tag--amber", "kanban__card-tag--violet"][tagIndex % 3]
+                        return Element(.span, [.class(ClassName("kanban__card-tag \(variant)"))]) { Text(tag) }
                     }
-                    html += "</div>"
                 }
-                if !card.meta.isEmpty { html += "<div class=\"kanban__card-foot\"><span class=\"kanban__card-meta\">\(htmlEscape(card.meta))</span></div>" }
-                html += "</div>"
             }
-            html += "</div></div>"
-        }
-        html += "</div>"
-        if let orderInputID {
-            html += "<input id=\"\(htmlEscape(orderInputID))\" type=\"hidden\" name=\"order\" value=\"\">"
-        }
-        if let cardInputID {
-            html += "<input id=\"\(htmlEscape(cardInputID))\" type=\"hidden\" name=\"cards\" value=\"\">"
-        }
-        buffer.append(html)
+            if !card.meta.isEmpty {
+                Element(.div, [.class(ClassName("kanban__card-foot"))]) {
+                    Element(.span, [.class(ClassName("kanban__card-meta"))]) { Text(card.meta) }
+                }
+            }
+        }.viewNode
     }
 }
 
@@ -328,7 +397,7 @@ public struct WebUIDataSheet: View {
     public let cells: [Cell]
     public init(cells: [Cell]) { self.cells = cells }
 
-    public func render(into buffer: inout HTMLBuffer) {
+    public var body: some View {
         var model = SheetModel(rows: min(64, max(Self.previewRows + 1, 24)), columns: 8)
         model.geometry.frozenRows = 0
         model.geometry.frozenColumns = 0
@@ -351,32 +420,50 @@ public struct WebUIDataSheet: View {
         model.selection.select(active)
 
         let rows = min(24, max(Self.previewRows, highestRow + 1))
-        var html = "<div class=\"sheet\">"
-        html += "<div class=\"sheet__formula\"><span class=\"sheet__cellref\">\(active.a1)</span>"
-        html += "<span class=\"sheet__fx\">fx</span>"
         let source = model.engine.formulaSource(at: active)
         let formulaText = source.map { "=" + $0 } ?? model.engine.value(at: active).displayText
-        html += "<span class=\"sheet__formula-input\">\(htmlEscape(formulaText))</span></div>"
-        html += "<div class=\"sheet__grid\">"
-        html += "<span class=\"sheet__corner\"></span>"
-        for column in 0..<Self.previewColumns {
-            html += "<span class=\"sheet__colhead\">\(CellAddress.columnLabel(column))</span>"
+
+        /// one preview cell: the engine's evaluated text and its class ladder.
+        func cellNode(row: Int, column: Int) -> ViewNode {
+            let address = CellAddress(row: row, column: column)
+            let value = model.engine.value(at: address)
+            let isFormula = model.engine.formulaSource(at: address) != nil
+            var classes = "sheet__cell"
+            if value.isNumeric { classes += " sheet__cell--num" }
+            if isFormula { classes += " sheet__cell--formula" }
+            if address == active { classes += " sheet__cell--selected" }
+            return Element(.div, [
+                .class(ClassName(classes)),
+                .data(name: "ref", value: address.a1),
+            ]) {
+                Text(value.displayText)
+            }.viewNode
         }
-        for row in 0..<rows {
-            html += "<span class=\"sheet__rowhead\">\(row + 1)</span>"
-            for column in 0..<Self.previewColumns {
-                let address = CellAddress(row: row, column: column)
-                let value = model.engine.value(at: address)
-                let isFormula = model.engine.formulaSource(at: address) != nil
-                var classes = "sheet__cell"
-                if value.isNumeric { classes += " sheet__cell--num" }
-                if isFormula { classes += " sheet__cell--formula" }
-                if address == active { classes += " sheet__cell--selected" }
-                html += "<div class=\"\(classes)\" data-ref=\"\(address.a1)\">\(htmlEscape(value.displayText))</div>"
+
+        /// one grid row: its row head, then the four preview cells.
+        func rowNode(_ row: Int) -> ViewNode {
+            Group {
+                Element(.span, [.class(ClassName("sheet__rowhead"))]) { Text(String(row + 1)) }
+                (0..<Self.previewColumns).map { cellNode(row: row, column: $0) }
+            }.viewNode
+        }
+
+        return Element(.div, [.class(ClassName("sheet"))]) {
+            Element(.div, [.class(ClassName("sheet__formula"))]) {
+                Element(.span, [.class(ClassName("sheet__cellref"))]) { Text(active.a1) }
+                Element(.span, [.class(ClassName("sheet__fx"))]) { Text("fx") }
+                Element(.span, [.class(ClassName("sheet__formula-input"))]) { Text(formulaText) }
+            }
+            Element(.div, [.class(ClassName("sheet__grid"))]) {
+                Element(.span, [.class(ClassName("sheet__corner"))])
+                (0..<Self.previewColumns).map { column in
+                    Element(.span, [.class(ClassName("sheet__colhead"))]) {
+                        Text(CellAddress.columnLabel(column))
+                    }
+                }
+                (0..<rows).map { rowNode($0) }
             }
         }
-        html += "</div></div>"
-        buffer.append(html)
     }
 }
 
@@ -399,30 +486,33 @@ public struct WebUIJsonTree: View {
         }
     }
 
-    public func render(into buffer: inout HTMLBuffer) {
-        var html = "<div class=\"json-tree\">"
-        for node in nodes { html += renderNode(node) }
-        html += "</div>"
-        buffer.append(html)
+    public var body: some View {
+        Element(.div, [.class(ClassName("json-tree"))]) {
+            nodes.map { treeNode($0) }
+        }
     }
 
-    private func renderNode(_ node: Node) -> String {
+    /// one node: the open modifier, the row (toggle glyph, key, punct, leaf) and
+    /// the nested children block when the node has any.
+    private func treeNode(_ node: Node) -> ViewNode {
         let openClass = node.open ? " json-tree__node--open" : ""
-        var html = "<div class=\"json-tree__node\(openClass)\">"
-        html += "<div class=\"json-tree__row\">"
-        if !node.children.isEmpty { html += "<span class=\"json-tree__toggle\"></span>" }
-        html += "<span class=\"json-tree__key\">\(htmlEscape(node.key))</span><span class=\"json-tree__punct\">: </span>"
-        if node.children.isEmpty {
-            html += "<span class=\"\(Self.classFor(node.type))\">\(htmlEscape(node.value))</span>"
-        }
-        html += "</div>"
-        if !node.children.isEmpty {
-            html += "<div class=\"json-tree__children\">"
-            for child in node.children { html += renderNode(child) }
-            html += "</div>"
-        }
-        html += "</div>"
-        return html
+        return Element(.div, [.class(ClassName("json-tree__node\(openClass)"))]) {
+            Element(.div, [.class(ClassName("json-tree__row"))]) {
+                if !node.children.isEmpty {
+                    Element(.span, [.class(ClassName("json-tree__toggle"))])
+                }
+                Element(.span, [.class(ClassName("json-tree__key"))]) { Text(node.key) }
+                Element(.span, [.class(ClassName("json-tree__punct"))]) { Text(": ") }
+                if node.children.isEmpty {
+                    Element(.span, [.class(ClassName(Self.classFor(node.type)))]) { Text(node.value) }
+                }
+            }
+            if !node.children.isEmpty {
+                Element(.div, [.class(ClassName("json-tree__children"))]) {
+                    node.children.map { treeNode($0) }
+                }
+            }
+        }.viewNode
     }
 }
 
@@ -447,17 +537,21 @@ public struct WebUIDiff: View {
         }
     }
 
-    public func render(into buffer: inout HTMLBuffer) {
-        var html = "<div class=\"diff\">"
-        html += "<div class=\"diff__header\"><span class=\"diff__file\">\(htmlEscape(file))</span>"
-        if !stats.isEmpty { html += "<span class=\"diff__stats\">\(htmlEscape(stats))</span>" }
-        html += "</div>"
-        for line in lines {
-            let cls = "diff__line" + Self.classFor(line.kind)
-            html += "<div class=\"\(cls)\"><span class=\"diff__lineno\">\(line.num)</span><span class=\"diff__content\">\(htmlEscape(line.text))</span></div>"
+    public var body: some View {
+        Element(.div, [.class(ClassName("diff"))]) {
+            Element(.div, [.class(ClassName("diff__header"))]) {
+                Element(.span, [.class(ClassName("diff__file"))]) { Text(file) }
+                if !stats.isEmpty {
+                    Element(.span, [.class(ClassName("diff__stats"))]) { Text(stats) }
+                }
+            }
+            lines.map { line in
+                Element(.div, [.class(ClassName("diff__line" + Self.classFor(line.kind)))]) {
+                    Element(.span, [.class(ClassName("diff__lineno"))]) { Text(String(line.num)) }
+                    Element(.span, [.class(ClassName("diff__content"))]) { Text(line.text) }
+                }
+            }
         }
-        html += "</div>"
-        buffer.append(html)
     }
 }
 
@@ -481,17 +575,26 @@ public struct WebUITerminal: View {
         }
     }
 
-    public func render(into buffer: inout HTMLBuffer) {
-        var html = "<div class=\"terminal\">"
-        html += "<div class=\"terminal__bar\"><span class=\"terminal__dot terminal__dot--r\"></span><span class=\"terminal__dot terminal__dot--y\"></span><span class=\"terminal__dot terminal__dot--g\"></span><span class=\"terminal__title\">\(htmlEscape(title))</span></div>"
-        html += "<div class=\"terminal__body\">"
-        for line in lines {
-            let cls = "terminal__line" + Self.classFor(line.kind)
-            html += "<div class=\"\(cls)\">\(htmlEscape(line.text))</div>"
+    public var body: some View {
+        Element(.div, [.class(ClassName("terminal"))]) {
+            Element(.div, [.class(ClassName("terminal__bar"))]) {
+                Element(.span, [.class(ClassName("terminal__dot terminal__dot--r"))])
+                Element(.span, [.class(ClassName("terminal__dot terminal__dot--y"))])
+                Element(.span, [.class(ClassName("terminal__dot terminal__dot--g"))])
+                Element(.span, [.class(ClassName("terminal__title"))]) { Text(title) }
+            }
+            Element(.div, [.class(ClassName("terminal__body"))]) {
+                lines.map { line in
+                    Element(.div, [.class(ClassName("terminal__line" + Self.classFor(line.kind)))]) {
+                        Text(line.text)
+                    }
+                }
+                Element(.div, [.class(ClassName("terminal__line"))]) {
+                    Element(.span, [.class(ClassName("terminal__prompt"))]) { Text("$ ") }
+                    Element(.span, [.class(ClassName("terminal__cmd"))])
+                }
+            }
         }
-        html += "<div class=\"terminal__line\"><span class=\"terminal__prompt\">$ </span><span class=\"terminal__cmd\"></span></div>"
-        html += "</div></div>"
-        buffer.append(html)
     }
 }
 
@@ -502,12 +605,21 @@ public struct WebUICodeBlock: View {
     public let code: String
     public init(_ code: String, language: String = "swift") { self.code = code; self.language = language }
 
-    public func render(into buffer: inout HTMLBuffer) {
-        var html = "<div class=\"codeblock\">"
-        html += "<div class=\"codeblock__bar\"><span class=\"codeblock__lang\">\(htmlEscape(language))</span><button class=\"code__copy\"" + Aria.label(RenderContext.currentStrings.copyLabel).render() + ">\(RenderContext.currentStrings.copy)</button></div>"
-        html += "<pre class=\"codeblock__code\"><code>\(htmlEscape(code))</code></pre>"
-        html += "</div>"
-        buffer.append(html)
+    public var body: some View {
+        Element(.div, [.class(ClassName("codeblock"))]) {
+            Element(.div, [.class(ClassName("codeblock__bar"))]) {
+                Element(.span, [.class(ClassName("codeblock__lang"))]) { Text(language) }
+                Element(.button, [
+                    .class(ClassName("code__copy")),
+                    .aria([.label(RenderContext.currentStrings.copyLabel)]),
+                ]) {
+                    Text(RenderContext.currentStrings.copy)
+                }
+            }
+            Element(.pre, [.class(ClassName("codeblock__code"))]) {
+                Element(.code) { Text(code) }
+            }
+        }
     }
 }
 
@@ -525,16 +637,16 @@ public struct WebUIMasonry: View {
     public let items: [Item]
     public init(items: [Item]) { self.items = items }
 
-    public func render(into buffer: inout HTMLBuffer) {
-        var html = "<div class=\"masonry\">"
-        for item in items {
-            html += "<div class=\"masonry__item\(item.accent ? " masonry__item--accent" : "")\">"
-            html += "<div class=\"masonry__title\">\(htmlEscape(item.title))</div>"
-            if !item.meta.isEmpty { html += "<div class=\"masonry__meta\">\(htmlEscape(item.meta))</div>" }
-            html += "</div>"
+    public var body: some View {
+        Element(.div, [.class(ClassName("masonry"))]) {
+            items.map { item in
+                Element(.div, [.class(ClassName("masonry__item" + (item.accent ? " masonry__item--accent" : "")))]) {
+                    Element(.div, [.class(ClassName("masonry__title"))]) { Text(item.title) }
+                    if !item.meta.isEmpty {
+                        Element(.div, [.class(ClassName("masonry__meta"))]) { Text(item.meta) }
+                    }
+                }
+            }
         }
-        html += "</div>"
-        buffer.append(html)
     }
 }
-
