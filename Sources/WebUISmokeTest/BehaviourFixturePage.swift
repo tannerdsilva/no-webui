@@ -1,5 +1,4 @@
 import Foundation
-import Synchronization
 import WebUI
 import WebUIDesignSystem
 import WebUIServer
@@ -13,42 +12,45 @@ import WebUIWire
 // literals — each attribute is spliced from the typed value that owns it
 // (`Behavior.serializedAttribute`), which is the same door §22.8 allows a string
 // renderer to use.
+//
+// the page is a `WebPage`, not a `SceneStatefulPage`: its route carries the
+// probe's three variants as query parameters (`?bare=reader`, `?drawer=1`,
+// `?boot=appear|keep`), and a scene's body never sees the request. the state is
+// still one process-wide `Store`, read once per render and written only through
+// its commit door, so the handlers and the `.refresh` re-render see one model.
 
 // MARK: - state
 
 /// the fixture's server-side state: how many times the feed has grown, and the
 /// two echoes the form handlers answer with.
-final class BehaviourFixtureState: Sendable {
-	private struct Values {
-		var feed = 0
-		var saved = "(none)"
-		var last = "(none)"
-		var lastMeta = "(none)"
-		var refreshes = 0
-		var pageRefreshes = 0
-		var dialogOpen = false
-		var dialog2Open = false
-		var t26 = 0
-		var draftIdentity = "a"
-		var draftSeed = "server-a"
-		var into = 0
-		var appearOpen = false
-		var clearLast = "(none)"
-		var uploads: [String: String] = [:]
-		var templated: [String] = []
-		var streamLines: [String] = []
-		var bucketCollapsed = false
-		var rovingRebinds = 0
-		var slashSubmits = 0
-		var modal = 0
-		var popLatch = ""
-		var popSerial = 0
-		var popAClicks = 0
-		var popBClicks = 0
-		var actionPick = "(none)"
-		var actionPicks = 0
-	}
-	private let values = Mutex(Values())
+struct BehaviourFixtureState: Sendable {
+	var feed = 0
+	var saved = "(none)"
+	var last = "(none)"
+	var lastMeta = "(none)"
+	var refreshes = 0
+	var pageRefreshes = 0
+	var dialogOpen = false
+	var dialog2Open = false
+	var t26 = 0
+	var draftIdentity = "a"
+	var draftSeed = "server-a"
+	var into = 0
+	var appearOpen = false
+	var clearLast = "(none)"
+	var uploads: [String: String] = [:]
+	var templated: [String] = []
+	var streamLines: [String] = []
+	var bucketCollapsed = false
+	var rovingRebinds = 0
+	var slashSubmits = 0
+	var modal = 0
+	var popLatch = ""
+	var popSerial = 0
+	var popAClicks = 0
+	var popBClicks = 0
+	var actionPick = "(none)"
+	var actionPicks = 0
 
 	/// one clock reading for the life of the fixture, NOT one per render.
 	///
@@ -62,192 +64,81 @@ final class BehaviourFixtureState: Sendable {
 	/// what the upload route received for one drop zone, as the line the
 	/// region renders: the destination header, the filename header and the
 	/// counted byte total are the proof the transport travelled.
-	func recordUpload(zone: String, path: String, name: String, bytes: String) {
-		values.withLock { $0.uploads[zone] = "path=\(path) name=\(name) bytes=\(bytes)" }
+	mutating func recordUpload(zone: String, path: String, name: String, bytes: String) {
+		uploads[zone] = "path=\(path) name=\(name) bytes=\(bytes)"
 	}
 
 	func upload(zone: String) -> String {
-		values.withLock { $0.uploads[zone] ?? "(none)" }
+		uploads[zone] ?? "(none)"
 	}
 
 	/// appends one templated-zone result, so the region can render both
 	/// sequential uploads and the probe can read two composed paths from one
 	/// zone without a second page load.
-	func recordTemplatedUpload(path: String, name: String, bytes: String) {
-		values.withLock { $0.templated.append("path=\(path) name=\(name) bytes=\(bytes)") }
+	mutating func recordTemplatedUpload(path: String, name: String, bytes: String) {
+		templated.append("path=\(path) name=\(name) bytes=\(bytes)")
 	}
 
 	func templatedUpload(_ index: Int) -> String {
-		values.withLock { index < $0.templated.count ? $0.templated[index] : "(none)" }
-	}
-
-	var feed: Int {
-		get { values.withLock { $0.feed } }
-		set { values.withLock { $0.feed = newValue } }
-	}
-	var saved: String {
-		get { values.withLock { $0.saved } }
-		set { values.withLock { $0.saved = newValue } }
-	}
-	var last: String {
-		get { values.withLock { $0.last } }
-		set { values.withLock { $0.last = newValue } }
-	}
-	var lastMeta: String {
-		get { values.withLock { $0.lastMeta } }
-		set { values.withLock { $0.lastMeta = newValue } }
-	}
-	var refreshes: Int {
-		get { values.withLock { $0.refreshes } }
-		set { values.withLock { $0.refreshes = newValue } }
-	}
-	/// the page-level counter: it renders OUTSIDE every `data-component-id`
-	/// region, so a change to it is residue — the differ's whole-page answer.
-	var pageRefreshes: Int {
-		get { values.withLock { $0.pageRefreshes } }
-		set { values.withLock { $0.pageRefreshes = newValue } }
-	}
-	var dialogOpen: Bool {
-		get { values.withLock { $0.dialogOpen } }
-		set { values.withLock { $0.dialogOpen = newValue } }
-	}
-
-	var dialog2Open: Bool {
-		get { values.withLock { $0.dialog2Open } }
-		set { values.withLock { $0.dialog2Open = newValue } }
-	}
-	var t26: Int {
-		get { values.withLock { $0.t26 } }
-		set { values.withLock { $0.t26 = newValue } }
-	}
-
-	/// the draft the seeded field names, and the text the server renders for it.
-	var draftIdentity: String {
-		get { values.withLock { $0.draftIdentity } }
-		set { values.withLock { $0.draftIdentity = newValue } }
-	}
-	var draftSeed: String {
-		get { values.withLock { $0.draftSeed } }
-		set { values.withLock { $0.draftSeed = newValue } }
-	}
-
-	/// the focus-into fixture's dialog: 0 closed, 1 the named target, 2 the
-	/// region itself (the empty value).
-	var into: Int {
-		get { values.withLock { $0.into } }
-		set { values.withLock { $0.into = newValue } }
-	}
-
-	/// whether the patch-inserted focus-on-appear region is present.
-	var appearOpen: Bool {
-		get { values.withLock { $0.appearOpen } }
-		set { values.withLock { $0.appearOpen = newValue } }
-	}
-
-	/// the roving bucket fixture: whether bucket 1 renders collapsed, and how
-	/// many re-bind patches have run (the probe reads both).
-	var bucketCollapsed: Bool {
-		get { values.withLock { $0.bucketCollapsed } }
-		set { values.withLock { $0.bucketCollapsed = newValue } }
-	}
-	var rovingRebinds: Int {
-		get { values.withLock { $0.rovingRebinds } }
-		set { values.withLock { $0.rovingRebinds = newValue } }
-	}
-
-	/// how many times the token form inside a form actually submitted — the
-	/// echo the D5.1 row reads to prove the Enter was taken by the palette.
-	var slashSubmits: Int {
-		get { values.withLock { $0.slashSubmits } }
-		set { values.withLock { $0.slashSubmits = newValue } }
-	}
-
-	/// the modal focus-return fixture: 0 closed, 1 a declaration that resolves,
-	/// 2 a declaration that names an id nothing renders.
-	var modal: Int {
-		get { values.withLock { $0.modal } }
-		set { values.withLock { $0.modal = newValue } }
+		index < templated.count ? templated[index] : "(none)"
 	}
 
 	/// the server-armed popover: the trigger's handler counts itself, arms the
 	/// latch and bumps the serial; the render that answers consumes the latch,
 	/// so the panel is open for exactly one render (a one-render open state).
-	func armPopover(_ which: String) {
-		values.withLock {
-			$0.popLatch = which
-			$0.popSerial += 1
-			if which == "a" { $0.popAClicks += 1 } else { $0.popBClicks += 1 }
-		}
+	mutating func armPopover(_ which: String) {
+		popLatch = which
+		popSerial += 1
+		if which == "a" { popAClicks += 1 } else { popBClicks += 1 }
 	}
 
 	/// reads which popover the latch names and its serial, then CLEARS the
 	/// latch: exactly the consumer shape where a render consumes the pending
 	/// open state and the next render ships the panel closed.
-	func takePopover() -> (open: String, serial: Int) {
-		values.withLock {
-			let open = $0.popLatch
-			$0.popLatch = ""
-			return (open, $0.popSerial)
-		}
+	///
+	/// the clear is a write, so the render path calls this through the store's
+	/// commit door (see `behaviourPopoversHTML`).
+	mutating func takePopover() -> (open: String, serial: Int) {
+		let open = popLatch
+		popLatch = ""
+		return (open, popSerial)
 	}
 
 	/// how many clicks each trigger's handler has actually received. the probe
 	/// reads these to tell a suppressed click (unchanged) from one the server
 	/// heard (moved).
-	var popClicksA: Int { values.withLock { $0.popAClicks } }
-	var popClicksB: Int { values.withLock { $0.popBClicks } }
+	var popClicksA: Int { popAClicks }
+	var popClicksB: Int { popBClicks }
 
 	/// the typed-action fixture: the last value a menu row resolved to, and how
-	/// many rows the container has decoded. one lock acquisition, so the
-	/// readout never renders a value its count does not belong to.
-	var actionPick: String {
-		get { values.withLock { $0.actionPick } }
-		set { values.withLock { $0.actionPick = newValue } }
-	}
-	var actionPicks: Int {
-		get { values.withLock { $0.actionPicks } }
-		set { values.withLock { $0.actionPicks = newValue } }
-	}
-
-	func recordActionPick(_ action: FixtureMenuAction) {
-		values.withLock {
-			switch action {
-				case .pick(let value):
-					$0.actionPick = value
-					$0.actionPicks += 1
-			}
+	/// many rows the container has decoded.
+	mutating func recordActionPick(_ action: FixtureMenuAction) {
+		switch action {
+			case .pick(let value):
+				actionPick = value
+				actionPicks += 1
 		}
-	}
-
-	/// the last text a clear-on-submit form sent, as the region renders it.
-	var clearLast: String {
-		get { values.withLock { $0.clearLast } }
-		set { values.withLock { $0.clearLast = newValue } }
 	}
 
 	/// flips the draft's identity and the seed that travels with it: the switch is
 	/// the changed-identity patch, its toggle back is a second one, and the
 	/// re-patch control re-renders the same identity without the seed winning.
-	func switchDraftIdentity() {
-		values.withLock {
-			let next = $0.draftIdentity == "a" ? "b" : "a"
-			$0.draftIdentity = next
-			$0.draftSeed = "server-" + next
-		}
+	mutating func switchDraftIdentity() {
+		let next = draftIdentity == "a" ? "b" : "a"
+		draftIdentity = next
+		draftSeed = "server-" + next
 	}
 
 	/// the streamed-delta fixture: `#stream` appends one line and the handler
 	/// answers with a **single `text` fragment** carrying the accumulated text
 	/// — the patch kind the follow pass has to survive without a replacement.
-	func appendStreamLine() -> String {
-		values.withLock {
-			$0.streamLines.append("stream line \($0.streamLines.count + 1) (delta)")
-			return $0.streamLines.joined(separator: "\n")
-		}
+	mutating func appendStreamLine() -> String {
+		streamLines.append("stream line \(streamLines.count + 1) (delta)")
+		return streamText
 	}
 
 	var streamText: String {
-		values.withLock { $0.streamLines.joined(separator: "\n") }
+		streamLines.joined(separator: "\n")
 	}
 }
 
@@ -329,8 +220,14 @@ func behaviourLayerBHTML() -> String {
 /// click that should have been suppressed is visible as a counter that moved.
 /// the panel carries `data-open="<serial>"` and `data-dismiss`, which is the
 /// dismiss stack's shape: Escape and an outside click close it there.
-func behaviourPopoversHTML(_ state: BehaviourFixtureState) -> String {
-	let latch = state.takePopover()
+///
+/// `latch` is the render's one write, taken through the store's commit door by
+/// the caller (`behaviourFixtureBody`): the consume is a mutation, and a pure
+/// read function must not hide one.
+func behaviourPopoversHTML(
+	_ state: BehaviourFixtureState,
+	latch: (open: String, serial: Int)
+) -> String {
 	func panel(_ which: String, id: String) -> String {
 		guard latch.open == which else {
 			return "<div id=\"\(id)\" class=\"fx-pop-panel\"><p class=\"fx-muted\">closed</p></div>"
@@ -519,7 +416,7 @@ func behaviourClearHTML(_ state: BehaviourFixtureState) -> String {
 /// carry only `data-action`. the container's handler answers `.refresh`, so
 /// the readout below it changes through a real server round trip — a frame
 /// the engine resolved, never a client-side echo.
-func behaviourActionMenuHTML(_ state: BehaviourFixtureState) -> String {
+func behaviourActionMenuHTML(_ state: BehaviourFixtureState, store: Store<BehaviourFixtureState>) -> String {
 	func row(_ n: Int) -> String {
 		Button("row-\(n)", id: "fx-action-row-\(n)", type: .button)
 			.action(FixtureMenuAction.pick("row-\(n)"))
@@ -533,7 +430,7 @@ func behaviourActionMenuHTML(_ state: BehaviourFixtureState) -> String {
 		Raw(UnsafeMarkup.trusted("<div class=\"fx-row\">" + row(1) + row(2) + row(3) + "</div>"))
 	}
 	.onAction(FixtureMenuAction.self, id: "fx-action-menu") { action in
-		state.recordActionPick(action)
+		store.commit { $0.recordActionPick(action) }
 	}
 	.markup.html
 }
@@ -576,13 +473,26 @@ let behaviourFixtureStyle: String = """
 
 /// one page with every behavior the register names. the order is the probe's
 /// order, so a failure names the attribute and the section it lives in.
-func renderBehaviourPage(
-	state: BehaviourFixtureState,
-	renderToken: String,
+///
+/// the state is read once from `store` and threaded through the section
+/// builders by value; the only writes are the popover latch consume below and
+/// the control handlers, and both go through the store's commit door.
+func behaviourFixtureBody(
+	store: Store<BehaviourFixtureState>,
 	bareReader: Bool = false,
 	drawer: Bool = false,
 	boot: String = ""
-) -> String {
+) throws -> String {
+	let state = store.read()
+	// the popover latch is consumed by the render that shows the popover
+	// slot — the full page. the bare and boot variants never render that
+	// region, so they leave a pending latch alone (the pre-migration shape).
+	let latched: (open: String, serial: Int)
+	if boot.isEmpty, !bareReader {
+		latched = try store.mutate { $0.takePopover() }
+	} else {
+		latched = ("", 0)
+	}
 	let now = state.stamp
 	let followOff = ScrollFollow(mode: .off).serializedAttribute
 	let table = TableEnhance(mode: .sortAndFilter).serializedAttribute
@@ -594,7 +504,7 @@ func renderBehaviourPage(
 	// baseline and ships the section whose bytes moved.
 	let refreshButton = Button("Refresh this page", id: "refresh", type: .button)
 		.control(id: "fx-refresh") { _ in
-			state.refreshes += 1
+			store.commit { $0.refreshes += 1 }
 			return .refresh
 		}
 		.markup.html
@@ -603,7 +513,7 @@ func renderBehaviourPage(
 	// change as a region patch and answers with the whole page region instead.
 	let pageRefreshButton = Button("Refresh the whole page", id: "page-refresh", type: .button)
 		.control(id: "fx-page-refresh") { _ in
-			state.pageRefreshes += 1
+			store.commit { $0.pageRefreshes += 1 }
 			return .refresh
 		}
 		.markup.html
@@ -769,7 +679,7 @@ func renderBehaviourPage(
 
 	<section class="fx-sec"><h2>popover · one-render latch</h2>
 	<p class="fx-muted">the trigger's click reaches the server, which arms a latch; the render that answers consumes it, so the panel is open for exactly one render. a second click on the same trigger must close the panel <em>and</em> never reach the server — otherwise the latch re-arms and the panel re-states. Escape and an outside click close it through the dismiss stack, and the other trigger's click closes it too (mutual exclusion).</p>
-	\(behaviourPopoversHTML(state))
+	\(behaviourPopoversHTML(state, latch: latched))
 	</section>
 
 	\(behaviourDialogRegionHTML(state))
@@ -870,7 +780,7 @@ func renderBehaviourPage(
 
 	<section class="fx-sec" id="fx-action-host"><h2>typed action · ancestor action key</h2>
 	<p class="fx-muted">the rows carry only <code>data-action</code> and register nothing; the engine resolves the nearest one inside the container's boundary into <code>actionKey</code> on the event payload, and the container's <code>.onAction</code> decodes it into a typed value.</p>
-	\(behaviourActionMenuHTML(state))
+	\(behaviourActionMenuHTML(state, store: store))
 	</section>
 
 	\(drawerSection)
@@ -916,220 +826,253 @@ func renderBehaviourPage(
 	\(headlessRegion)
 	</main>
 	"""
-	let body = bootBody.isEmpty ? mainBody : bootBody
-	// every behaviour page carries the patchable root, so a whole-page refresh
-	// has an element to receive the bytes: the server names it
-	// `WebUIServer.pageRegionID`.
-	return WebUIDocument(
-		title: "Behavior fixture",
-		body: .trusted(Div(id: WebUIServer.pageRegionID) { Raw(.trusted(body)) }.markup.html),
-		head: behaviourFixtureStyle,
-		clientMode: ClientBoot(config: RuntimeConfig(
-			renderToken: renderToken,
-			capabilities: ["behaviour-island"]
-		))
-	).markup.html
+	return bootBody.isEmpty ? mainBody : bootBody
 }
 
-// MARK: - responder
+// MARK: - the page
 
-/// `/behaviour`: renders the fixture and registers the handlers its controls
-/// name. every handler answers with a fragment, so the client consequences
-/// that need a round trip (a dismiss close, a save, a submit) are driven by the
-/// same wire path a real page uses — nothing is faked client-side.
-struct BehaviourPageResponder: Responder {
-	let state: BehaviourFixtureState
-	let router: EventRouter
+/// `/behaviour` as a `WebPage`: the request's query picks the probe's variant,
+/// and one process-wide store holds the fixture's state. the handlers register
+/// from inside the render pass (`BehaviourFixtureHandlers`), so a re-render
+/// re-registers them under the same ids — no manual router or session bookkeeping
+/// in this file.
+struct BehaviourFixturePage: WebPage {
+	/// the fixture's state belongs to the process: the probe loads variants of
+	/// one page and expects the counters it moved to stay moved.
+	static let store = Store(BehaviourFixtureState())
 
-	func respond(to request: HTTPRequest) async throws -> HTTPResponse {
-		let session = RenderSessionID(request.renderToken.value)
-		router.begin(session)
-		let state = self.state
-		router.register(outcome: { _ in
-			state.feed += 1
-			return .fragments([FragmentUpdate(id: "feed", html: behaviourFeedHTML(state))])
-		}, for: ComponentID("fx-patch"), in: session)
-		// the streamed-delta fixture: one text op per click, never a replace —
-		// the patch kind `capture()`'s follow loop has to see.
-		router.register(outcome: { _ in
-			.fragments([FragmentUpdate.text(id: "feed-tail", value: state.appendStreamLine())])
-		}, for: ComponentID("fx-stream"), in: session)
-		router.register(outcome: { _ in
-			.fragments([FragmentUpdate(id: "layers", html: behaviourLayerAHTML())])
-		}, for: ComponentID("fx-open-a"), in: session)
-		router.register(outcome: { _ in
-			.fragments([FragmentUpdate.append(id: "layers", html: behaviourLayerBHTML(), before: "layer-a")])
-		}, for: ComponentID("fx-open-b"), in: session)
-		// the server-armed popover: each trigger counts itself, arms the one
-		// shared latch and answers with a patch of the slot. the render inside
-		// `behaviourPopoversHTML` consumes the latch, so a click the browser
-		// suppressed leaves the panel closed for every later render.
-		router.register(outcome: { _ in
-			state.armPopover("a")
-			return .fragments([FragmentUpdate(id: "fx-pop-slot", html: behaviourPopoversHTML(state))])
-		}, for: ComponentID("fx-pop-a"), in: session)
-		router.register(outcome: { _ in
-			state.armPopover("b")
-			return .fragments([FragmentUpdate(id: "fx-pop-slot", html: behaviourPopoversHTML(state))])
-		}, for: ComponentID("fx-pop-b"), in: session)
-		router.register(outcome: { _ in
-			.fragments([FragmentUpdate(id: "layer-a", html: "")])
-		}, for: ComponentID("fx-close-a"), in: session)
-		router.register(outcome: { _ in
-			.fragments([FragmentUpdate(id: "layer-b", html: "")])
-		}, for: ComponentID("fx-close-b"), in: session)
-		// the round-trip dialog: open and close are both patches of the region
-		// holding it, so the removal path — not Escape — returns focus to the
-		// opener the close control names.
-		router.register(outcome: { _ in
-			state.dialogOpen = true
-			return .fragments([FragmentUpdate(id: "fx-dialog-region", html: behaviourDialogRegionHTML(state))])
-		}, for: ComponentID("fx-dialog-open"), in: session)
-		router.register(outcome: { _ in
-			state.dialogOpen = false
-			return .fragments([FragmentUpdate(id: "fx-dialog-region", html: behaviourDialogRegionHTML(state))])
-		}, for: ComponentID("fx-dialog-close"), in: session)
-		// the empty-fragment dialog: open re-renders its host, close removes the
-		// dialog element itself — a patch with no changed node.
-		router.register(outcome: { _ in
-			state.dialog2Open = true
-			return .fragments([FragmentUpdate(id: "fx-dialog2-host", html: behaviourDialog2RegionHTML(state))])
-		}, for: ComponentID("fx-dialog2-open"), in: session)
-		router.register(outcome: { _ in
-			state.dialog2Open = false
-			return .fragments([FragmentUpdate(id: "fx-dialog2", html: "")])
-		}, for: ComponentID("fx-dialog2-close"), in: session)
-		// T26: the clicked button's own answer replaces the region holding it.
-		router.register(outcome: { _ in
-			state.t26 += 1
-			return .fragments([FragmentUpdate(id: "t26-region", html: behaviourT26HTML(state))])
-		}, for: ComponentID("fx-t26"), in: session)
-		// the seeded draft: the switch changes the identity (and the seed with
-		// it), the re-patch re-renders the same identity — both replace the region.
-		router.register(outcome: { _ in
-			state.switchDraftIdentity()
-			return .fragments([FragmentUpdate(id: "fx-seed-region", html: behaviourSeedHTML(state))])
-		}, for: ComponentID("fx-seed-switch"), in: session)
-		router.register(outcome: { _ in
-			.fragments([FragmentUpdate(id: "fx-seed-region", html: behaviourSeedHTML(state))])
-		}, for: ComponentID("fx-seed-repatch"), in: session)
-		// the roving bucket: one patch that renders bucket 1 collapsed and hands
-		// the group to a fresh bind pass — the pass D5.5 is about.
-		router.register(outcome: { _ in
-			state.bucketCollapsed = true
-			state.rovingRebinds += 1
-			return .fragments([FragmentUpdate(id: "fx-roving-bucket-host", html: behaviourRovingBucketHTML(state))])
-		}, for: ComponentID("fx-roving-rebind"), in: session)
-		// the token form's submit: it must NOT fire while the palette holds a
-		// highlighted row, so the echo is the D5.1 row's counter-evidence.
-		router.register(outcome: { _ in
-			state.slashSubmits += 1
-			return .fragments([FragmentUpdate(id: "fx-slash2-out", html: "<p id=\"fx-slash2-out\" class=\"fx-muted\">submits: \(state.slashSubmits)</p>")])
-		}, for: ComponentID("fx-slash-submit"), in: session)
-		// the modal focus-return fixture: open, open-with-a-dead-declaration,
-		// and the close both open buttons share. every answer replaces the
-		// host, so the dialog is removed by a patch (D5.3's path).
-		router.register(outcome: { _ in
-			state.modal = 1
-			return .fragments([FragmentUpdate(id: "fx-modal-slot", html: behaviourModalSlotHTML(state))])
-		}, for: ComponentID("fx-modal-open"), in: session)
-		router.register(outcome: { _ in
-			state.modal = 2
-			return .fragments([FragmentUpdate(id: "fx-modal-slot", html: behaviourModalSlotHTML(state))])
-		}, for: ComponentID("fx-modal-open-gone"), in: session)
-		router.register(outcome: { _ in
-			state.modal = 0
-			return .fragments([FragmentUpdate(id: "fx-modal-slot", html: behaviourModalSlotHTML(state))])
-		}, for: ComponentID("fx-modal-close"), in: session)
-		// focus into: opening inserts the dialog (a patch, so the binder runs on
-		// a fresh node); closing replaces the host again, which removes the
-		// dialog. the same handler serves both dialog shapes.
-		router.register(outcome: { _ in
-			if state.into == 1 { state.into = 0 } else { state.into = 1 }
-			return .fragments([FragmentUpdate(id: "fx-into-host", html: behaviourIntoHTML(state))])
-		}, for: ComponentID("fx-into-open"), in: session)
-		router.register(outcome: { _ in
-			if state.into == 2 { state.into = 0 } else { state.into = 2 }
-			return .fragments([FragmentUpdate(id: "fx-into-host", html: behaviourIntoHTML(state))])
-		}, for: ComponentID("fx-into-self-open"), in: session)
-		// the same binder onto a target that is focusable on its own: the
-		// stamp is the contract (D5.2) — a button keeps its own tab order.
-		router.register(outcome: { _ in
-			if state.into == 3 { state.into = 0 } else { state.into = 3 }
-			return .fragments([FragmentUpdate(id: "fx-into-host", html: behaviourIntoHTML(state))])
-		}, for: ComponentID("fx-into-focusable"), in: session)
-		router.register(outcome: { _ in
-			state.into = 0
-			return .fragments([FragmentUpdate(id: "fx-into-host", html: behaviourIntoHTML(state))])
-		}, for: ComponentID("fx-into-close"), in: session)
-		// focus on appear: the `+` control patches the composer in, and the
-		// binder on the fresh textarea takes focus only while it is vacant.
-		router.register(outcome: { _ in
-			state.appearOpen = true
-			return .fragments([FragmentUpdate(id: "fx-appear-slot", html: behaviourAppearRegionHTML(state))])
-		}, for: ComponentID("fx-appear-add"), in: session)
-		// the draft store: a submit clears the control (the document handler) and
-		// answers with a replacing patch of the region — the patch that used to
-		// refill the field from `webui-draft:fx-clear`.
-		router.register(outcome: { event in
-			state.clearLast = event.string("text") ?? "(none)"
-			return .fragments([FragmentUpdate(id: "fx-clear-region", html: behaviourClearHTML(state))])
-		}, for: ComponentID("fx-clear"), in: session)
-		router.register(outcome: { event in
-			state.saved = event.string("title") ?? "(none)"
-			return .fragments([
-				FragmentUpdate(id: "inline-saved", html: "<p id=\"inline-saved\" class=\"fx-muted\">saved: \(htmlEscape(state.saved))</p>"),
-			])
-		}, for: ComponentID("fx-inline"), in: session)
-		router.register(outcome: { event in
-			let plain = event.string("plain") ?? ""
-			state.last = !plain.isEmpty ? plain : (event.string("q") ?? "(none)")
-			state.lastMeta = event.string("meta") ?? "(none)"
-			return .fragments([
-				FragmentUpdate(id: "submit-out", html: "<p id=\"submit-out\" class=\"fx-muted\">last: \(htmlEscape(state.last))</p>"),
-				FragmentUpdate(id: "submit-meta-out", html: "<p id=\"submit-meta-out\" class=\"fx-muted\">meta: \(htmlEscape(state.lastMeta))</p>"),
-			])
-		}, for: ComponentID("fx-submit"), in: session)
-		// one handler per destination: the engine's `upload-complete` event
-		// carries the route's echo, the region renders it, and `.refresh` ships
-		// the patch — no consumer JavaScript in the loop.
-		router.register(outcome: { event in
-			state.recordUpload(
-				zone: "a",
-				path: event.string("path") ?? "",
-				name: event.string("name") ?? "",
-				bytes: event.string("bytes") ?? ""
-			)
-			return .refresh
-		}, for: ComponentID("fx-upload-a"), in: session)
-		router.register(outcome: { event in
-			state.recordUpload(
-				zone: "b",
-				path: event.string("path") ?? "",
-				name: event.string("name") ?? "",
-				bytes: event.string("bytes") ?? ""
-			)
-			return .refresh
-		}, for: ComponentID("fx-upload-b"), in: session)
-		// the templated zone: two uploads, two composed paths. the region keeps
-		// both lines so the probe can read them without a reload, and the
-		// handler answers `.refresh` exactly like the untemplated zones — the
-		// template is a transport detail, not a second contract.
-		router.register(outcome: { event in
-			state.recordTemplatedUpload(
-				path: event.string("path") ?? "",
-				name: event.string("name") ?? "",
-				bytes: event.string("bytes") ?? ""
-			)
-			return .refresh
-		}, for: ComponentID("fx-upload-c"), in: session)
-		let html = renderBehaviourPage(
-			state: state,
-			renderToken: request.renderToken.value,
+	static func document(for request: HTTPRequest, runtime: RuntimeConfig) throws -> any BufferRendering {
+		let body = try behaviourFixtureBody(
+			store: store,
 			bareReader: request.query["bare"] == "reader",
 			drawer: request.query["drawer"] == "1",
 			boot: request.query["boot"] ?? ""
 		)
-		return HTTPResponse(headers: smokeHeaders(), body: .html(UnsafeMarkup.trusted(html)))
+		return WebUIDocument(
+			title: "Behavior fixture",
+			body: {
+				// every behaviour page carries the patchable root, so a whole-page
+				// refresh has an element to receive the bytes: the server names it
+				// `WebUIServer.pageRegionID`.
+				Div(id: WebUIServer.pageRegionID) {
+					Raw(.trusted(body))
+					BehaviourFixtureHandlers(store: store)
+				}
+			},
+			head: behaviourFixtureStyle,
+			clientMode: ClientBoot(config: RuntimeConfig(
+				renderToken: runtime.renderToken,
+				capabilities: ["behaviour-island"]
+			))
+		)
+	}
+}
+
+// MARK: - the handlers
+
+/// registers the fixture's outcome handlers into the ambient render pass,
+/// emitting no markup. every handler answers with a fragment or a `.refresh`, so
+/// the client consequences that need a round trip (a dismiss close, a save, a
+/// submit) are driven by the same wire path a real page uses — nothing is faked
+/// client-side.
+struct BehaviourFixtureHandlers: View {
+	let store: Store<BehaviourFixtureState>
+
+	func render(into buffer: inout HTMLBuffer) {
+		guard var context = RenderContext.current else { return }
+
+		context.register(outcome: { _ in
+			store.commit { $0.feed += 1 }
+			return .fragments([FragmentUpdate(id: "feed", html: behaviourFeedHTML(store.read()))])
+		}, for: ComponentID("fx-patch"))
+		// the streamed-delta fixture: one text op per click, never a replace —
+		// the patch kind `capture()`'s follow loop has to see.
+		context.register(outcome: { _ in
+			let text = try store.mutate { $0.appendStreamLine() }
+			return .fragments([FragmentUpdate.text(id: "feed-tail", value: text)])
+		}, for: ComponentID("fx-stream"))
+		context.register(outcome: { _ in
+			.fragments([FragmentUpdate(id: "layers", html: behaviourLayerAHTML())])
+		}, for: ComponentID("fx-open-a"))
+		context.register(outcome: { _ in
+			.fragments([FragmentUpdate.append(id: "layers", html: behaviourLayerBHTML(), before: "layer-a")])
+		}, for: ComponentID("fx-open-b"))
+		// the server-armed popover: each trigger counts itself, arms the one
+		// shared latch and answers with a patch of the slot. the render inside
+		// `behaviourPopoversHTML` consumes the latch, so a click the browser
+		// suppressed leaves the panel closed for every later render.
+		context.register(outcome: { _ in
+			store.commit { $0.armPopover("a") }
+			let latch = try store.mutate { $0.takePopover() }
+			return .fragments([FragmentUpdate(id: "fx-pop-slot", html: behaviourPopoversHTML(store.read(), latch: latch))])
+		}, for: ComponentID("fx-pop-a"))
+		context.register(outcome: { _ in
+			store.commit { $0.armPopover("b") }
+			let latch = try store.mutate { $0.takePopover() }
+			return .fragments([FragmentUpdate(id: "fx-pop-slot", html: behaviourPopoversHTML(store.read(), latch: latch))])
+		}, for: ComponentID("fx-pop-b"))
+		context.register(outcome: { _ in
+			.fragments([FragmentUpdate(id: "layer-a", html: "")])
+		}, for: ComponentID("fx-close-a"))
+		context.register(outcome: { _ in
+			.fragments([FragmentUpdate(id: "layer-b", html: "")])
+		}, for: ComponentID("fx-close-b"))
+		// the round-trip dialog: open and close are both patches of the region
+		// holding it, so the removal path — not Escape — returns focus to the
+		// opener the close control names.
+		context.register(outcome: { _ in
+			store.commit { $0.dialogOpen = true }
+			return .fragments([FragmentUpdate(id: "fx-dialog-region", html: behaviourDialogRegionHTML(store.read()))])
+		}, for: ComponentID("fx-dialog-open"))
+		context.register(outcome: { _ in
+			store.commit { $0.dialogOpen = false }
+			return .fragments([FragmentUpdate(id: "fx-dialog-region", html: behaviourDialogRegionHTML(store.read()))])
+		}, for: ComponentID("fx-dialog-close"))
+		// the empty-fragment dialog: open re-renders its host, close removes the
+		// dialog element itself — a patch with no changed node.
+		context.register(outcome: { _ in
+			store.commit { $0.dialog2Open = true }
+			return .fragments([FragmentUpdate(id: "fx-dialog2-host", html: behaviourDialog2RegionHTML(store.read()))])
+		}, for: ComponentID("fx-dialog2-open"))
+		context.register(outcome: { _ in
+			store.commit { $0.dialog2Open = false }
+			return .fragments([FragmentUpdate(id: "fx-dialog2", html: "")])
+		}, for: ComponentID("fx-dialog2-close"))
+		// T26: the clicked button's own answer replaces the region holding it.
+		context.register(outcome: { _ in
+			store.commit { $0.t26 += 1 }
+			return .fragments([FragmentUpdate(id: "t26-region", html: behaviourT26HTML(store.read()))])
+		}, for: ComponentID("fx-t26"))
+		// the seeded draft: the switch changes the identity (and the seed with
+		// it), the re-patch re-renders the same identity — both replace the region.
+		context.register(outcome: { _ in
+			store.commit { $0.switchDraftIdentity() }
+			return .fragments([FragmentUpdate(id: "fx-seed-region", html: behaviourSeedHTML(store.read()))])
+		}, for: ComponentID("fx-seed-switch"))
+		context.register(outcome: { _ in
+			.fragments([FragmentUpdate(id: "fx-seed-region", html: behaviourSeedHTML(store.read()))])
+		}, for: ComponentID("fx-seed-repatch"))
+		// the roving bucket: one patch that renders bucket 1 collapsed and hands
+		// the group to a fresh bind pass — the pass D5.5 is about.
+		context.register(outcome: { _ in
+			store.commit {
+				$0.bucketCollapsed = true
+				$0.rovingRebinds += 1
+			}
+			return .fragments([FragmentUpdate(id: "fx-roving-bucket-host", html: behaviourRovingBucketHTML(store.read()))])
+		}, for: ComponentID("fx-roving-rebind"))
+		// the token form's submit: it must NOT fire while the palette holds a
+		// highlighted row, so the echo is the D5.1 row's counter-evidence.
+		context.register(outcome: { _ in
+			store.commit { $0.slashSubmits += 1 }
+			let submits = store.read().slashSubmits
+			return .fragments([FragmentUpdate(id: "fx-slash2-out", html: "<p id=\"fx-slash2-out\" class=\"fx-muted\">submits: \(submits)</p>")])
+		}, for: ComponentID("fx-slash-submit"))
+		// the modal focus-return fixture: open, open-with-a-dead-declaration,
+		// and the close both open buttons share. every answer replaces the
+		// host, so the dialog is removed by a patch (D5.3's path).
+		context.register(outcome: { _ in
+			store.commit { $0.modal = 1 }
+			return .fragments([FragmentUpdate(id: "fx-modal-slot", html: behaviourModalSlotHTML(store.read()))])
+		}, for: ComponentID("fx-modal-open"))
+		context.register(outcome: { _ in
+			store.commit { $0.modal = 2 }
+			return .fragments([FragmentUpdate(id: "fx-modal-slot", html: behaviourModalSlotHTML(store.read()))])
+		}, for: ComponentID("fx-modal-open-gone"))
+		context.register(outcome: { _ in
+			store.commit { $0.modal = 0 }
+			return .fragments([FragmentUpdate(id: "fx-modal-slot", html: behaviourModalSlotHTML(store.read()))])
+		}, for: ComponentID("fx-modal-close"))
+		// focus into: opening inserts the dialog (a patch, so the binder runs on
+		// a fresh node); closing replaces the host again, which removes the
+		// dialog. the same handler serves both dialog shapes.
+		context.register(outcome: { _ in
+			store.commit { $0.into = $0.into == 1 ? 0 : 1 }
+			return .fragments([FragmentUpdate(id: "fx-into-host", html: behaviourIntoHTML(store.read()))])
+		}, for: ComponentID("fx-into-open"))
+		context.register(outcome: { _ in
+			store.commit { $0.into = $0.into == 2 ? 0 : 2 }
+			return .fragments([FragmentUpdate(id: "fx-into-host", html: behaviourIntoHTML(store.read()))])
+		}, for: ComponentID("fx-into-self-open"))
+		// the same binder onto a target that is focusable on its own: the
+		// stamp is the contract (D5.2) — a button keeps its own tab order.
+		context.register(outcome: { _ in
+			store.commit { $0.into = $0.into == 3 ? 0 : 3 }
+			return .fragments([FragmentUpdate(id: "fx-into-host", html: behaviourIntoHTML(store.read()))])
+		}, for: ComponentID("fx-into-focusable"))
+		context.register(outcome: { _ in
+			store.commit { $0.into = 0 }
+			return .fragments([FragmentUpdate(id: "fx-into-host", html: behaviourIntoHTML(store.read()))])
+		}, for: ComponentID("fx-into-close"))
+		// focus on appear: the `+` control patches the composer in, and the
+		// binder on the fresh textarea takes focus only while it is vacant.
+		context.register(outcome: { _ in
+			store.commit { $0.appearOpen = true }
+			return .fragments([FragmentUpdate(id: "fx-appear-slot", html: behaviourAppearRegionHTML(store.read()))])
+		}, for: ComponentID("fx-appear-add"))
+		// the draft store: a submit clears the control (the document handler) and
+		// answers with a replacing patch of the region — the patch that used to
+		// refill the field from `webui-draft:fx-clear`.
+		context.register(outcome: { event in
+			store.commit { $0.clearLast = event.string("text") ?? "(none)" }
+			return .fragments([FragmentUpdate(id: "fx-clear-region", html: behaviourClearHTML(store.read()))])
+		}, for: ComponentID("fx-clear"))
+		context.register(outcome: { event in
+			store.commit { $0.saved = event.string("title") ?? "(none)" }
+			return .fragments([
+				FragmentUpdate(id: "inline-saved", html: "<p id=\"inline-saved\" class=\"fx-muted\">saved: \(htmlEscape(store.read().saved))</p>"),
+			])
+		}, for: ComponentID("fx-inline"))
+		context.register(outcome: { event in
+			let plain = event.string("plain") ?? ""
+			store.commit {
+				$0.last = !plain.isEmpty ? plain : (event.string("q") ?? "(none)")
+				$0.lastMeta = event.string("meta") ?? "(none)"
+			}
+			let next = store.read()
+			return .fragments([
+				FragmentUpdate(id: "submit-out", html: "<p id=\"submit-out\" class=\"fx-muted\">last: \(htmlEscape(next.last))</p>"),
+				FragmentUpdate(id: "submit-meta-out", html: "<p id=\"submit-meta-out\" class=\"fx-muted\">meta: \(htmlEscape(next.lastMeta))</p>"),
+			])
+		}, for: ComponentID("fx-submit"))
+		// one handler per destination: the engine's `upload-complete` event
+		// carries the route's echo, the region renders it, and `.refresh` ships
+		// the patch — no consumer JavaScript in the loop.
+		context.register(outcome: { event in
+			store.commit {
+				$0.recordUpload(
+					zone: "a",
+					path: event.string("path") ?? "",
+					name: event.string("name") ?? "",
+					bytes: event.string("bytes") ?? ""
+				)
+			}
+			return .refresh
+		}, for: ComponentID("fx-upload-a"))
+		context.register(outcome: { event in
+			store.commit {
+				$0.recordUpload(
+					zone: "b",
+					path: event.string("path") ?? "",
+					name: event.string("name") ?? "",
+					bytes: event.string("bytes") ?? ""
+				)
+			}
+			return .refresh
+		}, for: ComponentID("fx-upload-b"))
+		// the templated zone: two uploads, two composed paths. the region keeps
+		// both lines so the probe can read them without a reload, and the
+		// handler answers `.refresh` exactly like the untemplated zones — the
+		// template is a transport detail, not a second contract.
+		context.register(outcome: { event in
+			store.commit {
+				$0.recordTemplatedUpload(
+					path: event.string("path") ?? "",
+					name: event.string("name") ?? "",
+					bytes: event.string("bytes") ?? ""
+				)
+			}
+			return .refresh
+		}, for: ComponentID("fx-upload-c"))
 	}
 }

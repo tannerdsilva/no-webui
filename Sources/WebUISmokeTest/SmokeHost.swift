@@ -23,38 +23,6 @@ func smokeHeaders() -> [String: String] {
 
 // MARK: - responders
 
-/// the page route: render the smoke page for THIS request.
-///
-/// the render lands in the router's shared default session, and the redirect
-/// probe is a handler on the router (not a branch in a dispatch loop), so a
-/// `redirect-test` event answers the same `{type:redirect,…}` frame it always
-/// did. `begin(.default)` restarts the mint counters per request, which is
-/// what makes a re-render idempotent: same ids, same registrations, no growth.
-struct SmokePageResponder: Responder {
-	let state: SmokeState
-	let router: EventRouter
-
-	func respond(to request: HTTPRequest) async throws -> HTTPResponse {
-		// the render's session is named by its token, which is what
-		// `boundSession` resolves an inbound frame back to. beginning `.default`
-		// here would register the page's handlers somewhere no token points at,
-		// and a token-bound server would refuse every frame.
-		let session = RenderSessionID(request.renderToken.value)
-		router.begin(session)
-		router.register(
-			outcome: { _ in .redirect(to: "/", replace: true) },
-			for: ComponentID("redirect-test"),
-			in: session
-		)
-		let html = renderSmokePage(
-			state: state,
-			router: router,
-			renderToken: request.renderToken.value
-		)
-		return HTTPResponse(headers: smokeHeaders(), body: .html(UnsafeMarkup.trusted(html)))
-	}
-}
-
 /// the real multipart POST the page's form submits natively: echo the exact
 /// uploaded bytes back, with the headers the fullstack gate compares.
 struct UploadResponder: Responder {
@@ -197,23 +165,33 @@ func smokeAssets() -> [WebUIServerAsset] {
 
 // MARK: - routes
 
-/// the whole request surface, in one table: the page (both the historic
-/// `/` and `/index.html` aliases), the blocks preview, and the upload POST.
-func smokeRoutes(state: SmokeState, router: EventRouter) -> Router {
-	let page = SmokePageResponder(state: state, router: router)
-	// the behavior fixture is its own page with its own state: the `/` page's
-	// 27-component pin is a smoke-gate contract, so a fixture that adds controls
-	// must not live there.
-	let behaviourState = BehaviourFixtureState()
-	let behaviourPage = BehaviourPageResponder(state: behaviourState, router: router)
-	// the residue proof page: §20's zero-JS re-expressions, one page.
-	let residueState = ResidueState()
-	let residuePage = ResiduePageResponder(state: residueState, router: router)
+/// one typed path per destination: the pattern is spelled once, and the same
+/// value is what a link's href derives from.
+struct SmokeRootPath: StaticRoutePath { static let pattern: PathPattern = "/" }
+struct SmokeIndexPath: StaticRoutePath { static let pattern: PathPattern = "/index.html" }
+struct BehaviourPath: StaticRoutePath { static let pattern: PathPattern = "/behaviour" }
+struct ResiduePath: StaticRoutePath { static let pattern: PathPattern = "/residue" }
+struct UploadPath: StaticRoutePath { static let pattern: PathPattern = "/upload" }
+
+// MARK: - the request table
+
+/// the app's scene table, plus the one seam `WebSceneItem` does not express
+/// yet: the gate's per-response identity header.
+///
+/// every page and the upload POST are ``WebSceneItem`` rows — the pages render
+/// through their own `WebPage`/`SceneStatefulPage` doors and the framework's
+/// per-session stateful host.
+/// the two root routes are wrapped so `GET /` and its historic alias answer
+/// with `X-WebUI-Smoke-Nonce`: the gates' readiness probes read that header to
+/// prove the responding server is their own child, and a scene responder has no
+/// door for response headers (see `main.swift`).
+func smokeRouter(plan: WebAppPlan) -> Router {
+	let page = IdentityHeaderResponder(inner: plan.router)
 	return Router {
 		Route(method: .get, pattern: "/", responder: page)
 		Route(method: .get, pattern: "/index.html", responder: page)
-		Route(method: .get, pattern: "/behaviour", responder: behaviourPage)
-		Route(method: .get, pattern: "/residue", responder: residuePage)
+		// the blocks preview is still a string page (WebUIBlocks owns its own
+		// document builders), so its two routes stay ordinary responders.
 		Route.get("/blocks") { _ in
 			HTTPResponse(headers: smokeHeaders(), body: .html(UnsafeMarkup.trusted(blocksPage("/blocks"))))
 		}
@@ -223,9 +201,31 @@ func smokeRoutes(state: SmokeState, router: EventRouter) -> Router {
 				body: .html(UnsafeMarkup.trusted(blocksPage("/blocks/" + (request.params["name"] ?? ""))))
 			)
 		}
-		Route(method: .post, pattern: "/upload", responder: UploadResponder())
 		// the engine's XHR transport posts here: a streamed body, a JSON
 		// answer, and the two headers that name the destination and the file.
+		// it stays an ordinary upload route because `WebSceneItem.upload` pins
+		// the route's byte budget to `configuration.maxBodyBytes`; this route's
+		// 64 KiB refusal is the contract the browser gate measures, and the
+		// native `/upload` POST must keep the server's larger default.
 		Route.upload("/upload/contract", limit: uploadContractLimit, handler: uploadContract)
+		plan.router.routes
+	}
+}
+
+/// answers the wrapped router's response with the gate's identity header added.
+///
+/// `package` routers answer a page render as a typed ``HTTPResponse``; this is
+/// the one adapter that folds `X-WebUI-Smoke-Nonce` into it. the inner router
+/// is the app's own scene table, so the page still renders through its
+/// `SceneStatefulPage` host and the request's render session.
+struct IdentityHeaderResponder: Responder {
+	let inner: Router
+
+	func respond(to request: HTTPRequest) async throws -> HTTPResponse {
+		var response = try await inner.respond(to: request)
+		for (name, value) in smokeHeaders() {
+			response.headers[name] = value
+		}
+		return response
 	}
 }

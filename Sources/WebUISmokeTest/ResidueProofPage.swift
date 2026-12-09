@@ -1,5 +1,4 @@
 import Foundation
-import Synchronization
 import WebUI
 import WebUIDesignSystem
 import WebUIServer
@@ -26,39 +25,76 @@ import WebUIWire
 
 // MARK: - state
 
-/// the residue page's server-side state: the two renamed values.
-final class ResidueState: Sendable {
-	private struct Values {
-		var name = "quarterly plan"
-		var card = "ship the slice"
-	}
-	private let values = Mutex(Values())
-
-	var name: String {
-		get { values.withLock { $0.name } }
-		set { values.withLock { $0.name = newValue } }
-	}
-	var card: String {
-		get { values.withLock { $0.card } }
-		set { values.withLock { $0.card = newValue } }
-	}
+/// the residue page's server-side state: the two renamed values, as one value
+/// the render pass binds to.
+struct ResidueState: Sendable {
+	var name = "quarterly plan"
+	var card = "ship the slice"
 }
 
 // MARK: - fragments
 
 /// the first dismiss layer: a server-rendered menu with its own close control.
 func residueMenuAHTML() -> String {
-	"""
-	<div id="res-layers" class="res-layers"><div id="res-menu-a"\(DismissStack(layer: "a").serializedAttribute) class="res-menu"><p>session menu — pinned, rename, delete</p><button id="res-open-b" type="button" data-component-id="res-open-b" data-event="click">Open workspace menu</button><button id="res-menu-a-close" type="button"\(DismissStack(layer: "a").serializedAttribute) data-component-id="res-menu-a-close" data-event="click">Close menu</button></div></div>
-	"""
+	Element(
+		.div,
+		[.id("res-layers"), .class(ClassName("res-layers"))]
+	) {
+		Element(
+			.div,
+			[
+				.id("res-menu-a"),
+				.behavior(DismissStack(layer: "a")),
+				.class(ClassName("res-menu")),
+			]
+		) {
+			Element(.p) { Text("session menu — pinned, rename, delete") }
+			Element(
+				.button,
+				[
+					.id("res-open-b"),
+					.type("button"),
+					.data(name: "component-id", value: "res-open-b"),
+					.data(name: "event", value: "click"),
+				]
+			) { Text("Open workspace menu") }
+			Element(
+				.button,
+				[
+					.id("res-menu-a-close"),
+					.type("button"),
+					.behavior(DismissStack(layer: "a")),
+					.data(name: "component-id", value: "res-menu-a-close"),
+					.data(name: "event", value: "click"),
+				]
+			) { Text("Close menu") }
+		}
+	}.markup.html
 }
 
 /// the second layer: opened later, rendered first, so document order and LIFO
 /// disagree and the probe can tell which ordering the engine built.
 func residueMenuBHTML() -> String {
-	"""
-	<div id="res-menu-b"\(DismissStack(layer: "b").serializedAttribute) class="res-menu"><p>workspace menu — settings, members</p><button id="res-menu-b-close" type="button"\(DismissStack(layer: "b").serializedAttribute) data-component-id="res-menu-b-close" data-event="click">Close workspace menu</button></div>
-	"""
+	Element(
+		.div,
+		[
+			.id("res-menu-b"),
+			.behavior(DismissStack(layer: "b")),
+			.class(ClassName("res-menu")),
+		]
+	) {
+		Element(.p) { Text("workspace menu — settings, members") }
+		Element(
+			.button,
+			[
+				.id("res-menu-b-close"),
+				.type("button"),
+				.behavior(DismissStack(layer: "b")),
+				.data(name: "component-id", value: "res-menu-b-close"),
+				.data(name: "event", value: "click"),
+			]
+		) { Text("Close workspace menu") }
+	}.markup.html
 }
 
 // MARK: - page
@@ -79,121 +115,191 @@ let residueStyle: String = """
 	</style>
 	"""
 
-/// the whole page, built from typed values — no hand-written `data-*` literal.
-func renderResiduePage(_ state: ResidueState, renderToken: String) -> String {
-	var sections = ""
-	for i in 1...3 {
-		var paragraphs = ""
-		for p in 1...10 { paragraphs += "<p>section \(i), paragraph \(p)</p>" }
-		sections += "<section id=\"res-sec-\(i)\" class=\"res-sec\"><h2>Section \(i)</h2>\(paragraphs)</section>"
+/// the whole page as a stateful scene: a pure function of ``ResidueState``
+/// rendered from the pass's binding.
+struct ResiduePage: SceneStatefulPage {
+	typealias State = ResidueState
+
+	/// the proof page's state belongs to the process: a rename lands in one
+	/// store, and a refresh re-renders the page from it.
+	static let store = Store(ResidueState())
+
+	func initialState() -> ResidueState { ResidueState() }
+
+	static func document(_ body: String, _ runtime: RuntimeConfig) -> String {
+		WebUIDocument(
+			title: "Residue proof",
+			body: { Raw(.trusted(body)) },
+			head: residueStyle,
+			clientMode: ClientBoot(config: RuntimeConfig(renderToken: runtime.renderToken))
+		).markup.html
 	}
 
-	var transcript = ""
-	for (who, text) in [("reader", "the transcript is server-rendered."), ("assistant", "every message is a fragment."), ("reader", "no client script builds these.")] {
-		transcript += "<div class=\"res-msg\"><strong>\(who)</strong> — \(text)</div>"
-	}
+	@ViewBuilder
+	func body(_ state: Binding<ResidueState>) -> some View {
+		let snapshot = state.wrappedValue
+		Element(.main, [.class(ClassName("res"))]) {
+			Heading("Residue proof — zero consumer JavaScript", level: .h1)
 
-	let chip = WebUIDisclosure("Context chip", id: "res-chip") { Text("the chip's content is native details content") }.markup.html
-	let group = WebUIDisclosure("Session group", id: "res-group") { Text("three sessions, one summary") }.markup.html
-	let skills = WebUIDisclosure("Skill category", id: "res-skills") { Text("collapsed categories stay collapsed across a patch") }.markup.html
-	let chatRow = WebUIDisclosure("Chat row menu", id: "res-chat-row") { Text("rename · copy link · archive") }.markup.html
+			// transcript · server-rendered fragments
+			Element(.section, [.id("res-transcript")]) {
+				Heading("transcript · server fragments", level: .h2)
+				for (who, text) in [
+					("reader", "the transcript is server-rendered."),
+					("assistant", "every message is a fragment."),
+					("reader", "no client script builds these."),
+				] {
+					Div(class: "res-msg") {
+						Element(.strong) { Text(who) }
+						Text(" — \(text)")
+					}
+				}
+			}
 
-	let body = """
-	<main class="res">
-	<h1>Residue proof — zero consumer JavaScript</h1>
+			// outline · server-rendered anchors + data-scroll-to
+			Element(.nav, [.id("res-outline"), .aria([.label("outline")])]) {
+				Heading("outline · data-scroll-to", level: .h2)
+				for i in 1...3 {
+					Element(
+						.a,
+						[.href("#res-sec-\(i)"), .behavior(ScrollTo(id: "res-sec-\(i)"))]
+					) { Text("Section \(i)") }
+				}
+			}
 
-	<section id="res-transcript"><h2>transcript · server fragments</h2>\(transcript)</section>
+			for i in 1...3 {
+				Element(.section, [.id("res-sec-\(i)"), .class(ClassName("res-sec"))]) {
+					Heading("Section \(i)", level: .h2)
+					for p in 1...10 {
+						Paragraph("section \(i), paragraph \(p)")
+					}
+				}
+			}
 
-	<nav id="res-outline" aria-label="outline">
-	<h2>outline · data-scroll-to</h2>
-	<a href="#res-sec-1"\(ScrollTo(id: "res-sec-1").serializedAttribute)>Section 1</a>
-	<a href="#res-sec-2"\(ScrollTo(id: "res-sec-2").serializedAttribute)>Section 2</a>
-	<a href="#res-sec-3"\(ScrollTo(id: "res-sec-3").serializedAttribute)>Section 3</a>
-	</nav>
+			// conversation rename · inline edit + refresh
+			Element(.section, [.id("res-rename")]) {
+				Heading("conversation rename · inline edit + refresh", level: .h2)
+				Element(
+					.form,
+					[
+						.id("res-rename-form"),
+						.data(name: "prevent-enter", value: "false"),
+					],
+					control: ControlBinding(id: ComponentID("res-rename"), event: .submit) { event in
+						var next = state.wrappedValue
+						next.name = event.string("res-name") ?? next.name
+						state.wrappedValue = next
+						return .refresh
+					}
+				) {
+					Element(
+						.div,
+						[
+							.id("res-inline"),
+							.behavior(InlineEdit()),
+							.class(ClassName("res-inline")),
+						]
+					) {
+						Element(.span, [.id("res-rename-value")]) { Text(snapshot.name) }
+						VoidElement(
+							.input,
+							[
+								.id("res-name-input"),
+								.name("res-name"),
+								.type("text"),
+								.value(snapshot.name),
+								.aria([.label("conversation name")]),
+							]
+						)
+						Element(.button, [.id("res-rename-save"), .type("submit")]) { Text("Save name") }
+					}
+				}
+			}
 
-	\(sections)
+			// kanban card rename · inline edit + refresh
+			Element(.section, [.id("res-card")]) {
+				Heading("kanban card rename · inline edit + refresh", level: .h2)
+				Element(
+					.form,
+					[
+						.id("res-card-form"),
+						.data(name: "prevent-enter", value: "false"),
+					],
+					control: ControlBinding(id: ComponentID("res-card"), event: .submit) { event in
+						var next = state.wrappedValue
+						next.card = event.string("res-card-title") ?? next.card
+						state.wrappedValue = next
+						return .refresh
+					}
+				) {
+					Element(
+						.div,
+						[
+							.id("res-card-inline"),
+							.behavior(InlineEdit()),
+							.class(ClassName("res-inline")),
+						]
+					) {
+						Element(.span, [.id("res-card-value")]) { Text(snapshot.card) }
+						VoidElement(
+							.input,
+							[
+								.id("res-card-input"),
+								.name("res-card-title"),
+								.type("text"),
+								.value(snapshot.card),
+								.aria([.label("card title")]),
+							]
+						)
+						Element(.button, [.id("res-card-save"), .type("submit")]) { Text("Save card") }
+					}
+				}
+			}
 
-	<section id="res-rename"><h2>conversation rename · inline edit + refresh</h2>
-	<form id="res-rename-form" data-component-id="res-rename" data-event="submit" data-prevent-enter="false">
-	<div id="res-inline"\(InlineEdit().serializedAttribute) class="res-inline">
-	<span id="res-rename-value">\(htmlEscape(state.name))</span>
-	<input id="res-name-input" name="res-name" type="text" value="\(htmlEscape(state.name))" aria-label="conversation name">
-	<button id="res-rename-save" type="submit">Save name</button>
-	</div>
-	</form>
-	</section>
+			// session menus · dismiss stack (LIFO)
+			Element(.section, [.id("res-menus")]) {
+				Heading("session menus · dismiss stack (LIFO)", level: .h2)
+				Element(
+					.button,
+					[.id("res-open-a"), .type("button")],
+					control: ControlBinding(id: ComponentID("res-open-a")) { _ in
+						.fragments([FragmentUpdate(id: "res-layers", html: residueMenuAHTML())])
+					}
+				) { Text("Open session menu") }
+				Div(id: "res-layers", class: "res-layers") {}
+				RenderPassHandlers(registrations: [
+					(ComponentID("res-open-b"), { @Sendable _ in
+						.fragments([FragmentUpdate.append(id: "res-layers", html: residueMenuBHTML(), before: "res-menu-a")])
+					}),
+					(ComponentID("res-menu-a-close"), { @Sendable _ in
+						.fragments([FragmentUpdate(id: "res-menu-a", html: "")])
+					}),
+					(ComponentID("res-menu-b-close"), { @Sendable _ in
+						.fragments([FragmentUpdate(id: "res-menu-b", html: "")])
+					}),
+				])
+			}
 
-	<section id="res-card"><h2>kanban card rename · inline edit + refresh</h2>
-	<form id="res-card-form" data-component-id="res-card" data-event="submit" data-prevent-enter="false">
-	<div id="res-card-inline"\(InlineEdit().serializedAttribute) class="res-inline">
-	<span id="res-card-value">\(htmlEscape(state.card))</span>
-	<input id="res-card-input" name="res-card-title" type="text" value="\(htmlEscape(state.card))" aria-label="card title">
-	<button id="res-card-save" type="submit">Save card</button>
-	</div>
-	</form>
-	</section>
+			// disclosures · native details
+			Element(.section, [.id("res-disclosures")]) {
+				Heading("disclosures · native details", level: .h2)
+				WebUIDisclosure("Context chip", id: "res-chip") { Text("the chip's content is native details content") }
+				WebUIDisclosure("Session group", id: "res-group") { Text("three sessions, one summary") }
+				WebUIDisclosure("Skill category", id: "res-skills") { Text("collapsed categories stay collapsed across a patch") }
+				WebUIDisclosure("Chat row menu", id: "res-chat-row") { Text("rename · copy link · archive") }
+			}
 
-	<section id="res-menus"><h2>session menus · dismiss stack (LIFO)</h2>
-	<button id="res-open-a" type="button" data-component-id="res-open-a" data-event="click">Open session menu</button>
-	<div id="res-layers" class="res-layers"></div>
-	</section>
-
-	<section id="res-disclosures"><h2>disclosures · native details</h2>
-	\(chip)
-	\(group)
-	\(skills)
-	\(chatRow)
-	</section>
-
-	<section id="res-copy"><h2>copy halves · data-copy + engine toast</h2>
-	<pre><code id="res-code">echo hello</code></pre>
-	<button id="res-copy-btn" type="button"\(Clipboard(text: "echo hello").serializedAttribute)>Copy code</button>
-	</section>
-	</main>
-	"""
-
-	return WebUIDocument(
-		title: "Residue proof",
-		body: .trusted(body),
-		head: residueStyle,
-		clientMode: ClientBoot(config: RuntimeConfig(renderToken: renderToken))
-	).markup.html
-}
-
-// MARK: - responder
-
-/// `/residue`: renders the proof page and registers the handlers its controls
-/// name. every interaction is a server fragment or a `.refresh`; nothing in
-/// the page is wired by consumer JavaScript.
-struct ResiduePageResponder: Responder {
-	let state: ResidueState
-	let router: EventRouter
-
-	func respond(to request: HTTPRequest) async throws -> HTTPResponse {
-		let session = RenderSessionID(request.renderToken.value)
-		router.begin(session)
-		let state = self.state
-		router.register(outcome: { event in
-			state.name = event.string("res-name") ?? state.name
-			return .refresh
-		}, for: ComponentID("res-rename"), in: session)
-		router.register(outcome: { event in
-			state.card = event.string("res-card-title") ?? state.card
-			return .refresh
-		}, for: ComponentID("res-card"), in: session)
-		router.register(outcome: { _ in
-			.fragments([FragmentUpdate(id: "res-layers", html: residueMenuAHTML())])
-		}, for: ComponentID("res-open-a"), in: session)
-		router.register(outcome: { _ in
-			.fragments([FragmentUpdate.append(id: "res-layers", html: residueMenuBHTML(), before: "res-menu-a")])
-		}, for: ComponentID("res-open-b"), in: session)
-		router.register(outcome: { _ in
-			.fragments([FragmentUpdate(id: "res-menu-a", html: "")])
-		}, for: ComponentID("res-menu-a-close"), in: session)
-		router.register(outcome: { _ in
-			.fragments([FragmentUpdate(id: "res-menu-b", html: "")])
-		}, for: ComponentID("res-menu-b-close"), in: session)
-		let html = renderResiduePage(state, renderToken: request.renderToken.value)
-		return HTTPResponse(headers: smokeHeaders(), body: .html(UnsafeMarkup.trusted(html)))
+			// copy halves · data-copy + engine toast
+			Element(.section, [.id("res-copy")]) {
+				Heading("copy halves · data-copy + engine toast", level: .h2)
+				Element(.pre) {
+					Element(.code, [.id("res-code")]) { Text("echo hello") }
+				}
+				Element(
+					.button,
+					[.id("res-copy-btn"), .type("button"), .behavior(Clipboard(text: "echo hello"))]
+				) { Text("Copy code") }
+			}
+		}
 	}
 }

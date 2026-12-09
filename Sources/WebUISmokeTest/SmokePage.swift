@@ -5,67 +5,34 @@ import WebUIChart
 import WebUIChartSpec
 import WebUIIslandFixtures
 import WebUIWire
-import Synchronization
+import WebUIServer
 
 // the smoke page itself: state, the interactive surfaces, and the page
-// assembly. split out of `main.swift` so the host there is only the route
-// table and the launch — this file is the page, byte for byte, as it was
-// when `main.swift` also carried its own NIO bootstrap.
+// assembly. the page is a `SceneStatefulPage` rendered from a `Binding<SmokeState>`
+// — a control mutates the store through the binding and answers with the
+// fragment the wire has always carried. the document is the scene's own
+// (`document(_:_:)`), so the render token, the capability list and the pruned
+// sheet URL are folded at exactly the seam the gates read.
 
 // MARK: - Shared state
 
-final class SmokeState: Sendable {
-	private struct Values {
-		var count = 0
-		var progress = 0.25
-		var echo = ""
-		// interactive table demo (server is the source of truth)
-		var tableSortColumn = 0
-		var tableSortAsc = true
-		var tableSelected: Set<String> = []
-		var tableExpanded: Set<String> = []
-		// interactive chart demo (chart selection: click a bar → server re-renders)
-		var hiddenColumns: Set<Int> = []
-		var chartSelected: String? = nil
-	}
-	private let values = Mutex(Values())
-
-	var count: Int {
-		get { values.withLock { $0.count } }
-		set { values.withLock { $0.count = newValue } }
-	}
-	var progress: Double {
-		get { values.withLock { $0.progress } }
-		set { values.withLock { $0.progress = newValue } }
-	}
-	var echo: String {
-		get { values.withLock { $0.echo } }
-		set { values.withLock { $0.echo = newValue } }
-	}
-	var tableSortColumn: Int {
-		get { values.withLock { $0.tableSortColumn } }
-		set { values.withLock { $0.tableSortColumn = newValue } }
-	}
-	var tableSortAsc: Bool {
-		get { values.withLock { $0.tableSortAsc } }
-		set { values.withLock { $0.tableSortAsc = newValue } }
-	}
-	var tableSelected: Set<String> {
-		get { values.withLock { $0.tableSelected } }
-		set { values.withLock { $0.tableSelected = newValue } }
-	}
-	var tableExpanded: Set<String> {
-		get { values.withLock { $0.tableExpanded } }
-		set { values.withLock { $0.tableExpanded = newValue } }
-	}
-	var hiddenColumns: Set<Int> {
-		get { values.withLock { $0.hiddenColumns } }
-		set { values.withLock { $0.hiddenColumns = newValue } }
-	}
-	var chartSelected: String? {
-		get { values.withLock { $0.chartSelected } }
-		set { values.withLock { $0.chartSelected = newValue } }
-	}
+/// the smoke page's whole remembered state, as one value.
+///
+/// value semantics are the point: the page body receives only what the store
+/// holds, and a control's write is a key-path commit through the render pass's
+/// binding — there is no second writer and no lock in this file.
+struct SmokeState: Sendable {
+	var count = 0
+	var progress = 0.25
+	var echo = ""
+	/// interactive table demo (server is the source of truth)
+	var tableSortColumn = 0
+	var tableSortAsc = true
+	var tableSelected: Set<String> = []
+	var tableExpanded: Set<String> = []
+	/// interactive chart demo (chart selection: click a bar → server re-renders)
+	var hiddenColumns: Set<Int> = []
+	var chartSelected: String? = nil
 }
 
 // MARK: - Interactive table demo data
@@ -83,16 +50,17 @@ let smokeTableRecords: [(id: String, name: String, region: String, ms: Int, deta
 
 /// the column-visibility control for the smoke table: a plain `WebUIMenu`
 /// dispatched by `targetId` (the container-handler pattern), whose effect is
-/// host state. the handler re-emits the menu (check marks) and the table
-/// (which stops emitting the hidden column) - the p4 surface, on the page the
+/// page state. the handler re-emits the menu (check marks) and the table
+/// (which stops emitting the hidden column) — the p4 surface, on the page the
 /// full-stack gate drives.
-func smokeColumnMenuHTML(state: SmokeState) -> String {
+func smokeColumnMenuHTML(_ state: Binding<SmokeState>) -> String {
 	let columns = ["Name", "Region", "p95"]
+	let hidden = state.hiddenColumns.wrappedValue
 	return WebUIMenu(
 		items: columns.enumerated().map { index, name in
 			WebUIMenu.Item(
 				name,
-				icon: state.hiddenColumns.contains(index) ? .xCircle : .checkCircle
+				icon: hidden.contains(index) ? .xCircle : .checkCircle
 			)
 		},
 		id: "smoke-column-menu",
@@ -100,14 +68,16 @@ func smokeColumnMenuHTML(state: SmokeState) -> String {
 			guard let raw = event.targetID,
 			      let last = raw.split(separator: "-").last,
 			      let index = Int(last) else { return [] }
-			if state.hiddenColumns.contains(index) {
-				state.hiddenColumns.remove(index)
+			var next = state.hiddenColumns.wrappedValue
+			if next.contains(index) {
+				next.remove(index)
 			} else {
-				state.hiddenColumns.insert(index)
+				next.insert(index)
 			}
+			state.hiddenColumns.wrappedValue = next
 			return [
-				FragmentUpdate(id: "smoke-column-menu", html: smokeColumnMenuHTML(state: state)),
-				FragmentUpdate(id: "interactive-table", html: interactiveTableHTML(state: state)),
+				FragmentUpdate(id: "smoke-column-menu", html: smokeColumnMenuHTML(state)),
+				FragmentUpdate(id: "interactive-table", html: interactiveTableHTML(state)),
 			]
 		},
 		header: "Columns",
@@ -115,9 +85,10 @@ func smokeColumnMenuHTML(state: SmokeState) -> String {
 	).markup.html
 }
 
-func interactiveTableHTML(state: SmokeState) -> String {
-	let col = state.tableSortColumn
-	let asc = state.tableSortAsc
+func interactiveTableHTML(_ state: Binding<SmokeState>) -> String {
+	let snapshot = state.wrappedValue
+	let col = snapshot.tableSortColumn
+	let asc = snapshot.tableSortAsc
 	let sorted = smokeTableRecords.sorted { a, b in
 		let less: Bool
 		switch col {
@@ -143,51 +114,85 @@ func interactiveTableHTML(state: SmokeState) -> String {
 		alignments: [.leading, .leading, .trailing],
 		id: "interactive-table",
 		sortableColumns: [0, 1, 2],
-		hiddenColumns: state.hiddenColumns,
+		hiddenColumns: snapshot.hiddenColumns,
 		sort: (col, asc ? .ascending : .descending),
 		selectable: true,
 		rowIds: sorted.map { $0.id },
-		selectedRows: state.tableSelected,
-		expandedRows: state.tableExpanded,
+		selectedRows: snapshot.tableSelected,
+		expandedRows: snapshot.tableExpanded,
 		rowDetails: details
 	)
 	.onSort { me, column in
-		if state.tableSortColumn == column { state.tableSortAsc.toggle() }
-		else { state.tableSortColumn = column; state.tableSortAsc = true }
-		return [me.replace(with: interactiveTableHTML(state: state))]
+		var next = state.wrappedValue
+		if next.tableSortColumn == column { next.tableSortAsc.toggle() }
+		else { next.tableSortColumn = column; next.tableSortAsc = true }
+		state.wrappedValue = next
+		return [me.replace(with: interactiveTableHTML(state))]
 	}
 	.onSelectAll { me in
-		if state.tableSelected.count == smokeTableRecords.count { state.tableSelected = [] }
-		else { state.tableSelected = Set(smokeTableRecords.map { $0.id }) }
-		return [me.replace(with: interactiveTableHTML(state: state))]
+		var next = state.wrappedValue
+		if next.tableSelected.count == smokeTableRecords.count { next.tableSelected = [] }
+		else { next.tableSelected = Set(smokeTableRecords.map { $0.id }) }
+		state.wrappedValue = next
+		return [me.replace(with: interactiveTableHTML(state))]
 	}
 	.onSelect { me, rowID in
-		if state.tableSelected.contains(rowID) { state.tableSelected.remove(rowID) }
-		else { state.tableSelected.insert(rowID) }
-		return [me.replace(with: interactiveTableHTML(state: state))]
+		var next = state.wrappedValue
+		if next.tableSelected.contains(rowID) { next.tableSelected.remove(rowID) }
+		else { next.tableSelected.insert(rowID) }
+		state.wrappedValue = next
+		return [me.replace(with: interactiveTableHTML(state))]
 	}
 	.onToggleExpand { me, rowID in
-		if state.tableExpanded.contains(rowID) { state.tableExpanded.remove(rowID) }
-		else { state.tableExpanded.insert(rowID) }
-		return [me.replace(with: interactiveTableHTML(state: state))]
+		var next = state.wrappedValue
+		if next.tableExpanded.contains(rowID) { next.tableExpanded.remove(rowID) }
+		else { next.tableExpanded.insert(rowID) }
+		state.wrappedValue = next
+		return [me.replace(with: interactiveTableHTML(state))]
 	}
 	.markup.html
 }
 
-// MARK: - Display-element renderers (stable ids, no event handlers)
+// MARK: - Display-element views (stable ids, no event handlers)
+//
+// each region is a typed view: the page body renders it directly, and a
+// control's handler hands the same view's bytes to the fragment it answers
+// with — one definition, so the served page and its patch cannot drift.
+
+func counterValueView(_ n: Int) -> some View {
+	Element(
+		.div,
+		[.id("counter-value"), .class(ClassName("counter-value")), .role(.status)]
+	) {
+		Span { Text("\(n)") }
+	}
+}
 
 func counterValueHTML(_ n: Int) -> String {
-	"<div id=\"counter-value\" class=\"counter-value\" role=\"status\"><span>\(n)</span></div>"
+	counterValueView(n).markup.html
+}
+
+func progressValueView(_ value: Double) -> some View {
+	Div(id: "progress-value") {
+		WebUIProgress(value: value, tone: .primary, showLabel: true, size: .md)
+	}
 }
 
 func progressValueHTML(_ value: Double) -> String {
-	let bar = WebUIProgress(value: value, tone: .primary, showLabel: true, size: .md).markup.html
-	return "<div id=\"progress-value\">\(bar)</div>"
+	progressValueView(value).markup.html
+}
+
+func echoOutView(_ text: String) -> some View {
+	Element(
+		.div,
+		[.id("echo-out"), .class(ClassName("echo-out")), .role(.status)]
+	) {
+		Span(class: "echo-out__text") { Text(text) }
+	}
 }
 
 func echoOutHTML(_ text: String) -> String {
-	let safe = text.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;")
-	return "<div id=\"echo-out\" class=\"echo-out\" role=\"status\"><span class=\"echo-out__text\">\(safe)</span></div>"
+	echoOutView(text).markup.html
 }
 
 // MARK: - Interactive chart demo data
@@ -198,7 +203,7 @@ let smokeChartData: [(month: String, product: String, sales: Double)] = [
 	("Mar", "Atlas", 16), ("Mar", "Boreas", 24),
 ]
 
-func smokeChartHTML(state: SmokeState) -> String {
+func smokeChartHTML(_ state: Binding<SmokeState>) -> String {
 	Chart(smokeChartData) { d in
 		.bar(x: .value("Month", d.month), y: .value("Sales", d.sales), stacking: .unstacked)
 			.foregroundStyle(by: d.product)
@@ -207,10 +212,12 @@ func smokeChartHTML(state: SmokeState) -> String {
 		.chartTitle("Quarterly sales by product")
 		.chartAccessibilityLabel("Bar chart of quarterly sales by product")
 		.chartYScale(.linear(domain: 0...28))
-		.chartXSelection(state.chartSelected.map { Plottable.category($0) })
+		.chartXSelection(state.chartSelected.wrappedValue.map { Plottable.category($0) })
 		.onSelectMark { me, category in
-			state.chartSelected = (state.chartSelected == category) ? nil : category
-			return [me.replace(with: smokeChartHTML(state: state))]
+			var next = state.wrappedValue
+			next.chartSelected = (next.chartSelected == category) ? nil : category
+			state.wrappedValue = next
+			return [me.replace(with: smokeChartHTML(state))]
 		}
 		.markup.html
 }
@@ -284,15 +291,80 @@ enum SmokeGreetIsland: Island {
 	}
 }
 
-// MARK: - Page assembly (renders interactive views, registers handlers)
+// MARK: - The handler-only seam
 
-func renderSmokePage(state: SmokeState, router: EventRouter, renderToken: String) -> String {
-	// the session is named by the token: the server resolves an inbound frame's
-	// token to `RenderSessionID(token)`, so the ids and handlers this pass mints
-	// must land in exactly that session.
-	let ctx = RenderContext(router: router, session: RenderSessionID(renderToken))
-	let body = ctx.withValueBody {
+/// registers outcome handlers into the ambient render pass without emitting
+/// markup.
+///
+/// this is the typed twin of what every `.onClick`/`.control` modifier does
+/// under the hood (`RenderContext.register`), for the one control whose markup
+/// is fixed and whose id must not appear in the page: the reserved
+/// `redirect-test` component the fullstack driver dispatches to. the view
+/// renders zero bytes, so the served DOM (and the 27-component pin) is
+/// unchanged.
+struct RenderPassHandlers: View {
+	let registrations: [(ComponentID, OutcomeHandler)]
+
+	func render(into buffer: inout HTMLBuffer) {
+		guard var context = RenderContext.current else { return }
+		for (id, handler) in registrations {
+			context.register(outcome: handler, for: id)
+		}
+	}
+}
+
+// MARK: - The page
+
+/// the smoke page as a stateful scene: a pure function of ``SmokeState``
+/// rendered from the pass's binding.
+struct SmokePage: SceneStatefulPage {
+	typealias State = SmokeState
+
+	/// the page's state belongs to the process, not to one tab: the gates load
+	/// the page, then drive the socket the load minted, and a shared store is
+	/// the single-room shape the fixture has always had.
+	static let store = Store(SmokeState())
+
+	func initialState() -> SmokeState { SmokeState() }
+
+	/// the document a scene wraps the rendered body in. built from the render's
+	/// own token (never the app's stamp — this host's page has always carried
+	/// exactly `renderToken` + the capability list + the island table).
+	static func document(_ body: String, _ runtime: RuntimeConfig) -> String {
+		let config = RuntimeConfig(
+			renderToken: runtime.renderToken,
+			capabilities: ["validate", "never-built", "offline"],
+			// the generated island table, as a consumer's host would publish it:
+			// the engine fetches `/__assets/webui-<name>.<sha8>.wasm` (immutable)
+			// instead of revalidating the alias on every boot.
+			islandURLs: WebUIIslandAssets.urls
+		)
+		return WebUIDocument(
+			title: "Design System Full-Stack Smoke Test",
+			body: { Raw(.trusted(body)) },
+			head: smokePageStyle,
+			clientMode: ClientBoot(config: config),
+			dir: smokeDir,
+			// this page declares its own reachability (D19): the sheet is pruned
+			// to the classes the markup above actually carries, so the browser
+			// gate can prove pruned-vs-full equivalence on a real page. the
+			// engine's own class vocabulary is part of every declaration
+			// (`DesignSystemAssets.stylesheetURL(declaring:)` unions it), so the
+			// status chip and upload tray keep their rules.
+			stylesheetURL: DesignSystemAssets.stylesheetURL(declaringClassesIn: body)
+		).markup.html
+	}
+
+	@ViewBuilder
+	func body(_ state: Binding<SmokeState>) -> some View {
 		Div(class: "smoke") {
+			// the reserved component the fullstack driver dispatches to: a handler
+			// on the router (not a branch in a dispatch loop), so a `redirect-test`
+			// event still answers `{type:redirect,url:'/',replace:true}`. it renders
+			// no markup, so the interactive-component count is untouched.
+			RenderPassHandlers(registrations: [
+				(ComponentID("redirect-test"), { @Sendable _ in .redirect(to: "/", replace: true) }),
+			])
 			Header(class: "smoke__header") {
 				Heading("Design System — Full-Stack Smoke Test", level: .h1)
 				Div(class: "smoke__subtitle") {
@@ -303,23 +375,25 @@ func renderSmokePage(state: SmokeState, router: EventRouter, renderToken: String
 				// Counter card
 				WebUICard(elevation: .elevated) {
 					Heading("Counter", level: .h3)
-					Raw(.trusted(counterValueHTML(state.count)))
+					counterValueView(state.count.wrappedValue)
 					Div(class: "smoke__actions") {
 						WebUIButton("−", appearance: .secondary, size: .md, id: "btn-dec")
 							.onFragments(.click) { _ in
-								state.count -= 1
-								return [FragmentUpdate(id: "counter-value", html: counterValueHTML(state.count))]
+								let next = state.count.wrappedValue - 1
+								state.count.wrappedValue = next
+								return [FragmentUpdate(id: "counter-value", html: counterValueHTML(next))]
 							}
 						WebUIButton("+", appearance: .primary, size: .md, id: "btn-inc")
 							.onFragments(.click) { _ in
-								state.count += 1
-								return [FragmentUpdate(id: "counter-value", html: counterValueHTML(state.count))]
+								let next = state.count.wrappedValue + 1
+								state.count.wrappedValue = next
+								return [FragmentUpdate(id: "counter-value", html: counterValueHTML(next))]
 							}
 						WebUIButton("Reset", appearance: .ghost, size: .sm, id: "btn-reset")
 							.onOptimisticClick(
 								predict: { [FragmentUpdate(id: "counter-value", html: counterValueHTML(0))] },
 								perform: { _ in
-									state.count = 0
+									state.count.wrappedValue = 0
 									return [FragmentUpdate(id: "counter-value", html: counterValueHTML(0))]
 								}
 							)
@@ -328,17 +402,19 @@ func renderSmokePage(state: SmokeState, router: EventRouter, renderToken: String
 				// Progress card
 				WebUICard(elevation: .outlined) {
 					Heading("Progress", level: .h3)
-					Raw(.trusted(progressValueHTML(state.progress)))
+					progressValueView(state.progress.wrappedValue)
 					Div(class: "smoke__actions") {
 						WebUIButton("−10%", appearance: .secondary, size: .sm, id: "btn-pdec")
 							.onFragments(.click) { _ in
-								state.progress = max(0, state.progress - 0.1)
-								return [FragmentUpdate(id: "progress-value", html: progressValueHTML(state.progress))]
+								let next = max(0, state.progress.wrappedValue - 0.1)
+								state.progress.wrappedValue = next
+								return [FragmentUpdate(id: "progress-value", html: progressValueHTML(next))]
 							}
 						WebUIButton("+10%", appearance: .primary, size: .sm, id: "btn-pinc")
 							.onFragments(.click) { _ in
-								state.progress = min(1, state.progress + 0.1)
-								return [FragmentUpdate(id: "progress-value", html: progressValueHTML(state.progress))]
+								let next = min(1, state.progress.wrappedValue + 0.1)
+								state.progress.wrappedValue = next
+								return [FragmentUpdate(id: "progress-value", html: progressValueHTML(next))]
 							}
 					}
 				}
@@ -347,10 +423,11 @@ func renderSmokePage(state: SmokeState, router: EventRouter, renderToken: String
 					Heading("Echo (input → server → DOM)", level: .h3)
 					WebUIInput(placeholder: "Type something…", id: "echo-input", label: "Input", helpText: "Round-trips over the WebSocket.")
 						.onFragments(.input) { event in
-							state.echo = event.value ?? ""
-							return [FragmentUpdate(id: "echo-out", html: echoOutHTML(state.echo))]
+							let next = event.value ?? ""
+							state.echo.wrappedValue = next
+							return [FragmentUpdate(id: "echo-out", html: echoOutHTML(next))]
 						}
-					Raw(.trusted(echoOutHTML(state.echo)))
+					echoOutView(state.echo.wrappedValue)
 				}
 				// Interactive table card — sortable · selectable · expandable.
 				// The persistent .table-wrap div carries the STABLE routing anchor
@@ -361,13 +438,13 @@ func renderSmokePage(state: SmokeState, router: EventRouter, renderToken: String
 				WebUICard(elevation: .outlined) {
 					Heading("Table (sort · select · expand)", level: .h3)
 					Div(class: "smoke__columns") {
-						Raw(.trusted(smokeColumnMenuHTML(state: state)))
+						Raw(.trusted(smokeColumnMenuHTML(state)))
 						Div(class: "smoke__chart-hint") {
 							Text("Use the Columns menu to hide one - the server owns the state.")
 						}
 					}
 					Div(id: "interactive-table-anchor", class: "table-wrap") {
-						Raw(.trusted(interactiveTableHTML(state: state)))
+						Raw(.trusted(interactiveTableHTML(state)))
 					}
 				}
 				// Interactive chart card — WebUIChart bar chart; clicking a
@@ -381,7 +458,7 @@ func renderSmokePage(state: SmokeState, router: EventRouter, renderToken: String
 				WebUICard(elevation: .elevated) {
 					Heading("Chart (bars · selection)", level: .h3)
 					Div(id: "smoke-chart-anchor", class: "smoke__chart") {
-						Raw(.trusted(smokeChartHTML(state: state)))
+						Raw(.trusted(smokeChartHTML(state)))
 					}
 					Div(class: "smoke__chart-hint") {
 						Text("Click a bar to toggle its selection.")
@@ -450,7 +527,16 @@ func renderSmokePage(state: SmokeState, router: EventRouter, renderToken: String
 					Heading("Island validation (same Swift in wasm)", level: .h3)
 					Div(class: "smoke__island-row") {
 						Text("Type a value: ")
-						Raw(.trusted("<input id=\"island-input\" data-island-input=\"island-validate\" class=\"input\" type=\"text\" value=\"a\">"))
+						VoidElement(
+						.input,
+						[
+							.id("island-input"),
+							.data(name: "island-input", value: "island-validate"),
+							.class(ClassName("input")),
+							.type("text"),
+							.value("a"),
+						]
+					)
 					}
 					Raw(.trusted("<div id=\"island-validate\" data-webui-island=\"validate\" data-webui-args='{\"value\":\"a\",\"rules\":[{\"rule\":\"required\"},{\"rule\":\"minLength\",\"arg\":4}]}'></div>"))
 					Raw(.trusted("<div id=\"island-never\" data-webui-island=\"never-built\" data-webui-args='{}'></div>"))
@@ -534,36 +620,5 @@ func renderSmokePage(state: SmokeState, router: EventRouter, renderToken: String
 				}
 			}
 		}
-	}
-		return WebUIDocument(
-			title: "Design System Full-Stack Smoke Test",
-			body: .trusted(body),
-			head: smokePageStyle,
-			clientMode: ClientBoot(config: RuntimeConfig(
-				// the socket is token-bound: the engine echoes this on every
-				// frame, and the server routes it only into the render that
-				// minted it.
-				renderToken: renderToken,
-				capabilities: ["validate", "never-built", "offline"],
-				// the generated island table, as a consumer's host would
-				// publish it: the engine fetches `/__assets/webui-<name>.<sha8>.wasm`
-				// (immutable) instead of revalidating the alias on every boot.
-				islandURLs: WebUIIslandAssets.urls
-			)),
-			dir: smokeDir,
-			// this page declares its own reachability (D19): the sheet is pruned
-			// to the classes the markup above actually carries, so the browser
-			// gate can prove pruned-vs-full equivalence on a real page. the
-			// engine's own class vocabulary is part of every declaration
-			// (`DesignSystemAssets.stylesheetURL(declaring:)` unions it), so the
-			// status chip and upload tray keep their rules.
-			stylesheetURL: DesignSystemAssets.stylesheetURL(declaringClassesIn: body)
-		).markup.html
-	}
-
-// small helper to run a builder under a RenderContext value
-extension RenderContext {
-	func withValueBody<V: View>(_ build: () -> V) -> String {
-		RenderContext.$current.withValue(self) { build().markup.html }
 	}
 }
