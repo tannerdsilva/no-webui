@@ -117,27 +117,13 @@ enum ExtensionProbe {
 			)
 		}
 
-		var body = """
-		<main class="stack">
-		  <h1>extension host</h1>
-		  <p id="doc-source">the quick brown fox jumps over the lazy dog</p>
-		  <div id="ext-status" data-webui-extension-status="\(extensionID)" role="status" aria-live="polite">waiting</div>
-		  <div id="ext-output" data-webui-extension-output="\(extensionID)"></div>
-		"""
-		if let manifest {
-			body += "\n" + ExtensionHostView(manifest: manifest).markup.html
-		} else {
-			body += "\n<p id=\"ext-missing\">no manifest</p>"
-		}
-		body += "\n</main>"
-
 		var capabilities: Set<ClientBoot.CSPCapability> = []
 		if grantsFrames, let manifest {
 			capabilities.insert(manifest.cspCapability)
 		}
 		let document = HTMLDocument(
 			title: "extension host",
-			body: UnsafeMarkup.trusted(body),
+			body: { ExtensionPageBody(kind: kind, manifest: manifest) },
 			includeRuntime: true,
 			contentSecurityPolicyCapabilities: capabilities
 		)
@@ -146,5 +132,38 @@ enum ExtensionProbe {
 			headers["Content-Security-Policy"] = policy
 		}
 		return HTTPResponse(document.markup, headers: headers)
+	}
+}
+
+/// the extension-host page body, typed: the probe's own ids, then the framed
+/// document (or the missing-manifest line).
+struct ExtensionPageBody: View {
+	let kind: ExtensionProbe.PageKind
+	let manifest: ExtensionManifest?
+
+	var body: some View {
+		Element(.main, [.class(ClassName("stack"))]) {
+			Heading("extension host", level: .h1)
+			Element(.p, [.id("doc-source")]) {
+				Text("the quick brown fox jumps over the lazy dog")
+			}
+			Element(.div, [
+				.id("ext-status"),
+				.custom(name: "data-webui-extension-status", value: ExtensionProbe.extensionID),
+				.role(.status),
+				.aria([.live(.polite)]),
+			]) {
+				Text("waiting")
+			}
+			Element(.div, [
+				.id("ext-output"),
+				.custom(name: "data-webui-extension-output", value: ExtensionProbe.extensionID),
+			])
+			if let manifest {
+				ExtensionHostView(manifest: manifest)
+			} else {
+				Element(.p, [.id("ext-missing")]) { Text("no manifest") }
+			}
+		}
 	}
 }

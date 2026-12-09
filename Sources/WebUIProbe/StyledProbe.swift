@@ -114,22 +114,18 @@ public struct ArcButtonV1: View {
     public var hidden = false
     public var views: ViewNode
 
-    public func render(into buffer: inout HTMLBuffer) {
-        var attributes = ""
-        if let id { attributes += " id=\"\(htmlEscape(id))\"" }
+    public var body: some View {
+        var attributes: [ElementAttribute] = []
+        if let id { attributes.append(.id(id)) }
         if let component, !component.isEmpty {
-            attributes += " data-component-id=\"\(htmlEscape(component))\""
+            attributes.append(.custom(name: "data-component-id", value: component))
         }
-        if !className.isEmpty { attributes += " class=\"\(htmlEscape(className))\"" }
-        attributes += " type=\"\(type)\""
-        if let tabIndex { attributes += " tabindex=\"\(tabIndex)\"" }
-        if disabled { attributes += " disabled=\"\"" }
-        if hidden { attributes += " hidden=\"\"" }
-
-        buffer.beginElement("div", attributes)
-        buffer.endOpenTag()
-        views.render(into: &buffer)
-        buffer.endElement()
+        if !className.isEmpty { attributes.append(.class(ClassName(className))) }
+        attributes.append(.type(type))
+        if let tabIndex { attributes.append(.tabindex(tabIndex)) }
+        if disabled { attributes.append(.custom(name: "disabled", value: "")) }
+        if hidden { attributes.append(.custom(name: "hidden", value: "")) }
+        return Element(.div, attributes) { views }
     }
 }
 
@@ -201,43 +197,40 @@ enum Legacy {
         let title: String?
         let sub: String?
         let extraClass: String?
-        let body: Body
+        let content: Body
 
         init(
             title: String? = nil,
             sub: String? = nil,
             extraClass: String? = nil,
-            @ViewBuilder body: () -> Body
+            @ViewBuilder content: () -> Body
         ) {
             self.title = title
             self.sub = sub
             self.extraClass = extraClass
-            self.body = body()
+            self.content = content()
         }
 
-        func render(into buffer: inout HTMLBuffer) {
+        var body: some View {
             var className = "detail-card"
             if let extraClass, !extraClass.isEmpty {
                 className += " " + extraClass
             }
-            buffer.beginElement("div", " class=\"\(htmlEscape(className))\"")
-            buffer.endOpenTag()
-            // the title, when there is one
-            if let title, !title.isEmpty {
-                buffer.beginElement("h1", " class=\"detail-title\"")
-                buffer.endOpenTag()
-                buffer.appendEscaped(title)
-                buffer.endElement()
+            return Element(.div, [.class(ClassName(className))]) {
+                // the title, when there is one
+                if let title, !title.isEmpty {
+                    Element(.h1, [.class(ClassName("detail-title"))]) {
+                        Text(title)
+                    }
+                }
+                // the sub-line, when there is one
+                if let sub, !sub.isEmpty {
+                    Element(.div, [.class(ClassName("detail-sub"))]) {
+                        Text(sub)
+                    }
+                }
+                content
             }
-            // the sub-line, when there is one
-            if let sub, !sub.isEmpty {
-                buffer.beginElement("div", " class=\"detail-sub\"")
-                buffer.endOpenTag()
-                buffer.appendEscaped(sub)
-                buffer.endElement()
-            }
-            body.render(into: &buffer)
-            buffer.endElement()
         }
     }
 }

@@ -1,5 +1,4 @@
 import Foundation
-import ServiceLifecycle
 import WebUI
 import WebUIDesignSystem
 import WebUIWorkspaces
@@ -23,56 +22,9 @@ import WebUIServer
 /// the wasm artifact path, package-relative.
 let sheetsArtifactPath = ".build/out/Products/Release-webassembly-wasm32/WebUIWorkspacesIsland.wasm"
 
-/// `WebUIProbe --sheets [port]` — the phase-4 proof server.
-enum SheetsProbe {
-	/// :9128 is deliberate: every other gate owns its own port.
-	static let defaultPort = 9128
-
-	static func run(port: Int) async throws {
-		let nonce = ProcessInfo.processInfo.environment["WEBUI_SHEETS_NONCE"] ?? ""
-		let artifact = loadArtifact()
-		var assets: [WebUIServerAsset] = []
-		if let artifact {
-			assets.append(WebUIServerAsset.bytes(
-				"/__assets/webui-workspaces.wasm",
-				artifact,
-				contentType: "application/wasm",
-				cacheSeconds: 0
-			))
-		} else {
-			print("WebUIProbe --sheets: no artifact at \(sheetsArtifactPath) — the region will stay server-rendered; run `swift package --disable-sandbox plugin wasm-island`")
-		}
-		let router = Router {
-			Route.page("/") { request in
-				SheetsDocument(
-					renderToken: request.renderToken.value,
-					nonce: nonce,
-					artifactAvailable: artifact != nil,
-					hud: request.query["hud"] == "1"
-				)
-			}
-		}
-		let server = WebUIServer(
-			router: router,
-			config: WebUIServerConfig(port: port, assets: assets)
-		)
-		let group = ServiceGroup(
-			services: [WebUIServerService(server: server)],
-			gracefulShutdownSignals: [.sigterm, .sigint]
-		)
-		do {
-			try await group.run()
-		} catch is CancellationError {
-			// the signal asked for exactly this: the listener is already down.
-		}
-	}
-
-	/// read the cross-built artifact, or `nil` when it has not been built.
-	private static func loadArtifact() -> [UInt8]? {
-		let path = FileManager.default.currentDirectoryPath + "/" + sheetsArtifactPath
-		guard let data = FileManager.default.contents(atPath: path), !data.isEmpty else { return nil }
-		return [UInt8](data)
-	}
+/// the sheets page's artifact, loaded once per process.
+enum SheetsArtifacts {
+	static let workspaces = loadProbeArtifact(at: sheetsArtifactPath, label: "--sheets")
 }
 
 // MARK: - SheetsDocument
@@ -87,21 +39,31 @@ struct SheetsDocument: View {
 	let artifactAvailable: Bool
 	/// whether the development HUD is mounted (`?hud=1`).
 	let hud: Bool
+	/// the build stamp the app minted, folded into the page's config.
+	let buildStamp: String?
 
-	init(renderToken: String = "", nonce: String = "", artifactAvailable: Bool = false, hud: Bool = false) {
+	init(
+		renderToken: String = "",
+		nonce: String = "",
+		artifactAvailable: Bool = false,
+		hud: Bool = false,
+		buildStamp: String? = nil
+	) {
 		self.renderToken = renderToken
 		self.nonce = nonce
 		self.artifactAvailable = artifactAvailable
 		self.hud = hud
+		self.buildStamp = buildStamp
 	}
 
-	func render(into buffer: inout HTMLBuffer) {
-		var head = "<meta name=\"webui-sheets-nonce\" content=\"\(htmlEscape(nonce))\">"
-		head += "<meta name=\"webui-sheets-artifact\" content=\"\(artifactAvailable ? "present" : "absent")\">"
-		let document = WebUIDocument(
+	var body: some View {
+		WebUIDocument(
 			title: "SheetsLite · phase 4",
-			body: .trusted(sheetsBody()),
-			head: head,
+			body: { sheetsBody },
+			headContent: HeadContent {
+				HeadContent.meta(name: "webui-sheets-nonce", content: nonce)
+				HeadContent.meta(name: "webui-sheets-artifact", content: artifactAvailable ? "present" : "absent")
+			},
 			runtimeConfig: renderToken.isEmpty && !hud ? nil : RuntimeConfig(
 				renderToken: renderToken.isEmpty ? nil : renderToken,
 				// the island's name mounts it; `input` is the grant that makes the
@@ -109,11 +71,11 @@ struct SheetsDocument: View {
 				// keymap) instead of the legacy gfx interpreter.
 				capabilities: ["workspaces", "input"],
 				islandURLs: ["workspaces": "/__assets/webui-workspaces.wasm"],
-				devHUD: hud ? true : nil
+				devHUD: hud ? true : nil,
+				buildStamp: buildStamp
 			),
 			rawStyles: Self.styles
 		)
-		buffer.append(document.markup.html)
 	}
 
 	/// page-scoped styles: the sheet fills the viewport, and the canvas owns the
@@ -138,21 +100,79 @@ struct SheetsDocument: View {
 	]
 
 	/// the page body: the header and the sheet region.
-	func sheetsBody() -> String {
+	var sheetsBody: ViewNode {
 		let input = "{\"rows\":1000000,\"columns\":100}"
 		let args = "{\"input\":\(JSONString.quote(input))}"
-		let fallback = SheetsLite.body(input, width: nil).markup.html
-		var html = "<div class=\"sheets-page\">"
-		html += "<div class=\"sheets-page__bar\"><h1 class=\"sheets-page__title\">SheetsLite · 1,000,000 × 100</h1>"
-		html += "<span class=\"sheets-page__note\" data-gfx-status>canvas 2d · wdl1</span></div>"
-		html += "<div class=\"sheets-page__main\">"
-		html += "<div class=\"sheets-page__workspace\">"
-		html += "<div data-webui-island=\"workspaces\" data-webui-island-resize=\"true\" data-webui-args=\"\(htmlEscape(args))\">"
-		html += fallback
-		html += "</div>"
-		html += "</div>"
-		html += "</div>"
-		html += "</div>"
-		return html
+		let fallback = SheetsLite.body(input, width: nil)
+		return Div(class: "sheets-page") {
+			Div(class: "sheets-page__bar") {
+				Heading("SheetsLite · 1,000,000 × 100", level: .h1, class: "sheets-page__title")
+				Element(.span, [
+					.class(ClassName("sheets-page__note")),
+					.custom(name: "data-gfx-status", value: ""),
+				]) {
+					Text("canvas 2d · wdl1")
+				}
+			}
+			Div(class: "sheets-page__main") {
+				Div(class: "sheets-page__workspace") {
+					Element(.div, [
+						.custom(name: "data-webui-island", value: "workspaces"),
+						.custom(name: "data-webui-island-resize", value: "true"),
+						.custom(name: "data-webui-args", value: args),
+					]) {
+						fallback
+					}
+				}
+			}
+		}.viewNode
+	}
+}
+
+// MARK: - page and app
+
+/// `/` — the sheets document, rendered per request.
+struct SheetsPage: WebPage {
+	static func document(for request: HTTPRequest, runtime: RuntimeConfig) throws -> any BufferRendering {
+		SheetsDocument(
+			renderToken: runtime.renderToken ?? request.renderToken.value,
+			nonce: ProcessInfo.processInfo.environment["WEBUI_SHEETS_NONCE"] ?? "",
+			artifactAvailable: SheetsArtifacts.workspaces != nil,
+			hud: request.query["hud"] == "1",
+			buildStamp: runtime.buildStamp
+		)
+	}
+}
+
+struct SheetsPath: StaticRoutePath {
+	static let pattern = PathPattern("/")
+}
+
+/// `WebUIProbe --sheets [port]` — the phase-4 proof server.
+struct SheetsProbeApp: WebApp {
+	/// :9128 is deliberate: every other gate owns its own port.
+	static let defaultPort = 9128
+
+	let port: Int
+
+	init() {
+		self.port = selectorPort("--sheets", default: SheetsProbeApp.defaultPort)
+	}
+
+	var configuration: WebUIServerConfig {
+		var assets: [WebUIServerAsset] = []
+		if let artifact = SheetsArtifacts.workspaces {
+			assets.append(WebUIServerAsset.bytes(
+				"/__assets/webui-workspaces.wasm",
+				artifact,
+				contentType: "application/wasm",
+				cacheSeconds: 0
+			))
+		}
+		return WebUIServerConfig(port: port, assets: assets)
+	}
+
+	var body: [WebSceneItem] {
+		WebSceneItem.page(SheetsPath.self, SheetsPage.self)
 	}
 }

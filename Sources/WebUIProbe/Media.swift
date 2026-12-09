@@ -21,6 +21,23 @@ import WebUIServer
 // own api, so what it measures is the served page and the shims, not a fixture
 // that could pass on its own.
 
+/// the framed document's `<iframe>` start tag: `id`, `src`, `title`, closed —
+/// the bytes the probe shipped by hand before, now through the typed bag.
+/// `Tag` excludes `iframe` (scripting/embedding needs trusted markup), so the
+/// primitive frames it through the buffer with the shared serializer.
+struct ProbeIframe: View {
+	let id: String
+	let src: String
+	let title: String
+
+	func render(into buffer: inout HTMLBuffer) {
+		let bag: [ElementAttribute] = [.id(id), .src(src), .title(title)]
+		buffer.beginElement("iframe", bag.flatMap { $0.parsed() }.map(serializeAttr).joined())
+		buffer.endOpenTag()
+		buffer.endElement()
+	}
+}
+
 enum MediaProbe {
 	static let defaultPort = 9131
 
@@ -102,28 +119,9 @@ enum MediaProbe {
 		if let framedOrigin, !framedOrigin.isEmpty {
 			capabilities.insert(.sandboxedExtensions(origins: [framedOrigin]))
 		}
-		let frameTarget = framedOrigin ?? "about:blank"
-		// no `data-upload-name-template`: a timestamped name mints a new
-		// destination on every attempt, and the store's resume identity is
-		// (name, total, digest) — a template would make every reconnect a fresh
-		// upload. the probe uploads the same name on purpose.
-		let body = """
-		<main class="stack">
-		  <h1>media pipeline</h1>
-		  <section id="drop" data-upload-into data-upload-to="/__upload" data-upload-chunk="65536"
-		           aria-label="upload">
-		    <p>drop a file here, or</p>
-		    <button type="button" id="open" data-webui-open data-open-into="#drop">open a file</button>
-		    <input type="file" aria-label="choose a file">
-		  </section>
-		  <button type="button" id="save" data-webui-save data-save-from="/media/payload.bin"
-		          data-save-name="payload.bin">save</button>
-		  <iframe id="frame" src="\(htmlEscaped(frameTarget))" title="framed"></iframe>
-		</main>
-		"""
 		let document = HTMLDocument(
 			title: "media pipeline",
-			body: UnsafeMarkup.trusted(body),
+			body: { MediaPageBody(framedOrigin: framedOrigin) },
 			includeRuntime: true,
 			contentSecurityPolicyCapabilities: capabilities
 		)
@@ -136,19 +134,47 @@ enum MediaProbe {
 		}
 		return HTTPResponse(document.markup, headers: headers)
 	}
+}
 
-	private static func htmlEscaped(_ text: String) -> String {
-		var out = ""
-		for character in text {
-			switch character {
-			case "&": out += "&amp;"
-			case "<": out += "&lt;"
-			case ">": out += "&gt;"
-			case "\"": out += "&quot;"
-			case "'": out += "&#39;"
-			default: out.append(character)
+/// the probe page body: the drop zone, the save button and the framed region.
+struct MediaPageBody: View {
+	let framedOrigin: String?
+
+	/// no `data-upload-name-template`: a timestamped name mints a new
+	/// destination on every attempt, and the store's resume identity is
+	/// (name, total, digest) — a template would make every reconnect a fresh
+	/// upload. the probe uploads the same name on purpose.
+	var body: some View {
+		let frameTarget = framedOrigin ?? "about:blank"
+		return Element(.main, [.class(ClassName("stack"))]) {
+			Heading("media pipeline", level: .h1)
+			Element(.section, [
+				.id("drop"),
+				.behavior(name: "data-upload-into", value: ""),
+				.custom(name: "data-upload-to", value: "/__upload"),
+				.custom(name: "data-upload-chunk", value: "65536"),
+				.aria([.label("upload")]),
+			]) {
+				Element(.p, []) { Text("drop a file here, or") }
+				Element(.button, [
+					.type("button"),
+					.id("open"),
+					.behavior(name: "data-webui-open", value: ""),
+					.custom(name: "data-open-into", value: "#drop"),
+				]) { Text("open a file") }
+				VoidElement(.input, [
+					.type("file"),
+					.aria([.label("choose a file")]),
+				])
 			}
+			Element(.button, [
+				.type("button"),
+				.id("save"),
+				.behavior(name: "data-webui-save", value: ""),
+				.custom(name: "data-save-from", value: "/media/payload.bin"),
+				.custom(name: "data-save-name", value: "payload.bin"),
+			]) { Text("save") }
+			ProbeIframe(id: "frame", src: frameTarget, title: "framed")
 		}
-		return out
 	}
 }

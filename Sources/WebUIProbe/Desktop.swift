@@ -1,5 +1,4 @@
 import Foundation
-import ServiceLifecycle
 import Synchronization
 import WebUI
 import WebUIDesignSystem
@@ -25,25 +24,26 @@ struct DesktopDocument: View {
 	let renderToken: String
 	/// the gate's identity nonce, echoed into a head meta.
 	let nonce: String
+	/// the build stamp the app minted, folded into the page's config.
+	let buildStamp: String?
 
-	init(renderToken: String = "", nonce: String = "") {
+	init(renderToken: String = "", nonce: String = "", buildStamp: String? = nil) {
 		self.renderToken = renderToken
 		self.nonce = nonce
+		self.buildStamp = buildStamp
 	}
 
-	func render(into buffer: inout HTMLBuffer) {
-		var head = ""
-		if !nonce.isEmpty {
-			head = "<meta name=\"webui-desktop-nonce\" content=\"\(htmlEscape(nonce))\">"
-		}
-		let document = WebUIDocument(
+	var body: some View {
+		WebUIDocument(
 			title: "Workspace · phase 1",
-			body: .trusted(desktopBody()),
-			head: head,
-			runtimeConfig: renderToken.isEmpty ? nil : RuntimeConfig(renderToken: renderToken),
+			body: { workspace },
+			headContent: nonce.isEmpty ? nil : HeadContent.meta(name: "webui-desktop-nonce", content: nonce),
+			runtimeConfig: renderToken.isEmpty ? nil : RuntimeConfig(
+				renderToken: renderToken,
+				buildStamp: buildStamp
+			),
 			rawStyles: Self.styles
 		)
-		buffer.append(document.markup.html)
 	}
 
 	/// page-scoped styles. the toolbar's backdrop blur and the card's elevation
@@ -62,7 +62,7 @@ struct DesktopDocument: View {
 	]
 
 	/// the workspace body: dock → toolbar → tabs → nested split views → status.
-	func desktopBody() -> String {
+	var workspace: ViewNode {
 		Div(class: "desktop") {
 			WebUIDockLayout(
 				apps: [
@@ -74,7 +74,7 @@ struct DesktopDocument: View {
 				id: "desk-dock"
 			) {
 				Div(class: "desktop__toolbar") {
-					Heading("nexus workspace", level: .h2).classes("desktop__title")
+					Heading("nexus workspace", level: .h2).class("desktop__title")
 					WebUIButton(
 						"Sync",
 						appearance: .secondary,
@@ -88,7 +88,12 @@ struct DesktopDocument: View {
 							return [
 								FragmentUpdate(
 									id: "desk-sync-state",
-									html: "<span class=\"status-bar__value\" id=\"desk-sync-state\">synced ×\(count)</span>"
+									html: Span(
+										id: "desk-sync-state",
+										class: "status-bar__value"
+									) {
+										Text("synced ×\(count)")
+									}.markup.html
 								)
 							]
 						}
@@ -140,7 +145,9 @@ struct DesktopDocument: View {
 						) {
 							Div(class: "desktop__editor") {
 								Heading("main.swift", level: .h3)
-								Raw(UnsafeMarkup.trusted("<pre class=\"desktop__code\">WebUISplitView(ratio: 0.28) { Explorer() } trailing: { Editor() }</pre>"))
+								Element(.pre, [.class(ClassName("desktop__code"))]) {
+									Text("WebUISplitView(ratio: 0.28) { Explorer() } trailing: { Editor() }")
+								}
 							}
 						} trailing: {
 							WebUIPanel(title: "Output", subtitle: "build") {
@@ -160,32 +167,42 @@ struct DesktopDocument: View {
 					.init(label: "ln", value: "42, 18"),
 				])
 			}
-		}.markup.html
+		}.viewNode
 	}
 }
 
-// MARK: - server entry
+// MARK: - page and app
 
-struct WebUIDesktopProbe {
-	static func run(port: Int) async throws {
-		let nonce = ProcessInfo.processInfo.environment["WEBUI_DESKTOP_NONCE"] ?? ""
-		let router = Router {
-			Route.page("/") { request in
-				DesktopDocument(renderToken: request.renderToken.value, nonce: nonce)
-			}
-		}
-		let server = WebUIServer(
-			router: router,
-			config: WebUIServerConfig(port: port)
+/// `/` — the workspace document.
+struct DesktopPage: WebPage {
+	static func document(for request: HTTPRequest, runtime: RuntimeConfig) throws -> any BufferRendering {
+		DesktopDocument(
+			renderToken: runtime.renderToken ?? request.renderToken.value,
+			nonce: desktopProbeNonce,
+			buildStamp: runtime.buildStamp
 		)
-		let group = ServiceGroup(
-			services: [WebUIServerService(server: server)],
-			gracefulShutdownSignals: [.sigterm, .sigint]
-		)
-		do {
-			try await group.run()
-		} catch is CancellationError {
-			// the signal asked for exactly this: the listener is already down.
-		}
+	}
+}
+
+/// the gate's identity nonce, read once per process.
+let desktopProbeNonce = ProcessInfo.processInfo.environment["WEBUI_DESKTOP_NONCE"] ?? ""
+
+struct DesktopPath: StaticRoutePath {
+	static let pattern = PathPattern("/")
+}
+
+/// `WebUIProbe --desktop [port]` — the phase-1 proof server. the port rides the
+/// selector positionally; `--port N` still works.
+struct DesktopProbeApp: WebApp {
+	let port: Int
+
+	init() {
+		self.port = selectorPort("--desktop", default: 39001)
+	}
+
+	var configuration: WebUIServerConfig { WebUIServerConfig(port: port) }
+
+	var body: [WebSceneItem] {
+		WebSceneItem.page(DesktopPath.self, DesktopPage.self)
 	}
 }

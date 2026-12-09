@@ -29,6 +29,11 @@ import WebUIWorkspaces
 /// the wasm artifact path, package-relative.
 let docsArtifactPath = ".build/out/Products/Release-webassembly-wasm32/WebUIEditorIsland.wasm"
 
+/// the docs page's artifact, loaded once per process.
+enum DocsArtifacts {
+	static let editor = loadProbeArtifact(at: docsArtifactPath, label: "--docs")
+}
+
 // MARK: - DocsDocument
 
 /// the page: a header, the editor region and the status hint.
@@ -44,14 +49,15 @@ struct DocsDocument: View {
 	/// whether the development HUD is mounted (`?hud=1`).
 	let hud: Bool
 
-	func render(into buffer: inout HTMLBuffer) {
-		var head = "<meta name=\"webui-docs-nonce\" content=\"\(htmlEscape(nonce))\">"
-		head += "<meta name=\"webui-docs-artifact\" content=\"\(artifactAvailable ? "present" : "absent")\">"
-		head += "<meta name=\"webui-docs-peer\" content=\"\(peer)\">"
-		let document = WebUIDocument(
+	var body: some View {
+		WebUIDocument(
 			title: "DocsLite · phase 5",
-			body: .trusted(body()),
-			head: head,
+			body: { pageBody },
+			headContent: HeadContent {
+				HeadContent.meta(name: "webui-docs-nonce", content: nonce)
+				HeadContent.meta(name: "webui-docs-artifact", content: artifactAvailable ? "present" : "absent")
+				HeadContent.meta(name: "webui-docs-peer", content: "\(peer)")
+			},
 			runtimeConfig: renderToken.isEmpty && !hud ? nil : RuntimeConfig(
 				renderToken: renderToken.isEmpty ? nil : renderToken,
 				// the island's name mounts it; `input` is the grant that makes
@@ -64,26 +70,6 @@ struct DocsDocument: View {
 			),
 			rawStyles: DocsLite.styles + Self.styles
 		)
-		buffer.append(document.markup.html)
-	}
-
-	/// the page body: the header, the island region and its fallback.
-	func body() -> String {
-		let input = "{\"title\":\"DocsLite\",\"room\":\"docs\",\"peer\":\(peer)}"
-		let args = "{\"input\":\(JSONString.quote(input))}"
-		let fallback = DocsLite.body(input).markup.html
-		var html = "<div class=\"docs-page\">"
-		html += "<div class=\"docs-page__bar\"><h1 class=\"docs-page__title\">DocsLite · phase 5</h1>"
-		html += "<span class=\"docs-page__note\" data-gfx-status>canvas surface · caret IME · peer \(peer)</span></div>"
-		html += "<div class=\"docs-page__main\">"
-		html += "<div class=\"docs-page__doc\" data-webui-island=\"editor\" data-webui-island-resize=\"true\""
-		html += " data-webui-args=\"\(htmlEscape(args))\" data-doc-room=\"docs\" data-doc-peer=\"\(peer)\">"
-		html += fallback
-		html += "</div>"
-		html += "</div>"
-		html += "<div class=\"docs-page__hint\">type · shift+arrows select · ⌘B / ⌘I / ⌘U · ⌘Z undo · ⇧⌘Z redo</div>"
-		html += "</div>"
-		return html
 	}
 
 	/// page-scoped: the editor fills the viewport.
@@ -97,6 +83,39 @@ struct DocsDocument: View {
 		".docs-page__doc > .doc { flex: 1 1 auto; }",
 		".docs-page__hint { padding: var(--space-1) var(--space-3); border-top: var(--border-width) solid var(--color-border); color: var(--color-text-muted); font-size: var(--font-size-xs); }",
 	]
+
+	/// the page body: the header, the island region and its fallback.
+	var pageBody: ViewNode {
+		let input = "{\"title\":\"DocsLite\",\"room\":\"docs\",\"peer\":\(peer)}"
+		let args = "{\"input\":\(JSONString.quote(input))}"
+		let fallback = DocsLite.body(input)
+		return Div(class: "docs-page") {
+			Div(class: "docs-page__bar") {
+				Heading("DocsLite · phase 5", level: .h1, class: "docs-page__title")
+				Element(.span, [
+					.class(ClassName("docs-page__note")),
+					.custom(name: "data-gfx-status", value: ""),
+				]) {
+					Text("canvas surface · caret IME · peer \(peer)")
+				}
+			}
+			Div(class: "docs-page__main") {
+				Element(.div, [
+					.class(ClassName("docs-page__doc")),
+					.custom(name: "data-webui-island", value: "editor"),
+					.custom(name: "data-webui-island-resize", value: "true"),
+					.custom(name: "data-webui-args", value: args),
+					.custom(name: "data-doc-room", value: "docs"),
+					.custom(name: "data-doc-peer", value: "\(peer)"),
+				]) {
+					fallback
+				}
+			}
+			Element(.div, [.class(ClassName("docs-page__hint"))]) {
+				Text("type · shift+arrows select · ⌘B / ⌘I / ⌘U · ⌘Z undo · ⇧⌘Z redo")
+			}
+		}.viewNode
+	}
 }
 
 // MARK: - DocsRoomState
@@ -169,13 +188,19 @@ actor DocsRoomState {
 // MARK: - DocsProbe
 
 /// `WebUIProbe --docs [port]` — the phase-5 proof server.
+///
+/// the room is the probe's own: the app-owned `DocsRoomState` commit step and
+/// the `/docs/stats` diagnostics are what the gate reads, and neither is
+/// expressible through `WebSceneItem` (a scene's page render is synchronous and
+/// headerless; the stats route awaits the ingress, the room's actor and the
+/// presence beacon). the launch therefore stays on the router/ServiceGroup door.
 enum DocsProbe {
 	/// :9129 is deliberate: phase 2 owns :9127 and phases 3/4 own :9128.
 	static let defaultPort = 9129
 
 	static func run(port: Int) async throws {
 		let nonce = ProcessInfo.processInfo.environment["WEBUI_DOCS_NONCE"] ?? ""
-		let artifact = loadArtifact()
+		let artifact = DocsArtifacts.editor
 		var assets: [WebUIServerAsset] = []
 		if let artifact {
 			assets.append(WebUIServerAsset.bytes(
@@ -184,8 +209,6 @@ enum DocsProbe {
 				contentType: "application/wasm",
 				cacheSeconds: 0
 			))
-		} else {
-			print("WebUIProbe --docs: no artifact at \(docsArtifactPath) — the region will stay server-rendered; run `swift package --disable-sandbox plugin wasm-island`")
 		}
 
 		let backplane = InMemoryPubSubBackplane()
@@ -271,12 +294,5 @@ enum DocsProbe {
 		json += "\"digest\":\"\(document.digest)\""
 		json += "}"
 		return json
-	}
-
-	/// read the cross-built artifact, or `nil` when it has not been built.
-	private static func loadArtifact() -> [UInt8]? {
-		let path = FileManager.default.currentDirectoryPath + "/" + docsArtifactPath
-		guard let data = FileManager.default.contents(atPath: path), !data.isEmpty else { return nil }
-		return [UInt8](data)
 	}
 }

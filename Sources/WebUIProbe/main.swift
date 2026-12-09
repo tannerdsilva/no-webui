@@ -27,15 +27,15 @@ if probeArguments.contains("--styled") {
 } else if probeArguments.contains("--cascade") {
 	runCascadeProbe()
 } else if probeArguments.contains("--event-deck") {
-	try await WebUIEventDeck.run(port: selectorPort("--event-deck", default: 39000))
+	try await EventDeckApp.main()
 } else if probeArguments.contains("--desktop") {
-	try await WebUIDesktopProbe.run(port: selectorPort("--desktop", default: 39001))
+	try await DesktopProbeApp.main()
 } else if probeArguments.contains("--canva-sync") {
 	try await CanvaSyncProbe.run(port: selectorPort("--canva-sync", default: CanvaSyncProbe.defaultPort))
 } else if probeArguments.contains("--canva") {
-	try await CanvaProbe.run(port: selectorPort("--canva", default: CanvaProbe.defaultPort))
+	try await CanvaProbeApp.main()
 } else if probeArguments.contains("--sheets") {
-	try await SheetsProbe.run(port: selectorPort("--sheets", default: SheetsProbe.defaultPort))
+	try await SheetsProbeApp.main()
 } else if probeArguments.contains("--docs") {
 	try await DocsProbe.run(port: selectorPort("--docs", default: DocsProbe.defaultPort))
 } else if probeArguments.contains("--media") {

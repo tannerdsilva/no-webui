@@ -36,7 +36,7 @@ let hostSheet = StyleSheet(name: "cascade-probe", layer: .host) {
 func page(styled: Bool) -> String {
     WebUIDocument(
         title: "cascade probe",
-        body: .trusted(markup),
+        body: { Raw(UnsafeMarkup.trusted(markup)) },
         includeRuntime: false,
         // inline the framework sheet: the page is self-contained, so the gate
         // server has a single html route and no csp-style link order surprises.

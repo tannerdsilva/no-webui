@@ -32,13 +32,14 @@ struct CanvaSyncPage: View {
 	/// whether the wasm artifact was found at startup.
 	let artifactAvailable: Bool
 
-	func render(into buffer: inout HTMLBuffer) {
-		var head = "<meta name=\"webui-sync-nonce\" content=\"\(htmlEscape(nonce))\">"
-		head += "<meta name=\"webui-canva-artifact\" content=\"\(artifactAvailable ? "present" : "absent")\">"
-		let document = WebUIDocument(
+	var body: some View {
+		WebUIDocument(
 			title: "CanvaLite · phase 3",
-			body: .trusted(Self.body()),
-			head: head,
+			body: { Self.pageBody },
+			headContent: HeadContent {
+				HeadContent.meta(name: "webui-sync-nonce", content: nonce)
+				HeadContent.meta(name: "webui-canva-artifact", content: artifactAvailable ? "present" : "absent")
+			},
 			runtimeConfig: renderToken.isEmpty ? nil : RuntimeConfig(
 				renderToken: renderToken,
 				capabilities: ["canva-workspace", "sync", "storage", "offline"],
@@ -46,33 +47,48 @@ struct CanvaSyncPage: View {
 			),
 			rawStyles: CanvaDocument.styles
 		)
-		buffer.append(document.markup.html)
 	}
 
 	/// the page body: the artboard and the side panel that explains what the
 	/// gate is measuring.
-	static func body() -> String {
+	static var pageBody: ViewNode {
 		let input = "{\"count\":10000,\"seed\":7}"
 		let args = "{\"input\":\(JSONString.quote(input))}"
-		let fallback = CanvaWorkspace.region(CanvaWorkspace.seed(input), width: nil).markup.html
-		var html = "<div class=\"canva-page\">"
-		html += "<div class=\"canva-page__bar\"><h1 class=\"canva-page__title\">CanvaLite · multiplayer</h1>"
-		html += "<span class=\"canva-page__note\" data-gfx-status>canvas 2d · wdl1 · 3 peers</span></div>"
-		html += "<div class=\"canva-page__main\">"
-		html += "<div class=\"canva-page__workspace\">"
-		html += "<div data-webui-island=\"canva-workspace\" data-webui-island-resize=\"true\" data-webui-args=\"\(htmlEscape(args))\">"
-		html += fallback
-		html += "</div>"
-		html += "</div>"
-		html += "<div class=\"canva-page__side\">"
-		html += "<h2 class=\"canva-page__title\">Multiplayer</h2>"
-		html += "<p class=\"canva-page__note\">leader-elected WUI2 link · one room socket · BroadcastChannel mirrors</p>"
-		html += "<p class=\"canva-page__note\">drag a shape: the pose is stamped in swift, sent on the durable lane and applied by every replica that sees a newer stamp.</p>"
-		html += "<p class=\"canva-page__note\">go offline, drag, reload — the IndexedDB byte log replays through the island's own log door.</p>"
-		html += "</div>"
-		html += "</div>"
-		html += "</div>"
-		return html
+		let fallback = CanvaWorkspace.region(CanvaWorkspace.seed(input), width: nil)
+		return Div(class: "canva-page") {
+			Div(class: "canva-page__bar") {
+				Heading("CanvaLite · multiplayer", level: .h1, class: "canva-page__title")
+				Element(.span, [
+					.class(ClassName("canva-page__note")),
+					.custom(name: "data-gfx-status", value: ""),
+				]) {
+					Text("canvas 2d · wdl1 · 3 peers")
+				}
+			}
+			Div(class: "canva-page__main") {
+				Div(class: "canva-page__workspace") {
+					Element(.div, [
+						.custom(name: "data-webui-island", value: "canva-workspace"),
+						.custom(name: "data-webui-island-resize", value: "true"),
+						.custom(name: "data-webui-args", value: args),
+					]) {
+						fallback
+					}
+				}
+				Div(class: "canva-page__side") {
+					Heading("Multiplayer", level: .h2, class: "canva-page__title")
+					Element(.p, [.class(ClassName("canva-page__note"))]) {
+						Text("leader-elected WUI2 link · one room socket · BroadcastChannel mirrors")
+					}
+					Element(.p, [.class(ClassName("canva-page__note"))]) {
+						Text("drag a shape: the pose is stamped in swift, sent on the durable lane and applied by every replica that sees a newer stamp.")
+					}
+					Element(.p, [.class(ClassName("canva-page__note"))]) {
+						Text("go offline, drag, reload — the IndexedDB byte log replays through the island's own log door.")
+					}
+				}
+			}
+		}.viewNode
 	}
 }
 
@@ -106,13 +122,19 @@ actor CanvaRoomState {
 // MARK: - CanvaSyncProbe
 
 /// `WebUIProbe --canva-sync [port]` — the phase-3 proof server.
+///
+/// the room is the probe's own: the app-owned `CanvaRoomState` commit step and
+/// the `/sync/stats` diagnostics are what the gate reads, and neither is
+/// expressible through `WebSceneItem` (a scene's page render is synchronous and
+/// headerless; the stats route awaits the ingress and the room's actor). the
+/// launch therefore stays on the router/ServiceGroup door.
 enum CanvaSyncProbe {
 	/// :9128 is deliberate: phase2 owns :9127 and every other gate its own port.
 	static let defaultPort = 9128
 
 	static func run(port: Int) async throws {
 		let nonce = ProcessInfo.processInfo.environment["WEBUI_SYNC_NONCE"] ?? ""
-		let artifact = loadArtifact()
+		let artifact = CanvaArtifacts.workspace
 		var assets: [WebUIServerAsset] = []
 		if let artifact {
 			assets.append(WebUIServerAsset.bytes(
@@ -121,8 +143,6 @@ enum CanvaSyncProbe {
 				contentType: "application/wasm",
 				cacheSeconds: 0
 			))
-		} else {
-			print("WebUIProbe --canva-sync: no artifact at \(canvaArtifactPath) — the region will stay server-rendered; run `swift package --disable-sandbox plugin wasm-island`")
 		}
 
 		let backplane = InMemoryPubSubBackplane()
@@ -210,12 +230,5 @@ enum CanvaSyncProbe {
 		json += "\"digest\":\"\(document.digest)\""
 		json += "}"
 		return json
-	}
-
-	/// read the cross-built artifact, or `nil` when it has not been built.
-	private static func loadArtifact() -> [UInt8]? {
-		let path = FileManager.default.currentDirectoryPath + "/" + canvaArtifactPath
-		guard let data = FileManager.default.contents(atPath: path), !data.isEmpty else { return nil }
-		return [UInt8](data)
 	}
 }
