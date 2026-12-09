@@ -1119,6 +1119,14 @@ extension RenderContext: LocalizedEnvironment {
 
 // MARK: - Stable-ID Control Wiring
 
+/// registers `handler` under `id` when a render context is active. the one
+/// registration path both control doors below share, so the string spelling and
+/// the typed spelling cannot drift in what they register.
+private func registerControlHandler(id: String, handler: EventHandler?) {
+    guard let handler, var context = RenderContext.current else { return }
+    context.register(handler: handler, for: ComponentID(id))
+}
+
 /// the 5.0 in-package door: ``controlAttributes(id:event:handler:)``'s exact
 /// body, so the deprecated spelling and every internal call site emit the same
 /// bytes. `package`, not `public` — the public replacement is the typed
@@ -1128,11 +1136,30 @@ package func wiredControlAttributes(
     event: HTMLEvent = .click,
     handler: EventHandler?
 ) -> String {
-    guard let handler else { return "" }
-    if var context = RenderContext.current {
-        context.register(handler: handler, for: ComponentID(id))
-    }
+    guard handler != nil else { return "" }
+    registerControlHandler(id: id, handler: handler)
     return " data-component-id=\"\(htmlEscape(id))\" data-event=\"\(htmlEscape(event.rawValue))\""
+}
+
+/// the typed twin of ``wiredControlAttributes(id:event:handler:)``: the same
+/// registration and the same two attributes, as a bag an
+/// ``WebUIWire/Element`` takes.
+///
+/// a component whose body is arena nodes uses this door; the string spelling
+/// above stays for a component that renders through the buffer directly. the
+/// bytes are identical — `.custom` values are escaped by the element
+/// serializer, which is the same `htmlEscape` the string form applies.
+package func wiredControlAttributeList(
+    id: String,
+    event: HTMLEvent = .click,
+    handler: EventHandler?
+) -> [ElementAttribute] {
+    guard handler != nil else { return [] }
+    registerControlHandler(id: id, handler: handler)
+    return [
+        .custom(name: "data-component-id", value: id),
+        .custom(name: "data-event", value: event.rawValue),
+    ]
 }
 
 /// the 5.0 in-package twin of ``controlAttributes(id:event:outcome:)`` —

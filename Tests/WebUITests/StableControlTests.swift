@@ -334,3 +334,37 @@ struct ChartTypedHandlerTests {
         #expect(box.hits.first?.value == 12)
     }
 }
+
+// MARK: - wiredControlAttributeList
+
+/// the typed control door the arena-built components use. its whole value is
+/// that it is the string door's exact byte twin, so a component can move from
+/// buffer rendering to a node body without the routing attributes moving.
+@Suite("wiredControlAttributeList typed door")
+struct WiredControlAttributeListTests {
+
+	@Test("the typed door emits the same attributes, in the same order, as the string door")
+	func typedMatchesString() {
+		let router = EventRouter()
+		let context = RenderContext(router: router)
+		let handler: EventHandler = { _ in [] }
+		// ids that force escaping: the string door calls `htmlEscape` directly,
+		// the typed door relies on the element serializer's escaping. a mismatch
+		// here is an attribute-escaping hole, not a cosmetic difference.
+		for id in ["c9", "a&b", "q\"x", "sp ace"] {
+			let (string, typed) = RenderContext.$current.withValue(context) {
+				let string = wiredControlAttributes(id: id, event: .click, handler: handler)
+				let typed = Element(.button, wiredControlAttributeList(id: id, event: .click, handler: handler)) {
+					Text("x")
+				}.markup.html
+				return (string, typed)
+			}
+			#expect(typed == "<button\(string)>x</button>", "id \(id) — string: \(string) — typed: \(typed)")
+		}
+	}
+
+	@Test("a nil handler contributes no attribute and registers nothing")
+	func nilHandlerEmitsNothing() {
+		#expect(wiredControlAttributeList(id: "c9", handler: nil).isEmpty)
+	}
+}
