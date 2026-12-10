@@ -85,6 +85,34 @@ struct StyleFoldingModifiersTests {
 		#expect(folded.markup.html.hasPrefix("<div id=\"btn\" class=\"w-"), "got: \(folded.markup.html)")
 	}
 
+	@Test("an attribute added after the fold still ships the rule")
+	func attributeAfterFoldKeepsRule() {
+		// `styled` attaches the catalog as a SIBLING of the element, so a later
+		// attribute settles into the element root rather than being wrapped
+		// around the catalog. if it were wrapped, the closure would re-render
+		// with no manifest and the class would ship with no rule behind it.
+		let style = Style([.padding(.four)])
+		let node = Div { Text("x") }.styled(style).onClick { _ in .refresh }
+		let page = Self.page(node)
+
+		#expect(page.html.contains("class=\"\(style.token.cssClass)"), "class missing: \(page.html)")
+		#expect(page.sheet.ruleCount == 1, "rule lost when an attribute followed the fold: \(page.sheet.css)")
+		#expect(page.sheet.css.contains(".\(style.token.cssClass){padding:var(--space-4);}"), "got: \(page.sheet.css)")
+	}
+
+	@Test("a bare styleScope root as the page body still harvests")
+	func scopeRootHarvests() {
+		// the documented `styleScope` door, used as the body root rather than as
+		// a modifier: its rules must reach the sheet even though the node writes
+		// no bytes of its own.
+		let style = Style([.margin(CSSLength.px(4))])
+		let body = ViewNode.styleScope([style], children: .element(tag: .div, attributes: [], children: .text("x")))
+		let page = Self.page(body)
+
+		#expect(page.sheet.ruleCount == 1, "a scope root lost its rule: \(page.sheet.css)")
+		#expect(page.html.contains("<div>x</div>"), "got: \(page.html)")
+	}
+
 	// MARK: - dedupe
 
 	@Test("a thousand identical styled elements emit exactly one rule")
