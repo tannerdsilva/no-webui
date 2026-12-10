@@ -20,6 +20,11 @@ public enum CounterIsland: InteractiveIsland {
 	public typealias State = Int
 	public typealias Action = CounterIslandAction
 
+	/// the region renders the shipped sheet's frame (`island`) plus its own
+	/// marker (`island--counter`), so it declares no ``Style`` of its own and
+	/// the host document ships no `@layer host` rule for it.
+	public typealias Styles = EmptyStyleScope
+
 	/// the capability grant: the engine fetches `/__assets/webui-counter.<sha8>.wasm`
 	/// only for a page that declares this name.
 	public static let name = "counter"

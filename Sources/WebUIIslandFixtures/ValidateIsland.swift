@@ -14,6 +14,27 @@ import WebUIWire
 // the args object *is* the input, and no envelope extraction can drop the
 // rules.
 
+// MARK: - ValidateIslandClass
+
+/// the validate region's class tokens.
+///
+/// `island`, `island--ok` and `island--error` are the class selectors the
+/// design-system sheet declares; `island--validate` is the region's own marker,
+/// which the sheet does not style. an island artifact cannot import the design
+/// system's generated `SheetClass` catalog (it links only the wire leaf), so the
+/// fixture names the four tokens it writes as one vocabulary instead of spelling
+/// them at the call site.
+enum ValidateIslandClass: String, Sendable, CSSClass {
+	/// the chip frame the sheet styles.
+	case island
+	/// the region marker the smoke page's validate fixture carries.
+	case validate = "island--validate"
+	/// a passing result.
+	case ok = "island--ok"
+	/// a failing result.
+	case error = "island--error"
+}
+
 /// the validate island: a field's rules and its current value in, its result
 /// markup out.
 ///
@@ -23,6 +44,13 @@ import WebUIWire
 public enum ValidateIsland: Island {
 	/// the mount args object, verbatim: `{"value": …, "rules": […]}`.
 	public typealias Input = String
+
+	/// the region renders the shipped sheet's own classes (`island`,
+	/// `island--ok`, `island--error`) plus its own marker, so it declares no
+	/// ``Style`` of its own and the host document ships no `@layer host` rule
+	/// for it. naming ``EmptyStyleScope`` is the explicit spelling of the
+	/// contract's default, not a second vocabulary.
+	public typealias Styles = EmptyStyleScope
 
 	/// the capability name the engine fetches `/__assets/webui-validate.wasm`
 	/// under.
@@ -93,12 +121,16 @@ public enum ValidateIsland: Island {
 	/// own — but the island contract carries it.
 	public static func body(_ argsJSON: String, width: Int?) -> ViewNode {
 		let result = evaluate(json: argsJSON)
-		let stateClass = result.ok ? "island--ok" : "island--error"
+		let stateClass: ValidateIslandClass = result.ok ? .ok : .error
 		let text = result.ok ? "valid" : (result.message.isEmpty ? "not valid" : result.message)
 		return Element(
 			.div,
 			[
-				.class(ClassName("island island--validate " + stateClass)),
+				.class(ClassName(
+					ClassName(ValidateIslandClass.island),
+					ClassName(ValidateIslandClass.validate),
+					ClassName(stateClass)
+				)),
 				.role(.status),
 			]
 		) {

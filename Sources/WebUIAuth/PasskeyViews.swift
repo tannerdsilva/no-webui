@@ -130,6 +130,20 @@ private struct PasskeyRuntimeScript: View {
 	}
 }
 
+// MARK: - PasskeyClass
+
+/// the passkey surface's own class token.
+///
+/// the design-system sheet does not declare it — `passkeys.js` addresses its
+/// controls by `data-webui-passkey*`, so the class is a host styling hook, not a
+/// control role. `ControlClass` holds only the sheet's 17 control selectors and
+/// the generated `SheetClass` catalog lives above the wire leaf, so the host
+/// names its own vocabulary here and spells the token once.
+enum PasskeyClass: String, Sendable, CSSClass {
+	/// the `role="alert"` paragraph the bridge fills in and reveals.
+	case error = "webui-passkey-error"
+}
+
 /// the `role="alert"` paragraph the bridge fills in and reveals.
 ///
 /// typed: the id, the class, the alert role and the bare `hidden` flag are all
@@ -143,7 +157,7 @@ private struct PasskeyErrorParagraph: View {
 			.p,
 			[
 				.id(id + "-error"),
-				.class(ClassName("webui-passkey-error")),
+				.class(ClassName(PasskeyClass.error)),
 				.role(.alert),
 				.flag(.hidden),
 			]

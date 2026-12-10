@@ -68,6 +68,19 @@ public struct ChartIslandAction: DecodableAction, Equatable {
 	}
 }
 
+// MARK: - ChartIslandClass
+
+/// the chart region's own class token.
+///
+/// the design-system sheet declares no rule for it, so it is not a control role
+/// and no generated `SheetClass` token exists in the wire leaf an island may
+/// import. it is the region's own hook, spelled once: the width the figure was
+/// laid out for rides `data-chart-width` beside it.
+private enum ChartIslandClass: String, Sendable, CSSClass {
+	/// the figure wrapper the chart svg renders inside.
+	case figure = "island-chart"
+}
+
 // MARK: - ChartIsland
 
 /// the unified chart capability island (`name == "chart"`).
@@ -132,7 +145,7 @@ public enum ChartIsland: InteractiveIsland {
 		return Element(
 			.div,
 			[
-				.class(ClassName("island-chart")),
+				.class(ClassName(ChartIslandClass.figure)),
 				.data(name: "chart-width", value: "\(Int(resolved.metrics.width))"),
 			]
 		) {

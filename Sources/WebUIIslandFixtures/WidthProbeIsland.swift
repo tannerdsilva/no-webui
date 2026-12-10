@@ -12,9 +12,30 @@
 
 import WebUIWire
 
+// MARK: - WidthProbeIslandClass
+
+/// the width probe's class tokens.
+///
+/// `island` is the chip frame the design-system sheet declares;
+/// `island--width-probe` is the region's own marker, which the sheet does not
+/// style. an island artifact links only the wire leaf and cannot see the design
+/// system's generated `SheetClass` catalog, so the fixture names the two tokens
+/// it writes itself.
+enum WidthProbeIslandClass: String, Sendable, CSSClass {
+	/// the chip frame the sheet styles.
+	case island
+	/// the region marker the probe's fixture carries.
+	case widthProbe = "island--width-probe"
+}
+
 /// the resizable width probe: input text plus the measured container width.
 public enum WidthProbeIsland: Island {
 	public static let name = "width-probe"
+
+	/// the region renders the shipped sheet's frame plus its own marker, so it
+	/// declares no ``Style`` of its own and the host document ships no
+	/// `@layer host` rule for it.
+	public typealias Styles = EmptyStyleScope
 
 	/// the engine watches this region's container and re-renders on resize.
 	public static var resizes: Bool { true }
@@ -26,7 +47,10 @@ public enum WidthProbeIsland: Island {
 		return Element(
 			.div,
 			[
-				.class(ClassName("island island--width-probe")),
+				.class(ClassName(
+					ClassName(WidthProbeIslandClass.island),
+					ClassName(WidthProbeIslandClass.widthProbe)
+				)),
 				.data(name: "probe-width", value: widthText),
 			]
 		) {
