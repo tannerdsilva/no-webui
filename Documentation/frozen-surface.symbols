@@ -10,7 +10,7 @@
 # forced it. `Tests/WebUITests/FrozenSurfaceTests.swift` fails when this
 # file and a fresh extraction diverge, naming every added and removed symbol.
 #
-# re-measured 2026-12-10: 10927 symbols across 12 modules.
+# re-measured 2026-12-10: 10963 symbols across 12 modules.
 
 ## WebUIWire
 
@@ -2657,6 +2657,7 @@ StyleRuleBranch.child(_:)
 StyleRuleBranch.container(_:)
 StyleRuleBranch.descendant(_:)
 StyleRuleBranch.media(_:)
+StyleRuleBranch.scoped(_:declarations:)
 StyleRuleBranch.state(_:)
 StyleScope
 StyleScope.allStyles
@@ -5602,6 +5603,7 @@ WebUIIcon.name
 WebUIIcon.render(into:)
 WebUIIcon.size
 WebUIIcon.title
+WebUIIcon.viewNode
 WebUIIconCustom
 WebUIIconCustom.body
 WebUIIconCustom.init(name:body:size:title:)
@@ -5609,6 +5611,7 @@ WebUIIconCustom.name
 WebUIIconCustom.render(into:)
 WebUIIconCustom.size
 WebUIIconCustom.title
+WebUIIconCustom.viewNode
 WebUIIcons
 WebUIIcons.Category
 WebUIIcons.Category.actions
@@ -6327,6 +6330,7 @@ SheetClass.attachment
 SheetClass.attachmentBody
 SheetClass.attachmentError
 SheetClass.attachmentIcon
+SheetClass.attachmentIdle
 SheetClass.attachmentMeta
 SheetClass.attachmentName
 SheetClass.attachmentRemove
@@ -6393,6 +6397,9 @@ SheetClass.bannerDismiss
 SheetClass.bannerError
 SheetClass.bannerIcon
 SheetClass.bannerInfo
+SheetClass.bannerNeutral
+SheetClass.bannerPrimary
+SheetClass.bannerSecondary
 SheetClass.bannerSuccess
 SheetClass.bannerText
 SheetClass.bannerTitle
@@ -6490,6 +6497,7 @@ SheetClass.cardInput
 SheetClass.cardInputBrand
 SheetClass.cardInputBrandIcon
 SheetClass.cardInputBrandIconAmex
+SheetClass.cardInputBrandIconDiscover
 SheetClass.cardInputBrandIconMc
 SheetClass.cardInputBrandIconVisa
 SheetClass.cardInputChip
@@ -6785,6 +6793,7 @@ SheetClass.datePickerNav
 SheetClass.datePickerWeekday
 SheetClass.delta
 SheetClass.deltaDown
+SheetClass.deltaFlat
 SheetClass.deltaUp
 SheetClass.demoBox
 SheetClass.demoBoxAccent
@@ -7039,6 +7048,7 @@ SheetClass.inlineEditErr
 SheetClass.inlineEditError
 SheetClass.inlineEditIdle
 SheetClass.inlineEditInput
+SheetClass.inlineEditInputError
 SheetClass.inlineEditPencil
 SheetClass.inlineEditSaved
 SheetClass.inlineEditValue
@@ -7090,6 +7100,7 @@ SheetClass.kanbanCardTag
 SheetClass.kanbanCardTagAmber
 SheetClass.kanbanCardTagBlue
 SheetClass.kanbanCardTagViolet
+SheetClass.kanbanCardTags
 SheetClass.kanbanCardWip
 SheetClass.kanbanCol
 SheetClass.kanbanColumn
@@ -7263,6 +7274,7 @@ SheetClass.menuPanel
 SheetClass.menuSearch
 SheetClass.menuSection
 SheetClass.menuShortcut
+SheetClass.menuSubmenu
 SheetClass.menubar
 SheetClass.menubarItem
 SheetClass.menubarLink
@@ -7278,6 +7290,7 @@ SheetClass.mfaRecovery
 SheetClass.mfaRecoveryItem
 SheetClass.mfaRow
 SheetClass.mfaStep
+SheetClass.mfaStepCurrent
 SheetClass.mfaStepLabel
 SheetClass.mfaSteps
 SheetClass.mfaTimer
@@ -7318,9 +7331,12 @@ SheetClass.multiSelectPanel
 SheetClass.multiSelectPlaceholder
 SheetClass.multiSelectTrigger
 SheetClass.multiselect
+SheetClass.multiselectChevron
 SheetClass.multiselectMore
 SheetClass.multiselectOption
+SheetClass.multiselectOptionSelected
 SheetClass.multiselectPanel
+SheetClass.multiselectPlaceholder
 SheetClass.multiselectSearch
 SheetClass.multiselectTrigger
 SheetClass.navbar
@@ -7366,6 +7382,7 @@ SheetClass.otpCursor
 SheetClass.otpError
 SheetClass.otpLg
 SheetClass.otpSm
+SheetClass.otpXl
 SheetClass.overflow
 SheetClass.overflowDots
 SheetClass.overflowHorizontal
@@ -7424,7 +7441,9 @@ SheetClass.progressLabel
 SheetClass.progressLabelRow
 SheetClass.progressLg
 SheetClass.progressMd
+SheetClass.progressNeutral
 SheetClass.progressPrimary
+SheetClass.progressSecondary
 SheetClass.progressSeg
 SheetClass.progressSegmented
 SheetClass.progressSm
@@ -7432,6 +7451,7 @@ SheetClass.progressStriped
 SheetClass.progressSuccess
 SheetClass.progressTrack
 SheetClass.progressWarning
+SheetClass.progressXl
 SheetClass.props
 SheetClass.propsGroup
 SheetClass.propsKey
@@ -7472,7 +7492,9 @@ SheetClass.ratingHeart
 SheetClass.ratingLg
 SheetClass.ratingSm
 SheetClass.ratingStar
+SheetClass.ratingStarFilled
 SheetClass.ratingValue
+SheetClass.ratingXl
 SheetClass.reaction
 SheetClass.reactionCount
 SheetClass.reactions
@@ -7499,9 +7521,12 @@ SheetClass.ringFillCDanger
 SheetClass.ringFillCSuccess
 SheetClass.ringFillCWarning
 SheetClass.ringIndeterminate
+SheetClass.ringInfo
 SheetClass.ringLabel
 SheetClass.ringLabelSub
 SheetClass.ringLg
+SheetClass.ringNeutral
+SheetClass.ringSecondary
 SheetClass.ringSeg
 SheetClass.ringSm
 SheetClass.ringSuccess
@@ -7510,6 +7535,7 @@ SheetClass.ringTrack
 SheetClass.ringTrackC
 SheetClass.ringValue
 SheetClass.ringWarning
+SheetClass.ringXl
 SheetClass.row
 SheetClass.row2
 SheetClass.row4
@@ -7535,6 +7561,7 @@ SheetClass.segmentedItem
 SheetClass.segmentedItemActive
 SheetClass.segmentedLabel
 SheetClass.segmentedLg
+SheetClass.segmentedMd
 SheetClass.segmentedSm
 SheetClass.select
 SheetClass.selectLg
@@ -7635,6 +7662,7 @@ SheetClass.skeletonTitle
 SheetClass.slider
 SheetClass.sliderDisabled
 SheetClass.sliderFill
+SheetClass.sliderInput
 SheetClass.sliderLabels
 SheetClass.sliderLg
 SheetClass.sliderRange
@@ -7646,6 +7674,7 @@ SheetClass.sliderTick
 SheetClass.sliderTicks
 SheetClass.sliderTrack
 SheetClass.sliderVertical
+SheetClass.sliderXl
 SheetClass.sort
 SheetClass.sortActive
 SheetClass.sortArrow
@@ -7687,6 +7716,7 @@ SheetClass.splitPaneVertical
 SheetClass.splitView
 SheetClass.splitViewCollapse
 SheetClass.splitViewGrip
+SheetClass.splitViewHorizontal
 SheetClass.splitViewPane
 SheetClass.splitViewPaneLeading
 SheetClass.splitViewPaneTrailing
@@ -7748,6 +7778,7 @@ SheetClass.stepperInput
 SheetClass.stepperLg
 SheetClass.stepperSm
 SheetClass.stepperValue
+SheetClass.stepperXl
 SheetClass.swatch
 SheetClass.swatchCheck
 SheetClass.swatchDanger
@@ -7786,6 +7817,7 @@ SheetClass.tabBar
 SheetClass.tabBarClose
 SheetClass.tabBarTab
 SheetClass.tabBarTabActive
+SheetClass.tabBarTitle
 SheetClass.tabContentBox
 SheetClass.table
 SheetClass.tableAvatar
@@ -7835,6 +7867,7 @@ SheetClass.tagDanger
 SheetClass.tagGhost
 SheetClass.tagIcon
 SheetClass.tagInfo
+SheetClass.tagLabel
 SheetClass.tagOutlined
 SheetClass.tagPrimary
 SheetClass.tagRemove
@@ -7937,12 +7970,14 @@ SheetClass.tocRailTitle
 SheetClass.toggle
 SheetClass.toggleDisabled
 SheetClass.toggleInput
+SheetClass.toggleLabel
 SheetClass.toggleLabelLeft
 SheetClass.toggleLg
 SheetClass.toggleLoading
 SheetClass.toggleSm
 SheetClass.toggleThumb
 SheetClass.toggleTrack
+SheetClass.toggleXl
 SheetClass.toolBtn
 SheetClass.tooltip
 SheetClass.tooltipAnchor
@@ -8026,6 +8061,7 @@ SheetClass.validation
 SheetClass.validationError
 SheetClass.validationIcon
 SheetClass.validationSuccess
+SheetClass.validationText
 SheetClass.validationWarning
 SheetClass.viewToggle
 SheetClass.viewToggleBtn
