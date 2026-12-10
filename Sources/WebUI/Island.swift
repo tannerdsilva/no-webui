@@ -24,7 +24,7 @@ import WebUIWire
 /// mount view without sharing a protocol: the view only ever reads `name`,
 /// `resizes`, the mount envelope and the first paint, all of which it captures
 /// at construction.
-public struct IslandView<I>: View {
+public struct IslandView<I>: ArenaBackedView {
 	/// the capability grant the region names.
 	private let name: String
 	/// whether the engine watches the container.
@@ -33,6 +33,14 @@ public struct IslandView<I>: View {
 	private let argsJSON: String
 	/// the server-rendered first paint.
 	private let fallback: String
+	/// the typed mount descriptor: the grant, the artifact url and the hostcall
+	/// capabilities the arena records for this region, so a document reads them
+	/// off the walk instead of scanning the bytes it just wrote.
+	private let island: IslandDescriptor
+	/// the island's declared style catalog — ``Island/Styles`` or
+	/// ``InteractiveIsland/Styles`` as the conformer spells it, read once here
+	/// because this type's `I` carries no protocol constraint of its own.
+	private let styles: [Style]
 
 	/// a string island: the engine's `{"input": …}` mount envelope.
 	///
@@ -41,6 +49,8 @@ public struct IslandView<I>: View {
 	public init(_ type: I.Type, input: String) where I: Island, I.Input == String {
 		self.name = I.name
 		self.resize = I.resizes
+		self.island = IslandDescriptor(name: I.name, capabilities: I.capabilities, resizes: I.resizes)
+		self.styles = I.Styles.allStyles
 		self.argsJSON = islandArgsJSON(input)
 		self.fallback = I.body(input, width: nil).markup.html
 	}
@@ -54,6 +64,8 @@ public struct IslandView<I>: View {
 	public init(_ type: I.Type, input: I.Input) where I: Island {
 		self.name = I.name
 		self.resize = I.resizes
+		self.island = IslandDescriptor(name: I.name, capabilities: I.capabilities, resizes: I.resizes)
+		self.styles = I.Styles.allStyles
 		self.argsJSON = islandFrameArgsJSON(
 			IslandEnvelope.encode(input, schemaVersion: I.schemaVersion)
 		)
@@ -69,6 +81,8 @@ public struct IslandView<I>: View {
 	public init(_ type: I.Type, input: String) where I: InteractiveIsland, I.Input == String {
 		self.name = I.name
 		self.resize = I.resizes
+		self.island = IslandDescriptor(name: I.name, capabilities: I.capabilities, resizes: I.resizes)
+		self.styles = I.Styles.allStyles
 		self.argsJSON = islandArgsJSON(input)
 		self.fallback = I.body(I.initialState(from: input), width: nil).markup.html
 	}
@@ -77,19 +91,31 @@ public struct IslandView<I>: View {
 	public init(_ type: I.Type, input: I.Input) where I: InteractiveIsland {
 		self.name = I.name
 		self.resize = I.resizes
+		self.island = IslandDescriptor(name: I.name, capabilities: I.capabilities, resizes: I.resizes)
+		self.styles = I.Styles.allStyles
 		self.argsJSON = islandFrameArgsJSON(
 			IslandEnvelope.encode(input, schemaVersion: I.schemaVersion)
 		)
 		self.fallback = I.body(I.initialState(from: input), width: nil).markup.html
 	}
 
-	public func render(into buffer: inout HTMLBuffer) {
-		buffer.append(islandRegionMarkup(
-			name: name,
-			argsJSON: argsJSON,
-			resize: resize,
-			fallback: fallback
-		))
+	/// the region as arena nodes: a transparent mount carrying the descriptor,
+	/// whose only child is the server-rendered region div, wrapped in the
+	/// island's declared catalog when it names one.
+	///
+	/// the mount and the scope write no bytes of their own, so the region a page
+	/// serves is exactly the div ``islandRegionMarkup(name:argsJSON:resize:fallback:)``
+	/// spells — the nodes exist for the harvest (``DocumentManifest``), not for
+	/// the markup. the fallback stays the region's content, so a page with no
+	/// artifact still paints the server render.
+	public var viewNode: ViewNode {
+		let region = ViewNode.trusted(
+			islandRegionMarkup(name: name, argsJSON: argsJSON, resize: resize, fallback: fallback),
+			from: .other("island-region")
+		)
+		let mount = ViewNode.islandMount(island, argsJSON: argsJSON, resize: resize, children: region)
+		guard !styles.isEmpty else { return mount }
+		return ViewNode.styleScope(styles, children: mount)
 	}
 }
 

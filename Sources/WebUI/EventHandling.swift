@@ -1147,8 +1147,10 @@ package func wiredControlAttributes(
 ///
 /// a component whose body is arena nodes uses this door; the string spelling
 /// above stays for a component that renders through the buffer directly. the
-/// bytes are identical — `.custom` values are escaped by the element
-/// serializer, which is the same `htmlEscape` the string form applies.
+/// pair is the typed ``Wire`` entry, so the two attribute names are the same
+/// declaration the routing pair everywhere else reads, and the bytes are
+/// identical — `.wire` emits ` data-component-id="…" data-event="…"`, escaped
+/// once, which is what the string form spells by hand.
 package func wiredControlAttributeList(
     id: String,
     event: HTMLEvent = .click,
@@ -1156,10 +1158,7 @@ package func wiredControlAttributeList(
 ) -> [ElementAttribute] {
     guard handler != nil else { return [] }
     registerControlHandler(id: id, handler: handler)
-    return [
-        .custom(name: "data-component-id", value: id),
-        .custom(name: "data-event", value: event.rawValue),
-    ]
+    return [.wire(Wire(ComponentID(id), on: event))]
 }
 
 /// the 5.0 in-package twin of ``controlAttributes(id:event:outcome:)`` —

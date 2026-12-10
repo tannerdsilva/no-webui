@@ -26,6 +26,33 @@ public struct ElementRef: Sendable, Hashable {
         ElementRef(id: id)
     }
 
+    /// a ref to the element a compile-time target names.
+    ///
+    /// the wrapped id is the target's minted `idToken`, so an element that
+    /// carries `.id(some DOMTarget)` and a ref built here agree on one spelling
+    /// without a caller ever holding the token. this is the door that replaces a
+    /// string id at the two ends of one identity: the render and the patch.
+    public static func target(_ target: some DOMTarget) -> ElementRef {
+        ElementRef(id: target.idToken)
+    }
+
+    /// a typed patch that replaces this element's subtree with a freshly
+    /// rendered view — the ``FragmentPatch`` spelling of
+    /// ``replace(with:)-(String)``.
+    public func replace(@ViewBuilder with content: () -> ViewNode) -> FragmentPatch {
+        FragmentPatch.replace(targetToken: id, content: content())
+    }
+
+    /// the wire frame a typed patch serializes to, addressed at *this* element.
+    ///
+    /// a ref only ever addresses the element it was minted for, so a patch that
+    /// names another target is retargeted here rather than sending a handler's
+    /// update to an element it did not hold. the patch's content renders once,
+    /// inside the bridge, through the same arena walk the page took.
+    public func patch(_ patch: FragmentPatch) -> FragmentUpdate {
+        FragmentUpdate(patch.retargeted(to: id))
+    }
+
     /// a fragment update that removes the referenced element from the DOM.
     /// the runtime replaces the element with an empty fragment.
     public func remove() -> FragmentUpdate {
@@ -41,6 +68,30 @@ public struct ElementRef: Sendable, Hashable {
     /// rendered view.
     public func update<V: View>(_ view: V) -> FragmentUpdate {
         FragmentUpdate(id: id, html: view.markup.html)
+    }
+}
+
+// MARK: - retargeting
+
+private extension FragmentPatch {
+    /// this patch aimed at `token` instead of the target it was declared with.
+    ///
+    /// the shape a ref applies its own identity to: the declaration keeps its
+    /// operation, its payload and its transition, and only the addressed element
+    /// moves.
+    func retargeted(to token: String) -> FragmentPatch {
+        switch self {
+            case .replace(_, let content, let transition):
+                return .replace(targetToken: token, content: content, transition: transition)
+            case .morph(_, let content, let transition):
+                return .morph(targetToken: token, content: content, transition: transition)
+            case .append(_, let content, let before, let transition):
+                return .append(targetToken: token, content: content, before: before, transition: transition)
+            case .text(_, let value, let transition):
+                return .text(targetToken: token, value: value, transition: transition)
+            case .remove:
+                return .remove(targetToken: token)
+        }
     }
 }
 

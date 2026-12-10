@@ -46,6 +46,32 @@ public struct UploadedFile: Sendable, Equatable {
 	}
 }
 
+// MARK: - the form field value
+
+// a file field's posted text is the file's *name* — the browser posts a
+// multipart part whose body is the bytes, and `FormValues` keeps only the text.
+// that is enough to type a form's file slot: `FormField<UploadedFile>` decodes
+// the name, and the zone's own handler (which the engine feeds the landed path
+// and the byte count) is what turns a completed upload into an
+// ``UploadedFile``. the conformance lives here rather than in the wire leaf
+// because `UploadedFile` does.
+
+extension UploadedFile: FormFieldValue {
+	/// a file field renders the browser's file picker.
+	public static var defaultInputKind: InputKind { .file }
+
+	/// decode the posted text as the chosen file's name.
+	///
+	/// the path and the byte count are the route's facts, not the form's, so a
+	/// decoded value carries the name alone: `path` is empty and `bytes` is 0
+	/// until the upload lands. an empty string is no file at all — the browser
+	/// posts it for a picker the reader left untouched — so it decodes to nil.
+	public static func decodeFormValue(_ raw: String) -> UploadedFile? {
+		guard !raw.isEmpty else { return nil }
+		return UploadedFile(name: raw, path: "", bytes: 0)
+	}
+}
+
 /// the headless drop zone and picker: a `div` the caller fills plus the hidden file input the engine's picker drives.
 public struct UploadZone: ArenaBackedView {
 	private let id: String?
@@ -112,8 +138,7 @@ public struct UploadZone: ArenaBackedView {
 		// as pure data — the same pair `wireControls` would fold in last, so the
 		// position matches the arena's. a handler's own binding owns the pair.
 		if let declaredRouting, onComplete == nil {
-			attributes.append(.custom(name: "data-component-id", value: declaredRouting.component))
-			attributes.append(.custom(name: "data-event", value: declaredRouting.event.rawValue))
+			attributes.append(.wire(Wire(ComponentID(declaredRouting.component), on: declaredRouting.event)))
 		}
 
 		return Element(.div, attributes, control: completionBinding) {

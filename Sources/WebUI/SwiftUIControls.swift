@@ -14,6 +14,43 @@
 // a control that names a class the sheet does not define would ship a hook
 // nothing styles.
 
+// MARK: - Control sub-part classes
+
+/// one sub-part class the sheet declares for a control, for the classes
+/// ``ControlClass`` does not name.
+///
+/// `ControlClass` is the *role* vocabulary — button, toggle, checkbox, select —
+/// and a control's sub-parts (the track under a switch's knob, the box a drawn
+/// checkbox paints, the field wrapper around a picker) are not roles. the
+/// generated `SheetClass` catalog names them, but it is emitted into
+/// `WebUIDesignSystem`, which imports this target and so cannot be imported
+/// back. declaring the tokens here is what keeps the call sites off string
+/// literals: the spelling lives beside the control that renders it, and a
+/// token the sheet does not declare is a compile error at the one place it is
+/// used.
+enum ControlPart: String, Sendable, Hashable, CSSClass {
+	/// a text field's own box.
+	case input
+	/// the hidden checkbox inside a drawn checkbox.
+	case checkboxInput = "checkbox__input"
+	/// the drawn box a checked checkbox paints.
+	case checkboxBox = "checkbox__box"
+	/// the wrapper that stacks a label over its control.
+	case field
+	/// the label above a field's control.
+	case fieldLabel = "field__label"
+	/// a switch's caption.
+	case toggleLabel = "toggle__label"
+	/// a switch's track.
+	case toggleTrack = "toggle__track"
+	/// the knob that slides along a switch's track.
+	case toggleThumb = "toggle__thumb"
+	/// the hidden checkbox a switch is built on.
+	case toggleInput = "toggle__input"
+	/// a horizontal rule used as a separator.
+	case divider
+}
+
 // MARK: - TextField
 
 /// a single-line text field bound two ways: the SSR value comes from `text`,
@@ -29,7 +66,7 @@ public struct TextField: ArenaBackedView {
 
 	public var viewNode: ViewNode {
 		Input(placeholder: prompt, value: text.wrappedValue)
-			.class("input")
+			.attributes([.class(ClassName(ControlPart.input))])
 			.onInput { next in
 				text.wrappedValue = next
 			}
@@ -50,7 +87,7 @@ public struct SecureField: ArenaBackedView {
 
 	public var viewNode: ViewNode {
 		Input(placeholder: prompt, type: .password, value: text.wrappedValue)
-			.class("input")
+			.attributes([.class(ClassName(ControlPart.input))])
 			.onInput { next in
 				text.wrappedValue = next
 			}
@@ -175,17 +212,17 @@ public struct Toggle: ArenaBackedView {
 		})
 		let caption: ViewNode = title.isEmpty
 			? .empty
-			: Element(.span, [.class(ClassName("toggle__label"))]) { Text(title) }.viewNode
+			: Element(.span, [.class(ClassName(ControlPart.toggleLabel))]) { Text(title) }.viewNode
 		return Headless(
 			id: nil,
 			isOn: isOn.wrappedValue,
 			value: nil,
 			ariaLabel: nil,
 			disabled: false,
-			labelClass: ClassName("toggle"),
-			trackClass: ClassName("toggle__track"),
-			knobClass: ClassName("toggle__thumb"),
-			inputClass: ClassName("toggle__input"),
+			labelClass: ClassName(ControlClass.toggle.cssClass),
+			trackClass: ClassName(ControlPart.toggleTrack),
+			knobClass: ClassName(ControlPart.toggleThumb),
+			inputClass: ClassName(ControlPart.toggleInput),
 			noRestore: false,
 			caption: caption,
 			captionLeading: false,
@@ -206,14 +243,14 @@ public struct Toggle: ArenaBackedView {
 		// hidden beside it, and `:checked ~ .checkbox__box` is what paints it,
 		// so the box must follow the input in document order.
 		let box = Input(type: .checkbox, checked: isOn.wrappedValue)
-			.class("checkbox__input")
+			.attributes([.class(ClassName(ControlPart.checkboxInput))])
 			.onChange { next in
 				isOn.wrappedValue = (next == "true" || next == "on" || next == "1")
 			}
-		return Element(.label, [.class(ClassName("checkbox"))]) {
+		return Element(.label, [.class(ClassName(ControlClass.checkbox.cssClass))]) {
 			Group {
 				box
-				Element(.span, [.class(ClassName("checkbox__box"))]) {}
+				Element(.span, [.class(ClassName(ControlPart.checkboxBox))]) {}
 				Element(.span) { Text(title) }
 			}
 		}.viewNode
@@ -326,15 +363,15 @@ where Selection.RawValue == String {
 		let select = Select(
 			options: options,
 			selected: selection.wrappedValue.rawValue,
-			class: ClassName("select"),
+			class: ClassName(ControlClass.select.cssClass),
 			onChange: { next in
 				guard let parsed = Selection(rawValue: next) else { return }
 				selection.wrappedValue = parsed
 			}
 		)
-		return Element(.label, [.class(ClassName("field"))]) {
+		return Element(.label, [.class(ClassName(ControlPart.field))]) {
 			Group {
-				Element(.span, [.class(ClassName("field__label"))]) { Text(title) }
+				Element(.span, [.class(ClassName(ControlPart.fieldLabel))]) { Text(title) }
 				select
 			}
 		}.viewNode
@@ -428,6 +465,6 @@ public struct Divider: ArenaBackedView {
 	public init() {}
 
 	public var viewNode: ViewNode {
-		VoidElement(.hr, [.class(ClassName("divider")), .role(.separator)]).viewNode
+		VoidElement(.hr, [.class(ClassName(ControlPart.divider)), .role(.separator)]).viewNode
 	}
 }
