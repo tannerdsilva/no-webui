@@ -33,6 +33,12 @@ extension SheetsLite: InteractiveIsland, WorkerCompute, @unchecked Sendable {
 	/// the per-region state: one reference to the session.
 	public typealias State = SheetState
 
+	/// the region's rule catalog: the chrome's rules, co-located with the markup
+	/// they dress in ``SheetsStyle``. the mount view compiles them into
+	/// `@layer host`, so a page that mounts the island carries the sheet's own
+	/// declarations instead of a second copy of the css.
+	public typealias Styles = SheetsStyle
+
 	/// the capability name the engine mounts (`data-webui-island`).
 	public static var name: String { SheetsLite.islandName }
 

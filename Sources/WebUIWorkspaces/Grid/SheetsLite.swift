@@ -14,6 +14,124 @@
 import WebUICanvas
 import WebUIWire
 
+// MARK: - SheetsStyle
+
+/// the sheet chrome's closed style catalog, co-located with the markup it dresses.
+///
+/// every rule the region can render is one `Style`, in the order the declarations
+/// were written, so the document's harvest compiles the same declarations into
+/// `@layer host` wherever the region paints — the server fallback and the mounted
+/// artifact carry one catalog, not two copies.
+///
+/// the class names these rules replace were `sheet`, `sheet__bar`, … and two of
+/// them collided with the shipped design system: `designer/assets/design-system.css`
+/// already declares `.sheet` (its bottom-sheet component: `position: absolute`,
+/// `bottom: 0`, `box-shadow`, …) and `.sheet__title` (`font-size: var(--font-size-base)`,
+/// its own colour). the grid's chrome was therefore dressed by two rules at once,
+/// and the bottom-sheet rule won the properties the page's copy did not redeclare.
+/// addressing the rules by their own style token removes the collision by
+/// construction: nothing in this region names a class the sheet already styles.
+public enum SheetsStyle: StyleScope {
+
+	/// the region frame: a column that fills its mount and clips its canvas.
+	public static let sheet = Style([
+		.display(.flex),
+		decl(.flexDirection, "column"),
+		.flex(FlexShorthand(grow: 1, shrink: 1, basis: .auto)),
+		.minHeight(.zero),
+		.minWidth(.zero),
+		.border(.hairline, color: .border),
+		.cornerRadius(.md),
+		.overflow(.hidden),
+		decl(.custom("background"), "var(--color-bg-raised)"),
+	])
+
+	/// the toolbar strip above the canvas.
+	public static let bar = Style([
+		.display(.flex),
+		.alignItems(.center),
+		decl(.gap, "var(--space-2)"),
+		decl(.padding, "var(--space-1) var(--space-2)"),
+		decl(.custom("border-bottom"), "var(--border-width) solid var(--color-border)"),
+		decl(.custom("background"), "var(--color-bg-subtle)"),
+		decl(.custom("flex-wrap"), "wrap"),
+	])
+
+	/// the sheet's name in the toolbar.
+	public static let title = Style([
+		.fontSize(.xs),
+		.fontWeight(.semibold),
+	])
+
+	/// the address-space readout beside the name.
+	public static let meta = Style([
+		.color(.textMuted),
+		.fontSize(.xs),
+		.fontFamily(.mono),
+		decl(.custom("margin-inline-end"), "auto"),
+	])
+
+	/// the canvas's positioning context.
+	public static let surface = Style([
+		.position(.relative),
+		.flex(FlexShorthand(grow: 1, shrink: 1, basis: .auto)),
+		.minHeight(.zero),
+		.minWidth(.zero),
+	])
+
+	/// the display-list surface: it owns the pointer, so it owns the gestures.
+	public static let canvas = Style([
+		.display(.block),
+		.width(.percent(100)),
+		.height(.percent(100)),
+		decl(.custom("touch-action"), "none"),
+		decl(.custom("cursor"), "cell"),
+		decl(.custom("outline"), "none"),
+	])
+
+	/// the status line under the canvas.
+	public static let status = Style([
+		.display(.flex),
+		.alignItems(.center),
+		.justifyContent(.spaceBetween),
+		decl(.gap, "var(--space-2)"),
+		decl(.padding, "var(--space-1) var(--space-2)"),
+		decl(.custom("border-top"), "var(--border-width) solid var(--color-border)"),
+		.fontSize(.xs),
+		.color(.textMuted),
+		decl(.custom("background"), "var(--color-bg-raised)"),
+	])
+
+	/// the live counter in the status line.
+	public static let stat = Style([
+		.fontFamily(.mono),
+		.color(.text),
+	])
+
+	/// the keyboard hint in the status line.
+	public static let hint = Style([
+		.color(.textMuted),
+	])
+
+	/// every rule the region can render, in emit order.
+	public static var allStyles: [Style] { [sheet, bar, title, meta, surface, canvas, status, stat, hint] }
+
+	/// one declaration the typed factory list does not name, through the audited
+	/// `raw` door.
+	///
+	/// the value is a literal, so a rejection is a programming error rather than
+	/// a runtime input: it traps at the first render instead of shipping a rule
+	/// that silently lost a declaration.
+	private static func decl(_ property: CSSProperty, _ value: String) -> StyleDecl {
+		guard let declaration = StyleDecl.raw(property, value) else {
+			// a literal in this file is a literal in the trap: no interpolation
+			// keeps the message legal in the embedded build the islands use.
+			preconditionFailure("SheetsStyle: a raw declaration is not legal css")
+		}
+		return declaration
+	}
+}
+
 // MARK: - SheetsLite
 
 /// the proof sheet's document, seed and chrome.
@@ -94,45 +212,46 @@ public enum SheetsLite {
 
 	/// the chrome the server-rendered fallback and the mounted artifact share.
 	private static func chrome(rows: Int, columns: Int) -> ViewNode {
-		return Div(class: "sheet") {
-			Div(class: "sheet__bar") {
-				Element(.span, [.class(ClassName("sheet__title"))]) { Text("SheetsLite") }
+		return Div {
+			Div {
+				Element(.span) { Text("SheetsLite") }.styled(SheetsStyle.title)
 				Element(.span, [
-					.class(ClassName("sheet__meta")),
 					.custom(name: "data-sheet-rows", value: String(rows)),
 					.custom(name: "data-sheet-columns", value: String(columns)),
-				]) { Text(rowsLabel(rows) + " × " + String(columns) + " columns") }
+				]) { Text(rowsLabel(rows) + " × " + String(columns) + " columns") }.styled(SheetsStyle.meta)
 				Element(.button, [
-					.class(ClassName("button button--ghost button--sm")),
+					.sheetClass(ControlClass.button),
+					.sheetClass(ControlClass.buttonGhost),
+					.sheetClass(ControlClass.buttonSmall),
 					.custom(name: "data-gfx-action", value: "scroll-top"),
 					.type("button"),
 				]) { Text("Top") }
 				Element(.button, [
-					.class(ClassName("button button--ghost button--sm")),
+					.sheetClass(ControlClass.button),
+					.sheetClass(ControlClass.buttonGhost),
+					.sheetClass(ControlClass.buttonSmall),
 					.custom(name: "data-gfx-action", value: "scroll-bottom"),
 					.type("button"),
 				]) { Text("Bottom") }
-			}
-			Div(class: "sheet__surface") {
+			}.styled(SheetsStyle.bar)
+			Div {
 				Element(.canvas, [
-					.class(ClassName("sheet__canvas")),
 					.data(name: "webui-gfx", value: "sheet"),
 					.custom(name: "data-gfx-island", value: islandName),
 					.tabindex(0),
 					.role(.img),
 					.aria([.label("SheetsLite spreadsheet, one million rows")]),
-				])
-			}
-			Div(class: "sheet__status") {
+				]).styled(SheetsStyle.canvas)
+			}.styled(SheetsStyle.surface)
+			Div {
 				Element(.span, [
-					.class(ClassName("sheet__stat")),
 					.custom(name: "data-sheet-status", value: "ready"),
-				]) { Text("scroll · select · copy") }
-				Element(.span, [.class(ClassName("sheet__hint"))]) {
+				]) { Text("scroll · select · copy") }.styled(SheetsStyle.stat)
+				Element(.span) {
 					Text("frozen header · 1,000,000 rows · lazy formula worker")
-				}
-			}
-		}.viewNode
+				}.styled(SheetsStyle.hint)
+			}.styled(SheetsStyle.status)
+		}.styled(SheetsStyle.sheet)
 	}
 
 	/// `1000000` → `1,000,000` without a locale formatter.
