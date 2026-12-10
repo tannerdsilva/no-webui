@@ -57,6 +57,18 @@ extension Store: SceneStore {}
 /// how a scene turns a rendered body into the document a client receives.
 public typealias SceneDocument = @Sendable (String, RuntimeConfig) -> String
 
+/// how a scene turns a rendered **body node** into the document a client
+/// receives.
+///
+/// the node-preserving counterpart of ``SceneDocument``: the render loop hands
+/// over the body's `ViewNode`, and the document materializes it inside its own
+/// render — the same arena walk a `WebUIDocument`/`HTMLDocument` `@ViewBuilder`
+/// body takes — instead of accepting bytes it must re-trust. a page declared
+/// this way renders the same bytes as the same page declared the other way: the
+/// document is the only variable, and a node materializes to exactly the bytes
+/// the string carried.
+public typealias ViewSceneDocument = @Sendable (ViewNode, RuntimeConfig) -> any BufferRendering
+
 // MARK: - WebSceneItem
 
 /// one entry in a ``WebApp``'s route table.
@@ -70,6 +82,15 @@ public enum WebSceneItem: Sendable {
 	/// a stateful page: the app hosts one store + render loop per render
 	/// session, and hands the rendered body to `document`.
 	case stateful(any RoutePath.Type, any SceneStatefulPage.Type, store: (any SceneStore)?, document: SceneDocument)
+	/// a stateful page whose document keeps the body as a `ViewNode`: the same
+	/// loop, the same store, and a document that materializes the node instead
+	/// of accepting the body's bytes.
+	///
+	/// the arm ``WebSceneItem/stateful(_:_:store:document:)-(_,_,_,ViewSceneDocument)``
+	/// builds. it is a case of its own because a scene row carries one document
+	/// value and the two doors are different types — the `String` arm above
+	/// stays exactly what it was, so no existing scene changes shape.
+	case viewStateful(any RoutePath.Type, any SceneStatefulPage.Type, store: (any SceneStore)?, document: ViewSceneDocument)
 	/// an island-backed page: `island` names the capability the app grants every
 	/// page it serves, `page` renders the document that mounts it.
 	case island(any RoutePath.Type, any Island.Type, page: any WebPage.Type)
@@ -107,6 +128,30 @@ public enum WebSceneItem: Sendable {
 	/// beacon, no binary ingress.
 	case durable
 
+}
+
+// MARK: - the node-preserving .stateful door
+
+extension WebSceneItem {
+	/// a stateful page whose document is handed the body's `ViewNode`.
+	///
+	/// the additive overload beside the `String` door: same page, same store,
+	/// same render loop — the document simply receives the node the loop
+	/// rendered rather than its bytes, so a document that takes a typed body
+	/// (a `WebUIDocument`/`HTMLDocument` `@ViewBuilder` initializer) keeps the
+	/// node all the way in and materializes it once, inside its own render.
+	///
+	/// the two doors agree on bytes: the same page declared either way renders
+	/// the same document, because the body materializes to exactly the bytes the
+	/// string door handed over.
+	public static func stateful(
+		_ path: any RoutePath.Type,
+		_ page: any SceneStatefulPage.Type,
+		store: (any SceneStore)?,
+		document: @escaping ViewSceneDocument
+	) -> WebSceneItem {
+		.viewStateful(path, page, store: store, document: document)
+	}
 }
 
 // MARK: - WebSceneBuilder
@@ -295,6 +340,183 @@ private final class StatefulSceneHost<Page: SceneStatefulPage>: AnyScenePage, Se
 			if let existing = table.rows[token] { return existing }
 			let store = shared ?? Store(page.initialState())
 			let fresh = Row(store: store, loop: StatefulPageSession(page, store: store))
+			table.rows[token] = fresh
+			table.order.append(token)
+			while table.order.count > cap {
+				table.rows.removeValue(forKey: table.order.removeFirst())
+			}
+			return fresh
+		}
+	}
+}
+
+/// one app's stateful scene, type-erased, whose document keeps the body as a
+/// `ViewNode`.
+///
+/// the loop is ``StatefulPageSession``'s shape — render, settle against the
+/// store's revision, bounded by `maxRenderPasses` — with one difference: its
+/// product is the body's node, not its bytes. that is what a
+/// ``ViewSceneDocument`` receives, and it is why this cannot reuse
+/// `StatefulPageSession`, whose consumer door (`PagePatch`) is a string.
+///
+/// the pass a render runs under is returned with the node: the document
+/// materializes the body, so the store binding must still be installed while it
+/// does — a control that reads the render environment reads it then, not when
+/// the arena was built.
+private final class ViewStatefulSceneHost<Page: SceneStatefulPage>: AnyScenePage, Sendable {
+	/// one render session's store and its render claim.
+	///
+	/// reference semantics, exactly like the string host's rows: the claim a
+	/// request takes has to be visible to the next request for the same token,
+	/// and the store is the page instance the two requests share.
+	private final class Row: Sendable {
+		let store: Store<Page.State>
+		/// true while a render for this token is in flight.
+		private let rendering = Mutex(false)
+
+		init(store: Store<Page.State>) {
+			self.store = store
+		}
+
+		/// take the row's render claim, or false when one is already in flight.
+		func claim() -> Bool {
+			rendering.withLock { busy in
+				guard !busy else { return false }
+				busy = true
+				return true
+			}
+		}
+
+		func release() {
+			rendering.withLock { $0 = false }
+		}
+	}
+
+	private struct Table: Sendable {
+		var rows: [String: Row] = [:]
+		var order: [String] = []
+	}
+
+	/// one scene render's document, holding the row's claim until the response
+	/// that carries it has been rendered.
+	///
+	/// materializing the body mints component ids in this session, so a second
+	/// render must not restart the mint counters underneath the first: the claim
+	/// is released when this value is, which is the moment the rendered response
+	/// leaves the responder — not when the node was built.
+	private final class LeasedPage: BufferRendering {
+		private let document: any BufferRendering
+		/// the store binding the body rendered under, still in force while the
+		/// document materializes the node.
+		private let binding: StateBinding<Page.State>
+		private let release: @Sendable () -> Void
+
+		init(
+			document: any BufferRendering,
+			binding: StateBinding<Page.State>,
+			release: @escaping @Sendable () -> Void
+		) {
+			self.document = document
+			self.binding = binding
+			self.release = release
+		}
+
+		func render(into buffer: inout HTMLBuffer) {
+			StateRenderScope.$current.withValue(binding) {
+				document.render(into: &buffer)
+			}
+		}
+
+		deinit {
+			release()
+		}
+	}
+
+	private let page: Page
+	/// the app's own store, or nil for one store per render session.
+	private let shared: Store<Page.State>?
+	private let document: ViewSceneDocument
+	/// render token → that session's store and claim, bounded at
+	/// `WebUIServerConfig.maxSessions` exactly like the string host's table.
+	private let live = Mutex(Table())
+	private let cap: Int
+	/// how many passes one render may spend settling; the same default the
+	/// string loop takes.
+	private let maxRenderPasses: Int
+
+	init(
+		page: Page,
+		store: Store<Page.State>?,
+		document: @escaping ViewSceneDocument,
+		cap: Int,
+		maxRenderPasses: Int = 3
+	) {
+		self.page = page
+		self.shared = store
+		self.document = document
+		self.cap = max(1, cap)
+		self.maxRenderPasses = max(1, maxRenderPasses)
+	}
+
+	func page(for request: HTTPRequest, runtime: RuntimeConfig) throws -> any BufferRendering {
+		// the render pass the server established: its router and the session the
+		// minted token names. without one there is nowhere to register a handler.
+		guard let context = RenderContext.current else { throw WebSceneError.noRenderContext }
+		let row = row(for: request.renderToken.value)
+		guard row.claim() else { throw WebSceneError.renderBusy }
+		let rendered = render(row, in: context)
+		return LeasedPage(
+			document: document(rendered.node, runtime),
+			binding: rendered.binding,
+			release: { row.release() }
+		)
+	}
+
+	/// render → revision check → re-render, bounded by `maxRenderPasses`.
+	///
+	/// the settle contract is ``StatefulPageSession``'s: a pass that a commit
+	/// raced is rendered again rather than served, so the bytes a client receives
+	/// always match a committed revision. what it answers is the body's node —
+	/// and the binding it was built under, so the document can materialize it in
+	/// the same environment.
+	private func render(
+		_ row: Row,
+		in context: RenderContext
+	) -> (node: ViewNode, binding: StateBinding<Page.State>) {
+		// one local: the closures below are `@Sendable` and reach the store.
+		let store = row.store
+		var passes = 0
+		while true {
+			passes += 1
+			// restart the session's mint counters so a re-render of the same page
+			// reuses the ids the first pass registered — the same contract the
+			// string loop keeps, and what makes a patch routable across passes.
+			context.router.begin(context.session)
+			let revision = store.revision
+			let binding = StateBinding<Page.State>(
+				revision: revision,
+				read: { store.read() },
+				commit: { mutation in _ = store.commit(mutation) }
+			)
+			let state = Binding<Page.State>(
+				get: { store.read() },
+				set: { next in binding.mutate { $0 = next } }
+			)
+			let node = StateRenderScope.$current.withValue(binding) {
+				RenderContext.$current.withValue(context) {
+					page.body(state).viewNode
+				}
+			}
+			if store.revision == revision || passes >= maxRenderPasses {
+				return (node, binding)
+			}
+		}
+	}
+
+	private func row(for token: String) -> Row {
+		live.withLock { table in
+			if let existing = table.rows[token] { return existing }
+			let fresh = Row(store: shared ?? Store(page.initialState()))
 			table.rows[token] = fresh
 			table.order.append(token)
 			while table.order.count > cap {
@@ -542,6 +764,23 @@ extension WebApp {
 						return HTTPResponse(try host.page(for: request, runtime: runtime).markup)
 					}
 				))
+			case .viewStateful(let path, let page, let store, let document):
+				// the node-preserving arm: same route, same loop, and a document
+				// that receives the body's node instead of its bytes.
+				let host = Self.viewSceneHost(
+					page,
+					store: store,
+					document: document,
+					cap: configuration.maxSessions
+				)
+				routes.append(Route(
+					method: .get,
+					pattern: path.pattern,
+					responder: SceneResponder { request in
+						let runtime = Self.runtimeConfig(for: request, stamp: stamp, capabilities: capabilities)
+						return HTTPResponse(try host.page(for: request, runtime: runtime).markup)
+					}
+				))
 			case .post(let path, let handler):
 				routes.append(Route(
 					method: .post,
@@ -582,6 +821,21 @@ extension WebApp {
 		cap: Int
 	) -> any AnyScenePage {
 		StatefulSceneHost(
+			page: page.init(),
+			store: store as? Store<Page.State>,
+			document: document,
+			cap: cap
+		)
+	}
+
+	/// mint the type-erased host for one node-preserving stateful scene.
+	private static func viewSceneHost<Page: SceneStatefulPage>(
+		_ page: Page.Type,
+		store: (any SceneStore)?,
+		document: @escaping ViewSceneDocument,
+		cap: Int
+	) -> any AnyScenePage {
+		ViewStatefulSceneHost(
 			page: page.init(),
 			store: store as? Store<Page.State>,
 			document: document,

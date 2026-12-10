@@ -722,6 +722,33 @@ public actor WebUIServer {
 	}
 }
 
+// MARK: - the typed patch answer
+//
+// a handler's answer is a ``HandlerOutcome``; the socket carries ``WSOutgoing``
+// frames. a `FragmentPatch` is the typed spelling of one of those frames —
+// `(id, html)` with the target declared as a `DOMTarget` and the content as a
+// `ViewNode` — so the door onto the outcome is where the two meet.
+
+extension HandlerOutcome {
+	/// a handler answer that carries one typed ``FragmentPatch``.
+	///
+	/// the patch is serialized through ``FragmentUpdate/init(_:)`` — the one
+	/// door that renders a patch's `ViewNode` into the frame's bytes, through the
+	/// same arena walk the page renders — so an answer written this way produces
+	/// exactly the frame a hand-built `FragmentUpdate(id:html:)` produces.
+	///
+	/// the patch's content is materialized here, when the handler answers,
+	/// because the outcome vocabulary carries frames and not patches (changing
+	/// that shape is the wire leaf's call, not this module's). a content node
+	/// that carries an unnamed control therefore needs the answer to run inside a
+	/// render pass — the same requirement a hand-built
+	/// `FragmentUpdate(id:html:)` has, because both render the node where they
+	/// are written.
+	public static func patch(_ patch: FragmentPatch) -> HandlerOutcome {
+		.fragments([FragmentUpdate(patch)])
+	}
+}
+
 // MARK: - deprecated render inits
 
 extension WebUIServer {

@@ -441,6 +441,17 @@ public struct Router: Sendable, Responder {
 		self.routes = build()
 	}
 
+	/// a route table adopted from a plain array.
+	///
+	/// additive beside ``init(_:)-(RouteBuilder)``, which stays the
+	/// result-builder spelling: a table that already exists — a computed array, a
+	/// framework-provided family — is adopted verbatim instead of being
+	/// re-expressed as a builder block. the two doors produce the same table, so
+	/// they route identically.
+	public init(_ routes: [Route]) {
+		self.routes = routes
+	}
+
 	public func respond(to request: HTTPRequest) async throws -> HTTPResponse {
 		let ranked = ranking(for: request.path)
 		guard !ranked.isEmpty else {
@@ -512,4 +523,61 @@ public struct Router: Sendable, Responder {
 	static let uploadNeedsTheWire =
 		"500 — this route streams its request body; it is answered on the wire "
 		+ "(Route.upload receives an UploadBody), not from a finished HTTPRequest"
+}
+
+// MARK: - the typed request/response surface
+//
+// two doors a route writes through, kept beside `Route` because that is the
+// vocabulary a handler answers in: what a route reads off the request (a typed
+// form field) and what it answers with (a redirect at a typed path). both are
+// additive — every string-keyed getter and the `Location`+status body case stay
+// exactly what they were.
+
+extension HTTPStatus {
+	/// `303 See Other` — the status a redirect answers with.
+	///
+	/// the same 303 ``HTTPStatus/redirect`` names: the constant exists because
+	/// the typed redirect door states its default by that name, and a second
+	/// number would be a second truth about what a redirect is.
+	public static let seeOther: HTTPStatus = 303
+}
+
+extension HTTPResponse {
+	/// a redirect to a typed route, with the destination sanitized by the url
+	/// door every other framework-emitted destination goes through.
+	///
+	/// `route.href` is the one spelling of the destination — the pattern it must
+	/// parse as and the path it emits are the same declaration — so a redirect
+	/// cannot name a path no route answers. a href ``sanitizeURL(_:)`` refuses (a
+	/// `javascript:`/`data:`/`vbscript:` destination) never reaches a `Location`
+	/// header: the answer falls back to `/`, because a redirect to nowhere is
+	/// worse than one to the site root.
+	///
+	/// the status rides both the response and its body, so a caller reading
+	/// `status` and the wire encoding the body agree about it.
+	public static func redirect(
+		to route: some RoutePath,
+		status: HTTPStatus = .seeOther
+	) -> HTTPResponse {
+		let location = sanitizeURL(route.href) ?? "/"
+		return HTTPResponse(status: status, body: .redirect(to: location, status: status))
+	}
+}
+
+extension FormValues {
+	/// the first value for a typed field, decoded as that field's value type, or
+	/// nil when the form did not carry the field or its text is not that type.
+	///
+	/// the same decode ``FormField/decode(_:)-(FormValues)`` runs, reached
+	/// through the subscript a handler reads a form with. a string key still
+	/// resolves to the string-keyed subscript, so the typed door is additive.
+	///
+	/// the multipart twin (`MultipartForm[FormField<UploadedFile>]`) is deferred
+	/// to `T12`: `FormField`'s generic parameter is constrained to
+	/// `FormFieldValue`, and `WebUI.UploadedFile` does not conform until that
+	/// slice adds the conformance — `FormField<UploadedFile>` is not a spellable
+	/// type before then. `MultipartForm.file(_:)` is the untyped door today.
+	public subscript<V: FormFieldValue>(_ field: FormField<V>) -> V? {
+		self[field.wireName].flatMap(V.decodeFormValue)
+	}
 }
