@@ -23,6 +23,38 @@ import WebUIWire
 //   chat-row menus      `data-dismiss` layer + disclosure
 //   copy halves         `data-copy` (clipboard + engine toast)
 
+// MARK: - classes
+
+/// the class tokens this page's own rules dress.
+///
+/// none of these selectors is declared by `design-system.css`: the page's rules
+/// live in `residueStyle` below, which the framework sheet knows nothing about.
+/// so there is no `SheetClass` token to name — the generated catalog is the
+/// shipped sheet's vocabulary, and spelling one of these through it would claim
+/// a rule the sheet never declares — and a file-local `CSSClass` enum is the
+/// sanctioned pattern: the strings are spelled once, here, and the page names
+/// tokens. `.sheetClass(_:)` is deliberately not used either: that door resolves
+/// to a sheet selector, so it marks the page `usesDesignSystem`, and this page
+/// renders no design-system class.
+enum ResidueClass: String, Sendable, CSSClass {
+	/// the page shell: the centred column every section sits in.
+	case page = "res"
+	/// the menu layers' container, the patch target for both dismiss layers.
+	case layers = "res-layers"
+	/// one dismiss layer's panel.
+	case menu = "res-menu"
+	/// a scrolling section, tall enough for the outline to move.
+	case section = "res-sec"
+	/// the inline-edit row: a value span, a field and a save control.
+	case inline = "res-inline"
+	/// one transcript line. no sheet declares it — neither
+	/// `design-system.css` nor the page's own block carries a `.res-msg` rule —
+	/// so this token is the page's one piece of unstyled debt. the class stays
+	/// because deleting an attribute is a byte change, and this slice's subject
+	/// is the typed door, not the typography.
+	case message = "res-msg"
+}
+
 // MARK: - state
 
 /// the residue page's server-side state: the two renamed values, as one value
@@ -38,14 +70,14 @@ struct ResidueState: Sendable {
 func residueMenuAHTML() -> String {
 	Element(
 		.div,
-		[.id("res-layers"), .class(ClassName("res-layers"))]
+		[.id("res-layers"), .class(ClassName(ResidueClass.layers))]
 	) {
 		Element(
 			.div,
 			[
 				.id("res-menu-a"),
 				.behavior(DismissStack(layer: "a")),
-				.class(ClassName("res-menu")),
+				.class(ClassName(ResidueClass.menu)),
 			]
 		) {
 			Element(.p) { Text("session menu — pinned, rename, delete") }
@@ -80,7 +112,7 @@ func residueMenuBHTML() -> String {
 		[
 			.id("res-menu-b"),
 			.behavior(DismissStack(layer: "b")),
-			.class(ClassName("res-menu")),
+			.class(ClassName(ResidueClass.menu)),
 		]
 	) {
 		Element(.p) { Text("workspace menu — settings, members") }
@@ -138,7 +170,7 @@ struct ResiduePage: SceneStatefulPage {
 	@ViewBuilder
 	func body(_ state: Binding<ResidueState>) -> some View {
 		let snapshot = state.wrappedValue
-		Element(.main, [.class(ClassName("res"))]) {
+		Element(.main, [.class(ClassName(ResidueClass.page))]) {
 			Heading("Residue proof — zero consumer JavaScript", level: .h1)
 
 			// transcript · server-rendered fragments
@@ -149,7 +181,7 @@ struct ResiduePage: SceneStatefulPage {
 					("assistant", "every message is a fragment."),
 					("reader", "no client script builds these."),
 				] {
-					Div(class: "res-msg") {
+					Div(class: ClassName(ResidueClass.message)) {
 						Element(.strong) { Text(who) }
 						Text(" — \(text)")
 					}
@@ -168,7 +200,7 @@ struct ResiduePage: SceneStatefulPage {
 			}
 
 			for i in 1...3 {
-				Element(.section, [.id("res-sec-\(i)"), .class(ClassName("res-sec"))]) {
+				Element(.section, [.id("res-sec-\(i)"), .class(ClassName(ResidueClass.section))]) {
 					Heading("Section \(i)", level: .h2)
 					for p in 1...10 {
 						Paragraph("section \(i), paragraph \(p)")
@@ -197,7 +229,7 @@ struct ResiduePage: SceneStatefulPage {
 						[
 							.id("res-inline"),
 							.behavior(InlineEdit()),
-							.class(ClassName("res-inline")),
+							.class(ClassName(ResidueClass.inline)),
 						]
 					) {
 						Element(.span, [.id("res-rename-value")]) { Text(snapshot.name) }
@@ -237,7 +269,7 @@ struct ResiduePage: SceneStatefulPage {
 						[
 							.id("res-card-inline"),
 							.behavior(InlineEdit()),
-							.class(ClassName("res-inline")),
+							.class(ClassName(ResidueClass.inline)),
 						]
 					) {
 						Element(.span, [.id("res-card-value")]) { Text(snapshot.card) }
@@ -266,7 +298,7 @@ struct ResiduePage: SceneStatefulPage {
 						.fragments([FragmentUpdate(id: "res-layers", html: residueMenuAHTML())])
 					}
 				) { Text("Open session menu") }
-				Div(id: "res-layers", class: "res-layers") {}
+				Div(id: "res-layers", class: ClassName(ResidueClass.layers)) {}
 				RenderPassHandlers(registrations: [
 					(ComponentID("res-open-b"), { @Sendable _ in
 						.fragments([FragmentUpdate.append(id: "res-layers", html: residueMenuBHTML(), before: "res-menu-a")])
