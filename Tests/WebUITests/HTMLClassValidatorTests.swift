@@ -83,8 +83,13 @@ struct HTMLClassValidatorTests {
 		// inline-styled chart family (chart__* prefix), or this one page-scoped
 		// structural wrapper. anything else is a typo that renders silently
 		// unstyled — so the pin fails.
-		let allowlist: Set<String> = ["demo-section"]
 		let html = ShowcasePage(state: ShowcaseState()).markup.html
+		// a folded style's `w-…` class is declared by the page's own `@layer host`
+		// block, so it is defined — by the page, not by the sheet. the scan cannot
+		// tell the two layers apart from the class token alone, so the page's own
+		// tokens join the allowlist.
+		let hostLayer = Set(HTMLClassValidator.classes(in: html).filter { $0.hasPrefix("w-") })
+		let allowlist: Set<String> = Set(["demo-section"]).union(hostLayer)
 		let undefined = HTMLClassValidator.undefinedClasses(in: html, extra: allowlist)
 		#expect(undefined.isEmpty, "undefined classes were: \(undefined)")
 	}

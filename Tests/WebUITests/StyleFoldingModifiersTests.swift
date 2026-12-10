@@ -1,0 +1,231 @@
+import Testing
+import WebUI
+import WebUIDesignSystem
+
+// the style-folding modifiers.
+//
+// one declaration has two halves — the class token on the element, the rule in
+// the sheet — and every test here pins both, because either half alone is a
+// defect that renders: a class with no rule is an unstyled element, a rule no
+// class names is dead bytes. the composition order in `ViewNode.styled(_:)` is
+// what makes them arrive together, and the stacked-chain test is the one that
+// proves a chain merges into ONE rule instead of stacking one rule per modifier.
+
+@Suite("style-folding modifiers")
+struct StyleFoldingModifiersTests {
+
+	// MARK: - helpers
+
+	/// the page a body renders into, with the sheet its walk compiled.
+	private static func page(_ body: ViewNode) -> (html: String, sheet: CompiledStyleSheet) {
+		let document = WebUIDocument(
+			body: body,
+			title: "folding",
+			includeRuntime: false,
+			stylesheetURL: nil
+		)
+		return (document.markup.html, document.harvestedManifest.compiledStyles)
+	}
+
+	/// how many times `needle` occurs in `haystack`.
+	private static func count(_ needle: String, in haystack: String) -> Int {
+		haystack.components(separatedBy: needle).count - 1
+	}
+
+	/// the one class rule the compiler emits for `style`.
+	private static func rule(_ style: Style) -> String {
+		StyleCompiler.compile([style]).css
+	}
+
+	// MARK: - the composition rule
+
+	@Test("a folded modifier puts the class on the element and the rule in the sheet")
+	func paddingFolds() {
+		let style = Style([.padding(.four)])
+		let html = Div { Text("x") }.padding(.four).markup.html
+
+		// the attribute half: exactly the token, and nothing inline
+		#expect(html == "<div class=\"\(style.token.cssClass)\">x</div>", "got: \(html)")
+		#expect(!html.contains("style="), "an inline style survived: \(html)")
+		#expect(!html.contains("padding"), "the declaration is still inline: \(html)")
+
+		// the rule half: the document's walk harvested it into the host layer
+		let page = Self.page(Div { Text("x") }.padding(.four))
+		#expect(Self.count("@layer host{", in: page.html) == 1, "expected one host block, got: \(page.html)")
+		#expect(page.sheet.ruleCount == 1)
+		#expect(page.sheet.css == Self.rule(style), "the sheet is not the compiled style: \(page.sheet.css)")
+		#expect(page.sheet.css.contains(".\(style.token.cssClass){padding:var(--space-4);}"), "got: \(page.sheet.css)")
+	}
+
+	@Test("the catalog is second: it writes no bytes of its own")
+	func catalogRendersNoBytes() {
+		// the composition order is the whole contract. a catalog first would have
+		// put the class on the scope node — which writes no bytes — and the element
+		// would have rendered bare. a text node is the same question asked where the
+		// answer is visible: content with no element keeps the settle path's bytes
+		// (a span carrying the token), and the style still reaches the sheet.
+		let style = Style([.padding(.four)])
+		let node = ViewNode.text("plain").styled(style)
+		#expect(node.markup.html == "<span class=\"\(style.token.cssClass)\">plain</span>", "got: \(node.markup.html)")
+
+		let page = Self.page(node)
+		#expect(page.sheet.ruleCount == 1, "the rule was not harvested: \(page.sheet.css)")
+		#expect(page.sheet.css.contains(style.token.cssClass))
+		// the catalog itself is one node and zero bytes: the page carries the span
+		// once, and nothing else was emitted for the rule
+		#expect(Self.count("<span", in: page.html) == 1)
+	}
+
+	@Test("a fold keeps the identity a control routes under")
+	func foldKeepsStableID() {
+		// the scope node renders no bytes, so the stable id has to travel past it:
+		// a control that settled a binding under `btn` must still name `btn`.
+		let folded = Div(id: "btn") { Text("x") }.padding(.four)
+		#expect(folded.stableID == "btn", "the fold dropped the stable id")
+		#expect(folded.markup.html.hasPrefix("<div id=\"btn\" class=\"w-"), "got: \(folded.markup.html)")
+	}
+
+	// MARK: - dedupe
+
+	@Test("a thousand identical styled elements emit exactly one rule")
+	func identicalStylesEmitOneRule() {
+		var rows: [ViewNode] = []
+		rows.reserveCapacity(1_000)
+		for index in 0..<1_000 {
+			rows.append(Div { Text("row \(index)") }.padding(.four))
+		}
+		let page = Self.page(ViewNode.group(rows))
+
+		#expect(page.sheet.ruleCount == 1, "expected one rule for one style, got \(page.sheet.ruleCount)")
+		#expect(Self.count("@layer host{", in: page.html) == 1)
+		#expect(Self.count("padding:var(--space-4)", in: page.html) == 1, "the declaration shipped more than once")
+		// every row still names the class: the dedupe is in the sheet, not in the markup
+		#expect(Self.count("class=\"w-", in: page.html) == 1_000)
+	}
+
+	@Test("two different styles emit two rules")
+	func differentStylesEmitTwoRules() {
+		let padding = Style([.padding(.four)])
+		let color = Style([.backgroundColor(.primary)])
+		let page = Self.page(ViewNode.group([
+			Div { Text("one") }.padding(.four),
+			Div { Text("two") }.background(.primary),
+		]))
+
+		#expect(page.sheet.ruleCount == 2)
+		#expect(page.html.contains(".\(padding.token.cssClass){"))
+		#expect(page.html.contains(".\(color.token.cssClass){"))
+	}
+
+	// MARK: - the stacked chain
+
+	@Test("a stacked chain is one rule carrying both declarations")
+	func stackedChainMergesIntoOneRule() {
+		let merged = Style([.padding(.four), .backgroundColor(.primary)])
+		let html = Div { Text("x") }.padding(.four).background(.primary).markup.html
+
+		// the class is the merged token — the intermediate one was rewritten away,
+		// so nothing names a rule the sheet does not carry
+		#expect(html == "<div class=\"\(merged.token.cssClass)\">x</div>", "got: \(html)")
+
+		let page = Self.page(Div { Text("x") }.padding(.four).background(.primary))
+		#expect(page.sheet.ruleCount == 1, "the chain stacked rules instead of merging: \(page.sheet.css)")
+		#expect(
+			page.sheet.css.contains(".\(merged.token.cssClass){padding:var(--space-4);background-color:var(--color-primary-500);}"),
+			"got: \(page.sheet.css)"
+		)
+	}
+
+	@Test("a branched style does not merge: its branches would scope the wrong declarations")
+	func branchedStyleStacks() {
+		// `.styled` merges only a branchless style into a branchless scope. a
+		// `:hover` branch applies to the declarations beside it, so folding a new
+		// declaration into that rule would put it under the branch too.
+		let hovered = Style([.backgroundColor(.primary)], branches: [.state(.hover)])
+		let page = Self.page(Div { Text("x") }.styled(hovered).padding(.four))
+		#expect(page.sheet.ruleCount == 2, "expected two rules, got \(page.sheet.ruleCount)")
+	}
+
+	// MARK: - the escape hatch
+
+	@Test("dynamicStyle still writes the inline attribute")
+	func dynamicStyleStaysInline() {
+		let html = Div { Text("x") }.dynamicStyle(.width, "37%").markup.html
+		#expect(html == "<div style=\"width: 37%;\">x</div>", "got: \(html)")
+
+		let page = Self.page(Div { Text("x") }.dynamicStyle(.width, "37%"))
+		#expect(page.sheet.ruleCount == 0, "a per-instance value became a class: \(page.sheet.css)")
+		#expect(!page.html.contains("@layer host"))
+	}
+
+	// MARK: - sheet classes
+
+	@Test("sheetClass names a class the sheet already declares and harvests no rule")
+	func sheetClassEmitsNoRule() {
+		let html = Div { Text("x") }.sheetClass(ControlClass.button).markup.html
+		#expect(html == "<div class=\"button\">x</div>", "got: \(html)")
+
+		let page = Self.page(Div { Text("x") }.sheetClass(ControlClass.button))
+		#expect(page.sheet.ruleCount == 0)
+		#expect(!page.html.contains("@layer host"))
+	}
+
+	@Test("buttonStyle and controlSize contribute the sheet's own tokens")
+	func controlDoors() {
+		let button = Div { Text("x") }.buttonStyle(.primary).markup.html
+		#expect(button == "<div class=\"button button--primary\">x</div>", "got: \(button)")
+
+		let small = Div { Text("x") }.controlSize(.sm).markup.html
+		#expect(small == "<div class=\"button--sm\">x</div>", "got: \(small)")
+
+		// `.md` is the sheet's default and `.xl` declares no control rule: a class
+		// no rule styles is the defect this vocabulary removed, so both emit none.
+		#expect(Div { Text("x") }.controlSize(.md).markup.html == "<div>x</div>")
+		#expect(Div { Text("x") }.controlSize(.xl).markup.html == "<div>x</div>")
+	}
+
+	// MARK: - catalogs
+
+	@Test("styleScope emits every style the scope declares")
+	func styleScopeEmitsEveryDeclaredStyle() {
+		let page = Self.page(Div { Text("x") }.styleScope(ProbeScope.self))
+		#expect(page.sheet.ruleCount == ProbeScope.allStyles.count, "got: \(page.sheet.css)")
+		for style in ProbeScope.allStyles {
+			#expect(page.html.contains(".\(style.token.cssClass){"), "a declared style is missing: \(page.sheet.css)")
+		}
+		// a catalog is the rules a subtree *might* address; it names no element
+		#expect(page.html.contains("<div>x</div>"), "the catalog wrote a class: \(page.html)")
+	}
+
+	@Test("a list of styles is the same catalog door")
+	func styleScopeList() {
+		let styles = ProbeScope.allStyles
+		let page = Self.page(Div { Text("x") }.styleScope(styles))
+		#expect(page.sheet.ruleCount == styles.count)
+	}
+
+	@Test("region and anchor name the element the declaration minted")
+	func identityDoors() {
+		let region = Div { Text("x") }.region(ProbeTarget.section).markup.html
+		#expect(region == "<div id=\"\(ProbeTarget.section.idToken)\">x</div>", "got: \(region)")
+
+		let anchor = Div { Text("x") }.anchor(AnchorTarget("typography")).markup.html
+		#expect(anchor == "<div id=\"typography\">x</div>", "got: \(anchor)")
+	}
+}
+
+// MARK: - fixtures
+
+/// a catalog whose rules exist even for branches no page takes — the shape a
+/// component's `allStyles` has.
+private enum ProbeScope: StyleScope {
+	static let padding = Style([.padding(.two)])
+	static let layout = Style([.display(.flex), .alignItems(.center)])
+
+	static var allStyles: [Style] { [padding, layout] }
+}
+
+/// a minted dom target, so the test names an identity rather than a string.
+private enum ProbeTarget: String, DOMTarget {
+	case section = "probe-section"
+}

@@ -24,6 +24,12 @@ extension ViewModifier {
 
 // MARK: - Concrete Modifiers
 /// the modifier behind `.style(_:_:)`: one css declaration contributed to the element that opens next.
+///
+/// this is the modifier-shaped twin of ``ViewNode/dynamicStyle(_:_:)``, and the
+/// only other door that writes an inline `style=` on purpose: the value is the
+/// caller's, so no class token can name it and no rule can be harvested for it.
+/// every *named* style modifier folds into a `Style` instead — see
+/// `Documentation/ARCHITECTURE.md` and `ViewStyleModifiers.swift`.
 public struct InlineStyle: ViewModifier {
     public let property: CSSProperty
     public let value: String

@@ -37,7 +37,13 @@ struct PageScopeCensusTests {
 
     static func scopes() -> [CSSPageScope] {
         pages().map { page in
-            CSSPageScope(name: page.name, classes: Array(HTMLClassValidator.classes(in: page.html)))
+            // a folded style's `w-…` class is declared by the page's own
+            // `@layer host` block, not by the sheet; the census is a list of
+            // *sheet* classes (it is what the pruner keeps rules for), so the
+            // page's own layer is not part of it — listing those tokens would
+            // ask the pruner to keep rules that do not exist.
+            let sheetClasses = HTMLClassValidator.classes(in: page.html).filter { !$0.hasPrefix("w-") }
+            return CSSPageScope(name: page.name, classes: Array(sheetClasses))
         }
     }
 
@@ -90,7 +96,12 @@ struct PageScopeCensusTests {
         // page-scoped wrapper (the sheet does not define it, by design); the
         // `chart__*` family carries inline styles and is a registered prefix.
         for page in Self.pages() {
-            let undefined = HTMLClassValidator.undefinedClasses(in: page.html, extra: ["demo-section"])
+            // `demo-section` is the showcase's documented page-scoped wrapper;
+            // every `w-…` token is declared by the page's own host layer.
+            let hostLayer = Set(HTMLClassValidator.classes(in: page.html).filter { $0.hasPrefix("w-") })
+            let undefined = HTMLClassValidator.undefinedClasses(
+                in: page.html, extra: hostLayer.union(["demo-section"])
+            )
             #expect(undefined.isEmpty, "page '\(page.name)' renders undefined classes: \(undefined)")
         }
     }

@@ -1398,12 +1398,22 @@ final class ClickCounter: @unchecked Sendable {
 
 @Test("token-backed modifiers emit var() references")
 func tokenModifiersEmitVarReferences() {
-    let html = Text("Hi")
+    // the token padding folds into a harvested rule — the element names the
+    // class, and the page's host layer carries the declaration in token
+    // spelling. the deprecated colour door is still inline, so both halves of
+    // the token vocabulary are visible on one element.
+    let padding = Style([.padding(.four)])
+    let node = Text("Hi")
         .padding(.four)
         .foregroundColor(.primary)
-        .markup.html
-    #expect(html.contains("padding: var(--space-4);"), "got: \(html)")
+    let html = node.markup.html
+    #expect(html.contains("class=\"\(padding.token.cssClass)\""), "got: \(html)")
     #expect(html.contains("color: var(--color-primary-500);"), "got: \(html)")
+    let page = WebUIDocument(body: node, title: "tokens", includeRuntime: false, stylesheetURL: nil)
+    #expect(
+        page.harvestedManifest.compiledStyles.css.contains(".\(padding.token.cssClass){padding:var(--space-4);}"),
+        "got: \(page.harvestedManifest.compiledStyles.css)"
+    )
     let raw = Text("Hi").padding(16).markup.html
     #expect(raw.contains("padding: 16px;"), "raw Int overload must still exist: \(raw)")
 }

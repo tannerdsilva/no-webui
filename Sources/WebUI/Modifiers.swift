@@ -52,6 +52,22 @@ public enum SpacingAxis: Sendable, Hashable, CaseIterable { case horizontal, ver
 
 // MARK: - View Modifier Methods
 
+extension ViewNode {
+    /// apply several inline declarations in emit order.
+    ///
+    /// the batch door of ``ViewNode/dynamicStyle(_:_:)``: a modifier that emits
+    /// a multi-declaration inline style keeps one spelling for every site, so an
+    /// inline `style=` in the framework's output is always one of these two
+    /// calls and never a hand-built attribute.
+    fileprivate func dynamicStyles(_ declarations: [(property: CSSProperty, value: String)]) -> ViewNode {
+        var node = self
+        for declaration in declarations {
+            node = node.dynamicStyle(declaration.property, declaration.value)
+        }
+        return node
+    }
+}
+
 extension View {
 
     // MARK: - Background & Foreground
@@ -59,26 +75,26 @@ extension View {
     public consuming func backgroundColor(_ color: String) -> ViewNode {
         let node = viewNode
         _ = consume self
-        return node.adding(attributes: [.style(.backgroundColor, color)])
+        return node.dynamicStyle(.backgroundColor, color)
     }
     /// the token form: `background-color: var(--color-primary-500);` for `.primary`.
     @available(*, deprecated, message: "use .background(_: ColorToken)")
     public consuming func backgroundColor(_ token: ColorToken) -> ViewNode {
         let node = viewNode
         _ = consume self
-        return node.adding(attributes: [.style(.backgroundColor, "var(\(token.cssVariable))")])
+        return node.dynamicStyle(.backgroundColor, "var(\(token.cssVariable))")
     }
     @available(*, deprecated, message: "use .foregroundStyle(_: ColorToken)")
     public consuming func foregroundColor(_ color: String) -> ViewNode {
         let node = viewNode
         _ = consume self
-        return node.adding(attributes: [.style(.color, color)])
+        return node.dynamicStyle(.color, color)
     }
     @available(*, deprecated, message: "use .foregroundStyle(_: ColorToken)")
     public consuming func foregroundColor(_ token: ColorToken) -> ViewNode {
         let node = viewNode
         _ = consume self
-        return node.adding(attributes: [.style(.color, "var(\(token.cssVariable))")])
+        return node.dynamicStyle(.color, "var(\(token.cssVariable))")
     }
 
     // MARK: - Typography
@@ -86,21 +102,21 @@ extension View {
     public consuming func font(size: Int, weight: String = "normal") -> ViewNode {
         let node = viewNode
         _ = consume self
-        return node.adding(attributes: [.style(.fontSize, "\(size)px"), .style(.fontWeight, weight)])
+        return node.dynamicStyles([(.fontSize, "\(size)px"), (.fontWeight, weight)])
     }
     @available(*, deprecated, message: "use .font(_: TextStyle) and .fontWeight(_:)")
     public func font(size: Int, weight: FontWeight) -> ViewNode {
-        viewNode.adding(attributes: [.style(.fontSize, "\(size)px"), .style(.fontWeight, weight.rawValue)])
+        viewNode.dynamicStyles([(.fontSize, "\(size)px"), (.fontWeight, weight.rawValue)])
     }
     public consuming func fontFamily(_ family: String) -> ViewNode {
         let node = viewNode
         _ = consume self
-        return node.adding(attributes: [.style(.fontFamily, family)])
+        return node.dynamicStyle(.fontFamily, family)
     }
     public consuming func textAlign(_ alignment: String) -> ViewNode {
         let node = viewNode
         _ = consume self
-        return node.adding(attributes: [.style(.textAlign, alignment)])
+        return node.dynamicStyle(.textAlign, alignment)
     }
     public func textAlign(_ alignment: TextAlignment) -> ViewNode {
         textAlign(alignment.rawValue)
@@ -111,24 +127,24 @@ extension View {
     public consuming func padding(_ all: Int) -> ViewNode {
         let node = viewNode
         _ = consume self
-        return node.adding(attributes: [.style(.padding, "\(all)px")])
+        return node.dynamicStyle(.padding, "\(all)px")
     }
     public consuming func padding(_ token: SpaceToken) -> ViewNode {
         let node = viewNode
         _ = consume self
-        return node.adding(attributes: [.style(.padding, "var(\(token.cssVariable))")])
+        return node.styled(Style([.padding(token)]))
     }
     @available(*, deprecated, message: "use .padding(_: SpaceToken) on each axis")
     public consuming func padding(horizontal: Int, vertical: Int) -> ViewNode {
         let node = viewNode
         _ = consume self
-        return node.adding(attributes: [.style(.padding, "\(vertical)px \(horizontal)px")])
+        return node.dynamicStyle(.padding, "\(vertical)px \(horizontal)px")
     }
     @available(*, deprecated, message: "use the stack's spacing: or .padding(_:)")
     public consuming func margin(_ all: Int) -> ViewNode {
         let node = viewNode
         _ = consume self
-        return node.adding(attributes: [.style(.margin, "\(all)px")])
+        return node.dynamicStyle(.margin, "\(all)px")
     }
 
     // MARK: - Edge Spacing
@@ -137,14 +153,14 @@ extension View {
     public consuming func margin(_ space: SpaceToken) -> ViewNode {
         let node = viewNode
         _ = consume self
-        return node.adding(attributes: [.style(.margin, "var(\(space.cssVariable))")])
+        return node.dynamicStyle(.margin, "var(\(space.cssVariable))")
     }
     /// one token on one side: `margin-top: var(--space-N);`.
     @available(*, deprecated, message: "use the stack's spacing: or .padding(_:)")
     public consuming func margin(_ edge: Edge, _ space: SpaceToken) -> ViewNode {
         let node = viewNode
         _ = consume self
-        return node.adding(attributes: [.style(.custom("margin-\(edge.cssName)"), "var(\(space.cssVariable))")])
+        return node.dynamicStyle(.custom("margin-\(edge.cssName)"), "var(\(space.cssVariable))")
     }
     /// one token on one side: `padding-left: var(--space-N);`.
     ///
@@ -153,7 +169,7 @@ extension View {
     public consuming func padding(_ edge: Edge, _ space: SpaceToken = .four) -> ViewNode {
         let node = viewNode
         _ = consume self
-        return node.adding(attributes: [.style(.custom("padding-\(edge.cssName)"), "var(\(space.cssVariable))")])
+        return node.dynamicStyle(.custom("padding-\(edge.cssName)"), "var(\(space.cssVariable))")
     }
     /// the two-value shorthand: one declaration, `margin: <vertical> <horizontal>;`
     /// — css reads the first value as vertical, so the order here is deliberate.
@@ -170,7 +186,7 @@ extension View {
     ) -> ViewNode {
         let node = viewNode
         _ = consume self
-        return node.adding(attributes: [.style(.margin, "var(\(vertical.cssVariable)) var(\(horizontal.cssVariable))" )])
+        return node.dynamicStyle(.margin, "var(\(vertical.cssVariable)) var(\(horizontal.cssVariable))")
     }
     /// one token on both sides of an axis: two declarations, in one bag.
     ///
@@ -193,9 +209,9 @@ extension View {
         }
         let node = viewNode
         _ = consume self
-        return node.adding(attributes: [
-            .style(.custom("margin-\(first.cssName)"), "var(\(space.cssVariable))"),
-            .style(.custom("margin-\(second.cssName)"), "var(\(space.cssVariable))"),
+        return node.dynamicStyles([
+            (.custom("margin-\(first.cssName)"), "var(\(space.cssVariable))"),
+            (.custom("margin-\(second.cssName)"), "var(\(space.cssVariable))"),
         ])
     }
 
@@ -204,54 +220,66 @@ extension View {
     public consuming func maxWidth(_ width: String) -> ViewNode {
         let node = viewNode
         _ = consume self
-        return node.adding(attributes: [.style(.maxWidth, width)])
+        return node.dynamicStyle(.maxWidth, width)
     }
-    /// the typed form: `max-width: 48rem;`.
+    /// the typed form: `max-width: 48rem;` — as a harvested rule, not inline.
     @available(*, deprecated, message: "use .frame(maxWidth:)")
     public consuming func maxWidth(_ length: CSSLength) -> ViewNode {
         let node = viewNode
         _ = consume self
-        return node.adding(attributes: [.style(.maxWidth, length.cssText)])
+        return node.styled(Style([.maxWidth(length)]))
     }
     @available(*, deprecated, message: "use .frame(minWidth:)")
     public consuming func minWidth(_ width: String) -> ViewNode {
         let node = viewNode
         _ = consume self
-        return node.adding(attributes: [.style(.custom("min-width"), width)])
+        return node.dynamicStyle(.custom("min-width"), width)
     }
     /// the typed form: `min-width: 200px;`.
     @available(*, deprecated, message: "use .frame(minWidth:)")
     public consuming func minWidth(_ length: CSSLength) -> ViewNode {
         let node = viewNode
         _ = consume self
-        return node.adding(attributes: [.style(.custom("min-width"), length.cssText)])
+        return node.dynamicStyle(.custom("min-width"), length.cssText)
     }
     @available(*, deprecated, message: "use .frame(minHeight:)")
     public consuming func minHeight(_ height: String) -> ViewNode {
         let node = viewNode
         _ = consume self
-        return node.adding(attributes: [.style(.custom("min-height"), height)])
+        return node.dynamicStyle(.custom("min-height"), height)
     }
     /// the typed form: `min-height: 100vh;` — `CSSLength` spells it `.custom("100vh")`.
     @available(*, deprecated, message: "use .frame(minHeight:)")
     public consuming func minHeight(_ length: CSSLength) -> ViewNode {
         let node = viewNode
         _ = consume self
-        return node.adding(attributes: [.style(.custom("min-height"), length.cssText)])
+        return node.dynamicStyle(.custom("min-height"), length.cssText)
     }
 
     // MARK: - Layout
+    /// `display` from the closed ``DisplayValue`` vocabulary, as a harvested
+    /// rule; a value the vocabulary does not name stays inline, because no rule
+    /// can be compiled for a declaration this slice cannot type.
     @available(*, deprecated, message: "use a layout container: HStack, VStack or Grid")
     public consuming func display(_ display: String) -> ViewNode {
         let node = viewNode
         _ = consume self
-        return node.adding(attributes: [.style(.display, display)])
+        guard let value = DisplayValue(rawValue: display) else {
+            return node.dynamicStyle(.display, display)
+        }
+        return node.styled(Style([.display(value)]))
     }
+    /// a `flex` shorthand: a legal value folds into a harvested rule; a value
+    /// the declaration grammar refuses stays inline instead of shipping a rule
+    /// that would end itself early.
     @available(*, deprecated, message: "use .frame(...) or Spacer")
     public consuming func flex(_ flex: String) -> ViewNode {
         let node = viewNode
         _ = consume self
-        return node.adding(attributes: [.style(.flex, flex)])
+        guard let declaration = StyleDecl.raw(.flex, flex) else {
+            return node.dynamicStyle(.flex, flex)
+        }
+        return node.styled(Style([declaration]))
     }
 
     // MARK: - Fill
@@ -264,11 +292,11 @@ extension View {
     public consuming func fill() -> ViewNode {
         let node = viewNode
         _ = consume self
-        return node.adding(attributes: [
-            .style(.flex, "1 1 0%"),
-            .style(.custom("min-width"), "0"),
-            .style(.custom("min-height"), "0"),
-            .style(.custom("align-self"), "stretch"),
+        return node.dynamicStyles([
+            (.flex, "1 1 0%"),
+            (.custom("min-width"), "0"),
+            (.custom("min-height"), "0"),
+            (.custom("align-self"), "stretch"),
         ])
     }
 
@@ -278,10 +306,10 @@ extension View {
     public consuming func stretch() -> ViewNode {
         let node = viewNode
         _ = consume self
-        return node.adding(attributes: [
-            .style(.custom("align-self"), "stretch"),
-            .style(.custom("min-width"), "0"),
-            .style(.custom("min-height"), "0"),
+        return node.dynamicStyles([
+            (.custom("align-self"), "stretch"),
+            (.custom("min-width"), "0"),
+            (.custom("min-height"), "0"),
         ])
     }
 
@@ -291,7 +319,7 @@ extension View {
     public consuming func style(_ property: String, _ value: String) -> ViewNode {
         let node = viewNode
         _ = consume self
-        return node.adding(attributes: [.style(.custom(property), value)])
+        return node.dynamicStyle(.custom(property), value)
     }
 
     // MARK: - Borders
@@ -299,20 +327,20 @@ extension View {
     public consuming func border(_ border: String) -> ViewNode {
         let node = viewNode
         _ = consume self
-        return node.adding(attributes: [.style(.border, border)])
+        return node.dynamicStyle(.border, border)
     }
     @available(*, deprecated, message: "use .cornerRadius(_: RadiusToken)")
     public consuming func cornerRadius(_ radius: String) -> ViewNode {
         let node = viewNode
         _ = consume self
-        return node.adding(attributes: [.style(.borderRadius, radius)])
+        return node.dynamicStyle(.borderRadius, radius)
     }
 
     // MARK: - Visibility
     public consuming func showIf(_ condition: Bool) -> ViewNode {
         let node = viewNode
         _ = consume self
-        return condition ? node : node.adding(attributes: [.style(.display, "none")])
+        return condition ? node : node.dynamicStyle(.display, "none")
     }
 
     // MARK: - HTML Attributes
@@ -721,6 +749,39 @@ public enum TextStyle: Sendable, Hashable, CaseIterable {
         default: return nil
         }
     }
+
+    /// the size step as the ``FontSizeToken`` the variable name spells.
+    ///
+    /// the string above and this token are the same step; the token is what a
+    /// harvested rule needs, because a declaration takes a typed value.
+    public var sizeToken: FontSizeToken {
+        switch self {
+        case .largeTitle: return .display
+        case .title: return .huge
+        case .title2: return .xxxl
+        case .title3: return .xxl
+        case .headline: return .xl
+        case .subheadline: return .sm
+        case .body, .callout, .monospaced: return .base
+        case .caption: return .xs
+        }
+    }
+
+    /// the weight step this style carries, as the token the variable names.
+    public var weightToken: FontWeightToken? {
+        switch self {
+        case .headline: return .semibold
+        default: return nil
+        }
+    }
+
+    /// the family this style carries, as the token the variable names.
+    public var familyToken: FontFamilyToken? {
+        switch self {
+        case .monospaced: return .mono
+        default: return nil
+        }
+    }
 }
 
 // MARK: - SwiftUI Modifier Methods
@@ -753,84 +814,97 @@ extension View {
         maxHeight: CSSLength? = nil,
         alignment: Alignment = .center
     ) -> ViewNode {
-        var bag: [ElementAttribute] = []
-        if let width { bag.append(.style(.width, width.cssText)) }
-        if let height { bag.append(.style(.height, height.cssText)) }
-        if let minWidth { bag.append(.style(.custom("min-width"), minWidth.cssText)) }
-        if let maxWidth { bag.append(.style(.maxWidth, maxWidth.cssText)) }
-        if let minHeight { bag.append(.style(.custom("min-height"), minHeight.cssText)) }
-        if let maxHeight { bag.append(.style(.custom("max-height"), maxHeight.cssText)) }
+        var declarations: [(property: CSSProperty, value: String)] = []
+        if let width { declarations.append((.width, width.cssText)) }
+        if let height { declarations.append((.height, height.cssText)) }
+        if let minWidth { declarations.append((.custom("min-width"), minWidth.cssText)) }
+        if let maxWidth { declarations.append((.maxWidth, maxWidth.cssText)) }
+        if let minHeight { declarations.append((.custom("min-height"), minHeight.cssText)) }
+        if let maxHeight { declarations.append((.custom("max-height"), maxHeight.cssText)) }
         if alignment != .center {
-            bag.append(.style(.display, "flex"))
-            bag.append(.style(.alignItems, alignment.alignItems))
-            bag.append(.style(.custom("justify-content"), alignment.justifyContent))
+            declarations.append((.display, "flex"))
+            declarations.append((.alignItems, alignment.alignItems))
+            declarations.append((.custom("justify-content"), alignment.justifyContent))
         }
         let node = viewNode
         _ = consume self
-        return node.adding(attributes: bag)
+        return node.dynamicStyles(declarations)
     }
 
-    /// the token form of `backgroundColor`: `background-color: var(--color-…);`.
+    /// the token form of `backgroundColor`: `background-color: var(--color-…);`,
+    /// as a harvested rule the element names by class.
     public consuming func background(_ token: ColorToken) -> ViewNode {
         let node = viewNode
         _ = consume self
-        return node.adding(attributes: [.style(.backgroundColor, "var(\(token.cssVariable))")])
+        return node.styled(Style([.backgroundColor(token)]))
     }
 
-    /// the SwiftUI spelling of `foregroundColor(_:)`: `color: var(--color-…);`.
+    /// the SwiftUI spelling of `foregroundColor(_:)`: `color: var(--color-…);`,
+    /// as a harvested rule the element names by class.
     public consuming func foregroundStyle(_ token: ColorToken) -> ViewNode {
         let node = viewNode
         _ = consume self
-        return node.adding(attributes: [.style(.color, "var(\(token.cssVariable))")])
+        return node.styled(Style([.color(token)]))
     }
 
     /// one of SwiftUI's named text styles, as the sheet's size (and weight or family) tokens.
+    ///
+    /// the three declarations ride one rule, so a page of headings carries one
+    /// class per style rather than three inline declarations per heading.
     public consuming func font(_ style: TextStyle) -> ViewNode {
-        var bag: [ElementAttribute] = [.style(.fontSize, "var(\(style.fontSizeVariable))")]
-        if let weight = style.fontWeightVariable {
-            bag.append(.style(.fontWeight, "var(\(weight))"))
+        var declarations: [StyleDecl] = [.fontSize(style.sizeToken)]
+        if let weight = style.weightToken {
+            declarations.append(.fontWeight(weight))
         }
-        if let family = style.fontFamilyVariable {
-            bag.append(.style(.fontFamily, "var(\(family))"))
+        if let family = style.familyToken {
+            declarations.append(.fontFamily(family))
         }
         let node = viewNode
         _ = consume self
-        return node.adding(attributes: bag)
+        return node.styled(Style(declarations))
+    }
+
+    /// a named text style at an explicit weight step — the weight the sheet
+    /// declares, not a numeric one, so the rule keeps following the theme.
+    public consuming func font(_ style: TextStyle, weight: FontWeightToken) -> ViewNode {
+        let node = viewNode
+        _ = consume self
+        return node.styled(Style([.fontSize(style.sizeToken), .fontWeight(weight)]))
     }
 
     /// the type scale's weight step, as the numeric `font-weight` the sheet compares against.
     public consuming func fontWeight(_ weight: FontWeight) -> ViewNode {
         let node = viewNode
         _ = consume self
-        return node.adding(attributes: [.style(.fontWeight, weight.rawValue)])
+        return node.dynamicStyle(.fontWeight, weight.rawValue)
     }
 
     /// `font-weight: 700;` — the sheet's bold step.
     public consuming func bold() -> ViewNode {
         let node = viewNode
         _ = consume self
-        return node.adding(attributes: [.style(.fontWeight, FontWeight.bold.rawValue)])
+        return node.dynamicStyle(.fontWeight, FontWeight.bold.rawValue)
     }
 
     /// `font-style: italic;`.
     public consuming func italic() -> ViewNode {
         let node = viewNode
         _ = consume self
-        return node.adding(attributes: [.style(.custom("font-style"), "italic")])
+        return node.dynamicStyle(.custom("font-style"), "italic")
     }
 
     /// the sheet's monospace family: `font-family: var(--font-mono);`.
     public consuming func monospaced() -> ViewNode {
         let node = viewNode
         _ = consume self
-        return node.adding(attributes: [.style(.fontFamily, "var(--font-mono)")])
+        return node.dynamicStyle(.fontFamily, "var(--font-mono)")
     }
 
     /// one spacing token all round: `padding: var(--space-4);` — SwiftUI's `.padding()`.
     public consuming func padding() -> ViewNode {
         let node = viewNode
         _ = consume self
-        return node.adding(attributes: [.style(.padding, "var(\(SpaceToken.four.cssVariable))")])
+        return node.styled(Style([.padding(SpaceToken.four)]))
     }
 
     /// one token on both sides of an axis: two longhand declarations, in one bag.
@@ -847,9 +921,9 @@ extension View {
         }
         let node = viewNode
         _ = consume self
-        return node.adding(attributes: [
-            .style(.custom("padding-\(first.cssName)"), "var(\(space.cssVariable))"),
-            .style(.custom("padding-\(second.cssName)"), "var(\(space.cssVariable))"),
+        return node.dynamicStyles([
+            (.custom("padding-\(first.cssName)"), "var(\(space.cssVariable))"),
+            (.custom("padding-\(second.cssName)"), "var(\(space.cssVariable))"),
         ])
     }
 
@@ -859,14 +933,14 @@ extension View {
         let clamped = Swift.min(Swift.max(value, 0), 1)
         let node = viewNode
         _ = consume self
-        return node.adding(attributes: [.style(.custom("opacity"), Self.cssNumber(clamped))])
+        return node.dynamicStyle(.custom("opacity"), Self.cssNumber(clamped))
     }
 
     /// a corner radius from the sheet's `--radius-*` scale.
     public consuming func cornerRadius(_ token: RadiusToken) -> ViewNode {
         let node = viewNode
         _ = consume self
-        return node.adding(attributes: [.style(.borderRadius, "var(\(token.cssVariable))")])
+        return node.styled(Style([.cornerRadius(token)]))
     }
 
     /// layer `content` over this view at `alignment`.
@@ -882,11 +956,12 @@ extension View {
         @ViewBuilder content: () -> ViewNode
     ) -> ViewNode {
         let layered = content()
-        let layer = Element(.div, Self.overlayInsets(alignment)) { layered }.viewNode
-        return Element(.div, [.style(.custom("position"), "relative")]) {
+        let layer = Element(.div) { layered }.viewNode.dynamicStyles(Self.overlayInsets(alignment))
+        let host = Element(.div) {
             viewNode
             layer
         }.viewNode
+        return host.dynamicStyle(.custom("position"), "relative")
     }
 
     /// the SwiftUI spelling of `.onClick`: a tap re-renders the page.
@@ -902,41 +977,41 @@ extension View {
     }
 
     /// the absolute-placement declarations one alignment means, in emit order.
-    private static func overlayInsets(_ alignment: Alignment) -> [ElementAttribute] {
-        var bag: [ElementAttribute] = [.style(.custom("position"), "absolute")]
+    private static func overlayInsets(_ alignment: Alignment) -> [(property: CSSProperty, value: String)] {
+        var bag: [(property: CSSProperty, value: String)] = [(.custom("position"), "absolute")]
         switch alignment {
         case .center:
-            bag.append(.style(.custom("top"), "50%"))
-            bag.append(.style(.custom("left"), "50%"))
-            bag.append(.style(.custom("transform"), "translate(-50%, -50%)"))
+            bag.append((.custom("top"), "50%"))
+            bag.append((.custom("left"), "50%"))
+            bag.append((.custom("transform"), "translate(-50%, -50%)"))
         case .top:
-            bag.append(.style(.custom("top"), "0"))
-            bag.append(.style(.custom("left"), "50%"))
-            bag.append(.style(.custom("transform"), "translateX(-50%)"))
+            bag.append((.custom("top"), "0"))
+            bag.append((.custom("left"), "50%"))
+            bag.append((.custom("transform"), "translateX(-50%)"))
         case .bottom:
-            bag.append(.style(.custom("bottom"), "0"))
-            bag.append(.style(.custom("left"), "50%"))
-            bag.append(.style(.custom("transform"), "translateX(-50%)"))
+            bag.append((.custom("bottom"), "0"))
+            bag.append((.custom("left"), "50%"))
+            bag.append((.custom("transform"), "translateX(-50%)"))
         case .leading:
-            bag.append(.style(.custom("top"), "50%"))
-            bag.append(.style(.custom("left"), "0"))
-            bag.append(.style(.custom("transform"), "translateY(-50%)"))
+            bag.append((.custom("top"), "50%"))
+            bag.append((.custom("left"), "0"))
+            bag.append((.custom("transform"), "translateY(-50%)"))
         case .trailing:
-            bag.append(.style(.custom("top"), "50%"))
-            bag.append(.style(.custom("right"), "0"))
-            bag.append(.style(.custom("transform"), "translateY(-50%)"))
+            bag.append((.custom("top"), "50%"))
+            bag.append((.custom("right"), "0"))
+            bag.append((.custom("transform"), "translateY(-50%)"))
         case .topLeading:
-            bag.append(.style(.custom("top"), "0"))
-            bag.append(.style(.custom("left"), "0"))
+            bag.append((.custom("top"), "0"))
+            bag.append((.custom("left"), "0"))
         case .topTrailing:
-            bag.append(.style(.custom("top"), "0"))
-            bag.append(.style(.custom("right"), "0"))
+            bag.append((.custom("top"), "0"))
+            bag.append((.custom("right"), "0"))
         case .bottomLeading:
-            bag.append(.style(.custom("bottom"), "0"))
-            bag.append(.style(.custom("left"), "0"))
+            bag.append((.custom("bottom"), "0"))
+            bag.append((.custom("left"), "0"))
         case .bottomTrailing:
-            bag.append(.style(.custom("bottom"), "0"))
-            bag.append(.style(.custom("right"), "0"))
+            bag.append((.custom("bottom"), "0"))
+            bag.append((.custom("right"), "0"))
         }
         return bag
     }
@@ -997,14 +1072,14 @@ extension View {
 	public consuming func tint(_ token: ColorToken) -> ViewNode {
 		let node = viewNode
 		_ = consume self
-		return node.adding(attributes: [.style(.custom("accent-color"), "var(\(token.cssVariable))")])
+		return node.dynamicStyle(.custom("accent-color"), "var(\(token.cssVariable))")
 	}
 
 	/// clip this view to `shape` — one `clip-path` declaration.
 	public consuming func clipShape(_ shape: ClipShape) -> ViewNode {
 		let node = viewNode
 		_ = consume self
-		return node.adding(attributes: [.style(.custom("clip-path"), shape.clipPath)])
+		return node.dynamicStyle(.custom("clip-path"), shape.clipPath)
 	}
 
 	/// a drop shadow: `box-shadow: <x> <y> <radius> var(--color-…);`.
@@ -1021,16 +1096,21 @@ extension View {
 	) -> ViewNode {
 		let node = viewNode
 		_ = consume self
-		return node.adding(attributes: [
-			.style(.custom("box-shadow"), "\(x)px \(y)px \(radius)px var(\(color.cssVariable))"),
-		])
+		return node.styled(Style([.shadow(x: x, y: y, blur: radius, color: color)]))
+	}
+
+	/// one of the sheet's four `--shadow-*` elevation steps, as a harvested rule.
+	public consuming func shadow(_ token: ShadowToken) -> ViewNode {
+		let node = viewNode
+		_ = consume self
+		return node.styled(Style([.shadow(token)]))
 	}
 
 	/// a gaussian blur: `filter: blur(<radius>px);`.
 	public consuming func blur(radius: Int) -> ViewNode {
 		let node = viewNode
 		_ = consume self
-		return node.adding(attributes: [.style(.custom("filter"), "blur(\(radius)px)")])
+		return node.dynamicStyle(.custom("filter"), "blur(\(radius)px)")
 	}
 
 	/// a solid border in a token colour: `border: <width> solid var(--color-…);`.
@@ -1039,15 +1119,15 @@ extension View {
 	/// caller asks for — `1` emits `var(--border-width)`, `2` emits
 	/// `var(--border-width-2)`, and anything else is the px length it says.
 	public consuming func border(_ token: ColorToken, width: Int = 1) -> ViewNode {
-		let widthText: String
-		switch width {
-		case 1: widthText = "var(--border-width)"
-		case 2: widthText = "var(--border-width-2)"
-		default: widthText = "\(width)px"
-		}
 		let node = viewNode
 		_ = consume self
-		return node.adding(attributes: [.style(.border, "\(widthText) solid var(\(token.cssVariable))")])
+		let step: BorderWidth
+		switch width {
+		case 1: step = .hairline
+		case 2: step = .thick
+		default: step = .px(width)
+		}
+		return node.styled(Style([.border(step, color: token)]))
 	}
 
 	// MARK: - Type control
@@ -1062,11 +1142,11 @@ extension View {
 		guard let limit else { return viewNode }
 		let node = viewNode
 		_ = consume self
-		return node.adding(attributes: [
-			.style(.display, "-webkit-box"),
-			.style(.custom("-webkit-box-orient"), "vertical"),
-			.style(.custom("-webkit-line-clamp"), "\(limit)"),
-			.style(.overflow, "hidden"),
+		return node.dynamicStyles([
+			(.display, "-webkit-box"),
+			(.custom("-webkit-box-orient"), "vertical"),
+			(.custom("-webkit-line-clamp"), "\(limit)"),
+			(.overflow, "hidden"),
 		])
 	}
 
@@ -1077,14 +1157,14 @@ extension View {
 	public consuming func multilineTextAlignment(_ alignment: TextAlignment) -> ViewNode {
 		let node = viewNode
 		_ = consume self
-		return node.adding(attributes: [.style(.textAlign, alignment.rawValue)])
+		return node.dynamicStyle(.textAlign, alignment.rawValue)
 	}
 
 	/// whether a reader may select this view's text: `user-select: text|none;`.
 	public consuming func textSelection(_ enabled: Bool = true) -> ViewNode {
 		let node = viewNode
 		_ = consume self
-		return node.adding(attributes: [.style(.custom("user-select"), enabled ? "text" : "none")])
+		return node.dynamicStyle(.custom("user-select"), enabled ? "text" : "none")
 	}
 
 	/// size this view to its content on the named axes, keeping a flex parent
@@ -1094,13 +1174,13 @@ extension View {
 	/// both axes false is the view itself: no declaration, no node.
 	public consuming func fixedSize(horizontal: Bool = false, vertical: Bool = false) -> ViewNode {
 		guard horizontal || vertical else { return viewNode }
-		var bag: [ElementAttribute] = []
-		if horizontal { bag.append(.style(.width, "max-content")) }
-		if vertical { bag.append(.style(.height, "max-content")) }
-		bag.append(.style(.custom("flex-shrink"), "0"))
+		var declarations: [(property: CSSProperty, value: String)] = []
+		if horizontal { declarations.append((.width, "max-content")) }
+		if vertical { declarations.append((.height, "max-content")) }
+		declarations.append((.custom("flex-shrink"), "0"))
 		let node = viewNode
 		_ = consume self
-		return node.adding(attributes: bag)
+		return node.dynamicStyles(declarations)
 	}
 
 	// MARK: - Geometry
@@ -1112,28 +1192,28 @@ extension View {
 	public consuming func offset(x: Int = 0, y: Int = 0) -> ViewNode {
 		let node = viewNode
 		_ = consume self
-		return node.adding(attributes: [.style(.custom("translate"), "\(x)px \(y)px")])
+		return node.dynamicStyle(.custom("translate"), "\(x)px \(y)px")
 	}
 
 	/// the stacking order inside the parent's stacking context: `z-index: <n>;`.
 	public consuming func zIndex(_ value: Int) -> ViewNode {
 		let node = viewNode
 		_ = consume self
-		return node.adding(attributes: [.style(.custom("z-index"), "\(value)")])
+		return node.dynamicStyle(.custom("z-index"), "\(value)")
 	}
 
 	/// a uniform scale: `scale: <factor>;`.
 	public consuming func scaleEffect(_ factor: Double) -> ViewNode {
 		let node = viewNode
 		_ = consume self
-		return node.adding(attributes: [.style(.custom("scale"), Self.cssNumber(factor))])
+		return node.dynamicStyle(.custom("scale"), Self.cssNumber(factor))
 	}
 
 	/// a rotation in degrees: `rotate: <degrees>deg;`.
 	public consuming func rotationEffect(_ degrees: Double) -> ViewNode {
 		let node = viewNode
 		_ = consume self
-		return node.adding(attributes: [.style(.custom("rotate"), "\(Self.cssNumber(degrees))deg")])
+		return node.dynamicStyle(.custom("rotate"), "\(Self.cssNumber(degrees))deg")
 	}
 
 	// MARK: - Accessibility
@@ -1253,11 +1333,13 @@ extension View {
 	public consuming func navigationTitle(_ title: String) -> ViewNode {
 		let node = viewNode
 		_ = consume self
-		let heading = Element(.h1, [
-			.style(.fontSize, "var(--font-size-3xl)"),
-			.style(.fontWeight, "var(--font-weight-semibold)"),
-			.style(.margin, "0 0 var(--space-3)"),
-		]) { Text(title) }
+		let heading = Element(.h1) {
+			Text(title)
+		}.viewNode.dynamicStyles([
+			(.fontSize, "var(--font-size-3xl)"),
+			(.fontWeight, "var(--font-weight-semibold)"),
+			(.margin, "0 0 var(--space-3)"),
+		])
 		return Group {
 			heading
 			node

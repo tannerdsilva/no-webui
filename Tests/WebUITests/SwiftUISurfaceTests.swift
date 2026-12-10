@@ -30,6 +30,42 @@ extension WebUITestRoot {
 			RenderContext(router: EventRouter(), session: RenderSessionID(name))
 		}
 
+		/// the markup a view renders and the host layer its walk compiles.
+		private func folded(_ view: some View) -> (html: String, sheet: String) {
+			let node = view.viewNode
+			let page = WebUIDocument(body: node, title: "fold", includeRuntime: false, stylesheetURL: nil)
+			return (node.markup.html, page.harvestedManifest.compiledStyles.css)
+		}
+
+		/// a folded style, pinned twice: the element names exactly the style's
+		/// token and nothing inline, and the host layer carries the rule written
+		/// here. the rule text is spelled out rather than derived, so the
+		/// declarations the sheet ships are still the assertion.
+		private func expectFolded(
+			_ view: some View,
+			_ declarations: [StyleDecl],
+			_ rule: String,
+			sourceLocation: SourceLocation = #_sourceLocation
+		) {
+			let style = Style(declarations)
+			let page = folded(view)
+			#expect(
+				page.html == "<div class=\"\(style.token.cssClass)\">x</div>",
+				"got: \(page.html)",
+				sourceLocation: sourceLocation
+			)
+			#expect(
+				!page.html.contains("style="),
+				"an inline style survived: \(page.html)",
+				sourceLocation: sourceLocation
+			)
+			#expect(
+				page.sheet.contains(".\(style.token.cssClass){\(rule)}"),
+				"got: \(page.sheet)",
+				sourceLocation: sourceLocation
+			)
+		}
+
 		// MARK: - View.body
 
 		/// a composed view: three levels of `body`, none of which renders bytes of its own.
@@ -256,32 +292,46 @@ extension WebUITestRoot {
 
 		@Test("background and foregroundStyle emit the sheet's colour tokens")
 		func colourModifiers() {
-			let background = Div { Text("x") }.background(.backgroundRaised).markup.html
-			#expect(background == #"<div style="background-color: var(--color-bg-raised);">x</div>"#)
-
-			let foreground = Div { Text("x") }.foregroundStyle(.textMuted).markup.html
-			#expect(foreground == #"<div style="color: var(--color-text-muted);">x</div>"#)
+			expectFolded(
+				Div { Text("x") }.background(.backgroundRaised),
+				[.backgroundColor(.backgroundRaised)],
+				"background-color:var(--color-bg-raised);"
+			)
+			expectFolded(
+				Div { Text("x") }.foregroundStyle(.textMuted),
+				[.color(.textMuted)],
+				"color:var(--color-text-muted);"
+			)
 		}
 
 		@Test("font maps every style onto a real --font-size step")
 		func fontStyles() {
-			#expect(Div { Text("x") }.font(.largeTitle).markup.html.contains("font-size: var(--font-size-5xl);"))
-			#expect(Div { Text("x") }.font(.title).markup.html.contains("font-size: var(--font-size-4xl);"))
-			#expect(Div { Text("x") }.font(.title2).markup.html.contains("font-size: var(--font-size-3xl);"))
-			#expect(Div { Text("x") }.font(.title3).markup.html.contains("font-size: var(--font-size-2xl);"))
-			#expect(Div { Text("x") }.font(.subheadline).markup.html.contains("font-size: var(--font-size-sm);"))
-			#expect(Div { Text("x") }.font(.body).markup.html.contains("font-size: var(--font-size-base);"))
-			#expect(Div { Text("x") }.font(.callout).markup.html.contains("font-size: var(--font-size-base);"))
-			#expect(Div { Text("x") }.font(.caption).markup.html.contains("font-size: var(--font-size-xs);"))
+			expectFolded(Div { Text("x") }.font(.largeTitle), [.fontSize(.display)], "font-size:var(--font-size-5xl);")
+			expectFolded(Div { Text("x") }.font(.title), [.fontSize(.huge)], "font-size:var(--font-size-4xl);")
+			expectFolded(Div { Text("x") }.font(.title2), [.fontSize(.xxxl)], "font-size:var(--font-size-3xl);")
+			expectFolded(Div { Text("x") }.font(.title3), [.fontSize(.xxl)], "font-size:var(--font-size-2xl);")
+			expectFolded(Div { Text("x") }.font(.subheadline), [.fontSize(.sm)], "font-size:var(--font-size-sm);")
+			expectFolded(Div { Text("x") }.font(.body), [.fontSize(.base)], "font-size:var(--font-size-base);")
+			expectFolded(Div { Text("x") }.font(.callout), [.fontSize(.base)], "font-size:var(--font-size-base);")
+			expectFolded(Div { Text("x") }.font(.caption), [.fontSize(.xs)], "font-size:var(--font-size-xs);")
 
-			// headline carries its weight, monospaced its family.
-			#expect(
-				Div { Text("x") }.font(.headline).markup.html
-					== #"<div style="font-size: var(--font-size-xl); font-weight: var(--font-weight-semibold);">x</div>"#
+			// headline carries its weight, monospaced its family: one rule, both
+			// declarations, in the order the style emits them.
+			expectFolded(
+				Div { Text("x") }.font(.headline),
+				[.fontSize(.xl), .fontWeight(.semibold)],
+				"font-size:var(--font-size-xl);font-weight:var(--font-weight-semibold);"
 			)
-			#expect(
-				Div { Text("x") }.font(.monospaced).markup.html
-					== #"<div style="font-size: var(--font-size-base); font-family: var(--font-mono);">x</div>"#
+			expectFolded(
+				Div { Text("x") }.font(.monospaced),
+				[.fontSize(.base), .fontFamily(.mono)],
+				"font-size:var(--font-size-base);font-family:var(--font-mono);"
+			)
+			// the explicit weight door names the sheet's step, not a number.
+			expectFolded(
+				Div { Text("x") }.font(.body, weight: .medium),
+				[.fontSize(.base), .fontWeight(.medium)],
+				"font-size:var(--font-size-base);font-weight:var(--font-weight-medium);"
 			)
 		}
 
@@ -295,7 +345,9 @@ extension WebUITestRoot {
 
 		@Test("the three padding spellings emit the longhands they mean")
 		func paddingShorthands() {
-			#expect(Div { Text("x") }.padding().markup.html == #"<div style="padding: var(--space-4);">x</div>"#)
+			expectFolded(Div { Text("x") }.padding(), [.padding(.four)], "padding:var(--space-4);")
+			// the edge and axis spellings are longhands, and they keep the inline
+			// fold `EdgeSpacingTests` pins: one style attribute, in call order.
 			#expect(
 				Div { Text("x") }.padding(.horizontal).markup.html
 					== #"<div style="padding-left: var(--space-4); padding-right: var(--space-4);">x</div>"#
@@ -306,6 +358,8 @@ extension WebUITestRoot {
 			)
 			#expect(Div { Text("x") }.padding(.top).markup.html == #"<div style="padding-top: var(--space-4);">x</div>"#)
 			#expect(Div { Text("x") }.padding(.left, .six).markup.html == #"<div style="padding-left: var(--space-6);">x</div>"#)
+			// the token form that does fold is the one the class names
+			expectFolded(Div { Text("x") }.padding(.four), [.padding(.four)], "padding:var(--space-4);")
 		}
 
 		@Test("opacity clamps to 0...1")
@@ -317,8 +371,8 @@ extension WebUITestRoot {
 
 		@Test("cornerRadius names the sheet's radius scale")
 		func cornerRadiusUsesTheSheet() {
-			#expect(Div { Text("x") }.cornerRadius(.card).markup.html == #"<div style="border-radius: var(--radius-card);">x</div>"#)
-			#expect(Div { Text("x") }.cornerRadius(.full).markup.html == #"<div style="border-radius: var(--radius-full);">x</div>"#)
+			expectFolded(Div { Text("x") }.cornerRadius(.card), [.cornerRadius(.card)], "border-radius:var(--radius-card);")
+			expectFolded(Div { Text("x") }.cornerRadius(.full), [.cornerRadius(.full)], "border-radius:var(--radius-full);")
 			// the string door is still the string door — exercised with the other
 			// deprecated doors in `deprecatedModifiersStillRender`.
 		}
@@ -589,13 +643,21 @@ extension WebUITestRoot {
 
 		@Test("shadow emits x, y, blur and a token colour")
 		func shadowMarkup() {
-			#expect(
-				Div { Text("x") }.shadow().markup.html
-					== #"<div style="box-shadow: 0px 0px 4px var(--color-border-strong);">x</div>"#
+			expectFolded(
+				Div { Text("x") }.shadow(),
+				[.shadow(x: 0, y: 0, blur: 4, color: .borderStrong)],
+				"box-shadow:0px 0px 4px var(--color-border-strong);"
 			)
-			#expect(
-				Div { Text("x") }.shadow(color: .text, radius: 8, x: 0, y: 2).markup.html
-					== #"<div style="box-shadow: 0px 2px 8px var(--color-text);">x</div>"#
+			expectFolded(
+				Div { Text("x") }.shadow(color: .text, radius: 8, x: 0, y: 2),
+				[.shadow(x: 0, y: 2, blur: 8, color: .text)],
+				"box-shadow:0px 2px 8px var(--color-text);"
+			)
+			// the elevation scale door: one sheet step, one rule.
+			expectFolded(
+				Div { Text("x") }.shadow(.lg),
+				[.shadow(.lg)],
+				"box-shadow:var(--shadow-lg);"
 			)
 		}
 
@@ -606,13 +668,20 @@ extension WebUITestRoot {
 
 		@Test("border takes a colour token and the sheet's own width steps")
 		func borderMarkup() {
-			#expect(
-				Div { Text("x") }.border(.border).markup.html
-					== #"<div style="border: var(--border-width) solid var(--color-border);">x</div>"#
+			expectFolded(
+				Div { Text("x") }.border(.border),
+				[.border(.hairline, color: .border)],
+				"border:var(--border-width) solid var(--color-border);"
 			)
-			#expect(
-				Div { Text("x") }.border(.danger, width: 2).markup.html
-					== #"<div style="border: var(--border-width-2) solid var(--color-danger);">x</div>"#
+			expectFolded(
+				Div { Text("x") }.border(.danger, width: 2),
+				[.border(.thick, color: .danger)],
+				"border:var(--border-width-2) solid var(--color-danger);"
+			)
+			expectFolded(
+				Div { Text("x") }.border(.border, width: 3),
+				[.border(.px(3), color: .border)],
+				"border:3px solid var(--color-border);"
 			)
 		}
 
@@ -952,7 +1021,7 @@ extension WebUITestRoot {
 		/// in a deprecated declaration so the calls do not warn in this file.
 		@available(*, deprecated, message: "exercises the 26 deprecated modifier doors")
 		@Test("every deprecated modifier still renders its 1.x bytes")
-		func deprecatedModifiersStillRender() {
+		func deprecatedModifiersStillRender() throws {
 			let x = { Div { Text("x") } }
 			#expect(x().backgroundColor("red").markup.html == #"<div style="background-color: red;">x</div>"#)
 			#expect(
@@ -983,13 +1052,20 @@ extension WebUITestRoot {
 					== #"<div style="margin-top: var(--space-2); margin-bottom: var(--space-2);">x</div>"#
 			)
 			#expect(x().maxWidth("50%").markup.html == #"<div style="max-width: 50%;">x</div>"#)
-			#expect(x().maxWidth(.percent(50)).markup.html == #"<div style="max-width: 50%;">x</div>"#)
+			expectFolded(x().maxWidth(.percent(50)), [.maxWidth(.percent(50))], "max-width:50%;")
+			#expect(x().maxWidth("50%").markup.html == #"<div style="max-width: 50%;">x</div>"#)
 			#expect(x().minWidth("10rem").markup.html == #"<div style="min-width: 10rem;">x</div>"#)
 			#expect(x().minWidth(.rem(10)).markup.html == #"<div style="min-width: 10rem;">x</div>"#)
 			#expect(x().minHeight("100vh").markup.html == #"<div style="min-height: 100vh;">x</div>"#)
 			#expect(x().minHeight(.custom("100vh")).markup.html == #"<div style="min-height: 100vh;">x</div>"#)
-			#expect(x().display("flex").markup.html == #"<div style="display: flex;">x</div>"#)
-			#expect(x().flex("1").markup.html == #"<div style="flex: 1;">x</div>"#)
+			expectFolded(x().display("flex"), [.display(.flex)], "display:flex;")
+			// a value the closed vocabulary does not name keeps the inline door
+			#expect(x().display("inline-grid").markup.html == #"<div style="display: inline-grid;">x</div>"#)
+			let flexOne = try #require(StyleDecl.raw(.flex, "1"))
+			expectFolded(x().flex("1"), [flexOne], "flex:1;")
+			// a value the declaration grammar refuses stays inline rather than
+			// shipping a rule that would end itself early
+			#expect(x().flex("1; color: red").markup.html.contains("style="))
 			#expect(x().style("gap", "1rem").markup.html == #"<div style="gap: 1rem;">x</div>"#)
 			#expect(x().border("1px solid red").markup.html == #"<div style="border: 1px solid red;">x</div>"#)
 			#expect(x().cornerRadius("2px").markup.html == #"<div style="border-radius: 2px;">x</div>"#)

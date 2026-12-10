@@ -27,7 +27,7 @@ import WebUIBlocks
 // path coordinates (two decimals) instead of the legacy renderer's rounded
 // integer shortcuts. no non-chart element changed; the mobile audit (77/77) and
 // the recorded render snapshot move with this pin.
-private let showcaseBytePin = 176591
+private let showcaseBytePin = 176533
 
 // pins the showcase's live interactive surface. if a wiring migration (like
 // the WebUIButton onTap flip, or a component dropping its typed handler)

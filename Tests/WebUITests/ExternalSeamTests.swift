@@ -67,7 +67,17 @@ struct ExternalSeamTests {
 
 	@Test("a typed length reaches max-width, min-width and min-height")
 	func typedDimensionModifiers() {
-		#expect(Div { Text("x") }.maxWidth(.rem(48)).markup.html == "<div style=\"max-width: 48rem;\">x</div>")
+		// the token-free typed door folds into a rule: the element names the
+		// style's class and the compiler this module re-exports carries the
+		// declaration the page's document would ship.
+		let maxWidthStyle = Style([.maxWidth(.rem(48))])
+		let maxWidth = Div { Text("x") }.maxWidth(.rem(48)).markup.html
+		#expect(maxWidth == "<div class=\"\(maxWidthStyle.token.cssClass)\">x</div>", "got: \(maxWidth)")
+		#expect(
+			StyleCompiler.compile([maxWidthStyle]).css
+				.contains(".\(maxWidthStyle.token.cssClass){max-width:48rem;}"),
+			"the rule is not in the compiled sheet"
+		)
 		#expect(Div { Text("x") }.minWidth(.px(200)).markup.html == "<div style=\"min-width: 200px;\">x</div>")
 		#expect(
 			Div { Text("x") }.minHeight(.custom("100vh")).markup.html

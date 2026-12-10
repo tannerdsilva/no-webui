@@ -22,6 +22,14 @@ private func rendered(_ view: some View) -> String {
 	view.markup.html
 }
 
+/// the markup a view renders and the host layer its walk compiles, so a folded
+/// style is pinned twice: the class on the element, and the rule in the sheet.
+private func renderedPage(_ view: some View) -> (html: String, sheet: String) {
+	let node = view.viewNode
+	let page = WebUIDocument(body: node, title: "surface", includeRuntime: false, stylesheetURL: nil)
+	return (node.markup.html, page.harvestedManifest.compiledStyles.css)
+}
+
 // MARK: - the asset toolkit
 
 // the public surface `Documentation/ASSETS.md` documents, referenced here at compile time
@@ -144,8 +152,13 @@ func layoutSurfacePins() {
 
 @Test("modifier surface pins token values and layout helpers")
 func modifierSurfacePins() {
-	let padded = rendered(Text("x").padding(SpaceToken.four))
-	#expect(padded.contains("var(--space-4)"))
+	let paddingStyle = Style([.padding(.four)])
+	let padded = renderedPage(Text("x").padding(SpaceToken.four))
+	#expect(padded.html == "<span class=\"\(paddingStyle.token.cssClass)\">x</span>", "got: \(padded.html)")
+	#expect(
+		padded.sheet.contains(".\(paddingStyle.token.cssClass){padding:var(--space-4);}"),
+		"got: \(padded.sheet)"
+	)
 	let px = rendered(Text("x").padding(12))
 	#expect(px.contains("padding: 12px"))
 	let margin = rendered(Text("x").margin(8))
