@@ -746,7 +746,10 @@ struct WebUIBudgetPlugin: CommandPlugin {
         // could ride a page-hosted sheet instead of the artifact — recorded as the
         // reclamation lever in the 10.0 ledger §8.19). ceilings move to the smallest
         // hundred strictly above the measurement, per this gate's own rule.
-        "WebUICounterIsland.wasm": 406_400,
+                // +341 B from the `.styled(Style)` harvest case in `RenderArena` (the attribute
+        // door now records its style, so the rule ships); every island links the wire leaf,
+        // so every artifact moved by the same amount.
+        "WebUICounterIsland.wasm": 406_700,
         // `WebUICanvaWorkspaceIsland.wasm` — measured 2026-12-08 (N3a): the
         // ten-thousand-shape workspace moved onto the unified `InteractiveIsland`
         // door (HostEvent decode, HostSink render, per-shape pose stamp, WUI2 link
@@ -778,7 +781,10 @@ struct WebUIBudgetPlugin: CommandPlugin {
         // could ride a page-hosted sheet instead of the artifact — recorded as the
         // reclamation lever in the 10.0 ledger §8.19). ceilings move to the smallest
         // hundred strictly above the measurement, per this gate's own rule.
-        "WebUICanvaWorkspaceIsland.wasm": 505_300,
+                // +341 B from the `.styled(Style)` harvest case in `RenderArena` (the attribute
+        // door now records its style, so the rule ships); every island links the wire leaf,
+        // so every artifact moved by the same amount.
+        "WebUICanvaWorkspaceIsland.wasm": 505_700,
         // `WebUIWorkspacesIsland.wasm` — re-measured 2026-12-08 (N3b): the
         // million-row grid moved onto the unified `InteractiveIsland` +
         // `WorkerCompute` door. the artifact now links `HostEvent`'s decode,
@@ -801,7 +807,10 @@ struct WebUIBudgetPlugin: CommandPlugin {
         // could ride a page-hosted sheet instead of the artifact — recorded as the
         // reclamation lever in the 10.0 ledger §8.19). ceilings move to the smallest
         // hundred strictly above the measurement, per this gate's own rule.
-        "WebUIWorkspacesIsland.wasm": 665_300,
+                // +341 B from the `.styled(Style)` harvest case in `RenderArena` (the attribute
+        // door now records its style, so the rule ships); every island links the wire leaf,
+        // so every artifact moved by the same amount.
+        "WebUIWorkspacesIsland.wasm": 665_700,
         // `WebUIEditorIsland.wasm` — re-measured 2026-12-07 (d21): the document
         // editor gained the accessibility mirror (blocks, inline runs and the
         // `a11y_flush` call beside every paint) and strips to 632,034 B /
@@ -816,7 +825,10 @@ struct WebUIBudgetPlugin: CommandPlugin {
         // could ride a page-hosted sheet instead of the artifact — recorded as the
         // reclamation lever in the 10.0 ledger §8.19). ceilings move to the smallest
         // hundred strictly above the measurement, per this gate's own rule.
-        "WebUIEditorIsland.wasm": 692_900,
+                // +341 B from the `.styled(Style)` harvest case in `RenderArena` (the attribute
+        // door now records its style, so the rule ships); every island links the wire leaf,
+        // so every artifact moved by the same amount.
+        "WebUIEditorIsland.wasm": 693_300,
         // `WebUISignatureIsland.wasm` — measured 2026-12-08 (N3c-fix): the pad
         // became a real capability product. its capability module is
         // `WebUISignatureIsland`'s library half (`WebUISignaturePad`: the state
@@ -836,7 +848,10 @@ struct WebUIBudgetPlugin: CommandPlugin {
         // could ride a page-hosted sheet instead of the artifact — recorded as the
         // reclamation lever in the 10.0 ledger §8.19). ceilings move to the smallest
         // hundred strictly above the measurement, per this gate's own rule.
-        "WebUISignatureIsland.wasm": 447_200,
+                // +341 B from the `.styled(Style)` harvest case in `RenderArena` (the attribute
+        // door now records its style, so the rule ships); every island links the wire leaf,
+        // so every artifact moved by the same amount.
+        "WebUISignatureIsland.wasm": 447_500,
     ]
 
     /// the ceiling that applies to one island artifact.
