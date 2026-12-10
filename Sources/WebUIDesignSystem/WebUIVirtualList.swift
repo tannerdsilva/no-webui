@@ -82,6 +82,9 @@ public struct WebUIVirtualList: View {
 		// no class names and no sheet dependency — the geometry is inline, so
 		// every style value is carried verbatim through `.custom` (the typed
 		// `.style` door spells `property: value;`, which is different bytes).
+		// `role="presentation"` takes the typed `.role` door. `list`, `listitem`
+		// and `aria-posinset`/`aria-setsize` have no ``AriaRole``/``Aria`` case,
+		// so they stay raw attributes rather than gaining a vocabulary here.
 		var outer: [ElementAttribute] = [.custom(name: "role", value: "list")]
 		if let id { outer.append(.id(id)) }
 		outer.append(.behavior(name: "data-virtual-list", value: ""))
@@ -93,12 +96,12 @@ public struct WebUIVirtualList: View {
 		outer.append(.custom(name: "style", value: "position:relative;height:\(viewportHeight)px;overflow-y:auto;overflow-x:hidden"))
 
 		let sizer: [ElementAttribute] = [
-			.custom(name: "role", value: "presentation"),
+			.role(.presentation),
 			.behavior(name: "data-virtual-sizer", value: ""),
 			.custom(name: "style", value: "position:relative;height:\(window.scroll.scrollHeight)px"),
 		]
 		let layer: [ElementAttribute] = [
-			.custom(name: "role", value: "presentation"),
+			.role(.presentation),
 			.behavior(name: "data-virtual-window", value: ""),
 			.custom(name: "style", value: "position:absolute;left:0;right:0;top:0;transform:translateY(\(window.layerTop)px)"),
 		]

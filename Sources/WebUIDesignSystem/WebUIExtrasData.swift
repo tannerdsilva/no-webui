@@ -34,21 +34,21 @@ public struct WebUICalendar: View {
     }
 
     public var body: some View {
-        var attributes: [ElementAttribute] = [.class(ClassName("calendar"))]
+        var attributes: [ElementAttribute] = [.sheetClass(SheetClass.calendar)]
         if let id { attributes += wiredControlAttributeList(id: id, event: .click, handler: onChange) }
         return Element(.div, attributes) {
-            Element(.div, [.class(ClassName("calendar__header"))]) {
-                Element(.div, [.class(ClassName("calendar__month"))]) { Text(month) }
-                Element(.div, [.class(ClassName("calendar__nav"))]) {
+            Element(.div, [.sheetClass(SheetClass.calendarHeader)]) {
+                Element(.div, [.sheetClass(SheetClass.calendarMonth)]) { Text(month) }
+                Element(.div, [.sheetClass(SheetClass.calendarNav)]) {
                     Element(.button, [.aria([.label(RenderContext.currentStrings.previous)])]) { Text("‹") }
                     Element(.button, [.aria([.label(RenderContext.currentStrings.next)])]) { Text("›") }
-                    Element(.button, [.class(ClassName("calendar__today"))]) {
+                    Element(.button, [.sheetClass(SheetClass.calendarToday)]) {
                         Text(RenderContext.currentStrings.today)
                     }
                 }
             }
-            Element(.div, [.class(ClassName("calendar__grid"))]) {
-                weekdays.map { weekday in Element(.div, [.class(ClassName("calendar__weekday"))]) { Text(weekday) } }
+            Element(.div, [.sheetClass(SheetClass.calendarGrid)]) {
+                weekdays.map { weekday in Element(.div, [.sheetClass(SheetClass.calendarWeekday)]) { Text(weekday) } }
                 days.enumerated().map { dayNode($0.element, index: $0.offset) }
             }
         }
@@ -57,20 +57,20 @@ public struct WebUICalendar: View {
     /// one day cell: the modifier classes in the order the sheet appends them,
     /// then the routed child id, then the number and its event dots.
     private func dayNode(_ day: Day, index: Int) -> ViewNode {
-        var classes = "calendar__day"
-        if day.muted { classes += " calendar__day--muted" }
-        if day.selected { classes += " calendar__day--selected" }
-        if day.today { classes += " calendar__day--today" }
-        if day.inRange { classes += " calendar__day--range" }
-        if day.events > 0 { classes += " calendar__day--event" }
+        var classes = SheetClass.calendarDay.css
+        if day.muted { classes += " " + SheetClass.calendarDayMuted.css }
+        if day.selected { classes += " " + SheetClass.calendarDaySelected.css }
+        if day.today { classes += " " + SheetClass.calendarDayToday.css }
+        if day.inRange { classes += " " + SheetClass.calendarDayRange.css }
+        if day.events > 0 { classes += " " + SheetClass.calendarDayEvent.css }
         var attributes: [ElementAttribute] = [.class(ClassName(classes))]
         if let id { attributes.append(.id("\(id)-day-\(index)")) }
         return Element(.button, attributes) {
             Text(String(day.num))
             if day.events > 0 {
-                Element(.span, [.class(ClassName("calendar__events"))]) {
+                Element(.span, [.sheetClass(SheetClass.calendarEvents)]) {
                     (0..<Swift.min(day.events, 3)).map { _ in
-                        Element(.i, [.class(ClassName("calendar__event-dot"))])
+                        Element(.i, [.sheetClass(SheetClass.calendarEventDot)])
                     }
                 }
             }
@@ -145,21 +145,20 @@ public struct WebUITimeZonePicker: View {
     }
 
     public var body: some View {
-        var attributes: [ElementAttribute] = [.class(ClassName("tz-picker"))]
+        var attributes: [ElementAttribute] = [.sheetClass(SheetClass.tzPicker)]
         if let id { attributes += wiredControlAttributeList(id: id, event: .click, handler: onSelect) }
         return Element(.div, attributes) {
-            Element(.div, [.class(ClassName("tz-picker__search"))]) {
+            Element(.div, [.sheetClass(SheetClass.tzPickerSearch)]) {
                 VoidElement(.input, [.type("search"), .placeholder(RenderContext.currentStrings.findTimezone)])
             }
-            Element(.div, [.class(ClassName("tz-picker__list"))]) {
+            Element(.div, [.sheetClass(SheetClass.tzPickerList)]) {
                 entries.enumerated().map { index, entry in
-                    var row: [ElementAttribute] = [
-                        .class(ClassName("tz" + (entry.selected ? " tz--selected" : ""))),
-                    ]
+                    let selectedClass = entry.selected ? " " + SheetClass.tzSelected.css : ""
+                    var row: [ElementAttribute] = [.class(ClassName(SheetClass.tz.css + selectedClass))]
                     if let id { row.append(.id("\(id)-tz-\(index)")) }
                     return Element(.div, row) {
-                        Element(.span, [.class(ClassName("tz__city"))]) { Text(entry.city) }
-                        Element(.span, [.class(ClassName("tz__offset"))]) { Text(entry.offset) }
+                        Element(.span, [.sheetClass(SheetClass.tzCity)]) { Text(entry.city) }
+                        Element(.span, [.sheetClass(SheetClass.tzOffset)]) { Text(entry.offset) }
                     }
                 }
             }
@@ -181,21 +180,21 @@ public struct WebUICountryPicker: View {
     }
 
     public var body: some View {
-        var attributes: [ElementAttribute] = [.class(ClassName("country-picker"))]
+        var attributes: [ElementAttribute] = [.sheetClass(SheetClass.countryPicker)]
         if let id { attributes += wiredControlAttributeList(id: id, event: .click, handler: onSelect) }
         return Element(.div, attributes) {
-            Element(.div, [.class(ClassName("country-picker__search"))]) {
+            Element(.div, [.sheetClass(SheetClass.countryPickerSearch)]) {
                 VoidElement(.input, [.type("search"), .placeholder(RenderContext.currentStrings.searchCountries)])
             }
-            Element(.div, [.class(ClassName("country-picker__list"))]) {
+            Element(.div, [.sheetClass(SheetClass.countryPickerList)]) {
                 entries.enumerated().map { index, entry in
-                    var row: [ElementAttribute] = [.class(ClassName("country-picker__row"))]
+                    var row: [ElementAttribute] = [.sheetClass(SheetClass.countryPickerRow)]
                     if let id { row.append(.id("\(id)-row-\(index)")) }
                     return Element(.div, row) {
-                        Element(.span, [.class(ClassName("country-picker__flag"))]) { Text(entry.flag) }
-                        Element(.span, [.class(ClassName("country-picker__name"))]) { Text(entry.name) }
-                        Element(.span, [.class(ClassName("country-picker__code"))]) { Text(entry.code) }
-                        Element(.span, [.class(ClassName("country-picker__offset"))]) { Text(entry.offset) }
+                        Element(.span, [.sheetClass(SheetClass.countryPickerFlag)]) { Text(entry.flag) }
+                        Element(.span, [.sheetClass(SheetClass.countryPickerName)]) { Text(entry.name) }
+                        Element(.span, [.sheetClass(SheetClass.countryPickerCode)]) { Text(entry.code) }
+                        Element(.span, [.sheetClass(SheetClass.countryPickerOffset)]) { Text(entry.offset) }
                     }
                 }
             }
@@ -213,35 +212,35 @@ public struct WebUIGantt: View {
     public let rows: [Row]
     public init(rows: [Row]) { self.rows = rows }
 
-    /// this component's own class for a shared bar state — the sheet ships these
+    /// this component's own token for a shared bar state — the sheet ships these
     /// three fragments; `nil` is the unstyled bar the 1.x empty default rendered.
-    private static func classFor(_ state: GanttBarState) -> String {
+    private static func classFor(_ state: GanttBarState) -> SheetClass {
         switch state {
-            case .active: return "gantt__bar--active"
-            case .done: return "gantt__bar--done"
-            case .warn: return "gantt__bar--warn"
+            case .active: return .ganttBarActive
+            case .done: return .ganttBarDone
+            case .warn: return .ganttBarWarn
         }
     }
 
     public var body: some View {
-        Element(.div, [.class(ClassName("gantt"))]) {
-            Element(.div, [.class(ClassName("gantt__header"))]) {
-                Element(.div, [.class(ClassName("gantt__label-col"))]) {
+        Element(.div, [.sheetClass(SheetClass.gantt)]) {
+            Element(.div, [.sheetClass(SheetClass.ganttHeader)]) {
+                Element(.div, [.sheetClass(SheetClass.ganttLabelCol)]) {
                     Text(RenderContext.currentStrings.tasks)
                 }
-                Element(.div, [.class(ClassName("gantt__week"))])
+                Element(.div, [.sheetClass(SheetClass.ganttWeek)])
             }
             rows.map { row in
-                Element(.div, [.class(ClassName("gantt__row"))]) {
-                    Element(.div, [.class(ClassName("gantt__label-col gantt__label"))]) { Text(row.label) }
-                    Element(.div, [.class(ClassName("gantt__track"))]) {
+                Element(.div, [.sheetClass(SheetClass.ganttRow)]) {
+                    Element(.div, [.sheetClass(SheetClass.ganttLabelCol), .sheetClass(SheetClass.ganttLabel)]) { Text(row.label) }
+                    Element(.div, [.sheetClass(SheetClass.ganttTrack)]) {
                         row.bars.map { bar in
-                            let stateClass = bar.state.map { Self.classFor($0) } ?? ""
+                            let stateClass = bar.state.map { Self.classFor($0).css } ?? ""
                             return Element(.div, [
-                                .class(ClassName("gantt__bar \(stateClass)")),
+                                .class(ClassName(SheetClass.ganttBar.css + " " + stateClass)),
                                 .custom(name: "style", value: "margin-left:\(bar.start * 10)%;width:\(bar.span)px"),
                             ]) {
-                                Element(.span, [.class(ClassName("gantt__bar-label"))]) { Text(bar.label) }
+                                Element(.span, [.sheetClass(SheetClass.ganttBarLabel)]) { Text(bar.label) }
                             }
                         }
                     }
@@ -300,7 +299,7 @@ public struct WebUIKanban: View {
     }
 
     public var body: some View {
-        var attributes: [ElementAttribute] = [.class(ClassName("kanban"))]
+        var attributes: [ElementAttribute] = [.sheetClass(SheetClass.kanban)]
         if let id { attributes.append(.id(id)) }
         if let orderInputID { attributes.append(.behavior(Reorder(inputID: orderInputID))) }
         return Group {
@@ -328,9 +327,9 @@ public struct WebUIKanban: View {
 
     /// one column: its reorder id, its header count, then the drag-enabled body.
     private func columnNode(_ column: Column, index: Int) -> ViewNode {
-        var columnAttributes: [ElementAttribute] = [.class(ClassName("kanban__column"))]
+        var columnAttributes: [ElementAttribute] = [.sheetClass(SheetClass.kanbanColumn)]
         if let orderInputID { columnAttributes.append(.id("\(orderInputID)-col-\(index)")) }
-        var bodyAttributes: [ElementAttribute] = [.class(ClassName("kanban__body"))]
+        var bodyAttributes: [ElementAttribute] = [.sheetClass(SheetClass.kanbanBody)]
         if let dragGroup { bodyAttributes.append(.id("\(dragGroup)-body-\(index)")) }
         if let dragGroup, let cardInputID {
             bodyAttributes.append(.behavior(DragSource(group: dragGroup)))
@@ -338,9 +337,9 @@ public struct WebUIKanban: View {
             bodyAttributes.append(.behavior(DropOrderInput(inputID: cardInputID)))
         }
         return Element(.div, columnAttributes) {
-            Element(.div, [.class(ClassName("kanban__header"))]) {
+            Element(.div, [.sheetClass(SheetClass.kanbanHeader)]) {
                 Text(column.title)
-                Element(.span, [.class(ClassName("kanban__count"))]) { Text(String(column.cards.count)) }
+                Element(.span, [.sheetClass(SheetClass.kanbanCount)]) { Text(String(column.cards.count)) }
             }
             Element(.div, bodyAttributes) {
                 column.cards.enumerated().map { cardNode($0.element, column: index, index: $0.offset) }
@@ -350,24 +349,27 @@ public struct WebUIKanban: View {
 
     /// one card: its per-board id, the drag flag, the tag strip and the meta foot.
     private func cardNode(_ card: Card, column: Int, index: Int) -> ViewNode {
+        let wipClass = card.wip ? " " + SheetClass.kanbanCardWip.css : ""
         var attributes: [ElementAttribute] = [
-            .class(ClassName("kanban__card" + (card.wip ? " kanban__card--wip" : ""))),
+            .class(ClassName(SheetClass.kanbanCard.css + wipClass)),
         ]
         if let dragGroup { attributes.append(.id("\(dragGroup)-card-\(column)-\(index)")) }
         if dragGroup != nil { attributes.append(.draggable(true)) }
         return Element(.div, attributes) {
             Text(card.title)
             if !card.tags.isEmpty {
+                // unstyled debt: the sheet declares no `kanban__card-tags` rule, so
+                // this has no generated token and stays a string.
                 Element(.div, [.class(ClassName("kanban__card-tags"))]) {
                     card.tags.enumerated().map { tagIndex, tag in
-                        let variant = ["kanban__card-tag--blue", "kanban__card-tag--amber", "kanban__card-tag--violet"][tagIndex % 3]
-                        return Element(.span, [.class(ClassName("kanban__card-tag \(variant)"))]) { Text(tag) }
+                        let variant = [SheetClass.kanbanCardTagBlue, .kanbanCardTagAmber, .kanbanCardTagViolet][tagIndex % 3]
+                        return Element(.span, [.class(ClassName(SheetClass.kanbanCardTag.css + " " + variant.css))]) { Text(tag) }
                     }
                 }
             }
             if !card.meta.isEmpty {
-                Element(.div, [.class(ClassName("kanban__card-foot"))]) {
-                    Element(.span, [.class(ClassName("kanban__card-meta"))]) { Text(card.meta) }
+                Element(.div, [.sheetClass(SheetClass.kanbanCardFoot)]) {
+                    Element(.span, [.sheetClass(SheetClass.kanbanCardMeta)]) { Text(card.meta) }
                 }
             }
         }.viewNode
@@ -428,10 +430,10 @@ public struct WebUIDataSheet: View {
             let address = CellAddress(row: row, column: column)
             let value = model.engine.value(at: address)
             let isFormula = model.engine.formulaSource(at: address) != nil
-            var classes = "sheet__cell"
-            if value.isNumeric { classes += " sheet__cell--num" }
-            if isFormula { classes += " sheet__cell--formula" }
-            if address == active { classes += " sheet__cell--selected" }
+            var classes = SheetClass.sheetCell.css
+            if value.isNumeric { classes += " " + SheetClass.sheetCellNum.css }
+            if isFormula { classes += " " + SheetClass.sheetCellFormula.css }
+            if address == active { classes += " " + SheetClass.sheetCellSelected.css }
             return Element(.div, [
                 .class(ClassName(classes)),
                 .data(name: "ref", value: address.a1),
@@ -443,21 +445,21 @@ public struct WebUIDataSheet: View {
         /// one grid row: its row head, then the four preview cells.
         func rowNode(_ row: Int) -> ViewNode {
             Group {
-                Element(.span, [.class(ClassName("sheet__rowhead"))]) { Text(String(row + 1)) }
+                Element(.span, [.sheetClass(SheetClass.sheetRowhead)]) { Text(String(row + 1)) }
                 (0..<Self.previewColumns).map { cellNode(row: row, column: $0) }
             }.viewNode
         }
 
-        return Element(.div, [.class(ClassName("sheet"))]) {
-            Element(.div, [.class(ClassName("sheet__formula"))]) {
-                Element(.span, [.class(ClassName("sheet__cellref"))]) { Text(active.a1) }
-                Element(.span, [.class(ClassName("sheet__fx"))]) { Text("fx") }
-                Element(.span, [.class(ClassName("sheet__formula-input"))]) { Text(formulaText) }
+        return Element(.div, [.sheetClass(SheetClass.sheet)]) {
+            Element(.div, [.sheetClass(SheetClass.sheetFormula)]) {
+                Element(.span, [.sheetClass(SheetClass.sheetCellref)]) { Text(active.a1) }
+                Element(.span, [.sheetClass(SheetClass.sheetFx)]) { Text("fx") }
+                Element(.span, [.sheetClass(SheetClass.sheetFormulaInput)]) { Text(formulaText) }
             }
-            Element(.div, [.class(ClassName("sheet__grid"))]) {
-                Element(.span, [.class(ClassName("sheet__corner"))])
+            Element(.div, [.sheetClass(SheetClass.sheetGrid)]) {
+                Element(.span, [.sheetClass(SheetClass.sheetCorner)])
                 (0..<Self.previewColumns).map { column in
-                    Element(.span, [.class(ClassName("sheet__colhead"))]) {
+                    Element(.span, [.sheetClass(SheetClass.sheetColhead)]) {
                         Text(CellAddress.columnLabel(column))
                     }
                 }
@@ -475,19 +477,19 @@ public struct WebUIJsonTree: View {
     public let nodes: [Node]
     public init(nodes: [Node]) { self.nodes = nodes }
 
-    /// this component's own class for a shared leaf type — the sheet's four leaf
+    /// this component's own token for a shared leaf type — the sheet's four leaf
     /// fragments, which is also why there is no `object`/`array` case to map.
-    private static func classFor(_ type: JsonNodeType) -> String {
+    private static func classFor(_ type: JsonNodeType) -> SheetClass {
         switch type {
-            case .string: return "json-tree__str"
-            case .number: return "json-tree__num"
-            case .boolean: return "json-tree__bool"
-            case .null: return "json-tree__null"
+            case .string: return .jsonTreeStr
+            case .number: return .jsonTreeNum
+            case .boolean: return .jsonTreeBool
+            case .null: return .jsonTreeNull
         }
     }
 
     public var body: some View {
-        Element(.div, [.class(ClassName("json-tree"))]) {
+        Element(.div, [.sheetClass(SheetClass.jsonTree)]) {
             nodes.map { treeNode($0) }
         }
     }
@@ -495,20 +497,20 @@ public struct WebUIJsonTree: View {
     /// one node: the open modifier, the row (toggle glyph, key, punct, leaf) and
     /// the nested children block when the node has any.
     private func treeNode(_ node: Node) -> ViewNode {
-        let openClass = node.open ? " json-tree__node--open" : ""
-        return Element(.div, [.class(ClassName("json-tree__node\(openClass)"))]) {
-            Element(.div, [.class(ClassName("json-tree__row"))]) {
+        let openClass = node.open ? " " + SheetClass.jsonTreeNodeOpen.css : ""
+        return Element(.div, [.class(ClassName(SheetClass.jsonTreeNode.css + openClass))]) {
+            Element(.div, [.sheetClass(SheetClass.jsonTreeRow)]) {
                 if !node.children.isEmpty {
-                    Element(.span, [.class(ClassName("json-tree__toggle"))])
+                    Element(.span, [.sheetClass(SheetClass.jsonTreeToggle)])
                 }
-                Element(.span, [.class(ClassName("json-tree__key"))]) { Text(node.key) }
-                Element(.span, [.class(ClassName("json-tree__punct"))]) { Text(": ") }
+                Element(.span, [.sheetClass(SheetClass.jsonTreeKey)]) { Text(node.key) }
+                Element(.span, [.sheetClass(SheetClass.jsonTreePunct)]) { Text(": ") }
                 if node.children.isEmpty {
-                    Element(.span, [.class(ClassName(Self.classFor(node.type)))]) { Text(node.value) }
+                    Element(.span, [.sheetClass(Self.classFor(node.type))]) { Text(node.value) }
                 }
             }
             if !node.children.isEmpty {
-                Element(.div, [.class(ClassName("json-tree__children"))]) {
+                Element(.div, [.sheetClass(SheetClass.jsonTreeChildren)]) {
                     node.children.map { treeNode($0) }
                 }
             }
@@ -526,29 +528,29 @@ public struct WebUIDiff: View {
     public let lines: [Line]
     public init(file: String, stats: String = "", lines: [Line]) { self.file = file; self.stats = stats; self.lines = lines }
 
-    /// this component's own class for a shared line kind — same four bytes,
-    /// `context` included (the 1.x `default:` branch).
-    private static func classFor(_ kind: DiffLineKind) -> String {
+    /// this component's own token for a shared line kind — `context` included
+    /// (the 1.x `default:` branch).
+    private static func classFor(_ kind: DiffLineKind) -> SheetClass {
         switch kind {
-            case .context: return " diff__line--ctx"
-            case .added: return " diff__line--add"
-            case .removed: return " diff__line--del"
-            case .header: return " diff__line--hunk"
+            case .context: return .diffLineCtx
+            case .added: return .diffLineAdd
+            case .removed: return .diffLineDel
+            case .header: return .diffLineHunk
         }
     }
 
     public var body: some View {
-        Element(.div, [.class(ClassName("diff"))]) {
-            Element(.div, [.class(ClassName("diff__header"))]) {
-                Element(.span, [.class(ClassName("diff__file"))]) { Text(file) }
+        Element(.div, [.sheetClass(SheetClass.diff)]) {
+            Element(.div, [.sheetClass(SheetClass.diffHeader)]) {
+                Element(.span, [.sheetClass(SheetClass.diffFile)]) { Text(file) }
                 if !stats.isEmpty {
-                    Element(.span, [.class(ClassName("diff__stats"))]) { Text(stats) }
+                    Element(.span, [.sheetClass(SheetClass.diffStats)]) { Text(stats) }
                 }
             }
             lines.map { line in
-                Element(.div, [.class(ClassName("diff__line" + Self.classFor(line.kind)))]) {
-                    Element(.span, [.class(ClassName("diff__lineno"))]) { Text(String(line.num)) }
-                    Element(.span, [.class(ClassName("diff__content"))]) { Text(line.text) }
+                Element(.div, [.class(ClassName(SheetClass.diffLine.css + " " + Self.classFor(line.kind).css))]) {
+                    Element(.span, [.sheetClass(SheetClass.diffLineno)]) { Text(String(line.num)) }
+                    Element(.span, [.sheetClass(SheetClass.diffContent)]) { Text(line.text) }
                 }
             }
         }
@@ -564,34 +566,35 @@ public struct WebUITerminal: View {
     public let lines: [Line]
     public init(title: String = "terminal", lines: [Line]) { self.title = title; self.lines = lines }
 
-    /// this component's own class for a shared line kind — `plain` is the empty
+    /// this component's own token for a shared line kind — `plain` is the empty
     /// fragment the 1.x `default:` branch rendered.
-    private static func classFor(_ kind: TerminalLineKind) -> String {
+    private static func classFor(_ kind: TerminalLineKind) -> SheetClass? {
         switch kind {
-            case .plain: return ""
-            case .ok: return " terminal__line--ok"
-            case .warn: return " terminal__line--warn"
-            case .error: return " terminal__line--err"
+            case .plain: return nil
+            case .ok: return .terminalLineOk
+            case .warn: return .terminalLineWarn
+            case .error: return .terminalLineErr
         }
     }
 
     public var body: some View {
-        Element(.div, [.class(ClassName("terminal"))]) {
-            Element(.div, [.class(ClassName("terminal__bar"))]) {
-                Element(.span, [.class(ClassName("terminal__dot terminal__dot--r"))])
-                Element(.span, [.class(ClassName("terminal__dot terminal__dot--y"))])
-                Element(.span, [.class(ClassName("terminal__dot terminal__dot--g"))])
-                Element(.span, [.class(ClassName("terminal__title"))]) { Text(title) }
+        Element(.div, [.sheetClass(SheetClass.terminal)]) {
+            Element(.div, [.sheetClass(SheetClass.terminalBar)]) {
+                Element(.span, [.sheetClass(SheetClass.terminalDot), .sheetClass(SheetClass.terminalDotR)])
+                Element(.span, [.sheetClass(SheetClass.terminalDot), .sheetClass(SheetClass.terminalDotY)])
+                Element(.span, [.sheetClass(SheetClass.terminalDot), .sheetClass(SheetClass.terminalDotG)])
+                Element(.span, [.sheetClass(SheetClass.terminalTitle)]) { Text(title) }
             }
-            Element(.div, [.class(ClassName("terminal__body"))]) {
+            Element(.div, [.sheetClass(SheetClass.terminalBody)]) {
                 lines.map { line in
-                    Element(.div, [.class(ClassName("terminal__line" + Self.classFor(line.kind)))]) {
+                    let kindClass = Self.classFor(line.kind).map { " " + $0.css } ?? ""
+                    return Element(.div, [.class(ClassName(SheetClass.terminalLine.css + kindClass))]) {
                         Text(line.text)
                     }
                 }
-                Element(.div, [.class(ClassName("terminal__line"))]) {
-                    Element(.span, [.class(ClassName("terminal__prompt"))]) { Text("$ ") }
-                    Element(.span, [.class(ClassName("terminal__cmd"))])
+                Element(.div, [.sheetClass(SheetClass.terminalLine)]) {
+                    Element(.span, [.sheetClass(SheetClass.terminalPrompt)]) { Text("$ ") }
+                    Element(.span, [.sheetClass(SheetClass.terminalCmd)])
                 }
             }
         }
@@ -606,17 +609,17 @@ public struct WebUICodeBlock: View {
     public init(_ code: String, language: String = "swift") { self.code = code; self.language = language }
 
     public var body: some View {
-        Element(.div, [.class(ClassName("codeblock"))]) {
-            Element(.div, [.class(ClassName("codeblock__bar"))]) {
-                Element(.span, [.class(ClassName("codeblock__lang"))]) { Text(language) }
+        Element(.div, [.sheetClass(SheetClass.codeblock)]) {
+            Element(.div, [.sheetClass(SheetClass.codeblockBar)]) {
+                Element(.span, [.sheetClass(SheetClass.codeblockLang)]) { Text(language) }
                 Element(.button, [
-                    .class(ClassName("code__copy")),
+                    .sheetClass(SheetClass.codeCopy),
                     .aria([.label(RenderContext.currentStrings.copyLabel)]),
                 ]) {
                     Text(RenderContext.currentStrings.copy)
                 }
             }
-            Element(.pre, [.class(ClassName("codeblock__code"))]) {
+            Element(.pre, [.sheetClass(SheetClass.codeblockCode)]) {
                 Element(.code) { Text(code) }
             }
         }
@@ -638,12 +641,13 @@ public struct WebUIMasonry: View {
     public init(items: [Item]) { self.items = items }
 
     public var body: some View {
-        Element(.div, [.class(ClassName("masonry"))]) {
+        Element(.div, [.sheetClass(SheetClass.masonry)]) {
             items.map { item in
-                Element(.div, [.class(ClassName("masonry__item" + (item.accent ? " masonry__item--accent" : "")))]) {
-                    Element(.div, [.class(ClassName("masonry__title"))]) { Text(item.title) }
+                let accentClass = item.accent ? " " + SheetClass.masonryItemAccent.css : ""
+                return Element(.div, [.class(ClassName(SheetClass.masonryItem.css + accentClass))]) {
+                    Element(.div, [.sheetClass(SheetClass.masonryTitle)]) { Text(item.title) }
                     if !item.meta.isEmpty {
-                        Element(.div, [.class(ClassName("masonry__meta"))]) { Text(item.meta) }
+                        Element(.div, [.sheetClass(SheetClass.masonryMeta)]) { Text(item.meta) }
                     }
                 }
             }
