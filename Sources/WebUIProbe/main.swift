@@ -4,8 +4,8 @@ import Foundation
 //
 // one binary, five doors:
 //
-//   WebUIProbe --styled                 the styled-element probe (byte-identical
-//                                       component comparisons, then exits)
+//   WebUIProbe --styled                 the component/style parity probe
+//                                       (tree + declaration parity, then exits)
 //   WebUIProbe --cascade --generate <path>
 //   WebUIProbe --cascade --control <path>
 //                                       the host-cascade pair (W5.3)

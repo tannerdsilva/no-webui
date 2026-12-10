@@ -2,349 +2,1005 @@ import WebUI
 import WebUIDesignSystem
 
 // the probe: five components carrying real variant axes, each taken from a real
-// multi-class site in `arc-agent/Sources/ArcWebUI/Views.swift`. every component
-// is declared once; every pair is rendered and compared byte for byte.
+// multi-class site in `arc-agent/Sources/ArcWebUI/Views.swift`.
+//
+// the styled-element macro is retired. the probe is the parity proof for the typed
+// surface that replaces it, and it proves both halves:
+//
+// - **shape**: a component is a plain view — its tag, its children and its
+//   variant axis are ordinary Swift, so the macro-free declaration renders the
+//   same element tree as the hand-written arc markup (the class attribute
+//   aside, byte for byte);
+// - **rule**: the variant's rule is a `Style` in the component's `StyleScope`
+//   catalog. the declarations are the sheet rule it replaces, in the same
+//   order, and the document's harvest carries them in `@layer host` under the
+//   token the element names.
+//
+// every component is declared once; every pair is rendered and compared.
 
-// MARK: - the vocabulary (arc generates this from the shipped sheet)
+// MARK: - the vocabulary (the classes arc's own sheet declares)
 
+/// the arc tokens the legacy markup spells. a consumer that still ships an
+/// external sheet names its tokens once, here, and the element layer accepts
+/// only that vocabulary.
 public enum ArcClass: String, CaseIterable, Sendable, CSSClass {
-    case setRow = "set-row"
-    case plBadge = "pl-badge"
-    case msg = "msg"
-    case dot = "dot"
-    case detailCard = "detail-card"
-    case detailTitle = "detail-title"
-    case detailSub = "detail-sub"
-    case mcRow = "mc-row"
+	case setRow = "set-row"
+	case setRowStack = "set-row-stack"
+	case setRowStackLarge = "set-row-stack-lg"
+	case setRowStackTight = "set-row-stack-tight"
+	case plBadge = "pl-badge"
+	case badgeActive = "badge-active"
+	case badgeInactive = "badge-inactive"
+	case badgeDefault = "badge-default"
+	case msg = "msg"
+	case assistant = "assistant"
+	case user = "user"
+	case streaming = "streaming"
+	case dot = "dot"
+	case dotInfo = "dot-info"
+	case dotWarn = "dot-warn"
+	case dotErr = "dot-err"
+	case detailCard = "detail-card"
+	case detailTitle = "detail-title"
+	case detailSub = "detail-sub"
+	case cardSub = "card-sub"
+	case mcRow = "mc-row"
+	case primaryBtn = "primary-btn"
 }
 
-extension ClassName {
-    public static var setRow: ClassName { .init(ArcClass.setRow) }
-    public static var plBadge: ClassName { .init(ArcClass.plBadge) }
-    public static var msg: ClassName { .init(ArcClass.msg) }
-    public static var dot: ClassName { .init(ArcClass.dot) }
-    public static var detailCard: ClassName { .init(ArcClass.detailCard) }
-    public static var detailTitle: ClassName { .init(ArcClass.detailTitle) }
-    public static var detailSub: ClassName { .init(ArcClass.detailSub) }
-    public static var mcRow: ClassName { .init(ArcClass.mcRow) }
+/// one class list from the arc vocabulary, in order — the legacy spelling the
+/// typed style replaces.
+func arcClasses(_ tokens: ArcClass...) -> ClassName {
+	ClassName(tokens.map(\.rawValue).joined(separator: " "))
 }
 
-// MARK: - the components: base class once, axis enum scoped to the component
+// MARK: - the legacy reference sheet
 
-@StyledElement(.div, class: .setRow)
-public struct SetRow {
-    public enum Stack: String, ClassAxis {
-        case regular = "set-row-stack"
-        case large = "set-row-stack-lg"
-        case tight = "set-row-stack-tight"
-    }
-    @Axis public var stack: Stack? = nil
+/// one class selector and the declarations the arc sheet gives it.
+///
+/// this is the reference half of every parity pair, spelled independently of
+/// the `Style` it must match — a divergence here is the proof failing, not a
+/// formatting difference.
+struct LegacyRule {
+	let selector: String
+	let declarations: [CSSDeclaration]
 }
 
-@StyledElement(.span, class: .plBadge)
-public struct PlBadge {
-    public enum State: String, ClassAxis {
-        case active = "badge-active"
-        case inactive = "badge-inactive"
-        case normal = "badge-default"
-    }
-    @Axis public var state: State? = nil
+/// arc's rules for the classes the probe renders, declaration for declaration.
+enum LegacySheet {
+	static let setRow = LegacyRule(selector: ".set-row", declarations: [
+		CSSDeclaration("display", "flex"),
+		CSSDeclaration("align-items", "center"),
+		CSSDeclaration("gap", "14px"),
+		CSSDeclaration("padding", "7px 0"),
+	])
+	static let setRowStack = LegacyRule(selector: ".set-row-stack", declarations: [
+		CSSDeclaration("flex-direction", "column"),
+		CSSDeclaration("align-items", "stretch"),
+		CSSDeclaration("gap", "6px"),
+	])
+	static let setRowStackLarge = LegacyRule(selector: ".set-row-stack-lg", declarations: [
+		CSSDeclaration("flex-direction", "column"),
+		CSSDeclaration("align-items", "stretch"),
+		CSSDeclaration("gap", "8px"),
+	])
+	static let setRowStackTight = LegacyRule(selector: ".set-row-stack-tight", declarations: [
+		CSSDeclaration("flex-direction", "column"),
+		CSSDeclaration("align-items", "stretch"),
+		CSSDeclaration("gap", "4px"),
+	])
+	static let plBadge = LegacyRule(selector: ".pl-badge", declarations: [
+		CSSDeclaration("display", "inline-flex"),
+		CSSDeclaration("align-items", "center"),
+		CSSDeclaration("gap", "5px"),
+		CSSDeclaration("font-size", "0.76em"),
+		CSSDeclaration("font-weight", "600"),
+		CSSDeclaration("letter-spacing", "0.05em"),
+		CSSDeclaration("text-transform", "uppercase"),
+		CSSDeclaration("padding", "2px 8px"),
+		CSSDeclaration("border-radius", "999px"),
+		CSSDeclaration("border", "1px solid"),
+	])
+	static let badgeActive = LegacyRule(selector: ".badge-active", declarations: [
+		CSSDeclaration("color", "#7fb3e8"),
+		CSSDeclaration("border-color", "rgba(127, 179, 232, 0.55)"),
+	])
+	static let msg = LegacyRule(selector: ".msg", declarations: [
+		CSSDeclaration("display", "flex"),
+		CSSDeclaration("padding", "10px 0"),
+	])
+	static let msgAssistant = LegacyRule(selector: ".msg.assistant", declarations: [
+		CSSDeclaration("justify-content", "flex-start"),
+	])
+	static let dot = LegacyRule(selector: ".dot", declarations: [
+		CSSDeclaration("width", "8px"),
+		CSSDeclaration("height", "8px"),
+		CSSDeclaration("border-radius", "50%"),
+		CSSDeclaration("display", "inline-block"),
+	])
+	static let dotInfo = LegacyRule(selector: ".dot-info", declarations: [
+		CSSDeclaration("background", "var(--muted)"),
+	])
+	static let detailSub = LegacyRule(selector: ".detail-sub", declarations: [
+		CSSDeclaration("color", "var(--muted)"),
+		CSSDeclaration("font-size", "0.9em"),
+		CSSDeclaration("margin-bottom", "14px"),
+	])
+	static let cardSub = LegacyRule(selector: ".card-sub", declarations: [
+		CSSDeclaration("margin-bottom", "10px"),
+	])
+	static let mcRow = LegacyRule(selector: ".mc-row", declarations: [
+		CSSDeclaration("display", "flex"),
+		CSSDeclaration("align-items", "center"),
+		CSSDeclaration("gap", "8px"),
+		CSSDeclaration("border", "1px solid var(--border)"),
+		CSSDeclaration("border-radius", "var(--radius-md)"),
+		CSSDeclaration("padding", "8px 10px"),
+		CSSDeclaration("margin-bottom", "6px"),
+		CSSDeclaration("background", "var(--surface)"),
+	])
+	static let detailCard = LegacyRule(selector: ".detail-card", declarations: [
+		CSSDeclaration("background", "var(--surface)"),
+		CSSDeclaration("border", "1px solid var(--border)"),
+		CSSDeclaration("border-radius", "var(--radius-lg)"),
+		CSSDeclaration("padding", "18px 20px"),
+		CSSDeclaration("box-shadow", "var(--shadow)"),
+	])
+	static let detailTitle = LegacyRule(selector: ".detail-title", declarations: [
+		CSSDeclaration("font-size", "1.3em"),
+		CSSDeclaration("font-weight", "700"),
+		CSSDeclaration("margin", "0 0 4px"),
+	])
 }
 
-@StyledElement(.div, class: .msg)
-public struct Msg {
-    // the raw values are the class tokens verbatim, so the cases need no spelling
-    public enum Role: String, ClassAxis {
-        case assistant
-        case user
-        case streaming
-    }
-    @Axis public var role: Role? = nil
+// MARK: - the style catalog
+
+/// one style declaration, or nothing when the audited raw door declines it.
+///
+/// every value below is a literal in this file, so a dropped declaration is a
+/// mistake here rather than a caller's input — and it shows in the printed
+/// comparison instead of being rewritten.
+private func decls(_ entries: StyleDecl?...) -> [StyleDecl] {
+	entries.compactMap { $0 }
 }
 
-@StyledElement(.span, class: .dot)
-public struct Dot {
-    public enum Severity: String, ClassAxis {
-        case info = "dot-info"
-        case warn = "dot-warn"
-        case err = "dot-err"
-    }
-    @Axis public var severity: Severity? = nil
+/// the probe's closed style catalog: every rule its components can render.
+///
+/// this is where the retired macro's sheet half now lives. the macro
+/// turned a base class and an axis token into two class names and left the
+/// rules to the sheet; a `Style` carries the declarations with the class, so
+/// the token the element names and the rule the document ships are one value.
+///
+/// a variant is the base declarations followed by the variant's own, in that
+/// order — the order the sheet applies the two class rules in, so the same
+/// declarations win on the same properties.
+enum StyledProbeStyles: StyleScope {
+
+	/// every style any component can render, across every axis branch.
+	static var allStyles: [Style] {
+		[
+			setRowBase, setRowRegular, setRowLarge, setRowTight,
+			plBadgeBase, plBadgeActive, plBadgeInactive, plBadgeNormal,
+			msgBase, msgAssistant, msgUser,
+			dotBase, dotInfo, dotWarn, dotErr,
+			detailSubBase, cardSub, detailSubCard,
+			mcRowBase, mcRowRegular, mcRowTight,
+			detailCardBase, detailTitleBase,
+		]
+	}
+
+	// MARK: the spacing axis (arc `.set-row`)
+
+	static let setRowBase = Style(decls(
+		.display(.flex),
+		.alignItems(.center),
+		.raw(.gap, "14px"),
+		.raw(.padding, "7px 0")
+	))
+
+	static let setRowRegular = Style(setRowBase.declarations + decls(
+		.raw(.flexDirection, "column"),
+		.alignItems(.stretch),
+		.raw(.gap, "6px")
+	))
+
+	static let setRowLarge = Style(setRowBase.declarations + decls(
+		.raw(.flexDirection, "column"),
+		.alignItems(.stretch),
+		.raw(.gap, "8px")
+	))
+
+	static let setRowTight = Style(setRowBase.declarations + decls(
+		.raw(.flexDirection, "column"),
+		.alignItems(.stretch),
+		.raw(.gap, "4px")
+	))
+
+	static func setRow(_ stack: SetRow.Stack?) -> Style {
+		switch stack {
+		case .none: return setRowBase
+		case .regular: return setRowRegular
+		case .large: return setRowLarge
+		case .tight: return setRowTight
+		}
+	}
+
+	// MARK: the state axis (arc `.pl-badge`)
+
+	static let plBadgeBase = Style(decls(
+		.display(.inlineFlex),
+		.alignItems(.center),
+		.raw(.gap, "5px"),
+		.fontSize(.em(0.76)),
+		.raw(.fontWeight, "600"),
+		.raw(.custom("letter-spacing"), "0.05em"),
+		.raw(.custom("text-transform"), "uppercase"),
+		.raw(.padding, "2px 8px"),
+		.cornerRadius(.px(999)),
+		.raw(.border, "1px solid")
+	))
+
+	static let plBadgeActive = Style(plBadgeBase.declarations + decls(
+		.raw(.color, "#7fb3e8"),
+		.raw(.custom("border-color"), "rgba(127, 179, 232, 0.55)")
+	))
+
+	static let plBadgeInactive = Style(plBadgeBase.declarations + decls(
+		.raw(.color, "var(--muted)"),
+		.raw(.custom("border-color"), "var(--border)")
+	))
+
+	static let plBadgeNormal = Style(plBadgeBase.declarations + decls(
+		.raw(.color, "var(--muted)"),
+		.raw(.custom("border-color"), "var(--border)")
+	))
+
+	static func plBadge(_ state: PlBadge.State?) -> Style {
+		switch state {
+		case .none, .normal: return plBadgeNormal
+		case .active: return plBadgeActive
+		case .inactive: return plBadgeInactive
+		}
+	}
+
+	// MARK: the role axis (arc `.msg`)
+
+	static let msgBase = Style(decls(
+		.display(.flex),
+		.raw(.padding, "10px 0")
+	))
+
+	static let msgAssistant = Style(msgBase.declarations + decls(
+		.justifyContent(.flexStart)
+	))
+
+	static let msgUser = Style(msgBase.declarations + decls(
+		.raw(.flexDirection, "column"),
+		.alignItems(.flexEnd)
+	))
+
+	/// `.msg.streaming` styles a descendant (`.msg.streaming .msg-body`), so the
+	/// root contributes no declaration of its own and the base token serves it.
+	/// the variant is still a closed case: the catalog ships every rule the
+	/// component can address.
+	static func msg(_ role: Msg.Role?) -> Style {
+		switch role {
+		case .assistant: return msgAssistant
+		case .user: return msgUser
+		case .streaming, .none: return msgBase
+		}
+	}
+
+	// MARK: the severity axis (arc `.dot`)
+
+	static let dotBase = Style(decls(
+		.width(.px(8)),
+		.height(.px(8)),
+		.cornerRadius(.percent(50)),
+		.display(.inlineBlock)
+	))
+
+	static let dotInfo = Style(dotBase.declarations + decls(
+		.raw(.custom("background"), "var(--muted)")
+	))
+
+	static let dotWarn = Style(dotBase.declarations + decls(
+		.raw(.custom("background"), "var(--warning)")
+	))
+
+	static let dotErr = Style(dotBase.declarations + decls(
+		.raw(.custom("background"), "var(--danger)")
+	))
+
+	static func dot(_ severity: Dot.Severity?) -> Style {
+		switch severity {
+		case .none: return dotBase
+		case .info: return dotInfo
+		case .warn: return dotWarn
+		case .err: return dotErr
+		}
+	}
+
+	// MARK: the placement axis (arc `.detail-sub`)
+
+	/// `.detail-sub { color: var(--muted); … }` — arc's token, not the design
+	/// system's, so the declaration is the sheet's spelling exactly.
+	static let detailSubBase = Style(decls(
+		.raw(.color, "var(--muted)"),
+		.fontSize(.em(0.9)),
+		.raw(.custom("margin-bottom"), "14px")
+	))
+
+	static let cardSub = Style(decls(
+		.raw(.custom("margin-bottom"), "10px")
+	))
+
+	static let detailSubCard = Style(detailSubBase.declarations + cardSub.declarations)
+
+	static func detailSub(_ placement: DetailSub.Placement?) -> Style {
+		switch placement {
+		case .card: return detailSubCard
+		case .none: return detailSubBase
+		}
+	}
+
+	// MARK: the payload row (arc `.mc-row`)
+
+	static let mcRowBase = Style(decls(
+		.display(.flex),
+		.alignItems(.center),
+		.raw(.gap, "8px"),
+		.raw(.border, "1px solid var(--border)"),
+		.raw(.borderRadius, "var(--radius-md)"),
+		.raw(.padding, "8px 10px"),
+		.raw(.custom("margin-bottom"), "6px"),
+		.raw(.custom("background"), "var(--surface)")
+	))
+
+	/// the axis contributes its own declarations after the row's box, exactly as
+	/// the sheet applies the second class rule.
+	static let mcRowRegular = Style(mcRowBase.declarations + decls(
+		.raw(.flexDirection, "column"),
+		.alignItems(.stretch),
+		.raw(.gap, "6px")
+	))
+
+	static let mcRowTight = Style(mcRowBase.declarations + decls(
+		.raw(.flexDirection, "column"),
+		.alignItems(.stretch),
+		.raw(.gap, "4px")
+	))
+
+	static func mcRow(_ stack: ModelConfigRow.Stack?) -> Style {
+		switch stack {
+		case .regular: return mcRowRegular
+		case .tight: return mcRowTight
+		case .none: return mcRowBase
+		}
+	}
+
+	// MARK: the declared child tree (arc `.detail-card`)
+
+	static let detailCardBase = Style(decls(
+		.raw(.custom("background"), "var(--surface)"),
+		.raw(.border, "1px solid var(--border)"),
+		.raw(.borderRadius, "var(--radius-lg)"),
+		.raw(.padding, "18px 20px"),
+		.raw(.custom("box-shadow"), "var(--shadow)")
+	))
+
+	static let detailTitleBase = Style(decls(
+		.fontSize(.em(1.3)),
+		.raw(.fontWeight, "700"),
+		.raw(.margin, "0 0 4px")
+	))
 }
 
-@StyledElement(.div, class: .detailSub)
-public struct DetailSub {
-    public enum Placement: String, ClassAxis {
-        case card = "card-sub"
-    }
-    @Axis public var placement: Placement? = nil
+// MARK: - the components: one plain view each, the axis a scoped enum
+
+/// `.set-row` — a row pairing a setting's label with its control.
+public struct SetRow: View {
+	/// the row's stack axis. the raw values are the sheet classes the variant
+	/// replaced; the case set is the closed membership check the macro's axis
+	/// conformance used to provide.
+	public enum Stack: String, CaseIterable, Sendable {
+		case regular = "set-row-stack"
+		case large = "set-row-stack-lg"
+		case tight = "set-row-stack-tight"
+	}
+
+	public var stack: Stack?
+	public var content: ViewNode
+
+	public init(stack: Stack? = nil, @ViewBuilder content: () -> ViewNode) {
+		self.stack = stack
+		self.content = content()
+	}
+
+	public var body: some View {
+		Div { content }.styled(StyledProbeStyles.setRow(stack))
+	}
+}
+
+/// `.pl-badge` — the pill badge beside a property value.
+public struct PlBadge: View {
+	public enum State: String, CaseIterable, Sendable {
+		case active = "badge-active"
+		case inactive = "badge-inactive"
+		case normal = "badge-default"
+	}
+
+	public var state: State?
+	public var content: ViewNode
+
+	public init(state: State? = nil, @ViewBuilder content: () -> ViewNode) {
+		self.state = state
+		self.content = content()
+	}
+
+	public var body: some View {
+		Span { content }.styled(StyledProbeStyles.plBadge(state))
+	}
+}
+
+/// `.msg` — one message row, its role an axis.
+public struct Msg: View {
+	public enum Role: String, CaseIterable, Sendable {
+		case assistant
+		case user
+		case streaming
+	}
+
+	public var role: Role?
+	public var content: ViewNode
+
+	public init(role: Role? = nil, @ViewBuilder content: () -> ViewNode) {
+		self.role = role
+		self.content = content()
+	}
+
+	public var body: some View {
+		Div { content }.styled(StyledProbeStyles.msg(role))
+	}
+}
+
+/// `.dot` — the status dot, its severity an axis.
+public struct Dot: View {
+	public enum Severity: String, CaseIterable, Sendable {
+		case info = "dot-info"
+		case warn = "dot-warn"
+		case err = "dot-err"
+	}
+
+	public var severity: Severity?
+	public var content: ViewNode
+
+	public init(severity: Severity? = nil, @ViewBuilder content: () -> ViewNode = { ViewNode.empty }) {
+		self.severity = severity
+		self.content = content()
+	}
+
+	public var body: some View {
+		Span { content }.styled(StyledProbeStyles.dot(severity))
+	}
+}
+
+/// `.detail-sub` — the sub-line under a detail card's title.
+public struct DetailSub: View {
+	public enum Placement: String, CaseIterable, Sendable {
+		case card = "card-sub"
+	}
+
+	public var placement: Placement?
+	public var content: ViewNode
+
+	public init(placement: Placement? = nil, @ViewBuilder content: () -> ViewNode) {
+		self.placement = placement
+		self.content = content()
+	}
+
+	public var body: some View {
+		Div { content }.styled(StyledProbeStyles.detailSub(placement))
+	}
+}
+
+// MARK: - payload AND axes on one type
+
+/// `.mc-row` — a model-configuration row: payload the initializer requires,
+/// stack an axis that contributes a rule.
+public struct ModelConfigRow: View {
+	public enum Stack: String, CaseIterable, Sendable {
+		case regular = "set-row-stack"
+		case tight = "set-row-stack-tight"
+	}
+
+	public let name: String
+	public let model: String
+	public var stack: Stack?
+	public var content: ViewNode
+
+	public init(
+		name: String,
+		model: String,
+		stack: Stack? = nil,
+		@ViewBuilder content: () -> ViewNode
+	) {
+		self.name = name
+		self.model = model
+		self.stack = stack
+		self.content = content()
+	}
+
+	public var body: some View {
+		Div { content }.styled(StyledProbeStyles.mcRow(stack))
+	}
+}
+
+// MARK: - 6. the declared child tree: DetailCard
+
+// the component this section replaces, written the way arc writes it today: one
+// class expression assembled by hand, two conditional part elements, the body
+// appended after them, and an optional extra class welded onto the base. this
+// is the reference the declaration below has to reproduce.
+enum Legacy {
+	struct DetailCard<Body: View>: View {
+		let title: String?
+		let sub: String?
+		let content: Body
+
+		init(
+			title: String? = nil,
+			sub: String? = nil,
+			@ViewBuilder content: () -> Body
+		) {
+			self.title = title
+			self.sub = sub
+			self.content = content()
+		}
+
+		var body: some View {
+			Element(.div, [.class(ClassName(ArcClass.detailCard))]) {
+				// the title, when there is one
+				if let title, !title.isEmpty {
+					Element(.h1, [.class(ClassName(ArcClass.detailTitle))]) {
+						Text(title)
+					}
+				}
+				// the sub-line, when there is one
+				if let sub, !sub.isEmpty {
+					Element(.div, [.class(ClassName(ArcClass.detailSub))]) {
+						Text(sub)
+					}
+				}
+				content
+			}
+		}
+	}
+}
+
+/// the declaration: no renderer, no class expression, no `if` at the declaration
+/// — two part properties and the body. `title` is a `String` with a default and
+/// `sub` is a `String?`, so both omission spellings (empty and nil) are
+/// exercised.
+///
+/// a part is emitted from the property, in declaration order; an empty or nil
+/// value emits no element at all, and an element that does not render needs no
+/// rule (its style is not applied).
+public struct DetailCardDeclared: View {
+	public var title: String
+	public var sub: String?
+	public var content: ViewNode
+
+	public init(
+		title: String = "",
+		sub: String? = nil,
+		@ViewBuilder content: () -> ViewNode
+	) {
+		self.title = title
+		self.sub = sub
+		self.content = content()
+	}
+
+	public var body: some View {
+		Element(.div, []) {
+			if !title.isEmpty {
+				Element(.h1, []) {
+					Text(title)
+				}.styled(StyledProbeStyles.detailTitleBase)
+			}
+			if let sub, !sub.isEmpty {
+				Element(.div, []) {
+					Text(sub)
+				}.styled(StyledProbeStyles.detailSubBase)
+			}
+			content
+		}.styled(StyledProbeStyles.detailCardBase)
+	}
+}
+
+// MARK: - 7. element-free: a component with no wrapper of its own
+
+/// frames nothing: it emits its marker and the content and writes no element of
+/// its own. this is what `Text`, `Group` and the css serializers need — a
+/// declaration, not a second protocol.
+public struct StyledStack: View {
+	public var marker: String?
+	public var content: ViewNode
+
+	public init(marker: String? = nil, @ViewBuilder content: () -> ViewNode) {
+		self.marker = marker
+		self.content = content()
+	}
+
+	public var body: some View {
+		Group {
+			if let marker, !marker.isEmpty {
+				Span { Text(marker) }.styled(StyledProbeStyles.dotBase)
+			}
+			content
+		}
+	}
+}
+
+// MARK: - 8. attribute assembly, the same data with no macro
+
+// after: the attribute set is data — no renderer, no attribute string.
+public struct ArcButtonV2: View {
+	public var id: String? = nil
+	public var component: String? = nil
+	public var type: String = "button"
+	public var tabIndex: Int? = nil
+	public var disabled = false
+	public var hidden = false
+	public var extra: ClassName? = nil
+	public let content: ViewNode
+
+	public init(
+		id: String? = nil,
+		component: String? = nil,
+		type: String = "button",
+		tabIndex: Int? = nil,
+		disabled: Bool = false,
+		hidden: Bool = false,
+		extra: ClassName? = nil,
+		content: ViewNode
+	) {
+		self.id = id
+		self.component = component
+		self.type = type
+		self.tabIndex = tabIndex
+		self.disabled = disabled
+		self.hidden = hidden
+		self.extra = extra
+		self.content = content
+	}
+
+	public var body: some View {
+		var attributes: [ElementAttribute] = []
+		if let id { attributes.append(.id(id)) }
+		attributes.append(.class(ClassName(ClassName(ArcClass.primaryBtn), extra)))
+		if let component, !component.isEmpty {
+			attributes.append(.custom(name: "data-component-id", value: component))
+		}
+		attributes.append(.type(type))
+		if let tabIndex { attributes.append(.tabindex(tabIndex)) }
+		if disabled { attributes.append(.custom(name: "disabled", value: "")) }
+		if hidden { attributes.append(.custom(name: "hidden", value: "")) }
+		return Element(.div, attributes) { content }
+	}
 }
 
 // MARK: - the comparison harness
 
-func pair(
-    _ arcSource: String,
-    _ before: some View,
-    _ after: some View,
-    _ afterSource: String
+/// `html` with every empty class attribute removed: the one attribute the typed
+/// style door changes (a sheet class token becomes a content token), and the
+/// empty `class=""` a class-less element would otherwise carry.
+func withoutClasses(_ html: String) -> String {
+	html.replacing(/\ class=""/, with: "").replacing(/\ class="[^"]*"/, with: "")
+}
+
+/// the declarations of a rule set, flattened in source order.
+func flattened(_ rules: [LegacyRule]) -> [(String, String)] {
+	rules.flatMap { rule in rule.declarations.map { ($0.property, $0.value) } }
+}
+
+/// the declarations of a style list, flattened in emit order.
+func flattened(_ styles: [Style]) -> [(String, String)] {
+	styles.flatMap { style in style.declarations.map { ($0.property, $0.value) } }
+}
+
+/// the styled view rendered into a document: the page bytes and the `@layer
+/// host` sheet the same walk harvested.
+func document(for view: some View) -> (html: String, sheet: CompiledStyleSheet) {
+	let document = WebUIDocument(
+		body: view.styleScope(StyledProbeStyles.self).viewNode,
+		title: "styled probe",
+		includeRuntime: false
+	)
+	return (document.markup.html, document.harvestedManifest.compiledStyles)
+}
+
+/// one parity pair: the legacy class-spelled view and its sheet rules against
+/// the macro-free component and the styles it renders.
+///
+/// the verdict requires both legs: the element trees agree (class attributes
+/// aside), and the declarations agree in the same order. a failure prints which
+/// leg diverged, so a reader sees the regression rather than a claim.
+func pairStyled(
+	_ name: String,
+	legacy: some View,
+	legacyRules: [LegacyRule],
+	styled: some View,
+	styles: [Style]
 ) {
-    let a = before.markup.html
-    let b = after.markup.html
-    print("")
-    print("  arc today  \(arcSource)")
-    print("             \(a)")
-    print("  after      \(afterSource)")
-    print("             \(b)")
-    print("             \(a == b ? "IDENTICAL" : "DIFFERENT  <-- regression")")
+	let legacyHTML = legacy.markup.html
+	let styledHTML = styled.markup.html
+	let legacyDeclarations = flattened(legacyRules)
+	let styledDeclarations = flattened(styles)
+	let treeEqual = withoutClasses(legacyHTML) == withoutClasses(styledHTML)
+	let declarationsEqual = legacyDeclarations.count == styledDeclarations.count
+		&& zip(legacyDeclarations, styledDeclarations).allSatisfy { legacy, styled in
+			legacy.0 == styled.0 && legacy.1 == styled.1
+		}
+
+	print("")
+	print("  arc today  \(name) — \(legacyRules.map(\.selector).joined(separator: ", "))")
+	print("             \(legacyHTML)")
+	print("  after      \(name) — \(styles.count == 1 ? "one style" : "\(styles.count) styles")")
+	print("             \(styledHTML)")
+	print("             tokens: \(styles.map { $0.token.cssClass }.joined(separator: " "))")
+	if treeEqual && declarationsEqual {
+		print("             PARITY — same tree (class token aside), same \(styledDeclarations.count) declarations in order")
+	} else {
+		print(
+			"             DIFFERENT  <-- regression (tree \(treeEqual ? "ok" : "differs"), declarations \(declarationsEqual ? "ok" : "differ"))"
+		)
+	}
 }
 
-
-
-// MARK: - Layer 1, on a real component: arc's ArcButton
-
-// today: 61 lines, 23 of them assembling attribute text by hand
-public struct ArcButtonV1: View {
-    public let label: String
-    public var id: String? = nil
-    public var component: String? = nil
-    public var className: String = ""
-    public var type: String = "button"
-    public var tabIndex: Int? = nil
-    public var disabled = false
-    public var hidden = false
-    public var views: ViewNode
-
-    public var body: some View {
-        var attributes: [ElementAttribute] = []
-        if let id { attributes.append(.id(id)) }
-        if let component, !component.isEmpty {
-            attributes.append(.custom(name: "data-component-id", value: component))
-        }
-        if !className.isEmpty { attributes.append(.class(ClassName(className))) }
-        attributes.append(.type(type))
-        if let tabIndex { attributes.append(.tabindex(tabIndex)) }
-        if disabled { attributes.append(.custom(name: "disabled", value: "")) }
-        if hidden { attributes.append(.custom(name: "hidden", value: "")) }
-        return Element(.div, attributes) { views }
-    }
-}
-
-// after: no render, no attribute string — the attribute set is data
-// (root is div, not button: `Tag` deliberately excludes the tags that already
-// have a dedicated type — see Slice H. arc's ArcButton itself needs `Button`
-// to adopt StyledElement rather than Tag growing.)
-public struct ArcButtonV2: StyledElement {
-    public var id: String? = nil
-    public var component: String? = nil
-    public var type: String = "button"
-    public var tabIndex: Int? = nil
-    public var disabled = false
-    public var hidden = false
-    public var extra: ClassName? = nil
-    public let content: ViewNode
-
-    public static var tag: Tag? { .div }
-    public static var base: ClassName { ClassName("primary-btn") }
-
-    public func contributeAttributes(to attributes: inout AttributeTokens) {
-        attributes.add(data: "component-id", component)
-        attributes.add("type", type)
-        attributes.add("tabindex", tabIndex.map(String.init))
-        attributes.add(flag: "disabled", disabled)
-        attributes.add(flag: "hidden", hidden)
-    }
-}
-
-
-
-// MARK: - payload AND axes on one type
-
-// `@Axis` is the discriminator: name and model are data the initializer
-// requires; stack is a class axis that contributes a token.
-@StyledElement(.div, class: .mcRow)
-public struct ModelConfigRow {
-    public enum Stack: String, ClassAxis {
-        case regular = "set-row-stack"
-        case tight = "set-row-stack-tight"
-    }
-    public let name: String
-    public let model: String
-    @Axis public var stack: Stack? = nil
-}
-
-
-
-// MARK: - the class derived from the type name
-
-// no `class:` argument: `DetailCard` IS `detail-card`. no static, no marker
-// type, no name to collide with — and the class is written zero times.
-@StyledElement(.div)
-public struct DetailCard { }
-
-// a digit in the token needs an override: `FormGrid2` would derive `form-grid2`
-@StyledElement(.div, class: "form-grid-2")
-public struct FormGrid2 { }
-
-
-// MARK: - 6. the declared child tree: DetailCard
-
-// the component this gate replaces, written the way arc writes it today: one
-// attribute string assembled by hand, two conditional part elements, the body
-// appended after them, and an optional extra class welded onto the base. this
-// is the reference the declaration below has to reproduce byte for byte.
-enum Legacy {
-    struct DetailCard<Body: View>: View {
-        let title: String?
-        let sub: String?
-        let extraClass: String?
-        let content: Body
-
-        init(
-            title: String? = nil,
-            sub: String? = nil,
-            extraClass: String? = nil,
-            @ViewBuilder content: () -> Body
-        ) {
-            self.title = title
-            self.sub = sub
-            self.extraClass = extraClass
-            self.content = content()
-        }
-
-        var body: some View {
-            var className = "detail-card"
-            if let extraClass, !extraClass.isEmpty {
-                className += " " + extraClass
-            }
-            return Element(.div, [.class(ClassName(className))]) {
-                // the title, when there is one
-                if let title, !title.isEmpty {
-                    Element(.h1, [.class(ClassName("detail-title"))]) {
-                        Text(title)
-                    }
-                }
-                // the sub-line, when there is one
-                if let sub, !sub.isEmpty {
-                    Element(.div, [.class(ClassName("detail-sub"))]) {
-                        Text(sub)
-                    }
-                }
-                content
-            }
-        }
-    }
-}
-
-// and the declaration: no renderer, no attribute string, no `if` — two parts
-// and the body. `title` is a `String` with a default and `sub` is a `String?`,
-// so both omission spellings (empty and nil) are exercised.
-@StyledElement(.div, class: .detailCard)
-public struct DetailCardDeclared {
-    @Part(.h1, class: .detailTitle) public var title: String = ""
-    @Part(.div, class: .detailSub) public var sub: String? = nil
-}
-
-
-// MARK: - 7. element-free: a component with no wrapper of its own
-
-// `tag: nil` emits the parts and the content and frames nothing. this is what
-// `Text`, `Group` and the CSS serializers need: a declaration, not a second
-// protocol.
-@StyledElement(nil)
-public struct StyledStack {
-    @Part(.span, class: .dot) public var marker: String? = nil
+/// prove the styles the pair rendered reach the page: the document's harvest
+/// compiles the whole catalog into `@layer host`, and each rendered token has a
+/// rule there.
+func shipped(_ label: String, _ styled: some View, styles: [Style]) {
+	let page = document(for: styled)
+	var missing: [String] = []
+	for style in styles {
+		if !page.sheet.css.contains("." + style.token.cssClass + "{") {
+			missing.append(style.token.cssClass)
+		}
+	}
+	let hasHostBlock = page.html.contains("@layer host{")
+	if missing.isEmpty && hasHostBlock {
+		print("             shipped — \(label): @layer host carries every rendered token (\(page.sheet.ruleCount) rules in the catalog)")
+	} else {
+		print(
+			"             NOT SHIPPED  <-- regression (\(label): host block \(hasHostBlock ? "ok" : "missing"), missing \(missing))"
+		)
+	}
 }
 
 // MARK: - the probe run
 
 /// the probe's executable half: every comparison this mode prints. it lives in
 /// a function because a target has exactly one main.swift (the dispatcher), and
-/// the declarations above stay at file scope so the macros expand.
+/// the declarations above stay at file scope.
 func runStyledProbe() {
 	// MARK: - 1. the spacing axis (Views.swift:4477 and :3369)
 
-	pair(
-	    "Div(class: ClassName(.setRow, .setRowStackLg))",
-	    Div(class: "set-row set-row-stack-lg") { Text("main model") },
-	    SetRow(stack: .large) { Text("main model") },
-	    "SetRow(stack: .large)"
+	let setRowLarge = SetRow(stack: .large) { Text("main model") }
+	pairStyled(
+		"SetRow(stack: .large)",
+		legacy: Div(class: arcClasses(ArcClass.setRow, ArcClass.setRowStackLarge)) {
+			Text("main model")
+		},
+		legacyRules: [LegacySheet.setRow, LegacySheet.setRowStackLarge],
+		styled: setRowLarge,
+		styles: [StyledProbeStyles.setRowLarge]
 	)
+	shipped("SetRow(stack: .large)", setRowLarge, styles: [StyledProbeStyles.setRowLarge])
 
-	pair(
-	    "Div(class: ClassName(.setRow, .setRowStack))",
-	    Div(class: "set-row set-row-stack") { Text("pinned") },
-	    SetRow(stack: .regular) { Text("pinned") },
-	    "SetRow(stack: .regular)"
+	let setRowRegular = SetRow(stack: .regular) { Text("pinned") }
+	pairStyled(
+		"SetRow(stack: .regular)",
+		legacy: Div(class: arcClasses(ArcClass.setRow, ArcClass.setRowStack)) {
+			Text("pinned")
+		},
+		legacyRules: [LegacySheet.setRow, LegacySheet.setRowStack],
+		styled: setRowRegular,
+		styles: [StyledProbeStyles.setRowRegular]
 	)
+	shipped("SetRow(stack: .regular)", setRowRegular, styles: [StyledProbeStyles.setRowRegular])
 
 	// the axis is optional, so "no variant" is still expressible
-	pair(
-	    "Div(class: .setRow)",
-	    Div(class: "set-row") { Text("plain") },
-	    SetRow { Text("plain") },
-	    "SetRow"
+	let setRowPlain = SetRow { Text("plain") }
+	pairStyled(
+		"SetRow",
+		legacy: Div(class: ClassName(ArcClass.setRow)) { Text("plain") },
+		legacyRules: [LegacySheet.setRow],
+		styled: setRowPlain,
+		styles: [StyledProbeStyles.setRowBase]
 	)
+	shipped("SetRow", setRowPlain, styles: [StyledProbeStyles.setRowBase])
 
 	// MARK: - 2. the state axis (Views.swift:3242)
 
-	pair(
-	    "Span(class: ClassName(.plBadge, .badgeActive))",
-	    Span(class: "pl-badge badge-active") { Text("ACTIVE") },
-	    PlBadge(state: .active) { Text("ACTIVE") },
-	    "PlBadge(state: .active)"
+	let plBadgeActive = PlBadge(state: .active) { Text("ACTIVE") }
+	pairStyled(
+		"PlBadge(state: .active)",
+		legacy: Span(class: arcClasses(ArcClass.plBadge, ArcClass.badgeActive)) {
+			Text("ACTIVE")
+		},
+		legacyRules: [LegacySheet.plBadge, LegacySheet.badgeActive],
+		styled: plBadgeActive,
+		styles: [StyledProbeStyles.plBadgeActive]
 	)
+	shipped("PlBadge(state: .active)", plBadgeActive, styles: [StyledProbeStyles.plBadgeActive])
 
 	// MARK: - 3. the role axis (Views.swift:1629)
 
-	pair(
-	    "Div(class: ClassName(.msg, .assistant))",
-	    Div(class: "msg assistant") { Text("hello") },
-	    Msg(role: .assistant) { Text("hello") },
-	    "Msg(role: .assistant)"
+	let msgAssistant = Msg(role: .assistant) { Text("hello") }
+	pairStyled(
+		"Msg(role: .assistant)",
+		legacy: Div(class: arcClasses(ArcClass.msg, ArcClass.assistant)) { Text("hello") },
+		legacyRules: [LegacySheet.msg, LegacySheet.msgAssistant],
+		styled: msgAssistant,
+		styles: [StyledProbeStyles.msgAssistant]
 	)
+	shipped("Msg(role: .assistant)", msgAssistant, styles: [StyledProbeStyles.msgAssistant])
 
 	// MARK: - 4. the severity axis, with no children (Views.swift:5234)
 
-	pair(
-	    "Span(class: ClassName(.dot, .dotInfo)) {}",
-	    Span(class: "dot dot-info") { EmptyView() },
-	    Dot(severity: .info),
-	    "Dot(severity: .info)"
+	let dotInfo = Dot(severity: .info)
+	pairStyled(
+		"Dot(severity: .info)",
+		legacy: Span(class: arcClasses(ArcClass.dot, ArcClass.dotInfo)) { EmptyView() },
+		legacyRules: [LegacySheet.dot, LegacySheet.dotInfo],
+		styled: dotInfo,
+		styles: [StyledProbeStyles.dotInfo]
 	)
+	shipped("Dot(severity: .info)", dotInfo, styles: [StyledProbeStyles.dotInfo])
 
 	// MARK: - 5. the placement axis (Views.swift:4444)
 
-	pair(
-	    "Div(class: ClassName(.detailSub, .cardSub))",
-	    Div(class: "detail-sub card-sub") { Text("sub-line") },
-	    DetailSub(placement: .card) { Text("sub-line") },
-	    "DetailSub(placement: .card)"
+	let detailSubCard = DetailSub(placement: .card) { Text("sub-line") }
+	pairStyled(
+		"DetailSub(placement: .card)",
+		legacy: Div(class: arcClasses(ArcClass.detailSub, ArcClass.cardSub)) {
+			Text("sub-line")
+		},
+		legacyRules: [LegacySheet.detailSub, LegacySheet.cardSub],
+		styled: detailSubCard,
+		styles: [StyledProbeStyles.detailSubCard]
 	)
+	shipped("DetailSub(placement: .card)", detailSubCard, styles: [StyledProbeStyles.detailSubCard])
+
 	// MARK: - what the scoped enum buys
 
-	// none of these compile, which is the point. a generic class argument checks
-	// membership in the sheet; a scoped enum checks membership in this component:
+	// none of these compile, which is the point. a scoped enum checks membership
+	// in this component:
 	//
 	//     SetRow(stack: .danger)        // type 'SetRow.Stack' has no member 'danger'
 	//     SetRow(stack: .dotErr)        // 'dotErr' is not a Stack
 	//     Dot(severity: .large)         // 'large' is not a Severity
 	//     PlBadge(state: .streaming)    // 'streaming' is not a State
 	//
-	// whereas `Div<CatDot, AkvV>` — two unrelated tokens — compiles.
+	// the class a variant contributes is no longer a name a caller can spell:
+	// the style catalog is the only place a rule is written.
 
 	print("")
 	print("  axes are scoped: SetRow.Stack is regular/large/tight, Dot.Severity is")
-	print("  info/warn/err. no other class in the sheet can reach either component.")
+	print("  info/warn/err. every variant's rule lives in StyledProbeStyles, so no")
+	print("  other sheet class can reach either component.")
+
+	// MARK: - 6. payload + axis on one type
+
+	let plainRow = ModelConfigRow(name: "deepseek-v4-flash", model: "custom") { Text("row") }
+	pairStyled(
+		"ModelConfigRow(name:model:)",
+		legacy: Div(class: ClassName(ArcClass.mcRow)) { Text("row") },
+		legacyRules: [LegacySheet.mcRow],
+		styled: plainRow,
+		styles: [StyledProbeStyles.mcRowBase]
+	)
+	shipped("ModelConfigRow(name:model:)", plainRow, styles: [StyledProbeStyles.mcRowBase])
+
+	let stackedRow = ModelConfigRow(
+		name: "deepseek-v4-flash",
+		model: "custom",
+		stack: .tight
+	) { Text("row") }
+	pairStyled(
+		"ModelConfigRow(name:model:stack: .tight)",
+		legacy: Div(class: arcClasses(ArcClass.mcRow, ArcClass.setRowStackTight)) { Text("row") },
+		legacyRules: [LegacySheet.mcRow, LegacySheet.setRowStackTight],
+		styled: stackedRow,
+		styles: [StyledProbeStyles.mcRowTight]
+	)
+	shipped("ModelConfigRow(stack: .tight)", stackedRow, styles: [StyledProbeStyles.mcRowTight])
+
+	// MARK: - 7. the declared child tree
+
+	pairStyled(
+		"Legacy.DetailCard(title:sub:)",
+		legacy: Legacy.DetailCard(title: "Storage", sub: "where sessions live") { Text("body") },
+		legacyRules: [LegacySheet.detailCard, LegacySheet.detailTitle, LegacySheet.detailSub],
+		styled: DetailCardDeclared(title: "Storage", sub: "where sessions live") { Text("body") },
+		styles: [
+			StyledProbeStyles.detailCardBase,
+			StyledProbeStyles.detailTitleBase,
+			StyledProbeStyles.detailSubBase,
+		]
+	)
+	let fullCard = DetailCardDeclared(title: "Storage", sub: "where sessions live") { Text("body") }
+	shipped(
+		"DetailCardDeclared(title:sub:)",
+		fullCard,
+		styles: [StyledProbeStyles.detailCardBase, StyledProbeStyles.detailTitleBase, StyledProbeStyles.detailSubBase]
+	)
+
+	let titledCard = DetailCardDeclared(title: "Storage") { Text("body") }
+	pairStyled(
+		"Legacy.DetailCard(title:)",
+		legacy: Legacy.DetailCard(title: "Storage") { Text("body") },
+		legacyRules: [LegacySheet.detailCard, LegacySheet.detailTitle],
+		styled: titledCard,
+		styles: [StyledProbeStyles.detailCardBase, StyledProbeStyles.detailTitleBase]
+	)
+	shipped(
+		"DetailCardDeclared(title:)",
+		titledCard,
+		styles: [StyledProbeStyles.detailCardBase, StyledProbeStyles.detailTitleBase]
+	)
+
+	// the omission rule: an empty part is no part — not an empty element with the
+	// sheet's own margins on it
+	let emptyCard = DetailCardDeclared(title: "", sub: "") { Text("body") }
+	pairStyled(
+		"Legacy.DetailCard(title: \"\", sub: \"\")",
+		legacy: Legacy.DetailCard(title: "", sub: "") { Text("body") },
+		legacyRules: [LegacySheet.detailCard],
+		styled: emptyCard,
+		styles: [StyledProbeStyles.detailCardBase]
+	)
+	shipped("DetailCardDeclared(title: \"\", sub: \"\")", emptyCard, styles: [StyledProbeStyles.detailCardBase])
+
+	// MARK: - 8. element-free
+
+	let styledStack = StyledStack(marker: "m") { Text("content") }
+	pairStyled(
+		"Group { Span…; content }",
+		legacy: Group {
+			Span(class: ClassName(ArcClass.dot)) { Text("m") }
+			Text("content")
+		},
+		legacyRules: [LegacySheet.dot],
+		styled: styledStack,
+		styles: [StyledProbeStyles.dotBase]
+	)
+	shipped("StyledStack(marker:)", styledStack, styles: [StyledProbeStyles.dotBase])
+
+	let bareStack = StyledStack { Text("content") }
+	pairStyled(
+		"Group { content }",
+		legacy: Group { Text("content") },
+		legacyRules: [],
+		styled: bareStack,
+		styles: []
+	)
+
+	// MARK: - 9. attribute assembly
+
+	// today: 61 lines, 23 of them assembling attribute text by hand
 	let v1 = ArcButtonV1(
-	    label: "Remove", id: "mc-del-1", component: "mc-del-1",
-	    className: "primary-btn", tabIndex: nil, disabled: false, hidden: true,
-	    views: Text("Remove").viewNode
+		label: "Remove", id: "mc-del-1", component: "mc-del-1",
+		className: ArcClass.primaryBtn.rawValue, tabIndex: nil, disabled: false, hidden: true,
+		views: Text("Remove").viewNode
 	)
 
 	let v2 = ArcButtonV2(
-	    id: "mc-del-1", component: "mc-del-1", type: "button",
-	    tabIndex: nil, disabled: false, hidden: true,
-	    content: Text("Remove").viewNode
+		id: "mc-del-1", component: "mc-del-1", type: "button",
+		tabIndex: nil, disabled: false, hidden: true,
+		content: Text("Remove").viewNode
 	)
 
 	let a = v1.markup.html
@@ -352,78 +1008,42 @@ func runStyledProbe() {
 	print("")
 	print("arc today  ArcButtonV1  (23 lines of attribute assembly)")
 	print("           \(a)")
-	print("after      ArcButtonV2  (6 lines of contribution, no renderer)")
+	print("after      ArcButtonV2  (attribute set is data, no renderer)")
 	print("           \(b)")
 	if a == b {
-	    print("           IDENTICAL")
+		print("           IDENTICAL")
 	} else {
-	    print("           attribute ORDER differs — same set, different position:")
-	    print("           v1: id, data-component-id, class, type, tabindex, disabled, hidden")
-	    print("           v2: id, class, data-component-id, type, tabindex, disabled, hidden")
+		print("           attribute ORDER differs — same set, different position:")
+		print("           v1: id, data-component-id, class, type, tabindex, disabled, hidden")
+		print("           v2: id, class, data-component-id, type, tabindex, disabled, hidden")
 	}
-	let plainRow = ModelConfigRow(name: "deepseek-v4-flash", model: "custom") { Text("row") }
-	let stackedRow = ModelConfigRow(name: "deepseek-v4-flash", model: "custom", stack: .tight) { Text("row") }
+}
 
-	print("")
-	print("payload + axis, no class expression at the call site:")
-	print("  ModelConfigRow(name:model:)          \(plainRow.markup.html)")
-	print("  ModelConfigRow(name:model:stack:.tight) \(stackedRow.markup.html)")
-	let derived = DetailCard { Text("body") }
-	let overridden = FormGrid2 { Text("cells") }
-	print("")
-	print("class derived from the type name:")
-	print("  DetailCard            \(derived.markup.html)")
-	print("  FormGrid2 (override)  \(overridden.markup.html)")
-	pair(
-	    "Legacy.DetailCard(title:sub:)",
-	    Legacy.DetailCard(title: "Storage", sub: "where sessions live") { Text("body") },
-	    DetailCardDeclared(title: "Storage", sub: "where sessions live") { Text("body") },
-	    "DetailCardDeclared(title:sub:)"
-	)
+// MARK: - the legacy reference (kept because the probe compares against it)
 
-	pair(
-	    "Legacy.DetailCard(title:)",
-	    Legacy.DetailCard(title: "Storage") { Text("body") },
-	    DetailCardDeclared(title: "Storage") { Text("body") },
-	    "DetailCardDeclared(title:)"
-	)
+// today: 61 lines, 23 of them assembling attribute text by hand
+public struct ArcButtonV1: View {
+	public let label: String
+	public var id: String? = nil
+	public var component: String? = nil
+	public var className: String = ""
+	public var type: String = "button"
+	public var tabIndex: Int? = nil
+	public var disabled = false
+	public var hidden = false
+	public var views: ViewNode
 
-	pair(
-	    "Legacy.DetailCard(title: \"\", sub:)",
-	    Legacy.DetailCard(title: "", sub: "where sessions live") { Text("body") },
-	    DetailCardDeclared(sub: "where sessions live") { Text("body") },
-	    "DetailCardDeclared(sub:)"
-	)
-
-	// the omission rule: an empty part is no part — not an empty element with the
-	// sheet's own margins on it
-	pair(
-	    "Legacy.DetailCard(title: \"\", sub: \"\")",
-	    Legacy.DetailCard(title: "", sub: "") { Text("body") },
-	    DetailCardDeclared(title: "", sub: "") { Text("body") },
-	    "DetailCardDeclared(title: \"\", sub: \"\")"
-	)
-
-	pair(
-	    "Legacy.DetailCard(title:extraClass:)",
-	    Legacy.DetailCard(title: "Storage", extraClass: "card-lead") { Text("body") },
-	    DetailCardDeclared(title: "Storage", class: "card-lead") { Text("body") },
-	    "DetailCardDeclared(title:class:)"
-	)
-	pair(
-	    "Group { Span…; content }",
-	    Group {
-	        Span(class: "dot") { Text("m") }
-	        Text("content")
-	    },
-	    StyledStack(marker: "m") { Text("content") },
-	    "StyledStack(marker:)"
-	)
-
-	pair(
-	    "Group { content }",
-	    Group { Text("content") },
-	    StyledStack { Text("content") },
-	    "StyledStack"
-	)
+	public var body: some View {
+		var attributes: [ElementAttribute] = []
+		if let id { attributes.append(.id(id)) }
+		if let component, !component.isEmpty {
+			attributes.append(.custom(name: "data-component-id", value: component))
+		}
+		if !className.isEmpty { attributes.append(.class(ClassName(className))) }
+		attributes.append(.type(type))
+		if let tabIndex { attributes.append(.tabindex(tabIndex)) }
+		if disabled { attributes.append(.custom(name: "disabled", value: "")) }
+		if hidden { attributes.append(.custom(name: "hidden", value: "")) }
+		return Element(.div, attributes) { views }
+	}
 }

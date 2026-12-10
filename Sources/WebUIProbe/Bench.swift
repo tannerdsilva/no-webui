@@ -19,9 +19,12 @@ import Glibc
 //
 // - `µs/render`: wall time of one full page render, mean over the measured
 //   iterations, and the fastest observed;
-// - `bytes`: the rendered page's utf-8 byte count — the showcase row must equal
-//   the artifact pin (`169,659`), so the bench cannot drift onto a page nobody
-//   ships;
+// - `bytes`: the rendered page's utf-8 byte count. both rows render through the
+//   document's typed body door — the body is one `ViewNode`, rendered once with
+//   the same harvest walk the servers run — so the showcase row counts the
+//   `@layer host` rules the page folds, which the markup door dropped. the
+//   pinned artifact (`showcaseBytePin` in `ShowcaseWiringTests`) still measures
+//   the `ShowcasePage.markup` door and is unchanged;
 // - `allocs/render`: how many allocations one render performs. counted on
 //   macOS through libmalloc's `malloc_logger` hook, in a pass of its own so the
 //   hook never inflates the timed window; the hook is looked up at run time, so
@@ -41,10 +44,11 @@ struct BenchPage {
 /// the two pages, each holding one router for the whole run — the shape a
 /// long-lived server has, so a re-render is measured as a re-render.
 ///
-/// the document wraps the snapshot exactly as `ShowcaseGenerate.swift` does:
-/// the page body renders under its own `RenderContext`, the document around it
-/// does not. that split is what keeps the showcase row's byte count equal to
-/// the artifact pin rather than a few bytes off it.
+/// each page builds one `ViewNode` body and hands it to the document's typed
+/// door, which renders it once and harvests the same walk's facts (style
+/// catalogs, island mounts). that is the real emission path: the body is never
+/// stringified before the document sees it, so the bench measures the walk the
+/// servers run, not a second one.
 private func benchPages() -> [BenchPage] {
 	let smokeRouter = EventRouter()
 	let smokeModel = HydrationViewModel()
@@ -53,20 +57,30 @@ private func benchPages() -> [BenchPage] {
 		// restart, so ids are `c0…cN` on every render (and, for the showcase,
 		// identical to the artifact's throwaway-router render).
 		smokeRouter.begin(.default)
-		let body = RenderContext.$current.withValue(RenderContext(router: smokeRouter)) {
-			HydrationView(model: smokeModel).markup
+		return RenderContext.$current.withValue(RenderContext(router: smokeRouter)) {
+			// the body is built and rendered inside the page's own context; the
+			// document around it only assembles the head.
+			let body = HydrationView(model: smokeModel).viewNode
+			return WebUIDocument(
+				body: body,
+				title: "Hydration Gate",
+				includeRuntime: false
+			).markup.html
 		}
-		return WebUIDocument(title: "Hydration Gate", body: body, includeRuntime: false).markup.html
 	}
 
 	let showcaseRouter = EventRouter()
 	let showcaseState = ShowcaseState()
 	let showcase = BenchPage(name: "showcase (full page)") {
 		showcaseRouter.begin(.default)
-		let body = RenderContext.$current.withValue(RenderContext(router: showcaseRouter)) {
-			ShowcasePage(state: showcaseState).markup
+		return RenderContext.$current.withValue(RenderContext(router: showcaseRouter)) {
+			let body = ShowcasePage(state: showcaseState).viewNode
+			return WebUIDocument(
+				body: body,
+				title: "WebUI Showcase",
+				includeRuntime: false
+			).markup.html
 		}
-		return WebUIDocument(title: "WebUI Showcase", body: body, includeRuntime: false).markup.html
 	}
 
 	return [smoke, showcase]
@@ -243,6 +257,43 @@ private func printTable(_ rows: [Measurement], iterations: Int, warmup: Int) {
 	print("process high-water mark after the run, not a per-page resident set.")
 }
 
+// MARK: - structural sanity
+
+/// build, render and release a 200,000-deep chain and a 50,000-wide fanout.
+///
+/// these are the arena's structural bounds, exercised on the bench's own
+/// process: the walk is iterative and the chunk teardown is too, so a chain two
+/// orders of magnitude past a nested renderer's stack renders here or the bench
+/// run fails where the change was made. it is a sanity check, not a measurement
+/// — nothing is timed and no row is printed for it.
+private func printSanityLine() {
+	let depth = 200_000
+	var chain = ViewNode.text("d")
+	for _ in 0..<depth {
+		chain = ViewNode.element(tag: .div, attributes: [], children: chain)
+	}
+	var depthBuffer = HTMLBuffer(capacity: 1 << 20)
+	chain.render(into: &depthBuffer)
+	let depthBytes = depthBuffer.byteCount
+	// release the chain before the wide pass, so the two never share a peak
+	chain = .empty
+
+	let width = 50_000
+	var children: [ViewNode] = []
+	children.reserveCapacity(width)
+	for _ in 0..<width {
+		children.append(.element(tag: .span, attributes: [], children: .text("w")))
+	}
+	let fanout = ViewNode.element(tag: .div, attributes: [], children: .group(children))
+	var widthBuffer = HTMLBuffer(capacity: 1 << 20)
+	fanout.render(into: &widthBuffer)
+	let widthBytes = widthBuffer.byteCount
+
+	print(
+		"sanity: depth \(grouped(depth)) ok (\(grouped(depthBytes)) B), width \(grouped(width)) ok (\(grouped(widthBytes)) B)"
+	)
+}
+
 // MARK: - main
 
 private let benchArguments = CommandLine.arguments
@@ -262,4 +313,5 @@ func runBench() {
 
 	let measurements = benchPages().map { measure($0, warmup: warmup, iterations: iterations) }
 	printTable(measurements, iterations: iterations, warmup: warmup)
+	printSanityLine()
 }
