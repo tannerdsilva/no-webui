@@ -10,7 +10,7 @@
 # forced it. `Tests/WebUITests/FrozenSurfaceTests.swift` fails when this
 # file and a fresh extraction diverge, naming every added and removed symbol.
 #
-# re-measured 2026-12-10: 10952 symbols across 12 modules.
+# re-measured 2026-12-10: 10960 symbols across 12 modules.
 
 ## WebUIWire
 
@@ -4250,12 +4250,6 @@ CapacityKind.connections
 CapacityKind.handlers
 CapacityKind.init(rawValue:)
 CapacityKind.sessions
-CascadeLayer
-CascadeLayer.host
-CascadeLayer.init(rawValue:)
-CascadeLayer.orderStatement
-CascadeLayer.utilities
-CascadeLayer.webui
 CheckboxToggleStyle
 CheckboxToggleStyle.classTokens
 CheckboxToggleStyle.init()
@@ -4328,9 +4322,11 @@ DrawerToggleButton
 DrawerToggleButton.init(_:id:target:ariaLabel:expanded:class:)
 DrawerToggleButton.viewNode
 ElementRef
+ElementRef.patch(_:)
 ElementRef.remove()
 ElementRef.replace(with:)
 ElementRef.stable(_:)
+ElementRef.target(_:)
 ElementRef.update(_:)
 Environment
 Environment.init(_:)
@@ -4442,7 +4438,7 @@ HTMLDocument.headContent
 HTMLDocument.htmlAttributes
 HTMLDocument.icon
 HTMLDocument.includeRuntime
-HTMLDocument.init(title:body:styles:rawStyles:styleSheets:scripts:head:headContent:bodyAttributes:htmlAttributes:clientMode:devMode:lang:dir:direction:includeRuntime:themePrelude:runtimeConfig:contentSecurityPolicy:contentSecurityPolicyExtras:contentSecurityPolicyCapabilities:icon:preMinifiedStyles:stylesheetURL:themeStylesheetURL:inlinedComponentStyles:crossOriginIsolation:)
+HTMLDocument.init(title:body:styles:rawStyles:styleSheets:scripts:head:headContent:bodyAttributes:htmlAttributes:clientMode:devMode:lang:dir:direction:includeRuntime:themePrelude:runtimeConfig:contentSecurityPolicy:typedContentSecurityPolicy:contentSecurityPolicyExtras:contentSecurityPolicyCapabilities:icon:preMinifiedStyles:stylesheetURL:themeStylesheetURL:inlinedComponentStyles:crossOriginIsolation:)
 HTMLDocument.inlinedComponentStyles
 HTMLDocument.isolationHeaders
 HTMLDocument.lang
@@ -4459,6 +4455,7 @@ HTMLDocument.stylesheetURL
 HTMLDocument.themePrelude
 HTMLDocument.themeStylesheetURL
 HTMLDocument.title
+HTMLDocument.typedContentSecurityPolicy
 HTMLDocumentDiagnostic
 HTMLDocumentDiagnostic.frameworkMarkupWithoutStylesheet
 HTMLDocumentDiagnostic.headStylesheetWithoutBaseStylesheet
@@ -4487,6 +4484,7 @@ HeadContentBuilder.buildEither(first:)
 HeadContentBuilder.buildEither(second:)
 HeadContentBuilder.buildExpression(_:)
 HeadContentBuilder.buildOptional(_:)
+HeadItem
 IconName
 IconName.<(_:_:)
 IconName.aArrowDown
@@ -5172,7 +5170,7 @@ IslandTestHarness.reduce(_:input:_:width:)
 IslandTestHarness.step(_:state:_:)
 IslandView
 IslandView.init(_:input:)
-IslandView.render(into:)
+IslandView.viewNode
 Label.init(_:systemImage:)
 Label.labelStyle(_:)
 LabelStyle
@@ -5481,6 +5479,8 @@ UploadZone.init(id:class:destination:route:nameTemplate:declaredRouting:inputAtt
 UploadZone.viewNode
 UploadedFile
 UploadedFile.bytes
+UploadedFile.decodeFormValue(_:)
+UploadedFile.defaultInputKind
 UploadedFile.init(name:path:bytes:)
 UploadedFile.name
 UploadedFile.path
@@ -8703,9 +8703,11 @@ WebUIDocument.contentSecurityPolicyExtras
 WebUIDocument.devMode
 WebUIDocument.dir
 WebUIDocument.direction
+WebUIDocument.harvestedManifest
 WebUIDocument.head
 WebUIDocument.headContent
 WebUIDocument.includeRuntime
+WebUIDocument.init(body:title:head:contentSecurityPolicy:scripts:bodyAttributes:clientMode:devMode:lang:locale:strings:dir:direction:includeRuntime:runtimeConfig:contentSecurityPolicyExtras:contentSecurityPolicyCapabilities:theme:rawStyles:styleSheets:stylesheetURL:themeStylesheetURL:checkClasses:)
 WebUIDocument.init(title:body:scripts:head:headContent:bodyAttributes:clientMode:devMode:lang:locale:strings:dir:direction:includeRuntime:runtimeConfig:contentSecurityPolicy:contentSecurityPolicyExtras:contentSecurityPolicyCapabilities:theme:rawStyles:styleSheets:stylesheetURL:themeStylesheetURL:checkClasses:)
 WebUIDocument.lang
 WebUIDocument.locale
@@ -10171,6 +10173,7 @@ ExtensionManifest.init(id:title:source:capabilities:)
 ExtensionManifest.origin
 ExtensionManifest.source
 ExtensionManifest.title
+FormValues.subscript(_:)
 HTTPByteRange
 HTTPByteRange.Resolution
 HTTPByteRange.Resolution.ignored
@@ -10202,10 +10205,13 @@ HTTPRequest.path
 HTTPRequest.principal
 HTTPRequest.query
 HTTPRequest.renderToken
+HTTPResponse.redirect(to:status:)
+HTTPStatus.seeOther
 HTTPStream
 HTTPStream.chunks
 HTTPStream.contentType
 HTTPStream.init(chunks:contentType:)
+HandlerOutcome.patch(_:)
 InMemoryDocumentStore
 InMemoryDocumentStore.appendWAL(roomID:frame:)
 InMemoryDocumentStore.compact(roomID:snapshot:throughSeq:)
@@ -10536,6 +10542,7 @@ UploadHead
 UploadHead.contentLength
 UploadHead.headers
 UploadHead.path
+ViewSceneDocument
 WALThreadPoolService
 WALThreadPoolService.executor
 WALThreadPoolService.init(numberOfThreads:logger:)
@@ -10576,6 +10583,7 @@ WebSceneItem.routes(_:)
 WebSceneItem.sse(_:_:)
 WebSceneItem.stateful(_:_:store:document:)
 WebSceneItem.upload(_:_:)
+WebSceneItem.viewStateful(_:_:store:document:)
 WebUIAsset
 WebUIAsset.bytes
 WebUIAsset.contentType
