@@ -20,6 +20,38 @@ import WebUIWire
 // render hands it to `host.exportSurface`, and the host's answer arrives on
 // `.fileReply` as the image's bytes, which the region then carries as base64.
 
+// MARK: - SignatureStyle
+
+/// the class tokens the pad's region names.
+///
+/// the sheet declares all three (`design-system.css` spells `.sigpad`,
+/// `.sigpad__canvas` and `.sigpad__tools`), but `SheetClass` is generated into
+/// `WebUIDesignSystem`, which this capability library cannot link: the island
+/// artifact must stay embedded-legal, and the design system reaches `WebUI`
+/// and swift-log. so the pad declares the three names it renders here, once,
+/// instead of spelling them at each element.
+enum SignatureClass: String, CSSClass {
+	/// the pad's frame, its border and its sheet background.
+	case pad = "sigpad"
+	/// the stroke surface the graphics shim binds to pointer capture.
+	case canvas = "sigpad__canvas"
+	/// the control row under the surface.
+	case tools = "sigpad__tools"
+}
+
+/// the pad's declared style catalog.
+///
+/// every rule the region's markup needs is a selector the design-system sheet
+/// declares, so the pad owns no rule of its own and the catalog is empty —
+/// restating a sheet rule here would ship it twice. the type is still named:
+/// it is the pad's `StyleScope` witness (``SignaturePad``'s `Styles` in the
+/// product target), so the island's style scope is a compile-time fact at the
+/// pad, and a rule the pad ever does own has exactly one home.
+public enum SignatureStyle: StyleScope {
+	/// no pad-owned rules: the sheet styles every token the region renders.
+	public static var allStyles: [Style] { [] }
+}
+
 // MARK: - SignatureState
 
 /// one pad's state: the committed strokes, the stroke in progress, and the
@@ -162,9 +194,9 @@ public enum SignaturePad: Sendable {
 	/// drops a frame it cannot resolve while the engine's island-action listener
 	/// reduces it.
 	public static func region(_ state: SignatureState, width: Int?) -> ViewNode {
-		Div(class: "sigpad") {
+		Div(class: ClassName(SignatureClass.pad)) {
 			Element(.canvas, [
-				.class(ClassName("sigpad__canvas")),
+				.class(ClassName(SignatureClass.canvas)),
 				.data(name: "webui-gfx", value: "signature"),
 				.custom(name: "data-sig-strokes", value: String(state.strokeCount)),
 				.custom(name: "width", value: String(Self.width)),
@@ -172,19 +204,25 @@ public enum SignaturePad: Sendable {
 				.role(.img),
 				.aria([.label(state.label)]),
 			])
-			Div(class: "sigpad__tools") {
+			Div(class: ClassName(SignatureClass.tools)) {
 				Element(.button, [
-					.class(ClassName("button button--ghost button--sm")),
+					.sheetClass(ControlClass.button),
+					.sheetClass(ControlClass.buttonGhost),
+					.sheetClass(ControlClass.buttonSmall),
 					.custom(name: "data-island-action", value: SignatureAction.clear.key.wireID),
 					.type("button"),
 				]) { Text("Clear") }
 				Element(.button, [
-					.class(ClassName("button button--ghost button--sm")),
+					.sheetClass(ControlClass.button),
+					.sheetClass(ControlClass.buttonGhost),
+					.sheetClass(ControlClass.buttonSmall),
 					.custom(name: "data-island-action", value: SignatureAction.undo.key.wireID),
 					.type("button"),
 				]) { Text("Undo") }
 				Element(.button, [
-					.class(ClassName("button button--ghost button--sm")),
+					.sheetClass(ControlClass.button),
+					.sheetClass(ControlClass.buttonGhost),
+					.sheetClass(ControlClass.buttonSmall),
 					.custom(name: "data-gfx-action", value: "signature-export"),
 					.custom(name: "data-island-action", value: SignatureAction.export.key.wireID),
 					.type("button"),
@@ -192,10 +230,12 @@ public enum SignaturePad: Sendable {
 			}
 			// the exported png, base64, so a probe reads it from the DOM with no
 			// javascript. the pad's raster is a few kilobytes, so the payload is
-			// whole; `data-bytes-total` is the length the host returned.
+			// whole; `data-bytes-total` is the length the host returned. the
+			// carrier is unstyled on purpose — an empty div takes no box, and
+			// the class it used to carry (`.sigpad__export`) was a selector the
+			// sheet never declared.
 			if let export = state.export {
 				Element(.div, [
-					.class(ClassName("sigpad__export")),
 					.custom(name: "data-signature-export", value: "png"),
 					.custom(name: "data-bytes", value: Base64.encode(export)),
 					.custom(name: "data-bytes-total", value: String(export.count)),

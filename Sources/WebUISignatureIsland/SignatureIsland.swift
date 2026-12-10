@@ -24,6 +24,9 @@ extension SignaturePad: InteractiveIsland {
 	public typealias State = SignatureState
 	/// the pad's command vocabulary.
 	public typealias Action = SignatureAction
+	/// the pad's style catalog — named at the pad, wired here so the artifact's
+	/// mount carries the scope the server fallback renders under.
+	public typealias Styles = SignatureStyle
 
 	/// the capability name the engine mounts (`data-webui-island`).
 	public static var name: String { SignaturePad.islandName }
