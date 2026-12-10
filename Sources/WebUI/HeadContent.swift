@@ -75,6 +75,17 @@ public struct HeadContent: Sendable {
     }
 }
 
+// MARK: - HeadItem
+
+/// one piece of typed head markup: the element type a `[HeadItem]` head is a
+/// list of.
+///
+/// not a parallel vocabulary — it *is* ``HeadContent/Node``. the alias exists
+/// so a caller assembling its own array can name the element without spelling
+/// `HeadContent.Node`, and so the array door and the builder door cannot drift
+/// into two shapes.
+public typealias HeadItem = HeadContent.Node
+
 // MARK: - the builders
 
 extension HeadContent {

@@ -108,6 +108,21 @@ public struct HTMLDocument: Sendable, BufferRendering {
     /// additional directives should leave this nil and pass ``contentSecurityPolicyExtras``
     /// instead, which extends the framework's nonce-aware default.
     public let contentSecurityPolicy: String?
+    /// The typed policy for this document — the twin of ``contentSecurityPolicy``,
+    /// and the slot that wins when both are set.
+    ///
+    /// When non-nil it *is* the policy: ``ContentSecurityPolicy/render(nonce:)``
+    /// becomes the `http-equiv` meta's `content`, with this document's render
+    /// nonce threaded into `script-src` (the policy that names a nonce and the
+    /// markup that carries it must agree). Nothing is merged into it —
+    /// ``contentSecurityPolicyExtras`` and ``contentSecurityPolicyCapabilities``
+    /// apply to the string door only, because a policy a host assembled from
+    /// typed directives is already exactly what it meant.
+    ///
+    /// A policy that names no directive emits no meta at all — the same answer
+    /// an empty ``contentSecurityPolicy`` string gives, rather than a
+    /// `script-src 'nonce-…'`-only policy nobody declared.
+    public let typedContentSecurityPolicy: ContentSecurityPolicy?
     /// Directives merged per name into the effective policy — ``contentSecurityPolicy``
     /// when set, otherwise the framework's nonce-aware default.
     ///
@@ -246,16 +261,25 @@ public struct HTMLDocument: Sendable, BufferRendering {
     }
 
     /// whether this document declares a wasm capability island: an explicit
-    /// `capabilities` grant in the boot config, or any `data-webui-island`
-    /// region in the body (declaring a region is the whole grant — see
-    /// `WebUIDocument.declaredIslandNames`). the csp's `'wasm-unsafe-eval'`
-    /// rides only such a page, so a page that mounts no island cannot compile
-    /// wasm even if its own script tried.
-    private func declaresWasm(_ boot: ClientBoot?) -> Bool {
+    /// `capabilities` grant in the boot config, an island the render walk
+    /// mounted, or a `data-webui-island` region in the body (declaring a region
+    /// is the whole grant — see `WebUIDocument.declaredIslandNames`). the csp's
+    /// `'wasm-unsafe-eval'` rides only such a page, so a page that mounts no
+    /// island cannot compile wasm even if its own script tried.
+    ///
+    /// the manifest answers for a typed body — the walk recorded every
+    /// `.islandMount` it passed through — and the markup is read only when it
+    /// cannot: a pre-rendered body has no walk at all, and a raw region
+    /// (`IslandView` emits its own `<div data-webui-island=…>` bytes,
+    /// `Sources/WebUI/Island.swift`) is raw markup to the arena. that second
+    /// read is the one fact the manifest cannot supply today; the scan is
+    /// skipped outright as soon as the walk recorded an island.
+    private func declaresWasm(_ boot: ClientBoot?, manifest: DocumentManifest?, bodyMarkup: String) -> Bool {
         if contentSecurityPolicyCapabilities.contains(.wasm) { return true }
         if let capabilities = boot?.config?.capabilities, !capabilities.isEmpty { return true }
         if let capabilities = runtimeConfig?.capabilities, !capabilities.isEmpty { return true }
-        return resolvedBody.html.contains("data-webui-island=\"")
+        if let manifest, !manifest.islands.isEmpty { return true }
+        return bodyMarkup.contains("data-webui-island=\"")
     }
 
     /// the host's raw extras with this page's capability directives underneath them.
@@ -267,7 +291,23 @@ public struct HTMLDocument: Sendable, BufferRendering {
         return ClientBoot.merging(policy: fromCapabilities, extras: contentSecurityPolicyExtras)
     }
 
-    private func effectiveCSP(nonce: String?, clientMode: ClientBoot?) -> String? {
+    private func effectiveCSP(
+        nonce: String?,
+        clientMode: ClientBoot?,
+        manifest: DocumentManifest?,
+        bodyMarkup: String
+    ) -> String? {
+        // the typed door is the whole policy: rendered verbatim, with this
+        // render's nonce threaded into `script-src`. no extras merge — a host
+        // that assembled typed directives has already said what it means — and
+        // a policy that names no directive is no policy at all: `render` would
+        // otherwise answer with nothing but the nonce source (`script-src
+        // 'nonce-…'`), which is not a policy any host declared.
+        if let typedContentSecurityPolicy {
+            guard !typedContentSecurityPolicy.isEmpty else { return nil }
+            let rendered = typedContentSecurityPolicy.render(nonce: nonce)
+            return rendered.isEmpty ? nil : rendered
+        }
         if let csp = contentSecurityPolicy {
             guard !csp.isEmpty else { return nil }
             return ClientBoot.merging(policy: csp, extras: effectiveExtras)
@@ -282,7 +322,7 @@ public struct HTMLDocument: Sendable, BufferRendering {
                 extras: effectiveExtras
             )
         }
-        let wasm = declaresWasm(clientMode)
+        let wasm = declaresWasm(clientMode, manifest: manifest, bodyMarkup: bodyMarkup)
         guard let nonce else {
             // no nonce could be minted, so the policy may not name a
             // `'nonce-…'` source: no markup carries one, and naming it would
@@ -305,10 +345,18 @@ public struct HTMLDocument: Sendable, BufferRendering {
     /// cannot carry, e.g. `frame-ancestors`).
     ///
     /// Computed from the same inputs `render` uses — the same boot resolution, the same
-    /// capability assembly, the same nonce — so the header and the meta cannot disagree.
-    /// `nil` when this document carries no policy at all.
+    /// capability assembly, the same nonce, and for a typed body the same render walk
+    /// (the islands it mounts decide `'wasm-unsafe-eval'`, so the body is walked into a
+    /// throwaway buffer exactly as `render` would) — so the header and the meta cannot
+    /// disagree. `nil` when this document carries no policy at all.
     public func resolvedContentSecurityPolicy() -> String? {
-        effectiveCSP(nonce: nonce, clientMode: resolvedBoot())
+        let resolved = resolveBody()
+        return effectiveCSP(
+            nonce: nonce,
+            clientMode: resolvedBoot(),
+            manifest: resolved.manifest,
+            bodyMarkup: resolved.markup
+        )
     }
 
     @available(*, deprecated, message: "pass a @ViewBuilder body closure instead of a pre-rendered UnsafeMarkup body")
@@ -332,6 +380,7 @@ public struct HTMLDocument: Sendable, BufferRendering {
         themePrelude: Bool = true,
         runtimeConfig: RuntimeConfig? = nil,
         contentSecurityPolicy: String? = nil,
+        typedContentSecurityPolicy: ContentSecurityPolicy? = nil,
         contentSecurityPolicyExtras: String? = nil,
         contentSecurityPolicyCapabilities: Set<ClientBoot.CSPCapability> = [],
         icon: String = Self.defaultIcon,
@@ -362,6 +411,7 @@ public struct HTMLDocument: Sendable, BufferRendering {
             themePrelude: themePrelude,
             runtimeConfig: runtimeConfig,
             contentSecurityPolicy: contentSecurityPolicy,
+            typedContentSecurityPolicy: typedContentSecurityPolicy,
             contentSecurityPolicyExtras: contentSecurityPolicyExtras,
             contentSecurityPolicyCapabilities: contentSecurityPolicyCapabilities,
             icon: icon,
@@ -397,6 +447,7 @@ public struct HTMLDocument: Sendable, BufferRendering {
         themePrelude: Bool = true,
         runtimeConfig: RuntimeConfig? = nil,
         contentSecurityPolicy: String? = nil,
+        typedContentSecurityPolicy: ContentSecurityPolicy? = nil,
         contentSecurityPolicyExtras: String? = nil,
         contentSecurityPolicyCapabilities: Set<ClientBoot.CSPCapability> = [],
         icon: String = Self.defaultIcon,
@@ -426,6 +477,7 @@ public struct HTMLDocument: Sendable, BufferRendering {
         self.themePrelude = themePrelude
         self.runtimeConfig = runtimeConfig
         self.contentSecurityPolicy = contentSecurityPolicy
+        self.typedContentSecurityPolicy = typedContentSecurityPolicy
         self.contentSecurityPolicyExtras = contentSecurityPolicyExtras
         self.contentSecurityPolicyCapabilities = contentSecurityPolicyCapabilities
         self.icon = icon
@@ -471,6 +523,7 @@ public struct HTMLDocument: Sendable, BufferRendering {
         themePrelude: Bool = true,
         runtimeConfig: RuntimeConfig? = nil,
         contentSecurityPolicy: String? = nil,
+        typedContentSecurityPolicy: ContentSecurityPolicy? = nil,
         contentSecurityPolicyExtras: String? = nil,
         contentSecurityPolicyCapabilities: Set<ClientBoot.CSPCapability> = [],
         icon: String = Self.defaultIcon,
@@ -501,6 +554,7 @@ public struct HTMLDocument: Sendable, BufferRendering {
             themePrelude: themePrelude,
             runtimeConfig: runtimeConfig,
             contentSecurityPolicy: contentSecurityPolicy,
+            typedContentSecurityPolicy: typedContentSecurityPolicy,
             contentSecurityPolicyExtras: contentSecurityPolicyExtras,
             contentSecurityPolicyCapabilities: contentSecurityPolicyCapabilities,
             icon: icon,
@@ -512,20 +566,108 @@ public struct HTMLDocument: Sendable, BufferRendering {
         )
     }
 
-    /// the body bytes this render emits: a typed body's node materialized now,
-    /// or the caller's markup verbatim.
-    private var resolvedBody: UnsafeMarkup {
-        guard let bodyNode else { return body }
-        return bodyNode.markup
+    /// a typed body and a typed head assembled as a list of pieces.
+    ///
+    /// `head` has no default here (the string door keeps its own), so the two
+    /// doors never compete for a call that names no head at all, and the label
+    /// keeps the position it has in every other initializer. the pieces are
+    /// ``HeadItem`` — which *is* ``HeadContent/Node`` — and they render through
+    /// exactly the `headContent:` path, so a `[HeadItem]` head and a
+    /// `@HeadContentBuilder` head carrying the same nodes produce the same
+    /// bytes. a `headContent:` passed beside the array renders after it.
+    public init(
+        title: String = "WebUI",
+        @ViewBuilder body: () -> some View,
+        styles: CSSStylesheet = CSSStylesheet([]),
+        rawStyles: [String] = [],
+        styleSheets: [StyleSheet] = [],
+        scripts: String = "",
+        head: [HeadItem],
+        headContent: HeadContent? = nil,
+        bodyAttributes: String = "",
+        htmlAttributes: String = "",
+        clientMode: ClientBoot? = nil,
+        devMode: Bool = false,
+        lang: String = "en",
+        dir: String? = nil,
+        direction: Directionality? = nil,
+        includeRuntime: Bool = true,
+        themePrelude: Bool = true,
+        runtimeConfig: RuntimeConfig? = nil,
+        contentSecurityPolicy: String? = nil,
+        typedContentSecurityPolicy: ContentSecurityPolicy? = nil,
+        contentSecurityPolicyExtras: String? = nil,
+        contentSecurityPolicyCapabilities: Set<ClientBoot.CSPCapability> = [],
+        icon: String = Self.defaultIcon,
+        preMinifiedStyles: Bool = false,
+        stylesheetURL: String? = nil,
+        themeStylesheetURL: String? = nil,
+        inlinedComponentStyles: Bool = false,
+        crossOriginIsolation: Bool = false
+    ) {
+        self.init(
+            title: title,
+            body: .rendered(""),
+            bodyNode: body().viewNode,
+            styles: styles,
+            rawStyles: rawStyles,
+            styleSheets: styleSheets,
+            scripts: scripts,
+            head: "",
+            headContent: HeadContent(nodes: head + (headContent?.nodes ?? [])),
+            bodyAttributes: bodyAttributes,
+            htmlAttributes: htmlAttributes,
+            clientMode: clientMode,
+            devMode: devMode,
+            lang: lang,
+            dir: dir,
+            direction: direction,
+            includeRuntime: includeRuntime,
+            themePrelude: themePrelude,
+            runtimeConfig: runtimeConfig,
+            contentSecurityPolicy: contentSecurityPolicy,
+            typedContentSecurityPolicy: typedContentSecurityPolicy,
+            contentSecurityPolicyExtras: contentSecurityPolicyExtras,
+            contentSecurityPolicyCapabilities: contentSecurityPolicyCapabilities,
+            icon: icon,
+            preMinifiedStyles: preMinifiedStyles,
+            stylesheetURL: stylesheetURL,
+            themeStylesheetURL: themeStylesheetURL,
+            inlinedComponentStyles: inlinedComponentStyles,
+            crossOriginIsolation: crossOriginIsolation
+        )
+    }
+
+    /// the body bytes this render emits, and the document facts the same pass
+    /// harvested.
+    ///
+    /// one walk: a typed body renders through
+    /// ``ViewNode/render(into:harvesting:)``, which writes the bytes *and*
+    /// records what it wrote (``DocumentManifest``: the style catalogs, the
+    /// island mounts, the framework classes). nothing downstream re-reads the
+    /// rendered bytes to recover those facts. a pre-rendered body is already
+    /// bytes — it has no walk, so it has no manifest — and is passed through
+    /// verbatim.
+    private func resolveBody() -> (markup: String, manifest: DocumentManifest?) {
+        guard let bodyNode else { return (body.html, nil) }
+        var manifest: DocumentManifest? = DocumentManifest()
+        var buffer = HTMLBuffer()
+        bodyNode.render(into: &buffer, harvesting: &manifest)
+        return (buffer.finish(), manifest)
     }
 
     private static let documentLogger = Logger(label: "webui.document")
 
-    /// the diagnostics that apply to this document's stylesheet wiring. pure,
-    /// so hosts and tests can assert what ``render()`` will report without
-    /// capturing the logger.
-    public static func diagnostics(
-        body: String,
+    /// the diagnostics that apply to a document whose body facts are already
+    /// known — the door ``render(into:)`` takes.
+    ///
+    /// pure, so hosts and tests can assert what a render will report without
+    /// capturing the logger. `usesFrameworkMarkup` is the render walk's answer
+    /// (``DocumentManifest/usesIcons`` / ``DocumentManifest/usesDesignSystem``):
+    /// the walk read the class tokens it was about to write, so nothing here
+    /// inspects rendered bytes.
+    static func diagnostics(
+        usesFrameworkMarkup: Bool,
         head: String,
         stylesheetURL: String?,
         inlinedComponentStyles: Bool = false
@@ -535,10 +677,57 @@ public struct HTMLDocument: Sendable, BufferRendering {
         if head.contains("rel=\"stylesheet\"") || head.contains("rel='stylesheet'") {
             found.append(.headStylesheetWithoutBaseStylesheet)
         }
-        if body.contains("class=\"icon") {
+        if usesFrameworkMarkup {
             found.append(.frameworkMarkupWithoutStylesheet)
         }
         return found
+    }
+
+    /// the diagnostics that apply to this document's stylesheet wiring, for a
+    /// caller holding the body as bytes. pure, so hosts and tests can assert
+    /// what ``render()`` would report without capturing the logger.
+    ///
+    /// a caller that holds only markup has no walk to consult, so the body is
+    /// tokenized here — the class attribute is split on whitespace and compared
+    /// token by token, the same vocabulary the walk reads off an attribute bag.
+    /// a `data-` value or a longer class name that merely contains a framework
+    /// token does not count, and never did mean anything.
+    public static func diagnostics(
+        body: String,
+        head: String,
+        stylesheetURL: String?,
+        inlinedComponentStyles: Bool = false
+    ) -> [HTMLDocumentDiagnostic] {
+        diagnostics(
+            usesFrameworkMarkup: markupCarriesFrameworkClass(body),
+            head: head,
+            stylesheetURL: stylesheetURL,
+            inlinedComponentStyles: inlinedComponentStyles
+        )
+    }
+
+    /// whether markup carries a class token the framework's own sheet styles —
+    /// the `icon` marker or a measured ``ControlClass`` token.
+    ///
+    /// the string door's only option: `DocumentManifest` is filled by the render
+    /// walk, and markup a caller already holds never went through one. the
+    /// `class` attribute is tokenized rather than substring-matched, so
+    /// `class="iconography"` (which the old `class="icon` prefix test counted)
+    /// and a `data-` value spelling `icon` do not.
+    static func markupCarriesFrameworkClass(_ markup: String) -> Bool {
+        var search = markup[...]
+        while let open = search.range(of: "class=\"") {
+            let rest = search[open.upperBound...]
+            guard let close = rest.firstIndex(of: "\"") else { return false }
+            for token in rest[..<close].split(whereSeparator: { $0.isWhitespace }) {
+                if token == "icon" { return true }
+                for control in ControlClass.allCases where control.cssClass == token {
+                    return true
+                }
+            }
+            search = rest[close...]
+        }
+        return false
     }
 
     /// The pre-paint prelude, verbatim.
@@ -555,11 +744,23 @@ public struct HTMLDocument: Sendable, BufferRendering {
         + "catch(e){}})();"
 
     public func render(into buffer: inout HTMLBuffer) {
-        let body = resolvedBody
+        // one pass over the body, and it is the only pass: the walk writes the
+        // bytes and harvests the document facts this assembly needs
+        // (`DocumentManifest`) — the style catalogs it passed through, the
+        // islands it mounted, the framework classes it emitted. no later step
+        // reads the rendered body to recover them.
+        let resolved = resolveBody()
+        let bodyMarkup = resolved.markup
+        let manifest = resolved.manifest
         let boot = resolvedBoot()
         let styleTag: String
         let scriptTag: String
-        let cspValue = effectiveCSP(nonce: nonce, clientMode: boot)
+        let cspValue = effectiveCSP(
+            nonce: nonce,
+            clientMode: boot,
+            manifest: manifest,
+            bodyMarkup: bodyMarkup
+        )
         // the boot head (webui-config meta + engine/chamber scripts) is
         // appended to the caller's head slot when a runtime is present.
         // the typed head sits after the raw one and before the boot markup: it
@@ -576,6 +777,15 @@ public struct HTMLDocument: Sendable, BufferRendering {
             let cssContent = styles.markup.html
             if !cssContent.isEmpty { cssParts.append(cssContent) }
             cssParts.append(contentsOf: rawStyles)
+            // the body's own declared styles: the walk harvested every style
+            // catalog it passed through and compiled them into ONE `@layer host`
+            // sheet — the canonical order statement included, so the host layer
+            // is placed even on a page whose only css is this block. emitted
+            // after the framework sheet, before the host `StyleSheet`s, so the
+            // statement that fixes `host`'s position still lands after the
+            // framework's own and a host sheet still comes last.
+            let harvested = manifest?.compiledStyles.css ?? ""
+            if !harvested.isEmpty { cssParts.append(harvested) }
             // host sheets come last: their order statement re-states the
             // framework layers (a no-op) and appends `host`, so the host block
             // — first mentioned here, after the framework's own statement —
@@ -637,9 +847,13 @@ public struct HTMLDocument: Sendable, BufferRendering {
 
         // the stylesheet wiring is checked at render time: the failure mode is
         // silent (unstyled markup renders "fine" until a glyph detonates), so it
-        // warns unconditionally rather than only in debug builds.
+        // warns unconditionally rather than only in debug builds. a typed body's
+        // facts come from the walk; a pre-rendered body — which has no walk — is
+        // tokenized, the same answer the public `diagnostics(body:…)` door gives.
+        let usesFrameworkMarkup = manifest.map { $0.usesIcons || $0.usesDesignSystem }
+            ?? Self.markupCarriesFrameworkClass(bodyMarkup)
         for diagnostic in Self.diagnostics(
-            body: body.html,
+            usesFrameworkMarkup: usesFrameworkMarkup,
             head: head + typedHead,
             stylesheetURL: stylesheetURL,
             inlinedComponentStyles: inlinedComponentStyles
@@ -658,7 +872,7 @@ public struct HTMLDocument: Sendable, BufferRendering {
           \(stylesheetTag)\(themeStylesheetTag)\(styleTag)
         </head>
         <body\(bodyAttr)>
-          \(body.html)
+          \(bodyMarkup)
           \(scriptTag)
         </body>
         </html>
