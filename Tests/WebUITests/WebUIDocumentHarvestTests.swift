@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import Testing
 import WebUI
 import WebUIDesignSystem
@@ -307,6 +308,34 @@ struct WebUIDocumentHarvestTests {
 		html
 			.replacingOccurrences(of: #"nonce="[A-Za-z0-9_-]+""#, with: #"nonce="N""#, options: .regularExpression)
 			.replacingOccurrences(of: #"'nonce-[A-Za-z0-9_-]+'"#, with: "'nonce-N'", options: .regularExpression)
+	}
+
+	// MARK: - the class validator and the page's own styles
+
+	@Test("a page's own style tokens are declared, not reported undefined")
+	func ownStyleTokensAreNotUndefined() {
+		// the runtime warning this pins: a page that folds a modifier ships
+		// `class="w-…"`, and the rule lives in the page's own `@layer host`
+		// block — so the token is DECLARED by the document. the validator only
+		// knew the shipped sheet, and reported every folded class as undefined
+		// (`[WebUIShowcase] undefined design-system class on showcase: w-…`).
+		let seen = Mutex<[String]>([])
+		HTMLClassValidator.onUndefined = { name in seen.withLock { $0.append(name) } }
+		defer { HTMLClassValidator.onUndefined = nil }
+
+		let style = Style([.padding(.four)])
+		let body = ViewNode.element(tag: .div, attributes: [.styled(style)], children: .text("x"))
+		let html = WebUIDocument(
+			body: body,
+			title: "validator",
+			includeRuntime: false,
+			stylesheetURL: nil,
+			checkClasses: true
+		).markup.html
+
+		#expect(html.contains("class=\"\(style.token.cssClass)\""), "the token did not ship: \(html)")
+		let reported = seen.withLock { $0 }
+		#expect(reported.isEmpty, "the page's own token was reported undefined: \(reported)")
 	}
 
 	/// the decoded `webui-config` meta content — what the engine reads from the

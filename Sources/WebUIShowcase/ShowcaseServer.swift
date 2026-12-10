@@ -74,10 +74,10 @@ let showcaseChecksClasses = !CommandLine.arguments.contains("--no-class-check")
 /// pruned shard the build produced for this page's declared scope (D19): the
 /// live page and the frozen artifact link the same one.
 @Sendable func showcaseDocument(
-	_ html: String,
+	_ page: ViewNode,
 	_ runtime: RuntimeConfig?,
 	checkClasses: Bool = showcaseChecksClasses
-) -> String {
+) -> WebUIDocument {
 	HTMLClassValidator.onUndefined = { className in
 		// the one page-scoped structural wrapper (documented in the class pin
 		// test) — everything else should be in the sheet.
@@ -88,12 +88,15 @@ let showcaseChecksClasses = !CommandLine.arguments.contains("--no-class-check")
 	}
 	return WebUIDocument(
 		title: "WebUI Showcase",
-		body: { Div(id: WebUIServer.pageRegionID) { Raw(.trusted(html)) } },
+		// the page NODE, not its pre-rendered bytes: an opaque `Raw` body hides
+		// every `w-…` token from the harvest, so the page's own folded styles
+		// shipped no `@layer host` rule at all and the elements rendered unstyled.
+		body: { Div(id: WebUIServer.pageRegionID) { page } },
 		includeRuntime: true,
 		runtimeConfig: runtime,
 		stylesheetURL: ShowcaseSheetScope.showcase.stylesheetURL,
 		checkClasses: checkClasses
-	).markup.html
+	)
 }
 
 // MARK: - the app
@@ -121,13 +124,13 @@ struct WebUIShowcaseApp: WebApp {
 			ShowcasePath.self,
 			ShowcaseScene.self,
 			store: state,
-			document: { html, runtime in showcaseDocument(html, runtime) }
+			document: { node, runtime in showcaseDocument(node, runtime) }
 		)
 		WebSceneItem.stateful(
 			ShowcaseIndexPath.self,
 			ShowcaseScene.self,
 			store: state,
-			document: { html, runtime in showcaseDocument(html, runtime) }
+			document: { node, runtime in showcaseDocument(node, runtime) }
 		)
 	}
 }
@@ -161,7 +164,7 @@ func renderBench(n: Int) {
     for check in [true, false] {
         report("page, class-check \(check ? "on " : "off")", iterations: n) {
             _ = RenderContext.$current.withValue(ctx) {
-                showcaseDocument(ShowcasePage(state: state).markup.html, nil, checkClasses: check)
+                showcaseDocument(ShowcasePage(state: state).viewNode, nil, checkClasses: check).markup.html
             }
         }
     }
@@ -227,7 +230,7 @@ func renderBench(n: Int) {
     // between these two as ~42 ms, but that comparison was polluted by log
     // writes inside the timed region — this one is not.
     let html = RenderContext.$current.withValue(ctx) {
-        showcaseDocument(ShowcasePage(state: state).markup.html, nil, checkClasses: false)
+        showcaseDocument(ShowcasePage(state: state).viewNode, nil, checkClasses: false).markup.html
     }
     let defined = HTMLClassValidator.definedClasses()
     let retired = /class\s*=\s*["']([^"']*)["']/

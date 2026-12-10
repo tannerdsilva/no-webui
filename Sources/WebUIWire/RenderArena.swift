@@ -868,6 +868,12 @@ public struct ViewNode: ArenaBackedView, Identified {
 					manifest?.markUsesIcons()
 				}
 				manifest?.markUsesDesignSystem()
+			case .styled(let style):
+				// the attribute door names a `w-…` token whose rule only exists if
+				// this walk records the style. it did not, so `.styled(Style)` as an
+				// attribute shipped a class with no rule behind it — the same defect
+				// class as `.sheetClass` above, in the other typed door.
+				manifest?.record(styles: [style])
 			default:
 				continue
 			}

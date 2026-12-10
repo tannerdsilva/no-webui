@@ -447,7 +447,13 @@ public struct WebUIDocument: View {
 		)
 		let html = doc.markup.html
 		if checkClasses {
-			HTMLClassValidator.report(html: html)
+			// the page's own `@layer host` rules declare the `w-…` tokens its
+			// elements name, so those tokens are DECLARED by this document — the
+			// shipped sheet never carries them. without this the validator
+			// reports every folded modifier as an undefined design-system class
+			// (`[WebUIShowcase] undefined design-system class on showcase: w-…`).
+			let ownTokens = Set(manifest.styles.map { $0.token.cssClass })
+			HTMLClassValidator.report(html: html, extra: ownTokens)
 		}
 		buffer.append(html)
 	}
