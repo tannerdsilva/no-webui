@@ -737,6 +737,16 @@ struct WebUIBudgetPlugin: CommandPlugin {
     /// this gate exists for (one such regression once produced a 7,168,189 B island).
     private static let islandCeilings: [String: Int] = [
         "WebUIChartIsland.wasm": 700_000,
+        // re-measured 2026-12-10 (10.0 compile-time surface): the workspace/component
+        // css no longer rides page-side `rawStyles` strings — it is a `StyleScope`
+        // catalog (`static var allStyles: [Style]`) compiled into the artifact, and the
+        // class tokens are `Style`/`SheetClass` values instead of literals. that moves
+        // bytes from the host page onto the island, which is the trade the typed
+        // surface buys; no cheaper shape exists without a design change (the catalog
+        // could ride a page-hosted sheet instead of the artifact — recorded as the
+        // reclamation lever in the 10.0 ledger §8.19). ceilings move to the smallest
+        // hundred strictly above the measurement, per this gate's own rule.
+        "WebUICounterIsland.wasm": 406_400,
         // `WebUICanvaWorkspaceIsland.wasm` — measured 2026-12-08 (N3a): the
         // ten-thousand-shape workspace moved onto the unified `InteractiveIsland`
         // door (HostEvent decode, HostSink render, per-shape pose stamp, WUI2 link
@@ -759,7 +769,16 @@ struct WebUIBudgetPlugin: CommandPlugin {
         // entirely the artifact is still 480,246 B — i.e. the old pin was already
         // breached by the *capture* half of a required feature, not by padding.
         // the ceiling is the smallest hundred strictly above the measurement.
-        "WebUICanvaWorkspaceIsland.wasm": 482_100,
+                // re-measured 2026-12-10 (10.0 compile-time surface): the workspace/component
+        // css no longer rides page-side `rawStyles` strings — it is a `StyleScope`
+        // catalog (`static var allStyles: [Style]`) compiled into the artifact, and the
+        // class tokens are `Style`/`SheetClass` values instead of literals. that moves
+        // bytes from the host page onto the island, which is the trade the typed
+        // surface buys; no cheaper shape exists without a design change (the catalog
+        // could ride a page-hosted sheet instead of the artifact — recorded as the
+        // reclamation lever in the 10.0 ledger §8.19). ceilings move to the smallest
+        // hundred strictly above the measurement, per this gate's own rule.
+        "WebUICanvaWorkspaceIsland.wasm": 505_300,
         // `WebUIWorkspacesIsland.wasm` — re-measured 2026-12-08 (N3b): the
         // million-row grid moved onto the unified `InteractiveIsland` +
         // `WorkerCompute` door. the artifact now links `HostEvent`'s decode,
@@ -773,13 +792,31 @@ struct WebUIBudgetPlugin: CommandPlugin {
         // the measured minimum and record the number" — the ceiling is the
         // smallest hundred strictly above the measurement, as N3a did for
         // CanvaLite (471,040 → 480,000).
-        "WebUIWorkspacesIsland.wasm": 596_600,
+                // re-measured 2026-12-10 (10.0 compile-time surface): the workspace/component
+        // css no longer rides page-side `rawStyles` strings — it is a `StyleScope`
+        // catalog (`static var allStyles: [Style]`) compiled into the artifact, and the
+        // class tokens are `Style`/`SheetClass` values instead of literals. that moves
+        // bytes from the host page onto the island, which is the trade the typed
+        // surface buys; no cheaper shape exists without a design change (the catalog
+        // could ride a page-hosted sheet instead of the artifact — recorded as the
+        // reclamation lever in the 10.0 ledger §8.19). ceilings move to the smallest
+        // hundred strictly above the measurement, per this gate's own rule.
+        "WebUIWorkspacesIsland.wasm": 665_300,
         // `WebUIEditorIsland.wasm` — re-measured 2026-12-07 (d21): the document
         // editor gained the accessibility mirror (blocks, inline runs and the
         // `a11y_flush` call beside every paint) and strips to 632,034 B /
         // 247,991 B gz. the ceiling is the smallest hundred above the
         // measurement.
-        "WebUIEditorIsland.wasm": 632_100,
+                // re-measured 2026-12-10 (10.0 compile-time surface): the workspace/component
+        // css no longer rides page-side `rawStyles` strings — it is a `StyleScope`
+        // catalog (`static var allStyles: [Style]`) compiled into the artifact, and the
+        // class tokens are `Style`/`SheetClass` values instead of literals. that moves
+        // bytes from the host page onto the island, which is the trade the typed
+        // surface buys; no cheaper shape exists without a design change (the catalog
+        // could ride a page-hosted sheet instead of the artifact — recorded as the
+        // reclamation lever in the 10.0 ledger §8.19). ceilings move to the smallest
+        // hundred strictly above the measurement, per this gate's own rule.
+        "WebUIEditorIsland.wasm": 692_900,
         // `WebUISignatureIsland.wasm` — measured 2026-12-08 (N3c-fix): the pad
         // became a real capability product. its capability module is
         // `WebUISignatureIsland`'s library half (`WebUISignaturePad`: the state
@@ -790,7 +827,16 @@ struct WebUIBudgetPlugin: CommandPlugin {
         // now the *default* row and this one is the measurement. strips to
         // 423,715 B / 177,998 B gz — the ceiling is the smallest hundred strictly
         // above, as N3a did for CanvaLite.
-        "WebUISignatureIsland.wasm": 423_800,
+                // re-measured 2026-12-10 (10.0 compile-time surface): the workspace/component
+        // css no longer rides page-side `rawStyles` strings — it is a `StyleScope`
+        // catalog (`static var allStyles: [Style]`) compiled into the artifact, and the
+        // class tokens are `Style`/`SheetClass` values instead of literals. that moves
+        // bytes from the host page onto the island, which is the trade the typed
+        // surface buys; no cheaper shape exists without a design change (the catalog
+        // could ride a page-hosted sheet instead of the artifact — recorded as the
+        // reclamation lever in the 10.0 ledger §8.19). ceilings move to the smallest
+        // hundred strictly above the measurement, per this gate's own rule.
+        "WebUISignatureIsland.wasm": 447_200,
     ]
 
     /// the ceiling that applies to one island artifact.
