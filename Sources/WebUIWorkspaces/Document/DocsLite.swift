@@ -246,16 +246,6 @@ public enum DocsLite: Sendable {
 			}.styled(DocsStyle.status)
 		}.styled(DocsStyle.doc)
 	}
-
-	/// the page-scoped rules the region used to hand a `rawStyles:` door.
-	///
-	/// the catalog is the region's only rule source now — the declarations ride
-	/// ``DocsStyle`` and the document's harvest compiles them, so there is no
-	/// `[String]` payload left to read. the door stays for the one consumer
-	/// outside this target (`WebUIProbe`'s `rawStyles:` expression) and is empty
-	/// by construction: a rule added here would be a second copy of a catalog
-	/// rule, which is exactly the duplication this slice removed.
-	public static let styles: [String] = []
 }
 
 // MARK: - DocsLiteConfig

@@ -269,16 +269,35 @@ public struct HTMLDocument: Sendable, BufferRendering {
     ///
     /// the manifest answers for a typed body — the walk recorded every
     /// `.islandMount` it passed through — and the markup is read only when it
-    /// cannot: a pre-rendered body has no walk at all, and a raw region
-    /// (`IslandView` emits its own `<div data-webui-island=…>` bytes,
-    /// `Sources/WebUI/Island.swift`) is raw markup to the arena. that second
-    /// read is the one fact the manifest cannot supply today; the scan is
+    /// cannot: a pre-rendered body has no walk at all, and a region emitted as
+    /// raw bytes (`islandRegionMarkup`, e.g. the probe's `RegionMount` in
+    /// `Sources/WebUIProbe/Canva.swift`) is raw markup to the arena. `IslandView`
+    /// itself records an `islandMount`, so it never needs this read. the scan is
     /// skipped outright as soon as the walk recorded an island.
+    ///
+    /// the markup read stays, and that is a decision rather than an omission
+    /// (debt sweep C). a pre-rendered body is bytes and nothing else, so
+    /// carrying the attribute is the only way one can declare an island: there
+    /// is no walk to record a mount and no descriptor to read. deleting the
+    /// scan turns `WasmCSPScopingTests` red in exactly the three cases that
+    /// mount through `.trusted(...)` — "an island region carries
+    /// 'wasm-unsafe-eval'", "the scoping is a render fact, not a constant",
+    /// "WebUIDocument folds a declared island into the grant" (measured: 8
+    /// tests, 3 issues) — which is the failure a page would see: an island page
+    /// serving no `'wasm-unsafe-eval'`, so the artifact cannot instantiate.
+    /// the live caller is the probe's `RegionMount` (a raw `islandRegionMarkup`
+    /// append — no `islandMount` node for the walk to record) plus every
+    /// `.trusted(...)` host. the alternative — an `islands:` door on the
+    /// pre-rendered init — only moves the obligation onto those callers, and a
+    /// forgotten name is a silent csp loss rather than a compile error, so the
+    /// scan is the safer door until pre-rendered bodies go away.
     private func declaresWasm(_ boot: ClientBoot?, manifest: DocumentManifest?, bodyMarkup: String) -> Bool {
         if contentSecurityPolicyCapabilities.contains(.wasm) { return true }
         if let capabilities = boot?.config?.capabilities, !capabilities.isEmpty { return true }
         if let capabilities = runtimeConfig?.capabilities, !capabilities.isEmpty { return true }
         if let manifest, !manifest.islands.isEmpty { return true }
+        // the scan the comment above argues for: skipped whenever the walk
+        // recorded an island, and the only declaration a pre-rendered body has.
         return bodyMarkup.contains("data-webui-island=\"")
     }
 
