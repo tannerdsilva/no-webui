@@ -60,18 +60,18 @@ public struct WebUISidebar: View {
     }
 
     public var body: some View {
-        let cls = style == .rail ? "sidebar sidebar--collapsed" : "sidebar"
-        var root: [ElementAttribute] = [.class(ClassName(cls))]
+        var root: [ElementAttribute] = [.sheetClass(SheetClass.sidebar)]
+        if style == .rail { root.append(.sheetClass(SheetClass.sidebarCollapsed)) }
         root.append(contentsOf: wiredControlAttributeList(id: id, event: .click, handler: onSelect))
         var sectionNodes: [ViewNode] = []
         if let header, style == .full {
-            sectionNodes.append(Element(.div, [.class(ClassName("sidebar__section-label"))]) {
+            sectionNodes.append(Element(.div, [.sheetClass(SheetClass.sidebarSectionLabel)]) {
                 Text(header)
             }.viewNode)
         }
         for item in items {
-            let active = item.id == activeID ? " sidebar__item--active" : ""
-            var attrs: [ElementAttribute] = [.class(ClassName("sidebar__item\(active)"))]
+            var attrs: [ElementAttribute] = [.sheetClass(SheetClass.sidebarItem)]
+            if item.id == activeID { attrs.append(.sheetClass(SheetClass.sidebarItemActive)) }
             var tag: Tag = .div
             if let href = item.href {
                 attrs.append(.href(href))
@@ -80,18 +80,18 @@ public struct WebUISidebar: View {
                 attrs.append(.id(item.id))
             }
             var children: [ViewNode] = [
-                Element(.span, [.class(ClassName("sidebar__icon fill-slot"))]) {
+                Element(.span, [.sheetClass(SheetClass.sidebarIcon), .sheetClass(SheetClass.fillSlot)]) {
                     WebUIIcon(item.icon, size: .slot)
                 }.viewNode,
-                Element(.span, [.class(ClassName("sidebar__item-label"))]) { Text(item.label) }.viewNode,
+                Element(.span, [.sheetClass(SheetClass.sidebarItemLabel)]) { Text(item.label) }.viewNode,
             ]
             if let badge = item.badge {
-                children.append(Element(.span, [.class(ClassName("sidebar__item-badge"))]) { Text(badge) }.viewNode)
+                children.append(Element(.span, [.sheetClass(SheetClass.sidebarItemBadge)]) { Text(badge) }.viewNode)
             }
             sectionNodes.append(Element(tag, attrs) { .group(children) }.viewNode)
         }
         return Element(.nav, root) {
-            Element(.div, [.class(ClassName("sidebar__section"))]) {
+            Element(.div, [.sheetClass(SheetClass.sidebarSection)]) {
                 .group(sectionNodes)
             }
         }
@@ -139,27 +139,37 @@ public struct WebUISegmentedControl: View {
     }
 
     public var body: some View {
-        var cls = "segmented"
-        if let size { cls += " \(size.rawValue)" }
-        var root: [ElementAttribute] = [.class(ClassName(cls))]
+        var root: [ElementAttribute] = [.sheetClass(SheetClass.segmented)]
+        if let size { root.append(Self.sizeClass(size)) }
         root.append(contentsOf: wiredControlAttributeList(id: id, event: .click, handler: onSelect))
         var itemNodes: [ViewNode] = []
         for item in items {
-            let active = item.id == selectedID ? " segmented__item--active" : ""
-            itemNodes.append(Element(.div, [
-                .class(ClassName("segmented__item\(active)")),
+            var attrs: [ElementAttribute] = [
+                .sheetClass(SheetClass.segmentedItem),
                 .id(item.id),
                 .role(.tab),
                 .aria([.selected(item.id == selectedID ? .yes : .no)]),
-            ]) {
-                Element(.span, [.class(ClassName("segmented__label"))]) { Text(item.label) }
+            ]
+            if item.id == selectedID { attrs.append(.sheetClass(SheetClass.segmentedItemActive)) }
+            itemNodes.append(Element(.div, attrs) {
+                Element(.span, [.sheetClass(SheetClass.segmentedLabel)]) { Text(item.label) }
                 if let count = item.count {
-                    Element(.span, [.class(ClassName("segmented__count"))]) { Text(String(count)) }
+                    Element(.span, [.sheetClass(SheetClass.segmentedCount)]) { Text(String(count)) }
                 }
             }.viewNode)
         }
         return Element(.div, root) {
             .group(itemNodes)
+        }
+    }
+
+    /// the size step's class. the sheet declares `--sm` and `--lg` only, so
+    /// `--md` keeps its raw string (unstyled debt, no generated token).
+    private static func sizeClass(_ size: WebUISegmentedControlSize) -> ElementAttribute {
+        switch size {
+            case .sm: return .sheetClass(SheetClass.segmentedSm)
+            case .lg: return .sheetClass(SheetClass.segmentedLg)
+            case .md: return .class(ClassName(size.rawValue))
         }
     }
 }
@@ -198,10 +208,10 @@ public struct WebUISearchField: View {
     }
 
     public var body: some View {
-        var root: [ElementAttribute] = [.class(ClassName("search-field"))]
+        var root: [ElementAttribute] = [.sheetClass(SheetClass.searchField)]
         root.append(contentsOf: wiredControlAttributeList(id: id, event: .input, handler: onInput))
         var input: [ElementAttribute] = [
-            .class(ClassName("search-field__input")),
+            .sheetClass(SheetClass.searchFieldInput),
             .type("search"),
         ]
         if let ariaLabel { input.append(.aria([.label(ariaLabel)])) }
@@ -210,7 +220,7 @@ public struct WebUISearchField: View {
             input.append(.value(value))
         }
         return Element(.div, root) {
-            Element(.span, [.class(ClassName("search-field__icon"))]) {
+            Element(.span, [.sheetClass(SheetClass.searchFieldIcon)]) {
                 WebUIIcon(.search, size: .slot)
             }
             VoidElement(.input, input)
@@ -321,10 +331,10 @@ public struct WebUIComposer: View {
     }
 
     public var body: some View {
-        var root: [ElementAttribute] = [.class(ClassName("composer")), .id(id)]
+        var root: [ElementAttribute] = [.sheetClass(SheetClass.composer), .id(id)]
         root.append(contentsOf: wiredControlAttributeList(id: id, event: .submit, handler: onSubmit))
         var textarea: [ElementAttribute] = [
-            .class(ClassName("composer__textarea")),
+            .sheetClass(SheetClass.composerTextarea),
             .id(inputID),
             .name("message"),
             .rows(1),
@@ -334,27 +344,28 @@ public struct WebUIComposer: View {
 
         var tool: [ElementAttribute] = [
             .type("button"),
-            .class(ClassName(onAttach != nil ? "composer__tool" : "composer__tool composer__tool--disabled")),
+            .sheetClass(SheetClass.composerTool),
             .aria([.label("attach")]),
         ]
         if onAttach != nil {
             tool.append(contentsOf: wiredControlAttributeList(id: id + "-attach", event: .click, handler: onAttach))
         } else {
+            tool.append(.sheetClass(SheetClass.composerToolDisabled))
             tool.append(.flag(.disabled))
             tool.append(.aria([.disabled(true)]))
         }
 
         var send: [ElementAttribute] = [
             .type("submit"),
-            .class(ClassName("composer__send")),
+            .sheetClass(SheetClass.composerSend),
             .aria([.label("send")]),
         ]
         if disabled { send.append(.flag(.disabled)) }
 
         return Element(.form, root) {
-            Element(.div, [.class(ClassName("composer__input-row"))]) {
+            Element(.div, [.sheetClass(SheetClass.composerInputRow)]) {
                 Element(.textarea, textarea) { EmptyView() }
-                Element(.div, [.class(ClassName("composer__tools"))]) {
+                Element(.div, [.sheetClass(SheetClass.composerTools)]) {
                     Element(.button, tool) {
                         WebUIIcon(.paperclip, size: .slot)
                     }
@@ -364,7 +375,7 @@ public struct WebUIComposer: View {
                 }
             }
             if let hint {
-                Element(.div, [.class(ClassName("composer__hint"))]) { Text(hint) }
+                Element(.div, [.sheetClass(SheetClass.composerHint)]) { Text(hint) }
             }
         }
     }
@@ -392,8 +403,8 @@ public struct WebUIPanel: View {
     private static func classFor(_ edge: PanelEdge) -> String {
         switch edge {
             case .none: return ""
-            case .leading: return "panel panel--leading"
-            case .trailing: return "panel panel--trailing"
+            case .leading: return "\(SheetClass.panel.css) \(SheetClass.panelLeading.css)"
+            case .trailing: return "\(SheetClass.panel.css) \(SheetClass.panelTrailing.css)"
         }
     }
 
@@ -417,20 +428,20 @@ public struct WebUIPanel: View {
         var root: [ElementAttribute] = [.class(ClassName(Self.classFor(edge)))]
         if let id { root.append(.id(id)) }
         return Element(.section, root) {
-            Element(.header, [.class(ClassName("panel__header"))]) {
-                Element(.div, [.class(ClassName("panel__title"))]) {
+            Element(.header, [.sheetClass(SheetClass.panelHeader)]) {
+                Element(.div, [.sheetClass(SheetClass.panelTitle)]) {
                     Text(title)
                     if let subtitle = subtitle {
-                        Element(.span, [.class(ClassName("panel__subtitle"))]) { Text(subtitle) }
+                        Element(.span, [.sheetClass(SheetClass.panelSubtitle)]) { Text(subtitle) }
                     }
                 }
                 if !actions.isEmpty {
-                    Element(.div, [.class(ClassName("panel__actions"))]) {
+                    Element(.div, [.sheetClass(SheetClass.panelActions)]) {
                         .group(actions.map { $0.viewNode })
                     }
                 }
             }
-            Element(.div, [.class(ClassName("panel__body"))]) {
+            Element(.div, [.sheetClass(SheetClass.panelBody)]) {
                 content
             }
         }
@@ -452,19 +463,19 @@ public struct WebUIEngineStatus: View {
         // the three states ship up front, one per line, and the sheet shows
         // exactly one — so the whitespace between them is part of the bytes.
         Element(.span, [
-            .class(ClassName("engine-status-mirror")),
+            .sheetClass(SheetClass.engineStatusMirror),
             .behavior(name: "data-webui-status", value: ""),
             .data(name: "webui-state", value: "reconnecting"),
             .role(.status),
         ]) {
             Text("\n  ")
-            Element(.span, [.class(ClassName("engine-status-mirror__dot"))]) { EmptyView() }
+            Element(.span, [.sheetClass(SheetClass.engineStatusMirrorDot)]) { EmptyView() }
             Text("\n  ")
-            Element(.span, [.class(ClassName("engine-status-mirror__state engine-status-mirror__state--connected"))]) {
+            Element(.span, [.sheetClass(SheetClass.engineStatusMirrorState), .sheetClass(SheetClass.engineStatusMirrorStateConnected)]) {
                 Text(RenderContext.currentStrings.connected)
             }
             Text("\n  ")
-            Element(.span, [.class(ClassName("engine-status-mirror__state engine-status-mirror__state--reconnecting"))]) {
+            Element(.span, [.sheetClass(SheetClass.engineStatusMirrorState), .sheetClass(SheetClass.engineStatusMirrorStateReconnecting)]) {
                 Text(RenderContext.currentStrings.reconnecting)
             }
             Text("\n")
@@ -485,28 +496,28 @@ public struct WebUIThemeToggle: View {
 
     public var body: some View {
         Element(.div, [
-            .class(ClassName("theme-toggle")),
+            .sheetClass(SheetClass.themeToggle),
             .role(.group),
             .aria([.label("Theme")]),
         ]) {
             Text("\n  ")
             Element(.button, [
                 .type("button"),
-                .class(ClassName("theme-toggle__btn")),
+                .sheetClass(SheetClass.themeToggleBtn),
                 .data(name: "theme-choice", value: "system"),
                 .aria([.pressed(.no)]),
             ]) { Text("System") }
             Text("\n  ")
             Element(.button, [
                 .type("button"),
-                .class(ClassName("theme-toggle__btn")),
+                .sheetClass(SheetClass.themeToggleBtn),
                 .data(name: "theme-choice", value: "light"),
                 .aria([.pressed(.no)]),
             ]) { Text("Light") }
             Text("\n  ")
             Element(.button, [
                 .type("button"),
-                .class(ClassName("theme-toggle__btn")),
+                .sheetClass(SheetClass.themeToggleBtn),
                 .data(name: "theme-choice", value: "dark"),
                 .aria([.pressed(.no)]),
             ]) { Text("Dark") }
@@ -555,27 +566,28 @@ public struct WebUIItem: View {
     }
 
     public var body: some View {
-        var root: [ElementAttribute] = [.class(ClassName("list__item\(selected ? " list__item--selected" : "")"))]
+        var root: [ElementAttribute] = [.sheetClass(SheetClass.listItem)]
+        if selected { root.append(.sheetClass(SheetClass.listItemSelected)) }
         if let id { root.append(.id(id)) }
         var children: [ViewNode] = []
         if let icon {
-            children.append(Element(.span, [.class(ClassName("list__icon"))]) {
+            children.append(Element(.span, [.sheetClass(SheetClass.listIcon)]) {
                 WebUIIcon(icon, size: .small)
             }.viewNode)
         }
-        children.append(Element(.span, [.class(ClassName("list__body"))]) {
-            Element(.span, [.class(ClassName("list__title"))]) { Text(title) }
+        children.append(Element(.span, [.sheetClass(SheetClass.listBody)]) {
+            Element(.span, [.sheetClass(SheetClass.listTitle)]) { Text(title) }
             if let subtitle {
-                Element(.span, [.class(ClassName("list__sub"))]) { Text(subtitle) }
+                Element(.span, [.sheetClass(SheetClass.listSub)]) { Text(subtitle) }
             }
         }.viewNode)
         if let meta {
-            children.append(Element(.span, [.class(ClassName("list__meta"))]) { Text(meta) }.viewNode)
+            children.append(Element(.span, [.sheetClass(SheetClass.listMeta)]) { Text(meta) }.viewNode)
         }
         if !actions.isEmpty {
-            children.append(Element(.span, [.class(ClassName("list__actions"))]) {
+            children.append(Element(.span, [.sheetClass(SheetClass.listActions)]) {
                 .group(actions.map { action in
-                    Element(.span, [.class(ClassName("list__action"))]) { action.viewNode }.viewNode
+                    Element(.span, [.sheetClass(SheetClass.listAction)]) { action.viewNode }.viewNode
                 })
             }.viewNode)
         }

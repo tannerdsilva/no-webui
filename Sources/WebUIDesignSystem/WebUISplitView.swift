@@ -70,12 +70,14 @@ public struct WebUISplitView: View {
 		let percent = Int((ratio * 100).rounded())
 		let low = Int((minimum * 100).rounded())
 		let high = Int((maximum * 100).rounded())
-		// spelled as literals, not composed from the raw value: the sheet's
-		// orphan ratchet reads emitter tokens in swift source, and a composed
-		// name is invisible to it.
-		let orientationClass = orientation == .vertical ? "split-view split-view--vertical" : "split-view split-view--horizontal"
-
-		var root: [ElementAttribute] = [.class(ClassName(orientationClass))]
+		// the sheet declares the vertical variant only; `split-view--horizontal`
+		// is unstyled debt with no generated token, so it keeps its spelling.
+		var root: [ElementAttribute] = [.sheetClass(SheetClass.splitView)]
+		if orientation == .vertical {
+			root.append(.sheetClass(SheetClass.splitViewVertical))
+		} else {
+			root.append(.class(ClassName("split-view--horizontal")))
+		}
 		if let id { root.append(.id(id)) }
 		root.append(.behavior(name: "data-split-pane", value: ""))
 		root.append(.data(name: "split-orientation", value: orientation.rawValue))
@@ -89,7 +91,7 @@ public struct WebUISplitView: View {
 
 		// the grip's aria run is role-first, then the five pairs in source order.
 		let grip: [ElementAttribute] = [
-			.class(ClassName("split-view__grip")),
+			.sheetClass(SheetClass.splitViewGrip),
 			.behavior(name: "data-split-grip", value: ""),
 			.role(.separator),
 			.aria([
@@ -109,7 +111,7 @@ public struct WebUISplitView: View {
 		if let collapsible {
 			var collapse: [ElementAttribute] = [
 				.type("button"),
-				.class(ClassName("split-view__collapse")),
+				.sheetClass(SheetClass.splitViewCollapse),
 				.data(name: "split-collapse", value: collapsible.rawValue),
 			]
 			collapse.append(.aria([.expanded(.yes), .label("Collapse \(collapsible.rawValue) pane")]))
@@ -119,13 +121,13 @@ public struct WebUISplitView: View {
 		}
 
 		return Element(.div, root) {
-			Element(.div, [.class(ClassName("split-view__pane split-view__pane--leading"))]) {
+			Element(.div, [.sheetClass(SheetClass.splitViewPane), .sheetClass(SheetClass.splitViewPaneLeading)]) {
 				leading
 			}
-			Element(.div, [.class(ClassName("split-view__sash"))]) {
+			Element(.div, [.sheetClass(SheetClass.splitViewSash)]) {
 				.group(sashChildren)
 			}
-			Element(.div, [.class(ClassName("split-view__pane split-view__pane--trailing"))]) {
+			Element(.div, [.sheetClass(SheetClass.splitViewPane), .sheetClass(SheetClass.splitViewPaneTrailing)]) {
 				trailing
 			}
 		}
@@ -172,10 +174,10 @@ public struct WebUIDockLayout: View {
 	}
 
 	public var body: some View {
-		var root: [ElementAttribute] = [.class(ClassName("dock-layout"))]
+		var root: [ElementAttribute] = [.sheetClass(SheetClass.dockLayout)]
 		if let id { root.append(.id(id)) }
 		let rail: [ElementAttribute] = [
-			.class(ClassName("dock-layout__rail")),
+			.sheetClass(SheetClass.dockLayoutRail),
 			.role(.navigation),
 			.aria([.label(label)]),
 		]
@@ -183,10 +185,11 @@ public struct WebUIDockLayout: View {
 		for app in apps {
 			var button: [ElementAttribute] = [
 				.type("button"),
-				.class(ClassName("dock-layout__app" + (app.selected ? " dock-layout__app--active" : ""))),
+				.sheetClass(SheetClass.dockLayoutApp),
 				.data(name: "dock-app", value: app.id),
 				.aria([.label(app.label)]),
 			]
+			if app.selected { button.append(.sheetClass(SheetClass.dockLayoutAppActive)) }
 			if app.selected { button.append(.aria([.current(.page)])) }
 			appNodes.append(Element(.button, button) {
 				WebUIIcon(app.icon, size: .medium)
@@ -196,7 +199,7 @@ public struct WebUIDockLayout: View {
 			Element(.nav, rail) {
 				.group(appNodes)
 			}
-			Element(.div, [.class(ClassName("dock-layout__workspace"))]) {
+			Element(.div, [.sheetClass(SheetClass.dockLayoutWorkspace)]) {
 				content
 			}
 		}
@@ -247,7 +250,7 @@ public struct WebUITabBar: View {
 		let base = id
 		let wired = onSelect != nil && base != nil
 		let me = base.map { ElementRef.stable($0) } ?? ElementRef.stable("webui-tab-bar")
-		var root: [ElementAttribute] = [.class(ClassName("tab-bar"))]
+		var root: [ElementAttribute] = [.sheetClass(SheetClass.tabBar)]
 		if let id { root.append(.id(id)) }
 		root.append(.role(.tablist))
 		root.append(.aria([.label("Open tabs")]))
@@ -255,11 +258,12 @@ public struct WebUITabBar: View {
 		for tab in tabs {
 			let isActive = tab.id == active
 			var attrs: [ElementAttribute] = [
-				.class(ClassName("tab-bar__tab" + (isActive ? " tab-bar__tab--active" : ""))),
+				.sheetClass(SheetClass.tabBarTab),
 				.data(name: "tab", value: tab.id),
 				.role(.tab),
 				.aria([.selected(isActive ? .yes : .no)]),
 			]
+			if isActive { attrs.append(.sheetClass(SheetClass.tabBarTabActive)) }
 			if let base { attrs.append(.id("\(base)-\(tab.id)")) }
 			if wired, let onSelect, let base {
 				let handler = onSelect
@@ -269,7 +273,7 @@ public struct WebUITabBar: View {
 			tabNodes.append(Element(.button, attrs) {
 				Element(.span, [.class(ClassName("tab-bar__title"))]) { Text(tab.title) }
 				if tab.closable {
-					Element(.span, [.class(ClassName("tab-bar__close"))]) {
+					Element(.span, [.sheetClass(SheetClass.tabBarClose)]) {
 						WebUIIcon(.x, size: .small)
 					}
 				}
@@ -320,18 +324,18 @@ public struct WebUIStatusBar: View {
 	}
 
 	public var body: some View {
-		var root: [ElementAttribute] = [.class(ClassName("status-bar"))]
+		var root: [ElementAttribute] = [.sheetClass(SheetClass.statusBar)]
 		if let id { root.append(.id(id)) }
 		root.append(.aria([.label("Status")]))
 		var itemNodes: [ViewNode] = []
 		for item in items {
-			var valueAttrs: [ElementAttribute] = [.class(ClassName("status-bar__value"))]
+			var valueAttrs: [ElementAttribute] = [.sheetClass(SheetClass.statusBarValue)]
 			if let itemID = item.id { valueAttrs.append(.id(itemID)) }
-			itemNodes.append(Element(.span, [.class(ClassName("status-bar__item"))]) {
+			itemNodes.append(Element(.span, [.sheetClass(SheetClass.statusBarItem)]) {
 				if let icon = item.icon {
 					WebUIIcon(icon, size: .small)
 				}
-				Element(.span, [.class(ClassName("status-bar__label"))]) { Text(item.label) }
+				Element(.span, [.sheetClass(SheetClass.statusBarLabel)]) { Text(item.label) }
 				if let value = item.value {
 					Element(.span, valueAttrs) { Text(value) }
 				}

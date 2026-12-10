@@ -19,7 +19,7 @@ public struct WebUIReasoningBlock: View {
     }
 
     public var body: some View {
-        Element(.details, [.class(ClassName("turn-reasoning"))]) {
+        Element(.details, [.sheetClass(SheetClass.turnReasoning)]) {
             Element(.summary, []) { Text(RenderContext.currentStrings.reasoning) }
             Element(.pre, []) { Text(reasoning) }
         }
@@ -52,13 +52,15 @@ public struct WebUIToolStep: View {
     }
 
     public var body: some View {
-        Element(.div, [.class(ClassName("turn-tool\(isError ? " turn-tool--error" : "")"))]) {
-            Element(.span, [.class(ClassName("turn-tool__name"))]) {
+        var root: [ElementAttribute] = [.sheetClass(SheetClass.turnTool)]
+        if isError { root.append(.sheetClass(SheetClass.turnToolError)) }
+        return Element(.div, root) {
+            Element(.span, [.sheetClass(SheetClass.turnToolName)]) {
                 Text(name)
                 if let meta { Text(meta) }
             }
-            Element(.pre, [.class(ClassName("turn-tool__args"))]) { Text(arguments) }
-            Element(.pre, [.class(ClassName("turn-tool__result"))]) { Text(result) }
+            Element(.pre, [.sheetClass(SheetClass.turnToolArgs)]) { Text(arguments) }
+            Element(.pre, [.sheetClass(SheetClass.turnToolResult)]) { Text(result) }
         }
     }
 }
@@ -73,6 +75,6 @@ public struct WebUITurnSummary: View {
     }
 
     public var body: some View {
-        Element(.div, [.class(ClassName("turn-summary"))]) { Text(text) }
+        Element(.div, [.sheetClass(SheetClass.turnSummary)]) { Text(text) }
     }
 }

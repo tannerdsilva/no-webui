@@ -110,7 +110,7 @@ public protocol StyledElement: View {
     /// `@StyledElement(nil)` spells it.
     static var tag: Tag? { get }
 
-    /// the classes every instance carries. `ClassName("")` means none.
+    /// the classes every instance carries. an empty ``ClassName`` means none.
     static var base: ClassName { get }
 
     /// the element's children, flat.
