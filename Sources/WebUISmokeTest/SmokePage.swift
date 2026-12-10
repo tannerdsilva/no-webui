@@ -48,6 +48,18 @@ let smokeTableRecords: [(id: String, name: String, region: String, ms: Int, deta
 	("auth", "auth", "ap-south-1", 9, "3 instances · 100% SLA · hardware-backed keys"),
 ]
 
+/// the column menu's patch target.
+///
+/// one declaration names both the `id` the menu root ships and the id the
+/// fragment replaces, so the two cannot drift. it is the page's one minted
+/// identity: every other id here is addressed by a gate (`#counter-value`, the
+/// table's `<id>-sort-*` controls, `#btn-island-rerender`), which pins its
+/// literal spelling, and a `DOMTarget` token is opaque by construction.
+enum SmokeColumnMenu: String, DOMTarget {
+	/// the menu panel the column list lives in.
+	case panel = "smoke-column-menu"
+}
+
 /// the column-visibility control for the smoke table: a plain `WebUIMenu`
 /// dispatched by `targetId` (the container-handler pattern), whose effect is
 /// page state. the handler re-emits the menu (check marks) and the table
@@ -63,8 +75,13 @@ func smokeColumnMenuHTML(_ state: Binding<SmokeState>) -> String {
 				icon: hidden.contains(index) ? .xCircle : .checkCircle
 			)
 		},
-		id: "smoke-column-menu",
+		id: SmokeColumnMenu.panel.idToken,
 		onSelect: { event in
+			// `WebUIMenu` self-wires each item as `<id>-item-<index>` and hands
+			// the clicked one back as `targetId`; the index is the frame's last
+			// slot. the typed generic menu the plan names would decode this into
+			// the item type, but that is a `WebUIDesignSystem` change (the
+			// deprecated component owns the suffix), not a page one.
 			guard let raw = event.targetID,
 			      let last = raw.split(separator: "-").last,
 			      let index = Int(last) else { return [] }
@@ -76,7 +93,9 @@ func smokeColumnMenuHTML(_ state: Binding<SmokeState>) -> String {
 			}
 			state.hiddenColumns.wrappedValue = next
 			return [
-				FragmentUpdate(id: "smoke-column-menu", html: smokeColumnMenuHTML(state)),
+				FragmentUpdate(FragmentPatch.replace(SmokeColumnMenu.panel) {
+					Raw(.trusted(smokeColumnMenuHTML(state)))
+				}),
 				FragmentUpdate(id: "interactive-table", html: interactiveTableHTML(state)),
 			]
 		},
@@ -162,10 +181,11 @@ func interactiveTableHTML(_ state: Binding<SmokeState>) -> String {
 func counterValueView(_ n: Int) -> some View {
 	Element(
 		.div,
-		[.id("counter-value"), .class(ClassName("counter-value")), .role(.status)]
+		[.id("counter-value"), .role(.status)]
 	) {
 		Span { Text("\(n)") }
 	}
+	.styled(SmokeStyle.counterValue)
 }
 
 func counterValueHTML(_ n: Int) -> String {
@@ -185,10 +205,13 @@ func progressValueHTML(_ value: Double) -> String {
 func echoOutView(_ text: String) -> some View {
 	Element(
 		.div,
-		[.id("echo-out"), .class(ClassName("echo-out")), .role(.status)]
+		[.id("echo-out"), .role(.status)]
 	) {
-		Span(class: "echo-out__text") { Text(text) }
+		Span { Text(text) }
+			.sheetClass(SmokeClass.echoText)
+			.styled(SmokeStyle.echoText)
 	}
+	.styled(SmokeStyle.echoOut)
 }
 
 func echoOutHTML(_ text: String) -> String {
@@ -222,31 +245,182 @@ func smokeChartHTML(_ state: Binding<SmokeState>) -> String {
 		.markup.html
 }
 
-// MARK: - Page shell
+// MARK: - The page's own style catalog
 
-// Page-level layout for the smoke page only (injected via the document's
-// `head:` slot, mirroring how the showcase scopes its own shell). The
-// design system owns component styling; the page owns its gutter,
-// header, and card rhythm. tokens come from the design system :root.
-let smokePageStyle: String = """
-	<style>
-	.smoke { max-width: 56rem; margin: 0 auto; padding: var(--space-8) var(--space-6) var(--space-10); }
-	.smoke__header { margin-bottom: var(--space-6); }
-	.smoke__header h1 { font-size: var(--font-size-2xl); font-weight: 700; letter-spacing: -0.02em; line-height: 1.15; }
-	.smoke__subtitle { margin-top: var(--space-2); color: var(--color-text-muted); font-size: var(--font-size-sm); }
-	.smoke__content { display: grid; gap: var(--space-5); }
-	.smoke__content > .card { padding: var(--space-5); }
-	.smoke__content > .card > h3 { font-size: var(--font-size-sm); font-weight: 600; color: var(--color-text-muted); text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: var(--space-4); }
-	.smoke__actions { display: flex; gap: var(--space-2); margin-top: var(--space-4); }
-	.smoke .counter-value { font-size: var(--font-size-3xl); font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.1; margin-bottom: var(--space-1); }
-	.smoke .echo-out { margin-top: var(--space-3); font-size: var(--font-size-sm); color: var(--color-text-muted); min-height: 1.4em; }
-	.smoke .echo-out__text { color: var(--color-text); font-family: var(--font-mono); }
-	.smoke .table-wrap { margin-top: var(--space-2); }
-	.smoke__chart { margin-top: var(--space-1); }
-	.smoke__chart-hint { margin-top: var(--space-3); font-size: var(--font-size-xs); color: var(--color-text-faint); }
-	@media (max-width: 720px) { .smoke { padding: var(--space-6) var(--space-4) var(--space-8); } }
-	</style>
-"""
+/// the declarations a ``Style`` carries, with a rejected `raw` value dropped.
+///
+/// the file-local collector the style catalog is written in, so a rule reads as
+/// the declaration list it is. `raw` answers `nil` for a value that would end the
+/// declaration or escape the style element; the render check on this page counts
+/// the compiled declarations, so a dropped one is a failure, never a silent loss.
+private func decls(_ entries: StyleDecl?...) -> [StyleDecl] { entries.compactMap { $0 } }
+
+/// the smoke page's own class vocabulary: the tokens the shipped sheet does not
+/// declare.
+///
+/// the target sees the generated `SheetClass` catalog (it imports
+/// `WebUIDesignSystem`), so every class the sheet *does* declare goes through
+/// that door; these five are the page's, spelled once here. conformance is the
+/// declaration: `CSSClass` supplies `token` from the raw value, and
+/// `SheetClassToken` supplies the same string through the sheet-token door.
+enum SmokeClass: String, Sendable, CSSClass, SheetClassToken {
+	/// the island chip's rule-bearing variant class.
+	case islandValidate = "island--validate"
+	/// the island chip's message line.
+	case islandMessage = "island__msg"
+	/// the table card's column-menu row.
+	case columns = "smoke__columns"
+	/// the island card's input row.
+	case islandRow = "smoke__island-row"
+	/// the echoed text's class token.
+	///
+	/// the rule behind it is ``SmokeStyle/echoText``; the token stays because the
+	/// smoke gate asserts the served page carries it ("live input echo
+	/// rendered"), so it is a hook the gate addresses — the same shape
+	/// `AuthDemo`'s `LoginClass.form` keeps for `passkey-smoke.mjs`.
+	case echoText = "echo-out__text"
+
+	/// the same token through the sheet-token door.
+	var cssClass: String { rawValue }
+}
+
+/// the smoke page's own styles, co-located with the page that renders them.
+///
+/// none of these classes is declared by the shipped sheet, so the page scopes
+/// them: each ``Style`` is a class token (`.w-<8 base36>`) on the element and a
+/// rule in the document's `@layer host` block, both arriving through
+/// ``View/styled(_:)``. the declarations are the ones the page-scoped `<style>`
+/// block carried, in the order it carried them — only the selector moved, from a
+/// named class to the style's own token.
+///
+/// the catalog rides the page body (``View/styleScope(_:)``), so the document's
+/// own render walk harvests it: a style a branch did not take today still ships
+/// its rule.
+enum SmokeStyle: StyleScope {
+	/// every style the page can render, in the order the old block listed them.
+	static var allStyles: [Style] {
+		[
+			page, pageNarrow, header, headerTitle, subtitle, content, card, cardHeading,
+			actions, counterValue, echoOut, echoText, tableWrap, chart, hint,
+		]
+	}
+
+	/// the page frame: one centred column, bounded and spaced by tokens.
+	static let page = Style(decls(
+		.maxWidth(.rem(56)),
+		.raw(.margin, "0 auto"),
+		.raw(.padding, "var(--space-8) var(--space-6) var(--space-10)")
+	))
+
+	/// the page frame at phone width: the narrower gutter, as a media branch.
+	///
+	/// declared and addressed by no element, for a compiler reason: a branch
+	/// emits its style's *own* declarations under the branch selector, so a
+	/// standalone narrow-padding style ships its padding unconditionally too —
+	/// and, ordered after ``page``, it would then override the desktop frame at
+	/// every width. the vocabulary cannot express a media-only override, and a
+	/// raw `<style>` for the one rule is what this slice removes, so the rule
+	/// stays declared (its declarations are the block's) and unnamed.
+	static let pageNarrow = Style(
+		decls(.raw(.padding, "var(--space-6) var(--space-4) var(--space-8)")),
+		branches: [.media("(max-width: 720px)")]
+	)
+
+	/// the banner above the cards.
+	static let header = Style(decls(
+		.margin(.bottom, .six)
+	))
+
+	/// the banner's title.
+	static let headerTitle = Style(decls(
+		.fontSize(.xxl),
+		.raw(.fontWeight, "700"),
+		.raw(.custom("letter-spacing"), "-0.02em"),
+		.raw(.custom("line-height"), "1.15")
+	))
+
+	/// the banner's caption.
+	static let subtitle = Style(decls(
+		.margin(.top, .two),
+		.color(.textMuted),
+		.fontSize(.sm)
+	))
+
+	/// the content column: one grid of cards.
+	static let content = Style(decls(
+		.display(.grid),
+		.raw(.gap, "var(--space-5)")
+	))
+
+	/// one card's own padding, on the card element the grid spaces.
+	static let card = Style(decls(
+		.padding(.five)
+	))
+
+	/// a card's title.
+	///
+	/// declared and addressed by no element, deliberately: the selector it
+	/// replaced (`.smoke__content > .card > h3`) stopped matching when the card
+	/// grew its `card__body` wrapper, so these headings have always rendered with
+	/// the sheet's own `h3` rule. keeping the declarations preserves what the
+	/// block shipped; naming a token would style the page for the first time.
+	static let cardHeading = Style(decls(
+		.fontSize(.sm),
+		.raw(.fontWeight, "600"),
+		.color(.textMuted),
+		.raw(.custom("text-transform"), "uppercase"),
+		.raw(.custom("letter-spacing"), "0.04em"),
+		.margin(.bottom, .four)
+	))
+
+	/// a row of controls.
+	static let actions = Style(decls(
+		.display(.flex),
+		.raw(.gap, "var(--space-2)"),
+		.margin(.top, .four)
+	))
+
+	/// the live count: digits that do not shimmy as they change.
+	static let counterValue = Style(decls(
+		.fontSize(.xxxl),
+		.raw(.fontWeight, "700"),
+		.raw(.custom("font-variant-numeric"), "tabular-nums"),
+		.raw(.custom("line-height"), "1.1"),
+		.margin(.bottom, .one)
+	))
+
+	/// the echoed input line.
+	static let echoOut = Style(decls(
+		.margin(.top, .three),
+		.fontSize(.sm),
+		.color(.textMuted),
+		.minHeight(.em(1.4))
+	))
+
+	/// the echoed text itself.
+	static let echoText = Style(decls(
+		.color(.text),
+		.fontFamily(.mono)
+	))
+
+	/// the interactive table's scroll wrap: the sheet's own class plus the one
+	/// offset the page adds.
+	static let tableWrap = Style(decls(
+		.margin(.top, .two)
+	))
+
+	/// the routed chart's region.
+	static let chart = Style(decls(
+		.margin(.top, .one)
+	))
+
+	/// a card's caption line.
+	static let hint = Style(decls(
+		.margin(.top, .three),
+		.fontSize(.xs),
+		.color(.textFaint)
+	))
+}
 
 // MARK: - Capability islands
 //
@@ -270,12 +444,14 @@ enum SmokeValidateIsland: Island {
 		Element(
 			.div,
 			[
-				.class(ClassName("island island--validate island--ok")),
+				.sheetClass(SheetClass.island),
+				.sheetClass(SmokeClass.islandValidate),
+				.sheetClass(SheetClass.islandOk),
 				.role(.status),
 			]
 		) {
-			Span(class: "island__dot") {}
-			Span(class: "island__msg") { Text("valid") }
+			Element(.span, [.sheetClass(SheetClass.islandDot)])
+			Element(.span, [.sheetClass(SmokeClass.islandMessage)]) { Text("valid") }
 		}.viewNode
 	}
 }
@@ -287,7 +463,7 @@ enum SmokeValidateIsland: Island {
 enum SmokeGreetIsland: Island {
 	static let name = "typed-greet"
 	static func body(_ input: String, width: Int?) -> ViewNode {
-		Span(class: "island__msg") { Text("hello, \(input)") }.viewNode
+		Element(.span, [.sheetClass(SmokeClass.islandMessage)]) { Text("hello, \(input)") }.viewNode
 	}
 }
 
@@ -330,7 +506,12 @@ struct SmokePage: SceneStatefulPage {
 	/// the document a scene wraps the rendered body in. built from the render's
 	/// own token (never the app's stamp — this host's page has always carried
 	/// exactly `renderToken` + the capability list + the island table).
-	static func document(_ body: String, _ runtime: RuntimeConfig) -> String {
+	///
+	/// the body travels as a node, not as bytes: the document materializes it
+	/// itself, so the same walk that writes the page harvests the ``SmokeStyle``
+	/// catalog into one `@layer host` block and mints the ids this load
+	/// registers.
+	static func document(_ body: ViewNode, _ runtime: RuntimeConfig) -> any BufferRendering {
 		let config = RuntimeConfig(
 			renderToken: runtime.renderToken,
 			capabilities: ["validate", "never-built", "offline"],
@@ -340,24 +521,37 @@ struct SmokePage: SceneStatefulPage {
 			islandURLs: WebUIIslandAssets.urls
 		)
 		return WebUIDocument(
+			body: body,
 			title: "Design System Full-Stack Smoke Test",
-			body: { Raw(.trusted(body)) },
-			head: smokePageStyle,
 			clientMode: ClientBoot(config: config),
 			dir: smokeDir,
 			// this page declares its own reachability (D19): the sheet is pruned
-			// to the classes the markup above actually carries, so the browser
-			// gate can prove pruned-vs-full equivalence on a real page. the
-			// engine's own class vocabulary is part of every declaration
+			// to the classes the body actually carries, so the browser gate can
+			// prove pruned-vs-full equivalence on a real page. the engine's own
+			// class vocabulary is part of every declaration
 			// (`DesignSystemAssets.stylesheetURL(declaring:)` unions it), so the
 			// status chip and upload tray keep their rules.
-			stylesheetURL: DesignSystemAssets.stylesheetURL(declaringClassesIn: body)
-		).markup.html
+			stylesheetURL: DesignSystemAssets.stylesheetURL(declaring: sheetClasses(in: body))
+		)
+	}
+
+	/// the class tokens the body carries, from one census render.
+	///
+	/// the census is a byte scan (`HTMLClassValidator`), so the body has to
+	/// materialize for it — and materializing is what mints a `data-component-id`
+	/// and registers its handler. running it under a scratch context (its own
+	/// router, its own session) keeps that cost off this load's mint counters:
+	/// the ids a page ships are the ids its load registered, so the census's ids
+	/// are discarded with the context that minted them.
+	private static func sheetClasses(in body: ViewNode) -> Set<String> {
+		let scratch = RenderContext(router: EventRouter())
+		let markup = RenderContext.$current.withValue(scratch) { body.markup.html }
+		return HTMLClassValidator.classes(in: markup)
 	}
 
 	@ViewBuilder
 	func body(_ state: Binding<SmokeState>) -> some View {
-		Div(class: "smoke") {
+		Div {
 			// the reserved component the fullstack driver dispatches to: a handler
 			// on the router (not a branch in a dispatch loop), so a `redirect-test`
 			// event still answers `{type:redirect,url:'/',replace:true}`. it renders
@@ -365,18 +559,21 @@ struct SmokePage: SceneStatefulPage {
 			RenderPassHandlers(registrations: [
 				(ComponentID("redirect-test"), { @Sendable _ in .redirect(to: "/", replace: true) }),
 			])
-			Header(class: "smoke__header") {
+			Header {
 				Heading("Design System — Full-Stack Smoke Test", level: .h1)
-				Div(class: "smoke__subtitle") {
+					.styled(SmokeStyle.headerTitle)
+				Div {
 					Text("Live event routing: click / type → WebSocket → Swift EventRouter → fragment patch → DOM.")
 				}
+				.styled(SmokeStyle.subtitle)
 			}
-			Main(class: "smoke__content") {
+			.styled(SmokeStyle.header)
+			Main {
 				// Counter card
 				WebUICard(elevation: .elevated) {
 					Heading("Counter", level: .h3)
 					counterValueView(state.count.wrappedValue)
-					Div(class: "smoke__actions") {
+					Div {
 						WebUIButton("−", appearance: .secondary, size: .md, id: "btn-dec")
 							.onFragments(.click) { _ in
 								let next = state.count.wrappedValue - 1
@@ -398,12 +595,14 @@ struct SmokePage: SceneStatefulPage {
 								}
 							)
 					}
+					.styled(SmokeStyle.actions)
 				}
+					.styled(SmokeStyle.card)
 				// Progress card
 				WebUICard(elevation: .outlined) {
 					Heading("Progress", level: .h3)
 					progressValueView(state.progress.wrappedValue)
-					Div(class: "smoke__actions") {
+					Div {
 						WebUIButton("−10%", appearance: .secondary, size: .sm, id: "btn-pdec")
 							.onFragments(.click) { _ in
 								let next = max(0, state.progress.wrappedValue - 0.1)
@@ -417,7 +616,9 @@ struct SmokePage: SceneStatefulPage {
 								return [FragmentUpdate(id: "progress-value", html: progressValueHTML(next))]
 							}
 					}
+					.styled(SmokeStyle.actions)
 				}
+					.styled(SmokeStyle.card)
 				// Echo card
 				WebUICard(elevation: .flat) {
 					Heading("Echo (input → server → DOM)", level: .h3)
@@ -429,6 +630,7 @@ struct SmokePage: SceneStatefulPage {
 						}
 					echoOutView(state.echo.wrappedValue)
 				}
+					.styled(SmokeStyle.card)
 				// Interactive table card — sortable · selectable · expandable.
 				// The persistent .table-wrap div carries the STABLE routing anchor
 				// (data-component-id="interactive-table"); the inner element is
@@ -437,16 +639,21 @@ struct SmokePage: SceneStatefulPage {
 				// truth for sort, selection and expansion.
 				WebUICard(elevation: .outlined) {
 					Heading("Table (sort · select · expand)", level: .h3)
-					Div(class: "smoke__columns") {
+					Div {
 						Raw(.trusted(smokeColumnMenuHTML(state)))
-						Div(class: "smoke__chart-hint") {
+						Div {
 							Text("Use the Columns menu to hide one - the server owns the state.")
 						}
+						.styled(SmokeStyle.hint)
 					}
-					Div(id: "interactive-table-anchor", class: "table-wrap") {
+					.sheetClass(SmokeClass.columns)
+					Div(id: "interactive-table-anchor") {
 						Raw(.trusted(interactiveTableHTML(state)))
 					}
+					.sheetClass(SheetClass.tableWrap)
+					.styled(SmokeStyle.tableWrap)
 				}
+					.styled(SmokeStyle.card)
 				// Interactive chart card — WebUIChart bar chart; clicking a
 				// bar routes through the runtime (SVG-safe parentNode walk)
 				// to the container handler, which toggles the x-selection
@@ -457,20 +664,23 @@ struct SmokePage: SceneStatefulPage {
 				// id (the runtime replaces the element the fragment names).
 				WebUICard(elevation: .elevated) {
 					Heading("Chart (bars · selection)", level: .h3)
-					Div(id: "smoke-chart-anchor", class: "smoke__chart") {
+					Div(id: "smoke-chart-anchor") {
 						Raw(.trusted(smokeChartHTML(state)))
 					}
-					Div(class: "smoke__chart-hint") {
+					.styled(SmokeStyle.chart)
+					Div {
 						Text("Click a bar to toggle its selection.")
 					}
+					.styled(SmokeStyle.hint)
 				}
+					.styled(SmokeStyle.card)
 				// p5 surface: the polar marks and the gradient fill, shown so the
 				// preview reflects the whole chart library. static — no handlers,
 				// so no data-component-id and the interactive-count pin is
 				// unaffected by this card (the routed chart is the one above).
 				WebUICard(elevation: .elevated) {
 					Heading("Charts (radar · radial · gradient)", level: .h3)
-					Div(class: "grid grid--2") {
+					Div {
 						Chart([
 							.radar([("speed", 8), ("reliability", 6), ("cost", 4), ("support", 7), ("reach", 5)], series: "eu")
 								.foregroundStyle(by: "eu"),
@@ -489,6 +699,8 @@ struct SmokePage: SceneStatefulPage {
 						.chartAspectRatio(1)
 						.chartLegend(LegendConfig(position: .hidden))
 					}
+					.sheetClass(SheetClass.grid)
+					.sheetClass(SheetClass.grid2)
 					Chart(Array([12.0, 18.0, 15.0, 24.0, 31.0, 27.0, 38.0].enumerated().map { (x: Double($0.offset + 1), y: $0.element) })) { p in
 						[
 							.area(x: .value("Week", p.x), y: .value("Requests", p.y), gradient: .fade(.c3))
@@ -501,6 +713,7 @@ struct SmokePage: SceneStatefulPage {
 					.chartHeight(240)
 					.chartLegend(LegendConfig(position: .hidden))
 				}
+					.styled(SmokeStyle.card)
 				// p7 surface: the zero-js long tail. the entries carry no href, so
 				// they render as plain rows — nothing interactive, nothing to wire.
 				WebUICard(elevation: .elevated) {
@@ -523,21 +736,23 @@ struct SmokePage: SceneStatefulPage {
 						.padding(16),
 						])
 				}
+					.styled(SmokeStyle.card)
 				WebUICard(elevation: .elevated) {
 					Heading("Island validation (same Swift in wasm)", level: .h3)
-					Div(class: "smoke__island-row") {
+					Div {
 						Text("Type a value: ")
 						VoidElement(
 						.input,
 						[
 							.id("island-input"),
 							.data(name: "island-input", value: "island-validate"),
-							.class(ClassName("input")),
+							.sheetClass(SheetClass.input),
 							.type("text"),
 							.value("a"),
 						]
 					)
 					}
+					.sheetClass(SmokeClass.islandRow)
 					Raw(.trusted("<div id=\"island-validate\" data-webui-island=\"validate\" data-webui-args='{\"value\":\"a\",\"rules\":[{\"rule\":\"required\"},{\"rule\":\"minLength\",\"arg\":4}]}'></div>"))
 					Raw(.trusted("<div id=\"island-never\" data-webui-island=\"never-built\" data-webui-args='{}'></div>"))
 				// W3.6 — the typed capability surface: these two regions are
@@ -587,17 +802,20 @@ struct SmokePage: SceneStatefulPage {
 				Div(id: "island-counter") {
 					IslandView(CounterIsland.self, input: "0")
 				}
-				Div(class: "smoke__actions") {
-					WebUIButton("Re-render island", appearance: .secondary, size: .sm, id: "btn-island-rerender")
-						.onFragments(.click) { _ in
-							let region = IslandView(WidthProbeIsland.self, input: "width probe").markup.html
-							return [FragmentUpdate(id: "island-width", html: "<div id=\"island-width\">" + region + "</div>")]
-						}
-				}
-					Div(class: "smoke__chart-hint") {
+					Div {
+						WebUIButton("Re-render island", appearance: .secondary, size: .sm, id: "btn-island-rerender")
+							.onFragments(.click) { _ in
+								let region = IslandView(WidthProbeIsland.self, input: "width probe").markup.html
+								return [FragmentUpdate(id: "island-width", html: "<div id=\"island-width\">" + region + "</div>")]
+							}
+					}
+					.styled(SmokeStyle.actions)
+					Div {
 						Text("The chip above is composed by a lazily loaded wasm island (no round trip).")
 					}
+					.styled(SmokeStyle.hint)
 				}
+					.styled(SmokeStyle.card)
 				// File upload card — the post with a real action ships NATIVELY
 				// (the browser's own multipart encoder, exact bytes, no JS),
 				// even though the form is a wired component: the engine's
@@ -607,18 +825,23 @@ struct SmokePage: SceneStatefulPage {
 				// server received exactly what it uploaded.
 				WebUICard(elevation: .outlined) {
 					Heading("File upload (real POST)", level: .h3)
-					Div(class: "smoke__chart-hint") {
+					Div {
 						Text("A file input inside a wired component submits natively; the server echoes the exact bytes back.")
 					}
+					.styled(SmokeStyle.hint)
 					Form(action: "/upload", method: .post, enctype: "multipart/form-data") {
 						Input(name: "file", type: .file, accept: "application/octet-stream")
-						Div(class: "smoke__actions") {
+						Div {
 							Input(type: .submit, value: "Upload")
 						}
+						.styled(SmokeStyle.actions)
 					}
 					.onFragments(.submit) { _ in [] }
 				}
+					.styled(SmokeStyle.card)
 			}
 		}
+		.styled(SmokeStyle.page)
+		.styleScope(SmokeStyle.self)
 	}
 }
