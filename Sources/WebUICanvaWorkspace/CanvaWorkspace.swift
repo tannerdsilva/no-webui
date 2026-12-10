@@ -54,16 +54,21 @@ public struct CanvaWorkspaceConfig: Sendable, Equatable {
 
 // MARK: - CanvaStyle
 
-/// the region's closed class vocabulary, as its style scope.
+/// the region's closed class vocabulary and the style catalog that dresses it.
 ///
-/// none of the nine tokens is a design-system class: `designer/assets/design-system.css`
-/// declares no `canva…` selector, so no generated `SheetClass` token exists for
-/// them and the sheet's control vocabulary cannot spell them. the rules the
-/// markup below depends on are page-scoped (`CanvaDocument`'s `rawStyles`), so
-/// the region declares no ``Style`` of its own and ``allStyles`` is empty;
-/// naming the scope is the explicit spelling of that contract, and naming the
-/// tokens once is what stops a call site from misspelling a class the page
-/// styles.
+/// the ``CanvaStyle/Class`` cases are the region's DOM hook: a readable name a
+/// person or a gate addresses a part by (`canva__surface`, `canva__stage`). they
+/// are not what styles the chrome — since the `.styled(…)` adoption each element
+/// also carries its own `Style` token (`.w-…`), and the declarations ride that
+/// token's rule in `@layer host`. the two hook classes with no rule
+/// (``CanvaStyle/Class/hint``, ``CanvaStyle/Class/export``) stay unstyled, as
+/// they always were.
+///
+/// every rule the region's markup needs is a `Style` here, in the order the
+/// deleted page-scoped table carried them, so the document's walk compiles the
+/// same declarations into `@layer host` wherever the region paints: the server
+/// fallback renders them inline and the mounted artifact ships them because this
+/// type is the island's `Styles` witness.
 public enum CanvaStyle: StyleScope {
 	/// one class token the region writes, exactly as the page spells it.
 	public enum Class: String, Sendable, Hashable, CSSClass {
@@ -90,10 +95,90 @@ public enum CanvaStyle: StyleScope {
 		case export = "canva__export"
 	}
 
-	/// no `@layer host` rule of this region's own: every `.canva…` declaration
-	/// lives in the hosting page's `rawStyles`, so the catalog is empty and an
-	/// island host ships no rule for the scope.
-	public static var allStyles: [Style] { [] }
+	/// the region root: a column that fills its mount.
+	public static let root = Style([
+		.display(.flex),
+		decl(.flexDirection, "column"),
+		.flex(FlexShorthand(grow: 1, shrink: 1, basis: .auto)),
+		.minHeight(.zero),
+		.minWidth(.zero),
+	])
+
+	/// the toolbar strip above the stage.
+	public static let toolbar = Style([
+		.display(.flex),
+		.alignItems(.center),
+		decl(.gap, "var(--space-2)"),
+		decl(.padding, "var(--space-2) var(--space-3)"),
+		decl(.custom("border-bottom"), "var(--border-width) solid var(--color-border)"),
+		decl(.custom("background"), "var(--color-bg-raised)"),
+		decl(.custom("flex-wrap"), "wrap"),
+	])
+
+	/// the workspace title inside the toolbar.
+	public static let title = Style([
+		.fontSize(.xs),
+		.fontWeight(.semibold),
+		decl(.custom("margin-inline-end"), "var(--space-2)"),
+	])
+
+	/// the canvas's positioning context.
+	public static let stage = Style([
+		.position(.relative),
+		.flex(FlexShorthand(grow: 1, shrink: 1, basis: .auto)),
+		.minHeight(.zero),
+		.minWidth(.zero),
+	])
+
+	/// the display-list surface: it owns the pointer, so it owns the gestures.
+	public static let surface = Style([
+		.display(.block),
+		.width(.percent(100)),
+		.height(.percent(100)),
+		decl(.custom("touch-action"), "none"),
+		decl(.custom("cursor"), "crosshair"),
+		decl(.custom("outline"), "none"),
+	])
+
+	/// the status line under the stage.
+	public static let status = Style([
+		.display(.flex),
+		.alignItems(.center),
+		.justifyContent(.spaceBetween),
+		decl(.gap, "var(--space-3)"),
+		decl(.padding, "var(--space-1) var(--space-3)"),
+		decl(.custom("border-top"), "var(--border-width) solid var(--color-border)"),
+		.color(.textMuted),
+		.fontSize(.xs),
+		decl(.custom("background"), "var(--color-bg-raised)"),
+	])
+
+	/// the measured shape count in the status line.
+	public static let count = Style([
+		.fontFamily(.mono),
+		.color(.text),
+	])
+
+	/// every rule the region's chrome renders, in emit order.
+	///
+	/// the catalog is what an island host ships, so a hydrated region addresses
+	/// the same tokens the server-rendered fallback carried.
+	public static var allStyles: [Style] { [root, toolbar, title, stage, surface, status, count] }
+
+	/// one declaration the typed factory list does not name, through the audited
+	/// `raw` door.
+	///
+	/// the value is a literal, so a rejection is a programming error rather than
+	/// a runtime input: it traps at the first render instead of shipping a rule
+	/// that silently lost a declaration.
+	private static func decl(_ property: CSSProperty, _ value: String) -> StyleDecl {
+		guard let declaration = StyleDecl.raw(property, value) else {
+			// a literal in this file is a literal in the trap: no interpolation
+			// keeps the message legal in the embedded build the island uses.
+			preconditionFailure("CanvaStyle: a raw declaration is not legal css")
+		}
+		return declaration
+	}
 }
 
 // MARK: - CanvaWorkspace
@@ -167,11 +252,17 @@ public enum CanvaWorkspace: Sendable {
 
 	/// the region: a toolbar, the canvas surface, and a status line carrying the
 	/// document's measured shape count.
+	///
+	/// each part carries its hook class (`CanvaStyle.Class`) and declares its own
+	/// ``CanvaStyle`` token, so the chrome is dressed by the region's catalog
+	/// rather than by a rule the hosting page wrote: the same code renders the
+	/// server fallback and the mounted artifact, and neither has to know a
+	/// selector the other spells.
 	public static func region(_ state: CanvaInteraction, width: Int?) -> ViewNode {
 		let count = state.scene.count
 		return Div(class: ClassName(CanvaStyle.Class.canva)) {
 			Div(class: ClassName(CanvaStyle.Class.toolbar)) {
-				Element(.span, [.class(ClassName(CanvaStyle.Class.title))]) { Text("CanvaLite") }
+				Element(.span, [.class(ClassName(CanvaStyle.Class.title))]) { Text("CanvaLite") }.styled(CanvaStyle.title)
 				for tool in tools {
 					Element(.button, [
 						.sheetClass(ControlClass.button),
@@ -187,7 +278,7 @@ public enum CanvaWorkspace: Sendable {
 						.type("button"),
 					]) { Text(tool.label) }
 				}
-			}
+			}.styled(CanvaStyle.toolbar)
 			Div(class: ClassName(CanvaStyle.Class.stage)) {
 				Element(.canvas, [
 					.class(ClassName(CanvaStyle.Class.surface)),
@@ -200,15 +291,15 @@ public enum CanvaWorkspace: Sendable {
 					.tabindex(0),
 					.role(.img),
 					.aria([.label("CanvaLite workspace")]),
-				])
-			}
+				]).styled(CanvaStyle.surface)
+			}.styled(CanvaStyle.stage)
 			Div(class: ClassName(CanvaStyle.Class.status)) {
 				Element(.span, [
 					.class(ClassName(CanvaStyle.Class.count)),
 					.data(name: "canva-shapes", value: String(count)),
-				]) { Text(String(count) + " shapes") }
+				]) { Text(String(count) + " shapes") }.styled(CanvaStyle.count)
 				Element(.span, [.class(ClassName(CanvaStyle.Class.hint))]) { Text("drag to pan · ctrl+wheel to zoom · marquee to select") }
-			}
+			}.styled(CanvaStyle.status)
 			// the exports the host answered, as base64 in the region — the probe
 			// reads them from the DOM with no javascript. `data-bytes-total` is
 			// the length the host returned (the proof the whole document was
@@ -223,7 +314,7 @@ public enum CanvaWorkspace: Sendable {
 					.custom(name: "data-truncated", value: export.truncated ? "true" : "false"),
 				])
 			}
-		}.viewNode
+		}.styled(CanvaStyle.root)
 	}
 }
 

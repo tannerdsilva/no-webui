@@ -178,24 +178,6 @@ struct ZeroLegacySurfaceTests {
 						the assembler's local), and the site T33 deprecates.
 						"""
 				),
-				Allowance(
-					path: "Sources/WebUIProbe/Canva.swift",
-					count: 1,
-					why: """
-						a caller: `rawStyles: CanvaPageStyle.regionStyles`. the region's selectors \
-						are keyed on classes only `WebUICanvaWorkspace` can render, so the rules \
-						travel with the region instead of a `StyleScope` the probe could own. \
-						named owner for the removal: the `CanvaWorkspace` `.styled(...)` adoption \
-						recorded in the wave-5 findings.
-						"""
-				),
-				Allowance(
-					path: "Sources/WebUIProbe/CanvaSync.swift",
-					count: 1,
-					why: """
-						the same caller in the sync page (`CanvaPageStyle.regionStyles`).
-						"""
-				),
 			]
 		),
 		Door(

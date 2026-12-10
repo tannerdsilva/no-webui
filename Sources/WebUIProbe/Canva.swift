@@ -71,11 +71,10 @@ struct RegionMount: View {
 /// its own token instead of matching `[data-webui-island]`, so that rule names a
 /// node this page renders rather than an attribute a later wave might rename.
 ///
-/// the region's *own* classes are the one thing the page cannot address by
-/// token: `CanvaStyle.Class` names them in `WebUICanvaWorkspace`, and a `Style`
-/// is selected by its own token, so only that target can render the class its
-/// rules are keyed on. ``regionStyles`` is that remaining selector table,
-/// documented there.
+/// the region's *own* chrome is not here: `WebUICanvaWorkspace` declares it as
+/// tokens in `CanvaStyle` (the island's `Styles` witness) and dresses each
+/// element with `.styled(…)`, so this page ships no selector for a class it
+/// cannot see.
 enum CanvaPageStyle: StyleScope {
 	/// every style the page can render, in emit order.
 	static var allStyles: [Style] { [page, bar, title, main, workspace, island, side, note] }
@@ -152,26 +151,6 @@ enum CanvaPageStyle: StyleScope {
 		.fontSize(.xs),
 		decl(.custom("line-height"), "1.5"),
 	])
-
-	/// the region's own rules, which only the region can name.
-	///
-	/// `WebUICanvaWorkspace` spells these seven classes (`CanvaStyle.Class`) and
-	/// its `StyleScope` catalog is empty by that target's decision (T22): a `Style`
-	/// is addressed by its own token, so a rule for `.canva__surface` cannot be
-	/// written here — the region must render the token first. until
-	/// `CanvaWorkspace` adopts `.styled(…)` for its chrome, this page keeps the
-	/// declarations as a selector table; it is the one `[String]` css payload the
-	/// four workspace probes still carry, and the declarations are byte-identical
-	/// to the ones this page has always served.
-	static let regionStyles: [String] = [
-		".canva { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; min-width: 0; }",
-		".canva__toolbar { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3); border-bottom: var(--border-width) solid var(--color-border); background: var(--color-bg-raised); flex-wrap: wrap; }",
-		".canva__title { font-size: var(--font-size-xs); font-weight: var(--font-weight-semibold); margin-inline-end: var(--space-2); }",
-		".canva__stage { position: relative; flex: 1 1 auto; min-height: 0; min-width: 0; }",
-		".canva__surface { display: block; width: 100%; height: 100%; touch-action: none; cursor: crosshair; outline: none; }",
-		".canva__status { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-1) var(--space-3); border-top: var(--border-width) solid var(--color-border); color: var(--color-text-muted); font-size: var(--font-size-xs); background: var(--color-bg-raised); }",
-		".canva__count { font-family: var(--font-mono); color: var(--color-text); }",
-	]
 
 	/// one declaration the typed factory list does not name, through the audited
 	/// `raw` door.
@@ -271,10 +250,7 @@ struct CanvaDocument: View {
 				],
 				devHUD: hud ? true : nil,
 				buildStamp: buildStamp
-			),
-			// the region's own selectors, which only the region can name — see
-			// ``CanvaPageStyle/regionStyles``.
-			rawStyles: CanvaPageStyle.regionStyles
+			)
 		)
 	}
 

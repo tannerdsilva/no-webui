@@ -22,8 +22,10 @@ import WebUIServer
 //
 // this page renders the phase-2 chrome through the same ``CanvaPageStyle``
 // catalog, so the two pages cannot drift: one page-scoped vocabulary, two
-// documents. the region's selector table rides the same door for the same
-// reason (see ``CanvaPageStyle/regionStyles``).
+// documents. the region's own chrome is not part of that catalog — the region
+// declares its own tokens (`CanvaStyle`, the island's `Styles` witness) and
+// dresses each element with `.styled(…)`, so neither page carries a selector for
+// it.
 //
 // the meta tags are the gate's server identity: a stale process on the port
 // answers without them.
@@ -49,8 +51,7 @@ struct CanvaSyncPage: View {
 				renderToken: renderToken,
 				capabilities: ["canva-workspace", "sync", "storage", "offline"],
 				islandURLs: ["canva-workspace": "/__assets/webui-canva-workspace.wasm"]
-			),
-			rawStyles: CanvaPageStyle.regionStyles
+			)
 		)
 	}
 
