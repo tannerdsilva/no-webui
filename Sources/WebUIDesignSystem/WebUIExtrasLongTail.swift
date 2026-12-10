@@ -34,14 +34,14 @@ public struct WebUICarousel: View {
 
     public var body: some View {
         let track: [ElementAttribute] = [
-            .class(ClassName("carousel__track")),
+            .sheetClass(SheetClass.carouselTrack),
             .tabindex(0),
             .role(.group),
             .aria([.label(label)]),
         ]
         var slideNodes: [ViewNode] = []
         for (i, slide) in slides.enumerated() {
-            slideNodes.append(Element(.div, [.class(ClassName("carousel__slide")), .id("\(id)-\(i)")]) {
+            slideNodes.append(Element(.div, [.sheetClass(SheetClass.carouselSlide), .id("\(id)-\(i)")]) {
                 slide.viewNode
             }.viewNode)
         }
@@ -49,18 +49,18 @@ public struct WebUICarousel: View {
         if showsDots && slides.count > 1 {
             for i in slides.indices {
                 dotNodes.append(Element(.a, [
-                    .class(ClassName("carousel__dot")),
+                    .sheetClass(SheetClass.carouselDot),
                     .href("#\(id)-\(i)"),
                     .aria([.label(RenderContext.currentStrings.slide(i + 1))]),
                 ]) { EmptyView() }.viewNode)
             }
         }
-        return Element(.div, [.class(ClassName("carousel")), .id(id)]) {
+        return Element(.div, [.sheetClass(SheetClass.carousel), .id(id)]) {
             Element(.div, track) {
                 .group(slideNodes)
             }
             if showsDots && slides.count > 1 {
-                Element(.div, [.class(ClassName("carousel__dots"))]) {
+                Element(.div, [.sheetClass(SheetClass.carouselDots)]) {
                     .group(dotNodes)
                 }
             }
@@ -108,14 +108,14 @@ public struct WebUIMenubar: View {
     }
 
     public var body: some View {
-        var root: [ElementAttribute] = [.class(ClassName("menubar"))]
+        var root: [ElementAttribute] = [.sheetClass(SheetClass.menubar)]
         if let id { root.append(.id(id)) }
         root.append(.aria([.label(RenderContext.currentStrings.mainNavigation)]))
         var itemNodes: [ViewNode] = []
         for (i, item) in items.enumerated() {
             let trigger: [ElementAttribute] = [
                 .type("button"),
-                .class(ClassName("menubar__trigger")),
+                .sheetClass(SheetClass.menubarTrigger),
                 .aria([
                     .hasPopup(.yes),
                     .expanded(.no),
@@ -123,7 +123,7 @@ public struct WebUIMenubar: View {
                 ]),
             ]
             let panel: [ElementAttribute] = [
-                .class(ClassName("menubar__panel")),
+                .sheetClass(SheetClass.menubarPanel),
                 .id("\(id ?? "menubar")-panel-\(i)"),
                 .role(.menu),
             ]
@@ -131,18 +131,18 @@ public struct WebUIMenubar: View {
             for entry in item.entries {
                 if let href = entry.href {
                     entryNodes.append(Element(.a, [
-                        .class(ClassName("menubar__link")),
+                        .sheetClass(SheetClass.menubarLink),
                         .role(.menuitem),
                         .href(href),
                     ]) { Text(entry.label) }.viewNode)
                 } else {
                     entryNodes.append(Element(.span, [
-                        .class(ClassName("menubar__link")),
+                        .sheetClass(SheetClass.menubarLink),
                         .role(.menuitem),
                     ]) { Text(entry.label) }.viewNode)
                 }
             }
-            itemNodes.append(Element(.div, [.class(ClassName("menubar__item"))]) {
+            itemNodes.append(Element(.div, [.sheetClass(SheetClass.menubarItem)]) {
                 Element(.button, trigger) { Text(item.label) }
                 Element(.div, panel) { .group(entryNodes) }
             }.viewNode)

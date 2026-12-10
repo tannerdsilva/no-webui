@@ -113,7 +113,7 @@ public struct WebUIBottomNav: View {
     }
 
     public var body: some View {
-        var root: [ElementAttribute] = [.class(ClassName("bottom-nav"))]
+        var root: [ElementAttribute] = [.sheetClass(SheetClass.bottomNav)]
         if let id, let onSelect {
             root.append(contentsOf: wiredControlAttributeList(id: id, event: .click, handler: onSelect))
         }
@@ -121,18 +121,18 @@ public struct WebUIBottomNav: View {
         var itemNodes: [ViewNode] = []
         for (index, item) in items.enumerated() {
             var attrs: [ElementAttribute] = [
-                .class(ClassName("bottom-nav__item" + (item.active ? " bottom-nav__item--active" : ""))),
+                .class(ClassName(SheetClass.bottomNavItem.css + (item.active ? " " + SheetClass.bottomNavItemActive.css : ""))),
             ]
             if let id { attrs.append(.id("\(id)-item-\(index)")) }
             attrs.append(.href("#"))
             itemNodes.append(Element(.a, attrs) {
-                Element(.span, [.class(ClassName("bottom-nav__icon"))]) {
+                Element(.span, [.sheetClass(SheetClass.bottomNavIcon)]) {
                     WebUIIcon(item.icon, size: .medium)
                 }
                 if let badge = item.badge {
-                    Element(.span, [.class(ClassName("bottom-nav__badge"))]) { Text(badge) }
+                    Element(.span, [.sheetClass(SheetClass.bottomNavBadge)]) { Text(badge) }
                 }
-                Element(.span, [.class(ClassName("bottom-nav__label"))]) { Text(item.label) }
+                Element(.span, [.sheetClass(SheetClass.bottomNavLabel)]) { Text(item.label) }
             }.viewNode)
         }
         return Element(.nav, root) {
@@ -185,8 +185,8 @@ public struct WebUIFab: View {
     }
 
     public var body: some View {
-        var classes = "fab\(Self.classFor(tone))\(Self.classFor(size))"
-        if extended { classes += " fab--extended" }
+        var classes = SheetClass.fab.css + Self.classFor(tone) + Self.classFor(size)
+        if extended { classes += " " + SheetClass.fabExtended.css }
         var root: [ElementAttribute] = [.class(ClassName(classes))]
         if let id {
             root.append(.id(id))
@@ -194,11 +194,11 @@ public struct WebUIFab: View {
         }
         root.append(.aria([.label(label ?? "")]))
         return Element(.button, root) {
-            Element(.span, [.class(ClassName("fab__icon"))]) {
+            Element(.span, [.sheetClass(SheetClass.fabIcon)]) {
                 WebUIIcon(icon, size: .medium)
             }
             if let label {
-                Element(.span, [.class(ClassName("fab__label"))]) { Text(label) }
+                Element(.span, [.sheetClass(SheetClass.fabLabel)]) { Text(label) }
             }
         }
     }
@@ -236,15 +236,15 @@ public struct WebUIWizard: View {
     public var body: some View {
         var itemNodes: [ViewNode] = []
         for step in steps {
-            itemNodes.append(Element(.li, [.class(ClassName("wizard__step\(Self.classFor(step.status))"))]) {
-                Element(.span, [.class(ClassName("wizard__dot"))]) { EmptyView() }
-                Element(.span, [.class(ClassName("wizard__label"))]) { Text(step.label) }
+            itemNodes.append(Element(.li, [.class(ClassName(SheetClass.wizardStep.css + Self.classFor(step.status)))]) {
+                Element(.span, [.sheetClass(SheetClass.wizardDot)]) { EmptyView() }
+                Element(.span, [.sheetClass(SheetClass.wizardLabel)]) { Text(step.label) }
                 if let desc = step.desc {
-                    Element(.span, [.class(ClassName("wizard__desc"))]) { Text(desc) }
+                    Element(.span, [.sheetClass(SheetClass.wizardDesc)]) { Text(desc) }
                 }
             }.viewNode)
         }
-        return Element(.ol, [.class(ClassName("wizard\(vertical ? " wizard--vertical" : "")"))]) {
+        return Element(.ol, [.class(ClassName(SheetClass.wizard.css + (vertical ? " " + SheetClass.wizardVertical.css : "")))]) {
             .group(itemNodes)
         }
     }
@@ -271,35 +271,35 @@ public struct WebUITransfer: View {
     public var body: some View {
         var listNodes: [ViewNode] = []
         for option in options {
-            let cls = "transfer__item\(option.selected ? " transfer__item--selected" : "")\(option.moved ? " transfer__row--moved" : "")"
+            let cls = SheetClass.transferItem.css + (option.selected ? " " + SheetClass.transferItemSelected.css : "") + (option.moved ? " " + SheetClass.transferRowMoved.css : "")
             listNodes.append(Element(.div, [.class(ClassName(cls))]) {
-                Element(.span, [.class(ClassName("transfer__row-label"))]) { Text(option.label) }
+                Element(.span, [.sheetClass(SheetClass.transferRowLabel)]) { Text(option.label) }
                 if option.moved {
                     Element(.button, [
-                        .class(ClassName("transfer__remove")),
+                        .sheetClass(SheetClass.transferRemove),
                         .aria([.label(RenderContext.currentStrings.remove)]),
                     ]) { Text("×") }
                 }
             }.viewNode)
         }
-        return Element(.div, [.class(ClassName("transfer"))]) {
-            Element(.div, [.class(ClassName("transfer__head"))]) {
-                Element(.span, [.class(ClassName("transfer__title"))]) { Text(title) }
-                Element(.span, [.class(ClassName("transfer__count"))]) { Text(String(options.count)) }
+        return Element(.div, [.sheetClass(SheetClass.transfer)]) {
+            Element(.div, [.sheetClass(SheetClass.transferHead)]) {
+                Element(.span, [.sheetClass(SheetClass.transferTitle)]) { Text(title) }
+                Element(.span, [.sheetClass(SheetClass.transferCount)]) { Text(String(options.count)) }
             }
-            Element(.div, [.class(ClassName("transfer__search"))]) {
+            Element(.div, [.sheetClass(SheetClass.transferSearch)]) {
                 VoidElement(.input, [.type("search"), .placeholder(searchPlaceholder)])
             }
-            Element(.div, [.class(ClassName("transfer__list"))]) {
+            Element(.div, [.sheetClass(SheetClass.transferList)]) {
                 .group(listNodes)
             }
-            Element(.div, [.class(ClassName("transfer__controls"))]) {
+            Element(.div, [.sheetClass(SheetClass.transferControls)]) {
                 Element(.button, [
-                    .class(ClassName("transfer__btn")),
+                    .sheetClass(SheetClass.transferBtn),
                     .aria([.label(RenderContext.currentStrings.add)]),
                 ]) { Text("→") }
                 Element(.button, [
-                    .class(ClassName("transfer__btn")),
+                    .sheetClass(SheetClass.transferBtn),
                     .aria([.label(RenderContext.currentStrings.remove)]),
                 ]) { Text("←") }
             }
@@ -333,14 +333,19 @@ public struct WebUISplitButton: View {
     }
 
     public var body: some View {
-        var root: [ElementAttribute] = [.class(ClassName("split-button"))]
+        var root: [ElementAttribute] = [.sheetClass(SheetClass.splitButton)]
         if let id, let onSelect {
             root.append(contentsOf: wiredControlAttributeList(id: id, event: .click, handler: onSelect))
         }
-        var main: [ElementAttribute] = [.class(ClassName("button button--primary"))]
+        var main: [ElementAttribute] = [
+            .class(ClassName(SheetClass.button.css)),
+            .class(ClassName(SheetClass.buttonPrimary.css)),
+        ]
         if let id { main.append(.id("\(id)-main")) }
         var caretAttrs: [ElementAttribute] = [
-            .class(ClassName("button button--primary button--caret")),
+            .class(ClassName(SheetClass.button.css)),
+            .class(ClassName(SheetClass.buttonPrimary.css)),
+            .sheetClass(SheetClass.buttonCaret),
         ]
         if let id { caretAttrs.append(.id("\(id)-caret")) }
         caretAttrs.append(.aria([.label(RenderContext.currentStrings.options)]))
@@ -372,19 +377,19 @@ public struct WebUIToc: View {
     public var body: some View {
         var entryNodes: [ViewNode] = []
         for entry in entries {
-            var cls = "toc-rail__item"
-            if entry.depth > 0 { cls += entry.depth > 1 ? " toc__link--nested-2" : " toc__link--nested" }
-            if entry.active { cls += " toc-rail__item--active" }
+            var cls = SheetClass.tocRailItem.css
+            if entry.depth > 0 { cls += " " + (entry.depth > 1 ? SheetClass.tocLinkNested2.css : SheetClass.tocLinkNested.css) }
+            if entry.active { cls += " " + SheetClass.tocRailItemActive.css }
             entryNodes.append(Element(.a, [
                 .class(ClassName(cls)),
                 .href(entry.href),
             ]) { Text(entry.label) }.viewNode)
         }
         return Element(.nav, [
-            .class(ClassName("toc-rail")),
+            .sheetClass(SheetClass.tocRail),
             .aria([.label(RenderContext.currentStrings.tableOfContents)]),
         ]) {
-            Element(.div, [.class(ClassName("toc-rail__title"))]) { Text(title) }
+            Element(.div, [.sheetClass(SheetClass.tocRailTitle)]) { Text(title) }
             ViewNode.group(entryNodes)
         }
     }
@@ -434,23 +439,23 @@ public struct WebUIAccordion: View {
     }
 
     public var body: some View {
-        var root: [ElementAttribute] = [.class(ClassName("accordion\(appearance.rawValue)"))]
+        var root: [ElementAttribute] = [.class(ClassName(SheetClass.accordion.css + appearance.rawValue))]
         if let id, let onToggle {
             root.append(contentsOf: wiredControlAttributeList(id: id, event: .click, handler: onToggle))
         }
         var itemNodes: [ViewNode] = []
         for (index, item) in items.enumerated() {
-            var header: [ElementAttribute] = [.class(ClassName("accordion__header"))]
+            var header: [ElementAttribute] = [.sheetClass(SheetClass.accordionHeader)]
             if let id { header.append(.id("\(id)-item-\(index)")) }
             header.append(.aria([.expanded(item.open ? .yes : .no)]))
             itemNodes.append(Element(.div, [
-                .class(ClassName("accordion__item\(item.open ? " accordion__item--open" : "")")),
+                .class(ClassName(SheetClass.accordionItem2.css + (item.open ? " " + SheetClass.accordionItemOpen2.css : ""))),
             ]) {
                 Element(.button, header) {
-                    Element(.span, [.class(ClassName("accordion__chevron"))]) { EmptyView() }
+                    Element(.span, [.sheetClass(SheetClass.accordionChevron)]) { EmptyView() }
                     Text(item.title)
                 }
-                Element(.div, [.class(ClassName("accordion__body"))]) { item.childrenNode }
+                Element(.div, [.sheetClass(SheetClass.accordionBody)]) { item.childrenNode }
             }.viewNode)
         }
         return Element(.div, root) {
@@ -505,20 +510,20 @@ public struct WebUICollapse: View {
     }
 
     public var body: some View {
-        var root: [ElementAttribute] = [.class(ClassName("collapse\(open ? " collapse--open" : "")"))]
+        var root: [ElementAttribute] = [.class(ClassName(SheetClass.collapse.css + (open ? " " + SheetClass.collapseOpen.css : "")))]
         if let id, let onToggle {
             root.append(contentsOf: wiredControlAttributeList(id: id, event: .click, handler: onToggle))
         }
-        var headerAttrs: [ElementAttribute] = [.class(ClassName("collapse__header"))]
+        var headerAttrs: [ElementAttribute] = [.sheetClass(SheetClass.collapseHeader)]
         if let id { headerAttrs.append(.id(id)) }
         headerAttrs.append(.aria([.expanded(open ? .yes : .no)]))
         return Element(.div, root) {
             Element(.button, headerAttrs) {
-                Element(.span, [.class(ClassName("collapse__chevron"))]) { EmptyView() }
+                Element(.span, [.sheetClass(SheetClass.collapseChevron)]) { EmptyView() }
                 Text(header)
             }
-            Element(.div, [.class(ClassName("collapse__content"))]) {
-                Element(.div, [.class(ClassName("collapse__inner"))]) { children }
+            Element(.div, [.sheetClass(SheetClass.collapseContent)]) {
+                Element(.div, [.sheetClass(SheetClass.collapseInner)]) { children }
             }
         }
     }
@@ -547,7 +552,7 @@ public struct WebUIActionSheet: View {
     }
 
     public var body: some View {
-        var root: [ElementAttribute] = [.class(ClassName("action-sheet"))]
+        var root: [ElementAttribute] = [.sheetClass(SheetClass.actionSheet)]
         if let id, let onSelect {
             root.append(contentsOf: wiredControlAttributeList(id: id, event: .click, handler: onSelect))
         }
@@ -555,25 +560,25 @@ public struct WebUIActionSheet: View {
         var actionNodes: [ViewNode] = []
         for (index, action) in actions.enumerated() {
             var item: [ElementAttribute] = [
-                .class(ClassName("action-sheet__item" + (action.destructive ? " action-sheet__item--destructive" : ""))),
+                .class(ClassName(SheetClass.actionSheetItem.css + (action.destructive ? " " + SheetClass.actionSheetItemDestructive.css : ""))),
             ]
             if let id { item.append(.id("\(id)-item-\(index)")) }
             item.append(.role(.menuitem))
             actionNodes.append(Element(.button, item) { Text(action.label) }.viewNode)
         }
-        var cancelAttrs: [ElementAttribute] = [.class(ClassName("action-sheet__cancel"))]
+        var cancelAttrs: [ElementAttribute] = [.sheetClass(SheetClass.actionSheetCancel)]
         if let id { cancelAttrs.append(.id("\(id)-cancel")) }
         return Element(.div, root) {
             if let title {
-                Element(.div, [.class(ClassName("action-sheet__header"))]) {
-                    Element(.div, [.class(ClassName("action-sheet__title"))]) { Text(title) }
-                    if let sub { Element(.div, [.class(ClassName("action-sheet__sub"))]) { Text(sub) } }
+                Element(.div, [.sheetClass(SheetClass.actionSheetHeader)]) {
+                    Element(.div, [.sheetClass(SheetClass.actionSheetTitle)]) { Text(title) }
+                    if let sub { Element(.div, [.sheetClass(SheetClass.actionSheetSub)]) { Text(sub) } }
                 }
             } else if let sub {
-                Element(.div, [.class(ClassName("action-sheet__sub"))]) { Text(sub) }
+                Element(.div, [.sheetClass(SheetClass.actionSheetSub)]) { Text(sub) }
             }
             ViewNode.group(actionNodes)
-            Element(.div, [.class(ClassName("action-sheet__divider"))]) { EmptyView() }
+            Element(.div, [.sheetClass(SheetClass.actionSheetDivider)]) { EmptyView() }
             Element(.button, cancelAttrs) { Text(cancel) }
         }
     }
@@ -623,26 +628,26 @@ public struct WebUIBottomSheet: View {
     }
 
     public var body: some View {
-        var root: [ElementAttribute] = [.class(ClassName("bottom-sheet\(Self.classFor(position))"))]
+        var root: [ElementAttribute] = [.class(ClassName(SheetClass.bottomSheet.css + Self.classFor(position)))]
         if let id, let onDismiss {
             root.append(contentsOf: wiredControlAttributeList(id: id, event: .click, handler: onDismiss))
         }
         root.append(.role(.dialog))
         root.append(.aria([.modal(.yes)]))
-        var closeAttrs: [ElementAttribute] = [.class(ClassName("bottom-sheet__close"))]
+        var closeAttrs: [ElementAttribute] = [.sheetClass(SheetClass.bottomSheetClose)]
         if let id { closeAttrs.append(.id("\(id)-close")) }
         closeAttrs.append(.aria([.label(RenderContext.currentStrings.close)]))
         return Element(.div, root) {
-            Element(.div, [.class(ClassName("bottom-sheet__handle"))]) { EmptyView() }
+            Element(.div, [.sheetClass(SheetClass.bottomSheetHandle)]) { EmptyView() }
             if let title {
-                Element(.div, [.class(ClassName("bottom-sheet__header"))]) {
-                    Element(.div, [.class(ClassName("bottom-sheet__title"))]) { Text(title) }
+                Element(.div, [.sheetClass(SheetClass.bottomSheetHeader)]) {
+                    Element(.div, [.sheetClass(SheetClass.bottomSheetTitle)]) { Text(title) }
                     Element(.button, closeAttrs) { Text("×") }
                 }
             }
-            Element(.div, [.class(ClassName("bottom-sheet__body"))]) { children }
+            Element(.div, [.sheetClass(SheetClass.bottomSheetBody)]) { children }
             if hasFooter {
-                Element(.div, [.class(ClassName("bottom-sheet__footer"))]) { footer }
+                Element(.div, [.sheetClass(SheetClass.bottomSheetFooter)]) { footer }
             }
         }
     }
@@ -702,7 +707,7 @@ public struct WebUIDrawer: View {
     }
 
     public var body: some View {
-        var root: [ElementAttribute] = [.class(ClassName("drawer\(Self.classFor(edge))\(Self.classFor(size))"))]
+        var root: [ElementAttribute] = [.class(ClassName(SheetClass.drawer.css + Self.classFor(edge) + Self.classFor(size)))]
         if let id { root.append(.id(id)) }
         if let id, let onDismiss {
             root.append(contentsOf: wiredControlAttributeList(id: id, event: .click, handler: onDismiss))
@@ -710,11 +715,11 @@ public struct WebUIDrawer: View {
         root.append(.role(.dialog))
         root.append(.aria([.modal(.yes)]))
         var panel: [ElementAttribute] = [
-            .class(ClassName("drawer__panel")),
+            .sheetClass(SheetClass.drawerPanel),
             .behavior(DismissStack()),
         ]
         if id != nil { panel.append(.tabindex(-1)) }
-        var closeAttrs: [ElementAttribute] = [.class(ClassName("drawer__close"))]
+        var closeAttrs: [ElementAttribute] = [.sheetClass(SheetClass.drawerClose)]
         if let id { closeAttrs.append(.id("\(id)-close")) }
         closeAttrs.append(.behavior(DismissStack()))
         if let id { closeAttrs.append(.behavior(DrawerToggle(drawerID: id))) }
@@ -724,18 +729,18 @@ public struct WebUIDrawer: View {
                 // the scrim is the drawer primitive's: it owns the toggle marker
                 // and the focus-return fallback. the styled drawer's scrim
                 // predates `aria-hidden`, so the primitive's marker is opted out.
-                DrawerScrim(target: id, class: ClassName("drawer__scrim"), ariaHidden: false)
+                DrawerScrim(target: id, class: ClassName(SheetClass.drawerScrim.css), ariaHidden: false)
             }
             Element(.div, panel) {
                 if let title {
-                    Element(.div, [.class(ClassName("drawer__header"))]) {
-                        Element(.div, [.class(ClassName("drawer__title"))]) { Text(title) }
+                    Element(.div, [.sheetClass(SheetClass.drawerHeader)]) {
+                        Element(.div, [.sheetClass(SheetClass.drawerTitle)]) { Text(title) }
                         Element(.button, closeAttrs) { Text("×") }
                     }
                 }
-                Element(.div, [.class(ClassName("drawer__content"))]) { children }
+                Element(.div, [.sheetClass(SheetClass.drawerContent)]) { children }
                 if hasFooter {
-                    Element(.div, [.class(ClassName("drawer__footer"))]) { footer }
+                    Element(.div, [.sheetClass(SheetClass.drawerFooter)]) { footer }
                 }
             }
         }
@@ -787,12 +792,12 @@ public struct WebUIPopover: View {
         // a styled popover is a CLOSED headless layer: it ships no `data-open`
         // serial and therefore no dismiss marker. opening is a page-level
         // concern (`Popover`'s serial), not this component's state.
-        Popover(class: ClassName("popover" + Self.classFor(side)), openSerial: nil) {
-            Element(.span, [.class(ClassName("popover__arrow"))])
-            if let title { Element(.div, [.class(ClassName("popover__title"))]) { Text(title) } }
-            if let text { Element(.div, [.class(ClassName("popover__text"))]) { Text(text) } }
+        Popover(class: ClassName(SheetClass.popover.css + Self.classFor(side)), openSerial: nil) {
+            Element(.span, [.sheetClass(SheetClass.popoverArrow)])
+            if let title { Element(.div, [.sheetClass(SheetClass.popoverTitle)]) { Text(title) } }
+            if let text { Element(.div, [.sheetClass(SheetClass.popoverText)]) { Text(text) } }
             if hasContent {
-                Element(.div, [.class(ClassName("popover__actions"))]) {
+                Element(.div, [.sheetClass(SheetClass.popoverActions)]) {
                     children
                 }
             }
@@ -836,19 +841,19 @@ public struct WebUIHoverCard: View {
                 Element(.strong) { Text(v) }
             }.viewNode)
         }
-        return Element(.div, [.class(ClassName("hovercard"))]) {
-            Element(.div, [.class(ClassName("hovercard__body"))]) {
-                Element(.div, [.class(ClassName("hovercard__name"))]) { Text(name) }
-                Element(.div, [.class(ClassName("hovercard__handle"))]) { Text(handle) }
-                if let bio { Element(.div, [.class(ClassName("hovercard__bio"))]) { Text(bio) } }
+        return Element(.div, [.sheetClass(SheetClass.hovercard)]) {
+            Element(.div, [.sheetClass(SheetClass.hovercardBody)]) {
+                Element(.div, [.sheetClass(SheetClass.hovercardName)]) { Text(name) }
+                Element(.div, [.sheetClass(SheetClass.hovercardHandle)]) { Text(handle) }
+                if let bio { Element(.div, [.sheetClass(SheetClass.hovercardBio)]) { Text(bio) } }
                 if !meta.isEmpty {
-                    Element(.div, [.class(ClassName("hovercard__meta"))]) {
+                    Element(.div, [.sheetClass(SheetClass.hovercardMeta)]) {
                         ViewNode.group(metaNodes)
                     }
                 }
-                if !domain.isEmpty { Element(.div, [.class(ClassName("hovercard__domain"))]) { Text(domain) } }
+                if !domain.isEmpty { Element(.div, [.sheetClass(SheetClass.hovercardDomain)]) { Text(domain) } }
                 if hasContent {
-                    Element(.div, [.class(ClassName("hovercard__actions"))]) {
+                    Element(.div, [.sheetClass(SheetClass.hovercardActions)]) {
                         children
                     }
                 }
@@ -874,36 +879,36 @@ public struct WebUILightbox: View {
     }
 
     public var body: some View {
-        var root: [ElementAttribute] = [.class(ClassName("lightbox"))]
+        var root: [ElementAttribute] = [.sheetClass(SheetClass.lightbox)]
         if let id, let onNavigate {
             root.append(contentsOf: wiredControlAttributeList(id: id, event: .click, handler: onNavigate))
         }
         root.append(.role(.dialog))
         root.append(.aria([.modal(.yes)]))
-        var prev: [ElementAttribute] = [.class(ClassName("lightbox__tool"))]
+        var prev: [ElementAttribute] = [.sheetClass(SheetClass.lightboxTool)]
         if let id { prev.append(.id("\(id)-prev")) }
         prev.append(.aria([.label(RenderContext.currentStrings.previous)]))
-        var next: [ElementAttribute] = [.class(ClassName("lightbox__tool"))]
+        var next: [ElementAttribute] = [.sheetClass(SheetClass.lightboxTool)]
         if let id { next.append(.id("\(id)-next")) }
         next.append(.aria([.label(RenderContext.currentStrings.next)]))
-        var closeAttrs: [ElementAttribute] = [.class(ClassName("lightbox__close"))]
+        var closeAttrs: [ElementAttribute] = [.sheetClass(SheetClass.lightboxClose)]
         if let id { closeAttrs.append(.id("\(id)-close")) }
         closeAttrs.append(.aria([.label(RenderContext.currentStrings.close)]))
         return Element(.div, root) {
-            Element(.div, [.class(ClassName("lightbox__stage"))]) {
+            Element(.div, [.sheetClass(SheetClass.lightboxStage)]) {
                 VoidElement(.img, [
-                    .class(ClassName("lightbox__img")),
+                    .sheetClass(SheetClass.lightboxImg),
                     .src(image),
                     .alt(caption ?? ""),
                 ])
             }
-            Element(.div, [.class(ClassName("lightbox__toolbar"))]) {
-                if let count { Element(.div, [.class(ClassName("lightbox__counter"))]) { Text(count) } }
+            Element(.div, [.sheetClass(SheetClass.lightboxToolbar)]) {
+                if let count { Element(.div, [.sheetClass(SheetClass.lightboxCounter)]) { Text(count) } }
                 Element(.button, prev) { Text("‹") }
                 Element(.button, next) { Text("›") }
                 Element(.button, closeAttrs) { Text("×") }
             }
-            if let caption { Element(.div, [.class(ClassName("lightbox__caption"))]) { Text(caption) } }
+            if let caption { Element(.div, [.sheetClass(SheetClass.lightboxCaption)]) { Text(caption) } }
         }
     }
 }
@@ -992,12 +997,12 @@ public struct WebUIMenu: View {
     /// `class`, `id`, the menuitem role, then `disabled`. an item that opens a
     /// submenu carries its popup pair after the role.
     private func itemAttributes(for item: Item, index: Int, prefix: String?) -> [ElementAttribute] {
-        var cls = "menu__item"
+        var cls = SheetClass.menuItem.css
         // one class for one concept: two flags and two parallel css blocks were
         // the same treatment emitted twice.
-        if item.danger { cls += " menu__item--danger" }
-        if item.active { cls += " menu__item--active" }
-        if item.hasSubmenu { cls += " menu__item--has-sub" }
+        if item.danger { cls += " " + SheetClass.menuItemDanger.css }
+        if item.active { cls += " " + SheetClass.menuItemActive.css }
+        if item.hasSubmenu { cls += " " + SheetClass.menuItemHasSub.css }
         var bag: [ElementAttribute] = [.class(ClassName(cls))]
         if let prefix { bag.append(.id("\(prefix)-item-\(index)")) }
         bag.append(.role(.menuitem))
@@ -1016,18 +1021,22 @@ public struct WebUIMenu: View {
     private func itemContentParts(_ item: Item) -> [ViewNode] {
         var parts: [ViewNode] = []
         if let avatar = item.avatar {
-            parts.append(Element(.span, [.class(ClassName("menu__avatar"))]) {
-                Element(.span, [.class(ClassName("avatar avatar--initials avatar--sm"))]) { Text(avatar) }
+            parts.append(Element(.span, [.sheetClass(SheetClass.menuAvatar)]) {
+                Element(.span, [
+                    .sheetClass(SheetClass.avatar),
+                    .sheetClass(SheetClass.avatarInitials),
+                    .sheetClass(SheetClass.avatarSm),
+                ]) { Text(avatar) }
             }.viewNode)
         }
         if let icon = item.icon {
-            parts.append(Element(.span, [.class(ClassName("menu__icon"))]) {
+            parts.append(Element(.span, [.sheetClass(SheetClass.menuIcon)]) {
                 WebUIIcon(icon, size: .small)
             }.viewNode)
         }
-        parts.append(Element(.span, [.class(ClassName("menu__label"))]) { Text(item.label) }.viewNode)
-        if let hint = item.hint { parts.append(Element(.span, [.class(ClassName("menu__hint"))]) { Text(hint) }.viewNode) }
-        if let shortcut = item.shortcut { parts.append(Element(.span, [.class(ClassName("menu__shortcut"))]) { Text(shortcut) }.viewNode) }
+        parts.append(Element(.span, [.sheetClass(SheetClass.menuLabel)]) { Text(item.label) }.viewNode)
+        if let hint = item.hint { parts.append(Element(.span, [.sheetClass(SheetClass.menuHint)]) { Text(hint) }.viewNode) }
+        if let shortcut = item.shortcut { parts.append(Element(.span, [.sheetClass(SheetClass.menuShortcut)]) { Text(shortcut) }.viewNode) }
         return parts
     }
 
@@ -1037,14 +1046,18 @@ public struct WebUIMenu: View {
     private func itemNodes(_ items: [Item], prefix: String?) -> [ViewNode] {
         var nodes: [ViewNode] = []
         for (index, item) in items.enumerated() {
-            if let section = item.section { nodes.append(Element(.span, [.class(ClassName("menu__section"))]) { Text(section) }.viewNode) }
-            if item.dividerBefore { nodes.append(Element(.div, [.class(ClassName("menu__divider"))]).viewNode) }
+            if let section = item.section { nodes.append(Element(.span, [.sheetClass(SheetClass.menuSection)]) { Text(section) }.viewNode) }
+            if item.dividerBefore { nodes.append(Element(.div, [.sheetClass(SheetClass.menuDivider)]).viewNode) }
             nodes.append(Element(.button, itemAttributes(for: item, index: index, prefix: prefix)) {
                 itemContent(for: item)
             }.viewNode)
             guard !item.submenuItems.isEmpty else { continue }
             let subPrefix = prefix.map { "\($0)-sub-\(index)" }
-            var attrs: [ElementAttribute] = [.class(ClassName("menu menu__panel menu--submenu"))]
+            var attrs: [ElementAttribute] = [
+                .sheetClass(SheetClass.menu),
+                .sheetClass(SheetClass.menuPanel),
+                .class(ClassName("menu--submenu")),
+            ]
             if let subPrefix { attrs.append(.id(subPrefix)) }
             attrs.append(.role(.menu))
             attrs.append(.data(name: "submenu-for", value: prefix.map { "\($0)-item-\(index)" } ?? ""))
@@ -1066,7 +1079,7 @@ public struct WebUIMenu: View {
                 .fragments(await onSelect(event))
             })
         }
-        var className = "menu" + (panel ? " menu__panel" : "")
+        var className = SheetClass.menu.css + (panel ? " " + SheetClass.menuPanel.css : "")
         if let extraClass { className += " " + extraClass.value }
         let menu = Menu(
             id: id,
@@ -1075,9 +1088,9 @@ public struct WebUIMenu: View {
             roving: false,
             control: binding
         ) {
-            if let header { Element(.div, [.class(ClassName("menu__header"))]) { Text(header) } }
+            if let header { Element(.div, [.sheetClass(SheetClass.menuHeader)]) { Text(header) } }
             if let search {
-                Element(.div, [.class(ClassName("menu__search"))]) {
+                Element(.div, [.sheetClass(SheetClass.menuSearch)]) {
                     VoidElement(.input, [.type("search"), .placeholder(search), .aria([.label(search)])])
                 }
             }
@@ -1122,9 +1135,9 @@ public struct WebUIContextMenu: View {
             // closed menu is hidden by the engine instead of leaving the
             // wrapper's empty panel on screen.
             WebUIMenu(items: items, id: id, onSelect: onSelect, placement: placement,
-                      cursor: true, extraClass: ClassName("context-menu"))
+                      cursor: true, extraClass: ClassName(SheetClass.contextMenu.css))
         } else {
-            Element(.div, [.class(ClassName("context-menu"))]) {
+            Element(.div, [.sheetClass(SheetClass.contextMenu)]) {
                 WebUIMenu(items: items, id: id, onSelect: onSelect)
             }
         }
@@ -1233,11 +1246,11 @@ public struct WebUIDropdown: View {
 
     public var body: some View {
         let panelID = placement.flatMap { _ in id.map { "\($0)-panel" } }
-        let root: [ElementAttribute] = [.class(ClassName(isOpen ? "dropdown dropdown--open" : "dropdown"))]
+        let root: [ElementAttribute] = [.class(ClassName(SheetClass.dropdown.css + (isOpen ? " " + SheetClass.dropdownOpen.css : "")))]
 
         var triggerAttrs: [ElementAttribute] = []
         if !hasTriggerViews {
-            triggerAttrs.append(.class(ClassName("dropdown__trigger")))
+            triggerAttrs.append(.sheetClass(SheetClass.dropdownTrigger))
             if let id {
                 triggerAttrs.append(.id(id))
                 if placement == nil {
@@ -1267,7 +1280,7 @@ public struct WebUIDropdown: View {
 
         // the panel's open tag: the declared placement and the wrapper class the
         // engine toggles, only when a placement was declared.
-        var panelAttrs: [ElementAttribute] = [.class(ClassName("dropdown__panel"))]
+        var panelAttrs: [ElementAttribute] = [.sheetClass(SheetClass.dropdownPanel)]
         if let placement {
             if let panelID { panelAttrs.append(.id(panelID)) }
             panelAttrs.append(.behavior(placement))
@@ -1281,7 +1294,7 @@ public struct WebUIDropdown: View {
             } else {
                 Element(.button, triggerAttrs) {
                     Text(trigger ?? "")
-                    Element(.span, [.class(ClassName("dropdown__chevron"))]) { Text("▾") }
+                    Element(.span, [.sheetClass(SheetClass.dropdownChevron)]) { Text("▾") }
                 }
             }
             Element(.div, panelAttrs) {
@@ -1316,15 +1329,15 @@ public struct WebUIComboBox: View {
     }
 
     public var body: some View {
-        var root: [ElementAttribute] = [.class(ClassName("combo"))]
+        var root: [ElementAttribute] = [.sheetClass(SheetClass.combo)]
         if let id, let onChange {
             root.append(contentsOf: wiredControlAttributeList(id: id, event: .click, handler: onChange))
         }
         root.append(.behavior(FilterList()))
         var optionNodes: [ViewNode] = []
         for (index, option) in options.enumerated() {
-            var cls = "combo__option"
-            if option.selected { cls += " combo__option--selected" }
+            var cls = SheetClass.comboOption.css
+            if option.selected { cls += " " + SheetClass.comboOptionSelected.css }
             var attrs: [ElementAttribute] = [.class(ClassName(cls))]
             if let id { attrs.append(.id("\(id)-opt-\(index)")) }
             attrs.append(.tabindex(-1))
@@ -1333,13 +1346,13 @@ public struct WebUIComboBox: View {
             optionNodes.append(Element(.div, attrs) { Text(option.label) }.viewNode)
         }
         return Element(.div, root) {
-            Element(.div, [.class(ClassName("combo__input"))]) {
+            Element(.div, [.sheetClass(SheetClass.comboInput)]) {
                 VoidElement(.input, [.type("text"), .placeholder(placeholder)])
-                Element(.span, [.class(ClassName("dropdown__chevron"))]) { Text("▾") }
+                Element(.span, [.sheetClass(SheetClass.dropdownChevron)]) { Text("▾") }
             }
-            Element(.div, [.class(ClassName("combo__panel")), .behavior(DismissStack()), .behavior(Roving())]) {
+            Element(.div, [.sheetClass(SheetClass.comboPanel), .behavior(DismissStack()), .behavior(Roving())]) {
                 if options.isEmpty {
-                    Element(.div, [.class(ClassName("combo__empty"))]) { Text(emptyMessage) }
+                    Element(.div, [.sheetClass(SheetClass.comboEmpty)]) { Text(emptyMessage) }
                 }
                 ViewNode.group(optionNodes)
             }
@@ -1372,7 +1385,7 @@ public struct WebUICommandPalette: View {
     }
 
     public var body: some View {
-        var root: [ElementAttribute] = [.class(ClassName("command-palette"))]
+        var root: [ElementAttribute] = [.sheetClass(SheetClass.commandPalette)]
         if let id, let onSelect {
             root.append(contentsOf: wiredControlAttributeList(id: id, event: .click, handler: onSelect))
         }
@@ -1386,28 +1399,28 @@ public struct WebUICommandPalette: View {
         for group in groupsOrdered {
             var cmdNodes: [ViewNode] = []
             for c in commands where c.group == group {
-                var attrs: [ElementAttribute] = [.class(ClassName("command-palette__item"))]
+                var attrs: [ElementAttribute] = [.sheetClass(SheetClass.commandPaletteItem)]
                 if let id { attrs.append(.id("\(id)-cmd-\(cmdIndex)")) }
                 attrs.append(.tabindex(-1))
                 cmdNodes.append(Element(.div, attrs) {
-                    Element(.span, [.class(ClassName("command-palette__item-label"))]) { Text(c.label) }
+                    Element(.span, [.sheetClass(SheetClass.commandPaletteItemLabel)]) { Text(c.label) }
                     if let sc = c.shortcut { Element(.kbd) { Text(sc) } }
                 }.viewNode)
                 cmdIndex += 1
             }
-            groupNodes.append(Element(.div, [.class(ClassName("command-palette__group"))]) {
-                Element(.div, [.class(ClassName("command-palette__group-label"))]) { Text(group) }
+            groupNodes.append(Element(.div, [.sheetClass(SheetClass.commandPaletteGroup)]) {
+                Element(.div, [.sheetClass(SheetClass.commandPaletteGroupLabel)]) { Text(group) }
                 ViewNode.group(cmdNodes)
             }.viewNode)
         }
         return Element(.div, root) {
-            Element(.div, [.class(ClassName("command-palette__input"))]) {
+            Element(.div, [.sheetClass(SheetClass.commandPaletteInput)]) {
                 VoidElement(.input, [.type("text"), .placeholder(placeholder)])
             }
-            Element(.div, [.class(ClassName("command-palette__results")), .behavior(Roving())]) {
+            Element(.div, [.sheetClass(SheetClass.commandPaletteResults), .behavior(Roving())]) {
                 ViewNode.group(groupNodes)
             }
-            if let footer { Element(.div, [.class(ClassName("command-palette__footer"))]) { Text(footer) } }
+            if let footer { Element(.div, [.sheetClass(SheetClass.commandPaletteFooter)]) { Text(footer) } }
         }
     }
 }
@@ -1451,29 +1464,30 @@ public struct WebUISeparator: View {
     public var body: some View {
         if orientation == .vertical {
             Element(.div, [
-                .class(ClassName("divider divider--vertical")),
+                .sheetClass(SheetClass.divider),
+                .sheetClass(SheetClass.dividerVertical),
                 .role(.separator),
                 .aria([.orientation(.vertical)]),
             ]) { EmptyView() }
         } else if let icon {
             Element(.div, [
-                .class(ClassName("divider divider--icon\(strong ? " divider--strong" : "")")),
+                .class(ClassName(SheetClass.divider.css + " " + SheetClass.dividerIcon.css + (strong ? " " + SheetClass.dividerStrong.css : ""))),
                 .role(.separator),
             ]) {
-                Element(.span, [.class(ClassName("divider__label"))]) {
+                Element(.span, [.sheetClass(SheetClass.dividerLabel)]) {
                     WebUIIcon(icon, size: .slot)
                 }
             }
         } else if let label {
             Element(.div, [
-                .class(ClassName("divider-divider")),
+                .sheetClass(SheetClass.dividerDivider),
                 .role(.separator),
             ]) {
-                Element(.span, [.class(ClassName("divider-divider__label"))]) { Text(label) }
+                Element(.span, [.sheetClass(SheetClass.dividerDividerLabel)]) { Text(label) }
             }
         } else {
             Element(.div, [
-                .class(ClassName("divider\(strong ? " divider--strong" : "")")),
+                .class(ClassName(SheetClass.divider.css + (strong ? " " + SheetClass.dividerStrong.css : ""))),
                 .role(.separator),
             ]) { EmptyView() }
         }
@@ -1519,16 +1533,16 @@ public struct WebUIKbd: View {
         // means no trailing space — the shape the 1.x raw values encoded.
         let kbdSize = Self.classFor(size)
         let sizeClass = kbdSize.isEmpty ? "" : " \(kbdSize)"
-        return Element(.kbd, [.class(ClassName("kbd\(sizeClass)"))]) { Text(key) }.viewNode
+        return Element(.kbd, [.class(ClassName(SheetClass.kbd.css + sizeClass))]) { Text(key) }.viewNode
     }
 
     @ViewBuilder
     public var body: some View {
         if keys.count > 1 {
-            Element(.span, [.class(ClassName("kbd-combo"))]) {
+            Element(.span, [.sheetClass(SheetClass.kbdCombo)]) {
                 for (index, key) in keys.enumerated() {
                     if index > 0, let separator, !separator.isEmpty {
-                        Element(.span, [.class(ClassName("kbd-sep"))]) { Text(separator) }
+                        Element(.span, [.sheetClass(SheetClass.kbdSep)]) { Text(separator) }
                     }
                     keyNode(key)
                 }
