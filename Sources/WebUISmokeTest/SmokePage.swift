@@ -312,18 +312,19 @@ enum SmokeStyle: StyleScope {
 		.raw(.padding, "var(--space-8) var(--space-6) var(--space-10)")
 	))
 
-	/// the page frame at phone width: the narrower gutter, as a media branch.
+	/// the page frame at phone width: the narrower gutter, as a media-only
+	/// override.
 	///
-	/// declared and addressed by no element, for a compiler reason: a branch
-	/// emits its style's *own* declarations under the branch selector, so a
-	/// standalone narrow-padding style ships its padding unconditionally too —
-	/// and, ordered after ``page``, it would then override the desktop frame at
-	/// every width. the vocabulary cannot express a media-only override, and a
-	/// raw `<style>` for the one rule is what this slice removes, so the rule
-	/// stays declared (its declarations are the block's) and unnamed.
+	/// no base declarations on purpose — the padding belongs to the query. a
+	/// ``Style`` with an empty base list ships no class rule, and
+	/// ``StyleRuleBranch/scoped(_:declarations:)`` carries the delta inside
+	/// `@media`, so this style is the override the vocabulary could not express
+	/// before: the page element names it beside ``page`` and, because the branch
+	/// rule follows the base rule in `@layer host`, the gutter wins at ≤720px
+	/// without restating the desktop frame at every other width.
 	static let pageNarrow = Style(
-		decls(.raw(.padding, "var(--space-6) var(--space-4) var(--space-8)")),
-		branches: [.media("(max-width: 720px)")]
+		[],
+		branches: [.scoped(.media("(max-width: 720px)"), declarations: decls(.raw(.padding, "var(--space-6) var(--space-4) var(--space-8)")))]
 	)
 
 	/// the banner above the cards.
@@ -842,6 +843,7 @@ struct SmokePage: SceneStatefulPage {
 			}
 		}
 		.styled(SmokeStyle.page)
+		.styled(SmokeStyle.pageNarrow)
 		.styleScope(SmokeStyle.self)
 	}
 }

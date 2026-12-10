@@ -486,6 +486,33 @@ struct ArenaDepthTests {
 		#expect(MemoryLayout<StyleToken>.size == 8)
 	}
 
+	// a `WebUIIcon` writes its own `<svg class="icon …">` into the buffer, so no
+	// attribute bag carries the class and the walk never saw it: `usesIcons` —
+	// the fact the "framework markup without stylesheet" diagnostic reads — was
+	// false for every typed page whose only icon was the component. the icon
+	// declares the mark its bytes carry; the bytes themselves do not move.
+	@Test("a page whose only icon is WebUIIcon reports usesIcons")
+	func webUIIconMarksTheManifest() {
+		let document = WebUIDocument(
+			body: WebUIIcon(.check).viewNode,
+			title: "icon",
+			includeRuntime: false,
+			stylesheetURL: nil
+		)
+
+		#expect(document.harvestedManifest.usesIcons, "the icon's class was invisible to the walk")
+		#expect(document.harvestedManifest.usesDesignSystem, "an icon is the framework's own component class")
+		#expect(
+			document.markup.html.contains("<svg class=\"icon icon--md\""),
+			"the claim changed the bytes: \(document.markup.html)"
+		)
+
+		// a page with no icon still reports neither flag
+		let plain = WebUIDocument(body: .text("x"), title: "plain", includeRuntime: false, stylesheetURL: nil)
+		#expect(!plain.harvestedManifest.usesIcons)
+		#expect(!plain.harvestedManifest.usesDesignSystem)
+	}
+
 	/// one scaling measurement: every pass's seconds, the best (minimum) of
 	/// them, and what the last pass produced.
 	private struct Sample<Output> {

@@ -46,7 +46,7 @@ public enum IconSize: String, CaseIterable, Sendable {
 /// attributes sit at specificity 0, so every stylesheet rule still wins — they
 /// only bound the glyph on a page that forgot the design-system sheet. `.slot`
 /// emits neither dimension: its size is the container slot's contract.
-public struct WebUIIcon: View {
+public struct WebUIIcon: View, ArenaBackedView {
 	public let name: IconName
 	public let size: IconSize
 	public let title: String?
@@ -55,6 +55,18 @@ public struct WebUIIcon: View {
 		self.name = name
 		self.size = size
 		self.title = title
+	}
+
+	/// this icon's node: the same bytes, plus the document fact they carry.
+	///
+	/// the closure writes the `<svg class="icon …">` itself, so the render walk
+	/// never sees the class on an attribute bag — and `usesIcons` (what the
+	/// "framework markup without stylesheet" diagnostic reads) was therefore
+	/// false for every page whose only icon was this type. the site claims the
+	/// mark instead of the walk scanning bytes: the typed door for a fact the
+	/// icon already knows.
+	public var viewNode: ViewNode {
+		ViewNode.rawRender(marking: .icons) { buffer, _ in render(into: &buffer) }
 	}
 
 	public func render(into buffer: inout HTMLBuffer) {
@@ -94,7 +106,7 @@ func iconDimensionAttributes(for size: IconSize) -> String {
 /// only geometry elements and stroke/fill presentation attributes re-emit —
 /// script, event handlers, url-bearing attributes, and embedded documents are
 /// dropped by construction, so free-form geometry can never become a vector.
-public struct WebUIIconCustom: View {
+public struct WebUIIconCustom: View, ArenaBackedView {
 	public let name: String
 	public let body: String
 	public let size: IconSize
@@ -111,6 +123,13 @@ public struct WebUIIconCustom: View {
 		self.body = IconSanitizer.sanitize(body)
 		self.size = size
 		self.title = title
+	}
+
+	/// this icon's node: the catalog icon's node with the caller's geometry —
+	/// the same bytes, and the same `icon` claim, because the class the closure
+	/// writes is the framework's own whatever the geometry is.
+	public var viewNode: ViewNode {
+		ViewNode.rawRender(marking: .icons) { buffer, _ in render(into: &buffer) }
 	}
 
 	public func render(into buffer: inout HTMLBuffer) {

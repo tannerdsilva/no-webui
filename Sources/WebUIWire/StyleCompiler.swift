@@ -14,9 +14,11 @@
 
 /// one compiled sheet: its css text and the number of class rules it carries.
 ///
-/// `ruleCount` counts the `.<token>` class rules — one per distinct style — not
-/// the branch rules (`:hover`, `@media`, …) those styles additionally declare.
-/// it is the dedupe pin: a 50,000-row body carrying six styles reports `6`.
+/// `ruleCount` counts the `.<token>` class rules — one per distinct style that
+/// declares something, whether that is a base rule or only the branch rules of
+/// a media-scoped override — not the branch rules those styles additionally
+/// declare. it is the dedupe pin: a 50,000-row body carrying six styles reports
+/// `6`.
 public struct CompiledStyleSheet: Sendable, Hashable {
 	/// the css text: the layer order statement, then the `@layer` block.
 	public let css: String
@@ -54,9 +56,17 @@ public enum StyleCompiler {
 		var ruleCount = 0
 		for style in styles {
 			guard seen.insert(style.token).inserted else { continue }
+			// a style with no base declarations and no branches declares
+			// nothing: it ships no bytes, so it is not a rule.
+			guard !style.declarations.isEmpty || !style.branches.isEmpty else { continue }
 			ruleCount += 1
 			let selector = "." + style.token.cssClass
-			rules += rule(selector: selector, declarations: style.declarations)
+			// an override-only style (a media-scoped delta) has no base
+			// declarations, and an empty `.<token>{}` rule is bytes that say
+			// nothing: the branch rules are the whole declaration.
+			if !style.declarations.isEmpty {
+				rules += rule(selector: selector, declarations: style.declarations)
+			}
 			for branch in style.branches {
 				rules += branchRule(branch, selector: selector, declarations: style.declarations)
 			}
@@ -82,12 +92,14 @@ public enum StyleCompiler {
 		return text
 	}
 
-	/// one scoped branch rule, with the style's own declarations.
+	/// one scoped branch rule, with the declarations the branch carries.
 	///
-	/// a branch carries a selector scope, not a declaration list — `Style` is
-	/// one flat set of declarations plus the scopes they ride — so every branch
-	/// emits the same declarations under its own selector. a media or container
-	/// query wraps the rule rather than joining the selector.
+	/// a branch is a selector scope plus a declaration list. the plain cases
+	/// ride the style's own list — `Style` is one flat set of declarations plus
+	/// the scopes they ride — while ``StyleRuleBranch/scoped(_:declarations:)``
+	/// supplies its own, which is how a media-scoped override ships the delta
+	/// instead of restating the base. a media or container query wraps the rule
+	/// rather than joining the selector.
 	private static func branchRule(
 		_ branch: StyleRuleBranch,
 		selector: String,
@@ -106,6 +118,8 @@ public enum StyleCompiler {
 		case .container(let query):
 			guard isSafeQuery(query) else { return "" }
 			return "@container " + query + "{" + rule(selector: selector, declarations: declarations) + "}"
+		case .scoped(let scope, let own):
+			return branchRule(scope, selector: selector, declarations: own)
 		}
 	}
 

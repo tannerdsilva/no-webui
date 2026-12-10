@@ -29,6 +29,13 @@ private let desktopSyncCount = Mutex<Int>(0)
 /// name as a stable DOM hook while the rule that dresses them rides a ``Style``
 /// token. the hook declares no rule of its own — it is the selector the gate
 /// holds — and it is the only page-level class name left in this file.
+///
+/// the declarations are applied to the element that carries the hook: the
+/// toolbar `Div` and the card `Div` below each take `.styled(...)`, so the
+/// served tag is `class="desktop__toolbar w-…"` and the rule behind the token
+/// dresses the same element the gate measures. neither name is a class without
+/// a rule behind it — the rule just answers to the style's token, not to the
+/// hook.
 enum DesktopHook: String, Sendable, CSSClass {
 	/// the toolbar strip the constrained tier must flatten.
 	case toolbar = "desktop__toolbar"

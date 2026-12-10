@@ -100,6 +100,27 @@ struct StyleFoldingModifiersTests {
 		#expect(page.sheet.css.contains(".\(style.token.cssClass){padding:var(--space-4);}"), "got: \(page.sheet.css)")
 	}
 
+	@Test("a catalog behind the raw-render wrapper still ships its rule")
+	func rawRenderWrapperHarvests() {
+		// the settle path wraps content whose root carries no element in a
+		// `.rawRender` node. its closure used to render through the
+		// non-harvesting door, so a catalog the wrapper hid reached no sheet:
+		// the class shipped and the rule did not.
+		let style = Style([.padding(.four)])
+		let target = ProbeTarget.section
+		let body = ViewNode.styleScope([style], children: .element(tag: .div, children: .text("x")))
+			.region(target)
+
+		#expect(body.markup.html == "<div id=\"\(target.idToken)\">x</div>", "got: \(body.markup.html)")
+
+		let page = Self.page(body)
+		#expect(page.sheet.ruleCount == 1, "the wrapper lost the rule: \(page.sheet.css)")
+		#expect(
+			page.sheet.css.contains(".\(style.token.cssClass){padding:var(--space-4);}"),
+			"got: \(page.sheet.css)"
+		)
+	}
+
 	@Test("a bare styleScope root as the page body still harvests")
 	func scopeRootHarvests() {
 		// the documented `styleScope` door, used as the body root rather than as
@@ -162,6 +183,40 @@ struct StyleFoldingModifiersTests {
 			page.sheet.css.contains(".\(merged.token.cssClass){padding:var(--space-4);background-color:var(--color-primary-500);}"),
 			"got: \(page.sheet.css)"
 		)
+	}
+
+	@Test("a branch carries its own declarations: one style ships a media-only override")
+	func scopedBranchCarriesItsOwnDeclarations() {
+		let base = Style(
+			[.padding(.four)],
+			branches: [.scoped(.media("(max-width: 720px)"), declarations: [.padding(.two)])]
+		)
+		let sheet = StyleCompiler.compile([base])
+		#expect(sheet.ruleCount == 1)
+		#expect(sheet.css.contains(".\(base.token.cssClass){padding:var(--space-4);}"), "got: \(sheet.css)")
+		// the branch ships its own declaration, not a restatement of the base
+		#expect(
+			sheet.css.contains("@media (max-width: 720px){.\(base.token.cssClass){padding:var(--space-2);}}"),
+			"the branch did not carry its own declarations: \(sheet.css)"
+		)
+		#expect(Self.count("padding:var(--space-4)", in: sheet.css) == 1, "the base was restated: \(sheet.css)")
+
+		// an override-only style (no base declarations) ships the query and no
+		// empty `.<token>{}` rule
+		let override = Style([], branches: [.scoped(.media("(max-width: 720px)"), declarations: [.padding(.two)])])
+		let only = StyleCompiler.compile([override])
+		#expect(only.ruleCount == 1, "the override shipped no rule: \(only.css)")
+		#expect(!only.css.contains(".\(override.token.cssClass){}"), "an empty base rule shipped: \(only.css)")
+		#expect(
+			only.css.contains("@media (max-width: 720px){.\(override.token.cssClass){padding:var(--space-2);}}"),
+			"got: \(only.css)"
+		)
+
+		// the declarations fold into the token: two deltas are two rules, so one
+		// override can never be deduped into another
+		let other = Style([], branches: [.scoped(.media("(max-width: 720px)"), declarations: [.padding(.three)])])
+		#expect(other.token != override.token)
+		#expect(StyleCompiler.compile([override, other]).ruleCount == 2)
 	}
 
 	@Test("a branched style does not merge: its branches would scope the wrong declarations")

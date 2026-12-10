@@ -36,6 +36,47 @@ extension ArenaBackedView {
 /// that a modifier chain does not allocate a chunk per level.
 let spliceThreshold = 16
 
+// MARK: - raw-render sites
+
+/// the document facts a raw-render site's own bytes imply.
+///
+/// a `.rawRender` closure writes html the arena never inspects, so the walk
+/// cannot read a class token off those bytes the way it reads one off an
+/// attribute bag. a site that *knows* what it wrote claims it here, and the walk
+/// folds the claim into the manifest beside the facts it harvests itself — the
+/// typed replacement for scanning the finished body. an option set because the
+/// claims are additive: a door can carry more than one.
+package struct ManifestMarks: OptionSet, Sendable {
+	package let rawValue: UInt8
+
+	package init(rawValue: UInt8) { self.rawValue = rawValue }
+
+	/// the site wrote an element carrying the framework's `icon` class.
+	package static let icons = ManifestMarks(rawValue: 1 << 0)
+}
+
+/// one raw-render site: what it writes, and what its own bytes claim.
+///
+/// the closure takes the manifest because a site can render *arena* content —
+/// the settle path's wrapper around content whose root carries no element — and
+/// that content harvests exactly as the outer walk does: a catalog the wrapper
+/// hides still reaches the sheet. a bytes-only site (a `View` bridged through
+/// ``ViewNode/rawRender(_:)``) has no arena to harvest and receives `nil`.
+package struct RawRenderSite: Sendable {
+	/// the bytes, written with the manifest the outer walk is filling.
+	package let body: @Sendable (inout HTMLBuffer, inout DocumentManifest?) -> Void
+	/// the document facts those bytes imply.
+	package let marks: ManifestMarks
+
+	package init(
+		body: @escaping @Sendable (inout HTMLBuffer, inout DocumentManifest?) -> Void,
+		marks: ManifestMarks = []
+	) {
+		self.body = body
+		self.marks = marks
+	}
+}
+
 // MARK: - nodes
 
 /// one node in a chunk's arena.
@@ -62,10 +103,16 @@ enum ArenaNode: Sendable {
 	/// after, which is exactly the wrapping the pre-arena modifier performed on
 	/// the string path. controls are wired after the closure rendered, so the
 	/// ids they mint follow the ones its content minted.
+	///
+	/// the third payload is a ``RawRenderSite``: the closure *and* the document
+	/// facts its bytes claim. the closure is handed the walk's manifest, so a
+	/// site that renders arena content (the settle path's wrapper around a
+	/// catalog root) harvests into the same pass, and the bag's classes are
+	/// harvested here exactly as an element's are.
 	case rawRender(
 		attrs: [ElementAttribute],
 		controls: [ControlBinding],
-		render: @Sendable (inout HTMLBuffer) -> Void,
+		site: RawRenderSite,
 		next: Int32
 	)
 	/// one element, with its children as a sibling chain in the same chunk.
@@ -120,8 +167,8 @@ extension ArenaNode {
 			return .trustedMarkup(markup, source: source, next: shift(next))
 		case .payload(let value, let next):
 			return .payload(value, next: shift(next))
-		case .rawRender(let attrs, let controls, let render, let next):
-			return .rawRender(attrs: attrs, controls: controls, render: render, next: shift(next))
+		case .rawRender(let attrs, let controls, let site, let next):
+			return .rawRender(attrs: attrs, controls: controls, site: site, next: shift(next))
 		case .element(let tag, let isVoid, let attrs, let controls, let firstChild, let lastChild, let next):
 			return .element(
 				tag: tag,
@@ -159,8 +206,8 @@ extension ArenaNode {
 			return .trustedMarkup(markup, source: source, next: next)
 		case .payload(let value, _):
 			return .payload(value, next: next)
-		case .rawRender(let attrs, let controls, let render, _):
-			return .rawRender(attrs: attrs, controls: controls, render: render, next: next)
+		case .rawRender(let attrs, let controls, let site, _):
+			return .rawRender(attrs: attrs, controls: controls, site: site, next: next)
 		case .element(let tag, let isVoid, let attrs, let controls, let firstChild, let lastChild, _):
 			return .element(
 				tag: tag,
@@ -301,8 +348,36 @@ public struct ViewNode: ArenaBackedView, Identified {
 	}
 
 	/// a view that renders through its own `render(into:)`.
+	///
+	/// the closure writes bytes the arena never inspects, so it gets no
+	/// manifest: a site that renders arena content goes through
+	/// ``rawRender(marking:_:)``, whose closure is handed the walk's manifest.
 	package static func rawRender(_ render: @escaping @Sendable (inout HTMLBuffer) -> Void) -> ViewNode {
-		node(.rawRender(attrs: [], controls: [], render: render, next: ArenaNode.none))
+		node(.rawRender(
+			attrs: [],
+			controls: [],
+			site: RawRenderSite(body: { buffer, _ in render(&buffer) }),
+			next: ArenaNode.none
+		))
+	}
+
+	/// a view that renders through its own `render(into:)` and claims what its
+	/// bytes carry.
+	///
+	/// the closure receives the walk's manifest, so it can render arena content
+	/// into the same harvest pass; `marks` is what the walk records for facts
+	/// the bytes spell but no attribute bag states (a `WebUIIcon`'s `icon`
+	/// class is the one such fact today).
+	package static func rawRender(
+		marking marks: ManifestMarks,
+		_ render: @escaping @Sendable (inout HTMLBuffer, inout DocumentManifest?) -> Void
+	) -> ViewNode {
+		node(.rawRender(
+			attrs: [],
+			controls: [],
+			site: RawRenderSite(body: render, marks: marks),
+			next: ArenaNode.none
+		))
 	}
 
 	/// a value that renders nothing, carried for an ancestor to read.
@@ -629,13 +704,13 @@ public struct ViewNode: ArenaBackedView, Identified {
 					next: next
 				)
 				return true
-			case .rawRender(var attrs, var bound, let render, let next):
+			case .rawRender(var attrs, var bound, let site, let next):
 				payload.nodes[index] = .text("", next: ArenaNode.none)
 				attrs.reserveCapacity(attrs.count + attributes.count)
 				bound.reserveCapacity(bound.count + controls.count)
 				attrs.append(contentsOf: attributes)
 				bound.append(contentsOf: controls)
-				payload.nodes[index] = .rawRender(attrs: attrs, controls: bound, render: render, next: next)
+				payload.nodes[index] = .rawRender(attrs: attrs, controls: bound, site: site, next: next)
 				return true
 			default:
 				return false
@@ -668,8 +743,8 @@ public struct ViewNode: ArenaBackedView, Identified {
 							lastChild: lastChild,
 							next: next
 						)
-					case .rawRender(let attrs, let bound, let render, let next):
-						node = .rawRender(attrs: attrs + attributes, controls: bound + controls, render: render, next: next)
+					case .rawRender(let attrs, let bound, let site, let next):
+						node = .rawRender(attrs: attrs + attributes, controls: bound + controls, site: site, next: next)
 					default:
 						break
 					}
@@ -693,7 +768,9 @@ public struct ViewNode: ArenaBackedView, Identified {
 				let wrapper = ArenaNode.rawRender(
 					attrs: attributes,
 					controls: controls,
-					render: { buffer in ViewNode.renderChunk(leaf, into: &buffer) },
+					site: RawRenderSite(body: { buffer, manifest in
+						ViewNode.renderChunk(leaf, into: &buffer, harvesting: &manifest)
+					}),
 					next: ArenaNode.none
 				)
 				var settled = ArenaChunk(ChunkPayload(nodes: [wrapper], rootFirst: 0, rootLast: 0))
@@ -797,8 +874,23 @@ public struct ViewNode: ArenaBackedView, Identified {
 				case .payload(_, let next):
 					// a payload contributes no bytes; it is read by `payloads(_:)`.
 					push(&stack, nodes, next)
-				case .rawRender(let attrs, let controls, let render, let next):
-					renderRaw(attrs, controls, render, into: &buffer)
+				case .rawRender(let attrs, let controls, let site, let next):
+					// a raw-render node's bag carries the classes its closure
+					// will fold into the first tag it writes, so the walk
+					// harvests it exactly as it harvests an element's bag, and
+					// the site's own marks are the facts its bytes claim but no
+					// bag states.
+					if manifest != nil {
+						Self.harvestClasses(attrs, into: &manifest)
+						if site.marks.contains(.icons) {
+							// an icon class is the framework's own component
+							// class, so the one claim sets the pair
+							// `harvestClasses` sets for a `class="icon"` token.
+							manifest?.markUsesIcons()
+							manifest?.markUsesDesignSystem()
+						}
+					}
+					renderRaw(attrs, controls, site, into: &buffer, harvesting: &manifest)
 					push(&stack, nodes, next)
 				case .element(let tag, let isVoid, let attrs, let controls, let firstChild, _, let next):
 					if manifest != nil { Self.harvestClasses(attrs, into: &manifest) }
@@ -1032,21 +1124,26 @@ public struct ViewNode: ArenaBackedView, Identified {
 	/// `EventHandlerModifier` keeps: a wrapped control must not renumber the ids
 	/// its own content minted. their pairs go in reversed for the same reason
 	/// the bag does — `addAttribute` prepends, so the last one added reads first.
+	///
+	/// the manifest is threaded into the closure, not held back: a site that
+	/// renders arena content harvests into the pass already in flight, which is
+	/// what keeps a catalog behind the settle wrapper visible to the sheet.
 	private static func renderRaw(
 		_ attrs: [ElementAttribute],
 		_ controls: [ControlBinding],
-		_ render: @Sendable (inout HTMLBuffer) -> Void,
-		into buffer: inout HTMLBuffer
+		_ site: RawRenderSite,
+		into buffer: inout HTMLBuffer,
+		harvesting manifest: inout DocumentManifest?
 	) {
 		guard !attrs.isEmpty || !controls.isEmpty else {
-			render(&buffer)
+			site.body(&buffer, &manifest)
 			return
 		}
 		let mark = buffer.mark
 		for parsed in attrs.flatMap({ $0.parsed() }).reversed() {
 			buffer.addAttribute(String(serializeAttr(parsed).dropFirst()))
 		}
-		render(&buffer)
+		site.body(&buffer, &manifest)
 		for wire in wireControls(controls, on: "a raw-render node").reversed() {
 			buffer.addAttribute(routingAttributeText([wire]))
 		}

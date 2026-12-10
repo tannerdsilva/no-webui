@@ -280,6 +280,15 @@ public enum StyleRuleBranch: Sendable, Hashable {
 	case media(String)
 	/// a container query: `@container <query>`.
 	case container(String)
+	/// a branch carrying its OWN declarations: the media-only override.
+	///
+	/// every other branch re-emits the style's own declaration list under its
+	/// selector, so `@media` could only restate what already applies at every
+	/// width and a responsive override that changes one value was not
+	/// expressible. this case scopes a declaration list instead: the base rule
+	/// ships the style's declarations and the branch ships only the delta, so
+	/// one `Style` carries the desktop frame and its phone gutter.
+	indirect case scoped(_ scope: StyleRuleBranch, declarations: [StyleDecl])
 
 	/// the branch's canonical text, marker included.
 	///
@@ -297,6 +306,18 @@ public enum StyleRuleBranch: Sendable, Hashable {
 			return "@media " + query
 		case .container(let query):
 			return "@container " + query
+		case .scoped(let scope, let declarations):
+			// the declarations fold into the hash: two overrides that differ
+			// only in a value would otherwise mint one token, and the compiler
+			// would dedupe the second rule away.
+			var text = scope.canonicalText + "{"
+			for declaration in declarations {
+				text += declaration.property
+				text += ":"
+				text += declaration.value
+				text += ";"
+			}
+			return text + "}"
 		}
 	}
 }
