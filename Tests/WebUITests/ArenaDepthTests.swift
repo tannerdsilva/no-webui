@@ -1,6 +1,7 @@
 import Synchronization
 import Testing
 import WebUI
+import WebUIDesignSystem
 import WebUIWire
 
 // A1: the flat arena's structural promises, measured rather than asserted in prose.
@@ -131,12 +132,12 @@ struct ArenaDepthTests {
 	@Test("a merged multi-attribute tag writes the bytes the merge path writes")
 	func multiAttributeParity() {
 		let bags: [[ElementAttribute]] = [
-			[.id("a-b"), .class(ClassName("card"))],
-			[.class(ClassName("card")), .class(ClassName("card--wide")), .id("x")],
+			[.id("a-b"), .class(ClassName(ArenaClass.card))],
+			[.class(ClassName(ArenaClass.card)), .class(ClassName(ArenaClass.cardWide)), .id("x")],
 			[.style(.padding, "4px"), .style(.margin, "a&b<c>d\"e'f")],
 			[.id("a&b<c>d\"e'f"), .title("t&<>\"'"), .aria([.label("close"), .hidden(.yes)])],
 			[.wire(Wire(ComponentID("c7"), on: .click)), .id("wired")],
-			[.href("javascript:alert(1)"), .class(ClassName("kept")), .flag(.disabled)],
+			[.href("javascript:alert(1)"), .class(ClassName(ArenaClass.kept)), .flag(.disabled)],
 		]
 		for bag in bags {
 			let rendered = Element(.div, bag).markup.html
@@ -160,6 +161,10 @@ struct ArenaDepthTests {
 			.href("javascript:alert(1)"),
 			.href(" vbscript:msgbox(1)"),
 			.src("data:text/html,<script>"),
+			// the audited escape hatch refuses a key the attribute grammar cannot
+			// carry: escaping a value cannot stop a key from opening a second
+			// attribute, so the pair is dropped rather than shipped.
+			.unsafeCustom(name: "x onmouseover=alert(1)", value: "y"),
 		]
 		for attribute in refused {
 			#expect(attribute.directAttribute() == nil, "\(attribute)")
@@ -177,14 +182,27 @@ struct ArenaDepthTests {
 	}
 
 	/// the cases whose `parsed()` is exactly one plain (` key="value"` or
-	/// ` key`) entry — every `ElementAttribute` case except `.aria` and `.wire`.
+	/// ` key`) entry — every `ElementAttribute` case the direct door can spell,
+	/// including the 10.0 typed doors (`styled`, `sheetClass`, `inputType`,
+	/// `buttonType`, `unsafeCustom`). `.aria` and `.wire` contribute several
+	/// pairs and a rejected url contributes none, so those take the merge path
+	/// and are pinned by the two tests around this one.
 	private static let singlePairAttributes: [ElementAttribute] = [
 		.id("a-b"),
 		.id("a&b<c>d\"e'f"),
-		.class(ClassName("card card--wide")),
-		.class(ClassName("a&b<c>d\"e'f")),
+		.class(ClassName(ArenaClass.card)),
+		.class(ClassName(ArenaClass.cardWide)),
+		.class(ClassName([ArenaClass.card, ArenaClass.cardWide])),
+		.class(ClassName(ArenaClass.escaped)),
 		.style(.padding, "4px"),
 		.style(.padding, "a&b<c>d\"e'f"),
+		// the typed doors 10.0 added: one plain pair each, same bytes as the
+		// string spelling they replace.
+		.styled(Style([.padding(.two)])),
+		.sheetClass(SheetClass.card),
+		.inputType(.email),
+		.buttonType(.submit),
+		.unsafeCustom(name: "x-probe", value: "a&<>\"'"),
 		.title("t&<>\"'"),
 		.href("/docs?a=1&b=2"),
 		.href("/docs?a=1&b=<2>\"'"),
@@ -409,7 +427,7 @@ struct ArenaDepthTests {
 		let island = IslandDescriptor(name: "counter", capabilities: [.domOps])
 		let body = ViewNode.element(
 			tag: .div,
-			attributes: [.class(ClassName("card icon button--primary host-own"))],
+			attributes: [.class(ClassName([ArenaClass.card, ArenaClass.icon, ArenaClass.buttonPrimary, ArenaClass.hostOwn]))],
 			children: ViewNode.group([
 				ViewNode.islandMount(island, argsJSON: "{\"n\":1}", resize: true, children: .text("fallback")),
 				ViewNode.islandMount(island, children: .text("second")),
@@ -450,7 +468,7 @@ struct ArenaDepthTests {
 		// a host's own class names grant neither flag
 		var hostBuffer = HTMLBuffer()
 		var hostManifest: DocumentManifest? = DocumentManifest()
-		ViewNode.element(tag: .div, attributes: [.class(ClassName("host-own"))], children: .text("x"))
+		ViewNode.element(tag: .div, attributes: [.class(ClassName(ArenaClass.hostOwn))], children: .text("x"))
 			.render(into: &hostBuffer, harvesting: &hostManifest)
 		let hostRecord = hostManifest ?? DocumentManifest()
 		#expect(!hostRecord.usesIcons)
@@ -521,7 +539,7 @@ struct ArenaDepthTests {
 				for index in 0..<rows {
 					parts.append(ViewNode.element(
 						tag: .li,
-						attributes: [.class(ClassName("row"))],
+						attributes: [.class(ClassName(ArenaClass.row))],
 						children: .text("row-\(index)")
 					))
 				}
@@ -627,7 +645,7 @@ struct ArenaDepthTests {
 						rowStyles,
 						children: ViewNode.element(
 							tag: .li,
-							attributes: [.class(ClassName("row"))],
+							attributes: [.class(ClassName(ArenaClass.row))],
 							children: .text("row-\(index)")
 						)
 					))
@@ -738,6 +756,25 @@ struct ArenaDepthTests {
 }
 
 // MARK: helpers
+
+/// the fixture's own class vocabulary.
+///
+/// the element layer accepts a declared token (`CSSClass`), not a string
+/// literal — that is the 10.0 spelling, and it is what a consumer is meant to
+/// write. naming the tokens the parity bags and harvest fixtures use here keeps
+/// this file free of the string-literal initializer, and keeps the fixture
+/// independent of the generated `SheetClass` catalog (the bags assert
+/// `ElementAttribute` bytes, not the sheet's contents).
+private enum ArenaClass: String, CSSClass {
+	case card
+	case cardWide = "card--wide"
+	case kept
+	case escaped = "a&b<c>d\"e'f"
+	case row
+	case icon
+	case buttonPrimary = "button--primary"
+	case hostOwn = "host-own"
+}
 
 /// the children of `value` in a complete binary heap, cut off below `maxDepth`
 /// levels — `0` at the root, `2v+1` and `2v+2` beneath it.
