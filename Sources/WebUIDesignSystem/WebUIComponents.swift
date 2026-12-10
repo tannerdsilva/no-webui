@@ -209,9 +209,9 @@ public struct WebUIButton: View {
 
         return Element(.button, attributes) {
             if loading {
-                Element(.span, [.class("button__spinner")]) { EmptyView() }
+                Element(.span, [.sheetClass(SheetClass.buttonSpinner)]) { EmptyView() }
             }
-            Element(.span, [.class("button__label")]) { Text(label) }
+            Element(.span, [.sheetClass(SheetClass.buttonLabel)]) { Text(label) }
         }
     }
 }
@@ -259,7 +259,7 @@ public struct WebUIInput: View {
     }
 
     public var body: some View {
-        var labelAttributes: [ElementAttribute] = [.class("input__label")]
+        var labelAttributes: [ElementAttribute] = [.sheetClass(SheetClass.inputLabel)]
         if let id { labelAttributes.append(.for(id)) }
 
         var inputAttributes: [ElementAttribute] = []
@@ -269,18 +269,18 @@ public struct WebUIInput: View {
         inputAttributes.append(.placeholder(placeholder))
         if disabled { inputAttributes.append(.flag(.disabled)) }
 
-        var views: [any View] = []
+        var views: [ViewNode] = []
         if let label {
             views.append(Element(.label, labelAttributes) { Text(label) }.viewNode)
         }
-        views.append(Element(.div, [.class("input-wrapper")]) {
+        views.append(Element(.div, [.sheetClass(SheetClass.inputWrapper)]) {
             VoidElement(.input, inputAttributes)
         }.viewNode)
         if let helpText {
             let helpClass = state == .error ? "input__help input__help--error" : "input__help"
             views.append(Element(.span, [.class(ClassName(helpClass))]) { Text(helpText) }.viewNode)
         }
-        return ViewNode.group(views.map { $0.viewNode })
+        return ViewNode.group(views)
     }
 }
 
@@ -428,25 +428,25 @@ public struct WebUICard: View {
         if let id { attributes.append(.id(id)) }
         return Element(.div, attributes) {
             if let media {
-                Element(.div, [.class("card__media")]) {
+                Element(.div, [.sheetClass(SheetClass.cardMedia)]) {
                     if let mediaBadge {
-                        Element(.span, [.class("card__media-badge")]) { Text(mediaBadge) }
+                        Element(.span, [.sheetClass(SheetClass.cardMediaBadge)]) { Text(mediaBadge) }
                     }
                     WebUIIcon(media, size: .extraLarge)
                 }
             }
             if eyebrow != nil || title != nil || headerIcon != nil {
-                Element(.div, [.class("card__header")]) {
+                Element(.div, [.sheetClass(SheetClass.cardHeader)]) {
                     Element(.div) {
                         if let eyebrow {
-                            Element(.span, [.class("card__eyebrow")]) { Text(eyebrow) }
+                            Element(.span, [.sheetClass(SheetClass.cardEyebrow)]) { Text(eyebrow) }
                         }
                         if let title {
-                            Element(.div, [.class("card__title")]) { Text(title) }
+                            Element(.div, [.sheetClass(SheetClass.cardTitle)]) { Text(title) }
                         }
                     }
                     if let headerIcon {
-                        Element(.span, [.class("card__icon")]) {
+                        Element(.span, [.sheetClass(SheetClass.cardIcon)]) {
                             WebUIIcon(headerIcon, size: .medium)
                         }
                     }
@@ -456,22 +456,22 @@ public struct WebUICard: View {
             // the `--space-4` default, so a consumer can override the padding
             // through the normal cascade (modifier or page-scoped style)
             // without touching this component.
-            Element(.div, [.class("card__body")]) {
+            Element(.div, [.sheetClass(SheetClass.cardBody)]) {
                 if let description {
-                    Element(.div, [.class("card__desc")]) { Text(description) }
+                    Element(.div, [.sheetClass(SheetClass.cardDesc)]) { Text(description) }
                 }
                 if let text {
-                    Element(.div, [.class("card__text")]) { Text(text) }
+                    Element(.div, [.sheetClass(SheetClass.cardText)]) { Text(text) }
                 }
                 children
                 if let footerMeta {
-                    Element(.div, [.class("card__footer")]) {
-                        Element(.span, [.class("card__meta")]) { Text(footerMeta) }
+                    Element(.div, [.sheetClass(SheetClass.cardFooter)]) {
+                        Element(.span, [.sheetClass(SheetClass.cardMeta)]) { Text(footerMeta) }
                     }
                 }
             }
             if hasActions {
-                Element(.div, [.class("card__actions")]) { actions }
+                Element(.div, [.sheetClass(SheetClass.cardActions)]) { actions }
             }
         }
     }
@@ -531,7 +531,7 @@ public struct WebUIBadge: View {
 
         return Element(.span, [.class(ClassName(classes))]) {
             if dot {
-                Element(.span, [.class("badge__dot")]) { EmptyView() }
+                Element(.span, [.sheetClass(SheetClass.badgeDot)]) { EmptyView() }
                 Text(" ")
             }
             Text(text)
@@ -631,11 +631,11 @@ public struct WebUIAlert: View, Dismissible {
             Element(.div, [.class("alert__icon fill-slot")]) {
                 WebUIIcon(icon, size: .slot)
             }
-            Element(.div, [.class("alert__body")]) {
+            Element(.div, [.sheetClass(SheetClass.alertBody)]) {
                 if let title {
-                    Element(.div, [.class("alert__title")]) { Text(title) }
+                    Element(.div, [.sheetClass(SheetClass.alertTitle)]) { Text(title) }
                 }
-                Element(.div, [.class("alert__message")]) { Text(message) }
+                Element(.div, [.sheetClass(SheetClass.alertMessage)]) { Text(message) }
             }
             if dismissible || onDismiss != nil {
                 dismissal.button
@@ -739,12 +739,12 @@ public struct WebUIAvatar: View {
         }
         return Element(.div, attributes) {
             if let src {
-                VoidElement(.img, [.class("avatar__img"), .src(src), .alt(initials)])
+                VoidElement(.img, [.sheetClass(SheetClass.avatarImg), .src(src), .alt(initials)])
             } else {
-                Element(.span, [.class("avatar__initials")]) { Text(initials) }
+                Element(.span, [.sheetClass(SheetClass.avatarInitials4)]) { Text(initials) }
             }
             if status != nil {
-                Element(.span, [.class("avatar__status")]) { EmptyView() }
+                Element(.span, [.sheetClass(SheetClass.avatarStatus)]) { EmptyView() }
             }
         }
     }
@@ -839,7 +839,7 @@ public struct WebUISkeleton: View {
     }
 
     public var body: some View {
-        var views: [any View] = []
+        var views: [ViewNode] = []
         for _ in 0..<count {
             var attributes: [ElementAttribute] = [.class(ClassName("skeleton \(Self.classFor(shape))"))]
             if let width { attributes.append(.custom(name: "style", value: "width:\(width)")) }
@@ -847,7 +847,7 @@ public struct WebUISkeleton: View {
             attributes.append(.aria([.hidden(.yes)]))
             views.append(Element(.div, attributes) { EmptyView() }.viewNode)
         }
-        return ViewNode.group(views.map { $0.viewNode })
+        return ViewNode.group(views)
     }
 }
 
@@ -913,8 +913,8 @@ public struct WebUIToast: View, Dismissible {
             attributes.append(.id(elementID))
         }
         return Element(.div, attributes) {
-            Element(.span, [.class("toast__icon")]) { EmptyView() }
-            Element(.span, [.class("toast__message")]) { Text(message) }
+            Element(.span, [.sheetClass(SheetClass.toastIcon)]) { EmptyView() }
+            Element(.span, [.sheetClass(SheetClass.toastMessage)]) { Text(message) }
             if dismissible || onDismiss != nil {
                 dismissal.button
             }
@@ -986,20 +986,20 @@ public struct WebUIModal: View, Dismissible {
         return Dialog(
             id: dismissal.elementID ?? id,
             titleID: htmlEscape(titleID) + "-title",
-            overlayClass: ClassName("modal-overlay"),
-            cardClass: ClassName("modal")
+            overlayClass: ClassName(SheetClass.modalOverlay.css),
+            cardClass: ClassName(SheetClass.modal.css)
         ) {
-            Element(.div, [.class("modal__header")]) {
-                Element(.h2, [.class("modal__title"), .id(titleID + "-title")]) {
+            Element(.div, [.sheetClass(SheetClass.modalHeader)]) {
+                Element(.h2, [.sheetClass(SheetClass.modalTitle), .id(titleID + "-title")]) {
                     Text(title)
                 }
                 dismissal.button
             }
-            Element(.div, [.class("modal__body")]) {
+            Element(.div, [.sheetClass(SheetClass.modalBody)]) {
                 children
             }
             if hasFooter {
-                Element(.div, [.class("modal__footer")]) {
+                Element(.div, [.sheetClass(SheetClass.modalFooter)]) {
                     footer
                 }
             }
@@ -1206,9 +1206,9 @@ public struct WebUITable: View {
         if let id { tableAttributes.append(.id(id)) }
         tableAttributes.append(.class(ClassName(classes)))
 
-        var sections: [any View] = []
+        var sections: [ViewNode] = []
         if !headers.isEmpty {
-            var cells: [any View] = []
+            var cells: [ViewNode] = []
             if hasSelect {
                 let state: String
                 if selectedRows.count == rowIds.count { state = "true" }
@@ -1223,7 +1223,7 @@ public struct WebUITable: View {
                     ? wiredControlAttributeList(id: "\(base)-select-all", handler: selectAllHandler)
                     : []
                 var spanAttributes: [ElementAttribute] = [
-                    .class("table__select"),
+                    .sheetClass(SheetClass.tableSelect),
                     .id("\(base)-select-all"),
                     .role(.checkbox),
                     .aria([.checked(AriaChecked(rawValue: state) ?? .no), .label(RenderContext.currentStrings.selectAllRows)]),
@@ -1232,10 +1232,10 @@ public struct WebUITable: View {
                 spanAttributes.append(contentsOf: selectAllAttrs)
                 cells.append(Element(.th, [.class("table__select-col align-center"), .scope(.col)]) {
                     Element(.span, spanAttributes) { EmptyView() }
-                })
+                }.viewNode)
             }
             if hasExpand {
-                cells.append(Element(.th, [.class("table__expand-col"), .aria([.hidden(.yes)])]) { EmptyView() })
+                cells.append(Element(.th, [.sheetClass(SheetClass.tableExpandCol), .aria([.hidden(.yes)])]) { EmptyView() }.viewNode)
             }
             for (i, h) in headers.enumerated() where !hiddenColumns.contains(i) {
                 let align = alignmentClass(i)
@@ -1261,10 +1261,10 @@ public struct WebUITable: View {
                             Text(h)
                             sortArrow
                         }
-                    })
+                    }.viewNode)
                 } else if sortableColumns.contains(i) {
                     var spanAttributes: [ElementAttribute] = [
-                        .class("sort"),
+                        .sheetClass(SheetClass.sort),
                         .id("\(base)-sort-\(i)"),
                     ]
                     spanAttributes.append(contentsOf: sortAttrs)
@@ -1273,30 +1273,30 @@ public struct WebUITable: View {
                             Text(h)
                             sortArrow
                         }
-                    })
+                    }.viewNode)
                 } else if let a = align {
-                    cells.append(Element(.th, [.class(ClassName(a))]) { Text(h) })
+                    cells.append(Element(.th, [.class(ClassName(a))]) { Text(h) }.viewNode)
                 } else {
-                    cells.append(Element(.th) { Text(h) })
+                    cells.append(Element(.th) { Text(h) }.viewNode)
                 }
             }
-            sections.append(Element(.thead) { Element(.tr) { cells } })
+            sections.append(Element(.thead) { Element(.tr) { cells } }.viewNode)
         }
 
-        var rowsOut: [any View] = []
+        var rowsOut: [ViewNode] = []
         if rows.isEmpty, let empty = emptyState {
             let colspan = totalColumns > 0 ? totalColumns : 1
             rowsOut.append(Element(.tr) {
-                Element(.td, [.colspan(colspan), .class("table__empty")]) {
+                Element(.td, [.colspan(colspan), .sheetClass(SheetClass.tableEmpty)]) {
                     Element(.div, [.class("table__empty-icon fill-slot")]) {
                         WebUIIcon(empty.icon, size: .slot)
                     }
-                    Element(.div, [.class("table__empty-title")]) { Text(empty.title) }
+                    Element(.div, [.sheetClass(SheetClass.tableEmptyTitle)]) { Text(empty.title) }
                     if !empty.message.isEmpty {
-                        Element(.div, [.class("table__empty-message")]) { Text(empty.message) }
+                        Element(.div, [.sheetClass(SheetClass.tableEmptyMessage)]) { Text(empty.message) }
                     }
                 }
-            })
+            }.viewNode)
         } else {
             for (rowIndex, row) in rows.enumerated() {
                 let rowId = rowIndex < rowIds.count ? rowIds[rowIndex] : "row-\(rowIndex)"
@@ -1308,7 +1308,7 @@ public struct WebUITable: View {
                 ].compactMap { $0 }.joined(separator: " ")
                 var rowAttributes: [ElementAttribute] = []
                 if !trClass.isEmpty { rowAttributes.append(.class(ClassName(trClass))) }
-                var cells: [any View] = []
+                var cells: [ViewNode] = []
                 if hasSelect {
                     var selectHandler: EventHandler? = nil
                     if let onSelect {
@@ -1319,7 +1319,7 @@ public struct WebUITable: View {
                         ? wiredControlAttributeList(id: "\(base)-select-\(rowId)", handler: selectHandler)
                         : []
                     var spanAttributes: [ElementAttribute] = [
-                        .class("table__select"),
+                        .sheetClass(SheetClass.tableSelect),
                         .id("\(base)-select-\(rowId)"),
                         .role(.checkbox),
                         .aria([.checked(selected ? .yes : .no), .label(RenderContext.currentStrings.selectRow(rowId))]),
@@ -1328,7 +1328,7 @@ public struct WebUITable: View {
                     spanAttributes.append(contentsOf: selectAttrs)
                     cells.append(Element(.td, [.class("table__select-col align-center")]) {
                         Element(.span, spanAttributes) { EmptyView() }
-                    })
+                    }.viewNode)
                 }
                 if hasExpand {
                     let canExpand = rowDetails?[rowId] != nil
@@ -1342,7 +1342,7 @@ public struct WebUITable: View {
                         : []
                     var buttonAttributes: [ElementAttribute] = [
                         .type("button"),
-                        .class("table__expand-btn"),
+                        .sheetClass(SheetClass.tableExpandBtn),
                         .id("\(base)-expand-\(rowId)"),
                     ]
                     if canExpand {
@@ -1353,9 +1353,9 @@ public struct WebUITable: View {
                         buttonAttributes.append(.aria([.label(RenderContext.currentStrings.expandRow(rowId))]))
                     }
                     buttonAttributes.append(contentsOf: expandAttrs)
-                    cells.append(Element(.td, [.class("table__expand-col")]) {
+                    cells.append(Element(.td, [.sheetClass(SheetClass.tableExpandCol)]) {
                         Element(.button, buttonAttributes) { expandIcon }
-                    })
+                    }.viewNode)
                 }
                 for (i, cell) in row.enumerated() where !hiddenColumns.contains(i) {
                     var cellAttributes: [ElementAttribute] = []
@@ -1365,34 +1365,34 @@ public struct WebUITable: View {
                     if let a = alignmentClass(i) {
                         cellAttributes.append(.class(ClassName(a)))
                     }
-                    cells.append(Element(.td, cellAttributes) { cell.viewNode })
+                    cells.append(Element(.td, cellAttributes) { cell.viewNode }.viewNode)
                 }
-                rowsOut.append(Element(.tr, rowAttributes) { cells })
+                rowsOut.append(Element(.tr, rowAttributes) { cells }.viewNode)
                 if hasExpand, expanded, let detail = rowDetails?[rowId] {
-                    rowsOut.append(Element(.tr, [.class("table__detail-row")]) {
+                    rowsOut.append(Element(.tr, [.sheetClass(SheetClass.tableDetailRow)]) {
                         Element(.td, [.colspan(totalColumns)]) {
-                            Element(.div, [.class("table__detail")]) { detail.viewNode }
+                            Element(.div, [.sheetClass(SheetClass.tableDetail)]) { detail.viewNode }
                         }
-                    })
+                    }.viewNode)
                 }
             }
         }
-        sections.append(Element(.tbody) { rowsOut })
+        sections.append(Element(.tbody) { rowsOut }.viewNode)
         if let footer {
-            var cells: [any View] = []
+            var cells: [ViewNode] = []
             for (i, cell) in footer.enumerated() {
                 if let a = alignmentClass(i) {
-                    cells.append(Element(.td, [.class(ClassName(a))]) { cell.viewNode })
+                    cells.append(Element(.td, [.class(ClassName(a))]) { cell.viewNode }.viewNode)
                 } else {
-                    cells.append(Element(.td) { cell.viewNode })
+                    cells.append(Element(.td) { cell.viewNode }.viewNode)
                 }
             }
-            sections.append(Element(.tfoot) { Element(.tr) { cells } })
+            sections.append(Element(.tfoot) { Element(.tr) { cells } }.viewNode)
         }
 
         let table = Element(.table, tableAttributes) { sections }.viewNode
         if wrapped {
-            return Element(.div, [.class("table-wrap")]) { table }.viewNode
+            return Element(.div, [.sheetClass(SheetClass.tableWrap)]) { table }.viewNode
         }
         return table
     }
@@ -1452,12 +1452,12 @@ public struct WebUIEmptyState: View {
     }
 
     public var body: some View {
-        Element(.div, [.class("empty-state")]) {
+        Element(.div, [.sheetClass(SheetClass.emptyState)]) {
             Element(.div, [.class("empty-state__icon fill-slot")]) {
                 WebUIIcon(icon, size: .slot)
             }
-            Element(.h3, [.class("empty-state__title")]) { Text(title) }
-            Element(.p, [.class("empty-state__message")]) { Text(message) }
+            Element(.h3, [.sheetClass(SheetClass.emptyStateTitle)]) { Text(title) }
+            Element(.p, [.sheetClass(SheetClass.emptyStateMessage)]) { Text(message) }
             if let (label, actionId) = action {
                 Element(.button, [.class("button button--primary"), .id(actionId)]) { Text(label) }
             }
@@ -1526,7 +1526,7 @@ public struct WebUITooltip: View {
     public var body: some View {
         let panel = panelID
         return Element(.div, [
-            .class("tooltip-container"),
+            .sheetClass(SheetClass.tooltipContainer),
             .data(name: "overlay-hover", value: panel),
             .aria([.describedby(panel)]),
         ]) {
@@ -1537,8 +1537,8 @@ public struct WebUITooltip: View {
                 .data(name: "anchor", value: "\(anchorSide) center"),
                 .role(.tooltip),
             ]) {
-                Element(.span, [.class("tooltip__arrow")]) { EmptyView() }
-                Element(.span, [.class("tooltip__text")]) { Text(text) }
+                Element(.span, [.sheetClass(SheetClass.tooltipArrow)]) { EmptyView() }
+                Element(.span, [.sheetClass(SheetClass.tooltipText)]) { Text(text) }
             }
         }
     }
@@ -1612,23 +1612,23 @@ public struct WebUIStat: View {
         }
 
         return Element(.div, [.class(ClassName(Self.classFor(size)))]) {
-            Element(.span, [.class("stat__label")]) { Text(label) }
-            Element(.span, [.class("stat__value")]) { Text(value) }
+            Element(.span, [.sheetClass(SheetClass.statLabel)]) { Text(label) }
+            Element(.span, [.sheetClass(SheetClass.statValue)]) { Text(value) }
             if let trend, let trendArrow {
-                Element(.span, [.class("stat__row")]) {
+                Element(.span, [.sheetClass(SheetClass.statRow)]) {
                     Element(.span, [.class(ClassName("stat__trend \(trendArrow.className)"))]) {
                         TrustedMarkup(trendArrow.svg, from: .icon)
                         Text(trend)
                     }
                     if let compare {
-                        Element(.span, [.class("stat__compare")]) { Text(compare) }
+                        Element(.span, [.sheetClass(SheetClass.statCompare)]) { Text(compare) }
                     }
                 }
             } else if let compare {
-                Element(.span, [.class("stat__compare")]) { Text(compare) }
+                Element(.span, [.sheetClass(SheetClass.statCompare)]) { Text(compare) }
             }
             if let spark, spark.count >= 2 {
-                Element(.span, [.class("stat__spark")]) {
+                Element(.span, [.sheetClass(SheetClass.statSpark)]) {
                     TrustedMarkup(sparklineSVG(spark), from: .icon)
                 }
             }
@@ -1706,7 +1706,7 @@ public struct WebUIPagination: View {
         let wired = interactiveWanted && id != nil
         let me = id.map { ElementRef.stable($0) } ?? ElementRef.stable("webui-pagination")
 
-        var children: [any View] = []
+        var children: [ViewNode] = []
 
         // previous-page control
         var prevHandler: EventHandler? = nil
@@ -1714,7 +1714,7 @@ public struct WebUIPagination: View {
             let h: @Sendable (ElementRef, Int) async -> [FragmentUpdate] = onPageChange
             prevHandler = { event in await h(me, max(1, page - 1)) }
         }
-        var prevAttributes: [ElementAttribute] = [.class("pagination__btn")]
+        var prevAttributes: [ElementAttribute] = [.sheetClass(SheetClass.paginationBtn)]
         if let prevID = rawID("prev") { prevAttributes.append(.id(prevID)) }
         prevAttributes.append(.type("button"))
         prevAttributes.append(.aria([.label(RenderContext.currentStrings.previousPage)]))
@@ -1724,12 +1724,12 @@ public struct WebUIPagination: View {
         }
         children.append(Element(.button, prevAttributes) {
             TrustedMarkup("&#8249;", from: .other("entity"))
-        })
+        }.viewNode)
 
         for item in pageWindow(page: page, pages: pages) {
             switch item {
             case .ellipsis:
-                children.append(Element(.span, [.class("pagination__ellipsis")]) { Text("…") })
+                children.append(Element(.span, [.sheetClass(SheetClass.paginationEllipsis)]) { Text("…") }.viewNode)
             case .number(let n):
                 let isActive = n == page
                 let cls = isActive ? "pagination__btn pagination__btn--active" : "pagination__btn"
@@ -1745,7 +1745,7 @@ public struct WebUIPagination: View {
                 if wired {
                     attributes.append(contentsOf: wiredControlAttributeList(id: escapedBase.map { "\($0)-page-\(n)" } ?? "", handler: pageHandler))
                 }
-                children.append(Element(.button, attributes) { Text(String(n)) })
+                children.append(Element(.button, attributes) { Text(String(n)) }.viewNode)
             }
         }
 
@@ -1755,7 +1755,7 @@ public struct WebUIPagination: View {
             let h: @Sendable (ElementRef, Int) async -> [FragmentUpdate] = onPageChange
             nextHandler = { event in await h(me, min(pages, page + 1)) }
         }
-        var nextAttributes: [ElementAttribute] = [.class("pagination__btn")]
+        var nextAttributes: [ElementAttribute] = [.sheetClass(SheetClass.paginationBtn)]
         if let nextID = rawID("next") { nextAttributes.append(.id(nextID)) }
         nextAttributes.append(.type("button"))
         nextAttributes.append(.aria([.label(RenderContext.currentStrings.nextPage)]))
@@ -1765,7 +1765,7 @@ public struct WebUIPagination: View {
         }
         children.append(Element(.button, nextAttributes) {
             TrustedMarkup("&#8250;", from: .other("entity"))
-        })
+        }.viewNode)
 
         if let rowsPerPage {
             var rowsHandler: EventHandler? = nil
@@ -1777,7 +1777,10 @@ public struct WebUIPagination: View {
                     return await h(me, size)
                 }
             }
-            var selectAttributes: [ElementAttribute] = [.class("select")]
+            // the `ClassName` door, not `.sheetClass`: the arena's
+            // `harvestClasses` reads only `.class` bags, and `select` is one of
+            // the 17 `ControlClass` tokens that mark `usesDesignSystem`.
+            var selectAttributes: [ElementAttribute] = [.class(ClassName(SheetClass.select.css))]
             if let rowsID = rawID("rows") { selectAttributes.append(.id(rowsID)) }
             if wired {
                 selectAttributes.append(contentsOf: wiredControlAttributeList(
@@ -1786,32 +1789,32 @@ public struct WebUIPagination: View {
                     handler: rowsHandler
                 ))
             }
-            var options: [any View] = []
+            var options: [ViewNode] = []
             for opt in rowsPerPageOptions {
                 var optionAttributes: [ElementAttribute] = [.value(String(opt))]
                 if opt == rowsPerPage { optionAttributes.append(.flag(.selected)) }
-                options.append(Element(.option, optionAttributes) { Text(String(opt)) })
+                options.append(Element(.option, optionAttributes) { Text(String(opt)) }.viewNode)
             }
             // the rows-per-page select is a form control: name it with an
             // explicit `for` when the control carries an id, or wrap the
             // control when it does not — either way the association is real.
             if let rowsID = pid("rows") {
-                children.append(Element(.span, [.class("pagination__meta")]) {
+                children.append(Element(.span, [.sheetClass(SheetClass.paginationMeta)]) {
                     Element(.label, [.for(rowsID)]) { Text(RenderContext.currentStrings.rowsPerPage) }
                     Element(.select, selectAttributes) { options }
-                })
+                }.viewNode)
             } else {
-                children.append(Element(.span, [.class("pagination__meta")]) {
+                children.append(Element(.span, [.sheetClass(SheetClass.paginationMeta)]) {
                     Element(.label) {
                         Text(RenderContext.currentStrings.rowsPerPage)
                         Element(.select, selectAttributes) { options }
                     }
-                })
+                }.viewNode)
             }
         }
 
         return Element(.nav, [
-            .class("pagination"),
+            .sheetClass(SheetClass.pagination),
             .aria([.label(RenderContext.currentStrings.pagination)]),
         ]) { children }
     }
@@ -1911,11 +1914,11 @@ public struct WebUITimeline: View {
                 let statusClass = Self.classFor(event.status)
                 let statusCls = statusClass.isEmpty ? "" : " \(statusClass)"
                 Element(.div, [.class(ClassName("timeline__event\(statusCls)"))]) {
-                    Element(.span, [.class("timeline__dot")]) { EmptyView() }
-                    Element(.span, [.class("timeline__time")]) { Text(event.time) }
-                    Element(.div, [.class("timeline__title")]) { Text(event.title) }
+                    Element(.span, [.sheetClass(SheetClass.timelineDot)]) { EmptyView() }
+                    Element(.span, [.sheetClass(SheetClass.timelineTime)]) { Text(event.time) }
+                    Element(.div, [.sheetClass(SheetClass.timelineTitle)]) { Text(event.title) }
                     if let desc = event.desc {
-                        Element(.div, [.class("timeline__desc")]) { Text(desc) }
+                        Element(.div, [.sheetClass(SheetClass.timelineDesc)]) { Text(desc) }
                     }
                 }
             }
@@ -2004,10 +2007,10 @@ public struct WebUITree: View {
                 if let icon = node.icon {
                     Element(.span, [.class("tree__icon fill-slot")]) { WebUIIcon(icon, size: .slot) }
                 }
-                Element(.span, [.class("tree__label")]) { Text(node.label) }
+                Element(.span, [.sheetClass(SheetClass.treeLabel)]) { Text(node.label) }
             }
             if let children = node.children, !children.isEmpty {
-                Element(.div, [.class("tree__children")]) {
+                Element(.div, [.sheetClass(SheetClass.treeChildren)]) {
                     for child in children { renderNode(child, level: level + 1, interactive: interactive) }
                 }
             }
@@ -2076,7 +2079,7 @@ public struct WebUIBreadcrumb: View {
                     .aria([.current(.page)]),
                 ]) { Text(item.label) }.viewNode
             }
-            var attributes: [ElementAttribute] = [.class("breadcrumb__item")]
+            var attributes: [ElementAttribute] = [.sheetClass(SheetClass.breadcrumbItem)]
             if let id { attributes.append(.id("\(id)-item-\(index)")) }
             if let href = item.href {
                 // canonical URL policy: a blocked scheme degrades to plain
@@ -2090,10 +2093,10 @@ public struct WebUIBreadcrumb: View {
             return Element(.span, attributes) { Text(item.label) }.viewNode
         }
         func separatorView() -> ViewNode {
-            Element(.span, [.class("breadcrumb__separator"), .aria([.hidden(.yes)])]) { Text(sep) }.viewNode
+            Element(.span, [.sheetClass(SheetClass.breadcrumbSeparator), .aria([.hidden(.yes)])]) { Text(sep) }.viewNode
         }
 
-        var ellipsisAttributes: [ElementAttribute] = [.type("button"), .class("breadcrumb__ellipsis")]
+        var ellipsisAttributes: [ElementAttribute] = [.type("button"), .sheetClass(SheetClass.breadcrumbEllipsis)]
         if let id { ellipsisAttributes.append(.id("\(id)-ellipsis")) }
         ellipsisAttributes.append(.aria([.label(RenderContext.currentStrings.showOmittedItems)]))
 
@@ -2135,7 +2138,7 @@ public struct WebUIDescriptionList: View {
     }
 
     public var body: some View {
-        return Element(.dl, [.class("list--desc")]) {
+        return Element(.dl, [.sheetClass(SheetClass.listDesc)]) {
             for item in items {
                 Element(.dt) { Text(item.term) }
                 Element(.dd) { Text(item.detail) }
@@ -2173,7 +2176,7 @@ public struct WebUIAspectRatio: View {
     public var body: some View {
         return Element(.div, [.class(ClassName("aspect \(ratio.rawValue)"))]) {
             if let label {
-                Element(.span, [.class("aspect__label")]) { Text(label) }
+                Element(.span, [.sheetClass(SheetClass.aspectLabel)]) { Text(label) }
             }
         }
     }
