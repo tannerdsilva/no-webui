@@ -231,11 +231,127 @@ public struct WebUIDocument: View {
 		)
 	}
 
-	/// the body bytes this render emits: a typed body's node materialized now,
-	/// or the caller's markup verbatim.
-	private var resolvedBody: UnsafeMarkup {
-		guard let bodyNode else { return body }
-		return bodyNode.markup
+	/// a typed body, a typed head, and a typed content-security policy.
+	///
+	/// the door for a page that keeps its `<head>` and its policy as values
+	/// instead of markup: `body` renders once and the same walk harvests the
+	/// document's facts (islands, styles, framework markup — see
+	/// ``DocumentManifest``), `head` joins the document's typed head content
+	/// (``HeadContent``), and a non-nil `contentSecurityPolicy` is rendered into
+	/// the policy the document emits. every other parameter is the one the other
+	/// initializers carry, with the same default and the same meaning.
+	///
+	/// `nil` — and an empty policy, which renders no directive — keeps today's
+	/// bytes: the document derives its policy exactly as it does for a page that
+	/// never named one. a policy that names no `'nonce-…'` source suppresses the
+	/// inline theme prelude, because this door cannot see the document's render
+	/// nonce — the framework's existing rule (see `HTMLDocument`).
+	public init(
+		body: ViewNode,
+		title: String = "WebUI",
+		head: [HeadContent.Node] = [],
+		contentSecurityPolicy: ContentSecurityPolicy? = nil,
+		scripts: String = "",
+		bodyAttributes: String = "",
+		clientMode: ClientBoot? = nil,
+		devMode: Bool = false,
+		lang: String = "en",
+		locale: String? = nil,
+		strings: WebUIStrings? = nil,
+		dir: String? = nil,
+		direction: Directionality? = nil,
+		includeRuntime: Bool = true,
+		runtimeConfig: RuntimeConfig? = nil,
+		contentSecurityPolicyExtras: String? = nil,
+		contentSecurityPolicyCapabilities: Set<ClientBoot.CSPCapability> = [],
+		theme: WebUITheme = .standard,
+		rawStyles: [String] = [],
+		styleSheets: [StyleSheet] = [],
+		stylesheetURL: String? = DesignSystemAssets.stylesheetURL,
+		themeStylesheetURL: String? = nil,
+		checkClasses: Bool = false
+	) {
+		self.init(
+			title: title,
+			body: .rendered(""),
+			bodyNode: body,
+			scripts: scripts,
+			head: "",
+			headContent: head.isEmpty ? nil : HeadContent(nodes: head),
+			bodyAttributes: bodyAttributes,
+			clientMode: clientMode,
+			devMode: devMode,
+			lang: lang,
+			locale: locale,
+			strings: strings,
+			dir: dir,
+			direction: direction,
+			includeRuntime: includeRuntime,
+			runtimeConfig: runtimeConfig,
+			contentSecurityPolicy: contentSecurityPolicy.flatMap { Self.renderedPolicy($0) },
+			contentSecurityPolicyExtras: contentSecurityPolicyExtras,
+			contentSecurityPolicyCapabilities: contentSecurityPolicyCapabilities,
+			theme: theme,
+			rawStyles: rawStyles,
+			styleSheets: styleSheets,
+			stylesheetURL: stylesheetURL,
+			themeStylesheetURL: themeStylesheetURL,
+			checkClasses: checkClasses
+		)
+	}
+
+	/// the policy string a typed policy contributes to the document.
+	///
+	/// `nil` for a policy that names no directive: an empty string is not "no
+	/// directives", it is the document's "no policy" — which would drop the
+	/// derived default along with it, so the nil door is the honest one.
+	private static func renderedPolicy(_ policy: ContentSecurityPolicy) -> String? {
+		guard !policy.isEmpty else { return nil }
+		let rendered = policy.render()
+		return rendered.isEmpty ? nil : rendered
+	}
+
+	/// the body bytes this render emits and the document facts the same walk
+	/// harvested.
+	///
+	/// a typed body renders once, into the buffer whose bytes become the page,
+	/// with the manifest attached — so the harvest costs no second pass over
+	/// finished markup. the plain markup door has no arena to walk: it carries
+	/// the caller's bytes and an empty manifest, and those bytes are the ones it
+	/// always emitted.
+	private func resolvedBody() -> (markup: UnsafeMarkup, manifest: DocumentManifest) {
+		guard let bodyNode else { return (body, DocumentManifest()) }
+		var harvest: DocumentManifest? = DocumentManifest()
+		var bodyBuffer = HTMLBuffer()
+		bodyNode.render(into: &bodyBuffer, harvesting: &harvest)
+		return (.rendered(bodyBuffer.finish()), harvest ?? DocumentManifest())
+	}
+
+	/// what this document's body declares, harvested from one render walk.
+	///
+	/// the walk writes the body into a discarded buffer and records the style
+	/// catalogs, island mounts and framework markup it passed — the facts
+	/// ``render(into:)`` folds into the page it emits. a diagnostic door: it
+	/// renders the body, so a caller reads it once (a test, a lint), never per
+	/// request.
+	public var harvestedManifest: DocumentManifest { resolvedBody().manifest }
+
+	/// `config` with every mounted island folded in.
+	///
+	/// mounting a region is the whole grant, so the island's name joins
+	/// ``RuntimeConfig/capabilities`` (caller order first, then first-seen mount
+	/// order, deduped) and its `entryURL` joins ``RuntimeConfig/islandURLs``.
+	/// a table the caller already published wins: a host's content-addressed
+	/// path is the one the engine should fetch, and the descriptor only knows
+	/// the stable alias.
+	private static func folding(_ islands: [IslandDescriptor], into config: RuntimeConfig) -> RuntimeConfig {
+		var folded = config.addingCapabilities(islands.map(\.name))
+		var urls = folded.islandURLs ?? [:]
+		for island in islands where urls[island.name] == nil {
+			urls[island.name] = island.entryURL
+		}
+		folded.islandURLs = urls
+		return folded
 	}
 
 	/// the design-system sheet (layout rules + embedded css), minified once —
@@ -245,7 +361,7 @@ public struct WebUIDocument: View {
 	public static let minifiedDesignStyles: String = DesignSystemAssets.minifiedCss
 
 	public func render(into buffer: inout HTMLBuffer) {
-		let body = resolvedBody
+		let (body, manifest) = resolvedBody()
 		// the theme block lands after the base sheet, so its `:root`
 		// overrides win the cascade. `.standard` contributes nothing and the
 		// document stays byte-identical to the unthemed one.
@@ -254,43 +370,51 @@ public struct WebUIDocument: View {
 		// what made the theme ride every page (the plan's B7).
 		let linksThemeSheet = themeStylesheetURL != nil
 		let themeCSS = linksThemeSheet ? "" : theme.stylesheet()
+		// the styles the body harvested, compiled once by the walk into one
+		// `@layer host` block. the sheet is self-contained — its order statement
+		// fixes `host` last wherever the bytes land — so it rides right after the
+		// framework sheet. a page that declared no styles ships none of this and
+		// stays byte-identical.
+		let compiledStyles = manifest.compiledStyles.css
 		var rawStyles: [String]
 		if stylesheetURL != nil {
 			// linked sheet mode: only theme + page-scoped styles stay inline.
 			rawStyles = []
+			if !compiledStyles.isEmpty { rawStyles.append(compiledStyles) }
 			if !themeCSS.isEmpty { rawStyles.append(themeCSS) }
 			rawStyles.append(contentsOf: self.rawStyles)
 		} else {
 			rawStyles = [Self.minifiedDesignStyles]
+			if !compiledStyles.isEmpty { rawStyles.append(compiledStyles) }
 			if !themeCSS.isEmpty { rawStyles.append(themeCSS) }
 			rawStyles.append(contentsOf: self.rawStyles)
 		}
-		// the island wiring: every `data-webui-island="..."` region in the
-		// body — typed `IslandView` or hand-rolled raw markup alike —
-		// declares a capability, and declaring it is the whole grant. fold
-		// the collected names into whichever config the page emits, so the
-		// engine's lazy fetch mounts the region with no manual `capabilities`
-		// entry. an empty body stays byte-identical: no declared islands, no
-		// config touched.
-		let declared = Self.declaredIslandNames(in: body.html)
+		// the island wiring: a mounted capability island declares its own
+		// grant, and declaring it is the whole grant. the walk recorded every
+		// mount, so this reads descriptors instead of scanning the finished
+		// markup for a `data-webui-island` attribute. a body that mounts nothing
+		// stays byte-identical: no islands, no config touched.
+		let islands = manifest.islands
 		let effectiveRuntimeConfig: RuntimeConfig?
 		let effectiveClientMode: ClientBoot?
-		if declared.isEmpty {
+		if islands.isEmpty {
 			effectiveRuntimeConfig = runtimeConfig
 			effectiveClientMode = clientMode
+		} else if let clientMode {
+			effectiveRuntimeConfig = runtimeConfig.map { Self.folding(islands, into: $0) }
+			effectiveClientMode = ClientBoot(
+				config: Self.folding(islands, into: clientMode.config ?? RuntimeConfig())
+			)
+		} else if let runtimeConfig {
+			// a declaration with an explicit config and no clientMode still
+			// grants: the config the engine boots is the caller's, folded.
+			effectiveRuntimeConfig = Self.folding(islands, into: runtimeConfig)
+			effectiveClientMode = nil
 		} else {
-			effectiveRuntimeConfig = runtimeConfig?.addingCapabilities(declared)
-			if let clientMode {
-				effectiveClientMode = ClientBoot(
-					config: (clientMode.config ?? RuntimeConfig()).addingCapabilities(declared)
-				)
-			} else if runtimeConfig == nil {
-				// a bare declaration with no config at all still grants: the
-				// engine boots with a capabilities-only config.
-				effectiveClientMode = ClientBoot(config: RuntimeConfig(capabilities: declared))
-			} else {
-				effectiveClientMode = nil
-			}
+			// a bare mount with no config at all still grants: the engine boots
+			// with a config carrying the names and the artifact urls.
+			effectiveRuntimeConfig = nil
+			effectiveClientMode = ClientBoot(config: Self.folding(islands, into: RuntimeConfig()))
 		}
 
 		let doc = HTMLDocument(
@@ -350,27 +474,5 @@ public struct WebUIDocument: View {
 			cookies: cookies,
 			body: .html(markup)
 		)
-	}
-
-	/// every island capability declared by a body: the `data-webui-island`
-	/// mount-point names, in first-seen order, deduplicated. typed
-	/// `IslandView` regions and hand-rolled raw mount points both count —
-	/// declaring a region is what grants its capability, and this scan is the
-	/// collector `render(into:)` folds into the emitted config.
-	///
-	/// names are framework-controlled identifiers; the scan still skips empty
-	/// captures and treats the attribute as double-quoted, so a stray
-	/// single-quoted copy in prose cannot silently grant a capability.
-	package static func declaredIslandNames(in body: String) -> [String] {
-		let pattern = /data-webui-island="([^"]*)"/
-		var seen = Set<String>()
-		var names: [String] = []
-		for match in body.matches(of: pattern) {
-			let name = String(match.1)
-			if !name.isEmpty, seen.insert(name).inserted {
-				names.append(name)
-			}
-		}
-		return names
 	}
 }

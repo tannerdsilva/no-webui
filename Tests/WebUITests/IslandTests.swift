@@ -5,10 +5,10 @@ import WebUIDesignSystem
 
 // MARK: - W3.6 capability islands: the typed declaration surface
 //
-// declaring an island is the whole wiring: `IslandView(I.self, input:)`
-// renders the engine's mount point, and `WebUIDocument` collects the
-// capability name out of the body and folds it into the emitted
-// `RuntimeConfig` — no manual `capabilities` entry.
+// declaring an island is the whole wiring: a mount records an
+// `IslandDescriptor` in the render arena, and `WebUIDocument` folds every
+// recorded descriptor into the emitted `RuntimeConfig` — no manual
+// `capabilities` entry and no scan of the finished markup (T14).
 
 /// a conformer whose capability has no artifact: the collector grants it and
 /// the engine degrades an absent fetch to the server-rendered fallback.
@@ -27,8 +27,7 @@ struct GreetingPingIsland: Island {
 	}
 }
 
-/// a degenerate conformer used to prove the collector never grants an empty
-/// name.
+/// a degenerate conformer used to prove the fold never grants an empty name.
 struct NamelessIsland: Island {
 	static let name = ""
 	static func body(_ input: String, width: Int?) -> ViewNode { .empty }
@@ -77,16 +76,17 @@ struct IslandTests {
 		#expect(html.contains("<span>hi dolly</span>"))
 	}
 
-	// MARK: - the collector
+	// MARK: - the fold
 
 	@Test("declaring an island wires the capability into the emitted config")
 	func bareDeclarationGrants() throws {
-		let body = IslandView(GreetingIsland.self, input: "world").markup.html
-		let html = WebUIDocument(title: "Islands", body: .trusted(body)).markup.html
-		let config = try #require(Self.decodedConfig(from: html))
+		let page = WebUIDocument(body: Self.mount(GreetingIsland.name), title: "Islands").markup.html
+		let config = try #require(Self.decodedConfig(from: page))
 		#expect(config.contains(#""capabilities":["greeting"]"#))
-		#expect(html.contains("data-webui-island=\"greeting\""))
-		#expect(html.contains(#"webui-config"#))
+		// the descriptor's artifact url rides the config too, so the engine
+		// fetches the region's artifact with no hand-written table.
+		#expect(config.contains(#""islandURLs":{"greeting":"/__assets/webui-greeting.wasm"}"#))
+		#expect(page.contains(#"webui-config"#))
 	}
 
 	@Test("a body with no islands leaves the emitted config untouched")
@@ -98,10 +98,12 @@ struct IslandTests {
 
 	@Test("declared islands merge into an explicit runtimeConfig without duplicating")
 	func explicitConfigMergesDeclared() throws {
-		let body = IslandView(GreetingIsland.self, input: "a").markup.html
-			+ IslandView(GreetingPingIsland.self, input: "b").markup.html
+		let body = ViewNode.group([
+			Self.mount(GreetingIsland.name),
+			Self.mount(GreetingPingIsland.name),
+		])
 		let config = RuntimeConfig(capabilities: ["greeting"])
-		let html = WebUIDocument(title: "t", body: .trusted(body), runtimeConfig: config).markup.html
+		let html = WebUIDocument(body: body, title: "t", runtimeConfig: config).markup.html
 		// caller order first, then the new declaration; greeting not duplicated
 		let decoded = try #require(Self.decodedConfig(from: html))
 		#expect(decoded.contains(#""capabilities":["greeting","ping"]"#))
@@ -109,28 +111,17 @@ struct IslandTests {
 
 	@Test("declared islands merge into a clientMode config too (the smoke-page shape)")
 	func clientModeMergesDeclared() throws {
-		let body = IslandView(GreetingIsland.self, input: "a").markup.html
 		let boot = ClientBoot(config: RuntimeConfig(capabilities: ["offline", "never-built"]))
-		let html = WebUIDocument(title: "t", body: .trusted(body), clientMode: boot).markup.html
+		let html = WebUIDocument(body: Self.mount(GreetingIsland.name), title: "t", clientMode: boot).markup.html
 		let decoded = try #require(Self.decodedConfig(from: html))
 		#expect(decoded.contains(#""capabilities":["offline","never-built","greeting"]"#))
 	}
 
-	@Test("the collector scans first-seen order and dedupes repeated declarations")
-	func collectorOrderAndDedupe() {
-		let names = WebUIDocument.declaredIslandNames(
-			in: #"<div data-webui-island="a"></div><div data-webui-island="b"></div><div data-webui-island="a"></div>"#
-		)
-		#expect(names == ["a", "b"])
-		#expect(WebUIDocument.declaredIslandNames(in: "nothing here").isEmpty)
-	}
-
 	@Test("an empty island name is never granted")
 	func emptyNameNotGranted() {
-		let body = IslandView(NamelessIsland.self, input: "x").markup.html
-		let html = WebUIDocument(title: "t", body: .trusted(body)).markup.html
-		#expect(html.contains("data-webui-island=\"\""))
+		let html = WebUIDocument(body: Self.mount(NamelessIsland.name), title: "t").markup.html
 		#expect(!html.contains("capabilities"))
+		#expect(!html.contains("islandURLs"))
 	}
 
 	@Test("addingCapabilities folds names after the caller's list, deduped, immutably")
@@ -142,6 +133,21 @@ struct IslandTests {
 	}
 
 	// MARK: - helpers
+
+	/// one island mount as a typed arena node: the descriptor the document
+	/// harvests, with the region's server-rendered fallback as its children.
+	///
+	/// `ViewNode.islandMount` is the package-internal door a framework island
+	/// view mounts through, so a test in this package reaches it and a host does
+	/// not — the descriptor is the walk's input, never a caller's.
+	static func mount(_ name: String, resizes: Bool = false) -> ViewNode {
+		ViewNode.islandMount(
+			IslandDescriptor(name: name, resizes: resizes),
+			argsJSON: "{}",
+			resize: resizes,
+			children: .text("fallback")
+		)
+	}
 
 	/// the raw (still entity-escaped) text inside the single-quoted
 	/// `data-webui-args` attribute.

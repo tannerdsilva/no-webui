@@ -13,6 +13,28 @@ public struct HTMLClassReport: Sendable {
 	public let undefined: [String]
 }
 
+/// the class-token validator: what the finished document emits versus what the
+/// shipped sheet defines.
+///
+/// it stays a scan of the finished bytes, and that is a decision, not a
+/// leftover. the typed-markup migration moved the island grant, the style
+/// catalogs and the icon/design-system flags onto the render walk's
+/// `DocumentManifest`, because those facts are known where they are written. a
+/// class token is not one of them: what this reports on is exactly "what the
+/// browser parsed", and a page reaches that through doors no arena sees — a raw
+/// `UnsafeMarkup` body (the plain `body:` initializer, `Raw`), `HTMLDocument`
+/// used directly, a `WebUIBlocks` page assembled from strings — plus the
+/// classes the engine's own javascript writes at runtime (``engineClasses``),
+/// which no swift render emits at all. `Raw` markup is one opaque
+/// `trustedMarkup` node to the walk, so re-pointing this at the arena would
+/// blind it to the typo'd class it exists to catch.
+///
+/// what consumes it, so it is not deleted as dead: `WebUIDocument.render`
+/// calls ``report(html:extra:)`` when `checkClasses` is on;
+/// ``orphanClasses(in:extra:defined:)`` is the inverse direction (sheet classes
+/// no page emits) and cannot be answered by one walk; ``classes(in:)`` is the
+/// public door a host builds its own reachability set from. the documented
+/// surface is `Documentation/API.md`.
 public enum HTMLClassValidator {
 	/// called once per undefined class, in report order. nil (the default)
 	/// silences validation entirely. hosts wire this to their logger or to a
