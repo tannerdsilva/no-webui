@@ -10,6 +10,16 @@ import Testing
 // here, and a third one fails this suite instead of quietly landing on the slow
 // path the old default `decorate` used to select for it.
 //
+// the scan is scoped by path, not by a name found in any file. the earlier form
+// searched the whole tree for the exact text `content.markup.html`, which is a
+// spelling, not a shape: renaming the parameter — `content` to `thing`, or
+// `html` to `bytes` — moved the round-trip out of the scan without changing the
+// behaviour it was supposed to catch. a modifier file that materialises markup
+// at all now fails, whatever the local is called; the same line in a file that
+// is not a modifier file is out of scope, because the pin is about what a
+// modifier does, not a blanket ban on `.markup` (the server, the example pages
+// and the showcase legitimately render documents to strings).
+//
 // this is a source scan, and a source scan is a weak gate: it cannot prove a new
 // modifier is correct, only that the list of round-trips did not grow without
 // someone editing this file on purpose. that is exactly the shape of the
@@ -24,28 +34,86 @@ struct ModifierContractPinTests {
 		case unreadable(String)
 	}
 
+	/// one scanned file: its package-relative path and its raw text.
+	struct SourceFile: Sendable {
+		let path: String
+		let text: String
+	}
+
+	/// the files the pin is scoped to, by path. measured, not asserted: the
+	/// scope rule is "a file under `Sources/WebUI/` that declares a
+	/// `ViewModifier` conformance, or one whose name carries the modifier
+	/// vocabulary". the equality below is what makes a *new* modifier file a
+	/// deliberate edit to this list instead of a silent expansion of the scope.
+	static let modifierScope = [
+		"Sources/WebUI/ConcreteModifiers.swift",
+		"Sources/WebUI/Icon.swift",
+		"Sources/WebUI/Modifiers.swift",
+	]
+
 	/// every Swift file under `Sources/`, as (package-relative path, text).
-	static func sources() throws -> [(path: String, text: String)] {
+	static func sources() throws -> [SourceFile] {
 		let root = packageRootURL().appendingPathComponent("Sources")
 		guard let walker = FileManager.default.enumerator(atPath: root.path) else {
 			throw PinError.unreadable(root.path)
 		}
-		var files: [(path: String, text: String)] = []
+		var files: [SourceFile] = []
 		for case let relative as String in walker where relative.hasSuffix(".swift") {
 			let url = root.appendingPathComponent(relative)
 			guard let text = try? String(contentsOf: url, encoding: .utf8) else {
 				throw PinError.unreadable(url.path)
 			}
-			files.append(("Sources/" + relative, text))
+			files.append(SourceFile(path: "Sources/" + relative, text: text))
 		}
 		guard !files.isEmpty else { throw PinError.unreadable(root.path) }
 		return files.sorted { $0.path < $1.path }
 	}
 
+	/// the modifier files in `files`, selected by path and declaration — never
+	/// by whether some line happens to name the thing being guarded.
+	static func modifierFiles(in files: [SourceFile]) -> [SourceFile] {
+		files.filter { file in
+			guard file.path.hasPrefix("Sources/WebUI/") else { return false }
+			if file.path.hasSuffix("Modifiers.swift") { return true }
+			return file.text.contains(": ViewModifier") || file.text.contains(", ViewModifier")
+		}
+	}
+
+	/// every line in `files` that turns a view into a string through the markup
+	/// door, as `path:line: text`.
+	///
+	/// the door is `.markup`, not a variable name: `content.markup.html` was a
+	/// spelling a rename walked past, so the pin keys on the member access every
+	/// round-trip has to go through. `render(into:)` is deliberately not flagged
+	/// — writing into the buffer the caller supplied is the path every modifier
+	/// is supposed to take.
+	static func markupRoundTrips(in files: [SourceFile]) -> [String] {
+		files.flatMap { file in
+			file.text.components(separatedBy: "\n").enumerated().compactMap { index, line in
+				guard line.contains(".markup") else { return nil }
+				return "\(file.path):\(index + 1): \(line.trimmingCharacters(in: .whitespaces))"
+			}
+		}
+	}
+
+	/// the local-buffer allocations in `files`, in file order.
+	///
+	/// a modifier that re-renders its content has to allocate somewhere to put
+	/// the bytes; `= HTMLBuffer()` is the type, not the local. the icon size
+	/// modifier's retarget is the one site that needs it, and the derived
+	/// `apply(to:)` door's own buffer is the other.
+	static func scratchBuffers(in files: [SourceFile]) -> [(path: String, line: Int)] {
+		files.flatMap { file in
+			file.text.components(separatedBy: "\n").enumerated().compactMap { index, line in
+				line.contains("= HTMLBuffer()") ? (file.path, index + 1) : nil
+			}
+		}
+	}
+
 	@Test("apply(to:) is declared once, as the derived door")
 	func applyIsDerivedOnly() throws {
 		let declarations = try Self.sources()
-			.filter { $0.text.contains("func apply(to html: String)") }
+			.filter { $0.text.contains("func apply(to") }
 			.map(\.path)
 		// a second declaration is a conformer that kept the 1.x requirement. the
 		// derived door is the only legitimate one: it runs `decorate`, so both
@@ -71,23 +139,63 @@ struct ModifierContractPinTests {
 		#expect(requirements.count == 1)
 	}
 
-	@Test("no modifier renders generic content through markup.html")
-	func noContentMarkupRoundTrip() throws {
-		// the type eraser was the one modifier that rendered its content to a
-		// string and appended it; it is retired, so the set is empty. a new
-		// entry here is a modifier that put the string round-trip back.
-		let roundTrips = try Self.sources()
-			.filter { $0.text.contains("content.markup.html") }
-			.map(\.path)
-		#expect(roundTrips == [])
+	@Test("the pin's scope is exactly the modifier files")
+	func scopeIsTheModifierFiles() throws {
+		let discovered = Self.modifierFiles(in: try Self.sources()).map(\.path)
+		// a new modifier file must be added here on purpose: the scan below is
+		// only as wide as this list, so an unlisted modifier is an unscanned one.
+		#expect(discovered == Self.modifierScope)
 	}
 
-	@Test("only the icon size modifier re-renders its content into a scratch buffer")
+	@Test("no modifier file materialises its content as markup")
+	func noModifierMaterialisesItsContent() throws {
+		let modifiers = Self.modifierFiles(in: try Self.sources())
+		#expect(!modifiers.isEmpty, "the pin scanned no modifier files — it would pass vacuously")
+		let roundTrips = Self.markupRoundTrips(in: modifiers)
+		#expect(roundTrips.isEmpty, """
+			a modifier file renders its content to a string through `.markup`, which is the \
+			slow path the buffered door exists to replace:
+			\(roundTrips.joined(separator: "\n"))
+			""")
+	}
+
+	@Test("only the icon size modifier allocates a scratch buffer")
 	func onlyIconRewritesRenderedBytes() throws {
-		let roundTrips = try Self.sources()
-			.filter { $0.text.contains("content.render(into: &rendered)") }
-			.map(\.path)
-		#expect(roundTrips == ["Sources/WebUI/Icon.swift"])
+		let buffers = Self.scratchBuffers(in: Self.modifierFiles(in: try Self.sources()))
+		// `ConcreteModifiers.apply(to:)` owns the derived string door's buffer;
+		// `IconSizeModifier` owns the retarget's. a third buffer is a modifier
+		// that re-renders content it should have decorated in place.
+		#expect(buffers.map(\.path) == [
+			"Sources/WebUI/ConcreteModifiers.swift",
+			"Sources/WebUI/Icon.swift",
+		])
+		#expect(buffers.count == 2)
+	}
+
+	@Test("the round-trip scan fails a modifier file and ignores the same line elsewhere")
+	func roundTripScanDiscriminates() {
+		// a violating line, spelled with a renamed local: the old pin looked for
+		// the exact text `content.markup.html`, so this line was invisible to it.
+		let violation = "let renamed = thing.markup.html"
+		#expect(!violation.contains("content.markup.html"), "the probe must use a spelling the old pin could not see")
+
+		// the name branch of the scope: a `…Modifiers.swift` file.
+		let byName = Self.modifierFiles(in: [
+			SourceFile(path: "Sources/WebUI/ConcreteModifiers.swift", text: violation),
+		])
+		#expect(Self.markupRoundTrips(in: byName).count == 1)
+
+		// the declaration branch of the scope: a file that only declares.
+		let byDeclaration = Self.modifierFiles(in: [
+			SourceFile(path: "Sources/WebUI/Probe.swift", text: "struct Probe: ViewModifier { " + violation + " }"),
+		])
+		#expect(Self.markupRoundTrips(in: byDeclaration).count == 1)
+
+		// and the same line in a file that is neither: out of scope by design.
+		let inHelper = Self.modifierFiles(in: [
+			SourceFile(path: "Sources/WebUI/Utilities.swift", text: violation),
+		])
+		#expect(Self.markupRoundTrips(in: inHelper).isEmpty)
 	}
 
 	/// the text between `protocol <name>` and its closing brace, brace-counted so
