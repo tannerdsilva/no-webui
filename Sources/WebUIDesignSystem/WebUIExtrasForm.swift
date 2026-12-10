@@ -1,5 +1,49 @@
 import WebUI
 
+// MARK: - ExtrasFormClass
+
+/// the class tokens this file's components emit that the shipped sheet does not declare.
+///
+/// these are the surface's own host styling hooks: the 1.x components always
+/// spelled them, no `design-system.css` selector declares them, so the generated
+/// `SheetClass` catalog has no member and a `SheetClass` reference cannot spell
+/// them. naming them once here keeps every class literal in the file typed and
+/// lists the whole unstyleable vocabulary in one place.
+enum ExtrasFormClass: String, Sendable, CSSClass {
+	/// the slider's range input.
+	case sliderInput = "slider__input"
+	/// the slider's `xl` size modifier the sheet never declared.
+	case sliderXl = "slider--xl"
+	/// the toggle's caption.
+	case toggleLabel = "toggle__label"
+	/// the toggle's `xl` size modifier the sheet never declared.
+	case toggleXl = "toggle--xl"
+	/// the stepper's `xl` size modifier the sheet never declared.
+	case stepperXl = "stepper--xl"
+	/// the otp input's `xl` size modifier the sheet never declared.
+	case otpXl = "otp--xl"
+	/// the validation row's message span.
+	case validationText = "validation__text"
+	/// the mfa step currently under way.
+	case mfaStepCurrent = "mfa__step--current"
+	/// the multi-select's placeholder span.
+	case multiselectPlaceholder = "multiselect__placeholder"
+	/// the multi-select trigger's chevron.
+	case multiselectChevron = "multiselect__chevron"
+	/// a selected multi-select option.
+	case multiselectOptionSelected = "multiselect__option--selected"
+	/// the rating's `xl` size modifier the sheet never declared.
+	case ratingXl = "rating--xl"
+	/// a filled rating star.
+	case ratingStarFilled = "rating__star--filled"
+	/// the tag's label span.
+	case tagLabel = "tag__label"
+	/// the inline edit input's error state.
+	case inlineEditInputError = "inline-edit__input--error"
+	/// the discover brand glyph; its three siblings are declared, this one is not.
+	case cardInputBrandIconDiscover = "card-input__brand-icon--discover"
+}
+
 // ============================================================================
 // MARK: - Forms & input extras
 // ============================================================================
@@ -24,10 +68,10 @@ public struct WebUISlider: View {
     /// unchanged for sm/md/lg; xl forwards the same pattern (a theme can honor it).
     private static func classFor(_ size: ControlSize) -> String {
         switch size {
-            case .sm: return " slider--sm"
+            case .sm: return " " + SheetClass.sliderSm.css
             case .md: return ""
-            case .lg: return " slider--lg"
-            case .xl: return " slider--xl"
+            case .lg: return " " + SheetClass.sliderLg.css
+            case .xl: return " " + ExtrasFormClass.sliderXl.token
         }
     }
 
@@ -44,7 +88,7 @@ public struct WebUISlider: View {
         let pct = Swift.min(Swift.max((self.max - self.min) / range * 100.0, 0), 100)
         var inputAttributes: [ElementAttribute] = [
             .type("range"),
-            .class(ClassName("slider__input")),
+            .class(ClassName(ExtrasFormClass.sliderInput)),
         ]
         if let id { inputAttributes.append(.id("\(id)-input")) }
         inputAttributes.append(contentsOf: [
@@ -57,24 +101,24 @@ public struct WebUISlider: View {
             inputAttributes += wiredControlAttributeList(id: "\(id)-input", event: .input, handler: onChange)
         }
         return Element(.div, [
-            .class(ClassName("slider\(Self.classFor(size))\(vertical ? " slider--vertical" : "")")),
+            .class(ClassName(SheetClass.slider.css + Self.classFor(size) + (vertical ? " " + SheetClass.sliderVertical.css : ""))),
         ]) {
             VoidElement(.input, inputAttributes)
-            Element(.div, [.class(ClassName("slider__track"))]) {
+            Element(.div, [.sheetClass(SheetClass.sliderTrack)]) {
                 Element(.div, [
-                    .class(ClassName("slider__fill")),
+                    .sheetClass(SheetClass.sliderFill),
                     .custom(name: "style", value: "width:\(webuiFixedPoint(pct, places: 2))%"),
                 ])
                 Element(.span, [
-                    .class(ClassName("slider__thumb")),
+                    .sheetClass(SheetClass.sliderThumb),
                     .custom(name: "style", value: "left:\(webuiFixedPoint(pct, places: 2))%"),
                 ])
             }
-            Element(.div, [.class(ClassName("slider__ticks"))]) {
-                (0..<11).map { _ in Element(.span, [.class(ClassName("slider__tick"))]) }
+            Element(.div, [.sheetClass(SheetClass.sliderTicks)]) {
+                (0..<11).map { _ in Element(.span, [.sheetClass(SheetClass.sliderTick)]) }
             }
             if showLabels {
-                Element(.div, [.class(ClassName("slider__labels"))]) {
+                Element(.div, [.sheetClass(SheetClass.sliderLabels)]) {
                     Element(.span) { Text(minLabel.isEmpty ? "\(min)" : minLabel) }
                     Element(.span) { Text(maxLabel.isEmpty ? "\(max)" : maxLabel) }
                 }
@@ -101,10 +145,10 @@ public struct WebUIToggle: View {
     /// unchanged for sm/md/lg; xl forwards the same pattern (a theme can honor it).
     private static func classFor(_ size: ControlSize) -> String {
         switch size {
-            case .sm: return " toggle--sm"
+            case .sm: return " " + SheetClass.toggleSm.css
             case .md: return ""
-            case .lg: return " toggle--lg"
-            case .xl: return " toggle--xl"
+            case .lg: return " " + SheetClass.toggleLg.css
+            case .xl: return " " + ExtrasFormClass.toggleXl.token
         }
     }
 
@@ -117,10 +161,10 @@ public struct WebUIToggle: View {
     }
 
     public var body: some View {
-        var classes = "toggle\(Self.classFor(size))"
-        if labelLeft { classes += " toggle--label-left" }
-        if loading { classes += " toggle--loading" }
-        if disabled { classes += " toggle--disabled" }
+        var classes = SheetClass.toggle.css + Self.classFor(size)
+        if labelLeft { classes += " " + SheetClass.toggleLabelLeft.css }
+        if loading { classes += " " + SheetClass.toggleLoading.css }
+        if disabled { classes += " " + SheetClass.toggleDisabled.css }
 
         // the input id is the derived one (`<id>-input`), and the routing pair
         // carries that same id: the handler reads the whole event, so it goes
@@ -134,7 +178,7 @@ public struct WebUIToggle: View {
 
         var caption = ViewNode.empty
         if !label.isEmpty {
-            caption = Element(.span, [.class(ClassName("toggle__label"))]) { Text(label) }.viewNode
+            caption = Element(.span, [.class(ClassName(ExtrasFormClass.toggleLabel))]) { Text(label) }.viewNode
         }
 
         return Toggle(
@@ -142,9 +186,9 @@ public struct WebUIToggle: View {
             isOn: checked,
             disabled: disabled,
             labelClass: ClassName(classes),
-            trackClass: ClassName("toggle__track"),
-            knobClass: ClassName("toggle__thumb"),
-            inputClass: ClassName("toggle__input"),
+            trackClass: ClassName(SheetClass.toggleTrack.css),
+            knobClass: ClassName(SheetClass.toggleThumb.css),
+            inputClass: ClassName(SheetClass.toggleInput.css),
             noRestore: false,
             caption: caption,
             captionLeading: labelLeft,
@@ -167,10 +211,10 @@ public struct WebUIStepper: View {
     /// unchanged for sm/md/lg; xl forwards the same pattern (a theme can honor it).
     private static func classFor(_ size: ControlSize) -> String {
         switch size {
-            case .sm: return " stepper--sm"
+            case .sm: return " " + SheetClass.stepperSm.css
             case .md: return ""
-            case .lg: return " stepper--lg"
-            case .xl: return " stepper--xl"
+            case .lg: return " " + SheetClass.stepperLg.css
+            case .xl: return " " + ExtrasFormClass.stepperXl.token
         }
     }
 
@@ -198,10 +242,10 @@ public struct WebUIOTP: View {
     /// unchanged for sm/md/lg; xl forwards the same pattern (a theme can honor it).
     private static func classFor(_ size: ControlSize) -> String {
         switch size {
-            case .sm: return " otp--sm"
+            case .sm: return " " + SheetClass.otpSm.css
             case .md: return ""
-            case .lg: return " otp--lg"
-            case .xl: return " otp--xl"
+            case .lg: return " " + SheetClass.otpLg.css
+            case .xl: return " " + ExtrasFormClass.otpXl.token
         }
     }
 
@@ -218,7 +262,7 @@ public struct WebUIOTP: View {
     private func cellAttributes(index i: Int, digits: [Int]) -> [ElementAttribute] {
         let filled = i < digits.count
         var attributes: [ElementAttribute] = [
-            .class(ClassName("otp__cell\(filled ? " otp__cell--filled" : "")\(i == digits.count ? " otp__cell--active" : "")")),
+            .class(ClassName(SheetClass.otpCell.css + (filled ? " " + SheetClass.otpCellFilled.css : "") + (i == digits.count ? " " + SheetClass.otpCellActive.css : ""))),
         ]
         if let id { attributes.append(.id("\(id)-cell-\(i)")) }
         attributes.append(.type("text"))
@@ -237,7 +281,7 @@ public struct WebUIOTP: View {
     public var body: some View {
         let digits = value ?? []
         let rootAttributes: [ElementAttribute] = [
-            .class(ClassName("otp\(Self.classFor(size))\(error ? " otp--error" : "")")),
+            .class(ClassName(SheetClass.otp.css + Self.classFor(size) + (error ? " " + SheetClass.otpError.css : ""))),
             .aria([.label(RenderContext.currentStrings.oneTimeCode)]),
         ]
 
@@ -258,40 +302,40 @@ public struct WebUIMFA: View {
     public init(recoveryCodes: [Recovery] = []) { self.recoveryCodes = recoveryCodes }
 
     public var body: some View {
-        Element(.div, [.class(ClassName("mfa"))]) {
-            Element(.div, [.class(ClassName("mfa__qr"))]) {
-                Element(.div, [.class(ClassName("qr"))]) {
-                    Element(.div, [.class(ClassName("qr__code"))]) {
-                        (0..<(11 * 11)).map { _ in Element(.span, [.class(ClassName("qr__cell"))]) }
+        Element(.div, [.sheetClass(SheetClass.mfa)]) {
+            Element(.div, [.sheetClass(SheetClass.mfaQr)]) {
+                Element(.div, [.sheetClass(SheetClass.qr)]) {
+                    Element(.div, [.sheetClass(SheetClass.qrCode)]) {
+                        (0..<(11 * 11)).map { _ in Element(.span, [.sheetClass(SheetClass.qrCell)]) }
                     }
                 }
             }
-            Element(.div, [.class(ClassName("mfa__steps"))]) {
-                Element(.div, [.class(ClassName("mfa__step"))]) {
-                    Element(.span, [.class(ClassName("mfa__step-label"))]) {
+            Element(.div, [.sheetClass(SheetClass.mfaSteps)]) {
+                Element(.div, [.sheetClass(SheetClass.mfaStep)]) {
+                    Element(.span, [.sheetClass(SheetClass.mfaStepLabel)]) {
                         Text(RenderContext.currentStrings.scan)
                     }
                 }
-                Element(.div, [.class(ClassName("mfa__step mfa__step--current"))]) {
-                    Element(.span, [.class(ClassName("mfa__step-label"))]) {
+                Element(.div, [.class(ClassName(SheetClass.mfaStep.css + " " + ExtrasFormClass.mfaStepCurrent.token))]) {
+                    Element(.span, [.sheetClass(SheetClass.mfaStepLabel)]) {
                         Text(RenderContext.currentStrings.enterCode)
                     }
                 }
-                Element(.div, [.class(ClassName("mfa__step"))]) {
-                    Element(.span, [.class(ClassName("mfa__step-label"))]) {
+                Element(.div, [.sheetClass(SheetClass.mfaStep)]) {
+                    Element(.span, [.sheetClass(SheetClass.mfaStepLabel)]) {
                         Text(RenderContext.currentStrings.verify)
                     }
                 }
             }
-            Element(.div, [.class(ClassName("mfa__code"))]) {
+            Element(.div, [.sheetClass(SheetClass.mfaCode)]) {
                 (0..<6).map { index in
-                    Element(.span, [.class(ClassName("mfa__digit"))]) { Text(index < 2 ? "•" : "·") }
+                    Element(.span, [.sheetClass(SheetClass.mfaDigit)]) { Text(index < 2 ? "•" : "·") }
                 }
             }
             if !recoveryCodes.isEmpty {
-                Element(.div, [.class(ClassName("mfa__recovery"))]) {
+                Element(.div, [.sheetClass(SheetClass.mfaRecovery)]) {
                     recoveryCodes.map { recovery in
-                        Element(.div, [.class(ClassName("mfa__recovery-item"))]) { Text(recovery.code) }
+                        Element(.div, [.sheetClass(SheetClass.mfaRecoveryItem)]) { Text(recovery.code) }
                     }
                 }
             }
@@ -319,31 +363,31 @@ public struct WebUIMultiSelect: View {
 
     public var body: some View {
         let selectedOptions = options.filter(\.selected)
-        var attributes: [ElementAttribute] = [.class(ClassName("multiselect"))]
+        var attributes: [ElementAttribute] = [.sheetClass(SheetClass.multiselect)]
         if let id { attributes += wiredControlAttributeList(id: id, event: .click, handler: onChange) }
         return Element(.div, attributes) {
-            Element(.button, [.class(ClassName("multiselect__trigger"))]) {
+            Element(.button, [.sheetClass(SheetClass.multiselectTrigger)]) {
                 if selectedOptions.isEmpty {
-                    Element(.span, [.class(ClassName("multiselect__placeholder"))]) { Text(placeholder) }
+                    Element(.span, [.class(ClassName(ExtrasFormClass.multiselectPlaceholder))]) { Text(placeholder) }
                 } else {
                     selectedOptions.map { option in
-                        Element(.span, [.class(ClassName("chip chip--sm"))]) { Text(option.label) }
+                        Element(.span, [.class(ClassName(SheetClass.chip.css + " " + SheetClass.chipSm.css))]) { Text(option.label) }
                     }
                     if selectedOptions.count > 2 {
-                        Element(.span, [.class(ClassName("multiselect__more"))]) {
+                        Element(.span, [.sheetClass(SheetClass.multiselectMore)]) {
                             Text("+\(selectedOptions.count - 2)")
                         }
                     }
                 }
-                Element(.span, [.class(ClassName("multiselect__chevron"))]) { Text("▾") }
+                Element(.span, [.class(ClassName(ExtrasFormClass.multiselectChevron))]) { Text("▾") }
             }
-            Element(.div, [.class(ClassName("multiselect__panel"))]) {
-                Element(.div, [.class(ClassName("multiselect__search"))]) {
+            Element(.div, [.sheetClass(SheetClass.multiselectPanel)]) {
+                Element(.div, [.sheetClass(SheetClass.multiselectSearch)]) {
                     VoidElement(.input, [.type("search"), .placeholder(RenderContext.currentStrings.filter)])
                 }
                 options.enumerated().map { optIndex, option in
                     var row: [ElementAttribute] = [
-                        .class(ClassName("multiselect__option" + (option.selected ? " multiselect__option--selected" : ""))),
+                        .class(ClassName(SheetClass.multiselectOption.css + (option.selected ? " " + ExtrasFormClass.multiselectOptionSelected.token : ""))),
                     ]
                     if let id { row.append(.id("\(id)-opt-\(optIndex)")) }
                     return Element(.div, row) { Text(option.label) }
@@ -365,9 +409,9 @@ public struct WebUIValidation: View {
     private static func classFor(_ state: ValidationState) -> String {
         switch state {
             case .none: return ""
-            case .success: return " validation--success"
-            case .warning: return " validation--warning"
-            case .error: return " validation--error"
+            case .success: return " " + SheetClass.validationSuccess.css
+            case .warning: return " " + SheetClass.validationWarning.css
+            case .error: return " " + SheetClass.validationError.css
         }
     }
 
@@ -385,16 +429,16 @@ public struct WebUIValidation: View {
 
     public var body: some View {
         Element(.div, [
-            .class(ClassName("validation\(Self.classFor(state))")),
+            .class(ClassName(SheetClass.validation.css + Self.classFor(state))),
             .role(.status),
         ]) {
             Element(.span, [
-                .class(ClassName("validation__icon")),
+                .sheetClass(SheetClass.validationIcon),
                 .aria([.hidden(.yes)]),
             ]) {
                 Text(Self.icon(for: state))
             }
-            Element(.span, [.class(ClassName("validation__text"))]) { Text(message) }
+            Element(.span, [.class(ClassName(ExtrasFormClass.validationText))]) { Text(message) }
         }
     }
 }
@@ -447,21 +491,21 @@ public struct WebUIDropZone: View {
         // this component's event is the one its transport dispatches. the id
         // is a component id, never an element id, so it rides `declaredRouting`.
         UploadZone(
-            class: ClassName("dropzone" + (hover ? " dropzone--hover" : "")),
+            class: ClassName(SheetClass.dropzone.css + (hover ? " " + SheetClass.dropzoneHover.css : "")),
             destination: destination,
             route: route,
             nameTemplate: nameTemplate,
             declaredRouting: id.map { ($0, HTMLEvent.custom("upload-complete")) },
             inputAttributes: [.custom(name: "style", value: "display:none")]
         ) {
-            Element(.div, [.class(ClassName("file-drop__icon")), .aria([.hidden(.yes)])]) {
+            Element(.div, [.sheetClass(SheetClass.fileDropIcon), .aria([.hidden(.yes)])]) {
                 Text("⇪")
             }
-            Element(.div, [.class(ClassName("file-drop__title"))]) {
+            Element(.div, [.sheetClass(SheetClass.fileDropTitle)]) {
                 Text(title)
             }
             if !hint.isEmpty {
-                Element(.div, [.class(ClassName("file-drop__hint"))]) {
+                Element(.div, [.sheetClass(SheetClass.fileDropHint)]) {
                     Text(hint)
                 }
             }
@@ -481,25 +525,25 @@ public struct WebUISignature: View {
         // ships transparent, so the ruled baseline stays the sheet's background;
         // `data-webui-gfx` is what makes the engine lazy-load `webui-abi-gfx.js`
         // for this page, and the two tool buttons are the shim's actions.
-        Element(.div, [.class(ClassName("sigpad"))]) {
+        Element(.div, [.sheetClass(SheetClass.sigpad)]) {
             Element(.canvas, [
-                .class(ClassName("sigpad__canvas")),
+                .sheetClass(SheetClass.sigpadCanvas),
                 .data(name: "webui-gfx", value: "signature"),
                 .custom(name: "width", value: "520"),
                 .custom(name: "height", value: "128"),
                 .role(.img),
                 .aria([.label(label)]),
             ])
-            Element(.div, [.class(ClassName("sigpad__tools"))]) {
+            Element(.div, [.sheetClass(SheetClass.sigpadTools)]) {
                 Element(.button, [
-                    .class(ClassName("button button--ghost button--sm")),
+                    .class(ClassName(SheetClass.button.css + " " + SheetClass.buttonGhost.css + " " + SheetClass.buttonSm.css)),
                     .type("button"),
                     .data(name: "gfx-action", value: "signature-clear"),
                 ]) {
                     Text(RenderContext.currentStrings.clear)
                 }
                 Element(.button, [
-                    .class(ClassName("button button--ghost button--sm")),
+                    .class(ClassName(SheetClass.button.css + " " + SheetClass.buttonGhost.css + " " + SheetClass.buttonSm.css)),
                     .type("button"),
                     .data(name: "gfx-action", value: "signature-export"),
                 ]) {
@@ -527,9 +571,9 @@ public struct WebUIInlineEdit: View {
     /// same bytes.
     private static func classFor(_ state: EditState) -> String {
         switch state {
-            case .idle: return " inline-edit--idle"
-            case .editing: return " inline-edit--editing"
-            case .saved: return " inline-edit--saved"
+            case .idle: return " " + SheetClass.inlineEditIdle.css
+            case .editing: return " " + SheetClass.inlineEditEditing2.css
+            case .saved: return " " + SheetClass.inlineEditSaved.css
         }
     }
 
@@ -546,13 +590,13 @@ public struct WebUIInlineEdit: View {
         // the save is a typed click (the form-submit door is the other allowed
         // shape, but this component has no <form> to submit from).
         var rootAttributes: [ElementAttribute] = [
-            .class(ClassName("inline-edit\(Self.classFor(state))\(error ? " inline-edit--error" : "")")),
+            .class(ClassName(SheetClass.inlineEdit.css + Self.classFor(state) + (error ? " " + SheetClass.inlineEditError.css : ""))),
         ]
         if let id { rootAttributes.append(.id(id)) }
         rootAttributes.append(.behavior(InlineEdit()))
 
         var saveAttributes: [ElementAttribute] = [
-            .class(ClassName("inline-edit__check")),
+            .sheetClass(SheetClass.inlineEditCheck),
             .type("button"),
         ]
         if let id { saveAttributes.append(.id("\(id)-save")) }
@@ -562,32 +606,32 @@ public struct WebUIInlineEdit: View {
         saveAttributes.append(.aria([.label(RenderContext.currentStrings.save)]))
 
         var cancelAttributes: [ElementAttribute] = [
-            .class(ClassName("inline-edit__pencil")),
+            .sheetClass(SheetClass.inlineEditPencil),
             .type("button"),
         ]
         if let id { cancelAttributes.append(.id("\(id)-cancel")) }
         cancelAttributes.append(.aria([.label(RenderContext.currentStrings.cancel)]))
 
         return Element(.div, rootAttributes) {
-            Element(.div, [.class(ClassName("inline-edit__value"))]) {
+            Element(.div, [.sheetClass(SheetClass.inlineEditValue)]) {
                 Text(value)
                 Element(.span, [
-                    .class(ClassName("inline-edit__pencil")),
+                    .sheetClass(SheetClass.inlineEditPencil),
                     .aria([.hidden(.yes)]),
                 ]) {
                     Text("✎")
                 }
             }
             if state == .editing {
-                Element(.div, [.class(ClassName("inline-edit__editing"))]) {
+                Element(.div, [.sheetClass(SheetClass.inlineEditEditing)]) {
                     VoidElement(.input, [
-                        .class(ClassName("inline-edit__input\(error ? " inline-edit__input--error" : "")")),
+                        .class(ClassName(SheetClass.inlineEditInput.css + (error ? " " + ExtrasFormClass.inlineEditInputError.token : ""))),
                         .value(value),
                     ])
                     // the check saves through its own typed handler; the cancel is
                     // explicitly a plain button — the engine's inline-edit binder
                     // reads it as the local cancel gesture.
-                    Element(.div, [.class(ClassName("inline-edit__actions"))]) {
+                    Element(.div, [.sheetClass(SheetClass.inlineEditActions)]) {
                         Element(.button, saveAttributes) { Text("✓") }
                         Element(.button, cancelAttributes) { Text("✕") }
                     }
@@ -607,15 +651,15 @@ public struct WebUIMasked: View {
 
     public var body: some View {
         let display = masked ? String(repeating: "•", count: value.count) : value
-        return Element(.div, [.class(ClassName("masked"))]) {
-            if let prefix { Element(.span, [.class(ClassName("masked__prefix"))]) { Text(prefix) } }
+        return Element(.div, [.sheetClass(SheetClass.masked)]) {
+            if let prefix { Element(.span, [.sheetClass(SheetClass.maskedPrefix)]) { Text(prefix) } }
             VoidElement(.input, [
                 .type("text"),
                 .value(display),
                 .aria([.label(RenderContext.currentStrings.maskedValue)]),
             ])
             Element(.span, [
-                .class(ClassName("masked__caret")),
+                .sheetClass(SheetClass.maskedCaret),
                 .aria([.hidden(.yes)]),
             ])
         }
@@ -639,10 +683,10 @@ public struct WebUIRating: View {
     /// unchanged for sm/md/lg; xl forwards the same pattern (a theme can honor it).
     private static func classFor(_ size: ControlSize) -> String {
         switch size {
-            case .sm: return " rating--sm"
+            case .sm: return " " + SheetClass.ratingSm.css
             case .md: return ""
-            case .lg: return " rating--lg"
-            case .xl: return " rating--xl"
+            case .lg: return " " + SheetClass.ratingLg.css
+            case .xl: return " " + ExtrasFormClass.ratingXl.token
         }
     }
 
@@ -654,9 +698,9 @@ public struct WebUIRating: View {
 
     public var body: some View {
         let full = Int(value)
-        var classes = "rating\(Self.classFor(size))"
-        if heart { classes += " rating--heart" }
-        if full > 0 { classes += " rating--filled" }
+        var classes = SheetClass.rating.css + Self.classFor(size)
+        if heart { classes += " " + SheetClass.ratingHeart.css }
+        if full > 0 { classes += " " + SheetClass.ratingFilled.css }
         var attributes: [ElementAttribute] = [.class(ClassName(classes))]
         if let id { attributes += wiredControlAttributeList(id: id, event: .click, handler: onChange) }
         attributes.append(.role(.img))
@@ -665,14 +709,14 @@ public struct WebUIRating: View {
             (1...max).map { starIndex in
                 let filled = starIndex <= full
                 var star: [ElementAttribute] = [
-                    .class(ClassName("rating__star" + (filled ? " rating__star--filled" : ""))),
+                    .class(ClassName(SheetClass.ratingStar.css + (filled ? " " + ExtrasFormClass.ratingStarFilled.token : ""))),
                 ]
                 if let id { star.append(.id("\(id)-star-\(starIndex)")) }
                 star.append(.aria([.hidden(.yes)]))
                 return Element(.span, star) { Text(heart ? "♥" : "★") }
             }
             if showValue {
-                Element(.span, [.class(ClassName("rating__value"))]) { Text("\(value)") }
+                Element(.span, [.sheetClass(SheetClass.ratingValue)]) { Text("\(value)") }
             }
         }
     }
@@ -708,20 +752,20 @@ public struct WebUITag: View {
     }
 
     public var body: some View {
-        var classes = "tag\(appearance.rawValue)"
-        if clickable { classes += " tag--clickable" }
+        var classes = SheetClass.tag.css + appearance.rawValue
+        if clickable { classes += " " + SheetClass.tagClickable.css }
         var attributes: [ElementAttribute] = [.class(ClassName(classes))]
         if let id { attributes += wiredControlAttributeList(id: id, event: .click, handler: onRemove) }
-        var removeAttributes: [ElementAttribute] = [.class(ClassName("tag__remove"))]
+        var removeAttributes: [ElementAttribute] = [.sheetClass(SheetClass.tagRemove)]
         if let id { removeAttributes.append(.id("\(id)-remove")) }
         removeAttributes.append(.aria([.label(RenderContext.currentStrings.removeItem(label))]))
         return Element(.span, attributes) {
             if let icon {
-                Element(.span, [.class(ClassName("tag__icon"))]) { WebUIIcon(icon, size: .small) }
+                Element(.span, [.sheetClass(SheetClass.tagIcon)]) { WebUIIcon(icon, size: .small) }
             }
-            Element(.span, [.class(ClassName("tag__label"))]) { Text(label) }
+            Element(.span, [.class(ClassName(ExtrasFormClass.tagLabel))]) { Text(label) }
             if let count {
-                Element(.span, [.class(ClassName("tag__count"))]) { Text(String(count)) }
+                Element(.span, [.sheetClass(SheetClass.tagCount)]) { Text(String(count)) }
             }
             if removable {
                 Element(.button, removeAttributes) { Text("×") }
@@ -747,14 +791,14 @@ public struct WebUIChipInput: View {
     }
 
     public var body: some View {
-        var attributes: [ElementAttribute] = [.class(ClassName("chip-input"))]
+        var attributes: [ElementAttribute] = [.sheetClass(SheetClass.chipInput)]
         if let id { attributes += wiredControlAttributeList(id: id, event: .click, handler: onChange) }
         return Element(.div, attributes) {
             chips.enumerated().map { chipIndex, chip in
-                var removeAttributes: [ElementAttribute] = [.class(ClassName("chip__remove"))]
+                var removeAttributes: [ElementAttribute] = [.sheetClass(SheetClass.chipRemove)]
                 if let id { removeAttributes.append(.id("\(id)-chip-\(chipIndex)")) }
                 removeAttributes.append(.aria([.label(RenderContext.currentStrings.remove)]))
-                return Element(.span, [.class(ClassName("chip chip--sm chip--primary"))]) {
+                return Element(.span, [.class(ClassName(SheetClass.chip.css + " " + SheetClass.chipSm.css + " " + SheetClass.chipPrimary.css))]) {
                     Text(chip)
                     Element(.button, removeAttributes) { Text("×") }
                 }
@@ -776,37 +820,37 @@ public struct WebUICardInput: View {
     /// class fragments, so the map carries them; `discover` forwards the pattern.
     private static func classFor(_ brand: WebUIDesignSystem.Brand) -> String {
         switch brand {
-            case .visa: return " card-input__brand-icon--visa"
-            case .mc: return " card-input__brand-icon--mc"
-            case .amex: return " card-input__brand-icon--amex"
-            case .discover: return " card-input__brand-icon--discover"
+            case .visa: return " " + SheetClass.cardInputBrandIconVisa.css
+            case .mc: return " " + SheetClass.cardInputBrandIconMc.css
+            case .amex: return " " + SheetClass.cardInputBrandIconAmex.css
+            case .discover: return " " + ExtrasFormClass.cardInputBrandIconDiscover.token
         }
     }
 
     public init(number: String, holder: String, brand: WebUIDesignSystem.Brand? = nil) { self.number = number; self.holder = holder; self.brand = brand }
 
     public var body: some View {
-        Element(.div, [.class(ClassName("card-input"))]) {
-            Element(.div, [.class(ClassName("card-input__row"))]) {
-                Element(.div, [.class(ClassName("card-input__preview"))]) {
-                    Element(.span, [.class(ClassName("card-input__chip"))])
-                    Element(.span, [.class(ClassName("card-input__number"))]) { Text(number) }
-                    Element(.span, [.class(ClassName("card-input__holder"))]) { Text(holder) }
+        Element(.div, [.sheetClass(SheetClass.cardInput)]) {
+            Element(.div, [.sheetClass(SheetClass.cardInputRow)]) {
+                Element(.div, [.sheetClass(SheetClass.cardInputPreview)]) {
+                    Element(.span, [.sheetClass(SheetClass.cardInputChip)])
+                    Element(.span, [.sheetClass(SheetClass.cardInputNumber)]) { Text(number) }
+                    Element(.span, [.sheetClass(SheetClass.cardInputHolder)]) { Text(holder) }
                     if let brand {
-                        Element(.span, [.class(ClassName("card-input__brand-icon\(Self.classFor(brand))"))])
+                        Element(.span, [.class(ClassName(SheetClass.cardInputBrandIcon.css + Self.classFor(brand)))])
                     }
                 }
             }
-            Element(.div, [.class(ClassName("card-input__row"))]) {
-                Element(.div, [.class(ClassName("card-input__field"))]) {
+            Element(.div, [.sheetClass(SheetClass.cardInputRow)]) {
+                Element(.div, [.sheetClass(SheetClass.cardInputField)]) {
                     Element(.label) { Text(RenderContext.currentStrings.cardNumber) }
-                    VoidElement(.input, [.class(ClassName("input")), .value(number)])
+                    VoidElement(.input, [.sheetClass(SheetClass.input), .value(number)])
                 }
             }
-            Element(.div, [.class(ClassName("card-input__row"))]) {
-                Element(.div, [.class(ClassName("card-input__field"))]) {
+            Element(.div, [.sheetClass(SheetClass.cardInputRow)]) {
+                Element(.div, [.sheetClass(SheetClass.cardInputField)]) {
                     Element(.label) { Text(RenderContext.currentStrings.cardHolder) }
-                    VoidElement(.input, [.class(ClassName("input")), .value(holder)])
+                    VoidElement(.input, [.sheetClass(SheetClass.input), .value(holder)])
                 }
             }
         }
@@ -845,9 +889,9 @@ public struct WebUIInputGroup: View {
     private static func classFor(_ state: ValidationState) -> String {
         switch state {
             case .none: return ""
-            case .success: return "input--success"
-            case .warning: return "input--warning"
-            case .error: return "input--error"
+            case .success: return SheetClass.inputSuccess.css
+            case .warning: return SheetClass.inputWarning.css
+            case .error: return SheetClass.inputError.css
         }
     }
 
@@ -878,12 +922,12 @@ public struct WebUIInputGroup: View {
     }
 
     public var body: some View {
-        var classes = "input input--with-affix"
+        var classes = SheetClass.input.css + " " + SheetClass.inputWithAffix.css
         let stateClass = Self.classFor(state)
         if !stateClass.isEmpty { classes += " \(stateClass)" }
 
         var inputAttributes: [ElementAttribute] = [
-            .class(ClassName("input__el")),
+            .sheetClass(SheetClass.inputEl),
             .type(type.rawValue),
         ]
         if let id { inputAttributes.append(.id(id)) }
@@ -896,17 +940,17 @@ public struct WebUIInputGroup: View {
 
         return Element(.div, [.class(ClassName(classes))]) {
             if let icon {
-                Element(.span, [.class(ClassName("input__affix input__affix--left"))]) {
+                Element(.span, [.class(ClassName(SheetClass.inputAffix.css + " " + SheetClass.inputAffixLeft.css))]) {
                     WebUIIcon(icon, size: .small)
                 }
             }
             if let prefix {
-                Element(.span, [.class(ClassName("input__prefix"))]) { Text(prefix) }
+                Element(.span, [.sheetClass(SheetClass.inputPrefix)]) { Text(prefix) }
             }
             VoidElement(.input, inputAttributes)
             if let suffix {
                 Element(.span, [
-                    .class(ClassName(state == .error ? "input__suffix input__suffix--error" : "input__suffix")),
+                    .class(ClassName(state == .error ? SheetClass.inputSuffix.css + " " + SheetClass.inputSuffixError.css : SheetClass.inputSuffix.css)),
                 ]) {
                     Text(suffix)
                 }
@@ -1028,7 +1072,7 @@ public struct WebUIToggleGroup: View {
             options.enumerated().map { optIndex, option in
                 var chipAttributes: [ElementAttribute] = [
                     .type("button"),
-                    .class(ClassName("chip chip--filter" + (option.selected ? " chip--filter-active" : ""))),
+                    .class(ClassName(SheetClass.chip.css + " " + SheetClass.chipFilter.css + (option.selected ? " " + SheetClass.chipFilterActive.css : ""))),
                 ]
                 if let id { chipAttributes.append(.id("\(id)-opt-\(optIndex)")) }
                 if option.selected { chipAttributes.append(.aria([.pressed(.yes)])) }

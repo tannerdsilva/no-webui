@@ -1,5 +1,27 @@
 import WebUI
 
+// MARK: - ExtrasCommsClass
+
+/// the class tokens this file's components emit that the shipped sheet does not declare.
+///
+/// the sheet styles four of the banner's seven tones (`info`, `success`,
+/// `warning`, `error`) and two of the attachment's four load states, so the
+/// generated `SheetClass` catalog has no member for the rest. they stay exact
+/// strings, named once here — the same shape `T12`/`T15` used for a host-only
+/// vocabulary.
+enum ExtrasCommsClass: String, Sendable, CSSClass {
+	/// the banner's neutral tone.
+	case bannerNeutral = "banner--neutral"
+	/// the banner's primary tone.
+	case bannerPrimary = "banner--primary"
+	/// the banner's secondary tone.
+	case bannerSecondary = "banner--secondary"
+	/// the attachment's idle state.
+	case attachmentIdle = "attachment--idle"
+	/// the delta's flat trend.
+	case deltaFlat = "delta--flat"
+}
+
 // ============================================================================
 // MARK: - Comms & social extras
 // ============================================================================
@@ -20,16 +42,16 @@ public struct WebUIMention: View {
     @ViewBuilder
     public var body: some View {
         if options.isEmpty {
-            Element(.span, [.class(ClassName("mention"))]) {
+            Element(.span, [.sheetClass(SheetClass.mention)]) {
                 Text("@\(text)")
             }
         } else {
             Element(.div, dropdownAttributes) {
                 for (index, option) in options.enumerated() {
                     Element(.div, attributes(for: option, at: index)) {
-                        Element(.span, [.class(ClassName("mention-option__avatar"))]) { EmptyView() }
-                        Element(.span, [.class(ClassName("mention-option__name"))]) { Text(option.name) }
-                        Element(.span, [.class(ClassName("mention-option__handle"))]) { Text(option.handle) }
+                        Element(.span, [.sheetClass(SheetClass.mentionOptionAvatar)]) { EmptyView() }
+                        Element(.span, [.sheetClass(SheetClass.mentionOptionName)]) { Text(option.name) }
+                        Element(.span, [.sheetClass(SheetClass.mentionOptionHandle)]) { Text(option.handle) }
                     }
                 }
             }
@@ -39,14 +61,14 @@ public struct WebUIMention: View {
     /// the dropdown root's bag: the class first, then the routing pair at the
     /// position the string builder spliced it.
     private var dropdownAttributes: [ElementAttribute] {
-        var attributes: [ElementAttribute] = [.class(ClassName("mention-dropdown"))]
+        var attributes: [ElementAttribute] = [.sheetClass(SheetClass.mentionDropdown)]
         if let id { attributes += wiredControlAttributeList(id: id, event: .click, handler: onSelect) }
         return attributes
     }
 
     private func attributes(for option: Option, at index: Int) -> [ElementAttribute] {
         var attributes: [ElementAttribute] = [
-            .class(ClassName("mention-option\(option.active ? " mention-option--active" : "")")),
+            .class(ClassName(SheetClass.mentionOption.css + (option.active ? " " + SheetClass.mentionOptionActive.css : ""))),
         ]
         if let id { attributes.append(.id("\(id)-option-\(index)")) }
         return attributes
@@ -70,11 +92,11 @@ public struct WebUIReactions: View {
             for (index, reaction) in reactions.enumerated() {
                 Element(.button, emojiAttributes(reaction, at: index)) {
                     Element(.span, [.aria([.hidden(.yes)])]) { Text(reaction.emoji) }
-                    Element(.span, [.class(ClassName("reactions__count"))]) { Text(String(reaction.count)) }
+                    Element(.span, [.sheetClass(SheetClass.reactionsCount)]) { Text(String(reaction.count)) }
                 }
             }
             Element(.button, [
-                .class(ClassName("reactions__more")),
+                .sheetClass(SheetClass.reactionsMore),
                 .aria([.label(RenderContext.currentStrings.addReaction)]),
             ]) {
                 Text("＋")
@@ -83,14 +105,14 @@ public struct WebUIReactions: View {
     }
 
     private var rootAttributes: [ElementAttribute] {
-        var attributes: [ElementAttribute] = [.class(ClassName("reactions"))]
+        var attributes: [ElementAttribute] = [.sheetClass(SheetClass.reactions)]
         if let id { attributes += wiredControlAttributeList(id: id, event: .click, handler: onChange) }
         return attributes
     }
 
     private func emojiAttributes(_ reaction: Reaction, at index: Int) -> [ElementAttribute] {
         var attributes: [ElementAttribute] = [
-            .class(ClassName("reactions__emoji\(reaction.active ? " reactions__emoji--active" : "")")),
+            .class(ClassName(SheetClass.reactionsEmoji.css + (reaction.active ? " " + SheetClass.reactionsEmojiActive.css : ""))),
         ]
         if let id { attributes.append(.id("\(id)-r-\(index)")) }
         return attributes
@@ -105,13 +127,13 @@ public struct WebUITypingIndicator: View {
 
     public var body: some View {
         Element(.div, [
-            .class(ClassName("typing\(inline ? " typing--inline" : "")")),
+            .class(ClassName(SheetClass.typing.css + (inline ? " " + SheetClass.typingInline.css : ""))),
             .role(.status),
             .aria([.label(RenderContext.currentStrings.someoneIsTyping)]),
         ]) {
-            Element(.span, [.class(ClassName("typing__dot"))]) { EmptyView() }
-            Element(.span, [.class(ClassName("typing__dot"))]) { EmptyView() }
-            Element(.span, [.class(ClassName("typing__dot"))]) { EmptyView() }
+            Element(.span, [.sheetClass(SheetClass.typingDot)]) { EmptyView() }
+            Element(.span, [.sheetClass(SheetClass.typingDot)]) { EmptyView() }
+            Element(.span, [.sheetClass(SheetClass.typingDot)]) { EmptyView() }
         }
     }
 }
@@ -136,21 +158,21 @@ public struct WebUINotification: View {
     public var body: some View {
         Element(.div, rootAttributes) {
             if let icon {
-                Element(.span, [.class(ClassName("notification__icon"))]) {
+                Element(.span, [.sheetClass(SheetClass.notificationIcon)]) {
                     WebUIIcon(icon, size: .medium)
                 }
             } else {
-                Element(.span, [.class(ClassName("notification__icon"))]) {
-                    Element(.span, [.class(ClassName("notification__unread"))]) { EmptyView() }
+                Element(.span, [.sheetClass(SheetClass.notificationIcon)]) {
+                    Element(.span, [.sheetClass(SheetClass.notificationUnread)]) { EmptyView() }
                 }
             }
-            Element(.div, [.class(ClassName("notification__body"))]) {
+            Element(.div, [.sheetClass(SheetClass.notificationBody)]) {
                 if let title {
-                    Element(.div, [.class(ClassName("notification__title"))]) { Text(title) }
+                    Element(.div, [.sheetClass(SheetClass.notificationTitle)]) { Text(title) }
                 }
-                Element(.div, [.class(ClassName("notification__text"))]) { Text(text) }
+                Element(.div, [.sheetClass(SheetClass.notificationText)]) { Text(text) }
                 if !time.isEmpty {
-                    Element(.div, [.class(ClassName("notification__time"))]) { Text(time) }
+                    Element(.div, [.sheetClass(SheetClass.notificationTime)]) { Text(time) }
                 }
             }
         }
@@ -158,7 +180,7 @@ public struct WebUINotification: View {
 
     private var rootAttributes: [ElementAttribute] {
         var attributes: [ElementAttribute] = [
-            .class(ClassName("notification\(read ? " notification--read" : "")")),
+            .class(ClassName(SheetClass.notification.css + (read ? " " + SheetClass.notificationRead.css : ""))),
         ]
         if let id { attributes += wiredControlAttributeList(id: id, event: .click, handler: onTap) }
         return attributes
@@ -172,7 +194,7 @@ public struct WebUIToastStack: View {
     public init(@ViewBuilder content: () -> ViewNode) { self.children = content() }
 
     public var body: some View {
-        Element(.div, [.class(ClassName("toast-stack")), .aria([.live(.polite)])]) {
+        Element(.div, [.sheetClass(SheetClass.toastStack), .aria([.live(.polite)])]) {
             children
         }
     }
@@ -191,11 +213,11 @@ public struct WebUIBell: View {
 
     public var body: some View {
         Element(.button, rootAttributes) {
-            Element(.span, [.class(ClassName("bell__icon"))]) {
+            Element(.span, [.sheetClass(SheetClass.bellIcon)]) {
                 WebUIIcon(icon, size: .medium)
             }
             if count > 0 {
-                Element(.span, [.class(ClassName("bell__badge"))]) { Text(String(count)) }
+                Element(.span, [.sheetClass(SheetClass.bellBadge)]) { Text(String(count)) }
             }
         }
     }
@@ -203,7 +225,7 @@ public struct WebUIBell: View {
     /// the class, then the routing pair, then the accessible name — the order
     /// the string builder emitted them in.
     private var rootAttributes: [ElementAttribute] {
-        var attributes: [ElementAttribute] = [.class(ClassName("bell"))]
+        var attributes: [ElementAttribute] = [.sheetClass(SheetClass.bell)]
         if let id { attributes += wiredControlAttributeList(id: id, event: .click, handler: onTap) }
         let name = RenderContext.currentStrings.notifications
             + (count > 0 ? RenderContext.currentStrings.unreadCount(count) : "")
@@ -229,12 +251,12 @@ public struct WebUIStatCard: View {
     }
 
     public var body: some View {
-        Element(.div, [.class(ClassName("stat-card\(accent ? " stat-card--accent" : "")"))]) {
-            Element(.div, [.class(ClassName("stat-card__label"))]) { Text(label) }
-            Element(.div, [.class(ClassName("stat-card__value"))]) { Text(value) }
+        Element(.div, [.class(ClassName(SheetClass.statCard.css + (accent ? " " + SheetClass.statCardAccent.css : "")))]) {
+            Element(.div, [.sheetClass(SheetClass.statCardLabel)]) { Text(label) }
+            Element(.div, [.sheetClass(SheetClass.statCardValue)]) { Text(value) }
             if let delta {
                 let up = (trend ?? "") != "down"
-                Element(.div, [.class(ClassName("stat-card__delta delta \(up ? "delta--up" : "delta--down")"))]) {
+                Element(.div, [.class(ClassName(SheetClass.statCardDelta.css + " " + SheetClass.delta.css + " " + (up ? SheetClass.deltaUp.css : SheetClass.deltaDown.css)))]) {
                     Text(delta)
                 }
             }
@@ -256,11 +278,11 @@ public struct WebUIDelta: View {
         let suffix: String
         let glyph: String
         switch direction {
-            case .up: suffix = " delta--up"; glyph = "▲"
-            case .down: suffix = " delta--down"; glyph = "▼"
-            case .flat: suffix = " delta--flat"; glyph = "▬"
+            case .up: suffix = " " + SheetClass.deltaUp.css; glyph = "▲"
+            case .down: suffix = " " + SheetClass.deltaDown.css; glyph = "▼"
+            case .flat: suffix = " " + ExtrasCommsClass.deltaFlat.token; glyph = "▬"
         }
-        return Element(.span, [.class(ClassName("delta\(suffix)"))]) {
+        return Element(.span, [.class(ClassName(SheetClass.delta.css + suffix))]) {
             Text("\(glyph) \(text)")
         }
     }
@@ -273,12 +295,12 @@ public struct WebUISkeletonCard: View {
     public init(withMedia: Bool = true) { self.withMedia = withMedia }
 
     public var body: some View {
-        Element(.div, [.class(ClassName("skeleton-card"))]) {
+        Element(.div, [.sheetClass(SheetClass.skeletonCard)]) {
             if withMedia {
-                Element(.div, [.class(ClassName("skeleton-card__media skeleton skeleton--rect"))]) { EmptyView() }
+                Element(.div, [.class(ClassName(SheetClass.skeletonCardMedia.css + " " + SheetClass.skeleton.css + " " + SheetClass.skeletonRect.css))]) { EmptyView() }
             }
-            Element(.div, [.class(ClassName("skeleton__text skeleton__text--w100 skeleton"))]) { EmptyView() }
-            Element(.div, [.class(ClassName("skeleton__text skeleton__text--w60 skeleton"))]) { EmptyView() }
+            Element(.div, [.class(ClassName(SheetClass.skeletonText.css + " " + SheetClass.skeletonTextW100.css + " " + SheetClass.skeleton.css))]) { EmptyView() }
+            Element(.div, [.class(ClassName(SheetClass.skeletonText.css + " " + SheetClass.skeletonTextW60.css + " " + SheetClass.skeleton.css))]) { EmptyView() }
         }
     }
 }
@@ -291,12 +313,12 @@ public struct WebUIAvatarStack: View {
     public init(initials: [String], more: Int = 0) { self.initials = initials; self.more = more }
 
     public var body: some View {
-        Element(.div, [.class(ClassName("avatar-stack"))]) {
+        Element(.div, [.sheetClass(SheetClass.avatarStack)]) {
             for entry in initials {
-                Element(.span, [.class(ClassName("avatar avatar--md avatar--initials"))]) { Text(entry) }
+                Element(.span, [.class(ClassName(SheetClass.avatar.css + " " + SheetClass.avatarMd.css + " " + SheetClass.avatarInitials.css))]) { Text(entry) }
             }
             if more > 0 {
-                Element(.span, [.class(ClassName("avatar avatar--md avatar--more"))]) { Text("+\(more)") }
+                Element(.span, [.class(ClassName(SheetClass.avatar.css + " " + SheetClass.avatarMd.css + " " + SheetClass.avatarMore.css))]) { Text("+\(more)") }
             }
         }
     }
@@ -313,19 +335,19 @@ public struct WebUIBadgeStatus: View {
     /// match, so every 1.x byte is unchanged (leading space included).
     private static func classFor(_ status: Presence) -> String {
         switch status {
-            case .online: return " badge-status__dot--online"
-            case .away: return " badge-status__dot--away"
-            case .busy: return " badge-status__dot--busy"
-            case .offline: return " badge-status__dot--offline"
-            case .live: return " badge-status__dot--live"
+            case .online: return " " + SheetClass.badgeStatusDotOnline.css
+            case .away: return " " + SheetClass.badgeStatusDotAway.css
+            case .busy: return " " + SheetClass.badgeStatusDotBusy.css
+            case .offline: return " " + SheetClass.badgeStatusDotOffline.css
+            case .live: return " " + SheetClass.badgeStatusDotLive.css
         }
     }
 
     public init(_ label: String, status: Presence = .online) { self.label = label; self.status = status }
 
     public var body: some View {
-        Element(.span, [.class(ClassName("badge-status"))]) {
-            Element(.span, [.class(ClassName("badge-status__dot \(Self.classFor(status))"))]) { EmptyView() }
+        Element(.span, [.sheetClass(SheetClass.badgeStatus)]) {
+            Element(.span, [.class(ClassName(SheetClass.badgeStatusDot.css + " " + Self.classFor(status)))]) { EmptyView() }
             Text(label)
         }
     }
@@ -339,11 +361,11 @@ public struct WebUIBadgeCount: View {
     public init(count: Int, icon: IconName) { self.count = count; self.icon = icon }
 
     public var body: some View {
-        Element(.span, [.class(ClassName("badge-count"))]) {
-            Element(.span, [.class(ClassName("badge-count__icon"))]) {
+        Element(.span, [.sheetClass(SheetClass.badgeCount)]) {
+            Element(.span, [.sheetClass(SheetClass.badgeCountIcon)]) {
                 WebUIIcon(icon, size: .medium)
             }
-            Element(.span, [.class(ClassName("badge-count__num"))]) { Text(String(count)) }
+            Element(.span, [.sheetClass(SheetClass.badgeCountNum)]) { Text(String(count)) }
         }
     }
 }
@@ -360,14 +382,14 @@ public struct WebUIRadioGroup: View {
 
     public var body: some View {
         Element(.div, [
-            .class(ClassName("radio-group\(inline ? " radio-group--inline" : "")")),
+            .class(ClassName(SheetClass.radioGroup.css + (inline ? " " + SheetClass.radioGroupInline.css : ""))),
             .role(.radioGroup),
         ]) {
             for option in options {
-                Element(.label, [.class(ClassName("radio"))]) {
+                Element(.label, [.sheetClass(SheetClass.radio)]) {
                     VoidElement(.input, Self.inputAttributes(option, checked: option.value == selected))
-                    Element(.span, [.class(ClassName("radio__circle"))]) { EmptyView() }
-                    Element(.span, [.class(ClassName("radio__label"))]) { Text(option.label) }
+                    Element(.span, [.sheetClass(SheetClass.radioCircle)]) { EmptyView() }
+                    Element(.span, [.sheetClass(SheetClass.radioLabel)]) { Text(option.label) }
                 }
             }
         }
@@ -378,7 +400,7 @@ public struct WebUIRadioGroup: View {
     private static func inputAttributes(_ option: Option, checked: Bool) -> [ElementAttribute] {
         var attributes: [ElementAttribute] = [.type("radio"), .name("radio-group"), .value(option.value)]
         if checked { attributes.append(.flag(.checked)) }
-        attributes.append(.class(ClassName("radio__input")))
+        attributes.append(.sheetClass(SheetClass.radioInput))
         return attributes
     }
 }
@@ -393,12 +415,12 @@ public struct WebUICheckboxGroup: View {
     public init(options: [Option], inline: Bool = false) { self.options = options; self.inline = inline }
 
     public var body: some View {
-        Element(.div, [.class(ClassName("checkbox-group\(inline ? " checkbox-group--inline" : "")"))]) {
+        Element(.div, [.class(ClassName(SheetClass.checkboxGroup.css + (inline ? " " + SheetClass.checkboxGroupInline.css : "")))]) {
             for option in options {
-                Element(.label, [.class(ClassName("checkbox"))]) {
+                Element(.label, [.sheetClass(SheetClass.checkbox)]) {
                     VoidElement(.input, Self.inputAttributes(checked: option.checked))
-                    Element(.span, [.class(ClassName("checkbox__box"))]) { EmptyView() }
-                    Element(.span, [.class(ClassName("checkbox__label"))]) { Text(option.label) }
+                    Element(.span, [.sheetClass(SheetClass.checkboxBox)]) { EmptyView() }
+                    Element(.span, [.sheetClass(SheetClass.checkboxLabel)]) { Text(option.label) }
                 }
             }
         }
@@ -406,7 +428,7 @@ public struct WebUICheckboxGroup: View {
 
     /// type, then the class, then the checked flag — the string builder's order.
     private static func inputAttributes(checked: Bool) -> [ElementAttribute] {
-        var attributes: [ElementAttribute] = [.type("checkbox"), .class(ClassName("checkbox__input"))]
+        var attributes: [ElementAttribute] = [.type("checkbox"), .sheetClass(SheetClass.checkboxInput)]
         if checked { attributes.append(.flag(.checked)) }
         return attributes
     }
@@ -423,13 +445,13 @@ public struct WebUIBanner: View, Dismissible {
     /// silently rendering the default — the class stays an extension point.
     private static func classFor(_ tone: Tone) -> String {
         switch tone {
-            case .neutral: return "banner--neutral"
-            case .primary: return "banner--primary"
-            case .secondary: return "banner--secondary"
-            case .info: return "banner--info"
-            case .success: return "banner--success"
-            case .warning: return "banner--warning"
-            case .danger: return "banner--error"
+            case .neutral: return ExtrasCommsClass.bannerNeutral.token
+            case .primary: return ExtrasCommsClass.bannerPrimary.token
+            case .secondary: return ExtrasCommsClass.bannerSecondary.token
+            case .info: return SheetClass.bannerInfo.css
+            case .success: return SheetClass.bannerSuccess.css
+            case .warning: return SheetClass.bannerWarning.css
+            case .danger: return SheetClass.bannerError.css
         }
     }
 
@@ -469,7 +491,7 @@ public struct WebUIBanner: View, Dismissible {
         self.onDismiss = nil
     }
 
-    public var dismissButtonClass: String { "banner__close" }
+    public var dismissButtonClass: String { SheetClass.bannerClose.css }
     public var dismissMarker: String { "data-dismiss" }
     public var dismissRootIdentifier: String? { id }
 
@@ -477,14 +499,14 @@ public struct WebUIBanner: View, Dismissible {
     public var body: some View {
         let dismissal = makeDismissal(ariaLabel: RenderContext.currentStrings.dismiss)
         Element(.div, attributes(for: dismissal)) {
-            Element(.div, [.class(ClassName("banner__icon fill-slot"))]) {
+            Element(.div, [.class(ClassName(SheetClass.bannerIcon.css + " " + SheetClass.fillSlot.css))]) {
                 WebUIIcon(icon, size: .slot)
             }
-            Element(.div, [.class(ClassName("banner__body"))]) {
+            Element(.div, [.sheetClass(SheetClass.bannerBody)]) {
                 if let title {
-                    Element(.span, [.class(ClassName("banner__title"))]) { Text(title) }
+                    Element(.span, [.sheetClass(SheetClass.bannerTitle)]) { Text(title) }
                 }
-                Element(.div, [.class(ClassName("banner__text"))]) { Text(message) }
+                Element(.div, [.sheetClass(SheetClass.bannerText)]) { Text(message) }
             }
             if dismissible || onDismiss != nil {
                 // the close button is `Dismissible`'s own bytes: its glyph is the
@@ -497,7 +519,7 @@ public struct WebUIBanner: View, Dismissible {
 
     private func attributes(for dismissal: Dismissal) -> [ElementAttribute] {
         var attributes: [ElementAttribute] = [
-            .class(ClassName("banner \(Self.classFor(tone))")),
+            .class(ClassName(SheetClass.banner.css + " " + Self.classFor(tone))),
             .role(.status),
         ]
         if let elementID = dismissal.elementID ?? id {
@@ -539,17 +561,17 @@ public struct WebUIActivityFeed: View {
     }
 
     public var body: some View {
-        Element(.div, [.class(ClassName("activity"))]) {
+        Element(.div, [.sheetClass(SheetClass.activity)]) {
             for group in groups {
-                Element(.div, [.class(ClassName("activity__group"))]) { Text(group.title) }
+                Element(.div, [.sheetClass(SheetClass.activityGroup)]) { Text(group.title) }
                 for item in group.items {
-                    Element(.div, [.class(ClassName("activity__item"))]) {
-                        Element(.div, [.class(ClassName("activity__icon fill-slot"))]) {
+                    Element(.div, [.sheetClass(SheetClass.activityItem)]) {
+                        Element(.div, [.class(ClassName(SheetClass.activityIcon.css + " " + SheetClass.fillSlot.css))]) {
                             WebUIIcon(item.icon, size: .slot)
                         }
-                        Element(.div, [.class(ClassName("activity__text"))]) { Text(item.text) }
+                        Element(.div, [.sheetClass(SheetClass.activityText)]) { Text(item.text) }
                         if let time = item.time {
-                            Element(.span, [.class(ClassName("activity__time"))]) { Text(time) }
+                            Element(.span, [.sheetClass(SheetClass.activityTime)]) { Text(time) }
                         }
                     }
                 }
@@ -611,7 +633,7 @@ public struct WebUIMessageScroller: View {
     /// every pair at the position the string builder emitted it.
     private var rootAttributes: [ElementAttribute] {
         var attributes: [ElementAttribute] = [
-            .class(ClassName("scroll-area scroll-area--reverse\(fade ? " scroll-area--fade-y" : "")")),
+            .class(ClassName(SheetClass.scrollArea.css + " " + SheetClass.scrollAreaReverse.css + (fade ? " " + SheetClass.scrollAreaFadeY.css : ""))),
         ]
         if let id { attributes.append(.id(id)) }
         attributes.append(.behavior(ScrollFollow()))
@@ -643,20 +665,20 @@ public struct WebUIMarker: View {
 
     public var body: some View {
         Element(.div, [
-            .class(ClassName("marker\(sticky ? " marker--sticky" : "")")),
+            .class(ClassName(SheetClass.marker.css + (sticky ? " " + SheetClass.markerSticky.css : ""))),
             .role(.separator),
         ]) {
             if spread {
-                Element(.span, [.class(ClassName("marker__rule"))]) { EmptyView() }
+                Element(.span, [.sheetClass(SheetClass.markerRule)]) { EmptyView() }
             }
             if let icon {
-                Element(.span, [.class(ClassName("marker__glyph"))]) {
+                Element(.span, [.sheetClass(SheetClass.markerGlyph)]) {
                     WebUIIcon(icon, size: .slot)
                 }
             }
-            Element(.span, [.class(ClassName("marker__label"))]) { Text(label) }
+            Element(.span, [.sheetClass(SheetClass.markerLabel)]) { Text(label) }
             if spread {
-                Element(.span, [.class(ClassName("marker__rule"))]) { EmptyView() }
+                Element(.span, [.sheetClass(SheetClass.markerRule)]) { EmptyView() }
             }
         }
     }
@@ -682,10 +704,10 @@ public struct WebUIAttachment: View, Dismissible {
     /// `failed` the `error` ones.
     private static func classFor(_ state: LoadState) -> String {
         switch state {
-            case .idle: return "attachment--idle"
-            case .loading: return "attachment--uploading"
+            case .idle: return ExtrasCommsClass.attachmentIdle.token
+            case .loading: return SheetClass.attachmentUploading.css
             case .ready: return ""
-            case .failed: return "attachment--error"
+            case .failed: return SheetClass.attachmentError.css
         }
     }
 
@@ -706,7 +728,7 @@ public struct WebUIAttachment: View, Dismissible {
         self.onDismiss = nil
     }
 
-    public var dismissButtonClass: String { "attachment__remove" }
+    public var dismissButtonClass: String { SheetClass.attachmentRemove.css }
     public var dismissMarker: String { "data-dismiss" }
     public var dismissRootIdentifier: String? { id }
 
@@ -714,13 +736,13 @@ public struct WebUIAttachment: View, Dismissible {
     public var body: some View {
         let dismissal = makeDismissal(ariaLabel: RenderContext.currentStrings.removeAttachment)
         Element(.div, attributes(for: dismissal)) {
-            Element(.span, [.class(ClassName("attachment__icon"))]) {
+            Element(.span, [.sheetClass(SheetClass.attachmentIcon)]) {
                 WebUIIcon(icon, size: .small)
             }
-            Element(.span, [.class(ClassName("attachment__body"))]) {
-                Element(.span, [.class(ClassName("attachment__name"))]) { Text(name) }
+            Element(.span, [.sheetClass(SheetClass.attachmentBody)]) {
+                Element(.span, [.sheetClass(SheetClass.attachmentName)]) { Text(name) }
                 if let meta {
-                    Element(.span, [.class(ClassName("attachment__meta"))]) { Text(meta) }
+                    Element(.span, [.sheetClass(SheetClass.attachmentMeta)]) { Text(meta) }
                 }
             }
             if removable || onDismiss != nil {
@@ -734,7 +756,7 @@ public struct WebUIAttachment: View, Dismissible {
     private func attributes(for dismissal: Dismissal) -> [ElementAttribute] {
         let stateClass = Self.classFor(state)
         var attributes: [ElementAttribute] = [
-            .class(ClassName("attachment\(stateClass.isEmpty ? "" : " \(stateClass)")")),
+            .class(ClassName(SheetClass.attachment.css + (stateClass.isEmpty ? "" : " " + stateClass))),
         ]
         if let elementID = dismissal.elementID ?? id {
             attributes.append(.id(elementID))
@@ -817,10 +839,10 @@ public struct WebUIChatBubble: View {
         case .read:
             icon = .checkCheck
             label = RenderContext.currentStrings.read
-            extraClass = " chat__receipt--read"
+            extraClass = " " + SheetClass.chatReceiptRead.css
         }
         return Element(.span, [
-            .class(ClassName("chat__receipt\(extraClass)")),
+            .class(ClassName(SheetClass.chatReceipt.css + extraClass)),
             .role(.img),
             .aria([.label(label)]),
         ]) {
@@ -830,7 +852,7 @@ public struct WebUIChatBubble: View {
 
     private func reactionPill(_ reaction: Reaction) -> some View {
         Element(.span, [
-            .class(ClassName("chat__reaction\(reaction.active ? " chat__reaction--active" : "")")),
+            .class(ClassName(SheetClass.chatReaction.css + (reaction.active ? " " + SheetClass.chatReactionActive.css : ""))),
         ]) {
             Element(.span, [.aria([.hidden(.yes)])]) { Text(reaction.label) }
             Element(.span, []) { Text(String(reaction.count)) }
@@ -845,7 +867,7 @@ public struct WebUIChatBubble: View {
                 Text(line)
             }
             if let time {
-                Element(.span, [.class(ClassName("chat__time"))]) {
+                Element(.span, [.sheetClass(SheetClass.chatTime)]) {
                     Text(time)
                     if let receipt, side == .sent {
                         receiptView(receipt)
@@ -854,7 +876,7 @@ public struct WebUIChatBubble: View {
             }
         }
         if !reactions.isEmpty {
-            Element(.div, [.class(ClassName("chat__reactions"))]) {
+            Element(.div, [.sheetClass(SheetClass.chatReactions)]) {
                 for reaction in reactions {
                     reactionPill(reaction)
                 }
@@ -863,7 +885,7 @@ public struct WebUIChatBubble: View {
     }
 
     private var bubbleAttributes: [ElementAttribute] {
-        var attributes: [ElementAttribute] = [.class(ClassName("chat__bubble \(side.rawValue)"))]
+        var attributes: [ElementAttribute] = [.class(ClassName(SheetClass.chatBubble.css + " " + side.rawValue))]
         if let id { attributes.append(.id(id)) }
         return attributes
     }
@@ -897,7 +919,7 @@ public struct WebUIMessage: View {
 
     private func reactionPill(_ reaction: WebUIChatBubble.Reaction) -> some View {
         Element(.span, [
-            .class(ClassName("chat__reaction\(reaction.active ? " chat__reaction--active" : "")")),
+            .class(ClassName(SheetClass.chatReaction.css + (reaction.active ? " " + SheetClass.chatReactionActive.css : ""))),
         ]) {
             Element(.span, [.aria([.hidden(.yes)])]) { Text(reaction.label) }
             Element(.span, []) { Text(String(reaction.count)) }
@@ -905,19 +927,19 @@ public struct WebUIMessage: View {
     }
 
     public var body: some View {
-        Element(.div, [.class(ClassName("chat__thread\(own ? " chat__thread--own" : "")"))]) {
-            Element(.div, [.class(ClassName("chat__meta"))]) {
+        Element(.div, [.class(ClassName(SheetClass.chatThread.css + (own ? " " + SheetClass.chatThreadOwn.css : "")))]) {
+            Element(.div, [.sheetClass(SheetClass.chatMeta)]) {
                 Element(.span, []) { Text(name) }
                 if let time { Element(.span, []) { Text(time) } }
             }
-            Element(.div, [.class(ClassName("chat__bubble\(own ? " chat__bubble--own" : "")"))]) {
+            Element(.div, [.class(ClassName(SheetClass.chatBubble.css + (own ? " " + SheetClass.chatBubbleOwn.css : "")))]) {
                 for (index, line) in text.components(separatedBy: "\n").enumerated() {
                     if index > 0 { VoidElement(.br) }
                     Text(line)
                 }
             }
             if !reactions.isEmpty {
-                Element(.div, [.class(ClassName("chat__reactions"))]) {
+                Element(.div, [.sheetClass(SheetClass.chatReactions)]) {
                     for reaction in reactions {
                         reactionPill(reaction)
                     }
