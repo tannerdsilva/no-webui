@@ -34,6 +34,95 @@ enum DocsArtifacts {
 	static let editor = loadProbeArtifact(at: docsArtifactPath, label: "--docs")
 }
 
+// MARK: - DocsPageStyle
+
+/// the docs page's own style vocabulary, co-located with the markup it dresses.
+///
+/// the editor's chrome is `DocsStyle`'s catalog, declared with `DocsLite`: the
+/// region renders one `Style` token per element, so the page carries no rule for
+/// the region's own classes. the `.docs-page__doc > .doc` rule this page used to
+/// list matched nothing once the region's frame became a token — `DocsStyle.doc`
+/// already declares the `flex: 1 1 auto` it was reaching for — so it is deleted
+/// rather than kept as bytes that name nothing. what is left is the page frame's
+/// own vocabulary, in the order the deleted `rawStyles` table carried it.
+///
+/// the region's catalog rides the same document walk: the server-rendered
+/// fallback is a typed child of this page's body, so its `.styled(…)` nodes
+/// harvest into the page's `@layer host` block with no second declaration.
+enum DocsPageStyle: StyleScope {
+	/// every style the page can render, in emit order.
+	static var allStyles: [Style] { [page, bar, title, note, main, doc, hint] }
+
+	/// the page frame: a column that fills the viewport.
+	static let page = Style([
+		.display(.flex),
+		decl(.flexDirection, "column"),
+		.height(.custom("100vh")),
+		.minHeight(.zero),
+	])
+
+	/// the header strip above the editor.
+	static let bar = Style([
+		.display(.flex),
+		.alignItems(.center),
+		.justifyContent(.spaceBetween),
+		decl(.gap, "var(--space-3)"),
+		decl(.padding, "var(--space-2) var(--space-3)"),
+		decl(.custom("border-bottom"), "var(--border-width) solid var(--color-border)"),
+		decl(.custom("background"), "var(--color-bg-raised)"),
+	])
+
+	/// the page title in the header.
+	static let title = Style([
+		.margin(.zero),
+		.fontSize(.sm),
+		.fontWeight(.semibold),
+	])
+
+	/// the readout beside the title.
+	static let note = Style([
+		.color(.textMuted),
+		.fontSize(.xs),
+	])
+
+	/// the editor row: the region fills what the header and hint leave.
+	static let main = Style([
+		.display(.flex),
+		.flex(FlexShorthand(grow: 1, shrink: 1, basis: .auto)),
+		.minHeight(.zero),
+		decl(.padding, "var(--space-2)"),
+	])
+
+	/// the island mount: the region is the mount's whole box.
+	static let doc = Style([
+		.display(.flex),
+		.flex(FlexShorthand(grow: 1, shrink: 1, basis: .auto)),
+		.minWidth(.zero),
+		.minHeight(.zero),
+	])
+
+	/// the keyboard-hint strip under the editor.
+	static let hint = Style([
+		decl(.padding, "var(--space-1) var(--space-3)"),
+		decl(.custom("border-top"), "var(--border-width) solid var(--color-border)"),
+		.color(.textMuted),
+		.fontSize(.xs),
+	])
+
+	/// one declaration the typed factory list does not name, through the audited
+	/// `raw` door.
+	///
+	/// the value is a literal, so a rejection is a programming error rather than a
+	/// runtime input: it traps at the first render instead of shipping a rule that
+	/// silently lost a declaration.
+	private static func decl(_ property: CSSProperty, _ value: String) -> StyleDecl {
+		guard let declaration = StyleDecl.raw(property, value) else {
+			preconditionFailure("DocsPageStyle: a raw declaration is not legal css")
+		}
+		return declaration
+	}
+}
+
 // MARK: - DocsDocument
 
 /// the page: a header, the editor region and the status hint.
@@ -67,41 +156,26 @@ struct DocsDocument: View {
 				capabilities: ["editor", "input", "sync", "storage"],
 				islandURLs: ["editor": "/__assets/webui-editor.wasm"],
 				devHUD: hud ? true : nil
-			),
-			rawStyles: DocsLite.styles + Self.styles
+			)
 		)
 	}
-
-	/// page-scoped: the editor fills the viewport.
-	static let styles: [String] = [
-		".docs-page { display: flex; flex-direction: column; height: 100vh; min-height: 0; }",
-		".docs-page__bar { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-2) var(--space-3); border-bottom: var(--border-width) solid var(--color-border); background: var(--color-bg-raised); }",
-		".docs-page__title { margin: 0; font-size: var(--font-size-sm); font-weight: var(--font-weight-semibold); }",
-		".docs-page__note { color: var(--color-text-muted); font-size: var(--font-size-xs); }",
-		".docs-page__main { display: flex; flex: 1 1 auto; min-height: 0; padding: var(--space-2); }",
-		".docs-page__doc { display: flex; flex: 1 1 auto; min-width: 0; min-height: 0; }",
-		".docs-page__doc > .doc { flex: 1 1 auto; }",
-		".docs-page__hint { padding: var(--space-1) var(--space-3); border-top: var(--border-width) solid var(--color-border); color: var(--color-text-muted); font-size: var(--font-size-xs); }",
-	]
 
 	/// the page body: the header, the island region and its fallback.
 	var pageBody: ViewNode {
 		let input = "{\"title\":\"DocsLite\",\"room\":\"docs\",\"peer\":\(peer)}"
 		let args = "{\"input\":\(JSONString.quote(input))}"
 		let fallback = DocsLite.body(input)
-		return Div(class: "docs-page") {
-			Div(class: "docs-page__bar") {
-				Heading("DocsLite · phase 5", level: .h1, class: "docs-page__title")
+		return Div {
+			Div {
+				Heading("DocsLite · phase 5", level: .h1).styled(DocsPageStyle.title)
 				Element(.span, [
-					.class(ClassName("docs-page__note")),
 					.custom(name: "data-gfx-status", value: ""),
 				]) {
 					Text("canvas surface · caret IME · peer \(peer)")
-				}
-			}
-			Div(class: "docs-page__main") {
+				}.styled(DocsPageStyle.note)
+			}.styled(DocsPageStyle.bar)
+			Div {
 				Element(.div, [
-					.class(ClassName("docs-page__doc")),
 					.custom(name: "data-webui-island", value: "editor"),
 					.custom(name: "data-webui-island-resize", value: "true"),
 					.custom(name: "data-webui-args", value: args),
@@ -109,12 +183,12 @@ struct DocsDocument: View {
 					.custom(name: "data-doc-peer", value: "\(peer)"),
 				]) {
 					fallback
-				}
-			}
-			Element(.div, [.class(ClassName("docs-page__hint"))]) {
+				}.styled(DocsPageStyle.doc)
+			}.styled(DocsPageStyle.main)
+			Element(.div, []) {
 				Text("type · shift+arrows select · ⌘B / ⌘I / ⌘U · ⌘Z undo · ⇧⌘Z redo")
-			}
-		}.viewNode
+			}.styled(DocsPageStyle.hint)
+		}.styled(DocsPageStyle.page).styleScope(DocsPageStyle.self)
 	}
 }
 

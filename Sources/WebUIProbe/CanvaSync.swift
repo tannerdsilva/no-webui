@@ -20,6 +20,11 @@ import WebUIServer
 // the fan-out, and this file owns only the Canva step — decode the record and
 // apply it to the room's document.
 //
+// this page renders the phase-2 chrome through the same ``CanvaPageStyle``
+// catalog, so the two pages cannot drift: one page-scoped vocabulary, two
+// documents. the region's selector table rides the same door for the same
+// reason (see ``CanvaPageStyle/regionStyles``).
+//
 // the meta tags are the gate's server identity: a stale process on the port
 // answers without them.
 
@@ -45,7 +50,7 @@ struct CanvaSyncPage: View {
 				capabilities: ["canva-workspace", "sync", "storage", "offline"],
 				islandURLs: ["canva-workspace": "/__assets/webui-canva-workspace.wasm"]
 			),
-			rawStyles: CanvaDocument.styles
+			rawStyles: CanvaPageStyle.regionStyles
 		)
 	}
 
@@ -55,40 +60,39 @@ struct CanvaSyncPage: View {
 		let input = "{\"count\":10000,\"seed\":7}"
 		let args = "{\"input\":\(JSONString.quote(input))}"
 		let fallback = CanvaWorkspace.region(CanvaWorkspace.seed(input), width: nil)
-		return Div(class: "canva-page") {
-			Div(class: "canva-page__bar") {
-				Heading("CanvaLite · multiplayer", level: .h1, class: "canva-page__title")
+		return Div {
+			Div {
+				Heading("CanvaLite · multiplayer", level: .h1).styled(CanvaPageStyle.title)
 				Element(.span, [
-					.class(ClassName("canva-page__note")),
 					.custom(name: "data-gfx-status", value: ""),
 				]) {
 					Text("canvas 2d · wdl1 · 3 peers")
-				}
-			}
-			Div(class: "canva-page__main") {
-				Div(class: "canva-page__workspace") {
+				}.styled(CanvaPageStyle.note)
+			}.styled(CanvaPageStyle.bar)
+			Div {
+				Div {
 					Element(.div, [
 						.custom(name: "data-webui-island", value: "canva-workspace"),
 						.custom(name: "data-webui-island-resize", value: "true"),
 						.custom(name: "data-webui-args", value: args),
 					]) {
 						fallback
-					}
-				}
-				Div(class: "canva-page__side") {
-					Heading("Multiplayer", level: .h2, class: "canva-page__title")
-					Element(.p, [.class(ClassName("canva-page__note"))]) {
+					}.styled(CanvaPageStyle.island)
+				}.styled(CanvaPageStyle.workspace)
+				Div {
+					Heading("Multiplayer", level: .h2).styled(CanvaPageStyle.title)
+					Element(.p, []) {
 						Text("leader-elected WUI2 link · one room socket · BroadcastChannel mirrors")
-					}
-					Element(.p, [.class(ClassName("canva-page__note"))]) {
+					}.styled(CanvaPageStyle.note)
+					Element(.p, []) {
 						Text("drag a shape: the pose is stamped in swift, sent on the durable lane and applied by every replica that sees a newer stamp.")
-					}
-					Element(.p, [.class(ClassName("canva-page__note"))]) {
+					}.styled(CanvaPageStyle.note)
+					Element(.p, []) {
 						Text("go offline, drag, reload — the IndexedDB byte log replays through the island's own log door.")
-					}
-				}
-			}
-		}.viewNode
+					}.styled(CanvaPageStyle.note)
+				}.styled(CanvaPageStyle.side)
+			}.styled(CanvaPageStyle.main)
+		}.styled(CanvaPageStyle.page).styleScope(CanvaPageStyle.self)
 	}
 }
 

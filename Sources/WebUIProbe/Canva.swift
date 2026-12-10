@@ -61,6 +61,167 @@ struct RegionMount: View {
 	}
 }
 
+// MARK: - CanvaPageStyle
+
+/// the canva page's own style vocabulary, co-located with the markup it dresses.
+///
+/// every rule this page's own elements render is a `Style`, in the order the
+/// deleted `rawStyles` table carried it, so the document's walk compiles them
+/// into `@layer host` beside the sheet. the island mount the page builds carries
+/// its own token instead of matching `[data-webui-island]`, so that rule names a
+/// node this page renders rather than an attribute a later wave might rename.
+///
+/// the region's *own* classes are the one thing the page cannot address by
+/// token: `CanvaStyle.Class` names them in `WebUICanvaWorkspace`, and a `Style`
+/// is selected by its own token, so only that target can render the class its
+/// rules are keyed on. ``regionStyles`` is that remaining selector table,
+/// documented there.
+enum CanvaPageStyle: StyleScope {
+	/// every style the page can render, in emit order.
+	static var allStyles: [Style] { [page, bar, title, main, workspace, island, side, note] }
+
+	/// the page frame: a column that fills the viewport.
+	static let page = Style([
+		.display(.flex),
+		decl(.flexDirection, "column"),
+		.height(.custom("100vh")),
+		.minHeight(.zero),
+	])
+
+	/// the header strip: the title and the canvas-status readout.
+	static let bar = Style([
+		.display(.flex),
+		.alignItems(.center),
+		.justifyContent(.spaceBetween),
+		decl(.gap, "var(--space-3)"),
+		decl(.padding, "var(--space-2) var(--space-3)"),
+		decl(.custom("border-bottom"), "var(--border-width) solid var(--color-border)"),
+		decl(.custom("background"), "var(--color-bg-raised)"),
+	])
+
+	/// the page title in the header and the side panel's heading.
+	static let title = Style([
+		.margin(.zero),
+		.fontSize(.sm),
+		.fontWeight(.semibold),
+	])
+
+	/// the workspace row: the artboard column beside the sign-off panel.
+	static let main = Style([
+		.display(.flex),
+		.flex(FlexShorthand(grow: 1, shrink: 1, basis: .auto)),
+		.minHeight(.zero),
+	])
+
+	/// the artboard's mount column.
+	static let workspace = Style([
+		.flex(FlexShorthand(grow: 1, shrink: 1, basis: .auto)),
+		.minWidth(.zero),
+		.minHeight(.zero),
+		.display(.flex),
+	])
+
+	/// the island mount: the artboard region is the mount's whole box.
+	///
+	/// the rule the page used to write as `.canva-page__workspace > [data-webui-island]`
+	/// now lands on the mount element itself, so the selector names a node this
+	/// page renders instead of an attribute a later wave might rename.
+	static let island = Style([
+		.display(.flex),
+		.flex(FlexShorthand(grow: 1, shrink: 1, basis: .auto)),
+		.minWidth(.zero),
+		.minHeight(.zero),
+	])
+
+	/// the sign-off panel beside the artboard.
+	static let side = Style([
+		.width(.rem(18)),
+		.flex(FlexShorthand(grow: 0, shrink: 0, basis: .auto)),
+		decl(.custom("border-inline-start"), "var(--border-width) solid var(--color-border)"),
+		decl(.padding, "var(--space-3)"),
+		.overflow(.auto),
+		decl(.custom("background"), "var(--color-bg-subtle)"),
+		.display(.flex),
+		decl(.flexDirection, "column"),
+		decl(.gap, "var(--space-3)"),
+	])
+
+	/// the muted caption under the header and in the panel.
+	static let note = Style([
+		.color(.textMuted),
+		.fontSize(.xs),
+		decl(.custom("line-height"), "1.5"),
+	])
+
+	/// the region's own rules, which only the region can name.
+	///
+	/// `WebUICanvaWorkspace` spells these seven classes (`CanvaStyle.Class`) and
+	/// its `StyleScope` catalog is empty by that target's decision (T22): a `Style`
+	/// is addressed by its own token, so a rule for `.canva__surface` cannot be
+	/// written here — the region must render the token first. until
+	/// `CanvaWorkspace` adopts `.styled(…)` for its chrome, this page keeps the
+	/// declarations as a selector table; it is the one `[String]` css payload the
+	/// four workspace probes still carry, and the declarations are byte-identical
+	/// to the ones this page has always served.
+	static let regionStyles: [String] = [
+		".canva { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; min-width: 0; }",
+		".canva__toolbar { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3); border-bottom: var(--border-width) solid var(--color-border); background: var(--color-bg-raised); flex-wrap: wrap; }",
+		".canva__title { font-size: var(--font-size-xs); font-weight: var(--font-weight-semibold); margin-inline-end: var(--space-2); }",
+		".canva__stage { position: relative; flex: 1 1 auto; min-height: 0; min-width: 0; }",
+		".canva__surface { display: block; width: 100%; height: 100%; touch-action: none; cursor: crosshair; outline: none; }",
+		".canva__status { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-1) var(--space-3); border-top: var(--border-width) solid var(--color-border); color: var(--color-text-muted); font-size: var(--font-size-xs); background: var(--color-bg-raised); }",
+		".canva__count { font-family: var(--font-mono); color: var(--color-text); }",
+	]
+
+	/// one declaration the typed factory list does not name, through the audited
+	/// `raw` door.
+	///
+	/// the value is a literal, so a rejection is a programming error rather than a
+	/// runtime input: it traps at the first render instead of shipping a rule that
+	/// silently lost a declaration.
+	private static func decl(_ property: CSSProperty, _ value: String) -> StyleDecl {
+		guard let declaration = StyleDecl.raw(property, value) else {
+			preconditionFailure("CanvaPageStyle: a raw declaration is not legal css")
+		}
+		return declaration
+	}
+}
+
+// MARK: - CanvaSignatureStyle
+
+/// the signature pad's frame inside this page, as its own scope.
+///
+/// it is not part of ``CanvaPageStyle`` because the phase-3 page renders the same
+/// chrome without a pad, and a catalog is shipped whole: a rule in the shared
+/// scope that no phase-3 element names would be exactly the bytes-matching-
+/// nothing the type system exists to prevent.
+///
+/// the sheet gives `.sigpad` a `26rem` ceiling; the panel the pad rides is
+/// narrower than that, and the pad is the panel's whole width. the override is a
+/// `.descendant` branch of the wrapper this scope names, so it reaches the pad
+/// inside this page and no other `.sigpad` on the document — the declaration the
+/// page used to leak globally as a bare selector.
+enum CanvaSignatureStyle: StyleScope {
+	/// every style the pad's mount can render, in emit order.
+	static var allStyles: [Style] { [pad] }
+
+	/// the pad's frame: the sheet's ceiling lifted, and only under this wrapper.
+	static let pad = Style([
+		decl(.maxWidth, "none"),
+	], branches: [
+		.descendant(.sheet(SheetClass.sigpad)),
+	])
+
+	/// one declaration the typed factory list does not name, through the audited
+	/// `raw` door.
+	private static func decl(_ property: CSSProperty, _ value: String) -> StyleDecl {
+		guard let declaration = StyleDecl.raw(property, value) else {
+			preconditionFailure("CanvaSignatureStyle: a raw declaration is not legal css")
+		}
+		return declaration
+	}
+}
+
 /// the page: a toolbar strip, the workspace region and the sign-off panel.
 struct CanvaDocument: View {
 	/// the per-render token the server minted.
@@ -111,48 +272,28 @@ struct CanvaDocument: View {
 				devHUD: hud ? true : nil,
 				buildStamp: buildStamp
 			),
-			rawStyles: Self.styles
+			// the region's own selectors, which only the region can name — see
+			// ``CanvaPageStyle/regionStyles``.
+			rawStyles: CanvaPageStyle.regionStyles
 		)
 	}
-
-	/// page-scoped styles: the stage fills the viewport and the canvas owns the
-	/// pointer surface, so the browser never scrolls under a drag.
-	static let styles: [String] = [
-		".canva-page { display: flex; flex-direction: column; height: 100vh; min-height: 0; }",
-		".canva-page__bar { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-2) var(--space-3); border-bottom: var(--border-width) solid var(--color-border); background: var(--color-bg-raised); }",
-		".canva-page__title { margin: 0; font-size: var(--font-size-sm); font-weight: var(--font-weight-semibold); }",
-		".canva-page__main { display: flex; flex: 1 1 auto; min-height: 0; }",
-		".canva-page__workspace { flex: 1 1 auto; min-width: 0; min-height: 0; display: flex; }",
-		".canva-page__workspace > [data-webui-island] { display: flex; flex: 1 1 auto; min-width: 0; min-height: 0; }",
-		".canva-page__side { width: 18rem; flex: 0 0 auto; border-inline-start: var(--border-width) solid var(--color-border); padding: var(--space-3); overflow: auto; background: var(--color-bg-subtle); display: flex; flex-direction: column; gap: var(--space-3); }",
-		".canva { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; min-width: 0; }",
-		".canva__toolbar { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3); border-bottom: var(--border-width) solid var(--color-border); background: var(--color-bg-raised); flex-wrap: wrap; }",
-		".canva__title { font-size: var(--font-size-xs); font-weight: var(--font-weight-semibold); margin-inline-end: var(--space-2); }",
-		".canva__stage { position: relative; flex: 1 1 auto; min-height: 0; min-width: 0; }",
-		".canva__surface { display: block; width: 100%; height: 100%; touch-action: none; cursor: crosshair; outline: none; }",
-		".canva__status { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-1) var(--space-3); border-top: var(--border-width) solid var(--color-border); color: var(--color-text-muted); font-size: var(--font-size-xs); background: var(--color-bg-raised); }",
-		".canva__count { font-family: var(--font-mono); color: var(--color-text); }",
-		".canva-page__note { color: var(--color-text-muted); font-size: var(--font-size-xs); line-height: 1.5; }",
-		".sigpad { max-width: none; }",
-	]
 
 	/// the page body: the workspace island beside the signature panel.
 	var canvaBody: ViewNode {
 		let input = "{\"count\":10000,\"seed\":7}"
 		let args = "{\"input\":\(JSONString.quote(input))}"
 		let fallback = CanvaWorkspace.region(CanvaWorkspace.seed(input), width: nil)
-		return Div(class: "canva-page") {
-			Div(class: "canva-page__bar") {
-				Heading("CanvaLite · 10,000 shapes", level: .h1, class: "canva-page__title")
+		return Div {
+			Div {
+				Heading("CanvaLite · 10,000 shapes", level: .h1).styled(CanvaPageStyle.title)
 				Element(.span, [
-					.class(ClassName("canva-page__note")),
 					.custom(name: "data-gfx-status", value: ""),
 				]) {
 					Text("canvas 2d · wdl1")
-				}
-			}
-			Div(class: "canva-page__main") {
-				Div(class: "canva-page__workspace") {
+				}.styled(CanvaPageStyle.note)
+			}.styled(CanvaPageStyle.bar)
+			Div {
+				Div {
 					// the workspace mount: the same region markup `IslandView`
 					// emits, seeded from the same body the artifact runs.
 					Element(.div, [
@@ -161,26 +302,29 @@ struct CanvaDocument: View {
 						.custom(name: "data-webui-args", value: args),
 					]) {
 						fallback
-					}
-				}
-				Div(class: "canva-page__side") {
-					Heading("Sign-off", level: .h2, class: "canva-page__title")
+					}.styled(CanvaPageStyle.island)
+				}.styled(CanvaPageStyle.workspace)
+				Div {
+					Heading("Sign-off", level: .h2).styled(CanvaPageStyle.title)
 					// the pad is a capability island, not a static view: the engine
 					// fetches `/__assets/webui-signature.wasm` and mounts the region,
 					// and the region's first paint is the same `region` markup an
-					// absent artifact leaves in place.
-					RegionMount(
-						name: SignaturePad.islandName,
-						argsJSON: islandArgsJSON("Sign here"),
-						resize: true,
-						fallback: SignaturePad.region(SignaturePad.initialState(from: "Sign here"), width: nil)
-					)
-					Element(.p, [.class(ClassName("canva-page__note"))]) {
+					// absent artifact leaves in place. the wrapper is what scopes the
+					// page's `.sigpad` override to this panel.
+					Div {
+						RegionMount(
+							name: SignaturePad.islandName,
+							argsJSON: islandArgsJSON("Sign here"),
+							resize: true,
+							fallback: SignaturePad.region(SignaturePad.initialState(from: "Sign here"), width: nil)
+						)
+					}.styled(CanvaSignatureStyle.pad)
+					Element(.p, []) {
 						Text("Pressure-aware smoothing, pointer capture, exported png.")
-					}
-				}
-			}
-		}.viewNode
+					}.styled(CanvaPageStyle.note)
+				}.styled(CanvaPageStyle.side)
+			}.styled(CanvaPageStyle.main)
+		}.styled(CanvaPageStyle.page).styleScope(CanvaPageStyle.self)
 	}
 }
 

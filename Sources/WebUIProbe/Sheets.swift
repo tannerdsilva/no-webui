@@ -27,6 +27,96 @@ enum SheetsArtifacts {
 	static let workspaces = loadProbeArtifact(at: sheetsArtifactPath, label: "--sheets")
 }
 
+// MARK: - SheetsPageStyle
+
+/// the sheets page's own style vocabulary, co-located with the markup it dresses.
+///
+/// the sheet's chrome is `SheetsStyle`'s catalog, declared with `SheetsLite`:
+/// the region renders one `Style` token per element, so the page carries no rule
+/// for any `.sheet…` class — the nine this page used to list stopped matching
+/// anything when the region moved onto that scope, and they are deleted here
+/// rather than kept as bytes that name nothing. what is left is the page frame's
+/// own vocabulary, in the order the deleted `rawStyles` table carried it; the
+/// selectors are the catalog's tokens, so no page rule can collide with a class
+/// the shipped sheet also declares.
+enum SheetsPageStyle: StyleScope {
+	/// every style the page can render, in emit order.
+	static var allStyles: [Style] { [page, bar, title, note, main, workspace, island] }
+
+	/// the page frame: a column that fills the viewport.
+	static let page = Style([
+		.display(.flex),
+		decl(.flexDirection, "column"),
+		.height(.custom("100vh")),
+		.minHeight(.zero),
+	])
+
+	/// the header strip above the workspace.
+	static let bar = Style([
+		.display(.flex),
+		.alignItems(.center),
+		.justifyContent(.spaceBetween),
+		decl(.gap, "var(--space-3)"),
+		decl(.padding, "var(--space-2) var(--space-3)"),
+		decl(.custom("border-bottom"), "var(--border-width) solid var(--color-border)"),
+		decl(.custom("background"), "var(--color-bg-raised)"),
+	])
+
+	/// the page title in the header.
+	static let title = Style([
+		.margin(.zero),
+		.fontSize(.sm),
+		.fontWeight(.semibold),
+	])
+
+	/// the readout beside the title.
+	static let note = Style([
+		.color(.textMuted),
+		.fontSize(.xs),
+	])
+
+	/// the workspace row: the region fills what the header leaves.
+	static let main = Style([
+		.display(.flex),
+		.flex(FlexShorthand(grow: 1, shrink: 1, basis: .auto)),
+		.minHeight(.zero),
+	])
+
+	/// the region's mount column, inset off the page's own edges.
+	static let workspace = Style([
+		.flex(FlexShorthand(grow: 1, shrink: 1, basis: .auto)),
+		.minWidth(.zero),
+		.minHeight(.zero),
+		.display(.flex),
+		decl(.padding, "var(--space-2)"),
+	])
+
+	/// the island mount: the region is the mount's whole box.
+	///
+	/// the rule the page used to write as `.sheets-page__workspace > [data-webui-island]`
+	/// now lands on the mount element itself, so the selector names a node this
+	/// page renders instead of an attribute a later wave might rename.
+	static let island = Style([
+		.display(.flex),
+		.flex(FlexShorthand(grow: 1, shrink: 1, basis: .auto)),
+		.minWidth(.zero),
+		.minHeight(.zero),
+	])
+
+	/// one declaration the typed factory list does not name, through the audited
+	/// `raw` door.
+	///
+	/// the value is a literal, so a rejection is a programming error rather than a
+	/// runtime input: it traps at the first render instead of shipping a rule that
+	/// silently lost a declaration.
+	private static func decl(_ property: CSSProperty, _ value: String) -> StyleDecl {
+		guard let declaration = StyleDecl.raw(property, value) else {
+			preconditionFailure("SheetsPageStyle: a raw declaration is not legal css")
+		}
+		return declaration
+	}
+}
+
 // MARK: - SheetsDocument
 
 /// the page: a header, the sheet region and a footer.
@@ -73,59 +163,36 @@ struct SheetsDocument: View {
 				islandURLs: ["workspaces": "/__assets/webui-workspaces.wasm"],
 				devHUD: hud ? true : nil,
 				buildStamp: buildStamp
-			),
-			rawStyles: Self.styles
+			)
 		)
 	}
-
-	/// page-scoped styles: the sheet fills the viewport, and the canvas owns the
-	/// pointer surface so the browser never scrolls under a wheel.
-	static let styles: [String] = [
-		".sheets-page { display: flex; flex-direction: column; height: 100vh; min-height: 0; }",
-		".sheets-page__bar { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-2) var(--space-3); border-bottom: var(--border-width) solid var(--color-border); background: var(--color-bg-raised); }",
-		".sheets-page__title { margin: 0; font-size: var(--font-size-sm); font-weight: var(--font-weight-semibold); }",
-		".sheets-page__note { color: var(--color-text-muted); font-size: var(--font-size-xs); }",
-		".sheets-page__main { display: flex; flex: 1 1 auto; min-height: 0; }",
-		".sheets-page__workspace { flex: 1 1 auto; min-width: 0; min-height: 0; display: flex; padding: var(--space-2); }",
-		".sheets-page__workspace > [data-webui-island] { display: flex; flex: 1 1 auto; min-width: 0; min-height: 0; }",
-		".sheet { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; min-width: 0; border: var(--border-width) solid var(--color-border); border-radius: var(--radius-md); overflow: hidden; background: var(--color-bg-raised); }",
-		".sheet__bar { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-1) var(--space-2); border-bottom: var(--border-width) solid var(--color-border); background: var(--color-bg-subtle); flex-wrap: wrap; }",
-		".sheet__title { font-size: var(--font-size-xs); font-weight: var(--font-weight-semibold); }",
-		".sheet__meta { color: var(--color-text-muted); font-size: var(--font-size-xs); font-family: var(--font-mono); margin-inline-end: auto; }",
-		".sheet__surface { position: relative; flex: 1 1 auto; min-height: 0; min-width: 0; }",
-		".sheet__canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: cell; outline: none; }",
-		".sheet__status { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding: var(--space-1) var(--space-2); border-top: var(--border-width) solid var(--color-border); font-size: var(--font-size-xs); color: var(--color-text-muted); background: var(--color-bg-raised); }",
-		".sheet__stat { font-family: var(--font-mono); color: var(--color-text); }",
-		".sheet__hint { color: var(--color-text-muted); }",
-	]
 
 	/// the page body: the header and the sheet region.
 	var sheetsBody: ViewNode {
 		let input = "{\"rows\":1000000,\"columns\":100}"
 		let args = "{\"input\":\(JSONString.quote(input))}"
 		let fallback = SheetsLite.body(input, width: nil)
-		return Div(class: "sheets-page") {
-			Div(class: "sheets-page__bar") {
-				Heading("SheetsLite · 1,000,000 × 100", level: .h1, class: "sheets-page__title")
+		return Div {
+			Div {
+				Heading("SheetsLite · 1,000,000 × 100", level: .h1).styled(SheetsPageStyle.title)
 				Element(.span, [
-					.class(ClassName("sheets-page__note")),
 					.custom(name: "data-gfx-status", value: ""),
 				]) {
 					Text("canvas 2d · wdl1")
-				}
-			}
-			Div(class: "sheets-page__main") {
-				Div(class: "sheets-page__workspace") {
+				}.styled(SheetsPageStyle.note)
+			}.styled(SheetsPageStyle.bar)
+			Div {
+				Div {
 					Element(.div, [
 						.custom(name: "data-webui-island", value: "workspaces"),
 						.custom(name: "data-webui-island-resize", value: "true"),
 						.custom(name: "data-webui-args", value: args),
 					]) {
 						fallback
-					}
-				}
-			}
-		}.viewNode
+					}.styled(SheetsPageStyle.island)
+				}.styled(SheetsPageStyle.workspace)
+			}.styled(SheetsPageStyle.main)
+		}.styled(SheetsPageStyle.page).styleScope(SheetsPageStyle.self)
 	}
 }
 
