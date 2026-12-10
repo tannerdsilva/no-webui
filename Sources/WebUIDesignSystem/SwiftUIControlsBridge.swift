@@ -99,7 +99,7 @@ public struct Stepper: View {
 	/// one button's attributes, in the order the renderer emitted them:
 	/// the class, the derived id, the accessible name.
 	private func buttonAttributes(_ suffix: String, label: String) -> [ElementAttribute] {
-		var attributes: [ElementAttribute] = [.class("stepper__btn")]
+		var attributes: [ElementAttribute] = [.sheetClass(SheetClass.stepperBtn)]
 		if let id { attributes.append(.id("\(id)-\(suffix)")) }
 		attributes.append(.aria([.label(label)]))
 		return attributes
@@ -117,7 +117,7 @@ public struct Stepper: View {
 			Element(.button, buttonAttributes("dec", label: RenderContext.currentStrings.decrease)) {
 				Text("−")
 			}
-			Element(.span, [.class("stepper__value")]) { Text("\(value)") }
+			Element(.span, [.sheetClass(SheetClass.stepperValue)]) { Text("\(value)") }
 			Element(.button, buttonAttributes("inc", label: RenderContext.currentStrings.increase)) {
 				Text("+")
 			}
@@ -289,11 +289,11 @@ public struct ProgressView: View {
 		]
 		return Element(.div, root) {
 			Element(.div, [
-				.class("progress__bar"),
+				.sheetClass(SheetClass.progressBar),
 				.custom(name: "style", value: "width: \(pct)%"),
 			]) {
 				if showLabel {
-					Element(.span, [.class("progress__label")]) { Text("\(pct)%") }
+					Element(.span, [.sheetClass(SheetClass.progressLabel)]) { Text("\(pct)%") }
 				}
 			}
 		}.viewNode
@@ -338,9 +338,9 @@ public struct ProgressView: View {
 		return Element(.div, root) {
 			ring
 			if label != nil || sublabel != nil {
-				Element(.span, [.class("ring__label")]) {
+				Element(.span, [.sheetClass(SheetClass.ringLabel)]) {
 					if let label { Text(label) }
-					if let sublabel { Element(.span, [.class("ring__label-sub")]) { Text(sublabel) } }
+					if let sublabel { Element(.span, [.sheetClass(SheetClass.ringLabelSub)]) { Text(sublabel) } }
 				}
 			}
 		}.viewNode
@@ -380,10 +380,10 @@ public struct Gauge: View {
 			case .warning: toneClass = "progress--warning"
 			case .danger: toneClass = "progress--danger"
 		}
-		return Element(.div, [.class("stat")]) {
-			Element(.div, [.class("stat__row")]) {
-				Element(.span, [.class("stat__label")]) { Text(title) }
-				Element(.span, [.class("stat__value")]) { Text(display ?? "\(pct)%") }
+		return Element(.div, [.sheetClass(SheetClass.stat)]) {
+			Element(.div, [.sheetClass(SheetClass.statRow)]) {
+				Element(.span, [.sheetClass(SheetClass.statLabel)]) { Text(title) }
+				Element(.span, [.sheetClass(SheetClass.statValue)]) { Text(display ?? "\(pct)%") }
 			}
 			Element(.div, [
 				.class(ClassName("progress \(toneClass) progress--md")),
@@ -391,7 +391,7 @@ public struct Gauge: View {
 				.aria([.valuenow(pct), .valuemin(0), .valuemax(100)]),
 			]) {
 				Element(.div, [
-					.class("progress__bar"),
+					.sheetClass(SheetClass.progressBar),
 					.custom(name: "style", value: "width: \(pct)%"),
 				])
 			}
@@ -450,30 +450,30 @@ public struct DatePicker: View {
 	}
 
 	public var body: some View {
-		var root: [ElementAttribute] = [.class("date-picker")]
+		var root: [ElementAttribute] = [.sheetClass(SheetClass.datePicker)]
 		if let id {
 			root.append(contentsOf: wiredControlAttributeList(id: id, event: .click, handler: onChange))
 		}
 
 		var grid: [ViewNode] = []
 		for wd in weekdays {
-			grid.append(Element(.div, [.class("date-picker__weekday")]) { Text(wd) }.viewNode)
+			grid.append(Element(.div, [.sheetClass(SheetClass.datePickerWeekday)]) { Text(wd) }.viewNode)
 		}
 		for (i, day) in days.enumerated() {
 			grid.append(Element(.button, dayAttributes(day, index: i)) { Text("\(day.num)") }.viewNode)
 		}
 
 		return Element(.div, root) {
-			Element(.div, [.class("date-picker__header")]) {
-				Element(.button, [.class("date-picker__nav"), .aria([.label(RenderContext.currentStrings.previous)])]) {
+			Element(.div, [.sheetClass(SheetClass.datePickerHeader)]) {
+				Element(.button, [.sheetClass(SheetClass.datePickerNav), .aria([.label(RenderContext.currentStrings.previous)])]) {
 					Text("‹")
 				}
-				Element(.div, [.class("date-picker__month")]) { Text(month) }
-				Element(.button, [.class("date-picker__nav"), .aria([.label(RenderContext.currentStrings.next)])]) {
+				Element(.div, [.sheetClass(SheetClass.datePickerMonth)]) { Text(month) }
+				Element(.button, [.sheetClass(SheetClass.datePickerNav), .aria([.label(RenderContext.currentStrings.next)])]) {
 					Text("›")
 				}
 			}
-			Element(.div, [.class("date-picker__grid")]) { .group(grid) }
+			Element(.div, [.sheetClass(SheetClass.datePickerGrid)]) { .group(grid) }
 		}
 	}
 }
@@ -533,7 +533,7 @@ public struct TextEditor: View {
 	}
 
 	public var body: some View {
-		var attributes: [ElementAttribute] = [.class("textarea")]
+		var attributes: [ElementAttribute] = [.sheetClass(SheetClass.textarea)]
 		if let id { attributes.append(.id(id)) }
 		attributes.append(.rows(rows))
 		if !placeholder.isEmpty { attributes.append(.placeholder(placeholder)) }
@@ -592,21 +592,21 @@ public struct List: View {
 				WebUIIcon(icon, size: .slot)
 			}.viewNode)
 		}
-		nodes.append(Element(.span, [.class("list__body")]) {
-			Element(.span, [.class("list__title")]) { Text(item.title) }
+		nodes.append(Element(.span, [.sheetClass(SheetClass.listBody)]) {
+			Element(.span, [.sheetClass(SheetClass.listTitle)]) { Text(item.title) }
 			if let subtitle = item.subtitle {
-				Element(.span, [.class("list__sub")]) { Text(subtitle) }
+				Element(.span, [.sheetClass(SheetClass.listSub)]) { Text(subtitle) }
 			}
 		}.viewNode)
 		if let meta = item.meta {
-			nodes.append(Element(.span, [.class("list__meta")]) { Text(meta) }.viewNode)
+			nodes.append(Element(.span, [.sheetClass(SheetClass.listMeta)]) { Text(meta) }.viewNode)
 		}
 		return nodes
 	}
 
 	public var body: some View {
 		var root: [ElementAttribute] = [
-			.class("list"),
+			.sheetClass(SheetClass.list),
 			.id(id),
 		]
 		root.append(contentsOf: wiredControlAttributeList(id: id, event: .click, handler: onSelect))
@@ -638,7 +638,7 @@ public struct LazyVStack: View {
 	}
 
 	public var body: some View {
-		Element(.div, [.class("vstack")]) { children }
+		Element(.div, [.sheetClass(SheetClass.vstack)]) { children }
 	}
 }
 
@@ -653,7 +653,7 @@ public struct LazyHStack: View {
 	}
 
 	public var body: some View {
-		Element(.div, [.class("hstack")]) { children }
+		Element(.div, [.sheetClass(SheetClass.hstack)]) { children }
 	}
 }
 
@@ -694,7 +694,7 @@ public struct LazyHGrid: View {
 	}
 
 	public var body: some View {
-		Element(.div, [.class("row")]) { children }
+		Element(.div, [.sheetClass(SheetClass.row)]) { children }
 	}
 }
 
@@ -818,8 +818,8 @@ public struct NavigationStack: View {
 
 		var brandNode: ViewNode = .empty
 		if let brand {
-			brandNode = Element(.a, [.class("navbar__brand"), .href("/")]) {
-				Element(.span, [.class("navbar__brand-mark")])
+			brandNode = Element(.a, [.sheetClass(SheetClass.navbarBrand), .href("/")]) {
+				Element(.span, [.sheetClass(SheetClass.navbarBrandMark)])
 				Text(brand)
 			}.viewNode
 		}
@@ -830,7 +830,7 @@ public struct NavigationStack: View {
 			if let sid = search.id { field.append(.id(sid)) }
 			field.append(.placeholder(search.placeholder))
 			field.append(.aria([.label(search.placeholder)]))
-			searchNode = Element(.label, [.class("navbar__search"), .role(.search)]) {
+			searchNode = Element(.label, [.sheetClass(SheetClass.navbarSearch), .role(.search)]) {
 				VoidElement(.input, field)
 				if let shortcut = search.shortcut {
 					Element(.kbd) { Text(shortcut) }
@@ -844,13 +844,13 @@ public struct NavigationStack: View {
 			for (index, link) in links.enumerated() {
 				linkNodes.append(Element(.a, linkAttributes(link, index: index)) { Text(link.label) }.viewNode)
 			}
-			linksNode = Element(.div, [.class("navbar__links")]) { .group(linkNodes) }.viewNode
+			linksNode = Element(.div, [.sheetClass(SheetClass.navbarLinks)]) { .group(linkNodes) }.viewNode
 		}
 
 		var menuNode: ViewNode = .empty
 		if mobileMenu {
 			menuNode = Element(.button, [
-				.class("navbar__hamburger"),
+				.sheetClass(SheetClass.navbarHamburger),
 				.type("button"),
 				.aria([.label(mobileMenuLabel)]),
 			]) {
@@ -865,7 +865,7 @@ public struct NavigationStack: View {
 			searchNode
 			linksNode
 			if hasActions {
-				Element(.div, [.class("navbar__actions")]) { actions }
+				Element(.div, [.sheetClass(SheetClass.navbarActions)]) { actions }
 			}
 			menuNode
 		}
@@ -963,7 +963,7 @@ public struct TabView: View {
 		let base = id
 		let me = base.map { ElementRef.stable($0) } ?? ElementRef.stable("webui-tabs")
 
-		var root: [ElementAttribute] = [.class("tabs")]
+		var root: [ElementAttribute] = [.sheetClass(SheetClass.tabs)]
 		if let id { root.append(.id(id)) }
 		root.append(.role(.tablist))
 
@@ -1014,10 +1014,10 @@ public struct DisclosureGroup: View {
 		Details(
 			open: isExpanded,
 			preserveOpen: id != nil,
-			attributes: [.class(ClassName("disclosure"))] + (id.map { [.id($0)] } ?? []),
-			summaryAttributes: [.class(ClassName("disclosure__summary"))],
+			attributes: [.sheetClass(SheetClass.disclosure)] + (id.map { [.id($0)] } ?? []),
+			summaryAttributes: [.sheetClass(SheetClass.disclosureSummary)],
 			summary: { Text(summary) },
-			content: { Div(class: ClassName("disclosure__body")) { children } }
+			content: { Div(class: ClassName(SheetClass.disclosureBody.css)) { children } }
 		)
 	}
 }
@@ -1086,12 +1086,12 @@ public struct LabeledContent: View {
 			row.append(Element(.span, [.class(ClassName(cls))]) { Text(note) }.viewNode)
 		}
 		if let count {
-			row.append(Element(.span, [.class("field__count")]) { Text(count) }.viewNode)
+			row.append(Element(.span, [.sheetClass(SheetClass.fieldCount)]) { Text(count) }.viewNode)
 		}
 
-		return Element(.div, [.class("field")]) {
+		return Element(.div, [.sheetClass(SheetClass.field)]) {
 			if !row.isEmpty {
-				Element(.div, [.class("field__row")]) { .group(row) }
+				Element(.div, [.sheetClass(SheetClass.fieldRow)]) { .group(row) }
 			}
 			children
 			if let helper {
@@ -1115,7 +1115,7 @@ public struct ControlGroup: View {
 	}
 
 	public var body: some View {
-		Element(.div, [.class("button-group"), .role(.group)]) { children }
+		Element(.div, [.sheetClass(SheetClass.buttonGroup), .role(.group)]) { children }
 	}
 }
 
@@ -1205,6 +1205,6 @@ public struct ToolbarItem: View {
 	}
 
 	public var body: some View {
-		Element(.div, [.class("navbar__actions"), .role(.group)]) { children }
+		Element(.div, [.sheetClass(SheetClass.navbarActions), .role(.group)]) { children }
 	}
 }
