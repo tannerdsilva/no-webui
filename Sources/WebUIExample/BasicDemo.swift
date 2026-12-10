@@ -3,6 +3,31 @@ import WebUI
 import WebUIDesignSystem
 import WebUIServer
 
+// MARK: - the page's own vocabulary
+
+/// the sign-in form's one field: the input's `name` and the handler's decode
+/// read the same declaration, so the control and the parse cannot drift.
+private let loginNameField = FormField<String>("name")
+
+/// the declarations of one style.
+///
+/// `StyleDecl.raw` answers `nil` for a value that would end the declaration or
+/// escape the style element; every value below is a literal in this file, so a
+/// drop is a mistake here rather than a caller's input — and a dropped
+/// declaration shows in the page instead of being rewritten.
+private func decls(_ entries: StyleDecl?...) -> [StyleDecl] {
+	entries.compactMap { $0 }
+}
+
+/// one `class` attribute from control tokens, in emit order.
+///
+/// a `ClassName` names one token by construction and a control carries several
+/// (`button button--secondary button--sm`); this joins the declared tokens with
+/// the space the element merge uses, so no call site spells a class list by hand.
+private func controlClasses(_ tokens: ControlClass...) -> ClassName {
+	ClassName(tokens.map(\.rawValue).joined(separator: " "))
+}
+
 // MARK: - the acceptance demo, as a WebApp
 //
 // one `WebApp` value is the whole server: the route table is `body`, the client
@@ -120,7 +145,7 @@ func tickStream() -> AsyncStream<SSEEvent> {
 func handleLogin(request: HTTPRequest, model: Store<DemoModel>) async -> HTTPResponse {
 	var parsed = ""
 	if case .form(let values) = request.body {
-		parsed = values.string("name") ?? ""
+		parsed = loginNameField.decode(values) ?? ""
 	}
 	let name = parsed.isEmpty ? "anonymous" : parsed
 	model.commit { $0.signIn = name }
@@ -163,100 +188,110 @@ struct DashboardPage: SceneStatefulPage {
 
 	func initialState() -> DemoModel { DemoModel() }
 
-	/// the document the rendered body is wrapped in. the runtime config (this
+	/// the document the rendered body is wrapped in. the node the render loop
+	/// produced travels in whole, so the document's own walk harvests the page's
+	/// style catalog into one `@layer host` block. the runtime config (this
 	/// render's token, the build's stamp) travels verbatim, so a page's socket
 	/// binds back to the session that rendered it.
-	static func document(_ body: String, _ runtime: RuntimeConfig) -> String {
+	static func document(_ body: ViewNode, _ runtime: RuntimeConfig) -> any BufferRendering {
 		WebUIDocument(
+			body: body,
 			title: "Wave 3 · acceptance demo",
-			body: .trusted(body),
 			includeRuntime: true,
-			runtimeConfig: runtime,
-			rawStyles: demoStyles
-		).markup.html
+			runtimeConfig: runtime
+		)
 	}
 
 	func body(_ state: Binding<DemoModel>) -> some View {
-		Div(id: WebUIServer.pageRegionID, class: "demo-app") {
-			Header(class: "demo-app__header") {
+		Div(id: WebUIServer.pageRegionID) {
+			Header {
 				Heading("Wave 3 · acceptance demo", level: .h1)
 				Paragraph("one server, four routes — click, submit a form, upload a file, receive an SSE stream.")
+					.styled(DemoPageStyles.headerText)
 			}
+			.styled(DemoPageStyles.header)
 			WebUICard(elevation: .flat) {
 				Heading("The routes", level: .h3)
-				Div(class: "demo-routes") {
-					Span(class: "demo-routes__label") { Text("GET  /") }
+				Div {
+					Span { Text("GET  /") }.styled(DemoPageStyles.routeLabel)
 					Span { Text("the dashboard you are reading") }
-					Span(class: "demo-routes__label") { Text("POST /login") }
+					Span { Text("POST /login") }.styled(DemoPageStyles.routeLabel)
 					Span { Text("a real form POST, parsed via FormValues, answered with a 303 redirect") }
-					Span(class: "demo-routes__label") { Text("POST /upload") }
+					Span { Text("POST /upload") }.styled(DemoPageStyles.routeLabel)
 					Span { Text("multipart upload, persisted to the temp dir, answered with a byte + sha-256 proof") }
-					Span(class: "demo-routes__label") { Text("GET  /events") }
+					Span { Text("GET  /events") }.styled(DemoPageStyles.routeLabel)
 					Span { Text("a server-sent-event feed of three events") }
 				}
+				.styled(DemoPageStyles.routes)
 			}
-			Div(class: "demo-grid") {
+			Div {
 				WebUICard(elevation: .elevated) {
 					Heading("Live counter", level: .h3)
 					Paragraph("a click mutates the page's state; the server re-renders and ships only what moved.")
-					Div(class: "demo-actions") {
-						Button("−", id: "btn-dec", class: ClassName("button button--secondary button--sm"), action: {
+					Div {
+						Button("−", id: "btn-dec", class: controlClasses(.button, .buttonSecondary, .buttonSmall), action: {
 							state.count.wrappedValue -= 1
 						})
-						Span(class: "demo-count") { Text("count: \(state.count.wrappedValue)") }
+						Span { Text("count: \(state.count.wrappedValue)") }
+							.styled(DemoPageStyles.count)
 							.id("dash-count")
 							.attribute("data-component-id", "dash-count")
 							.attribute("role", "status")
-						Button("+", id: "btn-inc", class: ClassName("button button--primary button--sm"), action: {
+						Button("+", id: "btn-inc", class: controlClasses(.button, .buttonPrimary, .buttonSmall), action: {
 							state.count.wrappedValue += 1
 						})
-						Button("reset", id: "btn-reset", class: ClassName("button button--ghost button--sm"), action: {
+						Button("reset", id: "btn-reset", class: controlClasses(.button, .buttonGhost, .buttonSmall), action: {
 							state.count.wrappedValue = 0
 						})
 					}
+					.styled(DemoPageStyles.actions)
 				}
 				WebUICard(elevation: .elevated) {
 					Heading("Sign in", level: .h3)
 					Paragraph("a native urlencoded POST — no script intercepts the submit; the server parses it and redirects back here.")
-					Form(action: "/login", method: .post) {
-						Input(id: "login-name", name: "name", placeholder: "ada lovelace", type: .text)
-						Div(class: "demo-actions") {
-							Button("Sign in", id: "login-submit", class: ClassName("button button--primary button--sm"))
+					Form(to: LoginPath()) {
+						Input(id: "login-name", name: loginNameField.wireName, placeholder: "ada lovelace", type: .text)
+						Div {
+							Button("Sign in", id: "login-submit", class: controlClasses(.button, .buttonPrimary, .buttonSmall))
 						}
+						.styled(DemoPageStyles.actions)
 					}
 				}
 				WebUICard(elevation: .elevated) {
 					Heading("Upload a file", level: .h3)
 					Paragraph("the file is persisted to the temp dir; the dashboard reports the exact bytes and their sha-256.")
-					Form(action: "/upload", method: .post, enctype: "multipart/form-data") {
+					Form(to: UploadPath(), encoding: .multipart) {
 						Input(id: "upload-file", name: "file", type: .file, accept: "application/octet-stream,text/plain")
-						Div(class: "demo-actions") {
-							Button("Upload", id: "upload-submit", class: ClassName("button button--primary button--sm"))
+						Div {
+							Button("Upload", id: "upload-submit", class: controlClasses(.button, .buttonPrimary, .buttonSmall))
 						}
+						.styled(DemoPageStyles.actions)
 					}
 				}
 				WebUICard(elevation: .elevated) {
 					Heading("Server-sent events", level: .h3)
 					Paragraph("open /events against this page's origin and the feed delivers three events before closing.")
-					Element(.pre, class: ClassName("demo-log")) {
+					Element(.pre, [.styled(DemoPageStyles.log)]) {
 						Span(id: "sse-log") { Text("waiting for /events…") }
 					}
 				}
 			}
+			.styled(DemoPageStyles.grid)
 			WebUICard(elevation: .elevated) {
 				Heading("Bound state", level: .h3)
 				Paragraph("two controls wired through the page's binding: typing or toggling re-renders the page it is on.")
-				Div(class: "demo-form") {
+				Div {
 					TextField("your name", text: state.greeting)
 					Toggle("notify me", isOn: state.notify)
 					Span { Text(state.notify.wrappedValue ? "notify: on" : "notify: off") }
 						.id("notify-state")
 						.attribute("data-component-id", "notify-state")
 				}
+				.styled(DemoPageStyles.form)
 			}
 			WebUICard(elevation: .outlined) {
 				Heading("What the server has done", level: .h3)
-				Div(class: "demo-form") {
+				Div {
 					Div {
 						Text("sign-in: ")
 						signInStatus(state.signIn.wrappedValue)
@@ -266,11 +301,14 @@ struct DashboardPage: SceneStatefulPage {
 						uploadStatus(state.upload.wrappedValue, state.uploadError.wrappedValue)
 					}
 				}
+				.styled(DemoPageStyles.form)
 			}
 			Footer {
 				Paragraph("served by Sources/WebUIExample — the wave-3 acceptance surface (W3.7).")
 			}
 		}
+		.styled(DemoPageStyles.page)
+		.styleScope(DemoPageStyles.self)
 	}
 
 	/// the rendered sign-in proof: the last name the /login POST parsed.
@@ -300,21 +338,95 @@ struct DashboardPage: SceneStatefulPage {
 			}
 		}
 	}
+}
 
-	/// the page-scoped shell styles: the shared sheet leaves the demo's classes
-	/// unstyled, so give them token-based defaults here.
-	static let demoStyles: [String] = [
-		".demo-app { max-width: 1000px; margin: 0 auto; padding: var(--space-8); display: flex; flex-direction: column; gap: var(--space-5); }",
-		".demo-app__header { padding-bottom: var(--space-2); border-bottom: 1px solid var(--color-border-subtle, #e5e7eb); }",
-		".demo-app__header p { color: var(--color-text-muted); margin: 0; }",
-		".demo-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: var(--space-4); }",
-		".demo-form { display: flex; flex-direction: column; gap: var(--space-3); }",
-		".demo-actions { display: flex; align-items: center; gap: var(--space-2); }",
-		".demo-routes { display: grid; grid-template-columns: auto 1fr; gap: var(--space-2) var(--space-4); font-size: 14px; }",
-		".demo-routes__label { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }",
-		".demo-count { font-variant-numeric: tabular-nums; font-weight: 600; }",
-		".demo-log { margin: 0; padding: var(--space-3); background: var(--color-surface-muted, #f3f4f6); border-radius: 8px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; min-height: 4em; white-space: pre-wrap; word-break: break-all; }",
-	]
+// MARK: - the page's style catalog
+
+/// the dashboard's own style vocabulary.
+///
+/// the shipped sheet declares none of the demo's classes, so the page scopes
+/// them as `Style` values: each one is applied with ``View/styled(_:)``, so the
+/// class token on the element and the rule in the document's `@layer host`
+/// block arrive together. the declarations are the ones the page-scoped css
+/// string carried, in the order it carried them.
+enum DemoPageStyles: StyleScope {
+	/// every style the page can render, in emit order.
+	static var allStyles: [Style] { [page, header, headerText, grid, form, actions, routes, routeLabel, count, log] }
+
+	/// the page frame: one centred column, bounded and spaced by tokens.
+	static let page = Style(decls(
+		.maxWidth(.px(1000)),
+		.raw(.margin, "0 auto"),
+		.padding(.eight),
+		.display(.flex),
+		.raw(.flexDirection, "column"),
+		.raw(.gap, "var(--space-5)")
+	))
+
+	/// the banner under the page title.
+	static let header = Style(decls(
+		.raw(.custom("padding-bottom"), "var(--space-2)"),
+		.raw(.custom("border-bottom"), "1px solid var(--color-border-subtle, #e5e7eb)")
+	))
+
+	/// the banner's caption — the rule the sheet leaves to the page.
+	static let headerText = Style(decls(
+		.color(.textMuted),
+		.margin(.zero)
+	))
+
+	/// the card grid.
+	static let grid = Style(decls(
+		.display(.grid),
+		.raw(.gridTemplateColumns, "repeat(auto-fit, minmax(280px, 1fr))"),
+		.raw(.gap, "var(--space-4)")
+	))
+
+	/// a column of bound controls.
+	static let form = Style(decls(
+		.display(.flex),
+		.raw(.flexDirection, "column"),
+		.raw(.gap, "var(--space-3)")
+	))
+
+	/// a row of controls.
+	static let actions = Style(decls(
+		.display(.flex),
+		.alignItems(.center),
+		.raw(.gap, "var(--space-2)")
+	))
+
+	/// the route table: method column, description column.
+	static let routes = Style(decls(
+		.display(.grid),
+		.raw(.gridTemplateColumns, "auto 1fr"),
+		.raw(.gap, "var(--space-2) var(--space-4)"),
+		.fontSize(.px(14))
+	))
+
+	/// a method name in the route table.
+	static let routeLabel = Style(decls(
+		.raw(.fontFamily, "ui-monospace, SFMono-Regular, Menlo, monospace")
+	))
+
+	/// the live count: digits that do not shimmy as they change.
+	static let count = Style(decls(
+		.raw(.custom("font-variant-numeric"), "tabular-nums"),
+		.raw(.fontWeight, "600")
+	))
+
+	/// the sse log box.
+	static let log = Style(decls(
+		.margin(.zero),
+		.padding(.three),
+		.raw(.custom("background"), "var(--color-surface-muted, #f3f4f6)"),
+		.cornerRadius(.px(8)),
+		.raw(.fontFamily, "ui-monospace, SFMono-Regular, Menlo, monospace"),
+		.fontSize(.px(13)),
+		.minHeight(.em(4)),
+		.raw(.custom("white-space"), "pre-wrap"),
+		.raw(.custom("word-break"), "break-all")
+	))
 }
 
 // MARK: - the theming routes

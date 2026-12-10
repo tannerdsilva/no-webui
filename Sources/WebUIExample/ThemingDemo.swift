@@ -34,6 +34,25 @@ enum ThemeDemoTokens {
 	], mode: .dark)
 }
 
+// MARK: - the demo's class vocabulary
+
+/// the demo's class tokens.
+///
+/// neither the design sheet nor the generated `SheetClass` catalog declares
+/// them, so they are named once here and referenced by token: the callout's
+/// three are the selectors ``ThemeDemoStyle/sheet`` styles, and the shell's
+/// four are the page's own rules (``ThemeDemoShell``).
+enum ThemeDemoClass: String, Sendable, CSSClass {
+	/// the page banner: a markup hook the page's own rules never style.
+	case header = "theme-demo__header"
+	/// the host component's frame.
+	case callout = "theme-callout"
+	/// its title.
+	case calloutTitle = "theme-callout__title"
+	/// its body copy.
+	case calloutBody = "theme-callout__body"
+}
+
 // MARK: - the host component (b)
 
 /// the demo's one custom component: a callout banner. a plain `View` on the
@@ -46,12 +65,16 @@ struct ThemeDemoCallout: View {
 	let text: String
 
 	func render(into buffer: inout HTMLBuffer) {
-		buffer.append(
-			"<aside class=\"theme-callout\" id=\"theme-callout\" role=\"note\">"
-				+ "<h2 class=\"theme-callout__title\">" + htmlEscape(title) + "</h2>"
-				+ "<p class=\"theme-callout__body\">" + htmlEscape(text) + "</p>"
-				+ "</aside>"
-		)
+		// `role="note"` has no `AriaRole` case, so it rides the audited custom
+		// door; the three classes are the sheet's selectors, by token.
+		Element(.aside, [
+			.class(ClassName(ThemeDemoClass.callout)),
+			.id("theme-callout"),
+			.custom(name: "role", value: "note"),
+		]) {
+			Element(.h2, [.class(ClassName(ThemeDemoClass.calloutTitle))]) { Text(title) }
+			Element(.p, [.class(ClassName(ThemeDemoClass.calloutBody))]) { Text(text) }
+		}.render(into: &buffer)
 	}
 }
 
@@ -82,44 +105,91 @@ enum ThemeDemoStyle {
 	}
 }
 
+// MARK: - the demo page's shell (c)
+
+/// the demo page's own shell: four rules the design sheet does not declare.
+///
+/// the page scopes them as `Style` values, so the class token on each element
+/// and the rule in the document's `@layer host` block arrive together. the
+/// declarations are the ones the page-scoped css string carried, in order, and
+/// every one is token-referencing and `!important`-free like every other demo
+/// byte.
+enum ThemeDemoShell: StyleScope {
+	/// every style the page can render, in emit order.
+	static var allStyles: [Style] { [page, headerText, tokens, row] }
+
+	/// the page frame: the same column as every other demo, a narrower measure.
+	static let page = Style(decls(
+		.maxWidth(.px(960)),
+		.raw(.margin, "0 auto"),
+		.padding(.eight),
+		.display(.flex),
+		.raw(.flexDirection, "column"),
+		.raw(.gap, "var(--space-5)")
+	))
+
+	/// the banner's caption.
+	static let headerText = Style(decls(
+		.color(.textMuted),
+		.margin(.zero)
+	))
+
+	/// the token list under the card.
+	static let tokens = Style(decls(
+		.raw(.fontFamily, "var(--font-mono)"),
+		.fontSize(.sm),
+		.raw(.color, "var(--color-text-secondary)")
+	))
+
+	/// the button row.
+	static let row = Style(decls(
+		.display(.flex),
+		.alignItems(.center),
+		.raw(.gap, "var(--space-3)")
+	))
+}
+
+/// the declarations of one style — the audited `StyleDecl/raw(_:_:)` door, as an
+/// array element. every value is a literal in this file, so a dropped
+/// declaration is a mistake here rather than a caller's input.
+private func decls(_ entries: StyleDecl?...) -> [StyleDecl] {
+	entries.compactMap { $0 }
+}
+
 // MARK: - the demo pages (c)
 
 /// the theming demo page: the same body served under three themes, so the
 /// only variable between routes is the `WebUIDocument`'s `theme`.
 enum ThemeDemo {
-	/// the demo's own shell styles — token-referencing, like every other
-	/// demo byte, and `!important`-free like every other demo byte.
-	static let shellStyles: [String] = [
-		".theme-demo { max-width: 960px; margin: 0 auto; padding: var(--space-8); display: flex; flex-direction: column; gap: var(--space-5); }",
-		".theme-demo__header p { color: var(--color-text-muted); margin: 0; }",
-		".theme-demo__tokens { font-family: var(--font-mono); font-size: var(--font-size-sm); color: var(--color-text-secondary); }",
-		".theme-demo__row { display: flex; align-items: center; gap: var(--space-3); }",
-	]
-
 	/// the label each route renders so the gate can tell which theme is
 	/// which — the ids it measures (`theme-callout`, `theme-button`,
 	/// `theme-card`) are identical on every route.
-	static func body(label: String) -> String {
-		Div(class: "theme-demo") {
-			Header(class: "theme-demo__header") {
+	static func body(label: String) -> ViewNode {
+		Div {
+			Header(class: ClassName(ThemeDemoClass.header)) {
 				Heading("The theming demo", level: .h1)
 				Paragraph("three tokens overridden via .overriding([...]) and one host component with its own StyleSheet — the same page in both themes, plus the unthemed default.")
+					.styled(ThemeDemoShell.headerText)
 			}
 			ThemeDemoCallout(
 				title: "a host component, styled by its own StyleSheet",
 				text: "this callout is a View with no inline styles: the border, radius, padding and title colour all come from the host layer — and the border and title read --color-primary-solid, so the theme overrides restyle it for free."
 			)
 			WebUICard(elevation: .outlined, id: "theme-card", title: "what the theme moved") {
-				Div(class: "theme-demo__tokens") {
+				Div {
 					Text("--color-primary-solid · --color-bg · --color-border — nothing else changed.")
 				}
+				.styled(ThemeDemoShell.tokens)
 			}
-			Div(class: "theme-demo__row") {
+			Div {
 				WebUIButton("primary button", appearance: .primary, id: "theme-button")
 				Span { Text("this page ships theme: ") }
-				Span { Raw(UnsafeMarkup.trusted("<strong id=\"theme-mode\">" + htmlEscape(label) + "</strong>")) }
+				Span { Element(.strong, [.id("theme-mode")]) { Text(label) } }
 			}
-		}.markup.html
+			.styled(ThemeDemoShell.row)
+		}
+		.styled(ThemeDemoShell.page)
+		.styleScope(ThemeDemoShell.self)
 	}
 
 	/// one demo page under one theme. `nil` is `.standard` — a host that
@@ -140,10 +210,9 @@ enum ThemeDemo {
 				label = "default (never themed)"
 		}
 		return WebUIDocument(
+			body: body(label: label),
 			title: "Theming demo · " + label,
-			body: .trusted(body(label: label)),
 			theme: theme,
-			rawStyles: shellStyles,
 			styleSheets: [ThemeDemoStyle.sheet]
 		)
 	}

@@ -12,14 +12,128 @@ import WebUIServer
 // MARK: - the login screen's layout
 //
 // the design sheet ships in every page and has no rule for `.login*`, so this
-// screen scopes its own vocabulary. comment-free on purpose — these bytes ship.
-let loginLayoutStyles = """
-.login { display: flex; align-items: center; justify-content: center; min-height: 100vh; padding: var(--space-4); }
-.login__card { width: 100%; max-width: 24rem; background: var(--color-bg-raised); border: var(--border-width) solid var(--color-border); border-radius: var(--radius-card); box-shadow: var(--shadow-lg); padding: var(--space-8); }
-.login__card h1 { margin-bottom: var(--space-6); }
-.login__form { display: flex; flex-direction: column; gap: var(--space-4); }
-.login__error { background: var(--color-danger-soft); border: var(--border-width) solid var(--color-danger); border-radius: var(--radius-md); padding: var(--space-3) var(--space-4); margin-bottom: var(--space-5); font-size: var(--font-size-sm); color: var(--color-danger); }
-"""
+// screen scopes its own vocabulary — as `Style` values, so the class token on
+// each element and the rule in the document's `@layer host` block arrive
+// together. comment-free on purpose — these rules ship.
+
+/// the sign-in screen's layout: five rules, shared by the login card and the
+/// passkey enrollment page.
+enum LoginLayout: StyleScope {
+	/// every style the screen can render, in emit order.
+	static var allStyles: [Style] { [page, card, cardHeading, form, error] }
+
+	/// the centred page frame.
+	static let page = Style(decls(
+		.display(.flex),
+		.alignItems(.center),
+		.justifyContent(.center),
+		.minHeight(.custom("100vh")),
+		.padding(.four)
+	))
+
+	/// the card: a bounded panel on the raised surface.
+	static let card = Style(decls(
+		.width(.percent(100)),
+		.maxWidth(.rem(24)),
+		.raw(.custom("background"), "var(--color-bg-raised)"),
+		.raw(.border, "var(--border-width) solid var(--color-border)"),
+		.cornerRadius(.card),
+		.shadow(.lg),
+		.padding(.eight)
+	))
+
+	/// the card's title.
+	static let cardHeading = Style(decls(
+		.margin(.bottom, .six)
+	))
+
+	/// the form: one column of fields.
+	static let form = Style(decls(
+		.display(.flex),
+		.raw(.flexDirection, "column"),
+		.raw(.gap, "var(--space-4)")
+	))
+
+	/// the failure banner above the form.
+	static let error = Style(decls(
+		.raw(.custom("background"), "var(--color-danger-soft)"),
+		.raw(.border, "var(--border-width) solid var(--color-danger)"),
+		.cornerRadius(.md),
+		.raw(.padding, "var(--space-3) var(--space-4)"),
+		.margin(.bottom, .five),
+		.fontSize(.sm),
+		.color(.danger)
+	))
+}
+
+// MARK: - the login form's markup hook
+
+/// the login form's class token.
+///
+/// the shipped sheet declares no rule for it — the form's look is
+/// ``LoginLayout/form`` — but `designer/passkey-smoke.mjs` clicks
+/// `form.login__form button`, so the class stays as a typed hook rather than a
+/// string, and it is written through the sheet-token door the typed form has
+/// room for.
+enum LoginClass: String, Sendable, CSSClass, SheetClassToken {
+	/// the sign-in form.
+	case form = "login__form"
+
+	/// the same token through the sheet-token door.
+	var cssClass: String { rawValue }
+}
+
+// MARK: - the routes the screens post to
+
+/// the login POST: the form's `action` and the router's pattern are one
+/// declaration, so a form cannot post to a route the app never registered.
+struct AuthLoginPath: StaticRoutePath { static let pattern: PathPattern = "/login" }
+
+/// the sign-out POST.
+struct AuthLogoutPath: StaticRoutePath { static let pattern: PathPattern = "/logout" }
+
+// MARK: - the screens' policy
+
+/// the login and passkey screens' content-security policy.
+///
+/// one policy for both: no inline script and no third-party origin — the form
+/// posts to this origin and the passkey bridge is a same-origin script.
+/// `form-action` and `base-uri` are meta-valid; clickjacking control
+/// (`frame-ancestors`) is header-only and the server sends it.
+enum AuthPagePolicy {
+	static let form = ContentSecurityPolicy([
+		.defaultSrc: [.selfSource],
+		.scriptSrc: [.selfSource],
+		.styleSrc: [.selfSource, .unsafeInline],
+		.imgSrc: [.selfSource, .scheme("data:")],
+		.formAction: [.selfSource],
+		.baseURI: [.selfSource],
+	])
+}
+
+// MARK: - the form's fields
+
+/// the login form's two fields: the controls the page renders and the text the
+/// handler decodes read one declaration each, so the input's `name` and the
+/// parse cannot drift.
+private let usernameField = FormField<String>("username")
+private let passwordField = FormField<Password>("password")
+
+/// the declarations of one style — the audited `StyleDecl/raw(_:_:)` door, as an
+/// array element. every value is a literal in this file, so a dropped
+/// declaration is a mistake here rather than a caller's input.
+private func decls(_ entries: StyleDecl?...) -> [StyleDecl] {
+	entries.compactMap { $0 }
+}
+
+/// one `class` attribute from control tokens, in emit order.
+///
+/// a `ClassName` names one token by construction and a button carries several
+/// (`button button--ghost button--sm`); this joins the declared tokens with the
+/// space the element merge uses, so no call site spells a class list by hand.
+private func controlClasses(_ tokens: ControlClass...) -> ClassName {
+	ClassName(tokens.map(\.rawValue).joined(separator: " "))
+}
 
 /// the sign-in screen: public, anonymous, no runtime and no session — so it is a
 /// pure function, not a `StatefulPage`. `SessionPages` has no door for a page no
@@ -29,32 +143,59 @@ let loginLayoutStyles = """
 /// entropy failure while minting its csrf token) drops the controls and leaves
 /// the password form, which never depends on either.
 func loginScreen(error: String?, csrfToken: String, passkeys: PasskeyLoginControls?) -> String {
-	let body = Div(class: "login") {
-		Div(class: "login__card") {
+	let body = Div {
+		Div {
 			Heading("Sign in", level: .h1)
-			if let error { Div(class: "login__error") { Text(error) } }
-			Form(action: "/login", method: "post", class: "login__form", csrfToken: csrfToken) {
-				Label("Username", for: "username")
-				Input(id: "username", name: "username", placeholder: "admin", type: .text, required: true)
-				Label("Password", for: "password")
-				Input(id: "password", name: "password", placeholder: "password", type: .password, required: true)
-				Button("Sign in", class: "button button--primary button--md", type: .submit)
+				.styled(LoginLayout.cardHeading)
+			if let error { Div { Text(error) }.styled(LoginLayout.error) }
+			Form(to: AuthLoginPath(), csrfToken: csrfToken) {
+				Label("Username", for: usernameField)
+				Input(id: usernameField.wireName, name: usernameField.wireName, placeholder: "admin", type: .text, required: true)
+				Label("Password", for: passwordField)
+				Input(id: passwordField.wireName, name: passwordField.wireName, placeholder: "password", type: .password, required: true)
+				Button("Sign in", class: controlClasses(.button, .buttonPrimary), type: .submit)
+					.sheetClass(SheetClass.buttonMd)
 			}
+			.styled(LoginLayout.form)
+			.sheetClass(LoginClass.form)
 			if let passkeys { passkeys }
 		}
+		.styled(LoginLayout.card)
 	}
+	.styled(LoginLayout.page)
+	.styleScope(LoginLayout.self)
 	return WebUIDocument(
+		body: body,
 		title: "Sign in",
-		body: body.markup,
-		includeRuntime: false,
-		// form-action + base-uri are meta-valid; clickjacking control is
-		// header-only and the server sends it.
-		contentSecurityPolicy: "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; form-action 'self'; base-uri 'self'",
-		rawStyles: [loginLayoutStyles]
+		contentSecurityPolicy: AuthPagePolicy.form,
+		includeRuntime: false
 	).markup.html
 }
 
-// MARK: - the dashboard
+// MARK: - the dashboard's class vocabulary
+
+/// the dashboard's own class tokens.
+///
+/// the design sheet declares none of them, so the generated `SheetClass`
+/// catalog has no member and a `SheetClass` reference cannot spell them. naming
+/// them once keeps every class in this file typed and lists the whole
+/// unstyleable vocabulary in one place.
+///
+/// the tokens ride both doors: `CSSClass` for a `class:` parameter, and
+/// `SheetClassToken` for ``View/sheetClass(_:)`` — which is how the sign-out
+/// form keeps its hook, because the typed form door takes no class.
+enum DashboardClass: String, Sendable, CSSClass, SheetClassToken {
+	case app
+	case header = "app__header"
+	case session = "app__session"
+	case logout = "app__logout"
+	case content = "app__content"
+	case counterValue = "counter-value"
+	case actions = "app__actions"
+
+	/// the same token through the sheet-token door.
+	var cssClass: String { rawValue }
+}
 
 /// the demo's one authenticated screen: a pure function of the session's state.
 /// a control mutates through `PageActions`, so a click ships the bytes the differ
@@ -78,29 +219,30 @@ struct Dashboard: StatefulPage {
 	func body(_ state: State) -> some View {
 		let actions = self.actions
 		let bump = actions?.handler { $0.count += 1 } ?? Self.inert
-		return Div(id: "app", class: "app") {
-			Header(class: "app__header") {
+		return Div(id: "app", class: ClassName(DashboardClass.app)) {
+			Header(class: ClassName(DashboardClass.header)) {
 				Heading("Member Dashboard", level: .h1)
-				Div(class: "app__session") {
+				Div(class: ClassName(DashboardClass.session)) {
 					Text("signed in as \(state.identity) · roles: \(state.roles)")
 					// a native post form: no event handler, so the runtime does not
 					// hijack the submit. the token is the session's.
-					Form(action: "/logout", method: "post", class: "app__logout", csrfToken: state.logoutToken) {
-						Button("sign out", class: "button button--ghost button--sm", type: .submit)
+					Form(to: AuthLogoutPath(), csrfToken: state.logoutToken) {
+						Button("sign out", class: controlClasses(.button, .buttonGhost, .buttonSmall), type: .submit)
 					}
+					.sheetClass(DashboardClass.logout)
 				}
 			}
-			Main(class: "app__content") {
+			Main(class: ClassName(DashboardClass.content)) {
 				WebUICard(elevation: .elevated) {
 					Heading("Counter", level: .h3)
 					// the value is the control, not beside it: a bound value outside
 					// every `data-component-id` is residue, and the differ answers
 					// that honestly with the whole page.
-					Div(id: "counter-value", class: "counter-value") {
+					Div(id: "counter-value", class: ClassName(DashboardClass.counterValue)) {
 						Span { Text("\(state.count)") }
 					}
 					.onFragments(.click, id: "counter-value", bump)
-					Div(class: "app__actions") {
+					Div(class: ClassName(DashboardClass.actions)) {
 						WebUIButton("−1", appearance: .secondary, size: .sm, id: "btn-dec",
 							onTap: actions?.handler { $0.count -= 1 } ?? Self.inert)
 						WebUIButton("+1", appearance: .primary, size: .sm, id: "btn-inc",
@@ -353,7 +495,7 @@ extension AuthDemo {
 		guard await tokens.consume(csrf, expiresAt: Self.expiry(csrf), key: Self.bucket) else {
 			return await failure("invalid or expired form token — try again")
 		}
-		let username = fields["username"] ?? ""
+		let username = usernameField.decode(fields) ?? ""
 		let userKey = "user:\(username.lowercased())"
 		guard throttle.record(userKey) else { return Self.tooMany }
 
@@ -362,7 +504,7 @@ extension AuthDemo {
 		// "no such user" costs what "wrong password" costs.
 		let matches = constantTimeEquals([UInt8](username.utf8), [UInt8](Self.username.utf8))
 		let valid = (try? await passwordVerifier.verify(
-			password: [UInt8](fields["password"]?.utf8 ?? "".utf8),
+			password: [UInt8](passwordField.decode(fields)?.secret.utf8 ?? "".utf8),
 			record: passwordRecord
 		)) ?? false
 		guard matches, valid else { return await failure("invalid credentials") }

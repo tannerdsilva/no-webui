@@ -8,6 +8,21 @@ import WebUIAuth
 // authenticated enrollment page. both are pure functions of a ceremony and a
 // csrf token, like every other page here — the browser half is the bridge's.
 
+// MARK: - PasskeyClass
+
+/// the passkey screens' own class tokens.
+///
+/// the design sheet declares neither and ``LoginLayout`` styles neither: they
+/// are markup hooks — `.login__back` is the selector `designer/passkey-smoke.mjs`
+/// clicks back through — so they stay named strings instead of rules, and no css
+/// nobody wrote ships with them.
+enum PasskeyClass: String, Sendable, CSSClass {
+	/// the login card's passkey block.
+	case loginPasskey = "login__passkey"
+	/// the enrollment page's way back to the dashboard.
+	case loginBack = "login__back"
+}
+
 /// the login card's passkey block: the button and the conditional-ui field,
 /// both posting an assertion to the same finish route.
 ///
@@ -19,7 +34,7 @@ struct PasskeyLoginControls: View {
 	let csrfToken: String
 
 	func render(into buffer: inout HTMLBuffer) {
-		Div(class: "login__passkey") {
+		Div(class: ClassName(PasskeyClass.loginPasskey)) {
 			PasskeyButton(ceremony: ceremony, endpoint: "/auth/passkey/finish", csrfToken: csrfToken)
 			PasskeyAutofill(ceremony: ceremony, endpoint: "/auth/passkey/finish", csrfToken: csrfToken)
 		}.render(into: &buffer)
@@ -33,24 +48,25 @@ func passkeySettingsScreen(
 	ceremony: RegistrationCeremony,
 	csrfToken: String
 ) -> String {
-	let body = Div(class: "login") {
-		Div(class: "login__card") {
+	let body = Div {
+		Div {
 			Heading("Passkeys", level: .h1)
+				.styled(LoginLayout.cardHeading)
 			Paragraph("signed in as \(identityID).")
 			Paragraph("a passkey signs this browser in without the password: the private key stays in the authenticator, and the server only ever sees a public key.")
 			PasskeyButton(ceremony: ceremony, endpoint: "/me/passkeys/finish", csrfToken: csrfToken)
-			Div(class: "login__back") {
+			Div(class: ClassName(PasskeyClass.loginBack)) {
 				Link("back to the dashboard", href: "/")
 			}
 		}
+		.styled(LoginLayout.card)
 	}
+	.styled(LoginLayout.page)
+	.styleScope(LoginLayout.self)
 	return WebUIDocument(
+		body: body,
 		title: "Passkeys",
-		body: body.markup,
-		includeRuntime: false,
-		// same policy as the login card: the bridge is a same-origin external
-		// script, so `'self'` is the whole grant it needs.
-		contentSecurityPolicy: "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; form-action 'self'; base-uri 'self'",
-		rawStyles: [loginLayoutStyles]
+		contentSecurityPolicy: AuthPagePolicy.form,
+		includeRuntime: false
 	).markup.html
 }
