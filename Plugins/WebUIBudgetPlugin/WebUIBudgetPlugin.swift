@@ -766,7 +766,13 @@ struct WebUIBudgetPlugin: CommandPlugin {
                 // +341 B from the `.styled(Style)` harvest case in `RenderArena` (the attribute
         // door now records its style, so the rule ships); every island links the wire leaf,
         // so every artifact moved by the same amount.
-        "WebUICounterIsland.wasm": 406_700,
+                // re-measured 2026-12-10 (debt sweep A-D): `A` threads the harvest through rawRender
+        // (a `RawRenderSite` payload in the wire leaf, +~400 B in every island), and `D` moved
+        // CanvaStyle's seven Styles into `allStyles`, so the workspace's catalog now compiles
+        // into its island (+40,662 B) instead of riding the probe page's `rawStyles`. the css
+        // moved from the host onto the artifact; nothing was added. ceilings move to the
+        // smallest hundred strictly above the measurement, per this gate's own rule.
+        "WebUICounterIsland.wasm": 406_800,
         // `WebUICanvaWorkspaceIsland.wasm` — measured 2026-12-08 (N3a): the
         // ten-thousand-shape workspace moved onto the unified `InteractiveIsland`
         // door (HostEvent decode, HostSink render, per-shape pose stamp, WUI2 link
@@ -801,7 +807,13 @@ struct WebUIBudgetPlugin: CommandPlugin {
                 // +341 B from the `.styled(Style)` harvest case in `RenderArena` (the attribute
         // door now records its style, so the rule ships); every island links the wire leaf,
         // so every artifact moved by the same amount.
-        "WebUICanvaWorkspaceIsland.wasm": 505_700,
+                // re-measured 2026-12-10 (debt sweep A-D): `A` threads the harvest through rawRender
+        // (a `RawRenderSite` payload in the wire leaf, +~400 B in every island), and `D` moved
+        // CanvaStyle's seven Styles into `allStyles`, so the workspace's catalog now compiles
+        // into its island (+40,662 B) instead of riding the probe page's `rawStyles`. the css
+        // moved from the host onto the artifact; nothing was added. ceilings move to the
+        // smallest hundred strictly above the measurement, per this gate's own rule.
+        "WebUICanvaWorkspaceIsland.wasm": 546_300,
         // `WebUIWorkspacesIsland.wasm` — re-measured 2026-12-08 (N3b): the
         // million-row grid moved onto the unified `InteractiveIsland` +
         // `WorkerCompute` door. the artifact now links `HostEvent`'s decode,
@@ -827,7 +839,13 @@ struct WebUIBudgetPlugin: CommandPlugin {
                 // +341 B from the `.styled(Style)` harvest case in `RenderArena` (the attribute
         // door now records its style, so the rule ships); every island links the wire leaf,
         // so every artifact moved by the same amount.
-        "WebUIWorkspacesIsland.wasm": 665_700,
+                // re-measured 2026-12-10 (debt sweep A-D): `A` threads the harvest through rawRender
+        // (a `RawRenderSite` payload in the wire leaf, +~400 B in every island), and `D` moved
+        // CanvaStyle's seven Styles into `allStyles`, so the workspace's catalog now compiles
+        // into its island (+40,662 B) instead of riding the probe page's `rawStyles`. the css
+        // moved from the host onto the artifact; nothing was added. ceilings move to the
+        // smallest hundred strictly above the measurement, per this gate's own rule.
+        "WebUIWorkspacesIsland.wasm": 666_900,
         // `WebUIEditorIsland.wasm` — re-measured 2026-12-07 (d21): the document
         // editor gained the accessibility mirror (blocks, inline runs and the
         // `a11y_flush` call beside every paint) and strips to 632,034 B /
@@ -845,7 +863,13 @@ struct WebUIBudgetPlugin: CommandPlugin {
                 // +341 B from the `.styled(Style)` harvest case in `RenderArena` (the attribute
         // door now records its style, so the rule ships); every island links the wire leaf,
         // so every artifact moved by the same amount.
-        "WebUIEditorIsland.wasm": 693_300,
+                // re-measured 2026-12-10 (debt sweep A-D): `A` threads the harvest through rawRender
+        // (a `RawRenderSite` payload in the wire leaf, +~400 B in every island), and `D` moved
+        // CanvaStyle's seven Styles into `allStyles`, so the workspace's catalog now compiles
+        // into its island (+40,662 B) instead of riding the probe page's `rawStyles`. the css
+        // moved from the host onto the artifact; nothing was added. ceilings move to the
+        // smallest hundred strictly above the measurement, per this gate's own rule.
+        "WebUIEditorIsland.wasm": 694_400,
         // `WebUISignatureIsland.wasm` — measured 2026-12-08 (N3c-fix): the pad
         // became a real capability product. its capability module is
         // `WebUISignatureIsland`'s library half (`WebUISignaturePad`: the state
@@ -868,7 +892,13 @@ struct WebUIBudgetPlugin: CommandPlugin {
                 // +341 B from the `.styled(Style)` harvest case in `RenderArena` (the attribute
         // door now records its style, so the rule ships); every island links the wire leaf,
         // so every artifact moved by the same amount.
-        "WebUISignatureIsland.wasm": 447_500,
+                // re-measured 2026-12-10 (debt sweep A-D): `A` threads the harvest through rawRender
+        // (a `RawRenderSite` payload in the wire leaf, +~400 B in every island), and `D` moved
+        // CanvaStyle's seven Styles into `allStyles`, so the workspace's catalog now compiles
+        // into its island (+40,662 B) instead of riding the probe page's `rawStyles`. the css
+        // moved from the host onto the artifact; nothing was added. ceilings move to the
+        // smallest hundred strictly above the measurement, per this gate's own rule.
+        "WebUISignatureIsland.wasm": 448_300,
     ]
 
     /// the ceiling that applies to one island artifact.
