@@ -10,7 +10,7 @@
 # forced it. `Tests/WebUITests/FrozenSurfaceTests.swift` fails when this
 # file and a fresh extraction diverge, naming every added and removed symbol.
 #
-# re-measured 2026-12-10: 10960 symbols across 12 modules.
+# re-measured 2026-12-10: 10927 symbols across 12 modules.
 
 ## WebUIWire
 
@@ -2959,6 +2959,7 @@ View
 View.Body
 View.action(_:)
 View.action(_:on:)
+View.anchor(_:)
 View.aria(_:)
 View.aria(_:when:)
 View.ariaCurrent(_:when:)
@@ -2977,12 +2978,14 @@ View.body
 View.checked(_:)
 View.clearOnSubmit(_:)
 View.clipboard(_:rich:richType:)
+View.controlSize(_:)
 View.cssVar(_:_:when:)
 View.data(_:_:when:)
 View.disabled(_:)
 View.dismissible(layer:focusReturn:)
 View.draft(id:seed:)
 View.drawerToggle(_:)
+View.dynamicStyle(_:_:)
 View.flag(_:when:)
 View.focusInto(_:)
 View.focusOnAppear(_:)
@@ -2998,6 +3001,7 @@ View.open(_:)
 View.padding(_:_:)
 View.padding(vertical:horizontal:)
 View.readonly(_:)
+View.region(_:)
 View.render(into:)
 View.required(_:)
 View.role(_:)
@@ -3006,8 +3010,11 @@ View.scrollFollow(_:)
 View.scrollKey(_:)
 View.scrollTo(_:)
 View.selectionQuote(_:label:)
+View.sheetClass(_:)
 View.skipTarget(_:)
 View.style(_:_:)
+View.styleScope(_:)
+View.styled(_:)
 View.submitOnEnter(_:)
 View.title(_:when:)
 View.uploadZone(into:to:nameTemplate:)
@@ -3029,14 +3036,26 @@ ViewBuilder.buildOptional(_:)
 ViewModifier
 ViewModifier.decorate(_:into:)
 ViewNode
+ViewNode.anchor(_:)
 ViewNode.arenaOutline()
+ViewNode.buttonStyle(_:)
+ViewNode.controlSize(_:)
+ViewNode.dynamicStyle(_:_:)
 ViewNode.empty
 ViewNode.isEmpty
 ViewNode.payload(_:)
 ViewNode.payloads(_:)
+ViewNode.pickerStyle(_:)
+ViewNode.progressViewStyle(_:)
+ViewNode.region(_:)
 ViewNode.render(into:)
 ViewNode.render(into:harvesting:)
+ViewNode.sheetClass(_:)
+ViewNode.sheetClasses(_:)
 ViewNode.stableID
+ViewNode.styleScope(_:)
+ViewNode.styled(_:)
+ViewNode.toggleStyle(_:)
 ViewNode.tree(root:children:wrap:)
 ViewNode.viewNode
 VirtualViewport
@@ -4203,26 +4222,10 @@ Bindable.projectedValue
 Bindable.wrappedValue
 Binding.page(_:as:)
 BorderedButtonStyle
-BorderedButtonStyle.classTokens
-BorderedButtonStyle.init()
 BorderedProminentButtonStyle
-BorderedProminentButtonStyle.classTokens
-BorderedProminentButtonStyle.init()
 ButtonStyle
-ButtonStyle.bordered
-ButtonStyle.borderedProminent
 ButtonStyle.classTokens
-ButtonStyle.danger
-ButtonStyle.ghost
-ButtonStyle.outline
-ButtonStyle.plain
-ButtonStyle.primary
-ButtonStyle.secondary
-ButtonStyle.success
-ButtonStyle.warning
 ButtonToggleStyle
-ButtonToggleStyle.classTokens
-ButtonToggleStyle.init()
 CSRFError
 CSRFError.entropyUnavailable
 CSRFError.signingFailed
@@ -4251,11 +4254,7 @@ CapacityKind.handlers
 CapacityKind.init(rawValue:)
 CapacityKind.sessions
 CheckboxToggleStyle
-CheckboxToggleStyle.classTokens
-CheckboxToggleStyle.init()
 CircularProgressViewStyle
-CircularProgressViewStyle.classTokens
-CircularProgressViewStyle.init()
 ClientBoot
 ClientBoot.CSPCapability
 ClientBoot.CSPCapability.extras(for:)
@@ -4296,8 +4295,6 @@ ControlModifier.event
 ControlModifier.handler
 ControlModifier.init(componentID:event:handler:)
 DangerButtonStyle
-DangerButtonStyle.classTokens
-DangerButtonStyle.init()
 Dialog
 Dialog.init(id:titleID:overlayClass:cardClass:initialFocusID:content:)
 Dialog.viewNode
@@ -4410,8 +4407,6 @@ FontWeight.rawValue
 FontWeight.semibold
 FontWeight.thin
 GhostButtonStyle
-GhostButtonStyle.classTokens
-GhostButtonStyle.init()
 HMACSHA256
 HTMLAttribute
 HTMLAttribute.decorate(_:into:)
@@ -5157,8 +5152,6 @@ IframeSandbox.allowTopNavigationByUserActivation
 IframeSandbox.allowTopNavigationToCustomProtocols
 IframeSandbox.init(rawValue:)
 InlinePickerStyle
-InlinePickerStyle.classTokens
-InlinePickerStyle.init()
 InlineStyle
 InlineStyle.decorate(_:into:)
 InlineStyle.init(_:_:)
@@ -5180,8 +5173,6 @@ LabelStyle.showsTitle
 LabelStyle.titleAndIcon
 LabelStyle.titleOnly
 LinearProgressViewStyle
-LinearProgressViewStyle.classTokens
-LinearProgressViewStyle.init()
 LinkRelation
 LinkRelation.alternate
 LinkRelation.canonical
@@ -5206,8 +5197,6 @@ Menu
 Menu.init(id:class:openSerial:roving:control:content:)
 Menu.viewNode
 MenuPickerStyle
-MenuPickerStyle.classTokens
-MenuPickerStyle.init()
 NoopModifier
 NoopModifier.decorate(_:into:)
 NoopModifier.init()
@@ -5238,8 +5227,6 @@ OptimisticClickModifier.handler
 OptimisticClickModifier.init(prediction:handler:)
 OptimisticClickModifier.prediction
 OutlineButtonStyle
-OutlineButtonStyle.classTokens
-OutlineButtonStyle.init()
 Picker
 Picker.content
 Picker.init(_:selection:content:)
@@ -5253,30 +5240,18 @@ PickerOption.value
 PickerOption.viewNode
 PickerStyle
 PickerStyle.classTokens
-PickerStyle.inline
-PickerStyle.menu
-PickerStyle.radioGroup
-PickerStyle.segmented
 Picture
 Picture.init(tracks:)
 Picture.tracks
 Picture.viewNode
 PlainButtonStyle
-PlainButtonStyle.classTokens
-PlainButtonStyle.init()
 Popover
 Popover.init(id:class:openSerial:focusReturn:placement:anchorID:content:)
 Popover.viewNode
 PrimaryButtonStyle
-PrimaryButtonStyle.classTokens
-PrimaryButtonStyle.init()
 ProgressViewStyle
-ProgressViewStyle.circular
 ProgressViewStyle.classTokens
-ProgressViewStyle.linear
 RadioGroupPickerStyle
-RadioGroupPickerStyle.classTokens
-RadioGroupPickerStyle.init()
 RenderContext
 RenderContext.$current
 RenderContext.current
@@ -5329,8 +5304,6 @@ RuntimeConfig.wsUrl
 SHA256
 SHA256.hex(_:)
 SecondaryButtonStyle
-SecondaryButtonStyle.classTokens
-SecondaryButtonStyle.init()
 SecureField
 SecureField.init(_:text:)
 SecureField.prompt
@@ -5343,8 +5316,6 @@ SecureRandomSource.bytes(_:)
 SecureRandomSource.requireBytes(_:)
 SecureRandomSource.system
 SegmentedPickerStyle
-SegmentedPickerStyle.classTokens
-SegmentedPickerStyle.init()
 SessionKey
 SessionKey.hash
 SessionKey.init(hash:)
@@ -5399,14 +5370,10 @@ StyleSheet.layer
 StyleSheet.name
 StyleSheet.rules
 SuccessButtonStyle
-SuccessButtonStyle.classTokens
-SuccessButtonStyle.init()
 Switch
 Switch.init(id:isOn:value:ariaLabel:disabled:labelClass:trackClass:knobClass:inputClass:noRestore:caption:captionLeading:control:onChange:)
 Switch.viewNode
 SwitchToggleStyle
-SwitchToggleStyle.classTokens
-SwitchToggleStyle.init()
 SystemSecureRandom
 SystemSecureRandom.bytes(_:)
 SystemSecureRandom.init()
@@ -5425,16 +5392,19 @@ TextStyle
 TextStyle.body
 TextStyle.callout
 TextStyle.caption
+TextStyle.familyToken
 TextStyle.fontFamilyVariable
 TextStyle.fontSizeVariable
 TextStyle.fontWeightVariable
 TextStyle.headline
 TextStyle.largeTitle
 TextStyle.monospaced
+TextStyle.sizeToken
 TextStyle.subheadline
 TextStyle.title
 TextStyle.title2
 TextStyle.title3
+TextStyle.weightToken
 TitleAndIconLabelStyle
 TitleAndIconLabelStyle.init()
 TitleAndIconLabelStyle.showsIcon
@@ -5455,10 +5425,7 @@ Toggle.title
 Toggle.toggleStyle(_:)
 Toggle.viewNode
 ToggleStyle
-ToggleStyle.button
-ToggleStyle.checkbox
 ToggleStyle.classTokens
-ToggleStyle.switch
 Track
 Track.default
 Track.init(src:kind:srclang:label:default:)
@@ -5521,6 +5488,7 @@ View.fill()
 View.fixedSize(horizontal:vertical:)
 View.flex(_:)
 View.font(_:)
+View.font(_:weight:)
 View.font(size:weight:)
 View.fontFamily(_:)
 View.fontWeight(_:)
@@ -5567,6 +5535,7 @@ View.popover(isPresented:content:)
 View.progressViewStyle(_:)
 View.rotationEffect(_:)
 View.scaleEffect(_:)
+View.shadow(_:)
 View.shadow(color:radius:x:y:)
 View.sheet(isPresented:content:)
 View.showIf(_:)
@@ -5587,8 +5556,6 @@ ViewSnapshot.init(_:)
 ViewSnapshot.markup
 ViewSnapshot.of(_:)
 WarningButtonStyle
-WarningButtonStyle.classTokens
-WarningButtonStyle.init()
 WebUIAssets
 WebUIAssets.css
 WebUIAssets.cssBrotli
