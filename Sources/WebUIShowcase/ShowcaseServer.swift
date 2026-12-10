@@ -47,6 +47,20 @@ struct ShowcaseScene: SceneStatefulPage {
 
 // MARK: - the document
 
+/// the page scope the showcase declares to the build.
+///
+/// `designer/assets/page-scopes.txt` names it `showcase`, and `PageScopeCensus`
+/// pins that file to this page: both the live server and the generated artifact
+/// link the shard the build pruned for exactly this scope, so the spelling lives
+/// here once rather than as a raw string at each call site (a drifted name is
+/// answered with the full sheet, silently).
+enum ShowcaseSheetScope: String, Sendable {
+	case showcase
+
+	/// the pruned sheet url the build produced for this scope.
+	var stylesheetURL: String { DesignSystemAssets.stylesheetURL(for: rawValue) }
+}
+
 /// dev page: class validation is on by default so a typo'd class is loud, and
 /// `--no-class-check` serves/measures the page without the validator in the
 /// request path.
@@ -77,7 +91,7 @@ let showcaseChecksClasses = !CommandLine.arguments.contains("--no-class-check")
 		body: { Div(id: WebUIServer.pageRegionID) { Raw(.trusted(html)) } },
 		includeRuntime: true,
 		runtimeConfig: runtime,
-		stylesheetURL: DesignSystemAssets.stylesheetURL(for: "showcase"),
+		stylesheetURL: ShowcaseSheetScope.showcase.stylesheetURL,
 		checkClasses: checkClasses
 	).markup.html
 }

@@ -81,6 +81,48 @@ public struct BlockRoute: RoutePath {
 	public var href: String { "/blocks/" + block.rawValue }
 }
 
+// MARK: - Page scope
+
+/// the page scope a blocks document declares to the build.
+///
+/// `designer/assets/page-scopes.txt` names one scope per shipped page, and
+/// `PageScopeCensusTests` pins that file to the pages themselves: a block's
+/// scope is `blocks-<rawValue>`, the index's is `blocks-index`. naming the
+/// vocabulary here keeps the document's stylesheet url off an interpolated
+/// string, which the asset tool answers with the full sheet once it drifts —
+/// the silent degrade this typing removes.
+enum BlocksSheetScope: String, Sendable, CaseIterable {
+	case index = "blocks-index"
+	case dashboard = "blocks-dashboard"
+	case login = "blocks-login"
+	case signup = "blocks-signup"
+	case sidebarDefault = "blocks-sidebar-default"
+	case sidebarCollapsible = "blocks-sidebar-collapsible"
+	case sidebarRail = "blocks-sidebar-rail"
+	case sidebarInset = "blocks-sidebar-inset"
+	case patterns = "blocks-patterns"
+
+	/// the scope one block's page declares.
+	///
+	/// a `switch`, not a string built from the raw value: a new `Block` case
+	/// then fails to compile until its scope is spelled here too.
+	init(_ block: Block) {
+		switch block {
+		case .dashboard: self = .dashboard
+		case .login: self = .login
+		case .signup: self = .signup
+		case .sidebarDefault: self = .sidebarDefault
+		case .sidebarCollapsible: self = .sidebarCollapsible
+		case .sidebarRail: self = .sidebarRail
+		case .sidebarInset: self = .sidebarInset
+		case .patterns: self = .patterns
+		}
+	}
+
+	/// the pruned sheet url the build produced for this scope.
+	var stylesheetURL: String { DesignSystemAssets.stylesheetURL(for: rawValue) }
+}
+
 // MARK: - Pages
 
 public enum WebUIBlocks {
@@ -112,7 +154,7 @@ public enum WebUIBlocks {
 			// build pruned to that block's declared class scope, so no block pays
 			// for another's rules. a scope the build did not produce falls back to
 			// the full sheet.
-			stylesheetURL: DesignSystemAssets.stylesheetURL(for: "blocks-\(block.rawValue)"),
+			stylesheetURL: BlocksSheetScope(block).stylesheetURL,
 			checkClasses: true
 		)
 	}
@@ -150,7 +192,7 @@ public enum WebUIBlocks {
 			dir: dir,
 			includeRuntime: true,
 			runtimeConfig: runtime,
-			stylesheetURL: DesignSystemAssets.stylesheetURL(for: "blocks-index"),
+			stylesheetURL: BlocksSheetScope.index.stylesheetURL,
 			checkClasses: true
 		)
 	}
@@ -166,16 +208,16 @@ public enum WebUIBlocks {
 		WebUISidebarItem(id: "nav-settings", label: "Settings", icon: .settings),
 	]
 
-	static func statCards() -> [any View] {
+	static func statCards() -> [ViewNode] {
 		[
 			WebUIStat(label: "Requests", value: "12.4M", size: .lg, trend: "+8.1%", trendDirection: .up,
-				compare: "vs last week", spark: [3, 5, 4, 8, 7, 10, 12]),
+				compare: "vs last week", spark: [3, 5, 4, 8, 7, 10, 12]).viewNode,
 			WebUIStat(label: "p95 latency", value: "42ms", size: .lg, trend: "-6.4%", trendDirection: .down,
-				compare: "vs last week", spark: [12, 11, 9, 10, 8, 7, 7]),
+				compare: "vs last week", spark: [12, 11, 9, 10, 8, 7, 7]).viewNode,
 			WebUIStat(label: "Error rate", value: "0.21%", size: .lg, trend: "+0.03%", trendDirection: .up,
-				compare: "vs last week", spark: [2, 2, 3, 2, 4, 3, 5]),
+				compare: "vs last week", spark: [2, 2, 3, 2, 4, 3, 5]).viewNode,
 			WebUIStat(label: "Uptime", value: "99.98%", size: .lg, trend: "+0.01%", trendDirection: .up,
-				compare: "30 days", spark: [9, 9, 10, 9, 10, 10, 10]),
+				compare: "30 days", spark: [9, 9, 10, 9, 10, 10, 10]).viewNode,
 		]
 	}
 
@@ -216,7 +258,7 @@ public struct DashboardBlock: View {
 
 	public var body: some View {
 		VStack(alignment: .leading, spacing: 24) {
-			Div(class: "grid grid--2") {
+			Div(class: ClassName(SheetClass.grid.css)) {
 				VStack(alignment: .leading, spacing: 4) {
 					Heading("Overview", level: .h1)
 					Paragraph("Production, last 7 days")
@@ -224,9 +266,11 @@ public struct DashboardBlock: View {
 				WebUIEngineStatus()
 				WebUIThemeToggle()
 			}
-			Div(class: "grid grid--4") {
+			.sheetClass(SheetClass.grid2)
+			Div(class: ClassName(SheetClass.grid.css)) {
 				WebUIBlocks.statCards()
 			}
+			.sheetClass(SheetClass.grid4)
 			WebUICard(elevation: .outlined) {
 				VStack(alignment: .leading, spacing: 12) {
 					Heading("Traffic", level: .h2)
@@ -253,7 +297,7 @@ public struct DashboardBlock: View {
 struct AuthCard: View {
 	let title: String
 	let subtitle: String
-	let fields: [any View]
+	let fields: [ViewNode]
 	let action: String
 	let footer: String
 	let footerHref: String
@@ -268,7 +312,9 @@ struct AuthCard: View {
 				VStack(alignment: .leading, spacing: 12) {
 					fields
 				}
-				Button(action, class: "button button--primary button--md", type: .submit)
+				Button(action, class: ClassName(SheetClass.button.css), type: .submit)
+					.sheetClass(SheetClass.buttonPrimary)
+					.sheetClass(SheetClass.buttonMd)
 				Link(footer, href: footerHref)
 			}
 			.padding(.six)
@@ -289,10 +335,10 @@ public struct LoginBlock: View {
 				fields: [
 					LabeledContent(label: "Email", controlID: "block-login-email", required: true) {
 						Input(id: "block-login-email", name: "email", placeholder: "you@example.com", type: .email)
-					},
+					}.viewNode,
 					LabeledContent(label: "Password", controlID: "block-login-password", required: true) {
 						Input(id: "block-login-password", name: "password", type: .password)
-					},
+					}.viewNode,
 				],
 				action: "Sign in",
 				footer: "Forgot your password?",
@@ -315,21 +361,21 @@ public struct SignupBlock: View {
 				fields: [
 					LabeledContent(label: "Full name", controlID: "block-signup-name", required: true) {
 						Input(id: "block-signup-name", name: "name", placeholder: "Ada Lovelace", type: .text)
-					},
+					}.viewNode,
 					LabeledContent(label: "Work email", controlID: "block-signup-email", required: true,
 						note: "Already registered", noteKind: .error,
 						helper: "That address already has an account; sign in instead.",
 						helperIsError: true) {
 						Input(id: "block-signup-email", name: "email", type: .email, value: "ada@example.com")
-					},
+					}.viewNode,
 					LabeledContent(label: "Workspace slug", controlID: "block-signup-slug", required: true,
 						note: "Available", noteKind: .success, count: "2 / 32") {
 						Input(id: "block-signup-slug", name: "slug", type: .text, value: "acme")
-					},
+					}.viewNode,
 					LabeledContent(label: "Password", controlID: "block-signup-password", required: true,
 						helper: "At least 12 characters, with a number and a symbol.") {
 						Input(id: "block-signup-password", name: "password", type: .password)
-					},
+					}.viewNode,
 				],
 				action: "Create account",
 				footer: "Already have an account?",
@@ -348,28 +394,28 @@ public struct PatternsBlock: View {
 	public init() {}
 
 	public var body: some View {
-		let slides: [any View] = [
+		let slides: [ViewNode] = [
 			WebUICard(elevation: .elevated) {
 				VStack(alignment: .leading, spacing: 8) {
 					Heading("Ship faster", level: .h3)
 					Paragraph("Server-owned state means every interaction is a round trip you can log and test.")
 				}
 				.padding(.four)
-			},
+			}.viewNode,
 			WebUICard(elevation: .elevated) {
 				VStack(alignment: .leading, spacing: 8) {
 					Heading("No client script", level: .h3)
 					Paragraph("Scroll-snap, focus-visible and anchor dots: this carousel needs no javascript.")
 				}
 				.padding(.four)
-			},
+			}.viewNode,
 			WebUICard(elevation: .elevated) {
 				VStack(alignment: .leading, spacing: 8) {
 					Heading("Divergences are documented", level: .h3)
 					Paragraph("Where fidelity would need script, the trade is written down instead of hidden.")
 				}
 				.padding(.four)
-			},
+			}.viewNode,
 		]
 
 		let menu: [WebUIMenubar.Item] = [
@@ -412,7 +458,9 @@ public struct PatternsBlock: View {
 						LabeledContent(label: "Anything else?", controlID: "blk-q3", count: "0 / 200") {
 							Input(id: "blk-q3", name: "notes", placeholder: "Optional", type: .text)
 						}
-						Button("Submit answers", class: "button button--primary button--md", type: .submit)
+						Button("Submit answers", class: ClassName(SheetClass.button.css), type: .submit)
+							.sheetClass(SheetClass.buttonPrimary)
+							.sheetClass(SheetClass.buttonMd)
 					}
 					.padding(.four)
 				}
@@ -450,14 +498,16 @@ public struct SidebarBlock: View {
 			header: "Acme"
 		)
 		let content = VStack(alignment: .leading, spacing: 16) {
-			Div(class: "grid grid--2") {
+			Div(class: ClassName(SheetClass.grid.css)) {
 				Heading("Overview", level: .h1)
 				WebUIEngineStatus()
 				WebUIThemeToggle()
 			}
-			Div(class: "grid grid--4") {
+			.sheetClass(SheetClass.grid2)
+			Div(class: ClassName(SheetClass.grid.css)) {
 				WebUIBlocks.statCards()
 			}
+			.sheetClass(SheetClass.grid4)
 			WebUICard(elevation: .outlined) {
 				VStack(alignment: .leading, spacing: 12) {
 					Heading("Deploys", level: .h2)
@@ -504,7 +554,9 @@ public struct BlocksIndexView: View {
 				VStack(alignment: .leading, spacing: 8) {
 					Heading(block.title, level: .h2)
 					Paragraph(block.summary)
-					Link("Open block", to: BlockRoute(block), class: "button button--secondary button--sm")
+					Link("Open block", to: BlockRoute(block), class: ClassName(SheetClass.button.css))
+						.sheetClass(SheetClass.buttonSecondary)
+						.sheetClass(SheetClass.buttonSm)
 				}
 				.padding(.four)
 			}
@@ -512,9 +564,10 @@ public struct BlocksIndexView: View {
 		VStack(spacing: 24) {
 			Heading("Blocks", level: .h1)
 			Paragraph("\(WebUIBlocks.all.count) standalone page scaffolds, composed from the existing component set.")
-			Div(class: "grid grid--4") {
+			Div(class: ClassName(SheetClass.grid.css)) {
 				cards
 			}
+			.sheetClass(SheetClass.grid4)
 		}
 		.padding(.six)
 	}
