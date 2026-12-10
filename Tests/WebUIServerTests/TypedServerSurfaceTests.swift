@@ -56,8 +56,14 @@ private struct SurfacePanelPath: StaticRoutePath {
 }
 
 /// the `String` door: the body's bytes, wrapped in a document.
+///
+/// `HTMLDocument`'s pre-rendered-body initializer is deprecated — the document
+/// door the framework ships is the `@ViewBuilder` one — so the bytes ride `Raw`,
+/// the leaf's one trust door, inside that closure. `Raw` emits its payload
+/// verbatim, so the document is byte-identical and the handoff under test is
+/// unchanged.
 private func surfaceStringDocument(_ body: String, _ runtime: RuntimeConfig) -> String {
-	HTMLDocument(title: "panel", body: .trusted(body), runtimeConfig: runtime).markup.html
+	HTMLDocument(title: "panel", body: { Raw(.trusted(body)) }, runtimeConfig: runtime).markup.html
 }
 
 /// the node door: the same document, built from the body's node.
