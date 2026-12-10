@@ -25,7 +25,7 @@ package struct ShowcasePage: View {
 		let door = ShowcaseStateDoor(state)
 		return VStack(spacing: 0) {
 			topBar()
-			Div(class: "showcase-shell") {
+			Div(class: ClassName(SheetClass.showcaseShell.css)) {
 				HStack(alignment: .top, spacing: 0) {
 					sidebar()
 					mainContent(door)
@@ -36,20 +36,20 @@ package struct ShowcasePage: View {
 
     // MARK: - Top Bar
     func topBar() -> some View {
-        Header(class: "showcase-header") {
+        Header(class: ClassName(SheetClass.showcaseHeader.css)) {
             HStack(alignment: .center, spacing: 16) {
-                Heading("WebUI Showcase", level: .h1).class("showcase-title")
-                Span(class: "showcase-badge") { Text("v1.0") }
+                Heading("WebUI Showcase", level: .h1).sheetClass(SheetClass.showcaseTitle)
+                Span(class: ClassName(SheetClass.showcaseBadge.css)) { Text("v1.0") }
                 WebUIThemeToggle()
                 Spacer()
-                Span(class: "showcase-status") { WebUIEngineStatus() }
+                Span(class: ClassName(SheetClass.showcaseStatus.css)) { WebUIEngineStatus() }
             }.padding(horizontal: 24, vertical: 12)
         }
     }
 
     // MARK: - Sidebar
     func sidebar() -> some View {
-        Navigation(class: "showcase-sidebar") {
+        Navigation(class: ClassName(SheetClass.showcaseSidebar.css)) {
             VStack(spacing: 4) {
                 sidebarLink("Typography", "#typography")
                 sidebarLink("Layout", "#layout")
@@ -70,12 +70,12 @@ package struct ShowcasePage: View {
     }
 
     func sidebarLink(_ label: String, _ href: String) -> some View {
-        Link(label, href: href).class("showcase-sidebar-link").display("block").padding(horizontal: 12, vertical: 6)
+        Link(label, href: href).sheetClass(SheetClass.showcaseSidebarLink).display("block").padding(horizontal: 12, vertical: 6)
     }
 
     // MARK: - Main Content
     func mainContent(_ door: ShowcaseStateDoor) -> some View {
-        return Main(class: "showcase-content") {
+        return Main(class: ClassName(SheetClass.showcaseContent.css)) {
             VStack(spacing: 32) {
                 // 1. Typography
                 section("Typography", "typography") {
@@ -84,7 +84,7 @@ package struct ShowcasePage: View {
                         demoCard("Text View") {
                             VStack(spacing: 8) {
                                 Text("Plain text content")
-                                Text("<script>alert('xss')</script>").class("text-escaped")
+                                Text("<script>alert('xss')</script>").sheetClass(SheetClass.textEscaped)
                             }
                         }
                         demoCard("Heading Levels") {
@@ -116,48 +116,48 @@ package struct ShowcasePage: View {
                         Heading("VStack, HStack, ZStack, Grid, ScrollView", level: .h2)
                         demoCard("VStack (vertical stack)") {
                             VStack(alignment: .center, spacing: 8) {
-                                div("Item 1", "demo-box")
-                                div("Item 2", "demo-box")
-                                div("Item 3", "demo-box")
+                                div("Item 1", ClassName(SheetClass.demoBox.css))
+                                div("Item 2", ClassName(SheetClass.demoBox.css))
+                                div("Item 3", ClassName(SheetClass.demoBox.css))
                             }
                         }
                         demoCard("HStack (horizontal stack)") {
                             HStack(alignment: .center, spacing: 12) {
-                                div("A", "demo-box")
-                                div("B", "demo-box")
-                                div("C", "demo-box")
+                                div("A", ClassName(SheetClass.demoBox.css))
+                                div("B", ClassName(SheetClass.demoBox.css))
+                                div("C", ClassName(SheetClass.demoBox.css))
                             }
                         }
                         demoCard("ZStack (overlay)") {
                             ZStack(alignment: .center, verticalAlignment: .center) {
-                                div("Back", "demo-box demo-box--large")
-                                Span(class: "demo-overlay") { Text("overlay") }
+                                div("Back", ClassName(SheetClass.demoBox.css + " " + SheetClass.demoBoxLarge.css))
+                                Span(class: ClassName(SheetClass.demoOverlay.css)) { Text("overlay") }
                             }
                         }
                         demoCard("Grid") {
                             Grid(columns: .fraction(3), spacing: 12) {
-                                div("1", "demo-box")
-                                div("2", "demo-box")
-                                div("3", "demo-box")
-                                div("4", "demo-box")
-                                div("5", "demo-box")
-                                div("6", "demo-box")
+                                div("1", ClassName(SheetClass.demoBox.css))
+                                div("2", ClassName(SheetClass.demoBox.css))
+                                div("3", ClassName(SheetClass.demoBox.css))
+                                div("4", ClassName(SheetClass.demoBox.css))
+                                div("5", ClassName(SheetClass.demoBox.css))
+                                div("6", ClassName(SheetClass.demoBox.css))
                             }
                         }
                         demoCard("ScrollView") {
                             ScrollView {
                                 VStack(spacing: 8) {
                                     ForEach(0..<20) { i in
-                                        div("Item \(i + 1)", "demo-box")
+                                        div("Item \(i + 1)", ClassName(SheetClass.demoBox.css))
                                     }
                                 }
                             }.height(.px(200))
                         }
                         demoCard("Spacer") {
                             HStack(spacing: 0) {
-                                div("Left", "demo-box")
+                                div("Left", ClassName(SheetClass.demoBox.css))
                                 Spacer(minSize: 8)
-                                div("Right", "demo-box")
+                                div("Right", ClassName(SheetClass.demoBox.css))
                             }.width(.percent(100))
                         }
                         demoCard("Section with semantic elements") {
@@ -175,45 +175,45 @@ package struct ShowcasePage: View {
                         Heading("All input types, textarea, select, form with CSRF", level: .h2)
                         demoCard("Input Types") {
                             VStack(spacing: 12) {
-                                Label("Text:", for: "demo-text").class("demo-label")
+                                Label("Text:", for: "demo-text").sheetClass(SheetClass.demoLabel)
                                 Input(id: "demo-text", placeholder: "Enter text", type: .text)
-                                Label("Email:", for: "demo-email").class("demo-label")
+                                Label("Email:", for: "demo-email").sheetClass(SheetClass.demoLabel)
                                 Input(id: "demo-email", placeholder: "user@example.com", type: .email)
-                                Label("Password:", for: "demo-password").class("demo-label")
+                                Label("Password:", for: "demo-password").sheetClass(SheetClass.demoLabel)
                                 Input(id: "demo-password", placeholder: "", type: .password)
-                                Label("Number:", for: "demo-number").class("demo-label")
+                                Label("Number:", for: "demo-number").sheetClass(SheetClass.demoLabel)
                                 Input(id: "demo-number", placeholder: "0", type: .number)
-                                Label("Search:", for: "demo-search").class("demo-label")
+                                Label("Search:", for: "demo-search").sheetClass(SheetClass.demoLabel)
                                 Input(id: "demo-search", placeholder: "Search...", type: .search)
-                                Label("Telephone:", for: "demo-tel").class("demo-label")
+                                Label("Telephone:", for: "demo-tel").sheetClass(SheetClass.demoLabel)
                                 Input(id: "demo-tel", placeholder: "+1 (555) 000-0000", type: .tel)
-                                Label("URL:", for: "demo-url").class("demo-label")
+                                Label("URL:", for: "demo-url").sheetClass(SheetClass.demoLabel)
                                 Input(id: "demo-url", placeholder: "https://", type: .url)
-                                Label("Date:", for: "demo-date").class("demo-label")
+                                Label("Date:", for: "demo-date").sheetClass(SheetClass.demoLabel)
                                 Input(id: "demo-date", type: .date)
-                                Label("Color:", for: "demo-color").class("demo-label")
+                                Label("Color:", for: "demo-color").sheetClass(SheetClass.demoLabel)
                                 Input(id: "demo-color", type: .color)
-                                Label("Range:", for: "demo-range").class("demo-label")
+                                Label("Range:", for: "demo-range").sheetClass(SheetClass.demoLabel)
                                 Input(id: "demo-range", type: .range)
-                                Label("File:", for: "demo-file").class("demo-label")
+                                Label("File:", for: "demo-file").sheetClass(SheetClass.demoLabel)
                                 Input(id: "demo-file", type: .file)
-                                Label("Checkbox:", for: "demo-checkbox").class("demo-label")
+                                Label("Checkbox:", for: "demo-checkbox").sheetClass(SheetClass.demoLabel)
                                 Input(id: "demo-checkbox", type: .checkbox)
-                                Label("Radio:", for: "demo-radio").class("demo-label")
+                                Label("Radio:", for: "demo-radio").sheetClass(SheetClass.demoLabel)
                                 Input(id: "demo-radio", type: .radio)
-                                Label("Disabled & Required:", for: "demo-disabled").class("demo-label")
+                                Label("Disabled & Required:", for: "demo-disabled").sheetClass(SheetClass.demoLabel)
                                 Input(id: "demo-disabled", placeholder: "Can't touch this", disabled: true, required: true)
                             }
                         }
                         demoCard("TextArea") {
                             VStack(spacing: 8) {
-                                Label("Bio:", for: "demo-bio").class("demo-label")
+                                Label("Bio:", for: "demo-bio").sheetClass(SheetClass.demoLabel)
                                 TextArea(id: "demo-bio", placeholder: "Tell us about yourself...", rows: 4)
                             }
                         }
                         demoCard("Select") {
                             VStack(spacing: 8) {
-                                Label("Country:", for: "demo-country").class("demo-label")
+                                Label("Country:", for: "demo-country").sheetClass(SheetClass.demoLabel)
                                 Select(
                                     id: "demo-country",
                                     options: [
@@ -235,9 +235,9 @@ package struct ShowcasePage: View {
                                 csrfToken: (try? CSRFProtection.token(for: "demo-form", secret: "showcase-secret")) ?? ""
                             ) {
                                 VStack(spacing: 12) {
-                                    Label("Name:", for: "form-name").class("demo-label")
+                                    Label("Name:", for: "form-name").sheetClass(SheetClass.demoLabel)
                                     Input(id: "form-name", placeholder: "Your name", type: .text)
-                                    Label("Message:", for: "form-message").class("demo-label")
+                                    Label("Message:", for: "form-message").sheetClass(SheetClass.demoLabel)
                                     TextArea(id: "form-message", placeholder: "Your message", rows: 3)
                                     Button("Submit", id: "form-submit", type: .submit)
                                 }
@@ -263,19 +263,19 @@ package struct ShowcasePage: View {
                         Heading("Button with all types", level: .h2)
                         demoCard("Button Types") {
                             HStack(spacing: 12) {
-                                Button("Submit", class: "button button--primary", type: .submit)
-                                Button("Button", class: "button button--secondary", type: .button)
-                                Button("Reset", class: "button button--ghost", type: .reset)
+                                Button("Submit", class: ClassName(SheetClass.button.css + " " + SheetClass.buttonPrimary.css), type: .submit)
+                                Button("Button", class: ClassName(SheetClass.button.css + " " + SheetClass.buttonSecondary.css), type: .button)
+                                Button("Reset", class: ClassName(SheetClass.button.css + " " + SheetClass.buttonGhost.css), type: .reset)
                             }
                         }
                         demoCard("Button States") {
                             VStack(spacing: 12) {
                                 HStack(spacing: 12) {
-                                    Button("Normal", id: "btn-normal", class: "button button--primary", type: .button)
-                                    Button("Disabled", class: "button button--primary", type: .button, disabled: true)
+                                    Button("Normal", id: "btn-normal", class: ClassName(SheetClass.button.css + " " + SheetClass.buttonPrimary.css), type: .button)
+                                    Button("Disabled", class: ClassName(SheetClass.button.css + " " + SheetClass.buttonPrimary.css), type: .button, disabled: true)
                                 }
                                 HStack(spacing: 12) {
-                                    Button("Named", class: "button button--danger", type: .button, name: "action")
+                                    Button("Named", class: ClassName(SheetClass.button.css + " " + SheetClass.buttonDanger.css), type: .button, name: "action")
                                 }
                             }
                         }
@@ -297,7 +297,7 @@ package struct ShowcasePage: View {
                                 Image(
                                     src: "javascript:alert('xss')",
                                     alt: "javascript: URLs are stripped — only the alt text renders"
-                                ).class("demo-image demo-image--sanitized")
+                                ).sheetClass(SheetClass.demoImage).sheetClass(SheetClass.demoImageSanitized)
                                 Paragraph("The source URL above is rejected by sanitizeURL(), so the framework renders a safe img without a src. Only http(s) and other vetted schemes ever reach the DOM.")
                             }
                         }
@@ -309,14 +309,14 @@ package struct ShowcasePage: View {
                     VStack(spacing: 16) {
                         Heading("Unordered, ordered lists, and tables", level: .h2)
                         demoCard("Unordered List") {
-                            UnorderedList(class: "demo-list") {
+                            UnorderedList(class: ClassName(SheetClass.demoList.css)) {
                                 Text("First item")
                                 Text("Second item")
                                 Text("Third item")
                             }
                         }
                         demoCard("Ordered List") {
-                            OrderedList(class: "demo-list") {
+                            OrderedList(class: ClassName(SheetClass.demoList.css)) {
                                 Text("Step one")
                                 Text("Step two")
                                 Text("Step three")
@@ -461,7 +461,7 @@ package struct ShowcasePage: View {
                     VStack(spacing: 16) {
                         Heading("Semantic HTML5 elements", level: .h2)
                         demoCard("Navigation") {
-                            Navigation(class: "demo-nav") {
+                            Navigation(class: ClassName(SheetClass.demoNav.css)) {
                                 Link("Home", href: "/")
                                 Link("About", href: "/about")
                                 Link("Contact", href: "/contact")
@@ -469,16 +469,16 @@ package struct ShowcasePage: View {
                         }
                         demoCard("Header / Footer / Main / Aside") {
                             VStack(spacing: 8) {
-                                Header(class: "demo-semantic") { Text("Header content") }
-                                Main(class: "demo-semantic") { Text("Main content area") }
-                                Aside(class: "demo-semantic") { Text("Sidebar content") }
-                                Footer(class: "demo-semantic") { Text("Footer content") }
+                                Header(class: ClassName(SheetClass.demoSemantic.css)) { Text("Header content") }
+                                Main(class: ClassName(SheetClass.demoSemantic.css)) { Text("Main content area") }
+                                Aside(class: ClassName(SheetClass.demoSemantic.css)) { Text("Sidebar content") }
+                                Footer(class: ClassName(SheetClass.demoSemantic.css)) { Text("Footer content") }
                             }
                         }
                         demoCard("Div / Span") {
                             VStack(spacing: 8) {
-                                Div(class: "demo-box") {
-                                    Span(class: "demo-highlight") { Text("Span inside a Div") }
+                                Div(class: ClassName(SheetClass.demoBox.css)) {
+                                    Span(class: ClassName(SheetClass.demoHighlight.css)) { Text("Span inside a Div") }
                                 }
                             }
                         }
@@ -561,7 +561,7 @@ package struct ShowcasePage: View {
                         demoCard("HTML Attributes (id, class)") {
                             Text("Custom ID and class")
                                 .id("custom-element")
-                                .class("highlight-box")
+                                .sheetClass(SheetClass.highlightBox)
                                 .padding(12)
                                 .backgroundColor("var(--color-warning-soft)")
                         }
@@ -902,7 +902,7 @@ package struct ShowcasePage: View {
                             ], id: "filter-chips")
                         }
                         demoCard("WebUIScrollTop - with progress ring") {
-                            Div(class: "scroll-top-stage") {
+                            Div(class: ClassName(SheetClass.scrollTopStage.css)) {
                                 Paragraph("The affordance floats over its stage and its ring fills with scroll progress.")
                                 WebUIScrollTop(progress: 0.35, id: "to-top")
                             }
@@ -1020,7 +1020,7 @@ package struct ShowcasePage: View {
                         demoCard("Click Counter") {
                             VStack(spacing: 16) {
                                 Paragraph("Click the buttons below. The counter updates via WebSocket.")
-                                Div(class: "counter-display") {
+                                Div(class: ClassName(SheetClass.counterDisplay.css)) {
                                     counterValue(state.count)
                                 }
                                 HStack(spacing: 12) {
@@ -1048,7 +1048,7 @@ package struct ShowcasePage: View {
                                 Paragraph("Type something and submit — the server echoes it back.")
                                 Form(action: "#", method: "post", id: "echo-form") {
                                     VStack(spacing: 12) {
-                                        Label("Your message:", for: "echo-input").class("demo-label")
+                                        Label("Your message:", for: "echo-input").sheetClass(SheetClass.demoLabel)
                                         Input(id: "echo-input", name: "message", placeholder: "Type something...", type: .text)
                                         WebUIButton("Send", appearance: .primary, id: "echo-submit")
                                     }
@@ -1063,13 +1063,13 @@ package struct ShowcasePage: View {
                         demoCard("Live Preview") {
                             VStack(spacing: 12) {
                                 Paragraph("Type in the input — the preview updates in real time.")
-                                Label("Type here:", for: "preview-input").class("demo-label")
+                                Label("Type here:", for: "preview-input").sheetClass(SheetClass.demoLabel)
                                 Input(id: "preview-input", placeholder: "Type to preview...", type: .text)
                                     .onFragments(.input) { event in
                                         let next = door.commit { $0.preview = event.value ?? "" }
                                         return [FragmentUpdate(id: "preview-output", html: previewOutput(next.state.preview).markup.html)]
                                     }
-                                Div(class: "preview-box") {
+                                Div(class: ClassName(SheetClass.previewBox.css)) {
                                     previewOutput(state.preview)
                                 }
                             }
@@ -1087,7 +1087,7 @@ package struct ShowcasePage: View {
                                 liveChat(state)
                                 Form(action: "#", method: "post", id: "chat-form") {
                                     VStack(spacing: 12) {
-                                        Label("Message:", for: "chat-input").class("demo-label")
+                                        Label("Message:", for: "chat-input").sheetClass(SheetClass.demoLabel)
                                         Input(id: "chat-input", name: "message", placeholder: "Say something...", type: .text)
                                         WebUIButton("Send", appearance: .primary, id: "chat-send")
                                     }
@@ -1450,7 +1450,7 @@ package struct ShowcasePage: View {
     /// one and adds nothing — no erasure boundary, no per-section frame. the
     /// markup is identical: a node renders its children in order.
     func section(_ title: String, _ id: String, @ViewBuilder content: () -> ViewNode) -> ViewNode {
-        Section(class: "showcase-section") {
+        Section(class: ClassName(SheetClass.showcaseSection.css)) {
             content()
         }.id(id).viewNode
     }
@@ -1458,16 +1458,16 @@ package struct ShowcasePage: View {
     func demoCard<C: View>(_ title: String, @ViewBuilder content: () -> C) -> some View {
         WebUICard(elevation: .outlined) {
             VStack(spacing: 12) {
-                Heading(title, level: .h3).class("demo-card-title")
-                Div(class: "demo-card-body") {
+                Heading(title, level: .h3).sheetClass(SheetClass.demoCardTitle)
+                Div(class: ClassName(SheetClass.demoCardBody.css)) {
                     content()
                 }
             }.padding(16)
         }
     }
 
-    @Sendable func div(_ text: String, _ className: String) -> some View {
-        Div(class: ClassName(className)) { Text(text) }
+    @Sendable func div(_ text: String, _ className: ClassName) -> some View {
+        Div(class: className) { Text(text) }
     }
 
     func colorSwatch(_ name: String, _ token: String, _ value: String) -> some View {
@@ -1495,7 +1495,7 @@ package struct ShowcasePage: View {
 
     func spacingSample(_ token: String, _ value: String) -> some View {
         VStack(spacing: 4) {
-            Div(class: "spacing-sample") { Text("") }.width(.custom(value)).height(.px(24)).backgroundColor("var(--color-primary-500)")
+            Div(class: ClassName(SheetClass.spacingSample.css)) { Text("") }.width(.custom(value)).height(.px(24)).backgroundColor("var(--color-primary-500)")
             Text(token).font(size: 10)
             Text(value).font(size: 10)
         }
@@ -1503,7 +1503,7 @@ package struct ShowcasePage: View {
 
     func radiusSample(_ token: String, _ value: String) -> some View {
         VStack(spacing: 4) {
-            Div(class: "radius-sample") { Text("") }
+            Div(class: ClassName(SheetClass.radiusSample.css)) { Text("") }
                 .width(.px(40)).height(.px(40))
                 .backgroundColor("var(--color-bg-inset)")
                 .border("1px solid var(--color-border-strong)")
@@ -1516,7 +1516,7 @@ package struct ShowcasePage: View {
     }
 
     func shadowSample(_ token: String, _ label: String) -> some View {
-        Div(class: "shadow-sample") {
+        Div(class: ClassName(SheetClass.shadowSample.css)) {
             VStack(spacing: 4) {
                 Text(label).font(size: 14, weight: "600")
                 Text(token).font(size: 12)

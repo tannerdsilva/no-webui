@@ -114,7 +114,7 @@ package struct ShowcaseStateDoor: Sendable {
 
 /// the counter's value span — the element `btn-decrement`/`btn-increment` patch.
 func counterValue(_ value: Int) -> some View {
-	Span(id: "counter-value", class: "counter-number") { Text("\(value)") }
+	Span(id: "counter-value", class: ClassName(SheetClass.counterNumber.css)) { Text("\(value)") }
 }
 
 /// the echo demo's answer, escaped by `Text`.
@@ -141,7 +141,7 @@ func tabContent(_ tabID: String) -> some View {
 	// re-emits the same anchored container the page renders initially: the
 	// fragment patch replaces the element whose id matches, so the anchor and
 	// its class must be carried by the patched html itself.
-	return Div(id: "tab-content", class: "tab-content-box") { Paragraph(body) }
+	return Div(id: "tab-content", class: ClassName(SheetClass.tabContentBox.css)) { Paragraph(body) }
 }
 
 func contentTabs(_ door: ShowcaseStateDoor) -> TabView {
