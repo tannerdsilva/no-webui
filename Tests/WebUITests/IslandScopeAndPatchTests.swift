@@ -121,7 +121,7 @@ struct IslandScopeAndPatchTests {
 	@Test("a replace patch bridges to an op-less frame carrying the rendered content")
 	func replacePatch() {
 		let target = MintedDOMTarget("hero")
-		let update = FragmentUpdate(FragmentPatch.replace(target: target, content: content))
+		let update = FragmentUpdate(FragmentPatch.replace(targetToken: target.idToken, content: content))
 		#expect(update.id == "id-k9n9fcc2")
 		#expect(update.op == nil)
 		#expect(update.html == renderedContent)
@@ -134,7 +134,7 @@ struct IslandScopeAndPatchTests {
 	@Test("a morph patch bridges to a morph frame carrying the rendered content")
 	func morphPatch() {
 		let target = MintedDOMTarget("hero")
-		let update = FragmentUpdate(FragmentPatch.morph(target: target, content: content, transition: false))
+		let update = FragmentUpdate(FragmentPatch.morph(targetToken: target.idToken, content: content, transition: false))
 		#expect(update.id == "id-k9n9fcc2")
 		#expect(update.op == .morph)
 		#expect(update.html == renderedContent)
@@ -146,7 +146,7 @@ struct IslandScopeAndPatchTests {
 	func appendPatch() {
 		let target = MintedDOMTarget("hero")
 		let update = FragmentUpdate(
-			FragmentPatch.append(target: target, content: content, before: "row-2", transition: true)
+			FragmentPatch.append(targetToken: target.idToken, content: content, before: "row-2", transition: true)
 		)
 		#expect(update.id == "id-k9n9fcc2")
 		#expect(update.op == .append)
@@ -166,7 +166,7 @@ struct IslandScopeAndPatchTests {
 	@Test("a text patch bridges to a text frame with no markup")
 	func textPatch() {
 		let target = MintedDOMTarget("hero")
-		let update = FragmentUpdate(FragmentPatch.text(target: target, value: "42"))
+		let update = FragmentUpdate(FragmentPatch.text(targetToken: target.idToken, value: "42"))
 		#expect(update.id == "id-k9n9fcc2")
 		#expect(update.op == .text)
 		#expect(update.text == "42")
@@ -177,7 +177,7 @@ struct IslandScopeAndPatchTests {
 	@Test("a remove patch bridges to a remove frame and renders nothing")
 	func removePatch() {
 		let target = PageRegion.main
-		let update = FragmentUpdate(FragmentPatch.remove(target: target))
+		let update = FragmentUpdate(FragmentPatch.remove(targetToken: target.idToken))
 		#expect(update.id == "id-u8iefmnp")
 		#expect(update.op == .remove)
 		#expect(update.html.isEmpty)
@@ -197,9 +197,9 @@ struct IslandScopeAndPatchTests {
 		let target = MintedDOMTarget("hero")
 
 		for patch in [
-			FragmentPatch.replace(target: target, content: counted),
-			FragmentPatch.morph(target: target, content: counted),
-			FragmentPatch.append(target: target, content: counted),
+			FragmentPatch.replace(targetToken: target.idToken, content: counted),
+			FragmentPatch.morph(targetToken: target.idToken, content: counted),
+			FragmentPatch.append(targetToken: target.idToken, content: counted),
 		] {
 			renders.withLock { $0 = 0 }
 			let update = FragmentUpdate(patch)
@@ -209,8 +209,8 @@ struct IslandScopeAndPatchTests {
 
 		// the non-content cases never walk the arena at all
 		renders.withLock { $0 = 0 }
-		_ = FragmentUpdate(FragmentPatch.text(target: target, value: "x"))
-		_ = FragmentUpdate(FragmentPatch.remove(target: target))
+		_ = FragmentUpdate(FragmentPatch.text(targetToken: target.idToken, value: "x"))
+		_ = FragmentUpdate(FragmentPatch.remove(targetToken: target.idToken))
 		#expect(renders.withLock { $0 } == 0)
 	}
 

@@ -117,7 +117,7 @@ public enum StyleCompiler {
 	/// silently ship css nobody declared.
 	private static func isSafeQuery(_ query: String) -> Bool {
 		guard !query.isEmpty else { return false }
-		for sequence in ["{", "}", ";", "/*", "</style"] where query.contains(sequence) {
+		for sequence in ["{", "}", ";", "/*", "</style"] where containsUTF8(query, sequence) {
 			return false
 		}
 		return true

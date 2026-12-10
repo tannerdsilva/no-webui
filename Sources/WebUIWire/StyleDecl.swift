@@ -536,7 +536,7 @@ public struct StyleDecl: Sendable, Hashable {
 		guard !value.isEmpty else { return nil }
 		let lowered = value.lowercased()
 		for sequence in forbiddenValueSequences {
-			if value.contains(sequence) || lowered.contains(sequence) { return nil }
+			if containsUTF8(value, sequence) || containsUTF8(lowered, sequence) { return nil }
 		}
 		return StyleDecl(name, value)
 	}
@@ -572,4 +572,27 @@ public struct StyleDecl: Sendable, Hashable {
 		if text.hasSuffix(".0") { text.removeLast(2) }
 		return text
 	}
+}
+
+/// whether `needle` occurs in `haystack`, scanned on the utf8 view.
+///
+/// embedded swift has no `String.contains(_ other: String)` overload — that one
+/// is foundation's, and the wire leaf builds for wasm32-wasi with no foundation
+/// (the island cross-build found a *variable* needle resolving to it, while a
+/// literal resolves to the `Character` overload and compiles). the scan is
+/// byte-wise, so a multi-byte or obfuscated needle behaves the same on every
+/// platform.
+func containsUTF8(_ haystack: String, _ needle: String) -> Bool {
+	let n = Array(needle.utf8)
+	guard !n.isEmpty else { return true }
+	let h = Array(haystack.utf8)
+	guard n.count <= h.count else { return false }
+	var i = 0
+	while i <= h.count - n.count {
+		var j = 0
+		while j < n.count, h[i + j] == n[j] { j += 1 }
+		if j == n.count { return true }
+		i += 1
+	}
+	return false
 }

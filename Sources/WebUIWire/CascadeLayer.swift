@@ -33,6 +33,8 @@ public enum CascadeLayer: String, Sendable, CaseIterable, Equatable {
 	/// `@layer webui, webui.utilities;` — and a browser that sees only this
 	/// statement still orders the layers correctly.
 	public static var orderStatement: String {
-		"@layer \(allCases.map(\.rawValue).joined(separator: ", "));"
+		// a closure, not `map(\.rawValue)`: embedded swift forbids key-path
+		// literals, and this leaf is the reference for what compiles there.
+		"@layer \(allCases.map { $0.rawValue }.joined(separator: ", "));"
 	}
 }

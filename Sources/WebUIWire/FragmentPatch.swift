@@ -5,6 +5,13 @@
 // `(id, html)` pair, so a patch target is a compile-time declaration and the
 // markup is produced by the same arena walk as the page.
 //
+// the payload is the target's id TOKEN, not `any DOMTarget`. the wire leaf
+// builds for wasm32-wasi and embedded swift has no existentials, so a stored
+// `any DOMTarget` would break every island artifact (the island cross-build
+// caught it). the `some DOMTarget` doors below keep the caller's spelling
+// typed; the erasure happens inside the factory, where the token is all the
+// payload needs.
+//
 // the patch is the declaration; no server or websocket path consumes it in
 // this slice (`T13` ships the wire form).
 
@@ -12,33 +19,33 @@
 /// of an already-rendered page.
 public enum FragmentPatch: Sendable {
 	/// replace the target's whole subtree with `content`.
-	case replace(target: any DOMTarget, content: ViewNode, transition: Bool? = nil)
+	case replace(targetToken: String, content: ViewNode, transition: Bool? = nil)
 	/// morph the target's subtree toward `content`, keeping nodes that match.
-	case morph(target: any DOMTarget, content: ViewNode, transition: Bool? = nil)
+	case morph(targetToken: String, content: ViewNode, transition: Bool? = nil)
 	/// insert `content` into the target, after `before` when one is named.
-	case append(target: any DOMTarget, content: ViewNode, before: String? = nil, transition: Bool? = nil)
+	case append(targetToken: String, content: ViewNode, before: String? = nil, transition: Bool? = nil)
 	/// replace the target's text with `value`.
-	case text(target: any DOMTarget, value: String, transition: Bool? = nil)
+	case text(targetToken: String, value: String, transition: Bool? = nil)
 	/// remove the target from the document.
-	case remove(target: any DOMTarget)
+	case remove(targetToken: String)
 
 	/// the id token of this patch's target.
 	public var targetToken: String {
 		switch self {
-		case .replace(let target, _, _), .morph(let target, _, _), .text(let target, _, _):
-			return target.idToken
-		case .append(let target, _, _, _), .remove(let target):
-			return target.idToken
+		case .replace(let token, _, _), .morph(let token, _, _), .text(let token, _, _):
+			return token
+		case .append(let token, _, _, _), .remove(let token):
+			return token
 		}
 	}
 }
 
 // MARK: - typed constructors
 
-// the case constructors already take a `DOMTarget`; these add the two things
-// a call site wants on top — a leading target argument and a view-builder
-// block for the content cases — so `.replace(PageRegion.panel) { … }` reads
-// like the element it patches.
+// these add the two things a call site wants on top of the cases — a leading
+// `some DOMTarget` argument that is erased to its token here, and a
+// view-builder block for the content cases — so `.replace(PageRegion.panel) {
+// … }` reads like the element it patches.
 
 extension FragmentPatch {
 	/// replace the target's subtree with a view block's content.
@@ -47,7 +54,7 @@ extension FragmentPatch {
 		transition: Bool? = nil,
 		@ViewBuilder content: () -> ViewNode
 	) -> FragmentPatch {
-		.replace(target: target, content: content(), transition: transition)
+		.replace(targetToken: target.idToken, content: content(), transition: transition)
 	}
 
 	/// morph the target's subtree toward a view block's content.
@@ -56,7 +63,7 @@ extension FragmentPatch {
 		transition: Bool? = nil,
 		@ViewBuilder content: () -> ViewNode
 	) -> FragmentPatch {
-		.morph(target: target, content: content(), transition: transition)
+		.morph(targetToken: target.idToken, content: content(), transition: transition)
 	}
 
 	/// append a view block's content to the target, after `before` when given.
@@ -66,7 +73,7 @@ extension FragmentPatch {
 		transition: Bool? = nil,
 		@ViewBuilder content: () -> ViewNode
 	) -> FragmentPatch {
-		.append(target: target, content: content(), before: before, transition: transition)
+		.append(targetToken: target.idToken, content: content(), before: before, transition: transition)
 	}
 
 	/// replace the target's text with `value`.
@@ -75,11 +82,11 @@ extension FragmentPatch {
 		_ value: String,
 		transition: Bool? = nil
 	) -> FragmentPatch {
-		.text(target: target, value: value, transition: transition)
+		.text(targetToken: target.idToken, value: value, transition: transition)
 	}
 
 	/// remove the target from the document.
 	public static func remove(_ target: some DOMTarget) -> FragmentPatch {
-		.remove(target: target)
+		.remove(targetToken: target.idToken)
 	}
 }

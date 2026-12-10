@@ -184,18 +184,18 @@ struct TypedIdentityAndFormTests {
 		let target = AnchorTarget("panel")
 		let empty = ViewNode.empty
 
-		let replace = FragmentPatch.replace(target: target, content: empty)
-		let morph = FragmentPatch.morph(target: target, content: empty, transition: true)
-		let append = FragmentPatch.append(target: target, content: empty, before: "row-2")
-		let text = FragmentPatch.text(target: target, value: "done")
-		let remove = FragmentPatch.remove(target: target)
+		let replace = FragmentPatch.replace(targetToken: target.idToken, content: empty)
+		let morph = FragmentPatch.morph(targetToken: target.idToken, content: empty, transition: true)
+		let append = FragmentPatch.append(targetToken: target.idToken, content: empty, before: "row-2")
+		let text = FragmentPatch.text(targetToken: target.idToken, value: "done")
+		let remove = FragmentPatch.remove(targetToken: target.idToken)
 
 		for patch in [replace, morph, append, text, remove] {
 			#expect(patch.targetToken == "panel")
 		}
 
 		if case .replace(let carried, let content, let transition) = replace {
-			#expect(carried.idToken == target.idToken)
+			#expect(carried == target.idToken)
 			#expect(content.isEmpty)
 			#expect(transition == nil)
 		} else {
@@ -203,7 +203,7 @@ struct TypedIdentityAndFormTests {
 		}
 
 		if case .append(let carried, let content, let before, _) = append {
-			#expect(carried.idToken == target.idToken)
+			#expect(carried == target.idToken)
 			#expect(content.isEmpty)
 			#expect(before == "row-2")
 		} else {
@@ -211,7 +211,7 @@ struct TypedIdentityAndFormTests {
 		}
 
 		if case .text(let carried, let value, _) = text {
-			#expect(carried.idToken == target.idToken)
+			#expect(carried == target.idToken)
 			#expect(value == "done")
 		} else {
 			Issue.record("text did not carry its target and value")
@@ -224,7 +224,7 @@ struct TypedIdentityAndFormTests {
 			ViewNode.empty
 		}
 		if case .replace(let target, let content, _) = patch {
-			#expect(target.idToken == "panel")
+			#expect(target == "panel")
 			#expect(content.isEmpty)
 		} else {
 			Issue.record("the builder did not make a replace patch")

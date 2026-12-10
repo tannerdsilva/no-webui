@@ -157,22 +157,22 @@ extension FragmentUpdate {
     /// a hand-written `(id, html)` pair produce the same bytes.
     public init(_ patch: FragmentPatch) {
         switch patch {
-        case .replace(let target, let node, let transition):
-            self.init(id: target.idToken, html: node.markup.html, transition: transition)
-        case .morph(let target, let node, let transition):
-            self.init(id: target.idToken, html: node.markup.html, transition: transition, op: .morph)
-        case .append(let target, let node, let before, let transition):
+        case .replace(let token, let node, let transition):
+            self.init(id: token, html: node.markup.html, transition: transition)
+        case .morph(let token, let node, let transition):
+            self.init(id: token, html: node.markup.html, transition: transition, op: .morph)
+        case .append(let token, let node, let before, let transition):
             self.init(
-                id: target.idToken,
+                id: token,
                 html: node.markup.html,
                 transition: transition,
                 op: .append,
                 before: before
             )
-        case .text(let target, let value, let transition):
-            self.init(id: target.idToken, html: "", transition: transition, op: .text, text: value)
-        case .remove(let target):
-            self.init(id: target.idToken, html: "", op: .remove)
+        case .text(let token, let value, let transition):
+            self.init(id: token, html: "", transition: transition, op: .text, text: value)
+        case .remove(let token):
+            self.init(id: token, html: "", op: .remove)
         }
     }
 

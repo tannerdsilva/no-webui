@@ -140,7 +140,7 @@ public struct ContentSecurityPolicy: Sendable, Equatable {
 				if !sources.contains(source) { sources.append(source) }
 			}
 			guard !sources.isEmpty else { continue }
-			lines.append(directive.rawValue + " " + sources.map(\.rendered).joined(separator: " "))
+			lines.append(directive.rawValue + " " + sources.map { $0.rendered }.joined(separator: " "))
 		}
 		return lines.joined(separator: "; ")
 	}

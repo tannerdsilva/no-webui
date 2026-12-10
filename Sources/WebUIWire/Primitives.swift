@@ -363,7 +363,7 @@ public struct Input: ArenaBackedView {
 			type: type ?? Self.elementType(for: field.inputKind),
 			value: value ?? "",
 			required: required,
-			accept: accept.map(\.rawValue).joined(separator: ",")
+			accept: accept.map { $0.rawValue }.joined(separator: ",")
 		)
 	}
 

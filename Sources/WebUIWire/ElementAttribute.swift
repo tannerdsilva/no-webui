@@ -400,7 +400,7 @@ extension ElementAttribute {
 	/// shipping `rel=""`.
 	public static func rel(_ rels: [LinkRel]) -> ElementAttribute {
 		precondition(!rels.isEmpty, "a rel attribute with no tokens is not an attribute")
-		return ElementAttribute.rel(rels.map(\.htmlValue).filter { !$0.isEmpty }.joined(separator: " "))
+		return ElementAttribute.rel(rels.map { $0.htmlValue }.filter { !$0.isEmpty }.joined(separator: " "))
 	}
 
 	/// a link target from the closed ``LinkTarget`` vocabulary.
