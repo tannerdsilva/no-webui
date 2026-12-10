@@ -602,7 +602,24 @@ struct WebUIBudgetPlugin: CommandPlugin {
         // strictly above it. the aggregate row below is the binding ceiling.
         Ceiling(surface: "engine", label: "webui-engine.js", raw: 145_000, gz: 31_600, br: 27_100),
         Ceiling(surface: "engineExt", label: "webui-engine-ext.js", raw: 113_700, gz: 25_400, br: 21_900),
-        Ceiling(surface: "sheet", label: "design-system.css", raw: 335_000, gz: 49_500, br: 36_700),
+        // re-pinned 2026-12-10 (debt sweep B): the sheet gained 40 rules for the
+        // 33 selectors the Swift components emit and no rule declared
+        // (`stepper--xl`, `progress--{neutral,secondary,xl}`, `ring--{neutral,
+        // secondary,info,xl}`, `slider__input`, `slider--xl`, `toggle__label`,
+        // `toggle--xl`, `otp--xl`, `validation__text`, `mfa__step--current`,
+        // `multiselect__{placeholder,chevron}`, `multiselect__option--selected`,
+        // `rating--xl`, `rating__star--filled`, `tag__label`,
+        // `inline-edit__input--error`, `card-input__brand-icon--discover`,
+        // `banner--{neutral,primary,secondary}`, `attachment--idle`, `delta--flat`,
+        // `menu--submenu`, `tab-bar__title`, `split-view--horizontal`,
+        // `segmented--md`, `kanban__card-tags`). measured 332,142 / 46,518 / 36,600
+        // -> 335,144 / 47,127 / 36,927 served (+3,002 raw / +609 gz / +327 br for
+        // 33 rules; the working file grew +6,784, of which the comments are
+        // minified away). the raw and br pins carried no headroom left, so both
+        // move to the smallest hundred strictly above the measurement; gz holds.
+        // the showcase shard grew 127,269 -> 128,316 (+1,047) by the BEM family
+        // closure and stays under its own 135,000 pin.
+        Ceiling(surface: "sheet", label: "design-system.css", raw: 335_200, gz: 49_500, br: 37_000),
         Ceiling(surface: "shell", label: "webui-shell.js", raw: 4_500, gz: 1_400, br: 1_200),
         // d8's canvas interpreter: measured 31,785 raw / 7,006 gz on this tree.
         // the smallest hundred strictly above the measurement — a lazy-loaded

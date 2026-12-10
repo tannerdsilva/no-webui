@@ -25,11 +25,15 @@ struct SheetClassCodegenTests {
 
 	// MARK: - the measured pin
 
-	@Test("the shipped sheet declares exactly 1,795 distinct class selectors")
+	/// the number moves only when the sheet does: the debt sweep's section B
+	/// declared 33 selectors the components emitted and no rule named, so the
+	/// count is 1,795 + 33. re-measure (`SheetClass+Generated.swift`'s
+	/// `allCount`) rather than trusting this line.
+	@Test("the shipped sheet declares exactly 1,828 distinct class selectors")
 	func shippedSheetCount() throws {
 		let css = try #require(Self.sheet.isEmpty ? nil : Self.sheet)
 		let tokens = WebUIAssetTool.sheetClassTokens(in: css)
-		#expect(tokens.count == 1_795)
+		#expect(tokens.count == 1_828)
 		// a class name is collected once no matter how many rules use it.
 		#expect(Set(tokens).count == tokens.count)
 	}
@@ -108,17 +112,17 @@ struct SheetClassCodegenTests {
 		// spelling while `cssClass` is the protocol member.
 		#expect(source.contains("import WebUI\n"))
 		#expect(source.contains("public struct SheetClass: SheetClassToken, Sendable, Hashable {"))
-		#expect(source.contains("package static let allCount = 1795"))
+		#expect(source.contains("package static let allCount = 1828"))
 		#expect(source.contains("package static func allTokens() -> [String]"))
 
 		let emitted = source.components(separatedBy: "@inlinable public static var").count - 1
-		#expect(emitted == 1_795)
-		// the raw token list is the same 1,795 names, one per line.
+		#expect(emitted == 1_828)
+		// the raw token list is the same 1,828 names, one per line.
 		let listed = source
 			.split(separator: "\n", omittingEmptySubsequences: false)
 			.filter { $0.hasPrefix("\t\t\t\"") }
 			.count
-		#expect(listed == 1_795)
+		#expect(listed == 1_828)
 		#expect(source.hasSuffix("}\n"))
 	}
 

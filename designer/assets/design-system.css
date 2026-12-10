@@ -7848,6 +7848,119 @@ section,
 .empty-state__title { font-size: var(--font-size-lg); font-weight: var(--font-weight-bold); margin-bottom: var(--space-1); }
 .empty-state__message { font-size: var(--font-size-sm); color: var(--color-text-muted); max-width: 24rem; }
 
+/* ── the emitted vocabulary this sheet never declared ─────
+   the 33 selectors the swift components emit that no rule here named:
+   the components rendered unstyled and the generated `SheetClass`
+   catalog had no member, so a typed reference could not spell them.
+   each rule mirrors the sibling of its own family and reuses that
+   family's custom properties — the size step above the largest one
+   the family declares, its tone token, or its own label/meta colour.
+   no new colour, no raw px where a token exists. */
+
+/* ── stepper — one step above --lg ──────────────────────── */
+.stepper--xl .stepper__btn { width: 3.5rem; font-size: var(--font-size-2xl); }
+.stepper--xl .stepper__value { min-width: 4rem; font-size: var(--font-size-xl); }
+
+/* ── progress — the two tone slots the base never had, and
+   the step above --lg (both markup shapes, as --md does) ── */
+.progress--neutral { --progress-fill: var(--color-neutral-400); }
+.progress--secondary { --progress-fill: var(--color-primary-300); }
+.progress--xl .progress__track { height: 1rem; }
+.progress--xl[role="progressbar"] { height: 1rem; }
+
+/* ── ring — the same two tone slots, the info slot, and the
+   step above --lg ──────────────────────────────────────── */
+.ring--neutral { --ring-color: var(--color-neutral-400); }
+.ring--secondary { --ring-color: var(--color-primary-300); }
+.ring--info { --ring-color: var(--color-info); }
+.ring--xl { --ring-size: 9rem; }
+
+/* ── slider — the range input the component paints under its
+   own track, and the step above --lg ───────────────────── */
+.slider__input { width: 100%; margin: 0; accent-color: var(--color-primary-500); }
+.slider--xl .slider__track { height: 0.625rem; }
+.slider--xl .slider__thumb { width: 1.5rem; height: 1.5rem; }
+
+/* ── toggle — the caption beside the track, and the step
+   above --lg ──────────────────────────────────────────── */
+.toggle__label { font-size: var(--font-size-sm); color: var(--color-text); line-height: 1.4; }
+.toggle--xl .toggle__track { width: 3.5rem; height: 1.875rem; }
+.toggle--xl .toggle__thumb { width: 1.5rem; height: 1.5rem; transform: translate(0.1875rem,-50%); }
+.toggle--xl .toggle__input:checked ~ .toggle__track .toggle__thumb { transform: translate(calc(3.5rem - 1.875rem + 0.1875rem), -50%); }
+
+/* ── otp — the step above --lg ──────────────────────────── */
+.otp--xl .otp__cell { width: 3.75rem; height: 4.25rem; font-size: var(--font-size-3xl); }
+
+/* ── validation — the message span beside .validation__icon */
+.validation__text { line-height: var(--line-height-normal); min-width: 0; }
+
+/* ── mfa — the step under way, marked on its label ──────── */
+.mfa__step--current .mfa__step-label { color: var(--color-primary-strong); }
+
+/* ── multiselect — trigger placeholder, chevron, and the
+   selected option (the .menu__item--active treatment) ──── */
+.multiselect__placeholder { color: var(--color-text-muted); }
+.multiselect__chevron { margin-inline-start: auto; color: var(--color-text-muted); display: grid; place-items: center; }
+.multiselect__option--selected { background: var(--color-primary-soft); color: var(--color-primary-strong); }
+
+/* ── rating — the step above --lg, and the per-star fill
+   beside .rating--filled ───────────────────────────────── */
+.rating--xl { --star-size: 2.25rem; }
+.rating__star--filled { color: var(--color-warning); }
+
+/* ── tag — the label span beside .tag__icon/.tag__count ─── */
+.tag__label { line-height: 1.4; }
+
+/* ── inline-edit — the input's own error state, at a weight
+   that beats the `.inline-edit__editing input` rule ────── */
+.inline-edit__input--error,
+.inline-edit__editing input.inline-edit__input--error {
+  border-color: var(--color-danger-ring);
+  box-shadow: var(--ring-focus-danger);
+}
+
+/* ── card-input — the fourth brand glyph. the three declared
+   siblings predate the token set and spell their brand hex;
+   discover's orange is the sheet's --color-warning. ─────── */
+.card-input__brand-icon--discover { background: var(--color-warning); }
+
+/* ── banner — the neutral/secondary/primary tones beside
+   info..error ──────────────────────────────────────────── */
+.banner--neutral { background: var(--color-bg-inset); }
+.banner--secondary { background: var(--color-primary-100); }
+.banner--secondary .banner__icon { color: var(--color-primary-700); }
+.banner--primary { background: var(--color-primary-soft); }
+.banner--primary .banner__icon { color: var(--color-primary-strong); }
+
+/* ── attachment — the resting state beside --uploading and
+   --error, so the idle colours are stated rather than
+   inherited from a rule that does not exist ────────────── */
+.attachment--idle .attachment__icon,
+.attachment--idle .attachment__meta { color: var(--color-text-muted); }
+
+/* ── delta — the flat direction beside --up/--down ──────── */
+.delta--flat { color: var(--color-text-muted); }
+
+/* ── menu — a submenu panel is the item's next sibling and
+   nests inside the parent panel; it keeps that surface and
+   only tightens the inset (.menu--context's shape) ─────── */
+.menu--submenu { margin: var(--space-1) 0 0; padding: var(--space-1); min-width: 12rem; z-index: var(--z-dropdown); }
+
+/* ── tab-bar — the tab's title span ─────────────────────── */
+.tab-bar__title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ── split-view — the horizontal orientation the base row
+   already implies, stated so the vertical variant has a
+   counter-rule rather than a default ───────────────────── */
+.split-view--horizontal { flex-direction: row; }
+
+/* ── segmented — the middle size the base already implies,
+   stated like .progress--md ────────────────────────────── */
+.segmented--md .segmented__item { min-height: 2rem; padding: 0 var(--space-4); font-size: var(--font-size-sm); }
+
+/* ── kanban — the tag strip a card wraps its tags in ────── */
+.kanban__card-tags { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+
 /* ═══════════════════════════════════════════════════════════
    Heading scale (h1–h6)
    The base reset strips all default margins, so heading
