@@ -87,6 +87,22 @@ struct DocumentManifestTests {
 
 	// MARK: - the framework markup flag
 
+	@Test("a typed sheetClass door marks the design-system flag too")
+	func typedSheetClassIsHarvested() throws {
+		// `.sheetClass` is the *preferred* typed door, and it stores a resolved
+		// selector rather than a `.class` bag. the harvest used to read only
+		// `.class`, so every page that took the typed door silently lost the
+		// flag — three workers hit this independently in wave 3, which is what
+		// makes it the framework's bug and not theirs.
+		let typed = ViewNode.element(tag: .div, attributes: [.sheetClass("alert")], children: .text("x"))
+		#expect(try Self.harvested(typed).usesDesignSystem, "the typed door was invisible to the harvest")
+
+		// the icon marker travels through the same door.
+		let icon = ViewNode.element(tag: .div, attributes: [.sheetClass("icon")], children: .text("x"))
+		#expect(try Self.harvested(icon).usesIcons)
+		#expect(try Self.harvested(icon).usesDesignSystem)
+	}
+
 	@Test("usesIcons is true for a page with an icon and false without")
 	func usesIconsIsHarvested() throws {
 		let withIcon = ViewNode.element(tag: .div, attributes: [.class("icon icon--md")], children: .text("x"))

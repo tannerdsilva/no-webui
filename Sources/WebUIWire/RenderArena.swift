@@ -852,10 +852,24 @@ public struct ViewNode: ArenaBackedView, Identified {
 	/// inspected — a `data-` value that happens to contain `icon` never counts.
 	private static func harvestClasses(_ attributes: [ElementAttribute], into manifest: inout DocumentManifest?) {
 		for attribute in attributes {
-			guard case .class(let name) = attribute else { continue }
-			for token in name.value.split(whereSeparator: isClassTokenSeparator) {
-				if token == "icon" { manifest?.markUsesIcons() }
-				if isDesignSystemClassToken(token) { manifest?.markUsesDesignSystem() }
+			switch attribute {
+			case .class(let name):
+				for token in name.value.split(whereSeparator: isClassTokenSeparator) {
+					if token == "icon" { manifest?.markUsesIcons() }
+					if isDesignSystemClassToken(token) { manifest?.markUsesDesignSystem() }
+				}
+			case .sheetClass(let selector):
+				// the typed door stores a resolved sheet selector, so the flag is
+				// the door's own meaning — no token census needed. it was invisible
+				// here while the switch matched only `.class`, which meant the
+				// *preferred* typed door silently dropped the flag its string twin
+				// set; three wave-3 workers hit that independently.
+				for token in selector.split(whereSeparator: isClassTokenSeparator) where token == "icon" {
+					manifest?.markUsesIcons()
+				}
+				manifest?.markUsesDesignSystem()
+			default:
+				continue
 			}
 		}
 	}
