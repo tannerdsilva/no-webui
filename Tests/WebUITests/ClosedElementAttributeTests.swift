@@ -217,14 +217,15 @@ struct ClosedElementAttributeTests {
 
 	// MARK: - .unsafeCustom
 
-	@Test func unsafeCustomRejectsNothingAndEscapesEverything() {
+	@Test func unsafeCustomEscapesItsValueAndRefusesAnUnrepresentableName() {
 		#expect(text(.unsafeCustom(name: "x-foo", value: "a&b<c\"d")) == " x-foo=\"a&amp;b&lt;c&quot;d\"")
 
-		// the name is deliberately NOT validated — that is `.custom`'s job — so a
-		// name the grammar would refuse still renders, escaped.
-		#expect(text(.unsafeCustom(name: "bad name", value: "v")) == " bad name=\"v\"")
-		#expect(text(.unsafeCustom(name: "x&y", value: "v")) == " x&amp;y=\"v\"")
-		#expect(text(.unsafeCustom(name: "x<y", value: "v")) == " x&lt;y=\"v\"")
+		// the name is held to the attribute-name grammar: a name carrying `&`,
+		// `<`, a space or `=` would split or corrupt the tag, and escaping the
+		// value cannot save it. such a name is refused (renders nothing).
+		#expect(text(.unsafeCustom(name: "bad name", value: "v")) == "")
+		#expect(text(.unsafeCustom(name: "x&y", value: "v")) == "")
+		#expect(text(.unsafeCustom(name: "x<y", value: "v")) == "")
 	}
 
 	@Test func unsafeCustomCannotBreakOutOfTheAttribute() {
@@ -247,6 +248,26 @@ struct ClosedElementAttributeTests {
 		let closing = markup(Element(.div, [.unsafeCustom(name: "x", value: "><script>alert(1)</script>")]) { Text("c") })
 		#expect(closing == "<div x=\"&gt;&lt;script&gt;alert(1)&lt;/script&gt;\">c</div>", "got: \(closing)")
 		#expect(!closing.contains("<script>"), "no injected element: \(closing)")
+	}
+
+	@Test func unsafeCustomRefusesANameThatWouldSplitTheAttribute() {
+		// a name carrying a space or `=` cannot be saved by escaping its value:
+		// the space splits the tag into a second attribute, so
+		// `.unsafeCustom(name: "x onmouseover=alert(1)", value: "y")` would ship
+		// an executable handler. the door enforces the name grammar and refuses
+		// rather than shipping it — and refuses rather than trapping, because a
+		// server must not crash on a caller-derived key.
+		for name in ["bad name", "x onmouseover=alert(1)", "x=y", "x>y", "1bad", ""] {
+			let rendered = text(.unsafeCustom(name: name, value: "v"))
+			#expect(rendered == "", "name \(name.debugDescription) must be refused, got: \(rendered)")
+		}
+
+		let html = markup(Element(.div, [.unsafeCustom(name: "x onmouseover=alert(1)", value: "y")]) { Text("c") })
+		#expect(html == "<div>c</div>", "no injected handler: \(html)")
+		#expect(!html.contains("onmouseover"), "no injected handler: \(html)")
+
+		// a valid name still renders, escaped, exactly as before.
+		#expect(text(.unsafeCustom(name: "x-foo", value: "a&b")) == " x-foo=\"a&amp;b\"")
 	}
 
 	// MARK: - the string cases still spell what they always spelled

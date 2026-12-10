@@ -9,8 +9,9 @@
 // vocabulary does not know: a name outside the vocabulary is validated against
 // the html attribute-name grammar before it ships, and the census of its call
 // sites is recorded per slice. `.unsafeCustom` is the second: the same escape
-// at the render door without the grammar check, for a key the vocabulary cannot
-// name, and the same audited census. `.behavior` is the same door for the behavior
+// at the render door for a key the vocabulary cannot name, held to the same
+// grammar and refused (not trapped) when it fails, because this door may carry
+// a caller-derived key. `.behavior` is the same door for the behavior
 // vocabulary: a `Behavior`'s `AttributeRepresentable.name` is a compile-time
 // constant, so the entry is typed while the name keeps the grammar check.
 // `data(name:value:)` composes its own `data-` prefix, so a data payload does
@@ -118,9 +119,10 @@ public enum ElementAttribute: Sendable, Hashable {
 	/// name.
 	///
 	/// the value is escaped at the render door like every other value, and the
-	/// name is escaped too, so a crafted pair cannot close the attribute or the
-	/// tag. the name is deliberately **not** validated — that is what `.custom`
-	/// is for — and the census of `.unsafeCustom` call sites is the audit.
+	/// name is held to the attribute-name grammar and escaped: a key that fails
+	/// the grammar would split the tag into a second attribute, so it is refused
+	/// rather than shipped (the census of `.unsafeCustom` call sites is still the
+	/// audit for which keys exist at all).
 	case unsafeCustom(name: String, value: String)
 }
 
@@ -258,10 +260,14 @@ extension ElementAttribute {
 		case .buttonType(let type):
 			return (key: "type", value: type.rawValue)
 		case .unsafeCustom(let name, let value):
-			// the audited door: the name grammar is deliberately not checked
-			// (that is `.custom`'s job), but the name is escaped so a crafted
-			// key cannot close the attribute or the tag. the value escapes at
-			// the shared render door, like every other value.
+			// the audited door: a key the vocabulary cannot name. the name grammar
+			// is enforced here, not merely escaped — escaping a value cannot stop a
+			// key that carries a space or `=` from splitting the tag into a second
+			// attribute (`x onmouseover=alert(1)` would ship a live handler). an
+			// unrepresentable name is refused, not trapped: unlike `.custom`, this
+			// door may carry a caller-derived key and a server must not crash on
+			// data.
+			guard Self.isValidAttributeName(name) else { return nil }
 			return (key: htmlEscape(name), value: value)
 		}
 	}
