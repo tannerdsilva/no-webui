@@ -137,6 +137,83 @@ public struct FragmentUpdate: Sendable, Equatable, Hashable {
     }
 }
 
+// MARK: - the typed patch bridge
+//
+// a handler declares a `FragmentPatch`; the socket carries a `FragmentUpdate`.
+// the patch holds a `ViewNode`, not markup, so the render happens here — once,
+// at frame-serialization time — through the same arena walk that renders the
+// page. a handler that rendered its own content would run that walk at the
+// call site instead, and the two spellings of one patch could drift.
+
+extension FragmentUpdate {
+    /// bridge one typed ``FragmentPatch`` onto the wire form.
+    ///
+    /// the content cases render their `ViewNode` exactly once, inside this
+    /// initializer, through ``BufferRendering/markup`` — the framework's
+    /// materializer. ``FragmentPatch/remove(target:)`` carries no content and
+    /// renders nothing.
+    ///
+    /// every case spells the frame its string-id factory spells, so a patch and
+    /// a hand-written `(id, html)` pair produce the same bytes.
+    public init(_ patch: FragmentPatch) {
+        switch patch {
+        case .replace(let target, let node, let transition):
+            self.init(id: target.idToken, html: node.markup.html, transition: transition)
+        case .morph(let target, let node, let transition):
+            self.init(id: target.idToken, html: node.markup.html, transition: transition, op: .morph)
+        case .append(let target, let node, let before, let transition):
+            self.init(
+                id: target.idToken,
+                html: node.markup.html,
+                transition: transition,
+                op: .append,
+                before: before
+            )
+        case .text(let target, let value, let transition):
+            self.init(id: target.idToken, html: "", transition: transition, op: .text, text: value)
+        case .remove(let target):
+            self.init(id: target.idToken, html: "", op: .remove)
+        }
+    }
+
+    /// Insert `html` as a child of `target` — the typed-target spelling of
+    /// ``append(id:html:before:transition:)``.
+    public static func append(
+        _ target: some DOMTarget,
+        html: String,
+        before: String? = nil,
+        transition: Bool? = nil
+    ) -> FragmentUpdate {
+        append(id: target.idToken, html: html, before: before, transition: transition)
+    }
+
+    /// Write `value` into `target`'s text content — the typed-target spelling of
+    /// ``text(id:value:transition:)``.
+    public static func text(
+        _ target: some DOMTarget,
+        value: String,
+        transition: Bool? = nil
+    ) -> FragmentUpdate {
+        text(id: target.idToken, value: value, transition: transition)
+    }
+
+    /// Reconcile `target`'s subtree in place — the typed-target spelling of
+    /// ``morph(id:html:transition:)``.
+    public static func morph(
+        _ target: some DOMTarget,
+        html: String,
+        transition: Bool? = nil
+    ) -> FragmentUpdate {
+        morph(id: target.idToken, html: html, transition: transition)
+    }
+
+    /// Remove `target` from the document — the typed-target spelling of
+    /// ``remove(id:)``.
+    public static func remove(_ target: some DOMTarget) -> FragmentUpdate {
+        remove(id: target.idToken)
+    }
+}
+
 #if !hasFeature(Embedded)
 // host-only: the typed wire pair encodes/decodes on the server; embedded has no
 // reflection, and an island never decodes a fragment.

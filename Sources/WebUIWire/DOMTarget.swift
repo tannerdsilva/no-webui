@@ -6,10 +6,10 @@
 // that carries it.
 //
 // the default mint is deterministic and obfuscated: fnv-1a over the declaring
-// case's raw value, formatted `id-` + 8 base36 chars. the byte stream matches
-// `StyleHash` (the `0xff` terminator included), so an id stays identical
-// across the host server and an embedded wasm island, and `T08` can fold this
-// helper onto that type without changing a single token.
+// case's raw value, formatted `id-` + 8 base36 chars. the digest is `StyleHash`
+// (the `0xff` terminator included), so an id stays identical across the host
+// server and an embedded wasm island — one hasher for a style's class name and a
+// dom target's id.
 
 /// compile-time identity for a dom element: a fragment-patch target, an aria
 /// cross-reference, or an in-page anchor.
@@ -69,29 +69,18 @@ public struct AnchorTarget: DOMTarget {
 
 // MARK: - the mint
 
-/// the fnv-1a offset basis.
-private let fnvOffsetBasis: UInt64 = 0xcbf2_9ce4_8422_2325
-
-/// the fnv-1a prime.
-private let fnvPrime: UInt64 = 0x0000_0100_0000_01b3
-
-/// 64-bit fnv-1a over a seed's utf-8 bytes, terminated by `0xff`, formatted
-/// `id-` + 8 base36 chars.
+/// the minted `id-` token for a seed.
 ///
-/// the terminator is the one `StyleHash.combine(_ text: String)` appends, so a
-/// token minted here is byte-identical to one minted through the unified hash
-/// `T08` introduces. the helper stays `private` on purpose: it is one build
-/// step away from a thin call onto `StyleHash`, and this slice must not depend
-/// on that type while it is being written beside it.
+/// the digest is ``StyleHash``'s: fnv-1a over the seed's utf8 bytes, closed by
+/// the `0xff` terminator `StyleHash.combine(_:)` appends. this file owns no
+/// hash arithmetic — only the digit spelling stays local, because
+/// ``StyleHash/token(prefix:)`` emits the low *41* bits and eight base36 digits
+/// hold up to 41.36: folding the state to 41 bits first would move the token for
+/// roughly a fifth of all seeds, and the mint is a contract the wire pins.
 private func domTargetToken(for seed: String) -> String {
-	var hash = fnvOffsetBasis
-	for byte in seed.utf8 {
-		hash ^= UInt64(byte)
-		hash = hash &* fnvPrime
-	}
-	hash ^= 0xff
-	hash = hash &* fnvPrime
-	return "id-" + base36(hash)
+	var hash = StyleHash()
+	hash.combine(seed)
+	return "id-" + base36(hash.state)
 }
 
 /// the low 8 base36 digits of a 64-bit value.

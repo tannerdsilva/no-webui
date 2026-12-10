@@ -35,6 +35,16 @@ public protocol Island: Sendable {
 	/// and decoder need: a witness must be able to cross the wire both ways.
 	associatedtype Input: IslandPayloadEncodable & IslandPayloadDecodable = String
 
+	/// the closed catalog of styles this island can render, across every branch
+	/// of ``body(_:width:)``.
+	///
+	/// ``EmptyStyleScope`` by default: an island that renders only the sheet's
+	/// own classes declares no scope, so "no styles" is a spelling rather than
+	/// an absence. naming a scope is what lets the host document ship every rule
+	/// the island might address — including the branch the server's first render
+	/// did not take and only the hydrated artifact reaches.
+	associatedtype Styles: StyleScope = EmptyStyleScope
+
 	/// the capability grant — the engine mounts every region carrying
 	/// `data-webui-island="<name>"` only when the page's emitted config grants
 	/// it. an empty name is never granted.
@@ -152,6 +162,13 @@ public protocol InteractiveIsland: Sendable {
 	/// exactly as a static island's does; a typed payload rides the versioned
 	/// binary frame.
 	associatedtype Input: IslandPayloadEncodable & IslandPayloadDecodable = String
+
+	/// the closed catalog of styles this island can render, across every branch
+	/// of ``body(_:width:)`` — ``Island/Styles`` for the interactive door.
+	///
+	/// ``EmptyStyleScope`` by default, for the reason a static island's is: a
+	/// region that renders only the sheet's own classes declares no scope.
+	associatedtype Styles: StyleScope = EmptyStyleScope
 
 	/// the per-region value the reducer steps. `Sendable` because the artifact
 	/// keeps one table of these behind a lock and reads it from two exports.
