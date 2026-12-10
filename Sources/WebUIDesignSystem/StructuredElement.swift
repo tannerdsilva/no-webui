@@ -230,6 +230,7 @@ extension StyledElement {
 ///
 /// an axis whose token is empty contributes no class at all, which is how a
 /// `.normal` / `.default` case means "the base element, unchanged".
+@available(*, deprecated, message: "the scoped axis spelling is retired with @StyledElement in 10.0 — use CSSClass")
 public protocol ClassAxis: CSSClass {}
 
 // MARK: - @Axis
@@ -248,6 +249,7 @@ public protocol ClassAxis: CSSClass {}
 /// unmarked stored properties are payload: kept as stored data and required by
 /// the generated initializer. marked ones additionally contribute their token
 /// through `contribute(to:)`.
+@available(*, deprecated, message: "class axes are retired with @StyledElement in 10.0 — pass the token through the component's initializer")
 @attached(peer, names: arbitrary)
 public macro Axis() = #externalMacro(module: "WebUIDesignSystemMacros", type: "AxisMacro")
 
@@ -277,6 +279,7 @@ public macro Axis() = #externalMacro(module: "WebUIDesignSystemMacros", type: "A
 /// - Parameters:
 ///   - tag: the element the part frames, e.g. `.h1`, `.div`.
 ///   - class: the class the part carries; absent, the part carries none.
+@available(*, deprecated, message: "declared child parts are retired with @StyledElement in 10.0 — compose the children in the body")
 @attached(peer, names: arbitrary)
 public macro Part(_ tag: Tag, class: ClassName? = nil) =
     #externalMacro(module: "WebUIDesignSystemMacros", type: "PartMacro")
@@ -305,6 +308,7 @@ public macro Part(_ tag: Tag, class: ClassName? = nil) =
 ///   - tag: the element to emit, e.g. `.div`, `.span`, `.h1`; nil for an
 ///     element-free component, which emits its parts and content alone.
 ///   - class: the base classes; written once, here, and never at a call site.
+@available(*, deprecated, message: "the generated component shape is retired in 10.0 — use Element/Div with the typed class surface")
 @attached(extension, conformances: StyledElement)
 @attached(member, names: arbitrary)
 public macro StyledElement(_ tag: Tag?, class: ClassName? = nil) =
