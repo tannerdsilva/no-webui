@@ -167,8 +167,22 @@ enum ArenaNode {                 // every index is an offset into the chunk
                  controls: [ControlBinding],
                  firstChild: Int32, lastChild: Int32, next: Int32)
     case subArena(ArenaChunk, next: Int32)
+    case styleScope([Style], firstChild: Int32, lastChild: Int32, next: Int32)
+    case styleContext(InheritedStyleContext,
+                      firstChild: Int32, lastChild: Int32, next: Int32)
+    case islandMount(IslandDescriptor, argsJSON: String, resize: Bool,
+                     firstChild: Int32, lastChild: Int32, next: Int32)
 }
 ```
+
+the last three are **transparent**: they write no bytes and render their
+children in order. they exist for the harvest. `styleScope` records a style
+catalog the subtree declared, `islandMount` records an `IslandDescriptor`, and
+`styleContext` carries the inherited control roles on the walk's O(1) stack (a
+context pushed at depth one is the one a node 200,000 levels down reads). the
+walk that renders also fills a `DocumentManifest` — styles deduped by
+`StyleToken` in first-seen cascade order, the islands in mount order, and the
+framework-class flags — so no later step re-reads the bytes it just wrote.
 
 two rules carry the depth story:
 
@@ -312,6 +326,71 @@ Modifiers are applied via extension methods on `View`:
 | `.onSubmit(_:)` | Registers submit handler | `data-component-id="c2" data-event="submit"` |
 
 Event handler modifiers require a `RenderContext` (see Layer 2).
+
+### compile-time styles (10.0)
+
+a `Style` is the unit of page-authored css: `StyleDecl` declarations plus
+`StyleRuleBranch` scopes, addressed by a `StyleToken` derived from a hash of its
+own canonical bytes (`w-` + eight base36 digits). two styles built from the same
+declarations are one class, so the compiler dedupes them by token: a body that
+stacks the same six styles on 50,000 rows carries six rules.
+
+three values hold the design together:
+
+- `StyleScope` — a type's closed catalog (`static var allStyles: [Style]`). it is
+  static because it is a compile-time fact: a branch the server did not take
+  today still ships its rule, which is what a hydrated island needs.
+- `StyleCompiler` — pure and synchronous; `compile(_:layer:)` dedupes, keeps
+  first-seen order, and emits `CascadeLayer.orderStatement` plus one `@layer`
+  block. an empty input yields `CompiledStyleSheet.empty` — no statement, no
+  block, no bytes.
+- `DocumentManifest` — what the render walk recorded. `HTMLDocument` compiles
+  `manifest.styles` once, at the end of the walk, and emits the sheet as
+  `manifest.compiledStyles`.
+
+**the folding composition is a sibling, not a wrapper.** `.styled(_:)` writes the
+class on the element and attaches the style's catalog as a *sibling* of that
+element; `.styleScope(_:)` attaches a whole catalog the same way. the obvious
+alternative — wrapping the content in a catalog node — is a defect: a catalog
+at the node's root means the next attribute (`.class`, `.id`, a control binding)
+settles by wrapping the content in a `.rawRender` node, and `renderRaw` does not
+thread the harvest manifest into its closure, so the rule is never recorded and
+the class ships with nothing behind it. as a sibling, the element keeps its own
+root and later attributes settle in place. the catalog writes no bytes, so the
+harvest is document-wide and order is irrelevant to the result.
+
+a second `.styled` on the same element merges into the single branchless catalog
+the first fold attached: declarations concatenate and the token re-mints, so a
+chain is one rule. a style with branches never merges — its `:hover` or `@media`
+scope would then apply to declarations the caller did not scope — and stacks a
+second catalog instead (still correct css, two rules).
+
+the limit worth naming: **a branch carries a selector scope, not a declaration
+list.** `StyleCompiler.branchRule` re-emits the style's own declarations inside
+every branch, so a `.media` branch can only restate what already applies at every
+width. a responsive override that changes a value only under a query is not
+expressible as a `Style` yet; it stays in `rawStyles` or the sheet. the smoke
+page's `SmokeStyle.pageNarrow` records the consequence (its ≤720px gutter is
+declared and addressed by no element), and per-branch declarations are the top
+deferred design item.
+
+`SelectorTarget` makes a branch's selector a value (`.any`, `.tag`, `.style`,
+`.sheet`, `.attribute`), and `AttributeSelector` builds the `[attr…]` form.
+`StyleDecl.raw(_:_:)` is the audited declaration door and is failable: a
+property that is not a css name, or a value carrying `{`, `}`, `;`, `/*` or
+`</style`, returns `nil` rather than a rewritten declaration.
+
+### the typed attribute bag and the harvest flags
+
+`ElementAttribute` gained `.styled(Style)` and `.sheetClass(String)` beside the
+string vocabulary. the walk's `harvestClasses` reads those cases directly: a
+`.sheetClass` token *is* the design-system claim, so it sets
+`DocumentManifest.usesDesignSystem` without a token census; a `.class` bag is
+still tokenised and compared against `ControlClass` for an older caller. (this
+had a real bug: the switch matched `.class` only, so the *preferred* typed door
+silently dropped the flag; three wave-3 workers hit it independently, and the
+fix is pinned by tests.) `.styled` does not set the flag — its `w-…` class is a
+host rule, not a sheet class.
 
 ## Layer 2: Event Handling
 
@@ -471,6 +550,17 @@ The document auto-generates:
 - A **nonce** attribute on all inline `<script>` tags
 - Default meta tags (charset, viewport)
 
+the 10.0 assembly adds three things. a **typed body** (`@ViewBuilder body:`) is
+rendered by one fused walk — `ViewNode.render(into:harvesting:)` — that writes the
+bytes and fills a `DocumentManifest` (style catalogs, island mounts, framework
+flags); the pre-rendered `body: UnsafeMarkup` door is deprecated and has no
+manifest because it has no walk. a **typed head** is a `[HeadItem]` list
+(`HeadItem` is `HeadContent.Node`) on a separate initializer whose `head:` has no
+default, so it never makes `HTMLDocument(body:)` ambiguous. a **typed policy** is
+`typedContentSecurityPolicy: ContentSecurityPolicy?`, the twin of the string
+parameter and the slot that wins when both are set; `CascadeLayer` and the style
+compiler are in Layer 1.
+
 At render time the combined css (`styles` + `rawStyles`) is passed through
 `minifyCSS()` — `/* */` comments, blank lines, and line padding are stripped
 before the `<style>` tag is emitted, so shipped pages carry no css comments.
@@ -626,6 +716,7 @@ browser-hosted once its env imports are linked.
 ```swift
 public protocol Island: Sendable {
     associatedtype Input: IslandPayloadEncodable & IslandPayloadDecodable = String
+    associatedtype Styles: StyleScope = EmptyStyleScope               // the island's closed rule catalog
     static var name: String { get }                                    // the capability grant
     static var resizes: Bool { get }                                   // the client re-render loop
     static func body(_ input: Input, width: Int?) -> ViewNode
@@ -643,12 +734,16 @@ server calls it too for the region's first-render fallback, so an absent
 artifact degrades to server-rendered markup (`data-webui-island-state=
 "unmapped"`) and the page stays fully static. `IslandView` renders the engine's
 mount point — `data-webui-island="<name>"`, `data-webui-island-resize="true"`
-when `resizes`, plus an escaped `data-webui-args` envelope — and
-`WebUIDocument` collects every `data-webui-island` name out of the rendered
-body (typed or hand-rolled) and folds it into the emitted `RuntimeConfig`
-capabilities, merging with any explicit `runtimeConfig:`/`clientMode:` list
-(deduplicated, caller order preserved). a body with no islands leaves the
-emitted config byte-identical.
+when `resizes`, plus an escaped `data-webui-args` envelope — and records an
+`IslandDescriptor` in the document's `DocumentManifest`; `WebUIDocument` folds
+every recorded name into the emitted `RuntimeConfig.capabilities`, merging with
+any explicit `runtimeConfig:`/`clientMode:` list (deduplicated, caller order
+preserved). a body with no islands leaves the emitted config byte-identical.
+`Island.Styles` is read once per mount and wraps the mount node in a `styleScope`
+catalog, so the host document ships every rule the hydrated artifact might
+address.
+`IslandDescriptor` (name, entry url, capabilities, resize flag) is the value the
+mount records — the scan of rendered `data-webui-island` attributes is gone.
 
 `InteractiveIsland` is the same idea with a state machine: one `State` per
 *region*, one `reduce` as the only mutation door, and `.islandAction(_:)` on a

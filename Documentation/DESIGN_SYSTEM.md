@@ -28,6 +28,12 @@ component never needs matching selector weight and never needs `!important`.
 verified in a real browser (`designer/browser-smoke.mjs`): a single-class consumer
 rule beats a two-class framework rule outright.
 
+10.0 adds a third, last layer. a page's declared `Style` values compile into
+`@layer host` (see *the generated class catalog* below), and
+`CascadeLayer.orderStatement` states the whole order —
+`@layer webui, webui.utilities, host;` — so the host layer wins by origin
+wherever its bytes land in the document.
+
 ## delivery: page-scoped shards
 
 `CSSRulePruner` (in `WebUIWire`) prunes the sheet per rendered page without
@@ -58,6 +64,103 @@ the styled components (`WebUIButton` … `WebUITable` …) and the theme layer
 over `WebUIAssets`). it is the host design system: the embedded-clean leaves an
 artifact links are `WebUIWire`, `WebUICanvas`, `WebUISync` and
 `WebUIWorkspaces`, not this target.
+
+## the generated class catalog (10.0)
+
+every class selector the shipped sheet declares is a generated Swift value. the
+asset tool parses `designer/assets/design-system.css` and emits
+`SheetClass+Generated.swift` into `WebUIDesignSystem`:
+
+- **1,795** class selectors, one `@inlinable public static var` each, in
+  first-appearance order, so the file is byte-stable across builds;
+- a BEM name flattens predictably (`card__header` → `cardHeader`,
+  `button--sm` → `buttonSm`), and a residual collision (`button--icon` and
+  `button__icon` both flatten to `buttonIcon`) gets a stable numeric suffix;
+- `SheetClass.css` is the class exactly as the sheet spells it, without the
+  leading dot, and `SheetClass.cssClass` is the `SheetClassToken` member.
+
+```swift
+Text("Save").sheetClass(SheetClass.buttonPrimary)
+Element(.div, [.sheetClass(SheetClass.card)])
+```
+
+a class the sheet declares should never be spelled as a string again. the two
+protocols are deliberately different sizes:
+
+| protocol | requirement | who conforms |
+|---|---|---|
+| `SheetClassToken` | `cssClass: String` | the generated `SheetClass`, and `ControlClass` in the wire leaf |
+| `CSSClass` | `token: String` | a file-local enum that names classes the sheet does not declare (or a target that cannot import this module) |
+
+`ControlClass` is the closed **17-token** control vocabulary (`button`,
+`button--primary`, `button--secondary`, `button--outline`, `button--ghost`,
+`button--danger`, `button--success`, `button--warning`, `button--sm`,
+`button--lg`, `toggle`, `checkbox`, `select`, `segmented`, `radio-group`,
+`progress`, `ring`), with a `bitIndex` per case. `ControlClassSet` is the
+`UInt32` option set of those bits, and `ControlSize` is one type again
+(`WebUIWire.ControlSize`, typealiased here): `.sm` and `.lg` are the only steps
+the sheet declares a class for, so `.controlSize(.sm)`/`.lg` emit a token and
+`.md`/`.xl` emit nothing.
+
+### where the catalog is not reachable
+
+`SheetClass` lives in `WebUIDesignSystem`. three targets cannot import it —
+`WebUICanvaWorkspace`, `WebUISignaturePad` and `WebUIWorkspaces` — because the
+dependency edge would be a cycle or would break embedded legality. the first two
+carry a file-local `enum …: String, CSSClass` vocabulary; `WebUIWorkspaces`
+expresses its classes as `StyleScope` catalogs of `Style` (`SheetsStyle`,
+`DocsStyle`). the island targets point their `StyleScope` at the same
+vocabularies:
+
+```swift
+enum CanvaStyle: StyleScope {
+    enum Class: String, Sendable, Hashable, CSSClass {
+        case root = "canva"
+        case toolbar = "canva__toolbar"
+        // …
+    }
+
+    static var allStyles: [Style] { [] }
+}
+```
+
+the "one generated catalog" story is therefore true for `WebUI`, `WebUIBlocks`,
+`WebUIExample` and their siblings, not for those three targets. a file-local
+enum is the sanctioned spelling there.
+
+### `.sheetClass` is the harvest flag
+
+a document decides whether its body needs the component sheet from what the render
+walk recorded, not from a scan of the bytes (`DocumentManifest.usesDesignSystem`).
+`harvestClasses` reads the attribute bag: `.sheetClass` *is* the design-system
+claim and sets the flag directly, while a `.class` bag is tokenised and compared
+against `ControlClass` for an older caller. `.styled` does not set the flag — its
+`w-…` class is a page rule in `@layer host`, not a sheet class.
+
+that asymmetry had a live bug in wave 3: the walk matched `.class` only, so the
+*preferred* typed door silently dropped the flag its string twin set, and three
+sweep workers worked around it independently. the fix treats the door's meaning
+as the flag `RenderArena.harvestClasses` now reads, and a test pins it.
+
+### a page `Style` is not a sheet class
+
+the two vocabularies meet but do not merge:
+
+- a **sheet class** is a token `design-system.css` declares; the element names
+  it and ships no rule. use `SheetClass`/`ControlClass`, or `.sheetClass`.
+- a **`Style`** is a page-owned rule, addressed by its own token
+  (`w-` + eight base36) and compiled into `@layer host`. use `.styled` for the
+  element and a `StyleScope` catalog for the branches a page did not take.
+
+a component that ships a *sheet* rule therefore belongs in the css (and gets a
+generated token); a page that needs one rule of its own belongs in a `Style`. a
+`Style` cannot express a media-only override or an at-rule (`@keyframes`,
+`@font-face`), because a branch carries a selector scope rather than a
+declaration list — a component that needs a responsive override keeps that rule
+in the sheet. this is also why the sweep's undeclared-selector inventory
+(`stepper--xl`, `progress--neutral`, `menu--submenu`, …) belongs to a sheet pass,
+not to a `Style`: those components render unstyled **today**, and the typed
+surface made that visible rather than causing it.
 
 ## Theming
 

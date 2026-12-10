@@ -168,7 +168,8 @@ stays on the icon/trusted path.
 
 #### `ElementAttribute` — the typed attribute bag
 
-38 cases, closed except for two audited doors:
+43 cases: 38 carry the string vocabulary, four are the typed doors, and one is
+the audited escape hatch:
 
 | group | cases |
 |---|---|
@@ -180,9 +181,20 @@ stays on the icon/trusted path.
 | presence | `.flag(PresenceAttribute)` — emitted bare, no `=` |
 | data and wiring | `.data(name: String, value: String)`, `.wire(Wire)` |
 | behaviors | `.behavior(name: String, value: String)` — the behavior vocabulary's entry; build it through `.behavior(_:)` / `.attribute(_:)`, never by hand |
-| audited doors | `.custom(name: String, value: String)` |
+| typed style | `.styled(Style)` — the class token, nothing inline; `.sheetClass(String)` — a sheet-declared class, stored resolved |
+| typed control | `.inputType(InputKind)` — a `<input>`'s `type=`; `.buttonType(Button.ButtonType)` — a `<button>`'s |
+| audited doors | `.custom(name: String, value: String)`, `.unsafeCustom(name: String, value: String)` |
 
 the rules the cases share:
+
+- `.styled` keeps the whole `Style`, not just its class string: the class token is
+  the selector and the declarations are the rule, and a string spelling would
+  throw the declarations away. `.sheetClass` stores the resolved spelling
+  (`some SheetClassToken` is a factory parameter only), because a bag that rides
+  an arena node carries no existential box.
+- `.inputType(.textarea)` traps: `textarea` names an element, not a `type=`
+  token. `.buttonType` takes `Button.ButtonType`, the vocabulary `Button`
+  already declares.
 
 - `.style` emits the canonical `prop: value;` — `.style(.margin, "0 0 12px")`
   emits `style="margin: 0 0 12px;"`, not the hand-written `margin:0 0 12px`.
@@ -200,10 +212,14 @@ the rules the cases share:
   non-empty one is quoted and escaped once by `parsed()`. the case is public —
   the second caller-supplied key after `.custom` — so it gets the same name
   grammar and the same key escaping.
-- `.custom(name:value:)` is the one door outside the vocabulary. its name must
-  match `[a-zA-Z_:][-a-zA-Z0-9_:.]*` (an invalid name traps) and is escaped
-  too; the value escapes at the same door. use it only for an attribute the
-  vocabulary does not name — its call sites are counted as the audited census.
+- `.custom(name:value:)` is the door outside the vocabulary. its name must match
+  `[a-zA-Z_:][-a-zA-Z0-9_:.]*` (an invalid name traps) and is escaped too; the
+  value escapes at the same door. use it only for an attribute the vocabulary
+  does not name — its call sites are counted as the audited census.
+- `.unsafeCustom(name:value:)` is the second audited door, for a key that may be
+  caller-derived: the *name* is held to the same grammar and **refused** (no
+  attribute at all) rather than trapped, because escaping a value cannot stop a
+  key containing a space from splitting the tag into a live second attribute.
 
 two factories build the behavior cases:
 
@@ -336,6 +352,11 @@ real `POST` — bodies, uploads, redirect-after-post — lands in **W3**
 
 `csrfToken:` emits a hidden `_csrf` input; see **CSRF Protection** below.
 
+10.0 adds the typed form doors on top of this: `FormField`/`FormFieldValue`,
+`Input(field:)`, `Label(_:for:)` and `Form(to:method:encoding:csrfToken:content:)`
+post to a `RoutePath` under a `FormEncoding`. see **Typed forms** under *the 10.0
+compile-time surface* below.
+
 ### Headless primitives
 
 the semantic primitives (`Sources/WebUI/Headless/`, plus `Details` in
@@ -393,6 +414,12 @@ the value a render-time door carries (component id or `nil`, event, handler).
 a behaviour is no longer a render-time door: `.behavior(_:)` and the flat
 behaviour modifiers below append a typed `ElementAttribute` at depth one, the
 same way a `padding` does.
+
+the 10.0 doors fold a declaration into a harvested rule instead of writing
+`style=`: `.styled(_:)` (one `Style`), `.styleScope(_:)` (a catalog),
+`.sheetClass(_:)` (a sheet-declared class), `.controlSize(_:)`, `.region(_:)`,
+`.anchor(_:)` and `.dynamicStyle(_:_:)` (the one deliberate inline door). see
+**the 10.0 compile-time surface** below for the whole vocabulary.
 
 | Method | Effect |
 |---|---|
@@ -633,12 +660,22 @@ first, then a sheet that must win collisions — same specificity, later source 
 which is why that slot exists rather than a `<link>` in `head:` (a `head` sheet
 renders *before* the base sheet and silently loses the collisions).
 
-`body` (on both `HTMLDocument` and `WebUIDocument`) carries **`UnsafeMarkup`**, not
-`String` — pass a rendered value's `.markup` (`HTMLDocument(body: view.markup)`), or
-for genuinely hand-written bytes wrap them once with `UnsafeMarkup.trusted(_:)`. the
-two seams below, however, deliberately take `String`: `HTMLDocument.diagnostics(body:)`
-and `WebUIDocument.declaredIslandNames(in:)` are pure scans that render nothing, so
-they read the rendered html directly. do not "fix" them.
+`body` has two doors. the typed door is a `@ViewBuilder` closure —
+`HTMLDocument(title:) { PanelPage() }` — and it is the spelling every in-tree
+page uses; a `body: UnsafeMarkup` door still exists for bytes a caller already
+holds, but it is **deprecated**. a typed body renders through one fused walk
+(`ViewNode.render(into:harvesting:)`) that writes the bytes and fills a
+`DocumentManifest`: the style catalogs it passed, the island mounts it recorded
+and the framework-class flags. a pre-rendered body has no walk and therefore no
+manifest; it is passed through verbatim.
+
+`HTMLDocument` also takes `typedContentSecurityPolicy: ContentSecurityPolicy?`
+(the twin of the string parameter, and the slot that wins when both are set) and
+a separate initializer whose `head:` is `[HeadItem]` — `HeadItem` is
+`HeadContent.Node`, so a `[HeadItem]` head and a `@HeadContentBuilder` head
+carrying the same nodes produce identical bytes. that initializer requires
+`head:` because the string door's `head: String = ""` would otherwise make
+`HTMLDocument(body:)` ambiguous.
 
 `HTMLDocument.diagnostics(body:head:stylesheetURL:inlinedComponentStyles:)` answers,
 purely and without logging, which wiring misconfigurations apply to a document;
@@ -649,7 +686,7 @@ individual glyphs detonate):
 | diagnostic | condition |
 |---|---|
 | `.headStylesheetWithoutBaseStylesheet` | `head:` carries a stylesheet link while `stylesheetURL:` is nil |
-| `.frameworkMarkupWithoutStylesheet` | the body emits framework icon markup (`class="icon"`) while `stylesheetURL:` is nil |
+| `.frameworkMarkupWithoutStylesheet` | the body emits framework markup — the walk's `usesIcons`/`usesDesignSystem` on a typed body, a tokenized `class` scan on bytes — while `stylesheetURL:` is nil |
 
 a host that inlined the component sheet itself (`rawStyles` carries
 `DesignSystemAssets.minifiedCss`) sets `inlinedComponentStyles: true` to suppress the
@@ -728,14 +765,15 @@ fetched lazily by a page that declares the capability. the authoring contract is
 
 | Type | Members | Description |
 |---|---|---|
-| `Island` | `static var name: String`, `static var resizes: Bool`, `static func body(_ input: Input, width: Int?) -> ViewNode` | the capability contract. `Input: IslandPayloadEncodable & IslandPayloadDecodable` defaults to `String`, and the default rides the engine's `{"input": …}` json envelope. `name` wires to the grant (`/__assets/webui-<name>.wasm` is fetched only for a granted name); `body` is the same Swift on both sides — it compiles into the wasm's `webui_render_region` export and runs server-side for the region's first-render fallback |
+| `Island` | `associatedtype Input`, `associatedtype Styles: StyleScope = EmptyStyleScope`, `static var name: String`, `static var resizes: Bool`, `static func body(_ input: Input, width: Int?) -> ViewNode` | the capability contract. `Input: IslandPayloadEncodable & IslandPayloadDecodable` defaults to `String`, and the default rides the engine's `{"input": …}` json envelope. `name` wires to the grant (`/__assets/webui-<name>.wasm` is fetched only for a granted name); `body` is the same Swift on both sides — it compiles into the wasm's `webui_render_region` export and runs server-side for the region's first-render fallback. `Styles` declares every rule the island can address, including branches only the hydrated artifact reaches |
 | `InteractiveIsland` | `associatedtype State: Sendable`, `associatedtype Action: DecodableAction`, `func initialState(from:) -> State`, `func reduce(_:action:)`, `func body(_ state: State, width: Int?) -> ViewNode` | a region that holds client-side state per region and steps it locally: `reduce` is the only mutation door, and a click tagged `.islandAction(_:)` reduces and re-paints that one region through the artifact's `webui_dispatch_event` export — no websocket frame, no server round trip |
 | `IslandView<I>` | `init(_ type: I.Type, input: String)` / `init(_ type: I.Type, input: I.Input)`, each with a static and an interactive overload | mounts the region; renders the engine's mount point (`data-webui-island="<I.name>"`, `data-webui-island-resize` when `I.resizes`, and an escaped `data-webui-args` envelope) plus the server-rendered fallback |
 
-declaring an `IslandView<I>` is the whole wiring: `WebUIDocument` collects
-`I.name` out of the rendered body and folds it into the emitted
-`RuntimeConfig.capabilities`, so the engine's existing lazy fetch grants and
-mounts the region with no manual capabilities entry. an absent artifact
+declaring an `IslandView<I>` is the whole wiring: the mount records an
+`IslandDescriptor` in the document's `DocumentManifest`, and `WebUIDocument`
+folds the descriptor's name into the emitted `RuntimeConfig.capabilities`, so
+the engine's existing lazy fetch grants and mounts the region with no manual
+capabilities entry. an absent artifact
 degrades to the fallback markup (`data-webui-island-state="unmapped"`).
 
 | Type | Members | Description |
@@ -751,6 +789,128 @@ build every island product with
 `.build/wasm-islands/IslandsManifest.json`; the `WebUIEmbedPlugin` build tool then
 generates `WebUIIslandAssets` for every target that depends on `WebUIServer`. see
 `Documentation/ISLANDS.md` §5 and `Documentation/ARCHITECTURE.md` layer 5.
+
+## the 10.0 compile-time surface (WebUIWire)
+
+`WebUI` re-exports `WebUIWire`, so every type below is named by `import WebUI`.
+the consumer migration is `Documentation/MIGRATION_10_0.md`; this section is the
+reference for the landed spelling.
+
+### Styles
+
+| Type | Shape | Description |
+|---|---|---|
+| `Style` | `init(_ declarations: [StyleDecl], branches: [StyleRuleBranch] = [])`; `token`, `declarations`, `branches` | one declared style: a flat list of typed declarations plus the scopes they ride, addressed by a hash of its canonical css bytes |
+| `StyleDecl` | `property`, `value`; 49 typed factories, `set(_:_:)`, `raw(_:_:) -> StyleDecl?` | one css declaration. the factories are closed value vocabularies (`DisplayValue`, `FlexDirectionValue`, `AlignItemsValue`, `AlignSelfValue`, `JustifyContentValue`, `OverflowValue`, `TextAlignValue`, `PositionValue`, `FontStyleValue`, `UserSelectValue`, `BoxOrientValue`, `FlexShorthand`, `BorderWidth`, `TransformValue`, `ClipPathValue`); `raw` returns `nil` when the property is not a css name or the value carries `{`, `}`, `;`, `/*` or `</style` |
+| `StyleToken` | `cssClass: String` (`w-` + 8 base36), `hash: UInt64` | the class a style's rule is addressed by; minted only by the style vocabulary |
+| `StyleRuleBranch` | `.state(StyleState)`, `.child(SelectorTarget)`, `.descendant(SelectorTarget)`, `.media(String)`, `.container(String)` | one scoped branch. a branch carries a selector scope, **not** a declaration list: the compiler re-emits the style's own declarations inside every branch, so a `.media` branch cannot express an override that applies only at that width |
+| `SelectorTarget` | `.any`, `.tag(Tag)`, `.style(Style)`, `.sheet(_ token: some SheetClassToken)`, `.attribute(AttributeSelector)` | what a branch selects, as a value |
+| `AttributeSelector` | `.present`, `.equals`, `.includes`, `.prefix`, `.suffix`, `.substring`, `.dashMatch`; `cssText` | one `[attr…]` selector |
+| `StyleScope` | `static var allStyles: [Style] { get }` | a component, page or island's closed catalog — every style it can render across all its branches |
+| `EmptyStyleScope` | `allStyles == []` | the "no styles of my own" spelling, and an island's default |
+| `StyleCompiler` | `compile(_ styles: [Style], layer: CascadeLayer = .host) -> CompiledStyleSheet` | dedupes by `StyleToken`, keeps first-seen order, emits the layer order statement and one `@layer` block; empty input yields `.empty` |
+| `CompiledStyleSheet` | `css`, `ruleCount`, `empty` | one compiled sheet; `ruleCount` counts class rules, not branch rules |
+| `CascadeLayer` | `.webui`, `.utilities` (`webui.utilities`), `.host`; `orderStatement` | the cascade layers; `orderStatement` is `@layer webui, webui.utilities, host;` |
+| `StyleVar<Value: StyleValue>` | `init(_ key: StaticString, file:line:)`, `cssName` (`--v-` + 8 base36) | a type-tagged custom property, minted per declaration site |
+| `StyleValue` | `cssText` | the claim that a type has exactly one canonical css spelling; `CSSLength`, `SpaceToken`, `ColorToken`, `RadiusToken`, `ShadowToken`, `FontSizeToken`, `FontWeightToken` and `FontFamilyToken` conform |
+
+### the style-folding doors
+
+| Door | On | Effect |
+|---|---|---|
+| `.styled(_ style: Style)` | `View`, `ViewNode` | the class token on the element **and** the rule in the sheet. a second `.styled` on the same element merges when the node is the single branchless catalog the first fold attached (declarations concatenate, token re-mints); otherwise it stacks a second catalog |
+| `.styleScope(_ scope: some StyleScope.Type)` / `.styleScope(_ styles: [Style])` | `View`, `ViewNode` | attaches a catalog **beside** the node — the rules, no bytes, no class. wrapping would put the catalog at the root and the next attribute would hide the rules behind a raw-render closure |
+| `.sheetClass(_ token: some SheetClassToken)` | `View`, `ViewNode` | one sheet-declared class, resolved to its spelling; no rule is harvested because the sheet declares it |
+| `.sheetClasses(_ tokens: [String])` | `ViewNode` | the batch door behind `.sheetClass` |
+| `.controlSize(_ size: ControlSize)` | `View`, `ViewNode` | `.sm` → `button--sm`, `.lg` → `button--lg`; `.md` and `.xl` emit **nothing** (the sheet declares no rule) |
+| `.buttonStyle(_:)` / `.toggleStyle(_:)` / `.pickerStyle(_:)` / `.progressViewStyle(_:)` | `ViewNode` | the style's `controlClasses` |
+| `.region(_ target: some DOMTarget)` | `View`, `ViewNode` | `id="<target.idToken>"` — the patchable identity |
+| `.anchor(_ target: AnchorTarget)` | `View`, `ViewNode` | `id="<slug>"` — the readable `#fragment` identity |
+| `.dynamicStyle(_ property: CSSProperty, _ value: String)` | `View`, `ViewNode` | one inline declaration: the deliberate escape hatch for a value no class can name |
+
+the style modifiers that fold are `.padding()`/`.padding(_: SpaceToken)`,
+`.background(_: ColorToken)`, `.foregroundStyle(_: ColorToken)`,
+`.font(_: TextStyle)`/`.font(_:weight:)`, `.cornerRadius(_: RadiusToken)` and
+both `.shadow(…)` doors. `.padding(_: Int)`, `.padding(_: SpacingAxis, _:)`, the
+edge/axis padding longhands, `.opacity`, `.fontWeight`, `.bold`, `.italic`,
+`.monospaced` and `.width`/`.height` stay inline: their bytes are pinned.
+`.styled` and `.sheetClass` are also `ElementAttribute` cases for an element bag
+(`.region`/`.anchor` write `.id(target)`, and `.dynamicStyle` writes
+`.style(_:_:)`).
+
+### the generated class catalog
+
+`SheetClass` is generated into `WebUIDesignSystem` from
+`designer/assets/design-system.css`: **1,795** class selectors, one
+`@inlinable public static var` each, in first-appearance order.
+
+| Type | Shape | Description |
+|---|---|---|
+| `SheetClass` | `css`, `cssClass`; `SheetClass.buttonPrimary`, `SheetClass.card`, … | one typed reference per class the shipped sheet declares. `buttonPrimary.css == "button--primary"`; a BEM name flattens (`card__header` → `cardHeader`) and a collision gets a numeric suffix. `allCount` / `allTokens()` are `package` |
+| `SheetClassToken` | `cssClass: String` | a class token a stylesheet actually declares; a raw `String` never conforms. `ControlClass` conforms in the wire leaf, the generated `SheetClass` in the design system |
+| `CSSClass` | `token: String` | the looser class-token protocol for a target that cannot import `WebUIDesignSystem` — `WebUICanvaWorkspace` and `WebUISignaturePad` carry file-local `enum …: String, CSSClass` vocabularies, and `WebUIWorkspaces` expresses its classes as `Style` catalogs (`SheetsStyle`, `DocsStyle`) |
+| `ControlClass` | 17 cases, `cssClass`, `bitIndex` | the closed control-token vocabulary (`button`, `button--primary` … `ring`) |
+| `ControlClassSet` | `OptionSet` over `UInt32`, 17 statics | the 4-byte set the render context inherits |
+
+### Identity and fragments
+
+| Type | Shape | Description |
+|---|---|---|
+| `DOMTarget` | `idToken: String` | compile-time identity for a dom element. a `String`-raw enum gets `idToken` free: `StyleHash` over the raw value, spelled `id-` + 8 base36 |
+| `MintedDOMTarget` | `init(_ seed: String)` | a target minted from a non-enum seed; the seed is hashed, never rendered |
+| `AnchorTarget` | `init(_ fragmentSlug: String)` | the readable in-page anchor; `idToken` is the slug verbatim. unrelated to the text-selection `AnchorPos`/anchor in `WebUIWorkspaces` |
+| `ElementAttribute.id(_ target: some DOMTarget)` | factory | `id="<token>"` in a bag; the view doors are `.region`/`.anchor` |
+| `FragmentPatch` | `.replace`, `.morph`, `.append`, `.text`, `.remove` (stored cases carry `targetToken: String`); `targetToken`; typed static factories over `some DOMTarget` | one typed patch: which target, how, and the `ViewNode` to render into it. the payload is the token, not an existential, so the wire leaf stays embedded-clean |
+| `FragmentUpdate(_ patch: FragmentPatch)` | init | bridges a patch onto the socket frame and renders its content exactly once, through the arena walk |
+| `FragmentUpdate.append(_:html:before:transition:)`, `.text(_:value:transition:)`, `.morph(_:html:transition:)`, `.remove(_:)` | statics over `some DOMTarget` | the typed-target twins of the string-id factories |
+| `HandlerOutcome.patch(_ patch: FragmentPatch)` | `WebUIServer` extension | a handler answer carrying one patch, serialized through `FragmentUpdate(_:)` |
+| `ElementRef.target(_ target: some DOMTarget)` / `.patch(_:)` | factories | a ref to a target's element, and a patch retargeted to the ref's own element |
+| `FieldID` | `ExpressibleByStringLiteral`, `selector` | the string-backed id for a form field's element |
+| `DataKey<Value: StyleValue>` | `init(_ name: String)` | a typed `data-*` key; `ElementAttribute.data(_:_:)` writes the value's canonical css text |
+
+### Typed forms
+
+| Type | Shape | Description |
+|---|---|---|
+| `FormField<Value: FormFieldValue>` | `init(_ name: StaticString)`, `init(wireName: String)`; `wireName`, `inputKind`, `decode(_:)` | one compile-checked field: the name the browser posts and the type it decodes to |
+| `FormFieldValue` | `static var defaultInputKind: InputKind`, `static func decodeFormValue(_ raw: String) -> Self?` | the round-trip contract. `String`, `Int`, `Double`, `Bool`, `EmailAddress`, `Password` and `UploadedFile` conform |
+| `InputKind` | 12 cases (`text`, `number`, `checkbox`, `email`, `password`, `file`, `hidden`, `search`, `tel`, `url`, `date`, `textarea`) | the control kind a field renders as |
+| `MIMEType` | 12 cases | the `accept=` vocabulary for a file field |
+| `FormEncoding` | `.urlencoded`, `.multipart`, `.plainText` | a form's `enctype`, as its mime spelling |
+| `EmailAddress` / `Password` | `init?(_ raw: String)`, `rawValue`/`secret` | the two wire value types: a shape check, never a deliverability check. `Password.description` is redacted |
+| `Input(field:…)` | `init<V>(_ field: FormField<V>, placeholder:value:required:accept:type:)` | the field's `wireName` and kind, mapped to the element's `InputType`; `type:` overrides it |
+| `Label(_:for:)` | `init<V>(_ text: String, for field: FormField<V>, class:)` | a label bound to the same field's name |
+| `Form(to:…)` | `init(to route: some RoutePath, method:encoding:csrfToken:content:)` | posts to the route's own `href` under the encoding's mime spelling; always emits `enctype`. `RoutePath`/`StaticRoutePath`/`PathPattern` live in the wire leaf |
+| `FormValues[field]` | `subscript<V>(_ field: FormField<V>) -> V?` (`WebUIServer`) | the same decode as `FormField.decode(_:)`, reached through the subscript a handler already reads |
+
+`MultipartForm[FormField<UploadedFile>]` is not spellable yet; `MultipartForm`
+carries `values`/`files`, and `MultipartForm.file(_:)` is the file door.
+
+### ContentSecurityPolicy
+
+| Type | Shape | Description |
+|---|---|---|
+| `ContentSecurityPolicy` | `init()`, `init(_ directives: [CSPDirective: [CSPSource]])`; `subscript`, `add(_:to:)`, `remove(_:)`, `names(_:)`, `isEmpty`, `render(nonce:)` | a policy as typed directives and sources. the render order is `CSPDirective.allCases` order, so construction order never moves the bytes; a nonce is appended to `script-src` |
+| `CSPDirective` | 15 cases (`defaultSrc` … `upgradeInsecureRequests`) | the directive names, in canonical order |
+| `CSPSource` | `.selfSource`, `.none`, `.unsafeInline`, `.unsafeEval`, `.strictDynamic`, `.nonce(String)`, `.scheme(String)`, `.host(String)` | one source; `rendered` is its policy token |
+
+`HTMLDocument(typedContentSecurityPolicy:)` is the consumer door; it wins over
+the string policy and nothing merges into it.
+
+### DocumentManifest and the harvest
+
+| Type | Shape | Description |
+|---|---|---|
+| `DocumentManifest` | `styles: [Style]`, `compiledStyles: CompiledStyleSheet`, `islands: [IslandDescriptor]`, `usesIcons: Bool`, `usesDesignSystem: Bool` | what one render walk recorded: styles deduped by token in first-seen cascade order, the compiled sheet, island mounts in first-seen order, and the two framework-markup flags |
+| `ViewNode.render(into:harvesting:)` | `func render(into buffer: inout HTMLBuffer, harvesting manifest: inout DocumentManifest?)` | the fused walk: write the bytes and record what was written. a `nil` manifest is the wasm path — no optional traffic, no harvest |
+| `IslandDescriptor` | `init(name:entryURL:capabilities:resizes:)`; `assetURL(for:)` | one island mount: the grant name, the artifact url (defaults to `/__assets/webui-<name>.wasm`), the hostcall capability set and the resize flag |
+| `Island.Styles` / `InteractiveIsland.Styles` | `associatedtype Styles: StyleScope = EmptyStyleScope` | the island's closed style catalog; `IslandView` reads it once and wraps the mount node in a `styleScope` catalog |
+
+the walk is the replacement for the deleted bytes scans: `declaredIslandNames`
+is gone, and the framework-markup diagnostic reads `usesIcons` /
+`usesDesignSystem` instead of `body.contains("class=\"icon\")`. a
+pre-rendered body never went through a walk, so the string `diagnostics(body:)`
+door tokenizes the `class` attribute itself.
 
 ## WebUIDesignSystem
 
