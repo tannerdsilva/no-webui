@@ -24,6 +24,10 @@ extension CanvaWorkspace: InteractiveIsland {
 	public typealias State = CanvaInteraction
 	/// the toolbar's local action vocabulary.
 	public typealias Action = CanvaAction
+	/// the region's own class vocabulary. the scope declares no `Style` of its
+	/// own — the `.canva…` rules are page-scoped — so an island host ships no
+	/// `@layer host` rule for it.
+	public typealias Styles = CanvaStyle
 
 	/// the capability name the engine mounts (`data-webui-island`).
 	public static var name: String { CanvaWorkspace.islandName }

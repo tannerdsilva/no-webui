@@ -52,6 +52,50 @@ public struct CanvaWorkspaceConfig: Sendable, Equatable {
 	}
 }
 
+// MARK: - CanvaStyle
+
+/// the region's closed class vocabulary, as its style scope.
+///
+/// none of the nine tokens is a design-system class: `designer/assets/design-system.css`
+/// declares no `canva…` selector, so no generated `SheetClass` token exists for
+/// them and the sheet's control vocabulary cannot spell them. the rules the
+/// markup below depends on are page-scoped (`CanvaDocument`'s `rawStyles`), so
+/// the region declares no ``Style`` of its own and ``allStyles`` is empty;
+/// naming the scope is the explicit spelling of that contract, and naming the
+/// tokens once is what stops a call site from misspelling a class the page
+/// styles.
+public enum CanvaStyle: StyleScope {
+	/// one class token the region writes, exactly as the page spells it.
+	public enum Class: String, Sendable, Hashable, CSSClass {
+		/// the region root: the column the toolbar, stage and status stack in.
+		case canva
+		/// the toolbar strip above the stage.
+		case toolbar = "canva__toolbar"
+		/// the workspace title inside the toolbar.
+		case title = "canva__title"
+		/// the canvas's positioning context.
+		case stage = "canva__stage"
+		/// the canvas surface the display list paints into.
+		case surface = "canva__surface"
+		/// the status line under the stage.
+		case status = "canva__status"
+		/// the measured shape count in the status line.
+		case count = "canva__count"
+		/// the interaction hint beside the count. no stylesheet in this tree
+		/// declares it — unstyled debt, kept rather than deleted: removing it
+		/// would move the region's served bytes and buy no rule.
+		case hint = "canva__hint"
+		/// the block an answered export rides in. likewise undeclared — the
+		/// probe reads it by `data-canva-export`, not by class.
+		case export = "canva__export"
+	}
+
+	/// no `@layer host` rule of this region's own: every `.canva…` declaration
+	/// lives in the hosting page's `rawStyles`, so the catalog is empty and an
+	/// island host ships no rule for the scope.
+	public static var allStyles: [Style] { [] }
+}
+
 // MARK: - CanvaWorkspace
 
 /// the region's markup and mount input, as free functions over the state.
@@ -125,12 +169,14 @@ public enum CanvaWorkspace: Sendable {
 	/// document's measured shape count.
 	public static func region(_ state: CanvaInteraction, width: Int?) -> ViewNode {
 		let count = state.scene.count
-		return Div(class: "canva") {
-			Div(class: "canva__toolbar") {
-				Element(.span, [.class(ClassName("canva__title"))]) { Text("CanvaLite") }
+		return Div(class: ClassName(CanvaStyle.Class.canva)) {
+			Div(class: ClassName(CanvaStyle.Class.toolbar)) {
+				Element(.span, [.class(ClassName(CanvaStyle.Class.title))]) { Text("CanvaLite") }
 				for tool in tools {
 					Element(.button, [
-						.class(ClassName("button button--ghost button--sm")),
+						.sheetClass(ControlClass.button),
+						.sheetClass(ControlClass.buttonGhost),
+						.sheetClass(ControlClass.buttonSmall),
 						.custom(name: "data-gfx-action", value: tool.action),
 						// `family~verb` is exactly `key.wireID` for this table:
 						// every canva verb is `[a-z0-9-]+`, so its `ActionPart`
@@ -142,9 +188,9 @@ public enum CanvaWorkspace: Sendable {
 					]) { Text(tool.label) }
 				}
 			}
-			Div(class: "canva__stage") {
+			Div(class: ClassName(CanvaStyle.Class.stage)) {
 				Element(.canvas, [
-					.class(ClassName("canva__surface")),
+					.class(ClassName(CanvaStyle.Class.surface)),
 					.data(name: "webui-gfx", value: "canva"),
 					.custom(name: "data-gfx-island", value: islandName),
 					// the unified host events: this island reads the client ABI's
@@ -156,12 +202,12 @@ public enum CanvaWorkspace: Sendable {
 					.aria([.label("CanvaLite workspace")]),
 				])
 			}
-			Div(class: "canva__status") {
+			Div(class: ClassName(CanvaStyle.Class.status)) {
 				Element(.span, [
-					.class(ClassName("canva__count")),
+					.class(ClassName(CanvaStyle.Class.count)),
 					.data(name: "canva-shapes", value: String(count)),
 				]) { Text(String(count) + " shapes") }
-				Element(.span, [.class(ClassName("canva__hint"))]) { Text("drag to pan · ctrl+wheel to zoom · marquee to select") }
+				Element(.span, [.class(ClassName(CanvaStyle.Class.hint))]) { Text("drag to pan · ctrl+wheel to zoom · marquee to select") }
 			}
 			// the exports the host answered, as base64 in the region — the probe
 			// reads them from the DOM with no javascript. `data-bytes-total` is
@@ -170,7 +216,7 @@ public enum CanvaWorkspace: Sendable {
 			// whole image cannot ride one frame (see `exportAttributeBytes`).
 			if let export = state.export {
 				Element(.div, [
-					.class(ClassName("canva__export")),
+					.class(ClassName(CanvaStyle.Class.export)),
 					.custom(name: "data-canva-export", value: export.name),
 					.custom(name: "data-bytes", value: Base64.encode(export.bytes)),
 					.custom(name: "data-bytes-total", value: String(export.total)),
