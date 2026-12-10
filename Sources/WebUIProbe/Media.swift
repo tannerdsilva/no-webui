@@ -161,7 +161,7 @@ struct MediaPageBody: View {
 	/// upload. the probe uploads the same name on purpose.
 	var body: some View {
 		let frameTarget = framedOrigin ?? "about:blank"
-		return Element(.main, [.class(ClassName("stack"))]) {
+		return Element(.main, [.sheetClass(SheetClass.stack)]) {
 			Heading("media pipeline", level: .h1)
 			Element(.section, [
 				.id("drop"),

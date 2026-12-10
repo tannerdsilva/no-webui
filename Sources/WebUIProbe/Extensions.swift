@@ -1,5 +1,6 @@
 import Foundation
 import WebUI
+import WebUIDesignSystem
 import WebUIServer
 
 // the extension-rpc probe (d20).
@@ -177,7 +178,7 @@ struct ExtensionPageBody: View {
 	let manifest: ExtensionManifest?
 
 	var body: some View {
-		Element(.main, [.class(ClassName("stack"))]) {
+		Element(.main, [.sheetClass(SheetClass.stack)]) {
 			Heading("extension host", level: .h1)
 			Element(.p, [.id("doc-source")]) {
 				Text("the quick brown fox jumps over the lazy dog")
