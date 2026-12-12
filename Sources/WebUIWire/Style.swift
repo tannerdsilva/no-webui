@@ -31,6 +31,23 @@ public protocol SheetClassToken: Sendable, Hashable {
 	var cssClass: String { get }
 }
 
+/// a sheet class whose word a caller supplies rather than a catalog naming it.
+///
+/// this is the carrier for a type that lives BELOW the design system (core
+/// `Menu`, core `Drawer`) and therefore cannot spell `SheetClass.…`: the design
+/// system hands the word down as a value, and the emitting door stays
+/// `.sheetClass(...)`. that distinction is load-bearing — `.sheetClass` marks
+/// `DocumentManifest.usesDesignSystem` by construction, while `.class` only
+/// marks a token the wire leaf's own `ControlClass` census knows, which no
+/// sheet component name is.
+public struct SheetClassText: SheetClassToken {
+	public let cssClass: String
+
+	public init(_ cssClass: String) {
+		self.cssClass = cssClass
+	}
+}
+
 // MARK: - StyleValue conformances
 
 extension CSSLength: StyleValue {}
