@@ -356,6 +356,10 @@ func smokeChartHTML(_ state: Binding<SmokeState>) -> String {
 		.chartAccessibilityLabel("Bar chart of quarterly sales by product")
 		.chartYScale(.linear(domain: 0...28))
 		.chartXSelection(state.chartSelected.wrappedValue.map { Plottable.category($0) })
+		// the gate addresses the bars by hook, not by id: every mark ships
+		// `data-testid` beside a minted `i-…` id, while the routable component
+		// id a click dispatches keeps the legacy mark spelling.
+		.chartMarkHook(SmokeHook.smokeChartMark)
 		.onSelectMark { me, category in
 			var next = state.wrappedValue
 			next.chartSelected = (next.chartSelected == category) ? nil : category

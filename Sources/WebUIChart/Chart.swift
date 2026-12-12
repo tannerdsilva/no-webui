@@ -73,6 +73,16 @@ public struct Chart: View, ChartConfigurable {
 	/// re-addresses the figure and every mark structurally.
 	var declaredRoot: ChartRoot?
 
+	/// the readable `data-testid` prefix this chart's marks ship under, when a
+	/// gate addresses them.
+	///
+	/// nil is the unhooked render: every mark keeps the layout's readable id
+	/// and no `data-testid` ships. a prefix renames nothing and reroutes
+	/// nothing — each mark's element id mints to `i-…` and carries
+	/// `data-testid="<prefix>-<label>"` beside it, so a gate's selector stays
+	/// readable while the id stays opaque.
+	var markHookPrefix: String? = nil
+
 	/// the identity this chart's root element addresses.
 	///
 	/// the declared root when there is one, else a root spelled by the
@@ -214,13 +224,15 @@ public struct Chart: View, ChartConfigurable {
 	}
 
 	/// one figure through one wiring: a typed root selects the structural
-	/// emitter door, the string-id door keeps the layout's spellings.
+	/// emitter door, the string-id door keeps the layout's spellings. the
+	/// mark hook prefix, when one was declared, travels to either door.
 	private func figure<W: ChartMarkWiring>(wiring: W) -> ViewNode {
 		if let declaredRoot {
 			return ChartSVGEmitter.render(
 				chartSpec.resolve(widthOverride: nil),
 				root: declaredRoot,
 				ariaLabel: chartSpec.ariaLabel,
+				markHook: markHookPrefix,
 				wiring: wiring
 			)
 		}
@@ -228,8 +240,24 @@ public struct Chart: View, ChartConfigurable {
 			chartSpec.resolve(widthOverride: nil),
 			id: chartSpec.id,
 			ariaLabel: chartSpec.ariaLabel,
+			markHook: markHookPrefix,
 			wiring: wiring
 		)
+	}
+
+	// MARK: test hook
+
+	/// name this chart's marks for a gate.
+	///
+	/// every mark ships `data-testid="<hook>-<label>"` beside a minted `i-…`
+	/// element id — the typed controls' test-hook door, applied to the marks —
+	/// while the figure's own id and the marks' routing pair are unchanged, so
+	/// a click still reaches `.onSelectMark` exactly as before. a chart with no
+	/// hook emits the legacy bytes: readable mark ids and no `data-testid`.
+	public consuming func chartMarkHook(_ hook: some TestHook) -> Chart {
+		var copy = self
+		copy.markHookPrefix = hook.testID
+		return copy
 	}
 
 	// MARK: selection

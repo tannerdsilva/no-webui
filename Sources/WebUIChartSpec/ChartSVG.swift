@@ -16,6 +16,13 @@
 // its transport needs, and returns either an empty string or a string that
 // begins with a space.
 //
+// a mark a gate must address carries one readable name beside its opaque id:
+// a render given a hook prefix ships `data-testid="<prefix>-<label>"` and
+// mints the element id (`i-…`), mirroring the typed controls' test-hook door.
+// the layout's label is the suffix it already folds into the mark id, so the
+// pinned spelling survives the id's obfuscation. a render with no prefix keeps
+// the legacy bytes exactly — readable mark ids, no `data-testid`.
+//
 // a chart declared under a typed root is painted through the root door: the
 // figure carries the root's own id spelling and every mark is re-addressed
 // structurally (`root.child("mark").child(index)`), so a mark id is derived
@@ -120,16 +127,20 @@ public struct IslandChartWiring: ChartMarkWiring {
 /// an already-resolved chart, which is what the island's resize loop holds.
 public enum ChartSVGEmitter {
 	/// resolve `spec` and paint it. `width` overrides the aspect-derived design
-	/// width (the island passes its measured container width).
+	/// width (the island passes its measured container width). `markHook` is
+	/// the `data-testid` prefix a gate addresses the marks by; nil keeps the
+	/// legacy readable mark ids and emits no hook.
 	public static func render<W: ChartMarkWiring>(
 		_ spec: ChartSpec,
 		width: Int? = nil,
+		markHook: String? = nil,
 		wiring: W
 	) -> ViewNode {
 		render(
 			spec.resolve(widthOverride: width),
 			id: spec.id,
 			ariaLabel: spec.ariaLabel,
+			markHook: markHook,
 			wiring: wiring
 		)
 	}
@@ -144,12 +155,14 @@ public enum ChartSVGEmitter {
 		_ spec: ChartSpec,
 		root: ChartRoot,
 		width: Int? = nil,
+		markHook: String? = nil,
 		wiring: W
 	) -> ViewNode {
 		render(
 			spec.resolve(widthOverride: width),
 			root: root,
 			ariaLabel: spec.ariaLabel,
+			markHook: markHook,
 			wiring: wiring
 		)
 	}
@@ -163,9 +176,10 @@ public enum ChartSVGEmitter {
 		_ resolved: ResolvedChart,
 		id: String?,
 		ariaLabel: String?,
+		markHook: String? = nil,
 		wiring: W
 	) -> ViewNode {
-		paint(resolved, id: id, root: nil, ariaLabel: ariaLabel, wiring: wiring)
+		paint(resolved, id: id, root: nil, ariaLabel: ariaLabel, markHook: markHook, wiring: wiring)
 	}
 
 	/// paint an already-resolved chart under a typed root.
@@ -173,9 +187,10 @@ public enum ChartSVGEmitter {
 		_ resolved: ResolvedChart,
 		root: ChartRoot,
 		ariaLabel: String?,
+		markHook: String? = nil,
 		wiring: W
 	) -> ViewNode {
-		paint(resolved, id: root.id, root: root.token, ariaLabel: ariaLabel, wiring: wiring)
+		paint(resolved, id: root.id, root: root.token, ariaLabel: ariaLabel, markHook: markHook, wiring: wiring)
 	}
 
 	/// the one painter door: a resolved chart, the figure's id spelling, and
@@ -185,16 +200,17 @@ public enum ChartSVGEmitter {
 		id: String?,
 		root: IDToken?,
 		ariaLabel: String?,
+		markHook: String?,
 		wiring: W
 	) -> ViewNode {
-		let painter = ChartSVGPainter(resolved: resolved, id: id, root: root, ariaLabel: ariaLabel, wiring: wiring)
+		let painter = ChartSVGPainter(resolved: resolved, id: id, root: root, ariaLabel: ariaLabel, markHook: markHook, wiring: wiring)
 		return ViewNode.trusted(painter.markup, from: .other("chart-svg"))
 	}
 }
 
 // MARK: - painter
 
-/// one resolved chart, painted. a pure function of its five inputs.
+/// one resolved chart, painted. a pure function of its six inputs.
 private struct ChartSVGPainter<W: ChartMarkWiring> {
 	let resolved: ResolvedChart
 	let id: String?
@@ -202,6 +218,9 @@ private struct ChartSVGPainter<W: ChartMarkWiring> {
 	/// derived from it instead of the layout's readable spelling.
 	let root: IDToken?
 	let ariaLabel: String?
+	/// the `data-testid` prefix a gate addresses the marks by, when one was
+	/// supplied. nil is the legacy render: readable ids, no hook.
+	let markHook: String?
 	let wiring: W
 
 	/// html ids may not contain spaces; the layout sanitizes mark ids the same
@@ -600,12 +619,37 @@ private struct ChartSVGPainter<W: ChartMarkWiring> {
 	/// same structural identity the element renders, so a routed control and
 	/// its id cannot drift. without one, the layout's readable mark id ships
 	/// unchanged.
+	///
+	/// a hooked render mints the element id (`i-…`) from that hit and writes
+	/// `data-testid="<prefix>-<label>"` beside it: the id stays opaque, the
+	/// gate's selector stays readable, and the routing pair the wiring
+	/// contributes is the hit's own id either way. an unhooked render takes
+	/// neither branch and emits exactly the bytes it always has.
 	private func identityAttributes(_ hit: ChartMarkHit?, markIndex: Int?) -> String {
 		guard let hit else { return "" }
 		let identified = root.flatMap { token in
 			markIndex.map { hit.addressed(at: token.child("mark").child($0)) }
 		} ?? hit
-		return " id=\"\(htmlEscape(identified.markID))\"" + wiring.attributes(for: identified)
+		let elementID = root == nil && markHook != nil
+			? MintedDOMTarget(identified.markID).token.domID
+			: identified.markID
+		var out = " id=\"\(htmlEscape(elementID))\""
+		if let markHook {
+			out += " data-testid=\"\(htmlEscape(markHook + "-" + markLabel(of: hit)))\""
+		}
+		return out + wiring.attributes(for: identified)
+	}
+
+	/// the layout's readable label for a mark: the suffix it already folds
+	/// into `markID` after the chart's own `-mark-` separator.
+	///
+	/// the hook prefix replaces only the id's readable *head*, so a bar's
+	/// `smoke-chart-mark-Jan-Atlas` keeps that spelling as its `data-testid`
+	/// even when its element id mints to `i-…`. a hit that does not carry the
+	/// layout's prefix (a caller-built hit) is its own label.
+	private func markLabel(of hit: ChartMarkHit) -> String {
+		guard let safeID, hit.markID.hasPrefix(safeID + "-mark-") else { return hit.markID }
+		return String(hit.markID.dropFirst(safeID.count + "-mark-".count))
 	}
 
 	private func opacityAttribute(_ opacity: Double) -> String {
