@@ -69,7 +69,7 @@ struct ResidueMintedHook: TestHook {
 //   conversation rename `data-inline-edit` + native form submit + `.refresh`
 //   kanban card rename  same shape, a second region
 //   session menus       two `data-dismiss` layers, LIFO Escape ordering
-//   context chip        `<details data-preserve-open>` (WebUIDisclosure)
+//   context chip        `<details data-preserve-open>` (DisclosureGroup)
 //   session group       `<details data-preserve-open>`
 //   skill category      `<details data-preserve-open>`
 //   chat-row menus      `data-dismiss` layer + disclosure
@@ -380,10 +380,10 @@ struct ResiduePage: SceneStatefulPage {
 			// disclosures · native details
 			Element(.section, [.id(ResidueRegion.resDisclosures), .testHook(ResidueRegion.resDisclosures)]) {
 				Heading("disclosures · native details", level: .h2)
-				WebUIDisclosure("Context chip", id: ResidueRegion.resChip.idToken) { Text("the chip's content is native details content") }.testHook(ResidueRegion.resChip)
-				WebUIDisclosure("Session group", id: ResidueRegion.resGroup.idToken) { Text("three sessions, one summary") }.testHook(ResidueRegion.resGroup)
-				WebUIDisclosure("Skill category", id: ResidueRegion.resSkills.idToken) { Text("collapsed categories stay collapsed across a patch") }.testHook(ResidueRegion.resSkills)
-				WebUIDisclosure("Chat row menu", id: ResidueRegion.resChatRow.idToken) { Text("rename · copy link · archive") }.testHook(ResidueRegion.resChatRow)
+				DisclosureGroup("Context chip", id: ResidueRegion.resChip.idToken) { Text("the chip's content is native details content") }.testHook(ResidueRegion.resChip)
+				DisclosureGroup("Session group", id: ResidueRegion.resGroup.idToken) { Text("three sessions, one summary") }.testHook(ResidueRegion.resGroup)
+				DisclosureGroup("Skill category", id: ResidueRegion.resSkills.idToken) { Text("collapsed categories stay collapsed across a patch") }.testHook(ResidueRegion.resSkills)
+				DisclosureGroup("Chat row menu", id: ResidueRegion.resChatRow.idToken) { Text("rename · copy link · archive") }.testHook(ResidueRegion.resChatRow)
 			}
 
 			// copy halves · data-copy + engine toast
