@@ -51,21 +51,139 @@ enum ControlPart: String, Sendable, Hashable, CSSClass {
 	case divider
 }
 
+// MARK: - Stateless field slots
+
+/// the slots a stateless text field names: its identity, the SSR value, the
+/// input type, the disabled flag, the field's own class and the routing pair.
+///
+/// one struct serves both ``TextField`` and ``SecureField``, because the two
+/// doors differ only in the type they default to.
+private struct StatelessField {
+	let id: ElementAttribute?
+	let value: String
+	let type: InputType
+	let disabled: Bool
+	let className: ClassName?
+	let control: ControlBinding?
+}
+
+/// the node both stateless field doors render: the field's class, its identity,
+/// the type, the placeholder, the value and the disabled flag, with the
+/// caller's routing pair settled on the same element.
+///
+/// an empty placeholder or value contributes no attribute — ``Input`` omits
+/// both the same way, so a field with no value renders the bytes a plain
+/// `<input>` does.
+private func statelessFieldNode(prompt: String, slots: StatelessField) -> ViewNode {
+	var attributes: [ElementAttribute] = [
+		.class(slots.className ?? ClassName(ControlPart.input)),
+	]
+	if let id = slots.id { attributes.append(id) }
+	attributes.append(.type(slots.type.rawValue))
+	if !prompt.isEmpty { attributes.append(.placeholder(prompt)) }
+	if !slots.value.isEmpty { attributes.append(.value(slots.value)) }
+	if slots.disabled { attributes.append(.flag(.disabled)) }
+	return VoidElement(.input, attributes, control: slots.control).viewNode
+}
+
 // MARK: - TextField
 
 /// a single-line text field bound two ways: the SSR value comes from `text`,
 /// and an input event writes it back.
+///
+/// the stateless doors carry the form case: a value the page rendered from, an
+/// optional routing pair, and no binding to write back to. the identity is a
+/// string, a `DOMTarget` or a declaration-site `ElementID`, and `control` is
+/// the handler door — a field's event is the caller's to route.
 public struct TextField: ArenaBackedView {
 	public let prompt: String
 	public let text: Binding<String>
 
+	/// every slot a stateless field names. the binding door leaves it nil.
+	private let headless: StatelessField?
+
 	public init(_ prompt: String, text: Binding<String>) {
 		self.prompt = prompt
 		self.text = text
+		self.headless = nil
+	}
+
+	/// the stateless string door.
+	///
+	/// `class` replaces the field's own `input` class, so a caller holding a
+	/// validation state composes the whole list it wants
+	/// (`ClassName(SheetClass.input.css + " " + state)`).
+	public init(
+		_ prompt: String,
+		value: String = "",
+		id: String? = nil,
+		type: InputType = .text,
+		disabled: Bool = false,
+		class className: ClassName? = nil,
+		control: ControlBinding? = nil
+	) {
+		self.init(prompt, headless: StatelessField(
+			id: id.map { ElementAttribute.id($0) },
+			value: value,
+			type: type,
+			disabled: disabled,
+			className: className,
+			control: control
+		))
+	}
+
+	/// the stateless target door: the field's id is the target's rendered
+	/// token, so a patch, a label and the element cannot name different nodes.
+	public init(
+		_ prompt: String,
+		value: String = "",
+		id: some DOMTarget,
+		type: InputType = .text,
+		disabled: Bool = false,
+		class className: ClassName? = nil,
+		control: ControlBinding? = nil
+	) {
+		self.init(prompt, headless: StatelessField(
+			id: ElementAttribute.id(id),
+			value: value,
+			type: type,
+			disabled: disabled,
+			className: className,
+			control: control
+		))
+	}
+
+	/// the stateless declaration-site door: the id folds into the render scope
+	/// instead of being minted once.
+	public init(
+		_ prompt: String,
+		value: String = "",
+		id: ElementID,
+		type: InputType = .text,
+		disabled: Bool = false,
+		class className: ClassName? = nil,
+		control: ControlBinding? = nil
+	) {
+		self.init(prompt, headless: StatelessField(
+			id: ElementAttribute.id(id),
+			value: value,
+			type: type,
+			disabled: disabled,
+			className: className,
+			control: control
+		))
+	}
+
+	/// the one funnel every stateless door settles on.
+	private init(_ prompt: String, headless: StatelessField) {
+		self.prompt = prompt
+		self.text = .constant(headless.value)
+		self.headless = headless
 	}
 
 	public var viewNode: ViewNode {
-		Input(placeholder: prompt, value: text.wrappedValue)
+		if let headless { return statelessFieldNode(prompt: prompt, slots: headless) }
+		return Input(placeholder: prompt, value: text.wrappedValue)
 			.attributes([.class(ClassName(ControlPart.input))])
 			.onInput { next in
 				text.wrappedValue = next
@@ -76,17 +194,92 @@ public struct TextField: ArenaBackedView {
 // MARK: - SecureField
 
 /// ``TextField`` with `type="password"`: the same wiring, the characters hidden.
+///
+/// the stateless doors default to `.password`, because a secure field that
+/// defaulted to `.text` would ship the characters it exists to hide.
 public struct SecureField: ArenaBackedView {
 	public let prompt: String
 	public let text: Binding<String>
 
+	/// every slot a stateless field names. the binding door leaves it nil.
+	private let headless: StatelessField?
+
 	public init(_ prompt: String, text: Binding<String>) {
 		self.prompt = prompt
 		self.text = text
+		self.headless = nil
+	}
+
+	/// the stateless string door.
+	public init(
+		_ prompt: String,
+		value: String = "",
+		id: String? = nil,
+		type: InputType = .password,
+		disabled: Bool = false,
+		class className: ClassName? = nil,
+		control: ControlBinding? = nil
+	) {
+		self.init(prompt, headless: StatelessField(
+			id: id.map { ElementAttribute.id($0) },
+			value: value,
+			type: type,
+			disabled: disabled,
+			className: className,
+			control: control
+		))
+	}
+
+	/// the stateless target door.
+	public init(
+		_ prompt: String,
+		value: String = "",
+		id: some DOMTarget,
+		type: InputType = .password,
+		disabled: Bool = false,
+		class className: ClassName? = nil,
+		control: ControlBinding? = nil
+	) {
+		self.init(prompt, headless: StatelessField(
+			id: ElementAttribute.id(id),
+			value: value,
+			type: type,
+			disabled: disabled,
+			className: className,
+			control: control
+		))
+	}
+
+	/// the stateless declaration-site door.
+	public init(
+		_ prompt: String,
+		value: String = "",
+		id: ElementID,
+		type: InputType = .password,
+		disabled: Bool = false,
+		class className: ClassName? = nil,
+		control: ControlBinding? = nil
+	) {
+		self.init(prompt, headless: StatelessField(
+			id: ElementAttribute.id(id),
+			value: value,
+			type: type,
+			disabled: disabled,
+			className: className,
+			control: control
+		))
+	}
+
+	/// the one funnel every stateless door settles on.
+	private init(_ prompt: String, headless: StatelessField) {
+		self.prompt = prompt
+		self.text = .constant(headless.value)
+		self.headless = headless
 	}
 
 	public var viewNode: ViewNode {
-		Input(placeholder: prompt, type: .password, value: text.wrappedValue)
+		if let headless { return statelessFieldNode(prompt: prompt, slots: headless) }
+		return Input(placeholder: prompt, type: .password, value: text.wrappedValue)
 			.attributes([.class(ClassName(ControlPart.input))])
 			.onInput { next in
 				text.wrappedValue = next
@@ -132,21 +325,57 @@ public struct Toggle: ArenaBackedView {
 		let onChange: (@Sendable (Bool) async throws -> Void)?
 	}
 
-	/// which of the two shapes the control renders.
+	/// which of the shapes the control renders.
 	public enum Shape: Sendable {
 		case checkbox
 		case switchShape
+		/// the pressed-button chip a ``ButtonToggleStyle`` draws.
+		case buttonShape
+	}
+
+	/// the pressed-button shape a toggle takes: one chip in a group row,
+	/// carrying `aria-pressed` while it is on.
+	///
+	/// the classes are the caller's, not this module's. `WebUI` sits below
+	/// `WebUIDesignSystem`, so the sheet's chip vocabulary (`chip`,
+	/// `chip--filter`, `chip--filter-active`) is unreachable from here; a style
+	/// names whatever `ClassName`s its own vocabulary declares, and `nil` omits
+	/// the attribute rather than guessing a word. the design system's
+	/// ``Toggle/ButtonToggleStyle/button`` is the sheet's own spelling.
+	///
+	/// nested rather than top level because `WebUIWire` already declares a
+	/// `ButtonToggleStyle` — the `ToggleStyle` marker `.toggleStyle(.button)`
+	/// has always taken — and `WebUI` re-exports that module: a second top-level
+	/// type of the same name would be unreachable by name from a consumer and
+	/// would silently resolve to the marker instead.
+	public struct ButtonToggleStyle: Sendable {
+		/// the row's own class, when the vocabulary declares one.
+		public let group: ClassName?
+		/// the chip's resting class.
+		public let chip: ClassName?
+		/// the class the chip carries while the toggle is on.
+		public let chipActive: ClassName?
+
+		public init(group: ClassName? = nil, chip: ClassName? = nil, chipActive: ClassName? = nil) {
+			self.group = group
+			self.chip = chip
+			self.chipActive = chipActive
+		}
 	}
 
 	private let headless: Headless?
 	/// the shape `.toggleStyle(_:)` selected; `.checkbox` is the default.
 	public var shape: Shape
+	/// the chip vocabulary a `.buttonShape` render draws from: nil on the other
+	/// two shapes, and on a button toggle no style was applied to.
+	public var buttonStyle: ButtonToggleStyle?
 
 	public init(_ title: String, isOn: Binding<Bool>) {
 		self.title = title
 		self.isOn = isOn
 		self.headless = nil
 		self.shape = .checkbox
+		self.buttonStyle = nil
 	}
 
 	/// the headless switch door: every slot a styled switch names, including
@@ -299,6 +528,7 @@ public struct Toggle: ArenaBackedView {
 			onChange: onChange
 		)
 		self.shape = .switchShape
+		self.buttonStyle = nil
 	}
 
 	/// select the sliding-switch shape.
@@ -312,6 +542,15 @@ public struct Toggle: ArenaBackedView {
 	public func toggleStyle(_ style: CheckboxToggleStyle) -> Toggle {
 		var copy = self
 		copy.shape = .checkbox
+		return copy
+	}
+
+	/// select the pressed-button shape: one chip in a group row, carrying the
+	/// style's own classes and `aria-pressed` while it is on.
+	public func toggleStyle(_ style: ButtonToggleStyle) -> Toggle {
+		var copy = self
+		copy.shape = .buttonShape
+		copy.buttonStyle = style
 		return copy
 	}
 
@@ -350,6 +589,7 @@ public struct Toggle: ArenaBackedView {
 		switch shape {
 			case .checkbox: return checkboxNode
 			case .switchShape: return switchNode
+			case .buttonShape: return buttonNode
 		}
 	}
 
@@ -413,6 +653,58 @@ public struct Toggle: ArenaBackedView {
 				Element(.span, knob) {}
 			}
 			if !slots.captionLeading { slots.caption }
+		}.viewNode
+	}
+
+	/// the pressed-button renderer: a group row holding one chip button.
+	///
+	/// the row's layout is the inline style `WebUIToggleGroup` ships
+	/// (`display: flex; flex-wrap: wrap; gap: var(--space-2)`), spelled through
+	/// the typed `.style` door so no raw style attribute is hand-written here.
+	/// the sheet's own chip classes arrive through the style; a `nil` slot omits
+	/// the attribute instead of shipping a class the sheet never declares.
+	private var buttonNode: ViewNode {
+		let slots = effectiveHeadless
+		let style = buttonStyle ?? ButtonToggleStyle()
+		let on = slots.isOn
+
+		var group: [ElementAttribute] = []
+		if let groupClass = style.group { group.append(.class(groupClass)) }
+		group.append(.style(.display, "flex"))
+		group.append(.style(.custom("flex-wrap"), "wrap"))
+		group.append(.style(.gap, "var(--space-2)"))
+		group.append(.role(.group))
+
+		var chip: [ElementAttribute] = [.type("button")]
+		let classes = ClassName(style.chip, on ? style.chipActive : nil)
+		if !classes.value.isEmpty { chip.append(.class(classes)) }
+		if let id = slots.id { chip.append(id) }
+		if on { chip.append(.aria([.pressed(.yes)])) }
+		if slots.disabled { chip.append(.flag(.disabled)) }
+
+		// an explicit routing pair wins; a headless toggle's own action receives
+		// the state the click would settle on; the binding door writes its
+		// binding, which is the whole of what the checkbox shape does there too.
+		let click: ControlBinding?
+		if let control = slots.control {
+			click = control
+		} else if let action = slots.onChange {
+			let next = !on
+			click = ControlBinding(id: slots.componentID, event: .click, outcome: { _ in
+				try await action(next)
+				return .refresh
+			})
+		} else if headless == nil {
+			click = ControlBinding(event: .click, outcome: { _ in
+				isOn.wrappedValue.toggle()
+				return .refresh
+			})
+		} else {
+			click = nil
+		}
+
+		return Element(.div, group) {
+			Element(.button, chip, control: click) { Text(title) }
 		}.viewNode
 	}
 }
@@ -536,18 +828,106 @@ extension Picker where Selection == StringSelection {
 /// a range input bound two ways: `min`/`max`/`step` from the bounds, the SSR
 /// `value` from the binding, and an input event parses the string back to a
 /// `Double` clamped to the bounds.
+///
+/// the stateless doors carry the form case: the value the page rendered from,
+/// an optional identity and the caller's own handler. that handler reads the
+/// whole event — a browser posts the range's `value` as a string, so a caller
+/// that needs the number parses it where its own state lives, and the clamp
+/// stays the binding door's job.
 public struct Slider: ArenaBackedView {
 	public let value: Binding<Double>
 	public let bounds: ClosedRange<Double>
 	public let step: Double
 
+	/// every slot a stateless slider names. the binding door leaves it nil.
+	private struct Headless {
+		let value: Double
+		let id: ElementAttribute?
+		let componentID: ComponentID?
+		let disabled: Bool
+		let onChange: EventHandler?
+	}
+
+	private let headless: Headless?
+
 	public init(value: Binding<Double>, in bounds: ClosedRange<Double>, step: Double = 1) {
 		self.value = value
 		self.bounds = bounds
 		self.step = step
+		self.headless = nil
+	}
+
+	/// the stateless string door.
+	public init(
+		value: Double,
+		in bounds: ClosedRange<Double>,
+		step: Double = 1,
+		id: String? = nil,
+		disabled: Bool = false,
+		onChange: EventHandler? = nil
+	) {
+		self.init(value: value, in: bounds, step: step, headless: Headless(
+			value: value,
+			id: id.map { ElementAttribute.id($0) },
+			componentID: id.map { ComponentID($0) },
+			disabled: disabled,
+			onChange: onChange
+		))
+	}
+
+	/// the stateless target door: the range's id is the target's rendered
+	/// token, and the handler routes under the same symbol.
+	public init(
+		value: Double,
+		in bounds: ClosedRange<Double>,
+		step: Double = 1,
+		id: some DOMTarget,
+		disabled: Bool = false,
+		onChange: EventHandler? = nil
+	) {
+		self.init(value: value, in: bounds, step: step, headless: Headless(
+			value: value,
+			id: ElementAttribute.id(id),
+			componentID: ComponentID(id),
+			disabled: disabled,
+			onChange: onChange
+		))
+	}
+
+	/// the stateless declaration-site door.
+	public init(
+		value: Double,
+		in bounds: ClosedRange<Double>,
+		step: Double = 1,
+		id: ElementID,
+		disabled: Bool = false,
+		onChange: EventHandler? = nil
+	) {
+		self.init(value: value, in: bounds, step: step, headless: Headless(
+			value: value,
+			id: ElementAttribute.id(id),
+			componentID: ComponentID(id.token),
+			disabled: disabled,
+			onChange: onChange
+		))
+	}
+
+	/// the one funnel every stateless door settles on: the value a caller
+	/// rendered is a constant, because a stateless slider writes nothing back.
+	private init(
+		value: Double,
+		in bounds: ClosedRange<Double>,
+		step: Double,
+		headless: Headless
+	) {
+		self.value = .constant(headless.value)
+		self.bounds = bounds
+		self.step = step
+		self.headless = headless
 	}
 
 	public var viewNode: ViewNode {
+		if let headless { return statelessNode(headless) }
 		let bag: [ElementAttribute] = [
 			.type("range"),
 			.min(Self.number(bounds.lowerBound)),
@@ -561,6 +941,26 @@ public struct Slider: ArenaBackedView {
 			}
 			return .refresh
 		})
+		return VoidElement(.input, bag, control: control).viewNode
+	}
+
+	/// the stateless node: the binding door's range bag plus the caller's
+	/// identity, its disabled flag and its own handler.
+	private func statelessNode(_ slots: Headless) -> ViewNode {
+		var bag: [ElementAttribute] = [
+			.type("range"),
+			.min(Self.number(bounds.lowerBound)),
+			.max(Self.number(bounds.upperBound)),
+			.step(Self.number(step)),
+			.value(Self.number(slots.value)),
+		]
+		if let id = slots.id { bag.append(id) }
+		if slots.disabled { bag.append(.flag(.disabled)) }
+		let control = slots.onChange.map { handler in
+			ControlBinding(id: slots.componentID, event: .input, outcome: { event in
+				.fragments(await handler(event))
+			})
+		}
 		return VoidElement(.input, bag, control: control).viewNode
 	}
 

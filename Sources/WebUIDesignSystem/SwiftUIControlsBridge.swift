@@ -916,32 +916,53 @@ public struct NavigationLink: View {
 
 // MARK: - TabView
 
-/// a tab list with one active panel id and an optional selection handler.
-/// the bytes are ``WebUITabs``'s (`nav.tabs`, `tabs__tab`, `--active`).
+/// which tab surface a ``TabView`` renders.
 ///
-/// the window-chrome strip (``WebUITabBar``, `.tab-bar`) is a denser surface
-/// with its own close affordance; the sheet declares both families, and the
-/// two do not collapse into one markup, so the bar keeps its own renderer.
+/// `.content` is the in-panel tab list — ``WebUITabs``'s bytes. `.windowStrip`
+/// is the window chrome's strip — ``WebUITabBar``'s bytes: the denser,
+/// edge-to-edge row, with a close affordance on every `closable` tab.
+public enum TabViewStyle: Sendable {
+	case content
+	case windowStrip
+}
+
+/// a tab list with one active panel id and an optional selection handler.
+///
+/// the default surface is the content tabs (``WebUITabs``'s `nav.tabs`,
+/// `tabs__tab`, `--active`). `.tabViewStyle(.windowStrip)` selects the
+/// window-chrome strip instead (``WebUITabBar``'s `nav.tab-bar`,
+/// `tab-bar__tab`, `tab-bar__close`), the denser row the desktop shell draws.
+/// both surfaces read this type's tab identity, so a caller folds a bar onto a
+/// tab list without respelling its ids.
 ///
 /// the tab identity is the caller's own type (`ID`): `Tab.id`, `activeTab` and
 /// the handler's payload speak it, so a tab outside the strip cannot be
 /// selected and a handler cannot receive a tab the strip does not show. each
 /// tab's derived id and `data-tab` value spell ``renderedID(_:)``'s readable
-/// form of the id.
+/// form of the id on the content surface, and the strip's one structural token
+/// on the window surface.
 public struct TabView<ID: Hashable & Sendable>: View {
-	/// one tab: the id it selects under and its label.
+	/// one tab: the id it selects under, its label, and whether the strip draws
+	/// a close affordance for it.
 	public struct Tab: Sendable {
 		public let id: ID
 		public let label: String
-		public init(id: ID, label: String) {
+		/// the strip's close affordance. the content surface has none, so only
+		/// `.windowStrip` reads this slot.
+		public let closable: Bool
+		public init(id: ID, label: String, closable: Bool = false) {
 			self.id = id
 			self.label = label
+			self.closable = closable
 		}
 	}
 
 	public let tabs: [Tab]
 	public let activeTab: ID
 	public let id: String?
+	/// which surface the tabs render on; `.content` unless a caller selects
+	/// the strip with `.tabViewStyle(_:)`.
+	public var style: TabViewStyle
 	/// tab-switch handler. receives `(me, tabID)` — `me` is the tablist root
 	/// ref (the stable `id`), `tabID` the clicked tab's typed id.
 	public var onSelect: (@Sendable (ElementRef, ID) async -> [FragmentUpdate])?
@@ -955,11 +976,12 @@ public struct TabView<ID: Hashable & Sendable>: View {
 		self.tabs = tabs
 		self.activeTab = activeTab
 		self.id = id
+		self.style = .content
 		self.onSelect = onSelect
 	}
 
-	/// one tab's attributes, in the renderer's order: the class ladder, the
-	/// tab role with its selected state, the data payload, the derived id,
+	/// one content tab's attributes, in the renderer's order: the class ladder,
+	/// the tab role with its selected state, the data payload, the derived id,
 	/// then the routing pair.
 	///
 	/// the tab's identity is a child of the strip's: `{base}-{tabID}`, folded
@@ -984,7 +1006,45 @@ public struct TabView<ID: Hashable & Sendable>: View {
 		return attributes
 	}
 
+	/// one strip tab's attributes, in ``WebUITabBar``'s order: the tab class,
+	/// the data payload, the tab role with its selected state, the active class,
+	/// the derived id, then the routing pair.
+	///
+	/// the per-tab token is the strip's identity folded by the tab's slot, so
+	/// the element id, the routed control id and `data-tab` all spell it.
+	private func stripAttributes(
+		_ tab: Tab,
+		index: Int,
+		base: String?,
+		me: ElementRef,
+		stripToken: IDToken
+	) -> [ElementAttribute] {
+		let isActive = tab.id == activeTab
+		let tabToken = stripToken.child("tab").child(index)
+		var attributes: [ElementAttribute] = [
+			.sheetClass(SheetClass.tabBarTab),
+			.data(name: "tab", value: tabToken.domID),
+			.role(.tab),
+			.aria([.selected(isActive ? .yes : .no)]),
+		]
+		if isActive { attributes.append(.sheetClass(SheetClass.tabBarTabActive)) }
+		if base != nil { attributes.append(.id(tabToken.domID)) }
+		if let onSelect, base != nil {
+			let handler = onSelect
+			attributes.append(contentsOf: wiredControlAttributeList(token: tabToken, handler: { _ in await handler(me, tab.id) }))
+		}
+		return attributes
+	}
+
 	public var body: some View {
+		switch style {
+			case .content: return contentBody
+			case .windowStrip: return stripBody
+		}
+	}
+
+	/// the content surface: ``WebUITabs``'s bytes.
+	private var contentBody: Element {
 		let base = id
 		let me = base.map { ElementRef.stable($0) } ?? ElementRef.stable("webui-tabs")
 
@@ -999,6 +1059,33 @@ public struct TabView<ID: Hashable & Sendable>: View {
 
 		return Element(.nav, root) { .group(tabNodes) }
 	}
+
+	/// the window-chrome surface: ``WebUITabBar``'s bytes, including the close
+	/// affordance a `closable` tab carries.
+	private var stripBody: Element {
+		let base = id
+		let me = base.map { ElementRef.stable($0) } ?? ElementRef.stable("webui-tab-bar")
+		let stripToken = MintedDOMTarget(base ?? "webui-tab-bar").token
+
+		var root: [ElementAttribute] = [.sheetClass(SheetClass.tabBar)]
+		if let id { root.append(.id(id)) }
+		root.append(.role(.tablist))
+		root.append(.aria([.label("Open tabs")]))
+
+		var tabNodes: [ViewNode] = []
+		for (index, tab) in tabs.enumerated() {
+			tabNodes.append(Element(.button, stripAttributes(tab, index: index, base: base, me: me, stripToken: stripToken)) {
+				Element(.span, [.sheetClass(SheetClass.tabBarTitle)]) { Text(tab.label) }
+				if tab.closable {
+					Element(.span, [.sheetClass(SheetClass.tabBarClose)]) {
+						WebUIIcon(.x, size: .small)
+					}
+				}
+			}.viewNode)
+		}
+
+		return Element(.nav, root) { .group(tabNodes) }
+	}
 }
 
 public extension TabView {
@@ -1006,6 +1093,14 @@ public extension TabView {
 	func onSelect(_ handler: @escaping @Sendable (ElementRef, ID) async -> [FragmentUpdate]) -> Self {
 		var copy = self
 		copy.onSelect = handler
+		return copy
+	}
+
+	/// select the tab surface: the content tabs (the default) or the window
+	/// strip.
+	func tabViewStyle(_ style: TabViewStyle) -> Self {
+		var copy = self
+		copy.style = style
 		return copy
 	}
 }
@@ -1148,6 +1243,24 @@ public struct ControlGroup: View {
 	public var body: some View {
 		Element(.div, [.sheetClass(SheetClass.buttonGroup), .role(.group)]) { children }
 	}
+}
+
+// MARK: - ButtonToggleStyle
+
+public extension Toggle.ButtonToggleStyle {
+	/// the sheet's pressed-button toggle: the `chip chip--filter` button
+	/// ``WebUIToggleGroup`` draws, as a ``Toggle`` shape.
+	///
+	/// the classes are the three tokens that group composes — `chip`,
+	/// `chip--filter` and, while the toggle is on, `chip--filter-active` — so a
+	/// `ControlGroup { Toggle(…).toggleStyle(.button) }` row renders the chips
+	/// the deprecated group renders. the row itself carries no class: the group's
+	/// container has none, and its layout is the inline flex row the toggle
+	/// emits.
+	static let button = Toggle.ButtonToggleStyle(
+		chip: ClassName(SheetClass.chip.css + " " + SheetClass.chipFilter.css),
+		chipActive: ClassName(SheetClass.chipFilterActive.css)
+	)
 }
 
 // MARK: - AsyncImage
