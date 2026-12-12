@@ -46,6 +46,10 @@ struct ZeroLegacySurfaceTests {
 		/// one line the pattern must still match — the census's own alarm.
 		let sample: String
 		let allowances: [Allowance]
+		/// package-relative directory prefixes this door audits; empty audits
+		/// every source file. the canvas colour door uses it so the palette the
+		/// tokens are declared in is the door's source, not a violation.
+		var scope: [String] = []
 	}
 
 	/// one audited file: the owner of `count` remaining matches, and why.
@@ -102,19 +106,6 @@ struct ZeroLegacySurfaceTests {
 						the result.
 						"""
 				),
-				Allowance(
-					path: "Sources/WebUIDesignSystem/SwiftUIControlsBridge.swift",
-					count: 12,
-					why: """
-						runtime composition: `stepper<size>`, `progress <tone> <size>`, \
-						`list__item<selected>`, `navbar<sticky ? " navbar--sticky" : "">`, \
-						`tabs__tab--active`, `field__label--required`, `aspect <rawValue>`. the \
-						composed word set includes selectors `design-system.css` never declares \
-						(`progress--xl`, `stepper--xl`), so the codegen has no token for the \
-						result; the typed spelling is a `ClassName.when(...)` composition, not a \
-						token swap.
-						"""
-				),
 			]
 		),
 		Door(
@@ -162,9 +153,11 @@ struct ZeroLegacySurfaceTests {
 			name: "anyView",
 			pattern: #"\bany\s+View\b"#,
 			note: """
-				the erased `View` existential. 10.0's authoring surface is `ViewNode`; what \
-				remains is the compatibility parameter the generic-ID slice has not converted \
-				yet, plus the erasure door's own declaration.
+				the erased `View` existential. 11.0's authoring surface is `ViewNode`; the \
+				remaining uses are the documented erasure bridges — a caller building a \
+				heterogeneous array from a data model has no builder block to convert — not \
+				the authoring surface. every one is named below, so the door is a hard zero \
+				outside them.
 				""",
 			sample: #"let probe: [any View] = []"#,
 			allowances: [
@@ -172,63 +165,48 @@ struct ZeroLegacySurfaceTests {
 					path: "Sources/WebUIDesignSystem/WebUIComponents.swift",
 					count: 6,
 					why: """
-						`WebUITable.rows` / `.footer` / `.rowDetails` — the erased \
-						heterogeneous-row door, declined in wave 3 because every call site lived in \
-						a wave-4/5 file. the generic `WebUITable<RowID>` conversion is the deferred \
-						generic-ID slice.
+						`WebUITable.rows` / `.footer` / `.rowDetails` and their initializer \
+						parameters — the runtime-heterogeneous cell arrays. this is the \
+						documented erasure bridge, not a freehand call site: the cells are \
+						built from a data model at run time, and the generic `WebUITable<RowID>` \
+						conversion is the generic-ID slice.
 						"""
 				),
 				Allowance(
 					path: "Sources/WebUIDesignSystem/WebUIExtrasCommsState.swift",
 					count: 1,
 					why: """
-						`WebUIMessageScroller.init(content:)` — the compatibility parameter the \
-						wave-3 slice kept so a caller holding `[any View]` still compiles; the \
-						stored array is `[ViewNode]` now, and the generic door is the wave-4 \
-						conversion.
+						`WebUIMessageScroller.init(content:)` — the documented compatibility \
+						parameter so a caller holding `[any View]` still compiles; the stored \
+						array is `[ViewNode]`, and the `[ViewNode]` initializer is the typed door.
 						"""
 				),
 				Allowance(
 					path: "Sources/WebUIDesignSystem/WebUIExtrasLongTail.swift",
 					count: 2,
 					why: """
-						`WebUICarousel.slides` — the same wave-3 declination (heterogeneous slide \
-						views).
-						"""
-				),
-				Allowance(
-					path: "Sources/WebUIDesignSystem/WebUIShell.swift",
-					count: 4,
-					why: """
-						`WebUIPanel.actions` and `WebUIItem.actions` — the same wave-3 \
-						declination: a caller-built array of heterogeneous action controls.
+						`WebUICarousel.slides` and its `[any View]` initializer — the \
+						runtime-heterogeneous slide list. U25c adds the `[ViewNode]` door and \
+						converts the block call site, keeping this compatibility initializer \
+						(the `WebUITable`/`WebUIMessageScroller` precedent).
 						"""
 				),
 				Allowance(
 					path: "Sources/WebUIWire/ElementBuilder.swift",
 					count: 1,
 					why: """
-						`buildExpression(_ views: [any View])` — the erasure door itself. it stays \
-						callable so a heterogeneous array can reach a `ViewNode` without a second \
-						builder; removing it is the generic-ID slice, not a sweep.
+						`buildExpression(_ views: [any View])` — the erasure door itself, \
+						host-only. it is what lets a caller that already holds an erased array \
+						reach a `ViewNode` without a second builder; documented bridge.
 						"""
 				),
 				Allowance(
 					path: "Sources/WebUIWire/Primitives.swift",
 					count: 1,
 					why: """
-						`Table.init(headers:rows: [[any View]])` — the compatibility door that \
-						maps each cell through `.viewNode`. the `[[ViewNode]]` door is the 10.0 \
-						spelling and is what the wave-3/4 migrations call.
-						"""
-				),
-				Allowance(
-					path: "Sources/WebUIBlocks/ShowcaseLive.swift",
-					count: 1,
-					why: """
-						a local `var lines: [any View]` holding the marker plus the session's chat \
-						bubbles; it is handed to `WebUIMessageScroller`, whose parameter is the \
-						erased array above. it converts when the scroller does.
+						`Table.init(headers:rows: [[any View]])` — the deprecated compatibility \
+						initializer that maps each cell through `.viewNode`; the `[[ViewNode]]` \
+						initializer is the 10.0 spelling. documented bridge, zero new callers.
 						"""
 				),
 			]
@@ -268,16 +246,6 @@ struct ZeroLegacySurfaceTests {
 						"""
 				),
 				Allowance(
-					path: "Sources/WebUIExample/BasicDemo.swift",
-					count: 3,
-					why: """
-						`data-component-id` on the two gate-addressed demo controls plus \
-						`role="status"`. no typed door names `data-component-id` (it is the smoke \
-						gate's contract id), and the demo is the worked example a reader copies — \
-						both are decisions for T33, not a sweep.
-						"""
-				),
-				Allowance(
 					path: "Sources/WebUIProbe/EventDeck.swift",
 					count: 6,
 					why: """
@@ -293,54 +261,11 @@ struct ZeroLegacySurfaceTests {
 			pattern: #"FragmentUpdate\(\s*id\s*:\s*""#,
 			note: """
 				a fragment patch addressed by a string-literal id. 10.0's spelling is a \
-				`DOMTarget` (or a `FragmentPatch`), whose token is opaque — so typing these \
-				sites renumbers ids the smoke / fullstack / browser gates address by hand. that \
-				is why the gate-pinned ids still use the literal form.
+				`DOMTarget` (or a `FragmentPatch`), whose token is opaque. the typed sweep \
+				converted every patch, so the door is a hard zero: no allowance survives.
 				""",
 			sample: #"let probe = FragmentUpdate(id: "probe", html: "")"#,
-			allowances: [
-				Allowance(
-					path: "Sources/WebUIBlocks/ShowcaseLive.swift",
-					count: 4,
-					why: """
-						gate-addressed region ids in the live showcase (the websocket demo's \
-						patched panels). the ids are the assertion surface of the live gates.
-						"""
-				),
-				Allowance(
-					path: "Sources/WebUIBlocks/ShowcasePage.swift",
-					count: 8,
-					why: """
-						the same: the showcase's interactive demos patch regions whose ids the \
-						browser gates query.
-						"""
-				),
-				Allowance(
-					path: "Sources/WebUISmokeTest/BehaviourFixturePage.swift",
-					count: 27,
-					why: """
-						the behaviour fixture patches regions whose payloads are raw html string \
-						fragments (wave-5 finding: its 184 classes live inside those fragments, \
-						not a typed door). same id-pinning reason.
-						"""
-				),
-				Allowance(
-					path: "Sources/WebUISmokeTest/ResidueProofPage.swift",
-					count: 3,
-					why: """
-						the residue proof's patches, on ids the smoke gate asserts by name.
-						"""
-				),
-				Allowance(
-					path: "Sources/WebUISmokeTest/SmokePage.swift",
-					count: 9,
-					why: """
-						the 27-control smoke contract's patches (`counter-value`, \
-						`progress-value`, `echo-out`, `interactive-table`, `island-width`). typing \
-						them mints new tokens and moves the ids the smoke + browser gates address.
-						"""
-				),
-			]
+			allowances: []
 		),
 		Door(
 			name: "customStyleAttribute",
@@ -404,6 +329,286 @@ struct ZeroLegacySurfaceTests {
 				),
 			]
 		),
+		Door(
+			name: "stringInitID",
+			pattern: #"\bid:\s*""#,
+			note: """
+				a string-literal `id:` initializer argument: a hand-authored component or \
+				element id. 11.0's spelling is a declared `IDToken` (`@IDScope` case, \
+				`ElementID`, `MintedDOMTarget`, or a structural `child`), so the id renders \
+				from the token's hash instead of a name a caller can typo twice.
+				""",
+			sample: #"let probe = Div(id: "probe") { Text("x") }"#,
+			allowances: [
+				Allowance(
+					path: "Sources/WebUIBlocks/Blocks.swift",
+					count: 4,
+					why: """
+						the four readable block ids U25c re-derives from `@IDScope` tokens: \
+						`blk-carousel`, `blk-menubar`, `blk-q3`, `block-sidebar`. U25c is the \
+						retiring slice; the block pages pass the derived token instead.
+						"""
+				),
+				Allowance(
+					path: "Sources/WebUIBlocks/ShowcaseLive.swift",
+					count: 2,
+					why: """
+						the two readable live-region ids U25c re-derives: `content-tabs` and \
+						`live-chat`. U25c is the retiring slice.
+						"""
+				),
+				Allowance(
+					path: "Sources/WebUIDesignSystem/SwiftUIControlsBridge.swift",
+					count: 1,
+					why: """
+						the tab control's `id: "\\(base)-\\(tabID)"` — the freehand pair U25c \
+						replaces with one structural token, kept identical to the \
+						`wiredControlAttributeList` registration so the attribute and the \
+						handler name the same element. U25c is the retiring slice.
+						"""
+				),
+				Allowance(
+					path: "Sources/WebUIDesignSystem/WebUIComponents.swift",
+					count: 4,
+					why: """
+						the four routed table controls' `wiredControlAttributeList(id: \
+						"\\(base)-…")` spellings (`select-all`, `sort-\\(i)`, `select-…`, \
+						`expand-…`) that U25c re-derives from one root token. U25c is the \
+						retiring slice; the attribute and the registration use the same \
+						expression there.
+						"""
+				),
+				Allowance(
+					path: "Sources/WebUIProbe/Desktop.swift",
+					count: 6,
+					why: """
+						six `WebUITree<String>` node identities in the desktop probe's explorer \
+						fixture (`src`, `main`, `shell`, `views`, `split`, `readme`). these are \
+						data-model row keys — the tree is `WebUITree<String>`, and the \
+						generic-ID slice owns converting it — not hand-authored DOM element ids; \
+						the tree's own element id is typed (`DesktopRegion.tree.idToken`).
+						"""
+				),
+				Allowance(
+					path: "Sources/WebUISmokeTest/BehaviourFixturePage.swift",
+					count: 4,
+					why: """
+						three `WebUIDropZone` component ids (`fx-upload-a/b/c`) and one empty \
+						`ScrollTo(id: "")`. a drop zone's `id:` is its **component** routing key \
+						— the `upload-complete` event names it — documented at the site as not \
+						an element id; the empty scroll target is the document-top sentinel, not \
+						a freehand element id.
+						"""
+				),
+			]
+		),
+		Door(
+			name: "stringModifierID",
+			pattern: #"\.id\(\s*""#,
+			note: """
+				the `.id("literal")` modifier: a hand-authored element id applied at render. \
+				11.0's spelling is the typed modifier (`.id(_ target: some DOMTarget)`, \
+				`.id(_ token: IDToken)`, or `.region(...)`), whose id renders from the token.
+				""",
+			sample: #"let probe = Div { Text("x") }.id("probe")"#,
+			allowances: [
+				Allowance(
+					path: "Sources/WebUIDesignSystem/SwiftUIControlsBridge.swift",
+					count: 4,
+					why: """
+						four interpolated sub-element ids: the tab control's `\\(base)-\\(tabID)` is \
+						the freehand pair U25c re-derives (its second spelling is the \
+						`wiredControlAttributeList` registration, counted by `stringInitID`); the \
+						stepper-button, date-picker-day and navbar-link suffixes derive from the \
+						component's public `String? id` — the 10.x parameter the generic-ID slice \
+						converts.
+						"""
+				),
+				Allowance(
+					path: "Sources/WebUIDesignSystem/WebUIComponents.swift",
+					count: 8,
+					why: """
+						eight: five are the routed table controls' `.id("\\(base)-…")` attributes \
+						(`select-all`, both `sort-\\(i)` branches, `select-…`, `expand-…`) that \
+						U25c re-derives from one root token; three are tree-row, breadcrumb-item \
+						and breadcrumb-ellipsis suffixes deriving from the component's public \
+						`String? id` (10.x parameter, the generic-ID slice's conversion).
+						"""
+				),
+			]
+		),
+		Door(
+			name: "stringLabelFor",
+			pattern: #"Label\([^)]*\bfor:\s*""#,
+			note: """
+				a form label bound to a string field name: the association is a hand-typed \
+				string. 11.0 binds a `FieldID` (or the field's typed id token), so a label \
+				and its control cannot disagree. hard zero.
+				""",
+			sample: #"let probe = Label("Name", for: "probe")"#,
+			allowances: []
+		),
+		Door(
+			name: "stringAriaRef",
+			pattern: #"\.(?:labelledby|describedby|controls)\(\s*""#,
+			note: """
+				an aria relationship named by a string id. 11.0's spelling takes the \
+				referenced target/token, so the reference is a compile-time identity rather \
+				than a copy of another element's id. hard zero.
+				""",
+			sample: #"let probe = Div {}.labelledby("probe")"#,
+			allowances: []
+		),
+		Door(
+			name: "stringBehaviorTarget",
+			pattern: #"\.(?:focusReturn|focusInto|drawerToggle|skipTarget|scrollTo)\(\s*""#,
+			note: """
+				a behaviour targeting an element by string id (focus return, focus into, \
+				drawer toggle, skip target, scroll to). 11.0's behaviour doors take a \
+				`DOMTarget`/`IDToken`, so the target cannot drift from the element it names. \
+				hard zero.
+				""",
+			sample: #"let probe = Div {}.focusReturn("probe")"#,
+			allowances: []
+		),
+		Door(
+			name: "interpolatedChildID",
+			pattern: #"\.id\(\s*"\\\([^)]+\)-"#,
+			note: """
+				a child element id built by string interpolation (`.id("\\(base)-suffix")`). \
+				11.0's spelling is structural — `root.child("suffix").domID` over one token — \
+				so a parent and its children share one derived identity instead of \
+				concatenated names. the two remaining families are audited below.
+				""",
+			sample: #".id("\(child)-suffix")"#,
+			allowances: [
+				Allowance(
+					path: "Sources/WebUIDesignSystem/SwiftUIControlsBridge.swift",
+					count: 4,
+					why: """
+						every `.id("…")` in this file interpolates a base: `\\(id)-suffix`, \
+						`\\(id)-day-\\(i)`, `\\(id)-link-\\(index)`, `\\(base)-\\(tabID)`. the tab pair \
+						is U25c's (it is also the `wiredControlAttributeList` registration); the \
+						other three append a structural suffix to the component's public \
+						`String? id` — converting them rides on that parameter's typed \
+						replacement.
+						"""
+				),
+				Allowance(
+					path: "Sources/WebUIDesignSystem/WebUIComponents.swift",
+					count: 8,
+					why: """
+						every `.id("…")` here interpolates: the five routed table-control \
+						attributes are U25c's; the tree-row, breadcrumb-item and \
+						breadcrumb-ellipsis suffixes append to the component's public `String? \
+						id` (10.x parameter — the generic-ID slice's conversion).
+						"""
+				),
+			]
+		),
+		Door(
+			name: "targetIDSplit",
+			pattern: #"\.split\(separator:\s*"-"\)"#,
+			note: """
+				an id string split on a hyphen to recover structure. re-pointed from the \
+				vacuous `targetID.split(` spelling (measured 0 at base): the live construct \
+				is `split(separator: "-")`, and a future child id parsed out of a parent id \
+				would reappear here. the one current use is the icon manifest's \
+				`category-name` parse, not a component id.
+				""",
+			sample: #"let probe = targetID.split(separator: "-")"#,
+			allowances: [
+				Allowance(
+					path: "Sources/WebUITool/Icons.swift",
+					count: 1,
+					why: """
+						the icon manifest's `category-name` split: an icon name parsed into its \
+						category and file name by the generator. it is a manifest name, not a \
+						DOM target — the typed identifier surface never derives a child id by \
+						splitting a string.
+						"""
+				),
+			]
+		),
+		Door(
+			name: "stringPageRegionID",
+			pattern: #"pageRegionID"#,
+			note: """
+				the legacy string page-region constant. 11.0's door is \
+				`WebUIServer.pageRegion` (`ServerRegion.page`), whose id renders from the \
+				token; the string spelling survives only as the migration fallback and the \
+				one fixture that still renders it.
+				""",
+			sample: #"let probe = WebUIServer.pageRegionID"#,
+			allowances: [
+				Allowance(
+					path: "Sources/WebUIServer/WebUIServer.swift",
+					count: 2,
+					why: """
+						the public legacy constant (`pageRegionID = "webui-page"`) and the \
+						`pageRegionElement` fallback list that accepts it beside the typed token \
+						while wave-2–4 pages migrate. the typed door is `pageRegion`; the \
+						constant retires when the last page adopts \
+						`.region(WebUIServer.pageRegion)`.
+						"""
+				),
+				Allowance(
+					path: "Sources/WebUISmokeTest/BehaviourFixturePage.swift",
+					count: 1,
+					why: """
+						the behaviour fixture's `Div(id: WebUIServer.pageRegionID)` — the last \
+						page still rendering the legacy region spelling; it moves to \
+						`.region(WebUIServer.pageRegion)` with the constant's retirement.
+						"""
+				),
+			]
+		),
+		Door(
+			name: "stringPageScope",
+			pattern: #"stylesheetURL\(\s*for:\s*""#,
+			note: """
+				a stylesheet shard named by a string page scope. 11.0's door is \
+				`stylesheetURL(for: PageScope)`: a scope the build did not produce is a \
+				compile error, not a silent fallback to the full sheet. the string overload \
+				is deprecated and has no caller. hard zero.
+				""",
+			sample: #"let probe = DesignSystemAssets.stylesheetURL(for: "probe")"#,
+			allowances: []
+		),
+		Door(
+			name: "rawDeclHelper",
+			pattern: #"func decl\("#,
+			note: """
+				a copy-pasted local `decl(…)` helper that hand-built a declaration fragment \
+				outside the typed style surface. the 10.0 style doors replaced every one; a \
+				new `func decl(` is a helper that escaped the type system. hard zero.
+				""",
+			sample: #"func decl(_ name: String) -> String { name }"#,
+			allowances: []
+		),
+		Door(
+			name: "canvasRGBA",
+			pattern: #"RGBA8\(\s*r:"#,
+			note: """
+				a hardcoded canvas colour literal. the canvas renderers, the grid and document \
+				workspaces, and the signature pad take their palette from `SurfacePalette` \
+				(parity-pinned to `design-system.css`), so a raw `RGBA8(r:g:b:a:)` in those \
+				targets is a colour that escaped the tokens. the palette's own declarations \
+				live in `WebUIWire/SurfacePalette.swift`, outside this door's scope — it is \
+				the door's source, not a violation.
+				""",
+			sample: #"let probe = RGBA8(r: 1, g: 2, b: 3, a: 4)"#,
+			allowances: [],
+			scope: [
+				"Sources/WebUICanvas/",
+				"Sources/WebUICanvaWorkspace/",
+				"Sources/WebUICanvaWorkspaceIsland/",
+				"Sources/WebUIWorkspaces/",
+				"Sources/WebUIWorkspacesIsland/",
+				"Sources/WebUISignaturePad/",
+				"Sources/WebUISignatureIsland/",
+			]
+		),
 	]
 
 	// MARK: reading the tree
@@ -464,7 +669,7 @@ struct ZeroLegacySurfaceTests {
 	static func findings(of door: Door, in files: [SourceFile]) throws -> [Finding] {
 		let regex = try Regex(door.pattern)
 		var findings: [Finding] = []
-		for file in files {
+		for file in files where door.scope.isEmpty || door.scope.contains(where: { file.path.hasPrefix($0) }) {
 			let lines = file.text.components(separatedBy: "\n")
 			for match in file.text.matches(of: regex) {
 				var line = file.text[file.text.startIndex..<match.range.lowerBound]
@@ -482,7 +687,7 @@ struct ZeroLegacySurfaceTests {
 
 	// MARK: the assertions
 
-	/// the census covers exactly the doors the 10.0 plan retires.
+	/// the census covers exactly the doors the 10.0/11.0 plans retire.
 	///
 	/// pinned by name so deleting a door — the cheapest way to make a census pass
 	/// — fails here instead of silently narrowing the audit.
@@ -495,6 +700,17 @@ struct ZeroLegacySurfaceTests {
 		"rawAttribute",
 		"fragmentStringID",
 		"customStyleAttribute",
+		"stringInitID",
+		"stringModifierID",
+		"stringLabelFor",
+		"stringAriaRef",
+		"stringBehaviorTarget",
+		"interpolatedChildID",
+		"targetIDSplit",
+		"stringPageRegionID",
+		"stringPageScope",
+		"rawDeclHelper",
+		"canvasRGBA",
 	]
 
 	@Test("the census scans every source file and covers exactly the retired doors")
@@ -512,7 +728,8 @@ struct ZeroLegacySurfaceTests {
 	@Test("every door's pattern still matches its violation sample")
 	func everyDoorDiscriminates() throws {
 		for door in Self.doors {
-			let probe = [SourceFile(path: "Sources/__census_probe__.swift", text: door.sample)]
+			let directory = door.scope.first ?? "Sources/"
+			let probe = [SourceFile(path: directory + "__census_probe__.swift", text: door.sample)]
 			let found = try Self.findings(of: door, in: probe)
 			#expect(
 				!found.isEmpty,
@@ -562,18 +779,48 @@ struct ZeroLegacySurfaceTests {
 		}
 	}
 
-	/// the two doors with no remaining use assert a hard zero, not an empty list.
+	/// the doors with no remaining use assert a hard zero, not an empty list.
 	///
 	/// spelled out rather than left to the empty allowlist, so deleting the door
-	/// from the catalogue cannot turn "zero uses" into "not measured".
-	@Test("the retired html scan and the retired macro application are gone from code")
+	/// from the catalogue cannot turn "zero uses" into "not measured". the canvas
+	/// colour door is scoped, so its zero is a zero over the canvas targets.
+	@Test("the zero-target doors hold no allowances and no uses")
 	func retiredDoorsAreAbsent() throws {
 		let files = try Self.sourceFiles()
-		for name in ["declaredIslandNames", "styledElementAttribute"] {
+		for name in [
+			"declaredIslandNames",
+			"styledElementAttribute",
+			"fragmentStringID",
+			"stringLabelFor",
+			"stringAriaRef",
+			"stringBehaviorTarget",
+			"stringPageScope",
+			"rawDeclHelper",
+			"canvasRGBA",
+		] {
 			let door = try #require(Self.doors.first { $0.name == name }, "door '\(name)' left the census")
 			#expect(door.allowances.isEmpty, "door '\(name)' is a hard zero; it must not acquire allowances")
 			let found = try Self.findings(of: door, in: files)
 			#expect(found.isEmpty, "door '\(name)' came back: \(found.map(\.description).joined(separator: " | "))")
 		}
+	}
+
+	/// the design-system half of the class door is a hard zero.
+	///
+	/// `classNameLiteral` keeps allowances where a lower layer cannot reach the
+	/// generated `SheetClass` catalog (`WebUI`, `WebUIWire`, the showcase swatch
+	/// family), but every design-system class is a declared token now: a literal
+	/// there is a class that escaped the sheet's vocabulary. spelled out so the
+	/// last `SwiftUIControlsBridge` allowance cannot quietly return.
+	@Test("the design system speaks no string class literal")
+	func designSystemHasNoClassNameLiteral() throws {
+		let files = try Self.sourceFiles()
+		let door = try #require(Self.doors.first { $0.name == "classNameLiteral" }, "the class door left the census")
+		let found = try Self.findings(of: door, in: files)
+			.filter { $0.path.hasPrefix("Sources/WebUIDesignSystem/") }
+		#expect(
+			found.isEmpty,
+			"classNameLiteral came back in the design system: \(found.map(\.description).joined(separator: " | "))"
+		)
 	}
 }
