@@ -33,7 +33,18 @@ import WebUIBlocks
 // minted `ElementID`, shorter than the readable `demo-*` pair it replaced),
 // and the live demos' patch regions are `@IDScope` targets instead of spelled
 // ids. no element, class, or visible text changed.
-private let showcaseBytePin = 176443
+// 176,443 -> 175,069 (12.0, slice R07): −1,374 bytes, the showcase folding all
+// 168 deprecated call sites onto the base core API. the whole catalogue section
+// moved from the design system's twins to `Button`/`ProgressView`/`Dialog`/
+// `Divider`/`Menu`/`TabView`/`NavigationStack`/`List`/`ControlGroup`, and the
+// modifiers section from string style doors to typed ones (`.padding(_:
+// SpaceToken)`, `.font(_: TextStyle)`, `.background(_: ColorToken)`), so its
+// inline `style="padding:16px"` attributes became one harvested `w-…` class
+// plus a rule in `@layer host`. the retired `button--md` step is the sheet's
+// restated default (`min-height` is already on `.button`), so dropping it is
+// visually inert; the chip row is four routed `Toggle`s now, which is the one
+// place the page gained controls (see `renderTimeControls`).
+private let showcaseBytePin = 175069
 
 // pins the showcase's live interactive surface. if a wiring migration (like
 // the WebUIButton onTap flip, or a component dropping its typed handler)
@@ -83,8 +94,10 @@ struct ShowcaseWiringTests {
 		// caller id: btn-reset, echo-form, preview-input, toast-dismiss,
 		// modal-dismiss, banner-dismiss (p1 sweep), chat-form and the
 		// attachment remove (p2), the card/item/scroll-top demo buttons (p3),
-		// theme toggle, engine status.
-		let renderTimeControls = 10
+		// theme toggle, engine status, the two alert dismiss buttons, and the
+		// four filter chips (R07: `ControlGroup { Toggle(…).toggleStyle(.button) }`
+		// wires every chip under a minted id, where the retired group was static).
+		let renderTimeControls = 14
 		let emitted = html.components(separatedBy: "data-component-id=").count - 1
 		#expect(emitted == expectedIds.count + renderTimeControls,
 			"data-component-id count drifted: \(emitted)")

@@ -108,6 +108,8 @@ input--sm
 input--valid
 input__clear
 input__help--error
+input__label
+input-wrapper
 list--dense
 list--media
 list--virtual
