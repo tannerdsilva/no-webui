@@ -247,13 +247,18 @@ func liveChat(_ state: ShowcaseState) -> WebUIMessageScroller {
 }
 
 /// the column-visibility control for the interactive table demo. each item
-/// declares the column index it toggles, so the menu's typed `onAction` hands
+/// declares the column index it toggles, so the menu's typed `onSelect` hands
 /// the handler a column — never a `targetId` suffix.
+///
+/// the root is named by its rendered id rather than by the typed `DOMTarget`
+/// door: the showcase's ids are the readable spellings the published artifact
+/// pins (`column-menu`, `column-menu-item-N`), and the typed door derives row
+/// ids from the token's hash instead.
 func columnMenu(_ door: ShowcaseStateDoor) -> some View {
 	let columns = ["Service", "Region", "p95"]
-	return WebUIMenu<Int>(
+	return Menu(
 		items: columns.enumerated().map { index, name in
-			WebUIMenu<Int>.Item(
+			MenuItem<Int>(
 				name,
 				icon: door.state.hiddenColumns.contains(index) ? .xCircle : .checkCircle,
 				action: index
@@ -262,7 +267,8 @@ func columnMenu(_ door: ShowcaseStateDoor) -> some View {
 		id: ShowcaseRegion.columnMenu.idToken,
 		header: "Columns",
 		panel: true,
-		onAction: { _, index in
+		style: .menu,
+		onSelect: { _, index in
 			let next = door.commit { state in
 				if state.hiddenColumns.contains(index) {
 					state.hiddenColumns.remove(index)
