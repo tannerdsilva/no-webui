@@ -20,6 +20,21 @@ private enum HydrationClass: String, Sendable, CSSClass {
 	case pill
 }
 
+/// the two dom regions the hydration gate addresses.
+///
+/// the token is the 8-byte identity (the gate compares the two hosts' bytes,
+/// so both sides name one declaration); `idToken` keeps the readable spelling
+/// the gate's stylesheet and the p1/p2 probes address.
+@IDScope
+enum HydrationRegion: String {
+	/// the counter's value span.
+	case counterValue = "counter-value"
+	/// the p2 vertical's search field.
+	case search = "search"
+
+	var idToken: String { rawValue }
+}
+
 /// the baseline view both hosts render for the hydration gate. built from
 /// WebUICore primitives, layouts, and icons only (no design-system targets,
 /// no rawdog) so the wasm client links nothing beyond the render core. the
@@ -51,7 +66,7 @@ package struct HydrationView: View {
 			Main(class: ClassName(HydrationClass.content)) {
 				Div(class: ClassName(HydrationClass.card)) {
 					Heading("Counter", level: .h3)
-					Div(id: "counter-value", class: ClassName(HydrationClass.counter)) {
+					Div(id: HydrationRegion.counterValue, class: ClassName(HydrationClass.counter)) {
 						Text("\(model.count)")
 					}
 					Span(class: ClassName(HydrationClass.pill)) {
@@ -61,7 +76,7 @@ package struct HydrationView: View {
 				}
 				Div(class: ClassName(HydrationClass.card)) {
 					Heading("Search (p2 vertical)", level: .h3)
-					Input(id: "search", placeholder: "filter…", type: .text, value: model.query)
+					Input(id: HydrationRegion.search, placeholder: "filter…", type: .text, value: model.query)
 				}
 				Div(class: ClassName(HydrationClass.card)) {
 					Heading("Table (primitives)", level: .h3)

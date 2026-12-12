@@ -511,7 +511,7 @@ func componentSurfacePins() {
 		icon: .server,
 		selected: true,
 		id: "row-1",
-		actions: [WebUIButton("Open", appearance: .ghost, size: .sm)]
+		actions: [WebUIButton("Open", appearance: .ghost, size: .sm).viewNode]
 	))
 	#expect(row.contains("list__item list__item--selected"))
 	#expect(row.contains("list__icon"))
@@ -569,11 +569,11 @@ func componentSurfacePins() {
 	#expect(!rendered(WebUINavbar { Text("x") }).contains("navbar__search"))
 	#expect(rendered(WebUINavbar(search: WebUINavbar.Search(id: "s")) { Text("x") }).contains("role=\"search\""))
 
-	let menu = rendered(WebUIMenu(items: [
-		WebUIMenu.Item("One", active: true),
-		WebUIMenu.Item("Two", hint: "Ctrl 2", submenu: true, dividerBefore: true),
-		WebUIMenu.Item("Three", avatar: "DA", section: "Group"),
-		WebUIMenu.Item("Four", danger: true),
+	let menu = rendered(WebUIMenu<String>(items: [
+		WebUIMenu<String>.Item("One", active: true),
+		WebUIMenu<String>.Item("Two", hint: "Ctrl 2", submenu: true, dividerBefore: true),
+		WebUIMenu<String>.Item("Three", avatar: "DA", section: "Group"),
+		WebUIMenu<String>.Item("Four", danger: true),
 	], header: "Heading", search: "Find", panel: true))
 	#expect(menu.contains("menu menu__panel"))
 	#expect(menu.contains("menu__header"))
@@ -586,33 +586,33 @@ func componentSurfacePins() {
 	#expect(menu.contains("menu__avatar"))
     #expect(menu.contains("avatar avatar--initials avatar--sm"))
 	#expect(menu.contains("menu__hint"))
-	let plainMenu = rendered(WebUIMenu(items: [WebUIMenu.Item("Only")]))
+	let plainMenu = rendered(WebUIMenu<String>(items: [WebUIMenu<String>.Item("Only")]))
 	#expect(!plainMenu.contains("menu__panel"))
 	#expect(!plainMenu.contains("menu__header"))
 	#expect(plainMenu.contains("menu__item"))
     // a menu with an id must carry it as a dom id, or the root cannot be a
     // fragment-patch target (the runtime looks the id up in the document)
-    #expect(rendered(WebUIMenu(items: [WebUIMenu.Item("x")], id: "cm")).contains("id=\"cm\""))
+    #expect(rendered(WebUIMenu<String>(items: [WebUIMenu<String>.Item("x")], id: "cm")).contains("id=\"cm\""))
 }
 
 @Test("composite components pin their surface")
 func compositeSurfacePins() {
-	let table = rendered(WebUITable(headers: ["Name", "P95"], rows: [[Text("a"), Text("2")]], id: "tbl"))
+	let table = rendered(WebUITable<String>(headers: ["Name", "P95"], rows: [[Text("a"), Text("2")]], id: "tbl"))
 	#expect(table.contains("table"))
 	#expect(table.contains("th"))
 	#expect(table.contains("<td"))
 
-	let tree = rendered(WebUITree(nodes: [WebUITree.Node(id: "n1", label: "Node", icon: .fileText)], id: "tree"))
+	let tree = rendered(WebUITree<String>(nodes: [WebUITree<String>.Node(id: "n1", label: "Node", icon: .fileText)], id: "tree"))
 	#expect(tree.contains("role=\"tree\""))
 	#expect(tree.contains("n1"))
 
-	let listView = rendered(WebUIListView(items: [WebUIListItem(id: "l1", title: "Title", subtitle: "sub", icon: .users)], selectedID: "l1", id: "list"))
+	let listView = rendered(WebUIListView<String>(items: [WebUIListItem<String>(id: "l1", title: "Title", subtitle: "sub", icon: .users)], selectedID: "l1", id: "list"))
 	#expect(listView.contains("list"))
 
-	let segmented = rendered(WebUISegmentedControl(items: [WebUISegmentedItem(id: "s1", label: "One", count: 3)], selectedID: "s1", id: "seg"))
+	let segmented = rendered(WebUISegmentedControl<String>(items: [WebUISegmentedItem<String>(id: "s1", label: "One", count: 3)], selectedID: "s1", id: "seg"))
 	#expect(segmented.contains("segmented"))
 
-	let sidebar = rendered(WebUISidebar(items: [WebUISidebarItem(id: "home", label: "Home", icon: .settings, href: "/")], activeID: "home", id: "rail", style: .rail))
+	let sidebar = rendered(WebUISidebar<String>(items: [WebUISidebarItem<String>(id: "home", label: "Home", icon: .settings, href: "/")], activeID: "home", id: "rail", style: .rail))
 	#expect(sidebar.contains("sidebar"))
 	#expect(sidebar.contains("href=\"/\""))
 
@@ -886,11 +886,11 @@ func erasedContentSurvivorsPin() {
 	// these are non-generic on purpose. a typed block has no per-child walk
 	// (`WebUIItem` wraps each action) and no reverse walk (`WebUIMessageScroller`
 	// renders children back to front), so both take the one documented door.
-	let item: WebUIItem = WebUIItem(title: "x", actions: [Button("a")])
+	let item: WebUIItem = WebUIItem(title: "x", actions: [Button("a").viewNode])
 	#expect(item.markup.html.contains("list__action"))
 	let scroller: WebUIMessageScroller = WebUIMessageScroller(content: [Text("a"), Text("b")])
 	#expect(scroller.markup.html.contains("scroll-area--reverse"))
-	let table: WebUITable = WebUITable(headers: ["h"], rows: [[Text("c")]])
+	let table: WebUITable<String> = WebUITable<String>(headers: ["h"], rows: [[Text("c")]])
 	#expect(table.markup.html.contains("<table"))
 }
 

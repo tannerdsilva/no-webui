@@ -34,7 +34,7 @@ private func slotToken(_ root: String, _ section: StaticString, _ index: Int) ->
     MintedDOMTarget(root).token.child(section).child(index).domID
 }
 
-private let menuItems: [WebUIMenu.Item] = [
+private let menuItems: [WebUIMenu<String>.Item] = [
     .init("Cut", shortcut: "Cmd X", icon: .x, disabled: false, avatar: "AB", hint: "hint", active: true),
     .init("Div", dividerBefore: true, section: "More"),
     .init("Open", submenu: true),
@@ -174,13 +174,13 @@ private let menuItems: [WebUIMenu.Item] = [
     """##)
 }
 @Test func menuRendersExactBytes() {
-    let html = WebUIMenu(items: menuItems, id: "m", onSelect: tapHandler, header: "H", search: "Find", panel: true).markup.html
+    let html = WebUIMenu<String>(items: menuItems, id: "m", onSelect: tapHandler, header: "H", search: "Find", panel: true).markup.html
     #expect(html == ##"""
     <div class="menu menu__panel" id="m" data-component-id="m" data-event="click" role="menu"><div class="menu__header">H</div><div class="menu__search"><input type="search" placeholder="Find" aria-label="Find"></div><button class="menu__item menu__item--active" id="m-item-0" role="menuitem"><span class="menu__avatar"><span class="avatar avatar--initials avatar--sm">AB</span></span><span class="menu__icon"><svg class="icon icon--sm" viewBox="0 0 24 24" width="0.75em" height="0.75em" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="butt" stroke-linejoin="miter" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></span><span class="menu__label">Cut</span><span class="menu__hint">hint</span><span class="menu__shortcut">Cmd X</span></button><span class="menu__section">More</span><div class="menu__divider"></div><button class="menu__item" id="m-item-1" role="menuitem"><span class="menu__label">Div</span></button><button class="menu__item menu__item--has-sub" id="m-item-2" role="menuitem"><span class="menu__label">Open</span></button><button class="menu__item menu__item--has-sub" id="m-item-3" role="menuitem" aria-haspopup="menu" aria-expanded="false"><span class="menu__label">Sub</span></button><div class="menu menu__panel menu--submenu" id="m-sub-3" role="menu" data-submenu-for="m-item-3" data-anchor="right start 0 flip 8"><button class="menu__item" id="m-sub-3-item-0" role="menuitem" disabled><span class="menu__icon"><svg class="icon icon--sm" viewBox="0 0 24 24" width="0.75em" height="0.75em" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="butt" stroke-linejoin="miter" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></span><span class="menu__label">Inner</span></button></div><button class="menu__item menu__item--danger" id="m-item-4" role="menuitem" disabled><span class="menu__label">Danger</span></button></div>
     """##)
 }
 @Test func contextMenuRendersExactBytes() {
-    let html = WebUIContextMenu(items: [.init("A", shortcut: "K")], id: "cm", onSelect: tapHandler).markup.html
+    let html = WebUIContextMenu<String>(items: [.init("A", shortcut: "K")], id: "cm", onSelect: tapHandler).markup.html
     #expect(html == ##"""
     <div class="context-menu"><div class="menu" id="cm" data-component-id="cm" data-event="click" role="menu"><button class="menu__item" id="cm-item-0" role="menuitem"><span class="menu__label">A</span><span class="menu__shortcut">K</span></button></div></div>
     """##)
@@ -236,7 +236,7 @@ private let menuItems: [WebUIMenu.Item] = [
     #expect(html == "<nav class=\"menubar\" id=\"mb\" aria-label=\"Main\"><div class=\"menubar__item\"><button type=\"button\" class=\"menubar__trigger\" aria-haspopup=\"true\" aria-expanded=\"false\" aria-controls=\"\(slotToken("mb", "menubar.panel", 0))\">File</button><div class=\"menubar__panel\" id=\"\(slotToken("mb", "menubar.panel", 0))\" role=\"menu\"><a class=\"menubar__link\" role=\"menuitem\" href=\"/open\">Open</a><span class=\"menubar__link\" role=\"menuitem\">Prefs</span></div></div><div class=\"menubar__item\"><button type=\"button\" class=\"menubar__trigger\" aria-haspopup=\"true\" aria-expanded=\"false\" aria-controls=\"\(slotToken("mb", "menubar.panel", 1))\">Edit</button><div class=\"menubar__panel\" id=\"\(slotToken("mb", "menubar.panel", 1))\" role=\"menu\"></div></div></nav>")
 }
 @Test func sidebarRendersExactBytes() {
-    let html = WebUISidebar(items: [
+    let html = WebUISidebar<String>(items: [
         .init(id: "home", label: "Home", icon: .settings, href: "/"),
         .init(id: "inbox", label: "Inbox", icon: .x, badge: "2"),
     ], activeID: "inbox", id: "side", header: "Main", onSelect: tapHandler).markup.html
@@ -245,7 +245,7 @@ private let menuItems: [WebUIMenu.Item] = [
     """##)
 }
 @Test func segmentedControlRendersExactBytes() {
-    let html = WebUISegmentedControl(items: [
+    let html = WebUISegmentedControl<String>(items: [
         .init(id: "a", label: "A", count: 3), .init(id: "b", label: "B"),
     ], selectedID: "a", id: "seg", size: .sm, onSelect: tapHandler).markup.html
     #expect(html == ##"""
@@ -259,7 +259,7 @@ private let menuItems: [WebUIMenu.Item] = [
     """##)
 }
 @Test func listViewRendersExactBytes() {
-    let html = WebUIListView(items: [
+    let html = WebUIListView<String>(items: [
         .init(id: "a", title: "A", subtitle: "sub", meta: "42 ms", icon: .settings),
         .init(id: "b", title: "B"),
     ], selectedID: "b", id: "lv", onSelect: tapHandler).markup.html
@@ -274,7 +274,7 @@ private let menuItems: [WebUIMenu.Item] = [
     """##)
 }
 @Test func panelRendersExactBytes() {
-    let html = WebUIPanel(title: "T", subtitle: "S", id: "p", edge: .trailing, actions: [Button("A"), Text("B")]) { Text("body") }.markup.html
+    let html = WebUIPanel(title: "T", subtitle: "S", id: "p", edge: .trailing, actions: [Button("A").viewNode, Text("B").viewNode]) { Text("body") }.markup.html
     #expect(html == ##"""
     <section class="panel panel--trailing" id="p"><header class="panel__header"><div class="panel__title">T<span class="panel__subtitle">S</span></div><div class="panel__actions"><button type="submit">A</button>B</div></header><div class="panel__body">body</div></section>
     """##)
@@ -300,7 +300,7 @@ private let menuItems: [WebUIMenu.Item] = [
     """##)
 }
 @Test func itemRendersExactBytes() {
-    let html = WebUIItem(title: "T", subtitle: "S", meta: "m", icon: .settings, selected: true, id: "it", actions: [Button("A"), Text("B")]).markup.html
+    let html = WebUIItem(title: "T", subtitle: "S", meta: "m", icon: .settings, selected: true, id: "it", actions: [Button("A").viewNode, Text("B").viewNode]).markup.html
     #expect(html == ##"""
     <div class="list__item list__item--selected" id="it"><span class="list__icon"><svg class="icon icon--sm" viewBox="0 0 24 24" width="0.75em" height="0.75em" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="butt" stroke-linejoin="miter" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></span><span class="list__body"><span class="list__title">T</span><span class="list__sub">S</span></span><span class="list__meta">m</span><span class="list__actions"><span class="list__action"><button type="submit">A</button></span><span class="list__action">B</span></span></div>
     """##)

@@ -281,7 +281,7 @@ struct DesktopDocument: View {
 						id: DesktopRegion.split.idToken
 					) {
 						WebUIPanel(title: "Explorer", subtitle: "src") {
-							WebUITree(
+							WebUITree<String>(
 								nodes: [
 									.init(id: "src", label: "src", icon: .folder, children: [
 										.init(id: "main", label: "main.swift", icon: .fileText),

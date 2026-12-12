@@ -79,20 +79,20 @@ struct OverlayCompositionParityTests {
 	@Test("WebUIMenu composes over Menu with unchanged bytes")
 	func menu() {
 
-		#expect(WebUIMenu(items: [WebUIMenu.Item("Only")]).markup.html == "<div class=\"menu\" role=\"menu\"><button class=\"menu__item\" role=\"menuitem\"><span class=\"menu__label\">Only</span></button></div>", "menu.one bytes moved")
-		#expect(WebUIMenu(items: [WebUIMenu.Item("Only")], panel: true).markup.html == "<div class=\"menu menu__panel\" role=\"menu\"><button class=\"menu__item\" role=\"menuitem\"><span class=\"menu__label\">Only</span></button></div>", "menu.panel bytes moved")
-		#expect(WebUIMenu(items: [WebUIMenu.Item("Only")], header: "Actions", search: "Find").markup.html == "<div class=\"menu\" role=\"menu\"><div class=\"menu__header\">Actions</div><div class=\"menu__search\"><input type=\"search\" placeholder=\"Find\" aria-label=\"Find\"></div><button class=\"menu__item\" role=\"menuitem\"><span class=\"menu__label\">Only</span></button></div>", "menu.header.search bytes moved")
-		#expect(WebUIMenu(items: [
-			WebUIMenu.Item("One", active: true),
-			WebUIMenu.Item("Two", hint: "Ctrl 2", submenu: true, dividerBefore: true),
-			WebUIMenu.Item("Three", avatar: "DA", section: "Group"),
-			WebUIMenu.Item("Four", disabled: true, danger: true),
-			WebUIMenu.Item("Five", shortcut: "⌘C", icon: .copy),
+		#expect(WebUIMenu<String>(items: [WebUIMenu<String>.Item("Only")]).markup.html == "<div class=\"menu\" role=\"menu\"><button class=\"menu__item\" role=\"menuitem\"><span class=\"menu__label\">Only</span></button></div>", "menu.one bytes moved")
+		#expect(WebUIMenu<String>(items: [WebUIMenu<String>.Item("Only")], panel: true).markup.html == "<div class=\"menu menu__panel\" role=\"menu\"><button class=\"menu__item\" role=\"menuitem\"><span class=\"menu__label\">Only</span></button></div>", "menu.panel bytes moved")
+		#expect(WebUIMenu<String>(items: [WebUIMenu<String>.Item("Only")], header: "Actions", search: "Find").markup.html == "<div class=\"menu\" role=\"menu\"><div class=\"menu__header\">Actions</div><div class=\"menu__search\"><input type=\"search\" placeholder=\"Find\" aria-label=\"Find\"></div><button class=\"menu__item\" role=\"menuitem\"><span class=\"menu__label\">Only</span></button></div>", "menu.header.search bytes moved")
+		#expect(WebUIMenu<String>(items: [
+			WebUIMenu<String>.Item("One", active: true),
+			WebUIMenu<String>.Item("Two", hint: "Ctrl 2", submenu: true, dividerBefore: true),
+			WebUIMenu<String>.Item("Three", avatar: "DA", section: "Group"),
+			WebUIMenu<String>.Item("Four", disabled: true, danger: true),
+			WebUIMenu<String>.Item("Five", shortcut: "⌘C", icon: .copy),
 		]).markup.html == "<div class=\"menu\" role=\"menu\"><button class=\"menu__item menu__item--active\" role=\"menuitem\"><span class=\"menu__label\">One</span></button><div class=\"menu__divider\"></div><button class=\"menu__item menu__item--has-sub\" role=\"menuitem\"><span class=\"menu__label\">Two</span><span class=\"menu__hint\">Ctrl 2</span></button><span class=\"menu__section\">Group</span><button class=\"menu__item\" role=\"menuitem\"><span class=\"menu__avatar\"><span class=\"avatar avatar--initials avatar--sm\">DA</span></span><span class=\"menu__label\">Three</span></button><button class=\"menu__item menu__item--danger\" role=\"menuitem\" disabled><span class=\"menu__label\">Four</span></button><button class=\"menu__item\" role=\"menuitem\"><span class=\"menu__icon\"><svg class=\"icon icon--sm\" viewBox=\"0 0 24 24\" width=\"0.75em\" height=\"0.75em\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"butt\" stroke-linejoin=\"miter\" aria-hidden=\"true\"><rect x=\"9\" y=\"9\" width=\"13\" height=\"13\" rx=\"2\" ry=\"2\"/><path d=\"M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1\"/></svg></span><span class=\"menu__label\">Five</span><span class=\"menu__shortcut\">⌘C</span></button></div>", "menu.full bytes moved")
-		#expect(WebUIMenu(items: [WebUIMenu.Item("Only")], id: "cm").markup.html == "<div class=\"menu\" id=\"cm\" role=\"menu\"><button class=\"menu__item\" id=\"cm-item-0\" role=\"menuitem\"><span class=\"menu__label\">Only</span></button></div>", "menu.id bytes moved")
-		#expect(WebUIMenu(items: [
-			WebUIMenu.Item("<One>", shortcut: "&\""),
-			WebUIMenu.Item("Two", hint: "\"", section: "<s>"),
+		#expect(WebUIMenu<String>(items: [WebUIMenu<String>.Item("Only")], id: "cm").markup.html == "<div class=\"menu\" id=\"cm\" role=\"menu\"><button class=\"menu__item\" id=\"cm-item-0\" role=\"menuitem\"><span class=\"menu__label\">Only</span></button></div>", "menu.id bytes moved")
+		#expect(WebUIMenu<String>(items: [
+			WebUIMenu<String>.Item("<One>", shortcut: "&\""),
+			WebUIMenu<String>.Item("Two", hint: "\"", section: "<s>"),
 		], id: "c\"m", header: "<h>", search: "\"", panel: true).markup.html == "<div class=\"menu menu__panel\" id=\"c&quot;m\" role=\"menu\"><div class=\"menu__header\">&lt;h&gt;</div><div class=\"menu__search\"><input type=\"search\" placeholder=\"&quot;\" aria-label=\"&quot;\"></div><button class=\"menu__item\" id=\"c&quot;m-item-0\" role=\"menuitem\"><span class=\"menu__label\">&lt;One&gt;</span><span class=\"menu__shortcut\">&amp;&quot;</span></button><span class=\"menu__section\">&lt;s&gt;</span><button class=\"menu__item\" id=\"c&quot;m-item-1\" role=\"menuitem\"><span class=\"menu__label\">Two</span><span class=\"menu__hint\">&quot;</span></button></div>", "h.menu bytes moved")
 	}
 
@@ -102,8 +102,8 @@ struct OverlayCompositionParityTests {
 		let context = RenderContext(router: router)
 		let html = RenderContext.$current.withValue(context) {
 			(
-				WebUIMenu(items: [WebUIMenu.Item("Only")], id: "cm", onSelect: { _ in [] }).markup.html,
-				WebUIMenu(items: [WebUIMenu.Item("x")], id: "c\"m", onSelect: { _ in [] }).markup.html
+				WebUIMenu<String>(items: [WebUIMenu<String>.Item("Only")], id: "cm", onSelect: { _ in [] }).markup.html,
+				WebUIMenu<String>(items: [WebUIMenu<String>.Item("x")], id: "c\"m", onSelect: { _ in [] }).markup.html
 			)
 		}
 

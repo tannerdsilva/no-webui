@@ -195,21 +195,21 @@ struct DesignSystemCoreFaceliftTests {
 
     @Test("table: plain geometry")
     func tablePlain() {
-        #expect(renderIn { WebUITable(headers: ["Name", "P95"], rows: [[Text("a"), Text("2")]], id: "tbl") } == "<table id=\"tbl\" class=\"table table--striped table--hoverable\"><thead><tr><th>Name</th><th>P95</th></tr></thead><tbody><tr><td>a</td><td>2</td></tr></tbody></table>")
-        #expect(renderIn { WebUITable(headers: ["A"], rows: [], emptyState: .init(icon: .search, title: "None", message: "Try")) }
+        #expect(renderIn { WebUITable<String>(headers: ["Name", "P95"], rows: [[Text("a"), Text("2")]], id: "tbl") } == "<table id=\"tbl\" class=\"table table--striped table--hoverable\"><thead><tr><th>Name</th><th>P95</th></tr></thead><tbody><tr><td>a</td><td>2</td></tr></tbody></table>")
+        #expect(renderIn { WebUITable<String>(headers: ["A"], rows: [], emptyState: .init(icon: .search, title: "None", message: "Try")) }
             .contains("table__empty"))
-        #expect(renderIn { WebUITable(headers: ["A"], rows: [[Text("a")]], wrapped: true, id: "t") }
+        #expect(renderIn { WebUITable<String>(headers: ["A"], rows: [[Text("a")]], wrapped: true, id: "t") }
             .contains("<div class=\"table-wrap\"><table id=\"t\""))
-        #expect(renderIn { WebUITable(headers: ["A", "B"], rows: [[Text("a"), Text("b")]], alignments: [.center, .trailing]) }
+        #expect(renderIn { WebUITable<String>(headers: ["A", "B"], rows: [[Text("a"), Text("b")]], alignments: [.center, .trailing]) }
             .contains("<td class=\"align-center\">a</td><td class=\"num\">b</td>"))
-        #expect(renderIn { WebUITable(headers: ["A"], rows: [[Text("a")]], id: "t", sortableColumns: [0], sort: (0, .descending)) }
+        #expect(renderIn { WebUITable<String>(headers: ["A"], rows: [[Text("a")]], id: "t", sortableColumns: [0], sort: (0, .descending)) }
             .contains("aria-sort=\"descending\""))
     }
 
     @Test("table: wired sort, select and expand controls")
     func tableWired() {
         let table = renderIn {
-            WebUITable(headers: ["A"], rows: [[Text("a")]], id: "t", sortableColumns: [0], selectable: true, rowIds: ["r1"], rowDetails: ["r1": Text("d")])
+            WebUITable<String>(headers: ["A"], rows: [[Text("a")]], id: "t", sortableColumns: [0], selectable: true, rowIds: ["r1"], rowDetails: ["r1": Text("d")])
                 .onSort { _, _ in [] }
                 .onSelectAll { _ in [] }
                 .onSelect { _, _ in [] }
@@ -284,17 +284,17 @@ struct DesignSystemCoreFaceliftTests {
 
     @Test("tree: rows, expansion, selection and the rooted toggle pair")
     func tree() {
-        #expect(renderIn { WebUITree(nodes: [.init(id: "n1", label: "Node", icon: .fileText)], id: "tree") } == "<div class=\"tree\" role=\"tree\" id=\"tree\"><div class=\"tree__node\"><div class=\"tree__row\" id=\"tree-node-n1\" role=\"treeitem\" aria-level=\"1\"><span class=\"tree__caret tree__caret--leaf\"></span><span class=\"tree__icon fill-slot\"><svg class=\"icon\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"butt\" stroke-linejoin=\"miter\" aria-hidden=\"true\"><path d=\"M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z\"/><polyline points=\"14 2 14 8 20 8\"/><line x1=\"16\" y1=\"13\" x2=\"8\" y2=\"13\"/><line x1=\"16\" y1=\"17\" x2=\"8\" y2=\"17\"/><polyline points=\"10 9 9 9 8 9\"/></svg></span><span class=\"tree__label\">Node</span></div></div></div>")
+        #expect(renderIn { WebUITree<String>(nodes: [.init(id: "n1", label: "Node", icon: .fileText)], id: "tree") } == "<div class=\"tree\" role=\"tree\" id=\"tree\"><div class=\"tree__node\"><div class=\"tree__row\" id=\"tree-node-n1\" role=\"treeitem\" aria-level=\"1\"><span class=\"tree__caret tree__caret--leaf\"></span><span class=\"tree__icon fill-slot\"><svg class=\"icon\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"butt\" stroke-linejoin=\"miter\" aria-hidden=\"true\"><path d=\"M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z\"/><polyline points=\"14 2 14 8 20 8\"/><line x1=\"16\" y1=\"13\" x2=\"8\" y2=\"13\"/><line x1=\"16\" y1=\"17\" x2=\"8\" y2=\"17\"/><polyline points=\"10 9 9 9 8 9\"/></svg></span><span class=\"tree__label\">Node</span></div></div></div>")
 
         let nested = renderIn {
-            WebUITree(nodes: [.init(id: "f", label: "f", icon: .folder, children: [.init(id: "i", label: "i")])], id: "t", expanded: ["f"], selected: "i")
+            WebUITree<String>(nodes: [.init(id: "f", label: "f", icon: .folder, children: [.init(id: "i", label: "i")])], id: "t", expanded: ["f"], selected: "i")
         }
         #expect(nested.contains("tree__node tree__node--open"))
         #expect(nested.contains("tree__row tree__row--selected"))
         #expect(nested.contains("id=\"t-node-i\""))
         #expect(nested.contains("aria-expanded=\"true\""))
 
-        let wired = renderIn { WebUITree(nodes: [.init(id: "n1", label: "N")], id: "t", onToggle: handler) }
+        let wired = renderIn { WebUITree<String>(nodes: [.init(id: "n1", label: "N")], id: "t", onToggle: { _, _ in [] }) }
         #expect(wired.contains("class=\"tree tree--interactive\" role=\"tree\" id=\"t\""))
         #expect(wired.contains("data-component-id=\"t\" data-event=\"click\""))
         #expect(wired.contains("tabindex=\"0\""))

@@ -693,7 +693,7 @@ func webuiSkeletonMultiple() {
 
 @Test("WebUITable renders with view-based rows")
 func webuiTableRenders() {
-    let view = WebUITable(
+    let view = WebUITable<String>(
         headers: ["Name", "Age"],
         rows: [[Text("Alice"), Text("30")], [Text("Bob"), Text("25")]]
     )
@@ -789,7 +789,7 @@ func composePage() {
         Main(class: "page-content") {
             WebUICard(elevation: .outlined) {
                 WebUIAlert(tone: .info, message: "Welcome back!")
-                WebUITable(
+                WebUITable<String>(
                     headers: ["Item", "Status"],
                     rows: [[Text("Task 1"), Text("Done")], [Text("Task 2"), Text("Pending")]]
                 )

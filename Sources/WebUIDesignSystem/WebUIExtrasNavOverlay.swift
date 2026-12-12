@@ -1152,7 +1152,7 @@ public struct WebUILightbox: View {
 /// diagonally toward it. `submenu` stays the chevron-only flag it always was;
 /// an item with nested items is a submenu whether or not that flag is set.
 @available(*, deprecated, message: "use Menu(items:id:onSelect:) with .contextMenu(_:)")
-public struct WebUIMenu: View {
+public struct WebUIMenu<ActionID: Hashable & Sendable>: View {
     public struct Item: Sendable {
         public let label: String
         public let shortcut: String?
@@ -1174,19 +1174,23 @@ public struct WebUIMenu: View {
         public let section: String?
         /// nested items: when non-empty this item opens a cascading submenu.
         public let submenuItems: [Item]
+        /// the typed action this item fires, when the menu was declared with
+        /// one. `onAction` receives it; the string door ignores it.
+        public let action: ActionID?
 
         public init(_ label: String, shortcut: String? = nil, icon: IconName? = nil,
                     disabled: Bool = false,
                     avatar: String? = nil, hint: String? = nil, active: Bool = false,
                     danger: Bool = false, submenu: Bool = false,
                     dividerBefore: Bool = false, section: String? = nil,
-                    submenuItems: [Item] = []) {
+                    submenuItems: [Item] = [], action: ActionID? = nil) {
             self.label = label; self.shortcut = shortcut; self.icon = icon
             self.disabled = disabled
             self.avatar = avatar; self.hint = hint; self.active = active
             self.danger = danger; self.submenu = submenu
             self.dividerBefore = dividerBefore; self.section = section
             self.submenuItems = submenuItems
+            self.action = action
         }
 
         /// whether this item opens a submenu — the chevron flag or nested items.
@@ -1203,6 +1207,11 @@ public struct WebUIMenu: View {
     /// (`targetId == "<id>-item-<index>"`).
     public let id: String?
     public let onSelect: EventHandler?
+    /// the typed door: the clicked item's declared action, decoded from the
+    /// item control id inside the component. a page that declares actions
+    /// never parses `targetId` — the item slot it clicked becomes the value
+    /// its declaration named. takes precedence over ``onSelect``.
+    public let onAction: (@Sendable (ElementRef, ActionID) async -> [FragmentUpdate])?
     /// declared anchor placement; `nil` keeps the pre-anchor bytes.
     public let placement: AnchorPlacement?
     /// cursor-anchored: the panel opens at the pointer on a right click.
@@ -1212,10 +1221,33 @@ public struct WebUIMenu: View {
     public init(items: [Item], id: String? = nil, onSelect: EventHandler? = nil,
                 header: String? = nil, search: String? = nil, panel: Bool = false,
                 placement: AnchorPlacement? = nil, cursor: Bool = false,
-                extraClass: ClassName? = nil) {
+                extraClass: ClassName? = nil,
+                onAction: (@Sendable (ElementRef, ActionID) async -> [FragmentUpdate])? = nil) {
         self.items = items; self.id = id; self.onSelect = onSelect
         self.header = header; self.search = search; self.panel = panel
         self.placement = placement; self.cursor = cursor; self.extraClass = extraClass
+        self.onAction = onAction
+    }
+
+    /// the item slot a menu control id names, or `nil` when the clicked id is
+    /// not one of this menu's item controls.
+    ///
+    /// every item id is `{base}-item-{index}` (a submenu item extends it as
+    /// `{base}-item-{index}-sub-item-{n}`), so the slot is the digit run after
+    /// the menu's own prefix — the inverse of ``itemAttributes``'s mint, never
+    /// a suffix split the caller has to guess.
+    private func itemSlot(in target: String, base: String) -> Int? {
+        let prefix = base + "-item-"
+        guard target.hasPrefix(prefix) else { return nil }
+        let digits = target.dropFirst(prefix.count).prefix(while: { $0.isNumber })
+        guard !digits.isEmpty else { return nil }
+        return Int(digits)
+    }
+
+    /// the action a clicked item control names, when the item declared one.
+    private func action(forSlot slot: Int) -> ActionID? {
+        guard slot >= 0, slot < items.count else { return nil }
+        return items[slot].action
     }
     /// one item's attribute bag, in the order a class-based menu pins it:
     /// `class`, `id`, the menuitem role, then `disabled`. an item that opens a
@@ -1298,7 +1330,13 @@ public struct WebUIMenu: View {
         // menu's own id, which is what a caller keys `targetId` on. the binding
         // is built only when both halves are present, exactly as before.
         var binding: ControlBinding?
-        if let id, let onSelect {
+        if let id, let onAction {
+            binding = ControlBinding(id: ComponentID(id), event: .click, outcome: { event in
+                guard let target = event.targetID, let slot = itemSlot(in: target, base: id),
+                      let action = action(forSlot: slot) else { return .fragments([]) }
+                return .fragments(await onAction(ElementRef.stable(id), action))
+            })
+        } else if let id, let onSelect {
             binding = ControlBinding(id: ComponentID(id), event: .click, outcome: { event in
                 .fragments(await onSelect(event))
             })
@@ -1318,9 +1356,9 @@ public struct WebUIMenu: View {
                     VoidElement(.input, [.type("search"), .placeholder(search), .aria([.label(search)])])
                 }
             }
-            // the item ids fold out of the menu's own id. the typed door is
-            // U25's (`WebUIMenu` keeps the string door it has always had), so the
-            // identity here is always the legacy arm.
+            // the item ids fold out of the menu's own id. both doors exist:
+            // the legacy string handler sees `targetId`, the typed `onAction`
+            // decodes the same id back into the item's declared action.
             ViewNode.group(itemNodes(items, prefix: id.map(NavChildIdentity.legacy)))
         }
         var node = menu.viewNode
@@ -1341,18 +1379,22 @@ public struct WebUIMenu: View {
 /// `data-overlay-context` naming this menu's id, and the engine opens it at the
 /// pointer. `nil` keeps the static surface the component always rendered.
 @available(*, deprecated, message: "use Menu(items:id:onSelect:) with .contextMenu(_:)")
-public struct WebUIContextMenu: View {
-    public let items: [WebUIMenu.Item]
+public struct WebUIContextMenu<ActionID: Hashable & Sendable>: View {
+    public let items: [WebUIMenu<ActionID>.Item]
     /// stable container id; when set with `onSelect` the inner menu self-wires
     /// each item (`targetId == "<id>-item-<index>"`).
     public let id: String?
     public let onSelect: EventHandler?
+    /// the typed action door the inner menu decodes, forwarded verbatim.
+    public let onAction: (@Sendable (ElementRef, ActionID) async -> [FragmentUpdate])?
     /// declared cursor placement; `nil` keeps the pre-anchor bytes.
     public let placement: AnchorPlacement?
-    public init(items: [WebUIMenu.Item], id: String? = nil, onSelect: EventHandler? = nil,
-                placement: AnchorPlacement? = nil) {
+    public init(items: [WebUIMenu<ActionID>.Item], id: String? = nil, onSelect: EventHandler? = nil,
+                placement: AnchorPlacement? = nil,
+                onAction: (@Sendable (ElementRef, ActionID) async -> [FragmentUpdate])? = nil) {
         self.items = items; self.id = id; self.onSelect = onSelect
         self.placement = placement
+        self.onAction = onAction
     }
 
     @ViewBuilder
@@ -1361,11 +1403,11 @@ public struct WebUIContextMenu: View {
             // cursor mode: one menu element is the surface and the layer, so a
             // closed menu is hidden by the engine instead of leaving the
             // wrapper's empty panel on screen.
-            WebUIMenu(items: items, id: id, onSelect: onSelect, placement: placement,
-                      cursor: true, extraClass: ClassName(SheetClass.contextMenu.css))
+            WebUIMenu<ActionID>(items: items, id: id, onSelect: onSelect, placement: placement,
+                      cursor: true, extraClass: ClassName(SheetClass.contextMenu.css), onAction: onAction)
         } else {
             Element(.div, [.sheetClass(SheetClass.contextMenu)]) {
-                WebUIMenu(items: items, id: id, onSelect: onSelect)
+                WebUIMenu<ActionID>(items: items, id: id, onSelect: onSelect, onAction: onAction)
             }
         }
     }

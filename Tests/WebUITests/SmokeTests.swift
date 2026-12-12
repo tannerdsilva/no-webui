@@ -169,7 +169,7 @@ struct StructuralTests {
                     Paragraph("This is a test.")
                 }
                 WebUICard(elevation: .elevated) {
-                    WebUITable(
+                    WebUITable<String>(
                         headers: ["Col A", "Col B"],
                         rows: [[Text("1"), Text("2")], [Text("3"), Text("4")]]
                     )
@@ -304,21 +304,21 @@ struct BEMTests {
 
     @Test("WebUITable uses correct BEM classes")
     func tableBEM() {
-        let html = WebUITable(headers: ["A"], rows: [[Text("1")]], striped: true, hoverable: false, compact: true).markup.html
+        let html = WebUITable<String>(headers: ["A"], rows: [[Text("1")]], striped: true, hoverable: false, compact: true).markup.html
         #expect(html.contains("class=\"table table--striped table--compact\""))
         #expect(!html.contains("table--hoverable"))
     }
 
     @Test("WebUITable wrapped emits the table-wrap container")
     func tableWrapped() {
-        let html = WebUITable(headers: ["A"], rows: [[Text("1")]], wrapped: true).markup.html
+        let html = WebUITable<String>(headers: ["A"], rows: [[Text("1")]], wrapped: true).markup.html
         #expect(html.hasPrefix("<div class=\"table-wrap\"><table class=\"table table--striped table--hoverable\">"))
         #expect(html.hasSuffix("</table></div>"))
     }
 
     @Test("WebUITable responsive emits class and per-cell data-label")
     func tableResponsive() {
-        let html = WebUITable(headers: ["Name", "Age"], rows: [[Text("Alice"), Text("30")]], responsive: true).markup.html
+        let html = WebUITable<String>(headers: ["Name", "Age"], rows: [[Text("Alice"), Text("30")]], responsive: true).markup.html
         #expect(html.contains("table--responsive"))
         #expect(html.contains("<td data-label=\"Name\">Alice</td>"))
         #expect(html.contains("<td data-label=\"Age\">30</td>"))
@@ -326,7 +326,7 @@ struct BEMTests {
 
     @Test("WebUITable footer renders tfoot")
     func tableFooter() {
-        let html = WebUITable(
+        let html = WebUITable<String>(
             headers: ["Item", "Qty"],
             rows: [[Text("Widget"), Text("2")]],
             footer: [Text("Total"), Text("2")]
@@ -336,7 +336,7 @@ struct BEMTests {
 
     @Test("WebUITable alignment classes land on th and td")
     func tableAlignments() {
-        let html = WebUITable(
+        let html = WebUITable<String>(
             headers: ["Name", "Status", "Qty"],
             rows: [[Text("A"), Text("ok"), Text("3")]],
             alignments: [.leading, .center, .trailing]
@@ -351,10 +351,10 @@ struct BEMTests {
 
     @Test("WebUITable emptyState renders in-table empty row with colspan")
     func tableEmptyState() {
-        let html = WebUITable(
+        let html = WebUITable<String>(
             headers: ["Name", "Age", "City"],
             rows: [],
-            emptyState: WebUITable.EmptyState(icon: .inbox, title: "No people", message: "Try a different filter.")
+            emptyState: WebUITable<String>.EmptyState(icon: .inbox, title: "No people", message: "Try a different filter.")
         ).markup.html
         #expect(html.contains("<td colspan=\"3\" class=\"table__empty\">"))
         #expect(html.contains("class=\"table__empty-icon fill-slot\">"))
@@ -366,10 +366,10 @@ struct BEMTests {
 
     @Test("WebUITable emptyState content is escaped")
     func tableEmptyStateEscaped() {
-        let html = WebUITable(
+        let html = WebUITable<String>(
             headers: ["A"],
             rows: [],
-            emptyState: WebUITable.EmptyState(icon: .search, title: "<b>Bold</b>", message: "<script>")
+            emptyState: WebUITable<String>.EmptyState(icon: .search, title: "<b>Bold</b>", message: "<script>")
         ).markup.html
         #expect(html.contains("<div class=\"table__empty-title\">&lt;b&gt;Bold&lt;/b&gt;</div>"))
         #expect(html.contains("&lt;script&gt;"))
@@ -378,10 +378,10 @@ struct BEMTests {
 
     @Test("WebUITable emptyState ignored when rows exist")
     func tableEmptyStateIgnoredWithRows() {
-        let html = WebUITable(
+        let html = WebUITable<String>(
             headers: ["A"],
             rows: [[Text("1")]],
-            emptyState: WebUITable.EmptyState(title: "No data", message: "")
+            emptyState: WebUITable<String>.EmptyState(title: "No data", message: "")
         ).markup.html
         #expect(!html.contains("table__empty"))
         #expect(html.contains("<td>1</td>"))
@@ -389,7 +389,7 @@ struct BEMTests {
 
     @Test("WebUITable sortable columns emit sort controls with stable ids")
     func tableSortableColumns() {
-        let html = WebUITable(
+        let html = WebUITable<String>(
             headers: ["Name", "Age"],
             rows: [[Text("A"), Text("1")], [Text("B"), Text("2")]],
             id: "staff",
@@ -406,7 +406,7 @@ struct BEMTests {
 
     @Test("WebUITable active sort emits aria-sort and active affordance")
     func tableActiveSort() {
-        let html = WebUITable(
+        let html = WebUITable<String>(
             headers: ["Name", "Age"],
             rows: [[Text("A"), Text("1")]],
             id: "staff",
@@ -424,7 +424,7 @@ struct BEMTests {
 
     @Test("WebUITable selectable rows emit select controls and selected state")
     func tableSelectableRows() {
-        let html = WebUITable(
+        let html = WebUITable<String>(
             headers: ["Name"],
             rows: [[Text("A")], [Text("B")]],
             id: "staff",
@@ -446,7 +446,7 @@ struct BEMTests {
 
     @Test("WebUITable selectable all-rows-selected select-all is checked")
     func tableSelectAllChecked() {
-        let html = WebUITable(
+        let html = WebUITable<String>(
             headers: ["Name"],
             rows: [[Text("A")], [Text("B")]],
             id: "staff",
@@ -459,7 +459,7 @@ struct BEMTests {
 
     @Test("WebUITable expandable rows emit detail row and expanded state")
     func tableExpandableRows() {
-        let html = WebUITable(
+        let html = WebUITable<String>(
             headers: ["Name"],
             rows: [[Text("A")], [Text("B")]],
             id: "staff",
@@ -478,10 +478,10 @@ struct BEMTests {
 
     @Test("WebUITable empty state renders with colspan = header count")
     func tableEmptyStateColspan() {
-        let html = WebUITable(
+        let html = WebUITable<String>(
             headers: ["Name", "Age"],
             rows: [],
-            emptyState: WebUITable.EmptyState(title: "None", message: "Try adjusting your filters")
+            emptyState: WebUITable<String>.EmptyState(title: "None", message: "Try adjusting your filters")
         ).markup.html
         // no rows => no select/expand columns; colspan spans the headers
         #expect(html.contains("<td colspan=\"2\" class=\"table__empty\">"))
@@ -572,13 +572,13 @@ struct BEMTests {
             WebUISkeleton(),
             WebUIToast(tone: .info, message: "M"),
             WebUIModal(title: "T") { Text("") },
-            WebUITable(headers: ["A"], rows: [[Text("1")]]),
+            WebUITable<String>(headers: ["A"], rows: [[Text("1")]]),
             WebUIEmptyState(title: "T", message: "M"),
             WebUITooltip("T") { Text("") },
             WebUIStat(label: "L", value: "1"),
             WebUIPagination(page: 2, pages: 12),
             WebUITimeline(events: [WebUITimeline.Event(time: "12:00", title: "T")]),
-            WebUITree(nodes: [WebUITree.Node(id: "a", label: "A")]),
+            WebUITree<String>(nodes: [WebUITree<String>.Node(id: "a", label: "A")]),
             WebUIBreadcrumb(items: [WebUIBreadcrumb.Item("Home", href: "/")], current: WebUIBreadcrumb.Item("Here")),
             WebUIDescriptionList([("K", "V")]),
         ]
@@ -782,7 +782,7 @@ struct EscapingTests {
 
     @Test("Table cell content is escaped")
     func tableCellEscaped() {
-        let html = WebUITable(headers: ["<h>"], rows: [[Text("<script>")]]).markup.html
+        let html = WebUITable<String>(headers: ["<h>"], rows: [[Text("<script>")]]).markup.html
         #expect(html.contains("&lt;h&gt;"))
         #expect(html.contains("&lt;script&gt;"))
     }
@@ -1430,7 +1430,7 @@ struct IntegrationTests {
                     }
                     WebUICard(elevation: .outlined) {
                         Heading("Recent Activity", level: .h2)
-                        WebUITable(
+                        WebUITable<String>(
                             headers: ["Item", "Status"],
                             rows: [
                                 [Text("Task 1"), Text("Done")],
@@ -1518,7 +1518,7 @@ struct IntegrationTests {
             WebUISkeleton()
             WebUIToast(tone: .info, message: "Toast")
             WebUIModal(title: "Modal") { Text("Content") }
-            WebUITable(headers: ["H"], rows: [[Text("R")]])
+            WebUITable<String>(headers: ["H"], rows: [[Text("R")]])
             WebUIEmptyState(title: "Empty", message: "State")
             WebUITooltip("Tooltip") { Text("Hover") }
             WebUIStat(label: "Revenue", value: "$12k", trend: "+4.2%", trendDirection: .up, compare: "vs last week", spark: [1, 3, 2, 5, 4, 6])
@@ -1528,11 +1528,11 @@ struct IntegrationTests {
                 WebUITimeline.Event(time: "12:30", title: "Deploying", desc: "canary 10%", status: .current),
                 WebUITimeline.Event(time: "13:00", title: "Queued", status: .pending),
             ])
-            WebUITree(nodes: [
-                WebUITree.Node(id: "src", label: "src", icon: .folder, children: [
-                    WebUITree.Node(id: "main", label: "main.swift", icon: .fileText),
-                    WebUITree.Node(id: "ui", label: "ui", icon: .folder, children: [
-                        WebUITree.Node(id: "view", label: "view.swift", icon: .fileText),
+            WebUITree<String>(nodes: [
+                WebUITree<String>.Node(id: "src", label: "src", icon: .folder, children: [
+                    WebUITree<String>.Node(id: "main", label: "main.swift", icon: .fileText),
+                    WebUITree<String>.Node(id: "ui", label: "ui", icon: .folder, children: [
+                        WebUITree<String>.Node(id: "view", label: "view.swift", icon: .fileText),
                     ]),
                 ]),
             ], id: "tree", expanded: ["src", "ui"], selected: "main")
@@ -1646,14 +1646,14 @@ struct CompanionPrimitiveTests {
     @Test("WebUITree renders nested nodes, open/closed, leaf caret, and selection")
     func tree() {
         let nodes = [
-            WebUITree.Node(id: "src", label: "src", icon: .folder, children: [
-                WebUITree.Node(id: "main", label: "main.swift", icon: .fileText),
-                WebUITree.Node(id: "ui", label: "ui", children: [
-                    WebUITree.Node(id: "view", label: "view.swift"),
+            WebUITree<String>.Node(id: "src", label: "src", icon: .folder, children: [
+                WebUITree<String>.Node(id: "main", label: "main.swift", icon: .fileText),
+                WebUITree<String>.Node(id: "ui", label: "ui", children: [
+                    WebUITree<String>.Node(id: "view", label: "view.swift"),
                 ]),
             ]),
         ]
-        let html = WebUITree(nodes: nodes, id: "t", expanded: ["src"], selected: "main").markup.html
+        let html = WebUITree<String>(nodes: nodes, id: "t", expanded: ["src"], selected: "main").markup.html
         #expect(html.contains("class=\"tree\""))
         #expect(html.contains("tree__node tree__node--open"))
         #expect(html.contains("tree__node\""))
@@ -1664,7 +1664,7 @@ struct CompanionPrimitiveTests {
         // closed child (ui) still present in DOM, hidden via CSS
         #expect(html.contains("id=\"t-node-ui\""))
         // escaped label
-        let bad = WebUITree(nodes: [WebUITree.Node(id: "x", label: "<i>bad</i>")]).markup.html
+        let bad = WebUITree<String>(nodes: [WebUITree<String>.Node(id: "x", label: "<i>bad</i>")]).markup.html
         #expect(bad.range(of: "<i>bad</i>") == nil)
         #expect(bad.contains("&lt;i&gt;bad&lt;/i&gt;"))
         #expect(validateTagBalance(html))
@@ -1672,10 +1672,10 @@ struct CompanionPrimitiveTests {
 
     @Test("WebUITree interactive toggle emits routing markers")
     func treeInteractiveWiring() {
-        let html = WebUITree(
-            nodes: [WebUITree.Node(id: "a", label: "A", children: [WebUITree.Node(id: "b", label: "B")])],
+        let html = WebUITree<String>(
+            nodes: [WebUITree<String>.Node(id: "a", label: "A", children: [WebUITree<String>.Node(id: "b", label: "B")])],
             id: "wt",
-            onToggle: { _ in [] }
+            onToggle: { _, _ in [] }
         ).markup.html
         #expect(html.contains("tree tree--interactive"))
         #expect(html.contains("data-component-id=\"wt\""))

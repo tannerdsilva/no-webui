@@ -3,6 +3,170 @@ import WebUI
 import WebUIDesignSystem
 import WebUIChart
 
+// MARK: - the page's identity vocabulary
+
+/// every in-page section the sidebar deep-links to.
+///
+/// the slug is the url fragment (`#data-nav`) and the section element's `id`,
+/// so the link a reader clicks and the section it scrolls to come from one
+/// declaration. `@AnchorScope` maps a camelCase case to its kebab-case slug
+/// unless a raw value spells it explicitly — the latter here, because these
+/// fragments are a published url contract.
+@AnchorScope
+enum ShowcaseSection: String {
+	case typography
+	case layout
+	case forms
+	case buttons
+	case media
+	case lists
+	case dataNav = "data-nav"
+	case semantic
+	case modifiers
+	case designSystem = "design-system"
+	case events
+	case charts
+	case theme
+	case icons
+	case shell
+}
+
+/// every region the showcase patches or anchors by identity.
+///
+/// the token is minted from the declaration; `idToken` renders the readable
+/// spelling the live demos have always shipped, so a patch and the element it
+/// replaces cannot name different regions.
+@IDScope
+enum ShowcaseRegion: String {
+	/// the counter's value span.
+	case counterValue = "counter-value"
+	/// the echo demo's answer.
+	case echoResult = "echo-result"
+	/// the live preview's answer.
+	case previewOutput = "preview-output"
+	/// the content tab's panel body.
+	case tabContent = "tab-content"
+	/// the routed table.
+	case interactiveTable = "demo-interactive"
+	/// the column-visibility menu.
+	case columnMenu = "column-menu"
+	/// the routed pagination.
+	case pagination = "demo-pagination"
+	/// the routed file tree.
+	case tree = "demo-tree"
+	/// the live chat scroller.
+	case liveChat = "live-chat"
+	/// the demo modal.
+	case modal = "demo-modal"
+	/// the live-preview input (a gate-pinned anchor).
+	case previewInput = "preview-input"
+	/// the echo form (a gate-pinned anchor).
+	case echoForm = "echo-form"
+	/// the chat form (a gate-pinned anchor).
+	case chatForm = "chat-form"
+	/// the counter reset button (a gate-pinned anchor).
+	case btnReset = "btn-reset"
+	/// the custom-attribute demo's element.
+	case customElement = "custom-element"
+	/// the interactive card demo.
+	case cardInteractive = "card-interactive"
+
+	case alertDemoInfo = "alert-demo-info"
+	case alertDemoWarning = "alert-demo-warning"
+	case attDemo = "att-demo"
+	case bannerDemo = "banner-demo"
+	case btnDecrement = "btn-decrement"
+	case btnIncrement = "btn-increment"
+	case btnNormal = "btn-normal"
+	case chatSend = "chat-send"
+	case demoAttrs = "demo-attrs"
+	case demoInputDisabled = "demo-input-disabled"
+	case demoInputEmail = "demo-input-email"
+	case demoInputError = "demo-input-error"
+	case demoInputHelp = "demo-input-help"
+	case demoInputLabeled = "demo-input-labeled"
+	case demoInputNormal = "demo-input-normal"
+	case demoInputSuccess = "demo-input-success"
+	case demoInputWarning = "demo-input-warning"
+	case demoTabs = "demo-tabs"
+	case echoSubmit = "echo-submit"
+	case fieldDomain = "field-domain"
+	case fieldKey = "field-key"
+	case fieldName = "field-name"
+	case filterChips = "filter-chips"
+	case formSubmit = "form-submit"
+	case modalClose = "modal-close"
+	case navSearch = "nav-search"
+	case showcaseComposer = "showcase-composer"
+	case showcaseList = "showcase-list"
+	case showcasePanelSearch = "showcase-panel-search"
+	case showcaseRail = "showcase-rail"
+	case showcaseSearch = "showcase-search"
+	case showcaseSegmented = "showcase-segmented"
+	case showcaseSidebar = "showcase-sidebar"
+	case tabDetails = "tab-details"
+	case tabOverview = "tab-overview"
+	case tabSettings = "tab-settings"
+	case toTop = "to-top"
+	case toastDemo = "toast-demo"
+
+	var idToken: String { rawValue }
+}
+
+/// the shell demo's sidebar vocabulary.
+package enum SidebarDemoItem: String, Hashable, Sendable, CustomStringConvertible {
+	case chat
+	case bots
+	case settings
+
+	package var description: String { rawValue }
+}
+
+/// the shell demo's segmented-control vocabulary.
+package enum SegmentedDemoItem: String, Hashable, Sendable, CustomStringConvertible {
+	case sessions
+	case cli
+
+	package var description: String { rawValue }
+}
+
+/// the shell demo's list vocabulary.
+package enum ListDemoItem: String, Hashable, Sendable, CustomStringConvertible {
+	case one
+	case two
+
+	package var description: String { rawValue }
+}
+
+
+/// the component-catalog tree's node vocabulary.
+enum DemoTreeNode: String, Hashable, Sendable, CustomStringConvertible {
+	case a
+	case s
+	case f
+	case src
+	case views
+	case homeView = "HomeView"
+	case settingsView = "SettingsView"
+
+	var description: String { rawValue }
+}
+
+/// the static preview form's csrf scope.
+enum ShowcaseForm: String, CSRFScope {
+	case demo = "demo-form"
+}
+
+/// the static preview's csrf token: deterministic by construction (a stable
+/// digest of the scope and secret — no clock, no entropy), so the generated
+/// `designer/previews/showcase.html` is byte-stable across renders. the demo
+/// form posts nowhere a verifier reads; a live host mints its own token with
+/// ``CSRFProtection/token(for:secret:maxAge:now:)``.
+private func staticPreviewToken(for scope: some CSRFScope) -> String {
+	let digest = SHA256Digest.hex(SHA256Digest.hash(Array("\(scope.scopeName):showcase-secret".utf8)))
+	return Base64.encode(Array("\(scope.scopeName):0:preview:\(digest)".utf8))
+}
+
 // MARK: - Showcase Page
 /// the whole showcase page, as a `View`: every section is a composed view, and
 /// the page's only state is the `ShowcaseState` it renders plus the door a
@@ -51,26 +215,26 @@ package struct ShowcasePage: View {
     func sidebar() -> some View {
         Navigation(class: ClassName(SheetClass.showcaseSidebar.css)) {
             VStack(spacing: 4) {
-                sidebarLink("Typography", "#typography")
-                sidebarLink("Layout", "#layout")
-                sidebarLink("Forms & Input", "#forms")
-                sidebarLink("Buttons", "#buttons")
-                sidebarLink("Media", "#media")
-                sidebarLink("Lists & Tables", "#lists")
-                sidebarLink("Data & Navigation", "#data-nav")
-                sidebarLink("Semantic HTML", "#semantic")
-                sidebarLink("Modifiers", "#modifiers")
-                sidebarLink("Design System", "#design-system")
-                sidebarLink("Event Handling", "#events")
-                sidebarLink("Charts", "#charts")
-                sidebarLink("CSS Theme", "#theme")
-                sidebarLink("Icons", "#icons")
+                sidebarLink("Typography", .typography)
+                sidebarLink("Layout", .layout)
+                sidebarLink("Forms & Input", .forms)
+                sidebarLink("Buttons", .buttons)
+                sidebarLink("Media", .media)
+                sidebarLink("Lists & Tables", .lists)
+                sidebarLink("Data & Navigation", .dataNav)
+                sidebarLink("Semantic HTML", .semantic)
+                sidebarLink("Modifiers", .modifiers)
+                sidebarLink("Design System", .designSystem)
+                sidebarLink("Event Handling", .events)
+                sidebarLink("Charts", .charts)
+                sidebarLink("CSS Theme", .theme)
+                sidebarLink("Icons", .icons)
             }.padding(16)
         }
     }
 
-    func sidebarLink(_ label: String, _ href: String) -> some View {
-        Link(label, href: href).sheetClass(SheetClass.showcaseSidebarLink).display("block").padding(horizontal: 12, vertical: 6)
+    func sidebarLink(_ label: String, _ section: ShowcaseSection) -> some View {
+        Link(label, href: "#" + section.fragmentSlug).sheetClass(SheetClass.showcaseSidebarLink).display("block").padding(horizontal: 12, vertical: 6)
     }
 
     // MARK: - Main Content
@@ -78,7 +242,7 @@ package struct ShowcasePage: View {
         return Main(class: ClassName(SheetClass.showcaseContent.css)) {
             VStack(spacing: 32) {
                 // 1. Typography
-                section("Typography", "typography") {
+                section(.typography) {
                     VStack(spacing: 16) {
                         Heading("Text renders escaped content", level: .h2)
                         demoCard("Text View") {
@@ -111,7 +275,7 @@ package struct ShowcasePage: View {
                 }
 
                 // 2. Layout
-                section("Layout", "layout") {
+                section(.layout) {
                     VStack(spacing: 16) {
                         Heading("VStack, HStack, ZStack, Grid, ScrollView", level: .h2)
                         demoCard("VStack (vertical stack)") {
@@ -170,82 +334,100 @@ package struct ShowcasePage: View {
                 }
 
                 // 3. Forms & Input
-                section("Forms & Input", "forms") {
+                section(.forms) {
                     VStack(spacing: 16) {
                         Heading("All input types, textarea, select, form with CSRF", level: .h2)
                         demoCard("Input Types") {
                             VStack(spacing: 12) {
-                                Label("Text:", for: "demo-text").sheetClass(SheetClass.demoLabel)
-                                Input(id: "demo-text", placeholder: "Enter text", type: .text)
-                                Label("Email:", for: "demo-email").sheetClass(SheetClass.demoLabel)
-                                Input(id: "demo-email", placeholder: "user@example.com", type: .email)
-                                Label("Password:", for: "demo-password").sheetClass(SheetClass.demoLabel)
-                                Input(id: "demo-password", placeholder: "", type: .password)
-                                Label("Number:", for: "demo-number").sheetClass(SheetClass.demoLabel)
-                                Input(id: "demo-number", placeholder: "0", type: .number)
-                                Label("Search:", for: "demo-search").sheetClass(SheetClass.demoLabel)
-                                Input(id: "demo-search", placeholder: "Search...", type: .search)
-                                Label("Telephone:", for: "demo-tel").sheetClass(SheetClass.demoLabel)
-                                Input(id: "demo-tel", placeholder: "+1 (555) 000-0000", type: .tel)
-                                Label("URL:", for: "demo-url").sheetClass(SheetClass.demoLabel)
-                                Input(id: "demo-url", placeholder: "https://", type: .url)
-                                Label("Date:", for: "demo-date").sheetClass(SheetClass.demoLabel)
-                                Input(id: "demo-date", type: .date)
-                                Label("Color:", for: "demo-color").sheetClass(SheetClass.demoLabel)
-                                Input(id: "demo-color", type: .color)
-                                Label("Range:", for: "demo-range").sheetClass(SheetClass.demoLabel)
-                                Input(id: "demo-range", type: .range)
-                                Label("File:", for: "demo-file").sheetClass(SheetClass.demoLabel)
-                                Input(id: "demo-file", type: .file)
-                                Label("Checkbox:", for: "demo-checkbox").sheetClass(SheetClass.demoLabel)
-                                Input(id: "demo-checkbox", type: .checkbox)
-                                Label("Radio:", for: "demo-radio").sheetClass(SheetClass.demoLabel)
-                                Input(id: "demo-radio", type: .radio)
-                                Label("Disabled & Required:", for: "demo-disabled").sheetClass(SheetClass.demoLabel)
-                                Input(id: "demo-disabled", placeholder: "Can't touch this", disabled: true, required: true)
+                                LabeledField("Text:", labelClass: ClassName(SheetClass.demoLabel.css)) { field in
+                                    Input(id: field, placeholder: "Enter text", type: .text)
+                                }
+                                LabeledField("Email:", labelClass: ClassName(SheetClass.demoLabel.css)) { field in
+                                    Input(id: field, placeholder: "user@example.com", type: .email)
+                                }
+                                LabeledField("Password:", labelClass: ClassName(SheetClass.demoLabel.css)) { field in
+                                    Input(id: field, placeholder: "", type: .password)
+                                }
+                                LabeledField("Number:", labelClass: ClassName(SheetClass.demoLabel.css)) { field in
+                                    Input(id: field, placeholder: "0", type: .number)
+                                }
+                                LabeledField("Search:", labelClass: ClassName(SheetClass.demoLabel.css)) { field in
+                                    Input(id: field, placeholder: "Search...", type: .search)
+                                }
+                                LabeledField("Telephone:", labelClass: ClassName(SheetClass.demoLabel.css)) { field in
+                                    Input(id: field, placeholder: "+1 (555) 000-0000", type: .tel)
+                                }
+                                LabeledField("URL:", labelClass: ClassName(SheetClass.demoLabel.css)) { field in
+                                    Input(id: field, placeholder: "https://", type: .url)
+                                }
+                                LabeledField("Date:", labelClass: ClassName(SheetClass.demoLabel.css)) { field in
+                                    Input(id: field, type: .date)
+                                }
+                                LabeledField("Color:", labelClass: ClassName(SheetClass.demoLabel.css)) { field in
+                                    Input(id: field, type: .color)
+                                }
+                                LabeledField("Range:", labelClass: ClassName(SheetClass.demoLabel.css)) { field in
+                                    Input(id: field, type: .range)
+                                }
+                                LabeledField("File:", labelClass: ClassName(SheetClass.demoLabel.css)) { field in
+                                    Input(id: field, type: .file)
+                                }
+                                LabeledField("Checkbox:", labelClass: ClassName(SheetClass.demoLabel.css)) { field in
+                                    Input(id: field, type: .checkbox)
+                                }
+                                LabeledField("Radio:", labelClass: ClassName(SheetClass.demoLabel.css)) { field in
+                                    Input(id: field, type: .radio)
+                                }
+                                LabeledField("Disabled & Required:", labelClass: ClassName(SheetClass.demoLabel.css)) { field in
+                                    Input(id: field, placeholder: "Can't touch this", disabled: true, required: true)
+                                }
                             }
                         }
                         demoCard("TextArea") {
                             VStack(spacing: 8) {
-                                Label("Bio:", for: "demo-bio").sheetClass(SheetClass.demoLabel)
-                                TextArea(id: "demo-bio", placeholder: "Tell us about yourself...", rows: 4)
+                                LabeledField("Bio:", labelClass: ClassName(SheetClass.demoLabel.css)) { field in
+                                    TextArea(id: field, placeholder: "Tell us about yourself...", rows: 4)
+                                }
                             }
                         }
                         demoCard("Select") {
                             VStack(spacing: 8) {
-                                Label("Country:", for: "demo-country").sheetClass(SheetClass.demoLabel)
-                                Select(
-                                    id: "demo-country",
-                                    options: [
-                                        SelectOption(value: "us", label: "United States"),
-                                        SelectOption(value: "ca", label: "Canada"),
-                                        SelectOption(value: "uk", label: "United Kingdom"),
-                                        SelectOption(value: "de", label: "Germany"),
-                                        SelectOption(value: "jp", label: "Japan"),
-                                    ],
-                                    selected: "us"
-                                )
+                                LabeledField("Country:", labelClass: ClassName(SheetClass.demoLabel.css)) { field in
+                                    Select(
+                                        id: field,
+                                        options: [
+                                            SelectOption(value: "us", label: "United States"),
+                                            SelectOption(value: "ca", label: "Canada"),
+                                            SelectOption(value: "uk", label: "United Kingdom"),
+                                            SelectOption(value: "de", label: "Germany"),
+                                            SelectOption(value: "jp", label: "Japan"),
+                                        ],
+                                        selected: "us"
+                                    )
+                                }
                             }
                         }
                         demoCard("Form with CSRF") {
                             Form(
                                 action: "/submit",
                                 method: "post",
-                                id: "demo-form",
-                                csrfToken: (try? CSRFProtection.token(for: "demo-form", secret: "showcase-secret")) ?? ""
+                                id: ShowcaseForm.demo.scopeName,
+                                csrfToken: staticPreviewToken(for: ShowcaseForm.demo)
                             ) {
                                 VStack(spacing: 12) {
-                                    Label("Name:", for: "form-name").sheetClass(SheetClass.demoLabel)
-                                    Input(id: "form-name", placeholder: "Your name", type: .text)
-                                    Label("Message:", for: "form-message").sheetClass(SheetClass.demoLabel)
-                                    TextArea(id: "form-message", placeholder: "Your message", rows: 3)
-                                    Button("Submit", id: "form-submit", type: .submit)
+                                    LabeledField("Name:", labelClass: ClassName(SheetClass.demoLabel.css)) { field in
+                                        Input(id: field, placeholder: "Your name", type: .text)
+                                    }
+                                    LabeledField("Message:", labelClass: ClassName(SheetClass.demoLabel.css)) { field in
+                                        TextArea(id: field, placeholder: "Your message", rows: 3)
+                                    }
+                                    Button("Submit", id: ShowcaseRegion.formSubmit.idToken, type: .submit)
                                 }
                             }
                         }
                         demoCard("Custom Attributes") {
                             Input(
-                                id: "demo-attrs",
+                                id: ShowcaseRegion.demoAttrs.idToken,
                                 placeholder: "Custom attributes",
                                 type: .text,
                                 attributes: [
@@ -258,7 +440,7 @@ package struct ShowcasePage: View {
                 }
 
                 // 4. Buttons
-                section("Buttons", "buttons") {
+                section(.buttons) {
                     VStack(spacing: 16) {
                         Heading("Button with all types", level: .h2)
                         demoCard("Button Types") {
@@ -271,7 +453,7 @@ package struct ShowcasePage: View {
                         demoCard("Button States") {
                             VStack(spacing: 12) {
                                 HStack(spacing: 12) {
-                                    Button("Normal", id: "btn-normal", class: ClassName(SheetClass.button.css + " " + SheetClass.buttonPrimary.css), type: .button)
+                                    Button("Normal", id: ShowcaseRegion.btnNormal.idToken, class: ClassName(SheetClass.button.css + " " + SheetClass.buttonPrimary.css), type: .button)
                                     Button("Disabled", class: ClassName(SheetClass.button.css + " " + SheetClass.buttonPrimary.css), type: .button, disabled: true)
                                 }
                                 HStack(spacing: 12) {
@@ -283,7 +465,7 @@ package struct ShowcasePage: View {
                 }
 
                 // 5. Media
-                section("Media", "media") {
+                section(.media) {
                     VStack(spacing: 16) {
                         Heading("Media — self-contained, CSP-friendly", level: .h2)
                         demoCard("Inline SVG placeholder") {
@@ -305,7 +487,7 @@ package struct ShowcasePage: View {
                 }
 
                 // 6. Lists & Tables
-                section("Lists & Tables", "lists") {
+                section(.lists) {
                     VStack(spacing: 16) {
                         Heading("Unordered, ordered lists, and tables", level: .h2)
                         demoCard("Unordered List") {
@@ -323,7 +505,7 @@ package struct ShowcasePage: View {
                             }
                         }
                         demoCard("Table — wrapped, numeric columns, footer") {
-                            WebUITable(
+                            WebUITable<String>(
                                 headers: ["Name", "Role", "Status", "Requests"],
                                 rows: [
                                     [Text("Alice Chen"), Text("Admin"), Text("Active"), Text("1,204")],
@@ -337,7 +519,7 @@ package struct ShowcasePage: View {
                             )
                         }
                         demoCard("Table — compact density") {
-                            WebUITable(
+                            WebUITable<String>(
                                 headers: ["Service", "Region", "Latency (p95)"],
                                 rows: [
                                     [Text("api-gateway"), Text("us-east-1"), Text("42 ms")],
@@ -351,7 +533,7 @@ package struct ShowcasePage: View {
                             )
                         }
                         demoCard("Table — empty state") {
-                            WebUITable(
+                            WebUITable<String>(
                                 headers: ["Name", "Age", "City"],
                                 rows: [],
                                 emptyState: .init(
@@ -362,7 +544,7 @@ package struct ShowcasePage: View {
                             )
                         }
                         demoCard("Table — responsive (stacks on narrow screens)") {
-                            WebUITable(
+                            WebUITable<String>(
                                 headers: ["Order", "Item", "Price"],
                                 rows: [
                                     [Text("#4821"), Text("Mechanical keyboard"), Text("$149.00")],
@@ -388,7 +570,7 @@ package struct ShowcasePage: View {
                 }
 
                 // 6b. Data & Navigation
-                section("Data & Navigation", "data-nav") {
+                section(.dataNav) {
                     VStack(spacing: 16) {
                         Heading("Data & navigation primitives", level: .h2)
 
@@ -457,7 +639,7 @@ package struct ShowcasePage: View {
                 }
 
                 // 7. Semantic HTML
-                section("Semantic HTML", "semantic") {
+                section(.semantic) {
                     VStack(spacing: 16) {
                         Heading("Semantic HTML5 elements", level: .h2)
                         demoCard("Navigation") {
@@ -486,7 +668,7 @@ package struct ShowcasePage: View {
                 }
 
                 // 8. Modifiers
-                section("Modifiers", "modifiers") {
+                section(.modifiers) {
                     VStack(spacing: 16) {
                         Heading("All modifier methods demonstrated", level: .h2)
                         demoCard("Background & Foreground") {
@@ -560,7 +742,7 @@ package struct ShowcasePage: View {
                         }
                         demoCard("HTML Attributes (id, class)") {
                             Text("Custom ID and class")
-                                .id("custom-element")
+                                .id(ShowcaseRegion.customElement.idToken)
                                 .sheetClass(SheetClass.highlightBox)
                                 .padding(12)
                                 .backgroundColor("var(--color-warning-soft)")
@@ -579,7 +761,7 @@ package struct ShowcasePage: View {
                 }
 
                 // 9. Design System
-                section("Design System", "design-system") {
+                section(.designSystem) {
                     VStack(spacing: 16) {
                         Heading("Component catalog", level: .h2)
 
@@ -614,14 +796,14 @@ package struct ShowcasePage: View {
                         }
                         demoCard("WebUIInput — all states") {
                             VStack(spacing: 12) {
-                                WebUIInput(placeholder: "Normal input", state: .none, id: "demo-input-normal", label: "Normal input")
-                                WebUIInput(placeholder: "Error state", state: .error, id: "demo-input-error", label: "Error state")
-                                WebUIInput(placeholder: "Success state", state: .success, id: "demo-input-success", label: "Success state")
-                                WebUIInput(placeholder: "Warning state", state: .warning, id: "demo-input-warning", label: "Warning state")
-                                WebUIInput(placeholder: "Disabled input", disabled: true, id: "demo-input-disabled", label: "Disabled input")
-                                WebUIInput(placeholder: "With help text", id: "demo-input-help", label: "With help text", helpText: "Must be at least 3 characters")
-                                WebUIInput(placeholder: "With label", id: "demo-input-labeled", label: "Username")
-                                WebUIInput(placeholder: "Email type", id: "demo-input-email", type: .email, label: "Email")
+                                WebUIInput(placeholder: "Normal input", state: .none, id: ShowcaseRegion.demoInputNormal.idToken, label: "Normal input")
+                                WebUIInput(placeholder: "Error state", state: .error, id: ShowcaseRegion.demoInputError.idToken, label: "Error state")
+                                WebUIInput(placeholder: "Success state", state: .success, id: ShowcaseRegion.demoInputSuccess.idToken, label: "Success state")
+                                WebUIInput(placeholder: "Warning state", state: .warning, id: ShowcaseRegion.demoInputWarning.idToken, label: "Warning state")
+                                WebUIInput(placeholder: "Disabled input", disabled: true, id: ShowcaseRegion.demoInputDisabled.idToken, label: "Disabled input")
+                                WebUIInput(placeholder: "With help text", id: ShowcaseRegion.demoInputHelp.idToken, label: "With help text", helpText: "Must be at least 3 characters")
+                                WebUIInput(placeholder: "With label", id: ShowcaseRegion.demoInputLabeled.idToken, label: "Username")
+                                WebUIInput(placeholder: "Email type", id: ShowcaseRegion.demoInputEmail.idToken, type: .email, label: "Email")
                             }
                         }
                         demoCard("WebUICard — all variants") {
@@ -649,7 +831,7 @@ package struct ShowcasePage: View {
                                         Heading("Interactive Card", level: .h3)
                                         Paragraph("Hover over this card.")
                                     }.padding(16)
-                                }.id("card-interactive")
+                                }.id(ShowcaseRegion.cardInteractive.idToken)
                             }
                         }
                         demoCard("WebUIBadge — all variants and sizes") {
@@ -684,21 +866,21 @@ package struct ShowcasePage: View {
                         }
                         demoCard("WebUIAlert — with title and dismissible") {
                             VStack(spacing: 12) {
-                                WebUIAlert(tone: .info, title: "Heads up!", message: "This alert has a title and can be dismissed.", dismissible: true, id: "alert-demo-info")
+                                WebUIAlert(tone: .info, title: "Heads up!", message: "This alert has a title and can be dismissed.", dismissible: true, id: ShowcaseRegion.alertDemoInfo.idToken)
                                     .onDismiss { me, _ in [me.remove()] }
-                                WebUIAlert(tone: .warning, title: "Warning", message: "Dismissible warning alert.", dismissible: true, id: "alert-demo-warning")
+                                WebUIAlert(tone: .warning, title: "Warning", message: "Dismissible warning alert.", dismissible: true, id: ShowcaseRegion.alertDemoWarning.idToken)
                                     .onDismiss { me, _ in [me.remove()] }
                             }
                         }
                         demoCard("WebUITabs") {
                             WebUITabs(
                                 tabs: [
-                                    TabItem(id: "tab-overview", label: "Overview"),
-                                    TabItem(id: "tab-details", label: "Details"),
-                                    TabItem(id: "tab-settings", label: "Settings"),
+                                    TabItem(id: ShowcaseRegion.tabOverview.idToken, label: "Overview"),
+                                    TabItem(id: ShowcaseRegion.tabDetails.idToken, label: "Details"),
+                                    TabItem(id: ShowcaseRegion.tabSettings.idToken, label: "Settings"),
                                 ],
                                 activeTab: "tab-overview",
-                                id: "demo-tabs"
+                                id: ShowcaseRegion.demoTabs.idToken
                             )
                         }
                         demoCard("WebUIAvatar — all sizes") {
@@ -749,18 +931,18 @@ package struct ShowcasePage: View {
                             }
                         }
                         demoCard("WebUIToast — dismissible") {
-                            WebUIToast(tone: .info, message: "This toast can be dismissed.", id: "toast-demo", dismissible: true)
+                            WebUIToast(tone: .info, message: "This toast can be dismissed.", id: ShowcaseRegion.toastDemo.idToken, dismissible: true)
                                 .onDismiss { me, _ in [me.remove()] }
                         }
                         demoCard("WebUIModal") {
-                            WebUIModal(title: "Example Modal", id: "demo-modal") {
+                            WebUIModal(title: "Example Modal", id: ShowcaseRegion.modal.idToken) {
                                 VStack(spacing: 12) {
                                     Paragraph("This is the modal body content.")
                                     Paragraph("You can put any views here.")
                                 }
                             } footer: {
-                                WebUIButton("Close", appearance: .ghost, size: .sm, id: "modal-close", onTap: { _ in
-                                    [FragmentUpdate(id: "demo-modal", html: "")]
+                                WebUIButton("Close", appearance: .ghost, size: .sm, id: ShowcaseRegion.modalClose.idToken, onTap: { _ in
+                                    [FragmentUpdate(FragmentPatch.replace(ShowcaseRegion.modal) { EmptyView() })]
                                 })
                                 WebUIButton("Save", appearance: .primary, size: .sm)
                             }
@@ -825,7 +1007,7 @@ package struct ShowcasePage: View {
                                 WebUIBanner(tone: .success, title: "Deploy finished", message: "All 24 checks passed.")
                                 WebUIBanner(tone: .warning, message: "Your session expires in 5 minutes.")
                                 WebUIBanner(tone: .danger, title: "Payment failed", message: "The card was declined.")
-                                WebUIBanner(tone: .info, message: "This banner can be dismissed.", dismissible: true, id: "banner-demo")
+                                WebUIBanner(tone: .info, message: "This banner can be dismissed.", dismissible: true, id: ShowcaseRegion.bannerDemo.idToken)
                                     .onDismiss { me, _ in [me.remove()] }
                             }
                         }
@@ -871,24 +1053,24 @@ package struct ShowcasePage: View {
                         demoCard("WebUIField - label, note, counter, helper") {
                             VStack(spacing: 16) {
                                 LabeledContent(label: "Workspace name", controlID: "field-name", required: true, count: "4 / 32", helper: "Shown to everyone in the org.") {
-                                    WebUIInput(placeholder: "acme", id: "field-name")
+                                    WebUIInput(placeholder: "acme", id: ShowcaseRegion.fieldName.idToken)
                                 }
                                 LabeledContent(label: "API key", controlID: "field-key", note: "invalid", noteKind: .error, helper: "Regenerate it from the console.", helperIsError: true) {
-                                    WebUIInput(placeholder: "key_...", id: "field-key")
+                                    WebUIInput(placeholder: "key_...", id: ShowcaseRegion.fieldKey.idToken)
                                 }
                                 LabeledContent(label: "Domain", controlID: "field-domain", note: "available", noteKind: .success) {
-                                    WebUIInput(placeholder: "acme.dev", id: "field-domain")
+                                    WebUIInput(placeholder: "acme.dev", id: ShowcaseRegion.fieldDomain.idToken)
                                 }
                             }
                         }
                         demoCard("WebUIItem - rows with hover-revealed actions") {
                             Div {
                                 WebUIItem(title: "web-01", subtitle: "us-east-1", meta: "42 ms", icon: .server, selected: true, actions: [
-                                    WebUIButton("Open", appearance: .ghost, size: .sm),
-                                    WebUIButton("Restart", appearance: .danger, size: .sm)
+                                    WebUIButton("Open", appearance: .ghost, size: .sm).viewNode,
+                                    WebUIButton("Restart", appearance: .danger, size: .sm).viewNode
                                 ])
                                 WebUIItem(title: "api-01", subtitle: "eu-west-2", meta: "18 ms", icon: .server, actions: [
-                                    WebUIButton("Open", appearance: .ghost, size: .sm)
+                                    WebUIButton("Open", appearance: .ghost, size: .sm).viewNode
                                 ])
                                 WebUIItem(title: "search-01", subtitle: "us-west-2", meta: "61 ms", icon: .server)
                             }
@@ -899,12 +1081,12 @@ package struct ShowcasePage: View {
                                 WebUIToggleGroup.Option("web", "Web"),
                                 WebUIToggleGroup.Option("api", "API"),
                                 WebUIToggleGroup.Option("search", "Search", selected: true),
-                            ], id: "filter-chips")
+                            ], id: ShowcaseRegion.filterChips.idToken)
                         }
                         demoCard("WebUIScrollTop - with progress ring") {
                             Div(class: ClassName(SheetClass.scrollTopStage.css)) {
                                 Paragraph("The affordance floats over its stage and its ring fills with scroll progress.")
-                                WebUIScrollTop(progress: 0.35, id: "to-top")
+                                WebUIScrollTop(progress: 0.35, id: ShowcaseRegion.toTop.idToken)
                             }
                         }
                         demoCard("WebUINavbar - search slot and hamburger") {
@@ -912,7 +1094,7 @@ package struct ShowcasePage: View {
                                 WebUINavbar(
                                     brand: "Acme",
                                     links: [WebUINavbar.Link("Overview", href: "#", active: true), WebUINavbar.Link("Runs", href: "#")],
-                                    search: WebUINavbar.Search(placeholder: "Search runs", shortcut: "Ctrl K", id: "nav-search"),
+                                    search: WebUINavbar.Search(placeholder: "Search runs", shortcut: "Ctrl K", id: ShowcaseRegion.navSearch.idToken),
                                     mobileMenu: true
                                 ) {
                                     WebUIButton("New run", appearance: .primary, size: .sm)
@@ -921,16 +1103,16 @@ package struct ShowcasePage: View {
                         }
                         demoCard("WebUIMenu - header, search, sections, item chrome") {
                             HStack(alignment: .top, spacing: 16) {
-                                WebUIMenu(items: [
-                                    WebUIMenu.Item("Profile", icon: .user),
-                                    WebUIMenu.Item("Settings", icon: .settings, hint: "Ctrl ,"),
-                                    WebUIMenu.Item("Invite teammates", icon: .plus, dividerBefore: true),
+                                WebUIMenu<String>(items: [
+                                    WebUIMenu<String>.Item("Profile", icon: .user),
+                                    WebUIMenu<String>.Item("Settings", icon: .settings, hint: "Ctrl ,"),
+                                    WebUIMenu<String>.Item("Invite teammates", icon: .plus, dividerBefore: true),
                                 ], header: "Account", panel: true)
-                                WebUIMenu(items: [
-                                    WebUIMenu.Item("Overview", active: true),
-                                    WebUIMenu.Item("Members", avatar: "DA", section: "Team"),
-                                    WebUIMenu.Item("Billing", submenu: true),
-                                    WebUIMenu.Item("Delete workspace", danger: true, dividerBefore: true),
+                                WebUIMenu<String>(items: [
+                                    WebUIMenu<String>.Item("Overview", active: true),
+                                    WebUIMenu<String>.Item("Members", avatar: "DA", section: "Team"),
+                                    WebUIMenu<String>.Item("Billing", submenu: true),
+                                    WebUIMenu<String>.Item("Delete workspace", danger: true, dividerBefore: true),
                                 ], search: "Find a page", panel: true)
                             }
                         }
@@ -938,75 +1120,75 @@ package struct ShowcasePage: View {
                 }
 
                 // 9b. Shell Components
-                section("Shell Components", "shell") {
+                section(.shell) {
                     VStack(spacing: 16) {
                         Heading("App-frame shell building blocks", level: .h2)
 
                         demoCard("WebUISidebar — full + rail") {
                             VStack(alignment: .leading, spacing: 12) {
-                                WebUISidebar(
+                                WebUISidebar<SidebarDemoItem>(
                                     items: [
-                                        WebUISidebarItem(id: "chat", label: "Chat", icon: .bot, badge: "4"),
-                                        WebUISidebarItem(id: "bots", label: "Bots", icon: .users),
-                                        WebUISidebarItem(id: "settings", label: "Settings", icon: .settings),
+                                        WebUISidebarItem(id: .chat, label: "Chat", icon: .bot, badge: "4"),
+                                        WebUISidebarItem(id: .bots, label: "Bots", icon: .users),
+                                        WebUISidebarItem(id: .settings, label: "Settings", icon: .settings),
                                     ],
-                                    activeID: "chat",
-                                    id: "showcase-sidebar",
+                                    activeID: .chat,
+                                    id: ShowcaseRegion.showcaseSidebar.idToken,
                                     header: "Navigation"
                                 )
-                                WebUISidebar(
+                                WebUISidebar<SidebarDemoItem>(
                                     items: [
-                                        WebUISidebarItem(id: "chat", label: "Chat", icon: .bot),
-                                        WebUISidebarItem(id: "bots", label: "Bots", icon: .users),
-                                        WebUISidebarItem(id: "settings", label: "Settings", icon: .settings),
+                                        WebUISidebarItem(id: .chat, label: "Chat", icon: .bot),
+                                        WebUISidebarItem(id: .bots, label: "Bots", icon: .users),
+                                        WebUISidebarItem(id: .settings, label: "Settings", icon: .settings),
                                     ],
-                                    activeID: "bots",
-                                    id: "showcase-rail",
+                                    activeID: .bots,
+                                    id: ShowcaseRegion.showcaseRail.idToken,
                                     style: .rail
                                 )
                             }
                         }
 
                         demoCard("WebUISegmentedControl") {
-                            WebUISegmentedControl(
+                            WebUISegmentedControl<SegmentedDemoItem>(
                                 items: [
-                                    WebUISegmentedItem(id: "sessions", label: "Sessions", count: 3),
-                                    WebUISegmentedItem(id: "cli", label: "CLI", count: 0),
+                                    WebUISegmentedItem(id: .sessions, label: "Sessions", count: 3),
+                                    WebUISegmentedItem(id: .cli, label: "CLI", count: 0),
                                 ],
-                                selectedID: "sessions",
-                                id: "showcase-segmented"
+                                selectedID: .sessions,
+                                id: ShowcaseRegion.showcaseSegmented.idToken
                             )
                         }
 
                         demoCard("WebUISearchField") {
-                            WebUISearchField(placeholder: "Filter conversations", id: "showcase-search", ariaLabel: "Filter conversations")
+                            WebUISearchField(placeholder: "Filter conversations", id: ShowcaseRegion.showcaseSearch.idToken, ariaLabel: "Filter conversations")
                         }
 
                         demoCard("WebUIListView") {
-                            WebUIListView(
+                            WebUIListView<ListDemoItem>(
                                 items: [
-                                    WebUIListItem(id: "one", title: "ARC Agent", subtitle: "local", icon: .bot),
-                                    WebUIListItem(id: "two", title: "Qwen 3.8", subtitle: "@qwen", meta: "7m", icon: .users),
+                                    WebUIListItem(id: .one, title: "ARC Agent", subtitle: "local", icon: .bot),
+                                    WebUIListItem(id: .two, title: "Qwen 3.8", subtitle: "@qwen", meta: "7m", icon: .users),
                                 ],
-                                selectedID: "one",
-                                id: "showcase-list"
+                                selectedID: .one,
+                                id: ShowcaseRegion.showcaseList.idToken
                             )
                         }
 
                         demoCard("WebUIComposer") {
-                            WebUIComposer(placeholder: "Message", inputID: "showcase-input", id: "showcase-composer", ariaLabel: "Message")
+                            WebUIComposer(placeholder: "Message", inputID: "showcase-input", id: ShowcaseRegion.showcaseComposer.idToken, ariaLabel: "Message")
                         }
 
                         demoCard("WebUIPanel") {
                             WebUIPanel(title: "Workspace", subtitle: "2", edge: .leading) {
-                                WebUISearchField(placeholder: "Filter", id: "showcase-panel-search", ariaLabel: "Filter")
-                                WebUITree(
-                                    nodes: [WebUITree.Node(id: "a", label: "arc-agent", icon: .folder, children: [
-                                        WebUITree.Node(id: "s", label: "Sources", icon: .folder, children: [
-                                            WebUITree.Node(id: "f", label: "main.swift", icon: .fileText),
+                                WebUISearchField(placeholder: "Filter", id: ShowcaseRegion.showcasePanelSearch.idToken, ariaLabel: "Filter")
+                                WebUITree<DemoTreeNode>(
+                                    nodes: [WebUITree<DemoTreeNode>.Node(id: .a, label: "arc-agent", icon: .folder, children: [
+                                        WebUITree<DemoTreeNode>.Node(id: .s, label: "Sources", icon: .folder, children: [
+                                            WebUITree<DemoTreeNode>.Node(id: .f, label: "main.swift", icon: .fileText),
                                         ]),
                                     ])],
-                                    expanded: ["a", "s"]
+                                    expanded: [.a, .s]
                                 )
                             }
                         }
@@ -1014,7 +1196,7 @@ package struct ShowcasePage: View {
                 }
 
                 // 10. Event Handling
-                section("Event Handling", "events") {
+                section(.events) {
                     VStack(spacing: 16) {
                         Heading("Interactive demos with backend event handlers", level: .h2)
                         demoCard("Click Counter") {
@@ -1024,21 +1206,21 @@ package struct ShowcasePage: View {
                                     counterValue(state.count)
                                 }
                                 HStack(spacing: 12) {
-                                    WebUIButton("−", appearance: .primary, size: .lg, id: "btn-decrement", onTap: { _ in
+                                    WebUIButton("−", appearance: .primary, size: .lg, id: ShowcaseRegion.btnDecrement.idToken, onTap: { _ in
                                         let next = door.commit { $0.count -= 1 }
-                                        return [FragmentUpdate(id: "counter-value", html: counterValue(next.state.count).markup.html)]
+                                        return [FragmentUpdate(FragmentPatch.replace(ShowcaseRegion.counterValue) { counterValue(next.state.count) })]
                                     }).ariaLabel("Decrement")
-                                    WebUIButton("+", appearance: .primary, size: .lg, id: "btn-increment", onTap: { _ in
+                                    WebUIButton("+", appearance: .primary, size: .lg, id: ShowcaseRegion.btnIncrement.idToken, onTap: { _ in
                                         let next = door.commit { $0.count += 1 }
-                                        return [FragmentUpdate(id: "counter-value", html: counterValue(next.state.count).markup.html)]
+                                        return [FragmentUpdate(FragmentPatch.replace(ShowcaseRegion.counterValue) { counterValue(next.state.count) })]
                                     })
                                 }
-                                WebUIButton("Reset", appearance: .ghost, size: .sm, id: "btn-reset")
+                                WebUIButton("Reset", appearance: .ghost, size: .sm, id: ShowcaseRegion.btnReset.idToken)
                                     .onOptimisticClick(
-                                        predict: { [FragmentUpdate(id: "counter-value", html: counterValue(0).markup.html)] },
+                                        predict: { [FragmentUpdate(FragmentPatch.replace(ShowcaseRegion.counterValue) { counterValue(0) })] },
                                         perform: { _ in
                                             let next = door.commit { $0.count = 0 }
-                                            return [FragmentUpdate(id: "counter-value", html: counterValue(next.state.count).markup.html)]
+                                            return [FragmentUpdate(FragmentPatch.replace(ShowcaseRegion.counterValue) { counterValue(next.state.count) })]
                                         }
                                     )
                             }
@@ -1046,16 +1228,17 @@ package struct ShowcasePage: View {
                         demoCard("Form Echo") {
                             VStack(spacing: 12) {
                                 Paragraph("Type something and submit — the server echoes it back.")
-                                Form(action: "#", method: "post", id: "echo-form") {
+                                Form(action: "#", method: "post", id: ShowcaseRegion.echoForm.idToken) {
                                     VStack(spacing: 12) {
-                                        Label("Your message:", for: "echo-input").sheetClass(SheetClass.demoLabel)
-                                        Input(id: "echo-input", name: "message", placeholder: "Type something...", type: .text)
-                                        WebUIButton("Send", appearance: .primary, id: "echo-submit")
+                                        LabeledField("Your message:", labelClass: ClassName(SheetClass.demoLabel.css)) { field in
+                                            Input(id: field, name: "message", placeholder: "Type something...", type: .text)
+                                        }
+                                        WebUIButton("Send", appearance: .primary, id: ShowcaseRegion.echoSubmit.idToken)
                                     }
                                 }
                                 .onFragments(.submit) { event in
                                     let next = door.commit { $0.echo = event.string("message") ?? "" }
-                                    return [FragmentUpdate(id: "echo-result", html: echoResult(next.state.echo).markup.html)]
+                                    return [FragmentUpdate(FragmentPatch.replace(ShowcaseRegion.echoResult) { echoResult(next.state.echo) })]
                                 }
                                 echoResult(state.echo)
                             }
@@ -1063,11 +1246,11 @@ package struct ShowcasePage: View {
                         demoCard("Live Preview") {
                             VStack(spacing: 12) {
                                 Paragraph("Type in the input — the preview updates in real time.")
-                                Label("Type here:", for: "preview-input").sheetClass(SheetClass.demoLabel)
-                                Input(id: "preview-input", placeholder: "Type to preview...", type: .text)
+                                Label("Type here:", for: ShowcaseRegion.previewInput).sheetClass(SheetClass.demoLabel)
+                                Input(id: ShowcaseRegion.previewInput, placeholder: "Type to preview...", type: .text)
                                     .onFragments(.input) { event in
                                         let next = door.commit { $0.preview = event.value ?? "" }
-                                        return [FragmentUpdate(id: "preview-output", html: previewOutput(next.state.preview).markup.html)]
+                                        return [FragmentUpdate(FragmentPatch.replace(ShowcaseRegion.previewOutput) { previewOutput(next.state.preview) })]
                                     }
                                 Div(class: ClassName(SheetClass.previewBox.css)) {
                                     previewOutput(state.preview)
@@ -1085,18 +1268,19 @@ package struct ShowcasePage: View {
                             VStack(spacing: 12) {
                                 Paragraph("Send a message: it round-trips over the websocket and the server appends it.")
                                 liveChat(state)
-                                Form(action: "#", method: "post", id: "chat-form") {
+                                Form(action: "#", method: "post", id: ShowcaseRegion.chatForm.idToken) {
                                     VStack(spacing: 12) {
-                                        Label("Message:", for: "chat-input").sheetClass(SheetClass.demoLabel)
-                                        Input(id: "chat-input", name: "message", placeholder: "Say something...", type: .text)
-                                        WebUIButton("Send", appearance: .primary, id: "chat-send")
+                                        LabeledField("Message:", labelClass: ClassName(SheetClass.demoLabel.css)) { field in
+                                            Input(id: field, name: "message", placeholder: "Say something...", type: .text)
+                                        }
+                                        WebUIButton("Send", appearance: .primary, id: ShowcaseRegion.chatSend.idToken)
                                     }
                                 }
                                 .onFragments(.submit) { event in
                                     let text = event.string("message") ?? ""
                                     guard !text.isEmpty else { return [] }
                                     let next = door.commit { $0.appendChat(text) }
-                                    return [FragmentUpdate(id: "live-chat", html: liveChat(next.state).markup.html)]
+                                    return [FragmentUpdate(FragmentPatch.replace(ShowcaseRegion.liveChat) { liveChat(next.state) })]
                                 }
                             }
                         }
@@ -1121,7 +1305,7 @@ package struct ShowcasePage: View {
                                     meta: "rejected: over quota",
                                     state: .failed,
                                     removable: true,
-                                    id: "att-demo"
+                                    id: ShowcaseRegion.attDemo.idToken
                                 )
                                 .onDismiss { me, _ in [me.remove()] }
                             }
@@ -1130,7 +1314,7 @@ package struct ShowcasePage: View {
                 }
 
                 // 11. Charts
-                section("Charts", "charts") {
+                section(.charts) {
                     VStack(spacing: 16) {
                         Heading("WebUIChart suite", level: .h2)
                         Paragraph("Server-rendered inline-SVG charts mirroring the SwiftUI Charts API. No JS dependencies — styling comes from the design-system tokens, and it reflows in dark mode automatically. Each chart declares the width it was designed for (320 units here), so its 12px labels stay 12px and the plot is fully visible at any container width; a container below 92% of that width pans the plot rather than shrinking the text.")
@@ -1283,7 +1467,7 @@ package struct ShowcasePage: View {
                     }
                 }
 
-                section("CSS Theme", "theme") {
+                section(.theme) {
                     VStack(spacing: 16) {
                         Heading("Design tokens and CSS custom properties", level: .h2)
                         demoCard("Color Palette") {
@@ -1334,7 +1518,7 @@ package struct ShowcasePage: View {
                 }
 
                 // 13. Icons
-                section("Icons", "icons") {
+                section(.icons) {
                     VStack(spacing: 16) {
                         Heading("WebUIIcon suite", level: .h2)
                         Paragraph("Stroke-based inline-SVG icons generated from the `designer/icons/icon-manifest.json` catalog (618 glyphs, Feather/MIT + Lucide/ISC geometry). Each icon inherits `currentColor`, so it takes the surrounding text color by default and recolors with `.foregroundColor(_:)`.")
@@ -1383,16 +1567,16 @@ package struct ShowcasePage: View {
                         }
                         demoCard("In composition (tree + empty state + alert)") {
                             VStack(spacing: 12) {
-                                WebUITree(
+                                WebUITree<DemoTreeNode>(
                                     nodes: [
-                                        WebUITree.Node(id: "src", label: "src", icon: .folder, children: [
-                                            WebUITree.Node(id: "views", label: "views", icon: .folder, children: [
-                                                WebUITree.Node(id: "HomeView", label: "HomeView.swift", icon: .fileText),
-                                                WebUITree.Node(id: "SettingsView", label: "SettingsView.swift", icon: .fileText)
+                                        WebUITree<DemoTreeNode>.Node(id: .src, label: "src", icon: .folder, children: [
+                                            WebUITree<DemoTreeNode>.Node(id: .views, label: "views", icon: .folder, children: [
+                                                WebUITree<DemoTreeNode>.Node(id: .homeView, label: "HomeView.swift", icon: .fileText),
+                                                WebUITree<DemoTreeNode>.Node(id: .settingsView, label: "SettingsView.swift", icon: .fileText)
                                             ])
                                         ])
                                     ],
-                                    expanded: ["src", "views"]
+                                    expanded: [.src, .views]
                                 )
                                 WebUIEmptyState(icon: .inbox, title: "No messages yet", message: "Check back later or connect a new account.")
                                 WebUIAlert(tone: .success, title: "Deployed", message: "Release 2.3.1 is now live in production.")
@@ -1449,10 +1633,10 @@ package struct ShowcasePage: View {
     /// the builder already hands every block a `ViewNode`, so this helper takes
     /// one and adds nothing — no erasure boundary, no per-section frame. the
     /// markup is identical: a node renders its children in order.
-    func section(_ title: String, _ id: String, @ViewBuilder content: () -> ViewNode) -> ViewNode {
+    func section(_ section: ShowcaseSection, @ViewBuilder content: () -> ViewNode) -> ViewNode {
         Section(class: ClassName(SheetClass.showcaseSection.css)) {
             content()
-        }.id(id).viewNode
+        }.id(section.fragmentSlug).viewNode
     }
 
     func demoCard<C: View>(_ title: String, @ViewBuilder content: () -> C) -> some View {

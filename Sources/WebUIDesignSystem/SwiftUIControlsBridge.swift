@@ -54,12 +54,14 @@ public struct Stepper: View {
 	/// this component's own class for a shared size — the sheet's bytes are
 	/// unchanged for sm/md/lg; xl forwards the same pattern (a theme can honor it).
 	private static func classFor(_ size: ControlSize) -> String {
+		var classes = SheetClass.stepper.css
 		switch size {
-			case .sm: return " stepper--sm"
-			case .md: return ""
-			case .lg: return " stepper--lg"
-			case .xl: return " stepper--xl"
+			case .sm: classes += " " + SheetClass.stepperSm.css
+			case .md: break
+			case .lg: classes += " " + SheetClass.stepperLg.css
+			case .xl: classes += " " + SheetClass.stepperXl.css
 		}
+		return classes
 	}
 
 	/// the twin's shape: a value, a size, an optional routing pair.
@@ -106,7 +108,7 @@ public struct Stepper: View {
 	}
 
 	public var body: some View {
-		var root: [ElementAttribute] = [.class(ClassName("stepper\(Self.classFor(size))"))]
+		var root: [ElementAttribute] = [.class(ClassName(Self.classFor(size)))]
 		if let id {
 			root.append(contentsOf: wiredControlAttributeList(id: id, event: .click, handler: onChange))
 		}
@@ -166,26 +168,26 @@ public struct ProgressView: View {
 	/// this component's own class for a shared tone. a tone this component
 	/// never offered forwards the same pattern (`"progress--neutral"`) rather than
 	/// silently rendering the default — the class stays an extension point.
-	private static func classFor(_ tone: Tone) -> String {
+	private static func classFor(_ tone: Tone) -> SheetClass {
 		switch tone {
-			case .neutral: return "progress--neutral"
-			case .primary: return "progress--primary"
-			case .secondary: return "progress--secondary"
-			case .info: return "progress--info"
-			case .success: return "progress--success"
-			case .warning: return "progress--warning"
-			case .danger: return "progress--danger"
+			case .neutral: return SheetClass.progressNeutral
+			case .primary: return SheetClass.progressPrimary
+			case .secondary: return SheetClass.progressSecondary
+			case .info: return SheetClass.progressInfo
+			case .success: return SheetClass.progressSuccess
+			case .warning: return SheetClass.progressWarning
+			case .danger: return SheetClass.progressDanger
 		}
 	}
 
 	/// this component's own class for a shared size — the sheet's bytes are
 	/// unchanged for sm/md/lg; xl forwards the same pattern (a theme can honor it).
-	private static func classFor(_ size: ControlSize) -> String {
+	private static func classFor(_ size: ControlSize) -> SheetClass {
 		switch size {
-			case .sm: return "progress--sm"
-			case .md: return "progress--md"
-			case .lg: return "progress--lg"
-			case .xl: return "progress--xl"
+			case .sm: return SheetClass.progressSm
+			case .md: return SheetClass.progressMd
+			case .lg: return SheetClass.progressLg
+			case .xl: return SheetClass.progressXl
 		}
 	}
 
@@ -283,7 +285,7 @@ public struct ProgressView: View {
 	private var linearNode: ViewNode {
 		let pct = Int(value * 100)
 		let root: [ElementAttribute] = [
-			.class(ClassName("progress \(Self.classFor(tone)) \(Self.classFor(effectiveSize))")),
+			.class(ClassName(SheetClass.progress.css + " " + Self.classFor(tone).css + " " + Self.classFor(effectiveSize).css)),
 			.role(.progressbar),
 			.aria([.valuenow(pct), .valuemin(0), .valuemax(100)]),
 		]
@@ -370,15 +372,15 @@ public struct Gauge: View {
 
 	public var body: some View {
 		let pct = Int(value * 100)
-		let toneClass: String
+		let toneClass: SheetClass
 		switch tone {
-			case .neutral: toneClass = "progress--neutral"
-			case .primary: toneClass = "progress--primary"
-			case .secondary: toneClass = "progress--secondary"
-			case .info: toneClass = "progress--info"
-			case .success: toneClass = "progress--success"
-			case .warning: toneClass = "progress--warning"
-			case .danger: toneClass = "progress--danger"
+			case .neutral: toneClass = SheetClass.progressNeutral
+			case .primary: toneClass = SheetClass.progressPrimary
+			case .secondary: toneClass = SheetClass.progressSecondary
+			case .info: toneClass = SheetClass.progressInfo
+			case .success: toneClass = SheetClass.progressSuccess
+			case .warning: toneClass = SheetClass.progressWarning
+			case .danger: toneClass = SheetClass.progressDanger
 		}
 		return Element(.div, [.sheetClass(SheetClass.stat)]) {
 			Element(.div, [.sheetClass(SheetClass.statRow)]) {
@@ -386,7 +388,7 @@ public struct Gauge: View {
 				Element(.span, [.sheetClass(SheetClass.statValue)]) { Text(display ?? "\(pct)%") }
 			}
 			Element(.div, [
-				.class(ClassName("progress \(toneClass) progress--md")),
+				.class(ClassName(SheetClass.progress.css + " " + toneClass.css + " " + SheetClass.progressMd.css)),
 				.role(.progressbar),
 				.aria([.valuenow(pct), .valuemin(0), .valuemax(100)]),
 			]) {
@@ -553,16 +555,20 @@ public struct TextEditor: View {
 /// rows route a click to the single `onSelect` handler, dispatched on
 /// `event.data["targetId"]`; row children are `pointer-events: none` so clicks
 /// resolve to the row.
-public struct List: View {
+///
+/// the row identity is the caller's own type (`ItemID`): `Item.id` and
+/// `selectedID` speak it, so a selection that names no row cannot be rendered.
+/// each row's element id spells ``renderedID(_:)``'s readable form of the id.
+public struct List<ItemID: Hashable & Sendable>: View {
 	/// one selectable row.
 	public struct Item: Sendable, Equatable {
-		public let id: String
+		public let id: ItemID
 		public let title: String
 		public let subtitle: String?
 		public let meta: String?
 		public let icon: IconName?
 
-		public init(id: String, title: String, subtitle: String? = nil, meta: String? = nil, icon: IconName? = nil) {
+		public init(id: ItemID, title: String, subtitle: String? = nil, meta: String? = nil, icon: IconName? = nil) {
 			self.id = id
 			self.title = title
 			self.subtitle = subtitle
@@ -572,11 +578,11 @@ public struct List: View {
 	}
 
 	public let items: [Item]
-	public let selectedID: String?
+	public let selectedID: ItemID?
 	public let id: String
 	public let onSelect: EventHandler?
 
-	public init(items: [Item], selectedID: String? = nil, id: String, onSelect: EventHandler? = nil) {
+	public init(items: [Item], selectedID: ItemID? = nil, id: String, onSelect: EventHandler? = nil) {
 		self.items = items
 		self.selectedID = selectedID
 		self.id = id
@@ -613,10 +619,11 @@ public struct List: View {
 
 		var rows: [ViewNode] = []
 		for item in items {
-			let selected = item.id == selectedID ? " list__item--selected" : ""
+			var itemClass = SheetClass.listItem.css
+			if item.id == selectedID { itemClass += " " + SheetClass.listItemSelected.css }
 			rows.append(Element(.li, [
-				.class(ClassName("list__item\(selected)")),
-				.id(item.id),
+				.class(ClassName(itemClass)),
+				.id(renderedID(item.id)),
 			]) {
 				.group(rowChildren(item))
 			}.viewNode)
@@ -797,8 +804,10 @@ public struct NavigationStack: View {
 
 	/// one link's attributes: the class ladder, the derived id, the href.
 	private func linkAttributes(_ link: Link, index: Int) -> [ElementAttribute] {
+		var linkClass = SheetClass.navbarLink.css
+		if link.active { linkClass += " " + SheetClass.navbarLinkActive.css }
 		var attributes: [ElementAttribute] = [
-			.class(ClassName("navbar__link\(link.active ? " navbar__link--active" : "")")),
+			.class(ClassName(linkClass)),
 		]
 		if let id { attributes.append(.id("\(id)-link-\(index)")) }
 		attributes.append(.href(link.href))
@@ -806,12 +815,14 @@ public struct NavigationStack: View {
 	}
 
 	public var body: some View {
-		let barClass = ClassName("navbar\(sticky ? " navbar--sticky" : "")")
+		let barClass = sticky
+			? SheetClass.navbar.css + " " + SheetClass.navbarSticky.css
+			: SheetClass.navbar.css
 		if let content {
-			return Element(.nav, [.class(barClass)]) { content }
+			return Element(.nav, [.class(ClassName(barClass))]) { content }
 		}
 
-		var root: [ElementAttribute] = [.class(barClass)]
+		var root: [ElementAttribute] = [.class(ClassName(barClass))]
 		if let id {
 			root.append(contentsOf: wiredControlAttributeList(id: id, event: .click, handler: onNavigate))
 		}
@@ -890,8 +901,11 @@ public struct NavigationLink: View {
 	}
 
 	public var body: some View {
+		let linkClass = active
+			? SheetClass.navbarLink.css + " " + SheetClass.navbarLinkActive.css
+			: SheetClass.navbarLink.css
 		var attributes: [ElementAttribute] = [
-			.class(ClassName("navbar__link\(active ? " navbar__link--active" : "")")),
+			.class(ClassName(linkClass)),
 		]
 		if let id { attributes.append(.id(id)) }
 		attributes.append(.href(destination))
@@ -908,29 +922,35 @@ public struct NavigationLink: View {
 /// the window-chrome strip (``WebUITabBar``, `.tab-bar`) is a denser surface
 /// with its own close affordance; the sheet declares both families, and the
 /// two do not collapse into one markup, so the bar keeps its own renderer.
-public struct TabView: View {
+///
+/// the tab identity is the caller's own type (`ID`): `Tab.id`, `activeTab` and
+/// the handler's payload speak it, so a tab outside the strip cannot be
+/// selected and a handler cannot receive a tab the strip does not show. each
+/// tab's derived id and `data-tab` value spell ``renderedID(_:)``'s readable
+/// form of the id.
+public struct TabView<ID: Hashable & Sendable>: View {
 	/// one tab: the id it selects under and its label.
 	public struct Tab: Sendable {
-		public let id: String
+		public let id: ID
 		public let label: String
-		public init(id: String, label: String) {
+		public init(id: ID, label: String) {
 			self.id = id
 			self.label = label
 		}
 	}
 
 	public let tabs: [Tab]
-	public let activeTab: String
+	public let activeTab: ID
 	public let id: String?
 	/// tab-switch handler. receives `(me, tabID)` — `me` is the tablist root
-	/// ref (the stable `id`), `tabID` the clicked tab's id.
-	public var onSelect: (@Sendable (ElementRef, String) async -> [FragmentUpdate])?
+	/// ref (the stable `id`), `tabID` the clicked tab's typed id.
+	public var onSelect: (@Sendable (ElementRef, ID) async -> [FragmentUpdate])?
 
 	public init(
 		tabs: [Tab],
-		activeTab: String,
+		activeTab: ID,
 		id: String? = nil,
-		onSelect: (@Sendable (ElementRef, String) async -> [FragmentUpdate])? = nil
+		onSelect: (@Sendable (ElementRef, ID) async -> [FragmentUpdate])? = nil
 	) {
 		self.tabs = tabs
 		self.activeTab = activeTab
@@ -942,18 +962,20 @@ public struct TabView: View {
 	/// tab role with its selected state, the data payload, the derived id,
 	/// then the routing pair.
 	private func tabAttributes(_ tab: Tab, base: String?, me: ElementRef) -> [ElementAttribute] {
+		let tabID = renderedID(tab.id)
+		var tabClass = SheetClass.tabsTab.css
+		if tab.id == activeTab { tabClass += " " + SheetClass.tabsTabActive.css }
 		var attributes: [ElementAttribute] = [
-			.class(ClassName("tabs__tab\(tab.id == activeTab ? " tabs__tab--active" : "")")),
+			.class(ClassName(tabClass)),
 			.role(.tab),
 			.aria([.selected(tab.id == activeTab ? .yes : .no)]),
-			.data(name: "tab", value: tab.id),
+			.data(name: "tab", value: tabID),
 		]
-		if let base { attributes.append(.id("\(base)-\(tab.id)")) }
+		if let base { attributes.append(.id("\(base)-\(tabID)")) }
 		if let onSelect, let base {
 			let handler = onSelect
-			let tabID = tab.id
 			attributes.append(contentsOf: wiredControlAttributeList(
-				id: "\(base)-\(tabID)", handler: { _ in await handler(me, tabID) }
+				id: "\(base)-\(tabID)", handler: { _ in await handler(me, tab.id) }
 			))
 		}
 		return attributes
@@ -978,7 +1000,7 @@ public struct TabView: View {
 
 public extension TabView {
 	/// attach a tab-switch handler (fluent form; same drill as the twin's).
-	func onSelect(_ handler: @escaping @Sendable (ElementRef, String) async -> [FragmentUpdate]) -> Self {
+	func onSelect(_ handler: @escaping @Sendable (ElementRef, ID) async -> [FragmentUpdate]) -> Self {
 		var copy = self
 		copy.onSelect = handler
 		return copy
@@ -1075,8 +1097,11 @@ public struct LabeledContent: View {
 	public var body: some View {
 		var row: [ViewNode] = []
 		if let label {
+			let labelClass = required
+				? SheetClass.fieldLabel.css + " " + SheetClass.fieldLabelRequired.css
+				: SheetClass.fieldLabel.css
 			var attributes: [ElementAttribute] = [
-				.class(ClassName("field__label\(required ? " field__label--required" : "")")),
+				.class(ClassName(labelClass)),
 			]
 			if let controlID { attributes.append(.for(controlID)) }
 			row.append(Element(.label, attributes) { Text(label) }.viewNode)
@@ -1095,7 +1120,10 @@ public struct LabeledContent: View {
 			}
 			children
 			if let helper {
-				Element(.span, [.class(ClassName("field__helper\(helperIsError ? " field__helper--error" : "")"))]) {
+				let helperClass = helperIsError
+					? SheetClass.fieldHelper.css + " " + SheetClass.fieldHelperError.css
+					: SheetClass.fieldHelper.css
+				Element(.span, [.class(ClassName(helperClass))]) {
 					Text(helper)
 				}
 			}
@@ -1132,6 +1160,16 @@ public struct AsyncImage: View {
 		case square = "aspect--1-1"
 		case widescreen = "aspect--16-9"
 		case standard = "aspect--4-3"
+
+		/// the sheet token for this frame: the enum's raw values are the 1.x
+		/// class fragments, so the token is the typed spelling of the same rule.
+		fileprivate var sheetToken: SheetClass {
+			switch self {
+				case .square: return SheetClass.aspect11
+				case .widescreen: return SheetClass.aspect169
+				case .standard: return SheetClass.aspect43
+			}
+		}
 	}
 
 	public let url: String
@@ -1145,7 +1183,7 @@ public struct AsyncImage: View {
 	}
 
 	public var body: some View {
-		Element(.div, [.class(ClassName("aspect \(aspect.rawValue)"))]) {
+		Element(.div, [.class(ClassName(SheetClass.aspect.css + " " + aspect.sheetToken.css))]) {
 			VoidElement(.img, [
 				.class("skeleton skeleton--rect"),
 				.src(url),
@@ -1177,7 +1215,7 @@ public struct VideoPlayer: View {
 			.src(src),
 		]
 		if controls { attributes.append(.flag(.controls)) }
-		return Element(.div, [.class(ClassName("aspect \(aspect.rawValue)"))]) {
+		return Element(.div, [.class(ClassName(SheetClass.aspect.css + " " + aspect.sheetToken.css))]) {
 			Element(.video, attributes)
 		}
 	}

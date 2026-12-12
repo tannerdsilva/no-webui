@@ -67,7 +67,7 @@ struct SwiftUIControlsCollapseTests {
 
 	@Test("List renders the sheet's list family")
 	func listRenders() {
-		let html = List(items: [.init(id: "a", title: "Alpha"), .init(id: "b", title: "Beta")], selectedID: "b", id: "l").markup.html
+		let html = List<String>(items: [.init(id: "a", title: "Alpha"), .init(id: "b", title: "Beta")], selectedID: "b", id: "l").markup.html
 		#expect(html.hasPrefix("<ul class=\"list\" id=\"l\""), "got: \(html)")
 		#expect(html.contains("class=\"list__item list__item--selected\" id=\"b\""), "got: \(html)")
 	}
@@ -102,7 +102,7 @@ struct SwiftUIControlsCollapseTests {
 
 	@Test("TabView renders the sheet's tabs")
 	func tabViewRenders() {
-		let html = TabView(tabs: [.init(id: "a", label: "A"), .init(id: "b", label: "B")], activeTab: "b").markup.html
+		let html = TabView<String>(tabs: [.init(id: "a", label: "A"), .init(id: "b", label: "B")], activeTab: "b").markup.html
 		#expect(html.hasPrefix("<nav class=\"tabs\""), "got: \(html)")
 		#expect(html.contains("tabs__tab tabs__tab--active"), "got: \(html)")
 	}
@@ -243,9 +243,9 @@ struct SwiftUIControlsCollapseTests {
 	@Test("WebUIListView forwards to List byte for byte")
 	@available(*, deprecated, message: "byte-parity probe for a deprecated twin")
 	func listViewTwinParity() {
-		let items = [WebUIListItem(id: "a", title: "Alpha", subtitle: "s", meta: "m"), WebUIListItem(id: "b", title: "Beta")]
-		let twin = WebUIListView(items: items, selectedID: "a", id: "l").markup.html
-		let replacement = List(
+		let items = [WebUIListItem<String>(id: "a", title: "Alpha", subtitle: "s", meta: "m"), WebUIListItem<String>(id: "b", title: "Beta")]
+		let twin = WebUIListView<String>(items: items, selectedID: "a", id: "l").markup.html
+		let replacement = List<String>(
 			items: [.init(id: "a", title: "Alpha", subtitle: "s", meta: "m"), .init(id: "b", title: "Beta")],
 			selectedID: "a",
 			id: "l"
@@ -283,7 +283,7 @@ struct SwiftUIControlsCollapseTests {
 	@available(*, deprecated, message: "byte-parity probe for a deprecated twin")
 	func tabsTwinParity() {
 		let twin = WebUITabs(tabs: [TabItem(id: "a", label: "A"), TabItem(id: "b", label: "B")], activeTab: "a", id: "t").markup.html
-		let replacement = TabView(tabs: [.init(id: "a", label: "A"), .init(id: "b", label: "B")], activeTab: "a", id: "t").markup.html
+		let replacement = TabView<String>(tabs: [.init(id: "a", label: "A"), .init(id: "b", label: "B")], activeTab: "a", id: "t").markup.html
 		#expect(twin == replacement, "twin: \(twin)\nreplacement: \(replacement)")
 	}
 

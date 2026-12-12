@@ -133,7 +133,7 @@ func lightbox() {
 
 @Test("WebUIMenu renders items with shortcuts")
 func menu() {
-    let v = WebUIMenu(items: [.init("Copy", shortcut: "⌘C", icon: .copy, danger: false)])
+    let v = WebUIMenu<String>(items: [.init("Copy", shortcut: "⌘C", icon: .copy, danger: false)])
     let h = v.markup.html
     #expect(h.contains("class=\"menu\" role=\"menu\""))
     #expect(h.contains("menu__shortcut"))
@@ -141,7 +141,7 @@ func menu() {
 
 @Test("WebUIContextMenu renders context menu")
 func contextMenu() {
-    let v = WebUIContextMenu(items: [.init("Open")])
+    let v = WebUIContextMenu<String>(items: [.init("Open")])
     #expect(v.markup.html.contains("class=\"context-menu\""))
 }
 
@@ -651,7 +651,7 @@ func drawerSelfWires() {
 
 @Test("WebUIMenu self-wires each item")
 func menuSelfWires() {
-    let v = WebUIMenu(items: [.init("A"), .init("B")], id: "m", onSelect: { _ in [] })
+    let v = WebUIMenu<String>(items: [.init("A"), .init("B")], id: "m", onSelect: { _ in [] })
     let h = v.markup.html
     #expect(h.contains("data-component-id=\"m\""))
     #expect(h.contains("id=\"m-item-0\""))
@@ -735,7 +735,7 @@ func lightboxSelfWires() {
 
 @Test("WebUIContextMenu self-wires via inner menu")
 func contextMenuSelfWires() {
-    let v = WebUIContextMenu(items: [.init("A")], id: "cm", onSelect: { _ in [] })
+    let v = WebUIContextMenu<String>(items: [.init("A")], id: "cm", onSelect: { _ in [] })
     let h = v.markup.html
     #expect(h.contains("data-component-id=\"cm\""))
     #expect(h.contains("id=\"cm-item-0\""))

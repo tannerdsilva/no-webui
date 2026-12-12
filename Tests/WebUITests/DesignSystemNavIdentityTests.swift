@@ -269,7 +269,7 @@ struct DesignSystemNavIdentityTests {
 
 	@Test("menu: the submenu panel carries its sheet class")
 	func menuSubmenuSheetClass() {
-		let html = markup(WebUIMenu(items: [.init("Sub", submenuItems: [.init("Inner")])], id: "m"))
+		let html = markup(WebUIMenu<String>(items: [.init("Sub", submenuItems: [.init("Inner")])], id: "m"))
 		#expect(html.contains("class=\"menu menu__panel menu--submenu\""), "got: \(html)")
 	}
 

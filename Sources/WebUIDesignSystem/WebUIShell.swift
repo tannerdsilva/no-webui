@@ -5,14 +5,18 @@ import WebUI
 /// one navigation entry in a ``WebUISidebar``. when `href` is set the item
 /// renders as an `<a>` (page navigation); otherwise it renders as a click
 /// row routed to the sidebar's `onSelect` handler.
-public struct WebUISidebarItem: Sendable, Equatable {
-    public let id: String
+///
+/// the item identity is the caller's own type (`ItemID`), so `activeID` can
+/// only name an item the sidebar holds; the rendered row id spells
+/// ``renderedID(_:)``'s readable form of it.
+public struct WebUISidebarItem<ItemID: Hashable & Sendable>: Sendable, Equatable {
+    public let id: ItemID
     public let label: String
     public let icon: IconName
     public let badge: String?
     public let href: String?
 
-    public init(id: String, label: String, icon: IconName, badge: String? = nil, href: String? = nil) {
+    public init(id: ItemID, label: String, icon: IconName, badge: String? = nil, href: String? = nil) {
         self.id = id
         self.label = label
         self.icon = icon
@@ -27,15 +31,15 @@ public struct WebUISidebarItem: Sendable, Equatable {
 /// the single `onSelect` handler, dispatched on `event.data["targetId"]`
 /// (the clicked row's id). the row's children are `pointer-events: none` so
 /// clicks resolve to the row itself.
-public struct WebUISidebar: View {
+public struct WebUISidebar<ItemID: Hashable & Sendable>: View {
 
     public enum Style: String, Sendable {
         case full
         case rail
     }
 
-    public let items: [WebUISidebarItem]
-    public let activeID: String?
+    public let items: [WebUISidebarItem<ItemID>]
+    public let activeID: ItemID?
     /// stable component id — the routing anchor that survives fragment
     /// re-renders (see ``controlAttributes``).
     public let id: String
@@ -44,8 +48,8 @@ public struct WebUISidebar: View {
     public let onSelect: EventHandler?
 
     public init(
-        items: [WebUISidebarItem],
-        activeID: String? = nil,
+        items: [WebUISidebarItem<ItemID>],
+        activeID: ItemID? = nil,
         id: String,
         style: Style = .full,
         header: String? = nil,
@@ -77,7 +81,7 @@ public struct WebUISidebar: View {
                 attrs.append(.href(href))
                 tag = .a
             } else {
-                attrs.append(.id(item.id))
+                attrs.append(.id(renderedID(item.id)))
             }
             var children: [ViewNode] = [
                 Element(.span, [.sheetClass(SheetClass.sidebarIcon), .sheetClass(SheetClass.fillSlot)]) {
@@ -101,12 +105,12 @@ public struct WebUISidebar: View {
 // MARK: - Segmented control
 
 /// one option in a ``WebUISegmentedControl``.
-public struct WebUISegmentedItem: Sendable, Equatable {
-    public let id: String
+public struct WebUISegmentedItem<ItemID: Hashable & Sendable>: Sendable, Equatable {
+    public let id: ItemID
     public let label: String
     public let count: Int?
 
-    public init(id: String, label: String, count: Int? = nil) {
+    public init(id: ItemID, label: String, count: Int? = nil) {
         self.id = id
         self.label = label
         self.count = count
@@ -116,17 +120,21 @@ public struct WebUISegmentedItem: Sendable, Equatable {
 /// a segmented (tab-like) single-select control. the selected option clips a
 /// count badge; clicks route to the single `onSelect` handler, dispatched on
 /// `event.data["targetId"]`.
-public struct WebUISegmentedControl: View {
+///
+/// the option identity is the caller's own type (`ItemID`), so `selectedID`
+/// can only name an option the control renders; each option's element id
+/// spells ``renderedID(_:)``'s readable form of it.
+public struct WebUISegmentedControl<ItemID: Hashable & Sendable>: View {
 
-    public let items: [WebUISegmentedItem]
-    public let selectedID: String?
+    public let items: [WebUISegmentedItem<ItemID>]
+    public let selectedID: ItemID?
     public let id: String
     public let size: WebUISegmentedControlSize?
     public let onSelect: EventHandler?
 
     public init(
-        items: [WebUISegmentedItem],
-        selectedID: String? = nil,
+        items: [WebUISegmentedItem<ItemID>],
+        selectedID: ItemID? = nil,
         id: String,
         size: WebUISegmentedControlSize? = nil,
         onSelect: EventHandler? = nil
@@ -146,7 +154,7 @@ public struct WebUISegmentedControl: View {
         for item in items {
             var attrs: [ElementAttribute] = [
                 .sheetClass(SheetClass.segmentedItem),
-                .id(item.id),
+                .id(renderedID(item.id)),
                 .role(.tab),
                 .aria([.selected(item.id == selectedID ? .yes : .no)]),
             ]
@@ -267,14 +275,14 @@ public struct WebUISearchField: View {
 // MARK: - List view
 
 /// one selectable row in a ``WebUIListView``.
-public struct WebUIListItem: Sendable, Equatable {
-    public let id: String
+public struct WebUIListItem<ItemID: Hashable & Sendable>: Sendable, Equatable {
+    public let id: ItemID
     public let title: String
     public let subtitle: String?
     public let meta: String?
     public let icon: IconName?
 
-    public init(id: String, title: String, subtitle: String? = nil, meta: String? = nil, icon: IconName? = nil) {
+    public init(id: ItemID, title: String, subtitle: String? = nil, meta: String? = nil, icon: IconName? = nil) {
         self.id = id
         self.title = title
         self.subtitle = subtitle
@@ -288,16 +296,16 @@ public struct WebUIListItem: Sendable, Equatable {
 /// `event.data["targetId"]`. row children are `pointer-events: none` so
 /// clicks resolve to the row.
 @available(*, deprecated, message: "use List(items:selectedID:id:onSelect:)")
-public struct WebUIListView: View {
+public struct WebUIListView<ItemID: Hashable & Sendable>: View {
 
-    public let items: [WebUIListItem]
-    public let selectedID: String?
+    public let items: [WebUIListItem<ItemID>]
+    public let selectedID: ItemID?
     public let id: String
     public let onSelect: EventHandler?
 
     public init(
-        items: [WebUIListItem],
-        selectedID: String? = nil,
+        items: [WebUIListItem<ItemID>],
+        selectedID: ItemID? = nil,
         id: String,
         onSelect: EventHandler? = nil
     ) {
@@ -308,9 +316,9 @@ public struct WebUIListView: View {
     }
 
     public var body: some View {
-        List(
+        List<ItemID>(
             items: items.map {
-                List.Item(id: $0.id, title: $0.title, subtitle: $0.subtitle, meta: $0.meta, icon: $0.icon)
+                List<ItemID>.Item(id: $0.id, title: $0.title, subtitle: $0.subtitle, meta: $0.meta, icon: $0.icon)
             },
             selectedID: selectedID,
             id: id,
@@ -487,10 +495,11 @@ public struct WebUIPanel: View {
 
     public let title: String
     public let subtitle: String?
-    /// trailing header actions. a plain array, deliberately: a caller builds it
-    /// from a heterogeneous list (`[WebUIButton(...), WebUIBadge(...)]`), which a
-    /// typed block cannot infer. `// erased: heterogeneous caller-built array`.
-    public let actions: [any View]
+    /// trailing header actions. each is a materialized node — the caller
+    /// builds the array from a heterogeneous list (`[WebUIButton(...).viewNode,
+    /// WebUIBadge(...).viewNode]`), and the component groups the nodes it
+    /// receives without erasing them again.
+    public let actions: [ViewNode]
     public let content: ViewNode
     public let id: String?
     public let edge: PanelEdge
@@ -510,7 +519,7 @@ public struct WebUIPanel: View {
         subtitle: String? = nil,
         id: String? = nil,
         edge: PanelEdge = .leading,
-        actions: [any View] = [],    // erased: heterogeneous caller-built array
+        actions: [ViewNode] = [],
         @ViewBuilder content: () -> ViewNode
     ) {
         self.title = title
@@ -534,7 +543,7 @@ public struct WebUIPanel: View {
                 }
                 if !actions.isEmpty {
                     Element(.div, [.sheetClass(SheetClass.panelActions)]) {
-                        .group(actions.map { $0.viewNode })
+                        .group(actions)
                     }
                 }
             }
@@ -637,12 +646,10 @@ public struct WebUIItem: View {
     public let icon: IconName?
     public let selected: Bool
     public let id: String?
-    /// trailing actions, erased: every action renders inside its own
-    /// `list__action` span, so the component must walk the children one at a
-    /// time and wrap each — a flat node has no per-child wrapper door, and
-    /// wrapping the whole block in one span would change the bytes. an erased
-    /// array says so at the parameter; N19 site.
-    public let actions: [any View]
+    /// trailing actions, materialized: every action renders inside its own
+    /// `list__action` span, so the component wraps each node it receives —
+    /// wrapping the whole block in one span would change the bytes.
+    public let actions: [ViewNode]
 
     public init(
         title: String,
@@ -651,7 +658,7 @@ public struct WebUIItem: View {
         icon: IconName? = nil,
         selected: Bool = false,
         id: String? = nil,
-        actions: [any View] = []     // erased: one span per action (see `actions`)
+        actions: [ViewNode] = []
     ) {
         self.title = title
         self.subtitle = subtitle
@@ -684,7 +691,7 @@ public struct WebUIItem: View {
         if !actions.isEmpty {
             children.append(Element(.span, [.sheetClass(SheetClass.listActions)]) {
                 .group(actions.map { action in
-                    Element(.span, [.sheetClass(SheetClass.listAction)]) { action.viewNode }.viewNode
+                    Element(.span, [.sheetClass(SheetClass.listAction)]) { action }.viewNode
                 })
             }.viewNode)
         }

@@ -88,7 +88,7 @@ struct TableTypedHandlerTests {
         let router = EventRouter()
         let context = RenderContext(router: router)
         let html = RenderContext.$current.withValue(context) {
-            WebUITable(
+            WebUITable<String>(
                 headers: ["Name", "Age"],
                 rows: [[Text("Alice"), Text("30")], [Text("Bob"), Text("25")]],
                 id: "tbl",
@@ -136,7 +136,7 @@ struct TableTypedHandlerTests {
         let router = EventRouter()
         let context = RenderContext(router: router)
         let html = RenderContext.$current.withValue(context) {
-            WebUITable(
+            WebUITable<String>(
                 headers: ["Name"],
                 rows: [[Text("Alice")]],
                 sortableColumns: [0]
@@ -152,7 +152,7 @@ struct TableTypedHandlerTests {
 
     @Test("typed handlers are not required: plain table renders as before")
     func plainTableNoRoutingAttrs() {
-        let html = WebUITable(headers: ["Name"], rows: [[Text("Alice")]]).markup.html
+        let html = WebUITable<String>(headers: ["Name"], rows: [[Text("Alice")]]).markup.html
         #expect(!html.contains("data-component-id"))
         #expect(html.contains("<th>Name</th>"))
     }

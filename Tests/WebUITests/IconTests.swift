@@ -343,7 +343,7 @@ struct ComponentMigrationTests {
 
 	@Test("table empty state renders an svg, not an emoji")
 	func tableEmpty() {
-		let html = WebUITable(headers: ["A"], rows: [], emptyState: .init(icon: .search, title: "None", message: "Try again")).markup.html
+		let html = WebUITable<String>(headers: ["A"], rows: [], emptyState: .init(icon: .search, title: "None", message: "Try again")).markup.html
 		#expect(html.contains("table__empty-icon fill-slot"))
 		#expect(html.contains("<svg"))
 		#expect(!html.contains("🔎"))
@@ -359,7 +359,7 @@ struct ComponentMigrationTests {
 
 	@Test("tree node icon renders an svg, not an emoji")
 	func tree() {
-		let html = WebUITree(nodes: [WebUITree.Node(id: "f", label: "f", icon: .folder, children: [WebUITree.Node(id: "i", label: "i", icon: .fileText)])], id: "t", expanded: ["f"]).markup.html
+		let html = WebUITree<String>(nodes: [WebUITree<String>.Node(id: "f", label: "f", icon: .folder, children: [WebUITree<String>.Node(id: "i", label: "i", icon: .fileText)])], id: "t", expanded: ["f"]).markup.html
 		#expect(html.contains("tree__icon fill-slot"))
 		#expect(html.contains("<svg"))
 		#expect(!html.contains("📁") && !html.contains("📄"))
@@ -373,8 +373,8 @@ struct ComponentMigrationTests {
 			WebUIAlert(tone: .warning, message: "c").markup.html,
 			WebUIAlert(tone: .danger, message: "d").markup.html,
 			WebUIEmptyState(icon: .inbox, title: "e", message: "m").markup.html,
-			WebUITable(headers: ["h"], rows: [], emptyState: .init(icon: .search, title: "f", message: "g")).markup.html,
-			WebUITree(nodes: [WebUITree.Node(id: "x", label: "y", icon: .folder)]).markup.html,
+			WebUITable<String>(headers: ["h"], rows: [], emptyState: .init(icon: .search, title: "f", message: "g")).markup.html,
+			WebUITree<String>(nodes: [WebUITree<String>.Node(id: "x", label: "y", icon: .folder)]).markup.html,
 		]
 		let emojiRanges: [ClosedRange<UInt32>] = [
 			0x2190...0x21FF, 0x2600...0x27BF, 0x2B00...0x2BFF,

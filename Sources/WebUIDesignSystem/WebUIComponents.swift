@@ -73,6 +73,31 @@ func webuiZeroPad(_ value: Int, width: Int) -> String {
     return String(repeating: "0", count: width - digits.count) + digits
 }
 
+// MARK: - Typed identifier spelling
+//
+// the generic composites (`WebUITable<RowID>`, `TabView<ID>`, `WebUITree<ID>`,
+// `WebUIMenu<ActionID>`, `WebUISidebar<ItemID>`, `List<ItemID>`) carry the
+// caller's own identifier type, but the derived element ids they render
+// (`{base}-select-{row}`, `{base}-node-{node}`, …) are still dom strings. one
+// door spells a typed identifier, so a component never asks its caller for a
+// string alongside the value:
+//
+//   * `String` renders itself — the 1.x call sites keep their exact bytes;
+//   * an enum renders its `description`, which a `CustomStringConvertible`
+//     conformance pins to the readable spelling it already shipped (the case
+//     name alone would rename every id an enum-backed call site renders).
+//
+// the spelling is never a structural reflection of the value: a type that is
+// not `String` or `CustomStringConvertible` is still legal as an identity, its
+// derived ids simply take the case spelling `String(describing:)` produces.
+
+/// the readable spelling of a typed identifier, for the derived ids a generic
+/// composite renders around it.
+@inlinable func renderedID<ID>(_ id: ID) -> String {
+    if let text = id as? String { return text }
+    return String(describing: id)
+}
+
 // MARK: - WebUI Button
 /// the design system's button: one of seven named appearances, an optional size and icon, and one routing or binding pair.
 @available(*, deprecated, message: "use Button(_:action:) with .buttonStyle(_:) and .controlSize(_:)")
@@ -635,8 +660,8 @@ public struct WebUITabs: View {
     }
 
     public var body: some View {
-        return TabView(
-            tabs: tabs.map { TabView.Tab(id: $0.id, label: $0.label) },
+        return TabView<String>(
+            tabs: tabs.map { TabView<String>.Tab(id: $0.id, label: $0.label) },
             activeTab: activeTab,
             id: id,
             onSelect: onSelect
@@ -968,15 +993,28 @@ public typealias TableSortHandler = @Sendable (ElementRef, Int) async -> [Fragme
 /// select-all checkbox click: `(me)` — handler decides the new selection set.
 public typealias TableSelectAllHandler = @Sendable (ElementRef) async -> [FragmentUpdate]
 
-/// per-row select checkbox click: `(me, rowID)`.
-public typealias TableSelectRowHandler = @Sendable (ElementRef, String) async -> [FragmentUpdate]
+/// per-row select checkbox click: `(me, rowID)` — the row identity is the
+/// caller's own type, so a handler cannot receive a row the table does not hold.
+public typealias TableSelectRowHandler<RowID: Hashable & Sendable> = @Sendable (ElementRef, RowID) async -> [FragmentUpdate]
 
-/// expand/collapse button click: `(me, rowID)`.
-public typealias TableExpandHandler = @Sendable (ElementRef, String) async -> [FragmentUpdate]
+/// expand/collapse button click: `(me, rowID)` — typed like
+/// ``TableSelectRowHandler``.
+public typealias TableExpandHandler<RowID: Hashable & Sendable> = @Sendable (ElementRef, RowID) async -> [FragmentUpdate]
+
+/// the table's warning funnel: a generic type cannot hold a static stored
+/// property, so the one logger lives at file scope.
+private let webuiTableLog = Logger(label: "webui.table")
 
 // MARK: - WebUI Table
 /// a data table with typed column alignment, an optional empty state and the per-row controls a routed page needs.
-public struct WebUITable: View {
+///
+/// the row identity is the caller's own type (`RowID`): `rowIds`,
+/// `selectedRows`, `expandedRows`, `rowDetails` and every typed row handler
+/// speak it, so a table cannot be handed a selection set that names a row it
+/// does not render. the derived control ids (`{id}-select-{row}`,
+/// `{id}-expand-{row}`) spell ``renderedID(_:)``'s readable form of the row,
+/// which is the row's own string for a `String` row identity.
+public struct WebUITable<RowID: Hashable & Sendable>: View {
     /// Per-column cell alignment. `.trailing` maps to the `.num` class
     /// (right-aligned + tabular numerals, the numeric-column convention).
     public enum Alignment: Sendable {
@@ -1044,23 +1082,30 @@ public struct WebUITable: View {
     public let selectable: Bool
     /// Row identifiers, parallel to `rows`; required when `selectable` or
     /// `rowDetails` is used.
-    public let rowIds: [String]
+    public let rowIds: [RowID]
     /// Currently selected row ids (renders `tr--selected`).
-    public let selectedRows: Set<String>
+    public let selectedRows: Set<RowID>
     /// Currently expanded row ids (renders the detail row, rotates the icon).
-    public let expandedRows: Set<String>
+    public let expandedRows: Set<RowID>
     /// Per-row expanded detail content, keyed by row id.
-    public let rowDetails: [String: any View]?
+    public let rowDetails: [RowID: any View]?
 
     /// sorted-column click; `nil` renders sort headers statically (no routing).
     public var onSort: TableSortHandler?
     /// select-all click; `nil` renders the checkbox statically.
     public var onSelectAll: TableSelectAllHandler?
     /// per-row select click; `nil` renders row checkboxes statically.
-    public var onSelect: TableSelectRowHandler?
+    public var onSelect: TableSelectRowHandler<RowID>?
     /// expand/collapse click; `nil` renders expand buttons statically.
-    public var onToggleExpand: TableExpandHandler?
-    private static let log = Logger(label: "webui.table")
+    public var onToggleExpand: TableExpandHandler<RowID>?
+    /// the readable `data-testid` prefix for the table's derived controls.
+    ///
+    /// a gate addresses a derived control (`{id}-sort-{column}`,
+    /// `{id}-select-all`, `{id}-expand-{row}`) by a name, but the id that
+    /// routes it is minted from the caller's identity. the hook is the
+    /// readable half: each derived control ships
+    /// `data-testid="<hook>-sort-<column>"` and friends beside its opaque id.
+    public let hookPrefix: String?
 
     public init(
         headers: [String],
@@ -1078,10 +1123,11 @@ public struct WebUITable: View {
         hiddenColumns: Set<Int> = [],
         sort: (column: Int, direction: SortDirection)? = nil,
         selectable: Bool = false,
-        rowIds: [String] = [],
-        selectedRows: Set<String> = [],
-        expandedRows: Set<String> = [],
-        rowDetails: [String: any View]? = nil
+        rowIds: [RowID] = [],
+        selectedRows: Set<RowID> = [],
+        expandedRows: Set<RowID> = [],
+        rowDetails: [RowID: any View]? = nil,
+        hook: (any TestHook)? = nil
     ) {
         self.headers = headers
         self.rows = rows
@@ -1102,6 +1148,7 @@ public struct WebUITable: View {
         self.selectedRows = selectedRows
         self.expandedRows = expandedRows
         self.rowDetails = rowDetails
+        self.hookPrefix = hook?.testID
         self.onSort = nil
         self.onSelectAll = nil
         self.onSelect = nil
@@ -1135,7 +1182,7 @@ public struct WebUITable: View {
 
         let interactiveWanted = onSort != nil || onSelectAll != nil || onSelect != nil || onToggleExpand != nil
         if interactiveWanted, id == nil {
-            Self.log.warning("WebUITable: typed handlers require a stable `id:` for routing; rendering controls statically.")
+            webuiTableLog.warning("WebUITable: typed handlers require a stable `id:` for routing; rendering controls statically.")
         }
         // `me` is the ref the typed handlers receive; the table root carries
         // the caller's stable `id`, so `me.update(...)` patches the table in
@@ -1168,6 +1215,7 @@ public struct WebUITable: View {
         var tableAttributes: [ElementAttribute] = []
         if let id { tableAttributes.append(.id(id)) }
         tableAttributes.append(.class(ClassName(classes)))
+        if let hookPrefix { tableAttributes.append(.testHook(hookPrefix)) }
 
         var sections: [ViewNode] = []
         if !headers.isEmpty {
@@ -1192,6 +1240,7 @@ public struct WebUITable: View {
                     .aria([.checked(AriaChecked(rawValue: state) ?? .no), .label(RenderContext.currentStrings.selectAllRows)]),
                     .tabindex(0),
                 ]
+                if let hookPrefix { spanAttributes.append(.testHook("\(hookPrefix)-select-all")) }
                 spanAttributes.append(contentsOf: selectAllAttrs)
                 cells.append(Element(.th, [.class("table__select-col align-center"), .scope(.col)]) {
                     Element(.span, spanAttributes) { EmptyView() }
@@ -1217,6 +1266,7 @@ public struct WebUITable: View {
                         .class(ClassName(Self.activeSortClass(sort.direction))),
                         .id("\(base)-sort-\(i)"),
                     ]
+                    if let hookPrefix { spanAttributes.append(.testHook("\(hookPrefix)-sort-\(i)")) }
                     spanAttributes.append(contentsOf: sortAttrs)
                     cells.append(Element(.th, [.class(ClassName(sortPrefix)), .aria([.sort(AriaSort(rawValue: aria) ?? .none)])]) {
                         Element(.span, spanAttributes) {
@@ -1229,6 +1279,7 @@ public struct WebUITable: View {
                         .sheetClass(SheetClass.sort),
                         .id("\(base)-sort-\(i)"),
                     ]
+                    if let hookPrefix { spanAttributes.append(.testHook("\(hookPrefix)-sort-\(i)")) }
                     spanAttributes.append(contentsOf: sortAttrs)
                     cells.append(Element(.th, [.class(ClassName(sortPrefix))]) {
                         Element(.span, spanAttributes) {
@@ -1261,9 +1312,10 @@ public struct WebUITable: View {
             }.viewNode)
         } else {
             for (rowIndex, row) in rows.enumerated() {
-                let rowId = rowIndex < rowIds.count ? rowIds[rowIndex] : "row-\(rowIndex)"
-                let selected = selectedRows.contains(rowId)
-                let expanded = expandedRows.contains(rowId)
+                let rowID = rowIndex < rowIds.count ? rowIds[rowIndex] : nil
+                let rowIDSuffix = rowIndex < rowIds.count ? renderedID(rowIds[rowIndex]) : "row-\(rowIndex)"
+                let selected = rowID.map { selectedRows.contains($0) } ?? false
+                let expanded = rowID.map { expandedRows.contains($0) } ?? false
                 let trClass = [
                     selected ? "tr--selected" : nil,
                     expanded ? "tr--expanded" : nil,
@@ -1273,46 +1325,48 @@ public struct WebUITable: View {
                 var cells: [ViewNode] = []
                 if hasSelect {
                     var selectHandler: EventHandler? = nil
-                    if let onSelect {
-                        let h: TableSelectRowHandler = onSelect
-                        selectHandler = { event in await h(me, rowId) }
+                    if let onSelect, let rowID {
+                        let h: TableSelectRowHandler<RowID> = onSelect
+                        selectHandler = { event in await h(me, rowID) }
                     }
                     let selectAttrs = wired
-                        ? wiredControlAttributeList(id: "\(base)-select-\(rowId)", handler: selectHandler)
+                        ? wiredControlAttributeList(id: "\(base)-select-\(rowIDSuffix)", handler: selectHandler)
                         : []
                     var spanAttributes: [ElementAttribute] = [
                         .sheetClass(SheetClass.tableSelect),
-                        .id("\(base)-select-\(rowId)"),
+                        .id("\(base)-select-\(rowIDSuffix)"),
                         .role(.checkbox),
-                        .aria([.checked(selected ? .yes : .no), .label(RenderContext.currentStrings.selectRow(rowId))]),
+                        .aria([.checked(selected ? .yes : .no), .label(RenderContext.currentStrings.selectRow(rowIDSuffix))]),
                         .tabindex(0),
                     ]
+                    if let hookPrefix { spanAttributes.append(.testHook("\(hookPrefix)-select-\(rowIDSuffix)")) }
                     spanAttributes.append(contentsOf: selectAttrs)
                     cells.append(Element(.td, [.class("table__select-col align-center")]) {
                         Element(.span, spanAttributes) { EmptyView() }
                     }.viewNode)
                 }
                 if hasExpand {
-                    let canExpand = rowDetails?[rowId] != nil
+                    let canExpand = rowID.map { rowDetails?[$0] != nil } ?? false
                     var expandHandler: EventHandler? = nil
-                    if let onToggleExpand {
-                        let h: TableExpandHandler = onToggleExpand
-                        expandHandler = { event in await h(me, rowId) }
+                    if let onToggleExpand, let rowID {
+                        let h: TableExpandHandler<RowID> = onToggleExpand
+                        expandHandler = { event in await h(me, rowID) }
                     }
                     let expandAttrs = wired
-                        ? wiredControlAttributeList(id: "\(base)-expand-\(rowId)", handler: expandHandler)
+                        ? wiredControlAttributeList(id: "\(base)-expand-\(rowIDSuffix)", handler: expandHandler)
                         : []
                     var buttonAttributes: [ElementAttribute] = [
                         .type("button"),
                         .sheetClass(SheetClass.tableExpandBtn),
-                        .id("\(base)-expand-\(rowId)"),
+                        .id("\(base)-expand-\(rowIDSuffix)"),
                     ]
+                    if let hookPrefix { buttonAttributes.append(.testHook("\(hookPrefix)-expand-\(rowIDSuffix)")) }
                     if canExpand {
-                        buttonAttributes.append(.aria([.expanded(expanded ? .yes : .no), .label(RenderContext.currentStrings.expandRow(rowId))]))
+                        buttonAttributes.append(.aria([.expanded(expanded ? .yes : .no), .label(RenderContext.currentStrings.expandRow(rowIDSuffix))]))
                     } else {
                         buttonAttributes.append(.aria([.disabled(true)]))
                         buttonAttributes.append(.flag(.disabled))
-                        buttonAttributes.append(.aria([.label(RenderContext.currentStrings.expandRow(rowId))]))
+                        buttonAttributes.append(.aria([.label(RenderContext.currentStrings.expandRow(rowIDSuffix))]))
                     }
                     buttonAttributes.append(contentsOf: expandAttrs)
                     cells.append(Element(.td, [.sheetClass(SheetClass.tableExpandCol)]) {
@@ -1330,7 +1384,7 @@ public struct WebUITable: View {
                     cells.append(Element(.td, cellAttributes) { cell.viewNode }.viewNode)
                 }
                 rowsOut.append(Element(.tr, rowAttributes) { cells }.viewNode)
-                if hasExpand, expanded, let detail = rowDetails?[rowId] {
+                if hasExpand, expanded, let rowID, let detail = rowDetails?[rowID] {
                     rowsOut.append(Element(.tr, [.sheetClass(SheetClass.tableDetailRow)]) {
                         Element(.td, [.colspan(totalColumns)]) {
                             Element(.div, [.sheetClass(SheetClass.tableDetail)]) { detail.viewNode }
@@ -1379,14 +1433,14 @@ public extension WebUITable {
     }
 
     /// attach a per-row select handler; receives the clicked row id.
-    func onSelect(_ handler: @escaping TableSelectRowHandler) -> Self {
+    func onSelect(_ handler: @escaping TableSelectRowHandler<RowID>) -> Self {
         var copy = self
         copy.onSelect = handler
         return copy
     }
 
     /// attach an expand/collapse handler; receives the toggled row id.
-    func onToggleExpand(_ handler: @escaping TableExpandHandler) -> Self {
+    func onToggleExpand(_ handler: @escaping TableExpandHandler<RowID>) -> Self {
         var copy = self
         copy.onToggleExpand = handler
         return copy
@@ -1910,14 +1964,19 @@ public struct WebUITimeline: View {
 /// the passed-in state (server-driven, like the interactive table); row
 /// elements carry stable `id`s when a base `id` is provided.
 /// Renders `.tree`.
-public struct WebUITree: View {
+///
+/// the node identity is the caller's own type (`ID`): `Node.id`, `expanded`,
+/// `selected` and the typed toggle handler speak it, so an expansion set can
+/// only name a node the tree renders. the row ids fold `{base}-node-{id}`
+/// from ``renderedID(_:)``'s readable spelling.
+public struct WebUITree<ID: Hashable & Sendable>: View {
     public struct Node: Sendable {
-        public let id: String
+        public let id: ID
         public let label: String
         public let icon: IconName?
         public let children: [Node]?
 
-        public init(id: String, label: String, icon: IconName? = nil, children: [Node]? = nil) {
+        public init(id: ID, label: String, icon: IconName? = nil, children: [Node]? = nil) {
             self.id = id
             self.label = label
             self.icon = icon
@@ -1927,11 +1986,20 @@ public struct WebUITree: View {
 
     public let nodes: [Node]
     public let id: String?
-    public let expanded: Set<String>
-    public let selected: String?
-    public let onToggle: EventHandler?
+    public let expanded: Set<ID>
+    public let selected: ID?
+    /// node toggle / select click: `(me, nodeID)` — the clicked row's typed
+    /// identity, decoded from the rooted `{id}-node-{node}` control id, so a
+    /// page never parses the suffix itself. `nil` renders the tree statically.
+    public let onToggle: (@Sendable (ElementRef, ID) async -> [FragmentUpdate])?
 
-    public init(nodes: [Node], id: String? = nil, expanded: Set<String> = [], selected: String? = nil, onToggle: EventHandler? = nil) {
+    public init(
+        nodes: [Node],
+        id: String? = nil,
+        expanded: Set<ID> = [],
+        selected: ID? = nil,
+        onToggle: (@Sendable (ElementRef, ID) async -> [FragmentUpdate])? = nil
+    ) {
         self.nodes = nodes
         self.id = id
         self.expanded = expanded
@@ -1948,12 +2016,36 @@ public struct WebUITree: View {
         if let id = id {
             attributes.append(.id(id))
         }
-        if onToggle != nil, let id = id {
-            attributes.append(contentsOf: wiredControlAttributeList(id: id, event: .click, handler: onToggle))
+        if let onToggle, let id = id {
+            // the container handler decodes the clicked row's control id back
+            // into the typed node identity: every row id is rooted at this
+            // tree's own id, so the suffix after `{id}-node-` is the node's
+            // rendered spelling, and the node whose spelling matches is the
+            // node the handler receives.
+            let prefix = id + "-node-"
+            let handler: EventHandler = { event in
+                guard let target = event.targetID, target.hasPrefix(prefix) else { return [] }
+                let suffix = String(target.dropFirst(prefix.count))
+                guard let node = Self.findNode(in: nodes, spelling: suffix) else { return [] }
+                return await onToggle(ElementRef.stable(id), node.id)
+            }
+            attributes.append(contentsOf: wiredControlAttributeList(id: id, event: .click, handler: handler))
         }
         return Element(.div, attributes) {
             for node in nodes { renderNode(node, level: 1, interactive: interactive) }
         }
+    }
+
+    /// the node whose rendered spelling matches `spelling`, depth-first in
+    /// render order — the inverse of the derived row id.
+    private static func findNode(in nodes: [Node], spelling: String) -> Node? {
+        for node in nodes {
+            if renderedID(node.id) == spelling { return node }
+            if let children = node.children, let found = findNode(in: children, spelling: spelling) {
+                return found
+            }
+        }
+        return nil
     }
 
     private func renderNode(_ node: Node, level: Int, interactive: Bool) -> ViewNode {
@@ -1968,7 +2060,7 @@ public struct WebUITree: View {
 
         var rowAttributes: [ElementAttribute] = [.class(ClassName(rowCls))]
         if let base = id {
-            rowAttributes.append(.id("\(base)-node-\(node.id)"))
+            rowAttributes.append(.id("\(base)-node-\(renderedID(node.id))"))
         }
         rowAttributes.append(.role(.treeitem))
         rowAttributes.append(.aria([.level(level)]))

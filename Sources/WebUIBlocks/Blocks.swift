@@ -85,42 +85,45 @@ public struct BlockRoute: RoutePath {
 
 /// the page scope a blocks document declares to the build.
 ///
-/// `designer/assets/page-scopes.txt` names one scope per shipped page, and
-/// `PageScopeCensusTests` pins that file to the pages themselves: a block's
-/// scope is `blocks-<rawValue>`, the index's is `blocks-index`. naming the
-/// vocabulary here keeps the document's stylesheet url off an interpolated
-/// string, which the asset tool answers with the full sheet once it drifts —
-/// the silent degrade this typing removes.
-enum BlocksSheetScope: String, Sendable, CaseIterable {
-	case index = "blocks-index"
-	case dashboard = "blocks-dashboard"
-	case login = "blocks-login"
-	case signup = "blocks-signup"
-	case sidebarDefault = "blocks-sidebar-default"
-	case sidebarCollapsible = "blocks-sidebar-collapsible"
-	case sidebarRail = "blocks-sidebar-rail"
-	case sidebarInset = "blocks-sidebar-inset"
-	case patterns = "blocks-patterns"
-
-	/// the scope one block's page declares.
-	///
-	/// a `switch`, not a string built from the raw value: a new `Block` case
-	/// then fails to compile until its scope is spelled here too.
-	init(_ block: Block) {
-		switch block {
-		case .dashboard: self = .dashboard
-		case .login: self = .login
-		case .signup: self = .signup
-		case .sidebarDefault: self = .sidebarDefault
-		case .sidebarCollapsible: self = .sidebarCollapsible
-		case .sidebarRail: self = .sidebarRail
-		case .sidebarInset: self = .sidebarInset
-		case .patterns: self = .patterns
+/// the build generates ``PageScope`` from `designer/assets/page-scopes.txt`
+/// (one scope per shipped page), and `PageScopeCensusTests` pins that file to
+/// the pages themselves: a block's scope is `blocks-<rawValue>`, the index's is
+/// `blocks-index`. mapping a `Block` to its generated member keeps the
+/// document's stylesheet url off an interpolated string, which the asset tool
+/// answers with the full sheet once it drifts — the silent degrade this typing
+/// removes.
+extension Block {
+	/// the build-generated page scope this block's document declares.
+	var pageScope: PageScope {
+		switch self {
+			case .dashboard: return .blocksDashboard
+			case .login: return .blocksLogin
+			case .signup: return .blocksSignup
+			case .sidebarDefault: return .blocksSidebarDefault
+			case .sidebarCollapsible: return .blocksSidebarCollapsible
+			case .sidebarRail: return .blocksSidebarRail
+			case .sidebarInset: return .blocksSidebarInset
+			case .patterns: return .blocksPatterns
 		}
 	}
+}
 
-	/// the pruned sheet url the build produced for this scope.
-	var stylesheetURL: String { DesignSystemAssets.stylesheetURL(for: rawValue) }
+// MARK: - Typed block identities
+
+/// the sidebar's navigation vocabulary, shared by every sidebar scaffold.
+///
+/// the raw values are the readable row ids the blocks have always rendered,
+/// and `description` makes the generic ``WebUISidebar``'s derived id spell them
+/// verbatim.
+enum NavItem: String, Hashable, Sendable, CustomStringConvertible {
+	case overview = "nav-overview"
+	case analytics = "nav-analytics"
+	case deploys = "nav-deploys"
+	case incidents = "nav-incidents"
+	case databases = "nav-databases"
+	case settings = "nav-settings"
+
+	var description: String { rawValue }
 }
 
 // MARK: - Pages
@@ -154,7 +157,7 @@ public enum WebUIBlocks {
 			// build pruned to that block's declared class scope, so no block pays
 			// for another's rules. a scope the build did not produce falls back to
 			// the full sheet.
-			stylesheetURL: BlocksSheetScope(block).stylesheetURL,
+			stylesheetURL: DesignSystemAssets.stylesheetURL(for: block.pageScope),
 			checkClasses: true
 		)
 	}
@@ -192,20 +195,20 @@ public enum WebUIBlocks {
 			dir: dir,
 			includeRuntime: true,
 			runtimeConfig: runtime,
-			stylesheetURL: BlocksSheetScope.index.stylesheetURL,
+			stylesheetURL: DesignSystemAssets.stylesheetURL(for: PageScope.blocksIndex),
 			checkClasses: true
 		)
 	}
 
 	// MARK: Shared chrome
 
-	static let navItems: [WebUISidebarItem] = [
-		WebUISidebarItem(id: "nav-overview", label: "Overview", icon: .home),
-		WebUISidebarItem(id: "nav-analytics", label: "Analytics", icon: .chartBar, badge: "12"),
-		WebUISidebarItem(id: "nav-deploys", label: "Deploys", icon: .zap),
-		WebUISidebarItem(id: "nav-incidents", label: "Incidents", icon: .bell, badge: "3"),
-		WebUISidebarItem(id: "nav-databases", label: "Databases", icon: .database),
-		WebUISidebarItem(id: "nav-settings", label: "Settings", icon: .settings),
+	static let navItems: [WebUISidebarItem<NavItem>] = [
+		WebUISidebarItem(id: .overview, label: "Overview", icon: .home),
+		WebUISidebarItem(id: .analytics, label: "Analytics", icon: .chartBar, badge: "12"),
+		WebUISidebarItem(id: .deploys, label: "Deploys", icon: .zap),
+		WebUISidebarItem(id: .incidents, label: "Incidents", icon: .bell, badge: "3"),
+		WebUISidebarItem(id: .databases, label: "Databases", icon: .database),
+		WebUISidebarItem(id: .settings, label: "Settings", icon: .settings),
 	]
 
 	static func statCards() -> [ViewNode] {
@@ -236,7 +239,7 @@ public enum WebUIBlocks {
 	}
 
 	static func deployTable() -> some View {
-		WebUITable(headers: ["Service", "Region", "p95", "Status"],
+		WebUITable<String>(headers: ["Service", "Region", "p95", "Status"],
 			rows: [
 				[Text("web"), Text("us-east-1"), Text("42 ms"), Text("healthy")],
 				[Text("api"), Text("eu-west-2"), Text("18 ms"), Text("healthy")],
@@ -292,6 +295,21 @@ public struct DashboardBlock: View {
 
 // MARK: - Auth
 
+/// the login form's field identities: each `FormField` names its own posted
+/// `name=` and mints its `id=`/`for=` pair from this declaration site.
+private enum LoginField {
+	static let email = FormField<String>("email")
+	static let password = FormField<String>("password")
+}
+
+/// the signup form's field identities.
+private enum SignupField {
+	static let name = FormField<String>("name")
+	static let email = FormField<String>("email")
+	static let slug = FormField<String>("slug")
+	static let password = FormField<String>("password")
+}
+
 /// the auth card both credential blocks share: a title, a stack of fields, the
 /// primary action and the footer link.
 struct AuthCard: View {
@@ -333,11 +351,11 @@ public struct LoginBlock: View {
 				title: "Sign in",
 				subtitle: "Use your workspace account to continue.",
 				fields: [
-					LabeledContent(label: "Email", controlID: "block-login-email", required: true) {
-						Input(id: "block-login-email", name: "email", placeholder: "you@example.com", type: .email)
+					LabeledField("Email", field: LoginField.email, labelClass: ClassName(SheetClass.fieldLabel.css)) {
+						Input(LoginField.email, placeholder: "you@example.com", type: .email)
 					}.viewNode,
-					LabeledContent(label: "Password", controlID: "block-login-password", required: true) {
-						Input(id: "block-login-password", name: "password", type: .password)
+					LabeledField("Password", field: LoginField.password, labelClass: ClassName(SheetClass.fieldLabel.css)) {
+						Input(LoginField.password, type: .password)
 					}.viewNode,
 				],
 				action: "Sign in",
@@ -359,22 +377,22 @@ public struct SignupBlock: View {
 				title: "Create your account",
 				subtitle: "Two minutes, no credit card.",
 				fields: [
-					LabeledContent(label: "Full name", controlID: "block-signup-name", required: true) {
-						Input(id: "block-signup-name", name: "name", placeholder: "Ada Lovelace", type: .text)
+					LabeledContent(label: "Full name", controlID: SignupField.name.idToken, required: true) {
+						Input(SignupField.name, placeholder: "Ada Lovelace", type: .text)
 					}.viewNode,
-					LabeledContent(label: "Work email", controlID: "block-signup-email", required: true,
+					LabeledContent(label: "Work email", controlID: SignupField.email.idToken, required: true,
 						note: "Already registered", noteKind: .error,
 						helper: "That address already has an account; sign in instead.",
 						helperIsError: true) {
-						Input(id: "block-signup-email", name: "email", type: .email, value: "ada@example.com")
+						Input(SignupField.email, value: "ada@example.com", type: .email)
 					}.viewNode,
-					LabeledContent(label: "Workspace slug", controlID: "block-signup-slug", required: true,
+					LabeledContent(label: "Workspace slug", controlID: SignupField.slug.idToken, required: true,
 						note: "Available", noteKind: .success, count: "2 / 32") {
-						Input(id: "block-signup-slug", name: "slug", type: .text, value: "acme")
+						Input(SignupField.slug, value: "acme", type: .text)
 					}.viewNode,
-					LabeledContent(label: "Password", controlID: "block-signup-password", required: true,
+					LabeledContent(label: "Password", controlID: SignupField.password.idToken, required: true,
 						helper: "At least 12 characters, with a number and a symbol.") {
-						Input(id: "block-signup-password", name: "password", type: .password)
+						Input(SignupField.password, type: .password)
 					}.viewNode,
 				],
 				action: "Create account",
@@ -491,8 +509,8 @@ public struct SidebarBlock: View {
 
 	@ViewBuilder public var body: some View {
 		let rail = mode == .rail
-		let sidebar = WebUISidebar(items: WebUIBlocks.navItems,
-			activeID: "nav-overview",
+		let sidebar = WebUISidebar<NavItem>(items: WebUIBlocks.navItems,
+			activeID: .overview,
 			id: "block-sidebar",
 			style: rail ? .rail : .full,
 			header: "Acme"

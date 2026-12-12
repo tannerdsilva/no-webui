@@ -27,7 +27,13 @@ import WebUIBlocks
 // path coordinates (two decimals) instead of the legacy renderer's rounded
 // integer shortcuts. no non-chart element changed; the mobile audit (77/77) and
 // the recorded render snapshot move with this pin.
-private let showcaseBytePin = 176533
+// 176,533 -> 176,443 (11.0, slice U25): −90 bytes, all of it the identity
+// sweep. every label↔input pair the forms and event demos render is a
+// `LabeledField` now (the label's `for=` and the control's `id=` are one
+// minted `ElementID`, shorter than the readable `demo-*` pair it replaced),
+// and the live demos' patch regions are `@IDScope` targets instead of spelled
+// ids. no element, class, or visible text changed.
+private let showcaseBytePin = 176443
 
 // pins the showcase's live interactive surface. if a wiring migration (like
 // the WebUIButton onTap flip, or a component dropping its typed handler)
