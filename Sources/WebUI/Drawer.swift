@@ -50,6 +50,14 @@
 // optionality and the builder are mutually exclusive and the optionality wins —
 // it is what keeps `Drawer(target:title:content:)` compiling. a caller with a
 // view hands it `.viewNode`.
+//
+// a styled drawer's classes are named by ``DrawerStyle``: one slot per rendered
+// block, `.plain` by default so the primitive stays zero-css, and a design
+// system's preset (`style: .drawer`) when a page wants the sheet's chrome.
+// every slot rides `.sheetClass`, so a styled drawer marks the page
+// `usesDesignSystem` — a sheet component name is not in the wire leaf's control
+// census, and `.class` would drop the flag the missing-stylesheet diagnostic
+// reads.
 
 /// the control that opens and closes a named drawer, speaking the engine's `data-drawer-toggle` marker.
 public struct DrawerToggleButton: ArenaBackedView {
@@ -159,44 +167,112 @@ public struct DrawerToggleButton: ArenaBackedView {
 public struct DrawerScrim: ArenaBackedView {
 	private let id: ElementAttribute?
 	private let marker: DrawerToggle
-	private let `class`: ClassName?
+	/// the class attribute bag: the caller's ``ClassName`` through the string
+	/// door, or the sheet token ``Drawer`` hands down from a ``DrawerStyle``
+	/// slot. kept as the attribute rather than the word so the door that named
+	/// it is not lost — `.sheetClass` marks `usesDesignSystem`, `.class` does not.
+	private let classAttributes: [ElementAttribute]
 	private let ariaHidden: Bool
 
 	public init(id: String? = nil, target: String, class: ClassName? = nil, ariaHidden: Bool = true) {
-		self.id = id.map { ElementAttribute.id($0) }
-		self.marker = DrawerToggle(drawerID: target)
-		self.class = `class`
-		self.ariaHidden = ariaHidden
+		self.init(
+			id: id,
+			marker: DrawerToggle(drawerID: target),
+			classAttributes: `class`.map { [.class($0)] } ?? [],
+			ariaHidden: ariaHidden
+		)
+	}
+
+	/// the sheet-class door: a scrim naming a class the sheet declares.
+	///
+	/// internal because its one caller is ``Drawer``, passing a ``DrawerStyle``
+	/// slot down: a sheet component name is not in the wire leaf's control
+	/// census, so `.class` would drop the design-system flag this door sets.
+	init(id: String? = nil, target: String, sheetClass: some SheetClassToken, ariaHidden: Bool = true) {
+		self.init(
+			id: id,
+			marker: DrawerToggle(drawerID: target),
+			classAttributes: [.sheetClass(sheetClass)],
+			ariaHidden: ariaHidden
+		)
 	}
 
 	/// the typed door: the scrim names the drawer root with the same symbol the
 	/// toggle does, so the two controls cannot address different drawers.
 	public init(id: String? = nil, target: some DOMTarget, class: ClassName? = nil, ariaHidden: Bool = true) {
-		self.init(id: id, marker: DrawerToggle(drawerID: target), class: `class`, ariaHidden: ariaHidden)
+		self.init(id: id, marker: DrawerToggle(drawerID: target), classAttributes: `class`.map { [.class($0)] } ?? [], ariaHidden: ariaHidden)
 	}
 
 	/// the typed door for a drawer root named by a declaration site.
 	public init(id: String? = nil, target: ElementID, class: ClassName? = nil, ariaHidden: Bool = true) {
-		self.init(id: id, marker: DrawerToggle(drawerID: target), class: `class`, ariaHidden: ariaHidden)
+		self.init(id: id, marker: DrawerToggle(drawerID: target), classAttributes: `class`.map { [.class($0)] } ?? [], ariaHidden: ariaHidden)
 	}
 
-	private init(id: String?, marker: DrawerToggle, class: ClassName?, ariaHidden: Bool) {
+	private init(id: String?, marker: DrawerToggle, classAttributes: [ElementAttribute], ariaHidden: Bool) {
 		self.id = id.map { ElementAttribute.id($0) }
 		self.marker = marker
-		self.class = `class`
+		self.classAttributes = classAttributes
 		self.ariaHidden = ariaHidden
 	}
 
 	public var viewNode: ViewNode {
 		var attributes: [ElementAttribute] = []
 		if let id { attributes.append(id) }
-		if let `class` { attributes.append(.class(`class`)) }
+		attributes.append(contentsOf: classAttributes)
 		attributes.append(.behavior(marker))
 		// `ariaHidden: false` ships no `aria-hidden` at all: the styled drawer's
 		// scrim predates the marker, and its bytes are pinned.
 		if ariaHidden { attributes.append(.aria([.hidden(.yes)])) }
 
 		return .element(tag: .div, attributes: attributes, children: .empty)
+	}
+}
+
+// MARK: - DrawerStyle
+
+/// the class slots a styled drawer names, one per block the surface renders.
+///
+/// `Drawer` is zero-css on its own: ``plain`` names no slot and the surface
+/// ships no class attribute anywhere. a design system that declares drawer
+/// chrome hands the words down as this value — `style: .drawer` — and the
+/// primitive lands each one on the block it describes. the words ride
+/// `.sheetClass`, so a styled drawer marks `DocumentManifest.usesDesignSystem`
+/// exactly as a page spelling the sheet's classes itself does.
+public struct DrawerStyle: Sendable, Hashable {
+	/// the panel block's class: the column the drawer slides in.
+	public let panel: String?
+	/// the header block's class, around the title and the close control.
+	public let header: String?
+	/// the title block's class.
+	public let title: String?
+	/// the close control's class.
+	public let close: String?
+	/// the content block's class.
+	public let content: String?
+	/// the footer block's class; rendered only when the footer yielded content.
+	public let footer: String?
+	/// the scrim's class.
+	public let scrim: String?
+
+	/// the vocabulary-free style: no slot named, no class attribute emitted.
+	public static let plain = DrawerStyle()
+
+	public init(
+		panel: String? = nil,
+		header: String? = nil,
+		title: String? = nil,
+		close: String? = nil,
+		content: String? = nil,
+		footer: String? = nil,
+		scrim: String? = nil
+	) {
+		self.panel = panel
+		self.header = header
+		self.title = title
+		self.close = close
+		self.content = content
+		self.footer = footer
+		self.scrim = scrim
 	}
 }
 
@@ -220,6 +296,7 @@ public struct Drawer: ArenaBackedView {
 
 	private let identity: Identity?
 	private let `class`: ClassName?
+	private let style: DrawerStyle
 	private let title: String?
 	private let onDismiss: EventHandler?
 	private let content: ViewNode
@@ -235,6 +312,7 @@ public struct Drawer: ArenaBackedView {
 		target: some DOMTarget,
 		title: String? = nil,
 		class: ClassName? = nil,
+		style: DrawerStyle = .plain,
 		onDismiss: EventHandler? = nil,
 		@ViewBuilder content: () -> ViewNode,
 		footer: (() -> ViewNode)? = nil
@@ -246,6 +324,7 @@ public struct Drawer: ArenaBackedView {
 				title: target.token.child("drawer.title").domID
 			),
 			class: `class`,
+			style: style,
 			title: title,
 			onDismiss: onDismiss,
 			content: content,
@@ -259,6 +338,7 @@ public struct Drawer: ArenaBackedView {
 		target: ElementID,
 		title: String? = nil,
 		class: ClassName? = nil,
+		style: DrawerStyle = .plain,
 		onDismiss: EventHandler? = nil,
 		@ViewBuilder content: () -> ViewNode,
 		footer: (() -> ViewNode)? = nil
@@ -270,6 +350,7 @@ public struct Drawer: ArenaBackedView {
 				title: target.token.child("drawer.title").domID
 			),
 			class: `class`,
+			style: style,
 			title: title,
 			onDismiss: onDismiss,
 			content: content,
@@ -285,6 +366,7 @@ public struct Drawer: ArenaBackedView {
 		id: String? = nil,
 		title: String? = nil,
 		class: ClassName? = nil,
+		style: DrawerStyle = .plain,
 		onDismiss: EventHandler? = nil,
 		@ViewBuilder content: () -> ViewNode,
 		footer: (() -> ViewNode)? = nil
@@ -292,6 +374,7 @@ public struct Drawer: ArenaBackedView {
 		self.init(
 			identity: id.map { Identity(root: $0, close: $0 + "-close", title: $0 + "-title") },
 			class: `class`,
+			style: style,
 			title: title,
 			onDismiss: onDismiss,
 			content: content,
@@ -304,6 +387,7 @@ public struct Drawer: ArenaBackedView {
 	private init(
 		identity: Identity?,
 		class: ClassName?,
+		style: DrawerStyle,
 		title: String?,
 		onDismiss: EventHandler?,
 		@ViewBuilder content: () -> ViewNode,
@@ -312,6 +396,7 @@ public struct Drawer: ArenaBackedView {
 		let builtFooter = footer?()
 		self.identity = identity
 		self.class = `class`
+		self.style = style
 		self.title = title
 		self.onDismiss = onDismiss
 		self.content = content()
@@ -330,7 +415,9 @@ public struct Drawer: ArenaBackedView {
 	/// address: a close control that names nothing closes nothing.
 	private var closeAttributes: [ElementAttribute]? {
 		guard let identity else { return nil }
-		var attributes: [ElementAttribute] = [.type("button"), .id(identity.close)]
+		var attributes: [ElementAttribute] = [.type("button")]
+		attributes.append(contentsOf: Self.classSlot(style.close))
+		attributes.append(.id(identity.close))
 		// `data-dismiss` closes the surface in the client, and the toggle marker
 		// is what returns focus to the control that opened it. a caller handler
 		// rides the routing pair, so the same click also reaches the server.
@@ -341,6 +428,18 @@ public struct Drawer: ArenaBackedView {
 		}
 		attributes.append(.aria([.label(RenderContext.currentStrings.close)]))
 		return attributes
+	}
+
+	/// the class attribute one ``DrawerStyle`` slot contributes, or nothing at all.
+	///
+	/// `.sheetClass` rather than `.class`: a sheet component name is not in the
+	/// wire leaf's `ControlClass` census, so only the sheet door marks
+	/// `DocumentManifest.usesDesignSystem` — the flag behind the
+	/// missing-stylesheet diagnostic. a `nil` slot omits the attribute, which is
+	/// what keeps ``DrawerStyle/plain`` byte-identical to the class-free shape.
+	private static func classSlot(_ word: String?) -> [ElementAttribute] {
+		guard let word else { return [] }
+		return [.sheetClass(SheetClassText(word))]
 	}
 
 	public var viewNode: ViewNode {
@@ -355,23 +454,30 @@ public struct Drawer: ArenaBackedView {
 		if let identity, title != nil { aria.append(.labelledby(identity.title)) }
 		root.append(.aria(aria))
 
-		var panel: [ElementAttribute] = [.behavior(DismissStack())]
+		var panel: [ElementAttribute] = Self.classSlot(style.panel)
+		panel.append(.behavior(DismissStack()))
 		// the panel is the region the engine moves the caret into on open, so an
 		// addressable drawer makes it programmatically focusable.
 		if identity != nil { panel.append(.tabindex(-1)) }
 
-		var titleBlock: [ElementAttribute] = []
+		var titleBlock: [ElementAttribute] = Self.classSlot(style.title)
 		if let identity { titleBlock.append(.id(identity.title)) }
 
 		return Element(.div, root) {
 			// the scrim is this primitive's, so it carries the toggle marker and
 			// the focus-return fallback without a host wiring either.
 			if let identity {
-				DrawerScrim(target: identity.root)
+				if let scrim = style.scrim {
+					// a styled scrim names a sheet class, and only the sheet door
+					// marks the design-system flag: `.class` would drop it.
+					DrawerScrim(target: identity.root, sheetClass: SheetClassText(scrim), ariaHidden: false)
+				} else {
+					DrawerScrim(target: identity.root)
+				}
 			}
 			Element(.div, panel) {
 				if hasHeader {
-					Element(.div, []) {
+					Element(.div, Self.classSlot(style.header)) {
 						if let title {
 							Element(.div, titleBlock) { Text(title) }
 						}
@@ -380,9 +486,9 @@ public struct Drawer: ArenaBackedView {
 						}
 					}
 				}
-				Element(.div, []) { content }
+				Element(.div, Self.classSlot(style.content)) { content }
 				if hasFooter {
-					Element(.div, []) { footer }
+					Element(.div, Self.classSlot(style.footer)) { footer }
 				}
 			}
 		}.viewNode

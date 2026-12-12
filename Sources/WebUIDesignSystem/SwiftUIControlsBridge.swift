@@ -1396,3 +1396,25 @@ public extension MenuStyle {
 		submenu: ClassName(SheetClass.menuSubmenu.css)
 	)
 }
+
+// MARK: - DrawerStyle
+
+public extension DrawerStyle {
+	/// the sheet's drawer chrome: one class per block, the tokens the retired
+	/// `WebUIDrawer` emitted, so folding a call site onto `Drawer(…, style: .drawer)`
+	/// serves the identical descendant structure the sheet and the browser probe
+	/// address.
+	///
+	/// the root class is the caller's, not a slot: a page composes it with its own
+	/// edge and size words (`drawer drawer--right`), exactly as the retired
+	/// component's `edge`/`size` pair did.
+	static let drawer = DrawerStyle(
+		panel: SheetClass.drawerPanel.css,
+		header: SheetClass.drawerHeader.css,
+		title: SheetClass.drawerTitle.css,
+		close: SheetClass.drawerClose.css,
+		content: SheetClass.drawerContent.css,
+		footer: SheetClass.drawerFooter.css,
+		scrim: SheetClass.drawerScrim.css
+	)
+}

@@ -6,7 +6,7 @@ import WebUIWire
 // `dialog` role, the aria contract, the engine's dismiss and toggle markers,
 // and the header / content / footer blocks a sheet styles.
 //
-// six promises, pinned here:
+// seven promises, pinned here:
 //
 // 1. the three doors settle one identity — a `DOMTarget`'s `idToken`, a
 //    declaration-site `ElementID`'s `domID`, or the caller's string — and the
@@ -23,6 +23,10 @@ import WebUIWire
 //    drawer's own target resolve to the id the surface renders.
 // 6. the primitive is zero-css: the default carries no class, and an explicit
 //    one lands on the root and nowhere else.
+// 7. a `DrawerStyle` names one class per rendered block — panel, header, title,
+//    close, content, footer, scrim — and nothing else: `.plain` is byte-equal to
+//    the class-free default, a named slot marks the page as using the design
+//    system, and a slot the caller left nil emits no attribute at all.
 //
 // every byte expectation compares whole documents: a reordered attribute, a
 // lost marker or a stray wrapper is a failure rather than a detail.
@@ -233,6 +237,103 @@ struct CoreDrawerTests {
 		let html = Drawer(id: "d1", title: "Filters", class: .init("sheet-drawer")) { Text("body") }.markup.html
 		#expect(attributeValues(of: "class", in: html) == ["sheet-drawer"], "got: \(html)")
 		#expect(html.hasPrefix("<div class=\"sheet-drawer\" id=\"d1\""), "the class is not the root's first attribute: \(html)")
+	}
+
+	// MARK: - the style door
+
+	/// the sheet's own drawer words, spelled here rather than imported: this
+	/// suite pins the primitive, and the design system's `.drawer` preset is the
+	/// fixture page's proof.
+	private static let sheetStyle = DrawerStyle(
+		panel: "drawer__panel",
+		header: "drawer__header",
+		title: "drawer__title",
+		close: "drawer__close",
+		content: "drawer__content",
+		footer: "drawer__footer",
+		scrim: "drawer__scrim"
+	)
+
+	@Test("a style names one class per block, and no block twice")
+	func styleNamesOneClassPerBlock() {
+		let html = Drawer(
+			id: "d1",
+			title: "Filters",
+			class: ClassName("drawer drawer--right"),
+			style: Self.sheetStyle
+		) {
+			Text("body")
+		} footer: {
+			Text("actions").viewNode
+		}.markup.html
+
+		#expect(
+			html == "<div class=\"drawer drawer--right\" id=\"d1\" role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"d1-title\"><div class=\"drawer__scrim\" data-drawer-toggle=\"d1\"></div><div class=\"drawer__panel\" data-dismiss tabindex=\"-1\"><div class=\"drawer__header\"><div class=\"drawer__title\" id=\"d1-title\">Filters</div><button type=\"button\" class=\"drawer__close\" id=\"d1-close\" data-dismiss data-drawer-toggle=\"d1\" aria-label=\"Close\">×</button></div><div class=\"drawer__content\">body</div><div class=\"drawer__footer\">actions</div></div></div>",
+			"the styled drawer bytes moved: \(html)"
+		)
+		// the census the structure depends on: one class attribute per block, in
+		// document order, and none on any other element.
+		#expect(
+			attributeValues(of: "class", in: html) == [
+				"drawer drawer--right",
+				"drawer__scrim",
+				"drawer__panel",
+				"drawer__header",
+				"drawer__title",
+				"drawer__close",
+				"drawer__content",
+				"drawer__footer",
+			],
+			"the class bag did not land one word per block: \(html)"
+		)
+	}
+
+	@Test("the style is plain by default, and .plain names no slot")
+	func plainIsTheDefault() {
+		let bare = Drawer(id: "d1", title: "Filters") { Text("body") }.markup.html
+		let explicit = Drawer(id: "d1", title: "Filters", style: .plain) { Text("body") }.markup.html
+		#expect(bare == explicit, "an explicit .plain moved the bytes: \(explicit)")
+		#expect(!bare.contains("class="), "the plain drawer grew a class: \(bare)")
+	}
+
+	@Test("a slot the caller left nil emits no attribute on its block")
+	func unnamedSlotsStayClassFree() {
+		let html = Drawer(id: "d1", title: "Filters", style: DrawerStyle(panel: "drawer__panel")) {
+			Text("body")
+		}.markup.html
+		#expect(attributeValues(of: "class", in: html) == ["drawer__panel"], "got: \(html)")
+		// the unnamed blocks are still there — only their class is absent.
+		#expect(
+			html.contains("<div data-drawer-toggle=\"d1\" aria-hidden=\"true\"></div>"),
+			"the class-free scrim moved: \(html)"
+		)
+		#expect(html.contains("<div><div id=\"d1-title\">Filters</div>"), "the class-free header moved: \(html)")
+	}
+
+	@Test("a named slot marks the page as using the design system")
+	func styleMarksTheDesignSystem() {
+		// `.class(ClassName(…))` would produce the same bytes and drop the flag,
+		// because a sheet component name is not in the wire leaf's control
+		// census: only the `.sheetClass` door marks `usesDesignSystem`.
+		var panelStyle: DocumentManifest? = DocumentManifest()
+		var panelBuffer = HTMLBuffer()
+		Drawer(id: "d1", style: DrawerStyle(panel: "drawer__panel")) { Text("body") }
+			.viewNode.render(into: &panelBuffer, harvesting: &panelStyle)
+		#expect(panelStyle?.usesDesignSystem == true, "the panel slot did not mark the page")
+
+		// the scrim slot rides the same door: it is a block of the surface too.
+		var scrimStyle: DocumentManifest? = DocumentManifest()
+		var scrimBuffer = HTMLBuffer()
+		Drawer(id: "d1", style: DrawerStyle(scrim: "drawer__scrim")) { Text("body") }
+			.viewNode.render(into: &scrimBuffer, harvesting: &scrimStyle)
+		#expect(scrimStyle?.usesDesignSystem == true, "the scrim slot did not mark the page")
+
+		// and the plain drawer marks nothing: the primitive stays sheet-agnostic.
+		var plainManifest: DocumentManifest? = DocumentManifest()
+		var plainBuffer = HTMLBuffer()
+		Drawer(id: "d1", title: "Filters") { Text("body") }
+			.viewNode.render(into: &plainBuffer, harvesting: &plainManifest)
+		#expect(plainManifest?.usesDesignSystem == false, "the plain drawer claimed framework markup")
 	}
 
 	// MARK: - escaping

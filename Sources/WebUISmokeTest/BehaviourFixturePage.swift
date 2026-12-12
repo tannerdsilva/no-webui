@@ -827,7 +827,7 @@ func behaviourFixtureBody(
 	<section class="fx-sec" id="\(BehaviourRegion.fxDrawerHost.idToken)" data-testid="\(BehaviourRegion.fxDrawerHost.testID)"><h2>drawer open state</h2>
 	<p class="fx-muted">below 860px the drawer is an off-canvas layer: the host button opens it, and the scrim, <code>Escape</code> or its own close control shuts it, with focus moving into the panel and back to the toggle. above 860px it is the static rail and the toggle changes nothing.</p>
 	<div class="fx-row"><button id="\(BehaviourRegion.fxDrawerOpen.idToken)" data-testid="\(BehaviourRegion.fxDrawerOpen.testID)" type="button" \(DrawerToggle(drawerID: BehaviourRegion.fxDrawer).serializedAttribute)>Open the drawer</button></div>
-	\(Drawer(target: BehaviourRegion.fxDrawer, title: "fx drawer", class: ClassName(SheetClass.drawer.css)) { Text("drawer body") }.testHook(BehaviourRegion.fxDrawer).markup.html)
+	\(Drawer(target: BehaviourRegion.fxDrawer, title: "fx drawer", class: ClassName(SheetClass.drawer.css + " drawer--right"), style: .drawer) { Text("drawer body") }.testHook(BehaviourRegion.fxDrawer).markup.html)
 	</section>
 	""" : ""
 	// the headless primitives, rendered class-free: the five zero-css-opinion
