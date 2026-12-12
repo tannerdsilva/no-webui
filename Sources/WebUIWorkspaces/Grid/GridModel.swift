@@ -187,12 +187,12 @@ public struct ResolvedGridFrame: Sendable {
 		/// the text the renderer draws.
 		public let text: String
 		/// how the text anchors to ``rect``.
-		public let alignment: TextAlignment
+		public let alignment: CanvasTextAlignment
 		/// the cell's rect.
 		public let rect: RectF
 		/// whether the cell carries an error.
 		public let isError: Bool
-		public init(row: Int, column: Int, text: String, alignment: TextAlignment, rect: RectF, isError: Bool) {
+		public init(row: Int, column: Int, text: String, alignment: CanvasTextAlignment, rect: RectF, isError: Bool) {
 			self.row = row
 			self.column = column
 			self.text = text

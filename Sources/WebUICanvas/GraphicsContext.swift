@@ -13,14 +13,18 @@ import WebUIWire
 // a struct, so a renderer can hold one in a field and mutate it without a
 // class, a lock, or an allocation per primitive.
 
-// MARK: - TextAlignment
+// MARK: - CanvasTextAlignment
 
 /// how a text run anchors to its x coordinate.
 ///
 /// the grid aligns numbers to the right edge of a column and labels to the
 /// left; the canvas shim maps these to `textAlign`, so the renderer never
 /// needs a text metric to place a run.
-public enum TextAlignment: UInt8, Sendable {
+///
+/// `CanvasTextAlignment` rather than `TextAlignment`: the DOM side's
+/// `WebUI.TextAlignment` also carries `justify`, and a file that imports both
+/// modules would otherwise have to qualify every use.
+public enum CanvasTextAlignment: UInt8, Sendable {
 	/// the run starts at x.
 	case left = 0
 	/// the run is centred on x.
@@ -55,14 +59,14 @@ public protocol GraphicsContext {
 	/// the right edge. a sink without a text primitive inherits the no-op
 	/// default below, which is the additive-evolution door for an external
 	/// conformer — every in-tree sink overrides it.
-	mutating func fillText(_ text: String, x: Float, y: Float, size: Float, alignment: TextAlignment, color: RGBA8)
+	mutating func fillText(_ text: String, x: Float, y: Float, size: Float, alignment: CanvasTextAlignment, color: RGBA8)
 }
 
 extension GraphicsContext {
 	/// the compatibility default: a sink written before text existed keeps
 	/// compiling and draws its other primitives; an in-tree sink implements
 	/// the requirement.
-	public mutating func fillText(_ text: String, x: Float, y: Float, size: Float, alignment: TextAlignment, color: RGBA8) {
+	public mutating func fillText(_ text: String, x: Float, y: Float, size: Float, alignment: CanvasTextAlignment, color: RGBA8) {
 		_ = text
 		_ = x
 		_ = y
@@ -227,7 +231,7 @@ public struct DisplayListEncoder: GraphicsContext, Sendable {
 		writer.append(dst)
 	}
 
-	public mutating func fillText(_ text: String, x: Float, y: Float, size: Float, alignment: TextAlignment, color: RGBA8) {
+	public mutating func fillText(_ text: String, x: Float, y: Float, size: Float, alignment: CanvasTextAlignment, color: RGBA8) {
 		let utf8 = Array(text.utf8.prefix(0xFFFF))
 		writer.append(Opcode.fillText.rawValue)
 		writer.append(x)
@@ -281,7 +285,7 @@ public struct RecordingGraphicsContext: GraphicsContext, Sendable {
 		case clipRect(RectF)
 		case fillRect(RectF, RGBA8)
 		case drawImage(imageID: UInt32, src: RectF, dst: RectF)
-		case fillText(String, x: Float, y: Float, size: Float, alignment: TextAlignment, color: RGBA8)
+		case fillText(String, x: Float, y: Float, size: Float, alignment: CanvasTextAlignment, color: RGBA8)
 	}
 
 	/// the primitives in emission order.
@@ -313,7 +317,7 @@ public struct RecordingGraphicsContext: GraphicsContext, Sendable {
 		primitives.append(.drawImage(imageID: imageID, src: src, dst: dst))
 	}
 
-	public mutating func fillText(_ text: String, x: Float, y: Float, size: Float, alignment: TextAlignment, color: RGBA8) {
+	public mutating func fillText(_ text: String, x: Float, y: Float, size: Float, alignment: CanvasTextAlignment, color: RGBA8) {
 		primitives.append(.fillText(text, x: x, y: y, size: size, alignment: alignment, color: color))
 	}
 

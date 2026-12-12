@@ -80,6 +80,13 @@ public struct CanvasA11yMirror: Sendable, Equatable {
 		/// a stable id suffix, so a re-flush keeps `aria-activedescendant`
 		/// pointing at the same cell. `nil` for a node that needs no id.
 		public var key: String?
+		/// the node's typed identity, when its declaration has one.
+		///
+		/// when set, it wins over ``key``: the serialized identity is
+		/// ``IDToken/domID`` (`i-<8 base36>`), minted from a `ComponentID`,
+		/// `ElementID` or `AnchorTarget` rather than spelled here, so the
+		/// mirror's id and the page's id are the same token by construction.
+		public var token: IDToken?
 		/// the node's children.
 		public var children: [Node]
 
@@ -94,6 +101,7 @@ public struct CanvasA11yMirror: Sendable, Equatable {
 			columnCount: Int? = nil,
 			active: Bool = false,
 			key: String? = nil,
+			token: IDToken? = nil,
 			children: [Node] = []
 		) {
 			self.role = role
@@ -106,15 +114,31 @@ public struct CanvasA11yMirror: Sendable, Equatable {
 			self.columnCount = columnCount
 			self.active = active
 			self.key = key
+			self.token = token
 			self.children = children
 		}
+
+		/// the identity the serializers write: the token's `domID` when the
+		/// node has one, else the readable key.
+		///
+		/// one computed door on purpose — markup's `id` and json's `key` can
+		/// never disagree about which spelling an identity has.
+		public var domID: String? { token?.domID ?? key }
 	}
 
 	/// the tree's root: a `grid` or a `document`.
 	public let root: Node
 
-	public init(root: Node) {
-		self.root = root
+	/// wrap a tree, optionally stamping `token` onto its root as the
+	/// serialized identity.
+	///
+	/// the mirror's own id is the token's `domID`; the builders below derive
+	/// their child identities from the same token, so one declaration names
+	/// the whole mirror.
+	public init(root: Node, token: IDToken? = nil) {
+		var node = root
+		if let token { node.token = token }
+		self.root = node
 	}
 
 	/// the root's accessible name.
@@ -125,7 +149,7 @@ public struct CanvasA11yMirror: Sendable, Equatable {
 		var found: String?
 		func walk(_ node: Node) {
 			if found != nil { return }
-			if node.active, let key = node.key { found = key }
+			if node.active, let identity = node.domID { found = identity }
 			for child in node.children { walk(child) }
 		}
 		walk(root)
@@ -141,6 +165,7 @@ public struct CanvasA11yMirror: Sendable, Equatable {
 		out += " role=\"" + root.role.rawValue + "\""
 		out += " aria-hidden=\"false\""
 		out += " tabindex=\"0\""
+		if let identity = root.domID { out += " id=\"webui-a11y-" + htmlEscape(identity) + "\"" }
 		if let label = root.label { out += " aria-label=\"" + htmlEscape(label) + "\"" }
 		if let rows = root.rowCount { out += " aria-rowcount=\"" + String(rows) + "\"" }
 		if let columns = root.columnCount { out += " aria-colcount=\"" + String(columns) + "\"" }
@@ -154,7 +179,7 @@ public struct CanvasA11yMirror: Sendable, Equatable {
 	private static func appendMarkup(_ node: Node, into out: inout String) {
 		out += "<div class=\"webui-a11y-mirror__node\""
 		out += " role=\"" + node.role.rawValue + "\""
-		if let key = node.key { out += " id=\"webui-a11y-" + htmlEscape(key) + "\"" }
+		if let identity = node.domID { out += " id=\"webui-a11y-" + htmlEscape(identity) + "\"" }
 		if let label = node.label { out += " aria-label=\"" + htmlEscape(label) + "\"" }
 		if let level = node.level { out += " aria-level=\"" + String(level) + "\"" }
 		if let row = node.row { out += " aria-rowindex=\"" + String(row) + "\"" }
@@ -179,7 +204,7 @@ public struct CanvasA11yMirror: Sendable, Equatable {
 	private static func appendJSON(_ node: Node) -> String {
 		var fields: [String] = []
 		fields.append("\"role\":\"" + node.role.rawValue + "\"")
-		if let key = node.key { fields.append("\"key\":" + JSONString.quote(key)) }
+		if let identity = node.domID { fields.append("\"key\":" + JSONString.quote(identity)) }
 		if let text = node.text { fields.append("\"text\":" + JSONString.quote(text)) }
 		if let label = node.label { fields.append("\"label\":" + JSONString.quote(label)) }
 		if let level = node.level { fields.append("\"level\":" + String(level)) }

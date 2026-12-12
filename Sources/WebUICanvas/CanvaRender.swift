@@ -53,22 +53,28 @@ public struct CanvaChrome: Sendable {
 // MARK: - CanvaRenderer
 
 /// the display-list producer for a `CanvaScene`.
+///
+/// colours are never literals here: every surface is a ``ColorToken`` resolved
+/// through ``SurfacePalette`` for the frame's appearance, so a dark page draws
+/// a dark canvas and the design sheet stays the one colour vocabulary. the
+/// statics below are the light appearance's slots — the source-compatible door
+/// for a caller that names a colour directly.
 public enum CanvaRenderer {
 
 	/// the canvas background.
-	public static let background = RGBA8(r: 247, g: 246, b: 242, a: 255)
+	public static let background = SurfacePalette(appearance: .light).background
 	/// the minor grid line.
-	public static let gridColor = RGBA8(r: 231, g: 229, b: 222, a: 255)
+	public static let gridColor = SurfacePalette(appearance: .light).border
 	/// the selection accent.
-	public static let accent = RGBA8(r: 48, g: 112, b: 220, a: 255)
+	public static let accent = SurfacePalette(appearance: .light).accent
 	/// a magnetic guide.
-	public static let guideColor = RGBA8(r: 226, g: 74, b: 74, a: 220)
+	public static let guideColor = SurfacePalette(appearance: .light).translucent(.danger, alpha: 220)
 	/// the marquee's translucent fill.
-	public static let marqueeFill = RGBA8(r: 48, g: 112, b: 220, a: 38)
+	public static let marqueeFill = SurfacePalette(appearance: .light).translucent(.primary, alpha: 38)
 	/// the marquee's edge.
-	public static let marqueeEdge = RGBA8(r: 48, g: 112, b: 220, a: 180)
+	public static let marqueeEdge = SurfacePalette(appearance: .light).translucent(.primary, alpha: 180)
 	/// the freehand stroke.
-	public static let ink = RGBA8(r: 30, g: 30, b: 34, a: 255)
+	public static let ink = SurfacePalette(appearance: .light).text
 
 	/// draw one frame of `scene` through `camera`.
 	///
@@ -77,10 +83,15 @@ public enum CanvaRenderer {
 	/// is three. every shape is culled by the spatial index against the camera's
 	/// frustum, which is what keeps a ten-thousand-shape document inside a
 	/// frame's time budget at every zoom.
+	///
+	/// `palette` is the appearance the page is in: the default is the light
+	/// sheet, and a dark frame is the same call with
+	/// `SurfacePalette(appearance: .dark)`.
 	public static func render<C: GraphicsContext>(
 		scene: CanvaScene,
 		camera: CanvasCamera,
 		chrome: CanvaChrome,
+		palette: SurfacePalette = SurfacePalette(appearance: .light),
 		into context: inout C
 	) {
 		let transform = camera.transform
@@ -89,10 +100,10 @@ public enum CanvaRenderer {
 		let frustum = camera.frustum
 
 		context.setTransform(transform)
-		context.fillRect(frustum, color: background)
+		context.fillRect(frustum, color: palette.background)
 
 		if chrome.showGrid {
-			drawGrid(frustum: frustum, scale: scale, into: &context)
+			drawGrid(frustum: frustum, scale: scale, color: palette.border, into: &context)
 		}
 
 		let visible = scene.ids(in: frustum)
@@ -107,11 +118,18 @@ public enum CanvaRenderer {
 		}
 
 		if !scene.selection.isEmpty {
-			drawSelection(scene: scene, scale: scale, into: &context)
+			drawSelection(scene: scene, scale: scale, color: palette.accent, into: &context)
 		}
-		drawGuides(chrome.guides, scale: scale, into: &context)
+		drawGuides(chrome.guides, scale: scale,
+			color: palette.translucent(.danger, alpha: 220), into: &context)
 		if let marquee = chrome.marquee, !marquee.isEmpty {
-			drawMarquee(marquee, scale: scale, into: &context)
+			drawMarquee(
+				marquee,
+				scale: scale,
+				fill: palette.translucent(.primary, alpha: 38),
+				edge: palette.translucent(.primary, alpha: 180),
+				into: &context
+			)
 		}
 	}
 
@@ -123,10 +141,11 @@ public enum CanvaRenderer {
 	public static func renderExport<C: GraphicsContext>(
 		scene: CanvaScene,
 		size: SizeF,
+		palette: SurfacePalette = SurfacePalette(appearance: .light),
 		into context: inout C
 	) {
 		let camera = exportCamera(for: scene, size: size)
-		render(scene: scene, camera: camera, chrome: CanvaChrome(showGrid: false), into: &context)
+		render(scene: scene, camera: camera, chrome: CanvaChrome(showGrid: false), palette: palette, into: &context)
 	}
 
 	/// the camera that fits `scene`'s world bounds into `size`, with a margin.
@@ -187,6 +206,7 @@ public enum CanvaRenderer {
 	private static func drawGrid<C: GraphicsContext>(
 		frustum: RectF,
 		scale: Float,
+		color: RGBA8,
 		into context: inout C
 	) {
 		let step: Float = 256
@@ -194,13 +214,13 @@ public enum CanvaRenderer {
 		let firstX = (frustum.minX / step).rounded(.down) * step
 		var x = firstX
 		while x <= frustum.maxX {
-			context.fillRect(RectF(x: x, y: frustum.minY, width: thickness, height: frustum.height), color: gridColor)
+			context.fillRect(RectF(x: x, y: frustum.minY, width: thickness, height: frustum.height), color: color)
 			x += step
 		}
 		let firstY = (frustum.minY / step).rounded(.down) * step
 		var y = firstY
 		while y <= frustum.maxY {
-			context.fillRect(RectF(x: frustum.minX, y: y, width: frustum.width, height: thickness), color: gridColor)
+			context.fillRect(RectF(x: frustum.minX, y: y, width: frustum.width, height: thickness), color: color)
 			y += step
 		}
 	}
@@ -209,15 +229,16 @@ public enum CanvaRenderer {
 	private static func drawSelection<C: GraphicsContext>(
 		scene: CanvaScene,
 		scale: Float,
+		color: RGBA8,
 		into context: inout C
 	) {
 		let bounds = scene.selectionBounds
 		guard !bounds.isEmpty else { return }
 		let line = max(1.5 / scale, 0.5)
-		context.fillRect(RectF(x: bounds.minX, y: bounds.minY, width: bounds.width, height: line), color: accent)
-		context.fillRect(RectF(x: bounds.minX, y: bounds.maxY - line, width: bounds.width, height: line), color: accent)
-		context.fillRect(RectF(x: bounds.minX, y: bounds.minY, width: line, height: bounds.height), color: accent)
-		context.fillRect(RectF(x: bounds.maxX - line, y: bounds.minY, width: line, height: bounds.height), color: accent)
+		context.fillRect(RectF(x: bounds.minX, y: bounds.minY, width: bounds.width, height: line), color: color)
+		context.fillRect(RectF(x: bounds.minX, y: bounds.maxY - line, width: bounds.width, height: line), color: color)
+		context.fillRect(RectF(x: bounds.minX, y: bounds.minY, width: line, height: bounds.height), color: color)
+		context.fillRect(RectF(x: bounds.maxX - line, y: bounds.minY, width: line, height: bounds.height), color: color)
 
 		let handle = max(7 / scale, 1)
 		let midX = bounds.minX + bounds.width / 2
@@ -235,7 +256,7 @@ public enum CanvaRenderer {
 		]
 		for anchor in anchors {
 			context.fillRect(RectF(x: anchor.x - handle / 2, y: anchor.y - handle / 2,
-								   width: handle, height: handle), color: accent)
+								   width: handle, height: handle), color: color)
 		}
 	}
 
@@ -243,17 +264,18 @@ public enum CanvaRenderer {
 	private static func drawGuides<C: GraphicsContext>(
 		_ guides: [CanvaSnapGuide],
 		scale: Float,
+		color: RGBA8,
 		into context: inout C
 	) {
 		let thickness = max(1 / scale, 0.5)
 		for guide in guides {
 			if let x = guide.x {
 				context.fillRect(RectF(x: x - thickness / 2, y: guide.from,
-									   width: thickness, height: guide.to - guide.from), color: guideColor)
+									   width: thickness, height: guide.to - guide.from), color: color)
 			}
 			if let y = guide.y {
 				context.fillRect(RectF(x: guide.from, y: y - thickness / 2,
-									   width: guide.to - guide.from, height: thickness), color: guideColor)
+									   width: guide.to - guide.from, height: thickness), color: color)
 			}
 		}
 	}
@@ -262,14 +284,16 @@ public enum CanvaRenderer {
 	private static func drawMarquee<C: GraphicsContext>(
 		_ rect: RectF,
 		scale: Float,
+		fill: RGBA8,
+		edge: RGBA8,
 		into context: inout C
 	) {
-		context.fillRect(rect, color: marqueeFill)
+		context.fillRect(rect, color: fill)
 		let line = max(1 / scale, 0.5)
-		context.fillRect(RectF(x: rect.minX, y: rect.minY, width: rect.width, height: line), color: marqueeEdge)
-		context.fillRect(RectF(x: rect.minX, y: rect.maxY - line, width: rect.width, height: line), color: marqueeEdge)
-		context.fillRect(RectF(x: rect.minX, y: rect.minY, width: line, height: rect.height), color: marqueeEdge)
-		context.fillRect(RectF(x: rect.maxX - line, y: rect.minY, width: line, height: rect.height), color: marqueeEdge)
+		context.fillRect(RectF(x: rect.minX, y: rect.minY, width: rect.width, height: line), color: edge)
+		context.fillRect(RectF(x: rect.minX, y: rect.maxY - line, width: rect.width, height: line), color: edge)
+		context.fillRect(RectF(x: rect.minX, y: rect.minY, width: line, height: rect.height), color: edge)
+		context.fillRect(RectF(x: rect.maxX - line, y: rect.minY, width: line, height: rect.height), color: edge)
 	}
 
 	/// freehand segments: one pressure-weighted square per sample.

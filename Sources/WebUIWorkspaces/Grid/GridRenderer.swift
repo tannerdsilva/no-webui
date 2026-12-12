@@ -42,17 +42,22 @@ public struct GridPalette: Sendable {
 	/// the line separating frozen panes from the scrolling region.
 	public var frozenDivider: RGBA8
 
+	/// the sheet's colours, each overridable.
+	///
+	/// every default is the light appearance's resolved token, so `GridPalette()`
+	/// is the light sheet and ``init(appearance:)`` is the same sheet for a dark
+	/// page. the renderer names no colour literal of its own.
 	public init(
-		cellBackground: RGBA8 = RGBA8(r: 255, g: 255, b: 255, a: 255),
-		headerBackground: RGBA8 = RGBA8(r: 244, g: 245, b: 247, a: 255),
-		cornerBackground: RGBA8 = RGBA8(r: 236, g: 238, b: 241, a: 255),
-		gridLine: RGBA8 = RGBA8(r: 226, g: 229, b: 234, a: 255),
-		headerText: RGBA8 = RGBA8(r: 91, g: 100, b: 114, a: 255),
-		text: RGBA8 = RGBA8(r: 29, g: 35, b: 43, a: 255),
-		errorText: RGBA8 = RGBA8(r: 185, g: 45, b: 45, a: 255),
-		selectionFill: RGBA8 = RGBA8(r: 48, g: 112, b: 220, a: 26),
-		selectionBorder: RGBA8 = RGBA8(r: 48, g: 112, b: 220, a: 255),
-		frozenDivider: RGBA8 = RGBA8(r: 201, g: 206, b: 214, a: 255)
+		cellBackground: RGBA8 = SurfacePalette(appearance: .light).backgroundRaised,
+		headerBackground: RGBA8 = SurfacePalette(appearance: .light).background,
+		cornerBackground: RGBA8 = SurfacePalette(appearance: .light).color(.backgroundSubtle),
+		gridLine: RGBA8 = SurfacePalette(appearance: .light).border,
+		headerText: RGBA8 = SurfacePalette(appearance: .light).textMuted,
+		text: RGBA8 = SurfacePalette(appearance: .light).text,
+		errorText: RGBA8 = SurfacePalette(appearance: .light).color(.danger),
+		selectionFill: RGBA8 = SurfacePalette(appearance: .light).translucent(.primary, alpha: 26),
+		selectionBorder: RGBA8 = SurfacePalette(appearance: .light).accent,
+		frozenDivider: RGBA8 = SurfacePalette(appearance: .light).borderStrong
 	) {
 		self.cellBackground = cellBackground
 		self.headerBackground = headerBackground
@@ -64,6 +69,27 @@ public struct GridPalette: Sendable {
 		self.selectionFill = selectionFill
 		self.selectionBorder = selectionBorder
 		self.frozenDivider = frozenDivider
+	}
+
+	/// the sheet's colours resolved from the design sheet for `appearance`.
+	///
+	/// one slot per surface role: the data area is the raised surface, the
+	/// header bands the page and subtle surfaces, the rules the border tokens,
+	/// text the text tokens, and the selection the brand accent at two alphas.
+	public init(appearance: ThemeAppearance) {
+		let surface = SurfacePalette(appearance: appearance)
+		self.init(
+			cellBackground: surface.backgroundRaised,
+			headerBackground: surface.background,
+			cornerBackground: surface.color(.backgroundSubtle),
+			gridLine: surface.border,
+			headerText: surface.textMuted,
+			text: surface.text,
+			errorText: surface.color(.danger),
+			selectionFill: surface.translucent(.primary, alpha: 26),
+			selectionBorder: surface.accent,
+			frozenDivider: surface.borderStrong
+		)
 	}
 }
 

@@ -26,7 +26,10 @@ public enum DocA11yMirror {
 	///   - snapshot: the document's observable state, the same value the
 	///     editor's layout was computed from.
 	///   - label: the document's accessible name.
-	public static func mirror(_ snapshot: DocumentSnapshot, label: String = "Document") -> CanvasA11yMirror {
+	///   - token: the document's typed identity. when given, the root's id is
+	///     its `domID` and every block and inline run derives a token from it,
+	///     so a re-flush after a remote step names the same nodes.
+	public static func mirror(_ snapshot: DocumentSnapshot, label: String = "Document", token: IDToken? = nil) -> CanvasA11yMirror {
 		var blocks: [CanvasA11yMirror.Node] = []
 		blocks.reserveCapacity(snapshot.blocks.count)
 		var pendingList: [CanvasA11yMirror.Node] = []
@@ -38,13 +41,15 @@ public enum DocA11yMirror {
 		}
 
 		for (index, block) in snapshot.blocks.enumerated() {
+			let blockToken = token?.child(index)
 			var runs: [CanvasA11yMirror.Node] = []
 			runs.reserveCapacity(block.runs.count)
 			for run in block.runs where !run.text.isEmpty {
 				runs.append(CanvasA11yMirror.Node(
 					role: .text,
 					text: run.text,
-					key: "b\(index)r\(runs.count)"
+					key: "b\(index)r\(runs.count)",
+					token: blockToken?.child(runs.count)
 				))
 			}
 			switch block.kind {
@@ -52,6 +57,7 @@ public enum DocA11yMirror {
 					pendingList.append(CanvasA11yMirror.Node(
 						role: .listItem,
 						key: "b\(index)",
+						token: blockToken,
 						children: runs
 					))
 					continue
@@ -61,6 +67,7 @@ public enum DocA11yMirror {
 						role: .heading,
 						level: headingLevel(block.kind),
 						key: "b\(index)",
+						token: blockToken,
 						children: runs
 					))
 				case .paragraph:
@@ -68,6 +75,7 @@ public enum DocA11yMirror {
 					blocks.append(CanvasA11yMirror.Node(
 						role: .paragraph,
 						key: "b\(index)",
+						token: blockToken,
 						children: runs
 					))
 				case .quote:
@@ -75,6 +83,7 @@ public enum DocA11yMirror {
 					blocks.append(CanvasA11yMirror.Node(
 						role: .blockquote,
 						key: "b\(index)",
+						token: blockToken,
 						children: runs
 					))
 				case .code:
@@ -82,6 +91,7 @@ public enum DocA11yMirror {
 					blocks.append(CanvasA11yMirror.Node(
 						role: .code,
 						key: "b\(index)",
+						token: blockToken,
 						children: runs
 					))
 			}
@@ -89,12 +99,12 @@ public enum DocA11yMirror {
 		flushList()
 
 		let root = CanvasA11yMirror.Node(role: .document, label: label, children: blocks)
-		return CanvasA11yMirror(root: root)
+		return CanvasA11yMirror(root: root, token: token)
 	}
 
 	/// build the mirror and flush it beside the display list the painter sent.
-	public static func flush(_ snapshot: DocumentSnapshot, label: String = "Document") {
-		mirror(snapshot, label: label).flush()
+	public static func flush(_ snapshot: DocumentSnapshot, label: String = "Document", token: IDToken? = nil) {
+		mirror(snapshot, label: label, token: token).flush()
 	}
 
 	/// the heading level a block kind denotes.

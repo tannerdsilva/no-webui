@@ -29,10 +29,15 @@ public enum GridA11yMirror {
 	///   - selection: the sheet's selection; its anchor is marked active so the
 	///     client shim can point `aria-activedescendant` at the same cell the
 	///     canvas draws the selection ring around.
+	///   - token: the grid's typed identity. when given, the root's id is its
+	///     `domID` and every row and cell derives a token from it, so the
+	///     mirror's identities are stable across replicas and re-renders
+	///     instead of being respelled from indices.
 	public static func mirror(
 		_ frame: ResolvedGridFrame,
 		label: String = "Spreadsheet",
-		selection: GridSelection? = nil
+		selection: GridSelection? = nil,
+		token: IDToken? = nil
 	) -> CanvasA11yMirror {
 		// one flat map keyed by `row << 20 | column` (columns are < 2^20): a
 		// nested dictionary would allocate a sub-map per populated row, which
@@ -49,6 +54,7 @@ public enum GridA11yMirror {
 		var rows: [CanvasA11yMirror.Node] = []
 		rows.reserveCapacity(frame.rows.count)
 		for row in frame.rows {
+			let rowToken = token?.child(row.index)
 			var cells: [CanvasA11yMirror.Node] = []
 			cells.reserveCapacity(frame.columns.count)
 			for column in frame.columns {
@@ -59,10 +65,11 @@ public enum GridA11yMirror {
 					text: texts[(row.index << 20) | column.index] ?? "",
 					column: ariaColumn,
 					active: ariaRow == activeRow && ariaColumn == activeColumn,
-					key: "r\(ariaRow)c\(ariaColumn)"
+					key: "r\(ariaRow)c\(ariaColumn)",
+					token: rowToken?.child(column.index)
 				))
 			}
-			rows.append(CanvasA11yMirror.Node(role: .row, row: row.index + 1, children: cells))
+			rows.append(CanvasA11yMirror.Node(role: .row, row: row.index + 1, token: rowToken, children: cells))
 		}
 
 		let root = CanvasA11yMirror.Node(
@@ -72,16 +79,17 @@ public enum GridA11yMirror {
 			columnCount: frame.contentColumns,
 			children: rows
 		)
-		return CanvasA11yMirror(root: root)
+		return CanvasA11yMirror(root: root, token: token)
 	}
 
 	/// build the mirror and flush it beside the frame the renderer just sent.
 	public static func flush(
 		_ frame: ResolvedGridFrame,
 		label: String = "Spreadsheet",
-		selection: GridSelection? = nil
+		selection: GridSelection? = nil,
+		token: IDToken? = nil
 	) {
-		mirror(frame, label: label, selection: selection).flush()
+		mirror(frame, label: label, selection: selection, token: token).flush()
 	}
 
 	/// the aria row/column counts of one frame, without building the tree —

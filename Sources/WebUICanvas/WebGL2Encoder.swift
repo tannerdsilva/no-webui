@@ -378,7 +378,7 @@ public struct WebGL2Encoder: GraphicsContext, Sendable {
 
 	/// no glyph atlas in this backend: fail the frame typed rather than drop a
 	/// label silently.
-	public mutating func fillText(_ text: String, x: Float, y: Float, size: Float, alignment: TextAlignment, color: RGBA8) {
+	public mutating func fillText(_ text: String, x: Float, y: Float, size: Float, alignment: CanvasTextAlignment, color: RGBA8) {
 		_ = text
 		_ = x
 		_ = y

@@ -69,6 +69,8 @@ public struct DocsSession: Sendable {
 	public var viewport: SizeF
 	/// device pixels per css pixel.
 	public var scale: Float
+	/// the appearance the paint resolves its `SurfacePalette` for.
+	public var appearance: ThemeAppearance
 	/// the layout the last paint used.
 	public var layout: DocLayout
 	/// whether the IME element holds focus.
@@ -106,11 +108,12 @@ public struct DocsSession: Sendable {
 	/// how many frames it painted.
 	public var frames: Int
 
-	public init(config: DocsLiteConfig, editor: DocsEditor, viewport: SizeF, scale: Float = 1, persistsSteps: Bool = true) {
+	public init(config: DocsLiteConfig, editor: DocsEditor, viewport: SizeF, scale: Float = 1, appearance: ThemeAppearance = .light, persistsSteps: Bool = true) {
 		self.config = config
 		self.editor = editor
 		self.viewport = viewport
 		self.scale = scale
+		self.appearance = appearance
 		self.layout = DocLayout.compute(editor.document, width: viewport.width, height: viewport.height)
 		self.focused = false
 		self.imeFocused = false
@@ -187,9 +190,12 @@ public enum DocsSurface {
 
 	/// the caret's drawn width in css pixels.
 	public static let caretWidth: Float = 1
-	/// the selection wash and the caret's ink.
-	public static let selectionColor = RGBA8(r: 37, g: 99, b: 235, a: 56)
-	public static let caretColor = RGBA8(r: 29, g: 78, b: 216, a: 255)
+	/// the selection wash and the caret's ink: the light appearance's slots.
+	///
+	/// a paint resolves the same two tokens for the session's own appearance;
+	/// these statics are the source-compatible naming of the light pair.
+	public static let selectionColor = SurfacePalette(appearance: .light).translucent(.info, alpha: 56)
+	public static let caretColor = SurfacePalette(appearance: .light).color(.info)
 
 	// MARK: - the binary host events
 
@@ -282,6 +288,10 @@ public enum DocsSurface {
 
 	/// the display list for the session's current document, with the caret and
 	/// the selection painted from the same geometry.
+	///
+	/// the colours are the design sheet's tokens resolved through
+	/// ``SurfacePalette`` for the session's appearance: this file names no
+	/// colour literal, and a canvas has no custom-property resolver.
 	private static func paint(_ session: inout DocsSession) -> [UInt8] {
 		if session.dirty {
 			session.relayout()
@@ -298,12 +308,17 @@ public enum DocsSurface {
 		var encoder = DisplayListEncoder()
 		let range = editor.range
 		let selected = !editor.selection.isCollapsed
+		// the sheet's tokens, resolved once per paint for the session's
+		// appearance: a dark document paints dark ink on a dark wash.
+		let surface = SurfacePalette(appearance: session.appearance)
+		let selectionWash = surface.translucent(.info, alpha: 56)
+		let caretInk = surface.color(.info)
 		// the selection wash goes down first, behind every glyph.
 		if selected {
 			for rect in layout.rects(for: range) {
 				encoder.fillRect(
 					RectF(x: rect.x, y: rect.y, width: rect.width, height: rect.height),
-					color: selectionColor
+					color: selectionWash
 				)
 			}
 		}
@@ -315,17 +330,17 @@ public enum DocsSurface {
 				case .quote:
 					encoder.fillRect(
 						RectF(x: x - 12, y: line.y + 2, width: 3, height: layout.lineHeight - 4),
-						color: Palette.rule
+						color: surface.borderStrong
 					)
 				case .code:
 					encoder.fillRect(
 						RectF(x: x - 8, y: line.y, width: max(40, layout.width - x - 8), height: layout.lineHeight),
-						color: Palette.codeBackground
+						color: surface.backgroundInset
 					)
 				case .listItem:
 					encoder.fillRect(
 						RectF(x: x - 12, y: baseline - 2, width: 4, height: 4),
-						color: Palette.bullet
+						color: surface.color(.textFaint)
 					)
 				default:
 					break
@@ -333,7 +348,7 @@ public enum DocsSurface {
 			var cursor = x
 			for run in line.runs {
 				let width = Float(run.text.count) * layout.advance
-				let color = line.kind == .quote || line.kind == .code ? Palette.muted : Palette.text
+				let color = line.kind == .quote || line.kind == .code ? surface.textMuted : surface.text
 				let runSize = run.marks.contains(.code) ? size - 1.5 : size
 				let italic = run.marks.contains(.italic)
 				if italic {
@@ -364,7 +379,7 @@ public enum DocsSurface {
 		let caret = layout.caret(at: editor.caret)
 		encoder.fillRect(
 			RectF(x: caret.x, y: caret.y, width: caretWidth, height: caret.height),
-			color: caretColor
+			color: caretInk
 		)
 		encoder.finish()
 		return encoder.bytes
@@ -379,16 +394,6 @@ public enum DocsSurface {
 			case .code: return 13.5
 			default: return DocLayout.fontSize
 		}
-	}
-
-	/// the page's palette: the css tokens are design-system values, and a canvas
-	/// has no custom-property resolver, so the few colours it needs live here.
-	private enum Palette {
-		static let text = RGBA8(r: 31, g: 41, b: 55, a: 255)
-		static let muted = RGBA8(r: 107, g: 114, b: 128, a: 255)
-		static let rule = RGBA8(r: 209, g: 213, b: 219, a: 255)
-		static let codeBackground = RGBA8(r: 243, g: 244, b: 246, a: 255)
-		static let bullet = RGBA8(r: 156, g: 163, b: 175, a: 255)
 	}
 
 	// MARK: - pointer, keys and composition

@@ -147,10 +147,14 @@ public struct AnchorPos: Sendable, Hashable {
 	}
 }
 
-// MARK: - AnchorTarget
+// MARK: - SelectionAnchor
 
 /// where an anchor resolved, and how much of its identity survived.
-public enum AnchorTarget: Sendable, Equatable {
+///
+/// `SelectionAnchor` rather than `AnchorTarget`: `WebUIWire.AnchorTarget` is
+/// the readable `#fragment` link target, an unrelated identity, and a file
+/// that imports both modules would otherwise have to qualify every use.
+public enum SelectionAnchor: Sendable, Equatable {
 
 	/// the named character is live; the position is exact.
 	case exact(DocPosition)
@@ -252,10 +256,10 @@ public struct DocSelection: Sendable, Hashable {
 public struct ResolvedDocSelection: Sendable, Equatable {
 
 	/// where the selection's anchor resolved.
-	public let anchor: AnchorTarget
+	public let anchor: SelectionAnchor
 
 	/// where the selection's focus resolved.
-	public let focus: AnchorTarget
+	public let focus: SelectionAnchor
 
 	/// the selected range, ordered by document order; `nil` when either end is
 	/// orphaned.
@@ -313,7 +317,7 @@ extension RichTextDocument {
 	/// anchor defines, so it is derived, never stored: a deletion between the
 	/// anchor and its neighbours cannot shift it, and characters inserted
 	/// concurrently at the same gap land on the side the gravity promises.
-	public func resolve(_ anchor: AnchorPos) -> AnchorTarget {
+	public func resolve(_ anchor: AnchorPos) -> SelectionAnchor {
 		guard contains(anchor.block) else { return .orphaned(anchor.block) }
 		guard let atom = anchor.atom else {
 			let count = text[anchor.block]?.visibleCount ?? 0
@@ -339,7 +343,7 @@ extension RichTextDocument {
 	}
 
 	/// resolve an anchored range into two targets.
-	public func resolve(_ range: AnchoredRange) -> (start: AnchorTarget, end: AnchorTarget) {
+	public func resolve(_ range: AnchoredRange) -> (start: SelectionAnchor, end: SelectionAnchor) {
 		(resolve(range.start), resolve(range.end))
 	}
 }

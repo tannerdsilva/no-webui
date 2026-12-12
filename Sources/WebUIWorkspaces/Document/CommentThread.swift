@@ -109,12 +109,12 @@ public struct ResolvedComment: Sendable, Equatable {
 	public let comment: Comment
 
 	/// where the comment's start anchor resolved.
-	public let start: AnchorTarget
+	public let start: SelectionAnchor
 
 	/// where the comment's end anchor resolved.
-	public let end: AnchorTarget
+	public let end: SelectionAnchor
 
-	public init(comment: Comment, start: AnchorTarget, end: AnchorTarget) {
+	public init(comment: Comment, start: SelectionAnchor, end: SelectionAnchor) {
 		self.comment = comment
 		self.start = start
 		self.end = end
