@@ -2527,6 +2527,10 @@ if (!clipboardGranted) {
 // ---------------------------------------------------------------------------
 {
   const countBefore = await page.evaluate(() => (byHook("page-refresh-count")?.textContent || "").trim());
+  // the page region's id is minted now: discover it from the served document
+  // (the body's first element is the region wrapper) instead of pinning a
+  // readable name the fixture no longer renders.
+  const regionID = await page.evaluate(() => document.body.firstElementChild?.id || "");
   const from = wsFrames.length;
   await page.evaluate(() => byHook("page-refresh").click());
 
@@ -2539,7 +2543,7 @@ if (!clipboardGranted) {
       let msg;
       try { msg = JSON.parse(wsFrames[f]); } catch (e) { continue; }
       const frags = msg && Array.isArray(msg.fragments) ? msg.fragments : [];
-      const hit = frags.find((x) => x && x.id === "webui-page" && typeof x.html === "string");
+      const hit = frags.find((x) => x && x.id === regionID && typeof x.html === "string");
       if (hit) { fragment = hit.html; break; }
     }
   }
@@ -2549,18 +2553,18 @@ if (!clipboardGranted) {
   // would vanish and the page-level counter would never move.
   let applied = null;
   for (let i = 0; i < 40; i++) {
-    applied = await page.evaluate(() => ({
-      regions: document.querySelectorAll("#webui-page").length,
+    applied = await page.evaluate((rid) => ({
+      regions: rid ? document.querySelectorAll(`[id="${rid}"]`).length : 0,
       count: (byHook("page-refresh-count")?.textContent || "").trim(),
-    }));
+    }), regionID);
     if (applied.regions === 1 && applied.count !== countBefore) break;
     await page.waitForTimeout(100);
   }
 
   if (fragment === null) {
     bad(`page-refresh: the click produced no #webui-page fragment within 4s — the whole-page branch was never reached (${wsFrames.length - from} frame(s), ${JSON.stringify(countBefore)} → ${JSON.stringify(applied && applied.count)})`);
-  } else if (!fragment.includes('id="webui-page"')) {
-    bad(`page-refresh: the #webui-page fragment is not a document render: ${JSON.stringify(fragment.slice(0, 200))}`);
+  } else if (!fragment.includes(`id="${regionID}"`)) {
+    bad(`page-refresh: the page-region fragment is not a document render: ${JSON.stringify(fragment.slice(0, 200))}`);
   } else {
     const headAt = fragment.toLowerCase().indexOf("<head");
     if (headAt >= 0) {
@@ -2575,7 +2579,7 @@ if (!clipboardGranted) {
   // full navigation is untouched: a plain GET still serves the document with
   // its head, so nothing a first load needs went missing.
   const served = await (await fetch(BASE + "/behaviour")).text();
-  if (served.includes("<head>") && served.includes("</head>") && served.includes('id="webui-page"')) {
+  if (served.includes("<head>") && served.includes("</head>") && regionID && served.includes(`id="${regionID}"`)) {
     ok("refresh/page: the HTTP whole-document render still carries its <head> — only the fragment drops it");
   } else {
     bad(`refresh/page: the served document lost its head or its page region: ${JSON.stringify(served.slice(0, 200))}`);
