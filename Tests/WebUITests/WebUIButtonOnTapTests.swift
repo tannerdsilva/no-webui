@@ -2,27 +2,33 @@ import Testing
 import WebUI
 import WebUIDesignSystem
 
-// MARK: - WebUIButton onTap
+// MARK: - core Button tap wiring
+//
+// the deprecated design-system button shipped its own `onTap` self-wiring; the
+// canonical door is core `Button` plus either the STABLE-id fragments modifier
+// or the inline `action:` binding. the two doors differ in one way worth
+// pinning: the modifier registers only inside a render pass and drops the
+// routing pair outside one, while a binding with an id ships the pair always.
 
-@Suite("WebUIButton onTap", .serialized)
+@Suite("Button tap wiring", .serialized)
 struct WebUIButtonOnTapTests {
-	@Test("onTap self-wires under the stable id and registers the handler")
+	@Test("onFragments under a stable id self-wires and registers the handler")
 	func selfWires() {
 		let router = EventRouter()
 		let handler: EventHandler = { _ in [] }
 		let html = renderIn(router) {
-			WebUIButton("Go", appearance: .primary, id: "btn-go", onTap: handler)
+			Button("Go", id: "btn-go").onFragments(.click, id: "btn-go", handler)
 		}
 		#expect(html.contains("data-component-id=\"btn-go\""))
 		#expect(html.contains("data-event=\"click\""))
 		#expect(router.handlerCount == 1)
 	}
 
-	@Test("nil onTap keeps the static button (backward compatible)")
+	@Test("a button with no handler stays static")
 	func staticByDefault() {
 		let router = EventRouter()
 		let html = renderIn(router) {
-			WebUIButton("Go", appearance: .primary, id: "btn-go")
+			Button("Go", id: "btn-go")
 		}
 		#expect(!html.contains("data-component-id"))
 		#expect(router.handlerCount == 0)
@@ -31,26 +37,29 @@ struct WebUIButtonOnTapTests {
 	@Test("a context-free re-render re-emits the anchor without re-registering")
 	func reRenderSurvives() {
 		let router = EventRouter()
-		let handler: EventHandler = { _ in [] }
+		let handler: RefreshAction = {}
 		let first = renderIn(router) {
-			WebUIButton("Go", id: "btn-go", onTap: handler)
+			Button("Go", id: "btn-go", action: handler)
 		}
 		// the handler-producing re-render has no RenderContext (the page-build
-		// registration persists), so the anchor must re-emit identically.
+		// registration persists), so the anchor must re-emit identically. a
+		// binding with an id ships its pair outside a pass; the fragments
+		// modifier documents the opposite and warns, so the binding is the door
+		// this case pins.
 		let second = renderSansContext {
-			WebUIButton("Go", id: "btn-go", onTap: handler)
+			Button("Go", id: "btn-go", action: handler)
 		}
 		#expect(first.contains("data-component-id=\"btn-go\""))
 		#expect(second.contains("data-component-id=\"btn-go\""))
 		#expect(router.handlerCount == 1)
 	}
 
-	@Test("onTap without id mints a component id from the render context")
+	@Test("an action without an id mints a component id from the render context")
 	func mintsWhenIdNil() {
 		let router = EventRouter()
-		let handler: EventHandler = { _ in [] }
+		let handler: RefreshAction = {}
 		let html = renderIn(router) {
-			WebUIButton("Go", onTap: handler)
+			Button("Go", action: handler)
 		}
 		#expect(html.contains("data-component-id=\"c0\""))
 		#expect(router.handlerCount == 1)
