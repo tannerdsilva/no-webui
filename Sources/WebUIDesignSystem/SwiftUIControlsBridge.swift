@@ -102,7 +102,7 @@ public struct Stepper: View {
 	/// the class, the derived id, the accessible name.
 	private func buttonAttributes(_ suffix: String, label: String) -> [ElementAttribute] {
 		var attributes: [ElementAttribute] = [.sheetClass(SheetClass.stepperBtn)]
-		if let id { attributes.append(.id("\(id)-\(suffix)")) }
+		if let id { attributes.append(ExtrasIdentity.readable(id).child(spelling: suffix).idAttribute) }
 		attributes.append(.aria([.label(label)]))
 		return attributes
 	}
@@ -446,7 +446,7 @@ public struct DatePicker: View {
 		if day.rangeEnd { cls += " date-picker__day--range-end" }
 		if day.inRange { cls += " date-picker__day--in-range" }
 		var attributes: [ElementAttribute] = [.class(ClassName(cls))]
-		if let id { attributes.append(.id("\(id)-day-\(i)")) }
+		if let id { attributes.append(ExtrasIdentity.readable(id).child(spelling: "day").child(spelling: String(i)).idAttribute) }
 		if day.disabled { attributes.append(.flag(.disabled)) }
 		return attributes
 	}
@@ -809,7 +809,7 @@ public struct NavigationStack: View {
 		var attributes: [ElementAttribute] = [
 			.class(ClassName(linkClass)),
 		]
-		if let id { attributes.append(.id("\(id)-link-\(index)")) }
+		if let id { attributes.append(ExtrasIdentity.readable(id).child(spelling: "link").child(spelling: String(index)).idAttribute) }
 		attributes.append(.href(link.href))
 		return attributes
 	}
