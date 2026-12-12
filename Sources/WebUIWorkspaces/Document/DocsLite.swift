@@ -30,24 +30,24 @@ public enum DocsStyle: StyleScope {
 	/// the region frame: a column that fills its mount and clips its canvas.
 	public static let doc = Style([
 		.display(.flex),
-		decl(.flexDirection, "column"),
+		.flexDirection(.column),
 		.flex(FlexShorthand(grow: 1, shrink: 1, basis: .auto)),
 		.minHeight(.zero),
 		.minWidth(.zero),
 		.border(.hairline, color: .border),
 		.cornerRadius(.md),
 		.overflow(.hidden),
-		decl(.custom("background"), "var(--color-bg-raised)"),
+		.background(.backgroundRaised),
 	])
 
 	/// the toolbar strip above the canvas.
 	public static let bar = Style([
 		.display(.flex),
 		.alignItems(.center),
-		decl(.gap, "var(--space-2)"),
-		decl(.padding, "var(--space-1) var(--space-3)"),
-		decl(.custom("border-bottom"), "var(--border-width) solid var(--color-border)"),
-		decl(.custom("background"), "var(--color-bg-subtle)"),
+		.gap(.two),
+		.padding(vertical: .one, horizontal: .three),
+		.borderBottom(.hairline, color: .border),
+		.background(.backgroundSubtle),
 	])
 
 	/// the document's title.
@@ -57,12 +57,18 @@ public enum DocsStyle: StyleScope {
 	])
 
 	/// the document's identity readout beside the title.
-	public static let meta = Style([
-		.color(.textMuted),
-		.fontSize(.xs),
-		.fontFamily(.mono),
-		decl(.custom("margin-inline-end"), "auto"),
-	])
+	///
+	/// `margin-inline-end: auto` is the one declaration the typed factory list
+	/// does not name; it rides the audited ``StyleDecl/raw(_:_:)`` door, which
+	/// drops a value that would end the declaration rather than shipping it.
+	public static var meta: Style {
+		Style([
+			.color(.textMuted),
+			.fontSize(.xs),
+			.fontFamily(.mono),
+			StyleDecl.raw(.custom("margin-inline-end"), "auto"),
+		].compactMap { $0 })
+	}
 
 	/// the editing state beside the identity.
 	public static let state = Style([
@@ -83,21 +89,21 @@ public enum DocsStyle: StyleScope {
 		.display(.block),
 		.width(.percent(100)),
 		.height(.percent(100)),
-		decl(.custom("touch-action"), "none"),
-		decl(.custom("cursor"), "text"),
-		decl(.custom("outline"), "none"),
+		.touchAction(.none),
+		.cursor(.text),
+		.outline(.none),
 	])
 
 	/// the status line under the canvas.
 	public static let status = Style([
 		.display(.flex),
 		.alignItems(.center),
-		decl(.gap, "var(--space-3)"),
-		decl(.padding, "var(--space-1) var(--space-3)"),
-		decl(.custom("border-top"), "var(--border-width) solid var(--color-border)"),
+		.gap(.three),
+		.padding(vertical: .one, horizontal: .three),
+		.borderTop(.hairline, color: .border),
 		.fontSize(.xs),
 		.color(.textMuted),
-		decl(.custom("background"), "var(--color-bg-raised)"),
+		.background(.backgroundRaised),
 	])
 
 	/// one peer or room readout in the status line.
@@ -106,29 +112,17 @@ public enum DocsStyle: StyleScope {
 		.color(.text),
 	])
 
-	/// the keyboard hint at the status line's end.
-	public static let hint = Style([
-		decl(.custom("margin-inline-start"), "auto"),
-		.color(.textMuted),
-	])
+	/// the keyboard hint at the status line's end: pushed to the far edge, so
+	/// it rides the same audited `raw` door as ``meta``.
+	public static var hint: Style {
+		Style([
+			StyleDecl.raw(.custom("margin-inline-start"), "auto"),
+			.color(.textMuted),
+		].compactMap { $0 })
+	}
 
 	/// every rule the region can render, in emit order.
 	public static var allStyles: [Style] { [doc, bar, title, meta, state, surface, canvas, status, stat, hint] }
-
-	/// one declaration the typed factory list does not name, through the audited
-	/// `raw` door.
-	///
-	/// the value is a literal, so a rejection is a programming error rather than
-	/// a runtime input: it traps at the first render instead of shipping a rule
-	/// that silently lost a declaration.
-	private static func decl(_ property: CSSProperty, _ value: String) -> StyleDecl {
-		guard let declaration = StyleDecl.raw(property, value) else {
-			// a literal in this file is a literal in the trap: no interpolation
-			// keeps the message legal in the embedded build the islands use.
-			preconditionFailure("DocsStyle: a raw declaration is not legal css")
-		}
-		return declaration
-	}
 }
 
 // MARK: - DocsLite
@@ -138,6 +132,20 @@ public enum DocsLite: Sendable {
 
 	/// the island's capability name and asset alias stem.
 	public static let islandName = "editor"
+
+	/// the document surface's identity as a value: the grant, the artifact url
+	/// the engine fetches, the four hostcall doors and the resize flag.
+	///
+	/// a page mounts from this handle (`RuntimeConfig(islands:)` and
+	/// `IslandMount`) instead of naming the alias, and the product's
+	/// `InteractiveIsland` conformance reads `name`/`capabilities`/`resizes`
+	/// from it, so the grant the plugin audits and the page's grant are one
+	/// declaration.
+	public static let handle = IslandHandle(
+		name: islandName,
+		capabilities: [.graphics, .input, .sync, .storage],
+		resizes: true
+	)
 
 	/// the seed's clock epoch: fixed, so every replica seeds byte-identically.
 	public static let seedEpoch: UInt64 = 1_780_000_000
@@ -226,8 +234,8 @@ public enum DocsLite: Sendable {
 			}.styled(DocsStyle.bar)
 			Element(.div) {
 				Element(.canvas, [
-					.data(name: "webui-gfx", value: "doc"),
-					.custom(name: "data-gfx-island", value: islandName),
+					.data(name: "webui-gfx", value: GfxSurfaceKind.doc.rawValue),
+					.custom(name: "data-gfx-island", value: handle.name),
 					.custom(name: "data-doc-canvas", value: ""),
 					.role(.img),
 					.aria([.label("DocsLite editor, one document")]),
@@ -248,6 +256,30 @@ public enum DocsLite: Sendable {
 	}
 }
 
+// MARK: - DocsRoom
+
+/// the document surface's room vocabulary: one room, named once.
+///
+/// the link shim hashes the id into every WUI2 frame header and the host's
+/// `RoomIngress` hashes the same string, so a room id is a wire contract. the
+/// surface has kept the bare `docs` id since d16 and every open tab's link still
+/// speaks it, so ``roomID`` is the namespace itself rather than the derived
+/// `<namespace>:<name>` spelling a multi-room product would use; ``roomName`` is
+/// the name a second room would take.
+public enum DocsRoom: RoomScope {
+	/// the surface's one room.
+	case main
+
+	/// the namespace the surface owns.
+	public static let namespace = "docs"
+
+	/// the room's name inside the namespace.
+	public var roomName: String { "main" }
+
+	/// the room's identity on the wire: `docs`.
+	public var roomID: RoomID { RoomID(DocsRoom.namespace) }
+}
+
 // MARK: - DocsLiteConfig
 
 /// the mount input: a title, the room the editor joins and the local peer id.
@@ -260,7 +292,7 @@ public struct DocsLiteConfig: Sendable {
 	/// the local peer identity the editor mints its stamps from.
 	public var peer: UInt32
 
-	public init(title: String = "DocsLite", room: String = "docs", peer: UInt32 = 1) {
+	public init(title: String = "DocsLite", room: String = DocsRoom.main.roomID.rawValue, peer: UInt32 = 1) {
 		self.title = title
 		self.room = room
 		self.peer = peer

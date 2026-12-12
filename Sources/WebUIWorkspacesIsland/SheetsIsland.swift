@@ -40,13 +40,17 @@ extension SheetsLite: InteractiveIsland, WorkerCompute, @unchecked Sendable {
 	public typealias Styles = SheetsStyle
 
 	/// the capability name the engine mounts (`data-webui-island`).
-	public static var name: String { SheetsLite.islandName }
+	public static var name: String { SheetsLite.handle.name }
 
 	/// the engine re-renders the region at the measured container width; the
 	/// sheet's window is a function of that measurement.
-	public static var resizes: Bool { true }
+	public static var resizes: Bool { SheetsLite.handle.resizes }
 
 	/// the three doors this artifact reaches.
+	///
+	/// the literal is the declaration the island plugin parses out of this
+	/// target's own sources and audits the artifact's imports against; a grant
+	/// that drifted from ``SheetsLite/handle`` fails the cross-build.
 	public static var capabilities: ClientCapabilities { [.graphics, .input, .worker] }
 
 	/// the mount frame's payload schema.

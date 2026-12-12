@@ -14,6 +14,24 @@
 import WebUICanvas
 import WebUIWire
 
+// MARK: - SheetsAction
+
+/// the sheet's gfx verbs: the two the toolbar's scroll buttons carry and the
+/// artifact's action door reduces.
+///
+/// the verb is the wire spelling the surface shim reads out of
+/// `data-gfx-action`, so the button's attribute and the reducer's case are one
+/// declaration; a verb the shim cannot resolve is one the enum does not carry.
+public enum SheetsAction: String, GfxAction {
+	/// jump to the first row.
+	case scrollTop = "scroll-top"
+	/// jump to the last row.
+	case scrollBottom = "scroll-bottom"
+
+	/// the verb string the shim matches.
+	public var wireVerb: String { rawValue }
+}
+
 // MARK: - SheetsStyle
 
 /// the sheet chrome's closed style catalog, co-located with the markup it dresses.
@@ -36,25 +54,25 @@ public enum SheetsStyle: StyleScope {
 	/// the region frame: a column that fills its mount and clips its canvas.
 	public static let sheet = Style([
 		.display(.flex),
-		decl(.flexDirection, "column"),
+		.flexDirection(.column),
 		.flex(FlexShorthand(grow: 1, shrink: 1, basis: .auto)),
 		.minHeight(.zero),
 		.minWidth(.zero),
 		.border(.hairline, color: .border),
 		.cornerRadius(.md),
 		.overflow(.hidden),
-		decl(.custom("background"), "var(--color-bg-raised)"),
+		.background(.backgroundRaised),
 	])
 
 	/// the toolbar strip above the canvas.
 	public static let bar = Style([
 		.display(.flex),
 		.alignItems(.center),
-		decl(.gap, "var(--space-2)"),
-		decl(.padding, "var(--space-1) var(--space-2)"),
-		decl(.custom("border-bottom"), "var(--border-width) solid var(--color-border)"),
-		decl(.custom("background"), "var(--color-bg-subtle)"),
-		decl(.custom("flex-wrap"), "wrap"),
+		.gap(.two),
+		.padding(vertical: .one, horizontal: .two),
+		.borderBottom(.hairline, color: .border),
+		.background(.backgroundSubtle),
+		.flexWrap(.wrap),
 	])
 
 	/// the sheet's name in the toolbar.
@@ -64,12 +82,18 @@ public enum SheetsStyle: StyleScope {
 	])
 
 	/// the address-space readout beside the name.
-	public static let meta = Style([
-		.color(.textMuted),
-		.fontSize(.xs),
-		.fontFamily(.mono),
-		decl(.custom("margin-inline-end"), "auto"),
-	])
+	///
+	/// `margin-inline-end: auto` is the one declaration the typed factory list
+	/// does not name; it rides the audited ``StyleDecl/raw(_:_:)`` door, which
+	/// drops a value that would end the declaration rather than shipping it.
+	public static var meta: Style {
+		Style([
+			.color(.textMuted),
+			.fontSize(.xs),
+			.fontFamily(.mono),
+			StyleDecl.raw(.custom("margin-inline-end"), "auto"),
+		].compactMap { $0 })
+	}
 
 	/// the canvas's positioning context.
 	public static let surface = Style([
@@ -84,9 +108,9 @@ public enum SheetsStyle: StyleScope {
 		.display(.block),
 		.width(.percent(100)),
 		.height(.percent(100)),
-		decl(.custom("touch-action"), "none"),
-		decl(.custom("cursor"), "cell"),
-		decl(.custom("outline"), "none"),
+		.touchAction(.none),
+		.cursor(.cell),
+		.outline(.none),
 	])
 
 	/// the status line under the canvas.
@@ -94,12 +118,12 @@ public enum SheetsStyle: StyleScope {
 		.display(.flex),
 		.alignItems(.center),
 		.justifyContent(.spaceBetween),
-		decl(.gap, "var(--space-2)"),
-		decl(.padding, "var(--space-1) var(--space-2)"),
-		decl(.custom("border-top"), "var(--border-width) solid var(--color-border)"),
+		.gap(.two),
+		.padding(vertical: .one, horizontal: .two),
+		.borderTop(.hairline, color: .border),
 		.fontSize(.xs),
 		.color(.textMuted),
-		decl(.custom("background"), "var(--color-bg-raised)"),
+		.background(.backgroundRaised),
 	])
 
 	/// the live counter in the status line.
@@ -115,21 +139,6 @@ public enum SheetsStyle: StyleScope {
 
 	/// every rule the region can render, in emit order.
 	public static var allStyles: [Style] { [sheet, bar, title, meta, surface, canvas, status, stat, hint] }
-
-	/// one declaration the typed factory list does not name, through the audited
-	/// `raw` door.
-	///
-	/// the value is a literal, so a rejection is a programming error rather than
-	/// a runtime input: it traps at the first render instead of shipping a rule
-	/// that silently lost a declaration.
-	private static func decl(_ property: CSSProperty, _ value: String) -> StyleDecl {
-		guard let declaration = StyleDecl.raw(property, value) else {
-			// a literal in this file is a literal in the trap: no interpolation
-			// keeps the message legal in the embedded build the islands use.
-			preconditionFailure("SheetsStyle: a raw declaration is not legal css")
-		}
-		return declaration
-	}
 }
 
 // MARK: - SheetsLite
@@ -139,6 +148,20 @@ public enum SheetsLite {
 
 	/// the island's capability name and asset alias stem.
 	public static let islandName = "workspaces"
+
+	/// the sheet's identity as a value: the grant, the artifact url the engine
+	/// fetches, the three hostcall doors and the resize flag.
+	///
+	/// a page mounts from this handle (`RuntimeConfig(islands:)` and
+	/// `IslandMount`) instead of naming the alias, and the product's
+	/// `InteractiveIsland` conformance reads `name`/`capabilities`/`resizes`
+	/// from it, so the grant the plugin audits and the page's grant are one
+	/// declaration.
+	public static let handle = IslandHandle(
+		name: islandName,
+		capabilities: [.graphics, .input, .worker],
+		resizes: true
+	)
 
 	/// the sheet's address space.
 	public static let rows = 1_000_000
@@ -223,21 +246,21 @@ public enum SheetsLite {
 					.sheetClass(ControlClass.button),
 					.sheetClass(ControlClass.buttonGhost),
 					.sheetClass(ControlClass.buttonSmall),
-					.custom(name: "data-gfx-action", value: "scroll-top"),
+					.custom(name: SheetsAction.scrollTop.attributeName, value: SheetsAction.scrollTop.wireVerb),
 					.type("button"),
 				]) { Text("Top") }
 				Element(.button, [
 					.sheetClass(ControlClass.button),
 					.sheetClass(ControlClass.buttonGhost),
 					.sheetClass(ControlClass.buttonSmall),
-					.custom(name: "data-gfx-action", value: "scroll-bottom"),
+					.custom(name: SheetsAction.scrollBottom.attributeName, value: SheetsAction.scrollBottom.wireVerb),
 					.type("button"),
 				]) { Text("Bottom") }
 			}.styled(SheetsStyle.bar)
 			Div {
 				Element(.canvas, [
-					.data(name: "webui-gfx", value: "sheet"),
-					.custom(name: "data-gfx-island", value: islandName),
+					.data(name: "webui-gfx", value: GfxSurfaceKind.sheet.rawValue),
+					.custom(name: "data-gfx-island", value: handle.name),
 					.tabindex(0),
 					.role(.img),
 					.aria([.label("SheetsLite spreadsheet, one million rows")]),

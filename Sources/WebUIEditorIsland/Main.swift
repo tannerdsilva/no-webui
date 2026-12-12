@@ -40,21 +40,25 @@ extension DocsLite: InteractiveIsland {
 	public typealias Styles = DocsStyle
 
 	/// the capability name the engine mounts (`data-webui-island`).
-	public static var name: String { DocsLite.islandName }
+	public static var name: String { DocsLite.handle.name }
 
 	/// the engine re-renders the region at the measured container width; the
 	/// text layout re-wraps on every resize.
-	public static var resizes: Bool { true }
+	public static var resizes: Bool { DocsLite.handle.resizes }
 
 	/// the four doors this artifact reaches: a canvas and its a11y mirror, the
 	/// IME/clipboard/keymap surface, the WUI2 room and the durable byte log.
+	///
+	/// the literal is the declaration the island plugin parses out of this
+	/// target's own sources and audits the artifact's imports against; a grant
+	/// that drifted from ``DocsLite/handle`` fails the cross-build.
 	public static var capabilities: ClientCapabilities { [.graphics, .input, .sync, .storage] }
 
 	/// the mount frame's payload schema.
 	public static var schemaVersion: UInt16 { 1 }
 
 	/// the WUI2 room the `DocStep` batches ride.
-	public static var syncRoom: String? { "docs" }
+	public static var syncRoom: String? { DocsRoom.main.roomID.rawValue }
 
 	/// the region starts from its mount input: the demo document seeded for
 	/// this replica's peer.

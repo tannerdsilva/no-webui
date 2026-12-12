@@ -48,9 +48,11 @@ struct CanvaSyncPage: View {
 				HeadContent.meta(name: "webui-canva-artifact", content: artifactAvailable ? "present" : "absent")
 			},
 			runtimeConfig: renderToken.isEmpty ? nil : RuntimeConfig(
-				renderToken: renderToken,
-				capabilities: ["canva-workspace", "sync", "storage", "offline"],
-				islandURLs: ["canva-workspace": "/__assets/webui-canva-workspace.wasm"]
+				islands: [CanvaWorkspace.handle],
+				base: RuntimeConfig(
+					renderToken: renderToken,
+					capabilities: [CanvaWorkspace.handle.name, "sync", "storage", "offline"]
+				)
 			)
 		)
 	}
@@ -59,7 +61,6 @@ struct CanvaSyncPage: View {
 	/// gate is measuring.
 	static var pageBody: ViewNode {
 		let input = "{\"count\":10000,\"seed\":7}"
-		let args = "{\"input\":\(JSONString.quote(input))}"
 		let fallback = CanvaWorkspace.region(CanvaWorkspace.seed(input), width: nil)
 		return Div {
 			Div {
@@ -72,11 +73,7 @@ struct CanvaSyncPage: View {
 			}.styled(CanvaPageStyle.bar)
 			Div {
 				Div {
-					Element(.div, [
-						.custom(name: "data-webui-island", value: "canva-workspace"),
-						.custom(name: "data-webui-island-resize", value: "true"),
-						.custom(name: "data-webui-args", value: args),
-					]) {
+					Element(.div, islandRegionAttributes(CanvaWorkspace.handle, input: input)) {
 						fallback
 					}.styled(CanvaPageStyle.island)
 				}.styled(CanvaPageStyle.workspace)
@@ -168,7 +165,7 @@ enum CanvaSyncProbe {
 		// ingress has already put the frame in the room's log, so a peer that
 		// hears the fan-out can rely on it surviving a reconnect's catch-up.
 		let ingress = RoomIngress(
-			roomID: "canva",
+			room: CanvaRoom.main,
 			rooms: rooms,
 			presence: presence,
 			authorizer: authorizer

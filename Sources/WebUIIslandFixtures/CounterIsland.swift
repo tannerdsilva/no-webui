@@ -29,6 +29,11 @@ public enum CounterIsland: InteractiveIsland {
 	/// only for a page that declares this name.
 	public static let name = "counter"
 
+	/// the region's identity as a value: the grant, the engine's lazy-fetch url
+	/// for it, and the two flags. a page mounts from the handle, so the name the
+	/// engine grants and the name the fixture declares are one declaration.
+	public static let handle = IslandHandle(name: name)
+
 	/// the region starts at the input's count, or 0 when it is not a number.
 	public static func initialState(from input: String) -> Int {
 		Int(input) ?? 0

@@ -119,6 +119,16 @@ public enum SignatureAction: DecodableAction {
 	}
 }
 
+// MARK: - SignatureAction + GfxAction
+
+extension SignatureAction: GfxAction {
+	/// the verb the surface shim reads out of `data-gfx-action`: the family and
+	/// the verb joined by the one separator the shim strips, so the button's
+	/// attribute and the island action's frame are the same declaration's two
+	/// spellings.
+	public var wireVerb: String { SignatureAction.family + "-" + verb }
+}
+
 // MARK: - SignaturePad
 
 /// the pad's state machine, its region markup and its two host doors.
@@ -133,6 +143,20 @@ public enum SignaturePad: Sendable {
 	/// the product's `InteractiveIsland.name` returns this, so the page's mount
 	/// markup, the engine's grant and the artifact's own name are one spelling.
 	public static let islandName = "signature"
+
+	/// the pad's identity as a value: the grant, the artifact url the engine
+	/// fetches, the two hostcall doors and the resize flag.
+	///
+	/// this is the one declaration a page mounts from — the probe passes the
+	/// handle to `RuntimeConfig(islands:)` and `IslandMount`, so no page spells
+	/// the name or the `/__assets/…` path. the product's `InteractiveIsland`
+	/// conformance reads `name`/`capabilities`/`resizes` from it, so the grant
+	/// the plugin audits and the grant the page publishes cannot drift.
+	public static let handle = IslandHandle(
+		name: islandName,
+		capabilities: [.graphics, .input],
+		resizes: true
+	)
 
 	/// the pad's logical width in css pixels.
 	public static let width = 520
@@ -197,7 +221,7 @@ public enum SignaturePad: Sendable {
 		Div(class: ClassName(SignatureClass.pad)) {
 			Element(.canvas, [
 				.class(ClassName(SignatureClass.canvas)),
-				.data(name: "webui-gfx", value: "signature"),
+				.data(name: "webui-gfx", value: GfxSurfaceKind.signature.rawValue),
 				.custom(name: "data-sig-strokes", value: String(state.strokeCount)),
 				.custom(name: "width", value: String(Self.width)),
 				.custom(name: "height", value: String(Self.height)),
@@ -223,7 +247,7 @@ public enum SignaturePad: Sendable {
 					.sheetClass(ControlClass.button),
 					.sheetClass(ControlClass.buttonGhost),
 					.sheetClass(ControlClass.buttonSmall),
-					.custom(name: "data-gfx-action", value: "signature-export"),
+					.custom(name: SignatureAction.export.attributeName, value: SignatureAction.export.wireVerb),
 					.custom(name: "data-island-action", value: SignatureAction.export.key.wireID),
 					.type("button"),
 				]) { Text("PNG") }
@@ -337,9 +361,10 @@ public enum SignaturePad: Sendable {
 		encoder.setTransform(.identity)
 	}
 
-	/// the pad's ink.
+	/// the pad's ink: the sheet's text token, so the pad draws the same ink a
+	/// document does and a dark page's signature is legible.
 	private static var signatureInk: RGBA8 {
-		RGBA8(r: 28, g: 28, b: 30, a: 255)
+		SurfacePalette(appearance: .light).text
 	}
 }
 

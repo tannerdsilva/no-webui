@@ -46,7 +46,7 @@ enum SheetsPageStyle: StyleScope {
 	/// the page frame: a column that fills the viewport.
 	static let page = Style([
 		.display(.flex),
-		decl(.flexDirection, "column"),
+		.flexDirection(.column),
 		.height(.custom("100vh")),
 		.minHeight(.zero),
 	])
@@ -56,10 +56,10 @@ enum SheetsPageStyle: StyleScope {
 		.display(.flex),
 		.alignItems(.center),
 		.justifyContent(.spaceBetween),
-		decl(.gap, "var(--space-3)"),
-		decl(.padding, "var(--space-2) var(--space-3)"),
-		decl(.custom("border-bottom"), "var(--border-width) solid var(--color-border)"),
-		decl(.custom("background"), "var(--color-bg-raised)"),
+		.gap(.three),
+		.padding(vertical: .two, horizontal: .three),
+		.borderBottom(.hairline, color: .border),
+		.background(.backgroundRaised),
 	])
 
 	/// the page title in the header.
@@ -88,7 +88,7 @@ enum SheetsPageStyle: StyleScope {
 		.minWidth(.zero),
 		.minHeight(.zero),
 		.display(.flex),
-		decl(.padding, "var(--space-2)"),
+		.padding(.two),
 	])
 
 	/// the island mount: the region is the mount's whole box.
@@ -102,19 +102,6 @@ enum SheetsPageStyle: StyleScope {
 		.minWidth(.zero),
 		.minHeight(.zero),
 	])
-
-	/// one declaration the typed factory list does not name, through the audited
-	/// `raw` door.
-	///
-	/// the value is a literal, so a rejection is a programming error rather than a
-	/// runtime input: it traps at the first render instead of shipping a rule that
-	/// silently lost a declaration.
-	private static func decl(_ property: CSSProperty, _ value: String) -> StyleDecl {
-		guard let declaration = StyleDecl.raw(property, value) else {
-			preconditionFailure("SheetsPageStyle: a raw declaration is not legal css")
-		}
-		return declaration
-	}
 }
 
 // MARK: - SheetsDocument
@@ -155,14 +142,16 @@ struct SheetsDocument: View {
 				HeadContent.meta(name: "webui-sheets-artifact", content: artifactAvailable ? "present" : "absent")
 			},
 			runtimeConfig: renderToken.isEmpty && !hud ? nil : RuntimeConfig(
-				renderToken: renderToken.isEmpty ? nil : renderToken,
-				// the island's name mounts it; `input` is the grant that makes the
-				// engine load the domain-agnostic surface shim (clipboard, IME,
-				// keymap) instead of the legacy gfx interpreter.
-				capabilities: ["workspaces", "input"],
-				islandURLs: ["workspaces": "/__assets/webui-workspaces.wasm"],
-				devHUD: hud ? true : nil,
-				buildStamp: buildStamp
+				islands: [SheetsLite.handle],
+				base: RuntimeConfig(
+					renderToken: renderToken.isEmpty ? nil : renderToken,
+					// the island's name mounts it; `input` is the grant that makes
+					// the engine load the domain-agnostic surface shim (clipboard,
+					// IME, keymap) instead of the legacy gfx interpreter.
+					capabilities: [SheetsLite.handle.name, "input"],
+					devHUD: hud ? true : nil,
+					buildStamp: buildStamp
+				)
 			)
 		)
 	}
@@ -170,7 +159,6 @@ struct SheetsDocument: View {
 	/// the page body: the header and the sheet region.
 	var sheetsBody: ViewNode {
 		let input = "{\"rows\":1000000,\"columns\":100}"
-		let args = "{\"input\":\(JSONString.quote(input))}"
 		let fallback = SheetsLite.body(input, width: nil)
 		return Div {
 			Div {
@@ -183,11 +171,7 @@ struct SheetsDocument: View {
 			}.styled(SheetsPageStyle.bar)
 			Div {
 				Div {
-					Element(.div, [
-						.custom(name: "data-webui-island", value: "workspaces"),
-						.custom(name: "data-webui-island-resize", value: "true"),
-						.custom(name: "data-webui-args", value: args),
-					]) {
+					Element(.div, islandRegionAttributes(SheetsLite.handle, input: input)) {
 						fallback
 					}.styled(SheetsPageStyle.island)
 				}.styled(SheetsPageStyle.workspace)

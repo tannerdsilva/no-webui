@@ -96,6 +96,12 @@ public enum ChartIsland: InteractiveIsland {
 
 	public static let name = "chart"
 
+	/// this island takes ``Island/handle``'s derived door rather than a stored
+	/// copy: `name` and `resizes` below are the whole identity, so a page mounts
+	/// `ChartIsland.handle` from them and the artifact spends no bytes on a
+	/// second declaration (its pinned ceiling has none to spare — see the
+	/// `budget` verb).
+
 	/// the engine watches this region's container and re-renders on resize.
 	public static var resizes: Bool { true }
 

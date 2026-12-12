@@ -32,6 +32,12 @@ enum WidthProbeIslandClass: String, Sendable, CSSClass {
 public enum WidthProbeIsland: Island {
 	public static let name = "width-probe"
 
+	/// the probe's identity as a value: the grant, the engine's lazy-fetch url
+	/// for it, and the resize flag the contract this product documents turns
+	/// on. one declaration, so a host's `IslandMount` and the artifact's own
+	/// grant cannot disagree.
+	public static let handle = IslandHandle(name: name, resizes: true)
+
 	/// the region renders the shipped sheet's frame plus its own marker, so it
 	/// declares no ``Style`` of its own and the host document ships no
 	/// `@layer host` rule for it.

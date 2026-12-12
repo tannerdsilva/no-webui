@@ -168,7 +168,9 @@ public struct CanvaStroke: Sendable, Equatable {
 	/// the stroke color.
 	public var color: RGBA8
 
-	public init(baseWidth: Float = 4, color: RGBA8 = RGBA8(r: 28, g: 28, b: 30, a: 255)) {
+	/// the stroke's color: the sheet's ink for the light appearance, so a pen
+	/// stroke and a selection handle are the same token's two resolutions.
+	public init(baseWidth: Float = 4, color: RGBA8 = SurfacePalette(appearance: .light).text) {
 		self.baseWidth = baseWidth
 		self.color = color
 	}
@@ -293,22 +295,23 @@ public struct CanvaScene: Sendable {
 		index = Self.buildIndex(for: built)
 	}
 
-	/// the twelve fills a board uses; a fixed palette keeps the document's
-	/// bytes stable across runs and keeps the client's color cache warm.
-	public static let palette: [RGBA8] = [
-		RGBA8(r: 94, g: 129, b: 172, a: 255),
-		RGBA8(r: 120, g: 158, b: 118, a: 255),
-		RGBA8(r: 196, g: 148, b: 92, a: 255),
-		RGBA8(r: 178, g: 112, b: 108, a: 255),
-		RGBA8(r: 132, g: 118, b: 168, a: 255),
-		RGBA8(r: 92, g: 150, b: 152, a: 255),
-		RGBA8(r: 205, g: 182, b: 120, a: 255),
-		RGBA8(r: 110, g: 134, b: 156, a: 255),
-		RGBA8(r: 160, g: 128, b: 150, a: 255),
-		RGBA8(r: 128, g: 164, b: 140, a: 255),
-		RGBA8(r: 186, g: 132, b: 116, a: 255),
-		RGBA8(r: 108, g: 126, b: 138, a: 255),
-	]
+	/// the twelve fills a board uses.
+	///
+	/// every fill is a design token resolved through ``SurfacePalette``: the six
+	/// chromatic roles of the sheet at full strength, then the same six as a
+	/// wash. a fixed palette keeps the document's bytes stable across runs and
+	/// keeps the client's color cache warm, and deriving it from the vocabulary
+	/// is what keeps a dark page from seeding a light board — ``palette(for:)``
+	/// resolves the same twelve for the other appearance.
+	public static let palette: [RGBA8] = palette(for: .light)
+
+	/// the twelve fills for `appearance`.
+	public static func palette(for appearance: ThemeAppearance) -> [RGBA8] {
+		let surface = SurfacePalette(appearance: appearance)
+		let hues: [ColorToken] = [.info, .success, .warning, .danger, .primary, .primarySolid]
+		return hues.map { surface.color($0) }
+			+ hues.map { surface.translucent($0, alpha: 140) }
+	}
 
 	// MARK: - queries
 

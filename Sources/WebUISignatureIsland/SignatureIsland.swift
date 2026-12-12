@@ -29,12 +29,16 @@ extension SignaturePad: InteractiveIsland {
 	public typealias Styles = SignatureStyle
 
 	/// the capability name the engine mounts (`data-webui-island`).
-	public static var name: String { SignaturePad.islandName }
+	public static var name: String { SignaturePad.handle.name }
 
 	/// the engine re-renders the region at the measured container width.
-	public static var resizes: Bool { true }
+	public static var resizes: Bool { SignaturePad.handle.resizes }
 
 	/// the pad draws on a surface and reads pointer samples: two doors.
+	///
+	/// the literal is the declaration the island plugin parses out of this
+	/// target's own sources and audits the artifact's imports against; a grant
+	/// that drifted from ``SignaturePad/handle`` fails the cross-build.
 	public static var capabilities: ClientCapabilities { [.graphics, .input] }
 
 	/// the region's markup for a state — the same `region` the server fallback

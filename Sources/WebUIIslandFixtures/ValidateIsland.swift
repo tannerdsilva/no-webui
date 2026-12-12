@@ -56,6 +56,15 @@ public enum ValidateIsland: Island {
 	/// under.
 	public static let name = "validate"
 
+	/// the region's identity as a value: the grant, the engine's lazy-fetch url
+	/// for it, and the two flags.
+	///
+	/// a page can mount this region from the handle alone
+	/// (`IslandMount(ValidateIsland.handle, …)`), so a host that cannot name the
+	/// conformance — the product target is wasm-only — still mounts the exact
+	/// identity the artifact declares.
+	public static let handle = IslandHandle(name: name)
+
 	/// decode a rules array from js object form:
 	/// `{"rules":[{"rule":"required"},{"rule":"minLength","arg":3},{"rule":"email"}]}`
 	/// returns nil on malformed input (the caller degrades to server-authoritative).

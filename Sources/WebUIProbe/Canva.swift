@@ -47,18 +47,27 @@ enum CanvaArtifacts {
 	static let signature = loadProbeArtifact(at: signatureArtifactPath, label: label)
 }
 
-/// the region div an `IslandView` emits, for a probe that renders an island's
-/// fallback from the capability library (the product conformance that names the
-/// island lives in the wasm-only target, which this host binary does not link).
-struct RegionMount: View {
-	let name: String
-	let argsJSON: String
-	let resize: Bool
-	let fallback: ViewNode
-
-	func render(into buffer: inout HTMLBuffer) {
-		buffer.append(islandRegionMarkup(name: name, argsJSON: argsJSON, resize: resize, fallback: fallback.markup.html))
+/// the attributes a page-owned region div carries for `handle`: the grant name,
+/// the engine's resize flag (written only when the handle turns it on, exactly
+/// as `islandRegionMarkup` spells it) and the mount envelope for `input`.
+///
+/// a page whose layout rule dresses the region div itself writes these instead
+/// of mounting `IslandMount`, which emits its own div and so cannot carry the
+/// page's class. the values come off the handle either way, so no page spells an
+/// island name or an artifact path.
+func islandRegionAttributes(
+	_ handle: IslandHandle,
+	input: String,
+	extra: [ElementAttribute] = []
+) -> [ElementAttribute] {
+	var attributes: [ElementAttribute] = [
+		.custom(name: "data-webui-island", value: handle.name),
+	]
+	if handle.resizes {
+		attributes.append(.custom(name: "data-webui-island-resize", value: "true"))
 	}
+	attributes.append(.custom(name: "data-webui-args", value: islandArgsJSON(input)))
+	return attributes + extra
 }
 
 // MARK: - CanvaPageStyle
@@ -82,7 +91,7 @@ enum CanvaPageStyle: StyleScope {
 	/// the page frame: a column that fills the viewport.
 	static let page = Style([
 		.display(.flex),
-		decl(.flexDirection, "column"),
+		.flexDirection(.column),
 		.height(.custom("100vh")),
 		.minHeight(.zero),
 	])
@@ -92,10 +101,10 @@ enum CanvaPageStyle: StyleScope {
 		.display(.flex),
 		.alignItems(.center),
 		.justifyContent(.spaceBetween),
-		decl(.gap, "var(--space-3)"),
-		decl(.padding, "var(--space-2) var(--space-3)"),
-		decl(.custom("border-bottom"), "var(--border-width) solid var(--color-border)"),
-		decl(.custom("background"), "var(--color-bg-raised)"),
+		.gap(.three),
+		.padding(vertical: .two, horizontal: .three),
+		.borderBottom(.hairline, color: .border),
+		.background(.backgroundRaised),
 	])
 
 	/// the page title in the header and the side panel's heading.
@@ -136,34 +145,21 @@ enum CanvaPageStyle: StyleScope {
 	static let side = Style([
 		.width(.rem(18)),
 		.flex(FlexShorthand(grow: 0, shrink: 0, basis: .auto)),
-		decl(.custom("border-inline-start"), "var(--border-width) solid var(--color-border)"),
-		decl(.padding, "var(--space-3)"),
+		.borderInlineStart(.hairline, color: .border),
+		.padding(.three),
 		.overflow(.auto),
-		decl(.custom("background"), "var(--color-bg-subtle)"),
+		.background(.backgroundSubtle),
 		.display(.flex),
-		decl(.flexDirection, "column"),
-		decl(.gap, "var(--space-3)"),
+		.flexDirection(.column),
+		.gap(.three),
 	])
 
 	/// the muted caption under the header and in the panel.
 	static let note = Style([
 		.color(.textMuted),
 		.fontSize(.xs),
-		decl(.custom("line-height"), "1.5"),
+		.lineHeight(1.5),
 	])
-
-	/// one declaration the typed factory list does not name, through the audited
-	/// `raw` door.
-	///
-	/// the value is a literal, so a rejection is a programming error rather than a
-	/// runtime input: it traps at the first render instead of shipping a rule that
-	/// silently lost a declaration.
-	private static func decl(_ property: CSSProperty, _ value: String) -> StyleDecl {
-		guard let declaration = StyleDecl.raw(property, value) else {
-			preconditionFailure("CanvaPageStyle: a raw declaration is not legal css")
-		}
-		return declaration
-	}
 }
 
 // MARK: - CanvaSignatureStyle
@@ -186,19 +182,10 @@ enum CanvaSignatureStyle: StyleScope {
 
 	/// the pad's frame: the sheet's ceiling lifted, and only under this wrapper.
 	static let pad = Style([
-		decl(.maxWidth, "none"),
+		.maxWidth(.custom("none")),
 	], branches: [
 		.descendant(.sheet(SheetClass.sigpad)),
 	])
-
-	/// one declaration the typed factory list does not name, through the audited
-	/// `raw` door.
-	private static func decl(_ property: CSSProperty, _ value: String) -> StyleDecl {
-		guard let declaration = StyleDecl.raw(property, value) else {
-			preconditionFailure("CanvaSignatureStyle: a raw declaration is not legal css")
-		}
-		return declaration
-	}
 }
 
 /// the page: a toolbar strip, the workspace region and the sign-off panel.
@@ -242,14 +229,12 @@ struct CanvaDocument: View {
 				HeadContent.meta(name: "webui-signature-artifact", content: signatureAvailable ? "present" : "absent")
 			},
 			runtimeConfig: renderToken.isEmpty && !hud ? nil : RuntimeConfig(
-				renderToken: renderToken.isEmpty ? nil : renderToken,
-				capabilities: [CanvaWorkspace.islandName, SignaturePad.islandName],
-				islandURLs: [
-					CanvaWorkspace.islandName: "/__assets/webui-canva-workspace.wasm",
-					SignaturePad.islandName: "/__assets/webui-signature.wasm",
-				],
-				devHUD: hud ? true : nil,
-				buildStamp: buildStamp
+				islands: [CanvaWorkspace.handle, SignaturePad.handle],
+				base: RuntimeConfig(
+					renderToken: renderToken.isEmpty ? nil : renderToken,
+					devHUD: hud ? true : nil,
+					buildStamp: buildStamp
+				)
 			)
 		)
 	}
@@ -257,7 +242,6 @@ struct CanvaDocument: View {
 	/// the page body: the workspace island beside the signature panel.
 	var canvaBody: ViewNode {
 		let input = "{\"count\":10000,\"seed\":7}"
-		let args = "{\"input\":\(JSONString.quote(input))}"
 		let fallback = CanvaWorkspace.region(CanvaWorkspace.seed(input), width: nil)
 		return Div {
 			Div {
@@ -271,12 +255,11 @@ struct CanvaDocument: View {
 			Div {
 				Div {
 					// the workspace mount: the same region markup `IslandView`
-					// emits, seeded from the same body the artifact runs.
-					Element(.div, [
-						.custom(name: "data-webui-island", value: CanvaWorkspace.islandName),
-						.custom(name: "data-webui-island-resize", value: "true"),
-						.custom(name: "data-webui-args", value: args),
-					]) {
+					// emits, seeded from the same body the artifact runs. the
+					// grant, the url and the resize flag come off the handle;
+					// the div stays the page's own element because it is the
+					// node this page's layout rule dresses.
+					Element(.div, islandRegionAttributes(CanvaWorkspace.handle, input: input)) {
 						fallback
 					}.styled(CanvaPageStyle.island)
 				}.styled(CanvaPageStyle.workspace)
@@ -288,10 +271,9 @@ struct CanvaDocument: View {
 					// absent artifact leaves in place. the wrapper is what scopes the
 					// page's `.sigpad` override to this panel.
 					Div {
-						RegionMount(
-							name: SignaturePad.islandName,
+						IslandMount(
+							SignaturePad.handle,
 							argsJSON: islandArgsJSON("Sign here"),
-							resize: true,
 							fallback: SignaturePad.region(SignaturePad.initialState(from: "Sign here"), width: nil)
 						)
 					}.styled(CanvaSignatureStyle.pad)

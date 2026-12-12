@@ -56,7 +56,7 @@ enum DocsPageStyle: StyleScope {
 	/// the page frame: a column that fills the viewport.
 	static let page = Style([
 		.display(.flex),
-		decl(.flexDirection, "column"),
+		.flexDirection(.column),
 		.height(.custom("100vh")),
 		.minHeight(.zero),
 	])
@@ -66,10 +66,10 @@ enum DocsPageStyle: StyleScope {
 		.display(.flex),
 		.alignItems(.center),
 		.justifyContent(.spaceBetween),
-		decl(.gap, "var(--space-3)"),
-		decl(.padding, "var(--space-2) var(--space-3)"),
-		decl(.custom("border-bottom"), "var(--border-width) solid var(--color-border)"),
-		decl(.custom("background"), "var(--color-bg-raised)"),
+		.gap(.three),
+		.padding(vertical: .two, horizontal: .three),
+		.borderBottom(.hairline, color: .border),
+		.background(.backgroundRaised),
 	])
 
 	/// the page title in the header.
@@ -90,7 +90,7 @@ enum DocsPageStyle: StyleScope {
 		.display(.flex),
 		.flex(FlexShorthand(grow: 1, shrink: 1, basis: .auto)),
 		.minHeight(.zero),
-		decl(.padding, "var(--space-2)"),
+		.padding(.two),
 	])
 
 	/// the island mount: the region is the mount's whole box.
@@ -103,24 +103,11 @@ enum DocsPageStyle: StyleScope {
 
 	/// the keyboard-hint strip under the editor.
 	static let hint = Style([
-		decl(.padding, "var(--space-1) var(--space-3)"),
-		decl(.custom("border-top"), "var(--border-width) solid var(--color-border)"),
+		.padding(vertical: .one, horizontal: .three),
+		.borderTop(.hairline, color: .border),
 		.color(.textMuted),
 		.fontSize(.xs),
 	])
-
-	/// one declaration the typed factory list does not name, through the audited
-	/// `raw` door.
-	///
-	/// the value is a literal, so a rejection is a programming error rather than a
-	/// runtime input: it traps at the first render instead of shipping a rule that
-	/// silently lost a declaration.
-	private static func decl(_ property: CSSProperty, _ value: String) -> StyleDecl {
-		guard let declaration = StyleDecl.raw(property, value) else {
-			preconditionFailure("DocsPageStyle: a raw declaration is not legal css")
-		}
-		return declaration
-	}
 }
 
 // MARK: - DocsDocument
@@ -148,22 +135,24 @@ struct DocsDocument: View {
 				HeadContent.meta(name: "webui-docs-peer", content: "\(peer)")
 			},
 			runtimeConfig: renderToken.isEmpty && !hud ? nil : RuntimeConfig(
-				renderToken: renderToken.isEmpty ? nil : renderToken,
-				// the island's name mounts it; `input` is the grant that makes
-				// the engine load the domain-agnostic surface shim (the caret
-				// IME, the clipboard, the chord table), and `sync`/`storage` the
-				// opaque link with its durable byte log.
-				capabilities: ["editor", "input", "sync", "storage"],
-				islandURLs: ["editor": "/__assets/webui-editor.wasm"],
-				devHUD: hud ? true : nil
+				islands: [DocsLite.handle],
+				base: RuntimeConfig(
+					renderToken: renderToken.isEmpty ? nil : renderToken,
+					// the island's name mounts it; `input` is the grant that
+					// makes the engine load the domain-agnostic surface shim
+					// (the caret IME, the clipboard, the chord table), and
+					// `sync`/`storage` the opaque link with its durable byte log.
+					capabilities: [DocsLite.handle.name, "input", "sync", "storage"],
+					devHUD: hud ? true : nil
+				)
 			)
 		)
 	}
 
 	/// the page body: the header, the island region and its fallback.
 	var pageBody: ViewNode {
-		let input = "{\"title\":\"DocsLite\",\"room\":\"docs\",\"peer\":\(peer)}"
-		let args = "{\"input\":\(JSONString.quote(input))}"
+		let room = DocsRoom.main.roomID.rawValue
+		let input = "{\"title\":\"DocsLite\",\"room\":\"\(room)\",\"peer\":\(peer)}"
 		let fallback = DocsLite.body(input)
 		return Div {
 			Div {
@@ -175,13 +164,10 @@ struct DocsDocument: View {
 				}.styled(DocsPageStyle.note)
 			}.styled(DocsPageStyle.bar)
 			Div {
-				Element(.div, [
-					.custom(name: "data-webui-island", value: "editor"),
-					.custom(name: "data-webui-island-resize", value: "true"),
-					.custom(name: "data-webui-args", value: args),
-					.custom(name: "data-doc-room", value: "docs"),
+				Element(.div, islandRegionAttributes(DocsLite.handle, input: input, extra: [
+					.custom(name: "data-doc-room", value: room),
 					.custom(name: "data-doc-peer", value: "\(peer)"),
-				]) {
+				])) {
 					fallback
 				}.styled(DocsPageStyle.doc)
 			}.styled(DocsPageStyle.main)
@@ -303,7 +289,7 @@ enum DocsProbe {
 		// already committed the frame, so the batch a mirror receives is the
 		// batch the room's log replays to the next joiner.
 		let ingress = RoomIngress(
-			roomID: "docs",
+			room: DocsRoom.main,
 			rooms: rooms,
 			presence: presence,
 			authorizer: authorizer

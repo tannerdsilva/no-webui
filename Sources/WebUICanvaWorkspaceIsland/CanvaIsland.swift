@@ -30,20 +30,26 @@ extension CanvaWorkspace: InteractiveIsland {
 	public typealias Styles = CanvaStyle
 
 	/// the capability name the engine mounts (`data-webui-island`).
-	public static var name: String { CanvaWorkspace.islandName }
+	public static var name: String { CanvaWorkspace.handle.name }
 
 	/// the engine re-renders the region at the measured container width; the
 	/// camera reprojects on every resize.
-	public static var resizes: Bool { true }
+	public static var resizes: Bool { CanvaWorkspace.handle.resizes }
 
 	/// the four doors this artifact reaches.
+	///
+	/// the literal is the declaration the island plugin parses out of this
+	/// target's own sources and audits the artifact's imports against, so it is
+	/// spelled here rather than read off the handle; a grant that drifted from
+	/// ``CanvaWorkspace/handle`` fails the cross-build that produced the
+	/// artifact instead of shipping.
 	public static var capabilities: ClientCapabilities { [.graphics, .input, .sync, .storage] }
 
 	/// the mount frame's payload schema.
 	public static var schemaVersion: UInt16 { 1 }
 
 	/// the WUI2 room the pose writes ride.
-	public static var syncRoom: String? { "canva" }
+	public static var syncRoom: String? { CanvaRoom.main.roomID.rawValue }
 
 	/// the region starts from its mount input, authored by this replica's peer.
 	public static func initialState(from input: String) -> State {
