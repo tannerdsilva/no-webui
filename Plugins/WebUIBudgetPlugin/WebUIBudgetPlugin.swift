@@ -753,7 +753,7 @@ struct WebUIBudgetPlugin: CommandPlugin {
     /// set ~3.6% above the measured artifact, which still catches the build-mode regressions
     /// this gate exists for (one such regression once produced a 7,168,189 B island).
     private static let islandCeilings: [String: Int] = [
-        "WebUIChartIsland.wasm": 700_000,
+        "WebUIChartIsland.wasm": 703_400,
         // re-measured 2026-12-10 (10.0 compile-time surface): the workspace/component
         // css no longer rides page-side `rawStyles` strings — it is a `StyleScope`
         // catalog (`static var allStyles: [Style]`) compiled into the artifact, and the
@@ -772,13 +772,17 @@ struct WebUIBudgetPlugin: CommandPlugin {
         // into its island (+40,662 B) instead of riding the probe page's `rawStyles`. the css
         // moved from the host onto the artifact; nothing was added. ceilings move to the
         // smallest hundred strictly above the measurement, per this gate's own rule.
-        // 11.0 wave 0 (U01/U03): the wire leaf gained `IDToken`, `ElementID`, `TestHook`,
-        // `IslandHandle`, `SurfacePalette`, `StorageKey` and `DragGroup`; every island links
-        // the leaf, so each artifact moved by 50-130 B. ceilings move to the smallest hundred
-        // strictly above the measurement per this gate's own rule; `U13`'s
-        // `#if !hasFeature(Embedded)` `StyleCompiler`/`DocumentManifest` dead-strip is the
-        // reclamation lever, and the wave-2 barrier re-measures.
-        "WebUICounterIsland.wasm": 407_000,
+        // 11.0 wave 0 (U01/U03) added `IDToken`, `ElementID`, `TestHook`,
+        // `IslandHandle`, `SurfacePalette`, `StorageKey` and `DragGroup` to the wire leaf
+        // (+50-130 B per artifact); wave 1 (U07, U09-U12) then closed the attribute/ARIA/
+        // behaviour/patch doors onto those types, seeded island entries from `IslandHandle`,
+        // and moved the canvas/workspace paint off hardcoded literals onto `SurfacePalette`
+        // (+~6.4 KB per artifact, every island links the leaf and the client runtime).
+        // ceilings move to the smallest hundred strictly above the measurement per this
+        // gate's own rule; `U13`'s `#if !hasFeature(Embedded)` `StyleCompiler`/
+        // `DocumentManifest` dead-strip is the reclamation lever, and the wave-2 barrier
+        // re-measures.
+        "WebUICounterIsland.wasm": 414_300,
         // `WebUICanvaWorkspaceIsland.wasm` — measured 2026-12-08 (N3a): the
         // ten-thousand-shape workspace moved onto the unified `InteractiveIsland`
         // door (HostEvent decode, HostSink render, per-shape pose stamp, WUI2 link
@@ -819,7 +823,7 @@ struct WebUIBudgetPlugin: CommandPlugin {
         // into its island (+40,662 B) instead of riding the probe page's `rawStyles`. the css
         // moved from the host onto the artifact; nothing was added. ceilings move to the
         // smallest hundred strictly above the measurement, per this gate's own rule.
-        "WebUICanvaWorkspaceIsland.wasm": 546_400,
+        "WebUICanvaWorkspaceIsland.wasm": 553_000,
         // `WebUIWorkspacesIsland.wasm` — re-measured 2026-12-08 (N3b): the
         // million-row grid moved onto the unified `InteractiveIsland` +
         // `WorkerCompute` door. the artifact now links `HostEvent`'s decode,
@@ -851,7 +855,7 @@ struct WebUIBudgetPlugin: CommandPlugin {
         // into its island (+40,662 B) instead of riding the probe page's `rawStyles`. the css
         // moved from the host onto the artifact; nothing was added. ceilings move to the
         // smallest hundred strictly above the measurement, per this gate's own rule.
-        "WebUIWorkspacesIsland.wasm": 667_000,
+        "WebUIWorkspacesIsland.wasm": 674_600,
         // `WebUIEditorIsland.wasm` — re-measured 2026-12-07 (d21): the document
         // editor gained the accessibility mirror (blocks, inline runs and the
         // `a11y_flush` call beside every paint) and strips to 632,034 B /
@@ -875,7 +879,7 @@ struct WebUIBudgetPlugin: CommandPlugin {
         // into its island (+40,662 B) instead of riding the probe page's `rawStyles`. the css
         // moved from the host onto the artifact; nothing was added. ceilings move to the
         // smallest hundred strictly above the measurement, per this gate's own rule.
-        "WebUIEditorIsland.wasm": 694_600,
+        "WebUIEditorIsland.wasm": 702_700,
         // `WebUISignatureIsland.wasm` — measured 2026-12-08 (N3c-fix): the pad
         // became a real capability product. its capability module is
         // `WebUISignatureIsland`'s library half (`WebUISignaturePad`: the state
@@ -904,7 +908,7 @@ struct WebUIBudgetPlugin: CommandPlugin {
         // into its island (+40,662 B) instead of riding the probe page's `rawStyles`. the css
         // moved from the host onto the artifact; nothing was added. ceilings move to the
         // smallest hundred strictly above the measurement, per this gate's own rule.
-        "WebUISignatureIsland.wasm": 448_400,
+        "WebUISignatureIsland.wasm": 454_900,
     ]
 
     /// the ceiling that applies to one island artifact.

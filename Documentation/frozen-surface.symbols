@@ -10,7 +10,7 @@
 # forced it. `Tests/WebUITests/FrozenSurfaceTests.swift` fails when this
 # file and a fresh extraction diverge, naming every added and removed symbol.
 #
-# re-measured 2026-12-12: 11162 symbols across 12 modules.
+# re-measured 2026-12-12: 11203 symbols across 12 modules.
 
 ## WebUIWire
 
@@ -94,6 +94,7 @@ AnchorPlacementAttribute.name
 AnchorPlacementAttribute.placement
 AnchorPlacementAttribute.value
 AnchorScope
+AnchorScope()
 AnchorScope.fragmentSlug
 AnchorTarget
 AnchorTarget.fragmentSlug
@@ -134,8 +135,12 @@ Aria.attributes(_:role:)
 Aria.busy(_:)
 Aria.checked(_:)
 Aria.controls(_:)
+Aria.controlsScoped(_:)
+Aria.controlsToken(_:)
 Aria.current(_:)
 Aria.describedby(_:)
+Aria.describedbyScoped(_:)
+Aria.describedbyToken(_:)
 Aria.disabled(_:)
 Aria.expanded(_:)
 Aria.hasPopup(_:)
@@ -144,6 +149,8 @@ Aria.invalid(_:)
 Aria.key
 Aria.label(_:)
 Aria.labelledby(_:)
+Aria.labelledbyScoped(_:)
+Aria.labelledbyToken(_:)
 Aria.level(_:)
 Aria.live(_:)
 Aria.modal(_:)
@@ -822,6 +829,9 @@ CompiledStyleSheet.empty
 CompiledStyleSheet.init(css:ruleCount:)
 CompiledStyleSheet.ruleCount
 ComponentID
+ComponentID.==(_:_:)
+ComponentID.encode(to:)
+ComponentID.hash(into:)
 ComponentID.init(_:)
 ComponentID.init(from:)
 ComponentID.init(stringLiteral:)
@@ -841,6 +851,8 @@ ControlBinding.handler
 ControlBinding.id
 ControlBinding.init(id:event:outcome:)
 ControlBinding.init(id:event:perform:)
+ControlBinding.init(target:event:outcome:)
+ControlBinding.init(target:event:perform:)
 ControlClass
 ControlClass.bitIndex
 ControlClass.button
@@ -1028,6 +1040,7 @@ DrawerToggleAttribute.value
 DropOrderInput
 DropOrderInput.attribute()
 DropOrderInput.init(inputID:)
+DropOrderInput.init(target:)
 DropOrderInput.inputID
 DropOrderInputAttribute
 DropOrderInputAttribute.init(inputID:)
@@ -1073,6 +1086,8 @@ Element.viewNode
 ElementAttribute
 ElementAttribute.accept(_:)
 ElementAttribute.alt(_:)
+ElementAttribute.anchor(_:)
+ElementAttribute.anchorID(_:)
 ElementAttribute.aria(_:)
 ElementAttribute.attribute(_:)
 ElementAttribute.autocomplete(_:)
@@ -1088,8 +1103,10 @@ ElementAttribute.dir(_:)
 ElementAttribute.draggable(_:)
 ElementAttribute.flag(_:)
 ElementAttribute.for(_:)
+ElementAttribute.forToken(_:)
 ElementAttribute.href(_:)
 ElementAttribute.id(_:)
+ElementAttribute.idToken(_:)
 ElementAttribute.inputType(_:)
 ElementAttribute.inputmode(_:)
 ElementAttribute.isValidAttributeName(_:)
@@ -1105,6 +1122,8 @@ ElementAttribute.role(_:)
 ElementAttribute.rows(_:)
 ElementAttribute.rowspan(_:)
 ElementAttribute.scope(_:)
+ElementAttribute.scopedFor(_:)
+ElementAttribute.scopedID(_:)
 ElementAttribute.sheetClass(_:)
 ElementAttribute.spellcheck(_:)
 ElementAttribute.src(_:)
@@ -1113,6 +1132,7 @@ ElementAttribute.style(_:_:)
 ElementAttribute.styled(_:)
 ElementAttribute.tabindex(_:)
 ElementAttribute.target(_:)
+ElementAttribute.testHook(_:)
 ElementAttribute.title(_:)
 ElementAttribute.type(_:)
 ElementAttribute.unsafeCustom(name:value:)
@@ -1200,10 +1220,12 @@ FenwickTree.total
 FenwickTree.value(at:)
 FieldID
 FieldID.description
+FieldID.idToken
 FieldID.init(_:)
 FieldID.init(stringLiteral:)
 FieldID.rawValue
 FieldID.selector
+FieldID.token
 FieldValues
 FieldValues.count
 FieldValues.init()
@@ -1358,9 +1380,11 @@ FormEncoding.plainText
 FormEncoding.urlencoded
 FormField
 FormField.decode(_:)
-FormField.init(_:)
-FormField.init(wireName:)
+FormField.init(_:file:line:)
+FormField.init(wireName:file:line:)
 FormField.inputKind
+FormField.obfuscated(_:file:line:)
+FormField.token
 FormField.wireName
 FormFieldValue
 FormFieldValue.decodeFormValue(_:)
@@ -1722,6 +1746,7 @@ HostTestRig.host
 HostTestRig.init(input:)
 HostTestRig.markup(width:)
 HostTestRig.state
+IDScope()
 IDToken
 IDToken.child(_:)
 IDToken.domID
@@ -1840,6 +1865,7 @@ InteractiveIsland.State
 InteractiveIsland.Styles
 InteractiveIsland.body(_:width:)
 InteractiveIsland.capabilities
+InteractiveIsland.handle
 InteractiveIsland.handle(_:state:host:)
 InteractiveIsland.initialState(from:)
 InteractiveIsland.name
@@ -1854,6 +1880,7 @@ Island.Input
 Island.Styles
 Island.body(_:width:)
 Island.capabilities
+Island.handle
 Island.name
 Island.resizes
 Island.schemaVersion
@@ -1875,6 +1902,7 @@ IslandDescriptor
 IslandDescriptor.assetURL(for:)
 IslandDescriptor.capabilities
 IslandDescriptor.entryURL
+IslandDescriptor.init(handle:)
 IslandDescriptor.init(name:entryURL:capabilities:resizes:)
 IslandDescriptor.name
 IslandDescriptor.resizes
@@ -1890,6 +1918,8 @@ IslandHandle
 IslandHandle.assetURL
 IslandHandle.assetURL(for:)
 IslandHandle.capabilities
+IslandHandle.componentID(region:)
+IslandHandle.componentToken(region:)
 IslandHandle.init(name:assetURL:capabilities:resizes:)
 IslandHandle.isGrantable
 IslandHandle.name
@@ -2438,6 +2468,9 @@ RectF.y
 RectF.zero
 RefreshAction
 RegionID
+RegionID.==(_:_:)
+RegionID.hash(into:)
+RegionID.init(_:)
 RegionID.init(rawValue:)
 RegionID.init(stringLiteral:)
 RegionID.rawValue
@@ -2453,6 +2486,7 @@ RenderEnvironment.install(_:)
 Reorder
 Reorder.attribute()
 Reorder.init(inputID:)
+Reorder.init(target:)
 Reorder.inputID
 ReorderAttribute
 ReorderAttribute.init(inputID:)
@@ -3497,8 +3531,8 @@ CanvaRenderer.guideColor
 CanvaRenderer.ink
 CanvaRenderer.marqueeEdge
 CanvaRenderer.marqueeFill
-CanvaRenderer.render(scene:camera:chrome:into:)
-CanvaRenderer.renderExport(scene:size:into:)
+CanvaRenderer.render(scene:camera:chrome:palette:into:)
+CanvaRenderer.renderExport(scene:size:palette:into:)
 CanvaScene
 CanvaScene.PoseFields
 CanvaScene.PoseFields.init(x:y:rotation:scale:stamp:)
@@ -3583,7 +3617,8 @@ CanvasA11yMirror.Node.active
 CanvasA11yMirror.Node.children
 CanvasA11yMirror.Node.column
 CanvasA11yMirror.Node.columnCount
-CanvasA11yMirror.Node.init(role:text:label:level:row:rowCount:column:columnCount:active:key:children:)
+CanvasA11yMirror.Node.domID
+CanvasA11yMirror.Node.init(role:text:label:level:row:rowCount:column:columnCount:active:key:token:children:)
 CanvasA11yMirror.Node.key
 CanvasA11yMirror.Node.label
 CanvasA11yMirror.Node.level
@@ -3591,6 +3626,7 @@ CanvasA11yMirror.Node.role
 CanvasA11yMirror.Node.row
 CanvasA11yMirror.Node.rowCount
 CanvasA11yMirror.Node.text
+CanvasA11yMirror.Node.token
 CanvasA11yMirror.Role
 CanvasA11yMirror.Role.blockquote
 CanvasA11yMirror.Role.code
@@ -3606,7 +3642,7 @@ CanvasA11yMirror.Role.row
 CanvasA11yMirror.Role.text
 CanvasA11yMirror.activeKey
 CanvasA11yMirror.flush()
-CanvasA11yMirror.init(root:)
+CanvasA11yMirror.init(root:token:)
 CanvasA11yMirror.json
 CanvasA11yMirror.label
 CanvasA11yMirror.markup
@@ -3631,6 +3667,11 @@ CanvasCamera.viewport
 CanvasCamera.worldPoint(fromView:)
 CanvasCamera.zoom
 CanvasCamera.zoomRange
+CanvasTextAlignment
+CanvasTextAlignment.center
+CanvasTextAlignment.init(rawValue:)
+CanvasTextAlignment.left
+CanvasTextAlignment.right
 DisplayListEncoder
 DisplayListEncoder.Opcode
 DisplayListEncoder.Opcode.clipRect
@@ -3703,11 +3744,6 @@ RecordingGraphicsContext.reset()
 RecordingGraphicsContext.restore()
 RecordingGraphicsContext.save()
 RecordingGraphicsContext.setTransform(_:)
-TextAlignment
-TextAlignment.center
-TextAlignment.init(rawValue:)
-TextAlignment.left
-TextAlignment.right
 Tile
 Tile.byteCount
 Tile.init(key:slot:byteCount:isDirty:stamp:)
@@ -5306,6 +5342,9 @@ InlineStyle.decorate(_:into:)
 InlineStyle.init(_:_:)
 InlineStyle.property
 InlineStyle.value
+IslandMount
+IslandMount.init(_:argsJSON:fallback:)
+IslandMount.viewNode
 IslandTestHarness
 IslandTestHarness.markup(_:input:width:)
 IslandTestHarness.reduce(_:input:_:width:)
@@ -5428,12 +5467,14 @@ RenderSessionID.init(_:)
 RenderSessionID.rawValue
 RuntimeConfig
 RuntimeConfig.addingCapabilities(_:)
+RuntimeConfig.addingIslands(_:)
 RuntimeConfig.buildStamp
 RuntimeConfig.capabilities
 RuntimeConfig.debounceInputMs
 RuntimeConfig.debounceMaxWaitMs
 RuntimeConfig.devHUD
 RuntimeConfig.encodedJSON()
+RuntimeConfig.init(islands:base:)
 RuntimeConfig.init(wsUrl:wsReconnect:wsMaxReconnectDelayMs:wsPingIntervalMs:wsPongTimeoutMs:maxQueueSize:debounceInputMs:debounceMaxWaitMs:optimisticSettleMs:logLevel:renderToken:capabilities:persistence:maxFrameBytes:islandURLs:platform:keymap:devHUD:buildStamp:)
 RuntimeConfig.isEmpty
 RuntimeConfig.islandURLs
