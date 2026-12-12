@@ -10,7 +10,7 @@
 # forced it. `Tests/WebUITests/FrozenSurfaceTests.swift` fails when this
 # file and a fresh extraction diverge, naming every added and removed symbol.
 #
-# re-measured 2026-12-12: 11333 symbols across 12 modules.
+# re-measured 2026-12-12: 11365 symbols across 12 modules.
 
 ## WebUIWire
 
@@ -4531,6 +4531,10 @@ Dismissible.onDismiss(_:)
 Divider
 Divider.init()
 Divider.viewNode
+Drawer
+Drawer.init(id:title:class:onDismiss:content:footer:)
+Drawer.init(target:title:class:onDismiss:content:footer:)
+Drawer.viewNode
 DrawerScrim
 DrawerScrim.init(id:target:class:ariaHidden:)
 DrawerScrim.viewNode
@@ -5418,8 +5422,19 @@ LocalizedEnvironment.strings
 Logger.emit(_:observers:)
 Menu
 Menu.init(id:class:openSerial:roving:control:content:)
+Menu.init(items:id:class:openSerial:onSelect:)
+Menu.init(items:target:class:openSerial:onSelect:)
 Menu.init(root:class:openSerial:roving:control:content:)
 Menu.viewNode
+MenuItem
+MenuItem.destructive
+MenuItem.disabled
+MenuItem.icon
+MenuItem.id
+MenuItem.init(_:id:icon:shortcut:disabled:destructive:separator:)
+MenuItem.label
+MenuItem.separator
+MenuItem.shortcut
 NoopModifier
 NoopModifier.decorate(_:into:)
 NoopModifier.init()
@@ -5528,6 +5543,7 @@ SHA256
 SHA256.hex(_:)
 SecureField
 SecureField.init(_:text:)
+SecureField.init(_:value:id:type:disabled:class:control:)
 SecureField.prompt
 SecureField.text
 SecureField.viewNode
@@ -5544,6 +5560,7 @@ Set.strict
 Slider
 Slider.bounds
 Slider.init(value:in:step:)
+Slider.init(value:in:step:id:disabled:onChange:)
 Slider.step
 Slider.value
 Slider.viewNode
@@ -5604,6 +5621,7 @@ TextAlignment.left
 TextAlignment.right
 TextField
 TextField.init(_:text:)
+TextField.init(_:value:id:type:disabled:class:control:)
 TextField.prompt
 TextField.text
 TextField.viewNode
@@ -5633,9 +5651,16 @@ TitleOnlyLabelStyle.init()
 TitleOnlyLabelStyle.showsIcon
 TitleOnlyLabelStyle.showsTitle
 Toggle
+Toggle.ButtonToggleStyle
+Toggle.ButtonToggleStyle.chip
+Toggle.ButtonToggleStyle.chipActive
+Toggle.ButtonToggleStyle.group
+Toggle.ButtonToggleStyle.init(group:chip:chipActive:)
 Toggle.Shape
+Toggle.Shape.buttonShape
 Toggle.Shape.checkbox
 Toggle.Shape.switchShape
+Toggle.buttonStyle
 Toggle.init(_:isOn:)
 Toggle.init(id:isOn:value:ariaLabel:disabled:labelClass:trackClass:knobClass:inputClass:noRestore:caption:captionLeading:control:onChange:)
 Toggle.isOn
@@ -8391,8 +8416,9 @@ TabItem.init(id:label:)
 TabItem.label
 TabView
 TabView.Tab
+TabView.Tab.closable
 TabView.Tab.id
-TabView.Tab.init(id:label:)
+TabView.Tab.init(id:label:closable:)
 TabView.Tab.label
 TabView.activeTab
 TabView.body
@@ -8400,7 +8426,12 @@ TabView.id
 TabView.init(tabs:activeTab:id:onSelect:)
 TabView.onSelect
 TabView.onSelect(_:)
+TabView.style
+TabView.tabViewStyle(_:)
 TabView.tabs
+TabViewStyle
+TabViewStyle.content
+TabViewStyle.windowStrip
 TableExpandHandler
 TableSelectAllHandler
 TableSelectRowHandler
@@ -8468,6 +8499,7 @@ ThemeSheet.init(css:gzip:)
 ThemeSheet.init(theme:mode:)
 ThemeSheet.isEmpty
 ThemeSheet.url
+Toggle.ButtonToggleStyle.button
 TokenAlias
 TokenAlias.init(_:_:)
 TokenAlias.init(from:)
