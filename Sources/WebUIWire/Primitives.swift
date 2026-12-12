@@ -959,9 +959,17 @@ public struct Label: View {
 		self.init(text, renderedFor: field.idToken, class: `class`)
 	}
 
-    /// a label with a leading view — the shape `Label("Save", systemImage: .check)`
-    /// settles into. `for` is ignored: an icon label is not a form label.
-    public init(_ text: String, leading: ViewNode, class: ClassName? = nil) {
+	/// a label with no control reference — a group heading or a standalone
+	/// caption. no `for` attribute is emitted, so the bytes stay
+	/// `<label>text</label>`; this is the door the retired string-target
+	/// initializer was the only one to reach.
+	public init(_ text: String, class: ClassName? = nil) {
+		self.init(text, renderedFor: nil, class: `class`)
+	}
+
+	/// a label with a leading view — the shape `Label("Save", systemImage: .check)`
+	/// settles into. `for` is ignored: an icon label is not a form label.
+	public init(_ text: String, leading: ViewNode, class: ClassName? = nil) {
         self.text = text
         self.for = nil
         self.class = `class`

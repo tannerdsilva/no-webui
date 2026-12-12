@@ -113,4 +113,10 @@ struct TextPrimitiveElementParityTests {
 		let html = markup(Link("t", href: "/x", class: "c").attribute("data-z", "1"))
 		#expect(html == "<a href=\"/x\" class=\"c\" data-z=\"1\">t</a>", "got: \(html)")
 	}
+
+	@Test("a label with no control reference carries no for attribute")
+	func labelWithoutTarget() {
+		#expect(markup(Label("t")) == "<label>t</label>", "got: \(markup(Label("t")))")
+		#expect(markup(Label("t", class: "c")) == "<label class=\"c\">t</label>")
+	}
 }
