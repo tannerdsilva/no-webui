@@ -14,6 +14,7 @@ public struct DragSource: Behavior {
 	/// the group a drop target must name to accept this drag.
 	public let group: String
 
+	@available(*, deprecated, message: "name the board by its `DragGroup` — `DragSource(group: some DragGroup)` mints the group name, so two boards cannot accept each other's cards")
 	public init(group: String) {
 		self.group = group
 	}
@@ -22,11 +23,11 @@ public struct DragSource: Behavior {
 	/// `dg-<8 base36>` spelling, so two boards cannot accept each other's cards
 	/// by sharing a hand-written string.
 	public init(group: some DragGroup) {
-		self.init(group: group.groupName)
+		self.group = group.groupName
 	}
 
 	public func attribute() -> DragSourceAttribute {
-		DragSourceAttribute(group: group)
+		DragSourceAttribute(renderedGroup: group)
 	}
 }
 
@@ -36,8 +37,14 @@ public struct DragSourceAttribute: AttributeRepresentable {
 
 	public let group: String
 
+	@available(*, deprecated, message: "build the attribute through DragSource(group: some DragGroup).attribute() — a hand-written group name can drift from the source's")
 	public init(group: String) {
 		self.group = group
+	}
+
+	/// the seam ``DragSource/attribute()`` forwards into.
+	internal init(renderedGroup: String) {
+		self.group = renderedGroup
 	}
 
 	public var value: String { group }
@@ -50,17 +57,18 @@ public struct DropTarget: Behavior {
 	/// the group whose drags this container accepts.
 	public let group: String
 
+	@available(*, deprecated, message: "accept a board by its `DragGroup` — `DropTarget(group: some DragGroup)` mints the group name")
 	public init(group: String) {
 		self.group = group
 	}
 
 	/// accept the drags of a typed board, by its minted group name.
 	public init(group: some DragGroup) {
-		self.init(group: group.groupName)
+		self.group = group.groupName
 	}
 
 	public func attribute() -> DropTargetAttribute {
-		DropTargetAttribute(group: group)
+		DropTargetAttribute(renderedGroup: group)
 	}
 }
 
@@ -70,8 +78,14 @@ public struct DropTargetAttribute: AttributeRepresentable {
 
 	public let group: String
 
+	@available(*, deprecated, message: "build the attribute through DropTarget(group: some DragGroup).attribute() — a hand-written group name can drift from the target's")
 	public init(group: String) {
 		self.group = group
+	}
+
+	/// the seam ``DropTarget/attribute()`` forwards into.
+	internal init(renderedGroup: String) {
+		self.group = renderedGroup
 	}
 
 	public var value: String { group }
@@ -89,6 +103,7 @@ public struct DropOrderInput: Behavior {
 	/// the hidden input id the arrangement is written into.
 	public let inputID: String
 
+	@available(*, deprecated, message: "name the input by its declaration — `DropOrderInput(target: some DOMTarget)` or `DropOrderInput(target: ElementID)`")
 	public init(inputID: String) {
 		self.inputID = inputID
 	}
@@ -96,16 +111,16 @@ public struct DropOrderInput: Behavior {
 	/// name the input by the dom target it is, so the input's own `id=` and
 	/// the order's destination are one declaration.
 	public init(target: some DOMTarget) {
-		self.init(inputID: target.idToken)
+		self.inputID = target.idToken
 	}
 
 	/// name the input by its declaration-site element id.
 	public init(target: ElementID) {
-		self.init(inputID: target.domID)
+		self.inputID = target.domID
 	}
 
 	public func attribute() -> DropOrderInputAttribute {
-		DropOrderInputAttribute(inputID: inputID)
+		DropOrderInputAttribute(renderedInputID: inputID)
 	}
 }
 
@@ -115,8 +130,14 @@ public struct DropOrderInputAttribute: AttributeRepresentable {
 
 	public let inputID: String
 
+	@available(*, deprecated, message: "build the attribute through DropOrderInput(target:).attribute() — a hand-written input id can drift from the input's own `id=`")
 	public init(inputID: String) {
 		self.inputID = inputID
+	}
+
+	/// the seam ``DropOrderInput/attribute()`` forwards into.
+	internal init(renderedInputID: String) {
+		self.inputID = renderedInputID
 	}
 
 	public var value: String { inputID }

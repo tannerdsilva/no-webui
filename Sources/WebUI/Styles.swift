@@ -8,72 +8,27 @@
 //
 // this file used to declare a parallel set over `[ClassName]`, a string a call
 // site could mistype: `"toggle--button"` compiled here and named a class the
-// sheet has never declared. the typealiases below make the wire protocol the one
-// type, `classTokens` (the 1.x requirement) is derived back from it so no call
-// site moves, and every `where Self == …` spelling (`.primary`, `.ghost`, `.sm`,
-// …) resolves through the wire's own static members.
+// sheet has never declared. the wire protocol is the one type — re-exported,
+// never re-aliased — `classTokens` (the 1.x requirement) is derived back from it
+// so no call site moves, and every `where Self == …` spelling (`.primary`,
+// `.ghost`, `.sm`, …) resolves through the wire's own static members.
 //
 // `LabelStyle` is the exception and stays here: it is structural, not a class —
 // there is no sheet token that hides a child, so ``Label/labelStyle(_:)`` reads
 // the flags and builds the node it should.
 
-// MARK: - ButtonStyle
-
-/// the appearance a button takes: the sheet's control tokens for it.
-public typealias ButtonStyle = WebUIWire.ButtonStyle
-/// the primary call to action.
-public typealias PrimaryButtonStyle = WebUIWire.PrimaryButtonStyle
-/// the secondary action beside a primary one.
-public typealias SecondaryButtonStyle = WebUIWire.SecondaryButtonStyle
-/// an outlined action.
-public typealias OutlineButtonStyle = WebUIWire.OutlineButtonStyle
-/// a chromeless action.
-public typealias GhostButtonStyle = WebUIWire.GhostButtonStyle
-/// a destructive action.
-public typealias DangerButtonStyle = WebUIWire.DangerButtonStyle
-/// a confirming action.
-public typealias SuccessButtonStyle = WebUIWire.SuccessButtonStyle
-/// an action that needs attention but is not destructive.
-public typealias WarningButtonStyle = WebUIWire.WarningButtonStyle
-/// swiftui's prominent bordered button — the sheet's primary appearance.
-public typealias BorderedProminentButtonStyle = WebUIWire.BorderedProminentButtonStyle
-/// swiftui's bordered button — the sheet's outline appearance.
-public typealias BorderedButtonStyle = WebUIWire.BorderedButtonStyle
-/// the sheet's bare button: layout only, no appearance colour.
-public typealias PlainButtonStyle = WebUIWire.PlainButtonStyle
-
-// MARK: - ToggleStyle
-
-/// the shape a toggle takes.
-public typealias ToggleStyle = WebUIWire.ToggleStyle
-/// a sliding switch.
-public typealias SwitchToggleStyle = WebUIWire.SwitchToggleStyle
-/// a drawn checkbox.
-public typealias CheckboxToggleStyle = WebUIWire.CheckboxToggleStyle
-/// a toggle that looks like a button.
-public typealias ButtonToggleStyle = WebUIWire.ButtonToggleStyle
-
-// MARK: - PickerStyle
-
-/// how a picker presents its choices.
-public typealias PickerStyle = WebUIWire.PickerStyle
-/// a dropdown menu.
-public typealias MenuPickerStyle = WebUIWire.MenuPickerStyle
-/// a segmented control.
-public typealias SegmentedPickerStyle = WebUIWire.SegmentedPickerStyle
-/// the choices inline, not in a popup.
-public typealias InlinePickerStyle = WebUIWire.InlinePickerStyle
-/// a column of radios.
-public typealias RadioGroupPickerStyle = WebUIWire.RadioGroupPickerStyle
-
-// MARK: - ProgressViewStyle
-
-/// the shape a progress view takes.
-public typealias ProgressViewStyle = WebUIWire.ProgressViewStyle
-/// a horizontal bar.
-public typealias LinearProgressViewStyle = WebUIWire.LinearProgressViewStyle
-/// a ring.
-public typealias CircularProgressViewStyle = WebUIWire.CircularProgressViewStyle
+// MARK: - the wire's styles, re-exported
+//
+// the four appearance vocabularies are declared once, over the measured
+// `ControlClass` vocabulary in `WebUIWire/ControlStyles.swift`, so an island and
+// the host agree on what a button looks like without a second copy to drift.
+// `WebUISharedCoreExport.swift`'s `@_exported import WebUIWire` republishes them
+// under `WebUI`, which is why no local alias sits here any more: a second
+// spelling of one type would be a second type to keep in step.
+//
+// `LabelStyle` is the exception and stays here: it is structural, not a class —
+// there is no sheet token that hides a child, so ``Label/labelStyle(_:)`` reads
+// the flags and builds the node it should.
 
 // MARK: - the 1.x class list, derived
 

@@ -88,8 +88,20 @@ public struct ExtensionManifest: Sendable, Hashable {
 	public let origin: String
 
 	/// validate and construct a manifest. nil means "do not frame this".
+	@available(*, deprecated, message: "name the extension by its `ExtensionID`: init?(extensionID:title:source:capabilities:) — a raw string can name an extension the page never declared")
 	public init?(
 		id: String,
+		title: String,
+		source: String,
+		capabilities: Set<ExtensionCapability>
+	) {
+		self.init(validatedID: id, title: title, source: source, capabilities: capabilities)
+	}
+
+	/// the seam both public doors forward into: the identity is resolved, and the
+	/// validation below is the one place a manifest is admitted or refused.
+	private init?(
+		validatedID id: String,
 		title: String,
 		source: String,
 		capabilities: Set<ExtensionCapability>
@@ -114,7 +126,7 @@ public struct ExtensionManifest: Sendable, Hashable {
 		source: String,
 		capabilities: Set<ExtensionCapability>
 	) {
-		self.init(id: extensionID.value, title: title, source: source, capabilities: capabilities)
+		self.init(validatedID: extensionID.value, title: title, source: source, capabilities: capabilities)
 	}
 
 	/// the manifest's identity as the typed door.

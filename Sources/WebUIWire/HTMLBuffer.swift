@@ -59,6 +59,7 @@ public struct RegionID: Hashable, Sendable, ExpressibleByStringLiteral {
 
 	/// a literal id, so a policy or a test can name a region directly:
 	/// `excluded: ["live-turn-text"]`.
+	@available(*, deprecated, message: "use RegionID(_ token: IDToken) or RegionID(_ target: some DOMTarget) — a string region id cannot be checked against the element that declares it")
 	public init(stringLiteral: String) {
 		self.storage = .legacy(stringLiteral)
 	}

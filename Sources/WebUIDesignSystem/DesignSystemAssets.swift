@@ -94,7 +94,14 @@ public enum DesignSystemAssets {
 	/// the url of the build-time shard named `scope`, or the full sheet's url when
 	/// no such scope was declared — never nil: a page that names a scope the build
 	/// did not produce must still render, styled.
+	@available(*, deprecated, message: "name the page scope by its `PageScope` case — a raw scope name falls back to the full sheet instead of failing the build")
 	public static func stylesheetURL(for scope: String) -> String {
+		shardURL(for: scope)
+	}
+
+	/// the shard lookup both `stylesheetURL(for:)` doors forward into: the scope
+	/// name is already resolved.
+	private static func shardURL(for scope: String) -> String {
 		guard let shard = shards.first(where: { $0.name == scope }) else { return stylesheetURL }
 		return shard.url
 	}
@@ -107,7 +114,7 @@ public enum DesignSystemAssets {
 	/// name, so a scope the build does not know is a compile error rather than a
 	/// silent fallback to the full sheet.
 	public static func stylesheetURL(for scope: PageScope) -> String {
-		stylesheetURL(for: scope.name)
+		shardURL(for: scope.name)
 	}
 
 	/// declare the classes a page uses and get the pruned sheet's url.

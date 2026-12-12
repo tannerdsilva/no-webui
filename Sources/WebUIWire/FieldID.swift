@@ -34,6 +34,8 @@ public struct FieldID: Sendable, Hashable, ExpressibleByStringLiteral, CustomStr
 		self.rawValue = rawValue
 	}
 
+	/// the literal door the 10.x spelling used: `Input(field: "cat-name")`.
+	@available(*, deprecated, message: "name the field with the FieldID initializer — a bare literal in a FieldID position skips the one identity per field the type exists to carry")
 	public init(stringLiteral value: String) {
 		self.rawValue = value
 	}
@@ -202,6 +204,6 @@ extension Select {
 extension Label {
 	/// a label bound to a field, so `for=` cannot point somewhere else.
 	public init(_ text: String, for field: FieldID, class: ClassName? = nil) {
-		self.init(text, for: field.rawValue, class: `class`)
+		self.init(text, renderedFor: field.rawValue, class: `class`)
 	}
 }

@@ -66,7 +66,17 @@ public enum CSRFProtection {
     /// `now` is the clock this token is minted against — the injectable seam, not
     /// a stored one: production callers take the default, tests pass a pinned
     /// `Epoch` and never sleep.
+    @available(*, deprecated, message: "name the form by its `CSRFScope`: token(for: some CSRFScope, secret:) — a raw form id can drift from the scope a token is accepted by")
     public static func token(
+        for formID: String,
+        secret: String,
+        maxAge: Epoch = defaultMaxAge,
+        now instant: Epoch? = nil
+    ) throws -> String {
+        try mintedToken(for: formID, secret: secret, maxAge: maxAge, now: instant)
+    }
+    /// the mint both public doors forward into: the form id is already resolved.
+    private static func mintedToken(
         for formID: String,
         secret: String,
         maxAge: Epoch = defaultMaxAge,
@@ -116,9 +126,18 @@ public enum CSRFProtection {
         maxAge: Epoch = defaultMaxAge,
         now instant: Epoch? = nil
     ) throws -> String {
-        try token(for: scope.scopeName, secret: secret, maxAge: maxAge, now: instant)
+        try mintedToken(for: scope.scopeName, secret: secret, maxAge: maxAge, now: instant)
     }
     public static func validate(
+        _ token: String,
+        for formID: String,
+        secret: String,
+        now instant: Epoch? = nil
+    ) -> Bool {
+        verified(token, for: formID, secret: secret, now: instant)
+    }
+    /// the verification both public doors forward into: the form id is already resolved.
+    private static func verified(
         _ token: String,
         for formID: String,
         secret: String,
@@ -164,7 +183,7 @@ public enum CSRFProtection {
         secret: String,
         now instant: Epoch? = nil
     ) -> Bool {
-        validate(token, for: scope.scopeName, secret: secret, now: instant)
+        verified(token, for: scope.scopeName, secret: secret, now: instant)
     }
     /// the embedded expiry (unix seconds, `Epoch`) of a well-formed token, or
     /// `nil` when the token does not decode to `formID:expiry:nonce:signature`.

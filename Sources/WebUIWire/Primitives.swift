@@ -931,23 +931,29 @@ public struct Label: View {
     /// nil keeps the 8.x byte-identical `<label>` shape.
     public let leading: ViewNode?
 
-    public init(_ text: String, for: String? = nil, class: ClassName? = nil) {
+    /// the seam every typed `for:` door forwards into: the reference is already resolved.
+    init(_ text: String, renderedFor: String?, class: ClassName?) {
         self.text = text
-        self.for = `for`
+        self.for = renderedFor
         self.class = `class`
         self.leading = nil
+    }
+
+    @available(*, deprecated, message: "bind the label with `for: some DOMTarget`, `for: ElementID`, or `for: FormField` — a raw string can name a control nothing renders")
+    public init(_ text: String, for: String? = nil, class: ClassName? = nil) {
+        self.init(text, renderedFor: `for`, class: `class`)
     }
 
 	/// a label bound to a dom target's element: `for` is the id the target
 	/// renders, so the text a reader clicks and the control that takes the focus
 	/// name one identity instead of two strings.
 	public init(_ text: String, for target: some DOMTarget, class: ClassName? = nil) {
-		self.init(text, for: target.idToken, class: `class`)
+		self.init(text, renderedFor: target.idToken, class: `class`)
 	}
 
 	/// a label bound to a declaration-site element id.
 	public init(_ text: String, for local: ElementID, class: ClassName? = nil) {
-		self.init(text, for: local.domID, class: `class`)
+		self.init(text, renderedFor: local.domID, class: `class`)
 	}
 
 	/// a label bound to a typed form field's control: `for` is the field's own
@@ -955,7 +961,7 @@ public struct Label: View {
 	/// control still posts the field's readable `wireName`, so the text a reader
 	/// clicks and the input that receives the focus cannot name different fields.
 	public init<V: FormFieldValue>(_ text: String, for field: FormField<V>, class: ClassName? = nil) {
-		self.init(text, for: field.idToken, class: `class`)
+		self.init(text, renderedFor: field.idToken, class: `class`)
 	}
 
     /// a label with a leading view — the shape `Label("Save", systemImage: .check)`

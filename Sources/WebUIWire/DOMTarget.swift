@@ -39,6 +39,7 @@ extension DOMTarget {
 /// `String` raw values and `DOMTarget` already has its `token` witness.
 extension DOMTarget where Self: RawRepresentable, RawValue == String {
 	/// the minted token for the conforming case's raw value.
+	@available(*, deprecated, message: "declare the target as an `@IDScope` case, a `MintedDOMTarget`, or an `ElementID` — a string raw value re-derives the id from a spelling the page can mistype")
 	public var token: IDToken { domTargetToken(for: rawValue) }
 }
 
