@@ -98,16 +98,15 @@ public struct AttributeTokens: Sendable {
 /// the three data requirements have defaults: a component with no children, no
 /// id, no extra classes and no axes writes only `tag`, `base` and `content`.
 ///
-/// the child model is declared, not rendered: a `@Part` property is emitted by
-/// the shared renderer before `content`, in declaration order, so a component
-/// that assembles a small subtree writes no `render(into:)` at all.
+/// the child model is declared, not rendered: a component's parts are emitted
+/// by the shared renderer before `content`, in declaration order, so a
+/// component that assembles a small subtree writes only `renderParts(into:)`.
 public protocol StyledElement: View {
     /// the root element to emit, or nil for an element-free component.
     ///
     /// an element-free component frames nothing of its own: it emits its
     /// declared parts and then `content`, and carries no class, no id and no
     /// contributed attribute — there is no element to put them on.
-    /// `@StyledElement(nil)` spells it.
     static var tag: Tag? { get }
 
     /// the classes every instance carries. an empty ``ClassName`` means none.
@@ -214,102 +213,3 @@ extension StyledElement {
         buffer.endElement()
     }
 }
-
-// MARK: - ClassAxis
-
-/// a class that belongs to exactly one component.
-///
-/// the distinction that makes this worth a protocol: `CSSClass` says a token is
-/// *real*. `ClassAxis` says a token is *valid here* — a component scopes the
-/// conformance to a nested enum, so `SetRow(stack: .danger)` does not compile
-/// while `SetRow(stack: .large)` does. a generic class argument can only ever
-/// express the first of those; this expresses the second.
-///
-/// named `ClassAxis` rather than `Variant` or `Axis` because the design-system
-/// core already owns both (`Variant` is the deprecated spelling of `Tone`).
-///
-/// an axis whose token is empty contributes no class at all, which is how a
-/// `.normal` / `.default` case means "the base element, unchanged".
-@available(*, deprecated, message: "the scoped axis spelling is retired with @StyledElement in 10.0 — use CSSClass")
-public protocol ClassAxis: CSSClass {}
-
-// MARK: - @Axis
-
-/// marks one stored property as a class axis.
-///
-/// ```swift
-/// @StyledElement(.div, class: .setRow)
-/// struct SetRow {
-///     enum Stack: String, ClassAxis { case regular = "set-row-stack" }
-///     @Axis var stack: Stack? = nil          // a class axis
-///     let rows: [Row]                        // payload, required at init
-/// }
-/// ```
-///
-/// unmarked stored properties are payload: kept as stored data and required by
-/// the generated initializer. marked ones additionally contribute their token
-/// through `contribute(to:)`.
-@available(*, deprecated, message: "class axes are retired with @StyledElement in 10.0 — pass the token through the component's initializer")
-@attached(peer, names: arbitrary)
-public macro Axis() = #externalMacro(module: "WebUIDesignSystemMacros", type: "AxisMacro")
-
-// MARK: - @Part
-
-/// marks one stored property as a **declared child part** of a
-/// `@StyledElement` host.
-///
-/// ```swift
-/// @StyledElement(.div, class: .detailCard)
-/// struct DetailCard {
-///     @Part(.h1, class: .detailTitle) var title: String = ""
-///     @Part(.div, class: .detailSub) var sub: String = ""
-/// }
-/// ```
-///
-/// the host's renderer emits its parts in **declaration order**, after the
-/// host's open tag and before `content`, each inside its own element with the
-/// property's value as escaped text. a part whose value is nil or empty is
-/// omitted entirely — no empty element.
-///
-/// peer role, empty expansion: the marker contributes nothing to the host. the
-/// enclosing `@StyledElement` reads it off the property, the same rawdog shape
-/// `@Axis` uses, because a macro cannot ask the type checker what a property's
-/// value is for.
-///
-/// - Parameters:
-///   - tag: the element the part frames, e.g. `.h1`, `.div`.
-///   - class: the class the part carries; absent, the part carries none.
-@available(*, deprecated, message: "declared child parts are retired with @StyledElement in 10.0 — compose the children in the body")
-@attached(peer, names: arbitrary)
-public macro Part(_ tag: Tag, class: ClassName? = nil) =
-    #externalMacro(module: "WebUIDesignSystemMacros", type: "PartMacro")
-
-// MARK: - @StyledElement
-
-/// one line at the type: the element's tag and its base classes are stated
-/// here, and every call site names only the component.
-///
-/// the attribute derives the stored content, both initializers, and
-/// `render(into:)`. the base classes merge with a call site's `class:` extra
-/// classes, in order, duplicates dropped.
-///
-/// ```swift
-/// @StyledElement(.div, class: .detailSub)
-/// public struct DetailSub { }
-///
-/// DetailSub { Text("Add or remove the model configurations…") }
-/// DetailSub(id: "hint", class: .cardSub) { … }
-/// ```
-///
-/// the host declares no child-view generic: the children are stored as
-/// ``WebUICore/ViewNode``, the product a builder block already has.
-///
-/// - Parameters:
-///   - tag: the element to emit, e.g. `.div`, `.span`, `.h1`; nil for an
-///     element-free component, which emits its parts and content alone.
-///   - class: the base classes; written once, here, and never at a call site.
-@available(*, deprecated, message: "the generated component shape is retired in 10.0 — use Element/Div with the typed class surface")
-@attached(extension, conformances: StyledElement)
-@attached(member, names: arbitrary)
-public macro StyledElement(_ tag: Tag?, class: ClassName? = nil) =
-    #externalMacro(module: "WebUIDesignSystemMacros", type: "StyledElementMacro")

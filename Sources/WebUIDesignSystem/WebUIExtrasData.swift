@@ -112,59 +112,6 @@ public struct WebUICalendar: View {
     }
 }
 
-// MARK: WebUI Date Picker
-/// a compact day-grid date picker.
-@available(*, deprecated, message: "use DatePicker(month:weekdays:days:id:onChange:)")
-public struct WebUIDatePicker: View {
-    public struct Day: Sendable {
-        public let num: Int
-        public let muted: Bool
-        public let disabled: Bool
-        public let selected: Bool
-        public let today: Bool
-        public let rangeStart: Bool
-        public let rangeEnd: Bool
-        public let inRange: Bool
-        public init(_ num: Int, muted: Bool = false, disabled: Bool = false, selected: Bool = false,
-                    today: Bool = false, rangeStart: Bool = false, rangeEnd: Bool = false, inRange: Bool = false) {
-            self.num = num; self.muted = muted; self.disabled = disabled; self.selected = selected
-            self.today = today; self.rangeStart = rangeStart; self.rangeEnd = rangeEnd; self.inRange = inRange
-        }
-    }
-    public let month: String
-    public let weekdays: [String]
-    public let days: [Day]
-    /// stable component id — the routing anchor; also prefixes child day ids.
-    public let id: String?
-    public let onChange: EventHandler?
-    public init(month: String, weekdays: [String] = ["S", "M", "T", "W", "T", "F", "S"], days: [Day],
-                id: String? = nil, onChange: EventHandler? = nil) {
-        self.month = month; self.weekdays = weekdays; self.days = days
-        self.id = id; self.onChange = onChange
-    }
-
-    public var body: some View {
-        DatePicker(
-            month: month,
-            weekdays: weekdays,
-            days: days.map {
-                DatePicker.Day(
-                    $0.num,
-                    muted: $0.muted,
-                    disabled: $0.disabled,
-                    selected: $0.selected,
-                    today: $0.today,
-                    rangeStart: $0.rangeStart,
-                    rangeEnd: $0.rangeEnd,
-                    inRange: $0.inRange
-                )
-            },
-            id: id,
-            onChange: onChange
-        )
-    }
-}
-
 // MARK: WebUI TimeZone Picker
 /// a searchable timezone list.
 public struct WebUITimeZonePicker: View {

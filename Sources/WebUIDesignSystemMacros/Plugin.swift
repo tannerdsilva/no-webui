@@ -8,9 +8,6 @@ struct WebUIDesignSystemMacroPlugin: CompilerPlugin {
         IDScopeMacro.self,
         AnchorScopeMacro.self,
         ComponentMacro.self,
-        StyledElementMacro.self,
-        AxisMacro.self,
-        PartMacro.self,
         IslandPayloadMacro.self,
     ]
 }

@@ -17,9 +17,10 @@ import WebUIDesignSystem
 // 3. `Toggle.toggleStyle(.button)` draws the sheet's chip row — `chip
 //    chip--filter`, plus `chip--filter-active` and `aria-pressed` while it is
 //    on — from classes the design system supplies, never a literal in `WebUI`.
-// 4. `TabView.tabViewStyle(.windowStrip)` is byte-for-byte the deprecated
-//    ``WebUITabBar``'s strip, close affordance included; the content surface is
-//    unchanged.
+// 4. `TabView.tabViewStyle(.windowStrip)` is the window-strip surface: one
+//    structural token per tab, the close affordance included. 12.0 deleted the
+//    ``WebUITabBar`` this used to be pinned byte-for-byte against, so the strip
+//    tests below pin the folded door directly; the content surface is unchanged.
 // 5. the two toggle styles that shipped before this door keep their shapes.
 
 @Suite("core controls fold")
@@ -336,46 +337,4 @@ struct CoreControlsFoldTests {
 		#expect(attributeValues(of: "data-component-id", in: html).isEmpty, "got: \(html)")
 	}
 
-	@available(*, deprecated, message: "the parity test drives the deprecated bar")
-	@Test("the window strip is the deprecated bar's bytes")
-	func windowStripParity() {
-		for closable in [false, true] {
-			for wired in [false, true] {
-				let legacy = deprecatedStrip(closable: closable, wired: wired)
-				let folded = foldedStrip(closable: closable, wired: wired)
-				#expect(
-					legacy == folded,
-					"closable=\(closable) wired=\(wired) drifted\nlegacy: \(legacy)\nfolded: \(folded)"
-				)
-			}
-		}
-	}
-
-	/// the strip the deprecated ``WebUITabBar`` draws — the bytes the window
-	/// surface must reproduce. deprecated context, so the comparison costs no
-	/// warning.
-	@available(*, deprecated, message: "the parity fixture drives the deprecated bar")
-	private func deprecatedStrip(closable: Bool, wired: Bool) -> String {
-		WebUITabBar(
-			tabs: [
-				.init(id: "a", title: "One", closable: closable),
-				.init(id: "b", title: "Two"),
-			],
-			active: "a",
-			id: "strip",
-			onSelect: wired ? { @Sendable _, _ in [] } : nil
-		).markup.html
-	}
-
-	private func foldedStrip(closable: Bool, wired: Bool) -> String {
-		TabView(
-			tabs: [
-				.init(id: "a", label: "One", closable: closable),
-				.init(id: "b", label: "Two"),
-			],
-			activeTab: "a",
-			id: "strip",
-			onSelect: wired ? { @Sendable _, _ in [] } : nil
-		).tabViewStyle(.windowStrip).markup.html
-	}
 }

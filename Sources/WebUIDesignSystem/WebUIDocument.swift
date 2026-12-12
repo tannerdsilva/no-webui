@@ -65,67 +65,10 @@ public struct WebUIDocument: View {
 	/// `HTMLClassValidator.onUndefined`. catches typo'd class names that
 	/// otherwise render silently unstyled. default false.
 	public let checkClasses: Bool
-	@available(*, deprecated, message: "pass a @ViewBuilder body closure instead of a pre-rendered UnsafeMarkup body")
-	public init(
-		title: String = "WebUI",
-		body: UnsafeMarkup,
-		scripts: String = "",
-		head: String = "",
-		headContent: HeadContent? = nil,
-		bodyAttributes: String = "",
-		clientMode: ClientBoot? = nil,
-		devMode: Bool = false,
-		lang: String = "en",
-		locale: String? = nil,
-		strings: WebUIStrings? = nil,
-		dir: String? = nil,
-		direction: Directionality? = nil,
-		includeRuntime: Bool = true,
-		runtimeConfig: RuntimeConfig? = nil,
-		contentSecurityPolicy: String? = nil,
-		contentSecurityPolicyExtras: String? = nil,
-		contentSecurityPolicyCapabilities: Set<ClientBoot.CSPCapability> = [],
-		theme: WebUITheme = .standard,
-		rawStyles: [String] = [],
-		styleSheets: [StyleSheet] = [],
-		pageScope: PageScope? = nil,
-		stylesheetURL: String? = DesignSystemAssets.stylesheetURL,
-		themeStylesheetURL: String? = nil,
-		checkClasses: Bool = false
-	) {
-		self.init(
-			title: title,
-			body: body,
-			bodyNode: nil,
-			scripts: scripts,
-			head: head,
-			headContent: headContent,
-			bodyAttributes: bodyAttributes,
-			clientMode: clientMode,
-			devMode: devMode,
-			lang: lang,
-			locale: locale,
-			strings: strings,
-			dir: dir,
-			direction: direction,
-			includeRuntime: includeRuntime,
-			runtimeConfig: runtimeConfig,
-			contentSecurityPolicy: contentSecurityPolicy,
-			contentSecurityPolicyExtras: contentSecurityPolicyExtras,
-			contentSecurityPolicyCapabilities: contentSecurityPolicyCapabilities,
-			theme: theme,
-			rawStyles: rawStyles,
-			styleSheets: styleSheets,
-			pageScope: pageScope,
-			stylesheetURL: stylesheetURL,
-			themeStylesheetURL: themeStylesheetURL,
-			checkClasses: checkClasses
-		)
-	}
 
 	/// the designated storage initializer: one body, either pre-rendered markup
-	/// or a typed node materialized at render time. both public doors forward
-	/// here, so neither door is deprecated in the other's implementation.
+	/// or a typed node materialized at render time. every public door forwards
+	/// here, so no door is implemented in terms of another deprecated one.
 	init(
 		title: String = "WebUI",
 		body: UnsafeMarkup,

@@ -26,9 +26,10 @@ import Testing
 //
 // a doc comment is not a use: a finding whose line begins with `//` is not
 // counted, which is why the two retired names below (`declaredIslandNames`,
-// `@StyledElement`) legitimately audit to zero while the macro target still
-// spells its own name in diagnostics. `Plugins/` is out of scope — the census
-// is the authoring surface, and the plan's ladder is `Sources/` targets only.
+// `@StyledElement`) legitimately audit to zero: the macro target that once
+// spelled its own name in diagnostics was deleted with the attribute in 12.0.
+// `Plugins/` is out of scope — the census is the authoring surface, and the
+// plan's ladder is `Sources/` targets only.
 
 @Suite("zero legacy surface")
 struct ZeroLegacySurfaceTests {
@@ -131,7 +132,7 @@ struct ZeroLegacySurfaceTests {
 				),
 				Allowance(
 					path: "Sources/WebUIDesignSystem/WebUIDocument.swift",
-					count: 10,
+					count: 8,
 					why: """
 						the same door's design-system twin (property, initializer parameters, and \
 						the assembler's local), and the site T33 deprecates.
@@ -218,9 +219,9 @@ struct ZeroLegacySurfaceTests {
 			pattern: #"(?:^|\n)[ \t]*@StyledElement\b"#,
 			note: """
 				the retired `@StyledElement` macro application. wave 5 removed its last use \
-				(10 → 0); the macro target still spells the name inside its diagnostics and \
-				error strings, which is a name, not an application — the line-start anchor is \
-				what separates the two. hard zero, no allowlist.
+				(10 → 0), and 12.0 deleted the macro target that spelled the name in its \
+				diagnostics and error strings — the line-start anchor is what separates an \
+				application from prose. hard zero, no allowlist.
 				""",
 			sample: "@StyledElement(.div) struct Probe {}",
 			allowances: []
@@ -303,22 +304,13 @@ struct ZeroLegacySurfaceTests {
 				),
 				Allowance(
 					path: "Sources/WebUIDesignSystem/WebUIExtrasForm.swift",
-					count: 4,
+					count: 1,
 					why: "the whitespace-pinned inline style described in the door note."
 				),
 				Allowance(
 					path: "Sources/WebUIDesignSystem/WebUISplitView.swift",
 					count: 1,
 					why: "the whitespace-pinned inline style described in the door note."
-				),
-				Allowance(
-					path: "Sources/WebUIDesignSystem/WebUIVirtualList.swift",
-					count: 4,
-					why: """
-						the same door, and the one place the bytes matter most: a virtualized \
-						row's geometry is written per instance, where `.dynamicStyle` would be the \
-						typed spelling.
-						"""
 				),
 				Allowance(
 					path: "Sources/WebUIWire/Layouts.swift",

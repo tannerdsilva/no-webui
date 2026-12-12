@@ -274,7 +274,7 @@ public struct WebUISearchField: View {
 
 // MARK: - List view
 
-/// one selectable row in a ``WebUIListView``.
+/// one selectable row in a list.
 public struct WebUIListItem<ItemID: Hashable & Sendable>: Sendable, Equatable {
     public let id: ItemID
     public let title: String
@@ -288,42 +288,6 @@ public struct WebUIListItem<ItemID: Hashable & Sendable>: Sendable, Equatable {
         self.subtitle = subtitle
         self.meta = meta
         self.icon = icon
-    }
-}
-
-/// a vertical list of selectable rows (conversations, sessions, files…).
-/// rows route a click to the single `onSelect` handler, dispatched on
-/// `event.data["targetId"]`. row children are `pointer-events: none` so
-/// clicks resolve to the row.
-@available(*, deprecated, message: "use List(items:selectedID:id:onSelect:)")
-public struct WebUIListView<ItemID: Hashable & Sendable>: View {
-
-    public let items: [WebUIListItem<ItemID>]
-    public let selectedID: ItemID?
-    public let id: String
-    public let onSelect: EventHandler?
-
-    public init(
-        items: [WebUIListItem<ItemID>],
-        selectedID: ItemID? = nil,
-        id: String,
-        onSelect: EventHandler? = nil
-    ) {
-        self.items = items
-        self.selectedID = selectedID
-        self.id = id
-        self.onSelect = onSelect
-    }
-
-    public var body: some View {
-        List<ItemID>(
-            items: items.map {
-                List<ItemID>.Item(id: $0.id, title: $0.title, subtitle: $0.subtitle, meta: $0.meta, icon: $0.icon)
-            },
-            selectedID: selectedID,
-            id: id,
-            onSelect: onSelect
-        )
     }
 }
 
