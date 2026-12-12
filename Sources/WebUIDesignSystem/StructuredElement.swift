@@ -215,44 +215,6 @@ extension StyledElement {
     }
 }
 
-// MARK: - ClassAxis
-
-/// a class that belongs to exactly one component.
-///
-/// the distinction that makes this worth a protocol: `CSSClass` says a token is
-/// *real*. `ClassAxis` says a token is *valid here* — a component scopes the
-/// conformance to a nested enum, so `SetRow(stack: .danger)` does not compile
-/// while `SetRow(stack: .large)` does. a generic class argument can only ever
-/// express the first of those; this expresses the second.
-///
-/// named `ClassAxis` rather than `Variant` or `Axis` because the design-system
-/// core already owns both (`Variant` is the deprecated spelling of `Tone`).
-///
-/// an axis whose token is empty contributes no class at all, which is how a
-/// `.normal` / `.default` case means "the base element, unchanged".
-@available(*, deprecated, message: "the scoped axis spelling is retired with @StyledElement in 10.0 — use CSSClass")
-public protocol ClassAxis: CSSClass {}
-
-// MARK: - @Axis
-
-/// marks one stored property as a class axis.
-///
-/// ```swift
-/// @StyledElement(.div, class: .setRow)
-/// struct SetRow {
-///     enum Stack: String, ClassAxis { case regular = "set-row-stack" }
-///     @Axis var stack: Stack? = nil          // a class axis
-///     let rows: [Row]                        // payload, required at init
-/// }
-/// ```
-///
-/// unmarked stored properties are payload: kept as stored data and required by
-/// the generated initializer. marked ones additionally contribute their token
-/// through `contribute(to:)`.
-@available(*, deprecated, message: "class axes are retired with @StyledElement in 10.0 — pass the token through the component's initializer")
-@attached(peer, names: arbitrary)
-public macro Axis() = #externalMacro(module: "WebUIDesignSystemMacros", type: "AxisMacro")
-
 // MARK: - @Part
 
 /// marks one stored property as a **declared child part** of a
@@ -272,9 +234,8 @@ public macro Axis() = #externalMacro(module: "WebUIDesignSystemMacros", type: "A
 /// omitted entirely — no empty element.
 ///
 /// peer role, empty expansion: the marker contributes nothing to the host. the
-/// enclosing `@StyledElement` reads it off the property, the same rawdog shape
-/// `@Axis` uses, because a macro cannot ask the type checker what a property's
-/// value is for.
+/// enclosing `@StyledElement` reads it off the property, because a macro cannot
+/// ask the type checker what a property's value is for.
 ///
 /// - Parameters:
 ///   - tag: the element the part frames, e.g. `.h1`, `.div`.
