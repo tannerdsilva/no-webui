@@ -1,8 +1,9 @@
 # Engine-first delivery — documents, routes, islands
 
 the default client runtime is the framework-owned **engine** (`webui-engine.js`,
-~30 kb, shipped asset, no consumer-facing JS). the retired wasm-only default is
-gone; the wasm client remains available via an explicit
+~30 kb, shipped asset, no consumer-facing JS). the retired wasm-only monolith
+client is gone; the wasm path is a set of per-page **capability islands**
+(section *Capability islands* below).
 
 ## Document contract (what every default page emits)
 
@@ -44,7 +45,6 @@ gone; the wasm client remains available via an explicit
 - `/__assets/webui-<capability>.wasm` → island artifacts, `application/wasm`
 - `/ws` is the authority channel (same envelope as ever: `event`/`ping` →
   `pong`/`update` fragments).
-  artifact) only matter for explicit wasm-mode pages.
 
 ## Capability islands
 
@@ -62,7 +62,7 @@ gone; the wasm client remains available via an explicit
 - **declare, don't hand-wire**: a page declares an island with
   `IslandView(MyIsland.self, input: value)` (conformer: `static let name` — the
   grant — and `static func body(_ input: Input, width: Int?) -> ViewNode`, the
-  same Swift and the same `WebUIMarkup` DSL both sides). `WebUIDocument` collects
+  same Swift and the same `WebUIWire` markup DSL both sides). `WebUIDocument` collects
   every `data-webui-island` name out of the rendered body and folds it into the
   emitted config, so **declaring the view replaces the manual `capabilities:`
   entry**. the region's server-rendered fallback is
@@ -88,13 +88,15 @@ gone; the wasm client remains available via an explicit
 - island logic must stay **scalar-clean** (no `Character(...)`, no
   `String(decoding:as:)`, no `firstRange(of:)`, no `String.contains(String)`, no
   dynamic casts, no key paths, no `Codable`) and dependency-free of swift-log —
-  see `WebUISharedCore`/`WebUIMarkup` for the pattern. a 5.0-era artifact measures
-  345–378 KB raw / 144–156 KB gz against a per-file 400,000 ceiling.
+  see `WebUIWire` (`Markup.swift`, `Primitives.swift`) for the pattern. a 5.0-era
+  artifact measures 345–378 KB raw / 144–156 KB gz against a per-file 400,000
+  ceiling; run `swift package plugin budget` for the current numbers.
 
 ## Verify (per change)
 
-`swift build` → `swift test` → `plugin smoke` → `plugin fullstack-smoke`
-wasm regression path). browser-smoke drives engine mode by default with
+`swift build` → `swift test --no-parallel` → `swift package --disable-sandbox
+plugin gate smoke` → `swift package --disable-sandbox plugin gate
+fullstack-smoke`. browser-smoke drives engine mode by default with
 `node designer/browser-smoke.mjs`; it also proves the shell, view transitions,
 and the island mount/degrade/re-validate probes. both themes are audited with
 `emulateMedia({ colorScheme: 'dark' })`.

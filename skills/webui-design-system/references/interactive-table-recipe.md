@@ -28,19 +28,25 @@ contract, this is the worked detail.
    *persistent wrapper* that is NOT the patch target.
 2. **Use the stable-ID modifier.** Plain `.onClick(perform:)` allocates an
    auto id (`c0`, `c1`, …) that only stays valid if the element is never
-   patched. For re-rendered regions use the stable-ID variant
-   (`Sources/WebUICore/ConcreteModifiers.swift`):
+   patched. For re-rendered regions use the id-carrying door
+   (`Sources/WebUI/Modifiers.swift`, `Sources/WebUI/ConcreteModifiers.swift`):
 
    ```swift
-   .onClick(id: "interactive-table") { event in
-       // mutate state, then return [] or [FragmentUpdate]
-   }
+   .onClick(id: "interactive-table", outcome: { event in
+       // mutate state, then answer .refresh or .fragments([…])
+       let target = event.targetID ?? ""
+       guard target.hasPrefix("interactive-table-") else { return .refresh }
+       return .refresh
+   })
    ```
 
    It registers the handler under a **caller-chosen** `ComponentID(id)` and
    emits `data-component-id="interactive-table" data-event="click"` — the
    exact same attribute the runtime's event delegation keys on, so routing
-   works identically to the auto id, but it survives re-render.
+   works identically to the auto id, but it survives re-render. The handler
+   type is `OutcomeHandler` (`@Sendable (EventData) async throws ->
+   HandlerOutcome`); a body that only mutates and wants the page re-rendered
+   uses the `.perform:` door instead, which wraps it in `.refresh`.
 
 3. **Single container handler, dispatch on `targetId`.** Put ONE
    `data-component-id` on the persistent wrapper (e.g. the `.table-wrap`
@@ -50,14 +56,14 @@ contract, this is the worked detail.
    the suffix:
 
    ```swift
-   .onClick(id: "interactive-table") { event in
-       let target = event.data["targetId"] ?? ""
+   .onClick(id: "interactive-table", outcome: { event in
+       let target = event.targetID ?? ""
        let p = "interactive-table-"
-       guard target.hasPrefix(p) else { return [] }
+       guard target.hasPrefix(p) else { return .refresh }
        let s = state
        // MUTATE FIRST (see fact 5), then render the patch from post-state
        switch s.targetAction { … }
-   }
+   })
    ```
 
    `pointer-events: none` on any glyph SVG (sort arrow, chevron) so the
@@ -81,31 +87,34 @@ contract, this is the worked detail.
    ```swift
    let s = state                       // capture (or mutate a struct copy)
    s.apply(target)                      // MUTATE
-   return [FragmentUpdate(id: "interactive-table", html: s.tableHTML())]
+   return .fragments([FragmentUpdate(id: "interactive-table", html: s.tableHTML())])
    ```
 
 ## Gate bookkeeping when you touch the smoke page
 
-- **`Plugins/WebUISmokePlugin/WebUISmokePlugin.swift` pins the EXACT
+- **`Plugins/WebUIGatePlugin/WebUIGatePlugin.swift` pins the EXACT
   interactive count** (`interactiveCount == N`, asserted by `==`). Adding
   or removing a `data-component-id` on the smoke page REQUIRES updating
-  that number or the `smoke` gate fails. It was `6` (counter×3,
-  progress×2, echo input×1) and became `7` when the interactive table
-  wrapper added its anchor.
+  that number or the `gate smoke` rung fails. It was `6` (counter×3,
+  progress×2, echo input×1), became `7` when the interactive table wrapper
+  added its anchor, and is **27** at 12.0 (the table routing, the chart bars,
+  the island re-render button and the upload form are all routed now). Count
+  it off the served page rather than trusting this paragraph:
+  `curl -s http://127.0.0.1:9123/ | grep -o 'data-component-id=' | wc -l`.
 - **`AGENTS.md`** has a pitfall note "smoke pins the interactive count" that
   spells out the expected count — keep it in sync with the plugin.
-- **`fullstack-smoke`**'s count check is `>=N` (tolerant), so it won't block
-  you; the strict `==` pin is the one that bites.
+- **`gate fullstack-smoke`**'s count check is `>=N` (tolerant), so it won't
+  block you; the strict `==` pin is the one that bites.
 
 ## Quick verification ladder for an interactive change
 
 1. `swift build` (asset plugin re-embeds CSS; confirm a new/changed selector
-   actually made it into `.build/.../Assets+Generated.swift` by `grep`).
-2. `swift test` (new unit tests for the emitted markup/ids).
-3. `swift package --disable-sandbox plugin fullstack-smoke` — raw-WS
+   actually made it into the generated `Assets+Generated.swift` by `grep`).
+2. `swift test --no-parallel` (new unit tests for the emitted markup/ids).
+3. `swift package --disable-sandbox plugin gate fullstack-smoke` — raw-WS
    round-trips on a FRESH server; the strongest proof the server logic +
    stable-id routing work.
-4. `swift package --disable-sandbox plugin smoke` — page signatures + the
+4. `swift package --disable-sandbox plugin gate smoke` — page signatures + the
    pinned interactive count + served bytes == source.
 5. `node designer/browser-smoke.mjs` — real DOM invariants + screenshots.
 6. Vision pass on the SMOKE PAGE in BOTH themes (it's the live surface): a

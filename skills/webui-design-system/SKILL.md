@@ -1,7 +1,7 @@
 ---
 name: webui-design-system
 description: "Use when BUILDING a frontend in your own Swift project with the no-webui public API: add the dependency, author views/components in Swift, wire live server round-trips, apply design tokens/theming, and serve + verify the page. For any kind of app UI — a shell, a dashboard, a chat-style page, a tool — see the 'Build your UI in Swift' section and the references index. (Maintaining the no-webui package itself — its designer assets, icon pipeline, showcase generation, smoke gates — is repo work documented in the repo's README/AGENTS.md, not this skill.)"
-version: 2.0.0
+version: 3.0.0
 author: Hermes Agent
 license: MIT
 platforms: [macos]
@@ -62,7 +62,7 @@ external JS/CSS/npm — the design system and runtime are embedded at build time
 ## Build your UI in Swift (the guiding principle)
 
 - **Express every region as a `View`.** Compose `VStack`/`HStack`/`ZStack`,
-  `ScrollView`, `WebUIButton`, `WebUICard`, `WebUITable`, … then
+  `ScrollView`, `Button`, `WebUICard`, `WebUITable`, … then
   `render(into:)` them (see *Compose and render a page*).
 - **Prefer an existing component over any markup.** The design system covers
   buttons, inputs, cards, badges, tabs, trees, tables, lists, segmented
@@ -78,55 +78,88 @@ external JS/CSS/npm — the design system and runtime are embedded at build time
 
 ## The design system you compose
 
-High-level components (import `WebUIDesignSystem`): `WebUIButton`,
-`WebUIInput`, `WebUIBadge`, `WebUIAvatar`, `WebUICard`, `WebUITabs`,
-`WebUITree`, `WebUITable`, `WebUIEmptyState`, `WebUISpinner`, `WebUIProgress`,
-`WebUIModal`, `WebUIToast`, `WebUITooltip`, `WebUITimeline`,
-`WebUIBreadcrumb`, `WebUIStat`, `WebUISkeleton`, `WebUIAlert`,
-`WebUIPagination`. Turn transparency (per-turn reasoning, tool steps, and a
-summary line): `WebUIReasoningBlock`,
+**Two naming families, and the prefix tells you which.** The SwiftUI-aligned
+*control* family is **un-prefixed**: `Button`, `TextField`, `SecureField`,
+`Toggle`, `Slider`, `Stepper`, `Picker`, `Select`, `Menu`, `Drawer`, `Popover`,
+`Dialog`, `ProgressView`, `TabView`, `List`, `Gauge`, `DatePicker`,
+`ColorPicker`, `TextEditor`, `AsyncImage`, `VideoPlayer`, `NavigationStack` /
+`NavigationLink`, `DisclosureGroup`, `LabeledContent`, `ControlGroup`,
+`ToolbarItem`, the `LazyVGrid`/`LazyHGrid`/`LazyVStack`/`LazyHStack` grids, the
+element primitives (`Div`, `Span`, `Text`, `Heading`, `Link`, `Image`, `Form`,
+`Table`, `Grid`, `Section`, `Divider`, `Spacer`, …) and the layouts
+(`VStack`/`HStack`/`ZStack`/`ScrollView`/`Group`). The **composite / specialty**
+family keeps the `WebUI` prefix (`WebUICard`, `WebUITable`, `WebUIAccordion`,
+`WebUISidebar`, …).
+
+Style a control through the SwiftUI door, never an `appearance:`/`size:`
+argument: `.buttonStyle(.primary|.secondary|.outline|.ghost|.danger|.success|.warning|.borderedProminent|.bordered|.plain)`,
+`.controlSize(.sm|.md|.lg|.xl)`,
+`.toggleStyle(.switch|.checkbox|.button)`,
+`.pickerStyle(.menu|.segmented|.inline|.radioGroup)`,
+`.progressViewStyle(.linear|.circular)`. The `ControlClass` vocabulary behind
+those styles is declared once in `WebUIWire`, so the host and an island agree on
+what a button looks like.
+
+**Do not trust a hardcoded component count — re-measure it.** The catalog below
+is grouped by the source file each type is declared in, which is the only
+grouping that cannot drift:
+
+```bash
+grep -rhoE '^public struct WebUI[A-Za-z]+' Sources/WebUIDesignSystem/*.swift | sort -u | wc -l
+```
+
+**Core set** (`WebUIComponents.swift`): `WebUICard`, `WebUIBadge`,
+`WebUIAvatar`, `WebUISkeleton`, `WebUIToast`, `WebUITable`, `WebUIEmptyState`,
+`WebUITooltip`, `WebUIStat`, `WebUIPagination`, `WebUITimeline`, `WebUITree`,
+`WebUIBreadcrumb`, `WebUIDescriptionList`, `WebUIAspectRatio`.
+
+**Shell / app frame** (`WebUIShell.swift`, `WebUISplitView.swift`):
+`WebUISidebar` (`WebUISidebarItem`), `WebUISegmentedControl`
+(`WebUISegmentedItem`), `WebUISearchField`, `WebUIListItem`, `WebUIComposer`,
+`WebUIPanel`, `WebUIEngineStatus`, `WebUIThemeToggle`, `WebUIItem`,
+`WebUISplitView`, `WebUIDockLayout`, `WebUIStatusBar`. The flat
+`List`/`LazyVStack`/`LazyHStack` doors live with the SwiftUI bridge.
+
+**Turn transparency** (`WebUITurn.swift`): `WebUIReasoningBlock`,
 `WebUIToolStep`, `WebUITurnSummary` — all fields are HTML-escaped and the
 `.turn-*` styling ships with the design system.
 
-Shell / app-frame building blocks (in `WebUIShell.swift`): `WebUISidebar`
-(`.full`/`.rail`), `WebUISegmentedControl`, `WebUISearchField`,
-`WebUIListView`/`WebUIListItem`, `WebUIComposer`, `WebUIPanel`, `WebUISelect`.
+**Navigation / chrome** (`WebUIExtrasNavOverlay.swift`): `WebUIBottomNav`,
+`WebUIFab`, `WebUIWizard`, `WebUITransfer`, `WebUISplitButton`, `WebUIToc`,
+`WebUIAccordion`, `WebUIActionSheet`, `WebUIHoverCard`, `WebUILightbox`,
+`WebUIDropdown`, `WebUIComboBox`, `WebUICommandPalette`, `WebUIKbd`,
+`WebUIScrollTop`.
 
-**Extended controls** (also `import WebUIDesignSystem`): a large set of
-composite/niche components that previously existed only as designed css classes
-are now public Swift views, grouped by category:
+**Data / rich display** (`WebUIExtrasData.swift`): `WebUICalendar`,
+`WebUITimeZonePicker`, `WebUICountryPicker`, `WebUIGantt`, `WebUIKanban`,
+`WebUIDataSheet`, `WebUIJsonTree`, `WebUIDiff`, `WebUITerminal`,
+`WebUICodeBlock`, `WebUIMasonry`. Charts are a **separate product** — see
+*Charts* below; there are no chart components in the design system.
 
-- navigation/chrome: `WebUINavbar`, `WebUIBottomNav`, `WebUIFab`,
-  `WebUISpeedDial`, `WebUIWizard`, `WebUITransfer`, `WebUIButtonGroup`,
-  `WebUISplitButton`, `WebUIToc`;
-- overlays/surfaces: `WebUIAccordion`, `WebUICollapse`, `WebUIActionSheet`,
-  `WebUIBottomSheet`, `WebUIDrawer`, `WebUIPopover`, `WebUIHoverCard`,
-  `WebUILinkPreview`, `WebUILightbox`, `WebUIMenu`, `WebUIContextMenu`,
-  `WebUIDropdown`, `WebUIComboBox`, `WebUICommandPalette`;
-- data/rich display: `WebUICalendar`, `WebUIDatePicker`, `WebUITimeZonePicker`,
-  `WebUICountryPicker`, `WebUIGantt`, `WebUIKanban`, `WebUIDataSheet`,
-  `WebUIJsonTree`, `WebUIDiff`, `WebUITerminal`, `WebUICodeBlock`,
-  `WebUIMasonry`, `WebUIMap`, `WebUIQr`, `WebUIPayCard` (the three retired
-  micro-charts — `WebUIBarChart`, `WebUILineChart`, `WebUIDonut` — are
-  unavailable tombstones; use `WebUIChart`'s `Chart`, see *Charts*);
-- forms: `WebUISlider`, `WebUIToggle`, `WebUIStepper`, `WebUIOTP`, `WebUIMFA`,
-  `WebUIRecurrence`, `WebUIMultiSelect`, `WebUIValidation`, `WebUIDropZone`,
-  `WebUISignature`, `WebUIInlineEdit`, `WebUIMasked`, `WebUIRating`,
-  `WebUITag`, `WebUIChipInput`, `WebUICardInput`;
-- comms: `WebUIMention`, `WebUIReactions`, `WebUITypingIndicator`,
-  `WebUINotification`, `WebUIToastStack`, `WebUIBell`;
-- feedback/state: `WebUIStatCard`, `WebUIDelta`, `WebUICelebrate`,
-  `WebUIConfetti`, `WebUICountdown`, `WebUICookieConsent`, `WebUIPullRefresh`,
-  `WebUISkeletonCard`, `WebUIAppletCard`, `WebUIAvatarStack`,
-  `WebUIBadgeStatus`, `WebUIBadgeCount`, `WebUIRadioGroup`,
-  `WebUICheckboxGroup`.
+**Forms** (`WebUIExtrasForm.swift`, `SwiftUIControlsBridge.swift`): `WebUIOTP`,
+`WebUIMFA`, `WebUIMultiSelect`, `WebUIValidation`, `WebUIDropZone`,
+`WebUISignature`, `WebUIInlineEdit`, `WebUIMasked`, `WebUIRating`, `WebUITag`,
+`WebUIChipInput`, `WebUICardInput`, `WebUIInputGroup`, plus the bridged
+controls `Stepper`, `DatePicker`, `ColorPicker`, `TextEditor`, `Gauge`,
+`ProgressView`.
+
+**Comms / state** (`WebUIExtrasCommsState.swift`): `WebUIMention`,
+`WebUIReactions`, `WebUITypingIndicator`, `WebUINotification`,
+`WebUIToastStack`, `WebUIBell`, `WebUIStatCard`, `WebUIDelta`,
+`WebUISkeletonCard`, `WebUIAvatarStack`, `WebUIBadgeStatus`, `WebUIBadgeCount`,
+`WebUIRadioGroup`, `WebUICheckboxGroup`, `WebUIBanner`, `WebUIActivityFeed`,
+`WebUIMessageScroller`, `WebUIMarker`, `WebUIAttachment`, `WebUIChatBubble`,
+`WebUIMessage`.
+
+**Long tail** (`WebUIExtrasLongTail.swift`): `WebUICarousel`, `WebUIMenubar`.
 
 Most of these are **presentational** display components; the **interactive
 subset** self-wires through typed handlers (see the gotcha below). Pass a stable
 `id` alongside a handler (`onToggle`/`onDismiss`/`onSelect`/`onChange`) and the
 control routes to your Swift handler. Pick them over raw markup for any region
 they express. The authoritative list + file groupings live in
-`Documentation/DESIGN_SYSTEM.md` → "Extended Controls".
+`Documentation/DESIGN_SYSTEM.md`; when this section and the measured `grep`
+disagree, the `grep` is right.
 
 If a region needs markup no component expresses, add a Swift component (see
 `references/high-level-shell-components.md` for the composition conventions and
@@ -138,23 +171,55 @@ the escaping/quoting pitfalls).
 import WebUI
 import WebUIDesignSystem
 
-let body = VStack(spacing: 16) {
-    Heading("Hi", level: .h2)
-    WebUIButton("Go", appearance: .primary, size: .md)
-}
-.padding(24)
+enum Action: Hashable, Sendable { case open, rename }
 
-// a rendered value hands its typed token straight to the document: `.markup`
-// is the `BufferRendering` door, so no hand-materialized `String` is needed
-// (the retired `HTMLBuffer` → `String(decoding:)` shim is gone).
-let doc = WebUIDocument(
-    title: "Page",
-    body: body.markup,
-    runtimeConfig: RuntimeConfig(renderToken: "...")   // optional
-)
+// the door every in-tree page uses: a typed `@ViewBuilder` body, not a
+// pre-rendered `String`. `WebUIDocument` assembles the whole document — the
+// design-system sheet link, the engine script + `webui-config` meta, the
+// auto-generated CSP + nonce, and the theme.
+let doc = WebUIDocument(title: "Page") {
+    VStack(spacing: 16) {
+        Heading("Hi", level: .h2)
+
+        Button("Go", action: {
+            // a routed server round-trip; the body returns Void here
+        })
+        .buttonStyle(.primary)
+        .controlSize(.md)
+
+        TextField("Email", text: $email)          // Binding<String>
+        Toggle("Notify me", isOn: $notify)        // Binding<Bool>
+            .toggleStyle(.switch)
+
+        Drawer(id: "nav", title: "Navigation") {
+            WebUISidebar(items: sidebarItems)
+        }
+
+        Menu(
+            items: [MenuItem("Open", shortcut: "⌘O", action: Action.open)],
+            id: "actions",
+            onSelect: { ref, action in [] }        // (ElementRef, Action) -> [FragmentUpdate]
+        )
+    }
+    .padding(24)
+}
 
 let html = doc.markup.html
 ```
+
+- **`@ViewBuilder` is the body door.** `WebUIDocument(title:body:…)` takes
+  `@ViewBuilder body: () -> some View`; there is also a `body: ViewNode` door and
+  a pre-materialized `body: String` door. Prefer the builder — it harvests the
+  document's facts (islands, styles, framework markup) from the same walk that
+  renders, so nothing can drift.
+- **`.markup` is the materializer** — the `BufferRendering` door that yields the
+  bytes. `render(into:)` is the sole `View` requirement; there is no
+  hand-materialized `String` step and the `HTMLBuffer` → `String(decoding:)` shim
+  is gone.
+- **Styling is a modifier, not an init argument.** `.buttonStyle(…)`,
+  `.controlSize(…)`, `.toggleStyle(…)`, `.pickerStyle(…)`,
+  `.progressViewStyle(…)` — the 1.x `appearance:`/`size:`/`variant:`
+  initializer slots are retired.
 
 (`render() -> String` still compiles and is byte-identical — it is the
 deprecated 1.x convenience that materializes the same buffer — but a type that
@@ -196,14 +261,18 @@ Element(.button, [.type("button"), .wire(Wire(ComponentID("save"), on: .click))]
 }
 ```
 
-- **`Tag`** — `Tag.td`, `Tag.details`, … are static tokens (97 of them, one per
-  html content element the framework frames); `Tag("details")` validates the name
+- **`Tag`** — `Tag.td`, `Tag.details`, … are static tokens (one per html
+  content element the framework frames; re-count with
+  `grep -c 'public static let .* = Tag(' Sources/WebUIWire/Tag.swift` — the
+  answer at 12.0 is 96); `Tag("details")` validates the name
   and traps on an invalid one; `Tag.custom("my-widget")` is the audited door
   for a custom element name. leading-dot inference works at the call site
   (`Element(.td)`). document-level tags (`html`, `head`, `body`, …),
   `iframe`/`object`/`embed`/`param`/`template`/`slot`, and `svg` stay out —
   `HTMLDocument`, `TrustedMarkup`, and the icon path own them.
-- **`ElementAttribute`** — the closed, typed bag (37 cases): `.colspan(5)`,
+- **`ElementAttribute`** — the closed, typed bag (re-count with
+  `grep -cE '^\tcase ' Sources/WebUIWire/ElementAttribute.swift` — 48 at
+  12.0): `.colspan(5)`,
   `.rowspan(2)`, `.scope(.col)`, `.flag(.open)`, `.href`, `.src`, `.alt`,
   `.for`, `.style(.margin, "0")`, `.aria([.label("Close")])`, `.wire(wire)`,
   `.data(name:value:)`, …. every value is escaped at one door; a rejected
@@ -235,12 +304,16 @@ never an `<a>` with no href.
 
 The same `View`/`ViewModifier` core can run **inside the browser** — the
 - **the client runtime is the engine** (`/ui/webui-engine.js`, shipped by the
-  framework): a consumer app links `WebUICore` and nothing else. the published
-  `WebUIClientRuntime` / `.wasm` client product **was deleted** — the engine plus
+  framework): a consumer app links `WebUI` and nothing else. the published
+  monolith `.wasm` **client application** was deleted — the engine plus
   per-page wasm capability islands is the client architecture now.
+  `WebUIClientRuntime` still ships as a product, but it is not a client app: it
+  is the island-side wasi entry harness (the shared `webui_*` export surface
+  every artifact implements), and you do not link it from a host.
 - **capability islands are the wasm path**: cross-build every `*Island` product with
   `swift package --disable-sandbox plugin wasm-island --all` (isolated scratch root,
-  one per sdk; custom sections stripped by default; needs `--disable-sandbox`). the
+  one per sdk and per configuration; custom sections stripped by default; needs
+  `--disable-sandbox`). the
   verb gzips each artifact, audits its graph/symbols/exports and writes
   `.build/wasm-islands/IslandsManifest.json`; the build-tool plugin then embeds it as
   `WebUIIslandAssets` (`all` for the server config, `urls` for
@@ -250,7 +323,7 @@ The same `View`/`ViewModifier` core can run **inside the browser** — the
   compiled to wasm and exercised natively by the same tests.
 - **declare an island, don't wire it**: `IslandView(MyIsland.self, input: value)`
   (`MyIsland: Island` with `static let name` + `static func body(_:width:) -> ViewNode`,
-  the same Swift and the same `WebUIMarkup` DSL both sides) renders the engine's mount
+  the same Swift and the same `WebUIWire` markup DSL both sides) renders the engine's mount
   point, and `WebUIDocument` collects the name out of the body into the emitted config
   — declaring the view is the whole wiring, no manual `capabilities:` entry. an absent
   artifact degrades to the server-rendered fallback. `body` returns a `ViewNode`
@@ -448,8 +521,8 @@ Chart(sales) { d in
 
 Your server serves the rendered document and assets, and upgrades `/ws`:
 
-- Serve the page (`WebUIDocument(...).render(into: &buffer)` + materialize)
-  plus the design-system assets
+- Serve the page (`WebUIDocument(…) { … }.markup.html`) plus the design-system
+  assets
   (`DesignSystemAssets.minifiedCss`, `WebUIAssets.engine`) — the `WebUIDocument`
   already links the sheet and the engine, so commonly only the document + `/ws`
   are needed.
@@ -498,7 +571,7 @@ Serve the page and check it in a browser before shipping:
 | Shell / app-frame components + composition recipe | `references/high-level-shell-components.md` |
 | CSS layout gotchas (shrink-to-content, stretch, center, full-height) | `references/css-layout-shrink-stretch.md` |
 | Serve your page live (shared library + NIO server + `/ws`) & the `*__body` convention | `references/live-server-and-showcase.md` |
-| Top-bar provider + thinking-effort (RuntimeSettings, `reasoning_effort`, `WebUISelect`) | `references/runtime-provider-effort-settings.md` |
+| Top-bar provider + thinking-effort (RuntimeSettings, `reasoning_effort`, `Select`) | `references/runtime-provider-effort-settings.md` |
 | Interactive server-re-rendered regions (table sort/select/expand) | `references/interactive-table-recipe.md` |
 | WCAG contrast audit + guardrail tests | `references/contrast-audit.md` |
 | Pitfalls & debugging (CSS cascade, Swift escape/arg-order) | `references/pitfalls-and-debugging.md` |
@@ -528,14 +601,19 @@ migrating a 1.x host. the short version a 2.0 host writes against:
   does it through the cascade (unlayered host css / a `StyleSheet` outranks
   the layered sheet).
 - **the retired slot vocabulary.** 15 nested `Size` enums → `ControlSize`
-  (`sm`/`md`/`lg`/`xl`); `WebUIButton.Variant`/`WebUITag.Variant`/
-  `WebUIAccordion.Variant` → a shared `Appearance` + `appearance:`; the seven
+  (`sm`/`md`/`lg`/`xl`); `WebUIAccordion.Variant` → a shared `Appearance` +
+  `appearance:`; the seven
   tone components' `Variant` → `tone: Tone`; `WebUICard.Variant` — the fused
   elevation/flag enum — split into `elevation: Elevation?` plus the typed
   flags `interactive:`/`horizontal:`/`hover:`/`compact:`/`disabled:` (and the
   nested `State`/`Status`/`Trend`/`Side`/`Edge`/`Brand` slots → the shared
   top-level vocabulary). every 1.x spelling keeps a deprecated shim through
   the one minor; removal lands in 2.0.0.
+  **12.0 then retired `appearance:`/`size:` themselves** for the control
+  family: the SwiftUI styles are the only door now (`.buttonStyle(.primary)`,
+  `.controlSize(.md)`), and the control types lost the `WebUI` prefix
+  (`Button`, `TextField`, `Toggle`, `Select`, `Slider`, `Menu`, `Drawer`,
+  `Popover`, `Dialog`, `TabView`, `ProgressView`, …).
 - **capability protocols** — conformance is a one-word change and no capability
   adds a `View` requirement: `Identified` (`stableID`), `Recoverable`.
   `ErrorBoundary` is the shipped `Recoverable` conformer.
@@ -569,7 +647,7 @@ migrating a 1.x host. the short version a 2.0 host writes against:
   intrinsic width; give the container a declared width or a grid track, and pick
   the design width (`chartHeight`) for the smallest placement (see *Charts*).
 - **`class("x")` on a component *merges* with its own classes (2.0)** — the old
-  replace semantics are gone, so `WebUIButton("Go").class("mine")` keeps
+  replace semantics are gone, so `Button("Go", action: { … }).class("mine")` keeps
   `button button--primary button--md` and adds `mine`. there is **no**
   replace-escape modifier. to override a framework class, scope a rule (a
   `StyleSheet`, or `.parent > .vstack { … }`) — unlayered host css outranks
