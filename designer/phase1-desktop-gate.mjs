@@ -19,7 +19,7 @@
 //   6. keyboard resize  ArrowLeft/Right move it 16 px; Home/End hit the
 //                                 min/max constraints; a double-click resets
 //   7. persistence      the ratio survives a reload from localStorage
-//                                 (`webui-split:desk-explorer`)
+//                                 (`webui-split:<data-split-storage>`)
 //   8. scoped csp       this page declares no island, so its policy carries
 //                                 no `'wasm-unsafe-eval'`
 //   9. interactive      the routed Sync button round-trips over the websocket
@@ -54,9 +54,14 @@ const BASE = `http://127.0.0.1:${PORT}`;
 const DOM_NODE_CEILING = 1500;
 const HEAP_CEILING_BYTES = 64 * 1024 * 1024;
 const SETTLE_MS = 1500;
-const STORAGE_KEY = "webui-split:desk-explorer";
-const OUTER_SPLIT = "#desk-split";
-const OUTER_GRIP = "#desk-split > .split-view__sash > .split-view__grip";
+// the page mints its storage keys (`StorageKey`: a prefix plus eight base36
+// digits), so the seed the page declares never reaches the browser. the gate
+// reads the spelling off `data-split-storage` and pins its shape rather than
+// hardcoding one — the key the page wrote is the key the checks read.
+const STORAGE_KEY_SHAPE = /^sk-[0-9a-z]{8}$/;
+// every id on the page is opaque; the gate addresses the opt-in hooks.
+const OUTER_SPLIT = '[data-testid="desk-split"]';
+const OUTER_GRIP = '[data-testid="desk-split"] > .split-view__sash > .split-view__grip';
 
 const SELF_TEST = process.argv.slice(2).includes("--self-test");
 
@@ -109,8 +114,8 @@ async function installNavigatorSpoof(page, { memory, cores }) {
 
 async function readTierState(page) {
   return page.evaluate(() => {
-    const toolbar = document.querySelector(".desktop__toolbar");
-    const card = document.querySelector(".desktop__card");
+    const toolbar = document.querySelector('[data-testid="desk-toolbar"]');
+    const card = document.querySelector('[data-testid="desk-card"]');
     return {
       tier: document.documentElement.getAttribute("data-perf-tier"),
       engineTier: window.WebUIEngine ? window.WebUIEngine.perfTier : null,
@@ -118,6 +123,15 @@ async function readTierState(page) {
       shadow: card ? getComputedStyle(card).boxShadow : null,
     };
   });
+}
+
+// the minted key the split view wrote: `data-split-storage` is the browser's
+// slot name, so the persistence checks read the page's own spelling.
+async function readStorageKey(page) {
+  return page.evaluate((sel) => {
+    const el = document.querySelector(sel);
+    return el ? el.getAttribute("data-split-storage") : null;
+  }, OUTER_SPLIT);
 }
 
 async function readRatio(page, selector = OUTER_SPLIT) {
@@ -369,13 +383,21 @@ async function main() {
     else { bad(`double-click reset: ratio ${reset && reset.ratio}% (expected 28)`); tierFailures.push("reset"); }
 
     // ── persistence ──
+    const storageSuffix = await readStorageKey(page);
+    if (storageSuffix !== null && STORAGE_KEY_SHAPE.test(storageSuffix)) {
+      ok(`data-split-storage: ${storageSuffix} (minted, opaque)`);
+    } else {
+      bad(`data-split-storage: ${storageSuffix} (expected a minted storage key)`);
+      tierFailures.push("persist-key");
+    }
+    const storageKey = `webui-split:${storageSuffix}`;
     const stored = await page.evaluate((key) => {
       try { return window.localStorage.getItem(key); } catch { return null; }
-    }, STORAGE_KEY);
+    }, storageKey);
     if (stored !== null && Number(stored) === reset.ratio) {
-      ok(`persistence: ${STORAGE_KEY} = ${stored}`);
+      ok(`persistence: ${storageKey} = ${stored}`);
     } else {
-      bad(`persistence: ${STORAGE_KEY} = ${stored} (ratio ${reset && reset.ratio})`);
+      bad(`persistence: ${storageKey} = ${stored} (ratio ${reset && reset.ratio})`);
       tierFailures.push("persist-write");
     }
 
@@ -391,18 +413,19 @@ async function main() {
     }
 
     // ── interactive control ──
-    const beforeSync = await page.textContent("#desk-sync-state").catch(() => null);
-    await page.click("#desk-sync");
+    const SYNC_STATE = '[data-testid="desk-sync-state"]';
+    const beforeSync = await page.textContent(SYNC_STATE).catch(() => null);
+    await page.click('[data-testid="desk-sync"]');
     const synced = await page.waitForFunction(
       (prior) => {
-        const el = document.querySelector("#desk-sync-state");
+        const el = document.querySelector('[data-testid="desk-sync-state"]');
         return el && el.textContent !== prior && el.textContent.startsWith("synced");
       },
       beforeSync,
       { timeout: 8000 }
     ).then(() => true).catch(() => false);
     if (synced) {
-      const afterSync = await page.textContent("#desk-sync-state");
+      const afterSync = await page.textContent(SYNC_STATE);
       ok(`interactive control: Sync round-tripped (${beforeSync} → ${afterSync})`);
     } else {
       bad("interactive control: Sync did not re-render the status-bar value over the websocket");

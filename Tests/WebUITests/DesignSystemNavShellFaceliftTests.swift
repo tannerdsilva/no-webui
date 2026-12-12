@@ -14,7 +14,25 @@ import WebUIDesignSystem
 // Phase-1 pane contract the engine's binder reads).
 
 private func tapHandler(_ event: EventData) async -> [FragmentUpdate] { [] }
-private func selectHandler(_ ref: ElementRef, _ id: String) async -> [FragmentUpdate] { [] }
+
+/// the dock-rail and tab-strip fixtures: both components take the caller's
+/// item type, so each pin declares the vocabulary it renders.
+private enum FaceliftDockApp: String, Hashable, Sendable {
+    case a
+    case b
+}
+
+private enum FaceliftTab: String, Hashable, Sendable {
+    case a
+    case b
+}
+
+private func selectHandler(_ ref: ElementRef, _ id: FaceliftTab) async -> [FragmentUpdate] { [] }
+
+/// the structural token of slot `index` in a dock rail or tab strip seeded by `root`.
+private func slotToken(_ root: String, _ section: StaticString, _ index: Int) -> String {
+    MintedDOMTarget(root).token.child(section).child(index).domID
+}
 
 private let menuItems: [WebUIMenu.Item] = [
     .init("Cut", shortcut: "Cmd X", icon: .x, disabled: false, avatar: "AB", hint: "hint", active: true),
@@ -292,26 +310,30 @@ private let menuItems: [WebUIMenu.Item] = [
     """##)
 }
 @Test func splitViewRendersExactBytes() {
-    let html = WebUISplitView(orientation: .vertical, ratio: 0.3, minimum: 0.1, maximum: 0.9, storageKey: "k", collapsible: .leading, id: "sv") { Text("lead") } trailing: { Text("trail") }.markup.html
+    let html = WebUISplitView(orientation: .vertical, ratio: 0.3, minimum: 0.1, maximum: 0.9, storageKey: StorageKeyName("k"), collapsible: .leading, id: "sv") { Text("lead") } trailing: { Text("trail") }.markup.html
     #expect(html == ##"""
-    <div class="split-view split-view--vertical" id="sv" data-split-pane data-split-orientation="vertical" data-split-ratio="30" data-split-default="30" data-split-min="10" data-split-max="90" data-split-storage="k" style="--split-ratio:30"><div class="split-view__pane split-view__pane--leading">lead</div><div class="split-view__sash"><div class="split-view__grip" data-split-grip role="separator" aria-label="Resize panes" aria-orientation="horizontal" aria-valuemin="10" aria-valuemax="90" aria-valuenow="30" tabindex="0"></div><button type="button" class="split-view__collapse" data-split-collapse="leading" aria-expanded="true" aria-label="Collapse leading pane"><svg class="icon icon--sm" viewBox="0 0 24 24" width="0.75em" height="0.75em" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="butt" stroke-linejoin="miter" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg></button></div><div class="split-view__pane split-view__pane--trailing">trail</div></div>
+    <div class="split-view split-view--vertical" id="sv" data-split-pane data-split-orientation="vertical" data-split-ratio="30" data-split-default="30" data-split-min="10" data-split-max="90" data-split-storage="\##(StorageKeyName("k").storageName)" style="--split-ratio:30"><div class="split-view__pane split-view__pane--leading">lead</div><div class="split-view__sash"><div class="split-view__grip" data-split-grip role="separator" aria-label="Resize panes" aria-orientation="horizontal" aria-valuemin="10" aria-valuemax="90" aria-valuenow="30" tabindex="0"></div><button type="button" class="split-view__collapse" data-split-collapse="leading" aria-expanded="true" aria-label="Collapse leading pane"><svg class="icon icon--sm" viewBox="0 0 24 24" width="0.75em" height="0.75em" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="butt" stroke-linejoin="miter" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg></button></div><div class="split-view__pane split-view__pane--trailing">trail</div></div>
     """##)
 }
 @Test func dockLayoutRendersExactBytes() {
-    let html = WebUIDockLayout(apps: [
-        .init(id: "a", label: "Mail", icon: .settings, selected: true),
-        .init(id: "b", label: "Chat", icon: .x),
+    let html = WebUIDockLayout<FaceliftDockApp>(apps: [
+        .init(id: .a, label: "Mail", icon: .settings, selected: true),
+        .init(id: .b, label: "Chat", icon: .x),
     ], label: "Apps", id: "dock") { Text("workspace") }.markup.html
+    let a = slotToken("dock", "app", 0)
+    let b = slotToken("dock", "app", 1)
     #expect(html == ##"""
-    <div class="dock-layout" id="dock"><nav class="dock-layout__rail" role="navigation" aria-label="Apps"><button type="button" class="dock-layout__app dock-layout__app--active" data-dock-app="a" aria-label="Mail" aria-current="page"><svg class="icon icon--md" viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="butt" stroke-linejoin="miter" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button><button type="button" class="dock-layout__app" data-dock-app="b" aria-label="Chat"><svg class="icon icon--md" viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="butt" stroke-linejoin="miter" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button></nav><div class="dock-layout__workspace">workspace</div></div>
+    <div class="dock-layout" id="dock"><nav class="dock-layout__rail" role="navigation" aria-label="Apps"><button type="button" class="dock-layout__app dock-layout__app--active" data-dock-app="\##(a)" aria-label="Mail" aria-current="page"><svg class="icon icon--md" viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="butt" stroke-linejoin="miter" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button><button type="button" class="dock-layout__app" data-dock-app="\##(b)" aria-label="Chat"><svg class="icon icon--md" viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="butt" stroke-linejoin="miter" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button></nav><div class="dock-layout__workspace">workspace</div></div>
     """##)
 }
 @Test func tabBarRendersExactBytes() {
-    let html = WebUITabBar(tabs: [
-        .init(id: "a", title: "A", closable: true), .init(id: "b", title: "B"),
-    ], active: "a", id: "tb", onSelect: selectHandler).markup.html
+    let html = WebUITabBar<FaceliftTab>(tabs: [
+        .init(id: .a, title: "A", closable: true), .init(id: .b, title: "B"),
+    ], active: .a, id: "tb", onSelect: selectHandler).markup.html
+    let a = slotToken("tb", "tab", 0)
+    let b = slotToken("tb", "tab", 1)
     #expect(html == ##"""
-    <nav class="tab-bar" id="tb" role="tablist" aria-label="Open tabs"><button class="tab-bar__tab tab-bar__tab--active" data-tab="a" role="tab" aria-selected="true" id="tb-a" data-component-id="tb-a" data-event="click"><span class="tab-bar__title">A</span><span class="tab-bar__close"><svg class="icon icon--sm" viewBox="0 0 24 24" width="0.75em" height="0.75em" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="butt" stroke-linejoin="miter" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></span></button><button class="tab-bar__tab" data-tab="b" role="tab" aria-selected="false" id="tb-b" data-component-id="tb-b" data-event="click"><span class="tab-bar__title">B</span></button></nav>
+    <nav class="tab-bar" id="tb" role="tablist" aria-label="Open tabs"><button class="tab-bar__tab tab-bar__tab--active" data-tab="\##(a)" role="tab" aria-selected="true" id="\##(a)" data-component-id="\##(a)" data-event="click"><span class="tab-bar__title">A</span><span class="tab-bar__close"><svg class="icon icon--sm" viewBox="0 0 24 24" width="0.75em" height="0.75em" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="butt" stroke-linejoin="miter" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></span></button><button class="tab-bar__tab" data-tab="\##(b)" role="tab" aria-selected="false" id="\##(b)" data-component-id="\##(b)" data-event="click"><span class="tab-bar__title">B</span></button></nav>
     """##)
 }
 @Test func statusBarRendersExactBytes() {
@@ -357,12 +379,12 @@ private let menuItems: [WebUIMenu.Item] = [
     // the Phase-1 desktop split view: the ratio and its constraints ship as
     // data attributes, `--split-ratio` seeds the pane width, and the sash
     // grip stays a focusable separator with its value range.
-    let html = WebUISplitView(orientation: .vertical, ratio: 0.3, minimum: 0.1, maximum: 0.9, storageKey: "k", collapsible: .leading, id: "sv") {
+    let html = WebUISplitView(orientation: .vertical, ratio: 0.3, minimum: 0.1, maximum: 0.9, storageKey: StorageKeyName("k"), collapsible: .leading, id: "sv") {
         Text("lead")
     } trailing: {
         Text("trail")
     }.markup.html
-    #expect(html.contains("class=\"split-view split-view--vertical\" id=\"sv\" data-split-pane data-split-orientation=\"vertical\" data-split-ratio=\"30\" data-split-default=\"30\" data-split-min=\"10\" data-split-max=\"90\" data-split-storage=\"k\" style=\"--split-ratio:30\""))
+    #expect(html.contains("class=\"split-view split-view--vertical\" id=\"sv\" data-split-pane data-split-orientation=\"vertical\" data-split-ratio=\"30\" data-split-default=\"30\" data-split-min=\"10\" data-split-max=\"90\" data-split-storage=\"\(StorageKeyName("k").storageName)\" style=\"--split-ratio:30\""))
     #expect(html.contains("class=\"split-view__grip\" data-split-grip role=\"separator\" aria-label=\"Resize panes\" aria-orientation=\"horizontal\" aria-valuemin=\"10\" aria-valuemax=\"90\" aria-valuenow=\"30\" tabindex=\"0\""))
     #expect(html.contains("class=\"split-view__collapse\" data-split-collapse=\"leading\" aria-expanded=\"true\" aria-label=\"Collapse leading pane\""))
     #expect(html.contains("class=\"split-view__pane split-view__pane--leading\">lead</div>"))

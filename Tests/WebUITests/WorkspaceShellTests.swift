@@ -9,6 +9,43 @@ import WebUIDesignSystem
 // binders and the phase-1 gate read: `data-split-pane` / `data-split-grip`,
 // `data-dock-app`, `role=tablist` + `aria-selected`, and the status bar's
 // named value spans.
+//
+// the two item identities are the caller's types, so each fixture below is a
+// small enum: the dock and the strip mint one structural token per slot, and
+// the expectations derive the same token rather than pinning a readable id.
+
+private enum DockFixture: String, Hashable, Sendable {
+	case explorer
+	case terminal
+}
+
+private enum TabFixture: String, Hashable, Sendable {
+	case main
+	case notes
+}
+
+private enum DesktopStorageFixture: String, StorageKey {
+	case explorer = "desk-explorer"
+}
+
+/// a stand-in for a page's `@IDScope` region and its gate hook.
+private enum StatusRegionFixture: String, DOMTarget {
+	case syncState = "status-sync-state"
+}
+
+private enum StatusHookFixture: String, TestHook {
+	case syncState = "desk-sync-state"
+}
+
+/// the structural token of slot `index` in the tab strip seeded by `root`.
+private func tabToken(_ root: String, _ index: Int) -> String {
+	MintedDOMTarget(root).token.child("tab").child(index).domID
+}
+
+/// the structural token of slot `index` in the dock rail seeded by `root`.
+private func dockToken(_ root: String, _ index: Int) -> String {
+	MintedDOMTarget(root).token.child("app").child(index).domID
+}
 
 @Suite("workspace shell")
 struct WorkspaceShellTests {
@@ -19,7 +56,7 @@ struct WorkspaceShellTests {
 			ratio: 0.3,
 			minimum: 0.2,
 			maximum: 0.8,
-			storageKey: "desk-main",
+			storageKey: StorageKeyName("desk-main"),
 			collapsible: .leading,
 			id: "split"
 		) {
@@ -36,7 +73,7 @@ struct WorkspaceShellTests {
 		#expect(html.contains("data-split-default=\"30\""))
 		#expect(html.contains("data-split-min=\"20\""))
 		#expect(html.contains("data-split-max=\"80\""))
-		#expect(html.contains("data-split-storage=\"desk-main\""))
+		#expect(html.contains("data-split-storage=\"\(StorageKeyName("desk-main").storageName)\""))
 		#expect(html.contains("style=\"--split-ratio:30\""))
 		#expect(html.contains("class=\"split-view__pane split-view__pane--leading\""))
 		#expect(html.contains("class=\"split-view__pane split-view__pane--trailing\""))
@@ -50,6 +87,29 @@ struct WorkspaceShellTests {
 		#expect(html.contains("aria-expanded=\"true\""))
 		#expect(html.contains("left"))
 		#expect(html.contains("right"))
+	}
+
+	@Test("a typed storage key renders its minted spelling, never its seed")
+	func splitViewStorageKeyIsMinted() {
+		let key = StorageKeyName("desk-explorer")
+		#expect(key.storageName.hasPrefix("sk-"))
+		#expect(key.storageName.count == 11)
+
+		let html = WebUISplitView(storageKey: DesktopStorageFixture.explorer) {
+			Text("a")
+		} trailing: {
+			Text("b")
+		}.markup.html
+		#expect(html.contains("data-split-storage=\"\(DesktopStorageFixture.explorer.storageName)\""))
+		#expect(!html.contains("desk-explorer"))
+
+		// the mint is deterministic: two renders agree byte for byte.
+		let again = WebUISplitView(storageKey: DesktopStorageFixture.explorer) {
+			Text("a")
+		} trailing: {
+			Text("b")
+		}.markup.html
+		#expect(html == again)
 	}
 
 	@Test("vertical split flips the sash orientation and class")
@@ -84,10 +144,10 @@ struct WorkspaceShellTests {
 
 	@Test("dock layout emits a navigation rail with the selected app marked")
 	func dockLayoutMarkup() {
-		let html = WebUIDockLayout(
+		let html = WebUIDockLayout<DockFixture>(
 			apps: [
-				.init(id: "explorer", label: "Explorer", icon: .folder, selected: true),
-				.init(id: "terminal", label: "Terminal", icon: .terminal),
+				.init(id: .explorer, label: "Explorer", icon: .folder, selected: true),
+				.init(id: .terminal, label: "Terminal", icon: .terminal),
 			],
 			label: "Apps",
 			id: "dock"
@@ -97,32 +157,60 @@ struct WorkspaceShellTests {
 
 		#expect(html.contains("class=\"dock-layout\" id=\"dock\""))
 		#expect(html.contains("class=\"dock-layout__rail\" role=\"navigation\" aria-label=\"Apps\""))
-		#expect(html.contains("data-dock-app=\"explorer\""))
+		#expect(html.contains("data-dock-app=\"\(dockToken("dock", 0))\""))
 		#expect(html.contains("dock-layout__app--active"))
 		#expect(html.contains("aria-current=\"page\""))
-		#expect(html.contains("data-dock-app=\"terminal\""))
+		#expect(html.contains("data-dock-app=\"\(dockToken("dock", 1))\""))
 		#expect(html.contains("class=\"dock-layout__workspace\""))
 		#expect(html.contains("workspace"))
+		// the app identity is typed: neither case's raw value reaches the page
+		#expect(!html.contains("data-dock-app=\"explorer\""))
+		#expect(!html.contains("data-dock-app=\"terminal\""))
 	}
 
 	@Test("tab bar emits one tablist with exactly one selected tab")
 	func tabBarMarkup() {
-		let html = WebUITabBar(
+		let html = WebUITabBar<TabFixture>(
 			tabs: [
-				.init(id: "main", title: "main.swift", closable: true),
-				.init(id: "notes", title: "notes.md"),
+				.init(id: .main, title: "main.swift", closable: true),
+				.init(id: .notes, title: "notes.md"),
 			],
-			active: "main",
+			active: .main,
 			id: "tabs"
 		).markup.html
 
 		#expect(html.contains("class=\"tab-bar\" id=\"tabs\" role=\"tablist\" aria-label=\"Open tabs\""))
-		#expect(html.contains("class=\"tab-bar__tab tab-bar__tab--active\" data-tab=\"main\""))
+		#expect(html.contains("class=\"tab-bar__tab tab-bar__tab--active\" data-tab=\"\(tabToken("tabs", 0))\""))
 		#expect(html.contains("aria-selected=\"true\""))
-		#expect(html.contains("class=\"tab-bar__tab\" data-tab=\"notes\""))
+		#expect(html.contains("class=\"tab-bar__tab\" data-tab=\"\(tabToken("tabs", 1))\""))
 		#expect(html.contains("aria-selected=\"false\""))
 		#expect(html.contains("class=\"tab-bar__close\""))
 		#expect(html.components(separatedBy: "role=\"tab\"").count == 3)
+		// every tab's element id is its own structural token, not a readable
+		// `{strip}-{tab}` concatenation
+		#expect(html.contains("id=\"\(tabToken("tabs", 0))\""))
+		#expect(html.contains("id=\"\(tabToken("tabs", 1))\""))
+		#expect(!html.contains("id=\"tabs-main\""))
+	}
+
+	@Test("a wired tab bar routes each tab's structural token and hands back the typed id")
+	func tabBarWiring() {
+		let html = WebUITabBar<TabFixture>(
+			tabs: [
+				.init(id: .main, title: "main.swift"),
+				.init(id: .notes, title: "notes.md"),
+			],
+			active: .notes,
+			id: "tabs",
+			onSelect: { _, _ in [] }
+		).markup.html
+
+		// the registration key and the emitted pair derive from one token, so
+		// the routed attribute is the same spelling as the element's id
+		#expect(html.contains("id=\"\(tabToken("tabs", 0))\" data-component-id=\"\(tabToken("tabs", 0))\" data-event=\"click\""))
+		#expect(html.contains("id=\"\(tabToken("tabs", 1))\" data-component-id=\"\(tabToken("tabs", 1))\" data-event=\"click\""))
+		#expect(html.contains("aria-selected=\"false\""))
+		#expect(html.contains("aria-selected=\"true\""))
 	}
 
 	@Test("status bar emits labelled values and names the value spans")
@@ -139,6 +227,24 @@ struct WorkspaceShellTests {
 		#expect(html.contains("id=\"sync-state\""))
 		#expect(html.contains("<span class=\"status-bar__label\">ln</span>"))
 	}
+
+	@Test("a status item's region and hook are the patch target and the gate's name")
+	func statusBarTypedRegion() {
+		let html = WebUIStatusBar(items: [
+			.init(
+				label: "sync",
+				value: "idle",
+				icon: .zap,
+				region: StatusRegionFixture.syncState,
+				hook: StatusHookFixture.syncState
+			),
+		]).markup.html
+
+		#expect(html.contains("<span class=\"status-bar__value\" id=\"\(StatusRegionFixture.syncState.idToken)\" data-testid=\"desk-sync-state\">idle</span>"))
+		// the readable name appears once, as the hook: it is never the id.
+		#expect(html.components(separatedBy: "desk-sync-state").count == 2)
+	}
+
 
 	@Test("tooltip is an engine hover group: container names the panel, panel anchors")
 	func tooltipWiring() {

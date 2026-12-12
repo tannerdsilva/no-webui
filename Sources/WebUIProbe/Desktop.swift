@@ -15,32 +15,75 @@ import WebUIServer
 // `designer/phase1-desktop-gate.mjs` spawns `WebUIProbe --desktop <port>` and
 // drives this page in headless chromium. the meta tag below is the gate's
 // server identity: a stale process on the port answers without it.
+//
+// the page names no dom id and no test id freehand: regions are ``DesktopRegion``
+// cases, rail apps and tabs are ``DesktopApp``/``DesktopTab`` cases, the two
+// persisted ratios are ``DesktopStorage`` keys, and the names the gate reads are
+// ``DesktopTestHook`` values. the gate addresses `[data-testid="desk-*"]`, so
+// the served ids stay opaque (`i-<8 base36>`).
 
 /// the routed control's counter. one page, one process: a mutex is enough.
 private let desktopSyncCount = Mutex<Int>(0)
 
-// MARK: - the page's class hooks
+// MARK: - the page's identity vocabulary
 
-/// the two class names the phase-1 gate addresses by selector.
+/// every dom region the page renders, one declaration per element a patch or a
+/// gate addresses.
 ///
-/// `designer/phase1-desktop-gate.mjs` reads the toolbar's computed
-/// `backdrop-filter` and the card's computed `box-shadow` off
-/// `.desktop__toolbar` and `.desktop__card`, so those two elements keep their
-/// name as a stable DOM hook while the rule that dresses them rides a ``Style``
-/// token. the hook declares no rule of its own — it is the selector the gate
-/// holds — and it is the only page-level class name left in this file.
-///
-/// the declarations are applied to the element that carries the hook: the
-/// toolbar `Div` and the card `Div` below each take `.styled(...)`, so the
-/// served tag is `class="desktop__toolbar w-…"` and the rule behind the token
-/// dresses the same element the gate measures. neither name is a class without
-/// a rule behind it — the rule just answers to the style's token, not to the
-/// hook.
-enum DesktopHook: String, Sendable, CSSClass {
+/// the macro mints each case's 8-byte token from its declaration, so the id a
+/// fragment patch replaces and the id the element renders come from one symbol.
+@IDScope
+enum DesktopRegion {
+	/// the dock rail's root.
+	case dock
+	/// the tab strip's root.
+	case tabs
+	/// the outer explorer | editor split.
+	case split
+	/// the inner editor / output split.
+	case splitVertical
+	/// the explorer tree.
+	case tree
+	/// the routed Sync button.
+	case syncButton
+	/// the status bar's sync value — the element the Sync patch replaces.
+	case syncState
+}
+
+/// the dock rail's app vocabulary: a rail app is a declaration, not a string.
+enum DesktopApp: String, Hashable, Sendable {
+	case explorer
+	case editor
+	case terminal
+	case settings
+}
+
+/// the tab strip's tab vocabulary.
+enum DesktopTab: String, Hashable, Sendable {
+	case main
+	case notes
+	case charts
+}
+
+/// the two pane ratios the page persists. the raw value seeds the
+/// client-facing key, which the browser owns.
+enum DesktopStorage: String, StorageKey {
+	case explorer = "desk-explorer"
+	case editor = "desk-editor"
+}
+
+/// the readable names `designer/phase1-desktop-gate.mjs` addresses.
+enum DesktopTestHook: String, TestHook {
 	/// the toolbar strip the constrained tier must flatten.
-	case toolbar = "desktop__toolbar"
+	case toolbar = "desk-toolbar"
 	/// the output card whose elevation the constrained tier must drop.
-	case card = "desktop__card"
+	case card = "desk-card"
+	/// the outer split view the resize checks drive.
+	case split = "desk-split"
+	/// the routed Sync button.
+	case sync = "desk-sync"
+	/// the status bar value the Sync patch rewrites.
+	case syncState = "desk-sync-state"
 }
 
 // MARK: - the page's style catalog
@@ -48,12 +91,10 @@ enum DesktopHook: String, Sendable, CSSClass {
 /// the workspace page's closed style catalog, co-located with the markup it
 /// dresses.
 ///
-/// this replaces the page-scoped css table the document used to hand its
-/// raw-styles door. every rule the page can render is one ``Style``, in the
-/// order the declarations were written, so the document's harvest compiles them
-/// into `@layer host` — the declarations are the ones the table carried, only
-/// the selector changes (each style is addressed by its own `w-<8 base36>`
-/// token).
+/// every rule the page can render is one ``Style``, in the order the
+/// declarations were written, so the document's harvest compiles them into
+/// `@layer host` — the declarations are the ones the table carried, only the
+/// selector changes (each style is addressed by its own `w-<8 base36>` token).
 ///
 /// the table's two descendant selectors are element-scoped here instead:
 /// `.desktop .dock-layout` and `.desktop__panes > .split-view` carry
@@ -79,17 +120,31 @@ enum DesktopStyles: StyleScope {
 	/// the toolbar strip. its backdrop blur is one of the two effects the
 	/// constrained tier switches off, so it is explicit here rather than
 	/// inherited from a component.
-	static let toolbar = Style([
-		.display(.flex),
-		.alignItems(.center),
-		.justifyContent(.spaceBetween),
-		decl(.gap, "var(--space-3)"),
-		decl(.custom("padding"), "var(--space-2) var(--space-3)"),
-		decl(.custom("background"), "color-mix(in srgb, var(--color-bg-raised) 88%, transparent)"),
-		decl(.custom("-webkit-backdrop-filter"), "saturate(1.4) blur(12px)"),
-		decl(.custom("backdrop-filter"), "saturate(1.4) blur(12px)"),
-		decl(.custom("border-bottom"), "var(--border-width) solid var(--color-border)"),
-	])
+	static var toolbar: Style {
+		Style([
+			.display(.flex),
+			.alignItems(.center),
+			.justifyContent(.spaceBetween),
+			.gap(.three),
+			.padding(vertical: .two, horizontal: .three),
+			.borderBottom(.hairline, color: .border),
+		] + translucency)
+	}
+
+	/// the three toolbar declarations the typed factory list does not name: a
+	/// translucent surface and its two backdrop blurs.
+	///
+	/// an opaque surface would make the blur a no-op, and a colour mix has no
+	/// factory, so the values ride the audited ``StyleDecl/raw(_:_:)`` door. a
+	/// value that door rejects is dropped rather than trapped: it rejects only
+	/// a value that would end the declaration or escape the style element.
+	private static var translucency: [StyleDecl] {
+		[
+			StyleDecl.raw(.custom("background"), "color-mix(in srgb, var(--color-bg-raised) 88%, transparent)"),
+			StyleDecl.raw(.custom("-webkit-backdrop-filter"), "saturate(1.4) blur(12px)"),
+			StyleDecl.raw(.custom("backdrop-filter"), "saturate(1.4) blur(12px)"),
+		].compactMap { $0 }
+	}
 
 	/// the workspace title in the toolbar.
 	static let title = Style([
@@ -115,8 +170,8 @@ enum DesktopStyles: StyleScope {
 	/// the editor column.
 	static let editor = Style([
 		.display(.flex),
-		decl(.flexDirection, "column"),
-		decl(.gap, "var(--space-2)"),
+		.flexDirection(.column),
+		.gap(.two),
 		.padding(.three),
 		.minHeight(.zero),
 	])
@@ -126,12 +181,12 @@ enum DesktopStyles: StyleScope {
 		.margin(.zero),
 		.padding(.three),
 		.overflow(.auto),
-		decl(.custom("background"), "var(--color-bg-inset)"),
+		.background(.backgroundInset),
 		.border(.hairline, color: .border),
 		.cornerRadius(.lg),
-		decl(.fontFamily, "ui-monospace, SFMono-Regular, Menlo, monospace"),
+		.fontFamily(.mono),
 		.fontSize(.xs),
-		decl(.custom("line-height"), "1.6"),
+		.lineHeight(1.6),
 		.color(.textMuted),
 	])
 
@@ -140,19 +195,6 @@ enum DesktopStyles: StyleScope {
 	static let card = Style([
 		.shadow(.lg),
 	])
-
-	/// one declaration the typed factory list does not name, through the audited
-	/// `raw` door.
-	///
-	/// the value is a literal, so a rejection is a programming error rather than
-	/// a runtime input: it traps at the first render instead of shipping a rule
-	/// that silently lost a declaration.
-	private static func decl(_ property: CSSProperty, _ value: String) -> StyleDecl {
-		guard let declaration = StyleDecl.raw(property, value) else {
-			preconditionFailure("DesktopStyles: a raw declaration is not legal css")
-		}
-		return declaration
-	}
 }
 
 struct DesktopDocument: View {
@@ -184,58 +226,59 @@ struct DesktopDocument: View {
 	/// the workspace body: dock → toolbar → tabs → nested split views → status.
 	var workspace: ViewNode {
 		Div {
-			WebUIDockLayout(
+			WebUIDockLayout<DesktopApp>(
 				apps: [
-					.init(id: "explorer", label: "Explorer", icon: .folder, selected: true),
-					.init(id: "editor", label: "Editor", icon: .fileText),
-					.init(id: "terminal", label: "Terminal", icon: .terminal),
-					.init(id: "settings", label: "Settings", icon: .settings),
+					.init(id: .explorer, label: "Explorer", icon: .folder, selected: true),
+					.init(id: .editor, label: "Editor", icon: .fileText),
+					.init(id: .terminal, label: "Terminal", icon: .terminal),
+					.init(id: .settings, label: "Settings", icon: .settings),
 				],
-				id: "desk-dock"
+				id: DesktopRegion.dock.idToken
 			) {
-				Div(class: ClassName(DesktopHook.toolbar)) {
+				Div {
 					Heading("nexus workspace", level: .h2).styled(DesktopStyles.title)
 					WebUIButton(
 						"Sync",
 						appearance: .secondary,
 						size: .sm,
-						id: "desk-sync",
+						id: DesktopRegion.syncButton.idToken,
 						onTap: { _ in
 							let count = desktopSyncCount.withLock { value in
 								value += 1
 								return value
 							}
 							return [
-								FragmentUpdate(
-									id: "desk-sync-state",
-									html: Span(id: "desk-sync-state") {
+								FragmentUpdate(.replace(DesktopRegion.syncState) {
+									Span(id: DesktopRegion.syncState) {
 										Text("synced ×\(count)")
 									}
 									.sheetClass(SheetClass.statusBarValue)
-									.markup.html
-								)
+									.testHook(DesktopTestHook.syncState)
+								})
 							]
 						}
 					)
+					.testHook(DesktopTestHook.sync)
 				}
 				.styled(DesktopStyles.toolbar)
-				WebUITabBar(
+				.testHook(DesktopTestHook.toolbar)
+				WebUITabBar<DesktopTab>(
 					tabs: [
-						.init(id: "main", title: "main.swift", closable: true),
-						.init(id: "notes", title: "notes.md"),
-						.init(id: "charts", title: "charts.swift"),
+						.init(id: .main, title: "main.swift", closable: true),
+						.init(id: .notes, title: "notes.md"),
+						.init(id: .charts, title: "charts.swift"),
 					],
-					active: "main",
-					id: "desk-tabs"
+					active: .main,
+					id: DesktopRegion.tabs.idToken
 				)
 				Div {
 					WebUISplitView(
 						ratio: 0.28,
 						minimum: 0.18,
 						maximum: 0.5,
-						storageKey: "desk-explorer",
+						storageKey: DesktopStorage.explorer,
 						collapsible: .leading,
-						id: "desk-split"
+						id: DesktopRegion.split.idToken
 					) {
 						WebUIPanel(title: "Explorer", subtitle: "src") {
 							WebUITree(
@@ -249,7 +292,7 @@ struct DesktopDocument: View {
 									]),
 									.init(id: "readme", label: "README.md", icon: .fileText),
 								],
-								id: "desk-tree",
+								id: DesktopRegion.tree.idToken,
 								expanded: ["src", "views"],
 								selected: "main"
 							)
@@ -260,8 +303,8 @@ struct DesktopDocument: View {
 							ratio: 0.66,
 							minimum: 0.3,
 							maximum: 0.85,
-							storageKey: "desk-editor",
-							id: "desk-split-v"
+							storageKey: DesktopStorage.editor,
+							id: DesktopRegion.splitVertical.idToken
 						) {
 							Div {
 								Heading("main.swift", level: .h3)
@@ -274,21 +317,29 @@ struct DesktopDocument: View {
 						} trailing: {
 							WebUIPanel(title: "Output", subtitle: "build") {
 								WebUICard(elevation: .outlined) {
-									Div(class: ClassName(DesktopHook.card)) {
+									Div {
 										Text("build finished in 1.8 s — 0 warnings")
 									}
 									.styled(DesktopStyles.card)
+									.testHook(DesktopTestHook.card)
 								}
 							}
 						}
 					}
 					.styled(DesktopStyles.paneSplit)
+					.testHook(DesktopTestHook.split)
 				}
 				.styled(DesktopStyles.panes)
 				WebUIStatusBar(items: [
 					.init(label: "engine", value: "connected", icon: .activity),
 					.init(label: "branch", value: "main", icon: .gitBranch),
-					.init(label: "sync", value: "idle", icon: .zap, id: "desk-sync-state"),
+					.init(
+						label: "sync",
+						value: "idle",
+						icon: .zap,
+						region: DesktopRegion.syncState,
+						hook: DesktopTestHook.syncState
+					),
 					.init(label: "ln", value: "42, 18"),
 				])
 			}

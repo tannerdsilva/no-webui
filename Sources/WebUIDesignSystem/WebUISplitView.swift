@@ -33,21 +33,74 @@ public struct WebUISplitView: View {
 	public let minimum: Double
 	/// largest leading ratio the sash may reach, `0...1`.
 	public let maximum: Double
-	/// `localStorage` key suffix; `nil` disables persistence.
+	/// the minted `localStorage` key suffix (``StorageKey/storageName``);
+	/// `nil` disables persistence.
 	public let storageKey: String?
 	public let collapsible: Collapsible?
 	public let id: String?
 	public let leading: ViewNode
 	public let trailing: ViewNode
 
+	/// a split view with no persistence: the pane ratio lives for the render.
 	public init(
 		orientation: Orientation = .horizontal,
 		ratio: Double = 0.5,
 		minimum: Double = 0.2,
 		maximum: Double = 0.8,
-		storageKey: String? = nil,
 		collapsible: Collapsible? = nil,
 		id: String? = nil,
+		@ViewBuilder leading: () -> ViewNode,
+		@ViewBuilder trailing: () -> ViewNode
+	) {
+		self.init(
+			orientation: orientation,
+			ratio: ratio,
+			minimum: minimum,
+			maximum: maximum,
+			storageKey: Optional<String>.none,
+			collapsible: collapsible,
+			id: id,
+			leading: leading,
+			trailing: trailing
+		)
+	}
+
+	/// a split view that persists its ratio under a client-owned
+	/// ``StorageKey``: the rendered `data-split-storage` is the key's minted
+	/// spelling, so two components cannot pick the same `localStorage` slot by
+	/// spelling one string.
+	public init(
+		orientation: Orientation = .horizontal,
+		ratio: Double = 0.5,
+		minimum: Double = 0.2,
+		maximum: Double = 0.8,
+		storageKey: some StorageKey,
+		collapsible: Collapsible? = nil,
+		id: String? = nil,
+		@ViewBuilder leading: () -> ViewNode,
+		@ViewBuilder trailing: () -> ViewNode
+	) {
+		self.init(
+			orientation: orientation,
+			ratio: ratio,
+			minimum: minimum,
+			maximum: maximum,
+			storageKey: Optional(storageKey.storageName),
+			collapsible: collapsible,
+			id: id,
+			leading: leading,
+			trailing: trailing
+		)
+	}
+
+	private init(
+		orientation: Orientation,
+		ratio: Double,
+		minimum: Double,
+		maximum: Double,
+		storageKey: String?,
+		collapsible: Collapsible?,
+		id: String?,
 		@ViewBuilder leading: () -> ViewNode,
 		@ViewBuilder trailing: () -> ViewNode
 	) {
@@ -70,13 +123,13 @@ public struct WebUISplitView: View {
 		let percent = Int((ratio * 100).rounded())
 		let low = Int((minimum * 100).rounded())
 		let high = Int((maximum * 100).rounded())
-		// the sheet declares the vertical variant only; `split-view--horizontal`
-		// is unstyled debt with no generated token, so it keeps its spelling.
+		// the horizontal variant is a declared sheet class like the vertical
+		// one, so both orientations address a rule the shipped sheet carries.
 		var root: [ElementAttribute] = [.sheetClass(SheetClass.splitView)]
 		if orientation == .vertical {
 			root.append(.sheetClass(SheetClass.splitViewVertical))
 		} else {
-			root.append(.class(ClassName("split-view--horizontal")))
+			root.append(.sheetClass(SheetClass.splitViewHorizontal))
 		}
 		if let id { root.append(.id(id)) }
 		root.append(.behavior(name: "data-split-pane", value: ""))
@@ -141,14 +194,20 @@ public struct WebUISplitView: View {
 /// `aria-current` on the selected app); the workspace is the caller's column,
 /// which is where a ``WebUITabBar``, a ``WebUISplitView`` and a
 /// ``WebUIStatusBar`` compose.
-public struct WebUIDockLayout: View {
+///
+/// the app identity is the caller's own type (`AppID`), so a page enumerates
+/// its dock once and no call site spells an app name. each rail button's
+/// `data-dock-app` value is the structural token of its slot — the rail's
+/// identity folded by the button's position — so the attribute is stable
+/// without being a readable string the page could drift onto.
+public struct WebUIDockLayout<AppID: Hashable & Sendable>: View {
 	public struct DockApp: Sendable, Equatable {
-		public let id: String
+		public let id: AppID
 		public let label: String
 		public let icon: IconName
 		public let selected: Bool
 
-		public init(id: String, label: String, icon: IconName, selected: Bool = false) {
+		public init(id: AppID, label: String, icon: IconName, selected: Bool = false) {
 			self.id = id
 			self.label = label
 			self.icon = icon
@@ -181,12 +240,16 @@ public struct WebUIDockLayout: View {
 			.role(.navigation),
 			.aria([.label(label)]),
 		]
+		// the rail's own identity seeds every app button's structural token, so
+		// two rails cannot mint the same `data-dock-app` spelling.
+		let railToken = MintedDOMTarget(id ?? "webui-dock").token
 		var appNodes: [ViewNode] = []
-		for app in apps {
+		for (index, app) in apps.enumerated() {
+			let appToken = railToken.child("app").child(index)
 			var button: [ElementAttribute] = [
 				.type("button"),
 				.sheetClass(SheetClass.dockLayoutApp),
-				.data(name: "dock-app", value: app.id),
+				.data(name: "dock-app", value: appToken.domID),
 				.aria([.label(app.label)]),
 			]
 			if app.selected { button.append(.sheetClass(SheetClass.dockLayoutAppActive)) }
@@ -212,14 +275,21 @@ public struct WebUIDockLayout: View {
 /// close affordance, and the same typed `onSelect` door ``WebUITabs`` uses.
 /// this is the window chrome's strip (denser, edge-to-edge); the content tabs
 /// inside a panel remain ``WebUITabs``.
+///
+/// the tab identity is the caller's own type (`ID`): `active` and the handler's
+/// payload speak it, so a tab that is not a member of the strip cannot be
+/// selected and a handler cannot receive a tab it does not know. each tab's
+/// id, control id and `data-tab` value are one structural token — the strip's
+/// identity folded by the tab's slot — never a string interpolated from two
+/// halves.
 @available(*, deprecated, message: "use TabView(tabs:activeTab:id:onSelect:) for content tabs; the window strip keeps its own renderer")
-public struct WebUITabBar: View {
+public struct WebUITabBar<ID: Hashable & Sendable>: View {
 	public struct Tab: Sendable, Equatable {
-		public let id: String
+		public let id: ID
 		public let title: String
 		public let closable: Bool
 
-		public init(id: String, title: String, closable: Bool = false) {
+		public init(id: ID, title: String, closable: Bool = false) {
 			self.id = id
 			self.title = title
 			self.closable = closable
@@ -227,18 +297,18 @@ public struct WebUITabBar: View {
 	}
 
 	public let tabs: [Tab]
-	public let active: String
+	public let active: ID
 	public let id: String?
 	/// tab-switch handler. receives `(me, tabID)` — `me` is the tablist root
-	/// ref (the stable `id`), `tabID` the clicked tab's id. `nil` (default)
-	/// renders the strip statically with no routing attributes.
-	public var onSelect: (@Sendable (ElementRef, String) async -> [FragmentUpdate])?
+	/// ref (the stable `id`), `tabID` the clicked tab's typed id. `nil`
+	/// (default) renders the strip statically with no routing attributes.
+	public var onSelect: (@Sendable (ElementRef, ID) async -> [FragmentUpdate])?
 
 	public init(
 		tabs: [Tab],
-		active: String,
+		active: ID,
 		id: String? = nil,
-		onSelect: (@Sendable (ElementRef, String) async -> [FragmentUpdate])? = nil
+		onSelect: (@Sendable (ElementRef, ID) async -> [FragmentUpdate])? = nil
 	) {
 		self.tabs = tabs
 		self.active = active
@@ -250,28 +320,33 @@ public struct WebUITabBar: View {
 		let base = id
 		let wired = onSelect != nil && base != nil
 		let me = base.map { ElementRef.stable($0) } ?? ElementRef.stable("webui-tab-bar")
+		// one structural token per tab, folded from the strip's identity and
+		// the tab's slot: the element id, the routed control id and `data-tab`
+		// all spell it, so the three cannot disagree.
+		let stripToken = MintedDOMTarget(base ?? "webui-tab-bar").token
 		var root: [ElementAttribute] = [.sheetClass(SheetClass.tabBar)]
 		if let id { root.append(.id(id)) }
 		root.append(.role(.tablist))
 		root.append(.aria([.label("Open tabs")]))
 		var tabNodes: [ViewNode] = []
-		for tab in tabs {
+		for (index, tab) in tabs.enumerated() {
 			let isActive = tab.id == active
+			let tabToken = stripToken.child("tab").child(index)
 			var attrs: [ElementAttribute] = [
 				.sheetClass(SheetClass.tabBarTab),
-				.data(name: "tab", value: tab.id),
+				.data(name: "tab", value: tabToken.domID),
 				.role(.tab),
 				.aria([.selected(isActive ? .yes : .no)]),
 			]
 			if isActive { attrs.append(.sheetClass(SheetClass.tabBarTabActive)) }
-			if let base { attrs.append(.id("\(base)-\(tab.id)")) }
-			if wired, let onSelect, let base {
+			if base != nil { attrs.append(.id(tabToken.domID)) }
+			if wired, let onSelect, base != nil {
 				let handler = onSelect
 				let tabID = tab.id
-				attrs.append(contentsOf: wiredControlAttributeList(id: "\(base)-\(tabID)", handler: { _ in await handler(me, tabID) }))
+				attrs.append(contentsOf: wiredControlAttributeList(token: tabToken, handler: { _ in await handler(me, tabID) }))
 			}
 			tabNodes.append(Element(.button, attrs) {
-				Element(.span, [.class(ClassName("tab-bar__title"))]) { Text(tab.title) }
+				Element(.span, [.sheetClass(SheetClass.tabBarTitle)]) { Text(tab.title) }
 				if tab.closable {
 					Element(.span, [.sheetClass(SheetClass.tabBarClose)]) {
 						WebUIIcon(.x, size: .small)
@@ -288,7 +363,7 @@ public struct WebUITabBar: View {
 @available(*, deprecated, message: "use TabView(tabs:activeTab:id:onSelect:)")
 public extension WebUITabBar {
 	/// attach a tab-switch handler (fluent form; same drill as ``WebUITabs``).
-	func onSelect(_ handler: @escaping @Sendable (ElementRef, String) async -> [FragmentUpdate]) -> Self {
+	func onSelect(_ handler: @escaping @Sendable (ElementRef, ID) async -> [FragmentUpdate]) -> Self {
 		var copy = self
 		copy.onSelect = handler
 		return copy
@@ -298,20 +373,51 @@ public extension WebUITabBar {
 // MARK: - StatusBar
 
 /// the window's bottom edge: a row of small labelled values (connection,
-/// position, encoding, clock). an item's `id` names its value span, so a
+/// position, encoding, clock). an item's region names its value span, so a
 /// handler can re-render one value without re-rendering the bar.
 public struct WebUIStatusBar: View {
 	public struct Item: Sendable, Equatable {
 		public let label: String
 		public let value: String?
 		public let icon: IconName?
+		/// the value span's rendered id, from whichever identity door the
+		/// caller used.
 		public let id: String?
+		/// an opt-in `data-testid` the value span carries beside its id.
+		public let hook: String?
 
 		public init(label: String, value: String? = nil, icon: IconName? = nil, id: String? = nil) {
 			self.label = label
 			self.value = value
 			self.icon = icon
 			self.id = id
+			self.hook = nil
+		}
+
+		/// a value span named by a dom target: the id a fragment patch replaces
+		/// is the one the target's declaration minted, so a patch and the bar
+		/// cannot drift.
+		public init(label: String, value: String? = nil, icon: IconName? = nil, region: some DOMTarget) {
+			self.init(label: label, value: value, icon: icon, id: region.idToken)
+		}
+
+		/// a value span named by a dom target and hooked for a gate.
+		public init(
+			label: String,
+			value: String? = nil,
+			icon: IconName? = nil,
+			region: some DOMTarget,
+			hook: some TestHook
+		) {
+			self.init(label: label, value: value, icon: icon, id: region.idToken, hook: hook.testID)
+		}
+
+		private init(label: String, value: String?, icon: IconName?, id: String?, hook: String?) {
+			self.label = label
+			self.value = value
+			self.icon = icon
+			self.id = id
+			self.hook = hook
 		}
 	}
 
@@ -331,6 +437,7 @@ public struct WebUIStatusBar: View {
 		for item in items {
 			var valueAttrs: [ElementAttribute] = [.sheetClass(SheetClass.statusBarValue)]
 			if let itemID = item.id { valueAttrs.append(.id(itemID)) }
+			if let hook = item.hook { valueAttrs.append(.testHook(hook)) }
 			itemNodes.append(Element(.span, [.sheetClass(SheetClass.statusBarItem)]) {
 				if let icon = item.icon {
 					WebUIIcon(icon, size: .small)
