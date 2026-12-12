@@ -190,18 +190,19 @@ let smokeTableRecords: [(id: SmokeRow, name: String, region: String, ms: Int, de
 /// never parses a `targetId`.
 func smokeColumnMenuHTML(_ state: Binding<SmokeState>) -> String {
 	let hidden = state.hiddenColumns.wrappedValue
-	return WebUIMenu<SmokeColumn>(
+	return Menu(
 		items: SmokeColumn.allCases.map { column in
-			WebUIMenu<SmokeColumn>.Item(
+			MenuItem<SmokeColumn>(
 				column.rawValue,
 				icon: hidden.contains(column) ? .xCircle : .checkCircle,
 				action: column
 			)
 		},
-		id: SmokeRegion.columnMenu.idToken,
+		target: SmokeRegion.columnMenu,
 		header: "Columns",
 		panel: true,
-		onAction: { _, column in
+		style: .menu,
+		onSelect: { _, column in
 			var next = state.hiddenColumns.wrappedValue
 			if next.contains(column) {
 				next.remove(column)
@@ -313,7 +314,7 @@ func counterValueHTML(_ n: Int) -> String {
 
 func progressValueView(_ value: Double) -> some View {
 	Div(id: SmokeRegion.progressValue) {
-		WebUIProgress(value: value, tone: .primary, showLabel: true, size: .md)
+		ProgressView(value: value, tone: .primary, showLabel: true, size: .md)
 	}
 	.testHook(SmokeHook.progressValue)
 }
@@ -699,19 +700,28 @@ struct SmokePage: SceneStatefulPage {
 					Heading("Counter", level: .h3)
 					counterValueView(state.count.wrappedValue)
 					Div {
-						WebUIButton("−", appearance: .secondary, size: .md, id: SmokeRegion.btnDec.idToken).testHook(SmokeHook.btnDec)
-							.onFragments(.click) { _ in
+						Button("−", id: SmokeRegion.btnDec, type: .button)
+							.buttonStyle(.secondary)
+							.controlSize(.md)
+							.testHook(SmokeHook.btnDec)
+							.onFragments(.click, id: SmokeRegion.btnDec.idToken) { _ in
 								let next = state.count.wrappedValue - 1
 								state.count.wrappedValue = next
 								return [FragmentUpdate(FragmentPatch.replace(SmokeRegion.counterValue) { Raw(.trusted(counterValueHTML(next))) })]
 							}
-						WebUIButton("+", appearance: .primary, size: .md, id: SmokeRegion.btnInc.idToken).testHook(SmokeHook.btnInc)
-							.onFragments(.click) { _ in
+						Button("+", id: SmokeRegion.btnInc, type: .button)
+							.buttonStyle(.primary)
+							.controlSize(.md)
+							.testHook(SmokeHook.btnInc)
+							.onFragments(.click, id: SmokeRegion.btnInc.idToken) { _ in
 								let next = state.count.wrappedValue + 1
 								state.count.wrappedValue = next
 								return [FragmentUpdate(FragmentPatch.replace(SmokeRegion.counterValue) { Raw(.trusted(counterValueHTML(next))) })]
 							}
-						WebUIButton("Reset", appearance: .ghost, size: .sm, id: SmokeRegion.btnReset.idToken).testHook(SmokeHook.btnReset)
+						Button("Reset", id: SmokeRegion.btnReset, type: .button)
+							.buttonStyle(.ghost)
+							.controlSize(.sm)
+							.testHook(SmokeHook.btnReset)
 							.onOptimisticClick(
 								predict: { [FragmentUpdate(FragmentPatch.replace(SmokeRegion.counterValue) { Raw(.trusted(counterValueHTML(0))) })] },
 								perform: { _ in
@@ -728,14 +738,20 @@ struct SmokePage: SceneStatefulPage {
 					Heading("Progress", level: .h3)
 					progressValueView(state.progress.wrappedValue)
 					Div {
-						WebUIButton("−10%", appearance: .secondary, size: .sm, id: SmokeRegion.btnPdec.idToken).testHook(SmokeHook.btnPdec)
-							.onFragments(.click) { _ in
+						Button("−10%", id: SmokeRegion.btnPdec, type: .button)
+							.buttonStyle(.secondary)
+							.controlSize(.sm)
+							.testHook(SmokeHook.btnPdec)
+							.onFragments(.click, id: SmokeRegion.btnPdec.idToken) { _ in
 								let next = max(0, state.progress.wrappedValue - 0.1)
 								state.progress.wrappedValue = next
 								return [FragmentUpdate(FragmentPatch.replace(SmokeRegion.progressValue) { Raw(.trusted(progressValueHTML(next))) })]
 							}
-						WebUIButton("+10%", appearance: .primary, size: .sm, id: SmokeRegion.btnPinc.idToken).testHook(SmokeHook.btnPinc)
-							.onFragments(.click) { _ in
+						Button("+10%", id: SmokeRegion.btnPinc, type: .button)
+							.buttonStyle(.primary)
+							.controlSize(.sm)
+							.testHook(SmokeHook.btnPinc)
+							.onFragments(.click, id: SmokeRegion.btnPinc.idToken) { _ in
 								let next = min(1, state.progress.wrappedValue + 0.1)
 								state.progress.wrappedValue = next
 								return [FragmentUpdate(FragmentPatch.replace(SmokeRegion.progressValue) { Raw(.trusted(progressValueHTML(next))) })]
@@ -747,12 +763,19 @@ struct SmokePage: SceneStatefulPage {
 				// Echo card
 				WebUICard(elevation: .flat) {
 					Heading("Echo (input → server → DOM)", level: .h3)
-					WebUIInput(placeholder: "Type something…", id: SmokeRegion.echoInput.idToken, label: "Input", helpText: "Round-trips over the WebSocket.").testHook(SmokeHook.echoInput)
-						.onFragments(.input) { event in
-							let next = event.value ?? ""
-							state.echo.wrappedValue = next
-							return [FragmentUpdate(FragmentPatch.replace(SmokeRegion.echoOut) { Raw(.trusted(echoOutHTML(next))) })]
-						}
+					// the labelled row is the control: the hook and the routing
+					// pair settle on the row's own element, the same element the
+					// retired input put them on, and the label's `for=` names the
+					// field's token so the two cannot disagree.
+					LabeledContent(label: "Input", controlID: SmokeRegion.echoInput.idToken, helper: "Round-trips over the WebSocket.") {
+						TextField("Type something…", id: SmokeRegion.echoInput, type: .text)
+					}
+					.testHook(SmokeHook.echoInput)
+					.onFragments(.input, id: SmokeRegion.echoInput.idToken) { event in
+						let next = event.value ?? ""
+						state.echo.wrappedValue = next
+						return [FragmentUpdate(FragmentPatch.replace(SmokeRegion.echoOut) { Raw(.trusted(echoOutHTML(next))) })]
+					}
 					echoOutView(state.echo.wrappedValue)
 				}
 					.styled(SmokeStyle.card)
@@ -855,12 +878,12 @@ struct SmokePage: SceneStatefulPage {
 							Heading("Scroll-snap", level: .h3)
 							Paragraph("Focus the track and press the arrow keys — it scrolls natively, with no script.")
 						}
-						.padding(16),
+						.padding(.four),
 						VStack(alignment: .leading, spacing: 8) {
 							Heading("Dots are anchors", level: .h3)
 							Paragraph("They jump to a slide; tracking the current one would need script, so it is not claimed.")
 						}
-						.padding(16),
+						.padding(.four),
 						])
 						.testHook(SmokeHook.smokeCarousel)
 				}
@@ -944,8 +967,11 @@ struct SmokePage: SceneStatefulPage {
 				}
 				.testHook(SmokeHook.islandCounter)
 					Div {
-						WebUIButton("Re-render island", appearance: .secondary, size: .sm, id: SmokeRegion.btnIslandRerender.idToken).testHook(SmokeHook.btnIslandRerender)
-							.onFragments(.click) { _ in
+						Button("Re-render island", id: SmokeRegion.btnIslandRerender, type: .button)
+							.buttonStyle(.secondary)
+							.controlSize(.sm)
+							.testHook(SmokeHook.btnIslandRerender)
+							.onFragments(.click, id: SmokeRegion.btnIslandRerender.idToken) { _ in
 								let region = IslandView(WidthProbeIsland.self, input: "width probe").markup.html
 								// the engine's `replace` swaps the *element*, so the
 								// content re-renders the wrapper (with the hook the
