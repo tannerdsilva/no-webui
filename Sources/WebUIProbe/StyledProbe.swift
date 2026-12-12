@@ -54,6 +54,24 @@ func arcClasses(_ tokens: ArcClass...) -> ClassName {
 	ClassName(tokens.map(\.rawValue).joined(separator: " "))
 }
 
+// MARK: - the demo button's identity vocabulary
+
+/// the attribute-assembly demo button: the element the parity pair prints.
+///
+/// both halves the demo used to spell as literals (`id` and `data-component-id`)
+/// are declarations here, so the printed pair carries an opaque id and a
+/// readable component name instead of two freehand strings.
+@IDScope
+enum ArcButtonRegion {
+	/// the row's remove button.
+	case remove
+}
+
+/// the readable name the demo's `data-component-id` carries.
+enum ArcButtonHook: String, TestHook {
+	case remove = "mc-del-1"
+}
+
 // MARK: - the legacy reference sheet
 
 /// one class selector and the declarations the arc sheet gives it.
@@ -992,13 +1010,13 @@ func runStyledProbe() {
 
 	// today: 61 lines, 23 of them assembling attribute text by hand
 	let v1 = ArcButtonV1(
-		label: "Remove", id: "mc-del-1", component: "mc-del-1",
+		label: "Remove", id: ArcButtonRegion.remove.idToken, component: ArcButtonHook.remove.testID,
 		className: ArcClass.primaryBtn.rawValue, tabIndex: nil, disabled: false, hidden: true,
 		views: Text("Remove").viewNode
 	)
 
 	let v2 = ArcButtonV2(
-		id: "mc-del-1", component: "mc-del-1", type: "button",
+		id: ArcButtonRegion.remove.idToken, component: ArcButtonHook.remove.testID, type: "button",
 		tabIndex: nil, disabled: false, hidden: true,
 		content: Text("Remove").viewNode
 	)

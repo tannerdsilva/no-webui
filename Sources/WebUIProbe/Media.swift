@@ -20,13 +20,41 @@ import WebUIServer
 // the page carries no inline script: the gate drives it through the browser's
 // own api, so what it measures is the served page and the shims, not a fixture
 // that could pass on its own.
+//
+// the page names no dom id freehand: every element the gate addresses is a
+// ``MediaRegion`` case with a ``MediaHook`` beside it, so the served id stays an
+// opaque token and `media-pipeline-probe.mjs` selects `[data-testid="…"]`.
+
+// MARK: - the page's identity vocabulary
+
+/// every element on the probe page the gate addresses.
+@IDScope
+enum MediaRegion {
+	/// the chunked-upload drop zone.
+	case drop
+	/// the file-picker button.
+	case open
+	/// the file-system-access save button.
+	case save
+	/// the framed document.
+	case frame
+}
+
+/// the readable names `media-pipeline-probe.mjs` addresses: the exact names the
+/// page shipped before its ids were minted.
+enum MediaHook: String, TestHook {
+	case drop = "drop"
+	case open = "open"
+	case save = "save"
+	case frame = "frame"
+}
 
 /// the framed document's `<iframe>` start tag: `id`, `src`, `title`, closed —
 /// the bytes the probe shipped by hand before, now through the typed bag.
 /// `Tag` excludes `iframe` (scripting/embedding needs trusted markup), so the
 /// primitive frames it through the buffer with the shared serializer.
-struct ProbeIframe: View {
-	let id: String
+struct ProbeIframe<Target: DOMTarget>: View {
+	let id: Target
 	let src: String
 	let title: String
 
@@ -164,7 +192,8 @@ struct MediaPageBody: View {
 		return Element(.main, [.sheetClass(SheetClass.stack)]) {
 			Heading("media pipeline", level: .h1)
 			Element(.section, [
-				.id("drop"),
+				.id(MediaRegion.drop),
+				.testHook(MediaHook.drop),
 				.behavior(name: "data-upload-into", value: ""),
 				.custom(name: "data-upload-to", value: "/__upload"),
 				.custom(name: "data-upload-chunk", value: "65536"),
@@ -173,9 +202,12 @@ struct MediaPageBody: View {
 				Element(.p, []) { Text("drop a file here, or") }
 				Element(.button, [
 					.type("button"),
-					.id("open"),
+					.id(MediaRegion.open),
+					.testHook(MediaHook.open),
 					.behavior(name: "data-webui-open", value: ""),
-					.custom(name: "data-open-into", value: "#drop"),
+					// the behavior reads this as a css selector, so it names the
+					// drop zone's minted id rather than a readable one.
+					.custom(name: "data-open-into", value: "#" + MediaRegion.drop.idToken),
 				]) { Text("open a file") }
 				VoidElement(.input, [
 					.type("file"),
@@ -184,12 +216,14 @@ struct MediaPageBody: View {
 			}
 			Element(.button, [
 				.type("button"),
-				.id("save"),
+				.id(MediaRegion.save),
+				.testHook(MediaHook.save),
 				.behavior(name: "data-webui-save", value: ""),
 				.custom(name: "data-save-from", value: "/media/payload.bin"),
 				.custom(name: "data-save-name", value: "payload.bin"),
 			]) { Text("save") }
-			ProbeIframe(id: "frame", src: frameTarget, title: "framed")
+			ProbeIframe(id: MediaRegion.frame, src: frameTarget, title: "framed")
+				.testHook(MediaHook.frame)
 		}
 	}
 }

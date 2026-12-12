@@ -47,7 +47,9 @@ import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
-const PORT = 9131;
+// the media app's port rides the selector positionally; WEBUI_PROBE_PORT lets a
+// worker run the same gate on its assigned block instead of the default.
+const PORT = Number(process.env.WEBUI_PROBE_PORT || 9131);
 const BASE = `http://127.0.0.1:${PORT}`;
 
 const CHUNK = 64 * 1024;
@@ -221,7 +223,7 @@ async function openPage(path) {
     { timeout: 20000 }
   );
   await page.waitForFunction(() => {
-    const drop = document.querySelector("#drop");
+    const drop = document.querySelector('[data-testid="drop"]');
     return !!(drop && drop.__webuiBound && drop.__webuiBound["data-upload-into"]);
   }, null, { timeout: 20000 });
 }
@@ -353,7 +355,7 @@ await page.route("**/__upload/**", async (route) => {
 });
 
 await openPage("/");
-await page.setInputFiles("#drop input[type=file]", {
+await page.setInputFiles('[data-testid="drop"] input[type=file]', {
   name: "report.bin",
   mimeType: "application/octet-stream",
   buffer: clientFile,
@@ -377,7 +379,7 @@ await openPage("/");
 
 const resumedBefore = (await stats()).resumed;
 const patchesBeforeResume = patchCount;
-await page.setInputFiles("#drop input[type=file]", {
+await page.setInputFiles('[data-testid="drop"] input[type=file]', {
   name: "report.bin",
   mimeType: "application/octet-stream",
   buffer: clientFile,
@@ -508,7 +510,7 @@ check(
 {
   await openPage("/");
   const saveBound = await page.evaluate(() => {
-    const button = document.querySelector("#save");
+    const button = document.querySelector('[data-testid="save"]');
     return !!(button && button.__webuiBound && button.__webuiBound["data-webui-save"]);
   });
   check(saveBound, "the save button is bound to the save behavior");
@@ -522,8 +524,8 @@ check(
       })),
     });
   });
-  await page.click("#save");
-  await page.waitForFunction(() => document.querySelector("#save").getAttribute("data-save-state") === "saved", null, { timeout: 30000 });
+  await page.click('[data-testid="save"]');
+  await page.waitForFunction(() => document.querySelector('[data-testid="save"]').getAttribute("data-save-state") === "saved", null, { timeout: 30000 });
   ok("showSaveFilePicker writes the asset through a WritableStream");
   const saved = await page.evaluate(async () => {
     const total = window.__savedBytes;
@@ -539,11 +541,11 @@ check(
 
   await page.evaluate(() => { delete window.showSaveFilePicker; });
   const download = page.waitForEvent("download", { timeout: 20000 }).catch(() => null);
-  await page.click("#save");
+  await page.click('[data-testid="save"]');
   const file = await download;
   check(!!file, "without the picker the anchor download fires");
   check(file && file.suggestedFilename() === "payload.bin", "the fallback uses the suggested name", file?.suggestedFilename());
-  await page.waitForFunction(() => document.querySelector("#save").getAttribute("data-save-state") === "fallback");
+  await page.waitForFunction(() => document.querySelector('[data-testid="save"]').getAttribute("data-save-state") === "fallback");
   ok("the fallback records data-save-state=fallback");
 
   await page.evaluate(({ bytes }) => {
@@ -552,8 +554,8 @@ check(
       getFile: () => Promise.resolve(new File([data], "opened.bin", { type: "application/octet-stream" })),
     }]);
   }, { bytes: Array.from(clientFile.subarray(0, 128 * 1024)) });
-  await page.click("#open");
-  await page.waitForFunction(() => document.querySelector("#open").getAttribute("data-open-state") === "opened", null, { timeout: 20000 });
+  await page.click('[data-testid="open"]');
+  await page.waitForFunction(() => document.querySelector('[data-testid="open"]').getAttribute("data-open-state") === "opened", null, { timeout: 20000 });
   const openedRow = await waitForUpload("done", 60000);
   ok("showOpenFilePicker hands the file to the drop zone and the upload completes");
   check(
@@ -563,8 +565,8 @@ check(
   );
 
   await page.evaluate(() => { delete window.showOpenFilePicker; });
-  await page.click("#open");
-  await page.waitForFunction(() => document.querySelector("#open").getAttribute("data-open-state") === "fallback");
+  await page.click('[data-testid="open"]');
+  await page.waitForFunction(() => document.querySelector('[data-testid="open"]').getAttribute("data-open-state") === "fallback");
   ok("without the picker the open button falls back to the file input");
 }
 

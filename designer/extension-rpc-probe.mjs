@@ -37,7 +37,9 @@ import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
-const PORT = 9132;
+// the extension app's port rides the selector positionally; WEBUI_PROBE_PORT
+// lets a worker run the same gate on its assigned block instead of the default.
+const PORT = Number(process.env.WEBUI_PROBE_PORT || 9132);
 const BASE = `http://127.0.0.1:${PORT}`;
 
 let pass = 0;
@@ -299,7 +301,7 @@ async function waitForReport(token = '"phase":"done"', timeout = 20000) {
   const deadline = Date.now() + timeout;
   while (Date.now() < deadline) {
     const text = await page.evaluate(() => {
-      const el = document.getElementById("ext-status");
+      const el = document.querySelector('[data-testid="ext-status"]');
       return el ? el.textContent : "";
     });
     if (text.includes(token)) { return JSON.parse(text); }
@@ -395,7 +397,7 @@ else {
   check(sandbox === "allow-scripts", "the served frame carries sandbox=allow-scripts", sandbox);
 
   const output = await page.evaluate(() => {
-    const el = document.getElementById("ext-output");
+    const el = document.querySelector('[data-testid="ext-output"]');
     return {
       html: el.innerHTML,
       text: el.textContent,
@@ -453,8 +455,8 @@ else {
     url: location.href,
     owned: document.body.getAttribute("data-owned"),
     pwned: typeof window.__extPwned,
-    scripts: document.getElementById("ext-output").querySelectorAll("script").length,
-    onerror: document.getElementById("ext-output").querySelectorAll("[onerror]").length,
+    scripts: document.querySelector('[data-testid="ext-output"]').querySelectorAll("script").length,
+    onerror: document.querySelector('[data-testid="ext-output"]').querySelectorAll("[onerror]").length,
     link: document.getElementById("ext-link") ? document.getElementById("ext-link").getAttribute("href") : null,
     denied: document.querySelector("[data-webui-extension]").getAttribute("data-ext-denied"),
     state: document.querySelector("[data-webui-extension]").getAttribute("data-ext-state"),

@@ -21,6 +21,34 @@ import WebUIServer
 // the pages carry no inline script: the gate drives them through the browser's
 // own api and reads the host's counters, so what it measures is the served page
 // and the engine asset, not a fixture that could pass on its own.
+//
+// the page names no dom id freehand: every element the gate addresses is an
+// ``ExtensionRegion`` case with an ``ExtensionHook`` beside it, and the
+// extension's own identity is an ``ExtensionID``.
+
+// MARK: - the page's identity vocabulary
+
+/// every element on the probe page the gate addresses.
+@IDScope
+enum ExtensionRegion {
+	/// the paragraph the hostile frame tries to read.
+	case docSource
+	/// the live status readout.
+	case status
+	/// the sanitizer's output container.
+	case output
+	/// the missing-manifest line.
+	case missing
+}
+
+/// the readable names `extension-rpc-probe.mjs` addresses: the exact names the
+/// page shipped before its ids were minted.
+enum ExtensionHook: String, TestHook {
+	case docSource = "doc-source"
+	case status = "ext-status"
+	case output = "ext-output"
+	case missing = "ext-missing"
+}
 
 actor ExtensionEscapeLog {
 	private var hits = 0
@@ -39,8 +67,9 @@ actor ExtensionEscapeLog {
 enum ExtensionProbe {
 	static let defaultPort = 9132
 
-	/// the extension ids the gate reads back from the host counters.
-	static let extensionID = "probe.ext"
+	/// the extension's identity: the slug the host counters and the page's
+	/// container both carry.
+	static let extensionID = ExtensionID("probe.ext")
 
 	enum PageKind {
 		case legitimate
@@ -72,7 +101,7 @@ enum ExtensionProbe {
 	static func page(kind: PageKind, origin: String?, grantsFrames: Bool) -> HTTPResponse {
 		let manifest = origin.flatMap { base in
 			ExtensionManifest(
-				id: extensionID,
+				extensionID: extensionID,
 				title: kind.title,
 				source: base + "/" + kind.file,
 				capabilities: [.readDocument, .writeSelection, .notify]
@@ -180,25 +209,27 @@ struct ExtensionPageBody: View {
 	var body: some View {
 		Element(.main, [.sheetClass(SheetClass.stack)]) {
 			Heading("extension host", level: .h1)
-			Element(.p, [.id("doc-source")]) {
+			Element(.p, [.id(ExtensionRegion.docSource), .testHook(ExtensionHook.docSource)]) {
 				Text("the quick brown fox jumps over the lazy dog")
 			}
 			Element(.div, [
-				.id("ext-status"),
-				.custom(name: "data-webui-extension-status", value: ExtensionProbe.extensionID),
+				.id(ExtensionRegion.status),
+				.testHook(ExtensionHook.status),
+				.custom(name: "data-webui-extension-status", value: ExtensionProbe.extensionID.value),
 				.role(.status),
 				.aria([.live(.polite)]),
 			]) {
 				Text("waiting")
 			}
 			Element(.div, [
-				.id("ext-output"),
-				.custom(name: "data-webui-extension-output", value: ExtensionProbe.extensionID),
+				.id(ExtensionRegion.output),
+				.testHook(ExtensionHook.output),
+				.custom(name: "data-webui-extension-output", value: ExtensionProbe.extensionID.value),
 			])
 			if let manifest {
 				ExtensionHostView(manifest: manifest)
 			} else {
-				Element(.p, [.id("ext-missing")]) { Text("no manifest") }
+				Element(.p, [.id(ExtensionRegion.missing), .testHook(ExtensionHook.missing)]) { Text("no manifest") }
 			}
 		}
 	}

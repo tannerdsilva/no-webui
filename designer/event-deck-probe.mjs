@@ -30,11 +30,14 @@
 //     the native menu). read as `defaultPrevented` from a window-level observer,
 //     and the frame still round-trips under cancellation.
 //
-// every individual probe asserts its OWN precondition first: the control id
-// exists in the served markup with the right data-event declaration.
+// every individual probe asserts its OWN precondition first: the control's
+// `data-testid` hook exists in the served markup with the right data-event
+// declaration. the served ids are opaque tokens, so every selector below is a
+// hook selector.
 //
 // usage: node designer/event-deck-probe.mjs
-//   spawns WebUIProbe --event-deck on :39000 (fresh port band), probes, tears down.
+//   spawns WebUIProbe --event-deck on :39000 (fresh port band), probes, tears
+//   down. WEBUI_PROBE_PORT=<port> moves it to another port.
 
 import { spawn } from "node:child_process";
 import { dirname, join } from "node:path";
@@ -42,7 +45,9 @@ import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
-const PORT = 39000;
+// the deck's port rides the selector positionally; WEBUI_PROBE_PORT lets a
+// worker run the same gate on its assigned block instead of the default.
+const PORT = Number(process.env.WEBUI_PROBE_PORT || 39000);
 const BASE = `http://127.0.0.1:${PORT}`;
 const WS_URL = `ws://127.0.0.1:${PORT}/ws`;
 
@@ -243,12 +248,15 @@ const token = await page2.evaluate(() => {
 if (token) { RENDER_TOKEN = token; ok(`served page carries a render token (${token.slice(0, 6)}…)`); }
 else { bad("served page carries no render token — the host did not thread it, so decks cannot route"); process.exit(1); }
 
-// precondition per control: the id exists in the served markup AND declares
-// the exact event its typed modifier names.
+// precondition per control: the hook exists in the served markup AND the
+// element declares the exact event its typed modifier names. the served ids are
+// opaque tokens, so the deck's own names are the `data-testid` hooks.
 const controls = await page2.evaluate(() => {
   const map = {};
   for (const el of document.querySelectorAll("[data-component-id]")) {
-    map[el.id || el.getAttribute("data-component-id")] = {
+    const name = el.getAttribute("data-testid");
+    if (!name) continue;
+    map[name] = {
       component: el.getAttribute("data-component-id"),
       event: el.getAttribute("data-event"),
     };
@@ -256,15 +264,15 @@ const controls = await page2.evaluate(() => {
   return map;
 });
 let missing = 0;
-for (const [id, ev] of Object.entries(DECL)) {
-  const c = controls[id];
-  if (!c) { bad(`precondition: #${id} missing from served markup`); missing++; continue; }
-  if (c.event !== ev) { bad(`precondition: #${id} declares "${c.event}", expected "${ev}"`); missing++; continue; }
-  ok(`precondition: #${id} (${c.component}) declares ${ev}`);
+for (const [name, ev] of Object.entries(DECL)) {
+  const c = controls[name];
+  if (!c) { bad(`precondition: [data-testid="${name}"] missing from served markup`); missing++; continue; }
+  if (c.event !== ev) { bad(`precondition: [data-testid="${name}"] declares "${c.event}", expected "${ev}"`); missing++; continue; }
+  ok(`precondition: [data-testid="${name}"] (${c.component}) declares ${ev}`);
 }
 if (missing > 0) { process.exit(1); }
 
-const comp = (id) => controls[id].component;
+const comp = (name) => controls[name].component;
 
 // ---- layer A: the browser drives every new event for real ----
 
@@ -311,26 +319,26 @@ async function fireClip(sel, type, text, html) {
 }
 
 const browserCases = [
-  ["#deck-pd", "pointerdown", () => firePointer("#deck-pd", "pointerdown", 10, 20, 0, 1), "#pointer-log", "pointerdown"],
-  ["#deck-pm", "pointermove", () => firePointer("#deck-pm", "pointermove", 11, 21, 0, 1), "#pointer-log", "pointermove"],
-  ["#deck-pu", "pointerup", () => firePointer("#deck-pu", "pointerup", 12, 22, 0, 0), "#pointer-log", "pointerup"],
-  ["#deck-pc", "pointercancel", () => firePointer("#deck-pc", "pointercancel", 13, 23, 0, 0), "#pointer-log", "pointercancel"],
-  ["#deck-pe", "pointerenter", () => firePointer("#deck-pe", "pointerenter", 14, 24, 0, 0), "#pointer-log", "pointerenter"],
-  ["#deck-pl", "pointerleave", () => firePointer("#deck-pl", "pointerleave", 15, 25, 0, 0), "#pointer-log", "pointerleave"],
-  ["#deck-ds", "dragstart", () => fireDrag("#deck-ds", "dragstart", "hi"), "#drag-log", "dragstart text/plain=hi"],
-  ["#deck-dr", "drag", () => fireDrag("#deck-dr", "drag", "hi"), "#drag-log", "drag text/plain=hi"],
-  ["#deck-de", "dragend", () => fireDrag("#deck-de", "dragend", null), "#drag-log", "dragend"],
-  ["#deck-denter", "dragenter", () => fireDrag("#deck-denter", "dragenter", "hi"), "#drag-log", "dragenter text/plain=hi"],
-  ["#deck-dover", "dragover", () => fireDrag("#deck-dover", "dragover", "hi"), "#drag-log", "dragover text/plain=hi"],
-  ["#deck-dleave", "dragleave", () => fireDrag("#deck-dleave", "dragleave", null), "#drag-log", "dragleave"],
-  ["#deck-copy", "copy", () => fireClip("#deck-copy", "copy", "copied", null), "#clipboard-log", "copy text=copied html=<nil>"],
-  ["#deck-cut", "cut", () => fireClip("#deck-cut", "cut", "cutted", null), "#clipboard-log", "cut text=cutted html=<nil>"],
-  ["#deck-paste", "paste", () => fireClip("#deck-paste", "paste", "hello", "<b>hi</b>"), "#clipboard-log", "paste text=hello html=<b>hi</b>"],
-  ["#deck-anim", "animationend", () => page2.evaluate(() => {
-    const el = document.querySelector("#deck-anim");
+  ['[data-testid="deck-pd"]', "pointerdown", () => firePointer('[data-testid="deck-pd"]', "pointerdown", 10, 20, 0, 1), '[data-testid="pointer-log"]', "pointerdown"],
+  ['[data-testid="deck-pm"]', "pointermove", () => firePointer('[data-testid="deck-pm"]', "pointermove", 11, 21, 0, 1), '[data-testid="pointer-log"]', "pointermove"],
+  ['[data-testid="deck-pu"]', "pointerup", () => firePointer('[data-testid="deck-pu"]', "pointerup", 12, 22, 0, 0), '[data-testid="pointer-log"]', "pointerup"],
+  ['[data-testid="deck-pc"]', "pointercancel", () => firePointer('[data-testid="deck-pc"]', "pointercancel", 13, 23, 0, 0), '[data-testid="pointer-log"]', "pointercancel"],
+  ['[data-testid="deck-pe"]', "pointerenter", () => firePointer('[data-testid="deck-pe"]', "pointerenter", 14, 24, 0, 0), '[data-testid="pointer-log"]', "pointerenter"],
+  ['[data-testid="deck-pl"]', "pointerleave", () => firePointer('[data-testid="deck-pl"]', "pointerleave", 15, 25, 0, 0), '[data-testid="pointer-log"]', "pointerleave"],
+  ['[data-testid="deck-ds"]', "dragstart", () => fireDrag('[data-testid="deck-ds"]', "dragstart", "hi"), '[data-testid="drag-log"]', "dragstart text/plain=hi"],
+  ['[data-testid="deck-dr"]', "drag", () => fireDrag('[data-testid="deck-dr"]', "drag", "hi"), '[data-testid="drag-log"]', "drag text/plain=hi"],
+  ['[data-testid="deck-de"]', "dragend", () => fireDrag('[data-testid="deck-de"]', "dragend", null), '[data-testid="drag-log"]', "dragend"],
+  ['[data-testid="deck-denter"]', "dragenter", () => fireDrag('[data-testid="deck-denter"]', "dragenter", "hi"), '[data-testid="drag-log"]', "dragenter text/plain=hi"],
+  ['[data-testid="deck-dover"]', "dragover", () => fireDrag('[data-testid="deck-dover"]', "dragover", "hi"), '[data-testid="drag-log"]', "dragover text/plain=hi"],
+  ['[data-testid="deck-dleave"]', "dragleave", () => fireDrag('[data-testid="deck-dleave"]', "dragleave", null), '[data-testid="drag-log"]', "dragleave"],
+  ['[data-testid="deck-copy"]', "copy", () => fireClip('[data-testid="deck-copy"]', "copy", "copied", null), '[data-testid="clipboard-log"]', "copy text=copied html=<nil>"],
+  ['[data-testid="deck-cut"]', "cut", () => fireClip('[data-testid="deck-cut"]', "cut", "cutted", null), '[data-testid="clipboard-log"]', "cut text=cutted html=<nil>"],
+  ['[data-testid="deck-paste"]', "paste", () => fireClip('[data-testid="deck-paste"]', "paste", "hello", "<b>hi</b>"), '[data-testid="clipboard-log"]', "paste text=hello html=<b>hi</b>"],
+  ['[data-testid="deck-anim"]', "animationend", () => page2.evaluate(() => {
+    const el = document.querySelector('[data-testid="deck-anim"]');
     el.dispatchEvent(new AnimationEvent("animationend", { bubbles: true, animationName: "deck-pulse" }));
     return true;
-  }), "#misc-log", "animationend name=deck-pulse"],
+  }), '[data-testid="misc-log"]', "animationend name=deck-pulse"],
 ];
 
 let browserPass = 0;
@@ -345,39 +353,39 @@ for (const [sel, name, drive, log, expect] of browserCases) {
 
 // the drop drives a real DataTransfer with a File and two data types; the
 // browser also reports a "Files" entry type, so assert on the meaningful tail.
-await fireDrop("#deck-drop");
-const td = await waitTip(page2, "#drag-log", "drop ");
+await fireDrop('[data-testid="deck-drop"]');
+const td = await waitTip(page2, '[data-testid="drag-log"]', "drop ");
 if (td.startsWith("drop ") && td.includes("application/x-probe=yes text/plain=payload file=probe.txt size=")) { ok(`browser: drop -> "${td}"`); browserPass++; }
 else { bad(`browser: drop expected "drop … text/plain=payload file=probe.txt size=", got "${td}"`); browserFail++; }
 
 // wheel (throttled to a frame) + scroll (a real scroll over real overflow).
 await page2.evaluate(() => {
-  const el = document.querySelector("#deck-wheel");
+  const el = document.querySelector('[data-testid="deck-wheel"]');
   el.dispatchEvent(new WheelEvent("wheel", { bubbles: true, cancelable: true, deltaX: 12, deltaY: 34 }));
 });
-let t = await waitTip(page2, "#scroll-log", "wheel dx=12 dy=34");
+let t = await waitTip(page2, '[data-testid="scroll-log"]', "wheel dx=12 dy=34");
 if (t.startsWith("wheel dx=12 dy=34")) { ok(`browser: wheel -> "${t}"`); browserPass++; }
 else { bad(`browser: wheel expected "wheel dx=12 dy=34", got "${t}"`); browserFail++; }
 
 await page2.evaluate(() => {
-  const el = document.querySelector("#deck-scroll");
+  const el = document.querySelector('[data-testid="deck-scroll"]');
   el.scrollTop = 0;
   el.scrollTop = 40;
 });
-t = await waitTip(page2, "#scroll-log", "scroll top=40 left=0");
+t = await waitTip(page2, '[data-testid="scroll-log"]', "scroll top=40 left=0");
 if (t.startsWith("scroll top=40 left=0")) { ok(`browser: scroll -> "${t}"`); browserPass++; }
 else { bad(`browser: scroll expected "scroll top=40 left=0", got "${t}"`); browserFail++; }
 
 // misc: real inputs for dblclick/contextmenu, a real css transition for
 // transitionend. the misc controls sit below the fold; locator actions scroll
 // them into view and wait for stability themselves.
-await page2.locator("#deck-dbl").dblclick();
-t = await waitTip(page2, "#misc-log", "dblclick x=");
+await page2.locator('[data-testid="deck-dbl"]').dblclick();
+t = await waitTip(page2, '[data-testid="misc-log"]', "dblclick x=");
 if (t.startsWith("dblclick x=")) { ok(`browser: dblclick -> "${t}"`); browserPass++; }
 else { bad(`browser: dblclick got "${t}"`); browserFail++; }
 
-await page2.locator("#deck-ctx").click({ button: "right" });
-t = await waitTip(page2, "#misc-log", "contextmenu x=");
+await page2.locator('[data-testid="deck-ctx"]').click({ button: "right" });
+t = await waitTip(page2, '[data-testid="misc-log"]', "contextmenu x=");
 if (t.startsWith("contextmenu x=")) { ok(`browser: contextmenu -> "${t}"`); browserPass++; }
 else { bad(`browser: contextmenu got "${t}"`); browserFail++; }
 
@@ -399,25 +407,25 @@ await page2.evaluate(() => {
 // is offset so the decoded payload differs from the one above: on the same pixel
 // the log tip is byte-identical, and an unchanged tip cannot be told apart from
 // a frame that never arrived.
-const ctxTipBefore = await tip(page2, "#misc-log");
-await page2.locator("#deck-ctx").click({ button: "right", position: { x: 4, y: 4 } });
+const ctxTipBefore = await tip(page2, '[data-testid="misc-log"]');
+await page2.locator('[data-testid="deck-ctx"]').click({ button: "right", position: { x: 4, y: 4 } });
 await page2.waitForFunction(
-  (prev) => (document.querySelector("#misc-log")?.textContent || "").trim() !== prev,
+  (prev) => (document.querySelector('[data-testid="misc-log"]')?.textContent || "").trim() !== prev,
   ctxTipBefore, { timeout: 4000 }
 ).catch(() => {});
-const ctxTipAfter = await tip(page2, "#misc-log");
+const ctxTipAfter = await tip(page2, '[data-testid="misc-log"]');
 const ctxOwned = await page2.evaluate(() => window.__ctxDefaults.pop() || null);
 if (ctxOwned && ctxOwned.prevented === true) { ok("browser: the declaring control cancels the native menu (defaultPrevented=true)"); browserPass++; }
-else { bad(`browser: #deck-ctx did not cancel the native menu (defaultPrevented=${ctxOwned ? ctxOwned.prevented : "no event seen"})`); browserFail++; }
+else { bad(`browser: [data-testid="deck-ctx"] did not cancel the native menu (defaultPrevented=${ctxOwned ? ctxOwned.prevented : "no event seen"})`); browserFail++; }
 if (ctxTipAfter !== ctxTipBefore && ctxTipAfter.startsWith("contextmenu x=")) { ok(`browser: the frame still round-trips under cancellation -> "${ctxTipAfter}"`); browserPass++; }
 else { bad(`browser: cancelling the native menu broke the round trip — the tip stayed "${ctxTipAfter}"`); browserFail++; }
 
-// a control wired for ANOTHER event keeps the native menu: #deck-dbl declares
+// a control wired for ANOTHER event keeps the native menu: [data-testid="deck-dbl"] declares
 // dblclick, so the declared-event guard returns before the cancel is reached.
-await page2.locator("#deck-dbl").click({ button: "right" });
+await page2.locator('[data-testid="deck-dbl"]').click({ button: "right" });
 const otherWired = await page2.evaluate(() => window.__ctxDefaults.pop() || null);
 if (otherWired && otherWired.prevented === false) { ok("browser: a control wired for another event keeps the browser menu (scope held)"); browserPass++; }
-else { bad(`browser: the cancel leaked onto #deck-dbl (defaultPrevented=${otherWired ? otherWired.prevented : "no event seen"})`); browserFail++; }
+else { bad(`browser: the cancel leaked onto [data-testid="deck-dbl"] (defaultPrevented=${otherWired ? otherWired.prevented : "no event seen"})`); browserFail++; }
 
 // an unwired element keeps the native menu. the click point is asserted BEFORE
 // it is clicked: whatever sits there must have no wired ancestor, or the
@@ -445,8 +453,8 @@ else {
   else { bad(`browser: an unwired element was cancelled (defaultPrevented=${bare ? bare.prevented : "no event seen"})`); browserFail++; }
 }
 
-await page2.evaluate(() => { document.querySelector("#deck-tran").style.width = "240px"; });
-t = await waitTip(page2, "#misc-log", "transitionend prop=width", 8000);
+await page2.evaluate(() => { document.querySelector('[data-testid="deck-tran"]').style.width = "240px"; });
+t = await waitTip(page2, '[data-testid="misc-log"]', "transitionend prop=width", 8000);
 if (t.startsWith("transitionend prop=width")) { ok(`browser: transitionend -> "${t}"`); browserPass++; }
 else { bad(`browser: transitionend got "${t}"`); browserFail++; }
 
@@ -463,65 +471,65 @@ function fireTouch(sel, type, touches, changed) {
     return true;
   }, { sel, type, id: 7, touches, changed });
 }
-await fireTouch("#deck-ts", "touchstart", [{ x: 10, y: 20 }], [{ x: 10, y: 20 }]);
-t = await waitTip(page2, "#touch-log", "touchstart x=10 y=20 id=7 touches=1");
+await fireTouch('[data-testid="deck-ts"]', "touchstart", [{ x: 10, y: 20 }], [{ x: 10, y: 20 }]);
+t = await waitTip(page2, '[data-testid="touch-log"]', "touchstart x=10 y=20 id=7 touches=1");
 if (t.startsWith("touchstart x=10 y=20 id=7 touches=1")) { ok(`browser: touchstart -> "${t}"`); browserPass++; }
 else { bad(`browser: touchstart got "${t}"`); browserFail++; }
 
-await fireTouch("#deck-tm", "touchstart", [{ x: 10, y: 20 }], [{ x: 10, y: 20 }]);
-await fireTouch("#deck-tm", "touchmove", [{ x: 18, y: 25 }], [{ x: 18, y: 25 }]);
-t = await waitTip(page2, "#touch-log", "touchmove x=18 y=25 id=7 touches=1");
+await fireTouch('[data-testid="deck-tm"]', "touchstart", [{ x: 10, y: 20 }], [{ x: 10, y: 20 }]);
+await fireTouch('[data-testid="deck-tm"]', "touchmove", [{ x: 18, y: 25 }], [{ x: 18, y: 25 }]);
+t = await waitTip(page2, '[data-testid="touch-log"]', "touchmove x=18 y=25 id=7 touches=1");
 if (t.startsWith("touchmove x=18 y=25 id=7 touches=1")) { ok(`browser: touchmove -> "${t}"`); browserPass++; }
 else { bad(`browser: touchmove got "${t}"`); browserFail++; }
 
-await fireTouch("#deck-te", "touchstart", [{ x: 10, y: 20 }], [{ x: 10, y: 20 }]);
-await fireTouch("#deck-te", "touchend", [], [{ x: 14, y: 24 }]);
-t = await waitTip(page2, "#touch-log", "touchend x=14 y=24 id=7 touches=0");
+await fireTouch('[data-testid="deck-te"]', "touchstart", [{ x: 10, y: 20 }], [{ x: 10, y: 20 }]);
+await fireTouch('[data-testid="deck-te"]', "touchend", [], [{ x: 14, y: 24 }]);
+t = await waitTip(page2, '[data-testid="touch-log"]', "touchend x=14 y=24 id=7 touches=0");
 if (t.startsWith("touchend x=14 y=24 id=7 touches=0")) { ok(`browser: touchend -> "${t}"`); browserPass++; }
 else { bad(`browser: touchend got "${t}"`); browserFail++; }
 
 // media: a real wav, a real playback lifecycle.
-await page2.evaluate((src) => { const a = document.querySelector("#deck-m-meta"); a.src = src; a.load(); }, WAV);
-t = await waitTip(page2, "#media-log", "loadedmetadata");
+await page2.evaluate((src) => { const a = document.querySelector('[data-testid="deck-m-meta"]'); a.src = src; a.load(); }, WAV);
+t = await waitTip(page2, '[data-testid="media-log"]', "loadedmetadata");
 if (t.startsWith("loadedmetadata")) { ok(`browser: loadedmetadata -> "${t}"`); browserPass++; }
 else { bad(`browser: loadedmetadata got "${t}"`); browserFail++; }
 
-await page2.evaluate((src) => { const a = document.querySelector("#deck-m-play"); a.src = src; a.load(); a.play().catch(() => {}); }, WAV);
+await page2.evaluate((src) => { const a = document.querySelector('[data-testid="deck-m-play"]'); a.src = src; a.load(); a.play().catch(() => {}); }, WAV);
 // give the play event a beat to fire, then quiesce before the first
 // timeupdate (4 Hz) can overwrite the play tip.
 await page2.waitForTimeout(150);
-await page2.evaluate(() => { document.querySelector("#deck-m-play").pause(); });
-t = await waitTip(page2, "#media-log", "play t=");
+await page2.evaluate(() => { document.querySelector('[data-testid="deck-m-play"]').pause(); });
+t = await waitTip(page2, '[data-testid="media-log"]', "play t=");
 if (t.startsWith("play t=")) { ok(`browser: play -> "${t}"`); browserPass++; }
 else { bad(`browser: play got "${t}"`); browserFail++; }
 
-await page2.evaluate((src) => { const a = document.querySelector("#deck-m-pause"); a.src = src; a.load(); a.play().catch(() => {}); }, WAV);
+await page2.evaluate((src) => { const a = document.querySelector('[data-testid="deck-m-pause"]'); a.src = src; a.load(); a.play().catch(() => {}); }, WAV);
 await page2.waitForTimeout(150);
-await page2.evaluate(() => { document.querySelector("#deck-m-pause").pause(); });
-t = await waitTip(page2, "#media-log", "pause t=");
+await page2.evaluate(() => { document.querySelector('[data-testid="deck-m-pause"]').pause(); });
+t = await waitTip(page2, '[data-testid="media-log"]', "pause t=");
 if (t.startsWith("pause t=")) { ok(`browser: pause -> "${t}"`); browserPass++; }
 else { bad(`browser: pause got "${t}"`); browserFail++; }
 
-await page2.evaluate((src) => { const a = document.querySelector("#deck-m-time"); a.src = src; a.load(); a.play().catch(() => {}); }, WAV);
-t = await waitTip(page2, "#media-log", "timeupdate t=");
+await page2.evaluate((src) => { const a = document.querySelector('[data-testid="deck-m-time"]'); a.src = src; a.load(); a.play().catch(() => {}); }, WAV);
+t = await waitTip(page2, '[data-testid="media-log"]', "timeupdate t=");
 if (t.startsWith("timeupdate t=")) { ok(`browser: timeupdate -> "${t}"`); browserPass++; }
 else { bad(`browser: timeupdate got "${t}"`); browserFail++; }
-await page2.evaluate(() => { document.querySelector("#deck-m-time").pause(); });
+await page2.evaluate(() => { document.querySelector('[data-testid="deck-m-time"]').pause(); });
 
-await page2.evaluate((src) => { const a = document.querySelector("#deck-m-ended"); a.src = src; a.load(); a.play().catch(() => {}); }, WAV_END);
-t = await waitTip(page2, "#media-log", "ended t=", 8000);
+await page2.evaluate((src) => { const a = document.querySelector('[data-testid="deck-m-ended"]'); a.src = src; a.load(); a.play().catch(() => {}); }, WAV_END);
+t = await waitTip(page2, '[data-testid="media-log"]', "ended t=", 8000);
 if (t.startsWith("ended t=")) { ok(`browser: ended -> "${t}"`); browserPass++; }
 else { bad(`browser: ended got "${t}"`); browserFail++; }
 
-await page2.evaluate(() => { const a = document.querySelector("#deck-m-err"); a.src = "data:audio/wav;base64,AAAA"; a.load(); });
-t = await waitTip(page2, "#media-log", "error t=");
+await page2.evaluate(() => { const a = document.querySelector('[data-testid="deck-m-err"]'); a.src = "data:audio/wav;base64,AAAA"; a.load(); });
+t = await waitTip(page2, '[data-testid="media-log"]', "error t=");
 if (t.startsWith("error t=")) { ok(`browser: error -> "${t}"`); browserPass++; }
 else { bad(`browser: error got "${t}"`); browserFail++; }
 
 // narrow by default: a click-only control must not receive hover/press noise.
-const before = await tip(page2, "#click-log");
+const before = await tip(page2, '[data-testid="click-log"]');
 await page2.evaluate(() => {
-  const el = document.querySelector("#deck-click");
+  const el = document.querySelector('[data-testid="deck-click"]');
   el.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, clientX: 1, clientY: 1, button: 0, buttons: 1 }));
   el.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, clientX: 2, clientY: 2, button: 0, buttons: 1 }));
   el.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, clientX: 2, clientY: 2, button: 0, buttons: 0 }));
@@ -529,14 +537,14 @@ await page2.evaluate(() => {
   el.dispatchEvent(new PointerEvent("pointerleave", { bubbles: true, clientX: 2, clientY: 2 }));
 });
 await page2.waitForTimeout(450);
-const after = await tip(page2, "#click-log");
-if (before === after && after === "click log") { ok("narrow: hover/press noise on #deck-click delivered nothing"); browserPass++; }
-else { bad(`narrow: #deck-click received noise — "${before}" -> "${after}"`); browserFail++; }
+const after = await tip(page2, '[data-testid="click-log"]');
+if (before === after && after === "click log") { ok('narrow: hover/press noise on [data-testid="deck-click"] delivered nothing'); browserPass++; }
+else { bad(`narrow: [data-testid="deck-click"] received noise — "${before}" -> "${after}"`); browserFail++; }
 
-await page2.locator("#deck-click").click();
+await page2.locator('[data-testid="deck-click"]').click();
 // a click lands on the component root itself, so the engine reports no inner
 // target id — "click target=<none>" IS the round-trip proof.
-t = await waitTip(page2, "#click-log", "click target=");
+t = await waitTip(page2, '[data-testid="click-log"]', "click target=");
 if (t.startsWith("click target=")) { ok(`narrow: the declared click still round-trips -> "${t}"`); browserPass++; }
 else { bad(`narrow: declared click got "${t}"`); browserFail++; }
 

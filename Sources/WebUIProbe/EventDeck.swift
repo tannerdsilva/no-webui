@@ -6,11 +6,201 @@ import WebUIServer
 // typed modifier and a handler that decodes the typed payload and renders it
 // back into the family's log span. the page is what
 // `designer/event-deck-probe.mjs` drives: the gate reads the stable control
-// ids out of the served markup, drives each event in a real browser, asserts
+// names out of the served markup, drives each event in a real browser, asserts
 // the outbound frame the engine sent (event name + typed payload), and asserts
 // the update frame the server answered with (the decoded payload rendered
 // back). a control declares exactly one event — the engine's narrow-by-default
 // contract — so driving an un-declared event on a control must send nothing.
+//
+// the page names no dom id freehand: every control is a ``DeckControl`` case,
+// every family log a ``DeckLogRegion`` case, and every name the gate reads is a
+// ``DeckHook`` value. a dom target's id is an opaque token (`i-<8 base36>`), so
+// the gate addresses `[data-testid="…"]` beside it.
+
+// MARK: - the page's identity vocabulary
+
+/// every family log the deck renders: one declaration per span a patch
+/// replaces.
+///
+/// the id the initial render carries and the id the handler's fragment patch
+/// replaces are the same case, so the two halves cannot drift.
+@IDScope
+enum DeckLogRegion {
+	/// the pointer family's log.
+	case pointerLog
+	/// the touch family's log.
+	case touchLog
+	/// the drag & drop family's log.
+	case dragLog
+	/// the clipboard family's log.
+	case clipboardLog
+	/// the wheel & scroll family's log.
+	case scrollLog
+	/// the misc family's log.
+	case miscLog
+	/// the media family's log.
+	case mediaLog
+	/// the narrow-by-default control's log.
+	case clickLog
+}
+
+/// every control the deck renders: one declaration per element an event hangs
+/// off, plus the two elements inside the scroll control the page addresses.
+@IDScope
+enum DeckControl {
+	/// pointerdown.
+	case pointerDown
+	/// pointermove.
+	case pointerMove
+	/// pointerup.
+	case pointerUp
+	/// pointercancel.
+	case pointerCancel
+	/// pointerenter.
+	case pointerEnter
+	/// pointerleave.
+	case pointerLeave
+	/// touchstart.
+	case touchStart
+	/// touchmove.
+	case touchMove
+	/// touchend.
+	case touchEnd
+	/// dragstart.
+	case dragStart
+	/// drag.
+	case dragMove
+	/// dragend.
+	case dragEnd
+	/// dragenter.
+	case dragEnter
+	/// dragover.
+	case dragOver
+	/// dragleave.
+	case dragLeave
+	/// drop.
+	case dropTarget
+	/// copy.
+	case copy
+	/// cut.
+	case cut
+	/// paste.
+	case paste
+	/// wheel.
+	case wheel
+	/// the scrolling box the scroll event reports from.
+	case scrollBox
+	/// the box's inner content.
+	case scrollInner
+	/// dblclick.
+	case doubleClick
+	/// contextmenu.
+	case contextMenu
+	/// animationend.
+	case animation
+	/// transitionend.
+	case transition
+	/// the play fixture.
+	case mediaPlay
+	/// the pause fixture.
+	case mediaPause
+	/// the ended fixture.
+	case mediaEnded
+	/// the timeupdate fixture.
+	case mediaTime
+	/// the loadedmetadata fixture.
+	case mediaMetadata
+	/// the error fixture.
+	case mediaError
+	/// the click-only control.
+	case clickOnly
+}
+
+/// the readable names `designer/event-deck-probe.mjs` addresses.
+///
+/// a dom target's id is an opaque token, so a gate never selects one: every
+/// element the probe drives or reads carries `data-testid` beside its id, and
+/// these raw values are exactly the names the page shipped before the ids were
+/// minted.
+enum DeckHook: String, TestHook {
+	// MARK: pointer
+	case pointerDown = "deck-pd"
+	case pointerMove = "deck-pm"
+	case pointerUp = "deck-pu"
+	case pointerCancel = "deck-pc"
+	case pointerEnter = "deck-pe"
+	case pointerLeave = "deck-pl"
+
+	// MARK: touch
+	case touchStart = "deck-ts"
+	case touchMove = "deck-tm"
+	case touchEnd = "deck-te"
+
+	// MARK: drag & drop
+	case dragStart = "deck-ds"
+	case dragMove = "deck-dr"
+	case dragEnd = "deck-de"
+	case dragEnter = "deck-denter"
+	case dragOver = "deck-dover"
+	case dragLeave = "deck-dleave"
+	case dropTarget = "deck-drop"
+
+	// MARK: clipboard
+	case copy = "deck-copy"
+	case cut = "deck-cut"
+	case paste = "deck-paste"
+
+	// MARK: wheel & scroll
+	case wheel = "deck-wheel"
+	case scrollBox = "deck-scroll"
+	case scrollInner = "deck-scroll-inner"
+
+	// MARK: misc
+	case doubleClick = "deck-dbl"
+	case contextMenu = "deck-ctx"
+	case animation = "deck-anim"
+	case transition = "deck-tran"
+
+	// MARK: media
+	case mediaPlay = "deck-m-play"
+	case mediaPause = "deck-m-pause"
+	case mediaEnded = "deck-m-ended"
+	case mediaTime = "deck-m-time"
+	case mediaMetadata = "deck-m-meta"
+	case mediaError = "deck-m-err"
+
+	// MARK: narrow by default
+	case clickOnly = "deck-click"
+
+	// MARK: the family logs
+	case pointerLog = "pointer-log"
+	case touchLog = "touch-log"
+	case dragLog = "drag-log"
+	case clipboardLog = "clipboard-log"
+	case scrollLog = "scroll-log"
+	case miscLog = "misc-log"
+	case mediaLog = "media-log"
+	case clickLog = "click-log"
+}
+
+extension DeckLogRegion {
+	/// the gate-facing name of this family log.
+	///
+	/// the switch is total, so a region added later is a compile error here
+	/// rather than a log the probe cannot read.
+	var hook: DeckHook {
+		switch self {
+		case .pointerLog: return .pointerLog
+		case .touchLog: return .touchLog
+		case .dragLog: return .dragLog
+		case .clipboardLog: return .clipboardLog
+		case .scrollLog: return .scrollLog
+		case .miscLog: return .miscLog
+		case .mediaLog: return .mediaLog
+		case .clickLog: return .clickLog
+		}
+	}
+}
 
 // MARK: - payload echo helpers
 //
@@ -52,18 +242,21 @@ func mediaMessage(_ name: String, _ m: MediaPayload) -> String {
 	return "\(name) t=\(fmt(m.currentTime)) d=\(fmt(m.duration)) rs=\(m.readyState)\(code)"
 }
 
-/// the log span, through the typed element bag: the id and the escaped text
-/// are the two facts the gate reads.
-func logSpan(_ spanID: String, _ message: String) -> ViewNode {
-	Element(.span, [.id(spanID)]) { Text(message) }.viewNode
+/// the log span, through the typed element bag: the region's minted id, the
+/// gate's hook, and the escaped text.
+func logSpan(_ region: DeckLogRegion, _ message: String) -> ViewNode {
+	Element(.span, [.id(region), .testHook(region.hook)]) { Text(message) }.viewNode
 }
 
-func logUpdate(_ spanID: String, _ message: String) -> [FragmentUpdate] {
-	[FragmentUpdate(id: spanID, html: logSpan(spanID, message).markup.html)]
+/// one family log's tip as a typed patch: the region the span carries is the
+/// target the engine replaces, and the content is the same span the page
+/// renders, so a patch cannot address a log the page does not have.
+func logUpdate(_ region: DeckLogRegion, _ message: String) -> [FragmentUpdate] {
+	[FragmentUpdate(.replace(region) { logSpan(region, message) })]
 }
 
-func deckLog(_ spanID: String, _ leading: String) -> ViewNode {
-	Element(.pre, []) { logSpan(spanID, leading) }.styled(DeckStyles.log)
+func deckLog(_ region: DeckLogRegion, _ leading: String) -> ViewNode {
+	Element(.pre, []) { logSpan(region, leading) }.styled(DeckStyles.log)
 }
 
 // MARK: - the deck's style catalog
@@ -86,6 +279,10 @@ func deckLog(_ spanID: String, _ leading: String) -> ViewNode {
 /// is neither, so the animation names the sheet's own `br-pulse-soft` — the
 /// same one-shot opacity flash, declared once in `designer/assets/design-system.css`
 /// instead of twice.
+///
+/// every declaration the typed factory list names is a factory; the rest ride
+/// the audited ``StyleDecl/raw(_:_:)`` door through `compactMap`, so a value
+/// that door rejects is dropped from the rule rather than trapped.
 enum DeckStyles: StyleScope {
 	/// every style the page can render, in emit order.
 	static var allStyles: [Style] {
@@ -95,12 +292,12 @@ enum DeckStyles: StyleScope {
 	/// the page frame: one bounded column of cards.
 	static let deck = Style([
 		.maxWidth(.px(1100)),
-		decl(.margin, "0 auto"),
+		StyleDecl.raw(.margin, "0 auto"),
 		.padding(.eight),
 		.display(.flex),
-		decl(.flexDirection, "column"),
-		decl(.gap, "var(--space-5)"),
-	])
+		.flexDirection(.column),
+		.gap(.five),
+	].compactMap { $0 })
 
 	/// the intro paragraph: the rule the table spelled `.deck-intro p`.
 	static let intro = Style([
@@ -111,8 +308,8 @@ enum DeckStyles: StyleScope {
 	/// a row of controls.
 	static let row = Style([
 		.display(.flex),
-		decl(.custom("flex-wrap"), "wrap"),
-		decl(.gap, "var(--space-2)"),
+		.flexWrap(.wrap),
+		.gap(.two),
 		.alignItems(.center),
 	])
 
@@ -123,72 +320,69 @@ enum DeckStyles: StyleScope {
 	/// names.
 	private static let controlDecls: [StyleDecl] = [
 		.display(.inlineBlock),
-		decl(.custom("padding"), "6px 12px"),
-		decl(.border, "1px solid var(--color-border-subtle, #d1d5db)"),
+		StyleDecl.raw(.padding, "6px 12px"),
+		StyleDecl.raw(.border, "1px solid var(--color-border-subtle, #d1d5db)"),
 		.cornerRadius(.px(999)),
-		decl(.custom("background"), "var(--color-surface-muted, #f3f4f6)"),
+		StyleDecl.raw(.custom("background"), "var(--color-surface-muted, #f3f4f6)"),
 		.fontSize(.px(13)),
-		decl(.custom("cursor"), "default"),
+		.cursor(.default),
 		.userSelect(.none),
-	]
+	].compactMap { $0 }
 
 	/// the pill, as every plain control wears it.
 	static let control = Style(controlDecls)
 
 	/// the pill plus the one-shot flash the `animationend` control fires.
-	static let controlAnim = Style(controlDecls + [decl(.custom("animation"), "br-pulse-soft 0.35s ease")])
+	static let controlAnim = Style(controlDecls + [
+		StyleDecl.raw(.custom("animation"), "br-pulse-soft 0.35s ease"),
+	].compactMap { $0 })
 
 	/// the pill plus the width transition the `transitionend` control fires.
-	static let controlTran = Style(controlDecls + [decl(.custom("transition"), "width 0.3s ease")])
+	///
+	/// the width is explicit because a css transition cannot interpolate from
+	/// `auto`: the gate drives this control's width to a longer value, and an
+	/// element that starts at `auto` jumps there without ever firing
+	/// `transitionend`.
+	static let controlTran = Style(controlDecls + [
+		.width(.px(120)),
+		StyleDecl.raw(.custom("transition"), "width 0.3s ease"),
+	].compactMap { $0 })
 
 	/// a family log: the box the decoded payload lands in.
 	static let log = Style([
-		decl(.margin, "var(--space-3) 0 0"),
+		StyleDecl.raw(.margin, "var(--space-3) 0 0"),
 		.padding(.three),
-		decl(.custom("background"), "var(--color-surface-muted, #f3f4f6)"),
+		StyleDecl.raw(.custom("background"), "var(--color-surface-muted, #f3f4f6)"),
 		.cornerRadius(.px(8)),
-		decl(.fontFamily, "ui-monospace, SFMono-Regular, Menlo, monospace"),
+		StyleDecl.raw(.fontFamily, "ui-monospace, SFMono-Regular, Menlo, monospace"),
 		.fontSize(.px(12)),
-		decl(.custom("min-height"), "2.2em"),
-		decl(.custom("white-space"), "pre-wrap"),
-		decl(.custom("word-break"), "break-all"),
-	])
+		.minHeight(.em(2.2)),
+		.whiteSpace(.preWrap),
+		StyleDecl.raw(.custom("word-break"), "break-all"),
+	].compactMap { $0 })
 
 	/// the scroll box the `scroll` control reports from.
 	static let scrollBox = Style([
 		.width(.px(360)),
 		.height(.px(90)),
 		.overflow(.auto),
-		decl(.border, "1px solid var(--color-border-subtle, #d1d5db)"),
+		StyleDecl.raw(.border, "1px solid var(--color-border-subtle, #d1d5db)"),
 		.cornerRadius(.px(8)),
 		.padding(.px(8)),
-	])
+	].compactMap { $0 })
 
 	/// the box's inner content — a `Text` span, not a div, so this rule rides
 	/// the span itself (the table spelled it `.deck-scroll-box span`).
 	static let scrollInner = Style([
 		.height(.px(280)),
 		.display(.block),
-		decl(.custom("white-space"), "nowrap"),
+		.whiteSpace(.nowrap),
 	])
 
 	/// the silent media fixture beside the media controls.
 	static let audio = Style([
 		.width(.px(320)),
 	])
-
-	/// one declaration the typed factory list does not name, through the audited
-	/// `raw` door.
-	///
-	/// the value is a literal, so a rejection is a programming error rather than
-	/// a runtime input: it traps at the first render instead of shipping a rule
-	/// that silently lost a declaration.
-	private static func decl(_ property: CSSProperty, _ value: String) -> StyleDecl {
-		guard let declaration = StyleDecl.raw(property, value) else {
-			preconditionFailure("DeckStyles: a raw declaration is not legal css")
-		}
-		return declaration
-	}
 }
 
 // MARK: - the deck document
@@ -238,136 +432,210 @@ func deckBody() -> ViewNode {
 		WebUICard(elevation: .outlined) {
 			Heading("pointer", level: .h2)
 			Div {
-				Text("down").styled(DeckStyles.control).id("deck-pd").onFragments(.pointerdown) { e in
-					logUpdate("pointer-log", pointerMessage("pointerdown", e.pointer()))
-				}
-				Text("move").styled(DeckStyles.control).id("deck-pm").onFragments(.pointermove) { e in
-					logUpdate("pointer-log", pointerMessage("pointermove", e.pointer()))
-				}
-				Text("up").styled(DeckStyles.control).id("deck-pu").onFragments(.pointerup) { e in
-					logUpdate("pointer-log", pointerMessage("pointerup", e.pointer()))
-				}
-				Text("cancel").styled(DeckStyles.control).id("deck-pc").onFragments(.pointercancel) { e in
-					logUpdate("pointer-log", pointerMessage("pointercancel", e.pointer()))
-				}
-				Text("enter").styled(DeckStyles.control).id("deck-pe").onFragments(.pointerenter) { e in
-					logUpdate("pointer-log", pointerMessage("pointerenter", e.pointer()))
-				}
-				Text("leave").styled(DeckStyles.control).id("deck-pl").onFragments(.pointerleave) { e in
-					logUpdate("pointer-log", pointerMessage("pointerleave", e.pointer()))
-				}
+				Text("down").styled(DeckStyles.control)
+					.region(DeckControl.pointerDown)
+					.testHook(DeckHook.pointerDown)
+					.onFragments(.pointerdown) { e in
+						logUpdate(.pointerLog, pointerMessage("pointerdown", e.pointer()))
+					}
+				Text("move").styled(DeckStyles.control)
+					.region(DeckControl.pointerMove)
+					.testHook(DeckHook.pointerMove)
+					.onFragments(.pointermove) { e in
+						logUpdate(.pointerLog, pointerMessage("pointermove", e.pointer()))
+					}
+				Text("up").styled(DeckStyles.control)
+					.region(DeckControl.pointerUp)
+					.testHook(DeckHook.pointerUp)
+					.onFragments(.pointerup) { e in
+						logUpdate(.pointerLog, pointerMessage("pointerup", e.pointer()))
+					}
+				Text("cancel").styled(DeckStyles.control)
+					.region(DeckControl.pointerCancel)
+					.testHook(DeckHook.pointerCancel)
+					.onFragments(.pointercancel) { e in
+						logUpdate(.pointerLog, pointerMessage("pointercancel", e.pointer()))
+					}
+				Text("enter").styled(DeckStyles.control)
+					.region(DeckControl.pointerEnter)
+					.testHook(DeckHook.pointerEnter)
+					.onFragments(.pointerenter) { e in
+						logUpdate(.pointerLog, pointerMessage("pointerenter", e.pointer()))
+					}
+				Text("leave").styled(DeckStyles.control)
+					.region(DeckControl.pointerLeave)
+					.testHook(DeckHook.pointerLeave)
+					.onFragments(.pointerleave) { e in
+						logUpdate(.pointerLog, pointerMessage("pointerleave", e.pointer()))
+					}
 			}
 			.styled(DeckStyles.row)
-			deckLog("pointer-log", "pointer log")
+			deckLog(.pointerLog, "pointer log")
 		}
 
 		// ── touch ──
 		WebUICard(elevation: .outlined) {
 			Heading("touch", level: .h2)
 			Div {
-				Text("start").styled(DeckStyles.control).id("deck-ts").onFragments(.touchstart) { e in
-					logUpdate("touch-log", touchMessage("touchstart", e.touch()))
-				}
-				Text("move").styled(DeckStyles.control).id("deck-tm").onFragments(.touchmove) { e in
-					logUpdate("touch-log", touchMessage("touchmove", e.touch()))
-				}
-				Text("end").styled(DeckStyles.control).id("deck-te").onFragments(.touchend) { e in
-					logUpdate("touch-log", touchMessage("touchend", e.touch()))
-				}
+				Text("start").styled(DeckStyles.control)
+					.region(DeckControl.touchStart)
+					.testHook(DeckHook.touchStart)
+					.onFragments(.touchstart) { e in
+						logUpdate(.touchLog, touchMessage("touchstart", e.touch()))
+					}
+				Text("move").styled(DeckStyles.control)
+					.region(DeckControl.touchMove)
+					.testHook(DeckHook.touchMove)
+					.onFragments(.touchmove) { e in
+						logUpdate(.touchLog, touchMessage("touchmove", e.touch()))
+					}
+				Text("end").styled(DeckStyles.control)
+					.region(DeckControl.touchEnd)
+					.testHook(DeckHook.touchEnd)
+					.onFragments(.touchend) { e in
+						logUpdate(.touchLog, touchMessage("touchend", e.touch()))
+					}
 			}
 			.styled(DeckStyles.row)
-			deckLog("touch-log", "touch log")
+			deckLog(.touchLog, "touch log")
 		}
 
 		// ── drag & drop ──
 		WebUICard(elevation: .outlined) {
 			Heading("drag & drop", level: .h2)
 			Div {
-				Text("start").styled(DeckStyles.control).id("deck-ds").onFragments(.dragstart) { e in
-					logUpdate("drag-log", dragMessage("dragstart", e.drag()))
-				}
-				Text("drag").styled(DeckStyles.control).id("deck-dr").onFragments(.drag) { e in
-					logUpdate("drag-log", dragMessage("drag", e.drag()))
-				}
-				Text("end").styled(DeckStyles.control).id("deck-de").onFragments(.dragend) { e in
-					logUpdate("drag-log", dragMessage("dragend", e.drag()))
-				}
-				Text("enter").styled(DeckStyles.control).id("deck-denter").onFragments(.dragenter) { e in
-					logUpdate("drag-log", dragMessage("dragenter", e.drag()))
-				}
-				Text("over").styled(DeckStyles.control).id("deck-dover").onFragments(.dragover) { e in
-					logUpdate("drag-log", dragMessage("dragover", e.drag()))
-				}
-				Text("leave").styled(DeckStyles.control).id("deck-dleave").onFragments(.dragleave) { e in
-					logUpdate("drag-log", dragMessage("dragleave", e.drag()))
-				}
-				Text("drop").styled(DeckStyles.control).id("deck-drop").onFragments(.drop) { e in
-					logUpdate("drag-log", dragMessage("drop", e.drag()))
-				}
+				Text("start").styled(DeckStyles.control)
+					.region(DeckControl.dragStart)
+					.testHook(DeckHook.dragStart)
+					.onFragments(.dragstart) { e in
+						logUpdate(.dragLog, dragMessage("dragstart", e.drag()))
+					}
+				Text("drag").styled(DeckStyles.control)
+					.region(DeckControl.dragMove)
+					.testHook(DeckHook.dragMove)
+					.onFragments(.drag) { e in
+						logUpdate(.dragLog, dragMessage("drag", e.drag()))
+					}
+				Text("end").styled(DeckStyles.control)
+					.region(DeckControl.dragEnd)
+					.testHook(DeckHook.dragEnd)
+					.onFragments(.dragend) { e in
+						logUpdate(.dragLog, dragMessage("dragend", e.drag()))
+					}
+				Text("enter").styled(DeckStyles.control)
+					.region(DeckControl.dragEnter)
+					.testHook(DeckHook.dragEnter)
+					.onFragments(.dragenter) { e in
+						logUpdate(.dragLog, dragMessage("dragenter", e.drag()))
+					}
+				Text("over").styled(DeckStyles.control)
+					.region(DeckControl.dragOver)
+					.testHook(DeckHook.dragOver)
+					.onFragments(.dragover) { e in
+						logUpdate(.dragLog, dragMessage("dragover", e.drag()))
+					}
+				Text("leave").styled(DeckStyles.control)
+					.region(DeckControl.dragLeave)
+					.testHook(DeckHook.dragLeave)
+					.onFragments(.dragleave) { e in
+						logUpdate(.dragLog, dragMessage("dragleave", e.drag()))
+					}
+				Text("drop").styled(DeckStyles.control)
+					.region(DeckControl.dropTarget)
+					.testHook(DeckHook.dropTarget)
+					.onFragments(.drop) { e in
+						logUpdate(.dragLog, dragMessage("drop", e.drag()))
+					}
 			}
 			.styled(DeckStyles.row)
-			deckLog("drag-log", "drag log")
+			deckLog(.dragLog, "drag log")
 		}
 
 		// ── clipboard ──
 		WebUICard(elevation: .outlined) {
 			Heading("clipboard", level: .h2)
 			Div {
-				Text("copy").styled(DeckStyles.control).id("deck-copy").onFragments(.copy) { e in
-					logUpdate("clipboard-log", pasteMessage("copy", e.paste()))
-				}
-				Text("cut").styled(DeckStyles.control).id("deck-cut").onFragments(.cut) { e in
-					logUpdate("clipboard-log", pasteMessage("cut", e.paste()))
-				}
-				Text("paste").styled(DeckStyles.control).id("deck-paste").onFragments(.paste) { e in
-					logUpdate("clipboard-log", pasteMessage("paste", e.paste()))
-				}
+				Text("copy").styled(DeckStyles.control)
+					.region(DeckControl.copy)
+					.testHook(DeckHook.copy)
+					.onFragments(.copy) { e in
+						logUpdate(.clipboardLog, pasteMessage("copy", e.paste()))
+					}
+				Text("cut").styled(DeckStyles.control)
+					.region(DeckControl.cut)
+					.testHook(DeckHook.cut)
+					.onFragments(.cut) { e in
+						logUpdate(.clipboardLog, pasteMessage("cut", e.paste()))
+					}
+				Text("paste").styled(DeckStyles.control)
+					.region(DeckControl.paste)
+					.testHook(DeckHook.paste)
+					.onFragments(.paste) { e in
+						logUpdate(.clipboardLog, pasteMessage("paste", e.paste()))
+					}
 			}
 			.styled(DeckStyles.row)
-			deckLog("clipboard-log", "clipboard log")
+			deckLog(.clipboardLog, "clipboard log")
 		}
 
 		// ── wheel & scroll ──
 		WebUICard(elevation: .outlined) {
 			Heading("wheel & scroll", level: .h2)
 			Div {
-				Text("wheel").styled(DeckStyles.control).id("deck-wheel").onFragments(.wheel) { e in
-					logUpdate("scroll-log", "wheel dx=\(fmt(e.wheel().deltaX)) dy=\(fmt(e.wheel().deltaY))")
-				}
+				Text("wheel").styled(DeckStyles.control)
+					.region(DeckControl.wheel)
+					.testHook(DeckHook.wheel)
+					.onFragments(.wheel) { e in
+						logUpdate(.scrollLog, "wheel dx=\(fmt(e.wheel().deltaX)) dy=\(fmt(e.wheel().deltaY))")
+					}
 				Div {
 					Text("scroll me — the box reports its scrollTop/scrollLeft.")
 						.styled(DeckStyles.scrollInner)
-						.id("deck-scroll-inner")
+						.region(DeckControl.scrollInner)
+						.testHook(DeckHook.scrollInner)
 				}
 				.styled(DeckStyles.scrollBox)
-				.id("deck-scroll")
+				.region(DeckControl.scrollBox)
+				.testHook(DeckHook.scrollBox)
 				.onFragments(.scroll) { e in
-					logUpdate("scroll-log", "scroll top=\(fmt(e.scroll().scrollTop)) left=\(fmt(e.scroll().scrollLeft))")
+					logUpdate(.scrollLog, "scroll top=\(fmt(e.scroll().scrollTop)) left=\(fmt(e.scroll().scrollLeft))")
 				}
 			}
 			.styled(DeckStyles.row)
-			deckLog("scroll-log", "scroll log")
+			deckLog(.scrollLog, "scroll log")
 		}
 
 		// ── misc ──
 		WebUICard(elevation: .outlined) {
 			Heading("misc", level: .h2)
 			Div {
-				Text("dblclick").styled(DeckStyles.control).id("deck-dbl").onFragments(.dblclick) { e in
-					logUpdate("misc-log", pointerMessage("dblclick", e.pointer()))
-				}
-				Text("context menu").styled(DeckStyles.control).id("deck-ctx").onFragments(.contextmenu) { e in
-					logUpdate("misc-log", pointerMessage("contextmenu", e.pointer()))
-				}
-				Text("animation").styled(DeckStyles.controlAnim).id("deck-anim").onFragments(.animationend) { e in
-					logUpdate("misc-log", "animationend name=\(e.animation().animationName)")
-				}
-				Text("transition").styled(DeckStyles.controlTran).id("deck-tran").onFragments(.transitionend) { e in
-					logUpdate("misc-log", "transitionend prop=\(e.transition().propertyName) t=\(fmt(e.transition().elapsedTime))")
-				}
+				Text("dblclick").styled(DeckStyles.control)
+					.region(DeckControl.doubleClick)
+					.testHook(DeckHook.doubleClick)
+					.onFragments(.dblclick) { e in
+						logUpdate(.miscLog, pointerMessage("dblclick", e.pointer()))
+					}
+				Text("context menu").styled(DeckStyles.control)
+					.region(DeckControl.contextMenu)
+					.testHook(DeckHook.contextMenu)
+					.onFragments(.contextmenu) { e in
+						logUpdate(.miscLog, pointerMessage("contextmenu", e.pointer()))
+					}
+				Text("animation").styled(DeckStyles.controlAnim)
+					.region(DeckControl.animation)
+					.testHook(DeckHook.animation)
+					.onFragments(.animationend) { e in
+						logUpdate(.miscLog, "animationend name=\(e.animation().animationName)")
+					}
+				Text("transition").styled(DeckStyles.controlTran)
+					.region(DeckControl.transition)
+					.testHook(DeckHook.transition)
+					.onFragments(.transitionend) { e in
+						logUpdate(.miscLog, "transitionend prop=\(e.transition().propertyName) t=\(fmt(e.transition().elapsedTime))")
+					}
 			}
 			.styled(DeckStyles.row)
-			deckLog("misc-log", "misc log")
+			deckLog(.miscLog, "misc log")
 		}
 
 		// ── media ──
@@ -380,53 +648,59 @@ func deckBody() -> ViewNode {
 					.flag(.playsinline)
 					.attribute("preload", "metadata")
 					.styled(DeckStyles.audio)
-					.id("deck-m-play")
+					.region(DeckControl.mediaPlay)
+					.testHook(DeckHook.mediaPlay)
 					.onFragments(.play) { e in
-						logUpdate("media-log", mediaMessage("play", e.media()))
+						logUpdate(.mediaLog, mediaMessage("play", e.media()))
 					}
 				Audio(src: "about:blank", controls: false, muted: true) {}
 					.flag(.playsinline)
 					.attribute("preload", "metadata")
 					.styled(DeckStyles.audio)
-					.id("deck-m-pause")
+					.region(DeckControl.mediaPause)
+					.testHook(DeckHook.mediaPause)
 					.onFragments(.pause) { e in
-						logUpdate("media-log", mediaMessage("pause", e.media()))
+						logUpdate(.mediaLog, mediaMessage("pause", e.media()))
 					}
 				Audio(src: "about:blank", controls: false, muted: true) {}
 					.flag(.playsinline)
 					.attribute("preload", "metadata")
 					.styled(DeckStyles.audio)
-					.id("deck-m-ended")
+					.region(DeckControl.mediaEnded)
+					.testHook(DeckHook.mediaEnded)
 					.onFragments(.ended) { e in
-						logUpdate("media-log", mediaMessage("ended", e.media()))
+						logUpdate(.mediaLog, mediaMessage("ended", e.media()))
 					}
 				Audio(src: "about:blank", controls: false, muted: true) {}
 					.flag(.playsinline)
 					.attribute("preload", "metadata")
 					.styled(DeckStyles.audio)
-					.id("deck-m-time")
+					.region(DeckControl.mediaTime)
+					.testHook(DeckHook.mediaTime)
 					.onFragments(.timeupdate) { e in
-						logUpdate("media-log", mediaMessage("timeupdate", e.media()))
+						logUpdate(.mediaLog, mediaMessage("timeupdate", e.media()))
 					}
 				Audio(src: "about:blank", controls: false, muted: true) {}
 					.flag(.playsinline)
 					.attribute("preload", "metadata")
 					.styled(DeckStyles.audio)
-					.id("deck-m-meta")
+					.region(DeckControl.mediaMetadata)
+					.testHook(DeckHook.mediaMetadata)
 					.onFragments(.loadedmetadata) { e in
-						logUpdate("media-log", mediaMessage("loadedmetadata", e.media()))
+						logUpdate(.mediaLog, mediaMessage("loadedmetadata", e.media()))
 					}
 				Audio(src: "about:blank", controls: false, muted: true) {}
 					.flag(.playsinline)
 					.attribute("preload", "metadata")
 					.styled(DeckStyles.audio)
-					.id("deck-m-err")
+					.region(DeckControl.mediaError)
+					.testHook(DeckHook.mediaError)
 					.onFragments(.error) { e in
-						logUpdate("media-log", mediaMessage("error", e.media()))
+						logUpdate(.mediaLog, mediaMessage("error", e.media()))
 					}
 			}
 			.styled(DeckStyles.row)
-			deckLog("media-log", "media log")
+			deckLog(.mediaLog, "media log")
 		}
 
 		// ── narrow by default: a click-only control ──
@@ -434,12 +708,15 @@ func deckBody() -> ViewNode {
 			Heading("narrow by default", level: .h2)
 			Paragraph("this control declares click only — hover/press noise must never reach it.")
 			Div {
-				Text("click only").styled(DeckStyles.control).id("deck-click").onFragments(.click) { e in
-					logUpdate("click-log", "click target=\(e.targetID ?? "<none>")")
-				}
+				Text("click only").styled(DeckStyles.control)
+					.region(DeckControl.clickOnly)
+					.testHook(DeckHook.clickOnly)
+					.onFragments(.click) { e in
+						logUpdate(.clickLog, "click target=\(e.targetID ?? "<none>")")
+					}
 			}
 			.styled(DeckStyles.row)
-			deckLog("click-log", "click log")
+			deckLog(.clickLog, "click log")
 		}
 	}
 	.styled(DeckStyles.deck)

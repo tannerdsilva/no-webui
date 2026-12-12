@@ -15,6 +15,31 @@ import WebUIDesignSystem
 // tokens, and every host override is a `Style` value. the style's selector is
 // its content token and its declarations are the value, so the class the
 // element carries and the rule the host sheet ships cannot drift apart.
+//
+// the ids are typed too: each probe button is a ``CascadeRegion`` case with a
+// ``CascadeHook`` beside it, so the served id is an opaque token and the gate
+// selects `[data-testid="…"]`.
+
+// MARK: - the page's identity vocabulary
+
+/// the three probe buttons, one per specificity pair.
+@IDScope
+enum CascadeRegion {
+	/// the plain `.button` override.
+	case base
+	/// the `.button--primary` override.
+	case primary
+	/// the `.button--icon.button--sm` override.
+	case size
+}
+
+/// the readable names `designer/cascade-probe.mjs` addresses: the exact names
+/// the page shipped before its ids were minted.
+enum CascadeHook: String, TestHook {
+	case base = "p-base"
+	case primary = "p-primary"
+	case size = "p-size"
+}
 
 // MARK: - the host style catalog
 
@@ -76,12 +101,13 @@ private let hostSheet = StyleSheet(name: "cascade-probe", layer: .host) {
 /// one probe button: the framework's own class tokens, plus the host style's
 /// token when the host page renders it.
 private func probeButton(
-	_ id: String,
+	_ region: some DOMTarget,
+	_ hook: some TestHook,
 	_ label: String,
 	classes: [SheetClass],
 	style: Style?
 ) -> ViewNode {
-	var attributes: [ElementAttribute] = [.id(id)]
+	var attributes: [ElementAttribute] = [.id(region), .testHook(hook)]
 	for token in classes {
 		attributes.append(.sheetClass(token))
 	}
@@ -97,19 +123,22 @@ private func probeButton(
 func page(styled: Bool) -> String {
 	let body: ViewNode = Element(.main, [.style(.padding, "2rem")]) {
 		probeButton(
-			"p-base",
+			CascadeRegion.base,
+			CascadeHook.base,
 			"base",
 			classes: [.button],
 			style: styled ? CascadeProbeStyles.base : nil
 		)
 		probeButton(
-			"p-primary",
+			CascadeRegion.primary,
+			CascadeHook.primary,
 			"primary",
 			classes: [.button, .buttonPrimary],
 			style: styled ? CascadeProbeStyles.primary : nil
 		)
 		probeButton(
-			"p-size",
+			CascadeRegion.size,
+			CascadeHook.size,
 			"size",
 			classes: [.button, .buttonIcon, .buttonSm],
 			style: styled ? CascadeProbeStyles.size : nil

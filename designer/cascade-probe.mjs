@@ -102,15 +102,16 @@ const browser = await chromium.launch();
 try {
 	const page = await browser.newPage();
 
-	// read one page's computed styles for the three probe ids.
+	// read one page's computed styles for the three probe buttons. the served
+	// ids are opaque tokens, so the page's own names are `data-testid` hooks.
 	const measure = (url) => page.goto(base + url, { waitUntil: "domcontentloaded" }).then(async () => {
 		await page.waitForTimeout(120);
 		return page.evaluate(() => {
 			const rootFs = parseFloat(getComputedStyle(document.documentElement).fontSize);
 			const styles = {};
-			for (const id of ["p-base", "p-primary", "p-size"]) {
-				const el = document.getElementById(id);
-				styles[id] = el
+			for (const hook of ["p-base", "p-primary", "p-size"]) {
+				const el = document.querySelector(`[data-testid="${hook}"]`);
+				styles[hook] = el
 					? {
 						padding: getComputedStyle(el).padding,
 						background: getComputedStyle(el).backgroundColor,
