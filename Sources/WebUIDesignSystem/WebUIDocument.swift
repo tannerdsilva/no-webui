@@ -49,6 +49,11 @@ public struct WebUIDocument: View {
 	/// `/__assets/css` — hosts serve the same bytes via
 	/// `DesignSystemAssets.minifiedCss`). pass `nil` to inline like before.
 	public let stylesheetURL: String?
+	/// the typed page scope this page declares (see ``PageScope``). when set, it
+	/// names the same sheet ``stylesheetURL`` does; the typed name wins, so a
+	/// page cannot link a scope it did not declare. `nil` keeps the untyped
+	/// door's behavior.
+	public let pageScope: PageScope?
 	/// A content-addressed theme catalog (see ``ThemeSheet``) to LINK after the base sheet.
 	///
 	/// When set, the inline theme is skipped: the sheet is immutable-cached, so a second
@@ -83,6 +88,7 @@ public struct WebUIDocument: View {
 		theme: WebUITheme = .standard,
 		rawStyles: [String] = [],
 		styleSheets: [StyleSheet] = [],
+		pageScope: PageScope? = nil,
 		stylesheetURL: String? = DesignSystemAssets.stylesheetURL,
 		themeStylesheetURL: String? = nil,
 		checkClasses: Bool = false
@@ -110,6 +116,7 @@ public struct WebUIDocument: View {
 			theme: theme,
 			rawStyles: rawStyles,
 			styleSheets: styleSheets,
+			pageScope: pageScope,
 			stylesheetURL: stylesheetURL,
 			themeStylesheetURL: themeStylesheetURL,
 			checkClasses: checkClasses
@@ -142,6 +149,7 @@ public struct WebUIDocument: View {
 		theme: WebUITheme = .standard,
 		rawStyles: [String] = [],
 		styleSheets: [StyleSheet] = [],
+		pageScope: PageScope? = nil,
 		stylesheetURL: String? = DesignSystemAssets.stylesheetURL,
 		themeStylesheetURL: String? = nil,
 		checkClasses: Bool = false
@@ -168,7 +176,10 @@ public struct WebUIDocument: View {
 		self.theme = theme
 		self.rawStyles = rawStyles
 		self.styleSheets = styleSheets
-		self.stylesheetURL = stylesheetURL
+		self.pageScope = pageScope
+		// the typed scope wins: the two doors name the same sheet, and the typed
+		// name is the one that cannot drift.
+		self.stylesheetURL = pageScope.map { DesignSystemAssets.stylesheetURL(for: $0) } ?? stylesheetURL
 		self.themeStylesheetURL = themeStylesheetURL
 		self.checkClasses = checkClasses
 	}
@@ -198,6 +209,7 @@ public struct WebUIDocument: View {
 		theme: WebUITheme = .standard,
 		rawStyles: [String] = [],
 		styleSheets: [StyleSheet] = [],
+		pageScope: PageScope? = nil,
 		stylesheetURL: String? = DesignSystemAssets.stylesheetURL,
 		themeStylesheetURL: String? = nil,
 		checkClasses: Bool = false
@@ -225,6 +237,7 @@ public struct WebUIDocument: View {
 			theme: theme,
 			rawStyles: rawStyles,
 			styleSheets: styleSheets,
+			pageScope: pageScope,
 			stylesheetURL: stylesheetURL,
 			themeStylesheetURL: themeStylesheetURL,
 			checkClasses: checkClasses
@@ -267,6 +280,7 @@ public struct WebUIDocument: View {
 		theme: WebUITheme = .standard,
 		rawStyles: [String] = [],
 		styleSheets: [StyleSheet] = [],
+		pageScope: PageScope? = nil,
 		stylesheetURL: String? = DesignSystemAssets.stylesheetURL,
 		themeStylesheetURL: String? = nil,
 		checkClasses: Bool = false
@@ -294,6 +308,7 @@ public struct WebUIDocument: View {
 			theme: theme,
 			rawStyles: rawStyles,
 			styleSheets: styleSheets,
+			pageScope: pageScope,
 			stylesheetURL: stylesheetURL,
 			themeStylesheetURL: themeStylesheetURL,
 			checkClasses: checkClasses

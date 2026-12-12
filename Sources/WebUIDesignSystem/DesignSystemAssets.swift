@@ -99,6 +99,17 @@ public enum DesignSystemAssets {
 		return shard.url
 	}
 
+	/// the url of the build-time shard a typed page scope names, or the full
+	/// sheet's url when the build did not produce that scope — never nil, for the
+	/// same reason the string door never returns nil.
+	///
+	/// this is the typed door: a page names ``PageScope`` instead of spelling its
+	/// name, so a scope the build does not know is a compile error rather than a
+	/// silent fallback to the full sheet.
+	public static func stylesheetURL(for scope: PageScope) -> String {
+		stylesheetURL(for: scope.name)
+	}
+
 	/// declare the classes a page uses and get the pruned sheet's url.
 	///
 	/// this is the page's half of the reachability contract: the document says

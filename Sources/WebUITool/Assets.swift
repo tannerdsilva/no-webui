@@ -21,6 +21,7 @@ enum WebUIAssetTool {
         var outputPath: String?
         var tokensOutputPath: String?
         var sheetClassOutputPath: String?
+        var pageScopeOutputPath: String?
         var manifestOutputPath: String?
         var usedTokensPath: String?
         var cssScopesPath: String?
@@ -56,6 +57,8 @@ enum WebUIAssetTool {
                 tokensOutputPath = iterator.next()
             case "--sheet-class-output":
                 sheetClassOutputPath = iterator.next()
+            case "--page-scope-output":
+                pageScopeOutputPath = iterator.next()
             case "--manifest-output":
                 manifestOutputPath = iterator.next()
             case "--used-tokens":
@@ -75,8 +78,8 @@ enum WebUIAssetTool {
             }
         }
 
-        guard outputPath != nil || tokensOutputPath != nil || sheetClassOutputPath != nil || islandsOutputPath != nil else {
-            print("usage: WebUIAssetTool --css-input <path> --js-input <path> --engine-input <path> --shell-input <path> --ext-input <path> --output <path> [--tokens-output <path>] [--sheet-class-output <path>] [--manifest-output <path>] [--used-tokens <path>] [--css-scopes <path>] [--guard-css <path>]… | --embed-manifest <json> --output <path> [--manifest-output <path>] | --islands-manifest <json> --islands-output <path>")
+        guard outputPath != nil || tokensOutputPath != nil || sheetClassOutputPath != nil || pageScopeOutputPath != nil || islandsOutputPath != nil else {
+            print("usage: WebUIAssetTool --css-input <path> --js-input <path> --engine-input <path> --shell-input <path> --ext-input <path> --output <path> [--tokens-output <path>] [--sheet-class-output <path>] [--page-scope-output <path>] [--manifest-output <path>] [--used-tokens <path>] [--css-scopes <path>] [--guard-css <path>]… | --embed-manifest <json> --output <path> [--manifest-output <path>] | --islands-manifest <json> --islands-output <path>")
             exit(1)
         }
 
@@ -254,6 +257,27 @@ enum WebUIAssetTool {
                 exit(1)
             }
             print("generated \(sheetClassOutputPath) (\(members.count) sheet classes)")
+        }
+
+        // the typed page-scope catalog: one `@inlinable static var` per scope
+        // in `designer/assets/page-scopes.txt`, generated into
+        // `WebUIDesignSystem` alone. the scope file is the same build input the
+        // shard pass prunes against (`--css-scopes`), so one read names both
+        // the shards and the members.
+        if let pageScopeOutputPath {
+            guard let cssScopesPath else {
+                print("usage: --page-scope-output requires --css-scopes <path>")
+                exit(1)
+            }
+            do {
+                let scopes = try CSSScopeFile.load(from: cssScopesPath)
+                let source = PageScopeCodegen.source(for: scopes)
+                try source.write(toFile: pageScopeOutputPath, atomically: true, encoding: .utf8)
+                print("generated \(pageScopeOutputPath) (\(scopes.count) page scopes)")
+            } catch {
+                print("error: \(error)")
+                exit(1)
+            }
         }
 
         if let outputPath {

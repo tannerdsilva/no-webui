@@ -9,16 +9,19 @@ struct BuildError: Error, CustomStringConvertible {
 	init(_ description: String) { self.description = description }
 }
 
-/// the framework's generated sources, both of them, from one build-tool plugin:
-/// the designer assets (`Assets+Generated.swift`, `DesignTokens+Generated.swift`)
-/// and the icon catalog (`IconLibrary.swift`). they were two plugins until the
+/// the framework's generated sources, from one build-tool plugin: the designer
+/// assets (`Assets+Generated.swift`, `DesignTokens+Generated.swift`,
+/// `SheetClass+Generated.swift`, `PageScope+Generated.swift`) and the icon
+/// catalog (`IconLibrary.swift`). they were two plugins until the
 /// tooling consolidation; one target can host both commands, and a target that
 /// wants both no longer has to name two plugins.
 ///
 /// the halves are target-sensitive in different ways:
-///   - `WebUIDesignSystem` gets the token vocabulary only — the wasm-clean core
-///     embeds it so `DesignToken` stays reachable from the client build without
-///     rawdog, while the server-bound `WebUI` embeds the assets themselves;
+///   - `WebUIDesignSystem` gets the generated catalogs — the token vocabulary,
+///     the class catalog and the page-scope catalog. the wasm-clean core embeds
+///     the vocabulary so `DesignToken` stays reachable from the client build
+///     without rawdog, while the server-bound `WebUI` embeds the assets
+///     themselves;
 ///   - `WebUI` gets the assets and the icon catalog;
 ///   - any other target gets the assets, read from this package's `designer/`.
 ///
@@ -95,18 +98,30 @@ struct WebUIBuildPlugin: BuildToolPlugin {
 			// second copy in `WebUI` would be a distinct type under one name.
 			let sheetClassOutputURL = context.pluginWorkDirectoryURL
 				.appendingPathComponent("SheetClass+Generated.swift")
+			// the typed page-scope catalog: the same `page-scopes.txt` the shard
+			// pass prunes against, turned into compile-time members so a page
+			// never spells a scope string. required — `WebUIDocument` carries the
+			// typed door, so a build without the catalog would not compile.
+			let scopesFile = assetsDir.appendingPathComponent("page-scopes.txt")
+			guard FileManager.default.fileExists(atPath: scopesFile.path) else {
+				throw BuildError("designer/assets/page-scopes.txt not found at \(assetsDir.path) — the generated PageScope catalog is required")
+			}
+			let pageScopeOutputURL = context.pluginWorkDirectoryURL
+				.appendingPathComponent("PageScope+Generated.swift")
 			return [
 				.buildCommand(
-					displayName: "Generating DesignToken and SheetClass from designer/assets/",
+					displayName: "Generating DesignToken, SheetClass and PageScope from designer/assets/",
 					executable: assetTool.url,
 					arguments: [
 						"assets",
 						"--css-input", cssFile.path,
 						"--tokens-output", tokensOutputURL.path,
 						"--sheet-class-output", sheetClassOutputURL.path,
+						"--css-scopes", scopesFile.path,
+						"--page-scope-output", pageScopeOutputURL.path,
 					],
-					inputFiles: [cssFile],
-					outputFiles: [tokensOutputURL, sheetClassOutputURL]
+					inputFiles: [cssFile, scopesFile],
+					outputFiles: [tokensOutputURL, sheetClassOutputURL, pageScopeOutputURL]
 				)
 			]
 		}
