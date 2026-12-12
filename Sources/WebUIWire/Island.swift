@@ -78,6 +78,16 @@ public protocol Island: Sendable {
 	/// decoding garbage.
 	static var schemaVersion: UInt16 { get }
 
+	/// this island's identity as a value: the capability grant, the artifact
+	/// url the engine fetches, the hostcall capabilities and the resize flag.
+	///
+	/// derived from ``name``, ``capabilities`` and ``resizes`` by default, so a
+	/// conformer that declares those three already has a handle and a page can
+	/// carry the identity without naming the island type. a conformer whose
+	/// artifact is served from a different path, or whose grant is wider than
+	/// its own body implies, declares the handle instead.
+	static var handle: IslandHandle { get }
+
 	/// the region's output for a given input.
 	///
 	/// `width` is the measured container width in css pixels, or `nil` when
@@ -99,6 +109,13 @@ extension Island {
 	/// the legacy wire by default: the frame's schema word stays zero, which is
 	/// what every 6.x typed frame already carried in its reserved bytes.
 	public static var schemaVersion: UInt16 { 0 }
+
+	/// the identity a conformer that declares only `name`/`capabilities`/
+	/// `resizes` already has: the grant, the engine's lazy-fetch url for it,
+	/// and the two flags.
+	public static var handle: IslandHandle {
+		IslandHandle(name: name, capabilities: capabilities, resizes: resizes)
+	}
 }
 
 // MARK: - the interactive island contract
@@ -209,6 +226,10 @@ public protocol InteractiveIsland: Sendable {
 	/// that expects either `0` or nothing.
 	static var schemaVersion: UInt16 { get }
 
+	/// this island's identity as a value, as ``Island/handle`` is: the grant,
+	/// the artifact url, the hostcall capabilities and the resize flag.
+	static var handle: IslandHandle { get }
+
 	/// the WUI2 room this island's pose writes ride, or `nil` for an island
 	/// that speaks no collaborative transport.
 	///
@@ -270,6 +291,12 @@ extension InteractiveIsland {
 	/// `1`, and the legacy `0` stays readable.
 	public static var schemaVersion: UInt16 { 1 }
 
+	/// the identity a conformer that declares only `name`/`capabilities`/
+	/// `resizes` already has, as ``Island/handle`` is.
+	public static var handle: IslandHandle {
+		IslandHandle(name: name, capabilities: capabilities, resizes: resizes)
+	}
+
 	/// no collaborative transport by default.
 	public static var syncRoom: String? { nil }
 
@@ -313,3 +340,58 @@ public protocol WorkerCompute: Sendable {
 	/// the request's answer: one byte array in, one byte array out.
 	static func compute(_ request: [UInt8]) -> [UInt8]
 }
+
+// MARK: - the descriptor and the seeded region identity
+//
+// the handle is the island's identity as a value; these two doors are what a
+// mount and an artifact do with it. a document records the descriptor the
+// handle names (so a page's grant and its region cannot drift), and an island
+// artifact seeds the identity of the events it decodes from the handle and the
+// engine's region key (so the identity is a property of the declaration rather
+// than of the moment the region mounted).
+
+extension IslandDescriptor {
+	/// the descriptor a handle names: the grant, the artifact url, the hostcall
+	/// capabilities and the resize flag, straight off the island's identity.
+	public init(handle: IslandHandle) {
+		self.init(
+			name: handle.name,
+			entryURL: handle.assetURL,
+			capabilities: handle.capabilities,
+			resizes: handle.resizes
+		)
+	}
+}
+
+extension IslandHandle {
+	/// the `island` domain salt: those six ascii bytes as a seed word.
+	///
+	/// `DOMTarget` mints over the bare seed, so the salt is what keeps an
+	/// island's region identity from ever colliding with an element's id.
+	private static let domainSalt: UInt64 = 0x6973_6c61_6e64
+
+	/// the deterministic root identity of this island's region `key`.
+	///
+	/// the engine keys a region by the id it minted (`r1`, `r2`, …) and hands
+	/// it to the artifact in the mount envelope; the artifact needs one
+	/// `ComponentID` for the events it decodes. seeding it from the handle and
+	/// that key makes the identity a property of the declaration: two mounts of
+	/// one island are two identities, a re-mount of one region is the same one,
+	/// and no process-wide counter is involved.
+	///
+	/// the fold is ``StyleHash``'s under ``domainSalt``, so the token is
+	/// identical on the host, in an embedded wasm island and in a test.
+	public func componentToken(region key: String = "") -> IDToken {
+		var hash = StyleHash(seed: IslandHandle.domainSalt)
+		hash.combine(name)
+		hash.combine(key)
+		return IDToken(rawHash: hash.state)
+	}
+
+	/// the `ComponentID` an event fired in `region` names: the 8-byte token, so
+	/// the wire id is derived on demand and never chosen by a call site.
+	public func componentID(region key: String = "") -> ComponentID {
+		ComponentID(componentToken(region: key))
+	}
+}
+

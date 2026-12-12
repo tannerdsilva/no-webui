@@ -141,6 +141,42 @@ public struct RuntimeConfig: Sendable, Encodable {
 		return copy
 	}
 
+	/// a config that grants `islands`: the handles' names join
+	/// ``capabilities`` and their artifact urls join ``islandURLs``, exactly as
+	/// a mounted region folds them.
+	///
+	/// `base` is the config those grants fold into — the render token, the
+	/// build stamp and every other knob a page already set — so a host that
+	/// serves its islands from a handle table writes one expression instead of
+	/// a hand-maintained name list beside a hand-maintained url table.
+	///
+	/// an empty list leaves `base` byte-identical, and a handle whose name is
+	/// empty is never granted (``IslandHandle/isGrantable``), so a
+	/// default-initialized handle grants nothing.
+	public init(islands: [IslandHandle], base: RuntimeConfig = RuntimeConfig()) {
+		self = base.addingIslands(islands)
+	}
+
+	/// a copy of this config with `islands` folded in: each grantable handle's
+	/// name joins ``capabilities`` (caller order first, then first-seen order,
+	/// deduped) and its ``IslandHandle/assetURL`` joins ``islandURLs``.
+	///
+	/// a url the caller already published for a name wins: a host's
+	/// content-addressed path is the one the engine should fetch, and the
+	/// handle only knows the stable alias — the same precedence a mounted
+	/// region's descriptor folds under.
+	public func addingIslands(_ islands: [IslandHandle]) -> RuntimeConfig {
+		let grantable = islands.filter { $0.isGrantable }
+		guard !grantable.isEmpty else { return self }
+		var folded = addingCapabilities(grantable.map { $0.name })
+		var urls = folded.islandURLs ?? [:]
+		for island in grantable where urls[island.name] == nil {
+			urls[island.name] = island.assetURL
+		}
+		folded.islandURLs = urls
+		return folded
+	}
+
 	public var isEmpty: Bool {
 		wsUrl == nil && wsReconnect == nil && wsMaxReconnectDelayMs == nil
 			&& wsPingIntervalMs == nil && wsPongTimeoutMs == nil && maxQueueSize == nil

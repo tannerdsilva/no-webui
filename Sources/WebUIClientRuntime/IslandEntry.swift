@@ -572,12 +572,18 @@ public final class InteractiveRegionTable<I: InteractiveIsland>: Sendable {
 	/// the one place a decoded action steps a region, shared by the json
 	/// `dispatch` door and the binary `.action` channel so the two spellings of
 	/// one action cannot diverge.
+	///
+	/// the event's component is the region's seeded root identity — the island's
+	/// ``InteractiveIsland/handle`` folded with the region key the engine minted
+	/// — so a decoder that reads `event.component` sees an id it could also
+	/// derive on the page, instead of one constant for every island in the
+	/// world.
 	private func apply(key: ActionKey, value: String?, to region: String) -> (state: I.State, width: Int?)? {
 		// the event is derived, not carried: an input/change is the one case
 		// with a value, and a conformer that wants it implements
 		// `init?(key:event:)` instead of the slots-only door.
 		let event = EventData(
-			component: ComponentID("island"),
+			component: I.handle.componentID(region: region),
 			event: value == nil ? .click : .input,
 			data: value.map { ["value": JSONValue.string($0)] } ?? [:]
 		)
@@ -681,7 +687,11 @@ private func writeRegionFrame(_ html: String) -> Int32 {
 
 #if os(WASI)
 /// the mount envelope's region id, or `""` when it names none.
-private func islandRegion(_ argsJSON: String) -> String {
+///
+/// internal rather than file-private: the typed entry doors
+/// (`TypedIslandEntry`) seed their region identity from the same key, so the
+/// two spellings of "which region is this" cannot diverge.
+func islandRegion(_ argsJSON: String) -> String {
 	guard let root = try? JSONValue.parse(argsJSON),
 	      case .object(let dict) = root else {
 		return ""
