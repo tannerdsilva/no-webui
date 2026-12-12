@@ -10,7 +10,7 @@
 # forced it. `Tests/WebUITests/FrozenSurfaceTests.swift` fails when this
 # file and a fresh extraction diverge, naming every added and removed symbol.
 #
-# re-measured 2026-12-12: 11323 symbols across 12 modules.
+# re-measured 2026-12-12: 11351 symbols across 12 modules.
 
 ## WebUIWire
 
@@ -1124,6 +1124,7 @@ ElementAttribute.role(_:)
 ElementAttribute.rows(_:)
 ElementAttribute.rowspan(_:)
 ElementAttribute.scope(_:)
+ElementAttribute.scopedBehavior(name:local:)
 ElementAttribute.scopedFor(_:)
 ElementAttribute.scopedID(_:)
 ElementAttribute.sheetClass(_:)
@@ -3581,6 +3582,7 @@ CanvaScene.marquee(_:mode:)
 CanvaScene.moveSelection(by:)
 CanvaScene.moveShape(_:by:)
 CanvaScene.palette
+CanvaScene.palette(for:)
 CanvaScene.poseDigest()
 CanvaScene.poseFields(of:)
 CanvaScene.position(of:)
@@ -6353,12 +6355,6 @@ Elevation.init(rawValue:)
 Elevation.outlined
 ElevationBearing
 ElevationBearing.elevation
-Emphasis
-Emphasis.ghost
-Emphasis.init(rawValue:)
-Emphasis.link
-Emphasis.outline
-Emphasis.solid
 GanttBarState
 GanttBarState.active
 GanttBarState.done
@@ -8519,6 +8515,12 @@ Tone.success
 Tone.warning
 ToneBearing
 ToneBearing.tone
+ToneEmphasis
+ToneEmphasis.ghost
+ToneEmphasis.init(rawValue:)
+ToneEmphasis.link
+ToneEmphasis.outline
+ToneEmphasis.solid
 ToolbarItem
 ToolbarItem.Placement
 ToolbarItem.Placement.leading
@@ -8559,6 +8561,7 @@ WebUIAccordion.appearance
 WebUIAccordion.body
 WebUIAccordion.id
 WebUIAccordion.init(items:appearance:id:onToggle:)
+WebUIAccordion.init(items:appearance:target:onToggle:)
 WebUIAccordion.items
 WebUIAccordion.onToggle
 WebUIActionSheet
@@ -8571,6 +8574,7 @@ WebUIActionSheet.body
 WebUIActionSheet.cancel
 WebUIActionSheet.id
 WebUIActionSheet.init(title:sub:actions:cancel:id:onSelect:)
+WebUIActionSheet.init(title:sub:actions:cancel:target:onSelect:)
 WebUIActionSheet.onSelect
 WebUIActionSheet.sub
 WebUIActionSheet.title
@@ -8666,8 +8670,10 @@ WebUIBanner.dismissible
 WebUIBanner.icon
 WebUIBanner.id
 WebUIBanner.init(tone:title:message:dismissible:icon:id:)
+WebUIBanner.init(tone:title:message:dismissible:icon:target:)
 WebUIBanner.message
 WebUIBanner.onDismiss
+WebUIBanner.target
 WebUIBanner.title
 WebUIBanner.tone
 WebUIBell
@@ -8687,6 +8693,7 @@ WebUIBottomNav.Item.label
 WebUIBottomNav.body
 WebUIBottomNav.id
 WebUIBottomNav.init(items:id:onSelect:)
+WebUIBottomNav.init(items:target:onSelect:)
 WebUIBottomNav.items
 WebUIBottomNav.onSelect
 WebUIBottomSheet
@@ -8697,6 +8704,8 @@ WebUIBottomSheet.hasFooter
 WebUIBottomSheet.id
 WebUIBottomSheet.init(title:position:id:onDismiss:content:)
 WebUIBottomSheet.init(title:position:id:onDismiss:content:footer:)
+WebUIBottomSheet.init(title:position:target:onDismiss:content:)
+WebUIBottomSheet.init(title:position:target:onDismiss:content:footer:)
 WebUIBottomSheet.onDismiss
 WebUIBottomSheet.position
 WebUIBottomSheet.title
@@ -8780,7 +8789,7 @@ WebUICardInput
 WebUICardInput.body
 WebUICardInput.brand
 WebUICardInput.holder
-WebUICardInput.init(number:holder:brand:)
+WebUICardInput.init(number:holder:brand:id:)
 WebUICardInput.number
 WebUICarousel
 WebUICarousel.body
@@ -8862,6 +8871,7 @@ WebUIComboBox.body
 WebUIComboBox.emptyMessage
 WebUIComboBox.id
 WebUIComboBox.init(placeholder:options:emptyMessage:id:onChange:)
+WebUIComboBox.init(placeholder:options:emptyMessage:target:onChange:)
 WebUIComboBox.onChange
 WebUIComboBox.options
 WebUIComboBox.placeholder
@@ -8876,6 +8886,7 @@ WebUICommandPalette.commands
 WebUICommandPalette.footer
 WebUICommandPalette.id
 WebUICommandPalette.init(commands:placeholder:footer:id:onSelect:)
+WebUICommandPalette.init(commands:placeholder:footer:target:onSelect:)
 WebUICommandPalette.onSelect
 WebUICommandPalette.placeholder
 WebUIComposer
@@ -8885,10 +8896,12 @@ WebUIComposer.disabled
 WebUIComposer.hint
 WebUIComposer.id
 WebUIComposer.init(placeholder:inputID:id:disabled:ariaLabel:onSubmit:onAttach:hint:)
+WebUIComposer.init(placeholder:target:inputID:disabled:ariaLabel:onSubmit:onAttach:hint:)
 WebUIComposer.inputID
 WebUIComposer.onAttach
 WebUIComposer.onSubmit
 WebUIComposer.placeholder
+WebUIComposer.target
 WebUIContextMenu
 WebUIContextMenu.body
 WebUIContextMenu.id
@@ -9021,6 +9034,8 @@ WebUIDrawer.hasFooter
 WebUIDrawer.id
 WebUIDrawer.init(title:edge:size:id:onDismiss:content:)
 WebUIDrawer.init(title:edge:size:id:onDismiss:content:footer:)
+WebUIDrawer.init(title:edge:size:target:onDismiss:content:)
+WebUIDrawer.init(title:edge:size:target:onDismiss:content:footer:)
 WebUIDrawer.onDismiss
 WebUIDrawer.size
 WebUIDrawer.title
@@ -9193,6 +9208,7 @@ WebUILightbox.count
 WebUILightbox.id
 WebUILightbox.image
 WebUILightbox.init(image:caption:count:id:onNavigate:)
+WebUILightbox.init(image:caption:count:target:onNavigate:)
 WebUILightbox.onNavigate
 WebUIListItem
 WebUIListItem.icon
@@ -9462,8 +9478,10 @@ WebUISearchField.ariaLabel
 WebUISearchField.body
 WebUISearchField.id
 WebUISearchField.init(placeholder:id:value:ariaLabel:onInput:)
+WebUISearchField.init(placeholder:target:value:ariaLabel:onInput:)
 WebUISearchField.onInput
 WebUISearchField.placeholder
+WebUISearchField.target
 WebUISearchField.value
 WebUISegmentedControl
 WebUISegmentedControl.body
@@ -9544,6 +9562,7 @@ WebUISplitButton.body
 WebUISplitButton.caret
 WebUISplitButton.id
 WebUISplitButton.init(_:caret:id:onSelect:)
+WebUISplitButton.init(_:caret:target:onSelect:)
 WebUISplitButton.label
 WebUISplitButton.onSelect
 WebUISplitView
@@ -9558,6 +9577,7 @@ WebUISplitView.Orientation.vertical
 WebUISplitView.body
 WebUISplitView.collapsible
 WebUISplitView.id
+WebUISplitView.init(orientation:ratio:minimum:maximum:collapsible:id:leading:trailing:)
 WebUISplitView.init(orientation:ratio:minimum:maximum:storageKey:collapsible:id:leading:trailing:)
 WebUISplitView.leading
 WebUISplitView.maximum
@@ -9587,9 +9607,12 @@ WebUIStatCard.trend
 WebUIStatCard.value
 WebUIStatusBar
 WebUIStatusBar.Item
+WebUIStatusBar.Item.hook
 WebUIStatusBar.Item.icon
 WebUIStatusBar.Item.id
 WebUIStatusBar.Item.init(label:value:icon:id:)
+WebUIStatusBar.Item.init(label:value:icon:region:)
+WebUIStatusBar.Item.init(label:value:icon:region:hook:)
 WebUIStatusBar.Item.label
 WebUIStatusBar.Item.value
 WebUIStatusBar.body
@@ -9836,6 +9859,10 @@ WebUITree.init(nodes:id:expanded:selected:onToggle:)
 WebUITree.nodes
 WebUITree.onToggle
 WebUITree.selected
+WebUITurnRegion
+WebUITurnRegion.text
+WebUITurnRegion.thinking
+WebUITurnRegion.token
 WebUITurnSummary
 WebUITurnSummary.body
 WebUITurnSummary.init(_:)
@@ -11135,6 +11162,7 @@ PageRequest.query
 PageRequest.render(on:_:)
 PageRequest.renderSession
 PageRequest.renderToken
+PageRequest.subjectID
 PageScope
 PageScope.$current
 PageScope.actions(of:)
