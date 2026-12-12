@@ -2,10 +2,11 @@ import Synchronization
 import Testing
 import WebUI
 
-// `Switch` is the headless switch: a `<label>` wrapping a checkbox, then a
-// track span wrapping a knob span, and nothing else. zero css opinion — the
-// caller names the three classes (or none) and styles the shape the structure
-// already describes.
+// `Toggle`'s headless door is the switch: a `<label>` wrapping a checkbox,
+// then a track span wrapping a knob span, and nothing else. zero css opinion —
+// the caller names the three classes (or none) and styles the shape the
+// structure already describes. that door selects the switch renderer itself,
+// so `.toggleStyle(.switch)` would only re-select the shape already drawing.
 //
 // `data-no-restore` is always emitted. the engine's restore pass would
 // otherwise put the pre-patch checked state back over the state the server
@@ -25,7 +26,7 @@ struct HeadlessSwitchTests {
 
 	@Test("the default switch is the label, the checkbox and the two bare spans")
 	func defaultBytes() {
-		let html = Switch(isOn: false).markup.html
+		let html = Toggle(isOn: false).markup.html
 		#expect(
 			html == "<label><input type=\"checkbox\" data-no-restore><span><span></span></span></label>",
 			"the default bytes moved: \(html)"
@@ -34,7 +35,7 @@ struct HeadlessSwitchTests {
 
 	@Test("every option lands in the documented order")
 	func allOptionsBytes() {
-		let html = Switch(
+		let html = Toggle(
 			id: "s1",
 			isOn: true,
 			value: "on",
@@ -54,13 +55,13 @@ struct HeadlessSwitchTests {
 
 	@Test("isOn false emits no checked attribute")
 	func offOmitsChecked() {
-		let html = Switch(isOn: false).markup.html
+		let html = Toggle(isOn: false).markup.html
 		#expect(!html.contains("checked"), "the off switch shipped a checked flag: \(html)")
 	}
 
 	@Test("isOn true emits the bare checked flag")
 	func onEmitsChecked() {
-		let html = Switch(isOn: true).markup.html
+		let html = Toggle(isOn: true).markup.html
 		#expect(
 			html == "<label><input type=\"checkbox\" checked data-no-restore><span><span></span></span></label>",
 			"the checked flag moved: \(html)"
@@ -69,9 +70,9 @@ struct HeadlessSwitchTests {
 
 	@Test("every switch carries data-no-restore, wired or not")
 	func noRestoreAlwaysShips() {
-		let plain = Switch(isOn: true).markup.html
+		let plain = Toggle(isOn: true).markup.html
 		let wired = RenderContext.$current.withValue(RenderContext(router: EventRouter())) {
-			Switch(id: "s1", isOn: true, onChange: { _ in }).markup.html
+			Toggle(id: "s1", isOn: true, onChange: { _ in }).markup.html
 		}
 		#expect(plain.contains("data-no-restore>"), "the restore opt-out went missing: \(plain)")
 		#expect(wired.contains("data-no-restore "), "the restore opt-out vanished under wiring: \(wired)")
@@ -79,8 +80,8 @@ struct HeadlessSwitchTests {
 
 	@Test("value only ships when the caller passes one")
 	func valueIsOptional() {
-		let bare = Switch(isOn: false).markup.html
-		let valued = Switch(isOn: false, value: "on").markup.html
+		let bare = Toggle(isOn: false).markup.html
+		let valued = Toggle(isOn: false, value: "on").markup.html
 		#expect(!bare.contains("value="), "a nil value shipped an attribute: \(bare)")
 		#expect(valued.contains("value=\"on\""), "the value went missing: \(valued)")
 	}
@@ -89,13 +90,13 @@ struct HeadlessSwitchTests {
 
 	@Test("the default emits no class attribute anywhere")
 	func noDefaultClasses() {
-		let html = Switch(isOn: true).markup.html
+		let html = Toggle(isOn: true).markup.html
 		#expect(!html.contains("class="), "a class attribute shipped on the default: \(html)")
 	}
 
 	@Test("each class lands on its own element and nowhere else")
 	func classesStayOnTheirElements() {
-		let html = Switch(
+		let html = Toggle(
 			isOn: false,
 			labelClass: ClassName("switch"),
 			trackClass: ClassName("switch__track"),
@@ -113,7 +114,7 @@ struct HeadlessSwitchTests {
 	func onChangeWiresTheInput() {
 		let router = EventRouter()
 		let html = RenderContext.$current.withValue(RenderContext(router: router)) {
-			Switch(id: "s1", isOn: true, onChange: { _ in }).markup.html
+			Toggle(id: "s1", isOn: true, onChange: { _ in }).markup.html
 		}
 		#expect(router.handlerCount == 1, "the switch registered \(router.handlerCount) handlers")
 		#expect(
@@ -126,7 +127,7 @@ struct HeadlessSwitchTests {
 	func nilHandlerIsSilent() {
 		let router = EventRouter()
 		let html = RenderContext.$current.withValue(RenderContext(router: router)) {
-			Switch(id: "s1", isOn: true).markup.html
+			Toggle(id: "s1", isOn: true).markup.html
 		}
 		#expect(router.handlerCount == 0, "a static switch registered \(router.handlerCount) handlers")
 		#expect(!html.contains("data-component-id"), "a static switch shipped a routing id: \(html)")
@@ -138,7 +139,7 @@ struct HeadlessSwitchTests {
 		let router = EventRouter()
 		let received = Mutex<[Bool]>([])
 		let html = RenderContext.$current.withValue(RenderContext(router: router)) {
-			Switch(id: "s1", isOn: true, value: "on", onChange: { isOn in
+			Toggle(id: "s1", isOn: true, value: "on", onChange: { isOn in
 				received.withLock { $0.append(isOn) }
 			}).markup.html
 		}
@@ -158,7 +159,7 @@ struct HeadlessSwitchTests {
 
 	@Test("a hostile aria label escapes through the aria door")
 	func hostileAriaLabelEscapes() {
-		let html = Switch(isOn: false, ariaLabel: "Notify \"now\" & <later>").markup.html
+		let html = Toggle(isOn: false, ariaLabel: "Notify \"now\" & <later>").markup.html
 		#expect(
 			html == "<label><input type=\"checkbox\" aria-label=\"Notify &quot;now&quot; &amp; &lt;later&gt;\" data-no-restore><span><span></span></span></label>",
 			"the aria label did not escape: \(html)"

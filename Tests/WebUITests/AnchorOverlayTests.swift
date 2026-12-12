@@ -134,23 +134,23 @@ struct AnchorOverlayTests {
 
     @Test("a submenu item renders its nested panel as the next sibling")
     func menuCascade() {
-        let html = WebUIMenu<String>(items: [
-            WebUIMenu<String>.Item("File", submenuItems: [
-                WebUIMenu<String>.Item("New"),
-                WebUIMenu<String>.Item("Open"),
+        let html = Menu(items: [
+            MenuItem<String>("File", submenuItems: [
+                MenuItem<String>("New"),
+                MenuItem<String>("Open"),
             ]),
-        ], id: "m", panel: true).markup.html
-        #expect(html == "<div class=\"menu menu__panel\" id=\"m\" role=\"menu\"><button class=\"menu__item menu__item--has-sub\" id=\"m-item-0\" role=\"menuitem\" aria-haspopup=\"menu\" aria-expanded=\"false\"><span class=\"menu__label\">File</span></button><div class=\"menu menu__panel menu--submenu\" id=\"m-sub-0\" role=\"menu\" data-submenu-for=\"m-item-0\" data-anchor=\"right start 0 flip 8\"><button class=\"menu__item\" id=\"m-sub-0-item-0\" role=\"menuitem\"><span class=\"menu__label\">New</span></button><button class=\"menu__item\" id=\"m-sub-0-item-1\" role=\"menuitem\"><span class=\"menu__label\">Open</span></button></div></div>",
+        ], id: "m", panel: true, style: .menu).markup.html
+        #expect(html == "<div class=\"menu menu__panel\" id=\"m\" role=\"menu\"><button class=\"menu__item menu__item--has-sub\" type=\"button\" id=\"m-item-0\" role=\"menuitem\" aria-haspopup=\"menu\" aria-expanded=\"false\"><span class=\"menu__label\">File</span></button><div class=\"menu menu__panel menu--submenu\" id=\"m-sub-0\" role=\"menu\" data-submenu-for=\"m-item-0\" data-anchor=\"right start 0 flip 8\"><button class=\"menu__item\" type=\"button\" id=\"m-sub-0-item-0\" role=\"menuitem\"><span class=\"menu__label\">New</span></button><button class=\"menu__item\" type=\"button\" id=\"m-sub-0-item-1\" role=\"menuitem\"><span class=\"menu__label\">Open</span></button></div></div>",
                 "the cascade bytes moved: \(html)")
     }
 
     @Test("a nested submenu recurses with its own prefix")
     func menuNestedCascade() {
-        let html = WebUIMenu<String>(items: [
-            WebUIMenu<String>.Item("More", submenuItems: [
-                WebUIMenu<String>.Item("Deep", submenuItems: [WebUIMenu<String>.Item("Leaf")]),
+        let html = Menu(items: [
+            MenuItem<String>("More", submenuItems: [
+                MenuItem<String>("Deep", submenuItems: [MenuItem<String>("Leaf")]),
             ]),
-        ], id: "m").markup.html
+        ], id: "m", style: .menu).markup.html
         #expect(html.contains("id=\"m-sub-0\""))
         #expect(html.contains("id=\"m-sub-0-item-0\" role=\"menuitem\" aria-haspopup=\"menu\" aria-expanded=\"false\""))
         #expect(html.contains("id=\"m-sub-0-sub-0\" role=\"menu\" data-submenu-for=\"m-sub-0-item-0\""))
@@ -159,17 +159,18 @@ struct AnchorOverlayTests {
 
     @Test("a chevron-only submenu flag keeps the pre-cascade bytes")
     func menuChevronOnlyBytes() {
-        let html = WebUIMenu<String>(items: [WebUIMenu<String>.Item("Two", submenu: true)]).markup.html
-        #expect(html == "<div class=\"menu\" role=\"menu\"><button class=\"menu__item menu__item--has-sub\" role=\"menuitem\"><span class=\"menu__label\">Two</span></button></div>")
+        let html = Menu(items: [MenuItem<String>("Two", submenu: true)], style: .menu).markup.html
+        #expect(html == "<div class=\"menu\" role=\"menu\"><button class=\"menu__item menu__item--has-sub\" type=\"button\" role=\"menuitem\"><span class=\"menu__label\">Two</span></button></div>")
         #expect(!html.contains("aria-haspopup"), "the flag alone must not declare a popup")
     }
 
     @Test("a placed menu root carries the declared anchor")
     func menuPlacement() {
-        let html = WebUIMenu<String>(items: [WebUIMenu<String>.Item("A")], id: "pm",
-                             placement: AnchorPlacement(side: .right, align: .end, offset: 2,
-                                                        flip: false, collisionPadding: 16)).markup.html
-        #expect(html == "<div class=\"menu\" id=\"pm\" role=\"menu\" data-anchor=\"right end 2 none 16\"><button class=\"menu__item\" id=\"pm-item-0\" role=\"menuitem\"><span class=\"menu__label\">A</span></button></div>",
+        let html = Menu(items: [MenuItem<String>("A")], id: "pm",
+                        placement: AnchorPlacement(side: .right, align: .end, offset: 2,
+                                                   flip: false, collisionPadding: 16),
+                        style: .menu).markup.html
+        #expect(html == "<div class=\"menu\" id=\"pm\" role=\"menu\" data-anchor=\"right end 2 none 16\"><button class=\"menu__item\" type=\"button\" id=\"pm-item-0\" role=\"menuitem\"><span class=\"menu__label\">A</span></button></div>",
                 "the placed menu bytes moved: \(html)")
     }
 
@@ -177,15 +178,19 @@ struct AnchorOverlayTests {
 
     @Test("a placed context menu is one cursor-anchored element")
     func contextMenuCursor() {
-        let html = WebUIContextMenu<String>(items: [WebUIMenu<String>.Item("Copy")], id: "ctx",
-                                    placement: AnchorPlacement(offset: 2)).markup.html
-        #expect(html == "<div class=\"menu context-menu\" id=\"ctx\" role=\"menu\" data-anchor=\"bottom start 2 flip 8\" data-anchor-cursor=\"\"><button class=\"menu__item\" id=\"ctx-item-0\" role=\"menuitem\"><span class=\"menu__label\">Copy</span></button></div>",
+        let html = Menu(items: [MenuItem<String>("Copy")], id: "ctx",
+                        placement: AnchorPlacement(offset: 2), cursor: true,
+                        extraClass: ClassName("context-menu"), style: .menu).markup.html
+        #expect(html == "<div class=\"menu context-menu\" id=\"ctx\" role=\"menu\" data-anchor=\"bottom start 2 flip 8\" data-anchor-cursor=\"\"><button class=\"menu__item\" type=\"button\" id=\"ctx-item-0\" role=\"menuitem\"><span class=\"menu__label\">Copy</span></button></div>",
                 "the cursor bytes moved: \(html)")
     }
 
     @Test("a nil placement keeps the static context-menu bytes")
     func contextMenuDefaultBytes() {
-        #expect(WebUIContextMenu<String>(items: [WebUIMenu<String>.Item("Open")]).markup.html
-            == "<div class=\"context-menu\"><div class=\"menu\" role=\"menu\"><button class=\"menu__item\" role=\"menuitem\"><span class=\"menu__label\">Open</span></button></div></div>")
+        let html = EmptyView().contextMenu {
+            Menu(items: [MenuItem<String>("Open")], style: .menu)
+        }.markup.html
+        #expect(html == "<div class=\"context-menu\"><div class=\"menu\" role=\"menu\"><button class=\"menu__item\" type=\"button\" role=\"menuitem\"><span class=\"menu__label\">Open</span></button></div></div>",
+                "the static context-menu bytes moved: \(html)")
     }
 }
