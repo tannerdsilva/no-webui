@@ -44,6 +44,113 @@ enum ExtrasFormClass: String, Sendable, CSSClass {
 	case cardInputBrandIconDiscover = "card-input__brand-icon--discover"
 }
 
+// MARK: - ExtrasIdentity
+
+/// the identity this family's composites derive their child ids from.
+///
+/// a component that used to spell each child (`"<id>-cell-<i>"`) now names one
+/// root and folds a label into it, so a child id is derived instead of built.
+/// the two cases are the framework's two identity doors:
+///
+/// - `readable` keeps a caller's literal id. every child spells the 1.x suffix
+///   (`<id>-cell-0`), byte for byte what the component emitted before the
+///   structural doors existed, so a page that named its control by string keeps
+///   the ids it already addresses.
+/// - `token` is an 8-byte identity a declaration site minted (``ElementID``) or
+///   a typed door handed over. a child is the fold of a label and, for an
+///   indexed child, a slot — `root.child("cell").child(0)` — so no child id is
+///   a string the component assembled.
+///
+/// one value derives the `id=` attribute, the `for=` reference, the
+/// `data-component-id` routing id and the handler registration, so an element's
+/// dom id and the id the router dispatches cannot drift apart.
+enum ExtrasIdentity: Sendable, Hashable {
+	/// a caller's literal id, spelling every child the 1.x way.
+	case readable(String)
+	/// an 8-byte structural identity; children are folds of it.
+	case token(IDToken)
+
+	/// the identity a component renders its children under.
+	///
+	/// a caller's readable id is taken as given. with none, a component that
+	/// carries a handler mints a token at the declaring `body` — the default
+	/// arguments read that call site — so the handler wires without an id; a
+	/// component with neither keeps emitting no ids at all, the bytes a static
+	/// render shipped before the door existed. the mint names the declaration,
+	/// not one instance: a page with two instances of one component that both
+	/// route gives each its own `ElementID()`.
+	static func root(
+		_ id: String?,
+		wired: Bool,
+		file: StaticString = #fileID,
+		line: UInt = #line,
+		column: UInt = #column
+	) -> ExtrasIdentity? {
+		if let id { return .readable(id) }
+		guard wired else { return nil }
+		return .token(ElementID(file: file, line: line, column: column).token)
+	}
+
+	/// the `id="…"` attribute this identity renders.
+	var idAttribute: ElementAttribute {
+		switch self {
+			case .readable(let id): return .id(id)
+			case .token(let token): return .idToken(token)
+		}
+	}
+
+	/// the `for="…"` reference this identity spells.
+	var forAttribute: ElementAttribute {
+		switch self {
+			case .readable(let id): return .for(id)
+			case .token(let token): return .forToken(token)
+		}
+	}
+
+	/// the `id="…"` spelling, as a string — for a door that takes one.
+	var spelling: String {
+		switch self {
+			case .readable(let id): return id
+			case .token(let token): return token.domID
+		}
+	}
+
+	/// the routing id this identity registers and dispatches under.
+	var componentID: ComponentID {
+		switch self {
+			case .readable(let id): return ComponentID(id)
+			case .token(let token): return ComponentID(token)
+		}
+	}
+
+	/// the child named `label`.
+	func child(_ label: StaticString) -> ExtrasIdentity {
+		switch self {
+			case .readable(let id): return .readable(id + "-" + label.description)
+			case .token(let token): return .token(token.child(label))
+		}
+	}
+
+	/// the `slot`-th child of the group named `label`.
+	func child(_ label: StaticString, _ slot: Int) -> ExtrasIdentity {
+		switch self {
+			case .readable(let id): return .readable(id + "-" + label.description + "-" + String(slot))
+			case .token(let token): return .token(token.child(label).child(slot))
+		}
+	}
+
+	/// the routing pair for this identity, registering `handler` under it.
+	///
+	/// no handler, no pair — the contract both `wiredControlAttributeList`
+	/// doors keep, so a static child renders an id and nothing else.
+	func wiring(_ event: HTMLEvent, _ handler: EventHandler?) -> [ElementAttribute] {
+		switch self {
+			case .readable(let id): return wiredControlAttributeList(id: id, event: event, handler: handler)
+			case .token(let token): return wiredControlAttributeList(token: token, event: event, handler: handler)
+		}
+	}
+}
+
 // ============================================================================
 // MARK: - Forms & input extras
 // ============================================================================
@@ -60,10 +167,13 @@ public struct WebUISlider: View {
     public let showLabels: Bool
     public let minLabel: String
     public let maxLabel: String
-    /// stable id; when set with `onChange` the range input self-wires
-    /// (`targetId == "<id>-input"`, event `.input`).
+    /// stable id; when set the range input renders `id="<id>-input"` and, with
+    /// `onChange`, self-wires (`data-event="input"`).
     public let id: String?
     public let onChange: EventHandler?
+    /// the identity a typed door named. `nil` keeps the readable door: the
+    /// caller's id, or a token the first handler mints.
+    private let identity: ExtrasIdentity?
     /// this component's own class for a shared size — the sheet's bytes are
     /// unchanged for sm/md/lg; xl forwards the same pattern (a theme can honor it).
     private static func classFor(_ size: ControlSize) -> String {
@@ -81,24 +191,45 @@ public struct WebUISlider: View {
         self.value = value; self.min = min; self.max = max; self.size = size
         self.vertical = vertical; self.showLabels = showLabels; self.minLabel = minLabel; self.maxLabel = maxLabel
         self.id = id; self.onChange = onChange
+        self.identity = nil
+    }
+
+    /// the typed door: a declaration site names the range input's pair.
+    ///
+    /// `id.domID` is the readable spelling this component reports as its own
+    /// `id`, while every child derives from `id.token`, so the input's dom id,
+    /// its routing id and the handler's registration are one declaration.
+    public init(_ value: Double, min: Double = 0, max: Double = 100, size: ControlSize = .md,
+                vertical: Bool = false, showLabels: Bool = false, minLabel: String = "", maxLabel: String = "",
+                id: ElementID, onChange: EventHandler? = nil) {
+        self.value = value; self.min = min; self.max = max; self.size = size
+        self.vertical = vertical; self.showLabels = showLabels; self.minLabel = minLabel; self.maxLabel = maxLabel
+        self.id = id.domID; self.onChange = onChange
+        self.identity = .token(id.token)
+    }
+
+    /// the identity the range input derives its id from.
+    private var rootIdentity: ExtrasIdentity? {
+        identity ?? ExtrasIdentity.root(id, wired: onChange != nil)
     }
 
     public var body: some View {
         let range = Swift.max(self.max - self.min, 1e-9)
         let pct = Swift.min(Swift.max((self.max - self.min) / range * 100.0, 0), 100)
+        let input = rootIdentity?.child("input")
         var inputAttributes: [ElementAttribute] = [
             .type("range"),
             .class(ClassName(ExtrasFormClass.sliderInput)),
         ]
-        if let id { inputAttributes.append(.id("\(id)-input")) }
+        if let input { inputAttributes.append(input.idAttribute) }
         inputAttributes.append(contentsOf: [
             .min("\(min)"),
             .max("\(max)"),
             .value("\(value)"),
             .aria([.valuenowDouble(value)]),
         ])
-        if let id {
-            inputAttributes += wiredControlAttributeList(id: "\(id)-input", event: .input, handler: onChange)
+        if let input {
+            inputAttributes += input.wiring(.input, onChange)
         }
         return Element(.div, [
             .class(ClassName(SheetClass.slider.css + Self.classFor(size) + (vertical ? " " + SheetClass.sliderVertical.css : ""))),
@@ -137,10 +268,12 @@ public struct WebUIToggle: View {
     public let labelLeft: Bool
     public let loading: Bool
     public let disabled: Bool
-    /// stable id; when set with `onChange` the checkbox input self-wires
-    /// (`targetId == "<id>-input"`, event `.change`).
+    /// stable id; when set the checkbox input renders `id="<id>-input"` and,
+    /// with `onChange`, self-wires (`data-event="change"`).
     public let id: String?
     public let onChange: EventHandler?
+    /// the identity a typed door named; see ``ExtrasIdentity``.
+    private let identity: ExtrasIdentity?
     /// this component's own class for a shared size — the sheet's bytes are
     /// unchanged for sm/md/lg; xl forwards the same pattern (a theme can honor it).
     private static func classFor(_ size: ControlSize) -> String {
@@ -158,6 +291,22 @@ public struct WebUIToggle: View {
         self.label = label; self.checked = checked; self.size = size
         self.labelLeft = labelLeft; self.loading = loading; self.disabled = disabled
         self.id = id; self.onChange = onChange
+        self.identity = nil
+    }
+
+    /// the typed door: a declaration site names the checkbox input.
+    public init(_ label: String = "", checked: Bool = false, size: ControlSize = .md,
+                labelLeft: Bool = false, loading: Bool = false, disabled: Bool = false,
+                id: ElementID, onChange: EventHandler? = nil) {
+        self.label = label; self.checked = checked; self.size = size
+        self.labelLeft = labelLeft; self.loading = loading; self.disabled = disabled
+        self.id = id.domID; self.onChange = onChange
+        self.identity = .token(id.token)
+    }
+
+    /// the identity the checkbox input derives its id from.
+    private var rootIdentity: ExtrasIdentity? {
+        identity ?? ExtrasIdentity.root(id, wired: onChange != nil)
     }
 
     public var body: some View {
@@ -166,12 +315,14 @@ public struct WebUIToggle: View {
         if loading { classes += " " + SheetClass.toggleLoading.css }
         if disabled { classes += " " + SheetClass.toggleDisabled.css }
 
-        // the input id is the derived one (`<id>-input`), and the routing pair
-        // carries that same id: the handler reads the whole event, so it goes
-        // through an explicit binding rather than the switch's Bool door.
+        // the input id is the derived one (`<id>-input` for a readable root,
+        // the folded token otherwise), and the routing pair carries that same
+        // id: the handler reads the whole event, so it goes through an explicit
+        // binding rather than the switch's Bool door.
+        let input = rootIdentity?.child("input")
         var binding: ControlBinding?
-        if let id, let onChange {
-            binding = ControlBinding(id: ComponentID("\(id)-input"), event: .change, outcome: { event in
+        if let input, let onChange {
+            binding = ControlBinding(id: input.componentID, event: .change, outcome: { event in
                 .fragments(await onChange(event))
             })
         }
@@ -182,7 +333,7 @@ public struct WebUIToggle: View {
         }
 
         return Toggle(
-            id: id.map { "\($0)-input" },
+            id: input?.spelling,
             isOn: checked,
             disabled: disabled,
             labelClass: ClassName(classes),
@@ -234,10 +385,12 @@ public struct WebUIOTP: View {
     public let value: [Int]?
     public let size: ControlSize
     public let error: Bool
-    /// stable id; when set with `onChange` each digit cell self-wires
-    /// (`targetId == "<id>-cell-<index>"`, event `.input`).
+    /// stable id; when set each digit cell renders `id="<id>-cell-<index>"` and,
+    /// with `onChange`, self-wires (event `.input`).
     public let id: String?
     public let onChange: EventHandler?
+    /// the identity a typed door named; see ``ExtrasIdentity``.
+    private let identity: ExtrasIdentity?
     /// this component's own class for a shared size — the sheet's bytes are
     /// unchanged for sm/md/lg; xl forwards the same pattern (a theme can honor it).
     private static func classFor(_ size: ControlSize) -> String {
@@ -253,6 +406,20 @@ public struct WebUIOTP: View {
                 id: String? = nil, onChange: EventHandler? = nil) {
         self.length = length; self.value = value; self.size = size; self.error = error
         self.id = id; self.onChange = onChange
+        self.identity = nil
+    }
+
+    /// the typed door: a declaration site names the digit cells.
+    public init(length: Int = 6, value: [Int]? = nil, size: ControlSize = .md, error: Bool = false,
+                id: ElementID, onChange: EventHandler? = nil) {
+        self.length = length; self.value = value; self.size = size; self.error = error
+        self.id = id.domID; self.onChange = onChange
+        self.identity = .token(id.token)
+    }
+
+    /// the identity a cell's id derives from.
+    private var rootIdentity: ExtrasIdentity? {
+        identity ?? ExtrasIdentity.root(id, wired: onChange != nil)
     }
 
     /// one cell's attributes, in the order the 1.x renderer emitted them.
@@ -264,16 +431,15 @@ public struct WebUIOTP: View {
         var attributes: [ElementAttribute] = [
             .class(ClassName(SheetClass.otpCell.css + (filled ? " " + SheetClass.otpCellFilled.css : "") + (i == digits.count ? " " + SheetClass.otpCellActive.css : ""))),
         ]
-        if let id { attributes.append(.id("\(id)-cell-\(i)")) }
+        let cell = rootIdentity?.child("cell", i)
+        if let cell { attributes.append(cell.idAttribute) }
         attributes.append(.type("text"))
         attributes.append(.inputmode("numeric"))
         attributes.append(.maxlength(1))
         attributes.append(.value(filled ? "\(digits[i])" : ""))
         attributes.append(.aria([.label(RenderContext.currentStrings.digit(i + 1))]))
-        if let id {
-            attributes.append(contentsOf: wiredControlAttributeList(
-                id: "\(id)-cell-\(i)", event: .input, handler: onChange
-            ))
+        if let cell {
+            attributes.append(contentsOf: cell.wiring(.input, onChange))
         }
         return attributes
     }
@@ -355,16 +521,32 @@ public struct WebUIMultiSelect: View {
     /// `id == "<id>-opt-<index>"`.
     public let id: String?
     public let onChange: EventHandler?
+    /// the identity a typed door named; see ``ExtrasIdentity``.
+    private let identity: ExtrasIdentity?
     public init(options: [Option], placeholder: String = WebUIStrings.english.select,
                 id: String? = nil, onChange: EventHandler? = nil) {
         self.options = options; self.placeholder = placeholder
         self.id = id; self.onChange = onChange
+        self.identity = nil
+    }
+
+    /// the typed door: a declaration site names the root and its options.
+    public init(options: [Option], placeholder: String = WebUIStrings.english.select,
+                id: ElementID, onChange: EventHandler? = nil) {
+        self.options = options; self.placeholder = placeholder
+        self.id = id.domID; self.onChange = onChange
+        self.identity = .token(id.token)
+    }
+
+    /// the identity the root and its options derive their ids from.
+    private var rootIdentity: ExtrasIdentity? {
+        identity ?? ExtrasIdentity.root(id, wired: onChange != nil)
     }
 
     public var body: some View {
         let selectedOptions = options.filter(\.selected)
         var attributes: [ElementAttribute] = [.sheetClass(SheetClass.multiselect)]
-        if let id { attributes += wiredControlAttributeList(id: id, event: .click, handler: onChange) }
+        if let rootIdentity { attributes += rootIdentity.wiring(.click, onChange) }
         return Element(.div, attributes) {
             Element(.button, [.sheetClass(SheetClass.multiselectTrigger)]) {
                 if selectedOptions.isEmpty {
@@ -389,7 +571,7 @@ public struct WebUIMultiSelect: View {
                     var row: [ElementAttribute] = [
                         .class(ClassName(SheetClass.multiselectOption.css + (option.selected ? " " + ExtrasFormClass.multiselectOptionSelected.token : ""))),
                     ]
-                    if let id { row.append(.id("\(id)-opt-\(optIndex)")) }
+                    if let option = rootIdentity?.child("opt", optIndex) { row.append(option.idAttribute) }
                     return Element(.div, row) { Text(option.label) }
                 }
             }
@@ -566,6 +748,8 @@ public struct WebUIInlineEdit: View {
     /// `id == "<id>-save"` and cancel `<id>-cancel`.
     public let id: String?
     public let onSave: EventHandler?
+    /// the identity a typed door named; see ``ExtrasIdentity``.
+    private let identity: ExtrasIdentity?
 
     /// this component's own class for a shared edit state — same three values,
     /// same bytes.
@@ -581,6 +765,20 @@ public struct WebUIInlineEdit: View {
                 id: String? = nil, onSave: EventHandler? = nil) {
         self.value = value; self.state = state; self.error = error
         self.id = id; self.onSave = onSave
+        self.identity = nil
+    }
+
+    /// the typed door: a declaration site names the root, the save and the cancel.
+    public init(_ value: String, state: EditState = .idle, error: Bool = false,
+                id: ElementID, onSave: EventHandler? = nil) {
+        self.value = value; self.state = state; self.error = error
+        self.id = id.domID; self.onSave = onSave
+        self.identity = .token(id.token)
+    }
+
+    /// the identity the root and its two buttons derive their ids from.
+    private var rootIdentity: ExtrasIdentity? {
+        identity ?? ExtrasIdentity.root(id, wired: onSave != nil)
     }
 
     public var body: some View {
@@ -592,24 +790,23 @@ public struct WebUIInlineEdit: View {
         var rootAttributes: [ElementAttribute] = [
             .class(ClassName(SheetClass.inlineEdit.css + Self.classFor(state) + (error ? " " + SheetClass.inlineEditError.css : ""))),
         ]
-        if let id { rootAttributes.append(.id(id)) }
+        if let rootIdentity { rootAttributes.append(rootIdentity.idAttribute) }
         rootAttributes.append(.behavior(InlineEdit()))
 
         var saveAttributes: [ElementAttribute] = [
             .sheetClass(SheetClass.inlineEditCheck),
             .type("button"),
         ]
-        if let id { saveAttributes.append(.id("\(id)-save")) }
-        if let id {
-            saveAttributes += wiredControlAttributeList(id: "\(id)-save", event: .click, handler: onSave)
-        }
+        let save = rootIdentity?.child("save")
+        if let save { saveAttributes.append(save.idAttribute) }
+        if let save { saveAttributes += save.wiring(.click, onSave) }
         saveAttributes.append(.aria([.label(RenderContext.currentStrings.save)]))
 
         var cancelAttributes: [ElementAttribute] = [
             .sheetClass(SheetClass.inlineEditPencil),
             .type("button"),
         ]
-        if let id { cancelAttributes.append(.id("\(id)-cancel")) }
+        if let cancel = rootIdentity?.child("cancel") { cancelAttributes.append(cancel.idAttribute) }
         cancelAttributes.append(.aria([.label(RenderContext.currentStrings.cancel)]))
 
         return Element(.div, rootAttributes) {
@@ -679,6 +876,8 @@ public struct WebUIRating: View {
     /// `id == "<id>-star-<index>"` (1-based).
     public let id: String?
     public let onChange: EventHandler?
+    /// the identity a typed door named; see ``ExtrasIdentity``.
+    private let identity: ExtrasIdentity?
     /// this component's own class for a shared size — the sheet's bytes are
     /// unchanged for sm/md/lg; xl forwards the same pattern (a theme can honor it).
     private static func classFor(_ size: ControlSize) -> String {
@@ -694,6 +893,20 @@ public struct WebUIRating: View {
                 id: String? = nil, onChange: EventHandler? = nil) {
         self.value = value; self.max = max; self.size = size; self.heart = heart; self.showValue = showValue
         self.id = id; self.onChange = onChange
+        self.identity = nil
+    }
+
+    /// the typed door: a declaration site names the root and its stars.
+    public init(_ value: Double, max: Int = 5, size: ControlSize = .md, heart: Bool = false, showValue: Bool = false,
+                id: ElementID, onChange: EventHandler? = nil) {
+        self.value = value; self.max = max; self.size = size; self.heart = heart; self.showValue = showValue
+        self.id = id.domID; self.onChange = onChange
+        self.identity = .token(id.token)
+    }
+
+    /// the identity the root and its stars derive their ids from.
+    private var rootIdentity: ExtrasIdentity? {
+        identity ?? ExtrasIdentity.root(id, wired: onChange != nil)
     }
 
     public var body: some View {
@@ -702,7 +915,7 @@ public struct WebUIRating: View {
         if heart { classes += " " + SheetClass.ratingHeart.css }
         if full > 0 { classes += " " + SheetClass.ratingFilled.css }
         var attributes: [ElementAttribute] = [.class(ClassName(classes))]
-        if let id { attributes += wiredControlAttributeList(id: id, event: .click, handler: onChange) }
+        if let rootIdentity { attributes += rootIdentity.wiring(.click, onChange) }
         attributes.append(.role(.img))
         attributes.append(.aria([.label(RenderContext.currentStrings.ratingValue(value, max))]))
         return Element(.div, attributes) {
@@ -711,7 +924,7 @@ public struct WebUIRating: View {
                 var star: [ElementAttribute] = [
                     .class(ClassName(SheetClass.ratingStar.css + (filled ? " " + ExtrasFormClass.ratingStarFilled.token : ""))),
                 ]
-                if let id { star.append(.id("\(id)-star-\(starIndex)")) }
+                if let starID = rootIdentity?.child("star", starIndex) { star.append(starID.idAttribute) }
                 star.append(.aria([.hidden(.yes)]))
                 return Element(.span, star) { Text(heart ? "♥" : "★") }
             }
@@ -743,21 +956,39 @@ public struct WebUITag: View {
     /// `id == "<id>-remove"`.
     public let id: String?
     public let onRemove: EventHandler?
+    /// the identity a typed door named; see ``ExtrasIdentity``.
+    private let identity: ExtrasIdentity?
     public init(_ label: String, appearance: Appearance = .solid, removable: Bool = false, clickable: Bool = false,
                 count: Int? = nil, icon: IconName? = nil,
                 id: String? = nil, onRemove: EventHandler? = nil) {
         self.label = label; self.appearance = appearance; self.removable = removable
         self.clickable = clickable; self.count = count; self.icon = icon
         self.id = id; self.onRemove = onRemove
+        self.identity = nil
+    }
+
+    /// the typed door: a declaration site names the root and the remove button.
+    public init(_ label: String, appearance: Appearance = .solid, removable: Bool = false, clickable: Bool = false,
+                count: Int? = nil, icon: IconName? = nil,
+                id: ElementID, onRemove: EventHandler? = nil) {
+        self.label = label; self.appearance = appearance; self.removable = removable
+        self.clickable = clickable; self.count = count; self.icon = icon
+        self.id = id.domID; self.onRemove = onRemove
+        self.identity = .token(id.token)
+    }
+
+    /// the identity the root and the remove button derive their ids from.
+    private var rootIdentity: ExtrasIdentity? {
+        identity ?? ExtrasIdentity.root(id, wired: onRemove != nil)
     }
 
     public var body: some View {
         var classes = SheetClass.tag.css + appearance.rawValue
         if clickable { classes += " " + SheetClass.tagClickable.css }
         var attributes: [ElementAttribute] = [.class(ClassName(classes))]
-        if let id { attributes += wiredControlAttributeList(id: id, event: .click, handler: onRemove) }
+        if let rootIdentity { attributes += rootIdentity.wiring(.click, onRemove) }
         var removeAttributes: [ElementAttribute] = [.sheetClass(SheetClass.tagRemove)]
-        if let id { removeAttributes.append(.id("\(id)-remove")) }
+        if let remove = rootIdentity?.child("remove") { removeAttributes.append(remove.idAttribute) }
         removeAttributes.append(.aria([.label(RenderContext.currentStrings.removeItem(label))]))
         return Element(.span, attributes) {
             if let icon {
@@ -784,19 +1015,35 @@ public struct WebUIChipInput: View {
     /// `id == "<id>-chip-<index>"`.
     public let id: String?
     public let onChange: EventHandler?
+    /// the identity a typed door named; see ``ExtrasIdentity``.
+    private let identity: ExtrasIdentity?
     public init(chips: [String], placeholder: String = WebUIStrings.english.typeAndPressEnter,
                 id: String? = nil, onChange: EventHandler? = nil) {
         self.chips = chips; self.placeholder = placeholder
         self.id = id; self.onChange = onChange
+        self.identity = nil
+    }
+
+    /// the typed door: a declaration site names the root and the remove buttons.
+    public init(chips: [String], placeholder: String = WebUIStrings.english.typeAndPressEnter,
+                id: ElementID, onChange: EventHandler? = nil) {
+        self.chips = chips; self.placeholder = placeholder
+        self.id = id.domID; self.onChange = onChange
+        self.identity = .token(id.token)
+    }
+
+    /// the identity the root and the remove buttons derive their ids from.
+    private var rootIdentity: ExtrasIdentity? {
+        identity ?? ExtrasIdentity.root(id, wired: onChange != nil)
     }
 
     public var body: some View {
         var attributes: [ElementAttribute] = [.sheetClass(SheetClass.chipInput)]
-        if let id { attributes += wiredControlAttributeList(id: id, event: .click, handler: onChange) }
+        if let rootIdentity { attributes += rootIdentity.wiring(.click, onChange) }
         return Element(.div, attributes) {
             chips.enumerated().map { chipIndex, chip in
                 var removeAttributes: [ElementAttribute] = [.sheetClass(SheetClass.chipRemove)]
-                if let id { removeAttributes.append(.id("\(id)-chip-\(chipIndex)")) }
+                if let remove = rootIdentity?.child("chip", chipIndex) { removeAttributes.append(remove.idAttribute) }
                 removeAttributes.append(.aria([.label(RenderContext.currentStrings.remove)]))
                 return Element(.span, [.class(ClassName(SheetClass.chip.css + " " + SheetClass.chipSm.css + " " + SheetClass.chipPrimary.css))]) {
                     Text(chip)
@@ -827,7 +1074,35 @@ public struct WebUICardInput: View {
         }
     }
 
-    public init(number: String, holder: String, brand: WebUIDesignSystem.Brand? = nil) { self.number = number; self.holder = holder; self.brand = brand }
+    /// the identity a typed door named, when one did: the two label/field pairs
+    /// derive from it. `nil` keeps the bytes a caller that named no id gets —
+    /// the labels and inputs carry no id, exactly as before the door existed.
+    private let identity: ExtrasIdentity?
+
+    public init(number: String, holder: String, brand: WebUIDesignSystem.Brand? = nil, id: ElementID? = nil) {
+        self.number = number; self.holder = holder; self.brand = brand
+        self.identity = id.map { .token($0.token) }
+    }
+
+    /// the card-number field's identity.
+    private var numberField: ExtrasIdentity? { identity?.child("number") }
+    /// the card-holder field's identity.
+    private var holderField: ExtrasIdentity? { identity?.child("holder") }
+
+    /// a field row's label: the `for=` reference when the field has an identity.
+    private static func labelAttributes(_ field: ExtrasIdentity?) -> [ElementAttribute] {
+        guard let field else { return [] }
+        return [field.forAttribute]
+    }
+
+    /// a field row's input: its `id=` (when named), then the sheet's class and the value.
+    private static func fieldAttributes(_ field: ExtrasIdentity?, value: String) -> [ElementAttribute] {
+        var attributes: [ElementAttribute] = []
+        if let field { attributes.append(field.idAttribute) }
+        attributes.append(.sheetClass(SheetClass.input))
+        attributes.append(.value(value))
+        return attributes
+    }
 
     public var body: some View {
         Element(.div, [.sheetClass(SheetClass.cardInput)]) {
@@ -843,14 +1118,14 @@ public struct WebUICardInput: View {
             }
             Element(.div, [.sheetClass(SheetClass.cardInputRow)]) {
                 Element(.div, [.sheetClass(SheetClass.cardInputField)]) {
-                    Element(.label) { Text(RenderContext.currentStrings.cardNumber) }
-                    VoidElement(.input, [.sheetClass(SheetClass.input), .value(number)])
+                    Element(.label, Self.labelAttributes(numberField)) { Text(RenderContext.currentStrings.cardNumber) }
+                    VoidElement(.input, Self.fieldAttributes(numberField, value: number))
                 }
             }
             Element(.div, [.sheetClass(SheetClass.cardInputRow)]) {
                 Element(.div, [.sheetClass(SheetClass.cardInputField)]) {
-                    Element(.label) { Text(RenderContext.currentStrings.cardHolder) }
-                    VoidElement(.input, [.sheetClass(SheetClass.input), .value(holder)])
+                    Element(.label, Self.labelAttributes(holderField)) { Text(RenderContext.currentStrings.cardHolder) }
+                    VoidElement(.input, Self.fieldAttributes(holderField, value: holder))
                 }
             }
         }
@@ -1052,21 +1327,37 @@ public struct WebUIToggleGroup: View {
     /// chip was clicked from `targetId`.
     public let id: String?
     public let onToggle: EventHandler?
+    /// the identity a typed door named; see ``ExtrasIdentity``.
+    private let identity: ExtrasIdentity?
 
     public init(options: [Option], id: String? = nil, onToggle: EventHandler? = nil) {
         self.options = options
         self.id = id
         self.onToggle = onToggle
+        self.identity = nil
+    }
+
+    /// the typed door: a declaration site names the group and its chips.
+    public init(options: [Option], id: ElementID, onToggle: EventHandler? = nil) {
+        self.options = options
+        self.id = id.domID
+        self.onToggle = onToggle
+        self.identity = .token(id.token)
+    }
+
+    /// the identity the group and its chips derive their ids from.
+    private var rootIdentity: ExtrasIdentity? {
+        identity ?? ExtrasIdentity.root(id, wired: onToggle != nil)
     }
 
     public var body: some View {
         var attributes: [ElementAttribute] = [
             .custom(name: "style", value: "display: flex; flex-wrap: wrap; gap: var(--space-2)"),
         ]
-        if let id { attributes.append(.id(id)) }
+        if let rootIdentity { attributes.append(rootIdentity.idAttribute) }
         attributes.append(.role(.group))
-        if let id {
-            attributes += wiredControlAttributeList(id: id, event: .click, handler: onToggle)
+        if let rootIdentity {
+            attributes += rootIdentity.wiring(.click, onToggle)
         }
         return Element(.div, attributes) {
             options.enumerated().map { optIndex, option in
@@ -1074,7 +1365,7 @@ public struct WebUIToggleGroup: View {
                     .type("button"),
                     .class(ClassName(SheetClass.chip.css + " " + SheetClass.chipFilter.css + (option.selected ? " " + SheetClass.chipFilterActive.css : ""))),
                 ]
-                if let id { chipAttributes.append(.id("\(id)-opt-\(optIndex)")) }
+                if let chip = rootIdentity?.child("opt", optIndex) { chipAttributes.append(chip.idAttribute) }
                 if option.selected { chipAttributes.append(.aria([.pressed(.yes)])) }
                 return Element(.button, chipAttributes) { Text(option.label) }
             }

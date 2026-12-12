@@ -33,10 +33,27 @@ public struct WebUIMention: View {
         public init(_ name: String, handle: String, active: Bool = false) { self.name = name; self.handle = handle; self.active = active } }
     public let text: String
     public let options: [Option]
+    /// stable id; when set with `onSelect` the dropdown self-wires
+    /// (`targetId == "<id>"`, event `.click`); each option gets
+    /// `id == "<id>-option-<index>"`.
     public let id: String?
     public let onSelect: EventHandler?
+    /// the identity a typed door named; see ``ExtrasIdentity``.
+    private let identity: ExtrasIdentity?
     public init(text: String = "", options: [Option] = [], id: String? = nil, onSelect: EventHandler? = nil) {
         self.text = text; self.options = options; self.id = id; self.onSelect = onSelect
+        self.identity = nil
+    }
+
+    /// the typed door: a declaration site names the dropdown and its options.
+    public init(text: String = "", options: [Option] = [], id: ElementID, onSelect: EventHandler? = nil) {
+        self.text = text; self.options = options; self.id = id.domID; self.onSelect = onSelect
+        self.identity = .token(id.token)
+    }
+
+    /// the identity the dropdown and its options derive their ids from.
+    private var rootIdentity: ExtrasIdentity? {
+        identity ?? ExtrasIdentity.root(id, wired: onSelect != nil)
     }
 
     @ViewBuilder
@@ -62,7 +79,7 @@ public struct WebUIMention: View {
     /// position the string builder spliced it.
     private var dropdownAttributes: [ElementAttribute] {
         var attributes: [ElementAttribute] = [.sheetClass(SheetClass.mentionDropdown)]
-        if let id { attributes += wiredControlAttributeList(id: id, event: .click, handler: onSelect) }
+        if let rootIdentity { attributes += rootIdentity.wiring(.click, onSelect) }
         return attributes
     }
 
@@ -70,7 +87,7 @@ public struct WebUIMention: View {
         var attributes: [ElementAttribute] = [
             .class(ClassName(SheetClass.mentionOption.css + (option.active ? " " + SheetClass.mentionOptionActive.css : ""))),
         ]
-        if let id { attributes.append(.id("\(id)-option-\(index)")) }
+        if let option = rootIdentity?.child("option", index) { attributes.append(option.idAttribute) }
         return attributes
     }
 }
@@ -81,10 +98,27 @@ public struct WebUIReactions: View {
     public struct Reaction: Sendable { public let emoji: String; public let count: Int; public let active: Bool
         public init(_ emoji: String, count: Int = 0, active: Bool = false) { self.emoji = emoji; self.count = count; self.active = active } }
     public let reactions: [Reaction]
+    /// stable id; when set with `onChange` the root self-wires
+    /// (`targetId == "<id>"`, event `.click`); each emoji gets
+    /// `id == "<id>-r-<index>"`.
     public let id: String?
     public let onChange: EventHandler?
+    /// the identity a typed door named; see ``ExtrasIdentity``.
+    private let identity: ExtrasIdentity?
     public init(reactions: [Reaction], id: String? = nil, onChange: EventHandler? = nil) {
         self.reactions = reactions; self.id = id; self.onChange = onChange
+        self.identity = nil
+    }
+
+    /// the typed door: a declaration site names the root and its emoji.
+    public init(reactions: [Reaction], id: ElementID, onChange: EventHandler? = nil) {
+        self.reactions = reactions; self.id = id.domID; self.onChange = onChange
+        self.identity = .token(id.token)
+    }
+
+    /// the identity the root and its emoji derive their ids from.
+    private var rootIdentity: ExtrasIdentity? {
+        identity ?? ExtrasIdentity.root(id, wired: onChange != nil)
     }
 
     public var body: some View {
@@ -106,7 +140,7 @@ public struct WebUIReactions: View {
 
     private var rootAttributes: [ElementAttribute] {
         var attributes: [ElementAttribute] = [.sheetClass(SheetClass.reactions)]
-        if let id { attributes += wiredControlAttributeList(id: id, event: .click, handler: onChange) }
+        if let rootIdentity { attributes += rootIdentity.wiring(.click, onChange) }
         return attributes
     }
 
@@ -114,7 +148,7 @@ public struct WebUIReactions: View {
         var attributes: [ElementAttribute] = [
             .class(ClassName(SheetClass.reactionsEmoji.css + (reaction.active ? " " + SheetClass.reactionsEmojiActive.css : ""))),
         ]
-        if let id { attributes.append(.id("\(id)-r-\(index)")) }
+        if let emoji = rootIdentity?.child("r", index) { attributes.append(emoji.idAttribute) }
         return attributes
     }
 }
@@ -599,11 +633,12 @@ public struct WebUIMessageScroller: View {
     /// engine's default (no per-key memory), which is what a single scroller on
     /// a page wants.
     public let scrollKey: String?
-    /// // erased: the scroller renders its children in REVERSE order
-    /// (`children.reversed()`), a runtime sequence walk with no node
-    /// equivalent — a group renders forwards. an erased array says so at the
-    /// parameter; N19 site.
-    public let children: [any View]
+    /// the children, as the nodes the builder already produced.
+    ///
+    /// the scroller renders them in REVERSE order (`children.reversed()`), a
+    /// runtime sequence walk with no `Group` equivalent — a group renders
+    /// forwards — so the slot stays an array rather than a builder closure.
+    public let children: [ViewNode]
 
     public init(
         height: String = "20rem",
@@ -611,7 +646,7 @@ public struct WebUIMessageScroller: View {
         fade: Bool = true,
         ariaLabel: String = WebUIStrings.english.messages,
         scrollKey: String? = nil,
-        content: [any View]           // erased: rendered in reverse (see `children`)
+        content: [ViewNode]
     ) {
         self.height = height
         self.id = id
@@ -619,6 +654,28 @@ public struct WebUIMessageScroller: View {
         self.ariaLabel = ariaLabel
         self.scrollKey = scrollKey
         self.children = content
+    }
+
+    /// the compatibility door for a caller that still holds erased views.
+    ///
+    /// each child becomes the node it would have bridged to, which renders the
+    /// same bytes; the `[ViewNode]` door above is the 11.0 spelling.
+    public init(
+        height: String = "20rem",
+        id: String? = nil,
+        fade: Bool = true,
+        ariaLabel: String = WebUIStrings.english.messages,
+        scrollKey: String? = nil,
+        content: [any View]
+    ) {
+        self.init(
+            height: height,
+            id: id,
+            fade: fade,
+            ariaLabel: ariaLabel,
+            scrollKey: scrollKey,
+            content: content.map { $0.viewNode }
+        )
     }
 
     public var body: some View {
