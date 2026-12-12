@@ -64,15 +64,19 @@ struct HTMLClassValidatorTests {
 		HTMLClassValidator.onUndefined = { seen.append($0) }
 		defer { HTMLClassValidator.onUndefined = nil }
 
-		let body = VStack(spacing: 16) {
-			WebUIButton("Go", appearance: .primary)
-			WebUICard { Text("card") }
-			WebUIInput(placeholder: "type")
-		}
-		.padding(24)
-		.markup.html
+		let html = WebUIDocument(
+			title: "Clean",
+			body: {
+				VStack(spacing: 16) {
+					Button("Go").buttonStyle(.primary)
+					WebUICard { Text("card") }
+					LabeledContent { TextField("type", value: "") }
+				}
+				.padding(.twentyFour)
+			},
+			checkClasses: true
+		).markup.html
 
-		let html = WebUIDocument(title: "Clean", body: .trusted(body), checkClasses: true).markup.html
 		#expect(seen.value.isEmpty)
 		#expect(html.contains("<button"))
 	}
@@ -101,7 +105,11 @@ struct HTMLClassValidatorTests {
 		defer { HTMLClassValidator.onUndefined = nil }
 
 		let html = #"<div class="totally-bogus-42">x</div>"#
-		let doc = WebUIDocument(title: "Bogus", body: .trusted(html), checkClasses: true).markup.html
+		let doc = WebUIDocument(
+			title: "Bogus",
+			body: { Raw(.trusted(html)) },
+			checkClasses: true
+		).markup.html
 		#expect(seen.value == ["totally-bogus-42"])
 		#expect(doc.contains("totally-bogus-42"))
 	}

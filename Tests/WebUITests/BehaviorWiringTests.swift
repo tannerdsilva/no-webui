@@ -125,13 +125,13 @@ struct BehaviorWiringTests {
 		#expect(out.contains("class=\"toast-stack\""), "the stack is unchanged: \(out)")
 	}
 
-	// MARK: - WebUIDrawer
+	// MARK: - Drawer
 
-	@Test("WebUIDrawer: the panel is the layer and the close control is the affordance")
+	@Test("Drawer: the panel is the layer and the close control is the affordance")
 	func drawerWiring() {
-		let out = html(WebUIDrawer(title: "Filters") { Text("body") })
+		let out = html(Drawer(id: "filters", title: "Filters", style: .drawer) { Text("body") })
 		#expect(out.contains("class=\"drawer__panel\" data-dismiss"), "the panel is the dismiss layer: \(out)")
-		#expect(out.contains("class=\"drawer__close\" data-dismiss"), "the close control is what the layer fires: \(out)")
+		#expect(out.contains("class=\"drawer__close\" id=\"filters-close\" data-dismiss"), "the close control is what the layer fires: \(out)")
 		#expect(out.contains("role=\"dialog\""), "the overlay markup is untouched: \(out)")
 	}
 
@@ -182,16 +182,16 @@ struct BehaviorWiringTests {
 		#expect(targeted.contains("data-scroll-to=\"comments\""), "a target id is honoured: \(targeted)")
 	}
 
-	// MARK: - WebUIDisclosure
+	// MARK: - DisclosureGroup
 
-	@Test("WebUIDisclosure: a native details whose open state survives a patch")
+	@Test("DisclosureGroup: a native details whose open state survives a patch")
 	func disclosureWiring() {
-		let out = html(WebUIDisclosure("More", open: true, id: "more") { Text("hidden") })
+		let out = html(DisclosureGroup("More", isExpanded: true, id: "more") { Text("hidden") })
 		#expect(out.hasPrefix("<details class=\"disclosure\" id=\"more\" data-preserve-open open>"), "the marker needs the id it memoises: \(out)")
 		#expect(out.contains("<summary class=\"disclosure__summary\">More</summary>"), "the summary is the label: \(out)")
 		#expect(out.contains("class=\"disclosure__body\""), "the body wrapper: \(out)")
 
-		let closed = html(WebUIDisclosure("More") { Text("hidden") })
+		let closed = html(DisclosureGroup("More") { Text("hidden") })
 		#expect(!closed.contains("data-preserve-open"), "no id, no promise of preservation: \(closed)")
 		#expect(!closed.contains(" open>"), "closed by default: \(closed)")
 	}

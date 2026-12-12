@@ -104,11 +104,11 @@ private func renderInLocale<V: View>(_ env: LocalizedEnvironment, _ build: () ->
 	// MARK: english renders outside any context
 
 	@Test func componentsRenderEnglishOutsideAContext() {
-		#expect(WebUIAlert(message: "m", dismissible: true).markup.html
+		#expect(WebUIBanner(message: "m", dismissible: true).markup.html
 			.contains("aria-label=\"Dismiss\""))
 		#expect(WebUIToast(message: "m").markup.html
 			.contains("aria-label=\"Dismiss\""))
-		#expect(WebUIModal(title: "t") { Text("x") }.markup.html
+		#expect(Drawer(id: "modal", title: "t") { Text("x") }.markup.html
 			.contains("aria-label=\"Close\""))
 		let page = WebUIPagination(page: 2, pages: 5).markup.html
 		#expect(page.contains("aria-label=\"Pagination\""))
@@ -131,7 +131,7 @@ private func renderInLocale<V: View>(_ env: LocalizedEnvironment, _ build: () ->
 		catalog.dismiss = "Dismissed!"
 		let env = TestLocale(strings: catalog)
 		let html = renderInLocale(env) {
-			WebUIAlert(message: "m", dismissible: true)
+			WebUIBanner(message: "m", dismissible: true)
 		}
 		#expect(html.contains("aria-label=\"Dismissed!\""))
 		#expect(!html.contains("aria-label=\"Dismiss\""))
@@ -142,14 +142,14 @@ private func renderInLocale<V: View>(_ env: LocalizedEnvironment, _ build: () ->
 		catalog.close = "Cerrar"
 		let env = TestLocale(strings: catalog)
 		let modal = renderInLocale(env) {
-			WebUIModal(title: "t") { Text("x") }
+			Drawer(id: "modal", title: "t") { Text("x") }
 		}
 		#expect(modal.contains("aria-label=\"Cerrar\""))
-		// dismiss was not overridden, so the alert keeps the english default.
-		let alert = renderInLocale(env) {
-			WebUIAlert(message: "m", dismissible: true)
+		// dismiss was not overridden, so the banner keeps the english default.
+		let banner = renderInLocale(env) {
+			WebUIBanner(message: "m", dismissible: true)
 		}
-		#expect(alert.contains("aria-label=\"Dismiss\""))
+		#expect(banner.contains("aria-label=\"Dismiss\""))
 	}
 
 	@Test func outsideAContextTheLookupFallsBackToEnglish() {
@@ -188,7 +188,7 @@ private func renderInLocale<V: View>(_ env: LocalizedEnvironment, _ build: () ->
 	@Test func theArabiceCatalogRendersArabicStrings() {
 		let env = TestLocale(strings: .arabic, locale: "ar-SA", direction: .rtl)
 		let html = renderInLocale(env) {
-			WebUIAlert(message: "م", dismissible: true)
+			WebUIBanner(message: "م", dismissible: true)
 		}
 		#expect(html.contains("aria-label=\"تجاهل\""))
 		let bell = renderInLocale(env) {
@@ -206,7 +206,7 @@ private func renderInLocale<V: View>(_ env: LocalizedEnvironment, _ build: () ->
 	@Test func theDocumentCarriesLocaleAndTypedDirection() {
 		let html = WebUIDocument(
 			title: "t",
-			body: .trusted("<p>x</p>"),
+			body: { Element(.p) { Text("x") } },
 			locale: "ar-SA",
 			strings: .arabic,
 			direction: .rtl
@@ -215,7 +215,7 @@ private func renderInLocale<V: View>(_ env: LocalizedEnvironment, _ build: () ->
 	}
 
 	@Test func theDefaultDocumentDeclaresEnglishAndNoDirection() {
-		let html = WebUIDocument(title: "t", body: .trusted("<p>x</p>")).markup.html
+		let html = WebUIDocument(title: "t", body: { Element(.p) { Text("x") } }).markup.html
 		#expect(html.contains("<html lang=\"en\""))
 		#expect(!html.contains(" dir="))
 	}

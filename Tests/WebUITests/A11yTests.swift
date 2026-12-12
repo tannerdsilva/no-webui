@@ -145,25 +145,27 @@ import WebUIDesignSystem
 	// MARK: the last hand-written emitters (w5.0) went typed
 
 	@Test func migratedEmittersUseTheTypedSurface() {
-		let drawer = WebUIDrawer(title: "t") { Text("x") }.markup.html
+		let drawer = Drawer(title: "t") { Text("x") }.markup.html
 		#expect(drawer.contains("role=\"dialog\""))
 		#expect(drawer.contains("aria-modal=\"true\""))
-		#expect(WebUISeparator().markup.html.contains("role=\"separator\""))
+		#expect(Divider().markup.html.contains("role=\"separator\""))
 		#expect(WebUIEngineStatus().markup.html.contains("role=\"status\""))
 		let otp = WebUIOTP().markup.html
 		#expect(otp.contains("aria-label=\"One-time code\""))
 		#expect(otp.contains("aria-label=\"Digit 1\""))
-		// the slider's fractional value survives the typed surface byte-identically.
-		#expect(WebUISlider(50).markup.html.contains("aria-valuenow=\"50.0\""))
+		// the canonical range control carries the SSR value on the range input,
+		// and the typed aria surface still spells the fractional form the
+		// deprecated track slider emitted — byte-identically, with no `Aria` change.
+		#expect(Slider(value: 50, in: 0...100).markup.html.contains("value=\"50\""))
 		#expect(Aria.valuenowDouble(50.0).render() == " aria-valuenow=\"50.0\"")
 	}
 
 	@Test func migratedEmittersStayA11yClean() {
 		let rendered = [
 			WebUIEngineStatus().markup.html,
-			WebUISeparator().markup.html,
+			Divider().markup.html,
 			WebUIOTP().markup.html,
-			WebUIStepper(1).markup.html,
+			Stepper(1).markup.html,
 			WebUIReactions(reactions: []).markup.html,
 			WebUITypingIndicator().markup.html,
 		]

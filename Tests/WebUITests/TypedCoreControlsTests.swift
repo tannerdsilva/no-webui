@@ -301,7 +301,7 @@ struct TypedCoreControlsTests {
 
 	@Test("the switch string door keeps its bytes")
 	func switchStringDoorIsUnchanged() {
-		let html = Switch(id: "s1", isOn: true, value: "on", ariaLabel: "Notify").markup.html
+		let html = Toggle(id: "s1", isOn: true, value: "on", ariaLabel: "Notify").markup.html
 		#expect(
 			html == "<label><input type=\"checkbox\" id=\"s1\" checked value=\"on\" aria-label=\"Notify\" data-no-restore><span><span></span></span></label>",
 			"the string door's bytes moved: \(html)"
@@ -311,7 +311,7 @@ struct TypedCoreControlsTests {
 	@Test("a switch target names the input and its routing pair")
 	func switchTargetNamesTheInput() {
 		let root = ControlTarget.toggle
-		let html = Switch(id: root, isOn: false, onChange: { _ in }).markup.html
+		let html = Toggle(id: root, isOn: false, onChange: { _ in }).markup.html
 		#expect(attributeValues(of: "id", in: html) == [root.idToken], "got: \(html)")
 		#expect(attributeValues(of: "data-component-id", in: html) == [root.idToken], "got: \(html)")
 		#expect(html.hasPrefix("<label><input type=\"checkbox\" id=\"\(root.idToken)\""), "got: \(html)")

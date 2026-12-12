@@ -112,7 +112,7 @@ struct AttributeMergeTests {
 
 	@Test("a component's own classes survive a caller's added class")
 	func componentOwnClassesSurvive() {
-		let html = WebUIButton("b", appearance: .primary).class("mine").markup.html
+		let html = Button("b").buttonStyle(.primary).sheetClasses(["mine"]).markup.html
 		#expect(html.contains("button--primary"))
 		#expect(html.contains("mine"))
 		#expect(!html.contains("class=\"mine\""), "the component's own classes were replaced, not merged")
@@ -131,13 +131,13 @@ struct AttributeMergeTests {
 		#expect(!out.contains("own own"))
 	}
 
-	@Test("classes(_:) and addClass(_:) are the typed spelling")
+	@Test("sheetClasses(_:) is the typed spelling for a class list")
 	func typedClassHelpers() {
-		#expect(Div { Text("x") }.classes("a", "b").markup.html.contains("class=\"a b\""))
-		#expect(Div { Text("x") }.addClass("a").markup.html.contains("class=\"a\""))
+		#expect(Div { Text("x") }.viewNode.sheetClasses(["a", "b"]).markup.html.contains("class=\"a b\""))
+		#expect(Div { Text("x") }.viewNode.sheetClasses(["a"]).markup.html.contains("class=\"a\""))
 		// ClassName is a string literal, so a call site reads exactly as before.
 		let literal: ClassName = "c"
 		#expect(literal.value == "c")
-		#expect(Div { Text("x") }.classes("a").addClass("b").markup.html.contains("class=\"a b\""))
+		#expect(Div { Text("x") }.viewNode.sheetClasses(["a"]).sheetClasses(["b"]).markup.html.contains("class=\"a b\""))
 	}
 }

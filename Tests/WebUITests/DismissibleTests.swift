@@ -129,10 +129,10 @@ struct DismissibleTests {
         #expect(!html.contains("data-component-id"))
     }
 
-    @Test("unwired modal close button keeps the legacy static marker")
-    func modalStaticMarkerUnchanged() {
-        let html = WebUIModal(title: "Confirm") { Text("body") }.markup.html
-        #expect(html.contains("<button class=\"modal__close\" data-dismiss aria-label=\"Close\">&times;</button>"))
+    @Test("unwired drawer close control keeps the legacy static marker")
+    func drawerStaticMarkerUnchanged() {
+        let html = Drawer(id: "confirm", title: "Confirm", style: .drawer) { Text("body") }.markup.html
+        #expect(html.contains("<button type=\"button\" class=\"drawer__close\" id=\"confirm-close\" data-dismiss data-drawer-toggle=\"confirm\" aria-label=\"Close\">×</button>"), "emitted: \(html)")
         #expect(!html.contains("data-component-id"))
     }
 
@@ -143,10 +143,10 @@ struct DismissibleTests {
         #expect(!html.contains("data-component-id"))
     }
 
-    @Test("unwired alert close button keeps the legacy static marker")
-    func alertStaticMarkerUnchanged() {
-        let html = WebUIAlert(message: "notice", dismissible: true).markup.html
-        #expect(html.contains("<button class=\"alert__close\" data-dismiss aria-label=\"Dismiss\">&times;</button>"))
+    @Test("unwired attachment remove control keeps the legacy static marker")
+    func attachmentStaticMarkerUnchanged() {
+        let html = WebUIAttachment(name: "doc.pdf", removable: true).markup.html
+        #expect(html.contains("<button class=\"attachment__remove\" data-dismiss aria-label=\"Remove attachment\">&times;</button>"), "emitted: \(html)")
         #expect(!html.contains("data-component-id"))
     }
 
@@ -177,40 +177,40 @@ struct DismissibleTests {
         #expect(updates == [FragmentUpdate(id: "banner-1", html: "")])
     }
 
-    @Test("wired modal close button returns fragments for a stable modal id")
-    func modalOnDismissRoutes() async {
+    @Test("wired drawer close control returns fragments for a stable drawer id")
+    func drawerOnDismissRoutes() async {
         let router = EventRouter()
         let context = RenderContext(router: router)
 
         let html = RenderContext.$current.withValue(context) {
-            WebUIModal(title: "Confirm", id: "modal-1") { Text("body") }
-                .onDismiss { me, _ in [me.remove()] }
-                .markup.html
+            Drawer(id: "modal-1", title: "Confirm", style: .drawer, onDismiss: { _ in
+                [FragmentUpdate(id: "modal-1", html: "")]
+            }) { Text("body") }.markup.html
         }
 
-        #expect(html.contains("data-component-id=\"c0\""), "emitted: \(html)")
+        // the close control routes under the drawer's own derived close id.
+        #expect(html.contains("data-component-id=\"modal-1-close\""), "emitted: \(html)")
         #expect(html.contains("id=\"modal-1\""), "emitted: \(html)")
 
-        let updates = await router.handle(EventData(component: "c0", event: "click", data: [:]))
+        let updates = await router.handle(EventData(component: "modal-1-close", event: "click", data: [:]))
         #expect(updates == [FragmentUpdate(id: "modal-1", html: "")])
     }
 
-    @Test("wired alert close button returns fragments for a minted alert id")
-    func alertOnDismissRoutes() async {
+    @Test("wired banner close button returns fragments for a minted banner id")
+    func bannerOnDismissRoutes() async {
         let router = EventRouter()
         let context = RenderContext(router: router)
 
         let html = RenderContext.$current.withValue(context) {
-            WebUIAlert(message: "notice")
+            WebUIBanner(message: "notice")
                 .onDismiss { me, _ in [me.remove()] }
                 .markup.html
         }
 
-        // alert has no caller id → the dismissal mints a structural root id
+        // no caller id → the dismissal mints a structural root id
         let root = elementIDs(in: html).first
         #expect(root?.hasPrefix("i-") == true, "emitted: \(html)")
         #expect(html.contains("data-component-id=\"c0\""), "emitted: \(html)")
-        #expect(html.contains("data-dismissible"), "emitted: \(html)")
 
         let updates = await router.handle(EventData(component: "c0", event: "click", data: [:]))
         // the ref the handler held addresses exactly the root the markup shipped

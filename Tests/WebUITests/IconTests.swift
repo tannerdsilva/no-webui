@@ -324,20 +324,20 @@ struct IconEmojiBridgeTests {
 
 @Suite("Component icon migration")
 struct ComponentMigrationTests {
-	@Test("alert renders its semantic glyph, never an emoji")
-	func alertUsesSvg() {
-		let html = WebUIAlert(tone: .warning, message: "Careful").markup.html
-		#expect(html.contains("alert__icon fill-slot"))
+	@Test("banner renders its semantic glyph, never an emoji")
+	func bannerUsesSvg() {
+		let html = WebUIBanner(tone: .warning, message: "Careful").markup.html
+		#expect(html.contains("banner__icon fill-slot"))
 		#expect(html.contains("<svg"))
 		// warning's semantic glyph is alert-triangle
 		#expect(html.contains("M10.29 3.86") || html.contains("<path d=\"M12 9v4\""))
 		#expect(!html.contains("⚠"))
 	}
 
-	@Test("alert danger default is the x-circle glyph")
-	func alertDanger() {
-		let html = WebUIAlert(tone: .danger, message: "Nope").markup.html
-		#expect(html.contains("alert__icon fill-slot"))
+	@Test("banner danger default is the x-circle glyph")
+	func bannerDanger() {
+		let html = WebUIBanner(tone: .danger, message: "Nope").markup.html
+		#expect(html.contains("banner__icon fill-slot"))
 		#expect(!html.contains("❌"))
 	}
 
@@ -368,10 +368,10 @@ struct ComponentMigrationTests {
 	@Test("no shipped icon slot emits an emoji code point")
 	func noEmojiAnyWhere() {
 		let samples = [
-			WebUIAlert(tone: .info, message: "a").markup.html,
-			WebUIAlert(tone: .success, message: "b").markup.html,
-			WebUIAlert(tone: .warning, message: "c").markup.html,
-			WebUIAlert(tone: .danger, message: "d").markup.html,
+			WebUIBanner(tone: .info, message: "a").markup.html,
+			WebUIBanner(tone: .success, message: "b").markup.html,
+			WebUIBanner(tone: .warning, message: "c").markup.html,
+			WebUIBanner(tone: .danger, message: "d").markup.html,
 			WebUIEmptyState(icon: .inbox, title: "e", message: "m").markup.html,
 			WebUITable<String>(headers: ["h"], rows: [], emptyState: .init(icon: .search, title: "f", message: "g")).markup.html,
 			WebUITree<String>(nodes: [WebUITree<String>.Node(id: "x", label: "y", icon: .folder)]).markup.html,

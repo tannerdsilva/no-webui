@@ -268,7 +268,7 @@ func webuiAssetsContainsRuntime() {
 func htmlDocumentWithRawStyles() {
     let doc = HTMLDocument(
         title: "Test",
-        body: .trusted("<p>Hello</p>"),
+        body: { Element(.p) { Text("Hello") } },
         rawStyles: [".custom { color: red; }"]
     )
     let html = doc.markup.html
@@ -280,7 +280,7 @@ func htmlDocumentWithRawStyles() {
 func htmlDocumentWithMultipleRawStyles() {
     let doc = HTMLDocument(
         title: "Test",
-        body: .trusted("<p>Hello</p>"),
+        body: { Element(.p) { Text("Hello") } },
         rawStyles: [
             ".a { color: red; }",
             ".b { color: blue; }",
@@ -296,7 +296,7 @@ func htmlDocumentWithMultipleRawStyles() {
 func htmlDocumentRawStylesDevMode() {
     let doc = HTMLDocument(
         title: "Test",
-        body: .trusted("<p>Hello</p>"),
+        body: { Element(.p) { Text("Hello") } },
         rawStyles: [".custom { color: red; }"],
         devMode: true
     )
@@ -311,7 +311,7 @@ func htmlDocumentRawStylesDevMode() {
 func webuiDocumentIncludesFullCSS() {
     let doc = WebUIDocument(
         title: "Test",
-        body: .trusted("<p>Hello</p>")
+        body: { Element(.p) { Text("Hello") } }
     )
     let html = doc.markup.html
     // the design sheet is linked (cacheable) now — the same bytes serve on
@@ -329,7 +329,7 @@ func webuiDocumentIncludesFullCSS() {
 func webuiDocumentIncludesRuntime() {
     let doc = WebUIDocument(
         title: "Test",
-        body: .trusted("<p>Hello</p>")
+        body: { Element(.p) { Text("Hello") } }
     )
     let html = doc.markup.html
     #expect(html.contains("<meta name=\"webui-config\""))
@@ -382,16 +382,17 @@ func generateAlignmentClasses() {
 @Test("Full pipeline: View → HTMLDocument → render produces valid output")
 func fullPipelineRender() {
     let body = Div(class: "app") {
-        WebUIButton("Click me", appearance: .primary, size: .lg)
-            .id("main-btn")
+        Button("Click me", id: "main-btn", type: .button)
+            .buttonStyle(.primary)
+            .controlSize(.lg)
         WebUICard(elevation: .elevated) {
             Text("Card content")
         }
-    }.markup.html
+    }
 
     let doc = WebUIDocument(
         title: "Pipeline Test",
-        body: .trusted(body)
+        body: { body }
     )
 
     let html = doc.markup.html
