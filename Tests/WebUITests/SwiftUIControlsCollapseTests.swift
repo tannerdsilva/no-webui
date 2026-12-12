@@ -2,13 +2,17 @@ import Testing
 import WebUI
 import WebUIDesignSystem
 
-// f3: the twenty promoted controls and the twins that collapsed into them.
+// f3: the twenty promoted controls.
 //
-// two proofs per control: it renders the design system's own class, and — for
-// every twin that became a forwarder — the twin's bytes still equal the bytes
-// its replacement emits. the parity tests are the regression fence: a control
-// that drifts a space or an attribute order turns them red, and the fix is the
-// control, never the test.
+// one proof per control: it renders the design system's own class. these are
+// the regression fence — a control that drifts a space or an attribute order
+// turns a case red, and the fix is the control, never the test.
+//
+// the twin byte-parity probes that used to sit below (`WebUIProgress` vs
+// `ProgressView`, `WebUIListView` vs `List`, `Switch` vs `Toggle`, …) retired
+// with the twins themselves in 12.0: a parity assertion whose subject is
+// deleted has nothing left to prove, and keeping it would have pinned markup
+// nobody ships.
 
 @Suite("SwiftUI controls collapse")
 struct SwiftUIControlsCollapseTests {
@@ -148,173 +152,6 @@ struct SwiftUIControlsCollapseTests {
 	func toolbarItemRenders() {
 		let html = ToolbarItem { Text("x") }.markup.html
 		#expect(html.contains("class=\"navbar__actions\""), "got: \(html)")
-	}
-
-	// MARK: - the collapsed twins
-
-	@Test("WebUIProgress forwards to ProgressView byte for byte")
-	@available(*, deprecated, message: "byte-parity probe for a deprecated twin")
-	func progressTwinParity() {
-		let twin = WebUIProgress(value: 0.62, tone: .warning, showLabel: true, size: .lg).markup.html
-		let replacement = ProgressView(value: 0.62, tone: .warning, showLabel: true, size: .lg).markup.html
-		#expect(twin == replacement, "twin: \(twin)\nreplacement: \(replacement)")
-	}
-
-	@Test("WebUICircularProgress forwards to ProgressView byte for byte")
-	@available(*, deprecated, message: "byte-parity probe for a deprecated twin")
-	func circularProgressTwinParity() {
-		let twin = WebUICircularProgress(value: 0.3, label: "30", sublabel: "of 100", tone: .danger, size: .sm, ariaLabel: "load").markup.html
-		let replacement = ProgressView(value: 0.3, label: "30", sublabel: "of 100", tone: .danger, size: .sm, ariaLabel: "load").markup.html
-		#expect(twin == replacement, "twin: \(twin)\nreplacement: \(replacement)")
-	}
-
-	@Test("WebUIStepper forwards to Stepper byte for byte")
-	@available(*, deprecated, message: "byte-parity probe for a deprecated twin")
-	func stepperTwinParity() {
-		let twin = WebUIStepper(9, size: .lg, id: "q").markup.html
-		let replacement = Stepper(9, size: .lg, id: "q").markup.html
-		#expect(twin == replacement, "twin: \(twin)\nreplacement: \(replacement)")
-	}
-
-	@Test("WebUIDatePicker forwards to DatePicker byte for byte")
-	@available(*, deprecated, message: "byte-parity probe for a deprecated twin")
-	func datePickerTwinParity() {
-		let days: [WebUIDatePicker.Day] = [.init(1, muted: true), .init(2, selected: true, today: true), .init(3, inRange: true)]
-		let twin = WebUIDatePicker(month: "June", days: days, id: "cal").markup.html
-		let replacement = DatePicker(
-			month: "June",
-			days: [
-				.init(1, muted: true),
-				.init(2, selected: true, today: true),
-				.init(3, inRange: true)
-			],
-			id: "cal"
-		).markup.html
-		#expect(twin == replacement, "twin: \(twin)\nreplacement: \(replacement)")
-	}
-
-	@Test("WebUIToggle forwards to Toggle's switch shape byte for byte")
-	@available(*, deprecated, message: "byte-parity probe for a deprecated twin")
-	func toggleTwinParity() {
-		let twin = WebUIToggle("Sync", checked: true, size: .sm, labelLeft: true, disabled: true, id: "s").markup.html
-		let replacement = Toggle(
-			id: "s-input",
-			isOn: true,
-			disabled: true,
-			labelClass: ClassName("toggle toggle--sm toggle--label-left toggle--disabled"),
-			trackClass: ClassName("toggle__track"),
-			knobClass: ClassName("toggle__thumb"),
-			inputClass: ClassName("toggle__input"),
-			noRestore: false,
-			caption: Element(.span, [.class(ClassName("toggle__label"))]) { Text("Sync") }.viewNode,
-			captionLeading: true
-		).markup.html
-		#expect(twin == replacement, "twin: \(twin)\nreplacement: \(replacement)")
-	}
-
-	@Test("WebUIField forwards to LabeledContent byte for byte")
-	@available(*, deprecated, message: "byte-parity probe for a deprecated twin")
-	func fieldTwinParity() {
-		let twin = WebUIField(label: "Name", controlID: "n", required: true, note: "ok", noteKind: .success, count: "0 / 80", helper: "help") {
-			Text("control")
-		}.markup.html
-		let replacement = LabeledContent(label: "Name", controlID: "n", required: true, note: "ok", noteKind: .success, count: "0 / 80", helper: "help") {
-			Text("control")
-		}.markup.html
-		#expect(twin == replacement, "twin: \(twin)\nreplacement: \(replacement)")
-	}
-
-	@Test("WebUIButtonGroup forwards to ControlGroup byte for byte")
-	@available(*, deprecated, message: "byte-parity probe for a deprecated twin")
-	func buttonGroupTwinParity() {
-		let twin = WebUIButtonGroup { Text("a") }.markup.html
-		let replacement = ControlGroup { Text("a") }.markup.html
-		#expect(twin == replacement, "twin: \(twin)\nreplacement: \(replacement)")
-	}
-
-	@Test("WebUIDisclosure forwards to DisclosureGroup byte for byte")
-	@available(*, deprecated, message: "byte-parity probe for a deprecated twin")
-	func disclosureTwinParity() {
-		let twin = WebUIDisclosure("More", open: true, id: "d") { Text("body") }.markup.html
-		let replacement = DisclosureGroup("More", isExpanded: true, id: "d") { Text("body") }.markup.html
-		#expect(twin == replacement, "twin: \(twin)\nreplacement: \(replacement)")
-	}
-
-	@Test("WebUIListView forwards to List byte for byte")
-	@available(*, deprecated, message: "byte-parity probe for a deprecated twin")
-	func listViewTwinParity() {
-		let items = [WebUIListItem<String>(id: "a", title: "Alpha", subtitle: "s", meta: "m"), WebUIListItem<String>(id: "b", title: "Beta")]
-		let twin = WebUIListView<String>(items: items, selectedID: "a", id: "l").markup.html
-		let replacement = List<String>(
-			items: [.init(id: "a", title: "Alpha", subtitle: "s", meta: "m"), .init(id: "b", title: "Beta")],
-			selectedID: "a",
-			id: "l"
-		).markup.html
-		#expect(twin == replacement, "twin: \(twin)\nreplacement: \(replacement)")
-	}
-
-	@Test("WebUINavbar forwards to NavigationStack byte for byte")
-	@available(*, deprecated, message: "byte-parity probe for a deprecated twin")
-	func navbarTwinParity() {
-		let twin = WebUINavbar(
-			brand: "Nexus",
-			links: [.init("Home", href: "/", active: true), .init("Docs", href: "/docs")],
-			sticky: true,
-			search: .init(placeholder: "Search", shortcut: "⌘K", id: "q"),
-			mobileMenu: true,
-			id: "nav"
-		) {
-			Text("action")
-		}.markup.html
-		let replacement = NavigationStack(
-			brand: "Nexus",
-			links: [.init("Home", href: "/", active: true), .init("Docs", href: "/docs")],
-			sticky: true,
-			search: .init(placeholder: "Search", shortcut: "⌘K", id: "q"),
-			mobileMenu: true,
-			id: "nav"
-		) {
-			Text("action")
-		}.markup.html
-		#expect(twin == replacement, "twin: \(twin)\nreplacement: \(replacement)")
-	}
-
-	@Test("WebUITabs forwards to TabView byte for byte")
-	@available(*, deprecated, message: "byte-parity probe for a deprecated twin")
-	func tabsTwinParity() {
-		let twin = WebUITabs(tabs: [TabItem(id: "a", label: "A"), TabItem(id: "b", label: "B")], activeTab: "a", id: "t").markup.html
-		let replacement = TabView<String>(tabs: [.init(id: "a", label: "A"), .init(id: "b", label: "B")], activeTab: "a", id: "t").markup.html
-		#expect(twin == replacement, "twin: \(twin)\nreplacement: \(replacement)")
-	}
-
-	@Test("Switch forwards to Toggle's headless switch door byte for byte")
-	@available(*, deprecated, message: "byte-parity probe for a deprecated twin")
-	func switchTwinParity() {
-		let twin = Switch(
-			id: "s",
-			isOn: true,
-			value: "on",
-			ariaLabel: "sync",
-			disabled: true,
-			labelClass: ClassName("toggle"),
-			trackClass: ClassName("toggle__track"),
-			knobClass: ClassName("toggle__thumb"),
-			inputClass: ClassName("toggle__input"),
-			caption: Text("Sync").viewNode
-		).markup.html
-		let replacement = Toggle(
-			id: "s",
-			isOn: true,
-			value: "on",
-			ariaLabel: "sync",
-			disabled: true,
-			labelClass: ClassName("toggle"),
-			trackClass: ClassName("toggle__track"),
-			knobClass: ClassName("toggle__thumb"),
-			inputClass: ClassName("toggle__input"),
-			caption: Text("Sync").viewNode
-		).markup.html
-		#expect(twin == replacement, "twin: \(twin)\nreplacement: \(replacement)")
 	}
 
 	// MARK: - style modifiers
