@@ -2393,6 +2393,7 @@ public struct WebUICircularProgress: View {
 // `init(id:)` overload pair ambiguous), which is why each component carries
 // both doors rather than one generic one.
 
+@available(*, deprecated, message: "use Button(_:action:) with .buttonStyle(_:) and .controlSize(_:)")
 public extension WebUIButton {
 	/// the typed door: a dom target names the button, so the id it renders and
 	/// the routing pair an `onTap` mints derive from one symbol.
@@ -2442,6 +2443,7 @@ public extension WebUIButton {
 	}
 }
 
+@available(*, deprecated, message: "use TextField(_:text:) or SecureField(_:text:)")
 public extension WebUIInput {
 	/// the typed door: a dom target names the input, so the input's `id` and its
 	/// label's `for` are one identity.
@@ -2649,6 +2651,7 @@ public extension WebUICard {
 	}
 }
 
+@available(*, deprecated, message: "use Div { } with the alert classes, or the alert presentation modifier")
 public extension WebUIAlert {
 	/// the typed door: the alert's root id is the identity its dismiss handler
 	/// receives as `me`.
@@ -2699,6 +2702,7 @@ public extension WebUIToast {
 	}
 }
 
+@available(*, deprecated, message: "use Dialog(...) or the sheet presentation modifier")
 public extension WebUIModal {
 	/// the typed door: the overlay's id and the card's `aria-labelledby` derive
 	/// from one identity.

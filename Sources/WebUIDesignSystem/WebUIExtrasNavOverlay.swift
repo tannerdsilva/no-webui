@@ -824,7 +824,7 @@ public struct WebUIBottomSheet: View {
 
 // MARK: WebUI Drawer
 /// edge-anchored sliding surface.
-@available(*, deprecated, message: "use Drawer(content:) with the sheet's drawer classes")
+@available(*, deprecated, message: "use Drawer(target:title:content:) with the sheet's drawer classes")
 public struct WebUIDrawer: View {
 
     public let title: String?
@@ -1151,7 +1151,7 @@ public struct WebUILightbox: View {
 /// ArrowRight, and the safe triangle keeps it open while the pointer travels
 /// diagonally toward it. `submenu` stays the chevron-only flag it always was;
 /// an item with nested items is a submenu whether or not that flag is set.
-@available(*, deprecated, message: "use Menu(items:id:onSelect:) with .contextMenu(_:)")
+@available(*, deprecated, message: "use Menu(items:target:onSelect:) with .contextMenu(_:)")
 public struct WebUIMenu<ActionID: Hashable & Sendable>: View {
     public struct Item: Sendable {
         public let label: String
@@ -1378,7 +1378,7 @@ public struct WebUIMenu<ActionID: Hashable & Sendable>: View {
 /// declared placement plus the cursor marker, the caller's region carries
 /// `data-overlay-context` naming this menu's id, and the engine opens it at the
 /// pointer. `nil` keeps the static surface the component always rendered.
-@available(*, deprecated, message: "use Menu(items:id:onSelect:) with .contextMenu(_:)")
+@available(*, deprecated, message: "use Menu(items:target:onSelect:) with .contextMenu(_:)")
 public struct WebUIContextMenu<ActionID: Hashable & Sendable>: View {
     public let items: [WebUIMenu<ActionID>.Item]
     /// stable container id; when set with `onSelect` the inner menu self-wires
