@@ -9,6 +9,74 @@ import WebUIServer
 /// read the same declaration, so the control and the parse cannot drift.
 private let loginNameField = FormField<String>("name")
 
+/// the upload form's one field: the file picker the page renders and the
+/// multipart part the handler reads name one declaration, so the control that
+/// posts the file and the parse that receives it cannot drift.
+private let uploadFileField = FormField<UploadedFile>("file")
+
+/// every dom region the dashboard renders, one declaration per element a
+/// patch addresses.
+///
+/// the id an element ships is its minted token (`i-<8 base36>`); the readable
+/// name the acceptance gate selects by is the matching ``DemoHook``. both halves
+/// come from a declaration, so neither can drift onto a spelling a handler
+/// invents.
+@IDScope
+enum DemoRegion {
+	/// the live counter's readout.
+	case dashCount
+	/// the counter's decrement button.
+	case btnDec
+	/// the counter's increment button.
+	case btnInc
+	/// the counter's reset button.
+	case btnReset
+	/// the bound toggle's readout.
+	case notifyState
+	/// the sse log box.
+	case sseLog
+	/// the sign-in proof.
+	case signinStatus
+	/// the sign-in form's submit button.
+	case loginSubmit
+	/// the upload form's submit button.
+	case uploadSubmit
+	/// the upload proof.
+	case uploadStatus
+}
+
+/// the readable `data-testid` names the acceptance gate addresses.
+///
+/// these are the exact legacy id spellings the page shipped, now carried by
+/// `data-testid` beside each element's opaque id, so a selector stays readable
+/// while the id stays minted.
+enum DemoHook: String, TestHook {
+	/// the counter's value span.
+	case dashCount = "dash-count"
+	/// the increment button.
+	case btnInc = "btn-inc"
+	/// the decrement button.
+	case btnDec = "btn-dec"
+	/// the reset button.
+	case btnReset = "btn-reset"
+	/// the sign-in name input.
+	case loginName = "login-name"
+	/// the sign-in submit button.
+	case loginSubmit = "login-submit"
+	/// the upload file picker.
+	case uploadFile = "upload-file"
+	/// the upload submit button.
+	case uploadSubmit = "upload-submit"
+	/// the sse log box.
+	case sseLog = "sse-log"
+	/// the sign-in proof.
+	case signinStatus = "signin-status"
+	/// the upload proof.
+	case uploadStatus = "upload-status"
+	/// the bound toggle's readout.
+	case notifyState = "notify-state"
+}
+
 /// the declarations of one style.
 ///
 /// `StyleDecl.raw` answers `nil` for a value that would end the declaration or
@@ -156,7 +224,7 @@ func handleLogin(request: HTTPRequest, model: Store<DemoModel>) async -> HTTPRes
 /// same 303 — the dashboard reports what was stored.
 func handleUpload(request: HTTPRequest, model: Store<DemoModel>) async -> HTTPResponse {
 	if case .multipart(let form) = request.body {
-		if let file = form.file("file") {
+		if let file = form[uploadFileField] {
 			do {
 				let receipt = try persistUpload(file)
 				model.commit {
@@ -167,7 +235,7 @@ func handleUpload(request: HTTPRequest, model: Store<DemoModel>) async -> HTTPRe
 				model.commit { $0.uploadError = "persist failed: \(error)" }
 			}
 		} else {
-			model.commit { $0.uploadError = "no file part under the name \"file\"" }
+			model.commit { $0.uploadError = "no file part under the name \"\(uploadFileField.wireName)\"" }
 		}
 	} else {
 		let contentType = request.headers.first(name: "Content-Type") ?? "?"
@@ -181,8 +249,8 @@ func handleUpload(request: HTTPRequest, model: Store<DemoModel>) async -> HTTPRe
 /// the dashboard: a `StatefulPage` whose body renders from a `Binding` to the
 /// app's model, so a control mutates the store and the server re-renders.
 ///
-/// every element whose bytes move carries a region id (`data-component-id`), so
-/// a counter click ships that span and not the document.
+/// every element whose bytes move carries a region id — a minted ``DemoRegion``
+/// token — so a counter click ships that span and not the document.
 struct DashboardPage: SceneStatefulPage {
 	typealias State = DemoModel
 
@@ -203,7 +271,7 @@ struct DashboardPage: SceneStatefulPage {
 	}
 
 	func body(_ state: Binding<DemoModel>) -> some View {
-		Div(id: WebUIServer.pageRegionID) {
+		Div {
 			Header {
 				Heading("Wave 3 · acceptance demo", level: .h1)
 				Paragraph("one server, four routes — click, submit a form, upload a file, receive an SSE stream.")
@@ -229,20 +297,22 @@ struct DashboardPage: SceneStatefulPage {
 					Heading("Live counter", level: .h3)
 					Paragraph("a click mutates the page's state; the server re-renders and ships only what moved.")
 					Div {
-						Button("−", id: "btn-dec", class: controlClasses(.button, .buttonSecondary, .buttonSmall), action: {
+						Button("−", id: DemoRegion.btnDec, class: controlClasses(.button, .buttonSecondary, .buttonSmall), action: {
 							state.count.wrappedValue -= 1
 						})
-						Span { Text("count: \(state.count.wrappedValue)") }
+						.testHook(DemoHook.btnDec)
+						Span(id: DemoRegion.dashCount) { Text("count: \(state.count.wrappedValue)") }
 							.styled(DemoPageStyles.count)
-							.id("dash-count")
-							.attribute("data-component-id", "dash-count")
-							.attribute("role", "status")
-						Button("+", id: "btn-inc", class: controlClasses(.button, .buttonPrimary, .buttonSmall), action: {
+							.role(.status)
+							.testHook(DemoHook.dashCount)
+						Button("+", id: DemoRegion.btnInc, class: controlClasses(.button, .buttonPrimary, .buttonSmall), action: {
 							state.count.wrappedValue += 1
 						})
-						Button("reset", id: "btn-reset", class: controlClasses(.button, .buttonGhost, .buttonSmall), action: {
+						.testHook(DemoHook.btnInc)
+						Button("reset", id: DemoRegion.btnReset, class: controlClasses(.button, .buttonGhost, .buttonSmall), action: {
 							state.count.wrappedValue = 0
 						})
+						.testHook(DemoHook.btnReset)
 					}
 					.styled(DemoPageStyles.actions)
 				}
@@ -250,9 +320,13 @@ struct DashboardPage: SceneStatefulPage {
 					Heading("Sign in", level: .h3)
 					Paragraph("a native urlencoded POST — no script intercepts the submit; the server parses it and redirects back here.")
 					Form(to: LoginPath()) {
-						Input(id: "login-name", name: loginNameField.wireName, placeholder: "ada lovelace", type: .text)
+						LabeledField("Username", field: loginNameField) {
+							Input(loginNameField, placeholder: "ada lovelace", required: true)
+								.testHook(DemoHook.loginName)
+						}
 						Div {
-							Button("Sign in", id: "login-submit", class: controlClasses(.button, .buttonPrimary, .buttonSmall))
+							Button("Sign in", id: DemoRegion.loginSubmit, class: controlClasses(.button, .buttonPrimary, .buttonSmall), type: .submit)
+								.testHook(DemoHook.loginSubmit)
 						}
 						.styled(DemoPageStyles.actions)
 					}
@@ -261,9 +335,11 @@ struct DashboardPage: SceneStatefulPage {
 					Heading("Upload a file", level: .h3)
 					Paragraph("the file is persisted to the temp dir; the dashboard reports the exact bytes and their sha-256.")
 					Form(to: UploadPath(), encoding: .multipart) {
-						Input(id: "upload-file", name: "file", type: .file, accept: "application/octet-stream,text/plain")
+						Input(uploadFileField, accept: [.octetStream, .plainText])
+							.testHook(DemoHook.uploadFile)
 						Div {
-							Button("Upload", id: "upload-submit", class: controlClasses(.button, .buttonPrimary, .buttonSmall))
+							Button("Upload", id: DemoRegion.uploadSubmit, class: controlClasses(.button, .buttonPrimary, .buttonSmall), type: .submit)
+								.testHook(DemoHook.uploadSubmit)
 						}
 						.styled(DemoPageStyles.actions)
 					}
@@ -272,7 +348,8 @@ struct DashboardPage: SceneStatefulPage {
 					Heading("Server-sent events", level: .h3)
 					Paragraph("open /events against this page's origin and the feed delivers three events before closing.")
 					Element(.pre, [.styled(DemoPageStyles.log)]) {
-						Span(id: "sse-log") { Text("waiting for /events…") }
+						Span(id: DemoRegion.sseLog) { Text("waiting for /events…") }
+							.testHook(DemoHook.sseLog)
 					}
 				}
 			}
@@ -283,9 +360,8 @@ struct DashboardPage: SceneStatefulPage {
 				Div {
 					TextField("your name", text: state.greeting)
 					Toggle("notify me", isOn: state.notify)
-					Span { Text(state.notify.wrappedValue ? "notify: on" : "notify: off") }
-						.id("notify-state")
-						.attribute("data-component-id", "notify-state")
+					Span(id: DemoRegion.notifyState) { Text(state.notify.wrappedValue ? "notify: on" : "notify: off") }
+						.testHook(DemoHook.notifyState)
 				}
 				.styled(DemoPageStyles.form)
 			}
@@ -307,6 +383,7 @@ struct DashboardPage: SceneStatefulPage {
 				Paragraph("served by Sources/WebUIExample — the wave-3 acceptance surface (W3.7).")
 			}
 		}
+		.region(WebUIServer.pageRegion)
 		.styled(DemoPageStyles.page)
 		.styleScope(DemoPageStyles.self)
 	}
@@ -314,7 +391,7 @@ struct DashboardPage: SceneStatefulPage {
 	/// the rendered sign-in proof: the last name the /login POST parsed.
 	@ElementBuilder
 	private func signInStatus(_ name: String?) -> ViewNode {
-		Span(id: "signin-status") {
+		Span(id: DemoRegion.signinStatus) {
 			if let name {
 				Text("signed in as ")
 				Element(.strong) { Text(name) }
@@ -322,13 +399,14 @@ struct DashboardPage: SceneStatefulPage {
 				Text("not signed in yet — submit the form above")
 			}
 		}
+		.testHook(DemoHook.signinStatus)
 	}
 
 	/// the rendered upload proof: byte count, sha-256 digest, and the persisted
 	/// path, each drawn from the real receipt the /upload POST produced.
 	@ElementBuilder
 	private func uploadStatus(_ receipt: DemoModel.UploadReceipt?, _ error: String?) -> ViewNode {
-		Span(id: "upload-status") {
+		Span(id: DemoRegion.uploadStatus) {
 			if let receipt {
 				Text("stored \(receipt.filename) — \(receipt.bytes) bytes · sha-256 \(receipt.digest) · \(receipt.path)")
 			} else if let error {
@@ -337,6 +415,7 @@ struct DashboardPage: SceneStatefulPage {
 				Text("no upload yet — choose a file above")
 			}
 		}
+		.testHook(DemoHook.uploadStatus)
 	}
 }
 

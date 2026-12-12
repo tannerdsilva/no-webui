@@ -1,11 +1,12 @@
 #!/usr/bin/env node
 // designer/acceptance-demo.mjs — the wave-3 acceptance gate (W3.7).
 //
-// Builds and starts the WebUIExample server on :38000 (a fresh port band),
-// drives it with real headless Chromium, and asserts the four acceptance
-// routes end to end:
+// Builds and starts the WebUIExample server on its own port band (:38000 by
+// default, WEBUI_GATE_PORT to move it), drives it with real headless Chromium,
+// and asserts the four acceptance routes end to end:
 //   /        the dashboard renders (the page a reviewer reads first)
-//   a CLICK  round-trips the counter over the websocket and repaints #dash-count
+//   a CLICK  round-trips the counter over the websocket and repaints the
+//            [data-testid="dash-count"] readout
 //   /login   a native urlencoded form POST -> 303; the dashboard proves the
 //            parsed FormValues
 //   /upload  a real file upload (multipart) -> 303; the server persists the
@@ -25,7 +26,10 @@ import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
-const PORT = 38000;
+// the gate's own port band. the default is the band the gate has always used;
+// WEBUI_GATE_PORT moves it, so a worker confined to a port block can run the
+// gate without editing it.
+const PORT = Number(process.env.WEBUI_GATE_PORT ?? 38000);
 const BASE = `http://127.0.0.1:${PORT}`;
 
 let pass = 0;
@@ -49,7 +53,7 @@ async function waitForServer(base, tries = 60) {
       const r = await fetch(base + "/");
       const body = await r.text();
       // prove this is our own freshly spawned demo, not a stale process
-      if (r.ok && body.includes("acceptance demo") && body.includes("dash-count")) return true;
+      if (r.ok && body.includes("acceptance demo") && body.includes('data-testid="dash-count"')) return true;
     } catch {}
     await new Promise((r) => setTimeout(r, 250));
   }
@@ -70,7 +74,7 @@ const binPath = join(shown.out.trim(), "WebUIExample");
 
 let server = null;
 // hard teardown on every exit path: the gate's own spawned server must never
-// outlive the gate or poison :38000 for the next run.
+// outlive the gate or poison the port for the next run.
 process.on("exit", () => { if (server) { try { server.kill("SIGKILL"); } catch {} } });
 
 server = spawn(binPath, ["--basic", String(PORT)], {
@@ -79,10 +83,10 @@ server = spawn(binPath, ["--basic", String(PORT)], {
 });
 const up = await waitForServer(BASE);
 if (!up) {
-  bad("server did not become ready on the gate's own identity (kill any WebUIExample holding :38000 and re-run)");
+  bad(`server did not become ready on the gate's own identity (kill any WebUIExample holding :${PORT} and re-run)`);
   process.exit(1);
 }
-ok("server ready on :38000 (fresh port band)");
+ok(`server ready on :${PORT} (fresh port band)`);
 
 let browser = null;
 try {
@@ -94,10 +98,10 @@ try {
   await page.goto(BASE + "/", { waitUntil: "domcontentloaded" });
   await page.waitForTimeout(400); // let the engine websocket connect
   const dashboard = await page.evaluate(() => ({
-    count: document.querySelector("#dash-count")?.textContent ?? null,
-    login: !!document.querySelector("#login-name"),
-    upload: !!document.querySelector("#upload-file"),
-    sse: document.querySelector("#sse-log")?.textContent ?? null,
+    count: document.querySelector('[data-testid="dash-count"]')?.textContent ?? null,
+    login: !!document.querySelector('[data-testid="login-name"]'),
+    upload: !!document.querySelector('[data-testid="upload-file"]'),
+    sse: document.querySelector('[data-testid="sse-log"]')?.textContent ?? null,
     title: document.title,
   }));
   if (dashboard.title.includes("acceptance demo") && dashboard.count === "count: 0"
@@ -106,28 +110,28 @@ try {
   else bad(`dashboard render: ${JSON.stringify(dashboard)}`);
 
   // ── 2. a CLICK round-trips and repaints the counter ──
-  await page.click("#btn-inc");
-  await page.waitForFunction(() => document.querySelector("#dash-count")?.textContent.trim() === "count: 1", null, { timeout: 8000 });
-  const afterClick = await page.evaluate(() => document.querySelector("#dash-count")?.textContent.trim() ?? null);
+  await page.click('[data-testid="btn-inc"]');
+  await page.waitForFunction(() => document.querySelector('[data-testid="dash-count"]')?.textContent.trim() === "count: 1", null, { timeout: 8000 });
+  const afterClick = await page.evaluate(() => document.querySelector('[data-testid="dash-count"]')?.textContent.trim() ?? null);
   if (afterClick === "count: 1") ok(`click round-tripped over the websocket (counter -> ${afterClick})`);
   else bad(`counter after click: ${JSON.stringify(afterClick)}`);
 
   // ── 3. /login: a real urlencoded form POST, answered with a typed response ──
-  await page.fill("#login-name", "ada lovelace");
+  await page.fill('[data-testid="login-name"]', "ada lovelace");
   const loginRespPromise = page.waitForResponse(
     (r) => r.request().method() === "POST" && r.url().endsWith("/login")
   );
-  await page.click("#login-submit");
+  await page.click('[data-testid="login-submit"]');
   const loginResp = await loginRespPromise;
   const loginOk = loginResp.status() === 303
     && loginResp.request().postData()?.includes("name=ada+lovelace");
   if (loginOk) ok("native form POST -> 303 with the urlencoded FormValues in the body");
   else bad(`login response: status ${loginResp.status()}, body ${JSON.stringify(loginResp.request().postData())}`);
   await page.waitForFunction(
-    (n) => document.querySelector("#signin-status")?.textContent.includes(`signed in as ${n}`),
+    (n) => document.querySelector('[data-testid="signin-status"]')?.textContent.includes(`signed in as ${n}`),
     "ada lovelace", { timeout: 8000 }
   );
-  const signInText = await page.evaluate(() => document.querySelector("#signin-status")?.textContent ?? "");
+  const signInText = await page.evaluate(() => document.querySelector('[data-testid="signin-status"]')?.textContent ?? "");
   if (signInText.includes("signed in as") && signInText.includes("ada lovelace"))
     ok("dashboard proves the parsed form values after the 303 redirect");
   else bad(`sign-in proof: ${JSON.stringify(signInText)}`);
@@ -140,21 +144,21 @@ try {
   const expectedDigest = createHash("sha256").update(payload).digest("hex");
   writeFileSync(uploadPath, payload);
 
-  await page.setInputFiles("#upload-file", uploadPath);
+  await page.setInputFiles('[data-testid="upload-file"]', uploadPath);
   const uploadRespPromise = page.waitForResponse(
     (r) => r.request().method() === "POST" && r.url().endsWith("/upload")
   );
-  await page.click("#upload-submit");
+  await page.click('[data-testid="upload-submit"]');
   const uploadResp = await uploadRespPromise;
   const uploadContentType = uploadResp.request().headers()["content-type"] ?? "";
   if (uploadResp.status() === 303 && uploadContentType.startsWith("multipart/form-data;"))
     ok("real file upload -> 303 as a multipart/form-data POST");
   else bad(`upload response: status ${uploadResp.status()}, content-type ${uploadContentType}`);
   await page.waitForFunction(
-    (d) => document.querySelector("#upload-status")?.textContent.includes(d),
+    (d) => document.querySelector('[data-testid="upload-status"]')?.textContent.includes(d),
     expectedDigest, { timeout: 8000 }
   );
-  const uploadText = await page.evaluate(() => document.querySelector("#upload-status")?.textContent ?? "");
+  const uploadText = await page.evaluate(() => document.querySelector('[data-testid="upload-status"]')?.textContent ?? "");
   const uploadProven = uploadText.includes(`${payload.length} bytes`)
     && uploadText.includes(expectedDigest)
     && uploadText.includes("acceptance-report.csv");

@@ -34,6 +34,42 @@ enum ThemeDemoTokens {
 	], mode: .dark)
 }
 
+// MARK: - the demo's identity vocabulary
+
+/// every dom region the demo page renders, one declaration per element the
+/// theme gate measures.
+///
+/// the id an element ships is its minted token (`i-<8 base36>`); the readable
+/// name the gate selects by is the matching ``ThemeHook``.
+@IDScope
+enum ThemeRegion {
+	/// the host component's frame.
+	case callout
+	/// the card under it.
+	case card
+	/// the primary button.
+	case button
+	/// the theme label.
+	case mode
+}
+
+/// the readable `data-testid` names the theme gate measures.
+///
+/// the callout and its title keep the legacy spellings as hooks, so the gate's
+/// selector stays readable while the ids stay minted.
+enum ThemeHook: String, TestHook {
+	/// the host component's frame.
+	case callout = "theme-callout"
+	/// its title.
+	case calloutTitle = "theme-callout-title"
+	/// the primary button.
+	case button = "theme-button"
+	/// the card under it.
+	case card = "theme-card"
+	/// the theme label.
+	case mode = "theme-mode"
+}
+
 // MARK: - the demo's class vocabulary
 
 /// the demo's class tokens.
@@ -69,10 +105,14 @@ struct ThemeDemoCallout: View {
 		// door; the three classes are the sheet's selectors, by token.
 		Element(.aside, [
 			.class(ClassName(ThemeDemoClass.callout)),
-			.id("theme-callout"),
+			.id(ThemeRegion.callout),
+			.testHook(ThemeHook.callout),
 			.custom(name: "role", value: "note"),
 		]) {
-			Element(.h2, [.class(ClassName(ThemeDemoClass.calloutTitle))]) { Text(title) }
+			Element(.h2, [
+				.class(ClassName(ThemeDemoClass.calloutTitle)),
+				.testHook(ThemeHook.calloutTitle),
+			]) { Text(title) }
 			Element(.p, [.class(ClassName(ThemeDemoClass.calloutBody))]) { Text(text) }
 		}.render(into: &buffer)
 	}
@@ -162,8 +202,8 @@ private func decls(_ entries: StyleDecl?...) -> [StyleDecl] {
 /// only variable between routes is the `WebUIDocument`'s `theme`.
 enum ThemeDemo {
 	/// the label each route renders so the gate can tell which theme is
-	/// which — the ids it measures (`theme-callout`, `theme-button`,
-	/// `theme-card`) are identical on every route.
+	/// which — the `data-testid` hooks it measures (`theme-callout`,
+	/// `theme-button`, `theme-card`) are identical on every route.
 	static func body(label: String) -> ViewNode {
 		Div {
 			Header(class: ClassName(ThemeDemoClass.header)) {
@@ -175,16 +215,18 @@ enum ThemeDemo {
 				title: "a host component, styled by its own StyleSheet",
 				text: "this callout is a View with no inline styles: the border, radius, padding and title colour all come from the host layer — and the border and title read --color-primary-solid, so the theme overrides restyle it for free."
 			)
-			WebUICard(elevation: .outlined, id: "theme-card", title: "what the theme moved") {
+			WebUICard(elevation: .outlined, id: ThemeRegion.card, title: "what the theme moved") {
 				Div {
 					Text("--color-primary-solid · --color-bg · --color-border — nothing else changed.")
 				}
 				.styled(ThemeDemoShell.tokens)
 			}
+			.testHook(ThemeHook.card)
 			Div {
-				WebUIButton("primary button", appearance: .primary, id: "theme-button")
+				WebUIButton("primary button", appearance: .primary, id: ThemeRegion.button)
+					.testHook(ThemeHook.button)
 				Span { Text("this page ships theme: ") }
-				Span { Element(.strong, [.id("theme-mode")]) { Text(label) } }
+				Span { Element(.strong, [.id(ThemeRegion.mode), .testHook(ThemeHook.mode)]) { Text(label) } }
 			}
 			.styled(ThemeDemoShell.row)
 		}

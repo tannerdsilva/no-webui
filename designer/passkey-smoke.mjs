@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 // designer/passkey-smoke.mjs — the passkey browser gate (plan P8).
 //
-// builds the auth demo, spawns the BUILT binary on :9094 (never `swift run`,
-// which holds the package build lock), and drives a complete passkey round
-// trip in headless Chromium against a CDP virtual authenticator:
+// builds the auth demo, spawns the BUILT binary on its own port band (:9094 by
+// default, WEBUI_GATE_PORT to move it — never `swift run`, which holds the
+// package build lock), and drives a complete passkey round trip in headless
+// Chromium against a CDP virtual authenticator:
 //
 //   password login -> enroll -> sign out -> passkey sign in -> sign out ->
 //   passkey sign in again
@@ -12,7 +13,7 @@
 // so a second assertion against the same stored credential proves the
 // challenge store is replay-free.
 //
-// the rp id is `localhost`, so every url here is http://localhost:9094 —
+// the rp id is `localhost`, so every url here is http://localhost:<PORT> —
 // chromium refuses an ip literal as an rp id. the demo's GET /login answers
 // 429 past five outstanding renders (a pinned anti-stockpile contract), so the
 // readiness probe and the flow load the page as few times as possible and the
@@ -30,7 +31,11 @@ import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
-const PORT = 9094;
+// the gate's own port band. the default is the band the gate has always used;
+// WEBUI_GATE_PORT moves it, so a worker confined to a port block can run the
+// gate without editing it. the rp id is `localhost`, so the origin (and the
+// ceremony's origin check) derives from this one number.
+const PORT = Number(process.env.WEBUI_GATE_PORT ?? 9094);
 const ORIGIN = `http://localhost:${PORT}`;
 const BINARY = join(ROOT, ".build", "out", "Products", "Debug", "WebUIExample");
 const LOGIN = `${ORIGIN}/login`;
@@ -276,11 +281,14 @@ try {
 
 	await must("password login redirects to the dashboard", async () => {
 		await page.goto(LOGIN, { waitUntil: "domcontentloaded" });
-		await page.fill("#username", "admin");
-		await page.fill("#password", "password");
+		// by label, not by id: the login controls carry minted ids, and the
+		// label's `for=` and the input's `id=` come from one typed field — a
+		// resolved accessible name is the proof the pair still agrees.
+		await page.getByLabel("Username").fill("admin");
+		await page.getByLabel("Password").fill("password");
 		await Promise.all([
 			page.waitForURL((url) => new URL(url).pathname === "/", { timeout: 15000 }),
-			page.click("form.login__form button"),
+			page.click('[data-testid="login-submit"]'),
 		]);
 		return `POST /login -> ${new URL(page.url()).pathname}`;
 	});
@@ -288,7 +296,7 @@ try {
 	await must("dashboard shows the session identity", async () => {
 		await dashboardReady();
 		const text = await page.evaluate(() => {
-			const node = document.querySelector(".app__session");
+			const node = document.querySelector('[data-testid="app-session"]');
 			if (!node) return "";
 			return (node.firstChild?.textContent ?? node.textContent ?? "").trim();
 		});
@@ -333,7 +341,7 @@ try {
 		// round trip leaves through the dashboard's own logout form.
 		await Promise.all([
 			page.waitForURL((url) => new URL(url).pathname === "/", { timeout: 15000 }),
-			page.click(".login__back a"),
+			page.click('[data-testid="passkey-back"] a'),
 		]);
 		await dashboardReady();
 		return `GET / -> ${JSON.stringify(new URL(page.url()).pathname)}`;
@@ -342,7 +350,7 @@ try {
 	await must("sign-out #1 returned to /login", async () => {
 		await Promise.all([
 			page.waitForURL((url) => new URL(url).pathname === "/login", { timeout: 15000 }),
-			page.click("form.app__logout button"),
+			page.click('[data-testid="logout-submit"]'),
 		]);
 		return page.url();
 	});
@@ -367,7 +375,7 @@ try {
 	await must("sign-out #2 returned to /login", async () => {
 		await Promise.all([
 			page.waitForURL((url) => new URL(url).pathname === "/login", { timeout: 15000 }),
-			page.click("form.app__logout button"),
+			page.click('[data-testid="logout-submit"]'),
 		]);
 		return page.url();
 	});

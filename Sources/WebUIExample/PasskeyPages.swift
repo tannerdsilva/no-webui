@@ -13,14 +13,24 @@ import WebUIAuth
 /// the passkey screens' own class tokens.
 ///
 /// the design sheet declares neither and ``LoginLayout`` styles neither: they
-/// are markup hooks — `.login__back` is the selector `designer/passkey-smoke.mjs`
-/// clicks back through — so they stay named strings instead of rules, and no css
+/// are markup hooks — so they stay named strings instead of rules, and no css
 /// nobody wrote ships with them.
 enum PasskeyClass: String, Sendable, CSSClass {
 	/// the login card's passkey block.
 	case loginPasskey = "login__passkey"
 	/// the enrollment page's way back to the dashboard.
 	case loginBack = "login__back"
+}
+
+/// the readable `data-testid` names the passkey gate addresses.
+///
+/// the login card's passkey block and the enrollment page's back link are both
+/// selected by a gate, so each carries a hook beside its opaque class.
+enum PasskeyHook: String, TestHook {
+	/// the login card's passkey block.
+	case loginBlock = "login-passkey"
+	/// the enrollment page's way back to the dashboard.
+	case back = "passkey-back"
 }
 
 /// the login card's passkey block: the button and the conditional-ui field,
@@ -44,7 +54,7 @@ struct PasskeyLoginControls: View {
 /// the authenticated enrollment page: one explanation, one button, and a way
 /// back. deliberately plain — the demo's point is the ceremony, not a sheet.
 func passkeySettingsScreen(
-	identityID: String,
+	identityID: SubjectID,
 	ceremony: RegistrationCeremony,
 	csrfToken: String
 ) -> String {
@@ -58,6 +68,7 @@ func passkeySettingsScreen(
 			Div(class: ClassName(PasskeyClass.loginBack)) {
 				Link("back to the dashboard", href: "/")
 			}
+			.testHook(PasskeyHook.back)
 		}
 		.styled(LoginLayout.card)
 	}

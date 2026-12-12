@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 // designer/theme-default-probe.mjs — the W5.4 theming gate.
 //
-// drives the REAL WebUIExample demo host on :48000 with headless chromium and
-// asserts, on COMPUTED STYLE (never markup), the whole W5.4 stack:
+// drives the REAL WebUIExample demo host on its own port band (:48000 by
+// default, WEBUI_GATE_PORT to move it) with headless chromium and asserts, on
+// COMPUTED STYLE (never markup), the whole W5.4 stack:
 //
 //   /theme-default  what a host that never themes gets: the framework's own
 //                   look THROUGH the theme machinery — `.standard` renders
@@ -28,7 +29,10 @@ import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
-const PORT = 48000;
+// the gate's own port band. the default is the band the gate has always used;
+// WEBUI_GATE_PORT moves it, so a worker confined to a port block can run the
+// gate without editing it.
+const PORT = Number(process.env.WEBUI_GATE_PORT ?? 48000);
 const BASE = `http://127.0.0.1:${PORT}`;
 
 let pass = 0;
@@ -52,8 +56,8 @@ async function waitForServer(tries = 60) {
       const r = await fetch(BASE + "/theme-light");
       const body = await r.text();
       // prove this is our own freshly spawned demo: the theming page, with
-      // the host component's callout id on the wire.
-      if (r.ok && body.includes("Theming demo") && body.includes("id=\"theme-callout\"")) return true;
+      // the host component's callout hook on the wire.
+      if (r.ok && body.includes("Theming demo") && body.includes('data-testid="theme-callout"')) return true;
     } catch {}
     await new Promise((r) => setTimeout(r, 250));
   }
@@ -92,10 +96,10 @@ let server = null;
 process.on("exit", () => { if (server) { try { server.kill("SIGKILL"); } catch {} } });
 server = spawn(binPath, ["--basic", String(PORT)], { cwd: ROOT, stdio: ["ignore", "ignore", "ignore"] });
 if (!(await waitForServer())) {
-  bad("server did not become ready on :48000 (kill any WebUIExample holding the port and re-run)");
+  bad(`server did not become ready on :${PORT} (kill any WebUIExample holding the port and re-run)`);
   process.exit(1);
 }
-ok("demo host ready on :48000 (fresh port band)");
+ok(`demo host ready on :${PORT} (fresh port band)`);
 
 const inlineStyles = (html) => [...html.matchAll(/<style>([\s\S]*?)<\/style>/g)].map((m) => m[1]).join("\n");
 const themeBlockTokens = (html) => {
@@ -173,10 +177,10 @@ try {
         colorScheme: getComputedStyle(document.documentElement).colorScheme,
         bodyBg: getComputedStyle(document.body).backgroundColor,
         bodyColor: getComputedStyle(document.body).color,
-        callout: cs("#theme-callout"),
-        calloutTitle: getComputedStyle(document.querySelector(".theme-callout__title")).color,
-        button: cs("#theme-button"),
-        card: cs("#theme-card"),
+        callout: cs('[data-testid="theme-callout"]'),
+        calloutTitle: getComputedStyle(document.querySelector('[data-testid="theme-callout-title"]')).color,
+        button: cs('[data-testid="theme-button"]'),
+        card: cs('[data-testid="theme-card"]'),
       };
     });
     await context.close();

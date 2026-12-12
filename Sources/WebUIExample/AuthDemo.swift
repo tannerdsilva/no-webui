@@ -83,6 +83,59 @@ enum LoginClass: String, Sendable, CSSClass, SheetClassToken {
 	var cssClass: String { rawValue }
 }
 
+// MARK: - the screens' identity vocabulary
+
+/// the csrf scopes this app's forms mint and validate.
+///
+/// a scope's wire identity is its raw value, so adopting it moves no byte: a
+/// token minted for `.login` carries the payload the string `"login"` carried.
+enum AuthCSRF: String, CSRFScope {
+	/// the login form's token.
+	case login
+	/// the sign-out form's token.
+	case logout
+	/// the assertion ceremony's token, minted on the login card.
+	case passkeyLogin = "passkey-login"
+	/// the registration ceremony's token, minted on the enrollment page.
+	case passkeyEnroll = "passkey-enroll"
+}
+
+/// every dom region the two authenticated screens render, one declaration per
+/// element a patch, a handler or a gate addresses.
+@IDScope
+enum AuthRegion {
+	/// the dashboard's root.
+	case app
+	/// the counter's patchable value.
+	case counterValue
+	/// the counter's decrement button.
+	case btnDec
+	/// the counter's increment button.
+	case btnInc
+	/// the counter's reset button.
+	case btnReset
+	/// the login card's sign-in button.
+	case loginSubmit
+}
+
+/// the readable `data-testid` names the passkey gate addresses.
+///
+/// a dom id is obfuscated so it cannot drift into a selector; these are the
+/// deliberate exception, so the gate's spelling stays readable while the id
+/// stays minted.
+enum AuthHook: String, TestHook {
+	/// the session identity line.
+	case session = "app-session"
+	/// the sign-out button.
+	case logout = "logout-submit"
+	/// the login card's sign-in button.
+	case loginSubmit = "login-submit"
+	/// the login form's username input.
+	case loginUsername = "login-username"
+	/// the login form's password input.
+	case loginPassword = "login-password"
+}
+
 // MARK: - the routes the screens post to
 
 /// the login POST: the form's `action` and the router's pattern are one
@@ -149,16 +202,21 @@ func loginScreen(error: String?, csrfToken: String, passkeys: PasskeyLoginContro
 				.styled(LoginLayout.cardHeading)
 			if let error { Div { Text(error) }.styled(LoginLayout.error) }
 			Form(to: AuthLoginPath(), csrfToken: csrfToken) {
-				Label("Username", for: usernameField)
-				Input(id: usernameField.wireName, name: usernameField.wireName, placeholder: "admin", type: .text, required: true)
-				Label("Password", for: passwordField)
-				Input(id: passwordField.wireName, name: passwordField.wireName, placeholder: "password", type: .password, required: true)
-				Button("Sign in", class: controlClasses(.button, .buttonPrimary), type: .submit)
+				LabeledField("Username", field: usernameField) {
+					Input(usernameField, placeholder: "admin", required: true)
+						.testHook(AuthHook.loginUsername)
+				}
+				LabeledField("Password", field: passwordField) {
+					Input(passwordField, placeholder: "password", required: true)
+						.testHook(AuthHook.loginPassword)
+				}
+				Button("Sign in", id: AuthRegion.loginSubmit, class: controlClasses(.button, .buttonPrimary), type: .submit)
 					.sheetClass(SheetClass.buttonMd)
+					.testHook(AuthHook.loginSubmit)
 			}
 			.styled(LoginLayout.form)
 			.sheetClass(LoginClass.form)
-			if let passkeys { passkeys }
+			if let passkeys { passkeys.testHook(PasskeyHook.loginBlock) }
 		}
 		.styled(LoginLayout.card)
 	}
@@ -202,7 +260,8 @@ enum DashboardClass: String, Sendable, CSSClass, SheetClassToken {
 /// produced and nothing an author wrote by hand.
 struct Dashboard: StatefulPage {
 	struct State: Sendable {
-		var identity = ""
+		/// the subject this session authenticates, under its typed name.
+		var identity = SubjectID("")
 		var roles = ""
 		/// the session's logout form token, minted once with the store, so a tab
 		/// left open keeps a working sign-out button.
@@ -219,7 +278,7 @@ struct Dashboard: StatefulPage {
 	func body(_ state: State) -> some View {
 		let actions = self.actions
 		let bump = actions?.handler { $0.count += 1 } ?? Self.inert
-		return Div(id: "app", class: ClassName(DashboardClass.app)) {
+		return Div(id: AuthRegion.app, class: ClassName(DashboardClass.app)) {
 			Header(class: ClassName(DashboardClass.header)) {
 				Heading("Member Dashboard", level: .h1)
 				Div(class: ClassName(DashboardClass.session)) {
@@ -228,26 +287,28 @@ struct Dashboard: StatefulPage {
 					// hijack the submit. the token is the session's.
 					Form(to: AuthLogoutPath(), csrfToken: state.logoutToken) {
 						Button("sign out", class: controlClasses(.button, .buttonGhost, .buttonSmall), type: .submit)
+							.testHook(AuthHook.logout)
 					}
 					.sheetClass(DashboardClass.logout)
 				}
+				.testHook(AuthHook.session)
 			}
 			Main(class: ClassName(DashboardClass.content)) {
 				WebUICard(elevation: .elevated) {
 					Heading("Counter", level: .h3)
 					// the value is the control, not beside it: a bound value outside
-					// every `data-component-id` is residue, and the differ answers
+					// every patchable region id is residue, and the differ answers
 					// that honestly with the whole page.
-					Div(id: "counter-value", class: ClassName(DashboardClass.counterValue)) {
+					Div(id: AuthRegion.counterValue, class: ClassName(DashboardClass.counterValue)) {
 						Span { Text("\(state.count)") }
 					}
-					.onFragments(.click, id: "counter-value", bump)
+					.control(target: AuthRegion.counterValue, fragments: bump)
 					Div(class: ClassName(DashboardClass.actions)) {
-						WebUIButton("−1", appearance: .secondary, size: .sm, id: "btn-dec",
+						WebUIButton("−1", appearance: .secondary, size: .sm, id: AuthRegion.btnDec,
 							onTap: actions?.handler { $0.count -= 1 } ?? Self.inert)
-						WebUIButton("+1", appearance: .primary, size: .sm, id: "btn-inc",
+						WebUIButton("+1", appearance: .primary, size: .sm, id: AuthRegion.btnInc,
 							onTap: actions?.handler { $0.count += 1 } ?? Self.inert)
-						WebUIButton("reset", appearance: .ghost, size: .sm, id: "btn-reset",
+						WebUIButton("reset", appearance: .ghost, size: .sm, id: AuthRegion.btnReset,
 							onTap: actions?.handler { $0.count = 0 } ?? Self.inert)
 					}
 				}
@@ -294,7 +355,7 @@ struct AuthDemo: Sendable {
 		let salt = try PasswordVerifier.makeSalt()
 		let store = InMemoryAuthSessionStore()
 		let resolver = CookieSessionResolver(store: store, identities: DictionaryIdentityDirectory([
-			Identity(id: Self.username, roles: [Role.member, Role.admin])
+			Identity(subject: SubjectID(Self.username), roles: [Role.member, Role.admin])
 		]))
 		let table = RouterTable()
 		// one router for the demo: the pages render into it and the server
@@ -353,9 +414,9 @@ struct AuthDemo: Sendable {
 			let principal = request.principal
 			_ = try await pages.store(for: SessionKey(hash: principal.session.tokenHash)) {
 				Dashboard.State(
-					identity: principal.identity?.id ?? principal.session.identityID,
+					identity: principal.identity?.subjectID ?? SubjectID(principal.session.identityID),
 					roles: principal.identity?.roles.sorted().joined(separator: ", ") ?? "none",
-					logoutToken: (try? CSRFProtection.token(for: "logout", secret: secret, maxAge: 8 * 3600)) ?? ""
+					logoutToken: (try? CSRFProtection.token(for: AuthCSRF.logout, secret: secret, maxAge: 8 * 3600)) ?? ""
 				)
 			}
 			return try await pages.render(Dashboard(), for: request, document: document)
@@ -418,7 +479,7 @@ extension AuthDemo {
 	}
 
 	/// a fresh login-form token, or nil when os entropy fails.
-	func mint() -> String? { try? CSRFProtection.token(for: "login", secret: secret) }
+	func mint() -> String? { try? CSRFProtection.token(for: AuthCSRF.login, secret: secret) }
 
 	/// a compact json answer. `content-type` rides the body and the header (the
 	/// header is what a proxy reads), and `no-store` keeps a ceremony answer out
@@ -453,7 +514,7 @@ extension AuthDemo {
 	/// not a page-render budget. the store's global `maxEntries` still bounds
 	/// memory.
 	func passkeyLogin() async -> PasskeyLoginControls? {
-		guard let csrf = try? CSRFProtection.token(for: "passkey-login", secret: secret),
+		guard let csrf = try? CSRFProtection.token(for: AuthCSRF.passkeyLogin, secret: secret),
 		      let renderKey = try? generateSecureRandomBytes(count: 16),
 		      let ceremony = try? await passkeys.beginAuthentication(
 			      budgetKey: "render:" + Base64.encodeURL(renderKey)
@@ -474,14 +535,14 @@ extension AuthDemo {
 	/// cookie that carries the token. nil when os entropy is unavailable, so
 	/// each caller answers its own failure — the password form says so, the
 	/// passkey answer never does.
-	func mintSession(identityID: String) async -> SessionCookie? {
+	func mintSession(identityID: SubjectID) async -> SessionCookie? {
 		guard let token = try? SessionToken.generate(),
 		      let id = try? generateSecureRandomBytes(count: 16),
 		      let seed = try? generateSecureRandomBytes(count: 16),
 		      let hash = try? SessionToken.hash(token)
 		else { return nil }
 		try? await store.create(AuthenticatedSession(
-			id: id, tokenHash: hash, identityID: identityID, csrfSeed: seed,
+			id: id, tokenHash: hash, identityID: identityID.rawValue, csrfSeed: seed,
 			createdAt: Date(), expiresAt: Date().addingTimeInterval(8 * 3600), lastSeenAt: Date()
 		))
 		return CookieSessionResolver.sessionCookie(token: token, secure: false, maxAge: 8 * 3600)
@@ -490,7 +551,7 @@ extension AuthDemo {
 	func login(_ request: HTTPRequest) async -> HTTPResponse {
 		guard case .form(let fields) = request.body,
 		      let csrf = fields["_csrf"],
-		      CSRFProtection.validate(csrf, for: "login", secret: secret)
+		      CSRFProtection.validate(csrf, for: AuthCSRF.login, secret: secret)
 		else { return await failure("invalid or expired form token — try again") }
 		guard await tokens.consume(csrf, expiresAt: Self.expiry(csrf), key: Self.bucket) else {
 			return await failure("invalid or expired form token — try again")
@@ -510,7 +571,7 @@ extension AuthDemo {
 		guard matches, valid else { return await failure("invalid credentials") }
 		throttle.reset(userKey)
 
-		guard let cookie = await mintSession(identityID: Self.username) else {
+		guard let cookie = await mintSession(identityID: SubjectID(Self.username)) else {
 			return HTTPResponse(status: 500, body: .text("500 — entropy unavailable"))
 		}
 		return HTTPResponse(status: .redirect, cookies: [cookie], body: .redirect(to: "/"))
@@ -532,16 +593,16 @@ extension AuthDemo {
 		guard let auth = try? await resolver.principal(for: request) else {
 			return HTTPResponse(status: .redirect, body: .redirect(to: "/login"))
 		}
-		let identityID = auth.identity?.id ?? auth.session.identityID
+		let identityID = auth.identity?.subjectID ?? SubjectID(auth.session.identityID)
 		guard let user = try? PasskeyUser(
-			id: PasskeyUser.handle(for: identityID), name: identityID, displayName: identityID
-		), let csrf = try? CSRFProtection.token(for: "passkey-enroll", secret: secret)
+			id: PasskeyUser.handle(for: identityID.rawValue), name: identityID.rawValue, displayName: identityID.rawValue
+		), let csrf = try? CSRFProtection.token(for: AuthCSRF.passkeyEnroll, secret: secret)
 		else { return Self.passkeyUnavailable }
 		let ceremony: RegistrationCeremony
 		do {
 			ceremony = try await passkeys.beginRegistration(
 				for: user,
-				identityID: identityID,
+				identityID: identityID.rawValue,
 				budgetKey: Base64.encodeURL(auth.session.id),
 				binding: .session(auth.session.id)
 			)
@@ -564,7 +625,7 @@ extension AuthDemo {
 		}
 		guard case .bytes(let body) = request.body else { return Self.passkeyRefused(400) }
 		guard let csrf = request.headers.first(name: "x-csrf-token"),
-		      CSRFProtection.validate(csrf, for: "passkey-enroll", secret: secret)
+		      CSRFProtection.validate(csrf, for: AuthCSRF.passkeyEnroll, secret: secret)
 		else { return Self.passkeyRefused(403) }
 		guard let response = try? RegistrationResponse(json: body) else { return Self.passkeyRefused(400) }
 		do {
@@ -581,7 +642,7 @@ extension AuthDemo {
 	/// cookie's shape cannot drift between the two doors.
 	func passkeySignIn(_ request: HTTPRequest) async -> HTTPResponse {
 		guard let csrf = request.headers.first(name: "x-csrf-token"),
-		      CSRFProtection.validate(csrf, for: "passkey-login", secret: secret)
+		      CSRFProtection.validate(csrf, for: AuthCSRF.passkeyLogin, secret: secret)
 		else { return Self.passkeyRefused(403) }
 		guard case .bytes(let body) = request.body,
 		      let response = try? AssertionResponse(json: body)
@@ -592,7 +653,7 @@ extension AuthDemo {
 		} catch {
 			return Self.passkeyRefused(400)
 		}
-		guard let cookie = await mintSession(identityID: assertion.identityID) else {
+		guard let cookie = await mintSession(identityID: SubjectID(assertion.identityID)) else {
 			return Self.passkeyRefused(400)
 		}
 		return Self.json(["ok": .bool(true), "redirect": .string("/")], cookies: [cookie])
@@ -608,7 +669,7 @@ extension AuthDemo {
 	func logout(_ request: HTTPRequest) async -> HTTPResponse {
 		guard case .form(let fields) = request.body,
 		      let csrf = fields["_csrf"],
-		      CSRFProtection.validate(csrf, for: "logout", secret: secret)
+		      CSRFProtection.validate(csrf, for: AuthCSRF.logout, secret: secret)
 		else { return HTTPResponse(status: 403, body: .text("invalid or expired form token")) }
 		return (try? await host.signOut(for: request)) ?? Self.tooMany
 	}
