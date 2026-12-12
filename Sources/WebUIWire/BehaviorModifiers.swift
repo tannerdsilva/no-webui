@@ -279,10 +279,15 @@ extension View {
 	}
 
 	/// return focus to a declaration-site element id after the next patch.
+	///
+	/// the reference is the declaration, not its spelling: the arena folds it
+	/// into the render scope, so two instances of a component return focus to
+	/// their own elements instead of to one declaration-site id both instances
+	/// would have shipped.
 	public consuming func focusReturn(_ local: ElementID) -> ViewNode {
 		let node = viewNode
 		_ = consume self
-		return node.adding(attributes: [.behavior(FocusReturn(id: local.domID))])
+		return node.adding(attributes: [.scopedBehavior(name: FocusReturn.Attribute.name, local: local)])
 	}
 
 	/// focus a dom target's rendered id inside a region a patch replaced.
@@ -293,10 +298,12 @@ extension View {
 	}
 
 	/// focus a declaration-site element id inside a region a patch replaced.
+	///
+	/// the reference folds into the render scope, like `focusReturn`'s.
 	public consuming func focusInto(_ local: ElementID) -> ViewNode {
 		let node = viewNode
 		_ = consume self
-		return node.adding(attributes: [.behavior(FocusInto(id: local.domID))])
+		return node.adding(attributes: [.scopedBehavior(name: FocusInto.Attribute.name, local: local)])
 	}
 
 	/// open and close the drawer rooted at a dom target's rendered id.
@@ -307,10 +314,13 @@ extension View {
 	}
 
 	/// open and close the drawer rooted at a declaration-site element id.
+	///
+	/// the drawer root folds into the render scope, so two instances of a
+	/// drawer flip two drawers.
 	public consuming func drawerToggle(_ local: ElementID) -> ViewNode {
 		let node = viewNode
 		_ = consume self
-		return node.adding(attributes: [.behavior(DrawerToggle(drawerID: local.domID))])
+		return node.adding(attributes: [.scopedBehavior(name: DrawerToggle.Attribute.name, local: local)])
 	}
 
 	/// the dom target a skip link moves focus to.
@@ -321,10 +331,13 @@ extension View {
 	}
 
 	/// the declaration-site element id a skip link moves focus to.
+	///
+	/// the target folds into the render scope, so a skip link names the
+	/// instance's own landing element.
 	public consuming func skipTarget(_ local: ElementID) -> ViewNode {
 		let node = viewNode
 		_ = consume self
-		return node.adding(attributes: [.behavior(SkipTarget(id: local.domID))])
+		return node.adding(attributes: [.scopedBehavior(name: SkipTarget.Attribute.name, local: local)])
 	}
 
 	/// scroll a dom target's rendered id into view, with the engine's flash contract.
@@ -335,10 +348,13 @@ extension View {
 	}
 
 	/// scroll a declaration-site element id into view.
+	///
+	/// the target folds into the render scope, so a scroll names this
+	/// instance's element and not the declaration's.
 	public consuming func scrollTo(_ local: ElementID) -> ViewNode {
 		let node = viewNode
 		_ = consume self
-		return node.adding(attributes: [.behavior(ScrollTo(id: local.domID))])
+		return node.adding(attributes: [.scopedBehavior(name: ScrollTo.Attribute.name, local: local)])
 	}
 
 	/// remember this region's scroll offset under a typed storage key.

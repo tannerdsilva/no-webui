@@ -113,6 +113,17 @@ public enum ElementAttribute: Sendable, Hashable {
 	/// the `for=` reference to a declaration-site element id.
 	case scopedFor(ElementID)
 
+	/// a behaviour's reference to a declaration-site element id.
+	///
+	/// `name` is the behaviour's `AttributeRepresentable.name` constant and
+	/// `local` the declaration the reference names. the two ride together
+	/// because the value cannot be spelled until the render scope is known: a
+	/// `String` here would freeze the declaration-site id at the modifier's
+	/// call site, where no arena has a scope yet, and a component rendered
+	/// twice would then point both instances at the one id neither renders.
+	/// the arena's scoped pass folds it exactly as it folds `.scopedID`.
+	case scopedBehavior(name: String, local: ElementID)
+
 	/// a readable in-page anchor's fragment slug, rendered verbatim as `id=`.
 	case anchorID(String)
 
@@ -272,6 +283,13 @@ extension ElementAttribute {
 			return (key: "for", value: token.domID)
 		case .scopedFor(let local):
 			return (key: "for", value: local.domID)
+		case .scopedBehavior(let name, let local):
+			// the unresolved fallback, and the bytes a root render ships: a bag
+			// read outside the arena has no scope to fold, so it spells the
+			// declaration itself — exactly what the `.behavior` door it
+			// replaced spelled, name grammar and escaping included.
+			precondition(Self.isValidAttributeName(name), "not an attribute name: \(name)")
+			return (key: htmlEscape(name), value: local.domID)
 		case .testHook(let hook):
 			// a hook is the deliberate readable exception to the opaque id: a
 			// gate needs one selector that does not move when the token does.

@@ -1455,7 +1455,7 @@ extension ElementAttribute {
 	/// names its own bytes — and resolves without the walk's scope at all.
 	var isScopeResolved: Bool {
 		switch self {
-		case .scopedID, .scopedFor:
+		case .scopedID, .scopedFor, .scopedBehavior:
 			return true
 		case .aria(let list):
 			for attribute in list where attribute.isScopeResolved { return true }
@@ -1482,6 +1482,19 @@ extension ElementAttribute {
 			bag.append(scopeResolvedPair(key: "id", local: local, scope: scope))
 		case .scopedFor(let local):
 			bag.append(scopeResolvedPair(key: "for", local: local, scope: scope))
+		case .scopedBehavior(let name, let local):
+			// the behaviour's own name, resolved like the id pair beside it: the
+			// value is the declaration folded into this scope, so a component
+			// rendered twice names two elements. `keyLower` follows the plain
+			// `.behavior` door, which lowercases the name it escapes.
+			bag.append(
+				scopeResolvedPair(
+					key: htmlEscape(name),
+					keyLower: name.lowercased(),
+					local: local,
+					scope: scope
+				)
+			)
 		case .aria(let list):
 			var resolved: [Aria] = []
 			resolved.reserveCapacity(list.count)
@@ -1504,10 +1517,18 @@ extension ElementAttribute {
 	}
 
 	/// one escaped quoted pair whose value is `local`'s id inside `scope`.
-	private func scopeResolvedPair(key: String, local: ElementID, scope: IDToken) -> ParsedAttr {
+	///
+	/// `keyLower` is the merge key, and only a caller-supplied name needs it
+	/// spelled apart from `key`: `id` and `for` are already lowercase.
+	private func scopeResolvedPair(
+		key: String,
+		keyLower: String? = nil,
+		local: ElementID,
+		scope: IDToken
+	) -> ParsedAttr {
 		ParsedAttr(
 			key: key,
-			keyLower: key,
+			keyLower: keyLower ?? key,
 			value: htmlEscape(scope.scoped(local).domID),
 			hadValue: true,
 			sourceQuote: "\""
