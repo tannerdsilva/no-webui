@@ -8,16 +8,18 @@ import WebUIWire
 // literal or an exact string: the mint and the canonical order are contracts,
 // not implementation details.
 
-/// a raw-value dom target the way a page declares one — the conditional
-/// protocol extension must witness `idToken` with no extra member.
+/// a raw-value dom target the way a page declares one: the raw value is the
+/// seed, and the conformance witnesses `token` explicitly.
 ///
-/// the declaration is deprecated on purpose: the case below pins the raw-value
-/// mint (`i-n2rfb1bp` for the seed `main`), which stays a wire contract for as
-/// long as the door exists, and a pin of a deprecated door reads as one.
-@available(*, deprecated, message: "pins the raw-value enum door: its mint stays a wire contract until 12.0")
+/// the mint is the one the retired raw-value door produced (`i-n2rfb1bp` for the
+/// seed `main`), so the pin below stays a wire contract: a raw-value case and a
+/// ``MintedDOMTarget`` named the same string carry the same token.
 private enum FixtureRegion: String, DOMTarget {
 	case main
 	case sidebar
+
+	/// the minted token for the case's raw value.
+	var token: IDToken { MintedDOMTarget(rawValue).token }
 }
 
 @Suite("TypedIdentityAndForm")
@@ -52,8 +54,7 @@ struct TypedIdentityAndFormTests {
 		#expect(MintedDOMTarget("hero").idToken != MintedDOMTarget("main").idToken)
 	}
 
-	@Test("a string raw-value enum mints through the default extension")
-	@available(*, deprecated, message: "pins the raw-value enum door's mint")
+	@Test("a string raw-value enum mints through its explicit witness")
 	func rawValueEnumMinting() {
 		#expect(FixtureRegion.main.idToken == "i-n2rfb1bp")
 		#expect(FixtureRegion.main.idToken == FixtureRegion.main.idToken)

@@ -70,14 +70,17 @@ private func isEmptyScopeDefault<I: InteractiveIsland>(_: I.Type) -> Bool where 
 
 // MARK: - target fixtures
 
-/// a raw-value enum target: the conditional conformance witnesses `idToken`.
+/// a raw-value enum target: the raw value is the seed, and the conformance
+/// witnesses `token` explicitly.
 ///
-/// the declaration is deprecated on purpose: two cases below pin the raw-value
-/// mint (`i-n2rfb1bp` for the seed `main`), which stays a wire contract for as
-/// long as the door exists, and a pin of a deprecated door reads as one.
-@available(*, deprecated, message: "pins the raw-value enum door: its mint stays a wire contract until 12.0")
+/// the mint is the one the retired raw-value door produced (`i-n2rfb1bp` for the
+/// seed `main`), so the two pins below stay wire contracts: a raw-value case and
+/// a ``MintedDOMTarget`` named the same string carry the same token.
 private enum PageRegion: String, DOMTarget {
 	case main
+
+	/// the minted token for the case's raw value.
+	var token: IDToken { MintedDOMTarget(rawValue).token }
 }
 
 // MARK: - the suite
@@ -180,7 +183,6 @@ struct IslandScopeAndPatchTests {
 	}
 
 	@Test("a remove patch bridges to a remove frame and renders nothing")
-	@available(*, deprecated, message: "pins the raw-value enum door's mint")
 	func removePatch() {
 		let target = PageRegion.main
 		let update = FragmentUpdate(FragmentPatch.remove(targetToken: target.idToken))

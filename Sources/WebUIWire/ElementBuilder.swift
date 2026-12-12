@@ -1,4 +1,4 @@
-// MARK: - ElementBuilder
+// MARK: - ViewBuilder
 //
 // the framework's one result builder, and it is flat.
 //
@@ -88,9 +88,3 @@ public enum ViewBuilder {
 	public static func buildArray(_ parts: [ViewNode]) -> ViewNode { .group(parts) }
 }
 
-// MARK: - Deprecated spelling
-/// the 8.x spelling of ``ViewBuilder``. renamed in 9.1; the alias keeps an
-/// out-of-tree call site compiling with a fix-it while the in-tree surface
-/// reads `@ViewBuilder` everywhere.
-@available(*, deprecated, renamed: "ViewBuilder")
-public typealias ElementBuilder = ViewBuilder

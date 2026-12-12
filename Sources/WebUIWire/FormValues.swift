@@ -103,10 +103,9 @@ public struct FormValues: Sendable {
 
 // MARK: - the FieldID door
 
-// `FieldID` is `ExpressibleByStringLiteral`, so these live beside the
-// string-keyed members rather than replacing them: a literal key must keep
-// resolving to the `String` overload (the 1.x net in `FormBodyTests` depends on
-// `values["n"] == "42"`). the doors differ in return type, not name.
+// the `FieldID` door lives beside the string-keyed members rather than replacing
+// them: a `String` key names a posted form name, a `FieldID` names the field's
+// own identity, and the doors differ in return type, not name.
 
 extension FormValues {
 	/// the first value for a field, or `""` when the form did not carry it.

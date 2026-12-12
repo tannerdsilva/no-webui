@@ -159,7 +159,7 @@ extension WebSceneItem {
 /// the scene list a ``WebApp/body`` builds.
 ///
 /// one builder, not a second view builder: a scene produces routes, and the
-/// markup DSL's `ElementBuilder` stays the only thing that produces views.
+/// markup DSL's `ViewBuilder` stays the only thing that produces views.
 @resultBuilder public enum WebSceneBuilder {
 	public static func buildExpression(_ item: WebSceneItem) -> [WebSceneItem] { [item] }
 	public static func buildExpression(_ items: [WebSceneItem]) -> [WebSceneItem] { items }

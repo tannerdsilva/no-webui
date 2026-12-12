@@ -60,18 +60,6 @@ struct TextPrimitiveElementParityTests {
 		#expect(html == "<p>a&lt;b</p>", "got: \(html)")
 	}
 
-	// the two cases below have no `for` target, and `Label` declares no
-	// non-deprecated initializer for that shape: `init(_:for:class:)` is the one
-	// with a defaulted `for`, so the bare spelling binds to it. marked rather
-	// than dropped — the bytes are still the contract. the missing door is
-	// reported as a product defect, not worked around here.
-	@Test("label frames bare")
-	@available(*, deprecated, message: "the only no-target Label door is the deprecated one")
-	func labelBare() {
-		let html = markup(Label("t"))
-		#expect(html == "<label>t</label>", "got: \(html)")
-	}
-
 	@Test("label keeps for then text")
 	func labelFor() {
 		let html = markup(Label("t", for: FieldID(String("x"))))
@@ -82,13 +70,6 @@ struct TextPrimitiveElementParityTests {
 	func labelForClass() {
 		let html = markup(Label("t", for: FieldID(String("x")), class: "c"))
 		#expect(html == "<label for=\"x\" class=\"c\">t</label>", "got: \(html)")
-	}
-
-	@Test("label keeps class only when for is absent")
-	@available(*, deprecated, message: "the only no-target Label door is the deprecated one")
-	func labelClassOnly() {
-		let html = markup(Label("t", class: "c"))
-		#expect(html == "<label class=\"c\">t</label>", "got: \(html)")
 	}
 
 	@Test("link frames href only")

@@ -24,7 +24,7 @@
 /// ``IDToken`` or the legacy string spelling, with equality and hashing
 /// normalized over ``rawValue`` — a region declared by token is the same
 /// region the finished html spells.
-public struct RegionID: Hashable, Sendable, ExpressibleByStringLiteral {
+public struct RegionID: Hashable, Sendable {
 	/// how a region id carries its identity.
 	package enum Storage: Sendable, Hashable {
 		/// a typed identity; the spelling is derived on demand.
@@ -55,13 +55,6 @@ public struct RegionID: Hashable, Sendable, ExpressibleByStringLiteral {
 	/// a region from a typed dom target, spelled exactly as that target renders.
 	public init(_ target: some DOMTarget) {
 		self.storage = .legacy(target.idToken)
-	}
-
-	/// a literal id, so a policy or a test can name a region directly:
-	/// `excluded: ["live-turn-text"]`.
-	@available(*, deprecated, message: "use RegionID(_ token: IDToken) or RegionID(_ target: some DOMTarget) — a string region id cannot be checked against the element that declares it")
-	public init(stringLiteral: String) {
-		self.storage = .legacy(stringLiteral)
 	}
 
 	// equality and hashing are over the rendered id, never the storage case.

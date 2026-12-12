@@ -14,11 +14,6 @@ public struct DragSource: Behavior {
 	/// the group a drop target must name to accept this drag.
 	public let group: String
 
-	@available(*, deprecated, message: "name the board by its `DragGroup` — `DragSource(group: some DragGroup)` mints the group name, so two boards cannot accept each other's cards")
-	public init(group: String) {
-		self.group = group
-	}
-
 	/// mark the drag source of a typed board: the group is the minted
 	/// `dg-<8 base36>` spelling, so two boards cannot accept each other's cards
 	/// by sharing a hand-written string.
@@ -37,11 +32,6 @@ public struct DragSourceAttribute: AttributeRepresentable {
 
 	public let group: String
 
-	@available(*, deprecated, message: "build the attribute through DragSource(group: some DragGroup).attribute() — a hand-written group name can drift from the source's")
-	public init(group: String) {
-		self.group = group
-	}
-
 	/// the seam ``DragSource/attribute()`` forwards into.
 	internal init(renderedGroup: String) {
 		self.group = renderedGroup
@@ -56,11 +46,6 @@ public struct DragSourceAttribute: AttributeRepresentable {
 public struct DropTarget: Behavior {
 	/// the group whose drags this container accepts.
 	public let group: String
-
-	@available(*, deprecated, message: "accept a board by its `DragGroup` — `DropTarget(group: some DragGroup)` mints the group name")
-	public init(group: String) {
-		self.group = group
-	}
 
 	/// accept the drags of a typed board, by its minted group name.
 	public init(group: some DragGroup) {
@@ -77,11 +62,6 @@ public struct DropTargetAttribute: AttributeRepresentable {
 	public static let name = "data-drop-target"
 
 	public let group: String
-
-	@available(*, deprecated, message: "build the attribute through DropTarget(group: some DragGroup).attribute() — a hand-written group name can drift from the target's")
-	public init(group: String) {
-		self.group = group
-	}
 
 	/// the seam ``DropTarget/attribute()`` forwards into.
 	internal init(renderedGroup: String) {
@@ -102,11 +82,6 @@ public struct DropTargetAttribute: AttributeRepresentable {
 public struct DropOrderInput: Behavior {
 	/// the hidden input id the arrangement is written into.
 	public let inputID: String
-
-	@available(*, deprecated, message: "name the input by its declaration — `DropOrderInput(target: some DOMTarget)` or `DropOrderInput(target: ElementID)`")
-	public init(inputID: String) {
-		self.inputID = inputID
-	}
 
 	/// name the input by the dom target it is, so the input's own `id=` and
 	/// the order's destination are one declaration.
@@ -129,11 +104,6 @@ public struct DropOrderInputAttribute: AttributeRepresentable {
 	public static let name = "data-drop-input"
 
 	public let inputID: String
-
-	@available(*, deprecated, message: "build the attribute through DropOrderInput(target:).attribute() — a hand-written input id can drift from the input's own `id=`")
-	public init(inputID: String) {
-		self.inputID = inputID
-	}
 
 	/// the seam ``DropOrderInput/attribute()`` forwards into.
 	internal init(renderedInputID: String) {

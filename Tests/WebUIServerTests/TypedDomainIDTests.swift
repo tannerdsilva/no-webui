@@ -119,8 +119,7 @@ extension TypedDomainIDTests {
 			#expect(Set([id, ExtensionID("com.acme.panel")]).count == 1)
 		}
 
-		@Test("the typed manifest door builds the manifest the string door builds")
-		@available(*, deprecated, message: "string-door interop probe: both manifest doors build one value")
+		@Test("the typed manifest door builds the manifest its parts describe")
 		func door() throws {
 			let typed = try #require(ExtensionManifest(
 				extensionID: ExtensionID("com.acme.panel"),
@@ -128,13 +127,6 @@ extension TypedDomainIDTests {
 				source: "https://apps.example.com/panel.html",
 				capabilities: [.readDocument, .notify]
 			))
-			let legacy = try #require(ExtensionManifest(
-				id: "com.acme.panel",
-				title: "acme panel",
-				source: "https://apps.example.com/panel.html",
-				capabilities: [.readDocument, .notify]
-			))
-			#expect(typed == legacy)
 			#expect(typed.extensionID == ExtensionID("com.acme.panel"))
 			#expect(typed.origin == "https://apps.example.com")
 		}

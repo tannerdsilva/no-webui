@@ -86,46 +86,31 @@ struct FieldIDTests {
 @Suite("field values")
 struct FieldValuesTests {
 
-	@Test("a literal key resolves like the dictionary it replaces")
-	@available(*, deprecated, message: "literal-key door pin: the 1.x spelling the FieldID door replaces")
-	func literalKeys() {
-		// adoption must not require rewriting call sites: these are the exact
-		// spellings arc uses against `[String: String]` today.
-		var values: FieldValues = [:]
-		values["cat-name-input"] = "work"
-		#expect(values["cat-name-input"] == "work")
-		#expect(values["missing"] ?? "" == "")
-	}
-
 	@Test("assigning nil removes the field, as distinct from empty")
-	@available(*, deprecated, message: "literal-key door pin")
 	func removal() {
 		var values: FieldValues = [:]
-		values["a"] = "typed"
-		values["a"] = nil
-		#expect(values["a"] == nil, "removed, not empty")
+		values[FieldID("a")] = "typed"
+		values[FieldID("a")] = nil
+		#expect(values[FieldID("a")] == nil, "removed, not empty")
 		#expect(values.isEmpty)
 	}
 
 	@Test("dictionary-literal initialization")
-	@available(*, deprecated, message: "literal-key door pin")
 	func dictionaryLiteral() {
-		let values: FieldValues = ["a": "1", "b": "2"]
+		let values: FieldValues = [FieldID("a"): "1", FieldID("b"): "2"]
 		#expect(values.count == 2)
-		#expect(values["b"] == "2")
+		#expect(values[FieldID("b")] == "2")
 	}
 
 	@Test("the defaulting subscript reads an untouched field as the fallback")
-	@available(*, deprecated, message: "literal-key door pin")
 	func defaultingSubscript() {
 		var values = FieldValues()
-		values["edited"] = "new"
-		#expect(values["edited", default: "original"] == "new")
-		#expect(values["untouched", default: "original"] == "original")
+		values[FieldID("edited")] = "new"
+		#expect(values[FieldID("edited"), default: "original"] == "new")
+		#expect(values[FieldID("untouched"), default: "original"] == "original")
 	}
 
 	@Test("a value survives a round trip through an explicit FieldID")
-	@available(*, deprecated, message: "literal-key door pin: the literal and the value must agree")
 	func explicitIdentity() {
 		// the reason the type exists: the write site and the read site can name
 		// the same identity without repeating a literal.
@@ -133,6 +118,5 @@ struct FieldValuesTests {
 		var values = FieldValues()
 		values[field] = "npx"
 		#expect(values[FieldID(String("mcp-command-input"))] == "npx")
-		#expect(values["mcp-command-input"] == "npx", "the literal and the value agree")
 	}
 }

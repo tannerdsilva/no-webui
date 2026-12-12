@@ -59,7 +59,7 @@ extension View where Body == Never {
 	/// implements only `render(into:)` keeps working unchanged — it is wrapped
 	/// once, not once per level.
 	///
-	/// this is the door `ElementBuilder` takes for every expression, which is
+	/// this is the door `ViewBuilder` takes for every expression, which is
 	/// why a builder block's product is always `ViewNode`.
 	public var viewNode: ViewNode {
 		#if hasFeature(Embedded)

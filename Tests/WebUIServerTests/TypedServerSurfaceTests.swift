@@ -192,8 +192,8 @@ struct TypedServerSurfaceTests {
 		#expect(values[FormField<Int>("label")] == nil, "a value that is not the field's type is not that field")
 
 		// the untyped doors are untouched: a string key still answers the text.
-		// hoisted out of `#expect`: inside its expansion the literal re-resolves to
-		// `FieldID.init(stringLiteral:)`, so the subscript is read on its own line.
+		// read on its own line so the door under test is unambiguous: the
+		// string-keyed subscript answers `String?`.
 		let count: String? = values["count"]
 		#expect(count == "42")
 		#expect(values.int("count") == 42)

@@ -939,12 +939,7 @@ public struct Label: View {
         self.leading = nil
     }
 
-    @available(*, deprecated, message: "bind the label with `for: some DOMTarget`, `for: ElementID`, or `for: FormField` — a raw string can name a control nothing renders")
-    public init(_ text: String, for: String? = nil, class: ClassName? = nil) {
-        self.init(text, renderedFor: `for`, class: `class`)
-    }
-
-	/// a label bound to a dom target's element: `for` is the id the target
+    /// a label bound to a dom target's element: `for` is the id the target
 	/// renders, so the text a reader clicks and the control that takes the focus
 	/// name one identity instead of two strings.
 	public init(_ text: String, for target: some DOMTarget, class: ClassName? = nil) {
@@ -1268,7 +1263,7 @@ public struct Select: ArenaBackedView {
 /// `enumerated()` pair — so `ForEach` is not a collection and carries no
 /// element type: the closure runs at init and the view is the node it built.
 ///
-/// `content` is one ``ElementBuilder`` body per element, so a row may hold
+/// `content` is one ``ViewBuilder`` body per element, so a row may hold
 /// several views, an `if`/`else` with different element types, or a nested
 /// loop; every element still contributes exactly one node, in sequence order,
 /// and the whole loop is one flat group — no array of views, no existential

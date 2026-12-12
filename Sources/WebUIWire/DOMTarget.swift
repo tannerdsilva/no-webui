@@ -33,16 +33,6 @@ extension DOMTarget {
 	public var idToken: String { token.domID }
 }
 
-/// the default mint: a string raw value hashes to `i-` + 8 base36 chars.
-///
-/// this is the door an enum case conformance uses — declare the enum with
-/// `String` raw values and `DOMTarget` already has its `token` witness.
-extension DOMTarget where Self: RawRepresentable, RawValue == String {
-	/// the minted token for the conforming case's raw value.
-	@available(*, deprecated, message: "declare the target as an `@IDScope` case, a `MintedDOMTarget`, or an `ElementID` — a string raw value re-derives the id from a spelling the page can mistype")
-	public var token: IDToken { domTargetToken(for: rawValue) }
-}
-
 /// a dom target minted from an arbitrary seed string.
 ///
 /// the door for an identity that is not an enum case: a section key read from

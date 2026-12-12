@@ -15,29 +15,19 @@
 //
 // it is also a `DOMTarget` (see the bridge below): the string stays the readable
 // id every existing door renders, and the 8-byte token gives the typed identity
-// doors one handle for it until `U30` retires the string-literal door.
+// doors one handle for it.
 
 /// the identity of a form control: its `id`, its `name`, and the key its value
 /// is stored under.
-///
-/// `ExpressibleByStringLiteral` is deliberate: `Input(field: "cat-name-input")`
-/// reads the same as the string spelling it replaces, so adoption is a
-/// one-token edit per field rather than a rewrite.
 
 /// one form field's identity: the `id`, the posted `name` and the key its value is stored under, kept as one string.
-public struct FieldID: Sendable, Hashable, ExpressibleByStringLiteral, CustomStringConvertible {
+public struct FieldID: Sendable, Hashable, CustomStringConvertible {
 	/// the string that reaches the wire — used for `id=`, `name=`, and the
 	/// stored-value key alike.
 	public let rawValue: String
 
 	public init(_ rawValue: String) {
 		self.rawValue = rawValue
-	}
-
-	/// the literal door the 10.x spelling used: `Input(field: "cat-name")`.
-	@available(*, deprecated, message: "name the field with the FieldID initializer — a bare literal in a FieldID position skips the one identity per field the type exists to carry")
-	public init(stringLiteral value: String) {
-		self.rawValue = value
 	}
 
 	public var description: String { rawValue }
@@ -54,8 +44,8 @@ public struct FieldID: Sendable, Hashable, ExpressibleByStringLiteral, CustomStr
 extension FieldID: DOMTarget {
 	/// the 8-byte identity behind the field's one string.
 	///
-	/// the mint is the one a string raw-value target gets — `StyleHash` over
-	/// the raw value, closed by its `0xff` terminator — so a `FieldID` and a
+	/// the mint is ``MintedDOMTarget``'s — `StyleHash` over the raw value,
+	/// closed by its `0xff` terminator — so a `FieldID` and a
 	/// ``MintedDOMTarget`` named the same string carry the same token.
 	public var token: IDToken {
 		var hash = StyleHash()
@@ -85,9 +75,8 @@ extension FieldID: DOMTarget {
 
 /// draft field values, keyed by ``FieldID``.
 ///
-/// a string literal key resolves through `FieldID`'s literal conformance, so
-/// existing `values["name"] ?? ""` reads and `values["name"] = text` writes
-/// compile unchanged — the adoption path is the migration path.
+/// the key is a ``FieldID``, so a read and a write name the field once rather
+/// than repeating its literal at every site.
 public struct FieldValues: Sendable, Equatable, ExpressibleByDictionaryLiteral {
 	private var storage: [FieldID: String]
 

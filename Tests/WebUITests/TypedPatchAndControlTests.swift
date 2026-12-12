@@ -92,39 +92,33 @@ struct TypedPatchAndControlTests {
 	// MARK: - RegionID
 
 	@Test("a token-backed region id equals its rendered string")
-	@available(*, deprecated, message: "literal-door parity probe: token, rawValue and literal spellings agree")
 	func regionIDTokenEqualsSpelling() {
 		let token = MintedDOMTarget("u09-region").token
 		let typed = RegionID(token)
 		let spelled = RegionID(rawValue: token.domID)
-		let literal = RegionID(stringLiteral: token.domID)
 
 		#expect(typed == spelled)
 		#expect(typed.rawValue == token.domID)
 		#expect(typed.hashValue == spelled.hashValue)
-		#expect(literal == typed)
 	}
 
 	@Test("a token-backed region id hashes into its string's slot")
-	@available(*, deprecated, message: "literal-door parity probe: the literal hashes into the same slot")
 	func regionIDSetMembership() {
 		let token = MintedDOMTarget("u09-region-set").token
 		let set: Set<RegionID> = [RegionID(token)]
 
 		#expect(set.contains(RegionID(rawValue: token.domID)))
-		#expect(set.contains(RegionID(stringLiteral: token.domID)))
 		#expect(Set([RegionID(token), RegionID(rawValue: token.domID)]).count == 1)
 	}
 
 	@Test("a region id from a target spells the target's rendered id")
-	@available(*, deprecated, message: "literal-door parity probe: the legacy literal keeps its spelling")
 	func regionIDFromTarget() {
 		let target = FixturePanel.rows
 		#expect(RegionID(target) == RegionID(rawValue: target.idToken))
 		#expect(RegionID(target).rawValue == target.idToken)
 
-		// the legacy literal keeps its spelling, unabridged.
-		#expect(RegionID("live-turn-text").rawValue == "live-turn-text")
+		// the raw-value door keeps its spelling, unabridged.
+		#expect(RegionID(rawValue: "live-turn-text").rawValue == "live-turn-text")
 	}
 
 	// MARK: - FragmentPatch

@@ -145,14 +145,6 @@ struct TypedPrimitivesIdentityTests {
 		#expect(markup(Label("Age", for: localID)) == "<label for=\"\(localID.domID)\">Age</label>")
 	}
 
-	/// the 10.x string door still renders its readable id, unabridged — kept
-	/// apart from the typed doors above so this file needs no suppressed body.
-	@Test("a label still takes a raw string for its for attribute")
-	@available(*, deprecated, message: "string-door ping: the 10.x spelling renders as it always did")
-	func labelRawStringDoor() {
-		#expect(markup(Label("Age", for: "legacy")) == "<label for=\"legacy\">Age</label>")
-	}
-
 	// MARK: - Button / Form
 
 	@Test("a button takes a dom target or an element id for its id attribute")

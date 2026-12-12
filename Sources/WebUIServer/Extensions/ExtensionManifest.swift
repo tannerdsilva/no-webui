@@ -87,18 +87,7 @@ public struct ExtensionManifest: Sendable, Hashable {
 	/// by the same parser the csp capability uses.
 	public let origin: String
 
-	/// validate and construct a manifest. nil means "do not frame this".
-	@available(*, deprecated, message: "name the extension by its `ExtensionID`: init?(extensionID:title:source:capabilities:) — a raw string can name an extension the page never declared")
-	public init?(
-		id: String,
-		title: String,
-		source: String,
-		capabilities: Set<ExtensionCapability>
-	) {
-		self.init(validatedID: id, title: title, source: source, capabilities: capabilities)
-	}
-
-	/// the seam both public doors forward into: the identity is resolved, and the
+	/// the seam the public door forwards into: the identity is resolved, and the
 	/// validation below is the one place a manifest is admitted or refused.
 	private init?(
 		validatedID id: String,
@@ -118,8 +107,8 @@ public struct ExtensionManifest: Sendable, Hashable {
 		self.origin = resolved.origin
 	}
 
-	/// the typed door to `init(id:title:source:capabilities:)`: the same
-	/// validation, with the identity named by its own type.
+	/// the typed door to the validating seam above: the same validation, with
+	/// the identity named by its own type.
 	public init?(
 		extensionID: ExtensionID,
 		title: String,

@@ -22,8 +22,8 @@ struct FormValuesTests {
 	func typedGetters() {
 		let reader = BodyReader()
 		let values = reader.urlencoded(Array("n=42&flag=on&off=0&bad=2x".utf8))
-		// hoisted out of `#expect`: inside its expansion the literal re-resolves to
-		// `FieldID.init(stringLiteral:)`, so the string subscript is read here.
+		// read on its own line so the door under test is unambiguous: the
+		// string-keyed subscript answers `String?`.
 		let n: String? = values["n"]
 		#expect(n == "42")
 		#expect(values.string("n") == "42")
