@@ -405,6 +405,48 @@ extension View {
     public func onOptimisticClick(predict: @escaping () -> [FragmentUpdate], perform: @escaping EventHandler) -> ViewNode {
         viewNode.decorating(with: OptimisticClickModifier(prediction: predict(), handler: perform))
     }
+
+    /// an optimistic click addressed by a compile-time dom target: the
+    /// prediction ships under the target's id, so the client can apply it
+    /// before the server answers and the handler's own frames address the same
+    /// element.
+    public func onOptimisticClick(
+        target: some DOMTarget,
+        predict: @escaping () -> [FragmentUpdate],
+        perform: @escaping EventHandler
+    ) -> ViewNode {
+        viewNode.decorating(with: OptimisticClickModifier(
+            prediction: predict(),
+            componentID: ComponentID(target),
+            handler: perform
+        ))
+    }
+
+    /// an optimistic click addressed by its 8-byte identity.
+    public func onOptimisticClick(
+        token: IDToken,
+        predict: @escaping () -> [FragmentUpdate],
+        perform: @escaping EventHandler
+    ) -> ViewNode {
+        viewNode.decorating(with: OptimisticClickModifier(
+            prediction: predict(),
+            componentID: ComponentID(token),
+            handler: perform
+        ))
+    }
+
+    /// an optimistic click addressed by a declaration-site element id.
+    public func onOptimisticClick(
+        elementID: ElementID,
+        predict: @escaping () -> [FragmentUpdate],
+        perform: @escaping EventHandler
+    ) -> ViewNode {
+        viewNode.decorating(with: OptimisticClickModifier(
+            prediction: predict(),
+            componentID: ComponentID(elementID.token),
+            handler: perform
+        ))
+    }
 }
 
 // MARK: - Outcome-First Event Modifiers
@@ -521,6 +563,222 @@ extension View {
         perform handler: @escaping @Sendable (A) async throws -> Void
     ) -> ViewNode {
         onAction(type, id: id, on: event, outcome: { action, _ in
+            try await handler(action)
+            return .refresh
+        })
+    }
+}
+
+// MARK: - Typed Identity Doors
+//
+// the `id:` doors above spell the rendered component id. these address the same
+// binding with a compile-time identity instead: a `DOMTarget` declaration (the
+// element's own `id=`), an `ElementID` (the call-site pair a component mints for
+// its internals), or the 8-byte token both resolve to. one binding either way —
+// `ControlBinding` converts the identity once, in the leaf, so a token never
+// spells its `i-…` form until the render writes it.
+
+/// the outcome a value-reading event's body implies: read `value`, run, refresh.
+private func valueOutcome(
+    _ action: @escaping @Sendable (String) async throws -> Void
+) -> OutcomeHandler {
+    { event in
+        try await action(event.value ?? "")
+        return .refresh
+    }
+}
+
+/// the outcome a submit body implies: decode the form, run, refresh.
+private func submitOutcome(
+    _ action: @escaping @Sendable (FormValues) async throws -> Void
+) -> OutcomeHandler {
+    { event in
+        try await action(event.formValues)
+        return .refresh
+    }
+}
+
+/// the outcome a typed-action container answers with: decode the clicked
+/// descendant's frame into `A` before the body sees it.
+private func actionOutcome<A: DecodableAction>(
+    _ type: A.Type,
+    _ handler: @escaping @Sendable (A, EventData) async throws -> HandlerOutcome
+) -> OutcomeHandler {
+    { data in
+        guard let wire = data.string("actionKey"),
+              let key = ActionKey(wireID: wire),
+              let decoded = A(key: key, event: data)
+        else { return .fragments([]) }
+        return try await handler(decoded, data)
+    }
+}
+
+extension View {
+    // MARK: click
+
+    /// a click addressed by a compile-time dom target.
+    public func onClick(target: some DOMTarget, perform action: @escaping RefreshAction) -> ViewNode {
+        settling(ControlBinding(target: target, event: .click, perform: action))
+    }
+
+    /// a click addressed by its 8-byte identity.
+    public func onClick(token: IDToken, perform action: @escaping RefreshAction) -> ViewNode {
+        settling(ControlBinding(id: token, event: .click, perform: action))
+    }
+
+    /// a click addressed by a declaration-site element id.
+    public func onClick(elementID: ElementID, perform action: @escaping RefreshAction) -> ViewNode {
+        settling(ControlBinding(id: elementID.token, event: .click, perform: action))
+    }
+
+    /// a click addressed by a compile-time dom target, with its own outcome.
+    public func onClick(target: some DOMTarget, outcome handler: @escaping OutcomeHandler) -> ViewNode {
+        settling(ControlBinding(target: target, event: .click, outcome: handler))
+    }
+
+    /// a click addressed by its 8-byte identity, with its own outcome.
+    public func onClick(token: IDToken, outcome handler: @escaping OutcomeHandler) -> ViewNode {
+        settling(ControlBinding(id: token, event: .click, outcome: handler))
+    }
+
+    /// a click addressed by a declaration-site element id, with its own outcome.
+    public func onClick(elementID: ElementID, outcome handler: @escaping OutcomeHandler) -> ViewNode {
+        settling(ControlBinding(id: elementID.token, event: .click, outcome: handler))
+    }
+
+    // MARK: value events
+
+    /// a change addressed by a compile-time dom target.
+    public func onChange(target: some DOMTarget, perform action: @escaping @Sendable (String) async throws -> Void) -> ViewNode {
+        settling(ControlBinding(target: target, event: .change, outcome: valueOutcome(action)))
+    }
+
+    /// a change addressed by its 8-byte identity.
+    public func onChange(token: IDToken, perform action: @escaping @Sendable (String) async throws -> Void) -> ViewNode {
+        settling(ControlBinding(id: token, event: .change, outcome: valueOutcome(action)))
+    }
+
+    /// a change addressed by a declaration-site element id.
+    public func onChange(elementID: ElementID, perform action: @escaping @Sendable (String) async throws -> Void) -> ViewNode {
+        settling(ControlBinding(id: elementID.token, event: .change, outcome: valueOutcome(action)))
+    }
+
+    /// an input addressed by a compile-time dom target.
+    public func onInput(target: some DOMTarget, perform action: @escaping @Sendable (String) async throws -> Void) -> ViewNode {
+        settling(ControlBinding(target: target, event: .input, outcome: valueOutcome(action)))
+    }
+
+    /// an input addressed by its 8-byte identity.
+    public func onInput(token: IDToken, perform action: @escaping @Sendable (String) async throws -> Void) -> ViewNode {
+        settling(ControlBinding(id: token, event: .input, outcome: valueOutcome(action)))
+    }
+
+    /// an input addressed by a declaration-site element id.
+    public func onInput(elementID: ElementID, perform action: @escaping @Sendable (String) async throws -> Void) -> ViewNode {
+        settling(ControlBinding(id: elementID.token, event: .input, outcome: valueOutcome(action)))
+    }
+
+    /// a submit addressed by a compile-time dom target.
+    public func onSubmit(target: some DOMTarget, perform action: @escaping @Sendable (FormValues) async throws -> Void) -> ViewNode {
+        settling(ControlBinding(target: target, event: .submit, outcome: submitOutcome(action)))
+    }
+
+    /// a submit addressed by its 8-byte identity.
+    public func onSubmit(token: IDToken, perform action: @escaping @Sendable (FormValues) async throws -> Void) -> ViewNode {
+        settling(ControlBinding(id: token, event: .submit, outcome: submitOutcome(action)))
+    }
+
+    /// a submit addressed by a declaration-site element id.
+    public func onSubmit(elementID: ElementID, perform action: @escaping @Sendable (FormValues) async throws -> Void) -> ViewNode {
+        settling(ControlBinding(id: elementID.token, event: .submit, outcome: submitOutcome(action)))
+    }
+
+    // MARK: any event
+
+    /// any event on a compile-time dom target.
+    public func on(_ event: HTMLEvent, target: some DOMTarget, outcome handler: @escaping OutcomeHandler) -> ViewNode {
+        settling(ControlBinding(target: target, event: event, outcome: handler))
+    }
+
+    /// any event on a control named by its 8-byte identity.
+    public func on(_ event: HTMLEvent, token: IDToken, outcome handler: @escaping OutcomeHandler) -> ViewNode {
+        settling(ControlBinding(id: token, event: event, outcome: handler))
+    }
+
+    /// any event on a control named by a declaration-site element id.
+    public func on(_ event: HTMLEvent, elementID: ElementID, outcome handler: @escaping OutcomeHandler) -> ViewNode {
+        settling(ControlBinding(id: elementID.token, event: event, outcome: handler))
+    }
+
+    // MARK: typed action dispatch
+
+    /// a typed-action container named by a compile-time dom target.
+    public func onAction<A: DecodableAction>(
+        _ type: A.Type,
+        target: some DOMTarget,
+        on event: HTMLEvent = .click,
+        outcome handler: @escaping @Sendable (A, EventData) async throws -> HandlerOutcome
+    ) -> ViewNode {
+        settling(ControlBinding(target: target, event: event, outcome: actionOutcome(type, handler)))
+    }
+
+    /// a typed-action container named by its 8-byte identity.
+    public func onAction<A: DecodableAction>(
+        _ type: A.Type,
+        token: IDToken,
+        on event: HTMLEvent = .click,
+        outcome handler: @escaping @Sendable (A, EventData) async throws -> HandlerOutcome
+    ) -> ViewNode {
+        settling(ControlBinding(id: token, event: event, outcome: actionOutcome(type, handler)))
+    }
+
+    /// a typed-action container named by a declaration-site element id.
+    public func onAction<A: DecodableAction>(
+        _ type: A.Type,
+        elementID: ElementID,
+        on event: HTMLEvent = .click,
+        outcome handler: @escaping @Sendable (A, EventData) async throws -> HandlerOutcome
+    ) -> ViewNode {
+        settling(ControlBinding(id: elementID.token, event: event, outcome: actionOutcome(type, handler)))
+    }
+
+    /// the same container, for a body that answers `.refresh`, named by a
+    /// compile-time dom target.
+    public func onAction<A: DecodableAction>(
+        _ type: A.Type,
+        target: some DOMTarget,
+        on event: HTMLEvent = .click,
+        perform handler: @escaping @Sendable (A) async throws -> Void
+    ) -> ViewNode {
+        onAction(type, target: target, on: event, outcome: { action, _ in
+            try await handler(action)
+            return .refresh
+        })
+    }
+
+    /// the same container, for a body that answers `.refresh`, named by its
+    /// 8-byte identity.
+    public func onAction<A: DecodableAction>(
+        _ type: A.Type,
+        token: IDToken,
+        on event: HTMLEvent = .click,
+        perform handler: @escaping @Sendable (A) async throws -> Void
+    ) -> ViewNode {
+        onAction(type, token: token, on: event, outcome: { action, _ in
+            try await handler(action)
+            return .refresh
+        })
+    }
+
+    /// the same container, for a body that answers `.refresh`, named by a
+    /// declaration-site element id.
+    public func onAction<A: DecodableAction>(
+        _ type: A.Type,
+        elementID: ElementID,
+        on event: HTMLEvent = .click,
+        perform handler: @escaping @Sendable (A) async throws -> Void
+    ) -> ViewNode {
+        onAction(type, elementID: elementID, on: event, outcome: { action, _ in
             try await handler(action)
             return .refresh
         })

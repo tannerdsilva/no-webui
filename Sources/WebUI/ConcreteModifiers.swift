@@ -316,16 +316,91 @@ extension View {
     ) -> ViewNode {
         control(id: id, on: event, perform: { event in .fragments(await handler(event)) })
     }
+
+    // MARK: typed identity doors
+
+    /// Wire this control under a compile-time dom target.
+    ///
+    /// the routing pair spells the target's `id=` spelling, so the control and
+    /// the element it sits on are one declaration: `Div { … }.id(Region.panel)`
+    /// needs no second naming to route.
+    public func control(
+        target: some DOMTarget,
+        on event: HTMLEvent = .click,
+        perform handler: @escaping OutcomeHandler
+    ) -> ViewNode {
+        control(id: target.idToken, on: event, perform: handler)
+    }
+
+    /// Wire this control under a compile-time dom target, to a
+    /// fragment-returning handler.
+    public func control(
+        target: some DOMTarget,
+        on event: HTMLEvent = .click,
+        fragments handler: @escaping EventHandler
+    ) -> ViewNode {
+        control(id: target.idToken, on: event, fragments: handler)
+    }
+
+    /// Wire this control under its 8-byte identity.
+    public func control(
+        token: IDToken,
+        on event: HTMLEvent = .click,
+        perform handler: @escaping OutcomeHandler
+    ) -> ViewNode {
+        control(id: token.domID, on: event, perform: handler)
+    }
+
+    /// Wire this control under its 8-byte identity, to a fragment-returning
+    /// handler.
+    public func control(
+        token: IDToken,
+        on event: HTMLEvent = .click,
+        fragments handler: @escaping EventHandler
+    ) -> ViewNode {
+        control(id: token.domID, on: event, fragments: handler)
+    }
+
+    /// Wire this control under a declaration-site element id.
+    public func control(
+        elementID: ElementID,
+        on event: HTMLEvent = .click,
+        perform handler: @escaping OutcomeHandler
+    ) -> ViewNode {
+        control(id: elementID.domID, on: event, perform: handler)
+    }
+
+    /// Wire this control under a declaration-site element id, to a
+    /// fragment-returning handler.
+    public func control(
+        elementID: ElementID,
+        on event: HTMLEvent = .click,
+        fragments handler: @escaping EventHandler
+    ) -> ViewNode {
+        control(id: elementID.domID, on: event, fragments: handler)
+    }
 }
 
 /// a click modifier that also ships predicted fragment updates, which the client applies before the server answers and rolls back when the handler fails.
 public struct OptimisticClickModifier: ViewModifier {
     public let prediction: [FragmentUpdate]
     public let handler: EventHandler
+    /// the component id this click routes under, or `nil` to mint one after the
+    /// content renders — the 1.x post-order shape. a typed door passes the
+    /// identity its declaration already named, so the prediction and the answer
+    /// address the element the caller wrote.
+    public let componentID: ComponentID?
     private static let log = Logger(label: "webui.modifiers")
 
     public init(prediction: [FragmentUpdate], handler: @escaping EventHandler) {
         self.prediction = prediction
+        self.componentID = nil
+        self.handler = handler
+    }
+
+    public init(prediction: [FragmentUpdate], componentID: ComponentID?, handler: @escaping EventHandler) {
+        self.prediction = prediction
+        self.componentID = componentID
         self.handler = handler
     }
 
@@ -340,7 +415,7 @@ public struct OptimisticClickModifier: ViewModifier {
         }
         let mark = buffer.mark
         content.render(into: &buffer)
-        let componentID = context.nextComponentID()
+        let componentID = self.componentID ?? context.nextComponentID()
         context.register(handler: handler, for: componentID)
         // data-free json emission of the predicted fragments — the runtime
         // parses this exactly like the JSONEncoder-serialized form it replaces

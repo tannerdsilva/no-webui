@@ -770,6 +770,65 @@ public final class EventRouter: Sendable {
         state.registerFallback(handler, for: componentID, in: session)
     }
 
+    // MARK: typed identity registration
+
+    // the doors below are the `ComponentID` ones with the id handed over as its
+    // 8-byte token, so a component holding a `DOMTarget` or an `ElementID`
+    // registers its control without deriving a string first. the table entry is
+    // the same one: `ComponentID(token)` equals the id the rendered `i-…`
+    // spelling produces, and two token ids compare hashes without spelling
+    // either.
+
+    /// register a fragment-returning `handler` for a token-native component id
+    /// in `session`.
+    public func register(
+        _ handler: @escaping EventHandler,
+        for token: IDToken,
+        in session: RenderSessionID
+    ) {
+        register(handler, for: ComponentID(token), in: session)
+    }
+
+    /// register an outcome handler for a token-native component id in `session`.
+    public func register(
+        outcome handler: @escaping OutcomeHandler,
+        for token: IDToken,
+        in session: RenderSessionID
+    ) {
+        register(outcome: handler, for: ComponentID(token), in: session)
+    }
+
+    /// register the fragments to render when a token-named component's handler
+    /// fails, in `session`.
+    public func register(
+        fallback handler: @escaping EventHandler,
+        for token: IDToken,
+        in session: RenderSessionID
+    ) {
+        register(fallback: handler, for: ComponentID(token), in: session)
+    }
+
+    /// register a fragment-returning `handler` for a token-native component id
+    /// in the HOST table. returns whether the registration landed.
+    @discardableResult
+    public func register(_ handler: @escaping EventHandler, for token: IDToken) -> Bool {
+        register(handler, for: ComponentID(token))
+    }
+
+    /// register an outcome handler for a token-native component id in the HOST
+    /// table. returns whether the registration landed.
+    @discardableResult
+    public func register(outcome handler: @escaping OutcomeHandler, for token: IDToken) -> Bool {
+        register(outcome: handler, for: ComponentID(token))
+    }
+
+    /// register a fallback for a token-native component id in the HOST table.
+    /// returns whether the registration landed.
+    @discardableResult
+    public func register(fallback handler: @escaping EventHandler, for token: IDToken) -> Bool {
+        register(fallback: handler, for: ComponentID(token))
+    }
+
     /// register a fallback into the HOST table.
     ///
     /// returns whether the registration landed: `false` once the table is
@@ -1127,6 +1186,13 @@ private func registerControlHandler(id: String, handler: EventHandler?) {
     context.register(handler: handler, for: ComponentID(id))
 }
 
+/// registers `handler` under a token-native component id when a render context
+/// is active — the identity never spells its `i-…` form on the way in.
+private func registerControlHandler(token: IDToken, handler: EventHandler?) {
+    guard let handler, var context = RenderContext.current else { return }
+    context.register(handler: handler, for: ComponentID(token))
+}
+
 /// the 5.0 in-package door: ``controlAttributes(id:event:handler:)``'s exact
 /// body, so the deprecated spelling and every internal call site emit the same
 /// bytes. `package`, not `public` — the public replacement is the typed
@@ -1159,6 +1225,26 @@ package func wiredControlAttributeList(
     guard handler != nil else { return [] }
     registerControlHandler(id: id, handler: handler)
     return [.wire(Wire(ComponentID(id), on: event))]
+}
+
+/// the token-native twin of ``wiredControlAttributeList(id:event:handler:)``.
+///
+/// the registration key and the emitted pair both derive from the 8-byte
+/// token — `ComponentID(_ token:)` spells it once, at the render door — so a
+/// component holding a `DOMTarget` or an `ElementID` wires its control without
+/// ever naming a string. the bytes are the string door's: `.wire` emits
+/// ` data-component-id="i-…" data-event="…"`.
+///
+/// no handler, no attributes: a non-interactive control emits nothing on either
+/// door.
+package func wiredControlAttributeList(
+    token: IDToken,
+    event: HTMLEvent = .click,
+    handler: EventHandler?
+) -> [ElementAttribute] {
+    guard handler != nil else { return [] }
+    registerControlHandler(token: token, handler: handler)
+    return [.wire(Wire(ComponentID(token), on: event))]
 }
 
 /// the 5.0 in-package twin of ``controlAttributes(id:event:outcome:)`` —
