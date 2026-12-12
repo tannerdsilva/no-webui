@@ -147,6 +147,24 @@ public enum ChunkedUploadError: Error, CustomStringConvertible, Sendable, Equata
 	}
 }
 
+/// the identity of one resumable upload session: the hex id `init` mints and
+/// every later call names.
+///
+/// the id is the key the store routes against and the name of the session's
+/// part file, so it is unguessable by construction (16 random bytes, hex). the
+/// typed door keeps it from being confused with the other `String`s the
+/// protocol carries — a file name, a digest, an offset's decimal text.
+public struct UploadSessionID: Sendable, Hashable, CustomStringConvertible {
+	/// the wire form: 32 lowercase hex characters.
+	public let value: String
+
+	public init(_ value: String) {
+		self.value = value
+	}
+
+	public var description: String { value }
+}
+
 /// what the store knows about one session.
 public struct ChunkedUploadSession: Sendable, Equatable {
 	public let id: String
@@ -157,6 +175,9 @@ public struct ChunkedUploadSession: Sendable, Equatable {
 	public let digest: String?
 	public let createdAt: Date
 	public let touchedAt: Date
+
+	/// the session's identity as the typed door.
+	public var sessionID: UploadSessionID { UploadSessionID(id) }
 
 	public var complete: Bool { received == total }
 }
@@ -306,6 +327,11 @@ public actor ChunkedUploadStore {
 		return sessions[id]?.session
 	}
 
+	/// the typed door to ``status(id:)``.
+	public func status(_ id: UploadSessionID) -> ChunkedUploadSession? {
+		status(id: id.value)
+	}
+
 	/// append one chunk at `offset`.
 	///
 	/// three outcomes, and nothing else:
@@ -364,6 +390,11 @@ public actor ChunkedUploadStore {
 		return live.session
 	}
 
+	/// the typed door to ``append(id:offset:chunk:)``.
+	public func append(_ id: UploadSessionID, offset: Int, chunk: [UInt8]) throws -> ChunkedUploadSession {
+		try append(id: id.value, offset: offset, chunk: chunk)
+	}
+
 	/// close the session and verify what landed.
 	///
 	/// the digest is recomputed *from the file*, not from the running hash: the
@@ -413,12 +444,22 @@ public actor ChunkedUploadStore {
 		)
 	}
 
+	/// the typed door to ``complete(id:digest:)``.
+	public func complete(_ id: UploadSessionID, digest: String? = nil) throws -> ChunkedUploadOutcome {
+		try complete(id: id.value, digest: digest)
+	}
+
 	/// forget a session and delete its part file. cancelling twice is not an error.
 	public func discard(id: String) {
 		guard let live = sessions.removeValue(forKey: id) else { return }
 		order.removeAll { $0 == id }
 		try? live.handle.close()
 		try? FileManager.default.removeItem(at: partURL(id))
+	}
+
+	/// the typed door to ``discard(id:)``.
+	public func discard(_ id: UploadSessionID) {
+		discard(id: id.value)
 	}
 
 	/// sweep every session untouched for longer than ``ChunkedUploadConfig/idleSeconds``.

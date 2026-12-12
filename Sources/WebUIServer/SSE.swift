@@ -1,5 +1,25 @@
 import WebUIWire
 
+// MARK: - SSEEventID
+
+/// the identity of one server-sent event: the `id:` line's value, which the
+/// client echoes back in `Last-Event-ID` on reconnect.
+///
+/// the typed door keeps the id from being confused with the event type
+/// (`event:`) or the payload, both of which are also `String`s on the same
+/// wire record. framing is unchanged: `SSEEvent.encoded()` still re-asserts
+/// the field name per line, so a hostile id is escaped rather than trusted.
+public struct SSEEventID: Sendable, Hashable, CustomStringConvertible {
+	/// the wire form, verbatim.
+	public let value: String
+
+	public init(_ value: String) {
+		self.value = value
+	}
+
+	public var description: String { value }
+}
+
 // MARK: - SSEEvent
 
 /// one server-sent event: the sse fields an event can carry, plus framing
@@ -22,6 +42,18 @@ public struct SSEEvent: Sendable {
 		self.data = data
 		self.id = id
 		self.retryMs = retryMs
+	}
+
+	/// the typed door to `init(event:data:id:retryMs:)`: the id named by its
+	/// own type. `eventID` is deliberately not defaulted — a defaulted
+	/// `SSEEvent(data:)` would be ambiguous with the legacy door.
+	public init(event: String? = nil, data: String, eventID: SSEEventID?, retryMs: Int? = nil) {
+		self.init(event: event, data: data, id: eventID?.value, retryMs: retryMs)
+	}
+
+	/// the event id as the typed door.
+	public var eventID: SSEEventID? {
+		id.map { SSEEventID($0) }
 	}
 
 	// MARK: encoding

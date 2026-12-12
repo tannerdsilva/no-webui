@@ -38,6 +38,27 @@ public enum ExtensionCapability: String, CaseIterable, Sendable, Hashable, Codab
 	}
 }
 
+// MARK: - Extension ID
+/// the identity one page's extension manifest names: a slug, unique per page
+/// (`[a-z0-9][a-z0-9._-]{0,63}`).
+///
+/// the id is what `data-ext-id` carries and what a frame echoes in its
+/// `hello`, so the typed door keeps it from being confused with the title or
+/// the source url — the other `String`s a manifest holds. validation stays on
+/// ``ExtensionManifest/init(extensionID:title:source:capabilities:)``: an
+/// `ExtensionID` is a carrier, and a manifest is where a carrier becomes a
+/// declaration.
+public struct ExtensionID: Sendable, Hashable, CustomStringConvertible {
+	/// the slug form.
+	public let value: String
+
+	public init(_ value: String) {
+		self.value = value
+	}
+
+	public var description: String { value }
+}
+
 // MARK: - Extension Manifest
 /// a page's declaration of one sandboxed extension: who it is, what url its
 /// document is framed from, and which rpc methods it may call.
@@ -84,6 +105,20 @@ public struct ExtensionManifest: Sendable, Hashable {
 		self.capabilities = capabilities
 		self.origin = resolved.origin
 	}
+
+	/// the typed door to `init(id:title:source:capabilities:)`: the same
+	/// validation, with the identity named by its own type.
+	public init?(
+		extensionID: ExtensionID,
+		title: String,
+		source: String,
+		capabilities: Set<ExtensionCapability>
+	) {
+		self.init(id: extensionID.value, title: title, source: source, capabilities: capabilities)
+	}
+
+	/// the manifest's identity as the typed door.
+	public var extensionID: ExtensionID { ExtensionID(id) }
 
 	/// the grant list in wire order — sorted, so equal sets render equal bytes
 	/// and a page's markup is deterministic.
