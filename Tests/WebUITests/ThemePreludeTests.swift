@@ -14,7 +14,7 @@ struct ThemePreludeTests {
 	private func document(_ themePrelude: Bool = true, includeRuntime: Bool = true) -> String {
 		HTMLDocument(
 			title: "t",
-			body: .trusted("<p>x</p>"),
+			body: { Raw(.trusted("<p>x</p>")) },
 			includeRuntime: includeRuntime,
 			themePrelude: themePrelude
 		).markup.html
@@ -118,7 +118,7 @@ struct ThemePreludeTests {
 	func hostPolicyWithoutNonceSourceSkipsPrelude() {
 		let html = HTMLDocument(
 			title: "t",
-			body: .trusted("<p>x</p>"),
+			body: { Raw(.trusted("<p>x</p>")) },
 			contentSecurityPolicy: "default-src 'self'; script-src 'self';"
 		).markup.html
 		#expect(!html.contains("localStorage.getItem('webui-theme')"),

@@ -48,7 +48,7 @@ struct ThemeSheetTests {
 	func documentLinks() {
 		let sheet = ThemeSheet(css: "/*x*/")
 		let html = WebUIDocument(
-			title: "t", body: .trusted("<p>x</p>"), theme: aTheme, themeStylesheetURL: sheet.url
+			title: "t", body: { Raw(.trusted("<p>x</p>")) }, theme: aTheme, themeStylesheetURL: sheet.url
 		).markup.html
 		#expect(html.contains("href=\"\(sheet.url)\"") || html.contains(sheet.url))
 		// nothing from the theme is inlined: that is the whole point of linking it.
@@ -58,7 +58,7 @@ struct ThemeSheetTests {
 
 	@Test("without a url the theme is still inlined — unchanged behaviour")
 	func inlineRemains() {
-		let html = WebUIDocument(title: "t", body: .trusted("<p>x</p>"), theme: aTheme).markup.html
+		let html = WebUIDocument(title: "t", body: { Raw(.trusted("<p>x</p>")) }, theme: aTheme).markup.html
 		#expect(html.contains("--color-bg: #FFFFFF;"))
 	}
 
@@ -66,7 +66,7 @@ struct ThemeSheetTests {
 	func linkOrder() {
 		let sheet = ThemeSheet(css: "/*x*/")
 		let html = WebUIDocument(
-			title: "t", body: .trusted("<p>x</p>"), theme: aTheme, themeStylesheetURL: sheet.url
+			title: "t", body: { Raw(.trusted("<p>x</p>")) }, theme: aTheme, themeStylesheetURL: sheet.url
 		).markup.html
 		guard let base = html.range(of: "href=\"\(DesignSystemAssets.stylesheetURL)\""),
 			  let theme = html.range(of: sheet.url) else {

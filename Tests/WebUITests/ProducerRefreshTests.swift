@@ -112,7 +112,7 @@ struct ProducerRefreshTests {
 		"""
 		return WebUIDocument(
 			title: "producer refresh",
-			body: .trusted(body),
+			body: { Raw(.trusted(body)) },
 			runtimeConfig: RuntimeConfig(renderToken: request.renderToken.value)
 		).markup.html
 	}

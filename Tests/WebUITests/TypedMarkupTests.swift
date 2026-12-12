@@ -53,7 +53,7 @@ struct TypedMarkupTests {
 		// webuidocument's render mints a fresh nonce on every call (it builds
 		// a fresh HTMLDocument), so capture the materialized markup once and
 		// assert the response round-trips exactly those bytes.
-		let doc = WebUIDocument(title: "boundary", body: .trusted("<main>ride-through</main>"))
+		let doc = WebUIDocument(title: "boundary", body: { Raw(.trusted("<main>ride-through</main>")) })
 		let markup = doc.markup
 		let response = HTTPResponse(markup)
 		guard case .html(let served) = response.body else {

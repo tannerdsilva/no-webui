@@ -115,7 +115,7 @@ struct ShowcaseWiringTests {
 		let snapshot = RenderContext.$current.withValue(RenderContext(router: EventRouter())) {
 			ShowcasePage(state: ShowcaseState()).markup.html
 		}
-		let doc = WebUIDocument(title: "WebUI Showcase", body: .trusted(snapshot), includeRuntime: false)
+		let doc = WebUIDocument(title: "WebUI Showcase", body: { Raw(.trusted(snapshot)) }, includeRuntime: false)
 		let html = doc.markup.html
 		#expect(html.utf8.count == showcaseBytePin,
 			"showcase artifact drifted: \(html.utf8.count) bytes, pinned \(showcaseBytePin). a legitimate move is one justified commit updating this single constant.")

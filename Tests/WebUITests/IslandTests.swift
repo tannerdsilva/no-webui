@@ -91,7 +91,7 @@ struct IslandTests {
 
 	@Test("a body with no islands leaves the emitted config untouched")
 	func noIslandsNoCapabilities() {
-		let html = WebUIDocument(title: "t", body: .trusted("just text")).markup.html
+		let html = WebUIDocument(title: "t", body: { Raw(.trusted("just text")) }).markup.html
 		#expect(html.contains("webui-config"))
 		#expect(!html.contains("capabilities"))
 	}

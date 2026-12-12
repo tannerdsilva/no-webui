@@ -31,9 +31,9 @@ struct DesignThemeProtocolTests {
 
 	@Test("the default theme renders an unthemed document's exact bytes")
 	func defaultDocumentIsByteIdentical() {
-		let plain = WebUIDocument(title: "t", body: .trusted("<p>hi</p>")).markup.html
+		let plain = WebUIDocument(title: "t", body: { Raw(.trusted("<p>hi</p>")) }).markup.html
 		let themed = WebUIDocument(
-			title: "t", body: .trusted("<p>hi</p>"),
+			title: "t", body: { Raw(.trusted("<p>hi</p>")) },
 			theme: WebUITheme(mode: .automatic, theme: DefaultDesignTheme.self)
 		).markup.html
 		// the csp nonce is random per render; scrub both spellings so the
@@ -116,7 +116,7 @@ struct DerivedThemeTests {
 	@Test("a derived theme's override reaches a real document's bytes")
 	func derivedThemeReachesDocument() {
 		let html = WebUIDocument(
-			title: "t", body: .trusted("<p>hi</p>"),
+			title: "t", body: { Raw(.trusted("<p>hi</p>")) },
 			theme: AccentTheme.overriding([.colorPrimary500: "#cc5500"]).webUITheme()
 		).markup.html
 		#expect(html.contains("--color-primary-500: #cc5500;"))

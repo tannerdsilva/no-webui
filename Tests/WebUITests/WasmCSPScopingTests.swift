@@ -28,7 +28,7 @@ struct WasmCSPScopingTests {
 	func islandRegionCarriesWasm() {
 		let html = HTMLDocument(
 			title: "t",
-			body: .trusted("<div data-webui-island=\"chart\" data-webui-args='{}'></div>"),
+			body: { Raw(.trusted("<div data-webui-island=\"chart\" data-webui-args='{}'></div>")) },
 			clientMode: ClientBoot()
 		).markup.html
 		#expect(policy(html).contains("script-src 'self' 'wasm-unsafe-eval' 'nonce-"))
@@ -38,7 +38,7 @@ struct WasmCSPScopingTests {
 	func declaredCapabilityCarriesWasm() {
 		let html = HTMLDocument(
 			title: "t",
-			body: .trusted("<p>x</p>"),
+			body: { Raw(.trusted("<p>x</p>")) },
 			runtimeConfig: RuntimeConfig(capabilities: ["chart"])
 		).markup.html
 		#expect(policy(html).contains("'wasm-unsafe-eval'"))
@@ -48,7 +48,7 @@ struct WasmCSPScopingTests {
 	func plainEnginePageHasNoWasm() {
 		let html = HTMLDocument(
 			title: "t",
-			body: .trusted("<p>x</p>"),
+			body: { Raw(.trusted("<p>x</p>")) },
 			clientMode: ClientBoot()
 		).markup.html
 		let line = policy(html)
@@ -61,7 +61,7 @@ struct WasmCSPScopingTests {
 	func ssrPageHasNoWasm() {
 		let html = HTMLDocument(
 			title: "t",
-			body: .trusted("<p>x</p>"),
+			body: { Raw(.trusted("<p>x</p>")) },
 			includeRuntime: false
 		).markup.html
 		#expect(!policy(html).contains("wasm-unsafe-eval"))
@@ -92,12 +92,12 @@ struct WasmCSPScopingTests {
 	func scopingIsPerPage() {
 		let island = HTMLDocument(
 			title: "t",
-			body: .trusted("<div data-webui-island=\"chart\"></div>"),
+			body: { Raw(.trusted("<div data-webui-island=\"chart\"></div>")) },
 			clientMode: ClientBoot()
 		).markup.html
 		let plain = HTMLDocument(
 			title: "t",
-			body: .trusted("<p>x</p>"),
+			body: { Raw(.trusted("<p>x</p>")) },
 			clientMode: ClientBoot()
 		).markup.html
 		#expect(policy(island).contains("'wasm-unsafe-eval'"))
@@ -108,9 +108,9 @@ struct WasmCSPScopingTests {
 	func webUIDocumentFoldsTheGrant() {
 		let island = WebUIDocument(
 			title: "t",
-			body: .trusted("<div data-webui-island=\"chart\" data-webui-args='{}'></div>")
+			body: { Raw(.trusted("<div data-webui-island=\"chart\" data-webui-args='{}'></div>")) }
 		).markup.html
-		let plain = WebUIDocument(title: "t", body: .trusted("<p>x</p>")).markup.html
+		let plain = WebUIDocument(title: "t", body: { Raw(.trusted("<p>x</p>")) }).markup.html
 		#expect(policy(island).contains("'wasm-unsafe-eval'"))
 		#expect(!policy(plain).contains("'wasm-unsafe-eval'"))
 	}

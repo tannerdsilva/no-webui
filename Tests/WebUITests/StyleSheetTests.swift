@@ -79,7 +79,7 @@ struct StyleSheetTests {
 	func documentEmissionOrder() throws {
 		let doc = WebUIDocument(
 			title: "t",
-			body: .trusted("<button class=\"button button--primary\">go</button>"),
+			body: { Raw(.trusted("<button class=\"button button--primary\">go</button>")) },
 			styleSheets: [
 				StyleSheet(name: "probe") {
 					CSSRule(".button--primary", [CSSDeclaration("background", "rgb(240, 20, 20)")])
@@ -110,7 +110,7 @@ struct StyleSheetTests {
 	func linkedModeStillEmitsHostSheets() throws {
 		let doc = WebUIDocument(
 			title: "t",
-			body: .trusted("<p>x</p>"),
+			body: { Raw(.trusted("<p>x</p>")) },
 			styleSheets: [
 				StyleSheet(name: "probe") { CSSRule(".x", [CSSDeclaration("color", "red")]) }
 			],
@@ -131,11 +131,11 @@ struct StyleSheetTests {
 		let scrubbed = Self.scrubbedNonces(_:)
 		// `plain` is the pre-W5.3 call shape — no styleSheets argument at all —
 		// and must emit byte-identically to one that passes an empty list.
-		let plain = scrubbed(WebUIDocument(title: "t", body: .trusted("<p>x</p>"), stylesheetURL: nil).markup.html)
-		let withEmpty = scrubbed(WebUIDocument(title: "t", body: .trusted("<p>x</p>"), styleSheets: [], stylesheetURL: nil).markup.html)
+		let plain = scrubbed(WebUIDocument(title: "t", body: { Raw(.trusted("<p>x</p>")) }, stylesheetURL: nil).markup.html)
+		let withEmpty = scrubbed(WebUIDocument(title: "t", body: { Raw(.trusted("<p>x</p>")) }, styleSheets: [], stylesheetURL: nil).markup.html)
 		let withExplicitHostless = scrubbed(WebUIDocument(
 			title: "t",
-			body: .trusted("<p>x</p>"),
+			body: { Raw(.trusted("<p>x</p>")) },
 			styleSheets: [StyleSheet(name: "empty", layer: .host, { [] })],
 			stylesheetURL: nil
 		).markup.html)

@@ -128,7 +128,7 @@ struct PageScopeCensusTests {
         // the fallback is the whole point of the opt-in shape: a document that
         // says nothing about its classes must render styled, so it links the full
         // sheet — and a page that declares must not.
-        let quiet = WebUIDocument(title: "quiet", body: .trusted("<div>hi</div>")).markup.html
+        let quiet = WebUIDocument(title: "quiet", body: { Raw(.trusted("<div>hi</div>")) }).markup.html
         #expect(quiet.contains(DesignSystemAssets.stylesheetURL))
         #expect(DesignSystemAssets.stylesheetURL == DesignSystemAssets.fullSheet.url)
 
@@ -142,7 +142,7 @@ struct PageScopeCensusTests {
         let markup = #"<div class="card">hi</div>"#
         let pageURL = DesignSystemAssets.stylesheetURL(declaringClassesIn: markup)
         let declared = WebUIDocument(
-            title: "declaring", body: .trusted(markup), stylesheetURL: pageURL
+            title: "declaring", body: { Raw(.trusted(markup)) }, stylesheetURL: pageURL
         ).markup.html
         #expect(declared.contains(pageURL))
         #expect(pageURL != DesignSystemAssets.stylesheetURL)

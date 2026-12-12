@@ -312,7 +312,7 @@ struct RouterPageDocumentTests {
 		// the wave's proof: `Route.page` is now typed on `BufferRendering`, so a
 		// whole document (an `HTMLDocument` — never a `View`) is servable through
 		// the typed route. the served body must equal the document's own bytes.
-		let doc = HTMLDocument(title: "doc route", body: .trusted("<p>a whole page, not a view</p>"))
+		let doc = HTMLDocument(title: "doc route", body: { Raw(.trusted("<p>a whole page, not a view</p>")) })
 		let expected = Data(doc.markup.html.utf8)
 		let router = Router {
 			Route.get("/") { _ in HTTPResponse(body: .text("ok")) }
@@ -332,7 +332,7 @@ struct RouterPageDocumentTests {
 		// an agent host awaits its state before rendering; the async overload
 		// carries that content through the same typed door, emitting the same
 		// document bytes over the wire.
-		let doc = HTMLDocument(title: "async doc route", body: .trusted("<p>awaited, then rendered</p>"))
+		let doc = HTMLDocument(title: "async doc route", body: { Raw(.trusted("<p>awaited, then rendered</p>")) })
 		let expected = Data(doc.markup.html.utf8)
 		let router = Router {
 			Route.get("/") { _ in HTTPResponse(body: .text("ok")) }
