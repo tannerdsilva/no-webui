@@ -394,7 +394,7 @@ struct RefreshContractTests {
 		// the policy names the token-owned region, exactly as arc does: the
 		// streamer writes it on every token, so a refresh must never ship it —
 		// nor let it make an ancestor look changed.
-		let policy = RegionPolicy(excluded: ["live-turn-text"])
+		let policy = RegionPolicy(excluded: [RegionID(rawValue: "live-turn-text")])
 
 		try await withRefreshServer(
 			"refresh.exclusions",

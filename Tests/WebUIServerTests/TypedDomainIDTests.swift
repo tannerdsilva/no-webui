@@ -120,6 +120,7 @@ extension TypedDomainIDTests {
 		}
 
 		@Test("the typed manifest door builds the manifest the string door builds")
+		@available(*, deprecated, message: "string-door interop probe: both manifest doors build one value")
 		func door() throws {
 			let typed = try #require(ExtensionManifest(
 				extensionID: ExtensionID("com.acme.panel"),

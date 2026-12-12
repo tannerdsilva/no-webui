@@ -40,33 +40,41 @@ struct ConstantTimeEqualsTests {
 @Suite("CSRFRegression")
 struct CSRFRegressionTests {
 
+	/// the form names these regression cases pin, declared once each so the
+	/// mint and the validate in a case cannot name different forms.
+	private enum RegressionScope: String, CSRFScope {
+		case login
+		case loginForm = "login-form"
+		case otherForm = "other-form"
+	}
+
 	@Test("valid tokens still validate end-to-end after the constant-time swap")
 	func validToken() throws {
 		let secret = try CSRFProtection.generateSecret()
-		let token = try CSRFProtection.token(for: "login-form", secret: secret)
-		#expect(CSRFProtection.validate(token, for: "login-form", secret: secret))
+		let token = try CSRFProtection.token(for: RegressionScope.loginForm, secret: secret)
+		#expect(CSRFProtection.validate(token, for: RegressionScope.loginForm, secret: secret))
 	}
 
 	@Test("tampered signatures are rejected")
 	func tampered() throws {
 		let secret = try CSRFProtection.generateSecret()
-		let token = try CSRFProtection.token(for: "login-form", secret: secret)
-		#expect(CSRFProtection.validate(token + "x", for: "login-form", secret: secret) == false)
-		#expect(CSRFProtection.validate(token, for: "other-form", secret: secret) == false)
-		#expect(CSRFProtection.validate(token, for: "login-form", secret: "different") == false)
+		let token = try CSRFProtection.token(for: RegressionScope.loginForm, secret: secret)
+		#expect(CSRFProtection.validate(token + "x", for: RegressionScope.loginForm, secret: secret) == false)
+		#expect(CSRFProtection.validate(token, for: RegressionScope.otherForm, secret: secret) == false)
+		#expect(CSRFProtection.validate(token, for: RegressionScope.loginForm, secret: "different") == false)
 	}
 
 	@Test("expiry(of:) reads the embedded timestamp of a valid token")
 	func expiryAccessor() throws {
 		let secret = try CSRFProtection.generateSecret()
 		let before = Epoch(Date().timeIntervalSince1970)
-		let token = try CSRFProtection.token(for: "login", secret: secret, maxAge: 1800)
+		let token = try CSRFProtection.token(for: RegressionScope.login, secret: secret, maxAge: 1800)
 		let expiry = CSRFProtection.expiry(of: token)
 		#expect(expiry != nil)
 		#expect(expiry! > before)
 		#expect(expiry! <= before + 1800 + 1)
 		// the expiry is in the future while the token is valid.
-		#expect(CSRFProtection.validate(token, for: "login", secret: secret))
+		#expect(CSRFProtection.validate(token, for: RegressionScope.login, secret: secret))
 		#expect(CSRFProtection.expiry(of: "not-a-token") == nil)
 		#expect(CSRFProtection.expiry(of: "!!!bad!!!") == nil)
 	}
@@ -76,11 +84,11 @@ struct CSRFRegressionTests {
 		let secret = try CSRFProtection.generateSecret()
 		// the expiry payload is second-truncated; without the per-token nonce
 		// these would be byte-identical, which would break single-use stores.
-		let first = try CSRFProtection.token(for: "login", secret: secret)
-		let second = try CSRFProtection.token(for: "login", secret: secret)
+		let first = try CSRFProtection.token(for: RegressionScope.login, secret: secret)
+		let second = try CSRFProtection.token(for: RegressionScope.login, secret: secret)
 		#expect(first != second)
-		#expect(CSRFProtection.validate(first, for: "login", secret: secret))
-		#expect(CSRFProtection.validate(second, for: "login", secret: secret))
+		#expect(CSRFProtection.validate(first, for: RegressionScope.login, secret: secret))
+		#expect(CSRFProtection.validate(second, for: RegressionScope.login, secret: secret))
 	}
 
 	@Test("empty-signature tokens never validate")
@@ -91,6 +99,6 @@ struct CSRFRegressionTests {
 		// threw (both sides compared equal as ""). it must always be rejected.
 		let future = Int(Date().timeIntervalSince1970) + 600
 		let forged = Base64.encode([UInt8]("login:\(future):deadbeef:".utf8))
-		#expect(CSRFProtection.validate(forged, for: "login", secret: secret) == false)
+		#expect(CSRFProtection.validate(forged, for: RegressionScope.login, secret: secret) == false)
 	}
 }

@@ -87,11 +87,15 @@ struct ExternalSeamTests {
 
 	// MARK: - the region door, from outside
 
+	/// the region the page below records: named by the id it renders, because
+	/// there is no declared target for a token to be checked against.
+	private let rowRegion = RegionID(rawValue: "row")
+
 	private func digest(of content: String) -> RenderDigest {
 		var buffer = HTMLBuffer()
-		let mark = buffer.beginRegion("row")
+		let mark = buffer.beginRegion(rowRegion)
 		Text(content).render(into: &buffer)
-		buffer.endRegion("row", from: mark)
+		buffer.endRegion(rowRegion, from: mark)
 		return buffer.renderDigest
 	}
 
@@ -100,9 +104,9 @@ struct ExternalSeamTests {
 		let first = digest(of: "hello")
 		let second = digest(of: "hello")
 		let changed = digest(of: "goodbye")
-		#expect(first.regions["row"] != nil)
-		#expect(first.regions["row"] != 0)
-		#expect(first.regions["row"] == second.regions["row"])
-		#expect(first.regions["row"] != changed.regions["row"])
+		#expect(first.regions[rowRegion] != nil)
+		#expect(first.regions[rowRegion] != 0)
+		#expect(first.regions[rowRegion] == second.regions[rowRegion])
+		#expect(first.regions[rowRegion] != changed.regions[rowRegion])
 	}
 }

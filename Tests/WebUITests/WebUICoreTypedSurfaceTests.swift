@@ -46,8 +46,10 @@ private struct BareSurfaceIsland: Island {
 	}
 }
 
-/// a raw-value enum target: the conditional conformance witnesses `idToken`.
-private enum SurfaceRegion: String, DOMTarget {
+/// a typed scope: the macro witnesses `token`, and `DOMTarget`'s own default
+/// witnesses `idToken`.
+@IDScope
+private enum SurfaceRegion {
 	case panel
 }
 

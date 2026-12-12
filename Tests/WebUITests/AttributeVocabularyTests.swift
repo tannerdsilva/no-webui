@@ -90,7 +90,7 @@ struct AttributeVocabularyTests {
 
 	@Test("a false presence attribute is absent entirely")
 	func presenceAbsent() {
-		let html = markup(Input(field: "a").flag(.readonly, when: false))
+		let html = markup(Input(field: FieldID(String("a"))).flag(.readonly, when: false))
 		#expect(!html.contains("readonly"), "got: \(html)")
 	}
 
@@ -113,7 +113,7 @@ struct AttributeVocabularyTests {
 
 	@Test("wire takes any event in the deck's vocabulary")
 	func wireEvent() {
-		let html = markup(Input(field: "q").wire("tool-search", on: .input))
+		let html = markup(Input(field: FieldID(String("q"))).wire("tool-search", on: .input))
 		#expect(html.contains("data-event=\"input\""), "got: \(html)")
 	}
 

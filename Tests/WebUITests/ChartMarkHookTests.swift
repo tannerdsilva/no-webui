@@ -17,8 +17,9 @@ private enum ChartMarkHookSpelling: String, TestHook {
 }
 
 /// a typed root, so the structural door is exercised beside the string door.
-private enum ChartMarkHookRoot: String, DOMTarget {
-	case smoke = "smoke-chart"
+@IDScope
+private enum ChartMarkHookRoot {
+	case smoke
 }
 
 // MARK: - ChartMarkHookTests

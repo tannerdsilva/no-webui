@@ -24,7 +24,7 @@ private func manifest(
 	source: String = "https://apps.example.com/panel.html",
 	capabilities: Set<ExtensionCapability> = [.readDocument, .notify]
 ) -> ExtensionManifest? {
-	ExtensionManifest(id: "com.acme.panel", title: "acme panel", source: source, capabilities: capabilities)
+	ExtensionManifest(extensionID: ExtensionID("com.acme.panel"), title: "acme panel", source: source, capabilities: capabilities)
 }
 
 // MARK: - manifest
@@ -93,22 +93,22 @@ struct ExtensionManifestTests {
 		arguments: ["", "Panel", "../panel", "panel/ext", "a b", "-panel", ".panel", "_panel", String(repeating: "a", count: 65)]
 	)
 	func badID(_ id: String) {
-		let value = ExtensionManifest(id: id, title: "panel", source: "https://apps.example.com/x", capabilities: [])
+		let value = ExtensionManifest(extensionID: ExtensionID(id), title: "panel", source: "https://apps.example.com/x", capabilities: [])
 		#expect(value == nil)
 	}
 
 	@Test("a title with a control character or an overlong run is refused")
 	func badTitle() {
-		let newline = ExtensionManifest(id: "panel", title: "line\nbreak", source: "https://apps.example.com/x", capabilities: [])
+		let newline = ExtensionManifest(extensionID: ExtensionID("panel"), title: "line\nbreak", source: "https://apps.example.com/x", capabilities: [])
 		#expect(newline == nil)
 		let overlong = ExtensionManifest(
-			id: "panel",
+			extensionID: ExtensionID("panel"),
 			title: String(repeating: "a", count: 81),
 			source: "https://apps.example.com/x",
 			capabilities: []
 		)
 		#expect(overlong == nil)
-		let empty = ExtensionManifest(id: "panel", title: "   ", source: "https://apps.example.com/x", capabilities: [])
+		let empty = ExtensionManifest(extensionID: ExtensionID("panel"), title: "   ", source: "https://apps.example.com/x", capabilities: [])
 		#expect(empty == nil)
 	}
 
@@ -159,7 +159,7 @@ struct ExtensionHostViewTests {
 	func escapedTitle() throws {
 		let value = try #require(
 			ExtensionManifest(
-				id: "panel",
+				extensionID: ExtensionID("panel"),
 				title: "a & b \"quoted\" <script>alert(1)</script>",
 				source: "https://apps.example.com/x",
 				capabilities: [.notify]

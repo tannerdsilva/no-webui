@@ -1397,7 +1397,7 @@ struct EdgeCaseTests {
 
     @Test("Label renders with for attribute")
     func labelRenders() {
-        let html = Label("Name", for: "name-input").markup.html
+        let html = Label("Name", for: FieldID(String("name-input"))).markup.html
         #expect(html == "<label for=\"name-input\">Name</label>")
     }
 }

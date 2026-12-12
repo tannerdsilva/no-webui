@@ -35,6 +35,7 @@ struct CSRFScopeTests {
 	}
 
 	@Test("a typed token validates through both doors")
+	@available(*, deprecated, message: "string-door interop probe: both doors accept each other's token")
 	func typedTokenCrossesDoors() throws {
 		let t = Self.pinnedNow
 		let token = try CSRFProtection.token(for: Action.login, secret: Self.secret, maxAge: 60, now: t)

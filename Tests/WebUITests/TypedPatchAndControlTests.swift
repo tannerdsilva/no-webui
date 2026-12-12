@@ -21,8 +21,9 @@ import WebUIWire
 
 // MARK: - fixtures
 
-/// a raw-value dom target of the shape a page declares.
-private enum FixturePanel: String, DOMTarget {
+/// a typed dom-id scope of the shape a page declares.
+@IDScope
+private enum FixturePanel {
 	case panel
 	case rows
 }
@@ -91,6 +92,7 @@ struct TypedPatchAndControlTests {
 	// MARK: - RegionID
 
 	@Test("a token-backed region id equals its rendered string")
+	@available(*, deprecated, message: "literal-door parity probe: token, rawValue and literal spellings agree")
 	func regionIDTokenEqualsSpelling() {
 		let token = MintedDOMTarget("u09-region").token
 		let typed = RegionID(token)
@@ -104,6 +106,7 @@ struct TypedPatchAndControlTests {
 	}
 
 	@Test("a token-backed region id hashes into its string's slot")
+	@available(*, deprecated, message: "literal-door parity probe: the literal hashes into the same slot")
 	func regionIDSetMembership() {
 		let token = MintedDOMTarget("u09-region-set").token
 		let set: Set<RegionID> = [RegionID(token)]
@@ -114,6 +117,7 @@ struct TypedPatchAndControlTests {
 	}
 
 	@Test("a region id from a target spells the target's rendered id")
+	@available(*, deprecated, message: "literal-door parity probe: the legacy literal keeps its spelling")
 	func regionIDFromTarget() {
 		let target = FixturePanel.rows
 		#expect(RegionID(target) == RegionID(rawValue: target.idToken))

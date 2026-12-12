@@ -293,6 +293,7 @@ struct DesignSystemNavIdentityTests {
 	}
 
 	@Test("turn: the region no longer spells the legacy literal")
+	@available(*, deprecated, message: "literal-door parity probe: the legacy literal still spells itself")
 	func turnRegionReplacesTheLiteral() {
 		#expect(RegionID("live-turn-text").rawValue == "live-turn-text")
 		#expect(RegionID(WebUITurnRegion.text).rawValue != "live-turn-text")

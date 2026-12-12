@@ -22,7 +22,10 @@ struct FormValuesTests {
 	func typedGetters() {
 		let reader = BodyReader()
 		let values = reader.urlencoded(Array("n=42&flag=on&off=0&bad=2x".utf8))
-		#expect(values["n"] == "42")
+		// hoisted out of `#expect`: inside its expansion the literal re-resolves to
+		// `FieldID.init(stringLiteral:)`, so the string subscript is read here.
+		let n: String? = values["n"]
+		#expect(n == "42")
 		#expect(values.string("n") == "42")
 		#expect(values.int("n") == 42)
 		#expect(values.bool("flag") == true)
@@ -48,7 +51,10 @@ struct FormValuesTests {
 	func repeatedKeys() {
 		let reader = BodyReader()
 		let values = reader.urlencoded(Array("tag=a&tag=b&tag=c".utf8))
-		#expect(values["tag"] == "a")
+		// hoisted for the same reason as above: the expansion re-resolves a
+		// literal key against `FieldID`.
+		let first: String? = values["tag"]
+		#expect(first == "a")
 		#expect(values.string("tag") == "a")
 		#expect(values.all("tag") == ["a", "b", "c"])
 	}

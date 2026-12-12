@@ -81,7 +81,7 @@ struct TypedFormIdentityTests {
 	func theHybridPairRenders() {
 		let field = FormField<EmailAddress>("email", file: "WebUIWire/Form.swift", line: 12)
 		let input = markup(Input(id: field.idToken, name: field.wireName, type: .email))
-		let label = markup(Label("Email", for: field.idToken))
+		let label = markup(Label("Email", for: field))
 		#expect(input.contains("id=\"i-1p47dmyk\""), "got: \(input)")
 		#expect(input.contains("name=\"email\""), "got: \(input)")
 		#expect(label == "<label for=\"i-1p47dmyk\">Email</label>", "got: \(label)")
@@ -136,7 +136,7 @@ struct TypedFormIdentityTests {
 
 	@Test("FieldID is a dom target that still renders its readable id")
 	func fieldIDBridgesToDOMTarget() {
-		let field: FieldID = "cat-name-input"
+		let field = FieldID(String("cat-name-input"))
 		#expect(field.idToken == "cat-name-input", "every existing door renders this id")
 		#expect(field.token.domID.hasPrefix("i-"))
 		#expect(field.token == MintedDOMTarget("cat-name-input").token, "one mint for one string")

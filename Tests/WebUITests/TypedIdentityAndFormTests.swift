@@ -10,6 +10,11 @@ import WebUIWire
 
 /// a raw-value dom target the way a page declares one — the conditional
 /// protocol extension must witness `idToken` with no extra member.
+///
+/// the declaration is deprecated on purpose: the case below pins the raw-value
+/// mint (`i-n2rfb1bp` for the seed `main`), which stays a wire contract for as
+/// long as the door exists, and a pin of a deprecated door reads as one.
+@available(*, deprecated, message: "pins the raw-value enum door: its mint stays a wire contract until 12.0")
 private enum FixtureRegion: String, DOMTarget {
 	case main
 	case sidebar
@@ -48,6 +53,7 @@ struct TypedIdentityAndFormTests {
 	}
 
 	@Test("a string raw-value enum mints through the default extension")
+	@available(*, deprecated, message: "pins the raw-value enum door's mint")
 	func rawValueEnumMinting() {
 		#expect(FixtureRegion.main.idToken == "i-n2rfb1bp")
 		#expect(FixtureRegion.main.idToken == FixtureRegion.main.idToken)

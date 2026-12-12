@@ -401,7 +401,7 @@ extension TypedServerIdentityTests {
 			let policy = RegionPolicy(excluding: [WebUIServer.pageRegion.token])
 			#expect(policy.excluded == [RegionID(rawValue: WebUIServer.pageRegion.idToken)])
 			#expect(policy.excluded.contains(RegionID(WebUIServer.pageRegion.token)))
-			#expect(!policy.excluded.contains("webui-page"))
+			#expect(!policy.excluded.contains(RegionID(rawValue: "webui-page")))
 		}
 	}
 }

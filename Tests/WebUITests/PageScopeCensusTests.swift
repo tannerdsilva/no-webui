@@ -132,9 +132,6 @@ struct PageScopeCensusTests {
         #expect(quiet.contains(DesignSystemAssets.stylesheetURL))
         #expect(DesignSystemAssets.stylesheetURL == DesignSystemAssets.fullSheet.url)
 
-        // a scope the build did not produce falls back rather than 404ing.
-        #expect(DesignSystemAssets.stylesheetURL(for: "no-such-scope") == DesignSystemAssets.stylesheetURL)
-
         let declaring = DesignSystemAssets.stylesheetURL(declaring: ["card", "button"])
         #expect(declaring != DesignSystemAssets.stylesheetURL)
         let sheet = try #require(DesignSystemAssets.sheet(tag: String(declaring.dropFirst("/__assets/css.".count))))
@@ -149,6 +146,15 @@ struct PageScopeCensusTests {
         ).markup.html
         #expect(declared.contains(pageURL))
         #expect(pageURL != DesignSystemAssets.stylesheetURL)
+    }
+
+    /// the 10.x string-scope door falls back to the full sheet rather than
+    /// 404ing — the behaviour a page naming a scope the build did not produce
+    /// still depends on, kept apart from the typed census above.
+    @Test("a raw scope name the build did not produce falls back rather than 404ing")
+    @available(*, deprecated, message: "string-scope door ping: the fallback is the door's own behaviour")
+    func rawScopeNameFallsBack() {
+        #expect(DesignSystemAssets.stylesheetURL(for: "no-such-scope") == DesignSystemAssets.stylesheetURL)
     }
 
     @Test("the declared sheet is smaller than the full sheet and keeps every token")

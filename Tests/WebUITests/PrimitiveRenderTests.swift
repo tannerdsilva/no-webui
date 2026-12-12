@@ -110,7 +110,7 @@ struct PrimitiveRenderTests {
 
 	@Test("label, textarea, and select keep their attribute and option order")
 	func formControls() {
-		#expect(Label("Name", for: "nm", class: "lbl").markup.html == "<label for=\"nm\" class=\"lbl\">Name</label>")
+		#expect(Label("Name", for: FieldID(String("nm")), class: "lbl").markup.html == "<label for=\"nm\" class=\"lbl\">Name</label>")
 		#expect(TextArea(id: "t", name: "ta", placeholder: "p", value: "v", rows: 4).markup.html
 			== "<textarea id=\"t\" name=\"ta\" rows=\"4\" placeholder=\"p\">v</textarea>")
 		#expect(Select(

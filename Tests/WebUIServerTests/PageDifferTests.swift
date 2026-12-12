@@ -12,10 +12,16 @@ import WebUIServer
 // replace, and a structural render inside the same node must not drag the
 // whole root along with it.
 
+/// the two streaming regions the fixture page names by their rendered ids:
+/// readable ids, because the page below is raw markup and declares no target to
+/// check a token against.
+private let liveText = RegionID(rawValue: "live-turn-text")
+private let liveThinking = RegionID(rawValue: "live-turn-thinking")
+
 private let policy = RegionPolicy(
 	identity: .elementID, coverage: .finest,
 	escalation: .nearestTrackedAncestor,
-	excluded: ["live-turn-text", "live-turn-thinking"],
+	excluded: [liveText, liveThinking],
 	transition: false)
 
 private func page(text: String = "a", busy: String = "0") -> String {

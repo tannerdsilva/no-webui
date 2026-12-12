@@ -7,8 +7,9 @@ import WebUIWire
 // `StyleDecl` factories. every claim here is a compile probe or an exact value:
 // the sizes are the compile-time budget, and the mint is a wire contract.
 
-/// a raw-value dom target the way a page declares one.
-private enum CardRegion: String, DOMTarget {
+/// a typed dom-id scope the way a page declares one.
+@IDScope
+private enum CardRegion {
 	case card
 	case panel
 }

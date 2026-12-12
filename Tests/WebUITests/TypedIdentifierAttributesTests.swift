@@ -20,8 +20,9 @@ import WebUIWire
 
 // MARK: - fixtures
 
-/// a raw-value dom target of the shape a page declares.
-private enum PanelTarget: String, DOMTarget {
+/// a typed dom-id scope of the shape a page declares.
+@IDScope
+private enum PanelTarget {
 	case panel
 	case rows
 }
@@ -277,8 +278,13 @@ struct TypedIdentifierAttributesTests {
 		#expect(DropTarget(group: group).group == group.groupName)
 		#expect(DragSource(group: group).attribute().serializedAttribute == " data-drag-source=\"\(group.groupName)\"")
 		#expect(DropTarget(group: group).attribute().serializedAttribute == " data-drop-target=\"\(group.groupName)\"")
+	}
 
-		// the string door still takes the spelling verbatim.
+	/// the 10.x string door still takes the spelling verbatim — kept apart from
+	/// the typed doors above so this file needs no suppressed body.
+	@Test("a drag group still accepts a raw spelling")
+	@available(*, deprecated, message: "string-door ping: the 10.x spelling is taken verbatim")
+	func dragGroupRawStringDoor() {
 		#expect(DragSource(group: "dg-raw").group == "dg-raw")
 	}
 

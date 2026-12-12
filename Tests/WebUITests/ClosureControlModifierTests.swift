@@ -127,7 +127,7 @@ extension WebUITestRoot {
 
 			let markup = render(
 				Div(id: "form") { Text("f") }.onSubmit { values in
-					email.withLock { $0 = values[FieldID("email")] }
+					email.withLock { $0 = values[FieldID(String("email"))] }
 				},
 				in: RenderContext(router: router)
 			)

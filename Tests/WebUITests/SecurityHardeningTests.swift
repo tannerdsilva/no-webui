@@ -148,7 +148,7 @@ struct AttributeEscapingHardeningTests {
 		let input = Input(id: "email", name: "email", placeholder: "Enter email").markup.html
 		#expect(input.contains("id=\"email\""))
 		#expect(input.contains("name=\"email\""))
-		let label = Label("Name", for: "name-input").markup.html
+		let label = Label("Name", for: FieldID(String("name-input"))).markup.html
 		#expect(label == "<label for=\"name-input\">Name</label>")
 	}
 }

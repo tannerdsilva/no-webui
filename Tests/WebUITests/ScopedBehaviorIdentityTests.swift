@@ -33,8 +33,9 @@ private func panel(_ local: ElementID) -> some View {
 	Element(.div, [.scopedID(local)]) { Text("panel") }
 }
 
-/// a raw-value dom target, the absolute identity a scope must not fold.
-private enum PanelTarget: String, DOMTarget {
+/// a typed dom target, the absolute identity a scope must not fold.
+@IDScope
+private enum PanelTarget {
 	case rows
 }
 

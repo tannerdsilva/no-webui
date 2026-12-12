@@ -18,6 +18,13 @@ import WebUIChart
 //
 // (the `WebUIChart` product is pinned by its own `ChartTests`.)
 
+/// the csrf scopes this surface pin exercises: named once so the caret below
+/// reads as the typed door rather than a raw form id.
+private enum APISurfaceForm: String, CSRFScope {
+	case login
+	case logout
+}
+
 private func rendered(_ view: some View) -> String {
 	view.markup.html
 }
@@ -109,7 +116,7 @@ func primitiveSurfacePins() {
 	#expect(form.contains("action=\"/go\""))
 	#expect(form.contains("method=\"post\""))
 	#expect(form.contains("name=\"_csrf\""))
-	let label = rendered(Label("Name", for: "nm"))
+	let label = rendered(Label("Name", for: FieldID(String("nm"))))
 	#expect(label.contains("for=\"nm\""))
 	let heading = rendered(Heading("Hi", level: .h2))
 	#expect(heading.contains("<h2>"))
@@ -680,9 +687,9 @@ func authSurfacePins() throws {
 
 	// behavioral carets on the security-critical members.
 	let csrf = try CSRFProtection.generateSecret()
-	let signed = try CSRFProtection.token(for: "login", secret: csrf)
-	#expect(CSRFProtection.validate(signed, for: "login", secret: csrf))
-	#expect(!CSRFProtection.validate(signed, for: "logout", secret: csrf))
+	let signed = try CSRFProtection.token(for: APISurfaceForm.login, secret: csrf)
+	#expect(CSRFProtection.validate(signed, for: APISurfaceForm.login, secret: csrf))
+	#expect(!CSRFProtection.validate(signed, for: APISurfaceForm.logout, secret: csrf))
 
 	let token = try SessionToken.generate()
 	#expect(try SessionToken.hash(token).count == 32)

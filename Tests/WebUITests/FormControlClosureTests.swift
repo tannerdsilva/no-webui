@@ -139,7 +139,7 @@ extension WebUITestRoot {
 			let router = EventRouter()
 			let email = Mutex<String?>(nil)
 			let html = render(
-				Form(id: "f", onSubmit: { values in email.withLock { $0 = values[FieldID("email")] } }) {
+				Form(id: "f", onSubmit: { values in email.withLock { $0 = values[FieldID(String("email"))] } }) {
 					Text("x")
 				},
 				in: RenderContext(router: router)
@@ -165,16 +165,16 @@ extension WebUITestRoot {
 			let seen = Mutex<[String]>([])
 
 			let input = render(
-				Input(field: FieldID("email"), onChange: { value in seen.withLock { $0.append(value) } }),
+				Input(field: FieldID(String("email")), onChange: { value in seen.withLock { $0.append(value) } }),
 				in: RenderContext(router: router)
 			)
 			let textArea = render(
-				TextArea(field: FieldID("notes"), onInput: { value in seen.withLock { $0.append(value) } }),
+				TextArea(field: FieldID(String("notes")), onInput: { value in seen.withLock { $0.append(value) } }),
 				in: RenderContext(router: router)
 			)
 			let select = render(
 				Select(
-					field: FieldID("effort"),
+					field: FieldID(String("effort")),
 					options: [SelectOption(value: "s", label: "S")],
 					onChange: { value in seen.withLock { $0.append(value) } }
 				),
@@ -227,7 +227,7 @@ extension WebUITestRoot {
 					id: "f",
 					class: nil,
 					csrfToken: nil,
-					onSubmit: { values in email.withLock { $0 = values[FieldID("email")] } }
+					onSubmit: { values in email.withLock { $0 = values[FieldID(String("email"))] } }
 				) {
 					Text("x")
 				},

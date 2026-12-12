@@ -332,7 +332,7 @@ struct RenderDifferTests {
 		func page(_ token: String) -> String {
 			#"<div id="app" data-component-id="app"><span data-component-id="live">\#(token)</span><span data-component-id="static">ok</span></div>"#
 		}
-		let p = RegionPolicy(identity: .componentAttribute, coverage: .finest, excluded: ["live"])
+		let p = RegionPolicy(identity: .componentAttribute, coverage: .finest, excluded: [RegionID(rawValue: "live")])
 		let before = RenderSnapshot.derived(fromMarkup: page("a"), policy: p)
 		let after = RenderSnapshot.derived(fromMarkup: page("b"), policy: p)
 		let patch = RenderDiffer(previous: before.baseline, policy: p).patch(after)

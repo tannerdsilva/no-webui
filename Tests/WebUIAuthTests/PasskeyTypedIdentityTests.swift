@@ -78,6 +78,7 @@ private func attribute(_ name: String, in tag: String) -> String? {
 	}
 
 	@Test("the pair validates through the string door and back")
+	@available(*, deprecated, message: "string-door interop probe: the typed pair and the raw form id agree")
 	func pairCrossesTheStringDoor() throws {
 		let pair = try PasskeyCSRF.mint(
 			for: AuthAction.login, secret: secret, maxAge: 60, now: pinnedNow

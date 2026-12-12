@@ -27,7 +27,8 @@ import WebUIWire
 // MARK: - fixtures
 
 /// the dom targets a page declares: one per control under test.
-private enum ControlTarget: String, DOMTarget {
+@IDScope
+private enum ControlTarget {
 	case dialog
 	case drawer
 	case popover

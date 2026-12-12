@@ -20,8 +20,10 @@ import WebUIWire
 
 // MARK: - fixtures
 
-/// one raw-value enum target: the conformance witnesses `token`/`idToken`.
-private enum EventRegion: String, DOMTarget {
+/// one typed scope: the macro witnesses `token`, and `DOMTarget`'s own
+/// default witnesses `idToken`.
+@IDScope
+private enum EventRegion {
 	case panel
 	case toolbar
 }

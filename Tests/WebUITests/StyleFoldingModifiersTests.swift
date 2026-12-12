@@ -309,6 +309,7 @@ private enum ProbeScope: StyleScope {
 }
 
 /// a minted dom target, so the test names an identity rather than a string.
-private enum ProbeTarget: String, DOMTarget {
-	case section = "probe-section"
+@IDScope
+private enum ProbeTarget {
+	case section
 }

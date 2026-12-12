@@ -29,8 +29,9 @@ private enum DesktopStorageFixture: String, StorageKey {
 }
 
 /// a stand-in for a page's `@IDScope` region and its gate hook.
-private enum StatusRegionFixture: String, DOMTarget {
-	case syncState = "status-sync-state"
+@IDScope
+private enum StatusRegionFixture {
+	case syncState
 }
 
 private enum StatusHookFixture: String, TestHook {

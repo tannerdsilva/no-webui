@@ -5,6 +5,13 @@ import RAW_hmac
 import RAW_sha256
 import WebUI
 
+/// the two form names the csrf caret below mints against, declared once so a
+/// mint and a validate cannot drift apart.
+private enum CryptoForm: String, CSRFScope {
+	case form1 = "form-1"
+	case form2 = "form-2"
+}
+
 // rfc 4231 known-answer tests against rawdog's official sha-256 / hmac suite.
 // the retired `HMACSHA256` facade points callers here, so the suite pins the
 // guided replacement — `RAW_sha256.Hasher.hmac` armored with `RAW_hex` — byte
@@ -146,8 +153,8 @@ struct SecureRandomTests {
 		let secret = try CSRFProtection.generateSecret()
 		#expect(!secret.isEmpty)
 		#expect(Base64.decode(secret)?.count == 32)
-		let token = try CSRFProtection.token(for: "form-1", secret: secret)
-		#expect(CSRFProtection.validate(token, for: "form-1", secret: secret))
-		#expect(!CSRFProtection.validate(token, for: "form-2", secret: secret))
+		let token = try CSRFProtection.token(for: CryptoForm.form1, secret: secret)
+		#expect(CSRFProtection.validate(token, for: CryptoForm.form1, secret: secret))
+		#expect(!CSRFProtection.validate(token, for: CryptoForm.form2, secret: secret))
 	}
 }

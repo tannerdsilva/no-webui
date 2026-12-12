@@ -9,6 +9,9 @@ import WebUI
 // (designer/assets/webui-engine.js) sends a checked checkbox as the string
 // `"on"` (or its declared `value`) and omits the key when unchecked, so the
 // typed boolean reads absence as `false` and parses the browser spellings.
+//
+// each field id below is spelled `FieldID(String("…"))`: `FieldIDTests` records
+// why the shorter literal form binds to the deprecated literal initializer.
 
 /// a submit payload shaped like the one `extractFormData` builds: text fields
 /// as strings, a checked checkbox as `"on"`, an unchecked one absent, plus the
@@ -43,11 +46,11 @@ extension WebUITestRoot {
 		@Test("the FieldID subscript reads a submitted field and defaults to empty")
 		func subscriptReadsFields() {
 			let values = FormValues(event: submitEvent())
-			#expect(values[FieldID("email")] == "ada@example.com")
-			#expect(values[FieldID("plan")] == "pro")
+			#expect(values[FieldID(String("email"))] == "ada@example.com")
+			#expect(values[FieldID(String("plan"))] == "pro")
 			// a field the form did not carry reads as the empty string, never nil:
 			// the subscript is the always-renderable door.
-			#expect(values[FieldID("absent")] == "")
+			#expect(values[FieldID(String("absent"))] == "")
 			// a string literal still resolves to the 1.x String door (R2).
 			let literal: String? = values["email"]
 			#expect(literal == "ada@example.com")
@@ -56,8 +59,8 @@ extension WebUITestRoot {
 		@Test("string returns nil for a field the form did not carry")
 		func stringMissesAbsent() {
 			let values = FormValues(event: submitEvent())
-			#expect(values.string(FieldID("email")) == "ada@example.com")
-			#expect(values.string(FieldID("absent")) == nil)
+			#expect(values.string(FieldID(String("email"))) == "ada@example.com")
+			#expect(values.string(FieldID(String("absent"))) == nil)
 		}
 
 		@Test("bool parses the browser's checkbox spellings and defaults to false")
@@ -75,41 +78,41 @@ extension WebUITestRoot {
 				"garbage": .string("maybe"),
 				"typed": .bool(true),
 			])
-			#expect(values.bool(FieldID("on")))
-			#expect(values.bool(FieldID("true")))
-			#expect(values.bool(FieldID("one")))
-			#expect(values.bool(FieldID("yes")))
-			#expect(values.bool(FieldID("upper")))
-			#expect(values.bool(FieldID("typed")))
-			#expect(!values.bool(FieldID("off")))
-			#expect(!values.bool(FieldID("false")))
-			#expect(!values.bool(FieldID("zero")))
-			#expect(!values.bool(FieldID("no")))
-			#expect(!values.bool(FieldID("garbage")))
+			#expect(values.bool(FieldID(String("on"))))
+			#expect(values.bool(FieldID(String("true"))))
+			#expect(values.bool(FieldID(String("one"))))
+			#expect(values.bool(FieldID(String("yes"))))
+			#expect(values.bool(FieldID(String("upper"))))
+			#expect(values.bool(FieldID(String("typed"))))
+			#expect(!values.bool(FieldID(String("off"))))
+			#expect(!values.bool(FieldID(String("false"))))
+			#expect(!values.bool(FieldID(String("zero"))))
+			#expect(!values.bool(FieldID(String("no"))))
+			#expect(!values.bool(FieldID(String("garbage"))))
 			// an unchecked checkbox never reaches the wire: absent means off.
-			#expect(!values.bool(FieldID("unchecked")))
+			#expect(!values.bool(FieldID(String("unchecked"))))
 
 			let submitted = FormValues(event: submitEvent())
-			#expect(submitted.bool(FieldID("newsletter")))
-			#expect(!submitted.bool(FieldID("digest")))
-			#expect(submitted.bool(FieldID("remember")))
-			#expect(!submitted.bool(FieldID("email")))
+			#expect(submitted.bool(FieldID(String("newsletter"))))
+			#expect(!submitted.bool(FieldID(String("digest"))))
+			#expect(submitted.bool(FieldID(String("remember"))))
+			#expect(!submitted.bool(FieldID(String("email"))))
 		}
 
 		@Test("int parses a numeric value and misses garbage or absence")
 		func intParsing() {
 			let values = FormValues(event: submitEvent())
-			#expect(values.int(FieldID("age")) == 36)
-			#expect(values.int(FieldID("attempts")) == 3)
-			#expect(values.int(FieldID("email")) == nil)
-			#expect(values.int(FieldID("absent")) == nil)
-			#expect(form(["fraction": .string("4.2")]).int(FieldID("fraction")) == nil)
+			#expect(values.int(FieldID(String("age"))) == 36)
+			#expect(values.int(FieldID(String("attempts"))) == 3)
+			#expect(values.int(FieldID(String("email"))) == nil)
+			#expect(values.int(FieldID(String("absent"))) == nil)
+			#expect(form(["fraction": .string("4.2")]).int(FieldID(String("fraction"))) == nil)
 		}
 
 		@Test("init(event:) maps every wire shape the engine can send")
 		func initEventMapsWire() {
 			let values = FormValues(event: submitEvent())
-			#expect(values.string(FieldID("email")) == "ada@example.com")
+			#expect(values.string(FieldID(String("email"))) == "ada@example.com")
 			#expect(values.all("tags") == ["swift", "web"])
 			// a number arrives as its decimal text; a bool as its json spelling.
 			#expect(values.all("attempts") == ["3"])
@@ -130,8 +133,8 @@ extension WebUITestRoot {
 			for key in ["email", "age", "newsletter", "digest", "plan", "tags", "attempts", "remember", "cleared", "meta"] {
 				#expect(values.all(key) == direct.all(key))
 			}
-			#expect(values.string(FieldID("email")) == event.string("email"))
-			#expect(values.bool(FieldID("remember")) == event.bool("remember"))
+			#expect(values.string(FieldID(String("email"))) == event.string("email"))
+			#expect(values.bool(FieldID(String("remember"))) == event.bool("remember"))
 			#expect(values.isEmpty == event.data.isEmpty)
 		}
 	}
