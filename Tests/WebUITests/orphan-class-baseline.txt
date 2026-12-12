@@ -44,6 +44,7 @@ breadcrumb__sep
 button--block
 button--icon
 button--link
+button--md
 button--xs
 button__icon
 card__delta
@@ -106,10 +107,11 @@ inline-code
 input--lg
 input--sm
 input--valid
+input-wrapper
 input__clear
+input__help
 input__help--error
 input__label
-input-wrapper
 list--dense
 list--media
 list--virtual
@@ -123,6 +125,7 @@ menubar__item
 menubar__link
 menubar__panel
 menubar__trigger
+modal
 modal--center
 modal--danger
 modal--lg

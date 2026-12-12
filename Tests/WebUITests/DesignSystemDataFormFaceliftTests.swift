@@ -26,7 +26,7 @@ private func sheetCell(_ row: Int, _ column: Int) -> String {
 /// the board's `cards` input is minted by a declaration-site `ElementID` inside
 /// `WebUIKanban.body`, so its 8-byte identity is the call site's: the pin names
 /// the minted spelling, and moving that declaration re-mints it.
-private let cardsInput = "i-2soa9eem"
+private let cardsInput = "i-r3ulhq7l"
 
 /// the month grid: nav buttons, the weekday row, the day modifier ladder and the routed day ids
 @Test("WebUICalendar keeps its pinned bytes")
