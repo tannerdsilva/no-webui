@@ -15,6 +15,30 @@ public enum CSRFError: Swift.Error, Equatable, Sendable {
     case signingFailed
 }
 
+// MARK: - CSRFScope
+
+/// the typed name of the form action a csrf token is bound to.
+///
+/// a scope's identity on the wire is exactly `scopeName`, so adopting a scope
+/// does not move a byte: a token minted for `.login` carries the payload the
+/// string spelling `"login"` carries, and each door accepts the other's token.
+/// the default witness below conforms every `RawRepresentable` scope with a
+/// `String` raw value in one line (`enum LoginScope: String, CSRFScope`); a
+/// scope whose wire name is not its raw value implements `scopeName` itself.
+///
+/// `String` deliberately does not conform. the existing `token(for: String, …)`
+/// and `validate(_:for: String, …)` doors stay for callers that have not moved
+/// yet, and a raw string is never silently accepted where a typed scope was
+/// meant.
+public protocol CSRFScope: Sendable, Hashable {
+    /// the string the token's payload is bound to — the scope's identity on the wire.
+    var scopeName: String { get }
+}
+
+extension CSRFScope where Self: RawRepresentable, Self.RawValue == String {
+    public var scopeName: String { rawValue }
+}
+
 public enum CSRFProtection {
     /// 30 minutes, in `Epoch` seconds — the framework's one time
     /// representation (`Epoch` is unix seconds, defined in `WebUISharedCore`).
@@ -83,6 +107,17 @@ public enum CSRFProtection {
         }
         return Base64.encode([UInt8]("\(payload):\(signature)".utf8))
     }
+    /// the typed-scope door to ``token(for:secret:maxAge:now:)``: the scope's
+    /// wire name is the form id, so both spellings mint the same payload shape
+    /// and a caller can adopt a scope one site at a time.
+    public static func token(
+        for scope: some CSRFScope,
+        secret: String,
+        maxAge: Epoch = defaultMaxAge,
+        now instant: Epoch? = nil
+    ) throws -> String {
+        try token(for: scope.scopeName, secret: secret, maxAge: maxAge, now: instant)
+    }
     public static func validate(
         _ token: String,
         for formID: String,
@@ -119,6 +154,17 @@ public enum CSRFProtection {
         // constant-time compare — the caller's signature is attacker-controlled,
         // and a short-circuiting == would leak prefix bytes of the MAC.
         return constantTimeEquals(Array(signature.utf8), Array(expectedSignature.utf8))
+    }
+    /// the typed-scope door to ``validate(_:for:secret:now:)``: forwards the
+    /// scope's wire name, so a token is accepted by exactly the scope that
+    /// minted it and the constant-time compare is inherited, not re-implemented.
+    public static func validate(
+        _ token: String,
+        for scope: some CSRFScope,
+        secret: String,
+        now instant: Epoch? = nil
+    ) -> Bool {
+        validate(token, for: scope.scopeName, secret: secret, now: instant)
     }
     /// the embedded expiry (unix seconds, `Epoch`) of a well-formed token, or
     /// `nil` when the token does not decode to `formID:expiry:nonce:signature`.
