@@ -190,19 +190,35 @@ struct KeymapAndInputTests {
 			.init("Done", cards: [.init("C")]),
 		], id: "board")
 		let html = board.markup.html
-		#expect(html.contains("data-drag-source=\"board\""))
-		#expect(html.contains("data-drop-target=\"board\""))
-		#expect(html.contains("data-drop-input=\"board-cards\""))
-		#expect(html.contains("id=\"board-body-0\""))
-		#expect(html.contains("id=\"board-body-1\""))
-		#expect(html.contains("id=\"board-card-0-0\""))
-		#expect(html.contains("id=\"board-card-0-1\""))
-		#expect(html.contains("id=\"board-card-1-0\""))
+		// 11.0: the drag pair is a minted group, and every column, body and card
+		// is addressed structurally off the board's own token. the readable board
+		// id names the root only; a child id is never a spelled suffix.
+		let token = MintedDOMTarget("board").token
+		#expect(html.contains("data-drag-source=\"dg-"))
+		#expect(html.contains("data-drop-target=\"dg-"))
 		#expect(html.contains("draggable=\"true\""))
-		#expect(html.contains("<input id=\"board-cards\" type=\"hidden\" name=\"cards\" value=\"\">"))
-		// the column reorder keeps its own input and ids.
-		#expect(html.contains("data-reorder=\"board-order\""))
-		#expect(html.contains("id=\"board-order-col-0\""))
+		#expect(html.contains("id=\"\(token.child("kanban.column").child(0).domID)\""))
+		#expect(html.contains("id=\"\(token.child("kanban.column").child(1).domID)\""))
+		#expect(html.contains("id=\"\(token.child("kanban.body").child(0).domID)\""))
+		#expect(html.contains("id=\"\(token.child("kanban.body").child(1).domID)\""))
+		#expect(html.contains("id=\"\(token.child("kanban.card").child(0).child(0).domID)\""))
+		#expect(html.contains("id=\"\(token.child("kanban.card").child(0).child(1).domID)\""))
+		#expect(html.contains("id=\"\(token.child("kanban.card").child(1).child(0).domID)\""))
+		// each hidden input is named by the attribute that posts it, so the
+		// reorder and drop payloads cannot drift from the element they address.
+		let dropInput = Self.attributeValue("data-drop-input", in: html)
+		#expect(!dropInput.isEmpty)
+		#expect(html.contains("<input id=\"\(dropInput)\" type=\"hidden\" name=\"cards\" value=\"\">"))
+		let reorder = Self.attributeValue("data-reorder", in: html)
+		#expect(!reorder.isEmpty)
+		#expect(html.contains("<input id=\"\(reorder)\" type=\"hidden\" name=\"order\" value=\"\">"))
+	}
+
+	/// the value of one rendered attribute (first occurrence), for a test that
+	/// must prove two attributes name the same element without spelling either.
+	private static func attributeValue(_ name: String, in html: String) -> String {
+		guard let start = html.range(of: "\(name)=\"") else { return "" }
+		return String(html[start.upperBound...].prefix(while: { $0 != "\"" }))
 	}
 
 	@Test("an id-less Kanban promises no drag")

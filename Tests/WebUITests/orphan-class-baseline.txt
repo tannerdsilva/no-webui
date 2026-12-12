@@ -14,6 +14,7 @@ align-flex-end
 aspect--16x9
 aspect--1x1
 aspect--4x3
+attachment--idle
 avatar--2xl
 avatar--initials-2
 avatar--initials-3
@@ -33,6 +34,9 @@ badge--ghost
 badge--overlap
 badge__dot--live
 badge__dot-overlap
+banner--neutral
+banner--primary
+banner--secondary
 banner__action
 banner__dismiss
 breadcrumb--chevron
@@ -109,6 +113,7 @@ list--media
 list--virtual
 marker--sticky
 menu--context
+menu--submenu
 menu__chevron
 menu__shortcut
 menubar
@@ -138,8 +143,11 @@ panel--trailing
 panel__actions
 progress--indeterminate
 progress--info
+progress--neutral
+progress--secondary
 progress--segmented
 progress--striped
+progress--xl
 progress__buffer
 progress__fill
 progress__label-row
@@ -155,6 +163,10 @@ radio__circle
 radio__input
 radio__label
 ring--donut
+ring--info
+ring--neutral
+ring--secondary
+ring--xl
 ring__fill-c
 ring__fill-c--danger
 ring__fill-c--success
@@ -165,6 +177,7 @@ ring__track-c
 ring__value
 scroll-area__row
 segmented--lg
+segmented--md
 segmented--sm
 select--lg
 select--placeholder
