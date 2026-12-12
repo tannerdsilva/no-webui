@@ -201,20 +201,65 @@ extension Password: CustomStringConvertible {
 
 // MARK: - FormField
 
-/// one compile-checked form field: its wire name and its value type.
+/// one compile-checked form field: its wire name, its value type, and the
+/// declaration-site identity its control renders as a dom id.
 ///
 /// `Label(for:)`, `Input(field:)`, and `FormValues` decoding all name the same
 /// `FormField`, so a field's name and its value type cannot disagree at a call
 /// site.
-public struct FormField<Value: FormFieldValue>: Sendable, Hashable {
+///
+/// the hybrid contract: `name=` stays the readable ``wireName`` — the spelling a
+/// password manager and a browser's autofill heuristics key off — while the
+/// `id=` / `for=` pair is the obfuscated ``token`` folded from the declaration
+/// site. two forms that both declare `"email"` in different files therefore
+/// render distinct dom ids and post the same `name="email"`. a field that wants
+/// neither readable spelling is minted by ``obfuscated(_:file:line:)``.
+public struct FormField<Value: FormFieldValue>: Sendable, Hashable, DOMTarget {
 	/// the name the browser posts the field under.
+	///
+	/// readable on purpose: it is the one spelling the client's autofill reads.
 	public let wireName: String
 
+	/// the 8-byte identity this field's control renders as its dom id.
+	///
+	/// folded from `(#fileID, #line, wireName)` under the form-field domain
+	/// salt, so identity is the declaration site, not the posted text.
+	public let token: IDToken
+
 	/// name the field with a static string — the spelling every site shares.
-	public init(_ name: StaticString) { self.wireName = "\(name)" }
+	///
+	/// `file` and `line` default to the caller's own position, so two
+	/// declarations of the same name in different files mint different tokens.
+	public init(_ name: StaticString, file: StaticString = #fileID, line: UInt = #line) {
+		let wireName = "\(name)"
+		self.wireName = wireName
+		self.token = formFieldToken(file: file, line: line, wireName: wireName)
+	}
 
 	/// name the field with a runtime string, for a field generated from data.
-	public init(wireName: String) { self.wireName = wireName }
+	public init(wireName: String, file: StaticString = #fileID, line: UInt = #line) {
+		self.wireName = wireName
+		self.token = formFieldToken(file: file, line: line, wireName: wireName)
+	}
+
+	/// an internal field whose posted name is obfuscated too.
+	///
+	/// the readable `key` never reaches the wire: the wire name is
+	/// `f-<8 base36>` folded from `(key, file, line)`. this is the door for a
+	/// form the framework itself composes, where there is no autofill
+	/// heuristic to serve and no reason to expose the field's meaning in the
+	/// markup.
+	public static func obfuscated(
+		_ key: StaticString,
+		file: StaticString = #fileID,
+		line: UInt = #line
+	) -> FormField<Value> {
+		FormField<Value>(
+			wireName: obfuscatedWireName(key, file: file, line: line),
+			file: file,
+			line: line
+		)
+	}
 
 	/// the input kind a bare field of this value type renders as.
 	public var inputKind: InputKind { Value.defaultInputKind }
@@ -227,4 +272,42 @@ public struct FormField<Value: FormFieldValue>: Sendable, Hashable {
 	public func decode(_ values: FormValues) -> Value? {
 		values[wireName].flatMap(Value.decodeFormValue)
 	}
+}
+
+// MARK: - the mint
+//
+// a field's identity is its declaration site, not its text: two forms that both
+// post `"email"` from different files are different controls, and the dom ids
+// they render must not collide. the fold runs under a domain salt so a field
+// token can never equal a `MintedDOMTarget` minted from the same text.
+
+/// the form-field domain salt: `formfld` in ascii, folded as a seed word.
+private let formFieldDomainSalt: UInt64 = 0x666f_726d_666c_64
+
+/// the minted identity for one field declaration.
+private func formFieldToken(file: StaticString, line: UInt, wireName: String) -> IDToken {
+	var hash = StyleHash(seed: formFieldDomainSalt)
+	fold(file, into: &hash)
+	hash.combine(UInt64(line))
+	hash.combine(wireName)
+	return IDToken(rawHash: hash.state)
+}
+
+/// the `f-<8 base36>` wire name an obfuscated field posts under.
+private func obfuscatedWireName(_ key: StaticString, file: StaticString, line: UInt) -> String {
+	var hash = StyleHash(seed: formFieldDomainSalt)
+	fold(file, into: &hash)
+	hash.combine(UInt64(line))
+	fold(key, into: &hash)
+	return hash.token(prefix: "f-")
+}
+
+/// fold a static string's utf8 bytes, then the `0xff` terminator
+/// ``StyleHash/combine(_:)-(String)`` appends — the static-string twin of that
+/// door, so a compile-time spelling costs no `String`.
+private func fold(_ text: StaticString, into hash: inout StyleHash) {
+	text.withUTF8Buffer { bytes in
+		for byte in bytes { hash.combine(byte) }
+	}
+	hash.combine(0xff as UInt8)
 }

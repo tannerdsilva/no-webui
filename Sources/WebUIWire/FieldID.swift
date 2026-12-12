@@ -10,8 +10,12 @@
 // reads as "".
 //
 // `FieldID` is that string with a name. it is the smallest possible type — one
-// stored value and two conformances — which is what lets it be adopted one call
-// site at a time without a migration flag.
+// stored value and a handful of conformances — which is what lets it be adopted
+// one call site at a time without a migration flag.
+//
+// it is also a `DOMTarget` (see the bridge below): the string stays the readable
+// id every existing door renders, and the 8-byte token gives the typed identity
+// doors one handle for it until `U30` retires the string-literal door.
 
 /// the identity of a form control: its `id`, its `name`, and the key its value
 /// is stored under.
@@ -41,6 +45,30 @@ public struct FieldID: Sendable, Hashable, ExpressibleByStringLiteral, CustomStr
 	/// languages; naming both here is what lets a census check them against
 	/// each other.
 	public var selector: String { "#" + rawValue }
+}
+
+// MARK: - the DOMTarget bridge
+
+extension FieldID: DOMTarget {
+	/// the 8-byte identity behind the field's one string.
+	///
+	/// the mint is the one a string raw-value target gets — `StyleHash` over
+	/// the raw value, closed by its `0xff` terminator — so a `FieldID` and a
+	/// ``MintedDOMTarget`` named the same string carry the same token.
+	public var token: IDToken {
+		var hash = StyleHash()
+		hash.combine(rawValue)
+		return IDToken(rawHash: hash.state)
+	}
+
+	/// the readable spelling, unabridged.
+	///
+	/// `FieldID` has always rendered `id="cat-name-input"`, and every door it
+	/// owns (`Input(field:)`, `TextArea(field:)`, `Select(field:)`,
+	/// `Label(_:for:)`) still does. the conformance overrides the minted
+	/// `i-<8 base36>` default so the typed `DOMTarget` doors (`ElementAttribute
+	/// .id(_:)`) spell that same id instead of a second identity for one field.
+	public var idToken: String { rawValue }
 }
 
 // MARK: - FieldValues
