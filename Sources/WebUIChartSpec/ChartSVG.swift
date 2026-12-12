@@ -16,10 +16,64 @@
 // its transport needs, and returns either an empty string or a string that
 // begins with a space.
 //
+// a chart declared under a typed root is painted through the root door: the
+// figure carries the root's own id spelling and every mark is re-addressed
+// structurally (`root.child("mark").child(index)`), so a mark id is derived
+// from the chart's identity instead of spelled from its readable label. the
+// string-id door beside it keeps the layout's `{id}-mark-…` spelling and its
+// bytes.
+//
 // this file is foundation-free, logging-free, and event-router-free by
 // construction.
 
 import WebUIWire
+
+// MARK: - ChartRoot
+
+/// a chart's root identity, erased to its token at the door.
+///
+/// the id spelling is carried beside the 8-byte token because a conforming
+/// ``DOMTarget`` may render a readable anchor slug; the figure must carry the
+/// same id a fragment patch or an aria reference addresses. storing the pair
+/// keeps this leaf target free of a stored existential — `some DOMTarget` is
+/// erased here, once, and nothing downstream holds a box.
+public struct ChartRoot: Sendable, Hashable {
+	/// the 8-byte identity every mark id derives from.
+	public let token: IDToken
+	/// the `id="…"` spelling the figure renders.
+	public let id: String
+
+	/// erase a target to the token and spelling it renders.
+	public init(_ target: some DOMTarget) {
+		self.token = target.token
+		self.id = target.idToken
+	}
+
+	/// identity from a token alone: the spelling is its `i-…` dom id.
+	public init(token: IDToken) {
+		self.token = token
+		self.id = token.domID
+	}
+
+	/// a root spelled by the readable id the string door declared.
+	///
+	/// the spelling is rendered verbatim — a handler's `me` and a fragment
+	/// patch both name the id the figure carries — while the token is still
+	/// minted, so the value is one identity either way. the string door never
+	/// derives mark ids from this token; its marks keep the layout's spelling.
+	public init(id: String) {
+		self.id = id
+		self.token = MintedDOMTarget(id).token
+	}
+
+	/// the root an id-less chart mints automatically.
+	///
+	/// one structural token under the page root, so a chart that declared no
+	/// identity is still addressed by a token rather than a fallback string.
+	/// it names the chart domain, not one chart: a page with two id-less
+	/// charts that both route should declare ids.
+	public static let automatic = ChartRoot(token: IDToken.root.child("chart"))
+}
 
 // MARK: - ChartMarkWiring
 
@@ -80,6 +134,26 @@ public enum ChartSVGEmitter {
 		)
 	}
 
+	/// resolve `spec` and paint it under a typed root.
+	///
+	/// the figure renders the root's own id spelling, and every mark is
+	/// re-addressed structurally — `root.child("mark").child(index)` — so no
+	/// mark id is a string folded from the chart's readable id. the wiring is
+	/// handed the same structural identity the element renders.
+	public static func render<W: ChartMarkWiring>(
+		_ spec: ChartSpec,
+		root: ChartRoot,
+		width: Int? = nil,
+		wiring: W
+	) -> ViewNode {
+		render(
+			spec.resolve(widthOverride: width),
+			root: root,
+			ariaLabel: spec.ariaLabel,
+			wiring: wiring
+		)
+	}
+
 	/// paint an already-resolved chart.
 	///
 	/// `id` and `ariaLabel` travel beside the geometry because they are the
@@ -91,17 +165,42 @@ public enum ChartSVGEmitter {
 		ariaLabel: String?,
 		wiring: W
 	) -> ViewNode {
-		let painter = ChartSVGPainter(resolved: resolved, id: id, ariaLabel: ariaLabel, wiring: wiring)
+		paint(resolved, id: id, root: nil, ariaLabel: ariaLabel, wiring: wiring)
+	}
+
+	/// paint an already-resolved chart under a typed root.
+	package static func render<W: ChartMarkWiring>(
+		_ resolved: ResolvedChart,
+		root: ChartRoot,
+		ariaLabel: String?,
+		wiring: W
+	) -> ViewNode {
+		paint(resolved, id: root.id, root: root.token, ariaLabel: ariaLabel, wiring: wiring)
+	}
+
+	/// the one painter door: a resolved chart, the figure's id spelling, and
+	/// the structural root when the marks derive from one.
+	private static func paint<W: ChartMarkWiring>(
+		_ resolved: ResolvedChart,
+		id: String?,
+		root: IDToken?,
+		ariaLabel: String?,
+		wiring: W
+	) -> ViewNode {
+		let painter = ChartSVGPainter(resolved: resolved, id: id, root: root, ariaLabel: ariaLabel, wiring: wiring)
 		return ViewNode.trusted(painter.markup, from: .other("chart-svg"))
 	}
 }
 
 // MARK: - painter
 
-/// one resolved chart, painted. a pure function of its four inputs.
+/// one resolved chart, painted. a pure function of its five inputs.
 private struct ChartSVGPainter<W: ChartMarkWiring> {
 	let resolved: ResolvedChart
 	let id: String?
+	/// the structural root, when the chart declared one: every mark id is
+	/// derived from it instead of the layout's readable spelling.
+	let root: IDToken?
 	let ariaLabel: String?
 	let wiring: W
 
@@ -236,7 +335,24 @@ private struct ChartSVGPainter<W: ChartMarkWiring> {
 
 	// MARK: marks
 
-	private var marksMarkup: String { resolved.marks.map(markMarkup).joined() }
+	private var marksMarkup: String {
+		var out = ""
+		var markIndex = 0
+		for shape in resolved.marks {
+			// the structural address counts *marks*, not painted shapes: a
+			// decoration (the baseline, an axis title) occupies no slot, so a
+			// chart's first interactive mark is always `child("mark").child(0)`.
+			let slot: Int?
+			if shape.hit != nil {
+				slot = markIndex
+				markIndex += 1
+			} else {
+				slot = nil
+			}
+			out += markMarkup(shape, markIndex: slot)
+		}
+		return out
+	}
 
 	/// one resolved shape, painted.
 	///
@@ -245,26 +361,29 @@ private struct ChartSVGPainter<W: ChartMarkWiring> {
 	/// `.chart__point circle` / `.chart__sector path` descendant rules match),
 	/// while a bar carries them on the rect itself — the element a click
 	/// targets, and the one the hover-tip sibling selector names.
-	private func markMarkup(_ shape: ResolvedMarkShape) -> String {
+	///
+	/// `markIndex` is the shape's ordinal among interactive marks: under a
+	/// typed root it is the mark's structural address inside the chart.
+	private func markMarkup(_ shape: ResolvedMarkShape, markIndex: Int?) -> String {
 		let classes = shape.style.cssClasses
-		if classes.contains("chart__bar") { return barMarkup(shape) }
-		if classes.contains("chart__rect") { return rectMarkup(shape) }
-		if classes.contains("chart__point") { return groupedMarkup(shape) }
-		if classes.contains("chart__sector") { return groupedMarkup(shape) }
-		if classes.contains("chart__radar-vertex") { return groupedMarkup(shape) }
-		return paintedMarkup(shape)
+		if classes.contains("chart__bar") { return barMarkup(shape, markIndex: markIndex) }
+		if classes.contains("chart__rect") { return rectMarkup(shape, markIndex: markIndex) }
+		if classes.contains("chart__point") { return groupedMarkup(shape, markIndex: markIndex) }
+		if classes.contains("chart__sector") { return groupedMarkup(shape, markIndex: markIndex) }
+		if classes.contains("chart__radar-vertex") { return groupedMarkup(shape, markIndex: markIndex) }
+		return paintedMarkup(shape, markIndex: markIndex)
 	}
 
 	/// a bar: the rect carries the class list, its id and its transport
 	/// attributes; the tip is the rect's next sibling, which is the pair the
 	/// stylesheet's `.chart__bar:hover + .chart__tip` rule reveals.
-	private func barMarkup(_ shape: ResolvedMarkShape) -> String {
+	private func barMarkup(_ shape: ResolvedMarkShape, markIndex: Int?) -> String {
 		var out = "<g\(opacityAttribute(shape.style.opacity))>"
 		out += titleMarkup(shape)
 		out += element(
 			shape,
 			classes: shape.style.cssClasses,
-			identity: identityAttributes(shape.hit),
+			identity: identityAttributes(shape.hit, markIndex: markIndex),
 			attributes: "",
 			styles: [colorDeclaration(shape.style, directStroke: false)].compactMap { $0 }
 		)
@@ -274,8 +393,8 @@ private struct ChartSVGPainter<W: ChartMarkWiring> {
 
 	/// a heatmap cell: classes on the group (the rect inherits fill/stroke), the
 	/// cell's intensity as `fill-opacity` on the rect itself.
-	private func rectMarkup(_ shape: ResolvedMarkShape) -> String {
-		var out = "<g\(classAttribute(shape.style.cssClasses))\(identityAttributes(shape.hit))"
+	private func rectMarkup(_ shape: ResolvedMarkShape, markIndex: Int?) -> String {
+		var out = "<g\(classAttribute(shape.style.cssClasses))\(identityAttributes(shape.hit, markIndex: markIndex))"
 		out += styleAttribute([colorDeclaration(shape.style, directStroke: false)].compactMap { $0 })
 		out += ">"
 		out += titleMarkup(shape)
@@ -288,8 +407,8 @@ private struct ChartSVGPainter<W: ChartMarkWiring> {
 	/// a filled mark whose stylesheet rules reach *inside* the group: point,
 	/// sector, radar vertex. the tip follows the group so the sibling-hover
 	/// selector can reveal it.
-	private func groupedMarkup(_ shape: ResolvedMarkShape) -> String {
-		var out = "<g\(classAttribute(shape.style.cssClasses))\(identityAttributes(shape.hit))"
+	private func groupedMarkup(_ shape: ResolvedMarkShape, markIndex: Int?) -> String {
+		var out = "<g\(classAttribute(shape.style.cssClasses))\(identityAttributes(shape.hit, markIndex: markIndex))"
 		out += styleAttribute([colorDeclaration(shape.style, directStroke: false)].compactMap { $0 })
 		out += opacityAttribute(shape.style.opacity) + ">"
 		out += titleMarkup(shape)
@@ -301,7 +420,7 @@ private struct ChartSVGPainter<W: ChartMarkWiring> {
 
 	/// a mark that paints its own element: line, area, rule, radar polygon,
 	/// gauge arc, grid furniture, and every text decoration.
-	private func paintedMarkup(_ shape: ResolvedMarkShape) -> String {
+	private func paintedMarkup(_ shape: ResolvedMarkShape, markIndex: Int?) -> String {
 		if case .text = shape.geometry { return textElement(shape) }
 		let classes = shape.style.cssClasses
 		var attributes = ""
@@ -327,7 +446,7 @@ private struct ChartSVGPainter<W: ChartMarkWiring> {
 		if let gradient = shape.style.gradient {
 			styles.append("fill:url(#\(gradientID(gradient)))")
 		}
-		return element(shape, classes: classes, identity: identityAttributes(shape.hit), attributes: attributes, styles: styles)
+		return element(shape, classes: classes, identity: identityAttributes(shape.hit, markIndex: markIndex), attributes: attributes, styles: styles)
 	}
 
 	/// the painted svg element for one shape's geometry.
@@ -475,11 +594,18 @@ private struct ChartSVGPainter<W: ChartMarkWiring> {
 		classes.isEmpty ? "" : " class=\"\(htmlEscape(classes.joined(separator: " ")))\""
 	}
 
-	/// the mark's own id plus whatever the transport adds. the emitter owns the
-	/// id; the wiring only contributes its attribute string.
-	private func identityAttributes(_ hit: ChartMarkHit?) -> String {
+	/// the mark's own id plus whatever the transport adds.
+	///
+	/// a typed root re-addresses the hit itself — the wiring is handed the
+	/// same structural identity the element renders, so a routed control and
+	/// its id cannot drift. without one, the layout's readable mark id ships
+	/// unchanged.
+	private func identityAttributes(_ hit: ChartMarkHit?, markIndex: Int?) -> String {
 		guard let hit else { return "" }
-		return " id=\"\(htmlEscape(hit.markID))\"" + wiring.attributes(for: hit)
+		let identified = root.flatMap { token in
+			markIndex.map { hit.addressed(at: token.child("mark").child($0)) }
+		} ?? hit
+		return " id=\"\(htmlEscape(identified.markID))\"" + wiring.attributes(for: identified)
 	}
 
 	private func opacityAttribute(_ opacity: Double) -> String {
@@ -521,4 +647,23 @@ private func numText(_ value: Double) -> String {
 	while text.hasSuffix("0") { text.removeLast() }
 	if text.hasSuffix(".") { text.removeLast() }
 	return text == "-0" ? "0" : text
+}
+
+// MARK: - structural mark identity
+
+private extension ChartMarkHit {
+	/// this hit, re-addressed at the token a typed root derives for its slot.
+	///
+	/// only the element id moves; the category, series and value the handler
+	/// receives are the layout's. both the rendered attribute and the wiring
+	/// read the returned hit, so a routed mark and its id stay one identity.
+	func addressed(at token: IDToken) -> ChartMarkHit {
+		ChartMarkHit(
+			markID: token.domID,
+			wireSlot: wireSlot,
+			category: category,
+			series: series,
+			value: value
+		)
+	}
 }

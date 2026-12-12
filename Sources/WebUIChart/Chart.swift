@@ -16,6 +16,15 @@
 // `(me, category)` signature pages already use; `.onSelectMarkHit` hands over
 // the whole ``ChartMarkHit`` — its stable id, its category, its series, and its
 // value — for a handler that wants more than the label.
+//
+// the chart's root has two doors too. the string `id:` door is the one every
+// page used first: the figure renders the id, the layout mints `{id}-mark-…`
+// hits, and its bytes do not move. the typed `root:` door takes a `DOMTarget`:
+// the figure renders the target's own spelling and the emitter re-addresses
+// every mark structurally (`root.child("mark").child(index)`), so a routed
+// mark's id is derived from the chart's identity rather than folded from a
+// label. a chart that declares neither still has a root — ``ChartRoot/automatic``
+// — so the handler's `me` never falls back to a hand-spelled string.
 
 @_exported import WebUIChartSpec
 import WebUI
@@ -57,6 +66,23 @@ public struct Chart: View, ChartConfigurable {
 	/// both spellings share one registration path and one set of mark ids.
 	var markHandler: ChartMarkSelectHandler?
 
+	/// the typed root this chart was declared under, when one was.
+	///
+	/// nil is the string-id door: the figure and its marks keep the layout's
+	/// readable spellings, and `me` follows ``ChartSpec/id``. a typed root
+	/// re-addresses the figure and every mark structurally.
+	var declaredRoot: ChartRoot?
+
+	/// the identity this chart's root element addresses.
+	///
+	/// the declared root when there is one, else a root spelled by the
+	/// readable id the string door declared, else ``ChartRoot/automatic`` —
+	/// so `me` always names the figure the emitter painted, and an id-less
+	/// chart is still addressed by a token rather than a fallback string.
+	public var root: ChartRoot {
+		declaredRoot ?? chartSpec.id.map { ChartRoot(id: $0) } ?? .automatic
+	}
+
 	/// the marks-first door: an explicit array, empty by default.
 	public init(
 		_ marks: [ChartMark] = [],
@@ -65,6 +91,28 @@ public struct Chart: View, ChartConfigurable {
 	) {
 		self.chartSpec = ChartSpec(marks, id: id, ariaLabel: ariaLabel)
 		self.markHandler = nil
+		self.declaredRoot = nil
+	}
+
+	/// the marks-first door under a typed root: the root's spelling is the
+	/// chart's id and its token is every mark's address.
+	public init(
+		_ marks: [ChartMark] = [],
+		root: some DOMTarget,
+		ariaLabel: String? = nil
+	) {
+		self.init(marks, root: ChartRoot(root), ariaLabel: ariaLabel)
+	}
+
+	/// the marks-first door under an already-erased root.
+	public init(
+		_ marks: [ChartMark] = [],
+		root: ChartRoot,
+		ariaLabel: String? = nil
+	) {
+		self.chartSpec = ChartSpec(marks, id: root.id, ariaLabel: ariaLabel)
+		self.markHandler = nil
+		self.declaredRoot = root
 	}
 
 	/// the layer door: any number of mark arrays, concatenated in order.
@@ -73,8 +121,16 @@ public struct Chart: View, ChartConfigurable {
 		id: String? = nil,
 		ariaLabel: String? = nil
 	) {
-		self.chartSpec = ChartSpec(layers.flatMap { $0 }, id: id, ariaLabel: ariaLabel)
-		self.markHandler = nil
+		self.init(layers.flatMap { $0 }, id: id, ariaLabel: ariaLabel)
+	}
+
+	/// the layer door under a typed root.
+	public init(
+		layers: [ChartMark]...,
+		root: some DOMTarget,
+		ariaLabel: String? = nil
+	) {
+		self.init(layers.flatMap { $0 }, root: ChartRoot(root), ariaLabel: ariaLabel)
 	}
 
 	/// the sequence door: one mark per element.
@@ -84,8 +140,17 @@ public struct Chart: View, ChartConfigurable {
 		ariaLabel: String? = nil,
 		mark: (S.Element) -> ChartMark
 	) {
-		self.chartSpec = ChartSpec(data, id: id, ariaLabel: ariaLabel, mark: mark)
-		self.markHandler = nil
+		self.init(data.map(mark), id: id, ariaLabel: ariaLabel)
+	}
+
+	/// the sequence door under a typed root.
+	public init<S: Sequence>(
+		_ data: S,
+		root: some DOMTarget,
+		ariaLabel: String? = nil,
+		mark: (S.Element) -> ChartMark
+	) {
+		self.init(data.map(mark), root: ChartRoot(root), ariaLabel: ariaLabel)
 	}
 
 	/// the multi-mark sequence door: several marks per element.
@@ -95,14 +160,39 @@ public struct Chart: View, ChartConfigurable {
 		ariaLabel: String? = nil,
 		marks: (S.Element) -> [ChartMark]
 	) {
-		self.chartSpec = ChartSpec(data, id: id, ariaLabel: ariaLabel, marks: marks)
-		self.markHandler = nil
+		self.init(data.flatMap(marks), id: id, ariaLabel: ariaLabel)
+	}
+
+	/// the multi-mark sequence door under a typed root.
+	public init<S: Sequence>(
+		_ data: S,
+		root: some DOMTarget,
+		ariaLabel: String? = nil,
+		marks: (S.Element) -> [ChartMark]
+	) {
+		self.init(data.flatMap(marks), root: ChartRoot(root), ariaLabel: ariaLabel)
 	}
 
 	/// the spec door: wrap an already-declared chart.
 	public init(_ spec: ChartSpec) {
 		self.chartSpec = spec
 		self.markHandler = nil
+		self.declaredRoot = nil
+	}
+
+	/// the spec door under a typed root: the root replaces the declaration's
+	/// id, its marks and configuration are kept.
+	public init(_ spec: ChartSpec, root: some DOMTarget) {
+		self.init(spec, root: ChartRoot(root))
+	}
+
+	/// the spec door under an already-erased root.
+	public init(_ spec: ChartSpec, root: ChartRoot) {
+		var spec = spec
+		spec.id = root.id
+		self.chartSpec = spec
+		self.markHandler = nil
+		self.declaredRoot = root
 	}
 
 	// MARK: body
@@ -117,20 +207,29 @@ public struct Chart: View, ChartConfigurable {
 	@ViewBuilder
 	public var body: some View {
 		if let markHandler {
-			ChartSVGEmitter.render(
-				chartSpec.resolve(widthOverride: nil),
-				id: chartSpec.id,
-				ariaLabel: chartSpec.ariaLabel,
-				wiring: ServerChartWiring(chartID: chartSpec.id ?? "chart", handler: markHandler)
-			)
+			figure(wiring: ServerChartWiring(root: root, handler: markHandler))
 		} else {
-			ChartSVGEmitter.render(
+			figure(wiring: StaticChartWiring())
+		}
+	}
+
+	/// one figure through one wiring: a typed root selects the structural
+	/// emitter door, the string-id door keeps the layout's spellings.
+	private func figure<W: ChartMarkWiring>(wiring: W) -> ViewNode {
+		if let declaredRoot {
+			return ChartSVGEmitter.render(
 				chartSpec.resolve(widthOverride: nil),
-				id: chartSpec.id,
+				root: declaredRoot,
 				ariaLabel: chartSpec.ariaLabel,
-				wiring: StaticChartWiring()
+				wiring: wiring
 			)
 		}
+		return ChartSVGEmitter.render(
+			chartSpec.resolve(widthOverride: nil),
+			id: chartSpec.id,
+			ariaLabel: chartSpec.ariaLabel,
+			wiring: wiring
+		)
 	}
 
 	// MARK: selection
@@ -182,13 +281,13 @@ public struct Chart: View, ChartConfigurable {
 /// stable hit id, and the handler closes over the chart's root `ElementRef`
 /// plus the hit it was minted for.
 struct ServerChartWiring: ChartMarkWiring {
-	/// the chart figure's id — the anchor a handler addresses with `me`.
-	let chartID: String
+	/// the chart's root identity — the element a handler addresses with `me`.
+	let root: ChartRoot
 	/// the server handler the mark's click reduces to.
 	let handler: ChartMarkSelectHandler
 
 	func attributes(for hit: ChartMarkHit) -> String {
-		let me = ElementRef.stable(chartID)
+		let me = ElementRef.stable(root.id)
 		return wiredControlAttributes(id: hit.markID) { _ in
 			await handler(me, hit)
 		}

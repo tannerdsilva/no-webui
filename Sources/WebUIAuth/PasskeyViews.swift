@@ -15,6 +15,95 @@ public enum PasskeyRuntime {
 	public static let scriptTag = "<script src=\"" + scriptPath + "\" defer></script>"
 }
 
+// MARK: - PasskeyField
+
+/// the typed form field a passkey autofill control posts under.
+///
+/// `name=` stays the readable `username` a password manager reads — the
+/// spelling the `autocomplete` hint already advertises — while the control's
+/// `id=` is a declaration-site ``ElementID`` the visible label references.
+/// the field names the wire; the element id names the label↔input pair.
+public enum PasskeyField {
+	/// the username control every passkey autofill pairs with its label.
+	public static let username = FormField<String>("username")
+}
+
+// MARK: - PasskeyCSRF
+
+/// a csrf token paired with the scope it was minted for.
+///
+/// `CSRFProtection` binds a token's payload to a scope's wire name; this value
+/// carries the token and that name together, so a view can demand a scoped
+/// token instead of a bare string and a token minted for `.login` cannot be
+/// handed to a control that runs `.register` without the scope saying so.
+/// `some CSRFScope` is erased to its name at the door — the spelling the token
+/// payload already carries — so no existential is stored.
+public struct PasskeyCSRF: Sendable, Hashable {
+	/// the scope's wire name — the csrf payload's form id.
+	public let scopeName: String
+	/// the token's payload, verbatim.
+	public let token: String
+
+	/// pair a minted token with the scope it was minted for.
+	public init(token: String, scope: some CSRFScope) {
+		self.scopeName = scope.scopeName
+		self.token = token
+	}
+
+	/// mint a token for `scope` and pair the two in one step.
+	public static func mint(
+		for scope: some CSRFScope,
+		secret: String,
+		maxAge: Epoch = CSRFProtection.defaultMaxAge,
+		now instant: Epoch? = nil
+	) throws -> PasskeyCSRF {
+		PasskeyCSRF(
+			token: try CSRFProtection.token(for: scope, secret: secret, maxAge: maxAge, now: instant),
+			scope: scope
+		)
+	}
+
+	/// whether this pair's token is valid for this pair's scope.
+	///
+	/// the compare is `CSRFProtection`'s constant-time one — this door exists
+	/// so a caller holding the pair does not have to re-spell the scope name.
+	public func validate(secret: String, now instant: Epoch? = nil) -> Bool {
+		CSRFProtection.validate(token, for: scopeName, secret: secret, now: instant)
+	}
+}
+
+// MARK: - PasskeyErrorIdentity
+
+/// the element id a passkey control's error paragraph renders under.
+///
+/// one identity feeds both ends of the pair: the paragraph's `id=` and the
+/// control's `aria-describedby`. the legacy doors keep the options-block
+/// suffix (`<options>-error`); the typed doors derive the id structurally
+/// from the control's own declaration-site token, so no string is folded from
+/// another string.
+enum PasskeyErrorIdentity: Sendable, Hashable {
+	/// `<optionsID>-error` — the legacy options-block pair.
+	case options(String)
+	/// a child token of the control's own declaration-site id.
+	case token(IDToken)
+
+	/// the paragraph's `id=` attribute.
+	var attribute: ElementAttribute {
+		switch self {
+		case .options(let optionsID): return .id(optionsID + "-error")
+		case .token(let token): return .idToken(token)
+		}
+	}
+
+	/// the control's `aria-describedby` reference — the same id.
+	var aria: Aria {
+		switch self {
+		case .options(let optionsID): return .describedby(optionsID + "-error")
+		case .token(let token): return .describedbyToken(token)
+		}
+	}
+}
+
 // MARK: - PasskeyMarkup
 
 /// the one place the views' bytes are written, so the button and the autofill
@@ -77,10 +166,14 @@ enum PasskeyMarkup {
 	/// equivalent. the order is the string's order (it is part of the pinned
 	/// markup), and every value is escaped at `ElementAttribute.parsed()` — the
 	/// one door — so a data payload cannot ship unescaped.
+	///
+	/// `error` is the one identity both ends of the describedby pair read: the
+	/// paragraph's `id=` and the control's `aria-describedby`.
 	static func controlAttributes(
 		endpoint: String,
 		optionsID: String,
-		csrfToken: String?
+		csrfToken: String?,
+		error: PasskeyErrorIdentity
 	) -> [ElementAttribute] {
 		var bag: [ElementAttribute] = [
 			.data(name: "endpoint", value: endpoint),
@@ -89,7 +182,7 @@ enum PasskeyMarkup {
 		if let csrfToken {
 			bag.append(.data(name: "csrf", value: csrfToken))
 		}
-		bag.append(.aria([.describedby(optionsID + "-error")]))
+		bag.append(.aria([error.aria]))
 		return bag
 	}
 
@@ -150,13 +243,13 @@ enum PasskeyClass: String, Sendable, CSSClass {
 /// entries in the one attribute vocabulary, so the paragraph's bytes are the
 /// serializer's and not a hand-built string.
 private struct PasskeyErrorParagraph: View {
-	let id: String
+	let error: PasskeyErrorIdentity
 
 	var body: some View {
 		Element(
 			.p,
 			[
-				.id(id + "-error"),
+				error.attribute,
 				.class(ClassName(PasskeyClass.error)),
 				.role(.alert),
 				.flag(.hidden),
@@ -194,27 +287,37 @@ public struct PasskeyButton<C: PasskeyCeremonyKind>: View {
 		self.csrfToken = csrfToken
 	}
 
+	/// the typed csrf door: the token arrives paired with the scope it was
+	/// minted for, so the scope travels with the declaration instead of being
+	/// dropped at the call site. the server validates the token against that
+	/// scope, which is what makes a mismatch a rejection rather than a leak.
+	public init(_ label: String? = nil, ceremony: C, endpoint: String, csrf: PasskeyCSRF) {
+		self.init(label, ceremony: ceremony, endpoint: endpoint, csrfToken: csrf.token)
+	}
+
 	/// the control's attributes: `type`, the ceremony mode, then the shared
 	/// pair (endpoint, options id, csrf, describedby), in the pinned order.
-	private func attributes(optionsID: String) -> [ElementAttribute] {
+	private func attributes(optionsID: String, error: PasskeyErrorIdentity) -> [ElementAttribute] {
 		[
 			.type("button"),
 			.data(name: "webui-passkey", value: C.mode.rawValue),
 		] + PasskeyMarkup.controlAttributes(
 			endpoint: endpoint,
 			optionsID: optionsID,
-			csrfToken: csrfToken
+			csrfToken: csrfToken,
+			error: error
 		)
 	}
 
 	@ViewBuilder
 	public var body: some View {
 		let id = PasskeyMarkup.optionsID(for: ceremony.optionsJSON, kind: "button")
+		let error = PasskeyErrorIdentity.options(id)
 		PasskeyOptionsScript(optionsJSON: ceremony.optionsJSON, id: id)
-		Element(.button, attributes(optionsID: id)) {
+		Element(.button, attributes(optionsID: id, error: error)) {
 			Text(label ?? C.defaultLabel)
 		}
-		PasskeyErrorParagraph(id: id)
+		PasskeyErrorParagraph(error: error)
 		PasskeyRuntimeScript()
 	}
 }
@@ -228,6 +331,18 @@ public struct PasskeyButton<C: PasskeyCeremonyKind>: View {
 /// applies to `navigator.credentials.get`. the attribute carries the ceremony's
 /// mode, so an autofill field over a registration ceremony is honest about what
 /// it runs rather than silently pretending to sign in.
+///
+/// two doors. the bare door is the original input-only control and keeps its
+/// bytes. the labelled door pairs a visible `<label for>` with the input
+/// through one declaration-site `ElementID`, posts the typed
+/// ``PasskeyField/username`` wire name, derives the error paragraph's id from
+/// the same token, and takes a csrf token only as a scope-paired
+/// ``PasskeyCSRF``.
+///
+/// the id is a declaration site, not a per-instance counter — two labelled
+/// autofills on one page belong in distinct scopes (keyed `ForEach` rows, the
+/// arms of an `if`/`else`), which is how every declaration-site identity in
+/// the framework stays instance-distinct without a global registry.
 public struct PasskeyAutofill<C: PasskeyCeremonyKind>: View {
 	private let ceremony: C
 	/// where the browser POSTs the serialized credential.
@@ -235,6 +350,11 @@ public struct PasskeyAutofill<C: PasskeyCeremonyKind>: View {
 	private let placeholder: String
 	/// the csrf token, when the host's endpoint is protected by one.
 	private let csrfToken: String?
+	/// the visible label of the labelled door; nil is the bare door.
+	private let label: String?
+	/// the declaration-site id the label and the input pair under, when a
+	/// label was declared.
+	private let fieldID: ElementID?
 
 	public init(
 		ceremony: C,
@@ -246,11 +366,31 @@ public struct PasskeyAutofill<C: PasskeyCeremonyKind>: View {
 		self.endpoint = endpoint
 		self.placeholder = placeholder
 		self.csrfToken = csrfToken
+		self.label = nil
+		self.fieldID = nil
+	}
+
+	/// the labelled door: one `ElementID` is the label's `for=`, the input's
+	/// `id=`, and the parent of the error paragraph's token; the input posts
+	/// the typed username field; a csrf token arrives paired with its scope.
+	public init(
+		ceremony: C,
+		endpoint: String,
+		placeholder: String = "username",
+		label: String,
+		csrf: PasskeyCSRF? = nil
+	) {
+		self.ceremony = ceremony
+		self.endpoint = endpoint
+		self.placeholder = placeholder
+		self.csrfToken = csrf?.token
+		self.label = label
+		self.fieldID = ElementID()
 	}
 
 	/// the field's attributes: `type`, the autofill hint, the placeholder, the
 	/// ceremony mode, then the shared pair — in the pinned order.
-	private func attributes(optionsID: String) -> [ElementAttribute] {
+	private func attributes(optionsID: String, error: PasskeyErrorIdentity) -> [ElementAttribute] {
 		[
 			.type("text"),
 			.autocomplete("username webauthn"),
@@ -259,16 +399,42 @@ public struct PasskeyAutofill<C: PasskeyCeremonyKind>: View {
 		] + PasskeyMarkup.controlAttributes(
 			endpoint: endpoint,
 			optionsID: optionsID,
-			csrfToken: csrfToken
+			csrfToken: csrfToken,
+			error: error
 		)
+	}
+
+	/// the labelled door's input bag: the declaration-site id and the typed
+	/// wire name lead, then the bare door's attributes.
+	private func labelledAttributes(
+		optionsID: String,
+		fieldID: ElementID,
+		error: PasskeyErrorIdentity
+	) -> [ElementAttribute] {
+		var bag: [ElementAttribute] = [
+			.id(fieldID),
+			.name(PasskeyField.username.wireName),
+		]
+		bag += attributes(optionsID: optionsID, error: error)
+		return bag
 	}
 
 	@ViewBuilder
 	public var body: some View {
-		let id = PasskeyMarkup.optionsID(for: ceremony.optionsJSON, kind: "autofill")
-		PasskeyOptionsScript(optionsJSON: ceremony.optionsJSON, id: id)
-		VoidElement(.input, attributes(optionsID: id))
-		PasskeyErrorParagraph(id: id)
+		let optionsID = PasskeyMarkup.optionsID(for: ceremony.optionsJSON, kind: "autofill")
+		PasskeyOptionsScript(optionsJSON: ceremony.optionsJSON, id: optionsID)
+		if let fieldID, let label {
+			let error = PasskeyErrorIdentity.token(fieldID.token.child("error"))
+			Element(.label, [.for(fieldID)]) {
+				Text(label)
+			}
+			VoidElement(.input, labelledAttributes(optionsID: optionsID, fieldID: fieldID, error: error))
+			PasskeyErrorParagraph(error: error)
+		} else {
+			let error = PasskeyErrorIdentity.options(optionsID)
+			VoidElement(.input, attributes(optionsID: optionsID, error: error))
+			PasskeyErrorParagraph(error: error)
+		}
 		PasskeyRuntimeScript()
 	}
 }
