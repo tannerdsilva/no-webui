@@ -9,7 +9,9 @@
 // `openSerial` follows `Popover`: `nil` is closed and ships no `data-open` at
 // all, a serial is open, and a changed serial re-fires the engine's open pass.
 //
-// `roving: false` drops the marker for a menu the caller drives itself.
+// `roving: false` drops the marker for a menu the caller drives itself. that is
+// the items door's default, matching the retired `WebUIMenu`: a data-driven menu
+// the caller routes itself is not a roving group unless the caller says so.
 //
 // the root is also the `.onAction` container: items rendered inside it carry
 // `data-action` and register nothing, so one handler on the menu serves every
@@ -33,7 +35,14 @@
 /// the headless menu root: the `menu` role, the dismiss contract, and by default the roving tab stop that keeps items from becoming tab stops.
 public struct Menu: ArenaBackedView {
 	private let id: ElementAttribute?
-	private let `class`: ClassName?
+	/// the root's class bag, in emit order: the caller's own token, the style's
+	/// root and panel tokens, then the one extra token.
+	///
+	/// every ``MenuStyle`` slot rides `.sheetClass`, the door that marks
+	/// `DocumentManifest.usesDesignSystem` by construction; `.class` marks only a
+	/// token the wire leaf's own census knows, and no sheet component name is
+	/// one. an empty bag emits no class attribute at all.
+	private let classBag: [ElementAttribute]
 	private let openSerial: Int?
 	private let roving: Bool
 	private let control: ControlBinding?
@@ -52,7 +61,7 @@ public struct Menu: ArenaBackedView {
 		@ViewBuilder content: () -> ViewNode
 	) {
 		self.id = id.map { ElementAttribute.id($0) }
-		self.class = `class`
+		self.classBag = `class`.map { [.class($0)] } ?? []
 		self.openSerial = openSerial
 		self.roving = roving
 		self.control = control
@@ -72,7 +81,7 @@ public struct Menu: ArenaBackedView {
 	) {
 		self.init(
 			id: ElementAttribute.id(root),
-			class: `class`,
+			classBag: `class`.map { [.class($0)] } ?? [],
 			openSerial: openSerial,
 			roving: roving,
 			control: Self.retarget(control, to: ComponentID(root)),
@@ -92,7 +101,7 @@ public struct Menu: ArenaBackedView {
 	) {
 		self.init(
 			id: ElementAttribute.id(root),
-			class: `class`,
+			classBag: `class`.map { [.class($0)] } ?? [],
 			openSerial: openSerial,
 			roving: roving,
 			control: Self.retarget(control, to: ComponentID(root.token)),
@@ -103,7 +112,7 @@ public struct Menu: ArenaBackedView {
 
 	private init(
 		id: ElementAttribute?,
-		class: ClassName?,
+		classBag: [ElementAttribute],
 		openSerial: Int?,
 		roving: Bool,
 		control: ControlBinding?,
@@ -111,7 +120,7 @@ public struct Menu: ArenaBackedView {
 		content: ViewNode
 	) {
 		self.id = id
-		self.class = `class`
+		self.classBag = classBag
 		self.openSerial = openSerial
 		self.roving = roving
 		self.control = control
@@ -126,8 +135,7 @@ public struct Menu: ArenaBackedView {
 	}
 
 	public var viewNode: ViewNode {
-		var attributes: [ElementAttribute] = []
-		if let `class` { attributes.append(.class(`class`)) }
+		var attributes: [ElementAttribute] = classBag
 		if let id { attributes.append(id) }
 		if let openSerial { attributes.append(.data(name: "open", value: String(openSerial))) }
 		// the menu root is the `.onAction` container, and its routing pair sits
@@ -153,10 +161,13 @@ public struct Menu: ArenaBackedView {
 //
 // a non-generic `Menu` cannot store an `ActionID`, so the rows are built into
 // the root's `ViewNode` before the initializer returns: one `button` with the
-// `menuitem` role per item, the root's own role/dismiss/roving bytes unchanged,
-// and one click handler that maps the clicked row back to its action. this door
+// `menuitem` role per item, the root's own role/dismiss bytes unchanged, and one
+// click handler that maps the clicked row back to its action. `roving` defaults
+// to `false` here — the marker the retired `WebUIMenu` shipped — so folding a
+// call site onto this door does not add a `data-roving` the retired bytes never
+// carried; a caller that wants the roving group passes `roving: true`. this door
 // appends to the file and shares the private funnel; the three `Menu { ... }`
-// initializers above are untouched.
+// initializers above are untouched and stay `roving: true`.
 //
 // chrome: the door carries every menu-level and per-row slot the retired
 // `WebUIMenu<ActionID>` carried — a header, a search row, the panel treatment, a
@@ -225,6 +236,7 @@ extension Menu {
 		target: some DOMTarget,
 		class: ClassName? = nil,
 		openSerial: Int? = nil,
+		roving: Bool = false,
 		header: String? = nil,
 		search: String? = nil,
 		panel: Bool = false,
@@ -243,6 +255,7 @@ extension Menu {
 			rows: .token(root),
 			class: `class`,
 			openSerial: openSerial,
+			roving: roving,
 			header: header,
 			search: search,
 			panel: panel,
@@ -260,6 +273,7 @@ extension Menu {
 		target: ElementID,
 		class: ClassName? = nil,
 		openSerial: Int? = nil,
+		roving: Bool = false,
 		header: String? = nil,
 		search: String? = nil,
 		panel: Bool = false,
@@ -278,6 +292,7 @@ extension Menu {
 			rows: .token(root),
 			class: `class`,
 			openSerial: openSerial,
+			roving: roving,
 			header: header,
 			search: search,
 			panel: panel,
@@ -300,6 +315,7 @@ extension Menu {
 		id: String? = nil,
 		class: ClassName? = nil,
 		openSerial: Int? = nil,
+		roving: Bool = false,
 		header: String? = nil,
 		search: String? = nil,
 		panel: Bool = false,
@@ -317,6 +333,7 @@ extension Menu {
 			rows: id.map(MenuRows.legacy),
 			class: `class`,
 			openSerial: openSerial,
+			roving: roving,
 			header: header,
 			search: search,
 			panel: panel,
@@ -339,6 +356,7 @@ extension Menu {
 		rows: MenuRows?,
 		class: ClassName?,
 		openSerial: Int?,
+		roving: Bool,
 		header: String?,
 		search: String?,
 		panel: Bool,
@@ -378,36 +396,45 @@ extension Menu {
 		}
 
 		// one bag for the root: the caller's own class first, then the style's
-		// root token, the panel treatment and the one extra token — the order the
-		// retired component concatenated. a style that names nothing leaves the
-		// bag empty and the attribute off entirely.
-		let rootClass = ClassName(`class`, style.root, panel ? style.panel : nil, extraClass)
+		// root token, the panel treatment and the one extra token — the order
+		// the retired component concatenated. every ``MenuStyle`` slot rides
+		// `.sheetClass` (the door that marks `DocumentManifest.usesDesignSystem`),
+		// so a styled core menu on a page with no stylesheet is diagnosed like
+		// any design-system component. a style that names nothing leaves the bag
+		// empty and the attribute off entirely.
+		var classBag: [ElementAttribute] = []
+		if let `class`, !`class`.value.isEmpty { classBag.append(.class(`class`)) }
+		Self.appendSheetClass(style.root, to: &classBag)
+		Self.appendSheetClass(panel ? style.panel : nil, to: &classBag)
+		if let extraClass, !extraClass.value.isEmpty { classBag.append(.class(extraClass)) }
 		self.init(
 			id: id,
-			class: rootClass.value.isEmpty ? nil : rootClass,
+			classBag: classBag,
 			openSerial: openSerial,
-			roving: true,
+			roving: roving,
 			control: control,
 			trailing: trailing,
 			content: .group(children)
 		)
 	}
 
-	/// one optional class token, appended only when the style names one.
+	/// one optional ``MenuStyle`` slot, appended through `.sheetClass` only when
+	/// the style names one.
 	///
-	/// the bag merges repeated `class` attributes into one space-joined list, so
-	/// several calls emit the one `class="menu__item menu__item--danger …"` list
-	/// the retired component built by concatenation — and a style that names no
+	/// both doors spell `class=`, and the bytes are the same — but `.sheetClass`
+	/// is the one that sets `DocumentManifest.usesDesignSystem` by construction,
+	/// while `.class` marks only a token the wire leaf's own `ControlClass`
+	/// census knows, which no sheet component name is. a style that names no
 	/// token emits no attribute at all.
-	private static func appendClass(_ token: ClassName?, to attributes: inout [ElementAttribute]) {
+	private static func appendSheetClass(_ token: ClassName?, to attributes: inout [ElementAttribute]) {
 		guard let token, !token.value.isEmpty else { return }
-		attributes.append(.class(token))
+		attributes.append(.sheetClass(SheetClassText(token.value)))
 	}
 
 	/// the heading above the items.
 	private static func headerNode(_ text: String, style: MenuStyle) -> ViewNode {
 		var attributes: [ElementAttribute] = []
-		appendClass(style.header, to: &attributes)
+		appendSheetClass(style.header, to: &attributes)
 		return Element(.div, attributes) { Text(text) }.viewNode
 	}
 
@@ -415,7 +442,7 @@ extension Menu {
 	/// name are the same declaration.
 	private static func searchNode(_ placeholder: String, style: MenuStyle) -> ViewNode {
 		var attributes: [ElementAttribute] = []
-		appendClass(style.search, to: &attributes)
+		appendSheetClass(style.search, to: &attributes)
 		return Element(.div, attributes) {
 			VoidElement(.input, [.type("search"), .placeholder(placeholder), .aria([.label(placeholder)])])
 		}.viewNode
@@ -424,7 +451,7 @@ extension Menu {
 	/// a section label: the heading above a run of rows.
 	private static func sectionNode(_ text: String, style: MenuStyle) -> ViewNode {
 		var attributes: [ElementAttribute] = []
-		appendClass(style.section, to: &attributes)
+		appendSheetClass(style.section, to: &attributes)
 		return Element(.span, attributes) { Text(text) }.viewNode
 	}
 
@@ -432,7 +459,7 @@ extension Menu {
 	/// is the sheet's treatment when a style names one.
 	private static func dividerNode(style: MenuStyle) -> ViewNode {
 		var attributes: [ElementAttribute] = []
-		appendClass(style.divider, to: &attributes)
+		appendSheetClass(style.divider, to: &attributes)
 		attributes.append(.role(.separator))
 		return Element(.div, attributes).viewNode
 	}
@@ -485,10 +512,10 @@ extension Menu {
 	/// sheet's treatment, the marker is what a page's own stylesheet keys on.
 	private static func rowNode<ActionID>(_ item: MenuItem<ActionID>, id: String?, style: MenuStyle) -> ViewNode {
 		var attributes: [ElementAttribute] = []
-		appendClass(style.item, to: &attributes)
-		if item.destructive { appendClass(style.itemDanger, to: &attributes) }
-		if item.active { appendClass(style.itemActive, to: &attributes) }
-		if item.hasSubmenu { appendClass(style.itemHasSub, to: &attributes) }
+		appendSheetClass(style.item, to: &attributes)
+		if item.destructive { appendSheetClass(style.itemDanger, to: &attributes) }
+		if item.active { appendSheetClass(style.itemActive, to: &attributes) }
+		if item.hasSubmenu { appendSheetClass(style.itemHasSub, to: &attributes) }
 		attributes.append(.type("button"))
 		if let id { attributes.append(.id(id)) }
 		attributes.append(.role(.menuitem))
@@ -501,9 +528,9 @@ extension Menu {
 		var parts: [ViewNode] = []
 		if let avatar = item.avatar {
 			var wrapper: [ElementAttribute] = []
-			appendClass(style.itemAvatar, to: &wrapper)
+			appendSheetClass(style.itemAvatar, to: &wrapper)
 			var chip: [ElementAttribute] = []
-			appendClass(style.avatarChip, to: &chip)
+			appendSheetClass(style.avatarChip, to: &chip)
 			parts.append(
 				Element(.span, wrapper) {
 					Element(.span, chip) { Text(avatar) }
@@ -512,20 +539,20 @@ extension Menu {
 		}
 		if let icon = item.icon {
 			var wrapper: [ElementAttribute] = []
-			appendClass(style.itemIcon, to: &wrapper)
+			appendSheetClass(style.itemIcon, to: &wrapper)
 			parts.append(Element(.span, wrapper) { WebUIIcon(icon, size: .small) }.viewNode)
 		}
 		var label: [ElementAttribute] = []
-		appendClass(style.itemLabel, to: &label)
+		appendSheetClass(style.itemLabel, to: &label)
 		parts.append(Element(.span, label) { Text(item.label) }.viewNode)
 		if let hint = item.hint {
 			var attributes: [ElementAttribute] = []
-			appendClass(style.itemHint, to: &attributes)
+			appendSheetClass(style.itemHint, to: &attributes)
 			parts.append(Element(.span, attributes) { Text(hint) }.viewNode)
 		}
 		if let shortcut = item.shortcut {
 			var attributes: [ElementAttribute] = []
-			appendClass(style.itemShortcut, to: &attributes)
+			appendSheetClass(style.itemShortcut, to: &attributes)
 			parts.append(Element(.span, attributes) { Text(shortcut) }.viewNode)
 		}
 		return .element(tag: .button, attributes: attributes, children: .group(parts))
@@ -543,9 +570,9 @@ extension Menu {
 		table: inout [String: ActionID]
 	) -> ViewNode {
 		var attributes: [ElementAttribute] = []
-		appendClass(style.root, to: &attributes)
-		appendClass(style.panel, to: &attributes)
-		appendClass(style.submenu, to: &attributes)
+		appendSheetClass(style.root, to: &attributes)
+		appendSheetClass(style.panel, to: &attributes)
+		appendSheetClass(style.submenu, to: &attributes)
 		if let id { attributes.append(.id(id)) }
 		attributes.append(.role(.menu))
 		attributes.append(.data(name: "submenu-for", value: rowID ?? ""))

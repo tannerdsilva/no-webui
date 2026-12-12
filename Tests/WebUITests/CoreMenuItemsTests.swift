@@ -5,12 +5,13 @@ import WebUIDesignSystem
 
 // `R02` opens the core menu to typed items.
 //
-// six promises, pinned here:
+// seven promises, pinned here:
 //
 // 1. `Menu(items:target:onSelect:)` renders the root bytes the `Menu { ... }`
-//    doors render — `class`, `id`, `data-open`, the role, `data-roving`, the
-//    dismiss marker — plus one `button role="menuitem"` per row, and the three
-//    `Menu { ... }` initializers keep the bytes they shipped.
+//    doors render — `class`, `id`, `data-open`, the role, the dismiss marker —
+//    plus one `button role="menuitem"` per row; `roving` defaults to `false`
+//    (the marker the retired `WebUIMenu` shipped) and the three `Menu { ... }`
+//    initializers keep the bytes they shipped and stay roving.
 // 2. row ids derive from the root's token (`<root>.child("menu.item").child(i)`),
 //    so two menus never collide, a re-render keeps them, and no row id is
 //    interpolated.
@@ -26,6 +27,10 @@ import WebUIDesignSystem
 //    hint, active, section, divider, submenu and nested rows, plus an action a
 //    row may decline to declare — reaches the same door through ``MenuStyle``,
 //    and `.menu` renders the sheet's own words in the retired order.
+// 7. every ``MenuStyle`` slot is emitted through `.sheetClass`, so a styled menu
+//    marks the page `DocumentManifest.usesDesignSystem` — the fact the
+//    framework-markup diagnostic reads — while a plain style marks nothing and
+//    the bytes stay the sheet's own.
 
 // MARK: - fixtures
 
@@ -130,7 +135,7 @@ struct CoreMenuItemsTests {
 		).markup.html
 
 		#expect(
-			html == "<div id=\"\(root.idToken)\" role=\"menu\" data-roving>"
+			html == "<div id=\"\(root.idToken)\" role=\"menu\">"
 				+ "<button type=\"button\" id=\"\(rowID(root, 0))\" role=\"menuitem\"><span>Service</span></button>"
 				+ "<button type=\"button\" id=\"\(rowID(root, 1))\" role=\"menuitem\"><span>Region</span></button>"
 				+ "</div>",
@@ -152,9 +157,45 @@ struct CoreMenuItemsTests {
 
 		#expect(
 			html.hasPrefix(
-				"<div class=\"menu\" id=\"\(root.idToken)\" data-open=\"2\" role=\"menu\" data-roving data-dismiss>"
+				"<div class=\"menu\" id=\"\(root.idToken)\" data-open=\"2\" role=\"menu\" data-dismiss>"
 			),
 			"the item door moved the root's emit order: \(html)"
+		)
+	}
+
+	@Test("the items door ships no roving marker unless the caller asks for one")
+	func itemsDoorDefaultsToNoRoving() {
+		let quiet = Menu(
+			items: [MenuItem("A", action: Column.service)],
+			target: MenuTarget.columns
+		).markup.html
+		#expect(
+			quiet == "<div id=\"\(MenuTarget.columns.idToken)\" role=\"menu\">"
+				+ "<button type=\"button\" id=\"\(rowID(MenuTarget.columns, 0))\" role=\"menuitem\"><span>A</span></button></div>",
+			"the items door shipped a roving marker the retired WebUIMenu never carried: \(quiet)"
+		)
+
+		// the override settles into the root, where the content doors put it
+		let roving = Menu(
+			items: [MenuItem("A", action: Column.service)],
+			target: MenuTarget.columns,
+			roving: true
+		).markup.html
+		#expect(
+			roving.hasPrefix("<div id=\"\(MenuTarget.columns.idToken)\" role=\"menu\" data-roving>"),
+			"roving: true did not reach the root: \(roving)"
+		)
+
+		// every item door threads it: the string door's default and override
+		#expect(
+			Menu(items: [MenuItem("A", action: Column.service)], id: "m")
+				.markup.html.hasPrefix("<div id=\"m\" role=\"menu\">"),
+			"the string door shipped a roving marker"
+		)
+		#expect(
+			Menu(items: [MenuItem("A", action: Column.service)], id: "m", roving: true)
+				.markup.html.hasPrefix("<div id=\"m\" role=\"menu\" data-roving>"),
+			"the string door dropped roving: true"
 		)
 	}
 
@@ -180,7 +221,7 @@ struct CoreMenuItemsTests {
 	func unidentifiedRowsShipNoIDs() {
 		let html = Menu(items: [MenuItem("A", action: Column.service)]).markup.html
 		#expect(
-			html == "<div role=\"menu\" data-roving><button type=\"button\" role=\"menuitem\"><span>A</span></button></div>",
+			html == "<div role=\"menu\"><button type=\"button\" role=\"menuitem\"><span>A</span></button></div>",
 			"an unidentified menu shipped a row id: \(html)"
 		)
 	}
@@ -387,7 +428,7 @@ struct CoreMenuItemsTests {
 		// constrains `ActionID` when no row carries one
 		let empty = Menu(items: [] as [MenuItem<Column>], target: MenuTarget.columns).markup.html
 		#expect(
-			empty == "<div id=\"\(MenuTarget.columns.idToken)\" role=\"menu\" data-roving></div>",
+			empty == "<div id=\"\(MenuTarget.columns.idToken)\" role=\"menu\"></div>",
 			"the empty list door moved: \(empty)"
 		)
 	}
@@ -409,7 +450,7 @@ struct CoreMenuItemsTests {
 		).markup.html
 
 		#expect(
-			html == "<div class=\"menu menu__panel\" id=\"m\" role=\"menu\" data-roving>"
+			html == "<div class=\"menu menu__panel\" id=\"m\" role=\"menu\">"
 				+ "<div class=\"menu__header\">H</div>"
 				+ "<div class=\"menu__search\"><input type=\"search\" placeholder=\"Find\" aria-label=\"Find\"></div>"
 				+ "<button class=\"menu__item menu__item--active\" type=\"button\" id=\"m-item-0\" role=\"menuitem\">"
@@ -420,6 +461,36 @@ struct CoreMenuItemsTests {
 				+ "<button class=\"menu__item\" type=\"button\" id=\"m-item-1\" role=\"menuitem\">"
 				+ "<span class=\"menu__label\">Div</span></button></div>",
 			"the sheet chrome moved: \(html)"
+		)
+	}
+
+	@Test("a styled menu marks the page as design-system markup")
+	func sheetStyleMarksThePage() {
+		// a page with no stylesheet: the framework-markup diagnostic reads the
+		// walk's flag, so the door that writes a sheet class has to set it. the
+		// bytes are the same either way — `.class` and `.sheetClass` both spell
+		// `class=` — so the flag is the only observable difference.
+		let styled = Menu(
+			items: [MenuItem("Cut", shortcut: "Cmd X", action: Column.service)],
+			id: "m",
+			header: "H",
+			search: "Find",
+			panel: true,
+			style: .menu
+		)
+		let page = WebUIDocument(title: "menu", body: { styled }, stylesheetURL: nil)
+		#expect(
+			page.harvestedManifest.usesDesignSystem,
+			"a styled core menu did not mark the page design-system markup: \(styled.markup.html)"
+		)
+
+		// the plain style names no class, so it marks nothing: the flag is the
+		// style's, not the menu's.
+		let plain = Menu(items: [MenuItem("Cut", action: Column.service)], id: "p")
+		let bare = WebUIDocument(title: "menu", body: { plain }, stylesheetURL: nil)
+		#expect(
+			!bare.harvestedManifest.usesDesignSystem,
+			"a plain menu marked the page design-system markup: \(plain.markup.html)"
 		)
 	}
 
@@ -442,7 +513,7 @@ struct CoreMenuItemsTests {
 			placement: AnchorPlacement(side: .right, align: .end, offset: 2, flip: false, collisionPadding: 16)
 		).markup.html
 		#expect(
-			placed == "<div id=\"pm\" role=\"menu\" data-roving data-anchor=\"right end 2 none 16\">"
+			placed == "<div id=\"pm\" role=\"menu\" data-anchor=\"right end 2 none 16\">"
 				+ "<button type=\"button\" id=\"pm-item-0\" role=\"menuitem\"><span>A</span></button></div>",
 			"the anchor pair did not land after the root's bag: \(placed)"
 		)
@@ -455,7 +526,7 @@ struct CoreMenuItemsTests {
 			extraClass: ClassName("context-menu")
 		).markup.html
 		#expect(
-			cursor.hasPrefix("<div class=\"context-menu\" id=\"ctx\" role=\"menu\" data-roving"
+			cursor.hasPrefix("<div class=\"context-menu\" id=\"ctx\" role=\"menu\""
 				+ " data-anchor=\"bottom start 2 flip 8\" data-anchor-cursor=\"\">"),
 			"the cursor marker moved: \(cursor)"
 		)
@@ -474,7 +545,7 @@ struct CoreMenuItemsTests {
 		).markup.html
 
 		#expect(
-			html == "<div class=\"menu\" id=\"m\" role=\"menu\" data-roving>"
+			html == "<div class=\"menu\" id=\"m\" role=\"menu\">"
 				+ "<button class=\"menu__item menu__item--has-sub\" type=\"button\" id=\"m-item-0\" role=\"menuitem\""
 				+ " aria-haspopup=\"menu\" aria-expanded=\"false\"><span class=\"menu__label\">File</span></button>"
 				+ "<div class=\"menu menu__panel menu--submenu\" id=\"m-sub-0\" role=\"menu\""
