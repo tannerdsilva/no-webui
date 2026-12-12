@@ -4,14 +4,14 @@ import WebUIDesignSystem
 
 // MARK: - F4d facelift pins
 //
-// one byte-exact pin per component in the five F4d files: nav, overlay, shell,
-// split view and virtual list. the conversions moved every renderer onto
-// `View.body` built from arena nodes, so the only thing that can prove the
-// facelift did not move the served bytes is the served bytes themselves —
-// every expectation below is the renderer's output captured before the
-// conversion. two extra pins cover the virtual list's inline geometry (it
-// carries no class names) and the split view's desktop attributes (the
-// Phase-1 pane contract the engine's binder reads).
+// one byte-exact pin per surviving component in the five F4d files: nav,
+// overlay, shell and split view — the virtual list's pins retired with the
+// deprecated `WebUIVirtualList` they addressed. the conversions moved every
+// renderer onto `View.body` built from arena nodes, so the only thing that can
+// prove the facelift did not move the served bytes is the served bytes
+// themselves — every expectation below is the renderer's output captured before
+// the conversion. the geometry pin covers the split view's desktop attributes
+// (the Phase-1 pane contract the engine's binder reads).
 
 private func tapHandler(_ event: EventData) async -> [FragmentUpdate] { [] }
 
@@ -34,20 +34,20 @@ private func slotToken(_ root: String, _ section: StaticString, _ index: Int) ->
     MintedDOMTarget(root).token.child(section).child(index).domID
 }
 
-private let menuItems: [WebUIMenu<String>.Item] = [
+private let menuItems: [MenuItem<String>] = [
     .init("Cut", shortcut: "Cmd X", icon: .x, disabled: false, avatar: "AB", hint: "hint", active: true),
-    .init("Div", dividerBefore: true, section: "More"),
+    .init("Div", separator: true, section: "More"),
     .init("Open", submenu: true),
     .init("Sub", submenuItems: [.init("Inner", icon: .settings, disabled: true)]),
-    .init("Danger", disabled: true, danger: true),
+    .init("Danger", disabled: true, destructive: true),
 ]
 
 @Test func navbarRendersExactBytes() {
-    let html = WebUINavbar(
+    let html = NavigationStack(
         brand: "Acme",
-        links: [WebUINavbar.Link("A", href: "/a", active: true), WebUINavbar.Link("B", href: "/b")],
+        links: [NavigationStack.Link("A", href: "/a", active: true), NavigationStack.Link("B", href: "/b")],
         sticky: true,
-        search: WebUINavbar.Search(placeholder: "Find", shortcut: "Ctrl K", id: "ns"),
+        search: NavigationStack.Search(placeholder: "Find", shortcut: "Ctrl K", id: "ns"),
         mobileMenu: true,
         mobileMenuLabel: "Menu",
         id: "nav",
@@ -93,7 +93,7 @@ private let menuItems: [WebUIMenu<String>.Item] = [
     """##)
 }
 @Test func buttonGroupRendersExactBytes() {
-    let html = WebUIButtonGroup(content: { Button("A"); Button("B") }).markup.html
+    let html = ControlGroup(content: { Button("A"); Button("B") }).markup.html
     #expect(html == ##"""
     <div class="button-group" role="group"><button type="submit">A</button><button type="submit">B</button></div>
     """##)
@@ -124,15 +124,9 @@ private let menuItems: [WebUIMenu<String>.Item] = [
     """##)
 }
 @Test func disclosureRendersExactBytes() {
-    let html = WebUIDisclosure("Sum", open: true, id: "disc") { Text("inner") }.markup.html
+    let html = DisclosureGroup("Sum", isExpanded: true, id: "disc") { Text("inner") }.markup.html
     #expect(html == ##"""
     <details class="disclosure" id="disc" data-preserve-open open><summary class="disclosure__summary">Sum</summary><div class="disclosure__body">inner</div></details>
-    """##)
-}
-@Test func collapseRendersExactBytes() {
-    let html = WebUICollapse("Head", open: true, id: "col", onToggle: tapHandler) { Text("inner") }.markup.html
-    #expect(html == ##"""
-    <div class="collapse collapse--open" data-component-id="col" data-event="click"><button class="collapse__header" id="col" aria-expanded="true"><span class="collapse__chevron"></span>Head</button><div class="collapse__content"><div class="collapse__inner">inner</div></div></div>
     """##)
 }
 @Test func actionSheetRendersExactBytes() {
@@ -141,24 +135,6 @@ private let menuItems: [WebUIMenu<String>.Item] = [
     ], cancel: "Nope", id: "as", onSelect: tapHandler).markup.html
     #expect(html == ##"""
     <div class="action-sheet" data-component-id="as" data-event="click" role="menu"><div class="action-sheet__header"><div class="action-sheet__title">T</div><div class="action-sheet__sub">S</div></div><button class="action-sheet__item action-sheet__item--destructive" id="as-item-0" role="menuitem">Delete</button><button class="action-sheet__item" id="as-item-1" role="menuitem">Keep</button><div class="action-sheet__divider"></div><button class="action-sheet__cancel" id="as-cancel">Nope</button></div>
-    """##)
-}
-@Test func bottomSheetRendersExactBytes() {
-    let html = WebUIBottomSheet(title: "T", position: .peek, id: "bs", onDismiss: tapHandler, content: { Text("body") }, footer: { Text("foot") }).markup.html
-    #expect(html == ##"""
-    <div class="bottom-sheet bottom-sheet--peek" data-component-id="bs" data-event="click" role="dialog" aria-modal="true"><div class="bottom-sheet__handle"></div><div class="bottom-sheet__header"><div class="bottom-sheet__title">T</div><button class="bottom-sheet__close" id="bs-close" aria-label="Close">×</button></div><div class="bottom-sheet__body">body</div><div class="bottom-sheet__footer">foot</div></div>
-    """##)
-}
-@Test func drawerRendersExactBytes() {
-    let html = WebUIDrawer(title: "T", edge: .left, size: .lg, id: "dr", onDismiss: tapHandler, content: { Text("body") }, footer: { Text("foot") }).markup.html
-    #expect(html == ##"""
-    <div class="drawer drawer--left drawer--lg" id="dr" data-component-id="dr" data-event="click" role="dialog" aria-modal="true"><div class="drawer__scrim" data-drawer-toggle="dr"></div><div class="drawer__panel" data-dismiss tabindex="-1"><div class="drawer__header"><div class="drawer__title">T</div><button class="drawer__close" id="dr-close" data-dismiss data-drawer-toggle="dr" aria-label="Close">×</button></div><div class="drawer__content">body</div><div class="drawer__footer">foot</div></div></div>
-    """##)
-}
-@Test func popoverRendersExactBytes() {
-    let html = WebUIPopover(title: "T", text: "X", side: .top) { Text("actions") }.markup.html
-    #expect(html == ##"""
-    <div class="popover popover--top"><span class="popover__arrow"></span><div class="popover__title">T</div><div class="popover__text">X</div><div class="popover__actions">actions</div></div>
     """##)
 }
 @Test func hoverCardRendersExactBytes() {
@@ -174,15 +150,9 @@ private let menuItems: [WebUIMenu<String>.Item] = [
     """##)
 }
 @Test func menuRendersExactBytes() {
-    let html = WebUIMenu<String>(items: menuItems, id: "m", onSelect: tapHandler, header: "H", search: "Find", panel: true).markup.html
+    let html = Menu(items: menuItems, id: "m", header: "H", search: "Find", panel: true, style: .menu, onSelect: { _, _ in [] }).markup.html
     #expect(html == ##"""
-    <div class="menu menu__panel" id="m" data-component-id="m" data-event="click" role="menu"><div class="menu__header">H</div><div class="menu__search"><input type="search" placeholder="Find" aria-label="Find"></div><button class="menu__item menu__item--active" id="m-item-0" role="menuitem"><span class="menu__avatar"><span class="avatar avatar--initials avatar--sm">AB</span></span><span class="menu__icon"><svg class="icon icon--sm" viewBox="0 0 24 24" width="0.75em" height="0.75em" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="butt" stroke-linejoin="miter" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></span><span class="menu__label">Cut</span><span class="menu__hint">hint</span><span class="menu__shortcut">Cmd X</span></button><span class="menu__section">More</span><div class="menu__divider"></div><button class="menu__item" id="m-item-1" role="menuitem"><span class="menu__label">Div</span></button><button class="menu__item menu__item--has-sub" id="m-item-2" role="menuitem"><span class="menu__label">Open</span></button><button class="menu__item menu__item--has-sub" id="m-item-3" role="menuitem" aria-haspopup="menu" aria-expanded="false"><span class="menu__label">Sub</span></button><div class="menu menu__panel menu--submenu" id="m-sub-3" role="menu" data-submenu-for="m-item-3" data-anchor="right start 0 flip 8"><button class="menu__item" id="m-sub-3-item-0" role="menuitem" disabled><span class="menu__icon"><svg class="icon icon--sm" viewBox="0 0 24 24" width="0.75em" height="0.75em" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="butt" stroke-linejoin="miter" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></span><span class="menu__label">Inner</span></button></div><button class="menu__item menu__item--danger" id="m-item-4" role="menuitem" disabled><span class="menu__label">Danger</span></button></div>
-    """##)
-}
-@Test func contextMenuRendersExactBytes() {
-    let html = WebUIContextMenu<String>(items: [.init("A", shortcut: "K")], id: "cm", onSelect: tapHandler).markup.html
-    #expect(html == ##"""
-    <div class="context-menu"><div class="menu" id="cm" data-component-id="cm" data-event="click" role="menu"><button class="menu__item" id="cm-item-0" role="menuitem"><span class="menu__label">A</span><span class="menu__shortcut">K</span></button></div></div>
+    <div class="menu menu__panel" id="m" data-component-id="m" data-event="click" role="menu"><div class="menu__header">H</div><div class="menu__search"><input type="search" placeholder="Find" aria-label="Find"></div><button class="menu__item menu__item--active" type="button" id="m-item-0" role="menuitem"><span class="menu__avatar"><span class="avatar avatar--initials avatar--sm">AB</span></span><span class="menu__icon"><svg class="icon icon--sm" viewBox="0 0 24 24" width="0.75em" height="0.75em" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="butt" stroke-linejoin="miter" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></span><span class="menu__label">Cut</span><span class="menu__hint">hint</span><span class="menu__shortcut">Cmd X</span></button><span class="menu__section">More</span><div class="menu__divider" role="separator"></div><button class="menu__item" type="button" id="m-item-1" role="menuitem"><span class="menu__label">Div</span></button><button class="menu__item menu__item--has-sub" type="button" id="m-item-2" role="menuitem"><span class="menu__label">Open</span></button><button class="menu__item menu__item--has-sub" type="button" id="m-item-3" role="menuitem" aria-haspopup="menu" aria-expanded="false"><span class="menu__label">Sub</span></button><div class="menu menu__panel menu--submenu" id="m-sub-3" role="menu" data-submenu-for="m-item-3" data-anchor="right start 0 flip 8"><button class="menu__item" type="button" id="m-sub-3-item-0" role="menuitem" disabled><span class="menu__icon"><svg class="icon icon--sm" viewBox="0 0 24 24" width="0.75em" height="0.75em" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="butt" stroke-linejoin="miter" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></span><span class="menu__label">Inner</span></button></div><button class="menu__item menu__item--danger" type="button" id="m-item-4" role="menuitem" data-destructive="true" disabled><span class="menu__label">Danger</span></button></div>
     """##)
 }
 @Test func dropdownRendersExactBytes() {
@@ -204,12 +174,6 @@ private let menuItems: [WebUIMenu<String>.Item] = [
     ], placeholder: "Type", footer: "foot", id: "cp", onSelect: tapHandler).markup.html
     #expect(html == ##"""
     <div class="command-palette" data-component-id="cp" data-event="click" data-dismiss data-filter-list role="dialog" aria-modal="true"><div class="command-palette__input"><input type="text" placeholder="Type"></div><div class="command-palette__results" data-roving><div class="command-palette__group"><div class="command-palette__group-label">File</div><div class="command-palette__item" id="cp-cmd-0" tabindex="-1"><span class="command-palette__item-label">Open</span><kbd>Cmd O</kbd></div><div class="command-palette__item" id="cp-cmd-1" tabindex="-1"><span class="command-palette__item-label">Close</span></div></div><div class="command-palette__group"><div class="command-palette__group-label">Help</div><div class="command-palette__item" id="cp-cmd-2" tabindex="-1"><span class="command-palette__item-label">About</span></div></div></div><div class="command-palette__footer">foot</div></div>
-    """##)
-}
-@Test func separatorRendersExactBytes() {
-    let html = WebUISeparator("or").markup.html
-    #expect(html == ##"""
-    <div class="divider-divider" role="separator"><span class="divider-divider__label">or</span></div>
     """##)
 }
 @Test func kbdRendersExactBytes() {
@@ -259,7 +223,7 @@ private let menuItems: [WebUIMenu<String>.Item] = [
     """##)
 }
 @Test func listViewRendersExactBytes() {
-    let html = WebUIListView<String>(items: [
+    let html = List<String>(items: [
         .init(id: "a", title: "A", subtitle: "sub", meta: "42 ms", icon: .settings),
         .init(id: "b", title: "B"),
     ], selectedID: "b", id: "lv", onSelect: tapHandler).markup.html
@@ -323,9 +287,9 @@ private let menuItems: [WebUIMenu<String>.Item] = [
     """##)
 }
 @Test func tabBarRendersExactBytes() {
-    let html = WebUITabBar<FaceliftTab>(tabs: [
-        .init(id: .a, title: "A", closable: true), .init(id: .b, title: "B"),
-    ], active: .a, id: "tb", onSelect: selectHandler).markup.html
+    let html = TabView<FaceliftTab>(tabs: [
+        .init(id: .a, label: "A", closable: true), .init(id: .b, label: "B"),
+    ], activeTab: .a, id: "tb", onSelect: selectHandler).tabViewStyle(.windowStrip).markup.html
     let a = slotToken("tb", "tab", 0)
     let b = slotToken("tb", "tab", 1)
     #expect(html == ##"""
@@ -342,34 +306,7 @@ private let menuItems: [WebUIMenu<String>.Item] = [
     <footer class="status-bar" id="sb" aria-label="Status"><span class="status-bar__item"><svg class="icon icon--sm" viewBox="0 0 24 24" width="0.75em" height="0.75em" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="butt" stroke-linejoin="miter" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg><span class="status-bar__label">conn</span><span class="status-bar__value" id="s1">ok</span></span><span class="status-bar__item"><span class="status-bar__label">pos</span><span class="status-bar__value">1:2</span></span><span class="status-bar__item"><span class="status-bar__label">plain</span></span></footer>
     """##)
 }
-@Test func virtualListRendersExactBytes() {
-    let html = WebUIVirtualList(id: "vl", itemCount: 100, itemHeight: 30, overscan: 2, viewportHeight: 300, pageHeight: 100000, labelFormat: "row {i} of {n}") { i in
-        Element(.span, [.class(ClassName("cell"))]) { Text(String(i)) }.viewNode
-    }.markup.html
-    #expect(html == ##"""
-    <div role="list" id="vl" data-virtual-list data-virtual-count="100" data-virtual-item-height="30" data-virtual-overscan="2" data-virtual-page-height="100000" data-virtual-format="row {i} of {n}" style="position:relative;height:300px;overflow-y:auto;overflow-x:hidden"><div role="presentation" data-virtual-sizer style="position:relative;height:3000px"><div role="presentation" data-virtual-window style="position:absolute;left:0;right:0;top:0;transform:translateY(0px)"><div data-virtual-row data-virtual-index="0" role="listitem" aria-posinset="1" aria-setsize="100" style="position:absolute;left:0;right:0;top:0;height:30px;transform:translateY(0px)"><span class="cell">0</span><span data-virtual-label>row 1 of 100</span></div><div data-virtual-row data-virtual-index="1" role="listitem" aria-posinset="2" aria-setsize="100" style="position:absolute;left:0;right:0;top:0;height:30px;transform:translateY(30px)"><span class="cell">1</span><span data-virtual-label>row 2 of 100</span></div><div data-virtual-row data-virtual-index="2" role="listitem" aria-posinset="3" aria-setsize="100" style="position:absolute;left:0;right:0;top:0;height:30px;transform:translateY(60px)"><span class="cell">2</span><span data-virtual-label>row 3 of 100</span></div><div data-virtual-row data-virtual-index="3" role="listitem" aria-posinset="4" aria-setsize="100" style="position:absolute;left:0;right:0;top:0;height:30px;transform:translateY(90px)"><span class="cell">3</span><span data-virtual-label>row 4 of 100</span></div><div data-virtual-row data-virtual-index="4" role="listitem" aria-posinset="5" aria-setsize="100" style="position:absolute;left:0;right:0;top:0;height:30px;transform:translateY(120px)"><span class="cell">4</span><span data-virtual-label>row 5 of 100</span></div><div data-virtual-row data-virtual-index="5" role="listitem" aria-posinset="6" aria-setsize="100" style="position:absolute;left:0;right:0;top:0;height:30px;transform:translateY(150px)"><span class="cell">5</span><span data-virtual-label>row 6 of 100</span></div><div data-virtual-row data-virtual-index="6" role="listitem" aria-posinset="7" aria-setsize="100" style="position:absolute;left:0;right:0;top:0;height:30px;transform:translateY(180px)"><span class="cell">6</span><span data-virtual-label>row 7 of 100</span></div><div data-virtual-row data-virtual-index="7" role="listitem" aria-posinset="8" aria-setsize="100" style="position:absolute;left:0;right:0;top:0;height:30px;transform:translateY(210px)"><span class="cell">7</span><span data-virtual-label>row 8 of 100</span></div><div data-virtual-row data-virtual-index="8" role="listitem" aria-posinset="9" aria-setsize="100" style="position:absolute;left:0;right:0;top:0;height:30px;transform:translateY(240px)"><span class="cell">8</span><span data-virtual-label>row 9 of 100</span></div><div data-virtual-row data-virtual-index="9" role="listitem" aria-posinset="10" aria-setsize="100" style="position:absolute;left:0;right:0;top:0;height:30px;transform:translateY(270px)"><span class="cell">9</span><span data-virtual-label>row 10 of 100</span></div><div data-virtual-row data-virtual-index="10" role="listitem" aria-posinset="11" aria-setsize="100" style="position:absolute;left:0;right:0;top:0;height:30px;transform:translateY(300px)"><span class="cell">10</span><span data-virtual-label>row 11 of 100</span></div><div data-virtual-row data-virtual-index="11" role="listitem" aria-posinset="12" aria-setsize="100" style="position:absolute;left:0;right:0;top:0;height:30px;transform:translateY(330px)"><span class="cell">11</span><span data-virtual-label>row 12 of 100</span></div></div></div></div>
-    """##)
-}
-
-// MARK: - the two geometry pins
-
-@Test func virtualListKeepsItsInlineGeometry() {
-    // no classes, no sheet dependency: the sizer, the layer and every row
-    // carry their geometry as `style` declarations, spelled with no space
-    // after the colon. the typed `.style` door cannot reproduce that, so
-    // the declarations ride `.custom` verbatim.
-    let html = WebUIVirtualList(id: "vl", itemCount: 100, itemHeight: 30, overscan: 2, viewportHeight: 300, pageHeight: 100000, labelFormat: "row {i} of {n}") { i in
-        Element(.span, [.class(ClassName("cell"))]) { Text(String(i)) }.viewNode
-    }.markup.html
-    #expect(html.contains("<div role=\"list\" id=\"vl\" data-virtual-list data-virtual-count=\"100\" data-virtual-item-height=\"30\" data-virtual-overscan=\"2\" data-virtual-page-height=\"100000\" data-virtual-format=\"row {i} of {n}\" style=\"position:relative;height:300px;overflow-y:auto;overflow-x:hidden\">"))
-    #expect(html.contains("<div role=\"presentation\" data-virtual-sizer style=\"position:relative;height:3000px\">"))
-    #expect(html.contains("<div role=\"presentation\" data-virtual-window style=\"position:absolute;left:0;right:0;top:0;transform:translateY(0px)\">"))
-    #expect(html.contains("<div data-virtual-row data-virtual-index=\"0\" role=\"listitem\" aria-posinset=\"1\" aria-setsize=\"100\" style=\"position:absolute;left:0;right:0;top:0;height:30px;transform:translateY(0px)\">"))
-    #expect(html.contains("style=\"position:relative;height:3000px\""))
-    #expect(html.contains("style=\"position:absolute;left:0;right:0;top:0;transform:translateY(0px)\""))
-    #expect(html.contains("style=\"position:absolute;left:0;right:0;top:0;height:30px;transform:translateY(30px)\""))
-    #expect(html.contains("data-virtual-count=\"100\" data-virtual-item-height=\"30\" data-virtual-overscan=\"2\" data-virtual-page-height=\"100000\" data-virtual-format=\"row {i} of {n}\""))
-}
+// MARK: - the geometry pin
 
 @Test func splitViewKeepsItsDesktopAttributes() {
     // the Phase-1 desktop split view: the ratio and its constraints ship as

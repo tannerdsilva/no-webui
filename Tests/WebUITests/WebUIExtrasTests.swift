@@ -5,9 +5,9 @@ import WebUIDesignSystem
 
 // MARK: - Navigation & chrome extras
 
-@Test("WebUINavbar renders brand, links, and sticky marker")
+@Test("NavigationStack renders brand, links, and sticky marker")
 func navbar() {
-    let v = WebUINavbar(brand: "App", links: [.init("Home", href: "/", active: true)], sticky: true) { Text("a") }
+    let v = NavigationStack(brand: "App", links: [.init("Home", href: "/", active: true)], sticky: true) { Text("a") }
     let h = v.markup.html
     #expect(h.contains("class=\"navbar navbar--sticky\""))
     #expect(h.contains("navbar__brand"))
@@ -45,9 +45,9 @@ func transfer() {
     #expect(v.markup.html.contains("transfer__item--selected"))
 }
 
-@Test("WebUIButtonGroup joins buttons")
+@Test("ControlGroup joins buttons")
 func buttonGroup() {
-    let v = WebUIButtonGroup { WebUIButton("A"); WebUIButton("B") }
+    let v = ControlGroup { Button("A"); Button("B") }
     #expect(v.markup.html.contains("class=\"button-group\""))
 }
 
@@ -77,42 +77,12 @@ func accordion() {
     #expect(h.contains("accordion__item--open"))
 }
 
-@Test("WebUICollapse renders header and content")
-func collapse() {
-    let v = WebUICollapse("Head", open: true) { Text("body") }
-    #expect(v.markup.html.contains("class=\"collapse collapse--open\""))
-}
-
 @Test("WebUIActionSheet renders actions and cancel")
 func actionSheet() {
     let v = WebUIActionSheet(title: "Actions", actions: [.init("Delete", destructive: true)])
     let h = v.markup.html
     #expect(h.contains("class=\"action-sheet\""))
     #expect(h.contains("action-sheet__item--destructive"))
-}
-
-@Test("WebUIBottomSheet renders dialog")
-func bottomSheet() {
-    let v = WebUIBottomSheet(title: "Sheet", position: .half) { Text("body") } footer: { WebUIButton("Done") }
-    let h = v.markup.html
-    #expect(h.contains("class=\"bottom-sheet bottom-sheet--half\""))
-    #expect(h.contains("bottom-sheet__footer"))
-}
-
-@Test("WebUIDrawer renders edged surface")
-func drawer() {
-    let v = WebUIDrawer(title: "Drawer", edge: .right, size: .lg) { Text("body") }
-    let h = v.markup.html
-    #expect(h.contains("class=\"drawer drawer--right drawer--lg\""))
-    #expect(h.contains("drawer__panel"))
-}
-
-@Test("WebUIPopover renders anchored popover")
-func popover() {
-    let v = WebUIPopover(title: "Info", text: "tip", side: .top)
-    let h = v.markup.html
-    #expect(h.contains("class=\"popover popover--top\""))
-    #expect(h.contains("popover__arrow"))
 }
 
 @Test("WebUIHoverCard renders rich card")
@@ -131,18 +101,12 @@ func lightbox() {
     #expect(h.contains("lightbox__caption"))
 }
 
-@Test("WebUIMenu renders items with shortcuts")
+@Test("Menu renders items with shortcuts")
 func menu() {
-    let v = WebUIMenu<String>(items: [.init("Copy", shortcut: "⌘C", icon: .copy, danger: false)])
+    let v = Menu(items: [MenuItem<String>("Copy", shortcut: "⌘C", icon: .copy)], style: .menu)
     let h = v.markup.html
     #expect(h.contains("class=\"menu\" role=\"menu\""))
     #expect(h.contains("menu__shortcut"))
-}
-
-@Test("WebUIContextMenu renders context menu")
-func contextMenu() {
-    let v = WebUIContextMenu<String>(items: [.init("Open")])
-    #expect(v.markup.html.contains("class=\"context-menu\""))
 }
 
 @Test("WebUIDropdown renders trigger + panel")
@@ -183,9 +147,9 @@ func calendar() {
     #expect(h.contains("calendar__event-dot"))
 }
 
-@Test("WebUIDatePicker renders day grid")
+@Test("DatePicker renders day grid")
 func datePicker() {
-    let v = WebUIDatePicker(month: "Jan", days: [.init(1, today: true), .init(2, rangeStart: true), .init(3, inRange: true)])
+    let v = DatePicker(month: "Jan", days: [.init(1, today: true), .init(2, rangeStart: true), .init(3, inRange: true)])
     let h = v.markup.html
     #expect(h.contains("class=\"date-picker\""))
     #expect(h.contains("date-picker__day--range-start"))
@@ -288,27 +252,9 @@ func masonry() {
 
 // MARK: - Forms & input extras
 
-@Test("WebUISlider renders track, fill, thumb")
-func slider() {
-    let v = WebUISlider(50, min: 0, max: 100, size: .lg, showLabels: true)
-    let h = v.markup.html
-    #expect(h.contains("class=\"slider slider--lg\""))
-    #expect(h.contains("slider__fill"))
-    #expect(h.contains("slider__thumb"))
-}
-
-@Test("WebUIToggle renders switch")
-func toggle() {
-    let v = WebUIToggle("Enabled", checked: true, size: .lg)
-    let h = v.markup.html
-    #expect(h.contains("class=\"toggle toggle--lg\""))
-    #expect(h.contains("toggle__track"))
-    #expect(h.contains("checked"))
-}
-
-@Test("WebUIStepper renders +/− controls")
+@Test("Stepper renders +/− controls")
 func stepper() {
-    let v = WebUIStepper(3, size: .sm)
+    let v = Stepper(3, size: .sm)
     let h = v.markup.html
     #expect(h.contains("class=\"stepper stepper--sm\""))
     #expect(h.contains("stepper__btn"))
@@ -622,18 +568,9 @@ func accordionSelfWires() {
     #expect(h.contains("id=\"acc-item-1\""))
 }
 
-@Test("WebUIToggle self-wires its checkbox with change event")
-func toggleSelfWires() {
-    let v = WebUIToggle("x", id: "t", onChange: { _ in [] })
-    let h = v.markup.html
-    #expect(h.contains("data-component-id=\"t-input\""))
-    #expect(h.contains("data-event=\"change\""))
-    #expect(h.contains("id=\"t-input\""))
-}
-
-@Test("WebUIStepper self-wires +/− buttons")
+@Test("Stepper self-wires +/− buttons")
 func stepperSelfWires() {
-    let v = WebUIStepper(3, id: "s", onChange: { _ in [] })
+    let v = Stepper(3, id: "s", onChange: { _ in [] })
     let h = v.markup.html
     #expect(h.contains("data-component-id=\"s\""))
     #expect(h.contains("data-event=\"click\""))
@@ -641,29 +578,13 @@ func stepperSelfWires() {
     #expect(h.contains("id=\"s-inc\""))
 }
 
-@Test("WebUIDrawer self-wires its close button")
-func drawerSelfWires() {
-    let v = WebUIDrawer(title: "t", id: "d", onDismiss: { _ in [] }) { Text("body") }
-    let h = v.markup.html
-    #expect(h.contains("data-component-id=\"d\""))
-    #expect(h.contains("id=\"d-close\""))
-}
-
-@Test("WebUIMenu self-wires each item")
+@Test("Menu self-wires each item")
 func menuSelfWires() {
-    let v = WebUIMenu<String>(items: [.init("A"), .init("B")], id: "m", onSelect: { _ in [] })
+    let v = Menu(items: [MenuItem<String>("A"), MenuItem<String>("B")], id: "m", style: .menu, onSelect: { _, _ in [] })
     let h = v.markup.html
     #expect(h.contains("data-component-id=\"m\""))
     #expect(h.contains("id=\"m-item-0\""))
     #expect(h.contains("id=\"m-item-1\""))
-}
-
-@Test("WebUISlider self-wires its range input")
-func sliderSelfWires() {
-    let v = WebUISlider(50, id: "sl", onChange: { _ in [] })
-    let h = v.markup.html
-    #expect(h.contains("data-component-id=\"sl-input\""))
-    #expect(h.contains("data-event=\"input\""))
 }
 
 // MARK: - Curated-set self-wiring tests (subagent-wired components)
@@ -704,14 +625,6 @@ func actionSheetSelfWires() {
     #expect(h.contains("id=\"as-cancel\""))
 }
 
-@Test("WebUIBottomSheet self-wires its close button")
-func bottomSheetSelfWires() {
-    let v = WebUIBottomSheet(title: "t", id: "bs", onDismiss: { _ in [] }) { Text("body") }
-    let h = v.markup.html
-    #expect(h.contains("data-component-id=\"bs\""))
-    #expect(h.contains("id=\"bs-close\""))
-}
-
 @Test("WebUIDropdown self-wires its trigger as the boundary")
 func dropdownSelfWires() {
     let v = WebUIDropdown("Options", id: "dd", onSelect: { _ in [] }) { Text("x") }
@@ -733,9 +646,9 @@ func lightboxSelfWires() {
     #expect(h.contains("id=\"lb-close\""))
 }
 
-@Test("WebUIContextMenu self-wires via inner menu")
+@Test("a context menu's inner Menu self-wires each item")
 func contextMenuSelfWires() {
-    let v = WebUIContextMenu<String>(items: [.init("A")], id: "cm", onSelect: { _ in [] })
+    let v = Menu(items: [MenuItem<String>("A")], id: "cm", style: .menu, onSelect: { _, _ in [] })
     let h = v.markup.html
     #expect(h.contains("data-component-id=\"cm\""))
     #expect(h.contains("id=\"cm-item-0\""))
@@ -751,9 +664,9 @@ func calendarSelfWires() {
     #expect(h.contains("id=\"\(days[1])\""))
 }
 
-@Test("WebUIDatePicker self-wires days")
+@Test("DatePicker self-wires days")
 func datePickerSelfWires() {
-    let v = WebUIDatePicker(month: "Jan", days: [.init(1)], id: "dp", onChange: { _ in [] })
+    let v = DatePicker(month: "Jan", days: [.init(1)], id: "dp", onChange: { _ in [] })
     let h = v.markup.html
     #expect(h.contains("data-component-id=\"dp\""))
     #expect(h.contains("id=\"dp-day-0\""))

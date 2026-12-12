@@ -35,10 +35,10 @@ func calendarBytes() {
     #expect(html == "<div class=\"calendar\" data-component-id=\"cal\" data-event=\"click\"><div class=\"calendar__header\"><div class=\"calendar__month\">December &amp; &lt;2026&gt;</div><div class=\"calendar__nav\"><button aria-label=\"Previous\">‹</button><button aria-label=\"Next\">›</button><button class=\"calendar__today\">Today</button></div></div><div class=\"calendar__grid\"><div class=\"calendar__weekday\">S</div><div class=\"calendar__weekday\">M</div><div class=\"calendar__weekday\">T</div><div class=\"calendar__weekday\">W</div><div class=\"calendar__weekday\">T</div><div class=\"calendar__weekday\">F</div><div class=\"calendar__weekday\">S</div><button class=\"calendar__day calendar__day--muted\" id=\"\(childToken("cal", "calendar.day", 0))\">1</button><button class=\"calendar__day calendar__day--selected calendar__day--today calendar__day--range calendar__day--event\" id=\"\(childToken("cal", "calendar.day", 1))\">2<span class=\"calendar__events\"><i class=\"calendar__event-dot\"></i><i class=\"calendar__event-dot\"></i></span></button><button class=\"calendar__day calendar__day--event\" id=\"\(childToken("cal", "calendar.day", 2))\">3<span class=\"calendar__events\"><i class=\"calendar__event-dot\"></i><i class=\"calendar__event-dot\"></i><i class=\"calendar__event-dot\"></i></span></button><button class=\"calendar__day\" id=\"\(childToken("cal", "calendar.day", 3))\">4</button></div></div>")
 }
 
-/// the deprecated forwarder, through the promoted DatePicker
-@Test("WebUIDatePicker keeps its pinned bytes")
+/// the promoted month grid
+@Test("DatePicker keeps its pinned bytes")
 func datePickerBytes() {
-    let html = WebUIDatePicker(month: "Jan", days: [.init(1, muted: true, disabled: true, selected: true, today: true, rangeStart: true, rangeEnd: true, inRange: true)], id: "dp", onChange: handler).markup.html
+    let html = DatePicker(month: "Jan", days: [.init(1, muted: true, disabled: true, selected: true, today: true, rangeStart: true, rangeEnd: true, inRange: true)], id: "dp", onChange: handler).markup.html
     #expect(html == "<div class=\"date-picker\" data-component-id=\"dp\" data-event=\"click\"><div class=\"date-picker__header\"><button class=\"date-picker__nav\" aria-label=\"Previous\">‹</button><div class=\"date-picker__month\">Jan</div><button class=\"date-picker__nav\" aria-label=\"Next\">›</button></div><div class=\"date-picker__grid\"><div class=\"date-picker__weekday\">S</div><div class=\"date-picker__weekday\">M</div><div class=\"date-picker__weekday\">T</div><div class=\"date-picker__weekday\">W</div><div class=\"date-picker__weekday\">T</div><div class=\"date-picker__weekday\">F</div><div class=\"date-picker__weekday\">S</div><button class=\"date-picker__day date-picker__day--muted date-picker__day--disabled date-picker__day--selected date-picker__day--today date-picker__day--range-start date-picker__day--range-end date-picker__day--in-range\" id=\"dp-day-0\" disabled>1</button></div></div>")
 }
 
@@ -113,23 +113,9 @@ func masonryBytes() {
 }
 
 /// the range input's attribute order, aria-valuenow and the fixed-point fill
-@Test("WebUISlider keeps its pinned bytes")
-func sliderBytes() {
-    let html = WebUISlider(37.5, min: 0, max: 100, size: .lg, vertical: true, showLabels: true, minLabel: "lo", maxLabel: "hi", id: "sl", onChange: handler).markup.html
-    #expect(html == "<div class=\"slider slider--lg slider--vertical\"><input type=\"range\" class=\"slider__input\" id=\"sl-input\" min=\"0.0\" max=\"100.0\" value=\"37.5\" aria-valuenow=\"37.5\" data-component-id=\"sl-input\" data-event=\"input\"><div class=\"slider__track\"><div class=\"slider__fill\" style=\"width:100.00%\"></div><span class=\"slider__thumb\" style=\"left:100.00%\"></span></div><div class=\"slider__ticks\"><span class=\"slider__tick\"></span><span class=\"slider__tick\"></span><span class=\"slider__tick\"></span><span class=\"slider__tick\"></span><span class=\"slider__tick\"></span><span class=\"slider__tick\"></span><span class=\"slider__tick\"></span><span class=\"slider__tick\"></span><span class=\"slider__tick\"></span><span class=\"slider__tick\"></span><span class=\"slider__tick\"></span></div><div class=\"slider__labels\"><span>lo</span><span>hi</span></div></div>")
-}
-
-/// the deprecated forwarder, through the promoted Toggle
-@Test("WebUIToggle keeps its pinned bytes")
-func toggleBytes() {
-    let html = WebUIToggle("L & <x>", checked: true, size: .lg, labelLeft: true, loading: true, disabled: true, id: "tg", onChange: handler).markup.html
-    #expect(html == "<label class=\"toggle toggle--lg toggle--label-left toggle--loading toggle--disabled\"><span class=\"toggle__label\">L &amp; &lt;x&gt;</span><input type=\"checkbox\" class=\"toggle__input\" id=\"tg-input\" checked disabled data-component-id=\"tg-input\" data-event=\"change\"><span class=\"toggle__track\"><span class=\"toggle__thumb\"></span></span></label>")
-}
-
-/// the deprecated forwarder, through the promoted Stepper
-@Test("WebUIStepper keeps its pinned bytes")
+@Test("Stepper keeps its pinned bytes")
 func stepperBytes() {
-    let html = WebUIStepper(4, size: .sm, id: "st", onChange: handler).markup.html
+    let html = Stepper(4, size: .sm, id: "st", onChange: handler).markup.html
     #expect(html == "<div class=\"stepper stepper--sm\" data-component-id=\"st\" data-event=\"click\" role=\"group\" aria-label=\"Stepper\"><button class=\"stepper__btn\" id=\"st-dec\" aria-label=\"Decrease\">−</button><span class=\"stepper__value\">4</span><button class=\"stepper__btn\" id=\"st-inc\" aria-label=\"Increase\">+</button></div>")
 }
 
@@ -227,16 +213,9 @@ func inputGroupBytes() {
     #expect(html == "<div class=\"input input--with-affix input--error\"><span class=\"input__affix input__affix--left\"><svg class=\"icon icon--sm\" viewBox=\"0 0 24 24\" width=\"0.75em\" height=\"0.75em\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"butt\" stroke-linejoin=\"miter\" aria-hidden=\"true\"><polygon points=\"12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2\"/></svg></span><span class=\"input__prefix\">$</span><input class=\"input__el\" type=\"email\" id=\"ig\" aria-label=\"Amount\" name=\"amt\" placeholder=\"p &amp; &lt;x&gt;\" value=\"1 &amp; 2\" aria-invalid=\"true\" disabled><span class=\"input__suffix input__suffix--error\">USD</span></div>")
 }
 
-/// the deprecated forwarder, through the promoted LabeledContent
-@Test("WebUIField keeps its pinned bytes")
+/// the promoted labelled form row
+@Test("LabeledContent keeps its pinned bytes")
 func fieldBytes() {
-    let html = WebUIField(label: "L", controlID: "c", required: true, note: "n", noteKind: .error, count: "1 / 2", helper: "h", helperIsError: true, content: { Text("ctl") }).markup.html
+    let html = LabeledContent(label: "L", controlID: "c", required: true, note: "n", noteKind: .error, count: "1 / 2", helper: "h", helperIsError: true, content: { Text("ctl") }).markup.html
     #expect(html == "<div class=\"field\"><div class=\"field__row\"><label class=\"field__label field__label--required\" for=\"c\">L</label><span class=\"field__hint field__hint--error\">n</span><span class=\"field__count\">1 / 2</span></div>ctl<span class=\"field__helper field__helper--error\">h</span></div>")
-}
-
-/// the inline flex style, the group role, the routed root and aria-pressed
-@Test("WebUIToggleGroup keeps its pinned bytes")
-func toggleGroupBytes() {
-    let html = WebUIToggleGroup(options: [.init("a", "A & <x>", selected: true), .init("b", "B")], id: "tgrp", onToggle: handler).markup.html
-    #expect(html == "<div style=\"display: flex; flex-wrap: wrap; gap: var(--space-2)\" id=\"tgrp\" role=\"group\" data-component-id=\"tgrp\" data-event=\"click\"><button type=\"button\" class=\"chip chip--filter chip--filter-active\" id=\"tgrp-opt-0\" aria-pressed=\"true\">A &amp; &lt;x&gt;</button><button type=\"button\" class=\"chip chip--filter\" id=\"tgrp-opt-1\">B</button></div>")
 }

@@ -44,41 +44,10 @@ private func elementIDs(in html: String) -> [String] {
     return ids
 }
 
-private let handler: EventHandler = { _ in [] }
-
 @Suite("design system core identity", .serialized)
 struct DesignSystemCoreIdentityTests {
 
     // MARK: the two typed doors
-
-    @Test("a dom target names a button and the pair its onTap routes under")
-    func buttonFromTarget() {
-        let target = MintedDOMTarget("u22.button.primary")
-        let html = renderPass(EventRouter()) {
-            WebUIButton("Go", id: target, onTap: handler)
-        }
-        #expect(html.contains("id=\"\(target.idToken)\""), "emitted: \(html)")
-        #expect(html.contains("data-component-id=\"\(target.idToken)\""), "emitted: \(html)")
-        #expect(html.contains("data-event=\"click\""), "emitted: \(html)")
-    }
-
-    @Test("a declaration-site id names a button, byte for byte")
-    func buttonFromElementID() {
-        let identity = ElementID()
-        let html = renderPass(EventRouter()) { WebUIButton("Go", id: identity) }
-        #expect(html.contains("id=\"\(identity.domID)\""), "emitted: \(html)")
-        #expect(html.contains("class=\"button button--primary button--md\""), "emitted: \(html)")
-    }
-
-    @Test("an input's id and its label's for are one identity")
-    func inputLabelAssociation() {
-        let target = MintedDOMTarget("u22.input.email")
-        let html = renderPass(EventRouter()) {
-            WebUIInput(placeholder: "you@example.com", id: target, label: "Email")
-        }
-        #expect(html.contains("class=\"input__label\" for=\"\(target.idToken)\""), "emitted: \(html)")
-        #expect(html.contains("id=\"\(target.idToken)\""), "emitted: \(html)")
-    }
 
     @Test("a card's root is named by the identity its caller holds")
     func cardRoot() {
@@ -108,22 +77,18 @@ struct DesignSystemCoreIdentityTests {
 
     // MARK: dismissal identity (the U15 defect folded onto makeDismissal)
 
-    @Test("alert, toast and modal mint a structural root when the caller names none")
+    @Test("a toast mints a structural root when the caller names none")
     func dismissiblesCarryStructuralRoots() {
         let router = EventRouter()
         // the structural root is the *wired* dismissal's identity: a
         // dismissible with no handler ships the static marker and no id at all
         // (the 1.x behaviour, kept).
         let nothing: DismissHandler = { _, _ in [] }
-        let alert = renderPass(router) { WebUIAlert(message: "m").onDismiss(nothing) }
         let toast = renderPass(router) { WebUIToast(message: "m").onDismiss(nothing) }
-        let modal = renderPass(router) { WebUIModal(title: "t") { Text("b") }.onDismiss(nothing) }
 
-        for (name, html) in [("alert", alert), ("toast", toast), ("modal", modal)] {
-            let roots = elementIDs(in: html)
-            #expect(roots.first?.hasPrefix("i-") == true, "\(name) root is a token, emitted: \(html)")
-            #expect(!html.contains("id=\"e0\""), "\(name) root is not a bare counter, emitted: \(html)")
-        }
+        let roots = elementIDs(in: toast)
+        #expect(roots.first?.hasPrefix("i-") == true, "toast root is a token, emitted: \(toast)")
+        #expect(!toast.contains("id=\"e0\""), "toast root is not a bare counter, emitted: \(toast)")
     }
 
     @Test("a wired dismissal hands its handler the root the markup shipped")

@@ -235,18 +235,4 @@ struct DesignSystemDataIdentityTests {
 		#expect(ids.allSatisfy(isMinted), "\(ids)")
 		#expect(Set(ids).count == 2, "\(ids)")
 	}
-
-	// MARK: - virtual list
-
-	@Test("virtual list: the row window carries no ids")
-	func virtualListHasNoIDs() {
-		// the binder recycles a row by `data-virtual-row` and renumbers
-		// `data-virtual-index` in place; an id would be a second, stale key.
-		let html = WebUIVirtualList(itemCount: 50, itemHeight: 10, overscan: 1, viewportHeight: 40) { index in
-			Text(String(index)).viewNode
-		}.markup.html
-
-		#expect(values(of: "id", in: html).isEmpty, "no id is minted where the binder addresses rows by data attribute: \(html)")
-		#expect(html.contains("data-virtual-row"), "\(html)")
-	}
 }

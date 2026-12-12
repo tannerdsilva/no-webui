@@ -12,50 +12,9 @@ private func renderIn<R: View>(_ router: EventRouter = EventRouter(), _ build: (
     RenderContext.$current.withValue(RenderContext(router: router)) { build().markup.html }
 }
 
-private func renderSansContext<R: View>(_ build: () -> R) -> String {
-    build().markup.html
-}
-
-private let handler: EventHandler = { _ in [] }
-
 @Suite("design system core facelift", .serialized)
 struct DesignSystemCoreFaceliftTests {
 
-
-    @Test("button: appearance, size and the self-wiring tap pair")
-    func button() {
-        #expect(renderIn { WebUIButton("Go") }.contains("class=\"button button--primary button--md\""))
-        #expect(renderIn { WebUIButton("Go", appearance: .danger, size: .sm) }.contains("class=\"button button--danger button--sm\""))
-
-        let wired = renderIn { WebUIButton("Go", id: "btn-go", onTap: handler) }
-        #expect(wired.contains("data-component-id=\"btn-go\""))
-        #expect(wired.contains("data-event=\"click\""))
-
-        // a render context mints the id when the caller leaves it nil; outside
-        // one, the explicit pair still ships so a re-render keeps routing.
-        #expect(renderIn { WebUIButton("Go", onTap: handler) }.contains("data-component-id=\"c0\""))
-        let contextFree = renderSansContext { WebUIButton("Go", id: "btn-go", onTap: handler) }
-        #expect(contextFree.contains("data-component-id=\"btn-go\""))
-
-        #expect(renderIn { WebUIButton("Go", disabled: true, id: "b1", fullWidth: true, loading: true) }
-            == "<button id=\"b1\" class=\"button button--primary button--md button--full button--loading\" disabled aria-busy=\"true\"><span class=\"button__spinner\"></span><span class=\"button__label\">Go</span></button>")
-    }
-
-    @Test("input: label association, wrapper and help text")
-    func input() {
-        #expect(renderIn { WebUIInput() } == "<div class=\"input-wrapper\"><input type=\"text\" class=\"input \" placeholder=\"\"></div>")
-
-        let labelled = renderIn { WebUIInput(placeholder: "Name", id: "name", label: "Your name", helpText: "help") }
-        #expect(labelled.contains("class=\"input__label\" for=\"name\""))
-        #expect(labelled.contains("class=\"input-wrapper\""))
-        #expect(labelled.contains("placeholder=\"Name\""))
-        #expect(labelled.contains("class=\"input__help\""))
-
-        let error = renderIn { WebUIInput(state: .error, disabled: true, id: "f1", helpText: "bad") }
-        #expect(error.contains("class=\"input input--error\""))
-        #expect(error.contains(" disabled"))
-        #expect(error.contains("input__help input__help--error"))
-    }
 
     @Test("card: base surface, anatomy slots and the action bar")
     func card() {
@@ -90,28 +49,13 @@ struct DesignSystemCoreFaceliftTests {
             .contains("class=\"badge badge--success badge--sm badge--dot\""))
     }
 
-    @Test("alert: role, tone and the wired dismissal button")
-    func alert() {
-        let plain = renderIn { WebUIAlert(tone: .danger, title: "Error", message: "boom", dismissible: true) }
-        #expect(plain.contains("class=\"alert alert--danger\" role=\"alert\""))
-        #expect(plain.contains("alert__title"))
-        #expect(plain.contains("alert__message"))
-        #expect(plain.contains("class=\"alert__close\" data-dismiss"))
-
-        let wired = renderIn { WebUIAlert(tone: .info, message: "m", dismissible: true, id: "a3").onDismiss { _, _ in [] } }
-        #expect(wired.contains("data-component-id=\"c0\""))
-        #expect(wired.contains("data-event=\"click\""))
-        #expect(wired.contains("id=\"a3\""))
-        #expect(wired.contains("&times;"))
-    }
-
-    @Test("tabs: forwards to TabView with the routed selected tab")
+    @Test("tabs: TabView renders the routed selected tab")
     func tabs() {
-        let plain = renderIn { WebUITabs(tabs: [TabItem(id: "a", label: "A")], activeTab: "a") }
+        let plain = renderIn { TabView<String>(tabs: [TabView<String>.Tab(id: "a", label: "A")], activeTab: "a") }
         #expect(plain.contains("role=\"tablist\""))
         #expect(plain.contains("aria-selected=\"true\""))
 
-        let wired = renderIn { WebUITabs(tabs: [TabItem(id: "a", label: "A")], activeTab: "a", id: "t1", onSelect: { _, _ in [] }) }
+        let wired = renderIn { TabView<String>(tabs: [TabView<String>.Tab(id: "a", label: "A")], activeTab: "a", id: "t1", onSelect: { _, _ in [] }) }
         #expect(wired.contains("id=\"t1-a\""))
         #expect(wired.contains("data-component-id=\"t1-a\""))
         #expect(wired.contains("data-event=\"click\""))
@@ -129,9 +73,9 @@ struct DesignSystemCoreFaceliftTests {
         #expect(image.contains("<img class=\"avatar__img\" src=\"/a.png\" alt=\"JD\">"))
     }
 
-    @Test("progress: forwards to ProgressView")
+    @Test("progress: ProgressView renders the labelled bar")
     func progress() {
-        let progress = renderIn { WebUIProgress(value: 0.5, tone: .warning, showLabel: true, size: .md) }
+        let progress = renderIn { ProgressView(value: 0.5, tone: .warning, showLabel: true, size: .md) }
         #expect(progress.contains("progress progress--warning"))
         #expect(progress.contains("aria-valuenow"))
     }
@@ -158,39 +102,6 @@ struct DesignSystemCoreFaceliftTests {
         #expect(wired.contains("data-component-id=\"c0\""))
         #expect(wired.contains("data-event=\"click\""))
         #expect(wired.contains("&times;"))
-    }
-
-    @Test("modal: dialog contract, title id and the wired close button")
-    func modal() {
-        let plain = renderIn { WebUIModal(title: "Confirm", id: "m1") { Text("sure?") } }
-        #expect(plain.contains("class=\"modal-overlay\" id=\"m1\""))
-        #expect(plain.contains("role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"m1-title\""))
-        #expect(plain.contains("<h2 class=\"modal__title\" id=\"m1-title\">Confirm</h2>"))
-        #expect(plain.contains("modal__body"))
-
-        let footer = renderIn { WebUIModal(title: "t", id: "m2", content: { Text("b") }, footer: { Button("ok") }) }
-        #expect(footer.contains("modal__footer"))
-
-        let wired = renderIn { WebUIModal(title: "t", id: "m3") { Text("b") }.onDismiss { _, _ in [] } }
-        #expect(wired.contains("data-component-id=\"c0\""))
-        #expect(wired.contains("data-event=\"click\""))
-        #expect(wired.contains("id=\"m3\""))
-
-        // no caller id: the dismissal mints the overlay's *structural* identity
-        // (`Dismissible.makeDismissal`), so the root id is the token's `i-…`
-        // spelling rather than a bare `e0` counter — a re-render of the same
-        // instance re-mints the same token. the title id keeps the historical
-        // empty-prefix spelling.
-        let minted = renderIn { WebUIModal(title: "Confirm") { Text("b") }.onDismiss { _, _ in [] } }
-        #expect(minted.contains("<div class=\"modal-overlay\" id=\"i-"))
-        #expect(minted.contains("<div class=\"modal\" role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"-title\"><div class=\"modal__header\"><h2 class=\"modal__title\" id=\"-title\">Confirm</h2><button class=\"modal__close\" data-dismiss data-component-id=\"c0\" data-event=\"click\" aria-label=\"Close\">&times;</button></div><div class=\"modal__body\">b</div></div></div>"))
-        #expect(!minted.contains("id=\"e0\""), "the root id is a token, not a bare counter")
-
-        // outside a render pass the close button keeps the static marker.
-        let contextFree = renderSansContext { WebUIModal(title: "Confirm") { Text("b") }.onDismiss { _, _ in [] } }
-        #expect(contextFree.contains("class=\"modal-overlay\""))
-        #expect(contextFree.contains("class=\"modal__close\" data-dismiss"))
-        #expect(!contextFree.contains("data-component-id"))
     }
 
     @Test("table: plain geometry")
@@ -335,7 +246,7 @@ struct DesignSystemCoreFaceliftTests {
 
     @Test("circular progress: forwards to ProgressView")
     func circularProgress() {
-        let ring = renderIn { WebUICircularProgress(value: 0.25, label: "25%", tone: .danger, size: .lg, ariaLabel: "disk") }
+        let ring = renderIn { ProgressView(value: 0.25, label: "25%", tone: .danger, size: .lg, ariaLabel: "disk").progressViewStyle(.circular) }
         #expect(ring.contains("ring"))
         #expect(ring.contains("aria-label=\"disk\""))
     }

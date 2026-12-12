@@ -6,8 +6,8 @@ import WebUIDesignSystem
 // U19 — the Form and Comms composites derive their child ids from one root
 // identity instead of spelling `"<id>-suffix"`.
 //
-// a readable root keeps every byte the 1.x renderer emitted (`id: "sl"` still
-// renders `sl-input`), because a page that named its control by string already
+// a readable root keeps every byte the 1.x renderer emitted (`id: "tag"` still
+// renders `tag-remove`), because a page that named its control by string already
 // addresses those ids. a structural root — an `ElementID` a declaration site
 // minted, or the token a handler mints when the caller named no id — folds the
 // root's 8-byte token into every child, so no child id is a string the
@@ -51,32 +51,6 @@ private func attribute(_ name: String, in html: String) -> String? {
 }
 
 @Suite struct DesignSystemFormCommsIdentityTests {
-
-	// MARK: - slider
-
-	@Test func sliderReadableRootKeepsTheLegacySuffix() {
-		let html = rendered(WebUISlider(50, id: "sl", onChange: { _ in [] }))
-		#expect(attribute("id", in: html) == "sl-input", "got: \(html)")
-		#expect(attribute("data-component-id", in: html) == "sl-input")
-		#expect(attribute("data-event", in: html) == "input")
-	}
-
-	@Test func sliderTypedRootFoldsTheDeclaredToken() {
-		let site = ElementID()
-		let html = renderedWired(WebUISlider(50, id: site, onChange: { _ in [] }))
-		let expected = site.token.child("input").domID
-		#expect(attribute("id", in: html) == expected, "got: \(html)")
-		#expect(attribute("data-component-id", in: html) == expected)
-		#expect(!html.contains(site.domID + "-input"), "a token root spells no readable suffix: \(html)")
-	}
-
-	@Test func sliderWiresWithNoCallerID() {
-		let html = renderedWired(WebUISlider(50, onChange: { _ in [] }))
-		let id = attribute("id", in: html) ?? ""
-		#expect(id.hasPrefix("i-"), "the handler mints the input's identity: \(html)")
-		#expect(attribute("data-component-id", in: html) == id)
-		#expect(attribute("data-event", in: html) == "input")
-	}
 
 	// MARK: - otp
 
@@ -169,27 +143,6 @@ private func attribute(_ name: String, in html: String) -> String? {
 		#expect(attribute("data-component-id", in: html) == site.token.domID)
 	}
 
-	@Test func toggleGroupChipsFoldTheDeclaredToken() {
-		let site = ElementID()
-		let html = renderedWired(WebUIToggleGroup(options: [.init("a", "A", selected: true), .init("b", "B")],
-		                                           id: site, onToggle: { _ in [] }))
-		let chips = (0..<2).map { site.token.child("opt").child($0).domID }
-		#expect(attribute("id", in: html) == site.domID, "got: \(html)")
-		#expect(html.contains("id=\"\(chips[0])\""), "got: \(html)")
-		#expect(html.contains("id=\"\(chips[1])\""), "got: \(html)")
-	}
-
-	// MARK: - toggle
-
-	@Test func toggleInputFoldsTheDeclaredToken() {
-		let site = ElementID()
-		let html = renderedWired(WebUIToggle("x", id: site, onChange: { _ in [] }))
-		let expected = site.token.child("input").domID
-		#expect(attribute("id", in: html) == expected, "got: \(html)")
-		#expect(attribute("data-component-id", in: html) == expected)
-		#expect(attribute("data-event", in: html) == "change")
-	}
-
 	// MARK: - card input
 
 	@Test func cardInputWiresItsLabelPairsWhenNamed() {
@@ -226,12 +179,12 @@ private func attribute(_ name: String, in html: String) -> String? {
 	// MARK: - the mint is per declaration
 
 	@Test func autoMintedIDsAreDistinctPerComponent() {
-		let slider = renderedWired(WebUISlider(50, onChange: { _ in [] }))
+		let multiSelect = renderedWired(WebUIMultiSelect(options: [.init("A")], onChange: { _ in [] }))
 		let otp = renderedWired(WebUIOTP(length: 2, onChange: { _ in [] }))
-		let sliderID = attribute("id", in: slider) ?? ""
+		let multiSelectID = attribute("id", in: multiSelect) ?? ""
 		let otpID = attribute("id", in: otp) ?? ""
-		#expect(sliderID.hasPrefix("i-") && otpID.hasPrefix("i-"), "got: \(sliderID) / \(otpID)")
-		#expect(sliderID != otpID, "two declarations must not share one minted token")
+		#expect(multiSelectID.hasPrefix("i-") && otpID.hasPrefix("i-"), "got: \(multiSelectID) / \(otpID)")
+		#expect(multiSelectID != otpID, "two declarations must not share one minted token")
 	}
 
 	// MARK: - banner

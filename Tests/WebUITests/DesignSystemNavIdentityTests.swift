@@ -252,24 +252,11 @@ struct DesignSystemNavIdentityTests {
 		#expect(html.contains("id=\"\(base.child("cancel").domID)\""), "got: \(html)")
 	}
 
-	@Test("drawer: a typed target names the root, the scrim and the close control")
-	func drawerTypedTarget() {
-		let html = rendered(
-			WebUIDrawer(title: "T", target: NavTarget.secondary, onDismiss: tapHandler) { Text("body") },
-			EventRouter()
-		)
-		let base = NavTarget.secondary.token
-		#expect(html.contains("id=\"\(base.domID)\""), "got: \(html)")
-		#expect(html.contains("id=\"\(base.child("close").domID)\""), "got: \(html)")
-		#expect(html.contains("data-drawer-toggle=\"\(base.domID)\""), "got: \(html)")
-		#expect(!html.contains("secondary-close"), "a typed root spells no readable suffix: \(html)")
-	}
-
 	// MARK: - the retired class literal
 
 	@Test("menu: the submenu panel carries its sheet class")
 	func menuSubmenuSheetClass() {
-		let html = markup(WebUIMenu<String>(items: [.init("Sub", submenuItems: [.init("Inner")])], id: "m"))
+		let html = markup(Menu(items: [MenuItem<String>("Sub", submenuItems: [MenuItem<String>("Inner")])], id: "m", style: .menu))
 		#expect(html.contains("class=\"menu menu__panel menu--submenu\""), "got: \(html)")
 	}
 
