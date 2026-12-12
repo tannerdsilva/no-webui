@@ -5,8 +5,8 @@ import SwiftSyntaxMacros
 struct WebUIDesignSystemMacroPlugin: CompilerPlugin {
     let providingMacros: [Macro.Type] = [
         WebUIThemeMacro.self,
-        WiredMacro.self,
-        WireGroupMacro.self,
+        IDScopeMacro.self,
+        AnchorScopeMacro.self,
         ComponentMacro.self,
         StyledElementMacro.self,
         AxisMacro.self,
