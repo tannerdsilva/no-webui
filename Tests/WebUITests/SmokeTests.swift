@@ -113,6 +113,67 @@ func validateBEMClasses(_ html: String) -> [String] {
     return issues
 }
 
+// MARK: - Core Component Builders
+//
+// the design system's retired twins each composed a few core doors. these
+// builders spell those compositions once, so a smoke test names the same bytes
+// every page names — and the structural assertions below run over core-rendered
+// markup rather than a legacy wrapper.
+
+/// one alert block: the sheet's `alert` panel, its tone class and the
+/// `role="alert"` contract — `Div { }` with the alert classes, the door the
+/// retired component named.
+func alertBlock(_ tone: Tone, _ message: String, dismissible: Bool = false) -> some View {
+    let toneClass: String
+    switch tone {
+    case .neutral: toneClass = SheetClass.alertNeutral.css
+    case .primary, .secondary: toneClass = "alert--\(tone.rawValue)"
+    case .info: toneClass = SheetClass.alertInfo.css
+    case .success: toneClass = SheetClass.alertSuccess.css
+    case .warning: toneClass = SheetClass.alertWarning.css
+    case .danger: toneClass = SheetClass.alertDanger.css
+    }
+    let block = Div(class: ClassName(SheetClass.alert.css + " " + toneClass)) {
+        Text(message)
+        if dismissible {
+            // the sheet's own close affordance; the dismissal route is the
+            // page's business, and this block renders one statically.
+            Button("×", class: ClassName("alert__close"), type: .button)
+        }
+    }
+    return block.role(.alert)
+}
+
+/// one modal card: the sheet's `modal-overlay`/`modal` pair over the headless
+/// `Dialog`, the header with its titled heading and close affordance, and the
+/// body. the heading carries the `Dialog.Title` the content closure hands out,
+/// so the card's `aria-labelledby` and the heading name one identity.
+func modalCard(_ title: String, @ViewBuilder body: () -> some View) -> some View {
+    Dialog(
+        overlayClass: ClassName(SheetClass.modalOverlay.css),
+        cardClass: ClassName(SheetClass.modal.css)
+    ) { heading in
+        Div(class: ClassName(SheetClass.modalHeader.css)) {
+            Element(.h2, [.class(ClassName(SheetClass.modalTitle.css)), .id(heading)]) {
+                Text(title)
+            }
+            Button("Close", class: ClassName(SheetClass.modalClose.css), type: .button)
+        }
+        Div(class: ClassName(SheetClass.modalBody.css)) {
+            body()
+        }
+    }
+}
+
+/// the markup a view renders and the host layer its walk compiles: a folded
+/// style is two halves — the class token on the element and the rule in the
+/// sheet — and a smoke pass pins both.
+func foldedPage(_ view: some View) -> (html: String, sheet: String) {
+    let node = view.viewNode
+    let document = WebUIDocument(body: node, title: "fold", includeRuntime: false, stylesheetURL: nil)
+    return (node.markup.html, document.harvestedManifest.compiledStyles.css)
+}
+
 // MARK: - 1. Structural Integrity Tests
 
 @Suite("Structural Integrity")
@@ -184,7 +245,7 @@ struct StructuralTests {
 
     @Test("button is self-contained")
     func buttonBalanced() {
-        let html = WebUIButton("Click", appearance: .primary).markup.html
+        let html = Button("Click").buttonStyle(.primary).markup.html
         #expect(validateTagBalance(html))
         #expect(html.hasPrefix("<button"))
         #expect(html.hasSuffix("</button>"))
@@ -212,19 +273,26 @@ struct StructuralTests {
 @Suite("BEM Class Correctness")
 struct BEMTests {
 
-    @Test("WebUIButton uses correct BEM classes")
+    @Test("button uses the sheet's BEM classes")
     func buttonBEM() {
-        let html = WebUIButton("Submit", appearance: .primary, size: .lg).markup.html
+        let html = Button("Submit").buttonStyle(.primary).controlSize(.lg).markup.html
         #expect(html.contains("class=\"button button--primary button--lg\""))
         #expect(validateBEMClasses(html).isEmpty)
     }
 
-    @Test("WebUIButton all variants")
+    @Test("every button style contributes its own appearance class")
     func buttonAllVariants() {
-        let variants: [WebUIButton.Appearance] = [.primary, .secondary, .outline, .ghost, .danger, .success, .warning]
+        let variants: [(className: String, html: String)] = [
+            ("button--primary", Button("Test").buttonStyle(.primary).markup.html),
+            ("button--secondary", Button("Test").buttonStyle(.secondary).markup.html),
+            ("button--outline", Button("Test").buttonStyle(.outline).markup.html),
+            ("button--ghost", Button("Test").buttonStyle(.ghost).markup.html),
+            ("button--danger", Button("Test").buttonStyle(.danger).markup.html),
+            ("button--success", Button("Test").buttonStyle(.success).markup.html),
+            ("button--warning", Button("Test").buttonStyle(.warning).markup.html),
+        ]
         for variant in variants {
-            let html = WebUIButton("Test", appearance: variant).markup.html
-            #expect(html.contains("button--\(variant.rawValue.split(separator: "--").last!)"))
+            #expect(variant.html.contains(variant.className), "missing \(variant.className) in: \(variant.html)")
         }
     }
 
@@ -240,16 +308,16 @@ struct BEMTests {
         #expect(html.contains("class=\"badge badge--success badge--sm\""))
     }
 
-    @Test("WebUIAlert uses correct BEM classes")
+    @Test("alert block uses the sheet's BEM classes")
     func alertBEM() {
-        let html = WebUIAlert(tone: .warning, message: "Warning!").markup.html
+        let html = alertBlock(.warning, "Warning!").markup.html
         #expect(html.contains("class=\"alert alert--warning\""))
         #expect(html.contains("role=\"alert\""))
     }
 
-    @Test("WebUITabs uses correct BEM classes")
+    @Test("TabView uses the sheet's BEM classes")
     func tabsBEM() {
-        let html = WebUITabs(tabs: [TabItem(id: "a", label: "A"), TabItem(id: "b", label: "B")], activeTab: "a").markup.html
+        let html = TabView(tabs: [TabView<String>.Tab(id: "a", label: "A"), TabView<String>.Tab(id: "b", label: "B")], activeTab: "a").markup.html
         #expect(html.contains("class=\"tabs\""))
         #expect(html.contains("class=\"tabs__tab tabs__tab--active\""))
         #expect(html.contains("aria-selected=\"true\""))
@@ -263,9 +331,9 @@ struct BEMTests {
         #expect(html.contains("class=\"avatar__initials\""))
     }
 
-    @Test("WebUIProgress uses correct BEM classes")
+    @Test("ProgressView uses the sheet's BEM classes")
     func progressBEM() {
-        let html = WebUIProgress(value: 0.75, tone: .success, showLabel: true).markup.html
+        let html = ProgressView(value: 0.75, tone: .success, showLabel: true).markup.html
         #expect(html.contains("class=\"progress progress--success progress--md\""))
         #expect(html.contains("class=\"progress__bar\""))
         #expect(html.contains("class=\"progress__label\""))
@@ -289,9 +357,9 @@ struct BEMTests {
         #expect(html.contains("role=\"alert\""))
     }
 
-    @Test("WebUIModal uses correct BEM classes")
+    @Test("dialog card uses the sheet's BEM classes")
     func modalBEM() {
-        let html = WebUIModal(title: "Dialog") { Text("Content") }.markup.html
+        let html = modalCard("Dialog") { Text("Content") }.markup.html
         #expect(html.contains("class=\"modal-overlay\""))
         #expect(html.contains("class=\"modal\""))
         #expect(html.contains("class=\"modal__header\""))
@@ -562,16 +630,16 @@ struct BEMTests {
     @Test("no BEM class contains spaces")
     func noSpacesInClasses() {
         let views: [any View] = [
-            WebUIButton("A"),
+            Button("A"),
             WebUICard(elevation: .flat) { Text("") },
             WebUIBadge("B"),
-            WebUIAlert(tone: .info, message: "M"),
-            WebUITabs(tabs: [TabItem(id: "a", label: "A")], activeTab: "a"),
+            alertBlock(.info, "M"),
+            TabView(tabs: [TabView<String>.Tab(id: "a", label: "A")], activeTab: "a"),
             WebUIAvatar(initials: "X"),
-            WebUIProgress(value: 0.5),
+            ProgressView(value: 0.5),
             WebUISkeleton(),
             WebUIToast(tone: .info, message: "M"),
-            WebUIModal(title: "T") { Text("") },
+            modalCard("T") { Text("") },
             WebUITable<String>(headers: ["A"], rows: [[Text("1")]]),
             WebUIEmptyState(title: "T", message: "M"),
             WebUITooltip("T") { Text("") },
@@ -611,7 +679,7 @@ struct AttributeTests {
 
     @Test("boolean attributes use minimized syntax")
     func booleanAttributes() {
-        let html = WebUIButton("Disabled", disabled: true).markup.html
+        let html = Button("Disabled", disabled: true).markup.html
         #expect(html.contains(" disabled"))
         // should NOT be disabled="true" or disabled="disabled"
         #expect(!html.contains("disabled="))
@@ -619,17 +687,17 @@ struct AttributeTests {
 
     @Test("aria attributes are correct")
     func ariaAttributes() {
-        let modal = WebUIModal(title: "Test") { Text("Content") }.markup.html
+        let modal = modalCard("Test") { Text("Content") }.markup.html
         #expect(modal.contains("role=\"dialog\""))
         #expect(modal.contains("aria-modal=\"true\""))
 
-        let progress = WebUIProgress(value: 0.5).markup.html
+        let progress = ProgressView(value: 0.5).markup.html
         #expect(progress.contains("role=\"progressbar\""))
         #expect(progress.contains("aria-valuenow=\"50\""))
         #expect(progress.contains("aria-valuemin=\"0\""))
         #expect(progress.contains("aria-valuemax=\"100\""))
 
-        let alert = WebUIAlert(tone: .danger, message: "Error").markup.html
+        let alert = alertBlock(.danger, "Error").markup.html
         #expect(alert.contains("role=\"alert\""))
 
         let skeleton = WebUISkeleton().markup.html
@@ -638,14 +706,25 @@ struct AttributeTests {
         let banner = WebUIBanner(message: "Loading").markup.html
         #expect(banner.contains("role=\"status\""))
 
-        let tabs = WebUITabs(tabs: [TabItem(id: "a", label: "A")], activeTab: "a").markup.html
+        let tabs = TabView(tabs: [TabView<String>.Tab(id: "a", label: "A")], activeTab: "a").markup.html
         #expect(tabs.contains("role=\"tablist\""))
         #expect(tabs.contains("role=\"tab\""))
     }
 
     @Test("loading state adds aria-busy")
     func loadingAria() {
-        let html = WebUIButton("Save", loading: true).markup.html
+        // the wire `Button` carries no loading slot: the sheet's loading state
+        // is the `button--loading` class, the `aria-busy` contract and the
+        // spinner span the label sits beside.
+        let html = Button(
+            class: ClassName(SheetClass.button.css + " " + SheetClass.buttonPrimary.css + " button--loading"),
+            type: .button
+        ) {
+            Element(.span, [.class(ClassName(SheetClass.buttonSpinner.css))]) { EmptyView() }
+            Element(.span, [.class(ClassName(SheetClass.buttonLabel.css))]) { Text("Save") }
+        }
+        .aria(.busy(.yes))
+        .markup.html
         #expect(html.contains("aria-busy=\"true\""))
         #expect(html.contains("button--loading"))
         #expect(html.contains("button__spinner"))
@@ -736,16 +815,16 @@ struct EscapingTests {
         #expect(!html.contains("<b>"))
     }
 
-    @Test("WebUIButton label is escaped")
+    @Test("a styled button's label is escaped")
     func webuiButtonLabelEscaped() {
-        let html = WebUIButton("<script>").markup.html
+        let html = Button("<script>").buttonStyle(.primary).markup.html
         #expect(html.contains("&lt;script&gt;"))
         #expect(!html.contains("<script>"))
     }
 
-    @Test("WebUIAlert message is escaped")
+    @Test("alert block message is escaped")
     func webuiAlertEscaped() {
-        let html = WebUIAlert(tone: .info, message: "<script>").markup.html
+        let html = alertBlock(.info, "<script>").markup.html
         #expect(html.contains("&lt;script&gt;"))
     }
 
@@ -774,9 +853,9 @@ struct EscapingTests {
         #expect(html.contains("&lt;script&gt;"))
     }
 
-    @Test("WebUIModal title is escaped")
+    @Test("dialog card heading is escaped")
     func webuiModalEscaped() {
-        let html = WebUIModal(title: "<script>") { Text("") }.markup.html
+        let html = modalCard("<script>") { Text("") }.markup.html
         #expect(html.contains("&lt;script&gt;"))
     }
 
@@ -805,57 +884,87 @@ struct EscapingTests {
 @Suite("Modifier Chain Correctness")
 struct ModifierChainTests {
 
-    @Test("single modifier wraps content in span")
+    @Test("single modifier folds one colour class onto a span")
     func singleModifier() {
-        let html = Text("Hello").foregroundColor("red").markup.html
-        #expect(html == "<span style=\"color: red;\">Hello</span>")
-        #expect(validateTagBalance(html))
+        let style = Style([.color(.danger)])
+        let page = foldedPage(Text("Hello").foregroundStyle(.danger))
+        #expect(page.html == "<span class=\"\(style.token.cssClass)\">Hello</span>", "got: \(page.html)")
+        #expect(!page.html.contains("style="), "an inline style survived: \(page.html)")
+        #expect(page.sheet.contains(".\(style.token.cssClass){color:var(--color-danger);}"), "got: \(page.sheet)")
+        #expect(validateTagBalance(page.html))
     }
 
-    @Test("two modifiers merge into one style attribute")
+    @Test("two modifiers merge into one rule")
     func twoModifiers() {
-        let html = Text("Hello")
-            .foregroundColor("red")
-            .backgroundColor("blue")
-            .markup.html
-        // a SINGLE `style` attribute carrying BOTH declarations — the old
+        let style = Style([.color(.danger), .backgroundColor(.info)])
+        let page = foldedPage(
+            Div { Text("Hello") }
+                .foregroundStyle(.danger)
+                .background(.info)
+        )
+        // a SINGLE class token carrying BOTH declarations — the old
         // duplicate `style` attribute was dead bytes (browsers honor only
         // the first occurrence), so the later modifier never applied
-        #expect(html == "<span style=\"color: red; background-color: blue;\">Hello</span>")
-        #expect(validateTagBalance(html))
+        #expect(page.html == "<div class=\"\(style.token.cssClass)\">Hello</div>", "got: \(page.html)")
+        #expect(
+            page.sheet.contains(".\(style.token.cssClass){color:var(--color-danger);background-color:var(--color-info);}"),
+            "got: \(page.sheet)"
+        )
+        #expect(validateTagBalance(page.html))
     }
 
     @Test("three style modifiers merge in declaration order")
     func threeStyleModifiers() {
-        let html = Text("Box")
-            .padding(8)
-            .cornerRadius("4px")
-            .backgroundColor("var(--color-surface-2)")
-            .markup.html
-        #expect(html == "<span style=\"padding: 8px; border-radius: 4px; background-color: var(--color-surface-2);\">Box</span>")
-        #expect(validateTagBalance(html))
+        let style = Style([.padding(.two), .cornerRadius(.md), .backgroundColor(.backgroundSubtle)])
+        let page = foldedPage(
+            Div { Text("Box") }
+                .padding(.two)
+                .cornerRadius(.md)
+                .background(.backgroundSubtle)
+        )
+        #expect(page.html == "<div class=\"\(style.token.cssClass)\">Box</div>", "got: \(page.html)")
+        #expect(
+            page.sheet.contains(
+                ".\(style.token.cssClass){padding:var(--space-2);border-radius:var(--radius-md);background-color:var(--color-bg-subtle);}"
+            ),
+            "got: \(page.sheet)"
+        )
+        #expect(validateTagBalance(page.html))
     }
 
-    @Test("font modifier composes two inline styles")
+    @Test("font modifier composes size and weight in one rule")
     func fontModifier() {
-        let html = Text("Hello").font(size: 16, weight: "700").markup.html
-        #expect(html.contains("font-size: 16px"))
-        #expect(html.contains("font-weight: 700"))
-        #expect(validateTagBalance(html))
+        let style = Style([.fontSize(.base), .fontWeight(.bold)])
+        let page = foldedPage(Text("Hello").font(.body, weight: .bold))
+        #expect(page.html == "<span class=\"\(style.token.cssClass)\">Hello</span>", "got: \(page.html)")
+        #expect(
+            page.sheet.contains(
+                ".\(style.token.cssClass){font-size:var(--font-size-base);font-weight:var(--font-weight-bold);}"
+            ),
+            "got: \(page.sheet)"
+        )
+        #expect(validateTagBalance(page.html))
     }
 
-    @Test("padding + color + font chain")
+    @Test("padding + colour + font chain")
     func multiModifierChain() {
-        let html = Text("Styled")
-            .padding(12)
-            .foregroundColor("var(--color-text)")
-            .font(size: 14, weight: "500")
-            .markup.html
-        #expect(html.contains("padding: 12px"))
-        #expect(html.contains("color: var(--color-text)"))
-        #expect(html.contains("font-size: 14px"))
-        #expect(html.contains("font-weight: 500"))
-        #expect(validateTagBalance(html))
+        let style = Style([.padding(.three), .color(.text), .fontSize(.sm), .fontWeight(.medium)])
+        let page = foldedPage(
+            Div { Text("Styled") }
+                .padding(.three)
+                .foregroundStyle(.text)
+                .font(.subheadline, weight: .medium)
+        )
+        #expect(page.html == "<div class=\"\(style.token.cssClass)\">Styled</div>", "got: \(page.html)")
+        for declaration in [
+            "padding:var(--space-3);",
+            "color:var(--color-text);",
+            "font-size:var(--font-size-sm);",
+            "font-weight:var(--font-weight-medium);",
+        ] {
+            #expect(page.sheet.contains(declaration), "missing \(declaration) in \(page.sheet)")
+        }
+        #expect(validateTagBalance(page.html))
     }
 
     @Test("id modifier adds attribute")
@@ -890,14 +999,24 @@ struct ModifierChainTests {
 
     @Test("border modifier")
     func borderModifier() {
-        let html = Text("Boxed").border("1px solid red").markup.html
-        #expect(html.contains("border: 1px solid red"))
+        let style = Style([.border(.hairline, color: .danger)])
+        let page = foldedPage(Text("Boxed").border(.danger))
+        #expect(page.html == "<span class=\"\(style.token.cssClass)\">Boxed</span>", "got: \(page.html)")
+        #expect(
+            page.sheet.contains(".\(style.token.cssClass){border:var(--border-width) solid var(--color-danger);}"),
+            "got: \(page.sheet)"
+        )
     }
 
     @Test("cornerRadius modifier")
     func cornerRadiusModifier() {
-        let html = Text("Rounded").cornerRadius("8px").markup.html
-        #expect(html.contains("border-radius: 8px"))
+        let style = Style([.cornerRadius(.md)])
+        let page = foldedPage(Text("Rounded").cornerRadius(.md))
+        #expect(page.html == "<span class=\"\(style.token.cssClass)\">Rounded</span>", "got: \(page.html)")
+        #expect(
+            page.sheet.contains(".\(style.token.cssClass){border-radius:var(--radius-md);}"),
+            "got: \(page.sheet)"
+        )
     }
 
     @Test("fill() emits flex-grow, min-size floors, and cross-axis stretch")
@@ -918,10 +1037,17 @@ struct ModifierChainTests {
         #expect(html.contains("width: 220px"))
     }
 
-    @Test("style() emits an arbitrary declaration")
+    @Test("a typed declaration emits its property and token value")
     func styleModifier() {
-        let html = Text("Rule").style("border-bottom", "1px solid var(--color-border)").markup.html
-        #expect(html.contains("border-bottom: 1px solid var(--color-border)"))
+        let style = Style([.borderBottom(.hairline, color: .border)])
+        let page = foldedPage(Text("Rule").styled(style))
+        #expect(page.html == "<span class=\"\(style.token.cssClass)\">Rule</span>", "got: \(page.html)")
+        #expect(
+            page.sheet.contains(
+                ".\(style.token.cssClass){border-bottom:var(--border-width) solid var(--color-border);}"
+            ),
+            "got: \(page.sheet)"
+        )
     }
 }
 
@@ -1049,7 +1175,7 @@ struct DocumentTests {
     func validDocumentStructure() {
         let doc = HTMLDocument(
             title: "Test",
-            body: .trusted("<p>Hello</p>"),
+            body: { Paragraph("Hello") },
             styles: CSSStylesheet([CSSRule("p", [CSSDeclaration("color", "red")])]),
             scripts: "console.log('test');"
         )
@@ -1077,7 +1203,7 @@ struct DocumentTests {
     func devModeStructure() {
         let doc = HTMLDocument(
             title: "Dev",
-            body: .trusted("<p>Dev</p>"),
+            body: { Paragraph("Dev") },
             styles: CSSStylesheet([CSSRule("p", [CSSDeclaration("color", "red")])]),
             scripts: "console.log('dev');",
             devMode: true
@@ -1094,7 +1220,7 @@ struct DocumentTests {
     func customHead() {
         let doc = HTMLDocument(
             title: "Custom",
-            body: .trusted(""),
+            body: { EmptyView() },
             head: "<meta name=\"theme-color\" content=\"#10b89f\">"
         )
         let html = doc.markup.html
@@ -1106,7 +1232,7 @@ struct DocumentTests {
     func bodyAttributes() {
         let doc = HTMLDocument(
             title: "Styled",
-            body: .trusted(""),
+            body: { EmptyView() },
             bodyAttributes: "class=\"dark\" data-theme=\"dark\""
         )
         let html = doc.markup.html
@@ -1115,14 +1241,14 @@ struct DocumentTests {
 
     @Test("HTMLDocument title is escaped")
     func documentTitleEscaped() {
-        let doc = HTMLDocument(title: "<script>", body: .trusted(""))
+        let doc = HTMLDocument(title: "<script>", body: { EmptyView() })
         let html = doc.markup.html
         #expect(html.contains("<title>&lt;script&gt;</title>"))
     }
 
     @Test("HTMLDocument with empty styles and scripts")
     func emptyStylesAndScripts() {
-        let doc = HTMLDocument(title: "Minimal", body: .trusted("<p>Hi</p>"), includeRuntime: false)
+        let doc = HTMLDocument(title: "Minimal", body: { Paragraph("Hi") }, includeRuntime: false)
         let html = doc.markup.html
         #expect(!html.contains("<style>"))
         #expect(!html.contains("<script"))
@@ -1133,7 +1259,7 @@ struct DocumentTests {
 
     @Test("HTMLDocument includes JS runtime by default")
     func includesRuntimeByDefault() {
-        let doc = HTMLDocument(title: "Runtime", body: .trusted("<p>Test</p>"))
+        let doc = HTMLDocument(title: "Runtime", body: { Paragraph("Test") })
         let html = doc.markup.html
         #expect(html.contains("<meta name=\"webui-config\""))
         #expect(!html.contains("WebUIRuntime"))
@@ -1342,17 +1468,24 @@ struct EdgeCaseTests {
         #expect(html.contains("min-width:0px"))
     }
 
-    @Test("WebUIButton with fullWidth")
+    @Test("a full-width button names the sheet's own class")
     func buttonFullWidth() {
-        let html = WebUIButton("Full", fullWidth: true).markup.html
+        // the sheet declares `button--full` (width: 100%); the typed button
+        // carries it through the class door, the same spelling the showcase
+        // page uses for its full-width demo.
+        let html = Button(
+            "Full",
+            class: ClassName(SheetClass.button.css + " " + SheetClass.buttonPrimary.css + " button--full"),
+            type: .button
+        ).markup.html
         #expect(html.contains("button--full"))
     }
 
-    @Test("WebUIProgress clamps value to [0, 1]")
+    @Test("ProgressView clamps value to [0, 1]")
     func progressClamping() {
-        let over = WebUIProgress(value: 1.5).markup.html
+        let over = ProgressView(value: 1.5).markup.html
         #expect(over.contains("width: 100%"))
-        let under = WebUIProgress(value: -0.5).markup.html
+        let under = ProgressView(value: -0.5).markup.html
         #expect(under.contains("width: 0%"))
     }
 
@@ -1415,7 +1548,7 @@ struct IntegrationTests {
                     Link("Home", href: "/")
                     Link("Dashboard", href: "/dashboard")
                 }
-                WebUIButton("Profile", appearance: .ghost, size: .sm)
+                Button("Profile").buttonStyle(.ghost).controlSize(.sm)
             }
             Main(class: "app-main") {
                 Section(id: "welcome") {
@@ -1425,7 +1558,7 @@ struct IntegrationTests {
                 Grid(columns: .fraction(2), spacing: 20) {
                     WebUICard(elevation: .elevated) {
                         Heading("Stats", level: .h2)
-                        WebUIProgress(value: 0.8, tone: .success, showLabel: true)
+                        ProgressView(value: 0.8, tone: .success, showLabel: true)
                         WebUIBadge("+12%", tone: .success)
                     }
                     WebUICard(elevation: .outlined) {
@@ -1441,7 +1574,7 @@ struct IntegrationTests {
                         )
                     }
                 }
-                WebUIAlert(tone: .info, message: "Your subscription renews in 7 days.", dismissible: true)
+                alertBlock(.info, "Your subscription renews in 7 days.", dismissible: true)
             }
             Footer(class: "app-footer") {
                 Text("© 2026 WebUI UI")
@@ -1478,15 +1611,15 @@ struct IntegrationTests {
     @Test("full HTMLDocument with WebUI theme renders valid HTML")
     func fullDocumentWithTheme() {
         let body = Div(class: "app") {
-            WebUIButton("Get Started", appearance: .primary, size: .lg)
+            Button("Get Started").buttonStyle(.primary).controlSize(.lg)
             WebUICard(elevation: .elevated) {
-                WebUIAlert(tone: .success, message: "Everything is working!")
+                alertBlock(.success, "Everything is working!")
             }
-        }.markup.html
+        }
 
         let doc = HTMLDocument(
             title: "WebUI Smoke Test",
-            body: .trusted(body),
+            body: { body },
             styles: CSSStylesheet([CSSRule(":root", [CSSDeclaration("--color-primary-500", "#6366f1")])]),
             scripts: "console.log('smoke test');",
             head: "<meta name=\"description\" content=\"Smoke test\">"
@@ -1504,20 +1637,20 @@ struct IntegrationTests {
         #expect(html.contains("<meta name=\"description\""))
     }
 
-    @Test("all WebUIComponents can be rendered in a single document")
+    @Test("all design-system components can be rendered in a single document")
     func allComponentsTogether() {
         let html = Div(class: "all-components") {
-            WebUIButton("Button")
-            WebUIInput(placeholder: "Input")
+            Button("Button")
+            TextField("Input")
             WebUICard { Text("Card") }
             WebUIBadge("Badge")
-            WebUIAlert(tone: .info, message: "Alert")
-            WebUITabs(tabs: [TabItem(id: "a", label: "Tab A")], activeTab: "a")
+            alertBlock(.info, "Alert")
+            TabView(tabs: [TabView<String>.Tab(id: "a", label: "Tab A")], activeTab: "a")
             WebUIAvatar(initials: "TS")
-            WebUIProgress(value: 0.5)
+            ProgressView(value: 0.5)
             WebUISkeleton()
             WebUIToast(tone: .info, message: "Toast")
-            WebUIModal(title: "Modal") { Text("Content") }
+            modalCard("Modal") { Text("Content") }
             WebUITable<String>(headers: ["H"], rows: [[Text("R")]])
             WebUIEmptyState(title: "Empty", message: "State")
             WebUITooltip("Tooltip") { Text("Hover") }
