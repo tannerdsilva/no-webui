@@ -22,11 +22,11 @@ struct WebUIServerTests {
 
 		let render: @Sendable () -> String = {
 			let body = VStack(spacing: 16) {
-				WebUIButton("Go", appearance: .primary)
+				Button("Go") {}.buttonStyle(.primary)
 			}
-			.padding(24)
+			.padding(.twentyFour)
 			.markup.html
-			return WebUIDocument(title: "WebUI Server Test", body: .trusted(body)).markup.html
+			return WebUIDocument(title: "WebUI Server Test") { Raw(.trusted(body)) }.markup.html
 		}
 
 		for offset in 0..<10 {
@@ -168,10 +168,9 @@ struct TypedResponseTests {
 		try await withRouterServer(
 			Router {
 				Route.get("/") { _ in
-					let html = WebUIDocument(
-						title: "typed response page",
-						body: .trusted("<main>ride-through</main>")
-					).markup.html
+					let html = WebUIDocument(title: "typed response page") {
+						Raw(.trusted("<main>ride-through</main>"))
+					}.markup.html
 					return HTTPResponse(
 						cookies: [
 							HTTPCookie(

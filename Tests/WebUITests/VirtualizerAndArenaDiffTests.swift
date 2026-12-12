@@ -163,28 +163,25 @@ struct VirtualizerAndArenaDiffTests {
 
 	// MARK: - the view
 
-	@Test("the virtual list emits a window of rows, not a million")
+	/// the geometry has no SwiftUI twin, so the window `VirtualViewport` cuts
+	/// is what a `LazyVStack` is fed: this pins the pair, so a million-row
+	/// source reaches the view as one window of rows and never as a million.
+	@Test("a windowed render emits a window of rows, not a million")
 	func virtualListWindow() {
-		let list = WebUIVirtualList(
-			id: "rows", itemCount: Self.rowCount, itemHeight: Self.rowHeight,
-			overscan: 4, viewportHeight: 480, labelFormat: "Row {i} of {n}"
-		) { index in
-			Div { Text("row \(index)") }
+		let viewport = VirtualViewport(itemHeight: Self.rowHeight, overscan: 4)
+		let window = viewport.window(offset: 0, extent: 480, count: Self.rowCount)
+		let list = LazyVStack {
+			for index in window.range {
+				Div { Text("row \(index)") }
+			}
 		}
 		let html = list.markup.html
-		#expect(html.contains("data-virtual-list"))
-		#expect(html.contains("id=\"rows\""))
-		#expect(html.contains("data-virtual-count=\"1000000\""))
-		#expect(html.contains("data-virtual-item-height=\"28\""))
-		#expect(html.contains("data-virtual-overscan=\"4\""))
-		#expect(html.contains("data-virtual-window"))
-		#expect(html.contains("height:15000000px"))
-		#expect(!html.contains("height:28000000px"))
-		#expect(html.contains("data-virtual-format=\"Row {i} of {n}\""))
-		let rows = occurrences(of: "data-virtual-row", in: html)
-		#expect(rows == 36, "the 480-px window rendered \(rows) row shells, expected 36")
-		#expect(html.contains("data-virtual-index=\"35\""))
-		#expect(html.contains("data-virtual-label>Row 1 of 1000000<"))
+		#expect(window.range.count == 36, "the 480-px window covers \(window.range.count) rows, expected 36")
+		#expect(html.contains("class=\"vstack\""))
+		let rows = occurrences(of: ">row ", in: html)
+		#expect(rows == 36, "the 480-px window rendered \(rows) rows, expected 36")
+		#expect(html.contains(">row 35<"))
+		#expect(!html.contains("row 999999"))
 	}
 
 	// MARK: - the arena differ
@@ -219,8 +216,8 @@ struct VirtualizerAndArenaDiffTests {
 		let ops = ArenaDiffer().diff(previous: before, next: after, root: "root")
 		#expect(ops == [.setAttr(id: "a", name: "title", value: "new")])
 
-		let styledBefore = Div { row("a", "one").style("color", "red") }.id("root")
-		let styledAfter = Div { row("a", "one").style("color", "blue") }.id("root")
+		let styledBefore = Div { row("a", "one").dynamicStyle(.color, "red") }.id("root")
+		let styledAfter = Div { row("a", "one").dynamicStyle(.color, "blue") }.id("root")
 		let styleOps = ArenaDiffer().diff(previous: styledBefore, next: styledAfter, root: "root")
 		#expect(styleOps == [.setStyle(id: "a", name: "color", value: "blue")])
 	}

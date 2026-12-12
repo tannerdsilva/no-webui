@@ -136,7 +136,7 @@ struct AttributeEscapingHardeningTests {
 
 	@Test("Modal title id payload cannot inject an attribute")
 	func modalTitlePayload() {
-		let html = WebUIModal(title: "T", id: "m\" onfocus=\"alert(1)") { Text("") }.markup.html
+		let html = Dialog(id: "m\" onfocus=\"alert(1)", titleID: "modal-title") { Text("") }.markup.html
 		#expect(html.contains("&quot;"))
 		#expect(!html.contains("\" onfocus="))
 	}
@@ -267,7 +267,7 @@ struct CSSMinificationTests {
 		let sheet = DesignSystemAssets.minifiedCss
 		#expect(!sheet.contains("/*"))
 		#expect(!sheet.contains("*/"))
-		let page = WebUIDocument(title: "t", body: .trusted("<p>hi</p>")).markup.html
+		let page = WebUIDocument(title: "t", body: { Raw(.trusted("<p>hi</p>")) }).markup.html
 		#expect(page.contains("href=\"\(DesignSystemAssets.stylesheetURL)\""))
 	}
 
@@ -277,7 +277,7 @@ struct CSSMinificationTests {
 		#expect(sheet.contains(".vstack"))
 		#expect(sheet.contains(".zstack"))
 		#expect(sheet.contains("grid-area: 1 / 1"))
-		let page = WebUIDocument(title: "t", body: .trusted("<p>hi</p>")).markup.html
+		let page = WebUIDocument(title: "t", body: { Raw(.trusted("<p>hi</p>")) }).markup.html
 		#expect(page.contains("href=\"\(DesignSystemAssets.stylesheetURL)\""))
 	}
 
@@ -309,7 +309,7 @@ struct RuntimeConfigTests {
 
 	@Test("default bootstrap is unchanged")
 	func defaultBootstrap() {
-		let page = HTMLDocument(title: "t", body: .trusted("")).markup.html
+		let page = HTMLDocument(title: "t", body: { Raw(.trusted("")) }).markup.html
 		#expect(page.contains("<meta name=\"webui-config\""))
 		#expect(!page.contains("WebUIRuntime"))
 	}
@@ -317,7 +317,7 @@ struct RuntimeConfigTests {
 	@Test("runtime config emits a bootstrap object with only set keys")
 	func configEmitsInitObject() {
 		let config = RuntimeConfig(wsUrl: "wss://example.com/ws", debounceInputMs: 150, logLevel: "debug")
-		let page = HTMLDocument(title: "t", body: .trusted(""), runtimeConfig: config).markup.html
+		let page = HTMLDocument(title: "t", body: { Raw(.trusted("")) }, runtimeConfig: config).markup.html
 		#expect(page.contains("webui-config"))
 		#expect(page.contains("wss://example.com/ws"))
 		#expect(page.contains("debounceInputMs"))
@@ -327,7 +327,7 @@ struct RuntimeConfigTests {
 
 	@Test("empty config falls back to the plain bootstrap")
 	func emptyConfigDefaults() {
-		let page = HTMLDocument(title: "t", body: .trusted(""), runtimeConfig: RuntimeConfig()).markup.html
+		let page = HTMLDocument(title: "t", body: { Raw(.trusted("")) }, runtimeConfig: RuntimeConfig()).markup.html
 		#expect(page.contains("<meta name=\"webui-config\""))
 		#expect(!page.contains("WebUIRuntime"))
 	}
@@ -337,7 +337,7 @@ struct RuntimeConfigTests {
 		let config = RuntimeConfig(renderToken: "tok-123")
 		let json = config.encodedJSON()
 		#expect(json.contains("\"renderToken\":\"tok-123\""))
-		let page = HTMLDocument(title: "t", body: .trusted(""), runtimeConfig: config).markup.html
+		let page = HTMLDocument(title: "t", body: { Raw(.trusted("")) }, runtimeConfig: config).markup.html
 		#expect(page.contains("renderToken"))
 		#expect(page.contains("tok-123"))
 		// a token-only config is still non-empty (must emit the config meta).
@@ -347,7 +347,7 @@ struct RuntimeConfigTests {
 
 	@Test("WebUIDocument passes runtime config through")
 	func webuiDocumentPassesConfig() {
-		let page = WebUIDocument(title: "t", body: .trusted(""), runtimeConfig: RuntimeConfig(optimisticSettleMs: 1234)).markup.html
+		let page = WebUIDocument(title: "t", body: { Raw(.trusted("")) }, runtimeConfig: RuntimeConfig(optimisticSettleMs: 1234)).markup.html
 		#expect(page.contains("optimisticSettleMs"))
 		#expect(page.contains("1234"))
 	}
@@ -398,7 +398,7 @@ struct TypedTypographyTests {
 
 	@Test("FontWeight overload emits the numeric weight")
 	func fontWeightOverload() {
-		let html = Text("x").font(size: 14, weight: .semibold).markup.html
+		let html = Text("x").font(.body).fontWeight(.semibold).markup.html
 		#expect(html.contains("font-weight: 600"))
 	}
 
@@ -410,7 +410,7 @@ struct TypedTypographyTests {
 
 	@Test("custom escape hatches pass through")
 	func customEscapeHatches() {
-		let html = Text("x").font(size: 12, weight: .custom("425")).markup.html
+		let html = Text("x").font(.caption).fontWeight(.custom("425")).markup.html
 		#expect(html.contains("font-weight: 425"))
 		let right = Text("x").textAlign(.right).markup.html
 		#expect(right.contains("text-align: right"))
@@ -420,11 +420,18 @@ struct TypedTypographyTests {
 @Suite("Dismiss Markers and Attribute Modifier")
 struct DismissMarkerTests {
 
-	@Test("dismissible components emit data-dismiss markers")
+	@Test("dismissible surfaces emit data-dismiss markers")
 	func dismissMarkers() {
-		#expect(WebUIAlert(tone: .info, message: "m", dismissible: true).markup.html.contains("data-dismiss"))
+		// the alert and the dialog are composed by the caller now, so each
+		// surface carries the marker on its own dismiss control; the toast
+		// still ships it from the component.
+		let alert = Div(class: ClassName(SheetClass.alert.css + " " + SheetClass.alertInfo.css)) {
+			Text("m")
+		}.dismissible().markup.html
+		#expect(alert.contains("data-dismiss"))
 		#expect(WebUIToast(message: "m", dismissible: true).markup.html.contains("data-dismiss"))
-		#expect(WebUIModal(title: "t") { Text("") }.markup.html.contains("data-dismiss"))
+		let dialog = Dialog { _ in Button("Close") {}.dismissible() }.markup.html
+		#expect(dialog.contains("data-dismiss"))
 	}
 
 	@Test("banner text is escaped")

@@ -293,9 +293,10 @@ struct TypedIdentifierAttributesTests {
 		let target = PanelTarget.rows
 		let local = ElementID()
 
+		// the canonical doors: a dom target and a declaration-site id both
+		// arrive as the input's own identity, and the attribute carries it.
 		#expect(DropOrderInput(target: target).inputID == target.idToken)
 		#expect(DropOrderInput(target: local).inputID == local.domID)
-		#expect(DropOrderInput(inputID: target.idToken).inputID == DropOrderInput(target: target).inputID)
 		#expect(DropOrderInput(target: target).attribute().serializedAttribute == " data-drop-input=\"\(target.idToken)\"")
 
 		#expect(Reorder(target: target).inputID == target.idToken)

@@ -236,44 +236,66 @@ func gridRendersWithCSSGrid() {
 
 // MARK: - Modifier Tests
 
-@Test("backgroundColor modifier injects inline style into root element")
+/// the class one folded style ships and the rule the page's harvest compiles,
+/// so a modifier's bytes are pinned twice: on the element, and in the sheet the
+/// document's walk produces.
+private func foldedStyle(_ view: some View, _ style: Style) -> (html: String, sheet: String) {
+    let node = view.viewNode
+    let page = WebUIDocument(title: "folded", body: { node }, includeRuntime: false, stylesheetURL: nil)
+    return (node.markup.html, page.harvestedManifest.compiledStyles.css)
+}
+
+@Test("background modifier settles the token class on the root element")
 func backgroundColorModifier() {
-    let view = Div { Text("Hello") }.backgroundColor("#ff0")
-    let html = view.markup.html
-    // style should be injected into the <div>, not wrapped in a <span>
-    #expect(html.contains("<div style=\"background-color: #ff0;\">"))
+    let style = Style([.backgroundColor(.primary)])
+    let html = foldedStyle(Div { Text("Hello") }.background(.primary), style).html
+    // the class should be on the <div>, not wrapped in a <span>
+    #expect(html == "<div class=\"\(style.token.cssClass)\">Hello</div>", "got: \(html)")
     #expect(!html.hasPrefix("<span"))
 }
 
-@Test("foregroundColor modifier on Text wraps in span (no root tag)")
+@Test("foregroundStyle modifier on Text wraps in span (no root tag)")
 func foregroundColorModifierOnText() {
-    let view = Text("Hello").foregroundColor("red")
+    let style = Style([.color(.danger)])
+    let view = Text("Hello").foregroundStyle(.danger)
     let html = view.markup.html
     // Text has no HTML tag, so it wraps in span
-    #expect(html.contains("<span style=\"color: red;\">"))
+    #expect(html.hasPrefix("<span class=\"\(style.token.cssClass)\">"), "got: \(html)")
     #expect(html.contains("Hello"))
 }
 
-@Test("font modifier composes size and weight")
+@Test("font and fontWeight compose")
 func fontModifierComposes() {
-    let view = Text("Hello").font(size: 18, weight: "bold")
+    let size = Style([.fontSize(.xxl)])
+    let view = Text("Hello").font(.title3).fontWeight(.bold)
     let html = view.markup.html
-    #expect(html.contains("font-size: 18px"))
-    #expect(html.contains("font-weight: bold"))
+    #expect(html.contains("class=\"\(size.token.cssClass)\""), "got: \(html)")
+    #expect(html.contains("font-weight: 700"))
 }
 
 @Test("padding modifier")
 func paddingModifier() {
-    let view = Text("Hello").padding(12)
-    let html = view.markup.html
-    #expect(html.contains("padding: 12px"))
+    let style = Style([.padding(.twelve)])
+    let folded = foldedStyle(Text("Hello").padding(.twelve), style)
+    #expect(folded.html.contains("class=\"\(style.token.cssClass)\""), "got: \(folded.html)")
+    #expect(
+        folded.sheet.contains(".\(style.token.cssClass){padding:var(--space-12);}"),
+        "got: \(folded.sheet)"
+    )
 }
 
 @Test("padding with axis")
 func paddingAxisModifier() {
-    let view = Text("Hello").padding(horizontal: 16, vertical: 8)
+    let view = Text("Hello")
+        .padding(.top, .eight)
+        .padding(.bottom, .eight)
+        .padding(.left, .sixteen)
+        .padding(.right, .sixteen)
     let html = view.markup.html
-    #expect(html.contains("padding: 8px 16px"))
+    #expect(html.contains("padding-top: var(--space-8);"), "got: \(html)")
+    #expect(html.contains("padding-bottom: var(--space-8);"), "got: \(html)")
+    #expect(html.contains("padding-left: var(--space-16);"), "got: \(html)")
+    #expect(html.contains("padding-right: var(--space-16);"), "got: \(html)")
 }
 
 @Test("showIf hides when false")
@@ -307,17 +329,17 @@ func classModifier() {
 
 @Test("multiple modifiers chain correctly on block element")
 func multipleModifiersChainOnDiv() {
+    let style = Style([.fontSize(.base), .color(.text), .padding(.eight)])
     let view = Div { Text("Styled") }
-        .font(size: 16, weight: "600")
-        .foregroundColor("var(--color-text)")
-        .padding(8)
-    let html = view.markup.html
-    // all styles should be on the div
-    #expect(html.contains("<div style=\""))
-    #expect(html.contains("font-size: 16px"))
-    #expect(html.contains("font-weight: 600"))
-    #expect(html.contains("color: var(--color-text)"))
-    #expect(html.contains("padding: 8px"))
+        .font(.body)
+        .foregroundStyle(.text)
+        .padding(.eight)
+    let folded = foldedStyle(view, style)
+    // all styles fold onto the div, as one class and one rule
+    #expect(folded.html == "<div class=\"\(style.token.cssClass)\">Styled</div>", "got: \(folded.html)")
+    #expect(folded.sheet.contains("font-size:var(--font-size-base)"), "got: \(folded.sheet)")
+    #expect(folded.sheet.contains("color:var(--color-text)"), "got: \(folded.sheet)")
+    #expect(folded.sheet.contains("padding:var(--space-8)"), "got: \(folded.sheet)")
 }
 
 // MARK: - ElementBuilder Tests
@@ -437,7 +459,7 @@ func generateAlignmentClassesTest() {
 func htmlDocumentRenders() {
     let doc = HTMLDocument(
         title: "Test Page",
-        body: .trusted("<p>Hello</p>"),
+        body: { Raw(.trusted("<p>Hello</p>")) },
         styles: CSSStylesheet([CSSRule("p", [CSSDeclaration("color", "red")])]),
         scripts: "console.log('hello');"
     )
@@ -456,7 +478,7 @@ func htmlDocumentRenders() {
 func htmlDocumentDevMode() {
     let doc = HTMLDocument(
         title: "Dev",
-        body: .trusted("<p>Dev mode</p>"),
+        body: { Raw(.trusted("<p>Dev mode</p>")) },
         styles: CSSStylesheet([CSSRule("p", [CSSDeclaration("color", "red")])]),
         scripts: "console.log('dev');",
         devMode: true
@@ -577,17 +599,17 @@ func webuiShippedCssIncludesDarkMode() {
     #expect(css.contains(":root[data-theme=\"dark\"]"))
 }
 
-@Test("WebUIButton renders with BEM classes")
+@Test("Button renders with the sheet's BEM classes")
 func webuiButtonRenders() {
-    let view = WebUIButton("Submit", appearance: .primary, size: .lg)
+    let view = Button("Submit") {}.buttonStyle(.primary).controlSize(.lg)
     let html = view.markup.html
     #expect(html.contains("class=\"button button--primary button--lg\""))
     #expect(html.contains("Submit"))
 }
 
-@Test("WebUIButton disabled adds attribute")
+@Test("Button disabled adds attribute")
 func webuiButtonDisabled() {
-    let view = WebUIButton("Disabled", disabled: true)
+    let view = Button("Disabled", disabled: true) {}.buttonStyle(.primary)
     let html = view.markup.html
     #expect(html.contains("disabled"))
 }
@@ -613,38 +635,72 @@ func webuiBadgeRenders() {
     #expect(html.contains("New"))
 }
 
-@Test("WebUIAlert renders with role and variant")
+/// the sheet's alert panel, composed rather than owned: the tone's class,
+/// `role="alert"`, the tone's glyph in the icon slot and the body columns.
+private func alertPanel(
+    tone: Tone,
+    title: String? = nil,
+    message: String,
+    icon: IconName? = nil
+) -> ViewNode {
+    let toneClass: String
+    let glyph: IconName
+    switch tone {
+    case .info: toneClass = SheetClass.alertInfo.css; glyph = .info
+    case .success: toneClass = SheetClass.alertSuccess.css; glyph = .checkCircle
+    case .warning: toneClass = SheetClass.alertWarning.css; glyph = .alertTriangle
+    case .danger: toneClass = SheetClass.alertDanger.css; glyph = .xCircle
+    case .neutral: toneClass = SheetClass.alertNeutral.css; glyph = .info
+    case .primary: toneClass = "alert--primary"; glyph = .info
+    case .secondary: toneClass = "alert--secondary"; glyph = .info
+    }
+    return Element(.div, [.class(ClassName(SheetClass.alert.css + " " + toneClass)), .role(.alert)]) {
+        Element(.div, [.class(ClassName(SheetClass.alertIcon.css + " fill-slot"))]) {
+            WebUIIcon(icon ?? glyph, size: .slot)
+        }
+        Element(.div, [.sheetClass(SheetClass.alertBody)]) {
+            if let title {
+                Element(.div, [.sheetClass(SheetClass.alertTitle)]) { Text(title) }
+            }
+            Element(.div, [.sheetClass(SheetClass.alertMessage)]) { Text(message) }
+        }
+    }.viewNode
+}
+
+@Test("an alert panel renders with role and tone")
 func webuiAlertRenders() {
-    let view = WebUIAlert(tone: .danger, title: "Error", message: "Something went wrong")
-    let html = view.markup.html
+    let html = alertPanel(tone: .danger, title: "Error", message: "Something went wrong").markup.html
     #expect(html.contains("class=\"alert alert--danger\""))
     #expect(html.contains("role=\"alert\""))
     #expect(html.contains("Error"))
     #expect(html.contains("Something went wrong"))
 }
 
-@Test("WebUIAlert renders a semantic icon by default")
+@Test("an alert panel carries the tone's glyph by default")
 func webuiAlertOmitsIcon() {
-    let view = WebUIAlert(message: "Info")
-    let html = view.markup.html
-    // an info alert now carries its default `.info` glyph as inline SVG
+    let html = alertPanel(tone: .info, message: "Info").markup.html
+    // an info panel carries its `.info` glyph as inline SVG
     #expect(html.contains("alert__icon"))
     #expect(html.contains("<svg"))
     #expect(!html.contains("📭") && !html.contains("ℹ️"))
 }
 
-@Test("WebUIAlert renders icon when provided")
+@Test("an alert panel renders the glyph it is given")
 func webuiAlertRendersIcon() {
-    let view = WebUIAlert(message: "Info", icon: .info)
-    let html = view.markup.html
+    let html = alertPanel(tone: .info, message: "Info", icon: .checkCircle).markup.html
     #expect(html.contains("alert__icon"))
     #expect(html.contains("<svg"))
     #expect(!html.contains("ℹ️"))
+    // the caller's glyph wins over the tone's default
+    #expect(html != alertPanel(tone: .info, message: "Info").markup.html)
 }
 
-@Test("WebUITabs renders with active tab")
+@Test("TabView renders with active tab")
 func webuiTabsRenders() {
-    let view = WebUITabs(tabs: [TabItem(id: "tab1", label: "Tab 1"), TabItem(id: "tab2", label: "Tab 2")], activeTab: "tab1")
+    let view = TabView<String>(
+        tabs: [.init(id: "tab1", label: "Tab 1"), .init(id: "tab2", label: "Tab 2")],
+        activeTab: "tab1"
+    )
     let html = view.markup.html
     #expect(html.contains("class=\"tabs__tab tabs__tab--active\""))
     #expect(html.contains("aria-selected=\"true\""))
@@ -658,18 +714,18 @@ func webuiAvatarRenders() {
     #expect(html.contains("JD"))
 }
 
-@Test("WebUIProgress renders with correct width")
+@Test("ProgressView renders with correct width")
 func webuiProgressRenders() {
-    let view = WebUIProgress(value: 0.45, showLabel: true)
+    let view = ProgressView(value: 0.45, showLabel: true)
     let html = view.markup.html
     #expect(html.contains("style=\"width: 45%\""))
     #expect(html.contains("45%"))
     #expect(html.contains("role=\"progressbar\""))
 }
 
-@Test("WebUIProgress uses typed enums for variant and size")
+@Test("ProgressView uses typed enums for tone and size")
 func webuiProgressTypedEnums() {
-    let view = WebUIProgress(value: 0.5, tone: .success, size: .lg)
+    let view = ProgressView(value: 0.5, tone: .success, size: .lg)
     let html = view.markup.html
     #expect(html.contains("progress--success"))
     #expect(html.contains("progress--lg"))
@@ -730,35 +786,38 @@ func webuiTooltipRenders() {
     #expect(html.contains("Helpful info"))
 }
 
-@Test("WebUIModal renders with title and content")
+/// the dialog card, composed rather than owned: the card's own class and role,
+/// the titled heading its `aria-labelledby` names, and the body column.
+private func dialogCard(title: String, body: String) -> ViewNode {
+    let titleID = "dialog-title"
+    return Dialog(titleID: titleID, cardClass: ClassName(SheetClass.modal.css)) {
+        Element(.h2, [.id(titleID)]) { Text(title) }
+        Element(.div, [.sheetClass(SheetClass.modalBody)]) { Text(body) }
+    }.viewNode
+}
+
+@Test("Dialog renders the card, the role and the body")
 func webuiModalRenders() {
-    let view = WebUIModal(title: "Confirm") {
-        Text("Are you sure?")
-    }
-    let html = view.markup.html
+    let html = dialogCard(title: "Confirm", body: "Are you sure?").markup.html
     #expect(html.contains("class=\"modal\""))
     #expect(html.contains("role=\"dialog\""))
     #expect(html.contains("Confirm"))
     #expect(html.contains("Are you sure?"))
 }
 
-@Test("WebUIModal omits footer when not provided")
+@Test("Dialog omits the footer when the caller adds none")
 func webuiModalOmitsFooter() {
-    let view = WebUIModal(title: "Confirm") {
-        Text("Are you sure?")
-    }
-    let html = view.markup.html
+    let html = dialogCard(title: "Confirm", body: "Are you sure?").markup.html
     #expect(!html.contains("modal__footer"))
 }
 
-@Test("WebUIModal renders footer when provided")
+@Test("Dialog renders the footer when the caller adds one")
 func webuiModalRendersFooter() {
-    let view = WebUIModal(title: "Confirm") {
-        Text("Content")
-    } footer: {
-        WebUIButton("OK")
-    }
-    let html = view.markup.html
+    let html = Dialog(titleID: "dialog-title", cardClass: ClassName(SheetClass.modal.css)) {
+        Element(.h2, [.id("dialog-title")]) { Text("Confirm") }
+        Element(.div, [.sheetClass(SheetClass.modalBody)]) { Text("Content") }
+        Element(.div, [.sheetClass(SheetClass.modalFooter)]) { Button("OK") {} }
+    }.markup.html
     #expect(html.contains("modal__footer"))
     #expect(html.contains("OK"))
 }
@@ -783,12 +842,12 @@ func webuiToastNotDismissible() {
 func composePage() {
     let page = Div(class: "page") {
         Header(class: "page-header") {
-            WebUIButton("Menu", appearance: .ghost, size: .sm)
+            Button("Menu") {}.buttonStyle(.ghost).controlSize(.sm)
             Heading("My App", level: .h1)
         }
         Main(class: "page-content") {
             WebUICard(elevation: .outlined) {
-                WebUIAlert(tone: .info, message: "Welcome back!")
+                alertPanel(tone: .info, message: "Welcome back!")
                 WebUITable<String>(
                     headers: ["Item", "Status"],
                     rows: [[Text("Task 1"), Text("Done")], [Text("Task 2"), Text("Pending")]]
@@ -814,12 +873,12 @@ func composePage() {
 @Test("HTMLDocument with full WebUI theme")
 func htmlDocumentWithTheme() {
     let body = Div(class: "app") {
-        WebUIButton("Get Started", appearance: .primary)
+        Button("Get Started") {}.buttonStyle(.primary)
     }.markup.html
 
     let doc = HTMLDocument(
         title: "WebUI App",
-        body: .trusted(body),
+        body: { Raw(.trusted(body)) },
         styles: CSSStylesheet([CSSRule(":root", [CSSDeclaration("--color-primary-500", "#6366f1")])]),
         head: "<meta name=\"theme-color\" content=\"#6366f1\">"
     )
@@ -926,23 +985,22 @@ func formEmptyAction() {
 
 @Test("WebUIDocument renders complete page with theme")
 func webuiDocumentRenders() {
-    let doc = WebUIDocument(
-        title: "Test",
-        body: WebUIButton("Go").markup
-    )
+    let doc = WebUIDocument(title: "Test") {
+        Button("Go") {}.buttonStyle(.primary)
+    }
     let html = doc.markup.html
     #expect(html.hasPrefix("<!DOCTYPE html>"))
     #expect(html.contains("<title>Test</title>"))
     #expect(html.contains("href=\"\(DesignSystemAssets.stylesheetURL)\""))
     #expect(DesignSystemAssets.minifiedCss.contains("--color-primary-500"))
-    #expect(html.contains("class=\"button button--primary button--md\""))
+    #expect(html.contains("class=\"button button--primary\""))
 }
 
 @Test("WebUIDocument dev mode links external assets")
 func webuiDocumentDevMode() {
     let doc = WebUIDocument(
         title: "Dev",
-        body: .trusted("<p>Dev</p>"),
+        body: { Raw(.trusted("<p>Dev</p>")) },
         devMode: true
     )
     let html = doc.markup.html
@@ -1176,7 +1234,7 @@ func wsIncomingNavigate() throws {
 func htmlDocumentWithCSP() {
     let doc = HTMLDocument(
         title: "Secure",
-        body: .trusted("<p>Content</p>"),
+        body: { Raw(.trusted("<p>Content</p>")) },
         contentSecurityPolicy: "default-src 'self'; script-src 'self'"
     )
     let html = doc.markup.html
@@ -1187,7 +1245,7 @@ func htmlDocumentWithCSP() {
 
 @Test("HTMLDocument without CSP omits meta tag when disabled")
 func htmlDocumentWithoutCSP() {
-    let doc = HTMLDocument(title: "Plain", body: .trusted("<p>Content</p>"), contentSecurityPolicy: "")
+    let doc = HTMLDocument(title: "Plain", body: { Raw(.trusted("<p>Content</p>")) }, contentSecurityPolicy: "")
     let html = doc.markup.html
     #expect(!html.contains("Content-Security-Policy"))
 }
@@ -1196,7 +1254,7 @@ func htmlDocumentWithoutCSP() {
 func webuiDocumentWithCSP() {
     let doc = WebUIDocument(
         title: "Secure",
-        body: .trusted("<p>Content</p>"),
+        body: { Raw(.trusted("<p>Content</p>")) },
         contentSecurityPolicy: "default-src 'self'"
     )
     let html = doc.markup.html
@@ -1398,24 +1456,30 @@ final class ClickCounter: @unchecked Sendable {
 
 @Test("token-backed modifiers emit var() references")
 func tokenModifiersEmitVarReferences() {
-    // the token padding folds into a harvested rule — the element names the
-    // class, and the page's host layer carries the declaration in token
-    // spelling. the deprecated colour door is still inline, so both halves of
-    // the token vocabulary are visible on one element.
+    // each declaration folds into its own harvested rule: the element names the
+    // class, and the page's host layer carries the token spelling.
     let padding = Style([.padding(.four)])
+    let color = Style([.color(.primary)])
     let node = Text("Hi")
         .padding(.four)
-        .foregroundColor(.primary)
+        .foregroundStyle(.primary)
     let html = node.markup.html
-    #expect(html.contains("class=\"\(padding.token.cssClass)\""), "got: \(html)")
-    #expect(html.contains("color: var(--color-primary-500);"), "got: \(html)")
-    let page = WebUIDocument(body: node, title: "tokens", includeRuntime: false, stylesheetURL: nil)
+    // a text node's own tag is the span wrapper, so each fold stacks its class
+    // in call order — the div-rooted case merges into one rule instead.
     #expect(
-        page.harvestedManifest.compiledStyles.css.contains(".\(padding.token.cssClass){padding:var(--space-4);}"),
-        "got: \(page.harvestedManifest.compiledStyles.css)"
+        html.contains("class=\"\(padding.token.cssClass) \(color.token.cssClass)\""),
+        "got: \(html)"
     )
-    let raw = Text("Hi").padding(16).markup.html
-    #expect(raw.contains("padding: 16px;"), "raw Int overload must still exist: \(raw)")
+    let page = WebUIDocument(title: "tokens", body: { node }, includeRuntime: false, stylesheetURL: nil)
+    let sheet = page.harvestedManifest.compiledStyles.css
+    #expect(
+        sheet.contains(".\(padding.token.cssClass){padding:var(--space-4);}"),
+        "got: \(sheet)"
+    )
+    #expect(
+        sheet.contains(".\(color.token.cssClass){color:var(--color-primary-500);}"),
+        "got: \(sheet)"
+    )
 }
 
 @Test("expanded fluent event modifiers emit data-event attributes the runtime delegates")

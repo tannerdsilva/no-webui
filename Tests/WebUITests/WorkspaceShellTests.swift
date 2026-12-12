@@ -171,14 +171,14 @@ struct WorkspaceShellTests {
 
 	@Test("tab bar emits one tablist with exactly one selected tab")
 	func tabBarMarkup() {
-		let html = WebUITabBar<TabFixture>(
+		let html = TabView<TabFixture>(
 			tabs: [
-				.init(id: .main, title: "main.swift", closable: true),
-				.init(id: .notes, title: "notes.md"),
+				.init(id: .main, label: "main.swift", closable: true),
+				.init(id: .notes, label: "notes.md"),
 			],
-			active: .main,
+			activeTab: .main,
 			id: "tabs"
-		).markup.html
+		).tabViewStyle(.windowStrip).markup.html
 
 		#expect(html.contains("class=\"tab-bar\" id=\"tabs\" role=\"tablist\" aria-label=\"Open tabs\""))
 		#expect(html.contains("class=\"tab-bar__tab tab-bar__tab--active\" data-tab=\"\(tabToken("tabs", 0))\""))
@@ -196,15 +196,15 @@ struct WorkspaceShellTests {
 
 	@Test("a wired tab bar routes each tab's structural token and hands back the typed id")
 	func tabBarWiring() {
-		let html = WebUITabBar<TabFixture>(
+		let html = TabView<TabFixture>(
 			tabs: [
-				.init(id: .main, title: "main.swift"),
-				.init(id: .notes, title: "notes.md"),
+				.init(id: .main, label: "main.swift"),
+				.init(id: .notes, label: "notes.md"),
 			],
-			active: .notes,
+			activeTab: .notes,
 			id: "tabs",
 			onSelect: { _, _ in [] }
-		).markup.html
+		).tabViewStyle(.windowStrip).markup.html
 
 		// the registration key and the emitted pair derive from one token, so
 		// the routed attribute is the same spelling as the element's id
