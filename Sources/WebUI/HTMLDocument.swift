@@ -378,73 +378,9 @@ public struct HTMLDocument: Sendable, BufferRendering {
         )
     }
 
-    @available(*, deprecated, message: "pass a @ViewBuilder body closure instead of a pre-rendered UnsafeMarkup body")
-    public init(
-        title: String = "WebUI",
-        body: UnsafeMarkup,
-        styles: CSSStylesheet = CSSStylesheet([]),
-        rawStyles: [String] = [],
-        styleSheets: [StyleSheet] = [],
-        scripts: String = "",
-        head: String = "",
-        headContent: HeadContent? = nil,
-        bodyAttributes: String = "",
-        htmlAttributes: String = "",
-        clientMode: ClientBoot? = nil,
-        devMode: Bool = false,
-        lang: String = "en",
-        dir: String? = nil,
-        direction: Directionality? = nil,
-        includeRuntime: Bool = true,
-        themePrelude: Bool = true,
-        runtimeConfig: RuntimeConfig? = nil,
-        contentSecurityPolicy: String? = nil,
-        typedContentSecurityPolicy: ContentSecurityPolicy? = nil,
-        contentSecurityPolicyExtras: String? = nil,
-        contentSecurityPolicyCapabilities: Set<ClientBoot.CSPCapability> = [],
-        icon: String = Self.defaultIcon,
-        preMinifiedStyles: Bool = false,
-        stylesheetURL: String? = nil,
-        themeStylesheetURL: String? = nil,
-        inlinedComponentStyles: Bool = false,
-        crossOriginIsolation: Bool = false
-    ) {
-        self.init(
-            title: title,
-            body: body,
-            bodyNode: nil,
-            styles: styles,
-            rawStyles: rawStyles,
-            styleSheets: styleSheets,
-            scripts: scripts,
-            head: head,
-            headContent: headContent,
-            bodyAttributes: bodyAttributes,
-            htmlAttributes: htmlAttributes,
-            clientMode: clientMode,
-            devMode: devMode,
-            lang: lang,
-            dir: dir,
-            direction: direction,
-            includeRuntime: includeRuntime,
-            themePrelude: themePrelude,
-            runtimeConfig: runtimeConfig,
-            contentSecurityPolicy: contentSecurityPolicy,
-            typedContentSecurityPolicy: typedContentSecurityPolicy,
-            contentSecurityPolicyExtras: contentSecurityPolicyExtras,
-            contentSecurityPolicyCapabilities: contentSecurityPolicyCapabilities,
-            icon: icon,
-            preMinifiedStyles: preMinifiedStyles,
-            stylesheetURL: stylesheetURL,
-            themeStylesheetURL: themeStylesheetURL,
-            inlinedComponentStyles: inlinedComponentStyles,
-            crossOriginIsolation: crossOriginIsolation
-        )
-    }
-
     /// the designated storage initializer: one body, either pre-rendered markup
-    /// or a typed node materialized at render time. both public doors forward
-    /// here, so neither door is deprecated in the other's implementation.
+    /// or a typed node materialized at render time. every surviving door forwards
+    /// here, so no door is implemented in terms of another.
     package init(
         title: String = "WebUI",
         body: UnsafeMarkup,

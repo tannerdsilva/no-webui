@@ -35,16 +35,13 @@ struct CSRFScopeTests {
 	}
 
 	@Test("a typed token validates through both doors")
-	@available(*, deprecated, message: "string-door interop probe: both doors accept each other's token")
 	func typedTokenCrossesDoors() throws {
 		let t = Self.pinnedNow
 		let token = try CSRFProtection.token(for: Action.login, secret: Self.secret, maxAge: 60, now: t)
 		#expect(CSRFProtection.validate(token, for: Action.login, secret: Self.secret, now: t))
-		// the string door minted the same payload shape, so each door accepts
-		// the other's token — the adoption path is the migration path.
+		// the payload carries the scope's wire name, so the raw-string
+		// validation door accepts the token the typed door minted.
 		#expect(CSRFProtection.validate(token, for: "login", secret: Self.secret, now: t))
-		let legacy = try CSRFProtection.token(for: "login", secret: Self.secret, maxAge: 60, now: t)
-		#expect(CSRFProtection.validate(legacy, for: Action.login, secret: Self.secret, now: t))
 	}
 
 	@Test("the typed token's payload is the scope name")

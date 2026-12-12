@@ -26,10 +26,9 @@ public enum CSRFError: Swift.Error, Equatable, Sendable {
 /// `String` raw value in one line (`enum LoginScope: String, CSRFScope`); a
 /// scope whose wire name is not its raw value implements `scopeName` itself.
 ///
-/// `String` deliberately does not conform. the existing `token(for: String, …)`
-/// and `validate(_:for: String, …)` doors stay for callers that have not moved
-/// yet, and a raw string is never silently accepted where a typed scope was
-/// meant.
+/// `String` deliberately does not conform. the existing `validate(_:for: String, …)`
+/// door stays for callers that have not moved yet, and a raw string is never
+/// silently accepted where a typed scope was meant.
 public protocol CSRFScope: Sendable, Hashable {
     /// the string the token's payload is bound to — the scope's identity on the wire.
     var scopeName: String { get }
@@ -63,19 +62,7 @@ public enum CSRFProtection {
     /// to, never a settable seam, so nothing can pin or skew time behind a
     /// caller's back.
     private static var currentEpoch: Epoch { Epoch(Date().timeIntervalSince1970) }
-    /// `now` is the clock this token is minted against — the injectable seam, not
-    /// a stored one: production callers take the default, tests pass a pinned
-    /// `Epoch` and never sleep.
-    @available(*, deprecated, message: "name the form by its `CSRFScope`: token(for: some CSRFScope, secret:) — a raw form id can drift from the scope a token is accepted by")
-    public static func token(
-        for formID: String,
-        secret: String,
-        maxAge: Epoch = defaultMaxAge,
-        now instant: Epoch? = nil
-    ) throws -> String {
-        try mintedToken(for: formID, secret: secret, maxAge: maxAge, now: instant)
-    }
-    /// the mint both public doors forward into: the form id is already resolved.
+    /// the mint the public door forwards into: the form id is already resolved.
     private static func mintedToken(
         for formID: String,
         secret: String,
@@ -117,9 +104,8 @@ public enum CSRFProtection {
         }
         return Base64.encode([UInt8]("\(payload):\(signature)".utf8))
     }
-    /// the typed-scope door to ``token(for:secret:maxAge:now:)``: the scope's
-    /// wire name is the form id, so both spellings mint the same payload shape
-    /// and a caller can adopt a scope one site at a time.
+    /// the public minting door: the scope's wire name is the form id, so the
+    /// payload shape is the one the wire always carried.
     public static func token(
         for scope: some CSRFScope,
         secret: String,

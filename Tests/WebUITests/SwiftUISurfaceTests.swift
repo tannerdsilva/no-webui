@@ -1013,66 +1013,6 @@ extension WebUITestRoot {
 			#expect(html.contains(#"<option value="b" selected>Banana</option>"#), "got: \(html)")
 			#expect(StringSelection("a").rawValue == "a")
 		}
-
-		// MARK: - F2: the deprecated doors still render
-
-		/// every deprecated modifier, exercised on purpose: deprecation is a
-		/// warning at the call site, never a change in the bytes. the body lives
-		/// in a deprecated declaration so the calls do not warn in this file.
-		@available(*, deprecated, message: "exercises the 26 deprecated modifier doors")
-		@Test("every deprecated modifier still renders its 1.x bytes")
-		func deprecatedModifiersStillRender() throws {
-			let x = { Div { Text("x") } }
-			#expect(x().backgroundColor("red").markup.html == #"<div style="background-color: red;">x</div>"#)
-			#expect(
-				x().backgroundColor(.primary).markup.html
-					== #"<div style="background-color: var(--color-primary-500);">x</div>"#
-			)
-			#expect(x().foregroundColor("blue").markup.html == #"<div style="color: blue;">x</div>"#)
-			#expect(x().foregroundColor(.text).markup.html == #"<div style="color: var(--color-text);">x</div>"#)
-			#expect(
-				x().font(size: 14, weight: "500").markup.html
-					== #"<div style="font-size: 14px; font-weight: 500;">x</div>"#
-			)
-			#expect(
-				x().font(size: 14, weight: .semibold).markup.html
-					== #"<div style="font-size: 14px; font-weight: 600;">x</div>"#
-			)
-			#expect(x().padding(8).markup.html == #"<div style="padding: 8px;">x</div>"#)
-			#expect(x().padding(horizontal: 8, vertical: 4).markup.html == #"<div style="padding: 4px 8px;">x</div>"#)
-			#expect(x().margin(8).markup.html == #"<div style="margin: 8px;">x</div>"#)
-			#expect(x().margin(.two).markup.html == #"<div style="margin: var(--space-2);">x</div>"#)
-			#expect(x().margin(.top, .two).markup.html == #"<div style="margin-top: var(--space-2);">x</div>"#)
-			#expect(
-				x().margin(horizontal: .two, vertical: .three).markup.html
-					== #"<div style="margin: var(--space-3) var(--space-2);">x</div>"#
-			)
-			#expect(
-				x().margin(.vertical, .two).markup.html
-					== #"<div style="margin-top: var(--space-2); margin-bottom: var(--space-2);">x</div>"#
-			)
-			#expect(x().maxWidth("50%").markup.html == #"<div style="max-width: 50%;">x</div>"#)
-			expectFolded(x().maxWidth(.percent(50)), [.maxWidth(.percent(50))], "max-width:50%;")
-			#expect(x().maxWidth("50%").markup.html == #"<div style="max-width: 50%;">x</div>"#)
-			#expect(x().minWidth("10rem").markup.html == #"<div style="min-width: 10rem;">x</div>"#)
-			#expect(x().minWidth(.rem(10)).markup.html == #"<div style="min-width: 10rem;">x</div>"#)
-			#expect(x().minHeight("100vh").markup.html == #"<div style="min-height: 100vh;">x</div>"#)
-			#expect(x().minHeight(.custom("100vh")).markup.html == #"<div style="min-height: 100vh;">x</div>"#)
-			expectFolded(x().display("flex"), [.display(.flex)], "display:flex;")
-			// a value the closed vocabulary does not name keeps the inline door
-			#expect(x().display("inline-grid").markup.html == #"<div style="display: inline-grid;">x</div>"#)
-			let flexOne = try #require(StyleDecl.raw(.flex, "1"))
-			expectFolded(x().flex("1"), [flexOne], "flex:1;")
-			// a value the declaration grammar refuses stays inline rather than
-			// shipping a rule that would end itself early
-			#expect(x().flex("1; color: red").markup.html.contains("style="))
-			#expect(x().style("gap", "1rem").markup.html == #"<div style="gap: 1rem;">x</div>"#)
-			#expect(x().border("1px solid red").markup.html == #"<div style="border: 1px solid red;">x</div>"#)
-			#expect(x().cornerRadius("2px").markup.html == #"<div style="border-radius: 2px;">x</div>"#)
-			#expect(x().classes(ClassName("a"), ClassName("b")).markup.html == #"<div class="a b">x</div>"#)
-			#expect(x().addClass(ClassName("a")).markup.html == #"<div class="a">x</div>"#)
-			#expect(x().addClass(ClassName("a"), when: false).markup.html == "<div>x</div>")
-		}
 	}
 }
 

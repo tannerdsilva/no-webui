@@ -77,8 +77,7 @@ private func attribute(_ name: String, in tag: String) -> String? {
 		#expect(!pair.validate(secret: "another-secret", now: pinnedNow))
 	}
 
-	@Test("the pair validates through the string door and back")
-	@available(*, deprecated, message: "string-door interop probe: the typed pair and the raw form id agree")
+	@Test("the pair's token is accepted by its raw form id")
 	func pairCrossesTheStringDoor() throws {
 		let pair = try PasskeyCSRF.mint(
 			for: AuthAction.login, secret: secret, maxAge: 60, now: pinnedNow
@@ -86,8 +85,6 @@ private func attribute(_ name: String, in tag: String) -> String? {
 		// the pair stores the scope's wire name, so a token minted through the
 		// typed door is exactly the token the string door accepts.
 		#expect(CSRFProtection.validate(pair.token, for: "login", secret: secret, now: pinnedNow))
-		let legacy = try CSRFProtection.token(for: "login", secret: secret, maxAge: 60, now: pinnedNow)
-		#expect(PasskeyCSRF(token: legacy, scope: AuthAction.login).validate(secret: secret, now: pinnedNow))
 	}
 
 	@Test("a token is accepted only by the scope it was minted for")

@@ -70,44 +70,7 @@ extension ViewNode {
 
 extension View {
 
-    // MARK: - Background & Foreground
-    @available(*, deprecated, message: "use .background(_: ColorToken) — a colour is a sheet token, not a css string")
-    public consuming func backgroundColor(_ color: String) -> ViewNode {
-        let node = viewNode
-        _ = consume self
-        return node.dynamicStyle(.backgroundColor, color)
-    }
-    /// the token form: `background-color: var(--color-primary-500);` for `.primary`.
-    @available(*, deprecated, message: "use .background(_: ColorToken)")
-    public consuming func backgroundColor(_ token: ColorToken) -> ViewNode {
-        let node = viewNode
-        _ = consume self
-        return node.dynamicStyle(.backgroundColor, "var(\(token.cssVariable))")
-    }
-    @available(*, deprecated, message: "use .foregroundStyle(_: ColorToken)")
-    public consuming func foregroundColor(_ color: String) -> ViewNode {
-        let node = viewNode
-        _ = consume self
-        return node.dynamicStyle(.color, color)
-    }
-    @available(*, deprecated, message: "use .foregroundStyle(_: ColorToken)")
-    public consuming func foregroundColor(_ token: ColorToken) -> ViewNode {
-        let node = viewNode
-        _ = consume self
-        return node.dynamicStyle(.color, "var(\(token.cssVariable))")
-    }
-
     // MARK: - Typography
-    @available(*, deprecated, message: "use .font(_: TextStyle) and .fontWeight(_:)")
-    public consuming func font(size: Int, weight: String = "normal") -> ViewNode {
-        let node = viewNode
-        _ = consume self
-        return node.dynamicStyles([(.fontSize, "\(size)px"), (.fontWeight, weight)])
-    }
-    @available(*, deprecated, message: "use .font(_: TextStyle) and .fontWeight(_:)")
-    public func font(size: Int, weight: FontWeight) -> ViewNode {
-        viewNode.dynamicStyles([(.fontSize, "\(size)px"), (.fontWeight, weight.rawValue)])
-    }
     public consuming func fontFamily(_ family: String) -> ViewNode {
         let node = viewNode
         _ = consume self
@@ -123,45 +86,13 @@ extension View {
     }
 
     // MARK: - Spacing
-    @available(*, deprecated, message: "use .padding(_: SpaceToken)")
-    public consuming func padding(_ all: Int) -> ViewNode {
-        let node = viewNode
-        _ = consume self
-        return node.dynamicStyle(.padding, "\(all)px")
-    }
     public consuming func padding(_ token: SpaceToken) -> ViewNode {
         let node = viewNode
         _ = consume self
         return node.styled(Style([.padding(token)]))
     }
-    @available(*, deprecated, message: "use .padding(_: SpaceToken) on each axis")
-    public consuming func padding(horizontal: Int, vertical: Int) -> ViewNode {
-        let node = viewNode
-        _ = consume self
-        return node.dynamicStyle(.padding, "\(vertical)px \(horizontal)px")
-    }
-    @available(*, deprecated, message: "use the stack's spacing: or .padding(_:)")
-    public consuming func margin(_ all: Int) -> ViewNode {
-        let node = viewNode
-        _ = consume self
-        return node.dynamicStyle(.margin, "\(all)px")
-    }
 
     // MARK: - Edge Spacing
-    /// one token all round: `margin: var(--space-N);`.
-    @available(*, deprecated, message: "use the stack's spacing: or .padding(_:)")
-    public consuming func margin(_ space: SpaceToken) -> ViewNode {
-        let node = viewNode
-        _ = consume self
-        return node.dynamicStyle(.margin, "var(\(space.cssVariable))")
-    }
-    /// one token on one side: `margin-top: var(--space-N);`.
-    @available(*, deprecated, message: "use the stack's spacing: or .padding(_:)")
-    public consuming func margin(_ edge: Edge, _ space: SpaceToken) -> ViewNode {
-        let node = viewNode
-        _ = consume self
-        return node.dynamicStyle(.custom("margin-\(edge.cssName)"), "var(\(space.cssVariable))")
-    }
     /// one token on one side: `padding-left: var(--space-N);`.
     ///
     /// `token` defaults to `.four`, the scale step the no-argument
@@ -170,116 +101,6 @@ extension View {
         let node = viewNode
         _ = consume self
         return node.dynamicStyle(.custom("padding-\(edge.cssName)"), "var(\(space.cssVariable))")
-    }
-    /// the two-value shorthand: one declaration, `margin: <vertical> <horizontal>;`
-    /// — css reads the first value as vertical, so the order here is deliberate.
-    ///
-    /// no `= .zero` defaults: a leading-dot default would need a zero token, and
-    /// `SpaceToken.zero` collides with `Int.zero` at every call site that has
-    /// both `margin(_ all: Int)` and `margin(_ space: SpaceToken)` in scope
-    /// (`margin(.zero)` reports "ambiguous use of 'zero'"). both sides are
-    /// required, so no call needs the token that cannot be spelled.
-    @available(*, deprecated, message: "use the stack's spacing:")
-    public consuming func margin(
-        horizontal: SpaceToken,
-        vertical: SpaceToken
-    ) -> ViewNode {
-        let node = viewNode
-        _ = consume self
-        return node.dynamicStyle(.margin, "var(\(vertical.cssVariable)) var(\(horizontal.cssVariable))")
-    }
-    /// one token on both sides of an axis: two declarations, in one bag.
-    ///
-    /// both go through `ViewNode.adding`, so the pair folds onto the element
-    /// in the order written — no composition type, and no second node.
-    @available(*, deprecated, message: "use the stack's spacing:")
-    public consuming func margin(
-        _ axis: SpacingAxis,
-        _ space: SpaceToken
-    ) -> ViewNode {
-        let first: Edge
-        let second: Edge
-        switch axis {
-        case .horizontal:
-            first = .left
-            second = .right
-        case .vertical:
-            first = .top
-            second = .bottom
-        }
-        let node = viewNode
-        _ = consume self
-        return node.dynamicStyles([
-            (.custom("margin-\(first.cssName)"), "var(\(space.cssVariable))"),
-            (.custom("margin-\(second.cssName)"), "var(\(space.cssVariable))"),
-        ])
-    }
-
-    // MARK: - Dimensions
-    @available(*, deprecated, message: "use .frame(maxWidth:) with a CSSLength")
-    public consuming func maxWidth(_ width: String) -> ViewNode {
-        let node = viewNode
-        _ = consume self
-        return node.dynamicStyle(.maxWidth, width)
-    }
-    /// the typed form: `max-width: 48rem;` — as a harvested rule, not inline.
-    @available(*, deprecated, message: "use .frame(maxWidth:)")
-    public consuming func maxWidth(_ length: CSSLength) -> ViewNode {
-        let node = viewNode
-        _ = consume self
-        return node.styled(Style([.maxWidth(length)]))
-    }
-    @available(*, deprecated, message: "use .frame(minWidth:)")
-    public consuming func minWidth(_ width: String) -> ViewNode {
-        let node = viewNode
-        _ = consume self
-        return node.dynamicStyle(.custom("min-width"), width)
-    }
-    /// the typed form: `min-width: 200px;`.
-    @available(*, deprecated, message: "use .frame(minWidth:)")
-    public consuming func minWidth(_ length: CSSLength) -> ViewNode {
-        let node = viewNode
-        _ = consume self
-        return node.dynamicStyle(.custom("min-width"), length.cssText)
-    }
-    @available(*, deprecated, message: "use .frame(minHeight:)")
-    public consuming func minHeight(_ height: String) -> ViewNode {
-        let node = viewNode
-        _ = consume self
-        return node.dynamicStyle(.custom("min-height"), height)
-    }
-    /// the typed form: `min-height: 100vh;` — `CSSLength` spells it `.custom("100vh")`.
-    @available(*, deprecated, message: "use .frame(minHeight:)")
-    public consuming func minHeight(_ length: CSSLength) -> ViewNode {
-        let node = viewNode
-        _ = consume self
-        return node.dynamicStyle(.custom("min-height"), length.cssText)
-    }
-
-    // MARK: - Layout
-    /// `display` from the closed ``DisplayValue`` vocabulary, as a harvested
-    /// rule; a value the vocabulary does not name stays inline, because no rule
-    /// can be compiled for a declaration this slice cannot type.
-    @available(*, deprecated, message: "use a layout container: HStack, VStack or Grid")
-    public consuming func display(_ display: String) -> ViewNode {
-        let node = viewNode
-        _ = consume self
-        guard let value = DisplayValue(rawValue: display) else {
-            return node.dynamicStyle(.display, display)
-        }
-        return node.styled(Style([.display(value)]))
-    }
-    /// a `flex` shorthand: a legal value folds into a harvested rule; a value
-    /// the declaration grammar refuses stays inline instead of shipping a rule
-    /// that would end itself early.
-    @available(*, deprecated, message: "use .frame(...) or Spacer")
-    public consuming func flex(_ flex: String) -> ViewNode {
-        let node = viewNode
-        _ = consume self
-        guard let declaration = StyleDecl.raw(.flex, flex) else {
-            return node.dynamicStyle(.flex, flex)
-        }
-        return node.styled(Style([declaration]))
     }
 
     // MARK: - Fill
@@ -311,29 +132,6 @@ extension View {
             (.custom("min-width"), "0"),
             (.custom("min-height"), "0"),
         ])
-    }
-
-    /// a single arbitrary css declaration — the escape hatch for properties
-    /// the named modifiers don't cover (`border-bottom`, `z-index`, …).
-    @available(*, deprecated, message: "use the typed style modifiers")
-    public consuming func style(_ property: String, _ value: String) -> ViewNode {
-        let node = viewNode
-        _ = consume self
-        return node.dynamicStyle(.custom(property), value)
-    }
-
-    // MARK: - Borders
-    @available(*, deprecated, message: "use .border(_: ColorToken, width:)")
-    public consuming func border(_ border: String) -> ViewNode {
-        let node = viewNode
-        _ = consume self
-        return node.dynamicStyle(.border, border)
-    }
-    @available(*, deprecated, message: "use .cornerRadius(_: RadiusToken)")
-    public consuming func cornerRadius(_ radius: String) -> ViewNode {
-        let node = viewNode
-        _ = consume self
-        return node.dynamicStyle(.borderRadius, radius)
     }
 
     // MARK: - Visibility
@@ -782,39 +580,6 @@ extension View {
             try await handler(action)
             return .refresh
         })
-    }
-}
-
-// MARK: - Class Names
-
-extension View {
-    /// add class names to the content's own, keeping both.
-    ///
-    /// the merge is what changed in 2.0: before, a modifier's `class` replaced
-    /// whatever the content rendered, so `WebUIButton("x").class("mine")`
-    /// erased `button button--primary button--md`. now both survive, and a name
-    /// already present is not repeated.
-    ///
-    /// each slot is optional, so `ClassName.when` composes a conditional list in
-    /// one call. a list that contributes no token renders no `class` attribute —
-    /// the view is returned unchanged.
-    @available(*, deprecated, message: "use the style modifiers")
-    public consuming func classes(_ names: ClassName?...) -> ViewNode {
-        let joined = names.compactMap { $0?.value }.joined(separator: " ")
-        guard !joined.isEmpty else { return viewNode }
-        let node = viewNode
-        _ = consume self
-        return node.adding(attributes: [.class(ClassName(joined))])
-    }
-
-    /// add one class name — the singular reading of `classes(_:)`, optionally
-    /// only when a condition holds.
-    @available(*, deprecated, message: "use the style modifiers")
-    public consuming func addClass(_ name: ClassName, when condition: Bool = true) -> ViewNode {
-        guard condition else { return viewNode }
-        let node = viewNode
-        _ = consume self
-        return node.adding(attributes: [.class(name)])
     }
 }
 

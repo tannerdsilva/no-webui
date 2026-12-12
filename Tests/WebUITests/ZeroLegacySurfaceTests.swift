@@ -120,11 +120,13 @@ struct ZeroLegacySurfaceTests {
 			allowances: [
 				Allowance(
 					path: "Sources/WebUI/HTMLDocument.swift",
-					count: 8,
+					count: 6,
 					why: """
 						the door's own declaration: the stored property and the initializer \
 						parameters that carry it. this is the site T33 deprecates (a declaration, \
-						not a caller) — no in-repo page passes a non-empty payload through it.
+						not a caller) — no in-repo page passes a non-empty payload through it. \
+						the 12.0 retirement of the `UnsafeMarkup` body door removed the parameter \
+						and its forwarding line (8 → 6).
 						"""
 				),
 				Allowance(

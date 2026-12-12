@@ -301,7 +301,7 @@ public struct SecureField: ArenaBackedView {
 /// the sliding switch (`.toggle`). `.toggleStyle(_:)` selects the shape
 /// structurally — a class token alone could not turn a checkbox's box into a
 /// switch's track — and the headless initializer carries every slot the
-/// switch shape's caller names, so `Switch` forwards here with its own bytes.
+/// switch shape's caller names.
 public struct Toggle: ArenaBackedView {
 	public let title: String
 	public let isOn: Binding<Bool>
