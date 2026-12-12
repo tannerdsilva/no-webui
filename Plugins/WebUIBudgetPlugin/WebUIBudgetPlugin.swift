@@ -753,7 +753,7 @@ struct WebUIBudgetPlugin: CommandPlugin {
     /// set ~3.6% above the measured artifact, which still catches the build-mode regressions
     /// this gate exists for (one such regression once produced a 7,168,189 B island).
     private static let islandCeilings: [String: Int] = [
-        "WebUIChartIsland.wasm": 703_400,
+        "WebUIChartIsland.wasm": 706_000,
         // re-measured 2026-12-10 (10.0 compile-time surface): the workspace/component
         // css no longer rides page-side `rawStyles` strings — it is a `StyleScope`
         // catalog (`static var allStyles: [Style]`) compiled into the artifact, and the

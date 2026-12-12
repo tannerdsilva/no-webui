@@ -10,7 +10,7 @@
 # forced it. `Tests/WebUITests/FrozenSurfaceTests.swift` fails when this
 # file and a fresh extraction diverge, naming every added and removed symbol.
 #
-# re-measured 2026-12-12: 11203 symbols across 12 modules.
+# re-measured 2026-12-12: 11323 symbols across 12 modules.
 
 ## WebUIWire
 
@@ -125,6 +125,7 @@ ArenaOutline.Node.content
 ArenaOutline.Node.domID
 ArenaOutline.Node.hash
 ArenaOutline.Node.key
+ArenaOutline.Node.scopePath
 ArenaOutline.isEmpty
 ArenaOutline.markup(at:)
 ArenaOutline.nodes
@@ -474,6 +475,7 @@ Button.class
 Button.disabled
 Button.id
 Button.init(_:id:class:type:disabled:name:)
+Button.init(_:id:class:type:disabled:name:action:)
 Button.init(_:id:class:type:disabled:name:routing:action:)
 Button.init(id:class:type:disabled:name:label:)
 Button.init(id:class:type:disabled:name:routing:action:label:)
@@ -1360,6 +1362,7 @@ Footer.init(class:content:)
 Footer.viewNode
 ForEach
 ForEach.init(_:content:)
+ForEach.init(_:id:content:)
 ForEach.viewNode
 Form
 Form.action
@@ -1751,6 +1754,8 @@ IDToken
 IDToken.child(_:)
 IDToken.domID
 IDToken.hash
+IDToken.root
+IDToken.scoped(_:)
 Identified
 Identified.stableID
 Identified.stableToken
@@ -2065,6 +2070,14 @@ Label.init(_:leading:class:)
 Label.leading
 Label.render(into:)
 Label.text
+LabeledField
+LabeledField.content
+LabeledField.init(_:field:labelClass:content:)
+LabeledField.init(_:labelClass:file:line:column:content:)
+LabeledField.label
+LabeledField.labelClass
+LabeledField.labelTarget
+LabeledField.viewNode
 LayoutStyles
 LayoutStyles.all
 LayoutStyles.complete
@@ -2481,8 +2494,9 @@ RenderEnvironment
 RenderEnvironment.controlAttributes
 RenderEnvironment.current
 RenderEnvironment.formWithoutRenderPass
-RenderEnvironment.init(controlAttributes:formWithoutRenderPass:)
+RenderEnvironment.init(controlAttributes:scopedControlAttributes:formWithoutRenderPass:)
 RenderEnvironment.install(_:)
+RenderEnvironment.scopedControlAttributes
 Reorder
 Reorder.attribute()
 Reorder.init(inputID:)
@@ -3159,6 +3173,7 @@ View.dismissible(layer:focusReturn:)
 View.draft(id:seed:)
 View.drawerToggle(_:)
 View.dynamicStyle(_:_:)
+View.elementID(_:)
 View.flag(_:when:)
 View.focusInto(_:)
 View.focusOnAppear(_:)
@@ -3189,6 +3204,7 @@ View.style(_:_:)
 View.styleScope(_:)
 View.styled(_:)
 View.submitOnEnter(_:)
+View.testHook(_:)
 View.title(_:when:)
 View.uploadZone(into:to:nameTemplate:)
 View.value(_:when:)
@@ -3214,7 +3230,10 @@ ViewNode.arenaOutline()
 ViewNode.buttonStyle(_:)
 ViewNode.controlSize(_:)
 ViewNode.dynamicStyle(_:_:)
+ViewNode.elementID(_:)
 ViewNode.empty
+ViewNode.idScope(_:)
+ViewNode.idScope(key:)
 ViewNode.isEmpty
 ViewNode.payload(_:)
 ViewNode.payloads(_:)
@@ -3223,11 +3242,15 @@ ViewNode.progressViewStyle(_:)
 ViewNode.region(_:)
 ViewNode.render(into:)
 ViewNode.render(into:harvesting:)
+ViewNode.render(into:seedScope:)
+ViewNode.render(into:seedScope:harvesting:)
 ViewNode.sheetClass(_:)
 ViewNode.sheetClasses(_:)
 ViewNode.stableID
+ViewNode.stableToken
 ViewNode.styleScope(_:)
 ViewNode.styled(_:)
+ViewNode.testHook(_:)
 ViewNode.toggleStyle(_:)
 ViewNode.tree(root:children:wrap:)
 ViewNode.viewNode
@@ -4173,7 +4196,15 @@ ChartMarkWiring
 ChartMarkWiring.attributes(for:)
 ChartPlottable
 ChartPlottable.plottable
+ChartRoot
+ChartRoot.automatic
+ChartRoot.id
+ChartRoot.init(_:)
+ChartRoot.init(id:)
+ChartRoot.init(token:)
+ChartRoot.token
 ChartSVGEmitter
+ChartSVGEmitter.render(_:root:width:wiring:)
 ChartSVGEmitter.render(_:width:wiring:)
 ChartScaleKind
 ChartScaleKind.categorical
@@ -4431,6 +4462,7 @@ Canvas
 Canvas.height
 Canvas.id
 Canvas.init(id:width:height:)
+Canvas.init(width:height:)
 Canvas.render(into:)
 Canvas.width
 CapacityKind
@@ -4481,12 +4513,19 @@ ControlModifier.handler
 ControlModifier.init(componentID:event:handler:)
 DangerButtonStyle
 Dialog
+Dialog.Title
+Dialog.Title.init(root:)
+Dialog.Title.root
+Dialog.Title.token
+Dialog.init(id:overlayClass:cardClass:initialFocusID:content:)
 Dialog.init(id:titleID:overlayClass:cardClass:initialFocusID:content:)
+Dialog.init(overlayClass:cardClass:initialFocusID:content:)
 Dialog.viewNode
 DismissHandler
 Dismissal
 Dismissal.buttonHTML
 Dismissal.elementID
+Dismissal.token
 Dismissible
 Dismissible.dismissButtonClass
 Dismissible.dismissMarker
@@ -4504,11 +4543,15 @@ DrawerToggleButton
 DrawerToggleButton.init(_:id:target:ariaLabel:expanded:class:)
 DrawerToggleButton.viewNode
 ElementRef
+ElementRef.==(_:_:)
+ElementRef.hash(into:)
+ElementRef.init(token:)
 ElementRef.patch(_:)
 ElementRef.remove()
 ElementRef.replace(with:)
 ElementRef.stable(_:)
 ElementRef.target(_:)
+ElementRef.token
 ElementRef.update(_:)
 Environment
 Environment.init(_:)
@@ -5383,6 +5426,7 @@ LocalizedEnvironment.strings
 Logger.emit(_:observers:)
 Menu
 Menu.init(id:class:openSerial:roving:control:content:)
+Menu.init(root:class:openSerial:roving:control:content:)
 Menu.viewNode
 MenuPickerStyle
 NoopModifier
@@ -5410,8 +5454,10 @@ ObserverList.maxObservers
 ObserverList.remove(_:)
 ObserverList.removeAll()
 OptimisticClickModifier
+OptimisticClickModifier.componentID
 OptimisticClickModifier.decorate(_:into:)
 OptimisticClickModifier.handler
+OptimisticClickModifier.init(prediction:componentID:handler:)
 OptimisticClickModifier.init(prediction:handler:)
 OptimisticClickModifier.prediction
 OutlineButtonStyle
@@ -5434,7 +5480,9 @@ Picture.tracks
 Picture.viewNode
 PlainButtonStyle
 Popover
+Popover.init(focusReturn:class:openSerial:placement:anchorID:content:)
 Popover.init(id:class:openSerial:focusReturn:placement:anchorID:content:)
+Popover.init(root:class:openSerial:focusReturn:placement:anchorID:content:)
 Popover.viewNode
 PrimaryButtonStyle
 ProgressViewStyle
@@ -5633,6 +5681,7 @@ TrackKind.metadata
 TrackKind.subtitles
 UploadZone
 UploadZone.init(id:class:destination:route:nameTemplate:declaredRouting:inputAttributes:onComplete:content:)
+UploadZone.init(root:class:destination:route:nameTemplate:declaredRouting:inputAttributes:onComplete:content:)
 UploadZone.viewNode
 UploadedFile
 UploadedFile.bytes
@@ -5669,8 +5718,14 @@ View.class(_:)
 View.classes(_:)
 View.clipShape(_:)
 View.contextMenu(menuItems:)
+View.control(elementID:on:fragments:)
+View.control(elementID:on:perform:)
 View.control(id:on:fragments:)
 View.control(id:on:perform:)
+View.control(target:on:fragments:)
+View.control(target:on:perform:)
+View.control(token:on:fragments:)
+View.control(token:on:perform:)
 View.cornerRadius(_:)
 View.display(_:)
 View.errorBoundary(_:)
@@ -5700,19 +5755,46 @@ View.multilineTextAlignment(_:)
 View.navigationTitle(_:)
 View.offset(x:y:)
 View.on(_:_:perform:)
+View.on(_:elementID:outcome:)
 View.on(_:id:outcome:)
+View.on(_:target:outcome:)
+View.on(_:token:outcome:)
+View.onAction(_:elementID:on:outcome:)
+View.onAction(_:elementID:on:perform:)
 View.onAction(_:id:on:outcome:)
 View.onAction(_:id:on:perform:)
+View.onAction(_:target:on:outcome:)
+View.onAction(_:target:on:perform:)
+View.onAction(_:token:on:outcome:)
+View.onAction(_:token:on:perform:)
 View.onChange(_:perform:)
+View.onChange(elementID:perform:)
 View.onChange(id:perform:)
+View.onChange(target:perform:)
+View.onChange(token:perform:)
 View.onClick(_:perform:)
+View.onClick(elementID:outcome:)
+View.onClick(elementID:perform:)
 View.onClick(id:outcome:)
 View.onClick(id:perform:)
+View.onClick(target:outcome:)
+View.onClick(target:perform:)
+View.onClick(token:outcome:)
+View.onClick(token:perform:)
 View.onInput(_:perform:)
+View.onInput(elementID:perform:)
 View.onInput(id:perform:)
+View.onInput(target:perform:)
+View.onInput(token:perform:)
+View.onOptimisticClick(elementID:predict:perform:)
 View.onOptimisticClick(predict:perform:)
+View.onOptimisticClick(target:predict:perform:)
+View.onOptimisticClick(token:predict:perform:)
 View.onSubmit(_:perform:)
+View.onSubmit(elementID:perform:)
 View.onSubmit(id:perform:)
+View.onSubmit(target:perform:)
+View.onSubmit(token:perform:)
 View.onTapGesture(perform:)
 View.opacity(_:)
 View.overlay(alignment:content:)
@@ -10041,9 +10123,17 @@ PasskeyAssertion.userVerified
 PasskeyAutofill
 PasskeyAutofill.body
 PasskeyAutofill.init(ceremony:endpoint:placeholder:csrfToken:)
+PasskeyAutofill.init(ceremony:endpoint:placeholder:label:csrf:)
 PasskeyButton
 PasskeyButton.body
+PasskeyButton.init(_:ceremony:endpoint:csrf:)
 PasskeyButton.init(_:ceremony:endpoint:csrfToken:)
+PasskeyCSRF
+PasskeyCSRF.init(token:scope:)
+PasskeyCSRF.mint(for:secret:maxAge:now:)
+PasskeyCSRF.scopeName
+PasskeyCSRF.token
+PasskeyCSRF.validate(secret:now:)
 PasskeyCeremony
 PasskeyCeremony.authentication
 PasskeyCeremony.init(rawValue:)
@@ -10105,6 +10195,8 @@ PasskeyError.unsupportedAlgorithm
 PasskeyError.userHandleMismatch
 PasskeyError.userNotPresent
 PasskeyError.userVerificationRequired
+PasskeyField
+PasskeyField.username
 PasskeyRegistration
 PasskeyRegistration.attestationFormat
 PasskeyRegistration.credential
@@ -10233,10 +10325,16 @@ Chart.init(_:)
 Chart.init(_:id:ariaLabel:)
 Chart.init(_:id:ariaLabel:mark:)
 Chart.init(_:id:ariaLabel:marks:)
+Chart.init(_:root:)
+Chart.init(_:root:ariaLabel:)
+Chart.init(_:root:ariaLabel:mark:)
+Chart.init(_:root:ariaLabel:marks:)
 Chart.init(layers:id:ariaLabel:)
+Chart.init(layers:root:ariaLabel:)
 Chart.island(interactive:)
 Chart.onSelectMark(_:)
 Chart.onSelectMarkHit(_:)
+Chart.root
 ChartMarkSelectHandler
 ChartSelectHandler
 
@@ -10366,8 +10464,10 @@ DiskWALStore.load(roomID:)
 DiskWALStore.pendingFrameCount
 DiskWALStore.run()
 DocumentPersistence
+DocumentPersistence.appendWAL(room:frame:)
 DocumentPersistence.appendWAL(roomID:frame:)
 DocumentPersistence.compact(roomID:snapshot:throughSeq:)
+DocumentPersistence.load(room:)
 DocumentPersistence.load(roomID:)
 ExtensionCapability
 ExtensionCapability.init(rawValue:)
@@ -10476,6 +10576,7 @@ MultipartForm
 MultipartForm.file(_:)
 MultipartForm.files
 MultipartForm.files(_:)
+MultipartForm.subscript(_:)
 MultipartForm.values
 MultipartPart
 MultipartPart.bytes
@@ -10492,6 +10593,7 @@ NIOWALWorkExecutor.perform(_:)
 PageDiffer
 PageDiffer.init(policy:)
 PageDiffer.messages(forMarkup:root:)
+PageDiffer.messages(forNode:root:)
 PageDiffer.reset()
 PageDiffer.seed(withMarkup:)
 PagePatch
@@ -10518,12 +10620,17 @@ PresenceBeacon.Configuration.ttlMilliseconds
 PresenceBeacon.broadcastTick()
 PresenceBeacon.init(configuration:backplane:clock:logger:)
 PresenceBeacon.publishedFrameCount
+PresenceBeacon.removePeer(room:peerID:)
 PresenceBeacon.removePeer(roomID:peerID:)
 PresenceBeacon.run()
+PresenceBeacon.slotCount(room:)
 PresenceBeacon.slotCount(roomID:)
+PresenceBeacon.update(room:peerID:x:y:selection:stamp:)
 PresenceBeacon.update(roomID:peerID:x:y:selection:stamp:)
 PubSubBackplane
+PubSubBackplane.publish(room:frame:)
 PubSubBackplane.publish(roomID:frame:)
+PubSubBackplane.subscribe(room:)
 PubSubBackplane.subscribe(roomID:)
 RegionPolicy
 RegionPolicy.Coverage
@@ -10541,6 +10648,7 @@ RegionPolicy.escalation
 RegionPolicy.excluded
 RegionPolicy.identity
 RegionPolicy.init(identity:coverage:escalation:excluded:transition:)
+RegionPolicy.init(identity:coverage:escalation:excluding:transition:)
 RegionPolicy.transition
 RenderBaseline
 RenderBaseline.digest
@@ -10593,6 +10701,7 @@ RequestBody.none
 Responder
 Responder.respond(to:)
 RoomAuthorizer
+RoomAuthorizer.role(for:room:)
 RoomAuthorizer.role(for:roomID:)
 RoomClock
 RoomClock.now()
@@ -10607,6 +10716,7 @@ RoomDirectory.RoomError
 RoomDirectory.RoomError.notAdmitted
 RoomDirectory.RoomError.storage(_:)
 RoomDirectory.RoomError.viewerCannotCommit
+RoomDirectory.commit(room:sessionID:frame:)
 RoomDirectory.commit(roomID:sessionID:frame:)
 RoomDirectory.evictIdleRooms()
 RoomDirectory.evictedRoomCount
@@ -10614,11 +10724,13 @@ RoomDirectory.flushAll()
 RoomDirectory.history(roomID:)
 RoomDirectory.init(configuration:authorizer:persistence:backplane:clock:logger:)
 RoomDirectory.isResident(roomID:)
+RoomDirectory.join(room:sessionID:)
 RoomDirectory.join(roomID:sessionID:)
 RoomDirectory.lastSequence(roomID:)
 RoomDirectory.leave(roomID:sessionID:)
 RoomDirectory.residentByteCount()
 RoomDirectory.residentRoomCount()
+RoomDirectory.residentRooms()
 RoomDirectory.run()
 RoomIngress
 RoomIngress.Refusal
@@ -10642,8 +10754,10 @@ RoomIngress.Stats.refusals
 RoomIngress.Stats.requests
 RoomIngress.attach(_:)
 RoomIngress.disconnected(connection:)
+RoomIngress.init(room:rooms:presence:authorizer:commit:logger:)
 RoomIngress.init(roomID:rooms:presence:authorizer:commit:logger:)
 RoomIngress.receive(_:connection:)
+RoomIngress.room
 RoomIngress.roomHash(_:)
 RoomIngress.roomID
 RoomIngress.runACLSelfCheck()
@@ -10700,6 +10814,9 @@ SceneDocument
 SceneStatefulPage
 SceneStatefulPage.init()
 SceneStore
+ServerRegion
+ServerRegion.page
+ServerRegion.token
 SessionStores
 SessionStores.Resolution
 SessionStores.Resolution.evicted
@@ -10741,11 +10858,13 @@ StatefulPageSession.patch(in:)
 StatefulPageSession.store
 StaticRoomAuthorizer
 StaticRoomAuthorizer.Grant
+StaticRoomAuthorizer.Grant.init(sessionID:room:role:)
 StaticRoomAuthorizer.Grant.init(sessionID:roomID:role:)
 StaticRoomAuthorizer.Grant.role
 StaticRoomAuthorizer.Grant.roomID
 StaticRoomAuthorizer.Grant.sessionID
 StaticRoomAuthorizer.init(_:)
+StaticRoomAuthorizer.init(sessionID:room:role:)
 StaticRoomAuthorizer.init(sessionID:roomID:role:)
 StaticRoomAuthorizer.role(for:roomID:)
 StorageError
@@ -10839,6 +10958,7 @@ WebUIServer.connectedPages
 WebUIServer.evictedSocketCount
 WebUIServer.init(router:config:buildStamp:logger:)
 WebUIServer.init(router:eventRouter:config:buildStamp:logger:)
+WebUIServer.pageRegion
 WebUIServer.pageRegionID
 WebUIServer.receivedBinaryFrameCount
 WebUIServer.refresh(session:)
