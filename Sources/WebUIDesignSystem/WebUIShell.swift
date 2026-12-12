@@ -183,25 +183,57 @@ public enum WebUISegmentedControlSize: String, Sendable {
 
 // MARK: - Search field
 
+/// one element id minted for this render pass, or `nil` outside a context.
+///
+/// a component that wires a control without a caller-named id asks here: the
+/// id is fresh for the pass, which is what a composer's box needs so a sent
+/// message is never restored into it. outside a render context nothing is
+/// minted — a static preview renders no routing pair.
+private func mintedRenderID() -> String? {
+	guard var context = RenderContext.current else { return nil }
+	return context.nextElementID().value
+}
+
 /// a labelled search / filter input with a leading search glyph. typing
 /// routes an `input` event to `onInput` (`event.data["value"]`).
 public struct WebUISearchField: View {
 
     public let placeholder: String
-    public let id: String
+    /// the routing key the field wires under; `nil` with a handler mints one
+    /// for the render, and `nil` without a handler emits no wiring at all.
+    public let id: String?
+    /// the typed door's routing token, when a caller passed a target.
+    public let target: IDToken?
     public let value: String?
     public let ariaLabel: String?
     public let onInput: EventHandler?
 
     public init(
         placeholder: String,
-        id: String,
+        id: String? = nil,
         value: String? = nil,
         ariaLabel: String? = nil,
         onInput: EventHandler? = nil
     ) {
         self.placeholder = placeholder
         self.id = id
+        self.target = nil
+        self.value = value
+        self.ariaLabel = ariaLabel
+        self.onInput = onInput
+    }
+
+    /// the typed door: one target routes the field, and no string is spelled.
+    public init(
+        placeholder: String,
+        target: some DOMTarget,
+        value: String? = nil,
+        ariaLabel: String? = nil,
+        onInput: EventHandler? = nil
+    ) {
+        self.placeholder = placeholder
+        self.id = nil
+        self.target = target.token
         self.value = value
         self.ariaLabel = ariaLabel
         self.onInput = onInput
@@ -209,7 +241,11 @@ public struct WebUISearchField: View {
 
     public var body: some View {
         var root: [ElementAttribute] = [.sheetClass(SheetClass.searchField)]
-        root.append(contentsOf: wiredControlAttributeList(id: id, event: .input, handler: onInput))
+        if let target {
+            root.append(contentsOf: wiredControlAttributeList(token: target, event: .input, handler: onInput))
+        } else if let wireID = id ?? (onInput == nil ? nil : mintedRenderID()) {
+            root.append(contentsOf: wiredControlAttributeList(id: wireID, event: .input, handler: onInput))
+        }
         var input: [ElementAttribute] = [
             .sheetClass(SheetClass.searchFieldInput),
             .type("search"),
@@ -297,8 +333,14 @@ public struct WebUIListView: View {
 public struct WebUIComposer: View {
 
     public let placeholder: String
-    public let inputID: String
-    public let id: String
+    /// the box's id: a caller-named one, or `nil` to mint a fresh id for this
+    /// render — the rotation a sent message needs so it is never restored.
+    public let inputID: String?
+    /// the form's routing anchor: a caller-named id, a typed target's rendered
+    /// id, or `nil` to mint one.
+    public let id: String?
+    /// the typed door's routing token, when a caller passed a target.
+    public let target: IDToken?
     public let disabled: Bool
     public let ariaLabel: String?
     public let onSubmit: EventHandler?
@@ -312,8 +354,8 @@ public struct WebUIComposer: View {
 
     public init(
         placeholder: String,
-        inputID: String,
-        id: String,
+        inputID: String? = nil,
+        id: String? = nil,
         disabled: Bool = false,
         ariaLabel: String? = nil,
         onSubmit: EventHandler? = nil,
@@ -323,6 +365,52 @@ public struct WebUIComposer: View {
         self.placeholder = placeholder
         self.inputID = inputID
         self.id = id
+        self.target = nil
+        self.disabled = disabled
+        self.ariaLabel = ariaLabel
+        self.onSubmit = onSubmit
+        self.onAttach = onAttach
+        self.hint = hint
+    }
+
+    /// the typed door: one target anchors the form, and the box mints its own
+    /// rotation unless the caller named one.
+    public init(
+        placeholder: String,
+        target: some DOMTarget,
+        inputID: String? = nil,
+        disabled: Bool = false,
+        ariaLabel: String? = nil,
+        onSubmit: EventHandler? = nil,
+        onAttach: EventHandler? = nil,
+        hint: String? = nil
+    ) {
+        self.placeholder = placeholder
+        self.inputID = inputID
+        self.id = nil
+        self.target = target.token
+        self.disabled = disabled
+        self.ariaLabel = ariaLabel
+        self.onSubmit = onSubmit
+        self.onAttach = onAttach
+        self.hint = hint
+    }
+
+    /// the typed door for a form named by a declaration site.
+    public init(
+        placeholder: String,
+        target: ElementID,
+        inputID: String? = nil,
+        disabled: Bool = false,
+        ariaLabel: String? = nil,
+        onSubmit: EventHandler? = nil,
+        onAttach: EventHandler? = nil,
+        hint: String? = nil
+    ) {
+        self.placeholder = placeholder
+        self.inputID = inputID
+        self.id = nil
+        self.target = target.token
         self.disabled = disabled
         self.ariaLabel = ariaLabel
         self.onSubmit = onSubmit
@@ -331,14 +419,23 @@ public struct WebUIComposer: View {
     }
 
     public var body: some View {
-        var root: [ElementAttribute] = [.sheetClass(SheetClass.composer), .id(id)]
-        root.append(contentsOf: wiredControlAttributeList(id: id, event: .submit, handler: onSubmit))
+        let rootID = id ?? target?.domID ?? mintedRenderID() ?? ""
+        let boxID = inputID ?? mintedRenderID() ?? ""
+        var root: [ElementAttribute] = [.sheetClass(SheetClass.composer)]
+        if !rootID.isEmpty { root.append(.id(rootID)) }
+        if let target {
+            root.append(contentsOf: wiredControlAttributeList(token: target, event: .submit, handler: onSubmit))
+        } else if !rootID.isEmpty {
+            root.append(contentsOf: wiredControlAttributeList(id: rootID, event: .submit, handler: onSubmit))
+        }
         var textarea: [ElementAttribute] = [
             .sheetClass(SheetClass.composerTextarea),
-            .id(inputID),
+        ]
+        if !boxID.isEmpty { textarea.append(.id(boxID)) }
+        textarea.append(contentsOf: [
             .name("message"),
             .rows(1),
-        ]
+        ])
         if let ariaLabel { textarea.append(.aria([.label(ariaLabel)])) }
         textarea.append(.placeholder(placeholder))
 
@@ -348,7 +445,7 @@ public struct WebUIComposer: View {
             .aria([.label("attach")]),
         ]
         if onAttach != nil {
-            tool.append(contentsOf: wiredControlAttributeList(id: id + "-attach", event: .click, handler: onAttach))
+            tool.append(contentsOf: wiredControlAttributeList(id: rootID + "-attach", event: .click, handler: onAttach))
         } else {
             tool.append(.sheetClass(SheetClass.composerToolDisabled))
             tool.append(.flag(.disabled))

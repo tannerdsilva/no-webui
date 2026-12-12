@@ -1,5 +1,49 @@
 import WebUI
 
+// MARK: - Nav child identity
+//
+// the identity a nav or palette component derives its children from.
+//
+// a caller that already holds a typed target passes it, and every child id
+// folds out of that one 8-byte token — no call site spells a suffix, and the
+// children cannot drift from the root they belong to. the legacy string door
+// keeps the `<id>-<slot>-<index>` spelling it has always emitted; that spelling
+// now lives here, once, instead of at each child site.
+
+/// the identity a component's children are derived from.
+enum NavChildIdentity: Sendable {
+	/// a caller-spelled base id: children spell `<base>-<slot>-<index>`.
+	case legacy(String)
+	/// a typed target: children fold `token.child(slot).child(index)`.
+	case token(IDToken)
+
+	/// the base id the caller wrote, when the string door built the value.
+	var baseID: String? {
+		switch self {
+			case .legacy(let base): return base
+			case .token: return nil
+		}
+	}
+
+	/// one child's rendered id, in the identity's own spelling.
+	func childID(_ slot: StaticString, _ index: Int) -> String {
+		switch self {
+			case .legacy(let base): return base + "-" + slot.description + "-" + String(index)
+			case .token(let token): return token.child(slot).child(index).domID
+		}
+	}
+
+	/// the routing pair this identity wires — none without a handler.
+	func wire(_ handler: EventHandler?, event: HTMLEvent = .click) -> [ElementAttribute] {
+		switch self {
+			case .legacy(let base):
+				return wiredControlAttributeList(id: base, event: event, handler: handler)
+			case .token(let token):
+				return wiredControlAttributeList(token: token, event: event, handler: handler)
+		}
+	}
+}
+
 // ============================================================================
 // MARK: - Navigation & chrome extras
 // ============================================================================
@@ -104,18 +148,30 @@ public struct WebUIBottomNav: View {
         }
     }
     public let items: [Item]
-    /// stable container id; when set with `onSelect` each item self-wires
-    /// (`targetId == "<id>-item-<index>"`).
-    public let id: String?
+    /// the identity the items derive from — a caller-spelled string or a typed
+    /// target. when set with `onSelect` each item self-wires.
+    let identity: NavChildIdentity?
     public let onSelect: EventHandler?
+    /// the caller-spelled base id, when the string door built this value.
+    public var id: String? { identity?.baseID }
     public init(items: [Item], id: String? = nil, onSelect: EventHandler? = nil) {
-        self.items = items; self.id = id; self.onSelect = onSelect
+        self.items = items; self.identity = id.map(NavChildIdentity.legacy); self.onSelect = onSelect
+    }
+
+    /// the typed door: one target names the bar, and every item folds out of it.
+    public init(items: [Item], target: some DOMTarget, onSelect: EventHandler? = nil) {
+        self.items = items; self.identity = .token(target.token); self.onSelect = onSelect
+    }
+
+    /// the typed door for a bar named by a declaration site.
+    public init(items: [Item], target: ElementID, onSelect: EventHandler? = nil) {
+        self.items = items; self.identity = .token(target.token); self.onSelect = onSelect
     }
 
     public var body: some View {
         var root: [ElementAttribute] = [.sheetClass(SheetClass.bottomNav)]
-        if let id, let onSelect {
-            root.append(contentsOf: wiredControlAttributeList(id: id, event: .click, handler: onSelect))
+        if let identity {
+            root.append(contentsOf: identity.wire(onSelect))
         }
         root.append(.aria([.label(RenderContext.currentStrings.primary)]))
         var itemNodes: [ViewNode] = []
@@ -123,7 +179,7 @@ public struct WebUIBottomNav: View {
             var attrs: [ElementAttribute] = [
                 .class(ClassName(SheetClass.bottomNavItem.css + (item.active ? " " + SheetClass.bottomNavItemActive.css : ""))),
             ]
-            if let id { attrs.append(.id("\(id)-item-\(index)")) }
+            if let identity { attrs.append(.id(identity.childID("item", index))) }
             attrs.append(.href("#"))
             itemNodes.append(Element(.a, attrs) {
                 Element(.span, [.sheetClass(SheetClass.bottomNavIcon)]) {
@@ -1056,7 +1112,7 @@ public struct WebUIMenu: View {
             var attrs: [ElementAttribute] = [
                 .sheetClass(SheetClass.menu),
                 .sheetClass(SheetClass.menuPanel),
-                .class(ClassName("menu--submenu")),
+                .sheetClass(SheetClass.menuSubmenu),
             ]
             if let subPrefix { attrs.append(.id(subPrefix)) }
             attrs.append(.role(.menu))
@@ -1318,20 +1374,36 @@ public struct WebUIComboBox: View {
     public let placeholder: String
     public let options: [Option]
     public let emptyMessage: String
-    /// stable container id; when set with `onChange` each option self-wires
-    /// (`targetId == "<id>-opt-<index>"`).
-    public let id: String?
+    /// the identity the options derive from — a caller-spelled string or a
+    /// typed target. when set with `onChange` each option self-wires.
+    let identity: NavChildIdentity?
     public let onChange: EventHandler?
+    /// the caller-spelled base id, when the string door built this value.
+    public var id: String? { identity?.baseID }
     public init(placeholder: String = "", options: [Option], emptyMessage: String = WebUIStrings.english.noMatches,
                 id: String? = nil, onChange: EventHandler? = nil) {
         self.placeholder = placeholder; self.options = options; self.emptyMessage = emptyMessage
-        self.id = id; self.onChange = onChange
+        self.identity = id.map(NavChildIdentity.legacy); self.onChange = onChange
+    }
+
+    /// the typed door: one target names the box, and every option folds out of it.
+    public init(placeholder: String = "", options: [Option], emptyMessage: String = WebUIStrings.english.noMatches,
+                target: some DOMTarget, onChange: EventHandler? = nil) {
+        self.placeholder = placeholder; self.options = options; self.emptyMessage = emptyMessage
+        self.identity = .token(target.token); self.onChange = onChange
+    }
+
+    /// the typed door for a box named by a declaration site.
+    public init(placeholder: String = "", options: [Option], emptyMessage: String = WebUIStrings.english.noMatches,
+                target: ElementID, onChange: EventHandler? = nil) {
+        self.placeholder = placeholder; self.options = options; self.emptyMessage = emptyMessage
+        self.identity = .token(target.token); self.onChange = onChange
     }
 
     public var body: some View {
         var root: [ElementAttribute] = [.sheetClass(SheetClass.combo)]
-        if let id, let onChange {
-            root.append(contentsOf: wiredControlAttributeList(id: id, event: .click, handler: onChange))
+        if let identity {
+            root.append(contentsOf: identity.wire(onChange))
         }
         root.append(.behavior(FilterList()))
         var optionNodes: [ViewNode] = []
@@ -1339,7 +1411,7 @@ public struct WebUIComboBox: View {
             var cls = SheetClass.comboOption.css
             if option.selected { cls += " " + SheetClass.comboOptionSelected.css }
             var attrs: [ElementAttribute] = [.class(ClassName(cls))]
-            if let id { attrs.append(.id("\(id)-opt-\(index)")) }
+            if let identity { attrs.append(.id(identity.childID("opt", index))) }
             attrs.append(.tabindex(-1))
             attrs.append(.role(.option))
             attrs.append(.aria([.selected(option.selected ? .yes : .no)]))
@@ -1374,20 +1446,37 @@ public struct WebUICommandPalette: View {
     public let commands: [Command]
     public let placeholder: String
     public let footer: String?
-    /// stable container id; when set with `onSelect` each command self-wires
-    /// (`targetId == "<id>-cmd-<index>"`).
-    public let id: String?
+    /// the identity the command rows derive from — a caller-spelled string or a
+    /// typed target. when set with `onSelect` each command self-wires.
+    let identity: NavChildIdentity?
     public let onSelect: EventHandler?
+    /// the caller-spelled base id, when the string door built this value.
+    public var id: String? { identity?.baseID }
     public init(commands: [Command], placeholder: String = WebUIStrings.english.typeACommand, footer: String? = nil,
                 id: String? = nil, onSelect: EventHandler? = nil) {
         self.commands = commands; self.placeholder = placeholder; self.footer = footer
-        self.id = id; self.onSelect = onSelect
+        self.identity = id.map(NavChildIdentity.legacy); self.onSelect = onSelect
+    }
+
+    /// the typed door: one target names the palette, and every command row
+    /// folds out of it.
+    public init(commands: [Command], placeholder: String = WebUIStrings.english.typeACommand, footer: String? = nil,
+                target: some DOMTarget, onSelect: EventHandler? = nil) {
+        self.commands = commands; self.placeholder = placeholder; self.footer = footer
+        self.identity = .token(target.token); self.onSelect = onSelect
+    }
+
+    /// the typed door for a palette named by a declaration site.
+    public init(commands: [Command], placeholder: String = WebUIStrings.english.typeACommand, footer: String? = nil,
+                target: ElementID, onSelect: EventHandler? = nil) {
+        self.commands = commands; self.placeholder = placeholder; self.footer = footer
+        self.identity = .token(target.token); self.onSelect = onSelect
     }
 
     public var body: some View {
         var root: [ElementAttribute] = [.sheetClass(SheetClass.commandPalette)]
-        if let id, let onSelect {
-            root.append(contentsOf: wiredControlAttributeList(id: id, event: .click, handler: onSelect))
+        if let identity {
+            root.append(contentsOf: identity.wire(onSelect))
         }
         root.append(.behavior(DismissStack()))
         root.append(.behavior(FilterList()))
@@ -1400,7 +1489,7 @@ public struct WebUICommandPalette: View {
             var cmdNodes: [ViewNode] = []
             for c in commands where c.group == group {
                 var attrs: [ElementAttribute] = [.sheetClass(SheetClass.commandPaletteItem)]
-                if let id { attrs.append(.id("\(id)-cmd-\(cmdIndex)")) }
+                if let identity { attrs.append(.id(identity.childID("cmd", cmdIndex))) }
                 attrs.append(.tabindex(-1))
                 cmdNodes.append(Element(.div, attrs) {
                     Element(.span, [.sheetClass(SheetClass.commandPaletteItemLabel)]) { Text(c.label) }

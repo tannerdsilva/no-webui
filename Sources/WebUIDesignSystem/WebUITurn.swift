@@ -9,6 +9,28 @@ import WebUI
 // components are the Swift surface for it. Any no-webui agent host that
 // surfaces live turns composes these instead of hand-writing markup.
 
+// MARK: - Turn regions
+
+/// the live regions one streamed turn owns.
+///
+/// a host that streams a turn writes two regions in place: the assistant text
+/// and the reasoning transcript. naming them with a scope case keeps the host
+/// from spelling a literal like `live-turn-text` by hand, and gives the region
+/// policy, the fragment writer and the accessibility mirror the same 8-byte
+/// identity — so an exclusion and its writer cannot drift apart.
+///
+/// ```swift
+/// Element(.span, []) { Text(chunk) }.region(WebUITurnRegion.text)
+/// FragmentUpdate.text(WebUITurnRegion.text.token, value: chunk)
+/// ```
+@IDScope
+public enum WebUITurnRegion {
+	/// the assistant text of the current turn.
+	case text
+	/// the reasoning transcript of the current turn.
+	case thinking
+}
+
 /// a collapsible transcript of the model's reasoning (CoT) for one turn.
 /// wraps a `<details>`/`<summary>` disclosure, styled by the design system.
 public struct WebUIReasoningBlock: View {
