@@ -204,6 +204,67 @@ struct DesignSystemNavIdentityTests {
 		#expect(html.contains("data-component-id=\"comp-attach\""), "got: \(html)")
 	}
 
+	// MARK: - the overlay doors
+
+	@Test("split button: a typed target folds both segments")
+	func splitButtonTypedTarget() {
+		let html = rendered(WebUISplitButton("Save", target: NavTarget.primary, onSelect: tapHandler), EventRouter())
+		let base = NavTarget.primary.token
+		#expect(html.contains("id=\"\(base.child("main").domID)\""), "got: \(html)")
+		#expect(html.contains("id=\"\(base.child("caret").domID)\""), "got: \(html)")
+		#expect(html.contains("data-component-id=\"\(base.domID)\" data-event=\"click\""), "got: \(html)")
+	}
+
+	@Test("split button: the string door keeps its spelling")
+	func splitButtonStringDoor() {
+		let html = rendered(WebUISplitButton("Save", id: "sb", onSelect: tapHandler), EventRouter())
+		#expect(html.contains("id=\"sb-main\""), "got: \(html)")
+		#expect(html.contains("id=\"sb-caret\""), "got: \(html)")
+	}
+
+	@Test("accordion: a typed target folds the item headers")
+	func accordionTypedTarget() {
+		let html = rendered(
+			WebUIAccordion(
+				items: [.init("One", open: true) { Text("body") }, .init("Two") { Text("b2") }],
+				target: NavTarget.primary,
+				onToggle: tapHandler
+			),
+			EventRouter()
+		)
+		let base = NavTarget.primary.token
+		#expect(html.contains("id=\"\(base.child("item").child(0).domID)\""), "got: \(html)")
+		#expect(html.contains("id=\"\(base.child("item").child(1).domID)\""), "got: \(html)")
+	}
+
+	@Test("action sheet: a typed target folds the rows and the cancel row")
+	func actionSheetTypedTarget() {
+		let html = rendered(
+			WebUIActionSheet(
+				actions: [.init("Delete", destructive: true), .init("Keep")],
+				target: NavTarget.secondary,
+				onSelect: tapHandler
+			),
+			EventRouter()
+		)
+		let base = NavTarget.secondary.token
+		#expect(html.contains("id=\"\(base.child("item").child(0).domID)\""), "got: \(html)")
+		#expect(html.contains("id=\"\(base.child("cancel").domID)\""), "got: \(html)")
+	}
+
+	@Test("drawer: a typed target names the root, the scrim and the close control")
+	func drawerTypedTarget() {
+		let html = rendered(
+			WebUIDrawer(title: "T", target: NavTarget.secondary, onDismiss: tapHandler) { Text("body") },
+			EventRouter()
+		)
+		let base = NavTarget.secondary.token
+		#expect(html.contains("id=\"\(base.domID)\""), "got: \(html)")
+		#expect(html.contains("id=\"\(base.child("close").domID)\""), "got: \(html)")
+		#expect(html.contains("data-drawer-toggle=\"\(base.domID)\""), "got: \(html)")
+		#expect(!html.contains("secondary-close"), "a typed root spells no readable suffix: \(html)")
+	}
+
 	// MARK: - the retired class literal
 
 	@Test("menu: the submenu panel carries its sheet class")

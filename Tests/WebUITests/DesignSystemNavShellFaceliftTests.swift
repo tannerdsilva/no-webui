@@ -226,18 +226,14 @@ private let menuItems: [WebUIMenu.Item] = [
 }
 @Test func carouselRendersExactBytes() {
     let html = WebUICarousel(id: "car", label: "Slides", slides: [Text("one"), Text("two")]).markup.html
-    #expect(html == ##"""
-    <div class="carousel" id="car"><div class="carousel__track" tabindex="0" role="group" aria-label="Slides"><div class="carousel__slide" id="car-0">one</div><div class="carousel__slide" id="car-1">two</div></div><div class="carousel__dots"><a class="carousel__dot" href="#car-0" aria-label="Slide 1"></a><a class="carousel__dot" href="#car-1" aria-label="Slide 2"></a></div></div>
-    """##)
+    #expect(html == "<div class=\"carousel\" id=\"car\"><div class=\"carousel__track\" tabindex=\"0\" role=\"group\" aria-label=\"Slides\"><div class=\"carousel__slide\" id=\"\(slotToken("car", "carousel.slide", 0))\">one</div><div class=\"carousel__slide\" id=\"\(slotToken("car", "carousel.slide", 1))\">two</div></div><div class=\"carousel__dots\"><a class=\"carousel__dot\" href=\"#\(slotToken("car", "carousel.slide", 0))\" aria-label=\"Slide 1\"></a><a class=\"carousel__dot\" href=\"#\(slotToken("car", "carousel.slide", 1))\" aria-label=\"Slide 2\"></a></div></div>")
 }
 @Test func menubarRendersExactBytes() {
     let html = WebUIMenubar(items: [
         .init("File", entries: [.init("Open", href: "/open"), .init("Prefs")]),
         .init("Edit", entries: []),
     ], id: "mb").markup.html
-    #expect(html == ##"""
-    <nav class="menubar" id="mb" aria-label="Main"><div class="menubar__item"><button type="button" class="menubar__trigger" aria-haspopup="true" aria-expanded="false" aria-controls="mb-panel-0">File</button><div class="menubar__panel" id="mb-panel-0" role="menu"><a class="menubar__link" role="menuitem" href="/open">Open</a><span class="menubar__link" role="menuitem">Prefs</span></div></div><div class="menubar__item"><button type="button" class="menubar__trigger" aria-haspopup="true" aria-expanded="false" aria-controls="mb-panel-1">Edit</button><div class="menubar__panel" id="mb-panel-1" role="menu"></div></div></nav>
-    """##)
+    #expect(html == "<nav class=\"menubar\" id=\"mb\" aria-label=\"Main\"><div class=\"menubar__item\"><button type=\"button\" class=\"menubar__trigger\" aria-haspopup=\"true\" aria-expanded=\"false\" aria-controls=\"\(slotToken("mb", "menubar.panel", 0))\">File</button><div class=\"menubar__panel\" id=\"\(slotToken("mb", "menubar.panel", 0))\" role=\"menu\"><a class=\"menubar__link\" role=\"menuitem\" href=\"/open\">Open</a><span class=\"menubar__link\" role=\"menuitem\">Prefs</span></div></div><div class=\"menubar__item\"><button type=\"button\" class=\"menubar__trigger\" aria-haspopup=\"true\" aria-expanded=\"false\" aria-controls=\"\(slotToken("mb", "menubar.panel", 1))\">Edit</button><div class=\"menubar__panel\" id=\"\(slotToken("mb", "menubar.panel", 1))\" role=\"menu\"></div></div></nav>")
 }
 @Test func sidebarRendersExactBytes() {
     let html = WebUISidebar(items: [

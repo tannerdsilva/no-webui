@@ -17,6 +17,18 @@ import WebUIDesignSystem
 
 private func html(_ view: some View) -> String { view.markup.html }
 
+/// the value of the first `name="…"` attribute in `html`.
+///
+/// the needle carries the leading space so `id` never matches the tail of
+/// `data-component-id`.
+private func attributeValue(_ name: String, in html: String) -> String? {
+	let needle = " " + name + "=\""
+	guard let start = html.range(of: needle) else { return nil }
+	let tail = html[start.upperBound...]
+	guard let end = tail.firstIndex(of: "\"") else { return nil }
+	return String(tail[..<end])
+}
+
 @Suite("component behavior wiring")
 struct BehaviorWiringTests {
 
@@ -129,15 +141,18 @@ struct BehaviorWiringTests {
 	func kanbanWiring() {
 		let board = WebUIKanban(columns: [.init("Todo", cards: [.init("a")]), .init("Done", cards: [])], id: "tasks")
 		let out = html(board)
-		#expect(out.contains("class=\"kanban\" id=\"tasks\" data-reorder=\"tasks-order\""), "the derived input id: \(out)")
-		#expect(out.contains("<input id=\"tasks-order\" type=\"hidden\" name=\"order\" value=\"\">"), "the hidden input is rendered: \(out)")
-		#expect(out.contains("<div class=\"kanban__column\" id=\"tasks-order-col-0\">"), "every column is an id-bearing reorder item: \(out)")
-		#expect(out.contains("<div class=\"kanban__column\" id=\"tasks-order-col-1\">"), "the second column is one too: \(out)")
+		let columns = MintedDOMTarget("tasks").token
+		let order = attributeValue("data-reorder", in: out) ?? ""
+		#expect(order.hasPrefix("i-"), "the input is minted at the board's declaration site: \(out)")
+		#expect(out.contains("class=\"kanban\" id=\"tasks\" data-reorder=\"\(order)\""), "the derived input id: \(out)")
+		#expect(out.contains("<input id=\"\(order)\" type=\"hidden\" name=\"order\" value=\"\">"), "the hidden input is rendered: \(out)")
+		#expect(out.contains("<div class=\"kanban__column\" id=\"\(columns.child("kanban.column").child(0).domID)\">"), "every column is an id-bearing reorder item: \(out)")
+		#expect(out.contains("<div class=\"kanban__column\" id=\"\(columns.child("kanban.column").child(1).domID)\">"), "the second column is one too: \(out)")
 
 		let explicit = html(WebUIKanban(columns: [.init("Todo", cards: [.init("a")])], id: "tasks", reorderInputID: "order-field"))
 		#expect(explicit.contains("data-reorder=\"order-field\""), "an explicit input id wins: \(explicit)")
 		#expect(explicit.contains("id=\"order-field\""), "the explicit input is rendered: \(explicit)")
-		#expect(explicit.contains("id=\"order-field-col-0\""), "column ids follow the explicit input id: \(explicit)")
+		#expect(explicit.contains("id=\"\(columns.child("kanban.column").child(0).domID)\""), "column ids follow the board identity, not the input id: \(explicit)")
 
 		let inert = html(WebUIKanban(columns: [.init("Todo", cards: [.init("a")])]))
 		#expect(!inert.contains("data-reorder"), "no id and no input id is inert, not a dead promise: \(inert)")

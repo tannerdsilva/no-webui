@@ -115,40 +115,6 @@ struct ZeroLegacySurfaceTests {
 						token swap.
 						"""
 				),
-				Allowance(
-					path: "Sources/WebUIDesignSystem/WebUIComponents.swift",
-					count: 11,
-					why: """
-						the same runtime composition shape: `input <state>`, `alert <tone>`, \
-						`avatar <size>`, `skeleton <shape>`, `toast <tone>`, `sort--active`, \
-						`tooltip <position>`, `stat__trend`, `timeline__event`, `breadcrumb`, \
-						`aspect <ratio>`. every one appends a `--word` chosen at render time.
-						"""
-				),
-				Allowance(
-					path: "Sources/WebUIDesignSystem/WebUIExtrasData.swift",
-					count: 1,
-					why: """
-						`kanban__card-tags` — `design-system.css` declares no such selector, so \
-						the generated catalog has no token for it. the component renders unstyled \
-						today (wave-3 inventory); the fix belongs to a sheet pass, not a sweep.
-						"""
-				),
-				Allowance(
-					path: "Sources/WebUIDesignSystem/WebUIExtrasNavOverlay.swift",
-					count: 1,
-					why: """
-						`menu--submenu` — undeclared in the sheet, so there is no token to name.
-						"""
-				),
-				Allowance(
-					path: "Sources/WebUIDesignSystem/WebUISplitView.swift",
-					count: 2,
-					why: """
-						`split-view--horizontal` and `tab-bar__title` — both undeclared in the \
-						sheet, so neither has a generated token.
-						"""
-				),
 			]
 		),
 		Door(
@@ -214,11 +180,12 @@ struct ZeroLegacySurfaceTests {
 				),
 				Allowance(
 					path: "Sources/WebUIDesignSystem/WebUIExtrasCommsState.swift",
-					count: 2,
+					count: 1,
 					why: """
-						`WebUIMessageScroller.children` — the same wave-3 declination: the \
-						scroller reverses a mixed bubble/marker array, so it takes the erased \
-						array.
+						`WebUIMessageScroller.init(content:)` — the compatibility parameter the \
+						wave-3 slice kept so a caller holding `[any View]` still compiles; the \
+						stored array is `[ViewNode]` now, and the generic door is the wave-4 \
+						conversion.
 						"""
 				),
 				Allowance(
@@ -346,13 +313,6 @@ struct ZeroLegacySurfaceTests {
 					why: """
 						the same: the showcase's interactive demos patch regions whose ids the \
 						browser gates query.
-						"""
-				),
-				Allowance(
-					path: "Sources/WebUIProbe/Desktop.swift",
-					count: 1,
-					why: """
-						the desktop probe's shell patch, addressed by the id its gate drives.
 						"""
 				),
 				Allowance(

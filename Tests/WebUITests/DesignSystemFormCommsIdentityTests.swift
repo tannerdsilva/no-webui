@@ -234,6 +234,19 @@ private func attribute(_ name: String, in html: String) -> String? {
 		#expect(sliderID != otpID, "two declarations must not share one minted token")
 	}
 
+	// MARK: - banner
+
+	/// the banner's typed door names the strip itself: the root renders the
+	/// target's minted spelling, and the dismissal hands that same identity back
+	/// as the `me` a patch addresses.
+	@Test func bannerTypedRootSpellsTheDeclaredIdentity() {
+		let site = ElementID()
+		let html = renderedWired(WebUIBanner(message: "Saved", target: site).onDismiss { _, _ in [] })
+		#expect(attribute("id", in: html) == site.domID, "the root spells the declared identity: \(html)")
+		#expect(attribute("data-component-id", in: html) == "c0", "the close button is the routed control: \(html)")
+		#expect(!html.contains(site.domID + "-close"), "the dismissal names no readable suffix: \(html)")
+	}
+
 	// MARK: - message scroller
 
 	@Test func messageScrollerTakesStructuralChildren() {
@@ -245,7 +258,7 @@ private func attribute(_ name: String, in html: String) -> String? {
 
 	// MARK: - the source census
 
-	@Test func neitherSourceFileSpellsAnInterpolatedChildID() throws {
+	@Test func noSourceFileSpellsAnInterpolatedChildID() throws {
 		let root = URL(fileURLWithPath: #filePath)
 			.deletingLastPathComponent()	// DesignSystemFormCommsIdentityTests.swift
 			.deletingLastPathComponent()	// WebUITests
@@ -253,6 +266,7 @@ private func attribute(_ name: String, in html: String) -> String? {
 		for path in [
 			"Sources/WebUIDesignSystem/WebUIExtrasForm.swift",
 			"Sources/WebUIDesignSystem/WebUIExtrasCommsState.swift",
+			"Sources/WebUIDesignSystem/WebUIExtrasNavOverlay.swift",
 		] {
 			let text = try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
 			#expect(!text.contains(#"\(id)-"#), "\(path) still interpolates a child id")

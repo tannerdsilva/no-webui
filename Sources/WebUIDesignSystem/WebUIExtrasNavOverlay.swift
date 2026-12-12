@@ -33,6 +33,37 @@ enum NavChildIdentity: Sendable {
 		}
 	}
 
+	/// one unindexed child's rendered id, in the identity's own spelling.
+	func childID(_ slot: StaticString) -> String {
+		switch self {
+			case .legacy(let base): return base + "-" + slot.description
+			case .token(let token): return token.child(slot).domID
+		}
+	}
+
+	/// the identity one nested level derives from, in the identity's own
+	/// spelling: a legacy root keeps `<base>-<slot>-<index>`, a typed one folds
+	/// the slot out of its token.
+	func child(_ slot: StaticString, _ index: Int) -> NavChildIdentity {
+		switch self {
+			case .legacy(let base): return .legacy(base + "-" + slot.description + "-" + String(index))
+			case .token(let token): return .token(token.child(slot).child(index))
+		}
+	}
+
+	/// the root element's own rendered id, in the identity's own spelling.
+	///
+	/// the string door's root is the caller's readable id, verbatim; the typed
+	/// door's is the target's minted `i-<8 base36>` one. a primitive that takes
+	/// a drawer root by string (`DrawerScrim(target:)`) is handed this, so the
+	/// scrim and the panel cannot name different drawers.
+	var rootDomID: String {
+		switch self {
+			case .legacy(let base): return base
+			case .token(let token): return token.domID
+		}
+	}
+
 	/// the routing pair this identity wires — none without a handler.
 	func wire(_ handler: EventHandler?, event: HTMLEvent = .click) -> [ElementAttribute] {
 		switch self {
@@ -380,30 +411,45 @@ public struct WebUIButtonGroup: View {
 public struct WebUISplitButton: View {
     public let label: String
     public let caret: Bool
-    public let id: String?
-    /// handler for main/caret clicks; the main button carries `id + "-main"`,
-    /// the caret carries `id + "-caret"` (`event.data["targetId"]`).
+    /// the identity the group and its two segments fold out of — a caller-spelled
+    /// string or a typed target.
+    let identity: NavChildIdentity?
+    /// the caller-spelled base id, when the string door built this value.
+    public var id: String? { identity?.baseID }
+    /// handler for main/caret clicks; the main button carries the `main` slot
+    /// (the typed door folds the same slot out of its token), the caret the
+    /// `caret` one (`event.data["targetId"]`).
     public let onSelect: EventHandler?
     public init(_ label: String, caret: Bool = true, id: String? = nil, onSelect: EventHandler? = nil) {
-        self.label = label; self.caret = caret; self.id = id; self.onSelect = onSelect
+        self.label = label; self.caret = caret; self.identity = id.map(NavChildIdentity.legacy); self.onSelect = onSelect
+    }
+
+    /// the typed door: one target names the group, and both segments fold out of it.
+    public init(_ label: String, caret: Bool = true, target: some DOMTarget, onSelect: EventHandler? = nil) {
+        self.label = label; self.caret = caret; self.identity = .token(target.token); self.onSelect = onSelect
+    }
+
+    /// the typed door for a group named by a declaration site.
+    public init(_ label: String, caret: Bool = true, target: ElementID, onSelect: EventHandler? = nil) {
+        self.label = label; self.caret = caret; self.identity = .token(target.token); self.onSelect = onSelect
     }
 
     public var body: some View {
         var root: [ElementAttribute] = [.sheetClass(SheetClass.splitButton)]
-        if let id, let onSelect {
-            root.append(contentsOf: wiredControlAttributeList(id: id, event: .click, handler: onSelect))
+        if let identity, let onSelect {
+            root.append(contentsOf: identity.wire(onSelect))
         }
         var main: [ElementAttribute] = [
             .class(ClassName(SheetClass.button.css)),
             .class(ClassName(SheetClass.buttonPrimary.css)),
         ]
-        if let id { main.append(.id("\(id)-main")) }
+        if let identity { main.append(.id(identity.childID("main"))) }
         var caretAttrs: [ElementAttribute] = [
             .class(ClassName(SheetClass.button.css)),
             .class(ClassName(SheetClass.buttonPrimary.css)),
             .sheetClass(SheetClass.buttonCaret),
         ]
-        if let id { caretAttrs.append(.id("\(id)-caret")) }
+        if let identity { caretAttrs.append(.id(identity.childID("caret"))) }
         caretAttrs.append(.aria([.label(RenderContext.currentStrings.options)]))
         return Element(.div, root) {
             Element(.button, main) { Text(label) }
@@ -485,24 +531,37 @@ public struct WebUIAccordion: View {
     }
     public let items: [Item]
     public let appearance: Appearance
-    /// stable container id. when set alongside `onToggle`, the accordion
+    /// the identity the container and its headers fold out of — a caller-spelled
+    /// string or a typed target. when set alongside `onToggle`, the accordion
     /// self-wires its item headers (dispatch on `event.targetID`).
-    public let id: String?
-    /// handler for item toggles; each header carries `id + "-item-<index>"`.
+    let identity: NavChildIdentity?
+    /// the caller-spelled base id, when the string door built this value.
+    public var id: String? { identity?.baseID }
+    /// handler for item toggles; each header carries the `item` slot at its index.
     public let onToggle: EventHandler?
     public init(items: [Item], appearance: Appearance = .default_, id: String? = nil, onToggle: EventHandler? = nil) {
-        self.items = items; self.appearance = appearance; self.id = id; self.onToggle = onToggle
+        self.items = items; self.appearance = appearance; self.identity = id.map(NavChildIdentity.legacy); self.onToggle = onToggle
+    }
+
+    /// the typed door: one target names the accordion, and every header folds out of it.
+    public init(items: [Item], appearance: Appearance = .default_, target: some DOMTarget, onToggle: EventHandler? = nil) {
+        self.items = items; self.appearance = appearance; self.identity = .token(target.token); self.onToggle = onToggle
+    }
+
+    /// the typed door for an accordion named by a declaration site.
+    public init(items: [Item], appearance: Appearance = .default_, target: ElementID, onToggle: EventHandler? = nil) {
+        self.items = items; self.appearance = appearance; self.identity = .token(target.token); self.onToggle = onToggle
     }
 
     public var body: some View {
         var root: [ElementAttribute] = [.class(ClassName(SheetClass.accordion.css + appearance.rawValue))]
-        if let id, let onToggle {
-            root.append(contentsOf: wiredControlAttributeList(id: id, event: .click, handler: onToggle))
+        if let identity, let onToggle {
+            root.append(contentsOf: identity.wire(onToggle))
         }
         var itemNodes: [ViewNode] = []
         for (index, item) in items.enumerated() {
             var header: [ElementAttribute] = [.sheetClass(SheetClass.accordionHeader)]
-            if let id { header.append(.id("\(id)-item-\(index)")) }
+            if let identity { header.append(.id(identity.childID("item", index))) }
             header.append(.aria([.expanded(item.open ? .yes : .no)]))
             itemNodes.append(Element(.div, [
                 .class(ClassName(SheetClass.accordionItem2.css + (item.open ? " " + SheetClass.accordionItemOpen2.css : ""))),
@@ -597,20 +656,37 @@ public struct WebUIActionSheet: View {
     public let sub: String?
     public let actions: [Action]
     public let cancel: String
-    /// stable container id; when set with `onSelect` the root self-wires and
-    /// each action carries `id + "-item-<index>"`, the cancel row `id + "-cancel"`.
-    public let id: String?
+    /// the identity the sheet and its rows fold out of — a caller-spelled string
+    /// or a typed target. when set with `onSelect` the root self-wires and each
+    /// action carries the `item` slot at its index, the cancel row the `cancel` one.
+    let identity: NavChildIdentity?
+    /// the caller-spelled base id, when the string door built this value.
+    public var id: String? { identity?.baseID }
     public let onSelect: EventHandler?
     public init(title: String? = nil, sub: String? = nil, actions: [Action], cancel: String = WebUIStrings.english.cancel,
                 id: String? = nil, onSelect: EventHandler? = nil) {
         self.title = title; self.sub = sub; self.actions = actions; self.cancel = cancel
-        self.id = id; self.onSelect = onSelect
+        self.identity = id.map(NavChildIdentity.legacy); self.onSelect = onSelect
+    }
+
+    /// the typed door: one target names the sheet, and every row folds out of it.
+    public init(title: String? = nil, sub: String? = nil, actions: [Action], cancel: String = WebUIStrings.english.cancel,
+                target: some DOMTarget, onSelect: EventHandler? = nil) {
+        self.title = title; self.sub = sub; self.actions = actions; self.cancel = cancel
+        self.identity = .token(target.token); self.onSelect = onSelect
+    }
+
+    /// the typed door for a sheet named by a declaration site.
+    public init(title: String? = nil, sub: String? = nil, actions: [Action], cancel: String = WebUIStrings.english.cancel,
+                target: ElementID, onSelect: EventHandler? = nil) {
+        self.title = title; self.sub = sub; self.actions = actions; self.cancel = cancel
+        self.identity = .token(target.token); self.onSelect = onSelect
     }
 
     public var body: some View {
         var root: [ElementAttribute] = [.sheetClass(SheetClass.actionSheet)]
-        if let id, let onSelect {
-            root.append(contentsOf: wiredControlAttributeList(id: id, event: .click, handler: onSelect))
+        if let identity, let onSelect {
+            root.append(contentsOf: identity.wire(onSelect))
         }
         root.append(.role(.menu))
         var actionNodes: [ViewNode] = []
@@ -618,12 +694,12 @@ public struct WebUIActionSheet: View {
             var item: [ElementAttribute] = [
                 .class(ClassName(SheetClass.actionSheetItem.css + (action.destructive ? " " + SheetClass.actionSheetItemDestructive.css : ""))),
             ]
-            if let id { item.append(.id("\(id)-item-\(index)")) }
+            if let identity { item.append(.id(identity.childID("item", index))) }
             item.append(.role(.menuitem))
             actionNodes.append(Element(.button, item) { Text(action.label) }.viewNode)
         }
         var cancelAttrs: [ElementAttribute] = [.sheetClass(SheetClass.actionSheetCancel)]
-        if let id { cancelAttrs.append(.id("\(id)-cancel")) }
+        if let identity { cancelAttrs.append(.id(identity.childID("cancel"))) }
         return Element(.div, root) {
             if let title {
                 Element(.div, [.sheetClass(SheetClass.actionSheetHeader)]) {
@@ -652,9 +728,12 @@ public struct WebUIBottomSheet: View {
     /// once at init.
     public let hasFooter: Bool
     public let position: SlidePosition
-    /// stable container id; when set with `onDismiss` the close button
-    /// self-wires (`targetId == "<id>-close"`).
-    public let id: String?
+    /// the identity the surface and its close control fold out of — a
+    /// caller-spelled string or a typed target. when set with `onDismiss` the
+    /// close button self-wires (the `close` slot).
+    let identity: NavChildIdentity?
+    /// the caller-spelled base id, when the string door built this value.
+    public var id: String? { identity?.baseID }
     public let onDismiss: EventHandler?
 
     /// this component's own class for a shared shape — same three values, same
@@ -670,7 +749,7 @@ public struct WebUIBottomSheet: View {
     public init(title: String? = nil, position: SlidePosition = .half, id: String? = nil, onDismiss: EventHandler? = nil,
                 @ViewBuilder content: () -> ViewNode, @ViewBuilder footer: () -> ViewNode) {
         let builtFooter = footer()
-        self.title = title; self.position = position; self.id = id; self.onDismiss = onDismiss
+        self.title = title; self.position = position; self.identity = id.map(NavChildIdentity.legacy); self.onDismiss = onDismiss
         self.children = content(); self.footer = builtFooter
         self.hasFooter = !builtFooter.isEmpty
     }
@@ -678,20 +757,54 @@ public struct WebUIBottomSheet: View {
     /// no footer: the block yields nothing, so the wrapper is absent.
     public init(title: String? = nil, position: SlidePosition = .half, id: String? = nil, onDismiss: EventHandler? = nil,
                 @ViewBuilder content: () -> ViewNode) {
-        self.title = title; self.position = position; self.id = id; self.onDismiss = onDismiss
+        self.title = title; self.position = position; self.identity = id.map(NavChildIdentity.legacy); self.onDismiss = onDismiss
+        self.children = content(); self.footer = .empty
+        self.hasFooter = false
+    }
+
+    /// the typed door: one target names the surface, and the close control folds out of it.
+    public init(title: String? = nil, position: SlidePosition = .half, target: some DOMTarget, onDismiss: EventHandler? = nil,
+                @ViewBuilder content: () -> ViewNode, @ViewBuilder footer: () -> ViewNode) {
+        let builtFooter = footer()
+        self.title = title; self.position = position; self.identity = .token(target.token); self.onDismiss = onDismiss
+        self.children = content(); self.footer = builtFooter
+        self.hasFooter = !builtFooter.isEmpty
+    }
+
+    /// the typed door, with no footer: the wrapper stays absent.
+    public init(title: String? = nil, position: SlidePosition = .half, target: some DOMTarget, onDismiss: EventHandler? = nil,
+                @ViewBuilder content: () -> ViewNode) {
+        self.title = title; self.position = position; self.identity = .token(target.token); self.onDismiss = onDismiss
+        self.children = content(); self.footer = .empty
+        self.hasFooter = false
+    }
+
+    /// the typed door for a surface named by a declaration site.
+    public init(title: String? = nil, position: SlidePosition = .half, target: ElementID, onDismiss: EventHandler? = nil,
+                @ViewBuilder content: () -> ViewNode, @ViewBuilder footer: () -> ViewNode) {
+        let builtFooter = footer()
+        self.title = title; self.position = position; self.identity = .token(target.token); self.onDismiss = onDismiss
+        self.children = content(); self.footer = builtFooter
+        self.hasFooter = !builtFooter.isEmpty
+    }
+
+    /// the declaration-site door, with no footer: the wrapper stays absent.
+    public init(title: String? = nil, position: SlidePosition = .half, target: ElementID, onDismiss: EventHandler? = nil,
+                @ViewBuilder content: () -> ViewNode) {
+        self.title = title; self.position = position; self.identity = .token(target.token); self.onDismiss = onDismiss
         self.children = content(); self.footer = .empty
         self.hasFooter = false
     }
 
     public var body: some View {
         var root: [ElementAttribute] = [.class(ClassName(SheetClass.bottomSheet.css + Self.classFor(position)))]
-        if let id, let onDismiss {
-            root.append(contentsOf: wiredControlAttributeList(id: id, event: .click, handler: onDismiss))
+        if let identity, let onDismiss {
+            root.append(contentsOf: identity.wire(onDismiss))
         }
         root.append(.role(.dialog))
         root.append(.aria([.modal(.yes)]))
         var closeAttrs: [ElementAttribute] = [.sheetClass(SheetClass.bottomSheetClose)]
-        if let id { closeAttrs.append(.id("\(id)-close")) }
+        if let identity { closeAttrs.append(.id(identity.childID("close"))) }
         closeAttrs.append(.aria([.label(RenderContext.currentStrings.close)]))
         return Element(.div, root) {
             Element(.div, [.sheetClass(SheetClass.bottomSheetHandle)]) { EmptyView() }
@@ -721,9 +834,12 @@ public struct WebUIDrawer: View {
     public let footer: ViewNode
     /// whether the footer block has content — see ``WebUIBottomSheet/hasFooter``.
     public let hasFooter: Bool
-    /// stable container id; when set with `onDismiss` the close button
-    /// self-wires (`targetId == "<id>-close"`).
-    public let id: String?
+    /// the identity the surface and its close control fold out of — a
+    /// caller-spelled string or a typed target. when set with `onDismiss` the
+    /// close button self-wires (the `close` slot).
+    let identity: NavChildIdentity?
+    /// the caller-spelled base id, when the string door built this value.
+    public var id: String? { identity?.baseID }
     public let onDismiss: EventHandler?
     /// this component's own class for a shared edge — same four values, same bytes.
     private static func classFor(_ edge: DrawerEdge) -> String {
@@ -749,7 +865,7 @@ public struct WebUIDrawer: View {
     public init(title: String? = nil, edge: DrawerEdge = .right, size: ControlSize = .md, id: String? = nil, onDismiss: EventHandler? = nil,
                 @ViewBuilder content: () -> ViewNode, @ViewBuilder footer: () -> ViewNode) {
         let builtFooter = footer()
-        self.title = title; self.edge = edge; self.size = size; self.id = id; self.onDismiss = onDismiss
+        self.title = title; self.edge = edge; self.size = size; self.identity = id.map(NavChildIdentity.legacy); self.onDismiss = onDismiss
         self.children = content(); self.footer = builtFooter
         self.hasFooter = !builtFooter.isEmpty
     }
@@ -757,16 +873,51 @@ public struct WebUIDrawer: View {
     /// no footer: the block yields nothing, so the wrapper is absent.
     public init(title: String? = nil, edge: DrawerEdge = .right, size: ControlSize = .md, id: String? = nil, onDismiss: EventHandler? = nil,
                 @ViewBuilder content: () -> ViewNode) {
-        self.title = title; self.edge = edge; self.size = size; self.id = id; self.onDismiss = onDismiss
+        self.title = title; self.edge = edge; self.size = size; self.identity = id.map(NavChildIdentity.legacy); self.onDismiss = onDismiss
+        self.children = content(); self.footer = .empty
+        self.hasFooter = false
+    }
+
+    /// the typed door: one target names the drawer, and the scrim, the toggle
+    /// and the close control all address the token it mints.
+    public init(title: String? = nil, edge: DrawerEdge = .right, size: ControlSize = .md, target: some DOMTarget, onDismiss: EventHandler? = nil,
+                @ViewBuilder content: () -> ViewNode, @ViewBuilder footer: () -> ViewNode) {
+        let builtFooter = footer()
+        self.title = title; self.edge = edge; self.size = size; self.identity = .token(target.token); self.onDismiss = onDismiss
+        self.children = content(); self.footer = builtFooter
+        self.hasFooter = !builtFooter.isEmpty
+    }
+
+    /// the typed door, with no footer: the wrapper stays absent.
+    public init(title: String? = nil, edge: DrawerEdge = .right, size: ControlSize = .md, target: some DOMTarget, onDismiss: EventHandler? = nil,
+                @ViewBuilder content: () -> ViewNode) {
+        self.title = title; self.edge = edge; self.size = size; self.identity = .token(target.token); self.onDismiss = onDismiss
+        self.children = content(); self.footer = .empty
+        self.hasFooter = false
+    }
+
+    /// the typed door for a drawer named by a declaration site.
+    public init(title: String? = nil, edge: DrawerEdge = .right, size: ControlSize = .md, target: ElementID, onDismiss: EventHandler? = nil,
+                @ViewBuilder content: () -> ViewNode, @ViewBuilder footer: () -> ViewNode) {
+        let builtFooter = footer()
+        self.title = title; self.edge = edge; self.size = size; self.identity = .token(target.token); self.onDismiss = onDismiss
+        self.children = content(); self.footer = builtFooter
+        self.hasFooter = !builtFooter.isEmpty
+    }
+
+    /// the declaration-site door, with no footer: the wrapper stays absent.
+    public init(title: String? = nil, edge: DrawerEdge = .right, size: ControlSize = .md, target: ElementID, onDismiss: EventHandler? = nil,
+                @ViewBuilder content: () -> ViewNode) {
+        self.title = title; self.edge = edge; self.size = size; self.identity = .token(target.token); self.onDismiss = onDismiss
         self.children = content(); self.footer = .empty
         self.hasFooter = false
     }
 
     public var body: some View {
         var root: [ElementAttribute] = [.class(ClassName(SheetClass.drawer.css + Self.classFor(edge) + Self.classFor(size)))]
-        if let id { root.append(.id(id)) }
-        if let id, let onDismiss {
-            root.append(contentsOf: wiredControlAttributeList(id: id, event: .click, handler: onDismiss))
+        if let identity { root.append(.id(identity.rootDomID)) }
+        if let identity, let onDismiss {
+            root.append(contentsOf: identity.wire(onDismiss))
         }
         root.append(.role(.dialog))
         root.append(.aria([.modal(.yes)]))
@@ -774,18 +925,18 @@ public struct WebUIDrawer: View {
             .sheetClass(SheetClass.drawerPanel),
             .behavior(DismissStack()),
         ]
-        if id != nil { panel.append(.tabindex(-1)) }
+        if identity != nil { panel.append(.tabindex(-1)) }
         var closeAttrs: [ElementAttribute] = [.sheetClass(SheetClass.drawerClose)]
-        if let id { closeAttrs.append(.id("\(id)-close")) }
+        if let identity { closeAttrs.append(.id(identity.childID("close"))) }
         closeAttrs.append(.behavior(DismissStack()))
-        if let id { closeAttrs.append(.behavior(DrawerToggle(drawerID: id))) }
+        if let identity { closeAttrs.append(.behavior(DrawerToggle(drawerID: identity.rootDomID))) }
         closeAttrs.append(.aria([.label(RenderContext.currentStrings.close)]))
         return Element(.div, root) {
-            if let id {
+            if let identity {
                 // the scrim is the drawer primitive's: it owns the toggle marker
                 // and the focus-return fallback. the styled drawer's scrim
                 // predates `aria-hidden`, so the primitive's marker is opted out.
-                DrawerScrim(target: id, class: ClassName(SheetClass.drawerScrim.css), ariaHidden: false)
+                DrawerScrim(target: identity.rootDomID, class: ClassName(SheetClass.drawerScrim.css), ariaHidden: false)
             }
             Element(.div, panel) {
                 if let title {
@@ -924,31 +1075,48 @@ public struct WebUILightbox: View {
     public let image: String
     public let caption: String?
     public let count: String?
-    /// stable container id; when set with `onNavigate` the prev/next/close
-    /// tools self-wire (`"<id>-prev"`, `"<id>-next"`, `"<id>-close"`).
-    public let id: String?
+    /// the identity the frame and its three tools fold out of — a caller-spelled
+    /// string or a typed target. when set with `onNavigate` the tools self-wire
+    /// (the `prev`, `next` and `close` slots).
+    let identity: NavChildIdentity?
+    /// the caller-spelled base id, when the string door built this value.
+    public var id: String? { identity?.baseID }
     public let onNavigate: EventHandler?
     public init(image: String, caption: String? = nil, count: String? = nil,
                 id: String? = nil, onNavigate: EventHandler? = nil) {
         self.image = image; self.caption = caption; self.count = count
-        self.id = id; self.onNavigate = onNavigate
+        self.identity = id.map(NavChildIdentity.legacy); self.onNavigate = onNavigate
+    }
+
+    /// the typed door: one target names the frame, and every tool folds out of it.
+    public init(image: String, caption: String? = nil, count: String? = nil,
+                target: some DOMTarget, onNavigate: EventHandler? = nil) {
+        self.image = image; self.caption = caption; self.count = count
+        self.identity = .token(target.token); self.onNavigate = onNavigate
+    }
+
+    /// the typed door for a frame named by a declaration site.
+    public init(image: String, caption: String? = nil, count: String? = nil,
+                target: ElementID, onNavigate: EventHandler? = nil) {
+        self.image = image; self.caption = caption; self.count = count
+        self.identity = .token(target.token); self.onNavigate = onNavigate
     }
 
     public var body: some View {
         var root: [ElementAttribute] = [.sheetClass(SheetClass.lightbox)]
-        if let id, let onNavigate {
-            root.append(contentsOf: wiredControlAttributeList(id: id, event: .click, handler: onNavigate))
+        if let identity, let onNavigate {
+            root.append(contentsOf: identity.wire(onNavigate))
         }
         root.append(.role(.dialog))
         root.append(.aria([.modal(.yes)]))
         var prev: [ElementAttribute] = [.sheetClass(SheetClass.lightboxTool)]
-        if let id { prev.append(.id("\(id)-prev")) }
+        if let identity { prev.append(.id(identity.childID("prev"))) }
         prev.append(.aria([.label(RenderContext.currentStrings.previous)]))
         var next: [ElementAttribute] = [.sheetClass(SheetClass.lightboxTool)]
-        if let id { next.append(.id("\(id)-next")) }
+        if let identity { next.append(.id(identity.childID("next"))) }
         next.append(.aria([.label(RenderContext.currentStrings.next)]))
         var closeAttrs: [ElementAttribute] = [.sheetClass(SheetClass.lightboxClose)]
-        if let id { closeAttrs.append(.id("\(id)-close")) }
+        if let identity { closeAttrs.append(.id(identity.childID("close"))) }
         closeAttrs.append(.aria([.label(RenderContext.currentStrings.close)]))
         return Element(.div, root) {
             Element(.div, [.sheetClass(SheetClass.lightboxStage)]) {
@@ -1052,7 +1220,7 @@ public struct WebUIMenu: View {
     /// one item's attribute bag, in the order a class-based menu pins it:
     /// `class`, `id`, the menuitem role, then `disabled`. an item that opens a
     /// submenu carries its popup pair after the role.
-    private func itemAttributes(for item: Item, index: Int, prefix: String?) -> [ElementAttribute] {
+    private func itemAttributes(for item: Item, index: Int, prefix: NavChildIdentity?) -> [ElementAttribute] {
         var cls = SheetClass.menuItem.css
         // one class for one concept: two flags and two parallel css blocks were
         // the same treatment emitted twice.
@@ -1060,7 +1228,7 @@ public struct WebUIMenu: View {
         if item.active { cls += " " + SheetClass.menuItemActive.css }
         if item.hasSubmenu { cls += " " + SheetClass.menuItemHasSub.css }
         var bag: [ElementAttribute] = [.class(ClassName(cls))]
-        if let prefix { bag.append(.id("\(prefix)-item-\(index)")) }
+        if let prefix { bag.append(.id(prefix.childID("item", index))) }
         bag.append(.role(.menuitem))
         // only a real submenu (nested items) declares the popup pair: the
         // chevron-only flag keeps the bytes it always shipped.
@@ -1099,7 +1267,7 @@ public struct WebUIMenu: View {
     /// the items, flat plus one nested panel per submenu item. the panel is the
     /// item's next sibling so the engine can find it without an id (and the
     /// menu's id, when present, gives it one for `aria-controls`).
-    private func itemNodes(_ items: [Item], prefix: String?) -> [ViewNode] {
+    private func itemNodes(_ items: [Item], prefix: NavChildIdentity?) -> [ViewNode] {
         var nodes: [ViewNode] = []
         for (index, item) in items.enumerated() {
             if let section = item.section { nodes.append(Element(.span, [.sheetClass(SheetClass.menuSection)]) { Text(section) }.viewNode) }
@@ -1108,15 +1276,15 @@ public struct WebUIMenu: View {
                 itemContent(for: item)
             }.viewNode)
             guard !item.submenuItems.isEmpty else { continue }
-            let subPrefix = prefix.map { "\($0)-sub-\(index)" }
+            let subPrefix = prefix?.child("sub", index)
             var attrs: [ElementAttribute] = [
                 .sheetClass(SheetClass.menu),
                 .sheetClass(SheetClass.menuPanel),
                 .sheetClass(SheetClass.menuSubmenu),
             ]
-            if let subPrefix { attrs.append(.id(subPrefix)) }
+            if let subPrefix { attrs.append(.id(subPrefix.rootDomID)) }
             attrs.append(.role(.menu))
-            attrs.append(.data(name: "submenu-for", value: prefix.map { "\($0)-item-\(index)" } ?? ""))
+            attrs.append(.data(name: "submenu-for", value: prefix?.childID("item", index) ?? ""))
             attrs.append(.data(name: "anchor", value: "right start 0 flip 8"))
             nodes.append(Element(.div, attrs) {
                 .group(itemNodes(item.submenuItems, prefix: subPrefix))
@@ -1150,7 +1318,10 @@ public struct WebUIMenu: View {
                     VoidElement(.input, [.type("search"), .placeholder(search), .aria([.label(search)])])
                 }
             }
-            ViewNode.group(itemNodes(items, prefix: id))
+            // the item ids fold out of the menu's own id. the typed door is
+            // U25's (`WebUIMenu` keeps the string door it has always had), so the
+            // identity here is always the legacy arm.
+            ViewNode.group(itemNodes(items, prefix: id.map(NavChildIdentity.legacy)))
         }
         var node = menu.viewNode
         if let placement {
@@ -1301,7 +1472,8 @@ public struct WebUIDropdown: View {
     }
 
     public var body: some View {
-        let panelID = placement.flatMap { _ in id.map { "\($0)-panel" } }
+        let identity = id.map(NavChildIdentity.legacy)
+        let panelID = placement.flatMap { _ in identity?.childID("panel") }
         let root: [ElementAttribute] = [.class(ClassName(SheetClass.dropdown.css + (isOpen ? " " + SheetClass.dropdownOpen.css : "")))]
 
         var triggerAttrs: [ElementAttribute] = []

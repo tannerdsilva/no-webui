@@ -504,7 +504,12 @@ public struct WebUIBanner: View, Dismissible {
     public let message: String
     public let dismissible: Bool
     public let icon: IconName
+    /// the root's readable id, when the string door built this value.
     public let id: String?
+    /// the root's typed identity, when a caller passed a target: the id the
+    /// dismissal hands back to `onDismiss` is the token's `i-<8 base36>`
+    /// spelling, so the root a patch removes is the root the render emitted.
+    public let target: IDToken?
     public var onDismiss: DismissHandler?
 
 
@@ -522,12 +527,55 @@ public struct WebUIBanner: View, Dismissible {
         self.dismissible = dismissible
         self.icon = icon ?? Self.defaultIcon(for: tone)
         self.id = id
+        self.target = nil
+        self.onDismiss = nil
+    }
+
+    /// the typed door: one target names the strip's root, and the dismissal
+    /// hands the same identity back to `onDismiss`.
+    public init(
+        tone: Tone = .info,
+        title: String? = nil,
+        message: String,
+        dismissible: Bool = false,
+        icon: IconName? = nil,
+        target: some DOMTarget
+    ) {
+        self.tone = tone
+        self.title = title
+        self.message = message
+        self.dismissible = dismissible
+        self.icon = icon ?? Self.defaultIcon(for: tone)
+        self.id = nil
+        self.target = target.token
+        self.onDismiss = nil
+    }
+
+    /// the typed door for a strip named by a declaration site.
+    public init(
+        tone: Tone = .info,
+        title: String? = nil,
+        message: String,
+        dismissible: Bool = false,
+        icon: IconName? = nil,
+        target: ElementID
+    ) {
+        self.tone = tone
+        self.title = title
+        self.message = message
+        self.dismissible = dismissible
+        self.icon = icon ?? Self.defaultIcon(for: tone)
+        self.id = nil
+        self.target = target.token
         self.onDismiss = nil
     }
 
     public var dismissButtonClass: String { SheetClass.bannerClose.css }
     public var dismissMarker: String { "data-dismiss" }
-    public var dismissRootIdentifier: String? { id }
+    /// the root's identity in the door's own spelling: the caller's readable id,
+    /// or the typed target's minted one. either way it is the id the handler's
+    /// `me` carries, so a patch addresses the element the render emitted.
+    public var dismissRootIdentifier: String? { id ?? target?.domID }
 
     @ViewBuilder
     public var body: some View {
@@ -556,7 +604,7 @@ public struct WebUIBanner: View, Dismissible {
             .class(ClassName(SheetClass.banner.css + " " + Self.classFor(tone))),
             .role(.status),
         ]
-        if let elementID = dismissal.elementID ?? id {
+        if let elementID = dismissal.elementID ?? id ?? target?.domID {
             attributes.append(.id(elementID))
         }
         return attributes
