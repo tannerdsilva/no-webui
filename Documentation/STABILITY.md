@@ -27,22 +27,22 @@ the canonical list of what may not change in a minor/patch is known as the
 
 ## the frozen surface
 
-the frozen surface is the consumer-facing API of the package's **sixteen**
-`.library` products — `WebUI`, `WebUICore`, `WebUIMarkup`, `WebUIDesignSystem`,
-`WebUIDesignSystemCore`, `WebUIChart`, `WebUIAuth`, `WebUIPasskey`,
-`WebUIServer`, `WebUIState`, `WebUIHost`, `WebUIBuild`, `WebUIBlocks`,
-`WebUIIslandWire`, `WebUIIslandRuntime` and `WebUIIslandWireRAW` — enforced over
-**seventeen pinned modules**. the seventeenth is `WebUIChartSpec`, and it is
-*not* a `.library` product: the manifest declares it as a target only, and a
-consumer reaches it through `WebUIChart`, which re-exports it. it is the unified
-chart engine — the value grammar, the scale and layout math, the SVG emitter,
-the `WUI1` codec, and the `ChartIsland` capability island — so its 424 symbols
-are consumer-facing through that re-export and pinned for the same reason as any
-product's. the one product with no pinned section is `WebUIIslandRuntime`: its body
-is `#if os(WASI)`, a host build extracts zero symbols from it, and that
-exclusion is recorded in the test's own module list rather than left as a
-silent zero. it is enforced by **two** mechanisms, and only what a mechanism
-demonstrably checks is claimed here as checked:
+the frozen surface is the consumer-facing API of the package's **fourteen**
+`.library` products — `WebUI`, `WebUIDesignSystem`, `WebUIChart`, `WebUIAuth`,
+`WebUIServer`, `WebUIHost`, `WebUIBuild`, `WebUIBlocks`, `WebUIWire`,
+`WebUICanvas`, `WebUICanvaWorkspace`, `WebUIWorkspaces`, `WebUISync` and
+`WebUIClientRuntime` — enforced over **twelve pinned modules**. the twelfth is
+`WebUIChartSpec`, and it is *not* a `.library` product: the manifest declares it
+as a target only, and a consumer reaches it through `WebUIChart`, which
+re-exports it. it is the unified chart engine — the value grammar, the scale and
+layout math, the SVG emitter, the `WUI1` codec, and the `ChartIsland` capability
+island — so its symbols are consumer-facing through that re-export and pinned for
+the same reason as any product's. three products sit **outside** the pin and are
+recorded here rather than left as a silent zero: `WebUICanvaWorkspace` and
+`WebUIWorkspaces` (embedded-clean leaves whose shape the workspace suites pin),
+and `WebUIClientRuntime` (its body is `#if os(WASI)`, so a host build extracts
+zero symbols from it). the pin is enforced by **two** mechanisms, and only what
+a mechanism demonstrably checks is claimed here as checked:
 
 **the generated pin list.** `Documentation/frozen-surface.symbols` is a
 generated, member-level enumeration of the frozen surface: every declared
@@ -59,21 +59,17 @@ left the tree. the list is generated, not hand-maintained: intentionally
 moving the surface means regenerating it (`FROZEN_SURFACE_EMIT=1 swift test
 --filter FrozenSurfaceTests` rewrites the file in place) and committing the
 regeneration in the same commit as the api change that forced it, justified
-re-measured 2026-12-05: **6,285 symbols across 17 modules**. the chart program
-moved four sections and left the rest alone: `WebUIChartSpec` 14 → 424 (+410: the
-value grammar, the resolver, the emitter, the `WUI1` codec, and the island),
-`WebUIChart` 301 → 13 (−288: six legacy files deleted, leaving a facade),
-`WebUIDesignSystemCore` 1,788 → 1,749 (−39: the three retired micro-charts), and
-`WebUISharedCore` 123 → 174 (+51: `ColorToken` and `ChartColorSlot` promoted so
-the client build can name them). the remainder is a net −34 across the other
-modules, so the total is +100 over the 6,185 the generated header carried at
-`8d6ef0a`. (this paragraph's old figure, 6,316, was the R7b measurement of
-2026-12-02; it had already drifted from the file by the time the chart program
-started — the generated header is the number to trust.) **re-measured at the 8.0
-closeout: 7,593 symbols across 12 modules**, after the 8.0 target consolidation
-and the desktop leaves. the 4.0.0 element layer
-is the earlier step on the same line: 5,567 at `3.2.0`, plus 128 added and 2
-removed (net +126).
+re-measured 2026-12-12: **11,059 symbols across 12 modules**. the 12.0
+retirement accounted for the last move: 88 deprecated declarations and three
+deleted files removed 348 symbol lines (**11,407 → 11,059**); the pin before
+the `12.0` program was **11,333** (the 11.0 closeout), `11,365` after the wave-0
+core-API additions and `11,407` after the wave-1 fold. the chart program is the
+earlier step on the same line: `WebUIChartSpec` 14 → 432, `WebUIChart` 301 → 20,
+and the three retired micro-charts out of `WebUIDesignSystem`, measured
+2026-12-05 against a 6,285-symbol pin; the 8.0 closeout re-measured 7,593 across
+12 modules, and the 4.0 element layer 5,693 across 11. the generated header in
+`frozen-surface.symbols` is the number to trust when this paragraph and the file
+disagree — the file is regenerated, the prose is not.
 compiler-synthesized members are excluded — a synthesized `==` is generated,
 not a declared contract, and including it would make the list churn on every
 equatable addition.
@@ -81,7 +77,8 @@ equatable addition.
 the typed-builder arc is the limit's clearest worked case, measured: `ForEach`
 gained a `Content: View` parameter and swapped its result builder, and the
 regeneration moved **31 added, 0 removed** lines — every one of them a *new*
-public type (`ElementBuilder`, `TupleView`, `OptionalView`, `EitherView`,
+public type (`ElementBuilder` — the builder's 5.0 name, `ViewBuilder` since the
+12.0 rename — `TupleView`, `OptionalView`, `EitherView`,
 `RepeatedView`, `ElementGroup`). the signature change itself moved nothing;
 only `Tests/WebUITests/ForEachElementShapeTests.swift` (the compile-time pin on
 the element's concrete type) sees it.
@@ -135,28 +132,33 @@ the frozen surface is:
   `isValidAttributeName`), `TableScope`, `Element` (`tag`, `attributes`,
   `content`, both initializers) and `VoidElement` (`tag`, `attributes`, its
   initializer).
-- layout: `VStack`, `HStack`, `ScrollView`, `Grid`.
-- view modifiers: `padding` (`Int` and `SpaceToken`), `margin`, `font`,
-  `fontFamily`, `textAlign`, `backgroundColor`, `foregroundColor`
-  (`String` and `ColorToken`), `width`, `height`, `maxWidth`, `minWidth`,
-  `minHeight`, `fill`, `stretch`, `style`, `border`, `cornerRadius`,
-  `showIf`, `id`, `class`, `attribute`, and the event modifiers
-  (`.onClick`/`.onSubmit`/`.onInput`/`.onChange`/`onOptimisticClick` …).
-- components: `WebUIButton`, `WebUIInput`, `WebUIBadge`, `WebUIAvatar`,
-  `WebUICard`, `WebUITabs`, `WebUITree`, `WebUITable`, `WebUIEmptyState`,
-  `WebUIProgress`, `WebUISkeleton`, `WebUIModal`,
-  `WebUIToast`, `WebUITimeline`, `WebUIBreadcrumb`,
-  `WebUIStat`, `WebUIPagination`, `WebUIAlert`,
-  `WebUIDescriptionList`, and the shell set (`WebUISidebar`,
-  `WebUISegmentedControl`, `WebUISearchField`, `WebUIListView`,
+- layout: `VStack`, `HStack`, `ScrollView`, `Grid`, `LazyVStack`.
+- view modifiers: `padding` (`SpaceToken`, and `Edge` + `SpaceToken`), `frame`,
+  `font` (`TextStyle`), `fontWeight`, `fontFamily`, `textAlign`,
+  `foregroundStyle` (`ColorToken`), `background` (`ColorToken`), `width`,
+  `height` (`CSSLength`), `fill`, `stretch`, `styled` (`Style`), `style`
+  (`CSSProperty` + `CSSLength`), `border` (`ColorToken`), `cornerRadius`
+  (`RadiusToken`), `showIf`, `id`, `class`, `attribute`, the event modifiers
+  (`.onClick`/`.onSubmit`/`.onInput`/`.onChange`/`onOptimisticClick` …), and the
+  presentation modifiers (`.sheet`, `.alert`, `.popover`, `.contextMenu`).
+- controls (the core doors the 12.0 fold made canonical): `Button`, `TextField`,
+  `SecureField`, `Slider`, `Toggle`, `Stepper`, `ProgressView`, `TabView`,
+  `Dialog`, `Drawer`, `Popover`, `Menu`/`MenuItem`, `DisclosureGroup`,
+  `ControlGroup`, `NavigationStack`, `LabeledContent`, `List`, `DatePicker`,
+  `Divider`, `Label`.
+- components: `WebUIBadge`, `WebUIAvatar`,
+  `WebUICard`, `WebUITree`, `WebUITable`, `WebUIEmptyState`,
+  `WebUISkeleton`, `WebUIToast`, `WebUITimeline`, `WebUIBreadcrumb`,
+  `WebUIStat`, `WebUIPagination`, `WebUIDescriptionList`, and the shell set
+  (`WebUISidebar`, `WebUISegmentedControl`, `WebUISearchField`,
   `WebUIListItem`, `WebUIComposer`, `WebUIPanel`).
 - components that joined the promise because a shipped page already renders
   them, so their shape is a de-facto contract whether or not it was declared
   one: `WebUISidebarItem` (named in `WebUISidebar`'s own signature),
-  `WebUIField`, `WebUIMenubar`, `WebUIMenu`, `WebUIActivityFeed`,
-  `WebUIAspectRatio`, `WebUICircularProgress`, `WebUIBanner`,
-  `WebUIToggleGroup`, `WebUISeparator`, `WebUIKbd`, `WebUIInputGroup`,
-  `WebUIMarker`, `WebUIAttachment`, `WebUINavbar`, `WebUIItem`.
+  `WebUIMenubar`, `WebUIActivityFeed`,
+  `WebUIAspectRatio`, `WebUIBanner`,
+  `WebUIKbd`, `WebUIInputGroup`,
+  `WebUIMarker`, `WebUIAttachment`, `WebUIItem`.
 - document/assembly: `WebUIDocument` (title/body/`includeRuntime`/
   `runtimeConfig`/`contentSecurityPolicy`/`theme`/`rawStyles`/`clientMode`),
   `RuntimeConfig`, `ClientBoot` (the engine boot + `csp(nonce:)`),
@@ -187,7 +189,7 @@ two different lists wear the word "frozen", and keeping them apart is what makes
 the policy honest.
 
 **the record.** `Documentation/frozen-surface.symbols` *records* every public
-symbol of the seventeen pinned modules — proven or not, exercised or not. it is
+symbol of the twelve pinned modules — proven or not, exercised or not. it is
 a census, not a promise: a type nothing renders still contributes its lines, and
 redesigning one is a regeneration, not a break. the gate enforces only that the
 record and the tree agree, which is why a deliberate redesign inside the record
@@ -207,15 +209,24 @@ anyone promises it, and the unproven/long-tail tables below are exactly that
 waiting room.
 
 **the deprecations.** the **136** `@available(*, deprecated)` declarations
-measured at HEAD were carried — not deleted, not unavailable — through the
-`5.0` cycle so a consumer could migrate screen-by-screen, and are retired in
-`6.0.0` by slice **R8**: each is now an `unavailable` tombstone whose message
-names its replacement, and `Documentation/MIGRATION_6_0.md` is the consumer's
-checklist. because `swift-symbolgraph-extract` excludes unavailable
-declarations, the flip reads as a *removal* in the record: the regenerated
+measured at the `5.0` closeout were carried — not deleted, not unavailable —
+through the `5.0` cycle so a consumer could migrate screen-by-screen, and were
+retired in `6.0.0` by slice **R8**: each became an `unavailable` tombstone whose
+message named its replacement, and `Documentation/MIGRATION_6_0.md` is the
+consumer's checklist. because `swift-symbolgraph-extract` excludes unavailable
+declarations, the flip read as a *removal* in the record: the regenerated
 delta (6,316 → 6,173 symbols, 143 lines) is the retirement's proof — 136
-declarations produce 143 lines because two share a name with a surviving
-canonical symbol (so they lose no line) while `WebUICard.Variant` owned ten.
+declarations produced 143 lines because two shared a name with a surviving
+canonical symbol (so they lost no line) while `WebUICard.Variant` owned ten.
+
+**the second retirement (12.0).** the tombstones a later cycle carried —
+`88` declarations across `WebUIDesignSystem` (47), `WebUI` (29), `WebUIWire`
+(11) and `WebUIServer` (1) — were **hard-deleted** in `12.0.0`, together with
+`Sources/WebUI/Switch.swift`, `Sources/WebUIDesignSystem/WebUIVirtualList.swift`
+and the `@StyledElement` macro's implementation file. this time there is no
+compile-error shim: the name is gone, and `Documentation/MIGRATION_12_0.md` is
+the consumer's upgrade path. the surface record moved `11,407 → 11,059`
+(−348).
 
 ### the 4.0.0 surface
 
@@ -261,34 +272,36 @@ app / `Tests/`) — found three sets. re-measure before trusting the counts.
 **exercised (the list above).** every decl in the frozen list is rendered by a
 library target or a demo page. the 16 that had been outside it were measured
 into it on 2026-10-08, with these mention counts in
-`WebUIShowcaseContent/ShowcasePage.swift`: `WebUIMenu` 10 · `WebUIActivityFeed`
-8 · `WebUIAspectRatio` 7 · `WebUICircularProgress` · `WebUIBanner` ·
-`WebUIToggleGroup` · `WebUISeparator` · `WebUIKbd` (6 each) · `WebUIInputGroup`
-5 · `WebUIAttachment` · `WebUINavbar` · `WebUIItem` (4 each) · `WebUIMarker` 3.
-`WebUISidebarItem`, `WebUIField` and `WebUIMenubar` render in `WebUIBlocks`
-rather than the showcase (`WebUIMenubar` also on the smoke page), and
+`Sources/WebUIBlocks/ShowcasePage.swift`: `WebUIActivityFeed`
+8 · `WebUIAspectRatio` 7 · `WebUIBanner` · `WebUIKbd` (6 each) ·
+`WebUIInputGroup` 5 · `WebUIAttachment` · `WebUIItem` (4 each) · `WebUIMarker` 3.
+six of the sixteen were the retired twins (`WebUIMenu`, `WebUICircularProgress`,
+`WebUIToggleGroup`, `WebUISeparator`, `WebUINavbar`, `WebUIField`): their
+showcase call sites folded onto `Menu(items:)`, `ProgressView`,
+`Toggle.toggleStyle(.button)`, `Divider`, `NavigationStack` and
+`LabeledContent` in the 12.0 retirement, so the promise now covers those
+controls rather than the twins.
+`WebUISidebarItem` and `WebUIMenubar` render in `WebUIBlocks` rather than the
+showcase (`WebUIMenubar` also on the smoke page), and
 `WebUISidebarItem` is named in the frozen `WebUISidebar`'s own signature — a
 frozen type cannot honestly promise a shape while leaving its parameter type
 free to change.
 
-**shipped but unproven — review on first use (7).** no library target and no
+**shipped but unproven — review on first use.** no library target and no
 demo page renders these; the `APISurfaceTests` pin is their only exerciser. they
 are deliberately **outside** the frozen list: a shape nothing exercises has not
 earned a promise, and binding a release to an unvalidated shape costs more than
 it buys. treat any new use as a design review — the first real consumer is what
 freezes them, and that is now a one-line edit to the list above. note that the
 generated pin list *does* capture their current shape — it enumerates every
-public symbol of the seventeen modules, proven or not — but that is a record, not a
+public symbol of the twelve modules, proven or not — but that is a record, not a
 promise: redesigning one in a minor means regenerating the list, and no gate
 argues against it. the semver promise applies to the frozen list, not to the
 record.
 
 | name | why it is unproven |
 |---|---|
-| `WebUISelect` | one mention repo-wide (its own pin); `Select` (primitives) and `WebUIComboBox` cover the demos |
-| `WebUISpinner` | no non-test renderer; `WebUIProgress` and `WebUICircularProgress` carry the loading demos |
 | `WebUITooltip` | no non-test renderer |
-| `WebUIChip` | no non-test renderer; `WebUITag` restates it with a parallel variant enum |
 | `WebUIReasoningBlock` · `WebUIToolStep` · `WebUITurnSummary` | the agent-turn trio ships with no page that renders it |
 
 two further types stay **inside** the frozen list although nothing renders them
@@ -297,35 +310,35 @@ load-bearing: `EmptyView` (the `ViewBuilder` sentinel every empty branch
 produces) and `Argon2Parameters` (the config type in the frozen
 `PasswordVerifier`'s signature).
 
-**the long tail — deliberately outside (92).** `WebUIExtrasLongTail.swift` and
-`WebUIExtrasForm.swift` declare 92 public components between them (measured, not
-estimated). membership of
-those files is *not* the criterion — two of their types (`WebUIField`,
-`WebUIMenubar`) sit in the frozen list above precisely because a shipped page
-renders them, leaving 90 of the tail outside. the rule is coverage: a type with
-a renderer is a contract, a type
-without one is a draft, whichever file it lives in.
+**the long tail — deliberately outside.** the design system ships **96** public
+`WebUI*` structs (measured: `grep -rhoE '^public struct WebUI[A-Za-z]+'
+Sources/WebUIDesignSystem/*.swift | sort -u | wc -l`). the frozen list above
+names the ones a shipped page renders; the rest are the long tail, and the rule
+is coverage: a type with a renderer is a contract, a type without one is a
+draft, whichever file it lives in. membership of a file is not the criterion —
+`WebUIMenubar` sits in the frozen list precisely because a shipped page renders
+it.
 
 outside the frozen surface (free to change in any release): example
-apps (`WebUIExample`, `WebUIAuthExample`, `WebUIShowcaseServer`), plugin
-verbs, docs, and internal target layout.
+apps (`WebUIExample`, `WebUIProbe`, `WebUIShowcase`), plugin verbs, docs, and
+internal target layout.
 
 ## the showcase byte pin
 
 the showcase artifact — the page `swift run WebUIShowcase --generate` writes —
-renders at exactly **176591 bytes** at this epoch. it moved from `169659` when
-the chart program landed: the 12 showcase charts now emit an SR-table
-`<thead>`, a `<title>` + `.chart__tip` per data mark (tooltips on), legend
-swatches per series, and two-decimal path coordinates — a 6932-byte move. that
-number is now enforced
-in-repo: `Tests/WebUITests/ShowcaseWiringTests.swift` renders the artifact
-in-process through the same path the generator uses (`RenderContext.$current`
+renders at exactly **176,238 bytes** at this epoch (regenerated 2026-12-12 after
+the `12.0` fold). the in-process render the suite pins is **175,103 bytes**:
+`Tests/WebUITests/ShowcaseWiringTests.swift` renders the artifact in-process
+through the same path the generator uses (`RenderContext.$current`
 snapshot + `WebUIDocument(title:body:includeRuntime:false)`) and
 `showcaseArtifactByteCountIsPinned` asserts its byte count against the single
 constant `showcaseBytePin` (in that file — the value lives in exactly one
-place). before this gate existed the number lived only in the gitignored plan,
-so nothing could ever fail on drift; now a drifted count fails `swift test`
-with the measured and pinned values.
+place). the two numbers differ because the CLI artifact carries the bytes the
+in-process render does not (the generated document's asset links and boot
+prelude); neither is derived from the other, so a change that moves one is
+re-measured in both. before this gate existed the number lived only in the
+gitignored plan, so nothing could ever fail on drift; now a drifted count fails
+`swift test` with the measured and pinned values.
 
 the gate asserts the byte **count**, never a hash of the raw bytes. the raw
 bytes are not stable run-to-run: `JSONValue.serialize()` emits object keys by
@@ -390,12 +403,13 @@ deprecation cycle — say so here rather than silently breaking a promise.
 these are real, documented constraints. depending on them as if they were
 frozen surface is a mistake:
 
-> **note (post-deletion):** the wasm monolith client (`WebUIClientRuntime`,
-> `WebUIClient`, the chamber + content-addressed artifact) has been deleted. the
-> engine is the client runtime; wasm survives only as capability islands. where a
-> numbered item below refers to the client boot, it is historical — it is kept
-> because the *limits* it names are still worth knowing, not because the path
-> exists.
+> **note (post-deletion):** the wasm monolith client (`WebUIClient`, the
+> chamber + content-addressed artifact) has been deleted. the engine is the
+> client runtime; wasm survives only as capability islands. (`WebUIClientRuntime`
+> is now the foundation-free wasi *harness* an island links — the product name
+> outlived the monolith it used to be.) where a numbered item below refers to
+> the client boot, it is historical — it is kept because the *limits* it names
+> are still worth knowing, not because the path exists.
 
 1. **session caps are a deployment policy.** `WebUIAuth`'s `AuthSessionStore`
    holds every live session until expiry; hosts that cap per-identity
@@ -417,12 +431,12 @@ frozen surface is a mistake:
    export the engine calls — is additive surface too, with
    `Documentation/ISLANDS.md` §3 as its contract and the `#island-counter` smoke
    region as the live example. the typed door — `@IslandPayload`,
-   `IslandWriter`/`IslandReader`, `IslandEnvelope` in `WebUIIslandWire` — is pinned
-   as its own module (91 symbols), and `WebUIChartSpec` (14) pins the reference
+   `IslandWriter`/`IslandReader`, `IslandEnvelope` in `WebUIWire` — is pinned
+   as part of that module, and `WebUIChartSpec` pins the reference
    payload; `Documentation/ISLANDS.md` §4 is their contract and the `#island-chart`
    smoke region is the live example.
 3. **modal focus management is engine-owned.** initial focus into a
-   `WebUIModal` is still server-driven (the caller renders the modal open
+   `Dialog` is still server-driven (the caller renders the modal open
    with the intended focus within its own markup); trapping and focus return
    are implemented and probed in
    `designer/browser-smoke.mjs` (Escape probe). the deleted wasm path kept
@@ -448,7 +462,7 @@ frozen surface is a mistake:
    enforcement (tests, the generated surface, the showcase byte-count pin)
    guarantees the *current* epoch's surface, not the *transition* between
    epochs. what *is* mechanical now is the removal act itself: deleting a
-   public symbol from one of the seventeen modules fails the frozen-surface gate
+   public symbol from one of the twelve modules fails the frozen-surface gate
    until the list is regenerated in a committing change — the timing rule
    ("one full minor of deprecation first") is the part that stays
    review-enforced.
@@ -514,14 +528,15 @@ A release freezes two contracts, and both are gated:
    are written by the client and have no Swift writer, and a few framework
    markers a host writes by hand (`data-no-restore`, `data-prevent-enter`) are
    documented without a type. Everything else — the dispatch keys and the
-   parameter attributes read inside a binder — has a type in `WebUICore`.
+   parameter attributes read inside a binder — has a type in `WebUIWire`.
 
 Both contracts move only in a minor tag. The behavior-layer program ships one
 annotated, immutable minor per capability slice — `2.4.0` vocabulary, `2.5.0`
 primitives, `2.6.0` engine dispatch, `2.7.0` component wiring, `2.8.0` host
 table and seal, `2.9.0` refresh, `2.10.0` upload — and the
 overlay-elimination program continues it: `2.11.0` upload wire (relative
-destination, composed path, name template), `2.12.0` `@Wired` outcomes and the
+destination, composed path, name template), `2.12.0` `@Wired` outcomes (the
+macro has since been removed) and the
 producer refresh door, `2.13.0` follow across deltas and reading keys,
 `2.14.0` focus return by id and T26, `2.15.0` filter write-back, drawer open
 state and dismiss arming, `2.16.0` the draft seed, `2.17.0` submit-on-enter
@@ -593,7 +608,7 @@ toggle, its suppression and the mutual-exclusion matrix).
 
 - every public-surface change lands with (a) a test — in `APISurfaceTests`
   for the assembled W1-era surface, in the owning surface's suite otherwise —
-  plus, for any change touching one of the seventeen pinned modules, a
+  plus, for any change touching one of the twelve pinned modules, a
   **regenerated** `Documentation/frozen-surface.symbols` (the gate names what
   regenerating restores), (b) `Documentation/DESIGN_SYSTEM.md` / `API.md`
   updates, (c) a `CHANGELOG.md` entry under `[unreleased]`, and where a

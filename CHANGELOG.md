@@ -2,6 +2,146 @@
 
 all notable changes to this project are documented here.
 
+## [12.0.0] — 2026-12-12 — the retirement release
+
+the declarations the `5.0`–`11.0` cycles carried as `@available(*, deprecated, …)`
+let a consumer migrate screen by screen. `12.0.0` removes them: every one
+is **deleted**, not flipped to a tombstone, and three files go with them —
+`Sources/WebUI/Switch.swift`, `Sources/WebUIDesignSystem/WebUIVirtualList.swift`
+and the `@StyledElement` macro's implementation. the migration guide is
+`Documentation/MIGRATION_12_0.md`; there is no compile-error shim this time.
+
+- **breaking (design system, 47):** the deprecated component twins are gone —
+  `WebUIButton`, `WebUIInput`, `WebUIAlert`, `WebUITabs`, `WebUIProgress`,
+  `WebUIModal`, `WebUICircularProgress`, `WebUINavbar`, `WebUIButtonGroup`,
+  `WebUIDisclosure`, `WebUICollapse`, `WebUIBottomSheet`, `WebUIDrawer`,
+  `WebUIPopover`, `WebUIMenu`, `WebUIContextMenu`, `WebUISeparator`,
+  `WebUISlider`, `WebUIToggle`, `WebUIStepper`, `WebUIField`, `WebUIToggleGroup`,
+  `WebUIDatePicker`, `WebUIListView`, `WebUITabBar`, `WebUIVirtualList` — plus
+  the typed-door extensions that went with them, the nine legacy slot
+  conformances, the four `@StyledElement`-family declarations (`ClassAxis`,
+  `@Axis`, `@Part`, `@StyledElement`), `DesignSystemAssets.stylesheetURL(for:
+  String)` and the `WebUIDocument` `UnsafeMarkup` body initializer. the
+  canonical controls are `Button`, `TextField`/`SecureField`,
+  `Slider`, `Toggle`, `Stepper`, `ProgressView`, `TabView`, `Dialog`, `Drawer`,
+  `Popover`, `Menu(items:)`/`MenuItem`, `DisclosureGroup`, `ControlGroup`,
+  `NavigationStack`, `LabeledContent`, `List`, `DatePicker`, `Divider` and
+  `Label`.
+- **breaking (core, 29):** the 26 string/int style modifiers
+  (`font(size:weight:)`, `foregroundColor`, `backgroundColor`, `padding(_: Int)`,
+  `margin`, `maxWidth`/`minWidth`/`minHeight`, `display`, `flex`,
+  `style(String, String)`, `border(String)`, `cornerRadius(String)`, `classes`,
+  `addClass`), `CSRFProtection.token(for: String)`, the `HTMLDocument`
+  `UnsafeMarkup` body initializer, and `Switch`.
+  the replacements are the typed tokens, `.frame`, `.styled(_:)`, a
+  `CSRFScope`, a `@ViewBuilder` document body and `Toggle.toggleStyle(.switch)`.
+- **breaking (wire, 11):** the `DOMTarget` raw-value token bridge, the six
+  `DragDrop` string doors, `ElementBuilder`, `FieldID.init(stringLiteral:)`,
+  `RegionID.init(stringLiteral:)` and `Label(_:for: String?)` are gone; a
+  `DragGroup`, `@IDScope`/`MintedDOMTarget`/`ElementID`, `ViewBuilder`, the
+  `FieldID`/`RegionID` initializers and the typed `for:` doors (plus the new
+  `Label(_:class:)`) replace them.
+- **breaking (server, 1):** `ExtensionManifest.init?(id: String, …)`; the
+  identity is an `ExtensionID`.
+- **new (landed before the deletion, so the fold had a target):** the core
+  `Drawer` + `DrawerStyle`, `MenuItem`/`Menu(items:target:onSelect:)` +
+  `MenuStyle`, the stateless `TextField`/`SecureField`/`Slider` doors,
+  `Toggle.toggleStyle(.button)`, `TabView.Tab.closable` +
+  `TabViewStyle.windowStrip`, `Label(_:class:)`, and `SheetClassText` in
+  `WebUIWire`.
+- **measured:** 14 library products across 44 targets (17 regular, 13
+  executable, 1 macro, 7 plugin, 6 test); frozen surface **11,059 symbols across
+  12 modules** (`11,407 → 11,059`, −348); 96 public `WebUI*` structs; 174
+  `DesignToken` cases; 4,075 tests executed / 4,078 `@Test` declarations across
+  6 test targets; 7 shipped js files at 360,307 bytes (`plugin budget` PASS);
+  the showcase artifact 176,238 bytes (the in-process render pin 175,103).
+- **known debt:** `button--md`, `input-wrapper`, `input__help` and `modal` are
+  still declared by the sheet and emitted by no rendered page; they stay in
+  scope for a later pruning pass and are recorded in
+  `Tests/WebUITests/orphan-class-baseline.txt`.
+
+## [11.0.0] — 2026-12-12 — the identity release (untagged)
+
+every string that named something — a dom id, a label reference, an island
+grant, a room, a session, an upload, a storage key, a drag board, a page scope —
+became a typed value whose rendered spelling is derived, not chosen. the guide
+is `Documentation/MIGRATION_11_0.md`; the two source breaks are the dom-target
+id spelling (`id-h7xtx83y` → `i-2osqbuby`, prefix *and* digits) and the
+`@IDScope` limit.
+
+- `DOMTarget`'s identity is the 8-byte `IDToken`; `@IDScope`/`@AnchorScope` and
+  `ElementID` are the authoring doors, and `Label(_:for:)`/`Input(_:)` take them.
+- `FormField` carries a minted `id`/`for` token beside its readable `wireName`;
+  `FormField.obfuscated(_:)` and the typed multipart subscript land.
+- `SurfacePalette` gives the canvas the dom sheet's colours; `StyleDecl` reaches
+  64 typed factories.
+- four types are renamed (`WebUIHostInput`, `CanvasTextAlignment`,
+  `SelectionAnchor`, `ToneEmphasis`).
+
+## [10.0.0] — 2026-12-12 — the compile-time surface (untagged)
+
+styles, sheet class names, dom identity, form fields, csp directives and
+fragment patches became Swift value types, and the design system's class
+vocabulary is generated from the shipped sheet. additive: a 9.x page compiles
+until it takes a new door. the guide is `Documentation/MIGRATION_10_0.md`.
+
+- `Style`/`StyleScope` fold a page-scoped rule onto the element; the
+  `SheetClass` catalog (1,828 selectors today) is generated from
+  `design-system.css`; `PageScope` makes the shard a typed name.
+- `FormField`/`Label(_:for:)`, `ContentSecurityPolicy`, `FragmentPatch` and
+  `HandlerOutcome` are the typed doors for forms, headers, patches and answers.
+- the document body gains its `@ViewBuilder` door; the `UnsafeMarkup` body is
+  deprecated.
+
+## 9.0.0
+
+no `9.0.0` release is recorded in this repository — no tag, no changelog entry,
+no guide. `Documentation/MIGRATION_10_0.md` is titled *from 9.x* because the
+surface it retires was designed under that number; the release it actually
+documents is `10.0.0`.
+
+## [8.0.0] — 2026-12-12 — the desktop-ecosystem release (untagged)
+
+the package collapsed from **60 targets to 43** (as measured then), the
+render/target graph was re-layered, the plugin verbs were consolidated, and
+fifteen duplicate or decorative components were deleted. most consumer code
+compiles unchanged; the work is imports and CI commands. the guide is
+`Documentation/MIGRATION_8_0.md`.
+
+- one wire leaf: `WebUISharedCore`, `WebUIMarkup`, `WebUIIslandWire` and
+  `WebUICore` fold into `WebUIWire`/`WebUI`; `WebUIState` → `WebUIServer`,
+  `WebUIPasskey` → `WebUIAuth`, `WebUIDesignSystemCore` → `WebUIDesignSystem`.
+- islands move to `WebUIWire` + `WebUIClientRuntime`; 8 MiB pre-grow becomes a
+  2 MiB start / 64 MiB ceiling with a capability grant.
+- command verbs consolidate to `dev`, `gate`, `showcase`, `wasm-island` and
+  `budget`; `WebUIChip`, `WebUISelect`, `WebUISpinner` and 12 decorative shells
+  are deleted.
+
+## [7.0.0] — 2026-12-12 — the unified chart engine (untagged)
+
+`WebUIChart`'s builder-and-wrapper grammar is replaced by one value-driven
+engine shared by the server view and the wasm capability island: a chart is a
+`ChartSpec` (an array of `ChartMark` values plus one config), and marks are
+static factories (`.bar`, `.line`, `.sector`, …) rather than nine `*Mark: View`
+structs. the guide is `Documentation/MIGRATION_7_0.md`.
+
+- `ChartColor` becomes `.automatic`/`.slot(_:)`/`.token(_:)`; timestamps are
+  `UInt64` epoch through `Plottable.timestamp(_:)`.
+- `Chart.island(interactive:)` / `ChartIsland` land; `WebUIBarChart`,
+  `WebUILineChart` and `WebUIDonut` are retired in favour of `Chart`.
+
+## [6.0.0] — 2026-12-02 — the 1.x–4.x surface is retired
+
+the 136 declarations the `4.0`–`5.0` cycle carried as `@available(*,
+deprecated)` became `@available(*, unavailable)` tombstones whose message names
+the replacement, and the `SelectionQuote` behaviour (reply-with-section) landed
+beside it. the guide is `Documentation/MIGRATION_6_0.md`.
+
+- the shims are not deleted, they are unusable: the compiler names the
+  replacement at the call site.
+- because symbolgraph-extract excludes unavailable declarations, the frozen
+  surface reads the flip as a removal: 6,316 → 6,173 symbols (143 lines).
+
 ## [5.0.0] — 2026-12-02 — the flat arena, render-time wiring, and capability islands
 
 one major release carrying six program slices (`LP1` arena, `LP3` typed behaviour

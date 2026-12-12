@@ -1,21 +1,24 @@
 # no-webui
 
 A SwiftUI-for-web framework: server-rendered HTML with a SwiftUI-like declarative
-API, a design system with 174 CSS custom properties and 123 public component
+API, a design system with 174 CSS custom properties and 96 public component
 types, and a JS runtime for live UI updates.
 
 ## Modules
 
-the package ships **43 targets** — 17 libraries, 12 executables, 7 plugins,
-6 test targets and 1 macro — and **12 frozen public modules**
-(`WebUICanvaWorkspace`, `WebUICanvaSync` and `WebUIClientRuntime` are separate
-library products outside the frozen surface). the consumer-facing ones:
+the package ships **44 targets** — 17 regular, 13 executables, 1 macro,
+7 plugins and 6 test targets — and **12 pinned public modules**: eleven of the
+fourteen `.library` products plus the `WebUIChartSpec` target (re-exported by
+`WebUIChart`). `WebUICanvaWorkspace`, `WebUIWorkspaces` and `WebUIClientRuntime`
+are library products **outside** the frozen pin (the first two are the
+embedded-clean workspace leaves; the third is the wasi harness an island links).
+the consumer-facing ones:
 
 | Module (import) | what it is | depends on |
 |---|---|---|
 | `WebUI` | the framework: view protocol, primitives, layouts, modifiers, CSS system, `HTMLDocument`/`WebUIDocument` assembly, WebSocket protocol, and the embedded css/js assets; re-exports `WebUIWire` | `WebUIWire`, swift-log, rawdog |
 | `WebUIWire` | the foundation-free leaf: `ViewNode`/`Element`/`HTMLBuffer`, `WSOutgoing`/`FragmentOp`, `Island`/`InteractiveIsland`/`@IslandPayload`, the WUI2 header, the `ClientCapabilities`/`BrowserHandle` ABI, `CSSRulePruner`/`minifyCSS`/`ProseGuard`, SHA-256 | rawdog (opt-in) |
-| `WebUIDesignSystem` | the design system: 174 CSS custom properties, 123 public component types, `WebUITheme`/`ThemePalette`, the `@Theme` macro, `DesignSystemAssets` | `WebUI`, `WebUIWorkspaces`, `WebUIDesignSystemMacros` |
+| `WebUIDesignSystem` | the design system: 174 CSS custom properties, 96 public component types, `WebUITheme`/`ThemePalette`, the `@Theme` macro, `DesignSystemAssets` | `WebUI`, `WebUIWorkspaces`, `WebUIDesignSystemMacros` |
 | `WebUICanvas` | canvas/GPU leaf: geometry, `SpatialIndex`, `DisplayListEncoder`, `CanvasCamera`, `BitmapLRU`, `TilePool`, `WebGL2Encoder`, `CanvasA11yMirror` | `WebUIWire` |
 | `WebUISync` | CRDT leaf: `HLC`, `FractionalKey`, `LWWMap`, `FugueSequence`, `CycleFreeTree`, `StateVector`, `EditHistory` | `WebUIWire` |
 | `WebUIWorkspaces` | grid + document engines: `SparseCellStore`/`FormulaEngine`/`GridA11yMirror`, `Schema`/`DocStep`/`PasteNormalizer`/`AnchorPos`/`DocA11yMirror` | `WebUIWire`, `WebUICanvas`, `WebUISync` |
@@ -25,14 +28,15 @@ library products outside the frozen surface). the consumer-facing ones:
 | `WebUIBuild` | host-side asset toolkit: gzip, brotli, CSS rule pruning, emitter, manifest, cache headers | rawdog |
 | `WebUIBlocks` | standalone page scaffolds — dashboard, login, signup, four sidebar variants, patterns — served one per process by `WebUIShowcase --block` | `WebUI`, `WebUIDesignSystem`, `WebUIChart` |
 
-`WebUICanvaWorkspace` and `WebUICanvaSync` are the CanvaLite workspace and its
-offline-sync shim; `WebUIClientRuntime` is the wasi entry harness an island
-artifact links.
+`WebUICanvaWorkspace` is the CanvaLite workspace and `WebUIWorkspaces` the grid
+and document engines; `WebUIClientRuntime` is the wasi entry harness an island
+artifact links. none of the three is on the frozen-surface pin.
 
 the remaining targets are the demo/gate hosts (`WebUIShowcase`, `WebUISmokeTest`,
-`WebUIProbe`), the seven `*Island` artifacts, and `WebUITool` (the merged
-`assets`/`icons`/`wasm` CLI). `WebUIHost` composes auth, state and the server
-for a multi-tenant app.
+`WebUIProbe`), the eight `*Island` artifacts, and `WebUITool` (the merged
+`assets`/`icons`/`wasm` CLI). `WebUIHost` composes auth and the server for a
+multi-tenant app (`WebUIHost.PageScope` is the task-local a hosted render
+installs; the state layer is `WebUIServer`'s).
 
 the 7 plugins split into 2 **build tools** — `WebUIBuildPlugin` (embeds
 `designer/assets` into the `WebUI` target, generates the design-token vocabulary
@@ -56,15 +60,14 @@ the command-plugin sandbox denies `bind()`.
 import WebUI
 import WebUIDesignSystem
 
-let page = WebUIDocument(
-    title: "My App",
-    body: VStack(spacing: 16) {
-        WebUIButton("Click me", appearance: .primary, size: .lg)
+let page = WebUIDocument(title: "My App") {
+    VStack(spacing: 16) {
+        Button("Click me", type: .button).buttonStyle(.primary).controlSize(.lg)
         WebUICard(elevation: .elevated) {
             Text("Hello, world!")
         }
-    }.markup
-)
+    }
+}
 
 print(page.markup.html)
 ```
@@ -75,7 +78,7 @@ See `Sources/WebUIExample/main.swift` and `Documentation/GETTING_STARTED.md`.
 
 ```bash
 swift build          # WebUIBuildPlugin auto-generates Assets+Generated.swift + DesignTokens+Generated.swift + IconLibrary.swift
-swift test           # 3,172 tests in 6 runs (187 + 2,273 + 232 + 105 + 68 + 307)
+swift test           # 4,075 tests / 4,078 @Test declarations across 6 test targets
 ```
 
 all project tooling is command plugins — no shell scripts. see
@@ -104,7 +107,7 @@ swift package plugin showcase --allow-writing-to-package-directory  # refresh de
   (`Route.get`/`Route.post`/`Route.page`), forms (`FormMethod`, multipart
   uploads via `UploadedFile`), streaming and server-sent events, and
   status/headers/cookies (`HTTPResponse`, `HTTPCookie`);
-- a typed design system (174 css custom properties + 123 public component types)
+- a typed design system (174 css custom properties + 96 public component types)
   that ships as css compiled into the binary, plus a wasm **capability
   island** path for pure-swift client-side logic;
 - zero npm, zero node_modules, zero client-side frameworks: the whole
@@ -129,17 +132,16 @@ swift package plugin showcase --allow-writing-to-package-directory  # refresh de
 
 ```
 no-webui/
-├── Package.swift                  # one manifest: 43 targets, 7 plugins, 6 test targets
-├── Sources/                       # 30 target directories
+├── Package.swift                  # one manifest: 44 targets, 7 plugins, 6 test targets
+├── Sources/                       # 31 target directories
 │   ├── WebUI/                     # framework entry: re-exports WebUIWire + embedded assets
 │   ├── WebUIWire/                 # the foundation-free leaf (markup, wire, island ABI, CSS pruner)
 │   ├── WebUIDesignSystem/         # components, themes, @Theme macro, documents, tokens
-│   ├── WebUIDesignSystemMacros/   # the @Theme macro implementation
+│   ├── WebUIDesignSystemMacros/   # the macro implementations (@Theme, @IDScope, @IslandPayload, …)
 │   ├── WebUICanvas/               # DisplayList/SpatialIndex/WebGL2Encoder/a11y mirror
 │   ├── WebUISync/                 # HLC, CRDTs, EditHistory
 │   ├── WebUIWorkspaces/           # Grid + Document engines
 │   ├── WebUICanvaWorkspace/       # the CanvaLite workspace library
-│   ├── WebUICanvaSync/            # the offline-sync shim library
 │   ├── WebUIClientRuntime/        # the wasi entry harness
 │   ├── WebUIChartSpec/            # chart grammar + solver + SVG emitter
 │   ├── WebUIChart/                # the Chart host view + .island()
@@ -159,6 +161,7 @@ no-webui/
 │   ├── WebUICounterIsland/        # interactive counter island
 │   ├── WebUIEditorIsland/         # DocsLite editor island
 │   ├── WebUIWorkspacesIsland/     # SheetsLite grid island
+│   ├── WebUISignatureIsland/      # signature pad island
 │   └── WebUICanvaWorkspaceIsland/ # CanvaLite workspace island
 ├── Plugins/                       # 7 plugin targets
 │   ├── WebUIBuildPlugin/          # build tool: assets + tokens + icons
@@ -172,7 +175,7 @@ no-webui/
 │   ├── WebUIWorkspaceTests/       # canvas, sync, grid, document, a11y
 │   ├── WebUIBuildTests/           # rule pruning, content encoding
 │   └── WebUIDesignSystemMacroTests/
-├── Documentation/                 # 28 documentation files (see below)
+├── Documentation/                 # 31 documentation files (see below)
 ├── designer/                      # designer sandbox: css/js, icon manifest, node gates, previews
 ├── CHANGELOG.md
 └── AGENTS.md
@@ -208,6 +211,7 @@ See `designer/README.md` for the full designer guide.
 - `Documentation/CHARTS.md` — charting guide (marks, scales, axes, the responsive width contract)
 - `Documentation/LAYOUTS.md` — layout primitives reference
 - `Documentation/MIGRATION_2_0.md` — the 2.0 migration guide: every 1.x spelling that changed, wave by wave
+- `Documentation/MIGRATION_12_0.md` — the 12.0 retirement guide: every removed declaration and its replacement
 - `Documentation/DESIGN_NOTES.md` — decisions made on the strength of a measurement, with the measurement written down
 - `Documentation/GETTING_STARTED.md` — getting started guide
 - `Documentation/ASSEMBLY.md` — project tooling and the build/verification stage map
@@ -218,6 +222,7 @@ See `designer/README.md` for the full designer guide.
 - `Documentation/NEXT_ARCHITECTURE.md` — the engine + capability-island target architecture
 - `Documentation/DEPLOYMENT_PI5.md` — the 2 GB Raspberry Pi 5 deployment guide
 - `Documentation/MIGRATION_8_0.md` — the 7.x → 8.0 migration checklist
+- `Documentation/MIGRATION_10_0.md` / `Documentation/MIGRATION_11_0.md` — the compile-time-surface and identity guides
 - `Documentation/README.md` — the docs index
 - `CHANGELOG.md` (repo root) — all notable changes
 
@@ -226,8 +231,8 @@ See `designer/README.md` for the full designer guide.
 - swift-tools-version 6.0; verified on Swift 6.4 (macOS) and the 6.x Linux toolchains
 - macOS 15+ **and** Linux — cross-platform from day one
 - Dependencies: swift-log (1.x), swift-nio (2.x), swift-service-lifecycle (2.6.x),
-  swift-syntax (603.x, for the `@Theme` macro), and rawdog
-  (`22.0.0..<23.0.0` — the official sha-256 / hmac / argon2 suite).
+  swift-syntax (603.x, for the macros), and rawdog
+  (`22.2.0..<23.0.0` — the official sha-256 / hmac / argon2 suite).
   session storage is protocol-driven (`AuthSessionStore`); the core ships an
   in-memory store and no database dependency.
 - node + playwright only for the browser layout gate (`designer/browser-smoke.mjs`)

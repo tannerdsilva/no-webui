@@ -12,6 +12,14 @@ design-token sections below are pinned by the `Design Token Integrity` suite and
 by a deployment guard that every backticked `--` token documented here exists in
 the shipped css.
 
+measured at the `12.0` cut: the package ships **14** `.library` products across
+**44** targets (17 regular, 13 executable, 1 macro, 7 plugin, 6 test); this
+module declares **96** public `WebUI*` structs; the token vocabulary is **174**
+`DesignToken` cases (`swift build` prints the count on every run). the `12.0`
+retirement removed the deprecated component twins — `Button`, `TextField`,
+`ProgressView`, `Dialog`, `Drawer`, `Menu` and their siblings in `WebUI` are the
+canonical controls now; `Documentation/MIGRATION_12_0.md` is the consumer's map.
+
 ## The cascade: two layers, and the app on top
 
 the sheet ships inside two cascade layers, declared at the top of the file:
@@ -69,7 +77,7 @@ qualify the one it means.
 
 ## WebUIDesignSystem
 
-the styled components (`WebUIButton` … `WebUITable` …) and the theme layer
+the styled components (`Button` … `WebUITable` …) and the theme layer
 (`WebUITheme`, `ThemeMode`, `ThemePalette`, `ThemeScope`, `WebUIThemeProvider`,
 `ThemeCatalog`, and the generated `DesignToken` vocabulary) live in the
 `WebUIDesignSystem` target (dependencies: `WebUI`, `WebUIWorkspaces`,
@@ -86,7 +94,7 @@ every class selector the shipped sheet declares is a generated Swift value. the
 asset tool parses `designer/assets/design-system.css` and emits
 `SheetClass+Generated.swift` into `WebUIDesignSystem`:
 
-- **1,795** class selectors, one `@inlinable public static var` each, in
+- **1,828** class selectors, one `@inlinable public static var` each, in
   first-appearance order, so the file is byte-stable across builds;
 - a BEM name flattens predictably (`card__header` → `cardHeader`,
   `button--sm` → `buttonSm`), and a residual collision (`button--icon` and
@@ -299,16 +307,18 @@ refuses the build before the parity test runs.
 the *resolved* one a renderer draws with. a themed page therefore changes the dom
 and the canvas from one declaration, and the parity test is what proves it.
 
-## Macros (`@Wired`, `@WireGroup`, `@HTMLComponent`)
+## Macros (`@HTMLComponent`, `@Theme`, `@IDScope`)
 
-three macros ship in `WebUIDesignSystem`, declared beside `@Theme` in
-`Sources/WebUIDesignSystem/`. the implementations live in
-`WebUIDesignSystemMacros`. no new target: `WebUIDesignSystem` already lists
-`WebUIDesignSystemMacros` in `Package.swift`.
+the macros ship in `WebUIDesignSystemMacros` (declared beside `@Theme` in
+`Sources/WebUIDesignSystemMacros/`); `WebUIDesignSystem` lists that target in
+`Package.swift`. `@Wired` and `@WireGroup` are **gone** (deprecated in `5.0.0`,
+removed in `6.0.0`): registration is the render-time control surface's job now
+(`.onClick(id:perform:)`, `.control(id:on:perform:)`, `.onAction(_:)`). the
+subsection below is kept as history for a consumer reading a pre-6.0 page.
 
-### `@Wired` / `@WireGroup` — registration synthesis
+### `@Wired` / `@WireGroup` — removed in 6.0.0 (history)
 
-`@Wired` is a peer marker on an `async` handler func that returns
+`@Wired` was a peer marker on an `async` handler func that returns
 `[FragmentUpdate]`. it expands to nothing — all generation happens in the
 enclosing `@WireGroup` member macro, which emits one `wireGroup_<name>(_ router:)`
 registrar method per group, with one `router.register(...)` call per annotated
@@ -392,7 +402,7 @@ becomes a shared parameter (declaration order and default expressions preserved
 verbatim); computed properties (`var body`) are skipped.
 
 the host declares **no child-view generic**. `@HTMLComponent` stores every
-`.builder` case as a `ViewNode` and takes it through `@ElementBuilder`, so
+`.builder` case as a `ViewNode` and takes it through `@ViewBuilder`, so
 `Views` in the 4.x shape below is gone — the discriminator is payload-free and
 each case's payload is a node.
 
@@ -418,7 +428,7 @@ init(_ label: String, id: String? = nil, disabled: Bool = false) {
     …; self.kind = .label; self.label = label; self.views = .empty
 }
 
-init(id: String? = nil, disabled: Bool = false, @ElementBuilder views: () -> ViewNode) {
+init(id: String? = nil, disabled: Bool = false, @ViewBuilder views: () -> ViewNode) {
     …; self.kind = .views; self.label = ""; self.views = views()
 }
 ```
@@ -442,7 +452,7 @@ directly: there is no phantom generic to pin and no second storage type, so
 - `.text` cases whose `unlabeled: true` are the leading `_`-labeled parameters,
   in declaration order; labeled text cases sit after them; builder inits come
   last, in declaration order;
-- a builder parameter carries `@ElementBuilder` and is `() -> ViewNode` — no
+- a builder parameter carries `@ViewBuilder` and is `() -> ViewNode` — no
   array and no existential box per child;
 - generated inits copy the host type's access level; the memberwise init is
   thereby replaced, so passing a second content source is inexpressible at every
@@ -459,7 +469,7 @@ components are constructed only through their explicit inits today.
 ## Content storage: one node, one erasure door
 
 every design-system component that takes content takes it as `ViewNode`:
-`@ElementBuilder content: () -> ViewNode`. the block becomes one node, whatever
+`@ViewBuilder content: () -> ViewNode`. the block becomes one node, whatever
 its arity — no array allocation, no existential box per child, no indirect call
 per child, and no generic parameter on the component.
 
@@ -477,7 +487,7 @@ markup branches actually ask. three patterns cover the rest:
 weaker builder: `ViewBuilder` — which turned *every* block into `[any View]`,
 one array plus one box per child — is deleted, and `ErasedViews` (the wrapper a
 `for` loop's array used to become) is deleted with it. a caller who genuinely
-holds a runtime-heterogeneous list passes it as itself; `@ElementBuilder`'s
+holds a runtime-heterogeneous list passes it as itself; `@ViewBuilder`'s
 `buildExpression(_: [any View])` picks the array up and maps it to one group of
 nodes. a component that needs the child set declares the array at the parameter
 and says why.
@@ -682,44 +692,52 @@ contradict the runtime. the server-rendered default is `reconnecting` — a page
 with no runtime is not connected. used by the showcase header; replace any
 hard-coded "connected" badge with it.
 
-### WebUIButton
+### Button
 
 ```swift
-WebUIButton("Submit", variant: .primary, size: .md)
-WebUIButton("Delete", variant: .danger, disabled: true)
-WebUIButton("Save…", variant: .primary, loading: true)
-WebUIButton("Full", fullWidth: true)
-WebUIButton("Retry", id: "btn-retry", onTap: { _ in ... })  // self-wiring tap
+Button("Submit", type: .button).buttonStyle(.primary).controlSize(.md)
+Button("Delete", type: .button, disabled: true).buttonStyle(.danger)
+Button("Save…", type: .button, disabled: true).buttonStyle(.primary)
+Button("Retry", id: "btn-retry") { retry() }   // typed inline action
 ```
 
-**Variants:** `primary`, `secondary`, `outline`, `ghost`, `danger`, `success`, `warning`
-**Sizes:** `sm`, `md`, `lg`
-**Parameters:** `label`, `variant`, `size`, `disabled`, `id`, `fullWidth`, `loading`, `onTap`
+**Styles:** `.primary`, `.secondary`, `.outline`, `.ghost`, `.danger`, `.success`, `.warning`
+**Sizes:** `.sm`, `.md`, `.lg`
+**Parameters:** title (or a `@ViewBuilder` label), `id`, `class`, `type`, `disabled`, `name`, `routing`, `action`
 
-`onTap` (an `EventHandler`) self-wires the button: the tap routes under the
-stable `id` (a component id is minted when `id` is nil) and routing survives
-fragment re-renders — no `.onClick` modifier needed. `nil` (default) keeps the
-button presentational.
+the action door self-wires the button: the tap routes under the stable `id` (a
+component id is minted when `id` is nil) and routing survives fragment
+re-renders — no `.onClick` modifier needed. a button with no `action` is
+presentational (and, for the title-only initializer, the pre-5.0 submit
+spelling).
 
-CSS classes: `button button--{variant} button--{size}` (+ `button--full` when
-`fullWidth`, `button--loading` when `loading`); children `button__spinner`,
-`button__label`.
+CSS classes: `button button--{style} button--{size}`. the retired `WebUIButton`
+twin (removed in `12.0`) also emitted `button--full` / `button--loading`; the
+core `Button` does not, so a caller that needs either composes the class itself
+(`Button("Save", class: ClassName("button button--primary button--full"), type: .button)`)
+— the sheet keeps both rules.
 
-### WebUIInput
+### TextField / SecureField
 
 ```swift
-WebUIInput(placeholder: "Enter text...")
-WebUIInput(placeholder: "Your name", label: "Name", helpText: "As shown on your profile")
-WebUIInput(placeholder: "Password", type: .password, state: .error)
+TextField("Enter text...", value: "")
+TextField("Your name", value: "Ada", id: "name")
+SecureField("Password", value: "", id: "password", type: .password)
 ```
 
-**States:** `normal`, `error`, `success`, `warning`
+the stateless door carries the form case: the value the page rendered from, an
+optional identity and the caller's own `control` handler. the `Binding` door
+(`TextField(_:text:)`) is the interactive form.
+
 **Types:** any `InputType` (`.text`, `.password`, `.email`, `.number`, `.tel`,
-`.url`, `.search`, `.date`, …)
+`.url`, `.search`, `.date`, …); `SecureField` defaults to `.password`.
 
-CSS classes: `input__label`, `input-wrapper`, `input` (+
-`input--error`/`input--success`/`input--warning`), `input__help` (+
-`input__help--error`.
+CSS classes: `input` — the label, the wrapper and the help line are
+``LabeledContent``'s slots now (`field`, `field__row`, `field__label`,
+`field__hint`, `field__helper`), so one component owns the label/help layout
+instead of the field guessing it. the retired `WebUIInput` twin's
+`input-wrapper` and `input__help` classes are two of the four orphan rules the
+sheet still declares (see *orphan classes* below).
 
 ### WebUICard
 
@@ -727,14 +745,15 @@ CSS classes: `input__label`, `input-wrapper`, `input` (+
 WebUICard {
     Text("Card content")
 }
-WebUICard(variant: .outlined, id: "settings") {
+WebUICard(elevation: .outlined, id: "settings") {
     Text("Settings content")
 }
 ```
 
-**Variants:** `elevated`, `outlined`, `flat`, `interactive`
+**Elevation:** `flat`, `outlined`, `elevated`; `interactive: true` adds the
+hover treatment.
 
-CSS classes: `card card--{variant}`
+CSS classes: `card card--{elevation}`
 
 ### WebUIIcon
 
@@ -775,31 +794,42 @@ WebUIBadge("3", variant: .danger, size: .sm, dot: true)
 CSS classes: `badge badge--{variant} badge--{size}` (+ `badge--dot`); child
 `badge__dot`.
 
-### WebUIAlert
+### alert panel
 
 ```swift
-WebUIAlert(variant: .warning, message: "Disk space low")
-WebUIAlert(variant: .danger, title: "Error", message: "Something broke", dismissible: true)
+Div(class: ClassName("alert alert--warning")) {
+    Text("Disk space low")
+}
+Text("page").alert("Error", isPresented: .constant(true), actions: {
+    Button("OK", type: .button)
+}, message: {
+    Text("Something broke")
+})
 ```
 
-**Variants:** `info`, `success`, `warning`, `danger`
-**Parameters:** `variant`, `title`, `message`, `dismissible`, `icon`
+**Tones:** `info`, `success`, `warning`, `danger` (the `alert--{tone}` class).
+**Shape:** the caller composes the panel; the modifier is the presented form.
 
-CSS classes: `alert alert--{variant}`, children `alert__icon`, `alert__body`,
+CSS classes: `alert alert--{tone}`, children `alert__icon`, `alert__body`,
 `alert__title`, `alert__message`, `alert__close` (dismissible only; carries
-`data-dismiss`). the container has `role="alert"`.
+`data-dismiss`). the container has `role="alert"`. the retired `WebUIAlert`
+twin (removed in `12.0`) built this markup for you; the `.alert` modifier now
+renders the title/body/actions shape.
 
-### WebUITabs
+### TabView
 
 ```swift
-WebUITabs(
-    tabs: [TabItem(id: "general", label: "General"), TabItem(id: "settings", label: "Settings")],
+TabView(
+    tabs: [.init(id: "general", label: "General"), .init(id: "settings", label: "Settings")],
     activeTab: "general"
 )
 ```
 
 CSS classes: `tabs`, `tabs__tab`, `tabs__tab--active`; `role="tablist"` /
-`role="tab"` plus `aria-selected` and a `data-tab` marker on each tab.
+`role="tab"` plus `aria-selected` and a `data-tab` marker on each tab. the
+window-chrome strip is `.tabViewStyle(.windowStrip)` — the denser
+`tab-bar` / `tab-bar__tab` / `tab-bar__close` row (the retired `WebUITabBar`
+twin's bytes), with a close affordance on every `closable` tab.
 
 **live switching (typed handler):** pass `onSelect` (or chain `.onSelect`)
 and an `id`; the handler receives `(me, tabID)` — `me` refs the tablist root
@@ -808,8 +838,8 @@ button self-wires under the derived control id `<id>-<tabID>` (plus a
 matching DOM id), so routing survives fragment re-renders:
 
 ```swift
-WebUITabs(
-    tabs: [TabItem(id: "general", label: "General"), TabItem(id: "settings", label: "Settings")],
+TabView(
+    tabs: [.init(id: "general", label: "General"), .init(id: "settings", label: "Settings")],
     activeTab: "general",
     id: "demo-tabs",
     onSelect: { me, tabID in
@@ -835,18 +865,22 @@ WebUIAvatar(initials: "JD", src: "/profile.jpg", status: "online")
 CSS classes: `avatar avatar--{size}`, children `avatar__img`, `avatar__initials`,
 `avatar__status` (set only when `status` is given; carries `data-status`).
 
-### WebUIProgress
+### ProgressView
 
 ```swift
-WebUIProgress(value: 0.75)
-WebUIProgress(value: 0.5, variant: .warning, showLabel: true)
+ProgressView(value: 0.75)
+ProgressView(value: 0.5, tone: .warning, showLabel: true)
+ProgressView(value: 0.4, label: "4 / 10", indeterminate: false, ariaLabel: "Upload")
+    .progressViewStyle(.circular)
 ```
 
-**Variants:** `primary`, `success`, `warning`, `danger`; `value` clamps to 0…1.
+**Tones:** `primary`, `secondary`, `info`, `success`, `warning`, `danger`; `value` clamps to 0…1.
+**Shapes:** `.linear` (the default) and `.circular`; `indeterminate: true` is the
+unbounded ring.
 
-CSS classes: `progress progress--{variant} progress--{size}`, children
-`progress__bar`, `progress__label`; `role="progressbar"` plus `aria-valuenow`
-when accessible.
+CSS classes: `progress progress--{tone} progress--{size}`, children
+`progress__bar`, `progress__label`; the circular shape renders the `ring` family.
+`role="progressbar"` plus `aria-valuenow` when accessible.
 
 ### WebUISkeleton
 
@@ -891,21 +925,22 @@ CSS classes: `toast toast--{variant}`, children `toast__icon`,
 `toast__message`, `toast__close` (dismissible; carries `data-dismiss`);
 `role="alert"`.
 
-### WebUIModal
+### Dialog
 
 ```swift
-WebUIModal(title: "Confirm") {
+Dialog(id: "confirm", titleID: "confirm-title") {
+    Element(.h2, [.id("confirm-title")]) { Text("Confirm") }
     Text("Are you sure?")
-} footer: {
-    WebUIButton("OK", variant: .primary)
 }
 ```
 
-**Parameters:** `title`, `id`, `content`, `footer` (both view builders).
+**Parameters:** `id`, `titleID` (or the `id: some DOMTarget` door and its
+derived `Title`), `overlayClass`, `cardClass`, `initialFocusID`, `content`.
 
 CSS classes: `modal-overlay`, `modal`, `modal__header`, `modal__title`,
 `modal__body`, `modal__footer`, `modal__close` (carries `data-dismiss`);
-`role="dialog"` + `aria-modal="true"` + `aria-labelledby`.
+`role="dialog"` + `aria-modal="true"` + `aria-labelledby`. the retired
+`WebUIModal` twin's footer slot is the caller's `modal__footer` div now.
 
 ### WebUITable
 
@@ -1021,8 +1056,9 @@ the smoke server's interactive-table card is the reference implementation.
 
 `WebUIChip`, `WebUISpinner`, and `WebUISelect` were deleted with the other
 duplicate/decorative shells. use `WebUIBadge` (status) or `WebUITag` (a
-removable tag) for a chip, `WebUICircularProgress(indeterminate: true)` or
-`WebUISkeleton` for a spinner, and the headless `Select` primitive for a select.
+removable tag) for a chip, `ProgressView(value:label:indeterminate:ariaLabel:)`
+with `.progressViewStyle(.circular)` or `WebUISkeleton` for a spinner, and the
+headless `Select` primitive for a select.
 the full list and replacements are in `Documentation/MIGRATION_8_0.md`.
 
 ### WebUIEmptyState
@@ -1056,15 +1092,16 @@ hover and focus (one grace window covers travel between the two halves). the id
 derives from the text + position unless you pass `id:` — two identical tooltips
 share one panel, and a page that needs two distinct panels names them.
 
-### Workspace shell: WebUISplitView, WebUIDockLayout, WebUITabBar, WebUIStatusBar
+### Workspace shell: WebUISplitView, WebUIDockLayout, TabView.windowStrip, WebUIStatusBar
 
 ```swift
 WebUIDockLayout(apps: [
     .init(id: "explorer", label: "Explorer", icon: .folder, selected: true),
     .init(id: "terminal", label: "Terminal", icon: .terminal),
 ]) {
-    WebUITabBar(tabs: [.init(id: "main", title: "main.swift", closable: true)],
-                active: "main", id: "tabs")
+    TabView(tabs: [.init(id: "main", label: "main.swift", closable: true)],
+            activeTab: "main", id: "tabs")
+        .tabViewStyle(.windowStrip)
     WebUISplitView(ratio: 0.28, minimum: 0.18, maximum: 0.5,
                    storageKey: "explorer", collapsible: .leading, id: "split") {
         Explorer()
@@ -1082,10 +1119,11 @@ to `minimum`/`maximum`, and a double-click resets to the initial ratio. with
 the sash's collapse toggle (`.leading` or `.trailing`) — collapsing keeps the
 pane in the DOM and restores its prior ratio.
 
-`WebUIDockLayout` is the dock rail + workspace grid; `WebUITabBar` is the
-window's tab strip (its typed `onSelect` door matches `WebUITabs`); and
-`WebUIStatusBar` is the bottom row of labelled values — an item's `id` names its
-value span, so a handler can patch one value.
+`WebUIDockLayout` is the dock rail + workspace grid; `TabView` with
+`.tabViewStyle(.windowStrip)` is the window's tab strip (its typed `onSelect`
+door matches the content tabs, and the retired `WebUITabBar` twin's bytes are
+this surface); and `WebUIStatusBar` is the bottom row of labelled values — an
+item's `id` names its value span, so a handler can patch one value.
 
 CSS classes: `split-view split-view--{horizontal|vertical}`, children
 `split-view__pane split-view__pane--{leading|trailing}`, `split-view__sash`,
@@ -1209,12 +1247,11 @@ empty state. the chart grammar itself is value-driven and lives in
 `WebUIChartSpec`; `Documentation/CHARTS.md` is its guide.
 
 the three design-system micro-charts — `WebUIBarChart`, `WebUILineChart`, and
-`WebUIDonut` — are **retired**. they are `@available(*, unavailable)` tombstones
-(their bodies stay for the orphan-class ratchet, their names stay for a named
-compile error) and their message names the replacement: `WebUIChart`'s `Chart`
-with `.bar`, `.line`, and `.sector`. two inline KPI micro-charts are **not**
-retired, because they are not statistical plots: `WebUIStat`'s sparkline and
-`WebUICircularProgress`'s ring are chrome inside a stat or progress card.
+`WebUIDonut` — are **gone** (retired in `7.0`, deleted in `12.0`). the
+replacement is `WebUIChart`'s `Chart` with `.bar`, `.line`, and `.sector`.
+two inline KPI micro-charts are not statistical plots and were never in that
+set: `WebUIStat`'s sparkline and `ProgressView`'s circular ring are chrome
+inside a stat or progress card.
 
 ### Chart Palette (`.chart__c1 … .chart__c8`)
 
@@ -1284,30 +1321,42 @@ for free.
 
 | file | components |
 |---|---|
-| `WebUIExtrasNavOverlay.swift` | `WebUINavbar`, `WebUIBottomNav`, `WebUIFab`, `WebUIWizard`, `WebUITransfer`, `WebUIButtonGroup`, `WebUISplitButton`, `WebUIToc`, `WebUIAccordion`, `WebUIDisclosure`, `WebUICollapse`, `WebUIActionSheet`, `WebUIBottomSheet`, `WebUIDrawer`, `WebUIPopover`, `WebUIHoverCard`, `WebUILightbox`, `WebUIMenu`, `WebUIContextMenu`, `WebUIDropdown`, `WebUIComboBox`, `WebUICommandPalette`, `WebUISeparator`, `WebUIKbd`, `WebUIScrollTop` |
-| `WebUIExtrasData.swift` | `WebUICalendar`, `WebUIDatePicker`, `WebUITimeZonePicker`, `WebUICountryPicker`, `WebUIGantt`, `WebUIKanban`, `WebUIDataSheet`, `WebUIJsonTree`, `WebUIDiff`, `WebUITerminal`, `WebUICodeBlock`, `WebUIMasonry` |
-| `WebUIExtrasForm.swift` | `WebUISlider`, `WebUIToggle`, `WebUIStepper`, `WebUIOTP`, `WebUIMFA`, `WebUIMultiSelect`, `WebUIValidation`, `WebUIDropZone`, `WebUISignature`, `WebUIInlineEdit`, `WebUIMasked`, `WebUIRating`, `WebUITag`, `WebUIChipInput`, `WebUICardInput`, `WebUIField`, `WebUIInputGroup`, `WebUIToggleGroup` |
+| `WebUIExtrasNavOverlay.swift` | `WebUIBottomNav`, `WebUIFab`, `WebUIWizard`, `WebUITransfer`, `WebUISplitButton`, `WebUIToc`, `WebUIAccordion`, `WebUIActionSheet`, `WebUIHoverCard`, `WebUILightbox`, `WebUIDropdown`, `WebUIComboBox`, `WebUICommandPalette`, `WebUIKbd`, `WebUIScrollTop` |
+| `WebUIExtrasData.swift` | `WebUICalendar`, `WebUITimeZonePicker`, `WebUICountryPicker`, `WebUIGantt`, `WebUIKanban`, `WebUIDataSheet`, `WebUIJsonTree`, `WebUIDiff`, `WebUITerminal`, `WebUICodeBlock`, `WebUIMasonry` |
+| `WebUIExtrasForm.swift` | `WebUIOTP`, `WebUIMFA`, `WebUIMultiSelect`, `WebUIValidation`, `WebUIDropZone`, `WebUISignature`, `WebUIInlineEdit`, `WebUIMasked`, `WebUIRating`, `WebUITag`, `WebUIChipInput`, `WebUICardInput`, `WebUIInputGroup` |
 | `WebUIExtrasCommsState.swift` | `WebUIMention`, `WebUIReactions`, `WebUITypingIndicator`, `WebUINotification`, `WebUIToastStack`, `WebUIBell`, `WebUIStatCard`, `WebUIDelta`, `WebUISkeletonCard`, `WebUIAvatarStack`, `WebUIBadgeStatus`, `WebUIBadgeCount`, `WebUIRadioGroup`, `WebUICheckboxGroup`, `WebUIBanner`, `WebUIActivityFeed`, `WebUIMessageScroller`, `WebUIMarker`, `WebUIAttachment`, `WebUIChatBubble`, `WebUIMessage` |
 
 notes:
 
 - these cover the previously designed-but-unwrapped families; every class
   they emit is defined in `designer/assets/design-system.css`.
-- the retired `WebUIBarChart`, `WebUILineChart`, and `WebUIDonut` are not in the
-  table: they are `@available(*, unavailable)` tombstones now, replaced by
-  `WebUIChart`'s `Chart` (see *Charts* above).
+- the control-shaped twins that used to sit in these files — `WebUINavbar`,
+  `WebUIButtonGroup`, `WebUIDisclosure`, `WebUICollapse`, `WebUIBottomSheet`,
+  `WebUIDrawer`, `WebUIPopover`, `WebUIMenu`, `WebUIContextMenu`,
+  `WebUISeparator`, `WebUISlider`, `WebUIToggle`, `WebUIStepper`, `WebUIField`,
+  `WebUIToggleGroup`, `WebUIDatePicker` — were removed in `12.0`. their homes are
+  the core controls in `WebUI`: `NavigationStack`, `ControlGroup`,
+  `DisclosureGroup`, `Details`, the `.sheet` modifier, `Drawer`, `Popover`,
+  `Menu(items:)`, `.contextMenu`, `Divider`, `Slider`, `Toggle`, `Stepper`,
+  `LabeledContent`, `Toggle.toggleStyle(.button)` and `DatePicker`
+  (`Documentation/MIGRATION_12_0.md` §1).
+- the three retired design-system micro-charts (`WebUIBarChart`,
+  `WebUILineChart`, `WebUIDonut`) are gone as of `12.0` (they had been
+  unavailable tombstones since `7.0`); the replacement is `WebUIChart`'s
+  `Chart` with `.bar` / `.line` / `.sector` (see *Charts* above).
 - they are **presentational** like the rest of the toolkit: they render static
   markup and do not self-wire a Swift handler. for an action path use an
-  existing `controlAttributes`/self-wiring control, or extend the component.
+  existing `wiredControlAttributes(...)`-backed control, or extend the
+  component.
 - render-contract tests live in `Tests/WebUITests/WebUIExtrasTests.swift`.
 
-### `WebUIDisclosure` — a thin layer over the headless `Details`
+### `DisclosureGroup` — a thin layer over the headless `Details`
 
-`WebUIDisclosure` no longer builds its markup by hand: it renders through
+`DisclosureGroup` does not build its markup by hand: it renders through
 `WebUI.Details`, passing `class="disclosure"` and the id as the root
 attribute bag, `data-preserve-open` when it has an id, and
 `class="disclosure__summary"` / `class="disclosure__body"` as its two content
-hooks. the output is **byte-identical** to the pre-5.0 markup —
+hooks. the output is **byte-identical** to the retired twin's markup —
 `Tests/WebUITests/DisclosureLayeringTests.swift` pins all three forms whole,
 plus the summary and content escaping paths — so no consumer's bytes moved.
 
@@ -1331,13 +1380,15 @@ two initializers, one contract:
 
 ```swift
 // a component-rendered text trigger: the label + chevron inside the button.
-WebUIDropdown("Options", id: "sort", onSelect: handle) { WebUIMenu(items: items) }
+WebUIDropdown("Options", id: "sort", onSelect: handle) {
+    Menu(items: items, target: MintedDOMTarget("sort"), style: .menu)
+}
 
 // a caller-rendered trigger: these views ARE the boundary, emitted verbatim.
 WebUIDropdown(trigger: {
-    WebUIButton("tanner", appearance: .ghost, id: "acct", onTap: toggle)
+    Button("tanner", type: .button).buttonStyle(.ghost)
 }, panel: {
-    WebUIMenu(items: accountItems)
+    Menu(items: accountItems, target: MintedDOMTarget("account"), style: .menu)
 })
 ```
 
@@ -1359,10 +1410,13 @@ WebUIDropdown(trigger: {
   `--z-dropdown`, and `display: none` until `.dropdown--open .dropdown__panel`
   shows it. before this rule it rendered inline, unstyled, and always visible.
 
-### `WebUIDrawer` — open state, the 860px breakpoint, and the scrim
+### `Drawer` — open state, the 860px breakpoint, and the scrim
 
 a drawer is one surface with two forms, split at the same 860px the navbar
-collapses at (`@media (max-width: 860px)`).
+collapses at (`@media (max-width: 860px)`). the core `Drawer` is the headless
+surface; `DrawerStyle` supplies the sheet's class words (`panel`, `header`,
+`title`, `close`, `content`, `footer`, `scrim`), and `.plain` (the default)
+emits no class attribute at all.
 
 - **at 861px and wider it is the static rail** — the markup renders exactly as
   before and the sheet's `.drawer` rules apply unchanged. `data-open` is
@@ -1379,11 +1433,12 @@ collapses at (`@media (max-width: 860px)`).
   and returns focus to the toggle on close. `Escape` and an outside click go
   through the dismiss stack: the panel's `data-dismiss` is armed only while
   the root is open, so a closed drawer never takes the key.
-- **the id is the contract** — `WebUIDrawer(title:id:)` emits `id="<id>"` on the
-  root, `data-drawer-toggle="<id>"` on the scrim and on the close control, and
-  `tabindex="-1"` on the panel. A drawer with no id renders byte-identically to
-  before (no scrim, no toggle, no tabindex): there is no state to flip.
-- **the scrim is not a second surface** — it exists only inside an id-bearing
+- **the target is the contract** — `Drawer(target:title:…)` folds every marker
+  out of one typed target: the root's `id`, the `data-drawer-toggle` on the
+  scrim and on the close control, and the title the root's `aria-labelledby`
+  names. two drawers declared with two `ElementID()`s are two ids, so two
+  instances cannot collide.
+- **the scrim is not a second surface** — it exists only inside a targeted
   drawer, sits under the panel, and carries the same toggle so a click on it is
   a close.
 
