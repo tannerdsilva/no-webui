@@ -31,6 +31,25 @@
 // the scrim speaks the marker from the same symbol but ships no `aria-controls`:
 // it is `aria-hidden`, so a control relationship on it would name a role the
 // element does not have.
+//
+// `Drawer` is the surface those two controls address: the `dialog` role, the
+// aria contract, the engine's dismiss marker and the `data-drawer-toggle`
+// target id, plus the header / content / footer blocks a sheet styles. it takes
+// the same three doors the toggle does, so one symbol settles the root's id,
+// the scrim's marker, the close control's id and the title's id together — a
+// control cannot address a drawer the surface did not render.
+//
+// the header block follows the affordances rather than the markup: it exists
+// when there is a title to show or a dismissal to offer, and the close control
+// inside it exists whenever the drawer has an identity to route from. a drawer
+// with neither renders the bare panel, which is the shape a sheet takes when it
+// is opened by something other than a toggle.
+//
+// the footer slot is a plain `ViewNode`-returning closure, not a builder: a
+// result-builder attribute cannot sit on an optional closure parameter, so the
+// optionality and the builder are mutually exclusive and the optionality wins —
+// it is what keeps `Drawer(target:title:content:)` compiling. a caller with a
+// view hands it `.viewNode`.
 
 /// the control that opens and closes a named drawer, speaking the engine's `data-drawer-toggle` marker.
 public struct DrawerToggleButton: ArenaBackedView {
@@ -178,5 +197,194 @@ public struct DrawerScrim: ArenaBackedView {
 		if ariaHidden { attributes.append(.aria([.hidden(.yes)])) }
 
 		return .element(tag: .div, attributes: attributes, children: .empty)
+	}
+}
+
+/// the headless drawer surface: the `dialog` role, the aria contract, the engine's dismiss and toggle markers, and the header, content and footer blocks a sheet styles.
+public struct Drawer: ArenaBackedView {
+	/// one drawer's identity, settled once at init.
+	///
+	/// the root's rendered id is the value every marker carries, so a
+	/// `DrawerToggleButton` or `DrawerScrim` built from the same target
+	/// resolves to this surface. the two child slots fold out of the same
+	/// symbol, so the `aria-labelledby` reference and the id the header renders
+	/// cannot drift.
+	private struct Identity: Sendable {
+		/// the root's `id=` and the value of every toggle marker aimed here.
+		let root: String
+		/// the close control's own id, which is also its routing id.
+		let close: String
+		/// the title block's id, which the root's `aria-labelledby` names.
+		let title: String
+	}
+
+	private let identity: Identity?
+	private let `class`: ClassName?
+	private let title: String?
+	private let onDismiss: EventHandler?
+	private let content: ViewNode
+	private let footer: ViewNode
+	private let hasFooter: Bool
+
+	/// the typed door: a dom target names the drawer surface.
+	///
+	/// `Drawer(target:title:content:)` is the whole spelling a caller needs —
+	/// the identity is the one symbol, and every control of this drawer folds
+	/// out of it.
+	public init(
+		target: some DOMTarget,
+		title: String? = nil,
+		class: ClassName? = nil,
+		onDismiss: EventHandler? = nil,
+		@ViewBuilder content: () -> ViewNode,
+		footer: (() -> ViewNode)? = nil
+	) {
+		self.init(
+			identity: Identity(
+				root: target.idToken,
+				close: target.token.child("drawer.close").domID,
+				title: target.token.child("drawer.title").domID
+			),
+			class: `class`,
+			title: title,
+			onDismiss: onDismiss,
+			content: content,
+			footer: footer
+		)
+	}
+
+	/// the typed door for a drawer named by a declaration site: the id is the
+	/// token's spelling, so two drawers declared on two lines are two ids.
+	public init(
+		target: ElementID,
+		title: String? = nil,
+		class: ClassName? = nil,
+		onDismiss: EventHandler? = nil,
+		@ViewBuilder content: () -> ViewNode,
+		footer: (() -> ViewNode)? = nil
+	) {
+		self.init(
+			identity: Identity(
+				root: target.domID,
+				close: target.token.child("drawer.close").domID,
+				title: target.token.child("drawer.title").domID
+			),
+			class: `class`,
+			title: title,
+			onDismiss: onDismiss,
+			content: content,
+			footer: footer
+		)
+	}
+
+	/// the caller-spelled door: the id is the drawer's rendered id verbatim, and
+	/// its child ids keep the `<id>-<slot>` spelling a styled sheet has always
+	/// emitted. `nil` is a drawer with no placement id at all — the shape a sheet
+	/// takes when nothing outside it names the surface.
+	public init(
+		id: String? = nil,
+		title: String? = nil,
+		class: ClassName? = nil,
+		onDismiss: EventHandler? = nil,
+		@ViewBuilder content: () -> ViewNode,
+		footer: (() -> ViewNode)? = nil
+	) {
+		self.init(
+			identity: id.map { Identity(root: $0, close: $0 + "-close", title: $0 + "-title") },
+			class: `class`,
+			title: title,
+			onDismiss: onDismiss,
+			content: content,
+			footer: footer
+		)
+	}
+
+	/// the one funnel: the identity is settled once, and the footer block is
+	/// built and measured once here rather than on every render.
+	private init(
+		identity: Identity?,
+		class: ClassName?,
+		title: String?,
+		onDismiss: EventHandler?,
+		@ViewBuilder content: () -> ViewNode,
+		footer: (() -> ViewNode)?
+	) {
+		let builtFooter = footer?()
+		self.identity = identity
+		self.class = `class`
+		self.title = title
+		self.onDismiss = onDismiss
+		self.content = content()
+		self.footer = builtFooter ?? .empty
+		self.hasFooter = builtFooter.map { !$0.isEmpty } ?? false
+	}
+
+	/// whether the header block exists: a title to show, or a dismissal the close
+	/// control can route. a drawer with no identity has neither — the handler
+	/// would have nothing to route from — so it renders the bare panel.
+	private var hasHeader: Bool {
+		title != nil || (onDismiss != nil && identity != nil)
+	}
+
+	/// the close control's attributes, or `nil` when the drawer has no identity to
+	/// address: a close control that names nothing closes nothing.
+	private var closeAttributes: [ElementAttribute]? {
+		guard let identity else { return nil }
+		var attributes: [ElementAttribute] = [.type("button"), .id(identity.close)]
+		// `data-dismiss` closes the surface in the client, and the toggle marker
+		// is what returns focus to the control that opened it. a caller handler
+		// rides the routing pair, so the same click also reaches the server.
+		attributes.append(.behavior(DismissStack()))
+		attributes.append(.behavior(DrawerToggle(drawerID: identity.root)))
+		if let onDismiss {
+			attributes.append(contentsOf: wiredControlAttributeList(id: identity.close, event: .click, handler: onDismiss))
+		}
+		attributes.append(.aria([.label(RenderContext.currentStrings.close)]))
+		return attributes
+	}
+
+	public var viewNode: ViewNode {
+		var root: [ElementAttribute] = []
+		if let `class` { root.append(.class(`class`)) }
+		if let identity { root.append(.id(identity.root)) }
+		root.append(.role(.dialog))
+		var aria: [Aria] = [.modal(.yes)]
+		// the label pair only exists when both halves do: a title with no identity
+		// has no id to reference, and a reference that names nothing is worse than
+		// no reference at all.
+		if let identity, title != nil { aria.append(.labelledby(identity.title)) }
+		root.append(.aria(aria))
+
+		var panel: [ElementAttribute] = [.behavior(DismissStack())]
+		// the panel is the region the engine moves the caret into on open, so an
+		// addressable drawer makes it programmatically focusable.
+		if identity != nil { panel.append(.tabindex(-1)) }
+
+		var titleBlock: [ElementAttribute] = []
+		if let identity { titleBlock.append(.id(identity.title)) }
+
+		return Element(.div, root) {
+			// the scrim is this primitive's, so it carries the toggle marker and
+			// the focus-return fallback without a host wiring either.
+			if let identity {
+				DrawerScrim(target: identity.root)
+			}
+			Element(.div, panel) {
+				if hasHeader {
+					Element(.div, []) {
+						if let title {
+							Element(.div, titleBlock) { Text(title) }
+						}
+						if let close = closeAttributes {
+							Element(.button, close) { Text("×") }
+						}
+					}
+				}
+				Element(.div, []) { content }
+				if hasFooter {
+					Element(.div, []) { footer }
+				}
+			}
+		}.viewNode
 	}
 }
