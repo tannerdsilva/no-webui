@@ -8,8 +8,14 @@ import WebUIDesignSystem
 //
 // the assertion shape is the plan's: each shared case renders the component's
 // ORIGINAL bytes, even where the renamed case no longer spells the class it
-// emits (`none` keeps `input `, `loading` keeps `attachment--uploading`,
-// `failed` keeps `attachment--error`, `pending` keeps the bare event).
+// emits (`loading` keeps `attachment--uploading`, `failed` keeps
+// `attachment--error`, `pending` keeps the bare event).
+//
+// two families moved off their deprecated twin and are measured against the
+// canonical door instead: the text field is state-free (its base class is
+// `input`, and the state word is composed into the class list, which the
+// canonical field emits verbatim), and the separator is the plain `Divider`
+// rule. the shared vocabularies they consumed are unchanged and pinned here.
 
 private func render(_ view: some View) -> String {
     RenderContext.$current.withValue(RenderContext(router: EventRouter())) { view.markup.html }
@@ -20,14 +26,21 @@ struct StateFamilyTests {
 
     // MARK: inputs and forms
 
-    @Test("Input's four states keep their exact classes")
+    @Test("TextField's four validation states keep their exact classes")
     func inputStates() {
-        #expect(render(WebUIInput(state: .none)).contains("class=\"input \""))
-        #expect(render(WebUIInput(state: .error)).contains("class=\"input input--error\""))
-        #expect(render(WebUIInput(state: .success)).contains("class=\"input input--success\""))
-        #expect(render(WebUIInput(state: .warning)).contains("class=\"input input--warning\""))
+        // the base class: `class="input"` with no state modifier. (the canonical
+        // field's class list carries no trailing space, unlike the twin's.)
+        #expect(render(TextField("x", value: "")).contains("class=\"input\""))
+        // the state word is the shared vocabulary's raw value, and the canonical
+        // field emits the composed class verbatim.
+        for state in [ValidationState.error, .success, .warning] {
+            let classes = ClassName(SheetClass.input.css + " input--" + state.rawValue)
+            let html = render(TextField("x", value: "", class: classes))
+            #expect(html.contains("class=\"input input--\(state.rawValue)\""), "state .\(state.rawValue): \(html)")
+        }
+        #expect(ValidationState.allCases == [.none, .success, .warning, .error])
         // the slot's TYPE is the shared one, so a generic bearer can name it.
-        let slot: ValidationState = WebUIInput(state: .error).state
+        let slot: ValidationState = WebUIInputGroup(placeholder: "x", state: .error).state
         #expect(slot == .error)
     }
 
@@ -140,12 +153,14 @@ struct StateFamilyTests {
         #expect(k == Tone.info)
     }
 
-    @Test("Separator's orientation is Axis, same bytes")
+    @Test("Separator's orientation is Axis, and the plain rule is the horizontal bytes")
     func separatorOrientation() {
-        #expect(render(WebUISeparator(orientation: .vertical)).contains("divider divider--vertical"))
-        #expect(render(WebUISeparator(orientation: .horizontal)).contains("divider\""))
-        let slot: Axis = WebUISeparator().orientation
-        #expect(slot == .horizontal)
+        // the canonical divider is the plain horizontal rule — the twin's
+        // horizontal shape byte for byte. the sheet declares no vertical rule for
+        // it, so the vertical rendering retired with the twin; the shared axis
+        // vocabulary still carries both cases.
+        #expect(render(Divider()) == "<hr class=\"divider\" role=\"separator\">")
+        #expect(Axis.allCases == [.horizontal, .vertical])
     }
 
     @Test("no component still declares a private state vocabulary")

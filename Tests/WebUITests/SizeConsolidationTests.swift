@@ -19,6 +19,13 @@ import WebUIDesignSystem
 // its own class through a private `classFor(_:)`; the emitted bytes for the three
 // original sizes are unchanged, which the smoke gate re-checks end to end.
 //
+// the vocabulary then moved off the deprecated twins onto two doors: the
+// surviving design-system bearers keep a `size:` slot, and the canonical
+// controls take it through `.controlSize(_:)` or their own `size:`. a canonical
+// control the sheet declares no size rule for (`Slider`, `Toggle`, `Drawer`) has
+// no size axis at all — those assertions retired with their twin, and the batch
+// test below records which words the surviving controls actually spell.
+//
 // this suite covers the components migrated so far. it grows file by file with
 // the migration, so every commit is green.
 
@@ -33,25 +40,20 @@ struct SizeConsolidationTests {
     /// literal must be `(String, ControlSize)`, so a component still publishing
     /// its own nested `Size` fails the BUILD here rather than a comparison.
     private static let sizedComponents: [(name: String, size: ControlSize)] = [
-        ("WebUIButton", WebUIButton("Go").size),
         ("WebUIBadge", WebUIBadge("new").size),
         ("WebUIAvatar", WebUIAvatar(initials: "AB").size),
-        ("WebUIProgress", WebUIProgress(value: 0.5).size),
         ("WebUIStat", WebUIStat(label: "Revenue", value: "$1").size),
-        ("WebUICircularProgress", WebUICircularProgress(value: 0.5).size),
-        ("WebUISlider", WebUISlider(50).size),
-        ("WebUIToggle", WebUIToggle("on").size),
-        ("WebUIStepper", WebUIStepper(1).size),
         ("WebUIOTP", WebUIOTP().size),
         ("WebUIRating", WebUIRating(3).size),
         ("WebUIFab", WebUIFab(icon: .check).size),
-        ("WebUIDrawer", WebUIDrawer { Text("body") }.size),
         ("WebUIKbd", WebUIKbd("K").size),
+        ("ProgressView", ProgressView(value: 0.5).size),
+        ("Stepper", Stepper(1).size),
     ]
 
     @Test("every migrated component publishes ControlSize")
     func componentsPublishControlSize() {
-        #expect(Self.sizedComponents.count == 14, "all 14 nested Size enums migrated")
+        #expect(Self.sizedComponents.count == 9, "all 9 size slots are the shared ControlSize")
         for c in Self.sizedComponents {
             #expect(c.size == .md, "\(c.name) should default to .md")
         }
@@ -64,11 +66,19 @@ struct SizeConsolidationTests {
     func emittedClassesAreUnchanged() {
         // the byte-identity claim, proven at render level for each component: the
         // class the component emits for a size is the one it emitted before the
-        // consolidation, including the odd shapes (`"stat"` for md, `""` for
-        // slider-class components, and the leading space in those).
-        #expect(render(WebUIButton("Go", size: .sm)).contains("button--sm"))
-        #expect(render(WebUIButton("Go", size: .md)).contains("button--md"))
-        #expect(render(WebUIButton("Go", size: .lg)).contains("button--lg"))
+        // consolidation, including the odd shapes (`"stat"` for md, `"ring"` with
+        // no modifier for md).
+        //
+        // the canonical button is the one size door the sheet spells differently:
+        // it declares `button--sm` and `button--lg` and no `button--md`, so the
+        // md bytes are the appearance pair alone. that is the canonical bytes,
+        // pinned exactly rather than as an absence.
+        #expect(render(Button("Go") {}.buttonStyle(.primary).controlSize(.sm))
+            .contains("button button--primary button--sm"))
+        #expect(render(Button("Go") {}.buttonStyle(.primary).controlSize(.md))
+            .contains("class=\"button button--primary\""))
+        #expect(render(Button("Go") {}.buttonStyle(.primary).controlSize(.lg))
+            .contains("button button--primary button--lg"))
 
         #expect(render(WebUIBadge("n", size: .sm)).contains("badge--sm"))
         #expect(render(WebUIBadge("n", size: .md)).contains("badge--md"))
@@ -78,12 +88,12 @@ struct SizeConsolidationTests {
         #expect(render(WebUIAvatar(initials: "AB", size: .lg)).contains("avatar--lg"))
         #expect(render(WebUIAvatar(initials: "AB", size: .xl)).contains("avatar--xl"))
 
-        #expect(render(WebUIProgress(value: 0.5, size: .sm)).contains("progress--sm"))
-        #expect(render(WebUIProgress(value: 0.5, size: .lg)).contains("progress--lg"))
+        #expect(render(ProgressView(value: 0.5, size: .sm)).contains("progress--sm"))
+        #expect(render(ProgressView(value: 0.5, size: .lg)).contains("progress--lg"))
 
         // the spinner's sm/lg forwarding is already covered by the progress and
         // ring assertions above; xl is the case those do not pin.
-        #expect(render(WebUIProgress(value: 0.5, size: .xl)).contains("progress--xl"))
+        #expect(render(ProgressView(value: 0.5, size: .xl)).contains("progress--xl"))
 
         // `md` is the bare class for stat — the size that emits no modifier
         #expect(render(WebUIStat(label: "l", value: "v", size: .md)).contains("class=\"stat\""))
@@ -91,38 +101,41 @@ struct SizeConsolidationTests {
         #expect(render(WebUIStat(label: "l", value: "v", size: .lg)).contains("stat stat--lg"))
 
         // `md` is the empty string for the ring — its class list gains nothing
-        #expect(render(WebUICircularProgress(value: 0.5, size: .sm)).contains("ring--sm"))
-        #expect(render(WebUICircularProgress(value: 0.5, size: .lg)).contains("ring--lg"))
-        #expect(!render(WebUICircularProgress(value: 0.5, size: .md)).contains("ring--"))
+        #expect(render(ProgressView(value: 0.5, size: .sm).progressViewStyle(.circular)).contains("ring--sm"))
+        #expect(render(ProgressView(value: 0.5, size: .lg).progressViewStyle(.circular)).contains("ring--lg"))
+        #expect(!render(ProgressView(value: 0.5, size: .md).progressViewStyle(.circular)).contains("ring--"))
     }
 
-    @Test("xl forwards the component's own pattern instead of degrading to lg")
+    @Test("xl forwards the word where the sheet declares it, and stays the base size where it does not")
     func xlForwards() {
         // measured: the sheet defines exactly four `--xl` rules. forwarding the
-        // class keeps `xl` an extension point a theme can honor; silently
-        // returning the `lg` class would be a lie the caller cannot see.
-        #expect(render(WebUIButton("Go", size: .xl)).contains("button--xl"))
+        // class keeps `xl` an extension point a theme can honor; the controls the
+        // sheet has no rule for render their base size instead of inventing one.
         #expect(render(WebUIBadge("n", size: .xl)).contains("badge--xl"))
         #expect(render(WebUIStat(label: "l", value: "v", size: .xl)).contains("stat stat--xl"))
         // and where the sheet *does* define it, it is the real rule
         #expect(render(WebUIStat(label: "l", value: "v", size: .xl)).contains("stat--xl"))
+        #expect(render(ProgressView(value: 0.5, size: .xl)).contains("progress--xl"))
+        #expect(render(ProgressView(value: 0.5, size: .xl).progressViewStyle(.circular)).contains("ring--xl"))
+
+        // the canonical button has no `button--xl` rule: xl is the base size, and
+        // the bytes say so — an extension point that does not exist is not
+        // silently spelled as one.
+        #expect(render(Button("Go") {}.buttonStyle(.primary).controlSize(.xl))
+            == render(Button("Go") {}.buttonStyle(.primary).controlSize(.md)),
+            "the sheet declares no button xl rule, so xl renders the base size")
     }
 
     @Test("the emitted class for sm/md/lg is unchanged — the form and overlay components")
     func emittedClassesAreUnchangedSecondBatch() {
-        // these five carry the odd `md = ""` shape, so their md renders as the bare
-        // base class with no trailing modifier — and their sm/lg keep the LEADING
-        // SPACE the 1.x raw values had.
-        #expect(render(WebUISlider(50, size: .sm)).contains("slider slider--sm"))
-        #expect(render(WebUISlider(50, size: .md)).contains("class=\"slider\""))
-        #expect(render(WebUISlider(50, size: .lg)).contains("slider slider--lg"))
+        // the canonical switch's md bytes are the twin's (`class="toggle"`); the
+        // sheet declares no toggle size rule, so sm/lg retired with the twin.
+        #expect(render(Toggle("on", isOn: .constant(true)).toggleStyle(.switch)).contains("class=\"toggle\""))
 
-        #expect(render(WebUIToggle("on", size: .sm)).contains("toggle toggle--sm"))
-        #expect(render(WebUIToggle("on", size: .md)).contains("class=\"toggle\""))
-        #expect(render(WebUIToggle("on", size: .lg)).contains("toggle toggle--lg"))
-
-        #expect(render(WebUIStepper(1, size: .sm)).contains("stepper stepper--sm"))
-        #expect(render(WebUIStepper(1, size: .md)).contains("class=\"stepper\""))
+        // stepper keeps its three words: sm and lg take the family modifier, md
+        // is the bare base class.
+        #expect(render(Stepper(1, size: .sm)).contains("stepper stepper--sm"))
+        #expect(render(Stepper(1, size: .md)).contains("class=\"stepper\""))
 
         #expect(render(WebUIOTP(size: .sm)).contains("otp otp--sm"))
         #expect(render(WebUIOTP(size: .lg)).contains("otp otp--lg"))
@@ -132,9 +145,6 @@ struct SizeConsolidationTests {
 
         #expect(render(WebUIFab(icon: .check, size: .sm)).contains(" fab--sm"))
         #expect(render(WebUIFab(icon: .check, size: .lg)).contains(" fab--lg"))
-
-        #expect(render(WebUIDrawer(size: .sm) { Text("b") }).contains(" drawer--sm"))
-        #expect(render(WebUIDrawer(size: .lg) { Text("b") }).contains(" drawer--lg"))
 
         // kbd appends its size class rather than embedding it, so md is the bare
         // class and sm/lg carry the space

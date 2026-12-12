@@ -5,8 +5,15 @@ import WebUIDesignSystem
 // W1.5: the types that existed twice. `Brand` was declared twice with different
 // raw-value sets, `Side` meant two unrelated things (a bubble's direction and a
 // popover's anchor), and `Edge` meant two unrelated things (a drawer's slide
-// axis and a panel's divider side). each pair becomes one distinct shared type,
-// and every 1.x spelling still resolves and still renders the same bytes.
+// axis and a panel's divider side). each pair becomes one distinct shared type.
+//
+// the byte half of that claim moved with the retired twins: a canonical
+// `Popover` and `Drawer` take the caller's class words rather than mapping a
+// side/edge enum onto them, so the assertions below pin the surviving spelling
+// of each axis instead. the popover's side is the wire's `AnchorPlacement`
+// (serialized into `data-anchor`), and the drawer's edge word is the
+// `DrawerEdge` raw value the sheet declares. the vocabularies themselves are
+// unchanged, and that is what this suite exists to keep.
 
 private func render(_ view: some View) -> String {
     RenderContext.$current.withValue(RenderContext(router: EventRouter())) { view.markup.html }
@@ -42,27 +49,37 @@ struct DuplicateTypeTests {
         #expect(s == .sent)
     }
 
-    @Test("Popover's side is Placement, same bytes for the four anchors")
+    @Test("Popover's side is AnchorPlacement's side, one vocabulary for the six anchors")
     func popoverSide() {
-        #expect(render(WebUIPopover(side: .top)).contains("class=\"popover popover--top\""))
-        #expect(render(WebUIPopover(side: .bottom)).contains("class=\"popover popover--bottom\""))
-        #expect(render(WebUIPopover(side: .left)).contains("class=\"popover popover--left\""))
-        #expect(render(WebUIPopover(side: .right)).contains("class=\"popover popover--right\""))
-        // Placement's logical pair forwards the pattern rather than degrading.
-        #expect(render(WebUIPopover(side: .leading)).contains("class=\"popover popover--leading\""))
-        #expect(render(WebUIPopover(side: .trailing)).contains("class=\"popover popover--trailing\""))
-        #expect(Placement.self == Placement.self)
+        // the canonical layer carries the anchor as `data-anchor`, not as a
+        // class: measured, `Popover(openSerial:placement:)` emits
+        // `data-anchor="<side> start <offset> flip <padding>"`.
+        for side in AnchorPlacement.Side.allCases {
+            let html = render(Popover(openSerial: 0, placement: AnchorPlacement(side: side)) { Text("p") })
+            #expect(html.contains("data-anchor=\"\(side.rawValue) "),
+                    "side .\(side.rawValue) should lead data-anchor, got: \(html)")
+        }
+        // the duplicate is one vocabulary in two spellings: the design system's
+        // six-case `Placement` and the wire's six-case side agree case for case.
+        #expect(Placement.allCases.map { $0.rawValue } == AnchorPlacement.Side.allCases.map { $0.rawValue })
     }
 
     // MARK: Edge — a drawer's slide axis vs a panel's divider side
 
-    @Test("Drawer's edge is DrawerEdge, same four bytes")
+    @Test("Drawer's edge is DrawerEdge, and the four words are the sheet's")
     func drawerEdge() {
-        #expect(render(WebUIDrawer(edge: .left) { Text("x") }).contains("class=\"drawer drawer--left\""))
-        #expect(render(WebUIDrawer(edge: .right) { Text("x") }).contains("class=\"drawer drawer--right\""))
-        #expect(render(WebUIDrawer(edge: .top) { Text("x") }).contains("class=\"drawer drawer--top\""))
-        #expect(render(WebUIDrawer(edge: .bottom) { Text("x") }).contains("class=\"drawer drawer--bottom\""))
-        #expect(DrawerEdge.self == DrawerEdge.self)
+        // the canonical drawer takes the root class from its caller; the design
+        // system hands the chrome down as `DrawerStyle.drawer`. so the edge axis
+        // is asserted as what it now is — the enum's raw value IS the sheet's
+        // edge word, and the styled drawer lands its blocks.
+        for edge in DrawerEdge.allCases {
+            let root = ClassName(SheetClass.drawer.css + " drawer--" + edge.rawValue)
+            let html = render(Drawer(id: "d", title: "t", class: root, style: .drawer) { Text("b") })
+            #expect(html.contains("class=\"drawer drawer--\(edge.rawValue)\""),
+                    "edge .\(edge.rawValue) should reach the root, got: \(html)")
+            #expect(html.contains("class=\"drawer__panel\""), "got: \(html)")
+            #expect(html.contains("class=\"drawer__close\""), "got: \(html)")
+        }
     }
 
     @Test("Panel's edge is PanelEdge, same three bytes")

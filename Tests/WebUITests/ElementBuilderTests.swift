@@ -3,7 +3,7 @@ import Testing
 
 // A2: the builder is flat.
 //
-// every expression in an `@ElementBuilder` block collapses to one `ViewNode`,
+// every expression in an `@ViewBuilder` block collapses to one `ViewNode`,
 // so a heterogeneous `if`/`else` needs no branch wrapper, a loop needs no
 // repetition wrapper, and an empty block is `.empty`. the type of the block is
 // `ViewNode` in every case — that is what keeps a page's builder depth at one
@@ -16,7 +16,7 @@ struct ElementBuilderTests {
 
 	/// one branch a container, the other a leaf: the shape that used to need
 	/// `buildEither` to unify two unrelated view types.
-	@ElementBuilder
+	@ViewBuilder
 	private func branch(_ flag: Bool) -> ViewNode {
 		if flag {
 			Div { Text("yes") }
@@ -25,28 +25,28 @@ struct ElementBuilderTests {
 		}
 	}
 
-	@ElementBuilder
+	@ViewBuilder
 	private func several() -> ViewNode {
 		Text("a")
 		Text("b")
 		Text("c")
 	}
 
-	@ElementBuilder
+	@ViewBuilder
 	private func loop(_ count: Int) -> ViewNode {
 		for index in 0..<count {
 			Text("\(index)")
 		}
 	}
 
-	@ElementBuilder
+	@ViewBuilder
 	private func optional(_ flag: Bool) -> ViewNode {
 		if flag {
 			Text("present")
 		}
 	}
 
-	@ElementBuilder
+	@ViewBuilder
 	private func nothing() -> ViewNode {}
 
 	// MARK: - the pins

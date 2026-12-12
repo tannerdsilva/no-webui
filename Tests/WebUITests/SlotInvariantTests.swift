@@ -11,6 +11,14 @@ import WebUIDesignSystem
 // written one that visibly does. `catalogIsComplete` pins the counts so drift
 // fails loudly.
 //
+// the catalog covers two sets, and both are measured: every *surviving*
+// `SlotBearing` conformer (the deprecated twins still carry a conformance in
+// `SlotBearing.swift`, but a retired twin is not a bearer this suite can name),
+// plus the canonical controls whose size axis is a sheet class of its own
+// (`ProgressView` in both shapes, and `Button` through `.controlSize(_:)`). a
+// canonical control the sheet declares no size rule for is absent by
+// measurement, not by omission.
+//
 // the invariant definitions are measured, not assumed. the first draft asserted
 // "exactly one tone class" and "at most one size class anywhere"; the catalog
 // falsified both within a minute, and the renderer was right:
@@ -63,33 +71,40 @@ private struct SizeRecipe: Sendable {
 @Suite("slot invariants hold across the catalog")
 struct SlotInvariantTests {
 
-    /// the measured tone bearers, one render recipe each. keep in step with the
-    /// conformance block in `SlotBearing.swift`.
+    /// the measured tone bearers that survive, one render recipe each.
+    /// `ProgressView` carries the tone slot on both its shapes, so it is two
+    /// recipes: the linear bar and the ring.
     fileprivate static let toneCatalog: [ToneRecipe] = [
-        .init(name: "Alert") { tone in render(WebUIAlert(tone: tone, message: "m")) },
         .init(name: "Badge") { tone in render(WebUIBadge("b", tone: tone)) },
         .init(name: "Banner") { tone in render(WebUIBanner(tone: tone, message: "m")) },
-        .init(name: "CircularProgress") { tone in render(WebUICircularProgress(value: 0.5, tone: tone)) },
         .init(name: "Fab") { tone in render(WebUIFab(icon: .check, tone: tone)) },
-        .init(name: "Progress") { tone in render(WebUIProgress(value: 0.5, tone: tone)) },
         .init(name: "Toast") { tone in render(WebUIToast(tone: tone, message: "m")) },
+        .init(name: "ProgressViewBar") { tone in render(ProgressView(value: 0.5, tone: tone)) },
+        .init(name: "ProgressViewRing") { tone in
+            render(ProgressView(value: 0.5, tone: tone).progressViewStyle(.circular))
+        },
     ]
 
-    /// the measured size bearers, one render recipe each.
+    /// the measured size bearers that survive, one render recipe each. the
+    /// canonical `Button` is here through `.controlSize(_:)`: the sheet declares
+    /// its sm and lg words and no md/xl word, which the invariant's
+    /// "at most one class, and it matches the request" shape permits exactly.
     fileprivate static let sizeCatalog: [SizeRecipe] = [
         .init(name: "Avatar") { size in render(WebUIAvatar(initials: "A", size: size)) },
         .init(name: "Badge") { size in render(WebUIBadge("b", tone: .primary, size: size)) },
-        .init(name: "Button") { size in render(WebUIButton("b", size: size)) },
-        .init(name: "CircularProgress") { size in render(WebUICircularProgress(value: 0.5, size: size)) },
-        .init(name: "Drawer") { size in render(WebUIDrawer(size: size) { Text("x") }) },
+        .init(name: "Button") { size in
+            render(Button("b") {}.buttonStyle(.primary).controlSize(size))
+        },
         .init(name: "Fab") { size in render(WebUIFab(icon: .check, tone: .primary, size: size)) },
         .init(name: "Kbd") { size in render(WebUIKbd("k", size: size)) },
         .init(name: "OTP") { size in render(WebUIOTP(size: size)) },
-        .init(name: "Progress") { size in render(WebUIProgress(value: 0.5, tone: .primary, size: size)) },
+        .init(name: "ProgressViewBar") { size in render(ProgressView(value: 0.5, tone: .primary, size: size)) },
+        .init(name: "ProgressViewRing") { size in
+            render(ProgressView(value: 0.5, tone: .primary, size: size).progressViewStyle(.circular))
+        },
         .init(name: "Rating") { size in render(WebUIRating(3, size: size)) },
-        .init(name: "Slider") { size in render(WebUISlider(50, size: size)) },
         .init(name: "Stat") { size in render(WebUIStat(label: "l", value: "v", size: size)) },
-        .init(name: "Stepper") { size in render(WebUIStepper(1, size: size)) },
+        .init(name: "Stepper") { size in render(Stepper(1, size: size)) },
     ]
 
     /// the (component, tone) pairs whose modifier is not `--<tone>`. a value is
@@ -100,7 +115,7 @@ struct SlotInvariantTests {
         // the sheet's word for a danger banner is `--error`.
         "Banner.danger": "banner--error",
         // the base surface already *is* the primary look for a ring and a fab.
-        "CircularProgress.primary": nil,
+        "ProgressViewRing.primary": nil,
         "Fab.primary": nil,
     ]
 
@@ -146,19 +161,27 @@ struct SlotInvariantTests {
         }
     }
 
-    @Test("the catalogs cover every conforming bearer")
+    @Test("the catalogs cover every surviving bearer")
     func catalogIsComplete() {
-        // two halves of one claim: the conformances in `SlotBearing.swift` and
+        // two halves of one claim: the surviving conformances in
+        // `SlotBearing.swift` plus the canonical controls with a size axis, and
         // these recipes. a bearer added to one and not the other would silently
         // stop being checked, so the counts are pinned here.
-        #expect(Self.toneCatalog.count == 7)
-        #expect(Self.sizeCatalog.count == 13)
+        #expect(Self.toneCatalog.count == 6)
+        #expect(Self.sizeCatalog.count == 11)
     }
 
     @Test("the protocol reads the same slot the initializer took")
     func protocolReadsTheSlot() {
-        #expect(WebUIButton("b", size: .lg).controlSize == .lg)
-        #expect(WebUIAlert(tone: .warning, message: "m").tone == .warning)
+        // the surviving conformances: a bearer's slot is readable through the
+        // protocol under the protocol's own name.
+        #expect(WebUIBadge("b", size: .lg).controlSize == .lg)
+        #expect(WebUIStat(label: "l", value: "v", size: .sm).controlSize == .sm)
+        #expect(WebUIBanner(tone: .warning, message: "m").tone == .warning)
+        // the canonical controls read their size back under the initializer's
+        // own label, which is what the catalog recipes above pass.
+        #expect(ProgressView(value: 0.5, size: .lg).size == .lg)
+        #expect(Stepper(1, size: .sm).size == .sm)
         #expect(WebUICard(elevation: nil) { Text("x") }.elevation == nil)
         #expect(WebUICard(elevation: .elevated) { Text("x") }.elevation == .elevated)
     }
