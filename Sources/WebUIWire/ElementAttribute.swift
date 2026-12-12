@@ -463,13 +463,14 @@ extension ElementAttribute {
 		ElementAttribute.testHook(hook.testID)
 	}
 
-	/// a form field as the name that labels and posts it.
+	/// a form field as the `for=` reference its label spells.
 	///
-	/// `Label(for:)` and `Input(field:)` name the same ``FormField``, and this
-	/// door makes the attribute spell the field's `wireName` instead of a
-	/// second string a call site can drift.
+	/// the reference is the field's minted ``FormField/idToken`` — the same id
+	/// `Input(field)` writes — while the control keeps posting the readable
+	/// ``FormField/wireName``. one declaration therefore decides both halves of
+	/// the pair, and a label cannot point at a name no control carries.
 	public static func `for`<Value: FormFieldValue>(_ field: FormField<Value>) -> ElementAttribute {
-		ElementAttribute.for(field.wireName)
+		ElementAttribute.for(field.idToken)
 	}
 
 	/// an input mode from the closed ``InputMode`` vocabulary.

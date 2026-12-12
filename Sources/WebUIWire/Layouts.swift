@@ -202,6 +202,24 @@ public struct Section: ArenaBackedView {
         self.content = content()
     }
 
+	/// a section named by a dom target — the region a patch replaces.
+	public init(
+		id: some DOMTarget,
+		class: ClassName? = nil,
+		@ViewBuilder content: () -> ViewNode
+	) {
+		self.init(id: id.idToken, class: `class`, content: content)
+	}
+
+	/// a section named by a declaration-site element id.
+	public init(
+		id: ElementID,
+		class: ClassName? = nil,
+		@ViewBuilder content: () -> ViewNode
+	) {
+		self.init(id: id.domID, class: `class`, content: content)
+	}
+
     public var viewNode: ViewNode {
         Element(.section, class: `class`, id: id) { content }.viewNode
     }

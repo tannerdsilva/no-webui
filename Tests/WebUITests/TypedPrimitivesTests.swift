@@ -95,29 +95,34 @@ struct TypedPrimitivesTests {
 
 	@Test("an Int field's control is a number entry named by the field")
 	func inputIntField() {
-		#expect(markup(Input(FormField<Int>("age"))) == "<input name=\"age\" type=\"number\">")
+		let field = FormField<Int>("age")
+		#expect(markup(Input(field)) == "<input id=\"\(field.idToken)\" name=\"age\" type=\"number\">")
 	}
 
 	@Test("a Password field's control is masked")
 	func inputPasswordField() {
-		#expect(markup(Input(FormField<Password>("secret"))) == "<input name=\"secret\" type=\"password\">")
+		let field = FormField<Password>("secret")
+		#expect(markup(Input(field)) == "<input id=\"\(field.idToken)\" name=\"secret\" type=\"password\">")
 	}
 
 	@Test("a String field's control is a text entry")
 	func inputStringField() {
-		#expect(markup(Input(FormField<String>("name"))) == "<input name=\"name\" type=\"text\">")
+		let field = FormField<String>("name")
+		#expect(markup(Input(field)) == "<input id=\"\(field.idToken)\" name=\"name\" type=\"text\">")
 	}
 
 	@Test("a Bool field's control is a checkbox")
 	func inputBoolField() {
-		#expect(markup(Input(FormField<Bool>("agree"))) == "<input name=\"agree\" type=\"checkbox\">")
+		let field = FormField<Bool>("agree")
+		#expect(markup(Input(field)) == "<input id=\"\(field.idToken)\" name=\"agree\" type=\"checkbox\">")
 	}
 
 	@Test("the typed control carries placeholder, value, required and accept")
 	func inputTypedAttributes() {
+		let field = FormField<String>("doc")
 		let html = markup(
 			Input(
-				FormField<String>("doc"),
+				field,
 				placeholder: "p",
 				value: "v",
 				required: true,
@@ -125,14 +130,15 @@ struct TypedPrimitivesTests {
 			)
 		)
 		#expect(
-			html == "<input name=\"doc\" type=\"text\" placeholder=\"p\" value=\"v\" required accept=\"application/pdf,image/png\">",
+			html == "<input id=\"\(field.idToken)\" name=\"doc\" type=\"text\" placeholder=\"p\" value=\"v\" required accept=\"application/pdf,image/png\">",
 			"got: \(html)"
 		)
 	}
 
 	@Test("an explicit InputType overrides the field's kind")
 	func inputTypeOverride() {
-		#expect(markup(Input(FormField<String>("phone"), type: .tel)) == "<input name=\"phone\" type=\"tel\">")
+		let field = FormField<String>("phone")
+		#expect(markup(Input(field, type: .tel)) == "<input id=\"\(field.idToken)\" name=\"phone\" type=\"tel\">")
 	}
 
 	@Test("a typed field decodes what its own control posts")
@@ -146,13 +152,16 @@ struct TypedPrimitivesTests {
 
 	@Test("a label names its field")
 	func labelForField() {
-		#expect(markup(Label("Age", for: FormField<Int>("age"))) == "<label for=\"age\">Age</label>")
+		let field = FormField<Int>("age")
+		#expect(markup(Label("Age", for: field)) == "<label for=\"\(field.idToken)\">Age</label>")
 	}
 
 	@Test("a label for a field keeps the string door's class order")
 	func labelForFieldClass() {
+		let field = FormField<Int>("age")
 		#expect(
-			markup(Label("Age", for: FormField<Int>("age"), class: "lbl")) == "<label for=\"age\" class=\"lbl\">Age</label>"
+			markup(Label("Age", for: field, class: "lbl"))
+				== "<label for=\"\(field.idToken)\" class=\"lbl\">Age</label>"
 		)
 	}
 

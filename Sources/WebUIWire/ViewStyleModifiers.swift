@@ -157,11 +157,30 @@ extension ViewNode {
 	///
 	/// the slug renders verbatim, because a url fragment has to be able to name
 	/// it without decoding; the minted identity of ``region(_:)`` is deliberately
-	/// not a link target.
-	public consuming func anchor(_ target: AnchorTarget) -> ViewNode {
+	/// not a link target. the parameter is the ``AnchorScope`` protocol, so a
+	/// scope that is not a ``DOMTarget`` is still a first-class anchor.
+	public consuming func anchor(_ target: some AnchorScope) -> ViewNode {
 		let node = self
 		_ = consume self
-		return node.adding(attributes: [.id(target)])
+		return node.adding(attributes: [.anchor(target)])
+	}
+
+	/// name this view with a declaration-site element id — the local pair
+	/// identity a label and its control share.
+	public consuming func elementID(_ id: ElementID) -> ViewNode {
+		let node = self
+		_ = consume self
+		return node.adding(attributes: [.id(id)])
+	}
+
+	/// name this view for a gate: `data-testid` beside the opaque id.
+	///
+	/// the id stays obfuscated, so a selector a test or a smoke gate addresses has
+	/// one readable spelling that does not move when the token does.
+	public consuming func testHook(_ hook: some TestHook) -> ViewNode {
+		let node = self
+		_ = consume self
+		return node.adding(attributes: [.testHook(hook)])
 	}
 
 	// MARK: the escape hatch
@@ -321,10 +340,24 @@ extension View {
 	}
 
 	/// name this view as an in-page anchor.
-	public consuming func anchor(_ target: AnchorTarget) -> ViewNode {
+	public consuming func anchor(_ target: some AnchorScope) -> ViewNode {
 		let node = viewNode
 		_ = consume self
 		return node.anchor(target)
+	}
+
+	/// name this view with a declaration-site element id.
+	public consuming func elementID(_ id: ElementID) -> ViewNode {
+		let node = viewNode
+		_ = consume self
+		return node.elementID(id)
+	}
+
+	/// name this view for a gate: `data-testid` beside the opaque id.
+	public consuming func testHook(_ hook: some TestHook) -> ViewNode {
+		let node = viewNode
+		_ = consume self
+		return node.testHook(hook)
 	}
 
 	/// one inline declaration — the escape hatch for a value no class can name.

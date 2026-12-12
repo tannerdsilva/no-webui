@@ -111,19 +111,20 @@ struct ClosedElementAttributeTests {
 
 	@Test func forNamesAFormField() {
 		let password = FormField<Password>("password")
-		#expect(text(.for(password)) == " for=\"password\"")
+		// the label's reference is the field's minted id, so a label and the
+		// control `Input(field)` renders name one identity.
+		#expect(text(.for(password)) == " for=\"\(password.idToken)\"")
 
 		let email = FormField<String>(wireName: "email")
-		// the label's `for` and the input's `name` name the same field, so the
-		// two attributes cannot drift apart: both spell the field's wire name.
-		#expect(text(.for(email)) == " for=\"email\"")
+		// the posted name stays readable: that is the one spelling autofill reads.
+		#expect(text(.for(email)) == " for=\"\(email.idToken)\"")
 		#expect(text(.name(email.wireName)) == " name=\"email\"")
 	}
 
 	@Test func forALabelPointsAtAField() {
 		let field = FormField<String>("email")
 		let html = markup(Element(.label, [.for(field)]) { Text("Email") })
-		#expect(html == "<label for=\"email\">Email</label>", "got: \(html)")
+		#expect(html == "<label for=\"\(field.idToken)\">Email</label>", "got: \(html)")
 	}
 
 	// MARK: - .inputType / .buttonType

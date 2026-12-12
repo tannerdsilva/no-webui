@@ -60,6 +60,25 @@ public struct Div: ArenaBackedView {
         self.content = content()
     }
 
+	/// a div named by a dom target: the id a fragment patch replaces is the one
+	/// the target's declaration minted, so a patch and its region cannot drift.
+	public init(
+		id: some DOMTarget,
+		class: ClassName? = nil,
+		@ViewBuilder content: () -> ViewNode
+	) {
+		self.init(id: id.idToken, class: `class`, content: content)
+	}
+
+	/// a div named by a declaration-site element id.
+	public init(
+		id: ElementID,
+		class: ClassName? = nil,
+		@ViewBuilder content: () -> ViewNode
+	) {
+		self.init(id: id.domID, class: `class`, content: content)
+	}
+
     public var viewNode: ViewNode {
         // the element layer builds the base bag in `id`, `class` order — the
         // order the prepending contribution slot used to produce — and a
@@ -83,6 +102,24 @@ public struct Span: ArenaBackedView {
         self.class = `class`
         self.content = content()
     }
+
+	/// a span named by a dom target.
+	public init(
+		id: some DOMTarget,
+		class: ClassName? = nil,
+		@ViewBuilder content: () -> ViewNode
+	) {
+		self.init(id: id.idToken, class: `class`, content: content)
+	}
+
+	/// a span named by a declaration-site element id.
+	public init(
+		id: ElementID,
+		class: ClassName? = nil,
+		@ViewBuilder content: () -> ViewNode
+	) {
+		self.init(id: id.domID, class: `class`, content: content)
+	}
 
     public var viewNode: ViewNode {
         Element(.span, class: `class`, id: id) { content }.viewNode
@@ -243,6 +280,58 @@ public struct Button: ArenaBackedView {
         )
     }
 
+	/// a title button with an inline action, named by a dom target: the routing
+	/// pair falls back to the id this door writes, so a typed id and an unnamed
+	/// action agree.
+	public init(
+		_ title: String,
+		id: some DOMTarget,
+		class: ClassName? = nil,
+		type: ButtonType = .button,
+		disabled: Bool = false,
+		name: String? = nil,
+		action: @escaping RefreshAction
+	) {
+		self.init(title, id: id.idToken, class: `class`, type: type, disabled: disabled, name: name, action: action)
+	}
+
+	/// the action-free submit spelling, named by a dom target.
+	public init(
+		_ title: String,
+		id: some DOMTarget,
+		class: ClassName? = nil,
+		type: ButtonType = .submit,
+		disabled: Bool = false,
+		name: String? = nil
+	) {
+		self.init(title, id: id.idToken, class: `class`, type: type, disabled: disabled, name: name)
+	}
+
+	/// a title button with an inline action, named by a declaration-site element id.
+	public init(
+		_ title: String,
+		id: ElementID,
+		class: ClassName? = nil,
+		type: ButtonType = .button,
+		disabled: Bool = false,
+		name: String? = nil,
+		action: @escaping RefreshAction
+	) {
+		self.init(title, id: id.domID, class: `class`, type: type, disabled: disabled, name: name, action: action)
+	}
+
+	/// the action-free submit spelling, named by a declaration-site element id.
+	public init(
+		_ title: String,
+		id: ElementID,
+		class: ClassName? = nil,
+		type: ButtonType = .submit,
+		disabled: Bool = false,
+		name: String? = nil
+	) {
+		self.init(title, id: id.domID, class: `class`, type: type, disabled: disabled, name: name)
+	}
+
     /// the emitted order is `id`, `class`, `name`, `type`, then the valueless
     /// `disabled` — the order the concatenated attribute text produced.
     public var viewNode: ViewNode {
@@ -333,12 +422,78 @@ public struct Input: ArenaBackedView {
         self.onChange = onChange
     }
 
+	/// an input named by a dom target — the id a patch replaces and an aria
+	/// reference points at, beside the posted `name`.
+	public init(
+		id: some DOMTarget,
+		name: String? = nil,
+		placeholder: String = "",
+		type: InputType? = .text,
+		value: String = "",
+		checked: Bool = false,
+		disabled: Bool = false,
+		required: Bool = false,
+		accept: String = "",
+		multiple: Bool = false,
+		attributes: [(String, String)] = [],
+		onChange: (@Sendable (String) -> Void)? = nil
+	) {
+		self.init(
+			id: id.idToken,
+			name: name,
+			placeholder: placeholder,
+			type: type,
+			value: value,
+			checked: checked,
+			disabled: disabled,
+			required: required,
+			accept: accept,
+			multiple: multiple,
+			attributes: attributes,
+			onChange: onChange
+		)
+	}
+
+	/// an input named by a declaration-site element id.
+	public init(
+		id: ElementID,
+		name: String? = nil,
+		placeholder: String = "",
+		type: InputType? = .text,
+		value: String = "",
+		checked: Bool = false,
+		disabled: Bool = false,
+		required: Bool = false,
+		accept: String = "",
+		multiple: Bool = false,
+		attributes: [(String, String)] = [],
+		onChange: (@Sendable (String) -> Void)? = nil
+	) {
+		self.init(
+			id: id.domID,
+			name: name,
+			placeholder: placeholder,
+			type: type,
+			value: value,
+			checked: checked,
+			disabled: disabled,
+			required: required,
+			accept: accept,
+			multiple: multiple,
+			attributes: attributes,
+			onChange: onChange
+		)
+	}
+
 	/// a control for a typed form field.
 	///
-	/// the `name` is the field's own `wireName` and the `type` is the kind its
-	/// value type declares, so the control a page renders and the decode its
-	/// handler reads name the same field. `accept` is the mime vocabulary a file
-	/// field advertises, joined into the one `accept` attribute.
+	/// the `id` is the field's minted `idToken` and the `name` is the field's own
+	/// `wireName`, so a `Label(for: field)` and this control pair on the one
+	/// identity the declaration minted while the browser still posts the readable
+	/// name. the `type` is the kind its value type declares, so the control a page
+	/// renders and the decode its handler reads name the same field. `accept` is
+	/// the mime vocabulary a file field advertises, joined into the one `accept`
+	/// attribute.
 	///
 	/// `type` overrides the kind the field declares — the element's own
 	/// ``InputType`` (a superset of ``InputKind``: it can say `radio`, `range`,
@@ -358,6 +513,7 @@ public struct Input: ArenaBackedView {
 		type: InputType? = nil
 	) {
 		self.init(
+			id: field.idToken,
 			name: field.wireName,
 			placeholder: placeholder ?? "",
 			type: type ?? Self.elementType(for: field.inputKind),
@@ -534,9 +690,13 @@ public struct Link: View {
 	/// `href` door, which is where every destination this type emits is sanitized
 	/// (a slug cannot escape the fragment, and a rejected href renders its text
 	/// alone rather than an `<a>` with no destination).
+	///
+	/// the parameter is the ``AnchorScope`` protocol, not ``AnchorTarget``, so any
+	/// scope a page declares — an enum case with a slug, a section key read from
+	/// data — is a link destination without a second spelling of the slug.
 	public init(
 		_ label: String,
-		to anchor: AnchorTarget,
+		to anchor: some AnchorScope,
 		class: ClassName? = nil,
 		target: LinkTarget? = nil,
 		rel: LinkRel? = nil
@@ -778,11 +938,24 @@ public struct Label: View {
         self.leading = nil
     }
 
+	/// a label bound to a dom target's element: `for` is the id the target
+	/// renders, so the text a reader clicks and the control that takes the focus
+	/// name one identity instead of two strings.
+	public init(_ text: String, for target: some DOMTarget, class: ClassName? = nil) {
+		self.init(text, for: target.idToken, class: `class`)
+	}
+
+	/// a label bound to a declaration-site element id.
+	public init(_ text: String, for local: ElementID, class: ClassName? = nil) {
+		self.init(text, for: local.domID, class: `class`)
+	}
+
 	/// a label bound to a typed form field's control: `for` is the field's own
-	/// `wireName`, so the text a reader clicks and the input that receives the
-	/// focus cannot name different fields.
+	/// minted `idToken` — the id `Input(field)` writes on the control — while the
+	/// control still posts the field's readable `wireName`, so the text a reader
+	/// clicks and the input that receives the focus cannot name different fields.
 	public init<V: FormFieldValue>(_ text: String, for field: FormField<V>, class: ClassName? = nil) {
-		self.init(text, for: field.wireName, class: `class`)
+		self.init(text, for: field.idToken, class: `class`)
 	}
 
     /// a label with a leading view — the shape `Label("Save", systemImage: .check)`
@@ -814,6 +987,71 @@ public struct Label: View {
         Element(.label, bag) { Text(text) }.render(into: &buffer)
     }
 }
+
+// MARK: - LabeledField
+
+/// a label and the control it names, minted as one pair.
+///
+/// the pair's point is that the caller spells no id: the label's `for=` and the
+/// control's `id=` are the same value, and this type is the one place it is
+/// decided. the `content` door hands the minted ``ElementID`` to the control the
+/// caller writes; the field door pairs a typed field's own declaration-site
+/// identity with the control that posts it.
+public struct LabeledField: ArenaBackedView {
+	/// the visible label text.
+	public let label: String
+	/// the label's own class, when the caller set one.
+	public let labelClass: ClassName?
+	/// the `for=` reference the label carries — the identity the pair shares.
+	public let labelTarget: ElementAttribute
+	/// the control the label names.
+	public let content: ViewNode
+
+	/// pair a label with a control, minting one element id for both halves.
+	///
+	/// `file`, `line` and `column` default to the caller's own position, so two
+	/// declarations in one file mint two ids rather than sharing one.
+	public init(
+		_ label: String,
+		labelClass: ClassName? = nil,
+		file: StaticString = #fileID,
+		line: UInt = #line,
+		column: UInt = #column,
+		@ViewBuilder content: (ElementID) -> ViewNode
+	) {
+		let id = ElementID(file: file, line: line, column: column)
+		self.label = label
+		self.labelClass = labelClass
+		self.labelTarget = .for(id)
+		self.content = content(id)
+	}
+
+	/// pair a label with a typed form field's control.
+	///
+	/// the field already carries its declaration-site identity, so the label takes
+	/// its `for=` from it and `content` writes the control that emits the same id.
+	public init<V: FormFieldValue>(
+		_ label: String,
+		field: FormField<V>,
+		labelClass: ClassName? = nil,
+		@ViewBuilder content: () -> ViewNode
+	) {
+		self.label = label
+		self.labelClass = labelClass
+		self.labelTarget = .for(field)
+		self.content = content()
+	}
+
+	public var viewNode: ViewNode {
+		var bag: [ElementAttribute] = [labelTarget]
+		if let labelClass { bag.append(.class(labelClass)) }
+		return .group([
+			.element(tag: .label, attributes: bag, children: .text(label)),
+			content,
+		])
+	}
+}
+
 /// a multi-line text field with rows, a placeholder and an optional input handler.
 public struct TextArea: ArenaBackedView {
     public let id: String?
@@ -843,6 +1081,48 @@ public struct TextArea: ArenaBackedView {
         self.class = `class`
         self.onInput = onInput
     }
+
+	/// a textarea named by a dom target.
+	public init(
+		id: some DOMTarget,
+		name: String? = nil,
+		placeholder: String = "",
+		value: String = "",
+		rows: Int = 3,
+		class: ClassName? = nil,
+		onInput: (@Sendable (String) -> Void)? = nil
+	) {
+		self.init(
+			id: id.idToken,
+			name: name,
+			placeholder: placeholder,
+			value: value,
+			rows: rows,
+			class: `class`,
+			onInput: onInput
+		)
+	}
+
+	/// a textarea named by a declaration-site element id.
+	public init(
+		id: ElementID,
+		name: String? = nil,
+		placeholder: String = "",
+		value: String = "",
+		rows: Int = 3,
+		class: ClassName? = nil,
+		onInput: (@Sendable (String) -> Void)? = nil
+	) {
+		self.init(
+			id: id.domID,
+			name: name,
+			placeholder: placeholder,
+			value: value,
+			rows: rows,
+			class: `class`,
+			onInput: onInput
+		)
+	}
 
     /// the caller's closure as the one binding this element carries.
     private var inputBinding: ControlBinding? {
@@ -892,6 +1172,44 @@ public struct Select: ArenaBackedView {
         self.class = `class`
         self.onChange = onChange
     }
+
+	/// a select named by a dom target.
+	public init(
+		id: some DOMTarget,
+		name: String? = nil,
+		options: [SelectOption],
+		selected: String? = nil,
+		class: ClassName? = nil,
+		onChange: (@Sendable (String) -> Void)? = nil
+	) {
+		self.init(
+			id: id.idToken,
+			name: name,
+			options: options,
+			selected: selected,
+			class: `class`,
+			onChange: onChange
+		)
+	}
+
+	/// a select named by a declaration-site element id.
+	public init(
+		id: ElementID,
+		name: String? = nil,
+		options: [SelectOption],
+		selected: String? = nil,
+		class: ClassName? = nil,
+		onChange: (@Sendable (String) -> Void)? = nil
+	) {
+		self.init(
+			id: id.domID,
+			name: name,
+			options: options,
+			selected: selected,
+			class: `class`,
+			onChange: onChange
+		)
+	}
 
     /// the caller's closure as the one binding this element carries.
     private var changeBinding: ControlBinding? {
@@ -1061,6 +1379,53 @@ public struct Form: ArenaBackedView {
         self.onSubmit = onSubmit
         self.content = content()
     }
+
+	/// a form named by a dom target: the id a patch replaces is the one its
+	/// declaration minted.
+	public init(
+		action: String = "",
+		method: FormMethod? = .post,
+		enctype: String = "",
+		id: some DOMTarget,
+		class: ClassName? = nil,
+		csrfToken: String? = nil,
+		onSubmit: (@Sendable (FormValues) -> Void)? = nil,
+		@ViewBuilder content: () -> ViewNode
+	) {
+		self.init(
+			action: action,
+			method: method,
+			enctype: enctype,
+			id: id.idToken,
+			class: `class`,
+			csrfToken: csrfToken,
+			onSubmit: onSubmit,
+			content: content
+		)
+	}
+
+	/// a form named by a declaration-site element id.
+	public init(
+		action: String = "",
+		method: FormMethod? = .post,
+		enctype: String = "",
+		id: ElementID,
+		class: ClassName? = nil,
+		csrfToken: String? = nil,
+		onSubmit: (@Sendable (FormValues) -> Void)? = nil,
+		@ViewBuilder content: () -> ViewNode
+	) {
+		self.init(
+			action: action,
+			method: method,
+			enctype: enctype,
+			id: id.domID,
+			class: `class`,
+			csrfToken: csrfToken,
+			onSubmit: onSubmit,
+			content: content
+		)
+	}
 
 	/// a form that posts to a typed route, under a typed encoding.
 	///
