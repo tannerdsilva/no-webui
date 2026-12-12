@@ -180,7 +180,7 @@ struct EventDeckTests {
         let context = RenderContext(router: router)
         let seen = Mutex<[String]>([])
 
-        let html = await RenderContext.$current.withValue(context) {
+        let html = RenderContext.$current.withValue(context) {
             VStack {
                 Text("p").onFragments(.pointermove) { e in
                     let p = e.pointer()!

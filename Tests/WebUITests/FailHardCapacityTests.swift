@@ -93,8 +93,7 @@ struct FailHardCapacityTests {
 		// a connect that sent nothing has no request to refuse: it is held for
 		// the read-idle window, not written an unsolicited response
 		#expect(closed.value(channel) == false)
-		let idleContext = try channel.pipeline.context(handlerType: IdleStateHandler.self).wait()
-		let idle = try #require(idleContext.handler as? IdleStateHandler)
+		let idle = try channel.pipeline.syncOperations.handler(type: IdleStateHandler.self)
 		#expect(idle.readTimeout == .seconds(120))
 		withExtendedLifetime(held) {}
 		_ = try? channel.finish()

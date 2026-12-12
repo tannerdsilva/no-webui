@@ -148,12 +148,12 @@ struct ProductAcceptanceTests {
 		// no token and no query before its first frame, so the cookie on the
 		// upgrade request is its only identity — the authorizer reads it, and
 		// the observer marks that session live.
-		try await hostRun(bounded: .seconds(5), "the socket to register its session") {
+		#expect(try await hostRun(bounded: .seconds(5), "the socket to register its session") {
 			while !fixture.host.stores.isLive(fixture.login.sessionKey) {
 				try await Task.sleep(for: .milliseconds(10))
 			}
 			return true
-		}
+		})
 
 		// a frame that works, so the socket is proven live before the logout.
 		try await socket.send(hostEventFrame(component: "counter-value", token: token))
@@ -167,7 +167,7 @@ struct ProductAcceptanceTests {
 		// and the session is no longer live either.
 		#expect(fixture.host.stores.count == 0)
 		#expect(!fixture.host.stores.isLive(fixture.login.sessionKey))
-		#expect(await fixture.table.renderTokens(for: fixture.login.sessionKey).isEmpty)
+		#expect(fixture.table.renderTokens(for: fixture.login.sessionKey).isEmpty)
 
 		// and the socket the page was holding ends now, without the peer
 		// sending anything: the closer the server handed the observer is the

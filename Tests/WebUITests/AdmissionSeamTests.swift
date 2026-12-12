@@ -106,10 +106,9 @@ struct AdmissionTests {
 		// wall-clock with event-loop time — so this pins what the seam installs
 		// (the handler, its configured window, and the close behind it) rather
 		// than pretending an `EmbeddedEventLoop` can drive it.
-		let idleContext = try channel.pipeline.context(handlerType: IdleStateHandler.self).wait()
-		let idle = try #require(idleContext.handler as? IdleStateHandler)
+		let idle = try channel.pipeline.syncOperations.handler(type: IdleStateHandler.self)
 		#expect(idle.readTimeout == .seconds(5))
-		_ = try channel.pipeline.context(handlerType: AdmissionIdleCloseHandler.self).wait()
+		_ = try channel.pipeline.syncOperations.context(handlerType: AdmissionIdleCloseHandler.self)
 		withExtendedLifetime(held) {}
 		_ = try? channel.finish()
 	}
@@ -136,6 +135,7 @@ struct AdmissionTests {
 		#expect(admission.refusalCount == 0)
 		#expect(admission.rejection == nil)
 		#expect(gate.activeCount == 2)
+		#expect(firstPass != nil, "the first pass is still held")
 
 		guard case .refuse(let rejection) = admission.decide() else {
 			Issue.record("a third acquisition against a cap of two must be refused")

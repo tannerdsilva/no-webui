@@ -57,7 +57,7 @@ private struct RigIsland: InteractiveIsland {
 	}
 
 	static func render(_ state: State, host: inout some HostSink) {
-		host.flushSurface(nil, length: 0)
+		_ = host.flushSurface(nil, length: 0)
 	}
 }
 

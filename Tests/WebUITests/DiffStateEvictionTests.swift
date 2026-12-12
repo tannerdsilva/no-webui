@@ -268,7 +268,7 @@ struct DiffStateEvictionTests {
 			await server.refresh(session: RenderSessionID(newestToken))
 			let newestFrame = try await nextFrame(newestSocket)
 			#expect(
-				try await frameType(newestFrame) == "update",
+				frameType(newestFrame) == "update",
 				"the newest session must still refresh; got \(newestFrame.prefix(200))"
 			)
 			let updates = fragments(in: newestFrame)
@@ -281,7 +281,7 @@ struct DiffStateEvictionTests {
 			await server.refresh(session: RenderSessionID(oldestToken))
 			let oldestFrame = try await nextFrame(oldestSocket)
 			#expect(
-				try await frameType(oldestFrame) == "error",
+				frameType(oldestFrame) == "error",
 				"an evicted session must answer its socket; got \(oldestFrame.prefix(200))"
 			)
 			#expect(errorCode(in: oldestFrame) == "refresh")

@@ -209,8 +209,8 @@ struct AuthServerCeremonyTests {
 			#expect(dashboard.body.contains("Member Dashboard"))
 			#expect(dashboard.header("cache-control") == "no-store")
 			let logoutToken = try #require(dashboard.csrfToken())
-			let renderToken = try #require(extractRenderToken(dashboard.body))
-			let componentID = try #require(extractComponentID(dashboard.body))
+			#expect(extractRenderToken(dashboard.body) != nil)
+			#expect(extractComponentID(dashboard.body) != nil)
 
 			// a valid session upgrades to 101.
 			let upgraded = try wsUpgrade(port: server.port, cookie: cookieHeader)

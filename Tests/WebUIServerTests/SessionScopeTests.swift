@@ -70,7 +70,7 @@ struct SessionScopeTests {
 		let bob = try await Fixture.logIn(store: fixture.store, identityID: "bob")
 
 		_ = try await markup(in: host, cookie: alice.cookie)
-		let aliceToken = try #require(await fixture.table.renderTokens(for: alice.sessionKey).last)
+		let aliceToken = try #require(fixture.table.renderTokens(for: alice.sessionKey).last)
 		let aliceRouter = try #require(
 			await fixture.table.router(for: alice.sessionKey, renderToken: aliceToken)
 		).router
@@ -92,7 +92,7 @@ struct SessionScopeTests {
 		let alice = fixture.login
 
 		_ = try await markup(in: host, cookie: alice.cookie)
-		let token = try #require(await fixture.table.renderTokens(for: alice.sessionKey).last)
+		let token = try #require(fixture.table.renderTokens(for: alice.sessionKey).last)
 		let resolved = try #require(
 			await fixture.table.router(for: alice.sessionKey, renderToken: token)
 		)
@@ -107,7 +107,7 @@ struct SessionScopeTests {
 		// store's binding, so the page would keep dispatching into dead state.
 		#expect(host.stores.count == 0)
 		#expect(host.stores.existing(for: alice.sessionKey, as: MemberDashboard.State.self) == nil)
-		#expect(await fixture.table.renderTokens(for: alice.sessionKey).isEmpty)
+		#expect(fixture.table.renderTokens(for: alice.sessionKey).isEmpty)
 		#expect(resolved.router.handlerCount(in: RenderSessionID(token.value)) == 0)
 		#expect(!resolved.router.contains(RenderSessionID(token.value)))
 		#expect(await fixture.bus.trackedCount == 0)
@@ -124,7 +124,7 @@ struct SessionScopeTests {
 		let alice = fixture.login
 
 		_ = try await markup(in: host, cookie: alice.cookie)
-		let token = try #require(await fixture.table.renderTokens(for: alice.sessionKey).last)
+		let token = try #require(fixture.table.renderTokens(for: alice.sessionKey).last)
 
 		_ = try await host.signOut(for: Fixture.request("/", cookie: alice.cookie))
 

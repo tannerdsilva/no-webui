@@ -45,7 +45,7 @@ struct HostWebAppUnificationTests {
 		// the newest bind — a second, host-minted token would be the newest.
 		let token = try await fixture.renderToken()
 		#expect(page.body.contains(token), "the page must publish the token its socket presents")
-		let tokens = await fixture.table.renderTokens(for: fixture.login.sessionKey)
+		let tokens = fixture.table.renderTokens(for: fixture.login.sessionKey)
 		#expect(tokens.last?.value == token)
 
 		// and one render session per bound token: the router the server
@@ -89,7 +89,7 @@ struct HostWebAppUnificationTests {
 		// the one bound: the host does not substitute its fallback behind a
 		// caller's back.
 		#expect(fixture.host.pages.events.sessionCount == 0)
-		#expect(await fixture.table.renderTokens(for: login.sessionKey).map(\.value) == [token])
+		#expect(fixture.table.renderTokens(for: login.sessionKey).map(\.value) == [token])
 
 		let dispatch = await fixture.host.dispatch(
 			click(),

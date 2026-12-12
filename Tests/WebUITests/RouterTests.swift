@@ -290,7 +290,7 @@ struct WebUIServerRouterIntegrationTests {
 			#expect(fileStatus == 200)
 			#expect(file == "rest:one/two")
 
-			let (missing, missingStatus) = try await get("http://127.0.0.1:\(port)/nope")
+			let (_, missingStatus) = try await get("http://127.0.0.1:\(port)/nope")
 			#expect(missingStatus == 404)
 
 			// a POST into a GET-only pattern keeps the router's 405 + Allow.

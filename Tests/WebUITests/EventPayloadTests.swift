@@ -74,7 +74,7 @@ struct EventPayloadTests {
         let context = RenderContext(router: router)
         let seen = Mutex<[String?]>([])
 
-        let html = await RenderContext.$current.withValue(context) {
+        let html = RenderContext.$current.withValue(context) {
             WebUIInput(placeholder: "p", id: "field").onFragments(.input) { event in
                 seen.withLock { $0.append(event.value) }
                 return []

@@ -82,16 +82,8 @@ private final class CapturingLines: LogHandler, Sendable {
 		set { store.withLock { $0.metadata[key] = newValue } }
 	}
 
-	func log(
-		level: Logger.Level,
-		message: Logger.Message,
-		metadata: Logger.Metadata?,
-		source: String,
-		file: String,
-		function: String,
-		line: UInt
-	) {
-		store.withLock { $0.lines.append(CapturedLine(level: level, message: message.description)) }
+	func log(event: LogEvent) {
+		store.withLock { $0.lines.append(CapturedLine(level: event.level, message: event.message.description)) }
 	}
 
 	var lines: [CapturedLine] { store.withLock { $0.lines } }

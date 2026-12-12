@@ -491,9 +491,10 @@ struct DesignBObservationTests {
 		_ = loop.patch(in: context)
 
 		let store = loop.store
-		await Task.detached {
+		let revision = await Task.detached {
 			store.commit { $0.count += 1 }
 		}.value
+		#expect(revision == 1)
 
 		let patches = sink.withLock { $0 }
 		#expect(patches.count == 1)

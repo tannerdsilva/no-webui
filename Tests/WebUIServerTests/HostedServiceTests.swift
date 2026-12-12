@@ -95,6 +95,6 @@ struct HostedServiceTests {
 
 		try await hostAssertClosed(port: fixture.port)
 		#expect(fixture.host.stores.count == 0, "the sweep at the end of run() owns the shutdown")
-		#expect(await fixture.table.sessionCount == 0)
+		#expect(fixture.table.sessionCount == 0)
 	}
 }

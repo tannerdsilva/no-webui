@@ -187,7 +187,7 @@ func withEventLoopGroup(_ body: (MultiThreadedEventLoopGroup) async throws -> Vo
 }
 
 /// records that a connection's peer went away.
-final class CloseProbe: ChannelInboundHandler {
+final class CloseProbe: ChannelInboundHandler, Sendable {
 	typealias InboundIn = ByteBuffer
 
 	private let closed: EventLoopPromise<Void>
@@ -203,7 +203,7 @@ final class CloseProbe: ChannelInboundHandler {
 }
 
 /// hands the accepted channel back to the test.
-final class AcceptProbe: ChannelInboundHandler {
+final class AcceptProbe: ChannelInboundHandler, Sendable {
 	typealias InboundIn = ByteBuffer
 
 	private let accepted: EventLoopPromise<Channel>

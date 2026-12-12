@@ -193,7 +193,7 @@ struct BlocksFaceliftTests {
 
 	@Test("the showcase state is a value, not a shared reference")
 	func stateIsAValue() {
-		var original = ShowcaseState()
+		let original = ShowcaseState()
 		var copy = original
 		copy.count += 1
 		copy.appendChat("hello")

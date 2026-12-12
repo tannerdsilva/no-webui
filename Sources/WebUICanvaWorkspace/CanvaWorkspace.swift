@@ -654,6 +654,7 @@ public struct CanvaInteraction: Sendable {
 	/// becomes the `CanvaInputFrame` op the state machine already speaks, so the
 	/// pointer pipeline has one implementation and the host's channel layout has
 	/// nothing to do with it.
+	@discardableResult
 	public mutating func pointer(_ sample: PointerSample, now: Double = 0) -> Bool {
 		lastPointer = viewPoint(sample.x, sample.y)
 		let op: CanvaInputOp
@@ -708,6 +709,7 @@ public struct CanvaInteraction: Sendable {
 	/// position with the same `exp(-dy/100)` curve the shim used to compute in
 	/// javascript; a bare wheel pans. the curve and the clamp live here now — the
 	/// shim forwards raw deltas.
+	@discardableResult
 	public mutating func wheel(dx: Float, dy: Float, modifiers: UInt8) -> Bool {
 		pendingFullPaint = false
 		let focal = lastPointer
@@ -723,6 +725,7 @@ public struct CanvaInteraction: Sendable {
 	}
 
 	/// apply one container measurement: css pixels and the device ratio.
+	@discardableResult
 	public mutating func resize(width: Int32, height: Int32, dpr: Float) -> Bool {
 		let ratio = min(max(dpr, 1), 4)
 		camera.setDPR(ratio)
@@ -739,6 +742,7 @@ public struct CanvaInteraction: Sendable {
 	/// removes the selection, `escape` fits the document, and the meta chords are
 	/// undo/redo. `true` when the key changed the document. the table lives here
 	/// — never in javascript — so the shim forwards keys and knows no commands.
+	@discardableResult
 	public mutating func key(_ key: String, phase: UInt8, modifiers: UInt8, now: Double = 0) -> Bool {
 		isShiftHeld = modifiers & 0x01 != 0
 		guard phase == 0 else { return false }

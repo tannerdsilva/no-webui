@@ -28,6 +28,7 @@ struct ConnectionGateTests {
 	func droppingPassReturnsCapacity() throws {
 		let gate = ConnectionGate(maximum: 2)
 		var released: ConnectionGate.GatePass? = try gate.acquireConnectionSlot()
+		#expect(released != nil)
 		let held = try gate.acquireConnectionSlot()
 		#expect(throws: ConnectionGate.MaximumConnectionsReached.self) {
 			try gate.acquireConnectionSlot()
@@ -43,6 +44,7 @@ struct ConnectionGateTests {
 	func passReleasesExactlyOnce() throws {
 		let gate = ConnectionGate(maximum: 1)
 		var pass: ConnectionGate.GatePass? = try gate.acquireConnectionSlot()
+		#expect(pass != nil)
 		#expect(gate.activeCount == 1)
 		pass = nil
 		#expect(gate.activeCount == 0)

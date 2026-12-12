@@ -157,7 +157,7 @@ struct InteractivityIdiomTests {
 
         let router = EventRouter()
         let context = RenderContext(router: router)
-        let componentHTML = await RenderContext.$current.withValue(context) {
+        let componentHTML = RenderContext.$current.withValue(context) {
             WebUIInput(placeholder: "p", id: "field").onFragments(.input) { _ in
                 [FragmentUpdate(id: "out", html: "ok")]
             }.markup.html

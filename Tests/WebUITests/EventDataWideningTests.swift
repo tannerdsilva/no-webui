@@ -22,7 +22,8 @@ struct EventDataWideningTests {
 			}
 			.markup.html
 		}
-		await router.handle(EventData(component: "c0", event: "click", data: payload))
+		let handled = await router.handle(EventData(component: "c0", event: "click", data: payload))
+		#expect(handled.isEmpty, "the handler answered with no fragments")
 		let event = try #require(captured.withLock { $0 })
 		#expect(event.data["query"] == JSONValue.string("swift"))
 		#expect(event.data["page"] == JSONValue.number(2))
