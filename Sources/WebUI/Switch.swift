@@ -24,6 +24,11 @@
 // `onChange` takes a Bool, never a String: the engine sends the checkbox's
 // `checked` in the change payload, so the typed door reads `EventData.checked`
 // instead of parsing the control's `value`.
+//
+// two typed doors ride beside the string one: `id: some DOMTarget` and
+// `id: ElementID`. both settle the input's `id=` and the routing pair's
+// `data-component-id` from one symbol, so the element the engine reports and
+// the element a fragment patch replaces cannot disagree.
 
 /// the headless switch: a checkbox inside a label, with the track and knob spans the caller styles.
 ///
@@ -36,6 +41,76 @@ public struct Switch: ArenaBackedView {
 
 	public init(
 		id: String? = nil,
+		isOn: Bool,
+		value: String? = nil,
+		ariaLabel: String? = nil,
+		disabled: Bool = false,
+		labelClass: ClassName? = nil,
+		trackClass: ClassName? = nil,
+		knobClass: ClassName? = nil,
+		inputClass: ClassName? = nil,
+		noRestore: Bool = true,
+		caption: ViewNode = .empty,
+		captionLeading: Bool = false,
+		control: ControlBinding? = nil,
+		onChange: (@Sendable (Bool) async throws -> Void)? = nil
+	) {
+		self.toggle = Toggle(
+			id: id,
+			isOn: isOn,
+			value: value,
+			ariaLabel: ariaLabel,
+			disabled: disabled,
+			labelClass: labelClass,
+			trackClass: trackClass,
+			knobClass: knobClass,
+			inputClass: inputClass,
+			noRestore: noRestore,
+			caption: caption,
+			captionLeading: captionLeading,
+			control: control,
+			onChange: onChange
+		)
+	}
+
+	/// the typed door: one dom target names the input the control renders.
+	public init(
+		id: some DOMTarget,
+		isOn: Bool,
+		value: String? = nil,
+		ariaLabel: String? = nil,
+		disabled: Bool = false,
+		labelClass: ClassName? = nil,
+		trackClass: ClassName? = nil,
+		knobClass: ClassName? = nil,
+		inputClass: ClassName? = nil,
+		noRestore: Bool = true,
+		caption: ViewNode = .empty,
+		captionLeading: Bool = false,
+		control: ControlBinding? = nil,
+		onChange: (@Sendable (Bool) async throws -> Void)? = nil
+	) {
+		self.toggle = Toggle(
+			id: id,
+			isOn: isOn,
+			value: value,
+			ariaLabel: ariaLabel,
+			disabled: disabled,
+			labelClass: labelClass,
+			trackClass: trackClass,
+			knobClass: knobClass,
+			inputClass: inputClass,
+			noRestore: noRestore,
+			caption: caption,
+			captionLeading: captionLeading,
+			control: control,
+			onChange: onChange
+		)
+	}
+
+	/// the typed door for an input named by a declaration site.
+	public init(
+		id: ElementID,
 		isOn: Bool,
 		value: String? = nil,
 		ariaLabel: String? = nil,

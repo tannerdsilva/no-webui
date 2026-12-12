@@ -21,6 +21,11 @@
 // the `data-component-id`/`data-event` pair for a zone that declares an event
 // without handling it — a component id that is NOT the element's `id`.
 //
+// the typed doors take the zone's identity as one symbol — a `DOMTarget` or a
+// declaration-site `ElementID` — and settle both ids from it: the `id=` the root
+// renders and the component id the completion binding routes under. the string
+// door keeps the pair it always built (the caller's string for both).
+//
 // the event is `.custom("upload-complete")` because that is the name the
 // engine dispatches, and `bytes` is read as a *string*: the engine sends
 // `String(answer.bytes)`, so `EventData.int("bytes")` — which only reads a
@@ -74,7 +79,8 @@ extension UploadedFile: FormFieldValue {
 
 /// the headless drop zone and picker: a `div` the caller fills plus the hidden file input the engine's picker drives.
 public struct UploadZone: ArenaBackedView {
-	private let id: String?
+	private let id: ElementAttribute?
+	private let componentID: ComponentID?
 	private let `class`: ClassName?
 	private let destination: UploadDestination
 	private let route: String
@@ -95,7 +101,8 @@ public struct UploadZone: ArenaBackedView {
 		onComplete: (@Sendable (UploadedFile) async throws -> Void)? = nil,
 		@ViewBuilder content: () -> ViewNode
 	) {
-		self.id = id
+		self.id = id.map { ElementAttribute.id($0) }
+		self.componentID = id.map { ComponentID($0) }
 		self.class = `class`
 		self.destination = destination
 		self.route = route
@@ -106,14 +113,95 @@ public struct UploadZone: ArenaBackedView {
 		self.content = content()
 	}
 
+	/// the typed door: a dom target names the zone, and the routing pair the
+	/// completion binding ships reports the same identity.
+	public init(
+		root: some DOMTarget,
+		class: ClassName? = nil,
+		destination: UploadDestination,
+		route: String,
+		nameTemplate: UploadNameTemplate? = nil,
+		declaredRouting: (component: String, event: HTMLEvent)? = nil,
+		inputAttributes: [ElementAttribute] = [.flag(.hidden)],
+		onComplete: (@Sendable (UploadedFile) async throws -> Void)? = nil,
+		@ViewBuilder content: () -> ViewNode
+	) {
+		self.init(
+			id: ElementAttribute.id(root),
+			componentID: ComponentID(root),
+			class: `class`,
+			destination: destination,
+			route: route,
+			nameTemplate: nameTemplate,
+			declaredRouting: declaredRouting,
+			inputAttributes: inputAttributes,
+			onComplete: onComplete,
+			content: content()
+		)
+	}
+
+	/// the typed door for a zone named by a declaration site.
+	///
+	/// at the root the rendered id and the routing id are the same spelling;
+	/// inside a render scope the element id folds while the routing id keeps the
+	/// declaration, which is the id the router registered.
+	public init(
+		root: ElementID,
+		class: ClassName? = nil,
+		destination: UploadDestination,
+		route: String,
+		nameTemplate: UploadNameTemplate? = nil,
+		declaredRouting: (component: String, event: HTMLEvent)? = nil,
+		inputAttributes: [ElementAttribute] = [.flag(.hidden)],
+		onComplete: (@Sendable (UploadedFile) async throws -> Void)? = nil,
+		@ViewBuilder content: () -> ViewNode
+	) {
+		self.init(
+			id: ElementAttribute.id(root),
+			componentID: ComponentID(root.token),
+			class: `class`,
+			destination: destination,
+			route: route,
+			nameTemplate: nameTemplate,
+			declaredRouting: declaredRouting,
+			inputAttributes: inputAttributes,
+			onComplete: onComplete,
+			content: content()
+		)
+	}
+
+	private init(
+		id: ElementAttribute?,
+		componentID: ComponentID?,
+		class: ClassName?,
+		destination: UploadDestination,
+		route: String,
+		nameTemplate: UploadNameTemplate?,
+		declaredRouting: (component: String, event: HTMLEvent)?,
+		inputAttributes: [ElementAttribute],
+		onComplete: (@Sendable (UploadedFile) async throws -> Void)?,
+		content: ViewNode
+	) {
+		self.id = id
+		self.componentID = componentID
+		self.class = `class`
+		self.destination = destination
+		self.route = route
+		self.nameTemplate = nameTemplate
+		self.declaredRouting = declaredRouting
+		self.inputAttributes = inputAttributes
+		self.onComplete = onComplete
+		self.content = content
+	}
+
 	/// the caller's closure as the one binding this zone carries: it routes
-	/// under the zone's own `id` (the pass mints when there is none), listens
-	/// for the engine's `upload-complete`, and answers `.refresh` after the
-	/// handler runs. a frame without both `name` and `path` is malformed and
+	/// under the zone's own identity (the pass mints when there is none),
+	/// listens for the engine's `upload-complete`, and answers `.refresh` after
+	/// the handler runs. a frame without both `name` and `path` is malformed and
 	/// answers `.fragments([])` without calling the handler.
 	private var completionBinding: ControlBinding? {
 		onComplete.map { action in
-			ControlBinding(id: id.map { ComponentID($0) }, event: .custom("upload-complete"), outcome: { event in
+			ControlBinding(id: componentID, event: .custom("upload-complete"), outcome: { event in
 				guard let name = event.string("name"), let path = event.string("path") else {
 					return .fragments([])
 				}
@@ -128,7 +216,7 @@ public struct UploadZone: ArenaBackedView {
 	public var viewNode: ViewNode {
 		var attributes: [ElementAttribute] = []
 		if let `class` { attributes.append(.class(`class`)) }
-		if let id { attributes.append(.id(id)) }
+		if let id { attributes.append(id) }
 		attributes.append(.role(.button))
 		attributes.append(.tabindex(0))
 		attributes.append(.attribute(destination))

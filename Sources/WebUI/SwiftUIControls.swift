@@ -115,7 +115,8 @@ public struct Toggle: ArenaBackedView {
 
 	/// every slot the switch shape carries. the checkbox door leaves it nil.
 	struct Headless {
-		let id: String?
+		let id: ElementAttribute?
+		let componentID: ComponentID?
 		let isOn: Bool
 		let value: String?
 		let ariaLabel: String?
@@ -166,10 +167,123 @@ public struct Toggle: ArenaBackedView {
 		control: ControlBinding? = nil,
 		onChange: (@Sendable (Bool) async throws -> Void)? = nil
 	) {
+		self.init(
+			id: id.map { ElementAttribute.id($0) },
+			componentID: id.map { ComponentID($0) },
+			isOn: isOn,
+			value: value,
+			ariaLabel: ariaLabel,
+			disabled: disabled,
+			labelClass: labelClass,
+			trackClass: trackClass,
+			knobClass: knobClass,
+			inputClass: inputClass,
+			noRestore: noRestore,
+			caption: caption,
+			captionLeading: captionLeading,
+			control: control,
+			onChange: onChange
+		)
+	}
+
+	/// the typed door: one dom target names the input, and the change binding
+	/// routes under the same symbol.
+	public init(
+		id: some DOMTarget,
+		isOn: Bool,
+		value: String? = nil,
+		ariaLabel: String? = nil,
+		disabled: Bool = false,
+		labelClass: ClassName? = nil,
+		trackClass: ClassName? = nil,
+		knobClass: ClassName? = nil,
+		inputClass: ClassName? = nil,
+		noRestore: Bool = true,
+		caption: ViewNode = .empty,
+		captionLeading: Bool = false,
+		control: ControlBinding? = nil,
+		onChange: (@Sendable (Bool) async throws -> Void)? = nil
+	) {
+		self.init(
+			id: ElementAttribute.id(id),
+			componentID: ComponentID(id),
+			isOn: isOn,
+			value: value,
+			ariaLabel: ariaLabel,
+			disabled: disabled,
+			labelClass: labelClass,
+			trackClass: trackClass,
+			knobClass: knobClass,
+			inputClass: inputClass,
+			noRestore: noRestore,
+			caption: caption,
+			captionLeading: captionLeading,
+			control: control,
+			onChange: onChange
+		)
+	}
+
+	/// the typed door for an input named by a declaration site: the id folds
+	/// into the render scope, and the binding keeps the declaration the router
+	/// registered.
+	public init(
+		id: ElementID,
+		isOn: Bool,
+		value: String? = nil,
+		ariaLabel: String? = nil,
+		disabled: Bool = false,
+		labelClass: ClassName? = nil,
+		trackClass: ClassName? = nil,
+		knobClass: ClassName? = nil,
+		inputClass: ClassName? = nil,
+		noRestore: Bool = true,
+		caption: ViewNode = .empty,
+		captionLeading: Bool = false,
+		control: ControlBinding? = nil,
+		onChange: (@Sendable (Bool) async throws -> Void)? = nil
+	) {
+		self.init(
+			id: ElementAttribute.id(id),
+			componentID: ComponentID(id.token),
+			isOn: isOn,
+			value: value,
+			ariaLabel: ariaLabel,
+			disabled: disabled,
+			labelClass: labelClass,
+			trackClass: trackClass,
+			knobClass: knobClass,
+			inputClass: inputClass,
+			noRestore: noRestore,
+			caption: caption,
+			captionLeading: captionLeading,
+			control: control,
+			onChange: onChange
+		)
+	}
+
+	/// the one funnel every headless door settles on.
+	private init(
+		id: ElementAttribute?,
+		componentID: ComponentID?,
+		isOn: Bool,
+		value: String?,
+		ariaLabel: String?,
+		disabled: Bool,
+		labelClass: ClassName?,
+		trackClass: ClassName?,
+		knobClass: ClassName?,
+		inputClass: ClassName?,
+		noRestore: Bool,
+		caption: ViewNode,
+		captionLeading: Bool,
+		control: ControlBinding?,
+		onChange: (@Sendable (Bool) async throws -> Void)?
+	) {
 		self.title = ""
 		self.isOn = .constant(isOn)
 		self.headless = Headless(
 			id: id,
+			componentID: componentID,
 			isOn: isOn,
 			value: value,
 			ariaLabel: ariaLabel,
@@ -215,6 +329,7 @@ public struct Toggle: ArenaBackedView {
 			: Element(.span, [.class(ClassName(ControlPart.toggleLabel))]) { Text(title) }.viewNode
 		return Headless(
 			id: nil,
+			componentID: nil,
 			isOn: isOn.wrappedValue,
 			value: nil,
 			ariaLabel: nil,
@@ -262,7 +377,7 @@ public struct Toggle: ArenaBackedView {
 		// the input's own class slot sits right after `type`: a class-based
 		// switch pins `type`, `class`, `id`, then the state flags.
 		if let inputClass = slots.inputClass { input.append(.class(inputClass)) }
-		if let id = slots.id { input.append(.id(id)) }
+		if let id = slots.id { input.append(id) }
 		if slots.isOn { input.append(.flag(.checked)) }
 		if slots.disabled { input.append(.flag(.disabled)) }
 		if let value = slots.value { input.append(.value(value)) }
@@ -283,7 +398,7 @@ public struct Toggle: ArenaBackedView {
 		if let control = slots.control {
 			changeBinding = control
 		} else if let action = slots.onChange {
-			changeBinding = ControlBinding(id: slots.id.map { ComponentID($0) }, event: .change, outcome: { event in
+			changeBinding = ControlBinding(id: slots.componentID, event: .change, outcome: { event in
 				try await action(event.checked ?? false)
 				return .refresh
 			})

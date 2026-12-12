@@ -298,6 +298,12 @@ public struct Iframe: View {
 /// a drawing surface. the `id` is what an `IslandView` pairs with — this
 /// primitive only emits the element; painting behaviour comes from the island
 /// that targets it. dimensions are declared (css can still scale the box).
+///
+/// three doors name the surface: the string one takes the id verbatim, and the
+/// typed ones take a `DOMTarget` or a declaration-site `ElementID`. the
+/// no-argument-identity door mints one with an internal `ElementID()`, which is
+/// the shape a page takes when nothing outside the render needs to address the
+/// canvas by name.
 public struct Canvas: View {
 	public let id: String
 	public let width: Int
@@ -307,6 +313,22 @@ public struct Canvas: View {
 		self.id = id
 		self.width = width
 		self.height = height
+	}
+
+	/// the typed door: the canvas id is the target's rendered spelling.
+	public init(id: some DOMTarget, width: Int, height: Int) {
+		self.init(id: id.idToken, width: width, height: height)
+	}
+
+	/// the typed door for a surface named by a declaration site.
+	public init(id: ElementID, width: Int, height: Int) {
+		self.init(id: id.domID, width: width, height: height)
+	}
+
+	/// the auto-minted door: the id is one internal declaration site, so a page
+	/// that renders two unnamed canvases names one of them.
+	public init(width: Int, height: Int) {
+		self.init(id: ElementID().domID, width: width, height: height)
 	}
 
 	/// the `<canvas>` start tag: `id`, `width`, `height`, through the typed bag.
