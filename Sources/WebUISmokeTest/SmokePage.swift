@@ -873,7 +873,7 @@ struct SmokePage: SceneStatefulPage {
 						.input,
 						[
 							.id(SmokeRegion.islandInput),
-							.data(name: "island-input", value: "island-validate"),
+							.data(name: "island-input", value: SmokeRegion.islandValidate.idToken),
 							.sheetClass(SheetClass.input),
 							.type("text"),
 							.value("a"),
@@ -947,7 +947,15 @@ struct SmokePage: SceneStatefulPage {
 						WebUIButton("Re-render island", appearance: .secondary, size: .sm, id: SmokeRegion.btnIslandRerender.idToken).testHook(SmokeHook.btnIslandRerender)
 							.onFragments(.click) { _ in
 								let region = IslandView(WidthProbeIsland.self, input: "width probe").markup.html
-								return [FragmentUpdate(FragmentPatch.replace(SmokeRegion.islandWidth) { Raw(.trusted(region)) })]
+								// the engine's `replace` swaps the *element*, so the
+								// content re-renders the wrapper (with the hook the
+								// gate reads) around the fresh region markup.
+								return [FragmentUpdate(FragmentPatch.replace(SmokeRegion.islandWidth) {
+									Div(id: SmokeRegion.islandWidth.idToken) {
+										Raw(.trusted(region))
+									}
+									.testHook(SmokeHook.islandWidth)
+								})]
 							}
 					}
 					.styled(SmokeStyle.actions)

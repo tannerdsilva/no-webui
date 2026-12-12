@@ -521,7 +521,7 @@ if (islandState.validate === "mounted" && islandState.text.includes("at least 4 
 }
 if (islandState.never === "unmapped") ok("absent capability island degrades to unmapped (page stays server-rendered)");
 else bad(`degrade island state: ${JSON.stringify(islandState.never)}`);
-await page.fill('[data-island-input="island-validate"]', "hello@example.com");
+await page.fill('[data-island-input]', "hello@example.com");
 await page.waitForTimeout(350);
 const islandAfter = await page.evaluate(() => document.querySelector('[data-webui-island="validate"]')?.textContent ?? "");
 if (islandAfter.includes("valid")) ok("island re-validated on input from the module (no round trip)");

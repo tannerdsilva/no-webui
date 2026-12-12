@@ -18,7 +18,11 @@
 /// one typed fragment patch — the unit a handler answers with to change part
 /// of an already-rendered page.
 public enum FragmentPatch: Sendable {
-	/// replace the target's whole subtree with `content`.
+	/// replace the target element with `content`.
+	///
+	/// the engine swaps the element itself (`outerHTML`), not only its children,
+	/// so `content` must carry the id the target answers to when the element has
+	/// to survive the patch.
 	case replace(targetToken: String, content: ViewNode, transition: Bool? = nil)
 	/// morph the target's subtree toward `content`, keeping nodes that match.
 	case morph(targetToken: String, content: ViewNode, transition: Bool? = nil)
@@ -48,7 +52,10 @@ public enum FragmentPatch: Sendable {
 // … }` reads like the element it patches.
 
 extension FragmentPatch {
-	/// replace the target's subtree with a view block's content.
+	/// replace the target element with a view block's content.
+	///
+	/// the engine swaps the element itself, so the block re-renders whatever the
+	/// target must still answer to after the patch.
 	public static func replace(
 		_ target: some DOMTarget,
 		transition: Bool? = nil,
