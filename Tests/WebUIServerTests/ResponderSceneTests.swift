@@ -42,7 +42,7 @@ struct ResponderSceneTests {
 
 	@Test("a responder scene routes its own method and keeps its headers")
 	func responderSceneRoutesItsMethod() async throws {
-		let port = try await hostFreePort(base: 54_200)
+		let port = try await hostFreePort(base: 54_600)
 		let running = Task { try await ResponderApp(port: port).run() }
 		try await hostWaitForListening(port: port)
 

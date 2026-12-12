@@ -1,7 +1,13 @@
 import Foundation
+#if canImport(Darwin)
+import Darwin
+#elseif canImport(Glibc)
+import Glibc
+#endif
 #if canImport(FoundationNetworking)
 import FoundationNetworking
 #endif
+import Synchronization
 import Testing
 import WebUI
 import WebUIServer
@@ -30,17 +36,85 @@ enum HostLabError: Error {
 
 // MARK: - ports
 
-/// a port in this suite's band that nothing is listening on.
+/// the ports this test process has already handed out.
 ///
-/// the band is the suite's own (52 000+): two test targets that both boot a
-/// server must probe disjoint ranges, or they can pick the same "free" port in
-/// the window before either binds.
+/// two suites run at the same time in one test process, and a probe alone
+/// cannot keep them apart: both ask "is anything listening?", both are told no
+/// in the window before either binds, and both servers then ask for the same
+/// port. the table is the reservation the probe cannot make — the check and
+/// the insert are one critical section — so a port handed out once is never
+/// handed out again, even when two callers pass the same `base:`.
+///
+/// a reservation is kept rather than released when a test ends: `hostFreePort`
+/// answers with a number and nothing tells this file when the listener using
+/// it has stopped, so there is no honest moment to release it. a band holds 24
+/// offsets and each `base:` is asked for once per suite, so the table never
+/// runs a band dry.
+private let hostReservedPorts = Mutex<Set<Int>>([])
+
+/// claim `port` for this process, or answer false when it is already claimed.
+///
+/// the lock is taken for the check-and-insert and released before any probe
+/// runs: a `Mutex` is never held across an `await`.
+private func hostReserve(port: Int) -> Bool {
+	hostReservedPorts.withLock { reserved in
+		reserved.insert(port).inserted
+	}
+}
+
+/// true when a socket can bind `127.0.0.1:port` right now.
+///
+/// the GET probe only notices a listener that speaks http; a foreign process
+/// holding the port with anything else answers nothing and would read as free.
+/// a candidate bind settles it. the descriptor is closed on every path — a
+/// leaked socket would itself be the next run's occupied port.
+private func hostPortIsBindable(_ port: Int) -> Bool {
+	let descriptor = socket(AF_INET, SOCK_STREAM, 0)
+	guard descriptor >= 0 else { return false }
+	defer { _ = close(descriptor) }
+
+	var reuse: Int32 = 1
+	guard setsockopt(
+		descriptor,
+		SOL_SOCKET,
+		SO_REUSEADDR,
+		&reuse,
+		socklen_t(MemoryLayout<Int32>.size)
+	) == 0 else { return false }
+
+	var address = sockaddr_in()
+	#if canImport(Darwin)
+	address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+	#endif
+	address.sin_family = sa_family_t(AF_INET)
+	address.sin_port = in_port_t(UInt16(port).bigEndian)
+	address.sin_addr.s_addr = inet_addr("127.0.0.1")
+	return withUnsafePointer(to: &address) { pointer in
+		pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) { raw in
+			bind(descriptor, raw, socklen_t(MemoryLayout<sockaddr_in>.size)) == 0
+		}
+	}
+}
+
+/// a port in this suite's band that this process has not handed out yet and
+/// nothing is listening on.
+///
+/// the band is the suite's own (52 000+): the reservation is process-wide, and
+/// a second test target is a second process, so targets that both boot a server
+/// still probe disjoint ranges. inside one process the table above is what
+/// makes the choice atomic: two suites that pass the same `base:` are handed
+/// different ports, never the same one twice.
 func hostFreePort(base: Int = 52_000) async throws -> Int {
 	for offset in 0..<24 {
 		let port = base + offset * 7
+		// reserve first, probe second: a port this process claimed is gone for
+		// good, so a second caller can never see it as free while this one is
+		// still deciding whether to take it.
+		guard hostReserve(port: port) else { continue }
+		guard hostPortIsBindable(port) else { continue }
 		if (try? await hostGet("/", port: port, cookie: nil)) == nil { return port }
 	}
-	Issue.record("no free port in the 52 000 band")
+	Issue.record("no free port in the \(base) band")
 	throw HostLabError.notReady(port: base)
 }
 
