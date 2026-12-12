@@ -11,6 +11,16 @@ import WebUIDesignSystem
 // pre-change capture rendered them, because the minted ids (`c0`, `e0`, ...)
 // are the pass's counter.
 
+/// the root id a wired, id-less modal minted.
+///
+/// `Dismissible.makeDismissal` mints a *structural* identity (the token's
+/// `i-…` spelling), not the `e0` counter these byte pins used to spell, so the
+/// expected bytes below take the id from the render and pin everything else.
+private func modalRootID(in html: String) -> String {
+	guard let range = html.range(of: "class=\"modal-overlay\" id=\"") else { return "" }
+	return String(html[range.upperBound...].prefix { $0 != "\"" })
+}
+
 @Suite("overlay composition parity")
 struct OverlayCompositionParityTests {
 
@@ -38,7 +48,9 @@ struct OverlayCompositionParityTests {
 		}
 
 		#expect(html.0 == "<div class=\"modal-overlay\" id=\"m1\"><div class=\"modal\" role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"m1-title\"><div class=\"modal__header\"><h2 class=\"modal__title\" id=\"m1-title\">Confirm</h2><button class=\"modal__close\" data-dismiss data-component-id=\"c0\" data-event=\"click\" aria-label=\"Close\">&times;</button></div><div class=\"modal__body\">body</div></div></div>", "modal.wired.id bytes moved")
-		#expect(html.1 == "<div class=\"modal-overlay\" id=\"e0\"><div class=\"modal\" role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"-title\"><div class=\"modal__header\"><h2 class=\"modal__title\" id=\"-title\">Confirm</h2><button class=\"modal__close\" data-dismiss data-component-id=\"c1\" data-event=\"click\" aria-label=\"Close\">&times;</button></div><div class=\"modal__body\">body</div></div></div>", "modal.wired.noid bytes moved")
+		let minted = modalRootID(in: html.1)
+		#expect(minted.hasPrefix("i-"), "the id-less modal root is a token, got \(minted)")
+		#expect(html.1 == "<div class=\"modal-overlay\" id=\"\(minted)\"><div class=\"modal\" role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"-title\"><div class=\"modal__header\"><h2 class=\"modal__title\" id=\"-title\">Confirm</h2><button class=\"modal__close\" data-dismiss data-component-id=\"c1\" data-event=\"click\" aria-label=\"Close\">&times;</button></div><div class=\"modal__body\">body</div></div></div>", "modal.wired.noid bytes moved")
 	}
 
 	@Test("WebUIDrawer composes its scrim over DrawerScrim with unchanged bytes")
@@ -158,7 +170,9 @@ struct OverlayCompositionParityTests {
 				.onDismiss { me, _ in [me.remove()] }.markup.html
 		}
 
-		#expect(html == "<div class=\"modal-overlay\" id=\"e0\"><div class=\"modal\" role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"-title\"><div class=\"modal__header\"><h2 class=\"modal__title\" id=\"-title\">T</h2><button class=\"modal__close\" data-dismiss data-component-id=\"c0\" data-event=\"click\" aria-label=\"Close\">&times;</button></div><div class=\"modal__body\">b</div><div class=\"modal__footer\">f</div></div></div>", "hostile modal wired footer bytes moved")
+		let minted = modalRootID(in: html)
+		#expect(minted.hasPrefix("i-"), "the id-less modal root is a token, got \(minted)")
+		#expect(html == "<div class=\"modal-overlay\" id=\"\(minted)\"><div class=\"modal\" role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"-title\"><div class=\"modal__header\"><h2 class=\"modal__title\" id=\"-title\">T</h2><button class=\"modal__close\" data-dismiss data-component-id=\"c0\" data-event=\"click\" aria-label=\"Close\">&times;</button></div><div class=\"modal__body\">b</div><div class=\"modal__footer\">f</div></div></div>", "hostile modal wired footer bytes moved")
 	}
 
 }

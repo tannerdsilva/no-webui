@@ -57,7 +57,12 @@ public typealias ControlSize = WebUIWire.ControlSize
 ///
 /// `solid` fills, `outline` draws a border, `ghost` shows only hover/focus
 /// state, `link` reads as text.
-public enum Emphasis: String, Sendable, CaseIterable {
+///
+/// named `ToneEmphasis`, not `Emphasis`: `WebUIWire` already declares an
+/// `Emphasis` (the `<em>` primitive), and one module importing both spelled
+/// one name for two types. this is the weight axis of a tone, so the name says
+/// which.
+public enum ToneEmphasis: String, Sendable, CaseIterable {
     case solid, outline, ghost, link
 }
 

@@ -178,6 +178,18 @@ public protocol IdentityDirectory: Sendable {
 	func identity(for id: String) async throws -> Identity?
 }
 
+extension IdentityDirectory {
+	/// the typed door: the subject is the backend's identifier as a
+	/// ``SubjectID``, so a call site cannot pass a session hash, a role or a
+	/// page path where a subject belongs.
+	///
+	/// the default forwards to the string witness every conformer already
+	/// implements, so a directory written before this door keeps answering.
+	public func identity(for subject: SubjectID) async throws -> Identity? {
+		try await identity(for: subject.rawValue)
+	}
+}
+
 /// a fixed directory — the shape a test and a small deployment use.
 public struct DictionaryIdentityDirectory: IdentityDirectory {
 	private let identities: [String: Identity]

@@ -67,6 +67,15 @@ extension PageRequest {
 		RenderSessionID(renderToken.value)
 	}
 
+	/// the subject this pass renders for, when the session carries one.
+	///
+	/// the typed door to `principal.identity?.id`: a page body that keys
+	/// per-user data names a ``SubjectID`` rather than passing one more
+	/// interchangeable string around.
+	public var subjectID: SubjectID? {
+		principal.identity?.subjectID
+	}
+
 	/// render one page body into a ``RenderedPage``.
 	///
 	/// this is the whole of a page's plumbing: start the pass (mint counters

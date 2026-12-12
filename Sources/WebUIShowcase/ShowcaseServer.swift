@@ -49,16 +49,17 @@ struct ShowcaseScene: SceneStatefulPage {
 
 /// the page scope the showcase declares to the build.
 ///
-/// `designer/assets/page-scopes.txt` names it `showcase`, and `PageScopeCensus`
-/// pins that file to this page: both the live server and the generated artifact
-/// link the shard the build pruned for exactly this scope, so the spelling lives
-/// here once rather than as a raw string at each call site (a drifted name is
+/// `designer/assets/page-scopes.txt` names it `showcase`, and the generated
+/// `PageScope.showcase` is that name as a typed member — so both the live
+/// server and the generated artifact link the shard the build pruned for
+/// exactly this scope without either spelling the string (a drifted name is
 /// answered with the full sheet, silently).
-enum ShowcaseSheetScope: String, Sendable {
-	case showcase
+enum ShowcaseSheetScope {
+	/// the scope this page declares.
+	static let scope = PageScope.showcase
 
 	/// the pruned sheet url the build produced for this scope.
-	var stylesheetURL: String { DesignSystemAssets.stylesheetURL(for: rawValue) }
+	static var stylesheetURL: String { DesignSystemAssets.stylesheetURL(for: scope) }
 }
 
 /// dev page: class validation is on by default so a typo'd class is loud, and
@@ -68,11 +69,13 @@ let showcaseChecksClasses = !CommandLine.arguments.contains("--no-class-check")
 
 /// the document one rendered body is wrapped in.
 ///
-/// `webui-page` is `WebUIServer.pageRegionID` — the element an in-place
-/// `navigate` patches — and the runtime config (this render's token, the build's
-/// stamp, the capabilities the app declares) travels verbatim. the sheet is the
-/// pruned shard the build produced for this page's declared scope (D19): the
-/// live page and the frozen artifact link the same one.
+/// the body is wrapped in `WebUIServer.pageRegion` — the typed target an
+/// in-place `navigate` patches, so the region the server addresses and the one
+/// the page renders are one declaration — and the runtime config (this render's
+/// token, the build's stamp, the capabilities the app declares) travels
+/// verbatim. the sheet is the pruned shard the build produced for this page's
+/// declared scope (D19): the live page and the frozen artifact link the same
+/// one.
 @Sendable func showcaseDocument(
 	_ page: ViewNode,
 	_ runtime: RuntimeConfig?,
@@ -91,10 +94,10 @@ let showcaseChecksClasses = !CommandLine.arguments.contains("--no-class-check")
 		// the page NODE, not its pre-rendered bytes: an opaque `Raw` body hides
 		// every `w-…` token from the harvest, so the page's own folded styles
 		// shipped no `@layer host` rule at all and the elements rendered unstyled.
-		body: { Div(id: WebUIServer.pageRegionID) { page } },
+		body: { Div(id: WebUIServer.pageRegion) { page } },
 		includeRuntime: true,
 		runtimeConfig: runtime,
-		stylesheetURL: ShowcaseSheetScope.showcase.stylesheetURL,
+		stylesheetURL: ShowcaseSheetScope.stylesheetURL,
 		checkClasses: checkClasses
 	)
 }

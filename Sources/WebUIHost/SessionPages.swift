@@ -276,11 +276,21 @@ public final class SessionPages: Sendable {
 	/// the document through `Raw`: the provenance is the render pass one frame
 	/// up the stack, not a caller's string, and re-materializing it through the
 	/// node walk would be the same bytes for a copy.
+	///
+	/// the wrapper is `WebUIServer.pageRegion`, the typed target the server's
+	/// in-place `navigate` and whole-page `refresh` patch: the element the page
+	/// renders and the element the transport addresses are one declaration, so
+	/// a hosted page cannot be answered with a full reload because two files
+	/// spelled the region differently.
 	public static func plainDocument(title: String) -> @Sendable (String, RenderToken) -> String {
 		{ body, token in
 			HTMLDocument(
 				title: title,
-				body: { Raw(UnsafeMarkup.trusted(body)) },
+				body: {
+					Div(id: WebUIServer.pageRegion) {
+						Raw(UnsafeMarkup.trusted(body))
+					}
+				},
 				runtimeConfig: RuntimeConfig(renderToken: token.value)
 			).markup.html
 		}

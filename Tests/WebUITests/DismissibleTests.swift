@@ -5,6 +5,23 @@ import Testing
 
 // MARK: - Dismissible wiring
 
+/// every `id="…"` the markup carries, in emit order.
+///
+/// a wired, id-less dismissal mints a *structural* identity — the token's
+/// `i-…` spelling — rather than the bare `e0` counter it used to, so a test
+/// reads the id the markup shipped instead of predicting it. predicting it
+/// would pin an implementation detail the token exists to hide.
+private func elementIDs(in html: String) -> [String] {
+    var ids: [String] = []
+    var rest = Substring(html)
+    while let range = rest.range(of: " id=\"") {
+        let tail = rest[range.upperBound...]
+        ids.append(String(tail.prefix { $0 != "\"" }))
+        rest = tail
+    }
+    return ids
+}
+
 @Suite("Dismissible components")
 struct DismissibleTests {
 
@@ -26,8 +43,9 @@ struct DismissibleTests {
         #expect(html.contains("data-event=\"click\""), "emitted: \(html)")
         // the static marker is retained so the button still announces dismissal
         #expect(html.contains("data-dismiss"), "emitted: \(html)")
-        // no caller id → the framework minted e0 for the root
-        #expect(html.contains("id=\"e0\""), "emitted: \(html)")
+        // no caller id → the dismissal minted a structural root identity
+        let root = elementIDs(in: html).first
+        #expect(root?.hasPrefix("i-") == true, "the root id is the token's spelling, emitted: \(html)")
 
         // the click routes to the registered handler
         let updates = await router.handle(EventData(component: "c0", event: "click", data: [:]))
@@ -188,13 +206,15 @@ struct DismissibleTests {
                 .markup.html
         }
 
-        // alert has no caller id → framework mints e0
-        #expect(html.contains("id=\"e0\""), "emitted: \(html)")
+        // alert has no caller id → the dismissal mints a structural root id
+        let root = elementIDs(in: html).first
+        #expect(root?.hasPrefix("i-") == true, "emitted: \(html)")
         #expect(html.contains("data-component-id=\"c0\""), "emitted: \(html)")
         #expect(html.contains("data-dismissible"), "emitted: \(html)")
 
         let updates = await router.handle(EventData(component: "c0", event: "click", data: [:]))
-        #expect(updates == [FragmentUpdate(id: "e0", html: "")])
+        // the ref the handler held addresses exactly the root the markup shipped
+        #expect(updates == [FragmentUpdate(id: root ?? "", html: "")])
     }
 
     // MARK: element id minting is independent of component ids
@@ -212,11 +232,14 @@ struct DismissibleTests {
             .markup.html
         }
 
-        // component ids: c0, c1 — element ids: e0, e1 (never colliding)
+        // component ids: c0, c1 — root identities: two distinct tokens, so the
+        // two roots are two elements even though one pass minted them
         #expect(html.contains("data-component-id=\"c0\""), "emitted: \(html)")
         #expect(html.contains("data-component-id=\"c1\""), "emitted: \(html)")
-        #expect(html.contains("id=\"e0\""), "emitted: \(html)")
-        #expect(html.contains("id=\"e1\""), "emitted: \(html)")
+        let roots = elementIDs(in: html)
+        #expect(roots.count == 2, "two dismissible roots, emitted: \(html)")
+        #expect(roots.allSatisfy { $0.hasPrefix("i-") }, "each root is a token, emitted: \(html)")
+        #expect(Set(roots).count == 2, "the two roots are two identities, emitted: \(html)")
         // a component id must never appear as a standalone id attribute
         // (data-component-id=... contains "id=\"c" as a substring, so match the
         // space-prefixed attribute form to distinguish them)

@@ -15,7 +15,7 @@ starts from the plan would migrate into APIs that do not exist:
   `emphasis:` parameter exists anywhere in the tree (0 hits tree-wide). the
   three components the plan wanted to split — `WebUIButton`, `WebUITag`,
   `WebUIAccordion` — were *renamed* instead: their `Variant` became
-  `Appearance` and their parameter is `appearance:`. `Emphasis` exists only
+  `Appearance` and their parameter is `appearance:`. `ToneEmphasis` exists only
   as a top-level vocabulary slot with no consumer. only `WebUICard` was
   genuinely split, and it split onto `elevation:` plus typed flags.
 - **the plan's replace-classes escape was never implemented.** `.class(_:)`

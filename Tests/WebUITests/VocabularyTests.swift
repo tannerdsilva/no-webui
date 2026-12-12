@@ -32,7 +32,7 @@ import WebUIDesignSystem
 private protocol SemanticSlot: CaseIterable, RawRepresentable, Sendable where RawValue == String {}
 
 extension ControlSize: SemanticSlot {}
-extension Emphasis: SemanticSlot {}
+extension ToneEmphasis: SemanticSlot {}
 extension Tone: SemanticSlot {}
 extension Elevation: SemanticSlot {}
 extension StepStatus: SemanticSlot {}
@@ -74,7 +74,7 @@ struct VocabularyTests {
     private static var slots: [(name: String, raws: [String])] {
         [
             ("ControlSize", ControlSize.allCases.map(\.rawValue)),
-            ("Emphasis", Emphasis.allCases.map(\.rawValue)),
+            ("ToneEmphasis", ToneEmphasis.allCases.map(\.rawValue)),
             ("Tone", Tone.allCases.map(\.rawValue)),
             ("Elevation", Elevation.allCases.map(\.rawValue)),
             ("StepStatus", StepStatus.allCases.map(\.rawValue)),
@@ -136,7 +136,7 @@ struct VocabularyTests {
                 #expect(T(rawValue: c.rawValue) == c, "\(T.self).\(c.rawValue) does not round-trip")
             }
         }
-        roundTrip(ControlSize.self); roundTrip(Emphasis.self); roundTrip(Tone.self)
+        roundTrip(ControlSize.self); roundTrip(ToneEmphasis.self); roundTrip(Tone.self)
         roundTrip(Elevation.self); roundTrip(StepStatus.self); roundTrip(LoadState.self)
         roundTrip(ValidationState.self); roundTrip(EditState.self); roundTrip(Presence.self)
         roundTrip(Placement.self); roundTrip(Trend.self); roundTrip(Axis.self)

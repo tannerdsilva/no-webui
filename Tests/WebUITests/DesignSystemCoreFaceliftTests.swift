@@ -176,10 +176,15 @@ struct DesignSystemCoreFaceliftTests {
         #expect(wired.contains("data-event=\"click\""))
         #expect(wired.contains("id=\"m3\""))
 
-        // no caller id: the dismissal mints the overlay id, the title id stays
-        // the historical empty-prefix spelling.
-        #expect(renderIn { WebUIModal(title: "Confirm") { Text("b") }.onDismiss { _, _ in [] } }
-            == "<div class=\"modal-overlay\" id=\"e0\"><div class=\"modal\" role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"-title\"><div class=\"modal__header\"><h2 class=\"modal__title\" id=\"-title\">Confirm</h2><button class=\"modal__close\" data-dismiss data-component-id=\"c0\" data-event=\"click\" aria-label=\"Close\">&times;</button></div><div class=\"modal__body\">b</div></div></div>")
+        // no caller id: the dismissal mints the overlay's *structural* identity
+        // (`Dismissible.makeDismissal`), so the root id is the token's `i-…`
+        // spelling rather than a bare `e0` counter — a re-render of the same
+        // instance re-mints the same token. the title id keeps the historical
+        // empty-prefix spelling.
+        let minted = renderIn { WebUIModal(title: "Confirm") { Text("b") }.onDismiss { _, _ in [] } }
+        #expect(minted.contains("<div class=\"modal-overlay\" id=\"i-"))
+        #expect(minted.contains("<div class=\"modal\" role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"-title\"><div class=\"modal__header\"><h2 class=\"modal__title\" id=\"-title\">Confirm</h2><button class=\"modal__close\" data-dismiss data-component-id=\"c0\" data-event=\"click\" aria-label=\"Close\">&times;</button></div><div class=\"modal__body\">b</div></div></div>"))
+        #expect(!minted.contains("id=\"e0\""), "the root id is a token, not a bare counter")
 
         // outside a render pass the close button keeps the static marker.
         let contextFree = renderSansContext { WebUIModal(title: "Confirm") { Text("b") }.onDismiss { _, _ in [] } }

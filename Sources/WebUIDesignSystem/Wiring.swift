@@ -1,32 +1,5 @@
 import WebUI
 
-// MARK: - @Wired / @WireGroup
-
-/// container macro: generates one `wireGroup_<name>(_ router:)` registrar on
-/// the host type from the `@Wired`-annotated func members it sees, in
-/// declaration order. one registration per annotated handler; a duplicate id
-/// inside a group is a compile error.
-///
-/// - deprecated: the 1.x registration door, replaced in 5.0 by the
-///   render-time handlers (`.onClick(id:perform:)`, `.control(id:on:perform:)`,
-///   `.onAction(_:)`); removed in 6.0.0.
-///
-/// ```swift
-/// @WireGroup("chat")
-/// extension Controller {
-///     @Wired("cb-file", events: [.click])
-///     func handleAttachFile(_ event: EventData) async -> [FragmentUpdate] { … }
-/// }
-/// // controller.wireGroup_chat(router)
-/// ```
-/// - Parameter name: the group name, which becomes the identifier fragment of
-///   the generated `wireGroup_<name>` method. must match `[a-z][a-z0-9_]*`.
-// the registrar's name is `wireGroup_<group>`, and `<group>` is a macro
-// argument — `names: named(...)` cannot enumerate it, and this compiler rejects
-// `prefixed(wireGroup_)` for a member macro whose name is built at expansion
-// time ("declaration name 'wireGroup_chat' is not covered by macro"). `arbitrary`
-// is therefore required, not a shortcut.
-
 // MARK: - @HTMLComponent
 
 /// the content-case vocabulary for ``HTMLComponent``: one case per content

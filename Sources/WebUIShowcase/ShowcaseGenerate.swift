@@ -20,7 +20,7 @@ func renderShowcase() -> String {
 			// the showcase declares its page scope: it links the pruned shard the
 			// build produced for exactly the classes this page renders (D19), not the
 			// full 332 KB sheet.
-			stylesheetURL: ShowcaseSheetScope.showcase.stylesheetURL
+			stylesheetURL: ShowcaseSheetScope.stylesheetURL
 		).markup.html
 	}
 }

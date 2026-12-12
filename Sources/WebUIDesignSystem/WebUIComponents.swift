@@ -73,50 +73,6 @@ func webuiZeroPad(_ value: Int, width: Int) -> String {
     return String(repeating: "0", count: width - digits.count) + digits
 }
 
-// MARK: - Typed dismissal affordance
-//
-// `Dismissible.makeDismissal()` mints the close button's component id, mints
-// the root element id when the caller named none, registers the handler and
-// returns the button as attribute text. a body built from arena nodes cannot
-// splice that text, so this twin performs the same three steps and returns the
-// button as a node carrying the same `class`, `data-dismiss`, wire pair and
-// `aria-label` in the same order — the `&times;` entity is the one byte that
-// has no textual spelling that survives escaping, hence `TrustedMarkup`.
-private enum ComponentDismissalLog {
-    static let log = Logger(label: "webui.dismissible")
-}
-
-private func dismissalAffordance(
-    buttonClass: String,
-    marker: String,
-    rootIdentifier: String?,
-    onDismiss: DismissHandler?,
-    ariaLabel: String
-) -> (elementID: String?, button: ViewNode) {
-    func button(wire: Wire?) -> ViewNode {
-        var attributes: [ElementAttribute] = [
-            .class(ClassName(buttonClass)),
-            .behavior(name: marker, value: ""),
-        ]
-        if let wire { attributes.append(.wire(wire)) }
-        attributes.append(.aria([.label(ariaLabel)]))
-        return Element(.button, attributes) {
-            TrustedMarkup("&times;", from: .other("dismiss-button"))
-        }.viewNode
-    }
-    guard let onDismiss, var context = RenderContext.current else {
-        if onDismiss != nil {
-            ComponentDismissalLog.log.warning("Dismissible used without RenderContext. Wrap your render call in RenderContext.$current.withValue(...). The onDismiss handler will not fire.")
-        }
-        return (nil, button(wire: nil))
-    }
-    let buttonID = context.nextComponentID()
-    let elementID = rootIdentifier ?? context.nextElementID().value
-    let me = ElementRef.stable(elementID)
-    context.register(handler: { event in await onDismiss(me, event) }, for: buttonID)
-    return (elementID, button(wire: Wire(buttonID, on: .click)))
-}
-
 // MARK: - WebUI Button
 /// the design system's button: one of seven named appearances, an optional size and icon, and one routing or binding pair.
 @available(*, deprecated, message: "use Button(_:action:) with .buttonStyle(_:) and .controlSize(_:)")
@@ -234,9 +190,9 @@ public struct WebUIInput: View {
     private static func classFor(_ state: ValidationState) -> String {
         switch state {
             case .none: return ""
-            case .success: return "input--success"
-            case .warning: return "input--warning"
-            case .error: return "input--error"
+            case .success: return SheetClass.inputSuccess.css
+            case .warning: return SheetClass.inputWarning.css
+            case .error: return SheetClass.inputError.css
         }
     }
 
@@ -265,7 +221,7 @@ public struct WebUIInput: View {
         var inputAttributes: [ElementAttribute] = []
         if let id { inputAttributes.append(.id(id)) }
         inputAttributes.append(.type(type.rawValue))
-        inputAttributes.append(.class(ClassName("input \(Self.classFor(state))")))
+        inputAttributes.append(.class(ClassName(SheetClass.input.css + " " + Self.classFor(state))))
         inputAttributes.append(.placeholder(placeholder))
         if disabled { inputAttributes.append(.flag(.disabled)) }
 
@@ -548,14 +504,17 @@ public struct WebUIAlert: View, Dismissible {
     /// never offered forwards the same pattern (`"alert--neutral"`) rather than
     /// silently rendering the default — the class stays an extension point.
     private static func classFor(_ tone: Tone) -> String {
+        // `alert--primary` and `alert--secondary` have no rule in the sheet: the
+        // component has always forwarded the pattern as an extension point, so
+        // those two are typed spellings rather than looked-up tokens.
         switch tone {
-            case .neutral: return "alert--neutral"
-            case .primary: return "alert--primary"
-            case .secondary: return "alert--secondary"
-            case .info: return "alert--info"
-            case .success: return "alert--success"
-            case .warning: return "alert--warning"
-            case .danger: return "alert--danger"
+            case .neutral: return SheetClass.alertNeutral.css
+            case .primary: return SheetClass("alert--primary").css
+            case .secondary: return SheetClass("alert--secondary").css
+            case .info: return SheetClass.alertInfo.css
+            case .success: return SheetClass.alertSuccess.css
+            case .warning: return SheetClass.alertWarning.css
+            case .danger: return SheetClass.alertDanger.css
         }
     }
 
@@ -610,15 +569,9 @@ public struct WebUIAlert: View, Dismissible {
     public var dismissRootIdentifier: String? { id }
 
     public var body: some View {
-        let dismissal = dismissalAffordance(
-            buttonClass: dismissButtonClass,
-            marker: dismissMarker,
-            rootIdentifier: dismissRootIdentifier,
-            onDismiss: onDismiss,
-            ariaLabel: RenderContext.currentStrings.dismiss
-        )
+        let dismissal = makeDismissal(ariaLabel: RenderContext.currentStrings.dismiss)
         var attributes: [ElementAttribute] = [
-            .class(ClassName("alert \(Self.classFor(tone))")),
+            .class(ClassName(SheetClass.alert.css + " " + Self.classFor(tone))),
             .role(.alert),
         ]
         if let elementID = dismissal.elementID ?? id {
@@ -638,7 +591,9 @@ public struct WebUIAlert: View, Dismissible {
                 Element(.div, [.sheetClass(SheetClass.alertMessage)]) { Text(message) }
             }
             if dismissible || onDismiss != nil {
-                dismissal.button
+                // the close button is `Dismissible`'s own bytes, so the root id
+                // above is the token-seeded identity its handler receives.
+                TrustedMarkup(dismissal.buttonHTML, from: .other("dismiss-button"))
             }
         }
     }
@@ -713,10 +668,10 @@ public struct WebUIAvatar: View {
     /// unchanged for sm/md/lg; xl forwards the same pattern (a theme can honor it).
     private static func classFor(_ size: ControlSize) -> String {
         switch size {
-            case .sm: return "avatar--sm"
-            case .md: return "avatar--md"
-            case .lg: return "avatar--lg"
-            case .xl: return "avatar--xl"
+            case .sm: return SheetClass.avatarSm.css
+            case .md: return SheetClass.avatarMd.css
+            case .lg: return SheetClass.avatarLg.css
+            case .xl: return SheetClass.avatarXl.css
         }
     }
 
@@ -733,7 +688,7 @@ public struct WebUIAvatar: View {
     }
 
     public var body: some View {
-        var attributes: [ElementAttribute] = [.class(ClassName("avatar \(Self.classFor(size))"))]
+        var attributes: [ElementAttribute] = [.class(ClassName(SheetClass.avatar.css + " " + Self.classFor(size)))]
         if let status {
             attributes.append(.data(name: "status", value: status.rawValue))
         }
@@ -816,12 +771,15 @@ public struct WebUISkeleton: View {
     /// this component's own class for a shared shape. `custom` maps to the empty
     /// string, which is what its 1.x raw value was — so the emitted class keeps
     /// its trailing space ("skeleton ") exactly as before.
+    /// the generated catalog's `2` suffix is its collision ordinal: the sheet
+    /// declares `skeleton-card` (a composed card) before `skeleton--card`, so
+    /// the shape variants carry the ordinal rather than the plainer name.
     private static func classFor(_ shape: SkeletonShape) -> String {
         switch shape {
-            case .text: return "skeleton--text"
-            case .title: return "skeleton--title"
-            case .avatar: return "skeleton--avatar"
-            case .card: return "skeleton--card"
+            case .text: return SheetClass.skeletonText2.css
+            case .title: return SheetClass.skeletonTitle.css
+            case .avatar: return SheetClass.skeletonAvatar.css
+            case .card: return SheetClass.skeletonCard2.css
             case .custom: return ""
         }
     }
@@ -841,7 +799,7 @@ public struct WebUISkeleton: View {
     public var body: some View {
         var views: [ViewNode] = []
         for _ in 0..<count {
-            var attributes: [ElementAttribute] = [.class(ClassName("skeleton \(Self.classFor(shape))"))]
+            var attributes: [ElementAttribute] = [.class(ClassName(SheetClass.skeleton.css + " " + Self.classFor(shape)))]
             if let width { attributes.append(.custom(name: "style", value: "width:\(width)")) }
             if let height { attributes.append(.custom(name: "style", value: "height:\(height)")) }
             attributes.append(.aria([.hidden(.yes)]))
@@ -859,14 +817,16 @@ public struct WebUIToast: View, Dismissible {
     /// never offered forwards the same pattern (`"toast--neutral"`) rather than
     /// silently rendering the default — the class stays an extension point.
     private static func classFor(_ tone: Tone) -> String {
+        // `toast--primary` and `toast--secondary` have no rule in the sheet: the
+        // component has always forwarded the pattern as an extension point.
         switch tone {
-            case .neutral: return "toast--neutral"
-            case .primary: return "toast--primary"
-            case .secondary: return "toast--secondary"
-            case .info: return "toast--info"
-            case .success: return "toast--success"
-            case .warning: return "toast--warning"
-            case .danger: return "toast--danger"
+            case .neutral: return SheetClass.toastNeutral.css
+            case .primary: return SheetClass("toast--primary").css
+            case .secondary: return SheetClass("toast--secondary").css
+            case .info: return SheetClass.toastInfo.css
+            case .success: return SheetClass.toastSuccess.css
+            case .warning: return SheetClass.toastWarning.css
+            case .danger: return SheetClass.toastDanger.css
         }
     }
 
@@ -897,15 +857,9 @@ public struct WebUIToast: View, Dismissible {
     public var dismissRootIdentifier: String? { id }
 
     public var body: some View {
-        let dismissal = dismissalAffordance(
-            buttonClass: dismissButtonClass,
-            marker: dismissMarker,
-            rootIdentifier: dismissRootIdentifier,
-            onDismiss: onDismiss,
-            ariaLabel: RenderContext.currentStrings.dismiss
-        )
+        let dismissal = makeDismissal(ariaLabel: RenderContext.currentStrings.dismiss)
         var attributes: [ElementAttribute] = [
-            .class(ClassName("toast \(Self.classFor(tone))")),
+            .class(ClassName(SheetClass.toast.css + " " + Self.classFor(tone))),
             .behavior(DismissStack()),
             .role(.alert),
         ]
@@ -916,7 +870,9 @@ public struct WebUIToast: View, Dismissible {
             Element(.span, [.sheetClass(SheetClass.toastIcon)]) { EmptyView() }
             Element(.span, [.sheetClass(SheetClass.toastMessage)]) { Text(message) }
             if dismissible || onDismiss != nil {
-                dismissal.button
+                // the close button is `Dismissible`'s own bytes, so the root id
+                // above is the token-seeded identity its handler receives.
+                TrustedMarkup(dismissal.buttonHTML, from: .other("dismiss-button"))
             }
         }
     }
@@ -971,13 +927,7 @@ public struct WebUIModal: View, Dismissible {
     public var dismissRootIdentifier: String? { id }
 
     public var body: some View {
-        let dismissal = dismissalAffordance(
-            buttonClass: dismissButtonClass,
-            marker: dismissMarker,
-            rootIdentifier: dismissRootIdentifier,
-            onDismiss: onDismiss,
-            ariaLabel: RenderContext.currentStrings.close
-        )
+        let dismissal = makeDismissal(ariaLabel: RenderContext.currentStrings.close)
         // the overlay owns the placement id; the card owns the aria contract.
         // the label id keeps its historical spelling: the h2's id escapes the
         // caller id once, the card's `aria-labelledby` escapes the already
@@ -993,7 +943,9 @@ public struct WebUIModal: View, Dismissible {
                 Element(.h2, [.sheetClass(SheetClass.modalTitle), .id(titleID + "-title")]) {
                     Text(title)
                 }
-                dismissal.button
+                // `Dismissible`'s own bytes: the same class, marker, wire pair
+                // and aria-label the string door emits.
+                TrustedMarkup(dismissal.buttonHTML, from: .other("dismiss-button"))
             }
             Element(.div, [.sheetClass(SheetClass.modalBody)]) {
                 children
@@ -1156,6 +1108,17 @@ public struct WebUITable: View {
         self.onToggleExpand = nil
     }
 
+    /// the active sort header's class: the sort affordance, its active marker
+    /// and — descending — the arrow flip, each from the sheet's own tokens.
+    private static func activeSortClass(_ direction: SortDirection) -> String {
+        switch direction {
+            case .ascending:
+                return SheetClass.sort.css + " " + SheetClass.sortActive.css
+            case .descending:
+                return SheetClass.sort.css + " " + SheetClass.sortActive.css + " " + SheetClass.sortDesc.css
+        }
+    }
+
     public var body: some View {
         var classes = "table"
         if striped { classes += " table--striped" }
@@ -1250,9 +1213,8 @@ public struct WebUITable: View {
                     : []
                 if let sort, sort.column == i {
                     let aria = sort.direction == .ascending ? "ascending" : "descending"
-                    let desc = sort.direction == .descending ? " sort--desc" : ""
                     var spanAttributes: [ElementAttribute] = [
-                        .class(ClassName("sort sort--active\(desc)")),
+                        .class(ClassName(Self.activeSortClass(sort.direction))),
                         .id("\(base)-sort-\(i)"),
                     ]
                     spanAttributes.append(contentsOf: sortAttrs)
@@ -1500,6 +1462,17 @@ public struct WebUITooltip: View {
         self.children = content()
     }
 
+    /// the sheet token for this side: the class the bubble carries, named once
+    /// rather than derived from the raw value at the call site.
+    private var sideToken: SheetClass {
+        switch position {
+            case .top: return SheetClass.tooltipTop
+            case .bottom: return SheetClass.tooltipBottom
+            case .left: return SheetClass.tooltipLeft
+            case .right: return SheetClass.tooltipRight
+        }
+    }
+
     /// the side the engine's anchor placement resolves against (`leading` /
     /// `trailing` are the direction-aware spellings the engine understands).
     private var anchorSide: String {
@@ -1532,7 +1505,7 @@ public struct WebUITooltip: View {
         ]) {
             children
             Element(.div, [
-                .class(ClassName("tooltip \(position.rawValue)")),
+                .class(ClassName(SheetClass.tooltip.css + " " + sideToken.css)),
                 .id(panel),
                 .data(name: "anchor", value: "\(anchorSide) center"),
                 .role(.tooltip),
@@ -1596,17 +1569,20 @@ public struct WebUIStat: View {
         // views, so the path and class are decided before the element tree.
         // the shared Trend offers `flat`, which `WebUIStat` never did: it
         // forwards the component's own class pattern and a neutral rule glyph.
-        let trendArrow: (svg: String, className: String)?
+        let trendArrow: (svg: String, token: SheetClass)?
         if let trendDirection {
             let path: String
-            let className: String
+            // the sheet declares no `stat__trend--flat` rule: the shared `Trend`
+            // offers a direction this component never had, so it forwards the
+            // pattern the way it always has.
+            let token: SheetClass
             switch trendDirection {
-                case .up: path = "M2 6.5L5 3.5l3 3"; className = "stat__trend--up"
-                case .down: path = "M2 3.5L5 6.5l3-3"; className = "stat__trend--down"
-                case .flat: path = "M2 5h6"; className = "stat__trend--flat"
+                case .up: path = "M2 6.5L5 3.5l3 3"; token = SheetClass.statTrendUp
+                case .down: path = "M2 3.5L5 6.5l3-3"; token = SheetClass.statTrendDown
+                case .flat: path = "M2 5h6"; token = SheetClass("stat__trend--flat")
             }
             let svg = "<svg class=\"stat__trend-arrow\" viewBox=\"0 0 10 10\" width=\"10\" height=\"10\" fill=\"none\"" + Aria.hidden(.yes).render() + "><path d=\"\(path)\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"butt\" stroke-linejoin=\"miter\"/></svg>"
-            trendArrow = (svg, className)
+            trendArrow = (svg, token)
         } else {
             trendArrow = nil
         }
@@ -1616,7 +1592,7 @@ public struct WebUIStat: View {
             Element(.span, [.sheetClass(SheetClass.statValue)]) { Text(value) }
             if let trend, let trendArrow {
                 Element(.span, [.sheetClass(SheetClass.statRow)]) {
-                    Element(.span, [.class(ClassName("stat__trend \(trendArrow.className)"))]) {
+                    Element(.span, [.class(ClassName(SheetClass.statTrend.css + " " + trendArrow.token.css))]) {
                         TrustedMarkup(trendArrow.svg, from: .icon)
                         Text(trend)
                     }
@@ -1894,12 +1870,14 @@ public struct WebUITimeline: View {
     /// this component's own class for a shared step status — `pending` is the bare
     /// base the 1.x `plain` case rendered; `done` forwards the pattern.
     private static func classFor(_ status: StepStatus) -> String {
+        // `timeline__event--done` has no rule in the sheet: the 1.x `done` case
+        // forwarded the pattern, and the shared `StepStatus` keeps that door.
         switch status {
             case .pending: return ""
-            case .current: return "timeline__event--current"
-            case .completed: return "timeline__event--completed"
-            case .done: return "timeline__event--done"
-            case .error: return "timeline__event--error"
+            case .current: return SheetClass.timelineEventCurrent.css
+            case .completed: return SheetClass.timelineEventCompleted.css
+            case .done: return SheetClass("timeline__event--done").css
+            case .error: return SheetClass.timelineEventError.css
         }
     }
 
@@ -1913,7 +1891,7 @@ public struct WebUITimeline: View {
             for event in events {
                 let statusClass = Self.classFor(event.status)
                 let statusCls = statusClass.isEmpty ? "" : " \(statusClass)"
-                Element(.div, [.class(ClassName("timeline__event\(statusCls)"))]) {
+                Element(.div, [.class(ClassName(SheetClass.timelineEvent.css + statusCls))]) {
                     Element(.span, [.sheetClass(SheetClass.timelineDot)]) { EmptyView() }
                     Element(.span, [.sheetClass(SheetClass.timelineTime)]) { Text(event.time) }
                     Element(.div, [.sheetClass(SheetClass.timelineTitle)]) { Text(event.title) }
@@ -2061,7 +2039,6 @@ public struct WebUIBreadcrumb: View {
     public var body: some View {
         let all = items + [current]
         let sep: String = slash ? "/" : "›"
-        let slashCls = slash ? " breadcrumb--slash" : ""
 
         // which segments render as links (head), which are collapsed into
         // the ellipsis, which render as the tail
@@ -2101,7 +2078,7 @@ public struct WebUIBreadcrumb: View {
         ellipsisAttributes.append(.aria([.label(RenderContext.currentStrings.showOmittedItems)]))
 
         return Element(.nav, [
-            .class(ClassName("breadcrumb\(slashCls)")),
+            .class(ClassName(SheetClass.breadcrumb.css + (slash ? " " + SheetClass.breadcrumbSlash.css : ""))),
             .aria([.label(RenderContext.currentStrings.breadcrumb)]),
         ]) {
             // head (links)
@@ -2168,13 +2145,27 @@ public struct WebUIAspectRatio: View {
     /// caption drawn inside the box, e.g. "16 / 9".
     public let label: String?
 
+    /// the sheet token for this ratio. the enum's raw values are the 1.x class
+    /// fragments (`aspect--16-9` and the older `aspect--3x4` spellings), so the
+    /// token is the typed spelling of the same rule.
+    private var sheetToken: SheetClass {
+        switch ratio {
+            case .wide: return SheetClass.aspect219
+            case .standard: return SheetClass.aspect169
+            case .photo: return SheetClass.aspect43
+            case .square: return SheetClass.aspect11
+            case .portrait: return SheetClass.aspect3x4
+            case .tall: return SheetClass.aspect9x16
+        }
+    }
+
     public init(_ ratio: Ratio = .standard, label: String? = nil) {
         self.ratio = ratio
         self.label = label
     }
 
     public var body: some View {
-        return Element(.div, [.class(ClassName("aspect \(ratio.rawValue)"))]) {
+        return Element(.div, [.class(ClassName(SheetClass.aspect.css + " " + sheetToken.css))]) {
             if let label {
                 Element(.span, [.sheetClass(SheetClass.aspectLabel)]) { Text(label) }
             }
@@ -2254,4 +2245,402 @@ public struct WebUICircularProgress: View {
             ariaLabel: ariaLabel
         )
     }
+}
+
+// MARK: - Typed identity doors
+//
+// every control in this file that names its root with a `String?` id also takes
+// the two typed spellings of that id: a `DOMTarget` (an enum case, an
+// `@IDScope` target, a `MintedDOMTarget`) and a declaration-site `ElementID`.
+// the doors forward to the string initializer with the identity's own
+// `i-<8 base36>` spelling, so a component's `id=`, the `for=` an input's label
+// points at, and the `data-component-id` its handler routes under all come from
+// one symbol instead of three copies of one string.
+//
+// `ElementID` is not a `DOMTarget` (conforming it would make every
+// `init(id:)` overload pair ambiguous), which is why each component carries
+// both doors rather than one generic one.
+
+public extension WebUIButton {
+	/// the typed door: a dom target names the button, so the id it renders and
+	/// the routing pair an `onTap` mints derive from one symbol.
+	init(
+		_ label: String,
+		appearance: Appearance = .primary,
+		size: ControlSize = .md,
+		disabled: Bool = false,
+		id: some DOMTarget,
+		fullWidth: Bool = false,
+		loading: Bool = false,
+		onTap: EventHandler? = nil
+	) {
+		self.init(
+			label,
+			appearance: appearance,
+			size: size,
+			disabled: disabled,
+			id: id.idToken,
+			fullWidth: fullWidth,
+			loading: loading,
+			onTap: onTap
+		)
+	}
+
+	/// the typed door for a declaration-site identity.
+	init(
+		_ label: String,
+		appearance: Appearance = .primary,
+		size: ControlSize = .md,
+		disabled: Bool = false,
+		id: ElementID,
+		fullWidth: Bool = false,
+		loading: Bool = false,
+		onTap: EventHandler? = nil
+	) {
+		self.init(
+			label,
+			appearance: appearance,
+			size: size,
+			disabled: disabled,
+			id: id.domID,
+			fullWidth: fullWidth,
+			loading: loading,
+			onTap: onTap
+		)
+	}
+}
+
+public extension WebUIInput {
+	/// the typed door: a dom target names the input, so the input's `id` and its
+	/// label's `for` are one identity.
+	init(
+		placeholder: String = "",
+		state: ValidationState = .none,
+		disabled: Bool = false,
+		id: some DOMTarget,
+		type: InputType = .text,
+		label: String? = nil,
+		helpText: String? = nil
+	) {
+		self.init(
+			placeholder: placeholder,
+			state: state,
+			disabled: disabled,
+			id: id.idToken,
+			type: type,
+			label: label,
+			helpText: helpText
+		)
+	}
+
+	/// the typed door for a declaration-site identity.
+	init(
+		placeholder: String = "",
+		state: ValidationState = .none,
+		disabled: Bool = false,
+		id: ElementID,
+		type: InputType = .text,
+		label: String? = nil,
+		helpText: String? = nil
+	) {
+		self.init(
+			placeholder: placeholder,
+			state: state,
+			disabled: disabled,
+			id: id.domID,
+			type: type,
+			label: label,
+			helpText: helpText
+		)
+	}
+}
+
+public extension WebUICard {
+	/// the typed door for the action-bearing card.
+	init(
+		elevation: Elevation? = .elevated,
+		interactive: Bool = false,
+		horizontal: Bool = false,
+		hover: Bool = false,
+		compact: Bool = false,
+		disabled: Bool = false,
+		id: some DOMTarget,
+		eyebrow: String? = nil,
+		title: String? = nil,
+		description: String? = nil,
+		headerIcon: IconName? = nil,
+		media: IconName? = nil,
+		mediaBadge: String? = nil,
+		text: String? = nil,
+		footerMeta: String? = nil,
+		@ViewBuilder actions: () -> ViewNode,
+		@ViewBuilder content: () -> ViewNode
+	) {
+		self.init(
+			elevation: elevation,
+			interactive: interactive,
+			horizontal: horizontal,
+			hover: hover,
+			compact: compact,
+			disabled: disabled,
+			id: id.idToken,
+			eyebrow: eyebrow,
+			title: title,
+			description: description,
+			headerIcon: headerIcon,
+			media: media,
+			mediaBadge: mediaBadge,
+			text: text,
+			footerMeta: footerMeta,
+			actions: actions,
+			content: content
+		)
+	}
+
+	/// the typed door for the action-bearing card, named by a declaration site.
+	init(
+		elevation: Elevation? = .elevated,
+		interactive: Bool = false,
+		horizontal: Bool = false,
+		hover: Bool = false,
+		compact: Bool = false,
+		disabled: Bool = false,
+		id: ElementID,
+		eyebrow: String? = nil,
+		title: String? = nil,
+		description: String? = nil,
+		headerIcon: IconName? = nil,
+		media: IconName? = nil,
+		mediaBadge: String? = nil,
+		text: String? = nil,
+		footerMeta: String? = nil,
+		@ViewBuilder actions: () -> ViewNode,
+		@ViewBuilder content: () -> ViewNode
+	) {
+		self.init(
+			elevation: elevation,
+			interactive: interactive,
+			horizontal: horizontal,
+			hover: hover,
+			compact: compact,
+			disabled: disabled,
+			id: id.domID,
+			eyebrow: eyebrow,
+			title: title,
+			description: description,
+			headerIcon: headerIcon,
+			media: media,
+			mediaBadge: mediaBadge,
+			text: text,
+			footerMeta: footerMeta,
+			actions: actions,
+			content: content
+		)
+	}
+
+	/// the typed door for the plain card.
+	init(
+		elevation: Elevation? = .elevated,
+		interactive: Bool = false,
+		horizontal: Bool = false,
+		hover: Bool = false,
+		compact: Bool = false,
+		disabled: Bool = false,
+		id: some DOMTarget,
+		eyebrow: String? = nil,
+		title: String? = nil,
+		description: String? = nil,
+		headerIcon: IconName? = nil,
+		media: IconName? = nil,
+		mediaBadge: String? = nil,
+		text: String? = nil,
+		footerMeta: String? = nil,
+		@ViewBuilder content: () -> ViewNode
+	) {
+		self.init(
+			elevation: elevation,
+			interactive: interactive,
+			horizontal: horizontal,
+			hover: hover,
+			compact: compact,
+			disabled: disabled,
+			id: id.idToken,
+			eyebrow: eyebrow,
+			title: title,
+			description: description,
+			headerIcon: headerIcon,
+			media: media,
+			mediaBadge: mediaBadge,
+			text: text,
+			footerMeta: footerMeta,
+			content: content
+		)
+	}
+
+	/// the typed door for the plain card, named by a declaration site.
+	init(
+		elevation: Elevation? = .elevated,
+		interactive: Bool = false,
+		horizontal: Bool = false,
+		hover: Bool = false,
+		compact: Bool = false,
+		disabled: Bool = false,
+		id: ElementID,
+		eyebrow: String? = nil,
+		title: String? = nil,
+		description: String? = nil,
+		headerIcon: IconName? = nil,
+		media: IconName? = nil,
+		mediaBadge: String? = nil,
+		text: String? = nil,
+		footerMeta: String? = nil,
+		@ViewBuilder content: () -> ViewNode
+	) {
+		self.init(
+			elevation: elevation,
+			interactive: interactive,
+			horizontal: horizontal,
+			hover: hover,
+			compact: compact,
+			disabled: disabled,
+			id: id.domID,
+			eyebrow: eyebrow,
+			title: title,
+			description: description,
+			headerIcon: headerIcon,
+			media: media,
+			mediaBadge: mediaBadge,
+			text: text,
+			footerMeta: footerMeta,
+			content: content
+		)
+	}
+}
+
+public extension WebUIAlert {
+	/// the typed door: the alert's root id is the identity its dismiss handler
+	/// receives as `me`.
+	init(
+		tone: Tone = .info,
+		title: String? = nil,
+		message: String,
+		dismissible: Bool = false,
+		icon: IconName? = nil,
+		id: some DOMTarget
+	) {
+		self.init(tone: tone, title: title, message: message, dismissible: dismissible, icon: icon, id: id.idToken)
+	}
+
+	/// the typed door for a declaration-site identity.
+	init(
+		tone: Tone = .info,
+		title: String? = nil,
+		message: String,
+		dismissible: Bool = false,
+		icon: IconName? = nil,
+		id: ElementID
+	) {
+		self.init(tone: tone, title: title, message: message, dismissible: dismissible, icon: icon, id: id.domID)
+	}
+}
+
+public extension WebUIToast {
+	/// the typed door: the toast's root id is the identity its dismiss handler
+	/// receives as `me`.
+	init(
+		tone: Tone = .info,
+		message: String,
+		id: some DOMTarget,
+		dismissible: Bool = true
+	) {
+		self.init(tone: tone, message: message, id: id.idToken, dismissible: dismissible)
+	}
+
+	/// the typed door for a declaration-site identity.
+	init(
+		tone: Tone = .info,
+		message: String,
+		id: ElementID,
+		dismissible: Bool = true
+	) {
+		self.init(tone: tone, message: message, id: id.domID, dismissible: dismissible)
+	}
+}
+
+public extension WebUIModal {
+	/// the typed door: the overlay's id and the card's `aria-labelledby` derive
+	/// from one identity.
+	init(
+		title: String,
+		id: some DOMTarget,
+		@ViewBuilder content: () -> ViewNode,
+		@ViewBuilder footer: () -> ViewNode
+	) {
+		self.init(title: title, id: id.idToken, content: content, footer: footer)
+	}
+
+	/// the typed door for a declaration-site identity.
+	init(
+		title: String,
+		id: ElementID,
+		@ViewBuilder content: () -> ViewNode,
+		@ViewBuilder footer: () -> ViewNode
+	) {
+		self.init(title: title, id: id.domID, content: content, footer: footer)
+	}
+
+	/// the typed door without a footer.
+	init(
+		title: String,
+		id: some DOMTarget,
+		@ViewBuilder content: () -> ViewNode
+	) {
+		self.init(title: title, id: id.idToken, content: content)
+	}
+
+	/// the typed door without a footer, named by a declaration site.
+	init(
+		title: String,
+		id: ElementID,
+		@ViewBuilder content: () -> ViewNode
+	) {
+		self.init(title: title, id: id.domID, content: content)
+	}
+}
+
+public extension WebUIPagination {
+	/// the typed door: the id prefix every routed control is derived from is the
+	/// identity's spelling, so no call site composes `-prev`, `-next`, `-page-N`.
+	init(
+		page: Int,
+		pages: Int,
+		id: some DOMTarget,
+		rowsPerPage: Int? = nil,
+		rowsPerPageOptions: [Int] = [10, 25, 50, 100]
+	) {
+		self.init(
+			page: page,
+			pages: pages,
+			id: id.idToken,
+			rowsPerPage: rowsPerPage,
+			rowsPerPageOptions: rowsPerPageOptions
+		)
+	}
+
+	/// the typed door for a declaration-site identity.
+	init(
+		page: Int,
+		pages: Int,
+		id: ElementID,
+		rowsPerPage: Int? = nil,
+		rowsPerPageOptions: [Int] = [10, 25, 50, 100]
+	) {
+		self.init(
+			page: page,
+			pages: pages,
+			id: id.domID,
+			rowsPerPage: rowsPerPage,
+			rowsPerPageOptions: rowsPerPageOptions
+		)
+	}
 }
