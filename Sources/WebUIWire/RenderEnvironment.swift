@@ -32,6 +32,19 @@ public struct RenderEnvironment: Sendable {
 	/// `element` is the tag the warning names — the raw-render arm passes the
 	/// shape it wraps, since it has no tag of its own.
 	public var controlAttributes: @Sendable ([ControlBinding], String) -> [ElementAttribute]
+
+	/// resolve `controls` against the pass in force, as the walk's identity
+	/// scope makes them.
+	///
+	/// `scope` is the scope the element renders under and `ordinal` is the
+	/// number of unnamed bindings that scope has already minted — the walk
+	/// threads both through the render path, so an element's identity is
+	/// derived from where it sits in the tree and never from a second
+	/// TaskLocal. the default implementation forwards to
+	/// ``controlAttributes``, which is what a host that has no scope-aware rule
+	/// wants: its ids are the ones its own counter mints, at the root.
+	public var scopedControlAttributes: @Sendable ([ControlBinding], String, IDToken, UInt64) -> [ElementAttribute]
+
 	/// report a post form rendered outside a render pass. the installed
 	/// implementation decides whether a pass is in force and keeps the warning
 	/// to one line; the leaf calls it for every post form it renders.
@@ -39,9 +52,12 @@ public struct RenderEnvironment: Sendable {
 
 	public init(
 		controlAttributes: @escaping @Sendable ([ControlBinding], String) -> [ElementAttribute],
+		scopedControlAttributes: (@Sendable ([ControlBinding], String, IDToken, UInt64) -> [ElementAttribute])? = nil,
 		formWithoutRenderPass: @escaping @Sendable () -> Void
 	) {
 		self.controlAttributes = controlAttributes
+		self.scopedControlAttributes = scopedControlAttributes
+			?? { controls, element, _, _ in controlAttributes(controls, element) }
 		self.formWithoutRenderPass = formWithoutRenderPass
 	}
 

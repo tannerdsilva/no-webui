@@ -50,6 +50,14 @@ public enum StyleCompiler {
 	/// fully duplicated) input yields ``CompiledStyleSheet/empty`` — no layer
 	/// statement and no block, so a page with no styles ships no css bytes.
 	public static func compile(_ styles: [Style], layer: CascadeLayer = .host) -> CompiledStyleSheet {
+		#if hasFeature(Embedded)
+		// an island renders into a document the host compiled: it has no sheet
+		// to build, so the compiler, its rule builders and its query scan strip
+		// out of the artifact instead of shipping bytes nothing calls.
+		_ = styles
+		_ = layer
+		return .empty
+		#else
 		var seen: Set<StyleToken> = []
 		seen.reserveCapacity(styles.count)
 		var rules = ""
@@ -76,8 +84,10 @@ public enum StyleCompiler {
 			css: CascadeLayer.orderStatement + "@layer " + layer.rawValue + "{" + rules + "}",
 			ruleCount: ruleCount
 		)
+		#endif
 	}
 
+	#if !hasFeature(Embedded)
 	/// one class rule: `<selector>{property:value;…}`.
 	private static func rule(selector: String, declarations: [StyleDecl]) -> String {
 		var text = selector
@@ -136,4 +146,5 @@ public enum StyleCompiler {
 		}
 		return true
 	}
+	#endif
 }

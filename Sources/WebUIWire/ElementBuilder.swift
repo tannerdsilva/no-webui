@@ -63,14 +63,23 @@ public enum ViewBuilder {
 	}
 	#endif
 
-	/// `if` with no `else`: the node, or nothing.
-	public static func buildOptional(_ node: ViewNode?) -> ViewNode { node ?? .empty }
+	/// `if` with no `else`: the node under its own scope, or nothing.
+	///
+	/// the scope is what keeps a conditional's addressed content stable: the
+	/// element the arm renders is not the element the absent arm would have
+	/// rendered, so an id resolved inside the arm is folded from the arm's own
+	/// salt. an empty node stays empty — a scope around nothing must not turn a
+	/// block into a non-empty one.
+	public static func buildOptional(_ node: ViewNode?) -> ViewNode {
+		guard let node, !node.isEmpty else { return .empty }
+		return node.idScope(BranchSalt.optional)
+	}
 
-	/// the `if` branch of an `if`/`else` or a `switch`.
-	public static func buildEither(first: ViewNode) -> ViewNode { first }
+	/// the `if` branch of an `if`/`else` or a `switch`, under its own scope.
+	public static func buildEither(first: ViewNode) -> ViewNode { first.idScope(BranchSalt.first) }
 
-	/// the `else` branch of an `if`/`else` or a `switch`.
-	public static func buildEither(second: ViewNode) -> ViewNode { second }
+	/// the `else` branch of an `if`/`else` or a `switch`, under its own scope.
+	public static func buildEither(second: ViewNode) -> ViewNode { second.idScope(BranchSalt.second) }
 
 	/// `if #available` — the node stands as-is.
 	public static func buildLimitedAvailability(_ node: ViewNode) -> ViewNode { node }

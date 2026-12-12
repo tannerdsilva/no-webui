@@ -702,7 +702,21 @@ struct ArenaDepthTests {
 		// measured, not assumed: if the stored properties grow, this reports the
 		// real size instead of pinning a number that stopped being true.
 		let size = MemoryLayout<ViewNode>.size
+		print("ViewNode size: \(size) bytes")
 		#expect(size == 24)
+	}
+
+	@Test("a node's token identity is the token its root bag carries")
+	func nodeTokenIdentity() {
+		let token = IDToken.root.child(99)
+		#expect(ViewNode.element(tag: .div, attributes: [.idToken(token)]).stableToken == token)
+		#expect(ViewNode.element(tag: .div, attributes: [.scopedID(ElementID())]).stableToken != nil)
+		// a readable id derives from no hash, so it reports none
+		#expect(ViewNode.element(tag: .div, attributes: [.id("readable")]).stableToken == nil)
+		#expect(ViewNode.text("x").stableToken == nil)
+		// the token rides the root element, so a settled node keeps it
+		let settled = ViewNode.element(tag: .div, attributes: [.idToken(token)]).adding(attributes: [.title("t")])
+		#expect(settled.stableToken == token)
 	}
 
 	// MARK: domain trees
@@ -779,6 +793,341 @@ struct ArenaDepthTests {
 				#expect(childPosition < index)
 			}
 		}
+	}
+
+	// MARK: structural identity
+
+	// the scope path is what makes an identity structural. a declaration-site id
+	// renders the declaration itself at the root — the bytes every page already
+	// ships — and folds into the scope path everywhere else, so one component
+	// used twice ships two id pairs, and a fragment re-rendered under the scope
+	// it sat at addresses the elements the page rendered.
+
+	@Test("a declaration-site id folds into the scope path, and its pair agrees")
+	func scopedIDsResolveAgainstTheScope() {
+		let label = ElementID()
+		let field = ElementID()
+		let component = Self.labelledField(label: label, field: field)
+
+		// at the root the declaration renders itself: the bytes a page shipped
+		// before a scope existed.
+		let root = render(component)
+		#expect(root.contains("id=\"\(label.domID)\""), "got: \(root)")
+		#expect(root.contains("for=\"\(field.domID)\""), "got: \(root)")
+
+		// inside a scope both ids are the declarations folded into that scope,
+		// and the label still names the input.
+		let scope = IDToken.root.child(7)
+		let foldedLabel = scope.scoped(label).domID
+		let foldedField = scope.scoped(field).domID
+		let scoped = render(component.idScope(7))
+		#expect(scoped == "<label id=\"\(foldedLabel)\" for=\"\(foldedField)\">name</label><input id=\"\(foldedField)\">", "got: \(scoped)")
+		#expect(foldedLabel != foldedField, "two declarations in one scope are two ids")
+
+		// a second scope is a second pair: the same component used twice cannot
+		// collide with itself.
+		let other = render(component.idScope(8))
+		#expect(other != scoped)
+		let ids = Self.attributeValues(of: "id", in: scoped) + Self.attributeValues(of: "id", in: other)
+		#expect(ids.count == 4)
+		#expect(Set(ids).count == 4, "two instances of one component collided: \(ids)")
+	}
+
+	@Test("scoped aria references fold with the ids they name")
+	func scopedAriaResolvesAgainstTheScope() {
+		let panel = ElementID()
+		let node = ViewNode.group([
+			ViewNode.element(tag: .button, attributes: [.aria([.controlsScoped(panel)])], children: .text("open")),
+			ViewNode.element(tag: .div, attributes: [.scopedID(panel)], children: .text("panel")),
+		])
+		let scope = IDToken.root.child(4)
+		let folded = scope.scoped(panel).domID
+		let html = render(node.idScope(4))
+		#expect(html.contains("aria-controls=\"\(folded)\""), "got: \(html)")
+		#expect(html.contains("id=\"\(folded)\""), "got: \(html)")
+
+		// the string doors and absolute token doors are untouched by a scope
+		let absolute = IDToken.root.child(123)
+		let mixed = render(
+			ViewNode.element(tag: .div, attributes: [.idToken(absolute), .aria([.label("x")])], children: .empty)
+				.idScope(4)
+		)
+		#expect(mixed == "<div id=\"\(absolute.domID)\" aria-label=\"x\"></div>", "got: \(mixed)")
+	}
+
+	// a branch is an identity: the element an `if` arm renders is not the element
+	// the absent arm would have rendered, so each arm renders under its own salt
+	// and the same arm re-renders to the same ids.
+	@Test("conditional branches keep their own identities across renders")
+	func conditionalBranchesKeepTheirIdentities() {
+		let local = ElementID()
+
+		@ViewBuilder func branched(_ on: Bool) -> ViewNode {
+			if on {
+				Element(.div, [.scopedID(local)]) { Text("on") }
+			} else {
+				Element(.span, [.scopedID(local)]) { Text("off") }
+			}
+		}
+
+		@ViewBuilder func optional(_ on: Bool) -> ViewNode {
+			if on {
+				Element(.p, [.scopedID(local)]) { Text("present") }
+			}
+		}
+
+		let first = render(branched(true).idScope(11))
+		let again = render(branched(true).idScope(11))
+		let second = render(branched(false).idScope(11))
+		#expect(first == again, "the same arm must render the same id twice")
+		#expect(first != second, "two arms of one declaration are two identities")
+		#expect(!first.contains(local.domID), "the root's declaration leaked into a salted branch: \(first)")
+
+		// an `if` with no `else` is a scope too: present renders, absent is empty
+		#expect(render(optional(false).idScope(11)) == "")
+		#expect(render(optional(true).idScope(11)) != render(optional(true)))
+	}
+
+	@Test("a fragment seeded at its scope re-renders the ids the page rendered")
+	func seededRenderKeepsFragmentIds() {
+		let local = ElementID()
+		let fragment = Self.labelledField(label: local, field: ElementID())
+		let page = render(fragment.idScope(21))
+
+		var buffer = HTMLBuffer()
+		fragment.render(into: &buffer, seedScope: IDToken.root.child(21))
+		#expect(String(decoding: buffer.bytes, as: UTF8.self) == page)
+
+		var wrong = HTMLBuffer()
+		fragment.render(into: &wrong, seedScope: IDToken.root.child(22))
+		#expect(String(decoding: wrong.bytes, as: UTF8.self) != page)
+	}
+
+	@Test("a scope adds no bytes and no id to a static subtree")
+	func scopesLeaveStaticNodesAlone() {
+		let staticPage = ViewNode.group([
+			ViewNode.element(tag: .section, children: .group([
+				ViewNode.element(tag: .h1, children: .text("title")),
+				ViewNode.element(tag: .p, attributes: [.class(ClassName(ArenaClass.card))], children: .text("body")),
+			])),
+			ViewNode.styleScope(Self.rowStyles, children: .text("styled")),
+		])
+		let plain = render(staticPage)
+		#expect(!plain.contains("id=\""), "a static subtree shipped an id: \(plain)")
+		#expect(render(staticPage.idScope(5)) == plain, "a scope moved the bytes")
+		#expect(plain.contains("id=") == false)
+	}
+
+	@Test("a scope is transparent to the outline and to payload collection")
+	func scopesStayTransparentToTheOutline() {
+		let node = ViewNode.group([
+			ViewNode.element(tag: .div, children: .text("x")),
+			ViewNode.payload(41),
+		]).idScope(3)
+		let outline = node.arenaOutline()
+		#expect(outline.nodes.count == 2)
+		#expect(outline.roots.count == 1)
+		#expect(node.payloads(Int.self) == [41])
+		#expect(render(node) == "<div>x</div>")
+	}
+
+	// the wiring end: a control inside a scope is named by where it sits, so two
+	// renders of one subtree address the same handler and two instances of one
+	// component cannot share an id. outside a scope the pass still mints `c0`,
+	// which is the byte every page already ships.
+	@Test("an unnamed control inside a scope mints a structural id and routes under it")
+	func controlIDsAreStructuralInsideAScope() async {
+		let router = EventRouter()
+		let session = RenderSessionID("arena-structural-controls")
+		let fired = Mutex(0)
+		let controls = [
+			ControlBinding(perform: { fired.withLock { $0 += 1 } }),
+			ControlBinding(perform: { fired.withLock { $0 += 1 } }),
+		]
+		let node = ViewNode.group([
+			ViewNode.element(tag: .button, attributes: [], controls: [controls[0]], children: .text("one")),
+			ViewNode.element(tag: .button, attributes: [], controls: [controls[1]], children: .text("two")),
+		])
+
+		func renderIn(_ node: ViewNode) -> String {
+			var buffer = HTMLBuffer()
+			RenderContext.$current.withValue(RenderContext(router: router, session: session)) {
+				node.render(into: &buffer)
+			}
+			return String(decoding: buffer.bytes, as: UTF8.self)
+		}
+
+		// the root keeps the pass counter: the 10.x bytes do not move.
+		let rootHTML = renderIn(node)
+		#expect(Self.attributeValues(of: "data-component-id", in: rootHTML) == ["c0", "c1"], "got: \(rootHTML)")
+
+		// inside a scope both are folded from the scope and their ordinal in it.
+		let scope = IDToken.root.child(31)
+		let scopedHTML = renderIn(node.idScope(31))
+		let expected = [scope.child(0).domID, scope.child(1).domID]
+		#expect(Self.attributeValues(of: "data-component-id", in: scopedHTML) == expected, "got: \(scopedHTML)")
+		#expect(renderIn(node.idScope(31)) == scopedHTML, "a re-render minted different ids")
+
+		// and the handler registered under the structural id answers for it.
+		_ = await router.handle(EventData(component: ComponentID(scope.child(1)), event: .click), in: session)
+		#expect(fired.withLock { $0 } == 1, "the structural id registered no handler")
+	}
+
+	// MARK: scoped scaling
+
+	// the depth story with scopes on it: every other level is a scope, so the
+	// walk pushes a restore frame per scope on the same O(1) stack the contexts
+	// ride. a scope per level must not become a call per level.
+	@Test("a 200,000-deep scoped chain builds, renders and tears down on one detached task")
+	func scopedDepthTwoHundredThousand() async {
+		let depth = 200_000
+		let measured = await Task.detached(priority: .userInitiated) { () -> (html: String, bytes: Int) in
+			var node = ViewNode.text("depth-marker")
+			for level in 0..<depth {
+				if level % 2 == 0 {
+					node = node.idScope(UInt64(level))
+				} else {
+					node = ViewNode.element(tag: .div, children: node)
+				}
+			}
+			var buffer = HTMLBuffer(capacity: 1 << 20)
+			node.render(into: &buffer)
+			let html = String(decoding: buffer.bytes, as: UTF8.self)
+			let bytes = buffer.byteCount
+			node = .empty
+			return (html, bytes)
+		}.value
+
+		// a scope writes nothing: the bytes are the plain chain's.
+		#expect(measured.html.hasPrefix("<div><div>"))
+		#expect(measured.html.hasSuffix("</div></div>"))
+		#expect(occurrences(of: "<div>", in: measured.html) == depth / 2)
+		#expect(occurrences(of: "</div>", in: measured.html) == depth / 2)
+		#expect(measured.html.contains("depth-marker"))
+		#expect(measured.bytes > depth)
+	}
+
+	@Test("a scoped chain's render scales linearly in depth")
+	func scopedDepthScalesLinearly() {
+		let baseline = Self.scopedDepthSample(depth: 10_000)
+		let scaled = Self.scopedDepthSample(depth: 40_000)
+		let ratio = scaled.best / baseline.best
+		print("scoped depth — 10,000: \(baseline.runs)s, 40,000: \(scaled.runs)s, ratio \(ratio)x")
+		#expect(ratio <= 6.0, "40,000 scoped levels cost \(ratio)x the 10,000-level chain (bound 6.0x)")
+		#expect(occurrences(of: "<div>", in: scaled.html) == 20_000)
+	}
+
+	@Test("50,000 scoped siblings build and render in linear time")
+	func scopedWidthScalesLinearly() {
+		let baseline = Self.scopedWidthSample(rows: 10_000)
+		let scaled = Self.scopedWidthSample(rows: 50_000)
+		let ratio = scaled.best / baseline.best
+		print("scoped width — 10,000: \(baseline.runs)s, 50,000: \(scaled.runs)s, ratio \(ratio)x")
+		#expect(ratio <= 7.0, "50,000 scoped rows cost \(ratio)x the 10,000-row list (bound 7.0x)")
+		#expect(occurrences(of: "<li", in: scaled.html) == 50_000)
+		#expect(scaled.html.hasPrefix("<li class=\"row\">row-0</li>"))
+		#expect(scaled.html.hasSuffix("<li class=\"row\">row-49999</li>"))
+	}
+
+	// MARK: scoped fixtures
+
+	/// one component declaration: a label naming a field's declaration-site id.
+	private static func labelledField(label: ElementID, field: ElementID) -> ViewNode {
+		ViewNode.group([
+			ViewNode.element(
+				tag: .label,
+				attributes: [.scopedID(label), .scopedFor(field)],
+				children: .text("name")
+			),
+			ViewNode.element(tag: .input, attributes: [.scopedID(field)]),
+		])
+	}
+
+	/// every value an attribute carries, in document order.
+	private static func attributeValues(of name: String, in html: String) -> [String] {
+		let needle = Array(" \(name)=\"".utf8)
+		let bytes = Array(html.utf8)
+		guard !needle.isEmpty, bytes.count >= needle.count else { return [] }
+		var values: [String] = []
+		var index = 0
+		while index <= bytes.count - needle.count {
+			var matched = true
+			for offset in 0..<needle.count where bytes[index + offset] != needle[offset] {
+				matched = false
+				break
+			}
+			guard matched else {
+				index += 1
+				continue
+			}
+			let start = index + needle.count
+			var end = start
+			while end < bytes.count, bytes[end] != UInt8(ascii: "\"") { end += 1 }
+			values.append(String(decoding: bytes[start..<end], as: UTF8.self))
+			index = end + 1
+		}
+		return values
+	}
+
+	/// one scoped-depth measurement: the best pass and what the last one rendered.
+	private struct ScopeSample {
+		let best: Double
+		let runs: [Double]
+		let html: String
+	}
+
+	/// time a chain in which every other level is an identity scope.
+	private static func scopedDepthSample(depth: Int, runs: Int = 3) -> ScopeSample {
+		var samples: [Double] = []
+		samples.reserveCapacity(runs)
+		var lastHTML = ""
+		for _ in 0..<runs {
+			var buffer = HTMLBuffer(capacity: 1 << 18)
+			let clock = ContinuousClock()
+			let elapsed = clock.measure {
+				var chain = ViewNode.text("depth-marker")
+				for level in 0..<depth {
+					if level % 2 == 0 {
+						chain = chain.idScope(UInt64(level))
+					} else {
+						chain = ViewNode.element(tag: .div, children: chain)
+					}
+				}
+				chain.render(into: &buffer)
+				chain = .empty
+			}
+			lastHTML = String(decoding: buffer.bytes, as: UTF8.self)
+			samples.append(seconds(elapsed))
+		}
+		return ScopeSample(best: samples.min() ?? .infinity, runs: samples, html: lastHTML)
+	}
+
+	/// time building and rendering `rows` siblings, each under its own scope.
+	private static func scopedWidthSample(rows: Int, runs: Int = 3) -> ScopeSample {
+		var samples: [Double] = []
+		samples.reserveCapacity(runs)
+		var lastHTML = ""
+		for _ in 0..<runs {
+			var buffer = HTMLBuffer(capacity: 1 << 18)
+			let clock = ContinuousClock()
+			let elapsed = clock.measure {
+				var parts: [ViewNode] = []
+				parts.reserveCapacity(rows)
+				for index in 0..<rows {
+					parts.append(ViewNode.element(
+						tag: .li,
+						attributes: [.class(ClassName(ArenaClass.row))],
+						children: .text("row-\(index)")
+					).idScope(key: index))
+				}
+				var list = ViewNode.group(parts)
+				list.render(into: &buffer)
+				list = .empty
+			}
+			lastHTML = String(decoding: buffer.bytes, as: UTF8.self)
+			samples.append(seconds(elapsed))
+		}
+		return ScopeSample(best: samples.min() ?? .infinity, runs: samples, html: lastHTML)
 	}
 }
 

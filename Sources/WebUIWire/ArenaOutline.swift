@@ -144,7 +144,8 @@ private struct ArenaOutlineBuilder {
 					pushChain(sub, subPayload.rootFirst, parent: frame.parent, into: &stack)
 				}
 				continue
-			case .styleScope(_, let firstChild, _, _), .styleContext(_, let firstChild, _, _):
+			case .styleScope(_, let firstChild, _, _), .styleContext(_, let firstChild, _, _),
+				.idScope(_, let firstChild, _, _):
 				// transparent, exactly as at render: a style catalog and a
 				// control-role context write no bytes, so neither contributes an
 				// outline node — their children take their place in the shape.

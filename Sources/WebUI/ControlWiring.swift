@@ -23,6 +23,9 @@ private let controlLogger = Logger(label: "webui.control")
 /// the host implementation, installed at the first render door.
 private let hostEnvironment = RenderEnvironment(
 	controlAttributes: { controls, element in controlRouting(controls, on: element) },
+	scopedControlAttributes: { controls, element, scope, ordinal in
+		controlRouting(controls, on: element, scope: scope, ordinal: ordinal)
+	},
 	formWithoutRenderPass: {
 		// inside a pass the form's submit IS intercepted (by its own binding or
 		// by the server's form handling), so the warning is only about the
@@ -66,7 +69,19 @@ func installRenderEnvironment() {
 ///
 /// `element` is the tag the warning names; the raw-render arm passes the shape
 /// it wraps, since it has no tag of its own.
-package func controlRouting(_ controls: [ControlBinding], on element: String) -> [ElementAttribute] {
+///
+/// `scope` is the identity scope the walk is rendering under and `ordinal` is
+/// the number of unnamed bindings that scope has minted so far. outside a scope
+/// the pass counter mints `c0`, `c1`, … exactly as it always has; inside one the
+/// id is `scope.child(ordinal)` — the element's position in the structural
+/// identity, so two renders of the same subtree address the same components and
+/// two instances of one component cannot collide.
+package func controlRouting(
+	_ controls: [ControlBinding],
+	on element: String,
+	scope: IDToken = .root,
+	ordinal: UInt64 = 0
+) -> [ElementAttribute] {
 	guard !controls.isEmpty else { return [] }
 	// a tag can carry one routing pair, so a second binding on it registers a
 	// handler the client can never reach. name the element once rather than
@@ -80,10 +95,17 @@ package func controlRouting(_ controls: [ControlBinding], on element: String) ->
 	var pass = RenderContext.current
 	var wired: [ElementAttribute] = []
 	wired.reserveCapacity(controls.count * 2)
+	var structuralOrdinal = ordinal
 	for binding in controls {
 		let id: ComponentID
 		if let explicit = binding.id {
 			id = explicit
+		} else if scope != .root, pass != nil {
+			// inside a scope the element's own position names it: no counter, so
+			// a re-render of the same subtree mints the same id and a second
+			// instance mints a different one.
+			id = ComponentID(scope.child(structuralOrdinal))
+			structuralOrdinal += 1
 		} else if var minting = pass {
 			id = minting.nextComponentID()
 			pass = minting

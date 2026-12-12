@@ -159,7 +159,9 @@ public struct DocumentManifest: Sendable {
 	/// sheet on every `styleScope` node, which is the O(U²) this door exists to
 	/// avoid.
 	package mutating func compileStyles() {
+		#if !hasFeature(Embedded)
 		guard !styles.isEmpty else { return }
 		compiledStyles = StyleCompiler.compile(styles)
+		#endif
 	}
 }

@@ -140,6 +140,14 @@ enum ArenaNode: Sendable {
 	/// carries the context on an O(1) stack, so a context pushed at depth one
 	/// is the one a node 200,000 levels down reads.
 	case styleContext(InheritedStyleContext, firstChild: Int32, lastChild: Int32, next: Int32)
+	/// an identity scope: the children render under a scope folded from `salt`.
+	///
+	/// transparent like ``styleScope``: it contributes no bytes and its children
+	/// render in order. the walk carries `currentScope` on the same O(1) stack
+	/// the contexts ride, so a scope opened at depth one is the one a node
+	/// 200,000 levels down resolves its declaration-site ids against — and the
+	/// scope is the reason two instances of one component ship two id pairs.
+	case idScope(salt: UInt64, firstChild: Int32, lastChild: Int32, next: Int32)
 	/// a capability island's mount point.
 	///
 	/// transparent in bytes too, but its children are the server-rendered
@@ -185,6 +193,8 @@ extension ArenaNode {
 			return .styleScope(styles, firstChild: shift(firstChild), lastChild: shift(lastChild), next: shift(next))
 		case .styleContext(let context, let firstChild, let lastChild, let next):
 			return .styleContext(context, firstChild: shift(firstChild), lastChild: shift(lastChild), next: shift(next))
+		case .idScope(let salt, let firstChild, let lastChild, let next):
+			return .idScope(salt: salt, firstChild: shift(firstChild), lastChild: shift(lastChild), next: shift(next))
 		case .islandMount(let island, let args, let resize, let firstChild, let lastChild, let next):
 			return .islandMount(
 				island,
@@ -224,6 +234,8 @@ extension ArenaNode {
 			return .styleScope(styles, firstChild: firstChild, lastChild: lastChild, next: next)
 		case .styleContext(let context, let firstChild, let lastChild, _):
 			return .styleContext(context, firstChild: firstChild, lastChild: lastChild, next: next)
+		case .idScope(let salt, let firstChild, let lastChild, _):
+			return .idScope(salt: salt, firstChild: firstChild, lastChild: lastChild, next: next)
 		case .islandMount(let island, let args, let resize, let firstChild, let lastChild, _):
 			return .islandMount(
 				island,
@@ -247,7 +259,7 @@ extension ArenaNode {
 			return next
 		case .subArena(_, let next):
 			return next
-		case .styleScope(_, _, _, let next), .styleContext(_, _, _, let next):
+		case .styleScope(_, _, _, let next), .styleContext(_, _, _, let next), .idScope(_, _, _, let next):
 			return next
 		case .islandMount(_, _, _, _, _, let next):
 			return next
@@ -320,6 +332,45 @@ public struct ViewNode: ArenaBackedView, Identified {
 	/// the id `Identified` asked to keep: kept beside the arena, so every copy
 	/// carries it without touching a shared chunk.
 	public var stableID: String?
+
+	/// the 8-byte identity this node's rendered id derives from, when it has one.
+	///
+	/// computed over the arena rather than stored: `ViewNode` is two words by
+	/// law (the chunk reference plus the readable id), and
+	/// `MemoryLayout<ViewNode>.size` is pinned at 24 by `ActorForEachTests`, so
+	/// a second 9-byte `IDToken?` field cannot ride beside them. the root's own
+	/// attribute bag already names the token — `.idToken` and `.scopedID` carry
+	/// it there — so the accessor reads that bag and allocates nothing.
+	///
+	/// a readable id (`.id("literal")`, an anchor's slug) derives from no hash
+	/// and reports `nil`: the honest answer, since nothing about its spelling
+	/// came from a token.
+	public var stableToken: IDToken? { rootToken }
+
+	/// the first token-bearing id in the root's own attribute bag.
+	///
+	/// a `.subArena` root is followed to the element it links, exactly as
+	/// `adding` settles it; content whose root is not an element or a raw
+	/// render has no identity of its own and reports `nil`.
+	private var rootToken: IDToken? {
+		guard let chunk else { return nil }
+		var current = chunk
+		while true {
+			let payload = current.snapshot()
+			guard payload.rootFirst >= 0, !payload.nodes.isEmpty else { return nil }
+			switch payload.nodes[Int(payload.rootFirst)] {
+			case .element(_, _, let attrs, _, _, _, _), .rawRender(let attrs, _, _, _):
+				for attribute in attrs {
+					if let token = attribute.idTokenValue { return token }
+				}
+				return nil
+			case .subArena(let sub, _):
+				current = sub
+			default:
+				return nil
+			}
+		}
+	}
 
 	/// the node that renders nothing.
 	public static let empty = ViewNode(chunk: nil)
@@ -479,6 +530,37 @@ public struct ViewNode: ArenaBackedView, Identified {
 		wrapped(children: children) { first, last in
 			.styleContext(context, firstChild: first, lastChild: last, next: ArenaNode.none)
 		}
+	}
+
+	/// this subtree under an identity scope folded from `salt`.
+	///
+	/// the scope is what makes a reused component's identities distinct: two
+	/// instances of one declaration under two salts are two scopes, so their
+	/// `.scopedID`/`.scopedFor`/scoped-aria references resolve to two id pairs.
+	/// it writes no bytes, and an empty node stays the empty node — a scope
+	/// around nothing must not turn a block into a non-empty one.
+	public func idScope(_ salt: UInt64) -> ViewNode {
+		guard !isEmpty else { return .empty }
+		return Self.wrapped(children: self) { first, last in
+			.idScope(salt: salt, firstChild: first, lastChild: last, next: ArenaNode.none)
+		}
+	}
+
+	/// this subtree under a scope folded from a hashable key — a keyed loop
+	/// element's identity.
+	///
+	/// the fold is fnv-1a over the key's `description`, never `Hasher`: a
+	/// `Hasher` is seeded per process, so a key-derived id would differ between
+	/// two runs of the same server and between the host and a wasm island. the
+	/// parameter is `CustomStringConvertible` because the fold has to spell the
+	/// key, and `String(describing:)` reaches for reflection that an embedded
+	/// target cannot link.
+	///
+	/// `key:` is a label, not a style choice: an integer literal is both a salt
+	/// and a key, so an unlabelled overload would let `idScope(7)` silently fold
+	/// the text `"7"` instead of the word `7`.
+	public func idScope(key: some Hashable & CustomStringConvertible) -> ViewNode {
+		idScope(ScopeSalt.fold(key))
 	}
 
 	/// a capability island's mount point, with its server-rendered fallback.
@@ -756,7 +838,7 @@ public struct ViewNode: ArenaBackedView, Identified {
 			case .subArena(let sub, _):
 				parents.append((current, index))
 				current = sub
-			case .text, .trustedMarkup, .payload, .styleScope, .styleContext, .islandMount:
+			case .text, .trustedMarkup, .payload, .styleScope, .styleContext, .islandMount, .idScope:
 				// no element can carry these: wrap the content in a settling
 				// node, which contributes the attributes and then lets the
 				// buffer fold them into the first tag it renders — or wrap the
@@ -810,6 +892,10 @@ public struct ViewNode: ArenaBackedView, Identified {
 		/// subtree has rendered. pushed only by `.styleContext`, so a body with
 		/// no contexts never pays for it beyond the enum's tag.
 		case popStyleContext
+		/// restore the outer identity scope — and its control ordinal — once an
+		/// `.idScope` subtree has rendered. pushed only by `.idScope`, so a body
+		/// with no scopes never pays for it beyond the enum's tag.
+		case popScope(IDToken, UInt64)
 	}
 
 	/// the walk. one explicit frame stack — never a call per level, so depth is
@@ -838,6 +924,28 @@ public struct ViewNode: ArenaBackedView, Identified {
 		Self.renderChunk(chunk, into: &buffer, harvesting: &manifest)
 	}
 
+	/// the walk, seeded at `seedScope`.
+	///
+	/// a fragment re-rendered inside a scope must resolve its declaration-site
+	/// ids against the scope the page rendered it under, or the ids the patch
+	/// addresses would be the ones a root render would have minted. the seed is
+	/// the scope the fragment's subtree sat at — `.root` is a whole page.
+	public func render(into buffer: inout HTMLBuffer, seedScope: IDToken) {
+		guard let chunk else { return }
+		var manifest: DocumentManifest? = nil
+		Self.renderChunk(chunk, into: &buffer, seedScope: seedScope, harvesting: &manifest)
+	}
+
+	/// the walk, seeded at `seedScope`, recording what it renders into `manifest`.
+	public func render(
+		into buffer: inout HTMLBuffer,
+		seedScope: IDToken,
+		harvesting manifest: inout DocumentManifest?
+	) {
+		guard let chunk else { return }
+		Self.renderChunk(chunk, into: &buffer, seedScope: seedScope, harvesting: &manifest)
+	}
+
 	static func renderChunk(_ chunk: ArenaChunk, into buffer: inout HTMLBuffer) {
 		var manifest: DocumentManifest? = nil
 		renderChunk(chunk, into: &buffer, harvesting: &manifest)
@@ -846,6 +954,7 @@ public struct ViewNode: ArenaBackedView, Identified {
 	static func renderChunk(
 		_ chunk: ArenaChunk,
 		into buffer: inout HTMLBuffer,
+		seedScope: IDToken = .root,
 		harvesting manifest: inout DocumentManifest?
 	) {
 		let payload = chunk.snapshot()
@@ -853,6 +962,12 @@ public struct ViewNode: ArenaBackedView, Identified {
 		var stack: [Frame] = []
 		stack.reserveCapacity(32)
 		stack.append(.chain(payload.nodes, payload.rootFirst))
+		// the identity scope this node renders under, and how many unnamed
+		// control bindings this scope has minted so far. both ride the walk's
+		// own stack, so a scope at depth one is the one a node 200,000 levels
+		// down reads, and no second TaskLocal is involved.
+		var scope = seedScope
+		var controlOrdinal: UInt64 = 0
 		// the inherited control-role contexts, innermost last: pushed on a
 		// `.styleContext` entry, popped when its subtree closes. one array, so
 		// 2,000 nested contexts cost 2,000 values and no recursion.
@@ -863,6 +978,9 @@ public struct ViewNode: ArenaBackedView, Identified {
 				buffer.endElement()
 			case .popStyleContext:
 				contexts.removeLast()
+			case .popScope(let previous, let ordinal):
+				scope = previous
+				controlOrdinal = ordinal
 			case .chain(let nodes, let index):
 				switch nodes[Int(index)] {
 				case .text(let text, let next):
@@ -890,11 +1008,29 @@ public struct ViewNode: ArenaBackedView, Identified {
 							manifest?.markUsesDesignSystem()
 						}
 					}
-					renderRaw(attrs, controls, site, into: &buffer, harvesting: &manifest)
+					renderRaw(
+						attrs,
+						controls,
+						site,
+						scope: scope,
+						controlOrdinal: controlOrdinal,
+						into: &buffer,
+						harvesting: &manifest
+					)
+					controlOrdinal += Self.unnamedControlCount(controls)
 					push(&stack, nodes, next)
 				case .element(let tag, let isVoid, let attrs, let controls, let firstChild, _, let next):
 					if manifest != nil { Self.harvestClasses(attrs, into: &manifest) }
-					openElement(tag: tag, isVoid: isVoid, attributes: attrs, controls: controls, into: &buffer)
+					openElement(
+						tag: tag,
+						isVoid: isVoid,
+						attributes: attrs,
+						controls: controls,
+						scope: scope,
+						controlOrdinal: controlOrdinal,
+						into: &buffer
+					)
+					controlOrdinal += Self.unnamedControlCount(controls)
 					if isVoid {
 						push(&stack, nodes, next)
 					} else {
@@ -921,6 +1057,17 @@ public struct ViewNode: ArenaBackedView, Identified {
 					push(&stack, nodes, next)
 					stack.append(.popStyleContext)
 					contexts.append(inherited)
+					push(&stack, nodes, firstChild)
+				case .idScope(let salt, let firstChild, _, let next):
+					// transparent: enter the scope, render the children, and
+					// restore the outer one. the ordinals restart inside a scope
+					// because a scope's controls are numbered within it — that is
+					// what makes the same subtree mint the same ids on every
+					// render, and two instances mint different ones.
+					push(&stack, nodes, next)
+					stack.append(.popScope(scope, controlOrdinal))
+					scope = scope.child(salt)
+					controlOrdinal = 0
 					push(&stack, nodes, firstChild)
 				case .islandMount(let island, _, let resize, let firstChild, _, let next):
 					// transparent: the children are the server-rendered
@@ -992,6 +1139,16 @@ public struct ViewNode: ArenaBackedView, Identified {
 		return token == "icon"
 	}
 
+	/// how many control bindings this element leaves to the scope to name.
+	///
+	/// an explicit id is absolute and consumes no ordinal, so a scope's
+	/// ordinals count exactly the controls the walk derives an identity for.
+	private static func unnamedControlCount(_ controls: [ControlBinding]) -> UInt64 {
+		var count: UInt64 = 0
+		for control in controls where control.id == nil { count += 1 }
+		return count
+	}
+
 	private static func push(_ stack: inout [Frame], _ nodes: [ArenaNode], _ index: Int32) {
 		guard index >= 0 else { return }
 		stack.append(.chain(nodes, index))
@@ -1016,6 +1173,8 @@ public struct ViewNode: ArenaBackedView, Identified {
 		isVoid: Bool,
 		attributes: [ElementAttribute],
 		controls: [ControlBinding],
+		scope: IDToken,
+		controlOrdinal: UInt64,
 		into buffer: inout HTMLBuffer
 	) {
 		if controls.isEmpty {
@@ -1028,12 +1187,20 @@ public struct ViewNode: ArenaBackedView, Identified {
 				}
 				return
 			}
-			if attributes.count == 1,
+			// the direct door writes one plain pair, and a scoped pair inside a
+			// scope is not plain: its value is the declaration-site id folded
+			// into the scope path, so it takes the resolving path below. outside
+			// a scope the pair is the one the bag already spells.
+			if attributes.count == 1, !(attributes[0].isScopeResolved && scope != .root),
 				attributes[0].writeSingleDirect(tag: tag.rawValue, isVoid: isVoid, into: &buffer) {
 				return
 			}
 		}
-		let folded = foldedBag(attributes, incoming: wireControls(controls, on: tag.rawValue))
+		let folded = foldedBag(
+			attributes,
+			incoming: wireControls(controls, on: tag.rawValue, scope: scope, ordinal: controlOrdinal),
+			scope: scope
+		)
 		if isVoid {
 			if buffer.voidElementMerged(tag.rawValue, folded) { return }
 			buffer.voidElement(tag.rawValue, folded.map(serializeAttr).joined())
@@ -1044,6 +1211,14 @@ public struct ViewNode: ArenaBackedView, Identified {
 		}
 	}
 
+	/// one bag's pairs, in order, resolved against `scope`.
+	private static func parsedBag(_ attributes: [ElementAttribute], scope: IDToken) -> [ParsedAttr] {
+		var bag: [ParsedAttr] = []
+		bag.reserveCapacity(attributes.count)
+		for attribute in attributes { attribute.appendParsed(into: &bag, scope: scope) }
+		return bag
+	}
+
 	/// the merged attribute list for one element: the element's own bag as
 	/// `base`, then the routing pairs `wireControls` contributes as `incoming`,
 	/// so a control's id replaces a caller-supplied duplicate rather than
@@ -1052,10 +1227,12 @@ public struct ViewNode: ArenaBackedView, Identified {
 	/// one array per side, appended in place — `appendParsed` costs no array of
 	/// its own per attribute, and `mergeAttributes` consumes `base`, so the
 	/// fold moves it instead of copying it.
-	private static func foldedBag(_ attributes: [ElementAttribute], incoming: [ElementAttribute]) -> [ParsedAttr] {
-		var base: [ParsedAttr] = []
-		base.reserveCapacity(attributes.count)
-		for attribute in attributes { attribute.appendParsed(into: &base) }
+	private static func foldedBag(
+		_ attributes: [ElementAttribute],
+		incoming: [ElementAttribute],
+		scope: IDToken
+	) -> [ParsedAttr] {
+		let base = parsedBag(attributes, scope: scope)
 		var incomingBag: [ParsedAttr] = []
 		for attribute in incoming { attribute.appendParsed(into: &incomingBag) }
 		return mergeAttributes(base: base, incoming: incomingBag)
@@ -1075,7 +1252,7 @@ public struct ViewNode: ArenaBackedView, Identified {
 		var stack: [Frame] = [.chain(root.nodes, root.rootFirst)]
 		while let frame = stack.popLast() {
 			switch frame {
-			case .close, .popStyleContext:
+			case .close, .popStyleContext, .popScope:
 				continue
 			case .chain(let nodes, let index):
 				switch nodes[Int(index)] {
@@ -1092,7 +1269,8 @@ public struct ViewNode: ArenaBackedView, Identified {
 					if subPayload.rootFirst >= 0 {
 						stack.append(.chain(subPayload.nodes, subPayload.rootFirst))
 					}
-				case .styleScope(_, let firstChild, _, let next), .styleContext(_, let firstChild, _, let next):
+				case .styleScope(_, let firstChild, _, let next), .styleContext(_, let firstChild, _, let next),
+					.idScope(_, let firstChild, _, let next):
 					// transparent, exactly as at render: no bytes, so no node —
 					// the children are visited before the next sibling.
 					Self.push(&stack, nodes, next)
@@ -1132,6 +1310,8 @@ public struct ViewNode: ArenaBackedView, Identified {
 		_ attrs: [ElementAttribute],
 		_ controls: [ControlBinding],
 		_ site: RawRenderSite,
+		scope: IDToken,
+		controlOrdinal: UInt64,
 		into buffer: inout HTMLBuffer,
 		harvesting manifest: inout DocumentManifest?
 	) {
@@ -1140,11 +1320,11 @@ public struct ViewNode: ArenaBackedView, Identified {
 			return
 		}
 		let mark = buffer.mark
-		for parsed in attrs.flatMap({ $0.parsed() }).reversed() {
+		for parsed in parsedBag(attrs, scope: scope).reversed() {
 			buffer.addAttribute(String(serializeAttr(parsed).dropFirst()))
 		}
 		site.body(&buffer, &manifest)
-		for wire in wireControls(controls, on: "a raw-render node").reversed() {
+		for wire in wireControls(controls, on: "a raw-render node", scope: scope, ordinal: controlOrdinal).reversed() {
 			buffer.addAttribute(routingAttributeText([wire]))
 		}
 		buffer.settlePendingAttributes(from: mark)
@@ -1166,5 +1346,206 @@ extension StyleToken {
 		scratch.removeAll(keepingCapacity: true)
 		writeBytes(into: &scratch)
 		buffer.appendBytes(scratch)
+	}
+}
+
+// MARK: - control wiring doors
+
+/// resolve `controls` against the environment in force, handing it the walk's
+/// identity scope.
+///
+/// ``wireControls(_:on:)`` is the leaf's scope-free door — a host that renders
+/// with no scope in force asks it, and it is the one `Menu` and the settle path
+/// call. this overload is the walk's: it passes `scope` and `ordinal` to the
+/// environment's scope-aware closure, which is where a scoped element's
+/// structural id is minted. with nothing installed the explicit ids still ship
+/// through the scope-free door, exactly as before.
+package func wireControls(
+	_ controls: [ControlBinding],
+	on element: String,
+	scope: IDToken,
+	ordinal: UInt64
+) -> [ElementAttribute] {
+	guard !controls.isEmpty else { return [] }
+	guard let environment = RenderEnvironment.current else {
+		return wireControls(controls, on: element)
+	}
+	return environment.scopedControlAttributes(controls, element, scope, ordinal)
+}
+
+// MARK: - identity scopes
+
+extension IDToken {
+	/// the unscoped root every whole-page render starts at.
+	///
+	/// a page's own declaration-site ids render their declaration as they always
+	/// have at the root, so the scope path is an addition rather than a rewrite:
+	/// `.id("literal")`, `.id(ElementID())` and a minted `c0` all keep the bytes
+	/// they shipped before a scope existed. only a subtree that asked for a
+	/// scope resolves against one.
+	public static let root = IDToken(rawHash: StyleHash.offsetBasis)
+
+	/// `local`'s declaration-site id folded into this scope.
+	///
+	/// the fold is the whole point: a label and the input it names declare two
+	/// ids, both fold into the same scope, and two instances of that component
+	/// fold into different scopes — so each instance's pair agrees with itself
+	/// and with no other instance's.
+	public func scoped(_ local: ElementID) -> IDToken {
+		self == .root ? local.token : child(local.token.hash)
+	}
+}
+
+/// the deterministic fold a hashable key contributes to a scope path.
+enum ScopeSalt {
+	/// fold `key`'s description into an fnv-1a state.
+	///
+	/// fnv-1a rather than `Hasher`: a `Hasher` is seeded per process, so a key's
+	/// identity would differ between two runs of the same server. the `0xff`
+	/// terminator is the same one `StyleHash.combine(_ text:)` appends, so two
+	/// keys cannot concatenate into a third key's byte stream.
+	static func fold(_ key: some CustomStringConvertible) -> UInt64 {
+		var digest = StyleHash()
+		for byte in key.description.utf8 { digest.combine(byte) }
+		digest.combine(0xff as UInt8)
+		return digest.state
+	}
+}
+
+/// the salts the result builder folds into its structural branches.
+///
+/// a branch is an identity: the element in an `if` arm and the element in the
+/// `else` arm are two different elements even when one declaration built both,
+/// so each arm renders under its own scope and an id resolved inside the arm
+/// stays distinct from its sibling's. the salts are spelled once, as fnv-1a
+/// folds of their own names, so they are identical on every run and in an
+/// embedded island.
+enum BranchSalt {
+	/// `if` with no `else`: its content is the present arm or nothing.
+	static let optional = ScopeSalt.fold("webui.branch.optional")
+	/// the `if` arm of an `if`/`else` or the first arm of a `switch`.
+	static let first = ScopeSalt.fold("webui.branch.first")
+	/// the `else` arm of an `if`/`else` or a later arm of a `switch`.
+	static let second = ScopeSalt.fold("webui.branch.second")
+}
+
+// MARK: - scoped attribute resolution
+
+extension ElementAttribute {
+	/// the token this case's `id=` derives from, when it derives from one.
+	///
+	/// `idValue` spells the rendered id; this is the identity behind it, which
+	/// is what ``ViewNode/stableToken`` reports.
+	var idTokenValue: IDToken? {
+		switch self {
+		case .idToken(let token):
+			return token
+		case .scopedID(let local):
+			return local.token
+		default:
+			return nil
+		}
+	}
+
+	/// whether this case names an identity only the render scope can spell.
+	///
+	/// a scoped case carries a declaration-site ``ElementID``: the rendered id is
+	/// that declaration folded into the scope path the node renders under. every
+	/// other case is absolute — an `.idToken` names a target, an `.id("literal")`
+	/// names its own bytes — and resolves without the walk's scope at all.
+	var isScopeResolved: Bool {
+		switch self {
+		case .scopedID, .scopedFor:
+			return true
+		case .aria(let list):
+			for attribute in list where attribute.isScopeResolved { return true }
+			return false
+		default:
+			return false
+		}
+	}
+
+	/// append this case's attributes, resolving a declaration-site id into `scope`.
+	///
+	/// a bag with no scoped case takes ``appendParsed(into:)`` unchanged: the
+	/// static path writes the bytes it always wrote and allocates nothing new.
+	/// a scoped case at the root is not scoped either — the root renders the
+	/// declaration itself, which is what keeps a page's existing ids where they
+	/// were.
+	package func appendParsed(into bag: inout [ParsedAttr], scope: IDToken) {
+		guard scope != .root, isScopeResolved else {
+			appendParsed(into: &bag)
+			return
+		}
+		switch self {
+		case .scopedID(let local):
+			bag.append(scopeResolvedPair(key: "id", local: local, scope: scope))
+		case .scopedFor(let local):
+			bag.append(scopeResolvedPair(key: "for", local: local, scope: scope))
+		case .aria(let list):
+			var resolved: [Aria] = []
+			resolved.reserveCapacity(list.count)
+			for attribute in list {
+				switch attribute {
+				case .labelledbyScoped(let local):
+					resolved.append(.labelledbyToken(scope.scoped(local)))
+				case .describedbyScoped(let local):
+					resolved.append(.describedbyToken(scope.scoped(local)))
+				case .controlsScoped(let local):
+					resolved.append(.controlsToken(scope.scoped(local)))
+				default:
+					resolved.append(attribute)
+				}
+			}
+			ElementAttribute.aria(resolved).appendParsed(into: &bag)
+		default:
+			appendParsed(into: &bag)
+		}
+	}
+
+	/// one escaped quoted pair whose value is `local`'s id inside `scope`.
+	private func scopeResolvedPair(key: String, local: ElementID, scope: IDToken) -> ParsedAttr {
+		ParsedAttr(
+			key: key,
+			keyLower: key,
+			value: htmlEscape(scope.scoped(local).domID),
+			hadValue: true,
+			sourceQuote: "\""
+		)
+	}
+}
+
+extension Aria {
+	/// whether this attribute names a declaration-site id.
+	var isScopeResolved: Bool {
+		switch self {
+		case .labelledbyScoped, .describedbyScoped, .controlsScoped:
+			return true
+		default:
+			return false
+		}
+	}
+}
+
+// MARK: - keyed loops
+
+public extension ForEach {
+	/// repeats one view per element of `data`, each under a scope folded from
+	/// its key.
+	///
+	/// an unkeyed `ForEach(data) { … }` renders every row under the one scope
+	/// that encloses the loop, so a reused row's declaration-site ids are the
+	/// same ids in every row. a keyed loop folds the row's own key into the
+	/// scope, so row 7 and row 8 are two scopes and each row's ids are its own:
+	/// they survive a reorder, and a fragment re-rendered from one row can seed
+	/// the scope it sat at.
+	init<S: Sequence, Key: Hashable & CustomStringConvertible>(
+		_ data: S,
+		id keyOf: (S.Element) -> Key,
+		@ViewBuilder content: (S.Element) -> ViewNode
+	) {
+		self.init(data) { element in
+			content(element).idScope(key: keyOf(element))
+		}
 	}
 }
