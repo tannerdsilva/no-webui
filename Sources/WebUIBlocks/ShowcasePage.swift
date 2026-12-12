@@ -936,9 +936,9 @@ package struct ShowcasePage: View {
                                 .onDismiss { me, _ in [me.remove()] }
                         }
                         demoCard("WebUIModal") {
-                            Dialog(id: ShowcaseRegion.modal) { _ in
+                            Dialog(id: ShowcaseRegion.modal) { title in
                                 Element(.div, [.sheetClass(SheetClass.modalHeader)]) {
-                                    Element(.h2, [.sheetClass(SheetClass.modalTitle)]) { Text("Example Modal") }
+                                    Element(.h2, [.sheetClass(SheetClass.modalTitle), .id(title)]) { Text("Example Modal") }
                                     // the close affordance the shell does not carry: a
                                     // routed button that patches the dialog's region away,
                                     // so the demo shows the one handler shape it always has.
