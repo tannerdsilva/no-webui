@@ -1134,8 +1134,9 @@ struct BehaviourFixturePage: WebPage {
 			body: {
 				// every behaviour page carries the patchable root, so a whole-page
 				// refresh has an element to receive the bytes: the server names it
-				// `WebUIServer.pageRegionID`.
-				Div(id: WebUIServer.pageRegionID) {
+				// `WebUIServer.pageRegion`, and both spellings (the typed token and
+				// the legacy string) are read back by the server.
+				Div(id: WebUIServer.pageRegion) {
 					Raw(.trusted(body))
 					BehaviourFixtureHandlers(store: store)
 				}

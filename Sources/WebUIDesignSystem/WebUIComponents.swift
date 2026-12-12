@@ -1005,6 +1005,25 @@ public typealias TableExpandHandler<RowID: Hashable & Sendable> = @Sendable (Ele
 /// property, so the one logger lives at file scope.
 private let webuiTableLog = Logger(label: "webui.table")
 
+// MARK: - derived control identity
+
+/// the string-suffix door for a derived control id.
+///
+/// ``ExtrasIdentity`` names an indexed child by slot; a routed control is
+/// sometimes named by a caller-derived *spelling* instead — a table row's
+/// rendered id, a tab's rendered id — which has no slot to fold. the readable
+/// arm keeps the 1.x suffix byte for byte, and the token arm folds the
+/// spelling's mint as a salt, so neither arm concatenates a free-hand string.
+extension ExtrasIdentity {
+    /// the child spelled `suffix` — one path segment below this identity.
+    func child(spelling suffix: String) -> ExtrasIdentity {
+        switch self {
+            case .readable(let id): return .readable(id + "-" + suffix)
+            case .token(let token): return .token(token.child(MintedDOMTarget(suffix).token.hash))
+        }
+    }
+}
+
 // MARK: - WebUI Table
 /// a data table with typed column alignment, an optional empty state and the per-row controls a routed page needs.
 ///
@@ -1175,6 +1194,12 @@ public struct WebUITable<RowID: Hashable & Sendable>: View {
 
         // interactive geometry
         let base = id ?? "webui-table"
+        // one identity roots every routed control: the caller's id keeps its
+        // readable spelling (each child spells the 1.x suffix byte for byte),
+        // and the fallback names the table itself. the `id=` attribute, the
+        // `data-component-id` pair and the registered handler all read this
+        // one value, so a control cannot route somewhere it does not render.
+        let controls = ExtrasIdentity.readable(base)
         let hasSelect = selectable && !rows.isEmpty && rowIds.count == rows.count
         let hasExpand = !(rowDetails?.isEmpty ?? true) && !rows.isEmpty
         let visibleColumnCount = headers.indices.filter { !hiddenColumns.contains($0) }.count
@@ -1230,12 +1255,13 @@ public struct WebUITable<RowID: Hashable & Sendable>: View {
                     let h: TableSelectAllHandler = onSelectAll
                     selectAllHandler = { event in await h(me) }
                 }
+                let selectAllID = controls.child("select-all")
                 let selectAllAttrs = wired
-                    ? wiredControlAttributeList(id: "\(base)-select-all", handler: selectAllHandler)
+                    ? selectAllID.wiring(.click, selectAllHandler)
                     : []
                 var spanAttributes: [ElementAttribute] = [
                     .sheetClass(SheetClass.tableSelect),
-                    .id("\(base)-select-all"),
+                    selectAllID.idAttribute,
                     .role(.checkbox),
                     .aria([.checked(AriaChecked(rawValue: state) ?? .no), .label(RenderContext.currentStrings.selectAllRows)]),
                     .tabindex(0),
@@ -1257,14 +1283,15 @@ public struct WebUITable<RowID: Hashable & Sendable>: View {
                     let h: TableSortHandler = onSort
                     sortHandler = { event in await h(me, i) }
                 }
+                let sortID = controls.child("sort", i)
                 let sortAttrs = wired
-                    ? wiredControlAttributeList(id: "\(base)-sort-\(i)", handler: sortHandler)
+                    ? sortID.wiring(.click, sortHandler)
                     : []
                 if let sort, sort.column == i {
                     let aria = sort.direction == .ascending ? "ascending" : "descending"
                     var spanAttributes: [ElementAttribute] = [
                         .class(ClassName(Self.activeSortClass(sort.direction))),
-                        .id("\(base)-sort-\(i)"),
+                        sortID.idAttribute,
                     ]
                     if let hookPrefix { spanAttributes.append(.testHook("\(hookPrefix)-sort-\(i)")) }
                     spanAttributes.append(contentsOf: sortAttrs)
@@ -1277,7 +1304,7 @@ public struct WebUITable<RowID: Hashable & Sendable>: View {
                 } else if sortableColumns.contains(i) {
                     var spanAttributes: [ElementAttribute] = [
                         .sheetClass(SheetClass.sort),
-                        .id("\(base)-sort-\(i)"),
+                        sortID.idAttribute,
                     ]
                     if let hookPrefix { spanAttributes.append(.testHook("\(hookPrefix)-sort-\(i)")) }
                     spanAttributes.append(contentsOf: sortAttrs)
@@ -1329,12 +1356,13 @@ public struct WebUITable<RowID: Hashable & Sendable>: View {
                         let h: TableSelectRowHandler<RowID> = onSelect
                         selectHandler = { event in await h(me, rowID) }
                     }
+                    let selectID = controls.child("select").child(spelling: rowIDSuffix)
                     let selectAttrs = wired
-                        ? wiredControlAttributeList(id: "\(base)-select-\(rowIDSuffix)", handler: selectHandler)
+                        ? selectID.wiring(.click, selectHandler)
                         : []
                     var spanAttributes: [ElementAttribute] = [
                         .sheetClass(SheetClass.tableSelect),
-                        .id("\(base)-select-\(rowIDSuffix)"),
+                        selectID.idAttribute,
                         .role(.checkbox),
                         .aria([.checked(selected ? .yes : .no), .label(RenderContext.currentStrings.selectRow(rowIDSuffix))]),
                         .tabindex(0),
@@ -1352,13 +1380,14 @@ public struct WebUITable<RowID: Hashable & Sendable>: View {
                         let h: TableExpandHandler<RowID> = onToggleExpand
                         expandHandler = { event in await h(me, rowID) }
                     }
+                    let expandID = controls.child("expand").child(spelling: rowIDSuffix)
                     let expandAttrs = wired
-                        ? wiredControlAttributeList(id: "\(base)-expand-\(rowIDSuffix)", handler: expandHandler)
+                        ? expandID.wiring(.click, expandHandler)
                         : []
                     var buttonAttributes: [ElementAttribute] = [
                         .type("button"),
                         .sheetClass(SheetClass.tableExpandBtn),
-                        .id("\(base)-expand-\(rowIDSuffix)"),
+                        expandID.idAttribute,
                     ]
                     if let hookPrefix { buttonAttributes.append(.testHook("\(hookPrefix)-expand-\(rowIDSuffix)")) }
                     if canExpand {
@@ -1725,9 +1754,11 @@ public struct WebUIPagination: View {
     public var body: some View {
         let page = max(1, page)
         let pages = max(1, pages)
-        let escapedBase = id.map { htmlEscape($0) }
-        func pid(_ s: String) -> String? { escapedBase.map { "\($0)-\(s)" } }
-        func rawID(_ s: String) -> String? { id.map { "\($0)-\(s)" } }
+        // one identity roots the pager's controls: the caller's id keeps its
+        // readable spelling, and every control is a named child of it, so the
+        // element's `id=`, the rows-per-page label's `for=` and the registered
+        // handler all read the same value.
+        let controls = id.map { ExtrasIdentity.readable($0) }
 
         let interactiveWanted = onPageChange != nil || onRowsPerPageChange != nil
         if interactiveWanted, id == nil {
@@ -1745,12 +1776,13 @@ public struct WebUIPagination: View {
             prevHandler = { event in await h(me, max(1, page - 1)) }
         }
         var prevAttributes: [ElementAttribute] = [.sheetClass(SheetClass.paginationBtn)]
-        if let prevID = rawID("prev") { prevAttributes.append(.id(prevID)) }
+        let prevIdentity = controls?.child("prev")
+        if let prevIdentity { prevAttributes.append(prevIdentity.idAttribute) }
         prevAttributes.append(.type("button"))
         prevAttributes.append(.aria([.label(RenderContext.currentStrings.previousPage)]))
         if page <= 1 { prevAttributes.append(.flag(.disabled)) }
         if wired {
-            prevAttributes.append(contentsOf: wiredControlAttributeList(id: escapedBase.map { "\($0)-prev" } ?? "", handler: prevHandler))
+            prevAttributes.append(contentsOf: prevIdentity?.wiring(.click, prevHandler) ?? [])
         }
         children.append(Element(.button, prevAttributes) {
             TrustedMarkup("&#8249;", from: .other("entity"))
@@ -1769,11 +1801,12 @@ public struct WebUIPagination: View {
                     pageHandler = { event in await h(me, n) }
                 }
                 var attributes: [ElementAttribute] = [.class(ClassName(cls))]
-                if let pageID = rawID("page-\(n)") { attributes.append(.id(pageID)) }
+                let pageIdentity = controls?.child("page", n)
+                if let pageIdentity { attributes.append(pageIdentity.idAttribute) }
                 attributes.append(.type("button"))
                 if isActive { attributes.append(.aria([.current(.page)])) }
                 if wired {
-                    attributes.append(contentsOf: wiredControlAttributeList(id: escapedBase.map { "\($0)-page-\(n)" } ?? "", handler: pageHandler))
+                    attributes.append(contentsOf: pageIdentity?.wiring(.click, pageHandler) ?? [])
                 }
                 children.append(Element(.button, attributes) { Text(String(n)) }.viewNode)
             }
@@ -1786,12 +1819,13 @@ public struct WebUIPagination: View {
             nextHandler = { event in await h(me, min(pages, page + 1)) }
         }
         var nextAttributes: [ElementAttribute] = [.sheetClass(SheetClass.paginationBtn)]
-        if let nextID = rawID("next") { nextAttributes.append(.id(nextID)) }
+        let nextIdentity = controls?.child("next")
+        if let nextIdentity { nextAttributes.append(nextIdentity.idAttribute) }
         nextAttributes.append(.type("button"))
         nextAttributes.append(.aria([.label(RenderContext.currentStrings.nextPage)]))
         if page >= pages { nextAttributes.append(.flag(.disabled)) }
         if wired {
-            nextAttributes.append(contentsOf: wiredControlAttributeList(id: escapedBase.map { "\($0)-next" } ?? "", handler: nextHandler))
+            nextAttributes.append(contentsOf: nextIdentity?.wiring(.click, nextHandler) ?? [])
         }
         children.append(Element(.button, nextAttributes) {
             TrustedMarkup("&#8250;", from: .other("entity"))
@@ -1811,13 +1845,10 @@ public struct WebUIPagination: View {
             // `harvestClasses` reads only `.class` bags, and `select` is one of
             // the 17 `ControlClass` tokens that mark `usesDesignSystem`.
             var selectAttributes: [ElementAttribute] = [.class(ClassName(SheetClass.select.css))]
-            if let rowsID = rawID("rows") { selectAttributes.append(.id(rowsID)) }
+            let rowsIdentity = controls?.child("rows")
+            if let rowsIdentity { selectAttributes.append(rowsIdentity.idAttribute) }
             if wired {
-                selectAttributes.append(contentsOf: wiredControlAttributeList(
-                    id: escapedBase.map { "\($0)-rows" } ?? "",
-                    event: .change,
-                    handler: rowsHandler
-                ))
+                selectAttributes.append(contentsOf: rowsIdentity?.wiring(.change, rowsHandler) ?? [])
             }
             var options: [ViewNode] = []
             for opt in rowsPerPageOptions {
@@ -1828,9 +1859,9 @@ public struct WebUIPagination: View {
             // the rows-per-page select is a form control: name it with an
             // explicit `for` when the control carries an id, or wrap the
             // control when it does not — either way the association is real.
-            if let rowsID = pid("rows") {
+            if let rowsIdentity {
                 children.append(Element(.span, [.sheetClass(SheetClass.paginationMeta)]) {
-                    Element(.label, [.for(rowsID)]) { Text(RenderContext.currentStrings.rowsPerPage) }
+                    Element(.label, [.for(rowsIdentity.spelling)]) { Text(RenderContext.currentStrings.rowsPerPage) }
                     Element(.select, selectAttributes) { options }
                 }.viewNode)
             } else {
@@ -2009,30 +2040,36 @@ public struct WebUITree<ID: Hashable & Sendable>: View {
 
     public var body: some View {
         let interactive = onToggle != nil && id != nil
+        // every row is a child of one identity: `{id}` roots the tree, its
+        // node group is `{id}-node`, and each row adds the node's rendered
+        // spelling. the handler inverts exactly that fold, so the row it
+        // dispatches for is the row the attribute named.
+        let root = id.map { ExtrasIdentity.readable($0) }
+        let nodeGroup = root.map { $0.child("node") }
         var attributes: [ElementAttribute] = [
             .class(ClassName(interactive ? "tree tree--interactive" : "tree")),
             .role(.tree),
         ]
-        if let id = id {
-            attributes.append(.id(id))
+        if let root {
+            attributes.append(root.idAttribute)
         }
-        if let onToggle, let id = id {
+        if let onToggle, let id = id, let root, let nodeGroup {
             // the container handler decodes the clicked row's control id back
             // into the typed node identity: every row id is rooted at this
             // tree's own id, so the suffix after `{id}-node-` is the node's
             // rendered spelling, and the node whose spelling matches is the
             // node the handler receives.
-            let prefix = id + "-node-"
+            let prefix = nodeGroup.spelling + "-"
             let handler: EventHandler = { event in
                 guard let target = event.targetID, target.hasPrefix(prefix) else { return [] }
                 let suffix = String(target.dropFirst(prefix.count))
                 guard let node = Self.findNode(in: nodes, spelling: suffix) else { return [] }
                 return await onToggle(ElementRef.stable(id), node.id)
             }
-            attributes.append(contentsOf: wiredControlAttributeList(id: id, event: .click, handler: handler))
+            attributes.append(contentsOf: root.wiring(.click, handler))
         }
         return Element(.div, attributes) {
-            for node in nodes { renderNode(node, level: 1, interactive: interactive) }
+            for node in nodes { renderNode(node, level: 1, interactive: interactive, nodeGroup: nodeGroup) }
         }
     }
 
@@ -2048,7 +2085,7 @@ public struct WebUITree<ID: Hashable & Sendable>: View {
         return nil
     }
 
-    private func renderNode(_ node: Node, level: Int, interactive: Bool) -> ViewNode {
+    private func renderNode(_ node: Node, level: Int, interactive: Bool, nodeGroup: ExtrasIdentity?) -> ViewNode {
         let hasChildren = !(node.children?.isEmpty ?? true)
         let isOpen = hasChildren && expanded.contains(node.id)
         let nodeCls = isOpen ? "tree__node tree__node--open" : "tree__node"
@@ -2059,8 +2096,8 @@ public struct WebUITree<ID: Hashable & Sendable>: View {
         if hasChildren { nodeAttributes.append(.role(.group)) }
 
         var rowAttributes: [ElementAttribute] = [.class(ClassName(rowCls))]
-        if let base = id {
-            rowAttributes.append(.id("\(base)-node-\(renderedID(node.id))"))
+        if let nodeGroup {
+            rowAttributes.append(nodeGroup.child(spelling: renderedID(node.id)).idAttribute)
         }
         rowAttributes.append(.role(.treeitem))
         rowAttributes.append(.aria([.level(level)]))
@@ -2081,7 +2118,7 @@ public struct WebUITree<ID: Hashable & Sendable>: View {
             }
             if let children = node.children, !children.isEmpty {
                 Element(.div, [.sheetClass(SheetClass.treeChildren)]) {
-                    for child in children { renderNode(child, level: level + 1, interactive: interactive) }
+                    for child in children { renderNode(child, level: level + 1, interactive: interactive, nodeGroup: nodeGroup) }
                 }
             }
         }.viewNode
@@ -2131,6 +2168,9 @@ public struct WebUIBreadcrumb: View {
     public var body: some View {
         let all = items + [current]
         let sep: String = slash ? "/" : "›"
+        // the trail's segments and its ellipsis are children of one identity:
+        // `{id}-item-{n}` and `{id}-ellipsis`, derived rather than assembled.
+        let controls = id.map { ExtrasIdentity.readable($0) }
 
         // which segments render as links (head), which are collapsed into
         // the ellipsis, which render as the tail
@@ -2149,7 +2189,7 @@ public struct WebUIBreadcrumb: View {
                 ]) { Text(item.label) }.viewNode
             }
             var attributes: [ElementAttribute] = [.sheetClass(SheetClass.breadcrumbItem)]
-            if let id { attributes.append(.id("\(id)-item-\(index)")) }
+            if let controls { attributes.append(controls.child("item", index).idAttribute) }
             if let href = item.href {
                 // canonical URL policy: a blocked scheme degrades to plain
                 // text (never an href) — mirrors the Link/Image primitives.
@@ -2166,7 +2206,7 @@ public struct WebUIBreadcrumb: View {
         }
 
         var ellipsisAttributes: [ElementAttribute] = [.type("button"), .sheetClass(SheetClass.breadcrumbEllipsis)]
-        if let id { ellipsisAttributes.append(.id("\(id)-ellipsis")) }
+        if let controls { ellipsisAttributes.append(controls.child("ellipsis").idAttribute) }
         ellipsisAttributes.append(.aria([.label(RenderContext.currentStrings.showOmittedItems)]))
 
         return Element(.nav, [

@@ -19,6 +19,21 @@ import WebUIDesignSystem
 
 // MARK: typed demo identities
 
+/// the live demos' region identities: the ones ``ShowcaseRegion`` (the page's
+/// own vocabulary) does not declare.
+///
+/// the raw value is the readable id the live demo has always rendered, and
+/// `idToken` renders it verbatim — the showcase's byte pin is a published
+/// artifact, so the declaration moves onto an identity without the spelling
+/// moving with it.
+@IDScope
+enum LiveRegion: String {
+	/// the content tab strip: the element a tab switch patches in place.
+	case contentTabs = "content-tabs"
+
+	var idToken: String { rawValue }
+}
+
 /// the content tab strip's vocabulary: the raw values are the readable ids the
 /// live demo has always rendered, and `description` makes the generic
 /// ``TabView``'s derived ids spell them verbatim.
@@ -191,7 +206,7 @@ func contentTabs(_ door: ShowcaseStateDoor) -> some View {
 			TabView.Tab(id: .log, label: "Log"),
 		],
 		activeTab: door.state.activeTab,
-		id: "content-tabs",
+		id: LiveRegion.contentTabs.idToken,
 		onSelect: { me, tabID in
 			let next = door.commit { $0.activeTab = tabID }
 			return [
@@ -225,7 +240,7 @@ func liveChat(_ state: ShowcaseState) -> WebUIMessageScroller {
 	lines.append(WebUITypingIndicator(inline: true).viewNode)
 	return WebUIMessageScroller(
 		height: "22rem",
-		id: "live-chat",
+		id: ShowcaseRegion.liveChat.idToken,
 		ariaLabel: "Live conversation",
 		content: lines
 	)

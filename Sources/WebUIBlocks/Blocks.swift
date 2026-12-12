@@ -18,6 +18,33 @@ import WebUIChart
 // Everything here composes classes that already exist in the sheet, so the
 // orphan-class ratchet is unaffected by this target.
 
+// MARK: - The blocks' identity vocabulary
+
+/// every element a block page names.
+///
+/// a block is static, so most of these ids are anchors rather than routing
+/// targets — but they are still declarations: a page that used to spell
+/// `id: "blk-carousel"` at the call site now names `BlocksRegion.carousel`, and
+/// the spelling is that case's minted token. one identity per element, so a
+/// label and the control its `for=` points at cannot be given two names.
+@IDScope
+enum BlocksRegion {
+	/// the patterns block's carousel track.
+	case carousel
+	/// the patterns block's menu bar.
+	case menubar
+	/// the questionnaire's first prompt: the label's `for=` points here.
+	case questionSetup
+	/// the questionnaire's second prompt: the label's `for=` points here.
+	case questionSurfaces
+	/// the questionnaire's free-text answer: the `LabeledContent` and the
+	/// `Input` it labels share this identity.
+	case questionNote
+	/// the sidebar scaffold's sidebar — a routing key, since a block wires no
+	/// handler and the sidebar only spells its id when one is attached.
+	case sidebar
+}
+
 /// The shipped blocks. The raw value is the name the blocks server takes
 /// (`--block <name>`).
 public enum Block: String, CaseIterable, Sendable {
@@ -449,32 +476,32 @@ public struct PatternsBlock: View {
 			VStack(alignment: .leading, spacing: 8) {
 				Heading("Carousel", level: .h2)
 				Paragraph("Focus the track and use the arrow keys; the dots are anchors, so they jump but cannot track state.")
-				WebUICarousel(id: "blk-carousel", label: "Release highlights", slides: slides)
+				WebUICarousel(id: BlocksRegion.carousel.idToken, label: "Release highlights", slides: slides)
 			}
 
 			VStack(alignment: .leading, spacing: 8) {
 				Heading("Menubar", level: .h2)
 				Paragraph("Hover or tab onto a trigger to open its panel; escape-to-close is the documented divergence.")
-				WebUIMenubar(items: menu, id: "blk-menubar")
+				WebUIMenubar(items: menu, id: BlocksRegion.menubar.idToken)
 			}
 
 			VStack(alignment: .leading, spacing: 8) {
 				Heading("Questionnaire", level: .h2)
 				WebUICard(elevation: .outlined) {
 					VStack(alignment: .leading, spacing: 16) {
-						LabeledContent(label: "How was the setup?", controlID: "blk-q1", required: true,
+						LabeledContent(label: "How was the setup?", controlID: BlocksRegion.questionSetup.idToken, required: true,
 							helper: "Pick the closest answer.") {
 							WebUIRadioGroup(options: [
 								.init("Effortless"), .init("Fine"), .init("Painful"),
 							], selected: "Fine")
 						}
-						LabeledContent(label: "Which surfaces do you use?", controlID: "blk-q2") {
+						LabeledContent(label: "Which surfaces do you use?", controlID: BlocksRegion.questionSurfaces.idToken) {
 							WebUICheckboxGroup(options: [
 								.init("Dashboard", checked: true), .init("Blocks"), .init("Charts", checked: true),
 							])
 						}
-						LabeledContent(label: "Anything else?", controlID: "blk-q3", count: "0 / 200") {
-							Input(id: "blk-q3", name: "notes", placeholder: "Optional", type: .text)
+						LabeledContent(label: "Anything else?", controlID: BlocksRegion.questionNote.idToken, count: "0 / 200") {
+							Input(id: BlocksRegion.questionNote.idToken, name: "notes", placeholder: "Optional", type: .text)
 						}
 						Button("Submit answers", class: ClassName(SheetClass.button.css), type: .submit)
 							.sheetClass(SheetClass.buttonPrimary)
@@ -511,7 +538,7 @@ public struct SidebarBlock: View {
 		let rail = mode == .rail
 		let sidebar = WebUISidebar<NavItem>(items: WebUIBlocks.navItems,
 			activeID: .overview,
-			id: "block-sidebar",
+			id: BlocksRegion.sidebar.idToken,
 			style: rail ? .rail : .full,
 			header: "Acme"
 		)

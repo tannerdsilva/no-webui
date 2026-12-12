@@ -19,17 +19,26 @@ public struct WebUICarousel: View {
     /// accessible name for the scroll region
     public let label: String
     /// one entry per slide, in order.
-    /// // erased: a slide list is runtime-heterogeneous data (a caller's array of
-    /// mixed slide views), held as a plain array with no builder closure. N19 site.
-    public let slides: [any View]
+    ///
+    /// the 11.0 spelling is a node list: a slide is materialized where the
+    /// caller builds it, so the track appends nodes instead of re-bridging
+    /// erased views on every render.
+    public let slides: [ViewNode]
     public let showsDots: Bool
 
-    // erased: a runtime-heterogeneous slide list (see `slides`).
-    public init(id: String, label: String, showsDots: Bool = true, slides: [any View]) {
+    public init(id: String, label: String, showsDots: Bool = true, slides: [ViewNode]) {
         self.id = id
         self.label = label
         self.showsDots = showsDots
         self.slides = slides
+    }
+
+    /// the compatibility door for a caller that still holds erased views.
+    ///
+    /// each slide becomes the node it would have bridged to, which renders the
+    /// same bytes; the `[ViewNode]` door above is the 11.0 spelling.
+    public init(id: String, label: String, showsDots: Bool = true, slides: [any View]) {
+        self.init(id: id, label: label, showsDots: showsDots, slides: slides.map { $0.viewNode })
     }
 
     public var body: some View {
@@ -44,7 +53,7 @@ public struct WebUICarousel: View {
         var slideNodes: [ViewNode] = []
         for (i, slide) in slides.enumerated() {
             slideNodes.append(Element(.div, [.sheetClass(SheetClass.carouselSlide), .idToken(slideTokens[i])]) {
-                slide.viewNode
+                slide
             }.viewNode)
         }
         var dotNodes: [ViewNode] = []

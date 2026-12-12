@@ -961,6 +961,10 @@ public struct TabView<ID: Hashable & Sendable>: View {
 	/// one tab's attributes, in the renderer's order: the class ladder, the
 	/// tab role with its selected state, the data payload, the derived id,
 	/// then the routing pair.
+	///
+	/// the tab's identity is a child of the strip's: `{base}-{tabID}`, folded
+	/// once and read by the `id=` attribute and the handler registration so the
+	/// two cannot name different elements.
 	private func tabAttributes(_ tab: Tab, base: String?, me: ElementRef) -> [ElementAttribute] {
 		let tabID = renderedID(tab.id)
 		var tabClass = SheetClass.tabsTab.css
@@ -971,12 +975,11 @@ public struct TabView<ID: Hashable & Sendable>: View {
 			.aria([.selected(tab.id == activeTab ? .yes : .no)]),
 			.data(name: "tab", value: tabID),
 		]
-		if let base { attributes.append(.id("\(base)-\(tabID)")) }
-		if let onSelect, let base {
+		let identity = base.map { ExtrasIdentity.readable($0).child(spelling: tabID) }
+		if let identity { attributes.append(identity.idAttribute) }
+		if let onSelect, let identity {
 			let handler = onSelect
-			attributes.append(contentsOf: wiredControlAttributeList(
-				id: "\(base)-\(tabID)", handler: { _ in await handler(me, tab.id) }
-			))
+			attributes.append(contentsOf: identity.wiring(.click, { _ in await handler(me, tab.id) }))
 		}
 		return attributes
 	}
