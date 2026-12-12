@@ -5,6 +5,35 @@ import WebUIWorkspaces
 // MARK: - Data & rich display extras
 // ============================================================================
 
+// MARK: - Structural identity
+
+/// the identity a data component's children derive from.
+///
+/// one token is the whole value. a component the caller named mints its token
+/// from that readable id, so two calendars — or two boards — on one page keep
+/// distinct child ids; a component the caller left unnamed falls back to the
+/// domain token its own declaration names (the shape ``ChartRoot/automatic``
+/// uses), so a child id is always a token derivation
+/// (`root.child("calendar.day").child(index)`) and never a string folded from
+/// another string.
+struct DataIdentity: Sendable, Hashable {
+    /// the 8-byte identity every child id derives from.
+    let token: IDToken
+
+    /// the identity for a component the caller may have named.
+    ///
+    /// `domain` names the component family, not one instance: it is folded only
+    /// when the caller named no id, so an id-less component still derives a
+    /// token from its own declaration instead of from a fallback string.
+    init(_ id: String?, domain: StaticString) {
+        if let id, !id.isEmpty {
+            self.token = MintedDOMTarget(id).token
+        } else {
+            self.token = IDToken.root.child(domain)
+        }
+    }
+}
+
 // MARK: WebUI Calendar
 /// a month grid calendar with selectable/today/event days.
 public struct WebUICalendar: View {
@@ -24,7 +53,7 @@ public struct WebUICalendar: View {
     public let month: String
     public let weekdays: [String]
     public let days: [Day]
-    /// stable component id — the routing anchor; also prefixes child day ids.
+    /// stable component id — the routing anchor; also seeds the day ids.
     public let id: String?
     public let onChange: EventHandler?
     public init(month: String, weekdays: [String] = ["S", "M", "T", "W", "T", "F", "S"], days: [Day],
@@ -34,8 +63,13 @@ public struct WebUICalendar: View {
     }
 
     public var body: some View {
+        let identity = DataIdentity(id, domain: "calendar")
         var attributes: [ElementAttribute] = [.sheetClass(SheetClass.calendar)]
-        if let id { attributes += wiredControlAttributeList(id: id, event: .click, handler: onChange) }
+        if let id {
+            attributes += wiredControlAttributeList(id: id, event: .click, handler: onChange)
+        } else {
+            attributes.append(.idToken(identity.token))
+        }
         return Element(.div, attributes) {
             Element(.div, [.sheetClass(SheetClass.calendarHeader)]) {
                 Element(.div, [.sheetClass(SheetClass.calendarMonth)]) { Text(month) }
@@ -49,14 +83,14 @@ public struct WebUICalendar: View {
             }
             Element(.div, [.sheetClass(SheetClass.calendarGrid)]) {
                 weekdays.map { weekday in Element(.div, [.sheetClass(SheetClass.calendarWeekday)]) { Text(weekday) } }
-                days.enumerated().map { dayNode($0.element, index: $0.offset) }
+                days.enumerated().map { dayNode($0.element, index: $0.offset, identity: identity) }
             }
         }
     }
 
     /// one day cell: the modifier classes in the order the sheet appends them,
-    /// then the routed child id, then the number and its event dots.
-    private func dayNode(_ day: Day, index: Int) -> ViewNode {
+    /// then the day's structural id, then the number and its event dots.
+    private func dayNode(_ day: Day, index: Int, identity: DataIdentity) -> ViewNode {
         var classes = SheetClass.calendarDay.css
         if day.muted { classes += " " + SheetClass.calendarDayMuted.css }
         if day.selected { classes += " " + SheetClass.calendarDaySelected.css }
@@ -64,7 +98,7 @@ public struct WebUICalendar: View {
         if day.inRange { classes += " " + SheetClass.calendarDayRange.css }
         if day.events > 0 { classes += " " + SheetClass.calendarDayEvent.css }
         var attributes: [ElementAttribute] = [.class(ClassName(classes))]
-        if let id { attributes.append(.id("\(id)-day-\(index)")) }
+        attributes.append(.idToken(identity.token.child("calendar.day").child(index)))
         return Element(.button, attributes) {
             Text(String(day.num))
             if day.events > 0 {
@@ -137,7 +171,7 @@ public struct WebUITimeZonePicker: View {
     public struct Entry: Sendable { public let city: String; public let offset: String; public let selected: Bool
         public init(_ city: String, offset: String, selected: Bool = false) { self.city = city; self.offset = offset; self.selected = selected } }
     public let entries: [Entry]
-    /// stable component id — the routing anchor; also prefixes child entry ids.
+    /// stable component id — the routing anchor; also seeds the entry ids.
     public let id: String?
     public let onSelect: EventHandler?
     public init(entries: [Entry], id: String? = nil, onSelect: EventHandler? = nil) {
@@ -145,8 +179,13 @@ public struct WebUITimeZonePicker: View {
     }
 
     public var body: some View {
+        let identity = DataIdentity(id, domain: "time-zone-picker")
         var attributes: [ElementAttribute] = [.sheetClass(SheetClass.tzPicker)]
-        if let id { attributes += wiredControlAttributeList(id: id, event: .click, handler: onSelect) }
+        if let id {
+            attributes += wiredControlAttributeList(id: id, event: .click, handler: onSelect)
+        } else {
+            attributes.append(.idToken(identity.token))
+        }
         return Element(.div, attributes) {
             Element(.div, [.sheetClass(SheetClass.tzPickerSearch)]) {
                 VoidElement(.input, [.type("search"), .placeholder(RenderContext.currentStrings.findTimezone)])
@@ -155,7 +194,7 @@ public struct WebUITimeZonePicker: View {
                 entries.enumerated().map { index, entry in
                     let selectedClass = entry.selected ? " " + SheetClass.tzSelected.css : ""
                     var row: [ElementAttribute] = [.class(ClassName(SheetClass.tz.css + selectedClass))]
-                    if let id { row.append(.id("\(id)-tz-\(index)")) }
+                    row.append(.idToken(identity.token.child("time-zone-picker.entry").child(index)))
                     return Element(.div, row) {
                         Element(.span, [.sheetClass(SheetClass.tzCity)]) { Text(entry.city) }
                         Element(.span, [.sheetClass(SheetClass.tzOffset)]) { Text(entry.offset) }
@@ -172,7 +211,7 @@ public struct WebUICountryPicker: View {
     public struct Entry: Sendable { public let flag: String; public let name: String; public let code: String; public let offset: String
         public init(flag: String, name: String, code: String, offset: String) { self.flag = flag; self.name = name; self.code = code; self.offset = offset } }
     public let entries: [Entry]
-    /// stable component id — the routing anchor; also prefixes child row ids.
+    /// stable component id — the routing anchor; also seeds the row ids.
     public let id: String?
     public let onSelect: EventHandler?
     public init(entries: [Entry], id: String? = nil, onSelect: EventHandler? = nil) {
@@ -180,8 +219,13 @@ public struct WebUICountryPicker: View {
     }
 
     public var body: some View {
+        let identity = DataIdentity(id, domain: "country-picker")
         var attributes: [ElementAttribute] = [.sheetClass(SheetClass.countryPicker)]
-        if let id { attributes += wiredControlAttributeList(id: id, event: .click, handler: onSelect) }
+        if let id {
+            attributes += wiredControlAttributeList(id: id, event: .click, handler: onSelect)
+        } else {
+            attributes.append(.idToken(identity.token))
+        }
         return Element(.div, attributes) {
             Element(.div, [.sheetClass(SheetClass.countryPickerSearch)]) {
                 VoidElement(.input, [.type("search"), .placeholder(RenderContext.currentStrings.searchCountries)])
@@ -189,7 +233,7 @@ public struct WebUICountryPicker: View {
             Element(.div, [.sheetClass(SheetClass.countryPickerList)]) {
                 entries.enumerated().map { index, entry in
                     var row: [ElementAttribute] = [.sheetClass(SheetClass.countryPickerRow)]
-                    if let id { row.append(.id("\(id)-row-\(index)")) }
+                    row.append(.idToken(identity.token.child("country-picker.row").child(index)))
                     return Element(.div, row) {
                         Element(.span, [.sheetClass(SheetClass.countryPickerFlag)]) { Text(entry.flag) }
                         Element(.span, [.sheetClass(SheetClass.countryPickerName)]) { Text(entry.name) }
@@ -260,63 +304,100 @@ public struct WebUIKanban: View {
     public let columns: [Column]
     /// stable board id. when set (or when `reorderInputID` is) the board emits
     /// `data-reorder` and a hidden input the new column order is written into.
-    /// the board's id-bearing direct children are the reorder items, so each
-    /// column gets `id == "<orderInputID>-col-<index>"` — without ids the
-    /// engine has nothing to reorder and the drag writes an empty order.
+    /// the board's id-bearing direct children are the reorder items, so every
+    /// column carries a token derived from the board's own identity — without
+    /// ids the engine has nothing to reorder and the drag writes an empty order.
     ///
     /// the same id arms cross-column card drag: every column body becomes a
-    /// `data-drag-source` + `data-drop-target` for the board's group, each card
-    /// gets an id and `draggable="true"`, and the engine writes the whole
-    /// arrangement (`{"<body-id>": ["<card-id>", …]}`) into the hidden
-    /// `"<id>-cards"` input after a drop. with no id the board is inert — no
-    /// drag attributes, no card ids, nothing that promises a move the page
-    /// cannot deliver.
+    /// `data-drag-source` + `data-drop-target` for the board's minted
+    /// ``DragGroup``, each card gets a structural id and `draggable="true"`, and
+    /// the engine writes the whole arrangement
+    /// (`{"<body-id>": ["<card-id>", …]}`) into the board's `cards` input after a
+    /// drop. with no id the board does not drag — no drag attributes, no card
+    /// ids, nothing that promises a move the page cannot deliver.
     public let id: String?
-    /// the hidden input the engine writes the dragged order into. `nil` derives
-    /// `"<id>-order"` from `id`; with neither, the board is inert — no attribute,
-    /// no input, nothing that promises a reorder the page cannot deliver.
+    /// the hidden input the engine writes the dragged order into. `nil` mints one
+    /// at a declaration site — the reorder target and the input's own `id=` are
+    /// then one ``ElementID``, so the pair cannot drift. with neither `id` nor
+    /// this, the board is inert: no attribute, no input, nothing that promises a
+    /// reorder the page cannot deliver.
     public let reorderInputID: String?
 
     public init(columns: [Column], id: String? = nil, reorderInputID: String? = nil) {
         self.columns = columns; self.id = id; self.reorderInputID = reorderInputID
     }
 
-    /// the hidden input's id, or `nil` when the board names neither.
-    private var orderInputID: String? {
-        if let reorderInputID, !reorderInputID.isEmpty { return reorderInputID }
-        if let id, !id.isEmpty { return "\(id)-order" }
-        return nil
+    /// one board's minted identity: the root every child token derives from, the
+    /// drag group its bodies name, and the two hidden inputs the engine writes.
+    ///
+    /// the ids are `ElementID()`s, so each reads the declaration site below
+    /// rather than a string, and a re-render mints the same two. they render as
+    /// their tokens (`.idToken`) because `Reorder(target:)` and
+    /// `DropOrderInput(target:)` name `ElementID.domID`: the input's `id=` and the
+    /// attribute that points at it are then the same bytes, not two spellings.
+    private struct Board: Sendable {
+        let identity: DataIdentity
+        let group: DragGroupName?
+        /// the minted order input, when the caller named no id of its own.
+        let order: ElementID?
+        /// the caller's own order input id, when they named one.
+        let inputID: String?
+        /// the minted cards input the arrangement lands in.
+        let cards: ElementID
+
+        /// whether this board writes an order at all — with neither, it is inert.
+        var reorders: Bool { order != nil || inputID != nil }
     }
 
-    /// the drag group and its order input; both `nil` when the board has no id.
-    private var dragGroup: String? {
-        guard let id, !id.isEmpty else { return nil }
-        return id
-    }
-
-    private var cardInputID: String? {
-        dragGroup.map { "\($0)-cards" }
+    /// this board's identity for one render.
+    private var board: Board {
+        let named: String? = (id?.isEmpty ?? true) ? nil : id
+        let callerInput: String? = (reorderInputID?.isEmpty ?? true) ? nil : reorderInputID
+        let order: ElementID? = (callerInput == nil && named != nil) ? ElementID() : nil
+        return Board(
+            identity: DataIdentity(named, domain: "kanban"),
+            group: named.map { DragGroupName($0) },
+            order: order,
+            inputID: callerInput,
+            cards: ElementID()
+        )
     }
 
     public var body: some View {
+        let board = self.board
         var attributes: [ElementAttribute] = [.sheetClass(SheetClass.kanban)]
-        if let id { attributes.append(.id(id)) }
-        if let orderInputID { attributes.append(.behavior(Reorder(inputID: orderInputID))) }
+        if let id, !id.isEmpty {
+            attributes.append(.id(id))
+        } else {
+            attributes.append(.idToken(board.identity.token))
+        }
+        if let order = board.order {
+            attributes.append(.behavior(Reorder(target: order)))
+        } else if let inputID = board.inputID {
+            attributes.append(.behavior(Reorder(inputID: inputID)))
+        }
         return Group {
             Element(.div, attributes) {
-                columns.enumerated().map { columnNode($0.element, index: $0.offset) }
+                columns.enumerated().map { columnNode($0.element, index: $0.offset, board: board) }
             }
-            if let orderInputID {
+            if let order = board.order {
                 VoidElement(.input, [
-                    .id(orderInputID),
+                    .idToken(order.token),
+                    .type("hidden"),
+                    .name("order"),
+                    .value(""),
+                ])
+            } else if let inputID = board.inputID {
+                VoidElement(.input, [
+                    .id(inputID),
                     .type("hidden"),
                     .name("order"),
                     .value(""),
                 ])
             }
-            if let cardInputID {
+            if board.group != nil {
                 VoidElement(.input, [
-                    .id(cardInputID),
+                    .idToken(board.cards.token),
                     .type("hidden"),
                     .name("cards"),
                     .value(""),
@@ -325,16 +406,18 @@ public struct WebUIKanban: View {
         }
     }
 
-    /// one column: its reorder id, its header count, then the drag-enabled body.
-    private func columnNode(_ column: Column, index: Int) -> ViewNode {
+    /// one column: its structural id, its header count, then the drag-enabled body.
+    private func columnNode(_ column: Column, index: Int, board: Board) -> ViewNode {
         var columnAttributes: [ElementAttribute] = [.sheetClass(SheetClass.kanbanColumn)]
-        if let orderInputID { columnAttributes.append(.id("\(orderInputID)-col-\(index)")) }
         var bodyAttributes: [ElementAttribute] = [.sheetClass(SheetClass.kanbanBody)]
-        if let dragGroup { bodyAttributes.append(.id("\(dragGroup)-body-\(index)")) }
-        if let dragGroup, let cardInputID {
-            bodyAttributes.append(.behavior(DragSource(group: dragGroup)))
-            bodyAttributes.append(.behavior(DropTarget(group: dragGroup)))
-            bodyAttributes.append(.behavior(DropOrderInput(inputID: cardInputID)))
+        if board.reorders {
+            columnAttributes.append(.idToken(board.identity.token.child("kanban.column").child(index)))
+        }
+        if let group = board.group {
+            bodyAttributes.append(.idToken(board.identity.token.child("kanban.body").child(index)))
+            bodyAttributes.append(.behavior(DragSource(group: group)))
+            bodyAttributes.append(.behavior(DropTarget(group: group)))
+            bodyAttributes.append(.behavior(DropOrderInput(target: board.cards)))
         }
         return Element(.div, columnAttributes) {
             Element(.div, [.sheetClass(SheetClass.kanbanHeader)]) {
@@ -342,25 +425,25 @@ public struct WebUIKanban: View {
                 Element(.span, [.sheetClass(SheetClass.kanbanCount)]) { Text(String(column.cards.count)) }
             }
             Element(.div, bodyAttributes) {
-                column.cards.enumerated().map { cardNode($0.element, column: index, index: $0.offset) }
+                column.cards.enumerated().map { cardNode($0.element, column: index, index: $0.offset, board: board) }
             }
         }.viewNode
     }
 
-    /// one card: its per-board id, the drag flag, the tag strip and the meta foot.
-    private func cardNode(_ card: Card, column: Int, index: Int) -> ViewNode {
+    /// one card: its structural id, the drag flag, the tag strip and the meta foot.
+    private func cardNode(_ card: Card, column: Int, index: Int, board: Board) -> ViewNode {
         let wipClass = card.wip ? " " + SheetClass.kanbanCardWip.css : ""
         var attributes: [ElementAttribute] = [
             .class(ClassName(SheetClass.kanbanCard.css + wipClass)),
         ]
-        if let dragGroup { attributes.append(.id("\(dragGroup)-card-\(column)-\(index)")) }
-        if dragGroup != nil { attributes.append(.draggable(true)) }
+        if board.group != nil {
+            attributes.append(.idToken(board.identity.token.child("kanban.card").child(column).child(index)))
+            attributes.append(.draggable(true))
+        }
         return Element(.div, attributes) {
             Text(card.title)
             if !card.tags.isEmpty {
-                // unstyled debt: the sheet declares no `kanban__card-tags` rule, so
-                // this has no generated token and stays a string.
-                Element(.div, [.class(ClassName("kanban__card-tags"))]) {
+                Element(.div, [.sheetClass(SheetClass.kanbanCardTags)]) {
                     card.tags.enumerated().map { tagIndex, tag in
                         let variant = [SheetClass.kanbanCardTagBlue, .kanbanCardTagAmber, .kanbanCardTagViolet][tagIndex % 3]
                         return Element(.span, [.class(ClassName(SheetClass.kanbanCardTag.css + " " + variant.css))]) { Text(tag) }
@@ -400,6 +483,7 @@ public struct WebUIDataSheet: View {
     public init(cells: [Cell]) { self.cells = cells }
 
     public var body: some View {
+        let identity = DataIdentity(nil, domain: "data-sheet")
         var model = SheetModel(rows: min(64, max(Self.previewRows + 1, 24)), columns: 8)
         model.geometry.frozenRows = 0
         model.geometry.frozenColumns = 0
@@ -436,6 +520,7 @@ public struct WebUIDataSheet: View {
             if address == active { classes += " " + SheetClass.sheetCellSelected.css }
             return Element(.div, [
                 .class(ClassName(classes)),
+                .idToken(identity.token.child("sheet.cell").child(row).child(column)),
                 .data(name: "ref", value: address.a1),
             ]) {
                 Text(value.displayText)
@@ -450,7 +535,7 @@ public struct WebUIDataSheet: View {
             }.viewNode
         }
 
-        return Element(.div, [.sheetClass(SheetClass.sheet)]) {
+        return Element(.div, [.sheetClass(SheetClass.sheet), .idToken(identity.token)]) {
             Element(.div, [.sheetClass(SheetClass.sheetFormula)]) {
                 Element(.span, [.sheetClass(SheetClass.sheetCellref)]) { Text(active.a1) }
                 Element(.span, [.sheetClass(SheetClass.sheetFx)]) { Text("fx") }

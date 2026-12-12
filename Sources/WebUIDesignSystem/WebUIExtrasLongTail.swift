@@ -33,6 +33,8 @@ public struct WebUICarousel: View {
     }
 
     public var body: some View {
+        let identity = DataIdentity(id, domain: "carousel")
+        let slideTokens = slides.indices.map { identity.token.child("carousel.slide").child($0) }
         let track: [ElementAttribute] = [
             .sheetClass(SheetClass.carouselTrack),
             .tabindex(0),
@@ -41,7 +43,7 @@ public struct WebUICarousel: View {
         ]
         var slideNodes: [ViewNode] = []
         for (i, slide) in slides.enumerated() {
-            slideNodes.append(Element(.div, [.sheetClass(SheetClass.carouselSlide), .id("\(id)-\(i)")]) {
+            slideNodes.append(Element(.div, [.sheetClass(SheetClass.carouselSlide), .idToken(slideTokens[i])]) {
                 slide.viewNode
             }.viewNode)
         }
@@ -50,7 +52,7 @@ public struct WebUICarousel: View {
             for i in slides.indices {
                 dotNodes.append(Element(.a, [
                     .sheetClass(SheetClass.carouselDot),
-                    .href("#\(id)-\(i)"),
+                    .href("#" + slideTokens[i].domID),
                     .aria([.label(RenderContext.currentStrings.slide(i + 1))]),
                 ]) { EmptyView() }.viewNode)
             }
@@ -108,23 +110,29 @@ public struct WebUIMenubar: View {
     }
 
     public var body: some View {
+        let identity = DataIdentity(id, domain: "menubar")
         var root: [ElementAttribute] = [.sheetClass(SheetClass.menubar)]
-        if let id { root.append(.id(id)) }
+        if let id, !id.isEmpty {
+            root.append(.id(id))
+        } else {
+            root.append(.idToken(identity.token))
+        }
         root.append(.aria([.label(RenderContext.currentStrings.mainNavigation)]))
         var itemNodes: [ViewNode] = []
         for (i, item) in items.enumerated() {
+            let panelToken = identity.token.child("menubar.panel").child(i)
             let trigger: [ElementAttribute] = [
                 .type("button"),
                 .sheetClass(SheetClass.menubarTrigger),
                 .aria([
                     .hasPopup(.yes),
                     .expanded(.no),
-                    .controls("\(id ?? "menubar")-panel-\(i)"),
+                    .controlsToken(panelToken),
                 ]),
             ]
             let panel: [ElementAttribute] = [
                 .sheetClass(SheetClass.menubarPanel),
-                .id("\(id ?? "menubar")-panel-\(i)"),
+                .idToken(panelToken),
                 .role(.menu),
             ]
             var entryNodes: [ViewNode] = []
