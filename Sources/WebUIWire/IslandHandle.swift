@@ -171,6 +171,15 @@ public protocol RoomScope: Sendable {
 	static var namespace: String { get }
 	/// this room's name inside the namespace, e.g. `main`.
 	var roomName: String { get }
+	/// the room's identity on the wire.
+	///
+	/// a **requirement**, not only an extension property: `RoomIngress(room: some
+	/// RoomScope)` calls it generically, and a generic call reads the protocol
+	/// witness — so a conformer that must keep a legacy wire spelling overrides
+	/// this, and the override is what the generic door sees. leaving it as an
+	/// extension-only member silently substituted `<namespace>:<name>` for the
+	/// conformer's own spelling (the `DOMTarget.idToken` trap again).
+	var roomID: RoomID { get }
 }
 
 extension RoomScope {

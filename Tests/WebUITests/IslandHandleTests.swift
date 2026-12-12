@@ -307,6 +307,33 @@ struct IslandHandleTests {
 	}
 }
 
+// MARK: - the room-scope witness
+
+/// a scope that must keep a legacy wire spelling: it overrides `roomID`.
+private struct LegacyWireRoom: RoomScope {
+	static let namespace = "canva"
+	var roomName: String { "main" }
+	var roomID: RoomID { RoomID("canva") }
+}
+
+/// a scope that takes the derived `<namespace>:<name>` spelling.
+private struct DerivedWireRoom: RoomScope {
+	static let namespace = "docs"
+	var roomName: String { "main" }
+}
+
+@Suite("room scope witness")
+struct RoomScopeWitnessTests {
+	/// a generic caller is exactly what `RoomIngress(room:)` is: it reads the
+	/// protocol witness, so a conformer's override must be the value it sees.
+	@Test("a room scope's own wire spelling survives the generic door")
+	func overrideIsTheWitness() {
+		func wireID(_ scope: some RoomScope) -> String { scope.roomID.rawValue }
+		#expect(wireID(LegacyWireRoom()) == "canva")
+		#expect(wireID(DerivedWireRoom()) == "docs:main")
+	}
+}
+
 // MARK: - helpers
 
 /// whether `digits` is exactly eight lowercase base36 characters.
