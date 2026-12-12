@@ -90,3 +90,75 @@ extension FragmentPatch {
 		.remove(targetToken: target.idToken)
 	}
 }
+
+// MARK: - the token and typed-sibling doors
+
+// a caller that already holds the 8-byte token skips the `idToken` spelling
+// above until the patch renders; a caller naming a sibling target gets the
+// typed `before:` instead of a string. the string doors stay — they are the
+// compatibility spelling until `U30`.
+
+extension FragmentPatch {
+	/// replace a target named by its token.
+	public static func replace(
+		_ token: IDToken,
+		transition: Bool? = nil,
+		@ViewBuilder content: () -> ViewNode
+	) -> FragmentPatch {
+		.replace(targetToken: token.domID, content: content(), transition: transition)
+	}
+
+	/// morph a target named by its token.
+	public static func morph(
+		_ token: IDToken,
+		transition: Bool? = nil,
+		@ViewBuilder content: () -> ViewNode
+	) -> FragmentPatch {
+		.morph(targetToken: token.domID, content: content(), transition: transition)
+	}
+
+	/// append a view block to a target named by its token, after `before` when given.
+	public static func append(
+		_ token: IDToken,
+		before: String? = nil,
+		transition: Bool? = nil,
+		@ViewBuilder content: () -> ViewNode
+	) -> FragmentPatch {
+		.append(targetToken: token.domID, content: content(), before: before, transition: transition)
+	}
+
+	/// append a view block to a target named by its token, before a typed sibling.
+	public static func append(
+		_ token: IDToken,
+		before sibling: some DOMTarget,
+		transition: Bool? = nil,
+		@ViewBuilder content: () -> ViewNode
+	) -> FragmentPatch {
+		.append(targetToken: token.domID, content: content(), before: sibling.idToken, transition: transition)
+	}
+
+	/// replace a token-named target's text with `value`.
+	public static func text(
+		_ token: IDToken,
+		_ value: String,
+		transition: Bool? = nil
+	) -> FragmentPatch {
+		.text(targetToken: token.domID, value: value, transition: transition)
+	}
+
+	/// remove a token-named target from the document.
+	public static func remove(_ token: IDToken) -> FragmentPatch {
+		.remove(targetToken: token.domID)
+	}
+
+	/// append a view block before a typed sibling target — the typed `before:`
+	/// door beside the string one above.
+	public static func append(
+		_ target: some DOMTarget,
+		before sibling: some DOMTarget,
+		transition: Bool? = nil,
+		@ViewBuilder content: () -> ViewNode
+	) -> FragmentPatch {
+		.append(targetToken: target.idToken, content: content(), before: sibling.idToken, transition: transition)
+	}
+}

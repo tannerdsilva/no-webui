@@ -19,18 +19,60 @@
 /// a region is declared by the view that renders it (`beginRegion` /
 /// `endRegion` around the subtree); the buffer records only its hash, never its
 /// bytes, so a session's diff state is 8 bytes per region rather than a page.
+///
+/// two storages, one identity, on the same rule as ``ComponentID``: a typed
+/// ``IDToken`` or the legacy string spelling, with equality and hashing
+/// normalized over ``rawValue`` — a region declared by token is the same
+/// region the finished html spells.
 public struct RegionID: Hashable, Sendable, ExpressibleByStringLiteral {
+	/// how a region id carries its identity.
+	package enum Storage: Sendable, Hashable {
+		/// a typed identity; the spelling is derived on demand.
+		case token(IDToken)
+		/// the rendered id itself — the compatibility door until wave 5 locks it.
+		case legacy(String)
+	}
+
+	package let storage: Storage
+
 	/// the id the page knows the region by.
-	public let rawValue: String
+	public var rawValue: String {
+		switch storage {
+			case .token(let token): return token.domID
+			case .legacy(let value): return value
+		}
+	}
 
 	public init(rawValue: String) {
-		self.rawValue = rawValue
+		self.storage = .legacy(rawValue)
+	}
+
+	/// a region from its 8-byte token: no heap allocation until the id renders.
+	public init(_ token: IDToken) {
+		self.storage = .token(token)
+	}
+
+	/// a region from a typed dom target, spelled exactly as that target renders.
+	public init(_ target: some DOMTarget) {
+		self.storage = .legacy(target.idToken)
 	}
 
 	/// a literal id, so a policy or a test can name a region directly:
 	/// `excluded: ["live-turn-text"]`.
 	public init(stringLiteral: String) {
-		self.rawValue = stringLiteral
+		self.storage = .legacy(stringLiteral)
+	}
+
+	// equality and hashing are over the rendered id, never the storage case.
+	public static func == (lhs: RegionID, rhs: RegionID) -> Bool {
+		switch (lhs.storage, rhs.storage) {
+			case (.token(let left), .token(let right)): return left == right
+			default: return lhs.rawValue == rhs.rawValue
+		}
+	}
+
+	public func hash(into hasher: inout Hasher) {
+		hasher.combine(rawValue)
 	}
 }
 

@@ -8,10 +8,54 @@
 
 // MARK: - ComponentID
 /// the identity an event names — the `data-component-id` the router minted for a component.
+///
+/// two storages, one identity: an 8-byte ``IDToken`` (no heap until the id
+/// renders) or the legacy string spelling. equality and hashing normalize over
+/// the *rendered* id, never the storage case, because the wire only ever
+/// carries bytes — a handler registered under `.token(t)` must fire for the
+/// engine's string frame `t.domID`, so the two are one value.
 public struct ComponentID: Sendable, Hashable, ExpressibleByStringLiteral {
-    public let value: String
-    public init(_ value: String) { self.value = value }
-    public init(stringLiteral: String) { self.value = stringLiteral }
+	/// how a component id carries its identity.
+	package enum Storage: Sendable, Hashable {
+		/// a typed identity; the spelling is derived on demand.
+		case token(IDToken)
+		/// the rendered id itself — the compatibility door until wave 5 locks it.
+		case legacy(String)
+	}
+
+	package let storage: Storage
+
+	/// the rendered id: what `data-component-id` writes and the router routes by.
+	public var value: String {
+		switch storage {
+			case .token(let token): return token.domID
+			case .legacy(let value): return value
+		}
+	}
+
+	/// an id from its rendered spelling.
+	public init(_ value: String) { self.storage = .legacy(value) }
+
+	/// an id from its 8-byte token: no heap allocation until the id renders.
+	public init(_ token: IDToken) { self.storage = .token(token) }
+
+	/// an id from a typed dom target, spelled exactly as that target renders.
+	public init(_ target: some DOMTarget) { self.storage = .legacy(target.idToken) }
+
+	public init(stringLiteral: String) { self.storage = .legacy(stringLiteral) }
+
+	// equality and hashing are over the rendered id, never the storage case.
+	// the fast path compares two tokens without spelling either one.
+	public static func == (lhs: ComponentID, rhs: ComponentID) -> Bool {
+		switch (lhs.storage, rhs.storage) {
+			case (.token(let left), .token(let right)): return left == right
+			default: return lhs.value == rhs.value
+		}
+	}
+
+	public func hash(into hasher: inout Hasher) {
+		hasher.combine(value)
+	}
 }
 
 // MARK: - EventData
@@ -368,6 +412,19 @@ extension EventData {
 // the wire conformances: `WSIncoming`/`WSOutgoing` decode and encode these on a
 // host. embedded has no reflection to synthesize them, and an island never
 // reads a websocket frame.
-extension ComponentID: Codable {}
+//
+// `ComponentID`'s conformance is hand-written: the identity is the rendered
+// id, so both storages encode as the one bare string the wire has always
+// carried, and a decoded id lands in the legacy storage.
+extension ComponentID: Codable {
+	public init(from decoder: any Decoder) throws {
+		self.init(try decoder.singleValueContainer().decode(String.self))
+	}
+
+	public func encode(to encoder: any Encoder) throws {
+		var container = encoder.singleValueContainer()
+		try container.encode(value)
+	}
+}
 extension EventData: Codable {}
 #endif

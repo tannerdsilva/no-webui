@@ -48,6 +48,48 @@ public struct ControlBinding: Sendable {
 			return .refresh
 		}
 	}
+
+	// MARK: the typed doors
+
+	// the id a client reports is the rendered `data-component-id`, so these
+	// doors convert a typed identity once, here, instead of at every call site
+	// that would otherwise spell a string.
+
+	/// bind a handler to a component named by its 8-byte token.
+	public init(
+		id: IDToken,
+		event: HTMLEvent = .click,
+		outcome handler: @escaping OutcomeHandler
+	) {
+		self.init(id: ComponentID(id), event: event, outcome: handler)
+	}
+
+	/// bind an action to a component named by its 8-byte token.
+	public init(
+		id: IDToken,
+		event: HTMLEvent = .click,
+		perform action: @escaping @Sendable () async throws -> Void
+	) {
+		self.init(id: ComponentID(id), event: event, perform: action)
+	}
+
+	/// bind a handler to the component id a typed dom target renders as.
+	public init(
+		target: some DOMTarget,
+		event: HTMLEvent = .click,
+		outcome handler: @escaping OutcomeHandler
+	) {
+		self.init(id: ComponentID(target), event: event, outcome: handler)
+	}
+
+	/// bind an action to the component id a typed dom target renders as.
+	public init(
+		target: some DOMTarget,
+		event: HTMLEvent = .click,
+		perform action: @escaping @Sendable () async throws -> Void
+	) {
+		self.init(id: ComponentID(target), event: event, perform: action)
+	}
 }
 
 // MARK: - the inline action

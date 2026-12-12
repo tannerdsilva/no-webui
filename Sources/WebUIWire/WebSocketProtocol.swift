@@ -212,6 +212,57 @@ extension FragmentUpdate {
     public static func remove(_ target: some DOMTarget) -> FragmentUpdate {
         remove(id: target.idToken)
     }
+
+    // MARK: the token doors
+
+    // a caller holding the 8-byte token renders the dom id once, here, and the
+    // frame carries the same bytes the string factory spells. the typed
+    // `before:` spells a sibling's id too, so two targets can never drift.
+
+    /// Insert `html` as a child of the token-named target.
+    public static func append(
+        _ token: IDToken,
+        html: String,
+        before: String? = nil,
+        transition: Bool? = nil
+    ) -> FragmentUpdate {
+        append(id: token.domID, html: html, before: before, transition: transition)
+    }
+
+    /// Insert `html` as a child of the token-named target, before a typed sibling.
+    public static func append(
+        _ token: IDToken,
+        html: String,
+        before sibling: some DOMTarget,
+        transition: Bool? = nil
+    ) -> FragmentUpdate {
+        append(id: token.domID, html: html, before: sibling.idToken, transition: transition)
+    }
+
+    /// Insert `html` as a child of `target`, before a typed sibling target.
+    public static func append(
+        _ target: some DOMTarget,
+        html: String,
+        before sibling: some DOMTarget,
+        transition: Bool? = nil
+    ) -> FragmentUpdate {
+        append(id: target.idToken, html: html, before: sibling.idToken, transition: transition)
+    }
+
+    /// Write `value` into the token-named target's text content.
+    public static func text(_ token: IDToken, value: String, transition: Bool? = nil) -> FragmentUpdate {
+        text(id: token.domID, value: value, transition: transition)
+    }
+
+    /// Reconcile the token-named target's subtree in place.
+    public static func morph(_ token: IDToken, html: String, transition: Bool? = nil) -> FragmentUpdate {
+        morph(id: token.domID, html: html, transition: transition)
+    }
+
+    /// Remove the token-named target from the document.
+    public static func remove(_ token: IDToken) -> FragmentUpdate {
+        remove(id: token.domID)
+    }
 }
 
 #if !hasFeature(Embedded)
