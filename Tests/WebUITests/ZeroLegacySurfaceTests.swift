@@ -509,6 +509,19 @@ struct ZeroLegacySurfaceTests {
 				"Sources/WebUISignatureIsland/",
 			]
 		),
+		Door(
+			name: "deprecatedDeclaration",
+			pattern: #"@available\(\*,\s*deprecated"#,
+			note: """
+				a declaration marked deprecated. 12.0 ships zero of them: the retirement swept \
+				every `@available(*, deprecated, …)` spelling out of `Sources/`, so this door is \
+				a hard zero with no allowances — a ratchet, not an audit. a new one is a second \
+				spelling of a name the tree has already settled, so it fails here instead of \
+				shipping beside its replacement.
+				""",
+			sample: #"@available(*, deprecated, message: "probe") func probe() {}"#,
+			allowances: []
+		),
 	]
 
 	// MARK: reading the tree
@@ -611,6 +624,7 @@ struct ZeroLegacySurfaceTests {
 		"stringPageScope",
 		"rawDeclHelper",
 		"canvasRGBA",
+		"deprecatedDeclaration",
 	]
 
 	@Test("the census scans every source file and covers exactly the retired doors")
@@ -697,6 +711,7 @@ struct ZeroLegacySurfaceTests {
 			"stringPageScope",
 			"rawDeclHelper",
 			"canvasRGBA",
+			"deprecatedDeclaration",
 		] {
 			let door = try #require(Self.doors.first { $0.name == name }, "door '\(name)' left the census")
 			#expect(door.allowances.isEmpty, "door '\(name)' is a hard zero; it must not acquire allowances")
