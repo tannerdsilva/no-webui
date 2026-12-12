@@ -183,7 +183,7 @@ struct ZeroLegacySurfaceTests {
 				),
 				Allowance(
 					path: "Sources/WebUIDesignSystem/WebUIExtrasLongTail.swift",
-					count: 2,
+					count: 1,
 					why: """
 						`WebUICarousel.slides` and its `[any View]` initializer — the \
 						runtime-heterogeneous slide list. U25c adds the `[ViewNode]` door and \
@@ -341,44 +341,6 @@ struct ZeroLegacySurfaceTests {
 			sample: #"let probe = Div(id: "probe") { Text("x") }"#,
 			allowances: [
 				Allowance(
-					path: "Sources/WebUIBlocks/Blocks.swift",
-					count: 4,
-					why: """
-						the four readable block ids U25c re-derives from `@IDScope` tokens: \
-						`blk-carousel`, `blk-menubar`, `blk-q3`, `block-sidebar`. U25c is the \
-						retiring slice; the block pages pass the derived token instead.
-						"""
-				),
-				Allowance(
-					path: "Sources/WebUIBlocks/ShowcaseLive.swift",
-					count: 2,
-					why: """
-						the two readable live-region ids U25c re-derives: `content-tabs` and \
-						`live-chat`. U25c is the retiring slice.
-						"""
-				),
-				Allowance(
-					path: "Sources/WebUIDesignSystem/SwiftUIControlsBridge.swift",
-					count: 1,
-					why: """
-						the tab control's `id: "\\(base)-\\(tabID)"` — the freehand pair U25c \
-						replaces with one structural token, kept identical to the \
-						`wiredControlAttributeList` registration so the attribute and the \
-						handler name the same element. U25c is the retiring slice.
-						"""
-				),
-				Allowance(
-					path: "Sources/WebUIDesignSystem/WebUIComponents.swift",
-					count: 4,
-					why: """
-						the four routed table controls' `wiredControlAttributeList(id: \
-						"\\(base)-…")` spellings (`select-all`, `sort-\\(i)`, `select-…`, \
-						`expand-…`) that U25c re-derives from one root token. U25c is the \
-						retiring slice; the attribute and the registration use the same \
-						expression there.
-						"""
-				),
-				Allowance(
 					path: "Sources/WebUIProbe/Desktop.swift",
 					count: 6,
 					why: """
@@ -411,31 +373,7 @@ struct ZeroLegacySurfaceTests {
 				`.id(_ token: IDToken)`, or `.region(...)`), whose id renders from the token.
 				""",
 			sample: #"let probe = Div { Text("x") }.id("probe")"#,
-			allowances: [
-				Allowance(
-					path: "Sources/WebUIDesignSystem/SwiftUIControlsBridge.swift",
-					count: 4,
-					why: """
-						four interpolated sub-element ids: the tab control's `\\(base)-\\(tabID)` is \
-						the freehand pair U25c re-derives (its second spelling is the \
-						`wiredControlAttributeList` registration, counted by `stringInitID`); the \
-						stepper-button, date-picker-day and navbar-link suffixes derive from the \
-						component's public `String? id` — the 10.x parameter the generic-ID slice \
-						converts.
-						"""
-				),
-				Allowance(
-					path: "Sources/WebUIDesignSystem/WebUIComponents.swift",
-					count: 8,
-					why: """
-						eight: five are the routed table controls' `.id("\\(base)-…")` attributes \
-						(`select-all`, both `sort-\\(i)` branches, `select-…`, `expand-…`) that \
-						U25c re-derives from one root token; three are tree-row, breadcrumb-item \
-						and breadcrumb-ellipsis suffixes deriving from the component's public \
-						`String? id` (10.x parameter, the generic-ID slice's conversion).
-						"""
-				),
-			]
+			allowances: []
 		),
 		Door(
 			name: "stringLabelFor",
@@ -478,33 +416,10 @@ struct ZeroLegacySurfaceTests {
 				a child element id built by string interpolation (`.id("\\(base)-suffix")`). \
 				11.0's spelling is structural — `root.child("suffix").domID` over one token — \
 				so a parent and its children share one derived identity instead of \
-				concatenated names. the two remaining families are audited below.
+				concatenated names. hard zero.
 				""",
 			sample: #".id("\(child)-suffix")"#,
-			allowances: [
-				Allowance(
-					path: "Sources/WebUIDesignSystem/SwiftUIControlsBridge.swift",
-					count: 4,
-					why: """
-						every `.id("…")` in this file interpolates a base: `\\(id)-suffix`, \
-						`\\(id)-day-\\(i)`, `\\(id)-link-\\(index)`, `\\(base)-\\(tabID)`. the tab pair \
-						is U25c's (it is also the `wiredControlAttributeList` registration); the \
-						other three append a structural suffix to the component's public \
-						`String? id` — converting them rides on that parameter's typed \
-						replacement.
-						"""
-				),
-				Allowance(
-					path: "Sources/WebUIDesignSystem/WebUIComponents.swift",
-					count: 8,
-					why: """
-						every `.id("…")` here interpolates: the five routed table-control \
-						attributes are U25c's; the tree-row, breadcrumb-item and \
-						breadcrumb-ellipsis suffixes append to the component's public `String? \
-						id` (10.x parameter — the generic-ID slice's conversion).
-						"""
-				),
-			]
+			allowances: []
 		),
 		Door(
 			name: "targetIDSplit",
@@ -550,15 +465,6 @@ struct ZeroLegacySurfaceTests {
 						while wave-2–4 pages migrate. the typed door is `pageRegion`; the \
 						constant retires when the last page adopts \
 						`.region(WebUIServer.pageRegion)`.
-						"""
-				),
-				Allowance(
-					path: "Sources/WebUISmokeTest/BehaviourFixturePage.swift",
-					count: 1,
-					why: """
-						the behaviour fixture's `Div(id: WebUIServer.pageRegionID)` — the last \
-						page still rendering the legacy region spelling; it moves to \
-						`.region(WebUIServer.pageRegion)` with the constant's retirement.
 						"""
 				),
 			]
