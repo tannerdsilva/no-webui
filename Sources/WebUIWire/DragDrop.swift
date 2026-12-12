@@ -18,6 +18,13 @@ public struct DragSource: Behavior {
 		self.group = group
 	}
 
+	/// mark the drag source of a typed board: the group is the minted
+	/// `dg-<8 base36>` spelling, so two boards cannot accept each other's cards
+	/// by sharing a hand-written string.
+	public init(group: some DragGroup) {
+		self.init(group: group.groupName)
+	}
+
 	public func attribute() -> DragSourceAttribute {
 		DragSourceAttribute(group: group)
 	}
@@ -45,6 +52,11 @@ public struct DropTarget: Behavior {
 
 	public init(group: String) {
 		self.group = group
+	}
+
+	/// accept the drags of a typed board, by its minted group name.
+	public init(group: some DragGroup) {
+		self.init(group: group.groupName)
 	}
 
 	public func attribute() -> DropTargetAttribute {
@@ -79,6 +91,17 @@ public struct DropOrderInput: Behavior {
 
 	public init(inputID: String) {
 		self.inputID = inputID
+	}
+
+	/// name the input by the dom target it is, so the input's own `id=` and
+	/// the order's destination are one declaration.
+	public init(target: some DOMTarget) {
+		self.init(inputID: target.idToken)
+	}
+
+	/// name the input by its declaration-site element id.
+	public init(target: ElementID) {
+		self.init(inputID: target.domID)
 	}
 
 	public func attribute() -> DropOrderInputAttribute {

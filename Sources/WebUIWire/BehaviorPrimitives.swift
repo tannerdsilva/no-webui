@@ -75,6 +75,14 @@ public struct ScrollKey: Behavior {
 		self.key = key
 	}
 
+	/// remember the offset under a typed storage key.
+	///
+	/// the client reads the minted `sk-<8 base36>` spelling, so the seed a
+	/// `StorageKey` conformance declares never reaches the wire.
+	public init(key: some StorageKey) {
+		self.init(key: key.storageName)
+	}
+
 	public func attribute() -> ScrollKeyAttribute {
 		ScrollKeyAttribute(key: key)
 	}
@@ -109,6 +117,16 @@ public struct ScrollTo: Behavior {
 		self.id = id
 	}
 
+	/// scroll a dom target's rendered id into view.
+	public init(id: some DOMTarget) {
+		self.init(id: id.idToken)
+	}
+
+	/// scroll a declaration-site element id into view.
+	public init(id: ElementID) {
+		self.init(id: id.domID)
+	}
+
 	public func attribute() -> ScrollToAttribute {
 		ScrollToAttribute(id: id)
 	}
@@ -140,6 +158,11 @@ public struct DraftIdentity: Behavior {
 
 	public init(key: String) {
 		self.key = key
+	}
+
+	/// remember the draft under a typed storage key's minted spelling.
+	public init(key: some StorageKey) {
+		self.init(key: key.storageName)
 	}
 
 	public func attribute() -> DraftIdentityAttribute {
@@ -213,6 +236,16 @@ public struct FocusReturn: Behavior {
 		self.id = id
 	}
 
+	/// return focus to a dom target's rendered id.
+	public init(id: some DOMTarget) {
+		self.init(id: id.idToken)
+	}
+
+	/// return focus to a declaration-site element id.
+	public init(id: ElementID) {
+		self.init(id: id.domID)
+	}
+
 	public func attribute() -> FocusReturnAttribute {
 		FocusReturnAttribute(id: id)
 	}
@@ -258,6 +291,16 @@ public struct FocusInto: Behavior {
 
 	public init(id: String = "") {
 		self.id = id
+	}
+
+	/// focus a dom target's rendered id inside the region.
+	public init(id: some DOMTarget) {
+		self.init(id: id.idToken)
+	}
+
+	/// focus a declaration-site element id inside the region.
+	public init(id: ElementID) {
+		self.init(id: id.domID)
 	}
 
 	public func attribute() -> FocusIntoAttribute {
@@ -357,6 +400,16 @@ public struct DrawerToggle: Behavior {
 		self.drawerID = drawerID
 	}
 
+	/// flip the drawer rooted at a dom target's rendered id.
+	public init(drawerID: some DOMTarget) {
+		self.init(drawerID: drawerID.idToken)
+	}
+
+	/// flip the drawer rooted at a declaration-site element id.
+	public init(drawerID: ElementID) {
+		self.init(drawerID: drawerID.domID)
+	}
+
 	public func attribute() -> DrawerToggleAttribute {
 		DrawerToggleAttribute(drawerID: drawerID)
 	}
@@ -387,6 +440,16 @@ public struct Reorder: Behavior {
 
 	public init(inputID: String) {
 		self.inputID = inputID
+	}
+
+	/// write the new order into a typed dom target's element.
+	public init(target: some DOMTarget) {
+		self.init(inputID: target.idToken)
+	}
+
+	/// write the new order into a declaration-site element id.
+	public init(target: ElementID) {
+		self.init(inputID: target.domID)
 	}
 
 	public func attribute() -> ReorderAttribute {
@@ -540,6 +603,16 @@ public struct SkipTarget: Behavior {
 
 	public init(id: String) {
 		self.id = id
+	}
+
+	/// move focus to a dom target's rendered id.
+	public init(id: some DOMTarget) {
+		self.init(id: id.idToken)
+	}
+
+	/// move focus to a declaration-site element id.
+	public init(id: ElementID) {
+		self.init(id: id.domID)
 	}
 
 	public func attribute() -> SkipTargetAttribute {

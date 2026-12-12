@@ -262,4 +262,101 @@ extension View {
 		_ = consume self
 		return node.adding(attributes: [.behavior(BindClass(className: className, path: path))])
 	}
+
+	// MARK: - typed identity doors
+	//
+	// each string door above keeps its bytes; these take the typed identity and
+	// spell it once, here. a `some DOMTarget` contributes its rendered id (an
+	// anchor target's slug included), an `ElementID` its declaration-site id,
+	// and a `some StorageKey` the minted client-facing key — so a call site that
+	// already holds the identity never re-spells it.
+
+	/// return focus to a dom target's rendered id after the next patch.
+	public consuming func focusReturn(_ target: some DOMTarget) -> ViewNode {
+		let node = viewNode
+		_ = consume self
+		return node.adding(attributes: [.behavior(FocusReturn(id: target.idToken))])
+	}
+
+	/// return focus to a declaration-site element id after the next patch.
+	public consuming func focusReturn(_ local: ElementID) -> ViewNode {
+		let node = viewNode
+		_ = consume self
+		return node.adding(attributes: [.behavior(FocusReturn(id: local.domID))])
+	}
+
+	/// focus a dom target's rendered id inside a region a patch replaced.
+	public consuming func focusInto(_ target: some DOMTarget) -> ViewNode {
+		let node = viewNode
+		_ = consume self
+		return node.adding(attributes: [.behavior(FocusInto(id: target.idToken))])
+	}
+
+	/// focus a declaration-site element id inside a region a patch replaced.
+	public consuming func focusInto(_ local: ElementID) -> ViewNode {
+		let node = viewNode
+		_ = consume self
+		return node.adding(attributes: [.behavior(FocusInto(id: local.domID))])
+	}
+
+	/// open and close the drawer rooted at a dom target's rendered id.
+	public consuming func drawerToggle(_ target: some DOMTarget) -> ViewNode {
+		let node = viewNode
+		_ = consume self
+		return node.adding(attributes: [.behavior(DrawerToggle(drawerID: target.idToken))])
+	}
+
+	/// open and close the drawer rooted at a declaration-site element id.
+	public consuming func drawerToggle(_ local: ElementID) -> ViewNode {
+		let node = viewNode
+		_ = consume self
+		return node.adding(attributes: [.behavior(DrawerToggle(drawerID: local.domID))])
+	}
+
+	/// the dom target a skip link moves focus to.
+	public consuming func skipTarget(_ target: some DOMTarget) -> ViewNode {
+		let node = viewNode
+		_ = consume self
+		return node.adding(attributes: [.behavior(SkipTarget(id: target.idToken))])
+	}
+
+	/// the declaration-site element id a skip link moves focus to.
+	public consuming func skipTarget(_ local: ElementID) -> ViewNode {
+		let node = viewNode
+		_ = consume self
+		return node.adding(attributes: [.behavior(SkipTarget(id: local.domID))])
+	}
+
+	/// scroll a dom target's rendered id into view, with the engine's flash contract.
+	public consuming func scrollTo(_ target: some DOMTarget) -> ViewNode {
+		let node = viewNode
+		_ = consume self
+		return node.adding(attributes: [.behavior(ScrollTo(id: target.idToken))])
+	}
+
+	/// scroll a declaration-site element id into view.
+	public consuming func scrollTo(_ local: ElementID) -> ViewNode {
+		let node = viewNode
+		_ = consume self
+		return node.adding(attributes: [.behavior(ScrollTo(id: local.domID))])
+	}
+
+	/// remember this region's scroll offset under a typed storage key.
+	public consuming func scrollKey(_ key: some StorageKey) -> ViewNode {
+		let node = viewNode
+		_ = consume self
+		return node.adding(attributes: [.behavior(ScrollKey(key: key))])
+	}
+
+	/// remember this control's unsubmitted value under a typed storage key,
+	/// starting from `seed` when the server rendered one.
+	public consuming func draft(id key: some StorageKey, seed: String = "") -> ViewNode {
+		var attributes: [ElementAttribute] = [.behavior(DraftIdentity(key: key))]
+		if !seed.isEmpty {
+			attributes.append(.behavior(DraftSeed(text: seed)))
+		}
+		let node = viewNode
+		_ = consume self
+		return node.adding(attributes: attributes)
+	}
 }

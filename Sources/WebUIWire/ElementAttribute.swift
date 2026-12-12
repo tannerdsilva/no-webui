@@ -92,6 +92,33 @@ public enum ElementAttribute: Sendable, Hashable {
 	// call sites until `T33` deprecates them, so a consumer migrates one door at
 	// a time and the served markup never moves underneath it.
 
+	/// identity
+	///
+	/// the four id-bearing doors below spell the one `id=` key the string
+	/// `.id` spells, and the two `for=` doors spell the label reference. a case
+	/// payload is a concrete `IDToken` or `ElementID` — never an `any DOMTarget`
+	/// — so a bag that rides an arena node carries no existential box, and the
+	/// rendered spelling is derived where it is written instead of at every
+	/// call site.
+
+	/// a dom target's rendered id, carried as its 8-byte token.
+	case idToken(IDToken)
+
+	/// an element id minted at a declaration site.
+	case scopedID(ElementID)
+
+	/// the `for=` reference to a token's rendered id.
+	case forToken(IDToken)
+
+	/// the `for=` reference to a declaration-site element id.
+	case scopedFor(ElementID)
+
+	/// a readable in-page anchor's fragment slug, rendered verbatim as `id=`.
+	case anchorID(String)
+
+	/// the opt-in `data-testid` hook a gate addresses, beside the opaque id.
+	case testHook(String)
+
 	/// a declared style's class: `class="w-<token>"`, nothing inline.
 	///
 	/// the `Style` is kept rather than lowered to a string, because the class
@@ -146,6 +173,25 @@ extension ElementAttribute {
 		return true
 	}
 
+	/// the id this case renders, when it renders one.
+	///
+	/// `mergeAttributes` keeps the first `id=` entry and the arena's stable
+	/// identity is that same first entry, so both readers ask this one
+	/// accessor instead of re-listing the id-bearing cases and drifting apart
+	/// the first time a door is added.
+	var idValue: String? {
+		switch self {
+		case .id(let value), .anchorID(let value):
+			return value
+		case .idToken(let token):
+			return token.domID
+		case .scopedID(let local):
+			return local.domID
+		default:
+			return nil
+		}
+	}
+
 	/// this case's one plain entry, before escaping: `value` is `nil` for the
 	/// bare form.
 	///
@@ -158,6 +204,16 @@ extension ElementAttribute {
 		switch self {
 		case .id(let v):
 			return (key: "id", value: v)
+		case .idToken(let token):
+			// the token derives the spelling, so the bag stores one word.
+			return (key: "id", value: token.domID)
+		case .scopedID(let local):
+			return (key: "id", value: local.domID)
+		case .anchorID(let slug):
+			// an anchor's id is its slug, rendered verbatim — the one readable
+			// id the vocabulary admits, and the reason the token doors above
+			// store their rendered spelling rather than assuming the opaque one.
+			return (key: "id", value: slug)
 		case .`class`(let v):
 			return (key: "class", value: v.value)
 		case .style(let p, let v):
@@ -212,6 +268,14 @@ extension ElementAttribute {
 			return (key: p.rawValue, value: nil)
 		case .`for`(let v):
 			return (key: "for", value: v)
+		case .forToken(let token):
+			return (key: "for", value: token.domID)
+		case .scopedFor(let local):
+			return (key: "for", value: local.domID)
+		case .testHook(let hook):
+			// a hook is the deliberate readable exception to the opaque id: a
+			// gate needs one selector that does not move when the token does.
+			return (key: "data-testid", value: hook)
 		case .colspan(let v):
 			return (key: "colspan", value: String(v))
 		case .rowspan(let v):
@@ -372,6 +436,33 @@ extension ElementAttribute {
 		ElementAttribute.id(target.idToken)
 	}
 
+	/// an element id minted at a declaration site, as the `id=` value it spells.
+	public static func id(_ local: ElementID) -> ElementAttribute {
+		ElementAttribute.scopedID(local)
+	}
+
+	/// a readable in-page anchor as the id it renders: the fragment slug
+	/// verbatim, never the anchor's opaque token.
+	public static func anchor(_ target: some AnchorScope) -> ElementAttribute {
+		ElementAttribute.anchorID(target.fragmentSlug)
+	}
+
+	/// a declaration-site element id as the `for=` reference a label spells.
+	public static func `for`(_ local: ElementID) -> ElementAttribute {
+		ElementAttribute.scopedFor(local)
+	}
+
+	/// a dom target as the `for=` reference a label spells — the rendered id,
+	/// so an anchor target's slug is the reference, not its opaque token.
+	public static func `for`(_ target: some DOMTarget) -> ElementAttribute {
+		ElementAttribute.for(target.idToken)
+	}
+
+	/// an opt-in `data-testid` hook, beside the element's opaque id.
+	public static func testHook(_ hook: some TestHook) -> ElementAttribute {
+		ElementAttribute.testHook(hook.testID)
+	}
+
 	/// a form field as the name that labels and posts it.
 	///
 	/// `Label(for:)` and `Input(field:)` name the same ``FormField``, and this
@@ -476,7 +567,7 @@ extension ViewNode {
 			switch payload.nodes[Int(payload.rootFirst)] {
 			case .element(_, _, let attrs, _, _, _, _), .rawRender(let attrs, _, _, _):
 				for attribute in attrs {
-					if case .id(let value) = attribute { return value }
+					if let value = attribute.idValue { return value }
 				}
 				return nil
 			case .subArena(let sub, _):
@@ -492,7 +583,7 @@ extension [ElementAttribute] {
 	/// the id the merge would ship from this bag alone: the first one wins.
 	var firstID: String? {
 		for attribute in self {
-			if case .id(let value) = attribute { return value }
+			if let value = attribute.idValue { return value }
 		}
 		return nil
 	}

@@ -168,6 +168,20 @@ public enum Aria: Sendable, Equatable, Hashable {
 	case disabled(Bool)
 	case invalid(Bool)
 	case controls(String)
+
+	// identity doors
+	//
+	// an aria cross-reference points at an element's rendered id. these cases
+	// carry the typed identity (or the declaration-site id) instead of a
+	// string, so the pair cannot name an id nothing renders; the string
+	// `labelledby`/`describedby`/`controls` cases above keep their bytes.
+
+	case labelledbyToken(IDToken)
+	case labelledbyScoped(ElementID)
+	case describedbyToken(IDToken)
+	case describedbyScoped(ElementID)
+	case controlsToken(IDToken)
+	case controlsScoped(ElementID)
 	case level(Int)
 	case valuemin(Int)
 	case valuemax(Int)
@@ -198,6 +212,9 @@ public enum Aria: Sendable, Equatable, Hashable {
 		case .disabled: return "aria-disabled"
 		case .invalid: return "aria-invalid"
 		case .controls: return "aria-controls"
+		case .labelledbyToken, .labelledbyScoped: return "aria-labelledby"
+		case .describedbyToken, .describedbyScoped: return "aria-describedby"
+		case .controlsToken, .controlsScoped: return "aria-controls"
 		case .level: return "aria-level"
 		case .valuemin: return "aria-valuemin"
 		case .valuemax: return "aria-valuemax"
@@ -211,6 +228,10 @@ public enum Aria: Sendable, Equatable, Hashable {
 		switch self {
 		case .label(let v), .labelledby(let v), .describedby(let v),
 		     .controls(let v): return v
+		case .labelledbyToken(let token), .describedbyToken(let token),
+		     .controlsToken(let token): return token.domID
+		case .labelledbyScoped(let local), .describedbyScoped(let local),
+		     .controlsScoped(let local): return local.domID
 		case .hidden(let v): return v.rawValue
 		case .busy(let v): return v.rawValue
 		case .modal(let v): return v.rawValue
@@ -243,6 +264,47 @@ public enum Aria: Sendable, Equatable, Hashable {
 		if let role { out += role.render() }
 		for attribute in attributes { out += attribute.render() }
 		return out
+	}
+}
+
+// MARK: - typed identity doors
+//
+// an aria cross-reference names an element that must exist. these factories
+// take the typed identity and store the rendered spelling, so the reference and
+// the element's own `id=` are derived from one declaration instead of two
+// strings that can drift. a `some DOMTarget` uses its rendered id — an anchor
+// target's slug, not its opaque token — while a bare `IDToken` case stores the
+// token it was handed.
+
+public extension Aria {
+	/// `aria-labelledby` pointing at a dom target's rendered id.
+	static func labelledby(_ target: some DOMTarget) -> Aria {
+		Aria.labelledby(target.idToken)
+	}
+
+	/// `aria-labelledby` pointing at a declaration-site element id.
+	static func labelledby(_ local: ElementID) -> Aria {
+		Aria.labelledbyScoped(local)
+	}
+
+	/// `aria-describedby` pointing at a dom target's rendered id.
+	static func describedby(_ target: some DOMTarget) -> Aria {
+		Aria.describedby(target.idToken)
+	}
+
+	/// `aria-describedby` pointing at a declaration-site element id.
+	static func describedby(_ local: ElementID) -> Aria {
+		Aria.describedbyScoped(local)
+	}
+
+	/// `aria-controls` pointing at a dom target's rendered id.
+	static func controls(_ target: some DOMTarget) -> Aria {
+		Aria.controls(target.idToken)
+	}
+
+	/// `aria-controls` pointing at a declaration-site element id.
+	static func controls(_ local: ElementID) -> Aria {
+		Aria.controlsScoped(local)
 	}
 }
 
