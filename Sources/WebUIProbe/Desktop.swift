@@ -237,40 +237,38 @@ struct DesktopDocument: View {
 			) {
 				Div {
 					Heading("nexus workspace", level: .h2).styled(DesktopStyles.title)
-					WebUIButton(
-						"Sync",
-						appearance: .secondary,
-						size: .sm,
-						id: DesktopRegion.syncButton.idToken,
-						onTap: { _ in
-							let count = desktopSyncCount.withLock { value in
-								value += 1
-								return value
-							}
-							return [
-								FragmentUpdate(.replace(DesktopRegion.syncState) {
-									Span(id: DesktopRegion.syncState) {
-										Text("synced ×\(count)")
-									}
-									.sheetClass(SheetClass.statusBarValue)
-									.testHook(DesktopTestHook.syncState)
-								})
-							]
-						}
-					)
+					Button("Sync", id: DesktopRegion.syncButton.idToken, type: .button)
+					.buttonStyle(.secondary)
+					.controlSize(.sm)
 					.testHook(DesktopTestHook.sync)
+					.onFragments(.click, id: DesktopRegion.syncButton.idToken) { _ in
+						let count = desktopSyncCount.withLock { value in
+							value += 1
+							return value
+						}
+						return [
+							FragmentUpdate(.replace(DesktopRegion.syncState) {
+								Span(id: DesktopRegion.syncState) {
+									Text("synced ×\(count)")
+								}
+								.sheetClass(SheetClass.statusBarValue)
+								.testHook(DesktopTestHook.syncState)
+							})
+						]
+					}
 				}
 				.styled(DesktopStyles.toolbar)
 				.testHook(DesktopTestHook.toolbar)
-				WebUITabBar<DesktopTab>(
+				TabView<DesktopTab>(
 					tabs: [
-						.init(id: .main, title: "main.swift", closable: true),
-						.init(id: .notes, title: "notes.md"),
-						.init(id: .charts, title: "charts.swift"),
+						.init(id: .main, label: "main.swift", closable: true),
+						.init(id: .notes, label: "notes.md"),
+						.init(id: .charts, label: "charts.swift"),
 					],
-					active: .main,
+					activeTab: .main,
 					id: DesktopRegion.tabs.idToken
 				)
+				.tabViewStyle(.windowStrip)
 				Div {
 					WebUISplitView(
 						ratio: 0.28,
