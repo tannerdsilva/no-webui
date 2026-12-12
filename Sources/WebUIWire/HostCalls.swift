@@ -9,7 +9,7 @@
 // `webui_gfx` 5, `webui_input` 7, `webui_link` 6, `webui_worker` 2). three
 // readers share it:
 //
-//   1. the facades (`WebUICore`, `WebUIGraphics`, `WebUIInput`, `WebUILink`,
+//   1. the facades (`WebUICore`, `WebUIGraphics`, `WebUIHostInput`, `WebUILink`,
 //      `WebUIWorker`) call the `@_extern(wasm, module:name:)` declarations, so
 //      a call site imports exactly the symbol it names.
 //   2. the island plugin parses `HostCallDescriptor(...)` out of this file, so
@@ -313,7 +313,7 @@ public enum WebUIGraphics {
 
 /// the input door: the hidden IME element, the clipboard, keymap chords and the
 /// file pickers.
-public enum WebUIInput {
+public enum WebUIHostInput {
 	/// position the host's hidden IME textarea at the real caret rect.
 	///
 	/// a host build has no IME element, so the call is a no-op.

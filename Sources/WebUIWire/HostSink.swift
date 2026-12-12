@@ -3,7 +3,7 @@
 // the module's side of the 28-call HostABI, as one value it is handed instead
 // of reaching for a facade directly. an island's `handle(_:state:host:)` and
 // `render(_:state:host:)` take `some HostSink`; the production sink forwards to
-// the `WebUICore`/`WebUIGraphics`/`WebUIInput`/`WebUILink`/`WebUIWorker`
+// the `WebUICore`/`WebUIGraphics`/`WebUIHostInput`/`WebUILink`/`WebUIWorker`
 // facades, and a test sink records what the island asked the host to do. the
 // island never names a wasm import, so its logic compiles and runs on the host.
 //
@@ -255,11 +255,11 @@ public struct WasmHostSink: HostSink {
 	}
 
 	public func setIMERect(x: Float, y: Float, width: Float, height: Float) {
-		WebUIInput.setIMERect(x: x, y: y, width: width, height: height)
+		WebUIHostInput.setIMERect(x: x, y: y, width: width, height: height)
 	}
 
 	public func focusIME(_ focused: Bool) {
-		WebUIInput.focusIME(focused ? 1 : 0)
+		WebUIHostInput.focusIME(focused ? 1 : 0)
 	}
 
 	public func writeClipboard(
@@ -268,12 +268,12 @@ public struct WasmHostSink: HostSink {
 		_ pointer: UnsafeRawPointer?,
 		length: Int
 	) -> Int32 {
-		WebUIInput.writeClipboard(mime: mime, mimeLength: mimeLength, pointer, length: length)
+		WebUIHostInput.writeClipboard(mime: mime, mimeLength: mimeLength, pointer, length: length)
 		return 0
 	}
 
 	public func readClipboard(request: UInt32, mime: UnsafeRawPointer?, mimeLength: Int) -> Int32 {
-		WebUIInput.readClipboard(
+		WebUIHostInput.readClipboard(
 			request: Int32(bitPattern: request),
 			mime: mime,
 			mimeLength: mimeLength
@@ -282,11 +282,11 @@ public struct WasmHostSink: HostSink {
 	}
 
 	public func registerKeymap(_ pointer: UnsafeRawPointer?, length: Int) -> Int32 {
-		WebUIInput.registerKeymap(pointer, length: length)
+		WebUIHostInput.registerKeymap(pointer, length: length)
 	}
 
 	public func openFile(request: UInt32, _ pointer: UnsafeRawPointer?, length: Int) -> Int32 {
-		WebUIInput.openFile(request: Int32(bitPattern: request), pointer, length: length)
+		WebUIHostInput.openFile(request: Int32(bitPattern: request), pointer, length: length)
 		return 0
 	}
 
@@ -296,7 +296,7 @@ public struct WasmHostSink: HostSink {
 		_ pointer: UnsafeRawPointer?,
 		length: Int
 	) -> Int32 {
-		WebUIInput.saveFile(name: name, nameLength: nameLength, pointer, length: length)
+		WebUIHostInput.saveFile(name: name, nameLength: nameLength, pointer, length: length)
 		return 0
 	}
 

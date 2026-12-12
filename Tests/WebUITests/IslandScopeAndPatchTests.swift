@@ -122,7 +122,7 @@ struct IslandScopeAndPatchTests {
 	func replacePatch() {
 		let target = MintedDOMTarget("hero")
 		let update = FragmentUpdate(FragmentPatch.replace(targetToken: target.idToken, content: content))
-		#expect(update.id == "id-k9n9fcc2")
+		#expect(update.id == "i-3u9q06ya")
 		#expect(update.op == nil)
 		#expect(update.html == renderedContent)
 		#expect(update.text == nil)
@@ -135,7 +135,7 @@ struct IslandScopeAndPatchTests {
 	func morphPatch() {
 		let target = MintedDOMTarget("hero")
 		let update = FragmentUpdate(FragmentPatch.morph(targetToken: target.idToken, content: content, transition: false))
-		#expect(update.id == "id-k9n9fcc2")
+		#expect(update.id == "i-3u9q06ya")
 		#expect(update.op == .morph)
 		#expect(update.html == renderedContent)
 		#expect(update.transition == false)
@@ -148,7 +148,7 @@ struct IslandScopeAndPatchTests {
 		let update = FragmentUpdate(
 			FragmentPatch.append(targetToken: target.idToken, content: content, before: "row-2", transition: true)
 		)
-		#expect(update.id == "id-k9n9fcc2")
+		#expect(update.id == "i-3u9q06ya")
 		#expect(update.op == .append)
 		#expect(update.html == renderedContent)
 		#expect(update.before == "row-2")
@@ -167,7 +167,7 @@ struct IslandScopeAndPatchTests {
 	func textPatch() {
 		let target = MintedDOMTarget("hero")
 		let update = FragmentUpdate(FragmentPatch.text(targetToken: target.idToken, value: "42"))
-		#expect(update.id == "id-k9n9fcc2")
+		#expect(update.id == "i-3u9q06ya")
 		#expect(update.op == .text)
 		#expect(update.text == "42")
 		#expect(update.html.isEmpty)
@@ -178,7 +178,7 @@ struct IslandScopeAndPatchTests {
 	func removePatch() {
 		let target = PageRegion.main
 		let update = FragmentUpdate(FragmentPatch.remove(targetToken: target.idToken))
-		#expect(update.id == "id-u8iefmnp")
+		#expect(update.id == "i-n2rfb1bp")
 		#expect(update.op == .remove)
 		#expect(update.html.isEmpty)
 		#expect(update.text == nil)
@@ -251,7 +251,7 @@ struct IslandScopeAndPatchTests {
 
 	@Test("the raw-value enum door still mints through the unified hash")
 	func rawValueEnumMinting() {
-		#expect(PageRegion.main.idToken == "id-u8iefmnp")
-		#expect(MintedDOMTarget("hero").idToken == "id-k9n9fcc2")
+		#expect(PageRegion.main.idToken == "i-n2rfb1bp")
+		#expect(MintedDOMTarget("hero").idToken == "i-3u9q06ya")
 	}
 }

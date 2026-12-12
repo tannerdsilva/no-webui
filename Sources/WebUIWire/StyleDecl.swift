@@ -37,6 +37,13 @@ public enum FlexDirectionValue: String, Sendable, Hashable, CaseIterable {
 	case columnReverse = "column-reverse"
 }
 
+/// the css `flex-wrap` values.
+public enum FlexWrapValue: String, Sendable, Hashable, CaseIterable {
+	case nowrap
+	case wrap
+	case wrapReverse = "wrap-reverse"
+}
+
 /// the css `align-items` values.
 public enum AlignItemsValue: String, Sendable, Hashable, CaseIterable {
 	case stretch
@@ -115,6 +122,62 @@ public enum UserSelectValue: String, Sendable, Hashable, CaseIterable {
 public enum BoxOrientValue: String, Sendable, Hashable, CaseIterable {
 	case vertical
 	case horizontal
+}
+
+/// the css `cursor` values the framework emits.
+public enum CursorValue: String, Sendable, Hashable, CaseIterable {
+	case auto
+	case `default`
+	case pointer
+	case text
+	case cell
+	case crosshair
+	case move
+	case grab
+	case grabbing
+	case notAllowed = "not-allowed"
+}
+
+/// the css `touch-action` values.
+public enum TouchActionValue: String, Sendable, Hashable, CaseIterable {
+	case auto
+	case none
+	case manipulation
+	case panX = "pan-x"
+	case panY = "pan-y"
+	case panLeft = "pan-left"
+	case panRight = "pan-right"
+	case panUp = "pan-up"
+	case panDown = "pan-down"
+	case pinchZoom = "pinch-zoom"
+}
+
+/// the css `outline` values the framework emits.
+public enum OutlineValue: Sendable, Hashable {
+	/// `none`.
+	case none
+	/// `<width> solid var(--color-…);`.
+	case solid(BorderWidth, ColorToken)
+
+	/// the css text for the outline.
+	public var cssText: String {
+		switch self {
+		case .none:
+			return "none"
+		case .solid(let width, let color):
+			return "\(width.cssText) solid \(color.cssText)"
+		}
+	}
+}
+
+/// the css `white-space` values.
+public enum WhiteSpaceValue: String, Sendable, Hashable, CaseIterable {
+	case normal
+	case nowrap
+	case pre
+	case preWrap = "pre-wrap"
+	case preLine = "pre-line"
+	case breakSpaces = "break-spaces"
 }
 
 // MARK: - Composite value types
@@ -241,6 +304,12 @@ public struct StyleDecl: Sendable, Hashable {
 
 	// MARK: colour
 
+	/// `background: var(--color-…);` — the shorthand, so a background image or
+	/// gradient a raw rule already set is not silently reset to `none`.
+	public static func background(_ color: ColorToken) -> StyleDecl {
+		StyleDecl("background", color.cssText)
+	}
+
 	/// `background-color: var(--color-…);`
 	public static func backgroundColor(_ color: ColorToken) -> StyleDecl {
 		StyleDecl(CSSProperty.backgroundColor.rawValue, color.cssText)
@@ -291,9 +360,19 @@ public struct StyleDecl: Sendable, Hashable {
 
 	// MARK: spacing
 
+	/// `gap: var(--space-N);`
+	public static func gap(_ space: SpaceToken) -> StyleDecl {
+		StyleDecl(CSSProperty.gap.rawValue, space.cssText)
+	}
+
 	/// `padding: var(--space-N);`
 	public static func padding(_ space: SpaceToken) -> StyleDecl {
 		StyleDecl(CSSProperty.padding.rawValue, space.cssText)
+	}
+
+	/// `padding: <vertical> <horizontal>;`
+	public static func padding(vertical: SpaceToken, horizontal: SpaceToken) -> StyleDecl {
+		StyleDecl(CSSProperty.padding.rawValue, "\(vertical.cssText) \(horizontal.cssText)")
 	}
 
 	/// `padding: <length>;`
@@ -319,6 +398,16 @@ public struct StyleDecl: Sendable, Hashable {
 	/// `margin-<edge>: var(--space-N);`
 	public static func margin(_ edge: Edge, _ space: SpaceToken) -> StyleDecl {
 		StyleDecl("margin-\(edge.cssName)", space.cssText)
+	}
+
+	/// `margin-inline-start: var(--space-N);`
+	public static func marginInlineStart(_ space: SpaceToken) -> StyleDecl {
+		StyleDecl("margin-inline-start", space.cssText)
+	}
+
+	/// `margin-inline-end: var(--space-N);`
+	public static func marginInlineEnd(_ space: SpaceToken) -> StyleDecl {
+		StyleDecl("margin-inline-end", space.cssText)
 	}
 
 	// MARK: box model
@@ -390,6 +479,16 @@ public struct StyleDecl: Sendable, Hashable {
 		StyleDecl("flex-shrink", "\(factor)")
 	}
 
+	/// `flex-direction: …;`
+	public static func flexDirection(_ value: FlexDirectionValue) -> StyleDecl {
+		StyleDecl(CSSProperty.flexDirection.rawValue, value.rawValue)
+	}
+
+	/// `flex-wrap: …;`
+	public static func flexWrap(_ value: FlexWrapValue) -> StyleDecl {
+		StyleDecl("flex-wrap", value.rawValue)
+	}
+
 	/// `align-items: …;`
 	public static func alignItems(_ value: AlignItemsValue) -> StyleDecl {
 		StyleDecl(CSSProperty.alignItems.rawValue, value.rawValue)
@@ -425,6 +524,22 @@ public struct StyleDecl: Sendable, Hashable {
 	/// `border: <width> solid var(--color-…);`
 	public static func border(_ width: BorderWidth, color: ColorToken) -> StyleDecl {
 		StyleDecl(CSSProperty.border.rawValue, "\(width.cssText) solid \(color.cssText)")
+	}
+
+	/// `border-top: <width> solid var(--color-…);`
+	public static func borderTop(_ width: BorderWidth, color: ColorToken) -> StyleDecl {
+		StyleDecl("border-top", "\(width.cssText) solid \(color.cssText)")
+	}
+
+	/// `border-bottom: <width> solid var(--color-…);`
+	public static func borderBottom(_ width: BorderWidth, color: ColorToken) -> StyleDecl {
+		StyleDecl("border-bottom", "\(width.cssText) solid \(color.cssText)")
+	}
+
+	/// `border-inline-start: <width> solid var(--color-…);` — the logical edge
+	/// that follows the writing direction, for a sidebar or a quote rule.
+	public static func borderInlineStart(_ width: BorderWidth, color: ColorToken) -> StyleDecl {
+		StyleDecl("border-inline-start", "\(width.cssText) solid \(color.cssText)")
 	}
 
 	/// `border-radius: var(--radius-…);`
@@ -503,6 +618,33 @@ public struct StyleDecl: Sendable, Hashable {
 	/// `user-select: …;`
 	public static func userSelect(_ value: UserSelectValue) -> StyleDecl {
 		StyleDecl("user-select", value.rawValue)
+	}
+
+	// MARK: interaction and text flow
+
+	/// `cursor: …;`
+	public static func cursor(_ value: CursorValue) -> StyleDecl {
+		StyleDecl("cursor", value.rawValue)
+	}
+
+	/// `touch-action: …;`
+	public static func touchAction(_ value: TouchActionValue) -> StyleDecl {
+		StyleDecl("touch-action", value.rawValue)
+	}
+
+	/// `outline: …;`
+	public static func outline(_ value: OutlineValue) -> StyleDecl {
+		StyleDecl("outline", value.cssText)
+	}
+
+	/// `line-height: <factor>;`
+	public static func lineHeight(_ value: Double) -> StyleDecl {
+		StyleDecl("line-height", number(value))
+	}
+
+	/// `white-space: …;`
+	public static func whiteSpace(_ value: WhiteSpaceValue) -> StyleDecl {
+		StyleDecl("white-space", value.rawValue)
 	}
 
 	// MARK: custom properties

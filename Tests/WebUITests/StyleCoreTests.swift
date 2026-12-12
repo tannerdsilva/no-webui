@@ -85,7 +85,7 @@ struct StyleCoreTests {
 
 	@Test("the base36 suffix is always eight characters")
 	func tokenWidth() {
-		for prefix in ["w-", "--v-", "id-"] {
+		for prefix in ["w-", "--v-", "i-"] {
 			for value in [UInt64(0), 1, 35, 36, 1_000_000, .max] {
 				var hash = StyleHash()
 				hash.combine("\(value)")

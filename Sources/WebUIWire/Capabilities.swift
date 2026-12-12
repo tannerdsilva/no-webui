@@ -24,11 +24,15 @@
 public protocol Identified: View {
     /// the id this view keeps across renders, or `nil` when it keeps none.
     var stableID: String? { get }
+    /// the 8-byte identity this view keeps across renders, or `nil` when it keeps none.
+    var stableToken: IDToken? { get }
 }
 
 extension Identified {
     /// the default: no stability promise.
     public var stableID: String? { nil }
+    /// the default: no token stability promise.
+    public var stableToken: IDToken? { nil }
 }
 
 /// a view that can supply a fallback when a descendant handler fails (W4.2).

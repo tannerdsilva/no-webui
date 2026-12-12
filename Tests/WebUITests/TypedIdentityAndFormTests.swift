@@ -24,16 +24,16 @@ struct TypedIdentityAndFormTests {
 		let first = MintedDOMTarget("hero")
 		let second = MintedDOMTarget("hero")
 		#expect(first.idToken == second.idToken)
-		#expect(first.idToken == "id-k9n9fcc2")
+		#expect(first.idToken == "i-3u9q06ya")
 		#expect(first.seed == "hero")
 	}
 
-	@Test("the minted token is id- plus eight base36 characters")
+	@Test("the minted token is i- plus eight base36 characters")
 	func mintedTokenShape() {
 		let token = MintedDOMTarget("hero").idToken
-		#expect(token.hasPrefix("id-"))
-		#expect(token.count == 11)
-		let suffix = String(token.dropFirst(3))
+		#expect(token.hasPrefix("i-"))
+		#expect(token.count == 10)
+		let suffix = String(token.dropFirst(2))
 		let alphabet = "0123456789abcdefghijklmnopqrstuvwxyz"
 		#expect(suffix.count == 8)
 		#expect(suffix.allSatisfy { alphabet.contains($0) })
@@ -49,7 +49,7 @@ struct TypedIdentityAndFormTests {
 
 	@Test("a string raw-value enum mints through the default extension")
 	func rawValueEnumMinting() {
-		#expect(FixtureRegion.main.idToken == "id-u8iefmnp")
+		#expect(FixtureRegion.main.idToken == "i-n2rfb1bp")
 		#expect(FixtureRegion.main.idToken == FixtureRegion.main.idToken)
 		#expect(FixtureRegion.main.idToken != FixtureRegion.sidebar.idToken)
 	}

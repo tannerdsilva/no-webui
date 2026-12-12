@@ -92,8 +92,8 @@ struct ClosedElementAttributeTests {
 	@Test func idMintsFromADOMTarget() {
 		let minted = MintedDOMTarget("x")
 		#expect(text(.id(minted)) == " id=\"\(minted.idToken)\"")
-		#expect(minted.idToken.hasPrefix("id-"), "the default mint: `id-` plus base36")
-		#expect(minted.idToken.count == 11, "`id-` plus eight base36 digits")
+		#expect(minted.idToken.hasPrefix("i-"), "the default mint: `i-` plus base36")
+		#expect(minted.idToken.count == 10, "`i-` plus eight base36 digits")
 		#expect(minted.idToken == MintedDOMTarget("x").idToken, "deterministic across values")
 
 		// a readable anchor renders its slug verbatim — it is the one dom id a

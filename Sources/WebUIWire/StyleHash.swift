@@ -25,6 +25,15 @@ public struct StyleHash: Sendable, Hashable {
 	/// a hash at the offset basis, ready to fold bytes into.
 	public init() {}
 
+	/// a hash already seeded with `seed`'s eight little-endian bytes.
+	///
+	/// the seed path exists so a token derivation starts from an existing
+	/// 64-bit identity instead of a string spelling it would have to allocate.
+	public init(seed: UInt64) {
+		self.state = StyleHash.offsetBasis
+		combine(seed)
+	}
+
 	/// fold one byte into the state.
 	@inline(__always)
 	public mutating func combine(_ byte: UInt8) {
@@ -32,11 +41,21 @@ public struct StyleHash: Sendable, Hashable {
 		state &*= Self.prime
 	}
 
+	/// fold one 64-bit word, as eight little-endian bytes.
+	@inline(__always)
+	public mutating func combine(_ value: UInt64) {
+		var remaining = value
+		for _ in 0..<8 {
+			combine(UInt8(truncatingIfNeeded: remaining))
+			remaining >>= 8
+		}
+	}
+
 	/// fold a string's utf8 bytes, then a `0xff` terminator.
 	@inline(__always)
 	public mutating func combine(_ text: String) {
 		for byte in text.utf8 { combine(byte) }
-		combine(0xff)
+		combine(0xff as UInt8)
 	}
 
 	/// `prefix` followed by the low 41 bits of the state as eight base36 digits.
