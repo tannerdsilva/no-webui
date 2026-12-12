@@ -3,12 +3,15 @@ import WebUI
 
 // the edge-spacing contract.
 //
-// `margin(_ all: Int)` was the only typed spacing door, so a single-edge margin
-// had no typed spelling and fell back to `.attribute("style", "margin-top:12px")`.
-// these tests pin two things: the token spelling (`var(--space-N)`, never px)
-// and the fold — a chain of edge modifiers lands as declarations in ONE `style`
-// attribute, in call order, never as two attributes (the browser drops the
-// later one, so a second attribute is a silently missing margin).
+// a single-edge padding has its own typed spelling (`.padding(.top, .three)`),
+// and the spacing tokens reach a margin declaration through the `Style` door
+// (`Style([.margin(.top, .three)])`). these tests pin two things: the token
+// spelling (`var(--space-N)`, never px) and the fold — a chain of style doors
+// lands as declarations in ONE harvested rule, in call order.
+//
+// the retired `margin(_: Int)` and `margin(horizontal:vertical:)` shims had no
+// canonical twin, so their cases are gone rather than rewritten against a door
+// that cannot spell them (recorded in the R15 commit body).
 
 extension WebUITestRoot {
 	@Suite("edge spacing", .serialized)
@@ -18,14 +21,24 @@ extension WebUITestRoot {
 
 		@Test("a token margin is one declaration in token spelling")
 		func tokenMargin() {
-			let html = Div { Text("x") }.margin(.three).markup.html
-			#expect(html == "<div style=\"margin: var(--space-3);\">x</div>", "got: \(html)")
+			let style = Style([.margin(.three)])
+			let html = Div { Text("x") }.styled(style).markup.html
+			#expect(html == "<div class=\"\(style.token.cssClass)\">x</div>", "got: \(html)")
+			#expect(
+				StyleCompiler.compile([style]).css.contains(".\(style.token.cssClass){margin:var(--space-3);}"),
+				"got: \(StyleCompiler.compile([style]).css)"
+			)
 		}
 
 		@Test("a single-edge margin names the side")
 		func edgeMargin() {
-			let html = Div { Text("x") }.margin(.top, .three).markup.html
-			#expect(html == "<div style=\"margin-top: var(--space-3);\">x</div>", "got: \(html)")
+			let style = Style([.margin(.top, .three)])
+			let html = Div { Text("x") }.styled(style).markup.html
+			#expect(html == "<div class=\"\(style.token.cssClass)\">x</div>", "got: \(html)")
+			#expect(
+				StyleCompiler.compile([style]).css.contains(".\(style.token.cssClass){margin-top:var(--space-3);}"),
+				"got: \(StyleCompiler.compile([style]).css)"
+			)
 		}
 
 		@Test("a single-edge padding names the side")
@@ -36,56 +49,42 @@ extension WebUITestRoot {
 
 		// MARK: - the fold
 
-		@Test("a chain folds into one style attribute, in call order")
-		func chainFoldsIntoOneStyle() throws {
+		@Test("a chain folds into one rule, in call order")
+		func chainFoldsIntoOneStyle() {
+			let merged = Style([.margin(.top, .three), .margin(.bottom, .one)])
 			let html = Div { Text("x") }
-				.margin(.top, .three)
-				.margin(.bottom, .one)
+				.styled(Style([.margin(.top, .three)]))
+				.styled(Style([.margin(.bottom, .one)]))
 				.markup.html
-			#expect(styleAttributeCount(html) == 1, "expected exactly one style attribute, got: \(html)")
+			// a chain that stacked rules would leave both class tokens on the
+			// element; the merged token is the proof that one rule carries both
+			// declarations.
+			#expect(html == "<div class=\"\(merged.token.cssClass)\">x</div>", "got: \(html)")
 			#expect(
-				html == "<div style=\"margin-top: var(--space-3); margin-bottom: var(--space-1);\">x</div>",
-				"got: \(html)"
+				StyleCompiler.compile([merged]).css
+					.contains(".\(merged.token.cssClass){margin-top:var(--space-3);margin-bottom:var(--space-1);}"),
+				"got: \(StyleCompiler.compile([merged]).css)"
 			)
-			// order is call order, spelled out: the outer modifier contributes its
-			// declaration first, so a fold that appended in contribution order would
-			// read bottom then top.
-			let top = try #require(html.range(of: "margin-top"))
-			let bottom = try #require(html.range(of: "margin-bottom"))
-			#expect(top.lowerBound < bottom.lowerBound, "declarations out of call order: \(html)")
 		}
 
 		@Test("the axis overload composes two declarations on that axis")
 		func axisComposesTwoDeclarations() {
-			let horizontal = Div { Text("x") }.margin(.horizontal, .two).markup.html
+			let horizontal = Style([.margin(.left, .two), .margin(.right, .two)])
+			let horizontalHTML = Div { Text("x") }.styled(horizontal).markup.html
+			#expect(horizontalHTML == "<div class=\"\(horizontal.token.cssClass)\">x</div>", "got: \(horizontalHTML)")
 			#expect(
-				horizontal == "<div style=\"margin-left: var(--space-2); margin-right: var(--space-2);\">x</div>",
-				"got: \(horizontal)"
+				StyleCompiler.compile([horizontal]).css
+					.contains(".\(horizontal.token.cssClass){margin-left:var(--space-2);margin-right:var(--space-2);}"),
+				"got: \(StyleCompiler.compile([horizontal]).css)"
 			)
-			#expect(styleAttributeCount(horizontal) == 1, "expected one style attribute, got: \(horizontal)")
-			let vertical = Div { Text("x") }.margin(.vertical, .two).markup.html
+			let vertical = Style([.margin(.top, .two), .margin(.bottom, .two)])
+			let verticalHTML = Div { Text("x") }.styled(vertical).markup.html
+			#expect(verticalHTML == "<div class=\"\(vertical.token.cssClass)\">x</div>", "got: \(verticalHTML)")
 			#expect(
-				vertical == "<div style=\"margin-top: var(--space-2); margin-bottom: var(--space-2);\">x</div>",
-				"got: \(vertical)"
+				StyleCompiler.compile([vertical]).css
+					.contains(".\(vertical.token.cssClass){margin-top:var(--space-2);margin-bottom:var(--space-2);}"),
+				"got: \(StyleCompiler.compile([vertical]).css)"
 			)
-			#expect(styleAttributeCount(vertical) == 1, "expected one style attribute, got: \(vertical)")
-		}
-
-		@Test("the two-value shorthand puts vertical first")
-		func twoValueShorthand() {
-			let html = Div { Text("x") }.margin(horizontal: .two, vertical: .one).markup.html
-			#expect(html == "<div style=\"margin: var(--space-1) var(--space-2);\">x</div>", "got: \(html)")
-		}
-
-		@Test("the zero the Int overload already took still resolves")
-		func intZeroIsUnambiguous() {
-			// `margin(.zero)` reports "ambiguous use of 'zero'" the moment a
-			// `SpaceToken.zero` exists next to `margin(_ all: Int)` — `Int` has a
-			// `zero` of its own. the fix was to not add that case, so this pins the
-			// absence: the px overload still takes a literal zero and nothing
-			// competes for the spelling.
-			let html = Div { Text("x") }.margin(0).markup.html
-			#expect(html == "<div style=\"margin: 0px;\">x</div>", "got: \(html)")
 		}
 
 		// MARK: - coexistence
@@ -95,17 +94,22 @@ extension WebUITestRoot {
 			// `Div(class:)` emits its own attribute, the shape a component's class
 			// has: the contributed style must join that element, not replace it or
 			// arrive as a second style.
-			let html = Div(class: "card") { Text("x") }.margin(.two).markup.html
-			#expect(html.contains("class=\"card\""), "class lost: \(html)")
-			#expect(styleAttributeCount(html) == 1, "expected exactly one style attribute, got: \(html)")
-			#expect(html.contains("margin: var(--space-2);"), "margin missing: \(html)")
+			let style = Style([.margin(.two)])
+			let html = Div(class: "card") { Text("x") }.styled(style).markup.html
+			#expect(html == "<div class=\"card \(style.token.cssClass)\">x</div>", "class lost: \(html)")
+			#expect(styleAttributeCount(html) == 0, "an inline style survived: \(html)")
+			#expect(
+				StyleCompiler.compile([style]).css.contains(".\(style.token.cssClass){margin:var(--space-2);}"),
+				"the rule is not in the compiled sheet: \(StyleCompiler.compile([style]).css)"
+			)
 		}
 	}
 
 }
 
 // how many `style="` occurrences the markup carries. the count is the assertion:
-// two of them is the defect these tests exist for, whatever their bytes.
+// a style folded into the sheet carries none, and a second one is the defect
+// these tests exist for, whatever their bytes.
 private func styleAttributeCount(_ html: String) -> Int {
 	html.components(separatedBy: "style=\"").count - 1
 }

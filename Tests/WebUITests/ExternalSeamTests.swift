@@ -59,28 +59,28 @@ struct ExternalSeamTests {
 
 	@Test("a color token becomes a var() reference")
 	func backgroundColorToken() {
+		// the typed colour door folds into a rule: the element names the style's
+		// class, and the compiled sheet carries the token reference.
+		let style = Style([.backgroundColor(.primary)])
+		let html = Div { Text("x") }.background(.primary).markup.html
+		#expect(html == "<div class=\"\(style.token.cssClass)\">x</div>", "got: \(html)")
 		#expect(
-			Div { Text("x") }.backgroundColor(.primary).markup.html
-				== "<div style=\"background-color: var(--color-primary-500);\">x</div>"
+			StyleCompiler.compile([style]).css.contains(".\(style.token.cssClass){background-color:var(--color-primary-500);}"),
+			"the rule is not in the compiled sheet"
 		)
 	}
 
 	@Test("a typed length reaches max-width, min-width and min-height")
 	func typedDimensionModifiers() {
-		// the token-free typed door folds into a rule: the element names the
-		// style's class and the compiler this module re-exports carries the
-		// declaration the page's document would ship.
-		let maxWidthStyle = Style([.maxWidth(.rem(48))])
-		let maxWidth = Div { Text("x") }.maxWidth(.rem(48)).markup.html
-		#expect(maxWidth == "<div class=\"\(maxWidthStyle.token.cssClass)\">x</div>", "got: \(maxWidth)")
+		// `.frame(...)` is the typed length door: each dimension is an inline
+		// declaration, so the element carries no class and no rule.
 		#expect(
-			StyleCompiler.compile([maxWidthStyle]).css
-				.contains(".\(maxWidthStyle.token.cssClass){max-width:48rem;}"),
-			"the rule is not in the compiled sheet"
+			Div { Text("x") }.frame(maxWidth: .rem(48)).markup.html
+				== "<div style=\"max-width: 48rem;\">x</div>"
 		)
-		#expect(Div { Text("x") }.minWidth(.px(200)).markup.html == "<div style=\"min-width: 200px;\">x</div>")
+		#expect(Div { Text("x") }.frame(minWidth: .px(200)).markup.html == "<div style=\"min-width: 200px;\">x</div>")
 		#expect(
-			Div { Text("x") }.minHeight(.custom("100vh")).markup.html
+			Div { Text("x") }.frame(minHeight: .custom("100vh")).markup.html
 				== "<div style=\"min-height: 100vh;\">x</div>"
 		)
 	}

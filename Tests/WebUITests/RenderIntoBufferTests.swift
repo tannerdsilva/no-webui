@@ -94,7 +94,7 @@ struct RenderIntoBufferTests {
 	func modifierFallback() {
 		// the S1 fallback re-parses the content's html; S2 replaces this path
 		// for the migrated modifier set, and this pin flips with it
-		#expect(Div { Text("x") }.padding(4).markup.html == "<div style=\"padding: 4px;\">x</div>")
+		#expect(Div { Text("x") }.dynamicStyle(.padding, "4px").markup.html == "<div style=\"padding: 4px;\">x</div>")
 	}
 
 	// MARK: - container byte-identity

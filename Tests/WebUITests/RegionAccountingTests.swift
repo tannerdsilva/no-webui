@@ -175,7 +175,7 @@ struct ElementFramingTests {
 	func modifierAfterElementAttributes() {
 		let view = Div(id: "a", class: "card") { Text("x") }.class("extra")
 		#expect(html(view) == #"<div id="a" class="card extra">x</div>"#)
-		let styled = Div(class: "card") { Text("x") }.style("color", "red")
+		let styled = Div(class: "card") { Text("x") }.dynamicStyle(.color, "red")
 		#expect(html(styled) == #"<div class="card" style="color: red;">x</div>"#)
 	}
 

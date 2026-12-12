@@ -56,8 +56,11 @@ struct ClassNameCompositionTests {
 	@Test("the skipped list renders no class attribute")
 	func skippedListRendersNothing() {
 		let off = false
+		// the composed list reaches the element through the typed attribute bag;
+		// an all-skipped list contributes an empty bag, which is the view itself.
+		let tokens = [ClassName.when(off, "a")].compactMap { $0 }
 		let bare = Div { Text("x") }.markup.html
-		let skipped = Div { Text("x") }.classes(.when(off, "a")).markup.html
+		let skipped = Div { Text("x") }.attributes(tokens.map { .class($0) }).markup.html
 		#expect(skipped == bare)
 		#expect(!skipped.contains("class="))
 	}
@@ -65,15 +68,16 @@ struct ClassNameCompositionTests {
 	@Test("a conditional list keeps the tokens that survive")
 	func conditionalListKeepsTokens() {
 		let off = false
-		let html = Div { Text("x") }.classes("a", .when(off, "b"), "c").markup.html
+		let html = Div { Text("x") }
+			.attributes([.class(ClassName("a", .when(off, "b"), "c"))])
+			.markup.html
 		#expect(html.contains("class=\"a c\""), "got: \(html)")
 	}
 
-	@Test("addClass honours its condition")
+	@Test("a conditional class honours its condition")
 	func addClassConditional() {
 		let html = Div(class: "own") { Text("x") }
-			.addClass("on", when: true)
-			.addClass("off", when: false)
+			.attributes([.class(ClassName("on", .when(false, "off")))])
 			.markup.html
 		#expect(html.contains("class=\"own on\""), "got: \(html)")
 		#expect(!html.contains("off"))
@@ -83,7 +87,7 @@ struct ClassNameCompositionTests {
 	func conditionalMerge() {
 		let on = true
 		let html = Div(class: "fixture-card") { Text("x") }
-			.classes(.when(on, CompositionClass.active))
+			.attributes([.class(ClassName(.when(on, CompositionClass.active)))])
 			.markup.html
 		#expect(html.contains("class=\"fixture-card comp-active\""), "got: \(html)")
 	}

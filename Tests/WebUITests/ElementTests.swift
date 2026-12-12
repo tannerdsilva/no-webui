@@ -91,7 +91,7 @@ struct ElementTests {
 
 	@Test("a style modifier merges into the base style")
 	func styleModifierMerges() {
-		let html = markup(Element(.div, [.style(.margin, "0")]) { Text("x") }.style("padding", "1px"))
+		let html = markup(Element(.div, [.style(.margin, "0")]) { Text("x") }.dynamicStyle(.padding, "1px"))
 		#expect(html == "<div style=\"margin: 0; padding: 1px;\">x</div>", "got: \(html)")
 	}
 

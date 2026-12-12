@@ -50,19 +50,19 @@ struct ModifierDecorateTests {
 		// two style contributions must not ship as two style attributes: the
 		// string path created the span with the first, then merged the second
 		// into it. the buffer folds them in the same pass.
-		let html = Text("Hello").foregroundColor("red").backgroundColor("blue").markup.html
+		let html = Text("Hello").dynamicStyle(.color, "red").dynamicStyle(.backgroundColor, "blue").markup.html
 		#expect(html == "<span style=\"color: red; background-color: blue;\">Hello</span>")
 	}
 
 	@Test("chained styles keep declaration order, innermost first")
 	func chainedStylesKeepOrder() {
-		let html = Text("Box").padding(8).margin(2).foregroundColor("red").markup.html
+		let html = Text("Box").dynamicStyle(.padding, "8px").dynamicStyle(.margin, "2px").dynamicStyle(.color, "red").markup.html
 		#expect(html == "<span style=\"padding: 8px; margin: 2px; color: red;\">Box</span>")
 	}
 
 	@Test("chained contributions keep their order inside an element's tag")
 	func chainedStylesInsideElement() {
-		let html = Div { Text("x") }.padding(8).margin(2).markup.html
+		let html = Div { Text("x") }.dynamicStyle(.padding, "8px").dynamicStyle(.margin, "2px").markup.html
 		#expect(html == "<div style=\"padding: 8px; margin: 2px;\">x</div>")
 	}
 
@@ -254,7 +254,7 @@ struct ModifierDecorateTests {
 		// the eraser this replaced rendered its content to a string and appended
 		// it, which stranded every contribution after the first. `adding` folds
 		// them into the content's own tag instead.
-		let html = Text("t").padding(4).margin(8).class("x").markup.html
+		let html = Text("t").dynamicStyle(.padding, "4px").dynamicStyle(.margin, "8px").class("x").markup.html
 		#expect(html == "<span style=\"padding: 4px; margin: 8px;\" class=\"x\">t</span>")
 	}
 
@@ -283,7 +283,7 @@ struct ModifierDecorateTests {
 		let router = EventRouter()
 		let handler: EventHandler = { _ in [] }
 		let html = renderIn(router) {
-			Div { Text("x") }.onFragments(.click, id: "s1", handler).padding(4)
+			Div { Text("x") }.onFragments(.click, id: "s1", handler).dynamicStyle(.padding, "4px")
 		}
 		#expect(html == "<div data-component-id=\"s1\" data-event=\"click\" style=\"padding: 4px;\">x</div>")
 	}
@@ -323,7 +323,7 @@ struct ModifierDecorateTests {
 
 	@Test("a rawRender view settles attribute modifiers on its first tag")
 	func rawRenderSettlesAttributes() {
-		let html = WritesOwnSection().style("color", "red").data("x", "1").markup.html
+		let html = WritesOwnSection().dynamicStyle(.color, "red").data("x", "1").markup.html
 		#expect(html == "<section style=\"color: red;\" data-x=\"1\">hi</section>")
 	}
 

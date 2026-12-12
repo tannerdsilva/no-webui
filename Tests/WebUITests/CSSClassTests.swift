@@ -60,15 +60,15 @@ extension WebUITestRoot {
 			// the 2.0 merge contract: a component's own classes survive a caller's
 			// added ones, and nothing is repeated
 			let html = Div(class: "fixture-card") { Text("x") }
-				.addClass(ClassName(FixtureClass.muted))
+				.attributes([.class(ClassName(FixtureClass.muted))])
 				.markup.html
 			#expect(html.contains("class=\"fixture-card fixture-muted\""), "got: \(html)")
 		}
 
-		@Test("a variadic declared list merges through classes(_:)")
+		@Test("a variadic declared list merges through the attribute bag")
 		func variadicDeclaredListMerges() {
 			let html = Div(class: "fixture-card") { Text("x") }
-				.classes(ClassName(FixtureClass.row), ClassName(FixtureClass.muted))
+				.attributes([.class(ClassName(FixtureClass.row)), .class(ClassName(FixtureClass.muted))])
 				.markup.html
 			#expect(html.contains("fixture-card fixture-row fixture-muted"), "got: \(html)")
 		}
