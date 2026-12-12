@@ -223,7 +223,8 @@ enum ThemeDemo {
 			}
 			.testHook(ThemeHook.card)
 			Div {
-				WebUIButton("primary button", appearance: .primary, id: ThemeRegion.button)
+				Button("primary button", id: ThemeRegion.button, type: .button)
+					.buttonStyle(.primary)
 					.testHook(ThemeHook.button)
 				Span { Text("this page ships theme: ") }
 				Span { Element(.strong, [.id(ThemeRegion.mode), .testHook(ThemeHook.mode)]) { Text(label) } }

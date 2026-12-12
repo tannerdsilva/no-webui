@@ -304,12 +304,21 @@ struct Dashboard: StatefulPage {
 					}
 					.control(target: AuthRegion.counterValue, fragments: bump)
 					Div(class: ClassName(DashboardClass.actions)) {
-						WebUIButton("−1", appearance: .secondary, size: .sm, id: AuthRegion.btnDec,
-							onTap: actions?.handler { $0.count -= 1 } ?? Self.inert)
-						WebUIButton("+1", appearance: .primary, size: .sm, id: AuthRegion.btnInc,
-							onTap: actions?.handler { $0.count += 1 } ?? Self.inert)
-						WebUIButton("reset", appearance: .ghost, size: .sm, id: AuthRegion.btnReset,
-							onTap: actions?.handler { $0.count = 0 } ?? Self.inert)
+						Button("−1", id: AuthRegion.btnDec, type: .button)
+							.buttonStyle(.secondary)
+							.controlSize(.sm)
+							.onFragments(.click, id: AuthRegion.btnDec.idToken,
+								actions?.handler { $0.count -= 1 } ?? Self.inert)
+						Button("+1", id: AuthRegion.btnInc, type: .button)
+							.buttonStyle(.primary)
+							.controlSize(.sm)
+							.onFragments(.click, id: AuthRegion.btnInc.idToken,
+								actions?.handler { $0.count += 1 } ?? Self.inert)
+						Button("reset", id: AuthRegion.btnReset, type: .button)
+							.buttonStyle(.ghost)
+							.controlSize(.sm)
+							.onFragments(.click, id: AuthRegion.btnReset.idToken,
+								actions?.handler { $0.count = 0 } ?? Self.inert)
 					}
 				}
 			}
@@ -425,8 +434,11 @@ struct AuthDemo: Sendable {
 
 	/// the dashboard's document: the design sheet, and this pass's render token.
 	static func document(_ body: String, _ token: RenderToken) -> String {
-		WebUIDocument(title: "Member Dashboard", body: .trusted(body),
-			runtimeConfig: RuntimeConfig(renderToken: token.value)).markup.html
+		WebUIDocument(
+			title: "Member Dashboard",
+			body: { Raw(.trusted(body)) },
+			runtimeConfig: RuntimeConfig(renderToken: token.value)
+		).markup.html
 	}
 
 	/// this app's ceremony in front of the host's page.

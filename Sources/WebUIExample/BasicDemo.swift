@@ -389,7 +389,7 @@ struct DashboardPage: SceneStatefulPage {
 	}
 
 	/// the rendered sign-in proof: the last name the /login POST parsed.
-	@ElementBuilder
+	@ViewBuilder
 	private func signInStatus(_ name: String?) -> ViewNode {
 		Span(id: DemoRegion.signinStatus) {
 			if let name {
@@ -404,7 +404,7 @@ struct DashboardPage: SceneStatefulPage {
 
 	/// the rendered upload proof: byte count, sha-256 digest, and the persisted
 	/// path, each drawn from the real receipt the /upload POST produced.
-	@ElementBuilder
+	@ViewBuilder
 	private func uploadStatus(_ receipt: DemoModel.UploadReceipt?, _ error: String?) -> ViewNode {
 		Span(id: DemoRegion.uploadStatus) {
 			if let receipt {
