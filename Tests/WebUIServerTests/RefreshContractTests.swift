@@ -142,10 +142,10 @@ private struct RefreshCounterPage: Responder {
 		// runtime config, which is where the engine reads it from.
 		let html = WebUIDocument(
 			title: "refresh",
-			body: .trusted(
+			body: { Raw(.trusted(
 				regions
 					+ "<button id=\"bump\" data-component-id=\"bump\" data-event=\"click\">bump</button>"
-			),
+			)) },
 			clientMode: ClientBoot(config: RuntimeConfig(renderToken: request.renderToken.value))
 		).markup.html
 		return HTTPResponse(body: .html(UnsafeMarkup.trusted(html)))
@@ -509,7 +509,7 @@ struct RefreshContractTests {
 			+ "<button id=\"bump\" data-component-id=\"bump\" data-event=\"click\">bump</button>"
 		let html = WebUIDocument(
 			title: "intent",
-			body: .trusted(body),
+			body: { Raw(.trusted(body)) },
 			clientMode: ClientBoot(config: RuntimeConfig(renderToken: token))
 		).markup.html
 		return HTTPResponse(body: .html(UnsafeMarkup.trusted(html)))

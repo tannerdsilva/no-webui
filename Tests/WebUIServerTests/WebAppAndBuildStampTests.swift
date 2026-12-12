@@ -41,7 +41,7 @@ private struct ItemPath: RoutePath {
 /// a plain page: its own document, the app's config verbatim.
 private struct HomePage: WebPage {
 	static func document(for request: HTTPRequest, runtime: RuntimeConfig) throws -> any BufferRendering {
-		HTMLDocument(title: "home", body: .trusted("<h1>home</h1>"), runtimeConfig: runtime)
+		HTMLDocument(title: "home", body: { Raw(.trusted("<h1>home</h1>")) }, runtimeConfig: runtime)
 	}
 }
 
@@ -63,7 +63,7 @@ private struct CounterPage: SceneStatefulPage {
 	}
 
 	static func document(_ body: String, _ runtime: RuntimeConfig) -> String {
-		HTMLDocument(title: "counter", body: .trusted(body), runtimeConfig: runtime).markup.html
+		HTMLDocument(title: "counter", body: { Raw(.trusted(body)) }, runtimeConfig: runtime).markup.html
 	}
 }
 

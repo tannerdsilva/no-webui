@@ -149,7 +149,7 @@ struct HostEventRouterSeamTests {
 			Route.page("/") { _ in
 				WebUIDocument(
 					title: "seam",
-					body: .trusted("<div id=\"ctrl\" data-component-id=\"ctrl\" data-event=\"click\">x</div>")
+					body: { Raw(.trusted("<div id=\"ctrl\" data-component-id=\"ctrl\" data-event=\"click\">x</div>")) }
 				)
 			}
 		}
@@ -184,10 +184,10 @@ struct HostEventRouterSeamTests {
 		let eventRouter = EventRouter()
 		let pageRouter = Router {
 			Route.page("/") { _ in
-				WebUIDocument(title: "root", body: .trusted("<p id=\"root\">root</p>"))
+				WebUIDocument(title: "root", body: { Raw(.trusted("<p id=\"root\">root</p>")) })
 			}
 			Route.page("/sole") { _ in
-				WebUIDocument(title: "sole", body: .trusted("<p id=\"sole\">sole</p>"))
+				WebUIDocument(title: "sole", body: { Raw(.trusted("<p id=\"sole\">sole</p>")) })
 			}
 		}
 
@@ -226,7 +226,7 @@ struct HostEventRouterSeamTests {
 			Route.page("/") { _ in
 				WebUIDocument(
 					title: "nav",
-					body: .trusted("<div id=\"webui-page\"><p>page</p></div>")
+					body: { Raw(.trusted("<div id=\"webui-page\"><p>page</p></div>")) }
 				)
 			}
 		}

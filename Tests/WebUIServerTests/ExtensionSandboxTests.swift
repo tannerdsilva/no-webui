@@ -186,7 +186,7 @@ struct ExtensionHostViewTests {
 		let value = try #require(manifest(source: "http://127.0.0.1:9133/legit.html"))
 		let document = HTMLDocument(
 			title: "host",
-			body: UnsafeMarkup.trusted(ExtensionHostView(manifest: value).markup.html),
+			body: { Raw(.trusted(ExtensionHostView(manifest: value).markup.html)) },
 			contentSecurityPolicyCapabilities: [value.cspCapability]
 		)
 		let policy = try #require(document.resolvedContentSecurityPolicy())
@@ -202,7 +202,7 @@ struct ExtensionHostViewTests {
 		let value = try #require(manifest())
 		let document = HTMLDocument(
 			title: "host",
-			body: UnsafeMarkup.trusted(ExtensionHostView(manifest: value).markup.html)
+			body: { Raw(.trusted(ExtensionHostView(manifest: value).markup.html)) }
 		)
 		let policy = try #require(document.resolvedContentSecurityPolicy())
 		#expect(!policy.contains("frame-src"))

@@ -278,7 +278,7 @@ func runtimeHandlesNoWebSocket() {
 
 @Test("shipped page carries a single nexus token set (no stale teal block)")
 func shippedPageCarriesOnlyNexusTokens() {
-	let page = WebUIDocument(title: "token pin", body: .trusted("")).markup.html
+	let page = WebUIDocument(title: "token pin", body: { Raw(.trusted("")) }).markup.html
 	let sheet = DesignSystemAssets.minifiedCss
 	#expect(!sheet.contains("#10b89f"), "stale teal primary shipped on the wire")
 	#expect(!sheet.contains("#16a34a"), "stale teal success shipped on the wire")

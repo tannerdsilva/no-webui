@@ -404,7 +404,7 @@ struct FrameBudgetTests {
 				HTTPResponse(body: .html(UnsafeMarkup.trusted(
 					WebUIDocument(
 						title: "budget",
-						body: .trusted("<div id=\"app\">ok</div>"),
+						body: { Raw(.trusted("<div id=\"app\">ok</div>")) },
 						runtimeConfig: RuntimeConfig(maxFrameBytes: budget)
 					).markup.html
 				)))

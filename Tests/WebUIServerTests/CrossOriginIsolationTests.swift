@@ -25,7 +25,7 @@ struct CrossOriginIsolationTests {
 
 	@Test("a default document is not cross-origin isolated")
 	func defaultDocumentIsNotIsolated() {
-		let document = HTMLDocument(title: "probe", body: UnsafeMarkup.trusted("<p>ok</p>"))
+		let document = HTMLDocument(title: "probe", body: { Raw(.trusted("<p>ok</p>")) })
 		#expect(document.crossOriginIsolation == false)
 		#expect(document.isolationHeaders.isEmpty)
 		#expect(!document.markup.html.contains("Cross-Origin-Opener-Policy"))
@@ -37,7 +37,7 @@ struct CrossOriginIsolationTests {
 	func isolatedDocumentEmitsTheTrio() {
 		let document = HTMLDocument(
 			title: "probe",
-			body: UnsafeMarkup.trusted("<p>ok</p>"),
+			body: { Raw(.trusted("<p>ok</p>")) },
 			crossOriginIsolation: true
 		)
 		#expect(document.crossOriginIsolation)
@@ -55,7 +55,7 @@ struct CrossOriginIsolationTests {
 	func isolationIsNeverAMetaTag() {
 		let document = HTMLDocument(
 			title: "probe",
-			body: UnsafeMarkup.trusted("<p>ok</p>"),
+			body: { Raw(.trusted("<p>ok</p>")) },
 			crossOriginIsolation: true
 		)
 		let html = document.markup.html

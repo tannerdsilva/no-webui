@@ -156,7 +156,7 @@ struct DocumentManifestTests {
 		policy[.styleSrc] = [.selfSource, .unsafeInline]
 		policy[.imgSrc] = [.selfSource, .scheme("data:")]
 
-		let doc = HTMLDocument(title: "t", body: .trusted("<p>x</p>"), typedContentSecurityPolicy: policy)
+		let doc = HTMLDocument(title: "t", body: { Raw(.trusted("<p>x</p>")) }, typedContentSecurityPolicy: policy)
 		let nonce = try #require(doc.nonce)
 		let expected = "default-src 'self'; script-src 'self' 'nonce-\(nonce)'; style-src 'self' 'unsafe-inline'; img-src 'self' data:"
 		let html = doc.markup.html
@@ -175,7 +175,7 @@ struct DocumentManifestTests {
 
 		let doc = HTMLDocument(
 			title: "t",
-			body: .trusted("<p>x</p>"),
+			body: { Raw(.trusted("<p>x</p>")) },
 			contentSecurityPolicy: "default-src 'none'",
 			typedContentSecurityPolicy: policy,
 			contentSecurityPolicyExtras: "img-src 'self' https:"
@@ -187,7 +187,7 @@ struct DocumentManifestTests {
 		#expect(!resolved.contains("img-src"), "a typed policy is the whole policy")
 
 		// an empty policy is no policy at all, which emits no meta
-		let empty = HTMLDocument(title: "t", body: .trusted("<p>x</p>"), typedContentSecurityPolicy: ContentSecurityPolicy())
+		let empty = HTMLDocument(title: "t", body: { Raw(.trusted("<p>x</p>")) }, typedContentSecurityPolicy: ContentSecurityPolicy())
 		#expect(!empty.markup.html.contains("Content-Security-Policy"))
 	}
 

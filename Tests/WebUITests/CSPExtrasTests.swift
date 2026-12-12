@@ -21,7 +21,7 @@ struct CSPExtrasTests {
 	) -> String {
 		HTMLDocument(
 			title: "t",
-			body: .trusted("<p>x</p>"),
+			body: { Raw(.trusted("<p>x</p>")) },
 			clientMode: ClientBoot(),
 			contentSecurityPolicy: policy,
 			contentSecurityPolicyExtras: extras
@@ -77,7 +77,7 @@ struct CSPExtrasTests {
 	func noRuntimePolicyMergesExtras() {
 		let html = HTMLDocument(
 			title: "t",
-			body: .trusted("<p>x</p>"),
+			body: { Raw(.trusted("<p>x</p>")) },
 			includeRuntime: false,
 			contentSecurityPolicyExtras: "img-src 'self' data: https:"
 		).markup.html

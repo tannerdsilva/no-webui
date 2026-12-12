@@ -137,7 +137,7 @@ struct DocumentNonceTests {
 
 	@Test("a document renders with a nonce-backed csp and a nonced prelude")
 	func documentRendersWithNonce() throws {
-		let doc = HTMLDocument(body: .trusted("<p>x</p>"))
+		let doc = HTMLDocument(body: { Raw(.trusted("<p>x</p>")) })
 		let nonce = try #require(doc.nonce)
 		#expect(!nonce.isEmpty)
 		// 16 bytes, base64-url: 22 characters, no padding
@@ -155,8 +155,8 @@ struct DocumentNonceTests {
 
 	@Test("two documents mint different nonces")
 	func distinctNonces() {
-		let a = HTMLDocument(body: .trusted("<p>a</p>")).nonce
-		let b = HTMLDocument(body: .trusted("<p>b</p>")).nonce
+		let a = HTMLDocument(body: { Raw(.trusted("<p>a</p>")) }).nonce
+		let b = HTMLDocument(body: { Raw(.trusted("<p>b</p>")) }).nonce
 		#expect(a != nil)
 		#expect(b != nil)
 		#expect(a != b)
@@ -164,7 +164,7 @@ struct DocumentNonceTests {
 
 	@Test("a head script carries the document nonce")
 	func headScriptCarriesNonce() throws {
-		let doc = HTMLDocument(body: .trusted("<p>x</p>"), headContent: .script(src: "/a.js"))
+		let doc = HTMLDocument(body: { Raw(.trusted("<p>x</p>")) }, headContent: .script(src: "/a.js"))
 		let nonce = try #require(doc.nonce)
 		#expect(doc.markup.html.contains("<script src=\"/a.js\" nonce=\"\(nonce)\"></script>"))
 	}

@@ -88,7 +88,7 @@ struct HostStylesheetContractTests {
 		let body = WebUIIcon(.search, size: .small).markup.html
 			+ WebUIIcon(.trash, size: .large).markup.html
 			+ VStack(spacing: 8) { Text("hi"); WebUIIcon(.inbox, size: .extraLarge) }.markup.html
-		let doc = HTMLDocument(title: "no sheet", body: .trusted(body)).markup.html
+		let doc = HTMLDocument(title: "no sheet", body: { Raw(.trusted(body)) }).markup.html
 		let icons = doc.components(separatedBy: "<svg class=\"icon").count - 1
 		let bounded = doc.components(separatedBy: "\"0 0 24 24\" width=\"").count - 1
 		#expect(icons == 3, "expected 3 icons in the fixture, saw \(icons)")
@@ -209,13 +209,13 @@ struct DocumentStylesheetDiagnosticTests {
 				inlinedComponentStyles: true
 			).isEmpty
 		)
-		let doc = WebUIDocument(title: "inline", body: WebUIIcon(.check).markup, stylesheetURL: nil).markup.html
+		let doc = WebUIDocument(title: "inline", body: { WebUIIcon(.check) }, stylesheetURL: nil).markup.html
 		#expect(doc.contains("--color-primary-500"), "the fixture must carry the inlined sheet")
 	}
 
 	@Test("the warnings are log-only: the served bytes carry no diagnostic prose")
 	func warningsDoNotChangeThePayload() {
-		let html = HTMLDocument(title: "t", body: WebUIIcon(.check).markup).markup.html
+		let html = HTMLDocument(title: "t", body: { WebUIIcon(.check) }).markup.html
 		#expect(html.contains("<svg class=\"icon"), "the fixture must exercise the warning path")
 		#expect(!html.contains("stylesheetURL:"), "diagnostic prose reached the served bytes")
 		#expect(!html.contains(HTMLDocumentDiagnostic.frameworkMarkupWithoutStylesheet.message))

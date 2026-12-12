@@ -75,7 +75,7 @@ struct HeadContentTests {
 
     @Test("the document injects its own nonce into head scripts")
     func documentInjectsNonce() throws {
-        let doc = HTMLDocument(body: .trusted("<p>x</p>"), headContent: .script(src: "/a.js"))
+        let doc = HTMLDocument(body: { Raw(.trusted("<p>x</p>")) }, headContent: .script(src: "/a.js"))
         let nonce = try #require(doc.nonce)
         let html = doc.markup.html
         #expect(html.contains("nonce=\"\(nonce)\""))
@@ -125,12 +125,12 @@ struct HeadContentTests {
 
     @Test("direction is typed now, and still validated")
     func typedDirection() {
-        #expect(HTMLDocument(body: .trusted("x"), direction: .rtl).markup.html.contains(" dir=\"rtl\""))
-        #expect(HTMLDocument(body: .trusted("x"), direction: .ltr).markup.html.contains(" dir=\"ltr\""))
+        #expect(HTMLDocument(body: { Raw(.trusted("x")) }, direction: .rtl).markup.html.contains(" dir=\"rtl\""))
+        #expect(HTMLDocument(body: { Raw(.trusted("x")) }, direction: .ltr).markup.html.contains(" dir=\"ltr\""))
         // the raw string path keeps working, and still drops an unusable value.
-        #expect(HTMLDocument(body: .trusted("x"), dir: "rtl").markup.html.contains(" dir=\"rtl\""))
-        #expect(!HTMLDocument(body: .trusted("x"), dir: "sideways").markup.html.contains(" dir="))
+        #expect(HTMLDocument(body: { Raw(.trusted("x")) }, dir: "rtl").markup.html.contains(" dir=\"rtl\""))
+        #expect(!HTMLDocument(body: { Raw(.trusted("x")) }, dir: "sideways").markup.html.contains(" dir="))
         // the typed slot wins over the raw one.
-        #expect(HTMLDocument(body: .trusted("x"), dir: "ltr", direction: .rtl).markup.html.contains(" dir=\"rtl\""))
+        #expect(HTMLDocument(body: { Raw(.trusted("x")) }, dir: "ltr", direction: .rtl).markup.html.contains(" dir=\"rtl\""))
     }
 }

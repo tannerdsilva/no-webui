@@ -60,7 +60,7 @@ struct ThemeCompiledRuntimeTests {
 	func themedDocumentRenders() {
 		let html = WebUIDocument(
 			title: "t",
-			body: .trusted("<p class=\"chat-bubble\">hi</p>"),
+			body: { Raw(.trusted("<p class=\"chat-bubble\">hi</p>")) },
 			theme: NexusDark.theme
 		).markup.html
 		#expect(html.contains("color-scheme: dark;"))

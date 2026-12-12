@@ -70,7 +70,7 @@ struct DiffWireTests {
 			if wrapped { body += "</div>" }
 			return WebUIDocument(
 				title: "diff wire",
-				body: .trusted(body),
+				body: { Raw(.trusted(body)) },
 				runtimeConfig: RuntimeConfig(renderToken: renderToken)
 			)
 		}
