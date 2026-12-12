@@ -557,6 +557,30 @@ public struct RegionPolicy: Sendable, Equatable {
 		self.excluded = excluded
 		self.transition = transition
 	}
+
+	/// a policy whose exclusions are named by 8-byte identity rather than by
+	/// spelling.
+	///
+	/// a region a caller owns through a typed declaration (an `@IDScope` case,
+	/// an `ElementID`, a `ComponentID`) is excluded without rendering its id
+	/// into a string at the call site — each token becomes the same
+	/// ``RegionID`` the scan derives, because `RegionID` equality and hashing
+	/// are over the rendered id.
+	public init(
+		identity: Identity = .componentAttribute,
+		coverage: Coverage = .coarse,
+		escalation: Escalation = .fullPage,
+		excluding tokens: [IDToken],
+		transition: Bool? = nil
+	) {
+		self.init(
+			identity: identity,
+			coverage: coverage,
+			escalation: escalation,
+			excluded: Set(tokens.map { RegionID($0) }),
+			transition: transition
+		)
+	}
 }
 
 // MARK: - baselines, patches, the differ

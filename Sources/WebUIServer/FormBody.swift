@@ -38,6 +38,22 @@ public struct MultipartForm: Sendable {
 	public func files(_ field: String) -> [MultipartPart] {
 		files.filter { $0.field == field }
 	}
+
+	/// the first file uploaded for a typed file field, or nil.
+	///
+	/// the typed twin of ``file(_:)-(String)``: the field's `wireName` is the
+	/// `name=` the browser posted, so a handler reads an upload through the
+	/// same declaration the control rendered. `FormField<UploadedFile>` is
+	/// spellable because `WebUI.UploadedFile` conforms to `FormFieldValue`
+	/// (its posted text is the chosen file's name).
+	public subscript(_ field: FormField<UploadedFile>) -> MultipartPart? {
+		file(field.wireName)
+	}
+
+	/// every file uploaded for a typed file field, in submission order.
+	public func files(_ field: FormField<UploadedFile>) -> [MultipartPart] {
+		files(field.wireName)
+	}
 }
 
 // MARK: - BodyParseError

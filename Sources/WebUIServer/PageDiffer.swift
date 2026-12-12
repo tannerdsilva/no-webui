@@ -30,6 +30,10 @@ public final class PageDiffer: Sendable {
 	/// what survives between two renders: hashes only, never the html.
 	private struct State: Sendable {
 		var baseline: RenderBaseline?
+		/// the previous structural render, when the caller diffs arenas rather
+		/// than bytes. it is the page's own retained tree, not a copy of its
+		/// html, so the structural door costs no extra baseline memory.
+		var node: ViewNode?
 	}
 
 	/// how every render is scanned and diffed, and what the transition flag on
@@ -41,6 +45,9 @@ public final class PageDiffer: Sendable {
 	/// its frames without suspending, so a consumer's send path never becomes
 	/// async just to ask what changed.
 	private let loop = Mutex(State())
+	/// the structural differ the arena door runs; stateless, so one instance
+	/// serves every call.
+	private let arena = ArenaDiffer()
 
 	/// a differ for one page instance.
 	///
@@ -98,6 +105,37 @@ public final class PageDiffer: Sendable {
 		}
 	}
 
+	/// the structural door: the frames that turn the previous arena into
+	/// `node`, with no byte scan at all.
+	///
+	/// a page that already holds its render as a ``ViewNode`` (a
+	/// `StatefulPage` body, an arena-rendered fragment) does not need to
+	/// stringify it and rescan the bytes to find out what moved.
+	/// ``ArenaDiffer`` compares the two arenas and emits one `text`, `setAttr`
+	/// or `setStyle` op per moved leaf — addressed at the id the leaf actually
+	/// rendered, including a `.scopedID` declaration resolved through its
+	/// `idScope` path — so a dynamic leaf needs no manual `.id("…")`.
+	///
+	/// the first call answers a whole-root replace at `root`, exactly like the
+	/// byte door's unseeded first render. the baseline advances on every call,
+	/// including one that returns `[]`.
+	public func messages(forNode node: ViewNode, root: some DOMTarget) -> [FragmentUpdate] {
+		messages(forNode: node, root: root.idToken)
+	}
+
+	/// the structural door, addressed by the root element's dom id.
+	///
+	/// a caller that holds the rendered id string (a page region read back
+	/// from the document) uses this spelling; a caller holding the typed
+	/// declaration uses the `DOMTarget` one.
+	public func messages(forNode node: ViewNode, root: String) -> [FragmentUpdate] {
+		loop.withLock { state -> [FragmentUpdate] in
+			let frames = arena.diff(previous: state.node, next: node, root: root)
+			state.node = node
+			return frames
+		}
+	}
+
 	/// forget the baseline, so the next render is a whole-root replace.
 	///
 	/// for a client that may have lost frames (a reconnect, a navigated-away
@@ -106,6 +144,7 @@ public final class PageDiffer: Sendable {
 	public func reset() {
 		loop.withLock { state in
 			state.baseline = nil
+			state.node = nil
 		}
 	}
 }

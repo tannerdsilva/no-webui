@@ -287,6 +287,20 @@ public struct WebUIServerRequest: Sendable {
 	}
 }
 
+// MARK: - page region
+
+/// the compile-time identity of the one element a document patches in place.
+///
+/// the page region is what a whole-page `refresh` and the `navigate` answer
+/// replace. it is a `DOMTarget`, so a page names it once
+/// (`.region(WebUIServer.pageRegion)`) and the id renders from the 8-byte
+/// token — no call site spells the literal.
+@IDScope
+public enum ServerRegion {
+	/// the element a document's in-place patch targets.
+	case page
+}
+
 // MARK: - WebUIServer
 
 /// one-call serving of a no-webui page: http page route, the framework asset
@@ -318,7 +332,20 @@ public actor WebUIServer {
 	/// navigation: the `navigate` answer patches this element. a page without
 	/// it is still answered (the engine skips an element it cannot find); a
 	/// path the router cannot answer is answered with a full-page redirect.
+	///
+	/// the typed door is ``pageRegion``: a page names the region once and the
+	/// id renders from its token. this string spelling stays for the wave-2–4
+	/// consumers that still hand it to `Div(id:)`; `U30` deprecates it once
+	/// every page adopts ``pageRegion``.
 	public static let pageRegionID = "webui-page"
+
+	/// the typed page-region target: the element a whole-page `refresh` and
+	/// the `navigate` answer replace.
+	///
+	/// a page renders it as `.region(WebUIServer.pageRegion)`, and the
+	/// server's own page-region frame addresses the same token — so the two
+	/// can never spell two ids.
+	public static let pageRegion = ServerRegion.page
 
 	private let config: WebUIServerConfig
 	private let logger: Logger
@@ -1576,8 +1603,20 @@ final class Runner: Sendable {
 		diff.withLock { ($0.lastRenders.count, $0.baselines.count, $0.sessions.count) }
 	}
 
-	/// the `id` a page's patchable root carries, as a substring test.
-	private static var pageRegionMarker: String { "id=\"\(WebUIServer.pageRegionID)\"" }
+	/// the `id` a page's patchable root actually carries, if it carries one.
+	///
+	/// the typed door (``pageRegion``) and the legacy string
+	/// (``pageRegionID``) are both accepted while the wave-2–4 pages migrate:
+	/// whichever spelling the document rendered is the one the frame names, so
+	/// a page that adopted the typed door is patched at its token and a page
+	/// that still renders the literal is patched at the literal.
+	private static func pageRegionElement(in html: String) -> String? {
+		for candidate in [WebUIServer.pageRegionID, WebUIServer.pageRegion.idToken]
+		where html.contains("id=\"\(candidate)\"") {
+			return candidate
+		}
+		return nil
+	}
 
 	/// the document minus its `<head>` element: what a page-region fragment ships.
 	///
@@ -1696,11 +1735,11 @@ final class Runner: Sendable {
 		// that carries one; a page without it has no element to receive the
 		// bytes (the engine drops an update to a missing id), so the honest
 		// answer is a document load at the url the client navigated to.
-		guard html.contains(Self.pageRegionMarker) else {
+		guard let region = Self.pageRegionElement(in: html) else {
 			return .redirect(url: url, replace: true)
 		}
 		return .update(fragments: [
-			FragmentUpdate(id: WebUIServer.pageRegionID, html: Self.pageRegionFragment(html))
+			FragmentUpdate(id: region, html: Self.pageRegionFragment(html))
 		])
 	}
 

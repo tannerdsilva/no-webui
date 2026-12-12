@@ -10,6 +10,8 @@
 // topology. they publish through this port, and a multi-node deployment swaps
 // the conformer without touching a room.
 
+import WebUIWire
+
 /// fan out binary room frames by room id.
 public protocol PubSubBackplane: Sendable {
 	/// publish one frame to every current subscriber of `roomID`.
@@ -26,6 +28,28 @@ public protocol PubSubBackplane: Sendable {
 	/// dropped; the backplane removes the continuation then, so a closed page
 	/// cannot leak a slot.
 	func subscribe(roomID: String) async -> AsyncStream<[UInt8]>
+}
+
+extension PubSubBackplane {
+	/// publish one frame, naming the room by its 8-byte identity.
+	public func publish(roomID: RoomID, frame: [UInt8]) async {
+		await publish(roomID: roomID.rawValue, frame: frame)
+	}
+
+	/// publish one frame, naming the room through its workspace scope.
+	public func publish(room: some RoomScope, frame: [UInt8]) async {
+		await publish(roomID: room.roomID, frame: frame)
+	}
+
+	/// subscribe to a room named by its 8-byte identity.
+	public func subscribe(roomID: RoomID) async -> AsyncStream<[UInt8]> {
+		await subscribe(roomID: roomID.rawValue)
+	}
+
+	/// subscribe to a room named through its workspace scope.
+	public func subscribe(room: some RoomScope) async -> AsyncStream<[UInt8]> {
+		await subscribe(roomID: room.roomID)
+	}
 }
 
 // MARK: - InMemoryPubSubBackplane
@@ -67,6 +91,11 @@ public actor InMemoryPubSubBackplane: PubSubBackplane {
 	/// how many live subscribers `roomID` has right now (diagnostics and tests).
 	public func subscriberCount(roomID: String) -> Int {
 		subscribers[roomID]?.count ?? 0
+	}
+
+	/// how many live subscribers a typed room id has right now.
+	public func subscriberCount(roomID: RoomID) -> Int {
+		subscriberCount(roomID: roomID.rawValue)
 	}
 
 	private func remove(roomID: String, id: UInt64) {

@@ -70,6 +70,13 @@ public enum MarkupScanProbe {
 /// a change under a subtree with no id is answered by a `morph` at the nearest
 /// ancestor that has one, and a root that is not an element is answered by a
 /// whole-root replace, exactly like `PageDiffer`'s first render.
+///
+/// the addresses are the ids the client resolves, never the declaration-site
+/// spellings: an explicit `.idToken` node and a `.scopedID` node inside an
+/// `idScope` are both addressed at the id their render wrote, because
+/// `ArenaOutline` resolves every bag against the scope path the node rendered
+/// under (`ArenaOutline.Node.scopePath`). a dynamic leaf therefore receives
+/// surgical `text`/`setAttr` ops without the page author adding `.id("…")`.
 public struct ArenaDiffer: Sendable {
 	public init() {}
 
@@ -82,6 +89,22 @@ public struct ArenaDiffer: Sendable {
 		MarkupScanProbe.$insideDiff.withValue(true) {
 			diffBody(previous: previous, next: next, root: root)
 		}
+	}
+
+	/// the typed root door: a caller holding the 8-byte token addresses the
+	/// root without spelling its rendered id.
+	///
+	/// a `StatefulPage` that names its region with `WebUIServer.pageRegion`
+	/// passes that target here, so the frame and the element carry one
+	/// declaration rather than two spellings of it.
+	public func diff(previous: ViewNode?, next: ViewNode, root: IDToken) -> [FragmentUpdate] {
+		diff(previous: previous, next: next, root: root.domID)
+	}
+
+	/// the `DOMTarget` root door — the typed target's own spelling is the
+	/// address (an anchor's slug, a minted token, a component id).
+	public func diff(previous: ViewNode?, next: ViewNode, root: some DOMTarget) -> [FragmentUpdate] {
+		diff(previous: previous, next: next, root: root.idToken)
 	}
 
 	/// the diff proper, inside the zero-scan scope

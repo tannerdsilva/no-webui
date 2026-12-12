@@ -56,6 +56,35 @@ public protocol DocumentPersistence: Sendable {
 	func compact(roomID: String, snapshot: [UInt8], throughSeq: UInt64) async throws(StorageError)
 }
 
+extension DocumentPersistence {
+	/// the compacted snapshot and ops since it, naming the room by its
+	/// 8-byte identity. forwards to the string witness, so a conformer that
+	/// has not adopted ``RoomID`` stores and answers exactly as before.
+	public func load(roomID: RoomID) async throws(StorageError) -> (snapshot: [UInt8]?, walOps: [[UInt8]]) {
+		try await load(roomID: roomID.rawValue)
+	}
+
+	/// append one durable frame, naming the room by its 8-byte identity.
+	public func appendWAL(roomID: RoomID, frame: [UInt8]) async throws(StorageError) {
+		try await appendWAL(roomID: roomID.rawValue, frame: frame)
+	}
+
+	/// replace a snapshot, naming the room by its 8-byte identity.
+	public func compact(roomID: RoomID, snapshot: [UInt8], throughSeq: UInt64) async throws(StorageError) {
+		try await compact(roomID: roomID.rawValue, snapshot: snapshot, throughSeq: throughSeq)
+	}
+
+	/// load through a workspace-scoped room.
+	public func load(room: some RoomScope) async throws(StorageError) -> (snapshot: [UInt8]?, walOps: [[UInt8]]) {
+		try await load(roomID: room.roomID)
+	}
+
+	/// append through a workspace-scoped room.
+	public func appendWAL(room: some RoomScope, frame: [UInt8]) async throws(StorageError) {
+		try await appendWAL(roomID: room.roomID, frame: frame)
+	}
+}
+
 // MARK: - InMemoryDocumentStore
 
 /// the unit-test double: the same three calls, no filesystem.
@@ -101,14 +130,29 @@ public actor InMemoryDocumentStore: DocumentPersistence {
 		rooms[roomID]?.walOps.count ?? 0
 	}
 
+	/// how many WAL records a typed room id holds right now.
+	public func walCount(roomID: RoomID) -> Int {
+		walCount(roomID: roomID.rawValue)
+	}
+
 	/// the compacted snapshot `roomID` holds right now, if any.
 	public func snapshot(roomID: String) -> [UInt8]? {
 		rooms[roomID]?.snapshot
 	}
 
+	/// the compacted snapshot a typed room id holds right now, if any.
+	public func snapshot(roomID: RoomID) -> [UInt8]? {
+		snapshot(roomID: roomID.rawValue)
+	}
+
 	/// the sequence the last compaction was told to cover.
 	public func throughSeq(roomID: String) -> UInt64 {
 		rooms[roomID]?.throughSeq ?? 0
+	}
+
+	/// the sequence the last compaction covered, for a typed room id.
+	public func throughSeq(roomID: RoomID) -> UInt64 {
+		throughSeq(roomID: roomID.rawValue)
 	}
 }
 

@@ -86,6 +86,36 @@ public actor PresenceBeacon: Service {
 		)
 	}
 
+	/// record one peer's position, naming the room by its 8-byte identity.
+	public func update(
+		roomID: RoomID,
+		peerID: UInt32,
+		x: Float,
+		y: Float,
+		selection: [UInt32] = [],
+		stamp: UInt32 = 0
+	) {
+		update(
+			roomID: roomID.rawValue, peerID: peerID, x: x, y: y,
+			selection: selection, stamp: stamp
+		)
+	}
+
+	/// record one peer's position, naming the room through its workspace scope.
+	public func update(
+		room: some RoomScope,
+		peerID: UInt32,
+		x: Float,
+		y: Float,
+		selection: [UInt32] = [],
+		stamp: UInt32 = 0
+	) {
+		update(
+			roomID: room.roomID, peerID: peerID, x: x, y: y,
+			selection: selection, stamp: stamp
+		)
+	}
+
 	/// drop a peer immediately (a clean disconnect, not a TTL expiry).
 	public func removePeer(roomID: String, peerID: UInt32) {
 		slots[roomID]?[peerID] = nil
@@ -94,9 +124,25 @@ public actor PresenceBeacon: Service {
 		}
 	}
 
+	/// drop a peer immediately, naming the room by its 8-byte identity.
+	public func removePeer(roomID: RoomID, peerID: UInt32) {
+		removePeer(roomID: roomID.rawValue, peerID: peerID)
+	}
+
+	/// drop a peer immediately, naming the room through its workspace scope.
+	public func removePeer(room: some RoomScope, peerID: UInt32) {
+		removePeer(roomID: room.roomID, peerID: peerID)
+	}
+
 	// MARK: diagnostics
 
 	public func slotCount(roomID: String) -> Int { slots[roomID]?.count ?? 0 }
+
+	/// the live slot count for a typed room id.
+	public func slotCount(roomID: RoomID) -> Int { slotCount(roomID: roomID.rawValue) }
+
+	/// the live slot count for a workspace-scoped room.
+	public func slotCount(room: some RoomScope) -> Int { slotCount(roomID: room.roomID) }
 	public var publishedFrameCount: UInt64 { publishedFrames }
 
 	// MARK: the coalesced tick

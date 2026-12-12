@@ -77,6 +77,9 @@ public actor RoomIngress: BinaryFrameIngress {
 	/// header, so the two sides agree on the number without a handshake.
 	public let roomID: String
 
+	/// the room's identity as the typed door spells it.
+	public var room: RoomID { RoomID(roomID) }
+
 	/// fnv-1a 32 over a room name — the number a WUI2 header carries.
 	public static func roomHash(_ room: String) -> UInt32 {
 		var hash: UInt32 = 2_166_136_261
@@ -85,6 +88,11 @@ public actor RoomIngress: BinaryFrameIngress {
 			hash = hash &* 16_777_619
 		}
 		return hash
+	}
+
+	/// fnv-1a 32 over a typed room id — the same number the string door folds.
+	public static func roomHash(_ room: RoomID) -> UInt32 {
+		roomHash(room.rawValue)
 	}
 
 	/// the session-name prefix a peer id is spelled with on the room wire.
@@ -152,6 +160,44 @@ public actor RoomIngress: BinaryFrameIngress {
 		self.authorizer = authorizer
 		self.commit = commit
 		self.logger = logger
+	}
+
+	/// the typed door: the room is its 8-byte identity.
+	public init(
+		roomID: RoomID,
+		rooms: RoomDirectory,
+		presence: PresenceBeacon,
+		authorizer: any RoomAuthorizer,
+		commit: @escaping @Sendable (WSBinaryFrame, Int) async -> [WSBinaryFrame],
+		logger: Logger = Logger(label: "webui.rooms.ingress")
+	) {
+		self.init(
+			roomID: roomID.rawValue,
+			rooms: rooms,
+			presence: presence,
+			authorizer: authorizer,
+			commit: commit,
+			logger: logger
+		)
+	}
+
+	/// the scope door: the room id is derived from the workspace's vocabulary.
+	public init(
+		room: some RoomScope,
+		rooms: RoomDirectory,
+		presence: PresenceBeacon,
+		authorizer: any RoomAuthorizer,
+		commit: @escaping @Sendable (WSBinaryFrame, Int) async -> [WSBinaryFrame],
+		logger: Logger = Logger(label: "webui.rooms.ingress")
+	) {
+		self.init(
+			roomID: room.roomID,
+			rooms: rooms,
+			presence: presence,
+			authorizer: authorizer,
+			commit: commit,
+			logger: logger
+		)
 	}
 
 	// MARK: hosting

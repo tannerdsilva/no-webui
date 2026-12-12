@@ -49,6 +49,14 @@ public struct ArenaOutline: Sendable {
 		public let domID: String?
 		/// the element's attribute bag, unescaped and in source order.
 		public let attributes: [Attribute]
+		/// the identity scope path this node renders under.
+		///
+		/// `.root` is a whole page; every enclosing `.idScope` salt is folded in,
+		/// so a `.scopedID` declaration inside this node resolves against exactly
+		/// the scope the render did. a differ addresses the resolved id, and a
+		/// fragment re-render seeds ``ViewNode/render(into:seedScope:)`` with this
+		/// token so the bytes it ships carry the same ids.
+		public let scopePath: IDToken
 		/// child indices, in render order.
 		public var children: [Int]
 		/// fnv-1a over this node's structural bytes and its children's hashes.
@@ -76,7 +84,7 @@ public struct ArenaOutline: Sendable {
 	public func markup(at index: Int) -> String {
 		guard index >= 0, index < nodes.count else { return "" }
 		let node = nodes[index]
-		return ArenaOutline.render(node.chunk, at: node.index)
+		return ArenaOutline.render(node.chunk, at: node.index, seedScope: node.scopePath)
 	}
 
 	/// the markup every root renders, concatenated.
@@ -86,15 +94,17 @@ public struct ArenaOutline: Sendable {
 
 	// MARK: rendering
 
-	/// render a single chunk node with its sibling link cut.
-	static func render(_ chunk: ArenaChunk, at index: Int32) -> String {
+	/// render a single chunk node with its sibling link cut, seeded at the
+	/// scope path the outline recorded for it.
+	static func render(_ chunk: ArenaChunk, at index: Int32, seedScope: IDToken) -> String {
 		let payload = chunk.snapshot()
 		guard index >= 0, Int(index) < payload.nodes.count else { return "" }
 		var nodes = payload.nodes
 		nodes[Int(index)] = nodes[Int(index)].settingNext(ArenaNode.none)
 		let scratch = ArenaChunk(ChunkPayload(nodes: nodes, rootFirst: index, rootLast: index))
 		var buffer = HTMLBuffer(capacity: 256)
-		ViewNode.renderChunk(scratch, into: &buffer)
+		var manifest: DocumentManifest? = nil
+		ViewNode.renderChunk(scratch, into: &buffer, seedScope: seedScope, harvesting: &manifest)
 		return String(decoding: buffer.bytes, as: UTF8.self)
 	}
 }
@@ -126,8 +136,8 @@ private struct ArenaOutlineBuilder {
 			return ArenaOutline(nodes: [], roots: [])
 		}
 		var roots: [Int] = []
-		var stack: [(chunk: ArenaChunk, index: Int32, parent: Int?)] = []
-		pushChain(chunk, payload.rootFirst, parent: nil, into: &stack)
+		var stack: [(chunk: ArenaChunk, index: Int32, parent: Int?, scope: IDToken)] = []
+		pushChain(chunk, payload.rootFirst, parent: nil, scope: .root, into: &stack)
 		while let frame = stack.popLast() {
 			let payload = snapshot(frame.chunk)
 			guard frame.index >= 0, Int(frame.index) < payload.nodes.count else { continue }
@@ -141,28 +151,46 @@ private struct ArenaOutlineBuilder {
 				// chain was pushed whole), so the sub-roots go on top of it.
 				let subPayload = snapshot(sub)
 				if subPayload.rootFirst >= 0 {
-					pushChain(sub, subPayload.rootFirst, parent: frame.parent, into: &stack)
+					pushChain(
+						sub, subPayload.rootFirst, parent: frame.parent,
+						scope: frame.scope, into: &stack
+					)
 				}
 				continue
-			case .styleScope(_, let firstChild, _, _), .styleContext(_, let firstChild, _, _),
-				.idScope(_, let firstChild, _, _):
+			case .styleScope(_, let firstChild, _, _), .styleContext(_, let firstChild, _, _):
 				// transparent, exactly as at render: a style catalog and a
 				// control-role context write no bytes, so neither contributes an
 				// outline node — their children take their place in the shape.
 				// the sibling chain is already below on the stack, so the
 				// children go on top of it and are visited first.
-				pushChain(frame.chunk, firstChild, parent: frame.parent, into: &stack)
+				pushChain(
+					frame.chunk, firstChild, parent: frame.parent,
+					scope: frame.scope, into: &stack
+				)
+				continue
+			case .idScope(let salt, let firstChild, _, _):
+				// transparent in shape, load-bearing in identity: the children
+				// render under the scope folded from `salt`, and that is the
+				// path every `.scopedID` bag inside them resolves against.
+				pushChain(
+					frame.chunk, firstChild, parent: frame.parent,
+					scope: frame.scope.child(salt), into: &stack
+				)
 				continue
 			case .islandMount(_, _, _, let firstChild, _, _):
 				// the mount point writes no bytes of its own: its children are
 				// the server-rendered fallback, and they take its place.
-				pushChain(frame.chunk, firstChild, parent: frame.parent, into: &stack)
+				pushChain(
+					frame.chunk, firstChild, parent: frame.parent,
+					scope: frame.scope, into: &stack
+				)
 				continue
 			case .text(let text, _):
 				append(
 					ArenaOutline.Node(
 						content: .text(text), key: nil, domID: nil, attributes: [],
-						children: [], hash: 0, chunk: frame.chunk, index: frame.index
+						scopePath: frame.scope, children: [], hash: 0,
+						chunk: frame.chunk, index: frame.index
 					),
 					parent: frame.parent, roots: &roots
 				)
@@ -170,7 +198,8 @@ private struct ArenaOutlineBuilder {
 				append(
 					ArenaOutline.Node(
 						content: .trusted(markup), key: nil, domID: nil, attributes: [],
-						children: [], hash: 0, chunk: frame.chunk, index: frame.index
+						scopePath: frame.scope, children: [], hash: 0,
+						chunk: frame.chunk, index: frame.index
 					),
 					parent: frame.parent, roots: &roots
 				)
@@ -180,7 +209,7 @@ private struct ArenaOutlineBuilder {
 				// differ answer a changed `Text` with one `text` op instead of
 				// morphing the parent. the bytes are escaped, so unescape them
 				// back to the raw string `textContent` expects.
-				let markup = ArenaOutline.render(frame.chunk, at: frame.index)
+				let markup = ArenaOutline.render(frame.chunk, at: frame.index, seedScope: frame.scope)
 				let content: ArenaOutline.Content
 				if attributes.isEmpty, controls.isEmpty, !markup.contains("<") {
 					content = .text(unescapeAttribute(markup))
@@ -190,14 +219,19 @@ private struct ArenaOutlineBuilder {
 				append(
 					ArenaOutline.Node(
 						content: content,
-						key: nil, domID: nil, attributes: [], children: [], hash: 0,
-						chunk: frame.chunk, index: frame.index
+						key: nil, domID: nil, attributes: [], scopePath: frame.scope,
+						children: [], hash: 0, chunk: frame.chunk, index: frame.index
 					),
 					parent: frame.parent, roots: &roots
 				)
 			case .element(let tag, let isVoid, let attributes, _, let firstChild, _, _):
 				var bag: [ParsedAttr] = []
-				for attribute in attributes { attribute.appendParsed(into: &bag) }
+				// the bag is resolved against the scope path the element renders
+				// under, so `domID` is the id the client actually resolves and
+				// not the declaration-site spelling a scoped element never ships.
+				for attribute in attributes {
+					attribute.appendParsed(into: &bag, scope: frame.scope)
+				}
 				var pairs: [ArenaOutline.Attribute] = []
 				pairs.reserveCapacity(bag.count)
 				var domID: String?
@@ -215,14 +249,18 @@ private struct ArenaOutlineBuilder {
 					ArenaOutline.Node(
 						content: .element(tag: tag.rawValue, void: isVoid),
 						key: domID ?? dataKey, domID: domID, attributes: pairs,
-						children: [], hash: 0, chunk: frame.chunk, index: frame.index
+						scopePath: frame.scope, children: [], hash: 0,
+						chunk: frame.chunk, index: frame.index
 					),
 					parent: frame.parent, roots: &roots
 				)
 				// the children chain is pushed whole; its first node pops first,
 				// and its siblings stay below on the stack until their turn.
 				if !isVoid, firstChild >= 0 {
-					pushChain(frame.chunk, firstChild, parent: nodeIndex, into: &stack)
+					pushChain(
+						frame.chunk, firstChild, parent: nodeIndex,
+						scope: frame.scope, into: &stack
+					)
 				}
 			}
 		}
@@ -253,8 +291,8 @@ private struct ArenaOutlineBuilder {
 
 	/// push a sibling chain so its first node pops first.
 	private mutating func pushChain(
-		_ chunk: ArenaChunk, _ index: Int32, parent: Int?,
-		into stack: inout [(chunk: ArenaChunk, index: Int32, parent: Int?)]
+		_ chunk: ArenaChunk, _ index: Int32, parent: Int?, scope: IDToken,
+		into stack: inout [(chunk: ArenaChunk, index: Int32, parent: Int?, scope: IDToken)]
 	) {
 		guard index >= 0 else { return }
 		var chain: [(ArenaChunk, Int32)] = []
@@ -266,7 +304,7 @@ private struct ArenaOutlineBuilder {
 			cursor = payload.nodes[Int(cursor)].next
 			steps += 1
 		}
-		for item in chain.reversed() { stack.append((item.0, item.1, parent)) }
+		for item in chain.reversed() { stack.append((item.0, item.1, parent, scope)) }
 	}
 
 	/// one chunk's payload, read once per outline.

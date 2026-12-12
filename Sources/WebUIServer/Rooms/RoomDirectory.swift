@@ -40,6 +40,9 @@ final class ActiveRoomState: Sendable {
 	let roomID: String
 	private let state: Mutex<State>
 
+	/// the room's identity as the typed door spells it.
+	var room: RoomID { RoomID(roomID) }
+
 	init(roomID: String, now: UInt64) {
 		self.roomID = roomID
 		self.state = Mutex(State(lastActivity: now))
@@ -210,6 +213,61 @@ public actor RoomDirectory: Service {
 		}
 		await backplane.publish(roomID: roomID, frame: frame)
 		try await enforceCacheBudget()
+	}
+
+	// MARK: the typed room doors
+	//
+	// every string door above stays: these forward to it, so the typed and
+	// untyped spellings reach one implementation and answer identically. a
+	// workspace adopts `RoomScope` once and its `main` room can never collide
+	// with another workspace's.
+
+	/// authorize and join, naming the room by its 8-byte identity.
+	@discardableResult
+	public func join(roomID: RoomID, sessionID: String) async throws -> RoomRole {
+		try await join(roomID: roomID.rawValue, sessionID: sessionID)
+	}
+
+	/// authorize and join, naming the room through its workspace scope.
+	@discardableResult
+	public func join(room: some RoomScope, sessionID: String) async throws -> RoomRole {
+		try await join(roomID: room.roomID, sessionID: sessionID)
+	}
+
+	/// drop a subscriber, naming the room by its 8-byte identity.
+	public func leave(roomID: RoomID, sessionID: String) {
+		leave(roomID: roomID.rawValue, sessionID: sessionID)
+	}
+
+	/// append a durable op, naming the room by its 8-byte identity.
+	public func commit(roomID: RoomID, sessionID: String, frame: [UInt8]) async throws {
+		try await commit(roomID: roomID.rawValue, sessionID: sessionID, frame: frame)
+	}
+
+	/// append a durable op, naming the room through its workspace scope.
+	public func commit(room: some RoomScope, sessionID: String, frame: [UInt8]) async throws {
+		try await commit(roomID: room.roomID, sessionID: sessionID, frame: frame)
+	}
+
+	/// whether the room is resident, named by its 8-byte identity.
+	public func isResident(roomID: RoomID) -> Bool {
+		isResident(roomID: roomID.rawValue)
+	}
+
+	/// the room's last accepted sequence, named by its 8-byte identity.
+	public func lastSequence(roomID: RoomID) -> UInt64? {
+		lastSequence(roomID: roomID.rawValue)
+	}
+
+	/// the room's canonical log, named by its 8-byte identity.
+	public func history(roomID: RoomID) -> [[UInt8]] {
+		history(roomID: roomID.rawValue)
+	}
+
+	/// the resident rooms as identities, for a diagnostics route or a sweep
+	/// that speaks `RoomID` rather than strings.
+	public func residentRooms() -> [RoomID] {
+		rooms.keys.sorted().map { RoomID($0) }
 	}
 
 	// MARK: diagnostics

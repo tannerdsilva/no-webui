@@ -9,6 +9,8 @@
 // it on the durable lane; presence is ephemeral and only needs a resolvable
 // role.
 
+import WebUIWire
+
 /// a session's permission level in one room.
 ///
 /// ordered by capability: a viewer reads, a commenter may commit a durable
@@ -43,6 +45,24 @@ public enum RoomRole: UInt8, Sendable, Equatable, Hashable, CaseIterable, Compar
 public protocol RoomAuthorizer: Sendable {
 	/// the role `sessionID` holds in `roomID`, or `nil` when it holds none.
 	func role(for sessionID: String, roomID: String) async -> RoomRole?
+}
+
+extension RoomAuthorizer {
+	/// the typed door: the room is its 8-byte identity, not a spelling.
+	///
+	/// the default forwards to the string witness every conformer already
+	/// implements, so a host that has not adopted ``RoomID`` compiles and
+	/// answers unchanged.
+	public func role(for sessionID: String, roomID: RoomID) async -> RoomRole? {
+		await role(for: sessionID, roomID: roomID.rawValue)
+	}
+
+	/// the scope door: a workspace names its room vocabulary once and the id
+	/// is derived (`<namespace>:<name>`), so two workspaces that both keep a
+	/// room called `main` cannot collide.
+	public func role(for sessionID: String, room: some RoomScope) async -> RoomRole? {
+		await role(for: sessionID, roomID: room.roomID)
+	}
 }
 
 // MARK: - session identity on the room wire
@@ -117,6 +137,20 @@ public struct StaticRoomAuthorizer: RoomAuthorizer {
 			self.roomID = roomID
 			self.role = role
 		}
+
+		/// the typed door: the grant names the room by its 8-byte identity.
+		///
+		/// the stored spelling is the rendered `rawValue`, so a grant built
+		/// from a token equals one built from the same string.
+		public init(sessionID: String, roomID: RoomID, role: RoomRole) {
+			self.init(sessionID: sessionID, roomID: roomID.rawValue, role: role)
+		}
+
+		/// the scope door: the room id is derived from the workspace's
+		/// vocabulary (`<namespace>:<name>`).
+		public init(sessionID: String, room: some RoomScope, role: RoomRole) {
+			self.init(sessionID: sessionID, roomID: room.roomID, role: role)
+		}
 	}
 
 	private let grants: [Grant]
@@ -127,6 +161,16 @@ public struct StaticRoomAuthorizer: RoomAuthorizer {
 
 	public init(sessionID: String, roomID: String, role: RoomRole) {
 		self.init([Grant(sessionID: sessionID, roomID: roomID, role: role)])
+	}
+
+	/// a one-grant table naming the room by its 8-byte identity.
+	public init(sessionID: String, roomID: RoomID, role: RoomRole) {
+		self.init([Grant(sessionID: sessionID, roomID: roomID, role: role)])
+	}
+
+	/// a one-grant table naming the room through its workspace scope.
+	public init(sessionID: String, room: some RoomScope, role: RoomRole) {
+		self.init([Grant(sessionID: sessionID, room: room, role: role)])
 	}
 
 	public func role(for sessionID: String, roomID: String) async -> RoomRole? {
