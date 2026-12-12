@@ -329,8 +329,10 @@ struct AuthServerCeremonyTests {
 			// the region is the one the differ selected, and the counter in it is
 			// the mutated value — not the one the client sent.
 			let html = try #require(try readUpdateHTML(socket, timeout: 3))
-			#expect(html.contains("id=\"counter-value\""))
-			#expect(html.contains("data-component-id=\"counter-value\""))
+			// the reply addresses the same minted component the page rendered —
+			// never a spelled id.
+			#expect(html.contains("id=\"\(componentID)\""))
+			#expect(html.contains("data-component-id=\"\(componentID)\""))
 			let after = try #require(extractCounter(html))
 			#expect(after != before)
 			#expect(html.contains("<span>\(after)</span>"))

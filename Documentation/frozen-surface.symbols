@@ -10,7 +10,7 @@
 # forced it. `Tests/WebUITests/FrozenSurfaceTests.swift` fails when this
 # file and a fresh extraction diverge, naming every added and removed symbol.
 #
-# re-measured 2026-12-12: 11351 symbols across 12 modules.
+# re-measured 2026-12-12: 11356 symbols across 12 modules.
 
 ## WebUIWire
 
@@ -4206,8 +4206,8 @@ ChartRoot.init(id:)
 ChartRoot.init(token:)
 ChartRoot.token
 ChartSVGEmitter
-ChartSVGEmitter.render(_:root:width:wiring:)
-ChartSVGEmitter.render(_:width:wiring:)
+ChartSVGEmitter.render(_:root:width:markHook:wiring:)
+ChartSVGEmitter.render(_:width:markHook:wiring:)
 ChartScaleKind
 ChartScaleKind.categorical
 ChartScaleKind.init(islandDecoding:)
@@ -8905,8 +8905,9 @@ WebUIComposer.target
 WebUIContextMenu
 WebUIContextMenu.body
 WebUIContextMenu.id
-WebUIContextMenu.init(items:id:onSelect:placement:)
+WebUIContextMenu.init(items:id:onSelect:placement:onAction:)
 WebUIContextMenu.items
+WebUIContextMenu.onAction
 WebUIContextMenu.onSelect
 WebUIContextMenu.placement
 WebUICountryPicker
@@ -9267,6 +9268,7 @@ WebUIMention.options
 WebUIMention.text
 WebUIMenu
 WebUIMenu.Item
+WebUIMenu.Item.action
 WebUIMenu.Item.active
 WebUIMenu.Item.avatar
 WebUIMenu.Item.danger
@@ -9275,7 +9277,7 @@ WebUIMenu.Item.dividerBefore
 WebUIMenu.Item.hasSubmenu
 WebUIMenu.Item.hint
 WebUIMenu.Item.icon
-WebUIMenu.Item.init(_:shortcut:icon:disabled:avatar:hint:active:danger:submenu:dividerBefore:section:submenuItems:)
+WebUIMenu.Item.init(_:shortcut:icon:disabled:avatar:hint:active:danger:submenu:dividerBefore:section:submenuItems:action:)
 WebUIMenu.Item.label
 WebUIMenu.Item.section
 WebUIMenu.Item.shortcut
@@ -9286,8 +9288,9 @@ WebUIMenu.cursor
 WebUIMenu.extraClass
 WebUIMenu.header
 WebUIMenu.id
-WebUIMenu.init(items:id:onSelect:header:search:panel:placement:cursor:extraClass:)
+WebUIMenu.init(items:id:onSelect:header:search:panel:placement:cursor:extraClass:onAction:)
 WebUIMenu.items
+WebUIMenu.onAction
 WebUIMenu.onSelect
 WebUIMenu.panel
 WebUIMenu.placement
@@ -9662,9 +9665,10 @@ WebUITable.expandedRows
 WebUITable.footer
 WebUITable.headers
 WebUITable.hiddenColumns
+WebUITable.hookPrefix
 WebUITable.hoverable
 WebUITable.id
-WebUITable.init(headers:rows:striped:hoverable:compact:responsive:wrapped:alignments:footer:emptyState:id:sortableColumns:hiddenColumns:sort:selectable:rowIds:selectedRows:expandedRows:rowDetails:)
+WebUITable.init(headers:rows:striped:hoverable:compact:responsive:wrapped:alignments:footer:emptyState:id:sortableColumns:hiddenColumns:sort:selectable:rowIds:selectedRows:expandedRows:rowDetails:hook:)
 WebUITable.onSelect
 WebUITable.onSelect(_:)
 WebUITable.onSelectAll
@@ -10347,6 +10351,7 @@ UserVerificationRequirement.required
 
 Chart
 Chart.body
+Chart.chartMarkHook(_:)
 Chart.chartSpec
 Chart.init(_:)
 Chart.init(_:id:ariaLabel:)
