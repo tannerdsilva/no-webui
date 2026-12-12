@@ -1,10 +1,11 @@
 import Testing
 import WebUI
 import WebUIWire
+import WebUIDesignSystem
 
 // `R02` opens the core menu to typed items.
 //
-// five promises, pinned here:
+// six promises, pinned here:
 //
 // 1. `Menu(items:target:onSelect:)` renders the root bytes the `Menu { ... }`
 //    doors render — `class`, `id`, `data-open`, the role, `data-roving`, the
@@ -17,9 +18,14 @@ import WebUIWire
 //    `ElementRef`, through one handler on the root.
 // 4. icon, shortcut, disabled, destructive and separator each render their
 //    marker, and a row that separates does not consume its neighbour's index.
-// 5. both call shapes agree: inferred `MenuItem("…", id: .case)` and explicit
-//    `MenuItem<Action>("…", id:)`, including the empty list that needs its
+// 5. both call shapes agree: inferred `MenuItem("…", action: .case)` and explicit
+//    `MenuItem<Action>("…", action:)`, including the empty list that needs its
 //    element type spelled.
+// 6. the menu-level and per-row chrome the retired `WebUIMenu` carried — header,
+//    search row, panel treatment, placement, cursor marker, extra class, avatar,
+//    hint, active, section, divider, submenu and nested rows, plus an action a
+//    row may decline to declare — reaches the same door through ``MenuStyle``,
+//    and `.menu` renders the sheet's own words in the retired order.
 
 // MARK: - fixtures
 
@@ -117,8 +123,8 @@ struct CoreMenuItemsTests {
 		let root = MenuTarget.columns
 		let html = Menu(
 			items: [
-				MenuItem("Service", id: Column.service),
-				MenuItem("Region", id: Column.region),
+				MenuItem("Service", action: Column.service),
+				MenuItem("Region", action: Column.region),
 			],
 			target: root
 		).markup.html
@@ -138,7 +144,7 @@ struct CoreMenuItemsTests {
 	func rootParametersAreUnchanged() {
 		let root = MenuTarget.actions
 		let html = Menu(
-			items: [MenuItem("A", id: Column.service)],
+			items: [MenuItem("A", action: Column.service)],
 			target: root,
 			class: ClassName("menu"),
 			openSerial: 2
@@ -172,7 +178,7 @@ struct CoreMenuItemsTests {
 
 	@Test("a row with no identity ships no row ids")
 	func unidentifiedRowsShipNoIDs() {
-		let html = Menu(items: [MenuItem("A", id: Column.service)]).markup.html
+		let html = Menu(items: [MenuItem("A", action: Column.service)]).markup.html
 		#expect(
 			html == "<div role=\"menu\" data-roving><button type=\"button\" role=\"menuitem\"><span>A</span></button></div>",
 			"an unidentified menu shipped a row id: \(html)"
@@ -184,18 +190,25 @@ struct CoreMenuItemsTests {
 	@Test("a row renders its glyph, label and key hint in order")
 	func rowChrome() {
 		let html = Menu(
-			items: [MenuItem("Settings", id: Column.region, icon: .settings, shortcut: "⌘,")],
+			items: [MenuItem("Settings", shortcut: "⌘,", icon: .settings, action: Column.region)],
 			target: MenuTarget.actions
 		).markup.html
 
 		#expect(html.contains("<svg class=\"icon icon--sm\""), "the glyph did not render: \(html)")
-		#expect(html.contains("</svg><span>Settings</span><span>⌘,</span>"), "the label and hint order moved: \(html)")
+		#expect(
+			html.contains("</svg></span><span>Settings</span><span>⌘,</span>"),
+			"the glyph, label and key-hint order moved: \(html)"
+		)
+		#expect(
+			html.contains("<span><svg class=\"icon icon--sm\""),
+			"a plain style dropped the glyph wrapper: \(html)"
+		)
 	}
 
 	@Test("a disabled row cannot fire and a destructive row says so")
 	func rowTreatments() {
 		let html = Menu(
-			items: [MenuItem("Delete", id: Column.p95, disabled: true, destructive: true)],
+			items: [MenuItem("Delete", disabled: true, destructive: true, action: Column.p95)],
 			target: MenuTarget.actions
 		).markup.html
 
@@ -210,8 +223,8 @@ struct CoreMenuItemsTests {
 		let root = MenuTarget.columns
 		let html = Menu(
 			items: [
-				MenuItem("Service", id: Column.service),
-				MenuItem("Region", id: Column.region, separator: true),
+				MenuItem("Service", action: Column.service),
+				MenuItem("Region", separator: true, action: Column.region),
 			],
 			target: root
 		).markup.html
@@ -231,8 +244,8 @@ struct CoreMenuItemsTests {
 		let delivery = MenuDelivery<Column>()
 		let menu = Menu(
 			items: [
-				MenuItem("Service", id: Column.service),
-				MenuItem("Region", id: Column.region),
+				MenuItem("Service", action: Column.service),
+				MenuItem("Region", action: Column.region),
 			],
 			target: root,
 			onSelect: { ref, column in
@@ -262,7 +275,7 @@ struct CoreMenuItemsTests {
 		let root = MenuTarget.actions
 		let delivery = MenuDelivery<Column>()
 		let menu = Menu(
-			items: [MenuItem("Service", id: Column.service)],
+			items: [MenuItem("Service", action: Column.service)],
 			target: root,
 			onSelect: { ref, column in
 				await delivery.record(column, ref)
@@ -288,7 +301,7 @@ struct CoreMenuItemsTests {
 		let root = MenuTarget.actions
 		let delivery = MenuDelivery<Column>()
 		let menu = Menu(
-			items: [MenuItem("Delete", id: Column.p95, disabled: true)],
+			items: [MenuItem("Delete", disabled: true, action: Column.p95)],
 			target: root,
 			onSelect: { ref, column in
 				await delivery.record(column, ref)
@@ -307,7 +320,7 @@ struct CoreMenuItemsTests {
 	@Test("a menu with no handler registers nothing and ships no pair")
 	func noHandlerShipsNoPair() {
 		let root = MenuTarget.columns
-		let html = Menu(items: [MenuItem("Service", id: Column.service)], target: root).markup.html
+		let html = Menu(items: [MenuItem("Service", action: Column.service)], target: root).markup.html
 		#expect(attribute("data-component-id", in: html) == nil, "a handler-less menu shipped a routing pair: \(html)")
 	}
 
@@ -317,7 +330,7 @@ struct CoreMenuItemsTests {
 	func elementIDDoor() {
 		let root = ElementID()
 		let html = Menu(
-			items: [MenuItem("A", id: Column.service)],
+			items: [MenuItem("A", action: Column.service)],
 			target: root,
 			onSelect: { _, _ in [] }
 		).markup.html
@@ -330,8 +343,8 @@ struct CoreMenuItemsTests {
 	func stringDoorKeepsLegacyIDs() {
 		let html = Menu(
 			items: [
-				MenuItem("Service", id: Column.service),
-				MenuItem("Region", id: Column.region),
+				MenuItem("Service", action: Column.service),
+				MenuItem("Region", action: Column.region),
 			],
 			id: "columns"
 		).markup.html
@@ -344,14 +357,14 @@ struct CoreMenuItemsTests {
 
 	@Test("two menus derive distinct row ids and a re-render keeps them")
 	func rowIDsAreDistinctAndStable() {
-		let one = Menu(items: [MenuItem("A", id: Column.service)], target: MenuTarget.columns).markup.html
-		let other = Menu(items: [MenuItem("A", id: Column.service)], target: MenuTarget.actions).markup.html
+		let one = Menu(items: [MenuItem("A", action: Column.service)], target: MenuTarget.columns).markup.html
+		let other = Menu(items: [MenuItem("A", action: Column.service)], target: MenuTarget.actions).markup.html
 
 		#expect(one != other, "two menus on one page rendered one id")
 		#expect(one.contains("id=\"\(rowID(MenuTarget.columns, 0))\""), "got: \(one)")
 		#expect(!other.contains("id=\"\(rowID(MenuTarget.columns, 0))\""), "the second menu reused the first's row id: \(other)")
 		#expect(
-			Menu(items: [MenuItem("A", id: Column.service)], target: MenuTarget.columns).markup.html == one,
+			Menu(items: [MenuItem("A", action: Column.service)], target: MenuTarget.columns).markup.html == one,
 			"a re-render minted a different row id"
 		)
 	}
@@ -361,11 +374,11 @@ struct CoreMenuItemsTests {
 	@Test("an inferred action type and an explicit one spell one door")
 	func bothCallShapesAgree() {
 		let inferred = Menu(
-			items: [MenuItem("Service", id: Column.service)],
+			items: [MenuItem("Service", action: Column.service)],
 			target: MenuTarget.columns
 		).markup.html
 		let explicit = Menu(
-			items: [MenuItem<Column>("Service", id: Column.service)],
+			items: [MenuItem<Column>("Service", action: Column.service)],
 			target: MenuTarget.columns
 		).markup.html
 		#expect(inferred == explicit, "the two call shapes disagree:\n\(inferred)\n\(explicit)")
@@ -377,5 +390,163 @@ struct CoreMenuItemsTests {
 			empty == "<div id=\"\(MenuTarget.columns.idToken)\" role=\"menu\" data-roving></div>",
 			"the empty list door moved: \(empty)"
 		)
+	}
+
+	// MARK: - chrome parity
+
+	@Test("the sheet style renders the retired chrome, byte for byte")
+	func sheetStyleMatchesRetiredChrome() {
+		let html = Menu(
+			items: [
+				MenuItem("Cut", shortcut: "Cmd X", avatar: "AB", hint: "hint", active: true, action: Column.service),
+				MenuItem("Div", separator: true, action: Column.region),
+			],
+			id: "m",
+			header: "H",
+			search: "Find",
+			panel: true,
+			style: .menu
+		).markup.html
+
+		#expect(
+			html == "<div class=\"menu menu__panel\" id=\"m\" role=\"menu\" data-roving>"
+				+ "<div class=\"menu__header\">H</div>"
+				+ "<div class=\"menu__search\"><input type=\"search\" placeholder=\"Find\" aria-label=\"Find\"></div>"
+				+ "<button class=\"menu__item menu__item--active\" type=\"button\" id=\"m-item-0\" role=\"menuitem\">"
+				+ "<span class=\"menu__avatar\"><span class=\"avatar avatar--initials avatar--sm\">AB</span></span>"
+				+ "<span class=\"menu__label\">Cut</span><span class=\"menu__hint\">hint</span>"
+				+ "<span class=\"menu__shortcut\">Cmd X</span></button>"
+				+ "<div class=\"menu__divider\" role=\"separator\"></div>"
+				+ "<button class=\"menu__item\" type=\"button\" id=\"m-item-1\" role=\"menuitem\">"
+				+ "<span class=\"menu__label\">Div</span></button></div>",
+			"the sheet chrome moved: \(html)"
+		)
+	}
+
+	@Test("the default style names no class at all")
+	func plainStyleEmitsNoClass() {
+		let html = Menu(
+			items: [MenuItem("A", shortcut: "K", avatar: "AB", hint: "hint", separator: true, section: "S", action: Column.service)],
+			id: "m",
+			header: "H",
+			search: "Find"
+		).markup.html
+		#expect(!html.contains("class="), "a plain style shipped a class attribute: \(html)")
+	}
+
+	@Test("a declared placement rides after the root's own bag")
+	func placementRidesAfterTheRootBag() {
+		let placed = Menu(
+			items: [MenuItem("A", action: Column.service)],
+			id: "pm",
+			placement: AnchorPlacement(side: .right, align: .end, offset: 2, flip: false, collisionPadding: 16)
+		).markup.html
+		#expect(
+			placed == "<div id=\"pm\" role=\"menu\" data-roving data-anchor=\"right end 2 none 16\">"
+				+ "<button type=\"button\" id=\"pm-item-0\" role=\"menuitem\"><span>A</span></button></div>",
+			"the anchor pair did not land after the root's bag: \(placed)"
+		)
+
+		let cursor = Menu(
+			items: [MenuItem("Copy", action: Column.service)],
+			id: "ctx",
+			placement: AnchorPlacement(side: .bottom, align: .start, offset: 2),
+			cursor: true,
+			extraClass: ClassName("context-menu")
+		).markup.html
+		#expect(
+			cursor.hasPrefix("<div class=\"context-menu\" id=\"ctx\" role=\"menu\" data-roving"
+				+ " data-anchor=\"bottom start 2 flip 8\" data-anchor-cursor=\"\">"),
+			"the cursor marker moved: \(cursor)"
+		)
+	}
+
+	@Test("a nested row opens a panel that names it and anchors right")
+	func nestedRowsRenderTheirPanel() {
+		let html = Menu(
+			items: [
+				MenuItem("File", submenu: true, submenuItems: [
+					MenuItem("New", action: Column.region),
+				], action: Column.service),
+			],
+			id: "m",
+			style: .menu
+		).markup.html
+
+		#expect(
+			html == "<div class=\"menu\" id=\"m\" role=\"menu\" data-roving>"
+				+ "<button class=\"menu__item menu__item--has-sub\" type=\"button\" id=\"m-item-0\" role=\"menuitem\""
+				+ " aria-haspopup=\"menu\" aria-expanded=\"false\"><span class=\"menu__label\">File</span></button>"
+				+ "<div class=\"menu menu__panel menu--submenu\" id=\"m-sub-0\" role=\"menu\""
+				+ " data-submenu-for=\"m-item-0\" data-anchor=\"right start 0 flip 8\">"
+				+ "<button class=\"menu__item\" type=\"button\" id=\"m-sub-0-item-0\" role=\"menuitem\">"
+				+ "<span class=\"menu__label\">New</span></button></div></div>",
+			"the nested panel moved: \(html)"
+		)
+	}
+
+	@Test("a click inside a nested panel delivers that row's declaration")
+	func nestedRowRoutes() async {
+		let router = EventRouter()
+		let delivery = MenuDelivery<Column>()
+		let menu = Menu(
+			items: [MenuItem("File", submenuItems: [MenuItem("New", action: Column.region)], action: Column.service)],
+			id: "m",
+			onSelect: { ref, column in
+				await delivery.record(column, ref)
+				return []
+			}
+		)
+		_ = RenderContext.$current.withValue(RenderContext(router: router)) { menu.markup.html }
+
+		let outcome = await router.dispatch(
+			EventData(component: ComponentID("m"), event: .click, data: ["targetId": .string("m-sub-0-item-0")])
+		)
+		#expect(await delivery.actions == [.region], "a nested row did not deliver its declaration")
+		#expect(await delivery.refs == [ElementRef.stable("m")], "a nested row delivered another ref")
+		#expect(fragmentCount(outcome) == 0, "a nested row answered with fragments")
+	}
+
+	@Test("a row that declares no action renders but never routes")
+	func decorativeRowDoesNotRoute() async {
+		let router = EventRouter()
+		let delivery = MenuDelivery<Column>()
+		let menu = Menu(
+			items: [MenuItem<Column>("Columns", hint: "decorative")],
+			id: "m",
+			onSelect: { ref, column in
+				await delivery.record(column, ref)
+				return []
+			}
+		)
+		_ = RenderContext.$current.withValue(RenderContext(router: router)) { menu.markup.html }
+
+		let outcome = await router.dispatch(
+			EventData(component: ComponentID("m"), event: .click, data: ["targetId": .string("m-item-0")])
+		)
+		#expect(fragmentCount(outcome) == 0, "a row with no action answered with fragments")
+		#expect(await delivery.actions.isEmpty, "a row with no action reached the handler")
+	}
+
+	@Test("the design system supplies the sheet's own vocabulary")
+	func designSystemSuppliesTheSheetVocabulary() {
+		let style = MenuStyle.menu
+		#expect(style.root == ClassName(SheetClass.menu.css))
+		#expect(style.panel == ClassName(SheetClass.menuPanel.css))
+		#expect(style.header == ClassName(SheetClass.menuHeader.css))
+		#expect(style.search == ClassName(SheetClass.menuSearch.css))
+		#expect(style.item == ClassName(SheetClass.menuItem.css))
+		#expect(style.itemDanger == ClassName(SheetClass.menuItemDanger.css))
+		#expect(style.itemActive == ClassName(SheetClass.menuItemActive.css))
+		#expect(style.itemHasSub == ClassName(SheetClass.menuItemHasSub.css))
+		#expect(style.itemLabel == ClassName(SheetClass.menuLabel.css))
+		#expect(style.itemHint == ClassName(SheetClass.menuHint.css))
+		#expect(style.itemShortcut == ClassName(SheetClass.menuShortcut.css))
+		#expect(style.itemAvatar == ClassName(SheetClass.menuAvatar.css))
+		#expect(style.avatarChip == ClassName("avatar avatar--initials avatar--sm"))
+		#expect(style.itemIcon == ClassName(SheetClass.menuIcon.css))
+		#expect(style.section == ClassName(SheetClass.menuSection.css))
+		#expect(style.divider == ClassName(SheetClass.menuDivider.css))
+		#expect(style.submenu == ClassName(SheetClass.menuSubmenu.css))
 	}
 }

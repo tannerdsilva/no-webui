@@ -1362,3 +1362,37 @@ public struct ToolbarItem: View {
 		Element(.div, [.sheetClass(SheetClass.navbarActions), .role(.group)]) { children }
 	}
 }
+
+// MARK: - MenuStyle
+
+public extension MenuStyle {
+	/// the sheet's dropdown menu: the root and panel treatments, the header and
+	/// search rows, and every slot one row carries — the same tokens, in the same
+	/// order, the retired `WebUIMenu<ActionID>` composed, so folding a call site
+	/// onto `Menu(items:style: .menu)` serves the identical chrome.
+	///
+	/// the initials chip is one composed token list rather than three slots:
+	/// `avatar`, `avatar--initials` and `avatar--sm` are one element's class list
+	/// in the sheet, never three independent choices.
+	static let menu = MenuStyle(
+		root: ClassName(SheetClass.menu.css),
+		panel: ClassName(SheetClass.menuPanel.css),
+		header: ClassName(SheetClass.menuHeader.css),
+		search: ClassName(SheetClass.menuSearch.css),
+		item: ClassName(SheetClass.menuItem.css),
+		itemDanger: ClassName(SheetClass.menuItemDanger.css),
+		itemActive: ClassName(SheetClass.menuItemActive.css),
+		itemHasSub: ClassName(SheetClass.menuItemHasSub.css),
+		itemLabel: ClassName(SheetClass.menuLabel.css),
+		itemHint: ClassName(SheetClass.menuHint.css),
+		itemShortcut: ClassName(SheetClass.menuShortcut.css),
+		itemAvatar: ClassName(SheetClass.menuAvatar.css),
+		avatarChip: ClassName(
+			SheetClass.avatar.css + " " + SheetClass.avatarInitials.css + " " + SheetClass.avatarSm.css
+		),
+		itemIcon: ClassName(SheetClass.menuIcon.css),
+		section: ClassName(SheetClass.menuSection.css),
+		divider: ClassName(SheetClass.menuDivider.css),
+		submenu: ClassName(SheetClass.menuSubmenu.css)
+	)
+}

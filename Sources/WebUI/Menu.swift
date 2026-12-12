@@ -19,6 +19,9 @@
 // `data-open`, the routing pair (when the root carries a control), the role,
 // `data-roving`, then the dismiss marker — which only an OPEN layer carries, for
 // the same reason `Popover` conditions it: a closed root is not a dismiss surface.
+// a door that declares a floating layer appends its anchor pair after all of
+// that: the placement attribute is what the engine resolves, and the retired
+// component emitted it in that position too.
 //
 // the typed doors take the root's identity as a `DOMTarget` or a
 // declaration-site `ElementID`. the routing pair is the same identity: a control
@@ -34,6 +37,10 @@ public struct Menu: ArenaBackedView {
 	private let openSerial: Int?
 	private let roving: Bool
 	private let control: ControlBinding?
+	/// attributes a door settles after the root's own bag: the anchor placement
+	/// and cursor marker a floating menu declares. empty on every `Menu { ... }`
+	/// door, so their bytes do not move.
+	private let trailing: [ElementAttribute]
 	private let content: ViewNode
 
 	public init(
@@ -49,6 +56,7 @@ public struct Menu: ArenaBackedView {
 		self.openSerial = openSerial
 		self.roving = roving
 		self.control = control
+		self.trailing = []
 		self.content = content()
 	}
 
@@ -68,6 +76,7 @@ public struct Menu: ArenaBackedView {
 			openSerial: openSerial,
 			roving: roving,
 			control: Self.retarget(control, to: ComponentID(root)),
+			trailing: [],
 			content: content()
 		)
 	}
@@ -87,6 +96,7 @@ public struct Menu: ArenaBackedView {
 			openSerial: openSerial,
 			roving: roving,
 			control: Self.retarget(control, to: ComponentID(root.token)),
+			trailing: [],
 			content: content()
 		)
 	}
@@ -97,6 +107,7 @@ public struct Menu: ArenaBackedView {
 		openSerial: Int?,
 		roving: Bool,
 		control: ControlBinding?,
+		trailing: [ElementAttribute],
 		content: ViewNode
 	) {
 		self.id = id
@@ -104,6 +115,7 @@ public struct Menu: ArenaBackedView {
 		self.openSerial = openSerial
 		self.roving = roving
 		self.control = control
+		self.trailing = trailing
 		self.content = content
 	}
 
@@ -127,6 +139,7 @@ public struct Menu: ArenaBackedView {
 		if roving { attributes.append(.behavior(Roving())) }
 		// only an open layer is dismissible — see the emit-order note above.
 		if openSerial != nil { attributes.append(.behavior(DismissStack())) }
+		attributes.append(contentsOf: trailing)
 
 		return .element(tag: .div, attributes: attributes, children: content)
 	}
@@ -145,11 +158,60 @@ public struct Menu: ArenaBackedView {
 // appends to the file and shares the private funnel; the three `Menu { ... }`
 // initializers above are untouched.
 //
-// the rows ship no class vocabulary — core is structure and markers, so a sheet
-// styles `[role="menuitem"]`, `[data-destructive]`, `[disabled]` and the spans a
-// row declares. row ids derive from the root's token (the same derivation
+// chrome: the door carries every menu-level and per-row slot the retired
+// `WebUIMenu<ActionID>` carried — a header, a search row, the panel treatment, a
+// declared anchor placement, the cursor marker and one extra class token at the
+// menu level; an avatar, a hint, the active treatment, a section label, a
+// chevron flag and nested rows per item. folding a `WebUIMenu` call site onto
+// this door is therefore lossless: no header, panel or item word disappears.
+//
+// the class vocabulary those slots carry is the caller's, named by ``MenuStyle``.
+// core is structure and markers; `nil` in every slot (``MenuStyle/plain``, the
+// default) emits no class attribute at all, so a door that names no style
+// renders exactly the bytes it shipped before the chrome landed — and a sheet
+// with no style to key on still styles `[role="menuitem"]`, `[data-destructive]`,
+// `[disabled]` and the spans a row declares.
+//
+// row ids derive from the root's identity (the same derivation
 // `DrawerToggleButton` uses for its own id), so two menus on one page cannot
 // collide and no row id is interpolated.
+
+/// the identity a menu's rows fold their ids out of.
+///
+/// two spellings, one derivation: a typed root folds `token.child("menu.item")`
+/// down each level, and a caller-spelled root keeps the legacy
+/// `<base>-item-<index>` / `<base>-sub-<index>` spelling a folded `WebUIMenu`
+/// call site routes by. a root with no identity ships no row ids at all.
+enum MenuRows: Sendable {
+	/// a typed root: ids fold out of its token.
+	case token(IDToken)
+	/// a caller-spelled root: ids spell `<base>-<slot>-<index>`.
+	case legacy(String)
+
+	/// one row's rendered id.
+	func itemID(_ index: Int) -> String {
+		switch self {
+			case .token(let token): return token.child("menu.item").child(index).domID
+			case .legacy(let base): return base + "-item-" + String(index)
+		}
+	}
+
+	/// the identity a row's nested panel derives from.
+	func sub(_ index: Int) -> MenuRows {
+		switch self {
+			case .token(let token): return .token(token.child("menu.item").child(index).child("sub"))
+			case .legacy(let base): return .legacy(base + "-sub-" + String(index))
+		}
+	}
+
+	/// this identity's own rendered id.
+	var domID: String {
+		switch self {
+			case .token(let token): return token.domID
+			case .legacy(let base): return base
+		}
+	}
+}
 
 extension Menu {
 	/// the item-driven door: `target` names the root, and `onSelect` receives the
@@ -163,6 +225,13 @@ extension Menu {
 		target: some DOMTarget,
 		class: ClassName? = nil,
 		openSerial: Int? = nil,
+		header: String? = nil,
+		search: String? = nil,
+		panel: Bool = false,
+		placement: AnchorPlacement? = nil,
+		cursor: Bool = false,
+		extraClass: ClassName? = nil,
+		style: MenuStyle = .plain,
 		onSelect: (@Sendable (ElementRef, ActionID) async -> [FragmentUpdate])? = nil
 	) {
 		let root = target.token
@@ -171,9 +240,16 @@ extension Menu {
 			id: ElementAttribute.id(target),
 			component: ComponentID(target.token),
 			ref: ElementRef.target(target),
-			itemID: { root.child("menu.item").child($0).domID },
+			rows: .token(root),
 			class: `class`,
 			openSerial: openSerial,
+			header: header,
+			search: search,
+			panel: panel,
+			placement: placement,
+			cursor: cursor,
+			extraClass: extraClass,
+			style: style,
 			onSelect: onSelect
 		)
 	}
@@ -184,6 +260,13 @@ extension Menu {
 		target: ElementID,
 		class: ClassName? = nil,
 		openSerial: Int? = nil,
+		header: String? = nil,
+		search: String? = nil,
+		panel: Bool = false,
+		placement: AnchorPlacement? = nil,
+		cursor: Bool = false,
+		extraClass: ClassName? = nil,
+		style: MenuStyle = .plain,
 		onSelect: (@Sendable (ElementRef, ActionID) async -> [FragmentUpdate])? = nil
 	) {
 		let root = target.token
@@ -192,9 +275,16 @@ extension Menu {
 			id: ElementAttribute.id(target),
 			component: ComponentID(target.token),
 			ref: ElementRef(token: target.token),
-			itemID: { root.child("menu.item").child($0).domID },
+			rows: .token(root),
 			class: `class`,
 			openSerial: openSerial,
+			header: header,
+			search: search,
+			panel: panel,
+			placement: placement,
+			cursor: cursor,
+			extraClass: extraClass,
+			style: style,
 			onSelect: onSelect
 		)
 	}
@@ -202,61 +292,68 @@ extension Menu {
 	/// the item-driven door for a root named by its rendered id.
 	///
 	/// rows keep the `{id}-item-{index}` spelling an existing `WebUIMenu` call
-	/// site routes by, so folding one onto this door does not move its ids. a
-	/// `nil` id ships no row ids and routes nothing: there is no symbol to
-	/// derive them from.
+	/// site routes by (a nested row extends it through `{id}-sub-{index}`), so
+	/// folding one onto this door does not move its ids. a `nil` id ships no row
+	/// ids and routes nothing: there is no symbol to derive them from.
 	public init<ActionID: Hashable & Sendable>(
 		items: [MenuItem<ActionID>],
 		id: String? = nil,
 		class: ClassName? = nil,
 		openSerial: Int? = nil,
+		header: String? = nil,
+		search: String? = nil,
+		panel: Bool = false,
+		placement: AnchorPlacement? = nil,
+		cursor: Bool = false,
+		extraClass: ClassName? = nil,
+		style: MenuStyle = .plain,
 		onSelect: (@Sendable (ElementRef, ActionID) async -> [FragmentUpdate])? = nil
 	) {
-		let base = id
 		self.init(
 			items: items,
 			id: id.map { ElementAttribute.id($0) },
 			component: id.map { ComponentID($0) },
 			ref: id.map { ElementRef.stable($0) },
-			itemID: { index in
-				// only reached when the root has an id (the funnel asks for a row
-				// id exactly when a component exists), so `base` is the id here.
-				guard let base else { return "" }
-				return base + "-item-" + String(index)
-			},
+			rows: id.map(MenuRows.legacy),
 			class: `class`,
 			openSerial: openSerial,
+			header: header,
+			search: search,
+			panel: panel,
+			placement: placement,
+			cursor: cursor,
+			extraClass: extraClass,
+			style: style,
 			onSelect: onSelect
 		)
 	}
 
 	/// the one funnel: every door settles its identity into the root's attribute,
 	/// component and ref plus a row-id spelling, and this initializer builds the
-	/// root's whole node — rows included — once.
+	/// root's whole node — header, search row, rows and nested panels — once.
 	private init<ActionID: Hashable & Sendable>(
 		items: [MenuItem<ActionID>],
 		id: ElementAttribute?,
 		component: ComponentID?,
 		ref: ElementRef?,
-		itemID: (Int) -> String,
+		rows: MenuRows?,
 		class: ClassName?,
 		openSerial: Int?,
+		header: String?,
+		search: String?,
+		panel: Bool,
+		placement: AnchorPlacement?,
+		cursor: Bool,
+		extraClass: ClassName?,
+		style: MenuStyle,
 		onSelect: (@Sendable (ElementRef, ActionID) async -> [FragmentUpdate])?
 	) {
 		// an unidentified root renders rows with no ids and routes nothing: a row
 		// id is only worth shipping when the root has a symbol to derive it from
 		// and a handler to read it back.
-		let rowIDs: [String?] = items.indices.map { component == nil ? nil : itemID($0) }
-		let table = onSelect == nil ? [:] : Self.rowTable(items, ids: rowIDs)
-
-		var rows: [ViewNode] = []
-		rows.reserveCapacity(items.count)
-		for (index, item) in items.enumerated() {
-			if item.separator {
-				rows.append(.element(tag: .div, attributes: [.role(.separator)], children: .empty))
-			}
-			rows.append(Self.rowNode(item, id: rowIDs[index]))
-		}
+		var collected: [String: ActionID] = [:]
+		let body = Self.rowNodes(items, rows: rows, style: style, table: &collected)
+		let table = collected
 
 		var control: ControlBinding?
 		if let component, let ref, let onSelect {
@@ -266,48 +363,198 @@ extension Menu {
 			})
 		}
 
+		var children: [ViewNode] = []
+		if let header { children.append(Self.headerNode(header, style: style)) }
+		if let search { children.append(Self.searchNode(search, style: style)) }
+		children.append(contentsOf: body)
+
+		// the anchor pair rides after the root's own bag: the engine reads
+		// `data-anchor` wherever it sits, and the cursor marker only means
+		// anything beside a placement.
+		var trailing: [ElementAttribute] = []
+		if let placement {
+			trailing.append(.behavior(placement))
+			if cursor { trailing.append(.data(name: "anchor-cursor", value: "")) }
+		}
+
+		// one bag for the root: the caller's own class first, then the style's
+		// root token, the panel treatment and the one extra token — the order the
+		// retired component concatenated. a style that names nothing leaves the
+		// bag empty and the attribute off entirely.
+		let rootClass = ClassName(`class`, style.root, panel ? style.panel : nil, extraClass)
 		self.init(
 			id: id,
-			class: `class`,
+			class: rootClass.value.isEmpty ? nil : rootClass,
 			openSerial: openSerial,
 			roving: true,
 			control: control,
-			content: .group(rows)
+			trailing: trailing,
+			content: .group(children)
 		)
 	}
 
-	/// the row-id → declaration table a click handler reads.
+	/// one optional class token, appended only when the style names one.
 	///
-	/// a disabled row never enters it: the declaration says the row does not
-	/// fire, so a click that reaches it by any route answers with nothing.
-	private static func rowTable<ActionID>(_ items: [MenuItem<ActionID>], ids: [String?]) -> [String: ActionID] {
-		var table: [String: ActionID] = [:]
-		table.reserveCapacity(items.count)
-		for (index, item) in items.enumerated() {
-			guard !item.disabled, let id = ids[index] else { continue }
-			table[id] = item.id
-		}
-		return table
+	/// the bag merges repeated `class` attributes into one space-joined list, so
+	/// several calls emit the one `class="menu__item menu__item--danger …"` list
+	/// the retired component built by concatenation — and a style that names no
+	/// token emits no attribute at all.
+	private static func appendClass(_ token: ClassName?, to attributes: inout [ElementAttribute]) {
+		guard let token, !token.value.isEmpty else { return }
+		attributes.append(.class(token))
 	}
 
-	/// one row: `type`, `id`, the menuitem role, the danger and disabled
-	/// markers, then the glyph, label and key hint it carries.
+	/// the heading above the items.
+	private static func headerNode(_ text: String, style: MenuStyle) -> ViewNode {
+		var attributes: [ElementAttribute] = []
+		appendClass(style.header, to: &attributes)
+		return Element(.div, attributes) { Text(text) }.viewNode
+	}
+
+	/// the search row: a `type="search"` input whose placeholder and accessible
+	/// name are the same declaration.
+	private static func searchNode(_ placeholder: String, style: MenuStyle) -> ViewNode {
+		var attributes: [ElementAttribute] = []
+		appendClass(style.search, to: &attributes)
+		return Element(.div, attributes) {
+			VoidElement(.input, [.type("search"), .placeholder(placeholder), .aria([.label(placeholder)])])
+		}.viewNode
+	}
+
+	/// a section label: the heading above a run of rows.
+	private static func sectionNode(_ text: String, style: MenuStyle) -> ViewNode {
+		var attributes: [ElementAttribute] = []
+		appendClass(style.section, to: &attributes)
+		return Element(.span, attributes) { Text(text) }.viewNode
+	}
+
+	/// the rule above a row. the separator role is core's own marker; the class
+	/// is the sheet's treatment when a style names one.
+	private static func dividerNode(style: MenuStyle) -> ViewNode {
+		var attributes: [ElementAttribute] = []
+		appendClass(style.divider, to: &attributes)
+		attributes.append(.role(.separator))
+		return Element(.div, attributes).viewNode
+	}
+
+	/// the rows, one per declaration, with a section label above a row that
+	/// names one, the divider a row that opens a section carries, and one nested
+	/// panel after every row that has nested items.
+	///
+	/// `table` collects the row-id → declaration mapping in the same walk, so the
+	/// id a row renders and the action its click fires are one declaration. a
+	/// disabled row never enters it — the declaration says the row does not fire,
+	/// so a click that reaches it by any route answers with nothing — and neither
+	/// does a row that declares no action.
+	private static func rowNodes<ActionID>(
+		_ items: [MenuItem<ActionID>],
+		rows: MenuRows?,
+		style: MenuStyle,
+		table: inout [String: ActionID]
+	) -> [ViewNode] {
+		var nodes: [ViewNode] = []
+		nodes.reserveCapacity(items.count)
+		for (index, item) in items.enumerated() {
+			if let section = item.section { nodes.append(sectionNode(section, style: style)) }
+			if item.separator { nodes.append(dividerNode(style: style)) }
+			let rowID = rows?.itemID(index)
+			if let rowID, !item.disabled, let action = item.action { table[rowID] = action }
+			nodes.append(rowNode(item, id: rowID, style: style))
+			guard !item.submenuItems.isEmpty else { continue }
+			let sub = rows?.sub(index)
+			nodes.append(
+				submenuNode(
+					item.submenuItems,
+					id: sub?.domID,
+					attachedTo: rowID,
+					rows: sub,
+					style: style,
+					table: &table
+				)
+			)
+		}
+		return nodes
+	}
+
+	/// one row: the class vocabulary, `type`, `id`, the menuitem role, the popup
+	/// pair a real submenu declares, the danger marker and the disabled flag, then
+	/// the avatar, glyph, label, hint and key hint it carries, in that order.
 	///
 	/// `type="button"` is deliberate: a menu item inside a form must not submit
-	/// it.
-	private static func rowNode<ActionID>(_ item: MenuItem<ActionID>, id: String?) -> ViewNode {
+	/// it. `data-destructive` stays beside the danger class — the class is the
+	/// sheet's treatment, the marker is what a page's own stylesheet keys on.
+	private static func rowNode<ActionID>(_ item: MenuItem<ActionID>, id: String?, style: MenuStyle) -> ViewNode {
 		var attributes: [ElementAttribute] = []
+		appendClass(style.item, to: &attributes)
+		if item.destructive { appendClass(style.itemDanger, to: &attributes) }
+		if item.active { appendClass(style.itemActive, to: &attributes) }
+		if item.hasSubmenu { appendClass(style.itemHasSub, to: &attributes) }
 		attributes.append(.type("button"))
 		if let id { attributes.append(.id(id)) }
 		attributes.append(.role(.menuitem))
+		// only a real submenu (nested items) declares the popup pair: the
+		// chevron-only flag keeps the bytes it always shipped.
+		if !item.submenuItems.isEmpty { attributes.append(.aria([.hasPopup(.menu), .expanded(.no)])) }
 		if item.destructive { attributes.append(.data(name: "destructive", value: "true")) }
 		if item.disabled { attributes.append(.flag(.disabled)) }
 
 		var parts: [ViewNode] = []
-		if let icon = item.icon { parts.append(WebUIIcon(icon, size: .small).viewNode) }
-		parts.append(Element(.span) { Text(item.label) }.viewNode)
-		if let shortcut = item.shortcut { parts.append(Element(.span) { Text(shortcut) }.viewNode) }
+		if let avatar = item.avatar {
+			var wrapper: [ElementAttribute] = []
+			appendClass(style.itemAvatar, to: &wrapper)
+			var chip: [ElementAttribute] = []
+			appendClass(style.avatarChip, to: &chip)
+			parts.append(
+				Element(.span, wrapper) {
+					Element(.span, chip) { Text(avatar) }
+				}.viewNode
+			)
+		}
+		if let icon = item.icon {
+			var wrapper: [ElementAttribute] = []
+			appendClass(style.itemIcon, to: &wrapper)
+			parts.append(Element(.span, wrapper) { WebUIIcon(icon, size: .small) }.viewNode)
+		}
+		var label: [ElementAttribute] = []
+		appendClass(style.itemLabel, to: &label)
+		parts.append(Element(.span, label) { Text(item.label) }.viewNode)
+		if let hint = item.hint {
+			var attributes: [ElementAttribute] = []
+			appendClass(style.itemHint, to: &attributes)
+			parts.append(Element(.span, attributes) { Text(hint) }.viewNode)
+		}
+		if let shortcut = item.shortcut {
+			var attributes: [ElementAttribute] = []
+			appendClass(style.itemShortcut, to: &attributes)
+			parts.append(Element(.span, attributes) { Text(shortcut) }.viewNode)
+		}
 		return .element(tag: .button, attributes: attributes, children: .group(parts))
+	}
+
+	/// one nested panel: the root and panel treatments plus the submenu class,
+	/// the id its own rows fold out of, and the pair the engine reads — which row
+	/// it belongs to and where it opens.
+	private static func submenuNode<ActionID>(
+		_ items: [MenuItem<ActionID>],
+		id: String?,
+		attachedTo rowID: String?,
+		rows: MenuRows?,
+		style: MenuStyle,
+		table: inout [String: ActionID]
+	) -> ViewNode {
+		var attributes: [ElementAttribute] = []
+		appendClass(style.root, to: &attributes)
+		appendClass(style.panel, to: &attributes)
+		appendClass(style.submenu, to: &attributes)
+		if let id { attributes.append(.id(id)) }
+		attributes.append(.role(.menu))
+		attributes.append(.data(name: "submenu-for", value: rowID ?? ""))
+		attributes.append(.data(name: "anchor", value: "right start 0 flip 8"))
+		return .element(
+			tag: .div,
+			attributes: attributes,
+			children: .group(rowNodes(items, rows: rows, style: style, table: &table))
+		)
 	}
 }
 
@@ -315,20 +562,23 @@ extension Menu {
 
 /// one row of an item-driven ``Menu``: a label, the typed action it fires, and the chrome around it.
 ///
-/// the action is the row's identity. `Menu(items:target:onSelect:)` hands the
-/// handler the `ActionID` the row declared, never a rendered string, so a page
-/// never parses a `targetId` suffix to learn what was clicked.
+/// the action is the row's identity when it declares one. `Menu(items:target:onSelect:)`
+/// hands the handler the `ActionID` the row declared, never a rendered string,
+/// so a page never parses a `targetId` suffix to learn what was clicked. a
+/// decorative row — the gallery's swatch and column menus carry several —
+/// declares no action at all and simply renders.
 ///
 /// the fields are the ones a folding `WebUIMenu` call site carries: a label, an
-/// optional leading glyph, an optional key hint, and the treatments a row can
-/// wear. `separator` is the rule above a row; `destructive` is the danger
-/// treatment, marked `data-destructive="true"` because core ships no class
-/// vocabulary for a sheet to key on.
+/// optional leading glyph or initials chip, an optional key hint and second
+/// line, the treatments a row can wear, and the rows nested beneath it.
+/// `separator` is the rule above a row; `destructive` is the danger treatment,
+/// marked `data-destructive="true"` because core ships no class vocabulary for a
+/// sheet to key on — the vocabulary is ``MenuStyle``'s.
 public struct MenuItem<ActionID: Hashable & Sendable>: Sendable {
 	/// the row's visible label.
 	public let label: String
-	/// the typed action this row fires.
-	public let id: ActionID
+	/// the typed action this row fires, when it declares one.
+	public let action: ActionID?
 	/// an optional leading catalog glyph.
 	public let icon: IconName?
 	/// an optional trailing key hint (`⌘K`).
@@ -339,23 +589,147 @@ public struct MenuItem<ActionID: Hashable & Sendable>: Sendable {
 	public let destructive: Bool
 	/// renders a `separator` rule above this row.
 	public let separator: Bool
+	/// a leading initials chip instead of a glyph.
+	public let avatar: String?
+	/// a muted second line under the label.
+	public let hint: String?
+	/// marks the row as the current one.
+	public let active: Bool
+	/// opens a submenu; the sheet draws the trailing chevron.
+	public let submenu: Bool
+	/// a section label above this row.
+	public let section: String?
+	/// nested rows: when non-empty this row opens a cascading submenu.
+	public let submenuItems: [MenuItem<ActionID>]
 
-	/// a row: its label, the action it fires, and the chrome around them.
+	/// whether this row opens a submenu — the chevron flag or nested rows.
+	public var hasSubmenu: Bool { submenu || !submenuItems.isEmpty }
+
+	/// a row: its label, the action it fires (if any), and the chrome around them.
+	///
+	/// the labels keep the order the retired `WebUIMenu.Item` declared them in,
+	/// with `destructive`/`separator` standing in the `danger`/`dividerBefore`
+	/// slots, so folding a call site is a rename of the type and those two labels
+	/// — never a reshuffle of its arguments.
 	public init(
 		_ label: String,
-		id: ActionID,
-		icon: IconName? = nil,
 		shortcut: String? = nil,
+		icon: IconName? = nil,
 		disabled: Bool = false,
+		avatar: String? = nil,
+		hint: String? = nil,
+		active: Bool = false,
 		destructive: Bool = false,
-		separator: Bool = false
+		submenu: Bool = false,
+		separator: Bool = false,
+		section: String? = nil,
+		submenuItems: [MenuItem<ActionID>] = [],
+		action: ActionID? = nil
 	) {
 		self.label = label
-		self.id = id
+		self.action = action
 		self.icon = icon
 		self.shortcut = shortcut
 		self.disabled = disabled
 		self.destructive = destructive
 		self.separator = separator
+		self.avatar = avatar
+		self.hint = hint
+		self.active = active
+		self.submenu = submenu
+		self.section = section
+		self.submenuItems = submenuItems
+	}
+}
+
+// MARK: - MenuStyle
+
+/// the class vocabulary a ``Menu`` draws its chrome from.
+///
+/// core is vocabulary-free: it knows a menu's structure and its markers, not the
+/// sheet's words. so the words arrive as a bag of `ClassName?` the caller fills
+/// in — the design system's ``MenuStyle/menu`` is the sheet's own spelling, and
+/// a page with its own stylesheet passes its own. every slot is `nil` in
+/// ``plain``, which is the door's default and emits no class attribute at all: a
+/// style that names nothing changes no bytes.
+///
+/// the shape follows ``Toggle/ButtonToggleStyle`` — core names the slots, the
+/// module above supplies the tokens — because `WebUI` sits below
+/// `WebUIDesignSystem` and cannot reach the generated `SheetClass` catalog.
+public struct MenuStyle: Sendable {
+	/// the root's own class (`menu`).
+	public let root: ClassName?
+	/// the panelled treatment a floating menu carries (`menu__panel`).
+	public let panel: ClassName?
+	/// the heading above the items (`menu__header`).
+	public let header: ClassName?
+	/// the search row's wrapper (`menu__search`).
+	public let search: ClassName?
+	/// one row (`menu__item`).
+	public let item: ClassName?
+	/// the danger treatment (`menu__item--danger`).
+	public let itemDanger: ClassName?
+	/// the current row's treatment (`menu__item--active`).
+	public let itemActive: ClassName?
+	/// the chevron a row with a submenu draws (`menu__item--has-sub`).
+	public let itemHasSub: ClassName?
+	/// the label span (`menu__label`).
+	public let itemLabel: ClassName?
+	/// the muted second line (`menu__hint`).
+	public let itemHint: ClassName?
+	/// the key hint (`menu__shortcut`).
+	public let itemShortcut: ClassName?
+	/// the avatar wrapper (`menu__avatar`).
+	public let itemAvatar: ClassName?
+	/// the initials chip inside the avatar wrapper (`avatar avatar--initials avatar--sm`).
+	public let avatarChip: ClassName?
+	/// the glyph wrapper (`menu__icon`).
+	public let itemIcon: ClassName?
+	/// a section label (`menu__section`).
+	public let section: ClassName?
+	/// the rule above a row (`menu__divider`).
+	public let divider: ClassName?
+	/// the nested panel's own treatment (`menu--submenu`).
+	public let submenu: ClassName?
+
+	/// the vocabulary-free style: no slot named, no class attribute emitted.
+	public static let plain = MenuStyle()
+
+	public init(
+		root: ClassName? = nil,
+		panel: ClassName? = nil,
+		header: ClassName? = nil,
+		search: ClassName? = nil,
+		item: ClassName? = nil,
+		itemDanger: ClassName? = nil,
+		itemActive: ClassName? = nil,
+		itemHasSub: ClassName? = nil,
+		itemLabel: ClassName? = nil,
+		itemHint: ClassName? = nil,
+		itemShortcut: ClassName? = nil,
+		itemAvatar: ClassName? = nil,
+		avatarChip: ClassName? = nil,
+		itemIcon: ClassName? = nil,
+		section: ClassName? = nil,
+		divider: ClassName? = nil,
+		submenu: ClassName? = nil
+	) {
+		self.root = root
+		self.panel = panel
+		self.header = header
+		self.search = search
+		self.item = item
+		self.itemDanger = itemDanger
+		self.itemActive = itemActive
+		self.itemHasSub = itemHasSub
+		self.itemLabel = itemLabel
+		self.itemHint = itemHint
+		self.itemShortcut = itemShortcut
+		self.itemAvatar = itemAvatar
+		self.avatarChip = avatarChip
+		self.itemIcon = itemIcon
+		self.section = section
+		self.divider = divider
+		self.submenu = submenu
 	}
 }
