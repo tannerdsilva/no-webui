@@ -4,6 +4,58 @@ import WebUIDesignSystem
 import WebUIServer
 import WebUIWire
 
+// MARK: - the page's identity vocabulary
+
+/// every dom region the residue proof renders, one declaration per element the
+/// page writes or a patch replaces.
+///
+/// a case owns both spellings: `idToken` is the minted `i-<8 base36>` id the
+/// element ships and `testID` is the readable hook it carries as `data-testid`
+/// beside it. the proof page is what `designer/behaviour-probe.mjs`'s residue
+/// group drives, so a selector names a hook and never a minted id.
+@IDScope
+enum ResidueRegion: String, TestHook {
+	// MARK: residueMenuAHTML
+	case resLayers = "res-layers"
+	case resMenuA = "res-menu-a"
+	case resOpenB = "res-open-b"
+	case resMenuAClose = "res-menu-a-close"
+	// MARK: residueMenuBHTML
+	case resMenuB = "res-menu-b"
+	case resMenuBClose = "res-menu-b-close"
+	// MARK: ResiduePage.body
+	case resTranscript = "res-transcript"
+	case resOutline = "res-outline"
+	case resRename = "res-rename"
+	case resRenameForm = "res-rename-form"
+	case resInline = "res-inline"
+	case resRenameValue = "res-rename-value"
+	case resNameInput = "res-name-input"
+	case resRenameSave = "res-rename-save"
+	case resCard = "res-card"
+	case resCardForm = "res-card-form"
+	case resCardInline = "res-card-inline"
+	case resCardValue = "res-card-value"
+	case resCardInput = "res-card-input"
+	case resCardSave = "res-card-save"
+	case resMenus = "res-menus"
+	case resOpenA = "res-open-a"
+	case resDisclosures = "res-disclosures"
+	case resChip = "res-chip"
+	case resGroup = "res-group"
+	case resSkills = "res-skills"
+	case resChatRow = "res-chat-row"
+	case resCopy = "res-copy"
+	case resCode = "res-code"
+	case resCopyBtn = "res-copy-btn"
+}
+
+/// a hook whose name is data rather than a declaration: the three outline
+/// sections are one loop, so their readable names come from the index.
+struct ResidueMintedHook: TestHook {
+	let testID: String
+}
+
 // the residue proof page: every §20 row expressed with zero consumer
 // JavaScript — server fragments, typed behavior attributes, native HTML
 // semantics (`<details>`), and typed render-time handlers. the proof is the
@@ -70,12 +122,13 @@ struct ResidueState: Sendable {
 func residueMenuAHTML() -> String {
 	Element(
 		.div,
-		[.id("res-layers"), .class(ClassName(ResidueClass.layers))]
+		[.id(ResidueRegion.resLayers), .testHook(ResidueRegion.resLayers), .class(ClassName(ResidueClass.layers))]
 	) {
 		Element(
 			.div,
 			[
-				.id("res-menu-a"),
+				.id(ResidueRegion.resMenuA),
+				.testHook(ResidueRegion.resMenuA),
 				.behavior(DismissStack(layer: "a")),
 				.class(ClassName(ResidueClass.menu)),
 			]
@@ -84,7 +137,8 @@ func residueMenuAHTML() -> String {
 			Element(
 				.button,
 				[
-					.id("res-open-b"),
+					.id(ResidueRegion.resOpenB),
+					.testHook(ResidueRegion.resOpenB),
 					.type("button"),
 					.data(name: "component-id", value: "res-open-b"),
 					.data(name: "event", value: "click"),
@@ -93,7 +147,8 @@ func residueMenuAHTML() -> String {
 			Element(
 				.button,
 				[
-					.id("res-menu-a-close"),
+					.id(ResidueRegion.resMenuAClose),
+					.testHook(ResidueRegion.resMenuAClose),
 					.type("button"),
 					.behavior(DismissStack(layer: "a")),
 					.data(name: "component-id", value: "res-menu-a-close"),
@@ -110,7 +165,8 @@ func residueMenuBHTML() -> String {
 	Element(
 		.div,
 		[
-			.id("res-menu-b"),
+			.id(ResidueRegion.resMenuB),
+			.testHook(ResidueRegion.resMenuB),
 			.behavior(DismissStack(layer: "b")),
 			.class(ClassName(ResidueClass.menu)),
 		]
@@ -119,7 +175,8 @@ func residueMenuBHTML() -> String {
 		Element(
 			.button,
 			[
-				.id("res-menu-b-close"),
+				.id(ResidueRegion.resMenuBClose),
+				.testHook(ResidueRegion.resMenuBClose),
 				.type("button"),
 				.behavior(DismissStack(layer: "b")),
 				.data(name: "component-id", value: "res-menu-b-close"),
@@ -174,7 +231,7 @@ struct ResiduePage: SceneStatefulPage {
 			Heading("Residue proof — zero consumer JavaScript", level: .h1)
 
 			// transcript · server-rendered fragments
-			Element(.section, [.id("res-transcript")]) {
+			Element(.section, [.id(ResidueRegion.resTranscript), .testHook(ResidueRegion.resTranscript)]) {
 				Heading("transcript · server fragments", level: .h2)
 				for (who, text) in [
 					("reader", "the transcript is server-rendered."),
@@ -189,18 +246,20 @@ struct ResiduePage: SceneStatefulPage {
 			}
 
 			// outline · server-rendered anchors + data-scroll-to
-			Element(.nav, [.id("res-outline"), .aria([.label("outline")])]) {
+			Element(.nav, [.id(ResidueRegion.resOutline), .testHook(ResidueRegion.resOutline), .aria([.label("outline")])]) {
 				Heading("outline · data-scroll-to", level: .h2)
 				for i in 1...3 {
+					let section = MintedDOMTarget("res-sec-\(i)")
 					Element(
 						.a,
-						[.href("#res-sec-\(i)"), .behavior(ScrollTo(id: "res-sec-\(i)"))]
+						[.href("#" + section.idToken), .behavior(ScrollTo(id: section))]
 					) { Text("Section \(i)") }
 				}
 			}
 
 			for i in 1...3 {
-				Element(.section, [.id("res-sec-\(i)"), .class(ClassName(ResidueClass.section))]) {
+				let section = MintedDOMTarget("res-sec-\(i)")
+				Element(.section, [.id(section), .testHook(ResidueMintedHook(testID: "res-sec-\(i)")), .class(ClassName(ResidueClass.section))]) {
 					Heading("Section \(i)", level: .h2)
 					for p in 1...10 {
 						Paragraph("section \(i), paragraph \(p)")
@@ -209,12 +268,13 @@ struct ResiduePage: SceneStatefulPage {
 			}
 
 			// conversation rename · inline edit + refresh
-			Element(.section, [.id("res-rename")]) {
+			Element(.section, [.id(ResidueRegion.resRename), .testHook(ResidueRegion.resRename)]) {
 				Heading("conversation rename · inline edit + refresh", level: .h2)
 				Element(
 					.form,
 					[
-						.id("res-rename-form"),
+						.id(ResidueRegion.resRenameForm),
+						.testHook(ResidueRegion.resRenameForm),
 						.data(name: "prevent-enter", value: "false"),
 					],
 					control: ControlBinding(id: ComponentID("res-rename"), event: .submit) { event in
@@ -227,34 +287,37 @@ struct ResiduePage: SceneStatefulPage {
 					Element(
 						.div,
 						[
-							.id("res-inline"),
+							.id(ResidueRegion.resInline),
+							.testHook(ResidueRegion.resInline),
 							.behavior(InlineEdit()),
 							.class(ClassName(ResidueClass.inline)),
 						]
 					) {
-						Element(.span, [.id("res-rename-value")]) { Text(snapshot.name) }
+						Element(.span, [.id(ResidueRegion.resRenameValue), .testHook(ResidueRegion.resRenameValue)]) { Text(snapshot.name) }
 						VoidElement(
 							.input,
 							[
-								.id("res-name-input"),
+								.id(ResidueRegion.resNameInput),
+								.testHook(ResidueRegion.resNameInput),
 								.name("res-name"),
 								.type("text"),
 								.value(snapshot.name),
 								.aria([.label("conversation name")]),
 							]
 						)
-						Element(.button, [.id("res-rename-save"), .type("submit")]) { Text("Save name") }
+						Element(.button, [.id(ResidueRegion.resRenameSave), .testHook(ResidueRegion.resRenameSave), .type("submit")]) { Text("Save name") }
 					}
 				}
 			}
 
 			// kanban card rename · inline edit + refresh
-			Element(.section, [.id("res-card")]) {
+			Element(.section, [.id(ResidueRegion.resCard), .testHook(ResidueRegion.resCard)]) {
 				Heading("kanban card rename · inline edit + refresh", level: .h2)
 				Element(
 					.form,
 					[
-						.id("res-card-form"),
+						.id(ResidueRegion.resCardForm),
+						.testHook(ResidueRegion.resCardForm),
 						.data(name: "prevent-enter", value: "false"),
 					],
 					control: ControlBinding(id: ComponentID("res-card"), event: .submit) { event in
@@ -267,69 +330,71 @@ struct ResiduePage: SceneStatefulPage {
 					Element(
 						.div,
 						[
-							.id("res-card-inline"),
+							.id(ResidueRegion.resCardInline),
+							.testHook(ResidueRegion.resCardInline),
 							.behavior(InlineEdit()),
 							.class(ClassName(ResidueClass.inline)),
 						]
 					) {
-						Element(.span, [.id("res-card-value")]) { Text(snapshot.card) }
+						Element(.span, [.id(ResidueRegion.resCardValue), .testHook(ResidueRegion.resCardValue)]) { Text(snapshot.card) }
 						VoidElement(
 							.input,
 							[
-								.id("res-card-input"),
+								.id(ResidueRegion.resCardInput),
+								.testHook(ResidueRegion.resCardInput),
 								.name("res-card-title"),
 								.type("text"),
 								.value(snapshot.card),
 								.aria([.label("card title")]),
 							]
 						)
-						Element(.button, [.id("res-card-save"), .type("submit")]) { Text("Save card") }
+						Element(.button, [.id(ResidueRegion.resCardSave), .testHook(ResidueRegion.resCardSave), .type("submit")]) { Text("Save card") }
 					}
 				}
 			}
 
 			// session menus · dismiss stack (LIFO)
-			Element(.section, [.id("res-menus")]) {
+			Element(.section, [.id(ResidueRegion.resMenus), .testHook(ResidueRegion.resMenus)]) {
 				Heading("session menus · dismiss stack (LIFO)", level: .h2)
 				Element(
 					.button,
-					[.id("res-open-a"), .type("button")],
+					[.id(ResidueRegion.resOpenA), .testHook(ResidueRegion.resOpenA), .type("button")],
 					control: ControlBinding(id: ComponentID("res-open-a")) { _ in
-						.fragments([FragmentUpdate(id: "res-layers", html: residueMenuAHTML())])
+						.fragments([FragmentUpdate(FragmentPatch.replace(ResidueRegion.resLayers) { Raw(.trusted(residueMenuAHTML())) })])
 					}
 				) { Text("Open session menu") }
-				Div(id: "res-layers", class: ClassName(ResidueClass.layers)) {}
+				Div(id: ResidueRegion.resLayers.idToken, class: ClassName(ResidueClass.layers)) {}.testHook(ResidueRegion.resLayers)
 				RenderPassHandlers(registrations: [
 					(ComponentID("res-open-b"), { @Sendable _ in
-						.fragments([FragmentUpdate.append(id: "res-layers", html: residueMenuBHTML(), before: "res-menu-a")])
+						.fragments([FragmentUpdate(FragmentPatch.append(ResidueRegion.resLayers, before: ResidueRegion.resMenuA) { Raw(.trusted(residueMenuBHTML())) })])
 					}),
 					(ComponentID("res-menu-a-close"), { @Sendable _ in
-						.fragments([FragmentUpdate(id: "res-menu-a", html: "")])
+						.fragments([FragmentUpdate(FragmentPatch.replace(ResidueRegion.resMenuA) { Raw(.trusted("")) })])
 					}),
 					(ComponentID("res-menu-b-close"), { @Sendable _ in
-						.fragments([FragmentUpdate(id: "res-menu-b", html: "")])
+						.fragments([FragmentUpdate(FragmentPatch.replace(ResidueRegion.resMenuB) { Raw(.trusted("")) })])
 					}),
 				])
 			}
 
 			// disclosures · native details
-			Element(.section, [.id("res-disclosures")]) {
+			Element(.section, [.id(ResidueRegion.resDisclosures), .testHook(ResidueRegion.resDisclosures)]) {
 				Heading("disclosures · native details", level: .h2)
-				WebUIDisclosure("Context chip", id: "res-chip") { Text("the chip's content is native details content") }
-				WebUIDisclosure("Session group", id: "res-group") { Text("three sessions, one summary") }
-				WebUIDisclosure("Skill category", id: "res-skills") { Text("collapsed categories stay collapsed across a patch") }
-				WebUIDisclosure("Chat row menu", id: "res-chat-row") { Text("rename · copy link · archive") }
+				WebUIDisclosure("Context chip", id: ResidueRegion.resChip.idToken) { Text("the chip's content is native details content") }.testHook(ResidueRegion.resChip)
+				WebUIDisclosure("Session group", id: ResidueRegion.resGroup.idToken) { Text("three sessions, one summary") }.testHook(ResidueRegion.resGroup)
+				WebUIDisclosure("Skill category", id: ResidueRegion.resSkills.idToken) { Text("collapsed categories stay collapsed across a patch") }.testHook(ResidueRegion.resSkills)
+				WebUIDisclosure("Chat row menu", id: ResidueRegion.resChatRow.idToken) { Text("rename · copy link · archive") }.testHook(ResidueRegion.resChatRow)
 			}
 
 			// copy halves · data-copy + engine toast
-			Element(.section, [.id("res-copy")]) {
+			Element(.section, [.id(ResidueRegion.resCopy), .testHook(ResidueRegion.resCopy)]) {
 				Heading("copy halves · data-copy + engine toast", level: .h2)
 				Element(.pre) {
-					Element(.code, [.id("res-code")]) { Text("echo hello") }
+					Element(.code, [.id(ResidueRegion.resCode), .testHook(ResidueRegion.resCode)]) { Text("echo hello") }
 				}
 				Element(
 					.button,
-					[.id("res-copy-btn"), .type("button"), .behavior(Clipboard(text: "echo hello"))]
+					[.id(ResidueRegion.resCopyBtn), .testHook(ResidueRegion.resCopyBtn), .type("button"), .behavior(Clipboard(text: "echo hello"))]
 				) { Text("Copy code") }
 			}
 		}

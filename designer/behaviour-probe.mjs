@@ -22,7 +22,9 @@ import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
-const PORT = 9124;
+// the port is overridable so concurrent workers can each host their own child;
+// 9124 is the probe's historic default.
+const PORT = Number(process.env.WEBUI_PROBE_PORT || 9124);
 const BASE = `http://127.0.0.1:${PORT}`;
 
 let pass = 0;
@@ -43,9 +45,13 @@ function run(cmd, args, opts = {}) {
 }
 
 async function waitForServer(base, nonce, tries = 60) {
+  // the identity header rides the responder-wrapped root alias, not the page
+  // scenes: `/behaviour` is a `WebSceneItem.page` and carries no response
+  // headers of its own. polling `/` still proves the process answering is THIS
+  // child, because one process serves every route.
   for (let i = 0; i < tries; i++) {
     try {
-      const r = await fetch(base + "/behaviour");
+      const r = await fetch(base + "/");
       if (r.ok && r.headers.get("x-webui-smoke-nonce") === nonce) return true;
     } catch {}
     await new Promise((r) => setTimeout(r, 250));
@@ -87,6 +93,22 @@ try {
 } catch {
   clipboardGranted = false;
 }
+
+// the fixture's element ids are minted tokens (`i-<8 base36>`); every element a
+// check addresses carries its readable hook as `data-testid`, so a selector
+// names the hook and an identity assertion reads the hook back off the element.
+// `H` builds a selector in this file; `H`/`byHook`/`hookOf` are re-declared in
+// the page by FIXTURE_HOOKS, because an evaluate() body cannot close over this
+// module's scope.
+const H = (hook) => `[data-testid="${hook}"]`;
+const FIXTURE_HOOKS = `
+  window.H = (hook) => '[data-testid="' + hook + '"]';
+  window.byHook = (hook) => document.querySelector(window.H(hook));
+  window.hookOf = (el) => (el ? el.getAttribute("data-testid") : null);
+  window.draftKey = (hook) => "webui-draft:" + (window.byHook(hook)?.getAttribute("data-draft-id") || "");
+`;
+
+await context.addInitScript(FIXTURE_HOOKS);
 const page = await context.newPage();
 
 const pageErrors = [];
@@ -156,7 +178,7 @@ async function settled(predicate, arg = undefined, tries = 40) {
 // ---------------------------------------------------------------------------
 {
   const labels = await page.evaluate(() => ["rel-1", "rel-2", "rel-3", "rel-4", "rel-5"]
-    .map((id) => (document.getElementById(id)?.textContent || "").trim()));
+    .map((id) => (byHook(id)?.textContent || "").trim()));
   const expect = [
     ["1m", "a diff under 60 s paints 1m"],
     ["5m", "a diff under 60 min paints floor(diff/60s)m"],
@@ -174,14 +196,14 @@ async function settled(predicate, arg = undefined, tries = 40) {
 // 2. data-started — floor(s/60):SS, one tick a second, data-elapsed on mount.
 // ---------------------------------------------------------------------------
 {
-  const first = await $ ("#elapsed");
-  const hasElapsed = await page.evaluate(() => document.getElementById("elapsed")?.hasAttribute("data-elapsed") ?? false);
+  const first = await $ (H("elapsed"));
+  const hasElapsed = await page.evaluate(() => byHook("elapsed")?.hasAttribute("data-elapsed") ?? false);
   if (/^2:0\d$|^2:[1-5]\d$/.test(first.text)) ok(`data-started: paints floor(s/60):SS from the epoch (${first.text})`);
   else bad(`data-started: painted ${JSON.stringify(first.text)}, expected floor(s/60):SS around 2:05`);
   if (hasElapsed) ok("data-elapsed: presence is set on mount (engine-written)");
   else bad("data-elapsed: the engine did not write the presence attribute");
   await page.waitForTimeout(1250);
-  const second = await $ ("#elapsed");
+  const second = await $ (H("elapsed"));
   if (second.text !== first.text && /^\d+:\d\d$/.test(second.text)) ok(`data-started: ticks once a second (${first.text} -> ${second.text})`);
   else bad(`data-started: did not tick (${first.text} -> ${second.text})`);
 }
@@ -190,10 +212,10 @@ async function settled(predicate, arg = undefined, tries = 40) {
 // 3. data-autogrow — the textarea follows scrollHeight at bind and on input.
 // ---------------------------------------------------------------------------
 {
-  const before = await page.evaluate(() => document.getElementById("grow").getBoundingClientRect().height);
-  await page.fill("#grow", "line 1\nline 2\nline 3\nline 4\nline 5\nline 6");
+  const before = await page.evaluate(() => byHook("grow").getBoundingClientRect().height);
+  await page.fill(H("grow"), "line 1\nline 2\nline 3\nline 4\nline 5\nline 6");
   await page.waitForTimeout(120);
-  const after = await page.evaluate(() => document.getElementById("grow").getBoundingClientRect().height);
+  const after = await page.evaluate(() => byHook("grow").getBoundingClientRect().height);
   if (after > before + 10) ok(`data-autogrow: textarea height follows content (${Math.round(before)}px -> ${Math.round(after)}px)`);
   else bad(`data-autogrow: height did not grow (${Math.round(before)}px -> ${Math.round(after)}px)`);
 }
@@ -202,14 +224,14 @@ async function settled(predicate, arg = undefined, tries = 40) {
 // 4. data-clamp — min,max enforced on change and blur.
 // ---------------------------------------------------------------------------
 {
-  await page.fill("#clamp", "99");
-  await page.evaluate(() => document.getElementById("clamp").blur());
+  await page.fill(H("clamp"), "99");
+  await page.evaluate(() => byHook("clamp").blur());
   await page.waitForTimeout(80);
-  const high = await page.evaluate(() => document.getElementById("clamp").value);
-  await page.fill("#clamp", "-5");
-  await page.evaluate(() => document.getElementById("clamp").dispatchEvent(new Event("change", { bubbles: true })));
+  const high = await page.evaluate(() => byHook("clamp").value);
+  await page.fill(H("clamp"), "-5");
+  await page.evaluate(() => byHook("clamp").dispatchEvent(new Event("change", { bubbles: true })));
   await page.waitForTimeout(80);
-  const low = await page.evaluate(() => document.getElementById("clamp").value);
+  const low = await page.evaluate(() => byHook("clamp").value);
   if (high === "10") ok("data-clamp: a value above max is clamped on blur (99 -> 10)");
   else bad(`data-clamp: blur clamp produced ${JSON.stringify(high)}, expected "10"`);
   if (low === "1") ok("data-clamp: a value below min is clamped on change (-5 -> 1)");
@@ -220,13 +242,13 @@ async function settled(predicate, arg = undefined, tries = 40) {
 // 5. data-roving — one tab stop for the group, arrows move focus.
 // ---------------------------------------------------------------------------
 {
-  const initial = await page.evaluate(() => ["rov-1", "rov-2", "rov-3"].map((id) => document.getElementById(id).getAttribute("tabindex")));
-  await page.focus("#rov-1");
+  const initial = await page.evaluate(() => ["rov-1", "rov-2", "rov-3"].map((id) => byHook(id).getAttribute("tabindex")));
+  await page.focus(H("rov-1"));
   await page.keyboard.press("ArrowDown");
   await page.waitForTimeout(80);
   const moved = await page.evaluate(() => ({
-    active: document.activeElement?.id ?? null,
-    tabs: ["rov-1", "rov-2", "rov-3"].map((id) => document.getElementById(id).getAttribute("tabindex")),
+    active: hookOf(document.activeElement),
+    tabs: ["rov-1", "rov-2", "rov-3"].map((id) => byHook(id).getAttribute("tabindex")),
   }));
   if (initial[0] === "0" && initial[1] === "-1" && initial[2] === "-1") ok("data-roving: the group is one tab stop at mount (0,-1,-1)");
   else bad(`data-roving: initial tabindex was ${JSON.stringify(initial)}, expected ["0","-1","-1"]`);
@@ -246,14 +268,14 @@ async function settled(predicate, arg = undefined, tries = 40) {
 // ---------------------------------------------------------------------------
 {
   const buckets = () => page.evaluate(() => {
-    const kids = ["rov-k1", "rov-k2", "rov-k3", "rov-k4"].map((id) => document.getElementById(id));
+    const kids = ["rov-k1", "rov-k2", "rov-k3", "rov-k4"].map((id) => byHook(id));
     const stops = kids.filter((k) => k && k.getAttribute("tabindex") === "0");
     return {
       tabs: kids.map((k) => (k ? k.getAttribute("tabindex") : null)),
-      stops: stops.map((k) => k.id),
-      open1: document.getElementById("fx-bucket-1")?.open ?? null,
-      active: document.activeElement?.id ?? null,
-      rebinds: (document.getElementById("fx-roving-state")?.textContent || "").trim(),
+      stops: stops.map((k) => hookOf(k)),
+      open1: byHook("fx-bucket-1")?.open ?? null,
+      active: hookOf(document.activeElement),
+      rebinds: (byHook("fx-roving-state")?.textContent || "").trim(),
     };
   });
   const start = await buckets();
@@ -263,7 +285,7 @@ async function settled(predicate, arg = undefined, tries = 40) {
     bad(`data-roving buckets: at mount ${JSON.stringify(start)}`);
   }
 
-  await page.focus("#rov-k1");
+  await page.focus(H("rov-k1"));
   await page.keyboard.press("ArrowDown");
   await page.waitForTimeout(80);
   const parked = await buckets();
@@ -272,7 +294,7 @@ async function settled(predicate, arg = undefined, tries = 40) {
 
   // the reader collapses the bucket holding the tab stop — a native details
   // toggle, so the collapse is a gesture, not a probe-side write.
-  await page.click("#fx-bucket-1-sum");
+  await page.click(H("fx-bucket-1-sum"));
   await page.waitForTimeout(120);
   const collapsed = await buckets();
   if (collapsed.open1 === false && collapsed.stops.join(",") === "rov-k2") {
@@ -281,16 +303,16 @@ async function settled(predicate, arg = undefined, tries = 40) {
     bad(`data-roving buckets: after the collapse ${JSON.stringify(collapsed)}`);
   }
 
-  await page.click("#fx-roving-rebind");
+  await page.click(H("fx-roving-rebind"));
   const rebased = await settled(() => {
-    const kids = ["rov-k1", "rov-k2", "rov-k3", "rov-k4"].map((id) => document.getElementById(id));
+    const kids = ["rov-k1", "rov-k2", "rov-k3", "rov-k4"].map((id) => byHook(id));
     const stops = kids.filter((k) => k && k.getAttribute("tabindex") === "0");
     return {
-      ok: kids.every((k) => !!k) && stops.length === 1 && stops[0].id === "rov-k3",
+      ok: kids.every((k) => !!k) && stops.length === 1 && hookOf(stops[0]) === "rov-k3",
       tabs: kids.map((k) => (k ? k.getAttribute("tabindex") : null)),
       stamped: kids.every((k) => k && k.hasAttribute("tabindex")),
-      stops: stops.map((k) => k.id),
-      open1: document.getElementById("fx-bucket-1")?.open ?? null,
+      stops: stops.map((k) => hookOf(k)),
+      open1: byHook("fx-bucket-1")?.open ?? null,
     };
   });
   if (rebased?.ok && rebased.stamped) {
@@ -303,7 +325,7 @@ async function settled(predicate, arg = undefined, tries = 40) {
   // immediately before the open bucket's rows — lands on the group's tab stop.
   // with the stop on a kid inside the closed bucket nothing in the group is
   // tabbable and the browser leaves the whole list.
-  await page.focus("#fx-bucket-2-sum");
+  await page.focus(H("fx-bucket-2-sum"));
   await page.keyboard.press("Tab");
   await page.waitForTimeout(120);
   const tabbed = await buckets();
@@ -315,7 +337,7 @@ async function settled(predicate, arg = undefined, tries = 40) {
 
   // and the arrows walk the rendered kids only: from the tab stop down to k4.
   if (rebased?.ok) {
-    await page.focus("#rov-k3");
+    await page.focus(H("rov-k3"));
     await page.keyboard.press("ArrowDown");
     await page.waitForTimeout(80);
     const walked = await buckets();
@@ -330,15 +352,15 @@ async function settled(predicate, arg = undefined, tries = 40) {
 //    binder is not double-bound.
 // ---------------------------------------------------------------------------
 {
-  const order = () => page.evaluate(() => Array.from(document.querySelectorAll("#fx-table tbody tr")).map((r) => r.id));
-  const sorts = () => page.evaluate(() => ["th-name", "th-size"].map((id) => document.getElementById(id).getAttribute("aria-sort")));
-  await page.click("#th-size");
+  const order = () => page.evaluate(() => Array.from(document.querySelectorAll(`${H("fx-table")} tbody tr`)).map((r) => hookOf(r)));
+  const sorts = () => page.evaluate(() => ["th-name", "th-size"].map((id) => byHook(id).getAttribute("aria-sort")));
+  await page.click(H("th-size"));
   await page.waitForTimeout(120);
   const asc = { order: await order(), sorts: await sorts() };
-  await page.click("#th-size");
+  await page.click(H("th-size"));
   await page.waitForTimeout(120);
   const desc = { order: await order(), sorts: await sorts() };
-  await page.click("#th-name");
+  await page.click(H("th-name"));
   await page.waitForTimeout(120);
   const byName = { order: await order(), sorts: await sorts() };
   if (asc.order.join(",") === "row-a,row-b,row-c" && asc.sorts[1] === "ascending") ok("data-table-enhance: one click sorts numerically ascending and marks aria-sort (3,20,100)");
@@ -347,12 +369,12 @@ async function settled(predicate, arg = undefined, tries = 40) {
   else bad(`data-table-enhance: descending sort produced ${JSON.stringify(desc)}`);
   if (byName.order.join(",") === "row-a,row-b,row-c" && byName.sorts[0] === "ascending" && byName.sorts[1] === null) ok("data-table-enhance: a text column sorts by localeCompare and moves aria-sort");
   else bad(`data-table-enhance: text sort produced ${JSON.stringify(byName)}`);
-  await page.fill("#table-filter", "bet");
+  await page.fill(H("table-filter"), "bet");
   await page.waitForTimeout(120);
-  const visible = await page.evaluate(() => Array.from(document.querySelectorAll("#fx-table tbody tr")).filter((r) => !r.hidden).map((r) => r.id));
+  const visible = await page.evaluate(() => Array.from(document.querySelectorAll(`${H("fx-table")} tbody tr`)).filter((r) => !r.hidden).map((r) => hookOf(r)));
   if (visible.join(",") === "row-b") ok("data-table-filter: typing filters rows by any cell containing the text");
   else bad(`data-table-filter: visible rows were ${JSON.stringify(visible)}, expected ["row-b"]`);
-  await page.fill("#table-filter", "");
+  await page.fill(H("table-filter"), "");
   await page.waitForTimeout(80);
 }
 
@@ -363,7 +385,7 @@ if (!clipboardGranted) {
   skipWithReason("data-copy: this host refused the clipboard permission grant — the write path is unexercised (not a pass)");
 } else {
   await page.bringToFront();
-  await page.click("#copy-text");
+  await page.click(H("copy-text"));
   await page.waitForTimeout(150);
   let clip = null;
   try { clip = await page.evaluate(() => navigator.clipboard.readText()); } catch { clip = null; }
@@ -372,7 +394,7 @@ if (!clipboardGranted) {
   else bad(`data-copy: clipboard held ${JSON.stringify(clip)}, expected "pinned text"`);
   if (toast && toast.text === "Copied") ok("data-copy: the engine-owned toast shows Copied");
   else bad(`data-copy: toast was ${JSON.stringify(toast)}`);
-  await page.click("#copy-empty");
+  await page.click(H("copy-empty"));
   await page.waitForTimeout(150);
   let clip2 = null;
   try { clip2 = await page.evaluate(() => navigator.clipboard.readText()); } catch { clip2 = null; }
@@ -380,12 +402,12 @@ if (!clipboardGranted) {
   else bad(`data-copy: empty-value copy put ${JSON.stringify(clip2)} on the clipboard`);
   // a copy control inside a <summary>: the activation is the copy, not the
   // disclosure. without the guard the click also toggles the details.
-  await page.click("#copy-in-summary");
+  await page.click(H("copy-in-summary"));
   await page.waitForTimeout(200);
   const inSummary = await page.evaluate(async () => {
     let clip = null;
     try { clip = await navigator.clipboard.readText(); } catch { clip = null; }
-    return { clip, open: document.getElementById("fx-copy-details").open };
+    return { clip, open: byHook("fx-copy-details").open };
   });
   if (inSummary.clip === "in summary" && inSummary.open === false) {
     ok("data-copy: a copy control inside a <summary> copies and does not toggle the disclosure");
@@ -414,7 +436,7 @@ if (!clipboardGranted) {
       get: () => ({ writeText: () => Promise.reject(new Error("denied by the probe")) }),
     });
   });
-  await page.click("#copy-fail");
+  await page.click(H("copy-fail"));
   await page.waitForTimeout(300);
   const refused = await toastText();
   if (refused === "Copy failed") {
@@ -429,7 +451,7 @@ if (!clipboardGranted) {
     Object.defineProperty(navigator, "clipboard", { configurable: true, get: () => undefined });
     document.execCommand = () => false;
   });
-  await page.click("#copy-nocb");
+  await page.click(H("copy-nocb"));
   await page.waitForTimeout(300);
   const absent = await toastText();
   if (absent === "Copy failed") {
@@ -440,7 +462,7 @@ if (!clipboardGranted) {
 
   await page.evaluate(() => { delete navigator.clipboard; delete document.execCommand; });
   if (clipboardGranted) {
-    await page.click("#copy-text");
+    await page.click(H("copy-text"));
     await page.waitForTimeout(200);
     const restored = await page.evaluate(async () => {
       let clip = null;
@@ -461,20 +483,21 @@ if (!clipboardGranted) {
 {
   await page.evaluate(() => {
     window.__orderChanges = 0;
-    document.getElementById("order-input").addEventListener("change", () => { window.__orderChanges++; });
+    byHook("order-input").addEventListener("change", () => { window.__orderChanges++; });
   });
   const dropped = await page.evaluate(() => {
     const dt = new DataTransfer();
-    const a = document.getElementById("item-a");
-    const c = document.getElementById("item-c");
+    const a = byHook("item-a");
+    const c = byHook("item-c");
     a.dispatchEvent(new DragEvent("dragstart", { bubbles: true, cancelable: true, dataTransfer: dt }));
     const r = c.getBoundingClientRect();
     const opts = { bubbles: true, cancelable: true, dataTransfer: dt, clientY: r.bottom - 1 };
     c.dispatchEvent(new DragEvent("dragover", opts));
     c.dispatchEvent(new DragEvent("drop", opts));
     return {
-      order: Array.from(document.querySelectorAll("#reorder > li")).map((li) => li.id),
-      value: document.getElementById("order-input").value,
+      order: Array.from(document.querySelectorAll(`${H("reorder")} > li`)).map((li) => hookOf(li)),
+      value: byHook("order-input").value.split(",").filter(Boolean)
+        .map((id) => hookOf(document.getElementById(id)) || id).join(","),
       changes: window.__orderChanges,
     };
   });
@@ -490,18 +513,18 @@ if (!clipboardGranted) {
 // 9. data-skip-to — focus moves to the target, tabindex added, no navigation.
 // ---------------------------------------------------------------------------
 {
-  await page.click("#skip");
+  await page.click(H("skip"));
   await page.waitForTimeout(150);
   const state = await page.evaluate(() => ({
-    active: document.activeElement?.id ?? null,
-    tabindex: document.getElementById("skip-target").getAttribute("tabindex"),
+    active: hookOf(document.activeElement),
+    tabindex: byHook("skip-target").getAttribute("tabindex"),
     hash: location.hash,
   }));
   if (state.active === "skip-target") ok("data-skip-to: click moves real focus to the target");
   else bad(`data-skip-to: focus landed on ${JSON.stringify(state.active)}`);
   if (state.tabindex === "-1") ok("data-skip-to: tabindex=-1 is added when the target has none");
   else bad(`data-skip-to: tabindex was ${JSON.stringify(state.tabindex)}`);
-  if (state.hash !== "#skip-target") ok("data-skip-to: the anchor navigation is prevented (the engine owns the move)");
+  if (state.hash !== H("skip-target")) ok("data-skip-to: the anchor navigation is prevented (the engine owns the move)");
   else bad("data-skip-to: the hash navigation was not prevented");
 }
 
@@ -510,15 +533,15 @@ if (!clipboardGranted) {
 // ---------------------------------------------------------------------------
 {
   const started = Date.now();
-  await page.click("#to-target");
-  const flashed = await page.evaluate(() => document.getElementById("scroll-target").hasAttribute("data-scroll-flash"));
+  await page.click(H("to-target"));
+  const flashed = await page.evaluate(() => byHook("scroll-target").hasAttribute("data-scroll-flash"));
   // smooth scroll duration grows with the distance, and this fixture keeps
   // growing: poll the settled position instead of sampling one frame.
   const near = await page.waitForFunction(() => {
-    const r = document.getElementById("scroll-target").getBoundingClientRect();
+    const r = byHook("scroll-target").getBoundingClientRect();
     return Math.abs(r.top) < 400;
   }, null, { timeout: 3000 }).then(() => true).catch(() => false);
-  const cleared = await page.waitForFunction(() => !document.getElementById("scroll-target").hasAttribute("data-scroll-flash"), null, { timeout: 4000 }).then(() => true).catch(() => false);
+  const cleared = await page.waitForFunction(() => !byHook("scroll-target").hasAttribute("data-scroll-flash"), null, { timeout: 4000 }).then(() => true).catch(() => false);
   if (flashed) ok("data-scroll-to: click sets data-scroll-flash on the target");
   else bad("data-scroll-to: data-scroll-flash was not set");
   if (near) ok("data-scroll-to: the target is scrolled into view");
@@ -537,7 +560,7 @@ if (!clipboardGranted) {
   await page.waitForTimeout(120);
   const from = await page.evaluate(() => window.scrollY);
   await page.evaluate(() => {
-    document.getElementById("to-top").dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+    byHook("to-top").dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
   });
   await page.waitForTimeout(2000);
   const at = await page.evaluate(() => window.scrollY);
@@ -552,7 +575,7 @@ if (!clipboardGranted) {
 // ---------------------------------------------------------------------------
 {
   const wiring = await page.evaluate(() => {
-    const region = document.querySelector("#fx-filter .combo");
+    const region = document.querySelector(`${H("fx-filter")} .combo`);
     const panel = region ? region.querySelector(".combo__panel") : null;
     const options = region ? Array.from(region.querySelectorAll(".combo__option")) : [];
     return {
@@ -577,13 +600,13 @@ if (!clipboardGranted) {
   // engine says so (`data-open`), and nothing has said so at load.
   if (wiring.open === false && wiring.display === "none") ok("data-open: the combo panel is closed at load (no attribute, display:none)");
   else bad(`data-open: the combo panel at load was ${JSON.stringify({ open: wiring.open, display: wiring.display })}`);
-  await page.fill("#fx-filter .combo input", "BET");
+  await page.fill(`${H("fx-filter")} .combo input`, "BET");
   await page.waitForTimeout(150);
-  const filtered = await page.evaluate(() => Array.from(document.querySelectorAll("#fx-filter .combo__option"))
+  const filtered = await page.evaluate(() => Array.from(document.querySelectorAll(`${H("fx-filter")} .combo__option`))
     .map((o) => ({ text: (o.textContent || "").trim(), hidden: o.hidden, display: getComputedStyle(o).display })));
-  await page.fill("#fx-filter .combo input", "");
+  await page.fill(`${H("fx-filter")} .combo input`, "");
   await page.waitForTimeout(150);
-  const restored = await page.evaluate(() => Array.from(document.querySelectorAll("#fx-filter .combo__option"))
+  const restored = await page.evaluate(() => Array.from(document.querySelectorAll(`${H("fx-filter")} .combo__option`))
     .filter((o) => o.hidden || getComputedStyle(o).display === "none").length);
   const visibleText = filtered.filter((o) => !o.hidden && o.display !== "none").map((o) => o.text);
   const hiddenRight = filtered.filter((o) => o.text !== "beta").every((o) => o.hidden && o.display === "none");
@@ -602,16 +625,17 @@ if (!clipboardGranted) {
 // ---------------------------------------------------------------------------
 {
   const wiring = await page.evaluate(() => {
-    const el = document.getElementById("fx-palette");
+    const el = byHook("fx-palette");
     return {
       source: el ? el.getAttribute("data-filter-list") : null,
       insert: el ? el.getAttribute("data-filter-insert") : null,
       template: el ? el.getAttribute("data-filter-template") : null,
       clear: el ? el.hasAttribute("data-filter-clear") : false,
       items: el ? Array.from(el.querySelectorAll("[role=menuitem]")).map((i) => (i.textContent || "").trim()) : [],
+      composer: byHook("fx-composer")?.id ?? null,
     };
   });
-  const wired = wiring.source === "#fx-composer" && wiring.insert === "fx-composer" &&
+  const wired = wiring.source === "#" + wiring.composer && wiring.insert === wiring.composer &&
     wiring.template === "{value} " && wiring.clear && wiring.items.length === 3;
   if (wired) {
     ok(`data-filter-insert + data-filter-template + data-filter-clear: the region names the external source (${wiring.source}), the write-back target (${wiring.insert}) and the template (${JSON.stringify(wiring.template)})`);
@@ -621,9 +645,9 @@ if (!clipboardGranted) {
 
   // typing in the SOURCE filters the region's items (the source is outside the
   // region, so this only holds if the binder resolves it).
-  await page.fill("#fx-composer", "hel");
+  await page.fill(H("fx-composer"), "hel");
   const filtered = await settled(() => {
-    const items = Array.from(document.querySelectorAll("#fx-palette [role=menuitem]"));
+    const items = Array.from(document.querySelectorAll(`${H("fx-palette")} [role=menuitem]`));
     const visible = items.filter((i) => !i.hidden).map((i) => (i.textContent || "").trim());
     return { ok: visible.join(",") === "hello,help", visible, hidden: items.filter((i) => i.hidden).map((i) => (i.textContent || "").trim()) };
   });
@@ -637,13 +661,13 @@ if (!clipboardGranted) {
   // template is resolved against the item's trimmed text and inserted at the
   // caret, and the caret lands after it.
   await page.evaluate(() => {
-    const box = document.getElementById("fx-composer");
+    const box = byHook("fx-composer");
     box.focus();
     box.setSelectionRange(box.value.length, box.value.length);
   });
-  await page.click("#fx-item-help");
+  await page.click(H("fx-item-help"));
   const clicked = await settled(() => {
-    const box = document.getElementById("fx-composer");
+    const box = byHook("fx-composer");
     return { ok: box.value === "help " && box.selectionStart === 5, value: box.value, caret: box.selectionStart };
   });
   if (clicked && clicked.ok) {
@@ -654,11 +678,11 @@ if (!clipboardGranted) {
 
   // the caret decides the insertion point, not the end of the field: the same
   // query with the caret at 0 inserts at 0 and leaves the text after it.
-  await page.fill("#fx-composer", "hel");
-  await page.evaluate(() => document.getElementById("fx-composer").setSelectionRange(0, 0));
-  await page.click("#fx-item-hello");
+  await page.fill(H("fx-composer"), "hel");
+  await page.evaluate(() => byHook("fx-composer").setSelectionRange(0, 0));
+  await page.click(H("fx-item-hello"));
   const atCaret = await settled(() => {
-    const box = document.getElementById("fx-composer");
+    const box = byHook("fx-composer");
     return { ok: box.value === "hello hel" && box.selectionStart === 6, value: box.value, caret: box.selectionStart };
   });
   if (atCaret && atCaret.ok) {
@@ -668,11 +692,11 @@ if (!clipboardGranted) {
   }
 
   // Enter on a focused item selects it too.
-  await page.fill("#fx-composer", "wor");
-  await page.focus("#fx-item-world");
+  await page.fill(H("fx-composer"), "wor");
+  await page.focus(H("fx-item-world"));
   await page.keyboard.press("Enter");
   const entered = await settled(() => {
-    const box = document.getElementById("fx-composer");
+    const box = byHook("fx-composer");
     return { ok: box.value === "world ", value: box.value };
   });
   if (entered && entered.ok) ok(`data-filter-insert: Enter on a focused item writes it back ("${entered.value}")`);
@@ -687,15 +711,16 @@ if (!clipboardGranted) {
 // ---------------------------------------------------------------------------
 {
   const wiring = await page.evaluate(() => {
-    const el = document.getElementById("fx-slash");
+    const el = byHook("fx-slash");
     return {
       value: el ? el.getAttribute("data-filter-list") : null,
       insert: el ? el.getAttribute("data-filter-insert") : null,
       clear: el ? el.hasAttribute("data-filter-clear") : null,
       panel: el ? !!el.querySelector(".combo__panel") : false,
+      composer: byHook("fx-slash-composer")?.id ?? null,
     };
   });
-  if (wiring.value === "/|#fx-slash-composer" && wiring.insert === "fx-slash-composer" && wiring.clear === false && wiring.panel) {
+  if (wiring.value === "/|#" + wiring.composer && wiring.insert === wiring.composer && wiring.clear === false && wiring.panel) {
     ok(`data-filter-list: the token form emits "prefix|source" (${JSON.stringify(wiring.value)}) and needs no data-filter-clear`);
   } else {
     bad(`data-filter-list token wiring was ${JSON.stringify(wiring)}`);
@@ -706,9 +731,9 @@ if (!clipboardGranted) {
     let last = null;
     for (let i = 0; i < tries; i++) {
       last = await page.evaluate(() => {
-        const panel = document.querySelector("#fx-slash .combo__panel");
-        const box = document.getElementById("fx-slash-composer");
-        const items = Array.from(document.querySelectorAll("#fx-slash .combo__option"));
+        const panel = document.querySelector(`${H("fx-slash")} .combo__panel`);
+        const box = byHook("fx-slash-composer");
+        const items = Array.from(document.querySelectorAll(`${H("fx-slash")} .combo__option`));
         return {
           open: !!panel && panel.hasAttribute("data-open"),
           display: panel ? getComputedStyle(panel).display : null,
@@ -727,31 +752,31 @@ if (!clipboardGranted) {
   };
 
   // a token without the prefix is not a query: closed, and nothing is hidden.
-  await page.fill("#fx-slash-composer", "hel");
+  await page.fill(H("fx-slash-composer"), "hel");
   const ungated = await slash({ open: false, visible: ["hello", "help", "world"] });
   if (ungated.ok && ungated.display === "none") ok("data-filter-list token: a token without the prefix leaves the panel closed and every item visible");
   else bad(`data-filter-list token: "hel" left ${JSON.stringify(ungated)}`);
 
   // the prefix gates, and the query is the token with the prefix stripped.
-  await page.fill("#fx-slash-composer", "/hel");
+  await page.fill(H("fx-slash-composer"), "/hel");
   const gated = await slash({ open: true, visible: ["hello", "help"] });
   if (gated.ok && gated.display === "block") ok(`data-filter-list token: "/hel" opens the panel and filters on "hel" (visible ${gated.visible.join(",")})`);
   else bad(`data-filter-list token: "/hel" left ${JSON.stringify(gated)}`);
 
   // an earlier token is not the query: the LAST token is.
-  await page.fill("#fx-slash-composer", "hello /wor");
+  await page.fill(H("fx-slash-composer"), "hello /wor");
   const lastToken = await slash({ open: true, visible: ["world"] });
   if (lastToken.ok) ok('data-filter-list token: "hello /wor" queries the last token, not the whole field');
   else bad(`data-filter-list token: "hello /wor" left ${JSON.stringify(lastToken)}`);
 
   // a bare prefix is an empty query, which still opens.
-  await page.fill("#fx-slash-composer", "/");
+  await page.fill(H("fx-slash-composer"), "/");
   const barePrefix = await slash({ open: true, visible: ["hello", "help", "world"] });
   if (barePrefix.ok) ok("data-filter-list token: a bare prefix opens the panel with every item visible (the query is empty)");
   else bad(`data-filter-list token: "/" left ${JSON.stringify(barePrefix)}`);
 
   // a later token without the prefix closes it again — the caret is the scope.
-  await page.fill("#fx-slash-composer", "/hel x");
+  await page.fill(H("fx-slash-composer"), "/hel x");
   const later = await slash({ open: false, visible: ["hello", "help", "world"] });
   if (later.ok) ok('data-filter-list token: "/hel x" is closed — the token at the caret ends in "x", which has no prefix');
   else bad(`data-filter-list token: "/hel x" left ${JSON.stringify(later)}`);
@@ -762,7 +787,7 @@ if (!clipboardGranted) {
   // pre-existing limit of this host, not of the binder); what is measured is
   // the binder's `selectionchange` reconciliation.
   await page.evaluate(() => {
-    const box = document.getElementById("fx-slash-composer");
+    const box = byHook("fx-slash-composer");
     box.focus();
     box.setSelectionRange(4, 4);
   });
@@ -773,14 +798,14 @@ if (!clipboardGranted) {
   // a selection replaces that whole token — prefix included — and leaves the
   // text after the caret alone. the template ends in a space, so the " x" that
   // followed the token keeps its own leading space.
-  await page.click("#fx-slash-hello");
+  await page.click(H("fx-slash-hello"));
   const inserted = await slash({ open: false, value: "hello  x" });
   if (inserted.ok) ok(`data-filter-list token: the selection replaced the whole token ("${inserted.value}", caret ${inserted.caret})`);
   else bad(`data-filter-list token: the click wrote ${JSON.stringify(inserted)}, expected "hello  x"`);
 
   // the same write-back from a token at the end of the field: no prefix survives.
-  await page.fill("#fx-slash-composer", "hello /wor");
-  await page.click("#fx-slash-world");
+  await page.fill(H("fx-slash-composer"), "hello /wor");
+  await page.click(H("fx-slash-world"));
   const replaced = await slash({ open: false, value: "hello world " });
   if (replaced.ok) ok(`data-filter-list token: "${replaced.value}" — the prefix went with the token, and the panel closed`);
   else bad(`data-filter-list token: the end-of-field click wrote ${JSON.stringify(replaced)}, expected "hello world "`);
@@ -797,31 +822,31 @@ if (!clipboardGranted) {
 // ---------------------------------------------------------------------------
 {
   const menu = () => page.evaluate(() => {
-    const panel = document.querySelector("#fx-slash2 .combo__panel");
-    const box = document.getElementById("fx-slash2-composer");
-    const rows = Array.from(document.querySelectorAll("#fx-slash2 .combo__option"));
+    const panel = document.querySelector(`${H("fx-slash2")} .combo__panel`);
+    const box = byHook("fx-slash2-composer");
+    const rows = Array.from(document.querySelectorAll(`${H("fx-slash2")} .combo__option`));
     const lit = rows.filter((r) => r.hasAttribute("data-highlight"));
     return {
       open: !!panel && panel.hasAttribute("data-open"),
       visible: rows.filter((r) => !r.hidden).map((r) => (r.textContent || "").trim()),
-      lit: lit.map((r) => r.id),
-      activeDescendant: box.getAttribute("aria-activedescendant"),
+      lit: lit.map((r) => hookOf(r)),
+      activeDescendant: hookOf(document.getElementById(box.getAttribute("aria-activedescendant") || "")),
       value: box.value,
-      out: (document.getElementById("fx-slash2-out")?.textContent || "").trim(),
+      out: (byHook("fx-slash2-out")?.textContent || "").trim(),
     };
   });
 
-  await page.fill("#fx-slash2-composer", "/hel");
+  await page.fill(H("fx-slash2-composer"), "/hel");
   const opened = await settled(() => {
-    const panel = document.querySelector("#fx-slash2 .combo__panel");
-    const rows = Array.from(document.querySelectorAll("#fx-slash2 .combo__option"));
+    const panel = document.querySelector(`${H("fx-slash2")} .combo__panel`);
+    const rows = Array.from(document.querySelectorAll(`${H("fx-slash2")} .combo__option`));
     const lit = rows.filter((r) => r.hasAttribute("data-highlight"));
     return {
-      ok: !!panel && panel.hasAttribute("data-open") && lit.length === 1 && lit[0].id === "fx-slash2-hello",
+      ok: !!panel && panel.hasAttribute("data-open") && lit.length === 1 && hookOf(lit[0]) === "fx-slash2-hello",
       open: !!panel && panel.hasAttribute("data-open"),
       visible: rows.filter((r) => !r.hidden).map((r) => (r.textContent || "").trim()),
-      lit: lit.map((r) => r.id),
-      activeDescendant: document.getElementById("fx-slash2-composer").getAttribute("aria-activedescendant"),
+      lit: lit.map((r) => hookOf(r)),
+      activeDescendant: hookOf(document.getElementById(byHook("fx-slash2-composer").getAttribute("aria-activedescendant") || "")),
     };
   });
   if (opened?.ok) {
@@ -830,7 +855,7 @@ if (!clipboardGranted) {
     bad(`data-filter-list token: "/hel" left ${JSON.stringify(opened)} — expected one highlighted row (#fx-slash2-hello)`);
   }
 
-  await page.focus("#fx-slash2-composer");
+  await page.focus(H("fx-slash2-composer"));
   await page.keyboard.press("ArrowDown");
   await page.waitForTimeout(100);
   const down = await menu();
@@ -852,9 +877,9 @@ if (!clipboardGranted) {
   // the contract: Enter selects the highlighted row and the submit is prevented.
   await page.keyboard.press("Enter");
   const selected = await settled(() => {
-    const panel = document.querySelector("#fx-slash2 .combo__panel");
-    const box = document.getElementById("fx-slash2-composer");
-    const out = (document.getElementById("fx-slash2-out")?.textContent || "").trim();
+    const panel = document.querySelector(`${H("fx-slash2")} .combo__panel`);
+    const box = byHook("fx-slash2-composer");
+    const out = (byHook("fx-slash2-out")?.textContent || "").trim();
     return {
       ok: box.value === "hello " && !(panel && panel.hasAttribute("data-open")) && out === "submits: 0",
       value: box.value,
@@ -870,10 +895,10 @@ if (!clipboardGranted) {
 
   // and the same field still submits when nothing is highlighted: the guard is
   // the open panel, not a broken form.
-  await page.fill("#fx-slash2-composer", "plain text");
+  await page.fill(H("fx-slash2-composer"), "plain text");
   await page.keyboard.press("Enter");
   const submitted = await settled(() => {
-    const out = (document.getElementById("fx-slash2-out")?.textContent || "").trim();
+    const out = (byHook("fx-slash2-out")?.textContent || "").trim();
     return { ok: out === "submits: 1", out };
   });
   if (submitted?.ok) ok("data-filter-list token: with the panel closed, Enter in the same field submits as before (submits: 1)");
@@ -886,19 +911,19 @@ if (!clipboardGranted) {
 //      it open, and Escape closes it through the engine's layer path.
 // ---------------------------------------------------------------------------
 {
-  await page.focus("#fx-filter .combo input");
+  await page.focus(`${H("fx-filter")} .combo input`);
   const opened = await settled(() => {
-    const panel = document.querySelector("#fx-filter .combo__panel");
+    const panel = document.querySelector(`${H("fx-filter")} .combo__panel`);
     return { ok: !!panel && panel.hasAttribute("data-open") && panel.getClientRects().length > 0,
       open: !!panel && panel.hasAttribute("data-open"), display: panel ? getComputedStyle(panel).display : null };
   });
   if (opened && opened.ok) ok("data-open: the field's focus opens the combo panel (attribute set, panel on screen)");
   else bad(`data-open: focus left the combo panel ${JSON.stringify(opened)}`);
 
-  await page.fill("#fx-filter .combo input", "bet");
+  await page.fill(`${H("fx-filter")} .combo input`, "bet");
   const whileTyping = await settled(() => {
-    const panel = document.querySelector("#fx-filter .combo__panel");
-    const visible = Array.from(document.querySelectorAll("#fx-filter .combo__option"))
+    const panel = document.querySelector(`${H("fx-filter")} .combo__panel`);
+    const visible = Array.from(document.querySelectorAll(`${H("fx-filter")} .combo__option`))
       .filter((o) => !o.hidden).map((o) => (o.textContent || "").trim());
     return { ok: !!panel && panel.hasAttribute("data-open") && visible.join(",") === "beta", open: !!panel && panel.hasAttribute("data-open"), visible };
   });
@@ -910,7 +935,7 @@ if (!clipboardGranted) {
 
   await page.keyboard.press("Escape");
   const escaped = await settled(() => {
-    const panel = document.querySelector("#fx-filter .combo__panel");
+    const panel = document.querySelector(`${H("fx-filter")} .combo__panel`);
     const live = Array.from(document.querySelectorAll("[data-dismiss]")).filter((el) => el.getClientRects().length > 0);
     return { ok: !!panel && !panel.hasAttribute("data-open") && getComputedStyle(panel).display === "none" && live.length === 0,
       open: !!panel && panel.hasAttribute("data-open"), display: panel ? getComputedStyle(panel).display : null, live: live.length };
@@ -919,9 +944,9 @@ if (!clipboardGranted) {
   else bad(`data-open: Escape left ${JSON.stringify(escaped)}, expected the panel closed and no live layer`);
 
   // a click into the field is not "outside": the open state survives it.
-  await page.click("#fx-filter .combo input");
+  await page.click(`${H("fx-filter")} .combo input`);
   const reclined = await settled(() => {
-    const panel = document.querySelector("#fx-filter .combo__panel");
+    const panel = document.querySelector(`${H("fx-filter")} .combo__panel`);
     return { ok: !!panel && panel.hasAttribute("data-open"), open: !!panel && panel.hasAttribute("data-open") };
   });
   if (reclined && reclined.ok) ok("data-open: clicking the field keeps the panel open (a field click is not an outside click)");
@@ -939,13 +964,13 @@ if (!clipboardGranted) {
   const freshPage = await context.newPage();
   await freshPage.goto(BASE + "/behaviour", { waitUntil: "domcontentloaded" });
   await freshPage.waitForTimeout(900);
-  await freshPage.focus("#fx-filter .combo input");
+  await freshPage.focus(`${H("fx-filter")} .combo input`);
   await freshPage.waitForTimeout(200);
-  const freshOpen = await freshPage.evaluate(() => document.querySelector("#fx-filter .combo__panel").hasAttribute("data-open"));
+  const freshOpen = await freshPage.evaluate(() => document.querySelector(`${H("fx-filter")} .combo__panel`).hasAttribute("data-open"));
   await freshPage.keyboard.press("Escape");
   await freshPage.waitForTimeout(200);
   const freshClosed = await freshPage.evaluate(() => ({
-    open: document.querySelector("#fx-filter .combo__panel").hasAttribute("data-open"),
+    open: document.querySelector(`${H("fx-filter")} .combo__panel`).hasAttribute("data-open"),
     live: Array.from(document.querySelectorAll("[data-dismiss]")).filter((el) => el.getClientRects().length > 0).length,
   }));
   if (freshOpen && !freshClosed.open && freshClosed.live === 0) {
@@ -986,7 +1011,7 @@ if (!clipboardGranted) {
     return last;
   };
   const drawerState = () => drawerPage.evaluate(() => {
-    const root = document.getElementById("fx-drawer");
+    const root = byHook("fx-drawer");
     const panel = root ? root.querySelector(".drawer__panel") : null;
     const scrim = root ? root.querySelector(".drawer__scrim") : null;
     const active = document.activeElement;
@@ -1003,14 +1028,15 @@ if (!clipboardGranted) {
 
   const atLoad = await drawerState();
   const wiring = await drawerPage.evaluate(() => {
-    const root = document.getElementById("fx-drawer");
+    const root = byHook("fx-drawer");
     const panel = root ? root.querySelector(".drawer__panel") : null;
     const scrim = root ? root.querySelector(".drawer__scrim") : null;
     return {
       rootID: root ? root.id : null,
+      rootHook: root ? hookOf(root) : null,
       scrim: scrim ? scrim.getAttribute("data-drawer-toggle") : null,
-      close: document.getElementById("fx-drawer-close")?.getAttribute("data-drawer-toggle") || null,
-      host: document.getElementById("fx-drawer-open")?.getAttribute("data-drawer-toggle") || null,
+      close: document.querySelector(H("fx-drawer") + " .drawer__close")?.getAttribute("data-drawer-toggle") || null,
+      host: byHook("fx-drawer-open")?.getAttribute("data-drawer-toggle") || null,
       tabindex: panel ? panel.getAttribute("tabindex") : null,
       dismiss: panel ? panel.hasAttribute("data-dismiss") : false,
     };
@@ -1020,8 +1046,8 @@ if (!clipboardGranted) {
   } else {
     bad(`drawer: at load the drawer was ${JSON.stringify(atLoad)}`);
   }
-  const wired = wiring.rootID === "fx-drawer" && wiring.scrim === "fx-drawer" &&
-    wiring.close === "fx-drawer" && wiring.host === "fx-drawer" &&
+  const wired = wiring.rootHook === "fx-drawer" && wiring.scrim === wiring.rootID &&
+    wiring.close === wiring.rootID && wiring.host === wiring.rootID &&
     wiring.tabindex === "-1" && wiring.dismiss;
   if (wired) {
     ok(`data-drawer-toggle: the root id is the state, and the host button, the scrim and the close control all name it (panel tabindex ${wiring.tabindex}, panel data-dismiss ${wiring.dismiss})`);
@@ -1029,9 +1055,9 @@ if (!clipboardGranted) {
     bad(`data-drawer-toggle: the drawer wiring was ${JSON.stringify(wiring)}`);
   }
 
-  await drawerPage.click("#fx-drawer-open");
+  await drawerPage.click(H("fx-drawer-open"));
   const opened = await drawerSettled(() => {
-    const root = document.getElementById("fx-drawer");
+    const root = byHook("fx-drawer");
     const panel = root.querySelector(".drawer__panel");
     const scrim = root.querySelector(".drawer__scrim");
     const active = document.activeElement;
@@ -1052,42 +1078,42 @@ if (!clipboardGranted) {
     bad(`data-drawer-toggle: the opening click left ${JSON.stringify(opened)}`);
   }
 
-  await drawerPage.click("#fx-drawer .drawer__scrim", { position: { x: 20, y: 20 } });
+  await drawerPage.click(`${H("fx-drawer")} .drawer__scrim`, { position: { x: 20, y: 20 } });
   const byScrim = await drawerSettled(() => {
-    const root = document.getElementById("fx-drawer");
+    const root = byHook("fx-drawer");
     return {
-      ok: !root.hasAttribute("data-open") && getComputedStyle(root).display === "none" && document.activeElement?.id === "fx-drawer-open",
+      ok: !root.hasAttribute("data-open") && getComputedStyle(root).display === "none" && hookOf(document.activeElement) === "fx-drawer-open",
       open: root.hasAttribute("data-open"),
       display: getComputedStyle(root).display,
-      focus: document.activeElement?.id || null,
+      focus: hookOf(document.activeElement) || null,
     };
   });
   if (byScrim && byScrim.ok) ok("data-open: a scrim click closes the drawer and returns focus to the toggle");
   else bad(`data-open: the scrim click left ${JSON.stringify(byScrim)}`);
 
-  await drawerPage.click("#fx-drawer-open");
-  await drawerSettled(() => ({ ok: document.getElementById("fx-drawer").hasAttribute("data-open") }));
+  await drawerPage.click(H("fx-drawer-open"));
+  await drawerSettled(() => ({ ok: byHook("fx-drawer").hasAttribute("data-open") }));
   await drawerPage.keyboard.press("Escape");
   const byEscape = await drawerSettled(() => {
-    const root = document.getElementById("fx-drawer");
+    const root = byHook("fx-drawer");
     return {
-      ok: !root.hasAttribute("data-open") && getComputedStyle(root).display === "none" && document.activeElement?.id === "fx-drawer-open",
+      ok: !root.hasAttribute("data-open") && getComputedStyle(root).display === "none" && hookOf(document.activeElement) === "fx-drawer-open",
       open: root.hasAttribute("data-open"),
-      focus: document.activeElement?.id || null,
+      focus: hookOf(document.activeElement) || null,
     };
   });
   if (byEscape && byEscape.ok) ok("data-open: Escape on the panel closes the drawer through the dismiss stack and returns focus to the toggle");
   else bad(`data-open: Escape on the drawer panel left ${JSON.stringify(byEscape)}`);
 
-  await drawerPage.click("#fx-drawer-open");
-  await drawerSettled(() => ({ ok: document.getElementById("fx-drawer").hasAttribute("data-open") }));
-  await drawerPage.click("#fx-drawer-close");
+  await drawerPage.click(H("fx-drawer-open"));
+  await drawerSettled(() => ({ ok: byHook("fx-drawer").hasAttribute("data-open") }));
+  await drawerPage.click(H("fx-drawer") + " .drawer__close");
   const byClose = await drawerSettled(() => {
-    const root = document.getElementById("fx-drawer");
+    const root = byHook("fx-drawer");
     return {
-      ok: !root.hasAttribute("data-open") && getComputedStyle(root).display === "none" && document.activeElement?.id === "fx-drawer-open",
+      ok: !root.hasAttribute("data-open") && getComputedStyle(root).display === "none" && hookOf(document.activeElement) === "fx-drawer-open",
       open: root.hasAttribute("data-open"),
-      focus: document.activeElement?.id || null,
+      focus: hookOf(document.activeElement) || null,
     };
   });
   if (byClose && byClose.ok) ok("data-drawer-toggle: the drawer's own close control shuts it and returns focus to the host toggle");
@@ -1095,17 +1121,17 @@ if (!clipboardGranted) {
 
   // layer ordering: the drawer is closed, so its panel must not be the layer
   // Escape reaches — the layer the reader opened is.
-  await drawerPage.evaluate(() => document.getElementById("open-a").click());
+  await drawerPage.evaluate(() => byHook("open-a").click());
   await drawerPage.waitForTimeout(500);
   const layerBefore = await drawerPage.evaluate(() => ({
-    layer: !!document.getElementById("layer-a"),
-    open: document.getElementById("fx-drawer").hasAttribute("data-open"),
+    layer: !!byHook("layer-a"),
+    open: byHook("fx-drawer").hasAttribute("data-open"),
   }));
   await drawerPage.keyboard.press("Escape");
   await drawerPage.waitForTimeout(500);
   const layerAfter = await drawerPage.evaluate(() => ({
-    layer: !!document.getElementById("layer-a"),
-    open: document.getElementById("fx-drawer").hasAttribute("data-open"),
+    layer: !!byHook("layer-a"),
+    open: byHook("fx-drawer").hasAttribute("data-open"),
   }));
   if (layerBefore.layer && !layerBefore.open && !layerAfter.layer && !layerAfter.open) {
     ok("data-dismiss: with the drawer closed, Escape closes the open layer and leaves the drawer shut (the closed drawer never takes the key)");
@@ -1116,7 +1142,7 @@ if (!clipboardGranted) {
   await drawerPage.setViewportSize({ width: 1200, height: 800 });
   await drawerPage.waitForTimeout(300);
   const railBefore = await drawerState();
-  await drawerPage.click("#fx-drawer-open");
+  await drawerPage.click(H("fx-drawer-open"));
   await drawerPage.waitForTimeout(250);
   const railAfter = await drawerState();
   const railHeld = railBefore.open === false && railBefore.display !== "none" && railBefore.panel && !railBefore.scrim &&
@@ -1138,17 +1164,17 @@ if (!clipboardGranted) {
 {
   // the page scrolls smooth (the sheet's default), so a fixed wait samples
   // mid-animation: poll the marker to a deadline instead of reading one frame.
-  await page.evaluate(() => document.getElementById("sec-c").scrollIntoView({ block: "start" }));
+  await page.evaluate(() => byHook("sec-c").scrollIntoView({ block: "start" }));
   const atC = await settled(() => ({
-    ok: document.getElementById("spy-link-c").getAttribute("aria-current") === "true" &&
-      document.getElementById("spy-link-a").getAttribute("aria-current") === null,
-    cur: ["spy-link-a", "spy-link-b", "spy-link-c"].map((id) => document.getElementById(id).getAttribute("aria-current")),
+    ok: byHook("spy-link-c").getAttribute("aria-current") === "true" &&
+      byHook("spy-link-a").getAttribute("aria-current") === null,
+    cur: ["spy-link-a", "spy-link-b", "spy-link-c"].map((id) => byHook(id).getAttribute("aria-current")),
     y: Math.round(window.scrollY),
-    tops: ["sec-a", "sec-b", "sec-c"].map((id) => Math.round(document.getElementById(id).getBoundingClientRect().top)),
+    tops: ["sec-a", "sec-b", "sec-c"].map((id) => Math.round(byHook(id).getBoundingClientRect().top)),
   }));
-  await page.evaluate(() => document.getElementById("sec-a").scrollIntoView({ block: "start" }));
+  await page.evaluate(() => byHook("sec-a").scrollIntoView({ block: "start" }));
   const atA = await settled(() => {
-    const cur = ["spy-link-a", "spy-link-b", "spy-link-c"].map((id) => document.getElementById(id).getAttribute("aria-current"));
+    const cur = ["spy-link-a", "spy-link-b", "spy-link-c"].map((id) => byHook(id).getAttribute("aria-current"));
     return { ok: cur[0] === "true" && cur[2] === null, cur, y: Math.round(window.scrollY) };
   });
   if (atC && atC.ok) ok("data-scrollspy: the section in view marks its anchor aria-current=true");
@@ -1162,22 +1188,22 @@ if (!clipboardGranted) {
 //     saves through the server and clears the marker.
 // ---------------------------------------------------------------------------
 {
-  await page.click("#inline-label");
+  await page.click(H("inline-label"));
   await page.waitForTimeout(120);
   const entered = await page.evaluate(() => ({
-    editing: document.getElementById("inline").hasAttribute("data-editing"),
-    active: document.activeElement?.id ?? null,
+    editing: byHook("inline").hasAttribute("data-editing"),
+    active: hookOf(document.activeElement),
   }));
   await page.keyboard.press("Escape");
   await page.waitForTimeout(100);
-  const cancelled = await page.evaluate(() => document.getElementById("inline").hasAttribute("data-editing"));
-  await page.click("#inline-label");
-  await page.fill("#inline-input", "renamed by the probe");
+  const cancelled = await page.evaluate(() => byHook("inline").hasAttribute("data-editing"));
+  await page.click(H("inline-label"));
+  await page.fill(H("inline-input"), "renamed by the probe");
   await page.keyboard.press("Enter");
   await page.waitForTimeout(400);
   const saved = await page.evaluate(() => ({
-    editing: document.getElementById("inline").hasAttribute("data-editing"),
-    text: (document.getElementById("inline-saved")?.textContent || "").trim(),
+    editing: byHook("inline").hasAttribute("data-editing"),
+    text: (byHook("inline-saved")?.textContent || "").trim(),
   }));
   if (entered.editing && entered.active === "inline-input") ok("data-inline-edit: click sets data-editing and focuses the first input");
   else bad(`data-inline-edit: entry produced ${JSON.stringify(entered)}`);
@@ -1191,48 +1217,48 @@ if (!clipboardGranted) {
 // 13. data-submit-on-enter + data-clear-on-submit.
 // ---------------------------------------------------------------------------
 {
-  await page.click("#submit-input");
+  await page.click(H("submit-input"));
   await page.keyboard.type("hello");
   await page.keyboard.press("Enter");
   await page.waitForTimeout(400);
   const submitted = await page.evaluate(() => ({
-    out: (document.getElementById("submit-out")?.textContent || "").trim(),
-    value: document.getElementById("submit-input").value,
+    out: (byHook("submit-out")?.textContent || "").trim(),
+    value: byHook("submit-input").value,
   }));
   if (submitted.out.includes("hello")) ok("data-submit-on-enter: Enter in a single-line input submits its form (server echoed q)");
   else bad(`data-submit-on-enter: the form did not submit — ${JSON.stringify(submitted)}`);
   if (submitted.value === "") ok("data-clear-on-submit: the control clears on the form's submit event");
   else bad(`data-clear-on-submit: the control still held ${JSON.stringify(submitted.value)}`);
 
-  await page.click("#submit-area");
+  await page.click(H("submit-area"));
   await page.keyboard.type("line one");
   await page.keyboard.press("Enter");
   await page.keyboard.type("line two");
   await page.waitForTimeout(200);
   const area = await page.evaluate(() => ({
-    value: document.getElementById("submit-area").value,
-    out: (document.getElementById("submit-out")?.textContent || "").trim(),
+    value: byHook("submit-area").value,
+    out: (byHook("submit-out")?.textContent || "").trim(),
   }));
   if (area.value.includes("\n") && area.out.includes("hello")) ok("data-submit-on-enter: a textarea is exempt (Enter inserts a newline, no submit)");
   else bad(`data-submit-on-enter: textarea exemption failed — ${JSON.stringify(area)}`);
 
-  await page.click("#submit-exempt");
+  await page.click(H("submit-exempt"));
   await page.keyboard.type("keep");
   await page.keyboard.press("Enter");
   await page.waitForTimeout(300);
   const exempt = await page.evaluate(() => ({
-    value: document.getElementById("submit-exempt").value,
-    out: (document.getElementById("submit-out")?.textContent || "").trim(),
+    value: byHook("submit-exempt").value,
+    out: (byHook("submit-out")?.textContent || "").trim(),
   }));
   if (exempt.value === "keep" && exempt.out.includes("hello")) ok('data-submit-on-enter: data-prevent-enter="false" exempts the control');
   else bad(`data-submit-on-enter: prevent-enter exemption failed — ${JSON.stringify(exempt)}`);
 
-  await page.click("#submit-plain");
+  await page.click(H("submit-plain"));
   await page.keyboard.type("plain line");
   await page.keyboard.press("Enter");
   const plainSubmitted = await settled(() => {
-    const value = document.getElementById("submit-plain").value;
-    const out = (document.getElementById("submit-out")?.textContent || "").trim();
+    const value = byHook("submit-plain").value;
+    const out = (byHook("submit-out")?.textContent || "").trim();
     return { ok: out.includes("plain line") && value === "plain line", value, out };
   });
   if (plainSubmitted?.ok) ok('data-submit-on-enter="plain": Enter submits the textarea (server echoed the field)');
@@ -1241,31 +1267,31 @@ if (!clipboardGranted) {
   await page.keyboard.press("Shift+Enter");
   await page.keyboard.type("second line");
   const plainShift = await settled(() => {
-    const value = document.getElementById("submit-plain").value;
-    const out = (document.getElementById("submit-out")?.textContent || "").trim();
+    const value = byHook("submit-plain").value;
+    const out = (byHook("submit-out")?.textContent || "").trim();
     return { ok: value.includes("\n") && value.includes("second line") && !out.includes("second line"), value, out };
   });
   if (plainShift?.ok) ok('data-submit-on-enter="plain": Shift+Enter inserts a newline instead of submitting');
   else bad(`data-submit-on-enter="plain": Shift+Enter produced ${JSON.stringify(plainShift)}`);
 
-  const beforeIme = await page.evaluate(() => (document.getElementById("submit-out")?.textContent || "").trim());
+  const beforeIme = await page.evaluate(() => (byHook("submit-out")?.textContent || "").trim());
   await page.evaluate(() => {
-    const el = document.getElementById("submit-plain");
+    const el = byHook("submit-plain");
     el.focus();
     el.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", isComposing: true, bubbles: true, cancelable: true }));
   });
   await page.waitForTimeout(500);
-  const afterIme = await page.evaluate(() => (document.getElementById("submit-out")?.textContent || "").trim());
+  const afterIme = await page.evaluate(() => (byHook("submit-out")?.textContent || "").trim());
   if (afterIme === beforeIme) ok("data-submit-on-enter: an Enter during IME composition (isComposing) does not submit");
   else bad(`data-submit-on-enter: the IME-guarded Enter submitted — ${JSON.stringify({ beforeIme, afterIme })}`);
 
-  const beforeMeta = await page.evaluate(() => (document.getElementById("submit-meta-out")?.textContent || "").trim());
-  await page.click("#submit-meta");
+  const beforeMeta = await page.evaluate(() => (byHook("submit-meta-out")?.textContent || "").trim());
+  await page.click(H("submit-meta"));
   await page.keyboard.type("meta line");
   await page.keyboard.press("Enter");
   const metaPlain = await settled((before) => {
-    const value = document.getElementById("submit-meta").value;
-    const out = (document.getElementById("submit-meta-out")?.textContent || "").trim();
+    const value = byHook("submit-meta").value;
+    const out = (byHook("submit-meta-out")?.textContent || "").trim();
     return { ok: value.includes("\n") && value.includes("meta line") && out === before, value, out };
   }, beforeMeta);
   if (metaPlain?.ok) ok('data-submit-on-enter="meta": plain Enter inserts a newline and does not submit');
@@ -1273,7 +1299,7 @@ if (!clipboardGranted) {
 
   await page.keyboard.press("Meta+Enter");
   const metaSubmitted = await settled(() => {
-    const out = (document.getElementById("submit-meta-out")?.textContent || "").trim();
+    const out = (byHook("submit-meta-out")?.textContent || "").trim();
     return { ok: out.includes("meta line"), out };
   });
   if (metaSubmitted?.ok) ok('data-submit-on-enter="meta": Meta+Enter submits the textarea (server echoed the field)');
@@ -1286,20 +1312,20 @@ if (!clipboardGranted) {
 //      answers the submit cannot refill the field through syncDrafts().
 // ---------------------------------------------------------------------------
 {
-  await page.click("#fx-clear-input");
+  await page.click(H("fx-clear-input"));
   await page.keyboard.type("submit me");
   const stored = await page.evaluate(() => {
-    try { return sessionStorage.getItem("webui-draft:fx-clear"); } catch { return "throw"; }
+    try { return sessionStorage.getItem(draftKey("fx-clear-input")); } catch { return "throw"; }
   });
-  if (stored === "submit me") ok("data-draft-id: typing persists under webui-draft:fx-clear before the submit");
-  else bad(`data-draft-id: webui-draft:fx-clear held ${JSON.stringify(stored)} before the submit`);
+  if (stored === "submit me") ok("data-draft-id: typing persists under the clear control's minted store key before the submit");
+  else bad(`data-draft-id: the clear control's store held ${JSON.stringify(stored)} before the submit`);
 
   await page.keyboard.press("Enter");
   const cleared = await settled(() => {
-    const box = document.getElementById("fx-clear-input");
-    const out = (document.getElementById("fx-clear-out")?.textContent || "").trim();
+    const box = byHook("fx-clear-input");
+    const out = (byHook("fx-clear-out")?.textContent || "").trim();
     let store = "throw";
-    try { store = sessionStorage.getItem("webui-draft:fx-clear"); } catch { store = "throw"; }
+    try { store = sessionStorage.getItem(draftKey("fx-clear-input")); } catch { store = "throw"; }
     return {
       ok: !!box && out.includes("submit me") && box.value === "" && store === null,
       out, value: box ? box.value : null, store,
@@ -1309,14 +1335,14 @@ if (!clipboardGranted) {
   else bad(`data-clear-on-submit: after the submit ${JSON.stringify(cleared)}`);
 
   // the store is still a store: typing again repopulates the same key.
-  await page.click("#fx-clear-input");
+  await page.click(H("fx-clear-input"));
   await page.keyboard.type("again");
   const again = await settled(() => {
     let store = "throw";
-    try { store = sessionStorage.getItem("webui-draft:fx-clear"); } catch { store = "throw"; }
+    try { store = sessionStorage.getItem(draftKey("fx-clear-input")); } catch { store = "throw"; }
     return { ok: store === "again", store };
   });
-  if (again?.ok) ok("data-draft-id: typing after the submit repopulates webui-draft:fx-clear (the fix removes the entry, not the behavior)");
+  if (again?.ok) ok("data-draft-id: typing after the submit repopulates the same minted store key (the fix removes the entry, not the behavior)");
   else bad(`data-draft-id: after typing "again" the store held ${JSON.stringify(again?.store)}`);
 }
 
@@ -1326,29 +1352,29 @@ if (!clipboardGranted) {
 //     click closes the topmost, and closing dispatches the layer's own control.
 // ---------------------------------------------------------------------------
 {
-  await page.click("#open-a");
+  await page.click(H("open-a"));
   await page.waitForTimeout(400);
-  await page.click("#open-b");
+  await page.click(H("open-b"));
   await page.waitForTimeout(400);
   const opened = await page.evaluate(() => ({
-    children: Array.from(document.querySelectorAll("#layers > *")).map((el) => el.id),
-    hasA: !!document.getElementById("layer-a"),
-    hasB: !!document.getElementById("layer-b"),
+    children: Array.from(document.querySelectorAll(`${H("layers")} > *`)).map((el) => hookOf(el)),
+    hasA: !!byHook("layer-a"),
+    hasB: !!byHook("layer-b"),
   }));
   await page.evaluate(() => {
     window.__closeAClicks = 0;
-    document.getElementById("close-a").addEventListener("click", () => { window.__closeAClicks++; });
+    byHook("close-a").addEventListener("click", () => { window.__closeAClicks++; });
   });
   await page.keyboard.press("Escape");
   await page.waitForTimeout(450);
   const afterFirst = await page.evaluate(() => ({
-    hasA: !!document.getElementById("layer-a"),
-    hasB: !!document.getElementById("layer-b"),
+    hasA: !!byHook("layer-a"),
+    hasB: !!byHook("layer-b"),
   }));
   await page.keyboard.press("Escape");
   await page.waitForTimeout(450);
   const afterSecond = await page.evaluate(() => ({
-    hasA: !!document.getElementById("layer-a"),
+    hasA: !!byHook("layer-a"),
     clicks: window.__closeAClicks,
   }));
   if (opened.hasA && opened.hasB && opened.children[0] === "layer-b") {
@@ -1361,11 +1387,11 @@ if (!clipboardGranted) {
   if (!afterSecond.hasA && afterSecond.clicks === 1) ok("data-dismiss: the second Escape closes the next layer through its own close control");
   else bad(`data-dismiss: after the second Escape ${JSON.stringify(afterSecond)}`);
 
-  await page.click("#open-a");
+  await page.click(H("open-a"));
   await page.waitForTimeout(400);
-  await page.click("#outside");
+  await page.click(H("outside"));
   await page.waitForTimeout(450);
-  if (!(await exists("#layer-a"))) ok("data-dismiss: a click outside the topmost layer closes it");
+  if (!(await exists(H("layer-a")))) ok("data-dismiss: a click outside the topmost layer closes it");
   else bad("data-dismiss: an outside click left the layer open");
 }
 
@@ -1373,16 +1399,16 @@ if (!clipboardGranted) {
 // 15. data-preserve-open — the open state is the reader's, across a patch.
 // ---------------------------------------------------------------------------
 {
-  await page.evaluate(() => { document.getElementById("feed-more").open = true; });
+  await page.evaluate(() => { byHook("feed-more").open = true; });
   await page.waitForTimeout(80);
-  await page.evaluate(() => document.getElementById("patch").click());
+  await page.evaluate(() => byHook("patch").click());
   await page.waitForTimeout(450);
-  const stillOpen = await page.evaluate(() => document.getElementById("feed-more")?.open ?? null);
-  await page.evaluate(() => { document.getElementById("feed-more").open = false; });
+  const stillOpen = await page.evaluate(() => byHook("feed-more")?.open ?? null);
+  await page.evaluate(() => { byHook("feed-more").open = false; });
   await page.waitForTimeout(80);
-  await page.evaluate(() => document.getElementById("patch").click());
+  await page.evaluate(() => byHook("patch").click());
   await page.waitForTimeout(450);
-  const stillClosed = await page.evaluate(() => document.getElementById("feed-more")?.open ?? null);
+  const stillClosed = await page.evaluate(() => byHook("feed-more")?.open ?? null);
   if (stillOpen === true) ok("data-preserve-open: an open <details> stays open across a patch");
   else bad(`data-preserve-open: open state after the patch was ${JSON.stringify(stillOpen)}`);
   if (stillClosed === false) ok("data-preserve-open: a reader-closed <details> stays closed across a patch");
@@ -1394,14 +1420,14 @@ if (!clipboardGranted) {
 // ---------------------------------------------------------------------------
 {
   const before = await page.evaluate(() => {
-    const el = document.querySelector("#feed [data-scroll-key]");
+    const el = document.querySelector(`${H("feed")} [data-scroll-key]`);
     el.scrollTop = 40;
     return { id: el.id, top: el.scrollTop };
   });
-  await page.evaluate(() => document.getElementById("patch").click());
+  await page.evaluate(() => byHook("patch").click());
   await page.waitForTimeout(450);
   const after = await page.evaluate(() => {
-    const el = document.querySelector("#feed [data-scroll-key]");
+    const el = document.querySelector(`${H("feed")} [data-scroll-key]`);
     return { id: el.id, top: el.scrollTop };
   });
   if (before.top === 40 && after.top === 40 && after.id !== before.id) {
@@ -1417,34 +1443,34 @@ if (!clipboardGranted) {
 // ---------------------------------------------------------------------------
 {
   const atBottom = () => page.evaluate(() => {
-    const el = document.getElementById("feed");
+    const el = byHook("feed");
     return el.scrollHeight - el.scrollTop - el.clientHeight;
   });
   await page.evaluate(() => {
-    const el = document.getElementById("feed");
+    const el = byHook("feed");
     el.scrollTop = el.scrollHeight;
     el.dispatchEvent(new Event("scroll"));
   });
   await page.waitForTimeout(120);
-  const stuckState = await page.evaluate(() => document.getElementById("feed").getAttribute("data-follow-state"));
-  await page.evaluate(() => document.getElementById("patch").click());
+  const stuckState = await page.evaluate(() => byHook("feed").getAttribute("data-follow-state"));
+  await page.evaluate(() => byHook("patch").click());
   await page.waitForTimeout(450);
   const gap = await atBottom();
   if (stuckState === null && gap <= 24) ok(`data-follow: a patch from the bottom stays at the bottom (gap ${gap}px <= 24)`);
   else bad(`data-follow: after the patch the gap was ${gap}px (state ${JSON.stringify(stuckState)})`);
 
   await page.evaluate(() => {
-    const el = document.getElementById("feed");
+    const el = byHook("feed");
     el.scrollTop = 0;
     el.dispatchEvent(new Event("scroll"));
   });
   await page.waitForTimeout(120);
-  const away = await page.evaluate(() => document.getElementById("feed").getAttribute("data-follow-state"));
-  await page.evaluate(() => document.getElementById("patch").click());
+  const away = await page.evaluate(() => byHook("feed").getAttribute("data-follow-state"));
+  await page.evaluate(() => byHook("patch").click());
   await page.waitForTimeout(450);
   const awayAfter = await page.evaluate(() => ({
-    state: document.getElementById("feed").getAttribute("data-follow-state"),
-    top: document.getElementById("feed").scrollTop,
+    state: byHook("feed").getAttribute("data-follow-state"),
+    top: byHook("feed").scrollTop,
   }));
   if (away === "away") ok('data-follow-state: a reader scroll-up releases the pin (data-follow-state="away")');
   else bad(`data-follow-state: release produced ${JSON.stringify(away)}`);
@@ -1452,7 +1478,7 @@ if (!clipboardGranted) {
   else bad(`data-follow: detached patch produced ${JSON.stringify(awayAfter)}`);
 
   const offState = await page.evaluate(() => {
-    const el = document.getElementById("follow-off");
+    const el = byHook("follow-off");
     el.scrollTop = 0;
     el.dispatchEvent(new Event("scroll"));
     return el.getAttribute("data-follow-state");
@@ -1464,21 +1490,21 @@ if (!clipboardGranted) {
   // replaced, so the old bind-time memo could never see it; capture runs on
   // every patch kind and syncFollow applies the pass after the ops land.
   await page.evaluate(() => {
-    const el = document.getElementById("feed");
+    const el = byHook("feed");
     el.scrollTop = el.scrollHeight;
     el.dispatchEvent(new Event("scroll"));
   });
   await page.waitForTimeout(150);
-  await page.evaluate(() => document.getElementById("stream").click());
+  await page.evaluate(() => byHook("stream").click());
   await page.waitForTimeout(450);
-  await page.evaluate(() => document.getElementById("stream").click());
+  await page.evaluate(() => byHook("stream").click());
   await page.waitForTimeout(450);
   const streamed = await page.evaluate(() => {
-    const el = document.getElementById("feed");
+    const el = byHook("feed");
     return {
       gap: el.scrollHeight - el.scrollTop - el.clientHeight,
       state: el.getAttribute("data-follow-state"),
-      lines: (document.getElementById("feed-tail")?.textContent || "").split("\n").length,
+      lines: (byHook("feed-tail")?.textContent || "").split("\n").length,
     };
   });
   if (streamed.gap <= 24 && streamed.state === null && streamed.lines === 2) {
@@ -1488,16 +1514,16 @@ if (!clipboardGranted) {
   }
 
   await page.evaluate(() => {
-    const el = document.getElementById("feed");
+    const el = byHook("feed");
     el.scrollTop = 0;
     el.dispatchEvent(new Event("scroll"));
   });
   await page.waitForTimeout(150);
-  await page.evaluate(() => document.getElementById("stream").click());
+  await page.evaluate(() => byHook("stream").click());
   await page.waitForTimeout(450);
   const awayText = await page.evaluate(() => ({
-    state: document.getElementById("feed").getAttribute("data-follow-state"),
-    top: document.getElementById("feed").scrollTop,
+    state: byHook("feed").getAttribute("data-follow-state"),
+    top: byHook("feed").scrollTop,
   }));
   if (awayText.state === "away" && awayText.top <= 24) {
     ok(`data-follow-state: a streamed text delta while the reader is up does not yank it (top ${awayText.top}px, state "away")`);
@@ -1511,12 +1537,12 @@ if (!clipboardGranted) {
 //      Escape wins before the reader's return to the live tail.
 // ---------------------------------------------------------------------------
 {
-  await page.focus("#reader");
-  const focused = await page.evaluate(() => document.activeElement?.id ?? null);
+  await page.focus(H("reader"));
+  const focused = await page.evaluate(() => hookOf(document.activeElement));
   await page.keyboard.press("End");
   await page.waitForTimeout(150);
   const atEnd = await page.evaluate(() => {
-    const el = document.getElementById("reader");
+    const el = byHook("reader");
     return { top: el.scrollTop, max: el.scrollHeight - el.clientHeight };
   });
   if (focused === "reader" && atEnd.max > 0 && atEnd.top >= atEnd.max - 2) {
@@ -1527,18 +1553,18 @@ if (!clipboardGranted) {
 
   await page.keyboard.press("Home");
   await page.waitForTimeout(150);
-  const atHome = await page.evaluate(() => document.getElementById("reader").scrollTop);
+  const atHome = await page.evaluate(() => byHook("reader").scrollTop);
   if (atHome === 0) ok("data-reading-keys: Home scrolls it back to the top");
   else bad(`data-reading-keys: Home left scrollTop ${atHome}`);
 
-  await page.evaluate(() => { const el = document.getElementById("reader"); el.scrollTop = el.scrollHeight; });
-  const fromEnd = await page.evaluate(() => document.getElementById("reader").scrollTop);
+  await page.evaluate(() => { const el = byHook("reader"); el.scrollTop = el.scrollHeight; });
+  const fromEnd = await page.evaluate(() => byHook("reader").scrollTop);
   await page.keyboard.press("PageUp");
   await page.waitForTimeout(150);
-  const afterPageUp = await page.evaluate(() => document.getElementById("reader").scrollTop);
+  const afterPageUp = await page.evaluate(() => byHook("reader").scrollTop);
   await page.keyboard.press("ArrowUp");
   await page.waitForTimeout(150);
-  const afterArrow = await page.evaluate(() => document.getElementById("reader").scrollTop);
+  const afterArrow = await page.evaluate(() => byHook("reader").scrollTop);
   if (afterPageUp < fromEnd && afterArrow < afterPageUp) {
     ok(`data-reading-keys: PageUp and ArrowUp scroll the region up (${fromEnd} -> ${afterPageUp} -> ${afterArrow})`);
   } else {
@@ -1548,19 +1574,19 @@ if (!clipboardGranted) {
   // a layer's Escape is the reader's first intent: open layer A programmatically
   // so focus stays on the reader, then press Escape. the layer must close and
   // the reader must not move.
-  await page.evaluate(() => document.getElementById("open-a").click());
+  await page.evaluate(() => byHook("open-a").click());
   await page.waitForTimeout(500);
-  await page.focus("#reader");
+  await page.focus(H("reader"));
   const beforeLayer = await page.evaluate(() => {
-    const el = document.getElementById("reader");
+    const el = byHook("reader");
     el.scrollTop = 40;
-    return { top: el.scrollTop, layer: !!document.getElementById("layer-a") };
+    return { top: el.scrollTop, layer: !!byHook("layer-a") };
   });
   await page.keyboard.press("Escape");
   await page.waitForTimeout(500);
   const afterLayer = await page.evaluate(() => ({
-    top: document.getElementById("reader").scrollTop,
-    layer: !!document.getElementById("layer-a"),
+    top: byHook("reader").scrollTop,
+    layer: !!byHook("layer-a"),
   }));
   if (beforeLayer.layer && !afterLayer.layer && afterLayer.top === beforeLayer.top) {
     ok("data-reading-keys: with a layer open, Escape closes the layer and does NOT move the reader");
@@ -1577,8 +1603,8 @@ if (!clipboardGranted) {
   await page.keyboard.press("Escape");
   await page.waitForTimeout(300);
   const afterNoLayer = await page.evaluate(() => ({
-    top: document.getElementById("reader").scrollTop,
-    max: document.getElementById("reader").scrollHeight - document.getElementById("reader").clientHeight,
+    top: byHook("reader").scrollTop,
+    max: byHook("reader").scrollHeight - byHook("reader").clientHeight,
     live: Array.from(document.querySelectorAll("[data-dismiss]")).filter((el) => el.getClientRects().length > 0).length,
   }));
   if (afterNoLayer.live === 0 && afterNoLayer.max > 0 && afterNoLayer.top >= afterNoLayer.max - 2) {
@@ -1590,9 +1616,9 @@ if (!clipboardGranted) {
   const barePage = await context.newPage();
   await barePage.goto(BASE + "/behaviour?bare=reader", { waitUntil: "domcontentloaded" });
   await barePage.waitForTimeout(700);
-  await barePage.focus("#reader");
+  await barePage.focus(H("reader"));
   const bareBefore = await barePage.evaluate(() => {
-    const el = document.getElementById("reader");
+    const el = byHook("reader");
     el.scrollTop = 40;
     return {
       top: el.scrollTop,
@@ -1603,7 +1629,7 @@ if (!clipboardGranted) {
   await barePage.keyboard.press("Escape");
   await barePage.waitForTimeout(200);
   const bareAfter = await barePage.evaluate(() => {
-    const el = document.getElementById("reader");
+    const el = byHook("reader");
     return { top: el.scrollTop, max: el.scrollHeight - el.clientHeight };
   });
   if (bareBefore.layers === 0 && bareBefore.max > 0 && bareAfter.top >= bareAfter.max - 2) {
@@ -1619,11 +1645,11 @@ if (!clipboardGranted) {
 //     the declared id.
 // ---------------------------------------------------------------------------
 {
-  await page.focus("#feed-link");
-  const had = await page.evaluate(() => document.activeElement?.id ?? null);
-  await page.evaluate(() => document.getElementById("patch").click());
+  await page.focus(H("feed-link"));
+  const had = await page.evaluate(() => hookOf(document.activeElement));
+  await page.evaluate(() => byHook("patch").click());
   await page.waitForTimeout(450);
-  const now = await page.evaluate(() => document.activeElement?.id ?? null);
+  const now = await page.evaluate(() => hookOf(document.activeElement));
   if (had === "feed-link" && now === "panel-search") ok("data-focus-return: focus inside a replaced region returns to the declared id");
   else bad(`data-focus-return: focus was ${JSON.stringify(had)} then ${JSON.stringify(now)}, expected feed-link then panel-search`);
 }
@@ -1635,11 +1661,11 @@ if (!clipboardGranted) {
 //      the removal pass's work and not the still-present-element shortcut.
 // ---------------------------------------------------------------------------
 {
-  await page.click("#fx-dialog-open");
-  await page.waitForFunction(() => !!document.getElementById("fx-dialog"), null, { timeout: 4000 }).catch(() => {});
+  await page.click(H("fx-dialog-open"));
+  await page.waitForFunction(() => !!byHook("fx-dialog"), null, { timeout: 4000 }).catch(() => {});
   const opened = await page.evaluate(() => ({
-    dialog: !!document.getElementById("fx-dialog"),
-    state: (document.getElementById("fx-dialog-state")?.textContent || "").trim(),
+    dialog: !!byHook("fx-dialog"),
+    state: (byHook("fx-dialog-state")?.textContent || "").trim(),
   }));
   if (opened.dialog && opened.state === "dialog: open") {
     ok("focus return by id: the opener's click round-tripped and the server rendered the dialog region");
@@ -1647,15 +1673,15 @@ if (!clipboardGranted) {
     bad(`focus return by id: after the open click ${JSON.stringify(opened)}`);
   }
 
-  await page.focus("#fx-dialog-field");
-  const parked = await page.evaluate(() => document.activeElement?.id ?? null);
-  await page.evaluate(() => document.getElementById("fx-dialog-close").click());
-  await page.waitForFunction(() => !document.getElementById("fx-dialog"), null, { timeout: 4000 }).catch(() => {});
+  await page.focus(H("fx-dialog-field"));
+  const parked = await page.evaluate(() => hookOf(document.activeElement));
+  await page.evaluate(() => byHook("fx-dialog-close").click());
+  await page.waitForFunction(() => !byHook("fx-dialog"), null, { timeout: 4000 }).catch(() => {});
   await page.waitForTimeout(80);
   const closed = await page.evaluate(() => ({
-    dialog: !!document.getElementById("fx-dialog"),
-    state: (document.getElementById("fx-dialog-state")?.textContent || "").trim(),
-    focus: document.activeElement?.id ?? null,
+    dialog: !!byHook("fx-dialog"),
+    state: (byHook("fx-dialog-state")?.textContent || "").trim(),
+    focus: hookOf(document.activeElement),
   }));
   if (parked === "fx-dialog-field" && !closed.dialog && closed.state === "dialog: closed" && closed.focus === "fx-dialog-open") {
     ok("focus return by id: the server's patch removed the dialog and focus came back to the opener (#fx-dialog-open)");
@@ -1670,16 +1696,16 @@ if (!clipboardGranted) {
 // ---------------------------------------------------------------------------
 {
   const before = await page.evaluate(() => ({
-    text: (document.getElementById("fx-t26")?.textContent || "").trim(),
-    focus: document.activeElement?.id ?? null,
+    text: (byHook("fx-t26")?.textContent || "").trim(),
+    focus: hookOf(document.activeElement),
   }));
-  await page.click("#fx-t26");
-  await page.waitForFunction(() => (document.getElementById("t26-out")?.textContent || "").trim() === "t26: 1", null, { timeout: 4000 }).catch(() => {});
+  await page.click(H("fx-t26"));
+  await page.waitForFunction(() => (byHook("t26-out")?.textContent || "").trim() === "t26: 1", null, { timeout: 4000 }).catch(() => {});
   await page.waitForTimeout(80);
   const after = await page.evaluate(() => ({
-    text: (document.getElementById("fx-t26")?.textContent || "").trim(),
-    out: (document.getElementById("t26-out")?.textContent || "").trim(),
-    focus: document.activeElement?.id ?? null,
+    text: (byHook("fx-t26")?.textContent || "").trim(),
+    out: (byHook("t26-out")?.textContent || "").trim(),
+    focus: hookOf(document.activeElement),
   }));
   if (before.text === "Replace me (render 0)" && after.out === "t26: 1" && after.focus === "fx-t26") {
     ok("T26: a focused button replaced by its own region patch keeps focus by id (#fx-t26)");
@@ -1693,17 +1719,17 @@ if (!clipboardGranted) {
 //      frame carries no changed node; the removal pass must still run.
 // ---------------------------------------------------------------------------
 {
-  await page.click("#fx-dialog2-open");
-  await page.waitForFunction(() => !!document.getElementById("fx-dialog2"), null, { timeout: 4000 }).catch(() => {});
-  const opened = await page.evaluate(() => !!document.getElementById("fx-dialog2"));
-  await page.focus("#fx-dialog2-field");
-  const parked = await page.evaluate(() => document.activeElement?.id ?? null);
-  await page.evaluate(() => document.getElementById("fx-dialog2-close").click());
-  await page.waitForFunction(() => !document.getElementById("fx-dialog2"), null, { timeout: 4000 }).catch(() => {});
+  await page.click(H("fx-dialog2-open"));
+  await page.waitForFunction(() => !!byHook("fx-dialog2"), null, { timeout: 4000 }).catch(() => {});
+  const opened = await page.evaluate(() => !!byHook("fx-dialog2"));
+  await page.focus(H("fx-dialog2-field"));
+  const parked = await page.evaluate(() => hookOf(document.activeElement));
+  await page.evaluate(() => byHook("fx-dialog2-close").click());
+  await page.waitForFunction(() => !byHook("fx-dialog2"), null, { timeout: 4000 }).catch(() => {});
   await page.waitForTimeout(80);
   const after = await page.evaluate(() => ({
-    dialog: !!document.getElementById("fx-dialog2"),
-    focus: document.activeElement?.id ?? null,
+    dialog: !!byHook("fx-dialog2"),
+    focus: hookOf(document.activeElement),
   }));
   if (opened && parked === "fx-dialog2-field" && !after.dialog && after.focus === "fx-dialog2-open") {
     ok("focus return by id: a dialog removed by an EMPTY fragment still returns focus to the opener");
@@ -1717,16 +1743,16 @@ if (!clipboardGranted) {
 //      by the removal pass.
 // ---------------------------------------------------------------------------
 {
-  await page.click("#fx-dialog-open");
-  await page.waitForFunction(() => !!document.getElementById("fx-dialog"), null, { timeout: 4000 }).catch(() => {});
-  await page.focus("#fx-dialog-close");
+  await page.click(H("fx-dialog-open"));
+  await page.waitForFunction(() => !!byHook("fx-dialog"), null, { timeout: 4000 }).catch(() => {});
+  await page.focus(H("fx-dialog-close"));
   await page.evaluate(() => {
-    document.getElementById("fx-dialog-close").click();
-    document.getElementById("reader").focus();
+    byHook("fx-dialog-close").click();
+    byHook("reader").focus();
   });
-  await page.waitForFunction(() => !document.getElementById("fx-dialog"), null, { timeout: 4000 }).catch(() => {});
+  await page.waitForFunction(() => !byHook("fx-dialog"), null, { timeout: 4000 }).catch(() => {});
   await page.waitForTimeout(80);
-  const focus = await page.evaluate(() => document.activeElement?.id ?? null);
+  const focus = await page.evaluate(() => hookOf(document.activeElement));
   if (focus === "reader") ok("focus return by id: focus moved before the patch lands is not stolen");
   else bad(`focus theft: activeElement after the patch was ${JSON.stringify(focus)} (expected reader)`);
 }
@@ -1740,19 +1766,19 @@ if (!clipboardGranted) {
 // ---------------------------------------------------------------------------
 {
   const open = async (id) => {
-    await page.focus("#" + id);
+    await page.focus(H(id));
     await page.keyboard.press("Enter");
-    await page.waitForFunction(() => !!document.getElementById("fx-modal"), null, { timeout: 4000 }).catch(() => {});
-    await page.focus("#fx-modal-field");
-    return page.evaluate(() => document.activeElement?.id ?? null);
+    await page.waitForFunction(() => !!byHook("fx-modal"), null, { timeout: 4000 }).catch(() => {});
+    await page.focus(H("fx-modal-field"));
+    return page.evaluate(() => hookOf(document.activeElement));
   };
   const close = async (expected) => {
     await page.keyboard.press("Escape");
     // the restore lands on the engine's own schedule after the slot patch;
     // poll the settled focus to a deadline instead of sampling one frame.
     return settled((want) => {
-      const dialog = !!document.getElementById("fx-modal");
-      const focus = document.activeElement?.id ?? null;
+      const dialog = !!byHook("fx-modal");
+      const focus = hookOf(document.activeElement);
       return { ok: !dialog && focus === want, dialog, focus };
     }, expected);
   };
@@ -1781,12 +1807,12 @@ if (!clipboardGranted) {
 //      value focuses the region itself through the tabindex the binder adds.
 // ---------------------------------------------------------------------------
 {
-  await page.click("#fx-into-open");
+  await page.click(H("fx-into-open"));
   const named = await settled(() => {
-    const dialog = document.getElementById("fx-into-dialog");
+    const dialog = byHook("fx-into-dialog");
     return {
-      ok: !!dialog && document.activeElement?.id === "fx-into-confirm",
-      dialog: !!dialog, active: document.activeElement?.id ?? null,
+      ok: !!dialog && hookOf(document.activeElement) === "fx-into-confirm",
+      dialog: !!dialog, active: hookOf(document.activeElement),
     };
   });
   if (named?.ok) ok("data-focus-into: the patch-inserted confirm focuses the field it names (#fx-into-confirm)");
@@ -1794,34 +1820,34 @@ if (!clipboardGranted) {
 
   // an outer live field does not stop it — that is the "outside the region"
   // half. the trigger click is synthetic so the gesture itself moves no focus.
-  await page.focus("#fx-appear-other");
-  const held = await page.evaluate(() => document.activeElement?.id ?? null);
-  await page.evaluate(() => document.getElementById("fx-into-self-open").click());
+  await page.focus(H("fx-appear-other"));
+  const held = await page.evaluate(() => hookOf(document.activeElement));
+  await page.evaluate(() => byHook("fx-into-self-open").click());
   const self = await settled(() => {
-    const box = document.getElementById("fx-into-self");
+    const box = byHook("fx-into-self");
     return {
-      ok: !!box && document.activeElement?.id === "fx-into-self" && box.getAttribute("tabindex") === "-1",
-      active: document.activeElement?.id ?? null, tabindex: box ? box.getAttribute("tabindex") : null,
+      ok: !!box && hookOf(document.activeElement) === "fx-into-self" && box.getAttribute("tabindex") === "-1",
+      active: hookOf(document.activeElement), tabindex: box ? box.getAttribute("tabindex") : null,
     };
   });
   if (held === "fx-appear-other" && self?.ok) ok("data-focus-into: the empty value focuses the region itself, and a live field outside it does not win");
   else bad(`data-focus-into: the empty value left ${JSON.stringify({ held, self })}`);
 
   // closing is the ordinary removal path: no binder fires and nothing is left.
-  await page.evaluate(() => document.getElementById("fx-into-self-close").click());
-  const gone = await settled(() => ({ ok: !document.getElementById("fx-into-self"), present: !!document.getElementById("fx-into-self") }));
+  await page.evaluate(() => byHook("fx-into-self-close").click());
+  const gone = await settled(() => ({ ok: !byHook("fx-into-self"), present: !!byHook("fx-into-self") }));
   if (gone?.ok) ok("data-focus-into: closing removes the region through the ordinary patch path (no binder left behind)");
   else bad(`data-focus-into: after the close ${JSON.stringify(gone)}`);
 
   // a target that is focusable on its own keeps its own tab order: the binder
   // focuses it and stamps nothing. stamping `tabindex="-1"` here is what took a
   // button out of the tab order and forced consumers to re-add `tabindex="0"`.
-  await page.evaluate(() => document.getElementById("fx-into-focusable-open").click());
+  await page.evaluate(() => byHook("fx-into-focusable-open").click());
   const native = await settled(() => {
-    const button = document.getElementById("fx-into-button");
+    const button = byHook("fx-into-button");
     return {
-      ok: !!button && document.activeElement?.id === "fx-into-button",
-      active: document.activeElement?.id ?? null,
+      ok: !!button && hookOf(document.activeElement) === "fx-into-button",
+      active: hookOf(document.activeElement),
       tabindex: button ? button.getAttribute("tabindex") : "absent",
       has: button ? button.hasAttribute("tabindex") : null,
     };
@@ -1831,8 +1857,8 @@ if (!clipboardGranted) {
   } else {
     bad(`data-focus-into: the button target came back ${JSON.stringify(native)} — expected focus on #fx-into-button and no tabindex attribute`);
   }
-  await page.evaluate(() => document.getElementById("fx-into-button").click());
-  await page.waitForFunction(() => !document.getElementById("fx-into-focusable"), null, { timeout: 4000 }).catch(() => {});
+  await page.evaluate(() => byHook("fx-into-button").click());
+  await page.waitForFunction(() => !byHook("fx-into-focusable"), null, { timeout: 4000 }).catch(() => {});
 }
 
 // ---------------------------------------------------------------------------
@@ -1842,26 +1868,26 @@ if (!clipboardGranted) {
 // ---------------------------------------------------------------------------
 {
   await page.evaluate(() => { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); });
-  await page.evaluate(() => document.getElementById("fx-appear-add").click());
+  await page.evaluate(() => byHook("fx-appear-add").click());
   const appeared = await settled(() => {
-    const box = document.getElementById("fx-appear-composer");
+    const box = byHook("fx-appear-composer");
     return {
-      ok: !!box && document.activeElement?.id === "fx-appear-composer" && box.selectionStart === box.value.length,
-      active: document.activeElement?.id ?? null, caret: box ? box.selectionStart : null, value: box ? box.value : null,
+      ok: !!box && hookOf(document.activeElement) === "fx-appear-composer" && box.selectionStart === box.value.length,
+      active: hookOf(document.activeElement), caret: box ? box.selectionStart : null, value: box ? box.value : null,
     };
   });
   if (appeared?.ok) ok(`data-focus-on-appear: the patch-inserted composer takes focus with the caret at the end (${appeared.caret}/${appeared.value.length})`);
   else bad(`data-focus-on-appear: after the + patch ${JSON.stringify(appeared)}`);
 
   // the slot is replaced again with a live field outside it: no yank.
-  await page.focus("#fx-appear-other");
+  await page.focus(H("fx-appear-other"));
   await page.keyboard.type("keep me");
-  await page.evaluate(() => document.getElementById("fx-appear-add").click());
+  await page.evaluate(() => byHook("fx-appear-add").click());
   await page.waitForTimeout(500);
   const kept = await page.evaluate(() => ({
-    active: document.activeElement?.id ?? null,
-    value: document.getElementById("fx-appear-other").value,
-    composer: !!document.getElementById("fx-appear-composer"),
+    active: hookOf(document.activeElement),
+    value: byHook("fx-appear-other").value,
+    composer: !!byHook("fx-appear-composer"),
   }));
   if (kept.active === "fx-appear-other" && kept.value === "keep me" && kept.composer) ok("data-focus-on-appear: a live field keeps focus and its text across the patch (no yank)");
   else bad(`data-focus-on-appear: the live field lost ${JSON.stringify(kept)}`);
@@ -1880,8 +1906,8 @@ if (!clipboardGranted) {
   await bootPage.goto(BASE + "/behaviour?boot=appear", { waitUntil: "domcontentloaded" });
   await bootPage.waitForTimeout(900);
   const booted = await bootPage.evaluate(() => {
-    const box = document.getElementById("fx-boot-composer");
-    return { active: document.activeElement?.id ?? null, caret: box ? box.selectionStart : null, length: box ? box.value.length : null };
+    const box = byHook("fx-boot-composer");
+    return { active: hookOf(document.activeElement), caret: box ? box.selectionStart : null, length: box ? box.value.length : null };
   });
   if (booted.active === "fx-boot-composer" && booted.caret === booted.length && booted.length === 9) {
     ok(`data-focus-on-appear: a composer already rendered at boot takes focus with the caret at the end (${booted.caret}/${booted.length})`);
@@ -1901,13 +1927,13 @@ if (!clipboardGranted) {
     await route.continue();
   });
   await keepPage.goto(BASE + "/behaviour?boot=keep", { waitUntil: "domcontentloaded" });
-  await keepPage.focus("#fx-into-keep-a");
-  const parked = await keepPage.evaluate(() => document.activeElement?.id ?? null);
+  await keepPage.focus(H("fx-into-keep-a"));
+  const parked = await keepPage.evaluate(() => hookOf(document.activeElement));
   await keepPage.waitForTimeout(2400);
   const keep = await keepPage.evaluate(() => ({
-    active: document.activeElement?.id ?? null,
-    a: document.getElementById("fx-into-keep-a")?.value ?? null,
-    targetTabindex: document.getElementById("fx-into-keep-b")?.getAttribute("tabindex") ?? null,
+    active: hookOf(document.activeElement),
+    a: byHook("fx-into-keep-a")?.value ?? null,
+    targetTabindex: byHook("fx-into-keep-b")?.getAttribute("tabindex") ?? null,
     extLoaded: typeof window.WebUIEngineExt === "object",
   }));
   if (parked === "fx-into-keep-a" && keep.active === "fx-into-keep-a" && keep.a === "live" && keep.targetTabindex === null && keep.extLoaded) {
@@ -1940,11 +1966,11 @@ if (!clipboardGranted) {
   if (atLoad?.ok) ok(`data-theme-choice: exactly one aria-pressed="true" at load and it matches <html data-theme> (${atLoad.pressed[0]} -> ${atLoad.theme})`);
   else bad(`data-theme-choice: the load state was ${JSON.stringify(atLoad)} — expected exactly one pressed button matching data-theme`);
 
-  await page.click("#theme-dark");
+  await page.click(H("theme-dark"));
   await page.waitForTimeout(150);
   const dark = await page.evaluate(() => ({
     theme: document.documentElement.getAttribute("data-theme"),
-    pressed: [document.getElementById("theme-dark").getAttribute("aria-pressed"), document.getElementById("theme-light").getAttribute("aria-pressed")],
+    pressed: [byHook("theme-dark").getAttribute("aria-pressed"), byHook("theme-light").getAttribute("aria-pressed")],
   }));
   const darkSelected = await settled(themeSelected);
   if (dark.theme === "dark" && dark.pressed[0] === "true" && dark.pressed[1] === "false") ok("data-theme-choice: the choice applies and aria-pressed reconciles (existing path)");
@@ -1952,7 +1978,7 @@ if (!clipboardGranted) {
   if (darkSelected?.ok && darkSelected.theme === "dark") ok('data-theme-choice: exactly one aria-pressed="true" after the dark press, and it matches data-theme=dark');
   else bad(`data-theme-choice: the dark press left ${JSON.stringify(darkSelected)}`);
 
-  await page.click("#theme-light");
+  await page.click(H("theme-light"));
   await page.waitForTimeout(150);
   const light = await page.evaluate(() => document.documentElement.getAttribute("data-theme"));
   if (light === "light") ok("data-theme-choice: the second choice applies too");
@@ -1967,11 +1993,11 @@ if (!clipboardGranted) {
 // ---------------------------------------------------------------------------
 {
   const island = await page.evaluate(() => {
-    const region = document.getElementById("fx-island");
-    const inner = document.getElementById("island-follow");
+    const region = byHook("fx-island");
+    const inner = byHook("island-follow");
     inner.scrollTop = 0;
     inner.dispatchEvent(new Event("scroll"));
-    const control = document.getElementById("feed");
+    const control = byHook("feed");
     control.scrollTop = 0;
     control.dispatchEvent(new Event("scroll"));
     return {
@@ -1991,11 +2017,11 @@ if (!clipboardGranted) {
 // 21. data-draft-id — the unsubmitted value survives a reload.
 // ---------------------------------------------------------------------------
 {
-  await page.fill("#draft", "hello draft");
+  await page.fill(H("draft"), "hello draft");
   await page.waitForTimeout(120);
   await page.reload({ waitUntil: "domcontentloaded" });
   await page.waitForTimeout(700);
-  const restored = await page.evaluate(() => document.getElementById("draft")?.value ?? null);
+  const restored = await page.evaluate(() => byHook("draft")?.value ?? null);
   if (restored === "hello draft") ok("data-draft-id: the draft is restored from sessionStorage at bind when the field is empty");
   else bad(`data-draft-id: after the reload the field held ${JSON.stringify(restored)}`);
 }
@@ -2008,42 +2034,42 @@ if (!clipboardGranted) {
 // ---------------------------------------------------------------------------
 {
   // the reader's state, every bit of it INSIDE the region the refresh replaces.
-  await page.fill("#refresh-draft", "draft survives a refresh");
+  await page.fill(H("refresh-draft"), "draft survives a refresh");
   await page.evaluate(() => {
-    document.querySelector("#fx-refresh-region [data-scroll-key]").scrollTop = 30;
-    document.getElementById("refresh-link").focus();
+    document.querySelector(`${H("fx-refresh-region")} [data-scroll-key]`).scrollTop = 30;
+    byHook("refresh-link").focus();
     window.__refreshSurvives = 1;
     // a node OUTSIDE the region: it must be the same node after the refresh,
     // which is what makes "a region patch" true and "a document/body replace"
     // false. the draft field below is deliberately inside the region.
-    window.__refreshOutsideNode = document.getElementById("draft");
+    window.__refreshOutsideNode = byHook("draft");
   });
   await page.waitForTimeout(150);
   const before = await page.evaluate(() => {
-    const thread = document.querySelector("#fx-refresh-region [data-scroll-key]");
+    const thread = document.querySelector(`${H("fx-refresh-region")} [data-scroll-key]`);
     return {
-      count: (document.getElementById("refresh-count")?.textContent || "").trim(),
-      focus: document.activeElement?.id ?? null,
+      count: (byHook("refresh-count")?.textContent || "").trim(),
+      focus: hookOf(document.activeElement),
       scroll: thread ? thread.scrollTop : null,
-      draft: document.getElementById("refresh-draft")?.value ?? null,
+      draft: byHook("refresh-draft")?.value ?? null,
     };
   });
 
   // a programmatic click: it fires the delegated handler without moving focus,
   // so the focus-return assertion below is about the patch, not about the click.
-  await page.evaluate(() => document.getElementById("refresh").click());
+  await page.evaluate(() => byHook("refresh").click());
   await page.waitForTimeout(800);
 
   const after = await page.evaluate(() => {
-    const thread = document.querySelector("#fx-refresh-region [data-scroll-key]");
+    const thread = document.querySelector(`${H("fx-refresh-region")} [data-scroll-key]`);
     return {
-      count: (document.getElementById("refresh-count")?.textContent || "").trim(),
-      focus: document.activeElement?.id ?? null,
+      count: (byHook("refresh-count")?.textContent || "").trim(),
+      focus: hookOf(document.activeElement),
       scroll: thread ? thread.scrollTop : null,
-      draft: document.getElementById("refresh-draft")?.value ?? null,
-      sameOutsideNode: window.__refreshOutsideNode === document.getElementById("draft"),
+      draft: byHook("refresh-draft")?.value ?? null,
+      sameOutsideNode: window.__refreshOutsideNode === byHook("draft"),
       marker: window.__refreshSurvives,
-      region: !!document.getElementById("fx-refresh-region"),
+      region: !!byHook("fx-refresh-region"),
     };
   });
 
@@ -2080,7 +2106,7 @@ if (!clipboardGranted) {
 //      store); the same identity re-rendered keeps the reader's keystrokes.
 // ---------------------------------------------------------------------------
 {
-  const draftValue = () => page.evaluate(() => document.getElementById("fx-seed")?.value ?? null);
+  const draftValue = () => page.evaluate(() => byHook("fx-seed")?.value ?? null);
   const stored = (key) => page.evaluate((k) => {
     try { return sessionStorage.getItem("webui-draft:" + k); } catch { return null; }
   }, key);
@@ -2093,65 +2119,76 @@ if (!clipboardGranted) {
     }
   };
 
+  const seedIdentity = () => page.evaluate(() => {
+    const el = byHook("fx-seed");
+    const state = (byHook("fx-seed-state")?.textContent || "").trim();
+    return {
+      key: el?.getAttribute("data-draft-id") ?? null,
+      name: (/identity: ([ab])/.exec(state) || [])[1] ?? null,
+    };
+  });
   const start = await page.evaluate(() => {
-    const el = document.getElementById("fx-seed");
+    const el = byHook("fx-seed");
     return {
       value: el?.value ?? null,
       identity: el?.getAttribute("data-draft-id") ?? null,
       seed: el?.getAttribute("data-draft-value") ?? null,
     };
   });
-  if (start.value === "server-a" && start.identity === "a" && start.seed === "server-a") {
+  if (start.value === "server-a" && !!start.identity && start.seed === "server-a") {
     ok("data-draft-value: the control carries an identity and a seed, and starts at the server's text");
   } else {
     bad(`data-draft-value: the fixture field read ${JSON.stringify(start)}`);
   }
 
-  await page.fill("#fx-seed", "typed-a");
+  await page.fill(H("fx-seed"), "typed-a");
   await page.waitForTimeout(120);
-  const storedA = await stored("a");
-  if (storedA === "typed-a") ok("data-draft-id: typing under identity a persists under webui-draft:a");
-  else bad(`data-draft-id: webui-draft:a held ${JSON.stringify(storedA)} after typing`);
+  const storedA = await stored(start.identity);
+  const nameA = (await seedIdentity()).name;
+  if (storedA === "typed-a" && nameA === "a") ok("data-draft-id: typing under identity a persists under that identity's minted key");
+  else bad(`data-draft-id: identity ${JSON.stringify(nameA)} held ${JSON.stringify(storedA)} after typing`);
 
-  await page.click("#fx-seed-switch");
+  await page.click(H("fx-seed-switch"));
   const switched = await settled("server-b");
   const afterSwitch = await page.evaluate(() => {
-    const el = document.getElementById("fx-seed");
+    const el = byHook("fx-seed");
     return { value: el?.value ?? null, identity: el?.getAttribute("data-draft-id") ?? null };
   });
-  if (switched && afterSwitch.identity === "b") {
+  const nameB = (await seedIdentity()).name;
+  if (switched && nameB === "b") {
     ok('data-draft-value: an identity change writes the server\'s seed ("server-b"), not the typed value');
   } else {
     bad(`data-draft-value: after the switch to identity b the field read ${JSON.stringify(afterSwitch)} (deadline ${switched})`);
   }
   if (afterSwitch.value !== "typed-a") ok("data-draft-value: the old identity's typed text did not leak into the new identity");
   else bad("data-draft-value: the old identity's typed value survived the identity change");
-  const storedB = await stored("b");
+  const storedB = await stored(afterSwitch.identity);
   if (storedB === "server-b") ok("data-draft-value: the seed is persisted under the new identity's key");
-  else bad(`data-draft-value: webui-draft:b held ${JSON.stringify(storedB)} after the switch`);
+  else bad(`data-draft-value: identity b's key held ${JSON.stringify(storedB)} after the switch`);
 
-  await page.fill("#fx-seed", "typed-b");
+  await page.fill(H("fx-seed"), "typed-b");
   await page.waitForTimeout(120);
-  await page.click("#fx-seed-repatch");
+  await page.click(H("fx-seed-repatch"));
   const repatched = await settled("typed-b");
   const afterRepatch = await page.evaluate(() => ({
-    value: document.getElementById("fx-seed")?.value ?? null,
-    identity: document.getElementById("fx-seed")?.getAttribute("data-draft-id") ?? null,
-    state: (document.getElementById("fx-seed-state")?.textContent || "").trim(),
+    value: byHook("fx-seed")?.value ?? null,
+    identity: byHook("fx-seed")?.getAttribute("data-draft-id") ?? null,
+    state: (byHook("fx-seed-state")?.textContent || "").trim(),
   }));
-  if (repatched && afterRepatch.identity === "b" && /identity: b/.test(afterRepatch.state)) {
+  const nameAfterRepatch = (await seedIdentity()).name;
+  if (repatched && nameAfterRepatch === "b" && /identity: b/.test(afterRepatch.state)) {
     ok("data-draft-value: the same identity re-rendered keeps the reader's keystrokes (typed-b survived the patch)");
   } else {
     bad(`data-draft-value: after the same-identity re-patch the field read ${JSON.stringify(afterRepatch)} (deadline ${repatched})`);
   }
 
-  await page.click("#fx-seed-switch");
+  await page.click(H("fx-seed-switch"));
   const switchedBack = await settled("server-a");
-  const storedBackA = await stored("a");
+  const storedBackA = await stored(start.identity);
   if (switchedBack && storedBackA === "server-a") {
     ok("data-draft-value: switching back is another identity change — the seed wins over the stale store and rewrites it");
   } else {
-    bad(`data-draft-value: switching back read ${JSON.stringify(await draftValue())}, webui-draft:a held ${JSON.stringify(storedBackA)} (deadline ${switchedBack})`);
+    bad(`data-draft-value: switching back read ${JSON.stringify(await draftValue())}, identity a's key held ${JSON.stringify(storedBackA)} (deadline ${switchedBack})`);
   }
 }
 
@@ -2159,9 +2196,9 @@ if (!clipboardGranted) {
 // 22. data-reltime repaints on its 60 s tick (the last assertion: it waits).
 // ---------------------------------------------------------------------------
 {
-  const before = await page.evaluate(() => (document.getElementById("rel-2")?.textContent || "").trim());
+  const before = await page.evaluate(() => (byHook("rel-2")?.textContent || "").trim());
   await page.waitForTimeout(61000);
-  const after = await page.evaluate(() => (document.getElementById("rel-2")?.textContent || "").trim());
+  const after = await page.evaluate(() => (byHook("rel-2")?.textContent || "").trim());
   if (/^\d+m$/.test(before) && /^\d+m$/.test(after) && after !== before) {
     ok(`data-reltime: the label repaints on the 60 s tick (${before} -> ${after})`);
   } else {
@@ -2175,11 +2212,14 @@ if (!clipboardGranted) {
 // ---------------------------------------------------------------------------
 {
   const phrase = "quick brown fox";
-  await page.evaluate(() => document.getElementById("fx-sq-text")?.scrollIntoView({ block: "center" }));
+  // `scroll-behavior: smooth` is the sheet's, so an instant scroll is asked for
+  // explicitly: a smooth one is still in flight when the selection is made, and
+  // the engine hides the pill on the next scroll event.
+  await page.evaluate(() => byHook("fx-sq-text")?.scrollIntoView({ block: "center", behavior: "instant" }));
   await page.waitForTimeout(120);
   const from = wsSent.length;
   const selected = await page.evaluate((text) => {
-    const root = document.getElementById("fx-sq-text");
+    const root = byHook("fx-sq-text");
     const node = root && root.firstChild;
     if (!node) { return null; }
     const at = (node.textContent || "").indexOf(text);
@@ -2243,6 +2283,7 @@ if (!clipboardGranted) {
 // ---------------------------------------------------------------------------
 {
   const degraded = await browser.newContext({ viewport: { width: 1200, height: 800 } });
+  await degraded.addInitScript(FIXTURE_HOOKS);
   await degraded.route("**/webui-engine-ext.js", (route) => route.abort());
   const degradedPage = await degraded.newPage();
   const degradedErrors = [];
@@ -2252,13 +2293,13 @@ if (!clipboardGranted) {
   await degradedPage.goto(BASE + "/behaviour", { waitUntil: "domcontentloaded" });
   await degradedPage.waitForTimeout(900);
   const state = await degradedPage.evaluate(() => {
-    const feed = document.getElementById("feed");
+    const feed = byHook("feed");
     feed.scrollTop = 0;
     feed.dispatchEvent(new Event("scroll"));
     return {
       follow: feed.getAttribute("data-follow-state"),
-      reltime: (document.getElementById("rel-1")?.textContent || "").trim(),
-      roving: document.getElementById("rov-1").getAttribute("tabindex"),
+      reltime: (byHook("rel-1")?.textContent || "").trim(),
+      roving: byHook("rov-1").getAttribute("tabindex"),
     };
   });
   const warned = degradedWarnings.some((t) => /behavior extension unavailable/.test(t));
@@ -2290,6 +2331,7 @@ if (!clipboardGranted) {
     viewport: { width: 1200, height: 800 },
     permissions: ["clipboard-read", "clipboard-write"],
   });
+  await residue.addInitScript(FIXTURE_HOOKS);
   const rp = await residue.newPage();
   const residueErrors = [];
   rp.on("pageerror", (e) => residueErrors.push(String(e)));
@@ -2297,43 +2339,43 @@ if (!clipboardGranted) {
   await rp.waitForTimeout(700);
 
   // outline: a server-rendered anchor scrolls and flashes.
-  await rp.click('#res-outline a[data-scroll-to="res-sec-2"]');
-  const flashed = await rp.evaluate(() => document.getElementById("res-sec-2")?.hasAttribute("data-scroll-flash") === true);
+  await rp.locator(`${H("res-outline")} a`).nth(1).click();
+  const flashed = await rp.evaluate(() => byHook("res-sec-2")?.hasAttribute("data-scroll-flash") === true);
   await rp.waitForTimeout(600);
-  const jumped = await rp.evaluate(() => Math.abs(document.getElementById("res-sec-2").getBoundingClientRect().top) < 220);
+  const jumped = await rp.evaluate(() => Math.abs(byHook("res-sec-2").getBoundingClientRect().top) < 220);
   if (jumped && flashed) ok("residue/outline: the anchor scrolled the section into view and flashed it");
   else bad(`residue/outline: jumped=${jumped} flashed=${flashed}`);
 
   // rename: inline edit + native submit + .refresh.
-  await rp.fill("#res-name-input", "renamed plan");
-  await rp.click("#res-rename-save");
-  await rp.waitForFunction(() => (document.getElementById("res-rename-value")?.textContent || "").includes("renamed plan"), null, { timeout: 4000 }).catch(() => {});
-  const namePatched = await rp.evaluate(() => (document.getElementById("res-rename-value")?.textContent || "").includes("renamed plan"));
+  await rp.fill(H("res-name-input"), "renamed plan");
+  await rp.click(H("res-rename-save"));
+  await rp.waitForFunction(() => (byHook("res-rename-value")?.textContent || "").includes("renamed plan"), null, { timeout: 4000 }).catch(() => {});
+  const namePatched = await rp.evaluate(() => (byHook("res-rename-value")?.textContent || "").includes("renamed plan"));
   if (namePatched) ok("residue/rename: the inline edit saved and .refresh patched the region with the new name");
   else bad("residue/rename: the refreshed region did not carry the new name");
 
   // card rename: the same shape on a second region.
-  await rp.fill("#res-card-input", "ship it now");
-  await rp.click("#res-card-save");
-  await rp.waitForFunction(() => (document.getElementById("res-card-value")?.textContent || "").includes("ship it now"), null, { timeout: 4000 }).catch(() => {});
-  const cardPatched = await rp.evaluate(() => (document.getElementById("res-card-value")?.textContent || "").includes("ship it now"));
+  await rp.fill(H("res-card-input"), "ship it now");
+  await rp.click(H("res-card-save"));
+  await rp.waitForFunction(() => (byHook("res-card-value")?.textContent || "").includes("ship it now"), null, { timeout: 4000 }).catch(() => {});
+  const cardPatched = await rp.evaluate(() => (byHook("res-card-value")?.textContent || "").includes("ship it now"));
   if (cardPatched) ok("residue/card: the card rename round-tripped through .refresh");
   else bad("residue/card: the card region did not carry the new title");
 
   // session menus: two layers, Escape closes the topmost (LIFO).
-  await rp.click("#res-open-a");
+  await rp.click(H("res-open-a"));
   await rp.waitForTimeout(250);
-  await rp.click("#res-open-b");
+  await rp.click(H("res-open-b"));
   await rp.waitForTimeout(250);
   await rp.keyboard.press("Escape");
   await rp.waitForTimeout(300);
   const afterFirst = await rp.evaluate(() => ({
-    a: !!document.getElementById("res-menu-a"),
-    b: !!document.getElementById("res-menu-b"),
+    a: !!byHook("res-menu-a"),
+    b: !!byHook("res-menu-b"),
   }));
   await rp.keyboard.press("Escape");
   await rp.waitForTimeout(300);
-  const afterSecond = await rp.evaluate(() => ({ a: !!document.getElementById("res-menu-a") }));
+  const afterSecond = await rp.evaluate(() => ({ a: !!byHook("res-menu-a") }));
   if (afterFirst.a && !afterFirst.b && !afterSecond.a) {
     ok("residue/menus: Escape closed the topmost layer first, then the next (LIFO)");
   } else {
@@ -2341,17 +2383,17 @@ if (!clipboardGranted) {
   }
 
   // disclosures: native details toggle, and open state survives a refresh.
-  await rp.click("#res-chip > summary");
+  await rp.click(`${H("res-chip")} > summary`);
   await rp.waitForTimeout(150);
-  const chipOpen = await rp.evaluate(() => document.getElementById("res-chip").open === true);
-  await rp.fill("#res-name-input", "renamed again");
-  await rp.click("#res-rename-save");
+  const chipOpen = await rp.evaluate(() => byHook("res-chip").open === true);
+  await rp.fill(H("res-name-input"), "renamed again");
+  await rp.click(H("res-rename-save"));
   await rp.waitForTimeout(700);
-  const chipAfterPatch = await rp.evaluate(() => document.getElementById("res-chip").open === true);
-  await rp.click("#res-group > summary");
-  await rp.click("#res-skills > summary");
+  const chipAfterPatch = await rp.evaluate(() => byHook("res-chip").open === true);
+  await rp.click(`${H("res-group")} > summary`);
+  await rp.click(`${H("res-skills")} > summary`);
   await rp.waitForTimeout(150);
-  const othersOpen = await rp.evaluate(() => document.getElementById("res-group").open === true && document.getElementById("res-skills").open === true);
+  const othersOpen = await rp.evaluate(() => byHook("res-group").open === true && byHook("res-skills").open === true);
   if (chipOpen && chipAfterPatch && othersOpen) {
     ok("residue/disclosure: the chip, session group and skill category toggle, and an open disclosure survives a refresh patch");
   } else {
@@ -2359,7 +2401,7 @@ if (!clipboardGranted) {
   }
 
   // copy halves: data-copy writes the clipboard and the engine shows its toast.
-  await rp.click("#res-copy-btn");
+  await rp.click(H("res-copy-btn"));
   await rp.waitForTimeout(400);
   const copied = await rp.evaluate(() => navigator.clipboard.readText().catch(() => ""));
   const toast = await rp.evaluate(() => (document.querySelector("[data-webui-toast]")?.textContent || "").trim());
@@ -2381,7 +2423,7 @@ if (!clipboardGranted) {
 //      dragend — which fires on the drag SOURCE, not the zone.
 // ---------------------------------------------------------------------------
 {
-  const zoneSel = "#fx-upload [data-upload-into]";
+  const zoneSel = `${H("fx-upload")} [data-upload-into]`;
   const zones = await page.evaluate((sel) => document.querySelectorAll(sel).length, zoneSel);
   if (zones >= 3) ok(`upload/drag-active: the fixture renders ${zones} zones carrying data-upload-into`);
   else bad(`upload/drag-active: expected the three fixture zones, found ${zones} [data-upload-into] under #fx-upload`);
@@ -2484,9 +2526,9 @@ if (!clipboardGranted) {
 //     fragment drops it.
 // ---------------------------------------------------------------------------
 {
-  const countBefore = await page.evaluate(() => (document.getElementById("page-refresh-count")?.textContent || "").trim());
+  const countBefore = await page.evaluate(() => (byHook("page-refresh-count")?.textContent || "").trim());
   const from = wsFrames.length;
-  await page.evaluate(() => document.getElementById("page-refresh").click());
+  await page.evaluate(() => byHook("page-refresh").click());
 
   // the frame this click caused — scanned from `from`, so an earlier row's
   // frame can never satisfy the row.
@@ -2509,7 +2551,7 @@ if (!clipboardGranted) {
   for (let i = 0; i < 40; i++) {
     applied = await page.evaluate(() => ({
       regions: document.querySelectorAll("#webui-page").length,
-      count: (document.getElementById("page-refresh-count")?.textContent || "").trim(),
+      count: (byHook("page-refresh-count")?.textContent || "").trim(),
     }));
     if (applied.regions === 1 && applied.count !== countBefore) break;
     await page.waitForTimeout(100);
@@ -2550,8 +2592,8 @@ if (!clipboardGranted) {
 // ---------------------------------------------------------------------------
 {
   const popRead = (side) => page.evaluate((which) => {
-    const panel = document.getElementById("fx-pop-panel-" + which);
-    const clicks = document.getElementById("fx-pop-clicks-" + which);
+    const panel = byHook("fx-pop-panel-" + which);
+    const clicks = byHook("fx-pop-clicks-" + which);
     return {
       open: !!panel && panel.hasAttribute("data-open"),
       serial: panel ? panel.getAttribute("data-open") : null,
@@ -2564,10 +2606,10 @@ if (!clipboardGranted) {
   };
 
   const baseA = countOf((await popRead("a")).clicks);
-  await page.click("#fx-pop-trigger-a");
+  await page.click(H("fx-pop-trigger-a"));
   const first = await settled(() => {
-    const panel = document.getElementById("fx-pop-panel-a");
-    const clicks = (document.getElementById("fx-pop-clicks-a")?.textContent || "").trim();
+    const panel = byHook("fx-pop-panel-a");
+    const clicks = (byHook("fx-pop-clicks-a")?.textContent || "").trim();
     return { ok: !!panel && panel.hasAttribute("data-open"), open: !!panel && panel.hasAttribute("data-open"), serial: panel?.getAttribute("data-open") ?? null, clicks };
   });
   if (first?.ok && countOf(first.clicks) === baseA + 1) {
@@ -2583,7 +2625,7 @@ if (!clipboardGranted) {
   // server's answer lands. so poll past the patch's arrival and fail the
   // moment the panel re-opens or the counter moves.
   const beforeSecond = await popRead("a");
-  await page.click("#fx-pop-trigger-a");
+  await page.click(H("fx-pop-trigger-a"));
   let second = { ok: false, open: null, serial: null, clicks: beforeSecond.clicks };
   const secondDeadline = Date.now() + 1200;
   while (Date.now() < secondDeadline) {
@@ -2601,14 +2643,14 @@ if (!clipboardGranted) {
   // Escape keeps its engine path: the panel is on the dismiss stack, and the
   // close is client-side (no counter moves).
   const escapeOpen = await (async () => {
-    await page.click("#fx-pop-trigger-a");
-    return settled(() => ({ ok: !!document.querySelector("#fx-pop-panel-a[data-open]") }));
+    await page.click(H("fx-pop-trigger-a"));
+    return settled(() => ({ ok: !!document.querySelector(`${H("fx-pop-panel-a")}[data-open]`) }));
   })();
   const beforeEscape = await popRead("a");
   await page.keyboard.press("Escape");
   const escaped = await settled(() => {
-    const panel = document.getElementById("fx-pop-panel-a");
-    const clicks = (document.getElementById("fx-pop-clicks-a")?.textContent || "").trim();
+    const panel = byHook("fx-pop-panel-a");
+    const clicks = (byHook("fx-pop-clicks-a")?.textContent || "").trim();
     return { ok: !!panel && !panel.hasAttribute("data-open"), open: !!panel && panel.hasAttribute("data-open"), clicks };
   });
   if (escapeOpen?.ok && escaped?.ok && escaped.clicks === beforeEscape.clicks) {
@@ -2619,14 +2661,14 @@ if (!clipboardGranted) {
 
   // an outside click keeps its engine path too.
   const outsideOpen = await (async () => {
-    await page.click("#fx-pop-trigger-a");
-    return settled(() => ({ ok: !!document.querySelector("#fx-pop-panel-a[data-open]") }));
+    await page.click(H("fx-pop-trigger-a"));
+    return settled(() => ({ ok: !!document.querySelector(`${H("fx-pop-panel-a")}[data-open]`) }));
   })();
   const beforeOutside = await popRead("a");
-  await page.click("#outside");
+  await page.click(H("outside"));
   const outside = await settled(() => {
-    const panel = document.getElementById("fx-pop-panel-a");
-    const clicks = (document.getElementById("fx-pop-clicks-a")?.textContent || "").trim();
+    const panel = byHook("fx-pop-panel-a");
+    const clicks = (byHook("fx-pop-clicks-a")?.textContent || "").trim();
     return { ok: !!panel && !panel.hasAttribute("data-open"), open: !!panel && panel.hasAttribute("data-open"), clicks };
   });
   if (outsideOpen?.ok && outside?.ok && outside.clicks === beforeOutside.clicks) {
@@ -2638,16 +2680,16 @@ if (!clipboardGranted) {
   // opening the second trigger closes the first (mutual exclusion), and only
   // the second trigger's counter moves.
   const exclusionOpen = await (async () => {
-    await page.click("#fx-pop-trigger-a");
-    return settled(() => ({ ok: !!document.querySelector("#fx-pop-panel-a[data-open]") }));
+    await page.click(H("fx-pop-trigger-a"));
+    return settled(() => ({ ok: !!document.querySelector(`${H("fx-pop-panel-a")}[data-open]`) }));
   })();
   const beforeBoth = { a: await popRead("a"), b: await popRead("b") };
-  await page.click("#fx-pop-trigger-b");
+  await page.click(H("fx-pop-trigger-b"));
   const exclusion = await settled(() => {
-    const a = document.getElementById("fx-pop-panel-a");
-    const b = document.getElementById("fx-pop-panel-b");
-    const ca = (document.getElementById("fx-pop-clicks-a")?.textContent || "").trim();
-    const cb = (document.getElementById("fx-pop-clicks-b")?.textContent || "").trim();
+    const a = byHook("fx-pop-panel-a");
+    const b = byHook("fx-pop-panel-b");
+    const ca = (byHook("fx-pop-clicks-a")?.textContent || "").trim();
+    const cb = (byHook("fx-pop-clicks-b")?.textContent || "").trim();
     return {
       ok: !!a && !!b && !a.hasAttribute("data-open") && b.hasAttribute("data-open"),
       a: { open: !!a && a.hasAttribute("data-open"), clicks: ca },
