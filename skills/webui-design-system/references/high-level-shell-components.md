@@ -81,7 +81,7 @@ indicate the authored content. Prefer multiline `"""` strings to avoid `\"`.
 ## Verification recipe (host app)
 
 1. `cd ~/workspace/no-webui && swift build` (re-embeds `design-system.css` via
-   `WebUIAssetPlugin`) then `swift package plugin showcase
+   `WebUIBuildPlugin`) then `swift package plugin showcase
    --allow-writing-to-package-directory` if you changed the showcase.
 2. `cd <your-app> && swift build` (the path dependency picks up the new
    components + CSS).

@@ -62,7 +62,7 @@ new `WebUIShowcaseServer`).
   verb registered via `swift package plugin --list`.
 - **Run it directly** — a plain `swift run` isn't sandboxed, so unlike a plugin
   invocation no `--disable-sandbox` is needed:
-  `swift run WebUIShowcaseServer --port 9092`, or via the plugin
-  `swift package --disable-sandbox plugin showcase-serve`. The shared library is
-  `WebUIShowcaseContent` (holds `ShowcasePage`), used by both the static
-  `WebUIShowcase` generator and the live `WebUIShowcaseServer`.
+  `swift run WebUIShowcase --serve 9092`, or via the plugin
+  `swift package --disable-sandbox plugin dev showcase-serve`. The shared page is
+  `ShowcasePage` (`package`-scoped, in `Sources/WebUIBlocks/ShowcasePage.swift`),
+  used by both the static `WebUIShowcase --generate` path and its live `--serve` mode.

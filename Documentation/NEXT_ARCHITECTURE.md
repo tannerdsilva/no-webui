@@ -168,7 +168,7 @@ free core already exists; embedded tier is kB-scale per `WASM_TRAJECTORY.md` §
 ## 4. phased migration (in-repo gates only; no ci)
 
 - **p0 (baseline):** engine ships as `engineMode` alternate boot; both boots answer
-  the existing gates (`plugin smoke`, `plugin fullstack-smoke`,
+  the existing gates (`plugin gate smoke`, `plugin gate fullstack-smoke`,
   `node designer/browser-smoke.mjs`); no behavior change for wasm pages.
 - **p1 (flip default):** engine is the default for server-rendered pages; the
   monolith path remains for applet/client pages. port optimistic, scroll/focus

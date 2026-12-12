@@ -400,7 +400,7 @@ config.assets.append(WebUIAsset(PasskeysJS.self, path: PasskeyRuntime.scriptPath
 enrollment (`GET` mints, `POST` finishes; the session is both the binding and the budget
 key, so a challenge minted for one session cannot be finished from another). the handlers
 below are the demo's, trimmed — `refused`, `json`, `passkeyUnavailable` and
-`passkeySettingsScreen` are host-side helpers (`Sources/WebUIAuthExample/`):
+`passkeySettingsScreen` are host-side helpers (`Sources/WebUIExample/`):
 
 ```swift
 Route.get("/settings/passkeys") { request in
@@ -471,7 +471,7 @@ PasskeyAutofill(ceremony: ceremony, endpoint: "/auth/passkey/finish", csrfToken:
 policy that stays in the host, deliberately: the csrf token's scope and lifetime, the
 challenge budget key (session id for enrollment, an ip or render key for sign-in), the
 throttle in front of the mint route, and the redirect the bridge follows. the demo is the
-reference (`Sources/WebUIAuthExample/PasskeyPages.swift` + `MainProgram.swift`).
+reference (`Sources/WebUIExample/PasskeyPages.swift` + `AuthDemo.swift` + `main.swift`).
 
 a `PasskeyStoreError.outstandingBudgetExceeded` at the mint is a normal refusal — the
 demo answers 429 and leaves the password form usable. an entropy failure while minting a
@@ -496,7 +496,7 @@ refused by browser:  rpID "127.0.0.1" — even when the origin names the same ip
 
 `PasskeyRelyingParty` refuses the second shape at construction; the browser refuses an ip
 literal even when the origin and the rp id agree, which is why no configuration makes an
-ip rp id work. `swift run WebUIAuthExample` takes `--passkey-rp-id` (default `localhost`)
+ip rp id work. `swift run WebUIExample --auth` takes `--passkey-rp-id` (default `localhost`)
 and derives the origin from the host it serves on, so the two cannot disagree by accident.
 
 ## 6. verification gates
@@ -516,7 +516,7 @@ node designer/passkey-smoke.mjs                                   # 19 checks, h
   virtual authenticator, runs `create` then `get`, and verifies the committed assertion
   signature against the jwk node derives from the authenticator's pkcs#8 key — never from
   the attestation object. no fixtures are written in `--check`.
-- `passkey-smoke.mjs` builds, boots `WebUIAuthExample` on :9094, adds a virtual
+- `passkey-smoke.mjs` builds, boots `WebUIExample --auth` on :9094, adds a virtual
   authenticator, enrolls, then signs in twice (proving the challenge is replay-free and
   the counter advanced), and asserts the password path still works, both login controls
   render, the page had no uncaught errors, no console errors and no 429. it prints
@@ -527,7 +527,7 @@ in `Documentation/frozen-surface.symbols` like every other product.
 
 ## 7. the demo
 
-`swift run WebUIAuthExample` (login-gated demo on :9091, `admin` / `password`) enrolls a
+`swift run WebUIExample --auth` (login-gated demo on :9091, `admin` / `password`) enrolls a
 passkey at `/settings/passkeys` and signs in with one from `/login`. its stores are
 in-memory: a restart forgets every credential. visit it at `http://localhost:9091`, not
 `http://127.0.0.1:9091`.

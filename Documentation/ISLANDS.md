@@ -751,8 +751,8 @@ through rawdog's encode/decode while a variable-length one uses `@IslandPayload`
 | `swift test --filter IslandAssetEmbeddingTests` | manifest verification, and the empty-table degrade |
 | `swift test --filter ResizeContractTests` | region markup, byte-identity of the mount view, `width == nil` server-side |
 | `swift package plugin budget` | every shipped surface within its pinned ceiling (islands: 400,000 per file, `WebUIChartIsland.wasm` 700,000) |
-| `swift package --disable-sandbox plugin smoke` | the artifacts serve as `application/wasm`; the page pins its interactive count |
-| `swift package --disable-sandbox plugin fullstack-smoke` | live websocket round-trips beside the island regions |
+| `swift package --disable-sandbox plugin gate smoke` | the artifacts serve as `application/wasm`; the page pins its interactive count |
+| `swift package --disable-sandbox plugin gate fullstack-smoke` | live websocket round-trips beside the island regions |
 | `node designer/browser-smoke.mjs` | real-browser mount at measured width, resize re-render, a zero-WS interactive click, non-flagged isolation, patch re-mount |
 | `plugin wasm-island --all` | the artifacts build, the graph holds the island shape, no foreign capability symbols survive, the export surface equals its declarations, and the manifest is byte-identical across runs |
 

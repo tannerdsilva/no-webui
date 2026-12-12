@@ -621,5 +621,5 @@ toggle, its suppression and the mutual-exclusion matrix).
 - no CI in this repo's gate story: the verification ladder is
   `swift build` → `swift test` (which includes the frozen-surface gate and the
   showcase byte pin) → `swift package --disable-sandbox plugin
-  smoke` → `plugin fullstack-smoke` → `node designer/browser-smoke.mjs`,
+  smoke` → `plugin gate fullstack-smoke` → `node designer/browser-smoke.mjs`,
   each self-contained and runnable by one human.

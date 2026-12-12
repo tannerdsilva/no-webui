@@ -6,7 +6,7 @@ this document override the earlier exploratory analysis wherever they conflict._
 
 _Implementation status (current tree):_ AD-1 (native form-POST login) and the
 M0 foundation (identity, sessions, cookies, stores, Argon2id, `AuthContext`)
-are delivered and exerciseable via `WebUIAuthExample` on :9091. hardening
+are delivered and exerciseable via `swift run WebUIExample --auth` on :9091. hardening
 deltas now implemented in the example: accept-time session validation on the
 WebSocket upgrade (refused upgrades answer 403), per-session connection
 registry with logout teardown, ping-path liveness checks, an idle read
@@ -214,7 +214,7 @@ public struct AuthenticatedSession: Sendable, Codable {
   sketched `UserStore` / `Authenticator` protocols; they were never implemented
   and no shipped API accepted them, so they are not public surface. `Credential`
   and `Identity` remain the data vocabulary, and a host wires its own verifier
-  directly (as `WebUIAuthExample` does).
+  directly (as the example's `--auth` mode does).
 
 ## Session store & LMDB layout
 
@@ -433,7 +433,7 @@ Single `webui_sessions` env, one persistent environment, one writer:
   Argon2 verify vectors
 
 ### Phase 1 — Server + wire (shipped 2026-09)
-- `WebUIAuthExample` executable demonstrating login → dashboard → logout
+- `swift run WebUIExample --auth` demonstrating login → dashboard → logout
 - per-message render token on every `event`/`ping` (no `hello` message; the
   original one-shot handshake was superseded — see Decision 2); runtime +
   string pins updated
@@ -470,7 +470,7 @@ The existing `smoke` gate pins **exactly 7** `data-component-id` attributes on
 its page (`WebUISmokePlugin.swift:113–118`) and the `fullstack-smoke`/`browser-smoke`
 drivers assert its document structure and selectors. Those gates stay untouched
 — they are the framework gate. Auth gets **its own** server and gate
-(`WebUIAuthExample` + `auth-smoke`) with a seeded credential, so the pinned
+(`swift run WebUIExample --auth` + `passkey-smoke.mjs`) with a seeded credential, so the pinned
 count and content signatures of the framework gate never move. The only shared
 assets the auth gate reuses are the design system and the runtime pins.
 

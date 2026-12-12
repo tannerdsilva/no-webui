@@ -20,7 +20,7 @@ one canonical source of truth, one generation path:
 designer/icons/icon-manifest.json        (authored: name, category, title, tags,
                                            viewBox, geometry per icon)
         │
-        ▼  WebUIIconTool (CLI)          ┐
+        ▼  WebUITool icons (CLI)          ┐
         │  generate                     │
         ▼                                │  WebUIIconPlugin (build tool plugin,
    IconLibrary.swift                    │  applied to the WebUI target) — runs
@@ -39,7 +39,7 @@ preview page, the stats report — is derived from it. the build plugin runs the
 same generator the CLI does, so a `swift build` cannot produce an icon library
 that disagrees with `designer/icons/icon-manifest.json`.
 
-this mirrors the existing `WebUIAssetPlugin` / `WebUIAssetTool` pipeline that
+this mirrors the existing `WebUIBuildPlugin` / `WebUIAssetTool` pipeline that
 embeds `design-system.css`, `webui-engine.js` and `webui-shell.js` (see
 `Documentation/ASSEMBLY.md`, stage 1).
 
@@ -206,9 +206,9 @@ work gives them a consistent box model so the inline svg lands at exactly the
 size the slot intends. the shipped css is minified (comments + blank lines
 stripped) at render time, per the project's first law.
 
-## toolset — `WebUIIconTool`
+## toolset — `WebUITool icons`
 
-a standalone Swift CLI (`swift run WebUIIconTool`, or the plugin's generated
+a standalone Swift CLI (`swift run WebUITool icons`, or the plugin's generated
 binary) with five verbs. it has no external dependencies — the manifest and svg
 geometry are parsed by hand — matching the codebase convention.
 
@@ -228,7 +228,7 @@ backtick-escaped, and category labels use member-access form (`.actions`).
 ## build plugin — `WebUIIconPlugin`
 
 `WebUIIconPlugin` (a build tool plugin applied to the `WebUI` target, alongside
-`WebUIAssetPlugin`) runs `WebUIIconTool generate` on every `swift build` and
+`WebUIBuildPlugin`) runs the icon generator on every `swift build` and
 emits `IconLibrary.swift` into the target. the generated file declares the
 `IconName` enum, the `WebUIIcons` catalog table (`Meta(name:category:title:body:)`
 + `meta(named:)` / `meta(for:)`), and the category enum. it lands under `.build/`
@@ -258,13 +258,13 @@ framework:
 1. add a new object to `designer/icons/icon-manifest.json` (name, category,
    title, tags, `viewBox`, and the inner svg elements — copy real geometry from
    a licensed 24×24 stroke set).
-2. `swift run WebUIIconTool lint --manifest designer/icons/icon-manifest.json` —
+2. `swift run WebUITool icons lint --manifest designer/icons/icon-manifest.json` —
    validate bounds/whitelist before it can enter the catalog.
 3. `swift build` — the plugin regenerates `IconLibrary.swift`; the new case
    appears on `IconName`.
 4. `swift test` — the catalog-integrity suite (every manifest icon resolves to a
    generated entry, case count matches the manifest) proves it wired up.
-5. `swift run WebUIIconTool render-preview --manifest … --output designer/previews/icons-preview.html`
+5. `swift run WebUITool icons render-preview --manifest … --output designer/previews/icons-preview.html`
    and eyeball it in both themes.
 
 ## migrating from emoji
@@ -287,7 +287,7 @@ unknown ones.
 ## files
 
 - `designer/icons/icon-manifest.json` — the canonical catalog (authored).
-- `Sources/WebUIIconTool/MainProgram.swift` — the CLI + generator + lint + sanitizer.
+- `Sources/WebUITool/Icons.swift` — the CLI + generator + lint + sanitizer.
 - `Plugins/WebUIIconPlugin/WebUIIconPlugin.swift` — the build-time generator.
 - `Sources/WebUI/Icon.swift` — `WebUIIcon`, `WebUIIconCustom`, `IconSize`, modifiers, `IconName` lookups.
 - `IconLibrary.swift` (generated, `.build/`) — `IconName`, `WebUIIcons`, categories.
