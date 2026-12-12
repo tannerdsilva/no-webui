@@ -327,7 +327,7 @@ Modifiers are applied via extension methods on `View`:
 
 Event handler modifiers require a `RenderContext` (see Layer 2).
 
-### compile-time styles (10.0)
+### compile-time styles (10.0, extended in 11.0)
 
 a `Style` is the unit of page-authored css: `StyleDecl` declarations plus
 `StyleRuleBranch` scopes, addressed by a `StyleToken` derived from a hash of its
@@ -365,14 +365,34 @@ chain is one rule. a style with branches never merges — its `:hover` or `@medi
 scope would then apply to declarations the caller did not scope — and stacks a
 second catalog instead (still correct css, two rules).
 
-the limit worth naming: **a branch carries a selector scope, not a declaration
-list.** `StyleCompiler.branchRule` re-emits the style's own declarations inside
-every branch, so a `.media` branch can only restate what already applies at every
-width. a responsive override that changes a value only under a query is not
-expressible as a `Style` yet; it stays in `rawStyles` or the sheet. the smoke
-page's `SmokeStyle.pageNarrow` records the consequence (its ≤720px gutter is
-declared and addressed by no element), and per-branch declarations are the top
-deferred design item.
+the branch model is the part 11.0 finished. a branch is a selector scope plus a
+declaration list: the five plain cases (`.state`, `.child`, `.descendant`,
+`.media`, `.container`) carry only the scope and re-emit the style's own
+declarations, while `.scoped(_:declarations:)` carries its own list and is how a
+media-only override ships a delta instead of restating the base rule.
+
+```swift
+static let pageNarrow = Style(
+    [],
+    branches: [.scoped(.media("(max-width: 720px)"), declarations: [
+        .raw(.padding, "var(--space-6) var(--space-4) var(--space-8)"),
+    ])]
+)
+```
+
+three facts make that safe. a style whose base list is empty and whose branches
+are `.scoped` still counts as one class rule in
+`CompiledStyleSheet.ruleCount` — the count is `.<token>` rules, not branch rules —
+and it emits no empty `.<token>{}` block, because the branch rules are the whole
+declaration. the branch's declarations fold into its `canonicalText`, so two
+overrides that differ only in a value mint different tokens; without that the
+compiler would dedupe the second rule away. and the branch rule follows the base
+rule inside `@layer host`, so the override wins at its width without the page
+restating the desktop frame at every other width. `SmokeStyle.pageNarrow` is the
+worked example: one element names both `page` and `pageNarrow`, and the ≤720px
+gutter is live rather than declared-and-unused. at-rules (`@keyframes`,
+`@font-face`) remain inexpressible in a `Style` and stay in the sheet or in
+`rawStyles`.
 
 `SelectorTarget` makes a branch's selector a value (`.any`, `.tag`, `.style`,
 `.sheet`, `.attribute`), and `AttributeSelector` builds the `[attr…]` form.
@@ -391,6 +411,64 @@ had a real bug: the switch matched `.class` only, so the *preferred* typed door
 silently dropped the flag; three wave-3 workers hit it independently, and the
 fix is pinned by tests.) `.styled` does not set the flag — its `w-…` class is a
 host rule, not a sheet class.
+
+### typed identity in the arena (11.0)
+
+an identity is one word. `IDToken` is the 8-byte `StyleHash` fnv-1a digest
+itself — no storage beyond `hash: UInt64`, no spelling beyond `domID` — and every
+typed identity in the framework resolves to one: a dom target, an island region,
+a form field, an a11y key. a child is derived by folding the parent with a salt,
+a loop slot or a static label, so a tree's identities are distinct because the
+tree folded them, never because a process-wide counter handed them out. the same
+fold runs on the host, in an embedded wasm island and in a test, which is what
+lets a page's render and a fragment's re-render agree without exchanging a
+string.
+
+three types, three jobs, and the split is the design:
+
+- `DOMTarget` is a **page-wide** identity: the id a fragment patch replaces, an
+  aria attribute points at, a `#fragment` scrolls to. its `token` is the value
+  and its `idToken` is the spelling (`i-` + eight base36 digits; 10.0 spelled the
+  same token `id-`).
+- `ElementID` is a **local pair** identity, minted from `#fileID`/`#line`/`#column`:
+  a label and the control it names, an overlay and its title. two instances of a
+  reused component must mint two ids, and the pair inside each instance must
+  agree with itself and with no one else's.
+- `AnchorTarget` is the **readable** exception: it conforms to `AnchorScope` and
+  its `idToken` *is* the slug, because a url fragment has to be nameable without
+  decoding. its `token` is still minted, under an anchor-only salt, so an anchor
+  and a target seeded with the same text never collide.
+
+the scope is what makes a reused component's ids stable. a whole-page render
+starts at `IDToken.root`, and `IDToken.scoped(_:)` folds a declaration-site
+`ElementID` into whatever scope the node renders under; at `root` it returns the
+declaration itself, so `.id("literal")`, `.id(ElementID())` and a minted `c0`
+keep the bytes they shipped before a scope existed. the result-builder branches
+fold their own salts — `BranchSalt.optional`, `.first` and `.second`, each an
+fnv-1a fold of its own name rather than a `Hasher` output, because a per-process
+seed would renumber a page's ids between two runs of the same server — so the
+element in an `if` arm and the element in its `else` arm are two identities even
+when one declaration built both.
+
+the two macros are the authoring door, and they differ in reach:
+`@IDScope` emits one inline `IDToken(rawHash: 0x…)` arm per case plus the
+`DOMTarget` conformance, so its `token` is a compile-time constant and a case
+added later is a compile error in the expansion rather than a silently shared
+identity; `@AnchorScope` emits `fragmentSlug` (camelCase to kebab-case, or an
+explicit raw value verbatim). **`@IDScope` has a package limit**: `IDToken`'s
+`init(rawHash:)` is `package`-scoped on purpose — a token is derived by the arena
+or spelled by a macro, never chosen by a call site — so the expansion compiles in
+every target of *this* package and in no downstream package. `@AnchorScope` has
+no such limit; its expansion is string literals and a conformance.
+
+the render walk's own minted ids (`c0`, `c1`, …) are unchanged and remain the
+positional component ids Layer 2 describes. what changed is that a declaration
+can now name an id, and a fragment re-render can be put back in the scope the
+page minted it under: `ElementRef` carries the `token` it was minted from, and
+`update(_:)` / `patch(_:)` walk the content under it, so the ids a patch ships are
+the ids the page would have shipped. a ref with no token — `.stable("toast-1")`, a
+component's own `dismissRootIdentifier`, a minted `e0` — seeds at `root` and
+renders byte-identically to the unseeded path.
 
 ## Layer 2: Event Handling
 
@@ -719,6 +797,7 @@ public protocol Island: Sendable {
     associatedtype Styles: StyleScope = EmptyStyleScope               // the island's closed rule catalog
     static var name: String { get }                                    // the capability grant
     static var resizes: Bool { get }                                   // the client re-render loop
+    static var handle: IslandHandle { get }                            // the identity as a value
     static func body(_ input: Input, width: Int?) -> ViewNode
 }
 public struct IslandView<I>: View {   // mounts the region; static, typed and interactive overloads
@@ -744,6 +823,24 @@ catalog, so the host document ships every rule the hydrated artifact might
 address.
 `IslandDescriptor` (name, entry url, capabilities, resize flag) is the value the
 mount records — the scan of rendered `data-webui-island` attributes is gone.
+
+11.0 makes that identity one value instead of four fields read off a protocol:
+`IslandHandle` carries the grant, the artifact url, the hostcall capabilities and
+the resize flag, and `Island.handle` has a default derived from
+`name`/`capabilities`/`resizes`, so a conformer that already declares those three
+already has a handle. `IslandDescriptor(handle:)` records the same four fields,
+which is what keeps a page's emitted grant and its mount from drifting apart.
+
+the handle is also the *seed*. the engine keys a region by the id it minted
+(`r1`, `r2`, …) and hands it to the artifact in the mount envelope;
+`IslandHandle.componentID(region:)` folds the handle with that key under the
+`island` domain salt, so a region's event identity is a property of the
+declaration rather than of the moment it mounted — two mounts of one island are
+two identities, a re-mount of one region is the same one, and no process-wide
+counter is involved. `WebUIClientRuntime.TypedIslandEntry.install(_:handle:render:)`
+and `installResizable(_:handle:render:)` are the entry points that take the
+handle and hand the renderer its `ComponentID`; the plain `install(_:render:)`
+doors stay for a renderer that names no ids.
 
 `InteractiveIsland` is the same idea with a state machine: one `State` per
 *region*, one `reduce` as the only mutation door, and `.islandAction(_:)` on a

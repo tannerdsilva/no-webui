@@ -354,8 +354,9 @@ real `POST` — bodies, uploads, redirect-after-post — lands in **W3**
 
 10.0 adds the typed form doors on top of this: `FormField`/`FormFieldValue`,
 `Input(field:)`, `Label(_:for:)` and `Form(to:method:encoding:csrfToken:content:)`
-post to a `RoutePath` under a `FormEncoding`. see **Typed forms** under *the 10.0
-compile-time surface* below.
+post to a `RoutePath` under a `FormEncoding`; 11.0 adds `LabeledField`,
+`FormField.obfuscated(_:)` and the typed multipart file subscript. see **Typed
+forms** under *the compile-time surface* below.
 
 ### Headless primitives
 
@@ -765,7 +766,7 @@ fetched lazily by a page that declares the capability. the authoring contract is
 
 | Type | Members | Description |
 |---|---|---|
-| `Island` | `associatedtype Input`, `associatedtype Styles: StyleScope = EmptyStyleScope`, `static var name: String`, `static var resizes: Bool`, `static func body(_ input: Input, width: Int?) -> ViewNode` | the capability contract. `Input: IslandPayloadEncodable & IslandPayloadDecodable` defaults to `String`, and the default rides the engine's `{"input": …}` json envelope. `name` wires to the grant (`/__assets/webui-<name>.wasm` is fetched only for a granted name); `body` is the same Swift on both sides — it compiles into the wasm's `webui_render_region` export and runs server-side for the region's first-render fallback. `Styles` declares every rule the island can address, including branches only the hydrated artifact reaches |
+| `Island` | `associatedtype Input`, `associatedtype Styles: StyleScope = EmptyStyleScope`, `static var name: String`, `static var resizes: Bool`, `static var handle: IslandHandle`, `static func body(_ input: Input, width: Int?) -> ViewNode` | the capability contract. `Input: IslandPayloadEncodable & IslandPayloadDecodable` defaults to `String`, and the default rides the engine's `{"input": …}` json envelope. `name` wires to the grant (`/__assets/webui-<name>.wasm` is fetched only for a granted name); `body` is the same Swift on both sides — it compiles into the wasm's `webui_render_region` export and runs server-side for the region's first-render fallback. `Styles` declares every rule the island can address, including branches only the hydrated artifact reaches. `handle` is the identity as a value, derived from `name`/`capabilities`/`resizes` by default |
 | `InteractiveIsland` | `associatedtype State: Sendable`, `associatedtype Action: DecodableAction`, `func initialState(from:) -> State`, `func reduce(_:action:)`, `func body(_ state: State, width: Int?) -> ViewNode` | a region that holds client-side state per region and steps it locally: `reduce` is the only mutation door, and a click tagged `.islandAction(_:)` reduces and re-paints that one region through the artifact's `webui_dispatch_event` export — no websocket frame, no server round trip |
 | `IslandView<I>` | `init(_ type: I.Type, input: String)` / `init(_ type: I.Type, input: I.Input)`, each with a static and an interactive overload | mounts the region; renders the engine's mount point (`data-webui-island="<I.name>"`, `data-webui-island-resize` when `I.resizes`, and an escaped `data-webui-args` envelope) plus the server-rendered fallback |
 
@@ -775,6 +776,13 @@ folds the descriptor's name into the emitted `RuntimeConfig.capabilities`, so
 the engine's existing lazy fetch grants and mounts the region with no manual
 capabilities entry. an absent artifact
 degrades to the fallback markup (`data-webui-island-state="unmapped"`).
+
+11.0 makes that identity a value both ends share. `IslandHandle` carries the
+grant, the artifact url, the hostcall capabilities and the resize flag;
+`IslandDescriptor(handle:)` records the same four fields, so a page's grant and
+its mount cannot drift; and `IslandHandle.componentID(region:)` folds the handle
+with the engine's region key, which is what a typed entry point seeds a region's
+event identity from (`WebUIClientRuntime.TypedIslandEntry.install(_:handle:render:)`).
 
 | Type | Members | Description |
 |---|---|---|
@@ -790,20 +798,23 @@ build every island product with
 generates `WebUIIslandAssets` for every target that depends on `WebUIServer`. see
 `Documentation/ISLANDS.md` §5 and `Documentation/ARCHITECTURE.md` layer 5.
 
-## the 10.0 compile-time surface (WebUIWire)
+## the compile-time surface (WebUIWire)
 
 `WebUI` re-exports `WebUIWire`, so every type below is named by `import WebUI`.
-the consumer migration is `Documentation/MIGRATION_10_0.md`; this section is the
-reference for the landed spelling.
+the consumer migrations are `Documentation/MIGRATION_10_0.md` (styles, sheet
+classes, the first `DOMTarget`/`FormField` surface) and
+`Documentation/MIGRATION_11_0.md` (the unified typed identifier, the surface
+palette, per-branch style declarations, the four renames and the island
+seeding); this section is the reference for the landed spelling.
 
 ### Styles
 
 | Type | Shape | Description |
 |---|---|---|
 | `Style` | `init(_ declarations: [StyleDecl], branches: [StyleRuleBranch] = [])`; `token`, `declarations`, `branches` | one declared style: a flat list of typed declarations plus the scopes they ride, addressed by a hash of its canonical css bytes |
-| `StyleDecl` | `property`, `value`; 49 typed factories, `set(_:_:)`, `raw(_:_:) -> StyleDecl?` | one css declaration. the factories are closed value vocabularies (`DisplayValue`, `FlexDirectionValue`, `AlignItemsValue`, `AlignSelfValue`, `JustifyContentValue`, `OverflowValue`, `TextAlignValue`, `PositionValue`, `FontStyleValue`, `UserSelectValue`, `BoxOrientValue`, `FlexShorthand`, `BorderWidth`, `TransformValue`, `ClipPathValue`); `raw` returns `nil` when the property is not a css name or the value carries `{`, `}`, `;`, `/*` or `</style` |
+| `StyleDecl` | `property`, `value`; 64 typed factories (66 `static func` declarations across 56 names), `set(_:_:)`, `raw(_:_:) -> StyleDecl?` | one css declaration. the factories are closed value vocabularies (`DisplayValue`, `FlexDirectionValue`, `FlexWrapValue`, `AlignItemsValue`, `AlignSelfValue`, `JustifyContentValue`, `OverflowValue`, `TextAlignValue`, `PositionValue`, `FontStyleValue`, `UserSelectValue`, `BoxOrientValue`, `CursorValue`, `TouchActionValue`, `WhiteSpaceValue`, `FlexShorthand`, `BorderWidth`, `TransformValue`, `ClipPathValue`, `OutlineValue`); `raw` returns `nil` when the property is not a css name or the value carries `{`, `}`, `;`, `/*` or `</style` |
 | `StyleToken` | `cssClass: String` (`w-` + 8 base36), `hash: UInt64` | the class a style's rule is addressed by; minted only by the style vocabulary |
-| `StyleRuleBranch` | `.state(StyleState)`, `.child(SelectorTarget)`, `.descendant(SelectorTarget)`, `.media(String)`, `.container(String)` | one scoped branch. a branch carries a selector scope, **not** a declaration list: the compiler re-emits the style's own declarations inside every branch, so a `.media` branch cannot express an override that applies only at that width |
+| `StyleRuleBranch` | `.state(StyleState)`, `.child(SelectorTarget)`, `.descendant(SelectorTarget)`, `.media(String)`, `.container(String)`, `.scoped(_ scope: StyleRuleBranch, declarations: [StyleDecl])` | one scoped branch. the five plain cases carry a selector scope, **not** a declaration list: the compiler re-emits the style's own declarations inside every branch. `.scoped` carries its own list, which is how a media-only override ships the delta — the style then has no base rule, and its declarations fold into the branch's `canonicalText` so two overrides that differ only in a value mint different tokens |
 | `SelectorTarget` | `.any`, `.tag(Tag)`, `.style(Style)`, `.sheet(_ token: some SheetClassToken)`, `.attribute(AttributeSelector)` | what a branch selects, as a value |
 | `AttributeSelector` | `.present`, `.equals`, `.includes`, `.prefix`, `.suffix`, `.substring`, `.dashMatch`; `cssText` | one `[attr…]` selector |
 | `StyleScope` | `static var allStyles: [Style] { get }` | a component, page or island's closed catalog — every style it can render across all its branches |
@@ -825,7 +836,9 @@ reference for the landed spelling.
 | `.controlSize(_ size: ControlSize)` | `View`, `ViewNode` | `.sm` → `button--sm`, `.lg` → `button--lg`; `.md` and `.xl` emit **nothing** (the sheet declares no rule) |
 | `.buttonStyle(_:)` / `.toggleStyle(_:)` / `.pickerStyle(_:)` / `.progressViewStyle(_:)` | `ViewNode` | the style's `controlClasses` |
 | `.region(_ target: some DOMTarget)` | `View`, `ViewNode` | `id="<target.idToken>"` — the patchable identity |
-| `.anchor(_ target: AnchorTarget)` | `View`, `ViewNode` | `id="<slug>"` — the readable `#fragment` identity |
+| `.elementID(_ id: ElementID)` | `View`, `ViewNode` | `id="<id.domID>"`, folded into the render scope — a label/control pair's local identity |
+| `.testHook(_ hook: some TestHook)` | `View`, `ViewNode` | `data-testid="<hook.testID>"` beside the opaque id |
+| `.anchor(_ target: some AnchorScope)` | `View`, `ViewNode` | `id="<slug>"` — the readable `#fragment` identity |
 | `.dynamicStyle(_ property: CSSProperty, _ value: String)` | `View`, `ViewNode` | one inline declaration: the deliberate escape hatch for a value no class can name |
 
 the style modifiers that fold are `.padding()`/`.padding(_: SpaceToken)`,
@@ -856,9 +869,9 @@ edge/axis padding longhands, `.opacity`, `.fontWeight`, `.bold`, `.italic`,
 
 | Type | Shape | Description |
 |---|---|---|
-| `DOMTarget` | `idToken: String` | compile-time identity for a dom element. a `String`-raw enum gets `idToken` free: `StyleHash` over the raw value, spelled `id-` + 8 base36 |
+| `DOMTarget` | `token: IDToken`, `idToken: String`; the `RawRepresentable` `String` default mints `token` from the raw value | compile-time identity for a dom element. the 8-byte `token` is the identity; `idToken` is the spelling, defaulting to `token.domID` (`i-` + 8 base36) and overridden by `AnchorTarget` to its readable slug |
 | `MintedDOMTarget` | `init(_ seed: String)` | a target minted from a non-enum seed; the seed is hashed, never rendered |
-| `AnchorTarget` | `init(_ fragmentSlug: String)` | the readable in-page anchor; `idToken` is the slug verbatim. unrelated to the text-selection `AnchorPos`/anchor in `WebUIWorkspaces` |
+| `AnchorTarget` | `init(_ fragmentSlug: String)`, `fragmentSlug`, `token`, `idToken` | the readable in-page anchor: conforms to both `DOMTarget` and `AnchorScope`, and its `idToken` is the slug verbatim while its `token` is minted under an anchor-only salt. the text-selection anchor in `WebUIWorkspaces` is `SelectionAnchor` — a different type in a different module |
 | `ElementAttribute.id(_ target: some DOMTarget)` | factory | `id="<token>"` in a bag; the view doors are `.region`/`.anchor` |
 | `FragmentPatch` | `.replace`, `.morph`, `.append`, `.text`, `.remove` (stored cases carry `targetToken: String`); `targetToken`; typed static factories over `some DOMTarget` | one typed patch: which target, how, and the `ViewNode` to render into it. the payload is the token, not an existential, so the wire leaf stays embedded-clean |
 | `FragmentUpdate(_ patch: FragmentPatch)` | init | bridges a patch onto the socket frame and renders its content exactly once, through the arena walk |
@@ -867,12 +880,18 @@ edge/axis padding longhands, `.opacity`, `.fontWeight`, `.bold`, `.italic`,
 | `ElementRef.target(_ target: some DOMTarget)` / `.patch(_:)` | factories | a ref to a target's element, and a patch retargeted to the ref's own element |
 | `FieldID` | `ExpressibleByStringLiteral`, `selector` | the string-backed id for a form field's element |
 | `DataKey<Value: StyleValue>` | `init(_ name: String)` | a typed `data-*` key; `ElementAttribute.data(_:_:)` writes the value's canonical css text |
+| `IDToken` | `hash: UInt64`, `domID` (`i-` + 8 base36), `child(_:)` over a `UInt64` salt, an `Int` slot and a `StaticString` label; `root` | the 8-byte identity every typed identity resolves to: the `StyleHash` fnv-1a digest itself, so a token is identical on the host, in an embedded island and across runs. `init(rawHash:)` is `package` — a token is derived by the arena or spelled by a macro, never chosen by a call site |
+| `ElementID` | `init(file:line:column:)`, `token`, `domID` | a *local pair* identity minted from the declaration site, for a label and the control it names. distinct from `DOMTarget`: two instances of a reused component must mint two ids |
+| `AnchorScope` | `fragmentSlug: String` | the readable in-page anchor a `#fragment` names; `AnchorTarget` conforms, and `.anchor(_:)` takes `some AnchorScope` |
+| `@IDScope` | `@attached(member, names: named(token))`, `@attached(extension, conformances: DOMTarget)` | a plain enum becomes a compile-time dom-id scope: one inline `IDToken(rawHash: 0x…)` arm per case. **a public expansion that only compiles inside this package** — `IDToken.init(rawHash:)` is `package`, so a downstream package keeps the `String`-raw `DOMTarget` conformance instead |
+| `@AnchorScope` | `@attached(member, names: named(fragmentSlug))`, `@attached(extension, conformances: AnchorScope)` | a plain enum becomes a readable url-fragment scope: camelCase to kebab-case, or an explicit `String` raw value verbatim. no package-only limit — its expansion is string literals and a conformance |
+| `TestHook` | `testID: String`; the `RawRepresentable` `String` default | the opt-in `data-testid` name a gate may depend on, shipped beside the opaque id. doors: `.testHook(_:)` on `View`/`ViewNode`, `ElementAttribute.testHook(_:)` |
 
 ### Typed forms
 
 | Type | Shape | Description |
 |---|---|---|
-| `FormField<Value: FormFieldValue>` | `init(_ name: StaticString)`, `init(wireName: String)`; `wireName`, `inputKind`, `decode(_:)` | one compile-checked field: the name the browser posts and the type it decodes to |
+| `FormField<Value: FormFieldValue>` | `init(_ name: StaticString, file:line:)`, `init(wireName: String, file:line:)`, `obfuscated(_:file:line:)`; `wireName`, `token`, `inputKind`, `decode(_:)`, `decode(_ values:)` | one compile-checked field with **two** identities: `wireName` is the readable `name=` the browser posts and autofill reads, `token` is the obfuscated `id=`/`for=` pair minted from `(#fileID, #line, wireName)`. `obfuscated` mints the wire name too, as `f-` + 8 base36 |
 | `FormFieldValue` | `static var defaultInputKind: InputKind`, `static func decodeFormValue(_ raw: String) -> Self?` | the round-trip contract. `String`, `Int`, `Double`, `Bool`, `EmailAddress`, `Password` and `UploadedFile` conform |
 | `InputKind` | 12 cases (`text`, `number`, `checkbox`, `email`, `password`, `file`, `hidden`, `search`, `tel`, `url`, `date`, `textarea`) | the control kind a field renders as |
 | `MIMEType` | 12 cases | the `accept=` vocabulary for a file field |
@@ -880,11 +899,47 @@ edge/axis padding longhands, `.opacity`, `.fontWeight`, `.bold`, `.italic`,
 | `EmailAddress` / `Password` | `init?(_ raw: String)`, `rawValue`/`secret` | the two wire value types: a shape check, never a deliverability check. `Password.description` is redacted |
 | `Input(field:…)` | `init<V>(_ field: FormField<V>, placeholder:value:required:accept:type:)` | the field's `wireName` and kind, mapped to the element's `InputType`; `type:` overrides it |
 | `Label(_:for:)` | `init<V>(_ text: String, for field: FormField<V>, class:)` | a label bound to the same field's name |
+| `LabeledField` | `init(_ label:labelClass:file:line:column:content:)` taking `(ElementID) -> ViewNode`; `init(_ label:field:labelClass:content:)` | the label/control pair minted once: the first initializer mints one `ElementID` and hands it to `content`, the second takes the field's own declaration-site identity |
 | `Form(to:…)` | `init(to route: some RoutePath, method:encoding:csrfToken:content:)` | posts to the route's own `href` under the encoding's mime spelling; always emits `enctype`. `RoutePath`/`StaticRoutePath`/`PathPattern` live in the wire leaf |
 | `FormValues[field]` | `subscript<V>(_ field: FormField<V>) -> V?` (`WebUIServer`) | the same decode as `FormField.decode(_:)`, reached through the subscript a handler already reads |
+| `MultipartForm[field]` | `subscript(_ field: FormField<UploadedFile>) -> MultipartPart?`, `files(_ field:)` (`WebUIServer`) | the typed file door: forwards to `file(_:)`/`files(_:)` on the field's `wireName`, so an upload is read through the declaration the control rendered |
 
-`MultipartForm[FormField<UploadedFile>]` is not spellable yet; `MultipartForm`
-carries `values`/`files`, and `MultipartForm.file(_:)` is the file door.
+`MultipartForm[FormField<UploadedFile>]` is spellable: `UploadedFile` conforms to
+`FormFieldValue` (its posted text is the chosen file's name), so the typed file
+subscript works beside the string doors `MultipartForm.file(_:)` and `.files(_:)`.
+a text field inside a multipart body is still read through `form.values[field]`.
+
+### the 11.0 seam identities
+
+the 10.0 surface typed what the render path names; 11.0 types what the *seam*
+names. every one is a value, and every one keeps its wire form, so adopting a
+type never moves a byte.
+
+| Type | Shape | Description |
+|---|---|---|
+| `IslandHandle` | `name`, `assetURL`, `capabilities`, `resizes`, `isGrantable`; `init(name:assetURL:capabilities:resizes:)`, `assetURL(for:)`, `componentToken(region:)`, `componentID(region:)` | one capability island's identity as a value. `assetURL` defaults to `/__assets/webui-<name>.wasm`; `componentID(region:)` folds the handle with the engine's region key, so a region's event identity is a property of the declaration |
+| `RoomID` | `rawValue`, `isEmpty`; `init(_:)`, `init(namespace:name:)` | one collaboration room: the scope a document's op log, subscribers and idle clock are keyed by. opaque on the wire |
+| `RoomScope` | `static var namespace: String`, `var roomName: String`, `roomID` | the compile-time room vocabulary a workspace conforms to; `roomID` is `<namespace>:<name>`, so two `main` rooms cannot collide |
+| `StorageKey` | `storageName`; `StorageKeyName` concrete | a client-side storage key, `sk-` + 8 base36. the mint is idempotent, so a page and an island derive the same key from the same seed |
+| `DragGroup` | `groupName`; `DragGroupName` concrete | the board a draggable element belongs to, `dg-` + 8 base36 |
+| `SubjectID` (`WebUIAuth`) | `rawValue`; `init(_:)` | the backend's stable identifier for one authenticated subject; `Identity.subjectID` is the typed door and `Identity.init(subject:roles:)` its twin |
+| `UploadSessionID` (`WebUIServer`) | `value`; `init(_:)` | one resumable upload session — 16 random bytes as hex, unguessable by construction |
+| `ExtensionID` (`WebUIServer`) | `value`; `init(_:)` | one page's extension manifest; the door keeps it from being confused with the title or the source url |
+| `SSEEventID` (`WebUIServer`) | `value`; `init(_:)` | one server-sent event's `id:` line, which the client echoes as `Last-Event-ID` |
+| `CSRFScope` (`WebUI`) | `scopeName`; the `RawRepresentable` `String` default | the form action a csrf token is bound to. `String` deliberately does **not** conform, so the string doors stay for an unmigrated caller without a raw string being silently accepted |
+| `PageScope` (`WebUIDesignSystem`) | `name`; one static member per shipped page; `allCount` (`package`) | the build-generated page catalog from `designer/assets/page-scopes.txt`, so a page names `PageScope.blocksIndex` instead of the string `"blocks-index"`. distinct from `WebUIHost.PageScope`, the task-local the hosted render installs |
+
+### the surface palette
+
+a canvas frame's colours were hardcoded light-only `RGBA8` literals in every
+renderer, so a dark page drew a light canvas. 11.0 resolves the same `ColorToken`
+cases the dom styles are written against:
+
+| Type | Shape | Description |
+|---|---|---|
+| `ThemeAppearance` | `.light`, `.dark`; `themeAttribute: String?`, `isDark` | the two appearances the sheet defines. `themeAttribute` is `nil` for light — the sheet spells it `:root`, so a renderer writes no attribute rather than `data-theme="light"` |
+| `ColorToken.rgba(for:)` | `func rgba(for appearance: ThemeAppearance) -> RGBA8` | the token's resolved colour, pinned 1:1 to the sheet's `--color-*` declarations. both branches are exhaustive, so a new `ColorToken` case cannot be added without naming its dark value |
+| `SurfacePalette` | `appearance`; `background`, `backgroundRaised`, `backgroundInset`, `border`, `borderStrong`, `text`, `textMuted`, `accent`; `init(appearance:)`, `color(_:)`, `translucent(_:alpha:)` | the eight surface colours one renderer draws with, resolved once per frame. a plain value — eight `RGBA8`s and the appearance, no references and no heap. `SurfacePaletteParityTests` parses `design-system.css` and pins the transcription |
 
 ### ContentSecurityPolicy
 
@@ -1092,6 +1147,8 @@ embedded wasm artifact unchanged.
 | `BitmapLRU` | `insert`/`touch`/`evict`, byte-exact cap | decoded-pixel cache; eviction releases the `BrowserHandle` |
 | `TilePool` / `Tile` / `TileKey` | acquire/release, 16 × 512² | offscreen dirty-tile atlas |
 | `CanvasA11yMirror` | `Node`, `Role`, `markup`, `json`, `flush` | a non-visual tree built from the same frame the renderer encoded; `GridA11yMirror`/`DocA11yMirror` build the two concrete shapes |
+| `CanvasTextAlignment` | 3 cases | the `UInt8` text-alignment a `fillText` op carries; renamed from `TextAlignment` in 11.0 so it cannot shadow a style's text-alignment value |
+| `SurfacePalette` (in `WebUIWire`) | `init(appearance:)`, `color(_:)`, `translucent(_:alpha:)` | the dom sheet's `--color-*` vocabulary resolved to the `RGBA8` bytes a canvas frame carries, per appearance. every renderer that used to hardcode light-only literals takes one of these by value |
 
 text is not in the WebGL2 backend yet: a glyph atlas is its own slice, so
 `fillText` fails typed (`textUnsupported`) rather than silently dropping labels.
@@ -1124,7 +1181,7 @@ the grid and document engines, both pure and embedded-clean.
 | grid storage | `SparseCellStore`, `CellAddress`, `CellRange`, `CellReference`, `CellValue` | 64×16 chunked sparse store; a 1M×100 sheet allocates 0 B empty |
 | formulas | `FormulaEngine`, `FormulaGraph`, `FormulaEvaluator`, `FormulaContext` | lexer/AST, Kahn dirty-DAG recalculation, cycle → `#CYCLE!` |
 | grid view | `GridModel`, `GridGeometry`, `GridScroll`, `GridClipboard`, `GridRenderer`, `WebUIDataSheet` | display-list grid, Excel TSV/CSV clipboard, engine-backed sheet |
-| document | `RichTextDocument`, `Schema` types (`BlockKind`, `Mark`, `MarkSet`), `DocStep`, `DocTransaction`, `DocRange`, `DocSelection`, `AnchorPos` | schema-validated rich text with invertible steps and left/right-gravity anchors |
+| document | `RichTextDocument`, `BlockKind`, `Mark`, `MarkSet` (all in `Schema.swift`), `DocStep`, `DocTransaction`, `DocRange`, `DocSelection`, `AnchorPos`, `SelectionAnchor` | schema-validated rich text with invertible steps and left/right-gravity anchors. `SelectionAnchor` is the renamed text-selection anchor — the `AnchorTarget` name moved to `WebUIWire`'s link-fragment target in 11.0 |
 | editing | `DocsEditor`, `DocEditModel`, `DocLayout`, `DocsLite` | `beforeinput`/IME bridge model, Canvas text proxy, DocsLite scaffold |
 | paste | `PasteNormalizer`, `PasteResult`, `PasteBlock`, `PasteRun` | Word/Docs HTML → schema text + bold ranges |
 | comments | `Comment`, `CommentThread`, `CommentStore`, `AnchoredRange` | anchored comments that survive concurrent edits |

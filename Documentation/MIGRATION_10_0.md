@@ -11,6 +11,21 @@ this guide is the consumer contract. the framework's own measured evidence is in
 `Documentation/ARCHITECTURE.md` and `Documentation/DESIGN_SYSTEM.md`; this file
 names only what a caller should change and why.
 
+**11.0 supersedes part of this guide.** read
+`Documentation/MIGRATION_11_0.md` beside it. in short: `DOMTarget`'s identity is
+now the 8-byte `IDToken` and its rendered spelling moved from `id-` + 8 digits of
+the whole hash to `i-` + 8 digits of the low 41 bits — both halves change;
+`@IDScope`/`@AnchorScope` and `ElementID` are the authoring doors; `FormField`
+carries a minted `id`/`for` token beside its readable `wireName`; `StyleDecl` has
+64 typed factories rather than 49; a `StyleRuleBranch` can carry its **own**
+declaration list via `.scoped(_:declarations:)`, so the media-only override §2.4
+calls inexpressible **is** expressible; `SurfacePalette` gives the canvas the
+sheet's colours; and four types were renamed (`WebUIHostInput`,
+`CanvasTextAlignment`, `SelectionAnchor`, `ToneEmphasis`). the two deferred items
+this guide names that have since landed are the media-only override (§2.4) and the
+multipart file subscript (§5.3); `DocsLite.styles` and the canva pages'
+`rawStyles` are gone (§8).
+
 ## 1. the short version
 
 | area | 9.x | 10.0 |
@@ -148,7 +163,8 @@ island's `Styles` associated type.
 `focus-within`, `focus-visible`, `active`, `disabled`, `checked`, `invalid`,
 `placeholder-shown`, `first-child`, `last-child`), `.child(_:)`,
 `.descendant(_:)` (each taking a `SelectorTarget`), `.media(_:)` and
-`.container(_:)` (each taking a query string).
+`.container(_:)` (each taking a query string), and `.scoped(_:declarations:)`
+(a branch that carries its own declaration list — see below).
 
 ```swift
 let narrow = Style(
@@ -157,16 +173,27 @@ let narrow = Style(
 )
 ```
 
-**a branch carries a selector scope, not a declaration list.** `StyleCompiler`
-emits the style's own declarations as the base rule and re-emits the *same*
-declarations inside every branch. a media branch therefore restates at every
-width what the base rule already declared; it cannot narrow or widen it. an
-override that applies only inside a media query is not expressible as a `Style`
-today — keep that one rule in `rawStyles` (or the sheet) until `Style` grows
-per-branch declarations. the smoke page's `SmokeStyle.pageNarrow` is the worked
-example: it is declared and addressed by no element, and its comment records why.
-a `Style` also cannot carry an at-rule (`@keyframes`, `@font-face`); those stay
-in the sheet or in `rawStyles`.
+**a branch carries a selector scope and, in one case, its own declarations.**
+`StyleCompiler` emits the style's own declarations as the base rule and re-emits
+the *same* declarations inside every plain branch, so a `.media` branch alone
+cannot narrow or widen what the base rule declared.
+
+the exception is `.scoped(_:declarations:)`, which carries its own list: the base
+rule ships the style's declarations and the branch ships only the delta. an
+override that applies only inside a media query **is** expressible as a `Style`
+now:
+
+```swift
+let narrow = Style(
+    [],
+    branches: [.scoped(.media("(max-width: 720px)"), declarations: [.padding(.four)])]
+)
+```
+
+the smoke page's `SmokeStyle.pageNarrow` is the worked example — a base-less style
+whose ≤720px gutter rides one `.scoped` branch, named beside `page` on the page
+element and live in the served bytes. a `Style` still cannot carry an at-rule
+(`@keyframes`, `@font-face`); those stay in the sheet or in `rawStyles`.
 
 a query carrying `{`, `}`, `;`, `/*` or `</style` is dropped by the compiler
 rather than rewritten: the branch ships no bytes, and the style still ships its
@@ -300,9 +327,13 @@ enum PageRegion: String, DOMTarget {
 ```
 
 an enum with `String` raw values gets `idToken` for free: the value is hashed
-with `StyleHash` and rendered as `id-` plus eight base36 digits. the token is
-deterministic and obfuscated, so the same declaration renders the same id on
-every pass and no page can come to depend on a readable spelling.
+with `StyleHash` and rendered as `i-` plus eight base36 digits of the low 41 bits.
+10.0 spelled the same declaration `id-` plus eight digits of the whole 64-bit
+hash, so **both halves move** — `case panel` rendered `id-h7xtx83y` and renders
+`i-2osqbuby`. re-pin any selector, snapshot or expected byte that names a target's
+id; the token is still deterministic and obfuscated, so the same declaration
+renders the same id on every pass and no page can come to depend on a readable
+spelling.
 
 - `MintedDOMTarget("row-\(i)")` mints from a non-enum seed (a loop index, a
   route segment); the seed is hashed, never rendered.
@@ -442,10 +473,13 @@ func handle(_ values: FormValues) {
 the same decode. a string key still resolves to the string-keyed subscript, so
 the typed door is additive.
 
-`MultipartForm[FormField<UploadedFile>]` is **not** spellable yet — the
-multipart subscript is deferred. `MultipartForm` carries `values: FormValues`
-(text fields) and `files: [MultipartPart]`, so `form.values[field]` reads a text
-field and `MultipartForm.file(_:)` / `.files(_:)` are the file doors today.
+`MultipartForm[FormField<UploadedFile>]` was **not** spellable at 10.0 — the
+multipart subscript was deferred. it landed in 11.0: `UploadedFile` conforms to
+`FormFieldValue`, so `form[Field.avatar]` and `form.files(Field.avatar)` read an
+upload through the declaration the control rendered, and the string doors
+`MultipartForm.file(_:)` / `.files(_:)` stay underneath. at 10.0 the file doors
+were `MultipartForm.file(_:)` / `.files(_:)` against `files: [MultipartPart]`,
+with `form.values[field]` for a text field.
 
 ## 6. content security policy
 
@@ -559,16 +593,19 @@ spelling of each is still the correct one:
   door emits `prop: value;` (space and trailing semicolon) while those sites'
   pinned bytes are `prop:value`. converting moves served bytes for no
   behavioural gain.
-- **`rawStyles` on the canva pages.** `Canva`/`CanvaSync` still carry seven
-  `.canva*` rules in `rawStyles`; the region's catalog is empty by decision.
-  removing them is a `CanvaWorkspace` `.styled(...)` adoption, a post-sweep
-  cleanup.
-- **`DocsLite.styles`** is a public empty `[String]` door with zero readers — dead
-  api, left because its declaration site is outside the slice that removed the
-  reader. do not adopt it.
-- **media-only overrides** (§2.4) and **at-rules** in a `Style`. neither is
-  expressible; both stay in the sheet or `rawStyles`.
-- **`MultipartForm[FormField<UploadedFile>]`** (§5.3).
+- **`rawStyles` on the canva pages.** the canva pages were converted onto
+  `.styled(...)` and their `.canva*` rules moved out of `rawStyles` — the last
+  cross-target `rawStyles` use in the tree is gone. nothing to migrate; a canva
+  page composes its region from `Style` catalogs like every other page.
+- **`DocsLite.styles`** is deleted. it was a public empty `[String]` door with
+  zero readers; it no longer exists, so do not adopt it.
+- **at-rules** in a `Style` (`@keyframes`, `@font-face`). still inexpressible;
+  they stay in the sheet or `rawStyles`. (media-only overrides *are* expressible
+  now — a branch carries its own declaration list via
+  `.scoped(_:declarations:)`, §2.4.)
+- **`MultipartForm[FormField<UploadedFile>]`** (§5.3) — **landed in 11.0**, because
+  `UploadedFile` conforms to `FormFieldValue` now. the typed subscript and
+  `files(_:)` read an upload through the declaration the control rendered.
 
 ## 9. migration checklist
 
