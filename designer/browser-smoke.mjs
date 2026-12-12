@@ -143,8 +143,11 @@ page.on("response", (r) => {
     else if (r.status() >= 400) failedRequests.push(`${r.status()} ${r.url()}`);
     return;
   }
-  if (r.status() >= 400 && !/favicon|never-built|typed-greet/i.test(r.url())) failedRequests.push(`${r.status()} ${r.url()}`);
-  if (r.status() === 404 && /never-built|typed-greet/i.test(r.url())) expectedIsland404s++;
+  // an absent island artifact is the engine's documented degrade path, so its
+  // 404 is counted as expected rather than a failed resource load.
+  const degradedArtifact = /never-built|typed-greet|webui-(validate|width-probe|chart|counter)[.-]/i.test(r.url());
+  if (r.status() >= 400 && !/favicon/i.test(r.url()) && !(r.status() === 404 && degradedArtifact)) failedRequests.push(`${r.status()} ${r.url()}`);
+  if (r.status() === 404 && degradedArtifact) expectedIsland404s++;
 });
 
 // the page's websocket frames, observed by playwright from OUTSIDE the page —
@@ -399,18 +402,18 @@ console.log(`  screenshot -> ${join(shotDir, "browser.png")}`);
 //       synchronous turn — before any server round-trip can land,
 //   (b) an unconfirmed optimistic patch rolls back to last-known-good after
 //       the settle window (drive the patcher directly, no live traffic).
-await page.click("#btn-inc");
+await page.click('[data-testid="btn-inc"]');
 await page.waitForTimeout(150);
-await page.click("#btn-inc");
+await page.click('[data-testid="btn-inc"]');
 await page.waitForTimeout(150);
-const readCounter = () => page.evaluate(() => document.querySelector("#counter-value")?.textContent.trim() ?? "");
+const readCounter = () => page.evaluate(() => document.querySelector('[data-testid="counter-value"]')?.textContent.trim() ?? "");
 let counterText = await readCounter();
 if (counterText === "2") ok("counter confirmed to 2 via real WS round-trips");
 else bad(`counter did not reach 2: ${JSON.stringify(counterText)}`);
 
 const sameTurn = await page.evaluate(() => {
-  document.querySelector("#btn-reset").click();
-  const immediately = document.querySelector("#counter-value").textContent.trim();
+  document.querySelector('[data-testid="btn-reset"]').click();
+  const immediately = document.querySelector('[data-testid="counter-value"]').textContent.trim();
   return { immediately };
 });
 if (sameTurn.immediately === "0") ok("click patched DOM to the predicted 0 in the same synchronous turn (before any server confirmation)");
@@ -428,13 +431,16 @@ await page.waitForTimeout(200);
 // the machine picks.
 const chamberPatch = await page.evaluate((runName) => {
   const inst = window[runName]._getInstance();
+  // the region's real (minted) id is the patch target; the hook stays beside it
+  // so a later read names the same element the render shipped.
+  const counterID = document.querySelector('[data-testid="counter-value"]').id;
   const frag = (n, extra) => Object.assign({
-    id: "counter-value",
-    html: `<div id="counter-value" class="counter-value" role="status"><span>${n}</span></div>`,
+    id: counterID,
+    html: `<div id="${counterID}" data-testid="counter-value" class="counter-value" role="status"><span>${n}</span></div>`,
   }, extra);
   // (a) the synchronous path, named rather than inherited
   inst.patch([frag(9, { transition: false })]);
-  const immediate = document.querySelector("#counter-value").textContent.trim();
+  const immediate = document.querySelector('[data-testid="counter-value"]').textContent.trim();
   return { immediate };
 }, "WebUIEngine");
 if (chamberPatch.immediate === "9") ok("runtime applies an authoritative fragment patch (counter -> 9, synchronous path)");
@@ -444,11 +450,12 @@ else bad(`chamber patch failed: ${JSON.stringify(chamberPatch)}`);
 // transition callback where the engine allows one, synchronously otherwise.
 const chamberDeferred = await page.evaluate(async (runName) => {
   const inst = window[runName]._getInstance();
+  const counterID = document.querySelector('[data-testid="counter-value"]').id;
   inst.patch([{
-    id: "counter-value",
-    html: '<div id="counter-value" class="counter-value" role="status"><span>11</span></div>',
+    id: counterID,
+    html: `<div id="${counterID}" data-testid="counter-value" class="counter-value" role="status"><span>11</span></div>`,
   }]);
-  const read = () => document.querySelector("#counter-value").textContent.trim();
+  const read = () => document.querySelector('[data-testid="counter-value"]').textContent.trim();
   const first = read();
   for (let i = 0; i < 90 && read() !== "11"; i++) {
     await new Promise((r) => requestAnimationFrame(r));
@@ -482,28 +489,28 @@ else bad(`scroll not preserved across patch: ${JSON.stringify(scrollProbe)}`);
 // 6. Chart interactivity (SVG-safe runtime walk + targetId dispatch):
 // clicking a bar must route to the stable container handler and re-render
 // the figure with a selection indicator.
-const chartBar = await page.$("#smoke-chart-mark-Jan-Atlas");
+const chartBar = await page.$('[data-testid="smoke-chart-mark-Jan-Atlas"]');
 if (chartBar) {
 	await chartBar.click();
 	await page.waitForTimeout(250);
 	const hasSelection = await page.evaluate(
-		() => document.querySelector("#smoke-chart-anchor")?.innerHTML.includes("chart__selection") ?? false
+		() => document.querySelector('[data-testid="smoke-chart-anchor"]')?.innerHTML.includes("chart__selection") ?? false
 	);
 	if (hasSelection) ok("chart bar click → WS round-trip → selection rendered (SVG routing intact)");
 	else bad("chart bar click did not produce a selection render");
 } else {
-	bad("chart bar #smoke-chart-mark-Jan-Atlas not found in DOM");
+	bad('chart bar [data-testid="smoke-chart-mark-Jan-Atlas"] not found in DOM');
 }
 
 // 6b. Capability islands (engine mode only): a declared validate island mounts
 // from the lazily fetched wasm module (same Swift, no round trip); an absent
 // capability degrades to unmapped while the page stays fully interactive.
-await page.waitForSelector("#island-validate[data-webui-island-state]", { timeout: 15000 }).catch(() => {});
+await page.waitForSelector('[data-webui-island="validate"][data-webui-island-state]', { timeout: 15000 }).catch(() => {});
 await page.waitForTimeout(200);
 const islandState = await page.evaluate(() => ({
-  validate: document.getElementById("island-validate")?.getAttribute("data-webui-island-state") ?? null,
-  never: document.getElementById("island-never")?.getAttribute("data-webui-island-state") ?? null,
-  text: document.getElementById("island-validate")?.textContent ?? "",
+  validate: document.querySelector('[data-webui-island="validate"]')?.getAttribute("data-webui-island-state") ?? null,
+  never: document.querySelector('[data-webui-island="never-built"]')?.getAttribute("data-webui-island-state") ?? null,
+  text: document.querySelector('[data-webui-island="validate"]')?.textContent ?? "",
 }));
 if (islandState.validate === "mounted" && islandState.text.includes("at least 4 characters")) {
   ok(`validate island mounted from lazy wasm (${islandState.text.trim()})`);
@@ -514,9 +521,9 @@ if (islandState.validate === "mounted" && islandState.text.includes("at least 4 
 }
 if (islandState.never === "unmapped") ok("absent capability island degrades to unmapped (page stays server-rendered)");
 else bad(`degrade island state: ${JSON.stringify(islandState.never)}`);
-await page.fill("#island-input", "hello@example.com");
+await page.fill('[data-island-input="island-validate"]', "hello@example.com");
 await page.waitForTimeout(350);
-const islandAfter = await page.evaluate(() => document.getElementById("island-validate")?.textContent ?? "");
+const islandAfter = await page.evaluate(() => document.querySelector('[data-webui-island="validate"]')?.textContent ?? "");
 if (islandAfter.includes("valid")) ok("island re-validated on input from the module (no round trip)");
 else if (validateFetchDegrade && islandAfter.trim() === "") skipWithReason("island re-validation needs the mounted module — the degrade path keeps the server-rendered region (artifact absent)");
 else bad(`island did not re-validate: ${JSON.stringify(islandAfter)}`);
@@ -529,8 +536,8 @@ else bad(`island did not re-validate: ${JSON.stringify(islandAfter)}`);
 // to the region's server-rendered fallback (`unmapped`, fallback text intact)
 // while the rest of the page stays fully interactive.
 const typed = await page.evaluate(() => {
-  const mount = (id, name) => {
-    const el = document.querySelector(`#${id} [data-webui-island="${name}"]`);
+  const mount = (testid, name) => {
+    const el = document.querySelector(`[data-testid="${testid}"] [data-webui-island="${name}"]`);
     return el ? { state: el.getAttribute("data-webui-island-state"), text: el.textContent } : null;
   };
   return {
@@ -567,7 +574,7 @@ else bad(`webui-config capabilities: ${JSON.stringify(typed.granted)}`);
 // replaces its wrapper (refreshIslandRegions) — staying mounted at the
 // current width instead of regressing to the server fallback.
 const readProbe = () => page.evaluate(() => {
-  const el = document.querySelector('#island-width [data-webui-island="width-probe"]');
+  const el = document.querySelector('[data-testid="island-width"] [data-webui-island="width-probe"]');
   const inner = el ? el.querySelector("[data-probe-width]") : null;
   return el ? {
     state: el.getAttribute("data-webui-island-state") ?? null,
@@ -575,7 +582,7 @@ const readProbe = () => page.evaluate(() => {
     text: inner ? inner.textContent : (el.textContent ?? ""),
   } : null;
 });
-await page.waitForSelector('#island-width [data-webui-island-state]', { timeout: 15000 }).catch(() => {});
+await page.waitForSelector('[data-testid="island-width"] [data-webui-island-state]', { timeout: 15000 }).catch(() => {});
 await page.waitForTimeout(300);
 const probeInitial = await readProbe();
 if (probeInitial && probeInitial.state === "mounted" && probeInitial.probe !== "nil" && Number(probeInitial.probe) > 0) {
@@ -589,7 +596,7 @@ if (probeInitial && probeInitial.state === "mounted" && probeInitial.probe !== "
 // tag a non-flagged region so the resize loop's blast radius is measurable:
 // it must be the SAME node afterwards (never re-rendered).
 await page.evaluate(() => {
-  const el = document.querySelector('#island-typed [data-webui-island="validate"]');
+  const el = document.querySelector('[data-testid="island-typed"] [data-webui-island="validate"]');
   if (el) el.__untouchedTag = "keep";
 });
 const beforeResizeWidth = probeInitial?.probe;
@@ -597,7 +604,7 @@ await page.setViewportSize({ width: 760, height: 900 });
 await page.waitForTimeout(500);
 const probeResized = await readProbe();
 const nonFlaggedAfterResize = await page.evaluate(() => {
-  const el = document.querySelector('#island-typed [data-webui-island="validate"]');
+  const el = document.querySelector('[data-testid="island-typed"] [data-webui-island="validate"]');
   return el ? { sameNode: el.__untouchedTag === "keep", state: el.getAttribute("data-webui-island-state") } : null;
 });
 if (probeInitial && probeResized && probeResized.state === "mounted" &&
@@ -630,7 +637,7 @@ await page.waitForTimeout(500);
 // same-width settle: the memoized width makes the observer a no-op, so the
 // region node survives (identity tag) and its marker holds.
 const stableA = await page.evaluate(() => {
-  const el = document.querySelector('#island-width [data-webui-island="width-probe"]');
+  const el = document.querySelector('[data-testid="island-width"] [data-webui-island="width-probe"]');
   if (!el) return null;
   el.__stableTag = "keep";
   const inner = el.querySelector("[data-probe-width]");
@@ -638,7 +645,7 @@ const stableA = await page.evaluate(() => {
 });
 await page.waitForTimeout(400);
 const stableB = await page.evaluate(() => {
-  const el = document.querySelector('#island-width [data-webui-island="width-probe"]');
+  const el = document.querySelector('[data-testid="island-width"] [data-webui-island="width-probe"]');
   if (!el) return null;
   const inner = el.querySelector("[data-probe-width]");
   return { width: inner ? inner.getAttribute("data-probe-width") : null, sameNode: el.__stableTag === "keep" };
@@ -654,7 +661,7 @@ if (stableA && stableB && stableB.width === stableA && stableB.sameNode) {
 // the patch path: the Re-render control replaces the region wrapper over the
 // websocket; the engine must re-mount from the cached module at the CURRENT
 // width, not leave the server fallback (`probe="nil"`).
-await page.click("#btn-island-rerender");
+await page.click('[data-testid="btn-island-rerender"]');
 await page.waitForTimeout(700);
 const probePatched = await readProbe();
 if (probeInitial && probePatched && probePatched.state === "mounted" &&
@@ -672,7 +679,7 @@ if (probeInitial && probePatched && probePatched.state === "mounted" &&
 // mounts at the measured width, re-renders on resize like any flagged region,
 // and its output survives the fragment sanitizer.
 const readChart = () => page.evaluate(() => {
-  const el = document.querySelector('#island-chart [data-webui-island="chart"]');
+  const el = document.querySelector('[data-testid="island-chart"] [data-webui-island="chart"]');
   const inner = el ? el.querySelector("[data-chart-width]") : null;
   return el ? {
     state: el.getAttribute("data-webui-island-state") ?? null,
@@ -683,7 +690,7 @@ const readChart = () => page.evaluate(() => {
     args: el.getAttribute("data-webui-args") ?? null,
   } : null;
 });
-await page.waitForSelector('#island-chart [data-webui-island-state]', { timeout: 15000 }).catch(() => {});
+await page.waitForSelector('[data-testid="island-chart"] [data-webui-island-state]', { timeout: 15000 }).catch(() => {});
 await page.waitForTimeout(300);
 const chartInitial = await readChart();
 if (chartInitial && chartInitial.state === "mounted" &&
@@ -719,7 +726,7 @@ await page.waitForTimeout(500);
 // region with NO websocket frame. the frame window is the click -> DOM update
 // interval, pings filtered, exactly as the counter probe below measures it.
 const readChartSelection = () => page.evaluate(() => {
-  const region = document.querySelector('#island-chart [data-webui-island="chart"]');
+  const region = document.querySelector('[data-testid="island-chart"] [data-webui-island="chart"]');
   let bar = null;
   let selected = false;
   let width = null;
@@ -752,7 +759,7 @@ if (chartBeforeClick && chartBeforeClick.state === "mounted" &&
 // line is painted last), and a real user clicks the bar's body, not its 1px
 // centre. click near the leading edge so the bar itself receives the event.
 const clickFirstChartBar = async () => {
-  await page.locator("#island-chart rect.chart__bar").first().click({ position: { x: 8, y: 20 } });
+  await page.locator('[data-testid="island-chart"] rect.chart__bar').first().click({ position: { x: 8, y: 20 } });
 };
 const framesBeforeChartClick = wsFrames.length;
 await clickFirstChartBar();
@@ -814,7 +821,7 @@ if (chartAfterDeselect && !chartAfterDeselect.selected && chartFramesAfterDesele
 // only other frame it ever sends — filtered by name, so a heartbeat cannot
 // mask or fail a click frame.
 const readIslandCounter = () => page.evaluate(() => {
-  const el = document.querySelector('#island-counter [data-webui-island="counter"]');
+  const el = document.querySelector('[data-testid="island-counter"] [data-webui-island="counter"]');
   const msg = el ? el.querySelector(".island__msg") : null;
   const control = el ? el.querySelector("[data-island-action]") : null;
   return el ? {
@@ -824,7 +831,7 @@ const readIslandCounter = () => page.evaluate(() => {
     componentIds: el.querySelectorAll("[data-component-id]").length,
   } : null;
 });
-await page.waitForSelector('#island-counter [data-webui-island-state]', { timeout: 15000 }).catch(() => {});
+await page.waitForSelector('[data-testid="island-counter"] [data-webui-island-state]', { timeout: 15000 }).catch(() => {});
 await page.waitForTimeout(300);
 const counterBefore = await readIslandCounter();
 if (counterBefore && counterBefore.state === "mounted" &&
@@ -842,7 +849,7 @@ if (counterBefore && counterBefore.componentIds === 0) {
 }
 
 const framesBeforeClick = wsFrames.length;
-await page.click('#island-counter [data-island-action="counter~increment"]');
+await page.click('[data-testid="island-counter"] [data-island-action="counter~increment"]');
 let counterAfter = counterBefore;
 for (let i = 0; i < 40; i++) {
   await page.waitForTimeout(50);
@@ -853,6 +860,8 @@ const framesInWindow = wsFrames.slice(framesBeforeClick)
   .filter((f) => !/"type"\s*:\s*"ping"/.test(f));
 if (counterBefore && counterAfter && counterAfter.state === "mounted" && counterAfter.text === "count 1") {
   ok(`click reduced the island's local state and patched the DOM (${counterBefore.text} -> ${counterAfter.text})`);
+} else if (counterFetchDegrade && counterBefore?.state === "unmapped") {
+  skipWithReason("interactive-island increment needs the mounted module — the degrade path keeps the server-rendered fallback (artifact absent)");
 } else {
   bad(`interactive island did not increment locally: ${JSON.stringify({ before: counterBefore, after: counterAfter })}`);
 }
@@ -895,10 +904,11 @@ else bad("view transitions API missing");
 await page.emulateMedia({ reducedMotion: 'reduce' });
 const vtPatch = await page.evaluate(() => {
   const inst = window.WebUIEngine._getInstance();
+  const counterID = document.querySelector('[data-testid="counter-value"]').id;
   if (inst && inst.patch) {
-    inst.patch([{ id: "counter-value", html: '<div id="counter-value" class="counter-value" role="status"><span>7</span></div>' }]);
+    inst.patch([{ id: counterID, html: `<div id="${counterID}" data-testid="counter-value" class="counter-value" role="status"><span>7</span></div>` }]);
   }
-  return document.querySelector("#counter-value")?.textContent.trim() ?? "";
+  return document.querySelector('[data-testid="counter-value"]')?.textContent.trim() ?? "";
 });
 await page.emulateMedia({ reducedMotion: null });
 if (vtPatch === "7") ok("patches apply under prefers-reduced-motion (guard path)");
@@ -917,25 +927,28 @@ else bad(`reduced-motion patch failed: ${JSON.stringify(vtPatch)}`);
     let vt = 0;
     const orig = document.startViewTransition.bind(document);
     document.startViewTransition = (cb) => { vt++; return orig(cb); };
-    const html = (n) => '<div id="counter-value" class="counter-value" role="status"><span>' + n + '</span></div>';
-    const text = () => document.querySelector("#counter-value").textContent.trim();
+    // the minted id is the patch target; the hook rides in the replacement so
+    // every read below names the element the same way the render does.
+    const counterID = document.querySelector('[data-testid="counter-value"]').id;
+    const html = (n) => '<div id="' + counterID + '" data-testid="counter-value" class="counter-value" role="status"><span>' + n + '</span></div>';
+    const text = () => document.querySelector('[data-testid="counter-value"]').textContent.trim();
     await sleep(300);
 
     // (a) instrument check: an allowed patch animates exactly once
-    inst.patch([{ id: "counter-value", html: html(21) }]);
+    inst.patch([{ id: counterID, html: html(21) }]);
     await sleep(350);
     const afterAllowed = vt;
 
     // (b) per-fragment refusal: applies synchronously, does not animate
-    inst.patch([{ id: "counter-value", html: html(22), transition: false }]);
+    inst.patch([{ id: counterID, html: html(22), transition: false }]);
     const flagImmediate = text();
     await sleep(350);
     const afterFlag = vt;
 
     // (c) region refusal: applies synchronously, does not animate
-    const host = document.getElementById("counter-value").parentElement;
+    const host = document.querySelector('[data-testid="counter-value"]').parentElement;
     host.setAttribute("data-webui-transition", "off");
-    inst.patch([{ id: "counter-value", html: html(23) }]);
+    inst.patch([{ id: counterID, html: html(23) }]);
     const regionImmediate = text();
     await sleep(350);
     const afterRegion = vt;
@@ -943,8 +956,8 @@ else bad(`reduced-motion patch failed: ${JSON.stringify(vtPatch)}`);
 
     // (d) never overlap: two rapid patches animate once, no clobber from the
     // first patch's deferred callback; the latest value must win
-    inst.patch([{ id: "counter-value", html: html(24) }]);
-    inst.patch([{ id: "counter-value", html: html(25) }]);
+    inst.patch([{ id: counterID, html: html(24) }]);
+    inst.patch([{ id: counterID, html: html(25) }]);
     await sleep(350);
     const afterOverlap = vt;
 
@@ -1264,7 +1277,7 @@ await page.evaluate(() => { document.querySelectorAll('link[rel="stylesheet"]').
   const isFrame = (type) => (p) => new RegExp(`"type"\\s*:\\s*"${type}"`).test(p);
 
   const beforeClick = wsFrames.length;
-  await page.click("#btn-inc");
+  await page.click('[data-testid="btn-inc"]');
   await page.waitForTimeout(500);
   const clickFrames = wsFrames.slice(beforeClick).filter(isFrame("event"));
   if (clickFrames.length > 0) ok(`ws frame recorder is live (a click produced ${clickFrames.length} event frame(s))`);

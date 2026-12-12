@@ -61,6 +61,10 @@ struct WebUIGatePlugin: CommandPlugin {
 		let server = try context.tool(named: "WebUISmokeTest")
 		let process = Process()
 		process.executableURL = server.url
+		// the gate's `--port` is the port the child binds, not just the one it
+		// polls: a gate that looked at 9252 while its server bound 9123 would
+		// never meet its own identity nonce.
+		process.arguments = ["--port", port]
 		var env = ProcessInfo.processInfo.environment
 		env["WEBUI_SMOKE_NONCE"] = nonce
 		process.environment = env
@@ -209,9 +213,21 @@ struct WebUIGatePlugin: CommandPlugin {
 			return false
 		}
 
+		// the pinned test hook: the element a gate addresses carries
+		// `data-testid="counter-value"` beside its minted id, and that id is
+		// the opaque `i-<8 base36>` spelling. a readable id here would be a
+		// selector waiting to drift back into the gates, so the hook and the
+		// obfuscation are asserted together, on the same element.
+		if let counterTag = tag(in: html, carrying: "data-testid=\"counter-value\""),
+		   let counterID = attributeValue("id", in: counterTag),
+		   isObfuscatedID(counterID) {
+			ok("interactive counter rendered (data-testid=\"counter-value\", id \(counterID) obfuscated)")
+		} else {
+			bad("interactive counter missing, or its id is not the opaque i-<8 base36> spelling")
+		}
+
 		let signatures: [(sig: String, label: String)] = [
 			("role=\"progressbar\"", "progressbars rendered"),
-			("counter-value", "interactive counter rendered"),
 			("echo-out__text", "live input echo rendered"),
 			("button button--primary", "primary button rendered"),
 			("smoke-chart-anchor", "interactive chart card rendered"),
@@ -302,6 +318,10 @@ struct WebUIGatePlugin: CommandPlugin {
 		let server = try context.tool(named: "WebUISmokeTest")
 		let process = Process()
 		process.executableURL = server.url
+		// the gate's `--port` is the port the child binds, not just the one it
+		// polls: a gate that looked at 9252 while its server bound 9123 would
+		// never meet its own identity nonce.
+		process.arguments = ["--port", port]
 		var env = ProcessInfo.processInfo.environment
 		env["WEBUI_SMOKE_NONCE"] = nonce
 		process.environment = env
@@ -550,6 +570,34 @@ struct WebUIGatePlugin: CommandPlugin {
 	}
 
 	// MARK: - shared helpers
+
+	/// the whole tag that carries `needle`, from its opening `<` to its
+	/// closing `>` — the element a hook attribute names, so a second check can
+	/// read another attribute on that same element.
+	private func tag(in html: String, carrying needle: String) -> String? {
+		guard let marker = html.range(of: needle) else { return nil }
+		guard let open = html[..<marker.lowerBound].lastIndex(of: "<") else { return nil }
+		guard let close = html[marker.upperBound...].firstIndex(of: ">") else { return nil }
+		return String(html[open...close])
+	}
+
+	/// one attribute's value inside a tag. the leading space keeps `id="…"`
+	/// from matching the tail of `data-testid="…"`.
+	private func attributeValue(_ name: String, in tag: String) -> String? {
+		guard let lead = tag.range(of: " \(name)=\"") else { return nil }
+		let rest = tag[lead.upperBound...]
+		guard let close = rest.firstIndex(of: "\"") else { return nil }
+		return String(rest[..<close])
+	}
+
+	/// whether a dom id is the minted `i-<8 base36>` spelling — the one
+	/// obfuscation every typed region ships (`IDToken.domID`).
+	private func isObfuscatedID(_ value: String) -> Bool {
+		guard value.count == 10, value.hasPrefix("i-") else { return false }
+		return value.dropFirst(2).allSatisfy { character in
+			character.isASCII && (character.isNumber || (character.isLetter && character.isLowercase))
+		}
+	}
 
 	/// the `bodyBase64` payload of the generated embed file, decoded — the bytes the server
 	/// is expected to serve, read back from the build product itself. found by walking the

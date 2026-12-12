@@ -6,12 +6,19 @@
 // Swift EventRouter patches the DOM via FragmentUpdate. This proves the whole
 // stack (HTTP + WS upgrade + event routing + fragment rendering) deploys.
 //
-// Component ids are extracted in document order, which matches render order:
-//   [0]=btn-dec [1]=btn-inc [2]=btn-reset [3]=btn-pdec [4]=btn-pinc [5]=echo-input
+// The pinned TestHook contract names each control this driver addresses: a
+// control is found by its `data-testid`, and the `data-component-id` it routes
+// with plus the dom id a reply patches are read off that same element. This
+// driver therefore never spells an `i-…` token and never depends on a readable
+// id surviving a render.
 
-const BASE = "http://127.0.0.1:9123";
+const argv = process.argv.slice(2);
+const portIndex = argv.indexOf("--port");
+const PORT = portIndex >= 0 && argv[portIndex + 1] ? Number(argv[portIndex + 1]) : 9123;
+const BASE = `http://127.0.0.1:${PORT}`;
+const WS = `ws://127.0.0.1:${PORT}/ws`;
+
 import { createHash } from "node:crypto";
-const WS = "ws://127.0.0.1:9123/ws";
 
 import { chromium } from "playwright";
 
@@ -22,6 +29,20 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // 1. Page serves the full-stack app with event wiring + runtime bootstrap.
 const html = await (await fetch(BASE + "/")).text();
+
+// The served markup is the resolution table for the whole driver: a control's
+// routed component id and a fragment target's dom id are both read from the
+// element that carries the pinned test hook.
+const tags = [...html.matchAll(/<[^>]*>/g)].map((m) => m[0]);
+const attr = (tag, name) => {
+  const m = tag && tag.match(new RegExp(`(?:^|\\s)${name}="([^"]*)"`));
+  return m ? m[1] : null;
+};
+const hookTag = (testID) => tags.find((t) => attr(t, "data-testid") === testID) ?? null;
+const componentOf = (testID) => attr(hookTag(testID), "data-component-id");
+const targetOf = (testID) => attr(hookTag(testID), "id");
+const obfuscated = (id) => typeof id === "string" && /^i-[0-9a-z]{8}(?:-|$)/.test(id);
+
 if (html.includes("Full-Stack Smoke Test")) ok("page serves full-stack design-system app");
 else bad("page title wrong");
 if (html.includes("data-component-id")) ok("event-delegation attributes present");
@@ -30,12 +51,27 @@ if (html.includes("/ui/webui-engine.js")) ok("engine client contract present (we
 else bad("engine client contract missing");
 if (html.includes("/ui/webui-engine.js")) ok("engine client contract present (webui-engine.js)");
 else bad("engine client contract missing");
-if (html.includes('id="counter-value"') && html.includes('id="echo-input"')) ok("interactive view ids present");
-else bad("interactive view ids missing");
+// the readable hook rides beside the minted id: the counter's `data-testid`
+// names it, the id a reply patches is the opaque `i-<8 base36>` token.
+if (hookTag("counter-value") && hookTag("echo-input") && obfuscated(targetOf("counter-value")))
+  ok(`interactive view hooks present (data-testid beside opaque ids: counter-value → ${targetOf("counter-value")})`);
+else bad(`interactive view hook/id contract missing (counter-value → ${targetOf("counter-value")})`);
 if (html.includes("data-optimistic")) ok("optimistic prediction wired on served page");
 else bad("no data-optimistic on served page");
-if (html.includes('data-component-id="interactive-table-sort-0"') && html.includes('data-component-id="interactive-table-select-all"') && html.includes('data-component-id="interactive-table-expand-') && html.includes('data-component-id="smoke-chart-mark-')) ok("interactive table + chart served (typed per-control routing)");
-else bad("interactive table wiring missing from served page");
+
+// the typed per-control routing, resolved from the pinned TestHook names: the
+// table's controls and the chart's marks each carry their data-component-id,
+// never a readable spelling this driver could hard-code.
+const TABLE_SORT_2 = componentOf("interactive-table-sort-2");
+const TABLE_SELECT_ALL = componentOf("interactive-table-select-all");
+const TABLE_SELECT_AUTH = componentOf("interactive-table-select-auth");
+const TABLE_EXPAND_WEB = componentOf("interactive-table-expand-web");
+const CHART_MARK = componentOf("smoke-chart-mark-Jan-Atlas");
+if (TABLE_SORT_2?.startsWith("i-") && TABLE_SELECT_ALL?.startsWith("i-") &&
+    TABLE_SELECT_AUTH?.startsWith("i-") && TABLE_EXPAND_WEB?.startsWith("i-") && CHART_MARK)
+  ok("interactive table + chart controls resolved from their test hooks (typed per-control routing)");
+else bad(`interactive table/chart control resolution failed from the test-hook contract: ${JSON.stringify({ TABLE_SORT_2, TABLE_SELECT_ALL, TABLE_SELECT_AUTH, TABLE_EXPAND_WEB, CHART_MARK })}`);
+
 
 // the page's render token, read out of the webui-config meta exactly as the
 // engine reads it. the smoke host is token-bound (`requireRenderToken`), so a
@@ -75,11 +111,23 @@ await sleep(250);
 if (messages.some((m) => m.type === "pong")) ok("ping → pong round-trip");
 else bad(`ping got no pong; got ${JSON.stringify(messages)}`);
 
-// 4. Component ids in document order.
-const ids = [...html.matchAll(/data-component-id="([^"]+)"/g)].map((m) => m[1]);
-if (ids.length >= 6) ok(`found ${ids.length} component ids in document order`);
-else bad(`expected >=6 component ids, found ${ids.length}: ${JSON.stringify(ids)}`);
-const [DEC, INC, RESET, PDEC, PINC, ECHO] = ids;
+// 4. The six counter/echo controls, each resolved from its pinned test hook.
+const DEC = componentOf("btn-dec");
+const INC = componentOf("btn-inc");
+const RESET = componentOf("btn-reset");
+const PDEC = componentOf("btn-pdec");
+const PINC = componentOf("btn-pinc");
+const ECHO = componentOf("echo-input");
+const controls = [DEC, INC, RESET, PDEC, PINC, ECHO];
+if (controls.every(Boolean)) ok(`resolved ${controls.length} counter/echo controls from their test hooks`);
+else bad(`control resolution failed from the test hooks: ${JSON.stringify(controls)}`);
+
+// the fragment targets a live reply patches: the dom ids behind the hooks, so
+// an obfuscated `i-…` token is the thing asserted, never a readable spelling.
+const COUNTER = targetOf("counter-value");
+const PROGRESS = targetOf("progress-value");
+const ECHO_OUT = targetOf("echo-out");
+const TABLE = targetOf("interactive-table");
 
 // Consume messages so each expectation matches the NEXT update, not a stale one.
 let cursor = 0;
@@ -102,31 +150,31 @@ const expectUpdate = (targetId) =>
 
 // 5. Click + → counter 0 → 1
 ws.send(JSON.stringify({ token: RENDER_TOKEN, type: "event", component: INC, event: "click", data: {} }));
-let upd = await expectUpdate("counter-value");
-if (upd && upd.fragments[0].html.includes(">1<")) ok("click + → #counter-value patched to 1");
+let upd = await expectUpdate(COUNTER);
+if (upd && upd.fragments[0].html.includes(">1<")) ok(`click + → counter-value (${COUNTER}) patched to 1`);
 else bad(`+ did not patch counter: ${JSON.stringify(upd)}`);
 
 // 6. Click + again → 2, then reset → 0
 ws.send(JSON.stringify({ token: RENDER_TOKEN, type: "event", component: INC, event: "click", data: {} }));
-upd = await expectUpdate("counter-value");
-if (upd && upd.fragments[0].html.includes(">2<")) ok("click + again → counter 2");
+upd = await expectUpdate(COUNTER);
+if (upd && upd.fragments[0].html.includes(">2<")) ok(`click + again → counter-value (${COUNTER}) patched to 2`);
 else bad(`+2 did not patch to 2: ${JSON.stringify(upd)}`);
 
 ws.send(JSON.stringify({ token: RENDER_TOKEN, type: "event", component: RESET, event: "click", data: {} }));
-upd = await expectUpdate("counter-value");
-if (upd && upd.fragments[0].html.includes(">0<")) ok("click Reset → counter back to 0");
+upd = await expectUpdate(COUNTER);
+if (upd && upd.fragments[0].html.includes(">0<")) ok(`click Reset → counter-value (${COUNTER}) back to 0`);
 else bad(`reset did not zero counter: ${JSON.stringify(upd)}`);
 
 // 7. Progress +10% → re-renders #progress-value with a new progress bar
 ws.send(JSON.stringify({ token: RENDER_TOKEN, type: "event", component: PINC, event: "click", data: {} }));
-upd = await expectUpdate("progress-value");
-if (upd && upd.fragments[0].html.includes('role="progressbar"')) ok("click +10% → #progress-value re-rendered");
+upd = await expectUpdate(PROGRESS);
+if (upd && upd.fragments[0].html.includes('role="progressbar"')) ok(`click +10% → progress-value (${PROGRESS}) re-rendered`);
 else bad(`+10% did not patch progress: ${JSON.stringify(upd)}`);
 
 // 8. Echo: input event → server echoes value to #echo-out
 ws.send(JSON.stringify({ token: RENDER_TOKEN, type: "event", component: ECHO, event: "input", data: { value: "hello webui" } }));
-upd = await expectUpdate("echo-out");
-if (upd && upd.fragments[0].html.includes("hello webui")) ok("type 'hello webui' → echoed to #echo-out over WS");
+upd = await expectUpdate(ECHO_OUT);
+if (upd && upd.fragments[0].html.includes("hello webui")) ok(`type 'hello webui' → echoed to echo-out (${ECHO_OUT}) over WS`);
 else bad(`echo did not round-trip: ${JSON.stringify(upd)}`);
 
 // 9. Redirect: the reserved server path emits {type:"redirect"} over the wire
@@ -147,10 +195,11 @@ else bad(`redirect-test did not emit a redirect frame: ${JSON.stringify(redirect
 // 10. Interactive table — live sort / select / expand round-trips.
 // Each control is its own routed component: the driver dispatches directly
 // to a control's component id (no container + targetId pattern anymore).
-const TBL = "interactive-table";
+// the container's dom id is the fragment target every table reply patches;
+// each control routes with the id its test hook resolved.
 const tblClick = (controlId) =>
   ws.send(JSON.stringify({ token: RENDER_TOKEN, type: "event", component: controlId, event: "click", data: {} }));
-const tblUpdate = () => expectUpdate(TBL);
+const tblUpdate = () => expectUpdate(TABLE);
 // ordered data-row names: per row the tds are [select, expand, name, region, p95];
 // select/expand render empty text, so the 3rd cell is the primary name.
 const rowNames = (html) => {
@@ -165,32 +214,32 @@ const rowNames = (html) => {
     .filter(Boolean);
 };
 
-tblClick(`${TBL}-sort-2`);
+tblClick(TABLE_SORT_2);
 let t = await tblUpdate();
-if (t && t.fragments[0].html.includes('aria-sort="ascending"') && JSON.stringify(rowNames(t.fragments[0].html)) === JSON.stringify(["auth","api","web","search"])) ok("table: click p95 header → sorted ascending (9<18<42<61) over WS");
+if (t && obfuscated(TABLE) && t.fragments[0].html.includes('aria-sort="ascending"') && JSON.stringify(rowNames(t.fragments[0].html)) === JSON.stringify(["auth","api","web","search"])) ok(`table: click p95 header → sorted ascending (9<18<42<61) over WS, patching ${TABLE}`);
 else bad(`table sort asc wrong: ${t ? JSON.stringify(rowNames(t.fragments[0].html)) : "no update"}`);
 
-tblClick(`${TBL}-sort-2`);
+tblClick(TABLE_SORT_2);
 t = await tblUpdate();
 if (t && t.fragments[0].html.includes('aria-sort="descending"') && rowNames(t.fragments[0].html)[0] === "search") ok("table: click p95 again → toggled to descending (search first)");
 else bad(`table sort desc wrong: ${t ? JSON.stringify(rowNames(t.fragments[0].html)) : "no update"}`);
 
-tblClick(`${TBL}-select-all`);
+tblClick(TABLE_SELECT_ALL);
 t = await tblUpdate();
 if (t && (t.fragments[0].html.match(/tr--selected/g) || []).length === 4) ok("table: select-all → 4 rows selected");
 else bad(`select-all wrong: ${t ? (t.fragments[0].html.match(/tr--selected/g) || []).length : "no update"}`);
 
-tblClick(`${TBL}-select-auth`);
+tblClick(TABLE_SELECT_AUTH);
 t = await tblUpdate();
 if (t && (t.fragments[0].html.match(/tr--selected/g) || []).length === 3) ok("table: deselect auth → 3 rows remain selected");
 else bad(`deselect wrong: ${t ? (t.fragments[0].html.match(/tr--selected/g) || []).length : "no update"}`);
 
-tblClick(`${TBL}-expand-web`);
+tblClick(TABLE_EXPAND_WEB);
 t = await tblUpdate();
 if (t && t.fragments[0].html.includes("table__detail-row") && t.fragments[0].html.includes("canary 10% to v2.14") && t.fragments[0].html.includes('aria-expanded="true"')) ok("table: expand web → detail row revealed");
 else bad(`expand wrong: ${t ? t.fragments[0].html.includes("table__detail-row") ? "detail row missing content" : "no detail row" : "no update"}`);
 
-tblClick(`${TBL}-expand-web`);
+tblClick(TABLE_EXPAND_WEB);
 t = await tblUpdate();
 if (t && !t.fragments[0].html.includes("table__detail-row")) ok("table: collapse web → detail row removed");
 else bad(`collapse wrong: ${t ? "detail row still present" : "no update"}`);

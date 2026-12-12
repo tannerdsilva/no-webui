@@ -113,8 +113,8 @@ try {
     const structure = await page.evaluate(() => {
       const pick = (sel) => (document.querySelector(sel) ? 1 : 0);
       return {
-        tableHeaders: document.querySelectorAll("#interactive-table thead th").length,
-        tableRows: document.querySelectorAll("#interactive-table tbody tr:not(.table__detail-row)").length,
+        tableHeaders: document.querySelectorAll('[data-testid="interactive-table"] thead th').length,
+        tableRows: document.querySelectorAll('[data-testid="interactive-table"] tbody tr:not(.table__detail-row)').length,
         sortHeaders: document.querySelectorAll("[data-component-id*='-sort-']").length,
         selectAll: pick("[data-component-id$='-select-all']"),
         chartFigure: pick("figure.chart"),
