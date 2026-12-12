@@ -1175,31 +1175,31 @@ await page.evaluate(() => { document.querySelectorAll('link[rel="stylesheet"]').
     await esc.close();
 }
 
-// 4b. focus return by opener id across a SERVER round trip: the fixture's
+// 4b. focus return by opener hook across a SERVER round trip: the fixture's
 //     dialog is opened by a button and closed by a handler that answers with a
-//     patch removing it, so focus has to come back to #fx-dialog-open with no
-//     Escape and no client-side close. this is the server-driven twin of the
-//     Escape block above.
+//     patch removing it, so focus has to come back to
+//     [data-testid="fx-dialog-open"] with no Escape and no client-side close.
+//     this is the server-driven twin of the Escape block above.
 {
     const dlg = await browser.newPage();
     const dlgErrors = [];
     dlg.on("pageerror", (e) => dlgErrors.push(String(e)));
     await dlg.goto(`${BASE}/behaviour`, { waitUntil: "load" });
     await dlg.waitForTimeout(500);
-    await dlg.click("#fx-dialog-open");
-    await dlg.waitForFunction(() => !!document.getElementById("fx-dialog"), null, { timeout: 5000 }).catch(() => {});
-    const opened = await dlg.evaluate(() => !!document.getElementById("fx-dialog"));
-    await dlg.focus("#fx-dialog-field");
-    const parked = await dlg.evaluate(() => document.activeElement?.id ?? null);
-    await dlg.evaluate(() => document.getElementById("fx-dialog-close").click());
-    await dlg.waitForFunction(() => !document.getElementById("fx-dialog"), null, { timeout: 5000 }).catch(() => {});
+    await dlg.click('[data-testid="fx-dialog-open"]');
+    await dlg.waitForFunction(() => !!document.querySelector('[data-testid="fx-dialog"]'), null, { timeout: 5000 }).catch(() => {});
+    const opened = await dlg.evaluate(() => !!document.querySelector('[data-testid="fx-dialog"]'));
+    await dlg.focus('[data-testid="fx-dialog-field"]');
+    const parked = await dlg.evaluate(() => document.activeElement?.dataset?.testid ?? null);
+    await dlg.evaluate(() => document.querySelector('[data-testid="fx-dialog-close"]').click());
+    await dlg.waitForFunction(() => !document.querySelector('[data-testid="fx-dialog"]'), null, { timeout: 5000 }).catch(() => {});
     await dlg.waitForTimeout(100);
     const closed = await dlg.evaluate(() => ({
-        dialog: !!document.getElementById("fx-dialog"),
-        focus: document.activeElement?.id ?? null,
+        dialog: !!document.querySelector('[data-testid="fx-dialog"]'),
+        focus: document.activeElement?.dataset?.testid ?? null,
     }));
     if (opened && parked === "fx-dialog-field" && !closed.dialog && closed.focus === "fx-dialog-open") {
-        ok("a dialog closed by a server patch returns focus to its opener by id (round trip, not Escape)");
+        ok("a dialog closed by a server patch returns focus to its opener (round trip, not Escape)");
     } else {
         bad(`round-trip dialog: opened=${opened} parked=${JSON.stringify(parked)} after=${JSON.stringify(closed)}`);
     }
@@ -1408,7 +1408,7 @@ await page.evaluate(() => { document.querySelectorAll('link[rel="stylesheet"]').
   } else bad(`upload (tray): expected uploading → done, saw ${JSON.stringify(trayShape.states)}`);
 
   const echoedA = await uploadPage.waitForFunction(() => {
-    const el = document.getElementById("upload-out-a");
+    const el = document.querySelector('[data-testid="upload-out-a"]');
     return el && /path=attachments\/note\.txt/.test(el.textContent) ? el.textContent.trim() : false;
   }, null, { timeout: 8000 }).then((h) => h.jsonValue()).catch(() => null);
   if (echoedA && /name=note\.txt/.test(echoedA) && /bytes=13/.test(echoedA)) {
@@ -1419,8 +1419,8 @@ await page.evaluate(() => { document.querySelectorAll('link[rel="stylesheet"]').
   await uploadPage.setInputFiles(zoneB, { name: "docs.txt", mimeType: "text/plain", buffer: Buffer.from("into the folder\n") });
   try { await waitRow("docs.txt", "done"); } catch { bad(`upload (destination): no done row for docs.txt — ${JSON.stringify(await trayRows())}`); }
   const twoPaths = await uploadPage.waitForFunction(() => {
-    const a = document.getElementById("upload-out-a");
-    const b = document.getElementById("upload-out-b");
+    const a = document.querySelector('[data-testid="upload-out-a"]');
+    const b = document.querySelector('[data-testid="upload-out-b"]');
     if (!a || !b) return false;
     if (!/path=docs\/docs\.txt/.test(b.textContent)) return false;
     return { a: a.textContent.trim(), b: b.textContent.trim() };
@@ -1449,7 +1449,7 @@ await page.evaluate(() => { document.querySelectorAll('link[rel="stylesheet"]').
 
   await uploadPage.setInputFiles(zoneC, { name: "note.txt", mimeType: "text/plain", buffer: Buffer.from("same name, first\n") });
   const firstTemplated = await uploadPage.waitForFunction(() => {
-    const el = document.getElementById("upload-out-c1");
+    const el = document.querySelector('[data-testid="upload-out-c1"]');
     return el && /path=docs\/note-1-\d{13}\.txt/.test(el.textContent) ? el.textContent.trim() : false;
   }, null, { timeout: 8000 }).then((h) => h.jsonValue()).catch(() => null);
   if (firstTemplated && /name=note-1-\d{13}\.txt/.test(firstTemplated)) {
@@ -1458,7 +1458,7 @@ await page.evaluate(() => { document.querySelectorAll('link[rel="stylesheet"]').
 
   await uploadPage.setInputFiles(zoneC, { name: "note.txt", mimeType: "text/plain", buffer: Buffer.from("same name, second\n") });
   const secondTemplated = await uploadPage.waitForFunction(() => {
-    const el = document.getElementById("upload-out-c2");
+    const el = document.querySelector('[data-testid="upload-out-c2"]');
     return el && /path=docs\/note-2-\d{13}\.txt/.test(el.textContent) ? el.textContent.trim() : false;
   }, null, { timeout: 8000 }).then((h) => h.jsonValue()).catch(() => null);
   if (secondTemplated && /name=note-2-\d{13}\.txt/.test(secondTemplated) && firstTemplated && secondTemplated !== firstTemplated) {
@@ -1489,11 +1489,11 @@ await page.evaluate(() => { document.querySelectorAll('link[rel="stylesheet"]').
     // patch is a separate frame. poll the settled region rather than sampling
     // one frame, or the previous upload's echo reads as this one's.
     const pasteEcho = await uploadPage.waitForFunction(() => {
-      const el = document.getElementById("upload-out-a");
+      const el = document.querySelector('[data-testid="upload-out-a"]');
       return el && /name=paste\.png/.test(el.textContent) ? el.textContent.trim() : false;
     }, null, { timeout: 8000 }).then((h) => h.jsonValue()).catch(() => null);
     if (pasteEcho) ok("upload (paste): the route received the pasted file's name");
-    else bad(`upload (paste): the region did not carry name=paste.png — ${JSON.stringify(await uploadPage.evaluate(() => (document.getElementById("upload-out-a") || {}).textContent || ""))}`);
+    else bad(`upload (paste): the region did not carry name=paste.png — ${JSON.stringify(await uploadPage.evaluate(() => (document.querySelector('[data-testid="upload-out-a"]') || {}).textContent || ""))}`);
     if (paste.prevented === true) ok("upload (paste): a files-only clipboard is consumed (preventDefault ran)");
     else bad("upload (paste): preventDefault did not run on a files-only clipboard");
   }
@@ -1650,7 +1650,7 @@ await page.evaluate(() => { document.querySelectorAll('link[rel="stylesheet"]').
   });
 
   const themes = {};
-  for (const [mode, button] of [["dark", "#theme-dark"], ["light", "#theme-light"]]) {
+  for (const [mode, button] of [["dark", '[data-testid="theme-dark"]'], ["light", '[data-testid="theme-light"]']]) {
     await uploadPage.click(button);
     await uploadPage.waitForTimeout(250);
     const read = await readTray();
@@ -1698,11 +1698,11 @@ await page.evaluate(() => { document.querySelectorAll('link[rel="stylesheet"]').
   await actPage.goto(ACT, { waitUntil: "load" });
   await actPage.waitForTimeout(400);
 
-  const readReadout = () => actPage.evaluate(() => document.querySelector("#fx-action-readout")?.textContent ?? null);
+  const readReadout = () => actPage.evaluate(() => document.querySelector('[data-testid="fx-action-readout"]')?.textContent ?? null);
   const initialAction = await readReadout();
-  await actPage.click("#fx-action-row-2");
+  await actPage.click('[data-action="fx-menu~pick~row-2"]');
   await actPage
-    .waitForFunction(() => document.querySelector("#fx-action-readout")?.textContent === "row-2", null, { timeout: 5000 })
+    .waitForFunction(() => document.querySelector('[data-testid="fx-action-readout"]')?.textContent === "row-2", null, { timeout: 5000 })
     .catch(() => {});
   const finalAction = await readReadout();
   const actionFrames = actFrames.filter((p) => /"type"\s*:\s*"event"/.test(p) && /fx-action-menu/.test(p)).slice(-3);
@@ -1731,10 +1731,13 @@ await page.evaluate(() => { document.querySelectorAll('link[rel="stylesheet"]').
   await hp.waitForTimeout(500);
 
   // (a) the dialog card: the role, the modal promise, a label that resolves to
-  //     text, and a focus target that exists in the document.
+  //     text, and a focus target that exists in the document. the overlay takes
+  //     only the minted id and carries no hook, but the dialog's own field does
+  //     (`hx-dialog-field`) and the card is that field's closest `[role]` — so
+  //     the hook still anchors the exact card the old wrapper id reached.
   const dialog = await hp.evaluate(() => {
-    const overlay = document.getElementById("hx-dialog");
-    const card = overlay ? overlay.querySelector('[role="dialog"]') : null;
+    const field = document.querySelector('[data-testid="hx-dialog-field"]');
+    const card = field ? field.closest('[role="dialog"]') : null;
     if (!card) return { card: false };
     const labelID = card.getAttribute("aria-labelledby");
     const label = labelID ? document.getElementById(labelID) : null;
@@ -1757,7 +1760,7 @@ await page.evaluate(() => { document.querySelectorAll('link[rel="stylesheet"]').
   // (b) the menu: the role, the roving marker, and exactly one tab stop after
   //     the bind pass — polled, never a single sample.
   const menuShape = await hp.evaluate(() => {
-    const menu = document.getElementById("hx-menu");
+    const menu = document.querySelector('[data-testid="hx-menu"]');
     if (!menu) return { menu: false };
     return {
       menu: true,
@@ -1774,21 +1777,24 @@ await page.evaluate(() => { document.querySelectorAll('link[rel="stylesheet"]').
   let menuStops = -1;
   try {
     await hp.waitForFunction(
-      () => document.getElementById("hx-menu")?.querySelectorAll('[tabindex="0"]').length === 1,
+      () => document.querySelector('[data-testid="hx-menu"]')?.querySelectorAll('[tabindex="0"]').length === 1,
       null,
       { timeout: 5000 },
     );
-    menuStops = await hp.evaluate(() => document.getElementById("hx-menu").querySelectorAll('[tabindex="0"]').length);
+    menuStops = await hp.evaluate(() => document.querySelector('[data-testid="hx-menu"]').querySelectorAll('[tabindex="0"]').length);
   } catch {
-    menuStops = await hp.evaluate(() => document.getElementById("hx-menu")?.querySelectorAll('[tabindex="0"]').length ?? -1);
+    menuStops = await hp.evaluate(() => document.querySelector('[data-testid="hx-menu"]')?.querySelectorAll('[tabindex="0"]').length ?? -1);
   }
   if (menuStops === 1) ok('headless menu: the bind pass left exactly one roving tab stop (tabindex="0"), the rest -1');
   else bad(`headless menu: ${menuStops} descendant(s) carry tabindex="0" (expected exactly 1)`);
 
   // (c) the switch: a checked checkbox, the no-restore marker, and the
-  //     accessible name it advertises.
+  //     accessible name it advertises. the hook lands on the primitive's label
+  //     wrapper, so the checkbox is the input inside it — the same element the
+  //     old `#hx-switch` id named.
   const sw = await hp.evaluate(() => {
-    const input = document.getElementById("hx-switch");
+    const root = document.querySelector('[data-testid="hx-switch"]');
+    const input = root ? root.querySelector("input") : null;
     if (!input) return { input: false };
     return {
       input: true,
@@ -1807,7 +1813,7 @@ await page.evaluate(() => { document.querySelectorAll('link[rel="stylesheet"]').
   // (d) the upload zone: the button role, the keyboard tab stop, the hidden
   //     picker the engine looks up, and both transport attributes.
   const up = await hp.evaluate(() => {
-    const zone = document.getElementById("hx-upload");
+    const zone = document.querySelector('[data-testid="hx-upload"]');
     if (!zone) return { zone: false };
     return {
       zone: true,
@@ -1827,15 +1833,18 @@ await page.evaluate(() => { document.querySelectorAll('link[rel="stylesheet"]').
   // (e) zero unrequested classes: every root a primitive owns is class-free —
   //     the six the gate names, plus the drawer's second control (the scrim).
   const classes = await hp.evaluate(() => {
-    const ids = ["hx-dialog", "hx-menu", "hx-switch", "hx-popover", "hx-upload", "hx-drawer-toggle", "hx-drawer-scrim"];
-    return ids.map((id) => {
-      const el = document.getElementById(id);
-      return { id, found: !!el, className: el ? el.className : null };
-    });
+    // the dialog's own root is the card its field hook anchors (the overlay
+    // ships only a minted id); every other root carries its own hook.
+    const field = document.querySelector('[data-testid="hx-dialog-field"]');
+    const roots = [{ hook: "hx-dialog", el: field ? field.closest('[role="dialog"]') : null }];
+    for (const hook of ["hx-menu", "hx-switch", "hx-popover", "hx-upload", "hx-drawer-toggle", "hx-drawer-scrim"]) {
+      roots.push({ hook, el: document.querySelector(`[data-testid="${hook}"]`) });
+    }
+    return roots.map(({ hook, el }) => ({ hook, found: !!el, className: el ? el.className : null }));
   });
   const classed = classes.filter((c) => !c.found || c.className !== "");
   if (classed.length === 0) {
-    ok(`headless primitives: zero unrequested classes on all ${classes.length} roots (${classes.map((c) => "#" + c.id).join(", ")})`);
+    ok(`headless primitives: zero unrequested classes on all ${classes.length} roots (${classes.map((c) => `[data-testid="${c.hook}"]`).join(", ")})`);
   } else {
     bad(`headless primitives: classed roots — ${JSON.stringify(classed)}`);
   }
