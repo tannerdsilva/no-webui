@@ -10,7 +10,7 @@
 # forced it. `Tests/WebUITests/FrozenSurfaceTests.swift` fails when this
 # file and a fresh extraction diverge, naming every added and removed symbol.
 #
-# re-measured 2026-12-12: 11365 symbols across 12 modules.
+# re-measured 2026-12-12: 11407 symbols across 12 modules.
 
 ## WebUIWire
 
@@ -2637,6 +2637,9 @@ ShadowToken.lg
 ShadowToken.md
 ShadowToken.sm
 ShadowToken.xl
+SheetClassText
+SheetClassText.cssClass
+SheetClassText.init(_:)
 SheetClassToken
 SheetClassToken.cssClass
 SizeF
@@ -4532,12 +4535,22 @@ Divider
 Divider.init()
 Divider.viewNode
 Drawer
-Drawer.init(id:title:class:onDismiss:content:footer:)
-Drawer.init(target:title:class:onDismiss:content:footer:)
+Drawer.init(id:title:class:style:onDismiss:content:footer:)
+Drawer.init(target:title:class:style:onDismiss:content:footer:)
 Drawer.viewNode
 DrawerScrim
 DrawerScrim.init(id:target:class:ariaHidden:)
 DrawerScrim.viewNode
+DrawerStyle
+DrawerStyle.close
+DrawerStyle.content
+DrawerStyle.footer
+DrawerStyle.header
+DrawerStyle.init(panel:header:title:close:content:footer:scrim:)
+DrawerStyle.panel
+DrawerStyle.plain
+DrawerStyle.scrim
+DrawerStyle.title
 DrawerToggleButton
 DrawerToggleButton.init(_:id:target:ariaLabel:expanded:class:)
 DrawerToggleButton.viewNode
@@ -5422,19 +5435,46 @@ LocalizedEnvironment.strings
 Logger.emit(_:observers:)
 Menu
 Menu.init(id:class:openSerial:roving:control:content:)
-Menu.init(items:id:class:openSerial:onSelect:)
-Menu.init(items:target:class:openSerial:onSelect:)
+Menu.init(items:id:class:openSerial:roving:header:search:panel:placement:cursor:extraClass:style:onSelect:)
+Menu.init(items:target:class:openSerial:roving:header:search:panel:placement:cursor:extraClass:style:onSelect:)
 Menu.init(root:class:openSerial:roving:control:content:)
 Menu.viewNode
 MenuItem
+MenuItem.action
+MenuItem.active
+MenuItem.avatar
 MenuItem.destructive
 MenuItem.disabled
+MenuItem.hasSubmenu
+MenuItem.hint
 MenuItem.icon
-MenuItem.id
-MenuItem.init(_:id:icon:shortcut:disabled:destructive:separator:)
+MenuItem.init(_:shortcut:icon:disabled:avatar:hint:active:destructive:submenu:separator:section:submenuItems:action:)
 MenuItem.label
+MenuItem.section
 MenuItem.separator
 MenuItem.shortcut
+MenuItem.submenu
+MenuItem.submenuItems
+MenuStyle
+MenuStyle.avatarChip
+MenuStyle.divider
+MenuStyle.header
+MenuStyle.init(root:panel:header:search:item:itemDanger:itemActive:itemHasSub:itemLabel:itemHint:itemShortcut:itemAvatar:avatarChip:itemIcon:section:divider:submenu:)
+MenuStyle.item
+MenuStyle.itemActive
+MenuStyle.itemAvatar
+MenuStyle.itemDanger
+MenuStyle.itemHasSub
+MenuStyle.itemHint
+MenuStyle.itemIcon
+MenuStyle.itemLabel
+MenuStyle.itemShortcut
+MenuStyle.panel
+MenuStyle.plain
+MenuStyle.root
+MenuStyle.search
+MenuStyle.section
+MenuStyle.submenu
 NoopModifier
 NoopModifier.decorate(_:into:)
 NoopModifier.init()
@@ -6345,6 +6385,7 @@ DrawerEdge.init(rawValue:)
 DrawerEdge.left
 DrawerEdge.right
 DrawerEdge.top
+DrawerStyle.drawer
 EditState
 EditState.editing
 EditState.idle
@@ -6441,6 +6482,7 @@ LoadState.idle
 LoadState.init(rawValue:)
 LoadState.loading
 LoadState.ready
+MenuStyle.menu
 MissingToken
 MissingToken.Kind
 MissingToken.Kind.init(rawValue:)

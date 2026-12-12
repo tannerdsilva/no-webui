@@ -44,7 +44,7 @@ import WebUIBlocks
 // restated default (`min-height` is already on `.button`), so dropping it is
 // visually inert; the chip row is four routed `Toggle`s now, which is the one
 // place the page gained controls (see `renderTimeControls`).
-private let showcaseBytePin = 175069
+private let showcaseBytePin = 175103
 
 // pins the showcase's live interactive surface. if a wiring migration (like
 // the WebUIButton onTap flip, or a component dropping its typed handler)
