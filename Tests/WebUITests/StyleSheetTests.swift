@@ -16,14 +16,14 @@ struct StyleSheetTests {
 	@Test("the builder accepts single rules, arrays, and control flow")
 	func builderForms() {
 		let sheet = StyleSheet(name: "probe") {
-			CSSRule(".a", [CSSDeclaration("color", "red")])
+			CSSRule(".a", [.custom(.custom("color"), .authored("red"))])
 			if true {
-				CSSRule(".b", [CSSDeclaration("color", "blue")])
+				CSSRule(".b", [.custom(.custom("color"), .authored("blue"))])
 			} else {
-				CSSRule(".b", [CSSDeclaration("color", "black")])
+				CSSRule(".b", [.custom(.custom("color"), .authored("black"))])
 			}
 			for n in 0..<2 {
-				CSSRule(".c-\(n)", [CSSDeclaration("gap", "\(n)px")])
+				CSSRule(".c-\(n)", [.gap(.px(n))])
 			}
 			LayoutStyles.complete
 		}
@@ -54,8 +54,8 @@ struct StyleSheetTests {
 	@Test("the css payload is the order statement plus the named layer block")
 	func cssShape() {
 		let sheet = StyleSheet(name: "probe") {
-			CSSRule(".host-card", [CSSDeclaration("padding", "1rem")])
-			CSSRule(".host-card__title", [CSSDeclaration("font-weight", "700")])
+			CSSRule(".host-card", [.padding(.rem(1))])
+			CSSRule(".host-card__title", [.custom(.custom("font-weight"), .authored("700"))])
 		}
 		let css = sheet.css
 		#expect(css.hasPrefix("@layer webui, webui.utilities, host;\n@layer host {\n"))
@@ -69,7 +69,7 @@ struct StyleSheetTests {
 	@Test("a layer-scoped sheet rides the named layer")
 	func explicitLayerRidesTheLayer() {
 		let sheet = StyleSheet(name: "util", layer: .utilities) {
-			CSSRule(".util-x", [CSSDeclaration("display", "grid")])
+			CSSRule(".util-x", [.display(.grid)])
 		}
 		#expect(sheet.css.hasPrefix("@layer webui, webui.utilities, host;\n@layer webui.utilities {\n"))
 		#expect(sheet.css.contains("  .util-x {\n    display: grid;\n  }"))
@@ -82,7 +82,7 @@ struct StyleSheetTests {
 			body: { Raw(.trusted("<button class=\"button button--primary\">go</button>")) },
 			styleSheets: [
 				StyleSheet(name: "probe") {
-					CSSRule(".button--primary", [CSSDeclaration("background", "rgb(240, 20, 20)")])
+					CSSRule(".button--primary", [.custom(.custom("background"), .authored("rgb(240, 20, 20)"))])
 				}
 			],
 			stylesheetURL: nil
@@ -112,7 +112,7 @@ struct StyleSheetTests {
 			title: "t",
 			body: { Raw(.trusted("<p>x</p>")) },
 			styleSheets: [
-				StyleSheet(name: "probe") { CSSRule(".x", [CSSDeclaration("color", "red")]) }
+				StyleSheet(name: "probe") { CSSRule(".x", [.custom(.custom("color"), .authored("red"))]) }
 			],
 			stylesheetURL: "/__assets/css.abc"
 		).markup.html

@@ -120,7 +120,7 @@ struct CascadeLayerTests {
 		#expect(!working.contains("@layer host"), "the working sheet declares a host layer")
 
 		let sheet = StyleSheet(name: "probe") {
-			CSSRule(".x", [CSSDeclaration("color", "red")])
+			CSSRule(".x", [.custom(.custom("color"), .authored("red"))])
 		}
 		#expect(sheet.css.hasPrefix("@layer webui, webui.utilities, host;"))
 		#expect(sheet.css.contains("@layer host {\n  .x {\n    color: red;\n  }"))

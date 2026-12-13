@@ -366,7 +366,11 @@ func generateSpacingClasses() {
     let rules = generateSpacingClasses([4, 8, 16])
     #expect(rules.count == 3)
     #expect(rules[0].selector == ".spacing-4")
-    #expect(rules[0].declarations[0] == CSSDeclaration("gap", "4px"))
+    // the old pair comparison, decomposed: a declaration's property and
+    // value ARE the css it emits, so this is the same predicate — the
+    // assertion reads the projection, the declaration stays string-free
+    #expect(rules[0].declarations[0].property == "gap")
+    #expect(rules[0].declarations[0].value == "4px")
 }
 
 @Test("generateAlignmentClasses produces correct rules")
@@ -374,7 +378,8 @@ func generateAlignmentClasses() {
     let rules = generateAlignmentClasses(["flex-start", "center"])
     #expect(rules.count == 2)
     #expect(rules[0].selector == ".align-flex-start")
-    #expect(rules[0].declarations[0] == CSSDeclaration("align-items", "flex-start"))
+    #expect(rules[0].declarations[0].property == "align-items")
+    #expect(rules[0].declarations[0].value == "flex-start")
 }
 
 // MARK: - Full Pipeline Integration Test

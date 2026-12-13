@@ -124,8 +124,8 @@ public struct CSSMediaQuery: Sendable, Hashable, BufferRendering, CSSWritable {
 /// a named `@keyframes` animation, the block a transition or a spinner refers to by name.
 public struct CSSKeyframes: Sendable, BufferRendering, CSSWritable {
     public let name: String
-    public let keyframes: [(String, [CSSDeclaration])]
-    public init(_ name: String, _ keyframes: [(String, [CSSDeclaration])]) {
+    public let keyframes: [(String, [StyleDecl])]
+    public init(_ name: String, _ keyframes: [(String, [StyleDecl])]) {
         self.name = name
         self.keyframes = keyframes
     }
@@ -182,9 +182,9 @@ public struct CSSKeyframes: Sendable, BufferRendering, CSSWritable {
 // MARK: - CSSFontFace
 /// a `@font-face` block declaring one typeface and where its bytes come from.
 public struct CSSFontFace: Sendable, BufferRendering {
-    public let declarations: [CSSDeclaration]
+    public let declarations: [StyleDecl]
 
-    public init(_ declarations: [CSSDeclaration]) {
+    public init(_ declarations: [StyleDecl]) {
         self.declarations = declarations
     }
     public func render(into buffer: inout HTMLBuffer) {

@@ -22,8 +22,8 @@ struct UnifiedCSSASTTests {
 	@Test("a stylesheet emits the bytes it emitted before the unification")
 	func stylesheetBytes() {
 		let two = CSSStylesheet([
-			CSSRule(".a", [CSSDeclaration("color", "red")]),
-			CSSRule(".b", [CSSDeclaration("padding", "1rem"), CSSDeclaration("gap", "2px")]),
+			CSSRule(".a", [.custom(.custom("color"), .authored("red"))]),
+			CSSRule(".b", [.padding(.rem(1)), .gap(.px(2))]),
 		])
 		#expect(two.markup.html == """
 			.a {
@@ -36,7 +36,7 @@ struct UnifiedCSSASTTests {
 			}
 			""")
 
-		let one = CSSStylesheet([CSSRule(".solo", [CSSDeclaration("display", "grid")])])
+		let one = CSSStylesheet([CSSRule(".solo", [.display(.grid)])])
 		#expect(one.markup.html == """
 			.solo {
 			  display: grid;
@@ -61,8 +61,8 @@ struct UnifiedCSSASTTests {
 	@Test("a media query indents its rules and drops the blank line between them")
 	func mediaQueryBytes() {
 		let two = CSSMediaQuery("min-width: 600px", rules: [
-			CSSRule(".m1", [CSSDeclaration("color", "red")]),
-			CSSRule(".m2", [CSSDeclaration("padding", "1rem"), CSSDeclaration("gap", "2px")]),
+			CSSRule(".m1", [.custom(.custom("color"), .authored("red"))]),
+			CSSRule(".m2", [.padding(.rem(1)), .gap(.px(2))]),
 		])
 		#expect(two.markup.html == """
 			@media (min-width: 600px) {
@@ -76,7 +76,7 @@ struct UnifiedCSSASTTests {
 			}
 			""")
 
-		let one = CSSMediaQuery("print", rules: [CSSRule(".p", [CSSDeclaration("display", "none")])])
+		let one = CSSMediaQuery("print", rules: [CSSRule(".p", [.display(.none)])])
 		#expect(one.markup.html == """
 			@media (print) {
 			  .p {
@@ -98,8 +98,8 @@ struct UnifiedCSSASTTests {
 	@Test("a keyframes block emits the bytes it emitted before the unification")
 	func keyframeBytes() {
 		let two = CSSKeyframes("spin", [
-			("from", [CSSDeclaration("transform", "rotate(0deg)")]),
-			("to", [CSSDeclaration("transform", "rotate(360deg)"), CSSDeclaration("opacity", "0.5")]),
+			("from", [.custom(.custom("transform"), .authored("rotate(0deg)"))]),
+			("to", [.custom(.custom("transform"), .authored("rotate(360deg)")), .opacity(0.5)]),
 		])
 		#expect(two.markup.html == """
 			@keyframes spin {
@@ -113,7 +113,7 @@ struct UnifiedCSSASTTests {
 			}
 			""")
 
-		let one = CSSKeyframes("fade", [("50%", [CSSDeclaration("opacity", "0.25")])])
+		let one = CSSKeyframes("fade", [("50%", [.opacity(0.25)])])
 		#expect(one.markup.html == """
 			@keyframes fade {
 			  50% {
@@ -128,8 +128,8 @@ struct UnifiedCSSASTTests {
 	@Test("a host sheet emits the bytes it emitted before the unification")
 	func styleSheetBytes() {
 		let two = StyleSheet(name: "probe") {
-			CSSRule(".host-card", [CSSDeclaration("padding", "1rem")])
-			CSSRule(".host-card__title", [CSSDeclaration("font-weight", "700")])
+			CSSRule(".host-card", [.padding(.rem(1))])
+			CSSRule(".host-card__title", [.custom(.custom("font-weight"), .authored("700"))])
 		}
 		#expect(two.css == """
 			@layer webui, webui.utilities, host;
@@ -153,7 +153,7 @@ struct UnifiedCSSASTTests {
 			""")
 
 		let utilities = StyleSheet(name: "util", layer: .utilities) {
-			CSSRule(".util-x", [CSSDeclaration("display", "grid")])
+			CSSRule(".util-x", [.display(.grid)])
 		}
 		#expect(utilities.css == """
 			@layer webui, webui.utilities, host;
@@ -169,16 +169,16 @@ struct UnifiedCSSASTTests {
 
 	@Test("every css artifact's byte door and text door are one pass")
 	func byteDoorsAgree() {
-		let sheet = CSSStylesheet([CSSRule(".a", [CSSDeclaration("color", "red")])])
+		let sheet = CSSStylesheet([CSSRule(".a", [.custom(.custom("color"), .authored("red"))])])
 		#expect(Self.bytes(sheet) == Array(sheet.markup.html.utf8))
 
-		let media = CSSMediaQuery("print", rules: [CSSRule(".p", [CSSDeclaration("display", "none")])])
+		let media = CSSMediaQuery("print", rules: [CSSRule(".p", [.display(.none)])])
 		#expect(Self.bytes(media) == Array(media.markup.html.utf8))
 
-		let frames = CSSKeyframes("fade", [("50%", [CSSDeclaration("opacity", "0.25")])])
+		let frames = CSSKeyframes("fade", [("50%", [.opacity(0.25)])])
 		#expect(Self.bytes(frames) == Array(frames.markup.html.utf8))
 
-		let host = StyleSheet(name: "probe") { CSSRule(".host", [CSSDeclaration("padding", "1rem")]) }
+		let host = StyleSheet(name: "probe") { CSSRule(".host", [.padding(.rem(1))]) }
 		#expect(Self.bytes(host) == Array(host.css.utf8))
 	}
 
@@ -318,9 +318,9 @@ struct UnifiedCSSASTTests {
 		let doc = HTMLDocument(
 			title: "b11",
 			body: { Div { Text("x") }.background(.primary) },
-			styles: CSSStylesheet([CSSRule(".fw", [CSSDeclaration("color", "red")])]),
+			styles: CSSStylesheet([CSSRule(".fw", [.custom(.custom("color"), .authored("red"))])]),
 			rawStyles: ["/* a note */\n.raw { color: red; }", ""],
-			styleSheets: [StyleSheet(name: "probe") { CSSRule(".host", [CSSDeclaration("padding", "1rem")]) }],
+			styleSheets: [StyleSheet(name: "probe") { CSSRule(".host", [.padding(.rem(1))]) }],
 			includeRuntime: false,
 			themePrelude: false,
 			icon: "",
@@ -353,7 +353,7 @@ struct UnifiedCSSASTTests {
 		let doc = HTMLDocument(
 			title: "b11",
 			body: { Div { Text("x") } },
-			styles: CSSStylesheet([CSSRule(".fw", [CSSDeclaration("color", "red")])]),
+			styles: CSSStylesheet([CSSRule(".fw", [.custom(.custom("color"), .authored("red"))])]),
 			rawStyles: [".a{color:red}"],
 			includeRuntime: false,
 			themePrelude: false,
@@ -390,8 +390,8 @@ struct UnifiedCSSASTTests {
 	func documentMatchesTheStringMinifier() throws {
 		// the same parts, assembled the way the pre-B11 document assembled them:
 		// joined on a blank line, then minified. the byte pass must agree.
-		let framework = CSSRule(".fw", [CSSDeclaration("color", "red")])
-		let host = StyleSheet(name: "probe") { CSSRule(".host", [CSSDeclaration("padding", "1rem")]) }
+		let framework = CSSRule(".fw", [.custom(.custom("color"), .authored("red"))])
+		let host = StyleSheet(name: "probe") { CSSRule(".host", [.padding(.rem(1))]) }
 		let raw = "/* a note */\n.raw { color: red; }"
 		let expected = minifyCSS([
 			CSSStylesheet([framework]).markup.html,

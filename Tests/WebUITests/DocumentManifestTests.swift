@@ -230,9 +230,9 @@ struct DocumentManifestTests {
 		let doc = HTMLDocument(
 			title: "T10 pin",
 			body: { node },
-			styles: CSSStylesheet([CSSRule(".pinned", [CSSDeclaration("color", "red")])]),
+			styles: CSSStylesheet([CSSRule(".pinned", [.custom(.custom("color"), .authored("red"))])]),
 			rawStyles: ["/* raw */ .raw { color: blue; }"],
-			styleSheets: [StyleSheet(name: "pin") { CSSRule(".host-pin", [CSSDeclaration("padding", "1rem")]) }],
+			styleSheets: [StyleSheet(name: "pin") { CSSRule(".host-pin", [.padding(.rem(1))]) }],
 			head: "<meta name=\"pin\" content=\"1\">",
 			headContent: .script(src: "/pin.js"),
 			bodyAttributes: "data-pin=\"body\"",

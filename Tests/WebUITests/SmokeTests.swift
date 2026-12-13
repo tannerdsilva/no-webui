@@ -1178,7 +1178,7 @@ struct DocumentTests {
         let doc = HTMLDocument(
             title: "Test",
             body: { Paragraph("Hello") },
-            styles: CSSStylesheet([CSSRule("p", [CSSDeclaration("color", "red")])]),
+            styles: CSSStylesheet([CSSRule("p", [.custom(.custom("color"), .authored("red"))])]),
             scripts: "console.log('test');"
         )
         let html = doc.markup.html
@@ -1206,7 +1206,7 @@ struct DocumentTests {
         let doc = HTMLDocument(
             title: "Dev",
             body: { Paragraph("Dev") },
-            styles: CSSStylesheet([CSSRule("p", [CSSDeclaration("color", "red")])]),
+            styles: CSSStylesheet([CSSRule("p", [.custom(.custom("color"), .authored("red"))])]),
             scripts: "console.log('dev');",
             devMode: true
         )
@@ -1277,8 +1277,8 @@ struct CSSSystemTests {
     @Test("CSSStylesheet renders multiple rules")
     func stylesheetMultipleRules() {
         let sheet = CSSStylesheet([
-            CSSRule("body", [CSSDeclaration("margin", "0"), CSSDeclaration("padding", "0")]),
-            CSSRule("p", [CSSDeclaration("color", "#333")]),
+            CSSRule("body", [.margin(.zero), .padding(.zero)]),
+            CSSRule("p", [.custom(.custom("color"), .authored("#333"))]),
         ])
         let css = sheet.markup.html
         #expect(css.contains("body {"))
@@ -1291,8 +1291,8 @@ struct CSSSystemTests {
     @Test("CSSMediaQuery wraps rules")
     func mediaQueryWraps() {
         let mq = CSSMediaQuery("prefers-color-scheme: dark", rules: [
-            CSSRule(":root", [CSSDeclaration("--bg", "#000")]),
-            CSSRule("body", [CSSDeclaration("color", "#fff")]),
+            CSSRule(":root", [.custom(.custom("--bg"), .authored("#000"))]),
+            CSSRule("body", [.custom(.custom("color"), .authored("#fff"))]),
         ])
         let css = mq.markup.html
         #expect(css.contains("@media (prefers-color-scheme: dark) {"))
@@ -1303,8 +1303,8 @@ struct CSSSystemTests {
     @Test("CSSKeyframes renders animation")
     func keyframesRenders() {
         let kf = CSSKeyframes("slideIn", [
-            ("from", [CSSDeclaration("transform", "translateX(-100%)"), CSSDeclaration("opacity", "0")]),
-            ("to", [CSSDeclaration("transform", "translateX(0)"), CSSDeclaration("opacity", "1")]),
+            ("from", [.custom(.custom("transform"), .authored("translateX(-100%)")), .opacity(0)]),
+            ("to", [.custom(.custom("transform"), .authored("translateX(0)")), .opacity(1)]),
         ])
         let css = kf.markup.html
         #expect(css.contains("@keyframes slideIn {"))
@@ -1317,8 +1317,8 @@ struct CSSSystemTests {
     @Test("CSSFontFace renders")
     func fontFaceRenders() {
         let ff = CSSFontFace([
-            CSSDeclaration("font-family", "\"Custom Font\""),
-            CSSDeclaration("src", "url('/fonts/custom.woff2')"),
+            .custom(.custom("font-family"), .authored("\"Custom Font\"")),
+            .custom(.custom("src"), .authored("url('/fonts/custom.woff2')")),
         ])
         let css = ff.markup.html
         #expect(css.contains("@font-face {"))
@@ -1622,7 +1622,7 @@ struct IntegrationTests {
         let doc = HTMLDocument(
             title: "WebUI Smoke Test",
             body: { body },
-            styles: CSSStylesheet([CSSRule(":root", [CSSDeclaration("--color-primary-500", "#6366f1")])]),
+            styles: CSSStylesheet([CSSRule(":root", [.custom(.custom("--color-primary-500"), .authored("#6366f1"))])]),
             scripts: "console.log('smoke test');",
             head: "<meta name=\"description\" content=\"Smoke test\">"
         )

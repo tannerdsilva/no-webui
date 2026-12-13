@@ -35,10 +35,10 @@ private enum ParityFixtures {
 		defaultMode: .light,
 		rules: [
 			CSSRule(".user-bubble", [
-				CSSDeclaration("background", "var(--chat-user-bubble)"),
-				CSSDeclaration("border-radius", "var(--radius-lg)"),
+				.custom(.custom("background"), .authored("var(--chat-user-bubble)")),
+				.cornerRadius(.lg),
 			]),
-			CSSRule(".ai-bubble", [CSSDeclaration("color", "var(--color-text)")]),
+			CSSRule(".ai-bubble", [.color(.text)]),
 		],
 		aliases: [TokenAlias("--bg", .colorBg), TokenAlias("--fg", .colorText)]
 	)
@@ -47,7 +47,7 @@ private enum ParityFixtures {
 
 	static let aliasOnly = WebUITheme(aliases: [TokenAlias("--surface", .colorBg)])
 
-	static let rulesOnly = WebUITheme(rules: [CSSRule(".x", [CSSDeclaration("a", "b")])])
+	static let rulesOnly = WebUITheme(rules: [CSSRule(".x", [.custom(.custom("a"), .authored("b"))])])
 
 	static let all: [(name: String, theme: WebUITheme)] = [
 		("standard", standard),
@@ -74,7 +74,7 @@ private enum ParityCatalog: ThemeCatalog {
 				),
 				dark: ThemePalette(tokens: [.colorBg: "#101014", .colorText: "#F2F2F2"]),
 				defaultMode: .light,
-				rules: [CSSRule(".alpha", [CSSDeclaration("color", "var(--color-text)")])],
+				rules: [CSSRule(".alpha", [.color(.text)])],
 				aliases: [TokenAlias("--bg", .colorBg)]
 			)
 		}

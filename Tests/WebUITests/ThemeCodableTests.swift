@@ -24,7 +24,7 @@ struct ThemeCodableTests {
 			palette: lightPalette,
 			dark: darkPalette,
 			defaultMode: .dark,
-			rules: [CSSRule(".x", [CSSDeclaration("color", "red")])]
+			rules: [CSSRule(".x", [.custom(.custom("color"), .authored("red"))])]
 		)
 		let data = try JSONEncoder().encode(theme)
 		let back = try JSONDecoder().decode(WebUITheme.self, from: data)

@@ -18,6 +18,17 @@ import WebUIWire
 // 5. the behavior and drag-drop doors mint the client-facing spelling from a
 //    `StorageKey` / `DragGroup` conformance instead of trusting a string.
 
+// MARK: - the typed byte door
+
+/// the typed attribute door's bytes, as text — the string-free spelling of the
+/// pair `render()` builds. the identity assertions below keep the `render()`
+/// expectation and compare the byte door beside it.
+private func typedAttributeText(_ value: some HTMLAttributeWritable) -> String {
+	var bytes: [UInt8] = []
+	value.writeAttribute(into: &bytes)
+	return String(decoding: bytes, as: UTF8.self)
+}
+
 // MARK: - fixtures
 
 /// a typed dom-id scope of the shape a page declares.
@@ -178,13 +189,17 @@ struct TypedIdentifierAttributesTests {
 		#expect(Aria.controlsToken(token).key == "aria-controls")
 		#expect(Aria.labelledbyToken(token).value == token.domID)
 		#expect(Aria.labelledbyToken(token).render() == " aria-labelledby=\"\(token.domID)\"")
+		#expect(typedAttributeText(Aria.labelledbyToken(token)) == " aria-labelledby=\"\(token.domID)\"")
 	}
 
 	@Test("the aria scoped doors carry a declaration-site id")
 	func ariaScopedDoors() {
 		#expect(Aria.labelledbyScoped(localID).render() == " aria-labelledby=\"\(localID.domID)\"")
+		#expect(typedAttributeText(Aria.labelledbyScoped(localID)) == " aria-labelledby=\"\(localID.domID)\"")
 		#expect(Aria.describedbyScoped(localID).render() == " aria-describedby=\"\(localID.domID)\"")
+		#expect(typedAttributeText(Aria.describedbyScoped(localID)) == " aria-describedby=\"\(localID.domID)\"")
 		#expect(Aria.controlsScoped(localID).render() == " aria-controls=\"\(localID.domID)\"")
+		#expect(typedAttributeText(Aria.controlsScoped(localID)) == " aria-controls=\"\(localID.domID)\"")
 	}
 
 	@Test("the aria factories use the rendered id")

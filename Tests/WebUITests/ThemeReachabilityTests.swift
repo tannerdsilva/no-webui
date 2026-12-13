@@ -9,7 +9,7 @@ import WebUIDesignSystem
 
 /// file-scope, not a method: a type declared inside a test cannot close over the suite's `self`.
 private func rule(_ css: String) -> CSSRule {
-	CSSRule(".x", [CSSDeclaration("color", css)])
+	CSSRule(".x", [.custom(.custom("color"), .authored(css))])
 }
 
 @Suite("token reachability")

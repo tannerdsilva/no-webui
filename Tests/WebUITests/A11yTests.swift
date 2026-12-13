@@ -8,6 +8,18 @@ import WebUIDesignSystem
 // is proven on its bytes and escaping, and the framework's own pages —
 // showcase + every block — are proven clean end to end.
 
+// MARK: - the typed door
+
+/// the typed attribute door's bytes, as text — the string-free spelling of the
+/// ` aria-name="value"` pair `render()` builds. every aria assertion below keeps
+/// the `render()` expectation and puts this door beside it, so the two spellings
+/// cannot drift.
+private func typedAttributeText(_ value: some HTMLAttributeWritable) -> String {
+	var bytes: [UInt8] = []
+	value.writeAttribute(into: &bytes)
+	return String(decoding: bytes, as: UTF8.self)
+}
+
 @Suite struct A11yTests {
 
 	// MARK: the six rules fire
@@ -122,10 +134,13 @@ import WebUIDesignSystem
 	@Test func ariaRenderProducesAnEscapedAttributePair() {
 		let rendered = Aria.label("a\"b<c>").render()
 		#expect(rendered == " aria-label=\"a&quot;b&lt;c&gt;\"")
+		// the typed door emits the same pair with no `String` on the path
+		#expect(typedAttributeText(Aria.label("a\"b<c>")) == rendered)
 	}
 
 	@Test func ariaRoleRenderIsEscaped() {
 		#expect(AriaRole.status.render() == " role=\"status\"")
+		#expect(typedAttributeText(AriaRole.status) == " role=\"status\"")
 	}
 
 	@Test func ariaAttributesComposeRoleFirst() {
@@ -158,6 +173,7 @@ import WebUIDesignSystem
 		// deprecated track slider emitted — byte-identically, with no `Aria` change.
 		#expect(Slider(value: 50, in: 0...100).markup.html.contains("value=\"50\""))
 		#expect(Aria.valuenowDouble(50.0).render() == " aria-valuenow=\"50.0\"")
+		#expect(typedAttributeText(Aria.valuenowDouble(50.0)) == " aria-valuenow=\"50.0\"")
 	}
 
 	@Test func migratedEmittersStayA11yClean() {

@@ -10,8 +10,8 @@ import WebUIDesignSystem
 // a compile error, and the runtime tests below exercise the generated witness.
 
 extension CSSRule {
-	static let chatBubble = CSSRule(".chat-bubble", [CSSDeclaration("background", "var(--color-bg-subtle)")])
-	static let streamDots = CSSRule(".stream-dots", [CSSDeclaration("animation", "blink 1s step-end infinite")])
+	static let chatBubble = CSSRule(".chat-bubble", [.background(.backgroundSubtle)])
+	static let streamDots = CSSRule(".stream-dots", [.custom(.custom("animation"), .authored("blink 1s step-end infinite"))])
 }
 
 @Theme

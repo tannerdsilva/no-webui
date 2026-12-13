@@ -372,7 +372,7 @@ func erasedViewsDoorRenders() {
 
 @Test("CSSRule renders correctly")
 func cssRuleRenders() {
-    let rule = CSSRule(".button", [CSSDeclaration("color", "red"), CSSDeclaration("font-size", "14px")])
+    let rule = CSSRule(".button", [.custom(.custom("color"), .authored("red")), .fontSize(.px(14))])
     let rendered = CSSStylesheet([rule]).markup.html
     #expect(rendered.contains(".button {"))
     #expect(rendered.contains("color: red;"))
@@ -382,8 +382,8 @@ func cssRuleRenders() {
 @Test("CSSStylesheet renders multiple rules")
 func cssStylesheetRendersMultiple() {
     let sheet = CSSStylesheet([
-        CSSRule("body", [CSSDeclaration("margin", "0")]),
-        CSSRule("p", [CSSDeclaration("color", "#333")]),
+        CSSRule("body", [.margin(.zero)]),
+        CSSRule("p", [.custom(.custom("color"), .authored("#333"))]),
     ])
     let rendered = sheet.markup.html
     #expect(rendered.contains("body {"))
@@ -393,7 +393,7 @@ func cssStylesheetRendersMultiple() {
 @Test("CSSMediaQuery renders correctly")
 func cssMediaQueryRenders() {
     let mq = CSSMediaQuery("prefers-color-scheme: dark", rules: [
-        CSSRule(":root", [CSSDeclaration("--color-bg", "#000")])
+        CSSRule(":root", [.custom(.custom("--color-bg"), .authored("#000"))])
     ])
     let rendered = mq.markup.html
     #expect(rendered.contains("@media (prefers-color-scheme: dark)"))
@@ -403,8 +403,8 @@ func cssMediaQueryRenders() {
 @Test("CSSKeyframes renders correctly")
 func cssKeyframesRenders() {
     let kf = CSSKeyframes("fadeIn", [
-        ("from", [CSSDeclaration("opacity", "0")]),
-        ("to", [CSSDeclaration("opacity", "1")]),
+        ("from", [.opacity(0)]),
+        ("to", [.opacity(1)]),
     ])
     let rendered = kf.markup.html
     #expect(rendered.contains("@keyframes fadeIn"))
@@ -460,7 +460,7 @@ func htmlDocumentRenders() {
     let doc = HTMLDocument(
         title: "Test Page",
         body: { Raw(.trusted("<p>Hello</p>")) },
-        styles: CSSStylesheet([CSSRule("p", [CSSDeclaration("color", "red")])]),
+        styles: CSSStylesheet([CSSRule("p", [.custom(.custom("color"), .authored("red"))])]),
         scripts: "console.log('hello');"
     )
     let html = doc.markup.html
@@ -479,7 +479,7 @@ func htmlDocumentDevMode() {
     let doc = HTMLDocument(
         title: "Dev",
         body: { Raw(.trusted("<p>Dev mode</p>")) },
-        styles: CSSStylesheet([CSSRule("p", [CSSDeclaration("color", "red")])]),
+        styles: CSSStylesheet([CSSRule("p", [.custom(.custom("color"), .authored("red"))])]),
         scripts: "console.log('dev');",
         devMode: true
     )
@@ -879,7 +879,7 @@ func htmlDocumentWithTheme() {
     let doc = HTMLDocument(
         title: "WebUI App",
         body: { Raw(.trusted(body)) },
-        styles: CSSStylesheet([CSSRule(":root", [CSSDeclaration("--color-primary-500", "#6366f1")])]),
+        styles: CSSStylesheet([CSSRule(":root", [.custom(.custom("--color-primary-500"), .authored("#6366f1"))])]),
         head: "<meta name=\"theme-color\" content=\"#6366f1\">"
     )
 

@@ -64,8 +64,8 @@ struct WebUIThemeTests {
 		let theme = WebUITheme(
 			tokens: [.colorPrimarySolid: "#6c8cff"],
 			rules: [
-				CSSRule(".user-bubble", [CSSDeclaration("background", "var(--chat-user-bubble)")]),
-				CSSRule(".ai-bubble", [CSSDeclaration("border-radius", "var(--radius-lg)")]),
+				CSSRule(".user-bubble", [.custom(.custom("background"), .authored("var(--chat-user-bubble)"))]),
+				CSSRule(".ai-bubble", [.cornerRadius(.lg)]),
 			]
 		)
 		let css = theme.stylesheet()
@@ -82,12 +82,12 @@ struct WebUIThemeTests {
 		let base = WebUITheme(
 			tokens: [.colorPrimarySolid: "#6366f1", .colorBg: "#ffffff"],
 			defaultMode: .light,
-			rules: [CSSRule(".a", [CSSDeclaration("color", "red")])]
+			rules: [CSSRule(".a", [.custom(.custom("color"), .authored("red"))])]
 		)
 		let overlay = WebUITheme(
 			tokens: [.colorPrimarySolid: "#6c8cff"],
 			customTokens: ["--accent": "#123456"],
-			rules: [CSSRule(".b", [CSSDeclaration("color", "blue")])]
+			rules: [CSSRule(".b", [.custom(.custom("color"), .authored("blue"))])]
 		)
 		let merged = base.overlaying(overlay)
 		#expect(merged.palette.tokens[.colorPrimarySolid] == "#6c8cff")
@@ -145,7 +145,7 @@ struct WebUIDocumentThemeTests {
 			tokens: [.colorPrimarySolid: "#6c8cff"],
 			customTokens: ["--chat-user-bubble": "#2a2a2e"],
 			defaultMode: .dark,
-			rules: [CSSRule(".user-bubble", [CSSDeclaration("border-radius", "var(--radius-lg)")])]
+			rules: [CSSRule(".user-bubble", [.cornerRadius(.lg)])]
 		)
 		let html = WebUIDocument(title: "t", body: { Raw(.trusted("<p>hi</p>")) }, theme: theme).markup.html
 		#expect(html.contains("color-scheme: dark;"))
