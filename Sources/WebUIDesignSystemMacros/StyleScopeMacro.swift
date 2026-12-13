@@ -124,13 +124,19 @@ public struct StyleScopeMacro: MemberMacro, ExtensionMacro {
 
 /// a compile-time note, never a warning or an error: a composed member degrades
 /// the scope to the runtime compiler, which compiles the same sheet.
+///
+/// `DiagnosticMessage` requires a `MessageID` carrying a domain and an id, so a
+/// standalone note cannot ride the library's `MacroExpansionNoteMessage` (a
+/// `NoteMessage`, not a `DiagnosticMessage`). the id is the type's own name —
+/// the spelling swift-syntax uses for its macro messages — instead of a
+/// hand-typed literal the id census would have to exempt.
 struct StyleScopeFallbackNote: DiagnosticMessage {
 	let message: String
 
 	var severity: DiagnosticSeverity { .note }
 
 	var diagnosticID: MessageID {
-		MessageID(domain: "WebUIDesignSystemMacros", id: "StyleScopeFallback")
+		MessageID(domain: "WebUIDesignSystemMacros", id: String(describing: Self.self))
 	}
 
 	init(scope: String, member: String) {
