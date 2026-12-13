@@ -87,11 +87,35 @@ public enum CanvaRenderer {
 	/// `palette` is the appearance the page is in: the default is the light
 	/// sheet, and a dark frame is the same call with
 	/// `SurfacePalette(appearance: .dark)`.
+	///
+	/// this door mints the visible-id array. a caller that paints every frame
+	/// hands its own buffer to
+	/// ``render(scene:camera:chrome:palette:visibleScratch:into:)`` instead and
+	/// allocates nothing per frame.
 	public static func render<C: GraphicsContext>(
 		scene: CanvaScene,
 		camera: CanvasCamera,
 		chrome: CanvaChrome,
 		palette: SurfacePalette = SurfacePalette(appearance: .light),
+		into context: inout C
+	) {
+		var scratch: [UInt32] = []
+		render(scene: scene, camera: camera, chrome: chrome, palette: palette,
+			visibleScratch: &scratch, into: &context)
+	}
+
+	/// draw one frame of `scene`, reusing `visibleScratch` for its visible ids.
+	///
+	/// the buffer is the caller's: ``CanvaScene/ids(in:into:)`` replaces its
+	/// contents and keeps its capacity, so a steady-state frame neither mints
+	/// nor grows an array. the frame is otherwise byte-for-byte the five-argument
+	/// door's.
+	public static func render<C: GraphicsContext>(
+		scene: CanvaScene,
+		camera: CanvasCamera,
+		chrome: CanvaChrome,
+		palette: SurfacePalette = SurfacePalette(appearance: .light),
+		visibleScratch: inout [UInt32],
 		into context: inout C
 	) {
 		let transform = camera.transform
@@ -106,8 +130,8 @@ public enum CanvaRenderer {
 			drawGrid(frustum: frustum, scale: scale, color: palette.border, into: &context)
 		}
 
-		let visible = scene.ids(in: frustum)
-		for id in visible {
+		scene.ids(in: frustum, into: &visibleScratch)
+		for id in visibleScratch {
 			guard let shape = scene.shape(id: id) else { continue }
 			draw(shape: shape, cameraTransform: transform, into: &context)
 		}
@@ -149,14 +173,18 @@ public enum CanvaRenderer {
 	}
 
 	/// the camera that fits `scene`'s world bounds into `size`, with a margin.
+	///
+	/// the fit is built through ``CanvasCamera/export(viewport:zoom:offset:)``,
+	/// not the gesture initializer: a fit of a tiny document is the whole reason
+	/// that door exists (a 1×1 document at 1024² is zoom 962.56, far above the
+	/// interactive ceiling of 64), and the `.interactive` clamp would draw a
+	/// speck in the corner of the export surface.
 	public static func exportCamera(for scene: CanvaScene, size: SizeF) -> CanvasCamera {
 		let bounds = scene.worldBounds
 		let width = max(bounds.width, 1)
 		let height = max(bounds.height, 1)
-		let zoomX = size.width / width
-		let zoomY = size.height / height
-		let zoom = min(zoomX, zoomY) * 0.94
-		var camera = CanvasCamera(viewport: size, zoom: zoom, dpr: 1, offset: .zero)
+		let zoom = min(size.width / width, size.height / height) * 0.94
+		var camera = CanvasCamera.export(viewport: size, zoom: zoom, offset: .zero)
 		let centerX = bounds.minX + bounds.width / 2
 		let centerY = bounds.minY + bounds.height / 2
 		camera.center(on: PointF(x: centerX, y: centerY))
@@ -185,8 +213,7 @@ public enum CanvaRenderer {
 			}
 			return
 		}
-		let cosine = CanvaScene.cosSin(shape.rotation).0
-		let sine = CanvaScene.cosSin(shape.rotation).1
+		let (cosine, sine) = CanvaScene.cosSin(shape.rotation)
 		let local = AffineTransform2D(
 			a: cosine, b: sine,
 			c: -sine, d: cosine,
@@ -202,26 +229,49 @@ public enum CanvaRenderer {
 		context.restore()
 	}
 
-	/// the grid: one line every 256 world units, clamped to the frustum.
+	/// the adaptive grid: one line per cell, clamped to the frustum.
+	///
+	/// the step starts at 256 world units and only ever grows. the first loop
+	/// keeps a cell at least 16 device pixels wide, so a zoomed-out camera draws
+	/// a legible grid instead of a grey wash; the second caps the cells per axis
+	/// at 256, so a hostile viewport or the export zoom floor cannot blow the
+	/// display list up. both together bound one frame to at most 514 grid rects
+	/// (256 lines plus the edge line, per axis) whatever the viewport or zoom.
+	///
+	/// the walk itself is capped at that same line count: `step` grows by
+	/// doubling, never by shrinking, so the cap is a ceiling the adaptive step
+	/// already respects — and a `Float` that stops accumulating near a huge
+	/// offset cannot turn the walk into a hang.
 	private static func drawGrid<C: GraphicsContext>(
 		frustum: RectF,
 		scale: Float,
 		color: RGBA8,
 		into context: inout C
 	) {
-		let step: Float = 256
+		var step: Float = 256
+		let minPixelSpacing: Float = 16
+		let maxLinesPerAxis: Float = 256
+		while step * scale < minPixelSpacing { step *= 2 }
+		while frustum.width / step > maxLinesPerAxis || frustum.height / step > maxLinesPerAxis {
+			step *= 2
+		}
+		guard step > 0, step.isFinite else { return }
+
 		let thickness = max(1 / scale, 0.5)
-		let firstX = (frustum.minX / step).rounded(.down) * step
-		var x = firstX
-		while x <= frustum.maxX {
+		let lineCap = Int(maxLinesPerAxis) + 1
+		var x = (frustum.minX / step).rounded(.down) * step
+		var columns = 0
+		while x <= frustum.maxX, columns < lineCap {
 			context.fillRect(RectF(x: x, y: frustum.minY, width: thickness, height: frustum.height), color: color)
 			x += step
+			columns += 1
 		}
-		let firstY = (frustum.minY / step).rounded(.down) * step
-		var y = firstY
-		while y <= frustum.maxY {
+		var y = (frustum.minY / step).rounded(.down) * step
+		var rows = 0
+		while y <= frustum.maxY, rows < lineCap {
 			context.fillRect(RectF(x: frustum.minX, y: y, width: frustum.width, height: thickness), color: color)
 			y += step
+			rows += 1
 		}
 	}
 
@@ -309,11 +359,10 @@ public enum CanvaRenderer {
 	) {
 		let minimum = max(1.2 / scale, 0.4)
 		for stroke in strokes where !stroke.isEmpty {
-			let widths = stroke.widths()
 			var previous = stroke.samples[0]
 			for index in 1..<stroke.samples.count {
 				let sample = stroke.samples[index]
-				let width = max(widths[index], minimum)
+				let width = max(stroke.width(at: index), minimum)
 				let midX = (previous.x + sample.x) / 2
 				let midY = (previous.y + sample.y) / 2
 				context.fillRect(RectF(x: midX - width / 2, y: midY - width / 2,
