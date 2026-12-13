@@ -16,7 +16,7 @@ one Package.swift, one family — the swiftui-for-web stack:
    the authoritative token count is `DesignToken.tokenCount` in the generated
    `DesignTokens+Generated.swift` (every `swift build` prints it: "generated … (174
    tokens)"), and
-   `grep -rhoE '^public struct WebUI[A-Za-z]+' Sources/WebUIDesignSystemCore/*.swift | sort -u | wc -l`.
+   `grep -rhoE '^public struct WebUI[A-Za-z]+' Sources/WebUIDesignSystem/*.swift | sort -u | wc -l`.
 3. **WebUIAuth** — authentication + sessions: identity model, session tokens,
    cookies, in-memory session store behind an `AuthSessionStore` protocol,
    argon2id password verification,
@@ -38,7 +38,7 @@ are fine anywhere a comment helps — libraries, executables, plugins, tests.
 `// MARK:` remains the convention for structural navigation.
 
 the one place comments stay forbidden is the bytes a client receives: the served
-html, css, and js. `WebUIAssetTool` enforces it — `WebUICore.ProseGuard` scans
+html, css, and js. `WebUITool assets` enforces it — `WebUIWire.ProseGuard` scans
 the payloads it embeds (`webui-engine.js`, `webui-shell.js`, and the minified
 sheet) on every build and fails naming file, line and text. the
 css working file is the one place prose may *live*: `design-system.css` carries
@@ -52,8 +52,8 @@ inline comments explain code, markdown files explain architecture and APIs.
 ## build and test
 
 ```bash
-swift build             # includes the WebUIAssetPlugin + WebUIIconPlugin (auto-generates Assets+Generated.swift + DesignTokens+Generated.swift + IconLibrary.swift; WebUIEmbedPlugin for a target shipping its own Assets/webui-assets.json)
-swift test              # 1795 tests — re-count rather than trust: grep -rc '@Test' Tests/ | awk -F: '{s+=$2} END {print s}'
+swift build             # includes WebUIBuildPlugin (auto-generates Assets+Generated.swift, DesignTokens+Generated.swift, SheetClass+Generated.swift, PageScope+Generated.swift and IconLibrary.swift; WebUIEmbedPlugin for a target shipping its own Assets/webui-assets.json)
+swift test              # 4230 @Test declarations — re-count rather than trust: grep -rc '@Test' Tests/ | awk -F: '{s+=$2} END {print s}'
 swift run WebUIExample  # example server on :9090
 ```
 
@@ -79,7 +79,7 @@ traces), and copies the artifact to
 `.build/out/Products/Release-webassembly-wasm32/<product>.wasm`. the smoke server
 and the browser gate read the artifact from exactly that path — absent = `404` =
 the engine's documented degrade path, so a fresh clone runs `plugin wasm-island`
-before those probes are meaningful. `WebUIWasmTool` — the executable the
+before those probes are meaningful. `WebUITool wasm` — the executable the
 `wasm-island` verb invokes — strips custom sections and emits the `WebUIWasmInfo`
 carrier enum over it. there is no build-tool wasm plugin, and nothing
 wasm-related runs during a normal host build.
@@ -88,7 +88,7 @@ pages are engine-first: the default client runtime is `webui-engine.js`
 (`HTMLDocument`/`WebUIDocument` emit the `webui-config` meta + engine script
 automatically; `includeRuntime: false` ships no client at all — no script, no
 config meta). the wasm monolith client was deleted — the engine is the client runtime, and
-wasm survives as capability islands declared per page (see `NEXT_ARCHITECTURE.md`).
+wasm survives as capability islands declared per page (see `Documentation/ISLANDS.md`).
 
 capability islands have three doors: `Island` (render once), `ResizableIsland` (the
 client re-render loop), and `TypedIsland`/`TypedResizableIsland` (a versioned binary
@@ -106,23 +106,25 @@ for the designer workflow.
 
 | verb | how to run | what it does |
 |---|---|---|
-| `serve` | `swift package --disable-sandbox plugin serve` | hosts the WebUISmokeTest server on :9123 (long-running; Ctrl+C stops, no orphans). binds require the sandbox to be disabled. |
-| `smoke` | `swift package --disable-sandbox plugin smoke` | self-contained gate: spawns the server, checks served-asset byte integrity + page signatures + CSP + interactive-component count, tears down. |
-| `fullstack-smoke` | `swift package --disable-sandbox plugin fullstack-smoke` | self-contained gate: spawns the server, drives live WebSocket round-trips (click/echo/redirect/optimistic) via node, tears down. |
-| `probe` | `swift package plugin probe [port]` | connect-based port check (bind-probe is sandbox-denied). |
+| `dev serve` | `swift package --disable-sandbox plugin dev serve [--port 9123]` | hosts the WebUISmokeTest server on :9123 (long-running; Ctrl+C stops, no orphans). binds require the sandbox to be disabled. |
+| `gate smoke` | `swift package --disable-sandbox plugin gate smoke` | self-contained gate: spawns the server, checks served-asset byte integrity + page signatures + CSP + interactive-component count, tears down. |
+| `gate fullstack-smoke` | `swift package --disable-sandbox plugin gate fullstack-smoke` | self-contained gate: spawns the server, drives live WebSocket round-trips (click/echo/redirect/optimistic) via node, tears down. |
+| `gate release` | `swift package --disable-sandbox plugin gate release` | the whole release rung list (build → test → budget → smoke → fullstack-smoke …) in its own `.build/release-gate` build root. |
+| `dev probe` | `swift package plugin dev probe [port]` | connect-based port check (bind-probe is sandbox-denied). |
+| `dev watch` | `swift package --disable-sandbox plugin dev watch [--port N] [--product P] [--dry-run]` | rebuild-and-reload loop that keeps a server up across edits. |
 | `showcase` | `swift package plugin showcase --allow-writing-to-package-directory` | regenerates `designer/previews/showcase.html` directly (declared `writeToPackageDirectory`). add `--output <path>` for ad-hoc targets. |
-| `showcase-serve` | `swift package --disable-sandbox plugin showcase-serve` | hosts the live swift-generated showcase server on :9092. binds require the sandbox to be disabled. |
+| `dev showcase-serve` | `swift package --disable-sandbox plugin dev showcase-serve [--port 9092]` | hosts the live swift-generated showcase server on :9092. binds require the sandbox to be disabled. |
 | `wasm-island` | `swift package --disable-sandbox plugin wasm-island [--product TheirIsland] [--no-strip]` | cross-builds a capability island with the wasm SDK into `.build/wasm-island-scratch` (an isolated build root), gates the artifact (dependency-graph shape, symbol provenance, export surface — any violation fails the build), strips custom sections (unless `--no-strip`) and copies the artifact to `.build/out/Products/Release-webassembly-wasm32/<product>.wasm`. binds require the sandbox to be disabled. |
 | `budget` | `swift package plugin budget` | fails when any shipped surface (engine, sheet, shell, island artifact) exceeds its pinned size ceiling. read-only, no sandbox flag. |
 
 svg icon toolset (an executable target, not a plugin — the plugin
-`WebUIIconPlugin` runs `generate` automatically during every build):
+`WebUIBuildPlugin` runs `generate` automatically during every build):
 
 ```bash
-swift run WebUIIconTool lint --manifest designer/icons/icon-manifest.json
-swift run WebUIIconTool list --manifest designer/icons/icon-manifest.json --category actions
-swift run WebUIIconTool stats --manifest designer/icons/icon-manifest.json
-swift run WebUIIconTool render-preview --manifest designer/icons/icon-manifest.json --output designer/previews/icons-preview.html
+swift run WebUITool icons lint --manifest designer/icons/icon-manifest.json
+swift run WebUITool icons list --manifest designer/icons/icon-manifest.json --category actions
+swift run WebUITool icons stats --manifest designer/icons/icon-manifest.json
+swift run WebUITool icons render-preview --manifest designer/icons/icon-manifest.json --output designer/previews/icons-preview.html
 ```
 
 see `Documentation/ICONS.md` for the full icon guide (catalog, api,
@@ -135,13 +137,13 @@ plugin sandbox):
 node designer/browser-smoke.mjs   # self-contained: builds, serves, drives real DOM (counter/echo, optimistic patch+rollback, scroll survival), screenshots to .smoke/, tears down
 ```
 
-the `WebUIAssetPlugin` build tool plugin runs automatically during `swift build`.
+the `WebUIBuildPlugin` build tool plugin runs automatically during `swift build`.
 it reads `designer/assets/*.css` and `*.js` and generates two files: the
 `Assets+Generated.swift` embedded-assets enum for the `WebUI` target, and the
 `DesignTokens+Generated.swift` token vocabulary for the wasm-clean
-`WebUIDesignSystemCore` target (the two outputs are what keep `DesignToken`
+`WebUIDesignSystem` target (the two outputs are what keep `DesignToken`
 reachable from the client build without rawdog). no manual
-`swift run WebUIAssetTool` needed. these assets power every served page; at
+`swift run WebUITool assets` needed. these assets power every served page; at
 render time the css is minified (comments + blank lines stripped) so the client
 never receives the designer notes kept in the working file (see the first law).
 
@@ -214,6 +216,26 @@ invocation. gates host their own server, check, and tear down in one call.
   is derived through `Raw` in a protocol extension — the compatibility door for a
   caller that already holds a String, never the path a render takes. wraps
   rendered HTML with attributes or styles.
+- **`CSSWritable` is the css twin of `render(into:)`** — a css value appends its
+  own utf8 bytes: `func writeCSS(into buffer: inout [UInt8])`, one requirement,
+  no `String` on the emit path. `StyleDecl` is the typed declaration enum
+  (`.padding(4)`, `.gap(2)`, `.color(.primary)`, `.display(.flex)`), `Style` is a
+  declaration list plus scoped branches whose token is a content hash of those
+  bytes, and `CSSRule`/`CSSStylesheet`/`StyleSheet` compose them.
+  `RawCSSValue` is the one audited escape hatch: `init(stringLiteral:)` for
+  authored text (**host builds only** — embedded swift has no
+  `ExpressibleByStringLiteral`), `authored(_:)` for authored text on both, and
+  `init(validating:)` for runtime text, which refuses `;`, `{`, `}`, `</style`.
+  the string pair `CSSDeclaration` is **deleted**; `CSSRule` takes `[StyleDecl]`.
+- **`@StyleScope` is the closed style catalog.** a plain enum marked
+  `@StyleScope` emits `static allStyles` and a pre-folded `writeStyles(into:)`,
+  and attaches the `StyleScope` conformance. every `Style` the type can render
+  across *every* branch belongs in the catalog, because the first response has to
+  carry a rule for a branch the server did not take. a scope whose members are all
+  closed `Style([...])` literals folds its sheet at compile time; one built through
+  a helper or carrying a `@media` branch falls back to `StyleCompiler` with a note
+  (same bytes, one run-time compile). the attribute cannot be applied to a
+  `private` enum: the conformance is as visible as the type.
 - **EventRouter** — routes WebSocket events to registered handlers. thread-safe
   via `Synchronization.Mutex`. max 10,000 handlers by default. missing-handler
   events log at `.debug` (via the unified `logger.emit` funnel) and `handlerCount` is public.
@@ -262,10 +284,14 @@ invocation. gates host their own server, check, and tear down in one call.
   geometry. the emoji-based `icon: String` parameters are gone — the four
   migrated components take `IconName` (`IconName(emoji:)` bridges ~30 legacy
   glyphs). see `Documentation/ICONS.md`.
-- **`SpaceToken`/`ColorToken`** — back `.padding(.four)` and
+- **`Space`/`ColorToken`** — back `.padding(4)` and
   `.foregroundColor(.primary)` with `var(--space-4)` / `var(--color-primary-500)`
-  references. every case resolves to a token in `design-system.css`
-  (deployment-guarded).
+  references. `Space` is an integer step count (`ExpressibleByIntegerLiteral`),
+  never a named case: `1` is `--space-1` = 4px, so `4` is 16px and `6` is 24px.
+  the sheet declares thirteen steps (`0, 1, 2, 3, 4, 5, 6, 8, 10, 12, 16, 20,
+  24`); any other step renders as `calc(var(--space-1) * N)`. the same value types
+  the layout doors — `VStack`/`HStack(spacing:)` and every padding modifier.
+  every case resolves to a token in `design-system.css` (deployment-guarded).
 - **fragment save/restore** — scroll position and non-form `[tabindex]` focus
   survive a patch alongside value/checked/caret for form controls.
 - **cascade layers** — the sheet ships inside `@layer webui, webui.utilities;`
@@ -291,10 +317,10 @@ invocation. gates host their own server, check, and tear down in one call.
 ### asset embedding
 
 CSS and JS assets live in `designer/assets/` (the design system's working
-directory). the `WebUIAssetPlugin` build tool plugin reads them and generates
+directory). the `WebUIBuildPlugin` build tool plugin reads them and generates
 `Assets+Generated.swift` during every build (embedded into the `WebUI`
 target), plus `DesignTokens+Generated.swift` (the generated `DesignToken`
-vocabulary, embedded into `WebUIDesignSystemCore`). the generated files land
+vocabulary, embedded into `WebUIDesignSystem`). the generated files land
 under `.build/` (gitignored).
 
 to update assets:
@@ -376,7 +402,7 @@ these must never be weakened:
 3. add tests in `Tests/WebUITests/`
 4. update `Documentation/DESIGN_SYSTEM.md` with the new component
 5. run `swift build` (plugin regenerates assets) then `swift test`
-6. run `swift package --disable-sandbox plugin fullstack-smoke` to prove the
+6. run `swift package --disable-sandbox plugin gate fullstack-smoke` to prove the
    component deploys and interacts live
 
 ### regenerating the showcase artifact
@@ -389,13 +415,13 @@ these must never be weakened:
 1. add the icon object to `designer/icons/icon-manifest.json` (name, category,
    title, tags, viewBox, and the inner svg elements — real 24-grid geometry
    from a licensed stroke set)
-2. `swift run WebUIIconTool lint --manifest designer/icons/icon-manifest.json`
+2. `swift run WebUITool icons lint --manifest designer/icons/icon-manifest.json`
    (validates the element whitelist, self-closing tags, and on-grid bounds)
-3. `swift build` — `WebUIIconPlugin` regenerates `IconLibrary.swift`; the new
+3. `swift build` — `WebUIBuildPlugin` regenerates `IconLibrary.swift`; the new
    case is on `IconName`
 4. add/extend tests in `Tests/WebUITests/IconTests.swift` (the catalog-integrity
    suite asserts case count == manifest icon count)
-5. `swift run WebUIIconTool render-preview --manifest designer/icons/icon-manifest.json --output designer/previews/icons-preview.html`
+5. `swift run WebUITool icons render-preview --manifest designer/icons/icon-manifest.json --output designer/previews/icons-preview.html`
    and review in a browser (light + dark)
 
 see `Documentation/ICONS.md` for the full guide.
@@ -404,10 +430,10 @@ see `Documentation/ICONS.md` for the full guide.
 
 ```bash
 swift build
-swift test                                  # 1795 tests, 0 issues
+swift test                                  # 4230 @Test declarations — read the run's own summary
 swift package plugin budget                 # shipped-surface ceilings: engine/sheet/shell/island
-swift package --disable-sandbox plugin smoke
-swift package --disable-sandbox plugin fullstack-smoke
+swift package --disable-sandbox plugin gate smoke
+swift package --disable-sandbox plugin gate fullstack-smoke
 # a fresh clone builds the island artifacts first — the gates below read them:
 #   swift package --disable-sandbox plugin wasm-island --product WebUIValidateIsland
 #   swift package --disable-sandbox plugin wasm-island --product WebUIWidthProbeIsland
@@ -469,8 +495,8 @@ are measuring, and make every probe assert its own preconditions.
   placed *outside* every target dir — like `designer/url-payloads.json` — needs neither.
 - **generated files** are auto-generated and live under `.build/` (gitignored):
   `Assets+Generated.swift` (the `WebUI` target's embedded assets), `IconLibrary.swift`
-  (the `WebUICore` target's icon catalog), and `DesignTokens+Generated.swift`
-  (the `WebUIDesignSystemCore` target's token vocabulary). to inspect one, run
+  (the `WebUI` target's icon catalog), and `DesignTokens+Generated.swift`
+  (the `WebUIDesignSystem` target's token vocabulary). to inspect one, run
   `swift build` first then look in
   `.build/plugins/outputs/no-webui/<Target>/destination/<Plugin>/<file>`.
   none is hand-edited.
@@ -486,7 +512,7 @@ are measuring, and make every probe assert its own preconditions.
   `swift package` command until it exits. never launch a gate while `serve` is up.
 - **island code is foundation-free; rawdog is opt-in.** `WebUIIslandWire`,
   `WebUIIslandRuntime`, and every capability target build for wasm32-wasi: no
-  Foundation, and no `WebUICore` (it links swift-log). rawdog 22.1 builds for embedded
+  Foundation, and no `WebUIWire` (it links swift-log). rawdog 22.1 builds for embedded
   wasm, so a fixed-layout `@RAW_staticbuff` type satisfies the payload pair through
   `RAWIslandPayload` (the opt-in `WebUIIslandWireRAW` product — string islands never
   link it); variable-length payloads still hand-roll the pair.
