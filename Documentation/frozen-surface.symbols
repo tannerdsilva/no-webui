@@ -10,7 +10,7 @@
 # forced it. `Tests/WebUITests/FrozenSurfaceTests.swift` fails when this
 # file and a fresh extraction diverge, naming every added and removed symbol.
 #
-# re-measured 2026-12-13: 11294 symbols across 12 modules.
+# re-measured 2026-12-13: 11278 symbols across 12 modules.
 
 ## WebUIWire
 
@@ -1573,8 +1573,8 @@ HLC.zero
 HStack
 HStack.alignment
 HStack.content
+HStack.gap
 HStack.init(alignment:spacing:content:)
-HStack.spacing
 HStack.viewNode
 HTMLAttributeWritable
 HTMLAttributeWritable.writeAttribute(into:)
@@ -2775,23 +2775,6 @@ Space.init(_:)
 Space.init(integerLiteral:)
 Space.steps
 Space.writeCSS(into:)
-SpaceToken
-SpaceToken.cssText
-SpaceToken.cssVariable
-SpaceToken.eight
-SpaceToken.five
-SpaceToken.four
-SpaceToken.init(rawValue:)
-SpaceToken.one
-SpaceToken.six
-SpaceToken.sixteen
-SpaceToken.ten
-SpaceToken.three
-SpaceToken.twelve
-SpaceToken.twenty
-SpaceToken.twentyFour
-SpaceToken.two
-SpaceToken.writeCSS(into:)
 Spacer
 Spacer.init(minSize:)
 Spacer.minSize
@@ -2911,6 +2894,7 @@ StyleDecl.fontStyleValue(_:)
 StyleDecl.fontWeight(_:)
 StyleDecl.fontWeightToken(_:)
 StyleDecl.gap(_:)
+StyleDecl.gapLength(_:)
 StyleDecl.gapSpace(_:)
 StyleDecl.height(_:)
 StyleDecl.heightLength(_:)
@@ -3346,8 +3330,8 @@ UserSelectValue.writeCSS(into:)
 VStack
 VStack.alignment
 VStack.content
+VStack.gap
 VStack.init(alignment:spacing:content:)
-VStack.spacing
 VStack.viewNode
 VerticalAlignment
 VerticalAlignment.bottom
