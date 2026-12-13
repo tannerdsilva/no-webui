@@ -10,7 +10,7 @@
 # forced it. `Tests/WebUITests/FrozenSurfaceTests.swift` fails when this
 # file and a fresh extraction diverge, naming every added and removed symbol.
 #
-# re-measured 2026-12-12: 11059 symbols across 12 modules.
+# re-measured 2026-12-13: 11110 symbols across 12 modules.
 
 ## WebUIWire
 
@@ -441,9 +441,11 @@ BorderWidth.thick
 BorderedButtonStyle
 BorderedButtonStyle.controlClasses
 BorderedButtonStyle.init()
+BorderedButtonStyle.staticClassBytes
 BorderedProminentButtonStyle
 BorderedProminentButtonStyle.controlClasses
 BorderedProminentButtonStyle.init()
+BorderedProminentButtonStyle.staticClassBytes
 BoxOrientValue
 BoxOrientValue.horizontal
 BoxOrientValue.init(rawValue:)
@@ -494,11 +496,13 @@ ButtonStyle.outline
 ButtonStyle.plain
 ButtonStyle.primary
 ButtonStyle.secondary
+ButtonStyle.staticClassBytes
 ButtonStyle.success
 ButtonStyle.warning
 ButtonToggleStyle
 ButtonToggleStyle.controlClasses
 ButtonToggleStyle.init()
+ButtonToggleStyle.staticClassBytes
 ByteCodec
 ByteCodec.appendFloat32(_:into:)
 ByteCodec.appendUInt16(_:into:)
@@ -691,6 +695,9 @@ CSSVariable.description
 CSSVariable.init(_:)
 CSSVariable.init(stringLiteral:)
 CSSVariable.name
+CSSWritable
+CSSWritable.foldCSSHash(into:)
+CSSWritable.writeCSS(into:)
 CascadeLayer
 CascadeLayer.host
 CascadeLayer.init(rawValue:)
@@ -714,9 +721,11 @@ ChartColorSlot.slotIndex
 CheckboxToggleStyle
 CheckboxToggleStyle.controlClasses
 CheckboxToggleStyle.init()
+CheckboxToggleStyle.staticClassBytes
 CircularProgressViewStyle
 CircularProgressViewStyle.controlClasses
 CircularProgressViewStyle.init()
+CircularProgressViewStyle.staticClassBytes
 ClassName
 ClassName.declared(_:)
 ClassName.init(_:)
@@ -905,6 +914,7 @@ ControlSize.init(wireIndex:)
 ControlSize.lg
 ControlSize.md
 ControlSize.sm
+ControlSize.staticButtonSizeClass
 ControlSize.wireIndex
 ControlSize.xl
 CookieParser
@@ -928,6 +938,7 @@ DOMTarget.token
 DangerButtonStyle
 DangerButtonStyle.controlClasses
 DangerButtonStyle.init()
+DangerButtonStyle.staticClassBytes
 DataKey
 DataKey.attributeName
 DataKey.init(_:)
@@ -1469,6 +1480,7 @@ GfxVerb.wireVerb
 GhostButtonStyle
 GhostButtonStyle.controlClasses
 GhostButtonStyle.init()
+GhostButtonStyle.staticClassBytes
 Grid
 Grid.columns
 Grid.content
@@ -1507,6 +1519,8 @@ HStack.content
 HStack.init(alignment:spacing:content:)
 HStack.spacing
 HStack.viewNode
+HTMLAttributeWritable
+HTMLAttributeWritable.writeAttribute(into:)
 HTMLBuffer
 HTMLBuffer.addAttribute(_:)
 HTMLBuffer.addAttributeValue(_:_:)
@@ -1791,6 +1805,7 @@ InlineEditAttribute.value
 InlinePickerStyle
 InlinePickerStyle.controlClasses
 InlinePickerStyle.init()
+InlinePickerStyle.staticClassBytes
 Input
 Input.accept
 Input.attributes
@@ -2090,6 +2105,7 @@ LineBreak.render(into:)
 LinearProgressViewStyle
 LinearProgressViewStyle.controlClasses
 LinearProgressViewStyle.init()
+LinearProgressViewStyle.staticClassBytes
 Link
 Link.class
 Link.href
@@ -2161,6 +2177,7 @@ MemoryAllocator.tablePointer
 MenuPickerStyle
 MenuPickerStyle.controlClasses
 MenuPickerStyle.init()
+MenuPickerStyle.staticClassBytes
 MintedDOMTarget
 MintedDOMTarget.init(_:)
 MintedDOMTarget.seed
@@ -2227,6 +2244,7 @@ OutcomeHandler
 OutlineButtonStyle
 OutlineButtonStyle.controlClasses
 OutlineButtonStyle.init()
+OutlineButtonStyle.staticClassBytes
 OutlineValue
 OutlineValue.cssText
 OutlineValue.none
@@ -2293,9 +2311,11 @@ PickerStyle.inline
 PickerStyle.menu
 PickerStyle.radioGroup
 PickerStyle.segmented
+PickerStyle.staticClassBytes
 PlainButtonStyle
 PlainButtonStyle.controlClasses
 PlainButtonStyle.init()
+PlainButtonStyle.staticClassBytes
 PointF
 PointF.init(x:y:)
 PointF.x
@@ -2359,10 +2379,12 @@ PresenceAttribute.selected
 PrimaryButtonStyle
 PrimaryButtonStyle.controlClasses
 PrimaryButtonStyle.init()
+PrimaryButtonStyle.staticClassBytes
 ProgressViewStyle
 ProgressViewStyle.circular
 ProgressViewStyle.controlClasses
 ProgressViewStyle.linear
+ProgressViewStyle.staticClassBytes
 RAWIslandPayload
 RAWIslandPayload.init(islandDecode:)
 RAWIslandPayload.islandEncode(_:destination:)
@@ -2380,6 +2402,7 @@ RGBA8.white
 RadioGroupPickerStyle
 RadioGroupPickerStyle.controlClasses
 RadioGroupPickerStyle.init()
+RadioGroupPickerStyle.staticClassBytes
 RadiusToken
 RadiusToken.button
 RadiusToken.card
@@ -2399,6 +2422,12 @@ Raw
 Raw.init(_:)
 Raw.markup
 Raw.render(into:)
+RawCSSValue
+RawCSSValue.bytes
+RawCSSValue.init(stringLiteral:)
+RawCSSValue.init(validating:)
+RawCSSValue.isValid
+RawCSSValue.writeCSS(into:)
 Reachability
 Reachability.classes
 Reachability.contains(_:)
@@ -2582,6 +2611,7 @@ ScrollspyAttribute.value
 SecondaryButtonStyle
 SecondaryButtonStyle.controlClasses
 SecondaryButtonStyle.init()
+SecondaryButtonStyle.staticClassBytes
 Section
 Section.class
 Section.content
@@ -2591,6 +2621,7 @@ Section.viewNode
 SegmentedPickerStyle
 SegmentedPickerStyle.controlClasses
 SegmentedPickerStyle.init()
+SegmentedPickerStyle.staticClassBytes
 Select
 Select.class
 Select.id
@@ -2655,6 +2686,13 @@ Small.content
 Small.init(_:)
 Small.init(content:)
 Small.viewNode
+Space
+Space.cssText
+Space.cssVariable
+Space.init(_:)
+Space.init(integerLiteral:)
+Space.steps
+Space.writeCSS(into:)
 SpaceToken
 SpaceToken.cssText
 SpaceToken.cssVariable
@@ -2811,6 +2849,7 @@ StyleRuleBranch.media(_:)
 StyleRuleBranch.scoped(_:declarations:)
 StyleRuleBranch.state(_:)
 StyleScope
+StyleScope()
 StyleScope.allStyles
 StyleState
 StyleState.active
@@ -2852,6 +2891,7 @@ SubmitOnEnterMode.plain
 SuccessButtonStyle
 SuccessButtonStyle.controlClasses
 SuccessButtonStyle.init()
+SuccessButtonStyle.staticClassBytes
 SurfacePalette
 SurfacePalette.accent
 SurfacePalette.appearance
@@ -2868,6 +2908,7 @@ SurfacePalette.translucent(_:alpha:)
 SwitchToggleStyle
 SwitchToggleStyle.controlClasses
 SwitchToggleStyle.init()
+SwitchToggleStyle.staticClassBytes
 Table
 Table.class
 Table.headers
@@ -3062,6 +3103,7 @@ ToggleStyle
 ToggleStyle.button
 ToggleStyle.checkbox
 ToggleStyle.controlClasses
+ToggleStyle.staticClassBytes
 ToggleStyle.switch
 TouchActionValue
 TouchActionValue.auto
@@ -3356,6 +3398,7 @@ WSOutgoing.update(fragments:seq:)
 WarningButtonStyle
 WarningButtonStyle.controlClasses
 WarningButtonStyle.init()
+WarningButtonStyle.staticClassBytes
 WasmHostSink
 WasmHostSink.appendLog(request:origin:_:length:)
 WasmHostSink.applyDOMOps(_:length:)
@@ -3458,6 +3501,9 @@ generateSpacingClasses(_:)
 htmlEscape(_:)
 minifyCSS(_:)
 sanitizeURL(_:)
+writeEscapedAttributeBytes(_:into:)
+writeStatic(_:into:)
+writeStaticAttribute(_:into:)
 
 ## WebUICanvas
 
@@ -5286,6 +5332,7 @@ IconName.smile
 IconName.speaker
 IconName.square
 IconName.star
+IconName.staticBody
 IconName.stopCircle
 IconName.sun
 IconName.sunrise
@@ -6510,6 +6557,7 @@ PageScope.blocksSignup
 PageScope.init(_:)
 PageScope.name
 PageScope.showcase
+PageScope.staticName
 PanelEdge
 PanelEdge.init(rawValue:)
 PanelEdge.leading
@@ -6550,6 +6598,7 @@ ProgressView.sublabel
 ProgressView.tone
 ProgressView.value
 SheetClass
+SheetClass.==(_:_:)
 SheetClass.accordion
 SheetClass.accordionBody
 SheetClass.accordionCard
@@ -7316,6 +7365,7 @@ SheetClass.grid3
 SheetClass.grid4
 SheetClass.gridDemo
 SheetClass.gridDemoCell
+SheetClass.hash(into:)
 SheetClass.highlightBox
 SheetClass.hovercard
 SheetClass.hovercardActions
@@ -8049,6 +8099,7 @@ SheetClass.stateLabel
 SheetClass.stateLabelActive
 SheetClass.stateLabelDisabled
 SheetClass.stateLabelError
+SheetClass.staticCSS
 SheetClass.status
 SheetClass.statusAway
 SheetClass.statusBar
