@@ -1142,7 +1142,7 @@ public struct ViewNode: ArenaBackedView, Identified {
 				// this walk records the style. it did not, so `.styled(Style)` as an
 				// attribute shipped a class with no rule behind it — the same defect
 				// class as `.sheetClass` above, in the other typed door.
-				manifest?.record(styles: [style])
+				manifest?.record(style: style)
 			case .styleToken:
 				// a bare token names a class whose rule a catalog carries: there
 				// are no declarations here to record, and nothing to flag — the

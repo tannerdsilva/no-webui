@@ -1,3 +1,37 @@
+// MARK: - the pre-folded gap styles
+
+#if !hasFeature(Embedded)
+/// one pre-folded `gap` style per step the sheet declares.
+///
+/// a stack used to build its `Style` on every `viewNode` access — an array
+/// literal, the declaration's hash scratch and the fold, per stack per render
+/// (measured: 2,130 extra allocations on the showcase page, which renders 131
+/// stacks). the step vocabulary is closed, so the style mints once and every
+/// stack of that step shares it. host-only: an island is size-bound and does
+/// not carry the table.
+private enum StackGapStyles {
+	static let styles: [StyleDecl: Style] = {
+		var styles: [StyleDecl: Style] = [:]
+		styles.reserveCapacity(13)
+		for steps: UInt16 in [0, 1, 2, 3, 4, 5, 6, 8, 10, 12, 16, 20, 24] {
+			let declaration = StyleDecl.gap(Space(steps))
+			styles[declaration] = Style([declaration])
+		}
+		return styles
+	}()
+}
+#endif
+
+/// the folded style for one stack's gap declaration.
+@inline(__always)
+private func stackGapStyle(_ declaration: StyleDecl) -> Style {
+	#if hasFeature(Embedded)
+	return Style([declaration])
+	#else
+	return StackGapStyles.styles[declaration] ?? Style([declaration])
+	#endif
+}
+
 // MARK: - VStack
 
 /// a vertical stack: children in one column, aligned and spaced by the layout steps.
@@ -47,7 +81,7 @@ public struct VStack: ArenaBackedView {
 			tag: .div,
 			attributes: [
 				.staticClass(Self.alignmentClass(alignment)),
-				.styled(Style([gap])),
+				.styled(stackGapStyle(gap)),
 			],
 			children: .group([.text("\n"), content, .text("\n")])
 		)
@@ -101,7 +135,7 @@ public struct HStack: ArenaBackedView {
 			tag: .div,
 			attributes: [
 				.staticClass(Self.alignmentClass(alignment)),
-				.styled(Style([gap])),
+				.styled(stackGapStyle(gap)),
 			],
 			children: .group([.text("\n"), content, .text("\n")])
 		)

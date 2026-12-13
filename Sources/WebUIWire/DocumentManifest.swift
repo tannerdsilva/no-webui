@@ -137,6 +137,18 @@ public struct DocumentManifest: Sendable {
 		}
 	}
 
+	/// record one style — the single-attribute door.
+	///
+	/// ``record(styles:)`` takes a list, and a caller holding one style spelled
+	/// `[style]`, which allocates an array per styled attribute: the harvest
+	/// walk runs on every element, so that literal was one allocation per
+	/// styled element on every render. this door appends without it.
+	@inline(__always)
+	package mutating func record(style: Style) {
+		guard seenStyleTokens.insert(style.token).inserted else { return }
+		styles.append(style)
+	}
+
 	/// record one island mount.
 	///
 	/// a repeat mount of the same name merges into the entry already recorded:
