@@ -25,7 +25,14 @@ import WebUIWire
 /// `rawStyles:` door. the declarations are the same, in the same order; the
 /// selectors are the catalog's own style tokens, so the region no longer names a
 /// class the shipped sheet might also declare.
-public enum DocsStyle: StyleScope {
+///
+/// the catalog is a compile-time `@StyleScope` fold. every member is a closed
+/// `Style([...])` literal — ``meta`` and ``hint`` included, which is why they
+/// are stored rather than computed — so the synthesized `writeStyles(into:)`
+/// appends the sheet's bytes instead of walking declarations and re-folding
+/// the class tokens at run time.
+@StyleScope
+public enum DocsStyle {
 
 	/// the region frame: a column that fills its mount and clips its canvas.
 	public static let doc = Style([
@@ -61,14 +68,14 @@ public enum DocsStyle: StyleScope {
 	/// `margin-inline-end: auto` is the one declaration the typed factory list
 	/// does not name; it rides the audited ``StyleDecl/raw(_:_:)`` door, which
 	/// drops a value that would end the declaration rather than shipping it.
-	public static var meta: Style {
-		Style([
-			.color(.textMuted),
-			.fontSize(.xs),
-			.fontFamily(.mono),
-			StyleDecl.raw(.custom("margin-inline-end"), "auto"),
-		].compactMap { $0 })
-	}
+	/// stored, not computed: the `@StyleScope` fold reads an initializer, so a
+	/// computed member would send the whole catalog to the runtime compiler.
+	public static let meta = Style([
+		.color(.textMuted),
+		.fontSize(.xs),
+		.fontFamily(.mono),
+		StyleDecl.raw(.custom("margin-inline-end"), "auto"),
+	].compactMap { $0 })
 
 	/// the editing state beside the identity.
 	public static let state = Style([
@@ -113,16 +120,12 @@ public enum DocsStyle: StyleScope {
 	])
 
 	/// the keyboard hint at the status line's end: pushed to the far edge, so
-	/// it rides the same audited `raw` door as ``meta``.
-	public static var hint: Style {
-		Style([
-			StyleDecl.raw(.custom("margin-inline-start"), "auto"),
-			.color(.textMuted),
-		].compactMap { $0 })
-	}
-
-	/// every rule the region can render, in emit order.
-	public static var allStyles: [Style] { [doc, bar, title, meta, state, surface, canvas, status, stat, hint] }
+	/// it rides the same audited `raw` door as ``meta`` — and is stored for the
+	/// same reason, so the catalog folds at compile time.
+	public static let hint = Style([
+		StyleDecl.raw(.custom("margin-inline-start"), "auto"),
+		.color(.textMuted),
+	].compactMap { $0 })
 }
 
 // MARK: - DocsLite

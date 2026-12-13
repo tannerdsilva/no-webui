@@ -47,9 +47,12 @@ enum SignatureClass: String, CSSClass {
 /// it is the pad's `StyleScope` witness (``SignaturePad``'s `Styles` in the
 /// product target), so the island's style scope is a compile-time fact at the
 /// pad, and a rule the pad ever does own has exactly one home.
-public enum SignatureStyle: StyleScope {
-	/// no pad-owned rules: the sheet styles every token the region renders.
-	public static var allStyles: [Style] { [] }
+///
+/// `@StyleScope` synthesizes both witnesses for the empty case: an empty
+/// `allStyles` and a `writeStyles(into:)` that appends nothing, so the folded
+/// scope ships no bytes and costs no declaration walk.
+@StyleScope
+public enum SignatureStyle {
 }
 
 // MARK: - SignatureState

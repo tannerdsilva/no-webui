@@ -49,7 +49,14 @@ public enum SheetsAction: String, GfxAction {
 /// and the bottom-sheet rule won the properties the page's copy did not redeclare.
 /// addressing the rules by their own style token removes the collision by
 /// construction: nothing in this region names a class the sheet already styles.
-public enum SheetsStyle: StyleScope {
+///
+/// the catalog is a compile-time `@StyleScope` fold. every member is a closed
+/// `Style([...])` literal — ``meta`` included, which is why it is stored rather
+/// than computed — so the synthesized `writeStyles(into:)` appends the sheet's
+/// bytes instead of walking declarations and re-folding the class tokens at run
+/// time.
+@StyleScope
+public enum SheetsStyle {
 
 	/// the region frame: a column that fills its mount and clips its canvas.
 	public static let sheet = Style([
@@ -86,14 +93,14 @@ public enum SheetsStyle: StyleScope {
 	/// `margin-inline-end: auto` is the one declaration the typed factory list
 	/// does not name; it rides the audited ``StyleDecl/raw(_:_:)`` door, which
 	/// drops a value that would end the declaration rather than shipping it.
-	public static var meta: Style {
-		Style([
-			.color(.textMuted),
-			.fontSize(.xs),
-			.fontFamily(.mono),
-			StyleDecl.raw(.custom("margin-inline-end"), "auto"),
-		].compactMap { $0 })
-	}
+	/// stored, not computed: the `@StyleScope` fold reads an initializer, so a
+	/// computed member would send the whole catalog to the runtime compiler.
+	public static let meta = Style([
+		.color(.textMuted),
+		.fontSize(.xs),
+		.fontFamily(.mono),
+		StyleDecl.raw(.custom("margin-inline-end"), "auto"),
+	].compactMap { $0 })
 
 	/// the canvas's positioning context.
 	public static let surface = Style([
@@ -136,9 +143,6 @@ public enum SheetsStyle: StyleScope {
 	public static let hint = Style([
 		.color(.textMuted),
 	])
-
-	/// every rule the region can render, in emit order.
-	public static var allStyles: [Style] { [sheet, bar, title, meta, surface, canvas, status, stat, hint] }
 }
 
 // MARK: - SheetsLite

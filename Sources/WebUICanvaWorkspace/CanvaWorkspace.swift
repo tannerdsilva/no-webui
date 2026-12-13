@@ -68,8 +68,12 @@ public struct CanvaWorkspaceConfig: Sendable, Equatable {
 /// deleted page-scoped table carried them, so the document's walk compiles the
 /// same declarations into `@layer host` wherever the region paints: the server
 /// fallback renders them inline and the mounted artifact ships them because this
-/// type is the island's `Styles` witness.
-public enum CanvaStyle: StyleScope {
+/// type is the island's `Styles` witness. the catalog is a compile-time
+/// `@StyleScope` fold: every member is a closed `Style([...])` literal, so the
+/// synthesized `writeStyles(into:)` appends the sheet's bytes without walking
+/// the declarations or re-folding the class tokens at run time.
+@StyleScope
+public enum CanvaStyle {
 	/// one class token the region writes, exactly as the page spells it.
 	public enum Class: String, Sendable, Hashable, CSSClass {
 		/// the region root: the column the toolbar, stage and status stack in.
@@ -158,12 +162,6 @@ public enum CanvaStyle: StyleScope {
 		.fontFamily(.mono),
 		.color(.text),
 	])
-
-	/// every rule the region's chrome renders, in emit order.
-	///
-	/// the catalog is what an island host ships, so a hydrated region addresses
-	/// the same tokens the server-rendered fallback carried.
-	public static var allStyles: [Style] { [root, toolbar, title, stage, surface, status, count] }
 }
 
 // MARK: - CanvaWorkspace
