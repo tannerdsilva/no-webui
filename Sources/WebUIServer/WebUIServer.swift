@@ -14,7 +14,10 @@ import WebUIDesignSystem
 /// pre-encoded response bytes for the framework's own assets. they are fixed
 /// for the life of the process, and the stylesheet is 320 KB — re-encoding it
 /// per request would copy it twice for nothing.
-private enum CachedAssets {
+///
+/// `internal` rather than file-private since the asset table moved into its own
+/// file: the rows are the only reader, and the bytes are still fixed at boot.
+enum CachedAssets {
 	static let css = ByteBuffer(string: DesignSystemAssets.minifiedCss)
 	static let engine = ByteBuffer(string: WebUIAssets.engine)
 	static let engineExt = ByteBuffer(string: WebUIAssets.engineExt)
@@ -1455,20 +1458,12 @@ final class Runner: Sendable {
 		binaryRefused.withLock { $0 }
 	}
 
-	/// host assets, pre-encoded: path → body + content type + cache policy.
-	/// fixed for the life of the process, so each body is built exactly once
-	/// instead of per request.
-	private let assets: [String: HostAsset]
-
-	/// the host's theme catalog, pre-encoded once like the framework assets. `nil` when the
-	/// host has no catalog, in which case the route simply does not exist.
-	private let themeSheet: ByteBuffer?
-	/// the catalog's pre-compressed variant, when the host shipped one.
-	private let themeSheetGzip: ByteBuffer?
-	/// validators for the host's theme catalog — see `CachedAssets.cssTag`.
-	private let themeSheetTag: String?
-	private let themeSheetGzipTag: String?
-	private let themeSheetPath: String?
+	/// the server's asset chain, built once: the framework's own assets, the
+	/// host's theme catalog and the host's asset table, in the one order that is
+	/// correct. a request resolves against this table and the table's material
+	/// carries its own content type and cache policy, so the chain is data
+	/// rather than a branch per asset.
+	private let assetRoutes: AssetTable
 
 	// MARK: region diff state (design E)
 
@@ -1743,18 +1738,6 @@ final class Runner: Sendable {
 		])
 	}
 
-	struct HostAsset: Sendable {
-		let body: ByteBuffer
-		/// the host's pre-compressed variant, when it shipped one.
-		let gzip: ByteBuffer?
-		let contentType: String
-		let cacheControl: String
-		/// one strong validator per representation, computed when the config is
-		/// encoded rather than per request (see `entityTag`).
-		let etag: String
-		let etagGzip: String?
-	}
-
 	init(
 		router: EventRouter,
 		pageRouter: Router,
@@ -1800,22 +1783,34 @@ final class Runner: Sendable {
 				etagGzip: gzip.map(entityTag)
 			)
 		}
-		self.assets = encoded
+		// the host's theme catalog, pre-encoded once like the framework assets.
+		// `nil` when the host has no catalog, in which case the row does not
+		// exist and its path falls through to the router.
+		let themePath: String?
+		let themeAsset: NegotiatedAsset?
 		if let sheet = config.themeSheet, !sheet.isEmpty {
 			let body = ByteBuffer(bytes: Array(sheet.css.utf8))
 			let gzip = sheet.gzip.map { ByteBuffer(bytes: $0) }
-			self.themeSheet = body
-			self.themeSheetGzip = gzip
-			self.themeSheetTag = entityTag(body)
-			self.themeSheetGzipTag = gzip.map(entityTag)
-			self.themeSheetPath = sheet.url
+			themePath = sheet.url
+			themeAsset = NegotiatedAsset(
+				body: body,
+				contentType: AssetTable.cssType,
+				cacheControl: "public, max-age=31536000, immutable",
+				gzip: gzip,
+				etag: entityTag(body),
+				etagGzip: gzip.map(entityTag)
+			)
 		} else {
-			self.themeSheet = nil
-			self.themeSheetGzip = nil
-			self.themeSheetTag = nil
-			self.themeSheetGzipTag = nil
-			self.themeSheetPath = nil
+			themePath = nil
+			themeAsset = nil
 		}
+		self.assetRoutes = AssetTable.framework(
+			assetCacheSeconds: config.assetCacheSeconds,
+			themePath: themePath,
+			themeAsset: themeAsset,
+			hostAssets: encoded,
+			devIslandDirectory: config.devIslandDirectory
+		)
 	}
 
 	func handle(_ negotiationFuture: EventLoopFuture<ServerUpgradeResult>) async {
@@ -2662,223 +2657,26 @@ final class Runner: Sendable {
 					)
 					continue
 				}
-				if path == "/__assets/css" {
-					// legacy stable path (old pages / old cache) — short cache.
+				// the asset chain is a table, not a branch per asset: one resolve
+				// answers with the bytes and the cache identity to describe them, and
+				// a path no row claims falls through to the page router below.
+				let assetContext = AssetRouteContext(
+					path: path,
+					shell: { [self] in shellSource() }
+				)
+				if let hit = assetRoutes.resolve(assetContext) {
 					try await respond(
 						channel: channel.channel,
-						bytes: CachedAssets.css,
-						gzip: CachedAssets.cssGzip,
-						brotli: CachedAssets.cssBrotli,
+						bytes: hit.asset.body,
+						gzip: hit.asset.gzip,
+						brotli: hit.asset.brotli,
 						acceptEncoding: acceptEncoding,
-						contentType: "text/css; charset=utf-8",
-						cacheControl: "public, max-age=\(config.assetCacheSeconds)",
-						etag: CachedAssets.cssTag,
-						etagGzip: CachedAssets.cssGzipTag,
-						etagBrotli: CachedAssets.cssBrotliTag,
-						conditions: conditions,
-					)
-				} else if path.hasPrefix("/__assets/css.") {
-					// content-addressed sheet: a rebuilt sheet is a new url, so
-					// the response is immutable — a year-long, revalidation-free
-					// cache with no stale-sheet window.
-					//
-					// the tag names a *sheet*, not just the full one: the build
-					// emits one pruned shard per declared page scope (D19), and a
-					// page that declared its classes registered its own. an
-					// unknown tag serves the full sheet, so a url minted before
-					// the pruned sheets existed keeps working.
-					let tag = String(path.dropFirst("/__assets/css.".count))
-					if let sheet = DesignSystemAssets.sheet(tag: tag) {
-						let tags = CachedAssets.tags(for: sheet)
-						try await respond(
-							channel: channel.channel,
-							bytes: ByteBuffer(string: sheet.css),
-							gzip: sheet.gzip.map { ByteBuffer(bytes: $0) },
-							brotli: sheet.brotli.map { ByteBuffer(bytes: $0) },
-							acceptEncoding: acceptEncoding,
-							contentType: "text/css; charset=utf-8",
-							cacheControl: "public, max-age=31536000, immutable",
-							etag: tags.plain,
-							etagGzip: tags.gzip,
-							etagBrotli: tags.brotli,
-							conditions: conditions,
-						)
-					} else {
-						try await respond(
-							channel: channel.channel,
-							bytes: CachedAssets.css,
-							gzip: CachedAssets.cssGzip,
-							brotli: CachedAssets.cssBrotli,
-							acceptEncoding: acceptEncoding,
-							contentType: "text/css; charset=utf-8",
-							cacheControl: "public, max-age=31536000, immutable",
-							etag: CachedAssets.cssTag,
-							etagGzip: CachedAssets.cssGzipTag,
-							etagBrotli: CachedAssets.cssBrotliTag,
-							conditions: conditions,
-						)
-					}
-				} else if let sheet = themeSheet, path == themeSheetPath {
-					// the host's theme catalog. content-addressed, so immutable: a rebuilt
-					// sheet is a different url and no cache invalidation is ever needed. it
-					// negotiates like every other asset route when the host built a variant.
-					try await respond(
-						channel: channel.channel,
-						bytes: sheet,
-						gzip: themeSheetGzip,
-						acceptEncoding: acceptEncoding,
-						contentType: "text/css; charset=utf-8",
-						cacheControl: "public, max-age=31536000, immutable",
-						etag: themeSheetTag,
-						etagGzip: themeSheetGzipTag,
-						conditions: conditions,
-					)
-				} else if path == "/ui/webui-engine.js" {
-					try await respond(
-						channel: channel.channel,
-						bytes: CachedAssets.engine,
-						gzip: CachedAssets.engineGzip,
-						brotli: CachedAssets.engineBrotli,
-						acceptEncoding: acceptEncoding,
-						contentType: "text/javascript; charset=utf-8",
-						cacheControl: "public, max-age=\(config.assetCacheSeconds)",
-						etag: CachedAssets.engineTag,
-						etagGzip: CachedAssets.engineGzipTag,
-						etagBrotli: CachedAssets.engineBrotliTag,
-						conditions: conditions,
-					)
-				} else if path == "/ui/webui-engine-ext.js" {
-					// the engine's second asset: same cache policy as the engine, because the
-					// two are versioned together and a page that pairs them wrongly has no
-					// dispatch table. the engine fetches it once at boot.
-					try await respond(
-						channel: channel.channel,
-						bytes: CachedAssets.engineExt,
-						gzip: CachedAssets.engineExtGzip,
-						brotli: CachedAssets.engineExtBrotli,
-						acceptEncoding: acceptEncoding,
-						contentType: "text/javascript; charset=utf-8",
-						cacheControl: "public, max-age=\(config.assetCacheSeconds)",
-						etag: CachedAssets.engineExtTag,
-						etagGzip: CachedAssets.engineExtGzipTag,
-						etagBrotli: CachedAssets.engineExtBrotliTag,
-						conditions: conditions,
-					)
-				} else if path == "/ui/webui-abi-surface.js" {
-					// the domain-agnostic surface shim (N2a-2): the graphics
-					// executor and the generic input bridge. the engine routes the
-					// `webui_gfx`/`webui_input` doors to `window.WebUIABISurface`, so
-					// the cache policy matches the engine the shim speaks to.
-					try await respond(
-						channel: channel.channel,
-						bytes: CachedAssets.surface,
-						gzip: CachedAssets.surfaceGzip,
-						brotli: CachedAssets.surfaceBrotli,
-						acceptEncoding: acceptEncoding,
-						contentType: "text/javascript; charset=utf-8",
-						cacheControl: "public, max-age=\(config.assetCacheSeconds)",
-						etag: CachedAssets.surfaceTag,
-						etagGzip: CachedAssets.surfaceGzipTag,
-						etagBrotli: CachedAssets.surfaceBrotliTag,
-						conditions: conditions,
-					)
-				} else if path == "/ui/webui-abi-link.js" {
-					// the leader-elected opaque transport (N2b-1): the leader
-					// holds the room's web lock and owns the one `/ws` socket;
-					// followers relay through `BroadcastChannel`. lazy-loaded by
-					// a page whose runtime names `.sync`/`.storage`.
-					try await respond(
-						channel: channel.channel,
-						bytes: CachedAssets.link,
-						gzip: CachedAssets.linkGzip,
-						brotli: CachedAssets.linkBrotli,
-						acceptEncoding: acceptEncoding,
-						contentType: "text/javascript; charset=utf-8",
-						cacheControl: "public, max-age=\(config.assetCacheSeconds)",
-						etag: CachedAssets.linkTag,
-						etagGzip: CachedAssets.linkGzipTag,
-						etagBrotli: CachedAssets.linkBrotliTag,
-						conditions: conditions,
-					)
-				} else if path == "/ui/webui-worker.js" {
-					// the compute worker (D14): the one lazy worker a `.worker`
-					// island posts to. a same-origin static script so the CSP's
-					// worker-src stays 'self' (a blob worker would need blob:).
-					try await respond(
-						channel: channel.channel,
-						bytes: CachedAssets.worker,
-						gzip: CachedAssets.workerGzip,
-						brotli: CachedAssets.workerBrotli,
-						acceptEncoding: acceptEncoding,
-						contentType: "text/javascript; charset=utf-8",
-						cacheControl: "public, max-age=\(config.assetCacheSeconds)",
-						etag: CachedAssets.workerTag,
-						etagGzip: CachedAssets.workerGzipTag,
-						etagBrotli: CachedAssets.workerBrotliTag,
-						conditions: conditions,
-					)
-				} else if path == "/ui/webui-dev-hud.js" {
-					// the development hud (D21): fetched only by an engine whose
-					// runtime config sets `devHUD`. no-cache, because a rebuild
-					// must be visible on the next reload and the file is never
-					// part of a production page's bytes.
-					try await respond(
-						channel: channel.channel,
-						bytes: CachedAssets.devHUD,
-						gzip: CachedAssets.devHUDGzip,
-						brotli: CachedAssets.devHUDBrotli,
-						acceptEncoding: acceptEncoding,
-						contentType: "text/javascript; charset=utf-8",
-						cacheControl: "no-cache",
-						etag: CachedAssets.devHUDTag,
-						etagGzip: CachedAssets.devHUDGzipTag,
-						etagBrotli: CachedAssets.devHUDBrotliTag,
-						conditions: conditions,
-					)
-				} else if path == "/ui/webui-shell.js" {
-					// the service worker (D12 v2): the precache manifest is minted
-					// from the bytes this server actually serves, so an install
-					// verifies every entry by sha-256 before it caches it. the body
-					// is therefore dynamic and must not be cached by the browser —
-					// a cached worker never updates.
-					try await respond(
-						channel: channel.channel,
-						body: shellSource(),
-						contentType: "text/javascript; charset=utf-8",
-						cacheControl: "no-cache"
-					)
-				} else if let directory = config.devIslandDirectory,
-					let artifact = DevIslandDirectory.artifact(directory: directory, path: path) {
-					// a rebuilt island artifact from `dev watch --islands`: served
-					// ahead of the embedded table so a reload picks up the bytes the
-					// rebuild just wrote, and `no-store` because the next rebuild
-					// replaces them under the same URL. only a dev config sets the
-					// directory, so a production page's island URL resolves exactly
-					// as before.
-					var buffer = channel.channel.allocator.buffer(capacity: artifact.count)
-					buffer.writeBytes(artifact)
-					try await respond(
-						channel: channel.channel,
-						bytes: buffer,
-						contentType: "application/wasm",
-						cacheControl: "no-store"
-					)
-				} else if let asset = assets[path] {
-					// host asset: vendor css/js, fonts, app scripts. the
-					// framework routes above win, so a host asset can never
-					// shadow the stylesheet, the engine, or the shell. a host
-					// that shipped a pre-compressed variant gets the same
-					// negotiation the framework's own assets use.
-					try await respond(
-						channel: channel.channel,
-						bytes: asset.body,
-						gzip: asset.gzip,
-						acceptEncoding: acceptEncoding,
-						contentType: asset.contentType,
-						cacheControl: asset.cacheControl,
-						etag: asset.etag,
-						etagGzip: asset.etagGzip,
-						conditions: conditions
+						contentType: hit.asset.contentType,
+						cacheControl: hit.asset.cacheControl,
+						etag: hit.asset.etag,
+						etagGzip: hit.asset.etagGzip,
+						etagBrotli: hit.asset.etagBrotli,
+						conditions: hit.asset.ranges ? conditions : nil
 					)
 				} else {
 					// everything the asset chain does not answer is the router's:
