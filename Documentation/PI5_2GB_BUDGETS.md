@@ -399,11 +399,11 @@ decision.
 | `webui-engine.js` | 144,726 | 31,591 | 27,032 | raw ≤ 145,000 · gz ≤ 31,600 · br ≤ 27,100 |
 | `webui-engine-ext.js` | 113,654 | 25,363 | 21,831 | raw ≤ 113,700 · gz ≤ 25,400 · br ≤ 21,900 |
 | `webui-shell.js` | 4,434 | 1,331 | 1,151 | raw ≤ 4,500 · gz ≤ 1,400 · br ≤ 1,200 |
-| `webui-abi-surface.js` | 61,883 | 15,862 | 13,867 | raw ≤ 61,900 · gz ≤ 15,900 · br ≤ 13,900 |
+| `webui-abi-surface.js` | 65,231 | 16,693 | 14,552 | raw ≤ 65,300 · gz ≤ 16,700 · br ≤ 14,600 |
 | `webui-abi-link.js` | 17,977 | 4,345 | 3,810 | raw ≤ 18,000 · gz ≤ 4,700 · br ≤ 4,400 |
 | `webui-worker.js` | 6,355 | 2,099 | 1,852 | raw ≤ 7,200 · gz ≤ 2,600 · br ≤ 2,100 |
 | `webui-dev-hud.js` | 11,226 | 3,478 | 3,042 | raw ≤ 11,300 · gz ≤ 3,500 · br ≤ 3,100 |
-| **7-file aggregate** | **360,255** | — | **72,585** | **7 files · raw ≤ 360,900 · br ≤ 72,700** |
+| **7-file aggregate** | **363,655** | — | **73,291** | **7 files · raw ≤ 363,700 · br ≤ 73,300** |
 
 the sheet (`design-system.css`, 332,142 raw / 46,518 gz / 36,600 br, pinned
 raw ≤ 335,000 / gz ≤ 49,500 / br ≤ 36,700) is served alongside them but is not one

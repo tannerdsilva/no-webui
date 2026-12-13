@@ -1184,12 +1184,13 @@ embedded wasm artifact unchanged.
 | Type | Members | Description |
 |---|---|---|
 | `GraphicsContext` | `save`/`restore`, path and fill/stroke ops | the synchronous drawing port; `DisplayListEncoder` and `WebGL2Encoder` implement it |
-| `DisplayListEncoder` | `header`, op stream, `finish()` | encodes one WDL1 frame (8-byte header + 7 ops) for the Canvas 2D interpreter |
+| `DisplayListEncoder` | `header(opaqueBackground:)`, op stream, `finish()`, sealing `flush()`, `capacity`/`reserveCapacity` | encodes one WDL1 frame (8-byte header + 7 ops) for the Canvas 2D interpreter; after `finish()` every mutator is a no-op |
+| `DisplayListBuffer` | `encode(opaqueBackground:_:)`, `withSealedBytes` | a reusable display-list buffer: one allocation, capacity retained across frames, sealed deterministically by `encode` |
 | `WebGL2Encoder` | `init(profile:)`, `finish()`/`flush()` | the GLES3-safe tier-2 sink; refuses a frame the profile cannot carry (`GraphicsCapabilityError`, `WebGL2EncodeError`) |
-| `GraphicsCapabilityProfile` | `maxTextureSize`, `maxTextureUnits`, `maxSamples`, `maxUniformVectors`, `maxInstancesPerBatch`, `supportsInstancing`, `supportsCompute` | a floor, not a wish. `.videoCoreVII` is 4096 / 16 / 4 / 256 / 4096, instancing on, compute off |
-| `SpatialIndex` | build, `hitTest`, marquee/frustum queries | MX-CIF quadtree for hit-testing and culling |
-| `CanvasCamera` | viewport, zoom focal point, clamped DPR | pure-value 2D viewport transform |
-| `BitmapLRU` | `insert`/`touch`/`evict`, byte-exact cap | decoded-pixel cache; eviction releases the `BrowserHandle` |
+| `GraphicsCapabilityProfile` | `maxTextureSize`, `maxTextureUnits`, `maxSamples`, `maxUniformVectors`, `maxInstancesPerBatch`, `supportsInstancing`, `supportsCompute` | a floor, not a wish. `.videoCoreVII` is 4096 / 16 / 4 / 256 / 4096, instancing on, compute off. the five wire limits are `UInt16`, so a profile above 65,535 is a compile error instead of a `SIGTRAP` when the header is written |
+| `SpatialIndex` | build, `update(id:rect:)`, `forEach`, `query(_:into:)`, marquee/frustum queries | flat-child MX-CIF quadtree (29 B node, no per-node `[Int]`) with O(log n) in-place updates and buffer-reusing queries; a non-finite rect is refused at the door |
+| `CanvasCamera` | viewport (clamped `0...16_384`), zoom focal point, clamped DPR, `ZoomConstraint` (`.interactive` 0.05...64, `.positive` 1e-4...1e6), `export(viewport:zoom:offset:)` | pure-value 2D viewport transform; a hostile resize cannot explode the frustum, and export fitting is not clamped to the interactive zoom ceiling |
+| `BitmapLRU` | `insert`/`touch`/`evict` keyed by `BrowserHandleKey(kind:id:)`, byte-exact cap, bounded eviction history | decoded-pixel cache; distinct host tables never collide or leak across kinds, and a long session's eviction history stays bounded |
 | `TilePool` / `Tile` / `TileKey` | acquire/release, 16 × 512² | offscreen dirty-tile atlas |
 | `CanvasA11yMirror` | `Node`, `Role`, `markup`, `json`, `flush` | a non-visual tree built from the same frame the renderer encoded; `GridA11yMirror`/`DocA11yMirror` build the two concrete shapes |
 | `CanvasTextAlignment` | 3 cases | the `UInt8` text-alignment a `fillText` op carries; renamed from `TextAlignment` in 11.0 so it cannot shadow a style's text-alignment value |

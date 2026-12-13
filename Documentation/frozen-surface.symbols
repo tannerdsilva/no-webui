@@ -10,7 +10,7 @@
 # forced it. `Tests/WebUITests/FrozenSurfaceTests.swift` fails when this
 # file and a fresh extraction diverge, naming every added and removed symbol.
 #
-# re-measured 2026-12-13: 11272 symbols across 12 modules.
+# re-measured 2026-12-13: 11318 symbols across 12 modules.
 
 ## WebUIWire
 
@@ -2791,14 +2791,18 @@ SpatialIndex.MarqueeMode.intersects
 SpatialIndex.bounds
 SpatialIndex.contains(id:)
 SpatialIndex.count
+SpatialIndex.forEach(in:_:)
 SpatialIndex.init(bounds:capacity:maxDepth:)
 SpatialIndex.insert(id:rect:)
 SpatialIndex.isEmpty
 SpatialIndex.query(_:)
+SpatialIndex.query(_:into:)
 SpatialIndex.queryMarquee(_:mode:)
+SpatialIndex.queryMarquee(_:mode:into:)
 SpatialIndex.rect(for:)
 SpatialIndex.remove(id:)
 SpatialIndex.removeAll()
+SpatialIndex.update(id:rect:)
 StaticRoutePath
 StaticRoutePath.href
 StorageKey
@@ -3664,24 +3668,35 @@ BitmapLRU.Entry
 BitmapLRU.Entry.byteCount
 BitmapLRU.Entry.id
 BitmapLRU.Entry.init(id:kind:byteCount:stamp:)
+BitmapLRU.Entry.key
 BitmapLRU.Entry.kind
 BitmapLRU.Entry.stamp
 BitmapLRU.byteCap
-BitmapLRU.contains(id:)
+BitmapLRU.contains(_:)
+BitmapLRU.contains(kind:id:)
 BitmapLRU.count
 BitmapLRU.entries
+BitmapLRU.entry(_:)
 BitmapLRU.entry(for:)
+BitmapLRU.entry(kind:id:)
 BitmapLRU.evictedIDs
-BitmapLRU.init()
+BitmapLRU.init(maxEvictionHistory:)
 BitmapLRU.insert(_:byteCount:)
 BitmapLRU.insert(kind:id:byteCount:)
 BitmapLRU.isEmpty
 BitmapLRU.isWithinCap
+BitmapLRU.maxEvictionHistory
 BitmapLRU.releaseCount
-BitmapLRU.remove(id:)
+BitmapLRU.remove(_:)
+BitmapLRU.remove(kind:id:)
 BitmapLRU.removeAll()
 BitmapLRU.totalBytes
-BitmapLRU.touch(id:)
+BitmapLRU.touch(_:)
+BitmapLRU.touch(kind:id:)
+BrowserHandleKey
+BrowserHandleKey.id
+BrowserHandleKey.init(kind:id:)
+BrowserHandleKey.kind
 CanvaChrome
 CanvaChrome.activeStroke
 CanvaChrome.guides
@@ -3738,6 +3753,14 @@ CanvaInputOp.trap
 CanvaInputOp.up
 CanvaInputOp.wheel
 CanvaPoseHash
+CanvaPoseHash.StreamingHasher
+CanvaPoseHash.StreamingHasher.combine(_:)
+CanvaPoseHash.StreamingHasher.combine(shapeID:x:y:rotation:scale:stamp:)
+CanvaPoseHash.StreamingHasher.digest
+CanvaPoseHash.StreamingHasher.init()
+CanvaPoseHash.StreamingHasher.offsetBasis
+CanvaPoseHash.StreamingHasher.prime
+CanvaPoseHash.StreamingHasher.value
 CanvaPoseHash.append(shapeID:x:y:rotation:scale:stamp:into:)
 CanvaPoseHash.appendUInt32(_:into:)
 CanvaPoseHash.hex(_:)
@@ -3751,6 +3774,7 @@ CanvaRenderer.ink
 CanvaRenderer.marqueeEdge
 CanvaRenderer.marqueeFill
 CanvaRenderer.render(scene:camera:chrome:palette:into:)
+CanvaRenderer.render(scene:camera:chrome:palette:visibleScratch:into:)
 CanvaRenderer.renderExport(scene:size:palette:into:)
 CanvaScene
 CanvaScene.PoseFields
@@ -3769,6 +3793,7 @@ CanvaScene.deleteSelection()
 CanvaScene.gizmoHandle(at:radius:)
 CanvaScene.hitTest(_:)
 CanvaScene.ids(in:)
+CanvaScene.ids(in:into:)
 CanvaScene.index
 CanvaScene.init(count:seed:)
 CanvaScene.init(shapes:)
@@ -3780,8 +3805,8 @@ CanvaScene.palette
 CanvaScene.palette(for:)
 CanvaScene.poseDigest()
 CanvaScene.poseFields(of:)
+CanvaScene.poseVersion
 CanvaScene.position(of:)
-CanvaScene.rebuildIndex()
 CanvaScene.resizeSelection(handle:to:)
 CanvaScene.rotateSelection(by:)
 CanvaScene.select(_:)
@@ -3826,6 +3851,7 @@ CanvaStroke.color
 CanvaStroke.init(baseWidth:color:)
 CanvaStroke.isEmpty
 CanvaStroke.samples
+CanvaStroke.width(at:)
 CanvaStroke.widths()
 CanvaTool
 CanvaTool.init(rawValue:)
@@ -3868,11 +3894,17 @@ CanvasA11yMirror.label
 CanvasA11yMirror.markup
 CanvasA11yMirror.root
 CanvasCamera
+CanvasCamera.ZoomConstraint
+CanvasCamera.ZoomConstraint.interactive
+CanvasCamera.ZoomConstraint.positive
+CanvasCamera.ZoomConstraint.zoomRange
 CanvasCamera.center(on:)
 CanvasCamera.dpr
 CanvasCamera.dprRange
+CanvasCamera.export(viewport:zoom:offset:)
+CanvasCamera.exportZoomRange
 CanvasCamera.frustum
-CanvasCamera.init(viewport:zoom:dpr:offset:)
+CanvasCamera.init(viewport:zoom:dpr:offset:zoomConstraint:)
 CanvasCamera.offset
 CanvasCamera.pan(byView:)
 CanvasCamera.scale
@@ -3884,14 +3916,23 @@ CanvasCamera.transform
 CanvasCamera.viewCenter
 CanvasCamera.viewPoint(fromWorld:)
 CanvasCamera.viewport
+CanvasCamera.viewportRange
 CanvasCamera.worldPoint(fromView:)
 CanvasCamera.zoom
+CanvasCamera.zoomConstraint
 CanvasCamera.zoomRange
 CanvasTextAlignment
 CanvasTextAlignment.center
 CanvasTextAlignment.init(rawValue:)
 CanvasTextAlignment.left
 CanvasTextAlignment.right
+DisplayListBuffer
+DisplayListBuffer.byteCount
+DisplayListBuffer.bytes
+DisplayListBuffer.capacity
+DisplayListBuffer.encode(opaqueBackground:_:)
+DisplayListBuffer.init(initialCapacity:)
+DisplayListBuffer.withSealedBytes(_:)
 DisplayListEncoder
 DisplayListEncoder.Opcode
 DisplayListEncoder.Opcode.clipRect
@@ -3905,6 +3946,7 @@ DisplayListEncoder.Opcode.save
 DisplayListEncoder.Opcode.setTransform
 DisplayListEncoder.byteCount
 DisplayListEncoder.bytes
+DisplayListEncoder.capacity
 DisplayListEncoder.clipRect(_:)
 DisplayListEncoder.drawImage(_:src:dst:)
 DisplayListEncoder.fillRect(_:color:)
@@ -3912,9 +3954,11 @@ DisplayListEncoder.fillText(_:x:y:size:alignment:color:)
 DisplayListEncoder.finish()
 DisplayListEncoder.flush()
 DisplayListEncoder.header
+DisplayListEncoder.header(opaqueBackground:)
 DisplayListEncoder.init()
 DisplayListEncoder.isFinished
-DisplayListEncoder.reset()
+DisplayListEncoder.reserveCapacity(_:)
+DisplayListEncoder.reset(opaqueBackground:)
 DisplayListEncoder.restore()
 DisplayListEncoder.save()
 DisplayListEncoder.setTransform(_:)
@@ -3981,10 +4025,11 @@ TilePool.byteCap
 TilePool.capacity
 TilePool.count
 TilePool.evictedKeys
-TilePool.init()
+TilePool.init(maxEvictionHistory:)
 TilePool.isWithinCap
 TilePool.markClean(_:)
 TilePool.markDirty(_:)
+TilePool.maxEvictionHistory
 TilePool.release(_:)
 TilePool.tile(for:)
 TilePool.tileByteCount
@@ -4026,6 +4071,7 @@ WebGL2Encoder.restore()
 WebGL2Encoder.samples
 WebGL2Encoder.save()
 WebGL2Encoder.setTransform(_:)
+WebGL2Encoder.stackDepth
 WebGL2Encoder.version
 
 ## WebUISync
