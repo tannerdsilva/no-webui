@@ -89,7 +89,19 @@ extension View {
     public consuming func padding(_ token: SpaceToken) -> ViewNode {
         let node = viewNode
         _ = consume self
-        return node.styled(Style([.padding(token)]))
+        return node.styled(SingleTokenStyles.padding(Space(UInt16(token.rawValue))))
+    }
+
+    /// one numeric spacing step all round: `padding: var(--space-N);`.
+    ///
+    /// ``Space`` carries every step, so a layout that needs `--space-7` or a
+    /// multiple of the base unit keeps a typed door the scale-only token could
+    /// not offer. a sheet step settles from the static table — no array, no hash
+    /// pass — and an off-scale step builds its one style on the spot.
+    public consuming func padding(_ space: Space) -> ViewNode {
+        let node = viewNode
+        _ = consume self
+        return node.styled(SingleTokenStyles.padding(space))
     }
 
     // MARK: - Edge Spacing
@@ -807,6 +819,85 @@ public enum TextStyle: Sendable, Hashable, CaseIterable {
     }
 }
 
+// MARK: - Static Single-Token Style Tables
+//
+// a modifier that takes one token settles exactly one declaration, so the
+// `Style` it builds is a function of that token — a constant. each table below
+// mints its styles once, at first use: one `Style` per token, its class token
+// already folded from the declaration bytes. the modifier returns the stored
+// value, so a call allocates no declaration array and runs no hash pass.
+//
+// a token the table does not cover still settles correctly — an off-scale
+// spacing step has no sheet property to pre-fold — it just pays the one-off
+// build the table exists to skip.
+
+/// the pre-hashed `Style` for each single-token modifier.
+enum SingleTokenStyles {
+    /// the thirteen steps `designer/assets/design-system.css` declares
+    /// (`--space-0` through `--space-24`) — the scale `Space.isSheetStep` names.
+    private static let sheetSpaceSteps: [UInt16] = [0, 1, 2, 3, 4, 5, 6, 8, 10, 12, 16, 20, 24]
+
+    /// `padding: var(--space-N);`, one entry per sheet step.
+    static let paddings: [Space: Style] = {
+        var table: [Space: Style] = [:]
+        table.reserveCapacity(sheetSpaceSteps.count)
+        for steps in sheetSpaceSteps {
+            let space = Space(steps)
+            table[space] = Style([.padding(space)])
+        }
+        return table
+    }()
+
+    /// `color: var(--color-…);`, one entry per semantic colour.
+    static let foregrounds: [ColorToken: Style] =
+        Dictionary(uniqueKeysWithValues: ColorToken.allCases.map { ($0, Style([.color($0)])) })
+
+    /// `background-color: var(--color-…);`, one entry per semantic colour.
+    static let backgrounds: [ColorToken: Style] =
+        Dictionary(uniqueKeysWithValues: ColorToken.allCases.map { ($0, Style([.backgroundColor($0)])) })
+
+    /// `border-radius: var(--radius-…);`, one entry per sheet radius.
+    static let corners: [RadiusToken: Style] =
+        Dictionary(uniqueKeysWithValues: RadiusToken.allCases.map { ($0, Style([.cornerRadius($0)])) })
+
+    /// a named text style's size (and weight or family) tokens, one rule.
+    static let fonts: [TextStyle: Style] =
+        Dictionary(uniqueKeysWithValues: TextStyle.allCases.map { ($0, fontStyle($0)) })
+
+    /// `padding: var(--space-N);` — the pre-folded style for a sheet step.
+    static func padding(_ space: Space) -> Style {
+        paddings[space] ?? Style([.padding(space)])
+    }
+
+    /// `color: var(--color-…);` — the pre-folded style for a colour token.
+    static func foreground(_ token: ColorToken) -> Style {
+        foregrounds[token] ?? Style([.color(token)])
+    }
+
+    /// `background-color: var(--color-…);`
+    static func background(_ token: ColorToken) -> Style {
+        backgrounds[token] ?? Style([.backgroundColor(token)])
+    }
+
+    /// `border-radius: var(--radius-…);`
+    static func cornerRadius(_ token: RadiusToken) -> Style {
+        corners[token] ?? Style([.cornerRadius(token)])
+    }
+
+    /// the rule a named text style settles.
+    static func font(_ style: TextStyle) -> Style {
+        fonts[style] ?? fontStyle(style)
+    }
+
+    /// the declarations a named text style builds from scratch — the table's mint.
+    private static func fontStyle(_ style: TextStyle) -> Style {
+        var declarations: [StyleDecl] = [.fontSize(style.sizeToken)]
+        if let weight = style.weightToken { declarations.append(.fontWeight(weight)) }
+        if let family = style.familyToken { declarations.append(.fontFamily(family)) }
+        return Style(declarations)
+    }
+}
+
 // MARK: - SwiftUI Modifier Methods
 //
 // the SwiftUI spellings, each settling onto the content's own node through the
@@ -859,7 +950,7 @@ extension View {
     public consuming func background(_ token: ColorToken) -> ViewNode {
         let node = viewNode
         _ = consume self
-        return node.styled(Style([.backgroundColor(token)]))
+        return node.styled(SingleTokenStyles.background(token))
     }
 
     /// the SwiftUI spelling of `foregroundColor(_:)`: `color: var(--color-…);`,
@@ -867,7 +958,7 @@ extension View {
     public consuming func foregroundStyle(_ token: ColorToken) -> ViewNode {
         let node = viewNode
         _ = consume self
-        return node.styled(Style([.color(token)]))
+        return node.styled(SingleTokenStyles.foreground(token))
     }
 
     /// one of SwiftUI's named text styles, as the sheet's size (and weight or family) tokens.
@@ -875,16 +966,9 @@ extension View {
     /// the three declarations ride one rule, so a page of headings carries one
     /// class per style rather than three inline declarations per heading.
     public consuming func font(_ style: TextStyle) -> ViewNode {
-        var declarations: [StyleDecl] = [.fontSize(style.sizeToken)]
-        if let weight = style.weightToken {
-            declarations.append(.fontWeight(weight))
-        }
-        if let family = style.familyToken {
-            declarations.append(.fontFamily(family))
-        }
         let node = viewNode
         _ = consume self
-        return node.styled(Style(declarations))
+        return node.styled(SingleTokenStyles.font(style))
     }
 
     /// a named text style at an explicit weight step — the weight the sheet
@@ -927,7 +1011,7 @@ extension View {
     public consuming func padding() -> ViewNode {
         let node = viewNode
         _ = consume self
-        return node.styled(Style([.padding(SpaceToken.four)]))
+        return node.styled(SingleTokenStyles.padding(Space(4)))
     }
 
     /// one token on both sides of an axis: two longhand declarations, in one bag.
@@ -963,7 +1047,7 @@ extension View {
     public consuming func cornerRadius(_ token: RadiusToken) -> ViewNode {
         let node = viewNode
         _ = consume self
-        return node.styled(Style([.cornerRadius(token)]))
+        return node.styled(SingleTokenStyles.cornerRadius(token))
     }
 
     /// layer `content` over this view at `alignment`.

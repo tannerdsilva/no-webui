@@ -698,6 +698,51 @@ public struct HTMLDocument: Sendable, BufferRendering {
         + "if(m)r.setAttribute('data-theme',m);if(s)r.setAttribute('data-scheme',s);}"
         + "catch(e){}})();"
 
+    /// the inline `<style>` block's css, as one byte pass.
+    ///
+    /// the parts are the placement order the page has always had — the framework
+    /// sheet, the caller's raw styles, the harvested `@layer host` sheet, then the
+    /// host sheets — and the harvested one is written straight from the
+    /// manifest's stored bytes, so no part of the block is materialised as a
+    /// `String` on the way to the page.
+    ///
+    /// the body's own declared styles are ONE `@layer host` sheet: the walk
+    /// harvested every style catalog it passed through and compiled them with
+    /// the canonical order statement included, so the host layer is placed even
+    /// on a page whose only css is that block. it is emitted after the framework
+    /// sheet and before the host `StyleSheet`s, so the statement that fixes
+    /// `host`'s position still lands after the framework's own and a host sheet
+    /// still comes last.
+    private func styleBlockBytes(manifest: DocumentManifest?) -> [UInt8] {
+        var parts = StyleByteParts(verbatim: preMinifiedStyles)
+        if !styles.rules.isEmpty {
+            var frameworkSheet: [UInt8] = []
+            frameworkSheet.reserveCapacity(4096)
+            styles.writeCSS(into: &frameworkSheet)
+            parts.append(frameworkSheet)
+        }
+        for raw in rawStyles {
+            parts.append(Array(raw.utf8))
+        }
+        if let manifest {
+            var harvested: [UInt8] = []
+            harvested.reserveCapacity(1024)
+            manifest.writeCompiledStyles(into: &harvested)
+            if !harvested.isEmpty { parts.append(harvested) }
+        }
+        // host sheets come last: their order statement re-states the framework
+        // layers (a no-op) and appends `host`, so the host block — first
+        // mentioned here, after the framework's own statement — wins the cascade
+        // by origin.
+        for sheet in styleSheets {
+            var sheetBytes: [UInt8] = []
+            sheetBytes.reserveCapacity(512)
+            sheet.writeCSS(into: &sheetBytes)
+            parts.append(sheetBytes)
+        }
+        return parts.bytes
+    }
+
     public func render(into buffer: inout HTMLBuffer) {
         // one pass over the body, and it is the only pass: the walk writes the
         // bytes and harvests the document facts this assembly needs
@@ -709,6 +754,10 @@ public struct HTMLDocument: Sendable, BufferRendering {
         let manifest = resolved.manifest
         let boot = resolvedBoot()
         let styleTag: String
+        // the inline `<style>` block's css bytes; empty when the page ships no
+        // css at all. assembled as bytes so the harvested sheet is streamed from
+        // the manifest rather than materialised as a `String`.
+        var styleCSS: [UInt8] = []
         let scriptTag: String
         let cspValue = effectiveCSP(
             nonce: nonce,
@@ -728,27 +777,8 @@ public struct HTMLDocument: Sendable, BufferRendering {
             let appSrc = scripts.isEmpty ? "" : "<script src=\"/ui/app.js\"></script>"
             scriptTag = appSrc
         } else {
-            var cssParts: [String] = []
-            let cssContent = styles.markup.html
-            if !cssContent.isEmpty { cssParts.append(cssContent) }
-            cssParts.append(contentsOf: rawStyles)
-            // the body's own declared styles: the walk harvested every style
-            // catalog it passed through and compiled them into ONE `@layer host`
-            // sheet — the canonical order statement included, so the host layer
-            // is placed even on a page whose only css is this block. emitted
-            // after the framework sheet, before the host `StyleSheet`s, so the
-            // statement that fixes `host`'s position still lands after the
-            // framework's own and a host sheet still comes last.
-            let harvested = manifest?.compiledStyles.css ?? ""
-            if !harvested.isEmpty { cssParts.append(harvested) }
-            // host sheets come last: their order statement re-states the
-            // framework layers (a no-op) and appends `host`, so the host block
-            // — first mentioned here, after the framework's own statement —
-            // wins the cascade by origin.
-            cssParts.append(contentsOf: styleSheets.map(\.css))
-            let combinedCSS = cssParts.joined(separator: "\n\n")
-            let allCSS = preMinifiedStyles ? combinedCSS : minifyCSS(combinedCSS)
-            styleTag = allCSS.isEmpty ? "" : "<style>\n\(allCSS)\n</style>"
+            styleTag = ""
+            styleCSS = styleBlockBytes(manifest: manifest)
 
             // wasm-only client runtime: no inline server runtime is emitted
             // (the wasm chamber owns client behavior; caller raw `scripts` do
@@ -824,13 +854,130 @@ public struct HTMLDocument: Sendable, BufferRendering {
           <meta name="viewport" content="width=device-width, initial-scale=1.0">\(cspTag)\(iconTag)
           <title>\(htmlEscape(title))</title>
           \(resolvedHead)\(preludeTag.isEmpty ? "" : "\n          " + preludeTag)
-          \(stylesheetTag)\(themeStylesheetTag)\(styleTag)
-        </head>
-        <body\(bodyAttr)>
-          \(bodyMarkup)
-          \(scriptTag)
-        </body>
-        </html>
+          \(stylesheetTag)\(themeStylesheetTag)
         """)
+        // the style slot: a dev-mode `<link>` (already a tag), or the inline
+        // block whose css is the bytes just assembled — streamed into the
+        // document's own storage, never round-tripped through a `String`.
+        if !styleTag.isEmpty { buffer.append(styleTag) }
+        if !styleCSS.isEmpty {
+            buffer.append("<style>\n")
+            buffer.appendBytes(styleCSS)
+            buffer.append("\n</style>")
+        }
+        buffer.append("\n</head>\n<body\(bodyAttr)>\n  \(bodyMarkup)\n  \(scriptTag)\n</body>\n</html>")
     }
+}
+
+// MARK: - the inline style block's bytes
+//
+// the document's `<style>` block is assembled as bytes: a part is a sheet's own
+// `writeCSS` pass, and the block is the parts joined. that is what keeps the
+// harvested host layer — a page's largest css payload after the framework sheet —
+// off the `String` path entirely.
+
+/// the parts of an inline style block, joined as the document ships them.
+private struct StyleByteParts {
+    private(set) var bytes: [UInt8] = []
+    /// how many parts have been appended. it counts the empty parts too, so the
+    /// verbatim join is `joined(separator:)`'s — separators are positional, not
+    /// a function of what came before.
+    private var partCount = 0
+    /// join the parts verbatim on one blank line instead of minifying each.
+    /// a document that pre-minified its sheet opts out of the minify pass.
+    private let verbatim: Bool
+
+    init(verbatim: Bool) {
+        self.verbatim = verbatim
+        bytes.reserveCapacity(4096)
+    }
+
+    var isEmpty: Bool { bytes.isEmpty }
+
+    /// append one part.
+    ///
+    /// each part is minified on its own and the results join on one newline,
+    /// which is byte-for-byte what minifying the parts' joined text produced:
+    /// the minifier trims every line and drops the blank ones, so the `"\n\n"`
+    /// separator between parts was an empty line by the time it reached the
+    /// page.
+    mutating func append(_ part: [UInt8]) {
+        if verbatim {
+            if partCount > 0 {
+                bytes.append(UInt8(ascii: "\n"))
+                bytes.append(UInt8(ascii: "\n"))
+            }
+            partCount += 1
+            bytes.append(contentsOf: part)
+            return
+        }
+        let minified = minifiedCSSBytes(part)
+        guard !minified.isEmpty else { return }
+        if partCount > 0 { bytes.append(UInt8(ascii: "\n")) }
+        partCount += 1
+        bytes.append(contentsOf: minified)
+    }
+}
+
+/// ``minifyCSS`` over bytes: strip `/* */` comments, trim every line's spaces and
+/// tabs, drop the blank lines, join on one newline.
+///
+/// the same transform as the string door, applied to the same bytes: every
+/// character the minifier looks at is ascii, and an ascii byte cannot appear
+/// inside a multi-byte scalar, so a byte scan sees exactly what a scalar scan
+/// sees. no `String` is built, and no `Array(css)` of characters is either.
+private func minifiedCSSBytes(_ css: [UInt8]) -> [UInt8] {
+    let newline = UInt8(ascii: "\n")
+    let space = UInt8(ascii: " ")
+    let tab = UInt8(ascii: "\t")
+    let slash = UInt8(ascii: "/")
+    let star = UInt8(ascii: "*")
+
+    // pass one: drop comments
+    var stripped: [UInt8] = []
+    stripped.reserveCapacity(css.count)
+    var index = 0
+    var inComment = false
+    while index < css.count {
+        let byte = css[index]
+        if inComment {
+            if byte == star, index + 1 < css.count, css[index + 1] == slash {
+                inComment = false
+                index += 2
+                continue
+            }
+            index += 1
+            continue
+        }
+        if byte == slash, index + 1 < css.count, css[index + 1] == star {
+            inComment = true
+            index += 2
+            continue
+        }
+        stripped.append(byte)
+        index += 1
+    }
+
+    // pass two: trim each line, drop the blank ones
+    var out: [UInt8] = []
+    out.reserveCapacity(stripped.count)
+    var lineStart = 0
+    var wroteLine = false
+    var cursor = 0
+    while cursor <= stripped.count {
+        if cursor == stripped.count || stripped[cursor] == newline {
+            var start = lineStart
+            var end = cursor
+            while start < end, stripped[start] == space || stripped[start] == tab { start += 1 }
+            while end > start, stripped[end - 1] == space || stripped[end - 1] == tab { end -= 1 }
+            if start < end {
+                if wroteLine { out.append(newline) }
+                wroteLine = true
+                out.append(contentsOf: stripped[start..<end])
+            }
+            lineStart = cursor + 1
+        }
+        cursor += 1
+    }
+    return out
 }

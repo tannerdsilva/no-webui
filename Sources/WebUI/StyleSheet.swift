@@ -3,9 +3,9 @@
 // `CascadeLayer` is the wire leaf's (`WebUIWire/CascadeLayer.swift`), re-exported
 // through `WebUISharedCoreExport.swift`'s `@_exported import`, so `CascadeLayer`
 // still resolves from `import WebUI` — the host copy this file used to declare
-// is gone (one vocabulary, one `orderStatement`). `StyleSheet`'s own `CSSRule`
-// machinery stays here; unifying it with the typed style vocabulary is a later
-// slice.
+// is gone (one vocabulary, one `orderStatement`). the rules are the wire leaf's
+// typed `CSSRule`s, so a host sheet compiles to the same declarations the
+// framework's own rules do.
 
 /// the result builder behind ``StyleSheet/init(name:layer:_:)``.
 ///
@@ -33,7 +33,11 @@ public enum CSSRuleBuilder {
 /// order statement followed by the rules inside `@layer <layer> { … }` — so a
 /// host can inline it anywhere (the document's style slot, a file, a route)
 /// and the cascade still lands the same way.
-public struct StyleSheet: Sendable, Equatable {
+///
+/// the bytes come from ``writeCSS(into:)``, the same one-pass door every other
+/// css artifact uses; ``css`` is that pass decoded, so the string a reader sees
+/// and the bytes a document streams cannot disagree.
+public struct StyleSheet: Sendable, Hashable, CSSWritable {
     /// a stable label for diagnostics and debugging; not emitted into the css.
     public let name: String
     /// the cascade layer these rules ride. `.host` by default; ``webui`` /
@@ -49,13 +53,27 @@ public struct StyleSheet: Sendable, Equatable {
         self.rules = rules()
     }
 
+    /// append the full layered artifact: the canonical order statement, then the
+    /// rules inside `@layer <layer> { … }`.
+    public func writeCSS(into buffer: inout [UInt8]) {
+        buffer.append(contentsOf: CascadeLayer.orderStatement.utf8)
+        buffer.append(UInt8(ascii: "\n"))
+        writeStatic("@layer ", into: &buffer)
+        buffer.append(contentsOf: layer.rawValue.utf8)
+        writeStatic(" {\n", into: &buffer)
+        var inner: [UInt8] = []
+        inner.reserveCapacity(rules.count * 64)
+        CSSStylesheet(rules).writeCSS(into: &inner)
+        writeIndentedCSSLines(inner, into: &buffer)
+        writeStatic("\n}", into: &buffer)
+    }
+
     /// the full layered artifact, ready to ship: the canonical order
     /// statement, then the rules inside `@layer <layer> { … }`.
     public var css: String {
-        let indented = CSSStylesheet(rules).markup.html
-            .split(separator: "\n")
-            .map { "  " + String($0) }
-            .joined(separator: "\n")
-        return "\(CascadeLayer.orderStatement)\n@layer \(layer.rawValue) {\n\(indented)\n}"
+        var bytes: [UInt8] = []
+        bytes.reserveCapacity(rules.count * 64)
+        writeCSS(into: &bytes)
+        return String(decoding: bytes, as: UTF8.self)
     }
 }
