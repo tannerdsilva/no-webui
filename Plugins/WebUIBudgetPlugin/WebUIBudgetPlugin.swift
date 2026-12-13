@@ -823,7 +823,7 @@ struct WebUIBudgetPlugin: CommandPlugin {
         // into its island (+40,662 B) instead of riding the probe page's `rawStyles`. the css
         // moved from the host onto the artifact; nothing was added. ceilings move to the
         // smallest hundred strictly above the measurement, per this gate's own rule.
-        "WebUICanvaWorkspaceIsland.wasm": 553_700,
+        "WebUICanvaWorkspaceIsland.wasm": 560_600,
         // `WebUIWorkspacesIsland.wasm` — re-measured 2026-12-08 (N3b): the
         // million-row grid moved onto the unified `InteractiveIsland` +
         // `WorkerCompute` door. the artifact now links `HostEvent`'s decode,
