@@ -183,6 +183,19 @@ public enum ControlSize: String, Sendable, Hashable, CaseIterable {
 		}
 	}
 
+	/// the size's sheet class as a compile-time literal, or `nil` for a step the sheet does not declare.
+	///
+	/// `.sm` and `.lg` are the two steps the sheet declares a control rule for; `.md`
+	/// is the sheet's own default and `.xl` has no control rule at all, so both are
+	/// `nil` — exactly the split ``ViewStyleModifiers/controlSize(_:)`` emits today.
+	public var staticButtonSizeClass: StaticString? {
+		switch self {
+		case .sm: return "button--sm"
+		case .lg: return "button--lg"
+		case .md, .xl: return nil
+		}
+	}
+
 	/// the size for a wire code, or `nil` for `0` and anything out of range.
 	public init?(wireIndex: UInt8) {
 		switch wireIndex {
@@ -233,57 +246,77 @@ public struct InheritedStyleContext: Sendable, Equatable {
 public protocol ButtonStyle: Sendable {
 	/// the control tokens this style contributes to the button's root element.
 	var controlClasses: [ControlClass] { get }
+	/// the same tokens as one space-joined utf-8 literal, when the style can spell them at compile time.
+	///
+	/// `nil` is the third-party door: a conformer that does not override this
+	/// keeps working, and an emitter that reads `nil` falls back to ``controlClasses``.
+	var staticClassBytes: StaticString? { get }
+}
+
+extension ButtonStyle {
+	/// no compile-time projection: the emitter falls back to ``controlClasses``.
+	public var staticClassBytes: StaticString? { nil }
 }
 
 /// the primary call to action.
 public struct PrimaryButtonStyle: ButtonStyle {
 	public init() {}
 	public var controlClasses: [ControlClass] { [.button, .buttonPrimary] }
+	public var staticClassBytes: StaticString? { "button button--primary" }
 }
 /// the secondary action beside a primary one.
 public struct SecondaryButtonStyle: ButtonStyle {
 	public init() {}
 	public var controlClasses: [ControlClass] { [.button, .buttonSecondary] }
+	public var staticClassBytes: StaticString? { "button button--secondary" }
 }
 /// an outlined action.
 public struct OutlineButtonStyle: ButtonStyle {
 	public init() {}
 	public var controlClasses: [ControlClass] { [.button, .buttonOutline] }
+	public var staticClassBytes: StaticString? { "button button--outline" }
 }
 /// a chromeless action.
 public struct GhostButtonStyle: ButtonStyle {
 	public init() {}
 	public var controlClasses: [ControlClass] { [.button, .buttonGhost] }
+	public var staticClassBytes: StaticString? { "button button--ghost" }
 }
 /// a destructive action.
 public struct DangerButtonStyle: ButtonStyle {
 	public init() {}
 	public var controlClasses: [ControlClass] { [.button, .buttonDanger] }
+	public var staticClassBytes: StaticString? { "button button--danger" }
 }
 /// a confirming action.
 public struct SuccessButtonStyle: ButtonStyle {
 	public init() {}
 	public var controlClasses: [ControlClass] { [.button, .buttonSuccess] }
+	public var staticClassBytes: StaticString? { "button button--success" }
 }
 /// an action that needs attention but is not destructive.
 public struct WarningButtonStyle: ButtonStyle {
 	public init() {}
 	public var controlClasses: [ControlClass] { [.button, .buttonWarning] }
+	public var staticClassBytes: StaticString? { "button button--warning" }
 }
 /// swiftui's prominent bordered button — the sheet's primary appearance.
 public struct BorderedProminentButtonStyle: ButtonStyle {
 	public init() {}
 	public var controlClasses: [ControlClass] { [.button, .buttonPrimary] }
+	public var staticClassBytes: StaticString? { "button button--primary" }
 }
 /// swiftui's bordered button — the sheet's outline appearance.
 public struct BorderedButtonStyle: ButtonStyle {
 	public init() {}
 	public var controlClasses: [ControlClass] { [.button, .buttonOutline] }
+	public var staticClassBytes: StaticString? { "button button--outline" }
 }
 /// the sheet's bare button: layout only, no appearance colour.
 public struct PlainButtonStyle: ButtonStyle {
 	public init() {}
 	public var controlClasses: [ControlClass] { [.button] }
+	public var staticClassBytes: StaticString? { "button" }
 }
 
 extension ButtonStyle where Self == PrimaryButtonStyle {
@@ -333,16 +366,28 @@ extension ButtonStyle where Self == PlainButtonStyle {
 public protocol ToggleStyle: Sendable {
 	/// the control tokens this style contributes to the toggle's root element.
 	var controlClasses: [ControlClass] { get }
+	/// the same tokens as one space-joined utf-8 literal, when the style can spell them at compile time.
+	///
+	/// `nil` is the third-party door: a conformer that does not override this
+	/// keeps working, and an emitter that reads `nil` falls back to ``controlClasses``.
+	var staticClassBytes: StaticString? { get }
+}
+
+extension ToggleStyle {
+	/// no compile-time projection: the emitter falls back to ``controlClasses``.
+	public var staticClassBytes: StaticString? { nil }
 }
 /// a sliding switch.
 public struct SwitchToggleStyle: ToggleStyle {
 	public init() {}
 	public var controlClasses: [ControlClass] { [.toggle] }
+	public var staticClassBytes: StaticString? { "toggle" }
 }
 /// a drawn checkbox.
 public struct CheckboxToggleStyle: ToggleStyle {
 	public init() {}
 	public var controlClasses: [ControlClass] { [.checkbox] }
+	public var staticClassBytes: StaticString? { "checkbox" }
 }
 /// a toggle that looks like a button: the toggle behaviour in a button's shape.
 ///
@@ -352,6 +397,7 @@ public struct CheckboxToggleStyle: ToggleStyle {
 public struct ButtonToggleStyle: ToggleStyle {
 	public init() {}
 	public var controlClasses: [ControlClass] { [.toggle, .button] }
+	public var staticClassBytes: StaticString? { "toggle button" }
 }
 extension ToggleStyle where Self == SwitchToggleStyle {
 	/// a sliding switch.
@@ -372,26 +418,40 @@ extension ToggleStyle where Self == ButtonToggleStyle {
 public protocol PickerStyle: Sendable {
 	/// the control tokens this style contributes to the picker's root element.
 	var controlClasses: [ControlClass] { get }
+	/// the same tokens as one space-joined utf-8 literal, when the style can spell them at compile time.
+	///
+	/// `nil` is the third-party door: a conformer that does not override this
+	/// keeps working, and an emitter that reads `nil` falls back to ``controlClasses``.
+	var staticClassBytes: StaticString? { get }
+}
+
+extension PickerStyle {
+	/// no compile-time projection: the emitter falls back to ``controlClasses``.
+	public var staticClassBytes: StaticString? { nil }
 }
 /// a dropdown menu.
 public struct MenuPickerStyle: PickerStyle {
 	public init() {}
 	public var controlClasses: [ControlClass] { [.select] }
+	public var staticClassBytes: StaticString? { "select" }
 }
 /// a segmented control.
 public struct SegmentedPickerStyle: PickerStyle {
 	public init() {}
 	public var controlClasses: [ControlClass] { [.segmented] }
+	public var staticClassBytes: StaticString? { "segmented" }
 }
 /// the choices inline, not in a popup — the sheet's select with no menu chrome.
 public struct InlinePickerStyle: PickerStyle {
 	public init() {}
 	public var controlClasses: [ControlClass] { [.select] }
+	public var staticClassBytes: StaticString? { "select" }
 }
 /// a column of radios.
 public struct RadioGroupPickerStyle: PickerStyle {
 	public init() {}
 	public var controlClasses: [ControlClass] { [.radioGroup] }
+	public var staticClassBytes: StaticString? { "radio-group" }
 }
 extension PickerStyle where Self == MenuPickerStyle {
 	/// a dropdown menu.
@@ -416,16 +476,28 @@ extension PickerStyle where Self == RadioGroupPickerStyle {
 public protocol ProgressViewStyle: Sendable {
 	/// the control tokens this style contributes to the progress view's root element.
 	var controlClasses: [ControlClass] { get }
+	/// the same tokens as one space-joined utf-8 literal, when the style can spell them at compile time.
+	///
+	/// `nil` is the third-party door: a conformer that does not override this
+	/// keeps working, and an emitter that reads `nil` falls back to ``controlClasses``.
+	var staticClassBytes: StaticString? { get }
+}
+
+extension ProgressViewStyle {
+	/// no compile-time projection: the emitter falls back to ``controlClasses``.
+	public var staticClassBytes: StaticString? { nil }
 }
 /// a horizontal bar.
 public struct LinearProgressViewStyle: ProgressViewStyle {
 	public init() {}
 	public var controlClasses: [ControlClass] { [.progress] }
+	public var staticClassBytes: StaticString? { "progress" }
 }
 /// a ring.
 public struct CircularProgressViewStyle: ProgressViewStyle {
 	public init() {}
 	public var controlClasses: [ControlClass] { [.ring] }
+	public var staticClassBytes: StaticString? { "ring" }
 }
 extension ProgressViewStyle where Self == LinearProgressViewStyle {
 	/// a horizontal bar.
