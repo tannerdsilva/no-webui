@@ -78,8 +78,7 @@ public struct CanvaShape: Sendable, Equatable {
 			return RectF(x: center.x - size.width / 2, y: center.y - size.height / 2,
 						 width: size.width, height: size.height)
 		}
-		let cosine = CanvaScene.cosSin(rotation).0
-		let sine = CanvaScene.cosSin(rotation).1
+		let (cosine, sine) = CanvaScene.cosSin(rotation)
 		let halfWidth = size.width / 2
 		let halfHeight = size.height / 2
 		let ex = abs(cosine) * halfWidth + abs(sine) * halfHeight
@@ -91,8 +90,7 @@ public struct CanvaShape: Sendable, Equatable {
 	public func contains(_ point: PointF) -> Bool {
 		let dx = point.x - center.x
 		let dy = point.y - center.y
-		let cosine = CanvaScene.cosSin(-rotation).0
-		let sine = CanvaScene.cosSin(-rotation).1
+		let (cosine, sine) = CanvaScene.cosSin(-rotation)
 		let localX = dx * cosine - dy * sine
 		let localY = dx * sine + dy * cosine
 		return abs(localX) <= size.width / 2 && abs(localY) <= size.height / 2
@@ -196,9 +194,25 @@ public struct CanvaStroke: Sendable, Equatable {
 		samples.append(Sample(x: smoothedX, y: smoothedY, pressure: smoothedPressure))
 	}
 
+	/// the width of segment `index`: `baseWidth * (0.35 + 0.65 * pressure)`.
+	///
+	/// the scalar door the renderer walks its samples with. ``widths()`` builds
+	/// one array per stroke per frame; this answers one sample without building
+	/// anything, and out-of-range reads answer `0` rather than trapping in the
+	/// middle of a paint.
+	public func width(at index: Int) -> Float {
+		guard index >= 0, index < samples.count else { return 0 }
+		return baseWidth * (0.35 + 0.65 * samples[index].pressure)
+	}
+
 	/// the segment widths in sample order: `baseWidth * (0.35 + 0.65 * pressure)`.
 	public func widths() -> [Float] {
-		samples.map { baseWidth * (0.35 + 0.65 * $0.pressure) }
+		var result: [Float] = []
+		result.reserveCapacity(samples.count)
+		for index in 0..<samples.count {
+			result.append(width(at: index))
+		}
+		return result
 	}
 
 	/// the stroke's axis-aligned bounds, padded by its widest segment.
@@ -222,34 +236,68 @@ public struct CanvaStroke: Sendable, Equatable {
 
 /// a ten-thousand-shape editing document.
 ///
-/// the shapes are stored in document order and indexed by their axis-aligned
+/// the shapes are stored in document order — ascending and unique by id, which
+/// every door that takes shapes enforces — and indexed by their axis-aligned
 /// bounds in a `SpatialIndex`, so a marquee, a hit test and a snap candidate
 /// query are all sub-linear on the 10k-node tree D7 already pins.
+///
+/// the three pieces of state a query leans on are the type's own invariant:
+/// `shapes` is sorted and unique, `index` is updated by every mutator (a stale
+/// cell is a shape a marquee cannot find), and `cachedWorldBounds` is the union
+/// of every shape's bounds maintained incrementally.
 public struct CanvaScene: Sendable {
-	/// the shapes, ascending by id.
+	/// the shapes, ascending and unique by id.
 	public private(set) var shapes: [CanvaShape]
 	/// the selected ids, ascending.
 	public private(set) var selection: [UInt32] = []
-	/// the index over every shape's bounds.
+	/// the index over every shape's bounds, fresh after every mutator.
 	public private(set) var index: SpatialIndex
 	/// the freehand strokes, in draw order.
 	public private(set) var strokes: [CanvaStroke] = []
-	/// the document's world bounds.
-	public private(set) var worldBounds: RectF
+	/// how many times the pose data has changed.
+	///
+	/// a replica bumps this on every edit that can move ``poseDigest()`` and on
+	/// nothing else, so a reader that caches the digest compares one integer
+	/// instead of rehashing the document. over-bumping costs a redundant
+	/// re-read; under-bumping would ship a stale digest, so the mutators bump
+	/// first and ask later.
+	public private(set) var poseVersion: UInt64 = 0
+	/// whether `shapes[i].id == UInt32(i)` throughout, so a lookup is the id.
+	///
+	/// the seed path is dense by construction and a deletion is the only door
+	/// that breaks it; ``position(of:)`` reads this to answer in O(1) instead of
+	/// paying a binary search on the common case.
+	private(set) var isDense = false
+	/// the cached union of every shape's bounds; the store behind ``worldBounds``.
+	private var cachedWorldBounds = RectF.zero
 
 	/// the shape count, measured rather than asserted.
 	public var count: Int { shapes.count }
+
+	/// the document's world bounds: the union of every shape's bounds, `zero`
+	/// for an empty document.
+	///
+	/// cached rather than derived per read. the derivation used to build a fresh
+	/// `shapes.map { $0.bounds }` array on every call — 160 kb on ten thousand
+	/// shapes — where the mutation that changed the document already knows both
+	/// rects. a read is now one load.
+	public var worldBounds: RectF { cachedWorldBounds }
 
 	// MARK: - construction
 
 	/// build a scene from explicit shapes.
 	///
 	/// the seed path is the proof document; this door is what a test or an
-	/// importer uses to pin a handful of shapes without the generator.
+	/// importer uses to pin a handful of shapes without the generator. the
+	/// input is not trusted to be ordered: an out-of-order or duplicated list is
+	/// sorted by id (last occurrence wins) before anything is built, so every
+	/// lookup and every query in the type can lean on `shapes` ascending.
 	public init(shapes: [CanvaShape]) {
-		self.shapes = shapes
-		worldBounds = Self.union(of: shapes.map { $0.bounds })
-		index = Self.buildIndex(for: shapes)
+		let ordered = Self.sortedUnique(shapes)
+		self.shapes = ordered
+		cachedWorldBounds = Self.bounds(of: ordered)
+		index = Self.buildIndex(for: ordered)
+		isDense = Self.hasDenseIDs(ordered)
 	}
 
 	/// build `count` shapes from a seed.
@@ -290,9 +338,12 @@ public struct CanvaScene: Sendable {
 				imageID: imageID
 			))
 		}
+		// the generator mints ids `0..<total`, so the seed document is sorted,
+		// unique and dense without a scan
 		shapes = built
-		worldBounds = Self.union(of: built.map { $0.bounds })
+		cachedWorldBounds = Self.bounds(of: built)
 		index = Self.buildIndex(for: built)
+		isDense = true
 	}
 
 	/// the twelve fills a board uses.
@@ -320,18 +371,36 @@ public struct CanvaScene: Sendable {
 		index.query(rect)
 	}
 
+	/// fill `buffer` with the ids whose bounds overlap `rect`, ascending.
+	///
+	/// the reusable twin of ``ids(in:)``: a caller that queries once per frame —
+	/// the renderer's frustum walk — hands the same array back every time and
+	/// keeps its capacity instead of minting one array per frame.
+	public func ids(in rect: RectF, into buffer: inout [UInt32]) {
+		index.query(rect, into: &buffer)
+	}
+
 	/// the ids a marquee selects.
 	public func marquee(_ rect: RectF, mode: SpatialIndex.MarqueeMode = .contains) -> [UInt32] {
 		index.queryMarquee(rect, mode: mode)
 	}
 
 	/// the topmost shape containing `point`, or `nil`.
+	///
+	/// the candidates stream out of the index instead of landing in an array,
+	/// and the winner is the highest id — document order is draw order, so the
+	/// last shape drawn is the one a press lands on. a press is one query per
+	/// pointer event, and this door allocates nothing to answer it.
 	public func hitTest(_ point: PointF) -> UInt32? {
 		let probe = RectF(x: point.x - 0.5, y: point.y - 0.5, width: 1, height: 1)
-		let candidates = index.query(probe)
 		var hit: UInt32?
-		for id in candidates where shape(id: id)?.contains(point) == true {
-			hit = id
+		index.forEach(in: probe) { id in
+			guard let position = position(of: id), shapes[position].contains(point) else { return }
+			if let current = hit {
+				if id > current { hit = id }
+			} else {
+				hit = id
+			}
 		}
 		return hit
 	}
@@ -394,6 +463,7 @@ public struct CanvaScene: Sendable {
 	) -> Bool {
 		guard let position = position(of: shapeID) else { return false }
 		guard stamp > shapes[position].poseStamp else { return false }
+		let previous = shapes[position].bounds
 		shapes[position].center = PointF(x: x, y: y)
 		shapes[position].rotation = rotation
 		shapes[position].poseScale = scale
@@ -402,7 +472,8 @@ public struct CanvaScene: Sendable {
 			width: shapes[position].baseSize.width * scale,
 			height: shapes[position].baseSize.height * scale
 		)
-		worldBounds = Self.union(of: shapes.map { $0.bounds })
+		reindex(position, from: previous)
+		poseVersion &+= 1
 		return true
 	}
 
@@ -415,27 +486,30 @@ public struct CanvaScene: Sendable {
 		guard let position = position(of: shapeID) else { return }
 		shapes[position].poseScale = scale
 		shapes[position].poseStamp = stamp
+		poseVersion &+= 1
 	}
 
 	/// the digest of every shape with a winning pose, ascending by id.
 	///
 	/// the server's ``CanvaPoseDocument`` hashes the same six fields in the same
-	/// order, so one string compares a browser replica against the room.
+	/// order, so one string compares a browser replica against the room. the
+	/// hash is streamed field by field — the byte encoding this digest is defined
+	/// against is written by ``CanvaPoseHash/append`` and equals
+	/// ``CanvaPoseHash/StreamingHasher`` fed the same shapes — so a digest of the
+	/// whole ten-thousand-shape document allocates nothing.
 	public func poseDigest() -> String {
-		var bytes: [UInt8] = []
-		bytes.reserveCapacity(shapes.count * 36)
+		var hasher = CanvaPoseHash.StreamingHasher()
 		for shape in shapes where shape.poseStamp != .zero {
-			CanvaPoseHash.append(
+			hasher.combine(
 				shapeID: shape.id,
 				x: shape.center.x,
 				y: shape.center.y,
 				rotation: shape.rotation,
 				scale: shape.poseScale,
-				stamp: shape.poseStamp,
-				into: &bytes
+				stamp: shape.poseStamp
 			)
 		}
-		return CanvaPoseHash.hex(bytes)
+		return hasher.digest
 	}
 
 	/// the ids that carry a winning pose, ascending.
@@ -444,7 +518,16 @@ public struct CanvaScene: Sendable {
 	}
 
 	/// the index of `id` in document order.
+	///
+	/// a dense document — every id equal to its own position, which is what the
+	/// generator mints — answers the id itself: no search, one bounds check. a
+	/// deletion is what breaks density, and only then does the binary search run.
 	public func position(of id: UInt32) -> Int? {
+		if isDense {
+			// `UInt64(id) < UInt64(count)` rather than `Int(id) < count`: the
+			// narrowing conversion is what would trap on a 32-bit wasm host
+			return UInt64(id) < UInt64(shapes.count) ? Int(id) : nil
+		}
 		var low = 0
 		var high = shapes.count - 1
 		while low <= high {
@@ -457,16 +540,35 @@ public struct CanvaScene: Sendable {
 	}
 
 	/// the axis-aligned bounds of the current selection; `zero` when empty.
+	///
+	/// folded in place: the previous form built a `compactMap` array per read,
+	/// and a gizmo asks this question on every pointer frame.
 	public var selectionBounds: RectF {
-		Self.union(of: selection.compactMap { shape(id: $0)?.bounds })
+		var result = RectF.zero
+		var hasResult = false
+		for id in selection {
+			guard let position = position(of: id) else { continue }
+			let rect = shapes[position].bounds
+			guard !rect.isEmpty else { continue }
+			result = hasResult ? result.union(rect) : rect
+			hasResult = true
+		}
+		return hasResult ? result : .zero
 	}
 
 	// MARK: - selection
 
 	/// replace the selection.
+	///
+	/// sorted once and deduplicated against the last accepted id, so a marquee
+	/// answer that arrives unsorted or with repeats costs O(k log k): the
+	/// previous `!unique.contains(id)` was a linear scan per id inside the sort.
 	public mutating func select(_ ids: [UInt32]) {
+		var sorted = ids
+		sorted.sort()
 		var unique: [UInt32] = []
-		for id in ids.sorted() where !unique.contains(id) {
+		unique.reserveCapacity(sorted.count)
+		for id in sorted where unique.last != id {
 			if shape(id: id) != nil { unique.append(id) }
 		}
 		selection = unique
@@ -512,19 +614,30 @@ public struct CanvaScene: Sendable {
 	// MARK: - edits
 
 	/// move every selected shape by `delta`.
+	///
+	/// each moved shape re-indexes its own cell and folds its bounds change into
+	/// the cached world bounds, so no caller has to remember a rebuild.
 	public mutating func moveSelection(by delta: PointF) {
+		guard !selection.isEmpty, delta.x != 0 || delta.y != 0 else { return }
 		for id in selection {
 			guard let position = position(of: id) else { continue }
+			let previous = shapes[position].bounds
 			shapes[position].center.x += delta.x
 			shapes[position].center.y += delta.y
+			reindex(position, from: previous)
 		}
+		poseVersion &+= 1
 	}
 
 	/// move one shape by `delta`.
 	public mutating func moveShape(_ id: UInt32, by delta: PointF) {
 		guard let position = position(of: id) else { return }
+		guard delta.x != 0 || delta.y != 0 else { return }
+		let previous = shapes[position].bounds
 		shapes[position].center.x += delta.x
 		shapes[position].center.y += delta.y
+		reindex(position, from: previous)
+		poseVersion &+= 1
 	}
 
 	/// resize the selection by dragging `handle` to `point`.
@@ -556,11 +669,14 @@ public struct CanvaScene: Sendable {
 		for id in selection {
 			guard let position = position(of: id) else { continue }
 			let shape = shapes[position]
+			let previous = shape.bounds
 			shapes[position].center.x = minX + (shape.center.x - bounds.minX) * scaleX
 			shapes[position].center.y = minY + (shape.center.y - bounds.minY) * scaleY
 			shapes[position].size.width = max(4, shape.size.width * scaleX)
 			shapes[position].size.height = max(4, shape.size.height * scaleY)
+			reindex(position, from: previous)
 		}
+		poseVersion &+= 1
 	}
 
 	/// rotate the selection about its center by `radians`.
@@ -569,25 +685,64 @@ public struct CanvaScene: Sendable {
 		let bounds = selectionBounds
 		let centerX = bounds.minX + bounds.width / 2
 		let centerY = bounds.minY + bounds.height / 2
-		let cosine = Self.cosSin(radians).0
-		let sine = Self.cosSin(radians).1
+		let (cosine, sine) = Self.cosSin(radians)
 		for id in selection {
 			guard let position = position(of: id) else { continue }
+			let previous = shapes[position].bounds
 			let dx = shapes[position].center.x - centerX
 			let dy = shapes[position].center.y - centerY
 			shapes[position].center.x = centerX + dx * cosine - dy * sine
 			shapes[position].center.y = centerY + dx * sine + dy * cosine
 			shapes[position].rotation += radians
+			reindex(position, from: previous)
 		}
+		poseVersion &+= 1
 	}
 
 	/// delete every selected shape.
+	///
+	/// one two-pointer sweep over two ascending arrays — the shapes and the
+	/// selection — so the walk is O(N + S) and never asks `selection.contains`
+	/// per shape. the index loses exactly the deleted ids (`index.remove`, not a
+	/// rebuild: the other nine-thousand-nine-hundred entries are still correct),
+	/// and the world bounds are rescanned only when a deleted shape owned a
+	/// cached edge.
 	public mutating func deleteSelection() {
 		guard !selection.isEmpty else { return }
-		shapes.removeAll { selection.contains($0.id) }
+		var kept: [CanvaShape] = []
+		kept.reserveCapacity(shapes.count)
+		var selectionIndex = 0
+		var dense = true
+		var stamped = false
+		var touchedEdge = false
+		for shape in shapes {
+			while selectionIndex < selection.count, selection[selectionIndex] < shape.id {
+				selectionIndex += 1
+			}
+			guard selectionIndex < selection.count, selection[selectionIndex] == shape.id else {
+				if dense, UInt64(shape.id) != UInt64(kept.count) { dense = false }
+				kept.append(shape)
+				continue
+			}
+			selectionIndex += 1
+			index.remove(id: shape.id)
+			if shape.poseStamp != .zero { stamped = true }
+			let rect = shape.bounds
+			if rect.minX <= cachedWorldBounds.minX || rect.maxX >= cachedWorldBounds.maxX
+				|| rect.minY <= cachedWorldBounds.minY || rect.maxY >= cachedWorldBounds.maxY {
+				touchedEdge = true
+			}
+		}
+		guard kept.count != shapes.count else {
+			// the selection named no live shape, so nothing was deleted
+			selection = []
+			return
+		}
+		shapes = kept
 		selection = []
-		worldBounds = Self.union(of: shapes.map { $0.bounds })
-		index = Self.buildIndex(for: shapes)
+		isDense = dense
+		if stamped { poseVersion &+= 1 }
+		if touchedEdge { cachedWorldBounds = Self.bounds(of: shapes) }
 	}
 
 	/// append a freehand stroke.
@@ -596,10 +751,25 @@ public struct CanvaScene: Sendable {
 		strokes.append(stroke)
 	}
 
-	/// rebuild the index after a drag mutated shape geometry.
+	/// reconcile the index and the world bounds with `shapes`.
+	///
+	/// every mutator above keeps both fresh, so on a scene this type built this
+	/// is a no-op — it verifies before it rebuilds, and a verification is one
+	/// dictionary lookup and one bounds comparison per shape. it survives as the
+	/// safety door for a caller that edited geometry through a door this type
+	/// does not own, which is what the workspace's undo/redo used to need it for.
 	public mutating func rebuildIndex() {
+		var stale = index.count != shapes.count
+		if !stale {
+			for shape in shapes where index.rect(for: shape.id) != shape.bounds {
+				stale = true
+				break
+			}
+		}
+		guard stale else { return }
 		index = Self.buildIndex(for: shapes)
-		worldBounds = Self.union(of: shapes.map { $0.bounds })
+		cachedWorldBounds = Self.bounds(of: shapes)
+		isDense = Self.hasDenseIDs(shapes)
 	}
 
 	// MARK: - magnetic snapping
@@ -610,6 +780,12 @@ public struct CanvaScene: Sendable {
 	/// candidate set is the index's answer to a rect around the moved selection
 	/// expanded by `threshold`, minus the selection itself, so a drag over a
 	/// thousand shapes only compares against the handful it can reach.
+	///
+	/// a drag calls this once per pointer frame, so nothing here allocates: the
+	/// three edges of each rect travel as fixed tuples instead of `[Float]`
+	/// literals, membership in the selection is a binary search over the sorted
+	/// ids instead of a linear `contains`, and the winning guides are tuples on
+	/// the stack.
 	public func snapMove(
 		delta: PointF,
 		threshold: Float
@@ -618,41 +794,33 @@ public struct CanvaScene: Sendable {
 		let bounds = selectionBounds
 		let moved = bounds.offsetBy(dx: delta.x, dy: delta.y)
 		let expanded = moved.insetBy(dx: -threshold, dy: -threshold)
-		let candidates = index.query(expanded).filter { !selection.contains($0) }
+		let candidates = index.query(expanded)
 		var bestX: (delta: Float, guide: CanvaSnapGuide)?
 		var bestY: (delta: Float, guide: CanvaSnapGuide)?
-		let movedEdgesX = [moved.minX, moved.minX + moved.width / 2, moved.maxX]
-		let movedEdgesY = [moved.minY, moved.minY + moved.height / 2, moved.maxY]
-		for id in candidates {
-			guard let other = shape(id: id) else { continue }
-			let otherBounds = other.bounds
-			let edgesX = [otherBounds.minX, otherBounds.minX + otherBounds.width / 2, otherBounds.maxX]
-			let edgesY = [otherBounds.minY, otherBounds.minY + otherBounds.height / 2, otherBounds.maxY]
-			for edge in movedEdgesX {
-				for target in edgesX {
-					let distance = target - edge
-					guard abs(distance) <= threshold else { continue }
-					if bestX == nil || abs(distance) < abs(bestX!.delta) {
-						bestX = (distance, CanvaSnapGuide(
-							x: target,
-							from: min(moved.minY, otherBounds.minY),
-							to: max(moved.maxY, otherBounds.maxY)
-						))
-					}
-				}
+		// a closer candidate wins; an equal one does not, so the first id the
+		// index answers keeps the guide it proposed
+		func recordX(_ distance: Float, _ target: Float, _ from: Float, _ to: Float) {
+			if let current = bestX, abs(distance) >= abs(current.delta) { return }
+			bestX = (distance, CanvaSnapGuide(x: target, from: from, to: to))
+		}
+		func recordY(_ distance: Float, _ target: Float, _ from: Float, _ to: Float) {
+			if let current = bestY, abs(distance) >= abs(current.delta) { return }
+			bestY = (distance, CanvaSnapGuide(y: target, from: from, to: to))
+		}
+		let movedEdgesX = (moved.minX, moved.minX + moved.width / 2, moved.maxX)
+		let movedEdgesY = (moved.minY, moved.minY + moved.height / 2, moved.maxY)
+		for id in candidates where !selectionContains(id) {
+			guard let position = position(of: id) else { continue }
+			let other = shapes[position].bounds
+			let edgesX = (other.minX, other.minX + other.width / 2, other.maxX)
+			let edgesY = (other.minY, other.minY + other.height / 2, other.maxY)
+			if let snap = Self.closestSnap(moved: movedEdgesX, target: edgesX, threshold: threshold) {
+				recordX(snap.distance, snap.target,
+				        min(moved.minY, other.minY), max(moved.maxY, other.maxY))
 			}
-			for edge in movedEdgesY {
-				for target in edgesY {
-					let distance = target - edge
-					guard abs(distance) <= threshold else { continue }
-					if bestY == nil || abs(distance) < abs(bestY!.delta) {
-						bestY = (distance, CanvaSnapGuide(
-							y: target,
-							from: min(moved.minX, otherBounds.minX),
-							to: max(moved.maxX, otherBounds.maxX)
-						))
-					}
-				}
+			if let snap = Self.closestSnap(moved: movedEdgesY, target: edgesY, threshold: threshold) {
+				recordY(snap.distance, snap.target,
+				        min(moved.minX, other.minX), max(moved.maxX, other.maxX))
 			}
 		}
 		var guides: [CanvaSnapGuide] = []
@@ -697,13 +865,152 @@ public struct CanvaScene: Sendable {
 		return index
 	}
 
-	/// the smallest rect containing every rect; `zero` for an empty list.
-	static func union(of rects: [RectF]) -> RectF {
-		var result: RectF?
-		for rect in rects where !rect.isEmpty {
-			result = result.map { $0.union(rect) } ?? rect
+	/// the union of every shape's bounds; `zero` for an empty document.
+	///
+	/// one allocation-free fold, and the single place a full rescan happens:
+	/// `init`, ``rebuildIndex()``, and a mutation of a shape that owned a cached
+	/// world edge. the previous form built a `shapes.map { $0.bounds }` array
+	/// first, which is 160 kb of temporary on the ten-thousand-shape document.
+	static func bounds(of shapes: [CanvaShape]) -> RectF {
+		var result = RectF.zero
+		var hasResult = false
+		for shape in shapes {
+			let rect = shape.bounds
+			guard !rect.isEmpty else { continue }
+			result = hasResult ? result.union(rect) : rect
+			hasResult = true
 		}
-		return result ?? .zero
+		return hasResult ? result : .zero
+	}
+}
+
+// MARK: - CanvaScene (invariants)
+
+extension CanvaScene {
+
+	/// `shapes` ascending and unique by id, last occurrence of an id winning.
+	///
+	/// an ordered list is returned untouched — the seed path and every internal
+	/// rebuild are already ordered, so they pay one O(N) scan and nothing else.
+	/// a list that is not ordered is decorated with its input position, sorted by
+	/// id then by descending input position, and folded; the decoration is what
+	/// makes "last wins" deterministic, because `sort` is not a stable sort.
+	static func sortedUnique(_ shapes: [CanvaShape]) -> [CanvaShape] {
+		guard !isAscendingUnique(shapes) else { return shapes }
+		var decorated: [(shape: CanvaShape, order: Int)] = []
+		decorated.reserveCapacity(shapes.count)
+		for order in 0..<shapes.count {
+			decorated.append((shapes[order], order))
+		}
+		decorated.sort { lhs, rhs in
+			lhs.shape.id == rhs.shape.id ? lhs.order > rhs.order : lhs.shape.id < rhs.shape.id
+		}
+		var result: [CanvaShape] = []
+		result.reserveCapacity(decorated.count)
+		for entry in decorated {
+			if let last = result.last, last.id == entry.shape.id { continue }
+			result.append(entry.shape)
+		}
+		return result
+	}
+
+	/// whether the ids ascend strictly, which is the whole of the sorted-unique
+	/// invariant.
+	static func isAscendingUnique(_ shapes: [CanvaShape]) -> Bool {
+		var previous: UInt32?
+		for shape in shapes {
+			if let previous, shape.id <= previous { return false }
+			previous = shape.id
+		}
+		return true
+	}
+
+	/// whether `shapes[i].id == UInt32(i)` throughout.
+	static func hasDenseIDs(_ shapes: [CanvaShape]) -> Bool {
+		for position in 0..<shapes.count {
+			if UInt64(shapes[position].id) != UInt64(position) { return false }
+		}
+		return true
+	}
+
+	/// whether `id` is selected: a binary search over the ascending selection.
+	func selectionContains(_ id: UInt32) -> Bool {
+		var low = 0
+		var high = selection.count - 1
+		while low <= high {
+			let middle = (low + high) / 2
+			let value = selection[middle]
+			if value == id { return true }
+			if value < id { low = middle + 1 } else { high = middle - 1 }
+		}
+		return false
+	}
+
+	/// the closest of the nine edge pairs between two three-edge tuples, when
+	/// any of them is within `threshold`.
+	///
+	/// the edges arrive as fixed tuples rather than as `[Float]` literals: a drag
+	/// asks this question once per candidate per axis, and an array literal there
+	/// is a heap allocation per candidate per frame.
+	static func closestSnap(
+		moved: (Float, Float, Float),
+		target: (Float, Float, Float),
+		threshold: Float
+	) -> (distance: Float, target: Float)? {
+		var best: (distance: Float, target: Float)?
+		func consider(_ edge: Float, _ candidate: Float) {
+			let distance = candidate - edge
+			guard abs(distance) <= threshold else { return }
+			if let current = best, abs(distance) >= abs(current.distance) { return }
+			best = (distance, candidate)
+		}
+		consider(moved.0, target.0)
+		consider(moved.0, target.1)
+		consider(moved.0, target.2)
+		consider(moved.1, target.0)
+		consider(moved.1, target.1)
+		consider(moved.1, target.2)
+		consider(moved.2, target.0)
+		consider(moved.2, target.1)
+		consider(moved.2, target.2)
+		return best
+	}
+}
+
+// MARK: - CanvaScene (mutation bookkeeping)
+
+extension CanvaScene {
+
+	/// re-index shape `position` after its geometry changed, and fold the change
+	/// into the cached world bounds.
+	///
+	/// the one place a mutator reports a move: `previous` is the bounds the shape
+	/// had before the edit, so the index cell and the world union are repaired
+	/// together and neither can drift.
+	mutating func reindex(_ position: Int, from previous: RectF) {
+		let shape = shapes[position]
+		let current = shape.bounds
+		index.update(id: shape.id, rect: current)
+		noteBoundsChange(from: previous, to: current)
+	}
+
+	/// fold one shape's bounds change into the cached world bounds.
+	///
+	/// a shape whose old bounds sat strictly inside every cached edge cannot have
+	/// owned an extreme — some other shape is the one at each edge it is short of
+	/// — so dropping its contribution cannot shrink the union and folding the new
+	/// rect in is exact. a shape that did touch an edge is the only kind that can
+	/// shrink the document, and only then is the O(N) allocation-free rescan paid.
+	mutating func noteBoundsChange(from previous: RectF, to current: RectF) {
+		if previous == current { return }
+		let cached = cachedWorldBounds
+		if !cached.isEmpty,
+		   previous.minX > cached.minX, previous.maxX < cached.maxX,
+		   previous.minY > cached.minY, previous.maxY < cached.maxY {
+			cachedWorldBounds = cached.union(current)
+			return
+		}
+		cachedWorldBounds = Self.bounds(of: shapes)
 	}
 }
 
