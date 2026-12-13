@@ -772,9 +772,8 @@ public struct ViewNode: ArenaBackedView, Identified {
 			switch payload.nodes[index] {
 			case .element(let tag, let isVoid, var attrs, var bound, let firstChild, let lastChild, let next):
 				payload.nodes[index] = .text("", next: ArenaNode.none)
-				attrs.reserveCapacity(attrs.count + attributes.count)
 				bound.reserveCapacity(bound.count + controls.count)
-				attrs.append(contentsOf: attributes)
+				Self.appendFolding(attributes, into: &attrs)
 				bound.append(contentsOf: controls)
 				payload.nodes[index] = .element(
 					tag: tag,
@@ -798,6 +797,30 @@ public struct ViewNode: ArenaBackedView, Identified {
 				return false
 			}
 		}
+	}
+
+	/// append one batch onto an **element** root's bag, folding a lone `.styled`
+	/// into the attribute already there.
+	///
+	/// the caller has swapped the node slot for a sentinel first, so the bag it
+	/// bound is uniquely referenced and this call grows that storage instead of
+	/// copying it. the fold is what keeps a style chain on an element linear
+	/// *and* correct: a second `.styled` replaces the first with the
+	/// concatenated declarations, so the element names the merged `w-…` token
+	/// and the sheet carries one rule behind it, rather than naming a class
+	/// whose rule was never recorded.
+	///
+	/// a `.rawRender` root is deliberately not folded: its bag was stacked
+	/// (one `.class` per modifier, joined into one `class=`) before this door
+	/// existed, and a closure-backed view's bytes are a pinned contract — the
+	/// showcase snapshot is one of them.
+	private static func appendFolding(_ batch: [ElementAttribute], into attrs: inout [ElementAttribute]) {
+		attrs.reserveCapacity(attrs.count + batch.count)
+		if batch.count == 1, let last = attrs.last, let folded = ElementAttribute.folding(last, batch[0]) {
+			attrs[attrs.count - 1] = folded
+			return
+		}
+		attrs.append(contentsOf: batch)
 	}
 
 	private static func attaching(
@@ -1113,10 +1136,73 @@ public struct ViewNode: ArenaBackedView, Identified {
 				// attribute shipped a class with no rule behind it — the same defect
 				// class as `.sheetClass` above, in the other typed door.
 				manifest?.record(styles: [style])
+			case .styleToken:
+				// a bare token names a class whose rule a catalog carries: there
+				// are no declarations here to record, and nothing to flag — the
+				// token's spelling is not a control class the census knows.
+				continue
+			case .staticClass(let bytes):
+				// a compile-time class list: the same token census `class=` runs,
+				// read off the literal's bytes so no `String` is built for it.
+				let facts = Self.staticClassFacts(bytes)
+				if facts.icon { manifest?.markUsesIcons() }
+				if facts.designSystem { manifest?.markUsesDesignSystem() }
+			case .staticSheetClass(let bytes):
+				// the `.sheetClass` twin: a class the sheet declares is a
+				// design-system fact by construction, and the icon marker is the
+				// same token scan.
+				let facts = Self.staticClassFacts(bytes)
+				if facts.icon { manifest?.markUsesIcons() }
+				manifest?.markUsesDesignSystem()
 			default:
 				continue
 			}
 		}
+	}
+
+	/// the framework facts a compile-time class list carries: whether it names
+	/// the `icon` marker, and whether it names a ``ControlClass`` the sheet
+	/// declares.
+	///
+	/// the literal's bytes are split on the class separator in place, so the
+	/// census `.class` runs over a `String` costs no allocation here.
+	private static func staticClassFacts(_ literal: StaticString) -> (icon: Bool, designSystem: Bool) {
+		var icon = false
+		var designSystem = false
+		literal.withUTF8Buffer { bytes in
+			var start = 0
+			var index = 0
+			while index <= bytes.count {
+				if index == bytes.count || isClassSeparatorByte(bytes[index]) {
+					if index > start {
+						let token = bytes[start..<index]
+						if token.elementsEqual("icon".utf8) { icon = true }
+						if isDesignSystemClassBytes(token) { designSystem = true }
+					}
+					start = index + 1
+				}
+				index += 1
+			}
+		}
+		return (icon, designSystem)
+	}
+
+	/// the bytes a `class` attribute separates its tokens with: space (0x20),
+	/// tab (0x09), newline (0x0a) and carriage return (0x0d).
+	///
+	/// spelled as codes rather than character escapes so the comparison reads as
+	/// the byte test it is.
+	private static func isClassSeparatorByte(_ byte: UInt8) -> Bool {
+		byte == 0x20 || byte == 0x09 || byte == 0x0a || byte == 0x0d
+	}
+
+	/// ``isDesignSystemClassToken(_:)``'s byte door — the same closed vocabulary,
+	/// compared against the literal instead of a `Substring`.
+	private static func isDesignSystemClassBytes(_ token: Slice<UnsafeBufferPointer<UInt8>>) -> Bool {
+		for controlClass in ControlClass.allCases where controlClass.rawValue.utf8.elementsEqual(token) {
+			return true
+		}
+		return false
 	}
 
 	/// the whitespace a `class` attribute separates its tokens with.
@@ -1195,6 +1281,19 @@ public struct ViewNode: ArenaBackedView, Identified {
 				attributes[0].writeSingleDirect(tag: tag.rawValue, isVoid: isVoid, into: &buffer) {
 				return
 			}
+			// the distinct-key door: one `UInt64` pass proves no key repeats, so
+			// the tag is the element's own pairs in caller order and nothing is
+			// folded, merged or re-ordered. `0` is "the vocabulary cannot prove
+			// this key" — a caller-supplied name, a multi-pair case — and a
+			// collision is a duplicate key; both fall through to the merge.
+			if Self.hasDistinctFastKeys(attributes) {
+				let pairs = parsedBag(attributes, scope: scope)
+				if isVoid {
+					if buffer.voidElementMerged(tag.rawValue, pairs) { return }
+				} else if buffer.beginElementMerged(tag.rawValue, pairs) {
+					return
+				}
+			}
 		}
 		let folded = foldedBag(
 			attributes,
@@ -1209,6 +1308,24 @@ public struct ViewNode: ArenaBackedView, Identified {
 			buffer.beginElement(tag.rawValue, folded.map(serializeAttr).joined())
 			buffer.endOpenTag()
 		}
+	}
+
+	/// whether every attribute in `bag` names a standard key exactly once.
+	///
+	/// one pass over one `UInt64`: ``ElementAttribute/fastKeyMask`` is `0` for a
+	/// case whose key the vocabulary cannot prove, and two attributes that
+	/// answer the same bit would spell one key twice — the very collision
+	/// `mergeAttributes` exists to fold. either answer sends the element down
+	/// the merge path, which writes the same bytes for a bag that needed no
+	/// folding and the folded bytes for one that did.
+	private static func hasDistinctFastKeys(_ bag: [ElementAttribute]) -> Bool {
+		var seen: UInt64 = 0
+		for attribute in bag {
+			let bit = attribute.fastKeyMask
+			guard bit != 0, seen & bit == 0 else { return false }
+			seen |= bit
+		}
+		return !bag.isEmpty
 	}
 
 	/// one bag's pairs, in order, resolved against `scope`.

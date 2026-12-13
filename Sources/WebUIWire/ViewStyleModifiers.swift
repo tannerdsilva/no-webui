@@ -3,32 +3,40 @@
 //
 // a `Style` is addressed by the hash of its own declarations (`.w-<8 base36>`),
 // so the two halves have to arrive together: the class token on the element that
-// renders, and the style itself in a `.styleScope` node the document's render
-// walk harvests. either half alone is a defect — a class with no rule renders an
-// unstyled element, and a rule no class names ships bytes that match nothing.
+// renders, and the style itself recorded by the document's render walk. either
+// half alone is a defect — a class with no rule renders an unstyled element, and
+// a rule no class names ships bytes that match nothing.
 //
-// the order in ``ViewNode/styled(_:)`` is therefore load-bearing: the attribute
-// settles onto the element first, and the catalog is attached to *that* node
-// second. a catalog attached first would put the class on the scope node, which
-// writes no bytes at all.
+// both halves ride ONE attribute, `ElementAttribute.styled(style)`: `plainPair`
+// spells its `class="w-…"` and the walk's `harvestClasses` records the same
+// style's rule. the two cannot drift, because there is no second node to keep in
+// step — and a chain folds in place, so `.padding(_:).background(_:)` is one
+// `Style` with two declarations, one class token, one rule.
 //
-// the catalog rides beside the element rather than around it, and that is a
-// deliberate correction to the obvious composition. a `.styleScope` *wrapping* an
-// element makes the scope the node's root, and the next modifier that appends an
-// attribute to a scope root — `.class`, `.id`, `.attribute`, any control binding —
-// settles by wrapping the content in a `.rawRender` node, whose closure renders
-// through the non-harvesting `renderChunk` door: the rule would then never be
-// recorded, and `.padding(.four).onClick(…)` would ship the class with no rule
-// behind it. a catalog that is a *sibling* leaves the content's own root where it
-// was — the element takes the attribute in place — so no later modifier can hide
-// the rule. the harvest is document-wide, so a catalog beside the element
-// compiles exactly as one around it would.
+// the in-place fold is ``ViewNode/adding(attributes:controls:)``'s: a `.styled`
+// appended onto a bag whose last entry is `.styled` replaces that entry with the
+// concatenation (`ElementAttribute.folding`). a style carrying branches never
+// folds — its `:hover`/`@media` rule would then cover declarations the caller did
+// not scope — so the two attributes stand and the merge path joins their tokens
+// into one `class=`, which is two rules, both addressed, and still correct css.
+//
+// `styleScope` is the other door and keeps the sibling catalog: it declares the
+// rules a subtree *might* address, without naming any of them on an element. the
+// catalog rides beside the element rather than around it, which is deliberate. a
+// `.styleScope` *wrapping* an element makes the scope the node's root, and the
+// next modifier that appends an attribute to a scope root — `.class`, `.id`,
+// `.attribute`, any control binding — settles by wrapping the content in a
+// `.rawRender` node: the element would then render one level down, inside a
+// closure, and a catalog around it is one node further from the bytes. a catalog
+// that is a *sibling* leaves the content's own root where it was — the element
+// takes the attribute in place. the harvest is document-wide, so a catalog beside
+// the element compiles exactly as one around it would.
 //
 // this file is part of the wire leaf, so it is embedded-legal by construction:
 // no foundation, no key-path literals, no `String.contains` with a variable
 // needle, and no stored existential — ``ViewNode/buttonStyle(_:)`` and its
 // siblings resolve a `some` parameter at the call site and store only the
-// `String` tokens it produced.
+// tokens or the compile-time literal it produced.
 
 // MARK: - the folding door
 
@@ -36,28 +44,19 @@ extension ViewNode {
 	/// declare `style` on this view: its class token on the element, its rule in
 	/// the sheet.
 	///
-	/// both halves are required, and the order is the whole implementation:
+	/// one attribute carries both halves. `.styled` writes `class="w-…"` and
+	/// nothing inline, and the walk that writes it records the declarations, so
+	/// a document compiles the rule into `@layer host` from the same pass.
 	///
-	/// 1. the class token settles onto the element the content renders (the
-	///    attribute half — `.class(ClassName(style.token.cssClass))` writes
-	///    `class="w-…"` and nothing inline);
-	/// 2. the style rides a `.styleScope` catalog attached to that node (the rule
-	///    half — the catalog renders no bytes, and the document's fused walk
-	///    compiles the rule into `@layer host`).
-	///
-	/// a second fold onto the same element merges into the rule already there
-	/// when the node is the single-style catalog a previous fold attached: the
-	/// declarations concatenate in call order and the element's class token is
-	/// re-minted, so `.padding(.four).background(.primary)` is ONE rule carrying
-	/// two declarations rather than two rules carrying one each. a style that
-	/// carries branches (a `:hover`, a `@media`) never merges — its branches
-	/// would have to apply to declarations the caller did not scope.
+	/// a second fold onto the same element replaces that attribute with the
+	/// concatenated `Style`, so `.padding(_:).background(_:)` is ONE rule
+	/// carrying two declarations rather than two rules carrying one each — and
+	/// the element's class token is the merged one, so nothing names a rule the
+	/// sheet does not carry.
 	public consuming func styled(_ style: Style) -> ViewNode {
 		let node = self
 		_ = consume self
-		if let merged = Self.mergedCatalog(of: node, folding: style) { return merged }
-		let attributed = node.adding(attributes: [.class(ClassName(style.token.cssClass))])
-		return Self.catalog([style], around: attributed)
+		return node.adding(attributes: [.styled(style)])
 	}
 
 	/// declare a whole catalog: every style the scope type can render.
@@ -107,22 +106,35 @@ extension ViewNode {
 	/// does: a class the sheet never declares is unrepresentable, so this door
 	/// cannot ship one.
 	public consuming func buttonStyle(_ style: some ButtonStyle) -> ViewNode {
-		sheetClasses(style.controlClasses.map { $0.cssClass })
+		controlClasses(style.staticClassBytes, style.controlClasses)
 	}
 
 	/// contribute a toggle style's control classes.
 	public consuming func toggleStyle(_ style: some ToggleStyle) -> ViewNode {
-		sheetClasses(style.controlClasses.map { $0.cssClass })
+		controlClasses(style.staticClassBytes, style.controlClasses)
 	}
 
 	/// contribute a picker style's control classes.
 	public consuming func pickerStyle(_ style: some PickerStyle) -> ViewNode {
-		sheetClasses(style.controlClasses.map { $0.cssClass })
+		controlClasses(style.staticClassBytes, style.controlClasses)
 	}
 
 	/// contribute a progress style's control classes.
 	public consuming func progressViewStyle(_ style: some ProgressViewStyle) -> ViewNode {
-		sheetClasses(style.controlClasses.map { $0.cssClass })
+		controlClasses(style.staticClassBytes, style.controlClasses)
+	}
+
+	/// the class attribute a control style contributes: its compile-time literal
+	/// when the conformer spells one, else the token list.
+	///
+	/// `nil` is the third-party door — a conformer that does not project its
+	/// tokens keeps working — and the two roads write one attribute, so a built-in
+	/// style no longer builds `[String]` from `[ControlClass]` to get here.
+	private consuming func controlClasses(_ bytes: StaticString?, _ tokens: [ControlClass]) -> ViewNode {
+		let node = self
+		_ = consume self
+		guard let bytes else { return node.sheetClasses(tokens.map { $0.cssClass }) }
+		return node.adding(attributes: [.staticClass(bytes)])
 	}
 
 	/// set the control's size on the sheet's scale.
@@ -130,15 +142,16 @@ extension ViewNode {
 	/// `.sm` and `.lg` are the two steps the sheet declares a class for. `.md` is
 	/// the sheet's own default and `.xl` has no control rule at all, so both emit
 	/// nothing: a class no rule styles is the defect this vocabulary removed.
+	///
+	/// the class is a sheet-declared literal (``ControlSize/staticButtonSizeClass``),
+	/// so it rides `.staticSheetClass` — the door that is a design-system fact by
+	/// construction, which is exactly what the `.sheetClass` spelling it replaces
+	/// meant.
 	public consuming func controlSize(_ size: ControlSize) -> ViewNode {
-		switch size {
-		case .sm:
-			return sheetClass(ControlClass.buttonSmall)
-		case .lg:
-			return sheetClass(ControlClass.buttonLarge)
-		case .md, .xl:
-			return self
-		}
+		let node = self
+		_ = consume self
+		guard let bytes = size.staticButtonSizeClass else { return node }
+		return node.adding(attributes: [.staticSheetClass(bytes)])
 	}
 
 	// MARK: identity
@@ -208,6 +221,11 @@ extension ViewNode {
 	/// the catalog renders nothing, so appending it is pure harvest. an empty
 	/// list adds no node at all, and a node with no arena is returned as it came
 	/// — a catalog for content that does not exist has nothing to name.
+	///
+	/// this is the `styleScope` door's shape, not `styled`'s: a catalog is the
+	/// rules a subtree *might* address, so it names no element and needs a node
+	/// of its own. `styled` needs none — its attribute carries the class and the
+	/// rule together.
 	private static func catalog(_ styles: [Style], around node: ViewNode) -> ViewNode {
 		guard !styles.isEmpty, !node.isEmpty else { return node }
 		var grouped = ViewNode.group([node, ViewNode.styleScope(styles, children: .empty)])
@@ -215,82 +233,6 @@ extension ViewNode {
 		// control routes under has to travel past both.
 		grouped.stableID = node.stableID
 		return grouped
-	}
-
-	/// fold `style` into the single-style catalog a previous fold attached, or `nil`.
-	///
-	/// the accepted shape is exact: the node's last arena node is a bare catalog
-	/// holding one branchless style, and the node's first arena node carries that
-	/// style's token. that is what ``styled(_:)`` produces, so a chain merges with
-	/// itself and nothing else — a component's multi-style catalog, or a styled
-	/// node someone else built, is left alone and the caller stacks a second
-	/// catalog instead (two rules, still correct css).
-	///
-	/// the merge rebuilds rather than mutates: a `ViewNode` shares its chunk on
-	/// copy, so rewriting one in place would change the bytes a named binding
-	/// already renders.
-	private static func mergedCatalog(of node: ViewNode, folding style: Style) -> ViewNode? {
-		guard style.branches.isEmpty, !node.isEmpty, let chunk = node.chunk else { return nil }
-		let payload = chunk.snapshot()
-		let last = payload.nodes.count - 1
-		guard payload.rootFirst == 0, last >= 1 else { return nil }
-		guard case .styleScope(let styles, let firstChild, let lastChild, let next) = payload.nodes[last] else {
-			return nil
-		}
-		guard styles.count == 1, firstChild == ArenaNode.none, next == ArenaNode.none else { return nil }
-		let existing = styles[0]
-		guard existing.branches.isEmpty else { return nil }
-		let merged = Style(existing.declarations + style.declarations)
-		var nodes = payload.nodes
-		guard rewritingClassToken(&nodes, at: 0, from: existing.token.cssClass, to: merged.token.cssClass) else {
-			return nil
-		}
-		nodes[last] = .styleScope([merged], firstChild: firstChild, lastChild: lastChild, next: next)
-		let rebuilt = ArenaChunk(ChunkPayload(nodes: nodes, rootFirst: payload.rootFirst, rootLast: payload.rootLast))
-		return ViewNode(chunk: rebuilt, stableID: node.stableID)
-	}
-
-	/// replace one class token in the bag of the element at `index`, or in the
-	/// chunk a `.subArena` there links to.
-	///
-	/// returns `false` when the node is not an element carrying `from`: the merge
-	/// then declines, and the caller stacks a second catalog — two rules instead
-	/// of one, which is still correct css and never a dangling token.
-	private static func rewritingClassToken(
-		_ nodes: inout [ArenaNode],
-		at index: Int,
-		from: String,
-		to: String
-	) -> Bool {
-		guard index >= 0, index < nodes.count else { return false }
-		switch nodes[index] {
-		case .element(let tag, let isVoid, var attrs, let controls, let firstChild, let lastChild, let next):
-			guard let slot = attrs.firstIndex(where: { attribute in
-				guard case .class(let name) = attribute else { return false }
-				return name.value == from
-			}) else { return false }
-			attrs[slot] = .class(ClassName(to))
-			nodes[index] = .element(
-				tag: tag,
-				void: isVoid,
-				attrs: attrs,
-				controls: controls,
-				firstChild: firstChild,
-				lastChild: lastChild,
-				next: next
-			)
-			return true
-		case .subArena(let sub, let next):
-			let payload = sub.snapshot()
-			guard payload.rootFirst >= 0, Int(payload.rootFirst) < payload.nodes.count else { return false }
-			var inner = payload.nodes
-			guard rewritingClassToken(&inner, at: Int(payload.rootFirst), from: from, to: to) else { return false }
-			let rebuilt = ArenaChunk(ChunkPayload(nodes: inner, rootFirst: payload.rootFirst, rootLast: payload.rootLast))
-			nodes[index] = .subArena(rebuilt, next: next)
-			return true
-		default:
-			return false
-		}
 	}
 }
 
