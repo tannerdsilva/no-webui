@@ -2384,8 +2384,15 @@ final class Runner: Sendable {
 		return String(url[url.index(after: qi)...].prefix(while: { $0 != "#" }))
 	}
 
+	/// write one frame through the typed wire's byte door.
+	///
+	/// `WSOutgoing.writeJSON(into:)` is the single encoder: it appends the
+	/// frame's utf-8 bytes straight into a buffer, and `jsonBytes` is that one
+	/// pass. the socket therefore takes the bytes rather than the `String` the
+	/// frame would have spelled and then re-encoded — same bytes on the wire,
+	/// one fewer copy on the hot update path.
 	private func writeJSON(_ msg: WSOutgoing, outbound: NIOAsyncChannelOutboundWriter<WebSocketFrame>) async throws {
-		try await writeText(msg.jsonText, outbound: outbound)
+		try await writeBytes(msg.jsonBytes, outbound: outbound)
 	}
 
 	/// write one already-encoded text frame.
@@ -2397,8 +2404,20 @@ final class Runner: Sendable {
 		_ text: String,
 		outbound: NIOAsyncChannelOutboundWriter<WebSocketFrame>
 	) async throws {
+		try await writeBytes(Array(text.utf8), outbound: outbound)
+	}
+
+	/// write one utf-8 frame's bytes as a single fin text frame.
+	///
+	/// the one place a socket write happens: every text frame this server sends
+	/// is already bytes by the time it reaches here.
+	private func writeBytes(
+		_ bytes: [UInt8],
+		outbound: NIOAsyncChannelOutboundWriter<WebSocketFrame>
+	) async throws {
 		var buf = ByteBuffer()
-		buf.writeBytes(text.utf8)
+		buf.reserveCapacity(bytes.count)
+		buf.writeBytes(bytes)
 		let frame = WebSocketFrame(fin: true, opcode: .text, data: buf)
 		try await outbound.write(frame)
 	}
