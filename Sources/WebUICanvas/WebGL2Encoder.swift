@@ -68,27 +68,31 @@ import WebUIWire
 ///
 /// a profile is a floor, not a wish: the encoder refuses to emit a frame that
 /// needs more texture units, samples, or uniform vectors than the profile
-/// names. ``videoCoreVII`` is the raspberry pi 5's VideoCore VII + V3D
-/// (gles 3.1 hardware, driven through its gles 3.0 core).
+/// names. every limit is a `UInt16` because the frame header carries each one
+/// as a u16 (see ``WebGL2Encoder/header(for:)``): a profile that cannot be
+/// written to the wire cannot be constructed, so the header path copies the
+/// fields instead of narrowing them. a literal above 65535 is a compile error,
+/// not a `SIGTRAP` at encode time. ``videoCoreVII`` is the raspberry pi 5's
+/// VideoCore VII + V3D (gles 3.1 hardware, driven through its gles 3.0 core).
 public struct GraphicsCapabilityProfile: Sendable, Equatable {
 
 	/// a human-readable name, carried into errors and the frame header.
 	public let name: String
 
 	/// the largest texture edge, in pixels.
-	public let maxTextureSize: Int
+	public let maxTextureSize: UInt16
 
 	/// the number of texture image units.
-	public let maxTextureUnits: Int
+	public let maxTextureUnits: UInt16
 
 	/// the largest supported multisample count.
-	public let maxSamples: Int
+	public let maxSamples: UInt16
 
 	/// the vertex uniform budget, in vec4 slots.
-	public let maxUniformVectors: Int
+	public let maxUniformVectors: UInt16
 
 	/// the largest instance count one draw call may carry.
-	public let maxInstancesPerBatch: Int
+	public let maxInstancesPerBatch: UInt16
 
 	/// whether instanced draws are available.
 	public let supportsInstancing: Bool
@@ -98,11 +102,11 @@ public struct GraphicsCapabilityProfile: Sendable, Equatable {
 
 	public init(
 		name: String,
-		maxTextureSize: Int,
-		maxTextureUnits: Int,
-		maxSamples: Int,
-		maxUniformVectors: Int,
-		maxInstancesPerBatch: Int,
+		maxTextureSize: UInt16,
+		maxTextureUnits: UInt16,
+		maxSamples: UInt16,
+		maxUniformVectors: UInt16,
+		maxInstancesPerBatch: UInt16,
 		supportsInstancing: Bool,
 		supportsCompute: Bool
 	) {
@@ -137,6 +141,10 @@ public struct GraphicsCapabilityProfile: Sendable, Equatable {
 // MARK: - errors
 
 /// a capability request the profile cannot satisfy, raised at encoder init.
+///
+/// the payloads are `Int` diagnostics rather than the profile's wire-width
+/// `UInt16`: an error names a count a caller compares against, and widening a
+/// `UInt16` is infallible.
 public enum GraphicsCapabilityError: Error, Equatable, Sendable {
 	/// the caller asked for compute on a profile without it.
 	case computeUnsupported(profile: String)
@@ -185,10 +193,10 @@ public struct WebGL2Encoder: GraphicsContext, Sendable {
 	}
 
 	/// the byte size of one instance record.
-	public static let instanceStride = 64
+	public static let instanceStride: UInt16 = 64
 
 	/// the vertices one quad expands to (a triangle strip).
-	public static let quadVertexCount = 4
+	public static let quadVertexCount: UInt16 = 4
 
 	/// the uniform vectors the shader pair declares: viewport, texture size,
 	/// textured flag and padding, rounded up to a vec4 count.
@@ -202,15 +210,18 @@ public struct WebGL2Encoder: GraphicsContext, Sendable {
 
 	/// the frame header for `profile` — the limits travel with the frame so a
 	/// client can refuse a stream encoded for a hotter gpu.
+	///
+	/// every field but the magic, the version, the flags and the reserved word
+	/// is a u16 the profile already holds, so nothing on this path narrows.
 	public static func header(for profile: GraphicsCapabilityProfile) -> [UInt8] {
 		var writer = ByteWriter([0x57, 0x47, 0x4C, 0x32, version, 0x03])
-		writer.append(UInt16(instanceStride))
-		writer.append(UInt16(quadVertexCount))
-		writer.append(UInt16(profile.maxInstancesPerBatch))
-		writer.append(UInt16(profile.maxTextureSize))
-		writer.append(UInt16(profile.maxSamples))
-		writer.append(UInt16(profile.maxTextureUnits))
-		writer.append(UInt16(profile.maxUniformVectors))
+		writer.append(instanceStride)
+		writer.append(quadVertexCount)
+		writer.append(profile.maxInstancesPerBatch)
+		writer.append(profile.maxTextureSize)
+		writer.append(profile.maxSamples)
+		writer.append(profile.maxTextureUnits)
+		writer.append(profile.maxUniformVectors)
 		writer.append(UInt32(0))
 		return writer.bytes
 	}
@@ -219,7 +230,7 @@ public struct WebGL2Encoder: GraphicsContext, Sendable {
 	public let profile: GraphicsCapabilityProfile
 
 	/// the requested msaa sample count, checked against the profile.
-	public let samples: Int
+	public let samples: UInt16
 
 	/// the first typed failure this frame hit, if any.
 	public private(set) var failure: WebGL2EncodeError?
@@ -235,7 +246,12 @@ public struct WebGL2Encoder: GraphicsContext, Sendable {
 	/// whether ``finish()`` has sealed the frame.
 	public private(set) var isFinished = false
 
-	private var writer: ByteWriter
+	/// the frame stream. reopened in place by ``reset()`` so the backing store
+	/// is bought once per encoder, not once per frame.
+	private var writer: FrameByteWriter
+
+	/// the header bytes ``reset()`` reopens the stream with.
+	private let frameHeader: [UInt8]
 
 	/// the live transform; baked into each instance at emit time.
 	private var ctm: AffineTransform2D = .identity
@@ -249,8 +265,13 @@ public struct WebGL2Encoder: GraphicsContext, Sendable {
 	/// saved `(transform, clip)` pairs.
 	private var stateStack: [(AffineTransform2D, RectF?)] = []
 
+	/// the depth of the saved-state stack — a balanced `save`/`restore` pair
+	/// leaves it at zero, and a sink that silently drops a `restore` shows up
+	/// here.
+	public var stackDepth: Int { stateStack.count }
+
 	/// pending instance bytes and their batch key.
-	private var pending = ByteWriter()
+	private var pending = FrameByteWriter()
 
 	private var pendingCount = 0
 
@@ -275,7 +296,7 @@ public struct WebGL2Encoder: GraphicsContext, Sendable {
 	/// convention.
 	public init(
 		profile: GraphicsCapabilityProfile = .videoCoreVII,
-		samples: Int = 1,
+		samples: UInt16 = 1,
 		requiresCompute: Bool = false
 	) throws {
 		guard profile.supportsInstancing else {
@@ -286,23 +307,27 @@ public struct WebGL2Encoder: GraphicsContext, Sendable {
 		}
 		guard profile.maxTextureUnits >= 1 else {
 			throw GraphicsCapabilityError.textureUnitsInsufficient(
-				profile: profile.name, required: 1, limit: profile.maxTextureUnits)
+				profile: profile.name, required: 1, limit: Int(profile.maxTextureUnits))
 		}
 		guard profile.maxInstancesPerBatch >= 1 else {
 			throw GraphicsCapabilityError.instanceBatchInsufficient(
-				profile: profile.name, limit: profile.maxInstancesPerBatch)
+				profile: profile.name, limit: Int(profile.maxInstancesPerBatch))
 		}
-		guard profile.maxUniformVectors >= Self.requiredUniformVectors else {
+		guard Int(profile.maxUniformVectors) >= Self.requiredUniformVectors else {
 			throw GraphicsCapabilityError.uniformVectorsInsufficient(
-				profile: profile.name, required: Self.requiredUniformVectors, limit: profile.maxUniformVectors)
+				profile: profile.name,
+				required: Self.requiredUniformVectors,
+				limit: Int(profile.maxUniformVectors))
 		}
 		guard samples >= 1, samples <= profile.maxSamples else {
 			throw GraphicsCapabilityError.samplesExceeded(
-				profile: profile.name, requested: samples, limit: profile.maxSamples)
+				profile: profile.name, requested: Int(samples), limit: Int(profile.maxSamples))
 		}
+		let header = Self.header(for: profile)
 		self.profile = profile
 		self.samples = samples
-		self.writer = ByteWriter(Self.header(for: profile))
+		self.frameHeader = header
+		self.writer = FrameByteWriter(header)
 	}
 
 	/// the encoded stream so far, header included.
@@ -314,26 +339,26 @@ public struct WebGL2Encoder: GraphicsContext, Sendable {
 	// MARK: state
 
 	public mutating func save() {
-		guard failure == nil else { return }
+		guard failure == nil, !isFinished else { return }
 		stateStack.append((ctm, clip))
 	}
 
 	public mutating func restore() {
-		guard failure == nil, let saved = stateStack.popLast() else { return }
+		guard failure == nil, !isFinished, let saved = stateStack.popLast() else { return }
 		ctm = saved.0
 		clip = saved.1
 		syncClip()
 	}
 
 	public mutating func setTransform(_ transform: AffineTransform2D) {
-		guard failure == nil else { return }
+		guard failure == nil, !isFinished else { return }
 		ctm = transform
 	}
 
 	/// intersect the current clip with `rect`, mapped through the live
 	/// transform into device space.
 	public mutating func clipRect(_ rect: RectF) {
-		guard failure == nil else { return }
+		guard failure == nil, !isFinished else { return }
 		let device = deviceBounds(rect)
 		clip = clip.map { $0.intersection(device) } ?? device
 		syncClip()
@@ -342,17 +367,23 @@ public struct WebGL2Encoder: GraphicsContext, Sendable {
 	// MARK: primitives
 
 	public mutating func fillRect(_ rect: RectF, color: RGBA8) {
-		guard failure == nil else { return }
+		guard failure == nil, !isFinished else { return }
 		appendInstance(rect: rect, color: color, source: .zero, slot: 0, textured: false)
 	}
 
+	/// draw host image `imageID` from `src` into `dst`.
+	///
+	/// only `src` is bounded by the profile: it indexes the texture, whose
+	/// largest edge is `maxTextureSize`, while `dst` is geometry the vertex
+	/// stage scales to — a 10 px sprite may legally cover the whole viewport.
 	public mutating func drawImage(_ imageID: UInt32, src: RectF, dst: RectF) {
-		guard failure == nil else { return }
+		guard failure == nil, !isFinished else { return }
+		guard !src.isEmpty, !dst.isEmpty else { return }
 		let limit = Float(profile.maxTextureSize)
-		if src.width > limit || src.height > limit || dst.width > limit || dst.height > limit {
-			fail(.textureSizeExceeded(limit: profile.maxTextureSize,
-									  width: max(src.width, dst.width),
-									  height: max(src.height, dst.height)))
+		if src.x < 0 || src.y < 0 || src.maxX > limit || src.maxY > limit {
+			fail(.textureSizeExceeded(limit: Int(profile.maxTextureSize),
+									  width: src.maxX,
+									  height: src.maxY))
 			return
 		}
 		let slot: UInt16
@@ -362,11 +393,11 @@ public struct WebGL2Encoder: GraphicsContext, Sendable {
 			// one sampler per batch, rebound between batches — the profile's
 			// texture units bound the frame's distinct-image working set.
 			let next = imageSlots.count + 1
-			guard next <= profile.maxTextureUnits else {
-				fail(.textureUnitsExceeded(limit: profile.maxTextureUnits))
+			guard next <= Int(profile.maxTextureUnits), let fresh = UInt16(exactly: next) else {
+				fail(.textureUnitsExceeded(limit: Int(profile.maxTextureUnits)))
 				return
 			}
-			slot = UInt16(next)
+			slot = fresh
 			imageSlots[imageID] = slot
 			flushBatch()
 			writer.append(Opcode.image.rawValue)
@@ -379,6 +410,7 @@ public struct WebGL2Encoder: GraphicsContext, Sendable {
 	/// no glyph atlas in this backend: fail the frame typed rather than drop a
 	/// label silently.
 	public mutating func fillText(_ text: String, x: Float, y: Float, size: Float, alignment: CanvasTextAlignment, color: RGBA8) {
+		guard failure == nil, !isFinished else { return }
 		_ = text
 		_ = x
 		_ = y
@@ -413,13 +445,18 @@ public struct WebGL2Encoder: GraphicsContext, Sendable {
 	}
 
 	/// drop the frame and reopen at the header.
+	///
+	/// the stream and the pending batch are reopened in place
+	/// (`keepingCapacity: true`), so a 60 Hz loop on the pi 5 pays the
+	/// allocation once instead of once per frame and once per batch.
 	public mutating func reset() {
-		writer = ByteWriter(Self.header(for: profile))
+		writer.removeAll(keepingCapacity: true)
+		writer.append(contentsOf: frameHeader)
 		ctm = .identity
 		clip = nil
 		emittedClip = .disabled
 		stateStack.removeAll(keepingCapacity: true)
-		pending = ByteWriter()
+		pending.removeAll(keepingCapacity: true)
 		pendingCount = 0
 		pendingSlot = 0
 		pendingTextured = false
@@ -436,11 +473,69 @@ public struct WebGL2Encoder: GraphicsContext, Sendable {
 		if failure == nil { failure = error }
 	}
 
+	/// a little-endian byte sink that reopens in place.
+	///
+	/// the display list's `ByteWriter` (`GraphicsContext.swift`) is built to be
+	/// replaced on every reopen — its backing array's setter is private to that
+	/// file, so a `keepingCapacity` clear cannot live there. this sink writes
+	/// the same wire encoding and adds the one door this encoder needs: a
+	/// `removeAll(keepingCapacity:)` that keeps the allocation, which is what a
+	/// 60 Hz frame on the pi 5 would otherwise pay per batch and per frame.
+	private struct FrameByteWriter: Sendable {
+		private(set) var bytes: [UInt8]
+
+		init(_ initial: [UInt8] = []) {
+			bytes = initial
+		}
+
+		mutating func removeAll(keepingCapacity: Bool) {
+			bytes.removeAll(keepingCapacity: keepingCapacity)
+		}
+
+		mutating func append(_ value: UInt8) {
+			bytes.append(value)
+		}
+
+		mutating func append(contentsOf values: [UInt8]) {
+			bytes.append(contentsOf: values)
+		}
+
+		mutating func append(_ value: UInt16) {
+			bytes.append(UInt8(truncatingIfNeeded: value))
+			bytes.append(UInt8(truncatingIfNeeded: value >> 8))
+		}
+
+		mutating func append(_ value: UInt32) {
+			bytes.append(UInt8(truncatingIfNeeded: value))
+			bytes.append(UInt8(truncatingIfNeeded: value >> 8))
+			bytes.append(UInt8(truncatingIfNeeded: value >> 16))
+			bytes.append(UInt8(truncatingIfNeeded: value >> 24))
+		}
+
+		mutating func append(_ value: Float) {
+			append(value.bitPattern)
+		}
+
+		mutating func append(_ rect: RectF) {
+			append(rect.x)
+			append(rect.y)
+			append(rect.width)
+			append(rect.height)
+		}
+
+		mutating func append(_ color: RGBA8) {
+			append(color.r)
+			append(color.g)
+			append(color.b)
+			append(color.a)
+		}
+	}
+
 	private mutating func appendInstance(rect: RectF, color: RGBA8, source: RectF, slot: UInt16, textured: Bool) {
 		if pendingCount > 0 && (pendingTextured != textured || pendingSlot != slot) {
 			flushBatch()
 		}
-		if pendingCount == profile.maxInstancesPerBatch { flushBatch() }
+		if pendingCount == Int(profile.maxInstancesPerBatch) { flushBatch() }
 		pendingSlot = slot
 		pendingTextured = textured
 		pending.append(ctm.a)
@@ -466,7 +561,7 @@ public struct WebGL2Encoder: GraphicsContext, Sendable {
 		writer.append(contentsOf: pending.bytes)
 		drawCalls += 1
 		flushedInstances += pendingCount
-		pending = ByteWriter()
+		pending.removeAll(keepingCapacity: true)
 		pendingCount = 0
 	}
 

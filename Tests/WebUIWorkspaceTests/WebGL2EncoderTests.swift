@@ -3,8 +3,10 @@ import WebUICanvas
 import WebUIWire
 
 // the webgl2 sink's suite (D17): the frame header, the 64-byte instance
-// record, the batch coalescing rules, the profile's typed refusals, and one
-// pinned byte frame — the exact bytes the browser probe renders.
+// record, the batch coalescing rules, the profile's typed refusals, the
+// src-only texture bound, the post-finish seal, the reused batch/frame
+// buffers, and one pinned byte frame — the exact bytes the browser probe
+// renders.
 
 @Suite struct WebGL2EncoderTests {
 
@@ -249,6 +251,118 @@ import WebUIWire
 		encoder.fillRect(.zero, color: .white)
 		try encoder.finish()
 		#expect(encoder.instanceCount == 1)
+	}
+
+	// MARK: - sealing, source bounds, and buffer reuse
+
+	/// a write after `finish()` must not reach the stream (F06): the encoder is
+	/// sealed, so late primitives neither count nor grow the frame.
+	@Test func writesAfterFinishAreIgnored() throws {
+		var encoder = try WebGL2Encoder()
+		encoder.fillRect(RectF(x: 0, y: 0, width: 1, height: 1), color: .white)
+		try encoder.finish()
+		let sealedBytes = encoder.byteCount
+		let sealedInstances = encoder.instanceCount
+		let sealedDrawCalls = encoder.drawCalls
+		#expect(sealedInstances == 1)
+		#expect(sealedDrawCalls == 1)
+		#expect(encoder.isFinished)
+
+		encoder.fillRect(RectF(x: 2, y: 0, width: 1, height: 1), color: .white)
+		encoder.drawImage(9, src: RectF(x: 0, y: 0, width: 4, height: 4),
+						  dst: RectF(x: 0, y: 0, width: 4, height: 4))
+		encoder.save()
+		#expect(encoder.stackDepth == 0)
+		encoder.setTransform(.translation(x: 5, y: 5))
+		encoder.clipRect(RectF(x: 0, y: 0, width: 1, height: 1))
+		encoder.restore()
+		encoder.fillText("x", x: 0, y: 0, size: 12, alignment: .left, color: .white)
+
+		#expect(encoder.instanceCount == sealedInstances)
+		#expect(encoder.byteCount == sealedBytes)
+		#expect(encoder.stackDepth == 0)
+		#expect(encoder.failure == nil)
+
+		// a second finish() stays a no-op: no second end opcode, no throw.
+		try encoder.finish()
+		#expect(encoder.byteCount == sealedBytes)
+		#expect(encoder.instanceCount == sealedInstances)
+	}
+
+	/// the profile's texture edge bounds the *source* rect only (F11): a small
+	/// sprite may legally cover a destination larger than the texture.
+	@Test func drawImageAllowsLargeDestinationForSmallSource() throws {
+		var encoder = try WebGL2Encoder()
+		encoder.drawImage(3, src: RectF(x: 0, y: 0, width: 10, height: 10),
+						  dst: RectF(x: 0, y: 0, width: 5000, height: 5000))
+		#expect(encoder.failure == nil)
+		#expect(encoder.instanceCount == 1)
+		try encoder.finish()
+		#expect(encoder.instanceCount == 1)
+
+		// the source rect is what the profile caps.
+		var overSrc = try WebGL2Encoder()
+		overSrc.drawImage(4, src: RectF(x: 0, y: 0, width: 4097, height: 8),
+						  dst: RectF(x: 0, y: 0, width: 8, height: 8))
+		#expect(overSrc.failure == .textureSizeExceeded(limit: 4096, width: 4097, height: 8))
+		#expect(overSrc.instanceCount == 0)
+		#expect(throws: WebGL2EncodeError.textureSizeExceeded(limit: 4096, width: 4097, height: 8)) {
+			try overSrc.finish()
+		}
+	}
+
+	/// two frames through one encoder: the batch flush and the frame reset both
+	/// reopen their buffers in place, so the second frame is byte-identical to
+	/// the first and carries nothing over from it (F16).
+	@Test func resetAndBatchFlushRetainCapacity() throws {
+		var encoder = try WebGL2Encoder()
+		encoder.save()
+		#expect(encoder.stackDepth == 1)
+		encoder.clipRect(RectF(x: 0, y: 0, width: 32, height: 32))
+		encoder.fillRect(RectF(x: 0, y: 0, width: 2, height: 2), color: .white)
+		encoder.drawImage(1, src: RectF(x: 0, y: 0, width: 8, height: 8),
+						  dst: RectF(x: 0, y: 0, width: 4, height: 4))
+		encoder.restore()
+		#expect(encoder.stackDepth == 0)
+		try encoder.finish()
+		let firstFrame = encoder.bytes
+		#expect(encoder.instanceCount == 2)
+		#expect(encoder.drawCalls == 2)
+
+		encoder.reset()
+		#expect(encoder.byteCount == 24)
+		#expect(encoder.instanceCount == 0)
+		#expect(encoder.drawCalls == 0)
+		#expect(encoder.stackDepth == 0)
+		#expect(!encoder.isFinished)
+
+		encoder.save()
+		#expect(encoder.stackDepth == 1)
+		encoder.clipRect(RectF(x: 0, y: 0, width: 32, height: 32))
+		encoder.fillRect(RectF(x: 0, y: 0, width: 2, height: 2), color: .white)
+		encoder.drawImage(1, src: RectF(x: 0, y: 0, width: 8, height: 8),
+						  dst: RectF(x: 0, y: 0, width: 4, height: 4))
+		encoder.restore()
+		try encoder.finish()
+		#expect(encoder.bytes == firstFrame)
+		#expect(encoder.instanceCount == 2)
+		#expect(encoder.drawCalls == 2)
+
+		// a batch split inside one frame: the flushed batch's buffer is reused
+		// for the tail, which must hold exactly the remaining instances.
+		let narrow = GraphicsCapabilityProfile(
+			name: "narrow", maxTextureSize: 64, maxTextureUnits: 4, maxSamples: 1,
+			maxUniformVectors: 8, maxInstancesPerBatch: 2,
+			supportsInstancing: true, supportsCompute: false)
+		var split = try WebGL2Encoder(profile: narrow)
+		for index in 0..<5 {
+			split.fillRect(RectF(x: Float(index), y: 0, width: 1, height: 1), color: .white)
+		}
+		try split.finish()
+		#expect(split.drawCalls == 3)
+		#expect(split.instanceCount == 5)
+		// 24 header + 2 batches of (9 + 2·64) + one of (9 + 64) + 1 end
+		#expect(split.byteCount == 24 + 2 * (9 + 2 * 64) + (9 + 64) + 1)
 	}
 
 	private func float(_ bytes: [UInt8], _ offset: Int) -> Float {
