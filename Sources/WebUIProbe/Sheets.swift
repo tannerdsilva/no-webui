@@ -39,10 +39,8 @@ enum SheetsArtifacts {
 /// own vocabulary, in the order the deleted `rawStyles` table carried it; the
 /// selectors are the catalog's tokens, so no page rule can collide with a class
 /// the shipped sheet also declares.
-enum SheetsPageStyle: StyleScope {
-	/// every style the page can render, in emit order.
-	static var allStyles: [Style] { [page, bar, title, note, main, workspace, island] }
-
+@StyleScope
+enum SheetsPageStyle {
 	/// the page frame: a column that fills the viewport.
 	static let page = Style([
 		.display(.flex),

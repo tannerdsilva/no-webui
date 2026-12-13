@@ -101,10 +101,8 @@ enum DesktopTestHook: String, TestHook {
 /// declarations their parent does not, and a ``Style``'s branch re-emits the
 /// style's own declarations under the scoped selector rather than a child's, so
 /// each one rides the element it dresses.
-enum DesktopStyles: StyleScope {
-	/// every style the page can render, in emit order.
-	static var allStyles: [Style] { [desktop, dock, toolbar, title, panes, paneSplit, editor, code, card] }
-
+@StyleScope
+enum DesktopStyles {
 	/// the page frame: a viewport-height column.
 	static let desktop = Style([
 		.height(.custom("100vh")),

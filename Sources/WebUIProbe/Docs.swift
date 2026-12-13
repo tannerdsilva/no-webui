@@ -49,10 +49,8 @@ enum DocsArtifacts {
 /// the region's catalog rides the same document walk: the server-rendered
 /// fallback is a typed child of this page's body, so its `.styled(…)` nodes
 /// harvest into the page's `@layer host` block with no second declaration.
-enum DocsPageStyle: StyleScope {
-	/// every style the page can render, in emit order.
-	static var allStyles: [Style] { [page, bar, title, note, main, doc, hint] }
-
+@StyleScope
+enum DocsPageStyle {
 	/// the page frame: a column that fills the viewport.
 	static let page = Style([
 		.display(.flex),

@@ -84,10 +84,8 @@ func islandRegionAttributes(
 /// tokens in `CanvaStyle` (the island's `Styles` witness) and dresses each
 /// element with `.styled(…)`, so this page ships no selector for a class it
 /// cannot see.
-enum CanvaPageStyle: StyleScope {
-	/// every style the page can render, in emit order.
-	static var allStyles: [Style] { [page, bar, title, main, workspace, island, side, note] }
-
+@StyleScope
+enum CanvaPageStyle {
 	/// the page frame: a column that fills the viewport.
 	static let page = Style([
 		.display(.flex),
@@ -176,10 +174,8 @@ enum CanvaPageStyle: StyleScope {
 /// `.descendant` branch of the wrapper this scope names, so it reaches the pad
 /// inside this page and no other `.sigpad` on the document — the declaration the
 /// page used to leak globally as a bare selector.
-enum CanvaSignatureStyle: StyleScope {
-	/// every style the pad's mount can render, in emit order.
-	static var allStyles: [Style] { [pad] }
-
+@StyleScope
+enum CanvaSignatureStyle {
 	/// the pad's frame: the sheet's ceiling lifted, and only under this wrapper.
 	static let pad = Style([
 		.maxWidth(.custom("none")),

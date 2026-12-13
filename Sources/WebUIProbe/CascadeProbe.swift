@@ -55,10 +55,8 @@ private func decls(_ entries: StyleDecl?...) -> [StyleDecl] {
 ///   `.button--icon.button--sm`  -> host `.button--sm` (width)        — host LOWER specificity
 ///
 /// none of them use `!important`; the host wins each by layer origin alone.
-enum CascadeProbeStyles: StyleScope {
-	/// every rule the host page can render.
-	static var allStyles: [Style] { [base, primary, size] }
-
+@StyleScope
+enum CascadeProbeStyles {
 	/// the padding override, facing the framework's equal-specificity `.button` rule.
 	static let base = Style(decls(
 		.raw(.padding, "43px 7px")
@@ -89,10 +87,7 @@ enum CascadeProbeStyles: StyleScope {
 /// never from a hand-written string.
 private let hostSheet = StyleSheet(name: "cascade-probe", layer: .host) {
 	for style in CascadeProbeStyles.allStyles {
-		CSSRule(
-			"." + style.token.cssClass,
-			style.declarations.map { CSSDeclaration($0.property, $0.value) }
-		)
+		CSSRule("." + style.token.cssClass, style.declarations)
 	}
 }
 

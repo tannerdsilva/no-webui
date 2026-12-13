@@ -78,96 +78,106 @@ enum ArcButtonHook: String, TestHook {
 ///
 /// this is the reference half of every parity pair, spelled independently of
 /// the `Style` it must match — a divergence here is the proof failing, not a
-/// formatting difference.
+/// formatting difference. the reference is typed too: every declaration is a
+/// ``StyleDecl`` naming the value it expects, so the two halves are comparable
+/// one declaration at a time.
 struct LegacyRule {
 	let selector: String
-	let declarations: [CSSDeclaration]
+	let declarations: [StyleDecl]
 }
 
 /// arc's rules for the classes the probe renders, declaration for declaration.
+///
+/// a value the typed factories cannot spell (a multi-value shorthand, a bare
+/// `1px solid`, a bare hex colour) and a property the vocabulary does not name
+/// (`letter-spacing`, `margin-bottom`, …) are written as the audited raw pair —
+/// the same `.custom(property, RawCSSValue.authored("…"))` the rule builder's
+/// legacy pair door folded into, now spelled at the site. no `RawCSSValue`
+/// string literal is involved: the literal door is host-only by design, so the
+/// authored door is the honest spelling everywhere.
 enum LegacySheet {
 	static let setRow = LegacyRule(selector: ".set-row", declarations: [
-		CSSDeclaration("display", "flex"),
-		CSSDeclaration("align-items", "center"),
-		CSSDeclaration("gap", "14px"),
-		CSSDeclaration("padding", "7px 0"),
+		.display(.flex),
+		.alignItems(.center),
+		.gap(.px(14)),
+		.custom(.padding, RawCSSValue.authored("7px 0")),
 	])
 	static let setRowStack = LegacyRule(selector: ".set-row-stack", declarations: [
-		CSSDeclaration("flex-direction", "column"),
-		CSSDeclaration("align-items", "stretch"),
-		CSSDeclaration("gap", "6px"),
+		.flexDirection(.column),
+		.alignItems(.stretch),
+		.gap(.px(6)),
 	])
 	static let setRowStackLarge = LegacyRule(selector: ".set-row-stack-lg", declarations: [
-		CSSDeclaration("flex-direction", "column"),
-		CSSDeclaration("align-items", "stretch"),
-		CSSDeclaration("gap", "8px"),
+		.flexDirection(.column),
+		.alignItems(.stretch),
+		.gap(.px(8)),
 	])
 	static let setRowStackTight = LegacyRule(selector: ".set-row-stack-tight", declarations: [
-		CSSDeclaration("flex-direction", "column"),
-		CSSDeclaration("align-items", "stretch"),
-		CSSDeclaration("gap", "4px"),
+		.flexDirection(.column),
+		.alignItems(.stretch),
+		.gap(.px(4)),
 	])
 	static let plBadge = LegacyRule(selector: ".pl-badge", declarations: [
-		CSSDeclaration("display", "inline-flex"),
-		CSSDeclaration("align-items", "center"),
-		CSSDeclaration("gap", "5px"),
-		CSSDeclaration("font-size", "0.76em"),
-		CSSDeclaration("font-weight", "600"),
-		CSSDeclaration("letter-spacing", "0.05em"),
-		CSSDeclaration("text-transform", "uppercase"),
-		CSSDeclaration("padding", "2px 8px"),
-		CSSDeclaration("border-radius", "999px"),
-		CSSDeclaration("border", "1px solid"),
+		.display(.inlineFlex),
+		.alignItems(.center),
+		.gap(.px(5)),
+		.fontSize(.em(0.76)),
+		.custom(.fontWeight, RawCSSValue.authored("600")),
+		.custom(.custom("letter-spacing"), RawCSSValue.authored("0.05em")),
+		.custom(.custom("text-transform"), RawCSSValue.authored("uppercase")),
+		.custom(.padding, RawCSSValue.authored("2px 8px")),
+		.cornerRadius(.px(999)),
+		.custom(.border, RawCSSValue.authored("1px solid")),
 	])
 	static let badgeActive = LegacyRule(selector: ".badge-active", declarations: [
-		CSSDeclaration("color", "#7fb3e8"),
-		CSSDeclaration("border-color", "rgba(127, 179, 232, 0.55)"),
+		.custom(.color, RawCSSValue.authored("#7fb3e8")),
+		.custom(.custom("border-color"), RawCSSValue.authored("rgba(127, 179, 232, 0.55)")),
 	])
 	static let msg = LegacyRule(selector: ".msg", declarations: [
-		CSSDeclaration("display", "flex"),
-		CSSDeclaration("padding", "10px 0"),
+		.display(.flex),
+		.custom(.padding, RawCSSValue.authored("10px 0")),
 	])
 	static let msgAssistant = LegacyRule(selector: ".msg.assistant", declarations: [
-		CSSDeclaration("justify-content", "flex-start"),
+		.justifyContent(.flexStart),
 	])
 	static let dot = LegacyRule(selector: ".dot", declarations: [
-		CSSDeclaration("width", "8px"),
-		CSSDeclaration("height", "8px"),
-		CSSDeclaration("border-radius", "50%"),
-		CSSDeclaration("display", "inline-block"),
+		.width(.px(8)),
+		.height(.px(8)),
+		.cornerRadius(.percent(50)),
+		.display(.inlineBlock),
 	])
 	static let dotInfo = LegacyRule(selector: ".dot-info", declarations: [
-		CSSDeclaration("background", "var(--muted)"),
+		.custom(.custom("background"), RawCSSValue.authored("var(--muted)")),
 	])
 	static let detailSub = LegacyRule(selector: ".detail-sub", declarations: [
-		CSSDeclaration("color", "var(--muted)"),
-		CSSDeclaration("font-size", "0.9em"),
-		CSSDeclaration("margin-bottom", "14px"),
+		.custom(.color, RawCSSValue.authored("var(--muted)")),
+		.fontSize(.em(0.9)),
+		.custom(.custom("margin-bottom"), RawCSSValue.authored("14px")),
 	])
 	static let cardSub = LegacyRule(selector: ".card-sub", declarations: [
-		CSSDeclaration("margin-bottom", "10px"),
+		.custom(.custom("margin-bottom"), RawCSSValue.authored("10px")),
 	])
 	static let mcRow = LegacyRule(selector: ".mc-row", declarations: [
-		CSSDeclaration("display", "flex"),
-		CSSDeclaration("align-items", "center"),
-		CSSDeclaration("gap", "8px"),
-		CSSDeclaration("border", "1px solid var(--border)"),
-		CSSDeclaration("border-radius", "var(--radius-md)"),
-		CSSDeclaration("padding", "8px 10px"),
-		CSSDeclaration("margin-bottom", "6px"),
-		CSSDeclaration("background", "var(--surface)"),
+		.display(.flex),
+		.alignItems(.center),
+		.gap(.px(8)),
+		.custom(.border, RawCSSValue.authored("1px solid var(--border)")),
+		.custom(.borderRadius, RawCSSValue.authored("var(--radius-md)")),
+		.custom(.padding, RawCSSValue.authored("8px 10px")),
+		.custom(.custom("margin-bottom"), RawCSSValue.authored("6px")),
+		.custom(.custom("background"), RawCSSValue.authored("var(--surface)")),
 	])
 	static let detailCard = LegacyRule(selector: ".detail-card", declarations: [
-		CSSDeclaration("background", "var(--surface)"),
-		CSSDeclaration("border", "1px solid var(--border)"),
-		CSSDeclaration("border-radius", "var(--radius-lg)"),
-		CSSDeclaration("padding", "18px 20px"),
-		CSSDeclaration("box-shadow", "var(--shadow)"),
+		.custom(.custom("background"), RawCSSValue.authored("var(--surface)")),
+		.custom(.border, RawCSSValue.authored("1px solid var(--border)")),
+		.custom(.borderRadius, RawCSSValue.authored("var(--radius-lg)")),
+		.custom(.padding, RawCSSValue.authored("18px 20px")),
+		.custom(.custom("box-shadow"), RawCSSValue.authored("var(--shadow)")),
 	])
 	static let detailTitle = LegacyRule(selector: ".detail-title", declarations: [
-		CSSDeclaration("font-size", "1.3em"),
-		CSSDeclaration("font-weight", "700"),
-		CSSDeclaration("margin", "0 0 4px"),
+		.fontSize(.em(1.3)),
+		.custom(.fontWeight, RawCSSValue.authored("700")),
+		.custom(.margin, RawCSSValue.authored("0 0 4px")),
 	])
 }
 
@@ -192,20 +202,8 @@ private func decls(_ entries: StyleDecl?...) -> [StyleDecl] {
 /// a variant is the base declarations followed by the variant's own, in that
 /// order — the order the sheet applies the two class rules in, so the same
 /// declarations win on the same properties.
-enum StyledProbeStyles: StyleScope {
-
-	/// every style any component can render, across every axis branch.
-	static var allStyles: [Style] {
-		[
-			setRowBase, setRowRegular, setRowLarge, setRowTight,
-			plBadgeBase, plBadgeActive, plBadgeInactive, plBadgeNormal,
-			msgBase, msgAssistant, msgUser,
-			dotBase, dotInfo, dotWarn, dotErr,
-			detailSubBase, cardSub, detailSubCard,
-			mcRowBase, mcRowRegular, mcRowTight,
-			detailCardBase, detailTitleBase,
-		]
-	}
+@StyleScope
+enum StyledProbeStyles {
 
 	// MARK: the spacing axis (arc `.set-row`)
 

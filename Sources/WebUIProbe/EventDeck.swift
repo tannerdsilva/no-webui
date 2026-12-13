@@ -283,12 +283,8 @@ func deckLog(_ region: DeckLogRegion, _ leading: String) -> ViewNode {
 /// every declaration the typed factory list names is a factory; the rest ride
 /// the audited ``StyleDecl/raw(_:_:)`` door through `compactMap`, so a value
 /// that door rejects is dropped from the rule rather than trapped.
-enum DeckStyles: StyleScope {
-	/// every style the page can render, in emit order.
-	static var allStyles: [Style] {
-		[deck, intro, row, control, controlAnim, controlTran, log, scrollBox, scrollInner, audio]
-	}
-
+@StyleScope
+enum DeckStyles {
 	/// the page frame: one bounded column of cards.
 	static let deck = Style([
 		.maxWidth(.px(1100)),
