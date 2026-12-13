@@ -137,6 +137,70 @@ public struct FragmentUpdate: Sendable, Equatable, Hashable {
     }
 }
 
+// MARK: - the wire form
+//
+// a fragment serializes itself straight into the frame's buffer. the members
+// come out in the sorted key order `JSONValue`'s object encoder emits, which is
+// the order the previous tree-then-serialize path produced — a client decodes
+// these bytes, so the order is part of the contract, not a formatting detail.
+
+extension FragmentUpdate {
+	/// append this update's json object.
+	public func writeJSON(into buffer: inout [UInt8]) {
+		buffer.append(UInt8(ascii: "{"))
+		// sorted member order: before, force, html, id, name, op, order, text,
+		// transition, value. `html` and `id` are unconditional, so an optional
+		// member ahead of them carries its own trailing separator and one behind
+		// them leads with one.
+		if let before {
+			writeStatic("\"before\":", into: &buffer)
+			JSONValue.writeJSONString(before, into: &buffer)
+			buffer.append(UInt8(ascii: ","))
+		}
+		if let force {
+			writeStatic("\"force\":", into: &buffer)
+			if force { writeStatic("true", into: &buffer) } else { writeStatic("false", into: &buffer) }
+			buffer.append(UInt8(ascii: ","))
+		}
+		writeStatic("\"html\":", into: &buffer)
+		JSONValue.writeJSONString(html, into: &buffer)
+		writeStatic(",\"id\":", into: &buffer)
+		JSONValue.writeJSONString(id, into: &buffer)
+		if let name {
+			writeStatic(",\"name\":", into: &buffer)
+			JSONValue.writeJSONString(name, into: &buffer)
+		}
+		// `.replace` is the default and emits no `op`, exactly as before.
+		if let op, op != .replace {
+			writeStatic(",\"op\":", into: &buffer)
+			JSONValue.writeJSONString(op.rawValue, into: &buffer)
+		}
+		if let order {
+			writeStatic(",\"order\":[", into: &buffer)
+			var first = true
+			for element in order {
+				if !first { buffer.append(UInt8(ascii: ",")) }
+				first = false
+				JSONValue.writeJSONString(element, into: &buffer)
+			}
+			buffer.append(UInt8(ascii: "]"))
+		}
+		if let text {
+			writeStatic(",\"text\":", into: &buffer)
+			JSONValue.writeJSONString(text, into: &buffer)
+		}
+		if let transition {
+			writeStatic(",\"transition\":", into: &buffer)
+			if transition { writeStatic("true", into: &buffer) } else { writeStatic("false", into: &buffer) }
+		}
+		if let value {
+			writeStatic(",\"value\":", into: &buffer)
+			JSONValue.writeJSONString(value, into: &buffer)
+		}
+		buffer.append(UInt8(ascii: "}"))
+	}
+}
+
 // MARK: - the typed patch bridge
 //
 // a handler declares a `FragmentPatch`; the socket carries a `FragmentUpdate`.
@@ -446,75 +510,71 @@ extension WSIncoming {
 }
 
 extension WSOutgoing {
-    /// compact single-line json emission (data-free).
-    public var jsonText: String {
-        var object: [String: JSONValue] = ["type": .string(wireType)]
-        switch self {
-        case .update(let fragments, let seq):
-            object["fragments"] = .array(fragments.map { fragment in
-                var encoded: [String: JSONValue] = ["id": .string(fragment.id), "html": .string(fragment.html)]
-                if let transition = fragment.transition {
-                    encoded["transition"] = .bool(transition)
-                }
-                if let op = fragment.op, op != .replace {
-                    encoded["op"] = .string(op.rawValue)
-                }
-                if let text = fragment.text {
-                    encoded["text"] = .string(text)
-                }
-                if let before = fragment.before {
-                    encoded["before"] = .string(before)
-                }
-                if let name = fragment.name {
-                    encoded["name"] = .string(name)
-                }
-                if let value = fragment.value {
-                    encoded["value"] = .string(value)
-                }
-                if let force = fragment.force {
-                    encoded["force"] = .bool(force)
-                }
-                if let order = fragment.order {
-                    encoded["order"] = .array(order.map { .string($0) })
-                }
-                return .object(encoded)
-            })
-            if let seq {
-                object["seq"] = .number(Double(seq))
-            }
-        case .redirect(let url, let replace):
-            object["url"] = .string(url)
-            object["replace"] = .bool(replace)
-        case .state(let path, let value):
-            object["path"] = .string(path)
-            object["value"] = .string(value)
-        case .reload:
-            break
-        case .error(let code, let message):
-            object["code"] = .string(code)
-            object["message"] = .string(message)
-        case .pong:
-            break
-        case .token(let token):
-            object["token"] = .string(token)
-        }
-        return JSONValue.object(object).serialize()
-    }
+	/// append this frame's compact json bytes.
+	///
+	/// the members come out in the sorted key order `JSONValue`'s object encoder
+	/// emits (`fragments`, `seq`, `type`), so these are the bytes the previous
+	/// tree-then-serialize path produced — a client decodes them, and a frame
+	/// that changed shape would change what it reads.
+	public func writeJSON(into buffer: inout [UInt8]) {
+		buffer.append(UInt8(ascii: "{"))
+		switch self {
+		case .update(let fragments, let seq):
+			writeStatic("\"fragments\":[", into: &buffer)
+			var first = true
+			for fragment in fragments {
+				if !first { buffer.append(UInt8(ascii: ",")) }
+				first = false
+				fragment.writeJSON(into: &buffer)
+			}
+			buffer.append(UInt8(ascii: "]"))
+			if let seq {
+				writeStatic(",\"seq\":", into: &buffer)
+				// the same spelling a `JSONValue.number` writes, so an integral
+				// sequence number keeps its digits and a non-finite one (which
+				// an `Int` cannot hold) would spell `null`.
+				JSONValue.number(Double(seq)).writeJSON(into: &buffer)
+			}
+			writeStatic(",\"type\":\"update\"", into: &buffer)
+		case .redirect(let url, let replace):
+			writeStatic("\"replace\":", into: &buffer)
+			if replace { writeStatic("true", into: &buffer) } else { writeStatic("false", into: &buffer) }
+			writeStatic(",\"type\":\"redirect\",\"url\":", into: &buffer)
+			JSONValue.writeJSONString(url, into: &buffer)
+		case .state(let path, let value):
+			writeStatic("\"path\":", into: &buffer)
+			JSONValue.writeJSONString(path, into: &buffer)
+			writeStatic(",\"type\":\"state\",\"value\":", into: &buffer)
+			JSONValue.writeJSONString(value, into: &buffer)
+		case .reload:
+			writeStatic("\"type\":\"reload\"", into: &buffer)
+		case .error(let code, let message):
+			writeStatic("\"code\":", into: &buffer)
+			JSONValue.writeJSONString(code, into: &buffer)
+			writeStatic(",\"message\":", into: &buffer)
+			JSONValue.writeJSONString(message, into: &buffer)
+			writeStatic(",\"type\":\"error\"", into: &buffer)
+		case .pong:
+			writeStatic("\"type\":\"pong\"", into: &buffer)
+		case .token(let token):
+			writeStatic("\"token\":", into: &buffer)
+			JSONValue.writeJSONString(token, into: &buffer)
+			writeStatic(",\"type\":\"token\"", into: &buffer)
+		}
+		buffer.append(UInt8(ascii: "}"))
+	}
 
-    /// utf-8 bytes of `jsonText`, for direct `ByteBuffer` writes.
-    public var jsonBytes: [UInt8] {
-        [UInt8](jsonText.utf8)
-    }
+	/// the frame's utf-8 bytes, built by the one byte pass — what a
+	/// `ByteBuffer` write takes.
+	public var jsonBytes: [UInt8] {
+		var bytes: [UInt8] = []
+		bytes.reserveCapacity(64)
+		writeJSON(into: &bytes)
+		return bytes
+	}
 
-    private var wireType: String {
-        switch self {
-        case .update: return "update"
-        case .redirect: return "redirect"
-        case .state: return "state"
-        case .reload: return "reload"
-        case .error: return "error"
-        case .pong: return "pong"
-        case .token: return "token"
-        }
-    }
+	/// the frame's text, decoded once from ``jsonBytes``.
+	public var jsonText: String {
+		String(decoding: jsonBytes, as: UTF8.self)
+	}
 }

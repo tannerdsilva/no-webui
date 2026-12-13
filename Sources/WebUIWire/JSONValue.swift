@@ -26,19 +26,47 @@ public enum JSONValue: Equatable, Sendable {
         return value
     }
 
-    /// compact single-line serialization.
+    /// compact single-line serialization — one `[UInt8]` pass, decoded once.
     public func serialize() -> String {
+        var bytes: [UInt8] = []
+        bytes.reserveCapacity(32)
+        writeJSON(into: &bytes)
+        return String(decoding: bytes, as: UTF8.self)
+    }
+
+    // MARK: - the byte sink
+
+    /// append this value's compact json bytes.
+    ///
+    /// the one serializer: ``serialize()`` is this pass decoded once, so the
+    /// text a caller reads and the bytes a socket writes cannot drift apart.
+    ///
+    /// nothing on the path builds a `String` per value — a string's utf-8 is
+    /// scanned in place, a whole number's digits come from integer arithmetic
+    /// (a fractional one still takes `String(Double)`, whose spelling is the
+    /// format contract), and an object's key list is the one allocation the
+    /// stable byte order needs.
+    ///
+    /// the 128-container bound is enforced on the parse door (``parse(_:)``
+    /// throws ``JSONError/nestingTooDeep``), so a tree built from wire input is
+    /// already bounded when it reaches this recursion.
+    public func writeJSON(into buffer: inout [UInt8]) {
         switch self {
         case .null:
-            return "null"
+            writeStatic("null", into: &buffer)
         case .bool(let value):
-            return value ? "true" : "false"
+            if value { writeStatic("true", into: &buffer) } else { writeStatic("false", into: &buffer) }
         case .number(let value):
-            return Self.numberString(value)
+            Self.writeNumber(value, into: &buffer)
         case .string(let value):
-            return "\"\(Self.escapeString(value))\""
+            Self.writeJSONString(value, into: &buffer)
         case .array(let elements):
-            return "[" + elements.map { $0.serialize() }.joined(separator: ",") + "]"
+            buffer.append(UInt8(ascii: "["))
+            for (index, element) in elements.enumerated() {
+                if index > 0 { buffer.append(UInt8(ascii: ",")) }
+                element.writeJSON(into: &buffer)
+            }
+            buffer.append(UInt8(ascii: "]"))
         case .object(let object):
             // sorted keys, on purpose: swift seeds `Dictionary` hashing per
             // process, so iterating the dictionary emitted a different byte
@@ -46,46 +74,110 @@ public enum JSONValue: Equatable, Sendable {
             // byte-identical, which breaks content-addressed caching and makes
             // a render diff unexplainable. key order carries no meaning in an
             // object, so the sort costs nothing and buys determinism.
-            let members = object.keys.sorted().map { key in
-                "\"\(Self.escapeString(key))\":" + (object[key]?.serialize() ?? "null")
+            buffer.append(UInt8(ascii: "{"))
+            var first = true
+            for key in object.keys.sorted() {
+                if !first { buffer.append(UInt8(ascii: ",")) }
+                first = false
+                Self.writeJSONString(key, into: &buffer)
+                buffer.append(UInt8(ascii: ":"))
+                (object[key] ?? .null).writeJSON(into: &buffer)
             }
-            return "{" + members.joined(separator: ",") + "}"
+            buffer.append(UInt8(ascii: "}"))
         }
     }
 
     /// json string escaping: `"`, `\`, and control characters
     /// (`\b \f \n \r \t`, everything else as `\uXXXX`).
+    ///
+    /// derived from ``writeJSONStringBody(_:into:)``, so the escaped text and
+    /// the escaped wire bytes are the same pass.
     public static func escapeString(_ string: String) -> String {
-        var out = ""
-        for scalar in string.unicodeScalars {
-            switch scalar.value {
-            case 0x22: out += "\\\""
-            case 0x5c: out += "\\\\"
-            case 0x08: out += "\\b"
-            case 0x0c: out += "\\f"
-            case 0x0a: out += "\\n"
-            case 0x0d: out += "\\r"
-            case 0x09: out += "\\t"
-            case 0x00...0x1f: out += Self.hex4(scalar.value)
-            default: out.unicodeScalars.append(scalar)
+        var bytes: [UInt8] = []
+        bytes.reserveCapacity(string.utf8.count + 8)
+        writeJSONStringBody(string, into: &bytes)
+        return String(decoding: bytes, as: UTF8.self)
+    }
+
+    /// append `"`, the escaped body, and `"`.
+    static func writeJSONString(_ string: String, into buffer: inout [UInt8]) {
+        buffer.reserveCapacity(buffer.count + string.utf8.count + 2)
+        buffer.append(UInt8(ascii: "\""))
+        writeJSONStringBody(string, into: &buffer)
+        buffer.append(UInt8(ascii: "\""))
+    }
+
+    /// append the escaped body of a json string, without the quotes.
+    ///
+    /// scanned as utf-8 bytes, not scalars: every byte of a multi-byte sequence
+    /// is at least 0x80, so it can never match an ascii escape below, and the
+    /// bytes that pass through are exactly the scalar-by-scalar spelling the
+    /// previous encoder produced (`0x7f` stays raw, `\u0000`..`\u001f` are the
+    /// four lowercase hex digits).
+    static func writeJSONStringBody(_ string: String, into buffer: inout [UInt8]) {
+        for byte in string.utf8 {
+            switch byte {
+            case 0x22: writeStatic("\\\"", into: &buffer)
+            case 0x5C: writeStatic("\\\\", into: &buffer)
+            case 0x08: writeStatic("\\b", into: &buffer)
+            case 0x0C: writeStatic("\\f", into: &buffer)
+            case 0x0A: writeStatic("\\n", into: &buffer)
+            case 0x0D: writeStatic("\\r", into: &buffer)
+            case 0x09: writeStatic("\\t", into: &buffer)
+            case 0x00 ... 0x1F:
+                writeStatic("\\u00", into: &buffer)
+                buffer.append(Self.hexDigit(byte >> 4))
+                buffer.append(Self.hexDigit(byte & 0x0F))
+            default:
+                buffer.append(byte)
             }
         }
-        return out
     }
 
-    private static func numberString(_ value: Double) -> String {
-        guard value.isFinite else { return "null" }
-        let rounded = value.rounded()
-        if rounded == value, Int64(value) == Int64(rounded), value >= -9_007_199_254_740_992, value <= 9_007_199_254_740_992 {
-            return String(Int64(value))
+    /// one lowercase hex digit.
+    @inline(__always)
+    private static func hexDigit(_ nibble: UInt8) -> UInt8 {
+        nibble < 10 ? UInt8(ascii: "0") + nibble : UInt8(ascii: "a") + (nibble - 10)
+    }
+
+    /// append the json spelling of a number: whole values in the safe integer
+    /// range as their decimal digits, everything else through `String(Double)`,
+    /// and a non-finite value as `null` (json has no spelling for one).
+    private static func writeNumber(_ value: Double, into buffer: inout [UInt8]) {
+        guard value.isFinite else {
+            writeStatic("null", into: &buffer)
+            return
         }
-        return String(value)
+        // the magnitude bound is checked before the conversion: `Int64(_:)`
+        // traps on a value it cannot hold, and `rounded == value` is true for
+        // 1e300 — testing integrality first is what used to crash on it.
+        if value >= -9_007_199_254_740_992, value <= 9_007_199_254_740_992, value.rounded() == value {
+            Self.writeInt64(Int64(value), into: &buffer)
+            return
+        }
+        buffer.append(contentsOf: String(value).utf8)
     }
 
-    private static func hex4(_ value: UInt32) -> String {
-        let digits = Array("0123456789abcdef".unicodeScalars)
-        func d(_ shift: UInt32) -> Unicode.Scalar { digits[Int((value >> shift) & 0xf)] }
-        return "\\u\(String.UnicodeScalarView([d(12), d(8), d(4), d(0)]))"
+    /// append `value`'s decimal digits, most significant first.
+    ///
+    /// two integer passes, no `String`: the divisor walk counts the digits, then
+    /// the same divisor walks back down emitting them.
+    private static func writeInt64(_ value: Int64, into buffer: inout [UInt8]) {
+        if value < 0 { buffer.append(UInt8(ascii: "-")) }
+        let magnitude = value.magnitude
+        var divisor: UInt64 = 1
+        var digits = 1
+        while magnitude / divisor >= 10 {
+            divisor *= 10
+            digits += 1
+        }
+        buffer.reserveCapacity(buffer.count + digits + (value < 0 ? 1 : 0))
+        var remainder = magnitude
+        while divisor > 0 {
+            buffer.append(UInt8(ascii: "0") + UInt8(remainder / divisor))
+            remainder %= divisor
+            divisor /= 10
+        }
     }
 }
 
