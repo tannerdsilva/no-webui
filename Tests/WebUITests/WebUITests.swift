@@ -329,11 +329,11 @@ func classModifier() {
 
 @Test("multiple modifiers chain correctly on block element")
 func multipleModifiersChainOnDiv() {
-    let style = Style([.fontSize(.base), .color(.text), .padding(.eight)])
+    let style = Style([.fontSize(.base), .color(.text), .padding(8)])
     let view = Div { Text("Styled") }
         .font(.body)
         .foregroundStyle(.text)
-        .padding(.eight)
+        .padding(8)
     let folded = foldedStyle(view, style)
     // all styles fold onto the div, as one class and one rule
     #expect(folded.html == "<div class=\"\(style.token.cssClass)\">Styled</div>", "got: \(folded.html)")
