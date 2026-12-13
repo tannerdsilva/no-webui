@@ -384,11 +384,14 @@ struct ClientABITests {
 	/// the measured minimum: the plan's 70,900 was the sum of its per-file
 	/// *ceilings*, and the measured tree has never met it (73,121 B br at N3c's
 	/// start — the surface shim compresses at 22.4%, not the old gfx shim's
-	/// 18.8%). N3c brings it to 72,627.
+	/// 18.8%). N3c brings it to 72,627. Wave 0 of the graphics-hardening plan
+	/// re-pinned raw to 363,700 and brotli to 73,300 after the surface decoder
+	/// gained WDL validation, clip replacement and VRAM coherence: measured
+	/// 363,655 raw / 73,291 br, +3,348 / +685 over the previous pins.
 	@Test("the JS aggregate stays inside its raw and brotli ceilings")
 	func jsAggregateStaysInsideItsCeiling() throws {
-		let rawCeiling = 360_900
-		let brotliCeiling = 72_700
+		let rawCeiling = 363_700
+		let brotliCeiling = 73_300
 		var raw = 0
 		var brotli = 0
 		var missingBrotli = 0

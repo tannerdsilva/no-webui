@@ -472,7 +472,7 @@ enum DevxPins {
 	/// the engine's ceiling (`WebUIBudgetPlugin`'s `engine` row).
 	static let engine = 145_000
 	/// the Hard JS Boundary's aggregate ratchet.
-	static let jsAggregate = 360_900
+	static let jsAggregate = 363_700
 }
 
 /// a `designer/assets` file, resolved from the package root the test runner

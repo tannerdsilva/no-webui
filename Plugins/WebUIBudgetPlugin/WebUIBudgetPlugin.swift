@@ -652,7 +652,7 @@ struct WebUIBudgetPlugin: CommandPlugin {
         // (the plan's ≤11,800 br row was the sum-of-ceilings arithmetic, not a
         // measurement: the shim carries more distinct code than either old file
         // and brotli-compresses at 22.4%, not gfx's 18.8%.)
-        Ceiling(surface: "surface", label: "webui-abi-surface.js", raw: 61_900, gz: 15_900, br: 13_900),
+        Ceiling(surface: "surface", label: "webui-abi-surface.js", raw: 65_300, gz: 16_700, br: 14_600),
         // the leader-elected opaque transport (N2b-1): `navigator.locks` leader
         // election, WUI2 `/ws` framing and the `BroadcastChannel` relay. domain
         // agnostic by construction — no crdt, no hlc, no undo, no dom, no app
@@ -706,8 +706,8 @@ struct WebUIBudgetPlugin: CommandPlugin {
     /// 360,900. the gap is named in the N3c report; meeting 70,900 would mean
     /// deleting WebGL2 / SVG-export / file-picker code that Charter rule 1
     /// explicitly allows and the surface probe exercises today.
-    private static let jsAggregateRaw = 360_900
-    private static let jsAggregateBrotli = 72_700
+    private static let jsAggregateRaw = 363_700
+    private static let jsAggregateBrotli = 73_300
     private static let jsAggregateSurfaces: Set<String> = [
         "engine", "engineExt", "shell", "worker", "surface", "link", "devHUD",
     ]
@@ -823,7 +823,7 @@ struct WebUIBudgetPlugin: CommandPlugin {
         // into its island (+40,662 B) instead of riding the probe page's `rawStyles`. the css
         // moved from the host onto the artifact; nothing was added. ceilings move to the
         // smallest hundred strictly above the measurement, per this gate's own rule.
-        "WebUICanvaWorkspaceIsland.wasm": 553_000,
+        "WebUICanvaWorkspaceIsland.wasm": 553_700,
         // `WebUIWorkspacesIsland.wasm` — re-measured 2026-12-08 (N3b): the
         // million-row grid moved onto the unified `InteractiveIsland` +
         // `WorkerCompute` door. the artifact now links `HostEvent`'s decode,
