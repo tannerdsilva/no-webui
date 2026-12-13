@@ -1,31 +1,3 @@
-// MARK: - CSSDeclaration
-/// one `property: value` pair of a css rule — the unit the stylesheet builders assemble.
-///
-/// the type is the bridge a caller still holding strings compiles against: a
-/// ``CSSRule`` takes either typed ``StyleDecl``s or one of these, and a later
-/// slice retires this door. nothing in the framework builds one.
-public struct CSSDeclaration: Sendable, Equatable {
-    public let property: String
-    public let value: String
-    public init(_ property: String, _ value: String) {
-        self.property = property
-        self.value = value
-    }
-}
-
-// MARK: - the bridge's equality
-//
-// a typed declaration and the legacy pair name the same css exactly when they
-// emit the same property and value. the operator belongs to the bridge: it
-// retires with `CSSDeclaration`.
-
-extension StyleDecl {
-    /// whether this declaration and a legacy pair emit the same property and value.
-    public static func == (lhs: StyleDecl, rhs: CSSDeclaration) -> Bool {
-        lhs.property == rhs.property && lhs.value == rhs.value
-    }
-}
-
 // MARK: - CSSRule
 /// one selector and its declarations: a single css block the framework can render.
 ///
@@ -40,21 +12,6 @@ public struct CSSRule: Sendable, Hashable, CSSWritable {
     public init(_ selector: String, _ declarations: [StyleDecl]) {
         self.selector = selector
         self.declarations = declarations
-    }
-
-    /// the bridge a caller holding ``CSSDeclaration``s still has.
-    ///
-    /// a `CSSDeclaration` never validated its text and this door cannot start:
-    /// it stores the pair as the audited raw case, byte for byte, so a rule a
-    /// legacy caller ships keeps the bytes it always had. the door is disfavoured
-    /// so `CSSRule("…", [])` — an empty array literal, which both doors accept —
-    /// keeps resolving to the typed one.
-    @_disfavoredOverload
-    public init(_ selector: String, _ legacy: [CSSDeclaration]) {
-        self.selector = selector
-        self.declarations = legacy.map { declaration in
-            .custom(.custom(declaration.property), RawCSSValue.authored(declaration.value))
-        }
     }
 
     /// append the rule: the selector, then one `  property: value;` line per
@@ -212,17 +169,6 @@ private func writeRuleDeclaration(_ declaration: StyleDecl, indent: StaticString
     buffer.append(UInt8(ascii: ";"))
 }
 
-/// the same line for a keyframe stop's legacy pair — `@keyframes` still takes
-/// ``CSSDeclaration``s until the slice that retires them.
-@inline(__always)
-private func writeRuleDeclaration(_ declaration: CSSDeclaration, indent: StaticString, into buffer: inout [UInt8]) {
-    writeStatic(indent, into: &buffer)
-    buffer.append(contentsOf: declaration.property.utf8)
-    writeStatic(": ", into: &buffer)
-    buffer.append(contentsOf: declaration.value.utf8)
-    buffer.append(UInt8(ascii: ";"))
-}
-
 /// append `lines`' non-empty lines, each prefixed by two spaces.
 ///
 /// the blank line between two rules does not survive: the string path `split` the
@@ -318,8 +264,6 @@ extension LayoutStyles {
 #if !hasFeature(Embedded)
 // `Codable` is unavailable in embedded Swift (stdlib reflection); the host
 // build keeps the conformance the theme encoder relies on.
-extension CSSDeclaration: Codable {}
-
 extension CSSRule: Codable {
     /// the json shape the synthesized conformance produced — one object per
     /// declaration, `property` and `value` as their own keys. the theme catalog

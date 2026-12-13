@@ -524,6 +524,30 @@ struct ZeroLegacySurfaceTests {
 			sample: #"@available(*, deprecated, message: "probe") func probe() {}"#,
 			allowances: []
 		),
+		Door(
+			name: "spaceTokenLegacy",
+			pattern: #"\bSpaceToken\b"#,
+			note: """
+				the retired `SpaceToken` spacing enum. the spacing vocabulary is `Space` (a \
+				step or a length) and every padding/gap door takes it, so a `SpaceToken` in \
+				`Sources/` is the old scale returning beside its replacement. the type is gone, \
+				so this is a hard zero, not an audit.
+				""",
+			sample: #"func padding(_ token: SpaceToken) {}"#,
+			allowances: []
+		),
+		Door(
+			name: "cssDeclarationLegacy",
+			pattern: #"\bCSSDeclaration\b"#,
+			note: """
+				the retired `CSSDeclaration` string pair and the `CSSRule` bridge initializer \
+				that took it. a rule carries `[StyleDecl]` now, and the theme catalog's json \
+				shape is `CSSRule`'s own `Codable` conformance — not this type. the type is \
+				gone, so this is a hard zero, not an audit.
+				""",
+			sample: #"let probe = CSSDeclaration("gap", "2px")"#,
+			allowances: []
+		),
 	]
 
 	// MARK: reading the tree
@@ -627,6 +651,8 @@ struct ZeroLegacySurfaceTests {
 		"rawDeclHelper",
 		"canvasRGBA",
 		"deprecatedDeclaration",
+		"spaceTokenLegacy",
+		"cssDeclarationLegacy",
 	]
 
 	@Test("the census scans every source file and covers exactly the retired doors")
@@ -714,6 +740,8 @@ struct ZeroLegacySurfaceTests {
 			"rawDeclHelper",
 			"canvasRGBA",
 			"deprecatedDeclaration",
+			"spaceTokenLegacy",
+			"cssDeclarationLegacy",
 		] {
 			let door = try #require(Self.doors.first { $0.name == name }, "door '\(name)' left the census")
 			#expect(door.allowances.isEmpty, "door '\(name)' is a hard zero; it must not acquire allowances")

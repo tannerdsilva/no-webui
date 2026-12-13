@@ -34,15 +34,6 @@ public struct TokenOverrides: Sendable, Equatable {
 		for (key, value) in overrides.tokens { merged[key] = value }
 		return TokenOverrides(merged)
 	}
-
-	/// the declarations this axis contributes, sorted by css name so the
-	/// rendered sheet is deterministic across runs.
-	func declarations() -> [CSSDeclaration] {
-		tokens.keys.sorted(by: { $0.rawValue < $1.rawValue }).compactMap { token in
-			guard let value = tokens[token] else { return nil }
-			return CSSDeclaration("--\(token.rawValue)", value)
-		}
-	}
 }
 
 extension TokenOverrides: ExpressibleByDictionaryLiteral {

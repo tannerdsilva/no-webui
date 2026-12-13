@@ -457,22 +457,6 @@ struct UnifiedCSSASTTests {
 		}
 	}
 
-	// MARK: - the legacy bridge
-
-	@Test("the CSSDeclaration door emits the same bytes and retires with the type")
-	func legacyDeclarationBridge() {
-		let legacy = CSSRule(".x", [CSSDeclaration("gap", "2px"), CSSDeclaration("--bg", "#000")])
-		#expect(legacy.declarations.count == 2)
-		// the pair is stored as the audited raw case, text unchanged
-		#expect(legacy.declarations[0] == CSSDeclaration("gap", "2px"))
-		#expect(legacy.declarations[1] == CSSDeclaration("--bg", "#000"))
-		#expect(Self.bytes(legacy) == Array(".x {\n  gap: 2px;\n  --bg: #000;\n}".utf8))
-
-		// a typed declaration compares to the pair by the css it emits
-		#expect(StyleDecl.gap(Space(2)) == CSSDeclaration("gap", "var(--space-2)"))
-		#expect(!(StyleDecl.gap(Space(2)) == CSSDeclaration("gap", "2px")))
-	}
-
 	// MARK: - helpers
 
 	/// the `CSSWritable` byte door of any css artifact.
@@ -493,6 +477,6 @@ struct UnifiedCSSASTTests {
 extension CSSStylesheet {
 	/// whether every rule declares nothing — the empty literal `CSSRule("…", [])`
 	/// resolves to the typed door, which is what makes this the regression guard
-	/// for the two initializers.
+	/// for the typed initializer.
 	var declarationsAreEmpty: Bool { rules.allSatisfy { $0.declarations.isEmpty } }
 }
