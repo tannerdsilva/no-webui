@@ -462,12 +462,25 @@ fileprivate enum ChartPayloadKind {
 
 /// a viewbox coordinate as text: two decimals at most, trailing zeros
 /// stripped, never `-0`, never `nan`.
+///
+/// one implementation for the two doors that spell a coordinate: the layout's
+/// path builder and the emitter's attribute writer. the contract they share is
+/// that a coordinate reads identically in an attribute and in a path, and two
+/// copies of this rule could not promise that — so the emitter calls this and
+/// the path builder below is its local spelling.
+package enum ChartCoordinate {
+	/// the coordinate's decimal text.
+	package static func text(_ value: Double) -> String {
+		guard value.isFinite else { return "0" }
+		var text = ChartMath.fixedString(value, decimals: 2)
+		while text.hasSuffix("0") { text.removeLast() }
+		if text.hasSuffix(".") { text.removeLast() }
+		return text == "-0" ? "0" : text
+	}
+}
+
 private func num(_ value: Double) -> String {
-	guard value.isFinite else { return "0" }
-	var text = ChartMath.fixedString(value, decimals: 2)
-	while text.hasSuffix("0") { text.removeLast() }
-	if text.hasSuffix(".") { text.removeLast() }
-	return text == "-0" ? "0" : text
+	ChartCoordinate.text(value)
 }
 
 // MARK: - cartesian layout

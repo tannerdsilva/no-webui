@@ -245,6 +245,49 @@ public struct Chart: View, ChartConfigurable {
 		)
 	}
 
+	// MARK: render
+
+	/// render the figure straight into the caller's buffer.
+	///
+	/// `View`'s default would take the node ``body`` builds — whose chart node
+	/// holds the whole figure as one `String` — and append it. this door skips
+	/// both: the emitter writes `<figure>`, the svg, every mark and the
+	/// screen-reader table into the buffer in paint order, so a page that
+	/// contains a chart never materializes the chart's markup on the way in.
+	///
+	/// the bytes are the arena door's: both are one pass of the same painter,
+	/// and `ChartSVGByteSinkTests` pins every kind against the pre-sink output.
+	public func render(into buffer: inout HTMLBuffer) {
+		if let markHandler {
+			stream(wiring: ServerChartWiring(root: root, handler: markHandler), into: &buffer)
+		} else {
+			stream(wiring: StaticChartWiring(), into: &buffer)
+		}
+	}
+
+	/// ``figure(wiring:)``'s byte twin: same declaration, same wiring, no node.
+	private func stream<W: ChartMarkWiring>(wiring: W, into buffer: inout HTMLBuffer) {
+		if let declaredRoot {
+			ChartSVGEmitter.render(
+				chartSpec.resolve(widthOverride: nil),
+				root: declaredRoot,
+				ariaLabel: chartSpec.ariaLabel,
+				markHook: markHookPrefix,
+				wiring: wiring,
+				into: &buffer
+			)
+			return
+		}
+		ChartSVGEmitter.render(
+			chartSpec.resolve(widthOverride: nil),
+			id: chartSpec.id,
+			ariaLabel: chartSpec.ariaLabel,
+			markHook: markHookPrefix,
+			wiring: wiring,
+			into: &buffer
+		)
+	}
+
 	// MARK: test hook
 
 	/// name this chart's marks for a gate.
@@ -319,5 +362,19 @@ struct ServerChartWiring: ChartMarkWiring {
 		return wiredControlAttributes(id: hit.markID) { _ in
 			await handler(me, hit)
 		}
+	}
+
+	/// the same pair, written into the render buffer rather than returned into
+	/// the emitter's concatenation.
+	///
+	/// registration is still ``wiredControlAttributes(id:event:handler:)``'s —
+	/// one door, one registration — but its text goes straight into the buffer
+	/// the figure is being painted into. `markIndex` is unused: the router keys
+	/// a mark by the id the emitter already minted from the hit.
+	func writeAttributes(for hit: ChartMarkHit, markIndex: Int?, into buffer: inout HTMLBuffer) {
+		let me = ElementRef.stable(root.id)
+		buffer.append(wiredControlAttributes(id: hit.markID) { _ in
+			await handler(me, hit)
+		})
 	}
 }

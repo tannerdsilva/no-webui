@@ -7,13 +7,22 @@
 // tip is on the ``ResolvedChart`` it is handed — which is why the same emitter
 // serves the host server (routed through `WebUIChart`) and the wasm island.
 //
+// it paints bytes, not a string: every tag, attribute name and separator is a
+// `StaticString` written straight into the caller's `HTMLBuffer`, and a
+// coordinate or a caller value is appended at its own door. the `String` door
+// beside the byte door is DERIVED from it (one buffer, one pass), so the two
+// cannot disagree about a byte — and a chart embedded in a larger page costs
+// no whole-figure `String` on the way in.
+//
 // the one thing the emitter cannot decide for itself is *transport*: a mark's
 // click attributes belong to the server's event router or to the island's
 // client reducer, and neither may be imported here (this module links into
-// embedded wasm). ``ChartMarkWiring`` is that seam — a one-method generic port
-// the caller specializes. the emitter still owns the mark's `id` (identity is
-// geometry, not transport); the wiring contributes only the extra attributes
-// its transport needs, and returns either an empty string or a string that
+// embedded wasm). ``ChartMarkWiring`` is that seam — a two-method generic port
+// the caller specializes: `attributes(for:)` returns the text, and
+// `writeAttributes(for:markIndex:into:)` streams it into the buffer, whose
+// default implementation is the former. the emitter still owns the mark's `id`
+// (identity is geometry, not transport); the wiring contributes only the extra
+// attributes its transport needs, and writes either nothing or text that
 // begins with a space.
 //
 // a mark a gate must address carries one readable name beside its opaque id:
@@ -91,11 +100,30 @@ public struct ChartRoot: Sendable, Hashable {
 /// server's `data-component-id`/`data-event` pair, the island's
 /// `data-island-action`, or nothing at all for a static chart.
 ///
-/// the returned string is spliced verbatim into the painted element's
-/// attribute list, so it must be empty or begin with a space.
+/// the attribute text is empty, or begins with a space: it is spliced verbatim
+/// into the painted element's attribute list.
 public protocol ChartMarkWiring: Sendable {
 	/// the transport attributes for one interactive mark, or `""`.
 	func attributes(for hit: ChartMarkHit) -> String
+
+	/// write the transport attributes for one interactive mark straight into
+	/// the render buffer — the byte door, whose default is ``attributes(for:)``
+	/// so an existing conformer needs no change.
+	///
+	/// `markIndex` is the mark's structural slot inside the chart (the ordinal
+	/// the typed root addresses it by), which a wiring that has to name the
+	/// slot — rather than the id the emitter already minted — is handed here.
+	func writeAttributes(for hit: ChartMarkHit, markIndex: Int?, into buffer: inout HTMLBuffer)
+}
+
+extension ChartMarkWiring {
+	/// the string door, appended: a conformer that has nothing to gain from a
+	/// second implementation keeps the one it already has.
+	public func writeAttributes(for hit: ChartMarkHit, markIndex: Int?, into buffer: inout HTMLBuffer) {
+		let attributes = attributes(for: hit)
+		guard !attributes.isEmpty else { return }
+		buffer.append(attributes)
+	}
 }
 
 /// a chart that paints marks without routing their clicks.
@@ -107,6 +135,8 @@ public struct StaticChartWiring: ChartMarkWiring {
 	public init() {}
 
 	public func attributes(for hit: ChartMarkHit) -> String { "" }
+
+	public func writeAttributes(for hit: ChartMarkHit, markIndex: Int?, into buffer: inout HTMLBuffer) {}
 }
 
 /// the wiring the wasm island uses: a click carries the mark's category to the
@@ -117,6 +147,14 @@ public struct IslandChartWiring: ChartMarkWiring {
 	public func attributes(for hit: ChartMarkHit) -> String {
 		" data-island-action=\"chart-select~\(htmlEscape(hit.category))\""
 	}
+
+	/// the same bytes, written rather than built: the action's payload is the
+	/// one caller-derived value here, so it is escaped at the buffer's door.
+	public func writeAttributes(for hit: ChartMarkHit, markIndex: Int?, into buffer: inout HTMLBuffer) {
+		writeLiteral(" data-island-action=\"chart-select~", into: &buffer)
+		buffer.appendEscaped(hit.category)
+		writeLiteral("\"", into: &buffer)
+	}
 }
 
 // MARK: - ChartSVGEmitter
@@ -125,6 +163,12 @@ public struct IslandChartWiring: ChartMarkWiring {
 ///
 /// the public door takes a declaration and resolves it; the package door takes
 /// an already-resolved chart, which is what the island's resize loop holds.
+///
+/// every door has two shapes: one hands back a ``ViewNode`` (an arena node
+/// holding the figure), and one streams the figure's bytes into a caller's
+/// `HTMLBuffer`. the `ViewNode` shape is one `HTMLBuffer` pass too — it
+/// materializes the same sink into one string — so there is exactly one
+/// painter below both.
 public enum ChartSVGEmitter {
 	/// resolve `spec` and paint it. `width` overrides the aspect-derived design
 	/// width (the island passes its measured container width). `markHook` is
@@ -179,7 +223,7 @@ public enum ChartSVGEmitter {
 		markHook: String? = nil,
 		wiring: W
 	) -> ViewNode {
-		paint(resolved, id: id, root: nil, ariaLabel: ariaLabel, markHook: markHook, wiring: wiring)
+		paintNode(resolved, id: id, root: nil, ariaLabel: ariaLabel, markHook: markHook, wiring: wiring)
 	}
 
 	/// paint an already-resolved chart under a typed root.
@@ -190,7 +234,91 @@ public enum ChartSVGEmitter {
 		markHook: String? = nil,
 		wiring: W
 	) -> ViewNode {
-		paint(resolved, id: root.id, root: root.token, ariaLabel: ariaLabel, markHook: markHook, wiring: wiring)
+		paintNode(resolved, id: root.id, root: root.token, ariaLabel: ariaLabel, markHook: markHook, wiring: wiring)
+	}
+
+	// MARK: the byte door
+
+	/// resolve `spec` and stream its bytes into `buffer` — the figure, with no
+	/// intermediate whole-svg `String` on the path.
+	public static func render<W: ChartMarkWiring>(
+		_ spec: ChartSpec,
+		width: Int? = nil,
+		markHook: String? = nil,
+		wiring: W,
+		into buffer: inout HTMLBuffer
+	) {
+		render(
+			spec.resolve(widthOverride: width),
+			id: spec.id,
+			ariaLabel: spec.ariaLabel,
+			markHook: markHook,
+			wiring: wiring,
+			into: &buffer
+		)
+	}
+
+	/// resolve `spec` and stream its bytes under a typed root.
+	public static func render<W: ChartMarkWiring>(
+		_ spec: ChartSpec,
+		root: ChartRoot,
+		width: Int? = nil,
+		markHook: String? = nil,
+		wiring: W,
+		into buffer: inout HTMLBuffer
+	) {
+		render(
+			spec.resolve(widthOverride: width),
+			root: root,
+			ariaLabel: spec.ariaLabel,
+			markHook: markHook,
+			wiring: wiring,
+			into: &buffer
+		)
+	}
+
+	/// stream an already-resolved chart.
+	package static func render<W: ChartMarkWiring>(
+		_ resolved: ResolvedChart,
+		id: String?,
+		ariaLabel: String?,
+		markHook: String? = nil,
+		wiring: W,
+		into buffer: inout HTMLBuffer
+	) {
+		paint(resolved, id: id, root: nil, ariaLabel: ariaLabel, markHook: markHook, wiring: wiring, into: &buffer)
+	}
+
+	/// stream an already-resolved chart under a typed root.
+	package static func render<W: ChartMarkWiring>(
+		_ resolved: ResolvedChart,
+		root: ChartRoot,
+		ariaLabel: String?,
+		markHook: String? = nil,
+		wiring: W,
+		into buffer: inout HTMLBuffer
+	) {
+		paint(resolved, id: root.id, root: root.token, ariaLabel: ariaLabel, markHook: markHook, wiring: wiring, into: &buffer)
+	}
+
+	// MARK: the painter
+
+	/// the arena door: the same sink, materialized once.
+	///
+	/// a `ViewNode` holds either a finished string or a closure; this one takes
+	/// the string, so the figure is painted exactly once and the arena never
+	/// re-renders it.
+	private static func paintNode<W: ChartMarkWiring>(
+		_ resolved: ResolvedChart,
+		id: String?,
+		root: IDToken?,
+		ariaLabel: String?,
+		markHook: String?,
+		wiring: W
+	) -> ViewNode {
+		var buffer = HTMLBuffer(capacity: 4096)
+		paint(resolved, id: id, root: root, ariaLabel: ariaLabel, markHook: markHook, wiring: wiring, into: &buffer)
+		return ViewNode.trusted(buffer.finish(), from: .other("chart-svg"))
 	}
 
 	/// the one painter door: a resolved chart, the figure's id spelling, and
@@ -201,10 +329,11 @@ public enum ChartSVGEmitter {
 		root: IDToken?,
 		ariaLabel: String?,
 		markHook: String?,
-		wiring: W
-	) -> ViewNode {
+		wiring: W,
+		into buffer: inout HTMLBuffer
+	) {
 		let painter = ChartSVGPainter(resolved: resolved, id: id, root: root, ariaLabel: ariaLabel, markHook: markHook, wiring: wiring)
-		return ViewNode.trusted(painter.markup, from: .other("chart-svg"))
+		painter.paint(into: &buffer)
 	}
 }
 
@@ -231,27 +360,32 @@ private struct ChartSVGPainter<W: ChartMarkWiring> {
 
 	// MARK: document
 
-	var markup: String {
-		guard resolved.family != .empty else { return emptyMarkup }
-		var out = figureOpen
-		if let title = resolved.title {
-			out += "<figcaption class=\"chart__title\">\(htmlEscape(title))</figcaption>"
+	/// stream the whole figure into `buffer`, in paint order.
+	func paint(into buffer: inout HTMLBuffer) {
+		guard resolved.family != .empty else {
+			writeEmptyState(into: &buffer)
+			return
 		}
-		out += plotOpen
-		out += gradientDefs
-		out += gridMarkup
-		out += marksMarkup
-		out += ticksMarkup
-		out += selectionMarkup
-		out += "</svg></div>"
-		out += legendMarkup
-		out += donutCenterMarkup
-		out += tableMarkup
-		out += "</figure>"
-		return out
+		writeFigureOpen(into: &buffer)
+		if let title = resolved.title {
+			writeLiteral("<figcaption class=\"chart__title\">", into: &buffer)
+			buffer.appendEscaped(title)
+			writeLiteral("</figcaption>", into: &buffer)
+		}
+		writePlotOpen(into: &buffer)
+		writeGradientDefs(into: &buffer)
+		writeGrid(into: &buffer)
+		writeMarks(into: &buffer)
+		writeTicks(into: &buffer)
+		writeSelection(into: &buffer)
+		writeLiteral("</svg></div>", into: &buffer)
+		writeLegend(into: &buffer)
+		writeDonutCenter(into: &buffer)
+		writeTable(into: &buffer)
+		writeLiteral("</figure>", into: &buffer)
 	}
 
-	private var figureClass: String {
+	private var figureClass: StaticString {
 		switch resolved.family {
 		case .empty: return "chart chart--empty"
 		case .polar: return "chart chart--pie"
@@ -264,27 +398,46 @@ private struct ChartSVGPainter<W: ChartMarkWiring> {
 	/// the figure publishes the width the plot was laid out for; the stylesheet
 	/// shows the plot at that width, compresses it to 92% at most, and pans
 	/// below that instead of shrinking its labels under 11px.
-	private var figureOpen: String {
-		var out = "<figure class=\"\(figureClass)\""
-		if let safeID { out += " id=\"\(htmlEscape(safeID))\"" }
-		out += " style=\"--chart-w:\(numText(metrics.width))px\" role=\"img\" aria-label=\"\(htmlEscape(accessibleName))\">"
-		return out
+	private func writeFigureOpen(into buffer: inout HTMLBuffer) {
+		writeLiteral("<figure class=\"", into: &buffer)
+		writeLiteral(figureClass, into: &buffer)
+		writeLiteral("\"", into: &buffer)
+		writeFigureID(into: &buffer)
+		writeLiteral(" style=\"--chart-w:", into: &buffer)
+		writeNumber(metrics.width, into: &buffer)
+		writeLiteral("px\" role=\"img\" aria-label=\"", into: &buffer)
+		buffer.appendEscaped(accessibleName)
+		writeLiteral("\">", into: &buffer)
 	}
 
-	private var plotOpen: String {
-		let width = numText(metrics.width)
-		let height = numText(metrics.height)
-		return "<div class=\"chart__plot\"><svg class=\"chart__svg\" viewBox=\"0 0 \(width) \(height)\" width=\"\(width)\" height=\"\(height)\" role=\"presentation\">"
+	private func writePlotOpen(into buffer: inout HTMLBuffer) {
+		writeLiteral("<div class=\"chart__plot\"><svg class=\"chart__svg\" viewBox=\"0 0 ", into: &buffer)
+		writeNumber(metrics.width, into: &buffer)
+		writeLiteral(" ", into: &buffer)
+		writeNumber(metrics.height, into: &buffer)
+		writeLiteral("\" width=\"", into: &buffer)
+		writeNumber(metrics.width, into: &buffer)
+		writeLiteral("\" height=\"", into: &buffer)
+		writeNumber(metrics.height, into: &buffer)
+		writeLiteral("\" role=\"presentation\">", into: &buffer)
 	}
 
-	private var emptyMarkup: String {
-		var out = "<figure class=\"chart chart--empty\""
-		if let safeID { out += " id=\"\(htmlEscape(safeID))\"" }
-		out += " role=\"img\" aria-label=\"\(htmlEscape(accessibleName))\">"
-		out += "<figcaption class=\"chart__empty\"><span class=\"chart__empty-title\">No data</span>"
-		out += "<span class=\"chart__empty-message\">Add points to display a chart.</span></figcaption>"
-		out += "</figure>"
-		return out
+	/// the figure's `id`, when the declaration named one.
+	private func writeFigureID(into buffer: inout HTMLBuffer) {
+		guard let safeID else { return }
+		writeLiteral(" id=\"", into: &buffer)
+		buffer.appendEscaped(safeID)
+		writeLiteral("\"", into: &buffer)
+	}
+
+	private func writeEmptyState(into buffer: inout HTMLBuffer) {
+		writeLiteral("<figure class=\"chart chart--empty\"", into: &buffer)
+		writeFigureID(into: &buffer)
+		writeLiteral(" role=\"img\" aria-label=\"", into: &buffer)
+		buffer.appendEscaped(accessibleName)
+		writeLiteral("\"><figcaption class=\"chart__empty\"><span class=\"chart__empty-title\">No data</span>", into: &buffer)
+		writeLiteral("<span class=\"chart__empty-message\">Add points to display a chart.</span></figcaption>", into: &buffer)
+		writeLiteral("</figure>", into: &buffer)
 	}
 
 	/// the figure's accessible name: an explicit label wins, then the chart's
@@ -302,26 +455,38 @@ private struct ChartSVGPainter<W: ChartMarkWiring> {
 	/// one `<linearGradient>` per distinct gradient in paint order; the id is a
 	/// content hash, so the same gradient paints the same id on every render and
 	/// two different gradients never share one.
-	private var gradientDefs: String {
-		var defs = ""
+	private func writeGradientDefs(into buffer: inout HTMLBuffer) {
 		var seen = Set<String>()
+		var opened = false
 		for shape in resolved.marks {
 			guard let gradient = shape.style.gradient else { continue }
-			let id = gradientID(gradient)
-			guard seen.insert(id).inserted else { continue }
-			defs += "<linearGradient id=\"\(id)\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\">"
+			let gradientID = self.gradientID(gradient)
+			guard seen.insert(gradientID).inserted else { continue }
+			if !opened {
+				writeLiteral("<defs>", into: &buffer)
+				opened = true
+			}
+			writeLiteral("<linearGradient id=\"", into: &buffer)
+			buffer.append(gradientID)
+			writeLiteral("\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\">", into: &buffer)
 			let count = max(gradient.stops.count, 1)
 			for (index, stop) in gradient.stops.enumerated() {
 				let offset = gradient.stops.count <= 1 ? 0 : Double(index) / Double(count - 1)
-				defs += "<stop offset=\"\(numText(offset * 100))%\" style=\"stop-color:\(htmlEscape(stop.color.cssExpression()))\""
+				writeLiteral("<stop offset=\"", into: &buffer)
+				writeNumber(offset * 100, into: &buffer)
+				writeLiteral("%\" style=\"stop-color:", into: &buffer)
+				buffer.appendEscaped(stop.color.cssExpression())
+				writeLiteral("\"", into: &buffer)
 				if stop.opacity != 1 {
-					defs += " stop-opacity=\"\(numText(stop.opacity))\""
+					writeLiteral(" stop-opacity=\"", into: &buffer)
+					writeNumber(stop.opacity, into: &buffer)
+					writeLiteral("\"", into: &buffer)
 				}
-				defs += "/>"
+				writeLiteral("/>", into: &buffer)
 			}
-			defs += "</linearGradient>"
+			writeLiteral("</linearGradient>", into: &buffer)
 		}
-		return defs.isEmpty ? "" : "<defs>\(defs)</defs>"
+		if opened { writeLiteral("</defs>", into: &buffer) }
 	}
 
 	/// a stable, deterministic id for one gradient: fnv-1a over every stop's css
@@ -333,7 +498,7 @@ private struct ChartSVGPainter<W: ChartMarkWiring> {
 				hash ^= UInt64(scalar.value)
 				hash = hash &* 0x0000_0100_0000_01b3
 			}
-			for scalar in numText(stop.opacity).unicodeScalars {
+			for scalar in coordinateText(stop.opacity).unicodeScalars {
 				hash ^= UInt64(scalar.value)
 				hash = hash &* 0x0000_0100_0000_01b3
 			}
@@ -343,19 +508,25 @@ private struct ChartSVGPainter<W: ChartMarkWiring> {
 
 	// MARK: grid
 
-	private var gridMarkup: String {
-		var out = ""
+	private func writeGrid(into buffer: inout HTMLBuffer) {
 		for line in resolved.gridLines {
-			let classes = line.axis == .x ? "chart__grid chart__grid--v" : "chart__grid"
-			out += "<line class=\"\(classes)\" x1=\"\(numText(line.x1))\" y1=\"\(numText(line.y1))\" x2=\"\(numText(line.x2))\" y2=\"\(numText(line.y2))\"/>"
+			writeLiteral("<line class=\"", into: &buffer)
+			writeLiteral(line.axis == .x ? "chart__grid chart__grid--v" : "chart__grid", into: &buffer)
+			writeLiteral("\" x1=\"", into: &buffer)
+			writeNumber(line.x1, into: &buffer)
+			writeLiteral("\" y1=\"", into: &buffer)
+			writeNumber(line.y1, into: &buffer)
+			writeLiteral("\" x2=\"", into: &buffer)
+			writeNumber(line.x2, into: &buffer)
+			writeLiteral("\" y2=\"", into: &buffer)
+			writeNumber(line.y2, into: &buffer)
+			writeLiteral("\"/>", into: &buffer)
 		}
-		return out
 	}
 
 	// MARK: marks
 
-	private var marksMarkup: String {
-		var out = ""
+	private func writeMarks(into buffer: inout HTMLBuffer) {
 		var markIndex = 0
 		for shape in resolved.marks {
 			// the structural address counts *marks*, not painted shapes: a
@@ -368,9 +539,8 @@ private struct ChartSVGPainter<W: ChartMarkWiring> {
 			} else {
 				slot = nil
 			}
-			out += markMarkup(shape, markIndex: slot)
+			writeMark(shape, markIndex: slot, into: &buffer)
 		}
-		return out
 	}
 
 	/// one resolved shape, painted.
@@ -383,81 +553,101 @@ private struct ChartSVGPainter<W: ChartMarkWiring> {
 	///
 	/// `markIndex` is the shape's ordinal among interactive marks: under a
 	/// typed root it is the mark's structural address inside the chart.
-	private func markMarkup(_ shape: ResolvedMarkShape, markIndex: Int?) -> String {
+	private func writeMark(_ shape: ResolvedMarkShape, markIndex: Int?, into buffer: inout HTMLBuffer) {
 		let classes = shape.style.cssClasses
-		if classes.contains("chart__bar") { return barMarkup(shape, markIndex: markIndex) }
-		if classes.contains("chart__rect") { return rectMarkup(shape, markIndex: markIndex) }
-		if classes.contains("chart__point") { return groupedMarkup(shape, markIndex: markIndex) }
-		if classes.contains("chart__sector") { return groupedMarkup(shape, markIndex: markIndex) }
-		if classes.contains("chart__radar-vertex") { return groupedMarkup(shape, markIndex: markIndex) }
-		return paintedMarkup(shape, markIndex: markIndex)
+		if classes.contains("chart__bar") { writeBar(shape, markIndex: markIndex, into: &buffer); return }
+		if classes.contains("chart__rect") { writeCell(shape, markIndex: markIndex, into: &buffer); return }
+		if classes.contains("chart__point") { writeGrouped(shape, markIndex: markIndex, into: &buffer); return }
+		if classes.contains("chart__sector") { writeGrouped(shape, markIndex: markIndex, into: &buffer); return }
+		if classes.contains("chart__radar-vertex") { writeGrouped(shape, markIndex: markIndex, into: &buffer); return }
+		writePainted(shape, markIndex: markIndex, into: &buffer)
 	}
 
 	/// a bar: the rect carries the class list, its id and its transport
 	/// attributes; the tip is the rect's next sibling, which is the pair the
 	/// stylesheet's `.chart__bar:hover + .chart__tip` rule reveals.
-	private func barMarkup(_ shape: ResolvedMarkShape, markIndex: Int?) -> String {
-		var out = "<g\(opacityAttribute(shape.style.opacity))>"
-		out += titleMarkup(shape)
-		out += element(
+	private func writeBar(_ shape: ResolvedMarkShape, markIndex: Int?, into buffer: inout HTMLBuffer) {
+		writeLiteral("<g", into: &buffer)
+		writeOpacity(shape.style.opacity, into: &buffer)
+		writeLiteral(">", into: &buffer)
+		writeMarkTitle(shape, into: &buffer)
+		writeElement(
 			shape,
 			classes: shape.style.cssClasses,
-			identity: identityAttributes(shape.hit, markIndex: markIndex),
-			attributes: "",
-			styles: [colorDeclaration(shape.style, directStroke: false)].compactMap { $0 }
+			hit: shape.hit,
+			markIndex: markIndex,
+			extra: [],
+			styles: colorStyles(shape.style, directStroke: false),
+			into: &buffer
 		)
-		out += tipMarkup(shape.tooltip)
-		return out + "</g>"
+		writeTip(shape.tooltip, into: &buffer)
+		writeLiteral("</g>", into: &buffer)
 	}
 
 	/// a heatmap cell: classes on the group (the rect inherits fill/stroke), the
 	/// cell's intensity as `fill-opacity` on the rect itself.
-	private func rectMarkup(_ shape: ResolvedMarkShape, markIndex: Int?) -> String {
-		var out = "<g\(classAttribute(shape.style.cssClasses))\(identityAttributes(shape.hit, markIndex: markIndex))"
-		out += styleAttribute([colorDeclaration(shape.style, directStroke: false)].compactMap { $0 })
-		out += ">"
-		out += titleMarkup(shape)
-		let intensity = shape.style.opacity == 1 ? [] : ["fill-opacity: \(numText(shape.style.opacity))"]
-		out += element(shape, classes: [], identity: "", attributes: "", styles: intensity)
-		out += tipMarkup(shape.tooltip)
-		return out + "</g>"
+	private func writeCell(_ shape: ResolvedMarkShape, markIndex: Int?, into buffer: inout HTMLBuffer) {
+		writeLiteral("<g", into: &buffer)
+		writeClasses(shape.style.cssClasses, into: &buffer)
+		writeIdentity(shape.hit, markIndex: markIndex, into: &buffer)
+		writeStyles(colorStyles(shape.style, directStroke: false), into: &buffer)
+		writeLiteral(">", into: &buffer)
+		writeMarkTitle(shape, into: &buffer)
+		let intensity = shape.style.opacity == 1 ? [] : ["fill-opacity: \(coordinateText(shape.style.opacity))"]
+		writeElement(
+			shape,
+			classes: [],
+			hit: nil,
+			markIndex: nil,
+			extra: [],
+			styles: intensity,
+			into: &buffer
+		)
+		writeTip(shape.tooltip, into: &buffer)
+		writeLiteral("</g>", into: &buffer)
 	}
 
 	/// a filled mark whose stylesheet rules reach *inside* the group: point,
 	/// sector, radar vertex. the tip follows the group so the sibling-hover
 	/// selector can reveal it.
-	private func groupedMarkup(_ shape: ResolvedMarkShape, markIndex: Int?) -> String {
-		var out = "<g\(classAttribute(shape.style.cssClasses))\(identityAttributes(shape.hit, markIndex: markIndex))"
-		out += styleAttribute([colorDeclaration(shape.style, directStroke: false)].compactMap { $0 })
-		out += opacityAttribute(shape.style.opacity) + ">"
-		out += titleMarkup(shape)
-		out += element(shape, classes: [], identity: "", attributes: "", styles: [])
-		out += "</g>"
-		out += tipMarkup(shape.tooltip)
-		return out
+	private func writeGrouped(_ shape: ResolvedMarkShape, markIndex: Int?, into buffer: inout HTMLBuffer) {
+		writeLiteral("<g", into: &buffer)
+		writeClasses(shape.style.cssClasses, into: &buffer)
+		writeIdentity(shape.hit, markIndex: markIndex, into: &buffer)
+		writeStyles(colorStyles(shape.style, directStroke: false), into: &buffer)
+		writeOpacity(shape.style.opacity, into: &buffer)
+		writeLiteral(">", into: &buffer)
+		writeMarkTitle(shape, into: &buffer)
+		writeElement(shape, classes: [], hit: nil, markIndex: nil, extra: [], styles: [], into: &buffer)
+		writeLiteral("</g>", into: &buffer)
+		writeTip(shape.tooltip, into: &buffer)
 	}
 
 	/// a mark that paints its own element: line, area, rule, radar polygon,
 	/// gauge arc, grid furniture, and every text decoration.
-	private func paintedMarkup(_ shape: ResolvedMarkShape, markIndex: Int?) -> String {
-		if case .text = shape.geometry { return textElement(shape) }
+	private func writePainted(_ shape: ResolvedMarkShape, markIndex: Int?, into buffer: inout HTMLBuffer) {
+		if case .text = shape.geometry {
+			writeTextElement(shape, into: &buffer)
+			return
+		}
 		let classes = shape.style.cssClasses
-		var attributes = ""
+		var extra: [String] = []
 		if classes.contains("chart__rule") {
-			if shape.style.lineWidth > 0 { attributes += " stroke-width=\"\(numText(shape.style.lineWidth))\"" }
-			if !shape.style.dash.isEmpty { attributes += " stroke-dasharray=\"\(dashText(shape.style.dash))\"" }
+			if shape.style.lineWidth > 0 { extra.append(" stroke-width=\"\(coordinateText(shape.style.lineWidth))\"") }
+			if !shape.style.dash.isEmpty { extra.append(" stroke-dasharray=\"\(dashText(shape.style.dash))\"") }
 		}
 		if classes.contains("chart__line") {
-			attributes += " stroke-width=\"\(numText(shape.style.lineWidth > 0 ? shape.style.lineWidth : 2))\""
-			if !shape.style.dash.isEmpty { attributes += " stroke-dasharray=\"\(dashText(shape.style.dash))\"" }
+			let width = shape.style.lineWidth > 0 ? shape.style.lineWidth : 2
+			extra.append(" stroke-width=\"\(coordinateText(width))\"")
+			if !shape.style.dash.isEmpty { extra.append(" stroke-dasharray=\"\(dashText(shape.style.dash))\"") }
 		}
 		if classes.contains("chart__radial") || classes.contains("chart__radial-track") {
-			attributes += " fill=\"none\""
-			if shape.style.lineWidth > 0 { attributes += " stroke-width=\"\(numText(shape.style.lineWidth))\"" }
-			if classes.contains("chart__radial") { attributes += " stroke-linecap=\"round\"" }
+			extra.append(" fill=\"none\"")
+			if shape.style.lineWidth > 0 { extra.append(" stroke-width=\"\(coordinateText(shape.style.lineWidth))\"") }
+			if classes.contains("chart__radial") { extra.append(" stroke-linecap=\"round\"") }
 		}
-		if classes.contains("chart__mark") { attributes += opacityAttribute(shape.style.opacity) }
-		var styles = [colorDeclaration(shape.style, directStroke: classes.contains("chart__rule"))].compactMap { $0 }
+		if classes.contains("chart__mark") { extra.append(opacityAttribute(shape.style.opacity)) }
+		var styles = colorStyles(shape.style, directStroke: classes.contains("chart__rule"))
 		// a gradient is an inline `fill` declaration, not the presentation
 		// attribute: `.chart__area` sets `fill` in the sheet, and a stylesheet
 		// declaration beats a presentation attribute — the attribute form would
@@ -465,112 +655,259 @@ private struct ChartSVGPainter<W: ChartMarkWiring> {
 		if let gradient = shape.style.gradient {
 			styles.append("fill:url(#\(gradientID(gradient)))")
 		}
-		return element(shape, classes: classes, identity: identityAttributes(shape.hit, markIndex: markIndex), attributes: attributes, styles: styles)
+		writeElement(
+			shape,
+			classes: classes,
+			hit: shape.hit,
+			markIndex: markIndex,
+			extra: extra,
+			styles: styles,
+			into: &buffer
+		)
 	}
 
 	/// the painted svg element for one shape's geometry.
-	private func element(
+	private func writeElement(
 		_ shape: ResolvedMarkShape,
 		classes: [String],
-		identity: String,
-		attributes: String,
-		styles: [String]
-	) -> String {
-		let classText = classAttribute(classes)
-		let style = styleAttribute(styles)
+		hit: ChartMarkHit?,
+		markIndex: Int?,
+		extra: [String],
+		styles: [String],
+		into buffer: inout HTMLBuffer
+	) {
 		switch shape.geometry {
 		case .rect(let x, let y, let width, let height, let cornerRadius):
-			return "<rect\(classText)\(identity) x=\"\(numText(x))\" y=\"\(numText(y))\" width=\"\(numText(width))\" height=\"\(numText(height))\" rx=\"\(numText(cornerRadius))\"\(attributes)\(style)/>"
+			writeLiteral("<rect", into: &buffer)
+			writeClasses(classes, into: &buffer)
+			writeIdentity(hit, markIndex: markIndex, into: &buffer)
+			writeLiteral(" x=\"", into: &buffer)
+			writeNumber(x, into: &buffer)
+			writeLiteral("\" y=\"", into: &buffer)
+			writeNumber(y, into: &buffer)
+			writeLiteral("\" width=\"", into: &buffer)
+			writeNumber(width, into: &buffer)
+			writeLiteral("\" height=\"", into: &buffer)
+			writeNumber(height, into: &buffer)
+			writeLiteral("\" rx=\"", into: &buffer)
+			writeNumber(cornerRadius, into: &buffer)
+			writeLiteral("\"", into: &buffer)
+			writeExtra(extra, into: &buffer)
+			writeStyles(styles, into: &buffer)
+			writeLiteral("/>", into: &buffer)
 		case .path(let d, _):
-			return "<path\(classText)\(identity) d=\"\(htmlEscape(d))\"\(attributes)\(style)/>"
+			writeLiteral("<path", into: &buffer)
+			writeClasses(classes, into: &buffer)
+			writeIdentity(hit, markIndex: markIndex, into: &buffer)
+			writeLiteral(" d=\"", into: &buffer)
+			buffer.appendEscaped(d)
+			writeLiteral("\"", into: &buffer)
+			writeExtra(extra, into: &buffer)
+			writeStyles(styles, into: &buffer)
+			writeLiteral("/>", into: &buffer)
 		case .circle(let cx, let cy, let r):
-			return "<circle\(classText)\(identity) cx=\"\(numText(cx))\" cy=\"\(numText(cy))\" r=\"\(numText(r))\"\(attributes)\(style)/>"
+			writeLiteral("<circle", into: &buffer)
+			writeClasses(classes, into: &buffer)
+			writeIdentity(hit, markIndex: markIndex, into: &buffer)
+			writeLiteral(" cx=\"", into: &buffer)
+			writeNumber(cx, into: &buffer)
+			writeLiteral("\" cy=\"", into: &buffer)
+			writeNumber(cy, into: &buffer)
+			writeLiteral("\" r=\"", into: &buffer)
+			writeNumber(r, into: &buffer)
+			writeLiteral("\"", into: &buffer)
+			writeExtra(extra, into: &buffer)
+			writeStyles(styles, into: &buffer)
+			writeLiteral("/>", into: &buffer)
 		case .line(let x1, let y1, let x2, let y2):
-			return "<line\(classText)\(identity) x1=\"\(numText(x1))\" y1=\"\(numText(y1))\" x2=\"\(numText(x2))\" y2=\"\(numText(y2))\"\(attributes)\(style)/>"
+			writeLiteral("<line", into: &buffer)
+			writeClasses(classes, into: &buffer)
+			writeIdentity(hit, markIndex: markIndex, into: &buffer)
+			writeLiteral(" x1=\"", into: &buffer)
+			writeNumber(x1, into: &buffer)
+			writeLiteral("\" y1=\"", into: &buffer)
+			writeNumber(y1, into: &buffer)
+			writeLiteral("\" x2=\"", into: &buffer)
+			writeNumber(x2, into: &buffer)
+			writeLiteral("\" y2=\"", into: &buffer)
+			writeNumber(y2, into: &buffer)
+			writeLiteral("\"", into: &buffer)
+			writeExtra(extra, into: &buffer)
+			writeStyles(styles, into: &buffer)
+			writeLiteral("/>", into: &buffer)
 		case .text:
-			return textElement(shape)
+			writeTextElement(shape, into: &buffer)
 		}
 	}
 
-	/// one `style` attribute from its declarations, in order.
-	private func styleAttribute(_ declarations: [String]) -> String {
-		declarations.isEmpty ? "" : " style=\"\(htmlEscape(declarations.joined(separator: ";")))\""
-	}
-
-	private func textElement(_ shape: ResolvedMarkShape) -> String {
-		guard case .text(let x, let y, let value, let anchor, _) = shape.geometry else { return "" }
-		return "<text\(classAttribute(shape.style.cssClasses)) x=\"\(numText(x))\" y=\"\(numText(y))\" text-anchor=\"\(htmlEscape(anchor))\">\(htmlEscape(value))</text>"
+	private func writeTextElement(_ shape: ResolvedMarkShape, into buffer: inout HTMLBuffer) {
+		guard case .text(let x, let y, let value, let anchor, _) = shape.geometry else { return }
+		writeLiteral("<text", into: &buffer)
+		writeClasses(shape.style.cssClasses, into: &buffer)
+		writeLiteral(" x=\"", into: &buffer)
+		writeNumber(x, into: &buffer)
+		writeLiteral("\" y=\"", into: &buffer)
+		writeNumber(y, into: &buffer)
+		writeLiteral("\" text-anchor=\"", into: &buffer)
+		buffer.appendEscaped(anchor)
+		writeLiteral("\">", into: &buffer)
+		buffer.appendEscaped(value)
+		writeLiteral("</text>", into: &buffer)
 	}
 
 	/// the browser's own hover text. a decorated mark carries the tip text as a
 	/// `<title>`; that is what a hover shows when css is unavailable, and it is
 	/// the legacy renderer's behaviour.
-	private func titleMarkup(_ shape: ResolvedMarkShape) -> String {
+	private func writeMarkTitle(_ shape: ResolvedMarkShape, into buffer: inout HTMLBuffer) {
 		if let tooltip = shape.tooltip, !tooltip.text.isEmpty {
-			return "<title>\(htmlEscape(tooltip.text))</title>"
+			writeLiteral("<title>", into: &buffer)
+			buffer.appendEscaped(tooltip.text)
+			writeLiteral("</title>", into: &buffer)
+			return
 		}
-		guard let hit = shape.hit else { return "" }
+		guard let hit = shape.hit else { return }
 		let label = hit.series ?? hit.category
+		writeLiteral("<title>", into: &buffer)
 		if let value = hit.value {
-			return "<title>\(htmlEscape(label + " " + ChartValueFormat.format(value, style: .automatic)))</title>"
+			buffer.appendEscaped(label + " " + ChartValueFormat.format(value, style: .automatic))
+		} else {
+			buffer.appendEscaped(label)
 		}
-		return "<title>\(htmlEscape(label))</title>"
+		writeLiteral("</title>", into: &buffer)
 	}
 
-	private func tipMarkup(_ tooltip: ResolvedTooltip?) -> String {
-		guard let tooltip, !tooltip.text.isEmpty else { return "" }
+	private func writeTip(_ tooltip: ResolvedTooltip?, into buffer: inout HTMLBuffer) {
+		guard let tooltip, !tooltip.text.isEmpty else { return }
 		let width = max(30, Double(tooltip.text.count) * 6.65 + 16)
 		let boxX = tooltip.x - width / 2
 		let boxY = tooltip.y - 30
-		return "<g class=\"chart__tip\" aria-hidden=\"true\">"
-			+ "<rect x=\"\(numText(boxX))\" y=\"\(numText(boxY))\" width=\"\(numText(width))\" height=\"20\" rx=\"4\"/>"
-			+ "<text x=\"\(numText(tooltip.x))\" y=\"\(numText(boxY + 14))\" text-anchor=\"middle\">\(htmlEscape(tooltip.text))</text>"
-			+ "</g>"
+		writeLiteral("<g class=\"chart__tip\" aria-hidden=\"true\"><rect x=\"", into: &buffer)
+		writeNumber(boxX, into: &buffer)
+		writeLiteral("\" y=\"", into: &buffer)
+		writeNumber(boxY, into: &buffer)
+		writeLiteral("\" width=\"", into: &buffer)
+		writeNumber(width, into: &buffer)
+		writeLiteral("\" height=\"20\" rx=\"4\"/><text x=\"", into: &buffer)
+		writeNumber(tooltip.x, into: &buffer)
+		writeLiteral("\" y=\"", into: &buffer)
+		writeNumber(boxY + 14, into: &buffer)
+		writeLiteral("\" text-anchor=\"middle\">", into: &buffer)
+		buffer.appendEscaped(tooltip.text)
+		writeLiteral("</text></g>", into: &buffer)
 	}
 
 	// MARK: selection
 
-	private var selectionMarkup: String {
-		guard let selection = resolved.selection else { return "" }
+	private func writeSelection(into buffer: inout HTMLBuffer) {
+		guard let selection = resolved.selection else { return }
+		writeLiteral("<line class=\"chart__selection\" x1=\"", into: &buffer)
 		if selection.width <= selection.height {
-			let x = numText(selection.x + selection.width / 2)
-			return "<line class=\"chart__selection\" x1=\"\(x)\" y1=\"\(numText(selection.y))\" x2=\"\(x)\" y2=\"\(numText(selection.y + selection.height))\"/>"
+			let x = selection.x + selection.width / 2
+			writeNumber(x, into: &buffer)
+			writeLiteral("\" y1=\"", into: &buffer)
+			writeNumber(selection.y, into: &buffer)
+			writeLiteral("\" x2=\"", into: &buffer)
+			writeNumber(x, into: &buffer)
+			writeLiteral("\" y2=\"", into: &buffer)
+			writeNumber(selection.y + selection.height, into: &buffer)
+			writeLiteral("\"/>", into: &buffer)
+			return
 		}
-		let y = numText(selection.y + selection.height / 2)
-		return "<line class=\"chart__selection\" x1=\"\(numText(selection.x))\" y1=\"\(y)\" x2=\"\(numText(selection.x + selection.width))\" y2=\"\(y)\"/>"
+		let y = selection.y + selection.height / 2
+		writeNumber(selection.x, into: &buffer)
+		writeLiteral("\" y1=\"", into: &buffer)
+		writeNumber(y, into: &buffer)
+		writeLiteral("\" x2=\"", into: &buffer)
+		writeNumber(selection.x + selection.width, into: &buffer)
+		writeLiteral("\" y2=\"", into: &buffer)
+		writeNumber(y, into: &buffer)
+		writeLiteral("\"/>", into: &buffer)
 	}
 
 	// MARK: ticks
 
-	private var ticksMarkup: String {
-		var out = ""
+	private func writeTicks(into buffer: inout HTMLBuffer) {
 		for tick in resolved.ticks {
 			switch (tick.axis, tick.anchor) {
 			case (.y, "start"):
-				out += "<text class=\"chart__axis-label\" x=\"\(numText(metrics.plotRight + 6))\" y=\"\(numText(tick.position + 3))\" text-anchor=\"start\">\(htmlEscape(tick.label))</text>"
+				writeAxisLabel(
+					classes: "chart__axis-label",
+					x: metrics.plotRight + 6,
+					y: tick.position + 3,
+					anchor: "start",
+					text: tick.label,
+					into: &buffer
+				)
 			case (.y, _):
-				out += "<text class=\"chart__axis-label\" x=\"\(numText(metrics.plotLeft - 6))\" y=\"\(numText(tick.position + 3))\" text-anchor=\"end\">\(htmlEscape(tick.label))</text>"
+				writeAxisLabel(
+					classes: "chart__axis-label",
+					x: metrics.plotLeft - 6,
+					y: tick.position + 3,
+					anchor: "end",
+					text: tick.label,
+					into: &buffer
+				)
 			case (.x, "top"):
-				out += "<text class=\"chart__axis-label chart__axis-label--x\" x=\"\(numText(tick.position))\" y=\"\(numText(metrics.plotTop - 8))\" text-anchor=\"middle\">\(htmlEscape(tick.label))</text>"
+				writeAxisLabel(
+					classes: "chart__axis-label chart__axis-label--x",
+					x: tick.position,
+					y: metrics.plotTop - 8,
+					anchor: "middle",
+					text: tick.label,
+					into: &buffer
+				)
 			case (.x, _):
-				out += "<text class=\"chart__axis-label chart__axis-label--x\" x=\"\(numText(tick.position))\" y=\"\(numText(metrics.plotBottom + 16))\" text-anchor=\"middle\">\(htmlEscape(tick.label))</text>"
+				writeAxisLabel(
+					classes: "chart__axis-label chart__axis-label--x",
+					x: tick.position,
+					y: metrics.plotBottom + 16,
+					anchor: "middle",
+					text: tick.label,
+					into: &buffer
+				)
 			}
 		}
-		return out
+	}
+
+	private func writeAxisLabel(
+		classes: StaticString,
+		x: Double,
+		y: Double,
+		anchor: StaticString,
+		text: String,
+		into buffer: inout HTMLBuffer
+	) {
+		writeLiteral("<text class=\"", into: &buffer)
+		writeLiteral(classes, into: &buffer)
+		writeLiteral("\" x=\"", into: &buffer)
+		writeNumber(x, into: &buffer)
+		writeLiteral("\" y=\"", into: &buffer)
+		writeNumber(y, into: &buffer)
+		writeLiteral("\" text-anchor=\"", into: &buffer)
+		writeLiteral(anchor, into: &buffer)
+		writeLiteral("\">", into: &buffer)
+		buffer.appendEscaped(text)
+		writeLiteral("</text>", into: &buffer)
 	}
 
 	// MARK: legend, donut centre, screen-reader table
 
-	private var legendMarkup: String {
-		guard !resolved.legendItems.isEmpty else { return "" }
-		var out = "<figcaption class=\"chart__legend chart__legend--\(legendSide)\">"
+	private func writeLegend(into buffer: inout HTMLBuffer) {
+		guard !resolved.legendItems.isEmpty else { return }
+		writeLiteral("<figcaption class=\"chart__legend chart__legend--", into: &buffer)
+		writeLiteral(legendSide, into: &buffer)
+		writeLiteral("\">", into: &buffer)
 		for item in resolved.legendItems {
-			out += "<span class=\"chart__legend-item\"><span class=\"chart__swatch \(htmlEscape(item.cssClass))\"></span>\(htmlEscape(item.label))</span>"
+			writeLiteral("<span class=\"chart__legend-item\"><span class=\"chart__swatch ", into: &buffer)
+			buffer.appendEscaped(item.cssClass)
+			writeLiteral("\"></span>", into: &buffer)
+			buffer.appendEscaped(item.label)
+			writeLiteral("</span>", into: &buffer)
 		}
-		return out + "</figcaption>"
+		writeLiteral("</figcaption>", into: &buffer)
 	}
 
-	private var legendSide: String {
+	private var legendSide: StaticString {
 		switch resolved.legendPosition {
 		case .top: return "top"
 		case .leading: return "left"
@@ -579,38 +916,85 @@ private struct ChartSVGPainter<W: ChartMarkWiring> {
 		}
 	}
 
-	private var donutCenterMarkup: String {
-		guard let center = resolved.donutCenter else { return "" }
-		var out = "<figcaption class=\"chart__donut-center\"><span class=\"chart__donut-value\">\(htmlEscape(center.value))</span>"
+	private func writeDonutCenter(into buffer: inout HTMLBuffer) {
+		guard let center = resolved.donutCenter else { return }
+		writeLiteral("<figcaption class=\"chart__donut-center\"><span class=\"chart__donut-value\">", into: &buffer)
+		buffer.appendEscaped(center.value)
+		writeLiteral("</span>", into: &buffer)
 		if let label = center.label {
-			out += "<span class=\"chart__donut-label\">\(htmlEscape(label))</span>"
+			writeLiteral("<span class=\"chart__donut-label\">", into: &buffer)
+			buffer.appendEscaped(label)
+			writeLiteral("</span>", into: &buffer)
 		}
-		return out + "</figcaption>"
+		writeLiteral("</figcaption>", into: &buffer)
 	}
 
-	private var tableMarkup: String {
-		guard let table = resolved.accessibilityTable else { return "" }
-		var out = "<table class=\"chart__sr\" role=\"presentation\">"
-		out += "<caption>\(htmlEscape(resolved.title ?? "Chart data"))</caption>"
-		out += "<thead><tr>"
-		for column in table.header { out += "<th scope=\"col\">\(htmlEscape(column))</th>" }
-		out += "</tr></thead><tbody>"
-		for row in table.rows {
-			out += "<tr>"
-			for (index, cell) in row.enumerated() {
-				out += index == 0
-					? "<th scope=\"row\">\(htmlEscape(cell))</th>"
-					: "<td>\(htmlEscape(cell))</td>"
-			}
-			out += "</tr>"
+	private func writeTable(into buffer: inout HTMLBuffer) {
+		guard let table = resolved.accessibilityTable else { return }
+		writeLiteral("<table class=\"chart__sr\" role=\"presentation\"><caption>", into: &buffer)
+		buffer.appendEscaped(resolved.title ?? "Chart data")
+		writeLiteral("</caption><thead><tr>", into: &buffer)
+		for column in table.header {
+			writeLiteral("<th scope=\"col\">", into: &buffer)
+			buffer.appendEscaped(column)
+			writeLiteral("</th>", into: &buffer)
 		}
-		return out + "</tbody></table>"
+		writeLiteral("</tr></thead><tbody>", into: &buffer)
+		for row in table.rows {
+			writeLiteral("<tr>", into: &buffer)
+			for (index, cell) in row.enumerated() {
+				if index == 0 {
+					writeLiteral("<th scope=\"row\">", into: &buffer)
+					buffer.appendEscaped(cell)
+					writeLiteral("</th>", into: &buffer)
+				} else {
+					writeLiteral("<td>", into: &buffer)
+					buffer.appendEscaped(cell)
+					writeLiteral("</td>", into: &buffer)
+				}
+			}
+			writeLiteral("</tr>", into: &buffer)
+		}
+		writeLiteral("</tbody></table>", into: &buffer)
 	}
 
 	// MARK: attribute helpers
 
-	private func classAttribute(_ classes: [String]) -> String {
-		classes.isEmpty ? "" : " class=\"\(htmlEscape(classes.joined(separator: " ")))\""
+	private func writeClasses(_ classes: [String], into buffer: inout HTMLBuffer) {
+		guard !classes.isEmpty else { return }
+		writeLiteral(" class=\"", into: &buffer)
+		writeJoined(classes, separator: " ", into: &buffer)
+		writeLiteral("\"", into: &buffer)
+	}
+
+	/// one `style` attribute from its declarations, in order.
+	private func writeStyles(_ declarations: [String], into buffer: inout HTMLBuffer) {
+		guard !declarations.isEmpty else { return }
+		writeLiteral(" style=\"", into: &buffer)
+		writeJoined(declarations, separator: ";", into: &buffer)
+		writeLiteral("\"", into: &buffer)
+	}
+
+	/// the mark's attributes no vocabulary owns: streamed as they were composed.
+	private func writeExtra(_ attributes: [String], into buffer: inout HTMLBuffer) {
+		for attribute in attributes { buffer.append(attribute) }
+	}
+
+	/// `values` joined by `separator`, every value escaped on its own.
+	///
+	/// a separator is a single unescaped ascii byte, so joining the escaped
+	/// values is the same byte sequence as escaping the joined string — the
+	/// separator cannot hide inside an escape, and every escape is pure ascii.
+	private func writeJoined(_ values: [String], separator: StaticString, into buffer: inout HTMLBuffer) {
+		var first = true
+		for value in values {
+			if first {
+				first = false
+			} else {
+				writeLiteral(separator, into: &buffer)
+			}
+			buffer.appendEscaped(value)
+		}
 	}
 
 	/// the mark's own id plus whatever the transport adds.
@@ -625,19 +1009,28 @@ private struct ChartSVGPainter<W: ChartMarkWiring> {
 	/// gate's selector stays readable, and the routing pair the wiring
 	/// contributes is the hit's own id either way. an unhooked render takes
 	/// neither branch and emits exactly the bytes it always has.
-	private func identityAttributes(_ hit: ChartMarkHit?, markIndex: Int?) -> String {
-		guard let hit else { return "" }
-		let identified = root.flatMap { token in
-			markIndex.map { hit.addressed(at: token.child("mark").child($0)) }
-		} ?? hit
+	private func writeIdentity(_ hit: ChartMarkHit?, markIndex: Int?, into buffer: inout HTMLBuffer) {
+		guard let hit else { return }
+		let identified = identify(hit, markIndex: markIndex)
 		let elementID = root == nil && markHook != nil
 			? MintedDOMTarget(identified.markID).token.domID
 			: identified.markID
-		var out = " id=\"\(htmlEscape(elementID))\""
+		writeLiteral(" id=\"", into: &buffer)
+		buffer.appendEscaped(elementID)
+		writeLiteral("\"", into: &buffer)
 		if let markHook {
-			out += " data-testid=\"\(htmlEscape(markHook + "-" + markLabel(of: hit)))\""
+			writeLiteral(" data-testid=\"", into: &buffer)
+			buffer.appendEscaped(markHook + "-" + markLabel(of: hit))
+			writeLiteral("\"", into: &buffer)
 		}
-		return out + wiring.attributes(for: identified)
+		wiring.writeAttributes(for: identified, markIndex: markIndex, into: &buffer)
+	}
+
+	/// the hit this element renders: re-addressed at the typed root's slot when
+	/// one is declared, the layout's own hit otherwise.
+	private func identify(_ hit: ChartMarkHit, markIndex: Int?) -> ChartMarkHit {
+		guard let root, let markIndex else { return hit }
+		return hit.addressed(at: root.child("mark").child(markIndex))
 	}
 
 	/// the layout's readable label for a mark: the suffix it already folds
@@ -652,8 +1045,15 @@ private struct ChartSVGPainter<W: ChartMarkWiring> {
 		return String(hit.markID.dropFirst(safeID.count + "-mark-".count))
 	}
 
+	private func writeOpacity(_ opacity: Double, into buffer: inout HTMLBuffer) {
+		guard opacity != 1 else { return }
+		writeLiteral(" opacity=\"", into: &buffer)
+		writeNumber(opacity, into: &buffer)
+		writeLiteral("\"", into: &buffer)
+	}
+
 	private func opacityAttribute(_ opacity: Double) -> String {
-		opacity == 1 ? "" : " opacity=\"\(numText(opacity))\""
+		opacity == 1 ? "" : " opacity=\"\(coordinateText(opacity))\""
 	}
 
 	/// the color override for a mark the palette classes cannot paint: an
@@ -661,6 +1061,11 @@ private struct ChartSVGPainter<W: ChartMarkWiring> {
 	/// stylesheet reads `--chart-mark-color` for fills and strokes; a rule's
 	/// own rule hard-codes the faint reference color, so a rule writes `stroke`
 	/// directly.
+	private func colorStyles(_ style: ResolvedStyle, directStroke: Bool) -> [String] {
+		guard let declaration = colorDeclaration(style, directStroke: directStroke) else { return [] }
+		return [declaration]
+	}
+
 	private func colorDeclaration(_ style: ResolvedStyle, directStroke: Bool) -> String? {
 		guard !style.cssClasses.contains(where: { isSlotClass($0) }) else { return nil }
 		guard case .automatic = style.color else {
@@ -675,22 +1080,36 @@ private struct ChartSVGPainter<W: ChartMarkWiring> {
 	}
 
 	private func dashText(_ dash: [Double]) -> String {
-		dash.map(numText).joined(separator: " ")
+		dash.map(coordinateText).joined(separator: " ")
 	}
 }
 
-// MARK: - coordinate text
+// MARK: - the byte sink
 
-/// a viewbox coordinate as text: two decimals at most, trailing zeros
-/// stripped, never `-0`, never `nan`. the same convention the layout's path
-/// builder uses, so a coordinate reads identically in an attribute and in a
-/// path.
-private func numText(_ value: Double) -> String {
-	guard value.isFinite else { return "0" }
-	var text = ChartMath.fixedString(value, decimals: 2)
-	while text.hasSuffix("0") { text.removeLast() }
-	if text.hasSuffix(".") { text.removeLast() }
-	return text == "-0" ? "0" : text
+/// append a compile-time string's bytes, with no `String` on the path.
+///
+/// the emitter's tags, attribute names and separators are fixed at compile
+/// time, so they cost a pointer and a count rather than an allocation. this is
+/// the local helper the brief allows until `HTMLBuffer` grows its own
+/// `StaticString` door: one `appendBytes` of a contiguous ascii run.
+@inline(__always)
+private func writeLiteral(_ text: StaticString, into buffer: inout HTMLBuffer) {
+	text.withUTF8Buffer { buffer.appendBytes($0) }
+}
+
+/// one viewbox coordinate's text, through the layout's single formatter.
+///
+/// `ChartCoordinate` is the layout's (and so the path builder's) rule too, which
+/// is what makes a coordinate read identically in an attribute and in a path.
+@inline(__always)
+private func coordinateText(_ value: Double) -> String {
+	ChartCoordinate.text(value)
+}
+
+/// one viewbox coordinate's bytes, through the layout's single formatter.
+@inline(__always)
+private func writeNumber(_ value: Double, into buffer: inout HTMLBuffer) {
+	buffer.append(coordinateText(value))
 }
 
 // MARK: - structural mark identity
