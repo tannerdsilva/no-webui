@@ -376,7 +376,27 @@ enum SwiftGenerator {
 		s += "\tpublic var category: WebUIIcons.Category { WebUIIcons.meta(for: self)?.category ?? .other }\n"
 		s += "\tpublic var tags: [String] { WebUIIcons.meta(for: self)?.tags ?? [] }\n"
 		s += "\tpublic var viewBox: String { WebUIIcons.meta(for: self)?.viewBox ?? \"0 0 24 24\" }\n"
-		s += "\tpublic var body: String { WebUIIcons.meta(for: self)?.body ?? \"\" }\n"
+		s += "\n"
+		// the glyph bytes as compile-time data. one case per glyph and no
+		// default, so the compiler lowers the switch to a jump table: the
+		// render path reads the bytes off the enum's raw value with no
+		// dictionary probe and no lazily initialized global to guard.
+		s += "\t/// the glyph's inner svg bytes, as compile-time data: the render\n"
+		s += "\t/// path appends them straight into the buffer without building a\n"
+		s += "\t/// `String`, and the exhaustive switch lowers to a jump table.\n"
+		s += "\tpublic var staticBody: StaticString {\n"
+		s += "\t\tswitch self {\n"
+		for icon in icons {
+			s += "\t\tcase .\(IconUtils.swiftCaseName(icon.name)): \"\(escape(icon.body))\"\n"
+		}
+		s += "\t\t}\n"
+		s += "\t}\n"
+		s += "\n"
+		// the string door keeps every existing caller unchanged; it is the
+		// one place a `String` is built, and the render path never takes it.
+		s += "\t/// the glyph's inner svg bytes as a `String` -- the compatibility\n"
+		s += "\t/// door; ``staticBody`` is what the render path reads.\n"
+		s += "\tpublic var body: String { String(describing: staticBody) }\n"
 		s += "}\n\n"
 
 		// MARK: WebUIIcons catalog

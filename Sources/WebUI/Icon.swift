@@ -69,15 +69,16 @@ public struct WebUIIcon: View, ArenaBackedView {
 		ViewNode.rawRender(marking: .icons) { buffer, _ in render(into: &buffer) }
 	}
 
+	/// stream the icon's bytes: the size spelling and the aria pair are
+	/// compile-time data, the glyph is the generated `staticBody`, and nothing
+	/// on this path builds a `String` — an 80-icon showcase allocates nothing
+	/// per icon.
 	public func render(into buffer: inout HTMLBuffer) {
-		let classes = iconClass(for: size)
-		var aria: String
-		if let title, !title.isEmpty {
-			aria = Aria.attributes([.label(title)], role: .img)
-		} else {
-			aria = Aria.hidden(.yes).render()
-		}
-		buffer.append("<svg class=\"\(classes)\" viewBox=\"0 0 24 24\"\(iconDimensionAttributes(for: size)) fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"butt\" stroke-linejoin=\"miter\"\(aria)>\(name.body)</svg>")
+		appendStatic(iconSVGPrefix(for: size), into: &buffer)
+		appendIconAria(title: title, into: &buffer)
+		appendStatic(">", into: &buffer)
+		name.staticBody.withUTF8Buffer { buffer.appendBytes($0) }
+		appendStatic("</svg>", into: &buffer)
 	}
 }
 
@@ -97,6 +98,87 @@ func iconClass(for size: IconSize) -> String {
 /// instead of container-sized ones (measured: 240-718 px before the fallback).
 func iconDimensionAttributes(for size: IconSize) -> String {
 	size == .slot ? "" : " width=\"\(size.em)\" height=\"\(size.em)\""
+}
+
+// MARK: - static svg framing
+
+/// append compile-time bytes: no `String` is built on the way.
+///
+/// `HTMLBuffer`'s own `StaticString` writer is the wire leaf's surface and
+/// lands separately; until then the bytes ride the public `appendBytes` door,
+/// which copies them straight into the buffer's storage.
+@inline(__always)
+private func appendStatic(_ text: StaticString, into buffer: inout HTMLBuffer) {
+	text.withUTF8Buffer { buffer.appendBytes($0) }
+}
+
+/// the bytes before an icon's aria pair, per size: the root `class` list, the
+/// `viewBox`, the fallback `width`/`height` pair (absent for `.slot`), and the
+/// stroke presentation attributes.
+///
+/// compile-time data for the same reason the glyph bodies are, and the exact
+/// bytes `iconClass(for:)` + `iconDimensionAttributes(for:)` compose, in the
+/// same order — `IconSizeModifier`'s retarget scan anchors on the `viewBox`
+/// and ` fill="none"` pair these carry.
+@inline(__always)
+private func iconSVGPrefix(for size: IconSize) -> StaticString {
+	switch size {
+	case .small: return "<svg class=\"icon icon--sm\" viewBox=\"0 0 24 24\" width=\"0.75em\" height=\"0.75em\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"butt\" stroke-linejoin=\"miter\""
+	case .medium: return "<svg class=\"icon icon--md\" viewBox=\"0 0 24 24\" width=\"1em\" height=\"1em\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"butt\" stroke-linejoin=\"miter\""
+	case .large: return "<svg class=\"icon icon--lg\" viewBox=\"0 0 24 24\" width=\"1.25em\" height=\"1.25em\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"butt\" stroke-linejoin=\"miter\""
+	case .extraLarge: return "<svg class=\"icon icon--xl\" viewBox=\"0 0 24 24\" width=\"1.5em\" height=\"1.5em\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"butt\" stroke-linejoin=\"miter\""
+	case .slot: return "<svg class=\"icon\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"butt\" stroke-linejoin=\"miter\""
+	}
+}
+
+/// the aria pair an icon carries: ` aria-hidden="true"` for a decorative
+/// glyph, ` role="img" aria-label="…"` when a title is given. a titled icon's
+/// label is html-escaped byte-wise straight into the buffer.
+@inline(__always)
+private func appendIconAria(title: String?, into buffer: inout HTMLBuffer) {
+	guard let title, !title.isEmpty else {
+		appendStatic(" aria-hidden=\"true\"", into: &buffer)
+		return
+	}
+	appendStatic(" role=\"img\" aria-label=\"", into: &buffer)
+	appendHTMLEscaped(title, into: &buffer)
+	appendStatic("\"", into: &buffer)
+}
+
+/// append `text` html-escaped, with no intermediate `String` in either branch.
+///
+/// the five characters html escaping rewrites are all ascii and no utf-8
+/// continuation byte can be one of them, so a byte scan sees exactly what a
+/// scalar scan sees — the same argument `appendEscapedFast` makes. the common
+/// case (nothing to escape) is one verbatim append of the whole view.
+@inline(__always)
+private func appendHTMLEscaped(_ text: String, into buffer: inout HTMLBuffer) {
+	var escaping = false
+	for byte in text.utf8 where isHTMLEscapedByte(byte) {
+		escaping = true
+		break
+	}
+	guard escaping else {
+		buffer.appendBytes(text.utf8)
+		return
+	}
+	for byte in text.utf8 {
+		switch byte {
+		case UInt8(ascii: "&"): appendStatic("&amp;", into: &buffer)
+		case UInt8(ascii: "<"): appendStatic("&lt;", into: &buffer)
+		case UInt8(ascii: ">"): appendStatic("&gt;", into: &buffer)
+		case UInt8(ascii: "\""): appendStatic("&quot;", into: &buffer)
+		case UInt8(ascii: "'"): appendStatic("&#39;", into: &buffer)
+		default: buffer.appendBytes(CollectionOfOne(byte))
+		}
+	}
+}
+
+/// one of the five bytes html escaping rewrites.
+@inline(__always)
+private func isHTMLEscapedByte(_ byte: UInt8) -> Bool {
+	byte == UInt8(ascii: "&") || byte == UInt8(ascii: "<") || byte == UInt8(ascii: ">")
+		|| byte == UInt8(ascii: "\"") || byte == UInt8(ascii: "'")
 }
 
 // MARK: - WebUIIconCustom
