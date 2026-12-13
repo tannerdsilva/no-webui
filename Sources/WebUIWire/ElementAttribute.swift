@@ -767,6 +767,14 @@ extension ElementAttribute {
 	/// nothing and the remaining attributes are then exactly what the merge
 	/// would have written).
 	package var fastKeyMask: UInt64 {
+		// an island is size-bound, and the mask's switch is the biggest single
+		// block the fast path adds to a wasm leaf (measured: ~7 KB per island
+		// across all eight). answering `0` sends every island element down the
+		// merge path, which writes the same bytes, and the linker then drops the
+		// fast-path writer from the leaf entirely.
+		#if hasFeature(Embedded)
+		return 0
+		#else
 		switch self {
 		case .class, .styled, .styleToken, .sheetClass, .staticClass, .staticSheetClass:
 			return FastKeyBit.class
@@ -844,6 +852,7 @@ extension ElementAttribute {
 		case .aria, .wire, .behavior, .unsafeCustom, .scopedBehavior:
 			return 0
 		}
+		#endif
 	}
 }
 

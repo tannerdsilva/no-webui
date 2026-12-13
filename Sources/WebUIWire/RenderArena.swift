@@ -816,10 +816,17 @@ public struct ViewNode: ArenaBackedView, Identified {
 	/// showcase snapshot is one of them.
 	private static func appendFolding(_ batch: [ElementAttribute], into attrs: inout [ElementAttribute]) {
 		attrs.reserveCapacity(attrs.count + batch.count)
+		// the fold is a host affordance. it is the one place the arena builds a
+		// `Style` from two styles, and in an embedded leaf that pulls the whole
+		// declaration vocabulary into the island's closure — measured at ~34 KB
+		// on the counter island. an island stacks its classes instead, which is
+		// the bytes every island shipped before this door existed.
+		#if !hasFeature(Embedded)
 		if batch.count == 1, let last = attrs.last, let folded = ElementAttribute.folding(last, batch[0]) {
 			attrs[attrs.count - 1] = folded
 			return
 		}
+		#endif
 		attrs.append(contentsOf: batch)
 	}
 
