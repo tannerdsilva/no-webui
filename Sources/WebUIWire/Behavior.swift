@@ -18,7 +18,14 @@
 /// so two behaviors cannot claim the same attribute by accident. the name is
 /// the contract with the engine's dispatch table, which is why it is a static
 /// constant rather than a parameter.
-public protocol AttributeRepresentable: Sendable {
+///
+/// the `HTMLAttributeWritable` refinement is the byte door: a behavior writes
+/// its attribute straight into the caller's buffer instead of returning a
+/// `String`, so a rendered page carries the same bytes with no per-attribute
+/// allocation. ``writeAttribute(into:)`` has a default that spells
+/// ``serializedAttribute`` and a conformer overrides it with the byte-wise
+/// shape; `AttributeByteSinkTests` asserts the two agree for every conformer.
+public protocol AttributeRepresentable: Sendable, HTMLAttributeWritable {
 	/// the attribute name, e.g. `data-follow`.
 	static var name: String { get }
 	/// the attribute value. escaped on the way out, never by the caller.
@@ -46,6 +53,41 @@ extension AttributeRepresentable {
 		return " \(Self.name)=\"\(htmlEscape(value))\""
 	}
 
+	// MARK: the byte door
+
+	/// append ``serializedAttribute``'s bytes.
+	///
+	/// this default is the compatibility floor: it spells the attribute through
+	/// a `String` exactly like ``serializedAttribute``, so a conformance that
+	/// does not override it still emits the same bytes. every conformer in this
+	/// module overrides it with the allocation-free shape below.
+	public func writeAttribute(into buffer: inout [UInt8]) {
+		buffer.append(contentsOf: serializedAttribute.utf8)
+	}
+
+	/// the shared head of the byte spelling: one separating space and the
+	/// compile-time attribute name.
+	///
+	/// the name is a static constant, so it is written verbatim — it is never
+	/// caller-controlled and never needs escaping.
+	func writeAttributeName(into buffer: inout [UInt8]) {
+		buffer.append(UInt8(ascii: " "))
+		buffer.append(contentsOf: Self.name.utf8)
+	}
+
+	/// ` name="value"` in bytes, or the bare ` name` when the value is empty.
+	///
+	/// the empty case is the presence attribute's canonical spelling, the same
+	/// rule ``serializedAttribute`` states; a non-empty value goes through the
+	/// escaping sink, which is `htmlEscape`'s escape set byte for byte.
+	func writeAttributeNameAndValue(_ value: String, into buffer: inout [UInt8]) {
+		writeAttributeName(into: &buffer)
+		guard !value.isEmpty else { return }
+		buffer.append(UInt8(ascii: "="))
+		buffer.append(UInt8(ascii: "\""))
+		writeEscapedAttributeBytes(value.utf8, into: &buffer)
+		buffer.append(UInt8(ascii: "\""))
+	}
 }
 
 // MARK: - behavior

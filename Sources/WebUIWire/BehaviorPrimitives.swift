@@ -59,6 +59,10 @@ public struct ScrollFollowAttribute: AttributeRepresentable {
 	}
 
 	public var value: String { mode.rawValue }
+
+	public func writeAttribute(into buffer: inout [UInt8]) {
+		writeAttributeNameAndValue(mode.rawValue, into: &buffer)
+	}
 }
 
 // MARK: - 2. per-key scroll
@@ -99,6 +103,10 @@ public struct ScrollKeyAttribute: AttributeRepresentable {
 	}
 
 	public var value: String { key }
+
+	public func writeAttribute(into buffer: inout [UInt8]) {
+		writeAttributeNameAndValue(key, into: &buffer)
+	}
 }
 
 // MARK: - 3. scroll to
@@ -143,6 +151,10 @@ public struct ScrollToAttribute: AttributeRepresentable {
 	}
 
 	public var value: String { id }
+
+	public func writeAttribute(into buffer: inout [UInt8]) {
+		writeAttributeNameAndValue(id, into: &buffer)
+	}
 }
 
 // MARK: - 4. draft identity
@@ -181,6 +193,10 @@ public struct DraftIdentityAttribute: AttributeRepresentable {
 	}
 
 	public var value: String { key }
+
+	public func writeAttribute(into buffer: inout [UInt8]) {
+		writeAttributeNameAndValue(key, into: &buffer)
+	}
 }
 
 /// `data-draft-value` — the server-rendered text a draft starts from.
@@ -219,6 +235,10 @@ public struct DraftSeedAttribute: AttributeRepresentable {
 	}
 
 	public var value: String { text }
+
+	public func writeAttribute(into buffer: inout [UInt8]) {
+		writeAttributeNameAndValue(text, into: &buffer)
+	}
 }
 
 // MARK: - 5. focus return
@@ -262,6 +282,10 @@ public struct FocusReturnAttribute: AttributeRepresentable {
 	}
 
 	public var value: String { id }
+
+	public func writeAttribute(into buffer: inout [UInt8]) {
+		writeAttributeNameAndValue(id, into: &buffer)
+	}
 }
 
 // MARK: - 5b. focus into
@@ -319,6 +343,10 @@ public struct FocusIntoAttribute: AttributeRepresentable {
 	}
 
 	public var value: String { id }
+
+	public func writeAttribute(into buffer: inout [UInt8]) {
+		writeAttributeNameAndValue(id, into: &buffer)
+	}
 }
 
 // MARK: - 5c. focus on appear
@@ -350,6 +378,10 @@ public struct FocusOnAppearAttribute: AttributeRepresentable {
 	public init() {}
 
 	public var value: String { "" }
+
+	public func writeAttribute(into buffer: inout [UInt8]) {
+		writeAttributeName(into: &buffer)
+	}
 }
 
 // MARK: - 6. dismiss stack
@@ -383,6 +415,10 @@ public struct DismissStackAttribute: AttributeRepresentable {
 	}
 
 	public var value: String { layer }
+
+	public func writeAttribute(into buffer: inout [UInt8]) {
+		writeAttributeNameAndValue(layer, into: &buffer)
+	}
 }
 
 /// the id of the drawer a control opens and closes.
@@ -426,6 +462,10 @@ public struct DrawerToggleAttribute: AttributeRepresentable {
 	}
 
 	public var value: String { drawerID }
+
+	public func writeAttribute(into buffer: inout [UInt8]) {
+		writeAttributeNameAndValue(drawerID, into: &buffer)
+	}
 }
 
 // MARK: - 7. reorder
@@ -468,6 +508,10 @@ public struct ReorderAttribute: AttributeRepresentable {
 	}
 
 	public var value: String { inputID }
+
+	public func writeAttribute(into buffer: inout [UInt8]) {
+		writeAttributeNameAndValue(inputID, into: &buffer)
+	}
 }
 
 // MARK: - 8. clipboard
@@ -501,6 +545,10 @@ public struct ClipboardAttribute: AttributeRepresentable {
 	}
 
 	public var value: String { text }
+
+	public func writeAttribute(into buffer: inout [UInt8]) {
+		writeAttributeNameAndValue(text, into: &buffer)
+	}
 }
 
 /// a richer representation of the copied value, offered alongside `text/plain`.
@@ -543,6 +591,18 @@ public struct ClipboardRichAttribute: AttributeRepresentable {
 		let type = mime.hasPrefix("text/") ? mime : "text/html"
 		return "\(type)|\(payload)"
 	}
+
+	public func writeAttribute(into buffer: inout [UInt8]) {
+		// the value is `<mime>|<payload>`; `|` is not an escapable byte, so
+		// escaping each half and writing the separator is the same text.
+		writeAttributeName(into: &buffer)
+		buffer.append(UInt8(ascii: "="))
+		buffer.append(UInt8(ascii: "\""))
+		writeEscapedAttributeBytes((mime.hasPrefix("text/") ? mime : "text/html").utf8, into: &buffer)
+		buffer.append(UInt8(ascii: "|"))
+		writeEscapedAttributeBytes(payload.utf8, into: &buffer)
+		buffer.append(UInt8(ascii: "\""))
+	}
 }
 
 // MARK: - 9. table enhancement
@@ -584,6 +644,10 @@ public struct TableEnhanceAttribute: AttributeRepresentable {
 	}
 
 	public var value: String { mode.rawValue }
+
+	public func writeAttribute(into buffer: inout [UInt8]) {
+		writeAttributeNameAndValue(mode.rawValue, into: &buffer)
+	}
 }
 
 // MARK: - 10. skip target
@@ -631,6 +695,10 @@ public struct SkipTargetAttribute: AttributeRepresentable {
 	}
 
 	public var value: String { id }
+
+	public func writeAttribute(into buffer: inout [UInt8]) {
+		writeAttributeNameAndValue(id, into: &buffer)
+	}
 }
 
 // MARK: - 11. ticking label
@@ -663,6 +731,14 @@ public struct TickingLabelAttribute: AttributeRepresentable {
 	}
 
 	public var value: String { String(epochMilliseconds) }
+
+	public func writeAttribute(into buffer: inout [UInt8]) {
+		writeAttributeName(into: &buffer)
+		buffer.append(UInt8(ascii: "="))
+		buffer.append(UInt8(ascii: "\""))
+		writeDecimal(epochMilliseconds, into: &buffer)
+		buffer.append(UInt8(ascii: "\""))
+	}
 }
 
 // MARK: - 12. elapsed clock
@@ -696,6 +772,14 @@ public struct ElapsedClockAttribute: AttributeRepresentable {
 	}
 
 	public var value: String { String(startedMilliseconds) }
+
+	public func writeAttribute(into buffer: inout [UInt8]) {
+		writeAttributeName(into: &buffer)
+		buffer.append(UInt8(ascii: "="))
+		buffer.append(UInt8(ascii: "\""))
+		writeDecimal(startedMilliseconds, into: &buffer)
+		buffer.append(UInt8(ascii: "\""))
+	}
 }
 
 // MARK: - 13. disclosure
@@ -720,6 +804,10 @@ public struct DisclosureAttribute: AttributeRepresentable {
 	public init() {}
 
 	public var value: String { "" }
+
+	public func writeAttribute(into buffer: inout [UInt8]) {
+		writeAttributeName(into: &buffer)
+	}
 }
 
 // MARK: - 14. inline edit
@@ -743,6 +831,10 @@ public struct InlineEditAttribute: AttributeRepresentable {
 	public init() {}
 
 	public var value: String { "" }
+
+	public func writeAttribute(into buffer: inout [UInt8]) {
+		writeAttributeName(into: &buffer)
+	}
 }
 
 // MARK: - 15. roving tabindex
@@ -766,6 +858,10 @@ public struct RovingAttribute: AttributeRepresentable {
 	public init() {}
 
 	public var value: String { "" }
+
+	public func writeAttribute(into buffer: inout [UInt8]) {
+		writeAttributeName(into: &buffer)
+	}
 }
 
 // MARK: - 16. scrollspy
@@ -790,6 +886,10 @@ public struct ScrollspyAttribute: AttributeRepresentable {
 	public init() {}
 
 	public var value: String { "" }
+
+	public func writeAttribute(into buffer: inout [UInt8]) {
+		writeAttributeName(into: &buffer)
+	}
 }
 
 // MARK: - 17. theme choice
@@ -833,6 +933,10 @@ public struct ThemeChoiceAttribute: AttributeRepresentable {
 	}
 
 	public var value: String { mode.rawValue }
+
+	public func writeAttribute(into buffer: inout [UInt8]) {
+		writeAttributeNameAndValue(mode.rawValue, into: &buffer)
+	}
 }
 
 // MARK: - 18. autogrow
@@ -856,6 +960,10 @@ public struct AutogrowAttribute: AttributeRepresentable {
 	public init() {}
 
 	public var value: String { "" }
+
+	public func writeAttribute(into buffer: inout [UInt8]) {
+		writeAttributeName(into: &buffer)
+	}
 }
 
 // MARK: - 19. submit on enter
@@ -915,6 +1023,16 @@ public struct SubmitOnEnterAttribute: AttributeRepresentable {
 	public var value: String {
 		mode == .legacy ? "" : mode.rawValue
 	}
+
+	public func writeAttribute(into buffer: inout [UInt8]) {
+		// `.legacy` is the bare attribute: presence is the rule, so the mode's
+		// own spelling never reaches the wire.
+		guard mode != .legacy else {
+			writeAttributeName(into: &buffer)
+			return
+		}
+		writeAttributeNameAndValue(mode.rawValue, into: &buffer)
+	}
 }
 
 // MARK: - 20. clear on submit
@@ -938,6 +1056,10 @@ public struct ClearOnSubmitAttribute: AttributeRepresentable {
 	public init() {}
 
 	public var value: String { "" }
+
+	public func writeAttribute(into buffer: inout [UInt8]) {
+		writeAttributeName(into: &buffer)
+	}
 }
 
 // MARK: - 20b. no restore
@@ -965,6 +1087,10 @@ public struct NoRestoreAttribute: AttributeRepresentable {
 	public init() {}
 
 	public var value: String { "" }
+
+	public func writeAttribute(into buffer: inout [UInt8]) {
+		writeAttributeName(into: &buffer)
+	}
 }
 
 // MARK: - 21. number clamp
@@ -1003,6 +1129,16 @@ public struct NumberClampAttribute: AttributeRepresentable {
 	}
 
 	public var value: String { "\(min),\(max)" }
+
+	public func writeAttribute(into buffer: inout [UInt8]) {
+		writeAttributeName(into: &buffer)
+		buffer.append(UInt8(ascii: "="))
+		buffer.append(UInt8(ascii: "\""))
+		writeDecimal(min, into: &buffer)
+		buffer.append(UInt8(ascii: ","))
+		writeDecimal(max, into: &buffer)
+		buffer.append(UInt8(ascii: "\""))
+	}
 }
 
 // MARK: - 22. filter list
@@ -1109,6 +1245,22 @@ public struct FilterListAttribute: AttributeRepresentable {
 		guard !token.isEmpty else { return source }
 		return token + "|" + source
 	}
+
+	public func writeAttribute(into buffer: inout [UInt8]) {
+		// an empty token is the whole-field form: the source alone, bare when it
+		// is empty too — the 2.17.0 spelling.
+		guard !token.isEmpty else {
+			writeAttributeNameAndValue(source, into: &buffer)
+			return
+		}
+		writeAttributeName(into: &buffer)
+		buffer.append(UInt8(ascii: "="))
+		buffer.append(UInt8(ascii: "\""))
+		writeEscapedAttributeBytes(token.utf8, into: &buffer)
+		buffer.append(UInt8(ascii: "|"))
+		writeEscapedAttributeBytes(source.utf8, into: &buffer)
+		buffer.append(UInt8(ascii: "\""))
+	}
 }
 
 /// `data-filter-insert` — the id of the field a selected item is written into.
@@ -1142,6 +1294,10 @@ public struct FilterInsertAttribute: AttributeRepresentable {
 	}
 
 	public var value: String { target }
+
+	public func writeAttribute(into buffer: inout [UInt8]) {
+		writeAttributeNameAndValue(target, into: &buffer)
+	}
 }
 
 /// `data-filter-template` — the text a selected item is written as.
@@ -1173,6 +1329,10 @@ public struct FilterTemplateAttribute: AttributeRepresentable {
 	}
 
 	public var value: String { text }
+
+	public func writeAttribute(into buffer: inout [UInt8]) {
+		writeAttributeNameAndValue(text, into: &buffer)
+	}
 }
 
 /// `data-filter-clear` — strip the typed query before the selection is written.
@@ -1196,6 +1356,10 @@ public struct FilterClearAttribute: AttributeRepresentable {
 	public init() {}
 
 	public var value: String { "" }
+
+	public func writeAttribute(into buffer: inout [UInt8]) {
+		writeAttributeName(into: &buffer)
+	}
 }
 
 // MARK: - 23. upload destination
@@ -1240,6 +1404,12 @@ public enum UploadDestination: AttributeRepresentable, Sendable, Equatable, Hash
 					.joined(separator: "/")
 		}
 	}
+
+	public func writeAttribute(into buffer: inout [UInt8]) {
+		// the normalization rule lives in `value`; re-spelling it here would be a
+		// second copy of the rule, so this door escapes the value it returns.
+		writeAttributeNameAndValue(value, into: &buffer)
+	}
 }
 
 /// a filename template for an upload, as the route named it.
@@ -1266,6 +1436,10 @@ public struct UploadNameTemplate: AttributeRepresentable, Sendable, Equatable, H
 	public init(template: String) { self.template = template }
 
 	public var value: String { template }
+
+	public func writeAttribute(into buffer: inout [UInt8]) {
+		writeAttributeNameAndValue(template, into: &buffer)
+	}
 }
 
 // MARK: - 24. reading keys
@@ -1298,6 +1472,10 @@ public struct ReadingKeysAttribute: AttributeRepresentable {
 	public init() {}
 
 	public var value: String { "" }
+
+	public func writeAttribute(into buffer: inout [UInt8]) {
+		writeAttributeName(into: &buffer)
+	}
 }
 
 /// a text-selection quote affordance.
@@ -1337,6 +1515,17 @@ public struct SelectionQuoteAttribute: AttributeRepresentable {
 	}
 
 	public var value: String { "\(component.value)|\(label)" }
+
+	public func writeAttribute(into buffer: inout [UInt8]) {
+		// `<component>|<label>`, each half escaped.
+		writeAttributeName(into: &buffer)
+		buffer.append(UInt8(ascii: "="))
+		buffer.append(UInt8(ascii: "\""))
+		writeEscapedAttributeBytes(component.value.utf8, into: &buffer)
+		buffer.append(UInt8(ascii: "|"))
+		writeEscapedAttributeBytes(label.utf8, into: &buffer)
+		buffer.append(UInt8(ascii: "\""))
+	}
 }
 
 // MARK: - 25. client signal bindings
@@ -1374,6 +1563,10 @@ public struct BindTextAttribute: AttributeRepresentable {
 	}
 
 	public var value: String { path }
+
+	public func writeAttribute(into buffer: inout [UInt8]) {
+		writeAttributeNameAndValue(path, into: &buffer)
+	}
 }
 
 /// bind one attribute to one client-state path.
@@ -1415,6 +1608,17 @@ public struct BindAttrAttribute: AttributeRepresentable {
 	}
 
 	public var value: String { "\(attribute):\(path)" }
+
+	public func writeAttribute(into buffer: inout [UInt8]) {
+		// `name:path`, each half escaped; `:` is not an escapable byte.
+		writeAttributeName(into: &buffer)
+		buffer.append(UInt8(ascii: "="))
+		buffer.append(UInt8(ascii: "\""))
+		writeEscapedAttributeBytes(attribute.utf8, into: &buffer)
+		buffer.append(UInt8(ascii: ":"))
+		writeEscapedAttributeBytes(path.utf8, into: &buffer)
+		buffer.append(UInt8(ascii: "\""))
+	}
 }
 
 /// bind one inline-style property to one client-state path.
@@ -1450,6 +1654,17 @@ public struct BindStyleAttribute: AttributeRepresentable {
 	}
 
 	public var value: String { "\(property):\(path)" }
+
+	public func writeAttribute(into buffer: inout [UInt8]) {
+		// `property:path`, each half escaped.
+		writeAttributeName(into: &buffer)
+		buffer.append(UInt8(ascii: "="))
+		buffer.append(UInt8(ascii: "\""))
+		writeEscapedAttributeBytes(property.utf8, into: &buffer)
+		buffer.append(UInt8(ascii: ":"))
+		writeEscapedAttributeBytes(path.utf8, into: &buffer)
+		buffer.append(UInt8(ascii: "\""))
+	}
 }
 
 /// bind one class to one client-state path.
@@ -1487,4 +1702,15 @@ public struct BindClassAttribute: AttributeRepresentable {
 	}
 
 	public var value: String { "\(className):\(path)" }
+
+	public func writeAttribute(into buffer: inout [UInt8]) {
+		// `class:path`, each half escaped.
+		writeAttributeName(into: &buffer)
+		buffer.append(UInt8(ascii: "="))
+		buffer.append(UInt8(ascii: "\""))
+		writeEscapedAttributeBytes(className.utf8, into: &buffer)
+		buffer.append(UInt8(ascii: ":"))
+		writeEscapedAttributeBytes(path.utf8, into: &buffer)
+		buffer.append(UInt8(ascii: "\""))
+	}
 }

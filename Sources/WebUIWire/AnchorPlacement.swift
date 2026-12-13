@@ -85,6 +85,12 @@ public struct AnchorPlacementAttribute: AttributeRepresentable {
 	}
 
 	public var value: String { placement.serialized }
+
+	public func writeAttribute(into buffer: inout [UInt8]) {
+		// the five declarations are composed in `serialized`; this door escapes
+		// that one string rather than re-spelling the grammar.
+		writeAttributeNameAndValue(placement.serialized, into: &buffer)
+	}
 }
 
 // MARK: - overlay entry points
@@ -119,6 +125,10 @@ public struct OverlayTriggerAttribute: AttributeRepresentable {
 	}
 
 	public var value: String { panelID }
+
+	public func writeAttribute(into buffer: inout [UInt8]) {
+		writeAttributeNameAndValue(panelID, into: &buffer)
+	}
 }
 
 /// a hover group: the element shows the panel on hover/focus and hides it on
@@ -147,6 +157,10 @@ public struct OverlayHoverAttribute: AttributeRepresentable {
 	}
 
 	public var value: String { panelID }
+
+	public func writeAttribute(into buffer: inout [UInt8]) {
+		writeAttributeNameAndValue(panelID, into: &buffer)
+	}
 }
 
 /// a cursor-anchored context menu: a right click inside this element opens the
@@ -174,4 +188,8 @@ public struct OverlayContextAttribute: AttributeRepresentable {
 	}
 
 	public var value: String { panelID }
+
+	public func writeAttribute(into buffer: inout [UInt8]) {
+		writeAttributeNameAndValue(panelID, into: &buffer)
+	}
 }

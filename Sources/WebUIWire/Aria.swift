@@ -52,6 +52,19 @@ public enum AriaRole: String, Sendable, CaseIterable {
 	}
 }
 
+extension AriaRole: HTMLAttributeWritable {
+	/// ` role="name"` written straight into `buffer` — the same bytes
+	/// ``render()`` spells, with no `String` on the path.
+	///
+	/// the role name is compile-time text, so the pair is three static writes
+	/// and no allocation.
+	public func writeAttribute(into buffer: inout [UInt8]) {
+		writeStaticAttribute(" role=\"", into: &buffer)
+		writeStaticAttribute(staticSpelling, into: &buffer)
+		buffer.append(UInt8(ascii: "\""))
+	}
+}
+
 // MARK: - typed aria values
 //
 // the plan's spellings are `yes`/`no`/`mixed`, but the ARIA attribute values
@@ -142,6 +155,181 @@ public enum AriaHasPopup: String, Sendable, CaseIterable {
 public enum AriaOrientation: String, Sendable, CaseIterable {
 	case horizontal
 	case vertical
+}
+
+// MARK: - static spellings
+//
+// a fixed aria vocabulary's served bytes are compile-time text: `true`,
+// `polite`, `button`. the raw value is that same spelling, but reading it hands
+// back a `String`; this door hands back the bytes themselves, so a static state
+// writes through the static emitter and its attribute allocates nothing.
+//
+// the spellings are pinned to the raw values case by case in
+// `AttributeByteSinkTests`, which renders every case of every enum below
+// through both doors.
+
+/// an aria vocabulary enum whose served bytes are a compile-time constant.
+protocol AriaStaticSpelling {
+	/// the value's served spelling, as compile-time text.
+	var staticSpelling: StaticString { get }
+}
+
+extension AriaRole: AriaStaticSpelling {
+	var staticSpelling: StaticString {
+		switch self {
+			case .alert: return "alert"
+			case .banner: return "banner"
+			case .button: return "button"
+			case .checkbox: return "checkbox"
+			case .complementary: return "complementary"
+			case .dialog: return "dialog"
+			case .form: return "form"
+			case .group: return "group"
+			case .img: return "img"
+			case .listbox: return "listbox"
+			case .log: return "log"
+			case .main: return "main"
+			case .menu: return "menu"
+			case .menuitem: return "menuitem"
+			case .menuItemCheckbox: return "menuitemcheckbox"
+			case .menuItemRadio: return "menuitemradio"
+			case .navigation: return "navigation"
+			case .option: return "option"
+			case .presentation: return "presentation"
+			case .progressbar: return "progressbar"
+			case .radioGroup: return "radiogroup"
+			case .region: return "region"
+			case .search: return "search"
+			case .separator: return "separator"
+			case .status: return "status"
+			case .tab: return "tab"
+			case .tablist: return "tablist"
+			case .tooltip: return "tooltip"
+			case .tree: return "tree"
+			case .treeitem: return "treeitem"
+		}
+	}
+}
+
+extension AriaChecked: AriaStaticSpelling {
+	var staticSpelling: StaticString {
+		switch self {
+			case .yes: return "true"
+			case .no: return "false"
+			case .mixed: return "mixed"
+		}
+	}
+}
+
+extension AriaPressed: AriaStaticSpelling {
+	var staticSpelling: StaticString {
+		switch self {
+			case .yes: return "true"
+			case .no: return "false"
+			case .mixed: return "mixed"
+		}
+	}
+}
+
+extension AriaExpanded: AriaStaticSpelling {
+	var staticSpelling: StaticString {
+		switch self {
+			case .yes: return "true"
+			case .no: return "false"
+		}
+	}
+}
+
+extension AriaSelected: AriaStaticSpelling {
+	var staticSpelling: StaticString {
+		switch self {
+			case .yes: return "true"
+			case .no: return "false"
+		}
+	}
+}
+
+extension AriaModal: AriaStaticSpelling {
+	var staticSpelling: StaticString {
+		switch self {
+			case .yes: return "true"
+			case .no: return "false"
+		}
+	}
+}
+
+extension AriaHidden: AriaStaticSpelling {
+	var staticSpelling: StaticString {
+		switch self {
+			case .yes: return "true"
+			case .no: return "false"
+		}
+	}
+}
+
+extension AriaBusy: AriaStaticSpelling {
+	var staticSpelling: StaticString {
+		switch self {
+			case .yes: return "true"
+			case .no: return "false"
+		}
+	}
+}
+
+extension AriaLive: AriaStaticSpelling {
+	var staticSpelling: StaticString {
+		switch self {
+			case .off: return "off"
+			case .polite: return "polite"
+			case .assertive: return "assertive"
+		}
+	}
+}
+
+extension AriaCurrent: AriaStaticSpelling {
+	var staticSpelling: StaticString {
+		switch self {
+			case .page: return "page"
+			case .step: return "step"
+			case .location: return "location"
+			case .date: return "date"
+			case .time: return "time"
+			case .yes: return "true"
+		}
+	}
+}
+
+extension AriaSort: AriaStaticSpelling {
+	var staticSpelling: StaticString {
+		switch self {
+			case .none: return "none"
+			case .ascending: return "ascending"
+			case .descending: return "descending"
+			case .other: return "other"
+		}
+	}
+}
+
+extension AriaHasPopup: AriaStaticSpelling {
+	var staticSpelling: StaticString {
+		switch self {
+			case .menu: return "menu"
+			case .listbox: return "listbox"
+			case .tree: return "tree"
+			case .grid: return "grid"
+			case .dialog: return "dialog"
+			case .yes: return "true"
+		}
+	}
+}
+
+extension AriaOrientation: AriaStaticSpelling {
+	var staticSpelling: StaticString {
+		switch self {
+			case .horizontal: return "horizontal"
+			case .vertical: return "vertical"
+		}
+	}
 }
 
 // MARK: - Aria (one case per attribute)
@@ -264,6 +452,64 @@ public enum Aria: Sendable, Equatable, Hashable {
 		if let role { out += role.render() }
 		for attribute in attributes { out += attribute.render() }
 		return out
+	}
+}
+
+extension Aria: HTMLAttributeWritable {
+	/// ` aria-name="value"` written straight into `buffer` — ``render()``'s
+	/// bytes, with no `String` on the path.
+	///
+	/// unlike a `data-*` attribute, an aria pair always carries its value:
+	/// `aria-hidden="false"` is a declaration and `aria-label=""` is one too, so
+	/// this door never takes the bare (presence) form.
+	public func writeAttribute(into buffer: inout [UInt8]) {
+		buffer.append(UInt8(ascii: " "))
+		buffer.append(contentsOf: key.utf8)
+		writeStaticAttribute("=\"", into: &buffer)
+		writeValue(into: &buffer)
+		buffer.append(UInt8(ascii: "\""))
+	}
+
+	/// the value's escaped bytes: a static spelling for a fixed vocabulary, the
+	/// attribute sink for caller text, and the decimal writer for the numeric
+	/// cases.
+	private func writeValue(into buffer: inout [UInt8]) {
+		switch self {
+			case .label(let text), .labelledby(let text), .describedby(let text),
+				.controls(let text):
+				writeEscapedAttributeBytes(text.utf8, into: &buffer)
+			case .labelledbyToken(let token), .describedbyToken(let token),
+				.controlsToken(let token):
+				writeEscapedAttributeBytes(token.domID.utf8, into: &buffer)
+			case .labelledbyScoped(let local), .describedbyScoped(let local),
+				.controlsScoped(let local):
+				writeEscapedAttributeBytes(local.domID.utf8, into: &buffer)
+			case .hidden(let value): writeStaticAttribute(value.staticSpelling, into: &buffer)
+			case .busy(let value): writeStaticAttribute(value.staticSpelling, into: &buffer)
+			case .modal(let value): writeStaticAttribute(value.staticSpelling, into: &buffer)
+			case .checked(let value): writeStaticAttribute(value.staticSpelling, into: &buffer)
+			case .pressed(let value): writeStaticAttribute(value.staticSpelling, into: &buffer)
+			case .expanded(let value): writeStaticAttribute(value.staticSpelling, into: &buffer)
+			case .selected(let value): writeStaticAttribute(value.staticSpelling, into: &buffer)
+			case .current(let value): writeStaticAttribute(value.staticSpelling, into: &buffer)
+			case .live(let value): writeStaticAttribute(value.staticSpelling, into: &buffer)
+			case .sort(let value): writeStaticAttribute(value.staticSpelling, into: &buffer)
+			case .hasPopup(let value): writeStaticAttribute(value.staticSpelling, into: &buffer)
+			case .orientation(let value): writeStaticAttribute(value.staticSpelling, into: &buffer)
+			case .disabled(let on): writeStaticAttribute(on ? "true" : "false", into: &buffer)
+			case .invalid(let on): writeStaticAttribute(on ? "true" : "false", into: &buffer)
+			case .level(let value): writeDecimal(value, into: &buffer)
+			case .valuemin(let value): writeDecimal(value, into: &buffer)
+			case .valuemax(let value): writeDecimal(value, into: &buffer)
+			case .valuenow(let value): writeDecimal(value, into: &buffer)
+			case .valuenowDouble(let value):
+				// the one numeric case with no digit pack of its own:
+				// `String(_: Double)` is the stdlib's shortest round-trip
+				// spelling, and `value` hands back exactly that text. no
+				// escapable byte can come out of it, but the sink is the same
+				// door every other caller text takes.
+				writeEscapedAttributeBytes(String(value).utf8, into: &buffer)
+		}
 	}
 }
 

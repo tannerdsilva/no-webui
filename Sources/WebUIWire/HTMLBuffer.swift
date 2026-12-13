@@ -167,18 +167,48 @@ public struct HTMLBuffer {
 		storage.append(contentsOf: text.utf8)
 	}
 
+	/// a compile-time string's bytes — the spelling for markup vocabulary the
+	/// compiler already holds (a tag name, `="`, a closing `>`).
+	///
+	/// `StaticString` carries its bytes in the binary, so this writes them with
+	/// no `String` on the path. a string literal still resolves to the `String`
+	/// door above (a literal's default type is `String`), which is what makes
+	/// this overload additive rather than a change of meaning at a call site.
+	public mutating func append(_ text: StaticString) {
+		text.withUTF8Buffer { storage.append(contentsOf: $0) }
+	}
+
 	/// `htmlEscape`d text: the safe way to write a value into content.
 	public mutating func appendEscaped(_ text: String) {
 		storage.append(contentsOf: htmlEscape(text).utf8)
 	}
 
-	/// `htmlEscape`d text, appended without building the escaped `String` when
-	/// the text needs no escaping — the common case for an attribute value
-	/// (`padding`, `card__body`, `flex-start`).
+	/// `htmlEscape`'s five rewrites, applied byte-wise: the ampersand, the two
+	/// angle brackets, the double quote and the apostrophe become their
+	/// entities and every other byte is copied through.
+	///
+	/// no `String` is built on any path, so a value that needs escaping pays
+	/// only for the bytes it rewrites — the gap ``appendEscapedFast(_:)`` had
+	/// while its escaping branch fell back to ``appendEscaped(_:)``.
+	///
+	/// the escape set and the entity spellings are
+	/// `writeEscapedAttributeBytes`'s, the sink every attribute value already
+	/// renders through, so this door and the string door emit the same bytes.
+	public mutating func appendEscapedBytes(_ bytes: some Sequence<UInt8>) {
+		writeEscapedAttributeBytes(bytes, into: &storage)
+	}
+
+	/// `htmlEscape`d text, copied as one run when the text needs no escaping —
+	/// the common case for an attribute value (`padding`, `card__body`,
+	/// `flex-start`) — and rewritten byte-wise when it does.
 	///
 	/// the five characters `htmlEscape` rewrites are all ASCII, and their utf-8
 	/// bytes cannot appear inside a multi-byte scalar (every continuation byte
 	/// is >= 0x80), so a byte scan sees exactly what a scalar scan sees.
+	///
+	/// neither branch builds a `String`: the escaping branch goes through
+	/// ``appendEscapedBytes(_:)`` rather than ``appendEscaped(_:)``, which is
+	/// what makes this door allocation-free for a value that needs rewriting.
 	package mutating func appendEscapedFast(_ text: String) {
 		if text.utf8.allSatisfy({ byte in
 			byte != UInt8(ascii: "&") && byte != UInt8(ascii: "<") && byte != UInt8(ascii: ">")
@@ -186,13 +216,31 @@ public struct HTMLBuffer {
 		}) {
 			storage.append(contentsOf: text.utf8)
 		} else {
-			appendEscaped(text)
+			appendEscapedBytes(text.utf8)
 		}
 	}
 
 	/// append bytes verbatim (already-encoded utf-8, or genuinely binary content).
 	public mutating func appendBytes(_ bytes: some Sequence<UInt8>) {
 		storage.append(contentsOf: bytes)
+	}
+
+	// MARK: the byte-sink doors
+
+	/// append a css value's bytes: the buffer as the sheet target.
+	///
+	/// the value owns its own spelling (``CSSWritable``), so nothing sits
+	/// between it and `storage`.
+	package mutating func appendWritable(_ writable: some CSSWritable) {
+		writable.writeCSS(into: &storage)
+	}
+
+	/// append an html attribute's bytes: the buffer as the attribute sink.
+	///
+	/// the value owns its own escaping (``HTMLAttributeWritable``), so a
+	/// `data-*` or `aria-*` pair reaches the tag with no intermediate `String`.
+	package mutating func appendAttribute(_ writable: some HTMLAttributeWritable) {
+		writable.writeAttribute(into: &storage)
 	}
 
 	// MARK: element framing
@@ -552,4 +600,31 @@ public struct HTMLBuffer {
 	package func finish() -> String {
 		String(decoding: storage, as: UTF8.self)
 	}
+}
+
+// MARK: - decimal digits
+
+/// append `value`'s decimal digits, most significant first — the bytes
+/// `String(value)` produces, with no `String` and no scratch array.
+///
+/// the digits leave the loop least significant first and each one is inserted
+/// ahead of the last, so the buffer itself is the only storage. a `UInt64` is
+/// at most twenty digits, so no insert moves more than nineteen bytes.
+func writeDecimal(_ value: UInt64, into buffer: inout [UInt8]) {
+	let start = buffer.count
+	var remainder = value
+	repeat {
+		buffer.insert(UInt8(ascii: "0") + UInt8(remainder % 10), at: start)
+		remainder /= 10
+	} while remainder != 0
+}
+
+/// append a signed integer's decimal spelling: `-`, then the magnitude's digits.
+///
+/// the magnitude is read before the sign so `Int.min` needs no negation (which
+/// would overflow), and the two agree with `String(value)` at both ends of the
+/// range.
+func writeDecimal(_ value: Int, into buffer: inout [UInt8]) {
+	if value < 0 { buffer.append(UInt8(ascii: "-")) }
+	writeDecimal(UInt64(value.magnitude), into: &buffer)
 }
