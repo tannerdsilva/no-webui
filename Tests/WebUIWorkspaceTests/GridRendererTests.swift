@@ -55,7 +55,7 @@ struct GridRendererTests {
 		#expect(texts.contains("1"))
 
 		let bytes = session.frameBytes
-		#expect(Array(bytes.prefix(8)) == DisplayListEncoder.header)
+		#expect(Array(bytes.prefix(8)) == DisplayListEncoder.header(opaqueBackground: true))
 		#expect(bytes.last == DisplayListEncoder.Opcode.end.rawValue)
 		#expect(bytes.contains(DisplayListEncoder.Opcode.fillText.rawValue))
 		#expect(bytes.count < 40_000)

@@ -179,13 +179,11 @@ public struct SheetSession: Sendable {
 		// keeps the closure's only access to `self` the buffer it writes into.
 		let scale = self.scale
 		let palette = self.palette
-		// the frame keeps the transparent header. the grid does paint the whole
-		// viewport with its own cell background first, so it is self-clearing and
-		// the shim's clear is redundant — but `GridRendererTests` (d14) pins
-		// `frameBytes`'s header as the plain one, and a sheet that claimed the
-		// opaque flag would be a different pin. the buffer reuse below is what
-		// this door buys; the clear waits for whoever owns that pin.
-		frameBuffer.encode(opaqueBackground: false) { encoder in
+		// the grid paints the whole viewport with its own cell background as the
+		// frame's first primitive (GridRenderer.render), so the frame is
+		// self-clearing and claims the header's opaque bit: the shim skips its
+		// redundant full-canvas clear. `GridRendererTests` pins the same header.
+		frameBuffer.encode(opaqueBackground: true) { encoder in
 			GridRenderer.render(frame, scale: scale, palette: palette, into: &encoder)
 		}
 		lastFrame = frameBuffer.bytes
