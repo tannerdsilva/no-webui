@@ -21,10 +21,10 @@ struct WebUIServerTests {
 		}, for: ComponentID("test-btn"))
 
 		let render: @Sendable () -> String = {
-			let body = VStack(spacing: 16) {
+			let body = VStack(spacing: 4) {
 				Button("Go") {}.buttonStyle(.primary)
 			}
-			.padding(.twentyFour)
+			.padding(24)
 			.markup.html
 			return WebUIDocument(title: "WebUI Server Test") { Raw(.trusted(body)) }.markup.html
 		}

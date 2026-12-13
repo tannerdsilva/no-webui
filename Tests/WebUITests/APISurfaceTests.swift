@@ -129,11 +129,14 @@ func primitiveSurfacePins() {
 
 @Test("layout primitives pin their container classes")
 func layoutSurfacePins() {
-	let v = rendered(VStack(alignment: .center, spacing: 4) { Text("a") })
+	let v = rendered(VStack(alignment: .center, spacing: 1) { Text("a") })
 	#expect(v.contains("vstack"))
-	#expect(v.contains("gap:4px"))
+	// the gap is the numeric step's rule, addressed by its own token: the
+	// element carries the class and no inline `style=` at all.
+	#expect(v.contains(Style([.gap(1)]).token.cssClass), "got: \(v)")
+	#expect(!v.contains("gap:"), "an inline gap survived: \(v)")
 	#expect(v.contains("align-center"))
-	let h = rendered(HStack(alignment: .top, spacing: 8) { Text("b") })
+	let h = rendered(HStack(alignment: .top, spacing: 2) { Text("b") })
 	#expect(h.contains("hstack"))
 	let scroll = rendered(ScrollView { Text("c") })
 	#expect(scroll.contains("scrollview"))
@@ -159,22 +162,22 @@ func layoutSurfacePins() {
 
 @Test("modifier surface pins token values and layout helpers")
 func modifierSurfacePins() {
-	let paddingStyle = Style([.padding(.four)])
-	let padded = renderedPage(Text("x").padding(SpaceToken.four))
+	let paddingStyle = Style([.padding(4)])
+	let padded = renderedPage(Text("x").padding(4))
 	#expect(padded.html == "<span class=\"\(paddingStyle.token.cssClass)\">x</span>", "got: \(padded.html)")
 	#expect(
 		padded.sheet.contains(".\(paddingStyle.token.cssClass){padding:var(--space-4);}"),
 		"got: \(padded.sheet)"
 	)
-	// the token door is the only padding: an integer is not a scale step, so
-	// the nearest pinned step is `twelve`, and it compiles a rule the same way.
-	let twelveStyle = Style([.padding(.twelve)])
-	let twelve = renderedPage(Text("x").padding(.twelve))
+	// the step door reaches further than the sheet's own scale: `12` is a sheet
+	// step and `7` is not, and both compile a rule the same way.
+	let twelveStyle = Style([.padding(12)])
+	let twelve = renderedPage(Text("x").padding(12))
 	#expect(twelve.html == "<span class=\"\(twelveStyle.token.cssClass)\">x</span>", "got: \(twelve.html)")
 	#expect(twelve.sheet.contains(".\(twelveStyle.token.cssClass){padding:var(--space-12);}"), "got: \(twelve.sheet)")
 	// an all-round margin is a declared style now: the stack's spacing: or a
 	// `.styled(_:)` rule, never a view modifier.
-	let marginStyle = Style([.margin(.eight)])
+	let marginStyle = Style([.margin(8)])
 	let margin = renderedPage(Text("x").styled(marginStyle))
 	#expect(margin.html == "<span class=\"\(marginStyle.token.cssClass)\">x</span>", "got: \(margin.html)")
 	#expect(margin.sheet.contains(".\(marginStyle.token.cssClass){margin:var(--space-8);}"), "got: \(margin.sheet)")
@@ -808,8 +811,8 @@ func renderBufferAdditionsPin() {
 	var styled = HTMLBuffer()
 	// the token door compiles a harvested class, so the byte pin is the class
 	// the style's own hash names — the same bytes `.markup.html` produces.
-	let paddedStyle = Style([.padding(.two)])
-	Text("y").padding(.two).render(into: &styled)
+	let paddedStyle = Style([.padding(2)])
+	Text("y").padding(2).render(into: &styled)
 	#expect(styled.finish() == "<span class=\"\(paddedStyle.token.cssClass)\">y</span>", "got: \(styled.finish())")
 
 	// the requirement is what dispatches: a conformer's render(into:) runs, and

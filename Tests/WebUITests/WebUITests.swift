@@ -177,22 +177,22 @@ func selectRendersWithName() {
 
 @Test("VStack renders with flexbox classes")
 func vstackRendersWithClasses() {
-    let view = VStack(alignment: .center, spacing: 16) {
+    let view = VStack(alignment: .center, spacing: 4) {
         Text("A")
         Text("B")
     }
     let html = view.markup.html
-    #expect(html.contains("class=\"vstack align-center\" style=\"gap:16px;\""))
+    #expect(html.contains("class=\"vstack align-center \(Style([.gap(4)]).token.cssClass)\""))
 }
 
 @Test("HStack renders with flexbox classes")
 func hstackRendersWithClasses() {
-    let view = HStack(alignment: .top, spacing: 12) {
+    let view = HStack(alignment: .top, spacing: 3) {
         Text("Left")
         Text("Right")
     }
     let html = view.markup.html
-    #expect(html.contains("class=\"hstack align-flex-start\" style=\"gap:12px;\""))
+    #expect(html.contains("class=\"hstack align-flex-start \(Style([.gap(3)]).token.cssClass)\""))
 }
 
 @Test("ZStack renders with grid overlay")
@@ -275,8 +275,8 @@ func fontModifierComposes() {
 
 @Test("padding modifier")
 func paddingModifier() {
-    let style = Style([.padding(.twelve)])
-    let folded = foldedStyle(Text("Hello").padding(.twelve), style)
+    let style = Style([.padding(12)])
+    let folded = foldedStyle(Text("Hello").padding(12), style)
     #expect(folded.html.contains("class=\"\(style.token.cssClass)\""), "got: \(folded.html)")
     #expect(
         folded.sheet.contains(".\(style.token.cssClass){padding:var(--space-12);}"),
@@ -287,10 +287,10 @@ func paddingModifier() {
 @Test("padding with axis")
 func paddingAxisModifier() {
     let view = Text("Hello")
-        .padding(.top, .eight)
-        .padding(.bottom, .eight)
-        .padding(.left, .sixteen)
-        .padding(.right, .sixteen)
+        .padding(.top, 8)
+        .padding(.bottom, 8)
+        .padding(.left, 16)
+        .padding(.right, 16)
     let html = view.markup.html
     #expect(html.contains("padding-top: var(--space-8);"), "got: \(html)")
     #expect(html.contains("padding-bottom: var(--space-8);"), "got: \(html)")
@@ -1458,10 +1458,10 @@ final class ClickCounter: @unchecked Sendable {
 func tokenModifiersEmitVarReferences() {
     // each declaration folds into its own harvested rule: the element names the
     // class, and the page's host layer carries the token spelling.
-    let padding = Style([.padding(.four)])
+    let padding = Style([.padding(4)])
     let color = Style([.color(.primary)])
     let node = Text("Hi")
-        .padding(.four)
+        .padding(4)
         .foregroundStyle(.primary)
     let html = node.markup.html
     // a text node's own tag is the span wrapper, so each fold stacks its class

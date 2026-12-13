@@ -293,10 +293,10 @@ enum DeckStyles: StyleScope {
 	static let deck = Style([
 		.maxWidth(.px(1100)),
 		StyleDecl.raw(.margin, "0 auto"),
-		.padding(.eight),
+		.padding(8),
 		.display(.flex),
 		.flexDirection(.column),
-		.gap(.five),
+		.gap(5),
 	].compactMap { $0 })
 
 	/// the intro paragraph: the rule the table spelled `.deck-intro p`.
@@ -309,7 +309,7 @@ enum DeckStyles: StyleScope {
 	static let row = Style([
 		.display(.flex),
 		.flexWrap(.wrap),
-		.gap(.two),
+		.gap(2),
 		.alignItems(.center),
 	])
 
@@ -351,7 +351,7 @@ enum DeckStyles: StyleScope {
 	/// a family log: the box the decoded payload lands in.
 	static let log = Style([
 		StyleDecl.raw(.margin, "var(--space-3) 0 0"),
-		.padding(.three),
+		.padding(3),
 		StyleDecl.raw(.custom("background"), "var(--color-surface-muted, #f3f4f6)"),
 		.cornerRadius(.px(8)),
 		StyleDecl.raw(.fontFamily, "ui-monospace, SFMono-Regular, Menlo, monospace"),

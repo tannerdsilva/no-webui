@@ -108,8 +108,8 @@ public enum CanvaStyle: StyleScope {
 	public static let toolbar = Style([
 		.display(.flex),
 		.alignItems(.center),
-		.gap(.two),
-		.padding(vertical: .two, horizontal: .three),
+		.gap(2),
+		.padding(vertical: 2, horizontal: 3),
 		.borderBottom(.hairline, color: .border),
 		.background(.backgroundRaised),
 		.flexWrap(.wrap),
@@ -119,7 +119,7 @@ public enum CanvaStyle: StyleScope {
 	public static let title = Style([
 		.fontSize(.xs),
 		.fontWeight(.semibold),
-		.marginInlineEnd(.two),
+		.marginInlineEnd(2),
 	])
 
 	/// the canvas's positioning context.
@@ -145,8 +145,8 @@ public enum CanvaStyle: StyleScope {
 		.display(.flex),
 		.alignItems(.center),
 		.justifyContent(.spaceBetween),
-		.gap(.three),
-		.padding(vertical: .one, horizontal: .three),
+		.gap(3),
+		.padding(vertical: 1, horizontal: 3),
 		.borderTop(.hairline, color: .border),
 		.color(.textMuted),
 		.fontSize(.xs),

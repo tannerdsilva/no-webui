@@ -67,12 +67,12 @@ struct HTMLClassValidatorTests {
 		let html = WebUIDocument(
 			title: "Clean",
 			body: {
-				VStack(spacing: 16) {
+				VStack(spacing: 4) {
 					Button("Go").buttonStyle(.primary)
 					WebUICard { Text("card") }
 					LabeledContent { TextField("type", value: "") }
 				}
-				.padding(.twentyFour)
+				.padding(24)
 			},
 			checkClasses: true
 		).markup.html

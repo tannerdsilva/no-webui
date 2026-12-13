@@ -915,10 +915,10 @@ struct ModifierChainTests {
 
     @Test("three style modifiers merge in declaration order")
     func threeStyleModifiers() {
-        let style = Style([.padding(.two), .cornerRadius(.md), .backgroundColor(.backgroundSubtle)])
+        let style = Style([.padding(2), .cornerRadius(.md), .backgroundColor(.backgroundSubtle)])
         let page = foldedPage(
             Div { Text("Box") }
-                .padding(.two)
+                .padding(2)
                 .cornerRadius(.md)
                 .background(.backgroundSubtle)
         )
@@ -948,10 +948,10 @@ struct ModifierChainTests {
 
     @Test("padding + colour + font chain")
     func multiModifierChain() {
-        let style = Style([.padding(.three), .color(.text), .fontSize(.sm), .fontWeight(.medium)])
+        let style = Style([.padding(3), .color(.text), .fontSize(.sm), .fontWeight(.medium)])
         let page = foldedPage(
             Div { Text("Styled") }
-                .padding(.three)
+                .padding(3)
                 .foregroundStyle(.text)
                 .font(.subheadline, weight: .medium)
         )
@@ -1058,11 +1058,13 @@ struct LayoutTests {
 
     @Test("VStack produces correct flexbox HTML")
     func vstackStructure() {
-        let html = VStack(alignment: .center, spacing: 12) {
+        let html = VStack(alignment: .center, spacing: 3) {
             Text("A")
             Text("B")
         }.markup.html
-        #expect(html.contains("<div class=\"vstack align-center\" style=\"gap:12px;\">"))
+        // the gap is a typed rule now: the element names the step's token and
+        // carries no inline `style=`.
+        #expect(html.contains("<div class=\"vstack align-center \(Style([.gap(3)]).token.cssClass)\">"))
         #expect(html.contains("A"))
         #expect(html.contains("B"))
         #expect(html.hasSuffix("</div>"))
@@ -1071,12 +1073,12 @@ struct LayoutTests {
 
     @Test("HStack produces correct flexbox HTML")
     func hstackStructure() {
-        let html = HStack(alignment: .top, spacing: 8) {
+        let html = HStack(alignment: .top, spacing: 2) {
             Text("Left")
             Spacer()
             Text("Right")
         }.markup.html
-        #expect(html.contains("<div class=\"hstack align-flex-start\" style=\"gap:8px;\">"))
+        #expect(html.contains("<div class=\"hstack align-flex-start \(Style([.gap(2)]).token.cssClass)\">"))
         #expect(html.contains("class=\"spacer\""))
         #expect(validateTagBalance(html))
     }

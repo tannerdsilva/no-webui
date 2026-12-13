@@ -2,6 +2,10 @@ import Testing
 import WebUI
 import WebUIWire
 
+// the class token a stack's gap rule is addressed by: step `2` is
+// `var(--space-2)`, the `8px` the pre-B14 `spacing: Int` default spelled inline.
+private let stackGapToken = Style([.gap(2)]).token.cssClass
+
 // the typed doors on the form, link and table primitives, plus the layout
 // class pins.
 //
@@ -258,20 +262,21 @@ struct TypedPrimitivesTests {
 
 	// MARK: - layout class pins
 
-	// the layout primitives emit their class string as a literal today. these
-	// pins record the exact string each one emits, so a later slice that moves
-	// them onto a declared token proves the bytes did not move with it.
+	// the layout primitives emit their class string as a compile-time literal and,
+	// for the stacks, one `w-…` token naming the gap rule. these pins record the
+	// exact string each one emits, so a later slice that moves them onto a
+	// declared token proves the bytes did not move with it.
 
-	@Test("vstack pins its class and gap")
+	@Test("vstack pins its class and its gap token")
 	func vstackClassPin() {
-		#expect(markup(VStack { Text("x") }) == "<div class=\"vstack align-flex-start\" style=\"gap:8px;\">\nx\n</div>")
+		#expect(markup(VStack { Text("x") }) == "<div class=\"vstack align-flex-start \(stackGapToken)\">\nx\n</div>")
 		#expect(markup(VStack(alignment: .trailing) { Text("x") })
-			== "<div class=\"vstack align-flex-end\" style=\"gap:8px;\">\nx\n</div>")
+			== "<div class=\"vstack align-flex-end \(stackGapToken)\">\nx\n</div>")
 	}
 
-	@Test("hstack pins its class and gap")
+	@Test("hstack pins its class and its gap token")
 	func hstackClassPin() {
-		#expect(markup(HStack { Text("x") }) == "<div class=\"hstack align-center\" style=\"gap:8px;\">\nx\n</div>")
+		#expect(markup(HStack { Text("x") }) == "<div class=\"hstack align-center \(stackGapToken)\">\nx\n</div>")
 	}
 
 	@Test("zstack pins its class and placement")

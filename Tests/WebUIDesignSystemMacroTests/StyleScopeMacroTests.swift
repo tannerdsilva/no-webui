@@ -132,14 +132,14 @@ struct StyleScopeMacroExpansionTests {
 			@StyleScope
 			enum Ordered {
 			    static let first = Style([.display(.flex)])
-			    static let second = Style([.gap(.two)])
+			    static let second = Style([.gap(2)])
 			    static let third = Style([.color(.text)])
 			}
 			""",
 			expanded: """
 			enum Ordered {
 			    static let first = Style([.display(.flex)])
-			    static let second = Style([.gap(.two)])
+			    static let second = Style([.gap(2)])
 			    static let third = Style([.color(.text)])
 
 			    static var allStyles: [Style] {
@@ -147,7 +147,7 @@ struct StyleScopeMacroExpansionTests {
 			    }
 
 			    static func writeStyles(into buffer: inout [UInt8]) {
-			        buffer.append(contentsOf: "\(StyleCompiler.compile([Style([.display(.flex)]), Style([.gap(.two)]), Style([.color(.text)])]).css)".utf8)
+			        buffer.append(contentsOf: "\(StyleCompiler.compile([Style([.display(.flex)]), Style([.gap(2)]), Style([.color(.text)])]).css)".utf8)
 			    }
 			}
 
@@ -159,18 +159,18 @@ struct StyleScopeMacroExpansionTests {
 
 	@Test("@StyleScope folds a closed literal into one pre-folded byte append")
 	func closedLiteralFoldsAtCompileTime() {
-		let styles = [Style([.display(.flex), .gap(.two)]), Style([.fontSize(.xs)])]
+		let styles = [Style([.display(.flex), .gap(2)]), Style([.fontSize(.xs)])]
 		assertExpansion(
 			"""
 			@StyleScope
 			public enum Card {
-			    public static let card = Style([.display(.flex), .gap(.two)])
+			    public static let card = Style([.display(.flex), .gap(2)])
 			    public static let title = Style([.fontSize(.xs)])
 			}
 			""",
 			expanded: """
 			public enum Card {
-			    public static let card = Style([.display(.flex), .gap(.two)])
+			    public static let card = Style([.display(.flex), .gap(2)])
 			    public static let title = Style([.fontSize(.xs)])
 
 			    public static var allStyles: [Style] {
@@ -506,12 +506,12 @@ struct StyleScopeFoldTests {
 
 	@Test("the folded class token is Style's own token")
 	func foldedTokenMatchesStyle() {
-		let style = Style([.display(.flex), .gap(.two)])
+		let style = Style([.display(.flex), .gap(2)])
 		let text = expandedSource(
 			"""
 			@StyleScope
 			enum Card {
-			    static let card = Style([.display(.flex), .gap(.two)])
+			    static let card = Style([.display(.flex), .gap(2)])
 			}
 			"""
 		)
@@ -556,16 +556,16 @@ struct StyleScopeDeclarationFoldTests {
 			("Style([.fontFamily(.mono)])", [.fontFamily(.mono)]),
 			("Style([.fontStyle(.italic)])", [.fontStyle(.italic)]),
 			("Style([.textAlign(.center)])", [.textAlign(.center)]),
-			("Style([.gap(.two)])", [.gap(.two)]),
-			("Style([.padding(.one)])", [.padding(.one)]),
+			("Style([.gap(2)])", [.gap(2)]),
+			("Style([.padding(1)])", [.padding(1)]),
 			("Style([.padding(.px(12))])", [.padding(.px(12))]),
-			("Style([.padding(vertical: .one, horizontal: .three)])", [.padding(vertical: .one, horizontal: .three)]),
-			("Style([.padding(.left, .one)])", [.padding(.left, .one)]),
-			("Style([.margin(.two)])", [.margin(.two)]),
+			("Style([.padding(vertical: 1, horizontal: 3)])", [.padding(vertical: 1, horizontal: 3)]),
+			("Style([.padding(.left, 1)])", [.padding(.left, 1)]),
+			("Style([.margin(2)])", [.margin(2)]),
 			("Style([.margin(.px(4))])", [.margin(.px(4))]),
-			("Style([.margin(.top, .one)])", [.margin(.top, .one)]),
-			("Style([.marginInlineStart(.two)])", [.marginInlineStart(.two)]),
-			("Style([.marginInlineEnd(.one)])", [.marginInlineEnd(.one)]),
+			("Style([.margin(.top, 1)])", [.margin(.top, 1)]),
+			("Style([.marginInlineStart(2)])", [.marginInlineStart(2)]),
+			("Style([.marginInlineEnd(1)])", [.marginInlineEnd(1)]),
 			("Style([.width(.percent(100))])", [.width(.percent(100))]),
 			("Style([.height(.em(2))])", [.height(.em(2))]),
 			("Style([.minWidth(.zero)])", [.minWidth(.zero)]),
@@ -655,7 +655,7 @@ struct StyleScopeDeclarationFoldTests {
 
 	@Test("an unfolderable element degrades the whole literal")
 	func unknownElementDegrades() {
-		#expect(folded("Style([.display(.flex), StyleDecl.set(.spacing, .two)])") == nil)
+		#expect(folded("Style([.display(.flex), StyleDecl.set(.spacing, 2)])") == nil)
 		#expect(folded("Style([.display(someValue)])") == nil)
 	}
 

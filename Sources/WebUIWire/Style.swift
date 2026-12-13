@@ -1,7 +1,7 @@
 // the type-tagged css value vocabulary and the one declared-style value type.
 //
-// `StyleValue` is what makes a custom property typed: `StyleVar<SpaceToken>` can
-// only be set from a `SpaceToken`, so a length written into a colour's slot does
+// `StyleValue` is what makes a custom property typed: `StyleVar<Space>` can
+// only be set from a `Space`, so a length written into a colour's slot does
 // not compile. `Style` is the other half — a flat, depth-1 list of declarations
 // plus its scoped branches, addressed by a hash of its own canonical css bytes.
 
@@ -52,10 +52,7 @@ public struct SheetClassText: SheetClassToken {
 
 extension CSSLength: StyleValue {}
 
-extension SpaceToken: StyleValue {
-	/// `var(--space-N)`.
-	public var cssText: String { "var(\(cssVariable))" }
-}
+extension Space: StyleValue {}
 
 extension ColorToken: StyleValue {
 	/// `var(--color-…)`.

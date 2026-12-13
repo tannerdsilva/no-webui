@@ -345,7 +345,7 @@ extension WebUITestRoot {
 
 		@Test("the three padding spellings emit the longhands they mean")
 		func paddingShorthands() {
-			expectFolded(Div { Text("x") }.padding(), [.padding(.four)], "padding:var(--space-4);")
+			expectFolded(Div { Text("x") }.padding(), [.padding(4)], "padding:var(--space-4);")
 			// the edge and axis spellings are longhands, and they keep the inline
 			// fold `EdgeSpacingTests` pins: one style attribute, in call order.
 			#expect(
@@ -353,13 +353,13 @@ extension WebUITestRoot {
 					== #"<div style="padding-left: var(--space-4); padding-right: var(--space-4);">x</div>"#
 			)
 			#expect(
-				Div { Text("x") }.padding(.vertical, .two).markup.html
+				Div { Text("x") }.padding(.vertical, 2).markup.html
 					== #"<div style="padding-top: var(--space-2); padding-bottom: var(--space-2);">x</div>"#
 			)
 			#expect(Div { Text("x") }.padding(.top).markup.html == #"<div style="padding-top: var(--space-4);">x</div>"#)
-			#expect(Div { Text("x") }.padding(.left, .six).markup.html == #"<div style="padding-left: var(--space-6);">x</div>"#)
+			#expect(Div { Text("x") }.padding(.left, 6).markup.html == #"<div style="padding-left: var(--space-6);">x</div>"#)
 			// the token form that does fold is the one the class names
-			expectFolded(Div { Text("x") }.padding(.four), [.padding(.four)], "padding:var(--space-4);")
+			expectFolded(Div { Text("x") }.padding(4), [.padding(4)], "padding:var(--space-4);")
 		}
 
 		@Test("opacity clamps to 0...1")

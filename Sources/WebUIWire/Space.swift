@@ -1,13 +1,10 @@
 // the numeric spacing step.
 //
-// `SpaceToken` names twelve steps and refuses every other one; a layout that
-// wanted `--space-7`, or a multiple of the base unit, had to spell a css string
-// and lost the type. `Space` is the numeric form: one `UInt16` of steps, two
-// bytes, no `String` on the emit path, and every step the sheet does not
-// declare still resolves through `calc(var(--space-1) * N)`.
-//
-// `SpaceToken` stays where it is: this type is additive until the wave that
-// retires the old vocabulary.
+// `Space` is the only spacing vocabulary: one `UInt16` of steps, two bytes, no
+// `String` on the emit path, and every step the sheet does not declare still
+// resolves through `calc(var(--space-1) * N)`. `4` is the spelling — there is no
+// named case to learn, and `--space-7` or a multiple of the base unit is as
+// typed as `--space-4` is.
 
 // MARK: - Space
 

@@ -28,7 +28,7 @@ enum LoginLayout: StyleScope {
 		.alignItems(.center),
 		.justifyContent(.center),
 		.minHeight(.custom("100vh")),
-		.padding(.four)
+		.padding(4)
 	))
 
 	/// the card: a bounded panel on the raised surface.
@@ -39,12 +39,12 @@ enum LoginLayout: StyleScope {
 		.raw(.border, "var(--border-width) solid var(--color-border)"),
 		.cornerRadius(.card),
 		.shadow(.lg),
-		.padding(.eight)
+		.padding(8)
 	))
 
 	/// the card's title.
 	static let cardHeading = Style(decls(
-		.margin(.bottom, .six)
+		.margin(.bottom, 6)
 	))
 
 	/// the form: one column of fields.
@@ -60,7 +60,7 @@ enum LoginLayout: StyleScope {
 		.raw(.border, "var(--border-width) solid var(--color-danger)"),
 		.cornerRadius(.md),
 		.raw(.padding, "var(--space-3) var(--space-4)"),
-		.margin(.bottom, .five),
+		.margin(.bottom, 5),
 		.fontSize(.sm),
 		.color(.danger)
 	))

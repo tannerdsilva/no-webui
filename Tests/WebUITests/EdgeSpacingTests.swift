@@ -3,9 +3,9 @@ import WebUI
 
 // the edge-spacing contract.
 //
-// a single-edge padding has its own typed spelling (`.padding(.top, .three)`),
+// a single-edge padding has its own typed spelling (`.padding(.top, 3)`),
 // and the spacing tokens reach a margin declaration through the `Style` door
-// (`Style([.margin(.top, .three)])`). these tests pin two things: the token
+// (`Style([.margin(.top, 3)])`). these tests pin two things: the token
 // spelling (`var(--space-N)`, never px) and the fold — a chain of style doors
 // lands as declarations in ONE harvested rule, in call order.
 //
@@ -21,7 +21,7 @@ extension WebUITestRoot {
 
 		@Test("a token margin is one declaration in token spelling")
 		func tokenMargin() {
-			let style = Style([.margin(.three)])
+			let style = Style([.margin(3)])
 			let html = Div { Text("x") }.styled(style).markup.html
 			#expect(html == "<div class=\"\(style.token.cssClass)\">x</div>", "got: \(html)")
 			#expect(
@@ -32,7 +32,7 @@ extension WebUITestRoot {
 
 		@Test("a single-edge margin names the side")
 		func edgeMargin() {
-			let style = Style([.margin(.top, .three)])
+			let style = Style([.margin(.top, 3)])
 			let html = Div { Text("x") }.styled(style).markup.html
 			#expect(html == "<div class=\"\(style.token.cssClass)\">x</div>", "got: \(html)")
 			#expect(
@@ -43,7 +43,7 @@ extension WebUITestRoot {
 
 		@Test("a single-edge padding names the side")
 		func edgePadding() {
-			let html = Div { Text("x") }.padding(.left, .two).markup.html
+			let html = Div { Text("x") }.padding(.left, 2).markup.html
 			#expect(html == "<div style=\"padding-left: var(--space-2);\">x</div>", "got: \(html)")
 		}
 
@@ -51,10 +51,10 @@ extension WebUITestRoot {
 
 		@Test("a chain folds into one rule, in call order")
 		func chainFoldsIntoOneStyle() {
-			let merged = Style([.margin(.top, .three), .margin(.bottom, .one)])
+			let merged = Style([.margin(.top, 3), .margin(.bottom, 1)])
 			let html = Div { Text("x") }
-				.styled(Style([.margin(.top, .three)]))
-				.styled(Style([.margin(.bottom, .one)]))
+				.styled(Style([.margin(.top, 3)]))
+				.styled(Style([.margin(.bottom, 1)]))
 				.markup.html
 			// a chain that stacked rules would leave both class tokens on the
 			// element; the merged token is the proof that one rule carries both
@@ -69,7 +69,7 @@ extension WebUITestRoot {
 
 		@Test("the axis overload composes two declarations on that axis")
 		func axisComposesTwoDeclarations() {
-			let horizontal = Style([.margin(.left, .two), .margin(.right, .two)])
+			let horizontal = Style([.margin(.left, 2), .margin(.right, 2)])
 			let horizontalHTML = Div { Text("x") }.styled(horizontal).markup.html
 			#expect(horizontalHTML == "<div class=\"\(horizontal.token.cssClass)\">x</div>", "got: \(horizontalHTML)")
 			#expect(
@@ -77,7 +77,7 @@ extension WebUITestRoot {
 					.contains(".\(horizontal.token.cssClass){margin-left:var(--space-2);margin-right:var(--space-2);}"),
 				"got: \(StyleCompiler.compile([horizontal]).css)"
 			)
-			let vertical = Style([.margin(.top, .two), .margin(.bottom, .two)])
+			let vertical = Style([.margin(.top, 2), .margin(.bottom, 2)])
 			let verticalHTML = Div { Text("x") }.styled(vertical).markup.html
 			#expect(verticalHTML == "<div class=\"\(vertical.token.cssClass)\">x</div>", "got: \(verticalHTML)")
 			#expect(
@@ -94,7 +94,7 @@ extension WebUITestRoot {
 			// `Div(class:)` emits its own attribute, the shape a component's class
 			// has: the contributed style must join that element, not replace it or
 			// arrive as a second style.
-			let style = Style([.margin(.two)])
+			let style = Style([.margin(2)])
 			let html = Div(class: "card") { Text("x") }.styled(style).markup.html
 			#expect(html == "<div class=\"card \(style.token.cssClass)\">x</div>", "class lost: \(html)")
 			#expect(styleAttributeCount(html) == 0, "an inline style survived: \(html)")

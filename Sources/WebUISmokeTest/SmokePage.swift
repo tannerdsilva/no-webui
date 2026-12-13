@@ -454,7 +454,7 @@ enum SmokeStyle: StyleScope {
 
 	/// the banner above the cards.
 	static let header = Style(decls(
-		.margin(.bottom, .six)
+		.margin(.bottom, 6)
 	))
 
 	/// the banner's title.
@@ -467,7 +467,7 @@ enum SmokeStyle: StyleScope {
 
 	/// the banner's caption.
 	static let subtitle = Style(decls(
-		.margin(.top, .two),
+		.margin(.top, 2),
 		.color(.textMuted),
 		.fontSize(.sm)
 	))
@@ -480,7 +480,7 @@ enum SmokeStyle: StyleScope {
 
 	/// one card's own padding, on the card element the grid spaces.
 	static let card = Style(decls(
-		.padding(.five)
+		.padding(5)
 	))
 
 	/// a card's title.
@@ -496,14 +496,14 @@ enum SmokeStyle: StyleScope {
 		.color(.textMuted),
 		.raw(.custom("text-transform"), "uppercase"),
 		.raw(.custom("letter-spacing"), "0.04em"),
-		.margin(.bottom, .four)
+		.margin(.bottom, 4)
 	))
 
 	/// a row of controls.
 	static let actions = Style(decls(
 		.display(.flex),
 		.raw(.gap, "var(--space-2)"),
-		.margin(.top, .four)
+		.margin(.top, 4)
 	))
 
 	/// the live count: digits that do not shimmy as they change.
@@ -512,12 +512,12 @@ enum SmokeStyle: StyleScope {
 		.raw(.fontWeight, "700"),
 		.raw(.custom("font-variant-numeric"), "tabular-nums"),
 		.raw(.custom("line-height"), "1.1"),
-		.margin(.bottom, .one)
+		.margin(.bottom, 1)
 	))
 
 	/// the echoed input line.
 	static let echoOut = Style(decls(
-		.margin(.top, .three),
+		.margin(.top, 3),
 		.fontSize(.sm),
 		.color(.textMuted),
 		.minHeight(.em(1.4))
@@ -532,17 +532,17 @@ enum SmokeStyle: StyleScope {
 	/// the interactive table's scroll wrap: the sheet's own class plus the one
 	/// offset the page adds.
 	static let tableWrap = Style(decls(
-		.margin(.top, .two)
+		.margin(.top, 2)
 	))
 
 	/// the routed chart's region.
 	static let chart = Style(decls(
-		.margin(.top, .one)
+		.margin(.top, 1)
 	))
 
 	/// a card's caption line.
 	static let hint = Style(decls(
-		.margin(.top, .three),
+		.margin(.top, 3),
 		.fontSize(.xs),
 		.color(.textFaint)
 	))
@@ -874,16 +874,16 @@ struct SmokePage: SceneStatefulPage {
 						WebUIMenubar.Item("Help", entries: [.init("Shortcuts")]),
 					], id: SmokeRegion.smokeMenubar.idToken).testHook(SmokeHook.smokeMenubar)
 					WebUICarousel(id: SmokeRegion.smokeCarousel.idToken, label: "Smoke slides", slides: [
-						VStack(alignment: .leading, spacing: 8) {
+						VStack(alignment: .leading, spacing: 2) {
 							Heading("Scroll-snap", level: .h3)
 							Paragraph("Focus the track and press the arrow keys — it scrolls natively, with no script.")
 						}
-						.padding(.four),
-						VStack(alignment: .leading, spacing: 8) {
+						.padding(4),
+						VStack(alignment: .leading, spacing: 2) {
 							Heading("Dots are anchors", level: .h3)
 							Paragraph("They jump to a slide; tracking the current one would need script, so it is not claimed.")
 						}
-						.padding(.four),
+						.padding(4),
 						])
 						.testHook(SmokeHook.smokeCarousel)
 				}

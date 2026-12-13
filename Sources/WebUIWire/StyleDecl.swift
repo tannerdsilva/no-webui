@@ -481,6 +481,8 @@ public enum StyleDecl: CSSWritable, Sendable, Hashable {
 
 	/// `gap: var(--space-N);`
 	case gapSpace(Space)
+	/// `gap: <length>;`
+	case gapLength(CSSLength)
 	/// `padding: var(--space-N);`
 	case paddingSpace(Space)
 	/// `padding: <length>;`
@@ -683,29 +685,19 @@ extension StyleDecl {
 
 	// MARK: spacing
 
-	/// `gap: var(--space-N);`
-	public static func gap(_ space: SpaceToken) -> StyleDecl {
-		.gapSpace(steps(of: space))
-	}
-
 	/// `gap: var(--space-N);` — the numeric step, including the off-scale ones.
 	public static func gap(_ space: Space) -> StyleDecl {
 		.gapSpace(space)
 	}
 
-	/// `padding: var(--space-N);`
-	public static func padding(_ space: SpaceToken) -> StyleDecl {
-		.paddingSpace(steps(of: space))
+	/// `gap: <length>;` — the door the step scale cannot name (`gap: 10px`).
+	public static func gap(_ length: CSSLength) -> StyleDecl {
+		.gapLength(length)
 	}
 
 	/// `padding: var(--space-N);` — the numeric step.
 	public static func padding(_ space: Space) -> StyleDecl {
 		.paddingSpace(space)
-	}
-
-	/// `padding: <vertical> <horizontal>;`
-	public static func padding(vertical: SpaceToken, horizontal: SpaceToken) -> StyleDecl {
-		.paddingPair(vertical: steps(of: vertical), horizontal: steps(of: horizontal))
 	}
 
 	/// `padding: <vertical> <horizontal>;` — the numeric steps.
@@ -718,19 +710,9 @@ extension StyleDecl {
 		.paddingLength(length)
 	}
 
-	/// `padding-<edge>: var(--space-N);`
-	public static func padding(_ edge: Edge, _ space: SpaceToken) -> StyleDecl {
-		.paddingEdge(edge, steps(of: space))
-	}
-
 	/// `padding-<edge>: var(--space-N);` — the numeric step.
 	public static func padding(_ edge: Edge, _ space: Space) -> StyleDecl {
 		.paddingEdge(edge, space)
-	}
-
-	/// `margin: var(--space-N);`
-	public static func margin(_ space: SpaceToken) -> StyleDecl {
-		.marginSpace(steps(of: space))
 	}
 
 	/// `margin: var(--space-N);` — the numeric step.
@@ -743,29 +725,14 @@ extension StyleDecl {
 		.marginLength(length)
 	}
 
-	/// `margin-<edge>: var(--space-N);`
-	public static func margin(_ edge: Edge, _ space: SpaceToken) -> StyleDecl {
-		.marginEdge(edge, steps(of: space))
-	}
-
 	/// `margin-<edge>: var(--space-N);` — the numeric step.
 	public static func margin(_ edge: Edge, _ space: Space) -> StyleDecl {
 		.marginEdge(edge, space)
 	}
 
-	/// `margin-inline-start: var(--space-N);`
-	public static func marginInlineStart(_ space: SpaceToken) -> StyleDecl {
-		.marginInlineStartSpace(steps(of: space))
-	}
-
 	/// `margin-inline-start: var(--space-N);` — the numeric step.
 	public static func marginInlineStart(_ space: Space) -> StyleDecl {
 		.marginInlineStartSpace(space)
-	}
-
-	/// `margin-inline-end: var(--space-N);`
-	public static func marginInlineEnd(_ space: SpaceToken) -> StyleDecl {
-		.marginInlineEndSpace(steps(of: space))
 	}
 
 	/// `margin-inline-end: var(--space-N);` — the numeric step.
@@ -1046,11 +1013,6 @@ extension StyleDecl {
 		}
 		return .custom(property, RawCSSValue.authored(value))
 	}
-
-	/// the numeric step a spacing token names.
-	private static func steps(of token: SpaceToken) -> Space {
-		Space(UInt16(token.rawValue))
-	}
 }
 
 // MARK: - emitting
@@ -1085,7 +1047,7 @@ extension StyleDecl {
 				writeStatic("font-style", into: &buffer)
 			case .textAlignValue:
 				writeStatic("text-align", into: &buffer)
-			case .gapSpace:
+			case .gapSpace, .gapLength:
 				writeStatic("gap", into: &buffer)
 			case .paddingSpace, .paddingLength, .paddingPair:
 				writeStatic("padding", into: &buffer)
@@ -1214,6 +1176,8 @@ extension StyleDecl {
 				value.writeCSS(into: &buffer)
 			case .gapSpace(let space):
 				space.writeCSS(into: &buffer)
+			case .gapLength(let length):
+				length.writeCSS(into: &buffer)
 			case .paddingSpace(let space):
 				space.writeCSS(into: &buffer)
 			case .paddingLength(let length):
@@ -1393,7 +1357,7 @@ extension StyleDecl {
 				return .border
 			case .cornerRadiusToken, .cornerRadiusLength:
 				return .borderRadius
-			case .gapSpace:
+			case .gapSpace, .gapLength:
 				return .gap
 			case .alignItemsValue:
 				return .alignItems

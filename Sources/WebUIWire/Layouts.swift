@@ -1,67 +1,119 @@
 // MARK: - VStack
 
-/// a vertical stack: children in one column, aligned and spaced by the layout tokens.
+/// a vertical stack: children in one column, aligned and spaced by the layout steps.
 public struct VStack: ArenaBackedView {
-    public let alignment: HorizontalAlignment
-    public let spacing: Int
-    public let content: ViewNode
-    public init(
-        alignment: HorizontalAlignment = .leading,
-        spacing: Int = 8,
-        @ViewBuilder content: () -> ViewNode
-    ) {
-        self.alignment = alignment
-        self.spacing = spacing
-        self.content = content()
-    }
+	public let alignment: HorizontalAlignment
+	/// the gap this stack's rule declares: `gap: var(--space-N);` on the step
+	/// scale, `gap: <length>;` for the one door the scale cannot name.
+	public let gap: StyleDecl
+	public let content: ViewNode
 
-    public var viewNode: ViewNode {
-        let alignClass = "align-\(alignment.cssValue)"
-        // the gap rides the element inline, the shape `Grid` already uses. a
-        // `.spacing-N` class would need a generated rule per value, and any
-        // value outside that generated set would render a class nothing styles.
-        //
-        // the style pair goes through `.custom` rather than `.style` because
-        // the typed door writes `key: value;` with a space after the colon and
-        // these bytes have never carried one.
-        return .element(
-            tag: .div,
-            attributes: [
-                .class(ClassName("vstack \(alignClass)")),
-                .custom(name: "style", value: "gap:\(spacing)px;"),
-            ],
-            children: .group([.text("\n"), content, .text("\n")])
-        )
-    }
+	public init(
+		alignment: HorizontalAlignment = .leading,
+		spacing: Space = 2,
+		@ViewBuilder content: () -> ViewNode
+	) {
+		self.alignment = alignment
+		self.gap = .gap(spacing)
+		self.content = content()
+	}
+
+	/// the length door: a gap the step scale cannot name (`spacing: .px(10)`).
+	public init(
+		alignment: HorizontalAlignment = .leading,
+		spacing: CSSLength,
+		@ViewBuilder content: () -> ViewNode
+	) {
+		self.alignment = alignment
+		self.gap = .gap(spacing)
+		self.content = content()
+	}
+
+	// the six class strings a stack can spell, as compile-time literals: the
+	// element's words are constants, so the wire leaf builds no `String` for
+	// them and the class census reads them off the literal's bytes. spelled as
+	// computed properties, the shape `ControlClass.staticClassBytes` uses, so
+	// no global is initialized at run time on the embedded build.
+	private static var leadingClass: StaticString { "vstack align-flex-start" }
+	private static var centerClass: StaticString { "vstack align-center" }
+	private static var trailingClass: StaticString { "vstack align-flex-end" }
+
+	public var viewNode: ViewNode {
+		// the gap is a typed rule in the host layer, addressed by the style's own
+		// token: the element names `w-…` and the walk records
+		// `gap: var(--space-N);`, so nothing rides an inline `style=` and no
+		// per-value class has to be declared in advance for a gap to apply.
+		.element(
+			tag: .div,
+			attributes: [
+				.staticClass(Self.alignmentClass(alignment)),
+				.styled(Style([gap])),
+			],
+			children: .group([.text("\n"), content, .text("\n")])
+		)
+	}
+
+	private static func alignmentClass(_ alignment: HorizontalAlignment) -> StaticString {
+		switch alignment {
+			case .leading: return leadingClass
+			case .center: return centerClass
+			case .trailing: return trailingClass
+		}
+	}
 }
 
 // MARK: - HStack
-/// a horizontal row: children side by side, aligned and spaced by the layout tokens.
+/// a horizontal row: children side by side, aligned and spaced by the layout steps.
 public struct HStack: ArenaBackedView {
-    public let alignment: VerticalAlignment
-    public let spacing: Int
-    public let content: ViewNode
-    public init(
-        alignment: VerticalAlignment = .center,
-        spacing: Int = 8,
-        @ViewBuilder content: () -> ViewNode
-    ) {
-        self.alignment = alignment
-        self.spacing = spacing
-        self.content = content()
-    }
+	public let alignment: VerticalAlignment
+	/// the gap this row's rule declares: `gap: var(--space-N);` on the step
+	/// scale, `gap: <length>;` for the one door the scale cannot name.
+	public let gap: StyleDecl
+	public let content: ViewNode
 
-    public var viewNode: ViewNode {
-        let alignClass = "align-\(alignment.cssValue)"
-        return .element(
-            tag: .div,
-            attributes: [
-                .class(ClassName("hstack \(alignClass)")),
-                .custom(name: "style", value: "gap:\(spacing)px;"),
-            ],
-            children: .group([.text("\n"), content, .text("\n")])
-        )
-    }
+	public init(
+		alignment: VerticalAlignment = .center,
+		spacing: Space = 2,
+		@ViewBuilder content: () -> ViewNode
+	) {
+		self.alignment = alignment
+		self.gap = .gap(spacing)
+		self.content = content()
+	}
+
+	/// the length door: a gap the step scale cannot name (`spacing: .px(10)`).
+	public init(
+		alignment: VerticalAlignment = .center,
+		spacing: CSSLength,
+		@ViewBuilder content: () -> ViewNode
+	) {
+		self.alignment = alignment
+		self.gap = .gap(spacing)
+		self.content = content()
+	}
+
+	private static var topClass: StaticString { "hstack align-flex-start" }
+	private static var centerClass: StaticString { "hstack align-center" }
+	private static var bottomClass: StaticString { "hstack align-flex-end" }
+
+	public var viewNode: ViewNode {
+		.element(
+			tag: .div,
+			attributes: [
+				.staticClass(Self.alignmentClass(alignment)),
+				.styled(Style([gap])),
+			],
+			children: .group([.text("\n"), content, .text("\n")])
+		)
+	}
+
+	private static func alignmentClass(_ alignment: VerticalAlignment) -> StaticString {
+		switch alignment {
+			case .top: return topClass
+			case .center: return centerClass
+			case .bottom: return bottomClass
+		}
+	}
 }
 
 // MARK: - ZStack

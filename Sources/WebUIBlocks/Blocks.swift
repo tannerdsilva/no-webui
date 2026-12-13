@@ -287,9 +287,9 @@ public struct DashboardBlock: View {
 	public init() {}
 
 	public var body: some View {
-		VStack(alignment: .leading, spacing: 24) {
+		VStack(alignment: .leading, spacing: 6) {
 			Div(class: ClassName(SheetClass.grid.css)) {
-				VStack(alignment: .leading, spacing: 4) {
+				VStack(alignment: .leading, spacing: 1) {
 					Heading("Overview", level: .h1)
 					Paragraph("Production, last 7 days")
 				}
@@ -302,21 +302,21 @@ public struct DashboardBlock: View {
 			}
 			.sheetClass(SheetClass.grid4)
 			WebUICard(elevation: .outlined) {
-				VStack(alignment: .leading, spacing: 12) {
+				VStack(alignment: .leading, spacing: 3) {
 					Heading("Traffic", level: .h2)
 					WebUIBlocks.trendChart()
 				}
-				.padding(.four)
+				.padding(4)
 			}
 			WebUICard(elevation: .outlined) {
-				VStack(alignment: .leading, spacing: 12) {
+				VStack(alignment: .leading, spacing: 3) {
 					Heading("Deploys", level: .h2)
 					WebUIBlocks.deployTable()
 				}
-				.padding(.four)
+				.padding(4)
 			}
 		}
-		.padding(.six)
+		.padding(6)
 	}
 }
 
@@ -349,12 +349,12 @@ struct AuthCard: View {
 
 	var body: some View {
 		WebUICard(elevation: .elevated) {
-			VStack(alignment: .leading, spacing: 16) {
-				VStack(alignment: .leading, spacing: 4) {
+			VStack(alignment: .leading, spacing: 4) {
+				VStack(alignment: .leading, spacing: 1) {
 					Heading(title, level: .h2)
 					Paragraph(subtitle)
 				}
-				VStack(alignment: .leading, spacing: 12) {
+				VStack(alignment: .leading, spacing: 3) {
 					fields
 				}
 				Button(action, class: ClassName(SheetClass.button.css), type: .submit)
@@ -362,7 +362,7 @@ struct AuthCard: View {
 					.sheetClass(SheetClass.buttonMd)
 				Link(footer, href: footerHref)
 			}
-			.padding(.six)
+			.padding(6)
 		}
 		.frame(maxWidth: .rem(26))
 	}
@@ -373,7 +373,7 @@ public struct LoginBlock: View {
 	public init() {}
 
 	public var body: some View {
-		VStack(alignment: .center, spacing: 24) {
+		VStack(alignment: .center, spacing: 6) {
 			AuthCard(
 				title: "Sign in",
 				subtitle: "Use your workspace account to continue.",
@@ -390,7 +390,7 @@ public struct LoginBlock: View {
 				footerHref: "/blocks/login"
 			)
 		}
-		.padding(.six)
+		.padding(6)
 	}
 }
 
@@ -399,7 +399,7 @@ public struct SignupBlock: View {
 	public init() {}
 
 	public var body: some View {
-		VStack(alignment: .center, spacing: 24) {
+		VStack(alignment: .center, spacing: 6) {
 			AuthCard(
 				title: "Create your account",
 				subtitle: "Two minutes, no credit card.",
@@ -427,7 +427,7 @@ public struct SignupBlock: View {
 				footerHref: "/blocks/login"
 			)
 		}
-		.padding(.six)
+		.padding(6)
 	}
 }
 
@@ -441,25 +441,25 @@ public struct PatternsBlock: View {
 	public var body: some View {
 		let slides: [ViewNode] = [
 			WebUICard(elevation: .elevated) {
-				VStack(alignment: .leading, spacing: 8) {
+				VStack(alignment: .leading, spacing: 2) {
 					Heading("Ship faster", level: .h3)
 					Paragraph("Server-owned state means every interaction is a round trip you can log and test.")
 				}
-				.padding(.four)
+				.padding(4)
 			}.viewNode,
 			WebUICard(elevation: .elevated) {
-				VStack(alignment: .leading, spacing: 8) {
+				VStack(alignment: .leading, spacing: 2) {
 					Heading("No client script", level: .h3)
 					Paragraph("Scroll-snap, focus-visible and anchor dots: this carousel needs no javascript.")
 				}
-				.padding(.four)
+				.padding(4)
 			}.viewNode,
 			WebUICard(elevation: .elevated) {
-				VStack(alignment: .leading, spacing: 8) {
+				VStack(alignment: .leading, spacing: 2) {
 					Heading("Divergences are documented", level: .h3)
 					Paragraph("Where fidelity would need script, the trade is written down instead of hidden.")
 				}
-				.padding(.four)
+				.padding(4)
 			}.viewNode,
 		]
 
@@ -469,26 +469,26 @@ public struct PatternsBlock: View {
 			WebUIMenubar.Item("Help", entries: [.init("Blocks index", href: "/blocks"), .init("Shortcuts")]),
 		]
 
-		return VStack(alignment: .leading, spacing: 24) {
+		return VStack(alignment: .leading, spacing: 6) {
 			Heading("Patterns", level: .h1)
 			Paragraph("Three long-tail patterns, composed from the surface that already exists.")
 
-			VStack(alignment: .leading, spacing: 8) {
+			VStack(alignment: .leading, spacing: 2) {
 				Heading("Carousel", level: .h2)
 				Paragraph("Focus the track and use the arrow keys; the dots are anchors, so they jump but cannot track state.")
 				WebUICarousel(id: BlocksRegion.carousel.idToken, label: "Release highlights", slides: slides)
 			}
 
-			VStack(alignment: .leading, spacing: 8) {
+			VStack(alignment: .leading, spacing: 2) {
 				Heading("Menubar", level: .h2)
 				Paragraph("Hover or tab onto a trigger to open its panel; escape-to-close is the documented divergence.")
 				WebUIMenubar(items: menu, id: BlocksRegion.menubar.idToken)
 			}
 
-			VStack(alignment: .leading, spacing: 8) {
+			VStack(alignment: .leading, spacing: 2) {
 				Heading("Questionnaire", level: .h2)
 				WebUICard(elevation: .outlined) {
-					VStack(alignment: .leading, spacing: 16) {
+					VStack(alignment: .leading, spacing: 4) {
 						LabeledContent(label: "How was the setup?", controlID: BlocksRegion.questionSetup.idToken, required: true,
 							helper: "Pick the closest answer.") {
 							WebUIRadioGroup(options: [
@@ -507,11 +507,11 @@ public struct PatternsBlock: View {
 							.sheetClass(SheetClass.buttonPrimary)
 							.sheetClass(SheetClass.buttonMd)
 					}
-					.padding(.four)
+					.padding(4)
 				}
 			}
 		}
-		.padding(.six)
+		.padding(6)
 	}
 }
 
@@ -542,7 +542,7 @@ public struct SidebarBlock: View {
 			style: rail ? .rail : .full,
 			header: "Acme"
 		)
-		let content = VStack(alignment: .leading, spacing: 16) {
+		let content = VStack(alignment: .leading, spacing: 4) {
 			Div(class: ClassName(SheetClass.grid.css)) {
 				Heading("Overview", level: .h1)
 				WebUIEngineStatus()
@@ -554,14 +554,14 @@ public struct SidebarBlock: View {
 			}
 			.sheetClass(SheetClass.grid4)
 			WebUICard(elevation: .outlined) {
-				VStack(alignment: .leading, spacing: 12) {
+				VStack(alignment: .leading, spacing: 3) {
 					Heading("Deploys", level: .h2)
 					WebUIBlocks.deployTable()
 				}
-				.padding(.four)
+				.padding(4)
 			}
 		}
-		.padding(.six)
+		.padding(6)
 
 		// inset: the page margin goes on the shell itself, so the content column
 		// reads as a surface inset from the window edge. an extra wrapper is not
@@ -575,7 +575,7 @@ public struct SidebarBlock: View {
 					content
 				}
 			}
-			.padding(.four)
+			.padding(4)
 		} else {
 			HStack(alignment: .top, spacing: 0) {
 				sidebar
@@ -596,17 +596,17 @@ public struct BlocksIndexView: View {
 	@ViewBuilder public var body: some View {
 		let cards = WebUIBlocks.all.map { block in
 			WebUICard(elevation: .outlined) {
-				VStack(alignment: .leading, spacing: 8) {
+				VStack(alignment: .leading, spacing: 2) {
 					Heading(block.title, level: .h2)
 					Paragraph(block.summary)
 					Link("Open block", to: BlockRoute(block), class: ClassName(SheetClass.button.css))
 						.sheetClass(SheetClass.buttonSecondary)
 						.sheetClass(SheetClass.buttonSm)
 				}
-				.padding(.four)
+				.padding(4)
 			}
 		}
-		VStack(spacing: 24) {
+		VStack(spacing: 6) {
 			Heading("Blocks", level: .h1)
 			Paragraph("\(WebUIBlocks.all.count) standalone page scaffolds, composed from the existing component set.")
 			Div(class: ClassName(SheetClass.grid.css)) {
@@ -614,6 +614,6 @@ public struct BlocksIndexView: View {
 			}
 			.sheetClass(SheetClass.grid4)
 		}
-		.padding(.six)
+		.padding(6)
 	}
 }

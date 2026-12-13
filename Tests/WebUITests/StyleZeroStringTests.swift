@@ -11,9 +11,9 @@ import WebUIWire
 // rewrite and are pinned here: they are the parity proof, not a snapshot of the
 // new code.
 //
-// (recorded pre-change, 2026-12: `.padding(.four)` w-pinq9752, `.color(.primary)`
+// (recorded pre-change, 2026-12: `.padding(4)` w-pinq9752, `.color(.primary)`
 // w-2bc5aof9, `.background(.backgroundRaised)` w-knaxeh9u, `[.display(.flex),
-// .gap(.two)]` w-auamsxwp, the scoped-branch style w-254ioi5t.)
+// .gap(2)]` w-auamsxwp, the scoped-branch style w-254ioi5t.)
 
 /// render a declaration through the byte sink.
 private func bytes(_ declaration: StyleDecl) -> [UInt8] {
@@ -56,10 +56,10 @@ struct StyleZeroStringTests {
 
 	@Test("the recorded class tokens are unchanged")
 	func recordedTokens() {
-		#expect(Style([.padding(.four)]).token.cssClass == "w-pinq9752")
+		#expect(Style([.padding(4)]).token.cssClass == "w-pinq9752")
 		#expect(Style([.color(.primary)]).token.cssClass == "w-2bc5aof9")
 		#expect(Style([.background(.backgroundRaised)]).token.cssClass == "w-knaxeh9u")
-		#expect(Style([.display(.flex), .gap(.two)]).token.cssClass == "w-auamsxwp")
+		#expect(Style([.display(.flex), .gap(2)]).token.cssClass == "w-auamsxwp")
 
 		// a sample across the value kinds, recorded the same way.
 		#expect(Style([.border(.hairline, color: .border)]).token.cssClass == "w-1lrw5dva")
@@ -75,11 +75,11 @@ struct StyleZeroStringTests {
 	@Test("the scoped branch style's token and sheet are unchanged")
 	func recordedBranchedStyle() {
 		let style = Style(
-			[.color(.text), .padding(.four)],
+			[.color(.text), .padding(4)],
 			branches: [
 				.state(.hover),
 				.media("(max-width: 600px)"),
-				.scoped(.child(.tag("span")), declarations: [.display(.block), .margin(.one)]),
+				.scoped(.child(.tag("span")), declarations: [.display(.block), .margin(1)]),
 			]
 		)
 		#expect(style.token.cssClass == "w-254ioi5t")
@@ -96,8 +96,8 @@ struct StyleZeroStringTests {
 	func recordedStyleVar() {
 		// the declaration site is spelled explicitly, so the minted name is the
 		// same in every process and this pin means what it says.
-		let variable = StyleVar<SpaceToken>("gutter", file: "b06", line: 7)
-		let declaration = StyleDecl.set(variable, .four)
+		let variable = StyleVar<Space>("gutter", file: "b06", line: 7)
+		let declaration = StyleDecl.set(variable, 4)
 		#expect(declaration.property == variable.cssName)
 		#expect(declaration.value == "var(--space-4)")
 		#expect(Style([declaration]).token.cssClass == "w-gyseukc1")
@@ -119,7 +119,7 @@ struct StyleZeroStringTests {
 	@Test("the byte fold is the four terminated segments the string fold used")
 	func writeHashMatchesTheStringFold() {
 		let samples: [StyleDecl] = [
-			.padding(.four),
+			.padding(4),
 			.color(.primary),
 			.border(.hairline, color: .border),
 			.shadow(x: 0, y: 2, blur: 8, color: .danger),
@@ -127,7 +127,7 @@ struct StyleZeroStringTests {
 			.opacity(2),
 			.width(.custom("calc(100% - var(--space-4))")),
 			.fontSize(.xxl),
-			.set(StyleVar<SpaceToken>("gutter", file: "b06", line: 7), .four),
+			.set(StyleVar<Space>("gutter", file: "b06", line: 7), 4),
 		]
 		for declaration in samples {
 			var typed = StyleHash()
@@ -148,8 +148,8 @@ struct StyleZeroStringTests {
 	@Test("writeCSS is the canonical property:value; text")
 	func cssBytesAreCanonical() {
 		let pairs: [(StyleDecl, String)] = [
-			(.padding(.four), "padding:var(--space-4);"),
-			(.margin(.top, .two), "margin-top:var(--space-2);"),
+			(.padding(4), "padding:var(--space-4);"),
+			(.margin(.top, 2), "margin-top:var(--space-2);"),
 			(.display(.flex), "display:flex;"),
 			(.gap(7), "gap:calc(var(--space-1) * 7);"),
 			(.width(.percent(100)), "width:100%;"),
@@ -181,16 +181,16 @@ struct StyleZeroStringTests {
 		let custom = try #require(StyleDecl.raw(.custom("--brand"), "var(--color-primary-500)"))
 		#expect(text(custom) == "--brand:var(--color-primary-500);")
 
-		let variable = StyleVar<SpaceToken>("gutter", file: "b06", line: 11)
-		#expect(text(.set(variable, .four)) == "\(variable.cssName):var(--space-4);")
+		let variable = StyleVar<Space>("gutter", file: "b06", line: 11)
+		#expect(text(.set(variable, 4)) == "\(variable.cssName):var(--space-4);")
 	}
 
 	// MARK: - overriding
 
 	@Test("an override replaces in place and appends what the style lacks")
 	func overridingKeepsOrder() {
-		let base = Style([.display(.flex), .gap(.two), .padding(.four)])
-		let replaced = base.overriding(.gap(.six))
+		let base = Style([.display(.flex), .gap(2), .padding(4)])
+		let replaced = base.overriding(.gap(6))
 		#expect(replaced.declarations.map { $0.property } == ["display", "gap", "padding"], "the slot moved")
 		#expect(replaced.declarations[1].value == "var(--space-6)")
 		#expect(replaced.token != base.token, "the override is content, so the token moves")
@@ -200,19 +200,19 @@ struct StyleZeroStringTests {
 		#expect(appended.declarations.count == 4)
 
 		// branches ride along untouched.
-		let branched = Style([.display(.flex), .gap(.two)], branches: [.state(.hover)])
-		let overriddenBranch = branched.overriding(.gap(.six))
+		let branched = Style([.display(.flex), .gap(2)], branches: [.state(.hover)])
+		let overriddenBranch = branched.overriding(.gap(6))
 		#expect(overriddenBranch.branches == branched.branches)
 		#expect(overriddenBranch.declarations.map { $0.property } == ["display", "gap"])
 
 		// the same override twice is the same style, so two elements still share
 		// one rule.
-		#expect(base.overriding(.gap(.six)).token == replaced.token)
+		#expect(base.overriding(.gap(6)).token == replaced.token)
 	}
 
 	@Test("an override matches by css property, not by case identity")
 	func overridingMatchesByName() throws {
-		let base = Style([.display(.flex), .gap(.two)])
+		let base = Style([.display(.flex), .gap(2)])
 		// a raw declaration names the same property, so it replaces it in place
 		// rather than stacking a second `gap` after the first.
 		let raw = try #require(StyleDecl.raw(.gap, "var(--space-6)"))
@@ -227,7 +227,7 @@ struct StyleZeroStringTests {
 
 	@Test("the property subscript answers the typed declaration")
 	func subscriptByProperty() {
-		let style = Style([.display(.flex), .padding(.four), .border(.hairline, color: .border)])
+		let style = Style([.display(.flex), .padding(4), .border(.hairline, color: .border)])
 		#expect(style[property: .display]?.value == "flex")
 		#expect(style[property: .padding]?.value == "var(--space-4)")
 		#expect(style[property: .border]?.value == "var(--border-width) solid var(--color-border)")
@@ -243,8 +243,8 @@ struct StyleZeroStringTests {
 
 	@Test("write and compile are one buffer, so their bytes agree")
 	func compilerDoorsAgree() {
-		let first = Style([.padding(.four)])
-		let second = Style([.display(.flex), .gap(.two)])
+		let first = Style([.padding(4)])
+		let second = Style([.display(.flex), .gap(2)])
 		let styles = [first, second, first]
 
 		var bytes: [UInt8] = []
@@ -268,7 +268,7 @@ struct StyleZeroStringTests {
 
 	@Test("the manifest's compiled styles stream the same bytes it projects")
 	func manifestStreamsItsSheet() {
-		let styles = [Style([.padding(.four)]), Style([.color(.primary)])]
+		let styles = [Style([.padding(4)]), Style([.color(.primary)])]
 		var manifest = DocumentManifest()
 		manifest.record(styles: styles)
 		manifest.compileStyles()

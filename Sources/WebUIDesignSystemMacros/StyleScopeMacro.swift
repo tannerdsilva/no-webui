@@ -25,7 +25,7 @@ import SwiftSyntaxMacros
 /// ```swift
 /// @StyleScope
 /// public enum CardStyle {
-///     public static let card = Style([.display(.flex), .gap(.two)])
+///     public static let card = Style([.display(.flex), .gap(2)])
 /// }
 /// ```
 ///
@@ -628,7 +628,7 @@ enum StyleDeclFold {
 			return outline(expr)
 		case .cssProperty:
 			return cssProperty(expr)
-		case .space: return caseText(expr, Tables.space)
+		case .space: return space(expr)
 		case .color: return caseText(expr, Tables.color)
 		case .radius: return caseText(expr, Tables.radius)
 		case .shadow: return caseText(expr, Tables.shadow)
@@ -682,6 +682,15 @@ enum StyleDeclFold {
 		}
 		guard let name = memberCase(expr) else { return nil }
 		return (name, [])
+	}
+
+	/// one spacing argument's css text: a numeric step (`4` is
+	/// `var(--space-4)`, `7` is `calc(var(--space-1) * 7)`) or a length the
+	/// step scale cannot name (`.px(10)` is `10px`).
+	private static func space(_ expr: ExprSyntax) -> String? {
+		guard let steps = intLiteral(expr) else { return length(expr) }
+		if let sheetStep = Tables.spaceSteps[steps] { return sheetStep }
+		return "calc(var(--space-1) * " + steps + ")"
 	}
 
 	/// one ``CSSLength``'s css text.
@@ -1028,19 +1037,24 @@ enum StyleDeclFold {
 		"gridTemplateColumns": "grid-template-columns"
 	]
 
-	static let space: [String: String] = [
-		"one": "var(--space-1)",
-		"two": "var(--space-2)",
-		"three": "var(--space-3)",
-		"four": "var(--space-4)",
-		"five": "var(--space-5)",
-		"six": "var(--space-6)",
-		"eight": "var(--space-8)",
-		"ten": "var(--space-10)",
-		"twelve": "var(--space-12)",
-		"sixteen": "var(--space-16)",
-		"twenty": "var(--space-20)",
-		"twentyFour": "var(--space-24)"
+	/// the steps `design-system.css` declares as their own `--space-N` custom
+	/// property. `Space.writeCSS` emits exactly these as `var(--space-N)` and
+	/// every other step as `calc(var(--space-1) * N)`, so the fold mirrors the
+	/// one numeric vocabulary instead of the retired named tokens.
+	static let spaceSteps: [String: String] = [
+		"0": "var(--space-0)",
+		"1": "var(--space-1)",
+		"2": "var(--space-2)",
+		"3": "var(--space-3)",
+		"4": "var(--space-4)",
+		"5": "var(--space-5)",
+		"6": "var(--space-6)",
+		"8": "var(--space-8)",
+		"10": "var(--space-10)",
+		"12": "var(--space-12)",
+		"16": "var(--space-16)",
+		"20": "var(--space-20)",
+		"24": "var(--space-24)"
 	]
 
 	static let color: [String: String] = [

@@ -367,14 +367,19 @@ func colorTokensResolveInCss() {
 	#expect(missing.isEmpty, "color tokens missing from shipped css: \(missing)")
 }
 
-@Test("every SpaceToken case resolves to a token defined in the shipped css")
-func spaceTokensResolveInCss() {
+@Test("every Space sheet step resolves to a token defined in the shipped css")
+func spaceStepsResolveInCss() {
 	let css = WebUIAssets.css
+	// the thirteen steps `design-system.css` declares as their own `--space-N`
+	// property. every other step renders through `calc(var(--space-1) * N)` and
+	// names no property, so this is the whole vocabulary that must be defined.
+	let sheetSteps: [UInt16] = [0, 1, 2, 3, 4, 5, 6, 8, 10, 12, 16, 20, 24]
 	var missing: [String] = []
-	for token in SpaceToken.allCases where !css.contains("\(token.cssVariable):") {
-		missing.append(token.cssVariable)
+	for steps in sheetSteps {
+		let variable = Space(steps).cssVariable
+		if !css.contains("\(variable):") { missing.append(variable) }
 	}
-	#expect(missing.isEmpty, "space tokens missing from shipped css: \(missing)")
+	#expect(missing.isEmpty, "space steps missing from shipped css: \(missing)")
 }
 
 @Test("the dark-mode link hover differs from its resting tint (feedback, not a no-op)")
@@ -448,9 +453,10 @@ func declaredStackAlignmentPlacesCappedChildren() {
 		(.leading, "align-flex-start"), (.center, "align-center"), (.trailing, "align-flex-end"),
 	]
 	for (alignment, klass) in emit {
-		let html = VStack(alignment: alignment, spacing: 8) { Text("x") }.markup.html
+		let html = VStack(alignment: alignment, spacing: 2) { Text("x") }.markup.html
 		#expect(html.contains("vstack \(klass)"), "\(alignment) should emit \(klass): \(html.prefix(90))")
-		#expect(html.contains("style=\"gap:8px;\""), "the gap must ride the element inline: \(html.prefix(90))")
+		#expect(html.contains(Style([.gap(2)]).token.cssClass), "the gap must name its rule: \(html.prefix(90))")
+		#expect(!html.contains("gap:"), "the gap must not ride an inline style: \(html.prefix(90))")
 	}
 }
 

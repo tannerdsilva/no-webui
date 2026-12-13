@@ -87,7 +87,7 @@ struct HostStylesheetContractTests {
 		// test whose absence let 55 oversized glyphs reach a live page.
 		let body = WebUIIcon(.search, size: .small).markup.html
 			+ WebUIIcon(.trash, size: .large).markup.html
-			+ VStack(spacing: 8) { Text("hi"); WebUIIcon(.inbox, size: .extraLarge) }.markup.html
+			+ VStack(spacing: 2) { Text("hi"); WebUIIcon(.inbox, size: .extraLarge) }.markup.html
 		let doc = HTMLDocument(title: "no sheet", body: { Raw(.trusted(body)) }).markup.html
 		let icons = doc.components(separatedBy: "<svg class=\"icon").count - 1
 		let bounded = doc.components(separatedBy: "\"0 0 24 24\" width=\"").count - 1

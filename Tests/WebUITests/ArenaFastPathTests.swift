@@ -56,8 +56,8 @@ struct ArenaFastPathTests {
 	func familiesShareOneBit() {
 		let classFamily: [ElementAttribute] = [
 			.class(ClassName("probe")),
-			.styled(Style([.padding(.four)])),
-			.styleToken(Style([.padding(.two)]).token),
+			.styled(Style([.padding(4)])),
+			.styleToken(Style([.padding(2)]).token),
 			.sheetClass("probe"),
 			.staticClass("probe probe--two"),
 			.staticSheetClass("probe"),
@@ -116,8 +116,8 @@ struct ArenaFastPathTests {
 
 	@Test("a styled chain folds in place: one rule, one attribute, one chunk")
 	func styledChainFoldsInPlace() throws {
-		let merged = Style([.padding(.four), .backgroundColor(.primary)])
-		let chain = Div { Text("x") }.padding(.four).background(.primary)
+		let merged = Style([.padding(4), .backgroundColor(.primary)])
+		let chain = Div { Text("x") }.padding(4).background(.primary)
 
 		// the class is the merged token: the intermediate one was replaced, so
 		// nothing names a rule the sheet does not carry.
@@ -163,10 +163,10 @@ struct ArenaFastPathTests {
 		// declaration in would put it under the branch. the two attributes stand
 		// and the merge joins their tokens into one `class=`.
 		let hovered = Style([.backgroundColor(.primary)], branches: [.state(.hover)])
-		let page = Self.page(Div { Text("x") }.styled(hovered).padding(.four))
+		let page = Self.page(Div { Text("x") }.styled(hovered).padding(4))
 		#expect(page.sheet.ruleCount == 2, "expected two rules, got \(page.sheet.ruleCount)")
 		#expect(page.html.contains("class=\"\(hovered.token.cssClass)"), "got: \(page.html)")
-		#expect(page.html.contains("\(Style([.padding(.four)]).token.cssClass)\""), "got: \(page.html)")
+		#expect(page.html.contains("\(Style([.padding(4)]).token.cssClass)\""), "got: \(page.html)")
 	}
 
 	// MARK: - the raw-render door
@@ -177,8 +177,8 @@ struct ArenaFastPathTests {
 		// `.rawRender` node and the walk folds it into the span the settle path
 		// writes. the harvest runs BEFORE the closure, which is what keeps the
 		// rule in the sheet.
-		let style = Style([.padding(.four)])
-		let body = Text("x").padding(.four)
+		let style = Style([.padding(4)])
+		let body = Text("x").padding(4)
 		let page = Self.page(body)
 
 		#expect(page.html.contains("<span class=\"\(style.token.cssClass)\">x</span>"), "got: \(page.html)")
@@ -192,7 +192,7 @@ struct ArenaFastPathTests {
 		// modifier contributes its own class entry and the merge joins them into
 		// one `class=`. that is the pre-B10 bytes, and the showcase snapshot pins
 		// them — the in-place fold is the element root's, deliberately.
-		let padding = Style([.padding(.three)])
+		let padding = Style([.padding(3)])
 		let background = Style([.backgroundColor(.primary)])
 		let html = Text("x").styled(padding).styled(background).markup.html
 		#expect(
@@ -266,7 +266,7 @@ struct ArenaFastPathTests {
 
 	@Test("a style token spells its class without a stored string")
 	func styleTokenSpellsItsClass() {
-		let style = Style([.padding(.two)])
+		let style = Style([.padding(2)])
 		let html = Element(.div, [.styleToken(style.token)]) { Text("x") }.markup.html
 		#expect(html == "<div class=\"\(style.token.cssClass)\">x</div>", "got: \(html)")
 

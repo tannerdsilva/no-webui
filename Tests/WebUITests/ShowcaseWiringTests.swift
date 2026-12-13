@@ -38,13 +38,19 @@ import WebUIBlocks
 // moved from the design system's twins to `Button`/`ProgressView`/`Dialog`/
 // `Divider`/`Menu`/`TabView`/`NavigationStack`/`List`/`ControlGroup`, and the
 // modifiers section from string style doors to typed ones (`.padding(_:
-// SpaceToken)`, `.font(_: TextStyle)`, `.background(_: ColorToken)`), so its
+// Space)`, `.font(_: TextStyle)`, `.background(_: ColorToken)`), so its
 // inline `style="padding:16px"` attributes became one harvested `w-…` class
 // plus a rule in `@layer host`. the retired `button--md` step is the sheet's
 // restated default (`min-height` is already on `.button`), so dropping it is
 // visually inert; the chip row is four routed `Toggle`s now, which is the one
 // place the page gained controls (see `renderTimeControls`).
-private let showcaseBytePin = 175103
+// 175,103 -> 172,029 (13.0, slice B14): −3,074 bytes, the stacks' gaps moving
+// from an inline `style="gap:<n>px;"` to a typed `Style` rule. every
+// `VStack`/`HStack` on the page names one `w-…` token instead of a 13-byte
+// inline declaration, and the rule it names is harvested once per distinct gap
+// into `@layer host`; the alignment class is a compile-time literal now. no
+// element, text, or control changed.
+private let showcaseBytePin = 172029
 
 // pins the showcase's live interactive surface. if a wiring migration (like
 // the WebUIButton onTap flip, or a component dropping its typed handler)

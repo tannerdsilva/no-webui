@@ -101,7 +101,7 @@ struct StyleCoreTests {
 
 	@Test("the emitter path writes exactly the class name")
 	func tokenWriteBytes() {
-		let style = Style([.display(.flex), .padding(.four)])
+		let style = Style([.display(.flex), .padding(4)])
 		var bytes: [UInt8] = []
 		style.token.writeBytes(into: &bytes)
 		#expect(bytes.count == 10)
@@ -124,8 +124,8 @@ struct StyleCoreTests {
 
 	@Test("equal content is an equal style and an equal token")
 	func equalContent() {
-		let first = Style([.padding(.four), .display(.flex)], branches: [.state(.hover)])
-		let second = Style([.padding(.four), .display(.flex)], branches: [.state(.hover)])
+		let first = Style([.padding(4), .display(.flex)], branches: [.state(.hover)])
+		let second = Style([.padding(4), .display(.flex)], branches: [.state(.hover)])
 		#expect(first == second)
 		#expect(first.token == second.token)
 		#expect(first.token.cssClass == second.token.cssClass)
@@ -148,10 +148,10 @@ struct StyleCoreTests {
 	func declarationText() {
 		#expect(StyleDecl.display(.flex).property == "display")
 		#expect(StyleDecl.display(.flex).value == "flex")
-		#expect(StyleDecl.padding(.four).property == "padding")
-		#expect(StyleDecl.padding(.four).value == "var(--space-4)")
-		#expect(StyleDecl.padding(.top, .two).property == "padding-top")
-		#expect(StyleDecl.margin(.left, .two).property == "margin-left")
+		#expect(StyleDecl.padding(4).property == "padding")
+		#expect(StyleDecl.padding(4).value == "var(--space-4)")
+		#expect(StyleDecl.padding(.top, 2).property == "padding-top")
+		#expect(StyleDecl.margin(.left, 2).property == "margin-left")
 		#expect(StyleDecl.minWidth(.px(0)).property == "min-width")
 		#expect(StyleDecl.maxHeight(.custom("40vh")).value == "40vh")
 		#expect(StyleDecl.border(.hairline, color: .border).value == "var(--border-width) solid var(--color-border)")
@@ -201,20 +201,20 @@ struct StyleCoreTests {
 
 	@Test("a style variable is a typed --v- custom property")
 	func styleVarName() {
-		let gutter = StyleVar<SpaceToken>("gutter")
+		let gutter = StyleVar<Space>("gutter")
 		#expect(gutter.cssName.hasPrefix("--v-"))
 		#expect(gutter.cssName.count == 12)
 
 		// the same site mints the same name; a different key at the same site does not.
-		let sameSite = StyleVar<SpaceToken>("gutter", file: #fileID, line: 7)
-		let sameAgain = StyleVar<SpaceToken>("gutter", file: #fileID, line: 7)
-		let otherKey = StyleVar<SpaceToken>("padding", file: #fileID, line: 7)
-		let otherLine = StyleVar<SpaceToken>("gutter", file: #fileID, line: 8)
+		let sameSite = StyleVar<Space>("gutter", file: #fileID, line: 7)
+		let sameAgain = StyleVar<Space>("gutter", file: #fileID, line: 7)
+		let otherKey = StyleVar<Space>("padding", file: #fileID, line: 7)
+		let otherLine = StyleVar<Space>("gutter", file: #fileID, line: 8)
 		#expect(sameSite.cssName == sameAgain.cssName)
 		#expect(otherKey.cssName != sameSite.cssName)
 		#expect(otherLine.cssName != sameSite.cssName)
 
-		let declaration = StyleDecl.set(sameSite, .four)
+		let declaration = StyleDecl.set(sameSite, 4)
 		#expect(declaration.property == sameSite.cssName)
 		#expect(declaration.value == "var(--space-4)")
 	}

@@ -56,8 +56,8 @@ enum SheetsPageStyle: StyleScope {
 		.display(.flex),
 		.alignItems(.center),
 		.justifyContent(.spaceBetween),
-		.gap(.three),
-		.padding(vertical: .two, horizontal: .three),
+		.gap(3),
+		.padding(vertical: 2, horizontal: 3),
 		.borderBottom(.hairline, color: .border),
 		.background(.backgroundRaised),
 	])
@@ -88,7 +88,7 @@ enum SheetsPageStyle: StyleScope {
 		.minWidth(.zero),
 		.minHeight(.zero),
 		.display(.flex),
-		.padding(.two),
+		.padding(2),
 	])
 
 	/// the island mount: the region is the mount's whole box.

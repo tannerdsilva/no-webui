@@ -162,7 +162,7 @@ enum ThemeDemoShell: StyleScope {
 	static let page = Style(decls(
 		.maxWidth(.px(960)),
 		.raw(.margin, "0 auto"),
-		.padding(.eight),
+		.padding(8),
 		.display(.flex),
 		.raw(.flexDirection, "column"),
 		.raw(.gap, "var(--space-5)")

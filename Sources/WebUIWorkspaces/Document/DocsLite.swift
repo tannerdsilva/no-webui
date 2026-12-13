@@ -44,8 +44,8 @@ public enum DocsStyle: StyleScope {
 	public static let bar = Style([
 		.display(.flex),
 		.alignItems(.center),
-		.gap(.two),
-		.padding(vertical: .one, horizontal: .three),
+		.gap(2),
+		.padding(vertical: 1, horizontal: 3),
 		.borderBottom(.hairline, color: .border),
 		.background(.backgroundSubtle),
 	])
@@ -98,8 +98,8 @@ public enum DocsStyle: StyleScope {
 	public static let status = Style([
 		.display(.flex),
 		.alignItems(.center),
-		.gap(.three),
-		.padding(vertical: .one, horizontal: .three),
+		.gap(3),
+		.padding(vertical: 1, horizontal: 3),
 		.borderTop(.hairline, color: .border),
 		.fontSize(.xs),
 		.color(.textMuted),

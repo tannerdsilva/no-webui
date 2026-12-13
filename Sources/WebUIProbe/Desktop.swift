@@ -125,8 +125,8 @@ enum DesktopStyles: StyleScope {
 			.display(.flex),
 			.alignItems(.center),
 			.justifyContent(.spaceBetween),
-			.gap(.three),
-			.padding(vertical: .two, horizontal: .three),
+			.gap(3),
+			.padding(vertical: 2, horizontal: 3),
 			.borderBottom(.hairline, color: .border),
 		] + translucency)
 	}
@@ -157,7 +157,7 @@ enum DesktopStyles: StyleScope {
 	static let panes = Style([
 		.flex(FlexShorthand(grow: 1, shrink: 1, basis: .auto)),
 		.minHeight(.zero),
-		.padding(.three),
+		.padding(3),
 		.display(.flex),
 	])
 
@@ -171,15 +171,15 @@ enum DesktopStyles: StyleScope {
 	static let editor = Style([
 		.display(.flex),
 		.flexDirection(.column),
-		.gap(.two),
-		.padding(.three),
+		.gap(2),
+		.padding(3),
 		.minHeight(.zero),
 	])
 
 	/// the code block: the page's one inline monospace surface.
 	static let code = Style([
 		.margin(.zero),
-		.padding(.three),
+		.padding(3),
 		.overflow(.auto),
 		.background(.backgroundInset),
 		.border(.hairline, color: .border),

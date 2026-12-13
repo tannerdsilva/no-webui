@@ -101,8 +101,8 @@ enum CanvaPageStyle: StyleScope {
 		.display(.flex),
 		.alignItems(.center),
 		.justifyContent(.spaceBetween),
-		.gap(.three),
-		.padding(vertical: .two, horizontal: .three),
+		.gap(3),
+		.padding(vertical: 2, horizontal: 3),
 		.borderBottom(.hairline, color: .border),
 		.background(.backgroundRaised),
 	])
@@ -146,12 +146,12 @@ enum CanvaPageStyle: StyleScope {
 		.width(.rem(18)),
 		.flex(FlexShorthand(grow: 0, shrink: 0, basis: .auto)),
 		.borderInlineStart(.hairline, color: .border),
-		.padding(.three),
+		.padding(3),
 		.overflow(.auto),
 		.background(.backgroundSubtle),
 		.display(.flex),
 		.flexDirection(.column),
-		.gap(.three),
+		.gap(3),
 	])
 
 	/// the muted caption under the header and in the panel.

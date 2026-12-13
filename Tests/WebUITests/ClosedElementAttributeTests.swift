@@ -201,7 +201,7 @@ struct ClosedElementAttributeTests {
 	@Test func typedDataKeyComposesTheAttribute() {
 		#expect(text(.data(DataKey<CSSLength>("depth"), CSSLength.px(4))) == " data-depth=\"4px\"")
 		#expect(text(.data(DataKey<CSSLength>("depth"), .zero)) == " data-depth=\"0\"")
-		#expect(text(.data(DataKey<SpaceToken>("gap"), SpaceToken.four)) == " data-gap=\"\(SpaceToken.four.cssText)\"")
+		#expect(text(.data(DataKey<Space>("gap"), Space(4))) == " data-gap=\"\(Space(4).cssText)\"")
 
 		// the prefix is composed once, exactly as `View.data(_:_:)` treats it.
 		#expect(text(.data(DataKey<CSSLength>("data-depth"), CSSLength.px(4))) == " data-depth=\"4px\"")

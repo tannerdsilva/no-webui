@@ -66,8 +66,8 @@ enum DocsPageStyle: StyleScope {
 		.display(.flex),
 		.alignItems(.center),
 		.justifyContent(.spaceBetween),
-		.gap(.three),
-		.padding(vertical: .two, horizontal: .three),
+		.gap(3),
+		.padding(vertical: 2, horizontal: 3),
 		.borderBottom(.hairline, color: .border),
 		.background(.backgroundRaised),
 	])
@@ -90,7 +90,7 @@ enum DocsPageStyle: StyleScope {
 		.display(.flex),
 		.flex(FlexShorthand(grow: 1, shrink: 1, basis: .auto)),
 		.minHeight(.zero),
-		.padding(.two),
+		.padding(2),
 	])
 
 	/// the island mount: the region is the mount's whole box.
@@ -103,7 +103,7 @@ enum DocsPageStyle: StyleScope {
 
 	/// the keyboard-hint strip under the editor.
 	static let hint = Style([
-		.padding(vertical: .one, horizontal: .three),
+		.padding(vertical: 1, horizontal: 3),
 		.borderTop(.hairline, color: .border),
 		.color(.textMuted),
 		.fontSize(.xs),

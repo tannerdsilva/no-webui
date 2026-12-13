@@ -201,20 +201,20 @@ package struct ShowcasePage: View {
     // MARK: - Top Bar
     func topBar() -> some View {
         Header(class: ClassName(SheetClass.showcaseHeader.css)) {
-            HStack(alignment: .center, spacing: 16) {
+            HStack(alignment: .center, spacing: 4) {
                 Heading("WebUI Showcase", level: .h1).sheetClass(SheetClass.showcaseTitle)
                 Span(class: ClassName(SheetClass.showcaseBadge.css)) { Text("v1.0") }
                 WebUIThemeToggle()
                 Spacer()
                 Span(class: ClassName(SheetClass.showcaseStatus.css)) { WebUIEngineStatus() }
-            }.padding(.horizontal, .six).padding(.vertical, .three)
+            }.padding(.horizontal, 6).padding(.vertical, 3)
         }
     }
 
     // MARK: - Sidebar
     func sidebar() -> some View {
         Navigation(class: ClassName(SheetClass.showcaseSidebar.css)) {
-            VStack(spacing: 4) {
+            VStack(spacing: 1) {
                 sidebarLink("Typography", .typography)
                 sidebarLink("Layout", .layout)
                 sidebarLink("Forms & Input", .forms)
@@ -229,30 +229,30 @@ package struct ShowcasePage: View {
                 sidebarLink("Charts", .charts)
                 sidebarLink("CSS Theme", .theme)
                 sidebarLink("Icons", .icons)
-            }.padding(.four)
+            }.padding(4)
         }
     }
 
     func sidebarLink(_ label: String, _ section: ShowcaseSection) -> some View {
-        Link(label, href: "#" + section.fragmentSlug).sheetClass(SheetClass.showcaseSidebarLink).dynamicStyle(.display, "block").padding(.horizontal, .three).padding(.vertical, .two)
+        Link(label, href: "#" + section.fragmentSlug).sheetClass(SheetClass.showcaseSidebarLink).dynamicStyle(.display, "block").padding(.horizontal, 3).padding(.vertical, 2)
     }
 
     // MARK: - Main Content
     func mainContent(_ door: ShowcaseStateDoor) -> some View {
         return Main(class: ClassName(SheetClass.showcaseContent.css)) {
-            VStack(spacing: 32) {
+            VStack(spacing: 8) {
                 // 1. Typography
                 section(.typography) {
-                    VStack(spacing: 16) {
+                    VStack(spacing: 4) {
                         Heading("Text renders escaped content", level: .h2)
                         demoCard("Text View") {
-                            VStack(spacing: 8) {
+                            VStack(spacing: 2) {
                                 Text("Plain text content")
                                 Text("<script>alert('xss')</script>").sheetClass(SheetClass.textEscaped)
                             }
                         }
                         demoCard("Heading Levels") {
-                            VStack(spacing: 8) {
+                            VStack(spacing: 2) {
                                 Heading("Heading 1", level: .h1)
                                 Heading("Heading 2", level: .h2)
                                 Heading("Heading 3", level: .h3)
@@ -262,7 +262,7 @@ package struct ShowcasePage: View {
                             }
                         }
                         demoCard("Paragraph & Link") {
-                            VStack(spacing: 8) {
+                            VStack(spacing: 2) {
                                 Paragraph("This is a paragraph of text demonstrating the Paragraph view.")
                                 Link("Visit Example.com", href: "https://example.com", target: .blank, rel: [.noopener, .noreferrer])
                                 Paragraph("A link with custom target and rel attributes.")
@@ -276,17 +276,17 @@ package struct ShowcasePage: View {
 
                 // 2. Layout
                 section(.layout) {
-                    VStack(spacing: 16) {
+                    VStack(spacing: 4) {
                         Heading("VStack, HStack, ZStack, Grid, ScrollView", level: .h2)
                         demoCard("VStack (vertical stack)") {
-                            VStack(alignment: .center, spacing: 8) {
+                            VStack(alignment: .center, spacing: 2) {
                                 div("Item 1", ClassName(SheetClass.demoBox.css))
                                 div("Item 2", ClassName(SheetClass.demoBox.css))
                                 div("Item 3", ClassName(SheetClass.demoBox.css))
                             }
                         }
                         demoCard("HStack (horizontal stack)") {
-                            HStack(alignment: .center, spacing: 12) {
+                            HStack(alignment: .center, spacing: 3) {
                                 div("A", ClassName(SheetClass.demoBox.css))
                                 div("B", ClassName(SheetClass.demoBox.css))
                                 div("C", ClassName(SheetClass.demoBox.css))
@@ -310,7 +310,7 @@ package struct ShowcasePage: View {
                         }
                         demoCard("ScrollView") {
                             ScrollView {
-                                VStack(spacing: 8) {
+                                VStack(spacing: 2) {
                                     ForEach(0..<20) { i in
                                         div("Item \(i + 1)", ClassName(SheetClass.demoBox.css))
                                     }
@@ -335,10 +335,10 @@ package struct ShowcasePage: View {
 
                 // 3. Forms & Input
                 section(.forms) {
-                    VStack(spacing: 16) {
+                    VStack(spacing: 4) {
                         Heading("All input types, textarea, select, form with CSRF", level: .h2)
                         demoCard("Input Types") {
-                            VStack(spacing: 12) {
+                            VStack(spacing: 3) {
                                 LabeledField("Text:", labelClass: ClassName(SheetClass.demoLabel.css)) { field in
                                     Input(id: field, placeholder: "Enter text", type: .text)
                                 }
@@ -384,14 +384,14 @@ package struct ShowcasePage: View {
                             }
                         }
                         demoCard("TextArea") {
-                            VStack(spacing: 8) {
+                            VStack(spacing: 2) {
                                 LabeledField("Bio:", labelClass: ClassName(SheetClass.demoLabel.css)) { field in
                                     TextArea(id: field, placeholder: "Tell us about yourself...", rows: 4)
                                 }
                             }
                         }
                         demoCard("Select") {
-                            VStack(spacing: 8) {
+                            VStack(spacing: 2) {
                                 LabeledField("Country:", labelClass: ClassName(SheetClass.demoLabel.css)) { field in
                                     Select(
                                         id: field,
@@ -414,7 +414,7 @@ package struct ShowcasePage: View {
                                 id: ShowcaseForm.demo.scopeName,
                                 csrfToken: staticPreviewToken(for: ShowcaseForm.demo)
                             ) {
-                                VStack(spacing: 12) {
+                                VStack(spacing: 3) {
                                     LabeledField("Name:", labelClass: ClassName(SheetClass.demoLabel.css)) { field in
                                         Input(id: field, placeholder: "Your name", type: .text)
                                     }
@@ -441,22 +441,22 @@ package struct ShowcasePage: View {
 
                 // 4. Buttons
                 section(.buttons) {
-                    VStack(spacing: 16) {
+                    VStack(spacing: 4) {
                         Heading("Button with all types", level: .h2)
                         demoCard("Button Types") {
-                            HStack(spacing: 12) {
+                            HStack(spacing: 3) {
                                 Button("Submit", class: ClassName(SheetClass.button.css + " " + SheetClass.buttonPrimary.css), type: .submit)
                                 Button("Button", class: ClassName(SheetClass.button.css + " " + SheetClass.buttonSecondary.css), type: .button)
                                 Button("Reset", class: ClassName(SheetClass.button.css + " " + SheetClass.buttonGhost.css), type: .reset)
                             }
                         }
                         demoCard("Button States") {
-                            VStack(spacing: 12) {
-                                HStack(spacing: 12) {
+                            VStack(spacing: 3) {
+                                HStack(spacing: 3) {
                                     Button("Normal", id: ShowcaseRegion.btnNormal.idToken, class: ClassName(SheetClass.button.css + " " + SheetClass.buttonPrimary.css), type: .button)
                                     Button("Disabled", class: ClassName(SheetClass.button.css + " " + SheetClass.buttonPrimary.css), type: .button, disabled: true)
                                 }
-                                HStack(spacing: 12) {
+                                HStack(spacing: 3) {
                                     Button("Named", class: ClassName(SheetClass.button.css + " " + SheetClass.buttonDanger.css), type: .button, name: "action")
                                 }
                             }
@@ -466,16 +466,16 @@ package struct ShowcasePage: View {
 
                 // 5. Media
                 section(.media) {
-                    VStack(spacing: 16) {
+                    VStack(spacing: 4) {
                         Heading("Media — self-contained, CSP-friendly", level: .h2)
                         demoCard("Inline SVG placeholder") {
-                            VStack(spacing: 8) {
+                            VStack(spacing: 2) {
                                 Raw(.trusted(placeholderSVG()))
                                 Paragraph("Self-contained inline SVG — no network requests, safe under the document's content-security-policy.")
                             }
                         }
                         demoCard("Image with sanitized URL") {
-                            VStack(spacing: 8) {
+                            VStack(spacing: 2) {
                                 Image(
                                     src: "javascript:alert('xss')",
                                     alt: "javascript: URLs are stripped — only the alt text renders"
@@ -488,7 +488,7 @@ package struct ShowcasePage: View {
 
                 // 6. Lists & Tables
                 section(.lists) {
-                    VStack(spacing: 16) {
+                    VStack(spacing: 4) {
                         Heading("Unordered, ordered lists, and tables", level: .h2)
                         demoCard("Unordered List") {
                             UnorderedList(class: ClassName(SheetClass.demoList.css)) {
@@ -561,7 +561,7 @@ package struct ShowcasePage: View {
                         	// the page's state door; the table region is
                         	// re-patched with post-state markup via the typed
                         	// `me` ref.
-                        	VStack(spacing: 12) {
+                        	VStack(spacing: 3) {
                         		columnMenu(door)
                         		interactiveTable(door)
                         	}
@@ -571,7 +571,7 @@ package struct ShowcasePage: View {
 
                 // 6b. Data & Navigation
                 section(.dataNav) {
-                    VStack(spacing: 16) {
+                    VStack(spacing: 4) {
                         Heading("Data & navigation primitives", level: .h2)
 
                         demoCard("Stat — KPI with trend + sparkline") {
@@ -593,7 +593,7 @@ package struct ShowcasePage: View {
                         }
 
                         demoCard("Timeline — vertical + horizontal") {
-                            VStack(spacing: 16) {
+                            VStack(spacing: 4) {
                                 WebUITimeline(events: [
                                     WebUITimeline.Event(time: "14:02", title: "Build passed", desc: "main · 389 tests", status: .completed),
                                     WebUITimeline.Event(time: "14:05", title: "Deploying", desc: "canary 10%", status: .current),
@@ -613,7 +613,7 @@ package struct ShowcasePage: View {
                         }
 
                         demoCard("Breadcrumb — collapsed + short trail") {
-                            VStack(spacing: 12) {
+                            VStack(spacing: 3) {
                                 WebUIBreadcrumb(items: [
                                     WebUIBreadcrumb.Item("Home", href: "/"),
                                     WebUIBreadcrumb.Item("Projects", href: "/projects"),
@@ -640,7 +640,7 @@ package struct ShowcasePage: View {
 
                 // 7. Semantic HTML
                 section(.semantic) {
-                    VStack(spacing: 16) {
+                    VStack(spacing: 4) {
                         Heading("Semantic HTML5 elements", level: .h2)
                         demoCard("Navigation") {
                             Navigation(class: ClassName(SheetClass.demoNav.css)) {
@@ -650,7 +650,7 @@ package struct ShowcasePage: View {
                             }
                         }
                         demoCard("Header / Footer / Main / Aside") {
-                            VStack(spacing: 8) {
+                            VStack(spacing: 2) {
                                 Header(class: ClassName(SheetClass.demoSemantic.css)) { Text("Header content") }
                                 Main(class: ClassName(SheetClass.demoSemantic.css)) { Text("Main content area") }
                                 Aside(class: ClassName(SheetClass.demoSemantic.css)) { Text("Sidebar content") }
@@ -658,7 +658,7 @@ package struct ShowcasePage: View {
                             }
                         }
                         demoCard("Div / Span") {
-                            VStack(spacing: 8) {
+                            VStack(spacing: 2) {
                                 Div(class: ClassName(SheetClass.demoBox.css)) {
                                     Span(class: ClassName(SheetClass.demoHighlight.css)) { Text("Span inside a Div") }
                                 }
@@ -669,16 +669,16 @@ package struct ShowcasePage: View {
 
                 // 8. Modifiers
                 section(.modifiers) {
-                    VStack(spacing: 16) {
+                    VStack(spacing: 4) {
                         Heading("All modifier methods demonstrated", level: .h2)
                         demoCard("Background & Foreground") {
                             Text("Colored text")
                                 .dynamicStyle(.backgroundColor, "var(--color-info-soft)")
                                 .dynamicStyle(.color, "var(--color-info-strong)")
-                                .padding(.three)
+                                .padding(3)
                         }
                         demoCard("Typography Modifiers") {
-                            VStack(spacing: 8) {
+                            VStack(spacing: 2) {
                                 Text("Font size 24, weight bold")
                                     .font(.title3).bold()
                                 Text("Custom font family")
@@ -690,12 +690,12 @@ package struct ShowcasePage: View {
                             }
                         }
                         demoCard("Spacing Modifiers") {
-                            VStack(spacing: 8) {
+                            VStack(spacing: 2) {
                                 Text("Padding 20px all sides")
-                                    .padding(.five)
+                                    .padding(5)
                                     .dynamicStyle(.backgroundColor, "var(--color-success-soft)")
                                 Text("Padding horizontal 32, vertical 16")
-                                    .padding(.horizontal, .eight).padding(.vertical, .four)
+                                    .padding(.horizontal, 8).padding(.vertical, 4)
                                     .dynamicStyle(.backgroundColor, "var(--color-warning-soft)")
                                 Text("Margin 24px")
                                     .dynamicStyle(.margin, "var(--space-6)")
@@ -703,7 +703,7 @@ package struct ShowcasePage: View {
                             }
                         }
                         demoCard("Dimension Modifiers") {
-                            VStack(spacing: 8) {
+                            VStack(spacing: 2) {
                                 Text("Width 300px, height 60px")
                                     .width(.px(300))
                                     .height(.px(60))
@@ -714,43 +714,43 @@ package struct ShowcasePage: View {
                             }
                         }
                         demoCard("Border Modifiers") {
-                            VStack(spacing: 8) {
+                            VStack(spacing: 2) {
                                 Text("Solid border")
                                     .border(.primary, width: 2)
-                                    .padding(.three)
+                                    .padding(3)
                                 Text("Rounded corners")
                                     .border(.border)
                                     .cornerRadius(.lg)
-                                    .padding(.three)
+                                    .padding(3)
                             }
                         }
                         demoCard("Layout Modifiers") {
-                            VStack(spacing: 8) {
+                            VStack(spacing: 2) {
                                 Text("Flex item")
                                     .dynamicStyle(.display, "flex")
                                     .dynamicStyle(.custom("flex"), "1")
                                     .dynamicStyle(.backgroundColor, "var(--color-info-soft)")
-                                    .padding(.three)
+                                    .padding(3)
                             }
                         }
                         demoCard("Conditional Display (showIf)") {
-                            HStack(spacing: 12) {
-                                Text("Always visible").padding(.three).dynamicStyle(.backgroundColor, "var(--color-success-soft)")
-                                Text("Hidden").showIf(false).padding(.three).dynamicStyle(.backgroundColor, "var(--color-danger-soft)")
-                                Text("Visible").showIf(true).padding(.three).dynamicStyle(.backgroundColor, "var(--color-success-soft)")
+                            HStack(spacing: 3) {
+                                Text("Always visible").padding(3).dynamicStyle(.backgroundColor, "var(--color-success-soft)")
+                                Text("Hidden").showIf(false).padding(3).dynamicStyle(.backgroundColor, "var(--color-danger-soft)")
+                                Text("Visible").showIf(true).padding(3).dynamicStyle(.backgroundColor, "var(--color-success-soft)")
                             }
                         }
                         demoCard("HTML Attributes (id, class)") {
                             Text("Custom ID and class")
                                 .id(ShowcaseRegion.customElement.idToken)
                                 .sheetClass(SheetClass.highlightBox)
-                                .padding(.three)
+                                .padding(3)
                                 .dynamicStyle(.backgroundColor, "var(--color-warning-soft)")
                         }
                         demoCard("Chained Modifiers") {
                             Text("Chained: font  padding  background  border  corner radius")
                                 .styled(Style([.fontSize(.lg)])).fontWeight(.semibold)
-                                .padding(.four)
+                                .padding(4)
                                 .dynamicStyle(.backgroundColor, "var(--color-info-soft)")
                                 .dynamicStyle(.custom("border"), "1px solid var(--color-info-ring)")
                                 .cornerRadius(.xl)
@@ -762,18 +762,18 @@ package struct ShowcasePage: View {
 
                 // 9. Design System
                 section(.designSystem) {
-                    VStack(spacing: 16) {
+                    VStack(spacing: 4) {
                         Heading("Component catalog", level: .h2)
 
                         demoCard("WebUIButton — all variants") {
-                            VStack(spacing: 12) {
-                                HStack(spacing: 8) {
+                            VStack(spacing: 3) {
+                                HStack(spacing: 2) {
                                     Button("Primary", type: .button).buttonStyle(.primary).controlSize(.md)
                                     Button("Secondary", type: .button).buttonStyle(.secondary).controlSize(.md)
                                     Button("Outline", type: .button).buttonStyle(.outline).controlSize(.md)
                                     Button("Ghost", type: .button).buttonStyle(.ghost).controlSize(.md)
                                 }
-                                HStack(spacing: 8) {
+                                HStack(spacing: 2) {
                                     Button("Danger", type: .button).buttonStyle(.danger).controlSize(.md)
                                     Button("Success", type: .button).buttonStyle(.success).controlSize(.md)
                                     Button("Warning", type: .button).buttonStyle(.warning).controlSize(.md)
@@ -781,14 +781,14 @@ package struct ShowcasePage: View {
                             }
                         }
                         demoCard("WebUIButton — all sizes") {
-                            HStack(alignment: .center, spacing: 8) {
+                            HStack(alignment: .center, spacing: 2) {
                                 Button("Small", type: .button).buttonStyle(.primary).controlSize(.sm)
                                 Button("Medium", type: .button).buttonStyle(.primary).controlSize(.md)
                                 Button("Large", type: .button).buttonStyle(.primary).controlSize(.lg)
                             }
                         }
                         demoCard("WebUIButton — states") {
-                            HStack(spacing: 8) {
+                            HStack(spacing: 2) {
                                 Button("Disabled", type: .button, disabled: true).buttonStyle(.primary)
                                 Button("Full Width", class: ClassName(SheetClass.button.css + " " + SheetClass.buttonPrimary.css + " button--full"), type: .button).width(.px(300))
                                 Button(class: ClassName(SheetClass.button.css + " " + SheetClass.buttonPrimary.css + " button--loading"), type: .button) {
@@ -798,7 +798,7 @@ package struct ShowcasePage: View {
                             }
                         }
                         demoCard("WebUIInput — all states") {
-                            VStack(spacing: 12) {
+                            VStack(spacing: 3) {
                                 field("Normal input", .none, ShowcaseRegion.demoInputNormal)
                                 field("Error state", .error, ShowcaseRegion.demoInputError)
                                 field("Success state", .success, ShowcaseRegion.demoInputSuccess)
@@ -810,36 +810,36 @@ package struct ShowcasePage: View {
                             }
                         }
                         demoCard("WebUICard — all variants") {
-                            VStack(spacing: 12) {
+                            VStack(spacing: 3) {
                                 WebUICard(elevation: .elevated) {
-                                    VStack(spacing: 8) {
+                                    VStack(spacing: 2) {
                                         Heading("Elevated Card", level: .h3)
                                         Paragraph("This card has a shadow/elevation effect.")
-                                    }.padding(.four)
+                                    }.padding(4)
                                 }
                                 WebUICard(elevation: .outlined) {
-                                    VStack(spacing: 8) {
+                                    VStack(spacing: 2) {
                                         Heading("Outlined Card", level: .h3)
                                         Paragraph("This card has a border outline.")
-                                    }.padding(.four)
+                                    }.padding(4)
                                 }
                                 WebUICard(elevation: .flat) {
-                                    VStack(spacing: 8) {
+                                    VStack(spacing: 2) {
                                         Heading("Flat Card", level: .h3)
                                         Paragraph("This card has no shadow or border.")
-                                    }.padding(.four)
+                                    }.padding(4)
                                 }
                                 WebUICard(elevation: nil, interactive: true) {
-                                    VStack(spacing: 8) {
+                                    VStack(spacing: 2) {
                                         Heading("Interactive Card", level: .h3)
                                         Paragraph("Hover over this card.")
-                                    }.padding(.four)
+                                    }.padding(4)
                                 }.id(ShowcaseRegion.cardInteractive.idToken)
                             }
                         }
                         demoCard("WebUIBadge — all variants and sizes") {
-                            VStack(spacing: 12) {
-                                HStack(spacing: 8) {
+                            VStack(spacing: 3) {
+                                HStack(spacing: 2) {
                                     WebUIBadge("Primary", tone: .primary)
                                     WebUIBadge("Secondary", tone: .secondary)
                                     WebUIBadge("Success", tone: .success)
@@ -848,19 +848,19 @@ package struct ShowcasePage: View {
                                     WebUIBadge("Info", tone: .info)
                                     WebUIBadge("Neutral", tone: .neutral)
                                 }
-                                HStack(alignment: .center, spacing: 8) {
+                                HStack(alignment: .center, spacing: 2) {
                                     WebUIBadge("SM", tone: .primary, size: .sm)
                                     WebUIBadge("MD", tone: .primary, size: .md)
                                     WebUIBadge("LG", tone: .primary, size: .lg)
                                 }
-                                HStack(spacing: 8) {
+                                HStack(spacing: 2) {
                                     WebUIBadge("With dot", tone: .success, dot: true)
                                     WebUIBadge("Alert", tone: .danger, dot: true)
                                 }
                             }
                         }
                         demoCard("WebUIAlert — all variants") {
-                            VStack(spacing: 12) {
+                            VStack(spacing: 3) {
                                 alertCard(tone: .info, message: "This is an informational alert.")
                                 alertCard(tone: .success, message: "Operation completed successfully!")
                                 alertCard(tone: .warning, message: "Please review your input before continuing.")
@@ -868,7 +868,7 @@ package struct ShowcasePage: View {
                             }
                         }
                         demoCard("WebUIAlert — with title and dismissible") {
-                            VStack(spacing: 12) {
+                            VStack(spacing: 3) {
                                 alertCard(tone: .info, title: "Heads up!", message: "This alert has a title and can be dismissed.", region: .alertDemoInfo)
                                 alertCard(tone: .warning, title: "Warning", message: "Dismissible warning alert.", region: .alertDemoWarning)
                             }
@@ -885,7 +885,7 @@ package struct ShowcasePage: View {
                             )
                         }
                         demoCard("WebUIAvatar — all sizes") {
-                            HStack(alignment: .center, spacing: 16) {
+                            HStack(alignment: .center, spacing: 4) {
                                 WebUIAvatar(initials: "TS", size: .sm)
                                 WebUIAvatar(initials: "TS", size: .md)
                                 WebUIAvatar(initials: "TS", size: .lg)
@@ -893,14 +893,14 @@ package struct ShowcasePage: View {
                             }
                         }
                         demoCard("WebUIAvatar — with status indicator") {
-                            HStack(spacing: 16) {
+                            HStack(spacing: 4) {
                                 WebUIAvatar(initials: "JD", size: .lg, status: .online)
                                 WebUIAvatar(initials: "AS", size: .lg, status: .away)
                                 WebUIAvatar(initials: "MK", size: .lg, status: .busy)
                             }
                         }
                         demoCard("WebUIProgress — all variants") {
-                            VStack(spacing: 12) {
+                            VStack(spacing: 3) {
                                 ProgressView(value: 0.25, tone: .primary, showLabel: true)
                                 ProgressView(value: 0.5, tone: .success, showLabel: true)
                                 ProgressView(value: 0.75, tone: .warning, showLabel: true)
@@ -908,14 +908,14 @@ package struct ShowcasePage: View {
                             }
                         }
                         demoCard("WebUIProgress — all sizes") {
-                            VStack(spacing: 12) {
+                            VStack(spacing: 3) {
                                 ProgressView(value: 0.6, tone: .primary, size: .sm)
                                 ProgressView(value: 0.6, tone: .primary, size: .md)
                                 ProgressView(value: 0.6, tone: .primary, size: .lg)
                             }
                         }
                         demoCard("WebUISkeleton — all variants") {
-                            VStack(spacing: 12) {
+                            VStack(spacing: 3) {
                                 WebUISkeleton(shape: .text)
                                 WebUISkeleton(shape: .title)
                                 WebUISkeleton(shape: .avatar)
@@ -924,7 +924,7 @@ package struct ShowcasePage: View {
                             }
                         }
                         demoCard("WebUIToast — all variants") {
-                            VStack(spacing: 12) {
+                            VStack(spacing: 3) {
                                 WebUIToast(tone: .info, message: "Information toast message")
                                 WebUIToast(tone: .success, message: "Success! Your changes were saved.")
                                 WebUIToast(tone: .warning, message: "Warning: Your session is about to expire.")
@@ -949,7 +949,7 @@ package struct ShowcasePage: View {
                                         }
                                 }
                                 Element(.div, [.sheetClass(SheetClass.modalBody)]) {
-                                    VStack(spacing: 12) {
+                                    VStack(spacing: 3) {
                                         Paragraph("This is the modal body content.")
                                         Paragraph("You can put any views here.")
                                     }
@@ -964,8 +964,8 @@ package struct ShowcasePage: View {
                             }
                         }
                         demoCard("WebUISeparator - rule, labelled, glyph, vertical") {
-                            VStack(spacing: 8) {
-                                HStack(alignment: .center, spacing: 16) {
+                            VStack(spacing: 2) {
+                                HStack(alignment: .center, spacing: 4) {
                                     Text("left")
                                     Div(class: ClassName(SheetClass.divider.css + " " + SheetClass.dividerVertical.css)) { EmptyView() }
                                         .role(.separator)
@@ -984,7 +984,7 @@ package struct ShowcasePage: View {
                             }
                         }
                         demoCard("WebUIKbd - key, combo, sizes") {
-                            HStack(alignment: .center, spacing: 16) {
+                            HStack(alignment: .center, spacing: 4) {
                                 WebUIKbd("K")
                                 WebUIKbd(["Ctrl", "K"])
                                 WebUIKbd(["Ctrl", "Shift", "P"], separator: "+")
@@ -993,21 +993,21 @@ package struct ShowcasePage: View {
                             }
                         }
                         demoCard("WebUIAspectRatio - wide, standard, photo, square, portrait, tall") {
-                            VStack(spacing: 12) {
-                                HStack(alignment: .top, spacing: 12) {
+                            VStack(spacing: 3) {
+                                HStack(alignment: .top, spacing: 3) {
                                     WebUIAspectRatio(.wide, label: "21 / 9").width(.px(220))
                                     WebUIAspectRatio(.standard, label: "16 / 9").width(.px(180))
                                     WebUIAspectRatio(.photo, label: "4 / 3").width(.px(130))
                                     WebUIAspectRatio(.square, label: "1 / 1").width(.px(90))
                                 }
-                                HStack(alignment: .top, spacing: 12) {
+                                HStack(alignment: .top, spacing: 3) {
                                     WebUIAspectRatio(.portrait, label: "3 / 4").width(.px(90))
                                     WebUIAspectRatio(.tall, label: "9 / 16").width(.px(90))
                                 }
                             }
                         }
                         demoCard("WebUICircularProgress - tones, sizes, indeterminate") {
-                            HStack(alignment: .center, spacing: 24) {
+                            HStack(alignment: .center, spacing: 6) {
                                 ProgressView(value: 0.72, label: "72", sublabel: "%", ariaLabel: "Storage used")
                                 ProgressView(value: 1, label: "100", sublabel: "%", tone: .success, ariaLabel: "Checks passed")
                                 ProgressView(value: 0.35, tone: .warning, size: .sm, ariaLabel: "Warning level")
@@ -1016,7 +1016,7 @@ package struct ShowcasePage: View {
                             }
                         }
                         demoCard("WebUIInputGroup - glyph, prefix, suffix, error") {
-                            VStack(spacing: 12) {
+                            VStack(spacing: 3) {
                                 WebUIInputGroup(placeholder: "Search", icon: .search, suffix: "Ctrl+K", ariaLabel: "Search")
                                 WebUIInputGroup(placeholder: "0.00", prefix: "$", suffix: "USD", type: .number, ariaLabel: "Amount")
                                 WebUIInputGroup(placeholder: "you", prefix: "https://", suffix: ".example.com", ariaLabel: "Your domain")
@@ -1024,7 +1024,7 @@ package struct ShowcasePage: View {
                             }
                         }
                         demoCard("WebUIBanner - info, success, warning, danger, dismissible") {
-                            VStack(spacing: 12) {
+                            VStack(spacing: 3) {
                                 WebUIBanner(tone: .info, message: "A new version is available.")
                                 WebUIBanner(tone: .success, title: "Deploy finished", message: "All 24 checks passed.")
                                 WebUIBanner(tone: .warning, message: "Your session expires in 5 minutes.")
@@ -1046,7 +1046,7 @@ package struct ShowcasePage: View {
                             ])
                         }
                         demoCard("WebUICard - anatomy slots and variants") {
-                            VStack(spacing: 16) {
+                            VStack(spacing: 4) {
                                 WebUICard(
                                     elevation: .outlined,
                                     eyebrow: "Uptime",
@@ -1062,7 +1062,7 @@ package struct ShowcasePage: View {
                                 ) {
                                     Text("The body keeps its own padding; every anatomy slot is optional.")
                                 }
-                                HStack(alignment: .top, spacing: 16) {
+                                HStack(alignment: .top, spacing: 4) {
                                     WebUICard(elevation: nil, hover: true) { Text("hover") }
                                     WebUICard(elevation: nil, compact: true) { Text("compact") }
                                     WebUICard(elevation: nil, disabled: true) { Text("disabled") }
@@ -1073,7 +1073,7 @@ package struct ShowcasePage: View {
                             }
                         }
                         demoCard("WebUIField - label, note, counter, helper") {
-                            VStack(spacing: 16) {
+                            VStack(spacing: 4) {
                                 LabeledContent(label: "Workspace name", controlID: "field-name", required: true, count: "4 / 32", helper: "Shown to everyone in the org.") {
                                     TextField("acme", id: ShowcaseRegion.fieldName.idToken)
                                 }
@@ -1112,7 +1112,7 @@ package struct ShowcasePage: View {
                             }
                         }
                         demoCard("WebUINavbar - search slot and hamburger") {
-                            VStack(spacing: 12) {
+                            VStack(spacing: 3) {
                                 NavigationStack(
                                     brand: "Acme",
                                     links: [NavigationStack.Link("Overview", href: "#", active: true), NavigationStack.Link("Runs", href: "#")],
@@ -1124,7 +1124,7 @@ package struct ShowcasePage: View {
                             }
                         }
                         demoCard("WebUIMenu - header, search, sections, item chrome") {
-                            HStack(alignment: .top, spacing: 16) {
+                            HStack(alignment: .top, spacing: 4) {
                                 Menu(items: [
                                     MenuItem<String>("Profile", icon: .user),
                                     MenuItem<String>("Settings", icon: .settings, hint: "Ctrl ,"),
@@ -1143,11 +1143,11 @@ package struct ShowcasePage: View {
 
                 // 9b. Shell Components
                 section(.shell) {
-                    VStack(spacing: 16) {
+                    VStack(spacing: 4) {
                         Heading("App-frame shell building blocks", level: .h2)
 
                         demoCard("WebUISidebar — full + rail") {
-                            VStack(alignment: .leading, spacing: 12) {
+                            VStack(alignment: .leading, spacing: 3) {
                                 WebUISidebar<SidebarDemoItem>(
                                     items: [
                                         WebUISidebarItem(id: .chat, label: "Chat", icon: .bot, badge: "4"),
@@ -1219,15 +1219,15 @@ package struct ShowcasePage: View {
 
                 // 10. Event Handling
                 section(.events) {
-                    VStack(spacing: 16) {
+                    VStack(spacing: 4) {
                         Heading("Interactive demos with backend event handlers", level: .h2)
                         demoCard("Click Counter") {
-                            VStack(spacing: 16) {
+                            VStack(spacing: 4) {
                                 Paragraph("Click the buttons below. The counter updates via WebSocket.")
                                 Div(class: ClassName(SheetClass.counterDisplay.css)) {
                                     counterValue(state.count)
                                 }
-                                HStack(spacing: 12) {
+                                HStack(spacing: 3) {
                                     Button("−", type: .button).buttonStyle(.primary).controlSize(.lg)
                                         .onFragments(.click, id: ShowcaseRegion.btnDecrement.idToken) { _ in
                                             let next = door.commit { $0.count -= 1 }
@@ -1251,10 +1251,10 @@ package struct ShowcasePage: View {
                             }
                         }
                         demoCard("Form Echo") {
-                            VStack(spacing: 12) {
+                            VStack(spacing: 3) {
                                 Paragraph("Type something and submit — the server echoes it back.")
                                 Form(action: "#", method: "post", id: ShowcaseRegion.echoForm.idToken) {
-                                    VStack(spacing: 12) {
+                                    VStack(spacing: 3) {
                                         LabeledField("Your message:", labelClass: ClassName(SheetClass.demoLabel.css)) { field in
                                             Input(id: field, name: "message", placeholder: "Type something...", type: .text)
                                         }
@@ -1269,7 +1269,7 @@ package struct ShowcasePage: View {
                             }
                         }
                         demoCard("Live Preview") {
-                            VStack(spacing: 12) {
+                            VStack(spacing: 3) {
                                 Paragraph("Type in the input — the preview updates in real time.")
                                 Label("Type here:", for: ShowcaseRegion.previewInput).sheetClass(SheetClass.demoLabel)
                                 Input(id: ShowcaseRegion.previewInput, placeholder: "Type to preview...", type: .text)
@@ -1283,18 +1283,18 @@ package struct ShowcasePage: View {
                             }
                         }
                         demoCard("Tab Content Switching") {
-                            VStack(spacing: 12) {
+                            VStack(spacing: 3) {
                                 Paragraph("Click tabs to switch content via event handlers.")
                                 contentTabs(door)
                                 tabContent(state.activeTab)
                             }
                         }
                         demoCard("Chat - live websocket round-trip") {
-                            VStack(spacing: 12) {
+                            VStack(spacing: 3) {
                                 Paragraph("Send a message: it round-trips over the websocket and the server appends it.")
                                 liveChat(state)
                                 Form(action: "#", method: "post", id: ShowcaseRegion.chatForm.idToken) {
-                                    VStack(spacing: 12) {
+                                    VStack(spacing: 3) {
                                         LabeledField("Message:", labelClass: ClassName(SheetClass.demoLabel.css)) { field in
                                             Input(id: field, name: "message", placeholder: "Say something...", type: .text)
                                         }
@@ -1310,7 +1310,7 @@ package struct ShowcasePage: View {
                             }
                         }
                         demoCard("WebUIMessage, WebUIMarker, WebUIAttachment") {
-                            VStack(spacing: 16) {
+                            VStack(spacing: 4) {
                                 WebUIMessage(name: "Dana", text: "Deploy is green.", time: "09:12")
                                 WebUIMessage(
                                     name: "You",
@@ -1321,7 +1321,7 @@ package struct ShowcasePage: View {
                                 )
                                 WebUIMarker("Yesterday")
                                 WebUIMarker("Pinned", icon: .clock, spread: false)
-                                HStack(alignment: .center, spacing: 12) {
+                                HStack(alignment: .center, spacing: 3) {
                                     WebUIAttachment(name: "release-notes.md", meta: "12 KB - markdown")
                                     WebUIAttachment(name: "screenshot.png", meta: "uploading...", state: .loading)
                                 }
@@ -1340,7 +1340,7 @@ package struct ShowcasePage: View {
 
                 // 11. Charts
                 section(.charts) {
-                    VStack(spacing: 16) {
+                    VStack(spacing: 4) {
                         Heading("WebUIChart suite", level: .h2)
                         Paragraph("Server-rendered inline-SVG charts mirroring the SwiftUI Charts API. No JS dependencies — styling comes from the design-system tokens, and it reflows in dark mode automatically. Each chart declares the width it was designed for (320 units here), so its 12px labels stay 12px and the plot is fully visible at any container width; a container below 92% of that width pans the plot rather than shrinking the text.")
                     }
@@ -1493,10 +1493,10 @@ package struct ShowcasePage: View {
                 }
 
                 section(.theme) {
-                    VStack(spacing: 16) {
+                    VStack(spacing: 4) {
                         Heading("Design tokens and CSS custom properties", level: .h2)
                         demoCard("Color Palette") {
-                            VStack(spacing: 8) {
+                            VStack(spacing: 2) {
                                 colorSwatch("Primary", "--color-primary-500", "#6366f1")
                                 colorSwatch("Success", "--color-success", "#10b981")
                                 colorSwatch("Warning", "--color-warning", "#d97706")
@@ -1506,7 +1506,7 @@ package struct ShowcasePage: View {
                             }
                         }
                         demoCard("Typography Tokens") {
-                            VStack(spacing: 8) {
+                            VStack(spacing: 2) {
                                 tokenRow("Font Sans", "--font-sans")
                                 tokenRow("Font Mono", "--font-mono")
                                 tokenRow("Base Size", "--font-size-base", "1rem")
@@ -1514,7 +1514,7 @@ package struct ShowcasePage: View {
                             }
                         }
                         demoCard("Spacing Scale") {
-                            HStack(spacing: 8) {
+                            HStack(spacing: 2) {
                                 spacingSample("--space-2", "0.5rem")
                                 spacingSample("--space-4", "1rem")
                                 spacingSample("--space-8", "2rem")
@@ -1523,7 +1523,7 @@ package struct ShowcasePage: View {
                             }
                         }
                         demoCard("Border Radius Tokens") {
-                            HStack(spacing: 8) {
+                            HStack(spacing: 2) {
                                 radiusSample("--radius-sm", "4px")
                                 radiusSample("--radius-md", "6px")
                                 radiusSample("--radius-lg", "8px")
@@ -1532,7 +1532,7 @@ package struct ShowcasePage: View {
                             }
                         }
                         demoCard("Shadow Tokens") {
-                            VStack(spacing: 16) {
+                            VStack(spacing: 4) {
                                 shadowSample("--shadow-sm", "Small shadow")
                                 shadowSample("--shadow-md", "Medium shadow")
                                 shadowSample("--shadow-lg", "Large shadow")
@@ -1544,35 +1544,35 @@ package struct ShowcasePage: View {
 
                 // 13. Icons
                 section(.icons) {
-                    VStack(spacing: 16) {
+                    VStack(spacing: 4) {
                         Heading("WebUIIcon suite", level: .h2)
                         Paragraph("Stroke-based inline-SVG icons generated from the `designer/icons/icon-manifest.json` catalog (618 glyphs, Feather/MIT + Lucide/ISC geometry). Each icon inherits `currentColor`, so it takes the surrounding text color by default and recolors with `.foregroundColor(_:)`.")
                         demoCard("Sizes") {
-                            HStack(spacing: 24) {
-                                VStack(spacing: 4) {
+                            HStack(spacing: 6) {
+                                VStack(spacing: 1) {
                                     WebUIIcon(.star, size: .small)
                                     Text(".small").font(.caption).foregroundStyle(.textMuted)
                                 }
-                                VStack(spacing: 4) {
+                                VStack(spacing: 1) {
                                     WebUIIcon(.star, size: .medium)
                                     Text(".medium").font(.caption).foregroundStyle(.textMuted)
                                 }
-                                VStack(spacing: 4) {
+                                VStack(spacing: 1) {
                                     WebUIIcon(.star, size: .large)
                                     Text(".large").font(.caption).foregroundStyle(.textMuted)
                                 }
-                                VStack(spacing: 4) {
+                                VStack(spacing: 1) {
                                     WebUIIcon(.star, size: .extraLarge)
                                     Text(".extraLarge").font(.caption).foregroundStyle(.textMuted)
                                 }
-                                VStack(spacing: 4) {
+                                VStack(spacing: 1) {
                                     WebUIIcon(.star).iconSize(.extraLarge)
                                     Text("iconSize(.extraLarge)").font(.caption).foregroundStyle(.textMuted)
                                 }
                             }
                         }
                         demoCard("Color tokens (currentColor)") {
-                            HStack(spacing: 24) {
+                            HStack(spacing: 6) {
                                 WebUIIcon(.heart, size: .large).foregroundStyle(.danger)
                                 WebUIIcon(.checkCircle, size: .large).foregroundStyle(.success)
                                 WebUIIcon(.alertTriangle, size: .large).foregroundStyle(.warning)
@@ -1582,7 +1582,7 @@ package struct ShowcasePage: View {
                             }
                         }
                         demoCard("Accessible label (role=img)") {
-                            HStack(spacing: 16) {
+                            HStack(spacing: 4) {
                                 WebUIIcon(.search, size: .large, title: "Search")
                                 WebUIIcon(.download, size: .large, title: "Download file")
                                 WebUIIcon(.cloud, size: .large, title: "Cloud storage")
@@ -1591,7 +1591,7 @@ package struct ShowcasePage: View {
                             }
                         }
                         demoCard("In composition (tree + empty state + alert)") {
-                            VStack(spacing: 12) {
+                            VStack(spacing: 3) {
                                 WebUITree<DemoTreeNode>(
                                     nodes: [
                                         WebUITree<DemoTreeNode>.Node(id: .src, label: "src", icon: .folder, children: [
@@ -1608,7 +1608,7 @@ package struct ShowcasePage: View {
                             }
                         }
                         demoCard("Custom geometry (WebUIIconCustom, sanitized)") {
-                            HStack(spacing: 24) {
+                            HStack(spacing: 6) {
                                 WebUIIconCustom(
                                     name: "custom-diamond",
                                     body: "<path d=\"M12 2l9 10-9 10-9-10z\"/><line x1=\"3\" y1=\"12\" x2=\"21\" y2=\"12\"/>",
@@ -1758,12 +1758,12 @@ package struct ShowcasePage: View {
 
     func demoCard<C: View>(_ title: String, @ViewBuilder content: () -> C) -> some View {
         WebUICard(elevation: .outlined) {
-            VStack(spacing: 12) {
+            VStack(spacing: 3) {
                 Heading(title, level: .h3).sheetClass(SheetClass.demoCardTitle)
                 Div(class: ClassName(SheetClass.demoCardBody.css)) {
                     content()
                 }
-            }.padding(.four)
+            }.padding(4)
         }
     }
 
@@ -1774,9 +1774,9 @@ package struct ShowcasePage: View {
     func colorSwatch(_ name: String, _ token: String, _ value: String) -> some View {
         // single class string: a chained .class() on a tag that already
         // carries a class attribute is skipped by attribute injection.
-        HStack(alignment: .center, spacing: 12) {
+        HStack(alignment: .center, spacing: 3) {
             Div(class: ClassName("swatch swatch-\(name.lowercased())")) { Text("") }.width(.px(40)).height(.px(40))
-            VStack(spacing: 2) {
+            VStack(spacing: .px(2)) {
                 Text(name).font(.subheadline).fontWeight(.semibold)
                 Text(token).font(.caption)
                 Text(value).font(.caption)
@@ -1785,7 +1785,7 @@ package struct ShowcasePage: View {
     }
 
     func tokenRow(_ name: String, _ token: String, _ value: String? = nil) -> some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 3) {
             Text(name).font(.subheadline).fontWeight(.semibold).width(.px(120))
             Text(token).font(.caption).width(.px(200))
             if let value {
@@ -1795,7 +1795,7 @@ package struct ShowcasePage: View {
     }
 
     func spacingSample(_ token: String, _ value: String) -> some View {
-        VStack(spacing: 4) {
+        VStack(spacing: 1) {
             Div(class: ClassName(SheetClass.spacingSample.css)) { Text("") }.width(.custom(value)).height(.px(24)).background(.primary)
             Text(token).styled(Style([.fontSize(.xxs)]))
             Text(value).styled(Style([.fontSize(.xxs)]))
@@ -1803,7 +1803,7 @@ package struct ShowcasePage: View {
     }
 
     func radiusSample(_ token: String, _ value: String) -> some View {
-        VStack(spacing: 4) {
+        VStack(spacing: 1) {
             Div(class: ClassName(SheetClass.radiusSample.css)) { Text("") }
                 .width(.px(40)).height(.px(40))
                 .background(.backgroundInset)
@@ -1818,11 +1818,11 @@ package struct ShowcasePage: View {
 
     func shadowSample(_ token: String, _ label: String) -> some View {
         Div(class: ClassName(SheetClass.shadowSample.css)) {
-            VStack(spacing: 4) {
+            VStack(spacing: 1) {
                 Text(label).font(.subheadline).fontWeight(.semibold)
                 Text(token).font(.caption)
-            }.padding(.four)
-        }.padding(.four).background(.backgroundRaised).cornerRadius(.lg)
+            }.padding(4)
+        }.padding(4).background(.backgroundRaised).cornerRadius(.lg)
             .attribute("style", "box-shadow: var(\(token));")
     }
 

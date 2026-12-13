@@ -1,17 +1,8 @@
 // the design vocabulary that both the host and the Embedded-Swift chart
-// engine name: the spacing scale, the semantic colour roles, and the chart
-// series palette. this leaf has no dependencies — the wasm client can carry
-// these enums without dragging in `Logging`, NIO, or `Foundation`.
-
-// MARK: - SpaceToken
-
-/// the spacing scale's named steps, each naming the `--space-N` custom property it renders against.
-public enum SpaceToken: Int, CaseIterable, Sendable, Hashable {
-	case one = 1, two = 2, three = 3, four = 4, five = 5, six = 6
-	case eight = 8, ten = 10, twelve = 12, sixteen = 16, twenty = 20, twentyFour = 24
-
-	public var cssVariable: String { "--space-\(rawValue)" }
-}
+// engine name: the semantic colour roles, the radius and type scales, and the
+// chart series palette. this leaf has no dependencies — the wasm client can
+// carry these enums without dragging in `Logging`, NIO, or `Foundation`. the
+// spacing scale lives in `Space.swift` as one numeric step type.
 
 // MARK: - ColorToken
 
@@ -163,15 +154,6 @@ extension RadiusToken: CSSWritable {
 	/// `var(--radius-…)`.
 	public func writeCSS(into buffer: inout [UInt8]) {
 		writeTokenVariable(rawValue, into: &buffer)
-	}
-}
-
-extension SpaceToken: CSSWritable {
-	/// `var(--space-N)` — the same bytes ``Space`` writes for a sheet step.
-	public func writeCSS(into buffer: inout [UInt8]) {
-		writeStatic("var(--space-", into: &buffer)
-		writeCSSInt(rawValue, into: &buffer)
-		buffer.append(UInt8(ascii: ")"))
 	}
 }
 

@@ -22,7 +22,7 @@ struct WebUIDocumentHarvestTests {
 
 	@Test("a body with two styled elements emits two @layer host rules")
 	func twoStyledElementsEmitTwoRules() {
-		let padding = Style([.padding(.two)])
+		let padding = Style([.padding(2)])
 		let color = Style([.color(.text)])
 		let document = WebUIDocument(
 			body: ViewNode.group([
@@ -45,8 +45,8 @@ struct WebUIDocumentHarvestTests {
 
 	@Test("two elements carrying the same style emit one rule")
 	func identicalStylesEmitOneRule() {
-		let padding = Style([.padding(.two)])
-		let samePadding = Style([.padding(.two)])
+		let padding = Style([.padding(2)])
+		let samePadding = Style([.padding(2)])
 		#expect(padding.token == samePadding.token)
 
 		let document = WebUIDocument(
@@ -184,7 +184,7 @@ struct WebUIDocumentHarvestTests {
 	func nilPolicyIsByteIdentical() {
 		let body = ViewNode.group([
 			ViewNode.element(tag: .p, attributes: [.class(ClassName("card"))], children: .text("hi")),
-			Self.styled(Style([.padding(.two)]), className: "lead", text: "styled"),
+			Self.styled(Style([.padding(2)]), className: "lead", text: "styled"),
 		])
 
 		// no runtime, so no minted nonce: the fixture is fully deterministic and
@@ -323,7 +323,7 @@ struct WebUIDocumentHarvestTests {
 		HTMLClassValidator.onUndefined = { name in seen.withLock { $0.append(name) } }
 		defer { HTMLClassValidator.onUndefined = nil }
 
-		let style = Style([.padding(.four)])
+		let style = Style([.padding(4)])
 		let body = ViewNode.element(tag: .div, attributes: [.styled(style)], children: .text("x"))
 		let html = WebUIDocument(
 			body: body,

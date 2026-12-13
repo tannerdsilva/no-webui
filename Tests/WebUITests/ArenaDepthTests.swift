@@ -198,7 +198,7 @@ struct ArenaDepthTests {
 		.style(.padding, "a&b<c>d\"e'f"),
 		// the typed doors 10.0 added: one plain pair each, same bytes as the
 		// string spelling they replace.
-		.styled(Style([.padding(.two)])),
+		.styled(Style([.padding(2)])),
 		.sheetClass(SheetClass.card),
 		.inputType(.email),
 		.buttonType(.submit),
@@ -592,17 +592,17 @@ struct ArenaDepthTests {
 
 	/// the two styles the depth chain's scope declares.
 	private static let depthStyles: [Style] = [
-		Style([.padding(.two)]),
-		Style([.margin(.two)]),
+		Style([.padding(2)]),
+		Style([.margin(2)]),
 	]
 
 	/// six distinct styles a row can stack: six declarations, six tokens.
 	private static let rowStyles: [Style] = [
-		Style([.padding(.two)]),
+		Style([.padding(2)]),
 		Style([.backgroundColor(.backgroundRaised)]),
 		Style([.cornerRadius(.md)]),
 		Style([.display(.flex)]),
-		Style([.margin(.two)]),
+		Style([.margin(2)]),
 		Style([.color(.text)]),
 	]
 

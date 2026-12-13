@@ -41,8 +41,8 @@ struct StyleFoldingModifiersTests {
 
 	@Test("a folded modifier puts the class on the element and the rule in the sheet")
 	func paddingFolds() {
-		let style = Style([.padding(.four)])
-		let html = Div { Text("x") }.padding(.four).markup.html
+		let style = Style([.padding(4)])
+		let html = Div { Text("x") }.padding(4).markup.html
 
 		// the attribute half: exactly the token, and nothing inline
 		#expect(html == "<div class=\"\(style.token.cssClass)\">x</div>", "got: \(html)")
@@ -50,7 +50,7 @@ struct StyleFoldingModifiersTests {
 		#expect(!html.contains("padding"), "the declaration is still inline: \(html)")
 
 		// the rule half: the document's walk harvested it into the host layer
-		let page = Self.page(Div { Text("x") }.padding(.four))
+		let page = Self.page(Div { Text("x") }.padding(4))
 		#expect(Self.count("@layer host{", in: page.html) == 1, "expected one host block, got: \(page.html)")
 		#expect(page.sheet.ruleCount == 1)
 		#expect(page.sheet.css == Self.rule(style), "the sheet is not the compiled style: \(page.sheet.css)")
@@ -64,7 +64,7 @@ struct StyleFoldingModifiersTests {
 		// would have rendered bare. a text node is the same question asked where the
 		// answer is visible: content with no element keeps the settle path's bytes
 		// (a span carrying the token), and the style still reaches the sheet.
-		let style = Style([.padding(.four)])
+		let style = Style([.padding(4)])
 		let node = ViewNode.text("plain").styled(style)
 		#expect(node.markup.html == "<span class=\"\(style.token.cssClass)\">plain</span>", "got: \(node.markup.html)")
 
@@ -80,7 +80,7 @@ struct StyleFoldingModifiersTests {
 	func foldKeepsStableID() {
 		// the scope node renders no bytes, so the stable id has to travel past it:
 		// a control that settled a binding under `btn` must still name `btn`.
-		let folded = Div(id: "btn") { Text("x") }.padding(.four)
+		let folded = Div(id: "btn") { Text("x") }.padding(4)
 		#expect(folded.stableID == "btn", "the fold dropped the stable id")
 		#expect(folded.markup.html.hasPrefix("<div id=\"btn\" class=\"w-"), "got: \(folded.markup.html)")
 	}
@@ -91,7 +91,7 @@ struct StyleFoldingModifiersTests {
 		// attribute settles into the element root rather than being wrapped
 		// around the catalog. if it were wrapped, the closure would re-render
 		// with no manifest and the class would ship with no rule behind it.
-		let style = Style([.padding(.four)])
+		let style = Style([.padding(4)])
 		let node = Div { Text("x") }.styled(style).onClick { _ in .refresh }
 		let page = Self.page(node)
 
@@ -106,7 +106,7 @@ struct StyleFoldingModifiersTests {
 		// `.rawRender` node. its closure used to render through the
 		// non-harvesting door, so a catalog the wrapper hid reached no sheet:
 		// the class shipped and the rule did not.
-		let style = Style([.padding(.four)])
+		let style = Style([.padding(4)])
 		let target = ProbeTarget.section
 		let body = ViewNode.styleScope([style], children: .element(tag: .div, children: .text("x")))
 			.region(target)
@@ -141,7 +141,7 @@ struct StyleFoldingModifiersTests {
 		var rows: [ViewNode] = []
 		rows.reserveCapacity(1_000)
 		for index in 0..<1_000 {
-			rows.append(Div { Text("row \(index)") }.padding(.four))
+			rows.append(Div { Text("row \(index)") }.padding(4))
 		}
 		let page = Self.page(ViewNode.group(rows))
 
@@ -154,10 +154,10 @@ struct StyleFoldingModifiersTests {
 
 	@Test("two different styles emit two rules")
 	func differentStylesEmitTwoRules() {
-		let padding = Style([.padding(.four)])
+		let padding = Style([.padding(4)])
 		let color = Style([.backgroundColor(.primary)])
 		let page = Self.page(ViewNode.group([
-			Div { Text("one") }.padding(.four),
+			Div { Text("one") }.padding(4),
 			Div { Text("two") }.background(.primary),
 		]))
 
@@ -170,14 +170,14 @@ struct StyleFoldingModifiersTests {
 
 	@Test("a stacked chain is one rule carrying both declarations")
 	func stackedChainMergesIntoOneRule() {
-		let merged = Style([.padding(.four), .backgroundColor(.primary)])
-		let html = Div { Text("x") }.padding(.four).background(.primary).markup.html
+		let merged = Style([.padding(4), .backgroundColor(.primary)])
+		let html = Div { Text("x") }.padding(4).background(.primary).markup.html
 
 		// the class is the merged token — the intermediate one was rewritten away,
 		// so nothing names a rule the sheet does not carry
 		#expect(html == "<div class=\"\(merged.token.cssClass)\">x</div>", "got: \(html)")
 
-		let page = Self.page(Div { Text("x") }.padding(.four).background(.primary))
+		let page = Self.page(Div { Text("x") }.padding(4).background(.primary))
 		#expect(page.sheet.ruleCount == 1, "the chain stacked rules instead of merging: \(page.sheet.css)")
 		#expect(
 			page.sheet.css.contains(".\(merged.token.cssClass){padding:var(--space-4);background-color:var(--color-primary-500);}"),
@@ -188,8 +188,8 @@ struct StyleFoldingModifiersTests {
 	@Test("a branch carries its own declarations: one style ships a media-only override")
 	func scopedBranchCarriesItsOwnDeclarations() {
 		let base = Style(
-			[.padding(.four)],
-			branches: [.scoped(.media("(max-width: 720px)"), declarations: [.padding(.two)])]
+			[.padding(4)],
+			branches: [.scoped(.media("(max-width: 720px)"), declarations: [.padding(2)])]
 		)
 		let sheet = StyleCompiler.compile([base])
 		#expect(sheet.ruleCount == 1)
@@ -203,7 +203,7 @@ struct StyleFoldingModifiersTests {
 
 		// an override-only style (no base declarations) ships the query and no
 		// empty `.<token>{}` rule
-		let override = Style([], branches: [.scoped(.media("(max-width: 720px)"), declarations: [.padding(.two)])])
+		let override = Style([], branches: [.scoped(.media("(max-width: 720px)"), declarations: [.padding(2)])])
 		let only = StyleCompiler.compile([override])
 		#expect(only.ruleCount == 1, "the override shipped no rule: \(only.css)")
 		#expect(!only.css.contains(".\(override.token.cssClass){}"), "an empty base rule shipped: \(only.css)")
@@ -214,7 +214,7 @@ struct StyleFoldingModifiersTests {
 
 		// the declarations fold into the token: two deltas are two rules, so one
 		// override can never be deduped into another
-		let other = Style([], branches: [.scoped(.media("(max-width: 720px)"), declarations: [.padding(.three)])])
+		let other = Style([], branches: [.scoped(.media("(max-width: 720px)"), declarations: [.padding(3)])])
 		#expect(other.token != override.token)
 		#expect(StyleCompiler.compile([override, other]).ruleCount == 2)
 	}
@@ -225,7 +225,7 @@ struct StyleFoldingModifiersTests {
 		// `:hover` branch applies to the declarations beside it, so folding a new
 		// declaration into that rule would put it under the branch too.
 		let hovered = Style([.backgroundColor(.primary)], branches: [.state(.hover)])
-		let page = Self.page(Div { Text("x") }.styled(hovered).padding(.four))
+		let page = Self.page(Div { Text("x") }.styled(hovered).padding(4))
 		#expect(page.sheet.ruleCount == 2, "expected two rules, got \(page.sheet.ruleCount)")
 	}
 
@@ -302,7 +302,7 @@ struct StyleFoldingModifiersTests {
 /// a catalog whose rules exist even for branches no page takes — the shape a
 /// component's `allStyles` has.
 private enum ProbeScope: StyleScope {
-	static let padding = Style([.padding(.two)])
+	static let padding = Style([.padding(2)])
 	static let layout = Style([.display(.flex), .alignItems(.center)])
 
 	static var allStyles: [Style] { [padding, layout] }

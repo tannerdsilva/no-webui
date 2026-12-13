@@ -1,8 +1,8 @@
 // the typed custom-property handle.
 //
 // a `StyleVar` is a css custom property whose Swift value type is part of its
-// own name: `StyleVar<SpaceToken>` can only be written with a `SpaceToken` and
-// only read back as one. the name is minted from the declaration site, so two
+// own name: `StyleVar<Space>` can only be written with a `Space` and only read
+// back as one. the name is minted from the declaration site, so two
 // variables declared in different places never collide, and the same declaration
 // always mints the same name across processes — a host render and a wasm island
 // re-render agree without exchanging a string.

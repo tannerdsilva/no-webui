@@ -215,9 +215,9 @@ struct PrimitiveRenderTests {
 
 	@Test("a modifier on a primitive lands in its own tag")
 	func modifierOnPrimitive() {
-		let padding = Style([.padding(.four)])
+		let padding = Style([.padding(4)])
 		#expect(Heading("Hi", level: .h2).class("c").markup.html == "<h2 class=\"c\">Hi</h2>")
-		#expect(Button("Go").padding(.four).markup.html
+		#expect(Button("Go").padding(4).markup.html
 			== "<button type=\"submit\" class=\"\(padding.token.cssClass)\">Go</button>")
 	}
 }

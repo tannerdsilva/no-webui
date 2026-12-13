@@ -86,12 +86,6 @@ extension View {
     }
 
     // MARK: - Spacing
-    public consuming func padding(_ token: SpaceToken) -> ViewNode {
-        let node = viewNode
-        _ = consume self
-        return node.styled(SingleTokenStyles.padding(Space(UInt16(token.rawValue))))
-    }
-
     /// one numeric spacing step all round: `padding: var(--space-N);`.
     ///
     /// ``Space`` carries every step, so a layout that needs `--space-7` or a
@@ -105,14 +99,14 @@ extension View {
     }
 
     // MARK: - Edge Spacing
-    /// one token on one side: `padding-left: var(--space-N);`.
+    /// one step on one side: `padding-left: var(--space-N);`.
     ///
-    /// `token` defaults to `.four`, the scale step the no-argument
-    /// `.padding()` uses, so `.padding(.top)` is the one-sided spelling of it.
-    public consuming func padding(_ edge: Edge, _ space: SpaceToken = .four) -> ViewNode {
+    /// `space` defaults to `4`, the step the no-argument `.padding()` uses, so
+    /// `.padding(.top)` is the one-sided spelling of it.
+    public consuming func padding(_ edge: Edge, _ space: Space = 4) -> ViewNode {
         let node = viewNode
         _ = consume self
-        return node.dynamicStyle(.custom("padding-\(edge.cssName)"), "var(\(space.cssVariable))")
+        return node.dynamicStyle(.custom("padding-\(edge.cssName)"), space.cssText)
     }
 
     // MARK: - Fill
@@ -1007,15 +1001,15 @@ extension View {
         return node.dynamicStyle(.fontFamily, "var(--font-mono)")
     }
 
-    /// one spacing token all round: `padding: var(--space-4);` — SwiftUI's `.padding()`.
+    /// one spacing step all round: `padding: var(--space-4);` — SwiftUI's `.padding()`.
     public consuming func padding() -> ViewNode {
         let node = viewNode
         _ = consume self
         return node.styled(SingleTokenStyles.padding(Space(4)))
     }
 
-    /// one token on both sides of an axis: two longhand declarations, in one bag.
-    public consuming func padding(_ axis: SpacingAxis, _ space: SpaceToken = .four) -> ViewNode {
+    /// one step on both sides of an axis: two longhand declarations, in one bag.
+    public consuming func padding(_ axis: SpacingAxis, _ space: Space = 4) -> ViewNode {
         let first: Edge
         let second: Edge
         switch axis {
@@ -1029,8 +1023,8 @@ extension View {
         let node = viewNode
         _ = consume self
         return node.dynamicStyles([
-            (.custom("padding-\(first.cssName)"), "var(\(space.cssVariable))"),
-            (.custom("padding-\(second.cssName)"), "var(\(space.cssVariable))"),
+            (.custom("padding-\(first.cssName)"), space.cssText),
+            (.custom("padding-\(second.cssName)"), space.cssText),
         ])
     }
 

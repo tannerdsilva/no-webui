@@ -436,7 +436,7 @@ enum DemoPageStyles: StyleScope {
 	static let page = Style(decls(
 		.maxWidth(.px(1000)),
 		.raw(.margin, "0 auto"),
-		.padding(.eight),
+		.padding(8),
 		.display(.flex),
 		.raw(.flexDirection, "column"),
 		.raw(.gap, "var(--space-5)")
@@ -497,7 +497,7 @@ enum DemoPageStyles: StyleScope {
 	/// the sse log box.
 	static let log = Style(decls(
 		.margin(.zero),
-		.padding(.three),
+		.padding(3),
 		.raw(.custom("background"), "var(--color-surface-muted, #f3f4f6)"),
 		.cornerRadius(.px(8)),
 		.raw(.fontFamily, "ui-monospace, SFMono-Regular, Menlo, monospace"),

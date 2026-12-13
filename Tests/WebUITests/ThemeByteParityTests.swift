@@ -169,7 +169,7 @@ struct ThemeByteParityDocumentTests {
 	@Test("an inlined page joins the design sheet, the harvest and the theme")
 	func inlinedPageJoinsInOrder() {
 		let document = WebUIDocument(
-			body: Div { Text("x") }.padding(.four),
+			body: Div { Text("x") }.padding(4),
 			title: "parity",
 			includeRuntime: false,
 			theme: ParityFixtures.full,
@@ -188,7 +188,7 @@ struct ThemeByteParityDocumentTests {
 	@Test("a linked page joins the harvest and the theme")
 	func linkedPageJoinsHarvestAndTheme() {
 		let document = WebUIDocument(
-			body: Div { Text("x") }.padding(.four),
+			body: Div { Text("x") }.padding(4),
 			title: "parity",
 			includeRuntime: false,
 			theme: ParityFixtures.full
@@ -203,7 +203,7 @@ struct ThemeByteParityDocumentTests {
 	@Test("a linked theme sheet keeps the theme bytes out of the page")
 	func linkedThemeSheetIsNotInlined() {
 		let document = WebUIDocument(
-			body: Div { Text("x") }.padding(.four),
+			body: Div { Text("x") }.padding(4),
 			title: "parity",
 			includeRuntime: false,
 			theme: ParityFixtures.full,
@@ -217,13 +217,13 @@ struct ThemeByteParityDocumentTests {
 	@Test("a standard theme leaves the page's css untouched")
 	func standardThemeAddsNoBytes() {
 		let plain = WebUIDocument(
-			body: Div { Text("x") }.padding(.four),
+			body: Div { Text("x") }.padding(4),
 			title: "parity",
 			includeRuntime: false,
 			stylesheetURL: nil
 		)
 		let themed = WebUIDocument(
-			body: Div { Text("x") }.padding(.four),
+			body: Div { Text("x") }.padding(4),
 			title: "parity",
 			includeRuntime: false,
 			theme: .standard,

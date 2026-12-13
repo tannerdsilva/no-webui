@@ -88,13 +88,14 @@ struct ZeroLegacySurfaceTests {
 				),
 				Allowance(
 					path: "Sources/WebUIWire/Layouts.swift",
-					count: 5,
+					count: 3,
 					why: """
-						`vstack`, `hstack`, `zstack`, `scrollview`, `grid` — the wire leaf is the \
-						bottom of the graph, so `SheetClass` (generated into `WebUIDesignSystem`) \
-						is unreachable by construction. `LayoutStyles` in `CSSRule.swift` declares \
-						them; `scrollview` is declared there and nowhere else, so no generated \
-						token exists for it even in principle.
+						`zstack`, `scrollview`, `grid` — the wire leaf is the bottom of the graph, \
+						so `SheetClass` (generated into `WebUIDesignSystem`) is unreachable by \
+						construction. `LayoutStyles` in `CSSRule.swift` declares them; `scrollview` \
+						is declared there and nowhere else, so no generated token exists for it even \
+						in principle. the two stacks left this door: their class is a compile-time \
+						`StaticString` (`.staticClass`), so no `String` is built to spell it.
 						"""
 				),
 				Allowance(
@@ -314,11 +315,12 @@ struct ZeroLegacySurfaceTests {
 				),
 				Allowance(
 					path: "Sources/WebUIWire/Layouts.swift",
-					count: 4,
+					count: 2,
 					why: """
-						`gap:<n>px;` and `display:grid;place-items:…` on the stack and grid \
-						layouts. `Layouts` predates the typed style surface and its gap bytes are \
-						pinned by `TypedPrimitivesTests`.
+						`display:grid;place-items:…` on `ZStack` and the track template on `Grid`. \
+						both predate the typed style surface and their bytes are pinned by \
+						`TypedPrimitivesTests`. the stacks' gaps left this door: they are typed \
+						`Style` rules now, addressed by the style's own token.
 						"""
 				),
 			]
