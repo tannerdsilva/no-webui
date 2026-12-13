@@ -421,15 +421,16 @@ enum SmokeClass: String, Sendable, CSSClass, SheetClassToken {
 /// the catalog rides the page body (``View/styleScope(_:)``), so the document's
 /// own render walk harvests it: a style a branch did not take today still ships
 /// its rule.
-enum SmokeStyle: StyleScope {
-	/// every style the page can render, in the order the old block listed them.
-	static var allStyles: [Style] {
-		[
-			page, pageNarrow, header, headerTitle, subtitle, content, card, cardHeading,
-			actions, counterValue, echoOut, echoText, tableWrap, chart, hint,
-		]
-	}
-
+///
+/// conformance and catalog both come from `@StyleScope`: the macro emits
+/// `allStyles` as this enum's members in declaration order — the order the old
+/// page-scoped block listed them — plus the ``StyleScope/writeStyles(into:)``
+/// byte door. `pageNarrow` carries a `@media` branch, which the macro's
+/// compile-time fold cannot read, so the scope takes the runtime
+/// ``StyleCompiler`` path; that is the same body the hand-written conformer
+/// spelled, so the served sheet's bytes do not move.
+@StyleScope
+enum SmokeStyle {
 	/// the page frame: one centred column, bounded and spaced by tokens.
 	static let page = Style(decls(
 		.maxWidth(.rem(56)),
