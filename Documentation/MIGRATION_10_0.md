@@ -26,6 +26,13 @@ this guide names that have since landed are the media-only override (§2.4) and 
 multipart file subscript (§5.3); `DocsLite.styles` and the canva pages'
 `rawStyles` are gone (§8).
 
+**13.0 changes two spellings this guide uses.** `SpaceToken` is deleted and the
+spacing vocabulary is numeric — `.four` is `4`, and a step is 4px — so the
+`StyleVar`/`StyleDecl` and `.padding` samples below are shown with the numeric
+step; `CSSDeclaration` is a bridge that `CSSRule` still accepts, with `[StyleDecl]`
+as the canonical declaration list. read `Documentation/MIGRATION_13_0.md` for the
+`px / 4` table and everything else that moved.
+
 ## 1. the short version
 
 | area | 9.x | 10.0 |
@@ -84,8 +91,8 @@ a string; its 21 named cases cover what the framework emits, and
 a custom property whose value type is part of its name is a `StyleVar`:
 
 ```swift
-let gutter = StyleVar<SpaceToken>("gutter")
-let declaration = StyleDecl.set(gutter, .four)   // --v-<8 base36>: var(--space-4);
+let gutter = StyleVar<Space>("gutter")
+let declaration = StyleDecl.set(gutter, 4)   // --v-<8 base36>: var(--space-4);
 ```
 
 the name is minted from the declaration site's `file`, `line` and key, so two
@@ -168,7 +175,7 @@ island's `Styles` associated type.
 
 ```swift
 let narrow = Style(
-    [.padding(.four)],
+    [.padding(4)],
     branches: [.media("(max-width: 720px)")]
 )
 ```
@@ -186,7 +193,7 @@ now:
 ```swift
 let narrow = Style(
     [],
-    branches: [.scoped(.media("(max-width: 720px)"), declarations: [.padding(.four)])]
+    branches: [.scoped(.media("(max-width: 720px)"), declarations: [.padding(4)])]
 )
 ```
 
@@ -222,7 +229,7 @@ the fold/inline split is not uniform, and the split is byte-pinned:
 
 | folds into a `Style` | stays inline |
 |---|---|
-| `.padding()` / `.padding(_: SpaceToken)` | `.padding(_: Int)`, `.padding(_: SpacingAxis, _:)`, edge padding longhands |
+| `.padding()` / `.padding(_: Space)` | `.padding(_: SpacingAxis, _:)`, edge padding longhands |
 | `.background(_: ColorToken)` | `.background(_: String)` (deprecated) |
 | `.foregroundStyle(_: ColorToken)` | `.foregroundColor(_:)` (deprecated) |
 | `.font(_: TextStyle)` / `.font(_:weight:)` | `.font(size:weight:)` (deprecated), `.fontWeight(_:)`, `.bold()`, `.italic()`, `.monospaced()` |
@@ -354,7 +361,7 @@ distinction is the point: a minted identity is not a link target.
 `FieldID` remains the string-backed id for a form field's element (it conforms
 to `ExpressibleByStringLiteral`); it is the door `Label(for:)` and the control
 markers use, not a `DOMTarget`. `DataKey<Value: StyleValue>` is the typed
-`data-*` key: `.data(DataKey<SpaceToken>("gap"), .four)` writes the value's
+`data-*` key: `.data(DataKey<Space>("gap"), 4)` writes the value's
 canonical css text.
 
 ### 4.2 a typed patch

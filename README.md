@@ -61,7 +61,7 @@ import WebUI
 import WebUIDesignSystem
 
 let page = WebUIDocument(title: "My App") {
-    VStack(spacing: 16) {
+    VStack(spacing: 4) {                     // 4 steps of 4px = 16px
         Button("Click me", type: .button).buttonStyle(.primary).controlSize(.lg)
         WebUICard(elevation: .elevated) {
             Text("Hello, world!")
@@ -212,6 +212,7 @@ See `designer/README.md` for the full designer guide.
 - `Documentation/LAYOUTS.md` — layout primitives reference
 - `Documentation/MIGRATION_2_0.md` — the 2.0 migration guide: every 1.x spelling that changed, wave by wave
 - `Documentation/MIGRATION_12_0.md` — the 12.0 retirement guide: every removed declaration and its replacement
+- `Documentation/MIGRATION_13_0.md` — the 13.0 guide: numeric `Space` (`px / 4`), the stacks' typed gap, typed `StyleDecl` declarations, `RawCSSValue`, `@StyleScope`, and the measured bench
 - `Documentation/DESIGN_NOTES.md` — decisions made on the strength of a measurement, with the measurement written down
 - `Documentation/GETTING_STARTED.md` — getting started guide
 - `Documentation/ASSEMBLY.md` — project tooling and the build/verification stage map

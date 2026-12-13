@@ -2,6 +2,73 @@
 
 all notable changes to this project are documented here.
 
+## [13.0.0] — 2026-12-13 — the string-free release
+
+13.0 takes the strings out of the render path. a style declaration is a closed
+sum that stores no `String`, a spacing step is a number instead of a named case,
+a stack's gap is a typed rule instead of an inline `style=` declaration, and a
+host's style catalog can be folded to bytes at compile time. one type is
+deleted — `SpaceToken` — and one is demoted to a bridge — `CSSDeclaration`. the
+migration guide is `Documentation/MIGRATION_13_0.md`, and its `px / 4` table is
+the one mechanical step a call site needs.
+
+- **breaking (`SpaceToken` deleted):** the 12-case spacing enum and its
+  `cssVariable` are gone. `Space` is a `UInt16` step count with the same
+  literal door: `4` is `var(--space-4)`, `7` is
+  `calc(var(--space-1) * 7)`, and a step is 4px (`--space-1` is `0.25rem`). the
+  token-named doors move with it — `.padding(.four)` → `.padding(4)`,
+  `.padding(.top, .four)` → `.padding(.top, 4)`, `StyleVar<SpaceToken>` →
+  `StyleVar<Space>`. `Space` conforms to `StyleValue` and `CSSWritable`.
+- **breaking (`VStack`/`HStack(spacing:)`):** `spacing: Int = 8` (px, written
+  inline as `gap:<n>px;`) is now `spacing: Space = 2` (8px) with a
+  `spacing: CSSLength` overload; the stored property is `gap: StyleDecl` and the
+  gap is a harvested rule — `class="vstack align-flex-start w-hzggehd5"` plus
+  `.w-hzggehd5{gap:var(--space-2);}` in `@layer host`, nothing inline. the
+  alignment class is a compile-time `StaticString` per case. **`Grid(spacing:)`
+  is unchanged** (`Int`, px, inline), so a converted stack and an unconverted
+  grid read differently — convert per site.
+- **breaking (`StyleDecl` is a closed sum):** the factories keep their names and
+  signatures but carry typed values instead of a `(property, value)` string pair
+  (17 bytes of payload in a 24-byte stride). `CSSRule`, `CSSKeyframes` and
+  `CSSFontFace` take `[StyleDecl]`. `property` and `value` remain as projections
+  of the byte pass.
+- **deprecated-in-fact (`CSSDeclaration`):** the pair door survives only as a
+  `@_disfavoredOverload` bridge on `CSSRule` that lowers each pair to
+  `.custom(property, RawCSSValue.authored(value))`. nothing in the framework
+  builds one, and it retires with the type; `TokenOverrides.declarations()` is
+  the last internal site on it.
+- **new:** `RawCSSValue` — the one raw escape hatch, with an `authored(_:)` door
+  that works in an embedded build, an `init?(validating:)` door that refuses
+  `;`, `{`, `}`, `/*` and `</style`, an `isValid` verdict, and an
+  `ExpressibleByStringLiteral` conformance that is **host-only**.
+- **new:** the two byte sinks — `CSSWritable.writeCSS(into:)` (with
+  `foldCSSHash(into:)` as the default token fold) and
+  `HTMLAttributeWritable.writeAttribute(into:)`, which `AttributeRepresentable`
+  now refines so a custom attribute writes into the caller's buffer instead of
+  returning a `String`.
+- **new:** the `@StyleScope` macro (declared in `WebUIWire`, implemented in the
+  `WebUIDesignSystemMacros` target). it synthesizes
+  `allStyles` and a byte-sink `writeStyles(into:)` for an enum of `static let`
+  styles and, when every member is a closed `Style([...])` literal, folds the
+  `@layer host` sheet to a byte literal at compile time. a composed member (a
+  variadic helper, a computed `static var`, a style with branches) degrades the
+  scope to `StyleCompiler.write` — the same bytes — and reports one compile-time
+  `note`. the host enum must be `internal` or wider: a `private` scope cannot
+  satisfy `StyleScope`'s witnesses.
+- **new:** `Style.overriding(_:)` replaces the declaration that names the same
+  property **in place**; `Style[property: CSSProperty]` reads a declaration back
+  by the css property it names.
+- **measured:** frozen surface **11,278 symbols across 12 modules**
+  (`11,059 → 11,278`, +219); 174 `DesignToken` cases; 96 public `WebUI*` structs
+  in `WebUIDesignSystem`; 4,231 `@Test` declarations across 6 test targets;
+  `StyleDecl` at 67 factories across 58 names; the showcase artifact **172,029
+  bytes** (the `markup` door, −3,074 from 175,103); `WebUIProbe bench` on a
+  release build — **32,872 allocations** and ~5.1–5.5 ms per showcase render
+  (173,574 bytes through the typed document door).
+- **unchanged on purpose:** `Grid`, `Spacer` and `ZStack` keep their `Int`/inline
+  emission; a grid's gap shares one declaration with its track list, `Spacer`'s
+  `minSize` is a floor, and a stack's gap is the only one with a step scale.
+
 ## [12.0.0] — 2026-12-12 — the retirement release
 
 the declarations the `5.0`–`11.0` cycles carried as `@available(*, deprecated, …)`

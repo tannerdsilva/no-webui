@@ -4,62 +4,98 @@ The layout primitives render as `<div>` elements with flexbox/grid CSS classes
 from `LayoutStyles.complete` (shipped via the design system css). each layout
 takes its own parameters — see per-section signatures below.
 
+the `html` blocks show the rendered element structure: one line per child only
+where a child is an element. the render puts no whitespace between children, so
+two text children ship back to back; `…` marks an elided attribute or child.
+
+## spacing: the stack gap is a rule, not an attribute
+
+`VStack` and `HStack` take a numeric `Space` **step**, not a pixel count: a step
+is 4px (`--space-1` is `0.25rem`), the default is `2` (8px), and the sheet
+declares thirteen steps (`0, 1, 2, 3, 4, 5, 6, 8, 10, 12, 16, 20, 24`) as their
+own custom property. any other step is still typed and renders as a multiple of
+the base unit: `spacing: 7` is `calc(var(--space-1) * 7)` = 28px.
+
+the gap is **not** written inline. the stack names one harvested class
+(`w-` + eight base36) and the declaration rides that class's rule in
+`@layer host`:
+
+```css
+.w-hzggehd5{gap:var(--space-2);}
+```
+
+so the showcase page's stacks — nine distinct gaps across 132 call sites — ship
+nine rules and no `style=` attribute at all. `spacing: .px(10)` is the
+`CSSLength` door for a gap the step scale cannot name; it is a rule too
+(`.w-p0v1v849{gap:10px;}`), just not a scale step.
+
+`Grid` did **not** move: `Grid(spacing:)` is still an `Int` in px, because its
+gap shares one inline declaration with its `grid-template-columns`. a page can
+therefore hold `VStack(spacing: 16)` (64px) beside `Grid(spacing: 16)` (16px) —
+read the parameter, not the number.
+
 ## VStack
 
 Stacks children vertically (column direction).
 
 ```swift
-VStack(spacing: 16, alignment: .center) {
+VStack(alignment: .center, spacing: 4) {
     Text("Item 1")
     Text("Item 2")
     Text("Item 3")
 }
 ```
 
-**Signature:** `VStack(alignment: HorizontalAlignment = .leading, spacing: Int = 8, @ViewBuilder content:)`
+**Signature:** `VStack(alignment: HorizontalAlignment = .leading, spacing: Space = 2, @ViewBuilder content:)`
+— plus `VStack(alignment:spacing: CSSLength, content:)` for a gap the step scale
+cannot name. the gap is stored as `gap: StyleDecl`.
 
-**HTML output:**
+**HTML output** (`spacing: 4`, so the rule is `.w-etcz5l67{gap:var(--space-4);}`):
 
 ```html
-<div class="vstack spacing-16 align-center">
-    <span>Item 1</span>
-    <span>Item 2</span>
-    <span>Item 3</span>
+<div class="vstack align-center w-etcz5l67">
+Item 1Item 2Item 3
 </div>
 ```
 
-**CSS:** `display: flex; flex-direction: column`
+`Text` renders escaped text and frames no element, and the stack adds no
+whitespace between children, so the three texts sit back to back inside the two
+newlines the render writes around the group. a child that needs to be an element
+(`Div`, `Span`, a control) brings its own tags.
 
-**Alignment options:** `.leading` (align-flex-start), `.center` (align-center),
-`.trailing` (align-flex-end) — horizontal alignment of the children within the
-column.
+**CSS:** `display: flex; flex-direction: column` from the `.vstack` rule, and the
+gap from the `w-…` rule the element names.
+
+**Alignment options:** `.leading` (`align-flex-start`), `.center`
+(`align-center`), `.trailing` (`align-flex-end`) — horizontal alignment of the
+children within the column. the class is a compile-time `StaticString`, one of
+three literals the type declares.
 
 ## HStack
 
 Arranges children horizontally (row direction).
 
 ```swift
-HStack(spacing: 8, alignment: .center) {
-    WebUIButton("Save", variant: .primary)
-    WebUIButton("Cancel", variant: .ghost)
+HStack(alignment: .center, spacing: 2) {
+    Button("Save", type: .button).buttonStyle(.primary)
+    Button("Cancel", type: .button).buttonStyle(.ghost)
 }
 ```
 
-**Signature:** `HStack(alignment: VerticalAlignment = .center, spacing: Int = 8, @ViewBuilder content:)`
+**Signature:** `HStack(alignment: VerticalAlignment = .center, spacing: Space = 2, @ViewBuilder content:)`
+— plus the `spacing: CSSLength` overload. the alignment options are `.top`
+(`align-flex-start`), `.center` (`align-center`) and `.bottom`
+(`align-flex-end`), vertical alignment within the row.
 
-**HTML output:**
+**HTML output** (`spacing: 2`; each button's own class list is the style's, elided here):
 
 ```html
-<div class="hstack spacing-8 align-center">
-    <button class="button button--primary">Save</button>
-    <button class="button button--ghost">Cancel</button>
+<div class="hstack align-center w-hzggehd5">
+<button class="…" type="button">Save</button><button class="…" type="button">Cancel</button>
 </div>
 ```
 
-**CSS:** `display: flex; flex-direction: row`
-
-**Alignment options:** `.top` (align-flex-start), `.center` (align-center),
-`.bottom` (align-flex-end) — vertical alignment of the children within the row.
+**CSS:** `display: flex; flex-direction: row` from `.hstack`, plus the gap rule.
 
 ## ZStack
 
@@ -71,7 +107,7 @@ so children paint in order and overlap.
 ZStack {
     Image(src: "/background.jpg", alt: "Background")
     Text("Overlay text")
-        .font(size: 24, weight: "700")
+        .font(.title3, weight: .bold)
 }
 ```
 
@@ -81,14 +117,14 @@ ZStack {
 
 ```html
 <div class="zstack" style="display:grid;place-items:center center;">
-    <img src="/background.jpg" alt="Background">
-    <span style="font-size:24px;font-weight:700">Overlay text</span>
+<img src="/background.jpg" alt="Background">Overlay text
 </div>
 ```
 
 **CSS:** `display: grid; place-items: <h-align> <v-align>` (the `.zstack` rule
 pair is `.zstack` + `.zstack > *`, both shipped in `LayoutStyles.complete`).
 `alignment` and `verticalAlignment` control where children sit within the cell.
+`ZStack` takes no spacing: it has no main axis to space.
 
 ## Spacer
 
@@ -107,15 +143,14 @@ HStack {
 **HTML output:**
 
 ```html
-<div class="hstack">
-    <span>Left</span>
-    <div class="spacer" style="flex:1;min-width:0px;min-height:0px"></div>
-    <span>Right</span>
+<div class="hstack align-center w-hzggehd5">
+Left<div class="spacer" style="flex:1;min-width:0px;min-height:0px"></div>Right
 </div>
 ```
 
 **CSS:** `flex: 1` on the `.spacer` class; `minSize` sets a floor on
-`min-width`/`min-height` so the gap cannot collapse to nothing.
+`min-width`/`min-height` so the gap cannot collapse to nothing. `minSize` is
+**px**, like `Grid`'s spacing — it is a floor, not a design-system step.
 
 ## ScrollView
 
@@ -123,7 +158,7 @@ Creates a scrollable container.
 
 ```swift
 ScrollView {
-    VStack(spacing: 8) {
+    VStack(spacing: 2) {
         for i in 1...50 {
             Text("Row \(i)")
         }
@@ -139,7 +174,7 @@ a bounded scroll box is needed.
 
 ```html
 <div class="scrollview">
-    <div class="vstack spacing-8">...</div>
+<div class="vstack align-flex-start w-hzggehd5">...</div>
 </div>
 ```
 
@@ -158,14 +193,13 @@ Grid(columns: .fraction(3), spacing: 16) {
 ```
 
 **Signature:** `Grid(columns: GridColumns = .fraction(2), spacing: Int = 16, @ViewBuilder content:)`
+— `spacing` is **px**, inline, and not a `Space` step (see the note at the top).
 
 **HTML output:**
 
 ```html
 <div class="grid" style="display:grid;grid-template-columns:repeat(3, 1fr);gap:16px;">
-    <div class="card">...</div>
-    <div class="card">...</div>
-    ...
+<div class="card">…</div><div class="card">…</div>…
 </div>
 ```
 
@@ -186,29 +220,32 @@ Grid(columns: .fraction(3), spacing: 16) {
 Layouts nest arbitrarily:
 
 ```swift
-VStack(spacing: 24) {
-    // Header
-    HStack(spacing: 16, alignment: .center) {
+VStack(spacing: 6) {                                   // 24px
+    HStack(alignment: .center, spacing: 4) {           // 16px
         WebUIAvatar(initials: "JD", size: .md)
-        VStack(spacing: 2) {
-            Text("John Doe").font(size: 18, weight: "600")
-            Text("Online").foregroundColor(.textMuted)
+        VStack(spacing: .px(2)) {                      // 2px: off the step scale
+            Text("John Doe").font(.subheadline, weight: .semibold)
+            Text("Online").foregroundStyle(.textMuted)
         }
         Spacer()
-        WebUIBadge("Admin", variant: .primary)
+        WebUIBadge("Admin", tone: .primary)
     }
 
     // Content
-    Grid(columns: .fraction(2), spacing: 16) {
+    Grid(columns: .fraction(2), spacing: 16) {         // 16px, and px because it is a grid
         WebUICard { Text("Stats") }
         WebUICard { Text("Activity") }
     }
 
     // Footer
-    HStack(spacing: 8) {
-        WebUIButton("Save", variant: .primary)
-        WebUIButton("Cancel", variant: .ghost)
+    HStack(spacing: 2) {                               // 8px
+        Button("Save", type: .button).buttonStyle(.primary)
+        Button("Cancel", type: .button).buttonStyle(.ghost)
     }
 }
-.padding(32)
+.padding(8)                                            // 32px: 8 steps of 4px
 ```
+
+the comments are the conversion, not decoration: a stack's number is a step of
+4px and a grid's is a pixel count. `Documentation/MIGRATION_13_0.md` carries the
+whole `px / 4` table.

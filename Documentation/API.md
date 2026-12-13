@@ -390,7 +390,7 @@ all eleven layouts are non-generic: `content` is `@ViewBuilder () -> ViewNode`.
 
 | Type | Initializer | Output |
 |---|---|---|
-| `VStack` / `HStack` | `alignment:spacing:content:` | `.vstack/.hstack spacing-N align-X` divs |
+| `VStack` / `HStack` | `alignment:spacing:content:` — `spacing: Space` (default `2`) or `spacing: CSSLength` | `.vstack/.hstack align-X w-…` divs; the gap is a harvested `.w-…{gap:…}` rule, nothing inline |
 | `ZStack` | `alignment:verticalAlignment:content:` | `.zstack` grid overlay — children overlap via `.zstack > *` (shipped in `LayoutStyles.complete`) |
 | `Spacer(minSize:)` | — | `flex:1` div |
 | `ScrollView` | — | `.scrollview` div |
@@ -433,9 +433,9 @@ the 10.0 doors fold a declaration into a harvested rule instead of writing
 | `.textAlign(_ alignment:)` | `style="text-align:..."` — accepts `TextAlignment` or `String` |
 | `.foregroundStyle(_ token: ColorToken)` | `color: var(--color-...)` as a harvested rule |
 | `.background(_ token: ColorToken)` | `background-color: var(--color-...)` as a harvested rule |
-| `.padding(_ token: SpaceToken)` | `padding: var(--space-N)` as a harvested rule |
-| `.padding(_ edge: Edge, _ space: SpaceToken = .four)` | one edge's padding |
-| `.padding(_ axis: SpacingAxis, _ space: SpaceToken = .four)` | one axis's padding |
+| `.padding(_ space: Space)` | `padding: var(--space-N)` as a harvested rule — a numeric step, never a pixel |
+| `.padding(_ edge: Edge, _ space: Space = 4)` | one edge's padding |
+| `.padding(_ axis: SpacingAxis, _ space: Space = 4)` | one axis's padding |
 | `.frame(width:height:minWidth:maxWidth:minHeight:maxHeight:alignment:)` | inline size declarations, all `CSSLength?`; `alignment` is emitted only when it is not `.center` |
 | `.width(_ length: CSSLength)` | `style="width:<length>"` — typed: `.px(300)`, `.percent(100)`, `.rem(2)`, `.var(...)`, `.custom("100vh")` |
 | `.height(_ length: CSSLength)` | `style="height:<length>"` |
@@ -613,7 +613,7 @@ the same set is expressible through the bag when a caller builds one:
 | `FragmentUpdate` | `{ id: String, html: String }` — DOM patch instruction. `html: ""` removes the element (pinned contract, see the engine's fragment patcher) |
 | `ClassName` | a class token list. `ClassName("a b")` is the literal door; `ClassName(.a, .when(active, .b))` composes optional slots and drops the skipped ones; `ClassName.when(_:_:)` is the conditional slot itself (a `ClassName` token, or a `CSSClass` vocabulary case) |
 | `CSSLength` | one typed css length: `.zero`, `.auto`, `.px(Int)`, `.pxDouble(Double)`, `.percent(Double)`, `.rem(Double)`, `.em(Double)`, `.var(CSSVariable)`, `.custom(String)`. `cssText` is its one emitter — a new case cannot drift the served bytes |
-| `SpaceToken` | spacing-scale tokens (`.one`…`.twentyFour`) → `var(--space-N)` |
+| `Space` | one numeric spacing step: `4` → `var(--space-4)` on the sheet's thirteen-step scale, `7` → `calc(var(--space-1) * 7)` off it. `ExpressibleByIntegerLiteral` (its literal type is `UInt16`), `cssText`, `cssVariable`; a step is 4px (`--space-1` is `0.25rem`) |
 | `ColorToken` | nexus color tokens (`.primary`, `.text`, `.danger`, …) → `var(--color-...)` |
 | `FontWeight` | `.thin` … `.black`, `.custom(_:)` → numeric `font-weight` |
 | `TextAlignment` | `.left`, `.center`, `.right`, `.justify` → `text-align` |
@@ -725,9 +725,10 @@ client-mode pages flip with one argument:
 
 | Type | Description |
 |---|---|
-| `CSSRule(_ selector: String, _ declarations: [CSSDeclaration])` | a single CSS rule |
+| `CSSRule(_ selector: String, _ declarations: [StyleDecl])` | a single CSS rule. the typed declaration list is the canonical door; a pair-spelling overload survives as a `@_disfavoredOverload` bridge that lowers each `(property, value)` pair to the audited raw case, and it retires with the pair — see `Documentation/MIGRATION_13_0.md` §3 |
 | `CSSStylesheet(_ rules: [CSSRule])` | a collection of rules, renders to a `<style>` block |
-| `CSSMediaQuery`, `CSSKeyframes`, `CSSFontFace` | at-rule renderers |
+| `CSSMediaQuery`, `CSSKeyframes`, `CSSFontFace` | at-rule renderers (`CSSKeyframes` takes `[(String, [StyleDecl])]`, `CSSFontFace` takes `[StyleDecl]`) |
+| `CSSWritable` | the byte sink: `writeCSS(into buffer: inout [UInt8])`. `StyleDecl`, `Space`, `CSSLength`, every value vocabulary, `Style`, `CSSRule`, `CSSStylesheet`, the at-rule types and `RawCSSValue` conform; `foldCSSHash(into:)` is the default token fold over exactly those bytes |
 | `LayoutStyles` | layout sheet: `.vstack/.hstack/.zstack/.zstack > */.spacer/.scrollview/.grid` + spacing/alignment classes via `.complete` |
 | `minifyCSS(_ css: String) -> String` | strips `/* */` comments, trims lines, drops blank lines — applied to shipped page css |
 
@@ -820,19 +821,20 @@ seeding); this section is the reference for the landed spelling.
 
 | Type | Shape | Description |
 |---|---|---|
-| `Style` | `init(_ declarations: [StyleDecl], branches: [StyleRuleBranch] = [])`; `token`, `declarations`, `branches` | one declared style: a flat list of typed declarations plus the scopes they ride, addressed by a hash of its canonical css bytes |
-| `StyleDecl` | `property`, `value`; 64 typed factories (66 `static func` declarations across 56 names), `set(_:_:)`, `raw(_:_:) -> StyleDecl?` | one css declaration. the factories are closed value vocabularies (`DisplayValue`, `FlexDirectionValue`, `FlexWrapValue`, `AlignItemsValue`, `AlignSelfValue`, `JustifyContentValue`, `OverflowValue`, `TextAlignValue`, `PositionValue`, `FontStyleValue`, `UserSelectValue`, `BoxOrientValue`, `CursorValue`, `TouchActionValue`, `WhiteSpaceValue`, `FlexShorthand`, `BorderWidth`, `TransformValue`, `ClipPathValue`, `OutlineValue`); `raw` returns `nil` when the property is not a css name or the value carries `{`, `}`, `;`, `/*` or `</style` |
+| `Style` | `init(_ declarations: [StyleDecl], branches: [StyleRuleBranch] = [])`; `token`, `declarations`, `branches`, `overriding(_:) -> Style`, `subscript(property:) -> StyleDecl?` | one declared style: a flat list of typed declarations plus the scopes they ride, addressed by a hash of its canonical css bytes. `overriding` replaces the declaration that names the same property **in place** (and appends one the style does not declare); the subscript reads a declaration back by the css property it names |
+| `StyleDecl` | `property`, `value`, `cssProperty`; 67 typed factories (67 `static func` declarations across 58 names), `set(_:_:)`, `raw(_:_:) -> StyleDecl?`, `names(_:)`, `namesSameProperty(as:)` | one css declaration, as a closed sum with no `String` in it — one case per property, each carrying the typed value, 17 bytes of payload in a 24-byte stride. the factories are closed value vocabularies (`DisplayValue`, `FlexDirectionValue`, `FlexWrapValue`, `AlignItemsValue`, `AlignSelfValue`, `JustifyContentValue`, `OverflowValue`, `TextAlignValue`, `PositionValue`, `FontStyleValue`, `UserSelectValue`, `BoxOrientValue`, `CursorValue`, `TouchActionValue`, `WhiteSpaceValue`, `FlexShorthand`, `BorderWidth`, `TransformValue`, `ClipPathValue`, `OutlineValue`); `property`/`value` are projections of `writeProperty(into:)`/`writeValue(into:)`; `raw` returns `nil` when the property is not a css name or the value carries `{`, `}`, `;`, `/*` or `</style` |
 | `StyleToken` | `cssClass: String` (`w-` + 8 base36), `hash: UInt64` | the class a style's rule is addressed by; minted only by the style vocabulary |
 | `StyleRuleBranch` | `.state(StyleState)`, `.child(SelectorTarget)`, `.descendant(SelectorTarget)`, `.media(String)`, `.container(String)`, `.scoped(_ scope: StyleRuleBranch, declarations: [StyleDecl])` | one scoped branch. the five plain cases carry a selector scope, **not** a declaration list: the compiler re-emits the style's own declarations inside every branch. `.scoped` carries its own list, which is how a media-only override ships the delta — the style then has no base rule, and its declarations fold into the branch's `canonicalText` so two overrides that differ only in a value mint different tokens |
 | `SelectorTarget` | `.any`, `.tag(Tag)`, `.style(Style)`, `.sheet(_ token: some SheetClassToken)`, `.attribute(AttributeSelector)` | what a branch selects, as a value |
 | `AttributeSelector` | `.present`, `.equals`, `.includes`, `.prefix`, `.suffix`, `.substring`, `.dashMatch`; `cssText` | one `[attr…]` selector |
-| `StyleScope` | `static var allStyles: [Style] { get }` | a component, page or island's closed catalog — every style it can render across all its branches |
+| `StyleScope` | `static var allStyles: [Style] { get }`, `static func writeStyles(into: inout [UInt8])` | a component, page or island's closed catalog — every style it can render across all its branches. the byte door has a default that compiles the catalog at run time; the `@StyleScope` macro (declared here, implemented in `WebUIDesignSystemMacros`) synthesizes both witnesses for an enum of `static let` styles and, when every member is a closed `Style([...])` literal, folds the sheet to bytes at compile time |
 | `EmptyStyleScope` | `allStyles == []` | the "no styles of my own" spelling, and an island's default |
+| `RawCSSValue` | `bytes`, `isValid`, `authored(_:)`, `init?(validating:)` | the one raw escape hatch: an authored door that stores text unchanged (host **and** embedded), a validating door that returns `nil` on `;`, `{`, `}`, `/*`-style escapes or `</style`, and an `ExpressibleByStringLiteral` conformance that is **host-only** (`#if !hasFeature(Embedded)`) |
 | `StyleCompiler` | `compile(_ styles: [Style], layer: CascadeLayer = .host) -> CompiledStyleSheet` | dedupes by `StyleToken`, keeps first-seen order, emits the layer order statement and one `@layer` block; empty input yields `.empty` |
 | `CompiledStyleSheet` | `css`, `ruleCount`, `empty` | one compiled sheet; `ruleCount` counts class rules, not branch rules |
 | `CascadeLayer` | `.webui`, `.utilities` (`webui.utilities`), `.host`; `orderStatement` | the cascade layers; `orderStatement` is `@layer webui, webui.utilities, host;` |
 | `StyleVar<Value: StyleValue>` | `init(_ key: StaticString, file:line:)`, `cssName` (`--v-` + 8 base36) | a type-tagged custom property, minted per declaration site |
-| `StyleValue` | `cssText` | the claim that a type has exactly one canonical css spelling; `CSSLength`, `SpaceToken`, `ColorToken`, `RadiusToken`, `ShadowToken`, `FontSizeToken`, `FontWeightToken` and `FontFamilyToken` conform |
+| `StyleValue` | `cssText` | the claim that a type has exactly one canonical css spelling; `CSSLength`, `Space`, `ColorToken`, `RadiusToken`, `ShadowToken`, `FontSizeToken`, `FontWeightToken` and `FontFamilyToken` conform |
 
 ### the style-folding doors
 
@@ -850,12 +852,12 @@ seeding); this section is the reference for the landed spelling.
 | `.anchor(_ target: some AnchorScope)` | `View`, `ViewNode` | `id="<slug>"` — the readable `#fragment` identity |
 | `.dynamicStyle(_ property: CSSProperty, _ value: String)` | `View`, `ViewNode` | one inline declaration: the deliberate escape hatch for a value no class can name |
 
-the style modifiers that fold are `.padding()`/`.padding(_: SpaceToken)`,
+the style modifiers that fold are `.padding()`/`.padding(_: Space)`,
 `.background(_: ColorToken)`, `.foregroundStyle(_: ColorToken)`,
 `.font(_: TextStyle)`/`.font(_:weight:)`, `.cornerRadius(_: RadiusToken)` and
-both `.shadow(…)` doors. `.padding(_: Int)`, `.padding(_: SpacingAxis, _:)`, the
-edge/axis padding longhands, `.opacity`, `.fontWeight`, `.bold`, `.italic`,
-`.monospaced` and `.width`/`.height` stay inline: their bytes are pinned.
+both `.shadow(…)` doors. `.padding(_: SpacingAxis, _:)`, the edge/axis padding
+longhands, `.opacity`, `.fontWeight`, `.bold`, `.italic`, `.monospaced` and
+`.width`/`.height` stay inline: their bytes are pinned.
 `.styled` and `.sheetClass` are also `ElementAttribute` cases for an element bag
 (`.region`/`.anchor` write `.id(target)`, and `.dynamicStyle` writes
 `.style(_:_:)`).
@@ -1050,12 +1052,18 @@ outranks the layered base sheet, and in turn loses to the app's own css.
 import WebUI
 import WebUIDesignSystem
 
-@Theme(base: NexusBase.self)
+// the host's own base provider — any `WebUIThemeProvider`
+@Theme
+struct Nexus {
+    static let colorPrimarySolid = "#0B7285"
+}
+
+// a scheme that layers its own overrides on top of it
+@Theme(base: Nexus.self)
 struct Poseidon {
     static let defaultMode = ThemeMode.dark
-    static let colorPrimarySolid = "#268BD2"
     static let customTokens = ["--chat-user-bubble": "#2a2a2e"]
-    static let rules: [CSSRule] = [CSSRule(".chat-bubble", [CSSDeclaration("border-radius", "8px")])]
+    static let rules: [CSSRule] = [CSSRule(".chat-bubble", [.cornerRadius(.lg)])]
     static let aliases = [TokenAlias("--bg", .colorBg)]
 }
 

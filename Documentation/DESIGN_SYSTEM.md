@@ -30,6 +30,10 @@ the sheet ships inside two cascade layers, declared at the top of the file:
 
 `webui` carries the tokens and the component rules; `webui.utilities` carries the
 layout primitives the asset tool prepends (`.vstack`, `.spacing-*`, `.align-*`).
+the `.spacing-N` rules are still shipped and still a host's extension point, but
+no stack emits one any more: `VStack`/`HStack` write their gap as a `Style` rule
+(`w-…{gap:…}`) in `@layer host`, because a generated class set could only cover
+the values it was generated for. `.align-*` is what a stack still names.
 **unlayered css outranks both** — a page's own stylesheet, `WebUIDocument.rawStyles`,
 and the theme sheet all win by intent rather than by specificity, so restyling a
 component never needs matching selector weight and never needs `!important`.
@@ -136,16 +140,31 @@ expresses its classes as `StyleScope` catalogs of `Style` (`SheetsStyle`,
 vocabularies:
 
 ```swift
-enum CanvaStyle: StyleScope {
-    enum Class: String, Sendable, Hashable, CSSClass {
+import WebUI
+import WebUIWire
+
+// what `Sources/WebUICanvaWorkspace/CanvaWorkspace.swift` declares
+@StyleScope
+public enum CanvaStyle {
+    public enum Class: String, Sendable, Hashable, CSSClass {
         case root = "canva"
         case toolbar = "canva__toolbar"
         // …
     }
 
-    static var allStyles: [Style] { [] }
+    public static let stage = Style([
+        .position(.relative),
+        .flex(FlexShorthand(grow: 1, shrink: 1, basis: .auto)),
+        .minHeight(.zero),
+        .minWidth(.zero),
+    ])
 }
 ```
+
+`@StyleScope` synthesizes `allStyles` and `writeStyles(into:)`; a catalog with no
+styles at all is `EmptyStyleScope`. a scope written by hand (`enum X: StyleScope
+{ static var allStyles: [Style] { … } }`) still compiles and takes the runtime
+compiler for its sheet — the macro's fold is an optimization, not a requirement.
 
 the "one generated catalog" story is therefore true for `WebUI`, `WebUIBlocks`,
 `WebUIExample` and their siblings, not for those three targets. a file-local
@@ -240,15 +259,21 @@ a theme carries **both modes** plus a default, and can inherit:
 import WebUI
 import WebUIDesignSystem
 
-@Theme(base: NexusBase.self)
-struct Poseidon {
-    static let defaultMode = ThemeMode.dark      // `.automatic` follows the OS
-    static let colorPrimarySolid = "#268BD2"     // a `static let <token>` is an override
-    static let customTokens = ["--chat-bubble-bg": "#2a2a2e"]
-    static let rules: [CSSRule] = [CSSRule(".chat-bubble", [CSSDeclaration("border-radius", "8px")])]  // escape hatch, last resort
+// the host's own base provider — any `WebUIThemeProvider`
+@Theme
+struct Nexus {
+    static let colorPrimarySolid = "#0B7285"
 }
 
-WebUIDocument(body: VStack { Text("hello") }.markup, theme: Poseidon.theme)
+// a scheme that layers its own overrides on top of it
+@Theme(base: Nexus.self)
+struct Poseidon {
+    static let defaultMode = ThemeMode.dark      // `.automatic` follows the OS
+    static let customTokens = ["--chat-bubble-bg": "#2a2a2e"]
+    static let rules: [CSSRule] = [CSSRule(".chat-bubble", [.cornerRadius(.lg)])]  // escape hatch, last resort
+}
+
+WebUIDocument(body: VStack { Text("hello") }.viewNode, theme: Poseidon.theme)
 ```
 
 reserved members map to the axes — `palette` (the base palette), `dark` (the

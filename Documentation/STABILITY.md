@@ -59,8 +59,11 @@ left the tree. the list is generated, not hand-maintained: intentionally
 moving the surface means regenerating it (`FROZEN_SURFACE_EMIT=1 swift test
 --filter FrozenSurfaceTests` rewrites the file in place) and committing the
 regeneration in the same commit as the api change that forced it, justified
-re-measured 2026-12-12: **11,059 symbols across 12 modules**. the 12.0
-retirement accounted for the last move: 88 deprecated declarations and three
+re-measured 2026-12-13: **11,278 symbols across 12 modules**. the 13.0
+string-free release accounted for the last move: the numeric `Space` and the
+typed style vocabulary added 219 symbol lines (**11,059 → 11,278**) and the
+retired spacing-token vocabulary and its members left the record. the 12.0
+retirement accounted for the move before it: 88 deprecated declarations and three
 deleted files removed 348 symbol lines (**11,407 → 11,059**); the pin before
 the `12.0` program was **11,333** (the 11.0 closeout), `11,365` after the wave-0
 core-API additions and `11,407` after the wave-1 fold. the chart program is the
@@ -133,7 +136,7 @@ the frozen surface is:
   `content`, both initializers) and `VoidElement` (`tag`, `attributes`, its
   initializer).
 - layout: `VStack`, `HStack`, `ScrollView`, `Grid`, `LazyVStack`.
-- view modifiers: `padding` (`SpaceToken`, and `Edge` + `SpaceToken`), `frame`,
+- view modifiers: `padding` (`Space`, and `Edge` + `Space`), `frame`,
   `font` (`TextStyle`), `fontWeight`, `fontFamily`, `textAlign`,
   `foregroundStyle` (`ColorToken`), `background` (`ColorToken`), `width`,
   `height` (`CSSLength`), `fill`, `stretch`, `styled` (`Style`), `style`
@@ -227,6 +230,16 @@ and the `@StyledElement` macro's implementation file. this time there is no
 compile-error shim: the name is gone, and `Documentation/MIGRATION_12_0.md` is
 the consumer's upgrade path. the surface record moved `11,407 → 11,059`
 (−348).
+
+**the string-free release (13.0).** one type is deleted — the spacing token enum,
+all twelve of its cases and its `cssVariable` — and the style vocabulary moved
+from strings to a closed sum: `StyleDecl`'s factories keep their names but carry
+typed values, `CSSRule`/`CSSKeyframes`/`CSSFontFace` take `[StyleDecl]`, and
+`Space` replaced every token door. the pair spelling of a declaration survives as
+a `@_disfavoredOverload` bridge on `CSSRule` and retires with the pair;
+`Documentation/MIGRATION_13_0.md` is the consumer's upgrade path, and the
+`px / 4` table in it is the one mechanical step a migrating call site needs. the
+surface record moved `11,059 → 11,278` (+219).
 
 ### the 4.0.0 surface
 
