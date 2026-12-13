@@ -77,16 +77,6 @@ enum DemoHook: String, TestHook {
 	case notifyState = "notify-state"
 }
 
-/// the declarations of one style.
-///
-/// `StyleDecl.raw` answers `nil` for a value that would end the declaration or
-/// escape the style element; every value below is a literal in this file, so a
-/// drop is a mistake here rather than a caller's input — and a dropped
-/// declaration shows in the page instead of being rewritten.
-private func decls(_ entries: StyleDecl?...) -> [StyleDecl] {
-	entries.compactMap { $0 }
-}
-
 /// one `class` attribute from control tokens, in emit order.
 ///
 /// a `ClassName` names one token by construction and a control carries several
@@ -428,74 +418,72 @@ struct DashboardPage: SceneStatefulPage {
 /// class token on the element and the rule in the document's `@layer host`
 /// block arrive together. the declarations are the ones the page-scoped css
 /// string carried, in the order it carried them.
-enum DemoPageStyles: StyleScope {
-	/// every style the page can render, in emit order.
-	static var allStyles: [Style] { [page, header, headerText, grid, form, actions, routes, routeLabel, count, log] }
-
+@StyleScope
+enum DemoPageStyles {
 	/// the page frame: one centred column, bounded and spaced by tokens.
-	static let page = Style(decls(
+	static let page = Style([
 		.maxWidth(.px(1000)),
 		.raw(.margin, "0 auto"),
 		.padding(8),
 		.display(.flex),
 		.raw(.flexDirection, "column"),
-		.raw(.gap, "var(--space-5)")
-	))
+		.raw(.gap, "var(--space-5)"),
+	].compactMap { $0 })
 
 	/// the banner under the page title.
-	static let header = Style(decls(
+	static let header = Style([
 		.raw(.custom("padding-bottom"), "var(--space-2)"),
-		.raw(.custom("border-bottom"), "1px solid var(--color-border-subtle, #e5e7eb)")
-	))
+		.raw(.custom("border-bottom"), "1px solid var(--color-border-subtle, #e5e7eb)"),
+	].compactMap { $0 })
 
 	/// the banner's caption — the rule the sheet leaves to the page.
-	static let headerText = Style(decls(
+	static let headerText = Style([
 		.color(.textMuted),
-		.margin(.zero)
-	))
+		.margin(.zero),
+	].compactMap { $0 })
 
 	/// the card grid.
-	static let grid = Style(decls(
+	static let grid = Style([
 		.display(.grid),
 		.raw(.gridTemplateColumns, "repeat(auto-fit, minmax(280px, 1fr))"),
-		.raw(.gap, "var(--space-4)")
-	))
+		.raw(.gap, "var(--space-4)"),
+	].compactMap { $0 })
 
 	/// a column of bound controls.
-	static let form = Style(decls(
+	static let form = Style([
 		.display(.flex),
 		.raw(.flexDirection, "column"),
-		.raw(.gap, "var(--space-3)")
-	))
+		.raw(.gap, "var(--space-3)"),
+	].compactMap { $0 })
 
 	/// a row of controls.
-	static let actions = Style(decls(
+	static let actions = Style([
 		.display(.flex),
 		.alignItems(.center),
-		.raw(.gap, "var(--space-2)")
-	))
+		.raw(.gap, "var(--space-2)"),
+	].compactMap { $0 })
 
 	/// the route table: method column, description column.
-	static let routes = Style(decls(
+	static let routes = Style([
 		.display(.grid),
 		.raw(.gridTemplateColumns, "auto 1fr"),
 		.raw(.gap, "var(--space-2) var(--space-4)"),
-		.fontSize(.px(14))
-	))
+		.fontSize(.px(14)),
+	].compactMap { $0 })
 
 	/// a method name in the route table.
-	static let routeLabel = Style(decls(
-		.raw(.fontFamily, "ui-monospace, SFMono-Regular, Menlo, monospace")
-	))
+	static let routeLabel = Style([
+		.raw(.fontFamily, "ui-monospace, SFMono-Regular, Menlo, monospace"),
+	].compactMap { $0 })
 
 	/// the live count: digits that do not shimmy as they change.
-	static let count = Style(decls(
+	static let count = Style([
 		.raw(.custom("font-variant-numeric"), "tabular-nums"),
-		.raw(.fontWeight, "600")
-	))
+		.raw(.fontWeight, "600"),
+	].compactMap { $0 })
 
 	/// the sse log box.
-	static let log = Style(decls(
+	static let log = Style([
 		.margin(.zero),
 		.padding(3),
 		.raw(.custom("background"), "var(--color-surface-muted, #f3f4f6)"),
@@ -504,8 +492,8 @@ enum DemoPageStyles: StyleScope {
 		.fontSize(.px(13)),
 		.minHeight(.em(4)),
 		.raw(.custom("white-space"), "pre-wrap"),
-		.raw(.custom("word-break"), "break-all")
-	))
+		.raw(.custom("word-break"), "break-all"),
+	].compactMap { $0 })
 }
 
 // MARK: - the theming routes

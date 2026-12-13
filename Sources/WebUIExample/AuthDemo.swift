@@ -18,52 +18,50 @@ import WebUIServer
 
 /// the sign-in screen's layout: five rules, shared by the login card and the
 /// passkey enrollment page.
-enum LoginLayout: StyleScope {
-	/// every style the screen can render, in emit order.
-	static var allStyles: [Style] { [page, card, cardHeading, form, error] }
-
+@StyleScope
+enum LoginLayout {
 	/// the centred page frame.
-	static let page = Style(decls(
+	static let page = Style([
 		.display(.flex),
 		.alignItems(.center),
 		.justifyContent(.center),
 		.minHeight(.custom("100vh")),
-		.padding(4)
-	))
+		.padding(4),
+	].compactMap { $0 })
 
 	/// the card: a bounded panel on the raised surface.
-	static let card = Style(decls(
+	static let card = Style([
 		.width(.percent(100)),
 		.maxWidth(.rem(24)),
 		.raw(.custom("background"), "var(--color-bg-raised)"),
 		.raw(.border, "var(--border-width) solid var(--color-border)"),
 		.cornerRadius(.card),
 		.shadow(.lg),
-		.padding(8)
-	))
+		.padding(8),
+	].compactMap { $0 })
 
 	/// the card's title.
-	static let cardHeading = Style(decls(
-		.margin(.bottom, 6)
-	))
+	static let cardHeading = Style([
+		.margin(.bottom, 6),
+	].compactMap { $0 })
 
 	/// the form: one column of fields.
-	static let form = Style(decls(
+	static let form = Style([
 		.display(.flex),
 		.raw(.flexDirection, "column"),
-		.raw(.gap, "var(--space-4)")
-	))
+		.raw(.gap, "var(--space-4)"),
+	].compactMap { $0 })
 
 	/// the failure banner above the form.
-	static let error = Style(decls(
+	static let error = Style([
 		.raw(.custom("background"), "var(--color-danger-soft)"),
 		.raw(.border, "var(--border-width) solid var(--color-danger)"),
 		.cornerRadius(.md),
 		.raw(.padding, "var(--space-3) var(--space-4)"),
 		.margin(.bottom, 5),
 		.fontSize(.sm),
-		.color(.danger)
-	))
+		.color(.danger),
+	].compactMap { $0 })
 }
 
 // MARK: - the login form's markup hook
@@ -168,16 +166,11 @@ enum AuthPagePolicy {
 
 /// the login form's two fields: the controls the page renders and the text the
 /// handler decodes read one declaration each, so the input's `name` and the
-/// parse cannot drift.
+/// parse cannot drift — and a field mints its id from its declaration line, so
+/// these two declarations keep the lines they hold: a line added or removed
+/// above them moves the login page's `for`/`id` pairs.
 private let usernameField = FormField<String>("username")
 private let passwordField = FormField<Password>("password")
-
-/// the declarations of one style — the audited `StyleDecl/raw(_:_:)` door, as an
-/// array element. every value is a literal in this file, so a dropped
-/// declaration is a mistake here rather than a caller's input.
-private func decls(_ entries: StyleDecl?...) -> [StyleDecl] {
-	entries.compactMap { $0 }
-}
 
 /// one `class` attribute from control tokens, in emit order.
 ///

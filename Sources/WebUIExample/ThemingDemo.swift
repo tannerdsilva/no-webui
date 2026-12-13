@@ -127,21 +127,24 @@ struct ThemeDemoCallout: View {
 /// `var(--...)` reference.
 enum ThemeDemoStyle {
 	static let sheet = StyleSheet(name: "theme-demo-callout", layer: .host) {
+		// the callout's own look. the background rides the audited raw door
+		// because the sheet keeps its own fallback for a host that ships no
+		// raised surface token; the rest are the typed factories.
 		CSSRule(".theme-callout", [
-			CSSDeclaration("background", "var(--color-bg-raised, #ffffff)"),
-			CSSDeclaration("border", "3px solid var(--color-primary-solid)"),
-			CSSDeclaration("border-radius", "var(--radius-xl)"),
-			CSSDeclaration("padding", "var(--space-4)"),
-		])
+			.raw(.custom("background"), "var(--color-bg-raised, #ffffff)"),
+			.border(.px(3), color: .primarySolid),
+			.cornerRadius(.xl),
+			.padding(4),
+		].compactMap { $0 })
 		CSSRule(".theme-callout__title", [
-			CSSDeclaration("color", "var(--color-primary-solid)"),
-			CSSDeclaration("font-size", "var(--font-size-lg)"),
-			CSSDeclaration("margin", "0 0 var(--space-2)"),
-		])
+			.color(.primarySolid),
+			.fontSize(.lg),
+			.raw(.margin, "0 0 var(--space-2)"),
+		].compactMap { $0 })
 		CSSRule(".theme-callout__body", [
-			CSSDeclaration("margin", "0"),
-			CSSDeclaration("color", "var(--color-text-secondary)"),
-		])
+			.margin(.zero),
+			.raw(.color, "var(--color-text-secondary)"),
+		].compactMap { $0 })
 	}
 }
 
@@ -154,46 +157,37 @@ enum ThemeDemoStyle {
 /// declarations are the ones the page-scoped css string carried, in order, and
 /// every one is token-referencing and `!important`-free like every other demo
 /// byte.
-enum ThemeDemoShell: StyleScope {
-	/// every style the page can render, in emit order.
-	static var allStyles: [Style] { [page, headerText, tokens, row] }
-
+@StyleScope
+enum ThemeDemoShell {
 	/// the page frame: the same column as every other demo, a narrower measure.
-	static let page = Style(decls(
+	static let page = Style([
 		.maxWidth(.px(960)),
 		.raw(.margin, "0 auto"),
 		.padding(8),
 		.display(.flex),
 		.raw(.flexDirection, "column"),
-		.raw(.gap, "var(--space-5)")
-	))
+		.raw(.gap, "var(--space-5)"),
+	].compactMap { $0 })
 
 	/// the banner's caption.
-	static let headerText = Style(decls(
+	static let headerText = Style([
 		.color(.textMuted),
-		.margin(.zero)
-	))
+		.margin(.zero),
+	].compactMap { $0 })
 
 	/// the token list under the card.
-	static let tokens = Style(decls(
+	static let tokens = Style([
 		.raw(.fontFamily, "var(--font-mono)"),
 		.fontSize(.sm),
-		.raw(.color, "var(--color-text-secondary)")
-	))
+		.raw(.color, "var(--color-text-secondary)"),
+	].compactMap { $0 })
 
 	/// the button row.
-	static let row = Style(decls(
+	static let row = Style([
 		.display(.flex),
 		.alignItems(.center),
-		.raw(.gap, "var(--space-3)")
-	))
-}
-
-/// the declarations of one style — the audited `StyleDecl/raw(_:_:)` door, as an
-/// array element. every value is a literal in this file, so a dropped
-/// declaration is a mistake here rather than a caller's input.
-private func decls(_ entries: StyleDecl?...) -> [StyleDecl] {
-	entries.compactMap { $0 }
+		.raw(.gap, "var(--space-3)"),
+	].compactMap { $0 })
 }
 
 // MARK: - the demo pages (c)
