@@ -9,20 +9,54 @@ import WebUIWire
 //
 // the focal-point rule is the one a trackpad pinch expects: the world point
 // under the gesture's focal point stays under it while the zoom changes.
-// zoom and dpr are clamped (0.05…64 and 1…4), so a hostile wheel event or a
-// broken devicePixelRatio cannot make the transform singular or allocate a
-// 10-gigapixel framebuffer.
+// zoom, dpr and the viewport are all clamped (0.05…64 or 1e-4…1e6, 1…4, and
+// 0…16 384 device pixels), so a hostile wheel event, a broken
+// devicePixelRatio, or a resize frame carrying a non-finite extent cannot
+// make the transform singular, allocate a 10-gigapixel framebuffer, or
+// explode frustum and grid emission.
+//
+// the two zoom ranges are separate because the two callers want different
+// things: a gesture is clamped to a range a person can actually use, while an
+// export fit has to honour the true scale (a 1×1 document rendered into a
+// 1024² surface needs zoom 962.56).
 
 // MARK: - CanvasCamera
 
 /// a pure-value 2d viewport transform.
 public struct CanvasCamera: Sendable, Hashable {
 
-	/// the zoom range every camera is clamped into.
+	/// the zoom range an interactive camera is clamped into.
 	public static let zoomRange: ClosedRange<Float> = 0.05...64
+
+	/// the zoom range an export camera is clamped into: finite and strictly
+	/// positive, wide enough for a fit-to-page render of a tiny document.
+	public static let exportZoomRange: ClosedRange<Float> = 1e-4...1e6
 
 	/// the device-pixel-ratio range every camera is clamped into.
 	public static let dprRange: ClosedRange<Float> = 1...4
+
+	/// the viewport extent range every camera is clamped into, per axis, in
+	/// device pixels.
+	public static let viewportRange: ClosedRange<Float> = 0...16_384
+
+	/// which range ``zoom`` is clamped into.
+	///
+	/// the constraint is fixed at build time: a camera is either the one a
+	/// gesture drives or the one an export fit builds.
+	public enum ZoomConstraint: Sendable, Hashable {
+		/// a gesture-driven camera: `0.05...64`.
+		case interactive
+		/// an export-fit camera: `1e-4...1e6`, finite and strictly positive.
+		case positive
+
+		/// the closed range this constraint clamps into.
+		public var zoomRange: ClosedRange<Float> {
+			switch self {
+			case .interactive: CanvasCamera.zoomRange
+			case .positive: CanvasCamera.exportZoomRange
+			}
+		}
+	}
 
 	/// the viewport's size in device pixels.
 	public private(set) var viewport: SizeF
@@ -36,20 +70,31 @@ public struct CanvasCamera: Sendable, Hashable {
 	/// the world-space point at the viewport's top-left corner.
 	public private(set) var offset: PointF
 
+	/// which range ``zoom`` was clamped into.
+	public let zoomConstraint: ZoomConstraint
+
 	/// build a camera looking at `offset` with the given zoom and dpr.
 	///
-	/// both factors are clamped on the way in, so an out-of-range value never
+	/// every factor is clamped on the way in, so an out-of-range value never
 	/// reaches the transform.
 	public init(
 		viewport: SizeF = .zero,
 		zoom: Float = 1,
 		dpr: Float = 1,
-		offset: PointF = .zero
+		offset: PointF = .zero,
+		zoomConstraint: ZoomConstraint = .interactive
 	) {
-		self.viewport = viewport
-		self.zoom = Self.clamp(zoom, to: Self.zoomRange)
+		self.viewport = Self.clamp(viewport)
+		self.zoom = Self.clamp(zoom, to: zoomConstraint.zoomRange)
 		self.dpr = Self.clamp(dpr, to: Self.dprRange)
 		self.offset = offset
+		self.zoomConstraint = zoomConstraint
+	}
+
+	/// the camera an export fit builds: the full ``exportZoomRange`` is
+	/// available and the dpr is 1, so the viewport size is the surface size.
+	public static func export(viewport: SizeF, zoom: Float, offset: PointF = .zero) -> CanvasCamera {
+		CanvasCamera(viewport: viewport, zoom: zoom, dpr: 1, offset: offset, zoomConstraint: .positive)
 	}
 
 	// MARK: - derived values
@@ -94,9 +139,10 @@ public struct CanvasCamera: Sendable, Hashable {
 
 	// MARK: - mutation
 
-	/// replace the viewport size; the origin and zoom are unchanged.
+	/// replace the viewport size, clamped to ``viewportRange``; the origin and
+	/// zoom are unchanged.
 	public mutating func setViewport(_ size: SizeF) {
-		viewport = size
+		viewport = Self.clamp(size)
 	}
 
 	/// zoom about the viewport centre.
@@ -108,7 +154,7 @@ public struct CanvasCamera: Sendable, Hashable {
 	/// under it fixed.
 	public mutating func setZoom(_ newZoom: Float, focalPoint: PointF) {
 		let world = worldPoint(fromView: focalPoint)
-		zoom = Self.clamp(newZoom, to: Self.zoomRange)
+		zoom = Self.clamp(newZoom, to: zoomConstraint.zoomRange)
 		let newScale = scale
 		offset = PointF(x: world.x - focalPoint.x / newScale,
 						y: world.y - focalPoint.y / newScale)
@@ -143,5 +189,20 @@ public struct CanvasCamera: Sendable, Hashable {
 	private static func clamp(_ value: Float, to range: ClosedRange<Float>) -> Float {
 		if value.isNaN { return range.lowerBound }
 		return min(max(value, range.lowerBound), range.upperBound)
+	}
+
+	/// clamp an extent per axis.
+	private static func clamp(_ size: SizeF) -> SizeF {
+		SizeF(width: clampExtent(size.width), height: clampExtent(size.height))
+	}
+
+	/// clamp one viewport axis into ``viewportRange``.
+	///
+	/// a non-finite extent is refused outright rather than folded by the
+	/// comparison: `NaN` has no ordering, and an infinity is not a size any
+	/// framebuffer could hold. both collapse to the empty viewport.
+	private static func clampExtent(_ value: Float) -> Float {
+		guard value.isFinite else { return Self.viewportRange.lowerBound }
+		return min(max(value, Self.viewportRange.lowerBound), Self.viewportRange.upperBound)
 	}
 }
