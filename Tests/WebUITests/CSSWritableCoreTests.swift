@@ -94,6 +94,14 @@ struct CSSWritableCoreTests {
 		#expect(validated?.isValid == true)
 		#expect(validated.map(cssText) == "clamp(1rem, 2vw, 2rem)")
 
+		// the authored door is what an embedded build calls in place of the
+		// literal one, so it must store exactly the same bytes and agree with
+		// the validating door's verdict.
+		let viaAuthoredDoor = RawCSSValue.authored("1rem solid var(--color-border)")
+		#expect(viaAuthoredDoor.bytes == literal.bytes)
+		#expect(viaAuthoredDoor.isValid)
+		#expect(!RawCSSValue.authored("red;display:none").isValid)
+
 		// the `<style>` end tag, in any casing, and the three structural bytes.
 		#expect(RawCSSValue(validating: "</style>") == nil)
 		#expect(RawCSSValue(validating: "</STYLE>") == nil)

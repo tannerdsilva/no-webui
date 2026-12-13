@@ -80,7 +80,13 @@ public func writeStatic(_ text: StaticString, into buffer: inout [UInt8]) {
 /// value. a caller holding untrusted text gets `nil` from the validating door
 /// and decides what to do, and ``isValid`` reports the same verdict for bytes
 /// that came in through the literal door.
-public struct RawCSSValue: CSSWritable, ExpressibleByStringLiteral {
+///
+/// the `ExpressibleByStringLiteral` conformance lives in a `#if
+/// !hasFeature(Embedded)` extension below: embedded swift marks the protocol's
+/// `StringLiteralType` associated type unavailable, and `WebUIWire` is the leaf
+/// the wasm islands compile, so the literal door is a host convenience while the
+/// validating and unchecked doors are the ones an island can call.
+public struct RawCSSValue: CSSWritable {
 	/// the value's utf8 bytes, exactly as authored.
 	public let bytes: [UInt8]
 
@@ -91,13 +97,19 @@ public struct RawCSSValue: CSSWritable, ExpressibleByStringLiteral {
 		self.bytes = bytes
 	}
 
-	/// the literal door: stores the literal's bytes unchanged.
+	/// the authored door an embedded build uses in place of the literal one.
 	///
-	/// a string literal is compile-time authored, which is what makes this the
-	/// audited hatch rather than an unchecked one. ``isValid`` reports whether
-	/// the authored bytes carry a structural escape.
-	public init(stringLiteral value: StringLiteralType) {
-		self.bytes = Array(value.utf8)
+	/// embedded swift cannot express `ExpressibleByStringLiteral`, and the wasm
+	/// leaves still author declarations. this stores the text unchanged, exactly
+	/// like the literal door, and ``isValid`` reports what the validating door
+	/// would have refused.
+	public static func authored(_ text: String) -> RawCSSValue {
+		RawCSSValue(rawBytes: Array(text.utf8))
+	}
+
+	/// the unchecked door both authoring paths end at.
+	private init(rawBytes: [UInt8]) {
+		self.bytes = rawBytes
 	}
 
 	/// true when the stored bytes carry no structural escape.
@@ -155,3 +167,16 @@ public struct RawCSSValue: CSSWritable, ExpressibleByStringLiteral {
 		return true
 	}
 }
+
+#if !hasFeature(Embedded)
+extension RawCSSValue: ExpressibleByStringLiteral {
+	/// the literal door: stores the literal's bytes unchanged.
+	///
+	/// a string literal is compile-time authored, which is what makes this the
+	/// audited hatch rather than an unchecked one. ``isValid`` reports whether
+	/// the authored bytes carry a structural escape.
+	public init(stringLiteral value: String) {
+		self.bytes = Array(value.utf8)
+	}
+}
+#endif
