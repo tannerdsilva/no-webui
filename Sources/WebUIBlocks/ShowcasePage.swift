@@ -195,7 +195,7 @@ package struct ShowcasePage: View {
 					mainContent(door)
 				}
 			}
-		}
+		}.styleScope(ShowcaseStyles.self)
 	}
 
     // MARK: - Top Bar
@@ -421,13 +421,13 @@ package struct ShowcasePage: View {
                                     LabeledField("Message:", labelClass: ClassName(SheetClass.demoLabel.css)) { field in
                                         TextArea(id: field, placeholder: "Your message", rows: 3)
                                     }
-                                    Button("Submit", id: ShowcaseRegion.formSubmit.idToken, type: .submit)
+                                    Button("Submit", id: ShowcaseRegion.formSubmit, type: .submit)
                                 }
                             }
                         }
                         demoCard("Custom Attributes") {
                             Input(
-                                id: ShowcaseRegion.demoAttrs.idToken,
+                                id: ShowcaseRegion.demoAttrs,
                                 placeholder: "Custom attributes",
                                 type: .text,
                                 attributes: [
@@ -453,7 +453,7 @@ package struct ShowcasePage: View {
                         demoCard("Button States") {
                             VStack(spacing: 3) {
                                 HStack(spacing: 3) {
-                                    Button("Normal", id: ShowcaseRegion.btnNormal.idToken, class: ClassName(SheetClass.button.css + " " + SheetClass.buttonPrimary.css), type: .button)
+                                    Button("Normal", id: ShowcaseRegion.btnNormal, class: ClassName(SheetClass.button.css + " " + SheetClass.buttonPrimary.css), type: .button)
                                     Button("Disabled", class: ClassName(SheetClass.button.css + " " + SheetClass.buttonPrimary.css), type: .button, disabled: true)
                                 }
                                 HStack(spacing: 3) {
@@ -749,7 +749,7 @@ package struct ShowcasePage: View {
                         }
                         demoCard("Chained Modifiers") {
                             Text("Chained: font  padding  background  border  corner radius")
-                                .styled(Style([.fontSize(.lg)])).fontWeight(.semibold)
+                                .styled(ShowcaseStyles.chained).fontWeight(.semibold)
                                 .padding(4)
                                 .dynamicStyle(.backgroundColor, "var(--color-info-soft)")
                                 .dynamicStyle(.custom("border"), "1px solid var(--color-info-ring)")
@@ -1075,13 +1075,13 @@ package struct ShowcasePage: View {
                         demoCard("WebUIField - label, note, counter, helper") {
                             VStack(spacing: 4) {
                                 LabeledContent(label: "Workspace name", controlID: "field-name", required: true, count: "4 / 32", helper: "Shown to everyone in the org.") {
-                                    TextField("acme", id: ShowcaseRegion.fieldName.idToken)
+                                    TextField("acme", id: ShowcaseRegion.fieldName)
                                 }
                                 LabeledContent(label: "API key", controlID: "field-key", note: "invalid", noteKind: .error, helper: "Regenerate it from the console.", helperIsError: true) {
-                                    TextField("key_...", id: ShowcaseRegion.fieldKey.idToken)
+                                    TextField("key_...", id: ShowcaseRegion.fieldKey)
                                 }
                                 LabeledContent(label: "Domain", controlID: "field-domain", note: "available", noteKind: .success) {
-                                    TextField("acme.dev", id: ShowcaseRegion.fieldDomain.idToken)
+                                    TextField("acme.dev", id: ShowcaseRegion.fieldDomain)
                                 }
                             }
                         }
@@ -1240,7 +1240,7 @@ package struct ShowcasePage: View {
                                             return [FragmentUpdate(FragmentPatch.replace(ShowcaseRegion.counterValue) { counterValue(next.state.count) })]
                                         }
                                 }
-                                Button("Reset", id: ShowcaseRegion.btnReset.idToken, type: .button).buttonStyle(.ghost).controlSize(.sm)
+                                Button("Reset", id: ShowcaseRegion.btnReset, type: .button).buttonStyle(.ghost).controlSize(.sm)
                                     .onOptimisticClick(
                                         predict: { [FragmentUpdate(FragmentPatch.replace(ShowcaseRegion.counterValue) { counterValue(0) })] },
                                         perform: { _ in
@@ -1253,12 +1253,12 @@ package struct ShowcasePage: View {
                         demoCard("Form Echo") {
                             VStack(spacing: 3) {
                                 Paragraph("Type something and submit — the server echoes it back.")
-                                Form(action: "#", method: "post", id: ShowcaseRegion.echoForm.idToken) {
+                                Form(action: "#", method: .post, id: ShowcaseRegion.echoForm) {
                                     VStack(spacing: 3) {
                                         LabeledField("Your message:", labelClass: ClassName(SheetClass.demoLabel.css)) { field in
                                             Input(id: field, name: "message", placeholder: "Type something...", type: .text)
                                         }
-                                        Button("Send", id: ShowcaseRegion.echoSubmit.idToken, type: .button).buttonStyle(.primary)
+                                        Button("Send", id: ShowcaseRegion.echoSubmit, type: .button).buttonStyle(.primary)
                                     }
                                 }
                                 .onFragments(.submit) { event in
@@ -1293,12 +1293,12 @@ package struct ShowcasePage: View {
                             VStack(spacing: 3) {
                                 Paragraph("Send a message: it round-trips over the websocket and the server appends it.")
                                 liveChat(state)
-                                Form(action: "#", method: "post", id: ShowcaseRegion.chatForm.idToken) {
+                                Form(action: "#", method: .post, id: ShowcaseRegion.chatForm) {
                                     VStack(spacing: 3) {
                                         LabeledField("Message:", labelClass: ClassName(SheetClass.demoLabel.css)) { field in
                                             Input(id: field, name: "message", placeholder: "Say something...", type: .text)
                                         }
-                                        Button("Send", id: ShowcaseRegion.chatSend.idToken, type: .button).buttonStyle(.primary)
+                                        Button("Send", id: ShowcaseRegion.chatSend, type: .button).buttonStyle(.primary)
                                     }
                                 }
                                 .onFragments(.submit) { event in
@@ -1658,7 +1658,7 @@ package struct ShowcasePage: View {
         ) {
             TextField(
                 placeholder ?? label,
-                id: region.idToken,
+                id: region,
                 type: type,
                 disabled: disabled,
                 class: ClassName(SheetClass.input.css + stateClass)
@@ -1701,7 +1701,7 @@ package struct ShowcasePage: View {
             .class(ClassName(SheetClass.alert.css + " " + toneClass)),
             .role(.alert),
         ]
-        if let region { attributes.append(.id(region.idToken)) }
+        if let region { attributes.append(.id(region)) }
         if region != nil { attributes.append(.behavior(name: "data-dismissible", value: "")) }
 
         return Element(.div, attributes) {
@@ -1797,8 +1797,8 @@ package struct ShowcasePage: View {
     func spacingSample(_ token: String, _ value: String) -> some View {
         VStack(spacing: 1) {
             Div(class: ClassName(SheetClass.spacingSample.css)) { Text("") }.width(.custom(value)).height(.px(24)).background(.primary)
-            Text(token).styled(Style([.fontSize(.xxs)]))
-            Text(value).styled(Style([.fontSize(.xxs)]))
+            Text(token).styled(ShowcaseStyles.tokenCaption)
+            Text(value).styled(ShowcaseStyles.tokenCaption)
         }
     }
 
@@ -1806,13 +1806,12 @@ package struct ShowcasePage: View {
         VStack(spacing: 1) {
             Div(class: ClassName(SheetClass.radiusSample.css)) { Text("") }
                 .width(.px(40)).height(.px(40))
-                .background(.backgroundInset)
-                .border(.borderStrong)
+                .styled(ShowcaseStyles.radiusSampleSurface)
                 // the sample must actually wear the token it names — otherwise
                 // five identical squares document nothing
                 .dynamicStyle(.custom("border-radius"), "var(\(token))")
-            Text(token).styled(Style([.fontSize(.xxs)]))
-            Text(value).styled(Style([.fontSize(.xxs)]))
+            Text(token).styled(ShowcaseStyles.tokenCaption)
+            Text(value).styled(ShowcaseStyles.tokenCaption)
         }
     }
 
@@ -1822,7 +1821,7 @@ package struct ShowcasePage: View {
                 Text(label).font(.subheadline).fontWeight(.semibold)
                 Text(token).font(.caption)
             }.padding(4)
-        }.padding(4).background(.backgroundRaised).cornerRadius(.lg)
+        }.styled(ShowcaseStyles.shadowSampleSurface)
             .attribute("style", "box-shadow: var(\(token));")
     }
 
@@ -1844,4 +1843,51 @@ package struct ShowcasePage: View {
         return svg
     }
 }
+}
+
+/// the page's own styles, co-located with the page that renders them.
+///
+/// every member is a closed `Style([...])` literal over the typed ``StyleDecl``
+/// vocabulary, so `@StyleScope` folds the whole sheet at compile time and the
+/// page pays no declaration walk on the way to the bytes. the catalog rides the
+/// page body once (``View/styleScope(_:)``), which is the statement that these
+/// are the rules the page *can* address — a branch that does not render today
+/// still ships its rule, and an element names one by ``View/styled(_:)``.
+///
+/// the declarations are the ones the page folded in place before the hoist, in
+/// the order the chain folded them, so every class token and every sheet byte
+/// is the same: only the declaration moved to one place.
+///
+/// a fold the design system's own vocabulary already spells — `.padding(4)`,
+/// `.font(.caption)`, `VStack(spacing: 3)` — stays at its call site. those are
+/// typed space/type/color doors, not ad-hoc styles, and a named `Style` member
+/// around one would replace the vocabulary rather than hoist a declaration.
+///
+/// internal rather than private on purpose: `@StyleScope`'s extension role emits
+/// an unmodified `extension ShowcaseStyles: StyleScope {}`, and a witness the
+/// member role spells with the type's own access cannot satisfy a requirement of
+/// a more accessible conformance the way swift requires — the fold is worth more
+/// than the narrower access, and nothing outside this file names the type.
+///
+/// the bottom of the file, not the top, for the same byte-neutrality: a
+/// `LabeledField` mints its `for=`/`id` pair from `#fileID`/`#line`/`#column`
+/// (`ElementID`), so a declaration inserted above a field pair renumbers every
+/// field id below it and moves the served page. below the last declaration site
+/// the catalog costs no line number, so the hoist is byte-for-byte invisible.
+@StyleScope
+enum ShowcaseStyles {
+	/// the "chained modifiers" demo's body: the sheet's large type step.
+	static let chained = Style([.fontSize(.lg)])
+
+	/// a token sample's caption: the smallest type step on the scale.
+	static let tokenCaption = Style([.fontSize(.xxs)])
+
+	/// the radius sample's square: the inset surface, strongly bordered.
+	/// the five squares differ only in the `border-radius` an inline
+	/// `dynamicStyle` writes, so the surface they share is one rule.
+	static let radiusSampleSurface = Style([.backgroundColor(.backgroundInset), .border(.hairline, color: .borderStrong)])
+
+	/// the shadow sample's outer box: padded, raised, rounded — three
+	/// declarations folded in chain order into the one rule the token names.
+	static let shadowSampleSurface = Style([.padding(4), .backgroundColor(.backgroundRaised), .cornerRadius(.lg)])
 }

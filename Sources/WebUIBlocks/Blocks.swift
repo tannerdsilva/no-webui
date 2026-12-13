@@ -501,7 +501,7 @@ public struct PatternsBlock: View {
 							])
 						}
 						LabeledContent(label: "Anything else?", controlID: BlocksRegion.questionNote.idToken, count: "0 / 200") {
-							Input(id: BlocksRegion.questionNote.idToken, name: "notes", placeholder: "Optional", type: .text)
+							Input(id: BlocksRegion.questionNote, name: "notes", placeholder: "Optional", type: .text)
 						}
 						Button("Submit answers", class: ClassName(SheetClass.button.css), type: .submit)
 							.sheetClass(SheetClass.buttonPrimary)
