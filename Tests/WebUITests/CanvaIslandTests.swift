@@ -208,6 +208,28 @@ import WebUIWire
 		#expect((sizes.last ?? 0) > (sizes.first ?? 0))
 	}
 
+	@Test("the island's frames claim the opaque background the renderer fills")
+	func opaqueFrameFlag() {
+		var rig = rig()
+		rig.dispatch(.resize(width: 800, height: 600, dpr: 1))
+		var state = rig.state
+		CanvaWorkspace.reduce(&state, action: .exportPNG)
+		var host = RecordingHost()
+		CanvaWorkspace.render(state, host: &host)
+		let frames = host.calls.compactMap { call -> [UInt8]? in
+			guard call.name == "flushSurface", case .bytes(let bytes) = call.detail else { return nil }
+			return bytes
+		}
+		#expect(frames.count == 2)
+		// byte 5 of the header is the flags word, and bit 0 is `opaqueBackground`
+		// (F19): the renderer's first primitive is a fill of the whole frustum —
+		// the viewport for the region's frame, the export size for the capture's —
+		// so both frames cover every pixel of the surface they flush into and the
+		// shim's clear would be a second fill of the same rectangle.
+		#expect(frames.allSatisfy { $0.count > DisplayListEncoder.header.count })
+		#expect(frames.allSatisfy { $0[5] & 0x01 == 0x01 })
+	}
+
 	@Test("a file reply stores the export, clears the request and reaches the DOM")
 	func exportReply() {
 		var rig = rig()

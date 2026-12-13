@@ -185,6 +185,55 @@ import WebUIWire
 		#expect(document.pose(of: 3) == CanvaPose(x: 1, y: 2, rotation: 0, scale: 1))
 		#expect(document.stamp(of: 3) == stamp(10))
 	}
+
+	@Test("apply's single search and the streaming digest agree with the canonical bytes")
+	func canvaPoseDocumentApplyAndDigestParity() {
+		var document = CanvaPoseDocument()
+		var winning: [UInt32: (pose: CanvaPose, stamp: HLC)] = [:]
+		// 100 writes over 40 shapes, in an order that keeps landing in the middle
+		// of the register: the insert path and the update path share one search,
+		// and an insert that guessed its index would show up as a misordered
+		// `shapeIDs` here rather than as a digest mismatch nobody can explain.
+		// `17` and `40` are coprime, so every shape is visited more than once.
+		for step in 0..<100 {
+			let shapeID = UInt32((step * 17 + 3) % 40)
+			let record = CanvaSyncRecord(
+				op: CanvaSyncOp(
+					shapeID: shapeID,
+					pose: CanvaPose(
+						x: Float(step) * 1.5 - 20,
+						y: Float(step) * -0.75 + 8,
+						rotation: Float(step % 7) * 0.125,
+						scale: 1 + Float(step % 5) * 0.2
+					)
+				),
+				stamp: stamp(5_000 + UInt64(step), 0, 9)
+			)
+			let applied = document.apply(record)
+			#expect(applied)
+			winning[shapeID] = (record.op.pose, record.stamp)
+		}
+		#expect(document.liveCount == winning.count)
+		#expect(document.shapeIDs == winning.keys.sorted())
+		for (shapeID, expected) in winning {
+			#expect(document.pose(of: shapeID) == expected.pose)
+			#expect(document.stamp(of: shapeID) == expected.stamp)
+		}
+		// `digest()` streams the six fields `canonicalBytes()` writes, in the same
+		// order, so the byte door is the witness the streaming one is checked
+		// against.
+		#expect(document.digest() == CanvaPoseHash.hex(document.canonicalBytes()))
+		// a stale record changes nothing and leaves the ascending order the
+		// single search depends on intact.
+		let stale = CanvaSyncRecord(
+			op: CanvaSyncOp(shapeID: 7, pose: CanvaPose(x: -1, y: -1, rotation: 0, scale: 1)),
+			stamp: stamp(1, 0, 9)
+		)
+		let appliedStale = document.apply(stale)
+		#expect(!appliedStale)
+		#expect(document.shapeIDs == winning.keys.sorted())
+		#expect(document.digest() == CanvaPoseHash.hex(document.canonicalBytes()))
+	}
 }
 
 // MARK: - the interaction's outbox and its undo stack
@@ -291,6 +340,81 @@ import WebUIWire
 		#expect(interaction.exportRequest == CanvaExportRequest(width: CanvaWorkspace.exportWidth, height: CanvaWorkspace.exportHeight))
 		interaction.reduce(.exportDone)
 		#expect(interaction.exportRequest == nil)
+	}
+
+	@Test("a remote pose reaches the spatial index immediately")
+	func applyRemoteUpdatesSpatialIndexImmediately() {
+		var interaction = interaction()
+		// a frustum a long way from the seeded document: nothing lives there, and
+		// the shape about to be posed is not the exception.
+		let far = RectF(x: 400_000, y: 400_000, width: 200, height: 200)
+		#expect(!interaction.scene.ids(in: far).contains(0))
+		let record = CanvaSyncRecord(
+			op: CanvaSyncOp(shapeID: 0, pose: CanvaPose(x: 400_100, y: 400_100, rotation: 0, scale: 1)),
+			stamp: HLC(epochSeconds: 4_000, counter: 0, peerID: 31)
+		)
+		let applied = interaction.applyRemote(record)
+		#expect(applied)
+		// no rebuild between the merge and the query: the mutator keeps the index
+		// by construction (G06), so the very next frame's frustum walk finds the
+		// shape where the record put it.
+		#expect(interaction.scene.ids(in: far).contains(0))
+		// and the neighbourhood it left no longer answers with it.
+		#expect(!interaction.scene.ids(in: interaction.camera.frustum).contains(0))
+	}
+
+	@Test("resize clamps a negative and an extreme viewport into the camera's range")
+	func resizeClampsNegativeAndExtremeDimensions() {
+		var interaction = interaction()
+		let resized = interaction.resize(width: -10, height: 1_000_000, dpr: 2)
+		#expect(resized)
+		// one source for the clamp: `CanvasCamera.setViewport` bounds each axis to
+		// 0...16_384 device pixels (G05), and `resize` hands it the css-pixel
+		// measurement times the ratio it clamped the dpr to. a second clamp here
+		// would be a constant to keep in step with the camera's.
+		#expect(interaction.camera.viewport == SizeF(width: 0, height: 16_384))
+		#expect(interaction.camera.dpr == 2)
+	}
+
+	@Test("the cached pose digest tracks the scene across every pose mutation")
+	func cachedPoseDigestMatchesSceneDigest() {
+		var interaction = interaction()
+		// the mount takes the seeded document's digest, so a replica that has
+		// never posed a shape answers the digest door from the cache.
+		#expect(interaction.cachedPoseDigest == interaction.scene.poseDigest())
+		#expect(interaction.poseDigest() == interaction.scene.poseDigest())
+		guard let target = pressPoint(interaction) else {
+			Issue.record("no pressable shape")
+			return
+		}
+		// a local drag: the poses are stamped when the gesture closes, and the
+		// cache is taken from the document the gesture left.
+		_ = interaction.handle(CanvaInputFrame(op: .down, flags: 8, pointerID: 1, x: target.x, y: target.y), now: 3_000)
+		_ = interaction.handle(CanvaInputFrame(op: .move, flags: 8, pointerID: 1, x: target.x + 14, y: target.y + 9), now: 3_010)
+		_ = interaction.handle(CanvaInputFrame(op: .up, flags: 8, pointerID: 1, x: target.x + 14, y: target.y + 9), now: 3_020)
+		#expect(interaction.cachedPoseDigest == interaction.scene.poseDigest())
+		#expect(interaction.poseDigest() == interaction.scene.poseDigest())
+		// a remote pose
+		let remote = CanvaSyncRecord(
+			op: CanvaSyncOp(shapeID: 7, pose: CanvaPose(x: 30, y: 40, rotation: 0.25, scale: 1.5)),
+			stamp: HLC(epochSeconds: 9_000, counter: 0, peerID: 41)
+		)
+		let appliedRemote = interaction.applyRemote(remote)
+		#expect(appliedRemote)
+		#expect(interaction.cachedPoseDigest == interaction.scene.poseDigest())
+		// undo and redo are writes: each re-stamps and re-takes the cache.
+		let undone = interaction.undo(now: 3_030)
+		#expect(undone)
+		#expect(interaction.cachedPoseDigest == interaction.scene.poseDigest())
+		let redone = interaction.redo(now: 3_040)
+		#expect(redone)
+		#expect(interaction.cachedPoseDigest == interaction.scene.poseDigest())
+		// a delete drops a stamped shape, and the closed gesture re-takes it.
+		let deleted = interaction.reduce(.delete, now: 3_050)
+		#expect(deleted)
+		#expect(interaction.scene.shape(id: target.shape.id) == nil)
+		#expect(interaction.cachedPoseDigest == interaction.scene.poseDigest())
+		#expect(interaction.poseDigest() == interaction.scene.poseDigest())
 	}
 }
 

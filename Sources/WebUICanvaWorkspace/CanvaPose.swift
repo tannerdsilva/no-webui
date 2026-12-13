@@ -127,7 +127,7 @@ public struct CanvaSyncRecord: Sendable, Equatable {
 		let y = ByteCodec.readUInt32(payload, at: 10)
 		let rotation = ByteCodec.readUInt32(payload, at: 14)
 		let scale = ByteCodec.readUInt32(payload, at: 18)
-		guard let stamp = HLC.decode(Array(payload[22..<38])) else { return nil }
+		guard let stamp = HLC.decode(payload, at: 22) else { return nil }
 		self.op = CanvaSyncOp(
 			kind: kind,
 			shapeID: shapeID,
@@ -192,18 +192,21 @@ public struct CanvaPoseDocument: Sendable {
 	/// a stale or duplicate record changes nothing — that idempotence is what
 	/// lets the server echo an op back to its author and lets a reconnect replay
 	/// the outbox without a second application.
+	///
+	/// one search answers both halves: a resident shape updates in place at the
+	/// index it was found at, and an absent one inserts at the index the search
+	/// stopped on, which is where it belongs in the ascending order. the linear
+	/// scan this replaces walked the tail of the array on every insert.
 	@discardableResult
 	public mutating func apply(_ record: CanvaSyncRecord) -> Bool {
 		guard record.op.kind == .setPose else { return false }
-		if let index = position(of: record.op.shapeID) {
-			guard record.stamp > entries[index].stamp else { return false }
-			entries[index] = Entry(shapeID: record.op.shapeID, pose: record.op.pose, stamp: record.stamp)
+		let target = lookup(record.op.shapeID)
+		if target.found {
+			guard record.stamp > entries[target.index].stamp else { return false }
+			entries[target.index] = Entry(shapeID: record.op.shapeID, pose: record.op.pose, stamp: record.stamp)
 			return true
 		}
-		let entry = Entry(shapeID: record.op.shapeID, pose: record.op.pose, stamp: record.stamp)
-		var insert = 0
-		while insert < entries.count, entries[insert].shapeID < entry.shapeID { insert += 1 }
-		entries.insert(entry, at: insert)
+		entries.insert(Entry(shapeID: record.op.shapeID, pose: record.op.pose, stamp: record.stamp), at: target.index)
 		return true
 	}
 
@@ -227,20 +230,48 @@ public struct CanvaPoseDocument: Sendable {
 	}
 
 	/// lowercase hex of the fnv-1a 64 over ``canonicalBytes()``.
+	///
+	/// one pass over the entries, mixed field by field — the byte-at-a-time
+	/// door builds a 36-byte array per entry (3.6 kb on a hundred-shape room,
+	/// 360 kb on the ten-thousand-shape document) only to hash it.
+	/// ``canonicalBytes()`` stays as the parity witness this digest is checked
+	/// against, not as the digest's own input.
 	public func digest() -> String {
-		CanvaPoseHash.hex(canonicalBytes())
+		var hasher = CanvaPoseHash.StreamingHasher()
+		for entry in entries {
+			hasher.combine(
+				shapeID: entry.shapeID,
+				x: entry.pose.x,
+				y: entry.pose.y,
+				rotation: entry.pose.rotation,
+				scale: entry.pose.scale,
+				stamp: entry.stamp
+			)
+		}
+		return hasher.digest
 	}
 
-	/// the binary search behind `position(of:)`; `nil` when absent.
-	private func position(of shapeID: UInt32) -> Int? {
+	/// the single search behind `pose(of:)`, `stamp(of:)` and ``apply(_:)``.
+	///
+	/// `found` says whether `shapeID` is resident; `index` is where it lives, or
+	/// — when it is absent — where it belongs: the binary search stops on the
+	/// first entry greater than `shapeID`, which is the insertion point the
+	/// ascending order needs.
+	private func lookup(_ shapeID: UInt32) -> (index: Int, found: Bool) {
 		var low = 0
 		var high = entries.count - 1
 		while low <= high {
 			let middle = (low + high) / 2
 			let value = entries[middle].shapeID
-			if value == shapeID { return middle }
+			if value == shapeID { return (middle, true) }
 			if value < shapeID { low = middle + 1 } else { high = middle - 1 }
 		}
-		return nil
+		return (low, false)
+	}
+
+	/// the index of `shapeID` in the ascending order, or `nil`.
+	private func position(of shapeID: UInt32) -> Int? {
+		let target = lookup(shapeID)
+		return target.found ? target.index : nil
 	}
 }

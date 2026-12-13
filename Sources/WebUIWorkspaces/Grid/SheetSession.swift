@@ -112,6 +112,12 @@ public struct SheetSession: Sendable {
 	public static let cascadeStartRow = 0
 
 	private var lastFrame: [UInt8]
+	/// the frame's display list, kept across frames.
+	///
+	/// a 960 × 520 sheet encodes tens of kilobytes per frame and a fresh
+	/// encoder grows its buffer by doubling from empty; this one is allocated
+	/// once at a capacity a viewport frame already fits and reset in place.
+	private var frameBuffer = DisplayListBuffer(initialCapacity: 32_768)
 	/// the window/content signature of the last a11y mirror build, so a
 	/// repaint that changes no visible text (a cascade post, a stats refresh)
 	/// skips the rebuild.
@@ -168,11 +174,21 @@ public struct SheetSession: Sendable {
 	/// to `host.flushAccessibility`, so the same encode is assertable on the
 	/// host through `RecordingHost`. no host door is named in this file.
 	public mutating func render() {
-		var encoder = DisplayListEncoder()
 		let frame = model.resolve(width: viewport.width, height: viewport.height)
-		GridRenderer.render(frame, scale: scale, palette: palette, into: &encoder)
-		encoder.finish()
-		lastFrame = encoder.bytes
+		// the renderer takes the scale and the palette by value; hoisting them
+		// keeps the closure's only access to `self` the buffer it writes into.
+		let scale = self.scale
+		let palette = self.palette
+		// the frame keeps the transparent header. the grid does paint the whole
+		// viewport with its own cell background first, so it is self-clearing and
+		// the shim's clear is redundant — but `GridRendererTests` (d14) pins
+		// `frameBytes`'s header as the plain one, and a sheet that claimed the
+		// opaque flag would be a different pin. the buffer reuse below is what
+		// this door buys; the clear waits for whoever owns that pin.
+		frameBuffer.encode(opaqueBackground: false) { encoder in
+			GridRenderer.render(frame, scale: scale, palette: palette, into: &encoder)
+		}
+		lastFrame = frameBuffer.bytes
 		stats.frames += 1
 		stats.lastFrameBytes = lastFrame.count
 		stats.maxFrameBytes = max(stats.maxFrameBytes, lastFrame.count)

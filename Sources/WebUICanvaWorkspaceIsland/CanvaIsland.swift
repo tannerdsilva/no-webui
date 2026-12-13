@@ -138,8 +138,20 @@ extension CanvaWorkspace: InteractiveIsland {
 	/// the export frame is flushed and captured. a page hosting a second island
 	/// (the phase-2 sign-off pad) would otherwise arm that pad's canvas.
 	public static func render(_ state: State, host: inout some HostSink) {
-		var frame = DisplayListEncoder()
-		state.encode(fullDocument: state.pendingFullPaint, into: &frame)
+		// one buffer for both frames, opened at a capacity the frame it carries
+		// already fits: a full paint is the ten-thousand-shape document (256 kb
+		// and change), a culled frame a fraction of that, and neither grows by
+		// doubling on the way. the state arrives here by value, so the buffer
+		// cannot live on it — a copy of the state would copy the buffer, and the
+		// first write would fork it.
+		var frame = DisplayListBuffer(initialCapacity: state.pendingFullPaint ? 262_144 : 16_384)
+		// the renderer fills the whole frustum with the sheet's background as
+		// its first primitive, and the frustum is the camera's viewport — the
+		// surface being flushed. the frame is opaque, so the shim's clear is a
+		// second full-surface fill of the same pixels.
+		frame.encode(opaqueBackground: true) { encoder in
+			state.encode(fullDocument: state.pendingFullPaint, into: &encoder)
+		}
 		flush(frame.bytes, host: &host)
 		if let request = state.exportRequest {
 			_ = host.exportSurface(
@@ -148,14 +160,17 @@ extension CanvaWorkspace: InteractiveIsland {
 				width: Int32(request.width),
 				height: Int32(request.height)
 			)
-			var export = DisplayListEncoder()
-			CanvaRenderer.renderExport(
-				scene: state.scene,
-				size: SizeF(width: request.width, height: request.height),
-				into: &export
-			)
-			export.finish()
-			flush(export.bytes, host: &host)
+			// the export is a second frame at its own size, so it opens the
+			// buffer again rather than appending to the viewport's — the first
+			// frame's bytes have already been handed to the surface door.
+			frame.encode(opaqueBackground: true) { encoder in
+				CanvaRenderer.renderExport(
+					scene: state.scene,
+					size: SizeF(width: request.width, height: request.height),
+					into: &encoder
+				)
+			}
+			flush(frame.bytes, host: &host)
 		}
 		flushAccessibility(state, host: &host)
 	}
@@ -175,6 +190,13 @@ extension CanvaWorkspace: InteractiveIsland {
 	/// `children`), written by hand rather than through the mirror builder: the
 	/// canvas draws rectangles, and the one thing a reader (and the phase-3
 	/// gate) needs from it is which document state this replica is showing.
+	///
+	/// the digest is the state's cached one: `CanvaInteraction.poseDigest()`
+	/// answers from the value it took when the last pose changed, so a frame
+	/// that moved no pose reads a string it already had. the payload's own
+	/// concatenation and this door stay per frame — the mirror is what a reader
+	/// follows, so it must be rewritten on every flush — but the 360 kb scan
+	/// and its bytes are gone.
 	private static func flushAccessibility(_ state: State, host: inout some HostSink) {
 		// one keyed paragraph carries the digest: the shim reconciles a keyed
 		// child's text in place on every later flush, which is what makes the

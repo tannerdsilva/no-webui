@@ -555,6 +555,47 @@ public struct CanvaInteraction: Sendable {
 	/// copy-on-write into the artifact.
 	public private(set) var export: CanvaExport?
 
+	// MARK: - reusable paint state
+
+	/// the frame's display list, kept across frames.
+	///
+	/// a paint of the ten-thousand-shape proof document encodes tens of
+	/// kilobytes, and a fresh encoder grows its buffer by doubling from empty:
+	/// this one is allocated once, at a capacity a viewport frame already fits,
+	/// and every later frame resets it in place.
+	private var frameBuffer = DisplayListBuffer(initialCapacity: 16_384)
+
+	/// the ids a frustum walk found, reused across frames.
+	///
+	/// ``CanvaRenderer`` replaces the contents and keeps the capacity, so a
+	/// steady-state frame mints no array for the query. only ``renderFrame``
+	/// can use it — the island paints through `encode(fullDocument:into:)`,
+	/// whose state it holds by value.
+	private var visibleScratch: [UInt32] = []
+
+	// MARK: - cached pose digest
+
+	/// the digest this replica last published, and the `poseVersion` it was
+	/// taken at.
+	///
+	/// the pair is the value-type half of the accessibility optimisation: the
+	/// digest is an equality check between replicas, so it is only correct for
+	/// the document it was taken from. `poseDigest()` answers from it while the
+	/// version still matches — a frame that changed no pose (pan, zoom, marquee,
+	/// hover) then costs one comparison instead of the ten-thousand-shape scan
+	/// and the 360 kb of bytes that scan used to build. it lives on the state,
+	/// never in a static, so two rigs on one host cannot read each other's
+	/// document.
+	public private(set) var cachedPoseDigest = ""
+
+	/// the `scene.poseVersion` ``cachedPoseDigest`` was taken at.
+	///
+	/// the pair moves together: ``refreshPoseDigest()`` writes both after a
+	/// mutation the scene stamped, and `init` takes both from the seeded
+	/// document. a version the cache was not taken at is a cache the digest
+	/// door refuses to answer from.
+	private(set) var cachedPoseVersion: UInt64 = .max
+
 	/// the gesture in progress.
 	private enum Gesture: Sendable, Equatable {
 		case none
@@ -587,6 +628,12 @@ public struct CanvaInteraction: Sendable {
 		camera = CanvasCamera()
 		chrome = CanvaChrome()
 		self.peerID = peerID
+		// the seeded document's digest, taken once at mount: a replica that has
+		// never posed a shape — every frame of a document nobody has dragged
+		// yet — then answers the a11y door from the cache instead of walking the
+		// document on each frame.
+		cachedPoseDigest = scene.poseDigest()
+		cachedPoseVersion = scene.poseVersion
 	}
 
 	// MARK: - frames
@@ -863,7 +910,7 @@ public struct CanvaInteraction: Sendable {
 		pendingFullPaint = false
 		clock.observe(record.stamp)
 		let pose = record.op.pose
-		return scene.applyPose(
+		let applied = scene.applyPose(
 			shapeID: record.op.shapeID,
 			x: pose.x,
 			y: pose.y,
@@ -871,11 +918,25 @@ public struct CanvaInteraction: Sendable {
 			scale: pose.scale,
 			stamp: record.stamp
 		)
+		if applied { refreshPoseDigest() }
+		return applied
 	}
 
 	/// the digest of every shape with a winning pose.
+	///
+	/// the cache is trusted only while it was taken at the scene's current
+	/// version, so a frame that follows a pan, a zoom, a marquee or a hover —
+	/// none of which touch a pose — answers in O(1) with no allocation, while a
+	/// stale cache can never be observed: a version the cache was not taken at
+	/// falls back to the scene's own streaming digest.
 	public func poseDigest() -> String {
-		scene.poseDigest()
+		scene.poseVersion == cachedPoseVersion ? cachedPoseDigest : scene.poseDigest()
+	}
+
+	/// re-take the cached digest at the scene's current version.
+	private mutating func refreshPoseDigest() {
+		cachedPoseDigest = scene.poseDigest()
+		cachedPoseVersion = scene.poseVersion
 	}
 
 	/// undo the last gesture; `true` when anything moved.
@@ -889,7 +950,7 @@ public struct CanvaInteraction: Sendable {
 		guard !undoStep.isEmpty else { return false }
 		redoStep = restore(undoStep, now: now)
 		undoStep = []
-		scene.rebuildIndex()
+		refreshPoseDigest()
 		return true
 	}
 
@@ -899,7 +960,7 @@ public struct CanvaInteraction: Sendable {
 		guard !redoStep.isEmpty else { return false }
 		undoStep = restore(redoStep, now: now)
 		redoStep = []
-		scene.rebuildIndex()
+		refreshPoseDigest()
 		return true
 	}
 
@@ -1057,8 +1118,8 @@ public struct CanvaInteraction: Sendable {
 		chrome.activeStroke = nil
 		chrome.marquee = nil
 		chrome.guides = []
-		scene.rebuildIndex()
 		publishGesturePoses(now: now)
+		refreshPoseDigest()
 	}
 
 	/// diff the gesture's start snapshot against the scene and queue the writes.
@@ -1141,18 +1202,39 @@ public struct CanvaInteraction: Sendable {
 
 	// MARK: - rendering
 
-	/// encode the current frame and flush it through the graphics hostcall.
+	/// encode the current frame into the state's own buffer and flush it through
+	/// the graphics hostcall.
 	///
 	/// `fullDocument` paints every shape (the first paint and the export path);
 	/// otherwise the renderer culls against the frustum. on a host build the
 	/// flush is the documented no-op, so a test can still assert the encoder's
 	/// bytes before they are dropped.
+	///
+	/// the buffer and the visible-id scratch are the state's own, so a
+	/// steady-state frame neither allocates nor grows either: this is the door a
+	/// caller that owns the interaction mutably drives per frame.
 	@discardableResult
 	public mutating func renderFrame(fullDocument: Bool = false) -> Int {
-		var encoder = DisplayListEncoder()
-		encode(fullDocument: fullDocument, into: &encoder)
-		encoder.flush()
-		return encoder.byteCount
+		// the renderer reads these three by value: capturing them keeps the
+		// closure's only access to `self` the scratch's own storage, which the
+		// frame buffer's exclusive borrow does not overlap.
+		let scene = self.scene
+		let camera = self.camera
+		let chrome = self.chrome
+		frameBuffer.encode { encoder in
+			Self.paint(
+				scene: scene,
+				camera: camera,
+				chrome: chrome,
+				fullDocument: fullDocument,
+				visibleScratch: &self.visibleScratch,
+				into: &encoder
+			)
+		}
+		frameBuffer.withSealedBytes { buffer in
+			WebUIGraphics.flushCanvas(buffer.baseAddress.map { UnsafeRawPointer($0) }, length: buffer.count)
+		}
+		return frameBuffer.byteCount
 	}
 
 	/// encode the whole document at `width` × `height` device pixels and flush.
@@ -1169,11 +1251,38 @@ public struct CanvaInteraction: Sendable {
 	///
 	/// the island's `render(_:host:)` uses this: it hands the finished bytes to
 	/// `host.flushSurface` instead of reaching for the graphics import itself.
+	/// the state arrives there by value, so the visible-id scratch cannot be the
+	/// state's own; the frame buffer can still be reused, which is what the
+	/// island's local ``DisplayListBuffer`` is.
 	public func encode(fullDocument: Bool, into encoder: inout DisplayListEncoder) {
+		var scratch: [UInt32] = []
+		Self.paint(
+			scene: scene,
+			camera: camera,
+			chrome: chrome,
+			fullDocument: fullDocument,
+			visibleScratch: &scratch,
+			into: &encoder
+		)
+	}
+
+	/// run one renderer call and seal the frame it produced.
+	///
+	/// static because both encode doors call it — the state's own (with its
+	/// reused scratch) and the island's (with its local one) — and a static
+	/// call inside a buffer's closure touches no stored property of `self`.
+	private static func paint(
+		scene: CanvaScene,
+		camera: CanvasCamera,
+		chrome: CanvaChrome,
+		fullDocument: Bool,
+		visibleScratch: inout [UInt32],
+		into encoder: inout DisplayListEncoder
+	) {
 		if fullDocument {
 			CanvaRenderer.renderExport(scene: scene, size: camera.viewport, into: &encoder)
 		} else {
-			CanvaRenderer.render(scene: scene, camera: camera, chrome: chrome, into: &encoder)
+			CanvaRenderer.render(scene: scene, camera: camera, chrome: chrome, visibleScratch: &visibleScratch, into: &encoder)
 		}
 		encoder.finish()
 	}

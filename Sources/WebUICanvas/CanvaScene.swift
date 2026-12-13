@@ -751,27 +751,6 @@ public struct CanvaScene: Sendable {
 		strokes.append(stroke)
 	}
 
-	/// reconcile the index and the world bounds with `shapes`.
-	///
-	/// every mutator above keeps both fresh, so on a scene this type built this
-	/// is a no-op — it verifies before it rebuilds, and a verification is one
-	/// dictionary lookup and one bounds comparison per shape. it survives as the
-	/// safety door for a caller that edited geometry through a door this type
-	/// does not own, which is what the workspace's undo/redo used to need it for.
-	public mutating func rebuildIndex() {
-		var stale = index.count != shapes.count
-		if !stale {
-			for shape in shapes where index.rect(for: shape.id) != shape.bounds {
-				stale = true
-				break
-			}
-		}
-		guard stale else { return }
-		index = Self.buildIndex(for: shapes)
-		cachedWorldBounds = Self.bounds(of: shapes)
-		isDense = Self.hasDenseIDs(shapes)
-	}
-
 	// MARK: - magnetic snapping
 
 	/// snap a moved selection against nearby shapes.
@@ -868,9 +847,9 @@ public struct CanvaScene: Sendable {
 	/// the union of every shape's bounds; `zero` for an empty document.
 	///
 	/// one allocation-free fold, and the single place a full rescan happens:
-	/// `init`, ``rebuildIndex()``, and a mutation of a shape that owned a cached
-	/// world edge. the previous form built a `shapes.map { $0.bounds }` array
-	/// first, which is 160 kb of temporary on the ten-thousand-shape document.
+	/// `init`, and a mutation of a shape that owned a cached world edge. the
+	/// previous form built a `shapes.map { $0.bounds }` array first, which is
+	/// 160 kb of temporary on the ten-thousand-shape document.
 	static func bounds(of shapes: [CanvaShape]) -> RectF {
 		var result = RectF.zero
 		var hasResult = false

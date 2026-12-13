@@ -312,10 +312,17 @@ public enum SignaturePad: Sendable {
 	/// flushes the same list again — the capture replays the bytes the flush
 	/// carried, so the export is exactly the sheet on screen.
 	public static func render(_ state: SignatureState, host: inout some HostSink) {
-		var encoder = DisplayListEncoder()
-		draw(state, into: &encoder)
-		encoder.finish()
-		let bytes = encoder.bytes
+		// one buffer, opened at a capacity a full pad already fits: the frame is
+		// one small rect per stroke segment, and a fresh encoder would grow it
+		// by doubling from empty on every sample.
+		var frame = DisplayListBuffer(initialCapacity: 8_192)
+		// the pad paints no background — its strokes are the whole frame and the
+		// page's own surface shows between them — so the frame is transparent
+		// and the host's clear stays.
+		frame.encode(opaqueBackground: false) { encoder in
+			draw(state, into: &encoder)
+		}
+		let bytes = frame.bytes
 		flush(bytes, host: &host)
 		guard state.exportRequested else { return }
 		_ = host.exportSurface(
@@ -341,7 +348,6 @@ public enum SignaturePad: Sendable {
 		if let active = state.active { all.append(active) }
 		for stroke in all {
 			let samples = stroke.samples
-			let widths = stroke.widths()
 			guard samples.count > 1 else { continue }
 			for index in 1..<samples.count {
 				let start = samples[index - 1]
@@ -351,7 +357,9 @@ public enum SignaturePad: Sendable {
 				let length = geometryLength(dx: dx, dy: dy)
 				guard length > 0.01 else { continue }
 				let angle = geometryAngle(y: dy, x: dx)
-				let width = widths[index]
+				// the scalar width door: `widths()` built one array per stroke per
+				// frame for a value this loop reads exactly once per index.
+				let width = stroke.width(at: index)
 				let transform = AffineTransform2D.translation(x: start.x, y: start.y)
 					.concatenating(.rotation(radians: angle))
 				encoder.setTransform(transform)

@@ -107,6 +107,12 @@ public struct DocsSession: Sendable {
 	public var remoteApplied: Int
 	/// how many frames it painted.
 	public var frames: Int
+	/// the paint's display list, kept across frames.
+	///
+	/// a document page re-encodes its runs, marks and wash on every keystroke
+	/// and every scroll; this buffer is allocated once and reset in place, so a
+	/// steady-state paint neither allocates nor grows it.
+	private var frameBuffer = DisplayListBuffer(initialCapacity: 16_384)
 
 	public init(config: DocsLiteConfig, editor: DocsEditor, viewport: SizeF, scale: Float = 1, appearance: ThemeAppearance = .light, persistsSteps: Bool = true) {
 		self.config = config
@@ -134,6 +140,17 @@ public struct DocsSession: Sendable {
 	/// recompute the layout after an edit.
 	public mutating func relayout() {
 		layout = DocLayout.compute(editor.document, width: viewport.width, height: viewport.height)
+	}
+
+	/// open this session's frame buffer for one paint, and answer its bytes.
+	///
+	/// the buffer is the session's, so a page that repaints on every keystroke
+	/// and every scroll keeps one allocation instead of growing a fresh one.
+	/// the frame is transparent: the document paints no background of its own,
+	/// so the host's clear is what the page's surface shows through it.
+	mutating func paintFrame(_ body: (inout DisplayListEncoder) -> Void) -> [UInt8] {
+		frameBuffer.encode(opaqueBackground: false, body)
+		return frameBuffer.bytes
 	}
 
 	/// the caret box the IME element is positioned at, from the text layout.
@@ -305,84 +322,87 @@ public enum DocsSurface {
 		}
 		let layout = session.layout
 		let editor = session.editor
-		var encoder = DisplayListEncoder()
-		let range = editor.range
-		let selected = !editor.selection.isCollapsed
-		// the sheet's tokens, resolved once per paint for the session's
-		// appearance: a dark document paints dark ink on a dark wash.
-		let surface = SurfacePalette(appearance: session.appearance)
-		let selectionWash = surface.translucent(.info, alpha: 56)
-		let caretInk = surface.color(.info)
-		// the selection wash goes down first, behind every glyph.
-		if selected {
-			for rect in layout.rects(for: range) {
-				encoder.fillRect(
-					RectF(x: rect.x, y: rect.y, width: rect.width, height: rect.height),
-					color: selectionWash
-				)
+		// the appearance and the layout are read before the buffer is
+		// borrowed: the closure's only access to `session` is the buffer it
+		// writes into.
+		let appearance = session.appearance
+		return session.paintFrame { encoder in
+			let range = editor.range
+			let selected = !editor.selection.isCollapsed
+			// the sheet's tokens, resolved once per paint for the session's
+			// appearance: a dark document paints dark ink on a dark wash.
+			let surface = SurfacePalette(appearance: appearance)
+			let selectionWash = surface.translucent(.info, alpha: 56)
+			let caretInk = surface.color(.info)
+			// the selection wash goes down first, behind every glyph.
+			if selected {
+				for rect in layout.rects(for: range) {
+					encoder.fillRect(
+						RectF(x: rect.x, y: rect.y, width: rect.width, height: rect.height),
+						color: selectionWash
+					)
+				}
 			}
+			for line in layout.lines {
+				let baseline = line.y + layout.lineHeight / 2
+				let size = fontSize(for: line.kind)
+				let x = layout.originX + Float(line.indent) * 16
+				switch line.kind {
+					case .quote:
+						encoder.fillRect(
+							RectF(x: x - 12, y: line.y + 2, width: 3, height: layout.lineHeight - 4),
+							color: surface.borderStrong
+						)
+					case .code:
+						encoder.fillRect(
+							RectF(x: x - 8, y: line.y, width: max(40, layout.width - x - 8), height: layout.lineHeight),
+							color: surface.backgroundInset
+						)
+					case .listItem:
+						encoder.fillRect(
+							RectF(x: x - 12, y: baseline - 2, width: 4, height: 4),
+							color: surface.color(.textFaint)
+						)
+					default:
+						break
+				}
+				var cursor = x
+				for run in line.runs {
+					let width = Float(run.text.count) * layout.advance
+					let color = line.kind == .quote || line.kind == .code ? surface.textMuted : surface.text
+					let runSize = run.marks.contains(.code) ? size - 1.5 : size
+					let italic = run.marks.contains(.italic)
+					if italic {
+						encoder.save()
+						let skew: Float = 0.21
+						encoder.setTransform(AffineTransform2D(a: 1, b: 0, c: skew, d: 1, tx: -skew * baseline, ty: 0))
+					}
+					encoder.fillText(run.text, x: cursor, y: baseline, size: runSize, alignment: .left, color: color)
+					if run.marks.contains(.bold) {
+						// a canvas text run has no weight door: a second pass half a
+						// pixel over is the bold the display list can express.
+						encoder.fillText(run.text, x: cursor + 0.55, y: baseline, size: runSize, alignment: .left, color: color)
+					}
+					if italic { encoder.restore() }
+					if run.marks.contains(.underline) {
+						encoder.fillRect(
+							RectF(x: cursor, y: baseline + runSize * 0.32, width: width, height: 1),
+							color: color
+						)
+					}
+					if run.marks.contains(.strike) {
+						encoder.fillRect(RectF(x: cursor, y: baseline - 1, width: width, height: 1), color: color)
+					}
+					cursor += width
+				}
+			}
+			// the caret last, so it stays visible over the selection wash.
+			let caret = layout.caret(at: editor.caret)
+			encoder.fillRect(
+				RectF(x: caret.x, y: caret.y, width: caretWidth, height: caret.height),
+				color: caretInk
+			)
 		}
-		for line in layout.lines {
-			let baseline = line.y + layout.lineHeight / 2
-			let size = fontSize(for: line.kind)
-			let x = layout.originX + Float(line.indent) * 16
-			switch line.kind {
-				case .quote:
-					encoder.fillRect(
-						RectF(x: x - 12, y: line.y + 2, width: 3, height: layout.lineHeight - 4),
-						color: surface.borderStrong
-					)
-				case .code:
-					encoder.fillRect(
-						RectF(x: x - 8, y: line.y, width: max(40, layout.width - x - 8), height: layout.lineHeight),
-						color: surface.backgroundInset
-					)
-				case .listItem:
-					encoder.fillRect(
-						RectF(x: x - 12, y: baseline - 2, width: 4, height: 4),
-						color: surface.color(.textFaint)
-					)
-				default:
-					break
-			}
-			var cursor = x
-			for run in line.runs {
-				let width = Float(run.text.count) * layout.advance
-				let color = line.kind == .quote || line.kind == .code ? surface.textMuted : surface.text
-				let runSize = run.marks.contains(.code) ? size - 1.5 : size
-				let italic = run.marks.contains(.italic)
-				if italic {
-					encoder.save()
-					let skew: Float = 0.21
-					encoder.setTransform(AffineTransform2D(a: 1, b: 0, c: skew, d: 1, tx: -skew * baseline, ty: 0))
-				}
-				encoder.fillText(run.text, x: cursor, y: baseline, size: runSize, alignment: .left, color: color)
-				if run.marks.contains(.bold) {
-					// a canvas text run has no weight door: a second pass half a
-					// pixel over is the bold the display list can express.
-					encoder.fillText(run.text, x: cursor + 0.55, y: baseline, size: runSize, alignment: .left, color: color)
-				}
-				if italic { encoder.restore() }
-				if run.marks.contains(.underline) {
-					encoder.fillRect(
-						RectF(x: cursor, y: baseline + runSize * 0.32, width: width, height: 1),
-						color: color
-					)
-				}
-				if run.marks.contains(.strike) {
-					encoder.fillRect(RectF(x: cursor, y: baseline - 1, width: width, height: 1), color: color)
-				}
-				cursor += width
-			}
-		}
-		// the caret last, so it stays visible over the selection wash.
-		let caret = layout.caret(at: editor.caret)
-		encoder.fillRect(
-			RectF(x: caret.x, y: caret.y, width: caretWidth, height: caret.height),
-			color: caretInk
-		)
-		encoder.finish()
-		return encoder.bytes
 	}
 
 	/// the block-kind font size.
