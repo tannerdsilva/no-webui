@@ -77,8 +77,29 @@ public struct DocumentManifest: Sendable {
 	///
 	/// it is compiled once, at the end of the walk that harvested the styles
 	/// (not per style and not per element), so a body that stacks the same six
-	/// styles on 50,000 rows compiles six rules once.
-	public private(set) var compiledStyles = CompiledStyleSheet(css: "", ruleCount: 0)
+	/// styles on 50,000 rows compiles six rules once. the manifest holds the
+	/// sheet's *bytes*; this is the text projection of them, for the readers that
+	/// still name a sheet as a `String`.
+	public var compiledStyles: CompiledStyleSheet {
+		CompiledStyleSheet(
+			css: String(decoding: compiledStyleBytes, as: UTF8.self),
+			ruleCount: compiledStyleRuleCount
+		)
+	}
+
+	/// the compiled sheet's bytes.
+	private var compiledStyleBytes: [UInt8] = []
+
+	/// how many `.<token>` class rules the compiled sheet declares.
+	private var compiledStyleRuleCount = 0
+
+	/// append the compiled sheet, byte for byte.
+	///
+	/// the byte door ``compiledStyles`` projects: a document assembly that writes
+	/// into one buffer reads the sheet here and never materialises its text.
+	public func writeCompiledStyles(into buffer: inout [UInt8]) {
+		buffer.append(contentsOf: compiledStyleBytes)
+	}
 
 	/// every island the walk mounted, deduplicated by name, in first-seen order.
 	public private(set) var islands: [IslandDescriptor] = []
@@ -161,7 +182,8 @@ public struct DocumentManifest: Sendable {
 	package mutating func compileStyles() {
 		#if !hasFeature(Embedded)
 		guard !styles.isEmpty else { return }
-		compiledStyles = StyleCompiler.compile(styles)
+		compiledStyleBytes.removeAll(keepingCapacity: true)
+		compiledStyleRuleCount = StyleCompiler.write(styles, into: &compiledStyleBytes)
 		#endif
 	}
 }

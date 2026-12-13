@@ -138,3 +138,48 @@ public enum RadiusToken: String, CaseIterable, Sendable, Hashable {
 
 	public var cssVariable: String { "--\(rawValue)" }
 }
+
+// MARK: - the byte sink
+//
+// a token writes `var(--…)` from its own raw value with no interpolation: the
+// bytes a declaration hashes are the bytes it ships.
+
+/// append `var(--`, `name`, `)`, with no `String` built on the path.
+@inline(__always)
+func writeTokenVariable(_ name: String, into buffer: inout [UInt8]) {
+	writeStatic("var(--", into: &buffer)
+	buffer.append(contentsOf: name.utf8)
+	buffer.append(UInt8(ascii: ")"))
+}
+
+extension ColorToken: CSSWritable {
+	/// `var(--color-…)`.
+	public func writeCSS(into buffer: inout [UInt8]) {
+		writeTokenVariable(rawValue, into: &buffer)
+	}
+}
+
+extension RadiusToken: CSSWritable {
+	/// `var(--radius-…)`.
+	public func writeCSS(into buffer: inout [UInt8]) {
+		writeTokenVariable(rawValue, into: &buffer)
+	}
+}
+
+extension SpaceToken: CSSWritable {
+	/// `var(--space-N)` — the same bytes ``Space`` writes for a sheet step.
+	public func writeCSS(into buffer: inout [UInt8]) {
+		writeStatic("var(--space-", into: &buffer)
+		writeCSSInt(rawValue, into: &buffer)
+		buffer.append(UInt8(ascii: ")"))
+	}
+}
+
+extension ChartColorSlot: CSSWritable {
+	/// `var(--color-chart-N)`.
+	public func writeCSS(into buffer: inout [UInt8]) {
+		writeStatic("var(--color-chart-", into: &buffer)
+		writeCSSInt(Int(slotIndex) + 1, into: &buffer)
+		buffer.append(UInt8(ascii: ")"))
+	}
+}

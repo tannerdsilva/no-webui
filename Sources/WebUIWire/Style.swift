@@ -137,6 +137,28 @@ extension FontFamilyToken: StyleValue {
 	public var cssText: String { "var(\(cssVariable))" }
 }
 
+// MARK: - the tokens' byte sinks
+
+extension ShadowToken: CSSWritable {
+	/// `var(--shadow-…)`.
+	public func writeCSS(into buffer: inout [UInt8]) { writeTokenVariable(rawValue, into: &buffer) }
+}
+
+extension FontSizeToken: CSSWritable {
+	/// `var(--font-size-…)`.
+	public func writeCSS(into buffer: inout [UInt8]) { writeTokenVariable(rawValue, into: &buffer) }
+}
+
+extension FontWeightToken: CSSWritable {
+	/// `var(--font-weight-…)`.
+	public func writeCSS(into buffer: inout [UInt8]) { writeTokenVariable(rawValue, into: &buffer) }
+}
+
+extension FontFamilyToken: CSSWritable {
+	/// `var(--font-…)`.
+	public func writeCSS(into buffer: inout [UInt8]) { writeTokenVariable(rawValue, into: &buffer) }
+}
+
 // MARK: - StyleState
 
 /// the pseudo-class a ``StyleRuleBranch/state(_:)`` branch rides.
@@ -232,7 +254,22 @@ public struct AttributeSelector: Sendable, Hashable {
 
 	/// the selector text, brackets included.
 	public var cssText: String {
-		match == .present ? "[\(name)]" : "[\(name)\(match.rawValue)\(value)]"
+		var bytes: [UInt8] = []
+		bytes.reserveCapacity(32)
+		writeSelector(into: &bytes)
+		return String(decoding: bytes, as: UTF8.self)
+	}
+
+	/// append the selector text, brackets included.
+	func writeSelector(into buffer: inout [UInt8]) {
+		buffer.append(UInt8(ascii: "["))
+		buffer.append(contentsOf: name.utf8)
+		// the presence test carries no operator and no value: `[disabled]`.
+		if match != .present {
+			buffer.append(contentsOf: match.rawValue.utf8)
+			buffer.append(contentsOf: value.utf8)
+		}
+		buffer.append(UInt8(ascii: "]"))
 	}
 }
 
@@ -263,17 +300,27 @@ public enum SelectorTarget: Sendable, Hashable {
 
 	/// the selector text this target renders.
 	public var cssText: String {
+		var bytes: [UInt8] = []
+		bytes.reserveCapacity(32)
+		writeSelector(into: &bytes)
+		return String(decoding: bytes, as: UTF8.self)
+	}
+
+	/// append the selector text this target renders.
+	public func writeSelector(into buffer: inout [UInt8]) {
 		switch self {
 		case .any:
-			return "*"
+			buffer.append(UInt8(ascii: "*"))
 		case .tag(let tag):
-			return tag.rawValue
+			buffer.append(contentsOf: tag.rawValue.utf8)
 		case .style(let style):
-			return "." + style.token.cssClass
+			buffer.append(UInt8(ascii: "."))
+			style.token.writeBytes(into: &buffer)
 		case .sheet(let token):
-			return "." + token
+			buffer.append(UInt8(ascii: "."))
+			buffer.append(contentsOf: token.utf8)
 		case .attribute(let selector):
-			return selector.cssText
+			selector.writeSelector(into: &buffer)
 		}
 	}
 }
@@ -312,29 +359,46 @@ public enum StyleRuleBranch: Sendable, Hashable {
 	/// the marker is part of the bytes so a `.child(x)` branch and a
 	/// `.descendant(x)` branch cannot collide in a style token.
 	public var canonicalText: String {
+		var bytes: [UInt8] = []
+		bytes.reserveCapacity(48)
+		writeSelector(into: &bytes)
+		return String(decoding: bytes, as: UTF8.self)
+	}
+
+	/// append the branch's canonical text, marker included.
+	///
+	/// one emitter: ``canonicalText`` is this byte pass decoded, so the folded
+	/// text and the emitted text cannot drift.
+	func writeSelector(into buffer: inout [UInt8]) {
 		switch self {
 		case .state(let state):
-			return ":" + state.rawValue
+			buffer.append(UInt8(ascii: ":"))
+			buffer.append(contentsOf: state.rawValue.utf8)
 		case .child(let target):
-			return ">" + target.cssText
+			buffer.append(UInt8(ascii: ">"))
+			target.writeSelector(into: &buffer)
 		case .descendant(let target):
-			return " " + target.cssText
+			buffer.append(UInt8(ascii: " "))
+			target.writeSelector(into: &buffer)
 		case .media(let query):
-			return "@media " + query
+			writeStatic("@media ", into: &buffer)
+			buffer.append(contentsOf: query.utf8)
 		case .container(let query):
-			return "@container " + query
+			writeStatic("@container ", into: &buffer)
+			buffer.append(contentsOf: query.utf8)
 		case .scoped(let scope, let declarations):
 			// the declarations fold into the hash: two overrides that differ
 			// only in a value would otherwise mint one token, and the compiler
 			// would dedupe the second rule away.
-			var text = scope.canonicalText + "{"
+			scope.writeSelector(into: &buffer)
+			buffer.append(UInt8(ascii: "{"))
 			for declaration in declarations {
-				text += declaration.property
-				text += ":"
-				text += declaration.value
-				text += ";"
+				declaration.writeProperty(into: &buffer)
+				buffer.append(UInt8(ascii: ":"))
+				declaration.writeValue(into: &buffer)
+				buffer.append(UInt8(ascii: ";"))
 			}
-			return text + "}"
+			buffer.append(UInt8(ascii: "}"))
 		}
 	}
 }
@@ -361,15 +425,47 @@ public struct Style: Sendable, Hashable {
 		self.declarations = declarations
 		self.branches = branches
 		var hash = StyleHash()
+		// the token is the content hash: four terminated segments per declaration,
+		// then one per branch, folded from the declaration's own bytes. no `String`
+		// is built on the way, and the stream is the one the string fold produced.
+		var scratch: [UInt8] = []
+		scratch.reserveCapacity(48)
 		for declaration in declarations {
-			hash.combine(declaration.property)
-			hash.combine(":")
-			hash.combine(declaration.value)
-			hash.combine(";")
+			declaration.writeHash(into: &hash)
 		}
 		for branch in branches {
-			hash.combine(branch.canonicalText)
+			scratch.removeAll(keepingCapacity: true)
+			branch.writeSelector(into: &scratch)
+			hash.combine(scratch, terminator: 0xff)
 		}
 		self.token = StyleToken(hash: hash.state)
+	}
+
+	// MARK: overriding
+
+	/// this style with `declaration` replacing the declaration that names the
+	/// same property, **in place**.
+	///
+	/// in place is the point: a declaration's position is part of the cascade a
+	/// reader reasons about (`display` before `flex-direction`, a shorthand before
+	/// the longhand that overrides it), so an override keeps the slot the original
+	/// held instead of moving to the end. a property the style does not declare
+	/// yet is appended — which is where css would have put it.
+	public func overriding(_ declaration: StyleDecl) -> Style {
+		var updated = declarations
+		if let index = updated.firstIndex(where: { $0.namesSameProperty(as: declaration) }) {
+			updated[index] = declaration
+		} else {
+			updated.append(declaration)
+		}
+		return Style(updated, branches: branches)
+	}
+
+	/// the declaration that names `property`, or `nil` when this style sets none.
+	///
+	/// the key is the css property, so a reader asks for the property it means and
+	/// gets the typed declaration back without scanning projections.
+	public subscript(property property: CSSProperty) -> StyleDecl? {
+		declarations.first { $0.names(property) }
 	}
 }

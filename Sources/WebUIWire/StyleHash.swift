@@ -58,6 +58,19 @@ public struct StyleHash: Sendable, Hashable {
 		combine(0xff as UInt8)
 	}
 
+	/// fold a byte sequence, then `terminator` when one is given.
+	///
+	/// the byte door ``combine(_:)-(String)`` has: same fold, same bytes, with the
+	/// `0xff` separator supplied by the caller instead of by a text's own storage.
+	/// a declaration's token is four such segments — property, `:`, value, `;` —
+	/// which is exactly the stream the string door used to produce, so a fold that
+	/// moves to bytes keeps every class name it had already minted.
+	@inline(__always)
+	public mutating func combine<Bytes: Sequence>(_ bytes: Bytes, terminator: UInt8?) where Bytes.Element == UInt8 {
+		for byte in bytes { combine(byte) }
+		if let terminator { combine(terminator) }
+	}
+
 	/// `prefix` followed by the low 41 bits of the state as eight base36 digits.
 	///
 	/// 41 bits fits eight base36 digits (`36^8` is about `2^41.36`), so the

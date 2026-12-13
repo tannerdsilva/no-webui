@@ -15,6 +15,23 @@
 public protocol StyleScope: Sendable {
 	/// every style the scope can render, across every branch.
 	static var allStyles: [Style] { get }
+
+	/// append the scope's compiled `@layer` sheet into `buffer`.
+	///
+	/// the byte door of the catalog. a `@StyleScope` enum ships a body that folds
+	/// the sheet at compile time and appends the pre-folded bytes; this default is
+	/// what a hand-written scope and ``EmptyStyleScope`` get, and it compiles the
+	/// same sheet at run time — the same bytes either way, only slower.
+	static func writeStyles(into buffer: inout [UInt8])
+}
+
+// MARK: - the runtime default
+
+extension StyleScope {
+	/// compile the catalog and stream it into `buffer`.
+	public static func writeStyles(into buffer: inout [UInt8]) {
+		_ = StyleCompiler.write(allStyles, into: &buffer)
+	}
 }
 
 // MARK: - EmptyStyleScope

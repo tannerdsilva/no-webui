@@ -6,6 +6,13 @@
 // closed enums below: `display: flex` is `.display(.flex)`, and a spelling the
 // enum does not carry does not compile. `raw` is the one audited door for a
 // property or value the vocabulary has not learned yet.
+//
+// since B06 the type is a closed sum rather than a `(String, String)` pair: one
+// case per property, each carrying the typed value and nothing else. a
+// declaration stores no `String` — a token, a length, a space step, a number —
+// and writes its own utf8 bytes through ``writeCSS(into:)``. the `property` and
+// `value` strings are *projections* of that byte pass, kept because readers
+// outside this file (and the `style` attribute door) still name them.
 
 // MARK: - Value vocabularies
 
@@ -152,24 +159,6 @@ public enum TouchActionValue: String, Sendable, Hashable, CaseIterable {
 	case pinchZoom = "pinch-zoom"
 }
 
-/// the css `outline` values the framework emits.
-public enum OutlineValue: Sendable, Hashable {
-	/// `none`.
-	case none
-	/// `<width> solid var(--color-…);`.
-	case solid(BorderWidth, ColorToken)
-
-	/// the css text for the outline.
-	public var cssText: String {
-		switch self {
-		case .none:
-			return "none"
-		case .solid(let width, let color):
-			return "\(width.cssText) solid \(color.cssText)"
-		}
-	}
-}
-
 /// the css `white-space` values.
 public enum WhiteSpaceValue: String, Sendable, Hashable, CaseIterable {
 	case normal
@@ -178,6 +167,71 @@ public enum WhiteSpaceValue: String, Sendable, Hashable, CaseIterable {
 	case preWrap = "pre-wrap"
 	case preLine = "pre-line"
 	case breakSpaces = "break-spaces"
+}
+
+// MARK: - the vocabularies' byte sinks
+//
+// a case's css text is its own raw value, written as bytes: no interpolation, no
+// `String`, and the same bytes on every platform.
+
+extension DisplayValue: CSSWritable {
+	public func writeCSS(into buffer: inout [UInt8]) { buffer.append(contentsOf: rawValue.utf8) }
+}
+
+extension FlexDirectionValue: CSSWritable {
+	public func writeCSS(into buffer: inout [UInt8]) { buffer.append(contentsOf: rawValue.utf8) }
+}
+
+extension FlexWrapValue: CSSWritable {
+	public func writeCSS(into buffer: inout [UInt8]) { buffer.append(contentsOf: rawValue.utf8) }
+}
+
+extension AlignItemsValue: CSSWritable {
+	public func writeCSS(into buffer: inout [UInt8]) { buffer.append(contentsOf: rawValue.utf8) }
+}
+
+extension AlignSelfValue: CSSWritable {
+	public func writeCSS(into buffer: inout [UInt8]) { buffer.append(contentsOf: rawValue.utf8) }
+}
+
+extension JustifyContentValue: CSSWritable {
+	public func writeCSS(into buffer: inout [UInt8]) { buffer.append(contentsOf: rawValue.utf8) }
+}
+
+extension OverflowValue: CSSWritable {
+	public func writeCSS(into buffer: inout [UInt8]) { buffer.append(contentsOf: rawValue.utf8) }
+}
+
+extension TextAlignValue: CSSWritable {
+	public func writeCSS(into buffer: inout [UInt8]) { buffer.append(contentsOf: rawValue.utf8) }
+}
+
+extension PositionValue: CSSWritable {
+	public func writeCSS(into buffer: inout [UInt8]) { buffer.append(contentsOf: rawValue.utf8) }
+}
+
+extension FontStyleValue: CSSWritable {
+	public func writeCSS(into buffer: inout [UInt8]) { buffer.append(contentsOf: rawValue.utf8) }
+}
+
+extension UserSelectValue: CSSWritable {
+	public func writeCSS(into buffer: inout [UInt8]) { buffer.append(contentsOf: rawValue.utf8) }
+}
+
+extension BoxOrientValue: CSSWritable {
+	public func writeCSS(into buffer: inout [UInt8]) { buffer.append(contentsOf: rawValue.utf8) }
+}
+
+extension CursorValue: CSSWritable {
+	public func writeCSS(into buffer: inout [UInt8]) { buffer.append(contentsOf: rawValue.utf8) }
+}
+
+extension TouchActionValue: CSSWritable {
+	public func writeCSS(into buffer: inout [UInt8]) { buffer.append(contentsOf: rawValue.utf8) }
+}
+
+extension WhiteSpaceValue: CSSWritable {
+	public func writeCSS(into buffer: inout [UInt8]) { buffer.append(contentsOf: rawValue.utf8) }
 }
 
 // MARK: - Composite value types
@@ -199,10 +253,26 @@ public struct FlexShorthand: Sendable, Hashable {
 	}
 
 	/// the css text: `<grow> <shrink> <basis>`.
-	public var cssText: String { "\(grow) \(shrink) \(basis.cssText)" }
+	public var cssText: String {
+		var bytes: [UInt8] = []
+		bytes.reserveCapacity(24)
+		writeCSS(into: &bytes)
+		return String(decoding: bytes, as: UTF8.self)
+	}
 
 	/// `1 1 0%` — grow into the remaining space, shrink below content size, no basis.
 	public static let fill = FlexShorthand(grow: 1, shrink: 1, basis: .percent(0))
+}
+
+extension FlexShorthand: CSSWritable {
+	/// append `<grow> <shrink> <basis>`.
+	public func writeCSS(into buffer: inout [UInt8]) {
+		writeCSSInt(Int(grow), into: &buffer)
+		buffer.append(UInt8(ascii: " "))
+		writeCSSInt(Int(shrink), into: &buffer)
+		buffer.append(UInt8(ascii: " "))
+		basis.writeCSS(into: &buffer)
+	}
 }
 
 /// one `border` width: a sheet step or an explicit pixel count.
@@ -216,13 +286,24 @@ public enum BorderWidth: Sendable, Hashable {
 
 	/// the css text for the width.
 	public var cssText: String {
+		var bytes: [UInt8] = []
+		bytes.reserveCapacity(24)
+		writeCSS(into: &bytes)
+		return String(decoding: bytes, as: UTF8.self)
+	}
+}
+
+extension BorderWidth: CSSWritable {
+	/// append the width's css text.
+	public func writeCSS(into buffer: inout [UInt8]) {
 		switch self {
 		case .hairline:
-			return "var(--border-width)"
+			writeStatic("var(--border-width)", into: &buffer)
 		case .thick:
-			return "var(--border-width-2)"
+			writeStatic("var(--border-width-2)", into: &buffer)
 		case .px(let value):
-			return "\(value)px"
+			writeCSSInt(value, into: &buffer)
+			writeStatic("px", into: &buffer)
 		}
 	}
 }
@@ -244,19 +325,41 @@ public enum TransformValue: Sendable, Hashable {
 
 	/// the css text for the transform.
 	public var cssText: String {
+		var bytes: [UInt8] = []
+		bytes.reserveCapacity(32)
+		writeCSS(into: &bytes)
+		return String(decoding: bytes, as: UTF8.self)
+	}
+}
+
+extension TransformValue: CSSWritable {
+	/// append the transform's css text.
+	public func writeCSS(into buffer: inout [UInt8]) {
 		switch self {
 		case .none:
-			return "none"
+			writeStatic("none", into: &buffer)
 		case .translate(let x, let y):
-			return "translate(\(x.cssText), \(y.cssText))"
+			writeStatic("translate(", into: &buffer)
+			x.writeCSS(into: &buffer)
+			writeStatic(", ", into: &buffer)
+			y.writeCSS(into: &buffer)
+			buffer.append(UInt8(ascii: ")"))
 		case .translateX(let x):
-			return "translateX(\(x.cssText))"
+			writeStatic("translateX(", into: &buffer)
+			x.writeCSS(into: &buffer)
+			buffer.append(UInt8(ascii: ")"))
 		case .translateY(let y):
-			return "translateY(\(y.cssText))"
+			writeStatic("translateY(", into: &buffer)
+			y.writeCSS(into: &buffer)
+			buffer.append(UInt8(ascii: ")"))
 		case .scale(let factor):
-			return "scale(\(StyleDecl.number(factor)))"
+			writeStatic("scale(", into: &buffer)
+			writeCSSDouble(factor, into: &buffer)
+			buffer.append(UInt8(ascii: ")"))
 		case .rotate(let degrees):
-			return "rotate(\(StyleDecl.number(degrees))deg)"
+			writeStatic("rotate(", into: &buffer)
+			writeCSSDouble(degrees, into: &buffer)
+			writeStatic("deg)", into: &buffer)
 		}
 	}
 }
@@ -272,379 +375,638 @@ public enum ClipPathValue: Sendable, Hashable {
 
 	/// the css text for the shape.
 	public var cssText: String {
+		var bytes: [UInt8] = []
+		bytes.reserveCapacity(32)
+		writeCSS(into: &bytes)
+		return String(decoding: bytes, as: UTF8.self)
+	}
+}
+
+extension ClipPathValue: CSSWritable {
+	/// append the shape's css text.
+	public func writeCSS(into buffer: inout [UInt8]) {
 		switch self {
 		case .circle(let radius):
-			return "circle(\(radius.cssText))"
+			writeStatic("circle(", into: &buffer)
+			radius.writeCSS(into: &buffer)
+			buffer.append(UInt8(ascii: ")"))
 		case .ellipse(let radiusX, let radiusY):
-			return "ellipse(\(radiusX.cssText) \(radiusY.cssText))"
+			writeStatic("ellipse(", into: &buffer)
+			radiusX.writeCSS(into: &buffer)
+			buffer.append(UInt8(ascii: " "))
+			radiusY.writeCSS(into: &buffer)
+			buffer.append(UInt8(ascii: ")"))
 		case .inset(let token):
-			return "inset(0 round \(token.cssText))"
+			writeStatic("inset(0 round ", into: &buffer)
+			token.writeCSS(into: &buffer)
+			buffer.append(UInt8(ascii: ")"))
+		}
+	}
+}
+
+/// the css `outline` values the framework emits.
+public enum OutlineValue: Sendable, Hashable {
+	/// `none`.
+	case none
+	/// `<width> solid var(--color-…);`.
+	case solid(BorderWidth, ColorToken)
+
+	/// the css text for the outline.
+	public var cssText: String {
+		var bytes: [UInt8] = []
+		bytes.reserveCapacity(48)
+		writeCSS(into: &bytes)
+		return String(decoding: bytes, as: UTF8.self)
+	}
+}
+
+extension OutlineValue: CSSWritable {
+	/// append the outline's css text.
+	public func writeCSS(into buffer: inout [UInt8]) {
+		switch self {
+		case .none:
+			writeStatic("none", into: &buffer)
+		case .solid(let width, let color):
+			width.writeCSS(into: &buffer)
+			writeStatic(" solid ", into: &buffer)
+			color.writeCSS(into: &buffer)
 		}
 	}
 }
 
 // MARK: - StyleDecl
 
-/// one css declaration: a property name and its value, both already canonical.
+/// one css declaration, as a closed sum of typed cases.
 ///
-/// the initializer is private, so a declaration comes from one of the typed
-/// factories below or from ``raw(_:_:)``. that is the whole safety story: a
-/// factory cannot build a value that escapes its property, and `raw` is the door
-/// that checks.
-public struct StyleDecl: Sendable, Hashable {
-	/// the css property name.
-	public let property: String
-	/// the css value.
-	public let value: String
+/// one case per property the framework emits, each carrying the value type that
+/// property takes — so `background` cannot be given a length and `opacity`
+/// cannot be given a token. the case set is the vocabulary: a spelling it does
+/// not carry does not compile, and ``custom(_:_:)`` is the one audited door for
+/// text it has not learned.
+///
+/// the stride is the point (B06): the largest payload is a ``CSSLength``'s one
+/// word, so a declaration is 17 bytes in a 24-byte stride and a declaration list
+/// carries no `String`s at all. the cases that carry a composite value
+/// (``flex(_:)``, ``transform(_:)``, ``clipPath(_:)``, ``translateLengths(x:y:)``,
+/// ``shadowPixels(x:y:blur:color:)``) are `indirect`, so their payload is a
+/// pointer like every other case's.
+public enum StyleDecl: CSSWritable, Sendable, Hashable {
+	// MARK: colour
 
-	private init(_ property: String, _ value: String) {
-		self.property = property
-		self.value = value
-	}
+	/// `background: var(--color-…);` — the shorthand.
+	case backgroundToken(ColorToken)
+	/// `background-color: var(--color-…);`
+	case backgroundColorToken(ColorToken)
+	/// `color: var(--color-…);`
+	case colorToken(ColorToken)
+	/// `accent-color: var(--color-…);`
+	case accentColorToken(ColorToken)
 
+	// MARK: typography
+
+	/// `font-size: var(--font-size-…);`
+	case fontSizeToken(FontSizeToken)
+	/// `font-size: <length>;`
+	case fontSizeLength(CSSLength)
+	/// `font-weight: var(--font-weight-…);`
+	case fontWeightToken(FontWeightToken)
+	/// `font-family: var(--font-…);`
+	case fontFamilyToken(FontFamilyToken)
+	/// `font-style: …;`
+	case fontStyleValue(FontStyleValue)
+	/// `text-align: …;`
+	case textAlignValue(TextAlignValue)
+
+	// MARK: spacing
+
+	/// `gap: var(--space-N);`
+	case gapSpace(Space)
+	/// `padding: var(--space-N);`
+	case paddingSpace(Space)
+	/// `padding: <length>;`
+	case paddingLength(CSSLength)
+	/// `padding: <vertical> <horizontal>;`
+	case paddingPair(vertical: Space, horizontal: Space)
+	/// `padding-<edge>: var(--space-N);`
+	case paddingEdge(Edge, Space)
+	/// `margin: var(--space-N);`
+	case marginSpace(Space)
+	/// `margin: <length>;`
+	case marginLength(CSSLength)
+	/// `margin-<edge>: var(--space-N);`
+	case marginEdge(Edge, Space)
+	/// `margin-inline-start: var(--space-N);`
+	case marginInlineStartSpace(Space)
+	/// `margin-inline-end: var(--space-N);`
+	case marginInlineEndSpace(Space)
+
+	// MARK: box model
+
+	/// `width: <length>;`
+	case widthLength(CSSLength)
+	/// `height: <length>;`
+	case heightLength(CSSLength)
+	/// `min-width: <length>;`
+	case minWidthLength(CSSLength)
+	/// `min-height: <length>;`
+	case minHeightLength(CSSLength)
+	/// `max-width: <length>;`
+	case maxWidthLength(CSSLength)
+	/// `max-height: <length>;`
+	case maxHeightLength(CSSLength)
+	/// `top: <length>;`
+	case topLength(CSSLength)
+	/// `right: <length>;`
+	case rightLength(CSSLength)
+	/// `bottom: <length>;`
+	case bottomLength(CSSLength)
+	/// `left: <length>;`
+	case leftLength(CSSLength)
+
+	// MARK: layout
+
+	/// `display: …;`
+	case displayValue(DisplayValue)
+	/// `flex: <grow> <shrink> <basis>;`
+	indirect case flexShorthand(FlexShorthand)
+	/// `flex-shrink: <factor>;`
+	case flexShrinkFactor(UInt16)
+	/// `flex-direction: …;`
+	case flexDirectionValue(FlexDirectionValue)
+	/// `flex-wrap: …;`
+	case flexWrapValue(FlexWrapValue)
+	/// `align-items: …;`
+	case alignItemsValue(AlignItemsValue)
+	/// `align-self: …;`
+	case alignSelfValue(AlignSelfValue)
+	/// `justify-content: …;`
+	case justifyContentValue(JustifyContentValue)
+	/// `overflow: …;`
+	case overflowValue(OverflowValue)
+	/// `position: …;`
+	case positionValue(PositionValue)
+	/// `z-index: <n>;`
+	case zIndexNumber(Int)
+
+	// MARK: borders, radii and elevation
+
+	/// `border: <width> solid var(--color-…);`
+	case borderLine(BorderWidth, ColorToken)
+	/// `border-top: <width> solid var(--color-…);`
+	case borderTopLine(BorderWidth, ColorToken)
+	/// `border-bottom: <width> solid var(--color-…);`
+	case borderBottomLine(BorderWidth, ColorToken)
+	/// `border-inline-start: <width> solid var(--color-…);`
+	case borderInlineStartLine(BorderWidth, ColorToken)
+	/// `border-radius: var(--radius-…);`
+	case cornerRadiusToken(RadiusToken)
+	/// `border-radius: <length>;`
+	case cornerRadiusLength(CSSLength)
+	/// `box-shadow: var(--shadow-…);`
+	case shadowToken(ShadowToken)
+	/// `box-shadow: <x> <y> <blur> var(--color-…);`
+	indirect case shadowPixels(x: Int, y: Int, blur: Int, color: ColorToken)
+	/// `clip-path: …;`
+	indirect case clipPathValue(ClipPathValue)
+
+	// MARK: effects and geometry
+
+	/// `transform: …;`
+	indirect case transformValue(TransformValue)
+	/// `translate: <x> <y>;` — the independent property.
+	indirect case translateLengths(x: CSSLength, y: CSSLength)
+	/// `scale: <factor>;`
+	case scaleFactor(Double)
+	/// `rotate: <degrees>deg;`
+	case rotateDegrees(Double)
+	/// `opacity: <value>;`
+	case opacityNumber(Double)
+	/// `filter: blur(<radius>);`
+	case blurRadius(CSSLength)
+
+	// MARK: overflow control
+
+	/// `-webkit-line-clamp: <n>;`
+	case lineClampCount(Int)
+	/// `-webkit-box-orient: …;`
+	case boxOrientValue(BoxOrientValue)
+	/// `user-select: …;`
+	case userSelectValue(UserSelectValue)
+
+	// MARK: interaction and text flow
+
+	/// `cursor: …;`
+	case cursorValue(CursorValue)
+	/// `touch-action: …;`
+	case touchActionValue(TouchActionValue)
+	/// `outline: …;`
+	case outlineValue(OutlineValue)
+	/// `line-height: <factor>;`
+	case lineHeightNumber(Double)
+	/// `white-space: …;`
+	case whiteSpaceValue(WhiteSpaceValue)
+
+	// MARK: custom properties and the audited door
+
+	/// one declaration from a property and a value the vocabulary does not name.
+	case custom(CSSProperty, RawCSSValue)
+	/// `--v-<8 base36>: <value>;` — one typed custom-property write.
+	///
+	/// the name is minted at run time by ``StyleVar``, so both halves are byte
+	/// arrays rather than a `String` pair: the declaration still stores no
+	/// `String`.
+	case customProperty(name: [UInt8], value: [UInt8])
+}
+
+// MARK: - the factories
+//
+// the authoring door: one factory per property the framework emits, carrying the
+// same signatures it carried before the sum type. each returns the case directly,
+// so a declaration is one value with no intermediate `String`.
+
+extension StyleDecl {
 	// MARK: colour
 
 	/// `background: var(--color-…);` — the shorthand, so a background image or
 	/// gradient a raw rule already set is not silently reset to `none`.
 	public static func background(_ color: ColorToken) -> StyleDecl {
-		StyleDecl("background", color.cssText)
+		.backgroundToken(color)
 	}
 
 	/// `background-color: var(--color-…);`
 	public static func backgroundColor(_ color: ColorToken) -> StyleDecl {
-		StyleDecl(CSSProperty.backgroundColor.rawValue, color.cssText)
+		.backgroundColorToken(color)
 	}
 
 	/// `color: var(--color-…);`
 	public static func color(_ color: ColorToken) -> StyleDecl {
-		StyleDecl(CSSProperty.color.rawValue, color.cssText)
+		.colorToken(color)
 	}
 
 	/// `accent-color: var(--color-…);` — the one declaration a browser tints a
 	/// checked box, a range track and a caret from.
 	public static func accentColor(_ color: ColorToken) -> StyleDecl {
-		StyleDecl("accent-color", color.cssText)
+		.accentColorToken(color)
 	}
 
 	// MARK: typography
 
 	/// `font-size: var(--font-size-…);`
 	public static func fontSize(_ token: FontSizeToken) -> StyleDecl {
-		StyleDecl(CSSProperty.fontSize.rawValue, token.cssText)
+		.fontSizeToken(token)
 	}
 
 	/// `font-size: <length>;`
 	public static func fontSize(_ length: CSSLength) -> StyleDecl {
-		StyleDecl(CSSProperty.fontSize.rawValue, length.cssText)
+		.fontSizeLength(length)
 	}
 
 	/// `font-weight: var(--font-weight-…);`
 	public static func fontWeight(_ token: FontWeightToken) -> StyleDecl {
-		StyleDecl(CSSProperty.fontWeight.rawValue, token.cssText)
+		.fontWeightToken(token)
 	}
 
 	/// `font-family: var(--font-…);`
 	public static func fontFamily(_ token: FontFamilyToken) -> StyleDecl {
-		StyleDecl(CSSProperty.fontFamily.rawValue, token.cssText)
+		.fontFamilyToken(token)
 	}
 
 	/// `font-style: …;`
 	public static func fontStyle(_ value: FontStyleValue) -> StyleDecl {
-		StyleDecl("font-style", value.rawValue)
+		.fontStyleValue(value)
 	}
 
 	/// `text-align: …;`
 	public static func textAlign(_ value: TextAlignValue) -> StyleDecl {
-		StyleDecl(CSSProperty.textAlign.rawValue, value.rawValue)
+		.textAlignValue(value)
 	}
 
 	// MARK: spacing
 
 	/// `gap: var(--space-N);`
 	public static func gap(_ space: SpaceToken) -> StyleDecl {
-		StyleDecl(CSSProperty.gap.rawValue, space.cssText)
+		.gapSpace(steps(of: space))
+	}
+
+	/// `gap: var(--space-N);` — the numeric step, including the off-scale ones.
+	public static func gap(_ space: Space) -> StyleDecl {
+		.gapSpace(space)
 	}
 
 	/// `padding: var(--space-N);`
 	public static func padding(_ space: SpaceToken) -> StyleDecl {
-		StyleDecl(CSSProperty.padding.rawValue, space.cssText)
+		.paddingSpace(steps(of: space))
+	}
+
+	/// `padding: var(--space-N);` — the numeric step.
+	public static func padding(_ space: Space) -> StyleDecl {
+		.paddingSpace(space)
 	}
 
 	/// `padding: <vertical> <horizontal>;`
 	public static func padding(vertical: SpaceToken, horizontal: SpaceToken) -> StyleDecl {
-		StyleDecl(CSSProperty.padding.rawValue, "\(vertical.cssText) \(horizontal.cssText)")
+		.paddingPair(vertical: steps(of: vertical), horizontal: steps(of: horizontal))
+	}
+
+	/// `padding: <vertical> <horizontal>;` — the numeric steps.
+	public static func padding(vertical: Space, horizontal: Space) -> StyleDecl {
+		.paddingPair(vertical: vertical, horizontal: horizontal)
 	}
 
 	/// `padding: <length>;`
 	public static func padding(_ length: CSSLength) -> StyleDecl {
-		StyleDecl(CSSProperty.padding.rawValue, length.cssText)
+		.paddingLength(length)
 	}
 
 	/// `padding-<edge>: var(--space-N);`
 	public static func padding(_ edge: Edge, _ space: SpaceToken) -> StyleDecl {
-		StyleDecl("padding-\(edge.cssName)", space.cssText)
+		.paddingEdge(edge, steps(of: space))
+	}
+
+	/// `padding-<edge>: var(--space-N);` — the numeric step.
+	public static func padding(_ edge: Edge, _ space: Space) -> StyleDecl {
+		.paddingEdge(edge, space)
 	}
 
 	/// `margin: var(--space-N);`
 	public static func margin(_ space: SpaceToken) -> StyleDecl {
-		StyleDecl(CSSProperty.margin.rawValue, space.cssText)
+		.marginSpace(steps(of: space))
+	}
+
+	/// `margin: var(--space-N);` — the numeric step.
+	public static func margin(_ space: Space) -> StyleDecl {
+		.marginSpace(space)
 	}
 
 	/// `margin: <length>;`
 	public static func margin(_ length: CSSLength) -> StyleDecl {
-		StyleDecl(CSSProperty.margin.rawValue, length.cssText)
+		.marginLength(length)
 	}
 
 	/// `margin-<edge>: var(--space-N);`
 	public static func margin(_ edge: Edge, _ space: SpaceToken) -> StyleDecl {
-		StyleDecl("margin-\(edge.cssName)", space.cssText)
+		.marginEdge(edge, steps(of: space))
+	}
+
+	/// `margin-<edge>: var(--space-N);` — the numeric step.
+	public static func margin(_ edge: Edge, _ space: Space) -> StyleDecl {
+		.marginEdge(edge, space)
 	}
 
 	/// `margin-inline-start: var(--space-N);`
 	public static func marginInlineStart(_ space: SpaceToken) -> StyleDecl {
-		StyleDecl("margin-inline-start", space.cssText)
+		.marginInlineStartSpace(steps(of: space))
+	}
+
+	/// `margin-inline-start: var(--space-N);` — the numeric step.
+	public static func marginInlineStart(_ space: Space) -> StyleDecl {
+		.marginInlineStartSpace(space)
 	}
 
 	/// `margin-inline-end: var(--space-N);`
 	public static func marginInlineEnd(_ space: SpaceToken) -> StyleDecl {
-		StyleDecl("margin-inline-end", space.cssText)
+		.marginInlineEndSpace(steps(of: space))
+	}
+
+	/// `margin-inline-end: var(--space-N);` — the numeric step.
+	public static func marginInlineEnd(_ space: Space) -> StyleDecl {
+		.marginInlineEndSpace(space)
 	}
 
 	// MARK: box model
 
 	/// `width: <length>;`
 	public static func width(_ length: CSSLength) -> StyleDecl {
-		StyleDecl(CSSProperty.width.rawValue, length.cssText)
+		.widthLength(length)
 	}
 
 	/// `height: <length>;`
 	public static func height(_ length: CSSLength) -> StyleDecl {
-		StyleDecl(CSSProperty.height.rawValue, length.cssText)
+		.heightLength(length)
 	}
 
 	/// `min-width: <length>;`
 	public static func minWidth(_ length: CSSLength) -> StyleDecl {
-		StyleDecl("min-width", length.cssText)
+		.minWidthLength(length)
 	}
 
 	/// `min-height: <length>;`
 	public static func minHeight(_ length: CSSLength) -> StyleDecl {
-		StyleDecl("min-height", length.cssText)
+		.minHeightLength(length)
 	}
 
 	/// `max-width: <length>;`
 	public static func maxWidth(_ length: CSSLength) -> StyleDecl {
-		StyleDecl(CSSProperty.maxWidth.rawValue, length.cssText)
+		.maxWidthLength(length)
 	}
 
 	/// `max-height: <length>;`
 	public static func maxHeight(_ length: CSSLength) -> StyleDecl {
-		StyleDecl("max-height", length.cssText)
+		.maxHeightLength(length)
 	}
 
 	/// `top: <length>;`
 	public static func top(_ length: CSSLength) -> StyleDecl {
-		StyleDecl("top", length.cssText)
+		.topLength(length)
 	}
 
 	/// `right: <length>;`
 	public static func right(_ length: CSSLength) -> StyleDecl {
-		StyleDecl("right", length.cssText)
+		.rightLength(length)
 	}
 
 	/// `bottom: <length>;`
 	public static func bottom(_ length: CSSLength) -> StyleDecl {
-		StyleDecl("bottom", length.cssText)
+		.bottomLength(length)
 	}
 
 	/// `left: <length>;`
 	public static func left(_ length: CSSLength) -> StyleDecl {
-		StyleDecl("left", length.cssText)
+		.leftLength(length)
 	}
 
 	// MARK: layout
 
 	/// `display: …;`
 	public static func display(_ value: DisplayValue) -> StyleDecl {
-		StyleDecl(CSSProperty.display.rawValue, value.rawValue)
+		.displayValue(value)
 	}
 
 	/// `flex: <grow> <shrink> <basis>;`
 	public static func flex(_ shorthand: FlexShorthand) -> StyleDecl {
-		StyleDecl(CSSProperty.flex.rawValue, shorthand.cssText)
+		.flexShorthand(shorthand)
 	}
 
 	/// `flex-shrink: <factor>;`
 	public static func flexShrink(_ factor: UInt16) -> StyleDecl {
-		StyleDecl("flex-shrink", "\(factor)")
+		.flexShrinkFactor(factor)
 	}
 
 	/// `flex-direction: …;`
 	public static func flexDirection(_ value: FlexDirectionValue) -> StyleDecl {
-		StyleDecl(CSSProperty.flexDirection.rawValue, value.rawValue)
+		.flexDirectionValue(value)
 	}
 
 	/// `flex-wrap: …;`
 	public static func flexWrap(_ value: FlexWrapValue) -> StyleDecl {
-		StyleDecl("flex-wrap", value.rawValue)
+		.flexWrapValue(value)
 	}
 
 	/// `align-items: …;`
 	public static func alignItems(_ value: AlignItemsValue) -> StyleDecl {
-		StyleDecl(CSSProperty.alignItems.rawValue, value.rawValue)
+		.alignItemsValue(value)
 	}
 
 	/// `align-self: …;`
 	public static func alignSelf(_ value: AlignSelfValue) -> StyleDecl {
-		StyleDecl("align-self", value.rawValue)
+		.alignSelfValue(value)
 	}
 
 	/// `justify-content: …;`
 	public static func justifyContent(_ value: JustifyContentValue) -> StyleDecl {
-		StyleDecl("justify-content", value.rawValue)
+		.justifyContentValue(value)
 	}
 
 	/// `overflow: …;`
 	public static func overflow(_ value: OverflowValue) -> StyleDecl {
-		StyleDecl(CSSProperty.overflow.rawValue, value.rawValue)
+		.overflowValue(value)
 	}
 
 	/// `position: …;`
 	public static func position(_ value: PositionValue) -> StyleDecl {
-		StyleDecl("position", value.rawValue)
+		.positionValue(value)
 	}
 
 	/// `z-index: <n>;`
 	public static func zIndex(_ value: Int) -> StyleDecl {
-		StyleDecl("z-index", "\(value)")
+		.zIndexNumber(value)
 	}
 
 	// MARK: borders, radii and elevation
 
 	/// `border: <width> solid var(--color-…);`
 	public static func border(_ width: BorderWidth, color: ColorToken) -> StyleDecl {
-		StyleDecl(CSSProperty.border.rawValue, "\(width.cssText) solid \(color.cssText)")
+		.borderLine(width, color)
 	}
 
 	/// `border-top: <width> solid var(--color-…);`
 	public static func borderTop(_ width: BorderWidth, color: ColorToken) -> StyleDecl {
-		StyleDecl("border-top", "\(width.cssText) solid \(color.cssText)")
+		.borderTopLine(width, color)
 	}
 
 	/// `border-bottom: <width> solid var(--color-…);`
 	public static func borderBottom(_ width: BorderWidth, color: ColorToken) -> StyleDecl {
-		StyleDecl("border-bottom", "\(width.cssText) solid \(color.cssText)")
+		.borderBottomLine(width, color)
 	}
 
 	/// `border-inline-start: <width> solid var(--color-…);` — the logical edge
 	/// that follows the writing direction, for a sidebar or a quote rule.
 	public static func borderInlineStart(_ width: BorderWidth, color: ColorToken) -> StyleDecl {
-		StyleDecl("border-inline-start", "\(width.cssText) solid \(color.cssText)")
+		.borderInlineStartLine(width, color)
 	}
 
 	/// `border-radius: var(--radius-…);`
 	public static func cornerRadius(_ radius: RadiusToken) -> StyleDecl {
-		StyleDecl(CSSProperty.borderRadius.rawValue, radius.cssText)
+		.cornerRadiusToken(radius)
 	}
 
 	/// `border-radius: <length>;`
 	public static func cornerRadius(_ length: CSSLength) -> StyleDecl {
-		StyleDecl(CSSProperty.borderRadius.rawValue, length.cssText)
+		.cornerRadiusLength(length)
 	}
 
 	/// `box-shadow: var(--shadow-…);`
 	public static func shadow(_ token: ShadowToken) -> StyleDecl {
-		StyleDecl("box-shadow", token.cssText)
+		.shadowToken(token)
 	}
 
 	/// `box-shadow: <x> <y> <blur> var(--color-…);` — the sheet names no offset
 	/// scale, so the three lengths are pixels and the colour is a token.
 	public static func shadow(x: Int = 0, y: Int = 0, blur: Int = 4, color: ColorToken = .borderStrong) -> StyleDecl {
-		StyleDecl("box-shadow", "\(x)px \(y)px \(blur)px \(color.cssText)")
+		.shadowPixels(x: x, y: y, blur: blur, color: color)
 	}
 
 	/// `clip-path: …;`
 	public static func clipPath(_ value: ClipPathValue) -> StyleDecl {
-		StyleDecl("clip-path", value.cssText)
+		.clipPathValue(value)
 	}
 
 	// MARK: effects and geometry
 
 	/// `transform: …;`
 	public static func transform(_ value: TransformValue) -> StyleDecl {
-		StyleDecl("transform", value.cssText)
+		.transformValue(value)
 	}
 
 	/// `translate: <x> <y>;` — the independent property, so it composes with
 	/// ``scale(_:)`` and ``rotate(_:)`` on the same element.
 	public static func translate(x: CSSLength, y: CSSLength) -> StyleDecl {
-		StyleDecl("translate", "\(x.cssText) \(y.cssText)")
+		.translateLengths(x: x, y: y)
 	}
 
 	/// `scale: <factor>;`
 	public static func scale(_ factor: Double) -> StyleDecl {
-		StyleDecl("scale", number(factor))
+		.scaleFactor(factor)
 	}
 
 	/// `rotate: <degrees>deg;`
 	public static func rotate(_ degrees: Double) -> StyleDecl {
-		StyleDecl("rotate", "\(number(degrees))deg")
+		.rotateDegrees(degrees)
 	}
 
 	/// `opacity: <value>;` — clamped to `0...1`, because a value outside it is a
 	/// state css cannot show.
 	public static func opacity(_ value: Double) -> StyleDecl {
-		let clamped = Swift.min(Swift.max(value, 0), 1)
-		return StyleDecl("opacity", number(clamped))
+		.opacityNumber(Swift.min(Swift.max(value, 0), 1))
 	}
 
 	/// `filter: blur(<radius>);`
 	public static func blur(_ radius: CSSLength) -> StyleDecl {
-		StyleDecl("filter", "blur(\(radius.cssText))")
+		.blurRadius(radius)
 	}
 
 	// MARK: overflow control
 
 	/// `-webkit-line-clamp: <n>;` — the line count of the clamp box.
 	public static func lineClamp(_ lines: Int) -> StyleDecl {
-		StyleDecl("-webkit-line-clamp", "\(lines)")
+		.lineClampCount(lines)
 	}
 
 	/// `-webkit-box-orient: …;` — the clamp box's axis.
 	public static func boxOrient(_ value: BoxOrientValue) -> StyleDecl {
-		StyleDecl("-webkit-box-orient", value.rawValue)
+		.boxOrientValue(value)
 	}
 
 	/// `user-select: …;`
 	public static func userSelect(_ value: UserSelectValue) -> StyleDecl {
-		StyleDecl("user-select", value.rawValue)
+		.userSelectValue(value)
 	}
 
 	// MARK: interaction and text flow
 
 	/// `cursor: …;`
 	public static func cursor(_ value: CursorValue) -> StyleDecl {
-		StyleDecl("cursor", value.rawValue)
+		.cursorValue(value)
 	}
 
 	/// `touch-action: …;`
 	public static func touchAction(_ value: TouchActionValue) -> StyleDecl {
-		StyleDecl("touch-action", value.rawValue)
+		.touchActionValue(value)
 	}
 
 	/// `outline: …;`
 	public static func outline(_ value: OutlineValue) -> StyleDecl {
-		StyleDecl("outline", value.cssText)
+		.outlineValue(value)
 	}
 
 	/// `line-height: <factor>;`
 	public static func lineHeight(_ value: Double) -> StyleDecl {
-		StyleDecl("line-height", number(value))
+		.lineHeightNumber(value)
 	}
 
 	/// `white-space: …;`
 	public static func whiteSpace(_ value: WhiteSpaceValue) -> StyleDecl {
-		StyleDecl("white-space", value.rawValue)
+		.whiteSpaceValue(value)
 	}
 
 	// MARK: custom properties
@@ -654,7 +1016,10 @@ public struct StyleDecl: Sendable, Hashable {
 	/// the name comes from the ``StyleVar``, so a value can only be written into
 	/// the property its own type minted.
 	public static func set<Value: StyleValue>(_ variable: StyleVar<Value>, _ value: Value) -> StyleDecl {
-		StyleDecl(variable.cssName, value.cssText)
+		var name: [UInt8] = []
+		name.reserveCapacity(16)
+		name.append(contentsOf: variable.cssName.utf8)
+		return .customProperty(name: name, value: Array(value.cssText.utf8))
 	}
 
 	// MARK: the audited door
@@ -673,19 +1038,448 @@ public struct StyleDecl: Sendable, Hashable {
 	/// style element. a dropped declaration is visible to the caller; a rewritten
 	/// one would be a silent lie about what the sheet ships.
 	public static func raw(_ property: CSSProperty, _ value: String) -> StyleDecl? {
-		let name = property.rawValue
-		guard isValidPropertyName(name) else { return nil }
+		guard isValidPropertyName(property.rawValue) else { return nil }
 		guard !value.isEmpty else { return nil }
 		let lowered = value.lowercased()
 		for sequence in forbiddenValueSequences {
 			if containsUTF8(value, sequence) || containsUTF8(lowered, sequence) { return nil }
 		}
-		return StyleDecl(name, value)
+		return .custom(property, RawCSSValue.authored(value))
+	}
+
+	/// the numeric step a spacing token names.
+	private static func steps(of token: SpaceToken) -> Space {
+		Space(UInt16(token.rawValue))
+	}
+}
+
+// MARK: - emitting
+
+extension StyleDecl {
+	/// append `property:value;` — the canonical declaration bytes.
+	public func writeCSS(into buffer: inout [UInt8]) {
+		writeProperty(into: &buffer)
+		buffer.append(UInt8(ascii: ":"))
+		writeValue(into: &buffer)
+		buffer.append(UInt8(ascii: ";"))
+	}
+
+	/// append the css property name.
+	public func writeProperty(into buffer: inout [UInt8]) {
+		switch self {
+			case .backgroundToken:
+				writeStatic("background", into: &buffer)
+			case .backgroundColorToken:
+				writeStatic("background-color", into: &buffer)
+			case .colorToken:
+				writeStatic("color", into: &buffer)
+			case .accentColorToken:
+				writeStatic("accent-color", into: &buffer)
+			case .fontSizeToken, .fontSizeLength:
+				writeStatic("font-size", into: &buffer)
+			case .fontWeightToken:
+				writeStatic("font-weight", into: &buffer)
+			case .fontFamilyToken:
+				writeStatic("font-family", into: &buffer)
+			case .fontStyleValue:
+				writeStatic("font-style", into: &buffer)
+			case .textAlignValue:
+				writeStatic("text-align", into: &buffer)
+			case .gapSpace:
+				writeStatic("gap", into: &buffer)
+			case .paddingSpace, .paddingLength, .paddingPair:
+				writeStatic("padding", into: &buffer)
+			case .paddingEdge(let edge, _):
+				writeStatic("padding-", into: &buffer)
+				Self.writeEdge(edge, into: &buffer)
+			case .marginSpace, .marginLength:
+				writeStatic("margin", into: &buffer)
+			case .marginEdge(let edge, _):
+				writeStatic("margin-", into: &buffer)
+				Self.writeEdge(edge, into: &buffer)
+			case .marginInlineStartSpace:
+				writeStatic("margin-inline-start", into: &buffer)
+			case .marginInlineEndSpace:
+				writeStatic("margin-inline-end", into: &buffer)
+			case .widthLength:
+				writeStatic("width", into: &buffer)
+			case .heightLength:
+				writeStatic("height", into: &buffer)
+			case .minWidthLength:
+				writeStatic("min-width", into: &buffer)
+			case .minHeightLength:
+				writeStatic("min-height", into: &buffer)
+			case .maxWidthLength:
+				writeStatic("max-width", into: &buffer)
+			case .maxHeightLength:
+				writeStatic("max-height", into: &buffer)
+			case .topLength:
+				writeStatic("top", into: &buffer)
+			case .rightLength:
+				writeStatic("right", into: &buffer)
+			case .bottomLength:
+				writeStatic("bottom", into: &buffer)
+			case .leftLength:
+				writeStatic("left", into: &buffer)
+			case .displayValue:
+				writeStatic("display", into: &buffer)
+			case .flexShorthand:
+				writeStatic("flex", into: &buffer)
+			case .flexShrinkFactor:
+				writeStatic("flex-shrink", into: &buffer)
+			case .flexDirectionValue:
+				writeStatic("flex-direction", into: &buffer)
+			case .flexWrapValue:
+				writeStatic("flex-wrap", into: &buffer)
+			case .alignItemsValue:
+				writeStatic("align-items", into: &buffer)
+			case .alignSelfValue:
+				writeStatic("align-self", into: &buffer)
+			case .justifyContentValue:
+				writeStatic("justify-content", into: &buffer)
+			case .overflowValue:
+				writeStatic("overflow", into: &buffer)
+			case .positionValue:
+				writeStatic("position", into: &buffer)
+			case .zIndexNumber:
+				writeStatic("z-index", into: &buffer)
+			case .borderLine:
+				writeStatic("border", into: &buffer)
+			case .borderTopLine:
+				writeStatic("border-top", into: &buffer)
+			case .borderBottomLine:
+				writeStatic("border-bottom", into: &buffer)
+			case .borderInlineStartLine:
+				writeStatic("border-inline-start", into: &buffer)
+			case .cornerRadiusToken, .cornerRadiusLength:
+				writeStatic("border-radius", into: &buffer)
+			case .shadowToken, .shadowPixels:
+				writeStatic("box-shadow", into: &buffer)
+			case .clipPathValue:
+				writeStatic("clip-path", into: &buffer)
+			case .transformValue:
+				writeStatic("transform", into: &buffer)
+			case .translateLengths:
+				writeStatic("translate", into: &buffer)
+			case .scaleFactor:
+				writeStatic("scale", into: &buffer)
+			case .rotateDegrees:
+				writeStatic("rotate", into: &buffer)
+			case .opacityNumber:
+				writeStatic("opacity", into: &buffer)
+			case .blurRadius:
+				writeStatic("filter", into: &buffer)
+			case .lineClampCount:
+				writeStatic("-webkit-line-clamp", into: &buffer)
+			case .boxOrientValue:
+				writeStatic("-webkit-box-orient", into: &buffer)
+			case .userSelectValue:
+				writeStatic("user-select", into: &buffer)
+			case .cursorValue:
+				writeStatic("cursor", into: &buffer)
+			case .touchActionValue:
+				writeStatic("touch-action", into: &buffer)
+			case .outlineValue:
+				writeStatic("outline", into: &buffer)
+			case .lineHeightNumber:
+				writeStatic("line-height", into: &buffer)
+			case .whiteSpaceValue:
+				writeStatic("white-space", into: &buffer)
+			case .custom(let name, _):
+				name.writeCSS(into: &buffer)
+			case .customProperty(let name, _):
+				buffer.append(contentsOf: name)
+		}
+	}
+
+	/// append the css value.
+	public func writeValue(into buffer: inout [UInt8]) {
+		switch self {
+			case .backgroundToken(let color),
+				.backgroundColorToken(let color),
+				.colorToken(let color),
+				.accentColorToken(let color):
+				color.writeCSS(into: &buffer)
+			case .fontSizeToken(let token):
+				token.writeCSS(into: &buffer)
+			case .fontSizeLength(let length):
+				length.writeCSS(into: &buffer)
+			case .fontWeightToken(let token):
+				token.writeCSS(into: &buffer)
+			case .fontFamilyToken(let token):
+				token.writeCSS(into: &buffer)
+			case .fontStyleValue(let value):
+				value.writeCSS(into: &buffer)
+			case .textAlignValue(let value):
+				value.writeCSS(into: &buffer)
+			case .gapSpace(let space):
+				space.writeCSS(into: &buffer)
+			case .paddingSpace(let space):
+				space.writeCSS(into: &buffer)
+			case .paddingLength(let length):
+				length.writeCSS(into: &buffer)
+			case .paddingPair(let vertical, let horizontal):
+				vertical.writeCSS(into: &buffer)
+				buffer.append(UInt8(ascii: " "))
+				horizontal.writeCSS(into: &buffer)
+			case .paddingEdge(_, let space):
+				space.writeCSS(into: &buffer)
+			case .marginSpace(let space):
+				space.writeCSS(into: &buffer)
+			case .marginLength(let length):
+				length.writeCSS(into: &buffer)
+			case .marginEdge(_, let space):
+				space.writeCSS(into: &buffer)
+			case .marginInlineStartSpace(let space):
+				space.writeCSS(into: &buffer)
+			case .marginInlineEndSpace(let space):
+				space.writeCSS(into: &buffer)
+			case .widthLength(let length),
+				.heightLength(let length),
+				.minWidthLength(let length),
+				.minHeightLength(let length),
+				.maxWidthLength(let length),
+				.maxHeightLength(let length),
+				.topLength(let length),
+				.rightLength(let length),
+				.bottomLength(let length),
+				.leftLength(let length),
+				.cornerRadiusLength(let length):
+				length.writeCSS(into: &buffer)
+			case .blurRadius(let radius):
+				writeStatic("blur(", into: &buffer)
+				radius.writeCSS(into: &buffer)
+				buffer.append(UInt8(ascii: ")"))
+			case .displayValue(let value):
+				value.writeCSS(into: &buffer)
+			case .flexShorthand(let shorthand):
+				shorthand.writeCSS(into: &buffer)
+			case .flexShrinkFactor(let factor):
+				writeCSSInt(Int(factor), into: &buffer)
+			case .flexDirectionValue(let value):
+				value.writeCSS(into: &buffer)
+			case .flexWrapValue(let value):
+				value.writeCSS(into: &buffer)
+			case .alignItemsValue(let value):
+				value.writeCSS(into: &buffer)
+			case .alignSelfValue(let value):
+				value.writeCSS(into: &buffer)
+			case .justifyContentValue(let value):
+				value.writeCSS(into: &buffer)
+			case .overflowValue(let value):
+				value.writeCSS(into: &buffer)
+			case .positionValue(let value):
+				value.writeCSS(into: &buffer)
+			case .zIndexNumber(let value):
+				writeCSSInt(value, into: &buffer)
+			case .borderLine(let width, let color),
+				.borderTopLine(let width, let color),
+				.borderBottomLine(let width, let color),
+				.borderInlineStartLine(let width, let color):
+				width.writeCSS(into: &buffer)
+				writeStatic(" solid ", into: &buffer)
+				color.writeCSS(into: &buffer)
+			case .cornerRadiusToken(let radius):
+				radius.writeCSS(into: &buffer)
+			case .shadowToken(let token):
+				token.writeCSS(into: &buffer)
+			case .shadowPixels(let x, let y, let blur, let color):
+				writeCSSInt(x, into: &buffer)
+				writeStatic("px ", into: &buffer)
+				writeCSSInt(y, into: &buffer)
+				writeStatic("px ", into: &buffer)
+				writeCSSInt(blur, into: &buffer)
+				writeStatic("px ", into: &buffer)
+				color.writeCSS(into: &buffer)
+			case .clipPathValue(let value):
+				value.writeCSS(into: &buffer)
+			case .transformValue(let value):
+				value.writeCSS(into: &buffer)
+			case .translateLengths(let x, let y):
+				x.writeCSS(into: &buffer)
+				buffer.append(UInt8(ascii: " "))
+				y.writeCSS(into: &buffer)
+			case .scaleFactor(let factor):
+				writeCSSDouble(factor, into: &buffer)
+			case .rotateDegrees(let degrees):
+				writeCSSDouble(degrees, into: &buffer)
+				writeStatic("deg", into: &buffer)
+			case .opacityNumber(let value):
+				writeCSSDouble(value, into: &buffer)
+			case .lineClampCount(let count):
+				writeCSSInt(count, into: &buffer)
+			case .boxOrientValue(let value):
+				value.writeCSS(into: &buffer)
+			case .userSelectValue(let value):
+				value.writeCSS(into: &buffer)
+			case .cursorValue(let value):
+				value.writeCSS(into: &buffer)
+			case .touchActionValue(let value):
+				value.writeCSS(into: &buffer)
+			case .outlineValue(let value):
+				value.writeCSS(into: &buffer)
+			case .lineHeightNumber(let value):
+				writeCSSDouble(value, into: &buffer)
+			case .whiteSpaceValue(let value):
+				value.writeCSS(into: &buffer)
+			case .custom(_, let value):
+				value.writeCSS(into: &buffer)
+			case .customProperty(_, let value):
+				buffer.append(contentsOf: value)
+		}
+	}
+
+	// MARK: projections
+
+	/// the css property name, as a string.
+	///
+	/// a projection of ``writeProperty(into:)``, kept for the readers that name
+	/// a declaration's property as text (`StyleRuleBranch`'s canonical text, the
+	/// dynamic `style` attribute, probes). the byte door is the real emitter.
+	public var property: String {
+		var bytes: [UInt8] = []
+		bytes.reserveCapacity(24)
+		writeProperty(into: &bytes)
+		return String(decoding: bytes, as: UTF8.self)
+	}
+
+	/// the css value, as a string.
+	///
+	/// a projection of ``writeValue(into:)``, for the same readers.
+	public var value: String {
+		var bytes: [UInt8] = []
+		bytes.reserveCapacity(32)
+		writeValue(into: &bytes)
+		return String(decoding: bytes, as: UTF8.self)
+	}
+
+	/// the property this declaration names, as the typed vocabulary.
+	///
+	/// a case whose property the closed vocabulary spells answers that case; one
+	/// it does not (`min-width`, `padding-top`, `translate`) answers
+	/// ``CSSProperty/custom(_:)`` with its own name, so every declaration has a
+	/// typed property and none of them is a lie.
+	public var cssProperty: CSSProperty {
+		switch self {
+			case .backgroundColorToken:
+				return .backgroundColor
+			case .colorToken:
+				return .color
+			case .fontSizeToken, .fontSizeLength:
+				return .fontSize
+			case .fontWeightToken:
+				return .fontWeight
+			case .fontFamilyToken:
+				return .fontFamily
+			case .textAlignValue:
+				return .textAlign
+			case .paddingSpace, .paddingLength, .paddingPair:
+				return .padding
+			case .marginSpace, .marginLength:
+				return .margin
+			case .widthLength:
+				return .width
+			case .heightLength:
+				return .height
+			case .maxWidthLength:
+				return .maxWidth
+			case .displayValue:
+				return .display
+			case .flexShorthand:
+				return .flex
+			case .flexDirectionValue:
+				return .flexDirection
+			case .borderLine:
+				return .border
+			case .cornerRadiusToken, .cornerRadiusLength:
+				return .borderRadius
+			case .gapSpace:
+				return .gap
+			case .alignItemsValue:
+				return .alignItems
+			case .overflowValue:
+				return .overflow
+			case .custom(let name, _):
+				return name
+			default:
+				return .custom(property)
+		}
+	}
+
+	/// whether this declaration names `property`, compared by the emitted name.
+	///
+	/// name identity is the css truth: `.width(.px(4))` and a raw
+	/// `.custom(.custom("width"), …)` name one property, and an override keyed on
+	/// either must match both.
+	public func names(_ property: CSSProperty) -> Bool {
+		var mine: [UInt8] = []
+		mine.reserveCapacity(24)
+		writeProperty(into: &mine)
+		var theirs: [UInt8] = []
+		theirs.reserveCapacity(24)
+		property.writeCSS(into: &theirs)
+		return mine == theirs
+	}
+
+	/// whether this declaration and `other` name the same property.
+	public func namesSameProperty(as other: StyleDecl) -> Bool {
+		var mine: [UInt8] = []
+		mine.reserveCapacity(24)
+		writeProperty(into: &mine)
+		var theirs: [UInt8] = []
+		theirs.reserveCapacity(24)
+		other.writeProperty(into: &theirs)
+		return mine == theirs
+	}
+
+	// MARK: the token fold
+
+	/// fold this declaration into `hash` exactly as the string fold did.
+	///
+	/// `Style`'s token is a content hash, and the convention it was minted under
+	/// is four *terminated* segments per declaration — `property`, `:`, `value`,
+	/// `;`, each closed by one `0xff` (`StyleHash/combine(_:)-(String)`). the fold
+	/// here reproduces that byte stream from the typed case without building a
+	/// `String`, so every class name the framework has ever served stays put.
+	public func writeHash(into hash: inout StyleHash) {
+		var scratch: [UInt8] = []
+		scratch.reserveCapacity(32)
+
+		writeProperty(into: &scratch)
+		hash.combine(scratch, terminator: 0xff)
+
+		scratch.removeAll(keepingCapacity: true)
+		scratch.append(UInt8(ascii: ":"))
+		hash.combine(scratch, terminator: 0xff)
+
+		scratch.removeAll(keepingCapacity: true)
+		writeValue(into: &scratch)
+		hash.combine(scratch, terminator: 0xff)
+
+		scratch.removeAll(keepingCapacity: true)
+		scratch.append(UInt8(ascii: ";"))
+		hash.combine(scratch, terminator: 0xff)
+	}
+}
+
+// MARK: - spelling
+
+extension StyleDecl {
+	/// a double without a trailing `.0`: `1.0` prints `1`, not `1.0`.
+	///
+	/// `String(Double)` always prints a decimal point, so the trim is the whole
+	/// difference between a value a designer wrote and one the compiler wrote.
+	/// this is the one place the framework spells a `Double`, and every byte
+	/// emitter reads it, so the sheet and the token fold cannot disagree.
+	static func number(_ value: Double) -> String {
+		var text = String(value)
+		if text.hasSuffix(".0") { text.removeLast(2) }
+		return text
 	}
 
 	/// whether `name` is a css property name: letters, digits, `-` and `_`, with no
 	/// leading digit and at least one thing that is not a dash.
-	private static func isValidPropertyName(_ name: String) -> Bool {
+	static func isValidPropertyName(_ name: String) -> Bool {
 		guard !name.isEmpty else { return false }
 		var isFirst = true
 		var hasIdentCharacter = false
@@ -704,17 +1498,24 @@ public struct StyleDecl: Sendable, Hashable {
 		}
 		return hasIdentCharacter
 	}
+}
 
-	/// a double without a trailing `.0`: `1.0` prints `1`, not `1.0`.
-	///
-	/// `String(Double)` always prints a decimal point, so the trim is the whole
-	/// difference between a value a designer wrote and one the compiler wrote.
-	static func number(_ value: Double) -> String {
-		var text = String(value)
-		if text.hasSuffix(".0") { text.removeLast(2) }
-		return text
+// MARK: - Edge
+
+extension StyleDecl {
+	/// append a side's css name: `top`, `right`, `bottom`, `left`.
+	@inline(__always)
+	static func writeEdge(_ edge: Edge, into buffer: inout [UInt8]) {
+		switch edge {
+			case .top: writeStatic("top", into: &buffer)
+			case .right: writeStatic("right", into: &buffer)
+			case .bottom: writeStatic("bottom", into: &buffer)
+			case .left: writeStatic("left", into: &buffer)
+		}
 	}
 }
+
+// MARK: - scanning
 
 /// whether `needle` occurs in `haystack`, scanned on the utf8 view.
 ///

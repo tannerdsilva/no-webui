@@ -33,43 +33,108 @@ public enum CSSLength: Sendable, Hashable {
 	/// a font-relative length: `.em(2)` -> `2em`.
 	case em(Double)
 	/// a design-token reference: `.var(CSSVariable("--ws-depth"))` -> `var(--ws-depth)`.
-	case `var`(CSSVariable)
-	/// any other css length expression, emitted verbatim.
-	case custom(String)
+	///
+	/// indirect, so the length stays one machine word and a declaration that
+	/// carries it stays inside the 24-byte `StyleDecl` budget (B06). a length is
+	/// the most common declaration there is, so the common cases stay inline and
+	/// only the two text-carrying cases box.
+	indirect case `var`(CSSVariable)
+	/// any other css length expression, emitted verbatim. indirect, for the
+	/// same reason ``var(_:)`` is.
+	indirect case custom(String)
 
-	/// the css text for this length.
+	/// the css text for this length, built from one byte pass.
+	///
+	/// every case renders through ``writeCSS(into:)`` and nothing else, so a new
+	/// case cannot drift the served bytes from the hashed ones.
 	public var cssText: String {
+		var bytes: [UInt8] = []
+		bytes.reserveCapacity(16)
+		writeCSS(into: &bytes)
+		return String(decoding: bytes, as: UTF8.self)
+	}
+}
+
+// MARK: - the byte sink
+
+extension CSSLength: CSSWritable {
+	/// append the length's css text.
+	public func writeCSS(into buffer: inout [UInt8]) {
 		switch self {
 		case .zero:
-			return "0"
+			buffer.append(UInt8(ascii: "0"))
 		case .auto:
-			return "auto"
+			writeStatic("auto", into: &buffer)
 		case .px(let value):
-			return "\(value)px"
+			writeCSSInt(value, into: &buffer)
+			writeStatic("px", into: &buffer)
 		case .pxDouble(let value):
-			return "\(Self.number(value))px"
+			writeCSSDouble(value, into: &buffer)
+			writeStatic("px", into: &buffer)
 		case .percent(let value):
-			return "\(Self.number(value))%"
+			writeCSSDouble(value, into: &buffer)
+			buffer.append(UInt8(ascii: "%"))
 		case .rem(let value):
-			return "\(Self.number(value))rem"
+			writeCSSDouble(value, into: &buffer)
+			writeStatic("rem", into: &buffer)
 		case .em(let value):
-			return "\(Self.number(value))em"
+			writeCSSDouble(value, into: &buffer)
+			writeStatic("em", into: &buffer)
 		case .var(let token):
-			return "var(\(token.name))"
+			writeStatic("var(", into: &buffer)
+			buffer.append(contentsOf: token.name.utf8)
+			buffer.append(UInt8(ascii: ")"))
 		case .custom(let text):
-			return text
+			buffer.append(contentsOf: text.utf8)
 		}
 	}
+}
 
-	/// a double without a trailing `.0`: `42.0` is `42px`, not `42.0px`.
-	///
-	/// `String(Double)` always prints a decimal point, so the trim is the whole
-	/// difference between a value a designer wrote and one the compiler wrote.
-	private static func number(_ value: Double) -> String {
-		var text = String(value)
-		if text.hasSuffix(".0") { text.removeLast(2) }
-		return text
+// MARK: - digits
+
+/// append `value`'s decimal digits, sign included, with no `String` and no
+/// formatter on the path.
+///
+/// the digits are packed eight bits apart into two 64-bit words — an `Int` is at
+/// most nineteen digits, so two words hold the whole budget — and unpacked most
+/// significant first. the magnitude is taken through `magnitude` so `Int.min`,
+/// which has no positive counterpart, prints correctly.
+func writeCSSInt(_ value: Int, into buffer: inout [UInt8]) {
+	var remainder = value.magnitude
+	var low: UInt64 = 0
+	var high: UInt64 = 0
+	var digits = 0
+	repeat {
+		let digit = UInt64(remainder % 10)
+		if digits < 10 {
+			low |= digit << (UInt64(digits) * 8)
+		} else {
+			high |= digit << (UInt64(digits - 10) * 8)
+		}
+		remainder /= 10
+		digits += 1
+	} while remainder != 0
+
+	buffer.reserveCapacity(buffer.count + digits + 1)
+	if value < 0 { buffer.append(UInt8(ascii: "-")) }
+	while digits > 0 {
+		digits -= 1
+		let digit = digits < 10
+			? UInt8((low >> (UInt64(digits) * 8)) & 0xff)
+			: UInt8((high >> (UInt64(digits - 10) * 8)) & 0xff)
+		buffer.append(UInt8(ascii: "0") + digit)
 	}
+}
+
+/// append a double as the decimal `StyleDecl.number(_:)` spells: the standard
+/// library's shortest round-trip form, minus a trailing `.0`.
+///
+/// the standard library ships the only shortest-round-trip printer there is, so
+/// the bytes are read off its own `String` rather than re-derived: a hand-rolled
+/// digit loop would round `0.1 + 0.2` differently and change every hashed token.
+/// nothing is interpolated and no other formatting runs.
+func writeCSSDouble(_ value: Double, into buffer: inout [UInt8]) {
+	buffer.append(contentsOf: StyleDecl.number(value).utf8)
 }
 
 extension View {
