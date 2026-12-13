@@ -10,7 +10,7 @@
 # forced it. `Tests/WebUITests/FrozenSurfaceTests.swift` fails when this
 # file and a fresh extraction diverge, naming every added and removed symbol.
 #
-# re-measured 2026-12-13: 11277 symbols across 12 modules.
+# re-measured 2026-12-13: 11294 symbols across 12 modules.
 
 ## WebUIWire
 
@@ -631,10 +631,13 @@ CSSFontFace.declarations
 CSSFontFace.init(_:)
 CSSFontFace.render(into:)
 CSSKeyframes
+CSSKeyframes.==(_:_:)
+CSSKeyframes.hash(into:)
 CSSKeyframes.init(_:_:)
 CSSKeyframes.keyframes
 CSSKeyframes.name
 CSSKeyframes.render(into:)
+CSSKeyframes.writeCSS(into:)
 CSSLength
 CSSLength.auto
 CSSLength.cssText
@@ -652,6 +655,7 @@ CSSMediaQuery.condition
 CSSMediaQuery.init(_:rules:)
 CSSMediaQuery.render(into:)
 CSSMediaQuery.rules
+CSSMediaQuery.writeCSS(into:)
 CSSProperty
 CSSProperty.alignItems
 CSSProperty.backgroundColor
@@ -690,15 +694,18 @@ CSSPruneOutcome.outputBytes
 CSSPruneOutcome.retainedForTokens
 CSSRule
 CSSRule.declarations
+CSSRule.encode(to:)
 CSSRule.init(_:_:)
 CSSRule.init(from:)
 CSSRule.selector
+CSSRule.writeCSS(into:)
 CSSRulePruner
 CSSRulePruner.pruning(_:usedClasses:)
 CSSStylesheet
 CSSStylesheet.init(_:)
 CSSStylesheet.render(into:)
 CSSStylesheet.rules
+CSSStylesheet.writeCSS(into:)
 CSSValue
 CSSValue.color(_:)
 CSSValue.length(_:)
@@ -1123,6 +1130,7 @@ Element.init(_:class:id:control:content:)
 Element.tag
 Element.viewNode
 ElementAttribute
+ElementAttribute.==(_:_:)
 ElementAttribute.accept(_:)
 ElementAttribute.alt(_:)
 ElementAttribute.anchor(_:)
@@ -1143,6 +1151,7 @@ ElementAttribute.draggable(_:)
 ElementAttribute.flag(_:)
 ElementAttribute.for(_:)
 ElementAttribute.forToken(_:)
+ElementAttribute.hash(into:)
 ElementAttribute.href(_:)
 ElementAttribute.id(_:)
 ElementAttribute.idToken(_:)
@@ -1167,8 +1176,11 @@ ElementAttribute.scopedID(_:)
 ElementAttribute.sheetClass(_:)
 ElementAttribute.spellcheck(_:)
 ElementAttribute.src(_:)
+ElementAttribute.staticClass(_:)
+ElementAttribute.staticSheetClass(_:)
 ElementAttribute.step(_:)
 ElementAttribute.style(_:_:)
+ElementAttribute.styleToken(_:)
 ElementAttribute.styled(_:)
 ElementAttribute.tabindex(_:)
 ElementAttribute.target(_:)
@@ -2842,6 +2854,7 @@ StyleCompiler
 StyleCompiler.compile(_:layer:)
 StyleCompiler.write(_:layer:into:)
 StyleDecl
+StyleDecl.==(_:_:)
 StyleDecl.accentColor(_:)
 StyleDecl.accentColorToken(_:)
 StyleDecl.alignItems(_:)
@@ -5854,6 +5867,7 @@ StyleSheet.init(name:layer:_:)
 StyleSheet.layer
 StyleSheet.name
 StyleSheet.rules
+StyleSheet.writeCSS(into:)
 SystemSecureRandom
 SystemSecureRandom.bytes(_:)
 SystemSecureRandom.init()
@@ -9683,6 +9697,7 @@ WebUITheme
 WebUITheme.aliases
 WebUITheme.dark
 WebUITheme.defaultMode
+WebUITheme.hash(into:)
 WebUITheme.init(from:)
 WebUITheme.init(mode:theme:)
 WebUITheme.init(palette:dark:defaultMode:rules:aliases:)
@@ -9693,6 +9708,8 @@ WebUITheme.palette
 WebUITheme.rules
 WebUITheme.standard
 WebUITheme.stylesheet(scope:)
+WebUITheme.writeCSS(into:)
+WebUITheme.writeStylesheet(scope:into:)
 WebUIThemeProvider
 WebUIThemeProvider.theme
 WebUIThemeProvider.themeID
