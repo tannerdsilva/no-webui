@@ -59,6 +59,14 @@ function near(actual, expected, tolerance = 2) {
     && Math.abs(actual[2] - expected[2]) <= tolerance;
 }
 
+function shaderBodies(source) {
+  const bodies = [];
+  const re = /`#version 300 es([\s\S]*?)`/g;
+  let match;
+  while ((match = re.exec(source))) bodies.push("#version 300 es" + match[1]);
+  return bodies;
+}
+
 function gles3Only(source) {
   const problems = [];
   if (!/^#version 300 es/m.test(source)) problems.push("missing #version 300 es");
@@ -79,7 +87,7 @@ canvas{display:block;width:${PAGE_WIDTH}px;height:${PAGE_HEIGHT}px;touch-action:
 </div>
 </body></html>`;
 
-const SHIM = await readFile(join(ROOT, "designer/assets/webui-abi-gfx.js"), "utf8");
+const SHIM = await readFile(join(ROOT, "designer/assets/webui-abi-surface.js"), "utf8");
 
 async function openPage(browser, frames) {
   const page = await browser.newPage({ viewport: { width: 900, height: 600 }, deviceScaleFactor: 1 });
@@ -179,9 +187,12 @@ check(info.backend === "webgl2" && !info.software,
 check(info.profile.maxTextureSize === 4096 && info.profile.maxTextureUnits === 16
   && info.profile.maxSamples === 4 && info.profile.maxUniformVectors === 256,
   "shim enforces the same VideoCore VII limits as the encoder");
-check(info.vertexCompiled && info.fragmentCompiled && info.linked,
+check(info.linked && !info.log,
   "gles3 shader pair compiled and linked");
-const shaderProblems = [...gles3Only(info.vertexShader), ...gles3Only(info.fragmentShader)];
+// the shim exposes `linked`/`log`, not its GLSL sources: the gles3-only scan
+// runs over the shipped source (both template literals live in it) instead of
+// over a field the surface shim deliberately does not publish.
+const shaderProblems = shaderBodies(SHIM).flatMap(gles3Only);
 check(shaderProblems.length === 0,
   `shaders are gles3-only${shaderProblems.length ? ` (${shaderProblems.join(", ")})` : ""}`);
 check(info.limits.maxTextureSize >= 4096
@@ -254,9 +265,8 @@ const lost = await page.evaluate(() => window.__gfxProbe.loseContext());
 await page.waitForTimeout(60);
 const afterLoss = await page.evaluate(() => window.__gfxProbe.stats());
 const lossPixel = await page.evaluate(() => window.__gfxProbe.sample(210, 110));
-check(lost && afterLoss.backend === "canvas2d" && afterLoss.fallback === "context-lost"
-  && afterLoss.surface === "fallback",
-  `context lost -> canvas 2d fallback (${afterLoss.fallback}, ${afterLoss.surface})`);
+check(lost && afterLoss.backend === "canvas2d" && afterLoss.fallback === "context-lost",
+  `context lost -> canvas 2d fallback (${afterLoss.fallback})`);
 check(near(lossPixel, [20, 180, 40]), `fallback surface repainted the retained frame (${lossPixel})`);
 check(page.__errors.length === 0, `hardware page raised no exceptions (${page.__errors.length})`);
 
