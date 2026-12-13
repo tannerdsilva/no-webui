@@ -90,12 +90,55 @@ struct ByteWriter: Sendable {
 		bytes = initial
 	}
 
+	/// the buffer's allocated capacity in bytes.
+	var capacity: Int { bytes.capacity }
+
+	/// reserve at least `minimum` bytes so a steady-state frame reuses the
+	/// allocation instead of growing into a new one.
+	mutating func reserveCapacity(_ minimum: Int) {
+		bytes.reserveCapacity(minimum)
+	}
+
+	/// drop the buffered bytes and reopen the stream at `header`.
+	///
+	/// capacity is kept by default: a frame buffer is reset every frame, and
+	/// a wasm island's steady state is the frame that reallocates nothing.
+	mutating func reset(keepingCapacity: Bool, header: [UInt8]) {
+		bytes.removeAll(keepingCapacity: keepingCapacity)
+		bytes.append(contentsOf: header)
+	}
+
 	mutating func append(_ value: UInt8) {
 		bytes.append(value)
 	}
 
 	mutating func append(contentsOf values: [UInt8]) {
 		bytes.append(contentsOf: values)
+	}
+
+	/// append a u16 byte count, then the longest utf-8 prefix of `utf8` that
+	/// fits in `limit` bytes without splitting a scalar.
+	///
+	/// a text run is length-prefixed by a u16, so a longer run must truncate —
+	/// and truncating at an arbitrary byte hands the decoder invalid utf-8,
+	/// which it can only answer with a replacement glyph. the prefix therefore
+	/// backs off continuation bytes (`0b10xxxxxx`) until it ends on a lead or
+	/// ascii byte. the run is appended straight into the array: no temporary
+	/// copy of the (up to 64 KiB) text on every frame.
+	mutating func append(utf8Slice utf8: String.UTF8View, limit: Int) {
+		var count = Swift.min(utf8.count, limit)
+		var boundary = utf8.endIndex
+		if count < utf8.count {
+			boundary = utf8.index(utf8.startIndex, offsetBy: count)
+			// a continuation byte *at* the boundary belongs to a scalar that
+			// started before it, so walk back to that scalar's lead byte.
+			while boundary > utf8.startIndex, utf8[boundary] & 0xC0 == 0x80 {
+				boundary = utf8.index(before: boundary)
+				count -= 1
+			}
+		}
+		append(UInt16(count))
+		bytes.append(contentsOf: utf8[utf8.startIndex..<boundary])
 	}
 
 	mutating func append(_ value: UInt16) {
@@ -144,7 +187,7 @@ struct ByteWriter: Sendable {
 ///
 /// the stream is
 ///
-///     header  8 B   magic `WDL1` | version 1 | flags 0 | reserved 0
+///     header  8 B   magic `WDL1` | version 1 | flags | reserved 0
 ///     op      1 B   opcode, then its payload
 ///     ...
 ///     end     1 B   opcode 0x00
@@ -153,6 +196,14 @@ struct ByteWriter: Sendable {
 /// f32; `fillRect` four f32 + four u8; `drawImage` one u32 + four f32 src +
 /// four f32 dst. ``finish()`` seals the frame with the end opcode and
 /// ``reset()`` opens the next one.
+///
+/// flags: bit 0 is `opaqueBackground` — the frame paints a surface with no
+/// transparency, so a compositor may skip the blend. every other bit is
+/// reserved and written 0.
+///
+/// a sealed frame is inert: every primitive is a no-op once ``finish()`` has
+/// run, so a render path cannot append a primitive after the end opcode and
+/// ship a stream whose tail a decoder reads as payload.
 public struct DisplayListEncoder: GraphicsContext, Sendable {
 
 	/// the display list's opcodes. the raw values are the wire numbers a
@@ -184,6 +235,15 @@ public struct DisplayListEncoder: GraphicsContext, Sendable {
 	/// the format version this encoder writes.
 	public static let version: UInt8 = 1
 
+	/// the 8-byte header with the flags byte set for `opaqueBackground`.
+	///
+	/// the additive overload leaves ``header`` — the constant every existing
+	/// call site reads — exactly as it was; a frame that declares an opaque
+	/// surface sets bit 0 and nothing else.
+	public static func header(opaqueBackground: Bool = false) -> [UInt8] {
+		[0x57, 0x44, 0x4C, 0x31, version, opaqueBackground ? 0x01 : 0x00, 0x00, 0x00]
+	}
+
 	private var writer: ByteWriter
 
 	/// whether ``finish()`` has sealed the frame.
@@ -200,71 +260,154 @@ public struct DisplayListEncoder: GraphicsContext, Sendable {
 	/// the encoded byte count, header included.
 	public var byteCount: Int { writer.bytes.count }
 
+	/// the buffer's allocated capacity in bytes, kept across ``reset``.
+	public var capacity: Int { writer.capacity }
+
+	/// reserve at least `minimum` bytes so a frame of that size never grows
+	/// the buffer mid-encode.
+	public mutating func reserveCapacity(_ minimum: Int) {
+		writer.reserveCapacity(minimum)
+	}
+
 	public mutating func save() {
+		guard !isFinished else { return }
 		writer.append(Opcode.save.rawValue)
 	}
 
 	public mutating func restore() {
+		guard !isFinished else { return }
 		writer.append(Opcode.restore.rawValue)
 	}
 
 	public mutating func setTransform(_ transform: AffineTransform2D) {
+		guard !isFinished else { return }
 		writer.append(Opcode.setTransform.rawValue)
 		writer.append(transform)
 	}
 
 	public mutating func clipRect(_ rect: RectF) {
+		guard !isFinished else { return }
 		writer.append(Opcode.clipRect.rawValue)
 		writer.append(rect)
 	}
 
 	public mutating func fillRect(_ rect: RectF, color: RGBA8) {
+		guard !isFinished else { return }
 		writer.append(Opcode.fillRect.rawValue)
 		writer.append(rect)
 		writer.append(color)
 	}
 
 	public mutating func drawImage(_ imageID: UInt32, src: RectF, dst: RectF) {
+		guard !isFinished else { return }
 		writer.append(Opcode.drawImage.rawValue)
 		writer.append(imageID)
 		writer.append(src)
 		writer.append(dst)
 	}
 
+	/// one text run: the anchor, the size, the alignment, the colour, then the
+	/// utf-8 payload length-prefixed by its u16 byte count.
+	///
+	/// a run longer than the u16 count can name is truncated on a scalar
+	/// boundary, so the decoder never answers a split scalar with U+FFFD; the
+	/// payload is appended in place rather than through a temporary array.
 	public mutating func fillText(_ text: String, x: Float, y: Float, size: Float, alignment: CanvasTextAlignment, color: RGBA8) {
-		let utf8 = Array(text.utf8.prefix(0xFFFF))
+		guard !isFinished else { return }
 		writer.append(Opcode.fillText.rawValue)
 		writer.append(x)
 		writer.append(y)
 		writer.append(size)
 		writer.append(alignment.rawValue)
 		writer.append(color)
-		writer.append(UInt16(utf8.count))
-		for byte in utf8 { writer.append(byte) }
+		writer.append(utf8Slice: text.utf8, limit: 0xFFFF)
 	}
 
-	/// append the end opcode; idempotent until ``reset()``.
+	/// append the end opcode; idempotent until ``reset``.
 	public mutating func finish() {
 		guard !isFinished else { return }
 		writer.append(Opcode.end.rawValue)
 		isFinished = true
 	}
 
-	/// drop the frame and reopen at the header.
-	public mutating func reset() {
-		writer = ByteWriter(Self.header)
+	/// drop the frame and reopen at the header, keeping the buffer capacity.
+	public mutating func reset(opaqueBackground: Bool = false) {
+		writer.reset(keepingCapacity: true, header: Self.header(opaqueBackground: opaqueBackground))
 		isFinished = false
 	}
 
-	/// flush the current stream through the one graphics hostcall.
+	/// seal the frame, then flush the current stream through the one graphics
+	/// hostcall.
 	///
 	/// on a host build this is the documented no-op (`WebUIGraphics` answers
 	/// with a stub); on wasm it is `webui_gfx.canvas_flush`, one call per
 	/// frame. the stream is not copied: the pointer is the array's own buffer.
-	public func flush() {
+	///
+	/// sealing is part of flushing because a display list is only meaningful
+	/// complete: the end opcode is what tells a decoder where the last payload
+	/// stops. ``finish`` is idempotent, so a caller that already sealed the
+	/// frame — every in-tree render path does — ships the same bytes.
+	public mutating func flush() {
+		finish()
 		writer.bytes.withUnsafeBytes { raw in
 			WebUIGraphics.flushCanvas(raw.baseAddress, length: raw.count)
 		}
+	}
+}
+
+// MARK: - DisplayListBuffer
+
+/// a reusable display-list buffer whose `encode` closure seals deterministically.
+///
+/// ``DisplayListEncoder`` is a value type, so a render path can hold one, hand
+/// it to a body, and still write to it afterwards — each write is a silent
+/// no-op now, but the shape allows "half a frame plus a stray primitive". this
+/// wrapper removes the shape: ``encode`` opens the frame at the header, runs the
+/// body, and seals it, so the bytes a caller can reach always end in the end
+/// opcode. the allocation is kept across frames, which is the wasm win — a
+/// steady-state frame never reallocates.
+///
+/// the buffer is deliberately not generic and holds ``DisplayListEncoder``
+/// directly: the four graphics islands each pay for whatever this type
+/// instantiates, and a generic wrapper over a sequence would specialize a
+/// second copy of the encoder's append path in every one of them.
+public struct DisplayListBuffer: Sendable {
+	private var encoder: DisplayListEncoder
+
+	/// open the buffer with at least `initialCapacity` bytes reserved.
+	public init(initialCapacity: Int = 0) {
+		encoder = DisplayListEncoder()
+		encoder.reserveCapacity(initialCapacity)
+	}
+
+	/// the buffer's allocated capacity in bytes, kept across frames.
+	public var capacity: Int { encoder.capacity }
+
+	/// the sealed frame's byte count, header included.
+	public var byteCount: Int { encoder.byteCount }
+
+	/// the sealed frame's bytes, header included.
+	public var bytes: [UInt8] { encoder.bytes }
+
+	/// open a frame, run `body`, seal it, and answer its byte count.
+	///
+	/// the encoder handed to `body` is the buffer's own, reset to the header
+	/// first; `body` cannot leave it unsealed, and a write it attempts after
+	/// its own ``DisplayListEncoder/finish()`` is ignored.
+	@discardableResult
+	public mutating func encode(
+		opaqueBackground: Bool = false,
+		_ body: (inout DisplayListEncoder) -> Void
+	) -> Int {
+		encoder.reset(opaqueBackground: opaqueBackground)
+		body(&encoder)
+		encoder.finish()
+		return encoder.byteCount
+	}
+
+	/// run `body` over the sealed frame's bytes without copying them.
+	public func withSealedBytes<R>(_ body: (UnsafeBufferPointer<UInt8>) throws -> R) rethrows -> R {
+		try encoder.bytes.withUnsafeBufferPointer(body)
 	}
 }
 

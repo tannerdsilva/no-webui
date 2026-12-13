@@ -173,6 +173,11 @@ public struct CanvaInputFrame: Sendable, Equatable {
 	/// through ``decode(_:)`` byte for byte, so the js shim's layout has one
 	/// executable specification on both sides of the wire.
 	public func encode(into bytes: UnsafeMutableRawBufferPointer) -> Int {
+		// the wire's sample count is a u16. a frame carrying more coalesced
+		// samples than that cannot be expressed, and narrowing it would trap —
+		// a dead island rather than a dropped event. refuse it instead: the
+		// frame is all-or-nothing, so nothing is written.
+		guard samples.count <= Int(UInt16.max) else { return 0 }
 		let needed = op == .action ? 6 + actionBytes.count : Self.headerBytes + samples.count * 12
 		guard bytes.count >= needed else { return 0 }
 		bytes[0] = op.rawValue
