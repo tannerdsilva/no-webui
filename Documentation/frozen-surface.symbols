@@ -10,7 +10,7 @@
 # forced it. `Tests/WebUITests/FrozenSurfaceTests.swift` fails when this
 # file and a fresh extraction diverge, naming every added and removed symbol.
 #
-# re-measured 2026-12-13: 11278 symbols across 12 modules.
+# re-measured 2026-12-13: 11272 symbols across 12 modules.
 
 ## WebUIWire
 
@@ -621,11 +621,6 @@ CSPSource.unsafeEval
 CSPSource.unsafeInline
 CSSClass
 CSSClass.token
-CSSDeclaration
-CSSDeclaration.init(_:_:)
-CSSDeclaration.init(from:)
-CSSDeclaration.property
-CSSDeclaration.value
 CSSFontFace
 CSSFontFace.declarations
 CSSFontFace.init(_:)
@@ -2837,7 +2832,6 @@ StyleCompiler
 StyleCompiler.compile(_:layer:)
 StyleCompiler.write(_:layer:into:)
 StyleDecl
-StyleDecl.==(_:_:)
 StyleDecl.accentColor(_:)
 StyleDecl.accentColorToken(_:)
 StyleDecl.alignItems(_:)

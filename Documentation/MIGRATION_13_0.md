@@ -4,8 +4,8 @@
 sum whose cases carry typed values and no `String`; a spacing step is a number
 instead of a named case; a stack's gap is a typed rule addressed by a class
 instead of an inline `style=` declaration; a host's style catalog can be folded
-to bytes at compile time. it deletes one type outright — `SpaceToken` — and
-demotes another — `CSSDeclaration` — to a bridge that a later release retires.
+to bytes at compile time. it deletes two types outright — `SpaceToken` and
+`CSSDeclaration` — and both are unrecoverable.
 
 what that bought, measured:
 
@@ -34,7 +34,7 @@ the two names this release is about:
 | name | 12.0 | 13.0 |
 |---|---|---|
 | `SpaceToken` | a 12-case enum of spacing steps, `.four` … `.twentyFour` | **deleted**; `Space` is a `UInt16` step count |
-| `CSSDeclaration` | the `(property, value)` string pair a `CSSRule` took | a **bridge**: `CSSRule` takes `[StyleDecl]`, and the pair door lowers to the audited raw case |
+| `CSSDeclaration` | the `(property, value)` string pair a `CSSRule` took | **deleted**; `CSSRule` takes `[StyleDecl]`, and a pair the vocabulary cannot name goes through `StyleDecl.raw(_:_:)` |
 
 ## 1. `SpaceToken` → numeric `Space`
 
@@ -256,30 +256,32 @@ let sheet = CSSStylesheet([rule])
 let fade = CSSKeyframes("fade", [("from", [.opacity(0)]), ("to", [.opacity(1)])])
 ```
 
-the pair door has **not** been removed yet, and this is the one place a 12.0
-block still compiles: a `[CSSDeclaration]` overload of `CSSRule(_:_:)` survives
-as a `@_disfavoredOverload` bridge that stores each pair as
-`.custom(property, RawCSSValue.authored(value))`, byte for byte. it is
-disfavoured so that `CSSRule("…", [])` — an empty array literal, which both
-doors accept — keeps resolving to the typed one.
+the pair type is **gone**, and that is the difference between this guide and a
+deprecation note: `CSSDeclaration`, its `[CSSDeclaration]` overload of
+`CSSRule(_:_:)`, the `StyleDecl == CSSDeclaration` bridge, its `Codable`
+conformance, and the last internal caller (`TokenOverrides.declarations()` in
+`Sources/WebUIDesignSystem/ThemeProtocol.swift`) retired in the same slice. a
+12.0 block that spells a pair does not compile:
 
 ```swift
-// 13.0 — compiles today, and is the door that retires next
-import WebUI
-import WebUIWire
-
-let legacy = CSSRule(".chat-bubble", [CSSDeclaration("border-radius", "8px")])
-let lowered = CSSRule(".chat-bubble", [CSSDeclaration("border-radius", "8px")]).declarations[0]
-let sameProperty = lowered.property == "border-radius"   // true: "border-radius", from the raw case
+// 12.0 — does not compile in 13.0
+CSSRule(".chat-bubble", [CSSDeclaration("border-radius", "8px")])
 ```
 
-migrate it anyway: the bridge cannot validate what it is handed, so it can only
-store the pair as raw text, and nothing in the framework builds one.
-`StyleDecl == CSSDeclaration` is the equality bridge that retires with it.
+`StyleDecl.raw(_:_:)` is the audited replacement for a pair the typed vocabulary
+cannot express. it is failable: the value is validated, and a structural escape
+(`;`, `{`, `}`, `</style`) yields `nil` so the caller decides, rather than a
+declaration that would corrupt the sheet.
 
-`TokenOverrides.declarations()` — in `Sources/WebUIDesignSystem/ThemeProtocol.swift`
-— still answers `[CSSDeclaration]` at this cut; that is the last internal site on
-the pair, and it goes with the door.
+```swift
+// 13.0 — a pair the closed vocabulary cannot name, through the validating door
+import WebUIWire
+
+if let declaration = StyleDecl.raw(.custom("scroll-snap-align"), "center") {
+    let sheet = CSSStylesheet([CSSRule(".chat-snap", [declaration])])
+    _ = sheet
+}
+```
 
 ## 4. `RawCSSValue` and the host-only literal door
 
