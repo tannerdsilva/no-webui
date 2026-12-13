@@ -27,3 +27,15 @@ public enum EmptyStyleScope: StyleScope {
 	/// no styles.
 	public static var allStyles: [Style] { [] }
 }
+
+// MARK: - @StyleScope
+
+/// a plain enum becomes a compile-time ``StyleScope`` catalog.
+///
+/// the member role emits ``StyleScope/allStyles`` and the byte-sink
+/// `writeStyles(into:)`; the extension role attaches the conformance. a scope
+/// whose every member is a closed `Style([...])` literal folds its sheet at
+/// compile time and falls back to ``StyleCompiler`` (with a note) otherwise.
+@attached(member, names: named(allStyles), named(writeStyles))
+@attached(extension, conformances: StyleScope)
+public macro StyleScope() = #externalMacro(module: "WebUIDesignSystemMacros", type: "StyleScopeMacro")

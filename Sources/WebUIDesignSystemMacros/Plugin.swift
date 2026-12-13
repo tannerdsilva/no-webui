@@ -7,6 +7,7 @@ struct WebUIDesignSystemMacroPlugin: CompilerPlugin {
         WebUIThemeMacro.self,
         IDScopeMacro.self,
         AnchorScopeMacro.self,
+        StyleScopeMacro.self,
         ComponentMacro.self,
         IslandPayloadMacro.self,
     ]
