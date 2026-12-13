@@ -60,9 +60,9 @@ public struct SizeF: Sendable, Hashable {
 ///
 /// the origin is the minimum corner: `minX` is `x` and `maxX` is
 /// `x + width`, so a negative width describes an empty rect rather than an
-/// inverted one. an empty rect (zero or negative extent) never contains,
-/// intersects, or is indexed — callers that need an inverted rect normalize it
-/// before handing it to ``SpatialIndex``.
+/// inverted one. an empty rect (a non-finite field, or a zero or negative
+/// extent) never contains, intersects, or is indexed — callers that need an
+/// inverted rect normalize it before handing it to ``SpatialIndex``.
 @frozen
 public struct RectF: Sendable, Hashable {
 	/// the minimum x coordinate.
@@ -98,8 +98,16 @@ public struct RectF: Sendable, Hashable {
 	/// the maximum y coordinate.
 	public var maxY: Float { y + height }
 
-	/// whether either extent is zero or negative (a NaN extent is not empty).
-	public var isEmpty: Bool { width <= 0 || height <= 0 }
+	/// whether any field is non-finite, or either extent is zero or negative.
+	///
+	/// the contract is finite and strictly positive on both extents, so a `NaN`
+	/// or `±Inf` field makes a rect empty: such a rect can never be hit, and
+	/// letting it into an index would poison the root bounds (a `NaN` compares
+	/// `false` against every other number, so ``SpatialIndex`` could never
+	/// contain it again).
+	public var isEmpty: Bool {
+		!(x.isFinite && y.isFinite && width.isFinite && height.isFinite && width > 0 && height > 0)
+	}
 
 	/// the rect's area; zero for an empty rect.
 	public var area: Float { isEmpty ? 0 : width * height }
