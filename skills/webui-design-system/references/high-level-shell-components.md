@@ -8,21 +8,21 @@ possible", and a host app should lean on it maximally.
 
 ## The components (the library side)
 
-`Sources/WebUIDesignSystemCore/WebUIShell.swift` (re-exported to consumers via
-`@_exported import WebUIDesignSystemCore` in `Sources/WebUIDesignSystem/`), with
-CSS for each in `designer/assets/design-system.css`:
+`Sources/WebUIDesignSystem/WebUIShell.swift` (link and `import
+WebUIDesignSystem`; `WebUI` does not re-export it), with CSS for each in
+`designer/assets/design-system.css`:
 
 | component | purpose | key params |
 |---|---|---|
 | `WebUISidebar` | nav rail or full sidebar | `items:[WebUISidebarItem]`, `activeID`, `id`, `style:.rail/.full`, `header`, `onSelect`; item `href` → renders `<a>` |
 | `WebUISegmentedControl` | single-select tabs w/ counts | `items:[WebUISegmentedItem]`, `selectedID`, `id`, `size`, `onSelect` |
 | `WebUISearchField` | labelled search input | `placeholder`, `id`, `value`, `onInput` |
-| `WebUIListView` / `WebUIListItem` | selectable rows | `items`, `selectedID`, `id`, `onSelect` |
+| `List` (`List.Item` rows) | selectable rows | `items`, `selectedID`, `id`, `onSelect` |
 | `WebUIComposer` | docked composer | `placeholder`, `inputID`, `id`, `disabled` (default `false`), `onSubmit` |
 | `WebUIPanel` | titled side panel | `title`, `subtitle`, `edge:.leading/.trailing`, `actions`, `content` |
 
-Compose with `WebUITree`/`WebUITabs`/`WebUIButton`/`WebUIBadge`/
-`WebUIEmptyState`/`WebUISpinner` for the rest. Layout stacks (`HStack`/
+Compose with `WebUITree`/`TabView`/`Button`/`WebUIBadge`/
+`WebUIEmptyState`/`ProgressView(.circular)` for the rest. Layout stacks (`HStack`/
 `VStack`/`ScrollView`) are fine in the host; raw `Div`/`Button` are not.
 
 ## The 4-column app shell (host-side composition)

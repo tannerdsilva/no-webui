@@ -69,9 +69,9 @@ swift test --no-parallel 2>&1 | grep -oE 'Test run with [0-9]+ tests' | grep -oE
 ```
 
 Swift Testing prints one summary line per test target, so the second command
-sums six of them. At 12.0 that is **4,075 executed** across 470 suites from
-**4,078 `@Test` declarations** (the gap is parameterized cases) — quote it only
-with the recipe, because it rots.
+sums six of them. At 13.0 the tree carries **4,231 `@Test` declarations**
+(measured); the executed count comes from the second command and is not 1:1
+with the declaration count. Quote either only with the recipe, because it rots.
 
 The wasm products need the official swift 6.4 wasm SDK via the **swiftly shim**
 (the Xcode frontend cannot read the sdk's prebuilt modules and lacks

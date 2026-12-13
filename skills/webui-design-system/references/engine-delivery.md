@@ -1,9 +1,9 @@
 # Engine-first delivery — documents, routes, islands
 
 the default client runtime is the framework-owned **engine** (`webui-engine.js`,
-~30 kb, shipped asset, no consumer-facing JS). the retired wasm-only monolith
-client is gone; the wasm path is a set of per-page **capability islands**
-(section *Capability islands* below).
+~145 kb raw / ~31 kb gz, shipped asset, no consumer-facing JS). the retired
+wasm-only monolith client is gone; the wasm path is a set of per-page
+**capability islands** (section *Capability islands* below).
 
 ## Document contract (what every default page emits)
 

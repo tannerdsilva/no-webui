@@ -55,7 +55,7 @@ new `WebUIShowcaseServer`).
 - **Render the page per request** to reflect current Swift source (each render
   mints a fresh CSP nonce). Prewarm `DesignSystemAssets.prewarm()` before the
   first request so the one-time minify never lands in a handler.
-- **Plugin verb (optional)**: mirror the `serve` plugin — `context.tool(named:)`
+- **Plugin verb (optional)**: mirror the `dev serve` verb — `context.tool(named:)`
   spawns the built server as a child, forwards SIGTERM/SIGINT, polls
   `httpOK(base/)` until ready, and prints a `Ctrl+C to stop` banner. Requires
   `--disable-sandbox` (the command-plugin sandbox forbids `bind()`). Confirm the

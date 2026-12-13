@@ -178,7 +178,8 @@ enum Action: Hashable, Sendable { case open, rename }
 // design-system sheet link, the engine script + `webui-config` meta, the
 // auto-generated CSP + nonce, and the theme.
 let doc = WebUIDocument(title: "Page") {
-    VStack(spacing: 16) {
+    // spacing is a step count on the sheet's scale: 1 == 4px, so 4 == 16px.
+    VStack(spacing: 4) {
         Heading("Hi", level: .h2)
 
         Button("Go", action: {
@@ -201,7 +202,7 @@ let doc = WebUIDocument(title: "Page") {
             onSelect: { ref, action in [] }        // (ElementRef, Action) -> [FragmentUpdate]
         )
     }
-    .padding(24)
+    .padding(6)                                    // 24px — six steps, never raw px
 }
 
 let html = doc.markup.html
@@ -220,6 +221,12 @@ let html = doc.markup.html
   `.controlSize(…)`, `.toggleStyle(…)`, `.pickerStyle(…)`,
   `.progressViewStyle(…)` — the 1.x `appearance:`/`size:`/`variant:`
   initializer slots are retired.
+- **Spacing is a step count, never a pixel count (13.0).** `VStack`/`HStack`
+  take `spacing:` and the padding modifiers take a `Space` — an integer literal
+  of steps on the sheet's scale, where `1` is `--space-1` = 4px. `spacing: 4` is
+  16px; `spacing: 16` is 64px. write the number (`Space` is
+  `ExpressibleByIntegerLiteral`): there is no named case to learn and no raw px
+  to reach for.
 
 (`render() -> String` still compiles and is byte-identical — it is the
 deprecated 1.x convenience that materializes the same buffer — but a type that
@@ -264,15 +271,15 @@ Element(.button, [.type("button"), .wire(Wire(ComponentID("save"), on: .click))]
 - **`Tag`** — `Tag.td`, `Tag.details`, … are static tokens (one per html
   content element the framework frames; re-count with
   `grep -c 'public static let .* = Tag(' Sources/WebUIWire/Tag.swift` — the
-  answer at 12.0 is 96); `Tag("details")` validates the name
+  answer at 13.0 is 97); `Tag("details")` validates the name
   and traps on an invalid one; `Tag.custom("my-widget")` is the audited door
   for a custom element name. leading-dot inference works at the call site
   (`Element(.td)`). document-level tags (`html`, `head`, `body`, …),
   `iframe`/`object`/`embed`/`param`/`template`/`slot`, and `svg` stay out —
   `HTMLDocument`, `TrustedMarkup`, and the icon path own them.
 - **`ElementAttribute`** — the closed, typed bag (re-count with
-  `grep -cE '^\tcase ' Sources/WebUIWire/ElementAttribute.swift` — 48 at
-  12.0): `.colspan(5)`,
+  `grep -cE '^\tcase ' Sources/WebUIWire/ElementAttribute.swift` — 54 at
+  13.0): `.colspan(5)`,
   `.rowspan(2)`, `.scope(.col)`, `.flag(.open)`, `.href`, `.src`, `.alt`,
   `.for`, `.style(.margin, "0")`, `.aria([.label("Close")])`, `.wire(wire)`,
   `.data(name:value:)`, …. every value is escaped at one door; a rejected
@@ -340,8 +347,11 @@ the framework repo.
 
 ## Tokens & theming
 
-- **SpaceToken**: `.one…` `.twentyFour` (values 1–24) → `var(--space-N)`.
-  Use `.four` (16px) etc. for padding/gaps, never raw px.
+- **`Space`**: the spacing step count → `var(--space-N)` (`1` = 4px, `4` =
+  16px, `6` = 24px; steps outside the sheet's thirteen render as
+  `calc(var(--space-1) * N)`). write the integer — `.padding(4)`,
+  `VStack(spacing: 2)`. the 12.x named-case spelling of the scale is retired
+  with the type it belonged to. never raw px.
 - **ColorToken**: `.primary`, `.text`, `.textMuted`, `.textFaint`, `.border`,
   `.background`, `.backgroundRaised`, `.success`, `.warning`, `.danger`, …
   → `var(--color-*)`. the CSS file is the vocabulary's source of truth; the Swift
@@ -377,11 +387,26 @@ override there is compiler-checked against the generated `DesignToken` enum:
   five-axis conformance (`static let colorPrimarySolid = "#6c8cff"`), and
   `@Theme(base: SomeTheme.self)` layers them on another provider — the shape a
   many-scheme app wants. a mistyped token name is a compile error.
-- **`StyleSheet`** — host css with framework guarantees: `StyleSheet(name:layer:rules:)`
-  emits a placement-independent layered artifact (`CascadeLayer.host` beats the
+- **`StyleSheet`** — host css with framework guarantees: `StyleSheet(name:layer:) { … }`
+  (a `@CSSRuleBuilder` closure of `CSSRule`s) emits a placement-independent
+  layered artifact (`CascadeLayer.host` beats the
   framework by cascade origin — equal *or* lower specificity, zero
   `!important`; `cascade-probe` proves it on computed style). wire it with
   `WebUIDocument.styleSheets` / `stylesheetURL` (a cacheable `<link>`).
+- **`StyleDecl` / `CSSWritable`** — a declaration is a typed case, not a string
+  pair: `.paddingSpace(4)`, `.gapSpace(2)`, `.colorToken(.primary)`,
+  `.displayValue(.flex)`. every css value implements `CSSWritable` — it appends
+  its own utf8 bytes through `writeCSS(into:)` — so a rule renders with no
+  `String` and no intermediate allocation on the emit path. `CSSRule` takes
+  `[StyleDecl]`; the 12.x string `property`/`value` pair is
+  retired from this surface (it survives only as a deprecated bridge).
+- **`@StyleScope`** — a plain enum marked `@StyleScope` becomes the **closed**
+  catalog of every `Style` a page, component or island can render across all its
+  branches: the macro emits `static allStyles` plus a `writeStyles(into:)` byte
+  door, and pre-folds the sheet at compile time when every member is a closed
+  `Style` literal (otherwise it falls back to the same compiler at run time —
+  same bytes). closed is the point: a branch the server did not take still ships
+  its rule in the first response, which is what a hydrated island addresses.
 - **`TokenOverrides`** — the axis value type (a `[DesignToken: String]` in
   dictionary-literal form), shared by spacing/radii/typography/motion.
 
@@ -452,7 +477,7 @@ event including `HTMLEvent.custom("…")` for one the vocabulary does not name.
 
 ## Filling the space
 
-- Inside `VStack(.leading)` everything **shrink-wraps**. Add `align-self: stretch`
+- Inside `VStack(alignment: .leading)` everything **shrink-wraps**. Add `align-self: stretch`
   to panels/lists/grids/the page content so they fill the width, and `.fill()`
   panel bodies so content uses the full height.
 - **`.fill()` vs `.stretch()`**: `fill()` = `flex:1` (grows on the main axis,
@@ -500,7 +525,7 @@ Chart(sales) { d in
   placement — `chartHeight(150)` = a 300-unit plot that fits a phone card, while
   the 640-unit default inside a 390px card shows only ~39% of the plot.
 - **a chart contributes no intrinsic width** (its plot owns its inline size), so
-  a container that sizes to its content — a `VStack(.leading)`, a content-sized
+  a container that sizes to its content — a `VStack(alignment: .leading)`, a content-sized
   grid track — collapses to the width of its own text. Give chart containers a
   declared width or an explicit grid track: the same trap as *Filling the space*,
   with a bigger blast radius.
@@ -561,7 +586,7 @@ Serve the page and check it in a browser before shipping:
 - If no primitive or component expresses an element, use `Element`/`VoidElement`
   with a typed `ElementAttribute` bag (see *The element layer* above) — `.custom`
   is the audited door, not a general escape hatch.
-- **Token-only values** — use `SpaceToken`/`ColorToken`/CSS vars, never raw px/hex.
+- **Token-only values** — use `Space`/`ColorToken`/CSS vars, never raw px/hex.
 - Prefer an existing component; add a Swift component before reaching for markup.
 
 ## Reference index (read the deep guide only where relevant)

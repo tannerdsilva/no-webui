@@ -15,8 +15,8 @@ contract, this is the worked detail.
 - **The live proof surface is the smoke page**
   (`Sources/WebUISmokeTest/main.swift`): a real NIO HTTP + `/ws` server +
   `SmokeState` + `EventRouter` handlers. Prove interactivity here, via
-  `fullstack-smoke` (raw-WS node driver, spawns a FRESH server per run) or
-  `serve` (manual play — note state accumulates across your WS probes on a
+  `gate fullstack-smoke` (raw-WS node driver, spawns a FRESH server per run) or
+  `dev serve` (manual play — note state accumulates across your WS probes on a
   long-lived server; a second select-all click may toggle *off*).
 
 ## The five load-bearing facts
@@ -97,7 +97,7 @@ contract, this is the worked detail.
   or removing a `data-component-id` on the smoke page REQUIRES updating
   that number or the `gate smoke` rung fails. It was `6` (counter×3,
   progress×2, echo input×1), became `7` when the interactive table wrapper
-  added its anchor, and is **27** at 12.0 (the table routing, the chart bars,
+  added its anchor, and is **27** at 13.0 (the table routing, the chart bars,
   the island re-render button and the upload form are all routed now). Count
   it off the served page rather than trusting this paragraph:
   `curl -s http://127.0.0.1:9123/ | grep -o 'data-component-id=' | wc -l`.
