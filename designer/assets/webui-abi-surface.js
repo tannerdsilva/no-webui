@@ -65,6 +65,8 @@ void main() {
 		return typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now();
 	}
 
+	function own(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
+
 	function join(parts) {
 		var total = 0, at = 0, i;
 		for (i = 0; i < parts.length; i++) { total += parts[i].length; }
@@ -83,6 +85,8 @@ void main() {
 		return b;
 	}
 
+	function gf(view, offset) { return view.getFloat32(offset, true); }
+
 	function str(v) {
 		var e = ENC.encode(v === undefined || v === null ? '' : String(v));
 		return join([u32(e.length), e]);
@@ -97,7 +101,7 @@ void main() {
 
 	function readBytes(pointer, length) {
 		var memory = memoryOf();
-		if (!memory || !pointer || length <= 0 || pointer + length > memory.buffer.byteLength) { return null; }
+		if (!memory || typeof pointer !== 'number' || pointer < 0 || length <= 0 || pointer + length > memory.buffer.byteLength) { return null; }
 		return new Uint8Array(memory.buffer, pointer, length);
 	}
 
@@ -127,9 +131,11 @@ void main() {
 	function colorFor(target, r, g, b, a) {
 		var key = ((r << 24) | (g << 16) | (b << 8) | a) >>> 0, cached = target.colors[key];
 		if (cached !== undefined) { return cached; }
+		if (target.colorCount >= 512) { target.colors = {}; target.colorCount = 0; }
 		var value = a === 255 ? 'rgb(' + r + ',' + g + ',' + b + ')'
 			: 'rgba(' + r + ',' + g + ',' + b + ',' + (a / 255) + ')';
 		target.colors[key] = value;
+		target.colorCount++;
 		return value;
 	}
 
@@ -144,7 +150,7 @@ void main() {
 		while (imageBytes > IMAGE_BYTES_CAP) {
 			var victim = 0, oldest = 0;
 			for (var key in images) {
-				if (!Object.prototype.hasOwnProperty.call(images, key)) { continue; }
+				if (!own(images, key)) { continue; }
 				if (victim === 0 || images[key].stamp < oldest) { victim = Number(key); oldest = images[key].stamp; }
 			}
 			if (!victim) { return; }
@@ -152,6 +158,7 @@ void main() {
 			imageClosed++;
 			imageBytes -= images[victim].bytes;
 			delete images[victim];
+			dropGLTexture(victim);
 		}
 	}
 
@@ -162,6 +169,7 @@ void main() {
 		imageClosed++;
 		imageBytes -= entry.bytes;
 		delete images[id];
+		dropGLTexture(id);
 		return 1;
 	}
 
@@ -172,8 +180,7 @@ void main() {
 	function imageDecode(request, pointer, length) {
 		var bytes = readBytes(pointer, length);
 		if (!bytes || typeof createImageBitmap !== 'function') { return 0; }
-		var copy = new Uint8Array(bytes.length);
-		copy.set(bytes);
+		var copy = bytes.slice();
 		createImageBitmap(new Blob([copy])).then(function (bitmap) {
 			var handle = imageHandle++, size = bitmap.width * bitmap.height * 4;
 			images[handle] = { bitmap: bitmap, bytes: size, width: bitmap.width, height: bitmap.height, stamp: ++imageStamp };
@@ -189,10 +196,12 @@ void main() {
 		var target = {
 			mod: mod, canvas: canvas, name: mod.name, context: null, backend: 'canvas2d', fallback: null,
 			renderer: null, software: false, dirty: false, rafId: null, copyMs: 0, retained: new Uint8Array(0),
-			retainedLength: 0, frameKind: 0, primitives: 0, texts: 0, bytes: 0, maxBytes: 0, maxPrimitives: 0,
-			statusEl: null, colors: {}, font: null, textAlign: null, exportRequest: null, pointerId: -1,
+			retainedView: null, retainedLength: 0, frameKind: 0, primitives: 0, texts: 0, bytes: 0, maxBytes: 0,
+			maxPrimitives: 0, statusEl: null, colors: {}, colorCount: 0, font: null, textAlign: null,
+			exportRequest: null, pointerId: -1,
 			observer: null, listeners: [], attached: false, gl: null, glLost: false, glDraws: 0, glInstances: 0,
-			glTextures: {}, glTextureBytes: 0, glTextureStamp: 0, glTextureSize: null, glSlotImages: {},
+			glTextures: {}, glTextureBytes: 0, glTextureStamp: 0, glTexW: 1, glTexH: 1, glSlotImages: {},
+			glBytes: null, glSink: null, glBufferBytes: 0,
 			fallbackCanvas: null, fallbackContext: null, wglDraws: 0, wglInstances: 0, lastReject: null
 		};
 		if (canvas.getAttribute('data-webui-gfx') === 'webgl2') {
@@ -266,7 +275,10 @@ void main() {
 		gl.attachShader(program, fragment);
 		gl.linkProgram(program);
 		var linked = !!gl.getProgramParameter(program, gl.LINK_STATUS);
-		if (!linked || !gl.getShaderParameter(vertex, gl.COMPILE_STATUS) || !gl.getShaderParameter(fragment, gl.COMPILE_STATUS)) {
+		var compiled = gl.getShaderParameter(vertex, gl.COMPILE_STATUS) && gl.getShaderParameter(fragment, gl.COMPILE_STATUS);
+		gl.deleteShader(vertex);
+		gl.deleteShader(fragment);
+		if (!linked || !compiled) {
 			target.glLog = String(gl.getShaderInfoLog(vertex) || '') + String(gl.getShaderInfoLog(fragment) || '') + String(gl.getProgramInfoLog(program) || '');
 			try { gl.deleteProgram(program); } catch (error) { }
 			return false;
@@ -305,11 +317,12 @@ void main() {
 		var entry = target.glTextures[id];
 		if (entry) {
 			entry.stamp = ++target.glTextureStamp;
-			target.glTextureSize = [entry.width, entry.height];
+			target.glTexW = entry.width;
+			target.glTexH = entry.height;
 			return entry.texture;
 		}
 		var bitmap = imageFor(id);
-		if (!bitmap) { target.glTextureSize = null; return target.glWhite; }
+		if (!bitmap) { target.glTexW = target.glTexH = 1; return target.glWhite; }
 		var gl = target.gl, texture = gl.createTexture(), bytes = bitmap.width * bitmap.height * 4;
 		gl.bindTexture(gl.TEXTURE_2D, texture);
 		gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
@@ -320,7 +333,8 @@ void main() {
 		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
 		target.glTextures[id] = { texture: texture, bytes: bytes, width: bitmap.width, height: bitmap.height, stamp: ++target.glTextureStamp };
 		target.glTextureBytes += bytes;
-		target.glTextureSize = [bitmap.width, bitmap.height];
+		target.glTexW = bitmap.width;
+		target.glTexH = bitmap.height;
 		evictGLTextures(target);
 		return texture;
 	}
@@ -329,7 +343,7 @@ void main() {
 		while (target.glTextureBytes > GL_TEXTURE_BYTES_CAP) {
 			var victim = null;
 			for (var key in target.glTextures) {
-				if (!Object.prototype.hasOwnProperty.call(target.glTextures, key)) { continue; }
+				if (!own(target.glTextures, key)) { continue; }
 				if (victim === null || target.glTextures[key].stamp < target.glTextures[victim].stamp) { victim = key; }
 			}
 			if (victim === null) { return; }
@@ -339,14 +353,37 @@ void main() {
 		}
 	}
 
-	function releaseGL(target) {
-		if (!target.gl) { return; }
+	function dropGLTexture(id) {
+		for (var name in targets) {
+			if (!own(targets, name)) { continue; }
+			var target = targets[name], entry = target.glTextures[id];
+			if (!entry) { continue; }
+			if (target.gl) { try { target.gl.deleteTexture(entry.texture); } catch (error) { } }
+			target.glTextureBytes -= entry.bytes;
+			delete target.glTextures[id];
+		}
+	}
+
+	function releaseGLTextures(target) {
 		for (var key in target.glTextures) {
-			if (!Object.prototype.hasOwnProperty.call(target.glTextures, key)) { continue; }
+			if (!own(target.glTextures, key)) { continue; }
 			try { target.gl.deleteTexture(target.glTextures[key].texture); } catch (error) { }
 		}
 		target.glTextures = {};
 		target.glTextureBytes = 0;
+	}
+
+	function evictAllGLTextures() {
+		for (var name in targets) {
+			if (!own(targets, name)) { continue; }
+			if (targets[name].gl) { releaseGLTextures(targets[name]); }
+		}
+	}
+
+	function releaseGL(target) {
+		if (!target.gl) { return; }
+		releaseGLTextures(target);
+		try { target.gl.deleteTexture(target.glWhite); } catch (error) { }
 		try { target.gl.deleteBuffer(target.glBuffer); } catch (error) { }
 		try { target.gl.deleteVertexArray(target.glVao); } catch (error) { }
 		try { target.gl.deleteProgram(target.glProgram); } catch (error) { }
@@ -413,29 +450,32 @@ void main() {
 		gl.activeTexture(gl.TEXTURE0);
 		gl.bindVertexArray(target.glVao);
 		target.glSlotImages = {};
-		var result = walkWGL(bytes, view, length, {
+		target.glBytes = bytes;
+		var result = walkWGL(bytes, view, length, target.glSink || (target.glSink = {
 			clip: function (on, sx, sy, sw, sh) {
-				if (!on) { gl.disable(gl.SCISSOR_TEST); return; }
-				gl.enable(gl.SCISSOR_TEST);
-				gl.scissor(sx, height - sy - sh, sw > 0 ? sw : 0, sh > 0 ? sh : 0);
+				if (!on) { target.gl.disable(target.gl.SCISSOR_TEST); return; }
+				target.gl.enable(target.gl.SCISSOR_TEST);
+				target.gl.scissor(sx, target.canvas.height - sy - sh, sw > 0 ? sw : 0, sh > 0 ? sh : 0);
 			},
 			image: function (slot, id) { target.glSlotImages[slot] = id; },
 			batch: function (slot, flags, count, offset) {
+				var gl = target.gl, byteLen = count * WGL_INSTANCE_BYTES;
+				var sub = new Uint8Array(target.glBytes.buffer, target.glBytes.byteOffset + offset, byteLen);
 				gl.bindBuffer(gl.ARRAY_BUFFER, target.glBuffer);
-				gl.bufferData(gl.ARRAY_BUFFER, new Uint8Array(bytes.buffer, bytes.byteOffset + offset, count * WGL_INSTANCE_BYTES), gl.STREAM_DRAW);
+				if (byteLen <= target.glBufferBytes) { gl.bufferSubData(gl.ARRAY_BUFFER, 0, sub); }
+				else { gl.bufferData(gl.ARRAY_BUFFER, sub, gl.STREAM_DRAW); target.glBufferBytes = byteLen; }
 				if ((flags & 1) && target.glSlotImages[slot] !== undefined) {
 					gl.bindTexture(gl.TEXTURE_2D, glTextureFor(target, target.glSlotImages[slot]));
 					gl.uniform1i(target.uTextured, 1);
-					var size = target.glTextureSize || [1, 1];
-					gl.uniform2f(target.uTexSize, size[0], size[1]);
+					gl.uniform2f(target.uTexSize, target.glTexW, target.glTexH);
 				} else {
 					gl.bindTexture(gl.TEXTURE_2D, target.glWhite);
 					gl.uniform1i(target.uTextured, 0);
 				}
 				gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
 			},
-			end: function () { gl.bindVertexArray(null); gl.disable(gl.SCISSOR_TEST); }
-		});
+			end: function () { target.gl.bindVertexArray(null); target.gl.disable(target.gl.SCISSOR_TEST); }
+		}));
 		target.glDraws = target.wglDraws = result[0];
 		target.glInstances = target.wglInstances = result[1];
 	}
@@ -450,15 +490,13 @@ void main() {
 		var slots = {}, clip = 0;
 		var result = walkWGL(bytes, view, length, {
 			clip: function (on, sx, sy, sw, sh) {
+				if (clip > 0) { context.restore(); clip = 0; }
 				if (on) {
 					context.save();
 					context.beginPath();
 					context.rect(sx, sy, sw > 0 ? sw : 0, sh > 0 ? sh : 0);
 					context.clip();
-					clip++;
-				} else if (clip > 0) {
-					context.restore();
-					clip--;
+					clip = 1;
 				}
 			},
 			image: function (slot, id) { slots[slot] = id; },
@@ -542,52 +580,64 @@ void main() {
 		return 'frame.unterminated';
 	}
 
+	function validateWDL(bytes, view, length) {
+		if (bytes[4] !== 1) { return 'wdl.version'; }
+		var i = 8, op, stride;
+		while (i < length) {
+			op = bytes[i];
+			if (op === OP_END) { return null; }
+			stride = op === OP_SAVE || op === OP_RESTORE ? 1
+				: op === OP_TRANSFORM ? 25 : op === OP_CLIP ? 17 : op === OP_FILL ? 21 : op === OP_IMAGE ? 37 : 0;
+			if (op === OP_TEXT) { stride = 20 + (bytes[i + 18] | (bytes[i + 19] << 8)); }
+			else if (!stride) { return 'wdl.opcode'; }
+			if (i + stride > length) { return 'wdl.short'; }
+			i += stride;
+		}
+		return 'wdl.unterminated';
+	}
+
 	function replay(target, bytes, view, length, context, countOnly) {
 		var i = 8, primitives = 0, texts = 0;
-		var f = function (offset) { return view.getFloat32(offset, true); };
 		while (i < length) {
 			var op = bytes[i];
 			if (op === OP_END) { break; }
-			if (op === OP_SAVE) {
-				if (!countOnly) { context.save(); }
-				i += 1;
-			} else if (op === OP_RESTORE) {
-				if (!countOnly) { context.restore(); }
+			if (op === OP_SAVE || op === OP_RESTORE) {
+				if (!countOnly) { if (op === OP_SAVE) { context.save(); } else { context.restore(); } }
 				i += 1;
 			} else if (op === OP_TRANSFORM) {
-				if (!countOnly) { context.setTransform(f(i + 1), f(i + 5), f(i + 9), f(i + 13), f(i + 17), f(i + 21)); }
+				if (!countOnly) { context.setTransform(gf(view, i + 1), gf(view, i + 5), gf(view, i + 9), gf(view, i + 13), gf(view, i + 17), gf(view, i + 21)); }
 				i += 25;
 			} else if (op === OP_CLIP) {
 				if (!countOnly) {
 					context.beginPath();
-					context.rect(f(i + 1), f(i + 5), f(i + 9), f(i + 13));
+					context.rect(gf(view, i + 1), gf(view, i + 5), gf(view, i + 9), gf(view, i + 13));
 					context.clip();
 				}
 				i += 17;
 			} else if (op === OP_FILL) {
 				if (!countOnly) {
 					context.fillStyle = colorFor(target, bytes[i + 17], bytes[i + 18], bytes[i + 19], bytes[i + 20]);
-					context.fillRect(f(i + 1), f(i + 5), f(i + 9), f(i + 13));
+					context.fillRect(gf(view, i + 1), gf(view, i + 5), gf(view, i + 9), gf(view, i + 13));
 				}
 				i += 21;
 			} else if (op === OP_IMAGE) {
 				if (!countOnly) {
 					var bitmap = imageFor(view.getUint32(i + 1, true));
 					if (bitmap) {
-						context.drawImage(bitmap, f(i + 5), f(i + 9), f(i + 13), f(i + 17), f(i + 21), f(i + 25), f(i + 29), f(i + 33));
+						context.drawImage(bitmap, gf(view, i + 5), gf(view, i + 9), gf(view, i + 13), gf(view, i + 17), gf(view, i + 21), gf(view, i + 25), gf(view, i + 29), gf(view, i + 33));
 					}
 				}
 				i += 37;
 			} else if (op === OP_TEXT) {
 				var textLength = bytes[i + 18] | (bytes[i + 19] << 8);
 				if (!countOnly) {
-					var font = f(i + 9) + 'px system-ui,-apple-system,"Segoe UI",sans-serif';
+					var font = gf(view, i + 9) + 'px system-ui,-apple-system,"Segoe UI",sans-serif';
 					if (target.font !== font) { context.font = font; target.font = font; }
 					var align = bytes[i + 13] === 1 ? 'center' : bytes[i + 13] === 2 ? 'right' : 'left';
 					if (target.textAlign !== align) { context.textAlign = align; target.textAlign = align; }
-					context.textBaseline = 'middle';
+					if (texts === 0) { context.textBaseline = 'middle'; }
 					context.fillStyle = colorFor(target, bytes[i + 14], bytes[i + 15], bytes[i + 16], bytes[i + 17]);
-					context.fillText(DEC.decode(bytes.subarray(i + 20, i + 20 + textLength)), f(i + 1), f(i + 5));
+					context.fillText(DEC.decode(bytes.subarray(i + 20, i + 20 + textLength)), gf(view, i + 1), gf(view, i + 5));
 				}
 				i += 20 + textLength;
 				texts++;
@@ -605,18 +655,21 @@ void main() {
 		var size = 4096;
 		while (size < length) { size *= 2; }
 		target.retained = new Uint8Array(size);
+		target.retainedView = new DataView(target.retained.buffer);
 	}
 
 	function drawFrame(target) {
-		var view = new DataView(target.retained.buffer, 0, target.retainedLength);
+		var view = target.retainedView || new DataView(target.retained.buffer);
 		if (target.frameKind === 1) {
 			renderWGL(target, target.retained, view, target.retainedLength);
 			return target.wglInstances;
 		}
 		var context = target.context;
-		context.setTransform(1, 0, 0, 1, 0, 0);
-		context.fillStyle = BACKGROUND;
-		context.fillRect(0, 0, target.canvas.width, target.canvas.height);
+		if ((target.retained[5] & 1) === 0) {
+			context.setTransform(1, 0, 0, 1, 0, 0);
+			context.fillStyle = BACKGROUND;
+			context.fillRect(0, 0, target.canvas.width, target.canvas.height);
+		}
 		return replay(target, target.retained, view, target.retainedLength, context, false);
 	}
 
@@ -646,7 +699,7 @@ void main() {
 	function flush(mod, pointer, length) {
 		if (mod) { activeModule = mod; }
 		var target = targets[mod && mod.name ? mod.name : ''];
-		if (!target || !pointer || length < 9) { return 0; }
+		if (!target || typeof pointer !== 'number' || pointer < 0 || length < 9) { return 0; }
 		var memory = mod.exports ? mod.exports.memory : null;
 		if (!memory || pointer + length > memory.buffer.byteLength) { return 0; }
 		var bytes = new Uint8Array(memory.buffer, pointer, length);
@@ -654,13 +707,12 @@ void main() {
 		if (bytes[0] === WDL0 && bytes[1] === WDL1 && bytes[2] === WDL2 && bytes[3] === WDL3) { kind = 0; }
 		else if (bytes[0] === 0x57 && bytes[1] === 0x47 && bytes[2] === 0x4C && bytes[3] === 0x32) { kind = 1; }
 		else { return 0; }
-		if (kind === 1) {
-			var rejection = validateWGL(bytes, new DataView(memory.buffer, pointer, length), length);
-			if (rejection) {
-				target.lastReject = rejection;
-				rejections++;
-				return 0;
-			}
+		var view = kind === 1 ? new DataView(memory.buffer, pointer, length) : null;
+		var rejection = kind === 1 ? validateWGL(bytes, view, length) : validateWDL(bytes, view, length);
+		if (rejection) {
+			target.lastReject = rejection;
+			rejections++;
+			return 0;
 		}
 		var started = now();
 		if (target.exportRequest) {
@@ -722,7 +774,7 @@ void main() {
 	}
 
 	function sizeFrame(target) {
-		return join([u32(target.canvas.clientWidth), u32(target.canvas.clientHeight), f32(window.devicePixelRatio || 1)]);
+		return join([u32(target.canvas.clientWidth), u32(target.canvas.clientHeight), f32(target.dpr || window.devicePixelRatio || 1)]);
 	}
 
 	function actionFrame(target, action, value) {
@@ -734,7 +786,9 @@ void main() {
 	function sendResize(target) {
 		var width = target.canvas.clientWidth, height = target.canvas.clientHeight;
 		if (width <= 0 || height <= 0) { return; }
-		var dpr = window.devicePixelRatio || 1;
+		var rawDpr = window.devicePixelRatio || 1;
+		var constrained = document.documentElement && document.documentElement.getAttribute('data-perf-tier') === 'constrained';
+		var dpr = constrained && rawDpr > 2 ? 2 : rawDpr;
 		var deviceWidth = Math.round(width * dpr), deviceHeight = Math.round(height * dpr);
 		if (target.canvas.width !== deviceWidth) { target.canvas.width = deviceWidth; }
 		if (target.canvas.height !== deviceHeight) { target.canvas.height = deviceHeight; }
@@ -837,19 +891,24 @@ void main() {
 		bindActions();
 	}
 
+	function escapeSVG(text) {
+		return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+	}
+
 	function buildSVG(bytes, view, length, width, height) {
 		var parts = ['<svg xmlns="http://www.w3.org/2000/svg" width="' + width + '" height="' + height
 			+ '" viewBox="0 0 ' + width + ' ' + height + '">'];
 		var stack = [], matrix = [1, 0, 0, 1, 0, 0], i = 8;
 		var round = function (v) { return Math.round(v * 100) / 100; };
+		var hex = function (r, g, b) { return '#' + ((1 << 24) | (r << 16) | (g << 8) | b).toString(16).slice(1); };
 		var transform = function () {
 			return ' transform="matrix(' + round(matrix[0]) + ' ' + round(matrix[1]) + ' ' + round(matrix[2]) + ' '
-				+ round(matrix[3]) + ' ' + round(matrix[4]) + ' ' + round(matrix[5]) + ')"/>';
+				+ round(matrix[3]) + ' ' + round(matrix[4]) + ' ' + round(matrix[5]) + ')"';
 		};
 		var rect = function (x, y, w, h, fill, opacity) {
 			return '<rect x="' + round(view.getFloat32(x, true)) + '" y="' + round(view.getFloat32(y, true))
 				+ '" width="' + round(view.getFloat32(w, true)) + '" height="' + round(view.getFloat32(h, true))
-				+ '" fill="' + fill + '"' + opacity + transform();
+				+ '" fill="' + fill + '"' + opacity + transform() + '/>';
 		};
 		while (i < length) {
 			var op = bytes[i];
@@ -867,13 +926,20 @@ void main() {
 			} else if (op === OP_CLIP) {
 				i += 17;
 			} else if (op === OP_FILL) {
-				var fill = '#' + ((1 << 24) | (bytes[i + 17] << 16) | (bytes[i + 18] << 8) | bytes[i + 19]).toString(16).slice(1);
 				var opacity = bytes[i + 20] !== 255 ? ' fill-opacity="' + round(bytes[i + 20] / 255) + '"' : '';
-				parts.push(rect(i + 1, i + 5, i + 9, i + 13, fill, opacity));
+				parts.push(rect(i + 1, i + 5, i + 9, i + 13, hex(bytes[i + 17], bytes[i + 18], bytes[i + 19]), opacity));
 				i += 21;
 			} else if (op === OP_IMAGE) {
 				parts.push(rect(i + 21, i + 25, i + 29, i + 33, '#7f8c8d', ''));
 				i += 37;
+			} else if (op === OP_TEXT) {
+				var textLength = bytes[i + 18] | (bytes[i + 19] << 8);
+				parts.push('<text x="' + round(view.getFloat32(i + 1, true)) + '" y="' + round(view.getFloat32(i + 5, true))
+					+ '" font-size="' + round(view.getFloat32(i + 9, true)) + '" fill="' + hex(bytes[i + 14], bytes[i + 15], bytes[i + 16])
+					+ '"' + (bytes[i + 13] === 1 ? ' text-anchor="middle"' : bytes[i + 13] === 2 ? ' text-anchor="end"' : '')
+					+ (bytes[i + 17] !== 255 ? ' fill-opacity="' + round(bytes[i + 17] / 255) + '"' : '')
+					+ transform() + '>' + escapeSVG(DEC.decode(bytes.subarray(i + 20, i + 20 + textLength))) + '</text>');
+				i += 20 + textLength;
 			} else {
 				break;
 			}
@@ -894,7 +960,7 @@ void main() {
 		target.exportRequest = null;
 		var width = request.width, height = request.height;
 		var view = new DataView(bytes.buffer, bytes.byteOffset, length);
-		var svg = buildSVG(bytes, view, length, width, height);
+		var svg = (request.kind === 2 || request.request === 0) ? buildSVG(bytes, view, length, width, height) : '';
 		var finish = function (data, mime) {
 			if (request.request > 0) {
 				replyFile(request.request, !!data, exportName(request.kind), data || new Uint8Array(0));
@@ -923,7 +989,7 @@ void main() {
 	function activeTarget() {
 		if (activeModule && activeModule.name && targets[activeModule.name]) { return targets[activeModule.name]; }
 		for (var name in targets) {
-			if (Object.prototype.hasOwnProperty.call(targets, name)) { return targets[name]; }
+			if (own(targets, name)) { return targets[name]; }
 		}
 		return null;
 	}
@@ -1280,8 +1346,7 @@ void main() {
 		var mime = readText(mimePointer, mimeLength), bytes = readBytes(pointer, length);
 		if (!mime || !bytes || !navigator.clipboard || typeof navigator.clipboard.write !== 'function'
 			|| typeof ClipboardItem !== 'function') { return 0; }
-		var copy = new Uint8Array(bytes.length);
-		copy.set(bytes);
+		var copy = bytes.slice();
 		var entry = {};
 		entry[mime] = new Blob([copy], { type: mime });
 		try { navigator.clipboard.write([new ClipboardItem(entry)]).catch(function () { }); } catch (error) { return 0; }
@@ -1376,8 +1441,7 @@ void main() {
 	function fileSave(namePointer, nameLength, pointer, length) {
 		var name = readText(namePointer, nameLength), bytes = readBytes(pointer, length);
 		if (!name || !bytes) { return 0; }
-		var copy = new Uint8Array(bytes.length);
-		copy.set(bytes);
+		var copy = bytes.slice();
 		if (typeof window.showSaveFilePicker === 'function') {
 			window.showSaveFilePicker({ suggestedName: name }).then(function (handle) {
 				return handle.createWritable().then(function (writable) {
@@ -1484,7 +1548,7 @@ void main() {
 
 	function detachAll() {
 		for (var name in targets) {
-			if (!Object.prototype.hasOwnProperty.call(targets, name)) { continue; }
+			if (!own(targets, name)) { continue; }
 			detachTarget(targets[name]);
 			delete targets[name];
 		}
@@ -1530,7 +1594,8 @@ void main() {
 		return {
 			backend: target.backend, fallback: target.fallback, renderer: target.renderer,
 			software: target.software, linked: !!target.gl, log: target.glLog || '', limits: limits,
-			contexts: glContexts, instanceStride: WGL_INSTANCE_BYTES, profile: GL_LIMITS
+			textureBytes: target.glTextureBytes, contexts: glContexts, instanceStride: WGL_INSTANCE_BYTES,
+			profile: GL_LIMITS
 		};
 	}
 
@@ -1538,6 +1603,10 @@ void main() {
 		if (kind !== undefined && kind !== null && Number(kind) !== 2) { return 0; }
 		return releaseImage(Number(id) || 0);
 	}
+
+	document.addEventListener('visibilitychange', function () {
+		if (document.hidden) { evictAllGLTextures(); }
+	}, false);
 
 	window.WebUIABISurface = {
 		imageDecode: imageDecode,
