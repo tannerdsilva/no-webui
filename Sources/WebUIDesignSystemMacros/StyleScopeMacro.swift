@@ -77,7 +77,7 @@ public struct StyleScopeMacro: MemberMacro, ExtensionMacro {
 	private static func writeBody(of scope: StyleScopeShape, in context: some MacroExpansionContext) -> String {
 		guard let css = SheetFold.sheet(scope) else {
 			reportFallback(of: scope, in: context)
-			return "    buffer.append(contentsOf: StyleCompiler.compile(allStyles).css.utf8)\n"
+			return "    _ = StyleCompiler.write(allStyles, into: &buffer)\n"
 		}
 		guard !css.isEmpty else { return "" }
 		return "    buffer.append(contentsOf: \"\(literalBody(css))\".utf8)\n"

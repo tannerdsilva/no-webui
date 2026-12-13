@@ -293,7 +293,7 @@ struct StyleScopeMacroExpansionTests {
 			"""
 		)
 		#expect(text.contains("[card]"))
-		#expect(text.contains("buffer.append(contentsOf: StyleCompiler.compile(allStyles).css.utf8)"))
+		#expect(text.contains("_ = StyleCompiler.write(allStyles, into: &buffer)"))
 		#expect(foldedBytes(in: text) == nil)
 	}
 
@@ -307,7 +307,7 @@ struct StyleScopeMacroExpansionTests {
 			}
 			"""
 		)
-		#expect(text.contains("StyleCompiler.compile(allStyles)"))
+		#expect(text.contains("StyleCompiler.write(allStyles"))
 		#expect(foldedBytes(in: text) == nil)
 	}
 
@@ -324,7 +324,7 @@ struct StyleScopeMacroExpansionTests {
 			"""
 		)
 		#expect(text.contains("[meta]"))
-		#expect(text.contains("StyleCompiler.compile(allStyles)"))
+		#expect(text.contains("StyleCompiler.write(allStyles"))
 	}
 
 	@Test("@StyleScope leaves a host-declared allStyles alone")
