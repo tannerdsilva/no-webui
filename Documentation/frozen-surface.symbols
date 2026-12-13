@@ -10,7 +10,7 @@
 # forced it. `Tests/WebUITests/FrozenSurfaceTests.swift` fails when this
 # file and a fresh extraction diverge, naming every added and removed symbol.
 #
-# re-measured 2026-12-13: 11110 symbols across 12 modules.
+# re-measured 2026-12-13: 11277 symbols across 12 modules.
 
 ## WebUIWire
 
@@ -58,6 +58,7 @@ AlignItemsValue.flexStart
 AlignItemsValue.init(rawValue:)
 AlignItemsValue.start
 AlignItemsValue.stretch
+AlignItemsValue.writeCSS(into:)
 AlignSelfValue
 AlignSelfValue.auto
 AlignSelfValue.baseline
@@ -66,6 +67,7 @@ AlignSelfValue.flexEnd
 AlignSelfValue.flexStart
 AlignSelfValue.init(rawValue:)
 AlignSelfValue.stretch
+AlignSelfValue.writeCSS(into:)
 AnchorPlacement
 AnchorPlacement.Align
 AnchorPlacement.Align.center
@@ -93,6 +95,7 @@ AnchorPlacementAttribute.init(placement:)
 AnchorPlacementAttribute.name
 AnchorPlacementAttribute.placement
 AnchorPlacementAttribute.value
+AnchorPlacementAttribute.writeAttribute(into:)
 AnchorScope
 AnchorScope()
 AnchorScope.fragmentSlug
@@ -165,6 +168,7 @@ Aria.valuemax(_:)
 Aria.valuemin(_:)
 Aria.valuenow(_:)
 Aria.valuenowDouble(_:)
+Aria.writeAttribute(into:)
 AriaBusy
 AriaBusy.init(rawValue:)
 AriaBusy.no
@@ -249,6 +253,7 @@ AriaRole.tablist
 AriaRole.tooltip
 AriaRole.tree
 AriaRole.treeitem
+AriaRole.writeAttribute(into:)
 AriaSelected
 AriaSelected.init(rawValue:)
 AriaSelected.no
@@ -279,6 +284,7 @@ AttributeContribution.text
 AttributeRepresentable
 AttributeRepresentable.name
 AttributeRepresentable.value
+AttributeRepresentable.writeAttribute(into:)
 AttributeSelector
 AttributeSelector.Match
 AttributeSelector.Match.dashMatch
@@ -366,6 +372,7 @@ AutogrowAttribute
 AutogrowAttribute.init()
 AutogrowAttribute.name
 AutogrowAttribute.value
+AutogrowAttribute.writeAttribute(into:)
 Base64
 Base64.decode(_:)
 Base64.decodeURL(_:)
@@ -389,6 +396,7 @@ BindAttrAttribute.init(attribute:path:)
 BindAttrAttribute.name
 BindAttrAttribute.path
 BindAttrAttribute.value
+BindAttrAttribute.writeAttribute(into:)
 BindClass
 BindClass.attribute()
 BindClass.className
@@ -400,6 +408,7 @@ BindClassAttribute.init(className:path:)
 BindClassAttribute.name
 BindClassAttribute.path
 BindClassAttribute.value
+BindClassAttribute.writeAttribute(into:)
 BindStyle
 BindStyle.attribute()
 BindStyle.init(property:path:)
@@ -411,6 +420,7 @@ BindStyleAttribute.name
 BindStyleAttribute.path
 BindStyleAttribute.property
 BindStyleAttribute.value
+BindStyleAttribute.writeAttribute(into:)
 BindText
 BindText.attribute()
 BindText.init(path:)
@@ -420,6 +430,7 @@ BindTextAttribute.init(path:)
 BindTextAttribute.name
 BindTextAttribute.path
 BindTextAttribute.value
+BindTextAttribute.writeAttribute(into:)
 Binding
 Binding.constant(_:)
 Binding.init(get:set:)
@@ -438,6 +449,7 @@ BorderWidth.cssText
 BorderWidth.hairline
 BorderWidth.px(_:)
 BorderWidth.thick
+BorderWidth.writeCSS(into:)
 BorderedButtonStyle
 BorderedButtonStyle.controlClasses
 BorderedButtonStyle.init()
@@ -450,6 +462,7 @@ BoxOrientValue
 BoxOrientValue.horizontal
 BoxOrientValue.init(rawValue:)
 BoxOrientValue.vertical
+BoxOrientValue.writeCSS(into:)
 BrowserHandle
 BrowserHandle.Kind
 BrowserHandle.Kind.dom
@@ -632,6 +645,7 @@ CSSLength.px(_:)
 CSSLength.pxDouble(_:)
 CSSLength.rem(_:)
 CSSLength.var(_:)
+CSSLength.writeCSS(into:)
 CSSLength.zero
 CSSMediaQuery
 CSSMediaQuery.condition
@@ -662,6 +676,7 @@ CSSProperty.placeItems
 CSSProperty.rawValue
 CSSProperty.textAlign
 CSSProperty.width
+CSSProperty.writeCSS(into:)
 CSSPruneOutcome
 CSSPruneOutcome.css
 CSSPruneOutcome.droppedRules
@@ -718,6 +733,7 @@ ChartColorSlot.cssVariable
 ChartColorSlot.init(rawValue:)
 ChartColorSlot.init(slotIndex:)
 ChartColorSlot.slotIndex
+ChartColorSlot.writeCSS(into:)
 CheckboxToggleStyle
 CheckboxToggleStyle.controlClasses
 CheckboxToggleStyle.init()
@@ -742,6 +758,7 @@ ClearOnSubmitAttribute
 ClearOnSubmitAttribute.init()
 ClearOnSubmitAttribute.name
 ClearOnSubmitAttribute.value
+ClearOnSubmitAttribute.writeAttribute(into:)
 ClientABI
 ClientABI.allocate(_:)
 ClientABI.allocationTable()
@@ -790,6 +807,7 @@ ClipPathValue.circle(_:)
 ClipPathValue.cssText
 ClipPathValue.ellipse(_:_:)
 ClipPathValue.inset(round:)
+ClipPathValue.writeCSS(into:)
 Clipboard
 Clipboard.attribute()
 Clipboard.init(text:)
@@ -799,6 +817,7 @@ ClipboardAttribute.init(text:)
 ClipboardAttribute.name
 ClipboardAttribute.text
 ClipboardAttribute.value
+ClipboardAttribute.writeAttribute(into:)
 ClipboardRich
 ClipboardRich.attribute()
 ClipboardRich.init(payload:mime:)
@@ -810,6 +829,7 @@ ClipboardRichAttribute.mime
 ClipboardRichAttribute.name
 ClipboardRichAttribute.payload
 ClipboardRichAttribute.value
+ClipboardRichAttribute.writeAttribute(into:)
 ColorToken
 ColorToken.background
 ColorToken.backgroundInset
@@ -834,6 +854,7 @@ ColorToken.textFaint
 ColorToken.textMuted
 ColorToken.warning
 ColorToken.wireIndex
+ColorToken.writeCSS(into:)
 CompiledStyleSheet
 CompiledStyleSheet.css
 CompiledStyleSheet.empty
@@ -932,6 +953,7 @@ CursorValue.move
 CursorValue.notAllowed
 CursorValue.pointer
 CursorValue.text
+CursorValue.writeCSS(into:)
 DOMTarget
 DOMTarget.idToken
 DOMTarget.token
@@ -966,6 +988,7 @@ DisclosureAttribute
 DisclosureAttribute.init()
 DisclosureAttribute.name
 DisclosureAttribute.value
+DisclosureAttribute.writeAttribute(into:)
 DismissStack
 DismissStack.attribute()
 DismissStack.init(layer:)
@@ -975,6 +998,7 @@ DismissStackAttribute.init(layer:)
 DismissStackAttribute.layer
 DismissStackAttribute.name
 DismissStackAttribute.value
+DismissStackAttribute.writeAttribute(into:)
 DisplayValue
 DisplayValue.block
 DisplayValue.flex
@@ -985,6 +1009,7 @@ DisplayValue.inlineBlock
 DisplayValue.inlineFlex
 DisplayValue.none
 DisplayValue.webkitBox
+DisplayValue.writeCSS(into:)
 Div
 Div.class
 Div.content
@@ -998,6 +1023,7 @@ DocumentManifest.islands
 DocumentManifest.styles
 DocumentManifest.usesDesignSystem
 DocumentManifest.usesIcons
+DocumentManifest.writeCompiledStyles(into:)
 Double.decodeFormValue(_:)
 Double.defaultInputKind
 DraftIdentity
@@ -1009,6 +1035,7 @@ DraftIdentityAttribute.init(key:)
 DraftIdentityAttribute.key
 DraftIdentityAttribute.name
 DraftIdentityAttribute.value
+DraftIdentityAttribute.writeAttribute(into:)
 DraftSeed
 DraftSeed.attribute()
 DraftSeed.init(text:)
@@ -1018,6 +1045,7 @@ DraftSeedAttribute.init(text:)
 DraftSeedAttribute.name
 DraftSeedAttribute.text
 DraftSeedAttribute.value
+DraftSeedAttribute.writeAttribute(into:)
 DragGroup
 DragGroup.groupName
 DragGroupName
@@ -1049,6 +1077,7 @@ DrawerToggleAttribute.drawerID
 DrawerToggleAttribute.init(drawerID:)
 DrawerToggleAttribute.name
 DrawerToggleAttribute.value
+DrawerToggleAttribute.writeAttribute(into:)
 DropOrderInput
 DropOrderInput.attribute()
 DropOrderInput.init(target:)
@@ -1084,6 +1113,7 @@ ElapsedClockAttribute.init(startedMilliseconds:)
 ElapsedClockAttribute.name
 ElapsedClockAttribute.startedMilliseconds
 ElapsedClockAttribute.value
+ElapsedClockAttribute.writeAttribute(into:)
 Element
 Element.attributes
 Element.content
@@ -1250,6 +1280,7 @@ FilterClearAttribute
 FilterClearAttribute.init()
 FilterClearAttribute.name
 FilterClearAttribute.value
+FilterClearAttribute.writeAttribute(into:)
 FilterInsert
 FilterInsert.attribute()
 FilterInsert.init(target:)
@@ -1259,6 +1290,7 @@ FilterInsertAttribute.init(target:)
 FilterInsertAttribute.name
 FilterInsertAttribute.target
 FilterInsertAttribute.value
+FilterInsertAttribute.writeAttribute(into:)
 FilterList
 FilterList.attribute()
 FilterList.init()
@@ -1274,6 +1306,7 @@ FilterListAttribute.name
 FilterListAttribute.source
 FilterListAttribute.token
 FilterListAttribute.value
+FilterListAttribute.writeAttribute(into:)
 FilterTemplate
 FilterTemplate.attribute()
 FilterTemplate.init(text:)
@@ -1283,12 +1316,14 @@ FilterTemplateAttribute.init(text:)
 FilterTemplateAttribute.name
 FilterTemplateAttribute.text
 FilterTemplateAttribute.value
+FilterTemplateAttribute.writeAttribute(into:)
 FlexDirectionValue
 FlexDirectionValue.column
 FlexDirectionValue.columnReverse
 FlexDirectionValue.init(rawValue:)
 FlexDirectionValue.row
 FlexDirectionValue.rowReverse
+FlexDirectionValue.writeCSS(into:)
 FlexShorthand
 FlexShorthand.basis
 FlexShorthand.cssText
@@ -1296,11 +1331,13 @@ FlexShorthand.fill
 FlexShorthand.grow
 FlexShorthand.init(grow:shrink:basis:)
 FlexShorthand.shrink
+FlexShorthand.writeCSS(into:)
 FlexWrapValue
 FlexWrapValue.init(rawValue:)
 FlexWrapValue.nowrap
 FlexWrapValue.wrap
 FlexWrapValue.wrapReverse
+FlexWrapValue.writeCSS(into:)
 FocusInto
 FocusInto.attribute()
 FocusInto.id
@@ -1310,6 +1347,7 @@ FocusIntoAttribute.id
 FocusIntoAttribute.init(id:)
 FocusIntoAttribute.name
 FocusIntoAttribute.value
+FocusIntoAttribute.writeAttribute(into:)
 FocusOnAppear
 FocusOnAppear.attribute()
 FocusOnAppear.init()
@@ -1317,6 +1355,7 @@ FocusOnAppearAttribute
 FocusOnAppearAttribute.init()
 FocusOnAppearAttribute.name
 FocusOnAppearAttribute.value
+FocusOnAppearAttribute.writeAttribute(into:)
 FocusReturn
 FocusReturn.attribute()
 FocusReturn.id
@@ -1326,6 +1365,7 @@ FocusReturnAttribute.id
 FocusReturnAttribute.init(id:)
 FocusReturnAttribute.name
 FocusReturnAttribute.value
+FocusReturnAttribute.writeAttribute(into:)
 FontFamilyToken
 FontFamilyToken.cssText
 FontFamilyToken.cssVariable
@@ -1333,6 +1373,7 @@ FontFamilyToken.display
 FontFamilyToken.init(rawValue:)
 FontFamilyToken.mono
 FontFamilyToken.sans
+FontFamilyToken.writeCSS(into:)
 FontSizeToken
 FontSizeToken.base
 FontSizeToken.cssText
@@ -1343,6 +1384,7 @@ FontSizeToken.init(rawValue:)
 FontSizeToken.lg
 FontSizeToken.md
 FontSizeToken.sm
+FontSizeToken.writeCSS(into:)
 FontSizeToken.xl
 FontSizeToken.xs
 FontSizeToken.xxl
@@ -1353,6 +1395,7 @@ FontStyleValue.init(rawValue:)
 FontStyleValue.italic
 FontStyleValue.normal
 FontStyleValue.oblique
+FontStyleValue.writeCSS(into:)
 FontWeightToken
 FontWeightToken.bold
 FontWeightToken.cssText
@@ -1361,6 +1404,7 @@ FontWeightToken.init(rawValue:)
 FontWeightToken.medium
 FontWeightToken.normal
 FontWeightToken.semibold
+FontWeightToken.writeCSS(into:)
 Footer
 Footer.class
 Footer.content
@@ -1463,6 +1507,7 @@ FragmentUpdate.text(id:value:transition:)
 FragmentUpdate.toggleClass(id:name:force:)
 FragmentUpdate.transition
 FragmentUpdate.value
+FragmentUpdate.writeJSON(into:)
 GfxAction
 GfxAction.attributeName
 GfxAction.wireVerb
@@ -1527,6 +1572,7 @@ HTMLBuffer.addAttributeValue(_:_:)
 HTMLBuffer.append(_:)
 HTMLBuffer.appendBytes(_:)
 HTMLBuffer.appendEscaped(_:)
+HTMLBuffer.appendEscapedBytes(_:)
 HTMLBuffer.beginElement(_:_:)
 HTMLBuffer.beginRegion(_:)
 HTMLBuffer.byteCount
@@ -1802,6 +1848,7 @@ InlineEditAttribute
 InlineEditAttribute.init()
 InlineEditAttribute.name
 InlineEditAttribute.value
+InlineEditAttribute.writeAttribute(into:)
 InlinePickerStyle
 InlinePickerStyle.controlClasses
 InlinePickerStyle.init()
@@ -2020,6 +2067,7 @@ JSONValue.object(_:)
 JSONValue.parse(_:)
 JSONValue.serialize()
 JSONValue.string(_:)
+JSONValue.writeJSON(into:)
 JustifyContentValue
 JustifyContentValue.center
 JustifyContentValue.flexEnd
@@ -2028,6 +2076,7 @@ JustifyContentValue.init(rawValue:)
 JustifyContentValue.spaceAround
 JustifyContentValue.spaceBetween
 JustifyContentValue.spaceEvenly
+JustifyContentValue.writeCSS(into:)
 KeyBinding
 KeyBinding.action
 KeyBinding.chord
@@ -2216,6 +2265,7 @@ NoRestoreAttribute
 NoRestoreAttribute.init()
 NoRestoreAttribute.name
 NoRestoreAttribute.value
+NoRestoreAttribute.writeAttribute(into:)
 NumberClamp
 NumberClamp.attribute()
 NumberClamp.init(min:max:)
@@ -2227,6 +2277,7 @@ NumberClampAttribute.max
 NumberClampAttribute.min
 NumberClampAttribute.name
 NumberClampAttribute.value
+NumberClampAttribute.writeAttribute(into:)
 NumberFormat
 NumberFormat.decimalExponent(_:)
 NumberFormat.fixed(_:decimals:)
@@ -2249,6 +2300,7 @@ OutlineValue
 OutlineValue.cssText
 OutlineValue.none
 OutlineValue.solid(_:_:)
+OutlineValue.writeCSS(into:)
 OverflowValue
 OverflowValue.auto
 OverflowValue.clip
@@ -2256,6 +2308,7 @@ OverflowValue.hidden
 OverflowValue.init(rawValue:)
 OverflowValue.scroll
 OverflowValue.visible
+OverflowValue.writeCSS(into:)
 OverlayContext
 OverlayContext.attribute()
 OverlayContext.init(panelID:)
@@ -2265,6 +2318,7 @@ OverlayContextAttribute.init(panelID:)
 OverlayContextAttribute.name
 OverlayContextAttribute.panelID
 OverlayContextAttribute.value
+OverlayContextAttribute.writeAttribute(into:)
 OverlayHover
 OverlayHover.attribute()
 OverlayHover.init(panelID:)
@@ -2274,6 +2328,7 @@ OverlayHoverAttribute.init(panelID:)
 OverlayHoverAttribute.name
 OverlayHoverAttribute.panelID
 OverlayHoverAttribute.value
+OverlayHoverAttribute.writeAttribute(into:)
 OverlayTrigger
 OverlayTrigger.attribute()
 OverlayTrigger.init(panelID:)
@@ -2283,6 +2338,7 @@ OverlayTriggerAttribute.init(panelID:)
 OverlayTriggerAttribute.name
 OverlayTriggerAttribute.panelID
 OverlayTriggerAttribute.value
+OverlayTriggerAttribute.writeAttribute(into:)
 Paragraph
 Paragraph.class
 Paragraph.init(_:class:)
@@ -2353,6 +2409,7 @@ PositionValue.fixed
 PositionValue.init(rawValue:)
 PositionValue.relative
 PositionValue.sticky
+PositionValue.writeCSS(into:)
 Preformatted
 Preformatted.content
 Preformatted.init(_:)
@@ -2416,6 +2473,7 @@ RadiusToken.lg
 RadiusToken.md
 RadiusToken.none
 RadiusToken.sm
+RadiusToken.writeCSS(into:)
 RadiusToken.xl
 RadiusToken.xxl
 Raw
@@ -2423,6 +2481,7 @@ Raw.init(_:)
 Raw.markup
 Raw.render(into:)
 RawCSSValue
+RawCSSValue.authored(_:)
 RawCSSValue.bytes
 RawCSSValue.init(stringLiteral:)
 RawCSSValue.init(validating:)
@@ -2441,6 +2500,7 @@ ReadingKeysAttribute
 ReadingKeysAttribute.init()
 ReadingKeysAttribute.name
 ReadingKeysAttribute.value
+ReadingKeysAttribute.writeAttribute(into:)
 RecordingHost
 RecordingHost.RecordedCall
 RecordingHost.RecordedCall.Detail
@@ -2531,6 +2591,7 @@ ReorderAttribute.init(inputID:)
 ReorderAttribute.inputID
 ReorderAttribute.name
 ReorderAttribute.value
+ReorderAttribute.writeAttribute(into:)
 RoomID
 RoomID.description
 RoomID.init(_:)
@@ -2553,6 +2614,7 @@ RovingAttribute
 RovingAttribute.init()
 RovingAttribute.name
 RovingAttribute.value
+RovingAttribute.writeAttribute(into:)
 SHA256Digest
 SHA256Digest.Hasher
 SHA256Digest.Hasher.finalize()
@@ -2571,6 +2633,7 @@ ScrollFollowAttribute.init(mode:)
 ScrollFollowAttribute.mode
 ScrollFollowAttribute.name
 ScrollFollowAttribute.value
+ScrollFollowAttribute.writeAttribute(into:)
 ScrollFollowMode
 ScrollFollowMode.bottom
 ScrollFollowMode.init(rawValue:)
@@ -2584,6 +2647,7 @@ ScrollKeyAttribute.init(key:)
 ScrollKeyAttribute.key
 ScrollKeyAttribute.name
 ScrollKeyAttribute.value
+ScrollKeyAttribute.writeAttribute(into:)
 ScrollPayload
 ScrollPayload.init(scrollTop:scrollLeft:)
 ScrollPayload.scrollLeft
@@ -2597,6 +2661,7 @@ ScrollToAttribute.id
 ScrollToAttribute.init(id:)
 ScrollToAttribute.name
 ScrollToAttribute.value
+ScrollToAttribute.writeAttribute(into:)
 ScrollView
 ScrollView.content
 ScrollView.init(content:)
@@ -2608,6 +2673,7 @@ ScrollspyAttribute
 ScrollspyAttribute.init()
 ScrollspyAttribute.name
 ScrollspyAttribute.value
+ScrollspyAttribute.writeAttribute(into:)
 SecondaryButtonStyle
 SecondaryButtonStyle.controlClasses
 SecondaryButtonStyle.init()
@@ -2647,6 +2713,7 @@ SelectionQuoteAttribute.init(component:label:)
 SelectionQuoteAttribute.label
 SelectionQuoteAttribute.name
 SelectionQuoteAttribute.value
+SelectionQuoteAttribute.writeAttribute(into:)
 SelectorTarget
 SelectorTarget.any
 SelectorTarget.attribute(_:)
@@ -2654,6 +2721,7 @@ SelectorTarget.cssText
 SelectorTarget.sheet(_:)
 SelectorTarget.style(_:)
 SelectorTarget.tag(_:)
+SelectorTarget.writeSelector(into:)
 ShadowToken
 ShadowToken.cssText
 ShadowToken.cssVariable
@@ -2661,6 +2729,7 @@ ShadowToken.init(rawValue:)
 ShadowToken.lg
 ShadowToken.md
 ShadowToken.sm
+ShadowToken.writeCSS(into:)
 ShadowToken.xl
 SheetClassText
 SheetClassText.cssClass
@@ -2681,6 +2750,7 @@ SkipTargetAttribute.id
 SkipTargetAttribute.init(id:)
 SkipTargetAttribute.name
 SkipTargetAttribute.value
+SkipTargetAttribute.writeAttribute(into:)
 Small
 Small.content
 Small.init(_:)
@@ -2709,6 +2779,7 @@ SpaceToken.twelve
 SpaceToken.twenty
 SpaceToken.twentyFour
 SpaceToken.two
+SpaceToken.writeCSS(into:)
 Spacer
 Spacer.init(minSize:)
 Spacer.minSize
@@ -2764,76 +2835,153 @@ Style
 Style.branches
 Style.declarations
 Style.init(_:branches:)
+Style.overriding(_:)
+Style.subscript(property:)
 Style.token
 StyleCompiler
 StyleCompiler.compile(_:layer:)
+StyleCompiler.write(_:layer:into:)
 StyleDecl
 StyleDecl.accentColor(_:)
+StyleDecl.accentColorToken(_:)
 StyleDecl.alignItems(_:)
+StyleDecl.alignItemsValue(_:)
 StyleDecl.alignSelf(_:)
+StyleDecl.alignSelfValue(_:)
 StyleDecl.background(_:)
 StyleDecl.backgroundColor(_:)
+StyleDecl.backgroundColorToken(_:)
+StyleDecl.backgroundToken(_:)
 StyleDecl.blur(_:)
+StyleDecl.blurRadius(_:)
 StyleDecl.border(_:color:)
 StyleDecl.borderBottom(_:color:)
+StyleDecl.borderBottomLine(_:_:)
 StyleDecl.borderInlineStart(_:color:)
+StyleDecl.borderInlineStartLine(_:_:)
+StyleDecl.borderLine(_:_:)
 StyleDecl.borderTop(_:color:)
+StyleDecl.borderTopLine(_:_:)
 StyleDecl.bottom(_:)
+StyleDecl.bottomLength(_:)
 StyleDecl.boxOrient(_:)
+StyleDecl.boxOrientValue(_:)
 StyleDecl.clipPath(_:)
+StyleDecl.clipPathValue(_:)
 StyleDecl.color(_:)
+StyleDecl.colorToken(_:)
 StyleDecl.cornerRadius(_:)
+StyleDecl.cornerRadiusLength(_:)
+StyleDecl.cornerRadiusToken(_:)
+StyleDecl.cssProperty
 StyleDecl.cursor(_:)
+StyleDecl.cursorValue(_:)
+StyleDecl.custom(_:_:)
+StyleDecl.customProperty(name:value:)
 StyleDecl.display(_:)
+StyleDecl.displayValue(_:)
 StyleDecl.flex(_:)
 StyleDecl.flexDirection(_:)
+StyleDecl.flexDirectionValue(_:)
+StyleDecl.flexShorthand(_:)
 StyleDecl.flexShrink(_:)
+StyleDecl.flexShrinkFactor(_:)
 StyleDecl.flexWrap(_:)
+StyleDecl.flexWrapValue(_:)
 StyleDecl.fontFamily(_:)
+StyleDecl.fontFamilyToken(_:)
 StyleDecl.fontSize(_:)
+StyleDecl.fontSizeLength(_:)
+StyleDecl.fontSizeToken(_:)
 StyleDecl.fontStyle(_:)
+StyleDecl.fontStyleValue(_:)
 StyleDecl.fontWeight(_:)
+StyleDecl.fontWeightToken(_:)
 StyleDecl.gap(_:)
+StyleDecl.gapSpace(_:)
 StyleDecl.height(_:)
+StyleDecl.heightLength(_:)
 StyleDecl.justifyContent(_:)
+StyleDecl.justifyContentValue(_:)
 StyleDecl.left(_:)
+StyleDecl.leftLength(_:)
 StyleDecl.lineClamp(_:)
+StyleDecl.lineClampCount(_:)
 StyleDecl.lineHeight(_:)
+StyleDecl.lineHeightNumber(_:)
 StyleDecl.margin(_:)
 StyleDecl.margin(_:_:)
+StyleDecl.marginEdge(_:_:)
 StyleDecl.marginInlineEnd(_:)
+StyleDecl.marginInlineEndSpace(_:)
 StyleDecl.marginInlineStart(_:)
+StyleDecl.marginInlineStartSpace(_:)
+StyleDecl.marginLength(_:)
+StyleDecl.marginSpace(_:)
 StyleDecl.maxHeight(_:)
+StyleDecl.maxHeightLength(_:)
 StyleDecl.maxWidth(_:)
+StyleDecl.maxWidthLength(_:)
 StyleDecl.minHeight(_:)
+StyleDecl.minHeightLength(_:)
 StyleDecl.minWidth(_:)
+StyleDecl.minWidthLength(_:)
+StyleDecl.names(_:)
+StyleDecl.namesSameProperty(as:)
 StyleDecl.opacity(_:)
+StyleDecl.opacityNumber(_:)
 StyleDecl.outline(_:)
+StyleDecl.outlineValue(_:)
 StyleDecl.overflow(_:)
+StyleDecl.overflowValue(_:)
 StyleDecl.padding(_:)
 StyleDecl.padding(_:_:)
 StyleDecl.padding(vertical:horizontal:)
+StyleDecl.paddingEdge(_:_:)
+StyleDecl.paddingLength(_:)
+StyleDecl.paddingPair(vertical:horizontal:)
+StyleDecl.paddingSpace(_:)
 StyleDecl.position(_:)
+StyleDecl.positionValue(_:)
 StyleDecl.property
 StyleDecl.raw(_:_:)
 StyleDecl.right(_:)
+StyleDecl.rightLength(_:)
 StyleDecl.rotate(_:)
+StyleDecl.rotateDegrees(_:)
 StyleDecl.scale(_:)
+StyleDecl.scaleFactor(_:)
 StyleDecl.set(_:_:)
 StyleDecl.shadow(_:)
 StyleDecl.shadow(x:y:blur:color:)
+StyleDecl.shadowPixels(x:y:blur:color:)
+StyleDecl.shadowToken(_:)
 StyleDecl.textAlign(_:)
+StyleDecl.textAlignValue(_:)
 StyleDecl.top(_:)
+StyleDecl.topLength(_:)
 StyleDecl.touchAction(_:)
+StyleDecl.touchActionValue(_:)
 StyleDecl.transform(_:)
+StyleDecl.transformValue(_:)
 StyleDecl.translate(x:y:)
+StyleDecl.translateLengths(x:y:)
 StyleDecl.userSelect(_:)
+StyleDecl.userSelectValue(_:)
 StyleDecl.value
 StyleDecl.whiteSpace(_:)
+StyleDecl.whiteSpaceValue(_:)
 StyleDecl.width(_:)
+StyleDecl.widthLength(_:)
+StyleDecl.writeCSS(into:)
+StyleDecl.writeHash(into:)
+StyleDecl.writeProperty(into:)
+StyleDecl.writeValue(into:)
 StyleDecl.zIndex(_:)
+StyleDecl.zIndexNumber(_:)
 StyleHash
 StyleHash.combine(_:)
+StyleHash.combine(_:terminator:)
 StyleHash.init()
 StyleHash.init(seed:)
 StyleHash.offsetBasis
@@ -2851,6 +2999,7 @@ StyleRuleBranch.state(_:)
 StyleScope
 StyleScope()
 StyleScope.allStyles
+StyleScope.writeStyles(into:)
 StyleState
 StyleState.active
 StyleState.checked
@@ -2883,6 +3032,7 @@ SubmitOnEnterAttribute.init(mode:)
 SubmitOnEnterAttribute.mode
 SubmitOnEnterAttribute.name
 SubmitOnEnterAttribute.value
+SubmitOnEnterAttribute.writeAttribute(into:)
 SubmitOnEnterMode
 SubmitOnEnterMode.init(rawValue:)
 SubmitOnEnterMode.legacy
@@ -2924,6 +3074,7 @@ TableEnhanceAttribute.init(mode:)
 TableEnhanceAttribute.mode
 TableEnhanceAttribute.name
 TableEnhanceAttribute.value
+TableEnhanceAttribute.writeAttribute(into:)
 TableEnhanceMode
 TableEnhanceMode.filter
 TableEnhanceMode.init(rawValue:)
@@ -3059,6 +3210,7 @@ TextAlignValue.justify
 TextAlignValue.left
 TextAlignValue.right
 TextAlignValue.start
+TextAlignValue.writeCSS(into:)
 TextArea
 TextArea.class
 TextArea.id
@@ -3085,6 +3237,7 @@ ThemeChoiceAttribute.init(mode:)
 ThemeChoiceAttribute.mode
 ThemeChoiceAttribute.name
 ThemeChoiceAttribute.value
+ThemeChoiceAttribute.writeAttribute(into:)
 ThemeChoiceMode
 ThemeChoiceMode.dark
 ThemeChoiceMode.init(rawValue:)
@@ -3099,6 +3252,7 @@ TickingLabelAttribute.epochMilliseconds
 TickingLabelAttribute.init(epochMilliseconds:)
 TickingLabelAttribute.name
 TickingLabelAttribute.value
+TickingLabelAttribute.writeAttribute(into:)
 ToggleStyle
 ToggleStyle.button
 ToggleStyle.checkbox
@@ -3117,6 +3271,7 @@ TouchActionValue.panUp
 TouchActionValue.panX
 TouchActionValue.panY
 TouchActionValue.pinchZoom
+TouchActionValue.writeCSS(into:)
 TouchPayload
 TouchPayload.identifier
 TouchPayload.init(x:y:identifier:touches:)
@@ -3131,6 +3286,7 @@ TransformValue.scale(_:)
 TransformValue.translate(_:_:)
 TransformValue.translateX(_:)
 TransformValue.translateY(_:)
+TransformValue.writeCSS(into:)
 TransitionPayload
 TransitionPayload.elapsedTime
 TransitionPayload.init(propertyName:elapsedTime:)
@@ -3159,11 +3315,13 @@ UploadDestination.attachments
 UploadDestination.folder(path:)
 UploadDestination.name
 UploadDestination.value
+UploadDestination.writeAttribute(into:)
 UploadNameTemplate
 UploadNameTemplate.init(template:)
 UploadNameTemplate.name
 UploadNameTemplate.template
 UploadNameTemplate.value
+UploadNameTemplate.writeAttribute(into:)
 UserSelectValue
 UserSelectValue.all
 UserSelectValue.auto
@@ -3171,6 +3329,7 @@ UserSelectValue.contain
 UserSelectValue.init(rawValue:)
 UserSelectValue.none
 UserSelectValue.text
+UserSelectValue.writeCSS(into:)
 VStack
 VStack.alignment
 VStack.content
@@ -3395,6 +3554,7 @@ WSOutgoing.reload
 WSOutgoing.state(path:value:)
 WSOutgoing.token(_:)
 WSOutgoing.update(fragments:seq:)
+WSOutgoing.writeJSON(into:)
 WarningButtonStyle
 WarningButtonStyle.controlClasses
 WarningButtonStyle.init()
@@ -3483,6 +3643,7 @@ WhiteSpaceValue.nowrap
 WhiteSpaceValue.pre
 WhiteSpaceValue.preLine
 WhiteSpaceValue.preWrap
+WhiteSpaceValue.writeCSS(into:)
 Wire
 Wire.attributeText
 Wire.component
@@ -4239,6 +4400,7 @@ ChartMarkPayload.rule(_:)
 ChartMarkPayload.sector(_:)
 ChartMarkWiring
 ChartMarkWiring.attributes(for:)
+ChartMarkWiring.writeAttributes(for:markIndex:into:)
 ChartPlottable
 ChartPlottable.plottable
 ChartRoot
@@ -4250,7 +4412,9 @@ ChartRoot.init(token:)
 ChartRoot.token
 ChartSVGEmitter
 ChartSVGEmitter.render(_:root:width:markHook:wiring:)
+ChartSVGEmitter.render(_:root:width:markHook:wiring:into:)
 ChartSVGEmitter.render(_:width:markHook:wiring:)
+ChartSVGEmitter.render(_:width:markHook:wiring:into:)
 ChartScaleKind
 ChartScaleKind.categorical
 ChartScaleKind.init(islandDecoding:)
@@ -4314,6 +4478,7 @@ InterpolationMethod.stepStart
 IslandChartWiring
 IslandChartWiring.attributes(for:)
 IslandChartWiring.init()
+IslandChartWiring.writeAttributes(for:markIndex:into:)
 LegendConfig
 LegendConfig.automatic
 LegendConfig.init(islandDecoding:)
@@ -4434,6 +4599,7 @@ SelectionConfig.value
 StaticChartWiring
 StaticChartWiring.attributes(for:)
 StaticChartWiring.init()
+StaticChartWiring.writeAttributes(for:markIndex:into:)
 String.plottable
 
 ## WebUI
@@ -10121,6 +10287,7 @@ Chart.init(layers:root:ariaLabel:)
 Chart.island(interactive:)
 Chart.onSelectMark(_:)
 Chart.onSelectMarkHit(_:)
+Chart.render(into:)
 Chart.root
 ChartMarkSelectHandler
 ChartSelectHandler
