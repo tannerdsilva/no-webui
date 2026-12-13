@@ -1,6 +1,28 @@
 import Logging
 import WebUI
 
+// MARK: - InlineSVG
+
+/// A decorative inline svg fragment: a compile-time head, the typed
+/// `aria-hidden` pair, and a runtime tail.
+///
+/// the three pieces are written straight into the render buffer, so the pair is
+/// a typed emission (``Aria/writeAttribute(into:)``) rather than
+/// `Aria.hidden(.yes).render()` concatenated into a `String`: the fragment
+/// allocates nothing for the attribute and nothing for the head.
+struct InlineSVG: View {
+	/// everything before the aria pair — compile-time text.
+	let head: StaticString
+	/// everything after it: the fragment's geometry and its close.
+	let tail: String
+
+	func render(into buffer: inout HTMLBuffer) {
+		buffer.append(head)
+		buffer.appendAttribute(Aria.hidden(.yes))
+		buffer.append(tail)
+	}
+}
+
 // MARK: - Foundation-free formatting helpers
 //
 // printf-equivalent number formatting that never touches Foundation, so this
@@ -764,17 +786,13 @@ public struct WebUITable<RowID: Hashable & Sendable>: View {
         let me = ElementRef.stable(base)
         let wired = interactiveWanted && id != nil
 
-        let sortArrow = TrustedMarkup(
-            "<svg class=\"sort__arrow\" viewBox=\"0 0 10 10\" width=\"10\" height=\"10\" fill=\"none\""
-                + Aria.hidden(.yes).render()
-                + "><path d=\"M2 6.5L5 3.5l3 3\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"butt\" stroke-linejoin=\"miter\"/></svg>",
-            from: .icon
+        let sortArrow = InlineSVG(
+            head: "<svg class=\"sort__arrow\" viewBox=\"0 0 10 10\" width=\"10\" height=\"10\" fill=\"none\"",
+            tail: "><path d=\"M2 6.5L5 3.5l3 3\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"butt\" stroke-linejoin=\"miter\"/></svg>"
         ).viewNode
-        let expandIcon = TrustedMarkup(
-            "<svg class=\"table__expand-icon\" viewBox=\"0 0 10 10\" width=\"10\" height=\"10\" fill=\"none\""
-                + Aria.hidden(.yes).render()
-                + "><path d=\"M3.5 2.5L6.5 5l-3 2.5\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"butt\" stroke-linejoin=\"miter\"/></svg>",
-            from: .icon
+        let expandIcon = InlineSVG(
+            head: "<svg class=\"table__expand-icon\" viewBox=\"0 0 10 10\" width=\"10\" height=\"10\" fill=\"none\"",
+            tail: "><path d=\"M3.5 2.5L6.5 5l-3 2.5\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"butt\" stroke-linejoin=\"miter\"/></svg>"
         ).viewNode
 
         func alignmentClass(_ index: Int) -> String? {
@@ -1201,7 +1219,7 @@ public struct WebUIStat: View {
         // views, so the path and class are decided before the element tree.
         // the shared Trend offers `flat`, which `WebUIStat` never did: it
         // forwards the component's own class pattern and a neutral rule glyph.
-        let trendArrow: (svg: String, token: SheetClass)?
+        let trendArrow: (svg: InlineSVG, token: SheetClass)?
         if let trendDirection {
             let path: String
             // the sheet declares no `stat__trend--flat` rule: the shared `Trend`
@@ -1213,7 +1231,10 @@ public struct WebUIStat: View {
                 case .down: path = "M2 3.5L5 6.5l3-3"; token = SheetClass.statTrendDown
                 case .flat: path = "M2 5h6"; token = SheetClass("stat__trend--flat")
             }
-            let svg = "<svg class=\"stat__trend-arrow\" viewBox=\"0 0 10 10\" width=\"10\" height=\"10\" fill=\"none\"" + Aria.hidden(.yes).render() + "><path d=\"\(path)\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"butt\" stroke-linejoin=\"miter\"/></svg>"
+            let svg = InlineSVG(
+                head: "<svg class=\"stat__trend-arrow\" viewBox=\"0 0 10 10\" width=\"10\" height=\"10\" fill=\"none\"",
+                tail: "><path d=\"\(path)\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"butt\" stroke-linejoin=\"miter\"/></svg>"
+            )
             trendArrow = (svg, token)
         } else {
             trendArrow = nil
@@ -1225,7 +1246,7 @@ public struct WebUIStat: View {
             if let trend, let trendArrow {
                 Element(.span, [.sheetClass(SheetClass.statRow)]) {
                     Element(.span, [.class(ClassName(SheetClass.statTrend.css + " " + trendArrow.token.css))]) {
-                        TrustedMarkup(trendArrow.svg, from: .icon)
+                        trendArrow.svg
                         Text(trend)
                     }
                     if let compare {
@@ -1237,7 +1258,7 @@ public struct WebUIStat: View {
             }
             if let spark, spark.count >= 2 {
                 Element(.span, [.sheetClass(SheetClass.statSpark)]) {
-                    TrustedMarkup(sparklineSVG(spark), from: .icon)
+                    sparklineSVG(spark)
                 }
             }
         }
@@ -1245,7 +1266,7 @@ public struct WebUIStat: View {
 
     /// A 100×32 viewBox sparkline: the series as a polyline, with a soft
     /// area fill beneath (CSS carries the token colors).
-    private func sparklineSVG(_ points: [Double]) -> String {
+    private func sparklineSVG(_ points: [Double]) -> InlineSVG {
         let (minV, maxV) = (points.min() ?? 0, points.max() ?? 1)
         let span = maxV - minV
         let h = 32.0
@@ -1257,9 +1278,10 @@ public struct WebUIStat: View {
         }
         let line = coords.joined(separator: " ")
         let area = "\(coords.first ?? "0,16") \(line) 100,32 0,32"
-        return "<svg viewBox=\"0 0 100 32\" preserveAspectRatio=\"none\"" + Aria.hidden(.yes).render() + ">"
-            + "<polygon class=\"stat__spark-area\" points=\"\(area)\"/>"
-            + "<polyline class=\"stat__spark-line\" points=\"\(line)\"/></svg>"
+        return InlineSVG(
+            head: "<svg viewBox=\"0 0 100 32\" preserveAspectRatio=\"none\"",
+            tail: "><polygon class=\"stat__spark-area\" points=\"\(area)\"/><polyline class=\"stat__spark-line\" points=\"\(line)\"/></svg>"
+        )
     }
 }
 

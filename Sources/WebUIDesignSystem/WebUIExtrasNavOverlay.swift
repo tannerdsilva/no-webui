@@ -1102,16 +1102,22 @@ public struct WebUIScrollTop: View {
         var html = "<button class=\"scroll-top\(progress != nil ? " scroll-top--ring" : "")\" type=\"button\"" + Aria.label(label).render()
         if let id { html += " id=\"\(htmlEscape(id))\"" }
         html += attrs + ScrollTo(id: scrollToID ?? "").serializedAttribute + ">"
+        buffer.append(html)
         if let progress {
             let clamped = progress < 0 ? 0 : (progress > 1 ? 1 : progress)
             let offset = webuiFixedPoint((1 - clamped) * 100, places: 1)
-            html += "<svg class=\"scroll-top__ring\" viewBox=\"0 0 36 36\"" + Aria.hidden(.yes).render() + ">"
-            html += "<circle class=\"ring__track\" cx=\"18\" cy=\"18\" r=\"15.915\"/>"
-            html += "<circle class=\"ring__fill\" cx=\"18\" cy=\"18\" r=\"15.915\" stroke-dasharray=\"100\" stroke-dashoffset=\"\(offset)\"/>"
-            html += "</svg>"
+            // the ring's `aria-hidden` pair is a typed attribute emission written
+            // straight into the buffer, so the fragment carries no `render()` string.
+            var ring: [UInt8] = []
+            writeStatic("<svg class=\"scroll-top__ring\" viewBox=\"0 0 36 36\"", into: &ring)
+            Aria.hidden(.yes).writeAttribute(into: &ring)
+            writeStatic("><circle class=\"ring__track\" cx=\"18\" cy=\"18\" r=\"15.915\"/><circle class=\"ring__fill\" cx=\"18\" cy=\"18\" r=\"15.915\" stroke-dasharray=\"100\" stroke-dashoffset=\"", into: &ring)
+            ring.append(contentsOf: offset.utf8)
+            writeStatic("\"/></svg>", into: &ring)
+            buffer.appendBytes(ring)
         }
-        html += "<span class=\"scroll-top__icon\">" + WebUIIcon(icon, size: .medium).markup.html + "</span>"
-        html += "</button>"
-        buffer.append(html)
+        buffer.append("<span class=\"scroll-top__icon\">")
+        buffer.append(WebUIIcon(icon, size: .medium).markup.html)
+        buffer.append("</span></button>")
     }
 }

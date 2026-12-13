@@ -329,12 +329,9 @@ public struct ProgressView: View {
 			let offset = webuiFixedPoint((1 - clamped) * 100, places: 1)
 			fill = "<circle class=\"ring__fill\" cx=\"18\" cy=\"18\" r=\"15.915\" stroke-dasharray=\"100\" stroke-dashoffset=\"\(offset)\"/>"
 		}
-		let ring = TrustedMarkup(
-			"<svg viewBox=\"0 0 36 36\"" + Aria.hidden(.yes).render() + ">"
-				+ "<circle class=\"ring__track\" cx=\"18\" cy=\"18\" r=\"15.915\"/>"
-				+ fill
-				+ "</svg>",
-			from: .icon
+		let ring = InlineSVG(
+			head: "<svg viewBox=\"0 0 36 36\"",
+			tail: "><circle class=\"ring__track\" cx=\"18\" cy=\"18\" r=\"15.915\"/>" + fill + "</svg>"
 		).viewNode
 
 		return Element(.div, root) {

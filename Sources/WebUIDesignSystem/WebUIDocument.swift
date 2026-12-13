@@ -327,26 +327,40 @@ public struct WebUIDocument: View {
 		// browser caches it and a second navigation transfers zero theme bytes. inlining is
 		// what made the theme ride every page (the plan's B7).
 		let linksThemeSheet = themeStylesheetURL != nil
-		let themeCSS = linksThemeSheet ? "" : theme.stylesheet()
 		// the styles the body harvested, compiled once by the walk into one
 		// `@layer host` block. the sheet is self-contained — its order statement
 		// fixes `host` last wherever the bytes land — so it rides right after the
 		// framework sheet. a page that declared no styles ships none of this and
 		// stays byte-identical.
-		let compiledStyles = manifest.compiledStyles.css
+		//
+		// the harvest and the theme are streamed as bytes into one block and
+		// decoded once: `compiledStyles.css` would materialise the harvest's text
+		// and `theme.stylesheet()` the theme's, and the document assembly joins
+		// sibling parts with a blank line anyway. a part that wrote no bytes
+		// contributes no separator, so an empty harvest or a `.standard` theme
+		// still renders the page byte-identically.
+		var inlineSheets: [UInt8] = []
+		var inlineParts = 0
+		let compiledStart = inlineSheets.count
+		manifest.writeCompiledStyles(into: &inlineSheets)
+		if inlineSheets.count > compiledStart { inlineParts += 1 }
+		if !linksThemeSheet {
+			let themeStart = inlineSheets.count
+			theme.writeStylesheet(into: &inlineSheets)
+			if inlineSheets.count > themeStart {
+				if themeStart > 0 { inlineSheets.insert(contentsOf: [0x0A, 0x0A], at: themeStart) }
+				inlineParts += 1
+			}
+		}
 		var rawStyles: [String]
 		if stylesheetURL != nil {
 			// linked sheet mode: only theme + page-scoped styles stay inline.
 			rawStyles = []
-			if !compiledStyles.isEmpty { rawStyles.append(compiledStyles) }
-			if !themeCSS.isEmpty { rawStyles.append(themeCSS) }
-			rawStyles.append(contentsOf: self.rawStyles)
 		} else {
 			rawStyles = [Self.minifiedDesignStyles]
-			if !compiledStyles.isEmpty { rawStyles.append(compiledStyles) }
-			if !themeCSS.isEmpty { rawStyles.append(themeCSS) }
-			rawStyles.append(contentsOf: self.rawStyles)
 		}
+		if inlineParts > 0 { rawStyles.append(String(decoding: inlineSheets, as: UTF8.self)) }
+		rawStyles.append(contentsOf: self.rawStyles)
 		// the island wiring: a mounted capability island declares its own
 		// grant, and declaring it is the whole grant. the walk recorded every
 		// mount, so this reads descriptors instead of scanning the finished

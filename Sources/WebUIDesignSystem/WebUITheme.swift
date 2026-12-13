@@ -65,24 +65,26 @@ public struct ThemePalette: Sendable, Equatable, Codable {
 		return ThemePalette(tokens: mergedTokens, customTokens: mergedCustom)
 	}
 
-	/// The declarations this palette contributes.
+	/// The declarations this palette contributes, streamed as css lines at
+	/// `indent` two-space steps.
 	///
 	/// Sorted by css name so the emitted sheet is deterministic — an unsorted
 	/// dictionary iteration is exactly how the same build produces different bytes on
 	/// two runs, which defeats content-addressed caching and makes diffs useless.
-	func declarations() -> [CSSDeclaration] {
-		var out: [CSSDeclaration] = []
+	func writeDeclarations(indent: Int, into buffer: inout [UInt8]) {
 		for token in tokens.keys.sorted(by: { $0.rawValue < $1.rawValue }) {
-			if let value = tokens[token] {
-				out.append(CSSDeclaration("--\(token.rawValue)", value))
-			}
+			guard let value = tokens[token] else { continue }
+			CSSLine.newline(indent: indent, into: &buffer)
+			writeStatic("--", into: &buffer)
+			buffer.append(contentsOf: token.rawValue.utf8)
+			CSSLine.value(value, into: &buffer)
 		}
 		for key in customTokens.keys.sorted() {
-			if let value = customTokens[key] {
-				out.append(CSSDeclaration(key, value))
-			}
+			guard let value = customTokens[key] else { continue }
+			CSSLine.newline(indent: indent, into: &buffer)
+			buffer.append(contentsOf: key.utf8)
+			CSSLine.value(value, into: &buffer)
 		}
-		return out
 	}
 }
 
@@ -221,8 +223,14 @@ public struct WebUITheme: Sendable, Equatable, Codable {
 	///
 	/// Order matters only for duplicate properties; a later alias wins, which matches how the
 	/// palettes sort and merge.
-	private var aliasDeclarations: [CSSDeclaration] {
-		aliases.map { CSSDeclaration($0.property, "var(--\($0.token.rawValue))") }
+	private func writeAliasDeclarations(indent: Int, into buffer: inout [UInt8]) {
+		for alias in aliases {
+			CSSLine.newline(indent: indent, into: &buffer)
+			buffer.append(contentsOf: alias.property.utf8)
+			writeStatic(": var(--", into: &buffer)
+			buffer.append(contentsOf: alias.token.rawValue.utf8)
+			writeStatic(");", into: &buffer)
+		}
 	}
 
 	/// Layers `overrides` on top of `self`: each palette merges (the override wins), a
@@ -249,67 +257,130 @@ public struct WebUITheme: Sendable, Equatable, Codable {
 		)
 	}
 
+	/// True when the base palette contributes a `:root` block: a declared mode,
+	/// a palette override, or an alias.
+	private var hasBaseDeclarations: Bool {
+		defaultMode.cssValue != nil || !palette.isEmpty || !aliases.isEmpty
+	}
+
+	/// The base block's declarations: `color-scheme`, the palette overrides, then
+	/// the aliases.
+	private func writeBaseDeclarations(indent: Int, into buffer: inout [UInt8]) {
+		if let schemeValue = defaultMode.cssValue {
+			CSSLine.newline(indent: indent, into: &buffer)
+			writeStatic("color-scheme", into: &buffer)
+			CSSLine.value(schemeValue, into: &buffer)
+		}
+		palette.writeDeclarations(indent: indent, into: &buffer)
+		writeAliasDeclarations(indent: indent, into: &buffer)
+	}
+
+	/// The dark block's declarations: `color-scheme: dark`, the dark palette, then
+	/// the aliases.
+	private func writeDarkDeclarations(indent: Int, into buffer: inout [UInt8]) {
+		CSSLine.newline(indent: indent, into: &buffer)
+		writeStatic("color-scheme", into: &buffer)
+		CSSLine.value("dark", into: &buffer)
+		dark.writeDeclarations(indent: indent, into: &buffer)
+		writeAliasDeclarations(indent: indent, into: &buffer)
+	}
+
+	/// Start a part of the sheet: a blank line separates it from the part before,
+	/// and the first part starts at byte zero.
+	private static func openPart(_ wrotePart: inout Bool, into buffer: inout [UInt8]) {
+		if wrotePart { CSSLine.separator(into: &buffer) }
+		wrotePart = true
+	}
+
+	/// Stream this theme's css into `buffer` — the door ``stylesheet(scope:)``
+	/// projects, and the one a document assembly writes through.
+	///
+	/// the layout is the sheet builders' own, written byte by byte: a
+	/// `selector {\n  property: value;\n}` block per rule, rules and parts
+	/// separated by a blank line, and a media pass whose inner lines are
+	/// indented one step. ``stylesheet(scope:)`` decodes this buffer once, so
+	/// the two doors cannot drift.
+	public func writeStylesheet(scope: ThemeScope = .root, into buffer: inout [UInt8]) {
+		var wrotePart = false
+
+		switch scope {
+		case .root:
+			if hasBaseDeclarations {
+				Self.openPart(&wrotePart, into: &buffer)
+				CSSLine.blockOpen(":root", into: &buffer)
+				writeBaseDeclarations(indent: 1, into: &buffer)
+				CSSLine.blockClose(indent: 0, into: &buffer)
+			}
+			if !dark.isEmpty {
+				// the dark pass carries the palette override alone: the browser is already
+				// in dark mode, so a `color-scheme` declaration here would restate what the
+				// media query just said, and an alias already resolves on the base `:root`.
+				Self.openPart(&wrotePart, into: &buffer)
+				CSSLine.mediaOpen("prefers-color-scheme: dark", into: &buffer)
+				CSSLine.newline(indent: 1, into: &buffer)
+				CSSLine.blockOpen(":root", into: &buffer)
+				dark.writeDeclarations(indent: 2, into: &buffer)
+				CSSLine.blockClose(indent: 1, into: &buffer)
+				CSSLine.blockClose(indent: 0, into: &buffer)
+			}
+
+		case .attribute(let id):
+			// the light and `system` selectors share the base palette: `system` is the
+			// "follow the OS" choice, and the media pass below overrides it.
+			if hasBaseDeclarations {
+				Self.openPart(&wrotePart, into: &buffer)
+				CSSLine.scopedBlockOpen(id, "light", into: &buffer)
+				writeBaseDeclarations(indent: 1, into: &buffer)
+				CSSLine.blockClose(indent: 0, into: &buffer)
+				CSSLine.separator(into: &buffer)
+				CSSLine.scopedBlockOpen(id, "system", into: &buffer)
+				writeBaseDeclarations(indent: 1, into: &buffer)
+				CSSLine.blockClose(indent: 0, into: &buffer)
+			}
+			if !dark.isEmpty {
+				// a client that explicitly chose dark, and a client on `system` whose OS is
+				// dark. both declare `color-scheme: dark` so the browser's own chrome follows.
+				Self.openPart(&wrotePart, into: &buffer)
+				CSSLine.scopedBlockOpen(id, "dark", into: &buffer)
+				writeDarkDeclarations(indent: 1, into: &buffer)
+				CSSLine.blockClose(indent: 0, into: &buffer)
+				CSSLine.separator(into: &buffer)
+				CSSLine.mediaOpen("prefers-color-scheme: dark", into: &buffer)
+				CSSLine.newline(indent: 1, into: &buffer)
+				CSSLine.scopedBlockOpen(id, "system", into: &buffer)
+				writeDarkDeclarations(indent: 2, into: &buffer)
+				CSSLine.blockClose(indent: 1, into: &buffer)
+				CSSLine.blockClose(indent: 0, into: &buffer)
+			}
+		}
+
+		// the app's own rules, read off their existing accessors: appended after
+		// every token override, so a rule can reference and set the tokens alike.
+		if !rules.isEmpty {
+			Self.openPart(&wrotePart, into: &buffer)
+			for (index, rule) in rules.enumerated() {
+				if index > 0 { CSSLine.separator(into: &buffer) }
+				CSSLine.blockOpen(rule.selector, into: &buffer)
+				for declaration in rule.declarations {
+					CSSLine.newline(indent: 1, into: &buffer)
+					buffer.append(contentsOf: declaration.property.utf8)
+					CSSLine.value(declaration.value, into: &buffer)
+				}
+				CSSLine.blockClose(indent: 0, into: &buffer)
+			}
+		}
+	}
+
 	/// The css this theme contributes.
 	///
 	/// Empty when the theme is `.standard`, so an unthemed document stays byte-identical.
 	/// Declarations are sorted by css name, so the output is byte-stable across runs — which
 	/// is what makes it safe to serve from a content-addressed url.
 	public func stylesheet(scope: ThemeScope = .root) -> String {
-		var parts: [String] = []
-
-		switch scope {
-		case .root:
-			var rootDeclarations: [CSSDeclaration] = []
-			// `color-scheme` tells the browser which way the page faces, so form controls,
-			// scrollbars and the canvas follow it. `.automatic` declares nothing.
-			if let schemeValue = defaultMode.cssValue {
-				rootDeclarations.append(CSSDeclaration("color-scheme", schemeValue))
-			}
-			rootDeclarations.append(contentsOf: palette.declarations())
-			rootDeclarations.append(contentsOf: aliasDeclarations)
-			if !rootDeclarations.isEmpty {
-				parts.append(CSSStylesheet([CSSRule(":root", rootDeclarations)]).markup.html)
-			}
-			if !dark.isEmpty {
-				parts.append(CSSMediaQuery(
-					"prefers-color-scheme: dark",
-					rules: [CSSRule(":root", dark.declarations())]
-				).markup.html)
-			}
-
-		case .attribute(let id):
-			let scoped = { (mode: String) in ":root[data-scheme=\"\(id)\"][data-theme=\"\(mode)\"]" }
-			// the light and `system` selectors share the base palette: `system` is the
-			// "follow the OS" choice, and this block is what the media pass below overrides.
-			var base: [CSSDeclaration] = []
-			if let schemeValue = defaultMode.cssValue {
-				base.append(CSSDeclaration("color-scheme", schemeValue))
-			}
-			base.append(contentsOf: palette.declarations())
-			base.append(contentsOf: aliasDeclarations)
-			if !base.isEmpty {
-				parts.append(CSSStylesheet([
-					CSSRule(scoped("light"), base),
-					CSSRule(scoped("system"), base),
-				]).markup.html)
-			}
-			if !dark.isEmpty {
-				// a client that explicitly chose dark, and a client on `system` whose OS is
-				// dark. both declare `color-scheme: dark` so the browser's own chrome follows.
-				let darkDeclarations = [CSSDeclaration("color-scheme", "dark")]
-					+ dark.declarations() + aliasDeclarations
-				parts.append(CSSStylesheet([CSSRule(scoped("dark"), darkDeclarations)]).markup.html)
-				parts.append(CSSMediaQuery(
-					"prefers-color-scheme: dark",
-					rules: [CSSRule(scoped("system"), darkDeclarations)]
-				).markup.html)
-			}
-		}
-
-		if !rules.isEmpty {
-			parts.append(CSSStylesheet(rules).markup.html)
-		}
-		return parts.joined(separator: "\n\n")
+		var bytes: [UInt8] = []
+		bytes.reserveCapacity(256)
+		writeStylesheet(scope: scope, into: &bytes)
+		return String(decoding: bytes, as: UTF8.self)
 	}
 }
 
@@ -419,11 +490,19 @@ extension ThemeCatalog {
 	/// This is the artefact a host serves (content-addressed — it only changes when a theme
 	/// does) so a page ships every scheme once and switching costs no round trip and no
 	/// re-render.
+	///
+	/// the entries stream into one buffer and it is decoded once; a theme that
+	/// contributes nothing adds neither bytes nor a separator, which is the
+	/// `filter { !$0.isEmpty }` this door has always applied.
 	public static func stylesheet() -> String {
-		entries
-			.map { $0.theme.stylesheet(scope: .attribute(id: $0.id)) }
-			.filter { !$0.isEmpty }
-			.joined(separator: "\n\n")
+		var bytes: [UInt8] = []
+		for entry in entries {
+			let start = bytes.count
+			entry.theme.writeStylesheet(scope: .attribute(id: entry.id), into: &bytes)
+			guard bytes.count > start else { continue }
+			if start > 0 { bytes.insert(contentsOf: [0x0A, 0x0A], at: start) }
+		}
+		return String(decoding: bytes, as: UTF8.self)
 	}
 
 	/// The theme for a stored id, or the default's.
@@ -433,5 +512,92 @@ extension ThemeCatalog {
 	/// broken page.
 	public static func theme(for id: String) -> WebUITheme {
 		all.first { $0.themeID == id }?.theme ?? defaultTheme.theme
+	}
+}
+
+// MARK: - CSSWritable
+
+extension WebUITheme: CSSWritable {
+	/// the theme as a css value: the `.root` scope, which is the sheet a page
+	/// renders inline. the scoped door is ``writeStylesheet(scope:into:)``.
+	public func writeCSS(into buffer: inout [UInt8]) {
+		writeStylesheet(scope: .root, into: &buffer)
+	}
+
+	/// the fold is over the canonical (`.root`) sheet's bytes, so two themes
+	/// that write the same css hash the same. `CSSRule` carries string
+	/// declarations rather than a hashable value, so the rendered sheet is the
+	/// only spelling both sides can read.
+	public func hash(into hasher: inout Hasher) {
+		hasher.combine(stylesheet(scope: .root))
+	}
+}
+
+// MARK: - CSSLine
+
+/// The byte layout every stylesheet in the framework renders, written directly:
+///
+/// - a new line is `\n` + `indent` two-space steps;
+/// - a block opener writes its own line but no leading newline, because the
+///   first block of a sheet starts at byte zero — the caller separates parts;
+/// - a block closer owns its leading newline, because it always follows a
+///   declaration line that ended in `;`.
+///
+/// ``WebUITheme/writeStylesheet(scope:into:)`` emits through these, so the
+/// streamed bytes and the string door are one implementation rather than two
+/// that agree by inspection.
+private enum CSSLine {
+	/// `\n` + `indent` two-space steps: the start of a new line.
+	@inline(__always)
+	static func newline(indent: Int, into buffer: inout [UInt8]) {
+		buffer.append(0x0A)
+		for _ in 0..<indent { writeStatic("  ", into: &buffer) }
+	}
+
+	/// `: value;` — the rest of a declaration line.
+	@inline(__always)
+	static func value(_ value: String, into buffer: inout [UInt8]) {
+		writeStatic(": ", into: &buffer)
+		buffer.append(contentsOf: value.utf8)
+		writeStatic(";", into: &buffer)
+	}
+
+	/// a blank line between two parts (or two rules) of a sheet.
+	@inline(__always)
+	static func separator(into buffer: inout [UInt8]) {
+		writeStatic("\n\n", into: &buffer)
+	}
+
+	/// `selector {` — the caller has just started the line, so this owns no
+	/// indentation and no leading newline.
+	@inline(__always)
+	static func blockOpen(_ selector: String, into buffer: inout [UInt8]) {
+		buffer.append(contentsOf: selector.utf8)
+		writeStatic(" {", into: &buffer)
+	}
+
+	/// `:root[data-scheme="…"][data-theme="…"] {`, on the caller's new line.
+	@inline(__always)
+	static func scopedBlockOpen(_ id: String, _ mode: StaticString, into buffer: inout [UInt8]) {
+		writeStatic(":root[data-scheme=\"", into: &buffer)
+		buffer.append(contentsOf: id.utf8)
+		writeStatic("\"][data-theme=\"", into: &buffer)
+		writeStatic(mode, into: &buffer)
+		writeStatic("\"] {", into: &buffer)
+	}
+
+	/// `@media (condition) {`, with the condition parenthesised exactly once.
+	@inline(__always)
+	static func mediaOpen(_ condition: StaticString, into buffer: inout [UInt8]) {
+		writeStatic("@media (", into: &buffer)
+		writeStatic(condition, into: &buffer)
+		writeStatic(") {", into: &buffer)
+	}
+
+	/// `}` on its own line, at `indent` — a block's or a media pass's close.
+	@inline(__always)
+	static func blockClose(indent: Int, into buffer: inout [UInt8]) {
+		newline(indent: indent, into: &buffer)
+		writeStatic("}", into: &buffer)
 	}
 }
