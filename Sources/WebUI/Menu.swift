@@ -328,7 +328,7 @@ extension Menu {
 		self.init(
 			items: items,
 			id: id.map { ElementAttribute.id($0) },
-			component: id.map { ComponentID(spellingOrSeed: $0) },
+			component: id.map { ComponentID(seed: $0) },
 			ref: id.map { ElementRef.stable($0) },
 			rows: id.map(MenuRows.legacy),
 			class: `class`,

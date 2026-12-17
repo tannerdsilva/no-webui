@@ -118,7 +118,7 @@ enum ExtrasIdentity: Sendable, Hashable {
 	/// the routing id this identity registers and dispatches under.
 	var componentID: ComponentID {
 		switch self {
-			case .readable(let id): return ComponentID(spellingOrSeed: id)
+			case .readable(let id): return ComponentID(seed: id)
 			case .token(let token): return ComponentID(token)
 		}
 	}

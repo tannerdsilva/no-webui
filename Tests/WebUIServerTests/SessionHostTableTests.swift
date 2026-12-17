@@ -122,6 +122,16 @@ private func click(_ id: String) -> EventData {
 	EventData(component: ComponentID(seed: id), event: .click)
 }
 
+/// a self-routing action frame: the engine copies the wire element's
+/// `data-action` into `eventData.actionKey` (d5-a option (i)).
+private func actionClick(_ wireID: String) -> EventData {
+	EventData(
+		component: ComponentID(seed: wireID),
+		event: .click,
+		data: ["actionKey": .string(wireID)]
+	)
+}
+
 // MARK: - the router-level contract
 
 @Suite("session host table")
@@ -390,7 +400,7 @@ struct SessionHostTableTests {
 
 		let session = RenderSessionID("page-family")
 		router.begin(session)
-		let answered = await router.dispatch(click("ping"), in: session)
+		let answered = await router.dispatch(actionClick("ping"), in: session)
 		#expect(answered.fragments.first?.id == "host-ping", "the host family must answer a page that wired no family")
 		#expect(tags.all == ["host-family"])
 
@@ -400,14 +410,14 @@ struct SessionHostTableTests {
 			tags.record("session-family")
 			return [FragmentUpdate(id: "session-ping", html: "session-ping")]
 		}
-		let shadowed = await router.dispatch(click("ping"), in: session)
+		let shadowed = await router.dispatch(actionClick("ping"), in: session)
 		#expect(shadowed.fragments.first?.id == "session-ping")
 		#expect(tags.all == ["host-family", "session-family"], "only the shadowing registration runs")
 
 		// and the host's is still the answer for a page that did not register it.
 		let other = RenderSessionID("page-family-plain")
 		router.begin(other)
-		let fromHost = await router.dispatch(click("ping"), in: other)
+		let fromHost = await router.dispatch(actionClick("ping"), in: other)
 		#expect(fromHost.fragments.first?.id == "host-ping")
 	}
 

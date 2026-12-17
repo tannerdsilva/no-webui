@@ -270,7 +270,7 @@ extension View where Self: Identified {
 		guard let id = stableID else { return viewNode }
 		let node = viewNode
 		_ = consume self
-		return node.adding(attributes: [.wire(Wire(ComponentID(spellingOrSeed: id), on: event))])
+		return node.adding(attributes: [.wire(Wire(ComponentID(seed: id), on: event))])
 	}
 }
 

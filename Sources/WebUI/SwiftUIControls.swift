@@ -398,7 +398,7 @@ public struct Toggle: ArenaBackedView {
 	) {
 		self.init(
 			id: id.map { ElementAttribute.id($0) },
-			componentID: id.map { ComponentID(spellingOrSeed: $0) },
+			componentID: id.map { ComponentID(seed: $0) },
 			isOn: isOn,
 			value: value,
 			ariaLabel: ariaLabel,
@@ -869,7 +869,7 @@ public struct Slider: ArenaBackedView {
 		self.init(value: value, in: bounds, step: step, headless: Headless(
 			value: value,
 			id: id.map { ElementAttribute.id($0) },
-			componentID: id.map { ComponentID(spellingOrSeed: $0) },
+			componentID: id.map { ComponentID(seed: $0) },
 			disabled: disabled,
 			onChange: onChange
 		))

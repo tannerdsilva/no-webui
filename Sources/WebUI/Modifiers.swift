@@ -271,8 +271,8 @@ extension View {
     /// the id a binding routes under: the caller's, else the one the markup
     /// already ships, else `nil` for the render pass to mint.
     private func settledControlID(_ explicit: String?) -> ComponentID? {
-        if let explicit { return ComponentID(spellingOrSeed: explicit) }
-        return viewNode.stableID.map { ComponentID(spellingOrSeed: $0) }
+        if let explicit { return ComponentID(seed: explicit) }
+        return viewNode.stableID.map { ComponentID(seed: $0) }
     }
 
     /// settle one binding onto this view's own element node.

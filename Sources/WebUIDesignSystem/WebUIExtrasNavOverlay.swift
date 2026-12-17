@@ -773,7 +773,7 @@ public struct WebUIDropdown: View {
         // register-only: the caller owns the attributes, so the canonical
         // routing string is discarded and only the registration is kept.
         if placement == nil, let id, let onSelect, var context = RenderContext.current {
-            context.register(handler: onSelect, for: ComponentID(spellingOrSeed: id))
+            context.register(handler: onSelect, for: ComponentID(seed: id))
         }
     }
 

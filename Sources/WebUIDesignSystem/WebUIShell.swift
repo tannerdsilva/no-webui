@@ -197,9 +197,9 @@ public enum WebUISegmentedControlSize: String, Sendable {
 /// id is fresh for the pass, which is what a composer's box needs so a sent
 /// message is never restored into it. outside a render context nothing is
 /// minted — a static preview renders no routing pair.
-private func mintedRenderID() -> String? {
+private func mintedRenderToken() -> IDToken? {
 	guard var context = RenderContext.current else { return nil }
-	return context.nextElementID().value
+	return context.nextElementID().token
 }
 
 /// a labelled search / filter input with a leading search glyph. typing
@@ -251,8 +251,10 @@ public struct WebUISearchField: View {
         var root: [ElementAttribute] = [.sheetClass(SheetClass.searchField)]
         if let target {
             root.append(contentsOf: wiredControlAttributeList(token: target, event: .input, handler: onInput))
-        } else if let wireID = id ?? (onInput == nil ? nil : mintedRenderID()) {
+        } else if let wireID = id {
             root.append(contentsOf: wiredControlAttributeList(id: wireID, event: .input, handler: onInput))
+        } else if onInput != nil, let token = mintedRenderToken() {
+            root.append(contentsOf: wiredControlAttributeList(token: token, event: .input, handler: onInput))
         }
         var input: [ElementAttribute] = [
             .sheetClass(SheetClass.searchFieldInput),
@@ -391,12 +393,15 @@ public struct WebUIComposer: View {
     }
 
     public var body: some View {
-        let rootID = id ?? target?.domID ?? mintedRenderID() ?? ""
-        let boxID = inputID ?? mintedRenderID() ?? ""
+        let rootToken = id == nil && target == nil ? mintedRenderToken() : nil
+        let rootID = id ?? target?.domID ?? rootToken?.domID ?? ""
+        let boxID = inputID ?? mintedRenderToken()?.domID ?? ""
         var root: [ElementAttribute] = [.sheetClass(SheetClass.composer)]
         if !rootID.isEmpty { root.append(.id(rootID)) }
         if let target {
             root.append(contentsOf: wiredControlAttributeList(token: target, event: .submit, handler: onSubmit))
+        } else if let rootToken {
+            root.append(contentsOf: wiredControlAttributeList(token: rootToken, event: .submit, handler: onSubmit))
         } else if !rootID.isEmpty {
             root.append(contentsOf: wiredControlAttributeList(id: rootID, event: .submit, handler: onSubmit))
         }

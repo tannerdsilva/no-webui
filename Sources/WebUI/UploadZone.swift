@@ -102,7 +102,7 @@ public struct UploadZone: ArenaBackedView {
 		@ViewBuilder content: () -> ViewNode
 	) {
 		self.id = id.map { ElementAttribute.id($0) }
-		self.componentID = id.map { ComponentID(spellingOrSeed: $0) }
+		self.componentID = id.map { ComponentID(seed: $0) }
 		self.class = `class`
 		self.destination = destination
 		self.route = route
@@ -226,7 +226,7 @@ public struct UploadZone: ArenaBackedView {
 		// as pure data — the same pair `wireControls` would fold in last, so the
 		// position matches the arena's. a handler's own binding owns the pair.
 		if let declaredRouting, onComplete == nil {
-			attributes.append(.wire(Wire(ComponentID(spellingOrSeed: declaredRouting.component), on: declaredRouting.event)))
+			attributes.append(.wire(Wire(ComponentID(seed: declaredRouting.component), on: declaredRouting.event)))
 		}
 
 		return Element(.div, attributes, control: completionBinding) {

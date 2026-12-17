@@ -27,20 +27,6 @@ public struct ComponentID: Sendable, Hashable {
 	/// an id from a runtime string seed: the seed is folded, never rendered.
 	public init(seed: String) { self.token = IDToken(seed: seed) }
 
-	/// the identity a string door names. a string that already is a minted
-	/// `i-<8 base36>` spelling decodes to that token; anything else folds as a
-	/// seed.
-	///
-	/// a typed door forwards a target's rendered spelling (`id.idToken`) into
-	/// the string door, and the pass counter mints a spelling before the door
-	/// reads it — seeding either would give one element two identities: the
-	/// element id the patch targets and the `data-component-id` the router
-	/// routes by. decoding a spelling first keeps them one identity, and a
-	/// readable id still folds.
-	package init(spellingOrSeed: String) {
-		self.token = IDToken(domID: spellingOrSeed) ?? IDToken(seed: spellingOrSeed)
-	}
-
 	/// an id from a typed dom target, spelled as that target's token renders.
 	public init(_ target: some DOMTarget) { self.token = target.token }
 

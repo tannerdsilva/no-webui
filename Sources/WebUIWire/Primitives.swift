@@ -189,7 +189,7 @@ public struct Button: ArenaBackedView {
         _ action: RefreshAction?
     ) -> ControlBinding? {
         guard let action else { return nil }
-        return ControlBinding(id: routing ?? id.map { ComponentID(spellingOrSeed: $0) }, event: .click, perform: action)
+        return ControlBinding(id: routing ?? id.map { ComponentID(seed: $0) }, event: .click, perform: action)
     }
 
     /// a builder label with an inline action.
@@ -292,7 +292,16 @@ public struct Button: ArenaBackedView {
 		name: String? = nil,
 		action: @escaping RefreshAction
 	) {
-		self.init(title, id: id.idToken, class: `class`, type: type, disabled: disabled, name: name, action: action)
+		self.init(
+			title,
+			id: id.idToken,
+			class: `class`,
+			type: type,
+			disabled: disabled,
+			name: name,
+			routing: ComponentID(id),
+			action: action
+		)
 	}
 
 	/// the action-free submit spelling, named by a dom target.
@@ -317,7 +326,16 @@ public struct Button: ArenaBackedView {
 		name: String? = nil,
 		action: @escaping RefreshAction
 	) {
-		self.init(title, id: id.domID, class: `class`, type: type, disabled: disabled, name: name, action: action)
+		self.init(
+			title,
+			id: id.domID,
+			class: `class`,
+			type: type,
+			disabled: disabled,
+			name: name,
+			routing: ComponentID(id.token),
+			action: action
+		)
 	}
 
 	/// the action-free submit spelling, named by a declaration-site element id.
@@ -533,7 +551,7 @@ public struct Input: ArenaBackedView {
     /// answers `.refresh`, so the page re-renders after the body ran.
     private var changeBinding: ControlBinding? {
         onChange.map { action in
-            ControlBinding(id: id.map { ComponentID(spellingOrSeed: $0) }, event: .change, outcome: { event in
+            ControlBinding(id: id.map { ComponentID(seed: $0) }, event: .change, outcome: { event in
                 action(event.value ?? "")
                 return .refresh
             })
@@ -1136,7 +1154,7 @@ public struct TextArea: ArenaBackedView {
     /// the caller's closure as the one binding this element carries.
     private var inputBinding: ControlBinding? {
         onInput.map { action in
-            ControlBinding(id: id.map { ComponentID(spellingOrSeed: $0) }, event: .input, outcome: { event in
+            ControlBinding(id: id.map { ComponentID(seed: $0) }, event: .input, outcome: { event in
                 action(event.value ?? "")
                 return .refresh
             })
@@ -1246,7 +1264,7 @@ public struct Select: ArenaBackedView {
     /// the caller's closure as the one binding this element carries.
     private var changeBinding: ControlBinding? {
         onChange.map { action in
-            ControlBinding(id: id.map { ComponentID(spellingOrSeed: $0) }, event: .change, outcome: { event in
+            ControlBinding(id: id.map { ComponentID(seed: $0) }, event: .change, outcome: { event in
                 action(event.value ?? "")
                 return .refresh
             })
@@ -1502,7 +1520,7 @@ public struct Form: ArenaBackedView {
     /// re-renders after the body ran.
     private var submitBinding: ControlBinding? {
         onSubmit.map { action in
-            ControlBinding(id: id.map { ComponentID(spellingOrSeed: $0) }, event: .submit, outcome: { event in
+            ControlBinding(id: id.map { ComponentID(seed: $0) }, event: .submit, outcome: { event in
                 action(event.formValues)
                 return .refresh
             })

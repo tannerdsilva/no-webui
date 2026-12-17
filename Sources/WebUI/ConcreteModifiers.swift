@@ -197,7 +197,7 @@ public struct StableIDEventHandlerModifier: ViewModifier {
             return
         }
         let mark = buffer.mark
-        let component = ComponentID(spellingOrSeed: componentID)
+        let component = ComponentID(seed: componentID)
         context.register(handler: handler, for: component)
         buffer.addAttribute("data-component-id=\"\(htmlEscape(component.value))\" data-event=\"\(htmlEscape(event.rawValue))\"")
         content.render(into: &buffer)
@@ -252,7 +252,7 @@ public struct ControlModifier: ViewModifier {
 
     public init(componentID: String, event: HTMLEvent, handler: @escaping OutcomeHandler) {
         self.componentID = componentID
-        self.resolved = ComponentID(spellingOrSeed: componentID)
+        self.resolved = ComponentID(seed: componentID)
         self.event = event
         self.handler = handler
     }

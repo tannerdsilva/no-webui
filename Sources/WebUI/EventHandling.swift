@@ -1209,7 +1209,7 @@ package func wiredControlAttributes(
     handler: EventHandler?
 ) -> String {
     guard handler != nil else { return "" }
-    let component = ComponentID(spellingOrSeed: id)
+    let component = ComponentID(seed: id)
     registerControlHandler(component: component, handler: handler)
     return " data-component-id=\"\(htmlEscape(component.value))\" data-event=\"\(htmlEscape(event.rawValue))\""
 }
@@ -1230,7 +1230,7 @@ package func wiredControlAttributeList(
     handler: EventHandler?
 ) -> [ElementAttribute] {
     guard handler != nil else { return [] }
-    let component = ComponentID(spellingOrSeed: id)
+    let component = ComponentID(seed: id)
     registerControlHandler(component: component, handler: handler)
     return [.wire(Wire(component, on: event))]
 }
@@ -1263,7 +1263,7 @@ package func wiredControlAttributes(
     outcome handler: OutcomeHandler?
 ) -> String {
     guard let handler else { return "" }
-    let component = ComponentID(spellingOrSeed: id)
+    let component = ComponentID(seed: id)
     if var context = RenderContext.current {
         context.register(outcome: handler, for: component)
     }
