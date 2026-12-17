@@ -425,9 +425,31 @@ public struct WebUIDocument: View {
 			// reports every folded modifier as an undefined design-system class
 			// (`[WebUIShowcase] undefined design-system class on showcase: w-…`).
 			let ownTokens = Set(manifest.styles.map { $0.token.cssClass })
-			HTMLClassValidator.report(html: html, extra: ownTokens)
+			let extra = ownTokens.union(Self.sheetClasses(styleSheets))
+			HTMLClassValidator.report(html: html, extra: extra)
 		}
 		buffer.append(html)
+	}
+
+	/// the classes an attached ``StyleSheet`` declares, read with the validator's
+	/// own `.token` rule so an attached sheet's classes are never reported undefined.
+	private static func sheetClasses(_ styleSheets: [StyleSheet]) -> Set<String> {
+		let candidate = /\.([A-Za-z_][A-Za-z0-9_-]*)/
+		var classes = Set<String>()
+		for sheet in styleSheets {
+			let css = sheet.css
+			let bytes = Array(css.utf8)
+			for match in css.matches(of: candidate) {
+				guard let lower = String.UTF8View.Index(match.range.lowerBound, within: css) else { continue }
+				let pos = css.utf8.distance(from: css.utf8.startIndex, to: lower)
+				if pos > 0 {
+					let prev = bytes[pos - 1]
+					if prev == 46 || (prev >= 48 && prev <= 57) { continue }
+				}
+				classes.insert(String(match.output.1))
+			}
+		}
+		return classes
 	}
 
 
@@ -453,4 +475,109 @@ public struct WebUIDocument: View {
 			body: .html(markup)
 		)
 	}
+}
+
+/// the typed class tokens for the rules extracted out of the shared sheet, so a
+/// showcase token keeps the generated `SheetClass` spelling it had in the shared sheet.
+extension SheetClass {
+	/// the `.demo-box` class.
+	@inlinable public static var demoBox: SheetClass { SheetClass("demo-box") }
+	/// the `.demo-box--full` class.
+	@inlinable public static var demoBoxFull: SheetClass { SheetClass("demo-box--full") }
+	/// the `.demo-box--wide` class.
+	@inlinable public static var demoBoxWide: SheetClass { SheetClass("demo-box--wide") }
+	/// the `.demo-box--narrow` class.
+	@inlinable public static var demoBoxNarrow: SheetClass { SheetClass("demo-box--narrow") }
+	/// the `.demo-box--large` class.
+	@inlinable public static var demoBoxLarge: SheetClass { SheetClass("demo-box--large") }
+	/// the `.demo-box--accent` class.
+	@inlinable public static var demoBoxAccent: SheetClass { SheetClass("demo-box--accent") }
+	/// the `.showcase-header` class.
+	@inlinable public static var showcaseHeader: SheetClass { SheetClass("showcase-header") }
+	/// the `.showcase-title` class.
+	@inlinable public static var showcaseTitle: SheetClass { SheetClass("showcase-title") }
+	/// the `.showcase-badge` class.
+	@inlinable public static var showcaseBadge: SheetClass { SheetClass("showcase-badge") }
+	/// the `.showcase-status` class.
+	@inlinable public static var showcaseStatus: SheetClass { SheetClass("showcase-status") }
+	/// the `.showcase-sidebar` class.
+	@inlinable public static var showcaseSidebar: SheetClass { SheetClass("showcase-sidebar") }
+	/// the `.showcase-sidebar-link` class.
+	@inlinable public static var showcaseSidebarLink: SheetClass { SheetClass("showcase-sidebar-link") }
+	/// the `.showcase-content` class.
+	@inlinable public static var showcaseContent: SheetClass { SheetClass("showcase-content") }
+	/// the `.showcase-section` class.
+	@inlinable public static var showcaseSection: SheetClass { SheetClass("showcase-section") }
+	/// the `.demo-card-title` class.
+	@inlinable public static var demoCardTitle: SheetClass { SheetClass("demo-card-title") }
+	/// the `.demo-label` class.
+	@inlinable public static var demoLabel: SheetClass { SheetClass("demo-label") }
+	/// the `.demo-image` class.
+	@inlinable public static var demoImage: SheetClass { SheetClass("demo-image") }
+	/// the `.demo-image--sanitized` class.
+	@inlinable public static var demoImageSanitized: SheetClass { SheetClass("demo-image--sanitized") }
+	/// the `.demo-list` class.
+	@inlinable public static var demoList: SheetClass { SheetClass("demo-list") }
+	/// the `.demo-nav` class.
+	@inlinable public static var demoNav: SheetClass { SheetClass("demo-nav") }
+	/// the `.demo-semantic` class.
+	@inlinable public static var demoSemantic: SheetClass { SheetClass("demo-semantic") }
+	/// the `.demo-table` class.
+	@inlinable public static var demoTable: SheetClass { SheetClass("demo-table") }
+	/// the `.demo-overlay` class.
+	@inlinable public static var demoOverlay: SheetClass { SheetClass("demo-overlay") }
+	/// the `.demo-highlight` class.
+	@inlinable public static var demoHighlight: SheetClass { SheetClass("demo-highlight") }
+	/// the `.text-escaped` class.
+	@inlinable public static var textEscaped: SheetClass { SheetClass("text-escaped") }
+	/// the `.highlight-box` class.
+	@inlinable public static var highlightBox: SheetClass { SheetClass("highlight-box") }
+	/// the `.counter-display` class.
+	@inlinable public static var counterDisplay: SheetClass { SheetClass("counter-display") }
+	/// the `.counter-number` class.
+	@inlinable public static var counterNumber: SheetClass { SheetClass("counter-number") }
+	/// the `.preview-box` class.
+	@inlinable public static var previewBox: SheetClass { SheetClass("preview-box") }
+	/// the `.tab-content-box` class.
+	@inlinable public static var tabContentBox: SheetClass { SheetClass("tab-content-box") }
+	/// the `.swatch-primary` class.
+	@inlinable public static var swatchPrimary: SheetClass { SheetClass("swatch-primary") }
+	/// the `.swatch-success` class.
+	@inlinable public static var swatchSuccess: SheetClass { SheetClass("swatch-success") }
+	/// the `.swatch-warning` class.
+	@inlinable public static var swatchWarning: SheetClass { SheetClass("swatch-warning") }
+	/// the `.swatch-danger` class.
+	@inlinable public static var swatchDanger: SheetClass { SheetClass("swatch-danger") }
+	/// the `.swatch-info` class.
+	@inlinable public static var swatchInfo: SheetClass { SheetClass("swatch-info") }
+	/// the `.swatch-neutral` class.
+	@inlinable public static var swatchNeutral: SheetClass { SheetClass("swatch-neutral") }
+	/// the `.swatch-primary-50` class.
+	@inlinable public static var swatchPrimary50: SheetClass { SheetClass("swatch-primary-50") }
+	/// the `.swatch-primary-100` class.
+	@inlinable public static var swatchPrimary100: SheetClass { SheetClass("swatch-primary-100") }
+	/// the `.swatch-primary-200` class.
+	@inlinable public static var swatchPrimary200: SheetClass { SheetClass("swatch-primary-200") }
+	/// the `.swatch-primary-300` class.
+	@inlinable public static var swatchPrimary300: SheetClass { SheetClass("swatch-primary-300") }
+	/// the `.swatch-primary-400` class.
+	@inlinable public static var swatchPrimary400: SheetClass { SheetClass("swatch-primary-400") }
+	/// the `.swatch-primary-600` class.
+	@inlinable public static var swatchPrimary600: SheetClass { SheetClass("swatch-primary-600") }
+	/// the `.swatch-primary-700` class.
+	@inlinable public static var swatchPrimary700: SheetClass { SheetClass("swatch-primary-700") }
+	/// the `.swatch-primary-800` class.
+	@inlinable public static var swatchPrimary800: SheetClass { SheetClass("swatch-primary-800") }
+	/// the `.swatch-primary-900` class.
+	@inlinable public static var swatchPrimary900: SheetClass { SheetClass("swatch-primary-900") }
+	/// the `.swatch-primary-950` class.
+	@inlinable public static var swatchPrimary950: SheetClass { SheetClass("swatch-primary-950") }
+	/// the `.spacing-sample` class.
+	@inlinable public static var spacingSample: SheetClass { SheetClass("spacing-sample") }
+	/// the `.radius-sample` class.
+	@inlinable public static var radiusSample: SheetClass { SheetClass("radius-sample") }
+	/// the `.shadow-sample` class.
+	@inlinable public static var shadowSample: SheetClass { SheetClass("shadow-sample") }
+	/// the `.showcase-shell` class.
+	@inlinable public static var showcaseShell: SheetClass { SheetClass("showcase-shell") }
 }

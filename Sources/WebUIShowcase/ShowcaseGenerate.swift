@@ -17,6 +17,8 @@ func renderShowcase() -> String {
 			title: "WebUI Showcase",
 			body: { ShowcasePage(state: ShowcaseState()) },
 			includeRuntime: false,
+			rawStyles: [ShowcaseStyles.narrowCSS],
+			styleSheets: [ShowcaseStyles.sheet],
 			// the showcase declares its page scope: it links the pruned shard the
 			// build produced for exactly the classes this page renders (D19), not the
 			// full 332 KB sheet.

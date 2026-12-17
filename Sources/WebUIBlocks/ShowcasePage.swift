@@ -195,7 +195,7 @@ package struct ShowcasePage: View {
 					mainContent(door)
 				}
 			}
-		}.styleScope(ShowcaseStyles.self)
+		}.styleScope(ShowcasePageStyles.self)
 	}
 
     // MARK: - Top Bar
@@ -749,7 +749,7 @@ package struct ShowcasePage: View {
                         }
                         demoCard("Chained Modifiers") {
                             Text("Chained: font  padding  background  border  corner radius")
-                                .styled(ShowcaseStyles.chained).fontWeight(.semibold)
+                                .styled(ShowcasePageStyles.chained).fontWeight(.semibold)
                                 .padding(4)
                                 .dynamicStyle(.backgroundColor, "var(--color-info-soft)")
                                 .dynamicStyle(.custom("border"), "1px solid var(--color-info-ring)")
@@ -1797,8 +1797,8 @@ package struct ShowcasePage: View {
     func spacingSample(_ token: String, _ value: String) -> some View {
         VStack(spacing: 1) {
             Div(class: ClassName(SheetClass.spacingSample.css)) { Text("") }.width(.custom(value)).height(.px(24)).background(.primary)
-            Text(token).styled(ShowcaseStyles.tokenCaption)
-            Text(value).styled(ShowcaseStyles.tokenCaption)
+            Text(token).styled(ShowcasePageStyles.tokenCaption)
+            Text(value).styled(ShowcasePageStyles.tokenCaption)
         }
     }
 
@@ -1806,12 +1806,12 @@ package struct ShowcasePage: View {
         VStack(spacing: 1) {
             Div(class: ClassName(SheetClass.radiusSample.css)) { Text("") }
                 .width(.px(40)).height(.px(40))
-                .styled(ShowcaseStyles.radiusSampleSurface)
+                .styled(ShowcasePageStyles.radiusSampleSurface)
                 // the sample must actually wear the token it names — otherwise
                 // five identical squares document nothing
                 .dynamicStyle(.custom("border-radius"), "var(\(token))")
-            Text(token).styled(ShowcaseStyles.tokenCaption)
-            Text(value).styled(ShowcaseStyles.tokenCaption)
+            Text(token).styled(ShowcasePageStyles.tokenCaption)
+            Text(value).styled(ShowcasePageStyles.tokenCaption)
         }
     }
 
@@ -1821,7 +1821,7 @@ package struct ShowcasePage: View {
                 Text(label).font(.subheadline).fontWeight(.semibold)
                 Text(token).font(.caption)
             }.padding(4)
-        }.styled(ShowcaseStyles.shadowSampleSurface)
+        }.styled(ShowcasePageStyles.shadowSampleSurface)
             .attribute("style", "box-shadow: var(\(token));")
     }
 
@@ -1864,7 +1864,7 @@ package struct ShowcasePage: View {
 /// around one would replace the vocabulary rather than hoist a declaration.
 ///
 /// internal rather than private on purpose: `@StyleScope`'s extension role emits
-/// an unmodified `extension ShowcaseStyles: StyleScope {}`, and a witness the
+/// an unmodified `extension ShowcasePageStyles: StyleScope {}`, and a witness the
 /// member role spells with the type's own access cannot satisfy a requirement of
 /// a more accessible conformance the way swift requires — the fold is worth more
 /// than the narrower access, and nothing outside this file names the type.
@@ -1875,7 +1875,7 @@ package struct ShowcasePage: View {
 /// field id below it and moves the served page. below the last declaration site
 /// the catalog costs no line number, so the hoist is byte-for-byte invisible.
 @StyleScope
-enum ShowcaseStyles {
+enum ShowcasePageStyles {
 	/// the "chained modifiers" demo's body: the sheet's large type step.
 	static let chained = Style([.fontSize(.lg)])
 

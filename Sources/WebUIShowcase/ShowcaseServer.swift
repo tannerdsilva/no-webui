@@ -97,6 +97,8 @@ let showcaseChecksClasses = !CommandLine.arguments.contains("--no-class-check")
 		body: { Div(id: WebUIServer.pageRegion) { page } },
 		includeRuntime: true,
 		runtimeConfig: runtime,
+		rawStyles: [ShowcaseStyles.narrowCSS],
+		styleSheets: [ShowcaseStyles.sheet],
 		stylesheetURL: ShowcaseSheetScope.stylesheetURL,
 		checkClasses: checkClasses
 	)
