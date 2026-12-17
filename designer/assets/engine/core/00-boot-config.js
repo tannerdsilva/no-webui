@@ -1,0 +1,312 @@
+
+window.WebUIEngine = (function () {
+  'use strict';
+
+  var PERF_TIER = (function () {
+    var memory = typeof navigator.deviceMemory === 'number' ? navigator.deviceMemory : null;
+    var cores = typeof navigator.hardwareConcurrency === 'number' ? navigator.hardwareConcurrency : null;
+    var constrained = (memory !== null && memory <= 2) || (cores !== null && cores <= 4);
+    return constrained ? 'constrained' : 'full';
+  })();
+  try { document.documentElement.setAttribute('data-perf-tier', PERF_TIER); } catch (e) { }
+
+  var DEFAULTS = {
+    wsUrl: null,
+    wsReconnect: true,
+    wsMaxReconnectDelay: 30000,
+    wsPingInterval: 30000,
+    wsPongTimeout: 60000,
+    maxQueueSize: 1000,
+    debounceInputMs: 300,
+    debounceMaxWaitMs: 1000,
+    optimisticSettleMs: 5000,
+    logLevel: 'warn',
+    renderToken: null,
+    capabilities: null,
+    persistence: null,
+    maxFrameBytes: null,
+    islandURLs: null,
+    platform: null,
+    keymap: null,
+    devHUD: false,
+  };
+
+  var LOG_LEVELS = { debug: 0, info: 1, warn: 2, error: 3, silent: 4 };
+  function readU16LE(bytes, at) { return bytes[at] | (bytes[at + 1] << 8); }
+  function readU32LE(bytes, at) {
+    return (bytes[at] | (bytes[at + 1] << 8) | (bytes[at + 2] << 16) | (bytes[at + 3] << 24)) >>> 0;
+  }
+
+  var afterPatchHooks = [];
+  var beforePatchHooks = [];
+  var readyHooks = [];
+  var hookLog = null;
+
+  function runHooks(hooks, arg) {
+    for (var i = 0; i < hooks.length; i++) {
+      try {
+        hooks[i](arg);
+      } catch (e) {
+        if (hookLog) { hookLog.error('engine hook failed: ' + e); }
+      }
+    }
+  }
+
+  function createLogger(level) {
+    var min = LOG_LEVELS[level] || LOG_LEVELS.warn;
+    return {
+      debug: function (msg) { if (LOG_LEVELS.debug >= min) console.log('[WebUIEngine] ' + msg); },
+      info:  function (msg) { if (LOG_LEVELS.info >= min)  console.info('[WebUIEngine] ' + msg); },
+      warn:  function (msg) { if (LOG_LEVELS.warn >= min)  console.warn('[WebUIEngine] ' + msg); },
+      error: function (msg) { if (LOG_LEVELS.error >= min) console.error('[WebUIEngine] ' + msg); },
+    };
+  }
+
+  var _statusEl = null;
+  var _statusText = null;
+  var _statusTimer = null;
+  function ensureStatus() {
+    if (_statusEl || !document.body) { return; }
+    if (document.querySelector('[data-webui-status]')) { return; }
+    _statusEl = document.createElement('div');
+    _statusEl.className = 'engine-status';
+    _statusEl.setAttribute('role', 'status');
+    _statusEl.style.display = 'none';
+    var dot = document.createElement('span');
+    dot.className = 'engine-status__dot';
+    var text = document.createElement('span');
+    text.className = 'engine-status__text';
+    text.textContent = 'reconnecting\u2026';
+    _statusEl.appendChild(dot);
+    _statusEl.appendChild(text);
+    _statusText = text;
+    document.body.appendChild(_statusEl);
+  }
+  document.addEventListener('webui:disconnected', function () {
+    ensureStatus();
+    if (!_statusEl) { return; }
+    if (_statusTimer) { clearTimeout(_statusTimer); }
+    _statusTimer = setTimeout(function () {
+      _statusEl.className = 'engine-status engine-status--visible';
+      _statusEl.style.display = 'inline-flex';
+    }, 400);
+    updateStatusMirrors('reconnecting');
+  });
+  document.addEventListener('webui:connected', function () {
+    if (_statusTimer) { clearTimeout(_statusTimer); _statusTimer = null; }
+    if (_statusEl) {
+      _statusEl.className = 'engine-status';
+      _statusEl.style.display = 'none';
+    }
+    updateStatusMirrors('connected');
+  });
+
+  function updateStatusMirrors(state) {
+    var els = document.querySelectorAll('[data-webui-status]');
+    for (var i = 0; i < els.length; i++) {
+      els[i].setAttribute('data-webui-state', state);
+    }
+    if (_statusText) {
+      _statusText.textContent = state === 'connected' ? 'connected' : 'reconnecting\u2026';
+    }
+  }
+
+
+  var extState = 0;
+  var bootSettled = false;
+  var readyFired = false;
+  var extStop = null;
+
+  function registerBehavior(name, fn) {
+    if (typeof name === 'string' && typeof fn === 'function') { BEHAVIORS[name] = fn; }
+  }
+
+  function settle(log) {
+    if (extState !== 2 || !bootSettled || readyFired) { return; }
+    readyFired = true;
+    runHooks(readyHooks, document);
+  }
+
+  function loadShim(log, src, install, warning, failed) {
+    var script = document.createElement('script');
+    script.async = true;
+    script.src = src;
+    script.onload = function () {
+      try { install(); } catch (error) { log.warn(warning + ' (' + error + ')'); }
+    };
+    script.onerror = function () {
+      if (failed) { failed(); }
+      log.warn(warning + ' (fetch failed)');
+    };
+    (document.head || document.documentElement).appendChild(script);
+  }
+
+  function loadExt(log) {
+    if (extState) { return; }
+    if (window.WebUIEngineExt) { extState = 2; return; }
+    extState = 1;
+    loadShim(log, '/ui/webui-engine-ext.js', function () {
+      var ext = window.WebUIEngineExt;
+      if (!ext || typeof ext.install !== 'function') { throw 'no installer'; }
+      extStop = ext.install(registerBehavior) || null;
+      extState = 2;
+      if (instance) { instance.behaviors.apply(document); }
+      settle(log);
+    }, 'behavior extension unavailable; the main asset\'s behaviors are all this page has',
+    function () { extState = 2; settle(log); });
+  }
+
+  function init(opts) {
+    if (instance) {
+      console.warn('[WebUIEngine] Already initialized');
+      return;
+    }
+
+    var config = {};
+    for (var key in DEFAULTS) {
+      if (DEFAULTS.hasOwnProperty(key)) {
+        config[key] = (opts && opts[key] !== undefined) ? opts[key] : DEFAULTS[key];
+      }
+    }
+
+    var log = createLogger(config.logLevel);
+    log.info('Initializing WebUI Engine v1.0');
+
+    var stateStore = createStateStore(log);
+    var fragmentPatcher = createFragmentPatcher(log);
+    var router = createRouter(log);
+    var handleMessage = createMessageDispatcher(log, fragmentPatcher, stateStore, router, config);
+    var wsClient = createWSClient(log, handleMessage);
+    _wsSendBinary = wsClient.sendBinary;
+    window.ws_send_binary = function (header, payload) {
+      return wsClient.sendBinary(header, payload);
+    };
+    var behaviors = createBehaviors(log, stateStore);
+    var eventDelegator = createEventDelegator(log, wsClient.send, fragmentPatcher, behaviors);
+
+    wsClient.reset(config);
+    eventDelegator.reset(config);
+    fragmentPatcher.setSettle(config.optimisticSettleMs);
+
+    _islandMorph = fragmentPatcher;
+    _islandConfig = config;
+
+    eventDelegator.mount();
+    behaviors.mount();
+
+    hookLog = log;
+    beforePatchHooks.push(behaviors.capture);
+    afterPatchHooks.push(behaviors.restore);
+    wsClient.connect();
+
+    var bootIslands = function () {
+      ensureStatus();
+      behaviors.apply(document);
+      if (_islandConfig && _islandConfig.capabilities && _islandConfig.capabilities.indexOf('offline') !== -1 && navigator.serviceWorker) {
+        navigator.serviceWorker.register('/ui/webui-shell.js', { scope: '/' }).catch(function () { });
+      }
+      window.addEventListener('online', function () {
+        if (instance && instance.wsClient) { instance.wsClient.connect(); }
+      });
+      var capabilities = (_islandConfig && _islandConfig.capabilities) || [];
+      if (capabilities.indexOf('input') !== -1 || document.querySelector('canvas[data-webui-gfx]')) {
+        loadShim(log, '/ui/webui-abi-surface.js', function () {
+          if (window.WebUIEngineGfx && typeof WebUIEngineGfx.attachAll === 'function') { WebUIEngineGfx.attachAll(); }
+        }, 'surface asset unavailable; the input doors stay inert');
+      }
+      if (~capabilities.indexOf('sync') || ~capabilities.indexOf('storage')) {
+        loadShim(log, '/ui/webui-abi-link.js', function () { }, 'no link; sync stays local');
+      }
+      if (_islandConfig && _islandConfig.devHUD === true && !window.WebUIEngineDevHUD) {
+        loadShim(log, '/ui/webui-dev-hud.js', function () {
+          var hud = window.WebUIEngineDevHUD;
+          if (!hud || typeof hud.mount !== 'function') { throw 'no installer'; }
+          hud.mount();
+        }, 'dev hud unavailable; the page is unaffected');
+      }
+      bootSettled = true;
+      settle(log);
+    };
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', bootIslands);
+    } else {
+      bootIslands();
+    }
+
+
+    instance = {
+      config: config,
+      log: log,
+      wsClient: wsClient,
+      eventDelegator: eventDelegator,
+      fragmentPatcher: fragmentPatcher,
+      patch: fragmentPatcher.patch,
+      behaviors: behaviors,
+      stateStore: stateStore,
+      popstateHandler: popstateHandler,
+    };
+
+    loadExt(log);
+
+    log.info('WebUI Engine initialized');
+  }
+
+
+  function destroy() {
+    if (!instance) return;
+    instance.log.info('Destroying WebUI Engine');
+    if (instance.popstateHandler) {
+      window.removeEventListener('popstate', instance.popstateHandler);
+    }
+    instance.wsClient.disconnect();
+    instance.eventDelegator.unmount();
+    instance.behaviors.destroy();
+    instance.fragmentPatcher.reset();
+    instance.stateStore.clear();
+    if (window.WebUIEngineGfx && typeof WebUIEngineGfx.detachAll === 'function') {
+      try { WebUIEngineGfx.detachAll(); } catch (e) { }
+    }
+    if (extStop) { try { extStop(); } catch (e) { } extStop = null; }
+    if (window.WebUIEngineDevHUD && typeof window.WebUIEngineDevHUD.unmount === 'function') {
+      try { window.WebUIEngineDevHUD.unmount(); } catch (e) { }
+    }
+    extState = 0;
+    bootSettled = false;
+    readyFired = false;
+    instance = null;
+  }
+
+  window.addEventListener('beforeunload', destroy);
+
+  return {
+    init: init,
+    destroy: destroy,
+    perfTier: PERF_TIER,
+
+
+
+
+    on: {
+      afterPatch: function (fn) { if (typeof fn === 'function') { afterPatchHooks.push(fn); } },
+      ready: function (fn) { if (typeof fn === 'function') { readyHooks.push(fn); } },
+    },
+
+    sanitize: function (html, el) {
+      if (!instance) { return null; }
+      return instance.fragmentPatcher.sanitize(html, el);
+    },
+
+    _reset: function () { instance = null; },
+    _getInstance: function () { return instance; },
+  };
+})();
+
+(function () {
+  var meta = document.querySelector('meta[name="webui-config"]');
+  if (!meta) return;
+  var raw = meta.getAttribute('content');
+  if (!raw) return;
+  var cfg;
+  try { cfg = JSON.parse(raw); } catch (e) { return; }
+  window.WebUIEngine.init(cfg);
+})();
