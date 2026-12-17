@@ -43,6 +43,32 @@ struct WebUIDocumentHarvestTests {
 		#expect(page.contains(StyleCompiler.compile([padding, color]).css))
 	}
 
+	@Test("chained styled attributes record both styles and emit both rules in walk order")
+	func chainedStyledAttributesStand() throws {
+		let padding = Style([.padding(2)])
+		let color = Style([.color(.text)])
+		let document = WebUIDocument(
+			body: ViewNode.element(
+				tag: .div,
+				attributes: [.styled(padding), .styled(color)],
+				children: .text("chained")
+			),
+			title: "harvest",
+			stylesheetURL: nil
+		)
+		let page = document.markup.html
+
+		// the deleted composite fold would have merged the two into one style;
+		// both attributes stand, so the manifest records both in walk order
+		#expect(document.harvestedManifest.styles == [padding, color])
+		#expect(document.harvestedManifest.compiledStyles.ruleCount == 2)
+		let paddingRule = try #require(page.range(of: "." + padding.token.cssClass + "{"))
+		let colorRule = try #require(page.range(of: "." + color.token.cssClass + "{"))
+		#expect(paddingRule.lowerBound < colorRule.lowerBound, "rules left walk order: \(page)")
+		// and the element names both classes
+		#expect(page.contains("class=\"\(padding.token.cssClass) \(color.token.cssClass)\""), "got: \(page)")
+	}
+
 	@Test("two elements carrying the same style emit one rule")
 	func identicalStylesEmitOneRule() {
 		let padding = Style([.padding(2)])

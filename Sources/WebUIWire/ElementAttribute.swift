@@ -880,35 +880,6 @@ extension PresenceAttribute {
 	}
 }
 
-// MARK: - folding
-
-extension ElementAttribute {
-	/// the one attribute `existing` and `appended` fold into, or `nil` when both
-	/// must stand.
-	///
-	/// `.styled` onto `.styled` is the fold the style modifiers depend on: two
-	/// declarations of one element's style concatenate into one `Style`, so the
-	/// element names one `w-…` token and the sheet carries one rule behind it.
-	/// the fold is in place (``ViewNode/adding(attributes:controls:)`` replaces
-	/// the last entry instead of appending), which is what keeps a modifier
-	/// chain linear: `.padding(_:).background(_:)` merges the second
-	/// declaration into the first attribute rather than naming a second class.
-	///
-	/// a style carrying branches never folds. a `:hover` or `@media` branch
-	/// applies to the declarations beside it, so folding a plain declaration
-	/// into that rule would put it under the branch; the two attributes stand,
-	/// and the merge path joins their tokens into one `class=` — two rules,
-	/// both addressed, which is still correct css.
-	package static func folding(_ existing: ElementAttribute, _ appended: ElementAttribute) -> ElementAttribute? {
-		guard case .styled(let base) = existing,
-			case .styled(let added) = appended,
-			base.branches.isEmpty,
-			added.branches.isEmpty
-		else { return nil }
-		return .styled(Style(base.declarations + added.declarations))
-	}
-}
-
 // MARK: - identity of a bag entry
 //
 // `ElementAttribute` conforms to `Hashable` by hand: one case carries a

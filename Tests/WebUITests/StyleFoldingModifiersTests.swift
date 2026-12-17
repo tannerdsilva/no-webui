@@ -2,14 +2,15 @@ import Testing
 import WebUI
 import WebUIDesignSystem
 
-// the style-folding modifiers.
+// the style modifiers.
 //
 // one declaration has two halves — the class token on the element, the rule in
 // the sheet — and every test here pins both, because either half alone is a
 // defect that renders: a class with no rule is an unstyled element, a rule no
 // class names is dead bytes. the composition order in `ViewNode.styled(_:)` is
 // what makes them arrive together, and the stacked-chain test is the one that
-// proves a chain merges into ONE rule instead of stacking one rule per modifier.
+// proves a chain leaves both `w-…` classes standing, each with its own
+// single-member rule: the composite `.styled` fold is deleted.
 
 @Suite("style-folding modifiers")
 struct StyleFoldingModifiersTests {
@@ -39,8 +40,8 @@ struct StyleFoldingModifiersTests {
 
 	// MARK: - the composition rule
 
-	@Test("a folded modifier puts the class on the element and the rule in the sheet")
-	func paddingFolds() {
+	@Test("a styled modifier puts the class on the element and the rule in the sheet")
+	func paddingShips() {
 		let style = Style([.padding(4)])
 		let html = Div { Text("x") }.padding(4).markup.html
 
@@ -76,17 +77,18 @@ struct StyleFoldingModifiersTests {
 		#expect(Self.count("<span", in: page.html) == 1)
 	}
 
-	@Test("a fold keeps the identity a control routes under")
-	func foldKeepsStableID() {
-		// the scope node renders no bytes, so the stable id has to travel past it:
-		// a control that settled a binding under `btn` must still name `btn`.
-		let folded = Div(id: "btn") { Text("x") }.padding(4)
-		#expect(folded.stableID == "btn", "the fold dropped the stable id")
-		#expect(folded.markup.html.hasPrefix("<div id=\"btn\" class=\"w-"), "got: \(folded.markup.html)")
+	@Test("a styled modifier keeps the identity a control routes under")
+	func styledKeepsStableID() {
+		// the style attribute renders no wrapper of its own, so the stable id
+		// has to travel past it: a control that settled a binding under `btn`
+		// must still name `btn`.
+		let styled = Div(id: "btn") { Text("x") }.padding(4)
+		#expect(styled.stableID == "btn", "the styled attribute dropped the stable id")
+		#expect(styled.markup.html.hasPrefix("<div id=\"btn\" class=\"w-"), "got: \(styled.markup.html)")
 	}
 
-	@Test("an attribute added after the fold still ships the rule")
-	func attributeAfterFoldKeepsRule() {
+	@Test("an attribute added after the styled modifier still ships the rule")
+	func attributeAfterStyledKeepsRule() {
 		// `styled` attaches the catalog as a SIBLING of the element, so a later
 		// attribute settles into the element root rather than being wrapped
 		// around the catalog. if it were wrapped, the closure would re-render
@@ -96,7 +98,7 @@ struct StyleFoldingModifiersTests {
 		let page = Self.page(node)
 
 		#expect(page.html.contains("class=\"\(style.token.cssClass)"), "class missing: \(page.html)")
-		#expect(page.sheet.ruleCount == 1, "rule lost when an attribute followed the fold: \(page.sheet.css)")
+		#expect(page.sheet.ruleCount == 1, "rule lost when an attribute followed the styled modifier: \(page.sheet.css)")
 		#expect(page.sheet.css.contains(".\(style.token.cssClass){padding:var(--space-4);}"), "got: \(page.sheet.css)")
 	}
 
@@ -227,11 +229,11 @@ struct StyleFoldingModifiersTests {
 		#expect(StyleCompiler.compile([override, other]).ruleCount == 2)
 	}
 
-	@Test("a branched style does not merge: its branches would scope the wrong declarations")
+	@Test("a branched style stacks: each style keeps its own rule")
 	func branchedStyleStacks() {
-		// `.styled` merges only a branchless style into a branchless scope. a
-		// `:hover` branch applies to the declarations beside it, so folding a new
-		// declaration into that rule would put it under the branch too.
+		// a `:hover` branch applies to the declarations beside it, so the two
+		// styles stand as two attributes and two rules; neither can absorb the
+		// other's declarations without putting them under the branch.
 		let hovered = Style([.backgroundColor(.primary)], branches: [.state(.hover)])
 		let page = Self.page(Div { Text("x") }.styled(hovered).padding(4))
 		#expect(page.sheet.ruleCount == 2, "expected two rules, got \(page.sheet.ruleCount)")
