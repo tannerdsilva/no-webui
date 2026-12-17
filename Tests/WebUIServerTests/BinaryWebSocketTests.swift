@@ -641,10 +641,14 @@ struct BinaryWebSocketTests {
 
 	@Test("the embedded engine routes binary frames by WUI2 lane without a json parse")
 	func engineBinaryPathPins() {
+		// the modular engine keeps the transport in the core and the WUI2 lane in
+		// the islands shard, so the binary path is pinned across both fragments.
 		let engine = WebUIAssets.engine
+		let islands = WebUIClientModules.fragments["islands"] ?? ""
+		#expect(!islands.isEmpty, "the islands shard must be generated into the client modules")
 		#expect(engine.contains("ws.binaryType = 'arraybuffer';"))
-		#expect(engine.contains("function handleBinaryFrame(bytes, log)"))
-		#expect(engine.contains("function readWUI2Header(bytes)"))
+		#expect(islands.contains("function handleBinaryFrame(bytes, log)"))
+		#expect(islands.contains("function readWUI2Header(bytes)"))
 		#expect(engine.contains("function sendBinary(header, payload)"))
 		#expect(engine.contains("window.ws_send_binary = function (header, payload)"))
 		#expect(engine.contains("ws.send(frame.buffer);"))
@@ -652,7 +656,7 @@ struct BinaryWebSocketTests {
 			!engine.contains("webui_io: {"),
 			"the import table must expose only the five declared hostcall namespaces — webui_io was retired with HostABI v2"
 		)
-		#expect(engine.contains("webui_event"))
+		#expect(islands.contains("webui_event"))
 
 		guard let binaryAt = engine.range(of: "if (e.data instanceof ArrayBuffer)"),
 			let parseAt = engine.range(of: "var msg = JSON.parse(e.data);")
@@ -665,8 +669,8 @@ struct BinaryWebSocketTests {
 			"the binary branch must precede the json parse — otherwise a binary frame is parsed as json"
 		)
 
-		guard let fnAt = engine.range(of: "function handleBinaryFrame(bytes, log)") else { return }
-		let tail = engine[fnAt.lowerBound...]
+		guard let fnAt = islands.range(of: "function handleBinaryFrame(bytes, log)") else { return }
+		let tail = islands[fnAt.lowerBound...]
 		let end = tail.range(of: "\n  function ")?.lowerBound ?? tail.endIndex
 		let body = tail[..<end]
 		#expect(!body.contains("JSON.parse"), "the binary path must not parse json: \(body)")
