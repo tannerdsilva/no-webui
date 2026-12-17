@@ -93,7 +93,13 @@ struct HTMLClassValidatorTests {
 		// tell the two layers apart from the class token alone, so the page's own
 		// tokens join the allowlist.
 		let hostLayer = Set(HTMLClassValidator.classes(in: html).filter { $0.hasPrefix("w-") })
-		let allowlist: Set<String> = Set(["demo-section"]).union(hostLayer)
+		// the showcase's chrome styles live in `ShowcaseStyles` now, not the
+		// shared sheet; the same `checkClasses` extra the showcase document
+		// attaches carries those declared classes.
+		let showcaseClasses = HTMLClassValidator.definedClasses(
+			css: ShowcaseStyles.sheet.css + "\n" + ShowcaseStyles.narrowCSS
+		)
+		let allowlist: Set<String> = Set(["demo-section"]).union(hostLayer).union(showcaseClasses)
 		let undefined = HTMLClassValidator.undefinedClasses(in: html, extra: allowlist)
 		#expect(undefined.isEmpty, "undefined classes were: \(undefined)")
 	}

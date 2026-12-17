@@ -95,15 +95,10 @@ composer__body
 composer__hint
 composer__input
 composer__row
-demo-box--accent
-demo-box--full
-demo-box--narrow
-demo-box--wide
 grid--2
 grid--3
 grid--4
 icon--spin
-inline-code
 input--lg
 input--sm
 input--valid

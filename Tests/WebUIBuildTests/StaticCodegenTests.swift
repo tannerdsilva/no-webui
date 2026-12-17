@@ -82,7 +82,7 @@ struct StaticCodegenTests {
 		let members = WebUIAssetTool.sheetClassMembers(in: css)
 		let emitted = try Self.emittedSheetClassMembers()
 		#expect(emitted.count == members.count)
-		#expect(emitted.count == 1_828)
+		#expect(emitted.count == 1_512)
 		var mismatched: [String] = []
 		for (index, member) in members.enumerated() where index < emitted.count {
 			let entry = emitted[index]
@@ -110,7 +110,7 @@ struct StaticCodegenTests {
 		("tkCmt", "tk--cmt", SheetClass.tkCmt),
 		("lightboxCount", "lightbox__count", SheetClass.lightboxCount),
 		("tableRowExpanded", "table__row--expanded", SheetClass.tableRowExpanded),
-		("demoImage", "demo-image", SheetClass.demoImage),
+		("toastTitle", "toast__title", SheetClass.toastTitle),
 		("statusBarValue", "status-bar__value", SheetClass.statusBarValue),
 	]
 
@@ -139,11 +139,19 @@ struct StaticCodegenTests {
 		#expect(mismatched.isEmpty, "sampled members that disagree: \(mismatched.prefix(8))")
 	}
 
+	@Test("the extracted showcase members still answer their tokens through the extension")
+	func extractedMembersAnswerTheirTokens() {
+		#expect(SheetClass.demoImage.css == "demo-image")
+		#expect(SheetClass.demoImage.cssClass == "demo-image")
+		#expect(SheetClass.demoBox.css == "demo-box")
+		#expect(SheetClass.demoBox.cssClass == "demo-box")
+	}
+
 	@Test("every generated class token is non-empty and a legal class name")
 	func everyTokenIsALegalClassName() {
 		let tokens = SheetClass.allTokens()
 		#expect(tokens.count == SheetClass.allCount)
-		#expect(tokens.count == 1_828)
+		#expect(tokens.count == 1_512)
 		var invalid: [String] = []
 		for token in tokens where !Self.isClassToken(token) {
 			invalid.append(token)

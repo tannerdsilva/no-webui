@@ -95,12 +95,18 @@ struct PageScopeCensusTests {
         // to every shipped page. `demo-section` is the showcase's documented
         // page-scoped wrapper (the sheet does not define it, by design); the
         // `chart__*` family carries inline styles and is a registered prefix.
+        // the showcase page's own stylesheet moved out of the shared sheet, so
+        // its declared classes join the defined set.
+        let showcaseClasses = HTMLClassValidator.definedClasses(
+            css: ShowcaseStyles.sheet.css + "\n" + ShowcaseStyles.narrowCSS
+        )
         for page in Self.pages() {
             // `demo-section` is the showcase's documented page-scoped wrapper;
             // every `w-…` token is declared by the page's own host layer.
             let hostLayer = Set(HTMLClassValidator.classes(in: page.html).filter { $0.hasPrefix("w-") })
             let undefined = HTMLClassValidator.undefinedClasses(
-                in: page.html, extra: hostLayer.union(["demo-section"])
+                in: page.html,
+                extra: hostLayer.union(["demo-section"]).union(showcaseClasses)
             )
             #expect(undefined.isEmpty, "page '\(page.name)' renders undefined classes: \(undefined)")
         }
