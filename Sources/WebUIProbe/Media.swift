@@ -115,9 +115,9 @@ enum MediaProbe {
 
 		var configuration: WebUIServerConfig {
 			WebUIServerConfig(port: port, assets: [
-				WebUIServerAsset.bytes(
-					MediaProbe.payloadPath,
-					MediaProbe.payload,
+				WebUIAsset(
+					path: MediaProbe.payloadPath,
+					bytes: MediaProbe.payload,
 					contentType: "application/octet-stream",
 					cacheSeconds: 3600,
 					immutable: false

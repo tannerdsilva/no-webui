@@ -53,7 +53,7 @@ func assetToolkitSurfacePins() throws {
 		static let gzip: [UInt8]? = nil
 	}
 
-	// WebUIAsset (WebUIServer): url and registration from one value.
+	// WebUIAsset (WebUIWire): url and registration from one value.
 	let shipped = WebUIAsset(Pinned.self, path: "/ui/pinned.css")
 	#expect(shipped.url == "/ui/pinned.css?v=dc8a9766bbab")
 	#expect(shipped.registration.path == "/ui/pinned.css")

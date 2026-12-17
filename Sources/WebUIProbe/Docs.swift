@@ -264,11 +264,11 @@ enum DocsProbe {
 	static func app(port: Int) async -> DocsProbeApp {
 		let nonce = ProcessInfo.processInfo.environment["WEBUI_DOCS_NONCE"] ?? ""
 		let artifact = DocsArtifacts.editor
-		var assets: [WebUIServerAsset] = []
+		var assets: [WebUIAsset] = []
 		if let artifact {
-			assets.append(WebUIServerAsset.bytes(
-				"/__assets/webui-editor.wasm",
-				artifact,
+			assets.append(WebUIAsset(
+				path: "/__assets/webui-editor.wasm",
+				bytes: artifact,
 				contentType: "application/wasm",
 				cacheSeconds: 0
 			))
@@ -384,7 +384,7 @@ struct DocsProbeApp: WebApp {
 		let port: Int
 		let nonce: String
 		let artifactAvailable: Bool
-		let assets: [WebUIServerAsset]
+		let assets: [WebUIAsset]
 		let rooms: RoomDirectory
 		let presence: PresenceBeacon
 		let ingress: RoomIngress

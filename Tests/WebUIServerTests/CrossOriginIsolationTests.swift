@@ -158,7 +158,7 @@ private func withIsolationServer<T: Sendable>(
 ) async throws -> T {
 	let port = try await hostFreePort(base: 53_400)
 	var config = WebUIServerConfig(
-		assets: [WebUIServerAsset.text("/probe.txt", "probe", contentType: "text/plain")],
+		assets: [WebUIAsset(path: "/probe.txt", text: "probe", contentType: "text/plain")],
 		crossOriginIsolation: crossOriginIsolation
 	)
 	config.host = "127.0.0.1"

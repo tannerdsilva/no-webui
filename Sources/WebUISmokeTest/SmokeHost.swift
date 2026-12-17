@@ -184,10 +184,10 @@ struct UploadContractResponder: Responder {
 /// `/__assets/webui-<name>.wasm` (`no-store`, the alias an older page asks for). a build
 /// with no cross-built island embeds an empty table, registers nothing, and the request is
 /// the router's 404 — the documented degrade path.
-func smokeAssets() -> [WebUIServerAsset] {
-	var assets: [WebUIServerAsset] = [
-		.bytes(
-			"/ui/probe.css", ProbeAsset.body,
+func smokeAssets() -> [WebUIAsset] {
+	var assets: [WebUIAsset] = [
+		WebUIAsset(
+			path: "/ui/probe.css", bytes: ProbeAsset.body,
 			contentType: ProbeAsset.contentType, cacheSeconds: 31536000, immutable: true
 		),
 	]

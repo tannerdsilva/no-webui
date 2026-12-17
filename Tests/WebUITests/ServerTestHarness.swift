@@ -99,7 +99,7 @@ func pageRouter(config: WebUIServerConfig, render: @escaping WebUIServer.Request
 func withServer(
 	requestRender: @escaping WebUIServer.RequestRender,
 	router: EventRouter,
-	assets: [WebUIServerAsset],
+	assets: [WebUIAsset],
 	themeSheet: ThemeSheet? = nil,
 	requireRenderToken: Bool = false,
 	handlerFailurePolicy: HandlerFailurePolicy = .notifyClient,
@@ -148,7 +148,7 @@ func withServer(
 func withServerHandle(
 	requestRender: @escaping WebUIServer.RequestRender,
 	router: EventRouter,
-	assets: [WebUIServerAsset],
+	assets: [WebUIAsset],
 	themeSheet: ThemeSheet? = nil,
 	requireRenderToken: Bool = false,
 	handlerFailurePolicy: HandlerFailurePolicy = .notifyClient,

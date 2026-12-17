@@ -99,163 +99,6 @@ enum CachedAssets {
 	}
 }
 
-// MARK: - host assets
-
-/// one asset a host serves alongside the framework's own.
-///
-/// `WebUIServer` already serves the design-system stylesheet, the engine, and
-/// the shell. this is the seam for everything else an app ships — vendor
-/// css/js, woff2 fonts, app scripts — so a host never keeps a second http
-/// server just to answer asset paths.
-///
-/// the framework routes win: a host asset whose path collides with
-/// `/__assets/css`, `/__assets/css.<sha>`, `/ui/webui-engine.js`,
-/// `/ui/webui-engine-ext.js`, `/ui/webui-abi-surface.js`,
-/// `/ui/webui-abi-link.js`, `/ui/webui-worker.js`,
-/// or `/ui/webui-shell.js` is never reached.
-public struct WebUIServerAsset: Sendable {
-	/// the response body. `text` covers css/js/html; `bytes` covers binary
-	/// payloads (fonts) that must not round-trip through `String`.
-	public enum Body: Sendable {
-		case text(String)
-		case bytes([UInt8])
-	}
-
-	/// the exact request path, e.g. `/ui/vendor/katex/katex.min.css`. matched
-	/// after the query string is stripped, so a cache-busting `?v=41` still
-	/// resolves.
-	public var path: String
-	public var body: Body
-	/// the `Content-Type` header value.
-	public var contentType: String
-	/// `Cache-Control: max-age=<seconds>`. `nil` emits `no-store`.
-	public var cacheSeconds: Int?
-	/// append `, immutable` to the cache policy. for a content-addressed response — a
-	/// ``WebUIAsset`` registration, whose url carries the stamp of the bytes it serves —
-	/// revalidation can never find anything new, so it is pure overhead. has no effect when
-	/// ``cacheSeconds`` is `nil`: without a policy there is nothing to extend, and the
-	/// response is `no-store`.
-	public var immutable: Bool
-	/// a **pre-compressed** variant of ``body`` (gzip bytes), served when the client's
-	/// `Accept-Encoding` allows it; `nil` serves ``body`` to every client.
-	///
-	/// the compression happens at the host's build time, never in this server: the runtime
-	/// links no compressor, so a host that wants the smaller transfer ships both forms —
-	/// the same arrangement the framework's own sheet and engine use.
-	public var gzip: [UInt8]?
-
-	public init(
-		path: String, body: Body, contentType: String,
-		cacheSeconds: Int? = nil, immutable: Bool = false, gzip: [UInt8]? = nil
-	) {
-		self.path = path
-		self.body = body
-		self.contentType = contentType
-		self.cacheSeconds = cacheSeconds
-		self.immutable = immutable
-		self.gzip = gzip
-	}
-
-	/// a utf-8 text asset (css, js, html).
-	public static func text(
-		_ path: String,
-		_ text: String,
-		contentType: String,
-		cacheSeconds: Int? = nil,
-		immutable: Bool = false,
-		gzip: [UInt8]? = nil
-	) -> WebUIServerAsset {
-		WebUIServerAsset(
-			path: path, body: .text(text), contentType: contentType,
-			cacheSeconds: cacheSeconds, immutable: immutable, gzip: gzip
-		)
-	}
-
-	/// a binary asset (fonts, images).
-	public static func bytes(
-		_ path: String,
-		_ bytes: [UInt8],
-		contentType: String,
-		cacheSeconds: Int? = nil,
-		immutable: Bool = false,
-		gzip: [UInt8]? = nil
-	) -> WebUIServerAsset {
-		WebUIServerAsset(
-			path: path, body: .bytes(bytes), contentType: contentType,
-			cacheSeconds: cacheSeconds, immutable: immutable, gzip: gzip
-		)
-	}
-}
-
-// MARK: - shipped asset (runtime value)
-
-/// one value that owns a shipped asset's bytes, address, variant and cache policy.
-///
-/// the pairing that used to be hand-maintained per asset — the url a document links and the
-/// path the server registers — is derived from this single value instead: ``url`` is
-/// ``registration``'s path plus the `?v=` stamp, and ``registration`` always registers the
-/// *bare* path. the server matches host assets after stripping the query, so a registration
-/// carrying its stamp would answer 404 for the whole asset (the failure mode is pinned as a
-/// test, not a comment). immutable caching is part of the value rather than something a host
-/// remembers to ask for, for the same reason: the url changes exactly when the bytes do.
-///
-/// a host builds one per served asset and hands `url` to the document and `registration` to
-/// ``WebUIServerConfig/assets``.
-public struct WebUIAsset: Sendable {
-	/// the bare request path, e.g. `/ui/style.css`. the stamp rides the url, never this.
-	public let path: String
-	/// the payload, exactly as it ships.
-	public let bytes: [UInt8]
-	/// the pre-compressed variant, or `nil` when the build host had no `gzip`.
-	public let gzip: [UInt8]?
-	/// the `Content-Type` header value.
-	public let contentType: String
-	/// the address the url carries: the first 12 hex characters of the sha256 of ``bytes``,
-	/// computed once at init — the same convention ``WebUIShippedAsset/stamp`` declares.
-	public let stamp: String
-
-	public init(path: String, bytes: [UInt8], gzip: [UInt8]? = nil, contentType: String) {
-		self.path = path
-		self.bytes = bytes
-		self.gzip = gzip
-		self.contentType = contentType
-		self.stamp = String(SHA256Digest.hex(bytes).prefix(12))
-	}
-
-	/// a utf-8 text asset.
-	public init(path: String, text: String, gzip: [UInt8]? = nil, contentType: String) {
-		self.init(path: path, bytes: Array(text.utf8), gzip: gzip, contentType: contentType)
-	}
-
-	/// what a document links: the bare path plus the `?v=<12 hex>` stamp.
-	public var url: String { "\(path)?v=\(stamp)" }
-
-	/// what the server registers: the bare path, a year-long immutable cache, the
-	/// pre-compressed variant attached.
-	public var registration: WebUIServerAsset {
-		WebUIServerAsset(
-			path: path, body: .bytes(bytes), contentType: contentType,
-			cacheSeconds: 31536000, immutable: true, gzip: gzip
-		)
-	}
-}
-
-public extension WebUIAsset {
-	/// the runtime value for a build-produced conformance — the shape generated code hands
-	/// the server: the conformance's bytes, variant and content type, served at `path`.
-	///
-	/// the stamp is recomputed from ``WebUIShippedAsset/body``, not copied from the
-	/// conformance's declared ``WebUIShippedAsset/stamp``. the two agree for every
-	/// in-contract conformance — ``WebUIBuild`` pins the literal against the bytes it emits —
-	/// and recomputing means a payload edited without its literal cannot keep an old url
-	/// alive in a year-long cache.
-	init(_ shipped: any WebUIShippedAsset.Type, path: String) {
-		self.init(
-			path: path, bytes: shipped.body, gzip: shipped.gzip, contentType: shipped.contentType
-		)
-	}
-}
-
 // MARK: - request
 
 /// the request a page render answers: the path plus the decoded query, so a
@@ -1763,24 +1606,15 @@ final class Runner: Sendable {
 		var encoded: [String: HostAsset] = [:]
 		encoded.reserveCapacity(config.assets.count)
 		for asset in config.assets {
-			let bytes: [UInt8]
-			switch asset.body {
-			case .text(let text): bytes = Array(text.utf8)
-			case .bytes(let raw): bytes = raw
-			}
 			// `immutable` extends a policy; without a max-age there is none to extend.
 			let cacheControl = asset.cacheSeconds.map {
 				"public, max-age=\($0)" + (asset.immutable ? ", immutable" : "")
 			} ?? "no-store"
-			let body = ByteBuffer(bytes: bytes)
+			let body = ByteBuffer(bytes: asset.bytes)
 			let gzip = asset.gzip.map { ByteBuffer(bytes: $0) }
 			encoded[asset.path] = HostAsset(
-				body: body,
-				gzip: gzip,
-				contentType: asset.contentType,
-				cacheControl: cacheControl,
-				etag: entityTag(body),
-				etagGzip: gzip.map(entityTag)
+				body: body, gzip: gzip, contentType: asset.contentType,
+				cacheControl: cacheControl, etag: entityTag(body), etagGzip: gzip.map(entityTag)
 			)
 		}
 		// the host's theme catalog, pre-encoded once like the framework assets.
@@ -2450,15 +2284,8 @@ final class Runner: Sendable {
 			("/ui/webui-worker.js", SHA256Digest.hex(Array(WebUIAssets.worker.utf8))),
 			("/__assets/css", SHA256Digest.hex(Array(DesignSystemAssets.minifiedCss.utf8))),
 		]
-		for asset in config.assets where asset.contentType == "application/wasm" {
-			switch asset.body {
-			case .bytes(let bytes) where !bytes.isEmpty:
-				entries.append((asset.path, SHA256Digest.hex(bytes)))
-			case .text(let text) where !text.isEmpty:
-				entries.append((asset.path, SHA256Digest.hex(Array(text.utf8))))
-			default:
-				break
-			}
+		for asset in config.assets where asset.contentType == "application/wasm" && !asset.bytes.isEmpty {
+			entries.append((asset.path, SHA256Digest.hex(asset.bytes)))
 		}
 		var seen: [String: Bool] = [:]
 		var manifest: [String] = []

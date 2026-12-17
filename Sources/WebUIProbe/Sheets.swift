@@ -209,11 +209,11 @@ struct SheetsProbeApp: WebApp {
 	}
 
 	var configuration: WebUIServerConfig {
-		var assets: [WebUIServerAsset] = []
+		var assets: [WebUIAsset] = []
 		if let artifact = SheetsArtifacts.workspaces {
-			assets.append(WebUIServerAsset.bytes(
-				"/__assets/webui-workspaces.wasm",
-				artifact,
+			assets.append(WebUIAsset(
+				path: "/__assets/webui-workspaces.wasm",
+				bytes: artifact,
 				contentType: "application/wasm",
 				cacheSeconds: 0
 			))

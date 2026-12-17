@@ -127,7 +127,7 @@ struct IslandAssetEmbeddingTests {
 		#expect(source.contains("path: \"\(receipt.path)\""))
 		#expect(source.contains("\"chart\": \"\(receipt.path)\""))
 		#expect(source.contains("public static let urls: [String: String]"))
-		#expect(source.contains("public static let all: [WebUIAsset] = islands.map(") || source.contains("islands.map("))
+		#expect(source.contains("public static let all: [WebUIAsset] = islands.flatMap { [$0.hashed, $0.alias] }"))
 		// the alias is derived, not stored: one spelling, `/__assets/webui-<name>.wasm`.
 		#expect(source.contains("public var aliasPath: String"))
 	}
@@ -154,19 +154,19 @@ struct IslandAssetEmbeddingTests {
 		#expect(hashed.immutable)
 		#expect(hashed.gzip?.count == 2)
 
-		let alias = WebUIServerAsset(
-			path: "/__assets/webui-chart.wasm", body: .bytes([1, 2, 3]),
-			contentType: "application/wasm", gzip: [4, 5]
+		let alias = WebUIAsset(
+			path: "/__assets/webui-chart.wasm", bytes: [1, 2, 3],
+			gzip: [4, 5], contentType: "application/wasm"
 		)
 		#expect(alias.cacheSeconds == nil, "a nil cacheSeconds is the server's `no-store` answer")
 		#expect(alias.immutable == false)
 
 		// and the generated code takes exactly these two doors: `.registration` for the hashed
-		// path, a bare `WebUIServerAsset(...)` (no cacheSeconds) for the alias.
+		// path, a bare `WebUIAsset(...)` (no cacheSeconds) for the alias.
 		let fixture = try IslandFixture()
 		try fixture.writeManifest()
 		let (source, _) = try fixture.emit()
-		#expect(source.contains("public var hashed: WebUIServerAsset { asset.registration }"))
+		#expect(source.contains("public var hashed: WebUIAsset { asset.registration }"))
 		#expect(!source.contains("cacheSeconds:"), "the generated alias must not pass a cache policy")
 	}
 

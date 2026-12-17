@@ -236,14 +236,14 @@ public enum SignaturePad: Sendable {
 					.sheetClass(ControlClass.button),
 					.sheetClass(ControlClass.buttonGhost),
 					.sheetClass(ControlClass.buttonSmall),
-					.custom(name: "data-island-action", value: SignatureAction.clear.key.wireID),
+					.behavior(name: ClientAttribute.islandAction.name.description, value: SignatureAction.clear.key.wireID),
 					.type("button"),
 				]) { Text("Clear") }
 				Element(.button, [
 					.sheetClass(ControlClass.button),
 					.sheetClass(ControlClass.buttonGhost),
 					.sheetClass(ControlClass.buttonSmall),
-					.custom(name: "data-island-action", value: SignatureAction.undo.key.wireID),
+					.behavior(name: ClientAttribute.islandAction.name.description, value: SignatureAction.undo.key.wireID),
 					.type("button"),
 				]) { Text("Undo") }
 				Element(.button, [
@@ -251,7 +251,7 @@ public enum SignaturePad: Sendable {
 					.sheetClass(ControlClass.buttonGhost),
 					.sheetClass(ControlClass.buttonSmall),
 					.custom(name: SignatureAction.export.attributeName, value: SignatureAction.export.wireVerb),
-					.custom(name: "data-island-action", value: SignatureAction.export.key.wireID),
+					.behavior(name: ClientAttribute.islandAction.name.description, value: SignatureAction.export.key.wireID),
 					.type("button"),
 				]) { Text("PNG") }
 			}

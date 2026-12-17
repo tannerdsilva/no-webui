@@ -31,10 +31,10 @@ public struct WebUIServerConfig: Sendable {
 	/// content-addressed `url` with a year-long immutable cache. the same value's `url` is
 	/// what a ``WebUIDocument`` links, so the page and the server agree by construction.
 	public var themeSheet: ThemeSheet?
-	/// extra assets this host serves (see ``WebUIServerAsset``). the framework
+	/// extra assets this host serves (see ``WebUIAsset``). the framework
 	/// routes and the page route are matched first, so an entry here can
 	/// neither shadow nor disable them. duplicate paths: the last entry wins.
-	public var assets: [WebUIServerAsset]
+	public var assets: [WebUIAsset]
 
 	/// when true, a websocket `event`/`ping` whose render token is absent or
 	/// unknown is answered with a `token` error frame and the socket is closed
@@ -221,7 +221,7 @@ public struct WebUIServerConfig: Sendable {
 		assetCacheSeconds: Int = 3600,
 		pagePath: String = "/",
 		themeSheet: ThemeSheet? = nil,
-		assets: [WebUIServerAsset] = [],
+		assets: [WebUIAsset] = [],
 		requireRenderToken: Bool = false,
 		handlerFailurePolicy: HandlerFailurePolicy = .notifyClient,
 		onRenderFailure: (@Sendable (any Error) -> String)? = nil,
@@ -302,7 +302,7 @@ public struct WebUIServerConfig: Sendable {
 		port: Int = 9090,
 		pagePath: String = "/",
 		themeSheet: ThemeSheet? = nil,
-		assets: [WebUIServerAsset] = [],
+		assets: [WebUIAsset] = [],
 		authorizer: (any RequestAuthorizer)? = nil,
 		socketObserver: (any SocketLifecycleObserver)? = nil
 	) -> WebUIServerConfig {

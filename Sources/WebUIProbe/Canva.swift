@@ -314,19 +314,19 @@ struct CanvaProbeApp: WebApp {
 	}
 
 	var configuration: WebUIServerConfig {
-		var assets: [WebUIServerAsset] = []
+		var assets: [WebUIAsset] = []
 		if let artifact = CanvaArtifacts.workspace {
-			assets.append(WebUIServerAsset.bytes(
-				"/__assets/webui-canva-workspace.wasm",
-				artifact,
+			assets.append(WebUIAsset(
+				path: "/__assets/webui-canva-workspace.wasm",
+				bytes: artifact,
 				contentType: "application/wasm",
 				cacheSeconds: 0
 			))
 		}
 		if let signature = CanvaArtifacts.signature {
-			assets.append(WebUIServerAsset.bytes(
-				"/__assets/webui-signature.wasm",
-				signature,
+			assets.append(WebUIAsset(
+				path: "/__assets/webui-signature.wasm",
+				bytes: signature,
 				contentType: "application/wasm",
 				cacheSeconds: 0
 			))

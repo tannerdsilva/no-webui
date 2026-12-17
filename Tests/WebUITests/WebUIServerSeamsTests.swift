@@ -67,8 +67,8 @@ struct WebUIServerSeamsTests {
 			},
 			router: router,
 			assets: [
-				.text("/ui/app.css", cssText, contentType: "text/css; charset=utf-8", cacheSeconds: 60),
-				.bytes("/ui/font.woff2", binary, contentType: "font/woff2", cacheSeconds: 31536000),
+				WebUIAsset(path: "/ui/app.css", text: cssText, contentType: "text/css; charset=utf-8", cacheSeconds: 60),
+				WebUIAsset(path: "/ui/font.woff2", bytes: binary, contentType: "font/woff2", cacheSeconds: 31536000),
 			]
 		) { port in
 			// the page route, bare and with a deep link.
@@ -122,8 +122,8 @@ struct WebUIServerSeamsTests {
 			requestRender: { _ in "<p>page</p>" },
 			router: EventRouter(),
 			assets: [
-				.text("/__assets/css", "SHADOWED", contentType: "text/css"),
-				.text("/ui/webui-engine.js", "SHADOWED", contentType: "text/javascript"),
+				WebUIAsset(path: "/__assets/css", text: "SHADOWED", contentType: "text/css"),
+				WebUIAsset(path: "/ui/webui-engine.js", text: "SHADOWED", contentType: "text/javascript"),
 			]
 		) { port in
 			let (sheet, sheetStatus) = try await get("http://127.0.0.1:\(port)/__assets/css")
@@ -257,12 +257,12 @@ struct WebUIServerSeamsTests {
 			requestRender: { _ in "<p>page</p>" },
 			router: EventRouter(),
 			assets: [
-				WebUIServerAsset(
+				WebUIAsset(
 					path: "/ui/probe.css",
-					body: .text(plain),
+					text: plain,
+					gzip: gzipped,
 					contentType: "text/css; charset=utf-8",
-					cacheSeconds: 60,
-					gzip: gzipped
+					cacheSeconds: 60
 				)
 			]
 		) { port in
@@ -305,9 +305,9 @@ struct WebUIServerSeamsTests {
 			assets: [
 				asset.registration,
 				// a host asset with a plain policy: no stamp, no immutable.
-				.text("/ui/plain.css", probePlain, contentType: "text/css; charset=utf-8", cacheSeconds: 60),
+				WebUIAsset(path: "/ui/plain.css", text: probePlain, contentType: "text/css; charset=utf-8", cacheSeconds: 60),
 				// the bug, pinned: a registration that carries its stamp matches nothing.
-				.text("/x.css?v=deadbeef", "wrong", contentType: "text/css; charset=utf-8"),
+				WebUIAsset(path: "/x.css?v=deadbeef", text: "wrong", contentType: "text/css; charset=utf-8"),
 			]
 		) { port in
 			// (a) the linked url answers, bare registration + immutable cache, `Vary`

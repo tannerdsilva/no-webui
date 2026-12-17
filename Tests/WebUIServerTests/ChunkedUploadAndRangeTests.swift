@@ -501,9 +501,9 @@ private func withMediaServer<T: Sendable>(
 		host: "127.0.0.1",
 		port: port,
 		assets: [
-			WebUIServerAsset.bytes(
-				"/media/payload.bin",
-				bytes,
+			WebUIAsset(
+				path: "/media/payload.bin",
+				bytes: bytes,
 				contentType: "application/octet-stream",
 				cacheSeconds: 3600
 			)
