@@ -228,6 +228,14 @@ struct ContractC5InvariantsTests {
 			.lineHeight(1.5),
 			.whiteSpace(.preWrap),
 			.set(StyleVar<Space>("gutter", file: "c5", line: 1), 4),
+			// the typed cases W1-I06 added after this suite was written.
+			.borderColor(.primary),
+			.textTransform(.uppercase),
+			.letterSpacing(.px(1)),
+			.boxSizing(.borderBox),
+			.gridTemplateColumns(GridTemplate([.fr(1), .px(10), .minmax(.px(4), .auto), .repeatCount(3, .fr(1))])),
+			.margin(.top, .px(2)),
+			.padding(.bottom, .px(2)),
 		]
 		for declaration in declarations {
 			#expect(
