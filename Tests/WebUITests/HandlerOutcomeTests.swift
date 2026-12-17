@@ -101,9 +101,27 @@ struct HandlerOutcomeTests {
     func navigationClassification() {
         #expect(HandlerOutcome.redirect(to: "/a").navigates)
         #expect(HandlerOutcome.reload.navigates)
+        #expect(HandlerOutcome.navigate(to: "/a").navigates)
         #expect(!HandlerOutcome.fragments([]).navigates)
         #expect(!HandlerOutcome.state(path: "p", value: "v").navigates)
         #expect(!HandlerOutcome.fail(code: "c", message: "m").navigates)
+    }
+
+    @Test("a navigate maps to one navigate frame")
+    func navigateMapsToNavigate() {
+        guard case .navigate(let url, let replace)? = HandlerOutcome.navigate(to: "/dash", replace: true).wireMessages.first else {
+            Issue.record("expected a navigate frame")
+            return
+        }
+        #expect(url == "/dash")
+        #expect(replace)
+
+        guard case .navigate(let pushedURL, let pushedReplace)? = HandlerOutcome.navigate(to: "/next").wireMessages.first else {
+            Issue.record("expected a navigate frame")
+            return
+        }
+        #expect(pushedURL == "/next")
+        #expect(pushedReplace == false)
     }
 
     // MARK: router wiring

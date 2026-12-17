@@ -1,4 +1,5 @@
 import Testing
+import Foundation
 import WebUI
 
 // MARK: - Base64
@@ -162,7 +163,7 @@ struct WSJSONCodecTests {
 	func incoming() throws {
 		#expect(try WSIncoming(jsonText: #"{"type":"ping"}"#) == .ping(token: nil))
 		#expect(try WSIncoming(jsonText: #"{"type":"ping","token":"t1"}"#) == .ping(token: "t1"))
-		#expect(try WSIncoming(jsonText: #"{"type":"navigate","url":"/about"}"#) == .navigate(url: "/about"))
+		#expect(try WSIncoming(jsonText: #"{"type":"navigate","url":"/about"}"#) == .navigate(url: "/about", token: nil))
 		let event = try WSIncoming(jsonText: #"{"type":"event","component":"c0","event":"click","data":{"targetId":"x"}}"#)
 		guard case .event(let component, let event2, let data, let token) = event else {
 			Issue.record("expected .event"); return
@@ -199,6 +200,77 @@ struct WSJSONCodecTests {
 		let withSeq = try JSONValue.parse(WSOutgoing.update(fragments: [], seq: 3).jsonText)
 		guard case .object(let obj) = withSeq else { Issue.record("expected object"); return }
 		#expect(obj["seq"] == .number(3))
+	}
+
+	@Test("WSIncoming.navigate decodes the render token in both decoders")
+	func navigateTokenDecoders() throws {
+		let json = #"{"type":"navigate","url":"/about","token":"tok-9"}"#
+		let decoded = try JSONDecoder().decode(WSIncoming.self, from: Data(json.utf8))
+		#expect(decoded == .navigate(url: "/about", token: "tok-9"))
+		#expect(try WSIncoming(jsonText: json) == .navigate(url: "/about", token: "tok-9"))
+		#expect(try WSIncoming(jsonBytes: Array(json.utf8)) == .navigate(url: "/about", token: "tok-9"))
+		// unknown keys from the engine (`replace`) are ignored by the hand codec.
+		#expect(
+			try WSIncoming(jsonText: #"{"type":"navigate","url":"/about","token":"tok-9","replace":true}"#)
+				== .navigate(url: "/about", token: "tok-9")
+		)
+	}
+
+	@Test("WSIncoming.navigate rejects a non-string token")
+	func navigateMalformedToken() {
+		let json = #"{"type":"navigate","url":"/about","token":42}"#
+		#expect(throws: WSMessageError.malformed("navigate 'token' must be a string")) {
+			try WSIncoming(jsonText: json)
+		}
+		#expect(throws: WSMessageError.malformed("navigate 'token' must be a string")) {
+			try WSIncoming(jsonBytes: Array(json.utf8))
+		}
+	}
+
+	@Test("WSOutgoing.navigate encodes and writes the sorted frame bytes")
+	func outgoingNavigate() throws {
+		#expect(
+			WSOutgoing.navigate(url: "/about", replace: false).jsonText
+				== #"{"replace":false,"type":"navigate","url":"/about"}"#
+		)
+		#expect(
+			WSOutgoing.navigate(url: "/about", replace: true).jsonText
+				== #"{"replace":true,"type":"navigate","url":"/about"}"#
+		)
+		let encoded = try JSONEncoder().encode(WSOutgoing.navigate(url: "/about", replace: true))
+		#expect(
+			try JSONValue.parse(String(decoding: encoded, as: UTF8.self))
+				== JSONValue.object([
+					"type": .string("navigate"),
+					"url": .string("/about"),
+					"replace": .bool(true),
+				])
+		)
+	}
+
+	@Test("FragmentUpdate.replace factories render the view block into the target")
+	func fragmentUpdateReplaceFactories() {
+		let rendered = "<p>body</p>"
+		let block = { () -> ViewNode in ViewNode.element(tag: .p, attributes: [], children: .text("body")) }
+
+		let byID = FragmentUpdate.replace("panel", transition: false, content: block)
+		#expect(byID == FragmentUpdate(id: "panel", html: rendered, transition: false))
+		#expect(byID.op == nil)
+		#expect(FragmentUpdate.replace("panel", content: block) == FragmentUpdate(id: "panel", html: rendered))
+
+		let token = IDToken(seed: "panel")
+		let byToken = FragmentUpdate.replace(token, transition: true, content: block)
+		#expect(byToken == FragmentUpdate(id: token.domID, html: rendered, transition: true))
+		#expect(FragmentUpdate.replace(token, content: block) == FragmentUpdate(id: token.domID, html: rendered))
+
+		let target = AnchorTarget("panel")
+		let byTarget = FragmentUpdate.replace(target, transition: false, content: block)
+		#expect(byTarget.id == target.idToken)
+		#expect(byTarget == FragmentUpdate(id: "panel", html: rendered, transition: false))
+		#expect(FragmentUpdate.replace(target, content: block) == FragmentUpdate(id: "panel", html: rendered))
+
+		let minted = MintedDOMTarget("panel")
+		#expect(FragmentUpdate.replace(minted, content: block).id == minted.idToken)
 	}
 
 	@Test("round-trip an event through encode+decode is identity-preserving where possible")

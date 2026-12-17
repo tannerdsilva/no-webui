@@ -1226,11 +1226,12 @@ func wsIncomingNavigate() throws {
     let json = "{\"type\":\"navigate\",\"url\":\"/dashboard\"}"
     let data = json.data(using: .utf8)!
     let msg = try JSONDecoder().decode(WSIncoming.self, from: data)
-    guard case .navigate(let url) = msg else {
+    guard case .navigate(let url, let token) = msg else {
         Issue.record("Expected .navigate")
         return
     }
     #expect(url == "/dashboard")
+    #expect(token == nil)
 }
 
 // MARK: - Content Security Policy Tests

@@ -25,6 +25,10 @@ public enum HandlerOutcome: Sendable {
 	case refresh
 	/// navigate the page. `replace` picks `history.replaceState` over `pushState`.
 	case redirect(to: String, replace: Bool)
+	/// in-place navigation: the engine updates history (push or replace) and asks the
+	/// server to re-render the target through the navigate path. the websocket stays
+	/// open and the session's handler registrations are preserved.
+	case navigate(to: String, replace: Bool)
 	/// write one client-state entry (the engine's `State.set(path, value)`).
 	case state(path: String, value: String)
 	/// reload the page.
@@ -44,6 +48,11 @@ public enum HandlerOutcome: Sendable {
 	/// a redirect that pushes a history entry.
 	public static func redirect(to url: String) -> HandlerOutcome {
 		.redirect(to: url, replace: false)
+	}
+
+	/// an in-place navigation that pushes a history entry (replace: false).
+	public static func navigate(to url: String) -> HandlerOutcome {
+		.navigate(to: url, replace: false)
 	}
 
 	/// a failure with nothing to fall back to.
@@ -69,6 +78,8 @@ public enum HandlerOutcome: Sendable {
 			return []
 		case .redirect(let to, let replace):
 			return [.redirect(url: to, replace: replace)]
+		case .navigate(let to, let replace):
+			return [.navigate(url: to, replace: replace)]
 		case .state(let path, let value):
 			return [.state(path: path, value: value)]
 		case .reload:
@@ -97,7 +108,7 @@ public enum HandlerOutcome: Sendable {
 	/// whether this outcome asks the client to do something other than patch.
 	public var navigates: Bool {
 		switch self {
-		case .redirect, .reload:
+		case .redirect, .reload, .navigate:
 			return true
 		case .response(let response):
 			if case .redirect = response.body { return true }

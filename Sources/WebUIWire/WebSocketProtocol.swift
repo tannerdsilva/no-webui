@@ -24,7 +24,8 @@
 
 /// how the client applies a fragment update: replace, append, set text, morph in place, or one surgical op.
 public enum FragmentOp: String, Sendable, Equatable, Hashable, CaseIterable {
-    case replace
+	/// replaceElement verifies the replacement root carries `id`; if absent it re-stamps `id` and warns once.
+	case replace
     case append
     case text
     case morph
@@ -327,6 +328,36 @@ extension FragmentUpdate {
     public static func remove(_ token: IDToken) -> FragmentUpdate {
         remove(id: token.domID)
     }
+
+	// MARK: the view-block doors
+
+	/// replace `#id` with a rendered view block; the FragmentUpdate.id IS the
+	/// wrapper/region id the client post-condition checks (W2-I03).
+	public static func replace(
+		_ id: String,
+		transition: Bool? = nil,
+		@ViewBuilder content: () -> ViewNode
+	) -> FragmentUpdate {
+		FragmentUpdate(id: id, html: content().markup.html, transition: transition)
+	}
+
+	/// replace the token-named target with a rendered view block.
+	public static func replace(
+		_ token: IDToken,
+		transition: Bool? = nil,
+		@ViewBuilder content: () -> ViewNode
+	) -> FragmentUpdate {
+		replace(token.domID, transition: transition, content: content)
+	}
+
+	/// replace the typed target with a rendered view block.
+	public static func replace(
+		_ target: some DOMTarget,
+		transition: Bool? = nil,
+		@ViewBuilder content: () -> ViewNode
+	) -> FragmentUpdate {
+		replace(target.idToken, transition: transition, content: content)
+	}
 }
 
 #if !hasFeature(Embedded)
@@ -345,7 +376,9 @@ public enum WSIncoming: Sendable, Equatable {
     // (`{"event":"click"}`) and an unknown name still arrives as `.custom`.
     case event(component: String, event: HTMLEvent, data: [String: JSONValue], token: String?)
     case ping(token: String?)
-    case navigate(url: String)
+    /// the engine's navigate request. `token` is the render token the funnel
+    /// (`sendNavigate` -> `sendMessage`) stamps; nil/absent only for a 1.x engine.
+    case navigate(url: String, token: String?)
 }
 
 #if !hasFeature(Embedded)
@@ -369,7 +402,8 @@ extension WSIncoming: Decodable {
             self = .ping(token: token)
         case "navigate":
             let url = try container.decode(String.self, forKey: .url)
-            self = .navigate(url: url)
+            let token = try container.decodeIfPresent(String.self, forKey: .token)
+            self = .navigate(url: url, token: token)
         default:
             throw DecodingError.dataCorruptedError(
                 forKey: .type,
@@ -387,6 +421,9 @@ extension WSIncoming: Decodable {
 public enum WSOutgoing: Sendable {
     case update(fragments: [FragmentUpdate], seq: Int? = nil)
     case redirect(url: String, replace: Bool)
+    /// an in-place navigation order: update history (push or replace) and let the
+    /// engine send a navigate request for the target.
+    case navigate(url: String, replace: Bool)
     case state(path: String, value: String)
     case reload
     case error(code: String, message: String)
@@ -409,6 +446,10 @@ extension WSOutgoing: Encodable {
             try container.encodeIfPresent(seq, forKey: .seq)
         case .redirect(let url, let replace):
             try container.encode("redirect", forKey: .type)
+            try container.encode(url, forKey: .url)
+            try container.encode(replace, forKey: .replace)
+        case .navigate(let url, let replace):
+            try container.encode("navigate", forKey: .type)
             try container.encode(url, forKey: .url)
             try container.encode(replace, forKey: .replace)
         case .state(let path, let value):
@@ -502,7 +543,16 @@ extension WSIncoming {
             guard case .string(let url) = object["url"] else {
                 throw WSMessageError.malformed("navigate requires a 'url' string")
             }
-            self = .navigate(url: url)
+            let token: String?
+            if let rawToken = object["token"] {
+                guard case .string(let tokenValue) = rawToken else {
+                    throw WSMessageError.malformed("navigate 'token' must be a string")
+                }
+                token = tokenValue
+            } else {
+                token = nil
+            }
+            self = .navigate(url: url, token: token)
         default:
             throw WSMessageError.malformed("unknown WSIncoming type: \(type)")
         }
@@ -540,6 +590,11 @@ extension WSOutgoing {
 			writeStatic("\"replace\":", into: &buffer)
 			if replace { writeStatic("true", into: &buffer) } else { writeStatic("false", into: &buffer) }
 			writeStatic(",\"type\":\"redirect\",\"url\":", into: &buffer)
+			JSONValue.writeJSONString(url, into: &buffer)
+		case .navigate(let url, let replace):
+			writeStatic("\"replace\":", into: &buffer)
+			if replace { writeStatic("true", into: &buffer) } else { writeStatic("false", into: &buffer) }
+			writeStatic(",\"type\":\"navigate\",\"url\":", into: &buffer)
 			JSONValue.writeJSONString(url, into: &buffer)
 		case .state(let path, let value):
 			writeStatic("\"path\":", into: &buffer)
