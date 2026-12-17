@@ -355,6 +355,7 @@ public enum ShowcaseStyles {
 }
 
 /// one declaration built through the audited raw door with an authored fallback.
+// the failable door, kept so an authored value that fails validation falls back rather than trapping (C5 §3.2.3).
 private func showcaseDecl(_ property: String, _ value: String) -> StyleDecl {
-	StyleDecl.raw(.custom(property), value) ?? .custom(.custom(property), RawCSSValue.authored(value))
+	StyleDecl.rawIfValid(.custom(property), value) ?? .custom(.custom(property), RawCSSValue.authored(value))
 }
