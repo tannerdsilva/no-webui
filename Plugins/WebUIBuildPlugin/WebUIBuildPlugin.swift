@@ -57,17 +57,27 @@ struct WebUIBuildPlugin: BuildToolPlugin {
 		}
 
 		let cssFile = assetsDir.appendingPathComponent("design-system.css")
-		let engineFile = assetsDir.appendingPathComponent("webui-engine.js")
+		let engineCoreDir = assetsDir.appendingPathComponent("engine/core")
+		let engineFeaturesDir = assetsDir.appendingPathComponent("engine/features")
+		let featuresFile = assetsDir.appendingPathComponent("client-features.txt")
 		let shellFile = assetsDir.appendingPathComponent("webui-shell.js")
 		let extFile = assetsDir.appendingPathComponent("webui-engine-ext.js")
 		let surfaceFile = assetsDir.appendingPathComponent("webui-abi-surface.js")
 		let cssExists = FileManager.default.fileExists(atPath: cssFile.path)
-		let engineExists = FileManager.default.fileExists(atPath: engineFile.path)
 		let shellExists = FileManager.default.fileExists(atPath: shellFile.path)
 		let extExists = FileManager.default.fileExists(atPath: extFile.path)
 
 		guard cssExists else {
 			throw BuildError("no css file found in designer/assets/ at \(assetsDir.path) — required to embed the shipped sheet")
+		}
+		guard FileManager.default.fileExists(atPath: engineCoreDir.path) else {
+			throw BuildError("designer/assets/engine/core not found at \(assetsDir.path) — the engine core inputs are required")
+		}
+		guard FileManager.default.fileExists(atPath: engineFeaturesDir.path) else {
+			throw BuildError("designer/assets/engine/features not found at \(assetsDir.path) — the client feature module inputs are required")
+		}
+		guard FileManager.default.fileExists(atPath: featuresFile.path) else {
+			throw BuildError("designer/assets/client-features.txt not found at \(assetsDir.path) — the client feature scope file is required")
 		}
 		// the extension is load-bearing: the engine fetches it at boot for the
 		// interaction consequences. an absent file would ship a page that logs a
@@ -128,6 +138,10 @@ struct WebUIBuildPlugin: BuildToolPlugin {
 
 		let outputURL = context.pluginWorkDirectoryURL
 			.appendingPathComponent("Assets+Generated.swift")
+		let featureNamesURL = context.pluginWorkDirectoryURL
+			.appendingPathComponent("ClientFeatureNames+Generated.swift")
+		let clientAssetsURL = context.pluginWorkDirectoryURL
+			.appendingPathComponent("ClientAssets+Generated.swift")
 
 		var args: [String] = ["assets"]
 		var inputs: [URL] = []
@@ -135,10 +149,20 @@ struct WebUIBuildPlugin: BuildToolPlugin {
 			args += ["--css-input", cssFile.path]
 			inputs.append(cssFile)
 		}
-		if engineExists {
-			args += ["--engine-input", engineFile.path]
-			inputs.append(engineFile)
-		}
+		let coreFiles = try FileManager.default.contentsOfDirectory(atPath: engineCoreDir.path)
+			.filter { $0.hasSuffix(".js") }
+			.sorted()
+			.map { engineCoreDir.appendingPathComponent($0) }
+		args += ["--engine-core-dir", engineCoreDir.path]
+		inputs.append(contentsOf: coreFiles)
+		let featureFiles = try FileManager.default.contentsOfDirectory(atPath: engineFeaturesDir.path)
+			.filter { $0.hasSuffix(".js") }
+			.sorted()
+			.map { engineFeaturesDir.appendingPathComponent($0) }
+		args += ["--engine-features-dir", engineFeaturesDir.path]
+		inputs.append(contentsOf: featureFiles)
+		args += ["--features-input", featuresFile.path]
+		inputs.append(featuresFile)
 		if shellExists {
 			args += ["--shell-input", shellFile.path]
 			inputs.append(shellFile)
@@ -185,7 +209,12 @@ struct WebUIBuildPlugin: BuildToolPlugin {
 			args += ["--css-scopes", scopesFile.path]
 			inputs.append(scopesFile)
 		}
-		args += ["--output", outputURL.path, "--manifest-output", manifestURL.path]
+		args += [
+			"--feature-names-output", featureNamesURL.path,
+			"--client-assets-output", clientAssetsURL.path,
+			"--output", outputURL.path,
+			"--manifest-output", manifestURL.path,
+		]
 
 		return [
 			.buildCommand(
@@ -193,7 +222,7 @@ struct WebUIBuildPlugin: BuildToolPlugin {
 				executable: assetTool.url,
 				arguments: args,
 				inputFiles: inputs,
-				outputFiles: [outputURL, manifestURL]
+				outputFiles: [outputURL, manifestURL, featureNamesURL, clientAssetsURL]
 			)
 		]
 	}

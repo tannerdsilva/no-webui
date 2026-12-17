@@ -12,6 +12,9 @@ enum WebUIAssetTool {
         var cssInput: String?
         var jsInput: String?
         var engineInput: String?
+        var engineCoreDir: String?
+        var engineFeaturesDir: String?
+        var featuresInput: String?
         var shellInput: String?
         var extInput: String?
         var surfaceInput: String?
@@ -22,6 +25,10 @@ enum WebUIAssetTool {
         var tokensOutputPath: String?
         var sheetClassOutputPath: String?
         var pageScopeOutputPath: String?
+        var featuresOutputPath: String?
+        var clientAttributesOutputPath: String?
+        var featureNamesOutputPath: String?
+        var clientAssetsOutputPath: String?
         var manifestOutputPath: String?
         var usedTokensPath: String?
         var cssScopesPath: String?
@@ -39,6 +46,12 @@ enum WebUIAssetTool {
                 jsInput = iterator.next()
             case "--engine-input":
                 engineInput = iterator.next()
+            case "--engine-core-dir":
+                engineCoreDir = iterator.next()
+            case "--engine-features-dir":
+                engineFeaturesDir = iterator.next()
+            case "--features-input":
+                featuresInput = iterator.next()
             case "--shell-input":
                 shellInput = iterator.next()
             case "--ext-input":
@@ -59,6 +72,14 @@ enum WebUIAssetTool {
                 sheetClassOutputPath = iterator.next()
             case "--page-scope-output":
                 pageScopeOutputPath = iterator.next()
+            case "--features-output":
+                featuresOutputPath = iterator.next()
+            case "--client-attributes-output":
+                clientAttributesOutputPath = iterator.next()
+            case "--feature-names-output":
+                featureNamesOutputPath = iterator.next()
+            case "--client-assets-output":
+                clientAssetsOutputPath = iterator.next()
             case "--manifest-output":
                 manifestOutputPath = iterator.next()
             case "--used-tokens":
@@ -78,8 +99,8 @@ enum WebUIAssetTool {
             }
         }
 
-        guard outputPath != nil || tokensOutputPath != nil || sheetClassOutputPath != nil || pageScopeOutputPath != nil || islandsOutputPath != nil else {
-            print("usage: WebUIAssetTool --css-input <path> --js-input <path> --engine-input <path> --shell-input <path> --ext-input <path> --output <path> [--tokens-output <path>] [--sheet-class-output <path>] [--page-scope-output <path>] [--manifest-output <path>] [--used-tokens <path>] [--css-scopes <path>] [--guard-css <path>]… | --embed-manifest <json> --output <path> [--manifest-output <path>] | --islands-manifest <json> --islands-output <path>")
+        guard outputPath != nil || tokensOutputPath != nil || sheetClassOutputPath != nil || pageScopeOutputPath != nil || featuresOutputPath != nil || clientAttributesOutputPath != nil || featureNamesOutputPath != nil || clientAssetsOutputPath != nil || islandsOutputPath != nil else {
+            print("usage: WebUIAssetTool --css-input <path> --js-input <path> --engine-input <path> | --engine-core-dir <dir> --engine-features-dir <dir> --shell-input <path> --ext-input <path> --output <path> [--tokens-output <path>] [--sheet-class-output <path>] [--page-scope-output <path>] [--features-input <path> --features-output <path> --client-attributes-output <path> --feature-names-output <path> --client-assets-output <path>] [--manifest-output <path>] [--used-tokens <path>] [--css-scopes <path>] [--guard-css <path>]… | --embed-manifest <json> --output <path> [--manifest-output <path>] | --islands-manifest <json> --islands-output <path>")
             exit(1)
         }
 
@@ -191,8 +212,25 @@ enum WebUIAssetTool {
         }
 
         var engineContent = ""
-        if let engineInput {
+        if let engineCoreDir {
+            do {
+                engineContent = try assembleEngineCore(directory: engineCoreDir)
+            } catch {
+                print("error: \(error)")
+                exit(1)
+            }
+        } else if let engineInput {
             engineContent = try String(contentsOfFile: engineInput, encoding: .utf8)
+        }
+
+        var featureFragments: [(name: String, text: String)] = []
+        if let engineFeaturesDir {
+            do {
+                featureFragments = try assembleEngineFeatures(directory: engineFeaturesDir)
+            } catch {
+                print("error: \(error)")
+                exit(1)
+            }
         }
 
         var shellContent = ""
@@ -280,6 +318,41 @@ enum WebUIAssetTool {
             }
         }
 
+        if featuresOutputPath != nil || clientAttributesOutputPath != nil || featureNamesOutputPath != nil || clientAssetsOutputPath != nil {
+            guard let featuresInput else {
+                print("usage: --features-output/--client-attributes-output/--feature-names-output/--client-assets-output require --features-input <path>")
+                exit(1)
+            }
+            do {
+                let entries = try ScopeFile.load(from: featuresInput, label: "client-features")
+                if let featuresOutputPath {
+                    try ClientFeaturesCodegen.bitsSource(for: entries)
+                        .write(toFile: featuresOutputPath, atomically: true, encoding: .utf8)
+                    print("generated \(featuresOutputPath) (\(entries.count) client features)")
+                }
+                if let clientAttributesOutputPath {
+                    try ClientFeaturesCodegen.attributeSource(for: entries)
+                        .write(toFile: clientAttributesOutputPath, atomically: true, encoding: .utf8)
+                    print("generated \(clientAttributesOutputPath) (\(entries.count) client features)")
+                }
+                if let featureNamesOutputPath {
+                    try ClientFeaturesCodegen.namesSource(for: entries)
+                        .write(toFile: featureNamesOutputPath, atomically: true, encoding: .utf8)
+                    print("generated \(featureNamesOutputPath) (\(entries.count) client features)")
+                }
+                if let clientAssetsOutputPath {
+                    var fragments: [String: String] = [:]
+                    for fragment in featureFragments { fragments[fragment.name] = fragment.text }
+                    try ClientFeaturesCodegen.clientAssetsSource(fragments: fragments, entries: entries)
+                        .write(toFile: clientAssetsOutputPath, atomically: true, encoding: .utf8)
+                    print("generated \(clientAssetsOutputPath) (\(fragments.count) client fragments)")
+                }
+            } catch {
+                print("error: \(error)")
+                exit(1)
+            }
+        }
+
         if let outputPath {
             // T9: prune the `:root` token surface to the reachable set *before* anything is
             // minified, compressed or embedded — see TokenPruning. With no `--used-tokens`
@@ -353,8 +426,9 @@ enum WebUIAssetTool {
             let cssBr = WebUIBuild.brotli(cssMinified)
             let jsGz = jsInput.flatMap { _ in WebUIBuild.gzip(jsContent) }
             let jsBr = jsInput.flatMap { _ in WebUIBuild.brotli(jsContent) }
-            let engineGz = engineInput.flatMap { _ in WebUIBuild.gzip(engineContent) }
-            let engineBr = engineInput.flatMap { _ in WebUIBuild.brotli(engineContent) }
+            let engineSupplied = engineCoreDir != nil || engineInput != nil
+            let engineGz = engineSupplied ? WebUIBuild.gzip(engineContent) : nil
+            let engineBr = engineSupplied ? WebUIBuild.brotli(engineContent) : nil
             let shellGz = shellInput.flatMap { _ in WebUIBuild.gzip(shellContent) }
             let shellBr = shellInput.flatMap { _ in WebUIBuild.brotli(shellContent) }
             let extGz = extInput.flatMap { _ in WebUIBuild.gzip(extContent) }
@@ -378,9 +452,12 @@ enum WebUIAssetTool {
             if let jsInput {
                 payloads.append((jsInput, jsContent, .javaScript))
             }
-            payloads.append((engineInput ?? "webui-engine.js", engineContent, .javaScript))
+            payloads.append((engineCoreDir ?? engineInput ?? "webui-engine.js", engineContent, .javaScript))
             payloads.append((shellInput ?? "webui-shell.js", shellContent, .javaScript))
             payloads.append((extInput ?? "webui-engine-ext.js", extContent, .javaScript))
+            for fragment in featureFragments {
+                payloads.append(("client module \(fragment.name)", fragment.text, .javaScript))
+            }
             payloads.append((surfaceInput ?? "webui-abi-surface.js", surfaceContent, .javaScript))
             payloads.append((linkInput ?? "webui-abi-link.js", linkContent, .javaScript))
             payloads.append((workerInput ?? "webui-worker.js", workerContent, .javaScript))
@@ -470,6 +547,15 @@ enum WebUIAssetTool {
                 if jsInput != nil {
                     served["js"] = surface(jsBytes, jsGz?.count, jsBr?.count)
                 }
+                if !featureFragments.isEmpty {
+                    var modules: [String: Any] = [:]
+                    for fragment in featureFragments {
+                        let gz = WebUIBuild.gzip(fragment.text)
+                        let br = WebUIBuild.brotli(fragment.text)
+                        modules[fragment.name] = surface(fragment.text.utf8.count, gz?.count, br?.count)
+                    }
+                    served["clientModules"] = modules
+                }
                 // the pruned sheets, one row per declared page scope. the budget
                 // plugin reports each separately — an aggregate css number is
                 // exactly how one heavy page hides inside an average.
@@ -500,6 +586,54 @@ enum WebUIAssetTool {
                 }
             }
         }
+    }
+
+    /// concatenate every `*.js` in a directory in lexicographic filename order,
+    /// joined with `\n`: the engine core inputs are fragments of one script.
+    static func assembleEngineCore(directory: String) throws -> String {
+        let url = URL(fileURLWithPath: directory)
+        let names = try FileManager.default.contentsOfDirectory(atPath: url.path)
+            .filter { $0.hasSuffix(".js") }
+            .sorted()
+        let contents = try names.map { name in
+            try String(contentsOfFile: url.appendingPathComponent(name).path, encoding: .utf8)
+        }
+        return contents.joined(separator: "\n")
+    }
+
+    /// assemble one wrapped client module per `<feature>.js`: strip the single
+    /// leading `// attrs: …` line and wrap the remaining body verbatim in the
+    /// module envelope. names are the file basenames without `.js`.
+    static func assembleEngineFeatures(directory: String) throws -> [(name: String, text: String)] {
+        let url = URL(fileURLWithPath: directory)
+        let names = try FileManager.default.contentsOfDirectory(atPath: url.path)
+            .filter { $0.hasSuffix(".js") }
+            .sorted()
+        return try names.map { file in
+            let name = String(file.dropLast(3))
+            let source = try String(contentsOfFile: url.appendingPathComponent(file).path, encoding: .utf8)
+            let body = try moduleBody(from: source, name: name)
+            return (name, moduleFragment(name: name, body: body))
+        }
+    }
+
+    /// the body after the single leading `// attrs: …` line. a module without
+    /// that line is a build failure, not a silent comment in the shipped bytes.
+    static func moduleBody(from source: String, name: String) throws -> String {
+        guard let newline = source.firstIndex(of: "\n") else {
+            throw AssetAssemblyError.missingAttributesLine(name: name)
+        }
+        let firstLine = String(source[source.startIndex..<newline])
+        guard firstLine.hasPrefix("// attrs:") else {
+            throw AssetAssemblyError.missingAttributesLine(name: name)
+        }
+        return String(source[source.index(after: newline)...])
+    }
+
+    /// the frozen module envelope: one entry in `window.WebUIEngineExtModules`
+    /// keyed by feature name, receiving the closed host surface.
+    static func moduleFragment(name: String, body: String) -> String {
+        "window.WebUIEngineExtModules=window.WebUIEngineExtModules||{};\nwindow.WebUIEngineExtModules[\"\(name)\"]=function(host){\n\(body)\n};\n"
     }
 
     /// the package root a manifest's package-relative paths resolve against: the working
@@ -1194,6 +1328,17 @@ enum WebUIAssetTool {
     private static func swiftStringLiteral(_ text: String) -> String {
         text.replacingOccurrences(of: "\\", with: "\\\\")
             .replacingOccurrences(of: "\"", with: "\\\"")
+    }
+}
+
+enum AssetAssemblyError: Error, CustomStringConvertible {
+    case missingAttributesLine(name: String)
+
+    var description: String {
+        switch self {
+        case .missingAttributesLine(let name):
+            return "client module '\(name)' must start with a single `// attrs:` line"
+        }
     }
 }
 
