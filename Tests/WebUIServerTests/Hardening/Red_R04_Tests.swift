@@ -61,7 +61,7 @@ struct HardeningRedR04Tests {
 				return .fragments([FragmentUpdate(id: "panel", html: "<p id=\"panel\">opened</p>")])
 			})
 			return .fragments([FragmentUpdate(id: "panel", html: panel.markup.html)])
-		}, for: ComponentID("open-panel"))
+		}, for: ComponentID(seed: "open-panel"))
 		#expect(landed, "the page handler must land in the host table before start()")
 
 		let port = try await hostFreePort(base: 56_000)

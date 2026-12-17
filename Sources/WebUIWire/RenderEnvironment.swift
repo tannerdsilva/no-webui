@@ -50,15 +50,26 @@ public struct RenderEnvironment: Sendable {
 	/// to one line; the leaf calls it for every post form it renders.
 	public var formWithoutRenderPass: @Sendable () -> Void
 
+	/// one render pass emitted `id` more than once (host-only caller).
+	public var duplicateControlID: @Sendable (String) -> Void
+
+	/// a non-harvesting raw-render site's bytes named a `w-…` class the walk
+	/// had no manifest to harvest (host-only caller).
+	public var lostStyledClassInRawRender: @Sendable (String) -> Void
+
 	public init(
 		controlAttributes: @escaping @Sendable ([ControlBinding], String) -> [ElementAttribute],
 		scopedControlAttributes: (@Sendable ([ControlBinding], String, IDToken, UInt64) -> [ElementAttribute])? = nil,
-		formWithoutRenderPass: @escaping @Sendable () -> Void
+		formWithoutRenderPass: @escaping @Sendable () -> Void,
+		duplicateControlID: (@Sendable (String) -> Void)? = nil,
+		lostStyledClassInRawRender: (@Sendable (String) -> Void)? = nil
 	) {
 		self.controlAttributes = controlAttributes
 		self.scopedControlAttributes = scopedControlAttributes
 			?? { controls, element, _, _ in controlAttributes(controls, element) }
 		self.formWithoutRenderPass = formWithoutRenderPass
+		self.duplicateControlID = duplicateControlID ?? { _ in }
+		self.lostStyledClassInRawRender = lostStyledClassInRawRender ?? { _ in }
 	}
 
 	/// the environment in force, or `nil` when no host has installed one.

@@ -84,7 +84,7 @@ struct DiffStateEvictionTests {
 		journal: TokenJournal
 	) -> String {
 		journal.record(request.renderToken.value)
-		return "<div id=\"webui-page\"><p id=\"counter\" data-component-id=\"counter\">\(counter.read())</p></div>"
+		return "<div id=\"webui-page\"><p id=\"counter\" data-component-id=\"\(ComponentID(seed: "counter").value)\">\(counter.read())</p></div>"
 	}
 
 	// MARK: - the wire
@@ -273,7 +273,7 @@ struct DiffStateEvictionTests {
 			)
 			let updates = fragments(in: newestFrame)
 			#expect(updates.count == 1, "one region moved; got \(updates)")
-			#expect(updates.first?["id"] as? String == "counter")
+			#expect(updates.first?["id"] as? String == ComponentID(seed: "counter").value)
 			#expect((updates.first?["html"] as? String)?.contains(">1<") == true)
 
 			// the oldest was evicted with its baseline: its refresh has no page

@@ -47,7 +47,7 @@ struct ProductAcceptanceTests {
 		defer { socket.cancel() }
 
 		// 3. one click, the frame the engine sends for it.
-		try await socket.send(hostEventFrame(component: "counter-value", token: token))
+		try await socket.send(hostEventFrame(component: ComponentID(seed: "counter-value").value, token: token))
 		let frame = try await socket.receiveText()
 		let update = try #require(try wireUpdate(frame), "the mutation must answer an update frame, got: \(frame.prefix(200))")
 
@@ -56,9 +56,9 @@ struct ProductAcceptanceTests {
 		//    equal for a real client to apply it.
 		#expect(update.fragments.count == 1, "one control moved, so one fragment ships")
 		let fragment = try #require(update.fragments.first)
-		#expect(fragment.id == "counter-value")
+		#expect(fragment.id == ComponentID(seed: "counter-value").value)
 		#expect(fragment.html.contains("id=\"counter-value\""))
-		#expect(fragment.html.contains("data-component-id=\"counter-value\""))
+		#expect(fragment.html.contains("data-component-id=\"\(ComponentID(seed: "counter-value").value)\""))
 		#expect(fragment.html.contains("<span>1</span>"), "the fragment carries the new value")
 
 		// 5. the byte gate: the frame the socket carried, against the page.
@@ -111,10 +111,10 @@ struct ProductAcceptanceTests {
 		let socket = try HostSocket(port: fixture.port, cookie: fixture.cookie)
 		defer { socket.cancel() }
 
-		try await socket.send(hostEventFrame(component: "counter-value", token: token))
+		try await socket.send(hostEventFrame(component: ComponentID(seed: "counter-value").value, token: token))
 		let first = try #require(try wireUpdate(try await socket.receiveText()))
 
-		try await socket.send(hostEventFrame(component: "counter-value", token: token))
+		try await socket.send(hostEventFrame(component: ComponentID(seed: "counter-value").value, token: token))
 		let second = try #require(try wireUpdate(try await socket.receiveText()))
 
 		#expect(first.fragments.count == 1)
@@ -156,7 +156,7 @@ struct ProductAcceptanceTests {
 		})
 
 		// a frame that works, so the socket is proven live before the logout.
-		try await socket.send(hostEventFrame(component: "counter-value", token: token))
+		try await socket.send(hostEventFrame(component: ComponentID(seed: "counter-value").value, token: token))
 		let live = try #require(try wireUpdate(try await socket.receiveText()))
 		#expect(live.fragments.count == 1)
 

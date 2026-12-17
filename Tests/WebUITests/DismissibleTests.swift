@@ -25,6 +25,13 @@ private func elementIDs(in html: String) -> [String] {
 @Suite("Dismissible components")
 struct DismissibleTests {
 
+    /// the pass counter's mint: `nextComponentID` derives `rawHash` from the
+    /// session's ordinal, so `cN` is `IDToken(rawHash: N)`.
+    private func minted(_ ordinal: UInt64) -> String { ComponentID(IDToken(rawHash: ordinal)).value }
+
+    /// the minted spelling a seeded identity renders.
+    private func seeded(_ id: String) -> String { ComponentID(seed: id).value }
+
     // MARK: wired routing
 
     @Test("onDismiss wires the toast close button as a routed component")
@@ -39,7 +46,7 @@ struct DismissibleTests {
         }
 
         // the close button becomes a routed component
-        #expect(html.contains("data-component-id=\"c0\""), "emitted: \(html)")
+        #expect(html.contains("data-component-id=\"\(minted(0))\""), "emitted: \(html)")
         #expect(html.contains("data-event=\"click\""), "emitted: \(html)")
         // the static marker is retained so the button still announces dismissal
         #expect(html.contains("data-dismiss"), "emitted: \(html)")
@@ -48,7 +55,7 @@ struct DismissibleTests {
         #expect(root?.hasPrefix("i-") == true, "the root id is the token's spelling, emitted: \(html)")
 
         // the click routes to the registered handler
-        let updates = await router.handle(EventData(component: "c0", event: "click", data: [:]))
+        let updates = await router.handle(EventData(component: ComponentID(IDToken(rawHash: 0)), event: "click", data: [:]))
         #expect(updates.isEmpty)
     }
 
@@ -70,7 +77,7 @@ struct DismissibleTests {
         // stable caller id is used as the element id
         #expect(html.contains("id=\"toast-1\""), "emitted: \(html)")
 
-        let updates = await router.handle(EventData(component: "c0", event: "click", data: [:]))
+        let updates = await router.handle(EventData(component: ComponentID(IDToken(rawHash: 0)), event: "click", data: [:]))
 
         // the handler ran and every fragment targeted the toast root
         #expect(updates.count == 2)
@@ -95,15 +102,15 @@ struct DismissibleTests {
         }
 
         // each close button is its own routed component
-        #expect(html.contains("data-component-id=\"c0\""), "emitted: \(html)")
-        #expect(html.contains("data-component-id=\"c1\""), "emitted: \(html)")
+        #expect(html.contains("data-component-id=\"\(minted(0))\""), "emitted: \(html)")
+        #expect(html.contains("data-component-id=\"\(minted(1))\""), "emitted: \(html)")
 
         // dispatch to component c1 → only toast-2's handler runs
-        let updates = await router.handle(EventData(component: "c1", event: "click", data: [:]))
+        let updates = await router.handle(EventData(component: ComponentID(IDToken(rawHash: 1)), event: "click", data: [:]))
         #expect(updates == [FragmentUpdate(id: "toast-2", html: "")],
                 "c1 must route to the second toast only, got \(updates)")
 
-        let updates2 = await router.handle(EventData(component: "c0", event: "click", data: [:]))
+        let updates2 = await router.handle(EventData(component: ComponentID(IDToken(rawHash: 0)), event: "click", data: [:]))
         #expect(updates2 == [FragmentUpdate(id: "toast-1", html: "")])
     }
 
@@ -169,11 +176,11 @@ struct DismissibleTests {
                 .markup.html
         }
 
-        #expect(html.contains("data-component-id=\"c0\""), "emitted: \(html)")
+        #expect(html.contains("data-component-id=\"\(minted(0))\""), "emitted: \(html)")
         #expect(html.contains("data-dismiss"), "emitted: \(html)")
         #expect(html.contains("id=\"banner-1\""), "emitted: \(html)")
 
-        let updates = await router.handle(EventData(component: "c0", event: "click", data: [:]))
+        let updates = await router.handle(EventData(component: ComponentID(IDToken(rawHash: 0)), event: "click", data: [:]))
         #expect(updates == [FragmentUpdate(id: "banner-1", html: "")])
     }
 
@@ -189,10 +196,10 @@ struct DismissibleTests {
         }
 
         // the close control routes under the drawer's own derived close id.
-        #expect(html.contains("data-component-id=\"modal-1-close\""), "emitted: \(html)")
+        #expect(html.contains("data-component-id=\"\(seeded("modal-1-close"))\""), "emitted: \(html)")
         #expect(html.contains("id=\"modal-1\""), "emitted: \(html)")
 
-        let updates = await router.handle(EventData(component: "modal-1-close", event: "click", data: [:]))
+        let updates = await router.handle(EventData(component: ComponentID(seed: "modal-1-close"), event: "click", data: [:]))
         #expect(updates == [FragmentUpdate(id: "modal-1", html: "")])
     }
 
@@ -210,9 +217,9 @@ struct DismissibleTests {
         // no caller id → the dismissal mints a structural root id
         let root = elementIDs(in: html).first
         #expect(root?.hasPrefix("i-") == true, "emitted: \(html)")
-        #expect(html.contains("data-component-id=\"c0\""), "emitted: \(html)")
+        #expect(html.contains("data-component-id=\"\(minted(0))\""), "emitted: \(html)")
 
-        let updates = await router.handle(EventData(component: "c0", event: "click", data: [:]))
+        let updates = await router.handle(EventData(component: ComponentID(IDToken(rawHash: 0)), event: "click", data: [:]))
         // the ref the handler held addresses exactly the root the markup shipped
         #expect(updates == [FragmentUpdate(id: root ?? "", html: "")])
     }
@@ -234,8 +241,8 @@ struct DismissibleTests {
 
         // component ids: c0, c1 — root identities: two distinct tokens, so the
         // two roots are two elements even though one pass minted them
-        #expect(html.contains("data-component-id=\"c0\""), "emitted: \(html)")
-        #expect(html.contains("data-component-id=\"c1\""), "emitted: \(html)")
+        #expect(html.contains("data-component-id=\"\(minted(0))\""), "emitted: \(html)")
+        #expect(html.contains("data-component-id=\"\(minted(1))\""), "emitted: \(html)")
         let roots = elementIDs(in: html)
         #expect(roots.count == 2, "two dismissible roots, emitted: \(html)")
         #expect(roots.allSatisfy { $0.hasPrefix("i-") }, "each root is a token, emitted: \(html)")

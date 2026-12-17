@@ -15,10 +15,10 @@ struct StableControlAttributesTests {
         let router = EventRouter()
         let context = RenderContext(router: router)
         let attrs = wiredControlAttributes(id: "ctrl-1", handler: { _ in [] })
-        #expect(attrs.contains("data-component-id=\"ctrl-1\""))
+        #expect(attrs.contains("data-component-id=\"\(ComponentID(seed: "ctrl-1").value)\""))
         #expect(attrs.contains("data-event=\"click\""))
 
-        let updates = await router.handle(EventData(component: "ctrl-1", event: "click", data: [:]))
+        let updates = await router.handle(EventData(component: ComponentID(seed: "ctrl-1"), event: "click", data: [:]))
         #expect(updates.isEmpty)
         _ = context
     }
@@ -32,16 +32,16 @@ struct StableControlAttributesTests {
         let attrs = RenderContext.$current.withValue(context) {
             wiredControlAttributes(id: "ctrl-1", handler: { _ in [] })
         }
-        #expect(attrs.contains("data-component-id=\"ctrl-1\""))
+        #expect(attrs.contains("data-component-id=\"\(ComponentID(seed: "ctrl-1").value)\""))
 
         // fragment re-render: a handler re-rendering a fragment calls the
         // helper OUTSIDE any context. the stable id is re-emitted so routing
         // continues, but nothing is re-registered (page build did that).
         let again = wiredControlAttributes(id: "ctrl-1", handler: { _ in [FragmentUpdate(id: "x", html: "x")] })
-        #expect(again.contains("data-component-id=\"ctrl-1\""))
+        #expect(again.contains("data-component-id=\"\(ComponentID(seed: "ctrl-1").value)\""))
 
         // dispatching the stable id still routes to the page-build handler.
-        let updates = await router.handle(EventData(component: "ctrl-1", event: "click", data: [:]))
+        let updates = await router.handle(EventData(component: ComponentID(seed: "ctrl-1"), event: "click", data: [:]))
         #expect(updates.isEmpty)
         _ = context
     }
@@ -112,17 +112,17 @@ struct TableTypedHandlerTests {
         let (html, router) = renderWiredTable(box: box)
 
         // controls carry routing attributes
-        #expect(html.contains("data-component-id=\"tbl-sort-0\""), "emitted: \(html)")
-        #expect(html.contains("data-component-id=\"tbl-sort-1\""), "emitted: \(html)")
-        #expect(html.contains("data-component-id=\"tbl-select-all\""), "emitted: \(html)")
-        #expect(html.contains("data-component-id=\"tbl-select-a\""), "emitted: \(html)")
-        #expect(html.contains("data-component-id=\"tbl-expand-b\""), "emitted: \(html)")
+        #expect(html.contains("data-component-id=\"\(ComponentID(seed: "tbl-sort-0").value)\""), "emitted: \(html)")
+        #expect(html.contains("data-component-id=\"\(ComponentID(seed: "tbl-sort-1").value)\""), "emitted: \(html)")
+        #expect(html.contains("data-component-id=\"\(ComponentID(seed: "tbl-select-all").value)\""), "emitted: \(html)")
+        #expect(html.contains("data-component-id=\"\(ComponentID(seed: "tbl-select-a").value)\""), "emitted: \(html)")
+        #expect(html.contains("data-component-id=\"\(ComponentID(seed: "tbl-expand-b").value)\""), "emitted: \(html)")
 
         // dispatch to each control id → only that typed handler fires
-        _ = await router.handle(EventData(component: "tbl-sort-1", event: "click", data: [:]))
-        _ = await router.handle(EventData(component: "tbl-select-all", event: "click", data: [:]))
-        _ = await router.handle(EventData(component: "tbl-select-a", event: "click", data: [:]))
-        _ = await router.handle(EventData(component: "tbl-expand-b", event: "click", data: [:]))
+        _ = await router.handle(EventData(component: ComponentID(seed: "tbl-sort-1"), event: "click", data: [:]))
+        _ = await router.handle(EventData(component: ComponentID(seed: "tbl-select-all"), event: "click", data: [:]))
+        _ = await router.handle(EventData(component: ComponentID(seed: "tbl-select-a"), event: "click", data: [:]))
+        _ = await router.handle(EventData(component: ComponentID(seed: "tbl-expand-b"), event: "click", data: [:]))
 
         #expect(box.sortCalls.count == 1)
         #expect(box.sortCalls[0].column == 1)
@@ -189,14 +189,14 @@ struct PaginationTypedHandlerTests {
                 .markup.html
         }
 
-        #expect(html.contains("data-component-id=\"pg-prev\""), "emitted: \(html)")
-        #expect(html.contains("data-component-id=\"pg-next\""), "emitted: \(html)")
-        #expect(html.contains("data-component-id=\"pg-page-5\""), "emitted: \(html)")
+        #expect(html.contains("data-component-id=\"\(ComponentID(seed: "pg-prev").value)\""), "emitted: \(html)")
+        #expect(html.contains("data-component-id=\"\(ComponentID(seed: "pg-next").value)\""), "emitted: \(html)")
+        #expect(html.contains("data-component-id=\"\(ComponentID(seed: "pg-page-5").value)\""), "emitted: \(html)")
 
-        _ = await router.handle(EventData(component: "pg-prev", event: "click", data: [:]))
-        _ = await router.handle(EventData(component: "pg-next", event: "click", data: [:]))
+        _ = await router.handle(EventData(component: ComponentID(seed: "pg-prev"), event: "click", data: [:]))
+        _ = await router.handle(EventData(component: ComponentID(seed: "pg-next"), event: "click", data: [:]))
         // page window at 5/12: 1 2 4 5 6 11 12 → click page 6
-        _ = await router.handle(EventData(component: "pg-page-6", event: "click", data: [:]))
+        _ = await router.handle(EventData(component: ComponentID(seed: "pg-page-6"), event: "click", data: [:]))
 
         #expect(box.pages == [4, 6, 6])
     }
@@ -212,10 +212,10 @@ struct PaginationTypedHandlerTests {
                 .markup.html
         }
 
-        #expect(html.contains("data-component-id=\"pg-rows\""), "emitted: \(html)")
+        #expect(html.contains("data-component-id=\"\(ComponentID(seed: "pg-rows").value)\""), "emitted: \(html)")
         #expect(html.contains("data-event=\"change\""), "emitted: \(html)")
 
-        _ = await router.handle(EventData(component: "pg-rows", event: "change", data: ["value": "50"]))
+        _ = await router.handle(EventData(component: ComponentID(seed: "pg-rows"), event: "change", data: ["value": "50"]))
         #expect(box.rows == [50])
     }
 
@@ -271,10 +271,10 @@ struct ChartTypedHandlerTests {
                 .markup.html
         }
 
-        #expect(html.contains("data-component-id=\"chart-1-mark-Jan-A\""), "emitted: \(html)")
-        #expect(html.contains("data-component-id=\"chart-1-mark-Feb-A\""), "emitted: \(html)")
+        #expect(html.contains("data-component-id=\"\(ComponentID(seed: "chart-1-mark-Jan-A").value)\""), "emitted: \(html)")
+        #expect(html.contains("data-component-id=\"\(ComponentID(seed: "chart-1-mark-Feb-A").value)\""), "emitted: \(html)")
 
-        _ = await router.handle(EventData(component: "chart-1-mark-Feb-A", event: "click", data: [:]))
+        _ = await router.handle(EventData(component: ComponentID(seed: "chart-1-mark-Feb-A"), event: "click", data: [:]))
         #expect(box.categories == ["Feb"])
     }
 
@@ -308,7 +308,7 @@ struct ChartTypedHandlerTests {
             let ids = allCaptures(#/data-component-id="([^"]+)"/#, in: html)
             #expect(!ids.isEmpty, "\(item.name) emitted no routed control: \(html)")
             guard let id = ids.first else { continue }
-            _ = await router.handle(EventData(component: ComponentID(id), event: "click", data: [:]))
+            _ = await router.handle(EventData(component: ComponentID(domID: id)!, event: "click", data: [:]))
             #expect(box.categories == [item.category], "\(item.name) routed \(box.categories)")
         }
     }
@@ -325,8 +325,8 @@ struct ChartTypedHandlerTests {
                 .onSelectMarkHit { _, hit in box.record(hit); return [] }
                 .markup.html
         }
-        #expect(html.contains("data-component-id=\"chart-1-mark-Jan-A\""), "emitted: \(html)")
-        _ = await router.handle(EventData(component: "chart-1-mark-Jan-A", event: "click", data: [:]))
+        #expect(html.contains("data-component-id=\"\(ComponentID(seed: "chart-1-mark-Jan-A").value)\""), "emitted: \(html)")
+        _ = await router.handle(EventData(component: ComponentID(seed: "chart-1-mark-Jan-A"), event: "click", data: [:]))
         #expect(box.hits.count == 1)
         #expect(box.hits.first?.markID == "chart-1-mark-Jan-A")
         #expect(box.hits.first?.category == "Jan")

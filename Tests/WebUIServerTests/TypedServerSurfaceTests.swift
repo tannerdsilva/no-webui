@@ -274,7 +274,7 @@ struct TypedServerSurfaceTests {
 
 		// and through a real dispatch, which is the path the socket takes.
 		let router = EventRouter()
-		let component = ComponentID("patch-door")
+		let component = ComponentID(seed: "patch-door")
 		_ = router.register(outcome: { _ in HandlerOutcome.patch(patch) }, for: component)
 		let answer = await router.dispatch(
 			EventData(component: component, event: .click),

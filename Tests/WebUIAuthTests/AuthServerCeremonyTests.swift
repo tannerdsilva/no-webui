@@ -657,7 +657,7 @@ private func socketWithoutSessionIsRefused(port: Int, cookie: String?) throws ->
 	defer { socket.closeSocket() }
 	try wsSendText(
 		socket,
-		#"{"type":"event","component":"counter-value","event":"click","data":{},"token":"no-session"}"#
+		#"{"type":"event","component":"\#(ComponentID(seed: "counter-value").value)","event":"click","data":{},"token":"no-session"}"#
 	)
 	return try socketRejected(socket, timeout: 3)
 }

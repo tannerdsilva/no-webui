@@ -146,7 +146,7 @@ struct FailHardRenderTests {
 		let page = RenderSessionID("page")
 		try router.beginStrict(page)
 		router.markLive(page)
-		router.register(outcome: { _ in .fragments([]) }, for: ComponentID("c0"), in: page)
+		router.register(outcome: { _ in .fragments([]) }, for: ComponentID(seed: "c0"), in: page)
 		#expect(router.sessionCount == 1)
 		#expect(router.handlerCount(in: page) == 1)
 

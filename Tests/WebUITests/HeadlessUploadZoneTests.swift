@@ -55,7 +55,7 @@ struct HeadlessUploadZoneTests {
 		}
 		#expect(router.handlerCount == 1, "the zone registered \(router.handlerCount) handlers")
 		#expect(
-			html == "<div class=\"z\" id=\"u1\" role=\"button\" tabindex=\"0\" data-upload-into=\"docs\" data-upload-name-template=\"{name}-{seq}.{ext}\" data-upload-to=\"/files\" data-component-id=\"u1\" data-event=\"upload-complete\">body<input type=\"file\" hidden></div>",
+			html == "<div class=\"z\" id=\"u1\" role=\"button\" tabindex=\"0\" data-upload-into=\"docs\" data-upload-name-template=\"{name}-{seq}.{ext}\" data-upload-to=\"/files\" data-component-id=\"\(ComponentID(seed: "u1").value)\" data-event=\"upload-complete\">body<input type=\"file\" hidden></div>",
 			"the layered bytes moved: \(html)"
 		)
 	}
@@ -127,7 +127,7 @@ struct HeadlessUploadZoneTests {
 
 		let outcome = await router.dispatch(
 			EventData(
-				component: "u1",
+				component: ComponentID(seed: "u1"),
 				event: .custom("upload-complete"),
 				data: [
 					"name": .string("note.txt"),
@@ -158,11 +158,11 @@ struct HeadlessUploadZoneTests {
 				Text("body")
 			}.markup.html
 		}
-		#expect(html.contains("data-component-id=\"u1\""), "the zone did not wire: \(html)")
+		#expect(html.contains("data-component-id=\"\(ComponentID(seed: "u1").value)\""), "the zone did not wire: \(html)")
 
 		let outcome = await router.dispatch(
 			EventData(
-				component: "u1",
+				component: ComponentID(seed: "u1"),
 				event: .custom("upload-complete"),
 				data: ["name": .string("note.txt"), "bytes": .string("13")]
 			)
@@ -189,7 +189,7 @@ struct HeadlessUploadZoneTests {
 
 		_ = await router.dispatch(
 			EventData(
-				component: "u1",
+				component: ComponentID(seed: "u1"),
 				event: .custom("upload-complete"),
 				data: ["name": .string("note.txt"), "path": .string("attachments/note.txt")]
 			)

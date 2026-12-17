@@ -276,9 +276,9 @@ struct TypedCoreControlsTests {
 
 	@Test("a control that already names a component keeps it")
 	func menuKeepsAnExplicitComponent() {
-		let control = ControlBinding(id: ComponentID("elsewhere"), event: .click, outcome: { _ in .refresh })
+		let control = ControlBinding(id: ComponentID(seed: "elsewhere"), event: .click, outcome: { _ in .refresh })
 		let html = Menu(root: ControlTarget.menu, control: control) { Text("body") }.markup.html
-		#expect(attributeValues(of: "data-component-id", in: html) == ["elsewhere"], "got: \(html)")
+		#expect(attributeValues(of: "data-component-id", in: html) == [ComponentID(seed: "elsewhere").value], "got: \(html)")
 		#expect(attributeValues(of: "id", in: html) == [ControlTarget.menu.idToken], "got: \(html)")
 	}
 

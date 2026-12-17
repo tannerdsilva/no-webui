@@ -19,7 +19,7 @@ import WebUIDesignSystem
 struct EventPayloadTests {
 
     private func event(_ data: [String: JSONValue]) -> EventData {
-        EventData(component: ComponentID("c0"), event: "click", data: data)
+        EventData(component: ComponentID(seed: "c0"), event: "click", data: data)
     }
 
     @Test("the named accessors read the wire keys")
@@ -92,7 +92,7 @@ struct EventPayloadTests {
         let componentID = String(rest[..<rest.firstIndex(of: "\"")!])
 
         _ = await router.dispatch(
-            EventData(component: ComponentID(componentID), event: "input", data: ["value": .string("hi")])
+            EventData(component: ComponentID(domID: componentID)!, event: "input", data: ["value": .string("hi")])
         )
 
         #expect(seen.withLock { $0 } == ["hi"])

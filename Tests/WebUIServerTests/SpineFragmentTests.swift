@@ -47,7 +47,7 @@ struct SpineFragmentTests {
 
 		#expect(!patch.isFullPage)
 		#expect(patch.fragments.count == 1)
-		#expect(patch.fragments.first?.id == "c0")
+		#expect(patch.fragments.first?.id == ComponentID(IDToken(rawHash: 0)).value)
 		#expect(patch.fragments.first?.html.contains("one") == true)
 		#expect(patch.html.contains("one"), "html stays the whole page for a caller that wants it")
 		#expect(loop.store.revision == 1)

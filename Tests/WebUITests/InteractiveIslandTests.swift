@@ -375,7 +375,7 @@ struct InteractiveIslandTests {
 		let action = ChartIslandAction(category: "q1")
 		#expect(action.key.wireID == "chart-select~q1")
 		let key = try #require(ActionKey(wireID: action.key.wireID))
-		let decoded = try #require(ChartIslandAction(key: key, event: EventData(component: "island", event: .click)))
+		let decoded = try #require(ChartIslandAction(key: key, event: EventData(component: ComponentID(seed: "island"), event: .click)))
 		#expect(decoded == action)
 		#expect(ChartIslandAction(parts: []) == nil)
 		#expect(ChartIslandAction(parts: [ActionPart("a"), ActionPart("b")]) == nil)
@@ -404,7 +404,7 @@ struct InteractiveIslandTests {
 		for action in [CounterAction(verb: "inc", amount: 1), CounterAction(verb: "add", amount: 5)] {
 			let wireID = action.key.wireID
 			let key = try #require(ActionKey(wireID: wireID))
-			let decoded = try #require(CounterAction(key: key, event: EventData(component: "island", event: .click)))
+			let decoded = try #require(CounterAction(key: key, event: EventData(component: ComponentID(seed: "island"), event: .click)))
 			#expect(decoded == action)
 		}
 		#expect(CounterAction(verb: "add", amount: 5).key.wireID == "counter~add~5")

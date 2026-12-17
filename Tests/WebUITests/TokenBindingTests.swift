@@ -87,7 +87,7 @@ struct TokenBindingTests {
 			// render the page so the server mints a token and opens the session.
 			let (page, status) = try await get("http://127.0.0.1:\(port)/")
 			#expect(status == 200)
-			#expect(page.contains("data-component-id=\"ctrl\""))
+			#expect(page.contains("data-component-id=\"\(ComponentID(seed: "ctrl").value)\""))
 
 			guard let token = await box.wait() else {
 				Issue.record("the render never reported a token")
@@ -99,7 +99,7 @@ struct TokenBindingTests {
 			defer { socket.cancel(with: .normalClosure, reason: nil) }
 
 			let envelope = """
-			{"type":"event","component":"ctrl","event":"click","data":{},"token":"\(token)"}
+			{"type":"event","component":"\(ComponentID(seed: "ctrl").value)","event":"click","data":{},"token":"\(token)"}
 			"""
 			try await socket.send(.string(envelope))
 			let reply = try await receiveText(socket)
@@ -127,7 +127,7 @@ struct TokenBindingTests {
 			defer { socket.cancel(with: .normalClosure, reason: nil) }
 
 			let envelope = """
-			{"type":"event","component":"ctrl","event":"click","data":{},"token":"forged"}
+			{"type":"event","component":"\(ComponentID(seed: "ctrl").value)","event":"click","data":{},"token":"forged"}
 			"""
 			try await socket.send(.string(envelope))
 			let reply = try await receiveText(socket)
@@ -160,7 +160,7 @@ struct TokenBindingTests {
 			defer { socket.cancel(with: .normalClosure, reason: nil) }
 
 			try await socket.send(.string(
-				"{\"type\":\"event\",\"component\":\"ctrl\",\"event\":\"click\",\"data\":{}}"
+				"{\"type\":\"event\",\"component\":\"\(ComponentID(seed: "ctrl").value)\",\"event\":\"click\",\"data\":{}}"
 			))
 			let reply = try await receiveText(socket)
 			#expect(reply.contains("\"error\""))
@@ -174,7 +174,7 @@ struct TokenBindingTests {
 		// and its page never carries a token.
 		router.register({ _ in
 			[FragmentUpdate(id: "legacy", html: "legacy-ok")]
-		}, for: ComponentID("legacy-ctrl"))
+		}, for: ComponentID(seed: "legacy-ctrl"))
 
 		try await withServer(
 			requestRender: { _ in
@@ -191,7 +191,7 @@ struct TokenBindingTests {
 			defer { socket.cancel(with: .normalClosure, reason: nil) }
 
 			try await socket.send(.string(
-				"{\"type\":\"event\",\"component\":\"legacy-ctrl\",\"event\":\"click\",\"data\":{}}"
+				"{\"type\":\"event\",\"component\":\"\(ComponentID(seed: "legacy-ctrl").value)\",\"event\":\"click\",\"data\":{}}"
 			))
 			let reply = try await receiveText(socket)
 			#expect(reply.contains("legacy-ok"), "a 1.x host must keep working: got \(reply)")

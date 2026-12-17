@@ -91,6 +91,10 @@ private final class RenderLog: Sendable {
 	func reset() { entries.withLock { $0.removeAll() } }
 }
 
+/// the minted `i-<8 base36>` spelling a seeded identity renders. the fixture
+/// page's bytes and the frame the engine sends name the same spelling.
+private func seededID(_ seed: String) -> String { ComponentID(seed: seed).value }
+
 // MARK: - the pages
 
 /// one control (`bump`) answering `.refresh`, and regions whose bytes the
@@ -113,7 +117,7 @@ private struct RefreshCounterPage: Responder {
 		router.register(outcome: { _ in
 			fixture.bump()
 			return .refresh
-		}, for: ComponentID("bump"), in: session)
+		}, for: ComponentID(seed: "bump"), in: session)
 		// the second session's own answer: a socket that is never reached by a
 		// refresh receives THIS as its next frame, which is how isolation is
 		// asserted without a timeout (see the note at the top of the file).
@@ -124,27 +128,27 @@ private struct RefreshCounterPage: Responder {
 					html: "<span id=\"local\">local: \(fixture.count)</span>"
 				),
 			])
-		}, for: ComponentID("local"), in: session)
+		}, for: ComponentID(seed: "local"), in: session)
 
 		let count = fixture.count
-		var regions = "<span id=\"counter\" data-component-id=\"counter\">count: \(count)</span>"
+		var regions = "<span id=\"counter\" data-component-id=\"\(seededID("counter"))\">count: \(count)</span>"
 		if let excludedRegion {
-			regions = "<div id=\"\(excludedRegion)\" data-component-id=\"\(excludedRegion)\">turn: \(count)</div>"
-				+ "<div id=\"sibling\" data-component-id=\"sibling\">sibling: \(count)</div>"
+			regions = "<div id=\"\(excludedRegion)\" data-component-id=\"\(seededID(excludedRegion))\">turn: \(count)</div>"
+				+ "<div id=\"sibling\" data-component-id=\"\(seededID("sibling"))\">sibling: \(count)</div>"
 		}
 		// static on purpose: the span is the second session's patch TARGET, and
 		// its bytes must not move with the count — a changing byte outside every
 		// region moves the residue, which escalates the diff to a whole page and
 		// would make the region assertions below prove nothing.
 		regions += "<span id=\"local\">local</span>"
-			+ "<button id=\"local-btn\" data-component-id=\"local\" data-event=\"click\">local</button>"
+			+ "<button id=\"local-btn\" data-component-id=\"\(seededID("local"))\" data-event=\"click\">local</button>"
 		// the token travels the door every real page uses: the document's
 		// runtime config, which is where the engine reads it from.
 		let html = WebUIDocument(
 			title: "refresh",
 			body: { Raw(.trusted(
 				regions
-					+ "<button id=\"bump\" data-component-id=\"bump\" data-event=\"click\">bump</button>"
+					+ "<button id=\"bump\" data-component-id=\"\(seededID("bump"))\" data-event=\"click\">bump</button>"
 			)) },
 			clientMode: ClientBoot(config: RuntimeConfig(renderToken: request.renderToken.value))
 		).markup.html
@@ -313,16 +317,16 @@ struct RefreshContractTests {
 			try await expectPong(second, "the second tab")
 
 			// one of the two clicks; the handler returns `.refresh`.
-			try await first.send(hostEventFrame(component: "bump", token: token))
+			try await first.send(hostEventFrame(component: ComponentID(seed: "bump").value, token: token))
 
 			let firstFrame = try await expectUpdate(first, "the clicking socket")
-			#expect(firstFrame.fragments.map(\.id) == ["counter"])
+			#expect(firstFrame.fragments.map(\.id) == [seededID("counter")])
 			#expect(firstFrame.fragments.first?.html.contains("count: 1") == true)
 
 			// the second tab did not click, and receives the same patch: the
 			// refresh is the SESSION's, not the socket's.
 			let secondFrame = try await expectUpdate(second, "the other socket of the same session")
-			#expect(secondFrame.fragments.map(\.id) == ["counter"])
+			#expect(secondFrame.fragments.map(\.id) == [seededID("counter")])
 			#expect(
 				secondFrame.fragments.first?.html.contains("count: 1") == true,
 				"both tabs must be told the same new page"
@@ -364,14 +368,14 @@ struct RefreshContractTests {
 			try await expectPong(socketB, "session B's socket")
 
 			// 1. session A refreshes.
-			try await socketA.send(hostEventFrame(component: "bump", token: tokenA))
+			try await socketA.send(hostEventFrame(component: ComponentID(seed: "bump").value, token: tokenA))
 			let update = try await expectUpdate(socketA, "the dispatching session's socket")
-			#expect(update.fragments.map(\.id) == ["counter"])
+			#expect(update.fragments.map(\.id) == [seededID("counter")])
 
 			// 2. session B asks its own question. the answer it receives must be
 			//    its OWN: frames are ordered, so a refresh fanned out to B would
 			//    be queued ahead of this one and be the first frame B sees.
-			try await socketB.send(hostEventFrame(component: "local", token: tokenB))
+			try await socketB.send(hostEventFrame(component: ComponentID(seed: "local").value, token: tokenB))
 			let own = try await expectUpdate(socketB, "the second session's socket")
 			#expect(
 				own.fragments.map(\.id) == ["local"],
@@ -394,7 +398,7 @@ struct RefreshContractTests {
 		// the policy names the token-owned region, exactly as arc does: the
 		// streamer writes it on every token, so a refresh must never ship it —
 		// nor let it make an ancestor look changed.
-		let policy = RegionPolicy(excluded: [RegionID(rawValue: "live-turn-text")])
+		let policy = RegionPolicy(excluded: [RegionID(seed: "live-turn-text")])
 
 		try await withRefreshServer(
 			"refresh.exclusions",
@@ -413,11 +417,11 @@ struct RefreshContractTests {
 			try await socket.send(pingFrame(token: token))
 			try await expectPong(socket, "the excluded-region page")
 
-			try await socket.send(hostEventFrame(component: "bump", token: token))
+			try await socket.send(hostEventFrame(component: ComponentID(seed: "bump").value, token: token))
 			let frame = try await expectUpdate(socket, "the excluded-region page's refresh")
 
 			#expect(
-				frame.fragments.map(\.id) == ["sibling"],
+				frame.fragments.map(\.id) == [seededID("sibling")],
 				"only the sibling region may ship; got \(frame.fragments.map(\.id))"
 			)
 			#expect(frame.fragments.first?.html.contains("sibling: 1") == true)
@@ -474,9 +478,9 @@ struct RefreshContractTests {
 
 			// 3. a control answers `.refresh`: the re-render is the remembered
 			//    page, which by now is `/other`.
-			try await socket.send(hostEventFrame(component: "bump", token: token))
+			try await socket.send(hostEventFrame(component: ComponentID(seed: "bump").value, token: token))
 			let refreshFrame = try await expectUpdate(socket, "the intent page's refresh")
-			#expect(refreshFrame.fragments.map(\.id) == ["counter"])
+			#expect(refreshFrame.fragments.map(\.id) == [seededID("counter")])
 
 			let observed = log.all
 			#expect(
@@ -500,13 +504,13 @@ struct RefreshContractTests {
 		context.router.register(outcome: { _ in
 			fixture.bump()
 			return .refresh
-		}, for: ComponentID("bump"), in: context.session)
+		}, for: ComponentID(seed: "bump"), in: context.session)
 	}
 
 	private static func intentPage(path: String, count: Int, token: String) -> HTTPResponse {
 		let body = "<h1>\(path)</h1>"
-			+ "<span id=\"counter\" data-component-id=\"counter\">count: \(count)</span>"
-			+ "<button id=\"bump\" data-component-id=\"bump\" data-event=\"click\">bump</button>"
+			+ "<span id=\"counter\" data-component-id=\"\(seededID("counter"))\">count: \(count)</span>"
+			+ "<button id=\"bump\" data-component-id=\"\(seededID("bump"))\" data-event=\"click\">bump</button>"
 		let html = WebUIDocument(
 			title: "intent",
 			body: { Raw(.trusted(body)) },
@@ -569,7 +573,7 @@ struct RefreshContractTests {
 
 			// the *next* render throws — the refresh's own re-render.
 			fixture.failNextRender = true
-			try await socket.send(hostEventFrame(component: "bump", token: token))
+			try await socket.send(hostEventFrame(component: ComponentID(seed: "bump").value, token: token))
 
 			let frame = try await nextFrame(socket, within: 5, "a failed refresh answered nothing")
 			#expect(

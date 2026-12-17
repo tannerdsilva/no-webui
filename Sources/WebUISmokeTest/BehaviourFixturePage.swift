@@ -954,7 +954,7 @@ func behaviourFixtureBody(
 
 	<section class="fx-sec"><h2>selection quote</h2>
 	<p class="fx-muted">select a phrase inside the paragraph below; the floating pill names itself from the attribute and sends the selection to the region's component.</p>
-	<p id="\(BehaviourRegion.fxSqText.idToken)" data-testid="\(BehaviourRegion.fxSqText.testID)" class="fx-muted"\(foldedAttribute(SelectionQuote(component: ComponentID("fx-sq"))))>The quick brown fox jumps over the lazy dog.</p>
+	<p id="\(BehaviourRegion.fxSqText.idToken)" data-testid="\(BehaviourRegion.fxSqText.testID)" class="fx-muted"\(foldedAttribute(SelectionQuote(component: ComponentID(seed: "fx-sq"))))>The quick brown fox jumps over the lazy dog.</p>
 	</section>
 
 	<section class="fx-sec"><h2>page-level refresh</h2>
@@ -1185,19 +1185,19 @@ struct BehaviourFixtureHandlers: View {
 		context.register(outcome: { _ in
 			store.commit { $0.feed += 1 }
 			return .fragments([FragmentUpdate(FragmentPatch.replace(BehaviourRegion.feed) { Raw(.trusted(behaviourFeedHTML(store.read()))) })])
-		}, for: ComponentID("fx-patch"))
+		}, for: ComponentID(seed: "fx-patch"))
 		// the streamed-delta fixture: one text op per click, never a replace —
 		// the patch kind `capture()`'s follow loop has to see.
 		context.register(outcome: { _ in
 			let text = try store.mutate { $0.appendStreamLine() }
 			return .fragments([FragmentUpdate(FragmentPatch.text(BehaviourRegion.feedTail, text))])
-		}, for: ComponentID("fx-stream"))
+		}, for: ComponentID(seed: "fx-stream"))
 		context.register(outcome: { _ in
 			.fragments([FragmentUpdate(FragmentPatch.replace(BehaviourRegion.layers) { Raw(.trusted(behaviourLayerAHTML())) })])
-		}, for: ComponentID("fx-open-a"))
+		}, for: ComponentID(seed: "fx-open-a"))
 		context.register(outcome: { _ in
 			.fragments([FragmentUpdate(FragmentPatch.append(BehaviourRegion.layers, before: BehaviourRegion.layerA) { Raw(.trusted(behaviourLayerBHTML())) })])
-		}, for: ComponentID("fx-open-b"))
+		}, for: ComponentID(seed: "fx-open-b"))
 		// the server-armed popover: each trigger counts itself, arms the one
 		// shared latch and answers with a patch of the slot. the render inside
 		// `behaviourPopoversHTML` consumes the latch, so a click the browser
@@ -1206,53 +1206,53 @@ struct BehaviourFixtureHandlers: View {
 			store.commit { $0.armPopover("a") }
 			let latch = try store.mutate { $0.takePopover() }
 			return .fragments([FragmentUpdate(FragmentPatch.replace(BehaviourRegion.fxPopSlot) { Raw(.trusted(behaviourPopoversHTML(store.read(), latch: latch))) })])
-		}, for: ComponentID("fx-pop-a"))
+		}, for: ComponentID(seed: "fx-pop-a"))
 		context.register(outcome: { _ in
 			store.commit { $0.armPopover("b") }
 			let latch = try store.mutate { $0.takePopover() }
 			return .fragments([FragmentUpdate(FragmentPatch.replace(BehaviourRegion.fxPopSlot) { Raw(.trusted(behaviourPopoversHTML(store.read(), latch: latch))) })])
-		}, for: ComponentID("fx-pop-b"))
+		}, for: ComponentID(seed: "fx-pop-b"))
 		context.register(outcome: { _ in
 			.fragments([FragmentUpdate(FragmentPatch.replace(BehaviourRegion.layerA) { Raw(.trusted("")) })])
-		}, for: ComponentID("fx-close-a"))
+		}, for: ComponentID(seed: "fx-close-a"))
 		context.register(outcome: { _ in
 			.fragments([FragmentUpdate(FragmentPatch.replace(BehaviourRegion.layerB) { Raw(.trusted("")) })])
-		}, for: ComponentID("fx-close-b"))
+		}, for: ComponentID(seed: "fx-close-b"))
 		// the round-trip dialog: open and close are both patches of the region
 		// holding it, so the removal path — not Escape — returns focus to the
 		// opener the close control names.
 		context.register(outcome: { _ in
 			store.commit { $0.dialogOpen = true }
 			return .fragments([FragmentUpdate(FragmentPatch.replace(BehaviourRegion.fxDialogRegion) { Raw(.trusted(behaviourDialogRegionHTML(store.read()))) })])
-		}, for: ComponentID("fx-dialog-open"))
+		}, for: ComponentID(seed: "fx-dialog-open"))
 		context.register(outcome: { _ in
 			store.commit { $0.dialogOpen = false }
 			return .fragments([FragmentUpdate(FragmentPatch.replace(BehaviourRegion.fxDialogRegion) { Raw(.trusted(behaviourDialogRegionHTML(store.read()))) })])
-		}, for: ComponentID("fx-dialog-close"))
+		}, for: ComponentID(seed: "fx-dialog-close"))
 		// the empty-fragment dialog: open re-renders its host, close removes the
 		// dialog element itself — a patch with no changed node.
 		context.register(outcome: { _ in
 			store.commit { $0.dialog2Open = true }
 			return .fragments([FragmentUpdate(FragmentPatch.replace(BehaviourRegion.fxDialog2Host) { Raw(.trusted(behaviourDialog2RegionHTML(store.read()))) })])
-		}, for: ComponentID("fx-dialog2-open"))
+		}, for: ComponentID(seed: "fx-dialog2-open"))
 		context.register(outcome: { _ in
 			store.commit { $0.dialog2Open = false }
 			return .fragments([FragmentUpdate(FragmentPatch.replace(BehaviourRegion.fxDialog2) { Raw(.trusted("")) })])
-		}, for: ComponentID("fx-dialog2-close"))
+		}, for: ComponentID(seed: "fx-dialog2-close"))
 		// T26: the clicked button's own answer replaces the region holding it.
 		context.register(outcome: { _ in
 			store.commit { $0.t26 += 1 }
 			return .fragments([FragmentUpdate(FragmentPatch.replace(BehaviourRegion.t26Region) { Raw(.trusted(behaviourT26HTML(store.read()))) })])
-		}, for: ComponentID("fx-t26"))
+		}, for: ComponentID(seed: "fx-t26"))
 		// the seeded draft: the switch changes the identity (and the seed with
 		// it), the re-patch re-renders the same identity — both replace the region.
 		context.register(outcome: { _ in
 			store.commit { $0.switchDraftIdentity() }
 			return .fragments([FragmentUpdate(FragmentPatch.replace(BehaviourRegion.fxSeedRegion) { Raw(.trusted(behaviourSeedHTML(store.read()))) })])
-		}, for: ComponentID("fx-seed-switch"))
+		}, for: ComponentID(seed: "fx-seed-switch"))
 		context.register(outcome: { _ in
 			.fragments([FragmentUpdate(FragmentPatch.replace(BehaviourRegion.fxSeedRegion) { Raw(.trusted(behaviourSeedHTML(store.read()))) })])
-		}, for: ComponentID("fx-seed-repatch"))
+		}, for: ComponentID(seed: "fx-seed-repatch"))
 		// the roving bucket: one patch that renders bucket 1 collapsed and hands
 		// the group to a fresh bind pass — the pass D5.5 is about.
 		context.register(outcome: { _ in
@@ -1261,69 +1261,69 @@ struct BehaviourFixtureHandlers: View {
 				$0.rovingRebinds += 1
 			}
 			return .fragments([FragmentUpdate(FragmentPatch.replace(BehaviourRegion.fxRovingBucketHost) { Raw(.trusted(behaviourRovingBucketHTML(store.read()))) })])
-		}, for: ComponentID("fx-roving-rebind"))
+		}, for: ComponentID(seed: "fx-roving-rebind"))
 		// the token form's submit: it must NOT fire while the palette holds a
 		// highlighted row, so the echo is the D5.1 row's counter-evidence.
 		context.register(outcome: { _ in
 			store.commit { $0.slashSubmits += 1 }
 			let submits = store.read().slashSubmits
 			return .fragments([FragmentUpdate(FragmentPatch.replace(BehaviourRegion.fxSlash2Out) { Raw(.trusted("<p id=\"\(BehaviourRegion.fxSlash2Out.idToken)\" data-testid=\"\(BehaviourRegion.fxSlash2Out.testID)\" class=\"fx-muted\">submits: \(submits)</p>")) })])
-		}, for: ComponentID("fx-slash-submit"))
+		}, for: ComponentID(seed: "fx-slash-submit"))
 		// the modal focus-return fixture: open, open-with-a-dead-declaration,
 		// and the close both open buttons share. every answer replaces the
 		// host, so the dialog is removed by a patch (D5.3's path).
 		context.register(outcome: { _ in
 			store.commit { $0.modal = 1 }
 			return .fragments([FragmentUpdate(FragmentPatch.replace(BehaviourRegion.fxModalSlot) { Raw(.trusted(behaviourModalSlotHTML(store.read()))) })])
-		}, for: ComponentID("fx-modal-open"))
+		}, for: ComponentID(seed: "fx-modal-open"))
 		context.register(outcome: { _ in
 			store.commit { $0.modal = 2 }
 			return .fragments([FragmentUpdate(FragmentPatch.replace(BehaviourRegion.fxModalSlot) { Raw(.trusted(behaviourModalSlotHTML(store.read()))) })])
-		}, for: ComponentID("fx-modal-open-gone"))
+		}, for: ComponentID(seed: "fx-modal-open-gone"))
 		context.register(outcome: { _ in
 			store.commit { $0.modal = 0 }
 			return .fragments([FragmentUpdate(FragmentPatch.replace(BehaviourRegion.fxModalSlot) { Raw(.trusted(behaviourModalSlotHTML(store.read()))) })])
-		}, for: ComponentID("fx-modal-close"))
+		}, for: ComponentID(seed: "fx-modal-close"))
 		// focus into: opening inserts the dialog (a patch, so the binder runs on
 		// a fresh node); closing replaces the host again, which removes the
 		// dialog. the same handler serves both dialog shapes.
 		context.register(outcome: { _ in
 			store.commit { $0.into = $0.into == 1 ? 0 : 1 }
 			return .fragments([FragmentUpdate(FragmentPatch.replace(BehaviourRegion.fxIntoHost) { Raw(.trusted(behaviourIntoHTML(store.read()))) })])
-		}, for: ComponentID("fx-into-open"))
+		}, for: ComponentID(seed: "fx-into-open"))
 		context.register(outcome: { _ in
 			store.commit { $0.into = $0.into == 2 ? 0 : 2 }
 			return .fragments([FragmentUpdate(FragmentPatch.replace(BehaviourRegion.fxIntoHost) { Raw(.trusted(behaviourIntoHTML(store.read()))) })])
-		}, for: ComponentID("fx-into-self-open"))
+		}, for: ComponentID(seed: "fx-into-self-open"))
 		// the same binder onto a target that is focusable on its own: the
 		// stamp is the contract (D5.2) — a button keeps its own tab order.
 		context.register(outcome: { _ in
 			store.commit { $0.into = $0.into == 3 ? 0 : 3 }
 			return .fragments([FragmentUpdate(FragmentPatch.replace(BehaviourRegion.fxIntoHost) { Raw(.trusted(behaviourIntoHTML(store.read()))) })])
-		}, for: ComponentID("fx-into-focusable"))
+		}, for: ComponentID(seed: "fx-into-focusable"))
 		context.register(outcome: { _ in
 			store.commit { $0.into = 0 }
 			return .fragments([FragmentUpdate(FragmentPatch.replace(BehaviourRegion.fxIntoHost) { Raw(.trusted(behaviourIntoHTML(store.read()))) })])
-		}, for: ComponentID("fx-into-close"))
+		}, for: ComponentID(seed: "fx-into-close"))
 		// focus on appear: the `+` control patches the composer in, and the
 		// binder on the fresh textarea takes focus only while it is vacant.
 		context.register(outcome: { _ in
 			store.commit { $0.appearOpen = true }
 			return .fragments([FragmentUpdate(FragmentPatch.replace(BehaviourRegion.fxAppearSlot) { Raw(.trusted(behaviourAppearRegionHTML(store.read()))) })])
-		}, for: ComponentID("fx-appear-add"))
+		}, for: ComponentID(seed: "fx-appear-add"))
 		// the draft store: a submit clears the control (the document handler) and
 		// answers with a replacing patch of the region — the patch that used to
 		// refill the field from the clear control's own store entry.
 		context.register(outcome: { event in
 			store.commit { $0.clearLast = event.string("text") ?? "(none)" }
 			return .fragments([FragmentUpdate(FragmentPatch.replace(BehaviourRegion.fxClearRegion) { Raw(.trusted(behaviourClearHTML(store.read()))) })])
-		}, for: ComponentID("fx-clear"))
+		}, for: ComponentID(seed: "fx-clear"))
 		context.register(outcome: { event in
 			store.commit { $0.saved = event.string("title") ?? "(none)" }
 			return .fragments([
 				FragmentUpdate(FragmentPatch.replace(BehaviourRegion.inlineSaved) { Raw(.trusted("<p id=\"\(BehaviourRegion.inlineSaved.idToken)\" data-testid=\"\(BehaviourRegion.inlineSaved.testID)\" class=\"fx-muted\">saved: \(htmlEscape(store.read().saved))</p>")) }),
 			])
-		}, for: ComponentID("fx-inline"))
+		}, for: ComponentID(seed: "fx-inline"))
 		context.register(outcome: { event in
 			let plain = event.string("plain") ?? ""
 			store.commit {
@@ -1335,7 +1335,7 @@ struct BehaviourFixtureHandlers: View {
 				FragmentUpdate(FragmentPatch.replace(BehaviourRegion.submitOut) { Raw(.trusted("<p id=\"\(BehaviourRegion.submitOut.idToken)\" data-testid=\"\(BehaviourRegion.submitOut.testID)\" class=\"fx-muted\">last: \(htmlEscape(next.last))</p>")) }),
 				FragmentUpdate(FragmentPatch.replace(BehaviourRegion.submitMetaOut) { Raw(.trusted("<p id=\"\(BehaviourRegion.submitMetaOut.idToken)\" data-testid=\"\(BehaviourRegion.submitMetaOut.testID)\" class=\"fx-muted\">meta: \(htmlEscape(next.lastMeta))</p>")) }),
 			])
-		}, for: ComponentID("fx-submit"))
+		}, for: ComponentID(seed: "fx-submit"))
 		// one handler per destination: the engine's `upload-complete` event
 		// carries the route's echo, the region renders it, and `.refresh` ships
 		// the patch — no consumer JavaScript in the loop.
@@ -1349,7 +1349,7 @@ struct BehaviourFixtureHandlers: View {
 				)
 			}
 			return .refresh
-		}, for: ComponentID("fx-upload-a"))
+		}, for: ComponentID(seed: "fx-upload-a"))
 		context.register(outcome: { event in
 			store.commit {
 				$0.recordUpload(
@@ -1360,7 +1360,7 @@ struct BehaviourFixtureHandlers: View {
 				)
 			}
 			return .refresh
-		}, for: ComponentID("fx-upload-b"))
+		}, for: ComponentID(seed: "fx-upload-b"))
 		// the templated zone: two uploads, two composed paths. the region keeps
 		// both lines so the probe can read them without a reload, and the
 		// handler answers `.refresh` exactly like the untemplated zones — the
@@ -1374,6 +1374,6 @@ struct BehaviourFixtureHandlers: View {
 				)
 			}
 			return .refresh
-		}, for: ComponentID("fx-upload-c"))
+		}, for: ComponentID(seed: "fx-upload-c"))
 	}
 }

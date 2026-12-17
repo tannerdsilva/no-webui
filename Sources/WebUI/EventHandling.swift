@@ -408,7 +408,7 @@ public final class EventRouter: Sendable {
         func nextComponentID(in session: RenderSessionID) -> ComponentID {
             values.withLock { values in
                 var current = values.sessions[session] ?? Session()
-                let id = ComponentID("c\(current.nextID)")
+                let id = ComponentID(IDToken(rawHash: UInt64(current.nextID)))
                 current.nextID += 1
                 values.sessions[session] = current
                 return id
@@ -418,7 +418,7 @@ public final class EventRouter: Sendable {
         func nextElementID(in session: RenderSessionID) -> ComponentID {
             values.withLock { values in
                 var current = values.sessions[session] ?? Session()
-                let id = ComponentID("e\(current.nextElementID)")
+                let id = ComponentID(IDToken(rawHash: UInt64(current.nextElementID)))
                 current.nextElementID += 1
                 values.sessions[session] = current
                 return id
@@ -1014,7 +1014,7 @@ public final class EventRouter: Sendable {
     /// emitted control can reach this entry by exact id — the only way in is
     /// ``dispatch(_:in:)``'s family path.
     private static func familyKey(_ family: String) -> ComponentID {
-        ComponentID("\u{1}action:" + family)
+        ComponentID(seed: "\u{1}action:" + family)
     }
 
     /// register one typed handler for the whole `A` family, in `session`.
@@ -1181,9 +1181,9 @@ extension RenderContext: LocalizedEnvironment {
 /// registers `handler` under `id` when a render context is active. the one
 /// registration path both control doors below share, so the string spelling and
 /// the typed spelling cannot drift in what they register.
-private func registerControlHandler(id: String, handler: EventHandler?) {
+private func registerControlHandler(component: ComponentID, handler: EventHandler?) {
     guard let handler, var context = RenderContext.current else { return }
-    context.register(handler: handler, for: ComponentID(id))
+    context.register(handler: handler, for: component)
 }
 
 /// registers `handler` under a token-native component id when a render context
@@ -1203,8 +1203,9 @@ package func wiredControlAttributes(
     handler: EventHandler?
 ) -> String {
     guard handler != nil else { return "" }
-    registerControlHandler(id: id, handler: handler)
-    return " data-component-id=\"\(htmlEscape(id))\" data-event=\"\(htmlEscape(event.rawValue))\""
+    let component = ComponentID(spellingOrSeed: id)
+    registerControlHandler(component: component, handler: handler)
+    return " data-component-id=\"\(htmlEscape(component.value))\" data-event=\"\(htmlEscape(event.rawValue))\""
 }
 
 /// the typed twin of ``wiredControlAttributes(id:event:handler:)``: the same
@@ -1223,8 +1224,9 @@ package func wiredControlAttributeList(
     handler: EventHandler?
 ) -> [ElementAttribute] {
     guard handler != nil else { return [] }
-    registerControlHandler(id: id, handler: handler)
-    return [.wire(Wire(ComponentID(id), on: event))]
+    let component = ComponentID(spellingOrSeed: id)
+    registerControlHandler(component: component, handler: handler)
+    return [.wire(Wire(component, on: event))]
 }
 
 /// the token-native twin of ``wiredControlAttributeList(id:event:handler:)``.
@@ -1255,8 +1257,9 @@ package func wiredControlAttributes(
     outcome handler: OutcomeHandler?
 ) -> String {
     guard let handler else { return "" }
+    let component = ComponentID(spellingOrSeed: id)
     if var context = RenderContext.current {
-        context.register(outcome: handler, for: ComponentID(id))
+        context.register(outcome: handler, for: component)
     }
-    return " data-component-id=\"\(htmlEscape(id))\" data-event=\"\(htmlEscape(event.rawValue))\""
+    return " data-component-id=\"\(htmlEscape(component.value))\" data-event=\"\(htmlEscape(event.rawValue))\""
 }

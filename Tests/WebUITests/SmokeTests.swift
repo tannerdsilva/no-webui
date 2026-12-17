@@ -571,13 +571,13 @@ struct BEMTests {
             }
             .markup.html
         }
-        #expect(html.contains("data-component-id=\"stable-table\""))
+        #expect(html.contains("data-component-id=\"\(ComponentID(seed: "stable-table").value)\""))
         #expect(html.contains("data-event=\"click\""))
         // exactly one handler registered, under the stable id
         #expect(router.handlerCount == 1)
         // routing by the stable id invokes that handler
         let updates = await router.handle(
-            EventData(component: "stable-table", event: "click", data: ["targetId": "inner"])
+            EventData(component: ComponentID(seed: "stable-table"), event: "click", data: ["targetId": "inner"])
         )
         #expect(updates.isEmpty)
     }
@@ -593,7 +593,7 @@ struct BEMTests {
             Div(class: "t") { Text("hi") }.onFragments(.click, id: "stable-table") { _ in [] }.markup.html
         }
         #expect(a == b)
-        #expect(a.contains("data-component-id=\"stable-table\""))
+        #expect(a.contains("data-component-id=\"\(ComponentID(seed: "stable-table").value)\""))
         // contrast: the auto-incremented modifier mints a NEW id each render
         let x: String = RenderContext.$current.withValue(context) {
             Div(class: "t") { Text("hi") }.onFragments(.click) { _ in [] }.markup.html
@@ -894,39 +894,48 @@ struct ModifierChainTests {
         #expect(validateTagBalance(page.html))
     }
 
-    @Test("two modifiers merge into one rule")
+    @Test("two modifiers stack into two single-member rules")
     func twoModifiers() {
-        let style = Style([.color(.danger), .backgroundColor(.info)])
+        let color = Style([.color(.danger)])
+        let background = Style([.backgroundColor(.info)])
         let page = foldedPage(
             Div { Text("Hello") }
                 .foregroundStyle(.danger)
                 .background(.info)
         )
-        // a SINGLE class token carrying BOTH declarations — the old
-        // duplicate `style` attribute was dead bytes (browsers honor only
-        // the first occurrence), so the later modifier never applied
-        #expect(page.html == "<div class=\"\(style.token.cssClass)\">Hello</div>", "got: \(page.html)")
+        // the fold is gone: each modifier stands as its own `w-…` class with
+        // its own single-member rule, both recorded in walk order.
         #expect(
-            page.sheet.contains(".\(style.token.cssClass){color:var(--color-danger);background-color:var(--color-info);}"),
+            page.html == "<div class=\"\(color.token.cssClass) \(background.token.cssClass)\">Hello</div>",
+            "got: \(page.html)"
+        )
+        #expect(page.sheet.contains(".\(color.token.cssClass){color:var(--color-danger);}"), "got: \(page.sheet)")
+        #expect(
+            page.sheet.contains(".\(background.token.cssClass){background-color:var(--color-info);}"),
             "got: \(page.sheet)"
         )
         #expect(validateTagBalance(page.html))
     }
 
-    @Test("three style modifiers merge in declaration order")
+    @Test("three style modifiers stack in declaration order")
     func threeStyleModifiers() {
-        let style = Style([.padding(2), .cornerRadius(.md), .backgroundColor(.backgroundSubtle)])
+        let padding = Style([.padding(2)])
+        let radius = Style([.cornerRadius(.md)])
+        let background = Style([.backgroundColor(.backgroundSubtle)])
         let page = foldedPage(
             Div { Text("Box") }
                 .padding(2)
                 .cornerRadius(.md)
                 .background(.backgroundSubtle)
         )
-        #expect(page.html == "<div class=\"\(style.token.cssClass)\">Box</div>", "got: \(page.html)")
         #expect(
-            page.sheet.contains(
-                ".\(style.token.cssClass){padding:var(--space-2);border-radius:var(--radius-md);background-color:var(--color-bg-subtle);}"
-            ),
+            page.html == "<div class=\"\(padding.token.cssClass) \(radius.token.cssClass) \(background.token.cssClass)\">Box</div>",
+            "got: \(page.html)"
+        )
+        #expect(page.sheet.contains(".\(padding.token.cssClass){padding:var(--space-2);}"), "got: \(page.sheet)")
+        #expect(page.sheet.contains(".\(radius.token.cssClass){border-radius:var(--radius-md);}"), "got: \(page.sheet)")
+        #expect(
+            page.sheet.contains(".\(background.token.cssClass){background-color:var(--color-bg-subtle);}"),
             "got: \(page.sheet)"
         )
         #expect(validateTagBalance(page.html))
@@ -948,14 +957,19 @@ struct ModifierChainTests {
 
     @Test("padding + colour + font chain")
     func multiModifierChain() {
-        let style = Style([.padding(3), .color(.text), .fontSize(.sm), .fontWeight(.medium)])
+        let padding = Style([.padding(3)])
+        let color = Style([.color(.text)])
+        let font = Style([.fontSize(.sm), .fontWeight(.medium)])
         let page = foldedPage(
             Div { Text("Styled") }
                 .padding(3)
                 .foregroundStyle(.text)
                 .font(.subheadline, weight: .medium)
         )
-        #expect(page.html == "<div class=\"\(style.token.cssClass)\">Styled</div>", "got: \(page.html)")
+        #expect(
+            page.html == "<div class=\"\(padding.token.cssClass) \(color.token.cssClass) \(font.token.cssClass)\">Styled</div>",
+            "got: \(page.html)"
+        )
         for declaration in [
             "padding:var(--space-3);",
             "color:var(--color-text);",
@@ -1813,7 +1827,7 @@ struct CompanionPrimitiveTests {
             onToggle: { _, _ in [] }
         ).markup.html
         #expect(html.contains("tree tree--interactive"))
-        #expect(html.contains("data-component-id=\"wt\""))
+        #expect(html.contains("data-component-id=\"\(ComponentID(seed: "wt").value)\""))
         #expect(html.contains("data-event=\"click\""))
         #expect(html.contains("id=\"wt-node-a\""))
         #expect(validateTagBalance(html))

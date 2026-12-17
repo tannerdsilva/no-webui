@@ -161,7 +161,7 @@ struct BuilderPackCrashRegressionTests {
 							              extraAttributes: DismissStack().attribute().serializedAttribute)
 							ArcButtonLike("Delete", id: "modal-confirm", component: nil, class: "danger-btn")
 						}
-						.wire("modal")
+						.wire(ComponentID(seed: "modal"))
 					}
 					.attribute("role", "dialog")
 					.aria(.modal(.yes))
@@ -185,7 +185,7 @@ struct BuilderPackCrashRegressionTests {
 							              extraAttributes: DismissStack().attribute().serializedAttribute)
 							ArcButtonLike("Delete", id: "modal-confirm", component: nil, class: "danger-btn")
 						}
-						.wire("modal")
+						.wire(ComponentID(seed: "modal"))
 					}
 					.attribute("role", "dialog")
 					.aria(.modal(.yes))
@@ -212,7 +212,7 @@ struct BuilderPackCrashRegressionTests {
 							            extraAttributes: "",
 							            action: { _ = box.note.utf8.count })
 						}
-						.wire("modal")
+						.wire(ComponentID(seed: "modal"))
 					}
 					.attribute("role", "dialog")
 					.aria(.modal(.yes))
@@ -239,7 +239,7 @@ struct BuilderPackCrashRegressionTests {
 							            extraAttributes: "",
 							            action: { _ = box.note.utf8.count })
 						}
-						.wire("modal")
+						.wire(ComponentID(seed: "modal"))
 					}
 					.attribute("role", "dialog")
 					.aria(.modal(.yes))
@@ -269,7 +269,7 @@ struct BuilderPackCrashRegressionTests {
 								              extraAttributes: DismissStack().attribute().serializedAttribute)
 								ArcButtonLike("Delete", id: "modal-confirm", component: nil, class: "danger-btn")
 							}
-							.wire("modal")
+							.wire(ComponentID(seed: "modal"))
 						}
 						.attribute("role", "dialog")
 						.aria(.modal(.yes))
@@ -292,7 +292,7 @@ struct BuilderPackCrashRegressionTests {
 								              extraAttributes: DismissStack().attribute().serializedAttribute)
 								ArcButtonLike("Delete", id: "modal-confirm", component: nil, class: "danger-btn")
 							}
-							.wire("modal")
+							.wire(ComponentID(seed: "modal"))
 						}
 						.attribute("role", "dialog")
 						.aria(.modal(.yes))
@@ -312,7 +312,7 @@ struct BuilderPackCrashRegressionTests {
 		#expect(html.contains("aria-modal=\"true\""), sourceLocation: sourceLocation)
 		#expect(html.contains("aria-labelledby=\"modal-title\""), sourceLocation: sourceLocation)
 		#expect(html.contains("id=\"modal-title\""), sourceLocation: sourceLocation)
-		#expect(html.contains("data-component-id=\"modal\""), sourceLocation: sourceLocation)
+		#expect(html.contains("data-component-id=\"\(ComponentID(seed: "modal").value)\""), sourceLocation: sourceLocation)
 		#expect(html.contains("data-event=\"click\""), sourceLocation: sourceLocation)
 		#expect(html.contains("data-dismiss"), sourceLocation: sourceLocation)
 		#expect(html.contains("id=\"modal-cancel\""), sourceLocation: sourceLocation)

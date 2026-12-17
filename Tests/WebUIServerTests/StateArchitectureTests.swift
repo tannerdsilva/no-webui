@@ -226,7 +226,7 @@ struct DesignBPageTests {
 
 		// the page built one control; its id is the session's first minted id.
 		let fragments = await router.handle(
-			EventData(component: "c0", event: .click),
+			EventData(component: ComponentID(IDToken(rawHash: 0)), event: .click),
 			in: session
 		)
 		#expect(fragments.isEmpty, "a mutation-only handler must not author a fragment")
@@ -237,7 +237,7 @@ struct DesignBPageTests {
 		#expect(patch.isFullPage == false)
 		#expect(patch.revision == 1)
 		#expect(patch.passes == 1)
-		#expect(patch.changedRegions == [RegionID(rawValue: "body")])
+		#expect(patch.changedRegions == [RegionID(seed: "body")])
 		#expect(patch.html.contains("count 1"))
 		#expect(router.handlerCount(in: session) == 1, "a re-render reuses the page's ids")
 	}
@@ -253,9 +253,9 @@ struct DesignBPageTests {
 		let loop = StatefulPageSession(CounterPage())
 
 		_ = loop.patch(in: context)
-		_ = await router.handle(EventData(component: "c0", event: .click), in: session)
+		_ = await router.handle(EventData(component: ComponentID(IDToken(rawHash: 0)), event: .click), in: session)
 		_ = loop.patch(in: context)
-		_ = await router.handle(EventData(component: "c0", event: .click), in: session)
+		_ = await router.handle(EventData(component: ComponentID(IDToken(rawHash: 0)), event: .click), in: session)
 
 		#expect(loop.store.read().count == 2)
 		#expect(loop.store.revision == 2)
@@ -337,7 +337,7 @@ struct DesignBPageTests {
 		loop.store.commit { $0.shown += 1 }
 		let visible = try #require(loop.patch(in: context))
 		#expect(visible.revision == 2)
-		#expect(visible.changedRegions == [RegionID(rawValue: "body")])
+		#expect(visible.changedRegions == [RegionID(seed: "body")])
 		#expect(visible.html.contains("shown 1"))
 	}
 
@@ -365,9 +365,9 @@ struct DesignBPageTests {
 		let html = RenderContext.$current.withValue(RenderContext(router: router, session: session)) {
 			CounterPage().body(CounterPage.State()).markup.html
 		}
-		#expect(html.contains("data-component-id=\"c0\""))
+		#expect(html.contains("data-component-id=\"\(ComponentID(IDToken(rawHash: 0)).value)\""))
 
-		let fragments = await router.handle(EventData(component: "c0", event: .click), in: session)
+		let fragments = await router.handle(EventData(component: ComponentID(IDToken(rawHash: 0)), event: .click), in: session)
 		#expect(fragments.isEmpty)
 	}
 }
@@ -500,7 +500,7 @@ struct DesignBObservationTests {
 		#expect(patches.count == 1)
 		let patch = try #require(patches.first)
 		#expect(patch.revision == 1)
-		#expect(patch.changedRegions == [RegionID(rawValue: "body")])
+		#expect(patch.changedRegions == [RegionID(seed: "body")])
 		#expect(patch.html.contains("count 1"))
 	}
 

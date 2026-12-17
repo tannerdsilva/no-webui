@@ -9,52 +9,54 @@
 // MARK: - ComponentID
 /// the identity an event names — the `data-component-id` the router minted for a component.
 ///
-/// two storages, one identity: an 8-byte ``IDToken`` (no heap until the id
-/// renders) or the legacy string spelling. equality and hashing normalize over
-/// the *rendered* id, never the storage case, because the wire only ever
-/// carries bytes — a handler registered under `.token(t)` must fire for the
-/// engine's string frame `t.domID`, so the two are one value.
-public struct ComponentID: Sendable, Hashable, ExpressibleByStringLiteral {
-	/// how a component id carries its identity.
-	package enum Storage: Sendable, Hashable {
-		/// a typed identity; the spelling is derived on demand.
-		case token(IDToken)
-		/// the rendered id itself — the compatibility door until wave 5 locks it.
-		case legacy(String)
-	}
-
-	package let storage: Storage
+/// one storage, one identity: the 8-byte ``IDToken``. a runtime string is a
+/// seed folded into a token, and a rendered `i-<8 base36>` spelling decodes
+/// back through `init?(domID:)`. equality and hashing are over the 41 bits the
+/// spelling carries, because the wire only ever carries bytes — a handler
+/// registered under a token fires for the engine's string frame `t.domID`.
+public struct ComponentID: Sendable, Hashable {
+	/// the one storage: the 8-byte identity. no string, no compatibility case.
+	public let token: IDToken
 
 	/// the rendered id: what `data-component-id` writes and the router routes by.
-	public var value: String {
-		switch storage {
-			case .token(let token): return token.domID
-			case .legacy(let value): return value
-		}
-	}
-
-	/// an id from its rendered spelling.
-	public init(_ value: String) { self.storage = .legacy(value) }
+	public var value: String { token.domID }
 
 	/// an id from its 8-byte token: no heap allocation until the id renders.
-	public init(_ token: IDToken) { self.storage = .token(token) }
+	public init(_ token: IDToken) { self.token = token }
 
-	/// an id from a typed dom target, spelled exactly as that target renders.
-	public init(_ target: some DOMTarget) { self.storage = .legacy(target.idToken) }
+	/// an id from a runtime string seed: the seed is folded, never rendered.
+	public init(seed: String) { self.token = IDToken(seed: seed) }
 
-	public init(stringLiteral: String) { self.storage = .legacy(stringLiteral) }
+	/// the identity a string door names. a string that already is a minted
+	/// `i-<8 base36>` spelling decodes to that token; anything else folds as a
+	/// seed.
+	///
+	/// a typed door forwards a target's rendered spelling (`id.idToken`) into
+	/// the string door, and the pass counter mints a spelling before the door
+	/// reads it — seeding either would give one element two identities: the
+	/// element id the patch targets and the `data-component-id` the router
+	/// routes by. decoding a spelling first keeps them one identity, and a
+	/// readable id still folds.
+	package init(spellingOrSeed: String) {
+		self.token = IDToken(domID: spellingOrSeed) ?? IDToken(seed: spellingOrSeed)
+	}
 
-	// equality and hashing are over the rendered id, never the storage case.
-	// the fast path compares two tokens without spelling either one.
+	/// an id from a typed dom target, spelled as that target's token renders.
+	public init(_ target: some DOMTarget) { self.token = target.token }
+
+	/// the decoded wire spelling. `nil` for anything but a minted `i-<8 base36>`.
+	public init?(domID: String) {
+		guard let token = IDToken(domID: domID) else { return nil }
+		self.token = token
+	}
+
+	// equality and hashing are over the rendered identity, never the hash above it.
 	public static func == (lhs: ComponentID, rhs: ComponentID) -> Bool {
-		switch (lhs.storage, rhs.storage) {
-			case (.token(let left), .token(let right)): return left == right
-			default: return lhs.value == rhs.value
-		}
+		lhs.token.domIdentity == rhs.token.domIdentity
 	}
 
 	public func hash(into hasher: inout Hasher) {
-		hasher.combine(value)
+		hasher.combine(token.domIdentity)
 	}
 }
 
@@ -414,11 +416,18 @@ extension EventData {
 // reads a websocket frame.
 //
 // `ComponentID`'s conformance is hand-written: the identity is the rendered
-// id, so both storages encode as the one bare string the wire has always
-// carried, and a decoded id lands in the legacy storage.
+// id, so it encodes as the one bare string the wire has always carried, and a
+// decoded id must be a minted `i-<8 base36>` spelling.
 extension ComponentID: Codable {
 	public init(from decoder: any Decoder) throws {
-		self.init(try decoder.singleValueContainer().decode(String.self))
+		let spelling = try decoder.singleValueContainer().decode(String.self)
+		guard let decoded = ComponentID(domID: spelling) else {
+			throw DecodingError.dataCorruptedError(
+				in: try decoder.singleValueContainer(),
+				debugDescription: "component id is not a minted i-<8 base36> spelling"
+			)
+		}
+		self = decoded
 	}
 
 	public func encode(to encoder: any Encoder) throws {

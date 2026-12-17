@@ -277,7 +277,7 @@ struct ResiduePage: SceneStatefulPage {
 						.testHook(ResidueRegion.resRenameForm),
 						.data(name: "prevent-enter", value: "false"),
 					],
-					control: ControlBinding(id: ComponentID("res-rename"), event: .submit) { event in
+					control: ControlBinding(id: ComponentID(seed: "res-rename"), event: .submit) { event in
 						var next = state.wrappedValue
 						next.name = event.string("res-name") ?? next.name
 						state.wrappedValue = next
@@ -320,7 +320,7 @@ struct ResiduePage: SceneStatefulPage {
 						.testHook(ResidueRegion.resCardForm),
 						.data(name: "prevent-enter", value: "false"),
 					],
-					control: ControlBinding(id: ComponentID("res-card"), event: .submit) { event in
+					control: ControlBinding(id: ComponentID(seed: "res-card"), event: .submit) { event in
 						var next = state.wrappedValue
 						next.card = event.string("res-card-title") ?? next.card
 						state.wrappedValue = next
@@ -359,19 +359,19 @@ struct ResiduePage: SceneStatefulPage {
 				Element(
 					.button,
 					[.id(ResidueRegion.resOpenA), .testHook(ResidueRegion.resOpenA), .type("button")],
-					control: ControlBinding(id: ComponentID("res-open-a")) { _ in
+					control: ControlBinding(id: ComponentID(seed: "res-open-a")) { _ in
 						.fragments([FragmentUpdate(FragmentPatch.replace(ResidueRegion.resLayers) { Raw(.trusted(residueMenuAHTML())) })])
 					}
 				) { Text("Open session menu") }
 				Div(id: ResidueRegion.resLayers.idToken, class: ClassName(ResidueClass.layers)) {}.testHook(ResidueRegion.resLayers)
 				RenderPassHandlers(registrations: [
-					(ComponentID("res-open-b"), { @Sendable _ in
+					(ComponentID(seed: "res-open-b"), { @Sendable _ in
 						.fragments([FragmentUpdate(FragmentPatch.append(ResidueRegion.resLayers, before: ResidueRegion.resMenuA) { Raw(.trusted(residueMenuBHTML())) })])
 					}),
-					(ComponentID("res-menu-a-close"), { @Sendable _ in
+					(ComponentID(seed: "res-menu-a-close"), { @Sendable _ in
 						.fragments([FragmentUpdate(FragmentPatch.replace(ResidueRegion.resMenuA) { Raw(.trusted("")) })])
 					}),
-					(ComponentID("res-menu-b-close"), { @Sendable _ in
+					(ComponentID(seed: "res-menu-b-close"), { @Sendable _ in
 						.fragments([FragmentUpdate(FragmentPatch.replace(ResidueRegion.resMenuB) { Raw(.trusted("")) })])
 					}),
 				])

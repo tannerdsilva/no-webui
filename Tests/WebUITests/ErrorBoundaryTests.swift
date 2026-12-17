@@ -80,7 +80,7 @@ struct ErrorBoundaryTests {
 		}
 
 		// the boundary wraps its content in a patchable element.
-		#expect(html.contains("<div id=\"e0\">"), "got \(html)")
+		#expect(html.contains("<div id=\"\(ComponentID(IDToken(rawHash: 0)).value)\">"), "got \(html)")
 
 		let outcome = await router.dispatch(EventData(component: box.get("inside"), event: "click"))
 		#expect(outcome.isFailure)
@@ -91,7 +91,7 @@ struct ErrorBoundaryTests {
 		// the control's own fallback is the boundary's: the wrapper element
 		// is replaced by the rendered fallback.
 		#expect(fallback.count == 1)
-		#expect(fallback.first?.id == "e0", "got \(fallback)")
+		#expect(fallback.first?.id == ComponentID(IDToken(rawHash: 0)).value, "got \(fallback)")
 		#expect(fallback.first?.html.contains("inside recovered") == true)
 	}
 

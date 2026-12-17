@@ -142,7 +142,7 @@ struct BlocksFaceliftTests {
 		#expect(html.contains("counter-number\">0<"), "the counter did not render its initial value")
 
 		let fragments = await router.handle(
-			EventData(component: ComponentID("btn-increment"), event: .click)
+			EventData(component: ComponentID(seed: "btn-increment"), event: .click)
 		)
 		#expect(store.read().count == 1, "the handler did not commit to the store")
 		#expect(fragments.contains {
@@ -159,7 +159,7 @@ struct BlocksFaceliftTests {
 		#expect(store.read().tableSortAscending == false)
 
 		let fragments = await router.handle(
-			EventData(component: ComponentID("demo-interactive-sort-0"), event: .click)
+			EventData(component: ComponentID(seed: "demo-interactive-sort-0"), event: .click)
 		)
 		#expect(store.read().tableSortColumn == 0)
 		#expect(store.read().tableSortAscending == true)
@@ -176,7 +176,7 @@ struct BlocksFaceliftTests {
 		#expect(html.contains("counter-number\">0<"))
 
 		let fragments = await router.handle(
-			EventData(component: ComponentID("btn-decrement"), event: .click)
+			EventData(component: ComponentID(seed: "btn-decrement"), event: .click)
 		)
 		// the door mutates a local copy, so the fragment is post-state while no
 		// store is written — the static artifact's documented degrade path.

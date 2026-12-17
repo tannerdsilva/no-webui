@@ -189,7 +189,7 @@ public struct Button: ArenaBackedView {
         _ action: RefreshAction?
     ) -> ControlBinding? {
         guard let action else { return nil }
-        return ControlBinding(id: routing ?? id.map { ComponentID($0) }, event: .click, perform: action)
+        return ControlBinding(id: routing ?? id.map { ComponentID(spellingOrSeed: $0) }, event: .click, perform: action)
     }
 
     /// a builder label with an inline action.
@@ -533,7 +533,7 @@ public struct Input: ArenaBackedView {
     /// answers `.refresh`, so the page re-renders after the body ran.
     private var changeBinding: ControlBinding? {
         onChange.map { action in
-            ControlBinding(id: id.map { ComponentID($0) }, event: .change, outcome: { event in
+            ControlBinding(id: id.map { ComponentID(spellingOrSeed: $0) }, event: .change, outcome: { event in
                 action(event.value ?? "")
                 return .refresh
             })
@@ -1136,7 +1136,7 @@ public struct TextArea: ArenaBackedView {
     /// the caller's closure as the one binding this element carries.
     private var inputBinding: ControlBinding? {
         onInput.map { action in
-            ControlBinding(id: id.map { ComponentID($0) }, event: .input, outcome: { event in
+            ControlBinding(id: id.map { ComponentID(spellingOrSeed: $0) }, event: .input, outcome: { event in
                 action(event.value ?? "")
                 return .refresh
             })
@@ -1223,7 +1223,7 @@ public struct Select: ArenaBackedView {
     /// the caller's closure as the one binding this element carries.
     private var changeBinding: ControlBinding? {
         onChange.map { action in
-            ControlBinding(id: id.map { ComponentID($0) }, event: .change, outcome: { event in
+            ControlBinding(id: id.map { ComponentID(spellingOrSeed: $0) }, event: .change, outcome: { event in
                 action(event.value ?? "")
                 return .refresh
             })
@@ -1472,7 +1472,7 @@ public struct Form: ArenaBackedView {
     /// re-renders after the body ran.
     private var submitBinding: ControlBinding? {
         onSubmit.map { action in
-            ControlBinding(id: id.map { ComponentID($0) }, event: .submit, outcome: { event in
+            ControlBinding(id: id.map { ComponentID(spellingOrSeed: $0) }, event: .submit, outcome: { event in
                 action(event.formValues)
                 return .refresh
             })

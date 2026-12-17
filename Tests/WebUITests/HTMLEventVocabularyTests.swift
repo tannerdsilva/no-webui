@@ -145,16 +145,16 @@ struct HTMLEventVocabularyTests {
 		router.register({ data in
 			seen.withLock { $0 = data.event }
 			return []
-		}, for: ComponentID("c0"), in: session)
+		}, for: ComponentID(seed: "c0"), in: session)
 
 		_ = await router.handle(
-			EventData(component: "c0", event: event), in: session
+			EventData(component: ComponentID(seed: "c0"), event: event), in: session
 		)
 		#expect(seen.withLock { $0 } == .custom("futuristicgesture"))
 
 		// and an unregistered component misses quietly (empty outcome, debug log).
 		let missed = await router.handle(
-			EventData(component: "nobody", event: event), in: session
+			EventData(component: ComponentID(seed: "nobody"), event: event), in: session
 		)
 		#expect(missed.isEmpty)
 	}
@@ -162,7 +162,7 @@ struct HTMLEventVocabularyTests {
 	@Test("the wire still carries a bare event string")
 	func wireFormatUnchanged() throws {
 		let encoded = try JSONEncoder().encode(
-			EventData(component: ComponentID("c0"), event: .click, data: ["value": .string("x")])
+			EventData(component: ComponentID(seed: "c0"), event: .click, data: ["value": .string("x")])
 		)
 		let object = try #require(
 			try JSONSerialization.jsonObject(with: encoded) as? [String: Any]
@@ -173,10 +173,10 @@ struct HTMLEventVocabularyTests {
 		// Swift-side type, not a wire shape.
 		let round = try JSONDecoder().decode(EventData.self, from: encoded)
 		#expect(round.event == .click)
-		#expect(round.component == ComponentID("c0"))
+		#expect(round.component == ComponentID(seed: "c0"))
 
 		// string literals keep the modifier-facing spelling: `event: "click"`.
-		let literal: EventData = EventData(component: "c0", event: "click")
+		let literal: EventData = EventData(component: ComponentID(seed: "c0"), event: "click")
 		#expect(literal.event == .click)
 		#expect(literal.event.rawValue == "click")
 	}

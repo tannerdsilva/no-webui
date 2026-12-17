@@ -114,7 +114,7 @@ struct ChartMarkHookTests {
 			.onSelectMark { _, _ in [] }
 			.markup.html
 		let tag = markTag(html, label: "Jan-Atlas")
-		#expect(tag?.contains("data-component-id=\"smoke-chart-mark-Jan-Atlas\"") == true)
+		#expect(tag?.contains("data-component-id=\"\(ComponentID(seed: "smoke-chart-mark-Jan-Atlas").value)\"") == true)
 		#expect(tag?.contains("data-event=\"click\"") == true)
 		#expect(tag?.contains("data-testid=\"smoke-chart-mark-Jan-Atlas\"") == true)
 	}

@@ -168,7 +168,7 @@ extension WebUITestRoot {
 			let name = Box("Ada")
 			#expect(
 				render(TextField("Name", text: name.binding), in: pass())
-					== #"<input type="text" placeholder="Name" value="Ada" class="input" data-component-id="c0" data-event="input">"#
+					== #"<input type="text" placeholder="Name" value="Ada" class="input" data-component-id="\#(ComponentID(IDToken(rawHash: 0)).value)" data-event="input">"#
 			)
 		}
 
@@ -177,7 +177,7 @@ extension WebUITestRoot {
 			let secret = Box("hunter2")
 			#expect(
 				render(SecureField("Password", text: secret.binding), in: pass())
-					== #"<input type="password" placeholder="Password" value="hunter2" class="input" data-component-id="c0" data-event="input">"#
+					== #"<input type="password" placeholder="Password" value="hunter2" class="input" data-component-id="\#(ComponentID(IDToken(rawHash: 0)).value)" data-event="input">"#
 			)
 		}
 
@@ -186,7 +186,7 @@ extension WebUITestRoot {
 			let on = Box(true)
 			#expect(
 				render(Toggle("Dark", isOn: on.binding), in: pass())
-					== #"<label class="checkbox"><input type="checkbox" checked class="checkbox__input" data-component-id="c0" data-event="change"><span class="checkbox__box"></span><span>Dark</span></label>"#
+					== #"<label class="checkbox"><input type="checkbox" checked class="checkbox__input" data-component-id="\#(ComponentID(IDToken(rawHash: 0)).value)" data-event="change"><span class="checkbox__box"></span><span>Dark</span></label>"#
 			)
 		}
 
@@ -195,7 +195,7 @@ extension WebUITestRoot {
 			let off = Box(false)
 			#expect(
 				render(Toggle("Dark", isOn: off.binding), in: pass())
-					== #"<label class="checkbox"><input type="checkbox" class="checkbox__input" data-component-id="c0" data-event="change"><span class="checkbox__box"></span><span>Dark</span></label>"#
+					== #"<label class="checkbox"><input type="checkbox" class="checkbox__input" data-component-id="\#(ComponentID(IDToken(rawHash: 0)).value)" data-event="change"><span class="checkbox__box"></span><span>Dark</span></label>"#
 			)
 		}
 
@@ -206,9 +206,9 @@ extension WebUITestRoot {
 			let on = Box(false)
 			_ = render(Toggle("Dark", isOn: on.binding), in: RenderContext(router: router, session: session))
 
-			_ = await router.handle(EventData(component: "c0", event: .change, data: ["value": .string("on")]), in: session)
+			_ = await router.handle(EventData(component: ComponentID(IDToken(rawHash: 0)), event: .change, data: ["value": .string("on")]), in: session)
 			#expect(on.value, "the html checkbox value is `on`, and it means checked")
-			_ = await router.handle(EventData(component: "c0", event: .change, data: ["value": .string("false")]), in: session)
+			_ = await router.handle(EventData(component: ComponentID(IDToken(rawHash: 0)), event: .change, data: ["value": .string("false")]), in: session)
 			#expect(on.value == false)
 		}
 
@@ -220,7 +220,7 @@ extension WebUITestRoot {
 					PickerOption("Apple", value: "a")
 					PickerOption("Banana", value: "b")
 				}, in: pass())
-					== #"<label class="field"><span class="field__label">Fruit</span><select class="select" data-component-id="c0" data-event="change"><option value="a">Apple</option><option value="b" selected>Banana</option></select></label>"#
+					== #"<label class="field"><span class="field__label">Fruit</span><select class="select" data-component-id="\#(ComponentID(IDToken(rawHash: 0)).value)" data-event="change"><option value="a">Apple</option><option value="b" selected>Banana</option></select></label>"#
 			)
 		}
 
@@ -240,7 +240,7 @@ extension WebUITestRoot {
 			let level = Box(3.5)
 			#expect(
 				render(Slider(value: level.binding, in: 0...10, step: 0.5), in: pass())
-					== #"<input type="range" min="0" max="10" step="0.5" value="3.5" data-component-id="c0" data-event="input">"#
+					== #"<input type="range" min="0" max="10" step="0.5" value="3.5" data-component-id="\#(ComponentID(IDToken(rawHash: 0)).value)" data-event="input">"#
 			)
 		}
 
@@ -251,9 +251,9 @@ extension WebUITestRoot {
 			let level = Box(5.0)
 			_ = render(Slider(value: level.binding, in: 0...10), in: RenderContext(router: router, session: session))
 
-			_ = await router.handle(EventData(component: "c0", event: .input, data: ["value": .string("7")]), in: session)
+			_ = await router.handle(EventData(component: ComponentID(IDToken(rawHash: 0)), event: .input, data: ["value": .string("7")]), in: session)
 			#expect(level.value == 7)
-			_ = await router.handle(EventData(component: "c0", event: .input, data: ["value": .string("99")]), in: session)
+			_ = await router.handle(EventData(component: ComponentID(IDToken(rawHash: 0)), event: .input, data: ["value": .string("99")]), in: session)
 			#expect(level.value == 10, "a value outside the bounds is clamped, not stored")
 		}
 
@@ -393,7 +393,7 @@ extension WebUITestRoot {
 		func onTapGestureIsOnClick() {
 			let router = EventRouter()
 			let html = render(Div { Text("x") }.onTapGesture { }, in: RenderContext(router: router))
-			#expect(html == #"<div data-component-id="c0" data-event="click">x</div>"#)
+			#expect(html == #"<div data-component-id="\#(ComponentID(IDToken(rawHash: 0)).value)" data-event="click">x</div>"#)
 			#expect(router.handlerCount == 1)
 		}
 
@@ -489,7 +489,7 @@ extension WebUITestRoot {
 			#expect(first.html.contains(#"<input type="text" placeholder="Label" class="input""#), "got: \(first.html)")
 
 			// `c0` is the bump button, `c1` the text field: one mint order per pass.
-			_ = await router.handle(EventData(component: "c0", event: .click), in: session)
+			_ = await router.handle(EventData(component: ComponentID(IDToken(rawHash: 0)), event: .click), in: session)
 			#expect(loop.store.read().count == 1)
 
 			let second = try #require(loop.patch(in: context))
@@ -497,7 +497,7 @@ extension WebUITestRoot {
 			#expect(second.revision == 1)
 
 			// the text field's binding writes the same store, through its SSR value.
-			_ = await router.handle(EventData(component: "c1", event: .input, data: ["value": .string("hi")]), in: session)
+			_ = await router.handle(EventData(component: ComponentID(IDToken(rawHash: 1)), event: .input, data: ["value": .string("hi")]), in: session)
 			#expect(loop.store.read().label == "hi")
 			let third = try #require(loop.patch(in: context))
 			#expect(third.html.contains(#"value="hi""#), "got: \(third.html)")
@@ -513,7 +513,7 @@ extension WebUITestRoot {
 			let first = try #require(loop.patch(in: context))
 			#expect(first.html.contains("count 0"), "got: \(first.html)")
 
-			_ = await router.handle(EventData(component: "c0", event: .click), in: session)
+			_ = await router.handle(EventData(component: ComponentID(IDToken(rawHash: 0)), event: .click), in: session)
 			let second = try #require(loop.patch(in: context))
 			#expect(second.html.contains("count 1"), "got: \(second.html)")
 		}
@@ -981,7 +981,7 @@ extension WebUITestRoot {
 					PickerOption("Apple", value: "a")
 					PickerOption("Banana", value: "b")
 				}, in: pass())
-					== #"<label class="field"><span class="field__label">Fruit</span><select class="select" data-component-id="c0" data-event="change"><option value="a">Apple</option><option value="b" selected>Banana</option></select></label>"#
+					== #"<label class="field"><span class="field__label">Fruit</span><select class="select" data-component-id="\#(ComponentID(IDToken(rawHash: 0)).value)" data-event="change"><option value="a">Apple</option><option value="b" selected>Banana</option></select></label>"#
 			)
 		}
 
@@ -995,11 +995,11 @@ extension WebUITestRoot {
 				PickerOption("Banana", value: "b")
 			}, in: RenderContext(router: router, session: session))
 
-			_ = await router.handle(EventData(component: "c0", event: .change, data: ["value": .string("a")]), in: session)
+			_ = await router.handle(EventData(component: ComponentID(IDToken(rawHash: 0)), event: .change, data: ["value": .string("a")]), in: session)
 			#expect(fruit.value == .apple)
 
 			// a raw value the enum does not decode leaves the selection alone.
-			_ = await router.handle(EventData(component: "c0", event: .change, data: ["value": .string("z")]), in: session)
+			_ = await router.handle(EventData(component: ComponentID(IDToken(rawHash: 0)), event: .change, data: ["value": .string("z")]), in: session)
 			#expect(fruit.value == .apple)
 		}
 

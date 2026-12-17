@@ -78,7 +78,7 @@ struct FragmentByteBudgetTests {
 		let shipped = patch.fragments.reduce(0) { $0 + $1.html.utf8.count }
 		let page = patch.html.utf8.count
 		#expect(patch.fragments.count == 1, "one control moved, so one fragment")
-		#expect(patch.fragments.first?.id == "c7")
+		#expect(patch.fragments.first?.id == ComponentID(IDToken(rawHash: 7)).value)
 		#expect(shipped > 0)
 		// shipped * 50 < page is "under 2 %" without floating point.
 		#expect(
@@ -90,7 +90,7 @@ struct FragmentByteBudgetTests {
 		// render reproduces the new one byte for byte, so the client's patched
 		// DOM and a full re-render are the same bytes.
 		let snapshot = RenderSnapshot.derived(fromMarkup: first.html)
-		let previousBytes = try #require(snapshot.regionHTML(RegionID(rawValue: "c7")))
+		let previousBytes = try #require(snapshot.regionHTML(RegionID(IDToken(rawHash: 7))))
 		let shippedHTML = try #require(patch.fragments.first).html
 		#expect(first.html.replacingOccurrences(of: previousBytes, with: shippedHTML) == patch.html)
 	}

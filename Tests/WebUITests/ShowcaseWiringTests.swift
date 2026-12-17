@@ -50,7 +50,11 @@ import WebUIBlocks
 // inline declaration, and the rule it names is harvested once per distinct gap
 // into `@layer host`; the alignment class is a compile-time literal now. no
 // element, text, or control changed.
-private let showcaseBytePin = 172029
+// 172,029 -> 173,126 (major hardening W1-I04): +1,097 bytes, every
+// `data-component-id` on the page now spells the minted `i-<8 base36>` form
+// (a seeded identity's spelling is 10 bytes; the readable ids it replaced were
+// shorter). no element, text, or control changed — the ids only.
+private let showcaseBytePin = 173126
 
 // pins the showcase's live interactive surface. if a wiring migration (like
 // the WebUIButton onTap flip, or a component dropping its typed handler)
@@ -82,7 +86,7 @@ struct ShowcaseWiringTests {
 			"column-menu",
 		]
 		for id in expectedIds {
-			#expect(html.contains("data-component-id=\"\(id)\""), "missing wiring for \(id)")
+			#expect(html.contains("data-component-id=\"\(ComponentID(seed: id).value)\""), "missing wiring for \(id)")
 		}
 
 		// modifier-wired demos mint their component ids at render (cN) — pin

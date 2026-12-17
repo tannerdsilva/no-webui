@@ -61,7 +61,7 @@ struct ProducerRefreshTests {
 		_ = router.register(outcome: { _ in
 			counter.bump()
 			return .refresh
-		}, for: ComponentID("e2e-refresh"))
+		}, for: ComponentID(seed: "e2e-refresh"))
 	}
 
 	/// every render token this server minted, in render order.
@@ -108,7 +108,7 @@ struct ProducerRefreshTests {
 		journal.record(request.renderToken.value)
 		let value = counter.read()
 		let body = """
-		<div id="webui-page"><p id="counter" data-component-id="counter">\(value)</p></div>
+		<div id="webui-page"><p id="counter" data-component-id="\(ComponentID(seed: "counter").value)">\(value)</p></div>
 		"""
 		return WebUIDocument(
 			title: "producer refresh",
@@ -284,7 +284,7 @@ struct ProducerRefreshTests {
 				"a producer refresh must answer its session with an update; got \(frameA.prefix(200))"
 			)
 			let updates = fragments(in: frameA)
-			let region = updates.first { ($0["id"] as? String) == "counter" }
+			let region = updates.first { ($0["id"] as? String) == ComponentID(seed: "counter").value }
 			let html = region?["html"] as? String ?? ""
 			#expect(region != nil, "the changed region must ship by its own id; got \(updates)")
 			#expect(html.contains(">1<"), "the fragment must carry the mutated value; got \(html)")
@@ -403,7 +403,7 @@ struct ProducerRefreshTests {
 
 			// the only thing that moves the counter is the generated handler.
 			let event = """
-			{"type":"event","component":"e2e-refresh","event":"click","data":{},"token":"\(token)"}
+			{"type":"event","component":"\(ComponentID(seed: "e2e-refresh").value)","event":"click","data":{},"token":"\(token)"}
 			"""
 			try await socket.send(.string(event))
 
@@ -413,7 +413,7 @@ struct ProducerRefreshTests {
 				frameType(frame) == "update",
 				"the outcome path must ship the refresh diff; got \(frame.prefix(200))"
 			)
-			let region = fragments(in: frame).first { ($0["id"] as? String) == "counter" }
+			let region = fragments(in: frame).first { ($0["id"] as? String) == ComponentID(seed: "counter").value }
 			let html = region?["html"] as? String ?? ""
 			#expect(region != nil, "the changed region must ship; got \(fragments(in: frame))")
 			#expect(html.contains(">1<"), "the generated handler's mutation must be visible; got \(html)")

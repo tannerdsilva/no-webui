@@ -72,9 +72,11 @@ private struct RootedDismissible: Dismissible {
 
 /// the token a page with `session` mints for its `ordinal`-th dismissible root —
 /// the seed `makeDismissal` folds, restated here so the pin is a fact rather
-/// than a copy of the implementation's spelling.
-private func dismissToken(_ session: RenderSessionID, _ ordinal: String) -> IDToken {
-	MintedDOMTarget("dismiss:\(session.rawValue):\(ordinal)").token
+/// than a copy of the implementation's spelling. the ordinal is the element
+/// counter's rendered id: `nextElementID` mints `IDToken(rawHash: n)`.
+private func dismissToken(_ session: RenderSessionID, _ ordinal: UInt64) -> IDToken {
+	let elementID = ComponentID(IDToken(rawHash: ordinal)).value
+	return MintedDOMTarget("dismiss:\(session.rawValue):\(elementID)").token
 }
 
 // MARK: - the suite
@@ -399,15 +401,15 @@ struct TypedEventIdentityTests {
 
 		let first = render()
 		let second = render()
-		let one = dismissToken(session, "e0").domID
-		let two = dismissToken(session, "e1").domID
+		let one = dismissToken(session, 0).domID
+		let two = dismissToken(session, 1).domID
 
 		#expect(one != two)
 		#expect(first.contains("id=\"\(one)\""), "emitted: \(first)")
 		#expect(first.contains("id=\"\(two)\""), "emitted: \(first)")
 		// the element counter still advances, so the component ids do not move
-		#expect(first.contains("data-component-id=\"c0\""), "emitted: \(first)")
-		#expect(first.contains("data-component-id=\"c1\""), "emitted: \(first)")
+		#expect(first.contains("data-component-id=\"\(ComponentID(IDToken(rawHash: 0)).value)\""), "emitted: \(first)")
+		#expect(first.contains("data-component-id=\"\(ComponentID(IDToken(rawHash: 1)).value)\""), "emitted: \(first)")
 		// a re-render of the same page re-mints the same identities
 		#expect(first == second)
 	}
@@ -422,7 +424,7 @@ struct TypedEventIdentityTests {
 
 		#expect(dismissal.elementID == "root-1")
 		#expect(dismissal.token == nil)
-		#expect(dismissal.buttonHTML.contains("data-component-id=\"c0\""), "emitted: \(dismissal.buttonHTML)")
+		#expect(dismissal.buttonHTML.contains("data-component-id=\"\(ComponentID(IDToken(rawHash: 0)).value)\""), "emitted: \(dismissal.buttonHTML)")
 	}
 
 	@Test("the minted root hands the handler a ref that seeds its fragment renders")
@@ -445,11 +447,11 @@ struct TypedEventIdentityTests {
 		}
 
 		let updates = await router.handle(
-			EventData(component: "c0", event: "click", data: [:]),
+			EventData(component: ComponentID(IDToken(rawHash: 0)), event: "click", data: [:]),
 			in: session
 		)
 		let frame = try #require(captured.withLock { $0 })
-		let token = dismissToken(session, "e0")
+		let token = dismissToken(session, 0)
 
 		#expect(updates == [frame])
 		#expect(frame.id == token.domID)

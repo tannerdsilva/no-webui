@@ -299,7 +299,7 @@ struct CoreMenuItemsTests {
 
 		let outcome = await router.dispatch(
 			EventData(
-				component: ComponentID(root.idToken),
+				component: ComponentID(root),
 				event: .click,
 				data: ["targetId": .string(rowID(root, 1))]
 			)
@@ -326,12 +326,12 @@ struct CoreMenuItemsTests {
 		_ = RenderContext.$current.withValue(RenderContext(router: router)) { menu.markup.html }
 
 		let foreign = await router.dispatch(
-			EventData(component: ComponentID(root.idToken), event: .click, data: ["targetId": .string("elsewhere")])
+			EventData(component: ComponentID(root), event: .click, data: ["targetId": .string("elsewhere")])
 		)
 		#expect(fragmentCount(foreign) == 0, "a foreign target answered with fragments")
 
 		// a click on the root itself carries no targetId at all
-		let bare = await router.dispatch(EventData(component: ComponentID(root.idToken), event: .click))
+		let bare = await router.dispatch(EventData(component: ComponentID(root), event: .click))
 		#expect(fragmentCount(bare) == 0, "a bare root click answered with fragments")
 		#expect(await delivery.actions.isEmpty, "an unrouted click reached the handler")
 	}
@@ -352,7 +352,7 @@ struct CoreMenuItemsTests {
 		_ = RenderContext.$current.withValue(RenderContext(router: router)) { menu.markup.html }
 
 		let outcome = await router.dispatch(
-			EventData(component: ComponentID(root.idToken), event: .click, data: ["targetId": .string(rowID(root, 0))])
+			EventData(component: ComponentID(root), event: .click, data: ["targetId": .string(rowID(root, 0))])
 		)
 		#expect(fragmentCount(outcome) == 0, "a disabled row answered with fragments")
 		#expect(await delivery.actions.isEmpty, "a disabled row reached the handler")
@@ -571,7 +571,7 @@ struct CoreMenuItemsTests {
 		_ = RenderContext.$current.withValue(RenderContext(router: router)) { menu.markup.html }
 
 		let outcome = await router.dispatch(
-			EventData(component: ComponentID("m"), event: .click, data: ["targetId": .string("m-sub-0-item-0")])
+			EventData(component: ComponentID(seed: "m"), event: .click, data: ["targetId": .string("m-sub-0-item-0")])
 		)
 		#expect(await delivery.actions == [.region], "a nested row did not deliver its declaration")
 		#expect(await delivery.refs == [ElementRef.stable("m")], "a nested row delivered another ref")
@@ -593,7 +593,7 @@ struct CoreMenuItemsTests {
 		_ = RenderContext.$current.withValue(RenderContext(router: router)) { menu.markup.html }
 
 		let outcome = await router.dispatch(
-			EventData(component: ComponentID("m"), event: .click, data: ["targetId": .string("m-item-0")])
+			EventData(component: ComponentID(seed: "m"), event: .click, data: ["targetId": .string("m-item-0")])
 		)
 		#expect(fragmentCount(outcome) == 0, "a row with no action answered with fragments")
 		#expect(await delivery.actions.isEmpty, "a row with no action reached the handler")

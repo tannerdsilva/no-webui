@@ -270,7 +270,7 @@ struct CeremonyParityTests {
 		let second = await fixture.host.dispatch(click(), session: bob.sessionKey, renderToken: RenderKey(value: bobToken))
 		#expect(!second.isRefused)
 
-		#expect(log.values == ["c0", "c0"])
+		#expect(log.values == [ComponentID(IDToken(rawHash: 0)).value, ComponentID(IDToken(rawHash: 0)).value])
 	}
 }
 
@@ -278,7 +278,7 @@ struct CeremonyParityTests {
 
 /// a click on the first control a rendered page mints.
 func click() -> EventData {
-	EventData(component: ComponentID("c0"), event: .click)
+	EventData(component: ComponentID(IDToken(rawHash: 0)), event: .click)
 }
 
 /// a thread-safe append log — the handler runs on whatever executor dispatches

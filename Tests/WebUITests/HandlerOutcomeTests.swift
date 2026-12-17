@@ -111,30 +111,30 @@ struct HandlerOutcomeTests {
     @Test("dispatch reports the full outcome; handle reports fragments")
     func dispatchAndHandleAgree() async {
         let router = EventRouter()
-        router.register(outcome: { _ in .redirect(to: "/elsewhere") }, for: ComponentID("go"))
-        router.register({ _ in [FragmentUpdate(id: "a", html: "A")] }, for: ComponentID("patch"))
+        router.register(outcome: { _ in .redirect(to: "/elsewhere") }, for: ComponentID(seed: "go"))
+        router.register({ _ in [FragmentUpdate(id: "a", html: "A")] }, for: ComponentID(seed: "patch"))
 
-        let navigated = await router.dispatch(EventData(component: ComponentID("go"), event: "click"))
+        let navigated = await router.dispatch(EventData(component: ComponentID(seed: "go"), event: "click"))
         #expect(navigated.navigates)
         #expect(navigated.fragments.isEmpty)
 
-        let patched = await router.dispatch(EventData(component: ComponentID("patch"), event: "click"))
+        let patched = await router.dispatch(EventData(component: ComponentID(seed: "patch"), event: "click"))
         #expect(!patched.navigates)
         #expect(patched.fragments.count == 1)
 
         // the 1.x view still reads fragments.
-        let viaHandle = await router.handle(EventData(component: ComponentID("patch"), event: "click"))
+        let viaHandle = await router.handle(EventData(component: ComponentID(seed: "patch"), event: "click"))
         #expect(viaHandle.first?.id == "a")
 
         // a fragment-only handler registered the old way is adapted, not lost.
-        let adapted = await router.dispatch(EventData(component: ComponentID("patch"), event: "click"))
+        let adapted = await router.dispatch(EventData(component: ComponentID(seed: "patch"), event: "click"))
         #expect(adapted.fragments.first?.html == "A")
     }
 
     @Test("an unrouted component is an empty outcome, never a crash")
     func missingHandlerIsEmpty() async {
         let router = EventRouter()
-        let outcome = await router.dispatch(EventData(component: ComponentID("nobody"), event: "click"))
+        let outcome = await router.dispatch(EventData(component: ComponentID(seed: "nobody"), event: "click"))
         #expect(outcome.fragments.isEmpty)
         #expect(outcome.wireMessages.isEmpty)
     }
@@ -160,7 +160,7 @@ struct HandlerOutcomeWireTests {
         let router = EventRouter()
         // the pre-outcome server could not send this frame at all: this is the
         // C4 proof, on the wire rather than in a comment.
-        router.register(outcome: { _ in .redirect(to: "/next") }, for: ComponentID("go"))
+        router.register(outcome: { _ in .redirect(to: "/next") }, for: ComponentID(seed: "go"))
 
         try await withServer(
             requestRender: { _ in "<!DOCTYPE html><html><body>x</body></html>" },
@@ -175,7 +175,7 @@ struct HandlerOutcomeWireTests {
             defer { socket.cancel(with: .normalClosure, reason: nil) }
 
             try await socket.send(.string(
-                "{\"type\":\"event\",\"component\":\"go\",\"event\":\"click\",\"data\":{}}"
+                "{\"type\":\"event\",\"component\":\"\(ComponentID(seed: "go").value)\",\"event\":\"click\",\"data\":{}}"
             ))
             let reply = try await receiveText(socket)
             #expect(reply.contains("\"redirect\""), "got \(reply)")
@@ -186,7 +186,7 @@ struct HandlerOutcomeWireTests {
     @Test("a state handler makes WebUIServer send a state frame")
     func stateReachesTheWire() async throws {
         let router = EventRouter()
-        router.register(outcome: { _ in .state(path: "tab", value: "2") }, for: ComponentID("tab"))
+        router.register(outcome: { _ in .state(path: "tab", value: "2") }, for: ComponentID(seed: "tab"))
 
         try await withServer(
             requestRender: { _ in "<!DOCTYPE html><html><body>x</body></html>" },
@@ -201,7 +201,7 @@ struct HandlerOutcomeWireTests {
             defer { socket.cancel(with: .normalClosure, reason: nil) }
 
             try await socket.send(.string(
-                "{\"type\":\"event\",\"component\":\"tab\",\"event\":\"click\",\"data\":{}}"
+                "{\"type\":\"event\",\"component\":\"\(ComponentID(seed: "tab").value)\",\"event\":\"click\",\"data\":{}}"
             ))
             let reply = try await receiveText(socket)
             #expect(reply.contains("\"state\""), "got \(reply)")

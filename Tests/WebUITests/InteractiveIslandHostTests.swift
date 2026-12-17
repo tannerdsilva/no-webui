@@ -294,7 +294,7 @@ struct InteractiveIslandHostTests {
 		#expect(InertIsland.Action(parts: []) == nil)
 		#expect(InertIsland.Action(
 			key: ActionKey("counter", [ActionPart("increment")]),
-			event: EventData(component: ComponentID("island"), event: .click)
+			event: EventData(component: ComponentID(seed: "island"), event: .click)
 		) == nil)
 
 		// the default `handle`/`render` are empty: an event changes nothing and

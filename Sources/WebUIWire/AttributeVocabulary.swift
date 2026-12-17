@@ -237,8 +237,14 @@ extension View {
 	/// own payload — `family~verb~payload` — so one attribute is the routing
 	/// attribute and the row identity at once, and the family registration
 	/// (`EventRouter.on(_:_:)`) is what routes.
-	public func action(_ action: some Action, on event: HTMLEvent = .click) -> ViewNode {
-		wire(Wire(ComponentID(action.key.wireID), on: event))
+	public consuming func action(_ action: some Action, on event: HTMLEvent = .click) -> ViewNode {
+		let payload = action.key.wireID
+		let node = viewNode
+		_ = consume self
+		return node.adding(attributes: [
+			.wire(Wire(ComponentID(seed: payload), on: event)),
+			.data(name: "action", value: payload)
+		])
 	}
 
 	/// emit this element's action identity as `data-action`, for a container
@@ -264,7 +270,7 @@ extension View where Self: Identified {
 		guard let id = stableID else { return viewNode }
 		let node = viewNode
 		_ = consume self
-		return node.adding(attributes: [.wire(Wire(ComponentID(id), on: event))])
+		return node.adding(attributes: [.wire(Wire(ComponentID(spellingOrSeed: id), on: event))])
 	}
 }
 

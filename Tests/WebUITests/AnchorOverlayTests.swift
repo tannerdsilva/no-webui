@@ -114,7 +114,7 @@ struct AnchorOverlayTests {
 
     @Test("a placed caller trigger is still emitted verbatim; the panel carries the anchor")
     func dropdownCallerTriggerPlacement() {
-        let caller = "<button class=\"button button--ghost\" id=\"acct\" data-component-id=\"acct\" data-event=\"click\" type=\"button\"><span class=\"button__label\">tanner</span></button>"
+        let caller = "<button class=\"button button--ghost\" id=\"acct\" data-component-id=\"\(ComponentID(seed: "acct").value)\" data-event=\"click\" type=\"button\"><span class=\"button__label\">tanner</span></button>"
         let html = WebUIDropdown(id: "acct", placement: AnchorPlacement(),
                                  trigger: { CallerTrigger(html: caller) },
                                  panel: { Text("Sign out") }).markup.html

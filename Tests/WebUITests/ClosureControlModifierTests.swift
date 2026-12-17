@@ -26,7 +26,7 @@ extension WebUITestRoot {
 			let markup = render(Div(id: "btn") { Text("Go") }.onClick { }, in: RenderContext(router: router))
 
 			#expect(markup.contains("id=\"btn\""), "got: \(markup)")
-			#expect(markup.contains("data-component-id=\"btn\""), "got: \(markup)")
+			#expect(markup.contains("data-component-id=\"\(ComponentID(seed: "btn").value)\""), "got: \(markup)")
 			#expect(markup.contains("data-event=\"click\""), "got: \(markup)")
 			#expect(router.handlerCount == 1, "got: \(router.handlerCount)")
 		}
@@ -37,7 +37,7 @@ extension WebUITestRoot {
 			let markup = render(Div { Text("Go") }.id("row").onClick { }, in: RenderContext(router: router))
 
 			#expect(markup.contains("id=\"row\""), "got: \(markup)")
-			#expect(markup.contains("data-component-id=\"row\""), "got: \(markup)")
+			#expect(markup.contains("data-component-id=\"\(ComponentID(seed: "row").value)\""), "got: \(markup)")
 			#expect(router.handlerCount == 1, "got: \(router.handlerCount)")
 		}
 
@@ -49,7 +49,7 @@ extension WebUITestRoot {
 			)
 
 			#expect(markup.contains(" id=\"inner\""), "got: \(markup)")
-			#expect(markup.contains("data-component-id=\"outer\""), "got: \(markup)")
+			#expect(markup.contains("data-component-id=\"\(ComponentID(seed: "outer").value)\""), "got: \(markup)")
 			#expect(!markup.contains(" id=\"outer\""), "the binding id leaked into the markup: \(markup)")
 		}
 
@@ -62,8 +62,8 @@ extension WebUITestRoot {
 			}
 			let markup = render(page, in: RenderContext(router: router))
 
-			#expect(markup.contains("data-component-id=\"c0\""), "got: \(markup)")
-			#expect(markup.contains("data-component-id=\"c1\""), "got: \(markup)")
+			#expect(markup.contains("data-component-id=\"\(ComponentID(IDToken(rawHash: 0)).value)\""), "got: \(markup)")
+			#expect(markup.contains("data-component-id=\"\(ComponentID(IDToken(rawHash: 1)).value)\""), "got: \(markup)")
 			#expect(router.handlerCount == 2, "got: \(router.handlerCount)")
 
 			// the binding is settled, not named: nothing to inherit.
@@ -85,7 +85,7 @@ extension WebUITestRoot {
 			let router = EventRouter()
 			_ = render(Div(id: "go") { Text("Go") }.onClick { }, in: RenderContext(router: router))
 
-			let outcome = await router.dispatch(EventData(component: ComponentID("go"), event: .click))
+			let outcome = await router.dispatch(EventData(component: ComponentID(seed: "go"), event: .click))
 			if case .refresh = outcome {
 				// the body ran, the page re-renders.
 			} else {
@@ -107,12 +107,12 @@ extension WebUITestRoot {
 			)
 
 			_ = await router.dispatch(EventData(
-				component: ComponentID("change"),
+				component: ComponentID(seed: "change"),
 				event: .change,
 				data: ["value": .string("hi")]
 			))
 			_ = await router.dispatch(EventData(
-				component: ComponentID("input"),
+				component: ComponentID(seed: "input"),
 				event: .input,
 				data: ["value": .string("hi")]
 			))
@@ -131,10 +131,10 @@ extension WebUITestRoot {
 				},
 				in: RenderContext(router: router)
 			)
-			#expect(markup.contains("data-component-id=\"form\""), "got: \(markup)")
+			#expect(markup.contains("data-component-id=\"\(ComponentID(seed: "form").value)\""), "got: \(markup)")
 
 			_ = await router.dispatch(EventData(
-				component: ComponentID("form"),
+				component: ComponentID(seed: "form"),
 				event: .submit,
 				data: ["email": .string("a@b.test")]
 			))
@@ -150,7 +150,7 @@ extension WebUITestRoot {
 				in: RenderContext(router: router)
 			)
 
-			let outcome = await router.dispatch(EventData(component: ComponentID("go"), event: .click))
+			let outcome = await router.dispatch(EventData(component: ComponentID(seed: "go"), event: .click))
 			if case .redirect(let to, _) = outcome {
 				#expect(to == "/next", "got: \(to)")
 			} else {
@@ -179,8 +179,8 @@ extension WebUITestRoot {
 
 			let beforeTail = markup.components(separatedBy: "tail").first ?? ""
 			let afterHead = markup.components(separatedBy: "head").last ?? ""
-			#expect(beforeTail.contains("data-component-id=\"c1\""), "the wrapper did not mint after its content: \(markup)")
-			#expect(afterHead.contains("data-component-id=\"c0\""), "the content's control did not take the lower id: \(markup)")
+			#expect(beforeTail.contains("data-component-id=\"\(ComponentID(IDToken(rawHash: 1)).value)\""), "the wrapper did not mint after its content: \(markup)")
+			#expect(afterHead.contains("data-component-id=\"\(ComponentID(IDToken(rawHash: 0)).value)\""), "the content's control did not take the lower id: \(markup)")
 			#expect(router.handlerCount == 2, "got: \(router.handlerCount)")
 		}
 

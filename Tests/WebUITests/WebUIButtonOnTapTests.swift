@@ -19,7 +19,7 @@ struct WebUIButtonOnTapTests {
 		let html = renderIn(router) {
 			Button("Go", id: "btn-go").onFragments(.click, id: "btn-go", handler)
 		}
-		#expect(html.contains("data-component-id=\"btn-go\""))
+		#expect(html.contains("data-component-id=\"\(ComponentID(seed: "btn-go").value)\""))
 		#expect(html.contains("data-event=\"click\""))
 		#expect(router.handlerCount == 1)
 	}
@@ -49,8 +49,8 @@ struct WebUIButtonOnTapTests {
 		let second = renderSansContext {
 			Button("Go", id: "btn-go", action: handler)
 		}
-		#expect(first.contains("data-component-id=\"btn-go\""))
-		#expect(second.contains("data-component-id=\"btn-go\""))
+		#expect(first.contains("data-component-id=\"\(ComponentID(seed: "btn-go").value)\""))
+		#expect(second.contains("data-component-id=\"\(ComponentID(seed: "btn-go").value)\""))
 		#expect(router.handlerCount == 1)
 	}
 
@@ -61,7 +61,7 @@ struct WebUIButtonOnTapTests {
 		let html = renderIn(router) {
 			Button("Go", action: handler)
 		}
-		#expect(html.contains("data-component-id=\"c0\""))
+		#expect(html.contains("data-component-id=\"\(ComponentID(IDToken(rawHash: 0)).value)\""))
 		#expect(router.handlerCount == 1)
 	}
 

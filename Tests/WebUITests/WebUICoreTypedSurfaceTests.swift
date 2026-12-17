@@ -189,13 +189,13 @@ struct WebUICoreTypedSurfaceTests {
 
 		#expect(render(Toggle("Sync", isOn: .constant(true))) == """
 		<label class="checkbox"><input type="checkbox" checked class="checkbox__input" \
-		data-component-id="c0" data-event="change"><span class="checkbox__box"></span>\
+		data-component-id="\(ComponentID(IDToken(rawHash: 0)).value)" data-event="change"><span class="checkbox__box"></span>\
 		<span>Sync</span></label>
 		""")
 
 		#expect(render(Toggle("Sync", isOn: .constant(true)).toggleStyle(.switch)) == """
 		<label class="toggle"><input type="checkbox" class="toggle__input" checked \
-		data-component-id="c1" data-event="change"><span class="toggle__track">\
+		data-component-id="\(ComponentID(IDToken(rawHash: 1)).value)" data-event="change"><span class="toggle__track">\
 		<span class="toggle__thumb"></span></span><span class="toggle__label">Sync</span></label>
 		""")
 
@@ -205,7 +205,7 @@ struct WebUICoreTypedSurfaceTests {
 		})
 		#expect(picker == """
 		<label class="field"><span class="field__label">Pick</span>\
-		<select class="select" data-component-id="c2" data-event="change">\
+		<select class="select" data-component-id="\(ComponentID(IDToken(rawHash: 2)).value)" data-event="change">\
 		<option value="a" selected>A</option><option value="b">B</option></select></label>
 		""")
 
@@ -213,17 +213,17 @@ struct WebUICoreTypedSurfaceTests {
 
 		#expect(render(TextField("name", text: .constant("x"))) == """
 		<input type="text" placeholder="name" value="x" class="input" \
-		data-component-id="c3" data-event="input">
+		data-component-id="\(ComponentID(IDToken(rawHash: 3)).value)" data-event="input">
 		""")
 
 		#expect(render(SecureField("pw", text: .constant("s"))) == """
 		<input type="password" placeholder="pw" value="s" class="input" \
-		data-component-id="c4" data-event="input">
+		data-component-id="\(ComponentID(IDToken(rawHash: 4)).value)" data-event="input">
 		""")
 
 		#expect(render(Slider(value: .constant(3), in: 0 ... 10)) == """
 		<input type="range" min="0" max="10" step="1" value="3" \
-		data-component-id="c5" data-event="input">
+		data-component-id="\(ComponentID(IDToken(rawHash: 5)).value)" data-event="input">
 		""")
 	}
 
@@ -231,10 +231,10 @@ struct WebUICoreTypedSurfaceTests {
 	func closedWirePairMatchesTheStringBytes() {
 		// the routing pair is one `.wire` entry, not two `.custom` strings
 		let bag = wiredControlAttributeList(id: "row-3", event: .click, handler: { _ in [] })
-		#expect(bag == [.wire(Wire(ComponentID("row-3"), on: .click))])
+		#expect(bag == [.wire(Wire(ComponentID(seed: "row-3"), on: .click))])
 
 		// and the element it settles on spells exactly the two attributes
-		#expect(Element(.div, bag) {}.markup.html == "<div data-component-id=\"row-3\" data-event=\"click\"></div>")
+		#expect(Element(.div, bag) {}.markup.html == "<div data-component-id=\"\(ComponentID(seed: "row-3").value)\" data-event=\"click\"></div>")
 
 		// a declared-routing upload zone carries the same pair, in the same place
 		let zone = UploadZone(
@@ -246,7 +246,7 @@ struct WebUICoreTypedSurfaceTests {
 		}
 		#expect(zone.markup.html == """
 		<div role="button" tabindex="0" data-upload-into="attachments" \
-		data-upload-to="/upload" data-component-id="c7" data-event="click">\
+		data-upload-to="/upload" data-component-id="\(ComponentID(seed: "c7").value)" data-event="click">\
 		drop<input type="file" hidden></div>
 		""")
 	}

@@ -49,9 +49,9 @@ struct HandlerFailureTests {
     @Test("a throwing handler becomes a failure outcome, not a silent empty list")
     func throwingHandlerBecomesFailure() async {
         let router = EventRouter()
-        router.register(outcome: { _ -> HandlerOutcome in throw Boom() }, for: ComponentID("boom"))
+        router.register(outcome: { _ -> HandlerOutcome in throw Boom() }, for: ComponentID(seed: "boom"))
 
-        let outcome = await router.dispatch(EventData(component: ComponentID("boom"), event: "click"))
+        let outcome = await router.dispatch(EventData(component: ComponentID(seed: "boom"), event: "click"))
         #expect(outcome.isFailure)
         guard case .fail(let code, let message, _) = outcome else {
             Issue.record("expected a failure outcome")
@@ -67,9 +67,9 @@ struct HandlerFailureTests {
         let router = EventRouter()
         let recorder = EventRecorder()
         router.observers.add(recorder)
-        router.register(outcome: { _ -> HandlerOutcome in throw Boom() }, for: ComponentID("boom"))
+        router.register(outcome: { _ -> HandlerOutcome in throw Boom() }, for: ComponentID(seed: "boom"))
 
-        _ = await router.dispatch(EventData(component: ComponentID("boom"), event: "click"))
+        _ = await router.dispatch(EventData(component: ComponentID(seed: "boom"), event: "click"))
 
         let errors = recorder.errors
         #expect(errors.count == 1, "got \(errors)")
@@ -79,12 +79,12 @@ struct HandlerFailureTests {
     @Test("a registered fallback rides along in the failure outcome")
     func fallbackRidesAlong() async {
         let router = EventRouter()
-        router.register(outcome: { _ -> HandlerOutcome in throw Boom() }, for: ComponentID("boom"))
+        router.register(outcome: { _ -> HandlerOutcome in throw Boom() }, for: ComponentID(seed: "boom"))
         router.register(fallback: { _ in
             [FragmentUpdate(id: "boom", html: "<span>try again</span>")]
-        }, for: ComponentID("boom"))
+        }, for: ComponentID(seed: "boom"))
 
-        let outcome = await router.dispatch(EventData(component: ComponentID("boom"), event: "click"))
+        let outcome = await router.dispatch(EventData(component: ComponentID(seed: "boom"), event: "click"))
         guard case .fail(_, _, let fallback) = outcome else {
             Issue.record("expected a failure outcome")
             return
@@ -104,9 +104,9 @@ struct HandlerFailureTests {
     @Test("a non-throwing handler is unaffected — no try required at the call site")
     func nonThrowingHandlersStillWork() async {
         let router = EventRouter()
-        router.register(outcome: { _ in .redirect(to: "/fine") }, for: ComponentID("fine"))
+        router.register(outcome: { _ in .redirect(to: "/fine") }, for: ComponentID(seed: "fine"))
 
-        let outcome = await router.dispatch(EventData(component: ComponentID("fine"), event: "click"))
+        let outcome = await router.dispatch(EventData(component: ComponentID(seed: "fine"), event: "click"))
         #expect(!outcome.isFailure)
         #expect(outcome.navigates)
     }
@@ -114,9 +114,9 @@ struct HandlerFailureTests {
     @Test("a failure carries no fragments when no fallback is registered")
     func noFallbackNoFragments() async {
         let router = EventRouter()
-        router.register(outcome: { _ -> HandlerOutcome in throw Boom() }, for: ComponentID("boom"))
+        router.register(outcome: { _ -> HandlerOutcome in throw Boom() }, for: ComponentID(seed: "boom"))
 
-        let outcome = await router.dispatch(EventData(component: ComponentID("boom"), event: "click"))
+        let outcome = await router.dispatch(EventData(component: ComponentID(seed: "boom"), event: "click"))
         #expect(outcome.fragments.isEmpty)
         // exactly one frame: the error. nothing is invented to fill the gap.
         #expect(outcome.wireMessages.count == 1)
@@ -148,7 +148,7 @@ struct HandlerFailureWireTests {
     @Test("a throwing handler sends an error frame to the page")
     func failureReachesThePage() async throws {
         let router = EventRouter()
-        router.register(outcome: { _ -> HandlerOutcome in throw Boom() }, for: ComponentID("boom"))
+        router.register(outcome: { _ -> HandlerOutcome in throw Boom() }, for: ComponentID(seed: "boom"))
 
         try await withServer(
             requestRender: { _ in "<!DOCTYPE html><html><body>x</body></html>" },
@@ -161,7 +161,7 @@ struct HandlerFailureWireTests {
             defer { socket.cancel(with: .normalClosure, reason: nil) }
 
             try await socket.send(.string(
-                "{\"type\":\"event\",\"component\":\"boom\",\"event\":\"click\",\"data\":{}}"
+                "{\"type\":\"event\",\"component\":\"\(ComponentID(seed: "boom").value)\",\"event\":\"click\",\"data\":{}}"
             ))
             let reply = try await receiveText(socket)
             #expect(reply.contains("\"error\""), "got \(reply)")
@@ -172,10 +172,10 @@ struct HandlerFailureWireTests {
     @Test("a failure with a fallback sends the error and then the fallback fragment")
     func fallbackReachesThePage() async throws {
         let router = EventRouter()
-        router.register(outcome: { _ -> HandlerOutcome in throw Boom() }, for: ComponentID("boom"))
+        router.register(outcome: { _ -> HandlerOutcome in throw Boom() }, for: ComponentID(seed: "boom"))
         router.register(fallback: { _ in
             [FragmentUpdate(id: "boom", html: "<span>try again</span>")]
-        }, for: ComponentID("boom"))
+        }, for: ComponentID(seed: "boom"))
 
         try await withServer(
             requestRender: { _ in "<!DOCTYPE html><html><body>x</body></html>" },
@@ -188,7 +188,7 @@ struct HandlerFailureWireTests {
             defer { socket.cancel(with: .normalClosure, reason: nil) }
 
             try await socket.send(.string(
-                "{\"type\":\"event\",\"component\":\"boom\",\"event\":\"click\",\"data\":{}}"
+                "{\"type\":\"event\",\"component\":\"\(ComponentID(seed: "boom").value)\",\"event\":\"click\",\"data\":{}}"
             ))
             let first = try await receiveText(socket)
             #expect(first.contains("\"error\""), "got \(first)")
@@ -201,7 +201,7 @@ struct HandlerFailureWireTests {
     @Test("under `.log` the page is not told, and the socket stays ordered and open")
     func logPolicySendsNothing() async throws {
         let router = EventRouter()
-        router.register(outcome: { _ -> HandlerOutcome in throw Boom() }, for: ComponentID("boom"))
+        router.register(outcome: { _ -> HandlerOutcome in throw Boom() }, for: ComponentID(seed: "boom"))
 
         try await withServer(
             requestRender: { _ in "<!DOCTYPE html><html><body>x</body></html>" },
@@ -215,7 +215,7 @@ struct HandlerFailureWireTests {
             defer { socket.cancel(with: .normalClosure, reason: nil) }
 
             try await socket.send(.string(
-                "{\"type\":\"event\",\"component\":\"boom\",\"event\":\"click\",\"data\":{}}"
+                "{\"type\":\"event\",\"component\":\"\(ComponentID(seed: "boom").value)\",\"event\":\"click\",\"data\":{}}"
             ))
             // the failing event must produce no frame, so the very next frame on
             // this ordered connection is the pong for the ping sent after it.

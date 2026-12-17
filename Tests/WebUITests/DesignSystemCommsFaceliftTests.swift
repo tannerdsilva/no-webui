@@ -36,7 +36,7 @@ private func renderedWired(_ view: @autoclosure () -> some View) -> String {
 
 	@Test func mentionRootCarriesTheWiredPair() {
 		let html = renderedWired(WebUIMention(options: [.init("Dana", handle: "@dana")], id: "mn", onSelect: { _ in [] }))
-		#expect(html.hasPrefix("<div class=\"mention-dropdown\" data-component-id=\"mn\" data-event=\"click\">"))
+		#expect(html.hasPrefix("<div class=\"mention-dropdown\" data-component-id=\"\(ComponentID(seed: "mn").value)\" data-event=\"click\">"))
 	}
 
 	@Test func reactionsRootCarriesTheWiredPair() {
@@ -45,7 +45,7 @@ private func renderedWired(_ view: @autoclosure () -> some View) -> String {
 		#expect(plain.contains("<span class=\"reactions__count\">2</span>"))
 		#expect(plain.contains("<button class=\"reactions__more\" aria-label=\"Add reaction\">＋</button>"))
 		let wired = renderedWired(WebUIReactions(reactions: [.init("👍", count: 2)], id: "rx", onChange: { _ in [] }))
-		#expect(wired.hasPrefix("<div class=\"reactions\" data-component-id=\"rx\" data-event=\"click\">"))
+		#expect(wired.hasPrefix("<div class=\"reactions\" data-component-id=\"\(ComponentID(seed: "rx").value)\" data-event=\"click\">"))
 	}
 
 	@Test func typingIndicatorKeepsItsStatusRole() {
@@ -60,7 +60,7 @@ private func renderedWired(_ view: @autoclosure () -> some View) -> String {
 		#expect(html.hasPrefix("<div class=\"notification notification--read\">"))
 		#expect(html.contains("<span class=\"notification__icon\"><svg"))
 		let wired = renderedWired(WebUINotification(text: "x", id: "n1", onTap: { _ in [] }))
-		#expect(wired.hasPrefix("<div class=\"notification\" data-component-id=\"n1\" data-event=\"click\">"))
+		#expect(wired.hasPrefix("<div class=\"notification\" data-component-id=\"\(ComponentID(seed: "n1").value)\" data-event=\"click\">"))
 	}
 
 	@Test func toastStackIsALiveRegion() {
@@ -73,7 +73,7 @@ private func renderedWired(_ view: @autoclosure () -> some View) -> String {
 		#expect(plain.hasPrefix("<button class=\"bell\" aria-label=\"Notifications, 7 unread\">"))
 		#expect(plain.contains("<span class=\"bell__badge\">7</span>"))
 		let wired = renderedWired(WebUIBell(count: 3, id: "bl", onTap: { _ in [] }))
-		#expect(wired.hasPrefix("<button class=\"bell\" data-component-id=\"bl\" data-event=\"click\" aria-label=\"Notifications, 3 unread\">"))
+		#expect(wired.hasPrefix("<button class=\"bell\" data-component-id=\"\(ComponentID(seed: "bl").value)\" data-event=\"click\" aria-label=\"Notifications, 3 unread\">"))
 	}
 
 	// MARK: feedback & state

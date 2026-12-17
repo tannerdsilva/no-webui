@@ -346,7 +346,7 @@ func dropZoneContract() {
     #expect(!h.contains("folder:"))
     #expect(!h.contains("data-upload-name-template"))
     #expect(h.contains("data-upload-to=\"/upload/contract\""))
-    #expect(h.contains("data-component-id=\"up-a\""))
+    #expect(h.contains("data-component-id=\"\(ComponentID(seed: "up-a").value)\""))
     #expect(h.contains("data-event=\"upload-complete\""))
     #expect(h.contains("file-drop__title"))
     #expect(h.contains("type=\"file\""))
@@ -562,7 +562,7 @@ func accordionSelfWires() {
     let v = WebUIAccordion(items: [.init("One", open: true) { Text("body") }, .init("Two") { Text("b") }],
                            id: "acc", onToggle: { _ in [] })
     let h = v.markup.html
-    #expect(h.contains("data-component-id=\"acc\""))
+    #expect(h.contains("data-component-id=\"\(ComponentID(seed: "acc").value)\""))
     #expect(h.contains("data-event=\"click\""))
     #expect(h.contains("id=\"acc-item-0\""))
     #expect(h.contains("id=\"acc-item-1\""))
@@ -572,7 +572,7 @@ func accordionSelfWires() {
 func stepperSelfWires() {
     let v = Stepper(3, id: "s", onChange: { _ in [] })
     let h = v.markup.html
-    #expect(h.contains("data-component-id=\"s\""))
+    #expect(h.contains("data-component-id=\"\(ComponentID(seed: "s").value)\""))
     #expect(h.contains("data-event=\"click\""))
     #expect(h.contains("id=\"s-dec\""))
     #expect(h.contains("id=\"s-inc\""))
@@ -582,7 +582,7 @@ func stepperSelfWires() {
 func menuSelfWires() {
     let v = Menu(items: [MenuItem<String>("A"), MenuItem<String>("B")], id: "m", style: .menu, onSelect: { _, _ in [] })
     let h = v.markup.html
-    #expect(h.contains("data-component-id=\"m\""))
+    #expect(h.contains("data-component-id=\"\(ComponentID(seed: "m").value)\""))
     #expect(h.contains("id=\"m-item-0\""))
     #expect(h.contains("id=\"m-item-1\""))
 }
@@ -593,7 +593,7 @@ func menuSelfWires() {
 func bottomNavSelfWires() {
     let v = WebUIBottomNav(items: [.init("A", icon: .star), .init("B", icon: .star)], id: "bn", onSelect: { _ in [] })
     let h = v.markup.html
-    #expect(h.contains("data-component-id=\"bn\""))
+    #expect(h.contains("data-component-id=\"\(ComponentID(seed: "bn").value)\""))
     #expect(h.contains("data-event=\"click\""))
     #expect(h.contains("id=\"bn-item-0\""))
     #expect(h.contains("id=\"bn-item-1\""))
@@ -603,7 +603,7 @@ func bottomNavSelfWires() {
 func fabSelfWires() {
     let v = WebUIFab("Add", icon: .star, id: "f", onTap: { _ in [] })
     let h = v.markup.html
-    #expect(h.contains("data-component-id=\"f\""))
+    #expect(h.contains("data-component-id=\"\(ComponentID(seed: "f").value)\""))
     #expect(h.contains("data-event=\"click\""))
 }
 
@@ -611,7 +611,7 @@ func fabSelfWires() {
 func splitButtonSelfWires() {
     let v = WebUISplitButton("Save", id: "sb", onSelect: { _ in [] })
     let h = v.markup.html
-    #expect(h.contains("data-component-id=\"sb\""))
+    #expect(h.contains("data-component-id=\"\(ComponentID(seed: "sb").value)\""))
     #expect(h.contains("id=\"sb-main\""))
     #expect(h.contains("id=\"sb-caret\""))
 }
@@ -620,7 +620,7 @@ func splitButtonSelfWires() {
 func actionSheetSelfWires() {
     let v = WebUIActionSheet(actions: [.init("A"), .init("B", destructive: true)], id: "as", onSelect: { _ in [] })
     let h = v.markup.html
-    #expect(h.contains("data-component-id=\"as\""))
+    #expect(h.contains("data-component-id=\"\(ComponentID(seed: "as").value)\""))
     #expect(h.contains("id=\"as-item-0\""))
     #expect(h.contains("id=\"as-cancel\""))
 }
@@ -631,7 +631,7 @@ func dropdownSelfWires() {
     let h = v.markup.html
     // the id the engine dispatches to is the id the caller keyed on: the
     // button carries it, the wrapper does not, and no `-trigger` exists.
-    #expect(h.contains("<button class=\"dropdown__trigger\" id=\"dd\" data-component-id=\"dd\" data-event=\"click\">"))
+    #expect(h.contains("<button class=\"dropdown__trigger\" id=\"dd\" data-component-id=\"\(ComponentID(seed: "dd").value)\" data-event=\"click\">"))
     #expect(!h.contains("-trigger"), "the trigger id must be the component id, not a suffixed one")
     #expect(h.hasPrefix("<div class=\"dropdown\">"), "the wrapper must stay free of routing attributes")
 }
@@ -640,7 +640,7 @@ func dropdownSelfWires() {
 func lightboxSelfWires() {
     let v = WebUILightbox(image: "/i.png", id: "lb", onNavigate: { _ in [] })
     let h = v.markup.html
-    #expect(h.contains("data-component-id=\"lb\""))
+    #expect(h.contains("data-component-id=\"\(ComponentID(seed: "lb").value)\""))
     #expect(h.contains("id=\"lb-prev\""))
     #expect(h.contains("id=\"lb-next\""))
     #expect(h.contains("id=\"lb-close\""))
@@ -650,7 +650,7 @@ func lightboxSelfWires() {
 func contextMenuSelfWires() {
     let v = Menu(items: [MenuItem<String>("A")], id: "cm", style: .menu, onSelect: { _, _ in [] })
     let h = v.markup.html
-    #expect(h.contains("data-component-id=\"cm\""))
+    #expect(h.contains("data-component-id=\"\(ComponentID(seed: "cm").value)\""))
     #expect(h.contains("id=\"cm-item-0\""))
 }
 
@@ -659,7 +659,7 @@ func calendarSelfWires() {
     let v = WebUICalendar(month: "Jan", days: [.init(1), .init(2)], id: "cal", onChange: { _ in [] })
     let h = v.markup.html
     let days = (0..<2).map { MintedDOMTarget("cal").token.child("calendar.day").child($0).domID }
-    #expect(h.contains("data-component-id=\"cal\""))
+    #expect(h.contains("data-component-id=\"\(ComponentID(seed: "cal").value)\""))
     #expect(h.contains("id=\"\(days[0])\""))
     #expect(h.contains("id=\"\(days[1])\""))
 }
@@ -668,7 +668,7 @@ func calendarSelfWires() {
 func datePickerSelfWires() {
     let v = DatePicker(month: "Jan", days: [.init(1)], id: "dp", onChange: { _ in [] })
     let h = v.markup.html
-    #expect(h.contains("data-component-id=\"dp\""))
+    #expect(h.contains("data-component-id=\"\(ComponentID(seed: "dp").value)\""))
     #expect(h.contains("id=\"dp-day-0\""))
 }
 
@@ -677,7 +677,7 @@ func tzSelfWires() {
     let v = WebUITimeZonePicker(entries: [.init("UTC", offset: "+0")], id: "tz", onSelect: { _ in [] })
     let h = v.markup.html
     let entry = MintedDOMTarget("tz").token.child("time-zone-picker.entry").child(0).domID
-    #expect(h.contains("data-component-id=\"tz\""))
+    #expect(h.contains("data-component-id=\"\(ComponentID(seed: "tz").value)\""))
     #expect(h.contains("id=\"\(entry)\""))
 }
 
@@ -686,7 +686,7 @@ func countrySelfWires() {
     let v = WebUICountryPicker(entries: [.init(flag: "US", name: "USA", code: "+1", offset: "EST")], id: "c", onSelect: { _ in [] })
     let h = v.markup.html
     let row = MintedDOMTarget("c").token.child("country-picker.row").child(0).domID
-    #expect(h.contains("data-component-id=\"c\""))
+    #expect(h.contains("data-component-id=\"\(ComponentID(seed: "c").value)\""))
     #expect(h.contains("id=\"\(row)\""))
 }
 
@@ -694,7 +694,7 @@ func countrySelfWires() {
 func multiSelectSelfWires() {
     let v = WebUIMultiSelect(options: [.init("A"), .init("B")], id: "ms", onChange: { _ in [] })
     let h = v.markup.html
-    #expect(h.contains("data-component-id=\"ms\""))
+    #expect(h.contains("data-component-id=\"\(ComponentID(seed: "ms").value)\""))
     #expect(h.contains("id=\"ms-opt-0\""))
     #expect(h.contains("id=\"ms-opt-1\""))
 }
@@ -703,7 +703,7 @@ func multiSelectSelfWires() {
 func otpSelfWires() {
     let v = WebUIOTP(length: 4, id: "otp", onChange: { _ in [] })
     let h = v.markup.html
-    #expect(h.contains("data-component-id=\"otp-cell-0\""))
+    #expect(h.contains("data-component-id=\"\(ComponentID(seed: "otp-cell-0").value)\""))
     #expect(h.contains("id=\"otp-cell-0\""))
 }
 
@@ -711,7 +711,7 @@ func otpSelfWires() {
 func ratingSelfWires() {
     let v = WebUIRating(4, id: "r", onChange: { _ in [] })
     let h = v.markup.html
-    #expect(h.contains("data-component-id=\"r\""))
+    #expect(h.contains("data-component-id=\"\(ComponentID(seed: "r").value)\""))
     #expect(h.contains("id=\"r-star-1\""))
 }
 
@@ -721,16 +721,16 @@ func inlineEditSelfWires() {
     let h = v.markup.html
     // the save control owns the handler (clicking the root or the cancel
     // pencil must not save); the root keeps its id and the inline-edit marker.
-    #expect(h.contains("data-component-id=\"ie-save\""))
+    #expect(h.contains("data-component-id=\"\(ComponentID(seed: "ie-save").value)\""))
     #expect(h.contains("id=\"ie-save\""))
-    #expect(!h.contains("data-component-id=\"ie\""))
+    #expect(!h.contains("data-component-id=\"\(ComponentID(seed: "ie").value)\""))
 }
 
 @Test("WebUIChipInput self-wires remove buttons")
 func chipInputSelfWires() {
     let v = WebUIChipInput(chips: ["a", "b"], id: "ci", onChange: { _ in [] })
     let h = v.markup.html
-    #expect(h.contains("data-component-id=\"ci\""))
+    #expect(h.contains("data-component-id=\"\(ComponentID(seed: "ci").value)\""))
     #expect(h.contains("id=\"ci-chip-0\""))
 }
 
@@ -738,7 +738,7 @@ func chipInputSelfWires() {
 func tagSelfWires() {
     let v = WebUITag("beta", removable: true, id: "tg", onRemove: { _ in [] })
     let h = v.markup.html
-    #expect(h.contains("data-component-id=\"tg\""))
+    #expect(h.contains("data-component-id=\"\(ComponentID(seed: "tg").value)\""))
     #expect(h.contains("id=\"tg-remove\""))
 }
 
@@ -746,7 +746,7 @@ func tagSelfWires() {
 func reactionsSelfWires() {
     let v = WebUIReactions(reactions: [.init("👍", count: 1)], id: "rx", onChange: { _ in [] })
     let h = v.markup.html
-    #expect(h.contains("data-component-id=\"rx\""))
+    #expect(h.contains("data-component-id=\"\(ComponentID(seed: "rx").value)\""))
     #expect(h.contains("id=\"rx-r-0\""))
 }
 
@@ -754,21 +754,21 @@ func reactionsSelfWires() {
 func notificationSelfWires() {
     let v = WebUINotification(text: "n", id: "nt", onTap: { _ in [] })
     let h = v.markup.html
-    #expect(h.contains("data-component-id=\"nt\""))
+    #expect(h.contains("data-component-id=\"\(ComponentID(seed: "nt").value)\""))
 }
 
 @Test("WebUIBell self-wires on tap")
 func bellSelfWires() {
     let v = WebUIBell(count: 1, id: "b", onTap: { _ in [] })
     let h = v.markup.html
-    #expect(h.contains("data-component-id=\"b\""))
+    #expect(h.contains("data-component-id=\"\(ComponentID(seed: "b").value)\""))
 }
 
 @Test("WebUIMention self-wires options")
 func mentionSelfWires() {
     let v = WebUIMention(options: [.init("Alice", handle: "@a")], id: "mn", onSelect: { _ in [] })
     let h = v.markup.html
-    #expect(h.contains("data-component-id=\"mn\""))
+    #expect(h.contains("data-component-id=\"\(ComponentID(seed: "mn").value)\""))
     #expect(h.contains("id=\"mn-option-0\""))
 }
 
@@ -795,7 +795,7 @@ func dropdownOpenState() {
 
 @Test("WebUIDropdown renders a caller trigger verbatim")
 func dropdownCallerTrigger() {
-    let caller = "<button class=\"button button--ghost\" id=\"acct\" data-component-id=\"acct\" data-event=\"click\" type=\"button\" aria-haspopup=\"menu\" aria-expanded=\"false\"><span class=\"avatar avatar--sm\">TS</span><span class=\"button__label\">tanner</span></button>"
+    let caller = "<button class=\"button button--ghost\" id=\"acct\" data-component-id=\"\(ComponentID(seed: "acct").value)\" data-event=\"click\" type=\"button\" aria-haspopup=\"menu\" aria-expanded=\"false\"><span class=\"avatar avatar--sm\">TS</span><span class=\"button__label\">tanner</span></button>"
     let v = WebUIDropdown(isOpen: true,
                           trigger: { CallerControl(html: caller) },
                           panel: { Text("Sign out") })
@@ -808,13 +808,13 @@ func dropdownCallerTrigger() {
 
 @Test("WebUIDropdown injects nothing into a caller trigger given id + onSelect")
 func dropdownCallerTriggerWithoutInjection() {
-    let caller = "<span id=\"acct\" data-component-id=\"acct\" role=\"button\" aria-expanded=\"true\">tanner</span>"
+    let caller = "<span id=\"acct\" data-component-id=\"\(ComponentID(seed: "acct").value)\" role=\"button\" aria-expanded=\"true\">tanner</span>"
     let h = WebUIDropdown(id: "acct", onSelect: { _ in [] },
                           trigger: { CallerControl(html: caller) },
                           panel: { Text("x") }).markup.html
     #expect(h.contains(caller))
     #expect(!h.contains("data-event"), "this form emits no routing attributes; the caller's own stand")
-    #expect(h.components(separatedBy: "data-component-id=\"acct\"").count - 1 == 1,
+    #expect(h.components(separatedBy: "data-component-id=\"\(ComponentID(seed: "acct").value)\"").count - 1 == 1,
             "the component must not repeat the caller's handle")
 }
 

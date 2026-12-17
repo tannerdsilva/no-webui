@@ -49,22 +49,20 @@ extension WebUITestRoot {
 
 		// MARK: - the fold
 
-		@Test("a chain folds into one rule, in call order")
-		func chainFoldsIntoOneStyle() {
-			let merged = Style([.margin(.top, 3), .margin(.bottom, 1)])
+		@Test("a chain stacks into two rules, in call order")
+		func chainStacksTwoStyles() {
+			let top = Style([.margin(.top, 3)])
+			let bottom = Style([.margin(.bottom, 1)])
 			let html = Div { Text("x") }
-				.styled(Style([.margin(.top, 3)]))
-				.styled(Style([.margin(.bottom, 1)]))
+				.styled(top)
+				.styled(bottom)
 				.markup.html
-			// a chain that stacked rules would leave both class tokens on the
-			// element; the merged token is the proof that one rule carries both
-			// declarations.
-			#expect(html == "<div class=\"\(merged.token.cssClass)\">x</div>", "got: \(html)")
-			#expect(
-				StyleCompiler.compile([merged]).css
-					.contains(".\(merged.token.cssClass){margin-top:var(--space-3);margin-bottom:var(--space-1);}"),
-				"got: \(StyleCompiler.compile([merged]).css)"
-			)
+			// the fold is gone: both class tokens stay on the element and each
+			// single-member rule ships, in call order.
+			#expect(html == "<div class=\"\(top.token.cssClass) \(bottom.token.cssClass)\">x</div>", "got: \(html)")
+			let sheet = StyleCompiler.compile([top, bottom]).css
+			#expect(sheet.contains(".\(top.token.cssClass){margin-top:var(--space-3);}"), "got: \(sheet)")
+			#expect(sheet.contains(".\(bottom.token.cssClass){margin-bottom:var(--space-1);}"), "got: \(sheet)")
 		}
 
 		@Test("the axis overload composes two declarations on that axis")

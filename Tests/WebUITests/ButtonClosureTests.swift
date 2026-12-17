@@ -55,7 +55,7 @@ extension WebUITestRoot {
 
 			#expect(html.contains("id=\"b\""), "got: \(html)")
 			#expect(html.contains("type=\"button\""), "got: \(html)")
-			#expect(html.contains("data-component-id=\"b\""), "got: \(html)")
+			#expect(html.contains("data-component-id=\"\(ComponentID(seed: "b").value)\""), "got: \(html)")
 			#expect(html.contains("data-event=\"click\""), "got: \(html)")
 			#expect(html.contains("<span>x</span>"), "got: \(html)")
 		}
@@ -76,7 +76,7 @@ extension WebUITestRoot {
 			let html = render(Button("Go", type: .submit, action: { }))
 
 			#expect(html.contains("type=\"submit\""), "got: \(html)")
-			#expect(html.contains("data-component-id=\"c0\""), "got: \(html)")
+			#expect(html.contains("data-component-id=\"\(ComponentID(IDToken(rawHash: 0)).value)\""), "got: \(html)")
 			#expect(html.contains("data-event=\"click\""), "got: \(html)")
 		}
 
@@ -84,11 +84,11 @@ extension WebUITestRoot {
 
 		@Test("routing wins the binding and leaves the markup id alone")
 		func routingWinsTheBinding() {
-			let html = render(Button("Go", id: "go", routing: "nav", action: { }))
+			let html = render(Button("Go", id: "go", routing: ComponentID(seed: "nav"), action: { }))
 
 			#expect(html.contains("id=\"go\""), "got: \(html)")
-			#expect(html.contains("data-component-id=\"nav\""), "got: \(html)")
-			#expect(!html.contains("data-component-id=\"go\""), "got: \(html)")
+			#expect(html.contains("data-component-id=\"\(ComponentID(seed: "nav").value)\""), "got: \(html)")
+			#expect(!html.contains("data-component-id=\"\(ComponentID(seed: "go").value)\""), "got: \(html)")
 		}
 
 		@Test("a button with no action emits no routing pair")
@@ -109,10 +109,10 @@ extension WebUITestRoot {
 				Button("Go", id: "go", action: { seen.withLock { $0 += 1 } }),
 				router: router
 			)
-			#expect(html.contains("data-component-id=\"go\""), "got: \(html)")
+			#expect(html.contains("data-component-id=\"\(ComponentID(seed: "go").value)\""), "got: \(html)")
 			#expect(router.handlerCount == 1, "got: \(router.handlerCount)")
 
-			let outcome = await router.dispatch(EventData(component: ComponentID("go"), event: .click))
+			let outcome = await router.dispatch(EventData(component: ComponentID(seed: "go"), event: .click))
 			if case .refresh = outcome {
 				// the body ran, the page re-renders.
 			} else {

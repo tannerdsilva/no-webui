@@ -55,7 +55,7 @@ extension WebUITestRoot {
 
 		/// the frame the engine sends for a container named `menu`.
 		private func frame(_ wire: String) -> EventData {
-			EventData(component: "menu", event: .click, data: ["actionKey": .string(wire)])
+			EventData(component: ComponentID(seed: "menu"), event: .click, data: ["actionKey": .string(wire)])
 		}
 
 		// MARK: - the derived decoder
@@ -66,7 +66,7 @@ extension WebUITestRoot {
 			for action in actions {
 				let wire = ActionKey(MenuAction.family, action.parts).wireID
 				let key = try #require(ActionKey(wireID: wire))
-				let decoded = MenuAction(key: key, event: EventData(component: "menu", event: .click))
+				let decoded = MenuAction(key: key, event: EventData(component: ComponentID(seed: "menu"), event: .click))
 				#expect(decoded == action, "\(wire) did not round-trip")
 			}
 		}
@@ -74,16 +74,16 @@ extension WebUITestRoot {
 		@Test("another family's frame is isolated")
 		func familyMismatchIsIsolated() {
 			let key = ActionKey("other", [ActionPart("pin"), ActionPart("s1")])
-			#expect(MenuAction(key: key, event: EventData(component: "other", event: .click)) == nil)
+			#expect(MenuAction(key: key, event: EventData(component: ComponentID(seed: "other"), event: .click)) == nil)
 		}
 
 		@Test("a short frame or an unknown verb is refused")
 		func malformedSlotsAreRefused() {
 			let short = ActionKey("menu", [ActionPart("pin")])
-			#expect(MenuAction(key: short, event: EventData(component: "menu", event: .click)) == nil)
+			#expect(MenuAction(key: short, event: EventData(component: ComponentID(seed: "menu"), event: .click)) == nil)
 
 			let unknown = ActionKey("menu", [ActionPart("nope"), ActionPart("s1")])
-			#expect(MenuAction(key: unknown, event: EventData(component: "menu", event: .click)) == nil)
+			#expect(MenuAction(key: unknown, event: EventData(component: ComponentID(seed: "menu"), event: .click)) == nil)
 		}
 
 		// MARK: - the container's decode
@@ -99,7 +99,7 @@ extension WebUITestRoot {
 				},
 				in: RenderContext(router: router)
 			)
-			#expect(markup.contains("data-component-id=\"menu\""), "got: \(markup)")
+			#expect(markup.contains("data-component-id=\"\(ComponentID(seed: "menu").value)\""), "got: \(markup)")
 
 			// `menu~pin~` has an empty trailing slot: `ActionKey` refuses it.
 			let outcome = await router.dispatch(frame("menu~pin~"))
@@ -148,7 +148,7 @@ extension WebUITestRoot {
 				},
 				in: RenderContext(router: router)
 			)
-			#expect(markup.contains("data-component-id=\"menu\""), "the container routes under its own id: \(markup)")
+			#expect(markup.contains("data-component-id=\"\(ComponentID(seed: "menu").value)\""), "the container routes under its own id: \(markup)")
 
 			let outcome = await router.dispatch(frame("menu~pin~s1"))
 			#expect(seen.withLock { $0 } == .pin("s1"), "the handler did not receive the typed action")

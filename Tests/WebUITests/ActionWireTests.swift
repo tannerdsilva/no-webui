@@ -124,7 +124,7 @@ extension WebUITestRoot {
 			}
 
 			let outcome = await router.dispatch(
-				EventData(component: ComponentID(action.key.wireID), event: .click)
+				EventData(component: ComponentID(seed: action.key.wireID), event: .click)
 			)
 
 			#expect(seen.withLock { $0 } == action)
@@ -141,7 +141,7 @@ extension WebUITestRoot {
 				return []
 			}
 
-			_ = await router.dispatch(EventData(component: ComponentID(FixtureAction.open.key.wireID), event: .click))
+			_ = await router.dispatch(EventData(component: ComponentID(seed: FixtureAction.open.key.wireID), event: .click))
 			#expect(seen.withLock { $0 } == .open)
 		}
 
@@ -157,10 +157,10 @@ extension WebUITestRoot {
 			}
 			let action = FixtureAction.edit("conn-1")
 
-			_ = await router.dispatch(EventData(component: ComponentID(action.key.wireID), event: .click), in: .default)
+			_ = await router.dispatch(EventData(component: ComponentID(seed: action.key.wireID), event: .click), in: .default)
 			#expect(seen.withLock { $0 } == 0)
 
-			_ = await router.dispatch(EventData(component: ComponentID(action.key.wireID), event: .click), in: page)
+			_ = await router.dispatch(EventData(component: ComponentID(seed: action.key.wireID), event: .click), in: page)
 			#expect(seen.withLock { $0 } == 1)
 		}
 
@@ -168,7 +168,7 @@ extension WebUITestRoot {
 		func exactIDPrecedence() async {
 			let router = EventRouter()
 			let action = FixtureAction.edit("conn-1")
-			let wireID = ComponentID(action.key.wireID)
+			let wireID = ComponentID(seed: action.key.wireID)
 			let plain = Mutex(0)
 			let family = Mutex(0)
 
@@ -199,7 +199,7 @@ extension WebUITestRoot {
 			}
 
 			let outcome = await router.dispatch(
-				EventData(component: "other~edit~Y29ubi0x", event: .click)
+				EventData(component: ComponentID(seed: "other~edit~Y29ubi0x"), event: .click)
 			)
 
 			#expect(outcome.fragments.isEmpty)
@@ -219,7 +219,7 @@ extension WebUITestRoot {
 			// the family is registered; the slots do not split (a trailing empty
 			// segment), so the frame is one this server could not have minted.
 			let outcome = await router.dispatch(
-				EventData(component: "fixture~edit~", event: .click)
+				EventData(component: ComponentID(seed: "fixture~edit~"), event: .click)
 			)
 
 			#expect(outcome.fragments.isEmpty)
@@ -254,7 +254,7 @@ extension WebUITestRoot {
 				Div { Text("row") }.action(action).markup.html
 			}
 
-			#expect(html.contains("data-component-id=\"\(action.key.wireID)\""), "got: \(html)")
+			#expect(html.contains("data-component-id=\"\(ComponentID(seed: action.key.wireID).value)\""), "got: \(html)")
 			#expect(html.contains("data-event=\"click\""), "got: \(html)")
 			#expect(router.handlerCount == 0, "rendering is a pure function — registration is the router's job")
 		}

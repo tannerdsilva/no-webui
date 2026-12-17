@@ -139,11 +139,11 @@ struct ElementAttributeTests {
 	}
 
 	@Test func wireExpands() {
-		let wire = Wire(ComponentID("counter"), on: .click)
-		#expect(text(.wire(wire)) == " data-component-id=\"counter\" data-event=\"click\"")
+		let wire = Wire(ComponentID(seed: "counter"), on: .click)
+		#expect(text(.wire(wire)) == " data-component-id=\"\(ComponentID(seed: "counter").value)\" data-event=\"click\"")
 
-		let submit = Wire(ComponentID("form-1"), on: .submit)
-		#expect(text(.wire(submit)) == " data-component-id=\"form-1\" data-event=\"submit\"")
+		let submit = Wire(ComponentID(seed: "form-1"), on: .submit)
+		#expect(text(.wire(submit)) == " data-component-id=\"\(ComponentID(seed: "form-1").value)\" data-event=\"submit\"")
 	}
 
 	// MARK: - class and style fold

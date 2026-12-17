@@ -88,7 +88,7 @@ struct RenderSessionTests {
 
         // both pages minted `c0` — the id is scoped to the session, not global,
         // so the same id names a different handler in each page.
-        let click = EventData(component: ComponentID("c0"), event: "click")
+        let click = EventData(component: ComponentID(IDToken(rawHash: 0)), event: "click")
         let fromA = await router.handle(click, in: pageA)
         let fromB = await router.handle(click, in: pageB)
 
@@ -132,16 +132,16 @@ struct RenderSessionTests {
         // session reset can no longer delete it.
         let landed = router.register(
             { _ in [FragmentUpdate(id: "boot", html: "boot")] },
-            for: ComponentID("boot")
+            for: ComponentID(seed: "boot")
         )
         #expect(landed, "a host registration before the seal must land")
         #expect(router.hostHandlerCount == 1)
         #expect(router.handlerCount(in: .default) == 1, "the host table is not a write into .default")
 
-        let updates = await router.handle(EventData(component: ComponentID("c0"), event: "click"))
+        let updates = await router.handle(EventData(component: ComponentID(IDToken(rawHash: 0)), event: "click"))
         #expect(updates.first?.id == "hit")
 
-        let boot = await router.handle(EventData(component: ComponentID("boot"), event: "click"))
+        let boot = await router.handle(EventData(component: ComponentID(seed: "boot"), event: "click"))
         #expect(boot.first?.id == "boot", "a no-session registration must be reachable from the tokenless path")
     }
 
@@ -157,7 +157,7 @@ struct RenderSessionTests {
 
         // the newest page is still live and still accepts registrations.
         let newest = RenderSessionID("p9")
-        router.register({ _ in [] }, for: ComponentID("x"), in: newest)
+        router.register({ _ in [] }, for: ComponentID(seed: "x"), in: newest)
         #expect(router.handlerCount(in: newest) == 1)
     }
 
@@ -188,7 +188,7 @@ struct RenderSessionTests {
         // the hand-wired shape: registered outside any render pass.
         router.register(
             { _ in [FragmentUpdate(id: "hit", html: "hit")] },
-            for: ComponentID("boot"), in: .default
+            for: ComponentID(seed: "boot"), in: .default
         )
         #expect(router.handlerCount(in: .default) == 1)
 
@@ -208,7 +208,7 @@ struct RenderSessionTests {
         #expect(first == second, "the same page must mint the same ids on every render")
 
         // the host's handler still routes after the re-render.
-        let out = await router.handle(EventData(component: ComponentID("boot"), event: "click"))
+        let out = await router.handle(EventData(component: ComponentID(seed: "boot"), event: "click"))
         #expect(out.first?.id == "hit")
 
         router.begin(.default)  // the plain reset is unchanged
@@ -222,14 +222,14 @@ struct RenderSessionTests {
         let router = EventRouter()
         router.register(
             { _ in [FragmentUpdate(id: "old", html: "old")] },
-            for: ComponentID("c0"), in: .default
+            for: ComponentID(seed: "c0"), in: .default
         )
         router.begin(.default, preservingRegistrations: true)
         router.register(
             { _ in [FragmentUpdate(id: "new", html: "new")] },
-            for: ComponentID("c0"), in: .default
+            for: ComponentID(seed: "c0"), in: .default
         )
-        let out = await router.handle(EventData(component: ComponentID("c0"), event: "click"))
+        let out = await router.handle(EventData(component: ComponentID(seed: "c0"), event: "click"))
         #expect(out.first?.id == "new")
         #expect(router.handlerCount(in: .default) == 1)
     }
@@ -238,10 +238,10 @@ struct RenderSessionTests {
     func preservingBeginStaysBounded() {
         let router = EventRouter()
         let session = RenderSessionID("churn")
-        router.register({ _ in [] }, for: ComponentID("boot"), in: session)
+        router.register({ _ in [] }, for: ComponentID(seed: "boot"), in: session)
         for _ in 0..<2_000 {
             router.begin(session, preservingRegistrations: true)
-            router.register({ _ in [] }, for: ComponentID("c0"), in: session)
+            router.register({ _ in [] }, for: ComponentID(seed: "c0"), in: session)
         }
         #expect(router.handlerCount(in: session) == 2, "keys are overwritten, not appended")
     }

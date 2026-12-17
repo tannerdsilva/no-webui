@@ -176,11 +176,11 @@ struct CoreDrawerTests {
 			}.markup.html
 		}
 
-		#expect(attributeValues(of: "data-component-id", in: html) == ["d1-close"], "got: \(html)")
+		#expect(attributeValues(of: "data-component-id", in: html) == [ComponentID(seed: "d1-close").value], "got: \(html)")
 		#expect(attributeValues(of: "data-event", in: html) == ["click"], "got: \(html)")
 		#expect(html.contains("data-dismiss"), "the client-side dismissal marker went missing: \(html)")
 
-		let updates = await router.handle(EventData(component: "d1-close", event: "click", data: [:]))
+		let updates = await router.handle(EventData(component: ComponentID(seed: "d1-close"), event: "click", data: [:]))
 		#expect(updates.isEmpty)
 		let fired = await probe.count
 		#expect(fired == 1, "the routed click did not reach onDismiss exactly once, got \(fired)")

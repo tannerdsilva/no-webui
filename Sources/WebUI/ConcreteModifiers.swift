@@ -197,14 +197,11 @@ public struct StableIDEventHandlerModifier: ViewModifier {
             return
         }
         let mark = buffer.mark
-        context.register(handler: handler, for: ComponentID(componentID))
-        buffer.addAttribute(attributeText)
+        let component = ComponentID(spellingOrSeed: componentID)
+        context.register(handler: handler, for: component)
+        buffer.addAttribute("data-component-id=\"\(htmlEscape(component.value))\" data-event=\"\(htmlEscape(event.rawValue))\"")
         content.render(into: &buffer)
         buffer.settlePendingAttributes(from: mark)
-    }
-
-    private var attributeText: String {
-        "data-component-id=\"\(htmlEscape(componentID))\" data-event=\"\(htmlEscape(event.rawValue))\""
     }
 }
 
@@ -249,9 +246,21 @@ public struct ControlModifier: ViewModifier {
     public let componentID: String
     public let event: HTMLEvent
     public let handler: OutcomeHandler
+    /// the one identity both the registration and the emitted pair read: the
+    /// string door folds its seed, a typed door keeps its token.
+    private let resolved: ComponentID
 
     public init(componentID: String, event: HTMLEvent, handler: @escaping OutcomeHandler) {
         self.componentID = componentID
+        self.resolved = ComponentID(spellingOrSeed: componentID)
+        self.event = event
+        self.handler = handler
+    }
+
+    /// a control named by an already-resolved identity (the typed doors).
+    init(id: ComponentID, event: HTMLEvent, handler: @escaping OutcomeHandler) {
+        self.componentID = id.value
+        self.resolved = id
         self.event = event
         self.handler = handler
     }
@@ -266,15 +275,11 @@ public struct ControlModifier: ViewModifier {
     public func decorate<C: View>(_ content: C, into buffer: inout HTMLBuffer) {
         let mark = buffer.mark
         if var context = RenderContext.current {
-            context.register(outcome: handler, for: ComponentID(componentID))
+            context.register(outcome: handler, for: resolved)
         }
-        buffer.addAttribute(attributeText)
+        buffer.addAttribute("data-component-id=\"\(htmlEscape(resolved.value))\" data-event=\"\(htmlEscape(event.rawValue))\"")
         content.render(into: &buffer)
         buffer.settlePendingAttributes(from: mark)
-    }
-
-    private var attributeText: String {
-        "data-component-id=\"\(htmlEscape(componentID))\" data-event=\"\(htmlEscape(event.rawValue))\""
     }
 }
 
@@ -329,7 +334,7 @@ extension View {
         on event: HTMLEvent = .click,
         perform handler: @escaping OutcomeHandler
     ) -> ViewNode {
-        control(id: target.idToken, on: event, perform: handler)
+        decorating(with: ControlModifier(id: ComponentID(target), event: event, handler: handler))
     }
 
     /// Wire this control under a compile-time dom target, to a
@@ -339,7 +344,7 @@ extension View {
         on event: HTMLEvent = .click,
         fragments handler: @escaping EventHandler
     ) -> ViewNode {
-        control(id: target.idToken, on: event, fragments: handler)
+        control(target: target, on: event, perform: { event in .fragments(await handler(event)) })
     }
 
     /// Wire this control under its 8-byte identity.
@@ -348,7 +353,7 @@ extension View {
         on event: HTMLEvent = .click,
         perform handler: @escaping OutcomeHandler
     ) -> ViewNode {
-        control(id: token.domID, on: event, perform: handler)
+        decorating(with: ControlModifier(id: ComponentID(token), event: event, handler: handler))
     }
 
     /// Wire this control under its 8-byte identity, to a fragment-returning
@@ -358,7 +363,7 @@ extension View {
         on event: HTMLEvent = .click,
         fragments handler: @escaping EventHandler
     ) -> ViewNode {
-        control(id: token.domID, on: event, fragments: handler)
+        control(token: token, on: event, perform: { event in .fragments(await handler(event)) })
     }
 
     /// Wire this control under a declaration-site element id.
@@ -367,7 +372,7 @@ extension View {
         on event: HTMLEvent = .click,
         perform handler: @escaping OutcomeHandler
     ) -> ViewNode {
-        control(id: elementID.domID, on: event, perform: handler)
+        decorating(with: ControlModifier(id: ComponentID(elementID.token), event: event, handler: handler))
     }
 
     /// Wire this control under a declaration-site element id, to a
@@ -377,7 +382,7 @@ extension View {
         on event: HTMLEvent = .click,
         fragments handler: @escaping EventHandler
     ) -> ViewNode {
-        control(id: elementID.domID, on: event, fragments: handler)
+        control(elementID: elementID, on: event, perform: { event in .fragments(await handler(event)) })
     }
 }
 

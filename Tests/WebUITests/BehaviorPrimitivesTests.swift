@@ -329,17 +329,17 @@ struct BehaviorPrimitivesTests {
 	func selectionQuote() {
 		#expect(SelectionQuoteAttribute.name == "data-selection-quote")
 		#expect(
-			SelectionQuote(component: ComponentID("selection-context-add")).attribute().value
-				== "selection-context-add|Reply with Section"
+			SelectionQuote(component: ComponentID(seed: "selection-context-add")).attribute().value
+				== "\(ComponentID(seed: "selection-context-add").value)|Reply with Section"
 		)
 		#expect(
-			SelectionQuote(component: ComponentID("quote"), label: "Quote").attribute().value
-				== "quote|Quote"
+			SelectionQuote(component: ComponentID(seed: "quote"), label: "Quote").attribute().value
+				== "\(ComponentID(seed: "quote").value)|Quote"
 		)
 		let html = Element(.div) { Text("x") }
-			.selectionQuote(ComponentID("selection-context-add"))
+			.selectionQuote(ComponentID(seed: "selection-context-add"))
 			.markup.html
-		#expect(html.contains(" data-selection-quote=\"selection-context-add|Reply with Section\""))
+		#expect(html.contains(" data-selection-quote=\"\(ComponentID(seed: "selection-context-add").value)|Reply with Section\""))
 	}
 
 	// MARK: - the rules the register rests on

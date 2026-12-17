@@ -156,7 +156,7 @@ struct HeadlessOverlayTests {
 				.markup.html
 		}
 		#expect(router.handlerCount == 1, "the container registered \(router.handlerCount) handlers")
-		#expect(html.contains("data-component-id=\"actions\""), "the menu root did not route: \(html)")
+		#expect(html.contains("data-component-id=\"\(ComponentID(seed: "actions").value)\""), "the menu root did not route: \(html)")
 		#expect(html.contains("data-event=\"click\""), "the container did not declare its event: \(html)")
 		#expect(html.contains("role=\"menu\""), "the menu root lost its role: \(html)")
 		#expect(html.contains("data-dismiss"), "the menu root lost its dismiss marker: \(html)")

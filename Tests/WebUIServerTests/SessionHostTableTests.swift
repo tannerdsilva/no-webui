@@ -119,7 +119,7 @@ private struct Ping: Action {
 }
 
 private func click(_ id: String) -> EventData {
-	EventData(component: ComponentID(id), event: .click)
+	EventData(component: ComponentID(seed: id), event: .click)
 }
 
 // MARK: - the router-level contract
@@ -138,7 +138,7 @@ struct SessionHostTableTests {
 		let bootLanded = router.register({ _ in
 			tags.record("host")
 			return [FragmentUpdate(id: "host-out", html: "host")]
-		}, for: ComponentID("boot-btn"))
+		}, for: ComponentID(seed: "boot-btn"))
 		#expect(bootLanded, "a pre-seal host registration must land")
 
 		// the render pass: an explicit session, which is a session table.
@@ -147,7 +147,7 @@ struct SessionHostTableTests {
 		router.register({ _ in
 			tags.record("render")
 			return [FragmentUpdate(id: "render-out", html: "render")]
-		}, for: ComponentID("c0"), in: session)
+		}, for: ComponentID(seed: "c0"), in: session)
 
 		#expect(router.hostHandlerCount == 1)
 		#expect(router.handlerCount(in: session) == 1, "the host table must not be counted as a session handler")
@@ -182,14 +182,14 @@ struct SessionHostTableTests {
 		router.register({ _ in
 			tags.record("host")
 			return [FragmentUpdate(id: "host-out", html: "host")]
-		}, for: ComponentID("dup"))
+		}, for: ComponentID(seed: "dup"))
 
 		let session = RenderSessionID("page-shadow")
 		router.begin(session)
 		router.register({ _ in
 			tags.record("render")
 			return [FragmentUpdate(id: "render-out", html: "render")]
-		}, for: ComponentID("dup"), in: session)
+		}, for: ComponentID(seed: "dup"), in: session)
 
 		let shadowed = await router.dispatch(click("dup"), in: session)
 		#expect(shadowed.fragments.first?.id == "render-out", "the session's registration must win the id")
@@ -219,11 +219,11 @@ struct SessionHostTableTests {
 		router.register({ _ in
 			tags.record("a")
 			return [FragmentUpdate(id: "a-out", html: "a")]
-		}, for: ComponentID("c0"), in: tenantA)
+		}, for: ComponentID(seed: "c0"), in: tenantA)
 		router.register({ _ in
 			tags.record("b")
 			return [FragmentUpdate(id: "b-out", html: "b")]
-		}, for: ComponentID("c0"), in: tenantB)
+		}, for: ComponentID(seed: "c0"), in: tenantB)
 
 		// the same id in two sessions, in flight at the same time: the router's
 		// state is behind one lock, so an interleaving that answered from the
@@ -252,11 +252,11 @@ struct SessionHostTableTests {
 		router.register({ _ in
 			tags.record("real")
 			return [FragmentUpdate(id: "real-out", html: "real")]
-		}, for: ComponentID("only-real"), in: real)
+		}, for: ComponentID(seed: "only-real"), in: real)
 		router.register({ _ in
 			tags.record("host")
 			return [FragmentUpdate(id: "host-out", html: "host")]
-		}, for: ComponentID("boot"))
+		}, for: ComponentID(seed: "boot"))
 
 		// a token the server never minted (or one whose session was reaped): the
 		// id exists in ANOTHER session's table and must not resolve there.
@@ -282,7 +282,7 @@ struct SessionHostTableTests {
 		let bootLanded = router.register({ _ in
 			tags.record("boot")
 			return [FragmentUpdate(id: "boot-out", html: "boot")]
-		}, for: ComponentID("boot"))
+		}, for: ComponentID(seed: "boot"))
 		#expect(bootLanded)
 		#expect(router.hostHandlerCount == 1)
 		#expect(!router.hostRegistrationsSealed)
@@ -298,16 +298,16 @@ struct SessionHostTableTests {
 		let lateLanded = router.register({ _ in
 			tags.record("late")
 			return [FragmentUpdate(id: "late-out", html: "late")]
-		}, for: ComponentID("late"))
+		}, for: ComponentID(seed: "late"))
 		#expect(!lateLanded, "a registration after the seal must be refused")
 		#expect(router.hostHandlerCount == 1, "the refused registration must not grow the table")
 		#expect(lines.saw(.error, containing: "host registrations are sealed"), "the refusal is logged at error level")
 
 		// a fallback is a host write too: refusing it silently would be the
 		// silent drop this door exists to prevent.
-		let lateFallback = router.register(fallback: { _ in [] }, for: ComponentID("late"))
+		let lateFallback = router.register(fallback: { _ in [] }, for: ComponentID(seed: "late"))
 		#expect(!lateFallback)
-		#expect(lines.saw(.error, containing: "fallback for 'late'"))
+		#expect(lines.saw(.error, containing: "fallback for '\(ComponentID(seed: "late").value)'"))
 
 		// and nothing landed: the late id routes nowhere, and its body never runs.
 		let dropped = await router.dispatch(click("late"), in: .default)
@@ -329,13 +329,13 @@ struct SessionHostTableTests {
 			return []
 		}
 
-		router.register(fallback: { _ in [FragmentUpdate(id: "host-fallback", html: "host-fallback")] }, for: ComponentID("wired"))
-		router.register(outcome: { _ in throw Boom() }, for: ComponentID("wired"))
+		router.register(fallback: { _ in [FragmentUpdate(id: "host-fallback", html: "host-fallback")] }, for: ComponentID(seed: "wired"))
+		router.register(outcome: { _ in throw Boom() }, for: ComponentID(seed: "wired"))
 
 		let session = RenderSessionID("page-fallback")
 		router.begin(session)
 		// the session registers a page-owned fallback for the same id: it wins.
-		router.register(fallback: { _ in [FragmentUpdate(id: "session-fallback", html: "session-fallback")] }, for: ComponentID("wired"), in: session)
+		router.register(fallback: { _ in [FragmentUpdate(id: "session-fallback", html: "session-fallback")] }, for: ComponentID(seed: "wired"), in: session)
 
 		let fromSession = await router.dispatch(click("wired"), in: session)
 		#expect(fromSession.isFailure)
@@ -356,12 +356,12 @@ struct SessionHostTableTests {
 		captured.logLevel = .trace
 		let router = EventRouter(logger: Logger(label: "webui.tests.hosttable.cap") { _ in captured }, maxHandlers: 2)
 
-		let first = router.register({ _ in [] }, for: ComponentID("a"))
-		let second = router.register({ _ in [] }, for: ComponentID("b"))
+		let first = router.register({ _ in [] }, for: ComponentID(seed: "a"))
+		let second = router.register({ _ in [] }, for: ComponentID(seed: "b"))
 		#expect(first && second)
 		#expect(router.hostHandlerCount == 2)
 
-		let third = router.register({ _ in [] }, for: ComponentID("c"))
+		let third = router.register({ _ in [] }, for: ComponentID(seed: "c"))
 		#expect(!third, "a NEW host id past the cap must be refused")
 		#expect(router.hostHandlerCount == 2)
 		#expect(captured.saw(.error, containing: "host handler cap reached"))
@@ -369,7 +369,7 @@ struct SessionHostTableTests {
 		// re-registering an id the table already carries is an overwrite, not
 		// growth: the cap must not refuse it, or a host whose boot routine runs
 		// twice would lose a control it already wired.
-		let overwrite = router.register({ _ in [FragmentUpdate(id: "a2", html: "a2")] }, for: ComponentID("a"))
+		let overwrite = router.register({ _ in [FragmentUpdate(id: "a2", html: "a2")] }, for: ComponentID(seed: "a"))
 		#expect(overwrite)
 		#expect(router.hostHandlerCount == 2)
 	}
@@ -417,7 +417,7 @@ struct SessionHostTableTests {
 	func hostTableIsNotCopiedPerSession() {
 		let router = EventRouter()
 		for index in 0..<10 {
-			let landed = router.register({ _ in [] }, for: ComponentID("host-\(index)"))
+			let landed = router.register({ _ in [] }, for: ComponentID(seed: "host-\(index)"))
 			#expect(landed)
 		}
 		#expect(router.hostHandlerCount == 10)
@@ -462,7 +462,7 @@ struct HostTableServerTests {
 				HTTPResponse(
 					UnsafeMarkup.trusted(
 						"""
-						<!doctype html><html><body><div id="boot-btn" data-component-id="boot-btn" data-event="click">boot</div></body></html>
+						<!doctype html><html><body><div id="boot-btn" data-component-id="\(ComponentID(seed: "boot-btn").value)" data-event="click">boot</div></body></html>
 						"""
 					)
 				)
@@ -478,7 +478,7 @@ struct HostTableServerTests {
 		let bootLanded = router.register({ _ in
 			tags.record("boot")
 			return [FragmentUpdate(id: "boot-out", html: "<span id=\"boot-out\">boot-ok</span>")]
-		}, for: ComponentID("boot-btn"))
+		}, for: ComponentID(seed: "boot-btn"))
 		#expect(bootLanded, "the host's boot wiring must land before the server starts")
 
 		let port = try await hostFreePort(base: 53_100)
@@ -501,7 +501,7 @@ struct HostTableServerTests {
 			#expect(router.hostHandlerCount == 1)
 
 			// a registration arriving after serve is refused, not landed.
-			let late = router.register({ _ in [] }, for: ComponentID("late"))
+			let late = router.register({ _ in [] }, for: ComponentID(seed: "late"))
 			#expect(!late)
 			#expect(router.hostHandlerCount == 1)
 			#expect(lines.saw(.error, containing: "host registrations are sealed"))
@@ -512,7 +512,7 @@ struct HostTableServerTests {
 			// can answer it.
 			let socket = try HostSocket(port: port, cookie: "")
 			defer { socket.cancel() }
-			try await socket.send(hostEventFrame(component: "boot-btn", token: ""))
+			try await socket.send(hostEventFrame(component: ComponentID(seed: "boot-btn").value, token: ""))
 			let reply = try await socket.receiveText(bounded: .seconds(10))
 			#expect(reply.contains("boot-out"), "the boot-wired handler must answer; got \(reply)")
 			#expect(tags.all == ["boot"])

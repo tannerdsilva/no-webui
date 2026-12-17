@@ -42,7 +42,7 @@ private struct VanishedRegionPage: Responder {
 		router.register(outcome: { _ in
 			fixture.collapse()
 			return .refresh
-		}, for: ComponentID("bump"), in: session)
+		}, for: ComponentID(seed: "bump"), in: session)
 
 		var regions = #"<div id="i-0000000a" data-component-id="i-0000000a">"#
 		if !fixture.isCollapsed {

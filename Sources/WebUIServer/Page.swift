@@ -199,7 +199,7 @@ public final class StatefulPageSession<Page: StatefulPage>: Sendable {
 	/// `data-component-id` element from the finished bytes. this mark is what
 	/// ``PagePatch/changedRegions`` reports, kept for a caller written against
 	/// the digest the buffer records.
-	private static var bodyRegion: RegionID { RegionID(rawValue: "body") }
+	private static var bodyRegion: RegionID { RegionID(seed: "body") }
 
 	public init(
 		_ page: Page,

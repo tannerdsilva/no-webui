@@ -61,7 +61,7 @@ struct HardeningRedR26Tests {
 		#expect(html.contains(" checked"), "precondition: the toggle renders checked, got: \(html)")
 
 		_ = await router.handle(
-			EventData(component: "c0", event: .change, data: ["value": .string("on"), "checked": .bool(false)]),
+			EventData(component: ComponentID(seed: "c0"), event: .change, data: ["value": .string("on"), "checked": .bool(false)]),
 			in: session
 		)
 		#expect(
@@ -85,7 +85,7 @@ struct HardeningRedR26Tests {
 		_ = render(Toggle("Dark", isOn: on.binding), in: RenderContext(router: router, session: session))
 
 		_ = await router.handle(
-			EventData(component: "c0", event: .change, data: ["value": .string("yes"), "checked": .bool(true)]),
+			EventData(component: ComponentID(seed: "c0"), event: .change, data: ["value": .string("yes"), "checked": .bool(true)]),
 			in: session
 		)
 		#expect(on.value, "a checkbox change carrying checked: true must take the toggle on")

@@ -329,14 +329,19 @@ func classModifier() {
 
 @Test("multiple modifiers chain correctly on block element")
 func multipleModifiersChainOnDiv() {
-    let style = Style([.fontSize(.base), .color(.text), .padding(8)])
+    let font = Style([.fontSize(.base)])
+    let color = Style([.color(.text)])
+    let padding = Style([.padding(8)])
     let view = Div { Text("Styled") }
         .font(.body)
         .foregroundStyle(.text)
         .padding(8)
-    let folded = foldedStyle(view, style)
-    // all styles fold onto the div, as one class and one rule
-    #expect(folded.html == "<div class=\"\(style.token.cssClass)\">Styled</div>", "got: \(folded.html)")
+    let folded = foldedStyle(view, font)
+    // the fold is gone: each modifier stands as its own class and its own rule
+    #expect(
+        folded.html == "<div class=\"\(font.token.cssClass) \(color.token.cssClass) \(padding.token.cssClass)\">Styled</div>",
+        "got: \(folded.html)"
+    )
     #expect(folded.sheet.contains("font-size:var(--font-size-base)"), "got: \(folded.sheet)")
     #expect(folded.sheet.contains("color:var(--color-text)"), "got: \(folded.sheet)")
     #expect(folded.sheet.contains("padding:var(--space-8)"), "got: \(folded.sheet)")
@@ -1293,9 +1298,10 @@ func eventRouterUniqueIDs() {
     let id1 = router.nextComponentID()
     let id2 = router.nextComponentID()
     let id3 = router.nextComponentID()
-    #expect(id1 == "c0")
-    #expect(id2 == "c1")
-    #expect(id3 == "c2")
+    #expect(id1 == ComponentID(IDToken(rawHash: 0)))
+    #expect(id2 == ComponentID(IDToken(rawHash: 1)))
+    #expect(id3 == ComponentID(IDToken(rawHash: 2)))
+    #expect(id1.value.hasPrefix("i-"))
     #expect(id1 != id2)
     #expect(id2 != id3)
 }
@@ -1327,7 +1333,7 @@ func eventRouterDispatch() async {
 func eventRouterUnregistered() async {
     let router = EventRouter()
     let updates = await router.handle(EventData(
-        component: "nonexistent",
+        component: ComponentID(seed: "nonexistent"),
         event: "click",
         data: [:]
     ))
@@ -1379,7 +1385,7 @@ func eventHandlerModifierEmitsRawComponentID() {
     // The attribute must carry the bare id (c0), never the Swift struct's
     // debugDescription ("ComponentID(value: \"c0\")"), or the runtime's event
     // delegation can't route the click back to the registered handler.
-    #expect(html.contains("data-component-id=\"c0\""), "emitted: \(html)")
+    #expect(html.contains("data-component-id=\"\(ComponentID(IDToken(rawHash: 0)).value)\""), "emitted: \(html)")
     #expect(!html.contains("ComponentID(value:"))
 }
 
@@ -1426,7 +1432,7 @@ func handlerRegistrationMatchesRenderedComponents() async {
     let renderedHandlers = html.components(separatedBy: "data-component-id=").count - 1
     #expect(renderedHandlers == 3, "render should emit one data-component-id per handler")
     #expect(router.handlerCount == 3, "router should register one handler per modifier")
-    _ = await router.handle(EventData(component: "c0", event: "click", data: [:]))
+    _ = await router.handle(EventData(component: ComponentID(IDToken(rawHash: 0)), event: "click", data: [:]))
     #expect(counter.clicks == 1, "registered c0 handler should have run")
 }
 
@@ -1445,7 +1451,7 @@ func optimisticClickModifierWiring() async {
     #expect(html.contains("data-optimistic="), "prediction attribute missing: \(html)")
     #expect(html.contains("&quot;counter-value&quot;"), "prediction json not attribute-escaped: \(html)")
     #expect(router.handlerCount == 1, "optimistic click should register the perform handler")
-    _ = await router.handle(EventData(component: "c0", event: "click", data: [:]))
+    _ = await router.handle(EventData(component: ComponentID(IDToken(rawHash: 0)), event: "click", data: [:]))
     #expect(counter.resets == 1, "perform handler should have run")
 }
 

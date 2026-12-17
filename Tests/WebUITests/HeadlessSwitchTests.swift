@@ -118,7 +118,7 @@ struct HeadlessSwitchTests {
 		}
 		#expect(router.handlerCount == 1, "the switch registered \(router.handlerCount) handlers")
 		#expect(
-			html == "<label><input type=\"checkbox\" id=\"s1\" checked data-no-restore data-component-id=\"s1\" data-event=\"change\"><span><span></span></span></label>",
+			html == "<label><input type=\"checkbox\" id=\"s1\" checked data-no-restore data-component-id=\"\(ComponentID(seed: "s1").value)\" data-event=\"change\"><span><span></span></span></label>",
 			"the wired bytes moved: \(html)"
 		)
 	}
@@ -147,7 +147,7 @@ struct HeadlessSwitchTests {
 
 		_ = await router.dispatch(
 			EventData(
-				component: "s1",
+				component: ComponentID(seed: "s1"),
 				event: .change,
 				data: ["checked": .bool(false), "value": .string("on")]
 			)

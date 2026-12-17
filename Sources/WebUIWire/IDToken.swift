@@ -19,11 +19,45 @@ public struct IDToken: Sendable, Hashable {
 
 	/// mint a token from a hash.
 	///
-	/// package-scoped on purpose: a structural token is derived by the arena or
-	/// spelled by a compile-time macro, never chosen by a call site.
-	package init(rawHash: UInt64) {
+	/// public because a compile-time macro (`@IDScope`) and a consumer
+	/// building an identity from a constant need the zero-cost door.
+	public init(rawHash: UInt64) {
 		self.hash = rawHash
 	}
+
+	/// mint a token by folding `seed`'s utf8 bytes and a `0xff` terminator —
+	/// the fold `MintedDOMTarget.token` and `FieldID.token` use.
+	///
+	/// `IDToken(seed: "body").domID == MintedDOMTarget("body").token.domID`.
+	public init(seed: String) {
+		var hash = StyleHash()
+		hash.combine(seed)
+		self.hash = hash.state
+	}
+
+	/// decode a rendered `i-<8 base36>` dom id back into the 41-bit identity it
+	/// spells; `nil` for any other spelling, including an 8-digit base36 value
+	/// at or above `2^41` (36^8 > 2^41, so those spellings are not minted).
+	public init?(domID: String) {
+		let bytes = Array(domID.utf8)
+		guard bytes.count == 10, bytes[0] == 0x69, bytes[1] == 0x2d else { return nil }
+		var value: UInt64 = 0
+		for byte in bytes[2...] {
+			let digit: UInt64
+			switch byte {
+				case 0x30...0x39: digit = UInt64(byte - 0x30)
+				case 0x61...0x7a: digit = UInt64(byte - 0x61) + 10
+				default: return nil
+			}
+			value = value * 36 + digit
+		}
+		guard value <= 0x0000_01ff_ffff_ffff else { return nil }
+		self.hash = value
+	}
+
+	/// the 41-bit identity the dom spelling carries — `hash` masked to the bits
+	/// `StyleHash.writeBase36` writes.
+	public var domIdentity: UInt64 { hash & 0x0000_01ff_ffff_ffff }
 
 	// MARK: derivation
 

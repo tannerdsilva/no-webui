@@ -27,7 +27,7 @@ struct HostedServiceTests {
 		#expect(response.status == 200, "a resolved principal must be served its page")
 		#expect(response.body.contains("<h1>Member Dashboard</h1>"))
 		// the control the page's state lives in, and the token the client echoes.
-		#expect(response.body.contains("data-component-id=\"counter-value\""))
+		#expect(response.body.contains("data-component-id=\"\(ComponentID(seed: "counter-value").value)\""))
 		#expect(response.body.contains("id=\"counter-value\""))
 		let token = try await fixture.renderToken()
 		#expect(response.body.contains(token), "the page must carry the token its socket will present")

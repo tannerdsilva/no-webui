@@ -136,7 +136,7 @@ struct ArenaDepthTests {
 			[.class(ClassName(ArenaClass.card)), .class(ClassName(ArenaClass.cardWide)), .id("x")],
 			[.style(.padding, "4px"), .style(.margin, "a&b<c>d\"e'f")],
 			[.id("a&b<c>d\"e'f"), .title("t&<>\"'"), .aria([.label("close"), .hidden(.yes)])],
-			[.wire(Wire(ComponentID("c7"), on: .click)), .id("wired")],
+			[.wire(Wire(ComponentID(seed: "c7"), on: .click)), .id("wired")],
 			[.href("javascript:alert(1)"), .class(ClassName(ArenaClass.kept)), .flag(.disabled)],
 		]
 		for bag in bags {
@@ -157,7 +157,7 @@ struct ArenaDepthTests {
 		let refused: [ElementAttribute] = [
 			.aria([.label("close")]),
 			.aria([.label("close"), .hidden(.yes)]),
-			.wire(Wire(ComponentID("c7"), on: .click)),
+			.wire(Wire(ComponentID(seed: "c7"), on: .click)),
 			.href("javascript:alert(1)"),
 			.href(" vbscript:msgbox(1)"),
 			.src("data:text/html,<script>"),
@@ -959,7 +959,7 @@ struct ArenaDepthTests {
 
 		// the root keeps the pass counter: the 10.x bytes do not move.
 		let rootHTML = renderIn(node)
-		#expect(Self.attributeValues(of: "data-component-id", in: rootHTML) == ["c0", "c1"], "got: \(rootHTML)")
+		#expect(Self.attributeValues(of: "data-component-id", in: rootHTML) == [ComponentID(IDToken(rawHash: 0)).value, ComponentID(IDToken(rawHash: 1)).value], "got: \(rootHTML)")
 
 		// inside a scope both are folded from the scope and their ordinal in it.
 		let scope = IDToken.root.child(31)

@@ -244,7 +244,7 @@ func eventModifierSurfacePins() {
 	_ = Text("x").onOptimisticClick(predict: { [] }, perform: handler)
 	let attrs = wiredControlAttributes(id: "evt-click", event: .click, handler: handler)
 	let injected = injectAttributes(into: Text("x").markup.html, attrs)
-	#expect(injected.contains("data-component-id=\"evt-click\""))
+	#expect(injected.contains("data-component-id=\"\(ComponentID(seed: "evt-click").value)\""))
 	#expect(injected.contains("data-event=\"click\""))
 }
 
@@ -293,7 +293,7 @@ func componentSurfacePins() {
 		onSelect: { _, _ in [] }
 	))
 	#expect(tabsWired.contains("id=\"t1-a\""))
-	#expect(tabsWired.contains("data-component-id=\"t1-a\""))
+	#expect(tabsWired.contains("data-component-id=\"\(ComponentID(seed: "t1-a").value)\""))
 	#expect(tabsWired.contains("data-event=\"click\""))
 
 	// the alert is a presentation modifier over the page, not a component: its
@@ -592,7 +592,7 @@ func componentSurfacePins() {
 	#expect(top.contains("stroke-dashoffset=\"60.0\""))
 	#expect(top.contains("scroll-top__icon"))
 	#expect(top.contains("aria-label=\"Back to top\""))
-	#expect(top.contains("data-component-id=\"to-top\""))
+	#expect(top.contains("data-component-id=\"\(ComponentID(seed: "to-top").value)\""))
 	let plainTop = rendered(WebUIScrollTop())
 	#expect(!plainTop.contains("scroll-top--ring"))
 	#expect(plainTop.contains("scroll-top__icon"))

@@ -79,7 +79,7 @@ struct DesignSystemNavIdentityTests {
 	@Test("bottom nav: the string door keeps its spelling")
 	func bottomNavStringDoor() {
 		let html = markup(WebUIBottomNav(items: [.init("A", icon: .star)], id: "bn", onSelect: tapHandler))
-		#expect(html.contains("data-component-id=\"bn\" data-event=\"click\""), "got: \(html)")
+		#expect(html.contains("data-component-id=\"\(ComponentID(seed: "bn").value)\" data-event=\"click\""), "got: \(html)")
 		#expect(html.contains("id=\"bn-item-0\""), "got: \(html)")
 	}
 
@@ -112,7 +112,7 @@ struct DesignSystemNavIdentityTests {
 	@Test("combo box: the string door keeps its spelling")
 	func comboBoxStringDoor() {
 		let html = markup(WebUIComboBox(placeholder: "Type", options: [.init("A")], id: "cb", onChange: tapHandler))
-		#expect(html.contains("data-component-id=\"cb\""), "got: \(html)")
+		#expect(html.contains("data-component-id=\"\(ComponentID(seed: "cb").value)\""), "got: \(html)")
 		#expect(html.contains("id=\"cb-opt-0\""), "got: \(html)")
 	}
 
@@ -140,7 +140,7 @@ struct DesignSystemNavIdentityTests {
 			id: "cp",
 			onSelect: tapHandler
 		))
-		#expect(html.contains("data-component-id=\"cp\""), "got: \(html)")
+		#expect(html.contains("data-component-id=\"\(ComponentID(seed: "cp").value)\""), "got: \(html)")
 		#expect(html.contains("id=\"cp-cmd-0\""), "got: \(html)")
 	}
 
@@ -162,7 +162,7 @@ struct DesignSystemNavIdentityTests {
 	@Test("search field: no id with a handler mints one for the render")
 	func searchFieldMintsARoutingKey() {
 		let html = rendered(WebUISearchField(placeholder: "Filter", onInput: inputHandler), EventRouter())
-		#expect(html.contains("data-component-id=\"e"), "a render-context field should mint: \(html)")
+		#expect(html.contains("data-component-id=\"\(ComponentID(IDToken(rawHash: 0)).value)\""), "a render-context field should mint: \(html)")
 		#expect(html.contains("data-event=\"input\""))
 	}
 
@@ -174,7 +174,7 @@ struct DesignSystemNavIdentityTests {
 		let first = rendered(WebUIComposer(placeholder: "Say", id: "comp", onSubmit: tapHandler), router)
 		let second = rendered(WebUIComposer(placeholder: "Say", id: "comp", onSubmit: tapHandler), router)
 		#expect(first.contains("<form class=\"composer\" id=\"comp\""), "got: \(first)")
-		#expect(first.contains("data-component-id=\"comp\" data-event=\"submit\""), "got: \(first)")
+		#expect(first.contains("data-component-id=\"\(ComponentID(seed: "comp").value)\" data-event=\"submit\""), "got: \(first)")
 		guard let firstBox = Self.textareaID(first), let secondBox = Self.textareaID(second) else {
 			Issue.record("no textarea id in: \(first) / \(second)")
 			return
@@ -199,9 +199,9 @@ struct DesignSystemNavIdentityTests {
 			WebUIComposer(placeholder: "Say", inputID: "i1", id: "comp", onSubmit: tapHandler, onAttach: tapHandler),
 			EventRouter()
 		)
-		#expect(html.contains("<form class=\"composer\" id=\"comp\" data-component-id=\"comp\" data-event=\"submit\">"), "got: \(html)")
+		#expect(html.contains("<form class=\"composer\" id=\"comp\" data-component-id=\"\(ComponentID(seed: "comp").value)\" data-event=\"submit\">"), "got: \(html)")
 		#expect(html.contains("<textarea class=\"composer__textarea\" id=\"i1\" name=\"message\" rows=\"1\" placeholder=\"Say\">"), "got: \(html)")
-		#expect(html.contains("data-component-id=\"comp-attach\""), "got: \(html)")
+		#expect(html.contains("data-component-id=\"\(ComponentID(seed: "comp-attach").value)\""), "got: \(html)")
 	}
 
 	// MARK: - the overlay doors

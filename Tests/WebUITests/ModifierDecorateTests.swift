@@ -171,10 +171,10 @@ struct ModifierDecorateTests {
 	func eventHandlerBytes() {
 		let handler: EventHandler = { _ in [] }
 		let element = bothDoors(EventHandlerModifier(event: .click, handler: handler), over: Div { Text("x") })
-		#expect(element.buffered == "<div data-component-id=\"c0\" data-event=\"click\">x</div>")
+		#expect(element.buffered == "<div data-component-id=\"\(ComponentID(IDToken(rawHash: 0)).value)\" data-event=\"click\">x</div>")
 		#expect(element.string == element.buffered)
 		let text = bothDoors(EventHandlerModifier(event: .submit, handler: handler), over: Text("t"))
-		#expect(text.buffered == "<span data-component-id=\"c0\" data-event=\"submit\">t</span>")
+		#expect(text.buffered == "<span data-component-id=\"\(ComponentID(IDToken(rawHash: 0)).value)\" data-event=\"submit\">t</span>")
 		#expect(text.string == text.buffered)
 	}
 
@@ -187,7 +187,7 @@ struct ModifierDecorateTests {
 		)
 		let element = bothDoors(modifier, over: Div { Text("x") })
 		#expect(element.buffered == element.string)
-		#expect(element.buffered.hasPrefix("<div data-component-id=\"c0\" data-event=\"click\" data-optimistic=\"["))
+		#expect(element.buffered.hasPrefix("<div data-component-id=\"\(ComponentID(IDToken(rawHash: 0)).value)\" data-event=\"click\" data-optimistic=\"["))
 		#expect(element.buffered.contains("&quot;html&quot;:&quot;&lt;b&gt;1&lt;/b&gt;&quot;"))
 		#expect(element.buffered.contains("&quot;id&quot;:&quot;a&quot;"))
 		#expect(element.buffered.hasSuffix("\">x</div>"))
@@ -214,7 +214,7 @@ struct ModifierDecorateTests {
 		}
 		let emitted = String(html[start..<end])
 		#expect(router.handlerCount == 1)
-		_ = await router.handle(EventData(component: ComponentID(emitted), event: "click", data: [:]))
+		_ = await router.handle(EventData(component: ComponentID(domID: emitted)!, event: "click", data: [:]))
 		#expect(counter.clicks == 1, "handler registered under \(emitted) did not answer that id")
 	}
 
@@ -273,8 +273,8 @@ struct ModifierDecorateTests {
 		// inner mints c0, outer mints c1 — the string path's post-order. a
 		// buffer migration that minted before rendering the content would
 		// renumber every page that has nested minting.
-		#expect(html.contains("<div data-component-id=\"c1\" data-event=\"click\">"))
-		#expect(html.contains("<span data-component-id=\"c0\" data-event=\"click\">"))
+		#expect(html.contains("<div data-component-id=\"\(ComponentID(IDToken(rawHash: 1)).value)\" data-event=\"click\">"))
+		#expect(html.contains("<span data-component-id=\"\(ComponentID(IDToken(rawHash: 0)).value)\" data-event=\"click\">"))
 		#expect(router.handlerCount == 2)
 	}
 
@@ -285,7 +285,7 @@ struct ModifierDecorateTests {
 		let html = renderIn(router) {
 			Div { Text("x") }.onFragments(.click, id: "s1", handler).dynamicStyle(.padding, "4px")
 		}
-		#expect(html == "<div data-component-id=\"s1\" data-event=\"click\" style=\"padding: 4px;\">x</div>")
+		#expect(html == "<div data-component-id=\"\(ComponentID(seed: "s1").value)\" data-event=\"click\" style=\"padding: 4px;\">x</div>")
 	}
 
 	@Test("a stable-id modifier outside a render context passes the content through")
@@ -336,7 +336,7 @@ struct ModifierDecorateTests {
 	func controlRegistrationDependsOnThePass() {
 		let router = EventRouter()
 		let outside = Div { Text("x") }.control(id: "fx") { _ in .refresh }.markup.html
-		#expect(outside == "<div data-component-id=\"fx\" data-event=\"click\">x</div>")
+		#expect(outside == "<div data-component-id=\"\(ComponentID(seed: "fx").value)\" data-event=\"click\">x</div>")
 		#expect(router.handlerCount == 0)
 		let inside = RenderContext.$current.withValue(RenderContext(router: router)) {
 			Div { Text("x") }.control(id: "fx") { _ in .refresh }.markup.html

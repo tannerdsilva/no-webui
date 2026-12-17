@@ -2012,7 +2012,13 @@ final class Runner: Sendable {
 				// this socket speaks for that render from here on: the navigate
 				// frame carries no token, so this is the binding it answers on.
 				bind(connection, to: session)
-				let eventData = EventData(component: ComponentID(component), event: event, data: data)
+				guard let componentID = ComponentID(domID: component) else {
+					logger.warning(
+						"WebUIServer: dropped an event frame for component '\(component)' — not a minted i-<8 base36> id"
+					)
+					return true
+				}
+				let eventData = EventData(component: componentID, event: event, data: data)
 				let outcome = await router.dispatch(eventData, in: session)
 				if case .refresh = outcome {
 					// the outcome carries no session: it is applied to the one

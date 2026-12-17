@@ -168,19 +168,27 @@ struct StyleFoldingModifiersTests {
 
 	// MARK: - the stacked chain
 
-	@Test("a stacked chain is one rule carrying both declarations")
-	func stackedChainMergesIntoOneRule() {
-		let merged = Style([.padding(4), .backgroundColor(.primary)])
+	@Test("a stacked chain is two single-member rules, and both ship")
+	func stackedChainShipsTwoRules() {
+		let padding = Style([.padding(4)])
+		let color = Style([.backgroundColor(.primary)])
 		let html = Div { Text("x") }.padding(4).background(.primary).markup.html
 
-		// the class is the merged token — the intermediate one was rewritten away,
-		// so nothing names a rule the sheet does not carry
-		#expect(html == "<div class=\"\(merged.token.cssClass)\">x</div>", "got: \(html)")
+		// the fold is gone: both `w-…` classes stand, each with its own
+		// single-member rule, and neither names a rule the sheet does not carry.
+		#expect(
+			html == "<div class=\"\(padding.token.cssClass) \(color.token.cssClass)\">x</div>",
+			"got: \(html)"
+		)
 
 		let page = Self.page(Div { Text("x") }.padding(4).background(.primary))
-		#expect(page.sheet.ruleCount == 1, "the chain stacked rules instead of merging: \(page.sheet.css)")
+		#expect(page.sheet.ruleCount == 2, "expected two rules: \(page.sheet.css)")
 		#expect(
-			page.sheet.css.contains(".\(merged.token.cssClass){padding:var(--space-4);background-color:var(--color-primary-500);}"),
+			page.sheet.css.contains(".\(padding.token.cssClass){padding:var(--space-4);}"),
+			"got: \(page.sheet.css)"
+		)
+		#expect(
+			page.sheet.css.contains(".\(color.token.cssClass){background-color:var(--color-primary-500);}"),
 			"got: \(page.sheet.css)"
 		)
 	}

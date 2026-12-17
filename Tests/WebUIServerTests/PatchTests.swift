@@ -14,6 +14,11 @@ import WebUIServer
 // is a plain string, the "dom" applier re-finds elements by `id` the way a
 // client does, and the mutations are drawn from a seeded generator.
 
+/// the minted `i-<8 base36>` spelling a seed renders. a fixture names its
+/// regions by seed and its bytes carry the minted id, exactly as a render does:
+/// a readable id is not a region.
+private func mintedID(_ seed: String) -> String { ComponentID(seed: seed).value }
+
 // MARK: - the page under test
 
 /// a page whose ten cells are the only regions, plus two pieces of state that
@@ -41,7 +46,8 @@ private struct Board: Sendable {
 		html += "</head>\n<body>\n"
 		html += "  <h1 class=\"board-heading\">\(heading)</h1>\n"
 		for (index, cell) in cells.enumerated() {
-			html += "  <button id=\"cell-\(index)\" data-component-id=\"cell-\(index)\" "
+			let id = mintedID("cell-\(index)")
+			html += "  <button id=\"\(id)\" data-component-id=\"\(id)\" "
 			html += "data-event=\"click\">\(cell)</button>\n"
 		}
 		html += "  <p class=\"board-footer\">\(footer)</p>\n"
@@ -203,7 +209,7 @@ struct RenderDifferTests {
 		let snapshot = RenderSnapshot.derived(fromMarkup: html)
 		#expect(snapshot.spans.count == 10)
 		#expect(snapshot.digest.regions.count == 10)
-		#expect(snapshot.spans.map(\.id.rawValue) == (0..<10).map { "cell-\($0)" })
+		#expect(snapshot.spans.map(\.id.rawValue) == (0..<10).map { mintedID("cell-\($0)") })
 		// the root is the body: head bytes (nonce, title) are outside the diff.
 		guard let bodyStart = indexOf("<body>", in: html) else {
 			Issue.record("fixture lost its body")
@@ -224,8 +230,9 @@ struct RenderDifferTests {
 
 		#expect(!patch.isFullPage)
 		#expect(patch.changed.count == 1)
-		#expect(patch.changed.first?.id == "cell-4")
-		#expect(patch.changed.first?.html == "<button id=\"cell-4\" data-component-id=\"cell-4\" data-event=\"click\">cell four, changed</button>")
+		let cellFour = mintedID("cell-4")
+		#expect(patch.changed.first?.id == cellFour)
+		#expect(patch.changed.first?.html == "<button id=\"\(cellFour)\" data-component-id=\"\(cellFour)\" data-event=\"click\">cell four, changed</button>")
 		#expect(ClientDOM.apply(patch, newHTML: newHTML, to: before.render()) == newHTML)
 	}
 
@@ -268,7 +275,7 @@ struct RenderDifferTests {
 		let patch = RenderDiffer(previous: baseline(Board.make()))
 			.patch(RenderSnapshot.derived(fromMarkup: after.render()))
 		#expect(patch.isFullPage)
-		#expect(patch.removed.map(\.rawValue) == ["cell-9"])
+		#expect(patch.removed.map(\.rawValue) == [mintedID("cell-9")])
 	}
 
 	@Test("a region that appears is a full page — the client has no element for it")
@@ -293,7 +300,7 @@ struct RenderDifferTests {
 		after.cells[7] = "seven"
 		let patch = RenderDiffer(previous: baseline(Board.make()))
 			.patch(RenderSnapshot.derived(fromMarkup: after.render()))
-		#expect(patch.changed.map(\.id) == ["cell-1", "cell-7"])
+		#expect(patch.changed.map(\.id) == [mintedID("cell-1"), mintedID("cell-7")])
 	}
 
 	// MARK: the policy's finer coverage
@@ -301,38 +308,40 @@ struct RenderDifferTests {
 	@Test("finest coverage: a changed child ships instead of its parent")
 	func finestChildSuppressesParent() {
 		func outer(_ inner: String) -> String {
-			#"<div id="outer" data-component-id="outer">\#(inner)</div>"#
+			#"<div id="\#(mintedID("outer"))" data-component-id="\#(mintedID("outer"))">\#(inner)</div>"#
 		}
-		let before = outer(#"<span data-component-id="a">1</span><span data-component-id="b">2</span>"#)
-		let after  = outer(#"<span data-component-id="a">1</span><span data-component-id="b">CHANGED</span>"#)
+		let a = mintedID("a")
+		let b = mintedID("b")
+		let before = outer(#"<span data-component-id="\#(a)">1</span><span data-component-id="\#(b)">2</span>"#)
+		let after  = outer(#"<span data-component-id="\#(a)">1</span><span data-component-id="\#(b)">CHANGED</span>"#)
 		let p = RegionPolicy(identity: .componentAttribute, coverage: .finest)
 		let pre = RenderSnapshot.derived(fromMarkup: before, policy: p)
 		let patch = RenderDiffer(previous: pre.baseline, policy: p)
 			.patch(RenderSnapshot.derived(fromMarkup: after, policy: p))
 		#expect(!patch.isFullPage)
-		#expect(patch.changed.map(\.id) == ["b"], "the child must ship, not #outer")
+		#expect(patch.changed.map(\.id) == [mintedID("b")], "the child must ship, not #outer")
 	}
 
 	@Test("an appeared region inside a tracked ancestor ships the ancestor, not the page")
 	func appearedRegionEscalatesToNearestTrackedAncestor() {
 		func page(_ extra: String) -> String {
-			#"<div id="app" data-component-id="app"><div id="panel" data-component-id="panel">\#(extra)</div></div>"#
+			#"<div id="\#(mintedID("app"))" data-component-id="\#(mintedID("app"))"><div id="\#(mintedID("panel"))" data-component-id="\#(mintedID("panel"))">\#(extra)</div></div>"#
 		}
 		let p = RegionPolicy(identity: .componentAttribute, coverage: .finest,
 		                     escalation: .nearestTrackedAncestor)
 		let before = RenderSnapshot.derived(fromMarkup: page(""), policy: p)
-		let after = RenderSnapshot.derived(fromMarkup: page(#"<span data-component-id="row">x</span>"#), policy: p)
+		let after = RenderSnapshot.derived(fromMarkup: page(#"<span data-component-id="\#(mintedID("row"))">x</span>"#), policy: p)
 		let patch = RenderDiffer(previous: before.baseline, policy: p).patch(after)
 		#expect(!patch.isFullPage)
-		#expect(patch.changed.map(\.id) == ["panel"], "nearest tracked ancestor of #row")
+		#expect(patch.changed.map(\.id) == [mintedID("panel")], "nearest tracked ancestor of #row")
 	}
 
 	@Test("an excluded region is invisible: it ships nothing, and cannot force the page")
 	func excludedRegionShipsNothing() {
 		func page(_ token: String) -> String {
-			#"<div id="app" data-component-id="app"><span data-component-id="live">\#(token)</span><span data-component-id="static">ok</span></div>"#
+			#"<div id="\#(mintedID("app"))" data-component-id="\#(mintedID("app"))"><span data-component-id="\#(mintedID("live"))">\#(token)</span><span data-component-id="\#(mintedID("static"))">ok</span></div>"#
 		}
-		let p = RegionPolicy(identity: .componentAttribute, coverage: .finest, excluded: [RegionID(rawValue: "live")])
+		let p = RegionPolicy(identity: .componentAttribute, coverage: .finest, excluded: [RegionID(seed: "live")])
 		let before = RenderSnapshot.derived(fromMarkup: page("a"), policy: p)
 		let after = RenderSnapshot.derived(fromMarkup: page("b"), policy: p)
 		let patch = RenderDiffer(previous: before.baseline, policy: p).patch(after)
@@ -344,38 +353,42 @@ struct RenderDifferTests {
 
 	@Test("a nested control is a region inside a region, and the outer one carries both")
 	func nestedRegions() {
-		let inner = "<span id=\"inner\" data-component-id=\"inner\">a</span>"
-		let element = "<div class=\"panel\"><button id=\"outer\" data-component-id=\"outer\">\(inner)</button></div>"
-		let elementChanged = "<div class=\"panel\"><button id=\"outer\" data-component-id=\"outer\">"
-			+ "<span id=\"inner\" data-component-id=\"inner\">b</span></button></div>"
+		let outer = mintedID("outer")
+		let inner = mintedID("inner")
+		let innerSpan = "<span id=\"\(inner)\" data-component-id=\"\(inner)\">a</span>"
+		let element = "<div class=\"panel\"><button id=\"\(outer)\" data-component-id=\"\(outer)\">\(innerSpan)</button></div>"
+		let elementChanged = "<div class=\"panel\"><button id=\"\(outer)\" data-component-id=\"\(outer)\">"
+			+ "<span id=\"\(inner)\" data-component-id=\"\(inner)\">b</span></button></div>"
 		let snapshot = RenderSnapshot.derived(fromMarkup: element)
-		#expect(snapshot.spans.map(\.id.rawValue) == ["outer", "inner"])
+		#expect(snapshot.spans.map(\.id.rawValue) == [outer, inner])
 
 		let patch = RenderDiffer(previous: snapshot.baseline)
 			.patch(RenderSnapshot.derived(fromMarkup: elementChanged))
 		#expect(!patch.isFullPage, "the inner change is inside the outer region's bytes")
-		#expect(patch.changed.map(\.id) == ["outer"])
+		#expect(patch.changed.map(\.id) == [outer])
 		#expect(ClientDOM.apply(patch, newHTML: elementChanged, to: element) == elementChanged)
 	}
 
 	@Test("a void element is its own region")
 	func voidRegion() {
-		let html = "<body><input id=\"q\" data-component-id=\"q\" type=\"text\"><p>after</p></body>"
+		let q = mintedID("q")
+		let html = "<body><input id=\"\(q)\" data-component-id=\"\(q)\" type=\"text\"><p>after</p></body>"
 		let snapshot = RenderSnapshot.derived(fromMarkup: html)
 		#expect(snapshot.spans.count == 1)
 		let span = snapshot.spans[0]
 		#expect(String(decoding: snapshot.bytes[span.start..<span.end], as: UTF8.self)
-			== "<input id=\"q\" data-component-id=\"q\" type=\"text\">")
+			== "<input id=\"\(q)\" data-component-id=\"\(q)\" type=\"text\">")
 	}
 
 	@Test("the same tag nested does not end a region early")
 	func sameTagNesting() {
-		let html = "<body><div id=\"a\" data-component-id=\"a\"><div>x</div></div><p>z</p></body>"
+		let a = mintedID("a")
+		let html = "<body><div id=\"\(a)\" data-component-id=\"\(a)\"><div>x</div></div><p>z</p></body>"
 		let snapshot = RenderSnapshot.derived(fromMarkup: html)
 		#expect(snapshot.spans.count == 1)
 		let span = snapshot.spans[0]
 		#expect(String(decoding: snapshot.bytes[span.start..<span.end], as: UTF8.self)
-			== "<div id=\"a\" data-component-id=\"a\"><div>x</div></div>")
+			== "<div id=\"\(a)\" data-component-id=\"\(a)\"><div>x</div></div>")
 	}
 
 	@Test("an entity-encoded needle in text is not a region")
@@ -386,40 +399,41 @@ struct RenderDifferTests {
 
 	@Test("a markup-derived digest equals the buffer's hash for the same bytes")
 	func digestMatchesTheBuffer() {
-		let element = "<button id=\"c\" data-component-id=\"c\">v</button>"
+		let c = mintedID("c")
+		let element = "<button id=\"\(c)\" data-component-id=\"\(c)\">v</button>"
 		let html = "<body>\(element)</body>"
 		let derived = RenderSnapshot.derived(fromMarkup: html)
 
 		var buffer = HTMLBuffer()
-		let mark = buffer.beginRegion(RegionID(rawValue: "c"))
+		let mark = buffer.beginRegion(RegionID(seed: "c"))
 		buffer.append(element)
-		buffer.endRegion(RegionID(rawValue: "c"), from: mark)
+		buffer.endRegion(RegionID(seed: "c"), from: mark)
 
-		#expect(derived.digest.regions[RegionID(rawValue: "c")] == buffer.renderDigest.regions[RegionID(rawValue: "c")])
+		#expect(derived.digest.regions[RegionID(seed: "c")] == buffer.renderDigest.regions[RegionID(seed: "c")])
 	}
 
 	@Test("element-id identity patches a control whose routing id differs")
 	func elementIDIdentity() {
-		let html = #"<button id="sk-delete" data-component-id="skill-delete">x</button>"#
+		let html = #"<button id="\#(mintedID("sk-delete"))" data-component-id="\#(mintedID("skill-delete"))">x</button>"#
 		let p = RegionPolicy(identity: .elementID, coverage: .finest)
 		let snap = RenderSnapshot.derived(fromMarkup: html, policy: p)
-		#expect(snap.spans.map(\.id.rawValue) == ["sk-delete"])
+		#expect(snap.spans.map(\.id.rawValue) == [mintedID("sk-delete")])
 	}
 
 	@Test("element-id identity ignores the id= inside data-component-id")
 	func elementIDIsAnchoredToTheAttributeBoundary() {
-		let html = #"<button data-component-id="skill-delete" id="sk-delete">x</button>"#
+		let html = #"<button data-component-id="\#(mintedID("skill-delete"))" id="\#(mintedID("sk-delete"))">x</button>"#
 		let p = RegionPolicy(identity: .elementID)
 		let snap = RenderSnapshot.derived(fromMarkup: html, policy: p)
-		#expect(snap.spans.map(\.id.rawValue) == ["sk-delete"], "the component attribute must not win")
+		#expect(snap.spans.map(\.id.rawValue) == [mintedID("sk-delete")], "the component attribute must not win")
 	}
 
 	@Test("under element-id identity an element with no id is not a region")
 	func elementIDYieldsNoRegionWithoutAnID() {
-		let html = #"<div id="panel"><span data-component-id="row">x</span></div>"#
+		let html = #"<div id="\#(mintedID("panel"))"><span data-component-id="\#(mintedID("row"))">x</span></div>"#
 		let p = RegionPolicy(identity: .elementID)
 		#expect(
-			RenderSnapshot.derived(fromMarkup: html, policy: p).spans.map(\.id.rawValue) == ["panel"],
+			RenderSnapshot.derived(fromMarkup: html, policy: p).spans.map(\.id.rawValue) == [mintedID("panel")],
 			"a routing key is not an address: keying the span by it would ship a frame no client can apply"
 		)
 	}
@@ -428,29 +442,29 @@ struct RenderDifferTests {
 	func elementIDTracksIDOnlyElements() {
 		// the shape a page's region roots actually have: `#panel`, `#main`,
 		// `#chat-inner` carry an id and no component attribute.
-		let html = #"<div id="panel"><p id="body">x</p></div>"#
+		let html = #"<div id="\#(mintedID("panel"))"><p id="\#(mintedID("body"))">x</p></div>"#
 		let p = RegionPolicy(identity: .elementID)
-		#expect(RenderSnapshot.derived(fromMarkup: html, policy: p).spans.map(\.id.rawValue) == ["panel", "body"])
+		#expect(RenderSnapshot.derived(fromMarkup: html, policy: p).spans.map(\.id.rawValue) == [mintedID("panel"), mintedID("body")])
 	}
 
 	@Test("a changed control ships under its element id")
 	func patchAddressesTheElementID() {
 		func page(_ text: String) -> String {
-			#"<div id="panel" data-component-id="panel"><button data-component-id="skill-delete" id="sk-delete">\#(text)</button></div>"#
+			#"<div id="\#(mintedID("panel"))" data-component-id="\#(mintedID("panel"))"><button data-component-id="\#(mintedID("skill-delete"))" id="\#(mintedID("sk-delete"))">\#(text)</button></div>"#
 		}
 		let p = RegionPolicy(identity: .elementID, coverage: .finest)
 		let before = RenderSnapshot.derived(fromMarkup: page("a"), policy: p)
 		let patch = RenderDiffer(previous: before.baseline, policy: p)
 			.patch(RenderSnapshot.derived(fromMarkup: page("b"), policy: p))
 		#expect(!patch.isFullPage)
-		#expect(patch.changed.map(\.id) == ["sk-delete"], "the DOM id is what getElementById resolves")
+		#expect(patch.changed.map(\.id) == [mintedID("sk-delete")], "the DOM id is what getElementById resolves")
 	}
 
 	@Test("the component-attribute identity is unchanged: an element id is not a region")
 	func componentAttributeIdentityIgnoresTheElementID() {
-		let html = #"<div id="sk-delete"><button data-component-id="skill-delete">x</button></div>"#
+		let html = #"<div id="\#(mintedID("sk-delete"))"><button data-component-id="\#(mintedID("skill-delete"))">x</button></div>"#
 		#expect(
-			RenderSnapshot.derived(fromMarkup: html).spans.map(\.id.rawValue) == ["skill-delete"],
+			RenderSnapshot.derived(fromMarkup: html).spans.map(\.id.rawValue) == [mintedID("skill-delete")],
 			"`.default` must keep keying on data-component-id")
 	}
 }
@@ -597,13 +611,13 @@ struct SpanScaleTests {
 		for container in 0..<containers {
 			let start = container * 2_000
 			let box = RegionSpan(
-				id: RegionID(rawValue: "box-\(container)"), start: start, end: start + containerLength
+				id: RegionID(seed: "box-\(container)"), start: start, end: start + containerLength
 			)
 			// the equal-start child: same `start` as the box, ends before it.
 			// its end lands exactly on leaf 52's start, so it contains leaves
 			// 0...51 whole and no leaf straddles its edge.
 			let lid = RegionSpan(
-				id: RegionID(rawValue: "lid-\(container)"), start: start, end: start + 998
+				id: RegionID(seed: "lid-\(container)"), start: start, end: start + 998
 			)
 			// half the containers list the child FIRST. the snapshot's order must
 			// come from its comparator, not from the caller's array: a sort that
@@ -621,7 +635,7 @@ struct SpanScaleTests {
 			for leaf in 0..<leavesPerContainer {
 				let leafStart = start + 10 + leaf * stride
 				spans.append(
-					RegionSpan(id: RegionID(rawValue: "leaf-\(container)-\(leaf)"), start: leafStart, end: leafStart + leafLength)
+					RegionSpan(id: RegionID(seed: "leaf-\(container)-\(leaf)"), start: leafStart, end: leafStart + leafLength)
 				)
 			}
 		}
@@ -658,11 +672,13 @@ struct SpanScaleTests {
 	private func table(changing change: Int?) -> String {
 		var html = "<table>"
 		for row in 0..<20 {
-			html += "<tr id=\"row-\(row)\" data-component-id=\"row-\(row)\">"
+			let rowID = mintedID("row-\(row)")
+			html += "<tr id=\"\(rowID)\" data-component-id=\"\(rowID)\">"
 			for cell in 0..<100 {
 				let index = row * 100 + cell
 				let text = index == change ? "changed" : "v\(index)"
-				html += "<td id=\"cell-\(index)\" data-component-id=\"cell-\(index)\">\(text)</td>"
+				let cellID = mintedID("cell-\(index)")
+				html += "<td id=\"\(cellID)\" data-component-id=\"\(cellID)\">\(text)</td>"
 			}
 			html += "</tr>"
 		}
@@ -682,16 +698,16 @@ struct SpanScaleTests {
 		let patch = RenderDiffer(previous: snapshot.baseline, policy: policy).patch(mutated)
 		#expect(!patch.isFullPage, "a cell change inside a tracked cell must patch")
 		#expect(patch.changed.count == 1, "one cell moved; got \(patch.changed.map(\.id))")
-		#expect(patch.changed.first?.id == "cell-1234")
+		#expect(patch.changed.first?.id == mintedID("cell-1234"))
 		#expect(patch.changed.first?.html.contains("changed") == true)
 
 		// the finest contract at scale: the parent row's own bytes did not move,
 		// so it must not be shipped — which is exactly what its own hash says.
-		let row = RegionID(rawValue: "row-12")
+		let row = RegionID(seed: "row-12")
 		#expect(snapshot.own[row] == mutated.own[row], "the row's own bytes did not move")
 		#expect(
-			snapshot.own[RegionID(rawValue: "cell-1234")]
-				!= mutated.own[RegionID(rawValue: "cell-1234")],
+			snapshot.own[RegionID(seed: "cell-1234")]
+				!= mutated.own[RegionID(seed: "cell-1234")],
 			"the mutated cell's own hash must move"
 		)
 	}

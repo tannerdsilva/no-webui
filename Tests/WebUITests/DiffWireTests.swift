@@ -166,7 +166,7 @@ struct DiffWireTests {
 			let updates = fragments(in: reply)
 			#expect(frameType(reply) == "update", "a navigate with one changed region is an update: got \(reply.prefix(120))")
 			#expect(updates.count == 1, "exactly one region moved, so exactly one fragment ships")
-			#expect(updates.first?["id"] as? String == "cell-3")
+			#expect(updates.first?["id"] as? String == ComponentID(seed: "cell-3").value)
 
 			let payload = (updates.first?["html"] as? String)?.utf8.count ?? 0
 			let pageBytes = page.utf8.count

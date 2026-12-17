@@ -113,14 +113,16 @@ struct DesignBModifierTests {
 		#expect(first.html.components(separatedBy: "data-component-id=").count - 1 == 10)
 		#expect(router.handlerCount(in: session) == 10)
 
-		// every control is its own minted id, in body order.
-		let events: [(String, HTMLEvent)] = [
-			("c0", .click), ("c1", .click), ("c2", .click), ("c3", .click), ("c4", .click),
-			("c5", .submit), ("c6", .input), ("c7", .change), ("c8", .keydown), ("c9", .click),
+		// every control is its own minted id, in body order: the pass counter
+		// mints `IDToken(rawHash: ordinal)`.
+		let events: [(UInt64, HTMLEvent)] = [
+			(0, .click), (1, .click), (2, .click), (3, .click), (4, .click),
+			(5, .submit), (6, .input), (7, .change), (8, .keydown), (9, .click),
 		]
-		for (id, event) in events {
-			let fragments = await router.handle(EventData(component: ComponentID(id), event: event), in: session)
-			#expect(fragments.isEmpty, "\(id) authored a fragment; a mutation-only handler cannot")
+		for (ordinal, event) in events {
+			let id = ComponentID(IDToken(rawHash: ordinal))
+			let fragments = await router.handle(EventData(component: id, event: event), in: session)
+			#expect(fragments.isEmpty, "\(id.value) authored a fragment; a mutation-only handler cannot")
 		}
 
 		let state = loop.store.read()
@@ -139,7 +141,7 @@ struct DesignBModifierTests {
 		// one patch for the ten commits, and the bytes carry the new state.
 		let patch = try #require(loop.patch(in: context))
 		#expect(patch.revision == 10)
-		#expect(patch.changedRegions == [RegionID(rawValue: "body")])
+		#expect(patch.changedRegions == [RegionID(seed: "body")])
 	}
 
 	/// the negative half: the modifier emits exactly the bytes the plain handler
@@ -171,7 +173,7 @@ struct DesignBModifierTests {
 		_ = loop.patch(in: RenderContext(router: router, session: session))
 		#expect(loop.store.revision == 0)
 
-		_ = await router.handle(EventData(component: "c0", event: .click), in: session)
+		_ = await router.handle(EventData(component: ComponentID(IDToken(rawHash: 0)), event: .click), in: session)
 		#expect(loop.store.revision == 1)
 		#expect(loop.store.read() == 1)
 	}

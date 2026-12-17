@@ -75,12 +75,12 @@ extension WebUITestRoot {
 				in: RenderContext(router: router)
 			)
 
-			#expect(html.contains("data-component-id=\"q\""), "got: \(html)")
+			#expect(html.contains("data-component-id=\"\(ComponentID(seed: "q").value)\""), "got: \(html)")
 			#expect(html.contains("data-event=\"change\""), "got: \(html)")
 			#expect(router.handlerCount == 1, "got: \(router.handlerCount)")
 
 			_ = await router.dispatch(EventData(
-				component: ComponentID("q"),
+				component: ComponentID(seed: "q"),
 				event: .change,
 				data: ["value": .string("typed")]
 			))
@@ -97,11 +97,11 @@ extension WebUITestRoot {
 				in: RenderContext(router: router)
 			)
 
-			#expect(html.contains("data-component-id=\"t\""), "got: \(html)")
+			#expect(html.contains("data-component-id=\"\(ComponentID(seed: "t").value)\""), "got: \(html)")
 			#expect(html.contains("data-event=\"input\""), "got: \(html)")
 
 			_ = await router.dispatch(EventData(
-				component: ComponentID("t"),
+				component: ComponentID(seed: "t"),
 				event: .input,
 				data: ["value": .string("draft")]
 			))
@@ -122,11 +122,11 @@ extension WebUITestRoot {
 				in: RenderContext(router: router)
 			)
 
-			#expect(html.contains("data-component-id=\"s\""), "got: \(html)")
+			#expect(html.contains("data-component-id=\"\(ComponentID(seed: "s").value)\""), "got: \(html)")
 			#expect(html.contains("data-event=\"change\""), "got: \(html)")
 
 			_ = await router.dispatch(EventData(
-				component: ComponentID("s"),
+				component: ComponentID(seed: "s"),
 				event: .change,
 				data: ["value": .string("b")]
 			))
@@ -145,11 +145,11 @@ extension WebUITestRoot {
 				in: RenderContext(router: router)
 			)
 
-			#expect(html.contains("data-component-id=\"f\""), "got: \(html)")
+			#expect(html.contains("data-component-id=\"\(ComponentID(seed: "f").value)\""), "got: \(html)")
 			#expect(html.contains("data-event=\"submit\""), "got: \(html)")
 
 			_ = await router.dispatch(EventData(
-				component: ComponentID("f"),
+				component: ComponentID(seed: "f"),
 				event: .submit,
 				data: ["email": .string("a@b")]
 			))
@@ -185,13 +185,13 @@ extension WebUITestRoot {
 			#expect(textArea.contains("id=\"notes\" name=\"notes\""), "got: \(textArea)")
 			#expect(select.contains("id=\"effort\" name=\"effort\""), "got: \(select)")
 
-			#expect(input.contains("data-component-id=\"email\""), "got: \(input)")
-			#expect(textArea.contains("data-component-id=\"notes\""), "got: \(textArea)")
-			#expect(select.contains("data-component-id=\"effort\""), "got: \(select)")
+			#expect(input.contains("data-component-id=\"\(ComponentID(seed: "email").value)\""), "got: \(input)")
+			#expect(textArea.contains("data-component-id=\"\(ComponentID(seed: "notes").value)\""), "got: \(textArea)")
+			#expect(select.contains("data-component-id=\"\(ComponentID(seed: "effort").value)\""), "got: \(select)")
 
-			_ = await router.dispatch(EventData(component: ComponentID("email"), event: .change, data: ["value": .string("email")]))
-			_ = await router.dispatch(EventData(component: ComponentID("notes"), event: .input, data: ["value": .string("notes")]))
-			_ = await router.dispatch(EventData(component: ComponentID("effort"), event: .change, data: ["value": .string("effort")]))
+			_ = await router.dispatch(EventData(component: ComponentID(seed: "email"), event: .change, data: ["value": .string("email")]))
+			_ = await router.dispatch(EventData(component: ComponentID(seed: "notes"), event: .input, data: ["value": .string("notes")]))
+			_ = await router.dispatch(EventData(component: ComponentID(seed: "effort"), event: .change, data: ["value": .string("effort")]))
 			#expect(seen.withLock { $0 } == ["email", "notes", "effort"], "got: \(seen.withLock { $0 })")
 		}
 
@@ -204,7 +204,7 @@ extension WebUITestRoot {
 			let router = EventRouter()
 			let html = render(Input(id: "q").onClick { }, in: RenderContext(router: router))
 
-			#expect(html.contains("data-component-id=\"q\""), "got: \(html)")
+			#expect(html.contains("data-component-id=\"\(ComponentID(seed: "q").value)\""), "got: \(html)")
 			#expect(html.contains("data-event=\"click\""), "got: \(html)")
 			#expect(router.handlerCount == 1, "got: \(router.handlerCount)")
 
@@ -235,11 +235,11 @@ extension WebUITestRoot {
 			)
 
 			#expect(html.contains("method=\"post\""), "got: \(html)")
-			#expect(html.contains("data-component-id=\"f\""), "got: \(html)")
+			#expect(html.contains("data-component-id=\"\(ComponentID(seed: "f").value)\""), "got: \(html)")
 			#expect(html.contains("data-event=\"submit\""), "got: \(html)")
 
 			_ = await router.dispatch(EventData(
-				component: ComponentID("f"),
+				component: ComponentID(seed: "f"),
 				event: .submit,
 				data: ["email": .string("a@b")]
 			))

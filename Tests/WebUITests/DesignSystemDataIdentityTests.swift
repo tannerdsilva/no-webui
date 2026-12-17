@@ -43,7 +43,7 @@ struct DesignSystemDataIdentityTests {
 		#expect(Set(ids).count == 5, "no two days share an id: \(ids)")
 		#expect(ids == values(of: "id", in: second), "a re-render mints the same five ids")
 		#expect(!first.contains("cal-day"), "the interpolated spelling is gone: \(first)")
-		#expect(first.contains("data-component-id=\"cal\""), "the routing anchor is untouched: \(first)")
+		#expect(first.contains("data-component-id=\"\(ComponentID(seed: "cal").value)\""), "the routing anchor is untouched: \(first)")
 	}
 
 	@Test("calendar: the caller's id seeds the day tokens")

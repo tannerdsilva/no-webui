@@ -34,7 +34,7 @@ struct EventDeckTests {
     /// an `EventData` whose `data` is the wire keys the engine emits
     /// (`extractEventData` in `designer/assets/webui-engine.js`).
     private func frame(_ name: String, _ data: [String: JSONValue]) -> EventData {
-        EventData(component: ComponentID("c0"), event: HTMLEvent(rawValue: name), data: data)
+        EventData(component: ComponentID(IDToken(rawHash: 0)), event: HTMLEvent(rawValue: name), data: data)
     }
 
     /// the wire-frame assertion for one control: the emitted attributes carry
@@ -206,15 +206,15 @@ struct EventDeckTests {
         #expect(ids.count == 3, "expected three deck controls, got \(ids): \(html)")
 
         _ = await router.dispatch(
-            EventData(component: ComponentID(ids[0]), event: "pointermove",
+            EventData(component: ComponentID(domID: ids[0])!, event: "pointermove",
                       data: ["x": .number(1), "y": .number(2), "button": .number(0), "buttons": .number(1)])
         )
         _ = await router.dispatch(
-            EventData(component: ComponentID(ids[1]), event: "drop",
+            EventData(component: ComponentID(domID: ids[1])!, event: "drop",
                       data: ["data": .object(["text/plain": .string("payload")]), "files": .array([])])
         )
         _ = await router.dispatch(
-            EventData(component: ComponentID(ids[2]), event: "paste",
+            EventData(component: ComponentID(domID: ids[2])!, event: "paste",
                       data: ["text": .string("hello"), "html": .string("<b>hi</b>")])
         )
 

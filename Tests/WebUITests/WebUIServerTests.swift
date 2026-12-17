@@ -18,7 +18,7 @@ struct WebUIServerTests {
 		let router = EventRouter()
 		router.register({ _ in
 			[FragmentUpdate(id: "round-trip-target", html: "<span id=\"round-trip-target\">round-trip-ok</span>")]
-		}, for: ComponentID("test-btn"))
+		}, for: ComponentID(seed: "test-btn"))
 
 		let render: @Sendable () -> String = {
 			let body = VStack(spacing: 4) {
@@ -93,7 +93,7 @@ struct WebUIServerTests {
 		socket.resume()
 		defer { socket.cancel(with: .normalClosure, reason: nil) }
 		let envelope =
-			"{\"type\":\"event\",\"component\":\"test-btn\",\"event\":\"click\",\"data\":{}}"
+			"{\"type\":\"event\",\"component\":\"\(ComponentID(seed: "test-btn").value)\",\"event\":\"click\",\"data\":{}}"
 		try await socket.send(.string(envelope))
 		let data = try await receiveData(socket)
 		let text = String(decoding: data, as: UTF8.self)

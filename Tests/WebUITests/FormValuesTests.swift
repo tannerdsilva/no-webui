@@ -18,7 +18,7 @@ import WebUI
 /// structured values the widened event payload can also carry.
 private func submitEvent() -> EventData {
 	EventData(
-		component: "signup-form",
+		component: ComponentID(seed: "signup-form"),
 		event: .submit,
 		data: [
 			"email": .string("ada@example.com"),
@@ -37,7 +37,7 @@ private func submitEvent() -> EventData {
 
 /// a form carrying exactly `data`, for the spelling table.
 private func form(_ data: [String: JSONValue]) -> FormValues {
-	FormValues(event: EventData(component: "spellings", event: .submit, data: data))
+	FormValues(event: EventData(component: ComponentID(seed: "spellings"), event: .submit, data: data))
 }
 
 extension WebUITestRoot {
@@ -122,7 +122,7 @@ extension WebUITestRoot {
 			#expect(values.all("meta").isEmpty)
 			#expect(values.all("absent").isEmpty)
 
-			#expect(FormValues(event: EventData(component: "empty", event: .submit)).isEmpty)
+			#expect(FormValues(event: EventData(component: ComponentID(seed: "empty"), event: .submit)).isEmpty)
 		}
 
 		@Test("EventData.formValues agrees with init(event:)")

@@ -22,7 +22,7 @@ struct EventDataWideningTests {
 			}
 			.markup.html
 		}
-		let handled = await router.handle(EventData(component: "c0", event: "click", data: payload))
+		let handled = await router.handle(EventData(component: ComponentID(IDToken(rawHash: 0)), event: "click", data: payload))
 		#expect(handled.isEmpty, "the handler answered with no fragments")
 		let event = try #require(captured.withLock { $0 })
 		#expect(event.data["query"] == JSONValue.string("swift"))
@@ -50,7 +50,7 @@ struct EventDataWideningTests {
 	@Test("json literal conformances feed typed dictionaries")
 	func literalConformances() {
 		let data: [String: JSONValue] = ["value": "a", "page": 50]
-		let event = EventData(component: "c0", event: "input", data: data)
+		let event = EventData(component: ComponentID(seed: "c0"), event: "input", data: data)
 		#expect(event.string("value") == "a")
 		#expect(event.number("page") == 50)
 	}

@@ -397,11 +397,12 @@ extension TypedServerIdentityTests {
 	@Suite("region policy typed exclusions")
 	struct RegionPolicyTypedTests {
 		@Test("a token exclusion equals the spelling the scan derives")
-		func tokenExclusionMatchesTheScan() {
+		func tokenExclusionMatchesTheScan() throws {
 			let policy = RegionPolicy(excluding: [WebUIServer.pageRegion.token])
-			#expect(policy.excluded == [RegionID(rawValue: WebUIServer.pageRegion.idToken)])
+			let scanned = try #require(RegionID(domID: WebUIServer.pageRegion.idToken))
+			#expect(policy.excluded == [scanned])
 			#expect(policy.excluded.contains(RegionID(WebUIServer.pageRegion.token)))
-			#expect(!policy.excluded.contains(RegionID(rawValue: "webui-page")))
+			#expect(!policy.excluded.contains(RegionID(seed: "webui-page")))
 		}
 	}
 }

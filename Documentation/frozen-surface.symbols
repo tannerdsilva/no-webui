@@ -10,7 +10,7 @@
 # forced it. `Tests/WebUITests/FrozenSurfaceTests.swift` fails when this
 # file and a fresh extraction diverge, naming every added and removed symbol.
 #
-# re-measured 2026-12-13: 11318 symbols across 12 modules.
+# re-measured 2026-12-17: 11329 symbols across 12 modules.
 
 ## WebUIWire
 
@@ -867,8 +867,10 @@ ComponentID.==(_:_:)
 ComponentID.encode(to:)
 ComponentID.hash(into:)
 ComponentID.init(_:)
+ComponentID.init(domID:)
 ComponentID.init(from:)
-ComponentID.init(stringLiteral:)
+ComponentID.init(seed:)
+ComponentID.token
 ComponentID.value
 ContentSecurityPolicy
 ContentSecurityPolicy.add(_:to:)
@@ -1587,6 +1589,7 @@ HTMLBuffer.bytes
 HTMLBuffer.endElement()
 HTMLBuffer.endOpenTag()
 HTMLBuffer.endRegion(_:from:)
+HTMLBuffer.finish()
 HTMLBuffer.hasPendingAttributes
 HTMLBuffer.init(capacity:)
 HTMLBuffer.mark
@@ -1815,7 +1818,11 @@ IDScope()
 IDToken
 IDToken.child(_:)
 IDToken.domID
+IDToken.domIdentity
 IDToken.hash
+IDToken.init(domID:)
+IDToken.init(rawHash:)
+IDToken.init(seed:)
 IDToken.root
 IDToken.scoped(_:)
 Identified
@@ -2576,17 +2583,21 @@ RegionID
 RegionID.==(_:_:)
 RegionID.hash(into:)
 RegionID.init(_:)
-RegionID.init(rawValue:)
+RegionID.init(domID:)
+RegionID.init(seed:)
 RegionID.rawValue
+RegionID.token
 RenderDigest
 RenderDigest.init(regions:)
 RenderDigest.regions
 RenderEnvironment
 RenderEnvironment.controlAttributes
 RenderEnvironment.current
+RenderEnvironment.duplicateControlID
 RenderEnvironment.formWithoutRenderPass
-RenderEnvironment.init(controlAttributes:scopedControlAttributes:formWithoutRenderPass:)
+RenderEnvironment.init(controlAttributes:scopedControlAttributes:formWithoutRenderPass:duplicateControlID:lostStyledClassInRawRender:)
 RenderEnvironment.install(_:)
+RenderEnvironment.lostStyledClassInRawRender
 RenderEnvironment.scopedControlAttributes
 Reorder
 Reorder.attribute()

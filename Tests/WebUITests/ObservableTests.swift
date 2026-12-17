@@ -60,10 +60,10 @@ func eventRouterEmitsEvents() async {
     observers.add(observer)
 
     let router = EventRouter(logger: logger, observers: observers)
-    router.register({ _ in [] }, for: "test-btn")
+    router.register({ _ in [] }, for: ComponentID(seed: "test-btn"))
 
     let updates = await router.handle(EventData(
-        component: "test-btn",
+        component: ComponentID(seed: "test-btn"),
         event: "click",
         data: [:]
     ))
@@ -88,10 +88,10 @@ func eventRouterEmitsHandled() async {
     observers.add(observer)
 
     let router = EventRouter(logger: logger, observers: observers)
-    router.register({ _ in [FragmentUpdate(id: "result", html: "<span>Done</span>")] }, for: "test-btn")
+    router.register({ _ in [FragmentUpdate(id: "result", html: "<span>Done</span>")] }, for: ComponentID(seed: "test-btn"))
 
     _ = await router.handle(EventData(
-        component: "test-btn",
+        component: ComponentID(seed: "test-btn"),
         event: "click",
         data: [:]
     ))
@@ -186,7 +186,7 @@ func eventRouterMissingHandlerFunnel() async {
     let collector = EventCollector()
     observers.add(TestObserver { collector.add($0) })
     let router = EventRouter(observers: observers)
-    _ = await router.handle(EventData(component: "ghost", event: "click", data: [:]))
+    _ = await router.handle(EventData(component: ComponentID(seed: "ghost"), event: "click", data: [:]))
     let kinds = collector.events.map { kindName(of: $0) }
     #expect(kinds == ["received", "debug"])
 }

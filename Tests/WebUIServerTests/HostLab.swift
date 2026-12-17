@@ -379,7 +379,7 @@ func applyingFragments(_ fragments: [WireUpdate.Fragment], to previous: String) 
 	var markup = previous
 	for fragment in fragments {
 		let snapshot = RenderSnapshot.derived(fromMarkup: markup)
-		guard let region = snapshot.regionHTML(RegionID(rawValue: fragment.id)) else {
+		guard let regionID = RegionID(domID: fragment.id), let region = snapshot.regionHTML(regionID) else {
 			throw HostLabError.wire("no element with data-component-id=\"\(fragment.id)\" in the previous render")
 		}
 		let occurrences = markup.components(separatedBy: region).count - 1

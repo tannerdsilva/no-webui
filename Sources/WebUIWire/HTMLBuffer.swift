@@ -20,53 +20,46 @@
 /// `endRegion` around the subtree); the buffer records only its hash, never its
 /// bytes, so a session's diff state is 8 bytes per region rather than a page.
 ///
-/// two storages, one identity, on the same rule as ``ComponentID``: a typed
-/// ``IDToken`` or the legacy string spelling, with equality and hashing
-/// normalized over ``rawValue`` — a region declared by token is the same
-/// region the finished html spells.
+/// one storage, one identity, on the same rule as ``ComponentID``: the 8-byte
+/// ``IDToken``, with equality and hashing over the 41 bits ``rawValue``
+/// spells — a region declared by token is the same region the finished html
+/// names. a readable id is not a region.
 public struct RegionID: Hashable, Sendable {
-	/// how a region id carries its identity.
-	package enum Storage: Sendable, Hashable {
-		/// a typed identity; the spelling is derived on demand.
-		case token(IDToken)
-		/// the rendered id itself — the compatibility door until wave 5 locks it.
-		case legacy(String)
-	}
+	/// the one storage: the 8-byte identity.
+	public let token: IDToken
 
-	package let storage: Storage
-
-	/// the id the page knows the region by.
-	public var rawValue: String {
-		switch storage {
-			case .token(let token): return token.domID
-			case .legacy(let value): return value
-		}
-	}
-
-	public init(rawValue: String) {
-		self.storage = .legacy(rawValue)
-	}
+	/// the id the page knows the region by: `token.domID`.
+	public var rawValue: String { token.domID }
 
 	/// a region from its 8-byte token: no heap allocation until the id renders.
 	public init(_ token: IDToken) {
-		self.storage = .token(token)
+		self.token = token
 	}
 
-	/// a region from a typed dom target, spelled exactly as that target renders.
+	/// a region from a runtime string seed: the seed is folded, never rendered.
+	public init(seed: String) {
+		self.token = IDToken(seed: seed)
+	}
+
+	/// a region from a typed dom target, spelled as that target's token renders.
 	public init(_ target: some DOMTarget) {
-		self.storage = .legacy(target.idToken)
+		self.token = target.token
 	}
 
-	// equality and hashing are over the rendered id, never the storage case.
+	/// the decoded region spelling from a rendered id; `nil` for a readable id,
+	/// which is not a region.
+	public init?(domID: String) {
+		guard let token = IDToken(domID: domID) else { return nil }
+		self.token = token
+	}
+
+	// equality and hashing are over the rendered identity, never the storage case.
 	public static func == (lhs: RegionID, rhs: RegionID) -> Bool {
-		switch (lhs.storage, rhs.storage) {
-			case (.token(let left), .token(let right)): return left == right
-			default: return lhs.rawValue == rhs.rawValue
-		}
+		lhs.token.domIdentity == rhs.token.domIdentity
 	}
 
 	public func hash(into hasher: inout Hasher) {
-		hasher.combine(rawValue)
+		hasher.combine(token.domIdentity)
 	}
 }
 
@@ -597,8 +590,33 @@ public struct HTMLBuffer {
 	}
 
 	/// the rendered html.
-	package func finish() -> String {
+	public func finish() -> String {
 		String(decoding: storage, as: UTF8.self)
+	}
+
+	/// whether the bytes appended after `mark` carry a `w-` class token
+	/// (a 10-byte run `w-` + 8 bytes of `[0-9a-z]`). over-approximating: any
+	/// such run counts, so a false positive costs one host warning at most.
+	package func containsStyledClass(after mark: Int) -> Bool {
+		guard mark >= 0, mark <= storage.count else { return false }
+		var index = mark
+		while index + 10 <= storage.count {
+			if storage[index] == 0x77, storage[index + 1] == 0x2d {
+				var matches = true
+				for offset in 2..<10 {
+					let byte = storage[index + offset]
+					let isDigit = byte >= 0x30 && byte <= 0x39
+					let isLetter = byte >= 0x61 && byte <= 0x7a
+					if !isDigit && !isLetter {
+						matches = false
+						break
+					}
+				}
+				if matches { return true }
+			}
+			index += 1
+		}
+		return false
 	}
 }
 

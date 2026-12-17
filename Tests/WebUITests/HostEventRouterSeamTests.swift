@@ -143,13 +143,13 @@ struct HostEventRouterSeamTests {
 		eventRouter.register({ _ in
 			hits.mark()
 			return [FragmentUpdate(id: "hit", html: "hit")]
-		}, for: "ctrl")
+		}, for: ComponentID(seed: "ctrl"))
 
 		let pageRouter = Router {
 			Route.page("/") { _ in
 				WebUIDocument(
 					title: "seam",
-					body: { Raw(.trusted("<div id=\"ctrl\" data-component-id=\"ctrl\" data-event=\"click\">x</div>")) }
+					body: { Raw(.trusted("<div id=\"ctrl\" data-component-id=\"\(ComponentID(seed: "ctrl").value)\" data-event=\"click\">x</div>")) }
 				)
 			}
 		}
@@ -158,7 +158,7 @@ struct HostEventRouterSeamTests {
 			// 1. the typed route table answers the page.
 			let (page, status) = try await get("http://127.0.0.1:\(port)/")
 			#expect(status == 200, "the page route must serve; got \(status)")
-			#expect(page.contains("data-component-id=\"ctrl\""), "got \(page.prefix(200))")
+			#expect(page.contains("data-component-id=\"\(ComponentID(seed: "ctrl").value)\""), "got \(page.prefix(200))")
 
 			// 2. the click reaches the handler the *host* registered. the frame
 			// carries no token: the engine only stamps one when the page carried
@@ -167,7 +167,7 @@ struct HostEventRouterSeamTests {
 			let socket = openSocket(port: port)
 			defer { socket.cancel(with: .normalClosure, reason: nil) }
 
-			let envelope = #"{"type":"event","component":"ctrl","event":"click","data":{}}"#
+			let envelope = #"{"type":"event","component":"\#(ComponentID(seed: "ctrl").value)","event":"click","data":{}}"#
 			try await socket.send(.string(envelope))
 			let reply = try await receiveText(socket)
 			#expect(reply.contains("\"update\""), "the host's handler must answer: got \(reply)")
@@ -235,11 +235,11 @@ struct HostEventRouterSeamTests {
 		events.register({ _ in
 			calls.bump()
 			return [FragmentUpdate(id: "boot-target", html: "<span id=\"boot-target\">boot-ok</span>")]
-		}, for: "boot-btn")
+		}, for: ComponentID(seed: "boot-btn"))
 		#expect(events.hostHandlerCount == 1, "the no-session registration must land in the HOST table")
 		#expect(events.handlerCount(in: .default) == 0, "the host table is not a write into .default")
 
-		let click = #"{"type":"event","component":"boot-btn","event":"click","data":{}}"#
+		let click = #"{"type":"event","component":"\#(ComponentID(seed: "boot-btn").value)","event":"click","data":{}}"#
 
 		try await withHostRouterServer(pageRouter, eventRouter: events, portBase: 31_600) { port in
 			let socket = openSocket(port: port)

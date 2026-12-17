@@ -26,7 +26,7 @@ struct ControlModifierTests {
 	private static let answer = HandlerOutcome.redirect(to: "/routed", replace: false)
 
 	private func click(_ id: String) -> EventData {
-		EventData(component: ComponentID(id), event: .click)
+		EventData(component: ComponentID(seed: id), event: .click)
 	}
 
 	// MARK: outside a pass
@@ -40,7 +40,7 @@ struct ControlModifierTests {
 			.control(id: "fx-refresh") { _ in .refresh }
 			.markup.html
 
-		#expect(html == "<div data-component-id=\"fx-refresh\" data-event=\"click\">x</div>")
+		#expect(html == "<div data-component-id=\"\(ComponentID(seed: "fx-refresh").value)\" data-event=\"click\">x</div>")
 		#expect(router.handlerCount == 0, "a render outside a pass registers nothing")
 		#expect(router.hostHandlerCount == 0, "and it must not leak into the host table")
 
@@ -55,7 +55,7 @@ struct ControlModifierTests {
 		let html = Div { Text("x") }
 			.control(id: "fx-save", on: .submit) { _ in .refresh }
 			.markup.html
-		#expect(html == "<div data-component-id=\"fx-save\" data-event=\"submit\">x</div>")
+		#expect(html == "<div data-component-id=\"\(ComponentID(seed: "fx-save").value)\" data-event=\"submit\">x</div>")
 	}
 
 	// MARK: inside a pass
@@ -71,7 +71,7 @@ struct ControlModifierTests {
 			Div { Text("x") }.control(id: "fx-go") { _ in answer }.markup.html
 		}
 
-		#expect(html == "<div data-component-id=\"fx-go\" data-event=\"click\">x</div>")
+		#expect(html == "<div data-component-id=\"\(ComponentID(seed: "fx-go").value)\" data-event=\"click\">x</div>")
 		#expect(router.handlerCount(in: session) == 1, "the pass registered the control")
 
 		// and the registration is the handler, not a placeholder: the outcome
@@ -115,7 +115,7 @@ struct ControlModifierTests {
 		let first: String = RenderContext.$current.withValue(context) {
 			Div { Text("first") }.control(id: "fx-go") { _ in answer }.markup.html
 		}
-		#expect(first.contains("data-component-id=\"fx-go\""))
+		#expect(first.contains("data-component-id=\"\(ComponentID(seed: "fx-go").value)\""))
 		#expect(router.handlerCount(in: session) == 1)
 
 		// the push edge: the same fragment, re-rendered from inside a handler
@@ -124,7 +124,7 @@ struct ControlModifierTests {
 			.control(id: "fx-go") { _ in answer }
 			.markup.html
 		#expect(
-			second == "<div data-component-id=\"fx-go\" data-event=\"click\">second</div>",
+			second == "<div data-component-id=\"\(ComponentID(seed: "fx-go").value)\" data-event=\"click\">second</div>",
 			"a fragment re-render must not drop the routing pair; got \(second)"
 		)
 		#expect(router.handlerCount(in: session) == 1, "the re-render must not re-register a copy")
@@ -152,7 +152,7 @@ struct ControlModifierTests {
 				.control(id: "fx-save", fragments: { _ in [update] })
 				.markup.html
 		}
-		#expect(html == "<div data-component-id=\"fx-save\" data-event=\"click\">x</div>")
+		#expect(html == "<div data-component-id=\"\(ComponentID(seed: "fx-save").value)\" data-event=\"click\">x</div>")
 
 		let outcome = await router.dispatch(click("fx-save"), in: session)
 		#expect(outcome.fragments.map(\.id) == ["out"])

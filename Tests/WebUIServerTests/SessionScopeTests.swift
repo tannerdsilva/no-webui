@@ -129,7 +129,7 @@ struct SessionScopeTests {
 		_ = try await host.signOut(for: Fixture.request("/", cookie: alice.cookie))
 
 		let dispatch = await host.dispatch(
-			EventData(component: ComponentID("counter-value"), event: .click),
+			EventData(component: ComponentID(seed: "counter-value"), event: .click),
 			session: alice.sessionKey,
 			renderToken: token
 		)

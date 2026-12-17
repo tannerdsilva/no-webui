@@ -78,7 +78,7 @@ private func attribute(_ name: String, in html: String) -> String? {
 		}
 		let cell = site.token.child("cell").child(1).domID
 		#expect(html.contains("data-component-id=\"\(cell)\""), "got: \(html)")
-		let outcome = await router.dispatch(EventData(component: ComponentID(cell), event: .input))
+		let outcome = await router.dispatch(EventData(component: ComponentID(domID: cell)!, event: .input))
 		#expect(outcome.wireMessages.count == 1, "the folded cell id must reach the handler")
 	}
 
@@ -196,7 +196,7 @@ private func attribute(_ name: String, in html: String) -> String? {
 		let site = ElementID()
 		let html = renderedWired(WebUIBanner(message: "Saved", target: site).onDismiss { _, _ in [] })
 		#expect(attribute("id", in: html) == site.domID, "the root spells the declared identity: \(html)")
-		#expect(attribute("data-component-id", in: html) == "c0", "the close button is the routed control: \(html)")
+		#expect(attribute("data-component-id", in: html) == ComponentID(IDToken(rawHash: 0)).value, "the close button is the routed control: \(html)")
 		#expect(!html.contains(site.domID + "-close"), "the dismissal names no readable suffix: \(html)")
 	}
 

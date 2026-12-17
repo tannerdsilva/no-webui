@@ -684,7 +684,7 @@ struct SmokePage: SceneStatefulPage {
 			// event still answers `{type:redirect,url:'/',replace:true}`. it renders
 			// no markup, so the interactive-component count is untouched.
 			RenderPassHandlers(registrations: [
-				(ComponentID("redirect-test"), { @Sendable _ in .redirect(to: "/", replace: true) }),
+				(ComponentID(seed: "redirect-test"), { @Sendable _ in .redirect(to: "/", replace: true) }),
 			])
 			Header {
 				Heading("Design System — Full-Stack Smoke Test", level: .h1)

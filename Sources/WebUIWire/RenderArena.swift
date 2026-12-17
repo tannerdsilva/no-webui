@@ -67,14 +67,42 @@ package struct RawRenderSite: Sendable {
 	package let body: @Sendable (inout HTMLBuffer, inout DocumentManifest?) -> Void
 	/// the document facts those bytes imply.
 	package let marks: ManifestMarks
+	/// whether the walk may harvest what the closure renders. a
+	/// `rawRender(marking:_:)` site and the settle wrapper render arena
+	/// content into the pass; a bytes-only `rawRender(_:)` site does not, so a
+	/// `w-…` class its bytes name reaches no sheet and is reported.
+	package let harvests: Bool
 
 	package init(
 		body: @escaping @Sendable (inout HTMLBuffer, inout DocumentManifest?) -> Void,
-		marks: ManifestMarks = []
+		marks: ManifestMarks = [],
+		harvests: Bool = false
 	) {
 		self.body = body
 		self.marks = marks
+		self.harvests = harvests
 	}
+}
+
+// MARK: - duplicate component ids
+
+/// one render pass's duplicate-component-id state: the host records every
+/// component identity the pass emits and reports a repeat once; an island
+/// holds no storage and records nothing.
+struct ComponentIDSightings: Sendable {
+	#if !hasFeature(Embedded)
+	/// the 41-bit identities this pass has emitted so far.
+	private var seen: Set<UInt64> = []
+
+	/// record every component identity `attributes` wires, reporting a repeat.
+	mutating func note(_ attributes: [ElementAttribute]) {
+		ViewNode.noteComponentIDs(attributes, into: &seen)
+	}
+	#else
+	/// an island keeps no set and reports nothing.
+	@inline(__always)
+	mutating func note(_ attributes: [ElementAttribute]) {}
+	#endif
 }
 
 // MARK: - nodes
@@ -407,7 +435,7 @@ public struct ViewNode: ArenaBackedView, Identified {
 		node(.rawRender(
 			attrs: [],
 			controls: [],
-			site: RawRenderSite(body: { buffer, _ in render(&buffer) }),
+			site: RawRenderSite(body: { buffer, _ in render(&buffer) }, harvests: false),
 			next: ArenaNode.none
 		))
 	}
@@ -426,7 +454,7 @@ public struct ViewNode: ArenaBackedView, Identified {
 		node(.rawRender(
 			attrs: [],
 			controls: [],
-			site: RawRenderSite(body: render, marks: marks),
+			site: RawRenderSite(body: render, marks: marks, harvests: true),
 			next: ArenaNode.none
 		))
 	}
@@ -773,7 +801,7 @@ public struct ViewNode: ArenaBackedView, Identified {
 			case .element(let tag, let isVoid, var attrs, var bound, let firstChild, let lastChild, let next):
 				payload.nodes[index] = .text("", next: ArenaNode.none)
 				bound.reserveCapacity(bound.count + controls.count)
-				Self.appendFolding(attributes, into: &attrs)
+				attrs.append(contentsOf: attributes)
 				bound.append(contentsOf: controls)
 				payload.nodes[index] = .element(
 					tag: tag,
@@ -799,37 +827,8 @@ public struct ViewNode: ArenaBackedView, Identified {
 		}
 	}
 
-	/// append one batch onto an **element** root's bag, folding a lone `.styled`
-	/// into the attribute already there.
-	///
-	/// the caller has swapped the node slot for a sentinel first, so the bag it
-	/// bound is uniquely referenced and this call grows that storage instead of
-	/// copying it. the fold is what keeps a style chain on an element linear
-	/// *and* correct: a second `.styled` replaces the first with the
-	/// concatenated declarations, so the element names the merged `w-…` token
-	/// and the sheet carries one rule behind it, rather than naming a class
-	/// whose rule was never recorded.
-	///
-	/// a `.rawRender` root is deliberately not folded: its bag was stacked
-	/// (one `.class` per modifier, joined into one `class=`) before this door
-	/// existed, and a closure-backed view's bytes are a pinned contract — the
-	/// showcase snapshot is one of them.
-	private static func appendFolding(_ batch: [ElementAttribute], into attrs: inout [ElementAttribute]) {
-		attrs.reserveCapacity(attrs.count + batch.count)
-		// the fold is a host affordance. it is the one place the arena builds a
-		// `Style` from two styles, and in an embedded leaf that pulls the whole
-		// declaration vocabulary into the island's closure — measured at ~34 KB
-		// on the counter island. an island stacks its classes instead, which is
-		// the bytes every island shipped before this door existed.
-		#if !hasFeature(Embedded)
-		if batch.count == 1, let last = attrs.last, let folded = ElementAttribute.folding(last, batch[0]) {
-			attrs[attrs.count - 1] = folded
-			return
-		}
-		#endif
-		attrs.append(contentsOf: batch)
-	}
-
+	/// attach `attributes` and `controls` to the element a chunk links to,
+	/// copying every chunk it rewrites so the shared originals keep their bytes.
 	private static func attaching(
 		attributes: [ElementAttribute],
 		controls: [ControlBinding],
@@ -882,7 +881,7 @@ public struct ViewNode: ArenaBackedView, Identified {
 					controls: controls,
 					site: RawRenderSite(body: { buffer, manifest in
 						ViewNode.renderChunk(leaf, into: &buffer, harvesting: &manifest)
-					}),
+					}, harvests: true),
 					next: ArenaNode.none
 				)
 				var settled = ArenaChunk(ChunkPayload(nodes: [wrapper], rootFirst: 0, rootLast: 0))
@@ -998,6 +997,10 @@ public struct ViewNode: ArenaBackedView, Identified {
 		// down reads, and no second TaskLocal is involved.
 		var scope = seedScope
 		var controlOrdinal: UInt64 = 0
+		// every component identity this pass emits, so a repeat is reported
+		// once through the environment. an island holds no storage and reports
+		// nothing.
+		var seenComponentIDs = ComponentIDSightings()
 		// the inherited control-role contexts, innermost last: pushed on a
 		// `.styleContext` entry, popped when its subtree closes. one array, so
 		// 2,000 nested contexts cost 2,000 values and no recursion.
@@ -1045,7 +1048,8 @@ public struct ViewNode: ArenaBackedView, Identified {
 						scope: scope,
 						controlOrdinal: controlOrdinal,
 						into: &buffer,
-						harvesting: &manifest
+						harvesting: &manifest,
+						sightings: &seenComponentIDs
 					)
 					controlOrdinal += Self.unnamedControlCount(controls)
 					push(&stack, nodes, next)
@@ -1058,7 +1062,8 @@ public struct ViewNode: ArenaBackedView, Identified {
 						controls: controls,
 						scope: scope,
 						controlOrdinal: controlOrdinal,
-						into: &buffer
+						into: &buffer,
+						sightings: &seenComponentIDs
 					)
 					controlOrdinal += Self.unnamedControlCount(controls)
 					if isVoid {
@@ -1112,6 +1117,22 @@ public struct ViewNode: ArenaBackedView, Identified {
 		// style the walk recorded, deduplicated by token.
 		manifest?.compileStyles()
 	}
+
+	/// record every component identity `attributes` wires into `seen`, reporting
+	/// a repeat through the environment's `duplicateControlID` (host-only: the
+	/// walk's identity storage is an island's to skip).
+	#if !hasFeature(Embedded)
+	static func noteComponentIDs(_ attributes: [ElementAttribute], into seen: inout Set<UInt64>) {
+		let environment = RenderEnvironment.current
+		for attribute in attributes {
+			guard case .wire(let wire) = attribute else { continue }
+			let identity = wire.component.token.domIdentity
+			if !seen.insert(identity).inserted {
+				environment?.duplicateControlID(wire.component.value)
+			}
+		}
+	}
+	#endif
 
 	/// record the framework markup one element's attribute bag carries.
 	///
@@ -1268,7 +1289,8 @@ public struct ViewNode: ArenaBackedView, Identified {
 		controls: [ControlBinding],
 		scope: IDToken,
 		controlOrdinal: UInt64,
-		into buffer: inout HTMLBuffer
+		into buffer: inout HTMLBuffer,
+		sightings: inout ComponentIDSightings
 	) {
 		if controls.isEmpty {
 			if attributes.isEmpty {
@@ -1302,9 +1324,11 @@ public struct ViewNode: ArenaBackedView, Identified {
 				}
 			}
 		}
+		let wired = wireControls(controls, on: tag.rawValue, scope: scope, ordinal: controlOrdinal)
+		sightings.note(wired)
 		let folded = foldedBag(
 			attributes,
-			incoming: wireControls(controls, on: tag.rawValue, scope: scope, ordinal: controlOrdinal),
+			incoming: wired,
 			scope: scope
 		)
 		if isVoid {
@@ -1437,21 +1461,42 @@ public struct ViewNode: ArenaBackedView, Identified {
 		scope: IDToken,
 		controlOrdinal: UInt64,
 		into buffer: inout HTMLBuffer,
-		harvesting manifest: inout DocumentManifest?
+		harvesting manifest: inout DocumentManifest?,
+		sightings: inout ComponentIDSightings
 	) {
+		let mark = buffer.mark
 		guard !attrs.isEmpty || !controls.isEmpty else {
 			site.body(&buffer, &manifest)
+			reportLostStyledClass(in: buffer, after: mark, site: site)
 			return
 		}
-		let mark = buffer.mark
 		for parsed in parsedBag(attrs, scope: scope).reversed() {
 			buffer.addAttribute(String(serializeAttr(parsed).dropFirst()))
 		}
 		site.body(&buffer, &manifest)
-		for wire in wireControls(controls, on: "a raw-render node", scope: scope, ordinal: controlOrdinal).reversed() {
+		let wired = wireControls(controls, on: "a raw-render node", scope: scope, ordinal: controlOrdinal)
+		sightings.note(wired)
+		for wire in wired.reversed() {
 			buffer.addAttribute(routingAttributeText([wire]))
 		}
 		buffer.settlePendingAttributes(from: mark)
+		reportLostStyledClass(in: buffer, after: mark, site: site)
+	}
+
+	/// report a non-harvesting raw-render site whose bytes name a `w-…` class
+	/// token no manifest recorded. host-only: an island has no environment and
+	/// no sheet to miss a rule from.
+	private static func reportLostStyledClass(in buffer: HTMLBuffer, after mark: Int, site: RawRenderSite) {
+		#if !hasFeature(Embedded)
+		if !site.harvests, let environment = RenderEnvironment.current,
+			buffer.containsStyledClass(after: mark) {
+			environment.lostStyledClassInRawRender("raw-render")
+		}
+		#else
+		_ = buffer
+		_ = mark
+		_ = site
+		#endif
 	}
 }
 
@@ -1504,9 +1549,9 @@ extension IDToken {
 	///
 	/// a page's own declaration-site ids render their declaration as they always
 	/// have at the root, so the scope path is an addition rather than a rewrite:
-	/// `.id("literal")`, `.id(ElementID())` and a minted `c0` all keep the bytes
-	/// they shipped before a scope existed. only a subtree that asked for a
-	/// scope resolves against one.
+	/// `.id("literal")` and `.id(ElementID())` keep the bytes they shipped
+	/// before a scope existed. only a subtree that asked for a scope resolves
+	/// against one.
 	public static let root = IDToken(rawHash: StyleHash.offsetBasis)
 
 	/// `local`'s declaration-site id folded into this scope.
@@ -1689,8 +1734,6 @@ public extension ForEach {
 		id keyOf: (S.Element) -> Key,
 		@ViewBuilder content: (S.Element) -> ViewNode
 	) {
-		self.init(data) { element in
-			content(element).idScope(key: keyOf(element))
-		}
+		self.viewNode = .group(data.map { content($0).idScope(key: keyOf($0)) })
 	}
 }

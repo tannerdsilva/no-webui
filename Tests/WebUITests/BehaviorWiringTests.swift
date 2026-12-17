@@ -167,7 +167,7 @@ struct BehaviorWiringTests {
 		let out = html(WebUIInlineEdit("title", state: .editing, id: "edit", onSave: { _ in [] }))
 		#expect(out.contains("class=\"inline-edit inline-edit--editing\" id=\"edit\" data-inline-edit"), "the edit root carries the marker and its id: \(out)")
 		#expect(!out.contains("id=\"edit\" data-component-id"), "the root is not the save control: \(out)")
-		#expect(out.contains("inline-edit__check\" type=\"button\" id=\"edit-save\" data-component-id=\"edit-save\" data-event=\"click\""), "the check owns the save handler: \(out)")
+		#expect(out.contains("inline-edit__check\" type=\"button\" id=\"edit-save\" data-component-id=\"\(ComponentID(seed: "edit-save").value)\" data-event=\"click\""), "the check owns the save handler: \(out)")
 		#expect(out.contains("inline-edit__pencil\" type=\"button\" id=\"edit-cancel\""), "the cancel is a plain button: \(out)")
 	}
 

@@ -23,11 +23,11 @@ struct HTMLBufferRegionTests {
 	@Test("recording a region does not move a byte")
 	func byteIdentity() {
 		let withRegions = render { buffer in
-			let outer = buffer.beginRegion(RegionID(rawValue: "outer"))
+			let outer = buffer.beginRegion(RegionID(seed: "outer"))
 			Div(id: "card", class: "card") {
 				Span(class: "pill") { Text("hello") }
 			}.render(into: &buffer)
-			buffer.endRegion(RegionID(rawValue: "outer"), from: outer)
+			buffer.endRegion(RegionID(seed: "outer"), from: outer)
 		}
 		let withoutRegions = render { buffer in
 			Div(id: "card", class: "card") {
@@ -35,47 +35,47 @@ struct HTMLBufferRegionTests {
 			}.render(into: &buffer)
 		}
 		#expect(withRegions.bytes == withoutRegions.bytes)
-		#expect(withRegions.digest.regions.keys.contains(RegionID(rawValue: "outer")))
+		#expect(withRegions.digest.regions.keys.contains(RegionID(seed: "outer")))
 	}
 
 	@Test("an empty region hashes to the empty-input basis")
 	func emptyRegion() {
 		let measured = render { buffer in
-			let mark = buffer.beginRegion(RegionID(rawValue: "empty"))
-			buffer.endRegion(RegionID(rawValue: "empty"), from: mark)
+			let mark = buffer.beginRegion(RegionID(seed: "empty"))
+			buffer.endRegion(RegionID(seed: "empty"), from: mark)
 		}
 		#expect(measured.bytes.isEmpty)
-		#expect(measured.digest.regions[RegionID(rawValue: "empty")] == fnvOffsetBasis)
+		#expect(measured.digest.regions[RegionID(seed: "empty")] == fnvOffsetBasis)
 	}
 
 	@Test("a region hashes exactly the bytes it covers")
 	func regionCoversItsBytes() {
 		var measured = HTMLBuffer()
 		measured.append("before")
-		let mark = measured.beginRegion(RegionID(rawValue: "middle"))
+		let mark = measured.beginRegion(RegionID(seed: "middle"))
 		measured.append("middle")
-		measured.endRegion(RegionID(rawValue: "middle"), from: mark)
+		measured.endRegion(RegionID(seed: "middle"), from: mark)
 		measured.append("after")
 
 		// the same bytes hashed on their own produce the same hash: the
 		// surrounding content is outside the mark and cannot leak in
 		var standalone = HTMLBuffer()
-		let other = standalone.beginRegion(RegionID(rawValue: "x"))
+		let other = standalone.beginRegion(RegionID(seed: "x"))
 		standalone.append("middle")
-		standalone.endRegion(RegionID(rawValue: "x"), from: other)
+		standalone.endRegion(RegionID(seed: "x"), from: other)
 
 		#expect(
-			measured.renderDigest.regions[RegionID(rawValue: "middle")]
-				== standalone.renderDigest.regions[RegionID(rawValue: "x")]
+			measured.renderDigest.regions[RegionID(seed: "middle")]
+				== standalone.renderDigest.regions[RegionID(seed: "x")]
 		)
 		// …and a different byte string in the same spot is a different hash
 		var different = HTMLBuffer()
-		let third = different.beginRegion(RegionID(rawValue: "y"))
+		let third = different.beginRegion(RegionID(seed: "y"))
 		different.append("middlE")
-		different.endRegion(RegionID(rawValue: "y"), from: third)
+		different.endRegion(RegionID(seed: "y"), from: third)
 		#expect(
-			measured.renderDigest.regions[RegionID(rawValue: "middle")]
-				!= different.renderDigest.regions[RegionID(rawValue: "y")]
+			measured.renderDigest.regions[RegionID(seed: "middle")]
+				!= different.renderDigest.regions[RegionID(seed: "y")]
 		)
 	}
 
@@ -83,21 +83,21 @@ struct HTMLBufferRegionTests {
 	func nesting() {
 		func renderNested(child: String) -> RenderDigest {
 			var buffer = HTMLBuffer()
-			let outer = buffer.beginRegion(RegionID(rawValue: "outer"))
+			let outer = buffer.beginRegion(RegionID(seed: "outer"))
 			buffer.append("<section>")
-			let inner = buffer.beginRegion(RegionID(rawValue: "inner"))
+			let inner = buffer.beginRegion(RegionID(seed: "inner"))
 			buffer.append(child)
-			buffer.endRegion(RegionID(rawValue: "inner"), from: inner)
+			buffer.endRegion(RegionID(seed: "inner"), from: inner)
 			buffer.append("</section>")
-			buffer.endRegion(RegionID(rawValue: "outer"), from: outer)
+			buffer.endRegion(RegionID(seed: "outer"), from: outer)
 			return buffer.renderDigest
 		}
 
 		let first = renderNested(child: "one")
 		let second = renderNested(child: "two")
-		#expect(first.regions[RegionID(rawValue: "inner")] != second.regions[RegionID(rawValue: "inner")])
+		#expect(first.regions[RegionID(seed: "inner")] != second.regions[RegionID(seed: "inner")])
 		// the outer hash moved because the child's bytes are inside its range
-		#expect(first.regions[RegionID(rawValue: "outer")] != second.regions[RegionID(rawValue: "outer")])
+		#expect(first.regions[RegionID(seed: "outer")] != second.regions[RegionID(seed: "outer")])
 
 		// identical renders produce identical digests — the property the differ
 		// depends on
@@ -107,29 +107,29 @@ struct HTMLBufferRegionTests {
 	@Test("sibling regions hash independently")
 	func siblings() {
 		var buffer = HTMLBuffer()
-		let left = buffer.beginRegion(RegionID(rawValue: "left"))
+		let left = buffer.beginRegion(RegionID(seed: "left"))
 		buffer.append("L")
-		buffer.endRegion(RegionID(rawValue: "left"), from: left)
-		let right = buffer.beginRegion(RegionID(rawValue: "right"))
+		buffer.endRegion(RegionID(seed: "left"), from: left)
+		let right = buffer.beginRegion(RegionID(seed: "right"))
 		buffer.append("R")
-		buffer.endRegion(RegionID(rawValue: "right"), from: right)
+		buffer.endRegion(RegionID(seed: "right"), from: right)
 		let digest = buffer.renderDigest
-		#expect(digest.regions[RegionID(rawValue: "left")] != digest.regions[RegionID(rawValue: "right")])
+		#expect(digest.regions[RegionID(seed: "left")] != digest.regions[RegionID(seed: "right")])
 		#expect(buffer.bytes == Array("LR".utf8))
 	}
 
 	@Test("the digest is a plain value of 8-byte hashes")
 	func digestShape() {
 		var buffer = HTMLBuffer()
-		let mark = buffer.beginRegion(RegionID(rawValue: "id"))
+		let mark = buffer.beginRegion(RegionID(seed: "id"))
 		buffer.append("x")
-		buffer.endRegion(RegionID(rawValue: "id"), from: mark)
+		buffer.endRegion(RegionID(seed: "id"), from: mark)
 
 		let digest = buffer.renderDigest
 		let copy = RenderDigest(regions: digest.regions)
 		#expect(copy.regions == digest.regions)
 		// a region id is a value, so two spellings of the same id are one key
-		#expect(digest.regions[RegionID(rawValue: "id")] != nil)
+		#expect(digest.regions[RegionID(seed: "id")] != nil)
 	}
 }
 

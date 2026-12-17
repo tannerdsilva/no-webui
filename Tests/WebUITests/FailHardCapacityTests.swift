@@ -154,7 +154,7 @@ struct FailHardCapacityTests {
 			router.markLive(session)
 			router.register(
 				outcome: { _ in .fragments([FragmentUpdate(id: "c0", html: "<b>\(index)</b>")]) },
-				for: ComponentID("c0"),
+				for: ComponentID(seed: "c0"),
 				in: session
 			)
 		}
@@ -180,7 +180,7 @@ struct FailHardCapacityTests {
 		// the incumbents still dispatch: refusing the newcomer broke nothing.
 		for session in incumbents {
 			let outcome = await router.dispatch(
-				EventData(component: ComponentID("c0"), event: .click),
+				EventData(component: ComponentID(seed: "c0"), event: .click),
 				in: session
 			)
 			#expect(outcome.fragments.count == 1)

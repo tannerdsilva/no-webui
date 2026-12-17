@@ -37,39 +37,41 @@ private let readableSibling = AnchorTarget("row-2")
 @Suite("TypedPatchAndControl")
 struct TypedPatchAndControlTests {
 	@Test("a token-backed component id equals its rendered string")
-	func componentIDTokenEqualsSpelling() {
+	func componentIDTokenEqualsSpelling() throws {
 		let token = MintedDOMTarget("u09-component").token
 		let typed = ComponentID(token)
-		let spelled = ComponentID(token.domID)
-		let literal: ComponentID = ComponentID(stringLiteral: token.domID)
+		let spelled = try #require(ComponentID(domID: token.domID))
 
 		#expect(typed == spelled)
 		#expect(typed.value == token.domID)
 		#expect(typed.hashValue == spelled.hashValue)
-		#expect(literal == typed)
+		// a readable id and an over-range base36 spelling are not minted ids.
+		#expect(ComponentID(domID: "c0") == nil)
+		#expect(ComponentID(domID: "i-zzzzzzzz") == nil)
 	}
 
 	@Test("a token-backed component id hashes into its string's slot")
-	func componentIDSetMembership() {
+	func componentIDSetMembership() throws {
 		let token = MintedDOMTarget("u09-set").token
 		let set: Set<ComponentID> = [ComponentID(token)]
 
-		#expect(set.contains(ComponentID(token.domID)))
-		#expect(set.contains(ComponentID(stringLiteral: token.domID))) // the literal door lands in the same slot
-		#expect(Set([ComponentID(token), ComponentID(token.domID)]).count == 1)
-		#expect(Set([ComponentID(token), ComponentID("u09-other")]).count == 2)
+		#expect(set.contains(try #require(ComponentID(domID: token.domID))))
+		#expect(Set([ComponentID(token), try #require(ComponentID(domID: token.domID))]).count == 1)
+		#expect(Set([ComponentID(token), ComponentID(seed: "u09-other")]).count == 2)
 	}
 
-	@Test("a component id from a target spells the target's rendered id")
+	@Test("a component id from a target carries the target's token")
 	func componentIDFromTarget() {
 		let target = FixturePanel.panel
-		#expect(ComponentID(target) == ComponentID(target.idToken))
-		#expect(ComponentID(target).value == target.idToken)
+		#expect(ComponentID(target) == ComponentID(target.token))
+		#expect(ComponentID(target).value == target.token.domID)
 
-		// an anchor renders its slug, so the target door must follow the
-		// rendered id rather than the token's opaque spelling.
-		#expect(ComponentID(AnchorTarget("panel")) == ComponentID("panel"))
-		#expect(ComponentID(AnchorTarget("panel")).value == "panel")
+		// an anchor's readable slug is not a component id: the target door
+		// stores the token, so the spelling is the minted `i-…` form.
+		let anchor = AnchorTarget("panel")
+		#expect(ComponentID(anchor) == ComponentID(anchor.token))
+		#expect(ComponentID(anchor).value == anchor.token.domID)
+		#expect(ComponentID(domID: "panel") == nil)
 	}
 
 	@Test("both evolved ids stay inside the 24-byte ceiling")
@@ -86,16 +88,16 @@ struct TypedPatchAndControlTests {
 
 		let decoded = try JSONDecoder().decode(ComponentID.self, from: encoded)
 		#expect(decoded == ComponentID(token))
-		#expect(decoded == ComponentID(token.domID))
+		#expect(decoded == ComponentID(domID: token.domID))
 	}
 
 	// MARK: - RegionID
 
 	@Test("a token-backed region id equals its rendered string")
-	func regionIDTokenEqualsSpelling() {
+	func regionIDTokenEqualsSpelling() throws {
 		let token = MintedDOMTarget("u09-region").token
 		let typed = RegionID(token)
-		let spelled = RegionID(rawValue: token.domID)
+		let spelled = try #require(RegionID(domID: token.domID))
 
 		#expect(typed == spelled)
 		#expect(typed.rawValue == token.domID)
@@ -103,22 +105,23 @@ struct TypedPatchAndControlTests {
 	}
 
 	@Test("a token-backed region id hashes into its string's slot")
-	func regionIDSetMembership() {
+	func regionIDSetMembership() throws {
 		let token = MintedDOMTarget("u09-region-set").token
 		let set: Set<RegionID> = [RegionID(token)]
 
-		#expect(set.contains(RegionID(rawValue: token.domID)))
-		#expect(Set([RegionID(token), RegionID(rawValue: token.domID)]).count == 1)
+		#expect(set.contains(try #require(RegionID(domID: token.domID))))
+		#expect(Set([RegionID(token), try #require(RegionID(domID: token.domID))]).count == 1)
 	}
 
 	@Test("a region id from a target spells the target's rendered id")
-	func regionIDFromTarget() {
+	func regionIDFromTarget() throws {
 		let target = FixturePanel.rows
-		#expect(RegionID(target) == RegionID(rawValue: target.idToken))
+		#expect(RegionID(target) == (try #require(RegionID(domID: target.idToken))))
 		#expect(RegionID(target).rawValue == target.idToken)
 
-		// the raw-value door keeps its spelling, unabridged.
-		#expect(RegionID(rawValue: "live-turn-text").rawValue == "live-turn-text")
+		// a readable id is not a region: the seed folds and the readable spelling does not decode.
+		#expect(RegionID(seed: "live-turn-text").rawValue == ComponentID(seed: "live-turn-text").value)
+		#expect(RegionID(domID: "live-turn-text") == nil)
 	}
 
 	// MARK: - FragmentPatch
@@ -201,7 +204,7 @@ struct TypedPatchAndControlTests {
 		let target = FixturePanel.panel
 		let binding = ControlBinding(target: target, event: .submit) { _ in .fragments([]) }
 
-		#expect(binding.id == ComponentID(target.idToken))
+		#expect(binding.id == ComponentID(target.token))
 		#expect(binding.event == .submit)
 	}
 
@@ -211,7 +214,7 @@ struct TypedPatchAndControlTests {
 		let byToken = ControlBinding(id: token, perform: {})
 		let byTarget = ControlBinding(target: FixturePanel.rows, perform: {})
 
-		let event = EventData(component: ComponentID(token.domID), event: .click)
+		let event = EventData(component: ComponentID(domID: token.domID)!, event: .click)
 		if case .refresh = try await byToken.handler(event) {
 			// the perform door wraps its body in the `.refresh` answer.
 		} else {
@@ -295,7 +298,7 @@ struct TypedPatchAndControlTests {
 
 		// the wire only carries bytes: the frame names the rendered id.
 		let outcome = await router.dispatch(
-			EventData(component: ComponentID(token.domID), event: .click)
+			EventData(component: ComponentID(domID: token.domID)!, event: .click)
 		)
 		#expect(outcome.fragments.map(\.id) == ["ack"])
 	}

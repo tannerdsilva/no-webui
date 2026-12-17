@@ -53,7 +53,7 @@ struct CounterIslandTests {
 		#expect(CounterIslandAction.increment.key.wireID == "counter~increment")
 		let key = try #require(ActionKey(wireID: "counter~increment"))
 		#expect(CounterIslandAction(key: key, event: EventData(
-			component: ComponentID("island"), event: .click, data: [:]
+			component: ComponentID(seed: "island"), event: .click, data: [:]
 		)) == .increment)
 	}
 

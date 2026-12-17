@@ -12,11 +12,14 @@ import WebUIServer
 // replace, and a structural render inside the same node must not drag the
 // whole root along with it.
 
-/// the two streaming regions the fixture page names by their rendered ids:
-/// readable ids, because the page below is raw markup and declares no target to
-/// check a token against.
-private let liveText = RegionID(rawValue: "live-turn-text")
-private let liveThinking = RegionID(rawValue: "live-turn-thinking")
+/// the minted spelling a seeded identity renders. the fixture page names its
+/// ids by seed and its bytes carry the minted form, as a render does: a
+/// readable id is not a region.
+private func seeded(_ name: String) -> String { ComponentID(seed: name).value }
+
+/// the two streaming regions the fixture page names by their rendered ids.
+private let liveText = RegionID(seed: "live-turn-text")
+private let liveThinking = RegionID(seed: "live-turn-thinking")
 
 private let policy = RegionPolicy(
 	identity: .elementID, coverage: .finest,
@@ -25,7 +28,9 @@ private let policy = RegionPolicy(
 	transition: false)
 
 private func page(text: String = "a", busy: String = "0") -> String {
-	#"<div id="app" data-component-id="app"><div id="live-turn" data-component-id="live-turn" data-busy="\#(busy)"><span id="live-turn-text" data-component-id="live-turn-text">\#(text)</span><b id="live-turn-thinking" data-component-id="live-turn-thinking">t</b></div><div id="panel" data-component-id="panel">p</div></div>"#
+	#"""
+	<div id="\#(seeded("app"))" data-component-id="\#(seeded("app"))"><div id="\#(seeded("live-turn"))" data-component-id="\#(seeded("live-turn"))" data-busy="\#(busy)"><span id="\#(seeded("live-turn-text"))" data-component-id="\#(seeded("live-turn-text"))">\#(text)</span><b id="\#(seeded("live-turn-thinking"))" data-component-id="\#(seeded("live-turn-thinking"))">t</b></div><div id="\#(seeded("panel"))" data-component-id="\#(seeded("panel"))">p</div></div>
+	"""#
 }
 
 @Test("an unseeded differ sends the root")
@@ -62,7 +67,7 @@ func structuralChangeInsideLiveNodeShipsOnlyThatNode() {
 	differ.seed(withMarkup: page(busy: "0"))
 	let frames = differ.messages(forMarkup: page(busy: "1"), root: "app")
 	#expect(
-		frames.map(\.id) == ["live-turn"],
+		frames.map(\.id) == [seeded("live-turn")],
 		"the excluded children must not drag #app into the patch")
 }
 

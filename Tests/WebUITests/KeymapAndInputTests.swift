@@ -56,7 +56,7 @@ struct KeymapAndInputTests {
 	@Test("the matcher skips an IME composition")
 	func matcherSkipsComposition() {
 		let keymap = Keymap([
-			KeyBinding(KeyChord(key: "s", mods: [.primary]), action: "save", component: "editor"),
+			KeyBinding(KeyChord(key: "s", mods: [.primary]), action: "save", component: ComponentID(seed: "editor")),
 		])
 		#expect(keymap.match(key: "s", code: "KeyS", mods: [.command], platform: .macOS)?.action == "save")
 		#expect(keymap.match(key: "s", code: "KeyS", mods: [.command], isComposing: true, platform: .macOS) == nil)
@@ -65,8 +65,8 @@ struct KeymapAndInputTests {
 	@Test("resolution keeps the first binding for a duplicate chord")
 	func resolutionDropsDuplicates() {
 		let keymap = Keymap([
-			KeyBinding(KeyChord(key: "s", mods: [.primary]), action: "save", component: "editor"),
-			KeyBinding(KeyChord(key: "s", mods: [.command]), action: "shadow", component: "other"),
+			KeyBinding(KeyChord(key: "s", mods: [.primary]), action: "save", component: ComponentID(seed: "editor")),
+			KeyBinding(KeyChord(key: "s", mods: [.command]), action: "shadow", component: ComponentID(seed: "other")),
 		])
 		let resolved = keymap.resolved(for: .macOS)
 		#expect(resolved.count == 1)
@@ -77,15 +77,17 @@ struct KeymapAndInputTests {
 	@Test("the boot table is compact and keeps primary unresolved")
 	func keymapJSONShape() {
 		let keymap = Keymap([
-			KeyBinding(KeyChord(key: "s", mods: [.primary]), action: "save", component: "editor"),
-			KeyBinding(KeyChord(key: "Tab"), action: "next", component: "nav"),
-			KeyBinding(KeyChord(code: "KeyZ", mods: [.primary]), action: "undo", component: "editor"),
+			KeyBinding(KeyChord(key: "s", mods: [.primary]), action: "save", component: ComponentID(seed: "editor")),
+			KeyBinding(KeyChord(key: "Tab"), action: "next", component: ComponentID(seed: "nav")),
+			KeyBinding(KeyChord(code: "KeyZ", mods: [.primary]), action: "undo", component: ComponentID(seed: "editor")),
 		])
+		let editor = ComponentID(seed: "editor").value
+		let nav = ComponentID(seed: "nav").value
 		#expect(
 			keymap.encodedJSON()
-				== "[{\"key\":\"s\",\"mods\":[\"primary\"],\"action\":\"save\",\"component\":\"editor\"},"
-				+ "{\"key\":\"Tab\",\"action\":\"next\",\"component\":\"nav\"},"
-				+ "{\"code\":\"KeyZ\",\"mods\":[\"primary\"],\"action\":\"undo\",\"component\":\"editor\"}]"
+				== "[{\"key\":\"s\",\"mods\":[\"primary\"],\"action\":\"save\",\"component\":\"\(editor)\"},"
+				+ "{\"key\":\"Tab\",\"action\":\"next\",\"component\":\"\(nav)\"},"
+				+ "{\"code\":\"KeyZ\",\"mods\":[\"primary\"],\"action\":\"undo\",\"component\":\"\(editor)\"}]"
 		)
 	}
 
@@ -94,7 +96,7 @@ struct KeymapAndInputTests {
 	@Test("RuntimeConfig carries the platform hint and the keymap")
 	func runtimeConfigCarriesKeymap() {
 		let keymap = Keymap([
-			KeyBinding(KeyChord(key: "s", mods: [.primary]), action: "save", component: "editor"),
+			KeyBinding(KeyChord(key: "s", mods: [.primary]), action: "save", component: ComponentID(seed: "editor")),
 		])
 		let config = RuntimeConfig(platform: "macos", keymap: keymap)
 		let json = config.encodedJSON()
@@ -110,7 +112,7 @@ struct KeymapAndInputTests {
 
 	@Test("EventData reads code, repeat, composition and both flag spellings")
 	func eventDataReadsKeyboardFields() {
-		let event = EventData(component: "c", event: .keydown, data: [
+		let event = EventData(component: ComponentID(seed: "c"), event: .keydown, data: [
 			"key": .string("s"),
 			"code": .string("KeyS"),
 			"repeat": .bool(true),
@@ -136,7 +138,7 @@ struct KeymapAndInputTests {
 
 	@Test("a click payload's boolean modifier flags decode through the same reader")
 	func clickModifiersDecode() {
-		let event = EventData(component: "c", event: .click, data: [
+		let event = EventData(component: ComponentID(seed: "c"), event: .click, data: [
 			"targetId": .string("row-3"),
 			"shiftKey": .bool(true),
 			"metaKey": .bool(true),
@@ -147,7 +149,7 @@ struct KeymapAndInputTests {
 
 	@Test("a paste payload carries every text mime the clipboard exposed")
 	func pastePayloadIsMultiMime() {
-		let event = EventData(component: "c", event: .paste, data: [
+		let event = EventData(component: ComponentID(seed: "c"), event: .paste, data: [
 			"text": .string("hi"),
 			"html": .string("<b>hi</b>"),
 			"data": .object([

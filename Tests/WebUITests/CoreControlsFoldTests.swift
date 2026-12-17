@@ -179,7 +179,7 @@ struct CoreControlsFoldTests {
 	func sliderHandlerDoor() {
 		let html = Slider(value: 5, in: 0...10, id: "vol", onChange: { _ in [] }).markup.html
 		#expect(
-			html == "<input type=\"range\" min=\"0\" max=\"10\" step=\"1\" value=\"5\" id=\"vol\" data-component-id=\"vol\" data-event=\"input\">",
+			html == "<input type=\"range\" min=\"0\" max=\"10\" step=\"1\" value=\"5\" id=\"vol\" data-component-id=\"\(ComponentID(seed: "vol").value)\" data-event=\"input\">",
 			"got: \(html)"
 		)
 	}

@@ -89,7 +89,7 @@ struct ExternalSeamTests {
 
 	/// the region the page below records: named by the id it renders, because
 	/// there is no declared target for a token to be checked against.
-	private let rowRegion = RegionID(rawValue: "row")
+	private let rowRegion = RegionID(seed: "row")
 
 	private func digest(of content: String) -> RenderDigest {
 		var buffer = HTMLBuffer()

@@ -163,7 +163,7 @@ extension ViewNode {
 	public consuming func region(_ target: some DOMTarget) -> ViewNode {
 		let node = self
 		_ = consume self
-		return node.adding(attributes: [.id(target)])
+		return node.adding(attributes: [.idToken(target.token)])
 	}
 
 	/// name this view as an in-page anchor: the `id` a `#fragment` scrolls to.

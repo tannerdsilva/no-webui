@@ -13,6 +13,9 @@ struct AttributeVocabularyTests {
 
 	private func markup(_ view: some View) -> String { view.markup.html }
 
+	/// the minted spelling a seeded identity renders.
+	private func seeded(_ name: String) -> String { ComponentID(seed: name).value }
+
 	// MARK: aria
 
 	@Test("several aria attributes land on one element")
@@ -106,24 +109,24 @@ struct AttributeVocabularyTests {
 
 	@Test("wire emits the id and event the client matches on")
 	func wireAttributes() {
-		let html = markup(Div { Text("x") }.wire("tool-list"))
-		#expect(html.contains("data-component-id=\"tool-list\""), "got: \(html)")
+		let html = markup(Div { Text("x") }.wire(ComponentID(seed: "tool-list")))
+		#expect(html.contains("data-component-id=\"\(seeded("tool-list"))\""), "got: \(html)")
 		#expect(html.contains("data-event=\"click\""), "got: \(html)")
 	}
 
 	@Test("wire takes any event in the deck's vocabulary")
 	func wireEvent() {
-		let html = markup(Input(field: FieldID(String("q"))).wire("tool-search", on: .input))
+		let html = markup(Input(field: FieldID(String("q"))).wire(ComponentID(seed: "tool-search"), on: .input))
 		#expect(html.contains("data-event=\"input\""), "got: \(html)")
 	}
 
 	@Test("two wires on nested elements do not collide")
 	func nestedWires() {
 		let html = markup(
-			Div { Div { Text("x") }.wire("inner") }.wire("outer")
+			Div { Div { Text("x") }.wire(ComponentID(seed: "inner")) }.wire(ComponentID(seed: "outer"))
 		)
-		#expect(html.contains("data-component-id=\"outer\""))
-		#expect(html.contains("data-component-id=\"inner\""))
+		#expect(html.contains("data-component-id=\"\(seeded("outer"))\""))
+		#expect(html.contains("data-component-id=\"\(seeded("inner"))\""))
 		#expect(html.components(separatedBy: "data-component-id").count == 3, "one each: \(html)")
 	}
 
@@ -193,7 +196,7 @@ struct AttributeVocabularyTests {
 			}
 		}
 		let html = markup(Row().wire())
-		#expect(html.contains("data-component-id=\"row-7\""), "got: \(html)")
+		#expect(html.contains("data-component-id=\"\(seeded("row-7"))\""), "got: \(html)")
 		#expect(html.contains("data-event=\"click\""), "got: \(html)")
 	}
 
@@ -201,10 +204,10 @@ struct AttributeVocabularyTests {
 	func wireTextIsShared() {
 		// the design system still builds some components as html strings; the
 		// modifier and the splice must be the same bytes or the two worlds drift.
-		let wire = Wire("row-7", on: .input)
+		let wire = Wire(ComponentID(seed: "row-7"), on: .input)
 		let viaModifier = markup(Div { Text("x") }.wire(wire))
 		#expect(viaModifier.contains(wire.attributeText), "modifier uses the shared text: \(viaModifier)")
-		#expect(wire.attributeText == " data-component-id=\"row-7\" data-event=\"input\"",
+		#expect(wire.attributeText == " data-component-id=\"\(seeded("row-7"))\" data-event=\"input\"",
 		        "got: \(wire.attributeText)")
 	}
 
@@ -212,8 +215,8 @@ struct AttributeVocabularyTests {
 	func dismissibleUsesPlainViewEventDeck() {
 		// the event surface is `extension View`, so a `Dismissible` needs no
 		// extra capability to be wired — its conformance is `View` alone.
-		let html = markup(DismissibleProbe().wire(ComponentID("probe-1")))
-		#expect(html.contains("data-component-id=\"probe-1\""), "got: \(html)")
+		let html = markup(DismissibleProbe().wire(ComponentID(seed: "probe-1")))
+		#expect(html.contains("data-component-id=\"\(seeded("probe-1"))\""), "got: \(html)")
 		#expect(html.contains("data-event=\"click\""), "got: \(html)")
 	}
 

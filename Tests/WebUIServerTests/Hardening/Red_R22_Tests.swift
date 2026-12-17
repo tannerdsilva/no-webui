@@ -57,7 +57,7 @@ private struct LocalePage: Responder {
 		router.register(outcome: { _ in
 			fixture.switchToArabic()
 			return .refresh
-		}, for: ComponentID("switch-locale"), in: session)
+		}, for: ComponentID(seed: "switch-locale"), in: session)
 
 		let state = fixture.snapshot
 		let region = """

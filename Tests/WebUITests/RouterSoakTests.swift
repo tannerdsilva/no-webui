@@ -52,7 +52,7 @@ struct RouterSoakTests {
         }
 
         let updates = await router.handle(
-            EventData(component: ComponentID("c0"), event: "click"),
+            EventData(component: ComponentID(IDToken(rawHash: 0)), event: "click"),
             in: session
         )
         #expect(updates.first?.id == "alive", "the last render's handler is live")

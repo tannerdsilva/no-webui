@@ -269,7 +269,7 @@ struct VirtualizerAndArenaDiffTests {
 		// the counter, or the zero below would be a dead measurement.
 		MarkupScanProbe.reset()
 		let scanned = MarkupScanProbe.$insideDiff.withValue(true) {
-			RenderSnapshot.derived(fromMarkup: "<div id=\"probe\" data-component-id=\"probe\">probe</div>")
+			RenderSnapshot.derived(fromMarkup: "<div id=\"probe\" data-component-id=\"\(ComponentID(seed: "probe").value)\">probe</div>")
 		}
 		#expect(scanned.digest.regions.count == 1)
 		#expect(MarkupScanProbe.armedPasses > 0, "the MarkupScan probe is not wired to the scanner")

@@ -70,7 +70,7 @@ struct HostWebAppUnificationTests {
 			Issue.record("expected the click to answer fragments, got \(dispatch.outcome)")
 			return
 		}
-		#expect(updates.map(\.id) == ["counter-value"], "the handler must be the one the pass registered")
+		#expect(updates.map(\.id) == [ComponentID(seed: "counter-value").value], "the handler must be the one the pass registered")
 
 		try await fixture.stop(task)
 	}
@@ -177,7 +177,7 @@ struct HostWebAppUnificationTests {
 /// the shared `click()` helper addresses `c0`; this page's control is
 /// `counter-value`, and a dispatch must name the id the pass registered.
 private func counterClick() -> EventData {
-	EventData(component: ComponentID("counter-value"), event: .click)
+	EventData(component: ComponentID(seed: "counter-value"), event: .click)
 }
 
 private enum TestSession {

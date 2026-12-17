@@ -57,7 +57,7 @@ struct DesignSystemCoreFaceliftTests {
 
         let wired = renderIn { TabView<String>(tabs: [TabView<String>.Tab(id: "a", label: "A")], activeTab: "a", id: "t1", onSelect: { _, _ in [] }) }
         #expect(wired.contains("id=\"t1-a\""))
-        #expect(wired.contains("data-component-id=\"t1-a\""))
+        #expect(wired.contains("data-component-id=\"\(ComponentID(seed: "t1-a").value)\""))
         #expect(wired.contains("data-event=\"click\""))
     }
 
@@ -99,7 +99,7 @@ struct DesignSystemCoreFaceliftTests {
         #expect(plain.contains("class=\"toast__close\" data-dismiss"))
 
         let wired = renderIn { WebUIToast(message: "m", id: "t2").onDismiss { _, _ in [] } }
-        #expect(wired.contains("data-component-id=\"c0\""))
+        #expect(wired.contains("data-component-id=\"\(ComponentID(IDToken(rawHash: 0)).value)\""))
         #expect(wired.contains("data-event=\"click\""))
         #expect(wired.contains("&times;"))
     }
@@ -126,7 +126,7 @@ struct DesignSystemCoreFaceliftTests {
                 .onSelect { _, _ in [] }
                 .onToggleExpand { _, _ in [] }
         }
-        #expect(table == "<table id=\"t\" class=\"table table--striped table--hoverable\"><thead><tr><th class=\"table__select-col align-center\" scope=\"col\"><span class=\"table__select\" id=\"t-select-all\" role=\"checkbox\" aria-checked=\"false\" aria-label=\"Select all rows\" tabindex=\"0\" data-component-id=\"t-select-all\" data-event=\"click\"></span></th><th class=\"table__expand-col\" aria-hidden=\"true\"></th><th class=\"sort-cell\"><span class=\"sort\" id=\"t-sort-0\" data-component-id=\"t-sort-0\" data-event=\"click\">A<svg class=\"sort__arrow\" viewBox=\"0 0 10 10\" width=\"10\" height=\"10\" fill=\"none\" aria-hidden=\"true\"><path d=\"M2 6.5L5 3.5l3 3\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"butt\" stroke-linejoin=\"miter\"/></svg></span></th></tr></thead><tbody><tr><td class=\"table__select-col align-center\"><span class=\"table__select\" id=\"t-select-r1\" role=\"checkbox\" aria-checked=\"false\" aria-label=\"Select row r1\" tabindex=\"0\" data-component-id=\"t-select-r1\" data-event=\"click\"></span></td><td class=\"table__expand-col\"><button type=\"button\" class=\"table__expand-btn\" id=\"t-expand-r1\" aria-expanded=\"false\" aria-label=\"Expand row r1\" data-component-id=\"t-expand-r1\" data-event=\"click\"><svg class=\"table__expand-icon\" viewBox=\"0 0 10 10\" width=\"10\" height=\"10\" fill=\"none\" aria-hidden=\"true\"><path d=\"M3.5 2.5L6.5 5l-3 2.5\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"butt\" stroke-linejoin=\"miter\"/></svg></button></td><td>a</td></tr></tbody></table>")
+        #expect(table == "<table id=\"t\" class=\"table table--striped table--hoverable\"><thead><tr><th class=\"table__select-col align-center\" scope=\"col\"><span class=\"table__select\" id=\"t-select-all\" role=\"checkbox\" aria-checked=\"false\" aria-label=\"Select all rows\" tabindex=\"0\" data-component-id=\"\(ComponentID(seed: "t-select-all").value)\" data-event=\"click\"></span></th><th class=\"table__expand-col\" aria-hidden=\"true\"></th><th class=\"sort-cell\"><span class=\"sort\" id=\"t-sort-0\" data-component-id=\"\(ComponentID(seed: "t-sort-0").value)\" data-event=\"click\">A<svg class=\"sort__arrow\" viewBox=\"0 0 10 10\" width=\"10\" height=\"10\" fill=\"none\" aria-hidden=\"true\"><path d=\"M2 6.5L5 3.5l3 3\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"butt\" stroke-linejoin=\"miter\"/></svg></span></th></tr></thead><tbody><tr><td class=\"table__select-col align-center\"><span class=\"table__select\" id=\"t-select-r1\" role=\"checkbox\" aria-checked=\"false\" aria-label=\"Select row r1\" tabindex=\"0\" data-component-id=\"\(ComponentID(seed: "t-select-r1").value)\" data-event=\"click\"></span></td><td class=\"table__expand-col\"><button type=\"button\" class=\"table__expand-btn\" id=\"t-expand-r1\" aria-expanded=\"false\" aria-label=\"Expand row r1\" data-component-id=\"\(ComponentID(seed: "t-expand-r1").value)\" data-event=\"click\"><svg class=\"table__expand-icon\" viewBox=\"0 0 10 10\" width=\"10\" height=\"10\" fill=\"none\" aria-hidden=\"true\"><path d=\"M3.5 2.5L6.5 5l-3 2.5\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"butt\" stroke-linejoin=\"miter\"/></svg></button></td><td>a</td></tr></tbody></table>")
     }
 
     @Test("empty state: icon, copy and action button")
@@ -174,10 +174,10 @@ struct DesignSystemCoreFaceliftTests {
                 .onPageChange { _, _ in [] }
                 .onRowsPerPageChange { _, _ in [] }
         }
-        #expect(wired.contains("data-component-id=\"pg-prev\" data-event=\"click\""))
-        #expect(wired.contains("data-component-id=\"pg-page-2\" data-event=\"click\""))
-        #expect(wired.contains("data-component-id=\"pg-next\" data-event=\"click\""))
-        #expect(wired.contains("data-component-id=\"pg-rows\" data-event=\"change\""))
+        #expect(wired.contains("data-component-id=\"\(ComponentID(seed: "pg-prev").value)\" data-event=\"click\""))
+        #expect(wired.contains("data-component-id=\"\(ComponentID(seed: "pg-page-2").value)\" data-event=\"click\""))
+        #expect(wired.contains("data-component-id=\"\(ComponentID(seed: "pg-next").value)\" data-event=\"click\""))
+        #expect(wired.contains("data-component-id=\"\(ComponentID(seed: "pg-rows").value)\" data-event=\"change\""))
         #expect(wired.contains("aria-current=\"page\""))
         #expect(wired.contains("<option value=\"10\" selected>10</option>"))
     }
@@ -207,7 +207,7 @@ struct DesignSystemCoreFaceliftTests {
 
         let wired = renderIn { WebUITree<String>(nodes: [.init(id: "n1", label: "N")], id: "t", onToggle: { _, _ in [] }) }
         #expect(wired.contains("class=\"tree tree--interactive\" role=\"tree\" id=\"t\""))
-        #expect(wired.contains("data-component-id=\"t\" data-event=\"click\""))
+        #expect(wired.contains("data-component-id=\"\(ComponentID(seed: "t").value)\" data-event=\"click\""))
         #expect(wired.contains("tabindex=\"0\""))
     }
 

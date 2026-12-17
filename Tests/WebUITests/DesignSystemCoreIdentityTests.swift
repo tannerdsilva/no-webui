@@ -72,7 +72,7 @@ struct DesignSystemCoreIdentityTests {
         }
         #expect(html.contains("id=\"\(target.idToken)-prev\""), "emitted: \(html)")
         #expect(html.contains("id=\"\(target.idToken)-page-2\""), "emitted: \(html)")
-        #expect(html.contains("data-component-id=\"\(target.idToken)-next\""), "emitted: \(html)")
+        #expect(html.contains("data-component-id=\"\(ComponentID(seed: "\(target.idToken)-next").value)\""), "emitted: \(html)")
     }
 
     // MARK: dismissal identity (the U15 defect folded onto makeDismissal)
@@ -100,7 +100,7 @@ struct DesignSystemCoreIdentityTests {
         let root = elementIDs(in: html).first ?? ""
         #expect(root.hasPrefix("i-"), "emitted: \(html)")
 
-        let updates = await router.handle(EventData(component: "c0", event: "click", data: [:]))
+        let updates = await router.handle(EventData(component: ComponentID(IDToken(rawHash: 0)), event: "click", data: [:]))
         #expect(updates == [FragmentUpdate(id: root, html: "")], "the ref addresses the rendered root")
     }
 
@@ -136,6 +136,6 @@ struct DesignSystemCoreIdentityTests {
             WebUIToast(message: "saved", id: "toast-1").onDismiss { me, _ in [me.remove()] }
         }
         #expect(html.contains("id=\"toast-1\""), "emitted: \(html)")
-        #expect(!html.contains("id=\"i-"), "a caller's readable id is kept verbatim, emitted: \(html)")
+        #expect(elementIDs(in: html).allSatisfy { !$0.hasPrefix("i-") }, "a caller's readable id is kept verbatim, emitted: \(html)")
     }
 }

@@ -270,8 +270,8 @@ private enum MarkupScan {
 					stack.removeSubrange(position...)
 					if equalsTag(bytes, name, bodyTag) {
 						body = opened.start..<(tagClose + 1)
-					} else if let id = opened.id {
-						spans.append(RegionSpan(id: RegionID(rawValue: id), start: opened.start, end: tagClose + 1))
+					} else if let id = opened.id, let region = RegionID(domID: id) {
+						spans.append(RegionSpan(id: region, start: opened.start, end: tagClose + 1))
 					}
 				}
 			} else {
@@ -279,8 +279,8 @@ private enum MarkupScan {
 				let isVoid = voidTags.contains { equalsTag(bytes, name, $0) }
 				let id = regionID(in: bytes, tag: index..<tagClose, identity: identity)
 				if selfClosing || isVoid {
-					if let id {
-						spans.append(RegionSpan(id: RegionID(rawValue: id), start: index, end: tagClose + 1))
+					if let id, let region = RegionID(domID: id) {
+						spans.append(RegionSpan(id: region, start: index, end: tagClose + 1))
 					}
 				} else {
 					stack.append(Open(name: name, start: index, openEnd: tagClose + 1, id: id))
@@ -291,8 +291,8 @@ private enum MarkupScan {
 		// an element left open has its opening tag as its region, so a digest
 		// still detects a change to what was written.
 		for opened in stack {
-			if let id = opened.id {
-				spans.append(RegionSpan(id: RegionID(rawValue: id), start: opened.start, end: opened.openEnd))
+			if let id = opened.id, let region = RegionID(domID: id) {
+				spans.append(RegionSpan(id: region, start: opened.start, end: opened.openEnd))
 			}
 		}
 		return (body, spans.sorted { $0.start < $1.start })

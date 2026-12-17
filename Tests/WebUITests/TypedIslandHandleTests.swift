@@ -11,7 +11,7 @@ import WebUIWire
 // records and an artifact seeds its rendered identities from. these tests drive
 // the four seams: the default a conformer inherits, the descriptor a document
 // harvests, the config a host derives from a handle table, and the `ComponentID`
-// the client runtime hands a reducer — the one raw `ComponentID("island")`
+// the client runtime hands a reducer — the one raw `ComponentID(seed: "island")`
 // literal this slice retires.
 
 // MARK: - conformers
@@ -233,14 +233,14 @@ struct TypedIslandHandleTests {
 			// the token storage and the rendered spelling are one identity, so a
 			// frame decoded under either compares equal.
 			#expect(id == ComponentID(token))
-			#expect(id == ComponentID(id.value))
+			#expect(id == ComponentID(domID: id.value))
 		}
 
 		@Test("the retired constant is not the identity any island mints")
 		func retiredConstant() {
-			#expect(HandleProbe.handle.componentID(region: "r1") != ComponentID("island"))
-			#expect(HandleProbe.handle.componentID(region: "") != ComponentID("island"))
-			#expect(RecordingIsland.handle.componentID(region: "r1") != ComponentID("island"))
+			#expect(HandleProbe.handle.componentID(region: "r1") != ComponentID(seed: "island"))
+			#expect(HandleProbe.handle.componentID(region: "") != ComponentID(seed: "island"))
+			#expect(RecordingIsland.handle.componentID(region: "r1") != ComponentID(seed: "island"))
 		}
 
 		@Test("the fold is domain-separated from a minted dom target")
@@ -267,7 +267,7 @@ struct TypedIslandHandleTests {
 			#expect(next.contains("data-count=\"4\""))
 			let seen = try #require(RecordingIsland.seen.withLock { $0.last })
 			#expect(seen == RecordingIsland.handle.componentID(region: "r7"))
-			#expect(seen != ComponentID("island"))
+			#expect(seen != ComponentID(seed: "island"))
 			#expect(seen.value.hasPrefix("i-"))
 		}
 

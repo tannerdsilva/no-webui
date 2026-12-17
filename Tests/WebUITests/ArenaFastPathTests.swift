@@ -114,45 +114,54 @@ struct ArenaFastPathTests {
 
 	// MARK: - the fold
 
-	@Test("a styled chain folds in place: one rule, one attribute, one chunk")
-	func styledChainFoldsInPlace() throws {
-		let merged = Style([.padding(4), .backgroundColor(.primary)])
+	@Test("a styled chain stacks in place: two rules, two attributes, one chunk")
+	func styledChainStacksInPlace() throws {
+		let padding = Style([.padding(4)])
+		let color = Style([.backgroundColor(.primary)])
 		let chain = Div { Text("x") }.padding(4).background(.primary)
 
-		// the class is the merged token: the intermediate one was replaced, so
-		// nothing names a rule the sheet does not carry.
-		#expect(chain.markup.html == "<div class=\"\(merged.token.cssClass)\">x</div>", "got: \(chain.markup.html)")
+		// the fold is gone: each modifier stands as its own `w-…` class with its
+		// own single-member rule, both recorded in walk order.
+		#expect(
+			chain.markup.html == "<div class=\"\(padding.token.cssClass) \(color.token.cssClass)\">x</div>",
+			"got: \(chain.markup.html)"
+		)
 
 		let payload = try #require(chain.chunk?.snapshot())
 		// the chunk is the element and its text, and no catalog node: `styled`
 		// used to attach a sibling `.styleScope`, which cost one node (and one
-		// group) per fold.
+		// group) per modifier.
 		#expect(payload.nodes.count == 2, "expected the element and its text, got \(payload.nodes.count) nodes")
 		#expect(
 			!payload.nodes.contains { node in
 				if case .styleScope = node { return true }
 				return false
 			},
-			"the fold still attached a catalog node"
+			"a styled modifier still attached a catalog node"
 		)
 		let root = try #require(payload.nodes.first)
 		guard case .element(_, _, let attrs, _, _, _, _) = root else {
 			Issue.record("the root is not an element")
 			return
 		}
-		#expect(attrs.count == 1, "the fold stacked \(attrs.count) attributes")
-		guard case .styled(let style) = try #require(attrs.first) else {
-			Issue.record("the one attribute is not `.styled`")
+		#expect(attrs.count == 2, "expected two `.styled` attributes, got \(attrs.count)")
+		guard case .styled(let first) = try #require(attrs.first),
+			case .styled(let second) = try #require(attrs.last) else {
+			Issue.record("the two attributes are not `.styled`")
 			return
 		}
-		#expect(style.token == merged.token)
-		#expect(style.declarations.count == 2, "the declarations did not concatenate")
+		#expect(first.token == padding.token)
+		#expect(second.token == color.token)
 
-		// and the sheet carries exactly the merged rule
+		// and the sheet carries both single-member rules
 		let page = Self.page(chain)
-		#expect(page.sheet.ruleCount == 1, "the chain stacked rules: \(page.sheet.css)")
+		#expect(page.sheet.ruleCount == 2, "expected two rules: \(page.sheet.css)")
 		#expect(
-			page.sheet.css.contains(".\(merged.token.cssClass){padding:var(--space-4);background-color:var(--color-primary-500);}"),
+			page.sheet.css.contains(".\(padding.token.cssClass){padding:var(--space-4);}"),
+			"got: \(page.sheet.css)"
+		)
+		#expect(
+			page.sheet.css.contains(".\(color.token.cssClass){background-color:var(--color-primary-500);}"),
 			"got: \(page.sheet.css)"
 		)
 	}
