@@ -47,11 +47,10 @@ enum FrozenSurface {
 		// manager, a shipping `.library` product, so its public surface is
 		// pinned like every other product's.
 		"WebUISync",
-		// the island capability target behind `#island-chart`. NOT a `.library`
-		// product — the manifest declares it as a target only. its
-		// `@IslandPayload` type is the reference payload an island author copies,
-		// so it is pinned for the wire contract's reason: the copy is the only
-		// consumer that shape will ever have.
+		// the island capability target behind `#island-chart`, a `.library`
+		// product, so its public surface is pinned like every other product's.
+		// its `@IslandPayload` type is the reference payload an island author
+		// copies, so the copy is the only consumer that shape will ever have.
 		"WebUIChartSpec",
 		"WebUI",
 		"WebUIDesignSystem",
