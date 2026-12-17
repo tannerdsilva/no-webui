@@ -2040,7 +2040,7 @@ final class Runner: Sendable {
 				}
 				bind(connection, to: session)
 				try await writeJSON(WSOutgoing.pong, outbound: outbound)
-			case .navigate(let url):
+			case .navigate(let url, _):
 				// a client-side navigation (the engine reports popstate):
 				// answer it instead of discarding it. an in-scope path
 				// re-renders the matched route and patches the page region;
