@@ -139,6 +139,25 @@ struct ZeroLegacySurfaceTests {
 						the assembler's local), and the site T33 deprecates.
 						"""
 				),
+				Allowance(
+					path: "Sources/WebUIShowcase/ShowcaseGenerate.swift",
+					count: 1,
+					why: """
+						the showcase document attaches `ShowcaseStyles.narrowCSS`, the single \
+						`@media (max-width: 48rem)` block extracted from the shared sheet \
+						(C4 §2.7). `StyleSheet` carries `[CSSRule]` only, so a media query cannot \
+						ride `styleSheets:`; the allowance retires when `StyleSheet` carries \
+						media rules.
+						"""
+				),
+				Allowance(
+					path: "Sources/WebUIShowcase/ShowcaseServer.swift",
+					count: 1,
+					why: """
+						the live showcase server's twin of the same attach site: \
+						`rawStyles: [ShowcaseStyles.narrowCSS]` beside `styleSheets:` (C4 §2.7).
+						"""
+				),
 			]
 		),
 		Door(
