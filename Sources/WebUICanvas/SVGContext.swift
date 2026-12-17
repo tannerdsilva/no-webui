@@ -99,7 +99,10 @@ public struct SVGContext: GraphicsContext, Sendable {
 	fileprivate static func svgNumber(_ value: Float) -> String {
 		guard value.isFinite else { return "0" }
 		var text = NumberFormat.fixed(Double(value), decimals: 2)
-		if text.utf8.contains(UInt8(ascii: ".")) {
+		// fixed's out-of-range fallback is exponential (String(value)); trimming
+		// trailing zeros there would corrupt an exponent such as e+20.
+		let isExponential = text.utf8.contains(UInt8(ascii: "e")) || text.utf8.contains(UInt8(ascii: "E"))
+		if !isExponential, text.utf8.contains(UInt8(ascii: ".")) {
 			while text.hasSuffix("0") { text.removeLast() }
 			if text.hasSuffix(".") { text.removeLast() }
 		}

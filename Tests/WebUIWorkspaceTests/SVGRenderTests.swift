@@ -51,6 +51,17 @@ struct SVGRenderTests {
 		])
 	}
 
+	@Test func numbersPreserveExponentialFallbackExponent() {
+		var context = SVGContext()
+		let huge: Float = 1.5e20
+		context.fillRect(RectF(x: huge, y: -huge, width: 1, height: 1), color: rgba(0, 0, 0))
+		let expected = String(Double(huge))
+		#expect(expected.hasSuffix("e+20"))
+		#expect(context.elements == [
+			"<rect x=\"\(expected)\" y=\"-\(expected)\" width=\"1\" height=\"1\" fill=\"rgb(0,0,0)\"/>"
+		])
+	}
+
 	@Test func numbersMapNonFiniteAndNegativeZeroToZero() {
 		var context = SVGContext()
 		context.setTransform(AffineTransform2D(a: 1, b: 0, c: 0, d: 1, tx: .infinity, ty: -0.0))
