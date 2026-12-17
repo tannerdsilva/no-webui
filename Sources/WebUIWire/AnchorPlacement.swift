@@ -77,6 +77,7 @@ extension AnchorPlacement: Behavior {
 /// `data-anchor` — the serialized form of ``AnchorPlacement``.
 public struct AnchorPlacementAttribute: AttributeRepresentable {
 	public static let name = "data-anchor"
+	public static let clientFeature: ClientFeatures = .anchor
 
 	public let placement: AnchorPlacement
 
@@ -117,6 +118,7 @@ public struct OverlayTrigger: Behavior {
 /// `data-overlay-trigger` — the serialized form of ``OverlayTrigger``.
 public struct OverlayTriggerAttribute: AttributeRepresentable {
 	public static let name = "data-overlay-trigger"
+	public static let clientFeature: ClientFeatures = .anchor
 
 	public let panelID: String
 
@@ -149,6 +151,7 @@ public struct OverlayHover: Behavior {
 /// `data-overlay-hover` — the serialized form of ``OverlayHover``.
 public struct OverlayHoverAttribute: AttributeRepresentable {
 	public static let name = "data-overlay-hover"
+	public static let clientFeature: ClientFeatures = .anchor
 
 	public let panelID: String
 
@@ -180,6 +183,7 @@ public struct OverlayContext: Behavior {
 /// `data-overlay-context` — the serialized form of ``OverlayContext``.
 public struct OverlayContextAttribute: AttributeRepresentable {
 	public static let name = "data-overlay-context"
+	public static let clientFeature: ClientFeatures = .anchor
 
 	public let panelID: String
 

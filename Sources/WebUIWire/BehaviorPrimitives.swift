@@ -50,6 +50,7 @@ public struct ScrollFollow: Behavior {
 /// `data-follow` — the serialized form of ``ScrollFollow``.
 public struct ScrollFollowAttribute: AttributeRepresentable {
 	public static let name = "data-follow"
+	public static let clientFeature: ClientFeatures = .core
 
 	/// the follow mode this attribute states.
 	public let mode: ScrollFollowMode
@@ -95,6 +96,7 @@ public struct ScrollKey: Behavior {
 /// `data-scroll-key` — the serialized form of ``ScrollKey``.
 public struct ScrollKeyAttribute: AttributeRepresentable {
 	public static let name = "data-scroll-key"
+	public static let clientFeature: ClientFeatures = .core
 
 	public let key: String
 
@@ -143,6 +145,7 @@ public struct ScrollTo: Behavior {
 /// `data-scroll-to` — the serialized form of ``ScrollTo``.
 public struct ScrollToAttribute: AttributeRepresentable {
 	public static let name = "data-scroll-to"
+	public static let clientFeature: ClientFeatures = .core
 
 	public let id: String
 
@@ -185,6 +188,7 @@ public struct DraftIdentity: Behavior {
 /// `data-draft-id` — the serialized form of ``DraftIdentity``.
 public struct DraftIdentityAttribute: AttributeRepresentable {
 	public static let name = "data-draft-id"
+	public static let clientFeature: ClientFeatures = .core
 
 	public let key: String
 
@@ -227,6 +231,7 @@ public struct DraftSeed: Behavior {
 /// `data-draft-value` — the serialized form of ``DraftSeed``.
 public struct DraftSeedAttribute: AttributeRepresentable {
 	public static let name = "data-draft-value"
+	public static let clientFeature: ClientFeatures = .core
 
 	public let text: String
 
@@ -274,6 +279,7 @@ public struct FocusReturn: Behavior {
 /// `data-focus-return` — the serialized form of ``FocusReturn``.
 public struct FocusReturnAttribute: AttributeRepresentable {
 	public static let name = "data-focus-return"
+	public static let clientFeature: ClientFeatures = .core
 
 	public let id: String
 
@@ -335,6 +341,7 @@ public struct FocusInto: Behavior {
 /// `data-focus-into` — the serialized form of ``FocusInto``.
 public struct FocusIntoAttribute: AttributeRepresentable {
 	public static let name = "data-focus-into"
+	public static let clientFeature: ClientFeatures = .a11yExt
 
 	public let id: String
 
@@ -374,6 +381,7 @@ public struct FocusOnAppear: Behavior {
 /// `data-focus-on-appear` — the serialized form of ``FocusOnAppear``.
 public struct FocusOnAppearAttribute: AttributeRepresentable {
 	public static let name = "data-focus-on-appear"
+	public static let clientFeature: ClientFeatures = .a11yExt
 
 	public init() {}
 
@@ -407,6 +415,7 @@ public struct DismissStack: Behavior {
 /// `data-dismiss` — the serialized form of ``DismissStack``.
 public struct DismissStackAttribute: AttributeRepresentable {
 	public static let name = "data-dismiss"
+	public static let clientFeature: ClientFeatures = .core
 
 	public let layer: String
 
@@ -454,6 +463,7 @@ public struct DrawerToggle: Behavior {
 /// `data-drawer-toggle` — the serialized form of ``DrawerToggle``.
 public struct DrawerToggleAttribute: AttributeRepresentable {
 	public static let name = "data-drawer-toggle"
+	public static let clientFeature: ClientFeatures = .forms
 
 	public let drawerID: String
 
@@ -500,6 +510,7 @@ public struct Reorder: Behavior {
 /// `data-reorder` — the serialized form of ``Reorder``.
 public struct ReorderAttribute: AttributeRepresentable {
 	public static let name = "data-reorder"
+	public static let clientFeature: ClientFeatures = .dnd
 
 	public let inputID: String
 
@@ -537,6 +548,7 @@ public struct Clipboard: Behavior {
 /// `data-copy` — the serialized form of ``Clipboard``.
 public struct ClipboardAttribute: AttributeRepresentable {
 	public static let name = "data-copy"
+	public static let clientFeature: ClientFeatures = .dnd
 
 	public let text: String
 
@@ -578,6 +590,7 @@ public struct ClipboardRich: Behavior {
 /// `data-copy-rich` — the serialized form of ``ClipboardRich``.
 public struct ClipboardRichAttribute: AttributeRepresentable {
 	public static let name = "data-copy-rich"
+	public static let clientFeature: ClientFeatures = .dnd
 
 	public let mime: String
 	public let payload: String
@@ -636,6 +649,7 @@ public struct TableEnhance: Behavior {
 /// `data-table-enhance` — the serialized form of ``TableEnhance``.
 public struct TableEnhanceAttribute: AttributeRepresentable {
 	public static let name = "data-table-enhance"
+	public static let clientFeature: ClientFeatures = .table
 
 	public let mode: TableEnhanceMode
 
@@ -687,6 +701,7 @@ public struct SkipTarget: Behavior {
 /// `data-skip-to` — the serialized form of ``SkipTarget``.
 public struct SkipTargetAttribute: AttributeRepresentable {
 	public static let name = "data-skip-to"
+	public static let clientFeature: ClientFeatures = .a11yExt
 
 	public let id: String
 
@@ -723,6 +738,7 @@ public struct TickingLabel: Behavior {
 /// `data-reltime` — the serialized form of ``TickingLabel``.
 public struct TickingLabelAttribute: AttributeRepresentable {
 	public static let name = "data-reltime"
+	public static let clientFeature: ClientFeatures = .a11yExt
 
 	public let epochMilliseconds: UInt64
 
@@ -764,6 +780,7 @@ public struct ElapsedClock: Behavior {
 /// `data-started` — the serialized form of ``ElapsedClock``.
 public struct ElapsedClockAttribute: AttributeRepresentable {
 	public static let name = "data-started"
+	public static let clientFeature: ClientFeatures = .a11yExt
 
 	public let startedMilliseconds: UInt64
 
@@ -800,6 +817,7 @@ public struct Disclosure: Behavior {
 /// `data-preserve-open` — the serialized form of ``Disclosure``.
 public struct DisclosureAttribute: AttributeRepresentable {
 	public static let name = "data-preserve-open"
+	public static let clientFeature: ClientFeatures = .core
 
 	public init() {}
 
@@ -827,6 +845,7 @@ public struct InlineEdit: Behavior {
 /// `data-inline-edit` — the serialized form of ``InlineEdit``.
 public struct InlineEditAttribute: AttributeRepresentable {
 	public static let name = "data-inline-edit"
+	public static let clientFeature: ClientFeatures = .forms
 
 	public init() {}
 
@@ -854,6 +873,7 @@ public struct Roving: Behavior {
 /// `data-roving` — the serialized form of ``Roving``.
 public struct RovingAttribute: AttributeRepresentable {
 	public static let name = "data-roving"
+	public static let clientFeature: ClientFeatures = .a11yExt
 
 	public init() {}
 
@@ -882,6 +902,7 @@ public struct Scrollspy: Behavior {
 /// `data-scrollspy` — the serialized form of ``Scrollspy``.
 public struct ScrollspyAttribute: AttributeRepresentable {
 	public static let name = "data-scrollspy"
+	public static let clientFeature: ClientFeatures = .a11yExt
 
 	public init() {}
 
@@ -925,6 +946,7 @@ public struct ThemeChoice: Behavior {
 /// `data-theme-choice` — the serialized form of ``ThemeChoice``.
 public struct ThemeChoiceAttribute: AttributeRepresentable {
 	public static let name = "data-theme-choice"
+	public static let clientFeature: ClientFeatures = .core
 
 	public let mode: ThemeChoiceMode
 
@@ -956,6 +978,7 @@ public struct Autogrow: Behavior {
 /// `data-autogrow` — the serialized form of ``Autogrow``.
 public struct AutogrowAttribute: AttributeRepresentable {
 	public static let name = "data-autogrow"
+	public static let clientFeature: ClientFeatures = .forms
 
 	public init() {}
 
@@ -1007,6 +1030,7 @@ public struct SubmitOnEnter: Behavior {
 /// `data-submit-on-enter` — the serialized form of ``SubmitOnEnter``.
 public struct SubmitOnEnterAttribute: AttributeRepresentable {
 	public static let name = "data-submit-on-enter"
+	public static let clientFeature: ClientFeatures = .forms
 
 	/// the submit gesture the attribute carries.
 	public let mode: SubmitOnEnterMode
@@ -1052,6 +1076,7 @@ public struct ClearOnSubmit: Behavior {
 /// `data-clear-on-submit` — the serialized form of ``ClearOnSubmit``.
 public struct ClearOnSubmitAttribute: AttributeRepresentable {
 	public static let name = "data-clear-on-submit"
+	public static let clientFeature: ClientFeatures = .forms
 
 	public init() {}
 
@@ -1083,6 +1108,7 @@ public struct NoRestore: Behavior {
 /// `data-no-restore` — the serialized form of ``NoRestore``.
 public struct NoRestoreAttribute: AttributeRepresentable {
 	public static let name = "data-no-restore"
+	public static let clientFeature: ClientFeatures = .core
 
 	public init() {}
 
@@ -1119,6 +1145,7 @@ public struct NumberClamp: Behavior {
 /// `data-clamp` — the serialized form of ``NumberClamp``.
 public struct NumberClampAttribute: AttributeRepresentable {
 	public static let name = "data-clamp"
+	public static let clientFeature: ClientFeatures = .selection
 
 	public let min: Int
 	public let max: Int
@@ -1220,6 +1247,7 @@ public struct FilterList: Behavior {
 /// `data-filter-list` — the serialized form of ``FilterList``.
 public struct FilterListAttribute: AttributeRepresentable {
 	public static let name = "data-filter-list"
+	public static let clientFeature: ClientFeatures = .filter
 
 	public let source: String
 	public let token: String
@@ -1286,6 +1314,7 @@ public struct FilterInsert: Behavior {
 /// `data-filter-insert` — the serialized form of ``FilterInsert``.
 public struct FilterInsertAttribute: AttributeRepresentable {
 	public static let name = "data-filter-insert"
+	public static let clientFeature: ClientFeatures = .filter
 
 	public let target: String
 
@@ -1321,6 +1350,7 @@ public struct FilterTemplate: Behavior {
 /// `data-filter-template` — the serialized form of ``FilterTemplate``.
 public struct FilterTemplateAttribute: AttributeRepresentable {
 	public static let name = "data-filter-template"
+	public static let clientFeature: ClientFeatures = .filter
 
 	public let text: String
 
@@ -1352,6 +1382,7 @@ public struct FilterClear: Behavior {
 /// `data-filter-clear` — the serialized form of ``FilterClear``.
 public struct FilterClearAttribute: AttributeRepresentable {
 	public static let name = "data-filter-clear"
+	public static let clientFeature: ClientFeatures = .filter
 
 	public init() {}
 
@@ -1385,6 +1416,7 @@ public enum UploadDestination: AttributeRepresentable, Sendable, Equatable, Hash
 	case folder(path: String)
 
 	public static let name = "data-upload-into"
+	public static let clientFeature: ClientFeatures = .upload
 
 	/// the value, normalized: split on `/`, drop empty, `.` and `..` segments,
 	/// rejoin with `/`.
@@ -1429,6 +1461,7 @@ public enum UploadDestination: AttributeRepresentable, Sendable, Equatable, Hash
 /// string falls back to the file's original name.
 public struct UploadNameTemplate: AttributeRepresentable, Sendable, Equatable, Hashable {
 	public static let name = "data-upload-name-template"
+	public static let clientFeature: ClientFeatures = .upload
 
 	/// the template text, e.g. `{name}-{seq}.{ext}`.
 	public let template: String
@@ -1468,6 +1501,7 @@ public struct ReadingKeys: Behavior {
 /// `data-reading-keys` — the serialized form of ``ReadingKeys``.
 public struct ReadingKeysAttribute: AttributeRepresentable {
 	public static let name = "data-reading-keys"
+	public static let clientFeature: ClientFeatures = .core
 
 	public init() {}
 
@@ -1505,6 +1539,7 @@ public struct SelectionQuote: Behavior {
 /// `data-selection-quote` — the serialized form of ``SelectionQuote``.
 public struct SelectionQuoteAttribute: AttributeRepresentable {
 	public static let name = "data-selection-quote"
+	public static let clientFeature: ClientFeatures = .selection
 
 	public let component: ComponentID
 	public let label: String
@@ -1555,6 +1590,7 @@ public struct BindText: Behavior {
 /// `data-bind-text` — the serialized form of ``BindText``.
 public struct BindTextAttribute: AttributeRepresentable {
 	public static let name = "data-bind-text"
+	public static let clientFeature: ClientFeatures = .core
 
 	public let path: String
 
@@ -1598,6 +1634,7 @@ public struct BindAttr: Behavior {
 /// `data-bind-attr` — the serialized form of ``BindAttr``.
 public struct BindAttrAttribute: AttributeRepresentable {
 	public static let name = "data-bind-attr"
+	public static let clientFeature: ClientFeatures = .core
 
 	public let attribute: String
 	public let path: String
@@ -1644,6 +1681,7 @@ public struct BindStyle: Behavior {
 /// `data-bind-style` — the serialized form of ``BindStyle``.
 public struct BindStyleAttribute: AttributeRepresentable {
 	public static let name = "data-bind-style"
+	public static let clientFeature: ClientFeatures = .core
 
 	public let property: String
 	public let path: String
@@ -1692,6 +1730,7 @@ public struct BindClass: Behavior {
 /// `data-bind-class` — the serialized form of ``BindClass``.
 public struct BindClassAttribute: AttributeRepresentable {
 	public static let name = "data-bind-class"
+	public static let clientFeature: ClientFeatures = .core
 
 	public let className: String
 	public let path: String

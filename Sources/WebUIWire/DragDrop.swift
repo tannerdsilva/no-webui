@@ -29,6 +29,7 @@ public struct DragSource: Behavior {
 /// `data-drag-source` — the serialized form of ``DragSource``.
 public struct DragSourceAttribute: AttributeRepresentable {
 	public static let name = "data-drag-source"
+	public static let clientFeature: ClientFeatures = .dnd
 
 	public let group: String
 
@@ -60,6 +61,7 @@ public struct DropTarget: Behavior {
 /// `data-drop-target` — the serialized form of ``DropTarget``.
 public struct DropTargetAttribute: AttributeRepresentable {
 	public static let name = "data-drop-target"
+	public static let clientFeature: ClientFeatures = .dnd
 
 	public let group: String
 
@@ -102,6 +104,7 @@ public struct DropOrderInput: Behavior {
 /// `data-drop-input` — the serialized form of ``DropOrderInput``.
 public struct DropOrderInputAttribute: AttributeRepresentable {
 	public static let name = "data-drop-input"
+	public static let clientFeature: ClientFeatures = .dnd
 
 	public let inputID: String
 

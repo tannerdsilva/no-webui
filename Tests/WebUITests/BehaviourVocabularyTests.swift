@@ -129,6 +129,7 @@ struct BehaviourVocabularyTests {
 	func behaviorSerializesThroughOneDoor() {
 		struct FixtureAttribute: AttributeRepresentable {
 			static let name = "data-fixture"
+			static let clientFeature: ClientFeatures = .core
 			let value: String
 		}
 		struct FixtureBehavior: Behavior {
@@ -148,6 +149,7 @@ struct BehaviourVocabularyTests {
 	func behaviorValueCannotBreakOut() {
 		struct FixtureAttribute: AttributeRepresentable {
 			static let name = "data-fixture"
+			static let clientFeature: ClientFeatures = .core
 			let value: String
 		}
 		struct FixtureBehavior: Behavior {

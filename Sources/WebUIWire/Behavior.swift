@@ -28,8 +28,23 @@
 public protocol AttributeRepresentable: Sendable, HTMLAttributeWritable {
 	/// the attribute name, e.g. `data-follow`.
 	static var name: String { get }
+
+	/// the client feature whose module handles this attribute.
+	///
+	/// no default. a default of `.core` would compile, harvest as core, and ship
+	/// a page with no module to run the consequence. the requirement exists so the
+	/// author names the module, and the compiler names every attribute type that
+	/// forgot.
+	static var clientFeature: ClientFeatures { get }
+
 	/// the attribute value. escaped on the way out, never by the caller.
 	var value: String { get }
+}
+
+extension Behavior {
+	/// a behavior's feature is its attribute's feature — one spelling, read off
+	/// the type that owns the name.
+	public static var clientFeature: ClientFeatures { Attribute.clientFeature }
 }
 
 extension AttributeRepresentable {

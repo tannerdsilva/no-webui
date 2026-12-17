@@ -18,6 +18,7 @@ import WebUI
 /// a caller-supplied value, for the escaping and duplicate-key rules.
 private struct FixtureAttribute: AttributeRepresentable {
 	static let name = "data-fixture"
+	static let clientFeature: ClientFeatures = .core
 	let value: String
 }
 
@@ -108,5 +109,19 @@ struct ElementBehaviorAttributeTests {
 			.markup
 			.html
 		#expect(html == "<div data-focus-return=\"btn\" data-dismiss>x</div>", "chained behaviors did not settle on one tag: \(html)")
+	}
+
+	// MARK: - the client feature projection
+
+	@Test("a behavior's client feature is its attribute's, and matches the table")
+	func clientFeatureProjectsThroughBehavior() {
+		#expect(FixtureBehavior.clientFeature == FixtureAttribute.clientFeature)
+		#expect(NoRestore.clientFeature == NoRestoreAttribute.clientFeature)
+		#expect(NoRestore.clientFeature == .core)
+		#expect(Reorder.clientFeature == ReorderAttribute.clientFeature)
+		#expect(Reorder.clientFeature == .dnd)
+		#expect(AnchorPlacement.clientFeature == AnchorPlacementAttribute.clientFeature)
+		#expect(AnchorPlacement.clientFeature == .anchor)
+		#expect(ClientFeatureTable.feature(forAttributeName: "data-reorder") == .dnd)
 	}
 }

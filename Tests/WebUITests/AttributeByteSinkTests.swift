@@ -47,6 +47,7 @@ private let plain = "padding card__body flex-start café ✓"
 /// which is the shape a downstream behavior gets for free.
 private struct PlainAttribute: AttributeRepresentable {
 	static let name = "data-plain"
+	static let clientFeature: ClientFeatures = .core
 
 	let value: String
 }
