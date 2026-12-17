@@ -53,7 +53,21 @@ struct GridClipboardTests {
 		#expect(GridClipboard.value(for: "FALSE").value == .boolean(false))
 		#expect(GridClipboard.value(for: "'=literal").value == .text("=literal"))
 		#expect(GridClipboard.value(for: "hello").value == .text("hello"))
-		#expect(GridClipboard.value(for: "").value == .text(""))
+		#expect(GridClipboard.value(for: "").value == .empty)
+	}
+
+	@Test("a blank field is absence and a lone apostrophe is empty text")
+	func emptyFieldRoundTrip() {
+		#expect(GridClipboard.value(for: "").value == .empty)
+		#expect(GridClipboard.value(for: "").formula == nil)
+		#expect(GridClipboard.value(for: "'").value == .text(""))
+		#expect(GridClipboard.value(for: "'").formula == nil)
+		let text = GridClipboard.encode([["", "'"]], as: .tsv)
+		#expect(Array(text.utf8) == [9, 39])
+		let parsed = GridClipboard.parseTSV(text)
+		#expect(parsed == [["", "'"]])
+		#expect(GridClipboard.value(for: parsed[0][0]).value == .empty)
+		#expect(GridClipboard.value(for: parsed[0][1]).value == .text(""))
 	}
 
 	@Test("a stored cell copies its formula source")

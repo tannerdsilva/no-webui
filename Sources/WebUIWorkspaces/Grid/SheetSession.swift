@@ -56,6 +56,81 @@ public struct SheetStats: Sendable {
 	public var seedRuns: Int = 0
 }
 
+// MARK: - SheetDiagnostics
+
+/// a read-only snapshot of a session's engine, store, graph, viewport and
+/// selection facts — the numbers a host's diagnostics strip renders.
+public struct SheetDiagnostics: Sendable, Hashable {
+	/// the cells that carry a formula.
+	public var formulas: Int
+	/// the cells waiting for an evaluation.
+	public var dirty: Int
+	/// the stored non-empty cells.
+	public var populated: Int
+	/// the materialised store chunks.
+	public var chunks: Int
+	/// the bytes the store's arrays account for.
+	public var accountedBytes: Int
+	/// the cumulative number of cells the engine evaluated.
+	public var evaluatedTotal: Int
+	/// the cell count of the most recent drain.
+	public var lastEvaluated: Int
+	/// the cycle count of the most recent drain.
+	public var cycles: Int
+	/// frames encoded since the session started.
+	public var frames: Int
+	/// the byte count of the last display list.
+	public var lastFrameBytes: Int
+	/// "A1 #CYCLE!", "C2 #DIV/0!" — sorted.
+	public var errorCells: [String]
+	/// the A1 addresses of the `.error(.cycle)` cells — sorted.
+	public var cyclicCells: [String]
+	/// the selected cell's formula inputs, as A1, in graph order.
+	public var dependencies: [String]
+	/// the selected cell's readers, as A1, in graph order.
+	public var dependents: [String]
+
+	/// "formulas F · dirty D · populated P · evaluated E · cycles C"
+	public var summary: String {
+		"formulas \(formulas) · dirty \(dirty) · populated \(populated) · evaluated \(evaluatedTotal) · cycles \(cycles)"
+	}
+}
+
+extension SheetSession {
+	/// the diagnostics at `selected` (default: `model.selection.anchor`).
+	/// read-only: never renders, never mutates.
+	public func diagnostics(at selected: CellAddress? = nil) -> SheetDiagnostics {
+		let target = selected ?? model.selection.anchor
+		let engine = model.engine
+		let geometry = model.geometry
+		var errorCells: [String] = []
+		var cyclicCells: [String] = []
+		for populated in engine.store.populatedCells(rows: 0..<geometry.rows, columns: 0..<geometry.columns) {
+			if case .error(let error) = populated.cell.value {
+				let a1 = CellAddress(row: populated.row, column: populated.column).a1
+				errorCells.append(a1 + " " + error.displayText)
+				if error == .cycle { cyclicCells.append(a1) }
+			}
+		}
+		return SheetDiagnostics(
+			formulas: engine.graph.formulaCount,
+			dirty: engine.graph.dirtyCount,
+			populated: engine.store.populatedCellCount,
+			chunks: engine.store.chunkCount,
+			accountedBytes: engine.store.accountedBytes,
+			evaluatedTotal: engine.evaluationCount,
+			lastEvaluated: engine.lastEvaluationCount,
+			cycles: engine.lastCycleCount,
+			frames: stats.frames,
+			lastFrameBytes: stats.lastFrameBytes,
+			errorCells: errorCells.sorted(),
+			cyclicCells: cyclicCells.sorted(),
+			dependencies: engine.graph.dependenciesOf(target).map { $0.a1 },
+			dependents: engine.graph.dependentsOf(target).map { $0.a1 }
+		)
+	}
+}
+
 // MARK: - SheetState
 
 /// the island's region state: one reference to the sheet session.
@@ -599,8 +674,13 @@ public struct SheetSession: Sendable {
 			if let parseError { return Self.failure(parseError.description) }
 		} else if let text = Self.string(object, "text") {
 			let typed = GridClipboard.value(for: text)
-			if let formula = typed.formula { model.engine.setFormula(formula, at: address) }
-			else { model.engine.setValue(typed.value, at: address) }
+			if let formula = typed.formula {
+				model.engine.setFormula(formula, at: address)
+			} else if case .empty = typed.value {
+				model.engine.removeCell(at: address)
+			} else {
+				model.engine.setValue(typed.value, at: address)
+			}
 		} else {
 			return Self.failure("set needs formula or text")
 		}
@@ -698,6 +778,8 @@ public struct SheetSession: Sendable {
 				let typed = GridClipboard.value(for: field)
 				if let formula = typed.formula {
 					model.engine.setFormula(formula, at: address)
+				} else if case .empty = typed.value {
+					model.engine.removeCell(at: address)
 				} else {
 					model.engine.setValue(typed.value, at: address)
 				}

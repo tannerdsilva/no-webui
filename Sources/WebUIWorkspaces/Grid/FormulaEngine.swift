@@ -356,14 +356,117 @@ public enum FormulaEvaluator {
 		return WebUIMath.squareRoot(value)
 	}
 
-	/// excel's round-half-away-from-zero, to `digits` decimal places.
+	/// excel's round-half-away-from-zero, to `digits` decimal places, decided on
+	/// the value's shortest decimal spelling (not on a binary scaled product).
 	static func round(_ value: Double, digits: Int) -> Double {
+		guard value.isFinite else { return value }
+		guard value != 0 else { return 0 }
+		// -0.0 is normalized by the guard above
 		let clamped = Swift.max(-12, Swift.min(12, digits))
-		var factor = 1.0
-		for _ in 0..<Swift.abs(clamped) { factor *= 10 }
-		let scaled = clamped >= 0 ? value * factor : value / factor
-		let rounded = scaled.rounded(.toNearestOrAwayFromZero)
-		return clamped >= 0 ? rounded / factor : rounded * factor
+		let spelling = String(value)
+		// the embedded stdlib has no substring contains on String, so the
+		// exponent scan walks utf8
+		let exponentE = UInt8(ascii: "e")
+		let exponentUpperE = UInt8(ascii: "E")
+		var hasExponent = false
+		for byte in spelling.utf8 {
+			if byte == exponentE || byte == exponentUpperE {
+				hasExponent = true
+				break
+			}
+		}
+		if hasExponent {
+			// base floating arithmetic only when the spelling is exponential
+			var factor = 1.0
+			for _ in 0..<Swift.abs(clamped) { factor *= 10 }
+			let scaled = clamped >= 0 ? value * factor : value / factor
+			let rounded = scaled.rounded(.toNearestOrAwayFromZero)
+			return clamped >= 0 ? rounded / factor : rounded * factor
+		}
+		// the spelling always has a fractional part (`"1250.0"`, `"2.5"`):
+		// split it into sign, digits and the decimal point index
+		let minusByte = UInt8(ascii: "-")
+		let pointByte = UInt8(ascii: ".")
+		let zeroByte = UInt8(ascii: "0")
+		let fiveByte = UInt8(ascii: "5")
+		let bytes = Array(spelling.utf8)
+		var index = 0
+		var negative = false
+		if bytes.first == minusByte {
+			negative = true
+			index = 1
+		}
+		var digits: [UInt8] = []
+		digits.reserveCapacity(bytes.count)
+		var point = 0
+		while index < bytes.count {
+			let byte = bytes[index]
+			if byte == pointByte {
+				point = digits.count
+			} else {
+				digits.append(byte)
+			}
+			index += 1
+		}
+		// shift the decimal point by `clamped` places: keep digits before the
+		// cut, inspect the first dropped digit, and carry through 9s
+		let keep = point + clamped
+		if clamped < 0, keep < 0 { return 0 }
+		if clamped >= 0, keep >= digits.count { return value }
+		var kept: [UInt8] = keep > 0 ? Array(digits[0..<Swift.min(keep, digits.count)]) : []
+		let droppedIndex = keep
+		let dropped: UInt8 = droppedIndex >= 0 && droppedIndex < digits.count ? digits[droppedIndex] : zeroByte
+		if dropped >= fiveByte {
+			kept = incrementDigits(kept)
+		}
+		if kept.isEmpty { return 0 }
+		while kept.count > 1, kept[0] == zeroByte { kept.removeFirst() }
+		if kept.count == 1, kept[0] == zeroByte { return 0 }
+		let text: String
+		if clamped < 0 {
+			text = String(decoding: kept, as: UTF8.self) + String(repeating: "0", count: -clamped)
+		} else if clamped == 0 {
+			text = String(decoding: kept, as: UTF8.self)
+		} else {
+			var integerPart: [UInt8]
+			var fractionPart: [UInt8]
+			if kept.count <= clamped {
+				integerPart = [zeroByte]
+				fractionPart = [UInt8](repeating: zeroByte, count: clamped - kept.count)
+				fractionPart.append(contentsOf: kept)
+			} else {
+				integerPart = Array(kept[0..<(kept.count - clamped)])
+				fractionPart = Array(kept[(kept.count - clamped)...])
+			}
+			while fractionPart.last == zeroByte { fractionPart.removeLast() }
+			var assembled = String(decoding: integerPart, as: UTF8.self)
+			if !fractionPart.isEmpty {
+				assembled += "." + String(decoding: fractionPart, as: UTF8.self)
+			}
+			text = assembled
+		}
+		let magnitude = Double(text) ?? 0
+		return negative ? -magnitude : magnitude
+	}
+
+	/// increment a string of ascii decimal digits by one, carrying through 9s
+	/// and prepending `1` on overflow.
+	private static func incrementDigits(_ digits: [UInt8]) -> [UInt8] {
+		let nineByte = UInt8(ascii: "9")
+		let zeroByte = UInt8(ascii: "0")
+		var result = digits
+		var index = result.count - 1
+		while index >= 0 {
+			if result[index] == nineByte {
+				result[index] = zeroByte
+				index -= 1
+			} else {
+				result[index] += 1
+				return result
+			}
+		}
+		result.insert(UInt8(ascii: "1"), at: 0)
+		return result
 	}
 }
 

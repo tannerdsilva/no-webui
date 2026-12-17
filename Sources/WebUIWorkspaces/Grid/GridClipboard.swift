@@ -180,11 +180,13 @@ public enum GridClipboard {
 
 	/// the value a pasted field denotes.
 	///
-	/// a field beginning with `=` is a formula (kept as source, evaluated by
-	/// the engine); a leading apostrophe forces text; a finite number is a
-	/// number; `TRUE`/`FALSE` are booleans; everything else is text. this is
-	/// the coercion excel applies on paste, minus locale.
+	/// an empty field denotes no value (`.empty`); a field beginning with `=`
+	/// is a formula (kept as source, evaluated by the engine); a leading
+	/// apostrophe forces text (so `"'"` spells explicit empty text); a finite
+	/// number is a number; `TRUE`/`FALSE` are booleans; everything else is
+	/// text. this is the coercion excel applies on paste, minus locale.
 	public static func value(for field: String) -> (value: CellValue, formula: String?) {
+		if field.isEmpty { return (.empty, nil) }
 		if field.hasPrefix("=") {
 			return (.empty, String(field.dropFirst()))
 		}

@@ -95,6 +95,36 @@ struct FormulaEngineTests {
 		#expect(value(engine, "D5") == .text("hello!"))
 	}
 
+	@Test("ROUND decides on the decimal spelling, half away from zero")
+	func precisionRound() {
+		var engine = engine()
+		let cases: [(formula: String, expected: Double)] = [
+			("ROUND(2.345,2)", 2.35),
+			("ROUND(-2.5,0)", -3),
+			("ROUND(2.675,2)", 2.68),
+			("ROUND(1.005,2)", 1.01),
+			("ROUND(-2.675,2)", -2.68),
+			("ROUND(2.5,0)", 3),
+			("ROUND(0.5,0)", 1),
+			("ROUND(69.15,1)", 69.2),
+			("ROUND(1250,-2)", 1300),
+			("ROUND(149,-2)", 100),
+			("ROUND(150,-2)", 200),
+			("ROUND(4,-2)", 0),
+			("ROUND(1.0e20,2)", 1.0e20),
+			("ROUND(2.5,13)", 2.5),
+			("ROUND(1234.5,-13)", 0)
+		]
+		for (row, entry) in cases.enumerated() {
+			engine.setFormula("=" + entry.formula, at: CellAddress(a1: "A\(row + 1)")!)
+		}
+		let evaluated = engine.evaluateDirty()
+		#expect(evaluated == cases.count)
+		for (row, entry) in cases.enumerated() {
+			#expect(value(engine, "A\(row + 1)") == .number(entry.expected), "\(entry.formula)")
+		}
+	}
+
 	@Test("errors are values, not traps")
 	func errors() {
 		var engine = engine()
