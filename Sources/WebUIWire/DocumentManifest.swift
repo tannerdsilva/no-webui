@@ -121,6 +121,10 @@ public struct DocumentManifest: Sendable {
 	/// the style tokens already recorded — the dedupe, by 8-byte token.
 	private var seenStyleTokens: Set<StyleToken> = []
 
+	/// every client feature the walk asked for.
+	/// 2 bytes; the struct stays a value.
+	public private(set) var features: ClientFeatures = []
+
 	/// an empty manifest: nothing rendered yet.
 	public init() {}
 
@@ -174,6 +178,12 @@ public struct DocumentManifest: Sendable {
 			capabilities: existing.capabilities.union(entry.capabilities),
 			resizes: existing.resizes || entry.resizes
 		)
+	}
+
+	/// record one feature the walk passed through.
+	package mutating func record(feature: ClientFeatures) {
+		guard !feature.isEmpty else { return }
+		features.formUnion(feature)
 	}
 
 	/// record the icon marker.

@@ -1182,6 +1182,11 @@ public struct ViewNode: ArenaBackedView, Identified {
 				let facts = Self.staticClassFacts(bytes)
 				if facts.icon { manifest?.markUsesIcons() }
 				manifest?.markUsesDesignSystem()
+			case .behavior(let name, _), .scopedBehavior(let name, _),
+			     .custom(let name, _), .unsafeCustom(let name, _):
+				manifest?.record(feature: ClientFeatureTable.feature(forAttributeName: name))
+			case .data(let name, _):
+				manifest?.record(feature: ClientFeatureTable.feature(forAttributeName: "data-" + name))
 			default:
 				continue
 			}
