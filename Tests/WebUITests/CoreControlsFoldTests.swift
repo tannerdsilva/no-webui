@@ -34,7 +34,31 @@ struct CoreControlsFoldTests {
 		case volume
 	}
 
+	// MARK: - ButtonStyle spellings
+
+	@Test("both button style spellings resolve: .primary and .primary.when(_:else:)")
+	func buttonStyleSpellings() {
+		// `.primary` at a `some ButtonStyle` door still resolves to the built-in conformer.
+		let direct: PrimaryButtonStyle = .primary
+		let directHTML = Button("Go") {}.buttonStyle(.primary).markup.html
+		#expect(directHTML.contains("class=\"button button--primary\""), "got: \(directHTML)")
+		#expect(joinedClasses(direct.controlClasses) == "button button--primary")
+
+		// `.primary.when(cond, else: .secondary)` resolves `.primary` through
+		// `ButtonStyle where Self == PrimaryButtonStyle`, then `.when` returns a token.
+		let onHTML = Button("Go") {}.buttonStyle(.primary.when(true, else: .secondary)).markup.html
+		let offHTML = Button("Go") {}.buttonStyle(.primary.when(false, else: .secondary)).markup.html
+		#expect(onHTML.contains("class=\"button button--primary\""), "got: \(onHTML)")
+		#expect(offHTML.contains("class=\"button button--secondary\""), "got: \(offHTML)")
+		let conditional: ButtonStyleToken = .primary.when(true, else: .secondary)
+		#expect(conditional == ButtonStyleToken.primary)
+	}
+
 	// MARK: - helpers
+
+	private func joinedClasses(_ tokens: [ControlClass]) -> String {
+		tokens.map(\.cssClass).joined(separator: " ")
+	}
 
 	/// every value one attribute name carries in a document, in document order.
 	///

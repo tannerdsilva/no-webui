@@ -190,16 +190,25 @@ public struct KeyBinding: Sendable, Hashable {
 	public let chord: KeyChord
 	public let action: String
 	public let component: ComponentID
+	/// whether the chord fires while the focused element is editable.
+	/// default `false` (declines in inputs); a "send" chord opts in with `true`.
+	public let ignoresEditable: Bool
 
-	public init(_ chord: KeyChord, action: String, component: ComponentID) {
+	public init(
+		_ chord: KeyChord,
+		action: String,
+		component: ComponentID,
+		ignoresEditable: Bool = false
+	) {
 		self.chord = chord
 		self.action = action
 		self.component = component
+		self.ignoresEditable = ignoresEditable
 	}
 
-	/// the same binding with its chord resolved for `platform`.
+	/// the same binding with its chord resolved for `platform`; `ignoresEditable` carried.
 	public func resolved(for platform: KeymapPlatform) -> KeyBinding {
-		KeyBinding(chord.resolved(for: platform), action: action, component: component)
+		KeyBinding(chord.resolved(for: platform), action: action, component: component, ignoresEditable: ignoresEditable)
 	}
 }
 
@@ -239,10 +248,13 @@ public struct Keymap: Sendable, Hashable {
 		code: String? = nil,
 		mods: Mod = [],
 		isComposing: Bool = false,
-		platform: KeymapPlatform = .host
+		platform: KeymapPlatform = .host,
+		editable: Bool = false
 	) -> KeyBinding? {
 		guard !isComposing else { return nil }
-		for binding in resolved(for: platform) where binding.chord.matches(key: key, code: code, mods: mods, platform: platform) {
+		for binding in resolved(for: platform)
+		where !(editable && !binding.ignoresEditable)
+			&& binding.chord.matches(key: key, code: code, mods: mods, platform: platform) {
 			return binding
 		}
 		return nil
@@ -266,6 +278,9 @@ public struct Keymap: Sendable, Hashable {
 			}
 			fields.append("\"action\":\"\(JSONValue.escapeString(binding.action))\"")
 			fields.append("\"component\":\"\(JSONValue.escapeString(binding.component.value))\"")
+			if binding.ignoresEditable {
+				fields.append("\"ignoresEditable\":true")
+			}
 			return "{" + fields.joined(separator: ",") + "}"
 		}
 		return "[" + rows.joined(separator: ",") + "]"
@@ -315,7 +330,7 @@ extension KeyChord: Codable {
 
 extension KeyBinding: Codable {
 	private enum CodingKeys: String, CodingKey {
-		case chord, action, component
+		case chord, action, component, ignoresEditable
 	}
 
 	public init(from decoder: Decoder) throws {
@@ -323,7 +338,8 @@ extension KeyBinding: Codable {
 		self.init(
 			try container.decode(KeyChord.self, forKey: .chord),
 			action: try container.decode(String.self, forKey: .action),
-			component: try container.decode(ComponentID.self, forKey: .component)
+			component: try container.decode(ComponentID.self, forKey: .component),
+			ignoresEditable: try container.decodeIfPresent(Bool.self, forKey: .ignoresEditable) ?? false
 		)
 	}
 
@@ -332,6 +348,7 @@ extension KeyBinding: Codable {
 		try container.encode(chord, forKey: .chord)
 		try container.encode(action, forKey: .action)
 		try container.encode(component, forKey: .component)
+		if ignoresEditable { try container.encode(true, forKey: .ignoresEditable) }
 	}
 }
 

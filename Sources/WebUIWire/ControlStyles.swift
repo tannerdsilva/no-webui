@@ -360,6 +360,32 @@ extension ButtonStyle where Self == PlainButtonStyle {
 	public static var plain: PlainButtonStyle { .init() }
 }
 
+/// a button appearance as a value, so an appearance chosen at run time is one
+/// type and a ternary infers.
+public struct ButtonStyleToken: ButtonStyle, Sendable, Hashable {
+	public let controlClasses: [ControlClass]
+
+	public init(_ style: some ButtonStyle) { self.controlClasses = style.controlClasses }
+
+	public static var primary: ButtonStyleToken { ButtonStyleToken(PrimaryButtonStyle()) }
+	public static var secondary: ButtonStyleToken { ButtonStyleToken(SecondaryButtonStyle()) }
+	public static var outline: ButtonStyleToken { ButtonStyleToken(OutlineButtonStyle()) }
+	public static var ghost: ButtonStyleToken { ButtonStyleToken(GhostButtonStyle()) }
+	public static var danger: ButtonStyleToken { ButtonStyleToken(DangerButtonStyle()) }
+	public static var success: ButtonStyleToken { ButtonStyleToken(SuccessButtonStyle()) }
+	public static var warning: ButtonStyleToken { ButtonStyleToken(WarningButtonStyle()) }
+	public static var borderedProminent: ButtonStyleToken { ButtonStyleToken(BorderedProminentButtonStyle()) }
+	public static var bordered: ButtonStyleToken { ButtonStyleToken(BorderedButtonStyle()) }
+	public static var plain: ButtonStyleToken { ButtonStyleToken(PlainButtonStyle()) }
+}
+
+extension ButtonStyle {
+	/// this appearance when `condition` holds, `fallback` otherwise.
+	public func when(_ condition: Bool, else fallback: ButtonStyleToken) -> ButtonStyleToken {
+		condition ? ButtonStyleToken(self) : fallback
+	}
+}
+
 // MARK: - ToggleStyle
 
 /// the shape a toggle takes.

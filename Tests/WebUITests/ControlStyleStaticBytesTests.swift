@@ -188,6 +188,44 @@ struct ControlStyleStaticBytesTests {
 			.contains("class=\"\(primary)\""))
 	}
 
+	// MARK: - ButtonStyleToken
+
+	@Test("every button style token yields its built-in style's tokens and bytes")
+	func tokenParity() {
+		let pairs: [(ButtonStyleToken, any ButtonStyle)] = [
+			(.primary, PrimaryButtonStyle()),
+			(.secondary, SecondaryButtonStyle()),
+			(.outline, OutlineButtonStyle()),
+			(.ghost, GhostButtonStyle()),
+			(.danger, DangerButtonStyle()),
+			(.success, SuccessButtonStyle()),
+			(.warning, WarningButtonStyle()),
+			(.borderedProminent, BorderedProminentButtonStyle()),
+			(.bordered, BorderedButtonStyle()),
+			(.plain, PlainButtonStyle()),
+		]
+		#expect(pairs.count == 10, "the token census is ten statics")
+		for (token, style) in pairs {
+			#expect(token.controlClasses == style.controlClasses, "\(token) tokens drift from \(type(of: style))")
+			#expect(joinedClasses(token.controlClasses) == staticBytes(style.staticClassBytes))
+			// the token keeps the protocol default: no compile-time projection override.
+			#expect(token.staticClassBytes == nil)
+		}
+	}
+
+	@Test("a token when-ternary picks self or the fallback")
+	func tokenWhen() {
+		let on = PrimaryButtonStyle().when(true, else: .secondary)
+		let off = PrimaryButtonStyle().when(false, else: .secondary)
+		#expect(on == ButtonStyleToken.primary)
+		#expect(off == ButtonStyleToken.secondary)
+		#expect(on != off)
+		// Hashable: equal values collapse in a set.
+		let set: Set<ButtonStyleToken> = [.primary, ButtonStyleToken(PrimaryButtonStyle()), .secondary]
+		#expect(set.count == 2)
+		#expect(ButtonStyleToken(.primary) == .primary)
+	}
+
 	// MARK: - the helper
 
 	/// assert one conformer's literal is the string its token list builds.

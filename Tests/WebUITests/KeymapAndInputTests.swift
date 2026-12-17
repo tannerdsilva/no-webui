@@ -91,6 +91,86 @@ struct KeymapAndInputTests {
 		)
 	}
 
+	// MARK: - KeyBinding.ignoresEditable
+
+	@Test("a key binding defaults to declining while editable and carries the flag through resolution")
+	func keyBindingIgnoresEditable() {
+		let chord = KeyChord(key: "s", mods: [.primary])
+		let declining = KeyBinding(chord, action: "save", component: ComponentID(seed: "editor"))
+		#expect(declining.ignoresEditable == false)
+		#expect(!declining.resolved(for: .macOS).ignoresEditable)
+
+		let optIn = KeyBinding(chord, action: "send", component: ComponentID(seed: "editor"), ignoresEditable: true)
+		#expect(optIn.ignoresEditable == true)
+		let resolved = optIn.resolved(for: .macOS)
+		#expect(resolved.ignoresEditable == true)
+		#expect(resolved.chord.mods == [.command])
+	}
+
+	@Test("the matcher honors the editable context: declining bindings skip, opted-in fire")
+	func matchRespectsEditable() {
+		let keymap = Keymap([
+			KeyBinding(KeyChord(key: "s", mods: [.primary]), action: "save", component: ComponentID(seed: "editor")),
+			KeyBinding(KeyChord(key: "Enter", mods: [.primary]), action: "send", component: ComponentID(seed: "editor"), ignoresEditable: true),
+		])
+		// outside an editable target both match
+		#expect(keymap.match(key: "s", code: "KeyS", mods: [.command], platform: .macOS)?.action == "save")
+		#expect(keymap.match(key: "Enter", code: "Enter", mods: [.command], platform: .macOS)?.action == "send")
+		// inside an editable target the default binding declines, the opted-in one still fires
+		#expect(keymap.match(key: "s", code: "KeyS", mods: [.command], platform: .macOS, editable: true) == nil)
+		#expect(keymap.match(key: "Enter", code: "Enter", mods: [.command], platform: .macOS, editable: true)?.action == "send")
+	}
+
+	@Test("the wire table emits ignoresEditable only for opt-in bindings")
+	func encodedJSONIgnoresEditable() {
+		let editor = ComponentID(seed: "editor").value
+		let defaultKeymap = Keymap([
+			KeyBinding(KeyChord(key: "s", mods: [.primary]), action: "save", component: ComponentID(seed: "editor")),
+		])
+		#expect(
+			defaultKeymap.encodedJSON()
+				== "[{\"key\":\"s\",\"mods\":[\"primary\"],\"action\":\"save\",\"component\":\"\(editor)\"}]"
+		)
+		#expect(!defaultKeymap.encodedJSON().contains("ignoresEditable"))
+
+		let optIn = Keymap([
+			KeyBinding(KeyChord(key: "Enter", mods: [.primary]), action: "send", component: ComponentID(seed: "editor"), ignoresEditable: true),
+		])
+		#expect(
+			optIn.encodedJSON()
+				== "[{\"key\":\"Enter\",\"mods\":[\"primary\"],\"action\":\"send\",\"component\":\"\(editor)\",\"ignoresEditable\":true}]"
+		)
+	}
+
+	@Test("Codable round-trips ignoresEditable and decodes legacy rows as false")
+	func codableRoundTripsIgnoresEditable() throws {
+		let optIn = KeyBinding(
+			KeyChord(key: "Enter", mods: [.primary]),
+			action: "send",
+			component: ComponentID(seed: "editor"),
+			ignoresEditable: true
+		)
+		let encoded = try JSONEncoder().encode(optIn)
+		let decoded = try JSONDecoder().decode(KeyBinding.self, from: encoded)
+		#expect(decoded == optIn)
+		#expect(decoded.ignoresEditable == true)
+
+		let declining = KeyBinding(
+			KeyChord(key: "s", mods: [.primary]),
+			action: "save",
+			component: ComponentID(seed: "editor")
+		)
+		let defaultDecoded = try JSONDecoder().decode(KeyBinding.self, from: try JSONEncoder().encode(declining))
+		#expect(defaultDecoded.ignoresEditable == false)
+
+		// legacy encoded JSON without the key decodes as false.
+		let editor = ComponentID(seed: "editor").value
+		let legacy = "{\"chord\":{\"key\":\"s\",\"mods\":[\"primary\"]},\"action\":\"save\",\"component\":\"\(editor)\"}"
+		let legacyDecoded = try JSONDecoder().decode(KeyBinding.self, from: Data(legacy.utf8))
+		#expect(legacyDecoded.ignoresEditable == false)
+		#expect(legacyDecoded.action == "save")
+	}
+
 	// MARK: - RuntimeConfig
 
 	@Test("RuntimeConfig carries the platform hint and the keymap")
