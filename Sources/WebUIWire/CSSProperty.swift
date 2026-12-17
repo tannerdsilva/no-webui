@@ -29,6 +29,24 @@ public enum CSSProperty: Sendable, Hashable {
 	case placeItems
 	case overflow
 	case gridTemplateColumns
+	case borderColor
+	case boxShadow
+	case lineHeight
+	case minWidth
+	case minHeight
+	case whiteSpace
+	case textTransform
+	case letterSpacing
+	case boxSizing
+	case flexWrap
+	case marginTop
+	case marginRight
+	case marginBottom
+	case marginLeft
+	case paddingTop
+	case paddingRight
+	case paddingBottom
+	case paddingLeft
 	/// a name the vocabulary does not carry. indirect, so the property is one
 	/// machine word and the declaration that pairs it with a value stays inside
 	/// the 24-byte `StyleDecl` budget (B06).
@@ -57,6 +75,24 @@ public enum CSSProperty: Sendable, Hashable {
 			case .placeItems: return "place-items"
 			case .overflow: return "overflow"
 			case .gridTemplateColumns: return "grid-template-columns"
+			case .borderColor: return "border-color"
+			case .boxShadow: return "box-shadow"
+			case .lineHeight: return "line-height"
+			case .minWidth: return "min-width"
+			case .minHeight: return "min-height"
+			case .whiteSpace: return "white-space"
+			case .textTransform: return "text-transform"
+			case .letterSpacing: return "letter-spacing"
+			case .boxSizing: return "box-sizing"
+			case .flexWrap: return "flex-wrap"
+			case .marginTop: return "margin-top"
+			case .marginRight: return "margin-right"
+			case .marginBottom: return "margin-bottom"
+			case .marginLeft: return "margin-left"
+			case .paddingTop: return "padding-top"
+			case .paddingRight: return "padding-right"
+			case .paddingBottom: return "padding-bottom"
+			case .paddingLeft: return "padding-left"
 			case .custom(let v): return v
 		}
 	}

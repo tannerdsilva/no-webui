@@ -169,6 +169,20 @@ public enum WhiteSpaceValue: String, Sendable, Hashable, CaseIterable {
 	case breakSpaces = "break-spaces"
 }
 
+/// the css `text-transform` values.
+public enum TextTransformValue: String, Sendable, Hashable, CaseIterable {
+	case none
+	case capitalize
+	case uppercase
+	case lowercase
+}
+
+/// the css `box-sizing` values.
+public enum BoxSizingValue: String, Sendable, Hashable, CaseIterable {
+	case contentBox = "content-box"
+	case borderBox = "border-box"
+}
+
 // MARK: - the vocabularies' byte sinks
 //
 // a case's css text is its own raw value, written as bytes: no interpolation, no
@@ -234,7 +248,98 @@ extension WhiteSpaceValue: CSSWritable {
 	public func writeCSS(into buffer: inout [UInt8]) { buffer.append(contentsOf: rawValue.utf8) }
 }
 
+extension TextTransformValue: CSSWritable {
+	public func writeCSS(into buffer: inout [UInt8]) { buffer.append(contentsOf: rawValue.utf8) }
+}
+
+extension BoxSizingValue: CSSWritable {
+	public func writeCSS(into buffer: inout [UInt8]) { buffer.append(contentsOf: rawValue.utf8) }
+}
+
 // MARK: - Composite value types
+
+/// one `grid-template-columns` track.
+public enum GridTrack: Sendable, Hashable {
+	case auto
+	case minContent, maxContent
+	case px(Int)
+	case percent(Double)
+	case fr(Double)
+	indirect case minmax(GridTrack, GridTrack)
+	indirect case repeatCount(Int, GridTrack)
+
+	/// `writeCSS` is the only emitter; `cssText` decodes its bytes.
+	public var cssText: String {
+		var bytes: [UInt8] = []
+		bytes.reserveCapacity(32)
+		writeCSS(into: &bytes)
+		return String(decoding: bytes, as: UTF8.self)
+	}
+}
+
+extension GridTrack: CSSWritable {
+	/// append the track's css text.
+	public func writeCSS(into buffer: inout [UInt8]) {
+		switch self {
+			case .auto:
+				writeStatic("auto", into: &buffer)
+			case .minContent:
+				writeStatic("min-content", into: &buffer)
+			case .maxContent:
+				writeStatic("max-content", into: &buffer)
+			case .px(let value):
+				writeCSSInt(value, into: &buffer)
+				writeStatic("px", into: &buffer)
+			case .percent(let value):
+				writeCSSDouble(value, into: &buffer)
+				buffer.append(UInt8(ascii: "%"))
+			case .fr(let value):
+				writeCSSDouble(value, into: &buffer)
+				writeStatic("fr", into: &buffer)
+			case .minmax(let start, let end):
+				writeStatic("minmax(", into: &buffer)
+				start.writeCSS(into: &buffer)
+				buffer.append(UInt8(ascii: ","))
+				end.writeCSS(into: &buffer)
+				buffer.append(UInt8(ascii: ")"))
+			case .repeatCount(let count, let track):
+				writeStatic("repeat(", into: &buffer)
+				writeCSSInt(count, into: &buffer)
+				buffer.append(UInt8(ascii: ","))
+				track.writeCSS(into: &buffer)
+				buffer.append(UInt8(ascii: ")"))
+		}
+	}
+}
+
+/// a `grid-template-columns` value: space-separated tracks.
+public struct GridTemplate: Sendable, Hashable {
+	public let tracks: [GridTrack]
+
+	public init(_ tracks: [GridTrack]) {
+		self.tracks = tracks
+	}
+
+	/// the css text for the template, built from one byte pass.
+	public var cssText: String {
+		var bytes: [UInt8] = []
+		bytes.reserveCapacity(32)
+		writeCSS(into: &bytes)
+		return String(decoding: bytes, as: UTF8.self)
+	}
+}
+
+extension GridTemplate: CSSWritable {
+	/// append the tracks joined by one space.
+	public func writeCSS(into buffer: inout [UInt8]) {
+		var first = true
+		for track in tracks {
+			if !first { buffer.append(UInt8(ascii: " ")) }
+			track.writeCSS(into: &buffer)
+			first = false
+		}
+	}
+}
 
 /// one `flex` shorthand: grow, shrink and basis, in css's argument order.
 public struct FlexShorthand: Sendable, Hashable {
@@ -461,6 +566,8 @@ public enum StyleDecl: CSSWritable, Sendable, Hashable {
 	case colorToken(ColorToken)
 	/// `accent-color: var(--color-…);`
 	case accentColorToken(ColorToken)
+	/// `border-color: var(--color-…);`
+	case borderColorToken(ColorToken)
 
 	// MARK: typography
 
@@ -476,6 +583,10 @@ public enum StyleDecl: CSSWritable, Sendable, Hashable {
 	case fontStyleValue(FontStyleValue)
 	/// `text-align: …;`
 	case textAlignValue(TextAlignValue)
+	/// `text-transform: …;`
+	case textTransformValue(TextTransformValue)
+	/// `letter-spacing: <length>;`
+	case letterSpacingLength(CSSLength)
 
 	// MARK: spacing
 
@@ -491,12 +602,16 @@ public enum StyleDecl: CSSWritable, Sendable, Hashable {
 	case paddingPair(vertical: Space, horizontal: Space)
 	/// `padding-<edge>: var(--space-N);`
 	case paddingEdge(Edge, Space)
+	/// `padding-<edge>: <length>;`
+	indirect case paddingEdgeLength(Edge, CSSLength)
 	/// `margin: var(--space-N);`
 	case marginSpace(Space)
 	/// `margin: <length>;`
 	case marginLength(CSSLength)
 	/// `margin-<edge>: var(--space-N);`
 	case marginEdge(Edge, Space)
+	/// `margin-<edge>: <length>;`
+	indirect case marginEdgeLength(Edge, CSSLength)
 	/// `margin-inline-start: var(--space-N);`
 	case marginInlineStartSpace(Space)
 	/// `margin-inline-end: var(--space-N);`
@@ -524,11 +639,15 @@ public enum StyleDecl: CSSWritable, Sendable, Hashable {
 	case bottomLength(CSSLength)
 	/// `left: <length>;`
 	case leftLength(CSSLength)
+	/// `box-sizing: …;`
+	case boxSizingValue(BoxSizingValue)
 
 	// MARK: layout
 
 	/// `display: …;`
 	case displayValue(DisplayValue)
+	/// `grid-template-columns: <tracks>;`
+	indirect case gridTemplateColumnsTemplate(GridTemplate)
 	/// `flex: <grow> <shrink> <basis>;`
 	indirect case flexShorthand(FlexShorthand)
 	/// `flex-shrink: <factor>;`
@@ -651,6 +770,11 @@ extension StyleDecl {
 		.accentColorToken(color)
 	}
 
+	/// `border-color: var(--color-…);`
+	public static func borderColor(_ color: ColorToken) -> StyleDecl {
+		.borderColorToken(color)
+	}
+
 	// MARK: typography
 
 	/// `font-size: var(--font-size-…);`
@@ -681,6 +805,16 @@ extension StyleDecl {
 	/// `text-align: …;`
 	public static func textAlign(_ value: TextAlignValue) -> StyleDecl {
 		.textAlignValue(value)
+	}
+
+	/// `text-transform: …;`
+	public static func textTransform(_ value: TextTransformValue) -> StyleDecl {
+		.textTransformValue(value)
+	}
+
+	/// `letter-spacing: <length>;`
+	public static func letterSpacing(_ length: CSSLength) -> StyleDecl {
+		.letterSpacingLength(length)
 	}
 
 	// MARK: spacing
@@ -715,6 +849,11 @@ extension StyleDecl {
 		.paddingEdge(edge, space)
 	}
 
+	/// `padding-<edge>: <length>;`
+	public static func padding(_ edge: Edge, _ length: CSSLength) -> StyleDecl {
+		.paddingEdgeLength(edge, length)
+	}
+
 	/// `margin: var(--space-N);` — the numeric step.
 	public static func margin(_ space: Space) -> StyleDecl {
 		.marginSpace(space)
@@ -728,6 +867,11 @@ extension StyleDecl {
 	/// `margin-<edge>: var(--space-N);` — the numeric step.
 	public static func margin(_ edge: Edge, _ space: Space) -> StyleDecl {
 		.marginEdge(edge, space)
+	}
+
+	/// `margin-<edge>: <length>;`
+	public static func margin(_ edge: Edge, _ length: CSSLength) -> StyleDecl {
+		.marginEdgeLength(edge, length)
 	}
 
 	/// `margin-inline-start: var(--space-N);` — the numeric step.
@@ -792,11 +936,21 @@ extension StyleDecl {
 		.leftLength(length)
 	}
 
+	/// `box-sizing: …;`
+	public static func boxSizing(_ value: BoxSizingValue) -> StyleDecl {
+		.boxSizingValue(value)
+	}
+
 	// MARK: layout
 
 	/// `display: …;`
 	public static func display(_ value: DisplayValue) -> StyleDecl {
 		.displayValue(value)
+	}
+
+	/// `grid-template-columns: <tracks>;`
+	public static func gridTemplateColumns(_ template: GridTemplate) -> StyleDecl {
+		.gridTemplateColumnsTemplate(template)
 	}
 
 	/// `flex: <grow> <shrink> <basis>;`
@@ -998,13 +1152,23 @@ extension StyleDecl {
 	/// document's style element from inside it.
 	private static let forbiddenValueSequences = ["{", "}", ";", "/*", "</style"]
 
+	/// the authored door: traps on an invalid property name, an empty value, or
+	/// a value carrying `forbiddenValueSequences` (mirrors
+	/// `ElementAttribute.custom`'s precondition).
+	public static func raw(_ property: CSSProperty, _ value: String) -> StyleDecl {
+		guard let declaration = rawIfValid(property, value) else {
+			preconditionFailure("StyleDecl.raw: invalid property name or unsafe value for \(property.rawValue)")
+		}
+		return declaration
+	}
+
 	/// one declaration from a property and a value the vocabulary does not name.
 	///
 	/// returns `nil` — never a sanitised value — when the property is not a css
 	/// name or the value carries a sequence that ends a declaration or escapes the
 	/// style element. a dropped declaration is visible to the caller; a rewritten
 	/// one would be a silent lie about what the sheet ships.
-	public static func raw(_ property: CSSProperty, _ value: String) -> StyleDecl? {
+	public static func rawIfValid(_ property: CSSProperty, _ value: String) -> StyleDecl? {
 		guard isValidPropertyName(property.rawValue) else { return nil }
 		guard !value.isEmpty else { return nil }
 		let lowered = value.lowercased()
@@ -1037,6 +1201,8 @@ extension StyleDecl {
 				writeStatic("color", into: &buffer)
 			case .accentColorToken:
 				writeStatic("accent-color", into: &buffer)
+			case .borderColorToken:
+				writeStatic("border-color", into: &buffer)
 			case .fontSizeToken, .fontSizeLength:
 				writeStatic("font-size", into: &buffer)
 			case .fontWeightToken:
@@ -1047,16 +1213,20 @@ extension StyleDecl {
 				writeStatic("font-style", into: &buffer)
 			case .textAlignValue:
 				writeStatic("text-align", into: &buffer)
+			case .textTransformValue:
+				writeStatic("text-transform", into: &buffer)
+			case .letterSpacingLength:
+				writeStatic("letter-spacing", into: &buffer)
 			case .gapSpace, .gapLength:
 				writeStatic("gap", into: &buffer)
 			case .paddingSpace, .paddingLength, .paddingPair:
 				writeStatic("padding", into: &buffer)
-			case .paddingEdge(let edge, _):
+			case .paddingEdge(let edge, _), .paddingEdgeLength(let edge, _):
 				writeStatic("padding-", into: &buffer)
 				Self.writeEdge(edge, into: &buffer)
 			case .marginSpace, .marginLength:
 				writeStatic("margin", into: &buffer)
-			case .marginEdge(let edge, _):
+			case .marginEdge(let edge, _), .marginEdgeLength(let edge, _):
 				writeStatic("margin-", into: &buffer)
 				Self.writeEdge(edge, into: &buffer)
 			case .marginInlineStartSpace:
@@ -1083,8 +1253,12 @@ extension StyleDecl {
 				writeStatic("bottom", into: &buffer)
 			case .leftLength:
 				writeStatic("left", into: &buffer)
+			case .boxSizingValue:
+				writeStatic("box-sizing", into: &buffer)
 			case .displayValue:
 				writeStatic("display", into: &buffer)
+			case .gridTemplateColumnsTemplate:
+				writeStatic("grid-template-columns", into: &buffer)
 			case .flexShorthand:
 				writeStatic("flex", into: &buffer)
 			case .flexShrinkFactor:
@@ -1160,7 +1334,8 @@ extension StyleDecl {
 			case .backgroundToken(let color),
 				.backgroundColorToken(let color),
 				.colorToken(let color),
-				.accentColorToken(let color):
+				.accentColorToken(let color),
+				.borderColorToken(let color):
 				color.writeCSS(into: &buffer)
 			case .fontSizeToken(let token):
 				token.writeCSS(into: &buffer)
@@ -1174,6 +1349,10 @@ extension StyleDecl {
 				value.writeCSS(into: &buffer)
 			case .textAlignValue(let value):
 				value.writeCSS(into: &buffer)
+			case .textTransformValue(let value):
+				value.writeCSS(into: &buffer)
+			case .letterSpacingLength(let length):
+				length.writeCSS(into: &buffer)
 			case .gapSpace(let space):
 				space.writeCSS(into: &buffer)
 			case .gapLength(let length):
@@ -1188,12 +1367,16 @@ extension StyleDecl {
 				horizontal.writeCSS(into: &buffer)
 			case .paddingEdge(_, let space):
 				space.writeCSS(into: &buffer)
+			case .paddingEdgeLength(_, let length):
+				length.writeCSS(into: &buffer)
 			case .marginSpace(let space):
 				space.writeCSS(into: &buffer)
 			case .marginLength(let length):
 				length.writeCSS(into: &buffer)
 			case .marginEdge(_, let space):
 				space.writeCSS(into: &buffer)
+			case .marginEdgeLength(_, let length):
+				length.writeCSS(into: &buffer)
 			case .marginInlineStartSpace(let space):
 				space.writeCSS(into: &buffer)
 			case .marginInlineEndSpace(let space):
@@ -1215,6 +1398,10 @@ extension StyleDecl {
 				radius.writeCSS(into: &buffer)
 				buffer.append(UInt8(ascii: ")"))
 			case .displayValue(let value):
+				value.writeCSS(into: &buffer)
+			case .gridTemplateColumnsTemplate(let template):
+				template.writeCSS(into: &buffer)
+			case .boxSizingValue(let value):
 				value.writeCSS(into: &buffer)
 			case .flexShorthand(let shorthand):
 				shorthand.writeCSS(into: &buffer)
@@ -1320,7 +1507,7 @@ extension StyleDecl {
 	/// the property this declaration names, as the typed vocabulary.
 	///
 	/// a case whose property the closed vocabulary spells answers that case; one
-	/// it does not (`min-width`, `padding-top`, `translate`) answers
+	/// it does not (`border-top`, `margin-inline-start`, `translate`) answers
 	/// ``CSSProperty/custom(_:)`` with its own name, so every declaration has a
 	/// typed property and none of them is a lie.
 	public var cssProperty: CSSProperty {
@@ -1329,6 +1516,8 @@ extension StyleDecl {
 				return .backgroundColor
 			case .colorToken:
 				return .color
+			case .borderColorToken:
+				return .borderColor
 			case .fontSizeToken, .fontSizeLength:
 				return .fontSize
 			case .fontWeightToken:
@@ -1337,36 +1526,80 @@ extension StyleDecl {
 				return .fontFamily
 			case .textAlignValue:
 				return .textAlign
+			case .textTransformValue:
+				return .textTransform
+			case .letterSpacingLength:
+				return .letterSpacing
 			case .paddingSpace, .paddingLength, .paddingPair:
 				return .padding
+			case .paddingEdge(let edge, _), .paddingEdgeLength(let edge, _):
+				return Self.paddingProperty(edge)
 			case .marginSpace, .marginLength:
 				return .margin
+			case .marginEdge(let edge, _), .marginEdgeLength(let edge, _):
+				return Self.marginProperty(edge)
 			case .widthLength:
 				return .width
 			case .heightLength:
 				return .height
+			case .minWidthLength:
+				return .minWidth
+			case .minHeightLength:
+				return .minHeight
 			case .maxWidthLength:
 				return .maxWidth
+			case .boxSizingValue:
+				return .boxSizing
 			case .displayValue:
 				return .display
+			case .gridTemplateColumnsTemplate:
+				return .gridTemplateColumns
 			case .flexShorthand:
 				return .flex
+			case .flexWrapValue:
+				return .flexWrap
 			case .flexDirectionValue:
 				return .flexDirection
 			case .borderLine:
 				return .border
 			case .cornerRadiusToken, .cornerRadiusLength:
 				return .borderRadius
+			case .shadowToken, .shadowPixels:
+				return .boxShadow
 			case .gapSpace, .gapLength:
 				return .gap
 			case .alignItemsValue:
 				return .alignItems
 			case .overflowValue:
 				return .overflow
+			case .lineHeightNumber:
+				return .lineHeight
+			case .whiteSpaceValue:
+				return .whiteSpace
 			case .custom(let name, _):
 				return name
 			default:
 				return .custom(property)
+		}
+	}
+
+	/// the `padding-<edge>` case for an edge.
+	private static func paddingProperty(_ edge: Edge) -> CSSProperty {
+		switch edge {
+			case .top: return .paddingTop
+			case .right: return .paddingRight
+			case .bottom: return .paddingBottom
+			case .left: return .paddingLeft
+		}
+	}
+
+	/// the `margin-<edge>` case for an edge.
+	private static func marginProperty(_ edge: Edge) -> CSSProperty {
+		switch edge {
+			case .top: return .marginTop
+			case .right: return .marginRight
+			case .bottom: return .marginBottom
+			case .left: return .marginLeft
 		}
 	}
 

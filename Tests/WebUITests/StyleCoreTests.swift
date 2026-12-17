@@ -169,6 +169,30 @@ struct StyleCoreTests {
 		#expect(StyleDecl.lineClamp(3).value == "3")
 		#expect(StyleDecl.boxOrient(.vertical).property == "-webkit-box-orient")
 		#expect(StyleDecl.userSelect(.none).value == "none")
+		#expect(StyleDecl.borderColor(.border).property == "border-color")
+		#expect(StyleDecl.borderColor(.border).value == "var(--color-border)")
+		#expect(StyleDecl.textTransform(.uppercase).property == "text-transform")
+		#expect(StyleDecl.textTransform(.uppercase).value == "uppercase")
+		#expect(StyleDecl.letterSpacing(.em(0.05)).property == "letter-spacing")
+		#expect(StyleDecl.letterSpacing(.em(0.05)).value == "0.05em")
+		#expect(StyleDecl.boxSizing(.borderBox).property == "box-sizing")
+		#expect(StyleDecl.boxSizing(.borderBox).value == "border-box")
+		#expect(StyleDecl.gridTemplateColumns(GridTemplate([.auto, .fr(1)])).property == "grid-template-columns")
+		#expect(StyleDecl.gridTemplateColumns(GridTemplate([.auto, .fr(1)])).value == "auto 1fr")
+		#expect(StyleDecl.margin(.left, CSSLength.px(8)).property == "margin-left")
+		#expect(StyleDecl.margin(.left, CSSLength.px(8)).value == "8px")
+		#expect(StyleDecl.padding(.right, CSSLength.rem(1.5)).property == "padding-right")
+		#expect(StyleDecl.padding(.right, CSSLength.rem(1.5)).value == "1.5rem")
+	}
+
+	@Test("the raw door traps on author text and rawIfValid is the failable door")
+	func rawDoorsSplit() {
+		let declaration = StyleDecl.raw(.custom("--brand"), "var(--color-primary-500)")
+		#expect(declaration.property == "--brand")
+		#expect(declaration.value == "var(--color-primary-500)")
+		#expect(StyleDecl.raw(.backgroundColor, "color-mix(in srgb, red 40%, blue)").property == "background-color")
+		#expect(StyleDecl.rawIfValid(.custom("--brand"), "var(--color-primary-500)") == declaration)
+		#expect(StyleDecl.rawIfValid(.color, "red;") == nil)
 	}
 
 	@Test("the raw door rejects every payload that ends a declaration or escapes the style element")
@@ -182,19 +206,134 @@ struct StyleCoreTests {
 			"red</STYLE>",
 		]
 		for payload in payloads {
-			#expect(StyleDecl.raw(.color, payload) == nil, "raw accepted \(payload)")
+			#expect(StyleDecl.rawIfValid(.color, payload) == nil, "rawIfValid accepted \(payload)")
 		}
-		#expect(StyleDecl.raw(.color, "") == nil)
-		#expect(StyleDecl.raw(.custom("bad name"), "red") == nil)
-		#expect(StyleDecl.raw(.custom("9lives"), "red") == nil)
+		#expect(StyleDecl.rawIfValid(.color, "") == nil)
+		#expect(StyleDecl.rawIfValid(.custom("bad name"), "red") == nil)
+		#expect(StyleDecl.rawIfValid(.custom("9lives"), "red") == nil)
 	}
 
 	@Test("the raw door accepts a value it can prove safe")
 	func rawAcceptsBenign() {
 		let declaration = StyleDecl.raw(.custom("--brand"), "var(--color-primary-500)")
-		#expect(declaration?.property == "--brand")
-		#expect(declaration?.value == "var(--color-primary-500)")
-		#expect(StyleDecl.raw(.backgroundColor, "color-mix(in srgb, red 40%, blue)") != nil)
+		#expect(declaration.property == "--brand")
+		#expect(declaration.value == "var(--color-primary-500)")
+		#expect(StyleDecl.rawIfValid(.backgroundColor, "color-mix(in srgb, red 40%, blue)") != nil)
+	}
+
+	// MARK: the expanded property vocabulary
+
+	@Test("cssProperty is total and names the emitted property")
+	func cssPropertyIsTotalAndTruthful() {
+		let edgeCases: [(property: CSSProperty, declaration: StyleDecl)] = [
+			(.borderColor, .borderColor(.border)),
+			(.textTransform, .textTransform(.capitalize)),
+			(.letterSpacing, .letterSpacing(.rem(0.1))),
+			(.boxSizing, .boxSizing(.contentBox)),
+			(.gridTemplateColumns, .gridTemplateColumns(GridTemplate([.auto, .fr(1)]))),
+			(.minWidth, .minWidth(.px(4))),
+			(.minHeight, .minHeight(.px(4))),
+			(.maxWidth, .maxWidth(.px(4))),
+			(.flexWrap, .flexWrap(.wrap)),
+			(.boxShadow, .shadow(.sm)),
+			(.boxShadow, .shadow(x: 0, y: 1, blur: 2, color: .borderStrong)),
+			(.lineHeight, .lineHeight(1.5)),
+			(.whiteSpace, .whiteSpace(.nowrap)),
+			(.border, .border(.hairline, color: .border)),
+			(.padding, .padding(4)),
+			(.padding, .padding(.px(4))),
+			(.padding, .padding(vertical: 2, horizontal: 4)),
+			(.paddingTop, .padding(.top, 2)),
+			(.paddingRight, .padding(.right, CSSLength.px(2))),
+			(.paddingBottom, .padding(.bottom, 2)),
+			(.paddingLeft, .padding(.left, CSSLength.rem(1))),
+			(.margin, .margin(2)),
+			(.margin, .margin(.px(2))),
+			(.marginTop, .margin(.top, 2)),
+			(.marginRight, .margin(.right, CSSLength.px(2))),
+			(.marginBottom, .margin(.bottom, 2)),
+			(.marginLeft, .margin(.left, CSSLength.rem(1))),
+		]
+		for entry in edgeCases {
+			#expect(entry.declaration.names(entry.declaration.cssProperty), "\(entry.declaration.property) answered .\(entry.declaration.cssProperty.rawValue)")
+			#expect(entry.declaration.cssProperty == entry.property, "\(entry.declaration.property) answered .\(entry.declaration.cssProperty.rawValue)")
+		}
+
+		let customCases: [(CSSProperty, StyleDecl)] = [
+			(.custom("max-height"), .maxHeight(.px(4))),
+			(.custom("border-top"), .borderTop(.hairline, color: .border)),
+			(.custom("border-bottom"), .borderBottom(.hairline, color: .border)),
+			(.custom("border-inline-start"), .borderInlineStart(.hairline, color: .border)),
+			(.custom("margin-inline-start"), .marginInlineStart(2)),
+			(.custom("margin-inline-end"), .marginInlineEnd(2)),
+			(.custom("top"), .top(.px(0))),
+			(.custom("right"), .right(.px(0))),
+			(.custom("bottom"), .bottom(.px(0))),
+			(.custom("left"), .left(.px(0))),
+			(.custom("--brand"), .raw(.custom("--brand"), "red")),
+		]
+		for (property, declaration) in customCases {
+			#expect(declaration.names(declaration.cssProperty), "\(declaration.property) answered .\(declaration.cssProperty.rawValue)")
+			#expect(declaration.cssProperty == property, "\(declaration.property) answered .\(declaration.cssProperty.rawValue)")
+		}
+
+		let allCases: [StyleDecl] = [
+			.background(.background), .backgroundColor(.primary), .color(.primary), .accentColor(.primary),
+			.fontSize(.xs), .fontSize(.px(12)), .fontWeight(.semibold), .fontFamily(.mono),
+			.fontStyle(.italic), .textAlign(.center), .gap(2), .gap(.px(2)),
+			.display(.flex), .flex(.fill), .flexShrink(2), .flexDirection(.column),
+			.alignItems(.center), .alignSelf(.center), .justifyContent(.center),
+			.position(.relative), .zIndex(2), .cornerRadius(.md), .cornerRadius(.px(4)),
+			.clipPath(.inset(round: .full)), .transform(.none), .translate(x: .px(1), y: .px(2)),
+			.scale(1), .rotate(0), .opacity(0.5), .blur(.px(2)),
+			.lineClamp(2), .boxOrient(.vertical), .userSelect(.none), .cursor(.pointer),
+			.touchAction(.manipulation), .outline(.none), .set(StyleVar<Space>("gutter", file: "style-core", line: 1), 2),
+		]
+		for declaration in allCases {
+			#expect(declaration.names(declaration.cssProperty), "\(declaration.property) answered .\(declaration.cssProperty.rawValue)")
+		}
+	}
+
+	@Test("the property vocabulary carries thirty-nine named cases and the custom door")
+	func cssPropertyVocabulary() {
+		let named: [(CSSProperty, String)] = [
+			(.backgroundColor, "background-color"), (.color, "color"), (.fontSize, "font-size"),
+			(.fontWeight, "font-weight"), (.fontFamily, "font-family"), (.textAlign, "text-align"),
+			(.padding, "padding"), (.margin, "margin"), (.width, "width"), (.height, "height"),
+			(.maxWidth, "max-width"), (.display, "display"), (.flex, "flex"),
+			(.flexDirection, "flex-direction"), (.border, "border"), (.borderRadius, "border-radius"),
+			(.gap, "gap"), (.alignItems, "align-items"), (.placeItems, "place-items"),
+			(.overflow, "overflow"), (.gridTemplateColumns, "grid-template-columns"),
+			(.borderColor, "border-color"), (.boxShadow, "box-shadow"), (.lineHeight, "line-height"),
+			(.minWidth, "min-width"), (.minHeight, "min-height"), (.whiteSpace, "white-space"),
+			(.textTransform, "text-transform"), (.letterSpacing, "letter-spacing"),
+			(.boxSizing, "box-sizing"), (.flexWrap, "flex-wrap"),
+			(.marginTop, "margin-top"), (.marginRight, "margin-right"),
+			(.marginBottom, "margin-bottom"), (.marginLeft, "margin-left"),
+			(.paddingTop, "padding-top"), (.paddingRight, "padding-right"),
+			(.paddingBottom, "padding-bottom"), (.paddingLeft, "padding-left"),
+		]
+		#expect(named.count == 39)
+		for (property, rawValue) in named {
+			#expect(property.rawValue == rawValue)
+		}
+		#expect(CSSProperty.custom("--brand").rawValue == "--brand")
+	}
+
+	@Test("grid tracks spell every shape through writeCSS")
+	func gridTracks() {
+		#expect(GridTrack.auto.cssText == "auto")
+		#expect(GridTrack.minContent.cssText == "min-content")
+		#expect(GridTrack.maxContent.cssText == "max-content")
+		#expect(GridTrack.px(120).cssText == "120px")
+		#expect(GridTrack.percent(50).cssText == "50%")
+		#expect(GridTrack.fr(1).cssText == "1fr")
+		#expect(GridTrack.fr(2.5).cssText == "2.5fr")
+		#expect(GridTrack.minmax(.px(120), .fr(1)).cssText == "minmax(120px,1fr)")
+		#expect(GridTrack.repeatCount(3, .fr(1)).cssText == "repeat(3,1fr)")
+		#expect(GridTemplate([.auto, .minmax(.px(120), .fr(1)), .repeatCount(2, .percent(25))]).cssText
+			== "auto minmax(120px,1fr) repeat(2,25%)")
+		#expect(GridTemplate([]).cssText == "")
 	}
 
 	// MARK: style variables

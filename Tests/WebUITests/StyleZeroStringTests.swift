@@ -104,13 +104,13 @@ struct StyleZeroStringTests {
 	}
 
 	@Test("a raw declaration keeps its recorded token")
-	func recordedRawDoor() throws {
-		let declaration = try #require(StyleDecl.raw(.custom("margin-inline-end"), "auto"))
+	func recordedRawDoor() {
+		let declaration = StyleDecl.raw(.custom("margin-inline-end"), "auto")
 		#expect(declaration.property == "margin-inline-end")
 		#expect(declaration.value == "auto")
 		#expect(Style([declaration]).token.cssClass == "w-jaor2b7v")
 
-		let mixed = try #require(StyleDecl.raw(.backgroundColor, "color-mix(in srgb, red 40%, blue)"))
+		let mixed = StyleDecl.raw(.backgroundColor, "color-mix(in srgb, red 40%, blue)")
 		#expect(Style([mixed]).token.cssClass == "w-fqq2g2ku")
 	}
 
@@ -177,8 +177,8 @@ struct StyleZeroStringTests {
 	}
 
 	@Test("the audited doors write the property their value names")
-	func auditedDoors() throws {
-		let custom = try #require(StyleDecl.raw(.custom("--brand"), "var(--color-primary-500)"))
+	func auditedDoors() {
+		let custom = StyleDecl.raw(.custom("--brand"), "var(--color-primary-500)")
 		#expect(text(custom) == "--brand:var(--color-primary-500);")
 
 		let variable = StyleVar<Space>("gutter", file: "b06", line: 11)
@@ -211,11 +211,11 @@ struct StyleZeroStringTests {
 	}
 
 	@Test("an override matches by css property, not by case identity")
-	func overridingMatchesByName() throws {
+	func overridingMatchesByName() {
 		let base = Style([.display(.flex), .gap(2)])
 		// a raw declaration names the same property, so it replaces it in place
 		// rather than stacking a second `gap` after the first.
-		let raw = try #require(StyleDecl.raw(.gap, "var(--space-6)"))
+		let raw = StyleDecl.raw(.gap, "var(--space-6)")
 		let overridden = base.overriding(raw)
 		#expect(overridden.declarations.count == 2)
 		#expect(overridden.declarations[1].property == "gap")

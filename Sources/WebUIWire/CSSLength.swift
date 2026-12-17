@@ -145,6 +145,11 @@ extension View {
 		return node.adding(attributes: [.style(property, length.cssText)])
 	}
 
+	/// one css declaration whose value is a typed length, named by property.
+	public consuming func length(_ property: CSSProperty, _ length: CSSLength) -> ViewNode {
+		style(property, length)
+	}
+
 	/// `width`, typed — the fractional, percentage and token forms the string
 	/// door could not tell apart.
 	public consuming func width(_ length: CSSLength) -> ViewNode {
@@ -158,12 +163,22 @@ extension View {
 
 	/// one side of the margin, typed: `margin-top: 8px;`.
 	public consuming func margin(_ edge: Edge, _ length: CSSLength) -> ViewNode {
-		style(.custom("margin-\(edge.cssName)"), length)
+		switch edge {
+			case .top: return style(.marginTop, length)
+			case .right: return style(.marginRight, length)
+			case .bottom: return style(.marginBottom, length)
+			case .left: return style(.marginLeft, length)
+		}
 	}
 
 	/// one side of the padding, typed: `padding-left: 1.5rem;`.
 	public consuming func padding(_ edge: Edge, _ length: CSSLength) -> ViewNode {
-		style(.custom("padding-\(edge.cssName)"), length)
+		switch edge {
+			case .top: return style(.paddingTop, length)
+			case .right: return style(.paddingRight, length)
+			case .bottom: return style(.paddingBottom, length)
+			case .left: return style(.paddingLeft, length)
+		}
 	}
 
 	/// the two-value padding shorthand: `padding: <vertical> <horizontal>;`
@@ -174,5 +189,14 @@ extension View {
 		let node = viewNode
 		_ = consume self
 		return node.adding(attributes: [.style(.padding, "\(vertical.cssText) \(horizontal.cssText)")])
+	}
+}
+
+extension ViewNode {
+	/// one css declaration whose value is a typed length, on a bare node.
+	public consuming func length(_ property: CSSProperty, _ length: CSSLength) -> ViewNode {
+		let node = self
+		_ = consume self
+		return node.adding(attributes: [.style(property, length.cssText)])
 	}
 }

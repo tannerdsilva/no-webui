@@ -636,7 +636,7 @@ struct StyleScopeDeclarationFoldTests {
 
 	@Test("the audited raw door folds a literal property and value")
 	func rawDoorFolds() throws {
-		let declaration = try #require(StyleDecl.raw(.custom("margin-inline-end"), "auto"))
+		let declaration = StyleDecl.raw(.custom("margin-inline-end"), "auto")
 		#expect(
 			folded("Style([StyleDecl.raw(.custom(\"margin-inline-end\"), \"auto\")!])")
 				== ["\(declaration.property):\(declaration.value)"]

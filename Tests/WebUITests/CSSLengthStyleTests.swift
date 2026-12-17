@@ -93,4 +93,37 @@ struct CSSLengthStyleTests {
 		#expect(html.contains("height: 20px"), "got: \(html)")
 	}
 
+	// MARK: - typed runtime lengths
+
+	@Test("length emits any property with a typed length")
+	func typedLengthProperty() {
+		let html = Div { Text("x") }.length(.minWidth, .px(12)).length(.letterSpacing, .em(0.05)).markup.html
+		#expect(html.contains("min-width: 12px"), "got: \(html)")
+		#expect(html.contains("letter-spacing: 0.05em"), "got: \(html)")
+		// the primitive is unchanged: style(_:_:) writes the same declaration.
+		let primitive = Div { Text("y") }.style(.minWidth, .px(12)).markup.html
+		#expect(primitive.contains("min-width: 12px"), "got: \(primitive)")
+	}
+
+	@Test("a node length writes the declaration on a bare node")
+	func viewNodeLength() {
+		let html = Div { Text("x") }.width(.px(10)).length(.minHeight, .percent(50)).markup.html
+		#expect(html.contains("min-height: 50%"), "got: \(html)")
+	}
+
+	@Test("typed edge margins and paddings emit the same bytes as the space path")
+	func typedEdgeLengths() {
+		let margin = Div { Text("x") }.margin(.top, .px(8)).markup.html
+		#expect(margin.contains("margin-top: 8px"), "got: \(margin)")
+		let bottom = Div { Text("x") }.margin(.bottom, .rem(1.5)).markup.html
+		#expect(bottom.contains("margin-bottom: 1.5rem"), "got: \(bottom)")
+		let padding = Div { Text("x") }.padding(.left, .rem(1.5)).markup.html
+		#expect(padding.contains("padding-left: 1.5rem"), "got: \(padding)")
+		let right = Div { Text("x") }.padding(.right, .pxDouble(2.5)).markup.html
+		#expect(right.contains("padding-right: 2.5px"), "got: \(right)")
+		// the space form keeps its own bytes.
+		let spaced = Div { Text("x") }.padding(.right, Space(2)).markup.html
+		#expect(spaced.contains("padding-right: var(--space-2)"), "got: \(spaced)")
+	}
+
 }
