@@ -205,6 +205,81 @@ struct ChartLayoutFrameTests {
 		#expect(chart.metrics.plotWidth > 0)
 		#expect(chart.metrics.plotHeight > 0)
 	}
+
+	@Test("banded x labels thin by a measured stride and always keep index 0")
+	func bandedXAxisThinsLongLabels() {
+		let labels = (1...8).map { "Very long \($0)" }
+		let marks: [ChartMark] = labels.enumerated().map { index, label in
+			.bar(x: .value("Q", label), y: .value("V", Double(index + 1)))
+		}
+		let chart = ChartSpec(marks, id: "bt").resolve(widthOverride: 490)
+		let xTicks = chart.ticks.filter { $0.axis == .x }
+		let step = bandStep(chart.metrics.plotWidth, labels.count)
+		let pitch = step * 0.75
+		let longest = labels.map { $0.count }.max() ?? 0
+		let expectedStride = Int(((Double(longest) * 7.2 + 6.0) / pitch).rounded(.up))
+		#expect(expectedStride == 3)
+		#expect(xTicks.count == 3)
+		#expect(xTicks.first?.label == labels[0])
+		#expect(xTicks.map(\.label) == [labels[0], labels[3], labels[6]])
+		for (slot, tick) in xTicks.enumerated() {
+			let index = slot * expectedStride
+			let expectedCenter = chart.metrics.plotLeft + step * (0.05 + Double(index)) + pitch / 2
+			#expect(near(tick.position, expectedCenter))
+		}
+	}
+
+	@Test("an explicit x tickCount caps banded x labels")
+	func bandedXAxisTickCountCaps() {
+		let labels = ["A", "B", "C", "D", "E", "F", "G", "H"]
+		let marks: [ChartMark] = labels.enumerated().map { index, label in
+			.bar(x: .value("Q", label), y: .value("V", Double(index + 1)))
+		}
+		let auto = ChartSpec(marks, id: "tc").resolve(widthOverride: 490)
+		let capped = ChartSpec(
+			marks,
+			config: ChartConfig(xAxis: AxisConfig(tickCount: 3)),
+			id: "tc"
+		).resolve(widthOverride: 490)
+		#expect(auto.ticks.filter { $0.axis == .x }.map(\.label) == labels)
+		let xTicks = capped.ticks.filter { $0.axis == .x }
+		#expect(xTicks.count == 3)
+		#expect(xTicks.map(\.label) == [labels[0], labels[3], labels[6]])
+	}
+
+	@Test("short banded x labels keep a one-to-one tick")
+	func shortBandedXLabelsKeepOneToOne() {
+		let labels = ["A", "B", "C", "D", "E", "F", "G", "H"]
+		let marks: [ChartMark] = labels.enumerated().map { index, label in
+			.bar(x: .value("Q", label), y: .value("V", Double(index + 1)))
+		}
+		let chart = ChartSpec(marks, id: "st").resolve(widthOverride: 490)
+		let xTicks = chart.ticks.filter { $0.axis == .x }
+		#expect(xTicks.count == labels.count)
+		#expect(xTicks.map(\.label) == labels)
+	}
+
+	@Test("banded x grid lines keep one line per category when labels thin")
+	func bandedXGridLinesStayPerCategory() {
+		let labels = (1...8).map { "Very long \($0)" }
+		let marks: [ChartMark] = labels.enumerated().map { index, label in
+			.bar(x: .value("Q", label), y: .value("V", Double(index + 1)))
+		}
+		let chart = ChartSpec(marks, id: "bg").resolve(widthOverride: 490)
+		let xTicks = chart.ticks.filter { $0.axis == .x }
+		let xLines = chart.gridLines.filter { $0.axis == .x }
+		#expect(xTicks.count == 3)
+		#expect(xLines.count == labels.count)
+		let step = bandStep(chart.metrics.plotWidth, labels.count)
+		let pitch = step * 0.75
+		for (index, line) in xLines.enumerated() {
+			let expected = chart.metrics.plotLeft + step * (0.05 + Double(index)) + pitch / 2
+			#expect(near(line.x1, expected))
+			#expect(near(line.x2, expected))
+			#expect(near(line.y1, chart.metrics.plotTop))
+			#expect(near(line.y2, chart.metrics.plotBottom))
+		}
+	}
 }
 
 // MARK: - bars
@@ -228,6 +303,22 @@ struct ChartLayoutBarTests {
 		// d3 band (outer + half the band = half the span).
 		#expect(near(bar.y + bar.height / 2, (chart.metrics.plotTop + chart.metrics.plotBottom) / 2))
 		#expect(near(bar.height, bandStep(chart.metrics.plotHeight, 1) * 0.75))
+	}
+
+	@Test("a banded y axis keeps every label regardless of length or count")
+	func bandedYAxisNeverThins() {
+		let labels = (1...8).map { "Very long \($0)" }
+		let marks: [ChartMark] = labels.enumerated().map { index, label in
+			.bar(x: .value("V", Double(index + 1)), y: .value("Q", label))
+		}
+		let chart = ChartSpec(
+			marks,
+			config: ChartConfig(yAxis: AxisConfig(tickCount: 2)),
+			id: "yb"
+		).resolve(widthOverride: 490)
+		let yTicks = chart.ticks.filter { $0.axis == .y }
+		#expect(yTicks.count == labels.count)
+		#expect(yTicks.map(\.label) == labels)
 	}
 
 	@Test("normalized stacking rescales each band to 0…1 and labels the axis in percent")

@@ -99,6 +99,10 @@ let package = Package(
             name: "WebUIClientRuntime",
             targets: ["WebUIClientRuntime"]
         ),
+        .library(
+            name: "WebUIChartSpec",
+            targets: ["WebUIChartSpec"]
+        ),
         // the wave-3 acceptance demo (`--basic`, the default) and the auth demo
         // (`--auth`) in one binary.
         .executable(

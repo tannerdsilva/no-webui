@@ -327,6 +327,20 @@ extension ChartSpec {
 		return .automatic
 	}
 
+	private static let bandedLabelAdvance = 7.2
+	private static let bandedLabelGap = 6.0
+
+	/// the index stride that keeps banded x labels from overlapping.
+	private func bandedLabelStride(labels: [String], pitch: Double, requested: Int?) -> Int {
+		if let requested {
+			let target = Swift.max(1, requested)
+			return Swift.max(1, Int((Double(labels.count) / Double(target)).rounded(.up)))
+		}
+		let longest = labels.map { $0.count }.max() ?? 0
+		let labelWidth = Double(longest) * Self.bandedLabelAdvance
+		return Swift.max(1, Int(((labelWidth + Self.bandedLabelGap) / pitch).rounded(.up)))
+	}
+
 	private func axisTicks(_ axis: ChartAxis, scale: ResolvedAxisScale, _ metrics: ChartMetrics) -> [ResolvedTick] {
 		let axisConfig = axis == .x ? config.xAxis : config.yAxis
 		guard axisConfig.labelFormat != .hidden, axisConfig.showsTicks || axisConfig.axisLabel != nil else { return [] }
@@ -338,9 +352,21 @@ extension ChartSpec {
 		}
 		var ticks: [ResolvedTick] = []
 		if case .banded(let banded) = scale {
+			var pairs: [(category: String, center: Double)] = []
 			for category in banded.domain where !category.isEmpty {
 				guard let center = banded.bandCenter(of: category) else { continue }
-				ticks.append(ResolvedTick(axis: axis, position: center, label: category, anchor: anchor))
+				pairs.append((category, center))
+			}
+			var stride = 1
+			if axis == .x, pairs.count > 1, banded.bandWidth > 0 {
+				stride = bandedLabelStride(
+					labels: pairs.map { $0.category },
+					pitch: banded.bandWidth,
+					requested: config.xAxis.tickCount
+				)
+			}
+			for (index, pair) in pairs.enumerated() where index % stride == 0 {
+				ticks.append(ResolvedTick(axis: axis, position: pair.center, label: pair.category, anchor: anchor))
 			}
 			return ticks
 		}
@@ -361,7 +387,19 @@ extension ChartSpec {
 		return ticks
 	}
 
-	private func gridLines(_ ticks: [ResolvedTick], _ metrics: ChartMetrics) -> [ResolvedGridLine] {
+	/// the x positions a banded x axis draws a grid line at: every non-empty
+	/// category centre, independent of label thinning.
+	private func bandedGridCenters(_ scale: ResolvedAxisScale) -> [Double] {
+		guard case .banded(let banded) = scale else { return [] }
+		var centers: [Double] = []
+		for category in banded.domain where !category.isEmpty {
+			guard let center = banded.bandCenter(of: category) else { continue }
+			centers.append(center)
+		}
+		return centers
+	}
+
+	private func gridLines(_ ticks: [ResolvedTick], _ metrics: ChartMetrics, xBandCenters: [Double] = []) -> [ResolvedGridLine] {
 		var lines: [ResolvedGridLine] = []
 		if config.yAxis.showsGrid {
 			for tick in ticks where tick.axis == .y {
@@ -373,12 +411,22 @@ extension ChartSpec {
 			}
 		}
 		if config.xAxis.showsGrid {
-			for tick in ticks where tick.axis == .x {
-				lines.append(ResolvedGridLine(
-					axis: .x,
-					x1: tick.position, y1: metrics.plotTop,
-					x2: tick.position, y2: metrics.plotBottom
-				))
+			if xBandCenters.isEmpty {
+				for tick in ticks where tick.axis == .x {
+					lines.append(ResolvedGridLine(
+						axis: .x,
+						x1: tick.position, y1: metrics.plotTop,
+						x2: tick.position, y2: metrics.plotBottom
+					))
+				}
+			} else {
+				for center in xBandCenters {
+					lines.append(ResolvedGridLine(
+						axis: .x,
+						x1: center, y1: metrics.plotTop,
+						x2: center, y2: metrics.plotBottom
+					))
+				}
 			}
 		}
 		return lines
@@ -492,6 +540,7 @@ extension ChartSpec {
 		let xScale = axisScale(.x, data: data.x, banded: isBanded(.x, data.x), frame)
 		let yScale = axisScale(.y, data: data.y, banded: isBanded(.y, data.y), frame)
 		let ticks = axisTicks(.x, scale: xScale, frame) + axisTicks(.y, scale: yScale, frame)
+		let gridTicks = ticks.contains { $0.axis == .x } ? bandedGridCenters(xScale) : []
 		var shapes = baselineShape(frame)
 		shapes += areaShapes(x: xScale, y: yScale, frame)
 		shapes += rectShapes(x: xScale, y: yScale, frame)
@@ -504,7 +553,7 @@ extension ChartSpec {
 			metrics: frame,
 			family: .cartesian,
 			title: chartTitle,
-			gridLines: gridLines(ticks, frame),
+			gridLines: gridLines(ticks, frame, xBandCenters: gridTicks),
 			ticks: ticks,
 			marks: shapes,
 			selection: selectionShape(x: xScale, y: yScale, frame),
