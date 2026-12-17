@@ -124,7 +124,11 @@ extension WebUITestRoot {
 			}
 
 			let outcome = await router.dispatch(
-				EventData(component: ComponentID(seed: action.key.wireID), event: .click)
+				EventData(
+					component: ComponentID(seed: action.key.wireID),
+					event: .click,
+					data: ["actionKey": .string(action.key.wireID)]
+				)
 			)
 
 			#expect(seen.withLock { $0 } == action)
@@ -141,7 +145,13 @@ extension WebUITestRoot {
 				return []
 			}
 
-			_ = await router.dispatch(EventData(component: ComponentID(seed: FixtureAction.open.key.wireID), event: .click))
+			_ = await router.dispatch(
+				EventData(
+					component: ComponentID(seed: FixtureAction.open.key.wireID),
+					event: .click,
+					data: ["actionKey": .string(FixtureAction.open.key.wireID)]
+				)
+			)
 			#expect(seen.withLock { $0 } == .open)
 		}
 
@@ -157,10 +167,15 @@ extension WebUITestRoot {
 			}
 			let action = FixtureAction.edit("conn-1")
 
-			_ = await router.dispatch(EventData(component: ComponentID(seed: action.key.wireID), event: .click), in: .default)
+			let frame = EventData(
+				component: ComponentID(seed: action.key.wireID),
+				event: .click,
+				data: ["actionKey": .string(action.key.wireID)]
+			)
+			_ = await router.dispatch(frame, in: .default)
 			#expect(seen.withLock { $0 } == 0)
 
-			_ = await router.dispatch(EventData(component: ComponentID(seed: action.key.wireID), event: .click), in: page)
+			_ = await router.dispatch(frame, in: page)
 			#expect(seen.withLock { $0 } == 1)
 		}
 
@@ -199,7 +214,11 @@ extension WebUITestRoot {
 			}
 
 			let outcome = await router.dispatch(
-				EventData(component: ComponentID(seed: "other~edit~Y29ubi0x"), event: .click)
+				EventData(
+					component: ComponentID(seed: "other~edit~Y29ubi0x"),
+					event: .click,
+					data: ["actionKey": .string("other~edit~Y29ubi0x")]
+				)
 			)
 
 			#expect(outcome.fragments.isEmpty)
@@ -219,11 +238,45 @@ extension WebUITestRoot {
 			// the family is registered; the slots do not split (a trailing empty
 			// segment), so the frame is one this server could not have minted.
 			let outcome = await router.dispatch(
-				EventData(component: ComponentID(seed: "fixture~edit~"), event: .click)
+				EventData(
+					component: ComponentID(seed: "fixture~edit~"),
+					event: .click,
+					data: ["actionKey": .string("fixture~edit~")]
+				)
 			)
 
 			#expect(outcome.fragments.isEmpty)
 			#expect(invoked.withLock { $0 } == 0)
+		}
+
+		@Test("a family is reached from eventData.actionKey, not from the component id")
+		func familyReadsActionKeyOnly() async {
+			let router = EventRouter()
+			let action = FixtureAction.edit("conn-1")
+			let invoked = Mutex(0)
+
+			router.on(FixtureAction.self) { _, _ in
+				invoked.withLock { $0 += 1 }
+				return fragments("family")
+			}
+
+			// the seeded wire id with no actionKey key: the engine did not copy
+			// `data-action`, so the frame names no family (D5-A option (i)).
+			let bare = await router.dispatch(
+				EventData(component: ComponentID(seed: action.key.wireID), event: .click)
+			)
+			#expect(bare.fragments.isEmpty)
+			#expect(invoked.withLock { $0 } == 0)
+
+			let keyed = await router.dispatch(
+				EventData(
+					component: ComponentID(seed: action.key.wireID),
+					event: .click,
+					data: ["actionKey": .string(action.key.wireID)]
+				)
+			)
+			#expect(keyed.fragments.map(\.id) == ["family"])
+			#expect(invoked.withLock { $0 } == 1)
 		}
 
 		@Test("a family registration is one handler in the session table")

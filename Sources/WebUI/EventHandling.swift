@@ -903,34 +903,37 @@ public final class EventRouter: Sendable {
             return await run(handler, for: event, fallback: fallback(for: event.component, in: session))
         }
 
-        // no exact id: the component id may be an action wire id. the family is
-        // the text before the first separator — an exact split, not a prefix
-        // scan — and a malformed frame still names one here so the drop can say
-        // which component it dropped.
-        let segments = event.component.value.split(
-            separator: ActionKey.separator,
-            maxSplits: 1,
-            omittingEmptySubsequences: false
-        )
-        if let family = segments.first, !family.isEmpty {
-            let key = Self.familyKey(String(family))
-            if let familyHandler = state.handler(for: key, in: session) {
-                guard ActionKey(wireID: event.component.value) != nil else {
-                    // the family is registered but the slots do not split: a frame
-                    // this server could not have minted (a stale page, a tampered
-                    // attribute). dropped, never handed to a handler undecoded.
-                    logger.emit(ObservableEvent.debug(message: "action payload for component '\(event.component.value)' does not decode"), observers: observers)
-                    return .fragments([])
+        // no exact id: the frame may be a self-routing action (D5-A option (i)):
+        // the engine copies the wire element's own `data-action` into
+        // `eventData.actionKey`, and the family is the text before the first
+        // separator — an exact split, not a prefix scan. a malformed key still
+        // names one here so the drop can say which component it dropped.
+        if let actionKey = event.string("actionKey") {
+            let segments = actionKey.split(
+                separator: ActionKey.separator,
+                maxSplits: 1,
+                omittingEmptySubsequences: false
+            )
+            if let family = segments.first, !family.isEmpty {
+                let key = Self.familyKey(String(family))
+                if let familyHandler = state.handler(for: key, in: session) {
+                    guard ActionKey(wireID: actionKey) != nil else {
+                        // the family is registered but the slots do not split: a frame
+                        // this server could not have minted (a stale page, a tampered
+                        // attribute). dropped, never handed to a handler undecoded.
+                        logger.emit(ObservableEvent.debug(message: "action payload for component '\(actionKey)' does not decode"), observers: observers)
+                        return .fragments([])
+                    }
+                    return await run(familyHandler, for: event, fallback: fallback(for: event.component, in: session))
                 }
-                return await run(familyHandler, for: event, fallback: fallback(for: event.component, in: session))
-            }
-            if let hostFamily = state.hostHandler(for: key) {
-                guard ActionKey(wireID: event.component.value) != nil else {
-                    logger.emit(ObservableEvent.debug(message: "action payload for component '\(event.component.value)' does not decode"), observers: observers)
-                    return .fragments([])
+                if let hostFamily = state.hostHandler(for: key) {
+                    guard ActionKey(wireID: actionKey) != nil else {
+                        logger.emit(ObservableEvent.debug(message: "action payload for component '\(actionKey)' does not decode"), observers: observers)
+                        return .fragments([])
+                    }
+                    noteHostAnswer(for: event.component, in: session)
+                    return await run(hostFamily, for: event, fallback: fallback(for: event.component, in: session))
                 }
-                noteHostAnswer(for: event.component, in: session)
-                return await run(hostFamily, for: event, fallback: fallback(for: event.component, in: session))
             }
         }
 
@@ -1045,7 +1048,10 @@ public final class EventRouter: Sendable {
         _ handler: @escaping @Sendable (A, EventData) async -> [FragmentUpdate]
     ) -> OutcomeHandler {
         { event in
-            guard let key = ActionKey(wireID: event.component.value),
+            // a self-routing action frame carries its wire id in `eventData.actionKey`
+            // (D5-A option (i)); `event.component.value` is the minted wire id.
+            let wireID = event.string("actionKey") ?? event.component.value
+            guard let key = ActionKey(wireID: wireID),
                   key.family == A.family,
                   let action = A(key: key, event: event)
             else { return .fragments([]) }
