@@ -1,5 +1,6 @@
 import Testing
 @testable import WebUI
+import WebUIWire
 
 /// `ForEach`'s element is one concrete value, not `[any View]`.
 ///
@@ -62,5 +63,38 @@ struct ForEachElementShapeTests {
 			Text("y")
 		}.markup.html
 		#expect(html == "yy")
+	}
+
+	// MARK: - loop salt
+
+	@Test("two unkeyed ForEach rows with identical content render distinct wire ids")
+	func unkeyedForEachSaltsByIdentityIndex() {
+		let option = SelectOption(value: "a", label: "A")
+		let node = ForEach(0..<2) { _ in
+			Select(options: [option], onChange: { _ in })
+		}
+		let html = RenderContext.$current.withValue(RenderContext(router: EventRouter())) {
+			node.markup.html
+		}
+		let first = IDToken.root.child(0).child(0).domID
+		let second = IDToken.root.child(1).child(0).domID
+		#expect(first != second)
+		#expect(html.contains("data-component-id=\"\(first)\""), "row 0 (salt 0) id missing: \(html)")
+		#expect(html.contains("data-component-id=\"\(second)\""), "row 1 (salt 1) id missing: \(html)")
+	}
+
+	@Test("buildArray over two identical nodes salts each part by its index")
+	func buildArraySaltsByIdentityIndex() {
+		let option = SelectOption(value: "a", label: "A")
+		let row = Select(options: [option], onChange: { _ in }).viewNode
+		let node = ViewBuilder.buildArray([row, row])
+		let html = RenderContext.$current.withValue(RenderContext(router: EventRouter())) {
+			node.markup.html
+		}
+		let first = IDToken.root.child(0).child(0).domID
+		let second = IDToken.root.child(1).child(0).domID
+		#expect(first != second)
+		#expect(html.contains("data-component-id=\"\(first)\""), "part 0 (salt 0) id missing: \(html)")
+		#expect(html.contains("data-component-id=\"\(second)\""), "part 1 (salt 1) id missing: \(html)")
 	}
 }

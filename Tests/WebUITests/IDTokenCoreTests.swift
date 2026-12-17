@@ -214,4 +214,75 @@ struct IDTokenCoreTests {
 		#expect(StyleDecl.lineHeight(2.0).value == "2")
 		#expect(StyleDecl.whiteSpace(.preWrap).value == "pre-wrap")
 	}
+
+	// MARK: - Select.noRestore
+
+	@Test("Select(noRestore: true) emits data-no-restore between name and class")
+	func selectInitNoRestoreOrder() {
+		let html = Select(
+			id: "status",
+			name: "n",
+			options: [SelectOption(value: "a", label: "A")],
+			class: "c",
+			noRestore: true
+		).markup.html
+		#expect(
+			html == "<select id=\"status\" name=\"n\" data-no-restore class=\"c\"><option value=\"a\">A</option></select>",
+			"got: \(html)"
+		)
+	}
+
+	@Test("Select.noRestore() produces the same bytes as the init flag")
+	func selectNoRestoreMethodMatchesInit() {
+		let options = [SelectOption(value: "a", label: "A")]
+		let viaMethod = Select(id: "status", name: "n", options: options, class: "c").noRestore()
+		let viaInit = Select(id: "status", name: "n", options: options, class: "c", noRestore: true)
+		#expect(type(of: viaMethod) == Select.self)
+		#expect(viaMethod.markup.html == viaInit.markup.html, "the two doors disagree: \(viaMethod.markup.html) vs \(viaInit.markup.html)")
+		#expect(viaMethod.markup.html.contains(" data-no-restore "), "the marker is missing: \(viaMethod.markup.html)")
+	}
+
+	@Test("a default Select and noRestore(false) emit no data-no-restore")
+	func selectNoRestoreDefaultAndFalse() {
+		let options = [SelectOption(value: "a", label: "A")]
+		let plain = Select(options: options).markup.html
+		#expect(plain == "<select><option value=\"a\">A</option></select>", "got: \(plain)")
+		#expect(!plain.contains("data-no-restore"))
+		let guarded = Select(id: "status", name: "n", options: options, class: "c").noRestore(false).markup.html
+		let reference = Select(id: "status", name: "n", options: options, class: "c").markup.html
+		#expect(guarded == reference, "noRestore(false) changed the bytes: \(guarded) vs \(reference)")
+		#expect(!guarded.contains("data-no-restore"))
+	}
+
+	@Test("Select's dom-target and element-id inits forward noRestore")
+	func selectTypedIDInitsForwardNoRestore() {
+		let options = [SelectOption(value: "a", label: "A")]
+		let local = ElementID()
+		let byTarget = Select(id: CardRegion.card, options: options, noRestore: true).markup.html
+		let byLocal = Select(id: local, options: options, noRestore: true).markup.html
+		#expect(
+			byTarget == "<select id=\"\(CardRegion.card.idToken)\" data-no-restore><option value=\"a\">A</option></select>",
+			"got: \(byTarget)"
+		)
+		#expect(
+			byLocal == "<select id=\"\(local.domID)\" data-no-restore><option value=\"a\">A</option></select>",
+			"got: \(byLocal)"
+		)
+	}
+
+	@Test("Select's onChange binding id is seeded from the declared id")
+	func selectChangeBindingIDIsSeeded() {
+		let html = Select(
+			id: "status",
+			name: "n",
+			options: [SelectOption(value: "a", label: "A")],
+			class: "c",
+			noRestore: true,
+			onChange: { _ in }
+		).markup.html
+		#expect(
+			html == "<select id=\"status\" name=\"n\" data-no-restore class=\"c\" data-component-id=\"\(ComponentID(seed: "status").value)\" data-event=\"change\"><option value=\"a\">A</option></select>",
+			"got: \(html)"
+		)
+	}
 }

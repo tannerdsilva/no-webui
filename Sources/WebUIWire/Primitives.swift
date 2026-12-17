@@ -1162,6 +1162,7 @@ public struct Select: ArenaBackedView {
     public let options: [SelectOption]
     public let selected: String?
     public let `class`: ClassName?
+    public let noRestore: Bool
     /// the change handler, when the caller passed one. one closure, deliberately
     /// — a tag carries one `data-component-id`/`data-event` pair.
     public let onChange: (@Sendable (String) -> Void)?
@@ -1172,6 +1173,7 @@ public struct Select: ArenaBackedView {
         options: [SelectOption],
         selected: String? = nil,
         class: ClassName? = nil,
+        noRestore: Bool = false,
         onChange: (@Sendable (String) -> Void)? = nil
     ) {
         self.id = id
@@ -1179,6 +1181,7 @@ public struct Select: ArenaBackedView {
         self.options = options
         self.selected = selected
         self.class = `class`
+        self.noRestore = noRestore
         self.onChange = onChange
     }
 
@@ -1189,6 +1192,7 @@ public struct Select: ArenaBackedView {
 		options: [SelectOption],
 		selected: String? = nil,
 		class: ClassName? = nil,
+		noRestore: Bool = false,
 		onChange: (@Sendable (String) -> Void)? = nil
 	) {
 		self.init(
@@ -1197,6 +1201,7 @@ public struct Select: ArenaBackedView {
 			options: options,
 			selected: selected,
 			class: `class`,
+			noRestore: noRestore,
 			onChange: onChange
 		)
 	}
@@ -1208,6 +1213,7 @@ public struct Select: ArenaBackedView {
 		options: [SelectOption],
 		selected: String? = nil,
 		class: ClassName? = nil,
+		noRestore: Bool = false,
 		onChange: (@Sendable (String) -> Void)? = nil
 	) {
 		self.init(
@@ -1216,7 +1222,24 @@ public struct Select: ArenaBackedView {
 			options: options,
 			selected: selected,
 			class: `class`,
+			noRestore: noRestore,
 			onChange: onChange
+		)
+	}
+
+	/// `data-no-restore`, the same behaviour `noRestore()` emits (BehaviorModifiers.swift:188-193).
+	public consuming func noRestore(_ active: Bool = true) -> Select {
+		let select = self
+		_ = consume self
+		guard active else { return select }
+		return Select(
+			id: select.id,
+			name: select.name,
+			options: select.options,
+			selected: select.selected,
+			class: select.class,
+			noRestore: true,
+			onChange: select.onChange
 		)
 	}
 
@@ -1234,6 +1257,7 @@ public struct Select: ArenaBackedView {
         var bag: [ElementAttribute] = []
         if let id { bag.append(.id(id)) }
         if let name { bag.append(.name(name)) }
+        if noRestore { bag.append(.behavior(NoRestore())) }
         if let `class` { bag.append(.class(`class`)) }
         return Element(.select, bag, control: changeBinding) {
             for option in options {
@@ -1285,9 +1309,15 @@ public struct ForEach: ArenaBackedView {
 	/// the loop as one node: one part per element, in data order.
 	public let viewNode: ViewNode
 
-	/// builds `content` once per element, now, in the caller's isolation.
+	/// builds `content` once per element, now, in the caller's isolation, each
+	/// row under its own index scope.
 	public init<S: Sequence>(_ data: S, @ViewBuilder content: (S.Element) -> ViewNode) {
-		self.viewNode = .group(data.map { content($0) })
+		var rows: [ViewNode] = []
+		rows.reserveCapacity(data.underestimatedCount)
+		for (index, element) in data.enumerated() {
+			rows.append(content(element).idScope(UInt64(index)))
+		}
+		self.viewNode = .group(rows)
 	}
 }
 

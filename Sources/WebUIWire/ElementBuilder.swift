@@ -84,7 +84,14 @@ public enum ViewBuilder {
 	/// `if #available` — the node stands as-is.
 	public static func buildLimitedAvailability(_ node: ViewNode) -> ViewNode { node }
 
-	/// a `for` loop: one group, one part per iteration.
-	public static func buildArray(_ parts: [ViewNode]) -> ViewNode { .group(parts) }
+	/// a `for` loop: one group, one part per iteration, each under its own index scope.
+	public static func buildArray(_ parts: [ViewNode]) -> ViewNode {
+		var salted: [ViewNode] = []
+		salted.reserveCapacity(parts.count)
+		for (index, part) in parts.enumerated() {
+			salted.append(part.idScope(UInt64(index)))
+		}
+		return .group(salted)
+	}
 }
 
