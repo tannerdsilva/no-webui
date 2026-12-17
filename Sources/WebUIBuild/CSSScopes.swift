@@ -76,44 +76,36 @@ public enum CSSScopeFile {
 
     /// parse the file's text.
     public static func parse(_ text: String) throws -> [CSSPageScope] {
-        var order: [String] = []
-        var tokens: [String: [String]] = [:]
-        for (index, rawLine) in text.split(separator: "\n", omittingEmptySubsequences: false).enumerated() {
-            let line = rawLine.trimmingCharacters(in: .whitespaces)
-            if line.isEmpty || line.hasPrefix("#") { continue }
-            // a line that was indented in the source is a continuation.
-            let indented = rawLine.first == " " || rawLine.first == "\t"
-            let isDeclaration = line.contains(":") && !indented
-            if isDeclaration, let colon = line.firstIndex(of: ":") {
-                let name = String(line[line.startIndex..<colon]).trimmingCharacters(in: .whitespaces)
-                guard tokens[name] == nil else {
-                    throw Failure.malformedLine(index + 1, "duplicate scope '\(name)'")
-                }
-                order.append(name)
-                tokens[name] = line[line.index(after: colon)...]
-                    .split(whereSeparator: { $0 == " " || $0 == "\t" })
-                    .map(String.init)
-            } else {
-                guard let current = order.last else {
-                    throw Failure.continuationWithoutScope(index + 1)
-                }
-                tokens[current, default: []].append(contentsOf: line
-                    .split(whereSeparator: { $0 == " " || $0 == "\t" })
-                    .map(String.init))
+        do {
+            return try ScopeFile.parse(text, label: "page-scopes").map { entry in
+                CSSPageScope(name: entry.name, classes: entry.tokens)
             }
+        } catch let failure as ScopeFile.Failure {
+            throw map(failure)
         }
-        var scopes: [CSSPageScope] = []
-        for name in order {
-            let list = tokens[name] ?? []
-            guard !list.isEmpty else { throw Failure.emptyScope(name) }
-            scopes.append(CSSPageScope(name: name, classes: list))
-        }
-        return scopes
     }
 
     /// load a scope file from disk.
     public static func load(from path: String) throws -> [CSSPageScope] {
-        try parse(String(contentsOfFile: path, encoding: .utf8))
+        do {
+            return try ScopeFile.load(from: path, label: "page-scopes").map { entry in
+                CSSPageScope(name: entry.name, classes: entry.tokens)
+            }
+        } catch let failure as ScopeFile.Failure {
+            throw map(failure)
+        }
+    }
+
+    /// map a shared scope-file failure onto this file's legacy case shape.
+    private static func map(_ failure: ScopeFile.Failure) -> Failure {
+        switch failure {
+        case .malformedLine(_, let line, let text):
+            return .malformedLine(line, text)
+        case .emptyScope(_, let name):
+            return .emptyScope(name)
+        case .continuationWithoutScope(_, let line):
+            return .continuationWithoutScope(line)
+        }
     }
 
     /// render a scope file — the canonical form the census test writes, so the
@@ -132,20 +124,8 @@ public enum CSSScopeFile {
         # format: `name: class class …` (`#` starts a comment); a wrapped line is
         # indented and continues the scope above it.
         """
-        var lines = [header]
-        for scope in scopes {
-            var line = "\(scope.name):"
-            for token in scope.classes {
-                if line.count + token.count + 1 > 96 {
-                    lines.append(line)
-                    line = "  " + token
-                } else {
-                    line += " " + token
-                }
-            }
-            lines.append(line)
-        }
-        return lines.joined(separator: "\n") + "\n"
+        let entries = scopes.map { ScopeEntry(name: $0.name, tokens: $0.classes) }
+        return ScopeFile.render(entries, header: header)
     }
 }
 
