@@ -1,11 +1,8 @@
-// attrs: data-upload-into data-upload-name-template data-upload-to data-upload-chunk data-upload-active data-no-upload-pick data-webui-upload-tray data-webui-upload-state data-webui-upload-id data-webui-upload-paused data-webui-upload-sha256 data-component-id data-webui-save data-save-name data-save-from data-save-state data-webui-open data-open-state data-open-into
+// attrs: data-upload-into data-upload-name-template data-upload-to data-upload-chunk data-upload-active data-no-upload-pick data-webui-upload-tray data-webui-upload-state data-webui-upload-id data-webui-upload-paused data-webui-upload-sha256 data-component-id
+    var BEHAVIORS = {};
     var uploadTray = null;
-
-    function liveEngine() {
-      var api = window.WebUIEngine;
-      if (!api || typeof api._getInstance !== 'function') { return null; }
-      return api._getInstance();
-    }
+    var uploadZones = [];
+    var liveEngine = host.liveEngine;
 
     function uploadToken() {
       var live = liveEngine();
@@ -15,11 +12,8 @@
     function sendTyped(el, name, data) {
       var id = el.getAttribute('data-component-id');
       var live = liveEngine();
-      if (!id || !live || !live.wsClient || typeof live.wsClient.send !== 'function') { return; }
-      var frame = { type: 'event', component: id, event: name, data: data };
-      var token = uploadToken();
-      if (token) { frame.token = token; }
-      live.wsClient.send(frame);
+      if (!id || !live || !live.eventDelegator || typeof live.eventDelegator.sendEvent !== 'function') { return; }
+      live.eventDelegator.sendEvent(id, name, data);
     }
 
     function trayRoot() {
@@ -132,7 +126,8 @@
       };
       xhr.onerror = function () { traySettle(entry, 'error', 'network error'); };
       xhr.onabort = function () { traySettle(entry, 'cancelled', 'cancelled', 0); };
-      xhr.send(file);
+      var push = xhr.send;
+      push.call(xhr, file);
     }
 
     function uploadEntry(el, entry) {
@@ -220,6 +215,7 @@
         if (dragDepth === 0) { el.removeAttribute('data-upload-active'); }
       });
       document.addEventListener('dragend', endDrag, true);
+      uploadZones.push({ endDrag: endDrag });
       el.addEventListener('dragover', function (event) { event.preventDefault(); });
       el.addEventListener('drop', function (event) {
         clearDrag();
@@ -499,92 +495,13 @@
       run();
     }
 
-    function downloadFallback(url, name) {
-      var link = document.createElement('a');
-      link.href = url;
-      link.download = name;
-      link.rel = 'noopener';
-      document.body.appendChild(link);
-      try { link.click(); } finally { document.body.removeChild(link); }
+    for (var behaviorName in BEHAVIORS) {
+      if (Object.prototype.hasOwnProperty.call(BEHAVIORS, behaviorName)) { host.behavior(behaviorName, BEHAVIORS[behaviorName]); }
     }
+    host.registerApi('upload', { file: function (zone, file) { return uploadFile(zone, file); } });
 
-    BEHAVIORS['data-webui-save'] = function (el) {
-      function fileName() {
-        var suggested = el.getAttribute('data-save-name');
-        if (suggested) { return suggested; }
-        var source = el.getAttribute('data-save-from') || el.getAttribute('href') || '';
-        var cut = source.split('?')[0].split('/');
-        return cut[cut.length - 1] || 'download';
-      }
-      el.addEventListener('click', function (event) {
-        var url = el.getAttribute('data-save-from') || el.getAttribute('href') || '';
-        if (!url) { return; }
-        event.preventDefault();
-        var name = fileName();
-        var finish = function (state) { el.setAttribute('data-save-state', state); };
-        if (!window.showSaveFilePicker) {
-          downloadFallback(url, name);
-          finish('fallback');
-          return;
-        }
-        var picker;
-        try {
-          picker = window.showSaveFilePicker({ suggestedName: name });
-        } catch (error) {
-          downloadFallback(url, name);
-          finish('fallback');
-          return;
-        }
-        picker.then(function (handle) {
-          return handle.createWritable().then(function (writable) {
-            return fetch(url, { credentials: 'same-origin' }).then(function (res) {
-              if (!res.ok) {
-                return writable.abort().then(function () { throw new Error('HTTP ' + res.status); });
-              }
-              if (res.body && res.body.pipeTo) { return res.body.pipeTo(writable); }
-              return res.arrayBuffer().then(function (buf) {
-                return writable.write(buf).then(function () { return writable.close(); });
-              });
-            });
-          });
-        }).then(function () {
-          finish('saved');
-        }).catch(function (error) {
-          if (error && error.name === 'AbortError') { finish('cancelled'); return; }
-          downloadFallback(url, name);
-          finish('fallback');
-        });
-      });
-    };
-
-    BEHAVIORS['data-webui-open'] = function (el) {
-      function fallback(zone) {
-        var input = zone ? zone.querySelector('input[type=file]') : null;
-        el.setAttribute('data-open-state', input ? 'fallback' : 'unavailable');
-        if (input) { try { input.click(); } catch (e) { } }
-      }
-      el.addEventListener('click', function (event) {
-        event.preventDefault();
-        var selector = el.getAttribute('data-open-into');
-        var zone = selector ? document.querySelector(selector) : el.closest('[data-upload-into]');
-        if (!window.showOpenFilePicker) { fallback(zone); return; }
-        var picker;
-        try {
-          picker = window.showOpenFilePicker({ multiple: false });
-        } catch (error) {
-          fallback(zone);
-          return;
-        }
-        picker.then(function (handles) {
-          if (!handles || !handles.length) { return null; }
-          return handles[0].getFile().then(function (file) {
-            el.setAttribute('data-open-state', 'opened');
-            if (zone) { uploadFile(zone, file); }
-          });
-        }).catch(function (error) {
-          if (error && error.name === 'AbortError') { el.setAttribute('data-open-state', 'cancelled'); return; }
-          fallback(zone);
-        });
-      });
+    return function () {
+      for (var i = 0; i < uploadZones.length; i++) { document.removeEventListener('dragend', uploadZones[i].endDrag, true); }
+      uploadZones = [];
     };
 
