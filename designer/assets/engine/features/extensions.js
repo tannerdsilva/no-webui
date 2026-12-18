@@ -1,4 +1,5 @@
 // attrs: data-webui-extension data-webui-extension-output data-webui-extension-status data-ext-id data-ext-capabilities data-ext-state data-ext-refused data-ext-denied
+  var toast = host.toast;
   var extensionHost = null;
 
   function createExtensionHost(toast) {
@@ -418,7 +419,11 @@
     scan();
     return api;
   }
+  var stopAfterPatch = window.WebUIEngine && window.WebUIEngine.on && typeof window.WebUIEngine.on.afterPatch === 'function'
+    ? window.WebUIEngine.on.afterPatch(function () { if (extensionHost) { extensionHost.scan(); } })
+    : null;
   extensionHost = createExtensionHost(toast);
   return function () {
+    if (typeof stopAfterPatch === 'function') { stopAfterPatch(); stopAfterPatch = null; }
     if (extensionHost) { extensionHost.stop(); extensionHost = null; }
   };
