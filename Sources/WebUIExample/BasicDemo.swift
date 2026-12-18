@@ -228,7 +228,7 @@ func handleUpload(request: HTTPRequest, model: Store<DemoModel>) async -> HTTPRe
 			model.commit { $0.uploadError = "no file part under the name \"\(uploadFileField.wireName)\"" }
 		}
 	} else {
-		let contentType = request.headers.first(name: "Content-Type") ?? "?"
+		let contentType = request.header("Content-Type") ?? "?"
 		model.commit { $0.uploadError = "expected multipart/form-data, got \(contentType)" }
 	}
 	return HTTPResponse(body: .redirect(to: "/"))

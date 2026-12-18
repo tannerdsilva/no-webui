@@ -1,6 +1,5 @@
 import Foundation
 import Logging
-import NIOHTTP1
 import RAW
 import ServiceLifecycle
 import WebUI
@@ -251,17 +250,6 @@ enum DashboardClass: String, Sendable, CSSClass, SheetClassToken {
 /// the demo's one authenticated screen: a pure function of the session's state.
 /// a control mutates through `PageActions`, so a click ships the bytes the differ
 /// produced and nothing an author wrote by hand.
-///
-/// the outcome-to-fragment bridge is a compile adapter for `PageActions`'s
-/// `OutcomeHandler` return; its c1 event-door migration lands in W3-I25.
-private func fragmentHandler(_ handler: @escaping OutcomeHandler) -> EventHandler {
-	{ event in
-		guard let outcome = try? await handler(event),
-			case .fragments(let updates) = outcome else { return [] }
-		return updates
-	}
-}
-
 struct Dashboard: StatefulPage {
 	struct State: Sendable {
 		/// the subject this session authenticates, under its typed name.
@@ -275,13 +263,13 @@ struct Dashboard: StatefulPage {
 
 	/// the handler a render outside a hosted pass gets: the same bytes, and
 	/// nothing to route to.
-	static let inert: EventHandler = { _ in [] }
+	static let inert: OutcomeHandler = { _ in .fragments([]) }
 
 	func initialState() -> State { State() }
 
 	func body(_ state: State) -> some View {
 		let actions = self.actions
-		let bump = actions.map { fragmentHandler($0.handler { $0.count += 1 }) } ?? Self.inert
+		let bump = actions?.handler { $0.count += 1 } ?? Self.inert
 		return Div(id: AuthRegion.app, class: ClassName(DashboardClass.app)) {
 			Header(class: ClassName(DashboardClass.header)) {
 				Heading("Member Dashboard", level: .h1)
@@ -306,23 +294,23 @@ struct Dashboard: StatefulPage {
 					Div(id: AuthRegion.counterValue, class: ClassName(DashboardClass.counterValue)) {
 						Span { Text("\(state.count)") }
 					}
-					.control(target: AuthRegion.counterValue, fragments: bump)
+					.control(target: AuthRegion.counterValue, perform: bump)
 					Div(class: ClassName(DashboardClass.actions)) {
 						Button("−1", id: AuthRegion.btnDec, type: .button)
 							.buttonStyle(.secondary)
 							.controlSize(.sm)
-							.onFragments(.click, id: AuthRegion.btnDec.idToken,
-								actions.map { fragmentHandler($0.handler { $0.count -= 1 }) } ?? Self.inert)
+							.on(.click, id: AuthRegion.btnDec.idToken,
+								outcome: actions?.handler { $0.count -= 1 } ?? Self.inert)
 						Button("+1", id: AuthRegion.btnInc, type: .button)
 							.buttonStyle(.primary)
 							.controlSize(.sm)
-							.onFragments(.click, id: AuthRegion.btnInc.idToken,
-								actions.map { fragmentHandler($0.handler { $0.count += 1 }) } ?? Self.inert)
+							.on(.click, id: AuthRegion.btnInc.idToken,
+								outcome: actions?.handler { $0.count += 1 } ?? Self.inert)
 						Button("reset", id: AuthRegion.btnReset, type: .button)
 							.buttonStyle(.ghost)
 							.controlSize(.sm)
-							.onFragments(.click, id: AuthRegion.btnReset.idToken,
-								actions.map { fragmentHandler($0.handler { $0.count = 0 }) } ?? Self.inert)
+							.on(.click, id: AuthRegion.btnReset.idToken,
+								outcome: actions?.handler { $0.count = 0 } ?? Self.inert)
 					}
 				}
 			}
@@ -437,7 +425,6 @@ struct AuthDemo: Sendable {
 	}
 
 	/// the dashboard's document: the design sheet, and this pass's render token.
-	/// (its c1 event-door migration lands in W3-I25)
 	static func document(_ doc: HostedDocument) -> String {
 		WebUIDocument(
 			title: "Member Dashboard",
@@ -641,7 +628,7 @@ extension AuthDemo {
 			return HTTPResponse(status: .redirect, body: .redirect(to: "/login"))
 		}
 		guard case .bytes(let body) = request.body else { return Self.passkeyRefused(400) }
-		guard let csrf = request.headers.first(name: "x-csrf-token"),
+		guard let csrf = request.header("x-csrf-token"),
 		      CSRFProtection.validate(csrf, for: AuthCSRF.passkeyEnroll, secret: secret)
 		else { return Self.passkeyRefused(403) }
 		guard let response = try? RegistrationResponse(json: body) else { return Self.passkeyRefused(400) }
@@ -658,7 +645,7 @@ extension AuthDemo {
 	/// session is minted by the same helper the password form uses, so the
 	/// cookie's shape cannot drift between the two doors.
 	func passkeySignIn(_ request: HTTPRequest) async -> HTTPResponse {
-		guard let csrf = request.headers.first(name: "x-csrf-token"),
+		guard let csrf = request.header("x-csrf-token"),
 		      CSRFProtection.validate(csrf, for: AuthCSRF.passkeyLogin, secret: secret)
 		else { return Self.passkeyRefused(403) }
 		guard case .bytes(let body) = request.body,
