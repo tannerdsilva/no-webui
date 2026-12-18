@@ -34,6 +34,16 @@ public protocol StateObserver: Sendable {
 	func stateDidChange(revision: UInt64, session: SessionKey)
 }
 
+/// the async sink a scene observation pushes patches into: the server's socket fan-out, or a test.
+///
+/// declared here (not in the broadcast file) so the observation layer compiles before any concrete sink.
+public protocol SessionPatchSink: Sendable {
+	/// push one or more fragment updates to the sockets bound to `session`.
+	func push(_ updates: [FragmentUpdate], to session: RenderSessionID) async
+	/// push one wire frame to the sockets bound to `session`.
+	func send(_ frame: WSOutgoing, to session: RenderSessionID) async
+}
+
 // MARK: - Page subscription
 //
 // the observer a page's render loop registers: one committed mutation becomes at
@@ -54,6 +64,10 @@ public final class PageSubscription<Page: StatefulPage>: StateObserver, Sendable
 	private let context: RenderContext
 	/// where a patch goes: a websocket write, a test sink, a log.
 	private let push: @Sendable (PagePatch) -> Void
+	/// called when `loop.patch(in: context)` returned nil because another render
+	/// is in flight for this loop; the caller schedules a retry so a committed
+	/// revision is never dropped silently.
+	private let onBusy: (@Sendable () -> Void)?
 	/// the last observation delivered, so an out-of-order notification is dropped
 	/// instead of re-rendering bytes a client already has.
 	private let lastPushed = Mutex<StateObservation?>(nil)
@@ -61,11 +75,16 @@ public final class PageSubscription<Page: StatefulPage>: StateObserver, Sendable
 	public init(
 		to loop: StatefulPageSession<Page>,
 		in context: RenderContext,
-		push: @escaping @Sendable (PagePatch) -> Void
+		push: @escaping @Sendable (PagePatch) -> Void,
+		/// called when `loop.patch(in: context)` returned nil because another
+		/// render is in flight for this loop; the caller schedules a retry so
+		/// a committed revision is never dropped silently.
+		onBusy: (@Sendable () -> Void)? = nil
 	) {
 		self.loop = loop
 		self.context = context
 		self.push = push
+		self.onBusy = onBusy
 	}
 
 	/// register with the loop's store for `session`.
@@ -94,8 +113,12 @@ public final class PageSubscription<Page: StatefulPage>: StateObserver, Sendable
 		guard fresh else { return }
 		// a pass already in flight on this loop re-reads the revision before it
 		// commits its bytes, so a coalesced notification needs no patch of its
-		// own: the in-flight pass ships the newer state.
-		guard let patch = loop.patch(in: context) else { return }
+		// own: the in-flight pass ships the newer state. the caller is told the
+		// pass was busy so it can retry rather than let the revision go silent.
+		guard let patch = loop.patch(in: context) else {
+			onBusy?()
+			return
+		}
 		push(patch)
 	}
 }

@@ -34,18 +34,32 @@ public final class Store<State: Sendable>: StateStore, Sendable {
 		var state: State
 		var revision: UInt64 = 0
 		var observers: [Registration] = []
+		/// the effective observer cap; monotonic, raised by ``ensureObserverCapacity(atLeast:)``.
+		var maxObservers: Int
 	}
 
 	private let values: Mutex<Values>
 
-	/// how many observers one store carries. a page has one (its loop), so the
-	/// default is small on purpose: the cap makes a leak a rejected registration
-	/// (`observe` returns false) rather than an unbounded fan-out.
-	public let maxObservers: Int
-
 	public init(_ initial: State, maxObservers: Int = 8) {
-		self.values = Mutex(Values(state: initial))
-		self.maxObservers = maxObservers
+		// a page has one observer (its loop), so the default is small on purpose:
+		// the cap makes a leak a rejected registration (`observe` returns false)
+		// rather than an unbounded fan-out.
+		self.values = Mutex(Values(state: initial, maxObservers: maxObservers))
+	}
+
+	/// effective observer cap; monotonic, raised by ``ensureObserverCapacity(atLeast:)``.
+	public var maxObservers: Int {
+		values.withLock { $0.maxObservers }
+	}
+
+	/// raise the observer cap to at least `count` (monotonic, never shrinks).
+	/// returns the effective cap.
+	@discardableResult
+	public func ensureObserverCapacity(atLeast count: Int) -> Int {
+		values.withLock { values in
+			values.maxObservers = max(values.maxObservers, count)
+			return values.maxObservers
+		}
 	}
 
 	// MARK: reading
@@ -115,7 +129,7 @@ public final class Store<State: Sendable>: StateStore, Sendable {
 				values.observers[index] = Registration(session: session, observer: observer)
 				return true
 			}
-			guard values.observers.count < maxObservers else { return false }
+			guard values.observers.count < values.maxObservers else { return false }
 			values.observers.append(Registration(session: session, observer: observer))
 			return true
 		}
