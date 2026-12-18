@@ -1,7 +1,7 @@
 import Foundation
 import PackagePlugin
 
-/// `swift package --disable-sandbox plugin wasm-island [--all] [--product <Product>[=<name>]] [--sdk <id>] [--output <path>] [--no-strip]`
+/// `swift package --disable-sandbox plugin wasm-island [--all] [--product <Product>[=<name>]] [--sdk <id>] [--output <path>] [--no-strip] [--shared-module <Module>]...`
 ///
 /// cross-builds capability island products with the official wasm sdk's **embedded**
 /// variant, strips custom sections, pre-gzips each artifact, audits symbols and exports,
@@ -90,6 +90,7 @@ struct WebUIIslandPlugin: CommandPlugin {
 		var sdkOverride: String?
 		var outputOverride: String?
 		var noStrip = false
+		var sharedModuleFlags: [String] = []
 		var iterator = arguments.makeIterator()
 		while let flag = iterator.next() {
 			switch flag {
@@ -110,6 +111,11 @@ struct WebUIIslandPlugin: CommandPlugin {
 				outputOverride = iterator.next()
 			case "--no-strip":
 				noStrip = true
+			case "--shared-module":
+				guard let value = iterator.next(), !value.isEmpty else {
+					throw WebUIIslandError.usage("--shared-module needs a module name")
+				}
+				sharedModuleFlags.append(value)
 			default:
 				break
 			}
@@ -120,7 +126,11 @@ struct WebUIIslandPlugin: CommandPlugin {
 		// dependency edge can legitimise the leak, so pin the shape first: shared
 		// modules depend only on each other, capability modules are leaves, and a
 		// product owns at most one capability. fail before spending a cross-build.
-		try auditDependencyGraph(package: context.package)
+		let declaredShared = try Self.readSharedModuleDeclaration(packageRoot: context.package.directoryURL.path)
+		let shared = try Self.effectiveSharedModules(
+			package: context.package, declared: declaredShared, flags: sharedModuleFlags
+		)
+		try auditDependencyGraph(package: context.package, shared: shared)
 
 		let env = ProcessInfo.processInfo.environment
 		let swiftBin = Self.swiftBinary(environment: env)
@@ -182,7 +192,8 @@ struct WebUIIslandPlugin: CommandPlugin {
 						scratchBase: scratchBase,
 						context: context,
 						noStrip: noStrip,
-						destinationOverride: outputOverride
+						destinationOverride: outputOverride,
+						shared: shared
 					)
 				)
 			} catch {
@@ -225,7 +236,8 @@ struct WebUIIslandPlugin: CommandPlugin {
 		scratchBase: String,
 		context: PluginContext,
 		noStrip: Bool,
-		destinationOverride: String?
+		destinationOverride: String?,
+		shared: Set<String>
 	) throws -> ManifestEntry {
 		let env = ProcessInfo.processInfo.environment
 
@@ -297,7 +309,7 @@ struct WebUIIslandPlugin: CommandPlugin {
 		// name section, so this is the only moment foreign capability symbols are
 		// visible. an island that carries another capability's code is not an
 		// island; fail the build rather than ship it.
-		try auditSymbols(artifact: builtArtifact, product: product, swiftBin: swiftBin, context: context)
+		try auditSymbols(artifact: builtArtifact, product: product, swiftBin: swiftBin, context: context, shared: shared)
 
 		let destination = destinationOverride
 			?? packageDir + "/.build/out/Products/Release-webassembly-wasm32/" + product + ".wasm"
@@ -353,7 +365,8 @@ struct WebUIIslandPlugin: CommandPlugin {
 			artifact: destination,
 			product: product,
 			capabilities: capabilities,
-			context: context
+			context: context,
+			shared: shared
 		)
 
 		// pre-gzip: the serving seam (and the embed plugin after it) ships the
@@ -709,9 +722,10 @@ struct WebUIIslandPlugin: CommandPlugin {
 		artifact: String,
 		product: String,
 		swiftBin: String,
-		context: PluginContext
+		context: PluginContext,
+		shared: Set<String>
 	) throws {
-		let forbidden = Self.foreignCapabilityModules(product: product, package: context.package)
+		let forbidden = Self.foreignCapabilityModules(product: product, package: context.package, shared: shared)
 		guard !forbidden.isEmpty else {
 			print("WebUIIsland: symbol audit: single island product, nothing foreign to check")
 			return
@@ -814,7 +828,8 @@ struct WebUIIslandPlugin: CommandPlugin {
 		artifact: String,
 		product: String,
 		capabilities: Set<String>,
-		context: PluginContext
+		context: PluginContext,
+		shared: Set<String>
 	) throws -> [String] {
 		let bytes = Array(try Data(contentsOf: URL(fileURLWithPath: artifact)))
 		let exported = Set(try Self.exportNames(bytes))
@@ -841,10 +856,9 @@ struct WebUIIslandPlugin: CommandPlugin {
 		// island's `webui_validate` — because it names no host door at all.
 		let productExposed = Set(Self.exposedNames(in: context.package, target: product))
 
-		var byName: [String: Target] = [:]
-		for target in context.package.targets { byName[target.name] = target }
-		let shape = Self.closure(of: product, in: byName)
-		let isIslandArtifact = shape.contains("WebUIClientRuntime")
+		// was: byName from context.package.targets; closure(of: product, in: byName); shape.contains("WebUIClientRuntime")
+		let isIslandArtifact = Self.rootTarget(named: product, in: context.package)
+			.map { Self.moduleClosure(of: $0).contains("WebUIClientRuntime") } ?? false
 
 		let required: Set<String>
 		if isIslandArtifact {
@@ -1148,8 +1162,8 @@ struct WebUIIslandPlugin: CommandPlugin {
 		return entries
 	}
 
-	/// the shared layer every island links. nothing here may depend on a capability.
-	private static let sharedModules: Set<String> = [
+	/// the built-in shared layer every island links. nothing here may depend on a capability.
+	private static let builtInSharedModules: Set<String> = [
 		"WebUIWire", "WebUIClientRuntime",
 		// the 2d canvas leaf (D7): the display-list/webgl2/recording contexts,
 		// the camera and the two resource ceilings. it is foundation-free and
@@ -1170,6 +1184,64 @@ struct WebUIIslandPlugin: CommandPlugin {
 		"WebUIDesignSystemMacros",
 	]
 
+	/// the package-root declaration file a consumer package may add.
+	private static let sharedModuleDeclarationFile = "webui-islands.json"
+
+	/// the parsed contents of `webui-islands.json`.
+	private struct SharedModuleDeclaration: Decodable {
+		let schema: Int
+		let sharedModules: [String]?
+	}
+
+	/// read `<packageRoot>/webui-islands.json`. an absent file yields `[]`; an
+	/// unreadable file, a decode failure or an unknown schema is a usage error
+	/// naming the file.
+	private static func readSharedModuleDeclaration(packageRoot: String) throws -> [String] {
+		let url = URL(fileURLWithPath: packageRoot).appendingPathComponent(sharedModuleDeclarationFile)
+		guard FileManager.default.fileExists(atPath: url.path) else { return [] }
+		guard let data = try? Data(contentsOf: url) else {
+			throw WebUIIslandError.usage("cannot read \(sharedModuleDeclarationFile) at \(url.path)")
+		}
+		guard let declaration = try? JSONDecoder().decode(SharedModuleDeclaration.self, from: data) else {
+			throw WebUIIslandError.usage("\(sharedModuleDeclarationFile) is not a valid declaration (expected {\"schema\": 1, \"sharedModules\": [\"Module\"]})")
+		}
+		guard declaration.schema == 1 else {
+			throw WebUIIslandError.usage("\(sharedModuleDeclarationFile) schema \(declaration.schema) is not supported (this plugin reads schema 1)")
+		}
+		return declaration.sharedModules ?? []
+	}
+
+	/// the effective shared set: the built-in layer ∪ the declaration file ∪
+	/// `--shared-module` flags. a built-in named again is a no-op (the built-in
+	/// layer is shared in every package). every other *declared* name must be a
+	/// target of this package and must not be an island product; a typo must not
+	/// silently re-enable the rule it was declared to satisfy.
+	private static func effectiveSharedModules(
+		package: Package,
+		declared: [String],
+		flags: [String]
+	) throws -> Set<String> {
+		let rootNames = Set(package.targets.map(\.name))
+		var shared = builtInSharedModules
+		for (name, origin) in declared.map({ ($0, sharedModuleDeclarationFile) })
+			+ flags.map({ ($0, "--shared-module") }) {
+			guard !name.isEmpty else {
+				throw WebUIIslandError.usage("\(origin) names an empty shared module")
+			}
+			if builtInSharedModules.contains(name) { continue }
+			guard !name.hasSuffix("Island") else {
+				throw WebUIIslandError.usage("\(origin) names '\(name)' — an island product, not a shared module")
+			}
+			guard rootNames.contains(name) else {
+				throw WebUIIslandError.usage(
+					"\(origin) names shared module '\(name)', which is not a target of this package (targets: \(rootNames.sorted().joined(separator: ", ")))"
+				)
+			}
+			shared.insert(name)
+		}
+		return shared
+	}
+
 	/// graph rules, checked before any build:
 	///   r1  a capability module is a leaf — it depends only on the shared layer
 	///   r2  an island product owns at most one capability module
@@ -1177,44 +1249,50 @@ struct WebUIIslandPlugin: CommandPlugin {
 	/// without these, the symbol audit's "foreign" set is self-referential: an
 	/// accidental edge would move the leaked module into the product's own closure
 	/// and the gate would call the leak legitimate.
-	private func auditDependencyGraph(package: Package) throws {
-		var byName: [String: Target] = [:]
-		for target in package.targets { byName[target.name] = target }
+	private func auditDependencyGraph(package: Package, shared: Set<String>) throws {
+		let byName = Dictionary(uniqueKeysWithValues: package.targets.map { ($0.name, $0) })
+		let rootNames = Set(byName.keys)
 		let products = package.targets.filter { $0.name.hasSuffix("Island") }
 		guard !products.isEmpty else { return }
 
 		var capability: Set<String> = []
 		for product in products {
-			capability.formUnion(Self.closure(of: product.name, in: byName).subtracting(Self.sharedModules))
+			capability.formUnion(
+				Self.moduleClosure(of: product).intersection(rootNames).subtracting(shared)
+			)
 		}
 		capability.subtract(Set(products.map(\.name)))
 
-		for shared in Self.sharedModules.sorted() {
-			guard let target = byName[shared] else { continue }
+		// r3: a shared module never depends on a capability module — built-in and
+		// consumer-declared alike.
+		for sharedName in shared.sorted() {
+			guard let target = byName[sharedName] else { continue }
 			for dependency in target.dependencies {
-				guard case .target(let dependency) = dependency, capability.contains(dependency.name) else { continue }
-				throw WebUIIslandError.artifactViolation(
-					"shared module \(shared) depends on capability module \(dependency.name) — the shared layer is capability-free"
-				)
+				for name in Self.dependencyNames(dependency) where capability.contains(name) {
+					throw WebUIIslandError.artifactViolation(
+						"shared module \(sharedName) depends on capability module \(name) — the shared layer is capability-free"
+					)
+				}
 			}
 		}
 
+		// r1: a capability module is a leaf.
 		for name in capability.sorted() {
 			guard let target = byName[name] else { continue }
 			for dependency in target.dependencies {
-				guard case .target(let dependency) = dependency,
-				      capability.contains(dependency.name), dependency.name != name
-				else { continue }
-				throw WebUIIslandError.artifactViolation(
-					"capability module \(name) depends on capability module \(dependency.name) — capability modules are leaves"
-				)
+				for dependencyName in Self.dependencyNames(dependency)
+				where capability.contains(dependencyName) && dependencyName != name {
+					throw WebUIIslandError.artifactViolation(
+						"capability module \(name) depends on capability module \(dependencyName) — capability modules are leaves"
+					)
+				}
 			}
 		}
 
+		// r2: a product owns at most as many capability modules as it grants.
 		for product in products {
 			let owned = product.dependencies.compactMap { dependency -> String? in
-				guard case .target(let target) = dependency, capability.contains(target.name) else { return nil }
-				return target.name
+				Self.dependencyNames(dependency).first { capability.contains($0) }
 			}
 			// a single-feature island owns at most one capability module. an
 			// app-scoped workspace product is multi-feature by design: it may
@@ -1233,31 +1311,71 @@ struct WebUIIslandPlugin: CommandPlugin {
 		}
 	}
 
-	private static func closure(of name: String, in byName: [String: Target]) -> Set<String> {
+	/// the target a product name names in this package.
+	private static func rootTarget(named name: String, in package: Package) -> Target? {
+		package.targets.first { $0.name == name }
+	}
+
+	/// every module name reachable from `root` through `.target` AND `.product`
+	/// dependency edges.
+	///
+	/// a consumer's island depends on `WebUIClientRuntime` through a
+	/// `.product(name:package:)` edge, which the old name-keyed walk (which read
+	/// `context.package.targets` only and followed `.target` edges only) could not
+	/// see — so every outside-package island was classified as a kernel artifact.
+	/// `.product(p)` resolves through `p.targets`, which are live target objects
+	/// in their own package with their own dependency lists.
+	private static func moduleClosure(of root: Target) -> Set<String> {
 		var seen: Set<String> = []
-		var stack = [name]
+		var stack: [Target] = [root]
 		while let current = stack.popLast() {
-			guard seen.insert(current).inserted, let target = byName[current] else { continue }
-			for dependency in target.dependencies {
-				if case .target(let target) = dependency { stack.append(target.name) }
+			guard seen.insert(current.name).inserted else { continue }
+			for dependency in current.dependencies {
+				switch dependency {
+				case .target(let target):
+					stack.append(target)
+				case .product(let product):
+					stack.append(contentsOf: product.targets)
+				@unknown default:
+					break
+				}
 			}
 		}
 		return seen
 	}
 
-	/// capability modules another island product reaches but this one does not.
-	/// the shared wire/runtime/leaf are never foreign, and neither is anything in
-	/// this product's own closure (two fixtures sharing a helper is not a leak).
-	private static func foreignCapabilityModules(product: String, package: Package) -> Set<String> {
-		var byName: [String: Target] = [:]
-		for target in package.targets { byName[target.name] = target }
-		let own = closure(of: product, in: byName)
+	/// capability modules another island product reaches but `product` does not.
+	/// both closures are restricted to this package's targets; `shared` is
+	/// subtracted from both.
+	private static func foreignCapabilityModules(
+		product: String,
+		package: Package,
+		shared: Set<String>
+	) -> Set<String> {
+		let rootNames = Set(package.targets.map(\.name))
+		guard let own = package.targets.first(where: { $0.name == product }) else { return [] }
+		let ownClosure = moduleClosure(of: own)
 		var foreign: Set<String> = []
 		for target in package.targets
 		where target.name.hasSuffix("Island") && target.name != product {
-			foreign.formUnion(closure(of: target.name, in: byName).subtracting(sharedModules).subtracting(own))
+			foreign.formUnion(
+				moduleClosure(of: target).intersection(rootNames).subtracting(shared).subtracting(ownClosure)
+			)
 		}
 		return foreign
+	}
+
+	/// the module names one dependency edge names: the target itself, or every
+	/// target a depended-on product provides.
+	private static func dependencyNames(_ dependency: TargetDependency) -> [String] {
+		switch dependency {
+		case .target(let target):
+			return [target.name]
+		case .product(let product):
+			return product.targets.map(\.name)
+		@unknown default:
+			return []
+		}
 	}
 
 	/// every `@_expose(wasm, "...")` name in a target's sources.
