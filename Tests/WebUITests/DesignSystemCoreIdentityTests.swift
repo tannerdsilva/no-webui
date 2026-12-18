@@ -68,7 +68,7 @@ struct DesignSystemCoreIdentityTests {
         let target = MintedDOMTarget("u22.pages")
         let html = renderPass(EventRouter()) {
             WebUIPagination(page: 2, pages: 5, id: target, rowsPerPage: 10)
-                .onPageChange { _, _ in [] }
+                .onPageChange { _, _ in .fragments([]) }
         }
         #expect(html.contains("id=\"\(target.idToken)-prev\""), "emitted: \(html)")
         #expect(html.contains("id=\"\(target.idToken)-page-2\""), "emitted: \(html)")

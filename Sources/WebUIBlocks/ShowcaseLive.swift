@@ -323,13 +323,13 @@ func interactiveTable(_ door: ShowcaseStateDoor) -> some View {
 				state.tableSortAscending = true
 			}
 		}
-		return [me.update(interactiveTable(next))]
+		return .fragments([me.update(interactiveTable(next))])
 	}
 	.onSelectAll { me in
 		let next = door.commit { state in
 			state.tableSelected = state.tableSelected.count == 3 ? [] : [.web, .api, .search]
 		}
-		return [me.update(interactiveTable(next))]
+		return .fragments([me.update(interactiveTable(next))])
 	}
 	.onSelect { me, rowID in
 		let next = door.commit { state in
@@ -339,7 +339,7 @@ func interactiveTable(_ door: ShowcaseStateDoor) -> some View {
 				state.tableSelected.insert(rowID)
 			}
 		}
-		return [me.update(interactiveTable(next))]
+		return .fragments([me.update(interactiveTable(next))])
 	}
 	.onToggleExpand { me, rowID in
 		let next = door.commit { state in
@@ -349,7 +349,7 @@ func interactiveTable(_ door: ShowcaseStateDoor) -> some View {
 				state.tableExpanded.insert(rowID)
 			}
 		}
-		return [me.update(interactiveTable(next))]
+		return .fragments([me.update(interactiveTable(next))])
 	}
 }
 
@@ -366,14 +366,14 @@ func paginationDemo(_ door: ShowcaseStateDoor) -> some View {
 	)
 	.onPageChange { me, page in
 		let next = door.commit { $0.page = page }
-		return [me.update(paginationDemo(next))]
+		return .fragments([me.update(paginationDemo(next))])
 	}
 	.onRowsPerPageChange { me, size in
 		let next = door.commit { state in
 			state.rowsPerPage = size
 			state.page = 1
 		}
-		return [me.update(paginationDemo(next))]
+		return .fragments([me.update(paginationDemo(next))])
 	}
 }
 
@@ -422,9 +422,9 @@ func treeDemo(_ door: ShowcaseStateDoor) -> some View {
 					state.treeSelected = item
 				}
 			}
-			return [FragmentUpdate(FragmentPatch.replace(ShowcaseRegion.tree) {
+			return .fragments([FragmentUpdate(FragmentPatch.replace(ShowcaseRegion.tree) {
 				treeDemo(next)
-			})]
+			})])
 		}
 	)
 }

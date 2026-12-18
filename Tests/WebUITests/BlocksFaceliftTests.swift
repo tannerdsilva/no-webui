@@ -159,7 +159,11 @@ struct BlocksFaceliftTests {
 		#expect(store.read().tableSortAscending == false)
 
 		let fragments = await router.handle(
-			EventData(component: ComponentID(seed: "demo-interactive-sort-0"), event: .click)
+			EventData(
+				component: ComponentID(seed: "demo-interactive"),
+				event: .click,
+				data: ["targetId": "demo-interactive-sort-0"]
+			)
 		)
 		#expect(store.read().tableSortColumn == 0)
 		#expect(store.read().tableSortAscending == true)

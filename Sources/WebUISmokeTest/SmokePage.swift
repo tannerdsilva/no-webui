@@ -266,28 +266,28 @@ func interactiveTableHTML(_ state: Binding<SmokeState>) -> String {
 		if next.tableSortColumn == picked { next.tableSortAsc.toggle() }
 		else { next.tableSortColumn = picked; next.tableSortAsc = true }
 		state.wrappedValue = next
-		return [me.replace(with: interactiveTableHTML(state))]
+		return .fragments([me.replace(with: interactiveTableHTML(state))])
 	}
 	.onSelectAll { me in
 		var next = state.wrappedValue
 		if next.tableSelected.count == smokeTableRecords.count { next.tableSelected = [] }
 		else { next.tableSelected = Set(smokeTableRecords.map { $0.id }) }
 		state.wrappedValue = next
-		return [me.replace(with: interactiveTableHTML(state))]
+		return .fragments([me.replace(with: interactiveTableHTML(state))])
 	}
 	.onSelect { me, rowID in
 		var next = state.wrappedValue
 		if next.tableSelected.contains(rowID) { next.tableSelected.remove(rowID) }
 		else { next.tableSelected.insert(rowID) }
 		state.wrappedValue = next
-		return [me.replace(with: interactiveTableHTML(state))]
+		return .fragments([me.replace(with: interactiveTableHTML(state))])
 	}
 	.onToggleExpand { me, rowID in
 		var next = state.wrappedValue
 		if next.tableExpanded.contains(rowID) { next.tableExpanded.remove(rowID) }
 		else { next.tableExpanded.insert(rowID) }
 		state.wrappedValue = next
-		return [me.replace(with: interactiveTableHTML(state))]
+		return .fragments([me.replace(with: interactiveTableHTML(state))])
 	}
 	.markup.html
 }

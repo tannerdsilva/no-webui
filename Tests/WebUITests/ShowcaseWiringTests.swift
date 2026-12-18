@@ -54,7 +54,13 @@ import WebUIBlocks
 // `data-component-id` on the page now spells the minted `i-<8 base36>` form
 // (a seeded identity's spelling is 10 bytes; the readable ids it replaced were
 // shorter). no element, text, or control changed — the ids only.
-private let showcaseBytePin = 173126
+// 173,126 -> 172,697 (major hardening W3-I08, C1 §4.2): −429 bytes, the table
+// collapsing from ten per-control wiring pairs to one root binding on
+// `<table>` (seeded `demo-interactive`) whose row controls keep only their
+// derived `id=` attributes, plus the pagination `<nav>` root gaining
+// `id="demo-pagination"` while its per-control pairs stay. no visible text
+// changed — the routing attributes only.
+private let showcaseBytePin = 172697
 
 // pins the showcase's live interactive surface. if a wiring migration (like
 // the WebUIButton onTap flip, or a component dropping its typed handler)
@@ -69,15 +75,17 @@ struct ShowcaseWiringTests {
 		}
 
 		// stable control ids: typed self-wired controls (WebUIButton onTap,
-		// WebUITabs onSelect, table/pagination typed handlers, tree, modal)
-		// emit their caller-chosen id in data-component-id.
+		// WebUITabs onSelect, typed handlers, tree, modal) emit their
+		// caller-chosen id seed in data-component-id. the table is ONE root
+		// binding now (C1 §4.2): `<table>` carries `data-component-id` seeded
+		// from `demo-interactive` + `data-event="click"`, and its row controls
+		// (`sort-0`, `select-all`, `select-web`, …) keep only their derived `id`
+		// attributes. pagination keeps per-control wiring pairs for prev/next/
+		// pages/rows, while its root `<nav>` gains `id="demo-pagination"`.
 		let expectedIds: [String] = [
 			"btn-decrement", "btn-increment",
 			"content-tabs-tab-info", "content-tabs-tab-stats", "content-tabs-tab-log",
-			"demo-interactive-sort-0", "demo-interactive-sort-1", "demo-interactive-sort-2",
-			"demo-interactive-select-all",
-			"demo-interactive-select-web", "demo-interactive-select-api", "demo-interactive-select-search",
-			"demo-interactive-expand-web", "demo-interactive-expand-api", "demo-interactive-expand-search",
+			"demo-interactive",
 			"demo-pagination-prev", "demo-pagination-next",
 			"demo-pagination-page-1", "demo-pagination-page-2", "demo-pagination-page-4",
 			"demo-pagination-page-5", "demo-pagination-page-6", "demo-pagination-page-11",
@@ -88,6 +96,22 @@ struct ShowcaseWiringTests {
 		for id in expectedIds {
 			#expect(html.contains("data-component-id=\"\(ComponentID(seed: id).value)\""), "missing wiring for \(id)")
 		}
+
+		// the table's row controls are routing targets, not component roots: each
+		// carries its derived readable `id=` and routes through the table root's
+		// single handler via `targetId`.
+		let tableTargets: [String] = [
+			"demo-interactive-sort-0", "demo-interactive-sort-1", "demo-interactive-sort-2",
+			"demo-interactive-select-all",
+			"demo-interactive-select-web", "demo-interactive-select-api", "demo-interactive-select-search",
+			"demo-interactive-expand-web", "demo-interactive-expand-api", "demo-interactive-expand-search",
+		]
+		for target in tableTargets {
+			#expect(html.contains("id=\"\(target)\""), "missing table row target \(target)")
+		}
+
+		// the pagination nav root carries the caller id (C8 §3.2).
+		#expect(html.contains("id=\"demo-pagination\""))
 
 		// modifier-wired demos mint their component ids at render (cN) — pin
 		// the DOM anchor + the emitted event declaration instead.

@@ -15,6 +15,11 @@ import WebUIDesignSystem
 
 private func tapHandler(_ event: EventData) async -> [FragmentUpdate] { [] }
 
+/// the outcome-door twin: `NavigationStack.onNavigate` and `List.onSelect` were
+/// migrated to `OutcomeHandler` (C1 §4.2); every other `tapHandler` caller keeps
+/// its `[FragmentUpdate]` signature.
+private func tapOutcome(_ event: EventData) async -> HandlerOutcome { .fragments([]) }
+
 /// the dock-rail and tab-strip fixtures: both components take the caller's
 /// item type, so each pin declares the vocabulary it renders.
 private enum FaceliftDockApp: String, Hashable, Sendable {
@@ -51,7 +56,7 @@ private let menuItems: [MenuItem<String>] = [
         mobileMenu: true,
         mobileMenuLabel: "Menu",
         id: "nav",
-        onNavigate: tapHandler,
+        onNavigate: tapOutcome,
         actions: { Button("Go") }
     ).markup.html
     #expect(html == ##"""
@@ -226,7 +231,7 @@ private let menuItems: [MenuItem<String>] = [
     let html = List<String>(items: [
         .init(id: "a", title: "A", subtitle: "sub", meta: "42 ms", icon: .settings),
         .init(id: "b", title: "B"),
-    ], selectedID: "b", id: "lv", onSelect: tapHandler).markup.html
+    ], selectedID: "b", id: "lv", onSelect: tapOutcome).markup.html
     #expect(html == ##"""
     <ul class="list" id="lv" data-component-id="\##(ComponentID(seed: "lv").value)" data-event="click"><li class="list__item" id="a"><span class="list__icon fill-slot"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="butt" stroke-linejoin="miter" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></span><span class="list__body"><span class="list__title">A</span><span class="list__sub">sub</span></span><span class="list__meta">42 ms</span></li><li class="list__item list__item--selected" id="b"><span class="list__body"><span class="list__title">B</span></span></li></ul>
     """##)

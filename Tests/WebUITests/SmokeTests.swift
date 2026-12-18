@@ -1824,7 +1824,7 @@ struct CompanionPrimitiveTests {
         let html = WebUITree<String>(
             nodes: [WebUITree<String>.Node(id: "a", label: "A", children: [WebUITree<String>.Node(id: "b", label: "B")])],
             id: "wt",
-            onToggle: { _, _ in [] }
+            onToggle: { _, _ in .fragments([]) }
         ).markup.html
         #expect(html.contains("tree tree--interactive"))
         #expect(html.contains("data-component-id=\"\(ComponentID(seed: "wt").value)\""))

@@ -570,7 +570,7 @@ func accordionSelfWires() {
 
 @Test("Stepper self-wires +/− buttons")
 func stepperSelfWires() {
-    let v = Stepper(3, id: "s", onChange: { _ in [] })
+    let v = Stepper(3, id: "s", onChange: { _ in .fragments([]) })
     let h = v.markup.html
     #expect(h.contains("data-component-id=\"\(ComponentID(seed: "s").value)\""))
     #expect(h.contains("data-event=\"click\""))
@@ -666,7 +666,7 @@ func calendarSelfWires() {
 
 @Test("DatePicker self-wires days")
 func datePickerSelfWires() {
-    let v = DatePicker(month: "Jan", days: [.init(1)], id: "dp", onChange: { _ in [] })
+    let v = DatePicker(month: "Jan", days: [.init(1)], id: "dp", onChange: { _ in .fragments([]) })
     let h = v.markup.html
     #expect(h.contains("data-component-id=\"\(ComponentID(seed: "dp").value)\""))
     #expect(h.contains("id=\"dp-day-0\""))
