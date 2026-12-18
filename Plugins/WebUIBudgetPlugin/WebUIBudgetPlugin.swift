@@ -823,6 +823,22 @@ struct WebUIBudgetPlugin: CommandPlugin {
         // into its island (+40,662 B) instead of riding the probe page's `rawStyles`. the css
         // moved from the host onto the artifact; nothing was added. ceilings move to the
         // smallest hundred strictly above the measurement, per this gate's own rule.
+        //
+        // re-measured 2026-12-18 (wave 1, W1-M03): fresh cross-build at `8350796` strips to
+        // 562,507 B against the 560,600 pin — the prior 560,505 B reading was the stale
+        // pre-wave-1 artifact carried through chunks 2–9; a fresh `wasm-island` build
+        // reproduces 562,507 B. delta +2,002 B over `bb63333`, attributed by measuring the
+        // island per wave-1 commit: i06 (`86ca7a4`, typed `StyleDecl`/`CSSProperty`/
+        // `CSSLength`) +2,555 B, i03 (`3c9b649`, index-salted loops + `Select.noRestore()`)
+        // +757 B, i02 (`ccf0f6a`) +115 B, i09 (`6019e3a`) +16 B, i11 (`c4b0e8a`) +16 B,
+        // i04 (`20a19c8`, token-only `ComponentID`/`RegionID`) −1,457 B.
+        // the reclaim lever: the wave-1 typed-style additions are host-only — no island
+        // target references `TextTransformValue`, `BoxSizingValue`, `GridTrack`/
+        // `GridTemplate`, the seven new `StyleDecl` cases, their factories or switch arms.
+        // gating them under `#if !hasFeature(Embedded)` in `Sources/WebUIWire/StyleDecl.swift`
+        // (leaving `raw`/`rawIfValid` ungated because `WebUIWorkspaces` calls them) strips to
+        // 560,565 B — 1,942 B reclaimed, still the smallest hundred strictly above the
+        // measurement. all 8 islands rebuild with their export/import audits unchanged.
         "WebUICanvaWorkspaceIsland.wasm": 560_600,
         // `WebUIWorkspacesIsland.wasm` — re-measured 2026-12-08 (N3b): the
         // million-row grid moved onto the unified `InteractiveIsland` +
