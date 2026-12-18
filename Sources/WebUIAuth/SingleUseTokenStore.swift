@@ -21,7 +21,7 @@ public actor SingleUseTokenStore {
 		/// issuer's `outstanding` budget.
 		case pending(expiresAt: TimeInterval, key: String)
 		/// submitted once and recorded for replay rejection.
-		case consumed(expiresAt: TimeInterval, key: String?)
+		case consumed(expiresAt: TimeInterval)
 	}
 
 	private var entries: [String: Entry] = [:]
@@ -36,10 +36,9 @@ public actor SingleUseTokenStore {
 		self.maxOutstandingPerKey = maxOutstandingPerKey
 	}
 
-	/// record a token issuance under `key` so one issuer cannot stockpile more
-	/// than `maxOutstandingPerKey` unsubmitted tokens. returns `false` when the
-	/// key already holds its budget, the token string is already in the store,
-	/// or the store is at capacity.
+	/// record an issuance under `key`: at most `maxOutstandingPerKey` unsubmitted
+	/// tokens per key; false when the key is at budget, the token is already
+	/// present, or the store is at `maxEntries`.
 	@discardableResult
 	public func reserve(_ token: String, expiresAt: TimeInterval, key: String) -> Bool {
 		prune()
@@ -51,11 +50,9 @@ public actor SingleUseTokenStore {
 		return true
 	}
 
-	/// mark `token` consumed. returns `false` when the token was already
-	/// consumed or the store is at capacity. when the token was previously
-	/// reserved under a key, that key's outstanding budget is released (the
-	/// submitter may present from a different ip than the issuer; the budget is
-	/// keyed by the issuer recorded at `reserve`).
+	/// mark `token` consumed (single use). a previously `.pending` token releases
+	/// its issuer key's budget. `key` is kept for source compatibility and is not
+	/// consulted for the budget. false when already consumed or at capacity.
 	public func consume(_ token: String, expiresAt: TimeInterval, key: String? = nil) -> Bool {
 		prune()
 		if case .consumed? = entries[token] { return false }
@@ -63,14 +60,13 @@ public actor SingleUseTokenStore {
 		if case .pending(_, let reservedKey)? = entries[token] {
 			outstanding[reservedKey] = max((outstanding[reservedKey] ?? 1) - 1, 0)
 		}
-		entries[token] = .consumed(expiresAt: expiresAt, key: key)
+		entries[token] = .consumed(expiresAt: expiresAt)
 		return true
 	}
 
-	/// remove entries whose embedded expiry has passed; pending (issued but
-	/// unsubmitted) entries release their issuer's budget.
+	/// sweep every entry whose expiry <= `now`; pending entries release their
+	/// issuer key's budget. runs unconditionally — no entry-count threshold.
 	public func prune(now: TimeInterval = Date().timeIntervalSince1970) {
-		guard entries.count >= 64 else { return }
 		for (token, entry) in entries {
 			switch entry {
 			case .pending(let expiresAt, let key):
@@ -78,7 +74,7 @@ public actor SingleUseTokenStore {
 					entries[token] = nil
 					outstanding[key] = max((outstanding[key] ?? 1) - 1, 0)
 				}
-			case .consumed(let expiresAt, _):
+			case .consumed(let expiresAt):
 				if expiresAt <= now {
 					entries[token] = nil
 				}
