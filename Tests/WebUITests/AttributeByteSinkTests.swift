@@ -357,4 +357,10 @@ struct AttributeByteSinkTests {
 		#expect(attributeText(AnchorPlacementAttribute(placement: AnchorPlacement())) == " data-anchor=\"bottom start 4 flip 8\"")
 		#expect(attributeText(PlainAttribute(value: "v")) == " data-plain=\"v\"")
 	}
+
+	@Test("the test-local fixture states the core client feature")
+	func fixtureStatesCoreFeature() {
+		#expect(PlainAttribute.name == "data-plain")
+		#expect(PlainAttribute.clientFeature == .core)
+	}
 }

@@ -1,5 +1,7 @@
 import Testing
+import Foundation
 import WebUI
+@testable import WebUIWire
 
 // `ElementAttribute` admits behaviors and attribute-representable values, not
 // just the closed primitive vocabulary: a behavior's attribute is typed data
@@ -27,8 +29,173 @@ private struct FixtureBehavior: Behavior {
 	func attribute() -> FixtureAttribute { FixtureAttribute(value: value) }
 }
 
+// MARK: - the §2.4 conformer census
+
+/// one row of the frozen C2 §2.4 table: the type, the token it owns and the
+/// feature bit the contract assigns it. the actual values are read off the
+/// compiled conformer, so a mismatch fails against the declared contract.
+private struct ConformerRow {
+	let type: String
+	let name: String
+	let expectedName: String
+	let feature: ClientFeatures
+	let expectedFeature: ClientFeatures
+	let expectedFeatureName: String
+}
+
+private func conformerRow<T: AttributeRepresentable>(
+	_ type: T.Type,
+	_ name: String,
+	_ feature: ClientFeatures,
+	_ featureName: String
+) -> ConformerRow {
+	ConformerRow(
+		type: String(describing: T.self),
+		name: T.name,
+		expectedName: name,
+		feature: T.clientFeature,
+		expectedFeature: feature,
+		expectedFeatureName: featureName
+	)
+}
+
+/// one conformer as the three leaf source files spell it.
+private struct SourceConformer: Hashable {
+	let type: String
+	let name: String
+	let feature: String
+}
+
+/// the pre-`features` stored layout, in declaration order: the mirror pins the
+/// +2 B `ClientFeatures` field `DocumentManifest` gained in W1-I02.
+private struct ManifestWithoutFeatures {
+	var styles: [Style] = []
+	private var compiledStyleBytes: [UInt8] = []
+	private var compiledStyleRuleCount = 0
+	var islands: [IslandDescriptor] = []
+	var usesIcons: Bool = false
+	var usesDesignSystem: Bool = false
+	private var seenStyleTokens: Set<StyleToken> = []
+}
+
 @Suite("element behavior attributes")
 struct ElementBehaviorAttributeTests {
+
+	/// the authoritative C2 §2.4 table: 46 conformers with the exact bit each
+	/// owns. core 15 · upload 2 · anchor 4 · dnd 6 · filter 4 · selection 2 ·
+	/// table 1 · forms 5 · a11yExt 7 = 46.
+	private static let conformerCensus: [ConformerRow] = [
+		conformerRow(ScrollFollowAttribute.self, "data-follow", .core, "core"),
+		conformerRow(ScrollKeyAttribute.self, "data-scroll-key", .core, "core"),
+		conformerRow(ScrollToAttribute.self, "data-scroll-to", .core, "core"),
+		conformerRow(DraftIdentityAttribute.self, "data-draft-id", .core, "core"),
+		conformerRow(DraftSeedAttribute.self, "data-draft-value", .core, "core"),
+		conformerRow(FocusReturnAttribute.self, "data-focus-return", .core, "core"),
+		conformerRow(FocusIntoAttribute.self, "data-focus-into", .a11yExt, "a11yExt"),
+		conformerRow(FocusOnAppearAttribute.self, "data-focus-on-appear", .a11yExt, "a11yExt"),
+		conformerRow(DismissStackAttribute.self, "data-dismiss", .core, "core"),
+		conformerRow(DrawerToggleAttribute.self, "data-drawer-toggle", .forms, "forms"),
+		conformerRow(ReorderAttribute.self, "data-reorder", .dnd, "dnd"),
+		conformerRow(ClipboardAttribute.self, "data-copy", .dnd, "dnd"),
+		conformerRow(ClipboardRichAttribute.self, "data-copy-rich", .dnd, "dnd"),
+		conformerRow(TableEnhanceAttribute.self, "data-table-enhance", .table, "table"),
+		conformerRow(SkipTargetAttribute.self, "data-skip-to", .a11yExt, "a11yExt"),
+		conformerRow(TickingLabelAttribute.self, "data-reltime", .a11yExt, "a11yExt"),
+		conformerRow(ElapsedClockAttribute.self, "data-started", .a11yExt, "a11yExt"),
+		conformerRow(DisclosureAttribute.self, "data-preserve-open", .core, "core"),
+		conformerRow(InlineEditAttribute.self, "data-inline-edit", .forms, "forms"),
+		conformerRow(RovingAttribute.self, "data-roving", .a11yExt, "a11yExt"),
+		conformerRow(ScrollspyAttribute.self, "data-scrollspy", .a11yExt, "a11yExt"),
+		conformerRow(ThemeChoiceAttribute.self, "data-theme-choice", .core, "core"),
+		conformerRow(AutogrowAttribute.self, "data-autogrow", .forms, "forms"),
+		conformerRow(SubmitOnEnterAttribute.self, "data-submit-on-enter", .forms, "forms"),
+		conformerRow(ClearOnSubmitAttribute.self, "data-clear-on-submit", .forms, "forms"),
+		conformerRow(NoRestoreAttribute.self, "data-no-restore", .core, "core"),
+		conformerRow(NumberClampAttribute.self, "data-clamp", .selection, "selection"),
+		conformerRow(FilterListAttribute.self, "data-filter-list", .filter, "filter"),
+		conformerRow(FilterInsertAttribute.self, "data-filter-insert", .filter, "filter"),
+		conformerRow(FilterTemplateAttribute.self, "data-filter-template", .filter, "filter"),
+		conformerRow(FilterClearAttribute.self, "data-filter-clear", .filter, "filter"),
+		conformerRow(UploadDestination.self, "data-upload-into", .upload, "upload"),
+		conformerRow(UploadNameTemplate.self, "data-upload-name-template", .upload, "upload"),
+		conformerRow(ReadingKeysAttribute.self, "data-reading-keys", .core, "core"),
+		conformerRow(SelectionQuoteAttribute.self, "data-selection-quote", .selection, "selection"),
+		conformerRow(BindTextAttribute.self, "data-bind-text", .core, "core"),
+		conformerRow(BindAttrAttribute.self, "data-bind-attr", .core, "core"),
+		conformerRow(BindStyleAttribute.self, "data-bind-style", .core, "core"),
+		conformerRow(BindClassAttribute.self, "data-bind-class", .core, "core"),
+		conformerRow(DragSourceAttribute.self, "data-drag-source", .dnd, "dnd"),
+		conformerRow(DropTargetAttribute.self, "data-drop-target", .dnd, "dnd"),
+		conformerRow(DropOrderInputAttribute.self, "data-drop-input", .dnd, "dnd"),
+		conformerRow(AnchorPlacementAttribute.self, "data-anchor", .anchor, "anchor"),
+		conformerRow(OverlayTriggerAttribute.self, "data-overlay-trigger", .anchor, "anchor"),
+		conformerRow(OverlayHoverAttribute.self, "data-overlay-hover", .anchor, "anchor"),
+		conformerRow(OverlayContextAttribute.self, "data-overlay-context", .anchor, "anchor"),
+	]
+
+	private static let conformerSourceFiles = [
+		"Sources/WebUIWire/BehaviorPrimitives.swift",
+		"Sources/WebUIWire/DragDrop.swift",
+		"Sources/WebUIWire/AnchorPlacement.swift",
+	]
+
+	/// every `public struct`/`enum` conforming to `AttributeRepresentable` in
+	/// the three leaf files, parsed as its declaration spells it.
+	private static func sourceConformers() throws -> [SourceConformer] {
+		var conformers: [SourceConformer] = []
+		for relative in conformerSourceFiles {
+			let url = FrozenSurface.packageRoot().appendingPathComponent(relative)
+			let source = try String(contentsOf: url, encoding: .utf8)
+			let lines = source.components(separatedBy: "\n")
+			for (index, line) in lines.enumerated() {
+				let keyword: String
+				if line.hasPrefix("public struct ") {
+					keyword = "public struct "
+				} else if line.hasPrefix("public enum ") {
+					keyword = "public enum "
+				} else {
+					continue
+				}
+				guard line.contains("AttributeRepresentable") else { continue }
+				let rest = line.dropFirst(keyword.count)
+				let typeName = String(rest.prefix { $0 != ":" && $0 != " " && $0 != "{" })
+				var name = ""
+				var feature = ""
+				var cursor = index + 1
+				while cursor < lines.count {
+					let body = lines[cursor]
+					if body.hasPrefix("public struct ") || body.hasPrefix("public enum ")
+						|| body.hasPrefix("extension ") || body.hasPrefix("public extension ") {
+						break
+					}
+					if body.contains("static let name = \""), let open = body.firstIndex(of: "\"") {
+						let tail = body[body.index(after: open)...]
+						if let close = tail.firstIndex(of: "\"") { name = String(tail[..<close]) }
+					}
+					if body.contains("static let clientFeature: ClientFeatures = ."),
+						let dot = body.range(of: "= .") {
+						feature = String(body[dot.upperBound...].prefix { $0.isLetter || $0.isNumber || $0 == "_" })
+					}
+					cursor += 1
+				}
+				conformers.append(SourceConformer(type: typeName, name: name, feature: feature))
+			}
+		}
+		return conformers
+	}
+
+	/// the manifest one render walk of `node` produced.
+	private static func harvested(_ node: ViewNode) -> DocumentManifest? {
+		var manifest: DocumentManifest? = DocumentManifest()
+		var buffer = HTMLBuffer()
+		node.render(into: &buffer, harvesting: &manifest)
+		return manifest
+	}
+
+	/// the manifest one render walk of an element carrying `attributes` produced.
+	private static func harvested(_ attributes: [ElementAttribute]) -> DocumentManifest? {
+		harvested(ViewNode.element(tag: .div, attributes: attributes, children: .text("x")))
+	}
 
 	// MARK: - presence
 
@@ -115,6 +282,7 @@ struct ElementBehaviorAttributeTests {
 
 	@Test("a behavior's client feature is its attribute's, and matches the table")
 	func clientFeatureProjectsThroughBehavior() {
+		#expect(FixtureAttribute.clientFeature == .core)
 		#expect(FixtureBehavior.clientFeature == FixtureAttribute.clientFeature)
 		#expect(NoRestore.clientFeature == NoRestoreAttribute.clientFeature)
 		#expect(NoRestore.clientFeature == .core)
@@ -122,6 +290,236 @@ struct ElementBehaviorAttributeTests {
 		#expect(Reorder.clientFeature == .dnd)
 		#expect(AnchorPlacement.clientFeature == AnchorPlacementAttribute.clientFeature)
 		#expect(AnchorPlacement.clientFeature == .anchor)
+		#expect(FocusInto.clientFeature == FocusIntoAttribute.clientFeature)
+		#expect(FocusInto.clientFeature == .a11yExt)
+		#expect(DrawerToggle.clientFeature == DrawerToggleAttribute.clientFeature)
+		#expect(DrawerToggle.clientFeature == .forms)
 		#expect(ClientFeatureTable.feature(forAttributeName: "data-reorder") == .dnd)
+	}
+
+	// MARK: - the §2.4 conformer census
+
+	@Test("all 46 AttributeRepresentable conformers carry the exact §2.4 feature bit")
+	func conformerCensusMatchesTheContract() {
+		let rows = Self.conformerCensus
+		#expect(rows.count == 46)
+		#expect(Set(rows.map { $0.type }).count == 46, "a conformer type repeats in the census")
+		#expect(Set(rows.map { $0.expectedName }).count == 46, "a token repeats in the census")
+		for row in rows {
+			#expect(row.name == row.expectedName, "\(row.type).name is \(row.name), expected \(row.expectedName)")
+			#expect(
+				row.feature == row.expectedFeature,
+				"\(row.type).clientFeature is \(row.feature.rawValue), expected .\(row.expectedFeatureName) (\(row.expectedFeature.rawValue))"
+			)
+			#expect(
+				ClientFeatureTable.feature(forAttributeName: row.expectedName) == row.expectedFeature,
+				"ClientFeatureTable[\(row.expectedName)] is \(ClientFeatureTable.feature(forAttributeName: row.expectedName).rawValue), expected .\(row.expectedFeatureName)"
+			)
+		}
+		let counts = Dictionary(grouping: rows, by: \.expectedFeatureName).mapValues(\.count)
+		let expectedCounts: [String: Int] = [
+			"core": 15, "upload": 2, "anchor": 4, "dnd": 6, "filter": 4,
+			"selection": 2, "table": 1, "forms": 5, "a11yExt": 7,
+		]
+		#expect(counts == expectedCounts)
+		#expect(counts.values.reduce(0, +) == 46)
+		#expect(rows.reduce(0) { $0 | Int($1.expectedFeature.rawValue) } != 0)
+	}
+
+	@Test("the three leaf files declare exactly the 46 §2.4 conformers")
+	func sourceConformersMatchTheContract() throws {
+		let parsed = try Self.sourceConformers()
+		let actual = Set(parsed)
+		let expected = Set(Self.conformerCensus.map {
+			SourceConformer(type: $0.type, name: $0.expectedName, feature: $0.expectedFeatureName)
+		})
+		#expect(parsed.count == 46, "parsed \(parsed.count) AttributeRepresentable declarations, expected 46")
+		#expect(actual.count == parsed.count, "a conformer parsed twice")
+		#expect(
+			actual == expected,
+			"missing: \(expected.subtracting(actual).map { "\($0.type)/\($0.name)/.\($0.feature)" }.sorted().joined(separator: ", ")); extra: \(actual.subtracting(expected).map { "\($0.type)/\($0.name)/.\($0.feature)" }.sorted().joined(separator: ", "))"
+		)
+	}
+
+	// MARK: - ClientFeatures (§2.1)
+
+	@Test("ClientFeatures is a 2-byte OptionSet with twelve distinct named bits")
+	func clientFeaturesIsATwoByteOptionSet() {
+		#expect(MemoryLayout<ClientFeatures>.size == 2)
+		#expect(MemoryLayout<ClientFeatures>.alignment == 2)
+		#expect(MemoryLayout<ClientFeatures>.stride == 2)
+
+		let named: [(String, ClientFeatures, UInt16)] = [
+			("core", .core, 1 << 0),
+			("islands", .islands, 1 << 1),
+			("extensions", .extensions, 1 << 2),
+			("upload", .upload, 1 << 3),
+			("anchor", .anchor, 1 << 4),
+			("dnd", .dnd, 1 << 5),
+			("split", .split, 1 << 6),
+			("filter", .filter, 1 << 7),
+			("selection", .selection, 1 << 8),
+			("table", .table, 1 << 9),
+			("forms", .forms, 1 << 10),
+			("a11yExt", .a11yExt, 1 << 11),
+		]
+		for (name, feature, raw) in named {
+			#expect(feature.rawValue == raw, "\(name) rawValue is \(feature.rawValue), expected \(raw)")
+			#expect(feature.rawValue.nonzeroBitCount == 1, "\(name) is not one bit")
+		}
+		#expect(Set(named.map { $0.1.rawValue }).count == 12, "two named features share a bit")
+
+		// `all` is the union of the declared bits, not `UInt16.max`: unused bits stay unset.
+		var union: ClientFeatures = []
+		for (_, feature, _) in named { union.formUnion(feature) }
+		#expect(ClientFeatures.all == union)
+		#expect(ClientFeatures.all.rawValue == 0x0FFF)
+		#expect(ClientFeatures.all.rawValue != UInt16.max)
+		#expect(!ClientFeatures.all.contains(ClientFeatures(rawValue: 1 << 15)))
+
+		// OptionSet bits-only semantics: `[]` is empty, union and contains answer per bit.
+		var set: ClientFeatures = []
+		#expect(set.isEmpty)
+		#expect(!set.contains(.core))
+		set.formUnion(.upload)
+		set.formUnion([.dnd, .filter])
+		#expect(set.contains(.upload))
+		#expect(set.contains([.dnd, .filter]))
+		#expect(!set.contains([.upload, .anchor]))
+		#expect(set.intersection([.dnd, .table]) == .dnd)
+		#expect(set.subtracting([.upload, .dnd]) == .filter)
+		#expect(set.union(.core) == [.core, .upload, .dnd, .filter])
+	}
+
+	@Test("a ClientAttribute names its token and feature, and equals the generated static")
+	func clientAttributeMatchesTheTable() {
+		#expect(ClientAttribute.anchor.name.description == "data-anchor")
+		#expect(ClientAttribute.anchor.feature == .anchor)
+		#expect(ClientAttribute.anchor == ClientAttribute(name: "data-anchor", feature: .anchor))
+		#expect(ClientAttribute.anchor != ClientAttribute.dismiss)
+		#expect(ClientAttribute.anchor.feature == ClientFeatureTable.feature(forAttributeName: "data-anchor"))
+	}
+
+	// MARK: - DocumentManifest.features (§2.7)
+
+	@Test("DocumentManifest.features defaults empty and record(feature:) unions")
+	func manifestFeaturesRecordAndUnion() {
+		var manifest = DocumentManifest()
+		#expect(manifest.features == [])
+		#expect(manifest.features.isEmpty)
+
+		// an empty feature set is ignored: it never changes the recorded union.
+		manifest.record(feature: [])
+		#expect(manifest.features == [], "recording an empty set must leave the manifest empty")
+
+		manifest.record(feature: .upload)
+		#expect(manifest.features == .upload)
+		manifest.record(feature: .upload)
+		#expect(manifest.features == .upload, "recording the same feature twice is idempotent")
+		manifest.record(feature: .dnd)
+		#expect(manifest.features == [.upload, .dnd])
+		manifest.record(feature: [])
+		#expect(manifest.features == [.upload, .dnd], "recording an empty set must not clear the union")
+		manifest.record(feature: [.anchor, .forms])
+		#expect(manifest.features == [.upload, .dnd, .anchor, .forms])
+	}
+
+	@Test("DocumentManifest grew by exactly two bytes for features")
+	func manifestSizeDeltaIsTwoBytes() {
+		let delta = MemoryLayout<DocumentManifest>.size - MemoryLayout<ManifestWithoutFeatures>.size
+		#expect(
+			delta == 2,
+			"DocumentManifest is \(MemoryLayout<DocumentManifest>.size) B against a \(MemoryLayout<ManifestWithoutFeatures>.size) B pre-features layout (delta \(delta), expected 2)"
+		)
+	}
+
+	// MARK: - RenderArena harvest (§2.8)
+
+	@Test("harvest records the client feature behind all five attribute doors")
+	func harvestRecordsEveryAttributeDoor() throws {
+		let doors: [(String, ElementAttribute, ClientFeatures)] = [
+			(".behavior data-reorder", .behavior(name: "data-reorder", value: ""), .dnd),
+			(".scopedBehavior data-focus-into", .scopedBehavior(name: "data-focus-into", local: ElementID()), .a11yExt),
+			(".custom data-anchor", .custom(name: "data-anchor", value: ""), .anchor),
+			(".unsafeCustom data-copy-rich", .unsafeCustom(name: "data-copy-rich", value: ""), .dnd),
+			(".data anchor", .data(name: "anchor", value: ""), .anchor),
+		]
+		for (label, attribute, feature) in doors {
+			let manifest = try #require(Self.harvested([attribute]), "\(label) produced no manifest")
+			#expect(
+				manifest.features == feature,
+				"\(label) harvested \(manifest.features.rawValue), expected .\((feature.rawValue)) (\(feature.rawValue))"
+			)
+		}
+	}
+
+	@Test("an unknown attribute name harvests core through every door")
+	func unknownAttributeHarvestsCore() throws {
+		let attributes: [ElementAttribute] = [
+			.behavior(name: "data-not-a-token", value: ""),
+			.scopedBehavior(name: "data-not-a-token", local: ElementID()),
+			.custom(name: "data-not-a-token", value: "v"),
+			.unsafeCustom(name: "data-not-a-token", value: "v"),
+			.data(name: "not-a-token", value: "v"),
+		]
+		#expect(ClientFeatureTable.feature(forAttributeName: "data-not-a-token") == .core)
+		for attribute in attributes {
+			let manifest = try #require(Self.harvested([attribute]))
+			#expect(manifest.features == .core, "\(attribute) harvested \(manifest.features.rawValue), expected .core")
+		}
+	}
+
+	@Test("a nil manifest harvest is a no-op")
+	func nilManifestHarvestIsSafe() {
+		let node = ViewNode.element(
+			tag: .div,
+			attributes: [
+				.behavior(name: "data-reorder", value: "row"),
+				.data(name: "anchor", value: ""),
+				.custom(name: "data-split-pane", value: "1"),
+			],
+			children: .text("x")
+		)
+		var manifest: DocumentManifest? = nil
+		var buffer = HTMLBuffer()
+		node.render(into: &buffer, harvesting: &manifest)
+		#expect(manifest == nil)
+		#expect(!buffer.finish().isEmpty)
+	}
+
+	@Test("a rendered sample page's manifest.features equals the union of its emitted attributes")
+	func renderedPageFeaturesEqualsEmittedUnion() throws {
+		let attributes: [ElementAttribute] = [
+			.behavior(name: "data-reorder", value: "row"),       // dnd
+			.attribute(UploadDestination.attachments),            // upload
+			.behavior(AnchorPlacement()),                         // anchor
+			.behavior(ThemeChoice(mode: .dark)),                  // core
+			.behavior(name: "data-table-enhance", value: "sort"), // table
+			.behavior(name: "data-filter-list", value: ""),       // filter
+			.behavior(name: "data-selection-quote", value: ""),   // selection
+			.behavior(DrawerToggle(drawerID: "drawer")),          // forms
+			.behavior(name: "data-scrollspy", value: ""),         // a11yExt
+			.custom(name: "data-split-pane", value: "1"),         // split
+		]
+		let node = ViewNode.element(tag: .div, attributes: attributes, children: .text("x"))
+		var manifest: DocumentManifest? = DocumentManifest()
+		var buffer = HTMLBuffer()
+		node.render(into: &buffer, harvesting: &manifest)
+		let harvested = try #require(manifest)
+		let html = buffer.finish()
+
+		// the union of the feature table's answer for every `data-*` token the
+		// page actually emitted.
+		let tokens = Set(html.matches(of: /data-[a-z][a-z0-9-]*/).map { String($0.output) })
+		#expect(tokens.contains("data-reorder"))
+		#expect(tokens.contains("data-anchor"))
+		var emitted: ClientFeatures = []
+		for token in tokens { emitted.formUnion(ClientFeatureTable.feature(forAttributeName: token)) }
+		#expect(harvested.features == emitted, "manifest \(harvested.features.rawValue) != emitted union \(emitted.rawValue)")
+
+		let expected: ClientFeatures = [
+			.core, .upload, .anchor, .dnd, .split, .filter, .selection, .table, .forms, .a11yExt,
+		]
+		#expect(harvested.features == expected, "manifest \(harvested.features.rawValue), expected \(expected.rawValue)")
 	}
 }

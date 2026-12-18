@@ -132,6 +132,8 @@ struct BehaviourVocabularyTests {
 			static let clientFeature: ClientFeatures = .core
 			let value: String
 		}
+		#expect(FixtureAttribute.clientFeature == .core)
+
 		struct FixtureBehavior: Behavior {
 			let value: String
 			func attribute() -> FixtureAttribute { FixtureAttribute(value: value) }
@@ -152,6 +154,8 @@ struct BehaviourVocabularyTests {
 			static let clientFeature: ClientFeatures = .core
 			let value: String
 		}
+		#expect(FixtureAttribute.clientFeature == .core)
+
 		struct FixtureBehavior: Behavior {
 			let value: String
 			func attribute() -> FixtureAttribute { FixtureAttribute(value: value) }
@@ -320,6 +324,89 @@ struct BehaviourVocabularyTests {
 		#expect(
 			keys == Self.dispatched,
 			"the dispatch table keys drifted from the register — missing: \((Self.dispatched.subtracting(keys)).sorted().joined(separator: ", ")); extra: \((keys.subtracting(Self.dispatched)).sorted().joined(separator: ", "))"
+		)
+	}
+
+	// MARK: - the clientFeature requirement (§2.3)
+
+	/// every `.swift` file under `relative`, in name order.
+	private static func swiftSources(in relative: String) throws -> [(file: String, source: String)] {
+		let root = packageRoot.appendingPathComponent(relative)
+		let names = try FileManager.default.contentsOfDirectory(atPath: root.path)
+			.filter { $0.hasSuffix(".swift") }
+			.sorted()
+		return try names.map { name in
+			(name, try String(contentsOf: root.appendingPathComponent(name), encoding: .utf8))
+		}
+	}
+
+	/// the top-level `extension <name>` blocks in `source`, opening line through
+	/// the closing brace at column 0.
+	private static func extensionBlocks(named name: String, in source: String) -> [String] {
+		let lines = source.components(separatedBy: "\n")
+		let prefixes = [
+			"extension \(name)",
+			"public extension \(name)",
+			"package extension \(name)",
+			"internal extension \(name)",
+			"private extension \(name)",
+			"fileprivate extension \(name)",
+		]
+		var blocks: [String] = []
+		var index = 0
+		while index < lines.count {
+			let line = lines[index]
+			let isTopLevel = !(line.first?.isWhitespace ?? false) && !line.hasPrefix("//")
+			if isTopLevel && line.hasSuffix("{") && prefixes.contains(where: { line.hasPrefix($0) }) {
+				var end = index + 1
+				while end < lines.count, lines[end] != "}" { end += 1 }
+				blocks.append(lines[index...min(end, lines.count - 1)].joined(separator: "\n"))
+				index = end + 1
+			} else {
+				index += 1
+			}
+		}
+		return blocks
+	}
+
+	@Test("the clientFeature requirement is declared and has no protocol default")
+	func clientFeatureHasNoDefault() throws {
+		let behavior = try Self.read("Sources/WebUIWire/Behavior.swift")
+		let requirement = "static var clientFeature: ClientFeatures { get }"
+		#expect(behavior.contains(requirement), "AttributeRepresentable no longer declares `\(requirement)`")
+
+		// the requirement lives inside the protocol body.
+		let lines = behavior.components(separatedBy: "\n")
+		let protocolStart = try #require(
+			lines.firstIndex(where: { $0.hasPrefix("public protocol AttributeRepresentable") }),
+			"Behavior.swift has no `public protocol AttributeRepresentable` declaration"
+		)
+		var protocolEnd = protocolStart + 1
+		while protocolEnd < lines.count, lines[protocolEnd] != "}" { protocolEnd += 1 }
+		let protocolBlock = lines[protocolStart...min(protocolEnd, lines.count - 1)].joined(separator: "\n")
+		#expect(protocolBlock.contains(requirement), "the requirement is not inside the protocol block")
+
+		// no extension of AttributeRepresentable anywhere in WebUIWire supplies a
+		// default: a default of `.core` would compile, harvest as core, and ship a
+		// page with no module to run the consequence.
+		var extensionsSeen = 0
+		for (file, source) in try Self.swiftSources(in: "Sources/WebUIWire") {
+			for block in Self.extensionBlocks(named: "AttributeRepresentable", in: source) {
+				extensionsSeen += 1
+				#expect(
+					!block.contains("clientFeature"),
+					"\(file) supplies a clientFeature default in an AttributeRepresentable extension"
+				)
+			}
+		}
+		#expect(extensionsSeen >= 1, "the extension scan found no AttributeRepresentable extension — it would pass vacuously")
+
+		// a behavior's feature is read off its attribute type, never re-declared.
+		let projections = Self.extensionBlocks(named: "Behavior", in: behavior).filter { $0.contains("clientFeature") }
+		#expect(projections.count == 1, "expected one Behavior.clientFeature projection, found \(projections.count)")
+		#expect(
+			projections.first?.contains("Attribute.clientFeature") == true,
+			"Behavior.clientFeature does not read Attribute.clientFeature"
 		)
 	}
 }
