@@ -153,8 +153,6 @@
     };
 
 
-    BEHAVIORS['data-theme-choice'] = function () { if (THEME_PRESS) { THEME_PRESS(); } };
-
     BEHAVIORS['data-preserve-open'] = function (el) {
       if (el.tagName !== 'DETAILS' || !el.id) { return; }
       if (openMemo[el.id] !== undefined) { el.open = openMemo[el.id]; }

@@ -1,5 +1,3 @@
-  var THEME_PRESS = null;
-
   (function () {
     var mql = null;
     try { mql = window.matchMedia('(prefers-color-scheme: dark)'); } catch (e) { }
@@ -71,7 +69,6 @@
       });
     }
     reflect();
-    THEME_PRESS = press;
     if (document.readyState === 'loading') {
       document.addEventListener('DOMContentLoaded', press);
     } else {
