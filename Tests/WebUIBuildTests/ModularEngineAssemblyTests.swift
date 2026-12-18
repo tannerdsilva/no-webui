@@ -1,0 +1,166 @@
+import Foundation
+import Testing
+import WebUI
+@testable import WebUIBuild
+@testable import WebUITool
+@testable import WebUIWire
+
+// MARK: - modular engine assembly
+//
+// the assembled engine and client fragments are the bytes a page downloads.
+// these cases pin the assembly contract: the nine `engine/core/*.js` partials
+// joined with `\n` in frozen order are `WebUIAssets.engine`, the eleven
+// `engine/features/*.js` modules are wrapped in the frozen envelope and cover
+// `WebUIClientModules.fragments` in feature order, and no assembled byte
+// carries a prose comment.
+
+@Suite("Modular engine assembly")
+struct ModularEngineAssemblyTests {
+
+	/// the package root, from this file's location.
+	static var packageRoot: URL {
+		URL(fileURLWithPath: #filePath)
+			.deletingLastPathComponent()   // ModularEngineAssemblyTests.swift
+			.deletingLastPathComponent()   // WebUIBuildTests
+			.deletingLastPathComponent()   // Tests
+	}
+
+	/// the shipped core partials, in the frozen lexicographic order.
+	static let coreFiles = [
+		"00-boot-config.js",
+		"10-theme.js",
+		"20-ws-transport.js",
+		"30-event-delegator.js",
+		"40-fragment-patcher.js",
+		"50-state-restore.js",
+		"60-router-state.js",
+		"70-a11y-core.js",
+		"80-core-behaviors.js",
+	]
+
+	/// the shipped feature modules, in the frozen client-features order.
+	static let featureModules = [
+		"islands",
+		"extensions",
+		"upload",
+		"anchor",
+		"dnd",
+		"split",
+		"filter",
+		"selection",
+		"table",
+		"forms",
+		"a11y-ext",
+	]
+
+	static var coreDirectory: URL {
+		packageRoot.appendingPathComponent("designer/assets/engine/core")
+	}
+
+	static var featuresDirectory: URL {
+		packageRoot.appendingPathComponent("designer/assets/engine/features")
+	}
+
+	static var clientFeaturesURL: URL {
+		packageRoot.appendingPathComponent("designer/assets/client-features.txt")
+	}
+
+	/// the core partial bytes concatenated in frozen order, read from disk.
+	static func diskJoinedCore() throws -> String {
+		try Self.coreFiles.map { name in
+			try String(
+				contentsOf: coreDirectory.appendingPathComponent(name),
+				encoding: .utf8
+			)
+		}.joined(separator: "\n")
+	}
+
+	/// one feature module's body: everything after its single leading
+	/// `// attrs:` line, verbatim.
+	static func moduleBody(named name: String) throws -> String {
+		let source = try String(
+			contentsOf: featuresDirectory.appendingPathComponent("\(name).js"),
+			encoding: .utf8
+		)
+		let newline = try #require(source.firstIndex(of: "\n"), "\(name): missing newline after attrs line")
+		let firstLine = String(source[source.startIndex..<newline])
+		#expect(firstLine.hasPrefix("// attrs:"), "\(name): first line must be the `// attrs:` declaration")
+		return String(source[source.index(after: newline)...])
+	}
+
+	/// the frozen module envelope wrapping a feature body.
+	static func envelope(name: String, body: String) -> String {
+		"window.WebUIEngineExtModules=window.WebUIEngineExtModules||{};\n"
+			+ "window.WebUIEngineExtModules[\"\(name)\"]=function(host){\n"
+			+ body + "\n};\n"
+	}
+
+	// MARK: - core
+
+	@Test("assembled engine equals the core partials joined in frozen order and WebUIAssets.engine")
+	func coreAssemblyMatchesPartialsAndShippedEngine() throws {
+		let onDisk = try FileManager.default.contentsOfDirectory(atPath: Self.coreDirectory.path)
+			.filter { $0.hasSuffix(".js") }
+			.sorted()
+		#expect(onDisk == Self.coreFiles, "the engine/core tree must hold exactly the nine frozen partials")
+		#expect(onDisk.count == 9)
+
+		let joined = try Self.diskJoinedCore()
+		let assembled = try WebUIAssetTool.assembleEngineCore(directory: Self.coreDirectory.path)
+		#expect(assembled == joined, "assembleEngineCore must join the partials with `\\n` in lexicographic order")
+		#expect(assembled == WebUIAssets.engine, "WebUIAssets.engine must be the assembled core partials")
+		#expect(!assembled.isEmpty)
+	}
+
+	// MARK: - features
+
+	@Test("assembled feature fragments cover the 11 modules in feature order")
+	func featureAssemblyCoversEveryModuleInOrder() throws {
+		let assembled = try WebUIAssetTool.assembleEngineFeatures(directory: Self.featuresDirectory.path)
+		#expect(assembled.count == 11)
+		#expect(Set(assembled.map(\.name)) == Set(Self.featureModules), "the features tree must hold exactly the eleven frozen modules")
+		#expect(Set(WebUIClientModules.fragments.keys) == Set(Self.featureModules), "WebUIClientModules.fragments must cover every feature module")
+
+		let byName = Dictionary(uniqueKeysWithValues: assembled.map { ($0.name, $0.text) })
+		for name in Self.featureModules {
+			let fragment = try #require(byName[name], "missing assembled fragment for \(name)")
+			let body = try Self.moduleBody(named: name)
+			let expected = Self.envelope(name: name, body: body)
+			#expect(fragment == expected, "\(name): fragment must be the frozen envelope around the verbatim body")
+			#expect(fragment.contains("window.WebUIEngineExtModules[\"\(name)\"]=function(host){\n"),
+				"\(name): envelope must key the module by its feature name")
+			#expect(WebUIClientModules.fragments[name] == fragment,
+				"\(name): WebUIClientModules.fragments must carry the assembled fragment")
+		}
+
+		// the generator emits the fragments in feature order, not hash or filename order.
+		let entries = try ScopeFile.load(from: Self.clientFeaturesURL.path, label: "client-features")
+		let source = ClientFeaturesCodegen.clientAssetsSource(fragments: byName, entries: entries)
+		let positions = try Self.featureModules.map { name in
+			try #require(source.range(of: "\"\(name)\":")?.lowerBound, "missing generated fragment row for \(name)")
+		}
+		#expect(positions == positions.sorted(), "generated fragments must appear in frozen feature order")
+	}
+
+	// MARK: - prose guard on assembled bytes
+
+	@Test("assembled core and feature fragments carry no prose comments")
+	func assembledBytesAreProseFree() throws {
+		let assembledCore = try WebUIAssetTool.assembleEngineCore(directory: Self.coreDirectory.path)
+		let coreFindings = ProseGuard.findings(in: assembledCore, language: .javaScript)
+		#expect(coreFindings.isEmpty, "assembled engine carries comments: \(coreFindings)")
+
+		let shippedFindings = ProseGuard.findings(in: WebUIAssets.engine, language: .javaScript)
+		#expect(shippedFindings.isEmpty, "WebUIAssets.engine carries comments: \(shippedFindings)")
+
+		let assembledFeatures = try WebUIAssetTool.assembleEngineFeatures(directory: Self.featuresDirectory.path)
+		var allFragments = ""
+		for fragment in assembledFeatures {
+			let findings = ProseGuard.findings(in: fragment.text, language: .javaScript)
+			#expect(findings.isEmpty, "assembled fragment \(fragment.name) carries comments: \(findings)")
+			allFragments += fragment.text
+		}
+		let combinedFindings = ProseGuard.findings(in: allFragments, language: .javaScript)
+		#expect(combinedFindings.isEmpty, "assembled feature shards carry comments: \(combinedFindings)")
+	}
+}
