@@ -45,7 +45,7 @@ public struct WebUISidebar<ItemID: Hashable & Sendable>: View {
     public let id: String
     public let style: Style
     public let header: String?
-    public let onSelect: EventHandler?
+    public let onSelect: OutcomeHandler?
 
     public init(
         items: [WebUISidebarItem<ItemID>],
@@ -53,7 +53,7 @@ public struct WebUISidebar<ItemID: Hashable & Sendable>: View {
         id: String,
         style: Style = .full,
         header: String? = nil,
-        onSelect: EventHandler? = nil
+        onSelect: OutcomeHandler? = nil
     ) {
         self.items = items
         self.activeID = activeID
@@ -66,7 +66,7 @@ public struct WebUISidebar<ItemID: Hashable & Sendable>: View {
     public var body: some View {
         var root: [ElementAttribute] = [.sheetClass(SheetClass.sidebar)]
         if style == .rail { root.append(.sheetClass(SheetClass.sidebarCollapsed)) }
-        root.append(contentsOf: wiredControlAttributeList(id: id, event: .click, handler: onSelect))
+        root.append(contentsOf: wiredControlAttributeList(id: id, event: .click, outcome: onSelect))
         var sectionNodes: [ViewNode] = []
         if let header, style == .full {
             sectionNodes.append(Element(.div, [.sheetClass(SheetClass.sidebarSectionLabel)]) {
@@ -130,14 +130,14 @@ public struct WebUISegmentedControl<ItemID: Hashable & Sendable>: View {
     public let selectedID: ItemID?
     public let id: String
     public let size: WebUISegmentedControlSize?
-    public let onSelect: EventHandler?
+    public let onSelect: OutcomeHandler?
 
     public init(
         items: [WebUISegmentedItem<ItemID>],
         selectedID: ItemID? = nil,
         id: String,
         size: WebUISegmentedControlSize? = nil,
-        onSelect: EventHandler? = nil
+        onSelect: OutcomeHandler? = nil
     ) {
         self.items = items
         self.selectedID = selectedID
@@ -149,7 +149,7 @@ public struct WebUISegmentedControl<ItemID: Hashable & Sendable>: View {
     public var body: some View {
         var root: [ElementAttribute] = [.sheetClass(SheetClass.segmented)]
         if let size { root.append(Self.sizeClass(size)) }
-        root.append(contentsOf: wiredControlAttributeList(id: id, event: .click, handler: onSelect))
+        root.append(contentsOf: wiredControlAttributeList(id: id, event: .click, outcome: onSelect))
         var itemNodes: [ViewNode] = []
         for item in items {
             var attrs: [ElementAttribute] = [
@@ -214,14 +214,14 @@ public struct WebUISearchField: View {
     public let target: IDToken?
     public let value: String?
     public let ariaLabel: String?
-    public let onInput: EventHandler?
+    public let onInput: OutcomeHandler?
 
     public init(
         placeholder: String,
         id: String? = nil,
         value: String? = nil,
         ariaLabel: String? = nil,
-        onInput: EventHandler? = nil
+        onInput: OutcomeHandler? = nil
     ) {
         self.placeholder = placeholder
         self.id = id
@@ -237,7 +237,7 @@ public struct WebUISearchField: View {
         target: some DOMTarget,
         value: String? = nil,
         ariaLabel: String? = nil,
-        onInput: EventHandler? = nil
+        onInput: OutcomeHandler? = nil
     ) {
         self.placeholder = placeholder
         self.id = nil
@@ -250,11 +250,11 @@ public struct WebUISearchField: View {
     public var body: some View {
         var root: [ElementAttribute] = [.sheetClass(SheetClass.searchField)]
         if let target {
-            root.append(contentsOf: wiredControlAttributeList(token: target, event: .input, handler: onInput))
+            root.append(contentsOf: wiredControlAttributeList(token: target, event: .input, outcome: onInput))
         } else if let wireID = id {
-            root.append(contentsOf: wiredControlAttributeList(id: wireID, event: .input, handler: onInput))
+            root.append(contentsOf: wiredControlAttributeList(id: wireID, event: .input, outcome: onInput))
         } else if onInput != nil, let token = mintedRenderToken() {
-            root.append(contentsOf: wiredControlAttributeList(token: token, event: .input, handler: onInput))
+            root.append(contentsOf: wiredControlAttributeList(token: token, event: .input, outcome: onInput))
         }
         var input: [ElementAttribute] = [
             .sheetClass(SheetClass.searchFieldInput),
@@ -317,11 +317,15 @@ public struct WebUIComposer: View {
     public let target: IDToken?
     public let disabled: Bool
     public let ariaLabel: String?
-    public let onSubmit: EventHandler?
+    public let onSubmit: OutcomeHandler?
     /// when set the attach tool is wired as an interactive control; when nil
     /// it renders disabled so the affordance is honest rather than a dead
     /// button the user clicks and nothing happens.
-    public let onAttach: EventHandler?
+    public let onAttach: OutcomeHandler?
+    /// when true the textarea carries the `ClearOnSubmit` behavior, so the
+    /// engine empties it in place when the form submits (focus kept); the
+    /// attribute ships on the textarea, a form descendant, never the root.
+    public let clearOnSubmit: Bool
     /// an optional muted helper line shown under the input row (e.g. the
     /// enter-to-send hint).
     public let hint: String?
@@ -332,8 +336,9 @@ public struct WebUIComposer: View {
         id: String? = nil,
         disabled: Bool = false,
         ariaLabel: String? = nil,
-        onSubmit: EventHandler? = nil,
-        onAttach: EventHandler? = nil,
+        onSubmit: OutcomeHandler? = nil,
+        onAttach: OutcomeHandler? = nil,
+        clearOnSubmit: Bool = false,
         hint: String? = nil
     ) {
         self.placeholder = placeholder
@@ -344,6 +349,7 @@ public struct WebUIComposer: View {
         self.ariaLabel = ariaLabel
         self.onSubmit = onSubmit
         self.onAttach = onAttach
+        self.clearOnSubmit = clearOnSubmit
         self.hint = hint
     }
 
@@ -355,8 +361,9 @@ public struct WebUIComposer: View {
         inputID: String? = nil,
         disabled: Bool = false,
         ariaLabel: String? = nil,
-        onSubmit: EventHandler? = nil,
-        onAttach: EventHandler? = nil,
+        onSubmit: OutcomeHandler? = nil,
+        onAttach: OutcomeHandler? = nil,
+        clearOnSubmit: Bool = false,
         hint: String? = nil
     ) {
         self.placeholder = placeholder
@@ -367,6 +374,7 @@ public struct WebUIComposer: View {
         self.ariaLabel = ariaLabel
         self.onSubmit = onSubmit
         self.onAttach = onAttach
+        self.clearOnSubmit = clearOnSubmit
         self.hint = hint
     }
 
@@ -377,8 +385,9 @@ public struct WebUIComposer: View {
         inputID: String? = nil,
         disabled: Bool = false,
         ariaLabel: String? = nil,
-        onSubmit: EventHandler? = nil,
-        onAttach: EventHandler? = nil,
+        onSubmit: OutcomeHandler? = nil,
+        onAttach: OutcomeHandler? = nil,
+        clearOnSubmit: Bool = false,
         hint: String? = nil
     ) {
         self.placeholder = placeholder
@@ -389,6 +398,7 @@ public struct WebUIComposer: View {
         self.ariaLabel = ariaLabel
         self.onSubmit = onSubmit
         self.onAttach = onAttach
+        self.clearOnSubmit = clearOnSubmit
         self.hint = hint
     }
 
@@ -399,11 +409,11 @@ public struct WebUIComposer: View {
         var root: [ElementAttribute] = [.sheetClass(SheetClass.composer)]
         if !rootID.isEmpty { root.append(.id(rootID)) }
         if let target {
-            root.append(contentsOf: wiredControlAttributeList(token: target, event: .submit, handler: onSubmit))
+            root.append(contentsOf: wiredControlAttributeList(token: target, event: .submit, outcome: onSubmit))
         } else if let rootToken {
-            root.append(contentsOf: wiredControlAttributeList(token: rootToken, event: .submit, handler: onSubmit))
+            root.append(contentsOf: wiredControlAttributeList(token: rootToken, event: .submit, outcome: onSubmit))
         } else if !rootID.isEmpty {
-            root.append(contentsOf: wiredControlAttributeList(id: rootID, event: .submit, handler: onSubmit))
+            root.append(contentsOf: wiredControlAttributeList(id: rootID, event: .submit, outcome: onSubmit))
         }
         var textarea: [ElementAttribute] = [
             .sheetClass(SheetClass.composerTextarea),
@@ -413,6 +423,7 @@ public struct WebUIComposer: View {
             .name("message"),
             .rows(1),
         ])
+        if clearOnSubmit { textarea.append(.behavior(ClearOnSubmit())) }
         if let ariaLabel { textarea.append(.aria([.label(ariaLabel)])) }
         textarea.append(.placeholder(placeholder))
 
@@ -422,7 +433,7 @@ public struct WebUIComposer: View {
             .aria([.label("attach")]),
         ]
         if onAttach != nil {
-            tool.append(contentsOf: wiredControlAttributeList(id: rootID + "-attach", event: .click, handler: onAttach))
+            tool.append(contentsOf: wiredControlAttributeList(id: rootID + "-attach", event: .click, outcome: onAttach))
         } else {
             tool.append(.sheetClass(SheetClass.composerToolDisabled))
             tool.append(.flag(.disabled))
@@ -563,17 +574,20 @@ public struct WebUIEngineStatus: View {
 /// a system/light/dark switch. the engine drives `[data-theme-choice]`
 /// buttons client-side (no round trip): clicking persists the choice in
 /// `localStorage` (key `webui-theme`), sets/removes `data-theme` on `<html>`,
-/// and updates `aria-pressed` on the group. the sheet's dark rules are also
-/// re-keyed on `[data-theme="dark"]`, so the switch works without the
-/// `prefers-color-scheme` media query.
+/// and updates `aria-pressed` on the group. the sheet emits both dark
+/// selectors — `:root[data-theme="dark"]` and the `prefers-color-scheme: dark`
+/// media query scoped to `:root:not([data-theme="light"])` — so the explicit
+/// choice and the os preference both resolve. the group label and the three
+/// option labels resolve from the active `WebUIStrings` catalog.
 public struct WebUIThemeToggle: View {
     public init() {}
 
     public var body: some View {
-        Element(.div, [
+        let strings = RenderContext.currentStrings
+        return Element(.div, [
             .sheetClass(SheetClass.themeToggle),
             .role(.group),
-            .aria([.label("Theme")]),
+            .aria([.label(strings.theme)]),
         ]) {
             Text("\n  ")
             Element(.button, [
@@ -581,21 +595,21 @@ public struct WebUIThemeToggle: View {
                 .sheetClass(SheetClass.themeToggleBtn),
                 .data(name: "theme-choice", value: "system"),
                 .aria([.pressed(.no)]),
-            ]) { Text("System") }
+            ]) { Text(strings.themeSystem) }
             Text("\n  ")
             Element(.button, [
                 .type("button"),
                 .sheetClass(SheetClass.themeToggleBtn),
                 .data(name: "theme-choice", value: "light"),
                 .aria([.pressed(.no)]),
-            ]) { Text("Light") }
+            ]) { Text(strings.themeLight) }
             Text("\n  ")
             Element(.button, [
                 .type("button"),
                 .sheetClass(SheetClass.themeToggleBtn),
                 .data(name: "theme-choice", value: "dark"),
                 .aria([.pressed(.no)]),
-            ]) { Text("Dark") }
+            ]) { Text(strings.themeDark) }
             Text("\n")
         }
     }

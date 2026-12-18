@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 import WebUI
 import WebUIDesignSystem
@@ -194,7 +195,7 @@ private let menuItems: [MenuItem<String>] = [
     """##)
 }
 @Test func carouselRendersExactBytes() {
-    let html = WebUICarousel(id: "car", label: "Slides", slides: [Text("one"), Text("two")]).markup.html
+    let html = WebUICarousel(id: "car", label: "Slides", slides: [Text("one").viewNode, Text("two").viewNode]).markup.html
     #expect(html == "<div class=\"carousel\" id=\"car\"><div class=\"carousel__track\" tabindex=\"0\" role=\"group\" aria-label=\"Slides\"><div class=\"carousel__slide\" id=\"\(slotToken("car", "carousel.slide", 0))\">one</div><div class=\"carousel__slide\" id=\"\(slotToken("car", "carousel.slide", 1))\">two</div></div><div class=\"carousel__dots\"><a class=\"carousel__dot\" href=\"#\(slotToken("car", "carousel.slide", 0))\" aria-label=\"Slide 1\"></a><a class=\"carousel__dot\" href=\"#\(slotToken("car", "carousel.slide", 1))\" aria-label=\"Slide 2\"></a></div></div>")
 }
 @Test func menubarRendersExactBytes() {
@@ -208,7 +209,7 @@ private let menuItems: [MenuItem<String>] = [
     let html = WebUISidebar<String>(items: [
         .init(id: "home", label: "Home", icon: .settings, href: "/"),
         .init(id: "inbox", label: "Inbox", icon: .x, badge: "2"),
-    ], activeID: "inbox", id: "side", header: "Main", onSelect: tapHandler).markup.html
+    ], activeID: "inbox", id: "side", header: "Main", onSelect: tapOutcome).markup.html
     #expect(html == ##"""
     <nav class="sidebar" data-component-id="\##(ComponentID(seed: "side").value)" data-event="click"><div class="sidebar__section"><div class="sidebar__section-label">Main</div><a class="sidebar__item" href="/"><span class="sidebar__icon fill-slot"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="butt" stroke-linejoin="miter" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></span><span class="sidebar__item-label">Home</span></a><div class="sidebar__item sidebar__item--active" id="inbox"><span class="sidebar__icon fill-slot"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="butt" stroke-linejoin="miter" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></span><span class="sidebar__item-label">Inbox</span><span class="sidebar__item-badge">2</span></div></div></nav>
     """##)
@@ -216,13 +217,13 @@ private let menuItems: [MenuItem<String>] = [
 @Test func segmentedControlRendersExactBytes() {
     let html = WebUISegmentedControl<String>(items: [
         .init(id: "a", label: "A", count: 3), .init(id: "b", label: "B"),
-    ], selectedID: "a", id: "seg", size: .sm, onSelect: tapHandler).markup.html
+    ], selectedID: "a", id: "seg", size: .sm, onSelect: tapOutcome).markup.html
     #expect(html == ##"""
     <div class="segmented segmented--sm" data-component-id="\##(ComponentID(seed: "seg").value)" data-event="click"><div class="segmented__item segmented__item--active" id="a" role="tab" aria-selected="true"><span class="segmented__label">A</span><span class="segmented__count">3</span></div><div class="segmented__item" id="b" role="tab" aria-selected="false"><span class="segmented__label">B</span></div></div>
     """##)
 }
 @Test func searchFieldRendersExactBytes() {
-    let html = WebUISearchField(placeholder: "Search", id: "sf", value: "v", ariaLabel: "Find", onInput: tapHandler).markup.html
+    let html = WebUISearchField(placeholder: "Search", id: "sf", value: "v", ariaLabel: "Find", onInput: tapOutcome).markup.html
     #expect(html == ##"""
     <div class="search-field" data-component-id="\##(ComponentID(seed: "sf").value)" data-event="input"><span class="search-field__icon"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="butt" stroke-linejoin="miter" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg></span><input class="search-field__input" type="search" aria-label="Find" placeholder="Search" value="v"></div>
     """##)
@@ -237,10 +238,25 @@ private let menuItems: [MenuItem<String>] = [
     """##)
 }
 @Test func composerRendersExactBytes() {
-    let html = WebUIComposer(placeholder: "Say", inputID: "i1", id: "comp", ariaLabel: "Msg", onSubmit: tapHandler, onAttach: tapHandler, hint: "enter").markup.html
+    let html = WebUIComposer(placeholder: "Say", inputID: "i1", id: "comp", ariaLabel: "Msg", onSubmit: tapOutcome, onAttach: tapOutcome, hint: "enter").markup.html
     #expect(html == ##"""
     <form class="composer" id="comp" data-component-id="\##(ComponentID(seed: "comp").value)" data-event="submit"><div class="composer__input-row"><textarea class="composer__textarea" id="i1" name="message" rows="1" aria-label="Msg" placeholder="Say"></textarea><div class="composer__tools"><button type="button" class="composer__tool" aria-label="attach" data-component-id="\##(ComponentID(seed: "comp-attach").value)" data-event="click"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="butt" stroke-linejoin="miter" aria-hidden="true"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg></button></div><button type="submit" class="composer__send" aria-label="send"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="butt" stroke-linejoin="miter" aria-hidden="true"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg></button></div><div class="composer__hint">enter</div></form>
     """##)
+}
+@Test func composerClearOnSubmitShipsOnTheTextareaNotTheForm() {
+    let plain = WebUIComposer(placeholder: "Say", inputID: "i1", id: "comp", onSubmit: tapOutcome, onAttach: tapOutcome).markup.html
+    #expect(!plain.contains("data-clear-on-submit"))
+    let clearing = WebUIComposer(placeholder: "Say", inputID: "i1", id: "comp", onSubmit: tapOutcome, onAttach: tapOutcome, clearOnSubmit: true).markup.html
+    // the engine queries form.querySelectorAll('[data-clear-on-submit]'): the
+    // marker belongs on the textarea descendant, never on the form root.
+    #expect(clearing.contains("<form class=\"composer\" id=\"comp\" data-component-id=\""))
+    let formTag = clearing.split(separator: ">", maxSplits: 1).first.map(String.init) ?? ""
+    #expect(!formTag.contains("data-clear-on-submit"))
+    #expect(clearing.contains("<textarea class=\"composer__textarea\" id=\"i1\" name=\"message\" rows=\"1\" data-clear-on-submit"))
+    #expect(clearing.contains("data-clear-on-submit"))
+    // the marker is the bare presence attribute; the bytes around it are the
+    // plain render with only that token inserted on the textarea.
+    #expect(clearing.replacingOccurrences(of: " data-clear-on-submit", with: "") == plain)
 }
 @Test func panelRendersExactBytes() {
     let html = WebUIPanel(title: "T", subtitle: "S", id: "p", edge: .trailing, actions: [Button("A").viewNode, Text("B").viewNode]) { Text("body") }.markup.html
