@@ -314,4 +314,12 @@
         if (copyText(text)) { done(); } else { failed(); }
       });
     };
-
+    return function () {
+      document.removeEventListener('dragstart', dndOnDragStart, true);
+      document.removeEventListener('dragover', dndOnDragOver, false);
+      document.removeEventListener('dragleave', dndOnDragLeave, false);
+      document.removeEventListener('drop', dndOnDrop, false);
+      document.removeEventListener('dragend', dndOnDragEnd, true);
+      dndClear();
+      dragItem = null;
+    };

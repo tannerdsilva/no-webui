@@ -543,4 +543,19 @@
       popoverWatch.observe(document, { attributes: true, childList: true, subtree: true, attributeFilter: ['data-open'] });
     }
     document.addEventListener('click', onPopoverClick, true);
-
+    return function () {
+      document.removeEventListener('click', onPopoverClick, true);
+      document.removeEventListener('click', onOverlayClick, true);
+      document.removeEventListener('keydown', overlayKey, true);
+      document.removeEventListener('mouseover', onSubOver, true);
+      document.removeEventListener('mouseout', onSubOut, true);
+      document.removeEventListener('pointermove', onSubMove, true);
+      window.removeEventListener('scroll', onLayerScroll, true);
+      window.removeEventListener('resize', onLayerScroll);
+      if (aWatch) { aWatch.disconnect(); aWatch = null; }
+      cancelSub();
+      if (tTimer) { clearTimeout(tTimer); tTimer = null; }
+      tText = '';
+      if (popoverWatch) { popoverWatch.disconnect(); popoverWatch = null; }
+      openerPending = null;
+    };

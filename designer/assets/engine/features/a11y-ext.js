@@ -235,4 +235,13 @@
       var list = document.querySelectorAll('[data-started]');
       for (var i = 0; i < list.length; i++) { paintElapsed(list[i]); }
     }, 1000));
-
+    if (window.WebUIEngine && window.WebUIEngine.on && window.WebUIEngine.on.afterPatch) {
+      window.WebUIEngine.on.afterPatch(function () { spy(); if (extensionHost) { extensionHost.scan(); } });
+    }
+    spy();
+    return function () {
+      for (var i = 0; i < timers.length; i++) { clearInterval(timers[i]); }
+      timers = [];
+      document.removeEventListener('scroll', onDocScroll, true);
+      spyQueued = false;
+    };

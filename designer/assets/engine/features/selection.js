@@ -117,4 +117,15 @@
       el.addEventListener('change', clamp);
       el.addEventListener('blur', clamp);
     };
-
+    return function () {
+      document.removeEventListener('selectionchange', selectionQuoteSchedule);
+      document.removeEventListener('mouseup', selectionQuoteSchedule);
+      document.removeEventListener('keyup', selectionQuoteSchedule);
+      document.removeEventListener('scroll', onSelectionQuoteScroll, true);
+      window.removeEventListener('resize', onSelectionQuoteScroll);
+      if (selectionQuotePill && selectionQuotePill.parentNode) {
+        selectionQuotePill.parentNode.removeChild(selectionQuotePill);
+      }
+      selectionQuotePill = null;
+      selectionQuoteRegions = [];
+    };

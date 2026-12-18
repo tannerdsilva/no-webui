@@ -1,4 +1,6 @@
 // attrs: data-webui-extension data-webui-extension-output data-webui-extension-status data-ext-id data-ext-capabilities data-ext-state data-ext-refused data-ext-denied
+  var extensionHost = null;
+
   function createExtensionHost(toast) {
     var PROTOCOL = 'webui-ext';
     var VERSION = 1;
@@ -416,3 +418,7 @@
     scan();
     return api;
   }
+  extensionHost = createExtensionHost(toast);
+  return function () {
+    if (extensionHost) { extensionHost.stop(); extensionHost = null; }
+  };

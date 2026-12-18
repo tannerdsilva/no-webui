@@ -105,3 +105,6 @@
     }
 
     document.addEventListener('submit', onDocSubmit);
+    return function () {
+      document.removeEventListener('submit', onDocSubmit);
+    };
