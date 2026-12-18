@@ -32,7 +32,7 @@ struct MemberDashboard: StatefulPage {
 	/// the handler a render outside a hosted pass gets: the control still
 	/// mints the same bytes (so a standalone render is identical), it just has
 	/// nothing to route to.
-	static let inert: EventHandler = { _ in [] }
+	static let inertOutcome: OutcomeHandler = { _ in .fragments([]) }
 
 	func initialState() -> State { State() }
 
@@ -49,7 +49,7 @@ struct MemberDashboard: StatefulPage {
 				Div {
 					Span { Text("\(state.count)") }
 				}
-				.onFragments(.click, id: "counter-value", outcomeFragments(actions?.handler { $0.count += 1 } ?? { _ in .fragments([]) }))
+				.onFragments(.click, id: "counter-value", outcomeFragments(actions?.handler { $0.count += 1 } ?? Self.inertOutcome))
 				.region(MintedDOMTarget("counter-value"))
 			}
 			Div(class: "records") {
