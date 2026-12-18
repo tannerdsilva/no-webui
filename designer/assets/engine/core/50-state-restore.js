@@ -48,7 +48,7 @@
       try { active = document.activeElement; } catch (e) { active = null; }
       for (var i = 0; i < inputs.length; i++) {
         var el = inputs[i];
-        if (skipsRestore(el)) continue;
+        if (skipsRestore(el) || el.type === 'file') continue;
         var key = inputStateKey(el, i);
         var record = { value: el.value };
         if (el.type === 'checkbox' || el.type === 'radio') {
@@ -154,12 +154,16 @@
       var focusState = null;
       for (var i = 0; i < inputs.length; i++) {
         var el = inputs[i];
-        if (skipsRestore(el)) continue;
+        if (skipsRestore(el) || el.type === 'file') continue;
         var key = inputStateKey(el, i);
         var saved = state[key];
         if (saved) {
           if (saved.value !== undefined && el.value !== saved.value) {
-            el.value = saved.value;
+            try {
+              el.value = saved.value;
+            } catch (e) {
+              log.warn('Could not restore value for ' + (el.id || el.name || 'input') + ': ' + e);
+            }
           }
           if (saved.checked !== undefined && (el.type === 'checkbox' || el.type === 'radio')) {
             el.checked = saved.checked;
@@ -266,3 +270,12 @@
       restoreInputStateIn: restoreInputStateIn
     };
   }
+
+  document.addEventListener('document', function (e) {
+    var msg = e && e.detail;
+    if (!msg) { return; }
+    var root = document.documentElement;
+    if (!root) { return; }
+    if (msg.lang !== undefined && msg.lang !== null) { root.lang = String(msg.lang); }
+    if (msg.dir !== undefined && msg.dir !== null) { root.dir = String(msg.dir); }
+  });
