@@ -101,11 +101,28 @@ public struct TextField: ArenaBackedView {
 
 	/// every slot a stateless field names. the binding door leaves it nil.
 	private let headless: StatelessField?
+	/// the field's rendered `id`, when the binding door names one.
+	private let fieldID: String?
+	/// the field's posted `name`, when the binding door names one.
+	private let fieldName: String?
+	/// the event the binding door routes.
+	private let fieldEvent: HTMLEvent
 
-	public init(_ prompt: String, text: Binding<String>) {
+	/// the binding door: `id` and `name` render on the field and `event`
+	/// names what the client dispatches back to `text`.
+	public init(
+		_ prompt: String,
+		text: Binding<String>,
+		id: String? = nil,
+		name: String? = nil,
+		event: HTMLEvent = .input
+	) {
 		self.prompt = prompt
 		self.text = text
 		self.headless = nil
+		self.fieldID = id
+		self.fieldName = name
+		self.fieldEvent = event
 	}
 
 	/// the stateless string door.
@@ -179,15 +196,23 @@ public struct TextField: ArenaBackedView {
 		self.prompt = prompt
 		self.text = .constant(headless.value)
 		self.headless = headless
+		self.fieldID = nil
+		self.fieldName = nil
+		self.fieldEvent = .input
 	}
 
 	public var viewNode: ViewNode {
 		if let headless { return statelessFieldNode(prompt: prompt, slots: headless) }
 		return Input(placeholder: prompt, value: text.wrappedValue)
-			.attributes([.class(ClassName(ControlPart.input))])
-			.onInput { next in
-				text.wrappedValue = next
-			}
+			.attributes(
+				[.class(ClassName(ControlPart.input))]
+					+ (fieldID.map { [.id($0)] } ?? [])
+					+ (fieldName.map { [.name($0)] } ?? [])
+			)
+			.on(fieldEvent, outcome: { event in
+				text.wrappedValue = event.value ?? ""
+				return .refresh
+			})
 	}
 }
 
@@ -597,11 +622,13 @@ public struct Toggle: ArenaBackedView {
 		// the sheet's checkbox is a drawn box: the real input is visually
 		// hidden beside it, and `:checked ~ .checkbox__box` is what paints it,
 		// so the box must follow the input in document order.
-		let box = Input(type: .checkbox, checked: isOn.wrappedValue)
-			.attributes([.class(ClassName(ControlPart.checkboxInput))])
-			.onChange { next in
-				isOn.wrappedValue = (next == "true" || next == "on" || next == "1")
-			}
+		var bag: [ElementAttribute] = [.type("checkbox")]
+		if isOn.wrappedValue { bag.append(.flag(.checked)) }
+		bag.append(.class(ClassName(ControlPart.checkboxInput)))
+		let box = VoidElement(.input, bag, control: ControlBinding(event: .change, outcome: { event in
+			if let checked = event.checked { isOn.wrappedValue = checked }
+			return .refresh
+		}))
 		return Element(.label, [.class(ClassName(ControlClass.checkbox.cssClass))]) {
 			Group {
 				box
@@ -839,21 +866,42 @@ public struct Slider: ArenaBackedView {
 	public let bounds: ClosedRange<Double>
 	public let step: Double
 
+	/// the binding door's rendered `id`, when it names one.
+	private let bindingID: String?
+	/// the binding door's posted `name`, when it names one.
+	private let bindingName: String?
+	/// the event the binding door routes.
+	private let bindingEvent: HTMLEvent
+
 	/// every slot a stateless slider names. the binding door leaves it nil.
 	private struct Headless {
 		let value: Double
 		let id: ElementAttribute?
+		let name: String?
 		let componentID: ComponentID?
 		let disabled: Bool
-		let onChange: EventHandler?
+		let event: HTMLEvent
+		let onChange: OutcomeHandler?
 	}
 
 	private let headless: Headless?
 
-	public init(value: Binding<Double>, in bounds: ClosedRange<Double>, step: Double = 1) {
+	/// the binding door: `id` and `name` render on the range and `event`
+	/// names what the client dispatches back to `value`.
+	public init(
+		value: Binding<Double>,
+		in bounds: ClosedRange<Double>,
+		step: Double = 1,
+		id: String? = nil,
+		name: String? = nil,
+		event: HTMLEvent = .input
+	) {
 		self.value = value
 		self.bounds = bounds
 		self.step = step
+		self.bindingID = id
+		self.bindingName = name
+		self.bindingEvent = event
 		self.headless = nil
 	}
 
@@ -863,16 +911,43 @@ public struct Slider: ArenaBackedView {
 		in bounds: ClosedRange<Double>,
 		step: Double = 1,
 		id: String? = nil,
+		name: String? = nil,
 		disabled: Bool = false,
-		onChange: EventHandler? = nil
+		event: HTMLEvent = .input,
+		onChange: OutcomeHandler? = nil
 	) {
 		self.init(value: value, in: bounds, step: step, headless: Headless(
 			value: value,
 			id: id.map { ElementAttribute.id($0) },
+			name: name,
 			componentID: id.map { ComponentID(seed: $0) },
 			disabled: disabled,
+			event: event,
 			onChange: onChange
 		))
+	}
+
+	/// the wave-2 shim for the string door's old `EventHandler` handler; it
+	/// forwards to the outcome door and is deleted in W3-M06.
+	public init(
+		value: Double,
+		in bounds: ClosedRange<Double>,
+		step: Double = 1,
+		id: String? = nil,
+		disabled: Bool = false,
+		onChange: EventHandler? = nil
+	) {
+		self.init(
+			value: value,
+			in: bounds,
+			step: step,
+			id: id,
+			disabled: disabled,
+			event: .input,
+			onChange: onChange.map { handler in
+				{ @Sendable (event: EventData) async -> HandlerOutcome in .fragments(await handler(event)) }
+			}
+		)
 	}
 
 	/// the stateless target door: the range's id is the target's rendered
@@ -882,16 +957,42 @@ public struct Slider: ArenaBackedView {
 		in bounds: ClosedRange<Double>,
 		step: Double = 1,
 		id: some DOMTarget,
+		name: String? = nil,
 		disabled: Bool = false,
-		onChange: EventHandler? = nil
+		event: HTMLEvent = .input,
+		onChange: OutcomeHandler? = nil
 	) {
 		self.init(value: value, in: bounds, step: step, headless: Headless(
 			value: value,
 			id: ElementAttribute.id(id),
+			name: name,
 			componentID: ComponentID(id),
 			disabled: disabled,
+			event: event,
 			onChange: onChange
 		))
+	}
+
+	/// the wave-2 shim for the target door's old `EventHandler` handler.
+	public init(
+		value: Double,
+		in bounds: ClosedRange<Double>,
+		step: Double = 1,
+		id: some DOMTarget,
+		disabled: Bool = false,
+		onChange: EventHandler? = nil
+	) {
+		self.init(
+			value: value,
+			in: bounds,
+			step: step,
+			id: id,
+			disabled: disabled,
+			event: .input,
+			onChange: onChange.map { handler in
+				{ @Sendable (event: EventData) async -> HandlerOutcome in .fragments(await handler(event)) }
+			}
+		)
 	}
 
 	/// the stateless declaration-site door.
@@ -900,16 +1001,43 @@ public struct Slider: ArenaBackedView {
 		in bounds: ClosedRange<Double>,
 		step: Double = 1,
 		id: ElementID,
+		name: String? = nil,
 		disabled: Bool = false,
-		onChange: EventHandler? = nil
+		event: HTMLEvent = .input,
+		onChange: OutcomeHandler? = nil
 	) {
 		self.init(value: value, in: bounds, step: step, headless: Headless(
 			value: value,
 			id: ElementAttribute.id(id),
+			name: name,
 			componentID: ComponentID(id.token),
 			disabled: disabled,
+			event: event,
 			onChange: onChange
 		))
+	}
+
+	/// the wave-2 shim for the declaration-site door's old `EventHandler`
+	/// handler.
+	public init(
+		value: Double,
+		in bounds: ClosedRange<Double>,
+		step: Double = 1,
+		id: ElementID,
+		disabled: Bool = false,
+		onChange: EventHandler? = nil
+	) {
+		self.init(
+			value: value,
+			in: bounds,
+			step: step,
+			id: id,
+			disabled: disabled,
+			event: .input,
+			onChange: onChange.map { handler in
+				{ @Sendable (event: EventData) async -> HandlerOutcome in .fragments(await handler(event)) }
+			}
+		)
 	}
 
 	/// the one funnel every stateless door settles on: the value a caller
@@ -923,6 +1051,9 @@ public struct Slider: ArenaBackedView {
 		self.value = .constant(headless.value)
 		self.bounds = bounds
 		self.step = step
+		self.bindingID = nil
+		self.bindingName = nil
+		self.bindingEvent = .input
 		self.headless = headless
 	}
 
@@ -935,12 +1066,18 @@ public struct Slider: ArenaBackedView {
 			.step(Self.number(step)),
 			.value(Self.number(value.wrappedValue)),
 		]
-		let control = ControlBinding(event: .input, outcome: { event in
-			if let parsed = Double(event.value ?? "") {
-				value.wrappedValue = Swift.min(Swift.max(parsed, bounds.lowerBound), bounds.upperBound)
+			+ (bindingID.map { [.id($0)] } ?? [])
+			+ (bindingName.map { [.name($0)] } ?? [])
+		let control = ControlBinding(
+			id: bindingID.map { ComponentID(seed: $0) },
+			event: bindingEvent,
+			outcome: { event in
+				if let parsed = Double(event.value ?? "") {
+					value.wrappedValue = Swift.min(Swift.max(parsed, bounds.lowerBound), bounds.upperBound)
+				}
+				return .refresh
 			}
-			return .refresh
-		})
+		)
 		return VoidElement(.input, bag, control: control).viewNode
 	}
 
@@ -955,11 +1092,10 @@ public struct Slider: ArenaBackedView {
 			.value(Self.number(slots.value)),
 		]
 		if let id = slots.id { bag.append(id) }
+		if let name = slots.name { bag.append(.name(name)) }
 		if slots.disabled { bag.append(.flag(.disabled)) }
 		let control = slots.onChange.map { handler in
-			ControlBinding(id: slots.componentID, event: .input, outcome: { event in
-				.fragments(await handler(event))
-			})
+			ControlBinding(id: slots.componentID, event: slots.event, outcome: handler)
 		}
 		return VoidElement(.input, bag, control: control).viewNode
 	}

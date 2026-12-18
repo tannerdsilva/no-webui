@@ -88,6 +88,7 @@ public struct UploadZone: ArenaBackedView {
 	private let declaredRouting: (component: String, event: HTMLEvent)?
 	private let inputAttributes: [ElementAttribute]
 	private let onComplete: (@Sendable (UploadedFile) async throws -> Void)?
+	private let onCompleteOutcome: OutcomeHandler?
 	private let content: ViewNode
 
 	public init(
@@ -99,6 +100,7 @@ public struct UploadZone: ArenaBackedView {
 		declaredRouting: (component: String, event: HTMLEvent)? = nil,
 		inputAttributes: [ElementAttribute] = [.flag(.hidden)],
 		onComplete: (@Sendable (UploadedFile) async throws -> Void)? = nil,
+		onCompleteOutcome: OutcomeHandler? = nil,
 		@ViewBuilder content: () -> ViewNode
 	) {
 		self.id = id.map { ElementAttribute.id($0) }
@@ -110,6 +112,7 @@ public struct UploadZone: ArenaBackedView {
 		self.declaredRouting = declaredRouting
 		self.inputAttributes = inputAttributes
 		self.onComplete = onComplete
+		self.onCompleteOutcome = onCompleteOutcome
 		self.content = content()
 	}
 
@@ -124,6 +127,7 @@ public struct UploadZone: ArenaBackedView {
 		declaredRouting: (component: String, event: HTMLEvent)? = nil,
 		inputAttributes: [ElementAttribute] = [.flag(.hidden)],
 		onComplete: (@Sendable (UploadedFile) async throws -> Void)? = nil,
+		onCompleteOutcome: OutcomeHandler? = nil,
 		@ViewBuilder content: () -> ViewNode
 	) {
 		self.init(
@@ -136,6 +140,7 @@ public struct UploadZone: ArenaBackedView {
 			declaredRouting: declaredRouting,
 			inputAttributes: inputAttributes,
 			onComplete: onComplete,
+			onCompleteOutcome: onCompleteOutcome,
 			content: content()
 		)
 	}
@@ -154,6 +159,7 @@ public struct UploadZone: ArenaBackedView {
 		declaredRouting: (component: String, event: HTMLEvent)? = nil,
 		inputAttributes: [ElementAttribute] = [.flag(.hidden)],
 		onComplete: (@Sendable (UploadedFile) async throws -> Void)? = nil,
+		onCompleteOutcome: OutcomeHandler? = nil,
 		@ViewBuilder content: () -> ViewNode
 	) {
 		self.init(
@@ -166,6 +172,7 @@ public struct UploadZone: ArenaBackedView {
 			declaredRouting: declaredRouting,
 			inputAttributes: inputAttributes,
 			onComplete: onComplete,
+			onCompleteOutcome: onCompleteOutcome,
 			content: content()
 		)
 	}
@@ -180,6 +187,7 @@ public struct UploadZone: ArenaBackedView {
 		declaredRouting: (component: String, event: HTMLEvent)?,
 		inputAttributes: [ElementAttribute],
 		onComplete: (@Sendable (UploadedFile) async throws -> Void)?,
+		onCompleteOutcome: OutcomeHandler?,
 		content: ViewNode
 	) {
 		self.id = id
@@ -191,6 +199,7 @@ public struct UploadZone: ArenaBackedView {
 		self.declaredRouting = declaredRouting
 		self.inputAttributes = inputAttributes
 		self.onComplete = onComplete
+		self.onCompleteOutcome = onCompleteOutcome
 		self.content = content
 	}
 
@@ -199,8 +208,14 @@ public struct UploadZone: ArenaBackedView {
 	/// listens for the engine's `upload-complete`, and answers `.refresh` after
 	/// the handler runs. a frame without both `name` and `path` is malformed and
 	/// answers `.fragments([])` without calling the handler.
+	///
+	/// an ``onCompleteOutcome`` handler is preferred: it answers with its own
+	/// outcome and reads the frame itself.
 	private var completionBinding: ControlBinding? {
-		onComplete.map { action in
+		if let onCompleteOutcome {
+			return ControlBinding(id: componentID, event: .custom("upload-complete"), outcome: onCompleteOutcome)
+		}
+		return onComplete.map { action in
 			ControlBinding(id: componentID, event: .custom("upload-complete"), outcome: { event in
 				guard let name = event.string("name"), let path = event.string("path") else {
 					return .fragments([])
@@ -225,7 +240,7 @@ public struct UploadZone: ArenaBackedView {
 		// a zone that declares an event without a handler ships the routing pair
 		// as pure data — the same pair `wireControls` would fold in last, so the
 		// position matches the arena's. a handler's own binding owns the pair.
-		if let declaredRouting, onComplete == nil {
+		if let declaredRouting, onComplete == nil, onCompleteOutcome == nil {
 			attributes.append(.wire(Wire(ComponentID(seed: declaredRouting.component), on: declaredRouting.event)))
 		}
 
