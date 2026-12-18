@@ -325,3 +325,22 @@ public enum AcceptEncoding {
 	}
 }
 
+// MARK: - request header and cookie doors
+
+extension HTTPRequest {
+	/// the first value for `name` in the request headers, case-insensitive
+	/// (`HTTPHeaders.first(name:)`). nil when the header is absent.
+	public func header(_ name: String) -> String? {
+		headers.first(name: name)
+	}
+
+	/// the `Cookie` value for `name`. reads `cookies` first (the map the server
+	/// populates), then parses `header("cookie")` with `CookieParser.requestCookies`,
+	/// so a hand-built request works too. nil when absent or empty.
+	public func cookieValue(named name: String) -> String? {
+		let value = cookies[name] ?? header("cookie").flatMap { CookieParser.requestCookies($0)[name] }
+		guard let value, !value.isEmpty else { return nil }
+		return value
+	}
+}
+
