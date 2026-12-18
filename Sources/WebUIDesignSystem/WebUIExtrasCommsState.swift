@@ -37,16 +37,16 @@ public struct WebUIMention: View {
     /// (`targetId == "<id>"`, event `.click`); each option gets
     /// `id == "<id>-option-<index>"`.
     public let id: String?
-    public let onSelect: EventHandler?
+    public let onSelect: OutcomeHandler?
     /// the identity a typed door named; see ``ExtrasIdentity``.
     private let identity: ExtrasIdentity?
-    public init(text: String = "", options: [Option] = [], id: String? = nil, onSelect: EventHandler? = nil) {
+    public init(text: String = "", options: [Option] = [], id: String? = nil, onSelect: OutcomeHandler? = nil) {
         self.text = text; self.options = options; self.id = id; self.onSelect = onSelect
         self.identity = nil
     }
 
     /// the typed door: a declaration site names the dropdown and its options.
-    public init(text: String = "", options: [Option] = [], id: ElementID, onSelect: EventHandler? = nil) {
+    public init(text: String = "", options: [Option] = [], id: ElementID, onSelect: OutcomeHandler? = nil) {
         self.text = text; self.options = options; self.id = id.domID; self.onSelect = onSelect
         self.identity = .token(id.token)
     }
@@ -79,8 +79,7 @@ public struct WebUIMention: View {
     /// position the string builder spliced it.
     private var dropdownAttributes: [ElementAttribute] {
         var attributes: [ElementAttribute] = [.sheetClass(SheetClass.mentionDropdown)]
-        // temporary bridge: `onSelect` is still `EventHandler?`; the comms retype removes this wrap.
-        if let rootIdentity { attributes += rootIdentity.wiring(.click, onSelect.map { handler -> OutcomeHandler in { @Sendable event in .fragments(await handler(event)) } }) }
+        if let rootIdentity { attributes += rootIdentity.wiring(.click, onSelect) }
         return attributes
     }
 
@@ -103,16 +102,16 @@ public struct WebUIReactions: View {
     /// (`targetId == "<id>"`, event `.click`); each emoji gets
     /// `id == "<id>-r-<index>"`.
     public let id: String?
-    public let onChange: EventHandler?
+    public let onChange: OutcomeHandler?
     /// the identity a typed door named; see ``ExtrasIdentity``.
     private let identity: ExtrasIdentity?
-    public init(reactions: [Reaction], id: String? = nil, onChange: EventHandler? = nil) {
+    public init(reactions: [Reaction], id: String? = nil, onChange: OutcomeHandler? = nil) {
         self.reactions = reactions; self.id = id; self.onChange = onChange
         self.identity = nil
     }
 
     /// the typed door: a declaration site names the root and its emoji.
-    public init(reactions: [Reaction], id: ElementID, onChange: EventHandler? = nil) {
+    public init(reactions: [Reaction], id: ElementID, onChange: OutcomeHandler? = nil) {
         self.reactions = reactions; self.id = id.domID; self.onChange = onChange
         self.identity = .token(id.token)
     }
@@ -141,8 +140,7 @@ public struct WebUIReactions: View {
 
     private var rootAttributes: [ElementAttribute] {
         var attributes: [ElementAttribute] = [.sheetClass(SheetClass.reactions)]
-        // temporary bridge: `onChange` is still `EventHandler?`; the comms retype removes this wrap.
-        if let rootIdentity { attributes += rootIdentity.wiring(.click, onChange.map { handler -> OutcomeHandler in { @Sendable event in .fragments(await handler(event)) } }) }
+        if let rootIdentity { attributes += rootIdentity.wiring(.click, onChange) }
         return attributes
     }
 
@@ -186,8 +184,8 @@ public struct WebUINotification: View {
     public let read: Bool
     public let icon: IconName?
     public let id: String?
-    public let onTap: EventHandler?
-    public init(title: String? = nil, text: String, time: String = "", read: Bool = false, icon: IconName? = nil, id: String? = nil, onTap: EventHandler? = nil) {
+    public let onTap: OutcomeHandler?
+    public init(title: String? = nil, text: String, time: String = "", read: Bool = false, icon: IconName? = nil, id: String? = nil, onTap: OutcomeHandler? = nil) {
         self.title = title; self.text = text; self.time = time; self.read = read; self.icon = icon; self.id = id; self.onTap = onTap
     }
 
@@ -218,7 +216,7 @@ public struct WebUINotification: View {
         var attributes: [ElementAttribute] = [
             .class(ClassName(SheetClass.notification.css + (read ? " " + SheetClass.notificationRead.css : ""))),
         ]
-        if let id { attributes += wiredControlAttributeList(id: id, event: .click, handler: onTap) }
+        if let id { attributes += wiredControlAttributeList(id: id, event: .click, outcome: onTap) }
         return attributes
     }
 }
@@ -242,8 +240,8 @@ public struct WebUIBell: View {
     public let count: Int
     public let icon: IconName
     public let id: String?
-    public let onTap: EventHandler?
-    public init(count: Int = 0, icon: IconName = .bell, id: String? = nil, onTap: EventHandler? = nil) {
+    public let onTap: OutcomeHandler?
+    public init(count: Int = 0, icon: IconName = .bell, id: String? = nil, onTap: OutcomeHandler? = nil) {
         self.count = count; self.icon = icon; self.id = id; self.onTap = onTap
     }
 
@@ -262,7 +260,7 @@ public struct WebUIBell: View {
     /// the string builder emitted them in.
     private var rootAttributes: [ElementAttribute] {
         var attributes: [ElementAttribute] = [.sheetClass(SheetClass.bell)]
-        if let id { attributes += wiredControlAttributeList(id: id, event: .click, handler: onTap) }
+        if let id { attributes += wiredControlAttributeList(id: id, event: .click, outcome: onTap) }
         let name = RenderContext.currentStrings.notifications
             + (count > 0 ? RenderContext.currentStrings.unreadCount(count) : "")
         attributes.append(.aria([.label(name)]))
@@ -704,28 +702,6 @@ public struct WebUIMessageScroller: View {
         self.ariaLabel = ariaLabel
         self.scrollKey = scrollKey
         self.children = content
-    }
-
-    /// the compatibility door for a caller that still holds erased views.
-    ///
-    /// each child becomes the node it would have bridged to, which renders the
-    /// same bytes; the `[ViewNode]` door above is the 11.0 spelling.
-    public init(
-        height: String = "20rem",
-        id: String? = nil,
-        fade: Bool = true,
-        ariaLabel: String = WebUIStrings.english.messages,
-        scrollKey: String? = nil,
-        content: [any View]
-    ) {
-        self.init(
-            height: height,
-            id: id,
-            fade: fade,
-            ariaLabel: ariaLabel,
-            scrollKey: scrollKey,
-            content: content.map { $0.viewNode }
-        )
     }
 
     public var body: some View {

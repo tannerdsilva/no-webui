@@ -196,7 +196,7 @@ struct DesignSystemDataIdentityTests {
 
 	@Test("carousel: the slides and their dots address one minted set")
 	func carouselIDs() {
-		let html = WebUICarousel(id: "car", label: "Slides", slides: [Text("one"), Text("two")]).markup.html
+		let html = WebUICarousel(id: "car", label: "Slides", slides: [Text("one").viewNode, Text("two").viewNode]).markup.html
 		let ids = values(of: "id", in: html)
 		let slides = ids.filter(isMinted)
 

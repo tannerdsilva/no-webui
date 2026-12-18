@@ -745,7 +745,7 @@ func tagSelfWires() {
 
 @Test("WebUIReactions self-wires emoji")
 func reactionsSelfWires() {
-    let v = WebUIReactions(reactions: [.init("👍", count: 1)], id: "rx", onChange: { _ in [] })
+    let v = WebUIReactions(reactions: [.init("👍", count: 1)], id: "rx", onChange: { _ in .fragments([]) })
     let h = v.markup.html
     #expect(h.contains("data-component-id=\"\(ComponentID(seed: "rx").value)\""))
     #expect(h.contains("id=\"rx-r-0\""))
@@ -753,21 +753,21 @@ func reactionsSelfWires() {
 
 @Test("WebUINotification self-wires on tap")
 func notificationSelfWires() {
-    let v = WebUINotification(text: "n", id: "nt", onTap: { _ in [] })
+    let v = WebUINotification(text: "n", id: "nt", onTap: { _ in .fragments([]) })
     let h = v.markup.html
     #expect(h.contains("data-component-id=\"\(ComponentID(seed: "nt").value)\""))
 }
 
 @Test("WebUIBell self-wires on tap")
 func bellSelfWires() {
-    let v = WebUIBell(count: 1, id: "b", onTap: { _ in [] })
+    let v = WebUIBell(count: 1, id: "b", onTap: { _ in .fragments([]) })
     let h = v.markup.html
     #expect(h.contains("data-component-id=\"\(ComponentID(seed: "b").value)\""))
 }
 
 @Test("WebUIMention self-wires options")
 func mentionSelfWires() {
-    let v = WebUIMention(options: [.init("Alice", handle: "@a")], id: "mn", onSelect: { _ in [] })
+    let v = WebUIMention(options: [.init("Alice", handle: "@a")], id: "mn", onSelect: { _ in .fragments([]) })
     let h = v.markup.html
     #expect(h.contains("data-component-id=\"\(ComponentID(seed: "mn").value)\""))
     #expect(h.contains("id=\"mn-option-0\""))

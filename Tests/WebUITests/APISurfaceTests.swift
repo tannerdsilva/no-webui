@@ -434,8 +434,8 @@ func componentSurfacePins() {
 	#expect(unsafeFeed.contains("&lt;1m"))
 // p2 chat set: the sheet's chat family plus the scroller/marker/attachment.
 	let scroller = rendered(WebUIMessageScroller(height: "18rem", id: "sc", ariaLabel: "Thread", content: [
-		Text("first"),
-		Text("second")
+		Text("first").viewNode,
+		Text("second").viewNode
 	]))
 	#expect(scroller.contains("scroll-area scroll-area--reverse scroll-area--fade-y"))
 	#expect(scroller.contains("role=\"log\""))
@@ -446,7 +446,7 @@ func componentSurfacePins() {
 	let firstAt = scroller.range(of: "first")!
 	let secondAt = scroller.range(of: "second")!
 	#expect(secondAt.lowerBound < firstAt.lowerBound)
-	#expect(!rendered(WebUIMessageScroller(fade: false, content: [Text("x")])).contains("scroll-area--fade-y"))
+	#expect(!rendered(WebUIMessageScroller(fade: false, content: [Text("x").viewNode])).contains("scroll-area--fade-y"))
 
 	let marker = rendered(WebUIMarker("Today"))
 	#expect(marker.contains("class=\"marker\""))
@@ -951,7 +951,7 @@ func erasedContentSurvivorsPin() {
 	// renders children back to front), so both take the one documented door.
 	let item: WebUIItem = WebUIItem(title: "x", actions: [Button("a").viewNode])
 	#expect(item.markup.html.contains("list__action"))
-	let scroller: WebUIMessageScroller = WebUIMessageScroller(content: [Text("a"), Text("b")])
+	let scroller: WebUIMessageScroller = WebUIMessageScroller(content: [Text("a").viewNode, Text("b").viewNode])
 	#expect(scroller.markup.html.contains("scroll-area--reverse"))
 	let table: WebUITable<String> = WebUITable<String>(headers: ["h"], rows: [[Text("c")]])
 	#expect(table.markup.html.contains("<table"))

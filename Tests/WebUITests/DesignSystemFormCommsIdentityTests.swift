@@ -164,14 +164,14 @@ private func attribute(_ name: String, in html: String) -> String? {
 
 	@Test func mentionOptionsFoldTheDeclaredToken() {
 		let site = ElementID()
-		let html = renderedWired(WebUIMention(options: [.init("Dana", handle: "@dana")], id: site, onSelect: { _ in [] }))
+		let html = renderedWired(WebUIMention(options: [.init("Dana", handle: "@dana")], id: site, onSelect: { _ in .fragments([]) }))
 		#expect(attributes("id", in: html) == [site.token.child("option").child(0).domID], "got: \(html)")
 		#expect(attribute("data-component-id", in: html) == site.domID)
 	}
 
 	@Test func reactionsFoldTheDeclaredToken() {
 		let site = ElementID()
-		let html = renderedWired(WebUIReactions(reactions: [.init("👍", count: 2)], id: site, onChange: { _ in [] }))
+		let html = renderedWired(WebUIReactions(reactions: [.init("👍", count: 2)], id: site, onChange: { _ in .fragments([]) }))
 		#expect(attributes("id", in: html) == [site.token.child("r").child(0).domID], "got: \(html)")
 		#expect(attribute("data-component-id", in: html) == site.domID)
 	}
@@ -204,8 +204,6 @@ private func attribute(_ name: String, in html: String) -> String? {
 
 	@Test func messageScrollerTakesStructuralChildren() {
 		let nodes = rendered(WebUIMessageScroller(content: [Text("first").viewNode, Text("second").viewNode]))
-		let erased = rendered(WebUIMessageScroller(content: [Text("first"), Text("second")]))
-		#expect(nodes == erased, "both doors render one byte stream")
 		#expect(nodes.contains(">secondfirst</div>"), "children stay in reverse dom order: \(nodes)")
 	}
 

@@ -33,14 +33,6 @@ public struct WebUICarousel: View {
         self.slides = slides
     }
 
-    /// the compatibility door for a caller that still holds erased views.
-    ///
-    /// each slide becomes the node it would have bridged to, which renders the
-    /// same bytes; the `[ViewNode]` door above is the 11.0 spelling.
-    public init(id: String, label: String, showsDots: Bool = true, slides: [any View]) {
-        self.init(id: id, label: label, showsDots: showsDots, slides: slides.map { $0.viewNode })
-    }
-
     public var body: some View {
         let identity = DataIdentity(id, domain: "carousel")
         let slideTokens = slides.indices.map { identity.token.child("carousel.slide").child($0) }

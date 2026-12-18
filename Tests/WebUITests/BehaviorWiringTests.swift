@@ -108,10 +108,10 @@ struct BehaviorWiringTests {
 
 	@Test("WebUIMessageScroller: the viewport follows and takes a key only when one is given")
 	func messageScrollerWiring() {
-		let plain = html(WebUIMessageScroller(content: [Text("line")]))
+		let plain = html(WebUIMessageScroller(content: [Text("line").viewNode]))
 		#expect(plain.contains("data-follow=\"bottom\""), "the scroller follows by default: \(plain)")
 		#expect(!plain.contains("data-scroll-key"), "no key, no per-key memory: \(plain)")
-		let keyed = html(WebUIMessageScroller(scrollKey: "thread", content: [Text("line")]))
+		let keyed = html(WebUIMessageScroller(scrollKey: "thread", content: [Text("line").viewNode]))
 		#expect(keyed.contains("data-scroll-key=\"thread\""), "the key is emitted as given: \(keyed)")
 	}
 

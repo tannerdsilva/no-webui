@@ -35,7 +35,7 @@ private func renderedWired(_ view: @autoclosure () -> some View) -> String {
 	}
 
 	@Test func mentionRootCarriesTheWiredPair() {
-		let html = renderedWired(WebUIMention(options: [.init("Dana", handle: "@dana")], id: "mn", onSelect: { _ in [] }))
+		let html = renderedWired(WebUIMention(options: [.init("Dana", handle: "@dana")], id: "mn", onSelect: { _ in .fragments([]) }))
 		#expect(html.hasPrefix("<div class=\"mention-dropdown\" data-component-id=\"\(ComponentID(seed: "mn").value)\" data-event=\"click\">"))
 	}
 
@@ -44,7 +44,7 @@ private func renderedWired(_ view: @autoclosure () -> some View) -> String {
 		#expect(plain.hasPrefix("<div class=\"reactions\">"))
 		#expect(plain.contains("<span class=\"reactions__count\">2</span>"))
 		#expect(plain.contains("<button class=\"reactions__more\" aria-label=\"Add reaction\">＋</button>"))
-		let wired = renderedWired(WebUIReactions(reactions: [.init("👍", count: 2)], id: "rx", onChange: { _ in [] }))
+		let wired = renderedWired(WebUIReactions(reactions: [.init("👍", count: 2)], id: "rx", onChange: { _ in .fragments([]) }))
 		#expect(wired.hasPrefix("<div class=\"reactions\" data-component-id=\"\(ComponentID(seed: "rx").value)\" data-event=\"click\">"))
 	}
 
@@ -59,7 +59,7 @@ private func renderedWired(_ view: @autoclosure () -> some View) -> String {
 		let html = rendered(WebUINotification(title: "T", text: "x", read: true, icon: .bell))
 		#expect(html.hasPrefix("<div class=\"notification notification--read\">"))
 		#expect(html.contains("<span class=\"notification__icon\"><svg"))
-		let wired = renderedWired(WebUINotification(text: "x", id: "n1", onTap: { _ in [] }))
+		let wired = renderedWired(WebUINotification(text: "x", id: "n1", onTap: { _ in .fragments([]) }))
 		#expect(wired.hasPrefix("<div class=\"notification\" data-component-id=\"\(ComponentID(seed: "n1").value)\" data-event=\"click\">"))
 	}
 
@@ -72,7 +72,7 @@ private func renderedWired(_ view: @autoclosure () -> some View) -> String {
 		let plain = rendered(WebUIBell(count: 7))
 		#expect(plain.hasPrefix("<button class=\"bell\" aria-label=\"Notifications, 7 unread\">"))
 		#expect(plain.contains("<span class=\"bell__badge\">7</span>"))
-		let wired = renderedWired(WebUIBell(count: 3, id: "bl", onTap: { _ in [] }))
+		let wired = renderedWired(WebUIBell(count: 3, id: "bl", onTap: { _ in .fragments([]) }))
 		#expect(wired.hasPrefix("<button class=\"bell\" data-component-id=\"\(ComponentID(seed: "bl").value)\" data-event=\"click\" aria-label=\"Notifications, 3 unread\">"))
 	}
 
@@ -152,7 +152,7 @@ private func renderedWired(_ view: @autoclosure () -> some View) -> String {
 	}
 
 	@Test func messageScrollerKeepsItsAttributeOrder() {
-		let html = rendered(WebUIMessageScroller(height: "18rem", id: "sc", ariaLabel: "Thread", scrollKey: "k1", content: [Text("first"), Text("second")]))
+		let html = rendered(WebUIMessageScroller(height: "18rem", id: "sc", ariaLabel: "Thread", scrollKey: "k1", content: [Text("first").viewNode, Text("second").viewNode]))
 		#expect(html.hasPrefix("<div class=\"scroll-area scroll-area--reverse scroll-area--fade-y\" id=\"sc\" data-follow=\"bottom\" data-scroll-key=\"k1\" style=\"height: 18rem; max-height: 18rem\" role=\"log\" aria-live=\"polite\" aria-label=\"Thread\" tabindex=\"0\">"))
 		// bottom-anchored layout: children emit in reverse dom order
 		#expect(html.contains(">secondfirst</div>"))

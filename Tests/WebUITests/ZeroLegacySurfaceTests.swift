@@ -196,25 +196,6 @@ struct ZeroLegacySurfaceTests {
 						"""
 				),
 				Allowance(
-					path: "Sources/WebUIDesignSystem/WebUIExtrasCommsState.swift",
-					count: 1,
-					why: """
-						`WebUIMessageScroller.init(content:)` — the documented compatibility \
-						parameter so a caller holding `[any View]` still compiles; the stored \
-						array is `[ViewNode]`, and the `[ViewNode]` initializer is the typed door.
-						"""
-				),
-				Allowance(
-					path: "Sources/WebUIDesignSystem/WebUIExtrasLongTail.swift",
-					count: 1,
-					why: """
-						`WebUICarousel.slides` and its `[any View]` initializer — the \
-						runtime-heterogeneous slide list. U25c adds the `[ViewNode]` door and \
-						converts the block call site, keeping this compatibility initializer \
-						(the `WebUITable`/`WebUIMessageScroller` precedent).
-						"""
-				),
-				Allowance(
 					path: "Sources/WebUIWire/ElementBuilder.swift",
 					count: 1,
 					why: """

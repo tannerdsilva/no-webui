@@ -879,12 +879,12 @@ struct SmokePage: SceneStatefulPage {
 							Heading("Scroll-snap", level: .h3)
 							Paragraph("Focus the track and press the arrow keys — it scrolls natively, with no script.")
 						}
-						.padding(4),
+						.padding(4).viewNode,
 						VStack(alignment: .leading, spacing: 2) {
 							Heading("Dots are anchors", level: .h3)
 							Paragraph("They jump to a slide; tracking the current one would need script, so it is not claimed.")
 						}
-						.padding(4),
+						.padding(4).viewNode,
 						])
 						.testHook(SmokeHook.smokeCarousel)
 				}
