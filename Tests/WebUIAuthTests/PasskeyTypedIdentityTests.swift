@@ -194,13 +194,21 @@ private func attribute(_ name: String, in tag: String) -> String? {
 		#expect(pair.validate(secret: secret, now: pinnedNow))
 	}
 
-	@Test("the bare door keeps its bytes: no label, no name, no csrf")
-	func bareDoorIsUnchanged() {
-		let html = PasskeyAutofill(ceremony: authenticationCeremony(), endpoint: "/x").markup.html
+	@Test("the bare door keeps its shape: no label, no name, no csrf")
+	func bareDoorIsUnchanged() throws {
+		let ceremony = authenticationCeremony()
+		let html = PasskeyAutofill(ceremony: ceremony, endpoint: "/x").markup.html
 		#expect(openingTag("label", in: html) == nil)
 		#expect(!html.contains("name=\"username\""))
 		#expect(!html.contains("data-csrf"))
 		#expect(html.contains("data-webui-passkey-autofill=\"signin\""))
+		#expect(!html.contains("<div class=\"webui-passkey\">"))
+		let optionsID = PasskeyMarkup.optionsID(for: ceremony.optionsJSON, kind: "autofill")
+		let input = try #require(openingTag("input", in: html))
+		let paragraph = try #require(openingTag("p", in: html))
+		let errorID = try #require(attribute("id", in: paragraph))
+		#expect(errorID == PasskeyMarkup.errorToken(for: optionsID).domID)
+		#expect(attribute("aria-describedby", in: input) == errorID)
 	}
 }
 
@@ -227,9 +235,13 @@ private func attribute(_ name: String, in tag: String) -> String? {
 			ceremony: registrationCeremony(), endpoint: "/x", csrfToken: "tok\"en&<1>"
 		).markup.html
 		#expect(html.contains("data-csrf=\"tok&quot;en&amp;&lt;1&gt;\""))
-		// the error paragraph's id is still the options suffix on this door.
+		// the error paragraph's id is the minted token, equal to the control's
+		// describedby and never an options-block suffix.
+		let button = try #require(openingTag("button", in: html))
 		let error = try #require(openingTag("p", in: html))
 		let errorID = try #require(attribute("id", in: error))
-		#expect(errorID.hasSuffix("-error"))
+		#expect(errorID.hasPrefix("i-"))
+		#expect(!errorID.hasSuffix("-error"))
+		#expect(attribute("aria-describedby", in: button) == errorID)
 	}
 }

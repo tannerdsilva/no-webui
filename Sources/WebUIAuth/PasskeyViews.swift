@@ -72,38 +72,6 @@ public struct PasskeyCSRF: Sendable, Hashable {
 	}
 }
 
-// MARK: - PasskeyErrorIdentity
-
-/// the element id a passkey control's error paragraph renders under.
-///
-/// one identity feeds both ends of the pair: the paragraph's `id=` and the
-/// control's `aria-describedby`. the legacy doors keep the options-block
-/// suffix (`<options>-error`); the typed doors derive the id structurally
-/// from the control's own declaration-site token, so no string is folded from
-/// another string.
-enum PasskeyErrorIdentity: Sendable, Hashable {
-	/// `<optionsID>-error` — the legacy options-block pair.
-	case options(String)
-	/// a child token of the control's own declaration-site id.
-	case token(IDToken)
-
-	/// the paragraph's `id=` attribute.
-	var attribute: ElementAttribute {
-		switch self {
-		case .options(let optionsID): return .id(optionsID + "-error")
-		case .token(let token): return .idToken(token)
-		}
-	}
-
-	/// the control's `aria-describedby` reference — the same id.
-	var aria: Aria {
-		switch self {
-		case .options(let optionsID): return .describedby(optionsID + "-error")
-		case .token(let token): return .describedbyToken(token)
-		}
-	}
-}
-
 // MARK: - PasskeyMarkup
 
 /// the one place the views' bytes are written, so the button and the autofill
@@ -158,22 +126,26 @@ enum PasskeyMarkup {
 		return out
 	}
 
-	/// the data and aria attributes both controls share — endpoint, options id,
-	/// the csrf token only when a host passed one, and the error paragraph the
-	/// bridge reveals — as the typed attribute bag the serializer escapes.
+	/// the deterministic error-paragraph token for one options block: distinct
+	/// per kind (`<optionsID>` already ends in `-button` / `-autofill`), stable
+	/// across renders of the same ceremony.
+	static func errorToken(for optionsID: String) -> IDToken {
+		MintedDOMTarget("passkey-error:" + optionsID).token
+	}
+
+	/// the data and aria attributes both controls share, in the pinned order:
+	/// endpoint, options id, csrf token (only when given), `between` (the
+	/// button's `class` and `data-testid`), then `aria-describedby` pointing at
+	/// the error paragraph's token.
 	///
-	/// this was a pre-rendered attribute string; the bag is its typed
-	/// equivalent. the order is the string's order (it is part of the pinned
-	/// markup), and every value is escaped at `ElementAttribute.parsed()` — the
-	/// one door — so a data payload cannot ship unescaped.
-	///
-	/// `error` is the one identity both ends of the describedby pair read: the
-	/// paragraph's `id=` and the control's `aria-describedby`.
+	/// every value is escaped at `ElementAttribute.parsed()` — the one door —
+	/// so a data payload cannot ship unescaped.
 	static func controlAttributes(
 		endpoint: String,
 		optionsID: String,
 		csrfToken: String?,
-		error: PasskeyErrorIdentity
+		errorToken: IDToken,
+		between: [ElementAttribute] = []
 	) -> [ElementAttribute] {
 		var bag: [ElementAttribute] = [
 			.data(name: "endpoint", value: endpoint),
@@ -182,7 +154,8 @@ enum PasskeyMarkup {
 		if let csrfToken {
 			bag.append(.data(name: "csrf", value: csrfToken))
 		}
-		bag.append(.aria([error.aria]))
+		bag.append(contentsOf: between)
+		bag.append(.aria([.describedbyToken(errorToken)]))
 		return bag
 	}
 
@@ -233,8 +206,16 @@ private struct PasskeyRuntimeScript: View {
 /// the generated `SheetClass` catalog lives above the wire leaf, so the host
 /// names its own vocabulary here and spells the token once.
 enum PasskeyClass: String, Sendable, CSSClass {
+	/// the single wrapping root of a passkey control.
+	case root = "webui-passkey"
 	/// the `role="alert"` paragraph the bridge fills in and reveals.
 	case error = "webui-passkey-error"
+
+	/// the root token as a `ClassName` for the wrapping `div`.
+	///
+	/// spelled through the case itself so the wrapping markup never repeats the
+	/// class string.
+	static var wrapper: ClassName { ClassName(root) }
 }
 
 /// the `role="alert"` paragraph the bridge fills in and reveals.
@@ -243,13 +224,13 @@ enum PasskeyClass: String, Sendable, CSSClass {
 /// entries in the one attribute vocabulary, so the paragraph's bytes are the
 /// serializer's and not a hand-built string.
 private struct PasskeyErrorParagraph: View {
-	let error: PasskeyErrorIdentity
+	let token: IDToken
 
 	var body: some View {
 		Element(
 			.p,
 			[
-				error.attribute,
+				.idToken(token),
 				.class(ClassName(PasskeyClass.error)),
 				.role(.alert),
 				.flag(.hidden),
@@ -258,15 +239,43 @@ private struct PasskeyErrorParagraph: View {
 	}
 }
 
+// MARK: - PasskeyButtonVariant
+
+/// the appearance a passkey button takes: the same sheet control tokens a
+/// `ButtonStyle` contributes (`button` plus one variant class).
+public enum PasskeyButtonVariant: Sendable, ButtonStyle {
+	case primary, secondary, outline, ghost, danger
+
+	public var controlClasses: [ControlClass] {
+		switch self {
+		case .primary: return [.button, .buttonPrimary]
+		case .secondary: return [.button, .buttonSecondary]
+		case .outline: return [.button, .buttonOutline]
+		case .ghost: return [.button, .buttonGhost]
+		case .danger: return [.button, .buttonDanger]
+		}
+	}
+
+	public var staticClassBytes: StaticString? {
+		switch self {
+		case .primary: return "button button--primary"
+		case .secondary: return "button button--secondary"
+		case .outline: return "button button--outline"
+		case .ghost: return "button button--ghost"
+		case .danger: return "button button--danger"
+		}
+	}
+}
+
 // MARK: - PasskeyButton
 
 /// a button that runs one passkey ceremony in the browser and POSTs the answer
 /// to `endpoint`.
 ///
-/// the markup is fixed: an inert `application/json` options block, the control,
-/// the error paragraph the bridge reveals, and the bridge's script tag. the
-/// options block's id is the options hash, so rendering the same ceremony twice
-/// produces the same bytes.
+/// the markup is fixed: one wrapping `<div class="webui-passkey">` root holds an
+/// inert `application/json` options block, the control, the error paragraph the
+/// bridge reveals, and the bridge's script tag. the options block's id is the
+/// options hash, so rendering the same ceremony twice produces the same bytes.
 ///
 /// the bridge needs no nonce: the framework's default content security policy
 /// names `'self'` (`ClientBoot.swift`), which an external same-origin script
@@ -279,46 +288,99 @@ public struct PasskeyButton<C: PasskeyCeremonyKind>: View {
 	private let endpoint: String
 	/// the csrf token, when the host's endpoint is protected by one.
 	private let csrfToken: String?
+	/// an extra host class merged after the variant's tokens.
+	private let className: ClassName?
+	/// the sheet appearance; `.primary` when nil.
+	private let variant: PasskeyButtonVariant
+	/// the opt-in `data-testid` hook a gate addresses.
+	private let testHook: (any TestHook)?
 
-	public init(_ label: String? = nil, ceremony: C, endpoint: String, csrfToken: String? = nil) {
+	public init(
+		_ label: String? = nil,
+		ceremony: C,
+		endpoint: String,
+		csrfToken: String? = nil,
+		class className: ClassName? = nil,
+		variant: PasskeyButtonVariant = .primary,
+		testHook: (any TestHook)? = nil
+	) {
 		self.label = label
 		self.ceremony = ceremony
 		self.endpoint = endpoint
 		self.csrfToken = csrfToken
+		self.className = className
+		self.variant = variant
+		self.testHook = testHook
 	}
 
 	/// the typed csrf door: the token arrives paired with the scope it was
 	/// minted for, so the scope travels with the declaration instead of being
 	/// dropped at the call site. the server validates the token against that
 	/// scope, which is what makes a mismatch a rejection rather than a leak.
-	public init(_ label: String? = nil, ceremony: C, endpoint: String, csrf: PasskeyCSRF) {
-		self.init(label, ceremony: ceremony, endpoint: endpoint, csrfToken: csrf.token)
+	public init(
+		_ label: String? = nil,
+		ceremony: C,
+		endpoint: String,
+		csrf: PasskeyCSRF,
+		class className: ClassName? = nil,
+		variant: PasskeyButtonVariant = .primary,
+		testHook: (any TestHook)? = nil
+	) {
+		self.init(
+			label,
+			ceremony: ceremony,
+			endpoint: endpoint,
+			csrfToken: csrf.token,
+			class: className,
+			variant: variant,
+			testHook: testHook
+		)
+	}
+
+	/// the button's merged class: the variant's tokens, then the host's class
+	/// when one was given, space-joined into one token.
+	private var mergedClass: ClassName? {
+		var tokens = variant.controlClasses.map { $0.cssClass }
+		if let className { tokens.append(className.value) }
+		let merged = tokens.joined(separator: " ")
+		return merged.isEmpty ? nil : ClassName(merged)
 	}
 
 	/// the control's attributes: `type`, the ceremony mode, then the shared
-	/// pair (endpoint, options id, csrf, describedby), in the pinned order.
-	private func attributes(optionsID: String, error: PasskeyErrorIdentity) -> [ElementAttribute] {
-		[
+	/// pair (endpoint, options id, csrf, class, test hook, describedby), in the
+	/// pinned order.
+	private func attributes(optionsID: String, errorToken: IDToken) -> [ElementAttribute] {
+		var between: [ElementAttribute] = []
+		if let mergedClass {
+			between.append(.class(mergedClass))
+		}
+		if let testHook {
+			between.append(.testHook(testHook.testID))
+		}
+		return [
 			.type("button"),
 			.data(name: "webui-passkey", value: C.mode.rawValue),
 		] + PasskeyMarkup.controlAttributes(
 			endpoint: endpoint,
 			optionsID: optionsID,
 			csrfToken: csrfToken,
-			error: error
+			errorToken: errorToken,
+			between: between
 		)
 	}
 
 	@ViewBuilder
 	public var body: some View {
-		let id = PasskeyMarkup.optionsID(for: ceremony.optionsJSON, kind: "button")
-		let error = PasskeyErrorIdentity.options(id)
-		PasskeyOptionsScript(optionsJSON: ceremony.optionsJSON, id: id)
-		Element(.button, attributes(optionsID: id, error: error)) {
-			Text(label ?? C.defaultLabel)
+		let optionsID = PasskeyMarkup.optionsID(for: ceremony.optionsJSON, kind: "button")
+		let errorToken = PasskeyMarkup.errorToken(for: optionsID)
+		Element(.div, [.class(PasskeyClass.wrapper)]) {
+			PasskeyOptionsScript(optionsJSON: ceremony.optionsJSON, id: optionsID)
+			Element(.button, attributes(optionsID: optionsID, errorToken: errorToken)) {
+				Text(label ?? C.defaultLabel)
+			}
+			PasskeyErrorParagraph(token: errorToken)
+			PasskeyRuntimeScript()
 		}
-		PasskeyErrorParagraph(error: error)
-		PasskeyRuntimeScript()
 	}
 }
 
@@ -332,8 +394,9 @@ public struct PasskeyButton<C: PasskeyCeremonyKind>: View {
 /// mode, so an autofill field over a registration ceremony is honest about what
 /// it runs rather than silently pretending to sign in.
 ///
-/// two doors. the bare door is the original input-only control and keeps its
-/// bytes. the labelled door pairs a visible `<label for>` with the input
+/// two doors. the bare door is the original input-only control: no wrapping
+/// root, no label, no name, a bare csrf string, and an error paragraph token
+/// minted from the options id. the labelled door pairs a visible `<label for>` with the input
 /// through one declaration-site `ElementID`, posts the typed
 /// ``PasskeyField/username`` wire name, derives the error paragraph's id from
 /// the same token, and takes a csrf token only as a scope-paired
@@ -390,7 +453,7 @@ public struct PasskeyAutofill<C: PasskeyCeremonyKind>: View {
 
 	/// the field's attributes: `type`, the autofill hint, the placeholder, the
 	/// ceremony mode, then the shared pair — in the pinned order.
-	private func attributes(optionsID: String, error: PasskeyErrorIdentity) -> [ElementAttribute] {
+	private func attributes(optionsID: String, errorToken: IDToken) -> [ElementAttribute] {
 		[
 			.type("text"),
 			.autocomplete("username webauthn"),
@@ -400,7 +463,7 @@ public struct PasskeyAutofill<C: PasskeyCeremonyKind>: View {
 			endpoint: endpoint,
 			optionsID: optionsID,
 			csrfToken: csrfToken,
-			error: error
+			errorToken: errorToken
 		)
 	}
 
@@ -409,13 +472,13 @@ public struct PasskeyAutofill<C: PasskeyCeremonyKind>: View {
 	private func labelledAttributes(
 		optionsID: String,
 		fieldID: ElementID,
-		error: PasskeyErrorIdentity
+		errorToken: IDToken
 	) -> [ElementAttribute] {
 		var bag: [ElementAttribute] = [
 			.id(fieldID),
 			.name(PasskeyField.username.wireName),
 		]
-		bag += attributes(optionsID: optionsID, error: error)
+		bag += attributes(optionsID: optionsID, errorToken: errorToken)
 		return bag
 	}
 
@@ -424,16 +487,16 @@ public struct PasskeyAutofill<C: PasskeyCeremonyKind>: View {
 		let optionsID = PasskeyMarkup.optionsID(for: ceremony.optionsJSON, kind: "autofill")
 		PasskeyOptionsScript(optionsJSON: ceremony.optionsJSON, id: optionsID)
 		if let fieldID, let label {
-			let error = PasskeyErrorIdentity.token(fieldID.token.child("error"))
+			let errorToken = fieldID.token.child("error")
 			Element(.label, [.for(fieldID)]) {
 				Text(label)
 			}
-			VoidElement(.input, labelledAttributes(optionsID: optionsID, fieldID: fieldID, error: error))
-			PasskeyErrorParagraph(error: error)
+			VoidElement(.input, labelledAttributes(optionsID: optionsID, fieldID: fieldID, errorToken: errorToken))
+			PasskeyErrorParagraph(token: errorToken)
 		} else {
-			let error = PasskeyErrorIdentity.options(optionsID)
-			VoidElement(.input, attributes(optionsID: optionsID, error: error))
-			PasskeyErrorParagraph(error: error)
+			let errorToken = PasskeyMarkup.errorToken(for: optionsID)
+			VoidElement(.input, attributes(optionsID: optionsID, errorToken: errorToken))
+			PasskeyErrorParagraph(token: errorToken)
 		}
 		PasskeyRuntimeScript()
 	}

@@ -45,6 +45,22 @@ private func controlID(_ json: String, _ kind: String) -> String {
 	"webui-passkey-" + hexPrefix(json) + "-" + kind
 }
 
+/// the deterministic error-paragraph token for one options block, recomputed
+/// from the seed rather than read back from `PasskeyMarkup`.
+private func errorTokenID(_ optionsID: String) -> String {
+	IDToken(seed: "passkey-error:" + optionsID).domID
+}
+
+/// a typed test hook, so the `data-testid` golden uses the real door.
+private enum TestPasskeyHook: String, TestHook {
+	case submit = "passkey-submit"
+}
+
+/// a hostile test hook: its id carries the characters an attribute must escape.
+private struct HostilePasskeyHook: TestHook {
+	let testID: String
+}
+
 private func registrationCeremony(
 	userDisplayName: String = "Ada Lovelace",
 	userID: [UInt8] = [0x01, 0x02],
@@ -91,6 +107,61 @@ private func occurrences(of needle: String, in haystack: String) -> Int {
 	return count
 }
 
+/// the first character offset of `needle` in `haystack`, stdlib only.
+private func position(of needle: String, in haystack: String) -> Int? {
+	let text = Array(haystack)
+	let pattern = Array(needle)
+	guard !pattern.isEmpty, text.count >= pattern.count else { return nil }
+	var i = 0
+	while i <= text.count - pattern.count {
+		if Array(text[i..<(i + pattern.count)]) == pattern { return i }
+		i += 1
+	}
+	return nil
+}
+
+/// the opening tag named `name`, or nil when the document has none.
+private func openingTag(_ name: String, in html: String) -> String? {
+	let characters = Array(html)
+	let needle = Array("<" + name + " ")
+	var i = 0
+	while i + needle.count <= characters.count {
+		if Array(characters[i..<(i + needle.count)]) == needle {
+			var j = i
+			while j < characters.count && characters[j] != ">" { j += 1 }
+			guard j < characters.count else { return nil }
+			return String(characters[i...j])
+		}
+		i += 1
+	}
+	return nil
+}
+
+/// one attribute's raw value inside one opening tag.
+private func attribute(_ name: String, in tag: String) -> String? {
+	let characters = Array(tag)
+	let needle = Array(name + "=\"")
+	var i = 0
+	while i + needle.count <= characters.count {
+		if Array(characters[i..<(i + needle.count)]) == needle {
+			var value = ""
+			var j = i + needle.count
+			while j < characters.count && characters[j] != "\"" {
+				value.append(characters[j])
+				j += 1
+			}
+			return j < characters.count ? value : nil
+		}
+		i += 1
+	}
+	return nil
+}
+
+/// a compile-time class literal as a `String`, for pinning `staticClassBytes`.
+private func literal(_ bytes: StaticString?) -> String? {
+	bytes.map { $0.withUTF8Buffer { String(decoding: $0, as: UTF8.self) } }
+}
+
 // MARK: - PasskeyButton / PasskeyAutofill
 
 @Suite struct PasskeyViewTests {
@@ -101,11 +172,14 @@ private func occurrences(of needle: String, in haystack: String) -> Int {
 		let ceremony = registrationCeremony()
 		let options = ceremony.optionsJSON
 		let id = controlID(options, "button")
-		let expected = "<script type=\"application/json\" id=\"\(id)\">\(options)</script>"
+		let errorID = errorTokenID(id)
+		let expected = "<div class=\"webui-passkey\">"
+			+ "<script type=\"application/json\" id=\"\(id)\">\(options)</script>"
 			+ "<button type=\"button\" data-webui-passkey=\"register\" data-endpoint=\"/me/passkeys/finish\""
-			+ " data-options=\"\(id)\" aria-describedby=\"\(id)-error\">Add a passkey</button>"
-			+ "<p id=\"\(id)-error\" class=\"webui-passkey-error\" role=\"alert\" hidden></p>"
+			+ " data-options=\"\(id)\" class=\"button button--primary\" aria-describedby=\"\(errorID)\">Add a passkey</button>"
+			+ "<p id=\"\(errorID)\" class=\"webui-passkey-error\" role=\"alert\" hidden></p>"
 			+ PasskeyRuntime.scriptTag
+			+ "</div>"
 		let rendered = PasskeyButton(ceremony: ceremony, endpoint: "/me/passkeys/finish").markup.html
 		#expect(rendered == expected)
 	}
@@ -114,13 +188,134 @@ private func occurrences(of needle: String, in haystack: String) -> Int {
 		let ceremony = authenticationCeremony()
 		let options = ceremony.optionsJSON
 		let id = controlID(options, "button")
-		let expected = "<script type=\"application/json\" id=\"\(id)\">\(options)</script>"
+		let errorID = errorTokenID(id)
+		let expected = "<div class=\"webui-passkey\">"
+			+ "<script type=\"application/json\" id=\"\(id)\">\(options)</script>"
 			+ "<button type=\"button\" data-webui-passkey=\"signin\" data-endpoint=\"/login/passkey/finish\""
-			+ " data-options=\"\(id)\" aria-describedby=\"\(id)-error\">Sign in with a passkey</button>"
-			+ "<p id=\"\(id)-error\" class=\"webui-passkey-error\" role=\"alert\" hidden></p>"
+			+ " data-options=\"\(id)\" class=\"button button--primary\" aria-describedby=\"\(errorID)\">Sign in with a passkey</button>"
+			+ "<p id=\"\(errorID)\" class=\"webui-passkey-error\" role=\"alert\" hidden></p>"
 			+ PasskeyRuntime.scriptTag
+			+ "</div>"
 		let rendered = PasskeyButton(ceremony: ceremony, endpoint: "/login/passkey/finish").markup.html
 		#expect(rendered == expected)
+	}
+
+	// MARK: root shape
+
+	@Test func buttonHasASingleWebuiPasskeyRoot() {
+		let rendered = PasskeyButton(ceremony: registrationCeremony(), endpoint: "/x").markup.html
+		#expect(rendered.hasPrefix("<div class=\"webui-passkey\">"))
+		#expect(rendered.hasSuffix("</div>"))
+		#expect(occurrences(of: "<div class=\"webui-passkey\">", in: rendered) == 1)
+		#expect(occurrences(of: "</div>", in: rendered) == 1)
+		// the runtime script is the last child, inside the root.
+		#expect(rendered.hasSuffix(PasskeyRuntime.scriptTag + "</div>"))
+	}
+
+	@Test func rootChildrenAppearInPinnedOrder() {
+		let rendered = PasskeyButton(ceremony: authenticationCeremony(), endpoint: "/x").markup.html
+		guard let optionsAt = position(of: "<script type=\"application/json\"", in: rendered),
+			let buttonAt = position(of: "<button ", in: rendered),
+			let errorAt = position(of: "<p ", in: rendered),
+			let runtimeAt = position(of: PasskeyRuntime.scriptTag, in: rendered)
+		else {
+			Issue.record("missing one of the four root children in \(rendered)")
+			return
+		}
+		#expect(optionsAt < buttonAt)
+		#expect(buttonAt < errorAt)
+		#expect(errorAt < runtimeAt)
+	}
+
+	// MARK: variants and class
+
+	@Test func variantsEmitTheirSheetClasses() {
+		let cases: [(PasskeyButtonVariant, String)] = [
+			(.primary, "button button--primary"),
+			(.secondary, "button button--secondary"),
+			(.outline, "button button--outline"),
+			(.ghost, "button button--ghost"),
+			(.danger, "button button--danger"),
+		]
+		for (variant, expected) in cases {
+			let rendered = PasskeyButton(
+				ceremony: registrationCeremony(), endpoint: "/x", variant: variant
+			).markup.html
+			#expect(rendered.contains("class=\"\(expected)\""))
+			#expect(variant.controlClasses.map { $0.cssClass }.joined(separator: " ") == expected)
+			#expect(literal(variant.staticClassBytes) == expected)
+		}
+	}
+
+	@Test func ghostVariantReplacesTheDefaultClass() throws {
+		let rendered = PasskeyButton(
+			ceremony: registrationCeremony(), endpoint: "/x", variant: .ghost
+		).markup.html
+		let button = try #require(openingTag("button", in: rendered))
+		#expect(attribute("class", in: button) == "button button--ghost")
+		#expect(!rendered.contains("button--primary"))
+	}
+
+	@Test func hostClassMergesAfterTheVariantClasses() throws {
+		let rendered = PasskeyButton(
+			ceremony: registrationCeremony(),
+			endpoint: "/x",
+			class: "host-btn",
+			variant: .outline
+		).markup.html
+		let button = try #require(openingTag("button", in: rendered))
+		#expect(attribute("class", in: button) == "button button--outline host-btn")
+		let classAt = try #require(position(of: "class=\"", in: button))
+		let describedAt = try #require(position(of: "aria-describedby=\"", in: button))
+		#expect(classAt < describedAt)
+	}
+
+	@Test func testHookEmitsDataTestidOnTheButton() throws {
+		let rendered = PasskeyButton(
+			ceremony: registrationCeremony(), endpoint: "/x", testHook: TestPasskeyHook.submit
+		).markup.html
+		let button = try #require(openingTag("button", in: rendered))
+		#expect(attribute("data-testid", in: button) == "passkey-submit")
+		// the hook lives only on the button, never on the options script.
+		#expect(occurrences(of: "data-testid", in: rendered) == 1)
+		let classAt = try #require(position(of: "class=\"", in: button))
+		let hookAt = try #require(position(of: "data-testid=\"", in: button))
+		let describedAt = try #require(position(of: "aria-describedby=\"", in: button))
+		#expect(classAt < hookAt)
+		#expect(hookAt < describedAt)
+	}
+
+	@Test func hostileClassAndTestHookAreEscaped() {
+		let rendered = PasskeyButton(
+			ceremony: registrationCeremony(),
+			endpoint: "/x",
+			class: "host\"<x>&'",
+			testHook: HostilePasskeyHook(testID: "hook\"<&'")
+		).markup.html
+		#expect(rendered.contains("class=\"button button--primary host&quot;&lt;x&gt;&amp;&#39;\""))
+		#expect(rendered.contains("data-testid=\"hook&quot;&lt;&amp;&#39;\""))
+		#expect(!rendered.contains("host\"<x>&'"))
+		#expect(!rendered.contains("hook\"<&'"))
+	}
+
+	// MARK: error paragraph
+
+	@Test func errorParagraphIDMatchesTheControlsDescribedby() throws {
+		let ceremony = authenticationCeremony()
+		let optionsID = controlID(ceremony.optionsJSON, "button")
+		let rendered = PasskeyButton(ceremony: ceremony, endpoint: "/x").markup.html
+		let button = try #require(openingTag("button", in: rendered))
+		let paragraph = try #require(openingTag("p", in: rendered))
+		let errorID = try #require(attribute("id", in: paragraph))
+		#expect(attribute("aria-describedby", in: button) == errorID)
+		#expect(errorID == errorTokenID(optionsID))
+		#expect(errorID.hasPrefix("i-"))
+		#expect(errorID.count == 10)
+		#expect(!errorID.hasSuffix("-error"))
+		#expect(!errorID.contains(optionsID))
+		#expect(attribute("class", in: paragraph) == "webui-passkey-error")
+		#expect(attribute("role", in: paragraph) == "alert")
+		#expect(paragraph.hasSuffix(" hidden>"))
 	}
 
 	// MARK: ceremony facts
@@ -196,6 +391,14 @@ private func occurrences(of needle: String, in haystack: String) -> Int {
 		#expect(autofill.contains("id=\"\(autofillID)\""))
 		#expect(!autofill.contains("id=\"\(buttonID)\""))
 		#expect(!button.contains("id=\"\(autofillID)\""))
+		// the error paragraphs are distinct tokens too, one per options kind.
+		let buttonErrorID = errorTokenID(buttonID)
+		let autofillErrorID = errorTokenID(autofillID)
+		#expect(buttonErrorID != autofillErrorID)
+		#expect(button.contains("id=\"\(buttonErrorID)\""))
+		#expect(autofill.contains("id=\"\(autofillErrorID)\""))
+		#expect(!autofill.contains("id=\"\(buttonErrorID)\""))
+		#expect(!button.contains("id=\"\(autofillErrorID)\""))
 	}
 
 	// MARK: inert options
@@ -257,14 +460,30 @@ private func occurrences(of needle: String, in haystack: String) -> Int {
 	@Test func autofillRendersTheInputAttributes() {
 		let ceremony = authenticationCeremony()
 		let id = controlID(ceremony.optionsJSON, "autofill")
+		let errorID = errorTokenID(id)
 		let expected = "<script type=\"application/json\" id=\"\(id)\">\(ceremony.optionsJSON)</script>"
 			+ "<input type=\"text\" autocomplete=\"username webauthn\" placeholder=\"username\""
 			+ " data-webui-passkey-autofill=\"signin\" data-endpoint=\"/login/passkey/finish\""
-			+ " data-options=\"\(id)\" aria-describedby=\"\(id)-error\">"
-			+ "<p id=\"\(id)-error\" class=\"webui-passkey-error\" role=\"alert\" hidden></p>"
+			+ " data-options=\"\(id)\" aria-describedby=\"\(errorID)\">"
+			+ "<p id=\"\(errorID)\" class=\"webui-passkey-error\" role=\"alert\" hidden></p>"
 			+ PasskeyRuntime.scriptTag
 		let rendered = PasskeyAutofill(ceremony: ceremony, endpoint: "/login/passkey/finish").markup.html
 		#expect(rendered == expected)
+	}
+
+	@Test func autofillBareDoorMintsItsErrorTokenFromTheOptionsID() throws {
+		let ceremony = authenticationCeremony()
+		let optionsID = controlID(ceremony.optionsJSON, "autofill")
+		let rendered = PasskeyAutofill(ceremony: ceremony, endpoint: "/x").markup.html
+		// the autofill control is not re-rooted: the options script leads.
+		#expect(rendered.hasPrefix("<script type=\"application/json\""))
+		#expect(!rendered.contains("<div class=\"webui-passkey\">"))
+		let input = try #require(openingTag("input", in: rendered))
+		let paragraph = try #require(openingTag("p", in: rendered))
+		let errorID = try #require(attribute("id", in: paragraph))
+		#expect(errorID == errorTokenID(optionsID))
+		#expect(errorID.hasPrefix("i-"))
+		#expect(attribute("aria-describedby", in: input) == errorID)
 	}
 
 	@Test func autofillPlaceholderDefaultsAndEscapes() {
@@ -292,8 +511,11 @@ private func occurrences(of needle: String, in haystack: String) -> Int {
 		#expect(PasskeyRuntime.scriptTag == #"<script src="/ui/passkeys.js" defer></script>"#)
 		let button = PasskeyButton(ceremony: registrationCeremony(), endpoint: "/x").markup.html
 		let autofill = PasskeyAutofill(ceremony: authenticationCeremony(), endpoint: "/x").markup.html
+		// the button carries the runtime script inside its root; the autofill is
+		// not re-rooted, so its script tag is the last sibling.
+		#expect(button.hasSuffix(PasskeyRuntime.scriptTag + "</div>"))
+		#expect(autofill.hasSuffix(PasskeyRuntime.scriptTag))
 		for rendered in [button, autofill] {
-			#expect(rendered.hasSuffix(PasskeyRuntime.scriptTag))
 			#expect(occurrences(of: PasskeyRuntime.scriptTag, in: rendered) == 1)
 		}
 	}

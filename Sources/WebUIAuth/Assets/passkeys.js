@@ -159,8 +159,8 @@
 	}
 
 	function fail(control, message) {
-		var id = attribute(control, 'data-options');
-		var box = id ? document.getElementById(id + '-error') : null;
+		var id = attribute(control, 'aria-describedby');
+		var box = id ? document.getElementById(id) : null;
 		if (!box) { return; }
 		box.textContent = message;
 		box.hidden = false;
