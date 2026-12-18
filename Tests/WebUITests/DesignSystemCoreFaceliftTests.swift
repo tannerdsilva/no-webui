@@ -121,12 +121,12 @@ struct DesignSystemCoreFaceliftTests {
     func tableWired() {
         let table = renderIn {
             WebUITable<String>(headers: ["A"], rows: [[Text("a")]], id: "t", sortableColumns: [0], selectable: true, rowIds: ["r1"], rowDetails: ["r1": Text("d")])
-                .onSort { _, _ in [] }
-                .onSelectAll { _ in [] }
-                .onSelect { _, _ in [] }
-                .onToggleExpand { _, _ in [] }
+                .onSort { _, _ in .fragments([]) }
+                .onSelectAll { _ in .fragments([]) }
+                .onSelect { _, _ in .fragments([]) }
+                .onToggleExpand { _, _ in .fragments([]) }
         }
-        #expect(table == "<table id=\"t\" class=\"table table--striped table--hoverable\"><thead><tr><th class=\"table__select-col align-center\" scope=\"col\"><span class=\"table__select\" id=\"t-select-all\" role=\"checkbox\" aria-checked=\"false\" aria-label=\"Select all rows\" tabindex=\"0\" data-component-id=\"\(ComponentID(seed: "t-select-all").value)\" data-event=\"click\"></span></th><th class=\"table__expand-col\" aria-hidden=\"true\"></th><th class=\"sort-cell\"><span class=\"sort\" id=\"t-sort-0\" data-component-id=\"\(ComponentID(seed: "t-sort-0").value)\" data-event=\"click\">A<svg class=\"sort__arrow\" viewBox=\"0 0 10 10\" width=\"10\" height=\"10\" fill=\"none\" aria-hidden=\"true\"><path d=\"M2 6.5L5 3.5l3 3\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"butt\" stroke-linejoin=\"miter\"/></svg></span></th></tr></thead><tbody><tr><td class=\"table__select-col align-center\"><span class=\"table__select\" id=\"t-select-r1\" role=\"checkbox\" aria-checked=\"false\" aria-label=\"Select row r1\" tabindex=\"0\" data-component-id=\"\(ComponentID(seed: "t-select-r1").value)\" data-event=\"click\"></span></td><td class=\"table__expand-col\"><button type=\"button\" class=\"table__expand-btn\" id=\"t-expand-r1\" aria-expanded=\"false\" aria-label=\"Expand row r1\" data-component-id=\"\(ComponentID(seed: "t-expand-r1").value)\" data-event=\"click\"><svg class=\"table__expand-icon\" viewBox=\"0 0 10 10\" width=\"10\" height=\"10\" fill=\"none\" aria-hidden=\"true\"><path d=\"M3.5 2.5L6.5 5l-3 2.5\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"butt\" stroke-linejoin=\"miter\"/></svg></button></td><td>a</td></tr></tbody></table>")
+        #expect(table == "<table id=\"t\" class=\"table table--striped table--hoverable\" data-component-id=\"\(ComponentID(seed: "t").value)\" data-event=\"click\"><thead><tr><th class=\"table__select-col align-center\" scope=\"col\"><span class=\"table__select\" id=\"t-select-all\" role=\"checkbox\" aria-checked=\"false\" aria-label=\"Select all rows\" tabindex=\"0\"></span></th><th class=\"table__expand-col\" aria-hidden=\"true\"></th><th class=\"sort-cell\"><span class=\"sort\" id=\"t-sort-0\">A<svg class=\"sort__arrow\" viewBox=\"0 0 10 10\" width=\"10\" height=\"10\" fill=\"none\" aria-hidden=\"true\"><path d=\"M2 6.5L5 3.5l3 3\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"butt\" stroke-linejoin=\"miter\"/></svg></span></th></tr></thead><tbody><tr><td class=\"table__select-col align-center\"><span class=\"table__select\" id=\"t-select-r1\" role=\"checkbox\" aria-checked=\"false\" aria-label=\"Select row r1\" tabindex=\"0\"></span></td><td class=\"table__expand-col\"><button type=\"button\" class=\"table__expand-btn\" id=\"t-expand-r1\" aria-expanded=\"false\" aria-label=\"Expand row r1\"><svg class=\"table__expand-icon\" viewBox=\"0 0 10 10\" width=\"10\" height=\"10\" fill=\"none\" aria-hidden=\"true\"><path d=\"M3.5 2.5L6.5 5l-3 2.5\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"butt\" stroke-linejoin=\"miter\"/></svg></button></td><td>a</td></tr></tbody></table>")
     }
 
     @Test("empty state: icon, copy and action button")
@@ -165,14 +165,15 @@ struct DesignSystemCoreFaceliftTests {
 
     @Test("pagination: page window, current marker and rows-per-page")
     func pagination() {
-        #expect(renderIn { WebUIPagination(page: 2, pages: 5, id: "pg") } == "<nav class=\"pagination\" aria-label=\"Pagination\"><button class=\"pagination__btn\" id=\"pg-prev\" type=\"button\" aria-label=\"Previous page\">&#8249;</button><button class=\"pagination__btn\" id=\"pg-page-1\" type=\"button\">1</button><button class=\"pagination__btn pagination__btn--active\" id=\"pg-page-2\" type=\"button\" aria-current=\"page\">2</button><button class=\"pagination__btn\" id=\"pg-page-3\" type=\"button\">3</button><button class=\"pagination__btn\" id=\"pg-page-4\" type=\"button\">4</button><button class=\"pagination__btn\" id=\"pg-page-5\" type=\"button\">5</button><button class=\"pagination__btn\" id=\"pg-next\" type=\"button\" aria-label=\"Next page\">&#8250;</button></nav>")
+        #expect(renderIn { WebUIPagination(page: 2, pages: 5, id: "pg") } == "<nav class=\"pagination\" id=\"pg\" aria-label=\"Pagination\"><button class=\"pagination__btn\" id=\"pg-prev\" type=\"button\" aria-label=\"Previous page\">&#8249;</button><button class=\"pagination__btn\" id=\"pg-page-1\" type=\"button\">1</button><button class=\"pagination__btn pagination__btn--active\" id=\"pg-page-2\" type=\"button\" aria-current=\"page\">2</button><button class=\"pagination__btn\" id=\"pg-page-3\" type=\"button\">3</button><button class=\"pagination__btn\" id=\"pg-page-4\" type=\"button\">4</button><button class=\"pagination__btn\" id=\"pg-page-5\" type=\"button\">5</button><button class=\"pagination__btn\" id=\"pg-next\" type=\"button\" aria-label=\"Next page\">&#8250;</button></nav>")
+        #expect(renderIn { WebUIPagination(page: 2, pages: 5) } == "<nav class=\"pagination\" aria-label=\"Pagination\"><button class=\"pagination__btn\" type=\"button\" aria-label=\"Previous page\">&#8249;</button><button class=\"pagination__btn\" type=\"button\">1</button><button class=\"pagination__btn pagination__btn--active\" type=\"button\" aria-current=\"page\">2</button><button class=\"pagination__btn\" type=\"button\">3</button><button class=\"pagination__btn\" type=\"button\">4</button><button class=\"pagination__btn\" type=\"button\">5</button><button class=\"pagination__btn\" type=\"button\" aria-label=\"Next page\">&#8250;</button></nav>")
         #expect(renderIn { WebUIPagination(page: 5, pages: 12, id: "pg") }.contains("pagination__ellipsis"))
         #expect(renderIn { WebUIPagination(page: 1, pages: 1, id: "pg") }.contains(" disabled"))
 
         let wired = renderIn {
             WebUIPagination(page: 2, pages: 5, id: "pg", rowsPerPage: 10)
-                .onPageChange { _, _ in [] }
-                .onRowsPerPageChange { _, _ in [] }
+                .onPageChange { _, _ in .fragments([]) }
+                .onRowsPerPageChange { _, _ in .fragments([]) }
         }
         #expect(wired.contains("data-component-id=\"\(ComponentID(seed: "pg-prev").value)\" data-event=\"click\""))
         #expect(wired.contains("data-component-id=\"\(ComponentID(seed: "pg-page-2").value)\" data-event=\"click\""))
@@ -205,7 +206,7 @@ struct DesignSystemCoreFaceliftTests {
         #expect(nested.contains("id=\"t-node-i\""))
         #expect(nested.contains("aria-expanded=\"true\""))
 
-        let wired = renderIn { WebUITree<String>(nodes: [.init(id: "n1", label: "N")], id: "t", onToggle: { _, _ in [] }) }
+        let wired = renderIn { WebUITree<String>(nodes: [.init(id: "n1", label: "N")], id: "t", onToggle: { _, _ in .fragments([]) }) }
         #expect(wired.contains("class=\"tree tree--interactive\" role=\"tree\" id=\"t\""))
         #expect(wired.contains("data-component-id=\"\(ComponentID(seed: "t").value)\" data-event=\"click\""))
         #expect(wired.contains("tabindex=\"0\""))

@@ -97,10 +97,10 @@ struct TableTypedHandlerTests {
                 rowIds: ["a", "b"],
                 rowDetails: ["a": Text("detail"), "b": Text("detail2")]
             )
-            .onSort { ref, column in box.recordSort(column, ref); return [] }
-            .onSelectAll { _ in box.recordSelectAll(); return [] }
-            .onSelect { _, rowID in box.recordSelect(rowID); return [] }
-            .onToggleExpand { _, rowID in box.recordExpand(rowID); return [] }
+            .onSort { ref, column in box.recordSort(column, ref); return .fragments([]) }
+            .onSelectAll { _ in box.recordSelectAll(); return .fragments([]) }
+            .onSelect { _, rowID in box.recordSelect(rowID); return .fragments([]) }
+            .onToggleExpand { _, rowID in box.recordExpand(rowID); return .fragments([]) }
             .markup.html
         }
         return (html, router)
@@ -111,21 +111,25 @@ struct TableTypedHandlerTests {
         let box = Box()
         let (html, router) = renderWiredTable(box: box)
 
-        // controls carry routing attributes
-        #expect(html.contains("data-component-id=\"\(ComponentID(seed: "tbl-sort-0").value)\""), "emitted: \(html)")
-        #expect(html.contains("data-component-id=\"\(ComponentID(seed: "tbl-sort-1").value)\""), "emitted: \(html)")
-        #expect(html.contains("data-component-id=\"\(ComponentID(seed: "tbl-select-all").value)\""), "emitted: \(html)")
-        #expect(html.contains("data-component-id=\"\(ComponentID(seed: "tbl-select-a").value)\""), "emitted: \(html)")
-        #expect(html.contains("data-component-id=\"\(ComponentID(seed: "tbl-expand-b").value)\""), "emitted: \(html)")
+        // the table root carries the one routing pair; each row control keeps
+        // its derived id, which the client reports as `targetId`
+        #expect(html.contains("data-component-id=\"\(ComponentID(seed: "tbl").value)\" data-event=\"click\""), "emitted: \(html)")
+        #expect(html.contains("id=\"tbl-sort-0\""), "emitted: \(html)")
+        #expect(html.contains("id=\"tbl-sort-1\""), "emitted: \(html)")
+        #expect(html.contains("id=\"tbl-select-all\""), "emitted: \(html)")
+        #expect(html.contains("id=\"tbl-select-a\""), "emitted: \(html)")
+        #expect(html.contains("id=\"tbl-expand-b\""), "emitted: \(html)")
 
-        // dispatch to each control id → only that typed handler fires
-        _ = await router.handle(EventData(component: ComponentID(seed: "tbl-sort-1"), event: "click", data: [:]))
-        _ = await router.handle(EventData(component: ComponentID(seed: "tbl-select-all"), event: "click", data: [:]))
-        _ = await router.handle(EventData(component: ComponentID(seed: "tbl-select-a"), event: "click", data: [:]))
-        _ = await router.handle(EventData(component: ComponentID(seed: "tbl-expand-b"), event: "click", data: [:]))
+        // dispatch to the table root with each clicked control's id → only that typed handler fires
+        let root = ComponentID(seed: "tbl")
+        _ = await router.handle(EventData(component: root, event: "click", data: ["targetId": "tbl-sort-1"]))
+        _ = await router.handle(EventData(component: root, event: "click", data: ["targetId": "tbl-select-all"]))
+        _ = await router.handle(EventData(component: root, event: "click", data: ["targetId": "tbl-select-a"]))
+        _ = await router.handle(EventData(component: root, event: "click", data: ["targetId": "tbl-expand-b"]))
 
         #expect(box.sortCalls.count == 1)
         #expect(box.sortCalls[0].column == 1)
+        #expect(box.sortCalls[0].ref == ElementRef.stable("tbl"))
         #expect(box.selectAllCalls == 1)
         #expect(box.selectCalls == ["a"])
         #expect(box.expandCalls == ["b"])
@@ -141,7 +145,7 @@ struct TableTypedHandlerTests {
                 rows: [[Text("Alice")]],
                 sortableColumns: [0]
             )
-            .onSort { _, _ in [] }
+            .onSort { _, _ in .fragments([]) }
             .markup.html
         }
         // no stable id → no routing attributes (the warning path);
@@ -155,6 +159,31 @@ struct TableTypedHandlerTests {
         let html = WebUITable<String>(headers: ["Name"], rows: [[Text("Alice")]]).markup.html
         #expect(!html.contains("data-component-id"))
         #expect(html.contains("<th>Name</th>"))
+    }
+
+    @Test("the root binding routes a row control by its derived id and ignores unknown targets")
+    func rootBindingTargets() async {
+        let box = Box()
+        let router = EventRouter()
+        let context = RenderContext(router: router)
+        let html = RenderContext.$current.withValue(context) {
+            WebUITable<String>(
+                headers: ["Name"],
+                rows: [[Text("Alice")]],
+                id: "t1",
+                selectable: true,
+                rowIds: ["a"]
+            )
+            .onSelect { _, rowID in box.recordSelect(rowID); return .fragments([]) }
+            .markup.html
+        }
+        #expect(html.contains("data-component-id=\"\(ComponentID(seed: "t1").value)\""), "emitted: \(html)")
+
+        let root = ComponentID(seed: "t1")
+        _ = await router.handle(EventData(component: root, event: "click", data: ["targetId": "t1-select-a"]))
+        _ = await router.handle(EventData(component: root, event: "click", data: ["targetId": "t1-unknown"]))
+        _ = await router.handle(EventData(component: root, event: "click", data: [:]))
+        #expect(box.selectCalls == ["a"])
     }
 }
 
@@ -185,10 +214,11 @@ struct PaginationTypedHandlerTests {
         let context = RenderContext(router: router)
         let html = RenderContext.$current.withValue(context) {
             WebUIPagination(page: 5, pages: 12, id: "pg")
-                .onPageChange { _, page in box.recordPage(page); return [] }
+                .onPageChange { _, page in box.recordPage(page); return .fragments([]) }
                 .markup.html
         }
 
+        #expect(html.contains("<nav class=\"pagination\" id=\"pg\" aria-label=\"Pagination\">"), "emitted: \(html)")
         #expect(html.contains("data-component-id=\"\(ComponentID(seed: "pg-prev").value)\""), "emitted: \(html)")
         #expect(html.contains("data-component-id=\"\(ComponentID(seed: "pg-next").value)\""), "emitted: \(html)")
         #expect(html.contains("data-component-id=\"\(ComponentID(seed: "pg-page-5").value)\""), "emitted: \(html)")
@@ -208,7 +238,7 @@ struct PaginationTypedHandlerTests {
         let context = RenderContext(router: router)
         let html = RenderContext.$current.withValue(context) {
             WebUIPagination(page: 1, pages: 4, id: "pg", rowsPerPage: 25, rowsPerPageOptions: [10, 25, 50])
-                .onRowsPerPageChange { _, size in box.recordRows(size); return [] }
+                .onRowsPerPageChange { _, size in box.recordRows(size); return .fragments([]) }
                 .markup.html
         }
 
@@ -225,10 +255,55 @@ struct PaginationTypedHandlerTests {
         let context = RenderContext(router: router)
         let html = RenderContext.$current.withValue(context) {
             WebUIPagination(page: 1, pages: 4)
-                .onPageChange { _, _ in [] }
+                .onPageChange { _, _ in .fragments([]) }
                 .markup.html
         }
         #expect(!html.contains("data-component-id"), "emitted: \(html)")
+        #expect(html.contains("<nav class=\"pagination\" aria-label=\"Pagination\">"), "emitted: \(html)")
+    }
+}
+
+// MARK: - WebUITree typed toggle
+
+@Suite("WebUITree typed toggle handler")
+struct TreeTypedToggleTests {
+
+    private final class Box: Sendable {
+        private struct State: Sendable {
+            var toggles: [(id: String, ref: ElementRef)] = []
+        }
+
+        private let state = Mutex(State())
+
+        var toggles: [(id: String, ref: ElementRef)] { state.withLock { $0.toggles } }
+
+        func record(_ id: String, _ ref: ElementRef) {
+            state.withLock { $0.toggles.append((id, ref)) }
+        }
+    }
+
+    @Test("the tree root routes a node row to onToggle with node.id and ElementRef.stable(id)")
+    func toggleRouting() async {
+        let box = Box()
+        let router = EventRouter()
+        let context = RenderContext(router: router)
+        let html = RenderContext.$current.withValue(context) {
+            WebUITree<String>(
+                nodes: [.init(id: "n1", label: "N", children: [.init(id: "n2", label: "N2")])],
+                id: "t",
+                onToggle: { ref, id in box.record(id, ref); return .fragments([]) }
+            ).markup.html
+        }
+        #expect(html.contains("data-component-id=\"\(ComponentID(seed: "t").value)\" data-event=\"click\""), "emitted: \(html)")
+
+        let root = ComponentID(seed: "t")
+        _ = await router.handle(EventData(component: root, event: "click", data: ["targetId": "t-node-n2"]))
+        _ = await router.handle(EventData(component: root, event: "click", data: ["targetId": "t-node-missing"]))
+        _ = await router.handle(EventData(component: root, event: "click", data: [:]))
+
+        #expect(box.toggles.count == 1)
+        #expect(box.toggles.first?.id == "n2")
+        #expect(box.toggles.first?.ref == ElementRef.stable("t"))
     }
 }
 

@@ -559,18 +559,18 @@ public struct WebUIToast: View, Dismissible {
 
 /// sort-header click: `(me, column)` — `me` is the table root (`ElementRef`),
 /// `column` the clicked column index. the handler decides the next sort state.
-public typealias TableSortHandler = @Sendable (ElementRef, Int) async -> [FragmentUpdate]
+public typealias TableSortHandler = @Sendable (ElementRef, Int) async throws -> HandlerOutcome
 
 /// select-all checkbox click: `(me)` — handler decides the new selection set.
-public typealias TableSelectAllHandler = @Sendable (ElementRef) async -> [FragmentUpdate]
+public typealias TableSelectAllHandler = @Sendable (ElementRef) async throws -> HandlerOutcome
 
 /// per-row select checkbox click: `(me, rowID)` — the row identity is the
 /// caller's own type, so a handler cannot receive a row the table does not hold.
-public typealias TableSelectRowHandler<RowID: Hashable & Sendable> = @Sendable (ElementRef, RowID) async -> [FragmentUpdate]
+public typealias TableSelectRowHandler<RowID: Hashable & Sendable> = @Sendable (ElementRef, RowID) async throws -> HandlerOutcome
 
 /// expand/collapse button click: `(me, rowID)` — typed like
 /// ``TableSelectRowHandler``.
-public typealias TableExpandHandler<RowID: Hashable & Sendable> = @Sendable (ElementRef, RowID) async -> [FragmentUpdate]
+public typealias TableExpandHandler<RowID: Hashable & Sendable> = @Sendable (ElementRef, RowID) async throws -> HandlerOutcome
 
 /// the table's warning funnel: a generic type cannot hold a static stored
 /// property, so the one logger lives at file scope.
@@ -591,6 +591,19 @@ extension ExtrasIdentity {
         switch self {
             case .readable(let id): return .readable(id + "-" + suffix)
             case .token(let token): return .token(token.child(MintedDOMTarget(suffix).token.hash))
+        }
+    }
+
+    /// the outcome-handler routing pair for this identity.
+    ///
+    /// the base `wiring(_:_:)` still takes the fragment-only `EventHandler`;
+    /// this twin takes the `OutcomeHandler` the typed handlers now answer with.
+    /// `W3-I09` adds the `OutcomeHandler` overload in `WebUIExtrasForm.swift`,
+    /// after which this helper can be replaced by that door.
+    func wiringOutcome(_ event: HTMLEvent, _ handler: OutcomeHandler?) -> [ElementAttribute] {
+        switch self {
+            case .readable(let id): return wiredControlAttributeList(id: id, event: event, outcome: handler)
+            case .token(let token): return wiredControlAttributeList(token: token, event: event, outcome: handler)
         }
     }
 }
@@ -780,11 +793,6 @@ public struct WebUITable<RowID: Hashable & Sendable>: View {
         if interactiveWanted, id == nil {
             webuiTableLog.warning("WebUITable: typed handlers require a stable `id:` for routing; rendering controls statically.")
         }
-        // `me` is the ref the typed handlers receive; the table root carries
-        // the caller's stable `id`, so `me.update(...)` patches the table in
-        // place and re-emitted fragments carry identical routing ids.
-        let me = ElementRef.stable(base)
-        let wired = interactiveWanted && id != nil
 
         let sortArrow = InlineSVG(
             head: "<svg class=\"sort__arrow\" viewBox=\"0 0 10 10\" width=\"10\" height=\"10\" fill=\"none\"",
@@ -817,15 +825,7 @@ public struct WebUITable<RowID: Hashable & Sendable>: View {
                 if selectedRows.count == rowIds.count { state = "true" }
                 else if selectedRows.isEmpty { state = "false" }
                 else { state = "mixed" }
-                var selectAllHandler: EventHandler? = nil
-                if let onSelectAll {
-                    let h: TableSelectAllHandler = onSelectAll
-                    selectAllHandler = { event in await h(me) }
-                }
                 let selectAllID = controls.child("select-all")
-                let selectAllAttrs = wired
-                    ? selectAllID.wiring(.click, selectAllHandler)
-                    : []
                 var spanAttributes: [ElementAttribute] = [
                     .sheetClass(SheetClass.tableSelect),
                     selectAllID.idAttribute,
@@ -834,7 +834,6 @@ public struct WebUITable<RowID: Hashable & Sendable>: View {
                     .tabindex(0),
                 ]
                 if let hookPrefix { spanAttributes.append(.testHook("\(hookPrefix)-select-all")) }
-                spanAttributes.append(contentsOf: selectAllAttrs)
                 cells.append(Element(.th, [.class("table__select-col align-center"), .scope(.col)]) {
                     Element(.span, spanAttributes) { EmptyView() }
                 }.viewNode)
@@ -845,15 +844,7 @@ public struct WebUITable<RowID: Hashable & Sendable>: View {
             for (i, h) in headers.enumerated() where !hiddenColumns.contains(i) {
                 let align = alignmentClass(i)
                 let sortPrefix = (align.map { "\($0) " } ?? "") + "sort-cell"
-                var sortHandler: EventHandler? = nil
-                if let onSort {
-                    let h: TableSortHandler = onSort
-                    sortHandler = { event in await h(me, i) }
-                }
                 let sortID = controls.child("sort", i)
-                let sortAttrs = wired
-                    ? sortID.wiring(.click, sortHandler)
-                    : []
                 if let sort, sort.column == i {
                     let aria = sort.direction == .ascending ? "ascending" : "descending"
                     var spanAttributes: [ElementAttribute] = [
@@ -861,7 +852,6 @@ public struct WebUITable<RowID: Hashable & Sendable>: View {
                         sortID.idAttribute,
                     ]
                     if let hookPrefix { spanAttributes.append(.testHook("\(hookPrefix)-sort-\(i)")) }
-                    spanAttributes.append(contentsOf: sortAttrs)
                     cells.append(Element(.th, [.class(ClassName(sortPrefix)), .aria([.sort(AriaSort(rawValue: aria) ?? .none)])]) {
                         Element(.span, spanAttributes) {
                             Text(h)
@@ -874,7 +864,6 @@ public struct WebUITable<RowID: Hashable & Sendable>: View {
                         sortID.idAttribute,
                     ]
                     if let hookPrefix { spanAttributes.append(.testHook("\(hookPrefix)-sort-\(i)")) }
-                    spanAttributes.append(contentsOf: sortAttrs)
                     cells.append(Element(.th, [.class(ClassName(sortPrefix))]) {
                         Element(.span, spanAttributes) {
                             Text(h)
@@ -918,15 +907,7 @@ public struct WebUITable<RowID: Hashable & Sendable>: View {
                 if !trClass.isEmpty { rowAttributes.append(.class(ClassName(trClass))) }
                 var cells: [ViewNode] = []
                 if hasSelect {
-                    var selectHandler: EventHandler? = nil
-                    if let onSelect, let rowID {
-                        let h: TableSelectRowHandler<RowID> = onSelect
-                        selectHandler = { event in await h(me, rowID) }
-                    }
                     let selectID = controls.child("select").child(spelling: rowIDSuffix)
-                    let selectAttrs = wired
-                        ? selectID.wiring(.click, selectHandler)
-                        : []
                     var spanAttributes: [ElementAttribute] = [
                         .sheetClass(SheetClass.tableSelect),
                         selectID.idAttribute,
@@ -935,22 +916,13 @@ public struct WebUITable<RowID: Hashable & Sendable>: View {
                         .tabindex(0),
                     ]
                     if let hookPrefix { spanAttributes.append(.testHook("\(hookPrefix)-select-\(rowIDSuffix)")) }
-                    spanAttributes.append(contentsOf: selectAttrs)
                     cells.append(Element(.td, [.class("table__select-col align-center")]) {
                         Element(.span, spanAttributes) { EmptyView() }
                     }.viewNode)
                 }
                 if hasExpand {
                     let canExpand = rowID.map { rowDetails?[$0] != nil } ?? false
-                    var expandHandler: EventHandler? = nil
-                    if let onToggleExpand, let rowID {
-                        let h: TableExpandHandler<RowID> = onToggleExpand
-                        expandHandler = { event in await h(me, rowID) }
-                    }
                     let expandID = controls.child("expand").child(spelling: rowIDSuffix)
-                    let expandAttrs = wired
-                        ? expandID.wiring(.click, expandHandler)
-                        : []
                     var buttonAttributes: [ElementAttribute] = [
                         .type("button"),
                         .sheetClass(SheetClass.tableExpandBtn),
@@ -964,7 +936,6 @@ public struct WebUITable<RowID: Hashable & Sendable>: View {
                         buttonAttributes.append(.flag(.disabled))
                         buttonAttributes.append(.aria([.label(RenderContext.currentStrings.expandRow(rowIDSuffix))]))
                     }
-                    buttonAttributes.append(contentsOf: expandAttrs)
                     cells.append(Element(.td, [.sheetClass(SheetClass.tableExpandCol)]) {
                         Element(.button, buttonAttributes) { expandIcon }
                     }.viewNode)
@@ -1002,11 +973,46 @@ public struct WebUITable<RowID: Hashable & Sendable>: View {
             sections.append(Element(.tfoot) { Element(.tr) { cells } }.viewNode)
         }
 
-        let table = Element(.table, tableAttributes) { sections }.viewNode
+        // `me` is the ref the typed handlers receive; the table root carries
+        // the caller's stable `id`, so `me.update(...)` patches the table in
+        // place and re-emitted fragments carry identical routing ids.
+        let rootBinding: ControlBinding? = {
+            guard let id, hasSelect || hasExpand || onSort != nil || onSelectAll != nil
+                || onSelect != nil || onToggleExpand != nil else { return nil }
+            let root = ExtrasIdentity.readable(id)
+            let sortPrefix = root.child("sort").spelling + "-"
+            let selectPrefix = root.child("select").spelling + "-"
+            let expandPrefix = root.child("expand").spelling + "-"
+            let selectAllSpelling = root.child("select-all").spelling
+            let me = ElementRef.stable(id)
+            return ControlBinding(id: ComponentID(seed: id), event: .click, outcome: { event in
+                guard let target = event.targetID else { return .fragments([]) }
+                if target == selectAllSpelling, let onSelectAll { return try await onSelectAll(me) }
+                if target.hasPrefix(selectPrefix), let onSelect,
+                   let row = Self.rowID(rendering: String(target.dropFirst(selectPrefix.count)), in: rowIds) {
+                    return try await onSelect(me, row)
+                }
+                if target.hasPrefix(expandPrefix), let onToggleExpand,
+                   let row = Self.rowID(rendering: String(target.dropFirst(expandPrefix.count)), in: rowIds) {
+                    return try await onToggleExpand(me, row)
+                }
+                if target.hasPrefix(sortPrefix), let column = Int(target.dropFirst(sortPrefix.count)), let onSort {
+                    return try await onSort(me, column)
+                }
+                return .fragments([])
+            })
+        }()
+        let table = Element(.table, tableAttributes, control: rootBinding) { sections }.viewNode
         if wrapped {
             return Element(.div, [.sheetClass(SheetClass.tableWrap)]) { table }.viewNode
         }
         return table
+    }
+
+    /// the row whose rendered spelling matches `spelling` — the inverse of the
+    /// derived control ids `{id}-select-{row}` / `{id}-expand-{row}`.
+    private static func rowID(rendering spelling: String, in rowIds: [RowID]) -> RowID? {
+        rowIds.first { renderedID($0) == spelling }
     }
 }
 
@@ -1301,9 +1307,9 @@ public struct WebUIPagination: View {
     public let rowsPerPageOptions: [Int]
     /// page-change click (prev/next/number); `nil` renders the controls
     /// statically. receives `(me, targetPage)`.
-    public var onPageChange: (@Sendable (ElementRef, Int) async -> [FragmentUpdate])?
+    public var onPageChange: (@Sendable (ElementRef, Int) async throws -> HandlerOutcome)?
     /// rows-per-page select change (`.change` event); receives `(me, newSize)`.
-    public var onRowsPerPageChange: (@Sendable (ElementRef, Int) async -> [FragmentUpdate])?
+    public var onRowsPerPageChange: (@Sendable (ElementRef, Int) async throws -> HandlerOutcome)?
     private static let log = Logger(label: "webui.pagination")
 
     public init(
@@ -1341,10 +1347,10 @@ public struct WebUIPagination: View {
         var children: [ViewNode] = []
 
         // previous-page control
-        var prevHandler: EventHandler? = nil
+        var prevHandler: OutcomeHandler? = nil
         if wired, let onPageChange {
-            let h: @Sendable (ElementRef, Int) async -> [FragmentUpdate] = onPageChange
-            prevHandler = { event in await h(me, max(1, page - 1)) }
+            let h: @Sendable (ElementRef, Int) async throws -> HandlerOutcome = onPageChange
+            prevHandler = { _ in try await h(me, max(1, page - 1)) }
         }
         var prevAttributes: [ElementAttribute] = [.sheetClass(SheetClass.paginationBtn)]
         let prevIdentity = controls?.child("prev")
@@ -1353,7 +1359,7 @@ public struct WebUIPagination: View {
         prevAttributes.append(.aria([.label(RenderContext.currentStrings.previousPage)]))
         if page <= 1 { prevAttributes.append(.flag(.disabled)) }
         if wired {
-            prevAttributes.append(contentsOf: prevIdentity?.wiring(.click, prevHandler) ?? [])
+            prevAttributes.append(contentsOf: prevIdentity?.wiringOutcome(.click, prevHandler) ?? [])
         }
         children.append(Element(.button, prevAttributes) {
             TrustedMarkup("&#8249;", from: .other("entity"))
@@ -1366,10 +1372,10 @@ public struct WebUIPagination: View {
             case .number(let n):
                 let isActive = n == page
                 let cls = isActive ? "pagination__btn pagination__btn--active" : "pagination__btn"
-                var pageHandler: EventHandler? = nil
+                var pageHandler: OutcomeHandler? = nil
                 if wired, let onPageChange {
-                    let h: @Sendable (ElementRef, Int) async -> [FragmentUpdate] = onPageChange
-                    pageHandler = { event in await h(me, n) }
+                    let h: @Sendable (ElementRef, Int) async throws -> HandlerOutcome = onPageChange
+                    pageHandler = { _ in try await h(me, n) }
                 }
                 var attributes: [ElementAttribute] = [.class(ClassName(cls))]
                 let pageIdentity = controls?.child("page", n)
@@ -1377,17 +1383,17 @@ public struct WebUIPagination: View {
                 attributes.append(.type("button"))
                 if isActive { attributes.append(.aria([.current(.page)])) }
                 if wired {
-                    attributes.append(contentsOf: pageIdentity?.wiring(.click, pageHandler) ?? [])
+                    attributes.append(contentsOf: pageIdentity?.wiringOutcome(.click, pageHandler) ?? [])
                 }
                 children.append(Element(.button, attributes) { Text(String(n)) }.viewNode)
             }
         }
 
         // next-page control
-        var nextHandler: EventHandler? = nil
+        var nextHandler: OutcomeHandler? = nil
         if wired, let onPageChange {
-            let h: @Sendable (ElementRef, Int) async -> [FragmentUpdate] = onPageChange
-            nextHandler = { event in await h(me, min(pages, page + 1)) }
+            let h: @Sendable (ElementRef, Int) async throws -> HandlerOutcome = onPageChange
+            nextHandler = { _ in try await h(me, min(pages, page + 1)) }
         }
         var nextAttributes: [ElementAttribute] = [.sheetClass(SheetClass.paginationBtn)]
         let nextIdentity = controls?.child("next")
@@ -1396,20 +1402,20 @@ public struct WebUIPagination: View {
         nextAttributes.append(.aria([.label(RenderContext.currentStrings.nextPage)]))
         if page >= pages { nextAttributes.append(.flag(.disabled)) }
         if wired {
-            nextAttributes.append(contentsOf: nextIdentity?.wiring(.click, nextHandler) ?? [])
+            nextAttributes.append(contentsOf: nextIdentity?.wiringOutcome(.click, nextHandler) ?? [])
         }
         children.append(Element(.button, nextAttributes) {
             TrustedMarkup("&#8250;", from: .other("entity"))
         }.viewNode)
 
         if let rowsPerPage {
-            var rowsHandler: EventHandler? = nil
+            var rowsHandler: OutcomeHandler? = nil
             if wired, let onRowsPerPageChange {
-                let h: @Sendable (ElementRef, Int) async -> [FragmentUpdate] = onRowsPerPageChange
+                let h: @Sendable (ElementRef, Int) async throws -> HandlerOutcome = onRowsPerPageChange
                 rowsHandler = { event in
                     let raw = event.value ?? ""
                     let size = Int(raw) ?? rowsPerPage
-                    return await h(me, size)
+                    return try await h(me, size)
                 }
             }
             // the `ClassName` door, not `.sheetClass`: the arena's
@@ -1419,7 +1425,7 @@ public struct WebUIPagination: View {
             let rowsIdentity = controls?.child("rows")
             if let rowsIdentity { selectAttributes.append(rowsIdentity.idAttribute) }
             if wired {
-                selectAttributes.append(contentsOf: rowsIdentity?.wiring(.change, rowsHandler) ?? [])
+                selectAttributes.append(contentsOf: rowsIdentity?.wiringOutcome(.change, rowsHandler) ?? [])
             }
             var options: [ViewNode] = []
             for opt in rowsPerPageOptions {
@@ -1445,10 +1451,10 @@ public struct WebUIPagination: View {
             }
         }
 
-        return Element(.nav, [
-            .sheetClass(SheetClass.pagination),
-            .aria([.label(RenderContext.currentStrings.pagination)]),
-        ]) { children }
+        var rootAttributes: [ElementAttribute] = [.sheetClass(SheetClass.pagination)]
+        if let id { rootAttributes.append(.id(id)) }
+        rootAttributes.append(.aria([.label(RenderContext.currentStrings.pagination)]))
+        return Element(.nav, rootAttributes) { children }
     }
 
     private enum Item {
@@ -1478,14 +1484,14 @@ public struct WebUIPagination: View {
 public extension WebUIPagination {
     /// attach a page-change handler. `me` references the pagination root;
     /// the receiver decides the next page.
-    func onPageChange(_ handler: @escaping @Sendable (ElementRef, Int) async -> [FragmentUpdate]) -> Self {
+    func onPageChange(_ handler: @escaping @Sendable (ElementRef, Int) async throws -> HandlerOutcome) -> Self {
         var copy = self
         copy.onPageChange = handler
         return copy
     }
 
     /// attach a rows-per-page change handler; receives the new size.
-    func onRowsPerPageChange(_ handler: @escaping @Sendable (ElementRef, Int) async -> [FragmentUpdate]) -> Self {
+    func onRowsPerPageChange(_ handler: @escaping @Sendable (ElementRef, Int) async throws -> HandlerOutcome) -> Self {
         var copy = self
         copy.onRowsPerPageChange = handler
         return copy
@@ -1593,14 +1599,14 @@ public struct WebUITree<ID: Hashable & Sendable>: View {
     /// node toggle / select click: `(me, nodeID)` — the clicked row's typed
     /// identity, decoded from the rooted `{id}-node-{node}` control id, so a
     /// page never parses the suffix itself. `nil` renders the tree statically.
-    public let onToggle: (@Sendable (ElementRef, ID) async -> [FragmentUpdate])?
+    public let onToggle: (@Sendable (ElementRef, ID) async throws -> HandlerOutcome)?
 
     public init(
         nodes: [Node],
         id: String? = nil,
         expanded: Set<ID> = [],
         selected: ID? = nil,
-        onToggle: (@Sendable (ElementRef, ID) async -> [FragmentUpdate])? = nil
+        onToggle: (@Sendable (ElementRef, ID) async throws -> HandlerOutcome)? = nil
     ) {
         self.nodes = nodes
         self.id = id
@@ -1631,13 +1637,13 @@ public struct WebUITree<ID: Hashable & Sendable>: View {
             // rendered spelling, and the node whose spelling matches is the
             // node the handler receives.
             let prefix = nodeGroup.spelling + "-"
-            let handler: EventHandler = { event in
-                guard let target = event.targetID, target.hasPrefix(prefix) else { return [] }
+            let handler: OutcomeHandler = { event in
+                guard let target = event.targetID, target.hasPrefix(prefix) else { return .fragments([]) }
                 let suffix = String(target.dropFirst(prefix.count))
-                guard let node = Self.findNode(in: nodes, spelling: suffix) else { return [] }
-                return await onToggle(ElementRef.stable(id), node.id)
+                guard let node = Self.findNode(in: nodes, spelling: suffix) else { return .fragments([]) }
+                return try await onToggle(ElementRef.stable(id), node.id)
             }
-            attributes.append(contentsOf: root.wiring(.click, handler))
+            attributes.append(contentsOf: root.wiringOutcome(.click, handler))
         }
         return Element(.div, attributes) {
             for node in nodes { renderNode(node, level: 1, interactive: interactive, nodeGroup: nodeGroup) }

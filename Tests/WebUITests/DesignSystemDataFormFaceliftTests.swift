@@ -7,6 +7,7 @@ import WebUIDesignSystem
 // produces must equal the markup the raw-HTML renderer produced at 15550a1.
 
 private let handler: EventHandler = { _ in [] }
+private let outcomeHandler: OutcomeHandler = { _ in .fragments([]) }
 
 /// the structural token a wave-3 component mints for one indexed child slot:
 /// the root's 8-byte identity folded with the slot label and the loop index.
@@ -38,7 +39,7 @@ func calendarBytes() {
 /// the promoted month grid
 @Test("DatePicker keeps its pinned bytes")
 func datePickerBytes() {
-    let html = DatePicker(month: "Jan", days: [.init(1, muted: true, disabled: true, selected: true, today: true, rangeStart: true, rangeEnd: true, inRange: true)], id: "dp", onChange: handler).markup.html
+    let html = DatePicker(month: "Jan", days: [.init(1, muted: true, disabled: true, selected: true, today: true, rangeStart: true, rangeEnd: true, inRange: true)], id: "dp", onChange: outcomeHandler).markup.html
     #expect(html == "<div class=\"date-picker\" data-component-id=\"\(ComponentID(seed: "dp").value)\" data-event=\"click\"><div class=\"date-picker__header\"><button class=\"date-picker__nav\" aria-label=\"Previous\">‹</button><div class=\"date-picker__month\">Jan</div><button class=\"date-picker__nav\" aria-label=\"Next\">›</button></div><div class=\"date-picker__grid\"><div class=\"date-picker__weekday\">S</div><div class=\"date-picker__weekday\">M</div><div class=\"date-picker__weekday\">T</div><div class=\"date-picker__weekday\">W</div><div class=\"date-picker__weekday\">T</div><div class=\"date-picker__weekday\">F</div><div class=\"date-picker__weekday\">S</div><button class=\"date-picker__day date-picker__day--muted date-picker__day--disabled date-picker__day--selected date-picker__day--today date-picker__day--range-start date-picker__day--range-end date-picker__day--in-range\" id=\"dp-day-0\" disabled>1</button></div></div>")
 }
 
@@ -115,7 +116,7 @@ func masonryBytes() {
 /// the range input's attribute order, aria-valuenow and the fixed-point fill
 @Test("Stepper keeps its pinned bytes")
 func stepperBytes() {
-    let html = Stepper(4, size: .sm, id: "st", onChange: handler).markup.html
+    let html = Stepper(4, size: .sm, id: "st", onChange: outcomeHandler).markup.html
     #expect(html == "<div class=\"stepper stepper--sm\" data-component-id=\"\(ComponentID(seed: "st").value)\" data-event=\"click\" role=\"group\" aria-label=\"Stepper\"><button class=\"stepper__btn\" id=\"st-dec\" aria-label=\"Decrease\">−</button><span class=\"stepper__value\">4</span><button class=\"stepper__btn\" id=\"st-inc\" aria-label=\"Increase\">+</button></div>")
 }
 

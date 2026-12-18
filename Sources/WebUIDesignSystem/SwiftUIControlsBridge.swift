@@ -49,7 +49,7 @@ public struct Stepper: View {
 	/// stable container id; when set with `onChange` the +/− buttons
 	/// self-wire (`targetId == "<id>-inc" | "<id>-dec"`).
 	public let id: String?
-	public let onChange: EventHandler?
+	public let onChange: OutcomeHandler?
 
 	/// this component's own class for a shared size — the sheet's bytes are
 	/// unchanged for sm/md/lg; xl forwards the same pattern (a theme can honor it).
@@ -65,7 +65,7 @@ public struct Stepper: View {
 	}
 
 	/// the twin's shape: a value, a size, an optional routing pair.
-	public init(_ value: Int, size: ControlSize = .md, id: String? = nil, onChange: EventHandler? = nil) {
+	public init(_ value: Int, size: ControlSize = .md, id: String? = nil, onChange: OutcomeHandler? = nil) {
 		self.value = value
 		self.title = nil
 		self.size = size
@@ -89,7 +89,7 @@ public struct Stepper: View {
 		in _: ClosedRange<Int> = Int.min...Int.max,
 		size: ControlSize = .md,
 		id: String? = nil,
-		onChange: EventHandler? = nil
+		onChange: OutcomeHandler? = nil
 	) {
 		self.value = value
 		self.title = title
@@ -110,7 +110,7 @@ public struct Stepper: View {
 	public var body: some View {
 		var root: [ElementAttribute] = [.class(ClassName(Self.classFor(size)))]
 		if let id {
-			root.append(contentsOf: wiredControlAttributeList(id: id, event: .click, handler: onChange))
+			root.append(contentsOf: wiredControlAttributeList(id: id, event: .click, outcome: onChange))
 		}
 		root.append(.role(.group))
 		root.append(.aria([.label(title ?? RenderContext.currentStrings.stepper)]))
@@ -424,10 +424,10 @@ public struct DatePicker: View {
 	public let days: [Day]
 	/// stable component id — the routing anchor; also prefixes child day ids.
 	public let id: String?
-	public let onChange: EventHandler?
+	public let onChange: OutcomeHandler?
 
 	public init(month: String, weekdays: [String] = ["S", "M", "T", "W", "T", "F", "S"], days: [Day],
-	            id: String? = nil, onChange: EventHandler? = nil) {
+	            id: String? = nil, onChange: OutcomeHandler? = nil) {
 		self.month = month; self.weekdays = weekdays; self.days = days
 		self.id = id; self.onChange = onChange
 	}
@@ -451,7 +451,7 @@ public struct DatePicker: View {
 	public var body: some View {
 		var root: [ElementAttribute] = [.sheetClass(SheetClass.datePicker)]
 		if let id {
-			root.append(contentsOf: wiredControlAttributeList(id: id, event: .click, handler: onChange))
+			root.append(contentsOf: wiredControlAttributeList(id: id, event: .click, outcome: onChange))
 		}
 
 		var grid: [ViewNode] = []
@@ -488,9 +488,9 @@ public struct ColorPicker: View {
 	/// the selected colour, `#rrggbb`.
 	public let value: String
 	public let id: String?
-	public let onChange: EventHandler?
+	public let onChange: OutcomeHandler?
 
-	public init(_ title: String, value: String, id: String? = nil, onChange: EventHandler? = nil) {
+	public init(_ title: String, value: String, id: String? = nil, onChange: OutcomeHandler? = nil) {
 		self.title = title
 		self.value = value
 		self.id = id
@@ -506,7 +506,7 @@ public struct ColorPicker: View {
 		attributes.append(.value(value))
 		attributes.append(.aria([.label(title)]))
 		if let id {
-			attributes.append(contentsOf: wiredControlAttributeList(id: id, event: .input, handler: onChange))
+			attributes.append(contentsOf: wiredControlAttributeList(id: id, event: .input, outcome: onChange))
 		}
 		return VoidElement(.input, attributes)
 	}
@@ -521,9 +521,9 @@ public struct TextEditor: View {
 	public let placeholder: String
 	public let rows: Int
 	public let id: String?
-	public let onChange: EventHandler?
+	public let onChange: OutcomeHandler?
 
-	public init(_ text: String, placeholder: String = "", rows: Int = 4, id: String? = nil, onChange: EventHandler? = nil) {
+	public init(_ text: String, placeholder: String = "", rows: Int = 4, id: String? = nil, onChange: OutcomeHandler? = nil) {
 		self.text = text
 		self.placeholder = placeholder
 		self.rows = max(rows, 1)
@@ -537,7 +537,7 @@ public struct TextEditor: View {
 		attributes.append(.rows(rows))
 		if !placeholder.isEmpty { attributes.append(.placeholder(placeholder)) }
 		if let id {
-			attributes.append(contentsOf: wiredControlAttributeList(id: id, event: .input, handler: onChange))
+			attributes.append(contentsOf: wiredControlAttributeList(id: id, event: .input, outcome: onChange))
 		}
 		return Element(.textarea, attributes) { Text(text) }
 	}
@@ -577,9 +577,9 @@ public struct List<ItemID: Hashable & Sendable>: View {
 	public let items: [Item]
 	public let selectedID: ItemID?
 	public let id: String
-	public let onSelect: EventHandler?
+	public let onSelect: OutcomeHandler?
 
-	public init(items: [Item], selectedID: ItemID? = nil, id: String, onSelect: EventHandler? = nil) {
+	public init(items: [Item], selectedID: ItemID? = nil, id: String, onSelect: OutcomeHandler? = nil) {
 		self.items = items
 		self.selectedID = selectedID
 		self.id = id
@@ -612,7 +612,7 @@ public struct List<ItemID: Hashable & Sendable>: View {
 			.sheetClass(SheetClass.list),
 			.id(id),
 		]
-		root.append(contentsOf: wiredControlAttributeList(id: id, event: .click, handler: onSelect))
+		root.append(contentsOf: wiredControlAttributeList(id: id, event: .click, outcome: onSelect))
 
 		var rows: [ViewNode] = []
 		for item in items {
@@ -750,12 +750,12 @@ public struct NavigationStack: View {
 	/// stable container id; when set with `onNavigate` each link self-wires
 	/// (`targetId == "<id>-link-<index>"`).
 	public let id: String?
-	public let onNavigate: EventHandler?
+	public let onNavigate: OutcomeHandler?
 
 	public init(brand: String? = nil, links: [Link] = [], sticky: Bool = false,
 	            search: Search? = nil, mobileMenu: Bool = false,
 	            mobileMenuLabel: String = WebUIStrings.english.menu,
-	            id: String? = nil, onNavigate: EventHandler? = nil,
+	            id: String? = nil, onNavigate: OutcomeHandler? = nil,
 	            @ViewBuilder actions: () -> ViewNode) {
 		let built = actions()
 		self.brand = brand; self.links = links; self.sticky = sticky
@@ -771,7 +771,7 @@ public struct NavigationStack: View {
 	public init(brand: String? = nil, links: [Link] = [], sticky: Bool = false,
 	            search: Search? = nil, mobileMenu: Bool = false,
 	            mobileMenuLabel: String = WebUIStrings.english.menu,
-	            id: String? = nil, onNavigate: EventHandler? = nil) {
+	            id: String? = nil, onNavigate: OutcomeHandler? = nil) {
 		self.brand = brand; self.links = links; self.sticky = sticky
 		self.search = search; self.mobileMenu = mobileMenu
 		self.mobileMenuLabel = mobileMenuLabel
@@ -821,7 +821,7 @@ public struct NavigationStack: View {
 
 		var root: [ElementAttribute] = [.class(ClassName(barClass))]
 		if let id {
-			root.append(contentsOf: wiredControlAttributeList(id: id, event: .click, handler: onNavigate))
+			root.append(contentsOf: wiredControlAttributeList(id: id, event: .click, outcome: onNavigate))
 		}
 
 		var brandNode: ViewNode = .empty
@@ -998,7 +998,7 @@ public struct TabView<ID: Hashable & Sendable>: View {
 		if let identity { attributes.append(identity.idAttribute) }
 		if let onSelect, let identity {
 			let handler = onSelect
-			attributes.append(contentsOf: identity.wiring(.click, { _ in await handler(me, tab.id) }))
+			attributes.append(contentsOf: identity.wiringOutcome(.click, { _ in .fragments(await handler(me, tab.id)) }))
 		}
 		return attributes
 	}
@@ -1028,7 +1028,7 @@ public struct TabView<ID: Hashable & Sendable>: View {
 		if base != nil { attributes.append(.id(tabToken.domID)) }
 		if let onSelect, base != nil {
 			let handler = onSelect
-			attributes.append(contentsOf: wiredControlAttributeList(token: tabToken, handler: { _ in await handler(me, tab.id) }))
+			attributes.append(contentsOf: wiredControlAttributeList(token: tabToken, event: .click, outcome: { _ in .fragments(await handler(me, tab.id)) }))
 		}
 		return attributes
 	}

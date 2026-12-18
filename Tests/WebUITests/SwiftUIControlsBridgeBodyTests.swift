@@ -9,7 +9,7 @@ import WebUIDesignSystem
 // token order and every `data-*`/`aria-*` pair are the contract, so a red
 // expectation means the control drifted: fix the control, never the literal.
 
-private let handler: EventHandler = { _ in [] }
+private let handler: OutcomeHandler = { _ in .fragments([]) }
 private let tabHandler: @Sendable (ElementRef, String) async -> [FragmentUpdate] = { _, _ in [] }
 
 /// the wired routing pair, the localized group label, the derived button ids and the size ladder
