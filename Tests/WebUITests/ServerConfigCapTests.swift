@@ -24,7 +24,7 @@ struct WebUIServerConfigCapTests {
 		#expect(config.pagePath == "/")
 		#expect(config.maxBodyBytes == 1 << 20)
 		#expect(config.maxMultipartParts == 64)
-		#expect(config.requireRenderToken == false)
+		#expect(config.requireRenderToken == true)
 	}
 
 	@Test("the extraction kept every non-cap default where it was")

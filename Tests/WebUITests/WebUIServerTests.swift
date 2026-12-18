@@ -31,7 +31,10 @@ struct WebUIServerTests {
 
 		for offset in 0..<10 {
 			let port = 19999 + offset * 7
-			let config = WebUIServerConfig(host: "127.0.0.1", port: port)
+			// the handler is wired into the router's host table and the frame
+			// carries no token — a 1.x host, so token enforcement is opted out
+			// explicitly. token binding itself is pinned in TokenBindingTests.
+			let config = WebUIServerConfig(host: "127.0.0.1", port: port, requireRenderToken: false)
 			let server = WebUIServer(
 				router: pageRouter(config: config, render: { _ in render() }),
 				eventRouter: router,

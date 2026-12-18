@@ -318,9 +318,11 @@ struct FrameBudgetTests {
 	@Test("a frame of exactly the budget is accepted and answered")
 	func frameAtBudgetIsAccepted() async throws {
 		let budget = Self.budget
+		// the probe speaks as a tokenless 1.x page; this suite is about the
+		// frame-length budget, so token enforcement is opted out explicitly.
 		try await withBudgetServer(
 			router: budgetRouter(),
-			config: WebUIServerConfig(maxFrameSize: budget),
+			config: WebUIServerConfig(requireRenderToken: false, maxFrameSize: budget),
 			logger: Logger(label: "webui.tests.framebudget.accept")
 		) { port, server in
 			try await withFrameProbe(port: port) { probe -> Void in
@@ -346,7 +348,7 @@ struct FrameBudgetTests {
 		let (logger, handler) = capturingLogger("webui.tests.framebudget.refuse")
 		try await withBudgetServer(
 			router: budgetRouter(),
-			config: WebUIServerConfig(maxFrameSize: budget),
+			config: WebUIServerConfig(requireRenderToken: false, maxFrameSize: budget),
 			logger: logger
 		) { port, server in
 			// the red observation this test is built around: nothing has been

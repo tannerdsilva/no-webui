@@ -40,11 +40,23 @@ public struct WebUIServerConfig: Sendable {
 	/// unknown is answered with a `token` error frame and the socket is closed
 	/// (AGENTS.md security invariant 11).
 	///
-	/// defaults to false so a 1.x host that never threaded a token keeps working
-	/// unchanged; it flips to true at the 2.0 cut. a host that threads the token
-	/// today — pass `WebUIServerRequest.renderToken.value` into the document's
-	/// `renderToken:` — can turn it on now.
+	/// the render token binds one frame to the render session that minted it —
+	/// pass `WebUIServerRequest.renderToken.value` into the document's
+	/// `renderToken:` so a page speaks as itself. defaults to true: the token
+	/// binding is the contract at 2.0. a 1.x host that never threaded a token
+	/// opts out explicitly with `requireRenderToken: false`.
 	public var requireRenderToken: Bool
+
+	/// when true, a `/ws` upgrade that resolves no session is declined before
+	/// the `101`: no authorizer means no session can resolve, and an authorizer
+	/// returning `nil` for the upgrade fails the gate. the declined request is
+	/// answered `403 text/plain; charset=utf-8` with `Connection: close`.
+	/// an accepted upgrade never reaches the http path.
+	///
+	/// defaults to false: an upgrade answers `101` and a tokenless frame is
+	/// refused on the open socket. an authenticated host sets this true beside
+	/// its ``authorizer`` to refuse an unauthenticated upgrade at accept time.
+	public var requireSessionAtUpgrade: Bool
 
 	/// what the server does when a handler throws.
 	///
@@ -169,8 +181,8 @@ public struct WebUIServerConfig: Sendable {
 
 	/// how every server diff collapses a re-render into frames.
 	///
-	/// `.default` — coarse coverage, component-attribute identity, a full page
-	/// for an insertion — is the contract every host already has. a host opts in
+	/// `.default` — element-ID identity, coarse coverage, nearest-tracked-
+	/// ancestor escalation — is the contract every host already has. a host opts in
 	/// to `.finest` (ship the region whose own bytes moved) and/or an `excluded`
 	/// set here, and the policy governs the **baseline** as well as the diff: a
 	/// render is recorded under the same policy that will compare against it, so
@@ -222,7 +234,8 @@ public struct WebUIServerConfig: Sendable {
 		pagePath: String = "/",
 		themeSheet: ThemeSheet? = nil,
 		assets: [WebUIAsset] = [],
-		requireRenderToken: Bool = false,
+		requireRenderToken: Bool = true,
+		requireSessionAtUpgrade: Bool = false,
 		handlerFailurePolicy: HandlerFailurePolicy = .notifyClient,
 		onRenderFailure: (@Sendable (any Error) -> String)? = nil,
 		maxBodyBytes: Int = 1 << 20,
@@ -260,6 +273,7 @@ public struct WebUIServerConfig: Sendable {
 		self.themeSheet = themeSheet
 		self.assets = assets
 		self.requireRenderToken = requireRenderToken
+		self.requireSessionAtUpgrade = requireSessionAtUpgrade
 		self.handlerFailurePolicy = handlerFailurePolicy
 		self.onRenderFailure = onRenderFailure
 		self.maxBodyBytes = maxBodyBytes
@@ -317,7 +331,8 @@ public struct WebUIServerConfig: Sendable {
 			pagePath: pagePath,
 			themeSheet: themeSheet,
 			assets: assets,
-			requireRenderToken: false,
+			requireRenderToken: true,
+			requireSessionAtUpgrade: false,
 			handlerFailurePolicy: .notifyClient,
 			onRenderFailure: nil,
 			maxBodyBytes: 1 << 20,

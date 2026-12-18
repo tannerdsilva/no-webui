@@ -154,7 +154,11 @@ struct HostEventRouterSeamTests {
 			}
 		}
 
-		try await withHostRouterServer(pageRouter, eventRouter: eventRouter) { port in
+		try await withHostRouterServer(
+			pageRouter,
+			eventRouter: eventRouter,
+			config: WebUIServerConfig(requireRenderToken: false)
+		) { port in
 			// 1. the typed route table answers the page.
 			let (page, status) = try await get("http://127.0.0.1:\(port)/")
 			#expect(status == 200, "the page route must serve; got \(status)")
@@ -162,8 +166,9 @@ struct HostEventRouterSeamTests {
 
 			// 2. the click reaches the handler the *host* registered. the frame
 			// carries no token: the engine only stamps one when the page carried
-			// a `RuntimeConfig(renderToken:)`, so with `requireRenderToken` off
-			// (the default) this is the frame a token-less page really sends.
+			// a `RuntimeConfig(renderToken:)`, so this host opts out of token
+			// enforcement (`requireRenderToken: false`) and this is the frame a
+			// token-less page really sends.
 			let socket = openSocket(port: port)
 			defer { socket.cancel(with: .normalClosure, reason: nil) }
 
@@ -241,7 +246,12 @@ struct HostEventRouterSeamTests {
 
 		let click = #"{"type":"event","component":"\#(ComponentID(seed: "boot-btn").value)","event":"click","data":{}}"#
 
-		try await withHostRouterServer(pageRouter, eventRouter: events, portBase: 31_600) { port in
+		try await withHostRouterServer(
+			pageRouter,
+			eventRouter: events,
+			portBase: 31_600,
+			config: WebUIServerConfig(requireRenderToken: false)
+		) { port in
 			let socket = openSocket(port: port)
 			defer { socket.cancel(with: .normalClosure, reason: nil) }
 

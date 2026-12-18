@@ -350,7 +350,9 @@ struct BuildStampSocketTests {
 		let port = try await hostFreePort(base: 53_000)
 		let server = WebUIServer(
 			router: Router { },
-			config: WebUIServerConfig(port: port),
+			// the socket probes a tokenless 1.x page (hello + ping); this suite
+			// is about the build stamp, so token enforcement is opted out.
+			config: WebUIServerConfig(port: port, requireRenderToken: false),
 			buildStamp: stamp
 		)
 		let group = ServiceGroup(services: [WebUIServerService(server: server)])
@@ -398,7 +400,12 @@ struct BuildStampSocketTests {
 	@Test("a server without a stamp answers no hello")
 	func noStampMeansNoHandshake() async throws {
 		let port = try await hostFreePort(base: 53_200)
-		let server = WebUIServer(router: Router { }, config: WebUIServerConfig(port: port))
+		// tokenless ping probe: this suite is about the missing build stamp, so
+		// token enforcement is opted out explicitly.
+		let server = WebUIServer(
+			router: Router { },
+			config: WebUIServerConfig(port: port, requireRenderToken: false)
+		)
 		let group = ServiceGroup(services: [WebUIServerService(server: server)])
 		let task = Task { try await group.run() }
 		try await hostWaitForListening(port: port)

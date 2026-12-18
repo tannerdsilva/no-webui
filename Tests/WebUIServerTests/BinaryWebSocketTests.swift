@@ -600,7 +600,9 @@ struct BinaryWebSocketTests {
 	@Test("the text path is unchanged: a text ping is still answered with a text pong")
 	func textPathUnregressed() async throws {
 		let logger = Logger(label: "webui.tests.binary.text")
-		try await withBinaryServer(config: WebUIServerConfig(), logger: logger) { port, _ in
+		// a tokenless text ping: this suite is about the binary lane beside the
+		// text path, so token enforcement is opted out explicitly.
+		try await withBinaryServer(config: WebUIServerConfig(requireRenderToken: false), logger: logger) { port, _ in
 			try await withBinaryProbe(port: port) { probe in
 				_ = try await probe.upgrade(port: port)
 				try await probe.write(BinaryClientFrame.maskedText(Array(#"{"type":"ping"}"#.utf8)))
