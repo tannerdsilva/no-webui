@@ -174,17 +174,6 @@ public actor WebUIServer {
 	/// the connection. a closure that never throws needs no `try`.
 	public typealias RequestRender = @Sendable (WebUIServerRequest) async throws -> String
 
-	/// the element id a document's page region carries for in-place
-	/// navigation: the `navigate` answer patches this element. a page without
-	/// it is still answered (the engine skips an element it cannot find); a
-	/// path the router cannot answer is answered with a full-page redirect.
-	///
-	/// the typed door is ``pageRegion``: a page names the region once and the
-	/// id renders from its token. this string spelling stays for the wave-2–4
-	/// consumers that still hand it to `Div(id:)`; `U30` deprecates it once
-	/// every page adopts ``pageRegion``.
-	public static let pageRegionID = "webui-page"
-
 	/// the typed page-region target: the element a whole-page `refresh` and
 	/// the `navigate` answer replace.
 	///
@@ -198,7 +187,7 @@ public actor WebUIServer {
 	private var lifecycle: Lifecycle?
 	/// the runner `start()` built — held so diagnostics (the refresh state's
 	/// size) can be read without reaching into a serving process.
-	private var runner: Runner?
+	var runner: Runner?
 	/// how many websocket frames the decoder refused as over budget since this
 	/// server started.
 	///
@@ -302,6 +291,12 @@ public actor WebUIServer {
 		// live server. `init`-time wiring is untouched: nothing seals at init.
 		router.sealHostRegistrations()
 
+		// a fail-closed upgrade gate with no authorizer refuses every socket;
+		// say so once at boot rather than leave a silent 403 on every page.
+		if cfg.requireSessionAtUpgrade, cfg.authorizer == nil {
+			logger.warning("WebUIServer: requireSessionAtUpgrade is on with no authorizer — every /ws upgrade will be refused with 403")
+		}
+
 		let channel: NIOAsyncChannel<EventLoopFuture<ServerUpgradeResult>, Never> = try await bootstrap.bind(
 			host: cfg.host,
 			port: cfg.port
@@ -326,45 +321,10 @@ public actor WebUIServer {
 				// head, the pipeline handler sees the channel, and nothing else
 				// sees either.
 				let upgradeRequest = Mutex<HTTPRequest?>(nil)
-				let upgrader = NIOTypedWebSocketServerUpgrader<ServerUpgradeResult>(
-					// the frame budget the server declares and the page is told
-					// about: a control-plane message, never a file. nio's own
-					// default is 16 KiB, which a form payload can exceed.
-					maxFrameSize: cfg.maxFrameSize,
-					shouldUpgrade: { channel, head in
-						guard head.method == .GET, head.uri == "/ws" else {
-							return channel.eventLoop.makeSucceededFuture(nil)
-						}
-						// only when something would read it: a config with no
-						// observer has no session to announce, so the unconfigured
-						// path does no extra work and allocates nothing.
-						if cfg.socketObserver != nil, cfg.authorizer != nil {
-							upgradeRequest.withLock { $0 = Runner.upgradeRequest(head) }
-						}
-						return channel.eventLoop.makeSucceededFuture(HTTPHeaders())
-					},
-					upgradePipelineHandler: { channel, _ in
-						channel.eventLoop.makeCompletedFuture {
-							// the budget is observed where nio raises it: the
-							// decoder throws on the frame's length word and the
-							// protocol error handler answers 1009. that error is
-							// not reliably visible from the read loop — the
-							// handler closes the channel, and a close that lands
-							// first ends the async stream cleanly — but it is
-							// always forwarded through the pipeline, so this
-							// handler sees every refusal exactly once.
-							try channel.pipeline.syncOperations.addHandler(
-								FrameBudgetObserver(refused: { Task { await self.recordRefusedFrame() } })
-							)
-							let ws = try NIOAsyncChannel<WebSocketFrame, WebSocketFrame>(
-								wrappingChannelSynchronously: channel
-							)
-							return ServerUpgradeResult.websocket(
-								ws,
-								request: upgradeRequest.withLock { $0 }
-							)
-						}
-					}
+				let upgrader = Runner.makeWebSocketUpgrader(
+					config: cfg,
+					upgradeRequest: upgradeRequest,
+					onRefusedFrame: { Task { await self.recordRefusedFrame() } }
 				)
 				let upgradeConfig = NIOTypedHTTPServerUpgradeConfiguration(
 					upgraders: [upgrader],
@@ -382,9 +342,22 @@ public actor WebUIServer {
 				let pipelineConfig = NIOUpgradableHTTPServerPipelineConfiguration(
 					upgradeConfiguration: upgradeConfig
 				)
-				return try channel.pipeline.syncOperations.configureUpgradableHTTPServerPipeline(
+				let upgradeFuture = try channel.pipeline.syncOperations.configureUpgradableHTTPServerPipeline(
 					configuration: pipelineConfig
 				)
+				// a declined upgrade never reaches `handleHTTP`: nio's typed
+				// upgrade handler does not buffer the request head while it
+				// awaits an upgrader, so the refused request surfaces only as
+				// an `unsupportedWebSocketTarget` error along the pipeline.
+				// this responder catches that error and writes the same 403 the
+				// accept-time gate in `handleHTTP` writes for a tokenless
+				// `GET /ws`.
+				if cfg.requireSessionAtUpgrade {
+					try channel.pipeline.syncOperations.addHandler(
+						ServerDeclinedUpgradeResponder()
+					)
+				}
+				return upgradeFuture
 			}
 		}
 
@@ -462,6 +435,14 @@ public actor WebUIServer {
 	public func broadcast(_ updates: [FragmentUpdate]) async {
 		guard !updates.isEmpty else { return }
 		await sinks.broadcast(WSOutgoing.update(fragments: updates).jsonBytes)
+	}
+
+	/// push one frame to every socket bound to `session` — the session-scoped
+	/// push seam for a host that has no inbound event to answer. a no-op before
+	/// `start()` and when no socket is bound to `session`; never reaches a
+	/// socket bound to another session.
+	func pushFrame(_ frame: WSOutgoing, to session: RenderSessionID) async {
+		await runner?.fanOut(frame, session: session)
 	}
 
 	/// push one binary (WUI2) frame to every connected page.
@@ -678,7 +659,7 @@ enum ServerUpgradeResult: Sendable {
 	/// an upgraded socket, plus the request it upgraded from: the one identity
 	/// a page presents before its first frame, and therefore what the lifecycle
 	/// observer's session is resolved from.
-	case websocket(NIOAsyncChannel<WebSocketFrame, WebSocketFrame>, request: HTTPRequest?)
+	case websocket(NIOAsyncChannel<WebSocketFrame, WebSocketFrame>, request: HTTPRequest)
 	case http(NIOAsyncChannel<HTTPServerRequestPart, HTTPPart<HTTPResponseHead, ByteBuffer>>)
 }
 
@@ -1270,11 +1251,11 @@ final class Runner: Sendable {
 	/// the typed route table that owns the page path and everything else the
 	/// framework does not already answer.
 	private let pageRouter: Router
-	private let config: WebUIServerConfig
+	package let config: WebUIServerConfig
 	/// the build this process serves: the stamp every socket's hello frame is
 	/// compared against (`nil` — no handshake at all).
 	private let buildStamp: String?
-	private let logger: Logger
+	let logger: Logger
 	let gate: ConnectionGate
 	/// the admission seam: the slot decision and what a refusal looks like.
 	/// it holds `gate`, so the releaser below and the decision share one counter.
@@ -1441,37 +1422,6 @@ final class Runner: Sendable {
 		diff.withLock { ($0.lastRenders.count, $0.baselines.count, $0.sessions.count) }
 	}
 
-	/// the `id` a page's patchable root actually carries, if it carries one.
-	///
-	/// the typed door (``pageRegion``) and the legacy string
-	/// (``pageRegionID``) are both accepted while the wave-2–4 pages migrate:
-	/// whichever spelling the document rendered is the one the frame names, so
-	/// a page that adopted the typed door is patched at its token and a page
-	/// that still renders the literal is patched at the literal.
-	private static func pageRegionElement(in html: String) -> String? {
-		for candidate in [WebUIServer.pageRegionID, WebUIServer.pageRegion.idToken]
-		where html.contains("id=\"\(candidate)\"") {
-			return candidate
-		}
-		return nil
-	}
-
-	/// the document minus its `<head>` element: what a page-region fragment ships.
-	///
-	/// a fragment is parsed in the context of the element it replaces, so a
-	/// document payload puts the head's nodes where body nodes belong — the
-	/// charset and viewport metas, the csp meta, the styles and the engine
-	/// script all land as siblings of the page region, and a csp delivered
-	/// outside a head is not a policy at all. the served document keeps its
-	/// head: only the fragment drops it, and an input without one (or with an
-	/// unclosed one) is returned unchanged rather than truncated.
-	private static func pageRegionFragment(_ html: String) -> String {
-		guard let open = html.range(of: "<head"),
-		      let close = html.range(of: "</head>", range: open.upperBound..<html.endIndex)
-		else { return html }
-		return String(html[..<open.lowerBound]) + String(html[close.upperBound...])
-	}
-
 	/// remember what a finished render looked like, so the next render of the
 	/// same page can be diffed against it.
 	///
@@ -1524,7 +1474,7 @@ final class Runner: Sendable {
 		}
 	}
 
-	private func session(ofConnection connection: Int) -> RenderSessionID? {
+	package func session(ofConnection connection: Int) -> RenderSessionID? {
 		diff.withLock { $0.sessions[connection] }
 	}
 
@@ -1548,13 +1498,14 @@ final class Runner: Sendable {
 	///
 	/// the regions whose bytes moved, in byte order — or the whole page when the
 	/// diff cannot express the change (a first render, a change outside every
-	/// region, a region that appeared or vanished). nil means nothing moved:
-	/// a re-render that reproduces the page byte for byte sends no frame at all.
+	/// region, a region that appeared or vanished). an empty array means
+	/// nothing moved: a re-render that reproduces the page byte for byte sends
+	/// no frame at all.
 	private func diffFrame(
 		after html: String,
 		session: RenderSessionID,
 		url: String
-	) -> WSOutgoing? {
+	) -> [WSOutgoing] {
 		// one policy for the baseline and the diff: `config.refreshPolicy`
 		// decides which regions are tracked, and the snapshot recorded here is
 		// compared under the same rule, so a session is never diffed under two
@@ -1565,20 +1516,70 @@ final class Runner: Sendable {
 		let prior = baseline(for: session)
 		let patch = RenderDiffer(previous: prior, policy: policy).patch(snapshot)
 		recordBaseline(snapshot, for: session)
+		let priorAttributes = prior?.documentAttributes ?? DocumentAttributes()
 		if !patch.isFullPage {
-			guard !patch.changed.isEmpty else { return nil }
-			return .update(fragments: patch.changed)
+			guard !patch.changed.isEmpty else { return [] }
+			return updateFrames(
+				.update(fragments: patch.changed),
+				snapshot: snapshot,
+				priorAttributes: priorAttributes,
+				session: session,
+				url: url
+			)
 		}
 		// the whole page. patching the page region is a soft update for a page
 		// that carries one; a page without it has no element to receive the
 		// bytes (the engine drops an update to a missing id), so the honest
 		// answer is a document load at the url the client navigated to.
-		guard let region = Self.pageRegionElement(in: html) else {
-			return .redirect(url: url, replace: true)
+		guard let region = WebUIServer.pageRegionElement(in: html) else {
+			return [
+				fullPageFallback(
+					session: session,
+					url: url,
+					reason: "the diff cannot be expressed in place and the page carries no page region"
+				)
+			]
 		}
-		return .update(fragments: [
-			FragmentUpdate(id: region, html: Self.pageRegionFragment(html))
-		])
+		return updateFrames(
+			.update(fragments: [
+				FragmentUpdate(id: region, html: WebUIServer.pageRegionFragment(html))
+			]),
+			snapshot: snapshot,
+			priorAttributes: priorAttributes,
+			session: session,
+			url: url
+		)
+	}
+
+	/// the frames for an update answer: an optional `.document` prefix when the
+	/// document's `<html lang dir>` moved, then the update itself.
+	///
+	/// a prior non-nil attribute that became nil cannot be expressed on the
+	/// wire (nil means "leave unchanged"), so the answer degrades to a logged
+	/// full-page fallback instead of a partial update that would keep the old
+	/// attribute.
+	private func updateFrames(
+		_ update: WSOutgoing,
+		snapshot: RenderSnapshot,
+		priorAttributes: DocumentAttributes,
+		session: RenderSessionID,
+		url: String
+	) -> [WSOutgoing] {
+		let current = snapshot.documentAttributes
+		guard current != priorAttributes else { return [update] }
+		if (priorAttributes.lang != nil && current.lang == nil)
+			|| (priorAttributes.dir != nil && current.dir == nil)
+		{
+			return [
+				fullPageFallback(
+					session: session,
+					url: url,
+					reason: "a document attribute was cleared, which the wire cannot express"
+				)
+			]
+		}
+		guard current.lang != nil || current.dir != nil else { return [update] }
+		return [.document(lang: current.lang, dir: current.dir), update]
 	}
 
 	init(
@@ -1662,24 +1663,6 @@ final class Runner: Sendable {
 
 	// MARK: websocket
 
-	/// the typed request a socket upgrade presents.
-	///
-	/// only the parts an authorizer can read are filled: the upgrade is a bare
-	/// `GET /ws`, so there is no body and no render token — the identity is in
-	/// the headers (a cookie, an authorization header), and this module does
-	/// not parse them. a host's authorizer reads what it put there.
-	static func upgradeRequest(_ head: HTTPRequestHead) -> HTTPRequest {
-		let uri = head.uri
-		let path = String(uri.prefix(while: { $0 != "?" }))
-		let queryText = uri.dropFirst(path.count).dropFirst()
-		return HTTPRequest(
-			method: .get,
-			path: path,
-			query: parseQuery(String(queryText)),
-			headers: head.headers
-		)
-	}
-
 	/// serve one upgraded socket.
 	///
 	/// the lifecycle observer is told exactly once at each end: `socketOpened`
@@ -1688,18 +1671,12 @@ final class Runner: Sendable {
 	/// not upgrade (this function is only reached from a `.websocket` result).
 	private func handleWebsocket(
 		_ channel: NIOAsyncChannel<WebSocketFrame, WebSocketFrame>,
-		request: HTTPRequest?
+		request: HTTPRequest
 	) async throws {
-		// the socket's session, resolved before it speaks: this is the same
-		// authorizer the page route used, asked about the same request — the
-		// upgrade — so a host resolves a user once and its pages and sockets
-		// agree by construction.
-		let principal: SessionKey?
-		if let request, let authorizer = config.authorizer {
-			principal = await authorizer.authorize(request)
-		} else {
-			principal = nil
-		}
+		// the socket's session: `shouldUpgrade` asked the authorizer once about
+		// the upgrade request and stamped the answer on it, so a host resolves
+		// a user once and its pages and sockets agree by construction.
+		let principal: SessionKey? = request.principal
 		let observer = config.socketObserver
 		try await channel.executeThenClose { inbound, outbound in
 			// a connected page is a push target for the life of the socket,
@@ -1847,13 +1824,15 @@ final class Runner: Sendable {
 				// frame carries no token, so this is the binding it answers on.
 				bind(connection, to: session)
 				guard let componentID = ComponentID(domID: component) else {
-					logger.warning(
-						"WebUIServer: dropped an event frame for component '\(component)' — not a minted i-<8 base36> id"
-					)
-					return true
+					logger.error("WebUIServer: dropped event for non-minted component id '\(component)'")
+					return false
 				}
 				let eventData = EventData(component: componentID, event: event, data: data)
-				let outcome = await router.dispatch(eventData, in: session)
+				let context = RenderContext.resuming(router, session: session)
+				let outcome = await RenderContext.$current.withValue(context) {
+					await router.dispatch(eventData, in: session)
+				}
+				auditEmittedControls(in: outcome, router: router, session: session)
 				if case .refresh = outcome {
 					// the outcome carries no session: it is applied to the one
 					// this event was dispatched in, and that is also the one
@@ -1874,23 +1853,21 @@ final class Runner: Sendable {
 				}
 				bind(connection, to: session)
 				try await writeJSON(WSOutgoing.pong, outbound: outbound)
-			case .navigate(let url, _):
+			case .navigate(let url, let token):
 				// a client-side navigation (the engine reports popstate):
-				// answer it instead of discarding it. an in-scope path
-				// re-renders the matched route and patches the page region;
-				// anything the router cannot answer is a full-page redirect
-				// to the url itself.
-				//
-				// the frame carries no render token, so the socket's last
-				// token-bearing frame is what attributes it to a page — and
-				// therefore to that page's diff baseline.
-				guard let session = session(ofConnection: connection) ?? boundSession(nil) else {
+				// answer it instead of discarding it. an explicit token wins
+				// (an unknown one is refused under `requireRenderToken` —
+				// never silently re-bound), else the session the socket's
+				// last token-bearing frame bound, else the shared default
+				// only when tokens are not required.
+				guard let session = navigableSession(token: token, connection: connection) else {
 					try? await writeJSON(
 						WSOutgoing.error(code: "token", message: "unknown or missing render token"),
 						outbound: outbound
 					)
 					return false
 				}
+				bind(connection, to: session)
 				await answerNavigate(
 					url: url,
 					session: session,
@@ -1998,7 +1975,7 @@ final class Runner: Sendable {
 	/// this server never minted — is refused only while
 	/// ``WebUIServerConfig/requireRenderToken`` is on; otherwise it routes to the
 	/// shared default session, which is exactly the pre-session behaviour.
-	private func boundSession(_ token: String?) -> RenderSessionID? {
+	package func boundSession(_ token: String?) -> RenderSessionID? {
 		guard let token, !token.isEmpty else {
 			return config.requireRenderToken ? nil : .default
 		}
@@ -2059,7 +2036,7 @@ final class Runner: Sendable {
 		let response: HTTPResponse
 		do {
 			response = try await RenderContext.$current.withValue(
-				RenderContext(router: router, session: session)
+				RenderContext.resuming(router, session: session)
 			) {
 				try await pageRouter.respond(to: request)
 			}
@@ -2073,23 +2050,30 @@ final class Runner: Sendable {
 			)
 			return
 		}
-		let frame: WSOutgoing?
+		let frames: [WSOutgoing]
 		switch response.body {
 		case .html(let markup):
 			// design E: ship only the regions whose bytes moved. a re-render
 			// that reproduces the page sends nothing at all, and a change the
 			// region set cannot express is answered with the whole page.
-			frame = diffFrame(after: markup.html, session: session, url: url)
+			frames = diffFrame(after: markup.html, session: session, url: url)
 		case .redirect(let to, _):
-			frame = .redirect(url: to, replace: true)
+			frames = [.redirect(url: to, replace: true)]
 		default:
 			// no page markup matched and no redirect was declared: the path
 			// is outside the router's scope, so answer with a full-page
 			// redirect to the url the engine navigated to.
-			frame = .redirect(url: url, replace: true)
+			frames = [
+				fullPageFallback(
+					session: session,
+					url: url,
+					reason: "the matched route answered no page"
+				)
+			]
 		}
-		guard let frame else { return }
-		try? await writeJSON(frame, outbound: outbound)
+		for frame in frames {
+			try? await writeJSON(frame, outbound: outbound)
+		}
 	}
 
 	// MARK: refresh
@@ -2134,7 +2118,7 @@ final class Runner: Sendable {
 		let response: HTTPResponse
 		do {
 			response = try await RenderContext.$current.withValue(
-				RenderContext(router: router, session: session)
+				RenderContext.resuming(router, session: session)
 			) {
 				try await pageRouter.respond(to: request)
 			}
@@ -2146,24 +2130,31 @@ final class Runner: Sendable {
 			)
 			return
 		}
-		let frame: WSOutgoing?
+		let frames: [WSOutgoing]
 		switch response.body {
 		case .html(let markup):
-			frame = diffFrame(after: markup.html, session: session, url: url)
+			frames = diffFrame(after: markup.html, session: session, url: url)
 		case .redirect(let to, _):
-			frame = .redirect(url: to, replace: true)
+			frames = [.redirect(url: to, replace: true)]
 		default:
 			// the remembered path no longer renders a page (a route removed, a
 			// handler that answered text): answer the document load it would
 			// take to get one.
-			frame = .redirect(url: url, replace: true)
+			frames = [
+				fullPageFallback(
+					session: session,
+					url: url,
+					reason: "the remembered page answered no page"
+				)
+			]
 		}
-		guard let frame else { return }
-		await fanOut(frame, session: session)
+		for frame in frames {
+			await fanOut(frame, session: session)
+		}
 	}
 
 	/// send one frame to every socket bound to `session` — and to none other.
-	private func fanOut(_ frame: WSOutgoing, session: RenderSessionID) async {
+	func fanOut(_ frame: WSOutgoing, session: RenderSessionID) async {
 		let targets = connections(for: session)
 		guard !targets.isEmpty else { return }
 		await sinks.send(frame.jsonBytes, to: targets)
@@ -2351,6 +2342,17 @@ final class Runner: Sendable {
 				// resolves, and the bare page path accepts `?s=<id>`.
 				let path = String(uri.prefix(while: { $0 != "?" }))
 				let queryText = uri.dropFirst(path.count).dropFirst()
+				if method == .get, path == "/ws", config.requireSessionAtUpgrade {
+					// the upgrade was declined in shouldUpgrade: no session resolved (or no authorizer).
+					try await respond(
+						channel: channel.channel,
+						body: "403 — websocket upgrade requires an authenticated session",
+						contentType: "text/plain; charset=utf-8",
+						status: .forbidden,
+						extraHeaders: [("Connection", "close")]
+					)
+					return
+				}
 				// the framework asset chain is get-only (that is how browsers
 				// fetch it); every other request — a non-get included — is the
 				// typed router's (plan w3.2). a non-get body is read under the
@@ -2358,7 +2360,7 @@ final class Runner: Sendable {
 				// BEFORE any buffering, and a body that outgrows the cap
 				// mid-stream is refused the moment it does — the bounded-parse
 				// discipline, applied to request bodies (plan w3.3).
-				if method != .get {
+				if method != .get && method != .head {
 					// an upload route consumes the body as it arrives, so it is
 					// matched BEFORE the buffering read below: the server hands
 					// the connection's cursor to the handler and never holds a
@@ -2509,7 +2511,8 @@ final class Runner: Sendable {
 						etag: hit.asset.etag,
 						etagGzip: hit.asset.etagGzip,
 						etagBrotli: hit.asset.etagBrotli,
-						conditions: hit.asset.ranges ? conditions : nil
+						conditions: hit.asset.ranges ? conditions : nil,
+						includeBody: method == .get
 					)
 				} else {
 					// everything the asset chain does not answer is the router's:
@@ -2567,7 +2570,12 @@ final class Runner: Sendable {
 			logger.error("WebUIServer: entropy unavailable — this render's events cannot be token-bound")
 		}
 		let session = token.session
-		router.begin(session)
+		do {
+			try router.beginStrict(session)
+		} catch let failure as WebUIFailure {
+			logger.error("WebUIServer: refused page session: \(failure)")
+			return try await respond(channel: channel, response: capacityResponse(failure))
+		}
 
 		// parse the bounded body into a typed shape. a refusal here — the
 		// byte cap, the part cap, a lying content length, a malformed
@@ -2626,6 +2634,7 @@ final class Runner: Sendable {
 			path: path,
 			query: parseQuery(String(queryText)),
 			headers: headers,
+			cookies: CookieParser.requestCookies(headers.first(name: "cookie") ?? ""),
 			body: requestBody,
 			renderToken: token
 		)
@@ -2645,7 +2654,7 @@ final class Runner: Sendable {
 		let response: HTTPResponse
 		do {
 			response = try await RenderContext.$current.withValue(
-				RenderContext(router: router, session: session)
+				RenderContext.resuming(router, session: session)
 			) {
 				try await pageRouter.respond(to: request)
 			}
@@ -2767,6 +2776,18 @@ final class Runner: Sendable {
 			if let header = try? cookie.setCookieHeaderValue() {
 				extraHeaders.append(("Set-Cookie", header))
 			}
+		}
+		// a rendered document advertises its policy in a `<meta http-equiv>`;
+		// echo the same policy as a response header unless the caller already
+		// set one (a caller-set header wins). only an html body carries a
+		// policy — text, redirects, assets and streams never gain one.
+		if case .html(let markup) = response.body,
+			!response.headers.keys.contains(where: {
+				$0.caseInsensitiveCompare(ContentSecurityPolicyEcho.headerName) == .orderedSame
+			}),
+			let policy = ContentSecurityPolicyEcho.headerValue(inHTML: markup.html)
+		{
+			extraHeaders.append((ContentSecurityPolicyEcho.headerName, policy))
 		}
 
 		try await respond(
@@ -2904,6 +2925,10 @@ private func respondStream(
 	/// (304), `If-Range` and `Range` (206/416). leave it nil and the response is
 	/// byte-identical to the pre-D18 one — a page body is not a cacheable
 	/// entity and must not advertise byte ranges it cannot serve.
+	///
+	/// `includeBody` is the `HEAD` door: the head (status, headers, validators)
+	/// is always written, and the body only when this is true. a `HEAD` on an
+	/// asset carries the GET's `Content-Length` and no body bytes.
 	private func respond(
 		channel: Channel,
 		bytes: ByteBuffer,
@@ -2917,7 +2942,8 @@ private func respondStream(
 		etagGzip: String? = nil,
 		etagBrotli: String? = nil,
 		conditions: AssetConditions? = nil,
-		extraHeaders: [(name: String, value: String)] = []
+		extraHeaders: [(name: String, value: String)] = [],
+		includeBody: Bool = true
 	) async throws {
 		// negotiate once. the client's `Accept-Encoding` picks among the variants
 		// this server actually holds (`br` before `gzip` on a tie), and `Vary` goes
@@ -3018,7 +3044,9 @@ private func respondStream(
 		// buffer would otherwise lose its tail when the connection closes
 		// right after writing (probe-verified truncation).
 		_ = channel.write(HTTPPart<HTTPResponseHead, ByteBuffer>.head(head))
-		_ = channel.write(HTTPPart<HTTPResponseHead, ByteBuffer>.body(outbound))
+		if includeBody {
+			_ = channel.write(HTTPPart<HTTPResponseHead, ByteBuffer>.body(outbound))
+		}
 		try await channel.writeAndFlush(HTTPPart<HTTPResponseHead, ByteBuffer>.end(nil)).get()
 	}
 
@@ -3163,6 +3191,47 @@ final class ServerHTTPResponsePartHandler: ChannelOutboundHandler {
 			context.write(Self.wrapOutboundOut(.body(.byteBuffer(buffer))), promise: promise)
 		case .end(let trailers):
 			context.write(Self.wrapOutboundOut(.end(trailers)), promise: promise)
+		}
+	}
+}
+
+/// answers a websocket upgrade the upgrader declined under
+/// `requireSessionAtUpgrade`: the socket is refused with the 403 the
+/// accept-time gate in `handleHTTP` writes, and the connection is closed.
+///
+/// nio's typed upgrade handler does not buffer the request head while it
+/// awaits an upgrader, so a declined upgrade never reaches `handleHTTP`; the
+/// refusal surfaces only as an `unsupportedWebSocketTarget` error fired toward
+/// the tail. this handler sits at the tail and turns that error into the
+/// refusal response. an error that is not a declined upgrade is forwarded.
+final class ServerDeclinedUpgradeResponder: ChannelInboundHandler, @unchecked Sendable {
+	typealias InboundIn = Never
+
+	/// the same body and headers the `handleHTTP` gate writes.
+	static let body = "403 — websocket upgrade requires an authenticated session"
+
+	func errorCaught(context: ChannelHandlerContext, error: Error) {
+		guard let upgradeError = error as? NIOWebSocketUpgradeError,
+			upgradeError == .unsupportedWebSocketTarget
+		else {
+			context.fireErrorCaught(error)
+			return
+		}
+		let bodyBytes = Array(Self.body.utf8)
+		var head = HTTPResponseHead(version: .http1_1, status: .forbidden)
+		head.headers.replaceOrAdd(name: "Content-Type", value: "text/plain; charset=utf-8")
+		head.headers.replaceOrAdd(name: "Content-Length", value: "\(bodyBytes.count)")
+		head.headers.replaceOrAdd(name: "Cache-Control", value: "no-store")
+		head.headers.replaceOrAdd(name: "X-Frame-Options", value: "SAMEORIGIN")
+		head.headers.replaceOrAdd(name: "X-Content-Type-Options", value: "nosniff")
+		head.headers.replaceOrAdd(name: "Service-Worker-Allowed", value: "/")
+		head.headers.replaceOrAdd(name: "Connection", value: "close")
+		var buffer = context.channel.allocator.buffer(capacity: bodyBytes.count)
+		buffer.writeBytes(bodyBytes)
+		context.write(NIOAny(HTTPServerResponsePart.head(head)), promise: nil)
+		context.write(NIOAny(HTTPServerResponsePart.body(.byteBuffer(buffer))), promise: nil)
+		context.writeAndFlush(NIOAny(HTTPServerResponsePart.end(nil))).whenComplete { _ in
+			context.close(promise: nil)
 		}
 	}
 }

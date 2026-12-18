@@ -169,21 +169,25 @@ extension TypedDomainIDTests {
 			#expect(Set([id, SSEEventID("evt-7")]).count == 1)
 		}
 
-		@Test("the typed event door frames the bytes the string door frames")
+		@Test("the typed event door frames the id line from the typed id")
 		func door() {
 			let typed = SSEEvent(event: "update", data: "a\nb", eventID: SSEEventID("evt-7"), retryMs: 2_500)
-			let legacy = SSEEvent(event: "update", data: "a\nb", id: "evt-7", retryMs: 2_500)
-			#expect(typed.encoded() == legacy.encoded())
-			#expect(typed.id == "evt-7")
+			#expect(typed.encoded() == "id: evt-7\nevent: update\ndata: a\ndata: b\nretry: 2500\n\n")
 			#expect(typed.eventID == SSEEventID("evt-7"))
+			#expect(typed.retryMs == 2_500)
 		}
 
 		@Test("an absent typed id frames no id line")
 		func absent() {
 			let event = SSEEvent(event: "update", data: "x", eventID: nil)
 			#expect(event.eventID == nil)
-			#expect(event.id == nil)
+			#expect(event.encoded() == "event: update\ndata: x\n\n")
 			#expect(!event.encoded().contains("id:"))
+
+			// the defaulted door: `SSEEvent(data:)` carries no id.
+			let bare = SSEEvent(data: "x")
+			#expect(bare.eventID == nil)
+			#expect(bare.encoded() == "data: x\n\n")
 		}
 
 		@Test("a hostile typed id stays a data line for the id field")

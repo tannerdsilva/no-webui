@@ -231,7 +231,10 @@ struct HostEventRouterSeamTests {
 			Route.page("/") { _ in
 				WebUIDocument(
 					title: "nav",
-					body: { Raw(.trusted("<div id=\"webui-page\"><p>page</p></div>")) }
+					// the page region is the typed target's token: a readable id is
+				// not a region, so the navigate answer would fall back to a
+				// redirect instead of patching in place.
+				body: { Raw(.trusted("<div id=\"\(WebUIServer.pageRegion.idToken)\"><p>page</p></div>")) }
 				)
 			}
 		}
@@ -264,7 +267,13 @@ struct HostEventRouterSeamTests {
 			// the engine reports a popstate as a navigate frame. a hash-only
 			// history change sends exactly this, with the page's own path.
 			try await socket.send(.string(#"{"type":"navigate","url":"/"}"#))
-			let navigateReply = try await receiveText(socket, timeout: 3, "the navigate must be answered")
+			var navigateReply = try await receiveText(socket, timeout: 3, "the navigate must be answered")
+			// a first answer may carry a `.document` prefix (the `<html lang
+			// dir>` diff) ahead of the update; the update is the frame under
+			// test, so read past the prefix when it leads.
+			if !navigateReply.contains("\"update\"") {
+				navigateReply = try await receiveText(socket, timeout: 3, "the navigate must be answered with an update")
+			}
 			#expect(
 				navigateReply.contains("\"update\""),
 				"the navigate must be answered with the page-region patch; got \(navigateReply)"

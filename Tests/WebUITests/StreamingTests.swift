@@ -19,7 +19,7 @@ struct SSEEventFramingTests {
 
 	@Test("every field is emitted, id and event before data and retry")
 	func everyField() {
-		let event = SSEEvent(event: "add", data: "hi", id: "42", retryMs: 3000)
+		let event = SSEEvent(event: "add", data: "hi", eventID: SSEEventID("42"), retryMs: 3000)
 		#expect(event.encoded() == "id: 42\nevent: add\ndata: hi\nretry: 3000\n\n")
 	}
 
@@ -62,7 +62,7 @@ struct SSEEventFramingTests {
 
 	@Test("newlines in event and id cannot manufacture a foreign field")
 	func newlinesInEventAndID() {
-		let event = SSEEvent(event: "a\nb", data: "x", id: "1\r\n2")
+		let event = SSEEvent(event: "a\nb", data: "x", eventID: SSEEventID("1\r\n2"))
 		let encoded = event.encoded()
 		#expect(encoded == "id: 1\nid: 2\nevent: a\nevent: b\ndata: x\n\n")
 		assertOnlyKnownFields(encoded)
@@ -86,7 +86,7 @@ struct SSEEventFramingTests {
 		]
 		for payload in hostile {
 			assertOnlyKnownFields(SSEEvent(data: payload).encoded())
-			assertOnlyKnownFields(SSEEvent(event: payload, data: "x", id: payload).encoded())
+			assertOnlyKnownFields(SSEEvent(event: payload, data: "x", eventID: SSEEventID(payload)).encoded())
 		}
 	}
 

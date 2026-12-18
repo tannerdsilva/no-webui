@@ -49,13 +49,19 @@ struct DiffWireTests {
 			state.withLock { $0.headline = value }
 		}
 
-		/// the page. `wrapped` puts the patchable root in, which is what the
-		/// in-place update path targets.
+		/// the page. `wrapped` puts the patchable page region around the
+		/// static page content — the heading and the filler — and leaves the
+		/// controls as sibling regions, because under the `.elementID` default
+		/// policy with coarse coverage an outer tracked region swallows every
+		/// change inside it (the outermost moved region ships whole).
 		func page(renderToken: String, wrapped: Bool) -> WebUIDocument {
 			let state = read()
 			var body = ""
-			if wrapped { body += "<div id=\"webui-page\">" }
+			if wrapped { body += "<div id=\"\(WebUIServer.pageRegion.idToken)\">" }
 			body += "<h1 class=\"board-headline\">\(state.headline)</h1>"
+			// bulk, so one control is unambiguously a small slice of the page.
+			body += String(repeating: "<p>filler text for a page that is not tiny</p>", count: 300)
+			if wrapped { body += "</div>" }
 			for (index, cell) in state.cells.enumerated() {
 				let attributes = wiredControlAttributes(id: "cell-\(index)") { _ in
 					// an interaction that changes the page: the re-render is
@@ -63,11 +69,8 @@ struct DiffWireTests {
 					self.setCell(index, "cell \(index) clicked")
 					return []
 				}
-				body += "<button\(attributes)>\(cell)</button>"
+				body += "<button id=\"\(ComponentID(seed: "cell-\(index)").value)\"\(attributes)>\(cell)</button>"
 			}
-			// bulk, so one control is unambiguously a small slice of the page.
-			body += String(repeating: "<p>filler text for a page that is not tiny</p>", count: 300)
-			if wrapped { body += "</div>" }
 			return WebUIDocument(
 				title: "diff wire",
 				body: { Raw(.trusted(body)) },
@@ -249,7 +252,7 @@ struct DiffWireTests {
 			let updates = fragments(in: reply)
 			#expect(frameType(reply) == "update")
 			#expect(updates.count == 1)
-			#expect(updates.first?["id"] as? String == "webui-page")
+			#expect(updates.first?["id"] as? String == WebUIServer.pageRegion.idToken)
 			#expect((updates.first?["html"] as? String)?.contains("renamed board") == true)
 
 			// a page with no patchable root: the whole page cannot be applied,

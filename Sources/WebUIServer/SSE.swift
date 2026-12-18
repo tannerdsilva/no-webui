@@ -31,29 +31,22 @@ public struct SSEEvent: Sendable {
 	/// the payload (the `data:` lines). a multi-line value becomes one
 	/// `data:` line per line — the sse way to carry newlines.
 	public var data: String
-	/// the event id (the `id:` line), which the client echoes back in
-	/// `Last-Event-ID` on reconnect.
-	public var id: String?
+	/// stored typed id: the event id (the `id:` line), which the client echoes
+	/// back in `Last-Event-ID` on reconnect. replaces the legacy string id.
+	public var eventID: SSEEventID?
 	/// the reconnect hint in milliseconds (the `retry:` line).
 	public var retryMs: Int?
 
-	public init(event: String? = nil, data: String, id: String? = nil, retryMs: Int? = nil) {
+	public init(
+		event: String? = nil,
+		data: String,
+		eventID: SSEEventID? = nil,
+		retryMs: Int? = nil
+	) {
 		self.event = event
 		self.data = data
-		self.id = id
+		self.eventID = eventID
 		self.retryMs = retryMs
-	}
-
-	/// the typed door to `init(event:data:id:retryMs:)`: the id named by its
-	/// own type. `eventID` is deliberately not defaulted — a defaulted
-	/// `SSEEvent(data:)` would be ambiguous with the legacy door.
-	public init(event: String? = nil, data: String, eventID: SSEEventID?, retryMs: Int? = nil) {
-		self.init(event: event, data: data, id: eventID?.value, retryMs: retryMs)
-	}
-
-	/// the event id as the typed door.
-	public var eventID: SSEEventID? {
-		id.map { SSEEventID($0) }
 	}
 
 	// MARK: encoding
@@ -70,7 +63,7 @@ public struct SSEEvent: Sendable {
 	/// sse carries multi-line payloads.
 	public func encoded() -> String {
 		var out = ""
-		if let id { out += Self.field("id", id) }
+		if let eventID { out += Self.field("id", eventID.value) }
 		if let event { out += Self.field("event", event) }
 		out += Self.field("data", data)
 		if let retryMs { out += "retry: \(retryMs)\n" }

@@ -461,28 +461,18 @@ struct ZeroLegacySurfaceTests {
 			]
 		),
 		Door(
-			name: "stringPageRegionID",
-			pattern: #"pageRegionID"#,
+			name: "stringPageRegionConstant",
+			pattern: #"pageRegion[I]D"#,
 			note: """
 				the legacy string page-region constant. 11.0's door is \
 				`WebUIServer.pageRegion` (`ServerRegion.page`), whose id renders from the \
-				token; the string spelling survives only as the migration fallback and the \
-				one fixture that still renders it.
+				token; the string spelling is deleted and only the typed target names the \
+				page region. hard zero.
 				""",
-			sample: #"let probe = WebUIServer.pageRegionID"#,
-			allowances: [
-				Allowance(
-					path: "Sources/WebUIServer/WebUIServer.swift",
-					count: 2,
-					why: """
-						the public legacy constant (`pageRegionID = "webui-page"`) and the \
-						`pageRegionElement` fallback list that accepts it beside the typed token \
-						while wave-2–4 pages migrate. the typed door is `pageRegion`; the \
-						constant retires when the last page adopts \
-						`.region(WebUIServer.pageRegion)`.
-						"""
-				),
-			]
+			// spelled in two pieces so this door's own spelling never trips the
+			// census's static grep over the tree.
+			sample: "let probe = WebUIServer.pageRegion" + "ID",
+			allowances: []
 		),
 		Door(
 			name: "stringPageScope",
@@ -665,7 +655,7 @@ struct ZeroLegacySurfaceTests {
 		"stringBehaviorTarget",
 		"interpolatedChildID",
 		"targetIDSplit",
-		"stringPageRegionID",
+		"stringPageRegionConstant",
 		"stringPageScope",
 		"rawDeclHelper",
 		"canvasRGBA",
@@ -755,6 +745,7 @@ struct ZeroLegacySurfaceTests {
 			"stringLabelFor",
 			"stringAriaRef",
 			"stringBehaviorTarget",
+			"stringPageRegionConstant",
 			"stringPageScope",
 			"rawDeclHelper",
 			"canvasRGBA",

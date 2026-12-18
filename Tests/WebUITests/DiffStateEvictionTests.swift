@@ -71,20 +71,18 @@ struct DiffStateEvictionTests {
 		}
 	}
 
-	/// one addressable region, keyed by both `id` and `data-component-id` — the
-	/// default policy keys by the component attribute and the client patches by
-	/// the DOM id, exactly as `controlAttributes` emits.
-	///
-	/// the token is not echoed into the markup: the diff root is the whole
-	/// render here, and a page whose only variable is the counter is the
-	/// cheapest page that can still move one region.
+	/// one addressable region: a counter span whose `id` is the minted token
+	/// spelling the `.elementID` default policy keys by. a readable `id` is not
+	/// a region; no page-region wrapper encloses it, because under the coarse
+	/// coverage the default chooses a changed outer region would ship the whole
+	/// page instead of the one region that moved.
 	private func page(
 		_ request: WebUIServerRequest,
 		counter: Counter,
 		journal: TokenJournal
 	) -> String {
 		journal.record(request.renderToken.value)
-		return "<div id=\"webui-page\"><p id=\"counter\" data-component-id=\"\(ComponentID(seed: "counter").value)\">\(counter.read())</p></div>"
+		return "<p id=\"\(ComponentID(seed: "counter").value)\">\(counter.read())</p>"
 	}
 
 	// MARK: - the wire

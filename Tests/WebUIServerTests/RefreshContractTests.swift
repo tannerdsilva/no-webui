@@ -131,10 +131,12 @@ private struct RefreshCounterPage: Responder {
 		}, for: ComponentID(seed: "local"), in: session)
 
 		let count = fixture.count
-		var regions = "<span id=\"counter\" data-component-id=\"\(seededID("counter"))\">count: \(count)</span>"
+		// regions under the `.elementID` default policy: the `id` attribute must
+		// be a minted token spelling, so the region id is `seededID(...)`.
+		var regions = "<span id=\"\(seededID("counter"))\" data-component-id=\"\(seededID("counter"))\">count: \(count)</span>"
 		if let excludedRegion {
-			regions = "<div id=\"\(excludedRegion)\" data-component-id=\"\(seededID(excludedRegion))\">turn: \(count)</div>"
-				+ "<div id=\"sibling\" data-component-id=\"\(seededID("sibling"))\">sibling: \(count)</div>"
+			regions = "<div id=\"\(seededID(excludedRegion))\" data-component-id=\"\(seededID(excludedRegion))\">turn: \(count)</div>"
+				+ "<div id=\"\(seededID("sibling"))\" data-component-id=\"\(seededID("sibling"))\">sibling: \(count)</div>"
 		}
 		// static on purpose: the span is the second session's patch TARGET, and
 		// its bytes must not move with the count — a changing byte outside every
@@ -509,7 +511,7 @@ struct RefreshContractTests {
 
 	private static func intentPage(path: String, count: Int, token: String) -> HTTPResponse {
 		let body = "<h1>\(path)</h1>"
-			+ "<span id=\"counter\" data-component-id=\"\(seededID("counter"))\">count: \(count)</span>"
+			+ "<span id=\"\(seededID("counter"))\" data-component-id=\"\(seededID("counter"))\">count: \(count)</span>"
 			+ "<button id=\"bump\" data-component-id=\"\(seededID("bump"))\" data-event=\"click\">bump</button>"
 		let html = WebUIDocument(
 			title: "intent",

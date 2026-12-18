@@ -76,14 +76,12 @@ struct TypedServerIdentityTests {}
 extension TypedServerIdentityTests {
 	@Suite("page region")
 	struct PageRegionTests {
-		@Test("the page region is a DOMTarget beside the legacy string")
+		@Test("the page region is a typed DOMTarget whose id renders from its token")
 		func pageRegionIsATypedTarget() {
-			// the typed door renders the 8-byte token.
+			// the typed door renders the 8-byte token; the legacy string
+			// constant is gone, so the token spelling is the only page-region id.
 			#expect(WebUIServer.pageRegion.idToken == WebUIServer.pageRegion.token.domID)
 			#expect(WebUIServer.pageRegion.idToken.hasPrefix("i-"))
-			// the compatibility door is unchanged for the wave-2–4 consumers.
-			#expect(WebUIServer.pageRegionID == "webui-page")
-			#expect(WebUIServer.pageRegion.idToken != WebUIServer.pageRegionID)
 
 			// a page names the region once; the rendered id is the token.
 			let page = Element(.div, []) { Text("page") }.viewNode.region(WebUIServer.pageRegion)

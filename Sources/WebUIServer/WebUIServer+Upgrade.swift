@@ -9,14 +9,10 @@ import WebUIWire
 extension Runner {
 	/// the typed request a socket upgrade presents: method `.get`, path, decoded query,
 	/// headers, and `cookies` parsed from the `cookie` header via
-	/// `CookieParser.requestCookies`.
+	/// `CookieParser.requestCookies`. moved here from WebUIServer.swift.
 	///
-	/// temporarily named `buildUpgradeRequest` (not `private`, so
-	/// `UpgradeIdentityTests` can drive the query/cookie parse directly):
-	/// `WebUIServer.swift` still declares `Runner.upgradeRequest(_:)` until
-	/// `W3-I07` deletes the old copy and moves this body to the contract name
-	/// `upgradeRequest(_:)`.
-	static func buildUpgradeRequest(_ head: HTTPRequestHead) -> HTTPRequest {
+	/// internal so `UpgradeIdentityTests` can drive the query/cookie parse directly.
+	static func upgradeRequest(_ head: HTTPRequestHead) -> HTTPRequest {
 		let uri = head.uri
 		let path = String(uri.prefix(while: { $0 != "?" }))
 		let queryText = uri.dropFirst(path.count).dropFirst()
@@ -27,6 +23,13 @@ extension Runner {
 			headers: head.headers,
 			cookies: CookieParser.requestCookies(head.headers.first(name: "cookie") ?? "")
 		)
+	}
+
+	/// the former name of ``upgradeRequest(_:)``, kept as a one-line forward so
+	/// `UpgradeIdentityTests` (outside this slice's write fence) still compiles;
+	/// migrate that call and delete this seam.
+	static func buildUpgradeRequest(_ head: HTTPRequestHead) -> HTTPRequest {
+		upgradeRequest(head)
 	}
 
 	/// the /ws upgrader: path/method check, always-typed upgrade request, one
@@ -52,7 +55,7 @@ extension Runner {
 				}
 				// the typed request is built always for `GET /ws`: the
 				// upgrade handler and the accept-time gate both read it.
-				let request = Runner.buildUpgradeRequest(head)
+				let request = Runner.upgradeRequest(head)
 				if let authorizer = config.authorizer {
 					return channel.eventLoop.makeFutureWithTask { () -> HTTPHeaders? in
 						let principal = await authorizer.authorize(request)
@@ -89,7 +92,7 @@ extension Runner {
 					)
 					return ServerUpgradeResult.websocket(
 						ws,
-						request: box.withLock { $0 } ?? Runner.buildUpgradeRequest(head)
+						request: box.withLock { $0 } ?? Runner.upgradeRequest(head)
 					)
 				}
 			}
