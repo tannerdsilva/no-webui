@@ -139,14 +139,26 @@ enum ExtrasIdentity: Sendable, Hashable {
 		}
 	}
 
-	/// the routing pair for this identity, registering `handler` under it.
+	/// the routing pair for this identity, registering the outcome `handler` under it.
 	///
 	/// no handler, no pair — the contract both `wiredControlAttributeList`
 	/// doors keep, so a static child renders an id and nothing else.
-	func wiring(_ event: HTMLEvent, _ handler: EventHandler?) -> [ElementAttribute] {
+	func wiring(_ event: HTMLEvent, _ handler: OutcomeHandler?) -> [ElementAttribute] {
 		switch self {
-			case .readable(let id): return wiredControlAttributeList(id: id, event: event, handler: handler)
-			case .token(let token): return wiredControlAttributeList(token: token, event: event, handler: handler)
+			case .readable(let id): return wiredControlAttributeList(id: id, event: event, outcome: handler)
+			case .token(let token): return wiredControlAttributeList(token: token, event: event, outcome: handler)
+		}
+	}
+
+	/// the multi-event routing pair for this identity, registering the outcome
+	/// `handler` for every event in `events` under it.
+	///
+	/// the same no-handler rule as the single-event door: a static child renders
+	/// an id and nothing else.
+	func wiring(_ events: [HTMLEvent], _ handler: OutcomeHandler?) -> [ElementAttribute] {
+		switch self {
+			case .readable(let id): return wiredControlAttributeList(id: id, events: events, outcome: handler)
+			case .token(let token): return wiredControlAttributeList(token: token, events: events, outcome: handler)
 		}
 	}
 }
@@ -165,7 +177,7 @@ public struct WebUIOTP: View {
     /// stable id; when set each digit cell renders `id="<id>-cell-<index>"` and,
     /// with `onChange`, self-wires (event `.input`).
     public let id: String?
-    public let onChange: EventHandler?
+    public let onChange: OutcomeHandler?
     /// the identity a typed door named; see ``ExtrasIdentity``.
     private let identity: ExtrasIdentity?
     /// this component's own class for a shared size — the sheet's bytes are
@@ -180,7 +192,7 @@ public struct WebUIOTP: View {
     }
 
     public init(length: Int = 6, value: [Int]? = nil, size: ControlSize = .md, error: Bool = false,
-                id: String? = nil, onChange: EventHandler? = nil) {
+                id: String? = nil, onChange: OutcomeHandler? = nil) {
         self.length = length; self.value = value; self.size = size; self.error = error
         self.id = id; self.onChange = onChange
         self.identity = nil
@@ -188,7 +200,7 @@ public struct WebUIOTP: View {
 
     /// the typed door: a declaration site names the digit cells.
     public init(length: Int = 6, value: [Int]? = nil, size: ControlSize = .md, error: Bool = false,
-                id: ElementID, onChange: EventHandler? = nil) {
+                id: ElementID, onChange: OutcomeHandler? = nil) {
         self.length = length; self.value = value; self.size = size; self.error = error
         self.id = id.domID; self.onChange = onChange
         self.identity = .token(id.token)
@@ -297,11 +309,11 @@ public struct WebUIMultiSelect: View {
     /// (`targetId == "<id>"`, event `.click`); each option gets
     /// `id == "<id>-opt-<index>"`.
     public let id: String?
-    public let onChange: EventHandler?
+    public let onChange: OutcomeHandler?
     /// the identity a typed door named; see ``ExtrasIdentity``.
     private let identity: ExtrasIdentity?
     public init(options: [Option], placeholder: String = WebUIStrings.english.select,
-                id: String? = nil, onChange: EventHandler? = nil) {
+                id: String? = nil, onChange: OutcomeHandler? = nil) {
         self.options = options; self.placeholder = placeholder
         self.id = id; self.onChange = onChange
         self.identity = nil
@@ -309,7 +321,7 @@ public struct WebUIMultiSelect: View {
 
     /// the typed door: a declaration site names the root and its options.
     public init(options: [Option], placeholder: String = WebUIStrings.english.select,
-                id: ElementID, onChange: EventHandler? = nil) {
+                id: ElementID, onChange: OutcomeHandler? = nil) {
         self.options = options; self.placeholder = placeholder
         self.id = id.domID; self.onChange = onChange
         self.identity = .token(id.token)
@@ -425,6 +437,13 @@ public struct WebUIDropZone: View {
     /// stable id; when set the zone carries `data-component-id` and declares
     /// `data-event="upload-complete"` — the one event it accepts.
     public let id: String?
+    /// the hidden file input's attributes; the default keeps the input out of
+    /// the page flow, and a caller can replace the bag outright (`[]` yields a
+    /// bare `<input type="file">`).
+    public let inputAttributes: [ElementAttribute]
+    /// the outcome a finished upload answers with; when set, the zone routes its
+    /// `upload-complete` event through this handler instead of the declared pair.
+    public let onComplete: OutcomeHandler?
 
     public init(
         _ title: String,
@@ -433,7 +452,9 @@ public struct WebUIDropZone: View {
         destination: UploadDestination = .attachments,
         route: String = "/upload",
         id: String? = nil,
-        nameTemplate: UploadNameTemplate? = nil
+        nameTemplate: UploadNameTemplate? = nil,
+        inputAttributes: [ElementAttribute] = [.custom(name: "style", value: "display:none")],
+        onComplete: OutcomeHandler? = nil
     ) {
         self.title = title
         self.hint = hint
@@ -442,20 +463,25 @@ public struct WebUIDropZone: View {
         self.route = route
         self.id = id
         self.nameTemplate = nameTemplate
+        self.inputAttributes = inputAttributes
+        self.onComplete = onComplete
     }
 
     public var body: some View {
         // the declared event is what keeps a DOM click from being routed as
         // one: the engine delivers only the event a component declares, and
         // this component's event is the one its transport dispatches. the id
-        // is a component id, never an element id, so it rides `declaredRouting`.
+        // is a component id, never an element id, so it rides `declaredRouting`;
+        // an outcome handler owns the completion binding instead, so the
+        // declared pair is omitted when one is present.
         UploadZone(
             class: ClassName(SheetClass.dropzone.css + (hover ? " " + SheetClass.dropzoneHover.css : "")),
             destination: destination,
             route: route,
             nameTemplate: nameTemplate,
-            declaredRouting: id.map { ($0, HTMLEvent.custom("upload-complete")) },
-            inputAttributes: [.custom(name: "style", value: "display:none")]
+            declaredRouting: onComplete == nil ? id.map { ($0, HTMLEvent.custom("upload-complete")) } : nil,
+            inputAttributes: inputAttributes,
+            onCompleteOutcome: onComplete
         ) {
             Element(.div, [.sheetClass(SheetClass.fileDropIcon), .aria([.hidden(.yes)])]) {
                 Text("⇪")
@@ -514,6 +540,10 @@ public struct WebUISignature: View {
 }
 
 // MARK: WebUI Inline Edit
+/// the outcome a save answers with; the value is the inline-edit input's text
+/// at the moment the save control was clicked (`event.value ?? ""`).
+public typealias InlineEditSaveHandler = @Sendable (String) async throws -> HandlerOutcome
+
 /// an editable inline value with idle/editing/saved states.
 public struct WebUIInlineEdit: View {
 
@@ -524,7 +554,9 @@ public struct WebUIInlineEdit: View {
     /// (`targetId == "<id>"`, event `.click`); the save button gets
     /// `id == "<id>-save"` and cancel `<id>-cancel`.
     public let id: String?
-    public let onSave: EventHandler?
+    /// the save handler answers with the edited value the engine read before it
+    /// dispatched the click.
+    public let onSave: InlineEditSaveHandler?
     /// the identity a typed door named; see ``ExtrasIdentity``.
     private let identity: ExtrasIdentity?
 
@@ -539,7 +571,7 @@ public struct WebUIInlineEdit: View {
     }
 
     public init(_ value: String, state: EditState = .idle, error: Bool = false,
-                id: String? = nil, onSave: EventHandler? = nil) {
+                id: String? = nil, onSave: InlineEditSaveHandler? = nil) {
         self.value = value; self.state = state; self.error = error
         self.id = id; self.onSave = onSave
         self.identity = nil
@@ -547,7 +579,7 @@ public struct WebUIInlineEdit: View {
 
     /// the typed door: a declaration site names the root, the save and the cancel.
     public init(_ value: String, state: EditState = .idle, error: Bool = false,
-                id: ElementID, onSave: EventHandler? = nil) {
+                id: ElementID, onSave: InlineEditSaveHandler? = nil) {
         self.value = value; self.state = state; self.error = error
         self.id = id.domID; self.onSave = onSave
         self.identity = .token(id.token)
@@ -576,7 +608,9 @@ public struct WebUIInlineEdit: View {
         ]
         let save = rootIdentity?.child("save")
         if let save { saveAttributes.append(save.idAttribute) }
-        if let save { saveAttributes += save.wiring(.click, onSave) }
+        if let save, let onSave {
+            saveAttributes += save.wiring(.click, { event in try await onSave(event.value ?? "") })
+        }
         saveAttributes.append(.aria([.label(RenderContext.currentStrings.save)]))
 
         var cancelAttributes: [ElementAttribute] = [
@@ -652,7 +686,7 @@ public struct WebUIRating: View {
     /// (`targetId == "<id>"`, event `.click`); each star gets
     /// `id == "<id>-star-<index>"` (1-based).
     public let id: String?
-    public let onChange: EventHandler?
+    public let onChange: OutcomeHandler?
     /// the identity a typed door named; see ``ExtrasIdentity``.
     private let identity: ExtrasIdentity?
     /// this component's own class for a shared size — the sheet's bytes are
@@ -667,7 +701,7 @@ public struct WebUIRating: View {
     }
 
     public init(_ value: Double, max: Int = 5, size: ControlSize = .md, heart: Bool = false, showValue: Bool = false,
-                id: String? = nil, onChange: EventHandler? = nil) {
+                id: String? = nil, onChange: OutcomeHandler? = nil) {
         self.value = value; self.max = max; self.size = size; self.heart = heart; self.showValue = showValue
         self.id = id; self.onChange = onChange
         self.identity = nil
@@ -675,7 +709,7 @@ public struct WebUIRating: View {
 
     /// the typed door: a declaration site names the root and its stars.
     public init(_ value: Double, max: Int = 5, size: ControlSize = .md, heart: Bool = false, showValue: Bool = false,
-                id: ElementID, onChange: EventHandler? = nil) {
+                id: ElementID, onChange: OutcomeHandler? = nil) {
         self.value = value; self.max = max; self.size = size; self.heart = heart; self.showValue = showValue
         self.id = id.domID; self.onChange = onChange
         self.identity = .token(id.token)
@@ -732,12 +766,12 @@ public struct WebUITag: View {
     /// (`targetId == "<id>"`, event `.click`); the remove button gets
     /// `id == "<id>-remove"`.
     public let id: String?
-    public let onRemove: EventHandler?
+    public let onRemove: OutcomeHandler?
     /// the identity a typed door named; see ``ExtrasIdentity``.
     private let identity: ExtrasIdentity?
     public init(_ label: String, appearance: Appearance = .solid, removable: Bool = false, clickable: Bool = false,
                 count: Int? = nil, icon: IconName? = nil,
-                id: String? = nil, onRemove: EventHandler? = nil) {
+                id: String? = nil, onRemove: OutcomeHandler? = nil) {
         self.label = label; self.appearance = appearance; self.removable = removable
         self.clickable = clickable; self.count = count; self.icon = icon
         self.id = id; self.onRemove = onRemove
@@ -747,7 +781,7 @@ public struct WebUITag: View {
     /// the typed door: a declaration site names the root and the remove button.
     public init(_ label: String, appearance: Appearance = .solid, removable: Bool = false, clickable: Bool = false,
                 count: Int? = nil, icon: IconName? = nil,
-                id: ElementID, onRemove: EventHandler? = nil) {
+                id: ElementID, onRemove: OutcomeHandler? = nil) {
         self.label = label; self.appearance = appearance; self.removable = removable
         self.clickable = clickable; self.count = count; self.icon = icon
         self.id = id.domID; self.onRemove = onRemove
@@ -791,11 +825,11 @@ public struct WebUIChipInput: View {
     /// (`targetId == "<id>"`, event `.click`); each remove button gets
     /// `id == "<id>-chip-<index>"`.
     public let id: String?
-    public let onChange: EventHandler?
+    public let onChange: OutcomeHandler?
     /// the identity a typed door named; see ``ExtrasIdentity``.
     private let identity: ExtrasIdentity?
     public init(chips: [String], placeholder: String = WebUIStrings.english.typeAndPressEnter,
-                id: String? = nil, onChange: EventHandler? = nil) {
+                id: String? = nil, onChange: OutcomeHandler? = nil) {
         self.chips = chips; self.placeholder = placeholder
         self.id = id; self.onChange = onChange
         self.identity = nil
@@ -803,7 +837,7 @@ public struct WebUIChipInput: View {
 
     /// the typed door: a declaration site names the root and the remove buttons.
     public init(chips: [String], placeholder: String = WebUIStrings.english.typeAndPressEnter,
-                id: ElementID, onChange: EventHandler? = nil) {
+                id: ElementID, onChange: OutcomeHandler? = nil) {
         self.chips = chips; self.placeholder = placeholder
         self.id = id.domID; self.onChange = onChange
         self.identity = .token(id.token)

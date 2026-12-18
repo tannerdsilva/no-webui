@@ -1,7 +1,8 @@
 import Testing
 import Foundation
+import Synchronization
 import WebUI
-import WebUIDesignSystem
+@testable import WebUIDesignSystem
 
 // MARK: - Navigation & chrome extras
 
@@ -692,7 +693,7 @@ func countrySelfWires() {
 
 @Test("WebUIMultiSelect self-wires options")
 func multiSelectSelfWires() {
-    let v = WebUIMultiSelect(options: [.init("A"), .init("B")], id: "ms", onChange: { _ in [] })
+    let v = WebUIMultiSelect(options: [.init("A"), .init("B")], id: "ms", onChange: { _ in .fragments([]) })
     let h = v.markup.html
     #expect(h.contains("data-component-id=\"\(ComponentID(seed: "ms").value)\""))
     #expect(h.contains("id=\"ms-opt-0\""))
@@ -701,7 +702,7 @@ func multiSelectSelfWires() {
 
 @Test("WebUIOTP self-wires cell inputs")
 func otpSelfWires() {
-    let v = WebUIOTP(length: 4, id: "otp", onChange: { _ in [] })
+    let v = WebUIOTP(length: 4, id: "otp", onChange: { _ in .fragments([]) })
     let h = v.markup.html
     #expect(h.contains("data-component-id=\"\(ComponentID(seed: "otp-cell-0").value)\""))
     #expect(h.contains("id=\"otp-cell-0\""))
@@ -709,7 +710,7 @@ func otpSelfWires() {
 
 @Test("WebUIRating self-wires stars")
 func ratingSelfWires() {
-    let v = WebUIRating(4, id: "r", onChange: { _ in [] })
+    let v = WebUIRating(4, id: "r", onChange: { _ in .fragments([]) })
     let h = v.markup.html
     #expect(h.contains("data-component-id=\"\(ComponentID(seed: "r").value)\""))
     #expect(h.contains("id=\"r-star-1\""))
@@ -717,7 +718,7 @@ func ratingSelfWires() {
 
 @Test("WebUIInlineEdit self-wires save")
 func inlineEditSelfWires() {
-    let v = WebUIInlineEdit("n", state: .editing, id: "ie", onSave: { _ in [] })
+    let v = WebUIInlineEdit("n", state: .editing, id: "ie", onSave: { _ in .fragments([]) })
     let h = v.markup.html
     // the save control owns the handler (clicking the root or the cancel
     // pencil must not save); the root keeps its id and the inline-edit marker.
@@ -728,7 +729,7 @@ func inlineEditSelfWires() {
 
 @Test("WebUIChipInput self-wires remove buttons")
 func chipInputSelfWires() {
-    let v = WebUIChipInput(chips: ["a", "b"], id: "ci", onChange: { _ in [] })
+    let v = WebUIChipInput(chips: ["a", "b"], id: "ci", onChange: { _ in .fragments([]) })
     let h = v.markup.html
     #expect(h.contains("data-component-id=\"\(ComponentID(seed: "ci").value)\""))
     #expect(h.contains("id=\"ci-chip-0\""))
@@ -736,7 +737,7 @@ func chipInputSelfWires() {
 
 @Test("WebUITag self-wires its remove button")
 func tagSelfWires() {
-    let v = WebUITag("beta", removable: true, id: "tg", onRemove: { _ in [] })
+    let v = WebUITag("beta", removable: true, id: "tg", onRemove: { _ in .fragments([]) })
     let h = v.markup.html
     #expect(h.contains("data-component-id=\"\(ComponentID(seed: "tg").value)\""))
     #expect(h.contains("id=\"tg-remove\""))
@@ -831,4 +832,80 @@ func dropdownPanelIsStyled() {
     #expect(base?.contains("z-index: var(--z-dropdown)") == true)
     #expect(css.contains(".dropdown--open .dropdown__panel { display: block; }"),
             "the open state must be the only thing that paints the panel")
+}
+
+// MARK: - Outcome-handler doors (ExtrasIdentity.wiring, DropZone, InlineEdit)
+
+@Test("ExtrasIdentity.wiring emits the readable seed for a readable root and the token for a token root")
+func extrasIdentityWiringOutcomeDoor() async {
+    let handler: OutcomeHandler = { _ in .fragments([]) }
+    let router = EventRouter()
+    let token = ElementID().token
+    let html = RenderContext.$current.withValue(RenderContext(router: router)) {
+        (
+            readable: Element(.button, ExtrasIdentity.readable("r").wiring(.click, handler)) { Text("x") }.markup.html,
+            token: Element(.button, ExtrasIdentity.token(token).wiring(.click, handler)) { Text("x") }.markup.html,
+            multi: Element(.button, ExtrasIdentity.readable("m").wiring([.click, .change], handler)) { Text("x") }.markup.html,
+            bare: Element(.button, ExtrasIdentity.readable("b").wiring(.click, nil)) { Text("x") }.markup.html
+        )
+    }
+    #expect(html.readable.contains("data-component-id=\"\(ComponentID(seed: "r").value)\" data-event=\"click\""), "got: \(html.readable)")
+    #expect(html.token.contains("data-component-id=\"\(ComponentID(token).value)\" data-event=\"click\""), "got: \(html.token)")
+    #expect(html.multi.contains("data-component-id=\"\(ComponentID(seed: "m").value)\" data-event=\"click\" data-events=\"click,change\""), "got: \(html.multi)")
+    #expect(!html.bare.contains("data-component-id"), "a nil handler wires nothing: \(html.bare)")
+    #expect(router.handlerCount == 3, "one registration per wired identity, none for the nil handler")
+}
+
+@Test("WebUIInlineEdit's onSave receives the value the save click carried")
+func inlineEditOnSaveValue() async {
+    let router = EventRouter()
+    let seen = Mutex<[String]>([])
+    let html = RenderContext.$current.withValue(RenderContext(router: router)) {
+        WebUIInlineEdit("v", state: .editing, id: "ie2", onSave: { value in
+            seen.withLock { $0.append(value) }
+            return .refresh
+        }).markup.html
+    }
+    let save = ComponentID(seed: "ie2-save")
+    #expect(html.contains("data-component-id=\"\(save.value)\""), "got: \(html)")
+    _ = await router.dispatch(EventData(component: save, event: .click, data: ["value": .string("edited")]))
+    _ = await router.dispatch(EventData(component: save, event: .click))
+    #expect(seen.withLock { $0 } == ["edited", ""], "a missing value reads as the empty string")
+}
+
+@Test("WebUIDropZone with onComplete wires the upload-complete outcome")
+func dropZoneOnCompleteOutcome() async throws {
+    let router = EventRouter()
+    let seen = Mutex<String?>(nil)
+    let html = RenderContext.$current.withValue(RenderContext(router: router)) {
+        WebUIDropZone("Drop files", id: "dz2", onComplete: { event in
+            seen.withLock { $0 = event.string("name") }
+            return .refresh
+        }).markup.html
+    }
+    // the outcome binding carries the zone's routing pair; read the id it emitted.
+    let prefix = "data-component-id=\""
+    let start = try #require(html.range(of: prefix))
+    let tail = html[start.upperBound...]
+    let id = String(tail[..<tail.firstIndex(of: "\"")!])
+    #expect(html.contains("data-event=\"upload-complete\""), "got: \(html)")
+    let zone = ComponentID(domID: id)!
+    #expect(zone.value == id)
+    let outcome = await router.dispatch(EventData(
+        component: zone,
+        event: .custom("upload-complete"),
+        data: ["name": .string("a.txt"), "path": .string("docs/a.txt"), "bytes": .string("12")]
+    ))
+    #expect(seen.withLock { $0 } == "a.txt")
+    if case .refresh = outcome {} else { Issue.record("expected .refresh, got \(outcome)") }
+}
+
+@Test("a drop zone without onComplete keeps its declared upload-complete routing and registers no handler")
+func dropZoneDeclaredRoutingWithoutHandler() {
+    let router = EventRouter()
+    let html = RenderContext.$current.withValue(RenderContext(router: router)) {
+        WebUIDropZone("Drop files", id: "dz3").markup.html
+    }
+    #expect(html.contains("data-component-id=\"\(ComponentID(seed: "dz3").value)\" data-event=\"upload-complete\""), "got: \(html)")
+    #expect(router.handlerCount == 0, "declared routing is pure data, not a registration")
 }

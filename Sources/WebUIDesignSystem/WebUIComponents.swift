@@ -593,19 +593,6 @@ extension ExtrasIdentity {
             case .token(let token): return .token(token.child(MintedDOMTarget(suffix).token.hash))
         }
     }
-
-    /// the outcome-handler routing pair for this identity.
-    ///
-    /// the base `wiring(_:_:)` still takes the fragment-only `EventHandler`;
-    /// this twin takes the `OutcomeHandler` the typed handlers now answer with.
-    /// `W3-I09` adds the `OutcomeHandler` overload in `WebUIExtrasForm.swift`,
-    /// after which this helper can be replaced by that door.
-    func wiringOutcome(_ event: HTMLEvent, _ handler: OutcomeHandler?) -> [ElementAttribute] {
-        switch self {
-            case .readable(let id): return wiredControlAttributeList(id: id, event: event, outcome: handler)
-            case .token(let token): return wiredControlAttributeList(token: token, event: event, outcome: handler)
-        }
-    }
 }
 
 // MARK: - WebUI Table
@@ -1359,7 +1346,7 @@ public struct WebUIPagination: View {
         prevAttributes.append(.aria([.label(RenderContext.currentStrings.previousPage)]))
         if page <= 1 { prevAttributes.append(.flag(.disabled)) }
         if wired {
-            prevAttributes.append(contentsOf: prevIdentity?.wiringOutcome(.click, prevHandler) ?? [])
+            prevAttributes.append(contentsOf: prevIdentity?.wiring(.click, prevHandler) ?? [])
         }
         children.append(Element(.button, prevAttributes) {
             TrustedMarkup("&#8249;", from: .other("entity"))
@@ -1383,7 +1370,7 @@ public struct WebUIPagination: View {
                 attributes.append(.type("button"))
                 if isActive { attributes.append(.aria([.current(.page)])) }
                 if wired {
-                    attributes.append(contentsOf: pageIdentity?.wiringOutcome(.click, pageHandler) ?? [])
+                    attributes.append(contentsOf: pageIdentity?.wiring(.click, pageHandler) ?? [])
                 }
                 children.append(Element(.button, attributes) { Text(String(n)) }.viewNode)
             }
@@ -1402,7 +1389,7 @@ public struct WebUIPagination: View {
         nextAttributes.append(.aria([.label(RenderContext.currentStrings.nextPage)]))
         if page >= pages { nextAttributes.append(.flag(.disabled)) }
         if wired {
-            nextAttributes.append(contentsOf: nextIdentity?.wiringOutcome(.click, nextHandler) ?? [])
+            nextAttributes.append(contentsOf: nextIdentity?.wiring(.click, nextHandler) ?? [])
         }
         children.append(Element(.button, nextAttributes) {
             TrustedMarkup("&#8250;", from: .other("entity"))
@@ -1425,7 +1412,7 @@ public struct WebUIPagination: View {
             let rowsIdentity = controls?.child("rows")
             if let rowsIdentity { selectAttributes.append(rowsIdentity.idAttribute) }
             if wired {
-                selectAttributes.append(contentsOf: rowsIdentity?.wiringOutcome(.change, rowsHandler) ?? [])
+                selectAttributes.append(contentsOf: rowsIdentity?.wiring(.change, rowsHandler) ?? [])
             }
             var options: [ViewNode] = []
             for opt in rowsPerPageOptions {
@@ -1643,7 +1630,7 @@ public struct WebUITree<ID: Hashable & Sendable>: View {
                 guard let node = Self.findNode(in: nodes, spelling: suffix) else { return .fragments([]) }
                 return try await onToggle(ElementRef.stable(id), node.id)
             }
-            attributes.append(contentsOf: root.wiringOutcome(.click, handler))
+            attributes.append(contentsOf: root.wiring(.click, handler))
         }
         return Element(.div, attributes) {
             for node in nodes { renderNode(node, level: 1, interactive: interactive, nodeGroup: nodeGroup) }

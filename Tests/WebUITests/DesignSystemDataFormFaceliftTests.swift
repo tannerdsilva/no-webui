@@ -8,6 +8,7 @@ import WebUIDesignSystem
 
 private let handler: EventHandler = { _ in [] }
 private let outcomeHandler: OutcomeHandler = { _ in .fragments([]) }
+private let saveHandler: InlineEditSaveHandler = { _ in .fragments([]) }
 
 /// the structural token a wave-3 component mints for one indexed child slot:
 /// the root's 8-byte identity folded with the slot label and the loop index.
@@ -126,7 +127,7 @@ func stepperBytes() {
 /// classes, ids, aria and the wired pair).
 @Test("WebUIOtp keeps its pinned bytes")
 func otpBytes() {
-    let html = WebUIOTP(length: 4, value: [1, 2], size: .lg, error: true, id: "otp", onChange: handler).markup.html
+    let html = WebUIOTP(length: 4, value: [1, 2], size: .lg, error: true, id: "otp", onChange: outcomeHandler).markup.html
     #expect(html == "<div class=\"otp otp--lg otp--error\" aria-label=\"One-time code\"><input class=\"otp__cell otp__cell--filled\" id=\"otp-cell-0\" type=\"text\" inputmode=\"numeric\" maxlength=\"1\" value=\"1\" aria-label=\"Digit 1\" data-component-id=\"\(ComponentID(seed: "otp-cell-0").value)\" data-event=\"input\"><input class=\"otp__cell otp__cell--filled\" id=\"otp-cell-1\" type=\"text\" inputmode=\"numeric\" maxlength=\"1\" value=\"2\" aria-label=\"Digit 2\" data-component-id=\"\(ComponentID(seed: "otp-cell-1").value)\" data-event=\"input\"><input class=\"otp__cell otp__cell--active\" id=\"otp-cell-2\" type=\"text\" inputmode=\"numeric\" maxlength=\"1\" value=\"\" aria-label=\"Digit 3\" data-component-id=\"\(ComponentID(seed: "otp-cell-2").value)\" data-event=\"input\"><input class=\"otp__cell\" id=\"otp-cell-3\" type=\"text\" inputmode=\"numeric\" maxlength=\"1\" value=\"\" aria-label=\"Digit 4\" data-component-id=\"\(ComponentID(seed: "otp-cell-3").value)\" data-event=\"input\"></div>")
 }
 
@@ -168,7 +169,7 @@ func signatureBytes() {
 /// the data-inline-edit behavior, the routed save button and the plain cancel
 @Test("WebUIInlineEdit keeps its pinned bytes")
 func inlineEditBytes() {
-    let html = WebUIInlineEdit("v", state: .editing, error: true, id: "ie", onSave: handler).markup.html
+    let html = WebUIInlineEdit("v", state: .editing, error: true, id: "ie", onSave: saveHandler).markup.html
     #expect(html == "<div class=\"inline-edit inline-edit--editing inline-edit--error\" id=\"ie\" data-inline-edit><div class=\"inline-edit__value\">v<span class=\"inline-edit__pencil\" aria-hidden=\"true\">✎</span></div><div class=\"inline-edit__editing\"><input class=\"inline-edit__input inline-edit__input--error\" value=\"v\"><div class=\"inline-edit__actions\"><button class=\"inline-edit__check\" type=\"button\" id=\"ie-save\" data-component-id=\"\(ComponentID(seed: "ie-save").value)\" data-event=\"click\" aria-label=\"Save\">✓</button><button class=\"inline-edit__pencil\" type=\"button\" id=\"ie-cancel\" aria-label=\"Cancel\">✕</button></div></div></div>")
 }
 
@@ -182,21 +183,21 @@ func maskedBytes() {
 /// the filled-star ladder, the img role label and the value tail
 @Test("WebUIRating keeps its pinned bytes")
 func ratingBytes() {
-    let html = WebUIRating(3.5, max: 5, size: .lg, heart: true, showValue: true, id: "rt", onChange: handler).markup.html
+    let html = WebUIRating(3.5, max: 5, size: .lg, heart: true, showValue: true, id: "rt", onChange: outcomeHandler).markup.html
     #expect(html == "<div class=\"rating rating--lg rating--heart rating--filled\" data-component-id=\"\(ComponentID(seed: "rt").value)\" data-event=\"click\" role=\"img\" aria-label=\"3.5 of 5\"><span class=\"rating__star rating__star--filled\" id=\"rt-star-1\" aria-hidden=\"true\">♥</span><span class=\"rating__star rating__star--filled\" id=\"rt-star-2\" aria-hidden=\"true\">♥</span><span class=\"rating__star rating__star--filled\" id=\"rt-star-3\" aria-hidden=\"true\">♥</span><span class=\"rating__star\" id=\"rt-star-4\" aria-hidden=\"true\">♥</span><span class=\"rating__star\" id=\"rt-star-5\" aria-hidden=\"true\">♥</span><span class=\"rating__value\">3.5</span></div>")
 }
 
 /// the icon span, the label, the count and the routed remove button
 @Test("WebUITag keeps its pinned bytes")
 func tagBytes() {
-    let html = WebUITag("T & <x>", appearance: .primary, removable: true, clickable: true, count: 3, icon: .star, id: "tag", onRemove: handler).markup.html
+    let html = WebUITag("T & <x>", appearance: .primary, removable: true, clickable: true, count: 3, icon: .star, id: "tag", onRemove: outcomeHandler).markup.html
     #expect(html == "<span class=\"tag tag--primary tag--clickable\" data-component-id=\"\(ComponentID(seed: "tag").value)\" data-event=\"click\"><span class=\"tag__icon\"><svg class=\"icon icon--sm\" viewBox=\"0 0 24 24\" width=\"0.75em\" height=\"0.75em\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"butt\" stroke-linejoin=\"miter\" aria-hidden=\"true\"><polygon points=\"12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2\"/></svg></span><span class=\"tag__label\">T &amp; &lt;x&gt;</span><span class=\"tag__count\">3</span><button class=\"tag__remove\" id=\"tag-remove\" aria-label=\"Remove T &amp; &lt;x&gt;\">×</button></span>")
 }
 
 /// the chip strip with routed remove buttons and the placeholder input
 @Test("WebUIChipInput keeps its pinned bytes")
 func chipInputBytes() {
-    let html = WebUIChipInput(chips: ["a & b", "c"], placeholder: "add <x>", id: "ci", onChange: handler).markup.html
+    let html = WebUIChipInput(chips: ["a & b", "c"], placeholder: "add <x>", id: "ci", onChange: outcomeHandler).markup.html
     #expect(html == "<div class=\"chip-input\" data-component-id=\"\(ComponentID(seed: "ci").value)\" data-event=\"click\"><span class=\"chip chip--sm chip--primary\">a &amp; b<button class=\"chip__remove\" id=\"ci-chip-0\" aria-label=\"Remove\">×</button></span><span class=\"chip chip--sm chip--primary\">c<button class=\"chip__remove\" id=\"ci-chip-1\" aria-label=\"Remove\">×</button></span><input type=\"text\" placeholder=\"add &lt;x&gt;\"></div>")
 }
 

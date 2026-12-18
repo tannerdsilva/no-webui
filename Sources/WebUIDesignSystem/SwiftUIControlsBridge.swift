@@ -998,7 +998,7 @@ public struct TabView<ID: Hashable & Sendable>: View {
 		if let identity { attributes.append(identity.idAttribute) }
 		if let onSelect, let identity {
 			let handler = onSelect
-			attributes.append(contentsOf: identity.wiringOutcome(.click, { _ in .fragments(await handler(me, tab.id)) }))
+			attributes.append(contentsOf: identity.wiring(.click, { _ in .fragments(await handler(me, tab.id)) }))
 		}
 		return attributes
 	}

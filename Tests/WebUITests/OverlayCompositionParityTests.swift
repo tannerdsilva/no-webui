@@ -30,4 +30,19 @@ struct OverlayCompositionParityTests {
 		#expect(WebUIDropZone("d", route: "/u\"p").markup.html == "<div class=\"dropzone\" role=\"button\" tabindex=\"0\" data-upload-into=\"attachments\" data-upload-to=\"/u&quot;p\"><div class=\"file-drop__icon\" aria-hidden=\"true\">⇪</div><div class=\"file-drop__title\">d</div><input type=\"file\" style=\"display:none\"></div>", "h.dropzone.route bytes moved")
 	}
 
+	@Test("WebUIDropZone.inputAttributes defaults to the hidden-input bytes and passes a caller's bag through verbatim")
+	func dropzoneInputAttributes() {
+		// the default bag is the exact bytes the zone shipped before the parameter existed
+		let plain = WebUIDropZone("Drop files").markup.html
+		#expect(plain.contains("<input type=\"file\" style=\"display:none\">"), "got: \(plain)")
+		// an empty bag passes through verbatim: UploadZone's own `hidden` default is not substituted
+		let bare = WebUIDropZone("Drop files", inputAttributes: []).markup.html
+		#expect(bare.contains("<input type=\"file\"></div>"), "got: \(bare)")
+		#expect(!bare.contains("style="), "got: \(bare)")
+		#expect(!bare.contains(" hidden"), "got: \(bare)")
+		// a caller's bag merges after the input's own type
+		let classes = WebUIDropZone("Drop files", inputAttributes: [.class(ClassName("visually-hidden"))]).markup.html
+		#expect(classes.contains("<input type=\"file\" class=\"visually-hidden\"></div>"), "got: \(classes)")
+	}
+
 }
