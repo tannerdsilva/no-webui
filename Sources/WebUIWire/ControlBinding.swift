@@ -2,7 +2,7 @@
 // the interaction a view carries into the arena.
 //
 // a `ControlBinding` is data: the component a client event names (or `nil` for
-// an auto-minted id), the event it listens for, and the handler that answers.
+// an auto-minted id), the events it listens for, and the handler that answers.
 // it is deliberately not wiring — the arena records bindings so a later slice
 // can mint ids, emit `data-component-id`/`data-event`, and register the
 // handler in one pass over the same node that already renders the element.
@@ -12,13 +12,15 @@
 // `.refresh` answer that body implies. a closure that never throws satisfies
 // the first unchanged, so neither door forces a `try`.
 
-/// one handler attached to one event on one element.
+/// one handler attached to one or more events on one element.
 public struct ControlBinding: Sendable {
 	/// the component id the event reports, or `nil` when the arena should mint
 	/// one at render time.
 	public let id: ComponentID?
-	/// the client event that dispatches to `handler`.
-	public let event: HTMLEvent
+	/// never empty; duplicates removed first-occurrence (order-preserving).
+	public let events: [HTMLEvent]
+	/// `events[0]`; the value `data-event` spells.
+	public var event: HTMLEvent { events.first ?? .click }
 	/// the handler the router calls when the event arrives.
 	public let handler: OutcomeHandler
 
@@ -29,7 +31,21 @@ public struct ControlBinding: Sendable {
 		outcome handler: @escaping OutcomeHandler
 	) {
 		self.id = id
-		self.event = event
+		self.events = [event]
+		self.handler = handler
+	}
+
+	/// bind a handler to several events at once.
+	///
+	/// the event list is deduped in first-occurrence order; it is never empty.
+	public init(
+		id: ComponentID? = nil,
+		events: [HTMLEvent],
+		outcome handler: @escaping OutcomeHandler
+	) {
+		precondition(!events.isEmpty, "a control binding needs at least one event")
+		self.id = id
+		self.events = dedupedEvents(events)
 		self.handler = handler
 	}
 
@@ -64,6 +80,16 @@ public struct ControlBinding: Sendable {
 		self.init(id: ComponentID(id), event: event, outcome: handler)
 	}
 
+	/// bind a handler to several events on a component named by its 8-byte
+	/// token.
+	public init(
+		id: IDToken,
+		events: [HTMLEvent],
+		outcome handler: @escaping OutcomeHandler
+	) {
+		self.init(id: ComponentID(id), events: events, outcome: handler)
+	}
+
 	/// bind an action to a component named by its 8-byte token.
 	public init(
 		id: IDToken,
@@ -82,6 +108,16 @@ public struct ControlBinding: Sendable {
 		self.init(id: ComponentID(target), event: event, outcome: handler)
 	}
 
+	/// bind a handler to several events on the component id a typed dom target
+	/// renders as.
+	public init(
+		target: some DOMTarget,
+		events: [HTMLEvent],
+		outcome handler: @escaping OutcomeHandler
+	) {
+		self.init(id: ComponentID(target), events: events, outcome: handler)
+	}
+
 	/// bind an action to the component id a typed dom target renders as.
 	public init(
 		target: some DOMTarget,
@@ -90,6 +126,16 @@ public struct ControlBinding: Sendable {
 	) {
 		self.init(id: ComponentID(target), event: event, perform: action)
 	}
+}
+
+/// remove duplicate events, keeping the first occurrence of each in order.
+func dedupedEvents(_ events: [HTMLEvent]) -> [HTMLEvent] {
+	var seen = Set<HTMLEvent>()
+	var unique: [HTMLEvent] = []
+	for event in events where seen.insert(event).inserted {
+		unique.append(event)
+	}
+	return unique
 }
 
 // MARK: - the inline action

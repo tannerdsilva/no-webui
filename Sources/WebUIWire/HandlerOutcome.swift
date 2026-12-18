@@ -132,6 +132,11 @@ public enum HandlerOutcome: Sendable {
 /// satisfies this type unchanged — `{ _ in .redirect(to: "/x") }` needs no `try`.
 public typealias OutcomeHandler = @Sendable (EventData) async throws -> HandlerOutcome
 
+/// the fragment-only shape the 1.x EventHandler carried. used only by
+/// fallback storage and fallback registration; no control/component callback
+/// takes this type.
+public typealias FragmentHandler = @Sendable (EventData) async -> [FragmentUpdate]
+
 /// what a server does with a handler that failed.
 ///
 /// the router always reports a failure through the observer funnel

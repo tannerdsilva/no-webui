@@ -1081,33 +1081,37 @@ public struct LabeledField: ArenaBackedView {
 
 /// a multi-line text field with rows, a placeholder and an optional input handler.
 public struct TextArea: ArenaBackedView {
-    public let id: String?
-    public let name: String?
-    public let placeholder: String
-    public let value: String
-    public let rows: Int
-    public let `class`: ClassName?
-    /// the input handler, when the caller passed one. one closure, deliberately
-    /// — a tag carries one `data-component-id`/`data-event` pair.
-    public let onInput: (@Sendable (String) -> Void)?
+	public let id: String?
+	public let name: String?
+	public let placeholder: String
+	public let value: String
+	public let rows: Int
+	public let `class`: ClassName?
+	/// the input handler, when the caller passed one. one closure, deliberately
+	/// — a tag carries one `data-component-id`/`data-event` pair.
+	public let onInput: (@Sendable (String) -> Void)?
+	/// the client event the binding listens for; `.input` by default.
+	public let event: HTMLEvent
 
-    public init(
-        id: String? = nil,
-        name: String? = nil,
-        placeholder: String = "",
-        value: String = "",
-        rows: Int = 3,
-        class: ClassName? = nil,
-        onInput: (@Sendable (String) -> Void)? = nil
-    ) {
-        self.id = id
-        self.name = name
-        self.placeholder = placeholder
-        self.value = value
-        self.rows = rows
-        self.class = `class`
-        self.onInput = onInput
-    }
+	public init(
+		id: String? = nil,
+		name: String? = nil,
+		placeholder: String = "",
+		value: String = "",
+		rows: Int = 3,
+		class: ClassName? = nil,
+		event: HTMLEvent = .input,
+		onInput: (@Sendable (String) -> Void)? = nil
+	) {
+		self.id = id
+		self.name = name
+		self.placeholder = placeholder
+		self.value = value
+		self.rows = rows
+		self.class = `class`
+		self.event = event
+		self.onInput = onInput
+	}
 
 	/// a textarea named by a dom target.
 	public init(
@@ -1117,6 +1121,7 @@ public struct TextArea: ArenaBackedView {
 		value: String = "",
 		rows: Int = 3,
 		class: ClassName? = nil,
+		event: HTMLEvent = .input,
 		onInput: (@Sendable (String) -> Void)? = nil
 	) {
 		self.init(
@@ -1126,6 +1131,7 @@ public struct TextArea: ArenaBackedView {
 			value: value,
 			rows: rows,
 			class: `class`,
+			event: event,
 			onInput: onInput
 		)
 	}
@@ -1138,6 +1144,7 @@ public struct TextArea: ArenaBackedView {
 		value: String = "",
 		rows: Int = 3,
 		class: ClassName? = nil,
+		event: HTMLEvent = .input,
 		onInput: (@Sendable (String) -> Void)? = nil
 	) {
 		self.init(
@@ -1147,19 +1154,20 @@ public struct TextArea: ArenaBackedView {
 			value: value,
 			rows: rows,
 			class: `class`,
+			event: event,
 			onInput: onInput
 		)
 	}
 
-    /// the caller's closure as the one binding this element carries.
-    private var inputBinding: ControlBinding? {
-        onInput.map { action in
-            ControlBinding(id: id.map { ComponentID(seed: $0) }, event: .input, outcome: { event in
-                action(event.value ?? "")
-                return .refresh
-            })
-        }
-    }
+	/// the caller's closure as the one binding this element carries.
+	private var inputBinding: ControlBinding? {
+		onInput.map { action in
+			ControlBinding(id: id.map { ComponentID(seed: $0) }, event: event, outcome: { event in
+				action(event.value ?? "")
+				return .refresh
+			})
+		}
+	}
 
     /// `id`, `name`, `rows`, `placeholder` (when non-empty), `class` — then the
     /// value as the element's text, never as a `.value` attribute.

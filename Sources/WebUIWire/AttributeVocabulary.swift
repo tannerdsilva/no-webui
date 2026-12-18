@@ -197,23 +197,42 @@ extension View {
 /// enum here would be the duplication this file exists to remove.
 public struct Wire: Sendable, Hashable {
 	public let component: ComponentID
-	public let event: HTMLEvent
+	/// never empty; order-preserving unique.
+	public let events: [HTMLEvent]
+	/// `events.first`; the value `data-event` spells.
+	public var event: HTMLEvent { events.first ?? .click }
 
 	public init(_ component: ComponentID, on event: HTMLEvent = .click) {
 		self.component = component
-		self.event = event
+		self.events = [event]
+	}
+
+	/// address a component on several events at once.
+	///
+	/// the event list is deduped in first-occurrence order; it is never empty.
+	public init(_ component: ComponentID, on events: [HTMLEvent]) {
+		precondition(!events.isEmpty, "a wire needs at least one event")
+		self.component = component
+		self.events = dedupedEvents(events)
 	}
 }
 
 extension Wire {
-	/// ` data-component-id="…" data-event="…"` — the one spelling of the pair.
+	/// single event: ` data-component-id="…" data-event="…"` (byte-identical).
+	/// >1: appends ` data-events="a,b,c"` (raw values, comma-separated, no spaces, in order).
 	///
 	/// the design system still builds some components as html strings, so the
 	/// attributes exist in two worlds. this property is what keeps them one
 	/// text: the modifier contributes it, and a string builder splices it.
 	public var attributeText: String {
-		renderedAttributes([("data-component-id", component.value),
-		                    ("data-event", event.rawValue)])
+		var pairs: [(String, String)] = [
+			("data-component-id", component.value),
+			("data-event", event.rawValue),
+		]
+		if events.count > 1 {
+			pairs.append(("data-events", events.map { $0.rawValue }.joined(separator: ",")))
+		}
+		return renderedAttributes(pairs)
 	}
 }
 

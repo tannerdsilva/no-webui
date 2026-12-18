@@ -23,7 +23,7 @@ public struct FormValues: Sendable {
 	/// browser would have posted for it: a string as itself, a bool as
 	/// `"true"`/`"false"`, a number as its decimal text, an array element-wise
 	/// in order. `.null` and `.object` carry no form text and are skipped.
-	package init(event: EventData) {
+	public init(event: EventData) {
 		var storage: [String: [String]] = [:]
 		for (name, value) in event.data {
 			guard let strings = Self.strings(of: value) else { continue }

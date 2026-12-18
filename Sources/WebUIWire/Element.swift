@@ -109,11 +109,21 @@ public struct VoidElement: ArenaBackedView {
 /// the one spelling of the pair: the host's wiring closure builds it, the walk
 /// folds it in as `incoming` (so a control's id replaces a caller-supplied
 /// duplicate instead of doubling it), and the raw-render arm serializes it.
-package func routingAttributes(id: ComponentID, event: HTMLEvent) -> [ElementAttribute] {
-	[
+package func routingAttributes(id: ComponentID, events: [HTMLEvent]) -> [ElementAttribute] {
+	precondition(!events.isEmpty, "routing attributes need at least one event")
+	var attributes: [ElementAttribute] = [
 		.custom(name: "data-component-id", value: id.value),
-		.custom(name: "data-event", value: event.rawValue),
+		.custom(name: "data-event", value: events[0].rawValue),
 	]
+	if events.count > 1 {
+		attributes.append(.custom(name: "data-events", value: events.map { $0.rawValue }.joined(separator: ",")))
+	}
+	return attributes
+}
+
+/// the routing pair for one event — forwards to the multi-event form.
+package func routingAttributes(id: ComponentID, event: HTMLEvent) -> [ElementAttribute] {
+	routingAttributes(id: id, events: [event])
 }
 
 /// the pair as one attribute string, escaped, with no leading space:
@@ -144,6 +154,6 @@ package func wireControls(_ controls: [ControlBinding], on element: String) -> [
 		return environment.controlAttributes(controls, element)
 	}
 	return controls.flatMap { binding in
-		binding.id.map { routingAttributes(id: $0, event: binding.event) } ?? []
+		binding.id.map { routingAttributes(id: $0, events: binding.events) } ?? []
 	}
 }
