@@ -30,6 +30,10 @@
       if (event.isComposing || event.keyCode === 229) { return null; }
       if (event.defaultPrevented) { return null; }
       if (event.target && event.target.closest && event.target.closest('[data-webui-island]')) { return null; }
+      var t = event.target;
+      var tag = t && t.tagName ? String(t.tagName).toUpperCase() : '';
+      var editable = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' ||
+        !!(t && (t.isContentEditable || (t.closest && t.closest('[contenteditable]'))));
       var mac = platformIsMac(config.platform);
       var pressed = {
         shift: !!event.shiftKey,
@@ -40,6 +44,7 @@
       for (var i = 0; i < table.length; i++) {
         var binding = table[i];
         if (!binding) { continue; }
+        if (editable && binding.ignoresEditable !== true) { continue; }
         var want = keymapMods(binding.mods || [], mac);
         if (want.shift !== pressed.shift || want.control !== pressed.control ||
             want.option !== pressed.option || want.command !== pressed.command) { continue; }
@@ -72,12 +77,17 @@
   var modalFocus = null;
   var modalDeclared = null;
   function focusablesIn(root) {
-    var sel = 'button, [href], input, select, textarea, [tabindex], summary';
+    var sel = 'a[href], area[href], button, input, select, textarea, summary, [tabindex], [contenteditable]';
     var list = [];
     var all = root.querySelectorAll(sel);
     for (var i = 0; i < all.length; i++) {
       var el = all[i];
-      if (!el.disabled && el.getAttribute('tabindex') !== '-1') list.push(el);
+      if (el.disabled) { continue; }
+      if (el.getAttribute('tabindex') === '-1') { continue; }
+      if (el.tagName === 'INPUT' && String(el.getAttribute('type') || '').toLowerCase() === 'hidden') { continue; }
+      var rendered = el.getClientRects ? el.getClientRects().length > 0 : !!(el.offsetWidth || el.offsetHeight);
+      if (!rendered) { continue; }
+      list.push(el);
     }
     return list;
   }
@@ -111,13 +121,26 @@
   }, true);
   document.addEventListener('keydown', function (e) {
     if (e.key !== 'Tab') return;
-    if (!e.target || !e.target.closest) return;
-    var modal = e.target.closest('.modal-overlay');
+    var modal = e.target && e.target.closest ? e.target.closest('.modal-overlay') : null;
+    if (!modal) {
+      var modals = document.querySelectorAll('.modal-overlay');
+      modal = modals.length ? modals[modals.length - 1] : null;
+    }
     if (!modal) return;
     var f = focusablesIn(modal);
-    if (!f.length) return;
-    if (e.shiftKey && e.target === f[0]) { e.preventDefault(); f[f.length - 1].focus(); }
-    else if (!e.shiftKey && e.target === f[f.length - 1]) { e.preventDefault(); f[0].focus(); }
+    if (!f.length) { e.preventDefault(); return; }
+    var active = document.activeElement;
+    var idx = f.indexOf(active);
+    var next;
+    if (idx === -1) {
+      next = e.shiftKey ? f[f.length - 1] : f[0];
+    } else if (e.shiftKey) {
+      next = f[(idx - 1 + f.length) % f.length];
+    } else {
+      next = f[(idx + 1) % f.length];
+    }
+    e.preventDefault();
+    try { next.focus(); } catch (err) { }
   }, true);
 
     var layers = [];
@@ -212,14 +235,12 @@
       fire(el.querySelector('button[data-dismiss], a[data-dismiss], [role=button][data-dismiss]') || el);
     }
     function escape(e) {
-      var target = e.target;
-      var overlay = target && target.closest ? target.closest('.modal-overlay') : null;
-      if (overlay) {
-        var control = overlay.querySelector('[data-dismiss]');
-        if (control) { fire(control); }
-        restoreModalFocus();
-        return;
-      }
       var top = topLayer();
-      if (top) { closeLayer(top); }
+      if (top) { closeLayer(top); return; }
+      var overlays = document.querySelectorAll('.modal-overlay');
+      var overlay = overlays.length ? overlays[overlays.length - 1] : null;
+      if (!overlay) { return; }
+      var control = overlay.querySelector('[data-dismiss]');
+      if (control) { fire(control); }
+      restoreModalFocus();
     }
