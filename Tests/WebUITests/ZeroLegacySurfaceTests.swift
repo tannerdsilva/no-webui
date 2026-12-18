@@ -158,6 +158,18 @@ struct ZeroLegacySurfaceTests {
 						`rawStyles: [ShowcaseStyles.narrowCSS]` beside `styleSheets:` (C4 §2.7).
 						"""
 				),
+				Allowance(
+					path: "Sources/WebUIHost/SessionPages.swift",
+					count: 1,
+					why: """
+						`plainDocument`'s body is verbatim from C4 §2.10: the delivered \
+						document re-declares the page's own style catalogs, which the builder \
+						harvests into `HostedDocument.manifest.compiledStyles.css` and passes \
+						here as `rawStyles: css.isEmpty ? [] : [css]` (C9 #5). the allowance \
+						retires when the manifest carries a compiled sheet through \
+						`styleSheets:` instead.
+						"""
+				),
 			]
 		),
 		Door(
