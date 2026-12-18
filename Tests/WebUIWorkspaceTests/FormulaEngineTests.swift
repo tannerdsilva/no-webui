@@ -125,6 +125,25 @@ struct FormulaEngineTests {
 		}
 	}
 
+	@Test("ROUND carries through nines and clamps digits to the twelve limit")
+	func roundCarriesAndClamps() {
+		var engine = engine()
+		let cases: [(formula: String, expected: Double)] = [
+			("ROUND(9.995,2)", 10),
+			("ROUND(1.999,2)", 2),
+			("ROUND(1.1234567890123,13)", 1.123456789012),
+			("ROUND(12345678901234,-13)", 12000000000000)
+		]
+		for (row, entry) in cases.enumerated() {
+			engine.setFormula("=" + entry.formula, at: CellAddress(a1: "A\(row + 1)")!)
+		}
+		let evaluated = engine.evaluateDirty()
+		#expect(evaluated == cases.count)
+		for (row, entry) in cases.enumerated() {
+			#expect(value(engine, "A\(row + 1)") == .number(entry.expected), "\(entry.formula)")
+		}
+	}
+
 	@Test("errors are values, not traps")
 	func errors() {
 		var engine = engine()

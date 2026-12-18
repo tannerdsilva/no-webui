@@ -32,6 +32,26 @@ struct SheetSessionPasteTests {
 		#expect(session.model.engine.store.populatedCellCount == 2)
 	}
 
+	@Test("blank paste over a zero divisor keeps the dependent #DIV/0!, never #VALUE!")
+	func blankPasteClearsDivisorAndKeepsDivideByZero() {
+		var session = SheetSession(rows: 100, columns: 10)
+		let divisor = address("A1")
+		let quotient = address("B1")
+		session.model.selection.select(divisor)
+		session.model.engine.setValue(.number(0), at: divisor)
+		session.model.engine.setFormula("1/A1", at: quotient)
+		session.model.engine.evaluateDirty()
+		#expect(session.model.engine.value(at: quotient) == .error(.divideByZero))
+		#expect(session.model.engine.store.populatedCellCount == 2)
+
+		let outcome = session.pasteTSV("\"\"")
+		#expect(outcome.cells == 1)
+		#expect(session.model.engine.value(at: divisor) == .empty)
+		#expect(session.model.engine.store.cell(row: 0, column: 0) == nil)
+		#expect(session.model.engine.store.populatedCellCount == 1)
+		#expect(session.model.engine.value(at: quotient) == .error(.divideByZero))
+	}
+
 	@Test("a lone apostrophe in a field writes explicit empty text")
 	func apostropheWritesEmptyText() {
 		var session = SheetSession(rows: 10, columns: 10)
@@ -58,6 +78,23 @@ struct SheetSessionPasteTests {
 		#expect(undone)
 		#expect(session.model.engine.value(at: address("A1")) == .number(42))
 		#expect(session.model.engine.store.cell(row: 0, column: 0)?.value == .number(42))
+	}
+
+	@Test("undo restores an explicit empty text cell, not absence")
+	func undoRestoresExplicitEmptyText() {
+		var session = SheetSession(rows: 10, columns: 10)
+		session.model.selection.select(address("A1"))
+		session.pasteTSV("'")
+		#expect(session.model.engine.store.cell(row: 0, column: 0)?.value == .text(""))
+
+		session.pasteTSV("\"\"")
+		#expect(session.model.engine.value(at: address("A1")) == .empty)
+		#expect(session.model.engine.store.cell(row: 0, column: 0) == nil)
+
+		let undone = session.undo()
+		#expect(undone)
+		#expect(session.model.engine.value(at: address("A1")) == .text(""))
+		#expect(session.model.engine.store.cell(row: 0, column: 0)?.value == .text(""))
 	}
 
 	@Test("set with empty text clears the cell")

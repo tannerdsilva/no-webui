@@ -56,6 +56,14 @@ struct GridClipboardTests {
 		#expect(GridClipboard.value(for: "").value == .empty)
 	}
 
+	@Test("non-finite numeric spellings stay text")
+	func nonFiniteSpellingsStayText() {
+		#expect(GridClipboard.value(for: "inf").value == .text("inf"))
+		#expect(GridClipboard.value(for: "nan").value == .text("nan"))
+		#expect(GridClipboard.value(for: "1e999").value == .text("1e999"))
+		#expect(GridClipboard.value(for: "inf").formula == nil)
+	}
+
 	@Test("a blank field is absence and a lone apostrophe is empty text")
 	func emptyFieldRoundTrip() {
 		#expect(GridClipboard.value(for: "").value == .empty)

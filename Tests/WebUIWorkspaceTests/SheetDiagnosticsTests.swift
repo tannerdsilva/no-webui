@@ -68,6 +68,24 @@ struct SheetDiagnosticsTests {
 		#expect(diagnostics.summary == "formulas 6 · dirty 1 · populated 9 · evaluated 5 · cycles 2")
 	}
 
+	@Test("error and cyclic cell lists sort lexicographically, not by scan order")
+	func errorListsAreSorted() {
+		var session = SheetSession(rows: 12, columns: 5)
+		session.model.engine.setValue(.number(0), at: address("A1"))
+		session.model.engine.setFormula("1/A1", at: address("C1"))
+		session.model.engine.setFormula("B2", at: address("A2"))
+		session.model.engine.setFormula("A2", at: address("B2"))
+		session.model.engine.setFormula("B10", at: address("A10"))
+		session.model.engine.setFormula("A10", at: address("B10"))
+		session.model.engine.evaluateDirty()
+
+		let diagnostics = session.diagnostics()
+		#expect(diagnostics.cyclicCells == ["A10", "A2", "B10", "B2"])
+		#expect(diagnostics.errorCells == [
+			"A10 #CYCLE!", "A2 #CYCLE!", "B10 #CYCLE!", "B2 #CYCLE!", "C1 #DIV/0!"
+		])
+	}
+
 	@Test("diagnostics is read-only")
 	func readOnly() {
 		let session = seeded()

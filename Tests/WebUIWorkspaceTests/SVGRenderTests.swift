@@ -162,6 +162,22 @@ struct SVGRenderTests {
 		#expect(context.elements[2] == "<rect x=\"20\" y=\"20\" width=\"10\" height=\"10\" fill=\"rgb(0,0,0)\"/>")
 	}
 
+	@Test func disjointClipIntersectionEmitsNothingAndPartialOverlapIsUnclipped() {
+		var context = SVGContext()
+		context.save()
+		context.clipRect(RectF(x: 0, y: 0, width: 50, height: 50))
+		context.save()
+		context.clipRect(RectF(x: 100, y: 100, width: 20, height: 20))
+		context.fillRect(RectF(x: 0, y: 0, width: 5, height: 5), color: rgba(0, 0, 0))
+		context.fillText("hidden", x: 1, y: 1, size: 10, alignment: .left, color: rgba(0, 0, 0))
+		#expect(context.elements.isEmpty)
+		context.restore()
+		context.fillRect(RectF(x: -4, y: 0, width: 8, height: 4), color: rgba(255, 0, 0))
+		#expect(context.elements == [
+			"<rect x=\"-4\" y=\"0\" width=\"8\" height=\"4\" fill=\"rgb(255,0,0)\"/>"
+		])
+	}
+
 	@Test func fillTextRespectsClipBounds() {
 		var context = SVGContext()
 		context.clipRect(RectF(x: 0, y: 0, width: 50, height: 50))
