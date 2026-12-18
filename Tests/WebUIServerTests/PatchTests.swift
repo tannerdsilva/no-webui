@@ -460,12 +460,13 @@ struct RenderDifferTests {
 		#expect(patch.changed.map(\.id) == [mintedID("sk-delete")], "the DOM id is what getElementById resolves")
 	}
 
-	@Test("the component-attribute identity is unchanged: an element id is not a region")
+	@Test("the component-attribute identity keys on data-component-id when asked for")
 	func componentAttributeIdentityIgnoresTheElementID() {
 		let html = #"<div id="\#(mintedID("sk-delete"))"><button data-component-id="\#(mintedID("skill-delete"))">x</button></div>"#
+		let p = RegionPolicy(identity: .componentAttribute)
 		#expect(
-			RenderSnapshot.derived(fromMarkup: html).spans.map(\.id.rawValue) == [mintedID("skill-delete")],
-			"`.default` must keep keying on data-component-id")
+			RenderSnapshot.derived(fromMarkup: html, policy: p).spans.map(\.id.rawValue) == [mintedID("skill-delete")],
+			"`.componentAttribute` must key on data-component-id, not the element id")
 	}
 }
 

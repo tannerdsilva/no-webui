@@ -26,15 +26,46 @@ package struct RegionSpan: Sendable, Hashable {
 	package let start: Int
 	/// one past the region's last byte.
 	package let end: Int
+	/// true when the region's opening tag carries `data-webui-diff="exclude"`.
+	package let excluded: Bool
 
-	package init(id: RegionID, start: Int, end: Int) {
+	package init(id: RegionID, start: Int, end: Int, excluded: Bool = false) {
 		self.id = id
 		self.start = start
 		self.end = end
+		self.excluded = excluded
 	}
 
 	/// the byte range this span covers.
 	package var range: Range<Int> { start..<end }
+}
+
+/// the document-level `<html lang dir>` of a render. a fragment carries none.
+///
+/// these attributes live outside the diff root (the diff is scoped to the
+/// body), so a change to them never moves the residue — the server carries
+/// them beside a page-region update instead.
+public struct DocumentAttributes: Sendable, Equatable {
+	public var lang: String?
+	public var dir: String?
+
+	public init(lang: String? = nil, dir: String? = nil) {
+		self.lang = lang
+		self.dir = dir
+	}
+
+	/// reads the first `<html …>` tag's `lang`/`dir` double-quoted attributes;
+	/// nil when the tag or attribute is absent. values are html-unescaped
+	/// (`&quot;`, `&#39;`, `&amp;`, `&lt;`, `&gt;`), single pass, byte scan
+	/// (no Foundation, no regex).
+	public static func derived(fromMarkup html: String) -> DocumentAttributes {
+		let bytes = Array(html.utf8)
+		guard let tag = MarkupScan.htmlTag(in: bytes) else { return DocumentAttributes() }
+		return DocumentAttributes(
+			lang: MarkupScan.attributeValue(named: "lang", in: bytes, tag: tag),
+			dir: MarkupScan.attributeValue(named: "dir", in: bytes, tag: tag)
+		)
+	}
 }
 
 /// one finished render, ready to diff: the bytes, where each region sits in
@@ -87,6 +118,8 @@ public struct RenderSnapshot: Sendable {
 	/// excluded subtree"; a consumer states exclusion once, in its
 	/// ``RegionPolicy``.
 	package let excluded: Set<RegionID>
+	/// the document-level `<html lang dir>` of this render (empty for a fragment).
+	public let documentAttributes: DocumentAttributes
 
 	/// a snapshot of a render whose region spans the caller recorded.
 	///
@@ -98,14 +131,18 @@ public struct RenderSnapshot: Sendable {
 	/// for ``derived(fromMarkup:policy:)``.
 	package init(
 		html: String, spans: [RegionSpan], root: Range<Int>? = nil,
-		excluded: Set<RegionID> = []
+		excluded: Set<RegionID> = [],
+		documentAttributes: DocumentAttributes = DocumentAttributes()
 	) {
-		self.init(bytes: Array(html.utf8), spans: spans, root: root, excluded: excluded)
+		self.init(
+			bytes: Array(html.utf8), spans: spans, root: root, excluded: excluded,
+			documentAttributes: documentAttributes)
 	}
 
 	package init(
 		bytes: [UInt8], spans: [RegionSpan], root: Range<Int>? = nil,
-		excluded: Set<RegionID> = []
+		excluded: Set<RegionID> = [],
+		documentAttributes: DocumentAttributes = DocumentAttributes()
 	) {
 		// ordered by start, ties outer-first. the outer-first tie-break is what
 		// lets `ownHash` walk forward from a span and stop at the first child
@@ -136,6 +173,7 @@ public struct RenderSnapshot: Sendable {
 		self.residue = residueHash(bytes, scope: scope, spans: ordered)
 		self.own = own
 		self.excluded = excluded
+		self.documentAttributes = documentAttributes
 	}
 
 	/// the rendered html.
@@ -150,7 +188,9 @@ public struct RenderSnapshot: Sendable {
 
 	/// what a session stores for the next render: hashes, never html.
 	public var baseline: RenderBaseline {
-		RenderBaseline(digest: digest, residue: residue, own: own, excluded: excluded)
+		RenderBaseline(
+			digest: digest, residue: residue, own: own, excluded: excluded,
+			spans: spans, documentAttributes: documentAttributes)
 	}
 }
 
@@ -158,9 +198,9 @@ public struct RenderSnapshot: Sendable {
 
 extension RenderSnapshot {
 	/// the snapshot of a finished page: every element the policy's identity
-	/// names is a region — `data-component-id` for the default, the element's
-	/// DOM `id` for `.elementID`, exactly as design E specifies for
-	/// `controlAttributes` controls.
+	/// names is a region — the element's DOM `id` for `.elementID` (the default;
+	/// token spellings only, a readable id is not a region), or
+	/// `data-component-id` for `.componentAttribute`.
 	///
 	/// this is the door the server has. a render through `HTMLBuffer` records
 	/// hashes but not spans (the buffer never writes, and the caller's marks are
@@ -181,9 +221,14 @@ extension RenderSnapshot {
 		// a region outside the diff root (a control in the head, which no page
 		// emits) is not addressable by an in-place patch.
 		let spans = scanned.spans.filter { $0.start >= root.lowerBound && $0.end <= root.upperBound }
-		// `policy.excluded` reaches the snapshot because exclusion changes the
-		// hashes it records.
-		return RenderSnapshot(bytes: bytes, spans: spans, root: root, excluded: policy.excluded)
+		// three exclusion sources, unioned: the policy's set, the scan marker
+		// `data-webui-diff="exclude"` on a region's opening tag, and (at diff
+		// time) the baseline's set. `policy.excluded` reaches the snapshot
+		// because exclusion changes the hashes it records.
+		let excluded = policy.excluded.union(spans.filter(\.excluded).map(\.id))
+		return RenderSnapshot(
+			bytes: bytes, spans: spans, root: root, excluded: excluded,
+			documentAttributes: DocumentAttributes.derived(fromMarkup: html))
 	}
 }
 
@@ -194,6 +239,21 @@ extension RenderSnapshot {
 /// by every framework emitter, so a raw `<` inside one cannot forge a tag start.
 private enum MarkupScan {
 	static let componentIDPrefix: [UInt8] = Array("data-component-id=\"".utf8)
+	/// the exclusion marker `data-webui-diff="exclude"`, searched at an
+	/// attribute-name boundary like ``elementIDPrefix``.
+	static let diffExclusionPrefix: [UInt8] = Array("data-webui-diff=\"".utf8)
+	static let diffExclusionValue: [UInt8] = Array("exclude".utf8)
+	static let htmlElementName: [UInt8] = Array("html".utf8)
+	static let amp = UInt8(ascii: "&")
+	/// the five html entities a document attribute value can carry, and their
+	/// single-byte replacements.
+	static let entities: [([UInt8], UInt8)] = [
+		(Array("&quot;".utf8), UInt8(ascii: "\"")),
+		(Array("&#39;".utf8), UInt8(ascii: "'")),
+		(Array("&amp;".utf8), UInt8(ascii: "&")),
+		(Array("&lt;".utf8), UInt8(ascii: "<")),
+		(Array("&gt;".utf8), UInt8(ascii: ">")),
+	]
 	/// the element `id` attribute's name and quote. searched only with an
 	/// attribute-name boundary in front of it — see ``elementID(in:tag:)``.
 	static let elementIDPrefix: [UInt8] = Array("id=\"".utf8)
@@ -222,6 +282,7 @@ private enum MarkupScan {
 			let start: Int
 			let openEnd: Int
 			let id: String?
+			let excluded: Bool
 		}
 		var spans: [RegionSpan] = []
 		var body: Range<Int>?
@@ -271,19 +332,26 @@ private enum MarkupScan {
 					if equalsTag(bytes, name, bodyTag) {
 						body = opened.start..<(tagClose + 1)
 					} else if let id = opened.id, let region = RegionID(domID: id) {
-						spans.append(RegionSpan(id: region, start: opened.start, end: tagClose + 1))
+						spans.append(
+							RegionSpan(
+								id: region, start: opened.start, end: tagClose + 1,
+								excluded: opened.excluded))
 					}
 				}
 			} else {
 				let selfClosing = tagClose > index && bytes[tagClose - 1] == slash
 				let isVoid = voidTags.contains { equalsTag(bytes, name, $0) }
 				let id = regionID(in: bytes, tag: index..<tagClose, identity: identity)
+				let excluded = carriesExclusion(in: bytes, tag: index..<tagClose)
 				if selfClosing || isVoid {
 					if let id, let region = RegionID(domID: id) {
-						spans.append(RegionSpan(id: region, start: index, end: tagClose + 1))
+						spans.append(
+							RegionSpan(
+								id: region, start: index, end: tagClose + 1, excluded: excluded))
 					}
 				} else {
-					stack.append(Open(name: name, start: index, openEnd: tagClose + 1, id: id))
+					stack.append(
+						Open(name: name, start: index, openEnd: tagClose + 1, id: id, excluded: excluded))
 				}
 			}
 			index = tagClose + 1
@@ -292,7 +360,9 @@ private enum MarkupScan {
 		// still detects a change to what was written.
 		for opened in stack {
 			if let id = opened.id, let region = RegionID(domID: id) {
-				spans.append(RegionSpan(id: region, start: opened.start, end: opened.openEnd))
+				spans.append(
+					RegionSpan(
+						id: region, start: opened.start, end: opened.openEnd, excluded: opened.excluded))
 			}
 		}
 		return (body, spans.sorted { $0.start < $1.start })
@@ -307,6 +377,115 @@ private enum MarkupScan {
 	static let bang = UInt8(ascii: "!")
 	static let question = UInt8(ascii: "?")
 	static let dash = UInt8(ascii: "-")
+
+	/// the range of the first `<html …>` tag's interior — from the byte after
+	/// `<` through the byte before `>` — or nil when the markup has none.
+	static func htmlTag(in bytes: [UInt8]) -> Range<Int>? {
+		var index = 0
+		while index + 4 < bytes.count {
+			if bytes[index] == lt {
+				let afterAngle = index + 1
+				// a comment or declaration before the html tag is not markup.
+				if bytes[afterAngle] == bang, afterAngle + 2 < bytes.count,
+					bytes[afterAngle + 1] == dash, bytes[afterAngle + 2] == dash
+				{
+					guard let close = find([dash, dash, gt], in: bytes, from: afterAngle + 3)
+					else { return nil }
+					index = close + 3
+					continue
+				}
+				if bytes[afterAngle] == bang || bytes[afterAngle] == question {
+					guard let close = tagEnd(in: bytes, from: afterAngle) else { return nil }
+					index = close + 1
+					continue
+				}
+				if equalsTag(bytes, afterAngle..<(afterAngle + 4), htmlElementName) {
+					let afterName = afterAngle + 4
+					if afterName < bytes.count,
+						isSpace(bytes[afterName]) || bytes[afterName] == gt || bytes[afterName] == slash
+					{
+						guard let close = tagEnd(in: bytes, from: afterName) else { return nil }
+						return afterAngle..<close
+					}
+				}
+			}
+			index += 1
+		}
+		return nil
+	}
+
+	/// the double-quoted value of attribute `name` on the tag whose interior
+	/// (after `<`, before `>`) is `tag`, html-unescaped. nil when the tag does
+	/// not carry the attribute. the match is anchored to an attribute-name
+	/// boundary, the same rule ``elementID(in:tag:)`` uses.
+	static func attributeValue(named name: String, in bytes: [UInt8], tag: Range<Int>) -> String? {
+		let needle = Array("\(name)=\"".utf8)
+		var from = tag.lowerBound
+		while let hit = find(needle, in: bytes, from: from, limit: tag.upperBound) {
+			if hit > tag.lowerBound, isSpace(bytes[hit - 1]) {
+				let valueStart = hit + needle.count
+				guard let valueEnd = findByte(quote, in: bytes, from: valueStart),
+					valueEnd <= tag.upperBound
+				else { return nil }
+				return htmlUnescape(String(decoding: bytes[valueStart..<valueEnd], as: UTF8.self))
+			}
+			from = hit + 1
+		}
+		return nil
+	}
+
+	/// true when the opening tag carries `data-webui-diff="exclude"` at an
+	/// attribute-name boundary. `data-webui-diff` is the only accepted name.
+	static func carriesExclusion(in bytes: [UInt8], tag: Range<Int>) -> Bool {
+		var from = tag.lowerBound
+		while let hit = find(diffExclusionPrefix, in: bytes, from: from, limit: tag.upperBound) {
+			from = hit + 1
+			guard hit > tag.lowerBound, isSpace(bytes[hit - 1]) else { continue }
+			let valueStart = hit + diffExclusionPrefix.count
+			guard valueStart + diffExclusionValue.count < tag.upperBound else { continue }
+			var matches = true
+			for offset in 0..<diffExclusionValue.count
+			where bytes[valueStart + offset] != diffExclusionValue[offset] {
+				matches = false
+				break
+			}
+			guard matches, bytes[valueStart + diffExclusionValue.count] == quote else { continue }
+			return true
+		}
+		return false
+	}
+
+	/// single-pass html-entity decode for the five entities a document
+	/// attribute value can carry (`&amp;lt;` stays `&lt;`).
+	static func htmlUnescape(_ text: String) -> String {
+		let bytes = Array(text.utf8)
+		var out: [UInt8] = []
+		out.reserveCapacity(bytes.count)
+		var index = 0
+		while index < bytes.count {
+			if bytes[index] == amp, let decoded = entity(at: index, in: bytes) {
+				out.append(decoded.byte)
+				index += decoded.length
+				continue
+			}
+			out.append(bytes[index])
+			index += 1
+		}
+		return String(decoding: out, as: UTF8.self)
+	}
+
+	static func entity(at index: Int, in bytes: [UInt8]) -> (byte: UInt8, length: Int)? {
+		for (needle, replacement) in entities {
+			guard index + needle.count <= bytes.count else { continue }
+			var matched = true
+			for offset in 0..<needle.count where bytes[index + offset] != needle[offset] {
+				matched = false
+				break
+			}
+			if matched { return (replacement, needle.count) }
+		}
+		return nil
+	}
 
 	/// the value of the element's `data-component-id`, when its opening tag
 	/// carries one.
@@ -463,23 +642,25 @@ private enum MarkupScan {
 
 // MARK: - region policy
 
-/// how a render's regions are diffed, once a caller opts out of today's
-/// coarse contract.
+/// how a render's regions are diffed.
 ///
-/// `.default` is exactly the behaviour every existing caller already has:
-/// regions are `data-component-id` elements, a changed parent carries its
-/// changed children, an appeared or vanished region is a full page, nothing is
-/// excluded, and an update leaves the client's transition policy alone. a
-/// policy that names `.finest` opts into the finer contract; a caller that
-/// never mentions a policy cannot observe this type at all.
+/// `.default` is `.elementID` identity, `.coarse` coverage and
+/// `.nearestTrackedAncestor` escalation: regions are elements whose `id` is a
+/// token spelling (`RegionID(domID:)` decodable — a readable id is not a
+/// region), a changed parent carries its changed children, and an appeared or
+/// vanished region is answered by its nearest ancestor tracked in both renders
+/// (a full page only when there is none). nothing is excluded and an update
+/// leaves the client's transition policy alone. a policy that names `.finest`
+/// opts into the finer contract; `.componentAttribute` keeps the routing-id
+/// identity.
 public struct RegionPolicy: Sendable, Equatable {
 	/// where a region's patch id comes from.
 	///
 	/// `componentAttribute` is the routing id a control declares; `elementID`
-	/// is the DOM `id` the engine resolves with `getElementById`, falling back
-	/// to `data-component-id` only when the element carries no `id`. the id a
-	/// region is keyed by is resolved during the scan, so the digest, the
-	/// own-bytes hashes and the ids a patch carries all agree.
+	/// is the DOM `id` the engine resolves with `getElementById`, with no
+	/// fallback to `data-component-id`. the id a region is keyed by is resolved
+	/// during the scan, so the digest, the own-bytes hashes and the ids a patch
+	/// carries all agree.
 	public enum Identity: Sendable, Equatable {
 		/// the element's `data-component-id` — the event-routing key, which is
 		/// not always the DOM id a patch addresses.
@@ -489,10 +670,11 @@ public struct RegionPolicy: Sendable, Equatable {
 		/// element it names, and an element carrying only an `id` is a region
 		/// too (a page's region roots routinely have no component attribute).
 		///
-		/// an element with no `id` is **not** a region: it is not addressable,
-		/// and keying it by its component attribute would emit a frame no
-		/// client can apply. its bytes roll into the nearest tracked ancestor,
-		/// which does ship.
+		/// an element with no `id` — or a readable `id` that is not a token
+		/// spelling decodable by `RegionID(domID:)` — is **not** a region: it is
+		/// not addressable, and keying it by its component attribute would emit
+		/// a frame no client can apply. its bytes roll into the nearest tracked
+		/// ancestor, which does ship.
 		case elementID
 	}
 
@@ -538,16 +720,20 @@ public struct RegionPolicy: Sendable, Equatable {
 	/// which is what today's differ does.
 	public var transition: Bool?
 
-	/// coarse coverage, component-attribute identity, full-page escalation,
-	/// nothing excluded, no transition override — today's behaviour.
-	public static let `default` = RegionPolicy()
+	/// elementID identity, coarse coverage, nearest-tracked-ancestor
+	/// escalation, nothing excluded, no transition override.
+	public static let `default` = RegionPolicy(
+		identity: .elementID,
+		coverage: .coarse,
+		escalation: .nearestTrackedAncestor
+	)
 
 	/// explicit: a public memberwise init is internal, so the shape every
 	/// caller builds a policy through is spelled here.
 	public init(
-		identity: Identity = .componentAttribute,
+		identity: Identity = .elementID,
 		coverage: Coverage = .coarse,
-		escalation: Escalation = .fullPage,
+		escalation: Escalation = .nearestTrackedAncestor,
 		excluded: Set<RegionID> = [],
 		transition: Bool? = nil
 	) {
@@ -567,9 +753,9 @@ public struct RegionPolicy: Sendable, Equatable {
 	/// ``RegionID`` the scan derives, because `RegionID` equality and hashing
 	/// are over the rendered id.
 	public init(
-		identity: Identity = .componentAttribute,
+		identity: Identity = .elementID,
 		coverage: Coverage = .coarse,
-		escalation: Escalation = .fullPage,
+		escalation: Escalation = .nearestTrackedAncestor,
 		excluding tokens: [IDToken],
 		transition: Bool? = nil
 	) {
@@ -580,6 +766,16 @@ public struct RegionPolicy: Sendable, Equatable {
 			excluded: Set(tokens.map { RegionID($0) }),
 			transition: transition
 		)
+	}
+
+	/// typed `@IDScope` / `DOMTarget` exclusions; each target's token becomes
+	/// the `RegionID` the scan derives. stores `Set<RegionID>`, no existential.
+	public func excluding(_ targets: any DOMTarget...) -> RegionPolicy {
+		var copy = self
+		for target in targets {
+			copy.excluded.insert(RegionID(target.token))
+		}
+		return copy
 	}
 }
 
@@ -604,15 +800,22 @@ public struct RenderBaseline: Sendable {
 	/// baseline and a policy that disagrees still knows what the previous
 	/// render treated as invisible.
 	package let excluded: Set<RegionID>
+	/// the previous render's region spans (ids + byte offsets; never bytes).
+	package let spans: [RegionSpan]
+	/// the document-level `<html lang dir>` of the previous render.
+	package let documentAttributes: DocumentAttributes
 
 	package init(
 		digest: RenderDigest, residue: UInt64, own: [RegionID: UInt64],
-		excluded: Set<RegionID> = []
+		excluded: Set<RegionID> = [], spans: [RegionSpan] = [],
+		documentAttributes: DocumentAttributes = DocumentAttributes()
 	) {
 		self.digest = digest
 		self.residue = residue
 		self.own = own
 		self.excluded = excluded
+		self.spans = spans
+		self.documentAttributes = documentAttributes
 	}
 }
 
@@ -622,15 +825,16 @@ public struct RenderPatch: Sendable {
 	public let changed: [FragmentUpdate]
 	/// regions the previous render had and this one does not.
 	///
-	/// the wire has no "remove" op, so a removal is always answered with a full
-	/// page; the ids are carried for a caller that can express it (a client with
-	/// its own remove path) and for diagnostics.
+	/// the wire has no "remove" op, so a removal escalates: under
+	/// `.nearestTrackedAncestor` it is answered with an ancestor update and the
+	/// ids are carried here for a caller that can express the removal (or for
+	/// diagnostics); under `.fullPage` (and when no ancestor is tracked in both
+	/// renders) the answer is the whole page.
 	public let removed: [RegionID]
 	/// true when the caller must send the whole page: a first render, a change
-	/// outside every region, a region that vanished, or a region that appeared
-	/// with no tracked ancestor to carry it. a `.finest` policy with
-	/// ``RegionPolicy/Escalation/nearestTrackedAncestor`` answers an insertion
-	/// with that ancestor's update instead, so this stays `false` there.
+	/// outside every region, a region that vanished or appeared with no
+	/// ancestor tracked in both renders (or under `.fullPage` escalation), or a
+	/// moved residue.
 	public let isFullPage: Bool
 
 	public init(changed: [FragmentUpdate], removed: [RegionID], isFullPage: Bool) {
@@ -651,8 +855,9 @@ public struct RenderPatch: Sendable {
 /// this differ was built for.
 ///
 /// the `policy` decides *which* region answers a change. `.default` is the
-/// coarse contract this type has always had; `.finest` ships the region whose
-/// own bytes moved, so a changed child no longer drags its parent along.
+/// coarse contract with element-id identity and nearest-ancestor escalation;
+/// `.finest` ships the region whose own bytes moved, so a changed child no
+/// longer drags its parent along.
 public struct RenderDiffer: Sendable {
 	private let previous: RenderBaseline?
 	/// how this differ collapses changes: `.default` is the contract every
@@ -687,33 +892,54 @@ public struct RenderDiffer: Sendable {
 		}
 	}
 
-	/// the contract every caller already has: a changed region ships whole, so
-	/// a changed parent carries its changed children and only the outermost
-	/// moved region reaches the wire.
+	/// the coarse contract: a changed region ships whole, so a changed parent
+	/// carries its changed children and only the outermost moved region reaches
+	/// the wire. an appeared or vanished region escalates per the policy, never
+	/// shipping an appeared span as its own update.
 	private func coarsePatch(_ next: RenderSnapshot, previous: RenderBaseline) -> RenderPatch {
 		let before = previous.digest.regions
 		let after = next.digest.regions
 		let excluded = exclusions(next, previous)
+		let invisible = effectiveExclusions(excluded, next: next, previous: previous)
 
 		var removed: [RegionID] = []
-		for id in before.keys where after[id] == nil && !excluded.contains(id) {
+		for id in before.keys where after[id] == nil && !invisible.contains(id) {
 			removed.append(id)
 		}
 		removed.sort { $0.rawValue < $1.rawValue }
 
 		// a region the previous render did not have is an insertion, and an
-		// insertion has no wire shape: the client cannot place bytes it has no
-		// element for. so it is a full page too.
-		let appeared = after.keys.contains { before[$0] == nil && !excluded.contains($0) }
-		if next.residue != previous.residue || appeared || !removed.isEmpty {
+		// insertion has no wire shape of its own: it answers by the policy's
+		// escalation (the nearest ancestor tracked in both renders, or a full
+		// page). an appeared span is never emitted as its own update.
+		let appeared = next.spans.filter { before[$0.id] == nil && !invisible.contains($0.id) }
+
+		if next.residue != previous.residue {
 			return RenderPatch(changed: [], removed: removed, isFullPage: true)
 		}
 
+		var targets: [RegionID: RegionSpan] = [:]
+		if !removed.isEmpty || !appeared.isEmpty {
+			guard let escalated = escalationTargets(
+				vanished: removed, appeared: appeared, next: next, previous: previous,
+				excluded: invisible)
+			else {
+				return RenderPatch(changed: [], removed: removed, isFullPage: true)
+			}
+			for (id, span) in escalated { targets[id] = span }
+		}
+
+		for span in next.spans where before[span.id] != nil && before[span.id] != after[span.id] {
+			// an excluded region never ships, and neither does its subtree.
+			if invisible.contains(span.id) { continue }
+			targets[span.id] = span
+		}
+
+		let ordered = targets.values.sorted {
+			$0.start != $1.start ? $0.start < $1.start : $0.end > $1.end
+		}
 		var moved: [RegionSpan] = []
-		for span in next.spans where before[span.id] != after[span.id] {
-			// an excluded region never ships, and this guard is vacuous for
-			// `.default` (nothing is excluded), so today's shape is unchanged.
-			if excluded.contains(span.id) { continue }
+		for span in ordered {
 			// an outer region's bytes already contain its children's, so a
 			// changed child inside a changed parent would ship twice; the parent
 			// carries it.
@@ -724,7 +950,7 @@ public struct RenderDiffer: Sendable {
 		}
 
 		return RenderPatch(
-			changed: updates(moved, from: next), removed: [], isFullPage: false)
+			changed: updates(moved, from: next), removed: removed, isFullPage: false)
 	}
 
 	/// the opt-in contract: a region ships iff its *own* bytes moved — its
@@ -732,60 +958,46 @@ public struct RenderDiffer: Sendable {
 	/// the child and not the parent that contains it.
 	private func finestPatch(_ next: RenderSnapshot, previous: RenderBaseline) -> RenderPatch {
 		let excluded = exclusions(next, previous)
-		// the set names regions; what it excludes is the subtree under each,
-		// because a descendant's bytes are inside its ancestor's.
-		let excludedRoots = next.spans.filter { excluded.contains($0.id) }
-		func isExcluded(_ span: RegionSpan) -> Bool {
-			if excluded.contains(span.id) { return true }
-			return excludedRoots.contains { span.start >= $0.start && span.end <= $0.end }
-		}
+		let invisible = effectiveExclusions(excluded, next: next, previous: previous)
 
 		// a region the previous render had and this one does not is a removal.
-		// the wire has no remove op, and a baseline keeps hashes only — no
-		// offsets — so there is no ancestor to escalate to: a full page.
+		// the wire has no remove op: it escalates per the policy like any
+		// other region the policy cannot name directly.
 		var vanished: [RegionID] = []
 		for id in previous.digest.regions.keys
-		where next.digest.regions[id] == nil && !excluded.contains(id) {
+		where next.digest.regions[id] == nil && !invisible.contains(id) {
 			vanished.append(id)
 		}
 		vanished.sort { $0.rawValue < $1.rawValue }
-		if !vanished.isEmpty {
-			return RenderPatch(changed: [], removed: vanished, isFullPage: true)
-		}
 
-		// an insertion has no wire shape either. `.nearestTrackedAncestor`
-		// answers it with an update the client can apply — the whole subtree of
-		// an ancestor both renders have, which now contains the new region.
-		var escalated: [RegionSpan] = []
-		var unresolved = false
-		for span in next.spans where previous.digest.regions[span.id] == nil {
-			if isExcluded(span) { continue }
-			if policy.escalation == .nearestTrackedAncestor,
-				let ancestor = nearestTrackedAncestor(
-					of: span, in: next.spans, tracked: previous.digest.regions, excluded: excluded)
-			{
-				escalated.append(ancestor)
-			} else {
-				unresolved = true
-			}
-		}
-		if unresolved {
-			// bytes no region the client has can carry: only a full page puts
-			// them on screen.
-			return RenderPatch(changed: [], removed: [], isFullPage: true)
+		let appeared = next.spans.filter {
+			previous.digest.regions[$0.id] == nil && !invisible.contains($0.id)
 		}
 
 		// the residue is bytes *outside* every tracked span, so no region can
 		// carry a change in it — not even an ancestor, which is why this stays
 		// a full page under either escalation.
 		if next.residue != previous.residue {
-			return RenderPatch(changed: [], removed: [], isFullPage: true)
+			return RenderPatch(changed: [], removed: vanished, isFullPage: true)
 		}
 
+		// an insertion or a removal has no wire shape either. the policy's
+		// escalation answers it with an update the client can apply — the whole
+		// subtree of an ancestor both renders have, which now contains the new
+		// region or no longer contains the vanished one.
 		var targets: [RegionID: RegionSpan] = [:]
-		for span in escalated { targets[span.id] = span }
+		if !vanished.isEmpty || !appeared.isEmpty {
+			guard let escalated = escalationTargets(
+				vanished: vanished, appeared: appeared, next: next, previous: previous,
+				excluded: invisible)
+			else {
+				return RenderPatch(changed: [], removed: vanished, isFullPage: true)
+			}
+			for (id, span) in escalated { targets[id] = span }
+		}
+
 		for span in next.spans {
-			if isExcluded(span) { continue }
+			if invisible.contains(span.id) { continue }
 			// an appeared region is answered by its ancestor above; shipping it
 			// too would duplicate bytes the ancestor's update already carries,
 			// and a client that applied the ancestor first would address an id
@@ -801,9 +1013,11 @@ public struct RenderDiffer: Sendable {
 			if was != now { targets[span.id] = span }
 		}
 
-		let moved = targets.values.sorted { $0.start < $1.start }
+		let moved = targets.values.sorted {
+			$0.start != $1.start ? $0.start < $1.start : $0.end > $1.end
+		}
 		return RenderPatch(
-			changed: updates(moved, from: next), removed: [], isFullPage: false)
+			changed: updates(moved, from: next), removed: vanished, isFullPage: false)
 	}
 
 	/// the exclusion set a diff must honour: what this render was derived with,
@@ -811,6 +1025,53 @@ public struct RenderDiffer: Sendable {
 	/// comparable own-bytes hash, so it can carry no change.
 	private func exclusions(_ next: RenderSnapshot, _ previous: RenderBaseline) -> Set<RegionID> {
 		next.excluded.union(previous.excluded)
+	}
+
+	/// the exclusion set plus every region inside an excluded root's subtree:
+	/// exclusion covers the region and its entire subtree in both coverage
+	/// modes, so a descendant of an excluded region can neither ship nor force
+	/// a full page.
+	private func effectiveExclusions(
+		_ excluded: Set<RegionID>, next: RenderSnapshot, previous: RenderBaseline
+	) -> Set<RegionID> {
+		var all = excluded
+		for span in next.spans where excluded.contains(span.id) {
+			for inner in next.spans where inner.start >= span.start && inner.end <= span.end {
+				all.insert(inner.id)
+			}
+		}
+		for span in previous.spans where excluded.contains(span.id) {
+			for inner in previous.spans where inner.start >= span.start && inner.end <= span.end {
+				all.insert(inner.id)
+			}
+		}
+		return all
+	}
+
+	/// the updates an appeared or vanished region escalates to, per policy: one
+	/// target per deduped ancestor, with bytes drawn from `next`. returns nil
+	/// when the escalation is unresolvable — a `.fullPage` policy, or a region
+	/// with no ancestor tracked in both renders.
+	private func escalationTargets(
+		vanished: [RegionID], appeared: [RegionSpan],
+		next: RenderSnapshot, previous: RenderBaseline, excluded: Set<RegionID>
+	) -> [RegionID: RegionSpan]? {
+		guard policy.escalation == .nearestTrackedAncestor else { return nil }
+		var targets: [RegionID: RegionSpan] = [:]
+		for id in vanished {
+			guard let span = previous.spans.first(where: { $0.id == id }),
+			      let ancestor = trackedAncestorOfVanished(
+				span, previous: previous, next: next, excluded: excluded)
+			else { return nil }
+			targets[ancestor.id] = ancestor
+		}
+		for span in appeared {
+			guard let ancestor = nearestTrackedAncestor(
+				of: span, in: next.spans, tracked: previous.digest.regions, excluded: excluded)
+			else { return nil }
+			targets[ancestor.id] = ancestor
+		}
+		return targets
 	}
 
 	/// the nearest region containing `span` that the previous render also had —
@@ -831,6 +1092,29 @@ public struct RenderDiffer: Sendable {
 			best = candidate
 		}
 		return best
+	}
+
+	/// the innermost ancestor of a vanished region — found in the previous
+	/// render's spans — that the next render still tracks, returned as that
+	/// ancestor's span in `next` so its bytes come from the new render.
+	private func trackedAncestorOfVanished(
+		_ vanished: RegionSpan, previous: RenderBaseline, next: RenderSnapshot,
+		excluded: Set<RegionID>
+	) -> RegionSpan? {
+		var best: RegionSpan?
+		for candidate in previous.spans {
+			guard candidate.id != vanished.id else { continue }
+			guard candidate.start <= vanished.start, candidate.end >= vanished.end else { continue }
+			guard candidate.start < vanished.start || candidate.end > vanished.end else { continue }
+			guard !excluded.contains(candidate.id) else { continue }
+			guard next.spans.contains(where: { $0.id == candidate.id }) else { continue }
+			if let current = best, current.end - current.start <= candidate.end - candidate.start {
+				continue
+			}
+			best = candidate
+		}
+		guard let best else { return nil }
+		return next.spans.first { $0.id == best.id }
 	}
 
 	/// one `.replace` per region, in the order given, carrying the policy's

@@ -137,19 +137,17 @@ public struct PagePatch: Sendable {
 	/// caller that predates ``fragments`` reads it; the per-control ids that can
 	/// actually be patched are ``fragments``'.
 	public let changedRegions: [RegionID]
-	/// the per-control bytes that moved, in byte order.
+	/// the per-region bytes that moved, in byte order.
 	///
-	/// one entry per element carrying `data-component-id` whose bytes moved, and
+	/// one entry per region the session's policy tracks whose bytes moved, and
 	/// nothing for a change the wire cannot express: a first render, a value
-	/// outside every control (the differ's `residue`), or a control that
-	/// appeared or vanished. ``html`` is the answer in every one of those cases,
-	/// which is why it is never absent.
+	/// outside every region (the differ's `residue`), or a region that appeared
+	/// or vanished with no tracked ancestor. ``html`` is the answer in every one
+	/// of those cases, which is why it is never absent.
 	public let fragments: [FragmentUpdate]
-	/// true for a page's first render: there is no previous render to compare.
-	///
-	/// it is not the fragment verdict. ``fragments`` is empty whenever the whole
-	/// page must be sent, and ``html`` always is that page — a caller that only
-	/// needs to know whether it can patch reads `fragments.isEmpty`.
+	/// true when the whole page must be sent: a first render (there is no
+	/// previous render to compare), or a diff the wire cannot express as
+	/// fragments. a full-page answer carries `fragments: []`.
 	public let isFullPage: Bool
 	/// the passes the loop spent settling this patch.
 	public let passes: Int
@@ -176,6 +174,10 @@ public final class StatefulPageSession<Page: StatefulPage>: Sendable {
 	/// that keeps racing the render (a hot background writer) is bounded here
 	/// rather than looping forever; `PageRender.settled` says which happened.
 	public let maxRenderPasses: Int
+	/// how the loop's fragments are derived and diffed: identity, coverage,
+	/// escalation, exclusions and transition flag. fixed at construction, so
+	/// the baseline and every diff are derived under one rule.
+	public let policy: RegionPolicy
 
 	private struct Loop: Sendable {
 		var previous: PageRender?
@@ -195,8 +197,8 @@ public final class StatefulPageSession<Page: StatefulPage>: Sendable {
 
 	/// the coarse mark the render buffer records around the whole body.
 	///
-	/// it is not the wire's region set: ``patch(in:)`` derives one region per
-	/// `data-component-id` element from the finished bytes. this mark is what
+	/// it is not the wire's region set: ``patch(in:)`` derives regions from the
+	/// finished bytes under ``policy``. this mark is what
 	/// ``PagePatch/changedRegions`` reports, kept for a caller written against
 	/// the digest the buffer records.
 	private static var bodyRegion: RegionID { RegionID(seed: "body") }
@@ -204,16 +206,24 @@ public final class StatefulPageSession<Page: StatefulPage>: Sendable {
 	public init(
 		_ page: Page,
 		store: Store<Page.State>,
-		maxRenderPasses: Int = 3
+		maxRenderPasses: Int = 3,
+		policy: RegionPolicy = .default
 	) {
 		self.page = page
 		self.store = store
 		self.maxRenderPasses = maxRenderPasses
+		self.policy = policy
 	}
 
 	/// a session whose store is seeded from ``StatefulPage/initialState()``.
-	public convenience init(_ page: Page, maxRenderPasses: Int = 3) {
-		self.init(page, store: Store(page.initialState()), maxRenderPasses: maxRenderPasses)
+	public convenience init(
+		_ page: Page,
+		maxRenderPasses: Int = 3,
+		policy: RegionPolicy = .default
+	) {
+		self.init(
+			page, store: Store(page.initialState()),
+			maxRenderPasses: maxRenderPasses, policy: policy)
 	}
 
 	/// the most recent render this loop produced.
@@ -238,7 +248,7 @@ public final class StatefulPageSession<Page: StatefulPage>: Sendable {
 		// the same scan a patch takes, so "the last render" means one thing
 		// whichever door produced it: a render followed by a patch diffs against
 		// this render, not against nothing.
-		let baseline = RenderSnapshot.derived(fromMarkup: rendered.html).baseline
+		let baseline = RenderSnapshot.derived(fromMarkup: rendered.html, policy: policy).baseline
 		loop.withLock { state in
 			state.previous = rendered
 			state.baseline = baseline
@@ -250,18 +260,19 @@ public final class StatefulPageSession<Page: StatefulPage>: Sendable {
 	/// render the page and describe what moved since the previous render.
 	///
 	/// one call, one patch: the loop renders at most `maxRenderPasses` times to
-	/// settle, then derives the page's regions from the finished bytes and diffs
-	/// them against the baseline this session keeps. the regions are the elements
-	/// carrying `data-component-id` — the same scan the server runs — so a
-	/// control's change ships as that control's bytes and nothing else. nil when
-	/// another pass is already in flight — see ``render(in:)``.
+	/// settle, then derives the page's regions from the finished bytes under
+	/// ``policy`` and diffs them against the baseline this session keeps. the
+	/// default policy tracks elements whose `id` is a token spelling — the same
+	/// scan the server runs — so a region's change ships as that region's bytes
+	/// and nothing else. nil when another pass is already in flight — see
+	/// ``render(in:)``.
 	@discardableResult
 	public func patch(in context: RenderContext) -> PagePatch? {
 		guard claimRender() else { return nil }
 		let (before, prior) = loop.withLock { ($0.previous, $0.baseline) }
 		let rendered = renderSettled(in: context)
-		let snapshot = RenderSnapshot.derived(fromMarkup: rendered.html)
-		let moved = RenderDiffer(previous: prior).patch(snapshot)
+		let snapshot = RenderSnapshot.derived(fromMarkup: rendered.html, policy: policy)
+		let moved = RenderDiffer(previous: prior, policy: policy).patch(snapshot)
 		loop.withLock { state in
 			state.previous = rendered
 			state.baseline = snapshot.baseline
@@ -271,8 +282,8 @@ public final class StatefulPageSession<Page: StatefulPage>: Sendable {
 			html: rendered.html,
 			revision: rendered.revision,
 			changedRegions: Self.changed(from: before?.digest, to: rendered.digest),
-			fragments: moved.changed,
-			isFullPage: before == nil,
+			fragments: moved.isFullPage ? [] : moved.changed,
+			isFullPage: before == nil || moved.isFullPage,
 			passes: rendered.passes
 		)
 	}

@@ -9,6 +9,14 @@ import WebUIServer
 // control, one outside every control. the differ must patch the first and hand
 // back the whole page for the second, and the loop must say which happened.
 
+/// the typed region the page's control renders as: under the default
+/// `.elementID` policy a control's token-spelled `id` is what makes it a
+/// patchable region (a bare `data-component-id` is not).
+@IDScope
+private enum SplitRegion {
+	case button
+}
+
 private struct SplitPage: StatefulPage {
 	struct State: Sendable, Equatable {
 		var label = "zero"
@@ -20,7 +28,7 @@ private struct SplitPage: StatefulPage {
 	func body(_ state: State) -> some View {
 		VStack {
 			Text(state.heading)
-			Button(state.label).onFragments(.click, { _ in [] })
+			Button(state.label).onFragments(.click, { _ in [] }).region(SplitRegion.button)
 		}
 	}
 }
@@ -47,7 +55,7 @@ struct SpineFragmentTests {
 
 		#expect(!patch.isFullPage)
 		#expect(patch.fragments.count == 1)
-		#expect(patch.fragments.first?.id == ComponentID(IDToken(rawHash: 0)).value)
+		#expect(patch.fragments.first?.id == SplitRegion.button.idToken)
 		#expect(patch.fragments.first?.html.contains("one") == true)
 		#expect(patch.html.contains("one"), "html stays the whole page for a caller that wants it")
 		#expect(loop.store.revision == 1)

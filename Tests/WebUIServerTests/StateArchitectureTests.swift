@@ -189,6 +189,14 @@ private struct ReentrantPage: StatefulPage {
 
 // MARK: - b2: stateful page + render loop
 
+/// the typed region the counter page's subtree renders as: under the default
+/// `.elementID` policy the page needs a token-spelled `id` to patch in place
+/// instead of falling back to the whole page.
+@IDScope
+private enum CounterRegion {
+	case root
+}
+
 private struct CounterPage: StatefulPage {
 	struct State: Sendable, Equatable {
 		var count = 0
@@ -202,7 +210,7 @@ private struct CounterPage: StatefulPage {
 			Button("+1").onClick(binding) { store in
 				store.mutate { $0.count += 1 }
 			}
-		}
+		}.region(CounterRegion.root)
 	}
 }
 

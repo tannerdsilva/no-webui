@@ -424,6 +424,10 @@ public enum WSOutgoing: Sendable {
     /// an in-place navigation order: update history (push or replace) and let the
     /// engine send a navigate request for the target.
     case navigate(url: String, replace: Bool)
+    #if !hasFeature(Embedded)
+    /// document-level `<html lang dir>` carried beside a page-region patch.
+    case document(lang: String?, dir: String?)
+    #endif
     case state(path: String, value: String)
     case reload
     case error(code: String, message: String)
@@ -434,7 +438,7 @@ public enum WSOutgoing: Sendable {
 #if !hasFeature(Embedded)
 extension WSOutgoing: Encodable {
     private enum CodingKeys: String, CodingKey {
-        case type, fragments, seq, url, replace, path, value, code, message, token
+        case type, fragments, seq, url, replace, path, value, code, message, token, lang, dir
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -452,6 +456,10 @@ extension WSOutgoing: Encodable {
             try container.encode("navigate", forKey: .type)
             try container.encode(url, forKey: .url)
             try container.encode(replace, forKey: .replace)
+        case .document(let lang, let dir):
+            try container.encode("document", forKey: .type)
+            try container.encodeIfPresent(lang, forKey: .lang)
+            try container.encodeIfPresent(dir, forKey: .dir)
         case .state(let path, let value):
             try container.encode("state", forKey: .type)
             try container.encode(path, forKey: .path)
@@ -596,6 +604,24 @@ extension WSOutgoing {
 			if replace { writeStatic("true", into: &buffer) } else { writeStatic("false", into: &buffer) }
 			writeStatic(",\"type\":\"navigate\",\"url\":", into: &buffer)
 			JSONValue.writeJSONString(url, into: &buffer)
+		#if !hasFeature(Embedded)
+		case .document(let lang, let dir):
+			// compact key-sorted object: dir, lang, type; nil keys omitted.
+			var wroteMember = false
+			if let dir {
+				writeStatic("\"dir\":", into: &buffer)
+				JSONValue.writeJSONString(dir, into: &buffer)
+				wroteMember = true
+			}
+			if let lang {
+				if wroteMember { buffer.append(UInt8(ascii: ",")) }
+				writeStatic("\"lang\":", into: &buffer)
+				JSONValue.writeJSONString(lang, into: &buffer)
+				wroteMember = true
+			}
+			if wroteMember { buffer.append(UInt8(ascii: ",")) }
+			writeStatic("\"type\":\"document\"", into: &buffer)
+		#endif
 		case .state(let path, let value):
 			writeStatic("\"path\":", into: &buffer)
 			JSONValue.writeJSONString(path, into: &buffer)
