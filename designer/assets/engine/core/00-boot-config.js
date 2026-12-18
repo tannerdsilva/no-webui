@@ -43,10 +43,6 @@ window.WebUIEngine = (function () {
   var hookLog = null;
 
   var BEHAVIORS = {};
-  var _islandMorph = null;
-  var _islandConfig = null;
-  var _wsSendBinary = null;
-  var _islandObserver = null;
 
   function runHooks(hooks, arg) {
     for (var i = 0; i < hooks.length; i++) {
@@ -157,6 +153,16 @@ window.WebUIEngine = (function () {
     if (api && typeof api.binary === 'function') { api.binary(bytes, log); }
   }
 
+  function unobserveIsland(el) {
+    var api = window.WebUIEngineIslands;
+    if (api && typeof api.unobserve === 'function') { api.unobserve(el); }
+  }
+
+  function bootIslandModule() {
+    var api = window.WebUIEngineIslands;
+    if (api && typeof api.boot === 'function') { api.boot(); }
+  }
+
   function loadExt(log) {
     if (extState) { return; }
     if (window.WebUIEngineExt) { extState = 2; return; }
@@ -193,7 +199,6 @@ window.WebUIEngine = (function () {
     var router = createRouter(log);
     var handleMessage = createMessageDispatcher(log, fragmentPatcher, stateStore, router, config);
     var wsClient = createWSClient(log, handleMessage);
-    _wsSendBinary = wsClient.sendBinary;
     window.ws_send_binary = function (header, payload) {
       return wsClient.sendBinary(header, payload);
     };
@@ -204,8 +209,6 @@ window.WebUIEngine = (function () {
     eventDelegator.reset(config);
     fragmentPatcher.setSettle(config.optimisticSettleMs);
 
-    _islandMorph = fragmentPatcher;
-    _islandConfig = config;
 
     eventDelegator.mount();
     behaviors.mount();
@@ -218,13 +221,13 @@ window.WebUIEngine = (function () {
     var bootIslands = function () {
       ensureStatus();
       behaviors.apply(document);
-      if (_islandConfig && _islandConfig.capabilities && _islandConfig.capabilities.indexOf('offline') !== -1 && navigator.serviceWorker) {
+      if (config && config.capabilities && config.capabilities.indexOf('offline') !== -1 && navigator.serviceWorker) {
         navigator.serviceWorker.register('/ui/webui-shell.js', { scope: '/' }).catch(function () { });
       }
       window.addEventListener('online', function () {
         if (instance && instance.wsClient) { instance.wsClient.connect(); }
       });
-      var capabilities = (_islandConfig && _islandConfig.capabilities) || [];
+      var capabilities = (config && config.capabilities) || [];
       if (capabilities.indexOf('input') !== -1 || document.querySelector('canvas[data-webui-gfx]')) {
         loadShim(log, '/ui/webui-abi-surface.js', function () {
           if (window.WebUIEngineGfx && typeof WebUIEngineGfx.attachAll === 'function') { WebUIEngineGfx.attachAll(); }
@@ -233,7 +236,7 @@ window.WebUIEngine = (function () {
       if (~capabilities.indexOf('sync') || ~capabilities.indexOf('storage')) {
         loadShim(log, '/ui/webui-abi-link.js', function () { }, 'no link; sync stays local');
       }
-      if (_islandConfig && _islandConfig.devHUD === true && !window.WebUIEngineDevHUD) {
+      if (config && config.devHUD === true && !window.WebUIEngineDevHUD) {
         loadShim(log, '/ui/webui-dev-hud.js', function () {
           var hud = window.WebUIEngineDevHUD;
           if (!hud || typeof hud.mount !== 'function') { throw 'no installer'; }

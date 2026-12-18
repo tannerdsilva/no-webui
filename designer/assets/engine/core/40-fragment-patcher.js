@@ -331,11 +331,9 @@
 
       var savedState = stateRestore.saveInputState(el);
 
-      if (_islandObserver) {
-        _islandObserver.unobserve(el);
-        var oldIslands = el.querySelectorAll ? el.querySelectorAll('[data-webui-island]') : [];
-        for (var oi = 0; oi < oldIslands.length; oi++) { _islandObserver.unobserve(oldIslands[oi]); }
-      }
+      unobserveIsland(el);
+      var oldIslands = el.querySelectorAll ? el.querySelectorAll('[data-webui-island]') : [];
+      for (var oi = 0; oi < oldIslands.length; oi++) { unobserveIsland(oldIslands[oi]); }
       if (el.__webuiIslandTimer) { clearTimeout(el.__webuiIslandTimer); el.__webuiIslandTimer = null; }
 
       el.parentNode.replaceChild(fragment, el);
