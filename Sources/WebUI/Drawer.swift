@@ -298,7 +298,7 @@ public struct Drawer: ArenaBackedView {
 	private let `class`: ClassName?
 	private let style: DrawerStyle
 	private let title: String?
-	private let onDismiss: EventHandler?
+	private let onDismiss: OutcomeHandler?
 	private let content: ViewNode
 	private let footer: ViewNode
 	private let hasFooter: Bool
@@ -313,7 +313,7 @@ public struct Drawer: ArenaBackedView {
 		title: String? = nil,
 		class: ClassName? = nil,
 		style: DrawerStyle = .plain,
-		onDismiss: EventHandler? = nil,
+		onDismiss: OutcomeHandler? = nil,
 		@ViewBuilder content: () -> ViewNode,
 		footer: (() -> ViewNode)? = nil
 	) {
@@ -332,6 +332,27 @@ public struct Drawer: ArenaBackedView {
 		)
 	}
 
+	/// the wave-2 fragment-handler shim: forwards to the outcome door.
+	public init(
+		target: some DOMTarget,
+		title: String? = nil,
+		class: ClassName? = nil,
+		style: DrawerStyle = .plain,
+		onDismiss: @escaping EventHandler,
+		@ViewBuilder content: () -> ViewNode,
+		footer: (() -> ViewNode)? = nil
+	) {
+		self.init(
+			target: target,
+			title: title,
+			class: `class`,
+			style: style,
+			onDismiss: { event in .fragments(await onDismiss(event)) },
+			content: content,
+			footer: footer
+		)
+	}
+
 	/// the typed door for a drawer named by a declaration site: the id is the
 	/// token's spelling, so two drawers declared on two lines are two ids.
 	public init(
@@ -339,7 +360,7 @@ public struct Drawer: ArenaBackedView {
 		title: String? = nil,
 		class: ClassName? = nil,
 		style: DrawerStyle = .plain,
-		onDismiss: EventHandler? = nil,
+		onDismiss: OutcomeHandler? = nil,
 		@ViewBuilder content: () -> ViewNode,
 		footer: (() -> ViewNode)? = nil
 	) {
@@ -358,6 +379,27 @@ public struct Drawer: ArenaBackedView {
 		)
 	}
 
+	/// the wave-2 fragment-handler shim: forwards to the outcome door.
+	public init(
+		target: ElementID,
+		title: String? = nil,
+		class: ClassName? = nil,
+		style: DrawerStyle = .plain,
+		onDismiss: @escaping EventHandler,
+		@ViewBuilder content: () -> ViewNode,
+		footer: (() -> ViewNode)? = nil
+	) {
+		self.init(
+			target: target,
+			title: title,
+			class: `class`,
+			style: style,
+			onDismiss: { event in .fragments(await onDismiss(event)) },
+			content: content,
+			footer: footer
+		)
+	}
+
 	/// the caller-spelled door: the id is the drawer's rendered id verbatim, and
 	/// its child ids keep the `<id>-<slot>` spelling a styled sheet has always
 	/// emitted. `nil` is a drawer with no placement id at all — the shape a sheet
@@ -367,7 +409,7 @@ public struct Drawer: ArenaBackedView {
 		title: String? = nil,
 		class: ClassName? = nil,
 		style: DrawerStyle = .plain,
-		onDismiss: EventHandler? = nil,
+		onDismiss: OutcomeHandler? = nil,
 		@ViewBuilder content: () -> ViewNode,
 		footer: (() -> ViewNode)? = nil
 	) {
@@ -382,6 +424,27 @@ public struct Drawer: ArenaBackedView {
 		)
 	}
 
+	/// the wave-2 fragment-handler shim: forwards to the outcome door.
+	public init(
+		id: String? = nil,
+		title: String? = nil,
+		class: ClassName? = nil,
+		style: DrawerStyle = .plain,
+		onDismiss: @escaping EventHandler,
+		@ViewBuilder content: () -> ViewNode,
+		footer: (() -> ViewNode)? = nil
+	) {
+		self.init(
+			id: id,
+			title: title,
+			class: `class`,
+			style: style,
+			onDismiss: { event in .fragments(await onDismiss(event)) },
+			content: content,
+			footer: footer
+		)
+	}
+
 	/// the one funnel: the identity is settled once, and the footer block is
 	/// built and measured once here rather than on every render.
 	private init(
@@ -389,7 +452,7 @@ public struct Drawer: ArenaBackedView {
 		class: ClassName?,
 		style: DrawerStyle,
 		title: String?,
-		onDismiss: EventHandler?,
+		onDismiss: OutcomeHandler?,
 		@ViewBuilder content: () -> ViewNode,
 		footer: (() -> ViewNode)?
 	) {
@@ -424,7 +487,7 @@ public struct Drawer: ArenaBackedView {
 		attributes.append(.behavior(DismissStack()))
 		attributes.append(.behavior(DrawerToggle(drawerID: identity.root)))
 		if let onDismiss {
-			attributes.append(contentsOf: wiredControlAttributeList(id: identity.close, event: .click, handler: onDismiss))
+			attributes.append(contentsOf: wiredControlAttributeList(id: identity.close, event: .click, outcome: onDismiss))
 		}
 		attributes.append(.aria([.label(RenderContext.currentStrings.close)]))
 		return attributes

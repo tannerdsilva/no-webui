@@ -26,7 +26,7 @@ public final class EventRouter: Sendable {
             var handlers: [ComponentID: OutcomeHandler] = [:]
             /// per-component fragments to render when that component's handler
             /// fails, so a broken interaction degrades instead of vanishing.
-            var fallbacks: [ComponentID: EventHandler] = [:]
+            var fallbacks: [ComponentID: FragmentHandler] = [:]
             var nextID: Int = 0
             var nextElementID: Int = 0
             /// the clock reading at this session's last use — the LRU key.
@@ -56,7 +56,12 @@ public final class EventRouter: Sendable {
             var host: [ComponentID: OutcomeHandler] = [:]
             /// the host's per-component failure fragments. resolved after the
             /// session's own, so the two tables share one precedence rule.
-            var hostFallbacks: [ComponentID: EventHandler] = [:]
+            var hostFallbacks: [ComponentID: FragmentHandler] = [:]
+            /// the localized environment each session's last page render adopted.
+            /// a fragment re-render resumed in that session reads it back through
+            /// ``RenderContext/resuming(_:session:)``. dropped with the session,
+            /// never by `begin` — a re-render keeps the page's catalog.
+            var localized: [RenderSessionID: LocalizedEnvironment] = [:]
             /// set once by ``EventRouter/sealHostRegistrations()``: the host's
             /// boot wiring is complete, so a later host registration is refused
             /// (and logged) rather than silently growing a table under a server
@@ -102,6 +107,7 @@ public final class EventRouter: Sendable {
         func end(_ session: RenderSessionID) -> Int {
             values.withLock { values in
                 values.live.remove(session)
+                values.localized.removeValue(forKey: session)
                 guard let gone = values.sessions.removeValue(forKey: session) else { return 0 }
                 return gone.handlers.count
             }
@@ -137,28 +143,11 @@ public final class EventRouter: Sendable {
             values.withLock { $0.sessions[session] != nil }
         }
 
-        /// drop least-recently-used sessions until `maxSessions` holds, returning
-        /// the evicted ids. bounded state is the point: a server that renders for
-        /// a year must not accumulate a session per request.
-        ///
-        /// a LIVE session is never reaped, however old it is: eviction is a
-        /// reaper for sessions whose sockets closed, not a way to make room by
-        /// dropping a page that is still open. a live incumbent at the cap is
-        /// refused by policy (§7.2 rule 3) — the caller decides that, not this
-        /// walk. when every over-cap session is live the table stays above the
-        /// cap, which is the honest outcome: the cap bounds *reapable* state.
-        func evict(maxSessions: Int) -> [RenderSessionID] {
-            values.withLock { values in
-                Self.reap(&values, down: maxSessions)
-            }
-        }
-
         /// reap least-recently-used NON-live sessions until `values` holds at
         /// most `limit`, returning the ids dropped.
         ///
-        /// the one walk both doors share: the legacy over-cap sweep (`evict`)
-        /// and the strict newcomer's make-room step (`beginStrict`), so a live
-        /// session is protected by one rule rather than two.
+        /// the one walk: `beginStrict`'s make-room step, so a live session is
+        /// protected by one rule. `begin` never reaps — it resets only.
         private static func reap(_ values: inout Values, down limit: Int) -> [RenderSessionID] {
             guard values.sessions.count > limit else { return [] }
             var evicted: [RenderSessionID] = []
@@ -302,7 +291,26 @@ public final class EventRouter: Sendable {
             values.withLock { $0.sessions[session]?.handlers[componentID] }
         }
 
-        func registerFallback(_ handler: @escaping EventHandler, for componentID: ComponentID, in session: RenderSessionID) {
+        /// whether `session`'s own table OR the host table holds a handler for
+        /// `componentID` — the read side the unregistered-control audit asks.
+        func hasHandler(for componentID: ComponentID, in session: RenderSessionID) -> Bool {
+            values.withLock { values in
+                values.sessions[session]?.handlers[componentID] != nil || values.host[componentID] != nil
+            }
+        }
+
+        /// record the catalog `session`'s render used; a later fragment render
+        /// resumed in the session reads it back through `localized(in:)`.
+        func bindLocalized(_ environment: LocalizedEnvironment, in session: RenderSessionID) {
+            values.withLock { $0.localized[session] = environment }
+        }
+
+        /// the catalog last bound for `session`, or the default english/ltr one.
+        func localized(in session: RenderSessionID) -> LocalizedEnvironment {
+            values.withLock { $0.localized[session] ?? WebUILocalization() }
+        }
+
+        func registerFallback(_ handler: @escaping FragmentHandler, for componentID: ComponentID, in session: RenderSessionID) {
             values.withLock { values in
                 if values.sessions[session] == nil {
                     values.clock += 1
@@ -312,7 +320,7 @@ public final class EventRouter: Sendable {
             }
         }
 
-        func fallback(for componentID: ComponentID, in session: RenderSessionID) -> EventHandler? {
+        func fallback(for componentID: ComponentID, in session: RenderSessionID) -> FragmentHandler? {
             values.withLock { $0.sessions[session]?.fallbacks[componentID] }
         }
 
@@ -365,7 +373,7 @@ public final class EventRouter: Sendable {
         /// a fixed set at boot), exactly as session fallbacks are bounded by the
         /// page's — the cap is on handlers, one table per scope.
         func registerHostFallback(
-            _ handler: @escaping EventHandler,
+            _ handler: @escaping FragmentHandler,
             for componentID: ComponentID
         ) -> HostRegistration {
             values.withLock { values in
@@ -393,7 +401,7 @@ public final class EventRouter: Sendable {
             values.withLock { $0.host[componentID] }
         }
 
-        func hostFallback(for componentID: ComponentID) -> EventHandler? {
+        func hostFallback(for componentID: ComponentID) -> FragmentHandler? {
             values.withLock { $0.hostFallbacks[componentID] }
         }
 
@@ -478,15 +486,10 @@ public final class EventRouter: Sendable {
     /// `n` name components that are not in the DOM and can never be triggered,
     /// bounded by the previous render's control count. a host that truly leaves a
     /// page can still call ``end(_:)``.
+    /// `begin` resets only and never evicts; ``beginStrict(_:preservingRegistrations:)``
+    /// is the sole admission door and the one that reaps closed sessions.
     public func begin(_ session: RenderSessionID, preservingRegistrations: Bool = false) {
         state.begin(session, preservingRegistrations: preservingRegistrations)
-        let evicted = state.evict(maxSessions: maxSessions)
-        if !evicted.isEmpty {
-            logger.emit(
-                ObservableEvent.debug(message: "EventRouter: evicted \(evicted.count) least-recently-used render session(s)"),
-                observers: observers
-            )
-        }
     }
 
     /// start a render pass in `session`, refusing a NEWCOMER outright when the
@@ -763,7 +766,7 @@ public final class EventRouter: Sendable {
     /// told the interaction failed and, in the same message, given something to
     /// show in the control's place.
     public func register(
-        fallback handler: @escaping EventHandler,
+        fallback handler: @escaping FragmentHandler,
         for componentID: ComponentID,
         in session: RenderSessionID
     ) {
@@ -801,7 +804,7 @@ public final class EventRouter: Sendable {
     /// register the fragments to render when a token-named component's handler
     /// fails, in `session`.
     public func register(
-        fallback handler: @escaping EventHandler,
+        fallback handler: @escaping FragmentHandler,
         for token: IDToken,
         in session: RenderSessionID
     ) {
@@ -825,7 +828,7 @@ public final class EventRouter: Sendable {
     /// register a fallback for a token-native component id in the HOST table.
     /// returns whether the registration landed.
     @discardableResult
-    public func register(fallback handler: @escaping EventHandler, for token: IDToken) -> Bool {
+    public func register(fallback handler: @escaping FragmentHandler, for token: IDToken) -> Bool {
         register(fallback: handler, for: ComponentID(token))
     }
 
@@ -834,7 +837,7 @@ public final class EventRouter: Sendable {
     /// returns whether the registration landed: `false` once the table is
     /// sealed, which is logged at `.error` like every other late host write.
     @discardableResult
-    public func register(fallback handler: @escaping EventHandler, for componentID: ComponentID) -> Bool {
+    public func register(fallback handler: @escaping FragmentHandler, for componentID: ComponentID) -> Bool {
         switch state.registerHostFallback(handler, for: componentID) {
         case .registered:
             return true
@@ -873,6 +876,23 @@ public final class EventRouter: Sendable {
     /// handlers across every session.
     public var handlerCount: Int {
         state.handlerCount
+    }
+
+    /// whether `session`'s own table or the host table holds a handler for
+    /// `componentID` — the read side the unregistered-control audit asks.
+    package func hasHandler(for componentID: ComponentID, in session: RenderSessionID) -> Bool {
+        state.hasHandler(for: componentID, in: session)
+    }
+
+    /// record `environment` as the catalog `session` renders under, so a
+    /// fragment render resumed in the session reads it back.
+    package func bindLocalized(_ environment: LocalizedEnvironment, in session: RenderSessionID) {
+        state.bindLocalized(environment, in: session)
+    }
+
+    /// the catalog last bound for `session`, or the default `WebUILocalization()`.
+    package func localized(in session: RenderSessionID) -> LocalizedEnvironment {
+        state.localized(in: session)
     }
 
     // MARK: dispatch
@@ -946,7 +966,7 @@ public final class EventRouter: Sendable {
     /// the failure fragments for `componentID`: the session's own first, the
     /// host's second — the same precedence the handlers follow, so a render can
     /// override a boot-wired fallback without unregistering it.
-    private func fallback(for componentID: ComponentID, in session: RenderSessionID) -> EventHandler? {
+    private func fallback(for componentID: ComponentID, in session: RenderSessionID) -> FragmentHandler? {
         state.fallback(for: componentID, in: session) ?? state.hostFallback(for: componentID)
     }
 
@@ -979,7 +999,7 @@ public final class EventRouter: Sendable {
     private func run(
         _ handler: OutcomeHandler,
         for event: EventData,
-        fallback: EventHandler?
+        fallback: FragmentHandler?
     ) async -> HandlerOutcome {
         let outcome: HandlerOutcome
         do {
@@ -1134,6 +1154,22 @@ public struct RenderContext: Sendable {
         self.session = session
         self.localized = localized
     }
+
+    /// the context an event dispatch or fragment render runs under: the router's
+    /// stored catalog for `session` rides along, so a component re-rendered from
+    /// a handler speaks the locale the page rendered in.
+    public static func resuming(_ router: EventRouter, session: RenderSessionID) -> RenderContext {
+        var context = RenderContext(router: router, session: session)
+        context.localized = router.localized(in: session)
+        return context
+    }
+
+    /// record `environment` as this session's catalog through the router store,
+    /// so a later fragment render in this session reads it back.
+    package func adopt(_ environment: LocalizedEnvironment) {
+        router.bindLocalized(environment, in: session)
+    }
+
     public mutating func nextComponentID() -> ComponentID {
         let id = router.nextComponentID(in: session)
         boundary?.record(id)
@@ -1159,7 +1195,7 @@ public struct RenderContext: Sendable {
 
     /// register fragments to render when `componentID`'s handler fails.
     public mutating func register(
-        fallback handler: @escaping EventHandler,
+        fallback handler: @escaping FragmentHandler,
         for componentID: ComponentID
     ) {
         router.register(fallback: handler, for: componentID, in: session)
@@ -1178,85 +1214,55 @@ extension RenderContext: LocalizedEnvironment {
     /// components call this instead of touching the literal, so a reworded
     /// english default lands in exactly one file (Localization.swift).
     public static var currentStrings: WebUIStrings {
-        current?.strings ?? .english
+        documentLocalized?.strings ?? current?.strings ?? .english
     }
 }
 
 // MARK: - Stable-ID Control Wiring
 
-/// registers `handler` under `id` when a render context is active. the one
-/// registration path both control doors below share, so the string spelling and
-/// the typed spelling cannot drift in what they register.
-private func registerControlHandler(component: ComponentID, handler: EventHandler?) {
-    guard let handler, var context = RenderContext.current else { return }
-    context.register(handler: handler, for: component)
-}
-
-/// registers `handler` under a token-native component id when a render context
-/// is active — the identity never spells its `i-…` form on the way in.
-private func registerControlHandler(token: IDToken, handler: EventHandler?) {
-    guard let handler, var context = RenderContext.current else { return }
-    context.register(handler: handler, for: ComponentID(token))
+/// wrap a fragment-returning handler as an outcome handler for the wave-2
+/// shim doors: `.fragments(await handler(event))`.
+private func outcomeShim(_ handler: EventHandler?) -> OutcomeHandler? {
+    guard let handler else { return nil }
+    return { event in .fragments(await handler(event)) }
 }
 
 /// the 5.0 in-package door: ``controlAttributes(id:event:handler:)``'s exact
-/// body, so the deprecated spelling and every internal call site emit the same
-/// bytes. `package`, not `public` — the public replacement is the typed
-/// control surface, not another string function.
+/// body, kept as a wave-2 shim forwarding to the outcome door. `package`, not
+/// `public` — the public replacement is the typed control surface, not another
+/// string function.
 package func wiredControlAttributes(
     id: String,
     event: HTMLEvent = .click,
     handler: EventHandler?
 ) -> String {
-    guard handler != nil else { return "" }
-    let component = ComponentID(seed: id)
-    registerControlHandler(component: component, handler: handler)
-    return " data-component-id=\"\(htmlEscape(component.value))\" data-event=\"\(htmlEscape(event.rawValue))\""
+    wiredControlAttributes(id: id, event: event, outcome: outcomeShim(handler))
 }
 
-/// the typed twin of ``wiredControlAttributes(id:event:handler:)``: the same
-/// registration and the same two attributes, as a bag an
-/// ``WebUIWire/Element`` takes.
-///
-/// a component whose body is arena nodes uses this door; the string spelling
-/// above stays for a component that renders through the buffer directly. the
-/// pair is the typed ``Wire`` entry, so the two attribute names are the same
-/// declaration the routing pair everywhere else reads, and the bytes are
-/// identical — `.wire` emits ` data-component-id="…" data-event="…"`, escaped
-/// once, which is what the string form spells by hand.
+/// the typed twin of ``wiredControlAttributes(id:event:handler:)``, kept as a
+/// wave-2 shim forwarding to the outcome door.
 package func wiredControlAttributeList(
     id: String,
     event: HTMLEvent = .click,
     handler: EventHandler?
 ) -> [ElementAttribute] {
-    guard handler != nil else { return [] }
-    let component = ComponentID(seed: id)
-    registerControlHandler(component: component, handler: handler)
-    return [.wire(Wire(component, on: event))]
+    wiredControlAttributeList(id: id, event: event, outcome: outcomeShim(handler))
 }
 
-/// the token-native twin of ``wiredControlAttributeList(id:event:handler:)``.
-///
-/// the registration key and the emitted pair both derive from the 8-byte
-/// token — `ComponentID(_ token:)` spells it once, at the render door — so a
-/// component holding a `DOMTarget` or an `ElementID` wires its control without
-/// ever naming a string. the bytes are the string door's: `.wire` emits
-/// ` data-component-id="i-…" data-event="…"`.
-///
-/// no handler, no attributes: a non-interactive control emits nothing on either
-/// door.
+/// the token-native twin of ``wiredControlAttributeList(id:event:handler:)``,
+/// kept as a wave-2 shim forwarding to the outcome door.
 package func wiredControlAttributeList(
     token: IDToken,
     event: HTMLEvent = .click,
     handler: EventHandler?
 ) -> [ElementAttribute] {
-    guard handler != nil else { return [] }
-    registerControlHandler(token: token, handler: handler)
-    return [.wire(Wire(ComponentID(token), on: event))]
+    wiredControlAttributeList(token: token, event: event, outcome: outcomeShim(handler))
 }
 
-/// the 5.0 in-package twin of ``controlAttributes(id:event:outcome:)`` —
-/// identical body, identical bytes.
+/// the 5.0 in-package door: emits the routing pair for `id` and registers its
+/// outcome handler when a render context is active. outside one the pair still
+/// ships — an explicit id is a property of the control — and the missing handler
+/// is named once through ``warnUnregisteredControl(_:element:)``.
 package func wiredControlAttributes(
     id: String,
     event: HTMLEvent = .click,
@@ -1266,6 +1272,70 @@ package func wiredControlAttributes(
     let component = ComponentID(seed: id)
     if var context = RenderContext.current {
         context.register(outcome: handler, for: component)
+    } else {
+        warnUnregisteredControl(component, element: "control")
     }
-    return " data-component-id=\"\(htmlEscape(component.value))\" data-event=\"\(htmlEscape(event.rawValue))\""
+    return Wire(component, on: event).attributeText
+}
+
+/// the typed twin of ``wiredControlAttributes(id:event:outcome:)``: the same
+/// registration and the same routing attributes, as a bag an
+/// ``WebUIWire/Element`` takes.
+///
+/// a component whose body is arena nodes uses this door; the string spelling
+/// stays for a component that renders through the buffer directly. the pair is
+/// the typed ``Wire`` entry, so the two attribute names are the same
+/// declaration the routing pair everywhere else reads. no handler, no
+/// attributes: a non-interactive control emits nothing.
+package func wiredControlAttributeList(
+    id: String,
+    event: HTMLEvent,
+    outcome handler: OutcomeHandler?
+) -> [ElementAttribute] {
+    wiredControlAttributeList(id: id, events: [event], outcome: handler)
+}
+
+/// the token-native twin of ``wiredControlAttributeList(id:event:outcome:)``:
+/// the registration key and the emitted pair both derive from the 8-byte
+/// token, so a component holding a `DOMTarget` or an `ElementID` wires its
+/// control without ever naming a string.
+package func wiredControlAttributeList(
+    token: IDToken,
+    event: HTMLEvent,
+    outcome handler: OutcomeHandler?
+) -> [ElementAttribute] {
+    wiredControlAttributeList(token: token, events: [event], outcome: handler)
+}
+
+/// the multi-event twin of ``wiredControlAttributeList(id:event:outcome:)``:
+/// more than one event emits `data-events` through ``WebUIWire/Wire``.
+package func wiredControlAttributeList(
+    id: String,
+    events: [HTMLEvent],
+    outcome handler: OutcomeHandler?
+) -> [ElementAttribute] {
+    guard let handler else { return [] }
+    let component = ComponentID(seed: id)
+    if var context = RenderContext.current {
+        context.register(outcome: handler, for: component)
+    } else {
+        warnUnregisteredControl(component, element: "control")
+    }
+    return [.wire(Wire(component, on: events))]
+}
+
+/// the multi-event twin of ``wiredControlAttributeList(token:event:outcome:)``.
+package func wiredControlAttributeList(
+    token: IDToken,
+    events: [HTMLEvent],
+    outcome handler: OutcomeHandler?
+) -> [ElementAttribute] {
+    guard let handler else { return [] }
+    let component = ComponentID(token)
+    if var context = RenderContext.current {
+        context.register(outcome: handler, for: component)
+    } else {
+        warnUnregisteredControl(component, element: "control")
+    }
+    return [.wire(Wire(component, on: events))]
 }

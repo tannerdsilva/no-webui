@@ -265,8 +265,8 @@ public extension Dismissible {
         }
         let buttonID = context.nextComponentID()
         let me = dismissRootIdentity(context: &context)
-        context.register(handler: { event in
-            await onDismiss(me, event)
+        context.register(outcome: { event in
+            .fragments(await onDismiss(me, event))
         }, for: buttonID)
         return Dismissal(
             elementID: me.id,

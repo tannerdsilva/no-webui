@@ -72,7 +72,7 @@ public struct ErrorBoundary: View {
 		// controls mint are not recorded against this boundary.
 		let fallbackHTML = fallback.markup.html
 		let updates = [FragmentUpdate(id: elementID, html: fallbackHTML)]
-		let registration: EventHandler = { _ in updates }
+		let registration: FragmentHandler = { _ in updates }
 		for componentID in record.componentIDs() {
 			context.register(fallback: registration, for: componentID)
 		}

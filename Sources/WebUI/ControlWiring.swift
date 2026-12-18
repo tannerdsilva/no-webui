@@ -41,6 +41,22 @@ private let hostEnvironment = RenderEnvironment(
 			Documentation/API.md#forms
 			"""
 		)
+	},
+	duplicateControlID: { id in
+		// the walk emitted one component id more than once in a pass: the
+		// client routes a tag's one pair, so only the last occurrence answers.
+		RenderDiagnostics.warnOnce(
+			"duplicate-component-id-\(id)",
+			"component id '\(id)' was emitted more than once in one render pass; a tag routes one component, so only the last occurrence answers. give each control a distinct id or let the pass mint one."
+		)
+	},
+	lostStyledClassInRawRender: { site in
+		// a raw-render site's bytes named a design-system class the walk had no
+		// manifest to harvest: the class ships without its rule.
+		RenderDiagnostics.warnOnce(
+			"raw-render-styled-class",
+			"\(site) rendered a design-system class the walk could not harvest, so the rule is missing from the served sheet. mark the view's rawRender site or render it through the arena."
+		)
 	}
 )
 
@@ -100,6 +116,11 @@ package func controlRouting(
 		let id: ComponentID
 		if let explicit = binding.id {
 			id = explicit
+			// an explicit id's pair ships outside a pass, but nothing registered
+			// a handler for it: name the id once rather than dropping the click.
+			if pass == nil {
+				warnUnregisteredControl(explicit, element: element)
+			}
 		} else if scope != .root, pass != nil {
 			// inside a scope the element's own position names it: no counter, so
 			// a re-render of the same subtree mints the same id and a second
@@ -119,7 +140,7 @@ package func controlRouting(
 			registering.register(outcome: binding.handler, for: id)
 			pass = registering
 		}
-		wired.append(contentsOf: routingAttributes(id: id, event: binding.event))
+		wired.append(contentsOf: routingAttributes(id: id, events: binding.events))
 	}
 	return wired
 }
