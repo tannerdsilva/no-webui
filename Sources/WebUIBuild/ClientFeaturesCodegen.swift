@@ -128,7 +128,8 @@ public enum ClientFeaturesCodegen {
 		emit("extension ClientFeatures {")
 		emit("\t/// the canonical names, in bit order.")
 		emit("\tpublic static let orderedNames: [String] = [")
-		emit("\t\t\(entries.map { "\"\(escaped($0.name))\"" }.joined(separator: ", ")),")
+		let names = entries.map { "\"\(escaped($0.name))\"" }.joined(separator: ", ")
+		if !names.isEmpty { emit("\t\t\(names),") }
 		emit("\t]")
 		emit("")
 		emit("\t/// the feature a canonical name denotes, or `nil` when the name is not")

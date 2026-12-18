@@ -274,6 +274,13 @@ struct ClientFeaturesCodegenTests {
 		#expect(source.hasSuffix("}\n"))
 	}
 
+	@Test("namesSource emits a valid empty array when the vocabulary is empty")
+	func namesSourceEmptyVocabulary() {
+		let source = ClientFeaturesCodegen.namesSource(for: [])
+		#expect(source.contains("public static let orderedNames: [String] = [\n\t]"))
+		#expect(!source.contains("\t\t,\n"))
+	}
+
 	@Test("clientAssetsSource emits fragments in feature order deterministically")
 	func clientAssetsSourceShape() throws {
 		let entries = try Self.parsedEntries()
