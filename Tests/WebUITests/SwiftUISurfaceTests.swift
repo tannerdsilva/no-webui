@@ -199,16 +199,18 @@ extension WebUITestRoot {
 			)
 		}
 
-		@Test("a toggle's change event writes the parsed value back")
+		@Test("a toggle's change event writes EventData.checked back")
 		func toggleChangeWritesBack() async {
 			let router = EventRouter()
 			let session = RenderSessionID("swiftui-toggle")
 			let on = Box(false)
 			_ = render(Toggle("Dark", isOn: on.binding), in: RenderContext(router: router, session: session))
 
-			_ = await router.handle(EventData(component: ComponentID(IDToken(rawHash: 0)), event: .change, data: ["value": .string("on")]), in: session)
-			#expect(on.value, "the html checkbox value is `on`, and it means checked")
-			_ = await router.handle(EventData(component: ComponentID(IDToken(rawHash: 0)), event: .change, data: ["value": .string("false")]), in: session)
+			_ = await router.handle(EventData(component: ComponentID(IDToken(rawHash: 0)), event: .change, data: ["checked": .bool(true)]), in: session)
+			#expect(on.value, "the checkbox reports `checked`, and true means on")
+			_ = await router.handle(EventData(component: ComponentID(IDToken(rawHash: 0)), event: .change, data: [:]), in: session)
+			#expect(on.value, "a payload with no `checked` key leaves the toggle unchanged")
+			_ = await router.handle(EventData(component: ComponentID(IDToken(rawHash: 0)), event: .change, data: ["checked": .bool(false)]), in: session)
 			#expect(on.value == false)
 		}
 
