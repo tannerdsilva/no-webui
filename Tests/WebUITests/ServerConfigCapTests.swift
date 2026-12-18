@@ -59,15 +59,27 @@ struct WebUIServerConfigCapTests {
 		let server = WebUIServer(router: Router {}, config: config)
 		let router = await server.eventRouter
 
-		// three sessions against a cap of two: the oldest is reaped, exactly as
-		// `EventRouter(maxSessions: 2)` on its own would do.
-		router.begin(RenderSessionID("a"))
-		router.begin(RenderSessionID("b"))
+		// the strict admission door enforces the session cap the config carried:
+		// two closed sessions fill the table and the newcomer reaps the
+		// least-recently-used one.
+		try router.beginStrict(RenderSessionID("a"))
+		try router.beginStrict(RenderSessionID("b"))
 		#expect(router.sessionCount == 2)
-		router.begin(RenderSessionID("c"))
+		try router.beginStrict(RenderSessionID("c"))
 		#expect(router.sessionCount == 2)
-		#expect(!router.contains(RenderSessionID("a")))
+		#expect(!router.contains(RenderSessionID("a")), "the least-recently-used closed session is reaped")
 		#expect(router.contains(RenderSessionID("c")))
+
+		// with both incumbents live a newcomer is refused at the configured
+		// limit — the table never evicts a page somebody is looking at.
+		router.markLive(RenderSessionID("b"))
+		router.markLive(RenderSessionID("c"))
+		#expect(throws: WebUIFailure.atCapacity(kind: .sessions, limit: 2)) {
+			try router.beginStrict(RenderSessionID("d"))
+		}
+		#expect(router.sessionCount == 2)
+		#expect(router.contains(RenderSessionID("b")))
+		#expect(!router.contains(RenderSessionID("d")))
 	}
 
 	@Test("a caller-supplied router keeps its own limits")

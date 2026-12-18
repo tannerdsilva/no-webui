@@ -441,7 +441,7 @@ struct FrameBudgetTests {
 			Issue.record("the engine has no pre-send budget guard")
 			return
 		}
-		guard let sendAt = engine.range(of: "ws.send(frame);") else {
+		guard let sendAt = engine.range(of: "if (transmit(frame)) return;") else {
 			Issue.record("the guarded send writes something other than the checked frame")
 			return
 		}

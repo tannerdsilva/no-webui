@@ -145,20 +145,50 @@ struct RenderSessionTests {
         #expect(boot.first?.id == "boot", "a no-session registration must be reachable from the tokenless path")
     }
 
-    @Test("sessions are bounded, and eviction takes the least-recently-used")
-    func sessionsAreBounded() {
+    @Test("begin resets only and never evicts; beginStrict is the one door that enforces the cap")
+    func sessionsAreBounded() throws {
+        // begin is the reset door: ten sessions against a cap of three reset
+        // their own state and never touch an incumbent.
         let router = EventRouter(maxSessions: 3)
-        for index in 0..<10 {
+        router.begin(RenderSessionID("p0"))
+        router.register({ _ in [] }, for: ComponentID(seed: "x"), in: RenderSessionID("p0"))
+        #expect(router.handlerCount(in: RenderSessionID("p0")) == 1)
+        for index in 1..<10 {
             router.begin(RenderSessionID("p\(index)"))
         }
+        #expect(router.sessionCount == 10, "begin resets only — it never evicts")
+        #expect(router.contains(RenderSessionID("p0")), "the oldest page is still in the table")
+        #expect(router.handlerCount(in: RenderSessionID("p0")) == 1, "its handlers survive the later begins")
 
-        #expect(router.sessionCount == 3, "the cap holds")
-        #expect(router.handlerCount(in: RenderSessionID("p0")) == 0, "the oldest page is gone")
+        // beginStrict is the sole admission door: three closed sessions against
+        // a cap of three, and the newcomer reaps the least-recently-used one.
+        let strict = EventRouter(maxSessions: 3)
+        for name in ["a", "b", "c"] {
+            try strict.beginStrict(RenderSessionID(name))
+        }
+        #expect(strict.sessionCount == 3, "the cap holds at the strict door")
+        try strict.beginStrict(RenderSessionID("d"))
+        #expect(strict.sessionCount == 3, "the cap still holds after admitting the newcomer")
+        #expect(!strict.contains(RenderSessionID("a")), "the least-recently-used closed session is reaped")
+        #expect(strict.contains(RenderSessionID("d")), "the newcomer is admitted")
+
+        // a live incumbent is never the price of a newcomer: with every session
+        // live the strict door refuses the newcomer at the configured limit and
+        // leaves the table as it was.
+        for name in ["b", "c", "d"] {
+            strict.markLive(RenderSessionID(name))
+        }
+        #expect(throws: WebUIFailure.atCapacity(kind: .sessions, limit: 3)) {
+            try strict.beginStrict(RenderSessionID("e"))
+        }
+        #expect(strict.sessionCount == 3)
+        #expect(!strict.contains(RenderSessionID("e")))
+        #expect(strict.contains(RenderSessionID("b")), "the live incumbent is still in the table")
 
         // the newest page is still live and still accepts registrations.
-        let newest = RenderSessionID("p9")
-        router.register({ _ in [] }, for: ComponentID(seed: "x"), in: newest)
-        #expect(router.handlerCount(in: newest) == 1)
+        let newest = RenderSessionID("d")
+        strict.register({ _ in [] }, for: ComponentID(seed: "x"), in: newest)
+        #expect(strict.handlerCount(in: newest) == 1)
     }
 
     @Test("the LRU ledger does not grow with registrations")

@@ -647,11 +647,11 @@ struct BinaryWebSocketTests {
 		let islands = WebUIClientModules.fragments["islands"] ?? ""
 		#expect(!islands.isEmpty, "the islands shard must be generated into the client modules")
 		#expect(engine.contains("ws.binaryType = 'arraybuffer';"))
-		#expect(islands.contains("function handleBinaryFrame(bytes, log)"))
+		#expect(islands.contains("function handleBinaryFrame(bytes, passedLog)"))
 		#expect(islands.contains("function readWUI2Header(bytes)"))
 		#expect(engine.contains("function sendBinary(header, payload)"))
 		#expect(engine.contains("window.ws_send_binary = function (header, payload)"))
-		#expect(engine.contains("ws.send(frame.buffer);"))
+		#expect(engine.contains("if (transmit(frame.buffer)) return true;"))
 		#expect(
 			!engine.contains("webui_io: {"),
 			"the import table must expose only the five declared hostcall namespaces — webui_io was retired with HostABI v2"
@@ -669,7 +669,7 @@ struct BinaryWebSocketTests {
 			"the binary branch must precede the json parse — otherwise a binary frame is parsed as json"
 		)
 
-		guard let fnAt = islands.range(of: "function handleBinaryFrame(bytes, log)") else { return }
+		guard let fnAt = islands.range(of: "function handleBinaryFrame(bytes, passedLog)") else { return }
 		let tail = islands[fnAt.lowerBound...]
 		let end = tail.range(of: "\n  function ")?.lowerBound ?? tail.endIndex
 		let body = tail[..<end]
