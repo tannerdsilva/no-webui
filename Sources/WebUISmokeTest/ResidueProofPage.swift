@@ -140,7 +140,7 @@ func residueMenuAHTML() -> String {
 					.id(ResidueRegion.resOpenB),
 					.testHook(ResidueRegion.resOpenB),
 					.type("button"),
-					.data(name: "component-id", value: "res-open-b"),
+					.data(name: "component-id", value: ComponentID(seed: "res-open-b").value),
 					.data(name: "event", value: "click"),
 				]
 			) { Text("Open workspace menu") }
@@ -151,7 +151,7 @@ func residueMenuAHTML() -> String {
 					.testHook(ResidueRegion.resMenuAClose),
 					.type("button"),
 					.behavior(DismissStack(layer: "a")),
-					.data(name: "component-id", value: "res-menu-a-close"),
+					.data(name: "component-id", value: ComponentID(seed: "res-menu-a-close").value),
 					.data(name: "event", value: "click"),
 				]
 			) { Text("Close menu") }
@@ -179,7 +179,7 @@ func residueMenuBHTML() -> String {
 				.testHook(ResidueRegion.resMenuBClose),
 				.type("button"),
 				.behavior(DismissStack(layer: "b")),
-				.data(name: "component-id", value: "res-menu-b-close"),
+				.data(name: "component-id", value: ComponentID(seed: "res-menu-b-close").value),
 				.data(name: "event", value: "click"),
 			]
 		) { Text("Close workspace menu") }

@@ -109,23 +109,13 @@
     function onDocSubmit(e) {
       var form = e.target;
       if (!form || !form.querySelectorAll) { return; }
-      var marker = form.hasAttribute && form.hasAttribute('data-clear-on-submit');
-      if (!marker && !form.querySelector('[data-clear-on-submit]')) { return; }
-      var list = form.querySelectorAll('textarea, input');
+      var list = form.querySelectorAll('[data-clear-on-submit]');
       for (var i = 0; i < list.length; i++) {
-        var field = list[i];
-        var type = String(field.getAttribute('type') || 'text').toLowerCase();
-        var textLike = field.tagName === 'TEXTAREA' || type === 'text' || type === 'search' || type === 'email' || type === 'url' || type === 'tel' || type === 'number';
-        if (!textLike || field.disabled || field.readOnly) { continue; }
-        field.value = '';
-      }
-      var drafts = form.querySelectorAll('[data-draft-id]');
-      for (var d = 0; d < drafts.length; d++) {
-        var draft = drafts[d].getAttribute('data-draft-id');
+        list[i].value = '';
+        list[i].checked = false;
+        var draft = list[i].getAttribute('data-draft-id');
         if (draft) { try { sessionStorage.removeItem('webui-draft:' + draft); } catch (err) { } }
       }
-      var ownDraft = form.getAttribute ? form.getAttribute('data-draft-id') : null;
-      if (ownDraft) { try { sessionStorage.removeItem('webui-draft:' + ownDraft); } catch (err2) { } }
     }
 
     document.addEventListener('submit', onDocSubmit);

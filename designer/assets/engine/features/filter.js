@@ -122,12 +122,11 @@
       var onCaptureKeydown = function (e) {
         if (e.target !== field) { return; }
         if (e.isComposing || e.keyCode === 229) { return; }
-        if (prefix && panel && panel.hasAttribute('data-open')) {
-          if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-            e.preventDefault();
-            stepLight(e.key === 'ArrowDown' ? 1 : -1);
-            return;
-          }
+        if (!panel || !panel.hasAttribute('data-open')) { return; }
+        if (prefix && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+          e.preventDefault();
+          stepLight(e.key === 'ArrowDown' ? 1 : -1);
+          return;
         }
         if (e.key !== 'Enter' || e.shiftKey || e.metaKey || e.ctrlKey || e.altKey) { return; }
         var hit = litItem() || visibleItems()[0];

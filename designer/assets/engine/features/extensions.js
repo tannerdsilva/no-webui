@@ -401,8 +401,11 @@
       for (var i = 0; i < found.length; i++) { wire(found[i]); }
     }
 
+    function onReady() { scan(); }
+
     function stop() {
       window.removeEventListener('message', onMessage);
+      document.removeEventListener('DOMContentLoaded', onReady);
       for (var i = 0; i < slots.length; i++) {
         if (slots[i].port) { try { slots[i].port.close(); } catch (e) { } }
         slots[i].port = null;
@@ -416,7 +419,8 @@
     var api = { version: VERSION, scan: scan, stats: snapshot, slots: describe, stop: stop };
     window.WebUIExtensions = api;
     window.addEventListener('message', onMessage);
-    scan();
+    if (document.readyState === 'loading') { document.addEventListener('DOMContentLoaded', onReady); }
+    else { scan(); }
     return api;
   }
   var stopAfterPatch = window.WebUIEngine && window.WebUIEngine.on && typeof window.WebUIEngine.on.afterPatch === 'function'

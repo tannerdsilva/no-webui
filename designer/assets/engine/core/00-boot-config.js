@@ -253,12 +253,15 @@ window.WebUIEngine = (function () {
         try { target.addEventListener(type, fn, !!capture); } catch (e) { }
       },
       toast: function (message, tone) {
-        var el = document.createElement('div');
-        el.setAttribute('data-webui-toast', '');
-        el.setAttribute('role', 'status');
+        var el = document.querySelector('[data-webui-toast]');
+        if (!el) {
+          el = document.createElement('div');
+          el.setAttribute('data-webui-toast', '');
+          el.setAttribute('role', 'status');
+          (document.body || document.documentElement).appendChild(el);
+        }
         if (tone) { el.setAttribute('data-tone', String(tone)); } else { el.removeAttribute('data-tone'); }
         el.textContent = String(message);
-        (document.body || document.documentElement).appendChild(el);
         if (el.__webuiTimer) { clearTimeout(el.__webuiTimer); }
         el.__webuiTimer = setTimeout(function () {
           if (el.parentNode) { el.parentNode.removeChild(el); }

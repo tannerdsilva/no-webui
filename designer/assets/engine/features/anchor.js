@@ -1,8 +1,18 @@
 // attrs: data-anchor data-anchor-to data-overlay-trigger data-overlay-hover data-overlay-context data-overlay-open-class data-webui-anchor-mode data-webui-layer data-open data-active data-submenu-for data-dismiss data-component-id
     var BEHAVIORS = {};
     var num = host.num;
-    var unreachable = host.unreachable;
     var aSeq = 0, mSeq = 0, sQueued = 0, aWatch = null, sPend = null, sTimer = null, tText = '', tTimer = null;
+
+    function unreachable(el) {
+      if (typeof el.checkVisibility === 'function') {
+        return !el.checkVisibility({ visibilityProperty: true, contentVisibilityAuto: true });
+      }
+      if (el.hidden) { return true; }
+      if (el.getClientRects && el.getClientRects().length === 0) { return true; }
+      var view = el.ownerDocument && el.ownerDocument.defaultView;
+      var style = view && view.getComputedStyle ? view.getComputedStyle(el) : null;
+      return !!style && (style.display === 'none' || style.visibility === 'hidden');
+    }
 
     function canAnchor() {
       return !!(window.CSS && typeof CSS.supports === 'function' && CSS.supports('anchor-name: --webui-anchor'));
@@ -471,86 +481,10 @@
     document.addEventListener('pointermove', onSubMove, true);
     window.addEventListener('scroll', onLayerScroll, true);
     window.addEventListener('resize', onLayerScroll);
-    var OPENER_TTL = 2000;
-    var openerPending = null;
-    var popoverWatch = null;
-
-    function clickControl(target) {
-      if (!target || !target.closest) { return null; }
-      return target.closest('button, a, [role=button], [data-component-id]');
-    }
-
-    function openPopoverLayers() {
-      return document.querySelectorAll('[data-open][data-dismiss]:not(button):not(a):not(input):not(select):not(textarea):not([role=button])');
-    }
-
-    function sameOpener(rec, hit, target) {
-      if (!rec) { return false; }
-      var component = hit.getAttribute('data-component-id') || '';
-      if (rec.node === hit) { return true; }
-      if (rec.id && rec.id === hit.id) { return true; }
-      if (rec.component && rec.component === component) { return true; }
-      if (component && rec.component && component !== rec.component) { return false; }
-      return !!(rec.node && rec.node.contains && rec.node.contains(target));
-    }
-
-    function scanOpened(node) {
-      if (!node || node.nodeType !== 1) { return; }
-      var list = node.hasAttribute('data-open') ? [node] : [];
-      var inner = node.querySelectorAll('[data-open]');
-      for (var i = 0; i < inner.length; i++) { list.push(inner[i]); }
-      for (var j = 0; j < list.length; j++) {
-        var el = list[j].hasAttribute('data-dismiss') ? list[j] : (list[j].closest ? list[j].closest('[data-dismiss]') : null);
-        if (!el || !el.hasAttribute('data-open') || el.__webuiOpener) { continue; }
-        if (!openerPending) { return; }
-        if (Date.now() - openerPending.at > OPENER_TTL) { openerPending = null; return; }
-        el.__webuiOpener = openerPending;
-        openerPending = null;
-      }
-    }
-
-    function onPopoverMutation(records) {
-      for (var i = 0; i < records.length; i++) {
-        var rec = records[i];
-        if (rec.type === 'attributes') {
-          if (rec.target.hasAttribute('data-open')) { scanOpened(rec.target); }
-          else { rec.target.__webuiOpener = null; }
-          continue;
-        }
-        for (var j = 0; j < rec.addedNodes.length; j++) { scanOpened(rec.addedNodes[j]); }
-      }
-    }
-
-    function onPopoverClick(e) {
-      var hit = clickControl(e.target);
-      if (!hit) { return; }
-      var list = openPopoverLayers();
-      for (var i = 0; i < list.length; i++) {
-        if (!sameOpener(list[i].__webuiOpener, hit, e.target)) { continue; }
-        list[i].removeAttribute('data-open');
-        openerPending = null;
-        e.preventDefault();
-        e.stopImmediatePropagation();
-        return;
-      }
-      openerPending = {
-        node: hit,
-        id: hit.id || '',
-        component: hit.getAttribute ? (hit.getAttribute('data-component-id') || '') : '',
-        at: Date.now()
-      };
-    }
-
-    if (typeof MutationObserver === 'function') {
-      popoverWatch = new MutationObserver(onPopoverMutation);
-      popoverWatch.observe(document, { attributes: true, childList: true, subtree: true, attributeFilter: ['data-open'] });
-    }
-    document.addEventListener('click', onPopoverClick, true);
     for (var behaviorName in BEHAVIORS) {
       if (Object.prototype.hasOwnProperty.call(BEHAVIORS, behaviorName)) { host.behavior(behaviorName, BEHAVIORS[behaviorName]); }
     }
     return function () {
-      document.removeEventListener('click', onPopoverClick, true);
       document.removeEventListener('click', onOverlayClick, true);
       document.removeEventListener('keydown', overlayKey, true);
       document.removeEventListener('mouseover', onSubOver, true);
@@ -562,6 +496,4 @@
       cancelSub();
       if (tTimer) { clearTimeout(tTimer); tTimer = null; }
       tText = '';
-      if (popoverWatch) { popoverWatch.disconnect(); popoverWatch = null; }
-      openerPending = null;
     };
