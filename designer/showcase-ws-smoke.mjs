@@ -166,8 +166,18 @@ try {
   ok("showcase server ready on :" + PORT);
 
   // precondition 2: the page must expose stable-id controls. zero targets is a FAIL.
-  const ids = [...new Set([...page.matchAll(/data-component-id="([^"]+)"/g)].map((m) => m[1]))]
-    .filter((id) => !/^c\d+$/.test(id));
+  // a control's data-component-id is a minted token (`i-…`) now, so the stable
+  // hook that says what a control IS lives on the element itself (`id="demo-interactive-sort-0"`,
+  // class `sort`). read both from the served markup alongside the minted id.
+  const controls = [...page.matchAll(/<[^>]*\bdata-component-id="([^"]+)"[^>]*>/g)]
+    .map((m) => {
+      const tag = m[0];
+      const elId = (tag.match(/\bid="([^"]*)"/) || [])[1] || "";
+      const cls = (tag.match(/\bclass="([^"]*)"/) || [])[1] || "";
+      return { id: m[1], elId, cls };
+    })
+    .filter((c) => !/^c\d+$/.test(c.id));
+  const ids = [...new Set(controls.map((c) => c.id))];
   if (ids.length === 0) {
     bad("the served page exposes no stable-id controls  nothing to probe");
   } else {
@@ -197,8 +207,13 @@ try {
     bad("served page carries no render token — the host did not thread it, so clicks cannot route");
   }
 
-  const preferred = ids.filter((id) => id.includes("-sort-"));
-  const probes = (preferred.length ? preferred : ids).slice(0, 3);
+  // the sort headers are the click controls the old `-sort-` component-id suffix
+  // picked. prefer elements whose own stable hook is a sort control; fall back to
+  // every minted control only when the page carries none.
+  const preferred = controls
+    .filter((c) => c.cls.split(/\s+/).includes("sort") || c.elId.includes("-sort-"))
+    .map((c) => c.id);
+  const probes = [...new Set(preferred.length ? preferred : ids)].slice(0, 3);
   console.log(`  probing: ${probes.join(", ")}`);
 
   for (const id of probes) {
