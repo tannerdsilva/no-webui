@@ -1,4 +1,7 @@
 // attrs: data-reorder data-drag-source data-drop-target data-drop-input data-copy data-copy-rich data-dragging data-drop-active data-webui-toast
+    var BEHAVIORS = {};
+    var toast = host.toast;
+    var copyText = host.copyText;
     var dragItem = null;
     var dndItem = null;
     var dndGroup = '';
@@ -7,34 +10,6 @@
     var dndScrollTimer = null;
     var dndScrollEl = null;
     var dndScrollDir = 0;
-
-    function toast(text) {
-      var el = document.querySelector('[data-webui-toast]');
-      if (!el) {
-        el = document.createElement('div');
-        el.setAttribute('data-webui-toast', '');
-        el.setAttribute('role', 'status');
-        document.body.appendChild(el);
-      }
-      el.textContent = text;
-      if (el.__webuiTimer) { clearTimeout(el.__webuiTimer); }
-      el.__webuiTimer = setTimeout(function () {
-        if (el.parentNode) { el.parentNode.removeChild(el); }
-      }, 2000);
-    }
-
-    function copyText(text) {
-      var area = document.createElement('textarea');
-      area.value = text;
-      area.setAttribute('readonly', '');
-      area.style.position = 'fixed';
-      area.style.opacity = '0';
-      document.body.appendChild(area);
-      var copied = false;
-      try { area.select(); copied = document.execCommand('copy') !== false; } catch (e) { copied = false; }
-      document.body.removeChild(area);
-      return copied;
-    }
 
     BEHAVIORS['data-reorder'] = function (el) {
       function mark() {
@@ -261,8 +236,6 @@
       }
     };
 
-    BEHAVIORS['data-drop-target'] = function () { };
-
     BEHAVIORS['data-copy'] = function (el) {
       el.addEventListener('click', function (event) {
         var text = el.getAttribute('data-copy') || el.textContent || '';
@@ -314,6 +287,9 @@
         if (copyText(text)) { done(); } else { failed(); }
       });
     };
+    for (var behaviorName in BEHAVIORS) {
+      if (Object.prototype.hasOwnProperty.call(BEHAVIORS, behaviorName)) { host.behavior(behaviorName, BEHAVIORS[behaviorName]); }
+    }
     return function () {
       document.removeEventListener('dragstart', dndOnDragStart, true);
       document.removeEventListener('dragover', dndOnDragOver, false);

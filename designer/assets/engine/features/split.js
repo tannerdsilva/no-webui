@@ -1,4 +1,6 @@
 // attrs: data-split-pane data-split-grip data-split-orientation data-split-min data-split-max data-split-default data-split-storage data-split-collapsed data-split-ratio data-split-collapse data-split-dragging
+    var BEHAVIORS = {};
+    var num = host.num;
     BEHAVIORS['data-split-pane'] = function (el) {
       var grip = el.querySelector('[data-split-grip]');
       if (!grip) { return; }
@@ -134,3 +136,9 @@
       set(ratio, false);
     };
 
+    for (var behaviorName in BEHAVIORS) {
+      if (Object.prototype.hasOwnProperty.call(BEHAVIORS, behaviorName)) { host.behavior(behaviorName, BEHAVIORS[behaviorName]); }
+    }
+
+    return function () {
+    };
