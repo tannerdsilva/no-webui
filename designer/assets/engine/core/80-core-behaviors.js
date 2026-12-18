@@ -52,7 +52,7 @@
     }
 
     function gap(el) {
-      if (followReverse(el)) { return el.scrollTop; }
+      if (followReverse(el)) { return -el.scrollTop; }
       return el.scrollHeight - el.scrollTop - el.clientHeight;
     }
 
