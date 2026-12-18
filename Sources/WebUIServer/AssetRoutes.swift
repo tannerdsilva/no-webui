@@ -1,4 +1,5 @@
 import NIOCore
+import WebUI
 import WebUIDesignSystem
 import WebUIWire
 
@@ -285,6 +286,22 @@ extension AssetTable {
 					contentType: javascriptType,
 					cacheControl: "no-cache",
 					ranges: false
+				)
+			},
+			// content-addressed client shard: the feature module bytes plus the
+			// installer that hands them the engine host at boot. the tag is the
+			// first 8 hex of SHA-256 over the shard bytes, so a url is immutable
+			// for a year. an unknown tag yields nil and falls through to the
+			// router's 404 — there is no fallback shard.
+			AssetRoute(match: .prefix("/__assets/client.")) { context in
+				let suffix = String(context.path.dropFirst("/__assets/client.".count))
+				guard suffix.hasSuffix(".js") else { return nil }
+				let tag = String(suffix.dropLast(3))
+				guard !tag.isEmpty, let shard = ClientAssets.shard(tag: tag) else { return nil }
+				return NegotiatedAsset(
+					body: ByteBuffer(bytes: Array(shard.js.utf8)),
+					contentType: javascriptType,
+					cacheControl: immutable
 				)
 			},
 			// a rebuilt island artifact from `dev watch --islands`: served ahead
