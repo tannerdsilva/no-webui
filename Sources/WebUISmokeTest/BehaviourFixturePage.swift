@@ -493,7 +493,7 @@ func behaviourFeedHTML(_ state: BehaviourFixtureState) -> String {
 /// in front of it.
 func behaviourLayerAHTML() -> String {
 	"""
-	<div id="\(BehaviourRegion.layers.idToken)" data-testid="\(BehaviourRegion.layers.testID)" class="fx-layers"><div id="\(BehaviourRegion.layerA.idToken)" data-testid="\(BehaviourRegion.layerA.testID)"\(foldedAttribute(DismissStack(layer: "a"))) class="fx-layer"><p>Layer A — the first layer.</p><button id="\(BehaviourRegion.openB.idToken)" data-testid="\(BehaviourRegion.openB.testID)" type="button" data-component-id="fx-open-b" data-event="click">Open layer B</button><button id="\(BehaviourRegion.closeA.idToken)" data-testid="\(BehaviourRegion.closeA.testID)" type="button"\(foldedAttribute(DismissStack(layer: "a"))) data-component-id="fx-close-a" data-event="click">Close A</button></div></div>
+	<div id="\(BehaviourRegion.layers.idToken)" data-testid="\(BehaviourRegion.layers.testID)" class="fx-layers"><div id="\(BehaviourRegion.layerA.idToken)" data-testid="\(BehaviourRegion.layerA.testID)"\(foldedAttribute(DismissStack(layer: "a"))) class="fx-layer"><p>Layer A — the first layer.</p><button id="\(BehaviourRegion.openB.idToken)" data-testid="\(BehaviourRegion.openB.testID)" type="button" data-component-id="\(ComponentID(seed: "fx-open-b").value)" data-event="click">Open layer B</button><button id="\(BehaviourRegion.closeA.idToken)" data-testid="\(BehaviourRegion.closeA.testID)" type="button"\(foldedAttribute(DismissStack(layer: "a"))) data-component-id="\(ComponentID(seed: "fx-close-a").value)" data-event="click">Close A</button></div></div>
 	"""
 }
 
@@ -501,7 +501,7 @@ func behaviourLayerAHTML() -> String {
 /// LIFO stack disagree, and the probe can tell which one the engine built.
 func behaviourLayerBHTML() -> String {
 	"""
-	<div id="\(BehaviourRegion.layerB.idToken)" data-testid="\(BehaviourRegion.layerB.testID)"\(foldedAttribute(DismissStack(layer: "b"))) class="fx-layer"><p>Layer B — opened later, first in the document.</p><button id="\(BehaviourRegion.closeB.idToken)" data-testid="\(BehaviourRegion.closeB.testID)" type="button"\(foldedAttribute(DismissStack(layer: "b"))) data-component-id="fx-close-b" data-event="click">Close B</button></div>
+	<div id="\(BehaviourRegion.layerB.idToken)" data-testid="\(BehaviourRegion.layerB.testID)"\(foldedAttribute(DismissStack(layer: "b"))) class="fx-layer"><p>Layer B — opened later, first in the document.</p><button id="\(BehaviourRegion.closeB.idToken)" data-testid="\(BehaviourRegion.closeB.testID)" type="button"\(foldedAttribute(DismissStack(layer: "b"))) data-component-id="\(ComponentID(seed: "fx-close-b").value)" data-event="click">Close B</button></div>
 	"""
 }
 
@@ -527,7 +527,7 @@ func behaviourPopoversHTML(
 		return "<div id=\"\(target.idToken)\" data-testid=\"\(target.testID)\" class=\"fx-pop-panel\" data-open=\"\(latch.serial)\" data-dismiss=\"\"><p class=\"fx-muted\">open · serial \(latch.serial)</p></div>"
 	}
 	return """
-	<div id="\(BehaviourRegion.fxPopSlot.idToken)" data-testid="\(BehaviourRegion.fxPopSlot.testID)" class="fx-pop-slot"><div id="\(BehaviourRegion.fxPopAWrap.idToken)" data-testid="\(BehaviourRegion.fxPopAWrap.testID)" class="fx-pop-wrap"><button id="\(BehaviourRegion.fxPopTriggerA.idToken)" data-testid="\(BehaviourRegion.fxPopTriggerA.testID)" type="button" data-component-id="fx-pop-a" data-event="click">Open popover A</button><p id="\(BehaviourRegion.fxPopClicksA.idToken)" data-testid="\(BehaviourRegion.fxPopClicksA.testID)" class="fx-muted">a clicks: \(state.popClicksA)</p>\(panel("a", target: .fxPopPanelA))</div><div id="\(BehaviourRegion.fxPopBWrap.idToken)" data-testid="\(BehaviourRegion.fxPopBWrap.testID)" class="fx-pop-wrap"><button id="\(BehaviourRegion.fxPopTriggerB.idToken)" data-testid="\(BehaviourRegion.fxPopTriggerB.testID)" type="button" data-component-id="fx-pop-b" data-event="click">Open popover B</button><p id="\(BehaviourRegion.fxPopClicksB.idToken)" data-testid="\(BehaviourRegion.fxPopClicksB.testID)" class="fx-muted">b clicks: \(state.popClicksB)</p>\(panel("b", target: .fxPopPanelB))</div></div>
+	<div id="\(BehaviourRegion.fxPopSlot.idToken)" data-testid="\(BehaviourRegion.fxPopSlot.testID)" class="fx-pop-slot"><div id="\(BehaviourRegion.fxPopAWrap.idToken)" data-testid="\(BehaviourRegion.fxPopAWrap.testID)" class="fx-pop-wrap"><button id="\(BehaviourRegion.fxPopTriggerA.idToken)" data-testid="\(BehaviourRegion.fxPopTriggerA.testID)" type="button" data-component-id="\(ComponentID(seed: "fx-pop-a").value)" data-event="click">Open popover A</button><p id="\(BehaviourRegion.fxPopClicksA.idToken)" data-testid="\(BehaviourRegion.fxPopClicksA.testID)" class="fx-muted">a clicks: \(state.popClicksA)</p>\(panel("a", target: .fxPopPanelA))</div><div id="\(BehaviourRegion.fxPopBWrap.idToken)" data-testid="\(BehaviourRegion.fxPopBWrap.testID)" class="fx-pop-wrap"><button id="\(BehaviourRegion.fxPopTriggerB.idToken)" data-testid="\(BehaviourRegion.fxPopTriggerB.testID)" type="button" data-component-id="\(ComponentID(seed: "fx-pop-b").value)" data-event="click">Open popover B</button><p id="\(BehaviourRegion.fxPopClicksB.idToken)" data-testid="\(BehaviourRegion.fxPopClicksB.testID)" class="fx-muted">b clicks: \(state.popClicksB)</p>\(panel("b", target: .fxPopPanelB))</div></div>
 	"""
 }
 
@@ -538,12 +538,12 @@ func behaviourPopoversHTML(
 /// opener memo and the removal pass exist for.
 func behaviourDialogRegionHTML(_ state: BehaviourFixtureState) -> String {
 	let dialog: String = state.dialogOpen ? """
-	<div id="\(BehaviourRegion.fxDialog.idToken)" data-testid="\(BehaviourRegion.fxDialog.testID)" class="fx-layer" role="dialog" aria-label="round trip dialog"><p class="fx-muted">opened by <code>#\(BehaviourRegion.fxDialogOpen.testID)</code>; closed by a server patch.</p><input id="\(BehaviourRegion.fxDialogField.idToken)" data-testid="\(BehaviourRegion.fxDialogField.testID)" type="text" aria-label="dialog field" value="focus me"><button id="\(BehaviourRegion.fxDialogClose.idToken)" data-testid="\(BehaviourRegion.fxDialogClose.testID)" type="button"\(foldedAttribute(FocusReturn(id: BehaviourRegion.fxDialogOpen))) data-component-id="fx-dialog-close" data-event="click">Close the dialog</button></div>
+	<div id="\(BehaviourRegion.fxDialog.idToken)" data-testid="\(BehaviourRegion.fxDialog.testID)" class="fx-layer" role="dialog" aria-label="round trip dialog"><p class="fx-muted">opened by <code>#\(BehaviourRegion.fxDialogOpen.testID)</code>; closed by a server patch.</p><input id="\(BehaviourRegion.fxDialogField.idToken)" data-testid="\(BehaviourRegion.fxDialogField.testID)" type="text" aria-label="dialog field" value="focus me"><button id="\(BehaviourRegion.fxDialogClose.idToken)" data-testid="\(BehaviourRegion.fxDialogClose.testID)" type="button"\(foldedAttribute(FocusReturn(id: BehaviourRegion.fxDialogOpen))) data-component-id="\(ComponentID(seed: "fx-dialog-close").value)" data-event="click">Close the dialog</button></div>
 	""" : ""
 	return """
 	<section id="\(BehaviourRegion.fxDialogRegion.idToken)" data-testid="\(BehaviourRegion.fxDialogRegion.testID)" class="fx-sec"><h2>focus return by round trip</h2>
 	<p class="fx-muted">the close is a server round trip: the patch removes the dialog, and focus returns to the opener by id.</p>
-	<div class="fx-row"><button id="\(BehaviourRegion.fxDialogOpen.idToken)" data-testid="\(BehaviourRegion.fxDialogOpen.testID)" type="button"\(foldedAttribute(FocusReturn(id: BehaviourRegion.fxDialog))) data-component-id="fx-dialog-open" data-event="click">Open the dialog</button><p id="\(BehaviourRegion.fxDialogState.idToken)" data-testid="\(BehaviourRegion.fxDialogState.testID)" class="fx-muted">dialog: \(state.dialogOpen ? "open" : "closed")</p></div>
+	<div class="fx-row"><button id="\(BehaviourRegion.fxDialogOpen.idToken)" data-testid="\(BehaviourRegion.fxDialogOpen.testID)" type="button"\(foldedAttribute(FocusReturn(id: BehaviourRegion.fxDialog))) data-component-id="\(ComponentID(seed: "fx-dialog-open").value)" data-event="click">Open the dialog</button><p id="\(BehaviourRegion.fxDialogState.idToken)" data-testid="\(BehaviourRegion.fxDialogState.testID)" class="fx-muted">dialog: \(state.dialogOpen ? "open" : "closed")</p></div>
 	\(dialog)</section>
 	"""
 }
@@ -553,11 +553,11 @@ func behaviourDialogRegionHTML(_ state: BehaviourFixtureState) -> String {
 /// anyway, which is the branch its removed-element flag exists for.
 func behaviourDialog2RegionHTML(_ state: BehaviourFixtureState) -> String {
 	let dialog: String = state.dialog2Open ? """
-	<div id="\(BehaviourRegion.fxDialog2.idToken)" data-testid="\(BehaviourRegion.fxDialog2.testID)" class="fx-layer" role="dialog" aria-label="empty fragment dialog"><p class="fx-muted">closed by an empty fragment, not a region re-render.</p><input id="\(BehaviourRegion.fxDialog2Field.idToken)" data-testid="\(BehaviourRegion.fxDialog2Field.testID)" type="text" aria-label="dialog2 field" value="focus me"><button id="\(BehaviourRegion.fxDialog2Close.idToken)" data-testid="\(BehaviourRegion.fxDialog2Close.testID)" type="button"\(foldedAttribute(FocusReturn(id: BehaviourRegion.fxDialog2Open))) data-component-id="fx-dialog2-close" data-event="click">Close by empty fragment</button></div>
+	<div id="\(BehaviourRegion.fxDialog2.idToken)" data-testid="\(BehaviourRegion.fxDialog2.testID)" class="fx-layer" role="dialog" aria-label="empty fragment dialog"><p class="fx-muted">closed by an empty fragment, not a region re-render.</p><input id="\(BehaviourRegion.fxDialog2Field.idToken)" data-testid="\(BehaviourRegion.fxDialog2Field.testID)" type="text" aria-label="dialog2 field" value="focus me"><button id="\(BehaviourRegion.fxDialog2Close.idToken)" data-testid="\(BehaviourRegion.fxDialog2Close.testID)" type="button"\(foldedAttribute(FocusReturn(id: BehaviourRegion.fxDialog2Open))) data-component-id="\(ComponentID(seed: "fx-dialog2-close").value)" data-event="click">Close by empty fragment</button></div>
 	""" : ""
 	return """
 	<section id="\(BehaviourRegion.fxDialog2Host.idToken)" data-testid="\(BehaviourRegion.fxDialog2Host.testID)" class="fx-sec"><h2>focus return by empty-fragment close</h2>
-	<div class="fx-row"><button id="\(BehaviourRegion.fxDialog2Open.idToken)" data-testid="\(BehaviourRegion.fxDialog2Open.testID)" type="button"\(foldedAttribute(FocusReturn(id: BehaviourRegion.fxDialog2))) data-component-id="fx-dialog2-open" data-event="click">Open the empty-fragment dialog</button></div>
+	<div class="fx-row"><button id="\(BehaviourRegion.fxDialog2Open.idToken)" data-testid="\(BehaviourRegion.fxDialog2Open.testID)" type="button"\(foldedAttribute(FocusReturn(id: BehaviourRegion.fxDialog2))) data-component-id="\(ComponentID(seed: "fx-dialog2-open").value)" data-event="click">Open the empty-fragment dialog</button></div>
 	\(dialog)</section>
 	"""
 }
@@ -569,7 +569,7 @@ func behaviourT26HTML(_ state: BehaviourFixtureState) -> String {
 	"""
 	<div id="\(BehaviourRegion.t26Region.idToken)" data-testid="\(BehaviourRegion.t26Region.testID)" class="fx-sec"><h2>a focused button, replaced</h2>
 	<p class="fx-muted">the button returns a fragment that replaces this whole region; focus has to come back to <code>#\(BehaviourRegion.fxT26.testID)</code>.</p>
-	<div class="fx-row"><button id="\(BehaviourRegion.fxT26.idToken)" data-testid="\(BehaviourRegion.fxT26.testID)" type="button" data-component-id="fx-t26" data-event="click">Replace me (render \(state.t26))</button><p id="\(BehaviourRegion.t26Out.idToken)" data-testid="\(BehaviourRegion.t26Out.testID)" class="fx-muted">t26: \(state.t26)</p></div></div>
+	<div class="fx-row"><button id="\(BehaviourRegion.fxT26.idToken)" data-testid="\(BehaviourRegion.fxT26.testID)" type="button" data-component-id="\(ComponentID(seed: "fx-t26").value)" data-event="click">Replace me (render \(state.t26))</button><p id="\(BehaviourRegion.t26Out.idToken)" data-testid="\(BehaviourRegion.t26Out.testID)" class="fx-muted">t26: \(state.t26)</p></div></div>
 	"""
 }
 
@@ -583,7 +583,7 @@ func behaviourSeedHTML(_ state: BehaviourFixtureState) -> String {
 	return """
 	<section id="\(BehaviourRegion.fxSeedRegion.idToken)" data-testid="\(BehaviourRegion.fxSeedRegion.testID)" class="fx-sec"><h2>seeded draft · identity precedence</h2>
 	<p class="fx-muted">two behaviors on one control: <code>DraftIdentity(key:)</code> names the store, <code>DraftSeed(text:)</code> carries the server's text. a patch that changes the identity writes the seed — the server wins — and a patch that keeps it leaves the reader's keystrokes alone. a seed with no identity is inert: the engine iterates <code>[data-draft-id]</code> only.</p>
-	<div class="fx-row"><input id="\(BehaviourRegion.fxSeed.idToken)" data-testid="\(BehaviourRegion.fxSeed.testID)" type="text" aria-label="seeded draft" placeholder="draft" value="\(htmlEscape(seed))"\(foldedAttribute(DraftIdentity(key: identity)))\(foldedAttribute(DraftSeed(text: seed)))><button id="\(BehaviourRegion.fxSeedSwitch.idToken)" data-testid="\(BehaviourRegion.fxSeedSwitch.testID)" type="button" data-component-id="fx-seed-switch" data-event="click">Switch identity</button><button id="\(BehaviourRegion.fxSeedRepatch.idToken)" data-testid="\(BehaviourRegion.fxSeedRepatch.testID)" type="button" data-component-id="fx-seed-repatch" data-event="click">Re-patch the same identity</button></div>
+	<div class="fx-row"><input id="\(BehaviourRegion.fxSeed.idToken)" data-testid="\(BehaviourRegion.fxSeed.testID)" type="text" aria-label="seeded draft" placeholder="draft" value="\(htmlEscape(seed))"\(foldedAttribute(DraftIdentity(key: identity)))\(foldedAttribute(DraftSeed(text: seed)))><button id="\(BehaviourRegion.fxSeedSwitch.idToken)" data-testid="\(BehaviourRegion.fxSeedSwitch.testID)" type="button" data-component-id="\(ComponentID(seed: "fx-seed-switch").value)" data-event="click">Switch identity</button><button id="\(BehaviourRegion.fxSeedRepatch.idToken)" data-testid="\(BehaviourRegion.fxSeedRepatch.testID)" type="button" data-component-id="\(ComponentID(seed: "fx-seed-repatch").value)" data-event="click">Re-patch the same identity</button></div>
 	<p id="\(BehaviourRegion.fxSeedState.idToken)" data-testid="\(BehaviourRegion.fxSeedState.testID)" class="fx-muted">identity: \(htmlEscape(identity.rawValue)) · seed: \(htmlEscape(seed))</p>
 	</section>
 	"""
@@ -599,15 +599,15 @@ func behaviourIntoHTML(_ state: BehaviourFixtureState) -> String {
 	switch state.into {
 		case 1:
 			dialog = """
-			<div id="\(BehaviourRegion.fxIntoDialog.idToken)" data-testid="\(BehaviourRegion.fxIntoDialog.testID)" class="fx-layer" role="dialog" aria-label="confirm"\(foldedAttribute(FocusInto(id: BehaviourRegion.fxIntoConfirm)))><p class="fx-muted">patch-inserted: the binder focuses <code>#\(BehaviourRegion.fxIntoConfirm.testID)</code> when the live focus is vacant or outside this region.</p><input id="\(BehaviourRegion.fxIntoConfirm.idToken)" data-testid="\(BehaviourRegion.fxIntoConfirm.testID)" type="text" aria-label="confirm text" value=""><input id="\(BehaviourRegion.fxIntoOther.idToken)" data-testid="\(BehaviourRegion.fxIntoOther.testID)" type="text" aria-label="second field" value=""><button id="\(BehaviourRegion.fxIntoClose.idToken)" data-testid="\(BehaviourRegion.fxIntoClose.testID)" type="button" data-component-id="fx-into-close" data-event="click">Close the confirm</button></div>
+			<div id="\(BehaviourRegion.fxIntoDialog.idToken)" data-testid="\(BehaviourRegion.fxIntoDialog.testID)" class="fx-layer" role="dialog" aria-label="confirm"\(foldedAttribute(FocusInto(id: BehaviourRegion.fxIntoConfirm)))><p class="fx-muted">patch-inserted: the binder focuses <code>#\(BehaviourRegion.fxIntoConfirm.testID)</code> when the live focus is vacant or outside this region.</p><input id="\(BehaviourRegion.fxIntoConfirm.idToken)" data-testid="\(BehaviourRegion.fxIntoConfirm.testID)" type="text" aria-label="confirm text" value=""><input id="\(BehaviourRegion.fxIntoOther.idToken)" data-testid="\(BehaviourRegion.fxIntoOther.testID)" type="text" aria-label="second field" value=""><button id="\(BehaviourRegion.fxIntoClose.idToken)" data-testid="\(BehaviourRegion.fxIntoClose.testID)" type="button" data-component-id="\(ComponentID(seed: "fx-into-close").value)" data-event="click">Close the confirm</button></div>
 			"""
 		case 2:
 			dialog = """
-			<div id="\(BehaviourRegion.fxIntoSelf.idToken)" data-testid="\(BehaviourRegion.fxIntoSelf.testID)" class="fx-layer" role="dialog" aria-label="self focusing region"\(foldedAttribute(FocusInto()))><p class="fx-muted">the empty value is the region itself; the engine adds <code>tabindex="-1"</code> so the promise lands.</p><button id="\(BehaviourRegion.fxIntoSelfClose.idToken)" data-testid="\(BehaviourRegion.fxIntoSelfClose.testID)" type="button" data-component-id="fx-into-close" data-event="click">Close</button></div>
+			<div id="\(BehaviourRegion.fxIntoSelf.idToken)" data-testid="\(BehaviourRegion.fxIntoSelf.testID)" class="fx-layer" role="dialog" aria-label="self focusing region"\(foldedAttribute(FocusInto()))><p class="fx-muted">the empty value is the region itself; the engine adds <code>tabindex="-1"</code> so the promise lands.</p><button id="\(BehaviourRegion.fxIntoSelfClose.idToken)" data-testid="\(BehaviourRegion.fxIntoSelfClose.testID)" type="button" data-component-id="\(ComponentID(seed: "fx-into-close").value)" data-event="click">Close</button></div>
 			"""
 		case 3:
 			dialog = """
-			<div id="\(BehaviourRegion.fxIntoFocusable.idToken)" data-testid="\(BehaviourRegion.fxIntoFocusable.testID)" class="fx-layer" role="dialog" aria-label="natively focusable target"\(foldedAttribute(FocusInto(id: BehaviourRegion.fxIntoButton)))><p class="fx-muted">the named target is a <code>button</code>: focusable on its own, so the binder focuses it and stamps no <code>tabindex</code>.</p><button id="\(BehaviourRegion.fxIntoButton.idToken)" data-testid="\(BehaviourRegion.fxIntoButton.testID)" type="button" data-component-id="fx-into-close" data-event="click">Natively focusable</button><input id="\(BehaviourRegion.fxIntoThird.idToken)" data-testid="\(BehaviourRegion.fxIntoThird.testID)" type="text" aria-label="third field" value=""></div>
+			<div id="\(BehaviourRegion.fxIntoFocusable.idToken)" data-testid="\(BehaviourRegion.fxIntoFocusable.testID)" class="fx-layer" role="dialog" aria-label="natively focusable target"\(foldedAttribute(FocusInto(id: BehaviourRegion.fxIntoButton)))><p class="fx-muted">the named target is a <code>button</code>: focusable on its own, so the binder focuses it and stamps no <code>tabindex</code>.</p><button id="\(BehaviourRegion.fxIntoButton.idToken)" data-testid="\(BehaviourRegion.fxIntoButton.testID)" type="button" data-component-id="\(ComponentID(seed: "fx-into-close").value)" data-event="click">Natively focusable</button><input id="\(BehaviourRegion.fxIntoThird.idToken)" data-testid="\(BehaviourRegion.fxIntoThird.testID)" type="text" aria-label="third field" value=""></div>
 			"""
 		default:
 			dialog = ""
@@ -615,7 +615,7 @@ func behaviourIntoHTML(_ state: BehaviourFixtureState) -> String {
 	return """
 	<section id="\(BehaviourRegion.fxIntoHost.idToken)" data-testid="\(BehaviourRegion.fxIntoHost.testID)" class="fx-sec"><h2>focus into · a patch-inserted region</h2>
 	<p class="fx-muted">the confirm dialog is inserted by a patch. its binder takes focus only while the live one is vacant or outside the region, so a reader mid-field is never yanked; <code>data-focus-return</code> restores after the bind pass.</p>
-	<div class="fx-row"><button id="\(BehaviourRegion.fxIntoOpen.idToken)" data-testid="\(BehaviourRegion.fxIntoOpen.testID)" type="button" data-component-id="fx-into-open" data-event="click">Open the confirm</button><button id="\(BehaviourRegion.fxIntoSelfOpen.idToken)" data-testid="\(BehaviourRegion.fxIntoSelfOpen.testID)" type="button" data-component-id="fx-into-self-open" data-event="click">Open the self-focusing region</button><button id="\(BehaviourRegion.fxIntoFocusableOpen.idToken)" data-testid="\(BehaviourRegion.fxIntoFocusableOpen.testID)" type="button" data-component-id="fx-into-focusable" data-event="click">Open onto a button</button></div>
+	<div class="fx-row"><button id="\(BehaviourRegion.fxIntoOpen.idToken)" data-testid="\(BehaviourRegion.fxIntoOpen.testID)" type="button" data-component-id="\(ComponentID(seed: "fx-into-open").value)" data-event="click">Open the confirm</button><button id="\(BehaviourRegion.fxIntoSelfOpen.idToken)" data-testid="\(BehaviourRegion.fxIntoSelfOpen.testID)" type="button" data-component-id="\(ComponentID(seed: "fx-into-self-open").value)" data-event="click">Open the self-focusing region</button><button id="\(BehaviourRegion.fxIntoFocusableOpen.idToken)" data-testid="\(BehaviourRegion.fxIntoFocusableOpen.testID)" type="button" data-component-id="\(ComponentID(seed: "fx-into-focusable").value)" data-event="click">Open onto a button</button></div>
 	\(dialog)</section>
 	"""
 }
@@ -628,7 +628,7 @@ func behaviourRovingBucketHTML(_ state: BehaviourFixtureState) -> String {
 	return """
 	<section id="\(BehaviourRegion.fxRovingBucketHost.idToken)" data-testid="\(BehaviourRegion.fxRovingBucketHost.testID)" class="fx-sec"><h2>roving · a collapsed bucket</h2>
 	<p class="fx-muted">two <code>details</code> buckets share one roving group. the tab stop can be inside a bucket the reader then collapses: the re-bind below renders bucket 1 closed, so the binder must skip the kids with no box and leave a rendered row as the group's one tab stop.</p>
-	<div class="fx-row"><button id="\(BehaviourRegion.fxRovingRebind.idToken)" data-testid="\(BehaviourRegion.fxRovingRebind.testID)" type="button" data-component-id="fx-roving-rebind" data-event="click">Collapse bucket 1 and re-bind</button><p id="\(BehaviourRegion.fxRovingState.idToken)" data-testid="\(BehaviourRegion.fxRovingState.testID)" class="fx-muted">rebinds: \(state.rovingRebinds)</p></div>
+	<div class="fx-row"><button id="\(BehaviourRegion.fxRovingRebind.idToken)" data-testid="\(BehaviourRegion.fxRovingRebind.testID)" type="button" data-component-id="\(ComponentID(seed: "fx-roving-rebind").value)" data-event="click">Collapse bucket 1 and re-bind</button><p id="\(BehaviourRegion.fxRovingState.idToken)" data-testid="\(BehaviourRegion.fxRovingState.testID)" class="fx-muted">rebinds: \(state.rovingRebinds)</p></div>
 	<div id="\(BehaviourRegion.fxRovingBuckets.idToken)" data-testid="\(BehaviourRegion.fxRovingBuckets.testID)"\(foldedAttribute(Roving())) class="fx-roving" role="toolbar" aria-label="Buckets">
 	<details id="\(BehaviourRegion.fxBucket1.idToken)" data-testid="\(BehaviourRegion.fxBucket1.testID)"\(firstOpen)><summary id="\(BehaviourRegion.fxBucket1Sum.idToken)" data-testid="\(BehaviourRegion.fxBucket1Sum.testID)">bucket 1</summary><button id="\(BehaviourRegion.rovK1.idToken)" data-testid="\(BehaviourRegion.rovK1.testID)" type="button">k1</button><button id="\(BehaviourRegion.rovK2.idToken)" data-testid="\(BehaviourRegion.rovK2.testID)" type="button">k2</button></details>
 	<details id="\(BehaviourRegion.fxBucket2.idToken)" data-testid="\(BehaviourRegion.fxBucket2.testID)" open><summary id="\(BehaviourRegion.fxBucket2Sum.idToken)" data-testid="\(BehaviourRegion.fxBucket2Sum.testID)">bucket 2</summary><button id="\(BehaviourRegion.rovK3.idToken)" data-testid="\(BehaviourRegion.rovK3.testID)" type="button">k3</button><button id="\(BehaviourRegion.rovK4.idToken)" data-testid="\(BehaviourRegion.rovK4.testID)" type="button">k4</button></details>
@@ -647,7 +647,7 @@ func behaviourModalSlotHTML(_ state: BehaviourFixtureState) -> String {
 	guard state.modal != 0 else { return "<div id=\"\(BehaviourRegion.fxModalSlot.idToken)\" data-testid=\"\(BehaviourRegion.fxModalSlot.testID)\"></div>" }
 	let declared: BehaviourRegion = state.modal == 2 ? .fxModalGone : .fxModalReturn
 	return """
-	<div id="\(BehaviourRegion.fxModalSlot.idToken)" data-testid="\(BehaviourRegion.fxModalSlot.testID)"><div id="\(BehaviourRegion.fxModal.idToken)" data-testid="\(BehaviourRegion.fxModal.testID)" class="modal-overlay" role="dialog" aria-label="declared return dialog"><div class="modal"><div class="modal__header"><h2 class="modal__title">declared return</h2><button type="button" class="modal__close"\(foldedAttribute(DismissStack()))\(foldedAttribute(FocusReturn(id: declared))) data-component-id="fx-modal-close" data-event="click">Close</button></div>
+	<div id="\(BehaviourRegion.fxModalSlot.idToken)" data-testid="\(BehaviourRegion.fxModalSlot.testID)"><div id="\(BehaviourRegion.fxModal.idToken)" data-testid="\(BehaviourRegion.fxModal.testID)" class="modal-overlay" role="dialog" aria-label="declared return dialog"><div class="modal"><div class="modal__header"><h2 class="modal__title">declared return</h2><button type="button" class="modal__close"\(foldedAttribute(DismissStack()))\(foldedAttribute(FocusReturn(id: declared))) data-component-id="\(ComponentID(seed: "fx-modal-close").value)" data-event="click">Close</button></div>
 	<div class="modal__body"><p class="fx-muted">the close control declares <code>#\(declared.testID)</code>; the engine's pre-dialog memory is the fallback.</p><input id="\(BehaviourRegion.fxModalField.idToken)" data-testid="\(BehaviourRegion.fxModalField.testID)" type="text" aria-label="modal field" value="park focus here"></div></div></div></div>
 	"""
 }
@@ -656,7 +656,7 @@ func behaviourModalReturnHTML(_ state: BehaviourFixtureState) -> String {
 	return """
 	<section id="\(BehaviourRegion.fxModalHost.idToken)" data-testid="\(BehaviourRegion.fxModalHost.testID)" class="fx-sec"><h2>modal focus return · declaration beats memory</h2>
 	<p class="fx-muted">the dialog opens from <code>#\(BehaviourRegion.fxModalOpen.testID)</code> — the control the engine remembers before the dialog — and its close control declares <code>#\(BehaviourRegion.fxModalReturn.testID)</code>. <code>Escape</code> closes it through the dismiss control and the server's patch, and focus goes to the DECLARATION while that control exists; the second button opens a dialog whose declaration names an id nothing renders, so the memory is the fallback.</p>
-	<div class="fx-row"><button id="\(BehaviourRegion.fxModalOpen.idToken)" data-testid="\(BehaviourRegion.fxModalOpen.testID)" type="button" data-component-id="fx-modal-open" data-event="click">Open the modal</button><button id="\(BehaviourRegion.fxModalReturn.idToken)" data-testid="\(BehaviourRegion.fxModalReturn.testID)" type="button">The declared return</button><button id="\(BehaviourRegion.fxModalOpenGone.idToken)" data-testid="\(BehaviourRegion.fxModalOpenGone.testID)" type="button" data-component-id="fx-modal-open-gone" data-event="click">Open with a missing declaration</button><p class="fx-muted">modal: \(state.modal == 0 ? "closed" : "open")</p></div>
+	<div class="fx-row"><button id="\(BehaviourRegion.fxModalOpen.idToken)" data-testid="\(BehaviourRegion.fxModalOpen.testID)" type="button" data-component-id="\(ComponentID(seed: "fx-modal-open").value)" data-event="click">Open the modal</button><button id="\(BehaviourRegion.fxModalReturn.idToken)" data-testid="\(BehaviourRegion.fxModalReturn.testID)" type="button">The declared return</button><button id="\(BehaviourRegion.fxModalOpenGone.idToken)" data-testid="\(BehaviourRegion.fxModalOpenGone.testID)" type="button" data-component-id="\(ComponentID(seed: "fx-modal-open-gone").value)" data-event="click">Open with a missing declaration</button><p class="fx-muted">modal: \(state.modal == 0 ? "closed" : "open")</p></div>
 	<div id="\(BehaviourRegion.fxModalSlot.idToken)" data-testid="\(BehaviourRegion.fxModalSlot.testID)">\(behaviourModalSlotHTML(state))</div></section>
 	"""
 }
@@ -679,7 +679,7 @@ func behaviourAppearHTML(_ state: BehaviourFixtureState) -> String {
 	"""
 	<section id="\(BehaviourRegion.fxAppearHost.idToken)" data-testid="\(BehaviourRegion.fxAppearHost.testID)" class="fx-sec"><h2>focus on appear · the new-chat composer</h2>
 	<p class="fx-muted">the <code>+</code> control patches the composer into the slot. the marker takes focus and puts the caret at the end only while nothing else holds it, so a reader typing in the field beside it keeps it (that field is outside the slot, so the patch cannot remove it).</p>
-	<div class="fx-row"><button id="\(BehaviourRegion.fxAppearAdd.idToken)" data-testid="\(BehaviourRegion.fxAppearAdd.testID)" type="button" data-component-id="fx-appear-add" data-event="click">New chat (+)</button><input id="\(BehaviourRegion.fxAppearOther.idToken)" data-testid="\(BehaviourRegion.fxAppearOther.testID)" type="text" aria-label="another field" placeholder="park focus here"></div>
+	<div class="fx-row"><button id="\(BehaviourRegion.fxAppearAdd.idToken)" data-testid="\(BehaviourRegion.fxAppearAdd.testID)" type="button" data-component-id="\(ComponentID(seed: "fx-appear-add").value)" data-event="click">New chat (+)</button><input id="\(BehaviourRegion.fxAppearOther.idToken)" data-testid="\(BehaviourRegion.fxAppearOther.testID)" type="text" aria-label="another field" placeholder="park focus here"></div>
 	\(behaviourAppearRegionHTML(state))
 	</section>
 	"""
@@ -693,7 +693,7 @@ func behaviourClearHTML(_ state: BehaviourFixtureState) -> String {
 	"""
 	<section id="\(BehaviourRegion.fxClearRegion.idToken)" data-testid="\(BehaviourRegion.fxClearRegion.testID)" class="fx-sec"><h2>draft store · clear on submit</h2>
 	<p class="fx-muted">the control carries both markers. a successful submit clears it <em>and</em> <code>webui-draft:\(BehaviourStoreKey.clear.storageName)</code>, so the replacing patch below cannot refill it; typing again re-populates the store.</p>
-	<form id="\(BehaviourRegion.fxClearForm.idToken)" data-testid="\(BehaviourRegion.fxClearForm.testID)" class="fx-row" data-component-id="fx-clear" data-event="submit">
+	<form id="\(BehaviourRegion.fxClearForm.idToken)" data-testid="\(BehaviourRegion.fxClearForm.testID)" class="fx-row" data-component-id="\(ComponentID(seed: "fx-clear").value)" data-event="submit">
 	<input id="\(BehaviourRegion.fxClearInput.idToken)" data-testid="\(BehaviourRegion.fxClearInput.testID)" name="text" type="text" aria-label="clear on submit" placeholder="type and press enter"\(foldedAttribute(SubmitOnEnter()))\(foldedAttribute(ClearOnSubmit()))\(foldedAttribute(DraftIdentity(key: BehaviourStoreKey.clear)))>
 	<button id="\(BehaviourRegion.fxClearSend.idToken)" data-testid="\(BehaviourRegion.fxClearSend.testID)" type="submit">Send</button>
 	</form>
@@ -940,7 +940,7 @@ func behaviourFixtureBody(
 	</div>
 
 	<section class="fx-sec"><h2>scroll follow · scroll key · disclosure · focus return</h2>
-	<div class="fx-row"><button id="\(BehaviourRegion.patch.idToken)" data-testid="\(BehaviourRegion.patch.testID)" type="button" data-component-id="fx-patch" data-event="click">Grow feed</button><button id="\(BehaviourRegion.stream.idToken)" data-testid="\(BehaviourRegion.stream.testID)" type="button" data-component-id="fx-stream" data-event="click">Stream a line</button><button id="\(BehaviourRegion.toTarget.idToken)" data-testid="\(BehaviourRegion.toTarget.testID)" type="button"\(foldedAttribute(ScrollTo(id: BehaviourRegion.scrollTarget)))>Jump to the marker</button><button id="\(BehaviourRegion.toTop.idToken)" data-testid="\(BehaviourRegion.toTop.testID)" type="button"\(foldedAttribute(ScrollTo(id: "")))>Back to the document top</button></div>
+	<div class="fx-row"><button id="\(BehaviourRegion.patch.idToken)" data-testid="\(BehaviourRegion.patch.testID)" type="button" data-component-id="\(ComponentID(seed: "fx-patch").value)" data-event="click">Grow feed</button><button id="\(BehaviourRegion.stream.idToken)" data-testid="\(BehaviourRegion.stream.testID)" type="button" data-component-id="\(ComponentID(seed: "fx-stream").value)" data-event="click">Stream a line</button><button id="\(BehaviourRegion.toTarget.idToken)" data-testid="\(BehaviourRegion.toTarget.testID)" type="button"\(foldedAttribute(ScrollTo(id: BehaviourRegion.scrollTarget)))>Jump to the marker</button><button id="\(BehaviourRegion.toTop.idToken)" data-testid="\(BehaviourRegion.toTop.testID)" type="button"\(foldedAttribute(ScrollTo(id: "")))>Back to the document top</button></div>
 	\(behaviourFeedHTML(state))
 	<div class="fx-row"><button id="\(BehaviourRegion.toFeed.idToken)" data-testid="\(BehaviourRegion.toFeed.testID)" type="button"\(foldedAttribute(ScrollTo(id: BehaviourRegion.feed)))>Jump to the feed</button></div>
 	<div id="\(BehaviourRegion.followOff.idToken)" data-testid="\(BehaviourRegion.followOff.testID)"\(followOff) class="fx-thread" aria-label="not followed"><p>off</p><p>off</p><p>off</p><p>off</p><p>off</p><p>off</p><p>off</p><p>off</p><p>off</p><p>off</p><p>off</p><p>off</p></div>
@@ -963,17 +963,17 @@ func behaviourFixtureBody(
 	<p id="\(BehaviourRegion.pageRefreshCount.idToken)" data-testid="\(BehaviourRegion.pageRefreshCount.testID)" class="fx-muted">page refreshes: \(state.pageRefreshes)</p>
 	</section>
 
-	<section class="fx-sec" id="\(BehaviourRegion.fxRefreshRegion.idToken)" data-testid="\(BehaviourRegion.fxRefreshRegion.testID)" data-component-id="fx-refresh-region"><h2>refresh contract</h2>
+	<section class="fx-sec" id="\(BehaviourRegion.fxRefreshRegion.idToken)" data-testid="\(BehaviourRegion.fxRefreshRegion.testID)" data-component-id="\(ComponentID(seed: "fx-refresh-region").value)"><h2>refresh contract</h2>
 	<p class="fx-muted">the button below is a <code>.control</code> whose handler returns <code>.refresh</code>: the server re-renders this page and patches only this region, then the engine's afterPatch funnel restores focus, scroll and draft inside it.</p>
 	<div class="fx-row">\(refreshButton)</div>
 	<div id="\(BehaviourRegion.refreshFocus.idToken)" data-testid="\(BehaviourRegion.refreshFocus.testID)"\(foldedAttribute(FocusReturn(id: BehaviourRegion.refreshSearch))) class="fx-focus"><a id="\(BehaviourRegion.refreshLink.idToken)" data-testid="\(BehaviourRegion.refreshLink.testID)" href="#\(BehaviourRegion.fxRefreshRegion.idToken)">a link inside the refreshed region</a><input id="\(BehaviourRegion.refreshSearch.idToken)" data-testid="\(BehaviourRegion.refreshSearch.testID)" type="search" aria-label="search the refreshed region" placeholder="search"></div>
 	<div id="\(BehaviourRegion.refreshThread.idToken)" data-testid="\(BehaviourRegion.refreshThread.testID)"\(foldedAttribute(ScrollKey(key: BehaviourStoreKey.refreshThread))) class="fx-thread" aria-label="refresh thread">\(refreshLines)</div>
-	<form id="\(BehaviourRegion.refreshDraftForm.idToken)" data-testid="\(BehaviourRegion.refreshDraftForm.testID)" class="fx-row" data-component-id="fx-refresh-draft" data-event="submit"><input id="\(BehaviourRegion.refreshDraft.idToken)" data-testid="\(BehaviourRegion.refreshDraft.testID)" type="text" aria-label="refresh draft" placeholder="draft"\(foldedAttribute(DraftIdentity(key: BehaviourStoreKey.refreshDraft)))></form>
+	<form id="\(BehaviourRegion.refreshDraftForm.idToken)" data-testid="\(BehaviourRegion.refreshDraftForm.testID)" class="fx-row" data-component-id="\(ComponentID(seed: "fx-refresh-draft").value)" data-event="submit"><input id="\(BehaviourRegion.refreshDraft.idToken)" data-testid="\(BehaviourRegion.refreshDraft.testID)" type="text" aria-label="refresh draft" placeholder="draft"\(foldedAttribute(DraftIdentity(key: BehaviourStoreKey.refreshDraft)))></form>
 	<p id="\(BehaviourRegion.refreshCount.idToken)" data-testid="\(BehaviourRegion.refreshCount.testID)" class="fx-muted">refreshes: \(state.refreshes)</p>
 	</section>
 
 	<section class="fx-sec"><h2>dismiss stack</h2>
-	<div class="fx-row"><button id="\(BehaviourRegion.openA.idToken)" data-testid="\(BehaviourRegion.openA.testID)" type="button" data-component-id="fx-open-a" data-event="click">Open layer A</button><div id="\(BehaviourRegion.outside.idToken)" data-testid="\(BehaviourRegion.outside.testID)" class="fx-muted">click here to close the top layer</div></div>
+	<div class="fx-row"><button id="\(BehaviourRegion.openA.idToken)" data-testid="\(BehaviourRegion.openA.testID)" type="button" data-component-id="\(ComponentID(seed: "fx-open-a").value)" data-event="click">Open layer A</button><div id="\(BehaviourRegion.outside.idToken)" data-testid="\(BehaviourRegion.outside.testID)" class="fx-muted">click here to close the top layer</div></div>
 	<div id="\(BehaviourRegion.layers.idToken)" data-testid="\(BehaviourRegion.layers.testID)" class="fx-layers"></div>
 	</section>
 
@@ -1024,7 +1024,7 @@ func behaviourFixtureBody(
 	</section>
 
 	<section class="fx-sec"><h2>inline edit</h2>
-	<form id="\(BehaviourRegion.inlineForm.idToken)" data-testid="\(BehaviourRegion.inlineForm.testID)" class="fx-inline" data-component-id="fx-inline" data-event="submit" data-prevent-enter="false">
+	<form id="\(BehaviourRegion.inlineForm.idToken)" data-testid="\(BehaviourRegion.inlineForm.testID)" class="fx-inline" data-component-id="\(ComponentID(seed: "fx-inline").value)" data-event="submit" data-prevent-enter="false">
 	<div id="\(BehaviourRegion.inline.idToken)" data-testid="\(BehaviourRegion.inline.testID)"\(foldedAttribute(InlineEdit()))><span id="\(BehaviourRegion.inlineLabel.idToken)" data-testid="\(BehaviourRegion.inlineLabel.testID)" class="fx-muted">title: </span><input id="\(BehaviourRegion.inlineInput.idToken)" data-testid="\(BehaviourRegion.inlineInput.testID)" name="title" type="text" value="untitled"><button id="\(BehaviourRegion.inlineSave.idToken)" data-testid="\(BehaviourRegion.inlineSave.testID)" type="submit">Save</button></div>
 	<p id="\(BehaviourRegion.inlineSaved.idToken)" data-testid="\(BehaviourRegion.inlineSaved.testID)" class="fx-muted">saved: \(htmlEscape(state.saved))</p>
 	</form>
@@ -1061,7 +1061,7 @@ func behaviourFixtureBody(
 
 	<section class="fx-sec" id="\(BehaviourRegion.fxSlashFormHost.idToken)" data-testid="\(BehaviourRegion.fxSlashFormHost.testID)"><h2>filter list · token prefix inside a form</h2>
 	<p class="fx-muted">the same slash palette, with its source field in a form that submits on <code>Enter</code> (<code>data-submit-on-enter="plain"</code>). while the panel is open and a row is highlighted, <code>Enter</code> in the field selects that row and the submit never fires; <code>ArrowDown</code>/<code>ArrowUp</code> move the highlight. with the panel closed, <code>Enter</code> submits as it always did.</p>
-	<form id="\(BehaviourRegion.fxSlashForm.idToken)" data-testid="\(BehaviourRegion.fxSlashForm.testID)" class="fx-row" data-component-id="fx-slash-submit" data-event="submit">
+	<form id="\(BehaviourRegion.fxSlashForm.idToken)" data-testid="\(BehaviourRegion.fxSlashForm.testID)" class="fx-row" data-component-id="\(ComponentID(seed: "fx-slash-submit").value)" data-event="submit">
 	<textarea id="\(BehaviourRegion.fxSlash2Composer.idToken)" data-testid="\(BehaviourRegion.fxSlash2Composer.testID)" rows="2" aria-label="slash composer in a form"\(foldedAttribute(SubmitOnEnter(mode: .plain)))></textarea>
 	<div id="\(BehaviourRegion.fxSlash2.idToken)" data-testid="\(BehaviourRegion.fxSlash2.testID)" class="combo"\(foldedAttribute(FilterList(source: "#" + BehaviourRegion.fxSlash2Composer.idToken, token: "/")))\(foldedAttribute(FilterInsert(target: BehaviourRegion.fxSlash2Composer.idToken)))\(foldedAttribute(FilterTemplate(text: "{value} ")))>
 	<div class="combo__panel" role="menu" aria-label="slash palette in a form"><div id="\(BehaviourRegion.fxSlash2Hello.idToken)" data-testid="\(BehaviourRegion.fxSlash2Hello.testID)" class="combo__option" role="option" tabindex="-1">hello</div><div id="\(BehaviourRegion.fxSlash2Help.idToken)" data-testid="\(BehaviourRegion.fxSlash2Help.testID)" class="combo__option" role="option" tabindex="-1">help</div><div id="\(BehaviourRegion.fxSlash2World.idToken)" data-testid="\(BehaviourRegion.fxSlash2World.testID)" class="combo__option" role="option" tabindex="-1">world</div></div>
@@ -1086,7 +1086,7 @@ func behaviourFixtureBody(
 	\(drawerSection)
 
 	<section class="fx-sec"><h2>form semantics</h2>
-	<form id="\(BehaviourRegion.submitForm.idToken)" data-testid="\(BehaviourRegion.submitForm.testID)" class="fx-form" data-component-id="fx-submit" data-event="submit">
+	<form id="\(BehaviourRegion.submitForm.idToken)" data-testid="\(BehaviourRegion.submitForm.testID)" class="fx-form" data-component-id="\(ComponentID(seed: "fx-submit").value)" data-event="submit">
 	<p><input id="\(BehaviourRegion.submitInput.idToken)" data-testid="\(BehaviourRegion.submitInput.testID)" name="q" type="text" aria-label="query" placeholder="type and press enter"\(foldedAttribute(SubmitOnEnter()))\(foldedAttribute(ClearOnSubmit()))></p>
 	<p><textarea id="\(BehaviourRegion.submitArea.idToken)" data-testid="\(BehaviourRegion.submitArea.testID)" name="body" rows="2" aria-label="body"\(foldedAttribute(SubmitOnEnter()))></textarea></p>
 	<p><textarea id="\(BehaviourRegion.submitPlain.idToken)" data-testid="\(BehaviourRegion.submitPlain.testID)" name="plain" rows="2" aria-label="plain submit"\(foldedAttribute(SubmitOnEnter(mode: .plain)))></textarea></p>
@@ -1099,7 +1099,7 @@ func behaviourFixtureBody(
 	<p><input id="\(BehaviourRegion.clamp.idToken)" data-testid="\(BehaviourRegion.clamp.testID)" type="number" value="5" aria-label="clamp"\(foldedAttribute(NumberClamp(min: 1, max: 10)))></p>
 	</section>
 
-	<section class="fx-sec" id="\(BehaviourRegion.fxUpload.idToken)" data-testid="\(BehaviourRegion.fxUpload.testID)" data-component-id="fx-upload"><h2>upload contract</h2>
+	<section class="fx-sec" id="\(BehaviourRegion.fxUpload.idToken)" data-testid="\(BehaviourRegion.fxUpload.testID)" data-component-id="\(ComponentID(seed: "fx-upload").value)"><h2>upload contract</h2>
 	<p class="fx-muted">each zone posts to <code>/upload/contract</code> through the engine's XHR transport; the engine composes <code>&lt;destination&gt;/&lt;name&gt;</code> into <code>X-Upload-Path</code>, and the route echoes the path it received. the handler answers <code>.refresh</code>.</p>
 	<div class="fx-upload-zone">\(zoneA)</div>
 	<div class="fx-upload-zone">\(zoneB)</div>
