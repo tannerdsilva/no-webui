@@ -304,6 +304,14 @@ a:hover { color: var(--color-primary-800); }
 code, pre, kbd, .mono {
   font-family: var(--font-mono);
 }
+code {
+  font-size: 0.86em;
+  background: var(--color-bg-inset);
+  border: var(--border-width) solid var(--color-border);
+  padding: 0.1em 0.35em;
+  border-radius: var(--radius-sm);
+  color: var(--color-primary-800);
+}
 
 /* markdown body scope (rendered by markdownToHTML inside chat bubbles etc.) */
 .md { line-height: var(--line-height-normal); color: var(--color-text); min-width: 0; }
@@ -7628,6 +7636,9 @@ html[data-theme="dark"] {
     background: rgba(129, 140, 248, 0.35);
     color: #eef2ff;
   
+}
+[data-theme="dark"] code {
+ color: var(--color-primary-400);
 }
 [data-theme="dark"] .code {
  background: #0d1220; border-color: #1e2a44; 
