@@ -150,30 +150,69 @@ try {
 }
 console.log("PASS core-only: host 8 members, liveEngine bound, readyHooks fired, destroy completes");
 
-// shard page: an installer that passes the host to the wrapped islands module
+// shard pages: an installer that wraps every feature module the way WebUITool does
+const FEATURES = join(ROOT, "designer", "assets", "engine", "features");
+const modules = readdirSync(FEATURES).filter((f) => f.endsWith(".js")).sort().map((f) => f.replace(/\.js$/, ""));
+if (modules.length !== 11) {
+	fail("expected 11 feature modules, found " + modules.length + ": " + modules.join(", "));
+}
+const bodies = {};
+const expectedNames = {};
+for (const name of modules) {
+	const body = readFileSync(join(FEATURES, name + ".js"), "utf8");
+	bodies[name] = body;
+	expectedNames[name] = [...body.matchAll(/BEHAVIORS\['([^']+)'\]\s*=/g)].map((m) => m[1]).sort();
+	if (!/^\/\/ attrs: /.test(body)) {
+		fail(name + ": missing the // attrs: first line");
+	}
+}
 sandbox.WebUIEngineExtModules = {};
 sandbox.WebUIEngineExt = {
 	install: function () {
 		const shardHost = sandbox.window.WebUIEngineHost;
 		const stops = [];
-		if (sandbox.WebUIEngineExtModules["islands"]) {
-			stops.push(sandbox.WebUIEngineExtModules["islands"](shardHost));
+		const recorded = {};
+		const apis = [];
+		for (const name of modules) {
+			vm.runInNewContext('window.WebUIEngineExtModules["' + name + '"] = function (host) {\n' + bodies[name] + "\n};", sandbox, { filename: name + "-module.js" });
+			const seen = [];
+			const wrappedHost = {
+				behavior: function (n, f) {
+					if (typeof f !== "function") throw new Error(name + ": non-function behavior " + n);
+					seen.push(n);
+					return shardHost.behavior(n, f);
+				},
+				on: function (target, type, fn, capture) { return shardHost.on(target, type, fn, capture); },
+				toast: function (message, tone) { return shardHost.toast(message, tone); },
+				copyText: function (text) { return shardHost.copyText(text); },
+				num: function (value) { return shardHost.num(value); },
+				liveEngine: function () { return shardHost.liveEngine(); },
+				unreachable: function (message) { return shardHost.unreachable(message); },
+				registerApi: function (n, v) {
+					apis.push(n);
+					return shardHost.registerApi(n, v);
+				},
+			};
+			const stop = sandbox.WebUIEngineExtModules[name](wrappedHost);
+			if (typeof stop !== "function") {
+				fail(name + ": module did not return a teardown function");
+			}
+			recorded[name] = seen.sort();
+			if (JSON.stringify(recorded[name]) !== JSON.stringify(expectedNames[name])) {
+				fail(name + ": host.behavior names " + JSON.stringify(recorded[name]) + " != BEHAVIORS literals " + JSON.stringify(expectedNames[name]));
+			}
+			stops.push(stop);
 		}
+		sandbox.__recorded = recorded;
+		sandbox.__apis = apis;
 		return function () {
 			for (let i = 0; i < stops.length; i++) {
-				if (typeof stops[i] === "function") {
-					stops[i]();
-				}
+				stops[i]();
 			}
 		};
 	},
 };
-const islandsBody = readFileSync(ISLANDS, "utf8");
-try {
-	vm.runInNewContext('window.WebUIEngineExtModules["islands"] = function (host) {\n' + islandsBody + "\n};", sandbox, { filename: "islands-module.js" });
-} catch (e) {
-	fail("wrapped islands module threw at eval: " + (e && e.stack ? e.stack : e));
-}
+let teardownsRan = 0;
 try {
 	engine.init({ logLevel: "silent", wsUrl: "ws://127.0.0.1:1/ws" });
 } catch (e) {
@@ -183,7 +222,7 @@ const api = sandbox.window.WebUIEngineIslands;
 if (!api || typeof api.boot !== "function" || typeof api.refresh !== "function" || typeof api.binary !== "function" || typeof api.unobserve !== "function") {
 	fail("window.WebUIEngineIslands hooks missing boot/refresh/binary/unobserve");
 }
-for (const name of ["graphics", "kernelStats", "worker"]) {
+for (const name of ["graphics", "kernelStats", "worker", "upload"]) {
 	if (sandbox.window.WebUIEngine[name] === undefined) {
 		fail("registered API namespace missing: " + name);
 	}
@@ -208,5 +247,6 @@ try {
 if (engine._getInstance() !== null) {
 	fail("instance not cleared after destroy");
 }
-console.log("PASS core+shard: installer receives host at install(), islands hooks published, graphics/kernelStats/worker registered, boot/refresh/binary/unobserve callable, destroy tears down");
+const behaviorTotal = Object.keys(sandbox.__recorded).reduce((n, k) => n + sandbox.__recorded[k].length, 0);
+console.log("PASS core+shards: " + modules.length + " feature modules install from host (" + behaviorTotal + " behaviors, literal sets == host.behavior), hooks published, graphics/kernelStats/worker/upload registered, boot/refresh/binary/unobserve callable, destroy tears down");
 process.exit(0);
