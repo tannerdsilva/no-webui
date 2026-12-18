@@ -44,8 +44,21 @@
     }
 
 
+    function followReverse(el) {
+      try {
+        var style = window.getComputedStyle ? window.getComputedStyle(el) : null;
+        return !!style && style.flexDirection === 'column-reverse';
+      } catch (e) { return false; }
+    }
+
     function gap(el) {
+      if (followReverse(el)) { return el.scrollTop; }
       return el.scrollHeight - el.scrollTop - el.clientHeight;
+    }
+
+    function scrollToBottom(el) {
+      if (followReverse(el)) { el.scrollTop = 0; }
+      else { el.scrollTop = el.scrollHeight; }
     }
 
 
@@ -61,10 +74,10 @@
       var memo = followMemo[id];
       if (memo === undefined) {
         followMemo[id] = gap(el) <= 24;
-        if (followMemo[id]) { el.scrollTop = el.scrollHeight; }
+        if (followMemo[id]) { scrollToBottom(el); }
         return;
       }
-      if (memo) { el.scrollTop = el.scrollHeight; }
+      if (memo) { scrollToBottom(el); }
       else { el.setAttribute('data-follow-state', 'away'); }
     };
 
@@ -141,8 +154,6 @@
       noteOpener(e.target);
     }
 
-    BEHAVIORS['data-focus-return'] = function () { };
-
     BEHAVIORS['data-dismiss'] = function (el) {
       if (isControl(el)) { return; }
       if (!el.__webuiDismiss) { el.__webuiDismiss = true; dismissEls.push(el); }
@@ -168,7 +179,7 @@
         if (!id || el.getAttribute('data-follow') === 'off') { continue; }
         if (el.closest && el.closest('[data-webui-island]')) { continue; }
         if (followMemo[id] === true) {
-          el.scrollTop = el.scrollHeight;
+          scrollToBottom(el);
           el.removeAttribute('data-follow-state');
         } else if (followMemo[id] === false) {
           el.setAttribute('data-follow-state', 'away');
