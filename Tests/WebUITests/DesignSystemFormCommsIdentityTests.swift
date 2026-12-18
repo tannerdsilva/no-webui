@@ -56,7 +56,7 @@ private func attribute(_ name: String, in html: String) -> String? {
 
 	@Test func otpCellsFoldTheDeclaredToken() {
 		let site = ElementID()
-		let html = renderedWired(WebUIOTP(length: 3, value: [1], id: site, onChange: { _ in [] }))
+		let html = renderedWired(WebUIOTP(length: 3, value: [1], id: site, onChange: { _ in .fragments([]) }))
 		let expected = (0..<3).map { site.token.child("cell").child($0).domID }
 		#expect(attributes("id", in: html) == expected, "got: \(html)")
 		#expect(attributes("data-component-id", in: html) == expected)
@@ -74,7 +74,7 @@ private func attribute(_ name: String, in html: String) -> String? {
 		let router = EventRouter()
 		let context = RenderContext(router: router)
 		let html = RenderContext.$current.withValue(context) {
-			WebUIOTP(length: 2, id: site, onChange: { _ in [FragmentUpdate(id: "probe", html: "hit")] }).markup.html
+			WebUIOTP(length: 2, id: site, onChange: { _ in .fragments([FragmentUpdate(id: "probe", html: "hit")]) }).markup.html
 		}
 		let cell = site.token.child("cell").child(1).domID
 		#expect(html.contains("data-component-id=\"\(cell)\""), "got: \(html)")
@@ -85,13 +85,13 @@ private func attribute(_ name: String, in html: String) -> String? {
 	// MARK: - rating
 
 	@Test func ratingReadableRootKeepsTheLegacySuffix() {
-		let html = rendered(WebUIRating(4, id: "r", onChange: { _ in [] }))
+		let html = rendered(WebUIRating(4, id: "r", onChange: { _ in .fragments([]) }))
 		#expect(attributes("id", in: html) == (1...5).map { "r-star-\($0)" }, "got: \(html)")
 	}
 
 	@Test func ratingStarsFoldTheDeclaredToken() {
 		let site = ElementID()
-		let html = renderedWired(WebUIRating(3, max: 5, id: site, onChange: { _ in [] }))
+		let html = renderedWired(WebUIRating(3, max: 5, id: site, onChange: { _ in .fragments([]) }))
 		let stars = (1...5).map { site.token.child("star").child($0).domID }
 		#expect(attributes("id", in: html) == stars, "got: \(html)")
 		#expect(attribute("data-component-id", in: html) == site.token.domID)
@@ -101,14 +101,14 @@ private func attribute(_ name: String, in html: String) -> String? {
 
 	@Test func multiSelectOptionsFoldTheDeclaredToken() {
 		let site = ElementID()
-		let html = renderedWired(WebUIMultiSelect(options: [.init("A"), .init("B")], id: site, onChange: { _ in [] }))
+		let html = renderedWired(WebUIMultiSelect(options: [.init("A"), .init("B")], id: site, onChange: { _ in .fragments([]) }))
 		let options = (0..<2).map { site.token.child("opt").child($0).domID }
 		#expect(attributes("id", in: html) == options, "got: \(html)")
 		#expect(attribute("data-component-id", in: html) == site.token.domID)
 	}
 
 	@Test func multiSelectRootWiresWithNoCallerID() {
-		let html = renderedWired(WebUIMultiSelect(options: [.init("A"), .init("B")], onChange: { _ in [] }))
+		let html = renderedWired(WebUIMultiSelect(options: [.init("A"), .init("B")], onChange: { _ in .fragments([]) }))
 		let root = attribute("data-component-id", in: html) ?? ""
 		#expect(root.hasPrefix("i-"), "got: \(html)")
 		#expect(attributes("id", in: html).allSatisfy { $0.hasPrefix("i-") })
@@ -118,7 +118,7 @@ private func attribute(_ name: String, in html: String) -> String? {
 
 	@Test func inlineEditRootSaveAndCancelFoldOneToken() {
 		let site = ElementID()
-		let html = renderedWired(WebUIInlineEdit("v", state: .editing, id: site, onSave: { _ in [] }))
+		let html = renderedWired(WebUIInlineEdit("v", state: .editing, id: site, onSave: { _ in .fragments([]) }))
 		let save = site.token.child("save").domID
 		let cancel = site.token.child("cancel").domID
 		#expect(attribute("id", in: html) == site.domID, "the root keeps the declared identity: \(html)")
@@ -131,13 +131,13 @@ private func attribute(_ name: String, in html: String) -> String? {
 
 	@Test func tagRemoveFoldsTheDeclaredToken() {
 		let site = ElementID()
-		let html = renderedWired(WebUITag("beta", removable: true, id: site, onRemove: { _ in [] }))
+		let html = renderedWired(WebUITag("beta", removable: true, id: site, onRemove: { _ in .fragments([]) }))
 		#expect(attributes("id", in: html) == [site.token.child("remove").domID], "got: \(html)")
 	}
 
 	@Test func chipInputRemoveButtonsFoldTheDeclaredToken() {
 		let site = ElementID()
-		let html = renderedWired(WebUIChipInput(chips: ["a", "b"], id: site, onChange: { _ in [] }))
+		let html = renderedWired(WebUIChipInput(chips: ["a", "b"], id: site, onChange: { _ in .fragments([]) }))
 		let chips = (0..<2).map { site.token.child("chip").child($0).domID }
 		#expect(attributes("id", in: html) == chips, "got: \(html)")
 		#expect(attribute("data-component-id", in: html) == site.token.domID)
@@ -179,8 +179,8 @@ private func attribute(_ name: String, in html: String) -> String? {
 	// MARK: - the mint is per declaration
 
 	@Test func autoMintedIDsAreDistinctPerComponent() {
-		let multiSelect = renderedWired(WebUIMultiSelect(options: [.init("A")], onChange: { _ in [] }))
-		let otp = renderedWired(WebUIOTP(length: 2, onChange: { _ in [] }))
+		let multiSelect = renderedWired(WebUIMultiSelect(options: [.init("A")], onChange: { _ in .fragments([]) }))
+		let otp = renderedWired(WebUIOTP(length: 2, onChange: { _ in .fragments([]) }))
 		let multiSelectID = attribute("id", in: multiSelect) ?? ""
 		let otpID = attribute("id", in: otp) ?? ""
 		#expect(multiSelectID.hasPrefix("i-") && otpID.hasPrefix("i-"), "got: \(multiSelectID) / \(otpID)")

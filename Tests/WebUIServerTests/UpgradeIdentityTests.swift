@@ -193,7 +193,7 @@ struct UpgradeIdentityTests {
 
 	@Test("the typed upgrade request builder parses query, headers and cookies")
 	func upgradeRequestBuilderParsesEverything() throws {
-		let request = Runner.buildUpgradeRequest(
+		let request = Runner.upgradeRequest(
 			makeHead(
 				"/ws?room=7&theme=dark",
 				extraHeaders: [("Cookie", "auth=secret; theme=dark")]

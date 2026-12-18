@@ -79,7 +79,8 @@ public struct WebUIMention: View {
     /// position the string builder spliced it.
     private var dropdownAttributes: [ElementAttribute] {
         var attributes: [ElementAttribute] = [.sheetClass(SheetClass.mentionDropdown)]
-        if let rootIdentity { attributes += rootIdentity.wiring(.click, onSelect) }
+        // temporary bridge: `onSelect` is still `EventHandler?`; the comms retype removes this wrap.
+        if let rootIdentity { attributes += rootIdentity.wiring(.click, onSelect.map { handler -> OutcomeHandler in { @Sendable event in .fragments(await handler(event)) } }) }
         return attributes
     }
 
@@ -140,7 +141,8 @@ public struct WebUIReactions: View {
 
     private var rootAttributes: [ElementAttribute] {
         var attributes: [ElementAttribute] = [.sheetClass(SheetClass.reactions)]
-        if let rootIdentity { attributes += rootIdentity.wiring(.click, onChange) }
+        // temporary bridge: `onChange` is still `EventHandler?`; the comms retype removes this wrap.
+        if let rootIdentity { attributes += rootIdentity.wiring(.click, onChange.map { handler -> OutcomeHandler in { @Sendable event in .fragments(await handler(event)) } }) }
         return attributes
     }
 

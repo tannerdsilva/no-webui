@@ -164,7 +164,7 @@ struct BehaviorWiringTests {
 
 	@Test("WebUIInlineEdit: the root edits locally and the save control owns the handler")
 	func inlineEditWiring() {
-		let out = html(WebUIInlineEdit("title", state: .editing, id: "edit", onSave: { _ in [] }))
+		let out = html(WebUIInlineEdit("title", state: .editing, id: "edit", onSave: { _ in .fragments([]) }))
 		#expect(out.contains("class=\"inline-edit inline-edit--editing\" id=\"edit\" data-inline-edit"), "the edit root carries the marker and its id: \(out)")
 		#expect(!out.contains("id=\"edit\" data-component-id"), "the root is not the save control: \(out)")
 		#expect(out.contains("inline-edit__check\" type=\"button\" id=\"edit-save\" data-component-id=\"\(ComponentID(seed: "edit-save").value)\" data-event=\"click\""), "the check owns the save handler: \(out)")

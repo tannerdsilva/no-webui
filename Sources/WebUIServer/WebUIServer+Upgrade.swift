@@ -25,13 +25,6 @@ extension Runner {
 		)
 	}
 
-	/// the former name of ``upgradeRequest(_:)``, kept as a one-line forward so
-	/// `UpgradeIdentityTests` (outside this slice's write fence) still compiles;
-	/// migrate that call and delete this seam.
-	static func buildUpgradeRequest(_ head: HTTPRequestHead) -> HTTPRequest {
-		upgradeRequest(head)
-	}
-
 	/// the /ws upgrader: path/method check, always-typed upgrade request, one
 	/// authorizer call per upgrade, the accept-time session gate, the frame-budget
 	/// observer (`onRefusedFrame`) and the non-optional upgraded request.

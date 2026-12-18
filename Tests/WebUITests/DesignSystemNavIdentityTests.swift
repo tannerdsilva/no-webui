@@ -15,6 +15,8 @@ import WebUIDesignSystem
 
 private func tapHandler(_ event: EventData) async -> [FragmentUpdate] { [] }
 private func inputHandler(_ event: EventData) async -> [FragmentUpdate] { [] }
+private func tapOutcome(_ event: EventData) async -> HandlerOutcome { .fragments([]) }
+private func inputOutcome(_ event: EventData) async -> HandlerOutcome { .fragments([]) }
 
 /// a page-level bar, the way a host declares one.
 @IDScope
@@ -155,13 +157,13 @@ struct DesignSystemNavIdentityTests {
 
 	@Test("search field: a typed target is the routing key")
 	func searchFieldTypedTarget() {
-		let html = markup(WebUISearchField(placeholder: "Filter", target: NavTarget.primary, onInput: inputHandler))
+		let html = markup(WebUISearchField(placeholder: "Filter", target: NavTarget.primary, onInput: inputOutcome))
 		#expect(html.contains("data-component-id=\"\(NavTarget.primary.token.domID)\" data-event=\"input\""), "got: \(html)")
 	}
 
 	@Test("search field: no id with a handler mints one for the render")
 	func searchFieldMintsARoutingKey() {
-		let html = rendered(WebUISearchField(placeholder: "Filter", onInput: inputHandler), EventRouter())
+		let html = rendered(WebUISearchField(placeholder: "Filter", onInput: inputOutcome), EventRouter())
 		#expect(html.contains("data-component-id=\"\(ComponentID(IDToken(rawHash: 0)).value)\""), "a render-context field should mint: \(html)")
 		#expect(html.contains("data-event=\"input\""))
 	}
@@ -171,8 +173,8 @@ struct DesignSystemNavIdentityTests {
 	@Test("composer: one caller id names the form, the box rotates")
 	func composerMintsAFreshBoxIDPerRender() {
 		let router = EventRouter()
-		let first = rendered(WebUIComposer(placeholder: "Say", id: "comp", onSubmit: tapHandler), router)
-		let second = rendered(WebUIComposer(placeholder: "Say", id: "comp", onSubmit: tapHandler), router)
+		let first = rendered(WebUIComposer(placeholder: "Say", id: "comp", onSubmit: tapOutcome), router)
+		let second = rendered(WebUIComposer(placeholder: "Say", id: "comp", onSubmit: tapOutcome), router)
 		#expect(first.contains("<form class=\"composer\" id=\"comp\""), "got: \(first)")
 		#expect(first.contains("data-component-id=\"\(ComponentID(seed: "comp").value)\" data-event=\"submit\""), "got: \(first)")
 		guard let firstBox = Self.textareaID(first), let secondBox = Self.textareaID(second) else {
@@ -186,7 +188,7 @@ struct DesignSystemNavIdentityTests {
 
 	@Test("composer: a typed target anchors the form without a string")
 	func composerTypedTarget() {
-		let html = rendered(WebUIComposer(placeholder: "Say", target: NavTarget.secondary, inputID: "box", onSubmit: tapHandler), EventRouter())
+		let html = rendered(WebUIComposer(placeholder: "Say", target: NavTarget.secondary, inputID: "box", onSubmit: tapOutcome), EventRouter())
 		let base = NavTarget.secondary.token
 		#expect(html.contains("id=\"\(base.domID)\""), "got: \(html)")
 		#expect(html.contains("data-component-id=\"\(base.domID)\" data-event=\"submit\""), "got: \(html)")
@@ -196,7 +198,7 @@ struct DesignSystemNavIdentityTests {
 	@Test("composer: a named id and box id keep the pinned bytes")
 	func composerNamedIDs() {
 		let html = rendered(
-			WebUIComposer(placeholder: "Say", inputID: "i1", id: "comp", onSubmit: tapHandler, onAttach: tapHandler),
+			WebUIComposer(placeholder: "Say", inputID: "i1", id: "comp", onSubmit: tapOutcome, onAttach: tapOutcome),
 			EventRouter()
 		)
 		#expect(html.contains("<form class=\"composer\" id=\"comp\" data-component-id=\"\(ComponentID(seed: "comp").value)\" data-event=\"submit\">"), "got: \(html)")
