@@ -572,6 +572,6 @@
       config = config_;
     }
 
-    return { mount: mount, unmount: unmount, reset: reset, sendNavigate: sendNavigate };
+    return { mount: mount, unmount: unmount, reset: reset, sendNavigate: sendNavigate, sendEvent: sendFrame };
   }
 

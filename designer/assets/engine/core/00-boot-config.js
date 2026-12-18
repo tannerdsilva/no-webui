@@ -54,6 +54,15 @@ window.WebUIEngine = (function () {
     }
   }
 
+  function addHook(hooks, fn) {
+    if (typeof fn !== 'function') { return; }
+    hooks.push(fn);
+    return function () {
+      var i = hooks.indexOf(fn);
+      if (i !== -1) { hooks.splice(i, 1); }
+    };
+  }
+
   function createLogger(level) {
     var min = LOG_LEVELS[level] || LOG_LEVELS.warn;
     return {

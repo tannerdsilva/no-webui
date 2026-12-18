@@ -328,8 +328,8 @@
 
 
     on: {
-      afterPatch: function (fn) { if (typeof fn === 'function') { afterPatchHooks.push(fn); } },
-      ready: function (fn) { if (typeof fn === 'function') { readyHooks.push(fn); } },
+      afterPatch: function (fn) { return addHook(afterPatchHooks, fn); },
+      ready: function (fn) { return addHook(readyHooks, fn); },
     },
 
     sanitize: function (html, el) {

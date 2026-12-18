@@ -135,6 +135,14 @@ if (host.liveEngine() !== engine._getInstance()) {
 if (readyFired !== 1) {
 	fail("readyHooks did not fire on a core-only page (extState never settled): " + readyFired);
 }
+if (typeof engine._getInstance().eventDelegator.sendEvent !== "function") {
+	fail("eventDelegator does not expose sendEvent");
+}
+const offPatch = engine.on.afterPatch(noop);
+if (typeof offPatch !== "function") {
+	fail("engine.on.afterPatch did not return an unsubscribe function");
+}
+offPatch();
 try {
 	engine.destroy();
 } catch (e) {
