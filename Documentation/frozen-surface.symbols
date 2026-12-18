@@ -10,7 +10,7 @@
 # forced it. `Tests/WebUITests/FrozenSurfaceTests.swift` fails when this
 # file and a fresh extraction diverge, naming every added and removed symbol.
 #
-# re-measured 2026-12-18: 11384 symbols across 12 modules.
+# re-measured 2026-12-18: 11446 symbols across 12 modules.
 
 ## WebUIWire
 
@@ -1084,12 +1084,15 @@ ContentSecurityPolicy.render(nonce:)
 ContentSecurityPolicy.subscript(_:)
 ControlBinding
 ControlBinding.event
+ControlBinding.events
 ControlBinding.handler
 ControlBinding.id
 ControlBinding.init(id:event:outcome:)
 ControlBinding.init(id:event:perform:)
+ControlBinding.init(id:events:outcome:)
 ControlBinding.init(target:event:outcome:)
 ControlBinding.init(target:event:perform:)
+ControlBinding.init(target:events:outcome:)
 ControlClass
 ControlClass.bitIndex
 ControlClass.button
@@ -1299,6 +1302,14 @@ DropOrderInputAttribute.clientFeature
 DropOrderInputAttribute.inputID
 DropOrderInputAttribute.name
 DropOrderInputAttribute.value
+DropPassthrough
+DropPassthrough.attribute()
+DropPassthrough.init()
+DropPassthroughAttribute
+DropPassthroughAttribute.clientFeature
+DropPassthroughAttribute.init()
+DropPassthroughAttribute.name
+DropPassthroughAttribute.value
 DropTarget
 DropTarget.attribute()
 DropTarget.group
@@ -1677,10 +1688,12 @@ FormMethod.post
 FormValues
 FormValues.all(_:)
 FormValues.bool(_:)
+FormValues.init(event:)
 FormValues.int(_:)
 FormValues.isEmpty
 FormValues.string(_:)
 FormValues.subscript(_:)
+FragmentHandler
 FragmentOp
 FragmentOp.append
 FragmentOp.init(rawValue:)
@@ -3489,9 +3502,10 @@ TextAlignValue.start
 TextAlignValue.writeCSS(into:)
 TextArea
 TextArea.class
+TextArea.event
 TextArea.id
 TextArea.init(field:placeholder:value:rows:class:onInput:)
-TextArea.init(id:name:placeholder:value:rows:class:onInput:)
+TextArea.init(id:name:placeholder:value:rows:class:event:onInput:)
 TextArea.name
 TextArea.onInput
 TextArea.placeholder
@@ -3951,6 +3965,7 @@ Wire
 Wire.attributeText
 Wire.component
 Wire.event
+Wire.events
 Wire.init(_:on:)
 WorkerCompute
 WorkerCompute.compute(_:)
@@ -5034,6 +5049,13 @@ CapacityKind.connections
 CapacityKind.handlers
 CapacityKind.init(rawValue:)
 CapacityKind.sessions
+ClientAssets
+ClientAssets.features(declaring:)
+ClientAssets.prewarm()
+ClientAssets.resolved(manifest:declared:bodyMarkup:)
+ClientAssets.scriptTag(for:)
+ClientAssets.shard(for:)
+ClientAssets.shard(tag:)
 ClientBoot
 ClientBoot.CSPCapability
 ClientBoot.CSPCapability.extras(for:)
@@ -5047,13 +5069,18 @@ ClientBoot.csp(nonce:wasm:extras:)
 ClientBoot.defaultCSP
 ClientBoot.defaultCSPNoWasm
 ClientBoot.defaultEngineScriptURL
-ClientBoot.headMarkup()
+ClientBoot.headMarkup(features:)
 ClientBoot.init(config:)
 ClientFeatures.init(spelling:)
 ClientFeatures.named(_:)
 ClientFeatures.names
 ClientFeatures.orderedNames
 ClientFeatures.spelling
+ClientShard
+ClientShard.features
+ClientShard.js
+ClientShard.tag
+ClientShard.url
 ClipShape
 ClipShape.capsule
 ClipShape.circle
@@ -5102,6 +5129,11 @@ Dismissible.onDismiss(_:)
 Divider
 Divider.init()
 Divider.viewNode
+DocumentThemeMode
+DocumentThemeMode.dark
+DocumentThemeMode.init(rawValue:)
+DocumentThemeMode.light
+DocumentThemeMode.system
 Drawer
 Drawer.init(id:title:class:style:onDismiss:content:footer:)
 Drawer.init(target:title:class:style:onDismiss:content:footer:)
@@ -5224,6 +5256,7 @@ HTMLDocument
 HTMLDocument.body
 HTMLDocument.bodyAttributes
 HTMLDocument.bodyNode
+HTMLDocument.clientFeatures
 HTMLDocument.clientMode
 HTMLDocument.contentSecurityPolicy
 HTMLDocument.contentSecurityPolicyCapabilities
@@ -5232,7 +5265,7 @@ HTMLDocument.crossOriginIsolation
 HTMLDocument.defaultBoot
 HTMLDocument.defaultIcon
 HTMLDocument.devMode
-HTMLDocument.diagnostics(body:head:stylesheetURL:inlinedComponentStyles:)
+HTMLDocument.diagnostics(body:head:stylesheetURL:inlinedComponentStyles:linksFrameworkSheet:)
 HTMLDocument.dir
 HTMLDocument.direction
 HTMLDocument.head
@@ -5240,20 +5273,23 @@ HTMLDocument.headContent
 HTMLDocument.htmlAttributes
 HTMLDocument.icon
 HTMLDocument.includeRuntime
-HTMLDocument.init(title:body:styles:rawStyles:styleSheets:scripts:head:headContent:bodyAttributes:htmlAttributes:clientMode:devMode:lang:dir:direction:includeRuntime:themePrelude:runtimeConfig:contentSecurityPolicy:typedContentSecurityPolicy:contentSecurityPolicyExtras:contentSecurityPolicyCapabilities:icon:preMinifiedStyles:stylesheetURL:themeStylesheetURL:inlinedComponentStyles:crossOriginIsolation:)
+HTMLDocument.init(title:body:styles:rawStyles:styleSheets:scripts:head:headContent:bodyAttributes:htmlAttributes:clientMode:devMode:lang:dir:direction:includeRuntime:themePrelude:runtimeConfig:contentSecurityPolicy:typedContentSecurityPolicy:contentSecurityPolicyExtras:contentSecurityPolicyCapabilities:icon:preMinifiedStyles:stylesheetURL:themeStylesheetURL:inlinedComponentStyles:crossOriginIsolation:clientFeatures:scheme:themeMode:linksFrameworkSheet:)
 HTMLDocument.inlinedComponentStyles
 HTMLDocument.isolationHeaders
 HTMLDocument.lang
+HTMLDocument.linksFrameworkSheet
 HTMLDocument.nonce
 HTMLDocument.preMinifiedStyles
 HTMLDocument.rawStyles
 HTMLDocument.render(into:)
 HTMLDocument.resolvedContentSecurityPolicy()
 HTMLDocument.runtimeConfig
+HTMLDocument.scheme
 HTMLDocument.scripts
 HTMLDocument.styleSheets
 HTMLDocument.styles
 HTMLDocument.stylesheetURL
+HTMLDocument.themeMode
 HTMLDocument.themePrelude
 HTMLDocument.themeStylesheetURL
 HTMLDocument.title
@@ -6075,6 +6111,11 @@ OptimisticClickModifier.handler
 OptimisticClickModifier.init(prediction:componentID:handler:)
 OptimisticClickModifier.init(prediction:handler:)
 OptimisticClickModifier.prediction
+OutcomeEventHandlerModifier
+OutcomeEventHandlerModifier.decorate(_:into:)
+OutcomeEventHandlerModifier.event
+OutcomeEventHandlerModifier.handler
+OutcomeEventHandlerModifier.init(event:handler:)
 Picker
 Picker.content
 Picker.init(_:selection:content:)
@@ -6099,9 +6140,11 @@ Popover.viewNode
 ProgressViewStyle.classTokens
 RenderContext
 RenderContext.$current
+RenderContext.$documentLocalized
 RenderContext.current
 RenderContext.currentStrings
 RenderContext.direction
+RenderContext.documentLocalized
 RenderContext.init(router:session:)
 RenderContext.init(router:session:localized:)
 RenderContext.locale
@@ -6111,6 +6154,7 @@ RenderContext.nextElementID()
 RenderContext.register(fallback:for:)
 RenderContext.register(handler:for:)
 RenderContext.register(outcome:for:)
+RenderContext.resuming(_:session:)
 RenderContext.router
 RenderContext.session
 RenderContext.strings
@@ -6168,8 +6212,9 @@ SessionKey.init(hash:)
 Set.strict
 Slider
 Slider.bounds
-Slider.init(value:in:step:)
 Slider.init(value:in:step:id:disabled:onChange:)
+Slider.init(value:in:step:id:name:disabled:event:onChange:)
+Slider.init(value:in:step:id:name:event:)
 Slider.step
 Slider.value
 Slider.viewNode
@@ -6227,7 +6272,7 @@ TextAlignment.justify
 TextAlignment.left
 TextAlignment.right
 TextField
-TextField.init(_:text:)
+TextField.init(_:text:id:name:event:)
 TextField.init(_:value:id:type:disabled:class:control:)
 TextField.prompt
 TextField.text
@@ -6292,8 +6337,8 @@ TrackKind.init(rawValue:)
 TrackKind.metadata
 TrackKind.subtitles
 UploadZone
-UploadZone.init(id:class:destination:route:nameTemplate:declaredRouting:inputAttributes:onComplete:content:)
-UploadZone.init(root:class:destination:route:nameTemplate:declaredRouting:inputAttributes:onComplete:content:)
+UploadZone.init(id:class:destination:route:nameTemplate:declaredRouting:inputAttributes:onComplete:onCompleteOutcome:content:)
+UploadZone.init(root:class:destination:route:nameTemplate:declaredRouting:inputAttributes:onComplete:onCompleteOutcome:content:)
 UploadZone.viewNode
 UploadedFile
 UploadedFile.bytes
@@ -6335,6 +6380,7 @@ View.control(target:on:perform:)
 View.control(token:on:fragments:)
 View.control(token:on:perform:)
 View.cornerRadius(_:)
+View.dropPassthrough()
 View.errorBoundary(_:)
 View.fill()
 View.fixedSize(horizontal:vertical:)
@@ -6366,9 +6412,13 @@ View.onAction(_:target:on:perform:)
 View.onAction(_:token:on:outcome:)
 View.onAction(_:token:on:perform:)
 View.onChange(_:perform:)
+View.onChange(elementID:outcome:)
 View.onChange(elementID:perform:)
+View.onChange(id:outcome:)
 View.onChange(id:perform:)
+View.onChange(target:outcome:)
 View.onChange(target:perform:)
+View.onChange(token:outcome:)
 View.onChange(token:perform:)
 View.onClick(_:perform:)
 View.onClick(elementID:outcome:)
@@ -6380,18 +6430,26 @@ View.onClick(target:perform:)
 View.onClick(token:outcome:)
 View.onClick(token:perform:)
 View.onInput(_:perform:)
+View.onInput(elementID:outcome:)
 View.onInput(elementID:perform:)
+View.onInput(id:outcome:)
 View.onInput(id:perform:)
+View.onInput(target:outcome:)
 View.onInput(target:perform:)
+View.onInput(token:outcome:)
 View.onInput(token:perform:)
 View.onOptimisticClick(elementID:predict:perform:)
 View.onOptimisticClick(predict:perform:)
 View.onOptimisticClick(target:predict:perform:)
 View.onOptimisticClick(token:predict:perform:)
 View.onSubmit(_:perform:)
+View.onSubmit(elementID:outcome:)
 View.onSubmit(elementID:perform:)
+View.onSubmit(id:outcome:)
 View.onSubmit(id:perform:)
+View.onSubmit(target:outcome:)
 View.onSubmit(target:perform:)
+View.onSubmit(token:outcome:)
 View.onSubmit(token:perform:)
 View.onTapGesture(perform:)
 View.opacity(_:)
@@ -6417,6 +6475,7 @@ View.toolbar(content:)
 View.zIndex(_:)
 ViewModifier.andThen(_:)
 ViewModifier.apply(to:)
+ViewNode.dropPassthrough()
 ViewSnapshot
 ViewSnapshot.description
 ViewSnapshot.diff(_:)
@@ -6582,6 +6641,10 @@ WebUIStrings.someoneIsTyping
 WebUIStrings.stepper
 WebUIStrings.tableOfContents
 WebUIStrings.tasks
+WebUIStrings.theme
+WebUIStrings.themeDark
+WebUIStrings.themeLight
+WebUIStrings.themeSystem
 WebUIStrings.today
 WebUIStrings.typeACommand
 WebUIStrings.typeAndPressEnter
@@ -7904,11 +7967,10 @@ SheetClass.lightboxCount
 SheetClass.lightboxCounter
 SheetClass.lightboxImage
 SheetClass.lightboxImg
+SheetClass.lightboxModal
 SheetClass.lightboxNav
 SheetClass.lightboxNavNext
 SheetClass.lightboxNavPrev
-SheetClass.lightboxNext
-SheetClass.lightboxPrev
 SheetClass.lightboxStage
 SheetClass.lightboxTool
 SheetClass.lightboxToolbar
