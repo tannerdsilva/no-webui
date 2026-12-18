@@ -35,6 +35,15 @@ public enum HTMLDocumentDiagnostic: String, Sendable, CaseIterable {
     }
 }
 
+// MARK: - DocumentThemeMode
+
+/// the server-rendered default theme mode emitted on `<html data-theme="…">`.
+public enum DocumentThemeMode: String, Sendable, Equatable, Hashable {
+	case light
+	case dark
+	case system
+}
+
 // MARK: - HTMLDocument
 public struct HTMLDocument: Sendable, BufferRendering {
     public let title: String
@@ -188,6 +197,28 @@ public struct HTMLDocument: Sendable, BufferRendering {
     /// never asked is byte-identical to what it was before this seam existed.
     public let crossOriginIsolation: Bool
 
+    /// whether this document is expected to link the framework component
+    /// sheet.
+    ///
+    /// `false` declares the omission intentional — a standalone print, pdf,
+    /// email or error page that carries its own sheet — and suppresses the two
+    /// ``HTMLDocumentDiagnostic`` stylesheet-wiring warnings. it never adds or
+    /// removes a `<link>`: `stylesheetURL:` and `themeStylesheetURL:` still emit
+    /// exactly what they name. `true` — the default — leaves the diagnostics on.
+    public let linksFrameworkSheet: Bool
+
+    /// the server-rendered default scheme id, emitted as `data-scheme="…"` on `<html>`.
+    /// any non-empty value is emitted once, html-escaped; nil (and empty) emits nothing.
+    public let scheme: String?
+
+    /// the server-rendered default mode, emitted as `data-theme="…"` on `<html>`.
+    public let themeMode: DocumentThemeMode?
+
+    /// the client feature set the caller declared for this page. combined at
+    /// render time with the features the body walk recorded and the `data-*`
+    /// tokens a pre-rendered body carries — see ``ClientAssets/resolved(manifest:declared:bodyMarkup:)``.
+    public let clientFeatures: ClientFeatures?
+
     /// the http headers that make this document cross-origin isolated.
     ///
     /// empty unless ``crossOriginIsolation`` is true. when true:
@@ -243,6 +274,18 @@ public struct HTMLDocument: Sendable, BufferRendering {
         let value = dir.lowercased()
         guard value == "ltr" || value == "rtl" else { return "" }
         return " dir=\"\(value)\""
+    }
+
+    /// ` data-scheme="…"` when ``scheme`` is set and non-empty; empty otherwise.
+    private var schemeAttribute: String {
+        guard let scheme, !scheme.isEmpty else { return "" }
+        return " data-scheme=\"\(htmlEscape(scheme))\""
+    }
+
+    /// ` data-theme="…"` when ``themeMode`` is set; empty otherwise.
+    private var themeModeAttribute: String {
+        guard let themeMode else { return "" }
+        return " data-theme=\"\(themeMode.rawValue)\""
     }
 
     /// the boot this document emits: an explicit `clientMode` wins regardless of
@@ -410,7 +453,11 @@ public struct HTMLDocument: Sendable, BufferRendering {
         stylesheetURL: String? = nil,
         themeStylesheetURL: String? = nil,
         inlinedComponentStyles: Bool = false,
-        crossOriginIsolation: Bool = false
+        crossOriginIsolation: Bool = false,
+        clientFeatures: ClientFeatures? = nil,
+        scheme: String? = nil,
+        themeMode: DocumentThemeMode? = nil,
+        linksFrameworkSheet: Bool = true
     ) {
         self.title = title
         self.body = body
@@ -441,6 +488,10 @@ public struct HTMLDocument: Sendable, BufferRendering {
         self.stylesheetURL = stylesheetURL
         self.inlinedComponentStyles = inlinedComponentStyles
         self.crossOriginIsolation = crossOriginIsolation
+        self.clientFeatures = clientFeatures
+        self.scheme = scheme
+        self.themeMode = themeMode
+        self.linksFrameworkSheet = linksFrameworkSheet
         // entropy failure must not take the process down: a page that cannot
         // mint a nonce still renders, with the prelude and every `nonce="…"`
         // attribute suppressed (the same degrade path a policy naming no
@@ -486,7 +537,11 @@ public struct HTMLDocument: Sendable, BufferRendering {
         stylesheetURL: String? = nil,
         themeStylesheetURL: String? = nil,
         inlinedComponentStyles: Bool = false,
-        crossOriginIsolation: Bool = false
+        crossOriginIsolation: Bool = false,
+        clientFeatures: ClientFeatures? = nil,
+        scheme: String? = nil,
+        themeMode: DocumentThemeMode? = nil,
+        linksFrameworkSheet: Bool = true
     ) {
         self.init(
             title: title,
@@ -517,7 +572,11 @@ public struct HTMLDocument: Sendable, BufferRendering {
             stylesheetURL: stylesheetURL,
             themeStylesheetURL: themeStylesheetURL,
             inlinedComponentStyles: inlinedComponentStyles,
-            crossOriginIsolation: crossOriginIsolation
+            crossOriginIsolation: crossOriginIsolation,
+            clientFeatures: clientFeatures,
+            scheme: scheme,
+            themeMode: themeMode,
+            linksFrameworkSheet: linksFrameworkSheet
         )
     }
 
@@ -558,7 +617,11 @@ public struct HTMLDocument: Sendable, BufferRendering {
         stylesheetURL: String? = nil,
         themeStylesheetURL: String? = nil,
         inlinedComponentStyles: Bool = false,
-        crossOriginIsolation: Bool = false
+        crossOriginIsolation: Bool = false,
+        clientFeatures: ClientFeatures? = nil,
+        scheme: String? = nil,
+        themeMode: DocumentThemeMode? = nil,
+        linksFrameworkSheet: Bool = true
     ) {
         self.init(
             title: title,
@@ -589,7 +652,11 @@ public struct HTMLDocument: Sendable, BufferRendering {
             stylesheetURL: stylesheetURL,
             themeStylesheetURL: themeStylesheetURL,
             inlinedComponentStyles: inlinedComponentStyles,
-            crossOriginIsolation: crossOriginIsolation
+            crossOriginIsolation: crossOriginIsolation,
+            clientFeatures: clientFeatures,
+            scheme: scheme,
+            themeMode: themeMode,
+            linksFrameworkSheet: linksFrameworkSheet
         )
     }
 
@@ -625,9 +692,10 @@ public struct HTMLDocument: Sendable, BufferRendering {
         usesFrameworkMarkup: Bool,
         head: String,
         stylesheetURL: String?,
-        inlinedComponentStyles: Bool = false
+        inlinedComponentStyles: Bool = false,
+        linksFrameworkSheet: Bool = true
     ) -> [HTMLDocumentDiagnostic] {
-        guard stylesheetURL == nil, !inlinedComponentStyles else { return [] }
+        guard stylesheetURL == nil, !inlinedComponentStyles, linksFrameworkSheet else { return [] }
         var found: [HTMLDocumentDiagnostic] = []
         if head.contains("rel=\"stylesheet\"") || head.contains("rel='stylesheet'") {
             found.append(.headStylesheetWithoutBaseStylesheet)
@@ -651,13 +719,15 @@ public struct HTMLDocument: Sendable, BufferRendering {
         body: String,
         head: String,
         stylesheetURL: String?,
-        inlinedComponentStyles: Bool = false
+        inlinedComponentStyles: Bool = false,
+        linksFrameworkSheet: Bool = true
     ) -> [HTMLDocumentDiagnostic] {
         diagnostics(
             usesFrameworkMarkup: markupCarriesFrameworkClass(body),
             head: head,
             stylesheetURL: stylesheetURL,
-            inlinedComponentStyles: inlinedComponentStyles
+            inlinedComponentStyles: inlinedComponentStyles,
+            linksFrameworkSheet: linksFrameworkSheet
         )
     }
 
@@ -769,8 +839,13 @@ public struct HTMLDocument: Sendable, BufferRendering {
         // appended to the caller's head slot when a runtime is present.
         // the typed head sits after the raw one and before the boot markup: it
         // needs the render nonce, which does not exist until now.
+        let features = ClientAssets.resolved(
+            manifest: manifest,
+            declared: clientFeatures,
+            bodyMarkup: bodyMarkup
+        )
         let typedHead = headContent.map { $0.render(nonce: nonce) } ?? ""
-        let resolvedHead = head + typedHead + (boot.map { "\n" + $0.headMarkup() } ?? "")
+        let resolvedHead = head + typedHead + (boot.map { "\n" + $0.headMarkup(features: features) } ?? "")
 
         if devMode {
             styleTag = "<link rel=\"stylesheet\" href=\"/ui/styles.css\">"
@@ -841,14 +916,15 @@ public struct HTMLDocument: Sendable, BufferRendering {
             usesFrameworkMarkup: usesFrameworkMarkup,
             head: head + typedHead,
             stylesheetURL: stylesheetURL,
-            inlinedComponentStyles: inlinedComponentStyles
+            inlinedComponentStyles: inlinedComponentStyles,
+            linksFrameworkSheet: linksFrameworkSheet
         ) {
             Self.documentLogger.warning("\(diagnostic.message)")
         }
 
         buffer.append("""
         <!DOCTYPE html>
-        <html lang="\(lang)"\(htmlAttributes.isEmpty ? "" : " " + htmlAttributes)\(dirAttribute)>
+        <html lang="\(lang)"\(htmlAttributes.isEmpty ? "" : " " + htmlAttributes)\(dirAttribute)\(schemeAttribute)\(themeModeAttribute)>
         <head>
           <meta charset="UTF-8">
           <meta name="viewport" content="width=device-width, initial-scale=1.0">\(cspTag)\(iconTag)

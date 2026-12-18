@@ -231,4 +231,30 @@ private func renderInLocale<V: View>(_ env: LocalizedEnvironment, _ build: () ->
 		#expect(plain.locale == "en")
 		#expect(plain.direction == .ltr)
 	}
+
+	// MARK: the theme strings (W2-I17)
+
+	@Test func theThemeStringsCarryEnglishDefaults() {
+		let s = WebUIStrings.english
+		#expect(s.theme == "Theme")
+		#expect(s.themeSystem == "System")
+		#expect(s.themeLight == "Light")
+		#expect(s.themeDark == "Dark")
+	}
+
+	@Test func theArabicCatalogTranslatesTheThemeStrings() {
+		let s = WebUIStrings.arabic
+		#expect(s.theme == "المظهر")
+		#expect(s.themeSystem == "النظام")
+		#expect(s.themeLight == "فاتح")
+		#expect(s.themeDark == "داكن")
+	}
+
+	@Test func documentLocalizedBindsOnlyInsideItsScope() {
+		#expect(RenderContext.documentLocalized == nil)
+		RenderContext.$documentLocalized.withValue(WebUILocalization(strings: .arabic)) {
+			#expect(RenderContext.documentLocalized?.strings.theme == "المظهر")
+		}
+		#expect(RenderContext.documentLocalized == nil)
+	}
 }

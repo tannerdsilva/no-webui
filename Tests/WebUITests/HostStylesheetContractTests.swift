@@ -213,11 +213,109 @@ struct DocumentStylesheetDiagnosticTests {
 		#expect(doc.contains("--color-primary-500"), "the fixture must carry the inlined sheet")
 	}
 
+	@Test("an intentional sheetless document is quiet")
+	func intentionalOmissionIsQuiet() {
+		#expect(
+			HTMLDocument.diagnostics(
+				body: WebUIIcon(.check).markup.html,
+				head: "<link rel=\"stylesheet\" href=\"/ui/style.css\">",
+				stylesheetURL: nil,
+				linksFrameworkSheet: false
+			).isEmpty
+		)
+	}
+
+	@Test("the default keeps both stylesheet warnings on")
+	func defaultLinksFrameworkSheetWarns() {
+		let found = HTMLDocument.diagnostics(
+			body: WebUIIcon(.check).markup.html,
+			head: "<link rel=\"stylesheet\" href=\"/ui/style.css\">",
+			stylesheetURL: nil
+		)
+		#expect(Set(found) == Set([.headStylesheetWithoutBaseStylesheet, .frameworkMarkupWithoutStylesheet]))
+	}
+
+	@Test("a sheetless render still carries its declared head link and prints no warning")
+	func sheetlessRenderKeepsDeclaredHeadLink() {
+		let markup = HTMLDocument(
+			title: "print",
+			body: .rendered(WebUIIcon(.check).markup.html),
+			bodyNode: nil,
+			head: "<link rel=\"stylesheet\" href=\"/ui/print.css\">",
+			stylesheetURL: nil,
+			themeStylesheetURL: nil,
+			linksFrameworkSheet: false
+		).markup
+		#expect(markup.html.contains("<link rel=\"stylesheet\" href=\"/ui/print.css\">"))
+		#expect(!markup.html.contains(HTMLDocumentDiagnostic.frameworkMarkupWithoutStylesheet.message))
+	}
+
 	@Test("the warnings are log-only: the served bytes carry no diagnostic prose")
 	func warningsDoNotChangeThePayload() {
 		let html = HTMLDocument(title: "t", body: { WebUIIcon(.check) }).markup.html
 		#expect(html.contains("<svg class=\"icon"), "the fixture must exercise the warning path")
 		#expect(!html.contains("stylesheetURL:"), "diagnostic prose reached the served bytes")
 		#expect(!html.contains(HTMLDocumentDiagnostic.frameworkMarkupWithoutStylesheet.message))
+	}
+}
+
+// MARK: - document theme attributes and client feature shards (W2-I17)
+
+@Suite("document theme attributes and client shards")
+struct DocumentClientFeatureTests {
+
+	@Test("a scheme and theme mode land on the html element")
+	func schemeAndThemeModeLandOnHtml() {
+		let html = HTMLDocument(
+			title: "t",
+			body: { Raw(.trusted("<p>x</p>")) },
+			scheme: "midnight",
+			themeMode: .dark
+		).markup.html
+		#expect(html.contains("<html lang=\"en\" data-scheme=\"midnight\" data-theme=\"dark\">"))
+	}
+
+	@Test("an empty scheme and a nil mode emit nothing and stay byte-identical")
+	func emptySchemeAndNilModeEmitNothing() {
+		let html = HTMLDocument(
+			title: "t",
+			body: { Raw(.trusted("<p>x</p>")) },
+			scheme: ""
+		).markup.html
+		#expect(html.contains("<html lang=\"en\">"))
+		#expect(!html.contains(" data-scheme"))
+		#expect(!html.contains(" data-theme"))
+	}
+
+	@Test("a scheme value is html-escaped")
+	func schemeIsEscaped() {
+		let html = HTMLDocument(
+			title: "t",
+			body: { Raw(.trusted("<p>x</p>")) },
+			scheme: "a\"b"
+		).markup.html
+		#expect(html.contains("data-scheme=\"a&quot;b\""))
+	}
+
+	@Test("a body declaring a feature links its shard before the config meta and the engine")
+	func featureShardPrecedesMetaAndEngine() throws {
+		let shardTag = ClientAssets.scriptTag(for: [.anchor])
+		#expect(!shardTag.isEmpty, "the anchor feature must assemble a shard")
+		let html = HTMLDocument(
+			title: "t",
+			body: { Raw(.trusted("<div data-anchor=\"#x\">x</div>")) }
+		).markup.html
+		let shardRange = try #require(html.range(of: shardTag))
+		let metaRange = try #require(html.range(of: "<meta name=\"webui-config\""))
+		let engineRange = try #require(html.range(of: "<script src=\"/ui/webui-engine.js\"></script>"))
+		#expect(shardRange.lowerBound < metaRange.lowerBound)
+		#expect(metaRange.lowerBound < engineRange.lowerBound)
+	}
+
+	@Test("a plain body links only the engine and no client shard")
+	func plainBodyLinksOnlyTheEngine() {
+		let html = HTMLDocument(title: "t", body: { Raw(.trusted("<p>x</p>")) }).markup.html
+		#expect(html.components(separatedBy: "<script src=\"/ui/webui-engine.js\"></script>").count - 1 == 1)
+		#expect(!html.contains("data-webui-client"))
 	}
 }

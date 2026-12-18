@@ -94,6 +94,10 @@ public struct WebUIStrings: Sendable {
     public var reconnecting: String = "reconnecting…"
     /// a collapsible reasoning transcript's summary label.
     public var reasoning: String = "Reasoning"
+    public var theme: String = "Theme"
+    public var themeSystem: String = "System"
+    public var themeLight: String = "Light"
+    public var themeDark: String = "Dark"
 
     /// the default catalog — every string's byte-identical English.
     public static let english = WebUIStrings()
@@ -168,7 +172,11 @@ public struct WebUIStrings: Sendable {
         slide: { "الشريحة \($0)" },
         connected: "متصل",
         reconnecting: "إعادة الاتصال…",
-        reasoning: "الاستدلال"
+        reasoning: "الاستدلال",
+        theme: "المظهر",
+        themeSystem: "النظام",
+        themeLight: "فاتح",
+        themeDark: "داكن"
     )
 }
 
