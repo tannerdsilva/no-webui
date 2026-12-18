@@ -523,13 +523,20 @@ console.log("\n3. csp and the undeclared frame");
 
 console.log("\n4. shipped bytes");
 {
-  const ext = await raw({ path: "/ui/webui-engine-ext.js" });
-  check(ext.status === 200, "the engine extension serves");
-  check(ext.body.includes("MessageChannel"), "the shipped host uses MessageChannel");
-  check(!/\beval\s*\(/.test(ext.body), "the shipped host contains no eval");
-  check(!/new\s+Function\s*\(/.test(ext.body), "the shipped host contains no Function constructor");
-  check(!/\.innerHTML\b/.test(ext.body), "the shipped host assigns no innerHTML");
-  check(!/document\.write/.test(ext.body), "the shipped host writes no document");
+  // the extension host is served inside the content-addressed client shard the
+  // page links (`/__assets/client.<tag>.js`, data-webui-client); the flat
+  // /ui/webui-engine-ext.js is retired. resolve the tag from the page's own
+  // head and check that shard's bytes.
+  const host = await raw({ path: "/" });
+  const link = /<script src="(\/__assets\/client\.[0-9a-f]{8}\.js)" data-webui-client><\/script>/.exec(host.body);
+  check(!!link, "the page links one client shard (data-webui-client)");
+  const shard = await raw({ path: link ? link[1] : "/__assets/client.00000000.js" });
+  check(shard.status === 200, "the client shard serves");
+  check(shard.body.includes("MessageChannel"), "the shipped host uses MessageChannel");
+  check(!/\beval\s*\(/.test(shard.body), "the shipped host contains no eval");
+  check(!/new\s+Function\s*\(/.test(shard.body), "the shipped host contains no Function constructor");
+  check(!/\.innerHTML\b/.test(shard.body), "the shipped host assigns no innerHTML");
+  check(!/document\.write/.test(shard.body), "the shipped host writes no document");
 }
 
 check(pageErrors.length === 0, "no page raised an uncaught exception", pageErrors.join("; "));

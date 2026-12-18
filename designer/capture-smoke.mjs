@@ -115,11 +115,13 @@ try {
       return {
         tableHeaders: document.querySelectorAll('[data-testid="interactive-table"] thead th').length,
         tableRows: document.querySelectorAll('[data-testid="interactive-table"] tbody tr:not(.table__detail-row)').length,
-        sortHeaders: document.querySelectorAll("[data-component-id*='-sort-']").length,
-        selectAll: pick("[data-component-id$='-select-all']"),
+        // the controls' component ids are minted `i-…` now; their readable
+        // hooks are the stable data-testid names SmokePage emits beside them.
+        sortHeaders: document.querySelectorAll('[data-testid^="interactive-table-sort-"]').length,
+        selectAll: pick('[data-testid="interactive-table-select-all"]'),
         chartFigure: pick("figure.chart"),
         chartSvg: pick("figure.chart svg"),
-        chartBars: document.querySelectorAll("[data-component-id*='-mark-']").length,
+        chartBars: document.querySelectorAll('[data-testid^="smoke-chart-mark-"]').length,
         rangeInputs: document.querySelectorAll("input, select").length,
         toasts: document.querySelectorAll("[role='alert']").length,
       };

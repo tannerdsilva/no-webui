@@ -18,13 +18,20 @@
 //
 // Usage: node designer/fragment-restore-probe.mjs   (exit 1 on failure)
 
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
-const engine = readFileSync(join(ROOT, "designer", "assets", "webui-engine.js"), "utf8");
+// the served engine is the lexicographic join of the modular core partials
+// (designer/assets/engine/core/*.js), which is what /ui/webui-engine.js serves.
+const CORE_DIR = join(ROOT, "designer", "assets", "engine", "core");
+const engine = readdirSync(CORE_DIR)
+  .filter((f) => f.endsWith(".js"))
+  .sort()
+  .map((f) => readFileSync(join(CORE_DIR, f), "utf8"))
+  .join("\n");
 
 let pass = 0;
 let fail = 0;

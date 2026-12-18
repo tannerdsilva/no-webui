@@ -97,6 +97,10 @@ const page = await context.newPage();
 
 const consoleErrors = [];
 const failedRequests = [];
+// urls whose 404 the response handler classified as the documented absent-island
+// degrade path; chromium also reports those fetches as requestfailed
+// (net::ERR_ABORTED), so the failed-requests check exempts the same urls.
+const degradedURLs = new Set();
 let expectedIsland404s = 0;
 // how many times the validate artifact was fetched (the engine caches by
 // name, so two mounting regions share one fetch — counted, not assumed).
@@ -123,12 +127,12 @@ page.on("response", (r) => {
     // an absent artifact 404s into the engine's documented degrade path —
     // expected on a clone that has not run `plugin wasm-island`, not a
     // failed resource load. the island assertions below branch on it.
-    if (r.status() === 404) validateFetchDegrade = true;
+    if (r.status() === 404) { validateFetchDegrade = true; degradedURLs.add(r.url()); }
     else if (r.status() >= 400) failedRequests.push(`${r.status()} ${r.url()}`);
     return;
   }
   if (/\/__assets\/webui-chart[.-]/i.test(r.url())) {
-    if (r.status() === 404) chartFetchDegrade = true;
+    if (r.status() === 404) { chartFetchDegrade = true; degradedURLs.add(r.url()); }
     else if (r.status() >= 400) failedRequests.push(`${r.status()} ${r.url()}`);
     return;
   }
@@ -139,7 +143,7 @@ page.on("response", (r) => {
     // `/__assets/webui-counter.<sha8>.wasm`, served `immutable`.
     counterFetchHashed = /\/__assets\/webui-counter\.[0-9a-f]{8}\.wasm$/.test(new URL(r.url()).pathname);
     counterFetchImmutable = /immutable/i.test(r.headers()["cache-control"] ?? "");
-    if (r.status() === 404) counterFetchDegrade = true;
+    if (r.status() === 404) { counterFetchDegrade = true; degradedURLs.add(r.url()); }
     else if (r.status() >= 400) failedRequests.push(`${r.status()} ${r.url()}`);
     return;
   }
@@ -147,7 +151,7 @@ page.on("response", (r) => {
   // 404 is counted as expected rather than a failed resource load.
   const degradedArtifact = /never-built|typed-greet|webui-(validate|width-probe|chart|counter)[.-]/i.test(r.url());
   if (r.status() >= 400 && !/favicon/i.test(r.url()) && !(r.status() === 404 && degradedArtifact)) failedRequests.push(`${r.status()} ${r.url()}`);
-  if (r.status() === 404 && degradedArtifact) expectedIsland404s++;
+  if (r.status() === 404 && degradedArtifact) { expectedIsland404s++; degradedURLs.add(r.url()); }
 });
 
 // the page's websocket frames, observed by playwright from OUTSIDE the page —
@@ -213,8 +217,9 @@ const realErrors = consoleErrors.filter((t) =>
 );
 if (realErrors.length === 0) ok("no uncaught console errors (ws:// handshake noise filtered)");
 else bad(`console errors: ${JSON.stringify(realErrors)}`);
-if (failedRequests.length === 0) ok("no failed resource loads");
-else bad(`failed requests: ${JSON.stringify(failedRequests)}`);
+const hardFailedRequests = failedRequests.filter((url) => !degradedURLs.has(url));
+if (hardFailedRequests.length === 0) ok("no failed resource loads");
+else bad(`failed requests: ${JSON.stringify(hardFailedRequests)}`);
 
 // ── D19: the pruned sheet is style-identical to the full sheet ────────────
 //
@@ -1358,9 +1363,13 @@ await page.evaluate(() => { document.querySelectorAll('link[rel="stylesheet"]').
   });
 
   // (a) the picker: a real file, the real route, .refresh back into the region.
-  const zoneA = '[data-component-id="fx-upload-a"] input[type=file]';
-  const zoneB = '[data-component-id="fx-upload-b"] input[type=file]';
-  await uploadPage.setInputFiles(zoneA, { name: "note.txt", mimeType: "text/plain", buffer: Buffer.from("hello upload\n") });
+  // the upload zones are addressed by their stable .fx-upload-zone class in
+  // DOM order (a, b, c), with the dropzone element its first child: the
+  // fixture's component ids are minted `i-…` now. the picker input lives in
+  // the dropzone child; paste/drop events must target it, not the wrapper.
+  const zoneA = uploadPage.locator(".fx-upload-zone").nth(0).locator("input[type=file]");
+  const zoneB = uploadPage.locator(".fx-upload-zone").nth(1).locator("input[type=file]");
+  await zoneA.setInputFiles({ name: "note.txt", mimeType: "text/plain", buffer: Buffer.from("hello upload\n") });
   try {
     await waitRow("note.txt", "done");
     ok("upload (picker): the tray row reached done via the engine's XHR transport");
@@ -1416,7 +1425,7 @@ await page.evaluate(() => { document.querySelectorAll('link[rel="stylesheet"]').
   } else bad(`upload (refresh): region did not carry path=attachments/note.txt + name/bytes — ${JSON.stringify(echoedA)}`);
 
   // (b) two destinations: the same transport, two typed values, two echoes.
-  await uploadPage.setInputFiles(zoneB, { name: "docs.txt", mimeType: "text/plain", buffer: Buffer.from("into the folder\n") });
+  await zoneB.setInputFiles({ name: "docs.txt", mimeType: "text/plain", buffer: Buffer.from("into the folder\n") });
   try { await waitRow("docs.txt", "done"); } catch { bad(`upload (destination): no done row for docs.txt — ${JSON.stringify(await trayRows())}`); }
   const twoPaths = await uploadPage.waitForFunction(() => {
     const a = document.querySelector('[data-testid="upload-out-a"]');
@@ -1433,10 +1442,11 @@ await page.evaluate(() => { document.querySelectorAll('link[rel="stylesheet"]').
   //      distinct composed paths. the template resolves BEFORE composition, so
   //      the second upload cannot land on the first one's name; the timestamp
   //      token is asserted as a 13-digit epoch, since its exact value moves.
-  const zoneC = '[data-component-id="fx-upload-c"] input[type=file]';
+  const zoneC = uploadPage.locator(".fx-upload-zone").nth(2).locator("input[type=file]");
   const templateAttr = await uploadPage.evaluate(() => {
-    const a = document.querySelector('[data-component-id="fx-upload-a"]');
-    const c = document.querySelector('[data-component-id="fx-upload-c"]');
+    const zones = document.querySelectorAll(".fx-upload-zone .dropzone");
+    const a = zones[0];
+    const c = zones[2];
     return {
       plain: a ? a.hasAttribute("data-upload-name-template") : null,
       templated: c ? c.getAttribute("data-upload-name-template") : null,
@@ -1447,7 +1457,7 @@ await page.evaluate(() => { document.querySelectorAll('link[rel="stylesheet"]').
     ok("upload (template): only the templated zone carries data-upload-name-template, and its destination is the relative directory docs");
   } else bad(`upload (template): attribute wiring wrong — ${JSON.stringify(templateAttr)}`);
 
-  await uploadPage.setInputFiles(zoneC, { name: "note.txt", mimeType: "text/plain", buffer: Buffer.from("same name, first\n") });
+  await zoneC.setInputFiles({ name: "note.txt", mimeType: "text/plain", buffer: Buffer.from("same name, first\n") });
   const firstTemplated = await uploadPage.waitForFunction(() => {
     const el = document.querySelector('[data-testid="upload-out-c1"]');
     return el && /path=docs\/note-1-\d{13}\.txt/.test(el.textContent) ? el.textContent.trim() : false;
@@ -1456,7 +1466,7 @@ await page.evaluate(() => { document.querySelectorAll('link[rel="stylesheet"]').
     ok(`upload (template): the same name resolved to a distinct first path — ${firstTemplated}`);
   } else bad(`upload (template): first templated upload did not compose docs/note-1-<ts>.txt — ${JSON.stringify(firstTemplated)}`);
 
-  await uploadPage.setInputFiles(zoneC, { name: "note.txt", mimeType: "text/plain", buffer: Buffer.from("same name, second\n") });
+  await zoneC.setInputFiles({ name: "note.txt", mimeType: "text/plain", buffer: Buffer.from("same name, second\n") });
   const secondTemplated = await uploadPage.waitForFunction(() => {
     const el = document.querySelector('[data-testid="upload-out-c2"]');
     return el && /path=docs\/note-2-\d{13}\.txt/.test(el.textContent) ? el.textContent.trim() : false;
@@ -1467,7 +1477,7 @@ await page.evaluate(() => { document.querySelectorAll('link[rel="stylesheet"]').
 
   // (c) paste: a synthesized clipboard image (the native path is a manual pass).
   const paste = await uploadPage.evaluate(() => {
-    const zone = document.querySelector('[data-component-id="fx-upload-a"]');
+    const zone = document.querySelectorAll(".fx-upload-zone .dropzone")[0];
     if (!zone) return { ok: false, why: "no zone" };
     const dt = new DataTransfer();
     dt.items.add(new File([new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10])], "paste.png", { type: "image/png" }));
@@ -1502,7 +1512,7 @@ await page.evaluate(() => { document.querySelectorAll('link[rel="stylesheet"]').
   //      to the browser. `dispatchEvent` returns false when a listener called
   //      preventDefault — the measured bit this rule turns on.
   const pasteText = await uploadPage.evaluate(() => {
-    const zone = document.querySelector('[data-component-id="fx-upload-a"]');
+    const zone = document.querySelectorAll(".fx-upload-zone .dropzone")[0];
     if (!zone) return { ok: false, why: "no zone" };
     const dt = new DataTransfer();
     dt.setData("text/plain", "caption text");
@@ -1531,7 +1541,7 @@ await page.evaluate(() => { document.querySelectorAll('link[rel="stylesheet"]').
   //     `DataTransferItem` hands back a fresh wrapper per access, so the entry
   //     is installed on the prototype for exactly one dispatch and restored.
   const dirDrop = await uploadPage.evaluate(() => {
-    const zone = document.querySelector('[data-component-id="fx-upload-b"]');
+    const zone = document.querySelectorAll(".fx-upload-zone .dropzone")[1];
     if (!zone) return { ok: false, why: "no zone" };
     const dt = new DataTransfer();
     dt.items.add(new File(["leaf"], "leaf.txt", { type: "text/plain" }));
@@ -1579,7 +1589,7 @@ await page.evaluate(() => { document.querySelectorAll('link[rel="stylesheet"]').
 
   // (e) the limit stays server-owned: a file over the route's limit carries the
   //     server's own text into the tray, and no success row appears.
-  await uploadPage.setInputFiles(zoneA, { name: "too-big.bin", mimeType: "application/octet-stream", buffer: Buffer.alloc(100000) });
+  await zoneA.setInputFiles({ name: "too-big.bin", mimeType: "application/octet-stream", buffer: Buffer.alloc(100000) });
   let limitRow = null;
   try {
     await waitRow("too-big.bin", "error", 10000);
@@ -1597,7 +1607,7 @@ await page.evaluate(() => { document.querySelectorAll('link[rel="stylesheet"]').
     await new Promise((r) => setTimeout(r, 4000));
     try { await route.abort(); } catch {}
   });
-  await uploadPage.setInputFiles(zoneA, { name: "huge.bin", mimeType: "application/octet-stream", buffer: Buffer.alloc(8 * 1024 * 1024) });
+  await zoneA.setInputFiles({ name: "huge.bin", mimeType: "application/octet-stream", buffer: Buffer.alloc(8 * 1024 * 1024) });
   let cancelRow = null;
   try {
     await waitRow("huge.bin", "uploading", 8000);

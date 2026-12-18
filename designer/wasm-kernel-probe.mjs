@@ -1,8 +1,10 @@
 #!/usr/bin/env node
 // designer/wasm-kernel-probe.mjs — the D6 gate.
 //
-// Drives the real `webui-engine.js` in headless Chromium against two synthetic
-// wasm artifacts built in this file:
+// Drives the real modular engine (designer/assets/engine/core/*.js joined as
+// /ui/webui-engine.js, plus the islands client shard assembled from
+// designer/assets/engine/features/islands.js) in headless Chromium against two
+// synthetic wasm artifacts built in this file:
 //
 //   1. `probe-island` — the ordinary interactive-island wire (the five widget
 //      exports + `webui_dispatch_event`). Its frame carries an `<input>`, a
@@ -45,13 +47,42 @@
 // Usage: node designer/wasm-kernel-probe.mjs   (exit 1 on failure)
 
 import { createServer } from "node:http";
-import { readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { readFileSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
-const ENGINE = readFileSync(join(ROOT, "designer", "assets", "webui-engine.js"), "utf8");
+const CORE_DIR = join(ROOT, "designer/assets/engine/core");
+const FEATURE_DIR = join(ROOT, "designer/assets/engine/features");
+// the served engine is the lexicographic join of the modular core partials.
+const ENGINE = readdirSync(CORE_DIR)
+  .filter((f) => f.endsWith(".js"))
+  .sort()
+  .map((f) => readFileSync(join(CORE_DIR, f), "utf8"))
+  .join("\n");
+
+// one client shard for the features this fixture page declares: each feature
+// module body (after its single `// attrs:` line) in the WebUITool envelope,
+// then the installer the engine invokes at boot. the content address is the
+// first 8 hex of sha256 over the shard bytes, as ClientAssets mints it.
+function assembleShard(keys) {
+  const fragments = keys.map((key) => {
+    const source = readFileSync(join(FEATURE_DIR, `${key}.js`), "utf8");
+    const body = source.slice(source.indexOf("\n") + 1);
+    return `window.WebUIEngineExtModules=window.WebUIEngineExtModules||{};\nwindow.WebUIEngineExtModules["${key}"]=function(host){\n${body}\n};\n`;
+  });
+  const installs = keys
+    .map((key) => `if(window.WebUIEngineExtModules["${key}"]){stops.push(window.WebUIEngineExtModules["${key}"](host));}`)
+    .join("\n");
+  const installer = `window.WebUIEngineExt={install:function(){var host=window.WebUIEngineHost;var stops=[];\n${installs}\nreturn function(){for(var i=0;i<stops.length;i++){if(typeof stops[i]==="function"){stops[i]();}}};}};`;
+  return { js: fragments.concat(installer).join("\n") };
+}
+const SHARD = assembleShard(["islands"]);
+const SHARD_TAG = createHash("sha256").update(SHARD.js).digest("hex").slice(0, 8);
+const SHARD_URL = `/__assets/client.${SHARD_TAG}.js`;
+
 
 let pass = 0;
 let fail = 0;
@@ -596,6 +627,7 @@ function pageHTML(port) {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<script src="${SHARD_URL}" data-webui-client></script>
 <meta name="webui-config" content='${JSON.stringify(config)}'>
 <title>wasm kernel probe</title>
 </head>
@@ -627,6 +659,11 @@ const server = createServer((request, response) => {
   if (url === "/ui/webui-engine.js") {
     response.writeHead(200, { "Content-Type": "text/javascript; charset=utf-8", "Cache-Control": "no-store" });
     response.end(ENGINE);
+    return;
+  }
+  if (url === SHARD_URL) {
+    response.writeHead(200, { "Content-Type": "text/javascript; charset=utf-8", "Cache-Control": "no-store" });
+    response.end(SHARD.js);
     return;
   }
   if (url === "/__assets/webui-probe-island.wasm") {

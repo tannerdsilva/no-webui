@@ -1,8 +1,10 @@
 #!/usr/bin/env node
 // designer/overlay-positioning-probe.mjs — the D3 anchor-overlay gate.
 //
-// serves a fixture page from the working tree (the real webui-engine.js and
-// webui-engine-ext.js bytes), drives it in headless Chromium, and asserts:
+// serves a fixture page from the working tree (the real modular engine core
+// concatenated as /ui/webui-engine.js and the client shard assembled from
+// designer/assets/engine/features/anchor.js), drives it in headless Chromium,
+// and asserts:
 //
 //   - every declared placement opens on the declared side/alignment, inside
 //     the viewport, and outside its overflow:hidden ancestor's clip;
@@ -20,14 +22,42 @@
 // gate owns the resolver.
 
 import { createServer } from "node:http";
-import { readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { readFileSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
-const ENGINE = readFileSync(join(ROOT, "designer/assets/webui-engine.js"), "utf8");
-const EXT = readFileSync(join(ROOT, "designer/assets/webui-engine-ext.js"), "utf8");
+const CORE_DIR = join(ROOT, "designer/assets/engine/core");
+const FEATURE_DIR = join(ROOT, "designer/assets/engine/features");
+// the served engine is the lexicographic join of the modular core partials.
+const ENGINE = readdirSync(CORE_DIR)
+  .filter((f) => f.endsWith(".js"))
+  .sort()
+  .map((f) => readFileSync(join(CORE_DIR, f), "utf8"))
+  .join("\n");
+
+// one client shard for the features this fixture page declares: each feature
+// module body (after its single `// attrs:` line) in the WebUITool envelope,
+// then the installer the engine invokes at boot. the content address is the
+// first 8 hex of sha256 over the shard bytes, as ClientAssets mints it.
+function assembleShard(keys) {
+  const fragments = keys.map((key) => {
+    const source = readFileSync(join(FEATURE_DIR, `${key}.js`), "utf8");
+    const body = source.slice(source.indexOf("\n") + 1);
+    return `window.WebUIEngineExtModules=window.WebUIEngineExtModules||{};\nwindow.WebUIEngineExtModules["${key}"]=function(host){\n${body}\n};\n`;
+  });
+  const installs = keys
+    .map((key) => `if(window.WebUIEngineExtModules["${key}"]){stops.push(window.WebUIEngineExtModules["${key}"](host));}`)
+    .join("\n");
+  const installer = `window.WebUIEngineExt={install:function(){var host=window.WebUIEngineHost;var stops=[];\n${installs}\nreturn function(){for(var i=0;i<stops.length;i++){if(typeof stops[i]==="function"){stops[i]();}}};}};`;
+  return { js: fragments.concat(installer).join("\n") };
+}
+const SHARD = assembleShard(["anchor"]);
+const SHARD_TAG = createHash("sha256").update(SHARD.js).digest("hex").slice(0, 8);
+const SHARD_URL = `/__assets/client.${SHARD_TAG}.js`;
+
 
 let pass = 0;
 let fail = 0;
@@ -53,6 +83,7 @@ function pageHTML(port) {
   ).join("");
 
   return `<!doctype html><html><head><meta charset="utf-8">
+<script src="${SHARD_URL}" data-webui-client></script>
 <meta name="webui-config" content='{"wsUrl":"ws://127.0.0.1:${port}/ws","wsPingInterval":600000,"wsReconnect":false,"logLevel":"silent"}'>
 <style>
   html,body { margin:0; padding:0; font:13px/1.3 -apple-system, sans-serif; }
@@ -130,9 +161,9 @@ function serve() {
         res.end(ENGINE);
         return;
       }
-      if (url.pathname === "/ui/webui-engine-ext.js") {
+      if (url.pathname === SHARD_URL) {
         res.writeHead(200, { "content-type": "text/javascript" });
-        res.end(EXT);
+        res.end(SHARD.js);
         return;
       }
       if (url.pathname === "/" || url.pathname === "/index.html") {

@@ -1,9 +1,11 @@
 #!/usr/bin/env node
 // designer/desktop-input-probe.mjs — the D2 desktop-input gate.
 //
-// Serves a fixture page from a tiny node server, loads the REAL
-// designer/assets/webui-engine.js and webui-engine-ext.js bytes, and drives
-// real browser input in headless Chromium:
+// Serves a fixture page from a tiny node server, loads the REAL modular engine
+// bytes (designer/assets/engine/core/*.js joined as /ui/webui-engine.js) plus
+// the client shard assembled from designer/assets/engine/features/*.js
+// (/__assets/client.<tag>.js), and drives real browser input in headless
+// Chromium:
 //
 //   - a Shift/Cmd/Ctrl-click on a wired component is DELIVERED with its
 //     modifier flags; a modified click on a native <a href> keeps the browser
@@ -29,7 +31,8 @@
 //   self-contained: node server on :39100, headless Chromium, teardown.
 
 import { createServer } from "node:http";
-import { readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { readFileSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
@@ -43,8 +46,35 @@ let fail = 0;
 const ok = (m) => { pass++; console.log(`  PASS ${m}`); };
 const bad = (m) => { fail++; console.log(`  FAIL ${m}`); };
 
-const ENGINE = readFileSync(join(ROOT, "designer/assets/webui-engine.js"), "utf8");
-const EXT = readFileSync(join(ROOT, "designer/assets/webui-engine-ext.js"), "utf8");
+const CORE_DIR = join(ROOT, "designer/assets/engine/core");
+const FEATURE_DIR = join(ROOT, "designer/assets/engine/features");
+// the served engine is the lexicographic join of the modular core partials.
+const ENGINE = readdirSync(CORE_DIR)
+  .filter((f) => f.endsWith(".js"))
+  .sort()
+  .map((f) => readFileSync(join(CORE_DIR, f), "utf8"))
+  .join("\n");
+
+// one client shard for the features this fixture page declares: each feature
+// module body (after its single `// attrs:` line) in the WebUITool envelope,
+// then the installer the engine invokes at boot. the content address is the
+// first 8 hex of sha256 over the shard bytes, as ClientAssets mints it.
+function assembleShard(keys) {
+  const fragments = keys.map((key) => {
+    const source = readFileSync(join(FEATURE_DIR, `${key}.js`), "utf8");
+    const body = source.slice(source.indexOf("\n") + 1);
+    return `window.WebUIEngineExtModules=window.WebUIEngineExtModules||{};\nwindow.WebUIEngineExtModules["${key}"]=function(host){\n${body}\n};\n`;
+  });
+  const installs = keys
+    .map((key) => `if(window.WebUIEngineExtModules["${key}"]){stops.push(window.WebUIEngineExtModules["${key}"](host));}`)
+    .join("\n");
+  const installer = `window.WebUIEngineExt={install:function(){var host=window.WebUIEngineHost;var stops=[];\n${installs}\nreturn function(){for(var i=0;i<stops.length;i++){if(typeof stops[i]==="function"){stops[i]();}}};}};`;
+  return { js: fragments.concat(installer).join("\n") };
+}
+const SHARD = assembleShard(["dnd"]);
+const SHARD_TAG = createHash("sha256").update(SHARD.js).digest("hex").slice(0, 8);
+const SHARD_URL = `/__assets/client.${SHARD_TAG}.js`;
+
 
 // the board WebUIKanban(columns:id:) renders for this fixture: column ids are
 // `<id>-order-col-<i>`, bodies `<id>-body-<i>`, cards `<id>-card-<col>-<n>`.
@@ -77,10 +107,13 @@ const CONFIG = {
   wsReconnect: false,
   logLevel: "silent",
   platform: "macos",
+  // the modular keymap carries an editable-target guard (W2-I06): a binding
+  // fires inside an <input> only when it opts in with ignoresEditable: true,
+  // and this fixture drives its chords from the key-field input.
   keymap: [
-    { key: "s", mods: ["primary"], action: "save", component: "editor" },
-    { key: "z", mods: ["primary"], action: "undo", component: "editor" },
-    { key: "Tab", action: "next", component: "nav" },
+    { key: "s", mods: ["primary"], action: "save", component: "editor", ignoresEditable: true },
+    { key: "z", mods: ["primary"], action: "undo", component: "editor", ignoresEditable: true },
+    { key: "Tab", action: "next", component: "nav", ignoresEditable: true },
   ],
 };
 
@@ -88,6 +121,7 @@ const FIXTURE = `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<script src="${SHARD_URL}" data-webui-client></script>
 <meta name="webui-config" content='${JSON.stringify(CONFIG)}'>
 <script src="/ui/webui-engine.js"></script>
 <style>
@@ -116,9 +150,9 @@ const server = createServer((req, res) => {
     res.end(ENGINE);
     return;
   }
-  if (path === "/ui/webui-engine-ext.js") {
+  if (path === SHARD_URL) {
     res.writeHead(200, { "content-type": "application/javascript" });
-    res.end(EXT);
+    res.end(SHARD.js);
     return;
   }
   if (path === "/native-target") {

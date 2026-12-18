@@ -36,7 +36,7 @@
 // there is the script validated here.
 
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -45,17 +45,20 @@ import { fileURLToPath } from "node:url";
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const DESIGNER = join(ROOT, "designer");
 const WASM_DIR = join(ROOT, ".build/out/Products/Release-webassembly-wasm32");
-const ENGINE = join(DESIGNER, "assets/webui-engine.js");
+const CORE_DIR = join(DESIGNER, "assets/engine/core");
+const FEATURE_DIR = join(DESIGNER, "assets/engine/features");
 const REQUIRED_NODE_MAJOR = 22;
 const FRAME_COUNT = 600;
 const SCHEMA_ID = "webui.pi5-board-gate/1";
 
-// the seven JS surfaces the Hard JS Boundary counts (design-system.css is the
-// sheet, not one of them). the aggregate the budget plugin pins is the sum of
-// these files; the dry run reports the raw sum it can compute here.
+// the shipped JS surfaces the Hard JS Boundary counts (design-system.css is
+// the sheet, not one of them). the engine surface is the assembled core
+// partials (designer/assets/engine/core/*.js, joined as /ui/webui-engine.js)
+// and the behavior surface is the feature modules (designer/assets/engine/
+// features/*.js, shipped inside the content-addressed client shard); the flat
+// webui-engine.js / webui-engine-ext.js files are retired. the dry run reports
+// the raw sum it can compute here.
 const JS_SURFACES = [
-  "webui-engine.js",
-  "webui-engine-ext.js",
   "webui-shell.js",
   "webui-abi-surface.js",
   "webui-abi-link.js",
@@ -543,7 +546,17 @@ function inspectArtifacts() {
     const path = join(DESIGNER, "assets", name);
     return { name, bytes: existsSync(path) ? statSync(path).size : null };
   });
-  return { wasm, js, engineBytes: existsSync(ENGINE) ? statSync(ENGINE).size : null };
+  const coreNames = existsSync(CORE_DIR) ? readdirSync(CORE_DIR).filter((n) => n.endsWith(".js")).sort() : [];
+  const coreTexts = coreNames.map((name) => readFileSync(join(CORE_DIR, name), "utf8"));
+  for (let i = 0; i < coreNames.length; i++) {
+    js.push({ name: `engine/core/${coreNames[i]}`, bytes: Buffer.byteLength(coreTexts[i], "utf8") });
+  }
+  const featureNames = existsSync(FEATURE_DIR) ? readdirSync(FEATURE_DIR).filter((n) => n.endsWith(".js")).sort() : [];
+  for (const name of featureNames) {
+    js.push({ name: `engine/features/${name}`, bytes: Buffer.byteLength(readFileSync(join(FEATURE_DIR, name), "utf8"), "utf8") });
+  }
+  const engineBytes = coreTexts.length ? Buffer.byteLength(coreTexts.join("\n"), "utf8") : null;
+  return { wasm, js, engineBytes };
 }
 
 function bytes(value) {
@@ -579,11 +592,11 @@ async function dryRun(options) {
   const missingJs = artifacts.js.filter((row) => row.bytes === null);
   check(
     "shipped JS surfaces present",
-    missingJs.length === 0 ? `${JS_SURFACES.length} files, ${bytes(artifacts.js.reduce((sum, row) => sum + (row.bytes || 0), 0))} raw` : missingJs.map((row) => row.name).join(", "),
+    missingJs.length === 0 ? `${artifacts.js.length} files, ${bytes(artifacts.js.reduce((sum, row) => sum + (row.bytes || 0), 0))} raw` : missingJs.map((row) => row.name).join(", "),
     missingJs.length === 0 && artifacts.engineBytes !== null,
   );
   for (const row of artifacts.wasm) info(`artifact ${row.name}`, bytes(row.bytes));
-  info("engine webui-engine.js", bytes(artifacts.engineBytes));
+  info("engine core (assembled partials)", bytes(artifacts.engineBytes));
 
   // prove the exact script the real mode copies is a runnable module: write the
   // serialised source to a scratch dir and run its --plan mode.

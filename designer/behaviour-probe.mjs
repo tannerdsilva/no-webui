@@ -116,11 +116,18 @@ const consoleErrors = [];
 page.on("pageerror", (e) => pageErrors.push(String(e)));
 page.on("console", (m) => { if (m.type() === "error") consoleErrors.push(m.text()); });
 
-// the extension's boot fetch, counted per page load. the first assertion reads
-// it; the reload in §21 is a second load and is deliberately not re-counted.
-const extResponses = [];
+// the client feature shard is the behavior surface now: the served document
+// links one `/__assets/client.<tag>.js` script ahead of the engine, and the
+// flat `/ui/webui-engine-ext.js` is neither served nor requested. the first
+// assertion reads the shard request; the reload in §21 is a second load and is
+// deliberately not re-counted.
+const extRequests = [];
+const shardResponses = [];
+page.on("request", (r) => {
+  if (r.url().includes("/ui/webui-engine-ext.js")) extRequests.push(r.url());
+});
 page.on("response", (r) => {
-  if (r.url().includes("/webui-engine-ext.js")) extResponses.push(r.status());
+  if (/\/__assets\/client\.[0-9a-f]{8}\.js/.test(r.url())) shardResponses.push({ url: r.url(), status: r.status() });
 });
 
 // the real socket, observed. §24 reads the whole-page refresh's `update`
@@ -139,15 +146,27 @@ await page.goto(BASE + "/behaviour", { waitUntil: "domcontentloaded" });
 await page.waitForTimeout(700);
 
 // ---------------------------------------------------------------------------
-// 0. the second asset: one fetch at boot, 200, before the first assertion
-//    needs a consequence it owns.
+// 0. the client shard: one linked script at boot, 200, carrying the module
+//    envelopes, and zero requests to the retired flat ext url.
 // ---------------------------------------------------------------------------
 {
-  for (let i = 0; i < 20 && extResponses.length === 0; i++) await page.waitForTimeout(100);
-  const once = extResponses.length === 1;
-  const served = extResponses[0] === 200;
-  if (once && served) ok("the engine fetches /ui/webui-engine-ext.js exactly once at boot and the route answers 200");
-  else bad(`the extension boot fetch was ${JSON.stringify(extResponses)} — expected exactly one 200`);
+  for (let i = 0; i < 20 && shardResponses.length === 0; i++) await page.waitForTimeout(100);
+  const once = shardResponses.length === 1;
+  const served = shardResponses[0]?.status === 200;
+  const legacy = extRequests.length === 0;
+  let modules = null;
+  let bytes = null;
+  if (once && served) {
+    const response = await fetch(shardResponses[0].url);
+    const body = Buffer.from(await response.arrayBuffer());
+    bytes = body.length;
+    modules = [...new Set([...body.toString("utf8").matchAll(/window\.WebUIEngineExtModules\["([^"]+)"\]=function\(host\)/g)].map((m) => m[1]))];
+  }
+  if (once && served && legacy && modules && modules.length > 0) {
+    ok(`the page links one client shard (${shardResponses[0].url}, 200, ${bytes} B, modules: ${modules.join(", ")}) and requests /ui/webui-engine-ext.js zero times`);
+  } else {
+    bad(`client shard boot fetch was ${JSON.stringify(shardResponses)} — expected one 200 shard (legacy ext requests ${JSON.stringify(extRequests)}, modules ${JSON.stringify(modules)})`);
+  }
 }
 
 const $ = (sel) => page.evaluate((s) => {
@@ -1918,18 +1937,26 @@ if (!clipboardGranted) {
   else bad(`data-focus-on-appear boot page errors: ${JSON.stringify(bootErrors)}`);
   await bootPage.close();
 
-  // the live-field race: the extension's fetch is held so the page can park the
-  // caret inside the region BEFORE the bind pass runs. a binder that focused its
-  // target unconditionally would yank it; the guard is meant to leave it alone.
+  // the live-field race: the client shard is a blocking head script in the
+  // modular world, so the pre-bind window is the document's own start — an
+  // init script parks the caret inside the region on DOMContentLoaded BEFORE
+  // the engine's listener runs its bind pass. a binder that focused its target
+  // unconditionally would yank it; the guard is meant to leave it alone. the
+  // shard route stays held so the page is still mid-load when it arrives.
   const keepPage = await context.newPage();
-  await keepPage.route("**/webui-engine-ext.js", async (route) => {
+  await keepPage.route("**/__assets/client.*.js", async (route) => {
     await new Promise((r) => setTimeout(r, 1500));
     await route.continue();
   });
+  await keepPage.addInitScript(() => {
+    document.addEventListener("DOMContentLoaded", () => {
+      const el = document.querySelector('[data-testid="fx-into-keep-a"]');
+      if (el) el.focus();
+    });
+  });
   await keepPage.goto(BASE + "/behaviour?boot=keep", { waitUntil: "domcontentloaded" });
-  await keepPage.focus(H("fx-into-keep-a"));
   const parked = await keepPage.evaluate(() => hookOf(document.activeElement));
-  await keepPage.waitForTimeout(2400);
+  await keepPage.waitForTimeout(1200);
   const keep = await keepPage.evaluate(() => ({
     active: hookOf(document.activeElement),
     a: byHook("fx-into-keep-a")?.value ?? null,
@@ -2218,6 +2245,13 @@ if (!clipboardGranted) {
   await page.evaluate(() => byHook("fx-sq-text")?.scrollIntoView({ block: "center", behavior: "instant" }));
   await page.waitForTimeout(120);
   const from = wsSent.length;
+  // the fixture's component ids are minted (`i-<8 base36>` now); the selection
+  // attribute carries the minted id, so read the expected component off it.
+  const sqComponent = await page.evaluate(() => {
+    const el = byHook("fx-sq-text");
+    const raw = el ? el.getAttribute("data-selection-quote") || "" : "";
+    return raw.split("|")[0];
+  });
   const selected = await page.evaluate((text) => {
     const root = byHook("fx-sq-text");
     const node = root && root.firstChild;
@@ -2237,7 +2271,9 @@ if (!clipboardGranted) {
     const el = document.querySelector(".selected-text-reply-btn.visible");
     return { ok: !!el && (el.textContent || "").trim() === "Reply with Section", label: el ? el.textContent : null };
   });
-  if (!selected) {
+  if (!/^i-[0-9a-z]+$/.test(sqComponent || "")) {
+    bad(`data-selection-quote: the region's component id is not a minted token (${JSON.stringify(sqComponent)})`);
+  } else if (!selected) {
     bad("data-selection-quote: the fixture region or its phrase is missing");
   } else if (!pill?.ok) {
     bad(`data-selection-quote: no visible pill after selecting inside the region (${JSON.stringify(pill)})`);
@@ -2249,13 +2285,13 @@ if (!clipboardGranted) {
       for (let f = from; f < wsSent.length; f++) {
         let msg = null;
         try { msg = JSON.parse(wsSent[f]); } catch (e) { continue; }
-        if (msg && msg.type === "event" && msg.component === "fx-sq" &&
+        if (msg && msg.type === "event" && msg.component === sqComponent &&
             msg.data && msg.data.payload === selected) { sent = msg; break; }
       }
       if (!sent) { await page.waitForTimeout(50); }
     }
-    if (sent) ok(`data-selection-quote: activation sent {component: fx-sq, payload: ${JSON.stringify(selected)}}`);
-    else bad(`data-selection-quote: the click sent no matching frame (${wsSent.length - from} frame(s) sent)`);
+    if (sent) ok(`data-selection-quote: activation sent {component: ${sqComponent} (minted), payload: ${JSON.stringify(selected)}}`);
+    else bad(`data-selection-quote: the click sent no matching frame for minted component ${sqComponent} (${wsSent.length - from} frame(s) sent)`);
     const gone = await settled(() => ({ ok: !document.querySelector(".selected-text-reply-btn.visible") }), undefined, 10);
     if (gone?.ok) ok("data-selection-quote: activation hides the pill");
     else bad("data-selection-quote: the pill stayed visible after activation");
@@ -2276,20 +2312,23 @@ if (!clipboardGranted) {
 }
 
 // ---------------------------------------------------------------------------
-// 24. the documented degrade: abort the extension request and the page keeps
-//     its core consequences. a fresh context, so this page's error budget is
-//     its own — no uncaught exception, one warning, data-follow still writes
-//     its state, and the extension's consequences stay inert.
+// 24. the documented degrade: abort the client shard request and the page
+//     keeps its core consequences. a fresh context, so this page's error
+//     budget is its own — no uncaught exception, the shard fetch fails, the
+//     core still writes data-follow-state, and the feature consequences stay
+//     inert. (the old runtime logged "behavior extension unavailable" from its
+//     async loadExt path; the modular engine emits a blocking head script, so
+//     the failure surfaces as the aborted shard request and no engine warning.)
 // ---------------------------------------------------------------------------
 {
   const degraded = await browser.newContext({ viewport: { width: 1200, height: 800 } });
   await degraded.addInitScript(FIXTURE_HOOKS);
-  await degraded.route("**/webui-engine-ext.js", (route) => route.abort());
+  await degraded.route("**/__assets/client.*.js", (route) => route.abort());
   const degradedPage = await degraded.newPage();
   const degradedErrors = [];
-  const degradedWarnings = [];
+  const shardFailures = [];
   degradedPage.on("pageerror", (e) => degradedErrors.push(String(e)));
-  degradedPage.on("console", (m) => { if (m.type() === "warning") degradedWarnings.push(m.text()); });
+  degradedPage.on("requestfailed", (r) => { if (/\/__assets\/client\.[0-9a-f]{8}\.js/.test(r.url())) shardFailures.push(r.url()); });
   await degradedPage.goto(BASE + "/behaviour", { waitUntil: "domcontentloaded" });
   await degradedPage.waitForTimeout(900);
   const state = await degradedPage.evaluate(() => {
@@ -2302,13 +2341,13 @@ if (!clipboardGranted) {
       roving: byHook("rov-1").getAttribute("tabindex"),
     };
   });
-  const warned = degradedWarnings.some((t) => /behavior extension unavailable/.test(t));
+  const aborted = shardFailures.length === 1;
   const coreWorks = state.follow === "away";
   const extInert = state.reltime === "-" && state.roving === null;
-  if (degradedErrors.length === 0 && warned && coreWorks && extInert) {
-    ok(`extension fetch aborted: no uncaught errors, one warning, data-follow still writes data-follow-state="${state.follow}", and data-reltime/data-roving stay inert (${JSON.stringify(state.reltime)}, tabindex ${JSON.stringify(state.roving)})`);
+  if (degradedErrors.length === 0 && aborted && coreWorks && extInert) {
+    ok(`client shard aborted: no uncaught errors, one failed shard request, data-follow still writes data-follow-state="${state.follow}", and data-reltime/data-roving stay inert (${JSON.stringify(state.reltime)}, tabindex ${JSON.stringify(state.roving)})`);
   } else {
-    bad(`the degrade path failed — errors ${JSON.stringify(degradedErrors)}, warned ${warned}, follow ${JSON.stringify(state.follow)}, reltime ${JSON.stringify(state.reltime)}, roving-tabindex ${JSON.stringify(state.roving)}`);
+    bad(`the degrade path failed — errors ${JSON.stringify(degradedErrors)}, aborted ${JSON.stringify(shardFailures)}, follow ${JSON.stringify(state.follow)}, reltime ${JSON.stringify(state.reltime)}, roving-tabindex ${JSON.stringify(state.roving)}`);
   }
   await degraded.close();
 }
@@ -2319,12 +2358,16 @@ if (!clipboardGranted) {
 {
   const residueHTML = await (await fetch(BASE + "/residue")).text();
   const scriptTags = [...residueHTML.matchAll(/<script\b[^>]*>/g)].map((m) => m[0]);
-  const foreign = scriptTags.filter((s) => !/src="\/ui\//.test(s) && !/nonce=/.test(s));
+  // the framework-owned client shard is a served asset now: a data-webui-client
+  // shard script is not consumer JavaScript — its attributes come from framework
+  // behavior marks on the page. any other src-less/non-nonce script still fails.
+  const shardTags = scriptTags.filter((s) => /src="\/__assets\/client\.[0-9a-f]{8}\.js"/.test(s) && /data-webui-client/.test(s));
+  const foreign = scriptTags.filter((s) => !/src="\/ui\//.test(s) && !/nonce=/.test(s) && !shardTags.includes(s));
   const wiredInPage = /addEventListener\s*\(/.test(residueHTML);
-  if (foreign.length === 0 && !wiredInPage) {
-    ok(`residue page carries no consumer script (${scriptTags.length} script tag(s): engine/shell + the nonce'd prelude only)`);
+  if (foreign.length === 0 && !wiredInPage && shardTags.length <= 1) {
+    ok(`residue page carries no consumer script (${scriptTags.length} script tag(s): ${shardTags.length} framework shard + engine + the nonce'd prelude only)`);
   } else {
-    bad(`residue page carries consumer script: foreign=${JSON.stringify(foreign)} wiredInPage=${wiredInPage}`);
+    bad(`residue page carries consumer script: foreign=${JSON.stringify(foreign)} wiredInPage=${wiredInPage} shards=${shardTags.length}`);
   }
 
   const residue = await browser.newContext({
