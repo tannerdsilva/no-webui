@@ -163,21 +163,6 @@ window.WebUIEngine = (function () {
     if (api && typeof api.boot === 'function') { api.boot(); }
   }
 
-  function loadExt(log) {
-    if (extState) { return; }
-    if (window.WebUIEngineExt) { extState = 2; return; }
-    extState = 1;
-    loadShim(log, '/ui/webui-engine-ext.js', function () {
-      var ext = window.WebUIEngineExt;
-      if (!ext || typeof ext.install !== 'function') { throw 'no installer'; }
-      extStop = ext.install(registerBehavior) || null;
-      extState = 2;
-      if (instance) { instance.behaviors.apply(document); }
-      settle(log);
-    }, 'behavior extension unavailable; the main asset\'s behaviors are all this page has',
-    function () { extState = 2; settle(log); });
-  }
-
   function init(opts) {
     if (instance) {
       console.warn('[WebUIEngine] Already initialized');
@@ -203,7 +188,8 @@ window.WebUIEngine = (function () {
       return wsClient.sendBinary(header, payload);
     };
     var behaviors = createBehaviors(log, stateStore);
-    var eventDelegator = createEventDelegator(log, wsClient.send, fragmentPatcher, behaviors);
+    var eventDelegator = createEventDelegator(log, wsClient.send, fragmentPatcher, behaviors, router);
+    router.attachTransport(eventDelegator.sendNavigate);
 
     wsClient.reset(config);
     eventDelegator.reset(config);
@@ -243,15 +229,56 @@ window.WebUIEngine = (function () {
           hud.mount();
         }, 'dev hud unavailable; the page is unaffected');
       }
+      bootIslandModule();
       bootSettled = true;
       settle(log);
     };
-    if (document.readyState === 'loading') {
-      document.addEventListener('DOMContentLoaded', bootIslands);
-    } else {
-      bootIslands();
-    }
 
+    var popstateHandler = function () { router.syncFromLocation(); };
+    window.addEventListener('popstate', popstateHandler);
+
+    var host = {
+      behavior: function (name, fn) { return registerBehavior(name, fn); },
+      on: function (target, type, fn, capture) {
+        if (!target || typeof target.addEventListener !== 'function') { return; }
+        try { target.addEventListener(type, fn, !!capture); } catch (e) { }
+      },
+      toast: function (message, tone) {
+        var el = document.createElement('div');
+        el.setAttribute('data-webui-toast', '');
+        el.setAttribute('role', 'status');
+        if (tone) { el.setAttribute('data-tone', String(tone)); } else { el.removeAttribute('data-tone'); }
+        el.textContent = String(message);
+        (document.body || document.documentElement).appendChild(el);
+        if (el.__webuiTimer) { clearTimeout(el.__webuiTimer); }
+        el.__webuiTimer = setTimeout(function () {
+          if (el.parentNode) { el.parentNode.removeChild(el); }
+        }, 2000);
+      },
+      copyText: function (text) {
+        var area = document.createElement('textarea');
+        area.value = String(text);
+        area.setAttribute('readonly', '');
+        area.style.position = 'fixed';
+        area.style.opacity = '0';
+        (document.body || document.documentElement).appendChild(area);
+        var copied = false;
+        try { area.select(); copied = document.execCommand('copy') !== false; } catch (e) { copied = false; }
+        if (area.parentNode) { area.parentNode.removeChild(area); }
+        return copied;
+      },
+      num: function (value) {
+        var t = String(value).replace(/[,\s]/g, '');
+        if (!t || isNaN(Number(t))) { return null; }
+        return Number(t);
+      },
+      liveEngine: function () { return instance; },
+      unreachable: function (message) { log.warn(message); },
+      registerApi: function (name, value) {
+        if (!name || !window.WebUIEngine || Object.prototype.hasOwnProperty.call(window.WebUIEngine, name)) { return; }
+        window.WebUIEngine[name] = value;
+      },
+    };
 
     instance = {
       config: config,
@@ -265,7 +292,18 @@ window.WebUIEngine = (function () {
       popstateHandler: popstateHandler,
     };
 
-    loadExt(log);
+    window.WebUIEngineHost = host;
+    if (window.WebUIEngineExt && typeof window.WebUIEngineExt.install === 'function' && !extState) {
+      try { extStop = window.WebUIEngineExt.install() || null; }
+      catch (e) { log.warn('shard install failed: ' + e); }
+      extState = 2;
+    }
+
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', bootIslands);
+    } else {
+      bootIslands();
+    }
 
     log.info('WebUI Engine initialized');
   }
