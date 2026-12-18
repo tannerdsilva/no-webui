@@ -185,6 +185,216 @@ struct IDTokenCoreTests {
 		#expect(scratch.count == 10, "the scratch buffer is reused, not grown per call")
 	}
 
+	// MARK: - the public IDToken doors
+
+	@Test("the seed door folds utf8 plus a 0xff terminator like the minted target and a field id")
+	func seedDoorFoldMatchesTheMint() {
+		let seed = "body"
+		#expect(IDToken(seed: seed).domID == MintedDOMTarget(seed).token.domID)
+		#expect(IDToken(seed: seed).hash == MintedDOMTarget(seed).token.hash)
+		#expect(IDToken(seed: seed).domID == FieldID(seed).token.domID)
+		#expect(IDToken(seed: seed).hash == FieldID(seed).token.hash)
+		#expect(IDToken(seed: "a").hash != IDToken(seed: "b").hash)
+
+		var expected = StyleHash()
+		for byte in seed.utf8 { expected.combine(byte) }
+		expected.combine(0xff as UInt8)
+		#expect(IDToken(seed: seed).hash == expected.state)
+
+		// without the terminator the fold would be a different word: two seeds
+		// could concatenate into a third seed's byte stream.
+		var unterminated = StyleHash()
+		for byte in seed.utf8 { unterminated.combine(byte) }
+		#expect(IDToken(seed: seed).hash != unterminated.state)
+	}
+
+	@Test("the dom id decoder accepts exactly the minted ten-byte spelling")
+	func domIDDecoderShape() {
+		let token = CardRegion.card.token
+		let decoded = IDToken(domID: token.domID)
+		#expect(decoded != nil)
+		#expect(decoded?.domID == token.domID)
+		#expect(decoded?.hash == token.domIdentity)
+
+		// a 41-bit token round-trips through its spelling with the same hash.
+		let low = IDToken(rawHash: 0x0000_01ab_cdef_1234)
+		#expect(IDToken(domID: low.domID)?.hash == low.hash)
+		#expect(IDToken(domID: low.domID)?.domID == low.domID)
+
+		// the boundary: 2^41 - 1 is minted, 2^41 is not.
+		#expect(IDToken(domID: "i-00000000")?.hash == 0)
+		#expect(IDToken(domID: "i-s27to3cv")?.hash == 0x0000_01ff_ffff_ffff)
+		#expect(IDToken(domID: "i-s27to3cw") == nil)
+		#expect(IDToken(domID: "i-zzzzzzzz") == nil)
+
+		// wrong length.
+		#expect(IDToken(domID: "") == nil)
+		#expect(IDToken(domID: "i-") == nil)
+		#expect(IDToken(domID: "i-0000000") == nil)
+		#expect(IDToken(domID: "i-000000000") == nil)
+		#expect(IDToken(domID: "0000000000") == nil)
+
+		// wrong prefix.
+		#expect(IDToken(domID: "x-00000000") == nil)
+		#expect(IDToken(domID: "I-00000000") == nil)
+		#expect(IDToken(domID: "i_00000000") == nil)
+
+		// non-base36 characters, including uppercase digits and punctuation.
+		#expect(IDToken(domID: "i-0000000!") == nil)
+		#expect(IDToken(domID: "i-0000 000") == nil)
+		#expect(IDToken(domID: "i-0000000A") == nil)
+		#expect(IDToken(domID: "i-+0000000") == nil)
+	}
+
+	@Test("the dom identity masks the hash to the 41 bits the spelling carries")
+	func domIdentityMasksToFortyOneBits() {
+		#expect(IDToken(rawHash: 0).domIdentity == 0)
+		#expect(IDToken(rawHash: 0x0000_01ff_ffff_ffff).domIdentity == 0x0000_01ff_ffff_ffff)
+		#expect(IDToken(rawHash: 0x0000_0200_0000_0000).domIdentity == 0)
+		#expect(IDToken(rawHash: UInt64.max).domIdentity == 0x0000_01ff_ffff_ffff)
+		#expect(IDToken(rawHash: 0xabcd_ef01_2345_6789).domIdentity == 0x0000_0101_2345_6789)
+	}
+
+	@Test("the root token is the offset basis and is not a zero salt")
+	func rootTokenIsOffsetBasis() {
+		#expect(IDToken.root == IDToken(rawHash: StyleHash.offsetBasis))
+		#expect(IDToken.root.hash == StyleHash.offsetBasis)
+		#expect(IDToken.root.child(0) != IDToken.root)
+	}
+
+	@Test("the child words, slot and label doors are stable and separate equal salts")
+	func childDoorsStableAndSeparate() {
+		let root = IDToken(rawHash: 0x1234_5678_9abc_def0)
+		let other = IDToken(rawHash: 0x1234_5678_9abc_def1)
+
+		let word = root.child(UInt64(7))
+		#expect(word == root.child(UInt64(7)))
+		#expect(word != root.child(UInt64(8)))
+		#expect(word != other.child(UInt64(7)))
+		#expect(word == root.child(7), "a positive slot folds the same word as its UInt64 salt")
+
+		let slot = root.child(Int(7))
+		#expect(slot == root.child(Int(7)))
+		#expect(slot != root.child(Int(8)))
+		#expect(slot != other.child(Int(7)))
+
+		let label = root.child("region")
+		#expect(label == root.child("region"))
+		#expect(label != root.child("header"))
+		#expect(label != other.child("region"))
+		#expect(label != word, "a label folds a byte stream, not a word")
+
+		var expected = StyleHash(seed: root.hash)
+		for byte in "region".utf8 { expected.combine(byte) }
+		expected.combine(0xff as UInt8)
+		#expect(label.hash == expected.state)
+	}
+
+	// MARK: - ComponentID and RegionID public doors
+
+	@Test("ComponentID's public doors agree on one token and render its dom id")
+	func componentIDPublicDoors() {
+		let raw = IDToken(rawHash: 0x1234_5678_9abc_def0)
+		#expect(ComponentID(raw).token == raw)
+		#expect(ComponentID(raw).value == raw.domID)
+
+		let seeded = ComponentID(seed: "hero")
+		#expect(seeded.token == IDToken(seed: "hero"))
+		#expect(seeded.value == IDToken(seed: "hero").domID)
+		#expect(seeded == ComponentID(MintedDOMTarget("hero")))
+		#expect(ComponentID(CardRegion.card).value == CardRegion.card.token.domID)
+		#expect(ComponentID(CardRegion.card).token == CardRegion.card.token)
+
+		#expect(ComponentID(domID: seeded.value) == seeded)
+		#expect(ComponentID(domID: seeded.value)?.token.domID == seeded.value)
+		#expect(ComponentID(domID: "i-00000000")?.token.hash == 0)
+		#expect(ComponentID(domID: "hero") == nil)
+		#expect(ComponentID(domID: "c0") == nil)
+		#expect(ComponentID(domID: "i-s27to3cw") == nil)
+		#expect(ComponentID(domID: "i-zzzzzzzz") == nil)
+
+		let mirror = Mirror(reflecting: seeded)
+		#expect(mirror.children.count == 1, "ComponentID stores one token, got \(mirror.children.count) children")
+		#expect(mirror.children.compactMap(\.label) == ["token"])
+	}
+
+	@Test("ComponentID equality and hashing read the 41-bit dom identity")
+	func componentIDEqualityUsesDomIdentity() {
+		let low = IDToken(rawHash: 0x0000_0123_4567_89ab)
+		let high = IDToken(rawHash: low.hash | 0x0000_0200_0000_0000)
+		#expect(low != high)
+		#expect(low.domIdentity == high.domIdentity)
+
+		let lowComponent = ComponentID(low)
+		let highComponent = ComponentID(high)
+		#expect(lowComponent == highComponent)
+		var first = Hasher()
+		lowComponent.hash(into: &first)
+		var second = Hasher()
+		highComponent.hash(into: &second)
+		#expect(first.finalize() == second.finalize(), "ComponentID hashing used more than domIdentity")
+		#expect(Set([lowComponent, highComponent]).count == 1)
+
+		#expect(ComponentID(seed: "left") != ComponentID(seed: "right"))
+	}
+
+	@Test("RegionID's public doors agree on one token and render its dom id")
+	func regionIDPublicDoors() {
+		let raw = IDToken(rawHash: 0x1234_5678_9abc_def0)
+		#expect(RegionID(raw).token == raw)
+		#expect(RegionID(raw).rawValue == raw.domID)
+
+		let seeded = RegionID(seed: "body")
+		#expect(seeded.token == IDToken(seed: "body"))
+		#expect(seeded.rawValue == IDToken(seed: "body").domID)
+		#expect(seeded == RegionID(MintedDOMTarget("body")))
+		#expect(RegionID(CardRegion.panel).rawValue == CardRegion.panel.token.domID)
+		#expect(RegionID(CardRegion.panel).token == CardRegion.panel.token)
+
+		#expect(RegionID(domID: seeded.rawValue) == seeded)
+		#expect(RegionID(domID: seeded.rawValue)?.token.domID == seeded.rawValue)
+		#expect(RegionID(domID: "i-00000000")?.token.hash == 0)
+		#expect(RegionID(domID: "body") == nil)
+		#expect(RegionID(domID: "c0") == nil)
+		#expect(RegionID(domID: "i-s27to3cw") == nil)
+		#expect(RegionID(domID: "i-zzzzzzzz") == nil)
+
+		let mirror = Mirror(reflecting: seeded)
+		#expect(mirror.children.count == 1, "RegionID stores one token, got \(mirror.children.count) children")
+		#expect(mirror.children.compactMap(\.label) == ["token"])
+	}
+
+	@Test("RegionID equality and hashing read the 41-bit dom identity")
+	func regionIDEqualityUsesDomIdentity() {
+		let low = IDToken(rawHash: 0x0000_0123_4567_89ab)
+		let high = IDToken(rawHash: low.hash | 0x0000_0200_0000_0000)
+		#expect(low != high)
+		#expect(low.domIdentity == high.domIdentity)
+
+		let lowRegion = RegionID(low)
+		let highRegion = RegionID(high)
+		#expect(lowRegion == highRegion)
+		var first = Hasher()
+		lowRegion.hash(into: &first)
+		var second = Hasher()
+		highRegion.hash(into: &second)
+		#expect(first.finalize() == second.finalize(), "RegionID hashing used more than domIdentity")
+		#expect(Set([lowRegion, highRegion]).count == 1)
+
+		#expect(RegionID(seed: "left") != RegionID(seed: "right"))
+	}
+
+	@Test("the retired string-literal and storage doors are gone")
+	func retiredIdentityDoorsAreAbsent() {
+		#expect(!(ComponentID.self is any ExpressibleByStringLiteral.Type))
+		#expect(!(RegionID.self is any ExpressibleByStringLiteral.Type))
+		// the surviving seeded door renders the minted spelling, never the seed.
+		#expect(ComponentID(seed: "ctrl-1").value != "ctrl-1")
+		#expect(RegionID(seed: "body").rawValue != "body")
+		#expect(ComponentID(seed: "ctrl-1").value == IDToken(seed: "ctrl-1").domID)
+		#expect(RegionID(seed: "body").rawValue == IDToken(seed: "body").domID)
+	}
+
 	// MARK: - StyleDecl factories
 
 	@Test("the fifteen new factories emit their declarations")

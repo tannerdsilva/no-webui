@@ -58,6 +58,20 @@ private func domTargetToken(_ target: some DOMTarget) -> IDToken { target.token 
 private func domTargetID(_ target: some DOMTarget) -> String { target.idToken }
 private func anchorSlug(_ scope: some AnchorScope) -> String { scope.fragmentSlug }
 
+/// every quoted `data-component-id` value in `html`, in document order.
+private func componentIDs(in html: String) -> [String] {
+	let marker = "data-component-id=\""
+	var values: [String] = []
+	var rest = html[...]
+	while let start = rest.range(of: marker) {
+		let after = rest[start.upperBound...]
+		guard let end = after.firstIndex(of: "\"") else { break }
+		values.append(String(after[..<end]))
+		rest = after[end...].dropFirst()
+	}
+	return values
+}
+
 /// `StyleHash` folded over one seed text: the macro's arithmetic, at runtime.
 ///
 /// `combine(_ text:)` folds the utf8 bytes and then the `0xff` terminator, which
@@ -142,5 +156,53 @@ struct IDScopeIntegrationTests {
 		#expect(anchorSlug(DeepLink.top) == "page-top")
 		#expect(anchorSlug(DeepLink.faq) == "FrequentlyAsked")
 		#expect(DeepLink.top.fragmentSlug != DocsSection.dataNav.fragmentSlug)
+	}
+
+	// MARK: - public identity doors
+
+	@Test("a generated token composes with the public IDToken, ComponentID and RegionID doors")
+	func generatedTokenComposesWithPublicIdentityDoors() {
+		// this target imports WebUIWire without @testable, so every door below
+		// compiles only when the macro's expansion names public IDToken API.
+		let token = LeftPanelScope.panel.token
+		#expect(IDToken(rawHash: token.hash) == token)
+		#expect(token == IDToken(seed: "LeftPanelScope.panel"))
+
+		let component = ComponentID(LeftPanelScope.panel)
+		#expect(component.token == token)
+		#expect(component.value == token.domID)
+		#expect(component == ComponentID(token))
+		#expect(ComponentID(domID: token.domID) == component)
+		#expect(component != ComponentID(RightPanelScope.panel))
+
+		let region = RegionID(LeftPanelScope.panel)
+		#expect(region.token == token)
+		#expect(region.rawValue == token.domID)
+		#expect(region == RegionID(token))
+		#expect(RegionID(domID: token.domID) == region)
+		#expect(region != RegionID(RightPanelScope.panel))
+	}
+
+	@Test("loop salts inside an @IDScope region stay distinct")
+	func loopSaltsInsideIDScopeRegionStayDistinct() {
+		let option = SelectOption(value: "a", label: "A")
+		let body = Div {
+			ForEach(0..<3) { _ in
+				Select(options: [option], onChange: { _ in })
+			}
+		}.region(LeftPanelScope.panel)
+		let html = RenderContext.$current.withValue(RenderContext(router: EventRouter())) {
+			body.markup.html
+		}
+		#expect(LeftPanelScope.panel.idToken == LeftPanelScope.panel.token.domID)
+		#expect(html.contains("id=\"\(LeftPanelScope.panel.idToken)\""), "the @IDScope region lost its token id: \(html)")
+		let ids = componentIDs(in: html)
+		#expect(ids.count == 3, "expected three loop controls, got \(ids) in \(html)")
+		#expect(Set(ids).count == 3, "loop rows inside the region collided: \(ids)")
+		for index in 0..<3 {
+			let expected = IDToken.root.child(UInt64(index)).child(0).domID
+			#expect(html.contains("data-component-id=\"\(expected)\""), "row \(index) lost its index salt: \(html)")
+		}
+		#expect(!ids.contains(LeftPanelScope.panel.token.domID), "a loop row reused the region id: \(ids)")
 	}
 }
