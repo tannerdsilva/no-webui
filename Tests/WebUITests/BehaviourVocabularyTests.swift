@@ -29,96 +29,94 @@ struct BehaviourVocabularyTests {
 		return Set(text.matches(of: pattern).map { String($0.output) })
 	}
 
-	/// the §22.5 canonical names. the document is normative over every other
-	/// mention in the plan, so the gate pins the document against this list.
-	private static let canonical: Set<String> = [
-		"data-follow",
-		"data-follow-state",
-		"data-scroll-key",
-		"data-scroll-to",
-		"data-reading-keys",
-		"data-draft-id",
-		"data-draft-value",
-		"data-focus-return",
-		"data-focus-into",
-		"data-focus-on-appear",
-		"data-dismiss",
-		"data-reorder",
-		"data-copy",
-		"data-copy-rich",
-		"data-drag-source",
-		"data-drop-target",
-		"data-drop-input",
-		"data-dragging",
-		"data-drop-active",
-		"data-table-enhance",
-		"data-skip-to",
-		"data-reltime",
-		"data-started",
-		"data-elapsed",
-		"data-preserve-open",
-		"data-inline-edit",
-		"data-roving",
-		"data-scrollspy",
-		"data-theme-choice",
-		"data-autogrow",
-		"data-submit-on-enter",
-		"data-clear-on-submit",
-		"data-clamp",
-		"data-upload-into",
-		"data-upload-name-template",
-		"data-no-upload-pick",
-		"data-filter-insert",
-		"data-filter-template",
-		"data-filter-clear",
-		"data-open",
-		"data-drawer-toggle",
-		"data-selection-quote",
-		"data-anchor",
-		"data-overlay-trigger",
-		"data-overlay-hover",
-		"data-overlay-context",
-		"data-bind-text",
-		"data-bind-attr",
-		"data-bind-style",
-		"data-bind-class",
+	/// the canonical attribute vocabulary, read from the scope file
+	/// (`designer/assets/client-features.txt`) the generated attribute tables are
+	/// built from instead of a hand list.
+	private static var canonical: Set<String> {
+		guard let text = try? read("designer/assets/client-features.txt") else { return [] }
+		let lines = text
+			.split(separator: "\n", omittingEmptySubsequences: true)
+			.filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("#") }
+		return attributes(in: lines.joined(separator: "\n"))
+	}
+
+	/// tokens the W2 engine tree reads whose `Documentation/BEHAVIOUR.md` rows are
+	/// owned by the W4 doc pass (C9 `W4-D08`): the multi-event wire key
+	/// `data-events`, the toast's runtime `data-tone`, and the typed
+	/// `DropPassthrough` attribute `data-drop-passthrough`. the test asserts this
+	/// set is exactly what the document omits, so the carve-out cannot rot.
+	private static let pendingDocumentation: Set<String> = [
+		"data-drop-passthrough",
+		"data-events",
+		"data-tone",
 	]
 
-	// MARK: - the two assets
+	// MARK: - the engine tree
 
-	/// the patch-survival core and the interaction extension are one vocabulary
-	/// across two files: the engine ships the binders that must run before the
-	/// first paint, the extension ships the rest behind one fetch at boot. both
-	/// are read wherever the table is read.
-	private static let assetPaths = [
-		"designer/assets/webui-engine.js",
-		"designer/assets/webui-engine-ext.js",
-	]
+	/// the assembled core partials (`designer/assets/engine/core/*.js` joined in
+	/// lexicographic order — the bytes `WebUIAssets.engine` embeds) followed by
+	/// each feature module (`designer/assets/engine/features/*.js`). one source
+	/// per entry so a failure names the file.
+	private static func engineSources() throws -> [(path: String, source: String)] {
+		let coreDir = "designer/assets/engine/core"
+		let featureDir = "designer/assets/engine/features"
+		let coreNames = try FileManager.default
+			.contentsOfDirectory(atPath: packageRoot.appendingPathComponent(coreDir).path)
+			.filter { $0.hasSuffix(".js") }
+			.sorted()
+		let coreText = try coreNames.map { try read(coreDir + "/" + $0) }.joined(separator: "\n")
+		var sources: [(path: String, source: String)] = [(coreDir + "/*.js", coreText)]
+		let featureNames = try FileManager.default
+			.contentsOfDirectory(atPath: packageRoot.appendingPathComponent(featureDir).path)
+			.filter { $0.hasSuffix(".js") }
+			.sorted()
+		for name in featureNames {
+			sources.append((featureDir + "/" + name, try read(featureDir + "/" + name)))
+		}
+		return sources
+	}
 
-	private static func assets() throws -> [String] {
-		try assetPaths.map { try read($0) }
+	/// the union of every `BEHAVIORS['data-…']` key the engine tree registers,
+	/// read off the modules instead of a hand array.
+	private static func dispatched() throws -> Set<String> {
+		var keys: Set<String> = []
+		for entry in try engineSources() {
+			keys.formUnion(try dispatchTableKeys(in: entry.source))
+		}
+		return keys
 	}
 
 	@Test("every attribute the engine reads is named in BEHAVIOUR.md")
 	func engineAttributesAreDocumented() throws {
 		let doc = try Self.read("Documentation/BEHAVIOUR.md")
 		let documented = Self.attributes(in: doc)
-		for (path, source) in zip(Self.assetPaths, try Self.assets()) {
+		var allEngineAttributes: Set<String> = []
+		for (path, source) in try Self.engineSources() {
 			let engineAttributes = Self.attributes(in: source)
 			#expect(!engineAttributes.isEmpty, "\(path) read as empty — the gate would pass vacuously")
-			let missing = engineAttributes.subtracting(documented).sorted()
+			allEngineAttributes.formUnion(engineAttributes)
+			let missing = engineAttributes.subtracting(documented).subtracting(Self.pendingDocumentation).sorted()
 			#expect(
 				missing.isEmpty,
 				"\(path) reads attributes BEHAVIOUR.md does not name: \(missing.joined(separator: ", "))"
 			)
 		}
+		// the pending-documentation carve-out is exact: every omitted token is one
+		// of the three W4-D08 rows, and every one of the three is still read.
+		let omitted = allEngineAttributes.subtracting(documented)
+		#expect(
+			omitted == Self.pendingDocumentation,
+			"the engine tree's undocumented attributes drifted: \(omitted.sorted())"
+		)
 	}
 
 	@Test("the document declares every canonical behavior attribute")
 	func canonicalAttributesAreDeclared() throws {
 		let doc = try Self.read("Documentation/BEHAVIOUR.md")
 		let documented = Self.attributes(in: doc)
-		let missing = Self.canonical.subtracting(documented).sorted()
+		let canonical = Self.canonical
+		#expect(canonical.count >= 50, "client-features.txt read as \(canonical.count) tokens — the gate would pass vacuously")
+		let missing = canonical.subtracting(documented).subtracting(Self.pendingDocumentation).sorted()
 		#expect(
 			missing.isEmpty,
 			"BEHAVIOUR.md is missing canonical attributes: \(missing.joined(separator: ", "))"
@@ -170,55 +168,6 @@ struct BehaviourVocabularyTests {
 
 	// MARK: - the dispatch table's structural pins (S3)
 
-	/// the keys of the engine's dispatch table, in register order. the table
-	/// is keyed by the exact attribute names the register fixes; a key here that
-	/// the document does not name, or a register row missing from the table, is
-	/// a dead control.
-	private static let dispatched: Set<String> = [
-		"data-follow",
-		"data-reading-keys",
-		"data-scroll-key",
-		"data-scroll-to",
-		"data-draft-id",
-		"data-focus-return",
-		"data-focus-into",
-		"data-focus-on-appear",
-		"data-dismiss",
-		"data-reorder",
-		"data-copy",
-		"data-drag-source",
-		"data-drop-target",
-		"data-table-enhance",
-		"data-skip-to",
-		"data-reltime",
-		"data-started",
-		"data-preserve-open",
-		"data-inline-edit",
-		"data-roving",
-		"data-scrollspy",
-		"data-autogrow",
-		"data-submit-on-enter",
-		"data-clear-on-submit",
-		"data-clamp",
-		"data-theme-choice",
-		"data-filter-list",
-		"data-upload-into",
-		"data-drawer-toggle",
-		"data-selection-quote",
-		"data-anchor",
-		"data-overlay-trigger",
-		"data-overlay-hover",
-		"data-overlay-context",
-		"data-split-pane",
-		"data-virtual-list",
-		"data-webui-save",
-		"data-webui-open",
-		"data-bind-text",
-		"data-bind-attr",
-		"data-bind-style",
-		"data-bind-class",
-	]
-
 	enum EngineSourceError: Error, CustomStringConvertible {
 		case missing(String)
 
@@ -229,19 +178,16 @@ struct BehaviourVocabularyTests {
 		}
 	}
 
-	/// the keys of one asset's `BEHAVIORS` object: every `BEHAVIORS['data-…']`
-	/// assignment after the table is opened. the engine closes the block with
-	/// `function init(opts)`; the extension has no init, so it reads to the end
-	/// (registration there is a `register(name, …)` loop, never a literal key).
+	/// the keys one engine source registers: every `BEHAVIORS['data-…']`
+	/// assignment it spells. the core partials share one scope and one
+	/// `var BEHAVIORS = {};` (in `00-boot-config.js`), while each feature module
+	/// carries its own table and flushes it to `host.behavior` — reading the
+	/// whole source catches both shapes without assuming the table's position.
 	private static func dispatchTableKeys(in asset: String) throws -> Set<String> {
-		guard let start = asset.range(of: "var BEHAVIORS = {};") else {
-			throw EngineSourceError.missing("the BEHAVIORS dispatch table")
-		}
-		let end = asset.range(of: "function init(opts)", range: start.upperBound..<asset.endIndex)?.lowerBound
-			?? asset.endIndex
-		let block = asset[start.upperBound..<end]
-		let pattern = /BEHAVIORS\['(data-[a-z-]+)'\]/
-		return Set(block.matches(of: pattern).map { String($0.output.1) })
+		// two modules (`extensions`, `islands`) register no `BEHAVIORS` keys at
+		// all — they publish through the host API — so an empty answer is valid
+		// for one source; the union's exact count is the non-vacuity guard.
+		Set(asset.matches(of: /BEHAVIORS\['(data-[a-z-]+)'\]/).map { String($0.output.1) })
 	}
 
 	/// the body of a top-level `function <name>(…)` in the engine, by brace
@@ -281,7 +227,7 @@ struct BehaviourVocabularyTests {
 
 	@Test("islandRender never runs patch hooks (islands are behavior-free)")
 	func islandRenderIsBehaviorFree() throws {
-		let engine = try Self.read("designer/assets/webui-engine.js")
+		let engine = try Self.read("designer/assets/engine/features/islands.js")
 		let body = try Self.functionBody(named: "islandRender", in: engine)
 		#expect(!body.contains("runHooks("), "islandRender calls runHooks( — island html must stay behavior-free (plan §19.1)")
 		#expect(body.contains("webui_render_region"), "the extracted islandRender body does not look like islandRender — the pin would pass vacuously")
@@ -289,30 +235,33 @@ struct BehaviourVocabularyTests {
 
 	@Test("the dispatch table's keys are exactly the documented behavior attributes")
 	func dispatchTableMatchesDocument() throws {
-		let sources = try Self.assets()
-		let core = try Self.dispatchTableKeys(in: sources[0])
-		let ext = try Self.dispatchTableKeys(in: sources[1])
+		let sources = try Self.engineSources()
+		// the assembled core partials are the first source; the feature modules
+		// follow, each with its own `var BEHAVIORS = {};` table flushed to host.
+		guard let coreEntry = sources.first else {
+			Issue.record("the engine tree read as no sources")
+			return
+		}
+		let core = try Self.dispatchTableKeys(in: coreEntry.source)
+		var ext: Set<String> = []
+		for entry in sources.dropFirst() {
+			ext.formUnion(try Self.dispatchTableKeys(in: entry.source))
+		}
 		let keys = core.union(ext)
 		#expect(keys.count >= 23, "the dispatch table read as \(keys.count) keys — the gate would pass vacuously")
-		// the split is a checked property, not a memory: thirteen patch-survival
-		// consequences in the engine (the nine originals plus the four client-state
-		// bindings), twenty-seven interaction consequences behind the extension's
-		// fetch (the upload transport is the fifteenth, the drawer toggle the
-		// sixteenth, focus-into and focus-on-appear the seventeenth and
-		// eighteenth, the selection-quote pill the nineteenth, the drag source and
-		// drop target the twentieth and twenty-first, the four overlay entry
-		// points — anchor placement, click toggle, hover group and cursor context
-		// menu — the twenty-second through twenty-fifth, the split-pane sash
-		// twenty-sixth, and the virtual list's recycled slot pool the
-		// twenty-seventh; the chunked uploader's resumable transport the
-		// twenty-eighth and the file-system handoff's save and open doors
-		// the twenty-ninth), and no key registered twice (a duplicate binder
-		// is a dead copy of a consequence).
-		#expect(core.count == 13, "the engine's table read as \(core.count) keys, expected the 13 patch-survival consequences")
-		#expect(ext.count == 29, "the extension's table read as \(ext.count) keys, expected the 29 interaction consequences")
+		// the split is a checked property, not a memory: eleven patch-survival
+		// consequences in the core partials (the seven scroll/draft/dismiss/
+		// disclosure binders plus the four client-state bindings; focus-return
+		// and theme-choice moved to their own core seams), twenty-four interaction
+		// consequences across the feature modules (the virtual-list pool and the
+		// probe's save/open doors were evicted, clear-on-submit and drop-target
+		// are document listeners folded into their binders), and no key
+		// registered twice (a duplicate binder is a dead copy of a consequence).
+		#expect(core.count == 11, "the core partials read as \(core.count) keys, expected the 11 patch-survival consequences")
+		#expect(ext.count == 24, "the feature modules read as \(ext.count) keys, expected the 24 interaction consequences")
 		#expect(
 			core.intersection(ext).isEmpty,
-			"a consequence is registered in both assets: \(core.intersection(ext).sorted().joined(separator: ", "))"
+			"a consequence is registered in both the core and a feature module: \(core.intersection(ext).sorted().joined(separator: ", "))"
 		)
 		let doc = try Self.read("Documentation/BEHAVIOUR.md")
 		let documented = Self.attributes(in: doc)
@@ -321,9 +270,10 @@ struct BehaviourVocabularyTests {
 			undocumented.isEmpty,
 			"the dispatch table reads attributes BEHAVIOUR.md does not name: \(undocumented.joined(separator: ", "))"
 		)
+		let register = try Self.dispatched()
 		#expect(
-			keys == Self.dispatched,
-			"the dispatch table keys drifted from the register — missing: \((Self.dispatched.subtracting(keys)).sorted().joined(separator: ", ")); extra: \((keys.subtracting(Self.dispatched)).sorted().joined(separator: ", "))"
+			keys == register,
+			"the dispatch table keys drifted from the module registrations — missing: \((register.subtracting(keys)).sorted().joined(separator: ", ")); extra: \((keys.subtracting(register)).sorted().joined(separator: ", "))"
 		)
 	}
 

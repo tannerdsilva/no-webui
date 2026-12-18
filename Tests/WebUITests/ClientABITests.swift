@@ -9,6 +9,7 @@
 
 import Foundation
 import Testing
+import WebUI
 import WebUIClientRuntime
 import WebUIIslandFixtures
 import WebUIWire
@@ -282,7 +283,10 @@ struct ClientABITests {
 	@Test("the engine's declared host imports are 1:1 with the Swift catalog")
 	func hostcallParityMatchesEngine() throws {
 		let leaf = try Self.source("Sources/WebUIWire/HostCalls.swift")
-		let engine = try Self.source("designer/assets/webui-engine.js")
+		// the host-import table ships in the islands client module (the W2
+		// modular tree); the flat legacy engine is not read here.
+		let engine = WebUIClientModules.fragments["islands"] ?? ""
+		#expect(!engine.isEmpty, "the islands client module is not generated")
 
 		let swiftNames = Set(Self.descriptorNames(in: leaf))
 		let jsNames = Set(Self.declaredHostImports(in: engine))

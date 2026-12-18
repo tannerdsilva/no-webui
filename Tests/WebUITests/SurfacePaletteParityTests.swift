@@ -17,6 +17,10 @@ struct DesignSheetColors {
 	var light: [String: String] = [:]
 	/// the `[data-theme="dark"]` declarations layered over ``light``.
 	var dark: [String: String] = [:]
+	/// the `@media (prefers-color-scheme: dark)` twin
+	/// (`:root:not([data-theme="light"])`) declarations — the same dark palette
+	/// keyed on the system preference instead of the attribute.
+	var mediaDark: [String: String] = [:]
 
 	/// resolve one custom property for `appearance`, following `var(...)` chains.
 	func resolve(_ name: String, for appearance: ThemeAppearance) throws -> RGBA8 {
@@ -111,7 +115,10 @@ enum CSSColorParseError: Error, CustomStringConvertible {
 
 /// index the sheet's `--color-*` declarations by walking blocks and their
 /// selector stack. declarations inside a `:root` block land in the light table;
-/// declarations inside a `:root[data-theme="dark"]` block override it.
+/// declarations inside a `:root[data-theme="dark"]` block override it; the
+/// `@media (prefers-color-scheme: dark)` twin (`:root:not([data-theme="light"])`)
+/// is collected into ``DesignSheetColors/mediaDark`` — it is dark, never light,
+/// so it must not overwrite the light fold.
 func indexDesignSystemColors(_ css: String) -> DesignSheetColors {
 	var colors = DesignSheetColors()
 	var stack: [String] = []
@@ -130,10 +137,15 @@ func indexDesignSystemColors(_ css: String) -> DesignSheetColors {
 		case ";":
 			let declaration = pending.trimmingCharacters(in: .whitespacesAndNewlines)
 			pending = ""
-			if let selector = stack.last, selector.hasPrefix(":root") {
+			// only a bare root selector carries palette tokens — a scoped rule
+			// like `:root:not([data-theme="light"]) .button { --btn-bg-active: … }`
+			// sets a component-local variable, not the root table.
+			if let selector = stack.last, selector.hasPrefix(":root"), !selector.contains(" ") {
 				if let (name, value) = parseCSSDeclaration(declaration) {
 					if selector.contains("[data-theme=\"dark\"]") {
 						colors.dark[name] = value
+					} else if selector.contains(":not([data-theme=\"light\"])") {
+						colors.mediaDark[name] = value
 					} else {
 						colors.light[name] = value
 					}
@@ -148,6 +160,9 @@ func indexDesignSystemColors(_ css: String) -> DesignSheetColors {
 	// the dark table starts as a copy of the light one and is then overridden.
 	for (name, value) in colors.light where colors.dark[name] == nil {
 		colors.dark[name] = value
+	}
+	for (name, value) in colors.light where colors.mediaDark[name] == nil {
+		colors.mediaDark[name] = value
 	}
 	return colors
 }
@@ -217,6 +232,14 @@ struct SurfacePaletteParityTests {
 		#expect(sheet.light.count >= ColorToken.allCases.count)
 		#expect(sheet.light["--color-text"] != sheet.dark["--color-text"], "the dark block did not override --color-text")
 		#expect(sheet.light["--color-bg"] != sheet.dark["--color-bg"])
+	}
+
+	@Test("the prefers-color-scheme dark twin declares the same palette as the attribute dark block")
+	func mediaDarkTwinMatches() {
+		let sheet = Self.sheet
+		#expect(!sheet.mediaDark.isEmpty, "the prefers-color-scheme dark block did not parse")
+		#expect(sheet.mediaDark == sheet.dark, "the media-query dark tokens drift from the [data-theme=\"dark\"] block")
+		#expect(sheet.mediaDark["--color-text"] != nil, "the dark twin does not override --color-text")
 	}
 
 	@Test("the vocabulary is the sheet's seventeen semantic tokens")

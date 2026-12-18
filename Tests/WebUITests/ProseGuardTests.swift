@@ -97,6 +97,24 @@ struct ProseGuardTests {
 		}
 	}
 
+	@Test("every client module fragment and the assembled shard installer are prose-free")
+	func clientModulesAreProseFree() {
+		let fragments = WebUIClientModules.fragments
+		#expect(fragments.count == 11, "the generated client modules read as \(fragments.count) fragments")
+		for name in fragments.keys.sorted() {
+			guard let text = fragments[name] else { continue }
+			let findings = ProseGuard.findings(in: text, language: .javaScript)
+			#expect(findings.isEmpty, "client module \(name) carries prose: \(findings.prefix(3).map(\.description))")
+		}
+		// the installer ClientAssets mints alongside the selected fragments ships
+		// to the client too: it must be prose-free like the modules it boots.
+		let shard = ClientAssets.shard(for: .all)
+		#expect(!shard.js.isEmpty, "the all-features shard is empty — the installer pin would pass vacuously")
+		#expect(shard.js.contains("window.WebUIEngineExt={install:function()"), "the shard is missing the generated installer")
+		let findings = ProseGuard.findings(in: shard.js, language: .javaScript)
+		#expect(findings.isEmpty, "the assembled client shard carries prose: \(findings.prefix(3).map(\.description))")
+	}
+
 	@Test("the guard would have caught the shipped prose it was written for")
 	func guardCatchesRegression() {
 		// the runtime shipped a seven-line "Host extension points" block verbatim

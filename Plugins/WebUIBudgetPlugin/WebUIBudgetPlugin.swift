@@ -24,6 +24,18 @@ private struct Ceiling {
     let br: Int?
 }
 
+/// one pinned ceiling for a generated client module fragment: the eleven
+/// feature modules `WebUIClientModules.fragments` carries and the server serves
+/// as content-addressed client shards.
+private struct ClientModuleCeiling {
+    /// the feature module name — the manifest's `clientModules` key
+    /// (`a11y-ext`, `anchor`, …).
+    let name: String
+    let raw: Int
+    let gz: Int?
+    let br: Int?
+}
+
 @main
 struct WebUIBudgetPlugin: CommandPlugin {
 
@@ -619,7 +631,14 @@ struct WebUIBudgetPlugin: CommandPlugin {
         // move to the smallest hundred strictly above the measurement; gz holds.
         // the showcase shard grew 127,269 -> 128,316 (+1,047) by the BEM family
         // closure and stays under its own 135,000 pin.
-        Ceiling(surface: "sheet", label: "design-system.css", raw: 335_200, gz: 49_500, br: 37_000),
+        // re-pinned 2026-12-18 (wave 2, W2-I24): W1-I17 extracted the showcase
+        // chrome out of the shared sheet and the orphan purge dropped its dead
+        // families, and W2-I23 added the prefers-color-scheme dark twins, the
+        // lightbox cleanup and `--modal` while making responsive fixes. measured
+        // on this tree (base 1aade53), from the asset tool's manifest (`served`):
+        // 284,183 raw / 40,494 gz / 32,085 br. ceilings move to the smallest
+        // hundred strictly above each measurement — 284,200 / 40,500 / 32,100.
+        Ceiling(surface: "sheet", label: "design-system.css", raw: 284_200, gz: 40_500, br: 32_100),
         Ceiling(surface: "shell", label: "webui-shell.js", raw: 4_500, gz: 1_400, br: 1_200),
         // d8's canvas interpreter: measured 31,785 raw / 7,006 gz on this tree.
         // the smallest hundred strictly above the measurement — a lazy-loaded
@@ -710,6 +729,35 @@ struct WebUIBudgetPlugin: CommandPlugin {
     private static let jsAggregateBrotli = 73_300
     private static let jsAggregateSurfaces: Set<String> = [
         "engine", "engineExt", "shell", "worker", "surface", "link", "devHUD",
+    ]
+
+    /// per-client-module ceilings (C2 G7): the eleven generated client
+    /// fragments `WebUIClientModules.fragments` carries, served as content-
+    /// addressed shards (`/__assets/client.<tag>.js`). measured 2026-12-18 at
+    /// base `1aade53` from the asset manifest's `served.clientModules`
+    /// (raw / gz / br):
+    ///   a11y-ext   7,716 / 2,220 / 1,933    anchor     24,710 / 5,709 / 5,034
+    ///   dnd       11,736 / 2,895 / 2,492    extensions 16,729 / 4,295 / 3,766
+    ///   filter     8,230 / 2,063 / 1,758    forms       6,811 / 1,936 / 1,612
+    ///   islands   43,279 / 9,015 / 7,987    selection   6,323 / 1,787 / 1,496
+    ///   split      5,586 / 1,527 / 1,309    table       2,540 /   990 /   798
+    ///   upload    21,447 / 5,860 / 5,035
+    /// each ceiling is the smallest hundred strictly above its measurement, per
+    /// this gate's convention. the aggregate ratchet keeps its seven-surface
+    /// shape through W2 (engineExt still counted); W3-C2-SERVE drops the
+    /// engineExt row and folds the modules into the aggregate.
+    private static let clientModuleCeilings: [ClientModuleCeiling] = [
+        ClientModuleCeiling(name: "a11y-ext", raw: 7_800, gz: 2_300, br: 2_000),
+        ClientModuleCeiling(name: "anchor", raw: 24_800, gz: 5_800, br: 5_100),
+        ClientModuleCeiling(name: "dnd", raw: 11_800, gz: 2_900, br: 2_500),
+        ClientModuleCeiling(name: "extensions", raw: 16_800, gz: 4_300, br: 3_800),
+        ClientModuleCeiling(name: "filter", raw: 8_300, gz: 2_100, br: 1_800),
+        ClientModuleCeiling(name: "forms", raw: 6_900, gz: 2_000, br: 1_700),
+        ClientModuleCeiling(name: "islands", raw: 43_300, gz: 9_100, br: 8_000),
+        ClientModuleCeiling(name: "selection", raw: 6_400, gz: 1_800, br: 1_500),
+        ClientModuleCeiling(name: "split", raw: 5_600, gz: 1_600, br: 1_400),
+        ClientModuleCeiling(name: "table", raw: 2_600, gz: 1_000, br: 800),
+        ClientModuleCeiling(name: "upload", raw: 21_500, gz: 5_900, br: 5_100),
     ]
 
     /// a capability island is a per-capability artifact; the ceiling is per file,
@@ -960,8 +1008,13 @@ struct WebUIBudgetPlugin: CommandPlugin {
     ///
     /// the showcase demos a third of the sheet, so it carries its own pin; every
     /// other page is pinned at the blocks family's largest measurement + ~8%.
+    /// re-pinned 2026-12-18 (wave 2, W2-I24): the W2 dark/responsive and
+    /// extraction churn moved the heaviest non-showcase shard (`blocks-dashboard`,
+    /// 48 classes) to 39,450 raw / 7,604 gz / 6,586 br (base 1aade53, from the
+    /// asset tool's manifest). the shared page pin moves to the smallest hundred
+    /// strictly above the heaviest measurement — 39,500 / 7,700 / 6,600.
     private static let showcaseShardCeiling = (raw: 135_000, gz: 21_500, br: 18_000)
-    private static let pageShardCeiling = (raw: 39_000, gz: 8_200, br: 7_200)
+    private static let pageShardCeiling = (raw: 39_500, gz: 7_700, br: 6_600)
 
     /// the ceiling that applies to one page shard, by scope name.
     private static func shardCeiling(for scope: String) -> (raw: Int, gz: Int, br: Int) {
@@ -1037,6 +1090,61 @@ struct WebUIBudgetPlugin: CommandPlugin {
             let rawVerdict = raw <= ceiling.raw ? "ok" : "OVER"
             rows.append((
                 ceiling.surface,
+                "\(rawVerdict)/\(gzVerdict)/\(brVerdict)",
+                raw,
+                gz.map(String.init) ?? "n/a",
+                br.map(String.init) ?? "n/a",
+                source,
+                "raw≤\(ceiling.raw) gz≤\(ceiling.gz.map(String.init) ?? "-") br≤\(ceiling.br.map(String.init) ?? "-")"
+            ))
+        }
+
+        // per-client-module rows (C2 G7): the eleven generated client fragments
+        // the server serves as content-addressed shards. each carries its own
+        // ceiling so one heavy module cannot hide inside a family average.
+        var clientRows: [(String, String, Int, String, String, String, String)] = []
+        for ceiling in Self.clientModuleCeilings {
+            var raw: Int
+            var gz: Int?
+            var br: Int?
+            var source: String
+            if let served = manifest?.clientModules[ceiling.name],
+               let servedRaw = served["raw"], let servedGz = served["gz"] {
+                raw = servedRaw
+                gz = servedGz > 0 ? servedGz : nil
+                br = (served["br"] ?? 0) > 0 ? served["br"] : nil
+                source = "served"
+            } else if let wrapped = Self.wrappedClientFragment(name: ceiling.name, assets: assets) {
+                // the manifest is absent: measure the wrapped fragment the tool
+                // would generate (strip the `// attrs:` line, apply the envelope).
+                raw = wrapped.utf8.count
+                gz = compressedSize(of: wrapped, kind: .gzip)
+                br = compressedSize(of: wrapped, kind: .brotli)
+                source = "wrapped*"
+            } else {
+                breaches.append("client module \(ceiling.name): missing at \(assets.appendingPathComponent("engine/features/\(ceiling.name).js").path)")
+                continue
+            }
+            let rawVerdict = raw <= ceiling.raw ? "ok" : "OVER"
+            if rawVerdict == "OVER" {
+                breaches.append("client module \(ceiling.name): \(raw) raw bytes > \(ceiling.raw) pinned")
+            }
+            var gzVerdict = "—"
+            if let gz, let limit = ceiling.gz {
+                gzVerdict = gz <= limit ? "ok" : "OVER"
+                if gzVerdict == "OVER" {
+                    breaches.append("client module \(ceiling.name): \(gz) gzip bytes > \(limit) pinned")
+                }
+            }
+            var brVerdict = "—"
+            if let br, let limit = ceiling.br {
+                brVerdict = br <= limit ? "ok" : "OVER"
+                if brVerdict == "OVER" {
+                    breaches.append("client module \(ceiling.name): \(br) brotli bytes > \(limit) pinned")
+                }
+            }
+            clientRows.append((
+                "client:\(ceiling.name)",
                 "\(rawVerdict)/\(gzVerdict)/\(brVerdict)",
                 raw,
                 gz.map(String.init) ?? "n/a",
@@ -1198,6 +1306,13 @@ struct WebUIBudgetPlugin: CommandPlugin {
             print("  " + pad(surface, 10) + padLeft(String(raw), 10) + padLeft(gz, 10)
                   + padLeft(br, 10) + "  " + pad(verdict, 14) + pad(source, 18) + pinned)
         }
+        if !clientRows.isEmpty {
+            print("── client modules (feature-sharded scripts, per-module ceilings) ─")
+            for (surface, verdict, raw, gz, br, source, pinned) in clientRows {
+                print("  " + pad(surface, 10) + padLeft(String(raw), 10) + padLeft(gz, 10)
+                      + padLeft(br, 10) + "  " + pad(verdict, 14) + pad(source, 18) + pinned)
+            }
+        }
         for (surface, verdict, raw, gz, br, source, pinned) in consumerRows {
             print("  " + pad(surface, 28) + padLeft(String(raw), 10) + padLeft(gz, 10)
                   + padLeft(br, 10) + "  " + pad(verdict, 14) + pad(source, 18) + pinned)
@@ -1228,6 +1343,10 @@ struct WebUIBudgetPlugin: CommandPlugin {
             print("  AssetsManifest.json was found; those numbers are LARGER than what ships.")
             print("  run `swift build` to produce it and re-run this gate.")
         }
+        if clientRows.contains(where: { $0.5 == "wrapped*" }) {
+            print("source `wrapped*` = the wrapped feature module fragment measured from")
+            print("  the working file because no AssetsManifest.json was found.")
+        }
         if islandRows.contains(where: { $0.2 == "stale" }) {
             let names = islandRows.filter { $0.2 == "stale" }.map(\.0).joined(separator: ", ")
             print("stale: \(names) — retired by NEXT_ARCHITECTURE.md §3. not shipped (.build/out is")
@@ -1238,6 +1357,48 @@ struct WebUIBudgetPlugin: CommandPlugin {
             throw BudgetError("budget breached:\n" + breaches.map { "  • \($0)" }.joined(separator: "\n"))
         }
         print("budget: PASS — every shipped surface is within its pinned ceiling.")
+    }
+
+    // MARK: - client module fragments (fallback measurement)
+
+    /// the wrapped client module the asset tool generates for one feature file:
+    /// strip the single leading `// attrs: …` line and wrap the body in the
+    /// frozen module envelope. nil when the file is missing or malformed.
+    private static func wrappedClientFragment(name: String, assets: URL) -> String? {
+        let url = assets
+            .appendingPathComponent("engine")
+            .appendingPathComponent("features")
+            .appendingPathComponent("\(name).js")
+        guard let data = FileManager.default.contents(atPath: url.path),
+              let source = String(data: data, encoding: .utf8),
+              let newline = source.firstIndex(of: "\n") else { return nil }
+        let firstLine = String(source[source.startIndex..<newline])
+        guard firstLine.hasPrefix("// attrs:") else { return nil }
+        let body = String(source[source.index(after: newline)...])
+        return "window.WebUIEngineExtModules=window.WebUIEngineExtModules||{};\n"
+            + "window.WebUIEngineExtModules[\"\(name)\"]=function(host){\n"
+            + body
+            + "\n};\n"
+    }
+
+    /// which compressor a fallback measurement runs.
+    private enum Compressor { case gzip, brotli }
+
+    /// compressed size of an in-memory payload: write it to a temp file the
+    /// existing gzip/brotli helpers can read, and remove it after.
+    private func compressedSize(of text: String, kind: Compressor) -> Int? {
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("webui-budget-\(UUID().uuidString).js")
+        defer { try? FileManager.default.removeItem(at: url) }
+        do {
+            try text.write(to: url, atomically: true, encoding: .utf8)
+        } catch {
+            return nil
+        }
+        switch kind {
+        case .gzip: return gzipSize(of: url)
+        case .brotli: return brotliSize(of: url)
+        }
     }
 
     // MARK: - the served manifest
@@ -1257,6 +1418,9 @@ struct WebUIBudgetPlugin: CommandPlugin {
     /// would drop the gate back to measuring working files without saying so.
     private struct ServedManifest {
         var surfaces: [String: [String: Int]]
+        /// the eleven generated client fragments (`served.clientModules`),
+        /// keyed by feature-module name (`a11y-ext`, `islands`, …).
+        var clientModules: [String: [String: Int]]
         var shards: [ServedShard]
     }
 
@@ -1286,12 +1450,26 @@ struct WebUIBudgetPlugin: CommandPlugin {
                 else { continue }
                 var surfaces: [String: [String: Int]] = [:]
                 for (key, value) in served {
+                    // `clientModules` is a nested map and `shards` an array —
+                    // neither is a single surface row.
+                    guard key != "clientModules", key != "shards" else { continue }
                     guard let row = value as? [String: Any] else { continue }
                     var numbers: [String: Int] = [:]
                     for (field, raw) in row {
                         if let number = raw as? Int { numbers[field] = number }
                     }
                     surfaces[key] = numbers
+                }
+                var clientModules: [String: [String: Int]] = [:]
+                if let modules = served["clientModules"] as? [String: Any] {
+                    for (name, value) in modules {
+                        guard let row = value as? [String: Any] else { continue }
+                        var numbers: [String: Int] = [:]
+                        for (field, raw) in row {
+                            if let number = raw as? Int { numbers[field] = number }
+                        }
+                        clientModules[name] = numbers
+                    }
                 }
                 var shards: [ServedShard] = []
                 for entry in (served["shards"] as? [[String: Any]]) ?? [] {
@@ -1303,7 +1481,7 @@ struct WebUIBudgetPlugin: CommandPlugin {
                         br: entry["br"] as? Int ?? 0
                     ))
                 }
-                return ServedManifest(surfaces: surfaces, shards: shards)
+                return ServedManifest(surfaces: surfaces, clientModules: clientModules, shards: shards)
             }
         }
         return nil

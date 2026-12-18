@@ -293,7 +293,7 @@ struct BuildStampHandshakeTests {
 	/// produced during a reconnect is not dropped by the reload that follows.
 	@Test("the engine drains the outbox before it reloads")
 	func engineDrainsBeforeReloading() throws {
-		let engine = try Self.source("designer/assets/webui-engine.js")
+		let engine = WebUIAssets.engine
 		guard let upgrade = engine.range(of: "msg.type === 'upgrade'") else {
 			Issue.record("the engine has no upgrade handler")
 			return
@@ -313,7 +313,7 @@ struct BuildStampHandshakeTests {
 	/// a page with no stamp — the engine's own bytes say so.
 	@Test("the engine sends the stamp in the connection hello")
 	func engineSendsTheHello() throws {
-		let engine = try Self.source("designer/assets/webui-engine.js")
+		let engine = WebUIAssets.engine
 		let open = try #require(engine.range(of: "ws.onopen = function ()"))
 		let ping = try #require(engine.range(of: "startPing();", range: open.upperBound..<engine.endIndex))
 		let hello = try #require(engine.range(of: "type: 'hello', buildStamp: config.buildStamp"))

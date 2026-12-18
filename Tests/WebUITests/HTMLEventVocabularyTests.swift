@@ -7,40 +7,33 @@ import WebUI
 // type and the inbound frame's type. it is open by construction (`.custom`), so
 // an event from a newer client still decodes and routes; that openness is also
 // why the named cases can drift from the runtime silently, since nothing in the
-// compiler knows `designer/assets/webui-engine.js` exists. this suite is the
-// pin: it parses the runtime's own `EVENT_TYPES` array and requires the enum to
+// compiler knows the assembled core engine exists. this suite is the pin: it
+// parses the runtime's own `EVENT_TYPES` array (from `WebUIAssets.engine`, the
+// assembled `designer/assets/engine/core/*.js` tree) and requires the enum to
 // cover it name for name, and it pins the inverse mapping `init(rawValue:)`.
 
 /// one parsed view of the runtime's vocabulary, or a recorded failure.
 enum RuntimeEventVocabulary {
-	/// the runtime file, located from the package root the way the other
-	/// designer-asset tests do (`DeploymentIntegrityTests.packageRootURL`).
-	static var assetURL: URL {
-		packageRootURL().appendingPathComponent("designer/assets/webui-engine.js")
-	}
+	/// the runtime's assembled core engine (`designer/assets/engine/core/*.js`
+	/// joined in lexicographic order — the bytes `WebUIAssets.engine` embeds).
+	static var assetLabel: String { "WebUIAssets.engine (designer/assets/engine/core/30-event-delegator.js)" }
 
 	/// every entry of `var EVENT_TYPES = [...]`, in source order.
 	///
-	/// fails loudly when the file is missing or the array cannot be found: a
+	/// fails loudly when the engine is missing or the array cannot be found: a
 	/// pin test that skips is a pin test that cannot fail.
 	static func entries() throws -> [String] {
-		let url = assetURL
-		guard FileManager.default.fileExists(atPath: url.path) else {
-			throw VocabularyError.unreadable(url.path)
-		}
-		let source: String
-		do {
-			source = try String(contentsOf: url, encoding: .utf8)
-		} catch {
-			throw VocabularyError.unreadable("\(url.path): \(error)")
+		let source = WebUIAssets.engine
+		guard !source.isEmpty else {
+			throw VocabularyError.unreadable(assetLabel)
 		}
 
 		guard let declaration = source.range(of: "EVENT_TYPES") else {
-			throw VocabularyError.noDeclaration(url.path)
+			throw VocabularyError.noDeclaration(assetLabel)
 		}
 		let tail = source[declaration.upperBound...]
 		guard let open = tail.firstIndex(of: "["), let close = tail[open...].firstIndex(of: "]") else {
-			throw VocabularyError.noDeclaration(url.path)
+			throw VocabularyError.noDeclaration(assetLabel)
 		}
 		let body = tail[tail.index(after: open)..<close]
 
@@ -61,7 +54,7 @@ enum RuntimeEventVocabulary {
 				quote = character
 			}
 		}
-		guard !names.isEmpty else { throw VocabularyError.noDeclaration(url.path) }
+		guard !names.isEmpty else { throw VocabularyError.noDeclaration(assetLabel) }
 		return names
 	}
 
@@ -93,7 +86,7 @@ struct HTMLEventVocabularyTests {
 		for name in runtime {
 			#expect(
 				HTMLEvent.named.contains(where: { $0.rawValue == name }),
-				"HTMLEvent has no named case for the runtime event '\(name)' (designer/assets/webui-engine.js EVENT_TYPES)"
+				"HTMLEvent has no named case for the runtime event '\(name)' (designer/assets/engine/core/30-event-delegator.js EVENT_TYPES)"
 			)
 			#expect(HTMLEvent(rawValue: name).rawValue == name, "HTMLEvent round-trip changed '\(name)'")
 		}

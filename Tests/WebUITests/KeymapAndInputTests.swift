@@ -331,7 +331,7 @@ struct KeymapAndInputTests {
 
 	@Test("the engine delivers modified clicks and bails only on a native link")
 	func engineDeliversModifiedClicks() throws {
-		let engine = try Self.read("designer/assets/webui-engine.js")
+		let engine = WebUIAssets.engine
 		#expect(!engine.contains("if (event.metaKey || event.ctrlKey || event.shiftKey) return;"),
 			"the early modifier bailout is back — it swallows every modified click")
 		#expect(engine.contains("if ((event.metaKey || event.ctrlKey || event.shiftKey) && href) return;"),
@@ -342,7 +342,7 @@ struct KeymapAndInputTests {
 
 	@Test("the engine claims a keymap chord in the keydown task, before any frame")
 	func engineClaimsKeymapSynchronously() throws {
-		let engine = try Self.read("designer/assets/webui-engine.js")
+		let engine = WebUIAssets.engine
 		#expect(engine.contains("event.isComposing || event.keyCode === 229"),
 			"the IME guard is missing")
 		#expect(engine.contains("event.code || ''"))
@@ -364,12 +364,17 @@ struct KeymapAndInputTests {
 
 	@Test("the extension ships multi-mime clipboard and cross-container drag")
 	func extensionShipsTheBehaviors() throws {
-		let ext = try Self.read("designer/assets/webui-engine-ext.js")
+		let ext = WebUIClientModules.fragments["dnd"] ?? ""
+		#expect(!ext.isEmpty, "the dnd client module is not generated")
 		#expect(ext.contains("new ClipboardItem(payload)"))
 		#expect(ext.contains("ClipboardItem.supports"))
 		#expect(ext.contains("payload['text/plain']"))
 		#expect(ext.contains("BEHAVIORS['data-drag-source']"))
-		#expect(ext.contains("BEHAVIORS['data-drop-target']"))
+		// the drop-target no-op stub is gone: the `data-drag-source` binder
+		// resolves `[data-drop-target]` containers itself.
+		#expect(!ext.contains("BEHAVIORS['data-drop-target']"), "the no-op drop-target stub is back")
+		#expect(ext.contains("closest('[data-drop-target]')"))
+		#expect(ext.contains("getAttribute('data-drop-target')"))
 		#expect(ext.contains("webui-drop-line"))
 		#expect(ext.contains("scrollTop += dndScrollDir * 12"))
 		#expect(ext.contains("application/x-webui-drag"))

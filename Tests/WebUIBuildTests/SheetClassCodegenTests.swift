@@ -26,13 +26,13 @@ struct SheetClassCodegenTests {
 	// MARK: - the measured pin
 
 	/// the number moves only when the sheet does: the showcase extraction and
-	/// orphan purge in W1-I17 left 1,512 selectors. re-measure
+	/// orphan purge in W1-I17 left 1,511 selectors. re-measure
 	/// (`SheetClass+Generated.swift`'s `allCount`) rather than trusting this line.
-	@Test("the shipped sheet declares exactly 1,512 distinct class selectors")
+	@Test("the shipped sheet declares exactly 1,511 distinct class selectors")
 	func shippedSheetCount() throws {
 		let css = try #require(Self.sheet.isEmpty ? nil : Self.sheet)
 		let tokens = WebUIAssetTool.sheetClassTokens(in: css)
-		#expect(tokens.count == 1_512)
+		#expect(tokens.count == 1_511)
 		// a class name is collected once no matter how many rules use it.
 		#expect(Set(tokens).count == tokens.count)
 	}
@@ -111,17 +111,17 @@ struct SheetClassCodegenTests {
 		// spelling while `cssClass` is the protocol member.
 		#expect(source.contains("import WebUI\n"))
 		#expect(source.contains("public struct SheetClass: SheetClassToken, Sendable, Hashable {"))
-		#expect(source.contains("package static let allCount = 1512"))
+		#expect(source.contains("package static let allCount = 1511"))
 		#expect(source.contains("package static func allTokens() -> [String]"))
 
 		let emitted = source.components(separatedBy: "@inlinable public static var").count - 1
-		#expect(emitted == 1_512)
-		// the raw token list is the same 1,512 names, one per line.
+		#expect(emitted == 1_511)
+		// the raw token list is the same 1,511 names, one per line.
 		let listed = source
 			.split(separator: "\n", omittingEmptySubsequences: false)
 			.filter { $0.hasPrefix("\t\t\t\"") }
 			.count
-		#expect(listed == 1_512)
+		#expect(listed == 1_511)
 		#expect(source.hasSuffix("}\n"))
 	}
 

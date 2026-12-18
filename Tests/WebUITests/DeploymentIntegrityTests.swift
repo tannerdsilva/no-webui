@@ -2,6 +2,7 @@ import Foundation
 import Testing
 import WebUI
 import WebUIDesignSystem
+import WebUIWire
 
 // MARK: - Package root
 
@@ -61,9 +62,32 @@ func runtimeStringifiesKeydownModifiers() throws {
 
 @Test("composer submits on Enter; Shift+Enter inserts a newline")
 func runtimeComposerEnterSubmits() throws {
-	let js = WebUIAssets.engine
-	#expect(js.contains("closest('form.composer')"), "runtime lost the composer detection for Enter-to-send (Enter would just insert a newline)")
-	#expect(js.contains("requestSubmit"), "runtime lost the composer Enter submit path (Enter would never send the message)")
+	// the composer's Enter-to-submit is the forms feature module's
+	// `data-submit-on-enter` behavior, not a `form.composer` special case in the
+	// core engine: `plain` submits on Enter and leaves Shift+Enter to insert a
+	// newline; the bare legacy rule exempts a textarea; the IME guard and the
+	// `data-prevent-enter="false"` opt-out hold in every mode.
+	let engine = WebUIAssets.engine
+	#expect(!engine.contains("closest('form.composer')"), "the deleted form.composer Enter hack is back in the core engine")
+	#expect(!engine.contains("form.composer"), "the core engine still special-cases a composer form")
+	let forms = WebUIClientModules.fragments["forms"] ?? ""
+	#expect(!forms.isEmpty, "the forms client module is not generated")
+	#expect(forms.contains("BEHAVIORS['data-submit-on-enter']"), "the forms module lost the Enter-to-submit binder")
+	#expect(forms.contains("mode === 'plain'"), "the plain-mode branch is missing")
+	#expect(forms.contains("submit = !e.shiftKey;"), "plain mode must submit on Enter and let Shift+Enter insert a newline")
+	#expect(forms.contains("mode === 'meta'"), "the meta-mode branch is missing")
+	#expect(forms.contains("el.tagName !== 'TEXTAREA'"), "the legacy mode must leave a textarea exempt")
+	#expect(forms.contains("e.isComposing || e.keyCode === 229"), "the IME guard is missing")
+	#expect(forms.contains("getAttribute('data-prevent-enter') === 'false'"), "the per-control opt-out is missing")
+	#expect(forms.contains("form.requestSubmit()"), "the submit path must requestSubmit")
+	#expect(!forms.contains("form.composer"), "the composer hack must not survive in the forms module")
+	// the typed door serializes the same attribute: empty for the bare legacy
+	// rule, the mode name for plain/meta.
+	#expect(SubmitOnEnterAttribute.name == "data-submit-on-enter")
+	#expect(SubmitOnEnterAttribute.clientFeature == .forms)
+	#expect(SubmitOnEnter(mode: .plain).attribute().value == "plain")
+	#expect(SubmitOnEnter(mode: .meta).attribute().value == "meta")
+	#expect(SubmitOnEnter().attribute().value == "")
 }
 
 @Test("an empty fragment html removes the element (ElementRef.remove() contract)")

@@ -426,8 +426,9 @@ struct InteractiveIslandTests {
 	@Test("the plugin's export set and the engine's handler agree on the symbol")
 	func theWireAndTheEngineAgree() throws {
 		let plugin = try Self.source("Plugins/WebUIIslandPlugin/WebUIIslandPlugin.swift")
-		let engine = try Self.source("designer/assets/webui-engine.js")
+		let engine = WebUIClientModules.fragments["islands"] ?? ""
 
+		#expect(!engine.isEmpty, "the islands client module is not generated")
 		#expect(plugin.contains("\"webui_dispatch_event\""), "the plugin's canonical export set does not name the dispatch export")
 		#expect(engine.contains("'[data-island-action]'"), "the engine never resolves the action attribute")
 

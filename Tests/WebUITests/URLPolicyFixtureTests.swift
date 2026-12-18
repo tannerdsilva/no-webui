@@ -56,7 +56,7 @@ struct URLPolicyFixtureTests {
 
 	@Test("the js probe mirror matches the shipped engine verbatim")
 	func probeMirrorsRuntime() throws {
-		let runtime = try String(contentsOfFile: "designer/assets/webui-engine.js", encoding: .utf8)
+		let runtime = WebUIAssets.engine
 		let probe = try String(contentsOfFile: "designer/url-smoke.mjs", encoding: .utf8)
 		// the exact spans the probe must carry and the engine must carry —
 		// drift on either side breaks the pin.

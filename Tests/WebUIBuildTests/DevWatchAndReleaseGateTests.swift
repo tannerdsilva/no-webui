@@ -405,7 +405,9 @@ struct DevWatchAndReleaseGateTests {
 
 	@Test("the engine re-emits an unknown message type on document under its own type, comment-free")
 	func engineForwardsUnknown() throws {
-		let engine = try String(contentsOf: devxAsset("webui-engine.js"), encoding: .utf8)
+		// the assembled core (the nine `engine/core/*.js` partials) is the
+		// served engine; the flat legacy file is not read here.
+		let engine = WebUIAssets.engine
 		// the default arm of the dispatcher is what carries `dev-reload`: the
 		// frame's `type` becomes the DOM event name, on the engine's existing
 		// document channel — no second socket, and no per-type engine case.
@@ -417,13 +419,16 @@ struct DevWatchAndReleaseGateTests {
 
 	@Test("the seven JS surfaces stay inside the aggregate the charter pins")
 	func aggregateStaysInsideItsRatchet() throws {
-		let files = [
-			"webui-engine.js", "webui-engine-ext.js", "webui-shell.js", "webui-worker.js",
-			"webui-abi-surface.js", "webui-abi-link.js", "webui-dev-hud.js",
+		// the seven surfaces are the assembled core engine (the nine core
+		// partials joined, `WebUIAssets.engine`) plus the legacy extension asset
+		// (deleted with the flat files in W3-C2-SERVE), shell, worker, surface,
+		// link and dev-hud. the client modules are pinned per row in the budget
+		// plugin and join the aggregate in W3.
+		let surfaces = [
+			WebUIAssets.engine, WebUIAssets.engineExt, WebUIAssets.shell, WebUIAssets.worker,
+			WebUIAssets.surface, WebUIAssets.link, WebUIAssets.devHUD,
 		]
-		let total = try files.reduce(0) { sum, name in
-			sum + (try String(contentsOf: devxAsset(name), encoding: .utf8)).utf8.count
-		}
+		let total = surfaces.reduce(0) { $0 + $1.utf8.count }
 		#expect(total <= DevxPins.jsAggregate, "the seven JS surfaces measured \(total) raw bytes")
 	}
 
