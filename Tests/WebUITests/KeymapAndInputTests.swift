@@ -151,6 +151,11 @@ struct KeymapAndInputTests {
 			ignoresEditable: true
 		)
 		let encoded = try JSONEncoder().encode(optIn)
+		// the CodingKeys spelling is part of the wire contract: an encoder that
+		// omits the key (or renames it) silently drops the stored bit, yet a
+		// symmetric round-trip alone would not notice a renamed key.
+		let encodedJSON = String(decoding: encoded, as: UTF8.self)
+		#expect(encodedJSON.contains("\"ignoresEditable\":true"), "got \(encodedJSON)")
 		let decoded = try JSONDecoder().decode(KeyBinding.self, from: encoded)
 		#expect(decoded == optIn)
 		#expect(decoded.ignoresEditable == true)
@@ -160,6 +165,15 @@ struct KeymapAndInputTests {
 			action: "save",
 			component: ComponentID(seed: "editor")
 		)
+		// equality must see the bit, or `decoded == optIn` above is toothless:
+		// these two differ only in ignoresEditable.
+		let optInTwin = KeyBinding(
+			KeyChord(key: "s", mods: [.primary]),
+			action: "save",
+			component: ComponentID(seed: "editor"),
+			ignoresEditable: true
+		)
+		#expect(optInTwin != declining)
 		let defaultDecoded = try JSONDecoder().decode(KeyBinding.self, from: try JSONEncoder().encode(declining))
 		#expect(defaultDecoded.ignoresEditable == false)
 

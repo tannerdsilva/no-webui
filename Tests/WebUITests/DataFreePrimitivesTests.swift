@@ -48,6 +48,16 @@ struct Base64Tests {
 		#expect(Base64.decodeURL("-_8") == Base64.decodeURL("-_8")) // url alphabet accepted
 		#expect(Base64.decode("-_8") == nil) // standard decoder rejects url alphabet
 	}
+
+	@Test("url decode reads the url-safe alphabet with or without padding and refuses the standard one")
+	func urlDecodeVectors() {
+		// "-_8" is the url alphabet's spelling of [0xfb, 0xff]; the standard
+		// decoder cannot read it, and the url decoder cannot read "+/8".
+		#expect(Base64.decodeURL("-_8") == [0xfb, 0xff])
+		#expect(Base64.decodeURL("-_8=") == [0xfb, 0xff])
+		#expect(Base64.decodeURL("+/8") == nil)
+		#expect(Base64.decodeURL("!!") == nil)
+	}
 }
 
 // MARK: - JSONValue
@@ -117,6 +127,13 @@ struct JSONValueTests {
 		#expect(throws: JSONError.unexpectedEnd) { try JSONValue.parse("{\"a\"") }
 	}
 
+	@Test("an array cut off at a value or separator reports unexpectedEnd")
+	func arrayTruncatedIsUnexpectedEnd() {
+		#expect(throws: JSONError.unexpectedEnd) { try JSONValue.parse("[") }
+		#expect(throws: JSONError.unexpectedEnd) { try JSONValue.parse("[1") }
+		#expect(throws: JSONError.unexpectedEnd) { try JSONValue.parse("[1,") }
+	}
+
 	@Test("deep nesting is capped instead of overflowing the stack")
 	func nestingDepthCapped() throws {
 		// the boundary: 128 containers still parse...
@@ -128,6 +145,14 @@ struct JSONValueTests {
 		// objects count against the same budget.
 		let objTooDeep = String(repeating: "{\"a\":", count: 129) + String(repeating: "}", count: 129)
 		#expect(throws: JSONError.nestingTooDeep) { try JSONValue.parse(objTooDeep) }
+		// ...and an object at exactly 128 still parses.
+		let obj128 = String(repeating: "{\"a\":", count: 128) + "1" + String(repeating: "}", count: 128)
+		_ = try JSONValue.parse(obj128)
+		// mixed containers share the one budget: 64 arrays + 64 objects is 128.
+		let mixed128 = String(repeating: "[{\"a\":", count: 64) + "1" + String(repeating: "}]", count: 64)
+		_ = try JSONValue.parse(mixed128)
+		let mixed129 = String(repeating: "[{\"a\":", count: 64) + "{\"b\":" + "1" + "}" + String(repeating: "}]", count: 64)
+		#expect(throws: JSONError.nestingTooDeep) { try JSONValue.parse(mixed129) }
 	}
 
 	@Test("a wire-sized attack payload throws instead of crashing")
@@ -281,5 +306,115 @@ struct WSJSONCodecTests {
 		let fromBytes = try JSONValue.parse(String(decoding: outgoing.jsonBytes, as: UTF8.self))
 		let fromText = try JSONValue.parse(outgoing.jsonText)
 		#expect(fromBytes == fromText)
+	}
+
+	@Test("WSIncoming.navigate requires a url string and refuses a non-string one")
+	func navigateRequiresURL() {
+		let missing = #"{"type":"navigate","token":"tok-9"}"#
+		#expect(throws: WSMessageError.malformed("navigate requires a 'url' string")) {
+			try WSIncoming(jsonText: missing)
+		}
+		#expect(throws: WSMessageError.malformed("navigate requires a 'url' string")) {
+			try WSIncoming(jsonBytes: Array(missing.utf8))
+		}
+		#expect(throws: WSMessageError.malformed("navigate requires a 'url' string")) {
+			try WSIncoming(jsonText: #"{"type":"navigate","url":7}"#)
+		}
+		// the Decodable door rejects the missing required key as well.
+		#expect(throws: DecodingError.self) {
+			try JSONDecoder().decode(WSIncoming.self, from: Data(missing.utf8))
+		}
+	}
+
+	@Test("WSOutgoing.navigate escapes the url in the sorted compact bytes")
+	func outgoingNavigateEscapes() throws {
+		let url = "/a\"b\\c\n"
+		let expected = #"{"replace":true,"type":"navigate","url":"/a\"b\\c\n"}"#
+		let frame = WSOutgoing.navigate(url: url, replace: true)
+		#expect(frame.jsonText == expected, "got \(frame.jsonText)")
+		#expect(frame.jsonBytes == Array(expected.utf8))
+		guard case .object(let obj) = try JSONValue.parse(frame.jsonText) else {
+			Issue.record("expected a json object")
+			return
+		}
+		#expect(obj["url"] == .string(url))
+		#expect(obj["replace"] == .bool(true))
+		#expect(obj["type"] == .string("navigate"))
+	}
+}
+
+// MARK: - data-free wire sources
+
+@Suite("data-free wire sources")
+struct DataFreeSourceTests {
+	@Test("Base64 and JSONValue import no Foundation — the codecs are stdlib-only")
+	func codecsImportNoFoundation() throws {
+		let root = FrozenSurface.packageRoot()
+		for relative in ["Sources/WebUIWire/Base64.swift", "Sources/WebUIWire/JSONValue.swift"] {
+			let text = try String(contentsOf: root.appendingPathComponent(relative), encoding: .utf8)
+			let imports = text.split(separator: "\n")
+				.map { $0.trimmingCharacters(in: .whitespaces) }
+				.filter { $0.hasPrefix("import ") }
+			#expect(imports.isEmpty, "\(relative) imports a module: \(imports) — the data-free kernel must stay Foundation-free")
+			#expect(!text.contains("import Foundation"), "\(relative) imports Foundation")
+		}
+	}
+}
+
+// MARK: - Select.noRestore
+
+@Suite("select noRestore")
+struct SelectNoRestoreTests {
+	private let options = [SelectOption(value: "a", label: "A")]
+
+	@Test("noRestore emits data-no-restore in the frozen order ahead of class and control binding")
+	func attributeOrderWithBinding() {
+		let html = Select(
+			id: "status",
+			name: "n",
+			options: options,
+			class: "c",
+			noRestore: true,
+			onChange: { _ in }
+		).markup.html
+		#expect(
+			html == "<select id=\"status\" name=\"n\" data-no-restore class=\"c\" data-component-id=\"\(ComponentID(seed: "status").value)\" data-event=\"change\"><option value=\"a\">A</option></select>",
+			"got: \(html)"
+		)
+	}
+
+	@Test("Select.noRestore() outranks View.noRestore() and matches the init flag")
+	func methodOutranksViewModifier() {
+		let viaMethod = Select(id: "status", name: "n", options: options, class: "c").noRestore()
+		#expect(type(of: viaMethod) == Select.self, "View.noRestore() won over Select.noRestore()")
+		let viaInit = Select(id: "status", name: "n", options: options, class: "c", noRestore: true)
+		#expect(viaMethod.markup.html == viaInit.markup.html, "got: \(viaMethod.markup.html) vs \(viaInit.markup.html)")
+		#expect(viaMethod.markup.html.contains(" data-no-restore "))
+	}
+
+	@Test("noRestore(false) is a no-op and a default Select carries no marker")
+	func falseIsANoOp() {
+		let reference = Select(id: "status", name: "n", options: options, class: "c").markup.html
+		#expect(!reference.contains("data-no-restore"))
+		#expect(
+			Select(id: "status", name: "n", options: options, class: "c").noRestore(false).markup.html == reference,
+			"noRestore(false) changed the bytes"
+		)
+	}
+
+	@Test("typed id inits forward noRestore and seed the change binding")
+	func typedInitsForwardAndSeed() {
+		let target = AnchorTarget("panel")
+		let byTarget = Select(id: target, options: options, noRestore: true, onChange: { _ in }).markup.html
+		#expect(byTarget.contains("id=\"\(target.idToken)\""), "got: \(byTarget)")
+		#expect(byTarget.contains(" data-no-restore data-component-id"), "got: \(byTarget)")
+		#expect(
+			byTarget.contains("data-component-id=\"\(ComponentID(seed: target.idToken).value)\""),
+			"the change binding id is not seeded from the target id: \(byTarget)"
+		)
+		let local = ElementID()
+		let byLocal = Select(id: local, options: options, noRestore: true).markup.html
+		#expect(byLocal.contains("id=\"\(local.domID)\""), "got: \(byLocal)")
+		#expect(byLocal.contains(" data-no-restore>"), "got: \(byLocal)")
 	}
 }

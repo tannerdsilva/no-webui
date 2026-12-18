@@ -109,14 +109,18 @@ struct HandlerOutcomeTests {
 
     @Test("a navigate maps to one navigate frame")
     func navigateMapsToNavigate() {
-        guard case .navigate(let url, let replace)? = HandlerOutcome.navigate(to: "/dash", replace: true).wireMessages.first else {
+        let messages = HandlerOutcome.navigate(to: "/dash", replace: true).wireMessages
+        #expect(messages.count == 1, "a navigate must send exactly one frame, got \(messages)")
+        guard case .navigate(let url, let replace)? = messages.first else {
             Issue.record("expected a navigate frame")
             return
         }
         #expect(url == "/dash")
         #expect(replace)
 
-        guard case .navigate(let pushedURL, let pushedReplace)? = HandlerOutcome.navigate(to: "/next").wireMessages.first else {
+        let pushed = HandlerOutcome.navigate(to: "/next").wireMessages
+        #expect(pushed.count == 1, "a navigate must send exactly one frame, got \(pushed)")
+        guard case .navigate(let pushedURL, let pushedReplace)? = pushed.first else {
             Issue.record("expected a navigate frame")
             return
         }
