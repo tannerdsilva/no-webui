@@ -1,4 +1,7 @@
 // attrs: data-anchor data-anchor-to data-overlay-trigger data-overlay-hover data-overlay-context data-overlay-open-class data-webui-anchor-mode data-webui-layer data-open data-active data-submenu-for data-dismiss data-component-id
+    var BEHAVIORS = {};
+    var num = host.num;
+    var unreachable = host.unreachable;
     var aSeq = 0, mSeq = 0, sQueued = 0, aWatch = null, sPend = null, sTimer = null, tText = '', tTimer = null;
 
     function canAnchor() {
@@ -543,6 +546,9 @@
       popoverWatch.observe(document, { attributes: true, childList: true, subtree: true, attributeFilter: ['data-open'] });
     }
     document.addEventListener('click', onPopoverClick, true);
+    for (var behaviorName in BEHAVIORS) {
+      if (Object.prototype.hasOwnProperty.call(BEHAVIORS, behaviorName)) { host.behavior(behaviorName, BEHAVIORS[behaviorName]); }
+    }
     return function () {
       document.removeEventListener('click', onPopoverClick, true);
       document.removeEventListener('click', onOverlayClick, true);
