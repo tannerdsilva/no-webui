@@ -65,6 +65,8 @@ public struct WebUIDocument: View {
 	/// `HTMLClassValidator.onUndefined`. catches typo'd class names that
 	/// otherwise render silently unstyled. default false.
 	public let checkClasses: Bool
+	/// the theme scheme id a server-rendered page starts on (`data-scheme` on `<html>`).
+	public let scheme: String?
 
 	/// the designated storage initializer: one body, either pre-rendered markup
 	/// or a typed node materialized at render time. every public door forwards
@@ -95,7 +97,8 @@ public struct WebUIDocument: View {
 		pageScope: PageScope? = nil,
 		stylesheetURL: String? = DesignSystemAssets.stylesheetURL,
 		themeStylesheetURL: String? = nil,
-		checkClasses: Bool = false
+		checkClasses: Bool = false,
+		scheme: String? = nil
 	) {
 		self.title = title
 		self.body = body
@@ -125,6 +128,7 @@ public struct WebUIDocument: View {
 		self.stylesheetURL = pageScope.map { DesignSystemAssets.stylesheetURL(for: $0) } ?? stylesheetURL
 		self.themeStylesheetURL = themeStylesheetURL
 		self.checkClasses = checkClasses
+		self.scheme = scheme
 	}
 
 
@@ -155,7 +159,8 @@ public struct WebUIDocument: View {
 		pageScope: PageScope? = nil,
 		stylesheetURL: String? = DesignSystemAssets.stylesheetURL,
 		themeStylesheetURL: String? = nil,
-		checkClasses: Bool = false
+		checkClasses: Bool = false,
+		scheme: String? = nil
 	) {
 		self.init(
 			title: title,
@@ -183,7 +188,8 @@ public struct WebUIDocument: View {
 			pageScope: pageScope,
 			stylesheetURL: stylesheetURL,
 			themeStylesheetURL: themeStylesheetURL,
-			checkClasses: checkClasses
+			checkClasses: checkClasses,
+			scheme: scheme
 		)
 	}
 
@@ -226,7 +232,8 @@ public struct WebUIDocument: View {
 		pageScope: PageScope? = nil,
 		stylesheetURL: String? = DesignSystemAssets.stylesheetURL,
 		themeStylesheetURL: String? = nil,
-		checkClasses: Bool = false
+		checkClasses: Bool = false,
+		scheme: String? = nil
 	) {
 		self.init(
 			title: title,
@@ -254,7 +261,8 @@ public struct WebUIDocument: View {
 			pageScope: pageScope,
 			stylesheetURL: stylesheetURL,
 			themeStylesheetURL: themeStylesheetURL,
-			checkClasses: checkClasses
+			checkClasses: checkClasses,
+			scheme: scheme
 		)
 	}
 
@@ -269,6 +277,20 @@ public struct WebUIDocument: View {
 		return rendered.isEmpty ? nil : rendered
 	}
 
+	/// the localization this document binds; nil when it sets none of the fields,
+	/// so an ambient localized context is never silently overridden.
+	private var localizedOverride: WebUILocalization? {
+		guard strings != nil || locale != nil || direction != nil || dir != nil else { return nil }
+		let ambient = RenderContext.current?.localized
+		let resolvedDirection: Directionality = direction
+			?? (dir?.lowercased() == "rtl" ? .rtl : (dir?.lowercased() == "ltr" ? .ltr : (ambient?.direction ?? .ltr)))
+		return WebUILocalization(
+			strings: strings ?? ambient?.strings ?? .english,
+			locale: locale ?? lang,
+			direction: resolvedDirection
+		)
+	}
+
 	/// the body bytes this render emits and the document facts the same walk
 	/// harvested.
 	///
@@ -281,7 +303,17 @@ public struct WebUIDocument: View {
 		guard let bodyNode else { return (body, DocumentManifest()) }
 		var harvest: DocumentManifest? = DocumentManifest()
 		var bodyBuffer = HTMLBuffer()
-		bodyNode.render(into: &bodyBuffer, harvesting: &harvest)
+		if let override = localizedOverride {
+			// record the catalog in the router's per-session store, so a later
+			// `RenderContext.resuming` fragment render resumes it; this never
+			// installs a `RenderContext`.
+			RenderContext.current?.adopt(override)
+			RenderContext.$documentLocalized.withValue(override) {
+				bodyNode.render(into: &bodyBuffer, harvesting: &harvest)
+			}
+		} else {
+			bodyNode.render(into: &bodyBuffer, harvesting: &harvest)
+		}
 		return (.rendered(bodyBuffer.finish()), harvest ?? DocumentManifest())
 	}
 
@@ -415,7 +447,9 @@ public struct WebUIDocument: View {
 			themeStylesheetURL: themeStylesheetURL,
 			// inline mode carries the sheet in rawStyles (see the rawStyles
 			// block above) — the missing-sheet diagnostics must stay quiet
-			inlinedComponentStyles: stylesheetURL == nil
+			inlinedComponentStyles: stylesheetURL == nil,
+			scheme: scheme,
+			themeMode: Self.documentThemeMode(theme.defaultMode, scheme: scheme)
 		)
 		let html = doc.markup.html
 		if checkClasses {
@@ -429,6 +463,17 @@ public struct WebUIDocument: View {
 			HTMLClassValidator.report(html: html, extra: extra)
 		}
 		buffer.append(html)
+	}
+
+	/// `.light` → `.light`, `.dark` → `.dark`; `.automatic` emits nothing unless the
+	/// server pinned a catalog scheme, where the attribute-scoped sheet needs
+	/// `data-theme="system"` to match before script runs.
+	private static func documentThemeMode(_ mode: ThemeMode, scheme: String?) -> DocumentThemeMode? {
+		switch mode {
+		case .light: return .light
+		case .dark: return .dark
+		case .automatic: return scheme == nil ? nil : .system
+		}
 	}
 
 	/// the classes an attached ``StyleSheet`` declares, read with the validator's

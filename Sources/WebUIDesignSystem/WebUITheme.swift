@@ -316,9 +316,12 @@ public struct WebUITheme: Sendable, Equatable, Codable {
 				// in dark mode, so a `color-scheme` declaration here would restate what the
 				// media query just said, and an alias already resolves on the base `:root`.
 				Self.openPart(&wrotePart, into: &buffer)
+				CSSLine.darkBlockOpen(into: &buffer)
+				dark.writeDeclarations(indent: 1, into: &buffer)
+				CSSLine.blockClose(indent: 0, into: &buffer)
+				Self.openPart(&wrotePart, into: &buffer)
 				CSSLine.mediaOpen("prefers-color-scheme: dark", into: &buffer)
-				CSSLine.newline(indent: 1, into: &buffer)
-				CSSLine.blockOpen(":root", into: &buffer)
+				CSSLine.mediaDarkBlockOpen(into: &buffer)
 				dark.writeDeclarations(indent: 2, into: &buffer)
 				CSSLine.blockClose(indent: 1, into: &buffer)
 				CSSLine.blockClose(indent: 0, into: &buffer)
@@ -574,6 +577,19 @@ private enum CSSLine {
 	static func blockOpen(_ selector: String, into buffer: inout [UInt8]) {
 		buffer.append(contentsOf: selector.utf8)
 		writeStatic(" {", into: &buffer)
+	}
+
+	/// `:root[data-theme="dark"] {`, no leading newline (the caller opened the line).
+	@inline(__always)
+	static func darkBlockOpen(into buffer: inout [UInt8]) {
+		writeStatic(":root[data-theme=\"dark\"] {", into: &buffer)
+	}
+
+	/// `:root:not([data-theme="light"]) {` on its own line at indent 1.
+	@inline(__always)
+	static func mediaDarkBlockOpen(into buffer: inout [UInt8]) {
+		newline(indent: 1, into: &buffer)
+		writeStatic(":root:not([data-theme=\"light\"]) {", into: &buffer)
 	}
 
 	/// `:root[data-scheme="…"][data-theme="…"] {`, on the caller's new line.

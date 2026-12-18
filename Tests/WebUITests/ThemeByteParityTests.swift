@@ -239,6 +239,11 @@ struct ThemeByteParityDocumentTests {
 // captured from the string door before it was re-derived from the streamed
 // bytes; the literals sit at the left margin so the raw string carries them
 // unchanged.
+//
+// the `.root` golden carries the dual dark selector (C4 §2.1): an explicit
+// `:root[data-theme="dark"]` block and a `@media (prefers-color-scheme: dark)`
+// pass scoped to `:root:not([data-theme="light"])`, both carrying the dark
+// palette alone.
 
 private let rootGolden = #"""
 :root {
@@ -251,8 +256,13 @@ private let rootGolden = #"""
   --fg: var(--color-text);
 }
 
+:root[data-theme="dark"] {
+  --color-bg: #101014;
+  --chat-user-bubble: #1a1a1e;
+}
+
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
     --color-bg: #101014;
     --chat-user-bubble: #1a1a1e;
   }
