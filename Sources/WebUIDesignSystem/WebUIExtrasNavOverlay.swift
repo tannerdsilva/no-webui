@@ -65,12 +65,12 @@ enum NavChildIdentity: Sendable {
 	}
 
 	/// the routing pair this identity wires — none without a handler.
-	func wire(_ handler: EventHandler?, event: HTMLEvent = .click) -> [ElementAttribute] {
+	func wire(_ handler: OutcomeHandler?, event: HTMLEvent = .click) -> [ElementAttribute] {
 		switch self {
 			case .legacy(let base):
-				return wiredControlAttributeList(id: base, event: event, handler: handler)
+				return wiredControlAttributeList(id: base, event: event, outcome: handler)
 			case .token(let token):
-				return wiredControlAttributeList(token: token, event: event, handler: handler)
+				return wiredControlAttributeList(token: token, event: event, outcome: handler)
 		}
 	}
 }
@@ -95,20 +95,20 @@ public struct WebUIBottomNav: View {
     /// the identity the items derive from — a caller-spelled string or a typed
     /// target. when set with `onSelect` each item self-wires.
     let identity: NavChildIdentity?
-    public let onSelect: EventHandler?
+    public let onSelect: OutcomeHandler?
     /// the caller-spelled base id, when the string door built this value.
     public var id: String? { identity?.baseID }
-    public init(items: [Item], id: String? = nil, onSelect: EventHandler? = nil) {
+    public init(items: [Item], id: String? = nil, onSelect: OutcomeHandler? = nil) {
         self.items = items; self.identity = id.map(NavChildIdentity.legacy); self.onSelect = onSelect
     }
 
     /// the typed door: one target names the bar, and every item folds out of it.
-    public init(items: [Item], target: some DOMTarget, onSelect: EventHandler? = nil) {
+    public init(items: [Item], target: some DOMTarget, onSelect: OutcomeHandler? = nil) {
         self.items = items; self.identity = .token(target.token); self.onSelect = onSelect
     }
 
     /// the typed door for a bar named by a declaration site.
-    public init(items: [Item], target: ElementID, onSelect: EventHandler? = nil) {
+    public init(items: [Item], target: ElementID, onSelect: OutcomeHandler? = nil) {
         self.items = items; self.identity = .token(target.token); self.onSelect = onSelect
     }
 
@@ -165,7 +165,7 @@ public struct WebUIFab: View {
     public let size: ControlSize
     public let extended: Bool
     public let id: String?
-    public let onTap: EventHandler?
+    public let onTap: OutcomeHandler?
     /// this component's own class for a shared size — the sheet's bytes are
     /// unchanged for sm/md/lg; xl forwards the same pattern (a theme can honor it).
     private static func classFor(_ size: ControlSize) -> String {
@@ -179,7 +179,7 @@ public struct WebUIFab: View {
 
 
     public init(_ label: String? = nil, icon: IconName, tone: Tone = .primary,
-                size: ControlSize = .md, extended: Bool = false, id: String? = nil, onTap: EventHandler? = nil) {
+                size: ControlSize = .md, extended: Bool = false, id: String? = nil, onTap: OutcomeHandler? = nil) {
         self.label = label; self.icon = icon; self.tone = tone
         self.size = size; self.extended = extended; self.id = id; self.onTap = onTap
     }
@@ -190,7 +190,7 @@ public struct WebUIFab: View {
         var root: [ElementAttribute] = [.class(ClassName(classes))]
         if let id {
             root.append(.id(id))
-            root.append(contentsOf: wiredControlAttributeList(id: id, event: .click, handler: onTap))
+            root.append(contentsOf: wiredControlAttributeList(id: id, event: .click, outcome: onTap))
         }
         root.append(.aria([.label(label ?? "")]))
         return Element(.button, root) {
@@ -320,18 +320,18 @@ public struct WebUISplitButton: View {
     /// handler for main/caret clicks; the main button carries the `main` slot
     /// (the typed door folds the same slot out of its token), the caret the
     /// `caret` one (`event.data["targetId"]`).
-    public let onSelect: EventHandler?
-    public init(_ label: String, caret: Bool = true, id: String? = nil, onSelect: EventHandler? = nil) {
+    public let onSelect: OutcomeHandler?
+    public init(_ label: String, caret: Bool = true, id: String? = nil, onSelect: OutcomeHandler? = nil) {
         self.label = label; self.caret = caret; self.identity = id.map(NavChildIdentity.legacy); self.onSelect = onSelect
     }
 
     /// the typed door: one target names the group, and both segments fold out of it.
-    public init(_ label: String, caret: Bool = true, target: some DOMTarget, onSelect: EventHandler? = nil) {
+    public init(_ label: String, caret: Bool = true, target: some DOMTarget, onSelect: OutcomeHandler? = nil) {
         self.label = label; self.caret = caret; self.identity = .token(target.token); self.onSelect = onSelect
     }
 
     /// the typed door for a group named by a declaration site.
-    public init(_ label: String, caret: Bool = true, target: ElementID, onSelect: EventHandler? = nil) {
+    public init(_ label: String, caret: Bool = true, target: ElementID, onSelect: OutcomeHandler? = nil) {
         self.label = label; self.caret = caret; self.identity = .token(target.token); self.onSelect = onSelect
     }
 
@@ -439,18 +439,18 @@ public struct WebUIAccordion: View {
     /// the caller-spelled base id, when the string door built this value.
     public var id: String? { identity?.baseID }
     /// handler for item toggles; each header carries the `item` slot at its index.
-    public let onToggle: EventHandler?
-    public init(items: [Item], appearance: Appearance = .default_, id: String? = nil, onToggle: EventHandler? = nil) {
+    public let onToggle: OutcomeHandler?
+    public init(items: [Item], appearance: Appearance = .default_, id: String? = nil, onToggle: OutcomeHandler? = nil) {
         self.items = items; self.appearance = appearance; self.identity = id.map(NavChildIdentity.legacy); self.onToggle = onToggle
     }
 
     /// the typed door: one target names the accordion, and every header folds out of it.
-    public init(items: [Item], appearance: Appearance = .default_, target: some DOMTarget, onToggle: EventHandler? = nil) {
+    public init(items: [Item], appearance: Appearance = .default_, target: some DOMTarget, onToggle: OutcomeHandler? = nil) {
         self.items = items; self.appearance = appearance; self.identity = .token(target.token); self.onToggle = onToggle
     }
 
     /// the typed door for an accordion named by a declaration site.
-    public init(items: [Item], appearance: Appearance = .default_, target: ElementID, onToggle: EventHandler? = nil) {
+    public init(items: [Item], appearance: Appearance = .default_, target: ElementID, onToggle: OutcomeHandler? = nil) {
         self.items = items; self.appearance = appearance; self.identity = .token(target.token); self.onToggle = onToggle
     }
 
@@ -498,23 +498,23 @@ public struct WebUIActionSheet: View {
     let identity: NavChildIdentity?
     /// the caller-spelled base id, when the string door built this value.
     public var id: String? { identity?.baseID }
-    public let onSelect: EventHandler?
+    public let onSelect: OutcomeHandler?
     public init(title: String? = nil, sub: String? = nil, actions: [Action], cancel: String = WebUIStrings.english.cancel,
-                id: String? = nil, onSelect: EventHandler? = nil) {
+                id: String? = nil, onSelect: OutcomeHandler? = nil) {
         self.title = title; self.sub = sub; self.actions = actions; self.cancel = cancel
         self.identity = id.map(NavChildIdentity.legacy); self.onSelect = onSelect
     }
 
     /// the typed door: one target names the sheet, and every row folds out of it.
     public init(title: String? = nil, sub: String? = nil, actions: [Action], cancel: String = WebUIStrings.english.cancel,
-                target: some DOMTarget, onSelect: EventHandler? = nil) {
+                target: some DOMTarget, onSelect: OutcomeHandler? = nil) {
         self.title = title; self.sub = sub; self.actions = actions; self.cancel = cancel
         self.identity = .token(target.token); self.onSelect = onSelect
     }
 
     /// the typed door for a sheet named by a declaration site.
     public init(title: String? = nil, sub: String? = nil, actions: [Action], cancel: String = WebUIStrings.english.cancel,
-                target: ElementID, onSelect: EventHandler? = nil) {
+                target: ElementID, onSelect: OutcomeHandler? = nil) {
         self.title = title; self.sub = sub; self.actions = actions; self.cancel = cancel
         self.identity = .token(target.token); self.onSelect = onSelect
     }
@@ -615,35 +615,40 @@ public struct WebUILightbox: View {
     public let image: String
     public let caption: String?
     public let count: String?
+    /// when true the frame is a full-screen dialog: adds `.lightbox--modal`
+    /// (`position: fixed; inset: 0; z-index: var(--z-modal)`); `role=dialog` /
+    /// `aria-modal` stay as today (`:650–651`).
+    public let modal: Bool
     /// the identity the frame and its three tools fold out of — a caller-spelled
     /// string or a typed target. when set with `onNavigate` the tools self-wire
     /// (the `prev`, `next` and `close` slots).
     let identity: NavChildIdentity?
     /// the caller-spelled base id, when the string door built this value.
     public var id: String? { identity?.baseID }
-    public let onNavigate: EventHandler?
+    public let onNavigate: OutcomeHandler?
     public init(image: String, caption: String? = nil, count: String? = nil,
-                id: String? = nil, onNavigate: EventHandler? = nil) {
-        self.image = image; self.caption = caption; self.count = count
+                modal: Bool = false, id: String? = nil, onNavigate: OutcomeHandler? = nil) {
+        self.image = image; self.caption = caption; self.count = count; self.modal = modal
         self.identity = id.map(NavChildIdentity.legacy); self.onNavigate = onNavigate
     }
 
     /// the typed door: one target names the frame, and every tool folds out of it.
     public init(image: String, caption: String? = nil, count: String? = nil,
-                target: some DOMTarget, onNavigate: EventHandler? = nil) {
-        self.image = image; self.caption = caption; self.count = count
+                modal: Bool = false, target: some DOMTarget, onNavigate: OutcomeHandler? = nil) {
+        self.image = image; self.caption = caption; self.count = count; self.modal = modal
         self.identity = .token(target.token); self.onNavigate = onNavigate
     }
 
     /// the typed door for a frame named by a declaration site.
     public init(image: String, caption: String? = nil, count: String? = nil,
-                target: ElementID, onNavigate: EventHandler? = nil) {
-        self.image = image; self.caption = caption; self.count = count
+                modal: Bool = false, target: ElementID, onNavigate: OutcomeHandler? = nil) {
+        self.image = image; self.caption = caption; self.count = count; self.modal = modal
         self.identity = .token(target.token); self.onNavigate = onNavigate
     }
 
     public var body: some View {
         var root: [ElementAttribute] = [.sheetClass(SheetClass.lightbox)]
+        if modal { root.append(.sheetClass(SheetClass.lightboxModal)) }
         if let identity, let onNavigate {
             root.append(contentsOf: identity.wire(onNavigate))
         }
@@ -737,13 +742,13 @@ public struct WebUIDropdown: View {
     /// `id="<id>"` and `data-component-id="<id>"` — no `-trigger` suffix, so
     /// the id the engine dispatches to is the id the caller keyed on.
     public let id: String?
-    public let onSelect: EventHandler?
+    public let onSelect: OutcomeHandler?
     /// declared anchor placement; `nil` keeps the server-driven bytes.
     public let placement: AnchorPlacement?
 
     /// a component-rendered text trigger: `trigger` plus the chevron, inside
     /// the button that is the click boundary.
-    public init(_ trigger: String, id: String? = nil, onSelect: EventHandler? = nil,
+    public init(_ trigger: String, id: String? = nil, onSelect: OutcomeHandler? = nil,
                 isOpen: Bool = false, placement: AnchorPlacement? = nil,
                 @ViewBuilder content: () -> ViewNode) {
         self.trigger = trigger; self.triggerViews = .empty
@@ -760,7 +765,7 @@ public struct WebUIDropdown: View {
     /// exactly that id. pass `id:` + `onSelect:` only when the framework should
     /// register the handler too — this form emits no attributes of its own, so
     /// the markup carrying the matching `data-component-id` stays the caller's.
-    public init(id: String? = nil, onSelect: EventHandler? = nil, isOpen: Bool = false,
+    public init(id: String? = nil, onSelect: OutcomeHandler? = nil, isOpen: Bool = false,
                 placement: AnchorPlacement? = nil,
                 @ViewBuilder trigger: () -> ViewNode,
                 @ViewBuilder panel: () -> ViewNode) {
@@ -773,7 +778,7 @@ public struct WebUIDropdown: View {
         // register-only: the caller owns the attributes, so the canonical
         // routing string is discarded and only the registration is kept.
         if placement == nil, let id, let onSelect, var context = RenderContext.current {
-            context.register(handler: onSelect, for: ComponentID(seed: id))
+            context.register(outcome: onSelect, for: ComponentID(seed: id))
         }
     }
 
@@ -788,7 +793,7 @@ public struct WebUIDropdown: View {
             if let id {
                 triggerAttrs.append(.id(id))
                 if placement == nil {
-                    triggerAttrs.append(contentsOf: wiredControlAttributeList(id: id, event: .click, handler: onSelect))
+                    triggerAttrs.append(contentsOf: wiredControlAttributeList(id: id, event: .click, outcome: onSelect))
                 }
             }
             if placement != nil {
@@ -855,25 +860,25 @@ public struct WebUIComboBox: View {
     /// the identity the options derive from — a caller-spelled string or a
     /// typed target. when set with `onChange` each option self-wires.
     let identity: NavChildIdentity?
-    public let onChange: EventHandler?
+    public let onChange: OutcomeHandler?
     /// the caller-spelled base id, when the string door built this value.
     public var id: String? { identity?.baseID }
     public init(placeholder: String = "", options: [Option], emptyMessage: String = WebUIStrings.english.noMatches,
-                id: String? = nil, onChange: EventHandler? = nil) {
+                id: String? = nil, onChange: OutcomeHandler? = nil) {
         self.placeholder = placeholder; self.options = options; self.emptyMessage = emptyMessage
         self.identity = id.map(NavChildIdentity.legacy); self.onChange = onChange
     }
 
     /// the typed door: one target names the box, and every option folds out of it.
     public init(placeholder: String = "", options: [Option], emptyMessage: String = WebUIStrings.english.noMatches,
-                target: some DOMTarget, onChange: EventHandler? = nil) {
+                target: some DOMTarget, onChange: OutcomeHandler? = nil) {
         self.placeholder = placeholder; self.options = options; self.emptyMessage = emptyMessage
         self.identity = .token(target.token); self.onChange = onChange
     }
 
     /// the typed door for a box named by a declaration site.
     public init(placeholder: String = "", options: [Option], emptyMessage: String = WebUIStrings.english.noMatches,
-                target: ElementID, onChange: EventHandler? = nil) {
+                target: ElementID, onChange: OutcomeHandler? = nil) {
         self.placeholder = placeholder; self.options = options; self.emptyMessage = emptyMessage
         self.identity = .token(target.token); self.onChange = onChange
     }
@@ -927,11 +932,11 @@ public struct WebUICommandPalette: View {
     /// the identity the command rows derive from — a caller-spelled string or a
     /// typed target. when set with `onSelect` each command self-wires.
     let identity: NavChildIdentity?
-    public let onSelect: EventHandler?
+    public let onSelect: OutcomeHandler?
     /// the caller-spelled base id, when the string door built this value.
     public var id: String? { identity?.baseID }
     public init(commands: [Command], placeholder: String = WebUIStrings.english.typeACommand, footer: String? = nil,
-                id: String? = nil, onSelect: EventHandler? = nil) {
+                id: String? = nil, onSelect: OutcomeHandler? = nil) {
         self.commands = commands; self.placeholder = placeholder; self.footer = footer
         self.identity = id.map(NavChildIdentity.legacy); self.onSelect = onSelect
     }
@@ -939,14 +944,14 @@ public struct WebUICommandPalette: View {
     /// the typed door: one target names the palette, and every command row
     /// folds out of it.
     public init(commands: [Command], placeholder: String = WebUIStrings.english.typeACommand, footer: String? = nil,
-                target: some DOMTarget, onSelect: EventHandler? = nil) {
+                target: some DOMTarget, onSelect: OutcomeHandler? = nil) {
         self.commands = commands; self.placeholder = placeholder; self.footer = footer
         self.identity = .token(target.token); self.onSelect = onSelect
     }
 
     /// the typed door for a palette named by a declaration site.
     public init(commands: [Command], placeholder: String = WebUIStrings.english.typeACommand, footer: String? = nil,
-                target: ElementID, onSelect: EventHandler? = nil) {
+                target: ElementID, onSelect: OutcomeHandler? = nil) {
         self.commands = commands; self.placeholder = placeholder; self.footer = footer
         self.identity = .token(target.token); self.onSelect = onSelect
     }
@@ -1070,7 +1075,7 @@ public struct WebUIScrollTop: View {
     public let icon: IconName
     public let label: String
     public let id: String?
-    public let onTap: EventHandler?
+    public let onTap: OutcomeHandler?
     /// the element id the affordance scrolls to. `nil` is the document top —
     /// the affordance's own promise — carried as the empty `data-scroll-to`
     /// value the engine reads as the window.
@@ -1081,7 +1086,7 @@ public struct WebUIScrollTop: View {
         icon: IconName = .arrowUp,
         label: String = WebUIStrings.english.backToTop,
         id: String? = nil,
-        onTap: EventHandler? = nil,
+        onTap: OutcomeHandler? = nil,
         scrollToID: String? = nil
     ) {
         self.progress = progress
@@ -1095,7 +1100,7 @@ public struct WebUIScrollTop: View {
     public func render(into buffer: inout HTMLBuffer) {
         let attrs: String
         if let id, let onTap {
-            attrs = wiredControlAttributes(id: id, event: .click, handler: onTap)
+            attrs = wiredControlAttributes(id: id, event: .click, outcome: onTap)
         } else {
             attrs = ""
         }

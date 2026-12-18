@@ -14,11 +14,8 @@ import WebUIDesignSystem
 // the conversion. the geometry pin covers the split view's desktop attributes
 // (the Phase-1 pane contract the engine's binder reads).
 
-private func tapHandler(_ event: EventData) async -> [FragmentUpdate] { [] }
-
-/// the outcome-door twin: `NavigationStack.onNavigate` and `List.onSelect` were
-/// migrated to `OutcomeHandler` (C1 §4.2); every other `tapHandler` caller keeps
-/// its `[FragmentUpdate]` signature.
+/// the outcome-door handler: every nav/overlay/shell component takes an
+/// `OutcomeHandler` (C1 §4.2, §4.5).
 private func tapOutcome(_ event: EventData) async -> HandlerOutcome { .fragments([]) }
 
 /// the dock-rail and tab-strip fixtures: both components take the caller's
@@ -67,14 +64,14 @@ private let menuItems: [MenuItem<String>] = [
 @Test func bottomNavRendersExactBytes() {
     let html = WebUIBottomNav(
         items: [.init("Home", icon: .settings, badge: "3", active: true), .init("Other", icon: .x)],
-        id: "bn", onSelect: tapHandler
+        id: "bn", onSelect: tapOutcome
     ).markup.html
     #expect(html == ##"""
     <nav class="bottom-nav" data-component-id="\##(ComponentID(seed: "bn").value)" data-event="click" aria-label="Primary"><a class="bottom-nav__item bottom-nav__item--active" id="bn-item-0" href="#"><span class="bottom-nav__icon"><svg class="icon icon--md" viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="butt" stroke-linejoin="miter" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></span><span class="bottom-nav__badge">3</span><span class="bottom-nav__label">Home</span></a><a class="bottom-nav__item" id="bn-item-1" href="#"><span class="bottom-nav__icon"><svg class="icon icon--md" viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="butt" stroke-linejoin="miter" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></span><span class="bottom-nav__label">Other</span></a></nav>
     """##)
 }
 @Test func fabRendersExactBytes() {
-    let html = WebUIFab("New", icon: .x, tone: .danger, size: .lg, extended: true, id: "fab", onTap: tapHandler).markup.html
+    let html = WebUIFab("New", icon: .x, tone: .danger, size: .lg, extended: true, id: "fab", onTap: tapOutcome).markup.html
     #expect(html == ##"""
     <button class="fab fab--danger fab--lg fab--extended" id="fab" data-component-id="\##(ComponentID(seed: "fab").value)" data-event="click" aria-label="New"><span class="fab__icon"><svg class="icon icon--md" viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="butt" stroke-linejoin="miter" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></span><span class="fab__label">New</span></button>
     """##)
@@ -105,7 +102,7 @@ private let menuItems: [MenuItem<String>] = [
     """##)
 }
 @Test func splitButtonRendersExactBytes() {
-    let html = WebUISplitButton("Save", caret: true, id: "sb", onSelect: tapHandler).markup.html
+    let html = WebUISplitButton("Save", caret: true, id: "sb", onSelect: tapOutcome).markup.html
     #expect(html == ##"""
     <div class="split-button" data-component-id="\##(ComponentID(seed: "sb").value)" data-event="click"><button class="button button--primary" id="sb-main">Save</button><button class="button button--primary button--caret" id="sb-caret" aria-label="Options">▾</button></div>
     """##)
@@ -123,7 +120,7 @@ private let menuItems: [MenuItem<String>] = [
 @Test func accordionRendersExactBytes() {
     let html = WebUIAccordion(
         items: [.init("One", open: true, content: { Text("body") }), .init("Two", content: { Text("b2") })],
-        appearance: .card, id: "acc", onToggle: tapHandler
+        appearance: .card, id: "acc", onToggle: tapOutcome
     ).markup.html
     #expect(html == ##"""
     <div class="accordion accordion--card" data-component-id="\##(ComponentID(seed: "acc").value)" data-event="click"><div class="accordion__item accordion__item--open"><button class="accordion__header" id="acc-item-0" aria-expanded="true"><span class="accordion__chevron"></span>One</button><div class="accordion__body">body</div></div><div class="accordion__item"><button class="accordion__header" id="acc-item-1" aria-expanded="false"><span class="accordion__chevron"></span>Two</button><div class="accordion__body">b2</div></div></div>
@@ -138,7 +135,7 @@ private let menuItems: [MenuItem<String>] = [
 @Test func actionSheetRendersExactBytes() {
     let html = WebUIActionSheet(title: "T", sub: "S", actions: [
         .init("Delete", destructive: true), .init("Keep"),
-    ], cancel: "Nope", id: "as", onSelect: tapHandler).markup.html
+    ], cancel: "Nope", id: "as", onSelect: tapOutcome).markup.html
     #expect(html == ##"""
     <div class="action-sheet" data-component-id="\##(ComponentID(seed: "as").value)" data-event="click" role="menu"><div class="action-sheet__header"><div class="action-sheet__title">T</div><div class="action-sheet__sub">S</div></div><button class="action-sheet__item action-sheet__item--destructive" id="as-item-0" role="menuitem">Delete</button><button class="action-sheet__item" id="as-item-1" role="menuitem">Keep</button><div class="action-sheet__divider"></div><button class="action-sheet__cancel" id="as-cancel">Nope</button></div>
     """##)
@@ -150,7 +147,7 @@ private let menuItems: [MenuItem<String>] = [
     """##)
 }
 @Test func lightboxRendersExactBytes() {
-    let html = WebUILightbox(image: "/i.png", caption: "Cap", count: "1/3", id: "lb", onNavigate: tapHandler).markup.html
+    let html = WebUILightbox(image: "/i.png", caption: "Cap", count: "1/3", id: "lb", onNavigate: tapOutcome).markup.html
     #expect(html == ##"""
     <div class="lightbox" data-component-id="\##(ComponentID(seed: "lb").value)" data-event="click" role="dialog" aria-modal="true"><div class="lightbox__stage"><img class="lightbox__img" src="/i.png" alt="Cap"></div><div class="lightbox__toolbar"><div class="lightbox__counter">1/3</div><button class="lightbox__tool" id="lb-prev" aria-label="Previous">‹</button><button class="lightbox__tool" id="lb-next" aria-label="Next">›</button><button class="lightbox__close" id="lb-close" aria-label="Close">×</button></div><div class="lightbox__caption">Cap</div></div>
     """##)
@@ -162,13 +159,13 @@ private let menuItems: [MenuItem<String>] = [
     """##)
 }
 @Test func dropdownRendersExactBytes() {
-    let html = WebUIDropdown("Pick", id: "dd", onSelect: tapHandler, isOpen: true) { Text("item") }.markup.html
+    let html = WebUIDropdown("Pick", id: "dd", onSelect: tapOutcome, isOpen: true) { Text("item") }.markup.html
     #expect(html == ##"""
     <div class="dropdown dropdown--open"><button class="dropdown__trigger" id="dd" data-component-id="\##(ComponentID(seed: "dd").value)" data-event="click" aria-expanded="true">Pick<span class="dropdown__chevron">▾</span></button><div class="dropdown__panel">item</div></div>
     """##)
 }
 @Test func comboBoxRendersExactBytes() {
-    let html = WebUIComboBox(placeholder: "Type", options: [.init("A", selected: true), .init("B", value: "b")], id: "cb", onChange: tapHandler).markup.html
+    let html = WebUIComboBox(placeholder: "Type", options: [.init("A", selected: true), .init("B", value: "b")], id: "cb", onChange: tapOutcome).markup.html
     #expect(html == ##"""
     <div class="combo" data-component-id="\##(ComponentID(seed: "cb").value)" data-event="click" data-filter-list><div class="combo__input"><input type="text" placeholder="Type"><span class="dropdown__chevron">▾</span></div><div class="combo__panel" data-dismiss data-roving><div class="combo__option combo__option--selected" id="cb-opt-0" tabindex="-1" role="option" aria-selected="true">A</div><div class="combo__option" id="cb-opt-1" tabindex="-1" role="option" aria-selected="false">B</div></div></div>
     """##)
@@ -177,7 +174,7 @@ private let menuItems: [MenuItem<String>] = [
     let html = WebUICommandPalette(commands: [
         .init("Open", group: "File", shortcut: "Cmd O"), .init("Close", group: "File"),
         .init("About", group: "Help"),
-    ], placeholder: "Type", footer: "foot", id: "cp", onSelect: tapHandler).markup.html
+    ], placeholder: "Type", footer: "foot", id: "cp", onSelect: tapOutcome).markup.html
     #expect(html == ##"""
     <div class="command-palette" data-component-id="\##(ComponentID(seed: "cp").value)" data-event="click" data-dismiss data-filter-list role="dialog" aria-modal="true"><div class="command-palette__input"><input type="text" placeholder="Type"></div><div class="command-palette__results" data-roving><div class="command-palette__group"><div class="command-palette__group-label">File</div><div class="command-palette__item" id="cp-cmd-0" tabindex="-1"><span class="command-palette__item-label">Open</span><kbd>Cmd O</kbd></div><div class="command-palette__item" id="cp-cmd-1" tabindex="-1"><span class="command-palette__item-label">Close</span></div></div><div class="command-palette__group"><div class="command-palette__group-label">Help</div><div class="command-palette__item" id="cp-cmd-2" tabindex="-1"><span class="command-palette__item-label">About</span></div></div></div><div class="command-palette__footer">foot</div></div>
     """##)
@@ -189,7 +186,7 @@ private let menuItems: [MenuItem<String>] = [
     """##)
 }
 @Test func scrollTopKeepsItsRendererAndBytes() {
-    let html = WebUIScrollTop(progress: 0.4, id: "to-top", onTap: tapHandler).markup.html
+    let html = WebUIScrollTop(progress: 0.4, id: "to-top", onTap: tapOutcome).markup.html
     #expect(html == ##"""
     <button class="scroll-top scroll-top--ring" type="button" aria-label="Back to top" id="to-top" data-component-id="\##(ComponentID(seed: "to-top").value)" data-event="click" data-scroll-to><svg class="scroll-top__ring" viewBox="0 0 36 36" aria-hidden="true"><circle class="ring__track" cx="18" cy="18" r="15.915"/><circle class="ring__fill" cx="18" cy="18" r="15.915" stroke-dasharray="100" stroke-dashoffset="60.0"/></svg><span class="scroll-top__icon"><svg class="icon icon--md" viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="butt" stroke-linejoin="miter" aria-hidden="true"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg></span></button>
     """##)

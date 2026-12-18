@@ -13,7 +13,6 @@ import WebUIDesignSystem
 // 2. the legacy string door keeps the exact bytes it has always emitted, so a
 //    page that has not migrated renders identically while it waits for wave 5.
 
-private func tapHandler(_ event: EventData) async -> [FragmentUpdate] { [] }
 private func inputHandler(_ event: EventData) async -> [FragmentUpdate] { [] }
 private func tapOutcome(_ event: EventData) async -> HandlerOutcome { .fragments([]) }
 private func inputOutcome(_ event: EventData) async -> HandlerOutcome { .fragments([]) }
@@ -68,7 +67,7 @@ struct DesignSystemNavIdentityTests {
 		let html = markup(WebUIBottomNav(
 			items: [.init("Home", icon: .star, active: true), .init("Other", icon: .x)],
 			target: NavTarget.primary,
-			onSelect: tapHandler
+			onSelect: tapOutcome
 		))
 		let base = NavTarget.primary.token
 		#expect(html.contains("data-component-id=\"\(base.domID)\" data-event=\"click\""), "got: \(html)")
@@ -80,7 +79,7 @@ struct DesignSystemNavIdentityTests {
 
 	@Test("bottom nav: the string door keeps its spelling")
 	func bottomNavStringDoor() {
-		let html = markup(WebUIBottomNav(items: [.init("A", icon: .star)], id: "bn", onSelect: tapHandler))
+		let html = markup(WebUIBottomNav(items: [.init("A", icon: .star)], id: "bn", onSelect: tapOutcome))
 		#expect(html.contains("data-component-id=\"\(ComponentID(seed: "bn").value)\" data-event=\"click\""), "got: \(html)")
 		#expect(html.contains("id=\"bn-item-0\""), "got: \(html)")
 	}
@@ -102,7 +101,7 @@ struct DesignSystemNavIdentityTests {
 			placeholder: "Type",
 			options: [.init("A", selected: true), .init("B", value: "b")],
 			target: NavTarget.primary,
-			onChange: tapHandler
+			onChange: tapOutcome
 		))
 		let base = NavTarget.primary.token
 		#expect(html.contains("data-component-id=\"\(base.domID)\""), "got: \(html)")
@@ -113,7 +112,7 @@ struct DesignSystemNavIdentityTests {
 
 	@Test("combo box: the string door keeps its spelling")
 	func comboBoxStringDoor() {
-		let html = markup(WebUIComboBox(placeholder: "Type", options: [.init("A")], id: "cb", onChange: tapHandler))
+		let html = markup(WebUIComboBox(placeholder: "Type", options: [.init("A")], id: "cb", onChange: tapOutcome))
 		#expect(html.contains("data-component-id=\"\(ComponentID(seed: "cb").value)\""), "got: \(html)")
 		#expect(html.contains("id=\"cb-opt-0\""), "got: \(html)")
 	}
@@ -125,7 +124,7 @@ struct DesignSystemNavIdentityTests {
 		let html = markup(WebUICommandPalette(
 			commands: [.init("Open", group: "File"), .init("Close", group: "File"), .init("About", group: "Help")],
 			target: NavTarget.secondary,
-			onSelect: tapHandler
+			onSelect: tapOutcome
 		))
 		let base = NavTarget.secondary.token
 		#expect(html.contains("data-component-id=\"\(base.domID)\""), "got: \(html)")
@@ -140,7 +139,7 @@ struct DesignSystemNavIdentityTests {
 		let html = markup(WebUICommandPalette(
 			commands: [.init("Open", group: "File")],
 			id: "cp",
-			onSelect: tapHandler
+			onSelect: tapOutcome
 		))
 		#expect(html.contains("data-component-id=\"\(ComponentID(seed: "cp").value)\""), "got: \(html)")
 		#expect(html.contains("id=\"cp-cmd-0\""), "got: \(html)")
@@ -210,7 +209,7 @@ struct DesignSystemNavIdentityTests {
 
 	@Test("split button: a typed target folds both segments")
 	func splitButtonTypedTarget() {
-		let html = rendered(WebUISplitButton("Save", target: NavTarget.primary, onSelect: tapHandler), EventRouter())
+		let html = rendered(WebUISplitButton("Save", target: NavTarget.primary, onSelect: tapOutcome), EventRouter())
 		let base = NavTarget.primary.token
 		#expect(html.contains("id=\"\(base.child("main").domID)\""), "got: \(html)")
 		#expect(html.contains("id=\"\(base.child("caret").domID)\""), "got: \(html)")
@@ -219,7 +218,7 @@ struct DesignSystemNavIdentityTests {
 
 	@Test("split button: the string door keeps its spelling")
 	func splitButtonStringDoor() {
-		let html = rendered(WebUISplitButton("Save", id: "sb", onSelect: tapHandler), EventRouter())
+		let html = rendered(WebUISplitButton("Save", id: "sb", onSelect: tapOutcome), EventRouter())
 		#expect(html.contains("id=\"sb-main\""), "got: \(html)")
 		#expect(html.contains("id=\"sb-caret\""), "got: \(html)")
 	}
@@ -230,7 +229,7 @@ struct DesignSystemNavIdentityTests {
 			WebUIAccordion(
 				items: [.init("One", open: true) { Text("body") }, .init("Two") { Text("b2") }],
 				target: NavTarget.primary,
-				onToggle: tapHandler
+				onToggle: tapOutcome
 			),
 			EventRouter()
 		)
@@ -245,7 +244,7 @@ struct DesignSystemNavIdentityTests {
 			WebUIActionSheet(
 				actions: [.init("Delete", destructive: true), .init("Keep")],
 				target: NavTarget.secondary,
-				onSelect: tapHandler
+				onSelect: tapOutcome
 			),
 			EventRouter()
 		)

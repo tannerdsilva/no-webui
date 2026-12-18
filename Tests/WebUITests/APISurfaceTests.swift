@@ -492,7 +492,7 @@ func componentSurfacePins() {
 	#expect(ownThread.contains("chat__thread chat__thread--own"))
 	#expect(ownThread.contains("chat__bubble chat__bubble--own"))
 // p3 composition primitives: card anatomy, field, item, toggle group, scroll top.
-	let tap: EventHandler = { _ in [] }
+	let tap: OutcomeHandler = { _ in .fragments([]) }
 	let anatomy = rendered(WebUICard(
 		elevation: .outlined,
 		eyebrow: "eyebrow",

@@ -561,7 +561,7 @@ func checkboxGroup() {
 @Test("WebUIAccordion self-wires item headers when given id + onToggle")
 func accordionSelfWires() {
     let v = WebUIAccordion(items: [.init("One", open: true) { Text("body") }, .init("Two") { Text("b") }],
-                           id: "acc", onToggle: { _ in [] })
+                           id: "acc", onToggle: { _ in .fragments([]) })
     let h = v.markup.html
     #expect(h.contains("data-component-id=\"\(ComponentID(seed: "acc").value)\""))
     #expect(h.contains("data-event=\"click\""))
@@ -592,7 +592,7 @@ func menuSelfWires() {
 
 @Test("WebUIBottomNav self-wires items")
 func bottomNavSelfWires() {
-    let v = WebUIBottomNav(items: [.init("A", icon: .star), .init("B", icon: .star)], id: "bn", onSelect: { _ in [] })
+    let v = WebUIBottomNav(items: [.init("A", icon: .star), .init("B", icon: .star)], id: "bn", onSelect: { _ in .fragments([]) })
     let h = v.markup.html
     #expect(h.contains("data-component-id=\"\(ComponentID(seed: "bn").value)\""))
     #expect(h.contains("data-event=\"click\""))
@@ -602,7 +602,7 @@ func bottomNavSelfWires() {
 
 @Test("WebUIFab self-wires on tap")
 func fabSelfWires() {
-    let v = WebUIFab("Add", icon: .star, id: "f", onTap: { _ in [] })
+    let v = WebUIFab("Add", icon: .star, id: "f", onTap: { _ in .fragments([]) })
     let h = v.markup.html
     #expect(h.contains("data-component-id=\"\(ComponentID(seed: "f").value)\""))
     #expect(h.contains("data-event=\"click\""))
@@ -610,7 +610,7 @@ func fabSelfWires() {
 
 @Test("WebUISplitButton self-wires main + caret")
 func splitButtonSelfWires() {
-    let v = WebUISplitButton("Save", id: "sb", onSelect: { _ in [] })
+    let v = WebUISplitButton("Save", id: "sb", onSelect: { _ in .fragments([]) })
     let h = v.markup.html
     #expect(h.contains("data-component-id=\"\(ComponentID(seed: "sb").value)\""))
     #expect(h.contains("id=\"sb-main\""))
@@ -619,7 +619,7 @@ func splitButtonSelfWires() {
 
 @Test("WebUIActionSheet self-wires actions + cancel")
 func actionSheetSelfWires() {
-    let v = WebUIActionSheet(actions: [.init("A"), .init("B", destructive: true)], id: "as", onSelect: { _ in [] })
+    let v = WebUIActionSheet(actions: [.init("A"), .init("B", destructive: true)], id: "as", onSelect: { _ in .fragments([]) })
     let h = v.markup.html
     #expect(h.contains("data-component-id=\"\(ComponentID(seed: "as").value)\""))
     #expect(h.contains("id=\"as-item-0\""))
@@ -628,7 +628,7 @@ func actionSheetSelfWires() {
 
 @Test("WebUIDropdown self-wires its trigger as the boundary")
 func dropdownSelfWires() {
-    let v = WebUIDropdown("Options", id: "dd", onSelect: { _ in [] }) { Text("x") }
+    let v = WebUIDropdown("Options", id: "dd", onSelect: { _ in .fragments([]) }) { Text("x") }
     let h = v.markup.html
     // the id the engine dispatches to is the id the caller keyed on: the
     // button carries it, the wrapper does not, and no `-trigger` exists.
@@ -639,7 +639,7 @@ func dropdownSelfWires() {
 
 @Test("WebUILightbox self-wires nav buttons")
 func lightboxSelfWires() {
-    let v = WebUILightbox(image: "/i.png", id: "lb", onNavigate: { _ in [] })
+    let v = WebUILightbox(image: "/i.png", id: "lb", onNavigate: { _ in .fragments([]) })
     let h = v.markup.html
     #expect(h.contains("data-component-id=\"\(ComponentID(seed: "lb").value)\""))
     #expect(h.contains("id=\"lb-prev\""))
@@ -810,7 +810,7 @@ func dropdownCallerTrigger() {
 @Test("WebUIDropdown injects nothing into a caller trigger given id + onSelect")
 func dropdownCallerTriggerWithoutInjection() {
     let caller = "<span id=\"acct\" data-component-id=\"\(ComponentID(seed: "acct").value)\" role=\"button\" aria-expanded=\"true\">tanner</span>"
-    let h = WebUIDropdown(id: "acct", onSelect: { _ in [] },
+    let h = WebUIDropdown(id: "acct", onSelect: { _ in .fragments([]) },
                           trigger: { CallerControl(html: caller) },
                           panel: { Text("x") }).markup.html
     #expect(h.contains(caller))
