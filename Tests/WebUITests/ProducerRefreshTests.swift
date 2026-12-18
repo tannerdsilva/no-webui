@@ -107,8 +107,11 @@ struct ProducerRefreshTests {
 	) -> String {
 		journal.record(request.renderToken.value)
 		let value = counter.read()
+		// under the default `.elementID` policy a region is an element whose DOM
+		// `id` is a minted token spelling, so the counter carries its seeded
+		// region id beside the routing `data-component-id`.
 		let body = """
-		<div id="webui-page"><p id="counter" data-component-id="\(ComponentID(seed: "counter").value)">\(value)</p></div>
+		<div id="webui-page"><p id="\(RegionID(seed: "counter").rawValue)" data-component-id="\(ComponentID(seed: "counter").value)">\(value)</p></div>
 		"""
 		return WebUIDocument(
 			title: "producer refresh",
@@ -284,7 +287,8 @@ struct ProducerRefreshTests {
 				"a producer refresh must answer its session with an update; got \(frameA.prefix(200))"
 			)
 			let updates = fragments(in: frameA)
-			let region = updates.first { ($0["id"] as? String) == ComponentID(seed: "counter").value }
+			// the default `.elementID` policy keys the fragment by the minted region id.
+			let region = updates.first { ($0["id"] as? String) == RegionID(seed: "counter").rawValue }
 			let html = region?["html"] as? String ?? ""
 			#expect(region != nil, "the changed region must ship by its own id; got \(updates)")
 			#expect(html.contains(">1<"), "the fragment must carry the mutated value; got \(html)")
@@ -413,7 +417,8 @@ struct ProducerRefreshTests {
 				frameType(frame) == "update",
 				"the outcome path must ship the refresh diff; got \(frame.prefix(200))"
 			)
-			let region = fragments(in: frame).first { ($0["id"] as? String) == ComponentID(seed: "counter").value }
+			// the default `.elementID` policy keys the fragment by the minted region id.
+			let region = fragments(in: frame).first { ($0["id"] as? String) == RegionID(seed: "counter").rawValue }
 			let html = region?["html"] as? String ?? ""
 			#expect(region != nil, "the changed region must ship; got \(fragments(in: frame))")
 			#expect(html.contains(">1<"), "the generated handler's mutation must be visible; got \(html)")
