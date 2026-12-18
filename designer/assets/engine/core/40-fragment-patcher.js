@@ -1,4 +1,5 @@
   var LOST_ANCHOR_WARNED = {};
+  var REPLACEMENT_ID_WARNED = {};
   function createFragmentPatcher(log) {
     var lastSeq = -1;
     var pending = {};
@@ -142,47 +143,52 @@
           clearPending(f.id);
         }
         var node = null;
-        switch (op) {
-          case 'text':
-            setTextContent(f.id, f.text === undefined || f.text === null ? '' : String(f.text));
-            node = document.getElementById(f.id);
-            break;
-          case 'append':
-            node = appendChildFragment(f.id, f.html, f.before);
-            break;
-          case 'morph':
-            node = morphElement(f.id, f.html);
-            break;
-          case 'setAttr':
-            node = setAttrOp(f.id, f.name, f.value);
-            break;
-          case 'removeAttr':
-            node = removeAttrOp(f.id, f.name);
-            break;
-          case 'setStyle':
-            node = setStyleOp(f.id, f.name, f.value);
-            break;
-          case 'toggleClass':
-            node = toggleClassOp(f.id, f.name, f.force);
-            break;
-          case 'setProp':
-            node = setPropOp(f.id, f.name, f.value);
-            break;
-          case 'reorder':
-            node = reorderOp(f.id, f.order);
-            break;
-          case 'remove':
-            node = removeOp(f.id);
-            break;
-          default:
-            replaceElement(f.id, f.html);
-            node = regionElement(f.id);
-            break;
+        try {
+          switch (op) {
+            case 'text':
+              setTextContent(f.id, f.text === undefined || f.text === null ? '' : String(f.text));
+              node = document.getElementById(f.id);
+              break;
+            case 'append':
+              node = appendChildFragment(f.id, f.html, f.before);
+              break;
+            case 'morph':
+              node = morphElement(f.id, f.html);
+              break;
+            case 'setAttr':
+              node = setAttrOp(f.id, f.name, f.value);
+              break;
+            case 'removeAttr':
+              node = removeAttrOp(f.id, f.name);
+              break;
+            case 'setStyle':
+              node = setStyleOp(f.id, f.name, f.value);
+              break;
+            case 'toggleClass':
+              node = toggleClassOp(f.id, f.name, f.force);
+              break;
+            case 'setProp':
+              node = setPropOp(f.id, f.name, f.value);
+              break;
+            case 'reorder':
+              node = reorderOp(f.id, f.order);
+              break;
+            case 'remove':
+              node = removeOp(f.id);
+              break;
+            default:
+              replaceElement(f.id, f.html);
+              node = regionElement(f.id);
+              break;
+          }
+        } catch (e) {
+          log.warn('Fragment op "' + op + '" failed for #' + f.id + ': ' + e);
         }
         if (node) { changed.push(node); }
         else if (existed) { removedAny = true; }
       }
-      if (changed.length || removedAny) { refreshIslandRegions(changed); runHooks(afterPatchHooks, changed); }
+      if (changed.length || removedAny) { refreshIslandRegions(changed); }
+      runHooks(afterPatchHooks, changed);
     }
 
     function setTextContent(id, value) {
@@ -294,6 +300,21 @@
         el.remove();
         log.debug('Removed #' + id);
         return;
+      }
+
+      var root = fragment.firstElementChild || null;
+      if (!root) {
+        var rootKids = fragment.childNodes;
+        for (var ri = 0; ri < rootKids.length; ri++) {
+          if (rootKids[ri].nodeType === 1) { root = rootKids[ri]; break; }
+        }
+      }
+      if (root && root.id !== id) {
+        root.setAttribute('id', id);
+        if (!REPLACEMENT_ID_WARNED[id]) {
+          REPLACEMENT_ID_WARNED[id] = true;
+          log.warn('Replacement for #' + id + ' lacked id="' + id + '" on its root — re-stamped id on the replacement root');
+        }
       }
 
       if (el.hasAttribute && el.hasAttribute('data-component-id')) {
