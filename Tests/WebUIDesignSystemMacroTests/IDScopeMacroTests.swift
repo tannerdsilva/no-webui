@@ -1,3 +1,4 @@
+import Foundation
 import SwiftDiagnostics
 import SwiftParser
 import SwiftSyntax
@@ -38,12 +39,40 @@ private func assertExpansion(
 private func assertExpansionThrows(_ source: String, message: String) {
 	let file = Parser.parse(source: source)
 	let context = BasicMacroExpansionContext()
-	_ = file.expand(
+	let tree = file.expand(
 		macros: ["IDScope": IDScopeMacro.self, "AnchorScope": AnchorScopeMacro.self],
 		contextGenerator: { _ in context }
 	)
 	let messages = context.diagnostics.map(\.message)
 	#expect(messages.contains(message), "expected diagnostic \(String(reflecting: message)); got \(messages)")
+	// a diagnosed host emits no witness and no conformance.
+	#expect(!tree.description.contains("public var token"))
+	#expect(!tree.description.contains("public var fragmentSlug"))
+	#expect(!tree.description.contains(": DOMTarget"))
+	#expect(!tree.description.contains(": AnchorScope"))
+}
+
+/// a source file read from this package, relative to `#filePath`'s package root.
+private func packageSource(_ relativePath: String) throws -> String {
+	let root = URL(fileURLWithPath: #filePath)
+		.deletingLastPathComponent()
+		.deletingLastPathComponent()
+		.deletingLastPathComponent()
+	return try String(contentsOf: root.appendingPathComponent(relativePath), encoding: .utf8)
+}
+
+/// collects every function call in an expansion tree, in source order.
+private final class FunctionCallCollector: SyntaxVisitor {
+	var calls: [FunctionCallExprSyntax] = []
+
+	override init(viewMode: SyntaxTreeViewMode) {
+		super.init(viewMode: viewMode)
+	}
+
+	override func visit(_ node: FunctionCallExprSyntax) -> SyntaxVisitorContinueKind {
+		calls.append(node)
+		return .visitChildren
+	}
 }
 
 /// the expanded source text, without a pass/fail comparison. mirrors
@@ -277,6 +306,19 @@ struct IDScopeMacroNegativeTests {
 		)
 	}
 
+	@Test("@AnchorScope on a generic enum is diagnosed")
+	func anchorScopeGenericEnumThrows() {
+		assertExpansionThrows(
+			"""
+			@AnchorScope
+			enum Generic<T> {
+			    case one
+			}
+			""",
+			message: "@AnchorScope requires a plain enum: 'Generic' declares generic parameters"
+		)
+	}
+
 	@Test("@AnchorScope on a struct is diagnosed")
 	func anchorScopeOnStructThrows() {
 		assertExpansionThrows(
@@ -383,6 +425,23 @@ struct IDScopeHashTests {
 		#expect(rawHashes(in: text) != [styleHash("Region.panel")])
 	}
 
+	@Test("a deeply nested enum folds every enclosing type name in order")
+	func deeplyNestedEnumFoldsTypeChain() {
+		let text = expandedSource(
+			"""
+			struct Outer {
+			    enum Inner {
+			        @IDScope
+			        enum Region {
+			            case panel
+			        }
+			    }
+			}
+			"""
+		)
+		#expect(rawHashes(in: text) == [styleHash("Outer.Inner.Region.panel")])
+	}
+
 	@Test("the emitted token witness carries no string literal")
 	func tokenWitnessCarriesNoStrings() {
 		let text = expandedSource(
@@ -399,5 +458,53 @@ struct IDScopeHashTests {
 			end.map { endRange in String(text[startRange.lowerBound..<endRange.lowerBound]) }
 		}
 		#expect(witness?.contains("\"") == false)
+	}
+}
+
+// MARK: - the consumer-safe door
+
+@Suite("@IDScope consumer-safe door")
+struct IDScopeConsumerDoorTests {
+
+	@Test("the emitted expression names only the public IDToken(rawHash:) door")
+	func emittedExpressionNamesPublicDoor() throws {
+		let text = expandedSource(
+			"""
+			@IDScope
+			enum PageRegion {
+			    case hero
+			}
+			"""
+		)
+		#expect(text.contains("public var token: IDToken"))
+		#expect(text.contains("extension PageRegion: DOMTarget"))
+		let file = Parser.parse(source: text)
+		let collector = FunctionCallCollector(viewMode: .sourceAccurate)
+		collector.walk(file)
+		#expect(collector.calls.count == 1)
+		let call = try #require(collector.calls.first)
+		let callee = try #require(call.calledExpression.as(DeclReferenceExprSyntax.self))
+		#expect(callee.baseName.text == "IDToken")
+		let argument = try #require(call.arguments.first)
+		#expect(call.arguments.count == 1)
+		#expect(argument.label?.text == "rawHash")
+		let literal = try #require(argument.expression.as(IntegerLiteralExprSyntax.self))
+		let digits = literal.literal.text
+		#expect(digits.hasPrefix("0x"))
+		let hash = try #require(UInt64(digits.dropFirst(2), radix: 16))
+		// this target imports WebUI without @testable, so constructing IDToken(rawHash:)
+		// below compiles only when the door is visible to another module.
+		let token = IDToken(rawHash: hash)
+		#expect(token.hash == hash)
+		#expect(token.hash == styleHash("PageRegion.hero"))
+		// package access is visible inside this package, so pin the door as public in source.
+		let tokenSource = try packageSource("Sources/WebUIWire/IDToken.swift")
+		#expect(tokenSource.contains("public init(rawHash: UInt64)"))
+		#expect(!tokenSource.contains("package init(rawHash:"))
+		#expect(!tokenSource.contains("internal init(rawHash:"))
+		let targetSource = try packageSource("Sources/WebUIWire/DOMTarget.swift")
+		#expect(targetSource.contains("public protocol DOMTarget"))
+		#expect(!text.contains("package "))
+		#expect(!text.contains("internal "))
 	}
 }

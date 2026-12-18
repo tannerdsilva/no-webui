@@ -311,6 +311,30 @@ struct StyleScopeMacroExpansionTests {
 		#expect(foldedBytes(in: text) == nil)
 	}
 
+	@Test("@StyleScope falls back to the runtime compiler for a C5 factory outside the fold table")
+	func c5FactoryOutsideFoldTableTakesTheFallback() {
+		let source = """
+			@StyleScope
+			enum C5Scope {
+			    static let accent = Style([.borderColor(.danger)])
+			    static let columns = Style([.gridTemplateColumns(GridTemplate([.px(8), .fr(1)]))])
+			}
+			"""
+		#expect(folded("Style([.borderColor(.danger)])") == nil)
+		#expect(folded("Style([.gridTemplateColumns(GridTemplate([.px(8), .fr(1)]))])") == nil)
+		let text = expandedSource(source)
+		#expect(text.contains("_ = StyleCompiler.write(allStyles, into: &buffer)"))
+		#expect(foldedBytes(in: text) == nil)
+		#expect(diagnostics(source) == [
+			"@StyleScope 'C5Scope' takes the runtime style compiler: 'accent' is not a closed Style literal"
+		])
+		let accent = Style([.borderColor(.danger)])
+		let columns = Style([.gridTemplateColumns(GridTemplate([.px(8), .fr(1)]))])
+		let compiled = StyleCompiler.compile([accent, columns]).css
+		#expect(compiled.contains(".\(accent.token.cssClass){border-color:var(--color-danger);}"))
+		#expect(compiled.contains(".\(columns.token.cssClass){grid-template-columns:8px 1fr;}"))
+	}
+
 	@Test("@StyleScope falls back for a computed static var")
 	func computedMemberTakesTheFallback() {
 		let text = expandedSource(
