@@ -194,7 +194,7 @@ func renderBench(n: Int) {
     let handlerNodes = 1000
     let handlerTree = VStack(spacing: 0) {
         ForEach(0..<handlerNodes) { i in
-            Div { Text("row \(i)") }.onFragments(.click) { _ in [] }
+            Div { Text("row \(i)") }.on(.click, outcome: { _ in .fragments([]) })
         }
     }
     report("synthetic \(handlerNodes) onClick nodes", iterations: max(5, n / 4)) {
