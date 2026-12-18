@@ -16,6 +16,13 @@ import WebUIWire
 @Suite("modifier decorate")
 struct ModifierDecorateTests {
 
+	/// one typed scope for the multi-event and value-event identity doors.
+	@IDScope
+	enum ModifierRegion {
+		case panel
+		case toolbar
+	}
+
 	// MARK: the three §2.3 behaviours, through migrated modifiers
 
 	@Test("a contribution lands in the first tag of buffer-native content")
@@ -343,5 +350,159 @@ struct ModifierDecorateTests {
 		}
 		#expect(inside == outside)
 		#expect(router.handlerCount == 1)
+	}
+
+	// MARK: - multi-event, value-event and drop-passthrough doors
+
+	@Test("a single-element event array renders byte-identical to the single-event door")
+	func singleElementEventArrayMatchesSingleDoor() {
+		let handler: OutcomeHandler = { _ in .refresh }
+		let single = renderIn(EventRouter()) {
+			Div { Text("x") }.on(.click, id: "b1", outcome: handler)
+		}
+		let multi = renderIn(EventRouter()) {
+			Div { Text("x") }.on([.click], id: "b1", outcome: handler)
+		}
+		#expect(single == multi)
+		#expect(!multi.contains("data-events"), "single event must not emit data-events: \(multi)")
+		let singleMinted = renderIn(EventRouter()) {
+			Div { Text("x") }.on(.click, outcome: handler)
+		}
+		let multiMinted = renderIn(EventRouter()) {
+			Div { Text("x") }.on([.click], outcome: handler)
+		}
+		#expect(singleMinted == multiMinted)
+	}
+
+	@Test("a multi-event array emits the deduped data-events list beside the routing pair")
+	func multiEventEmitsDataEvents() {
+		let router = EventRouter()
+		let handler: OutcomeHandler = { _ in .fragments([]) }
+		let html = renderIn(router) {
+			Div { Text("x") }.on([.click, .keyup, .click], id: "b1", outcome: handler)
+		}
+		#expect(html.contains("data-events=\"click,keyup\""), "emitted: \(html)")
+		#expect(html.contains("data-component-id=\"\(ComponentID(seed: "b1").value)\""), "emitted: \(html)")
+		#expect(html.contains("data-event=\"click\""), "emitted: \(html)")
+		#expect(!html.contains("click,click"), "duplicates must be dropped: \(html)")
+		#expect(router.handlerCount == 1)
+	}
+
+	@Test("value-event outcome doors register and receive the control's value")
+	func valueEventOutcomeDoors() async {
+		let router = EventRouter()
+		let handler: OutcomeHandler = { event in
+			.fragments([FragmentUpdate(id: "seen", html: event.value ?? "")])
+		}
+		let html = renderIn(router) {
+			VStack {
+				VoidElement(.input).onChange(id: "f-change", outcome: handler).viewNode
+				VoidElement(.input).onInput(id: "f-input", outcome: handler).viewNode
+				Element(.form, []).onSubmit(id: "f-submit", outcome: handler).viewNode
+			}
+		}
+		#expect(html.contains("data-component-id=\"\(ComponentID(seed: "f-change").value)\" data-event=\"change\""), "emitted: \(html)")
+		#expect(html.contains("data-component-id=\"\(ComponentID(seed: "f-input").value)\" data-event=\"input\""), "emitted: \(html)")
+		#expect(html.contains("data-component-id=\"\(ComponentID(seed: "f-submit").value)\" data-event=\"submit\""), "emitted: \(html)")
+		for (id, event) in [("f-change", "change"), ("f-input", "input")] {
+			let updates = await router.handle(EventData(
+				component: ComponentID(seed: id),
+				event: HTMLEvent(rawValue: event),
+				data: ["value": .string("v-\(event)")]
+			))
+			#expect(updates.map(\.html) == ["v-\(event)"], "\(event) handler did not receive the value")
+		}
+		let submitted = await router.handle(EventData(
+			component: ComponentID(seed: "f-submit"),
+			event: .submit,
+			data: ["value": .string("submitted")]
+		))
+		#expect(submitted.map(\.html) == ["submitted"])
+	}
+
+	@Test("every typed shape of the multi-event and value-event doors emits its routed pair")
+	func typedMultiEventAndValueDoors() {
+		let router = EventRouter()
+		let handler: OutcomeHandler = { _ in .fragments([]) }
+		let target = ModifierRegion.panel
+		let token = ModifierRegion.toolbar.token
+		let local = ElementID()
+		let html = renderIn(router) {
+			VStack {
+				VoidElement(.input).onChange(target: target, outcome: handler).viewNode
+				VoidElement(.input).onChange(token: token, outcome: handler).viewNode
+				VoidElement(.input).onChange(elementID: local, outcome: handler).viewNode
+				VoidElement(.input).onInput(target: target, outcome: handler).viewNode
+				VoidElement(.input).onInput(token: token, outcome: handler).viewNode
+				VoidElement(.input).onInput(elementID: local, outcome: handler).viewNode
+				Element(.form, []).onSubmit(target: target, outcome: handler).viewNode
+				Element(.form, []).onSubmit(token: token, outcome: handler).viewNode
+				Element(.form, []).onSubmit(elementID: local, outcome: handler).viewNode
+				Div { Text("a") }.on([.click, .keyup], target: target, outcome: handler).viewNode
+				Div { Text("b") }.on([.click, .keyup], token: token, outcome: handler).viewNode
+				Div { Text("c") }.on([.click, .keyup], elementID: local, outcome: handler).viewNode
+			}
+		}
+		#expect(html.contains("data-component-id=\"\(target.idToken)\""), "emitted: \(html)")
+		#expect(html.contains("data-component-id=\"\(token.domID)\""), "emitted: \(html)")
+		#expect(html.contains("data-component-id=\"\(local.domID)\""), "emitted: \(html)")
+		#expect(html.contains("data-event=\"change\""), "emitted: \(html)")
+		#expect(html.contains("data-event=\"input\""), "emitted: \(html)")
+		#expect(html.contains("data-event=\"submit\""), "emitted: \(html)")
+		#expect(html.contains("data-events=\"click,keyup\""), "emitted: \(html)")
+		#expect(router.handlerCount == 3, "registered \(router.handlerCount)")
+	}
+
+	@Test("dropPassthrough emits data-drop-passthrough on a view and on a ViewNode")
+	func dropPassthroughAttribute() {
+		let view = Div { Text("x") }.dropPassthrough().markup.html
+		#expect(view == "<div data-drop-passthrough>x</div>", "emitted: \(view)")
+		let node: ViewNode = Div { Text("x") }.viewNode.dropPassthrough()
+		#expect(node.markup.html == view, "emitted: \(node.markup.html)")
+	}
+
+	@Test("the optimistic outcome door registers under its typed identity and ships the prediction")
+	func optimisticOutcomeDoor() async {
+		let router = EventRouter()
+		let token = ModifierRegion.toolbar.token
+		let handler: OutcomeHandler = { _ in .fragments([FragmentUpdate(id: "a", html: "ok")]) }
+		let html = renderIn(router) {
+			Div { Text("x") }
+				.onOptimisticClick(
+					token: token,
+					predict: { [FragmentUpdate(id: "a", html: "pred")] },
+					perform: handler
+				)
+		}
+		#expect(html.contains("data-component-id=\"\(token.domID)\" data-event=\"click\" data-optimistic=\""), "emitted: \(html)")
+		#expect(html.contains("&quot;id&quot;:&quot;a&quot;"), "emitted: \(html)")
+		#expect(router.handlerCount == 1)
+		let updates = await router.handle(EventData(component: ComponentID(token), event: .click, data: [:]))
+		#expect(updates.map(\.html) == ["ok"])
+	}
+
+	@Test("the optimistic outcome door's remaining identity shapes emit their routed pair")
+	func optimisticOutcomeDoorShapes() {
+		let router = EventRouter()
+		let target = ModifierRegion.panel
+		let local = ElementID()
+		let handler: OutcomeHandler = { _ in .refresh }
+		let html = renderIn(router) {
+			VStack {
+				Div { Text("p") }
+					.onOptimisticClick(predict: { [] }, perform: handler)
+					.viewNode
+				Div { Text("t") }
+					.onOptimisticClick(target: target, predict: { [] }, perform: handler)
+					.viewNode
+				Div { Text("e") }
+					.onOptimisticClick(elementID: local, predict: { [] }, perform: handler)
+					.viewNode
+			}
+		}
+		#expect(html.contains("data-component-id=\"\(target.idToken)\""), "emitted: \(html)")
+		#expect(html.contains("data-component-id=\"\(local.domID)\""), "emitted: \(html)")
+		#expect(html.components(separatedBy: "data-optimistic=").count == 4, "emitted: \(html)")
+		#expect(router.handlerCount == 3, "registered \(router.handlerCount)")
 	}
 }

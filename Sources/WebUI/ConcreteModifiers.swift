@@ -143,6 +143,9 @@ public struct EventHandlerModifier: ViewModifier {
     /// from `mark` applies it to the first element the content opened, exactly
     /// where `injectAttributes` spliced it. minting before the content rendered
     /// would renumber every page with nested minting.
+    ///
+    /// wave-2 shim (deleted by W3-M06): forwards the 1.x fragment handler
+    /// through ``OutcomeEventHandlerModifier`` as `.fragments`.
     public func decorate<C: View>(_ content: C, into buffer: inout HTMLBuffer) {
         guard var context = RenderContext.current else {
             Self.log.warning("EventHandlerModifier used without RenderContext. Wrap your render call in RenderContext.$current.withValue(...). The event handler for '\(event.rawValue)' will not fire.")
@@ -152,7 +155,41 @@ public struct EventHandlerModifier: ViewModifier {
         let mark = buffer.mark
         content.render(into: &buffer)
         let componentID = context.nextComponentID()
-        context.register(handler: handler, for: componentID)
+        context.register(outcome: { data in .fragments(await handler(data)) }, for: componentID)
+        buffer.addAttribute(
+            "data-component-id=\"\(componentID.value)\" data-event=\"\(htmlEscape(event.rawValue))\""
+        )
+        buffer.settlePendingAttributes(from: mark)
+    }
+}
+
+// MARK: - Outcome Event Handler Modifier
+/// the modifier behind the outcome-first event modifiers: it mints a component
+/// id, registers the outcome handler, and stamps the routing pair onto the
+/// content's first element.
+public struct OutcomeEventHandlerModifier: ViewModifier {
+    public let event: HTMLEvent
+    public let handler: OutcomeHandler
+    private static let log = Logger(label: "webui.modifiers")
+    public init(event: HTMLEvent, handler: @escaping OutcomeHandler) {
+        self.event = event
+        self.handler = handler
+    }
+
+    /// mint the id AFTER the content renders (the string path's post-order:
+    /// the innermost modifier mints first, and pages pin `c0`/`c1`), then
+    /// register the outcome handler and settle the routing pair over the bytes
+    /// the content wrote.
+    public func decorate<C: View>(_ content: C, into buffer: inout HTMLBuffer) {
+        guard var context = RenderContext.current else {
+            Self.log.warning("OutcomeEventHandlerModifier used without RenderContext. Wrap your render call in RenderContext.$current.withValue(...). The event handler for '\(event.rawValue)' will not fire.")
+            content.render(into: &buffer)
+            return
+        }
+        let mark = buffer.mark
+        content.render(into: &buffer)
+        let componentID = context.nextComponentID()
+        context.register(outcome: handler, for: componentID)
         buffer.addAttribute(
             "data-component-id=\"\(componentID.value)\" data-event=\"\(htmlEscape(event.rawValue))\""
         )
@@ -190,6 +227,9 @@ public struct StableIDEventHandlerModifier: ViewModifier {
     /// unlike the auto-minting `EventHandlerModifier` there is no ordering
     /// constraint to preserve — registration order is not observable (the
     /// router keys by id), so the fast path is safe here.
+    ///
+    /// wave-2 shim (deleted by W3-M06): the 1.x fragment handler registers as
+    /// an outcome handler answering `.fragments`.
     public func decorate<C: View>(_ content: C, into buffer: inout HTMLBuffer) {
         guard var context = RenderContext.current else {
             Self.log.warning("StableIDEventHandlerModifier used without RenderContext. Wrap your render call in RenderContext.$current.withValue(...). The event handler for '\(event.rawValue)' will not fire.")
@@ -198,7 +238,7 @@ public struct StableIDEventHandlerModifier: ViewModifier {
         }
         let mark = buffer.mark
         let component = ComponentID(seed: componentID)
-        context.register(handler: handler, for: component)
+        context.register(outcome: { data in .fragments(await handler(data)) }, for: component)
         buffer.addAttribute("data-component-id=\"\(htmlEscape(component.value))\" data-event=\"\(htmlEscape(event.rawValue))\"")
         content.render(into: &buffer)
         buffer.settlePendingAttributes(from: mark)
@@ -389,7 +429,7 @@ extension View {
 /// a click modifier that also ships predicted fragment updates, which the client applies before the server answers and rolls back when the handler fails.
 public struct OptimisticClickModifier: ViewModifier {
     public let prediction: [FragmentUpdate]
-    public let handler: EventHandler
+    public let handler: OutcomeHandler
     /// the component id this click routes under, or `nil` to mint one after the
     /// content renders — the 1.x post-order shape. a typed door passes the
     /// identity its declaration already named, so the prediction and the answer
@@ -397,16 +437,30 @@ public struct OptimisticClickModifier: ViewModifier {
     public let componentID: ComponentID?
     private static let log = Logger(label: "webui.modifiers")
 
-    public init(prediction: [FragmentUpdate], handler: @escaping EventHandler) {
+    public init(prediction: [FragmentUpdate], handler: @escaping OutcomeHandler) {
         self.prediction = prediction
         self.componentID = nil
         self.handler = handler
     }
 
-    public init(prediction: [FragmentUpdate], componentID: ComponentID?, handler: @escaping EventHandler) {
+    public init(prediction: [FragmentUpdate], componentID: ComponentID?, handler: @escaping OutcomeHandler) {
         self.prediction = prediction
         self.componentID = componentID
         self.handler = handler
+    }
+
+    /// wave-2 shim (deleted by W3-M06): the 1.x fragment-returning handler,
+    /// forwarded through ``HandlerOutcome/fragments(_:)``.
+    public init(prediction: [FragmentUpdate], handler: @escaping EventHandler) {
+        let forwarded: OutcomeHandler = { event in .fragments(await handler(event)) }
+        self.init(prediction: prediction, handler: forwarded)
+    }
+
+    /// wave-2 shim (deleted by W3-M06): the 1.x fragment-returning handler
+    /// anchored to an explicit component id.
+    public init(prediction: [FragmentUpdate], componentID: ComponentID?, handler: @escaping EventHandler) {
+        let forwarded: OutcomeHandler = { event in .fragments(await handler(event)) }
+        self.init(prediction: prediction, componentID: componentID, handler: forwarded)
     }
 
     /// mint and register AFTER the content renders (the string path's
@@ -421,7 +475,7 @@ public struct OptimisticClickModifier: ViewModifier {
         let mark = buffer.mark
         content.render(into: &buffer)
         let componentID = self.componentID ?? context.nextComponentID()
-        context.register(handler: handler, for: componentID)
+        context.register(outcome: handler, for: componentID)
         // data-free json emission of the predicted fragments — the runtime
         // parses this exactly like the JSONEncoder-serialized form it replaces
         // (`[{"id":..., "html":...}]`).

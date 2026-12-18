@@ -66,6 +66,13 @@ extension ViewNode {
         }
         return node
     }
+
+    /// opt this element into the event delegator's drop-passthrough walk: an
+    /// event this node does not claim falls through to the nearest ancestor
+    /// carrying `data-drop-passthrough`.
+    public consuming func dropPassthrough() -> ViewNode {
+        adding(attributes: [.behavior(name: ClientAttribute.dropPassthrough.name.description, value: "")])
+    }
 }
 
 extension View {
@@ -164,6 +171,17 @@ extension View {
         return node.adding(attributes: [.custom(name: key, value: value)])
     }
 
+    // MARK: Drop Passthrough
+
+    /// opt this view's element into the event delegator's drop-passthrough
+    /// walk: an event this control does not claim falls through to the nearest
+    /// ancestor carrying `data-drop-passthrough`.
+    public consuming func dropPassthrough() -> ViewNode {
+        let node = viewNode
+        _ = consume self
+        return node.adding(attributes: [.behavior(name: ClientAttribute.dropPassthrough.name.description, value: "")])
+    }
+
     // MARK: - Event Handlers
     //
     // the 1.x `EventHandler` sugars below are deprecated in 5.0: each one
@@ -177,10 +195,13 @@ extension View {
     /// the one implementation the deprecated 1.x event sugars forward to,
     /// and the door in-package code (and the test suite) calls.
     ///
-    /// the body is exactly what every sugar had — one `EventHandlerModifier`
-    /// settled on the view's node — so the rendered bytes are unchanged.
+    /// the body is exactly what every sugar had — one post-order outcome
+    /// modifier settled on the view's node — so the rendered bytes and the
+    /// minted-id order are unchanged.
     package func onFragments(_ event: HTMLEvent, _ handler: @escaping EventHandler) -> ViewNode {
-        viewNode.decorating(with: EventHandlerModifier(event: event, handler: handler))
+        viewNode.decorating(with: OutcomeEventHandlerModifier(event: event, handler: { data in
+            .fragments(await handler(data))
+        }))
     }
 
     // MARK: - Wave-4 Event Deck (W4.1)
@@ -251,6 +272,53 @@ extension View {
             handler: perform
         ))
     }
+
+    /// an optimistic click whose handler answers with its own outcome.
+    public func onOptimisticClick(
+        predict: @escaping () -> [FragmentUpdate],
+        perform: @escaping OutcomeHandler
+    ) -> ViewNode {
+        viewNode.decorating(with: OptimisticClickModifier(prediction: predict(), handler: perform))
+    }
+
+    /// an optimistic click addressed by a compile-time dom target, with its own outcome.
+    public func onOptimisticClick(
+        target: some DOMTarget,
+        predict: @escaping () -> [FragmentUpdate],
+        perform: @escaping OutcomeHandler
+    ) -> ViewNode {
+        viewNode.decorating(with: OptimisticClickModifier(
+            prediction: predict(),
+            componentID: ComponentID(target),
+            handler: perform
+        ))
+    }
+
+    /// an optimistic click addressed by its 8-byte identity, with its own outcome.
+    public func onOptimisticClick(
+        token: IDToken,
+        predict: @escaping () -> [FragmentUpdate],
+        perform: @escaping OutcomeHandler
+    ) -> ViewNode {
+        viewNode.decorating(with: OptimisticClickModifier(
+            prediction: predict(),
+            componentID: ComponentID(token),
+            handler: perform
+        ))
+    }
+
+    /// an optimistic click addressed by a declaration-site element id, with its own outcome.
+    public func onOptimisticClick(
+        elementID: ElementID,
+        predict: @escaping () -> [FragmentUpdate],
+        perform: @escaping OutcomeHandler
+    ) -> ViewNode {
+        viewNode.decorating(with: OptimisticClickModifier(
+            prediction: predict(),
+            componentID: ComponentID(elementID.token),
+            handler: perform
+        ))
+    }
 }
 
 // MARK: - Outcome-First Event Modifiers
@@ -282,6 +350,39 @@ extension View {
         return node.adding(attributes: [], controls: [binding])
     }
 
+    /// dedupe a multi-event list, keeping first-occurrence order.
+    private func orderedEvents(_ events: [HTMLEvent]) -> [HTMLEvent] {
+        var ordered: [HTMLEvent] = []
+        ordered.reserveCapacity(events.count)
+        for event in events where !ordered.contains(event) {
+            ordered.append(event)
+        }
+        return ordered
+    }
+
+    /// settle one binding over one or more events onto this view's own node.
+    ///
+    /// a single event is the single-event door's exact binding, byte for byte.
+    /// more than one event adds the `data-events` list (`a,b,c`, first-occurrence
+    /// order) beside the routing pair, which names the first event.
+    private consuming func settlingEvents(
+        _ events: [HTMLEvent],
+        id: ComponentID?,
+        outcome handler: @escaping OutcomeHandler
+    ) -> ViewNode {
+        let ordered = orderedEvents(events)
+        precondition(!ordered.isEmpty, ".on requires at least one event")
+        let binding = ControlBinding(id: id, event: ordered[0], outcome: handler)
+        guard ordered.count > 1 else { return settling(binding) }
+        let node = viewNode
+        _ = consume self
+        let list = ordered.map(\.rawValue).joined(separator: ",")
+        return node.adding(
+            attributes: [.custom(name: "data-events", value: list)],
+            controls: [binding]
+        )
+    }
+
     /// a click whose body re-renders the page when it finishes.
     public func onClick(id: String? = nil, perform action: @escaping RefreshAction) -> ViewNode {
         settling(ControlBinding(id: settledControlID(id), event: .click, perform: action))
@@ -303,6 +404,11 @@ extension View {
         }))
     }
 
+    /// a change whose handler answers with its own outcome.
+    public func onChange(id: String? = nil, outcome handler: @escaping OutcomeHandler) -> ViewNode {
+        settling(ControlBinding(id: settledControlID(id), event: .change, outcome: handler))
+    }
+
     /// an input whose handler receives the control's current value.
     public func onInput(
         id: String? = nil,
@@ -312,6 +418,11 @@ extension View {
             try await action(event.value ?? "")
             return .refresh
         }))
+    }
+
+    /// an input whose handler answers with its own outcome.
+    public func onInput(id: String? = nil, outcome handler: @escaping OutcomeHandler) -> ViewNode {
+        settling(ControlBinding(id: settledControlID(id), event: .input, outcome: handler))
     }
 
     /// a submit whose handler receives the submitted form.
@@ -325,6 +436,11 @@ extension View {
         }))
     }
 
+    /// a submit whose handler answers with its own outcome.
+    public func onSubmit(id: String? = nil, outcome handler: @escaping OutcomeHandler) -> ViewNode {
+        settling(ControlBinding(id: settledControlID(id), event: .submit, outcome: handler))
+    }
+
     /// any event, with the handler answering with its own outcome.
     public func on(
         _ event: HTMLEvent,
@@ -332,6 +448,15 @@ extension View {
         outcome handler: @escaping OutcomeHandler
     ) -> ViewNode {
         settling(ControlBinding(id: settledControlID(id), event: event, outcome: handler))
+    }
+
+    /// any of several events, with the handler answering with its own outcome.
+    public func on(
+        _ events: [HTMLEvent],
+        id: String? = nil,
+        outcome handler: @escaping OutcomeHandler
+    ) -> ViewNode {
+        settlingEvents(events, id: settledControlID(id), outcome: handler)
     }
 
     // MARK: typed action dispatch
@@ -497,6 +622,51 @@ extension View {
         settling(ControlBinding(id: elementID.token, event: .submit, outcome: submitOutcome(action)))
     }
 
+    /// a change on a compile-time dom target, with its own outcome.
+    public func onChange(target: some DOMTarget, outcome handler: @escaping OutcomeHandler) -> ViewNode {
+        settling(ControlBinding(target: target, event: .change, outcome: handler))
+    }
+
+    /// a change addressed by its 8-byte identity, with its own outcome.
+    public func onChange(token: IDToken, outcome handler: @escaping OutcomeHandler) -> ViewNode {
+        settling(ControlBinding(id: token, event: .change, outcome: handler))
+    }
+
+    /// a change addressed by a declaration-site element id, with its own outcome.
+    public func onChange(elementID: ElementID, outcome handler: @escaping OutcomeHandler) -> ViewNode {
+        settling(ControlBinding(id: elementID.token, event: .change, outcome: handler))
+    }
+
+    /// an input on a compile-time dom target, with its own outcome.
+    public func onInput(target: some DOMTarget, outcome handler: @escaping OutcomeHandler) -> ViewNode {
+        settling(ControlBinding(target: target, event: .input, outcome: handler))
+    }
+
+    /// an input addressed by its 8-byte identity, with its own outcome.
+    public func onInput(token: IDToken, outcome handler: @escaping OutcomeHandler) -> ViewNode {
+        settling(ControlBinding(id: token, event: .input, outcome: handler))
+    }
+
+    /// an input addressed by a declaration-site element id, with its own outcome.
+    public func onInput(elementID: ElementID, outcome handler: @escaping OutcomeHandler) -> ViewNode {
+        settling(ControlBinding(id: elementID.token, event: .input, outcome: handler))
+    }
+
+    /// a submit on a compile-time dom target, with its own outcome.
+    public func onSubmit(target: some DOMTarget, outcome handler: @escaping OutcomeHandler) -> ViewNode {
+        settling(ControlBinding(target: target, event: .submit, outcome: handler))
+    }
+
+    /// a submit addressed by its 8-byte identity, with its own outcome.
+    public func onSubmit(token: IDToken, outcome handler: @escaping OutcomeHandler) -> ViewNode {
+        settling(ControlBinding(id: token, event: .submit, outcome: handler))
+    }
+
+    /// a submit addressed by a declaration-site element id, with its own outcome.
+    public func onSubmit(elementID: ElementID, outcome handler: @escaping OutcomeHandler) -> ViewNode {
+        settling(ControlBinding(id: elementID.token, event: .submit, outcome: handler))
+    }
+
     // MARK: any event
 
     /// any event on a compile-time dom target.
@@ -512,6 +682,21 @@ extension View {
     /// any event on a control named by a declaration-site element id.
     public func on(_ event: HTMLEvent, elementID: ElementID, outcome handler: @escaping OutcomeHandler) -> ViewNode {
         settling(ControlBinding(id: elementID.token, event: event, outcome: handler))
+    }
+
+    /// any of several events on a compile-time dom target.
+    public func on(_ events: [HTMLEvent], target: some DOMTarget, outcome handler: @escaping OutcomeHandler) -> ViewNode {
+        settlingEvents(events, id: ComponentID(target), outcome: handler)
+    }
+
+    /// any of several events on a control named by its 8-byte identity.
+    public func on(_ events: [HTMLEvent], token: IDToken, outcome handler: @escaping OutcomeHandler) -> ViewNode {
+        settlingEvents(events, id: ComponentID(token), outcome: handler)
+    }
+
+    /// any of several events on a control named by a declaration-site element id.
+    public func on(_ events: [HTMLEvent], elementID: ElementID, outcome handler: @escaping OutcomeHandler) -> ViewNode {
+        settlingEvents(events, id: ComponentID(elementID.token), outcome: handler)
     }
 
     // MARK: typed action dispatch
@@ -612,16 +797,16 @@ private func stateHandler<State: Sendable>(
     _ event: HTMLEvent,
     binding: StateBinding<State>?,
     mutation: @escaping @Sendable (StateBinding<State>) -> Void
-) -> EventHandler {
+) -> OutcomeHandler {
     { _ in
         guard let binding else {
             stateModifierLog.warning(
                 "state-mutating \(event.rawValue) fired with no state binding; render the page through StatefulPageSession so the control's store is in scope."
             )
-            return []
+            return .fragments([])
         }
         mutation(binding)
-        return []
+        return .fragments([])
     }
 }
 
@@ -635,7 +820,7 @@ extension View {
         _ binding: StateBinding<State>?,
         perform mutation: @escaping @Sendable (StateBinding<State>) -> Void
     ) -> ViewNode {
-        viewNode.decorating(with: EventHandlerModifier(event: .click, handler: stateHandler(.click, binding: binding, mutation: mutation)))
+        viewNode.decorating(with: OutcomeEventHandlerModifier(event: .click, handler: stateHandler(.click, binding: binding, mutation: mutation)))
     }
 
     /// a submit that mutates the page's state instead of authoring html.
@@ -643,7 +828,7 @@ extension View {
         _ binding: StateBinding<State>?,
         perform mutation: @escaping @Sendable (StateBinding<State>) -> Void
     ) -> ViewNode {
-        viewNode.decorating(with: EventHandlerModifier(event: .submit, handler: stateHandler(.submit, binding: binding, mutation: mutation)))
+        viewNode.decorating(with: OutcomeEventHandlerModifier(event: .submit, handler: stateHandler(.submit, binding: binding, mutation: mutation)))
     }
 
     /// an input that mutates the page's state instead of authoring html.
@@ -651,7 +836,7 @@ extension View {
         _ binding: StateBinding<State>?,
         perform mutation: @escaping @Sendable (StateBinding<State>) -> Void
     ) -> ViewNode {
-        viewNode.decorating(with: EventHandlerModifier(event: .input, handler: stateHandler(.input, binding: binding, mutation: mutation)))
+        viewNode.decorating(with: OutcomeEventHandlerModifier(event: .input, handler: stateHandler(.input, binding: binding, mutation: mutation)))
     }
 
     /// a change that mutates the page's state instead of authoring html.
@@ -659,7 +844,7 @@ extension View {
         _ binding: StateBinding<State>?,
         perform mutation: @escaping @Sendable (StateBinding<State>) -> Void
     ) -> ViewNode {
-        viewNode.decorating(with: EventHandlerModifier(event: .change, handler: stateHandler(.change, binding: binding, mutation: mutation)))
+        viewNode.decorating(with: OutcomeEventHandlerModifier(event: .change, handler: stateHandler(.change, binding: binding, mutation: mutation)))
     }
 
     /// declare any event whose handler mutates the page's state — the general
@@ -669,7 +854,7 @@ extension View {
         _ binding: StateBinding<State>?,
         perform mutation: @escaping @Sendable (StateBinding<State>) -> Void
     ) -> ViewNode {
-        viewNode.decorating(with: EventHandlerModifier(event: event, handler: stateHandler(event, binding: binding, mutation: mutation)))
+        viewNode.decorating(with: OutcomeEventHandlerModifier(event: event, handler: stateHandler(event, binding: binding, mutation: mutation)))
     }
 }
 
