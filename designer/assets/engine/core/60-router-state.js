@@ -7,23 +7,72 @@
 
 
   function createRouter(log) {
+    var lastReportedRoute = location.pathname + location.search;
+    var sendNavigateImpl = null;
+
+    function attachTransport(sendNavigateFn) { sendNavigateImpl = sendNavigateFn; }
+
+    function navigate(url, replace) {
+      if (!url) { return; }
+      var clean = stripUrlControlChars(url);
+      if (!isSafeUrl(clean)) { log.warn('Router.navigate: blocked unsafe URL'); return; }
+      var target;
+      try { target = new URL(clean, location.href); }
+      catch (e) { return; }
+      if (target.origin !== location.origin) {
+        if (replace) { location.replace(target.href); } else { location.assign(target.href); }
+        return;
+      }
+      var route = target.pathname + target.search;
+      try {
+        if (replace) { history.replaceState(null, '', route); } else { history.pushState(null, '', route); }
+      } catch (e) { return; }
+      lastReportedRoute = route;
+      if (sendNavigateImpl) { sendNavigateImpl(route, !!replace); }
+    }
+
+    function syncFromLocation() {
+      var route = location.pathname + location.search;
+      if (route === lastReportedRoute) { return; }
+      lastReportedRoute = route;
+      if (sendNavigateImpl) { sendNavigateImpl(route, false); }
+    }
+
+    function interceptLink(event) {
+      if (!event || event.type !== 'click' || event.defaultPrevented) { return false; }
+      if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) { return false; }
+      var link = event.target && event.target.closest ? event.target.closest('a[href]') : null;
+      if (!link) { return false; }
+      if (link.hasAttribute('download')) { return false; }
+      var target = link.getAttribute('target');
+      if (target && target !== '_self') { return false; }
+      var href = link.getAttribute('href');
+      if (!href || href.charAt(0) === '#') { return false; }
+      var clean = stripUrlControlChars(href);
+      if (!isSafeUrl(clean)) { return false; }
+      var resolved;
+      try { resolved = new URL(clean, location.href); }
+      catch (e) { return false; }
+      if (resolved.origin !== location.origin) { return false; }
+      if (resolved.protocol !== 'http:' && resolved.protocol !== 'https:') { return false; }
+      event.preventDefault();
+      navigate(resolved.href, false);
+      return true;
+    }
+
+    function redirect(url, replace) {
+      if (!url) return;
+      var clean = stripUrlControlChars(url);
+      if (!isSafeUrl(clean)) { log.warn('Router.redirect: blocked unsafe URL'); return; }
+      if (replace) location.replace(clean);
+      else location.href = clean;
+    }
+
+    function reload() { location.reload(); }
+
     return {
-      navigate: function (url) {
-        if (!url) return;
-        var clean = stripUrlControlChars(url);
-        if (!isSafeUrl(clean)) { log.warn('Router.navigate: blocked unsafe URL'); return; }
-        history.pushState(null, '', clean);
-      },
-
-      redirect: function (url, replace) {
-        if (!url) return;
-        var clean = stripUrlControlChars(url);
-        if (!isSafeUrl(clean)) { log.warn('Router.redirect: blocked unsafe URL'); return; }
-        if (replace) location.replace(clean);
-        else location.href = clean;
-      },
-
-      reload: function () { location.reload(); },
+      navigate: navigate, syncFromLocation: syncFromLocation, interceptLink: interceptLink,
+      attachTransport: attachTransport, redirect: redirect, reload: reload,
     };
   }
 
@@ -110,6 +159,10 @@
         case 'update':
           fragmentPatcher.patch(msg.fragments, msg.seq);
           restoreModalFocus();
+          break;
+
+        case 'navigate':
+          router.navigate(msg.url, msg.replace === true);
           break;
 
         case 'redirect':
@@ -212,11 +265,4 @@
     BEHAVIORS['data-bind-class'] = function (el) { bindState(el, 'class'); };
     BEHAVIORS['data-bind-style'] = function (el) { bindState(el, 'style'); };
   }
-    var lastReportedRoute = location.pathname + location.search;
-    var popstateHandler = function () {
-      var route = location.pathname + location.search;
-      if (route === lastReportedRoute) { return; }
-      lastReportedRoute = route;
-      wsClient.send({ type: 'navigate', url: route });
-    };
-    window.addEventListener('popstate', popstateHandler);
+    var popstateHandler = null;
