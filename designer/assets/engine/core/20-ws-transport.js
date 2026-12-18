@@ -30,7 +30,7 @@
         reconnectAttempts = 0;
         flush(messageQueue);
         flush(binaryQueue, 1);
-        if (config.buildStamp) send({ type: 'hello', buildStamp: config.buildStamp });
+        if (config.buildStamp) sendMessage({ type: 'hello', buildStamp: config.buildStamp });
         startPing();
         dispatchEvent('webui:connected', {});
       };
@@ -112,19 +112,24 @@
       return false;
     }
 
-    function send(data) {
+    function transmit(payload) {
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(payload);
+        return true;
+      }
+      return false;
+    }
+
+    function sendMessage(data) {
       if (destroyed) return;
       var frame = JSON.stringify(data);
       if (!fitsBudget(frame)) return;
-      if (ws && ws.readyState === WebSocket.OPEN) {
-        ws.send(frame);
-      } else {
-        if (messageQueue.length >= config.maxQueueSize) {
-          messageQueue.shift();
-        }
-        messageQueue.push(frame);
-        if (!reconnectTimer) connect();
+      if (transmit(frame)) return;
+      if (messageQueue.length >= config.maxQueueSize) {
+        messageQueue.shift();
       }
+      messageQueue.push(frame);
+      if (!reconnectTimer) connect();
     }
 
     function sendBinary(header, payload) {
@@ -142,10 +147,7 @@
         log.error('webui:frame-too-large — a ' + frame.length + '-byte binary frame exceeds the ' + config.maxFrameBytes + '-byte budget; not sent');
         return false;
       }
-      if (ws && ws.readyState === WebSocket.OPEN) {
-        ws.send(frame.buffer);
-        return true;
-      }
+      if (transmit(frame.buffer)) return true;
       if (binaryQueue.length >= config.maxQueueSize) {
         binaryQueue.shift();
       }
@@ -157,7 +159,7 @@
     function flush(list, binary) {
       while (list.length) {
         var item = list.shift();
-        if (ws && ws.readyState === WebSocket.OPEN) { ws.send(binary ? item.buffer : item); } else { list.unshift(item); break; }
+        if (!transmit(binary ? item.buffer : item)) { list.unshift(item); break; }
       }
     }
 
@@ -167,7 +169,7 @@
         if (ws && ws.readyState === WebSocket.OPEN) {
           var pingMsg = { type: 'ping' };
           if (config.renderToken) pingMsg.token = config.renderToken;
-          ws.send(JSON.stringify(pingMsg));
+          transmit(JSON.stringify(pingMsg));
 
           if (pongTimer) clearTimeout(pongTimer);
           pongTimer = setTimeout(function () {
@@ -196,7 +198,8 @@
     return {
       connect: connect,
       disconnect: disconnect,
-      send: send,
+      send: sendMessage,
+      sendMessage: sendMessage,
       sendBinary: sendBinary,
       reset: reset,
       isConnected: function () { return isConnected; },

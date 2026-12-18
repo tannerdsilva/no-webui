@@ -1,6 +1,6 @@
   var EVENT_TYPES = ['click', 'input', 'change', 'submit', 'keydown', 'keyup', 'keypress', 'focus', 'blur', 'focusin', 'focusout', 'mouseover', 'mouseout', 'mousedown', 'mouseup', 'pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'touchstart', 'touchmove', 'touchend', 'dragstart', 'drag', 'dragend', 'dragover', 'drop', 'copy', 'cut', 'paste', 'wheel', 'dblclick', 'contextmenu', 'animationend', 'transitionend'];
   var EVENT_CAPTURE_TYPES = ['pointerenter', 'pointerleave', 'dragenter', 'dragleave', 'scroll', 'play', 'pause', 'ended', 'timeupdate', 'loadedmetadata', 'error'];
-  function createEventDelegator(log, send, fragmentPatcher, behaviors) {
+  function createEventDelegator(log, sendMessage, fragmentPatcher, behaviors) {
     var inputTimers = {};
     var listeners = [];
     var config = {};
@@ -58,6 +58,64 @@
       return types;
     }
 
+    function declaredEventSpec(el) {
+      if (!el || typeof el.getAttribute !== 'function') return null;
+      if (el.hasAttribute && el.hasAttribute('data-events')) {
+        var raw = el.getAttribute('data-events') || '';
+        var parts = raw.split(',');
+        var names = [];
+        for (var i = 0; i < parts.length; i++) {
+          var name = parts[i].replace(/^\s+|\s+$/g, '');
+          if (name) names.push(name);
+        }
+        return { names: names, multi: true };
+      }
+      var single = el.getAttribute('data-event');
+      if (single) return { names: [single], multi: false };
+      return null;
+    }
+
+    function specAccepts(spec, event) {
+      if (!spec) return true;
+      var types = effectiveTypes(event);
+      for (var i = 0; i < types.length; i++) {
+        if (spec.names.indexOf(types[i]) !== -1) return true;
+      }
+      return false;
+    }
+
+    function eventPath(event) {
+      if (typeof event.composedPath === 'function') {
+        return event.composedPath();
+      }
+      var path = [];
+      var el = event.target;
+      while (el && el !== document) {
+        path.push(el);
+        el = el.parentNode;
+      }
+      path.push(document);
+      return path;
+    }
+
+    function findDropPassthroughComponent(event, nearest) {
+      if (specAccepts(declaredEventSpec(nearest), event)) return nearest;
+      var path = eventPath(event);
+      var pastNearest = false;
+      for (var i = 0; i < path.length; i++) {
+        var current = path[i];
+        if (!current || current.nodeType !== 1 || !current.hasAttribute) continue;
+        if (!current.hasAttribute('data-component-id')) continue;
+        if (!pastNearest) {
+          if (current === nearest) pastNearest = true;
+          continue;
+        }
+        if (current.hasAttribute('data-drop-passthrough') && specAccepts(declaredEventSpec(current), event)) {
+          return current;
+        }
+      }
+      return nearest;
+    }
 
     function handleEvent(event) {
       if (event.type === 'keydown') {
@@ -71,27 +129,6 @@
         }
         if (event.isComposing || event.keyCode === 229) { return; }
       }
-      if (event.type === 'keydown') {
-        var treeRow = event.target && event.target.closest && event.target.closest('.tree--interactive [role=treeitem]');
-        if (treeRow && (event.key === 'Enter' || event.key === ' ')) {
-          event.preventDefault();
-          treeRow.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
-          return;
-        }
-      }
-      if (event.type === 'keydown' && event.key === 'Enter' && !event.shiftKey) {
-        var editTarget = event.target;
-        if (editTarget && editTarget.tagName === 'TEXTAREA' && editTarget.closest('form.composer')) {
-          event.preventDefault();
-          var form = editTarget.closest('form.composer');
-          if (typeof form.requestSubmit === 'function') {
-            form.requestSubmit();
-          } else {
-            form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
-          }
-          return;
-        }
-      }
 
       if (event.type === 'keydown' && event.key === 'Escape') {
         behaviors.escape(event);
@@ -102,12 +139,16 @@
         warnUnwiredControl(event);
         return;
       }
+      if (event.type === 'dragover' || event.type === 'drop') {
+        componentEl = findDropPassthroughComponent(event, componentEl);
+      }
 
       var componentId = componentEl.getAttribute('data-component-id');
       if (!componentId) return;
 
-      var declaredEvent = componentEl.getAttribute('data-event');
-      if (declaredEvent && effectiveTypes(event).indexOf(declaredEvent) === -1) return;
+      var declaredSpec = declaredEventSpec(componentEl);
+      if (!specAccepts(declaredSpec, event)) return;
+      var declaredEvent = declaredSpec ? (declaredSpec.multi ? event.type : declaredSpec.names[0]) : event.type;
 
       if (event.type === 'contextmenu') {
         event.preventDefault();
@@ -162,7 +203,7 @@
       }
 
       if (event.type === 'wheel' || event.type === 'scroll' || event.type === 'timeupdate') {
-        throttleEvent(componentId, declaredEvent || event.type, eventData);
+        throttleEvent(componentId, declaredEvent, eventData);
         return;
       }
 
@@ -170,7 +211,7 @@
         applyPrediction(componentEl, componentId);
       }
 
-      sendFrame(componentId, declaredEvent || event.type, eventData);
+      sendFrame(componentId, declaredEvent, eventData);
     }
 
     var throttled = {};
@@ -202,7 +243,7 @@
         data: eventData,
       };
       if (config.renderToken) eventMsg.token = config.renderToken;
-      send(eventMsg);
+      sendMessage(eventMsg);
     }
 
 
@@ -494,12 +535,7 @@
         }
         entry.flush = null;
         entry.lastSent = Date.now();
-        send({
-          type: 'event',
-          component: componentId,
-          event: entry.eventType,
-          data: entry.data,
-        });
+        sendFrame(componentId, entry.eventType, entry.data);
       };
 
       if (now - entry.lastSent >= config.debounceMaxWaitMs) {
