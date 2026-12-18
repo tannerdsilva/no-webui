@@ -1,4 +1,6 @@
 // attrs: data-drawer-toggle data-inline-edit data-autogrow data-submit-on-enter data-clear-on-submit data-open data-editing data-prevent-enter data-draft-id
+    var BEHAVIORS = {};
+    var liveEngine = host.liveEngine;
     BEHAVIORS['data-drawer-toggle'] = function (el) {
       var id = el.getAttribute('data-drawer-toggle') || '';
       var root = id ? document.getElementById(id) : null;
@@ -41,6 +43,20 @@
     };
 
     BEHAVIORS['data-inline-edit'] = function (el) {
+      el.addEventListener('click', function (e) {
+        var saveBtn = e.target && e.target.closest ? e.target.closest('button.inline-edit__check, button[id$="-save"]') : null;
+        if (!saveBtn || !el.contains(saveBtn)) { return; }
+        var saveId = saveBtn.getAttribute('data-component-id');
+        if (!saveId) { return; }
+        var live = liveEngine();
+        if (!live || !live.eventDelegator || typeof live.eventDelegator.sendEvent !== 'function') { return; }
+        var input = el.querySelector('.inline-edit__input') || el.querySelector('input, textarea');
+        var value = input && typeof input.value === 'string' ? input.value : '';
+        e.preventDefault();
+        e.stopPropagation();
+        live.eventDelegator.sendEvent(saveId, saveBtn.getAttribute('data-event') || 'click', { value: value });
+        return;
+      }, true);
       el.addEventListener('click', function (e) {
         var btn = e.target.closest ? e.target.closest('button, a') : null;
         if (btn) {
@@ -90,21 +106,34 @@
       });
     };
 
-    BEHAVIORS['data-clear-on-submit'] = function () { };
-
     function onDocSubmit(e) {
       var form = e.target;
       if (!form || !form.querySelectorAll) { return; }
-      var list = form.querySelectorAll('[data-clear-on-submit]');
+      var marker = form.hasAttribute && form.hasAttribute('data-clear-on-submit');
+      if (!marker && !form.querySelector('[data-clear-on-submit]')) { return; }
+      var list = form.querySelectorAll('textarea, input');
       for (var i = 0; i < list.length; i++) {
-        list[i].value = '';
-        list[i].checked = false;
-        var draft = list[i].getAttribute('data-draft-id');
+        var field = list[i];
+        var type = String(field.getAttribute('type') || 'text').toLowerCase();
+        var textLike = field.tagName === 'TEXTAREA' || type === 'text' || type === 'search' || type === 'email' || type === 'url' || type === 'tel' || type === 'number';
+        if (!textLike || field.disabled || field.readOnly) { continue; }
+        field.value = '';
+      }
+      var drafts = form.querySelectorAll('[data-draft-id]');
+      for (var d = 0; d < drafts.length; d++) {
+        var draft = drafts[d].getAttribute('data-draft-id');
         if (draft) { try { sessionStorage.removeItem('webui-draft:' + draft); } catch (err) { } }
       }
+      var ownDraft = form.getAttribute ? form.getAttribute('data-draft-id') : null;
+      if (ownDraft) { try { sessionStorage.removeItem('webui-draft:' + ownDraft); } catch (err2) { } }
     }
 
     document.addEventListener('submit', onDocSubmit);
+
+    for (var behaviorName in BEHAVIORS) {
+      if (Object.prototype.hasOwnProperty.call(BEHAVIORS, behaviorName)) { host.behavior(behaviorName, BEHAVIORS[behaviorName]); }
+    }
+
     return function () {
       document.removeEventListener('submit', onDocSubmit);
     };
