@@ -265,4 +265,3 @@
     BEHAVIORS['data-bind-class'] = function (el) { bindState(el, 'class'); };
     BEHAVIORS['data-bind-style'] = function (el) { bindState(el, 'style'); };
   }
-    var popstateHandler = null;

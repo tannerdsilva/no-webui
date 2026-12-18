@@ -293,9 +293,11 @@ window.WebUIEngine = (function () {
     };
 
     window.WebUIEngineHost = host;
-    if (window.WebUIEngineExt && typeof window.WebUIEngineExt.install === 'function' && !extState) {
-      try { extStop = window.WebUIEngineExt.install() || null; }
-      catch (e) { log.warn('shard install failed: ' + e); }
+    if (!extState) {
+      if (window.WebUIEngineExt && typeof window.WebUIEngineExt.install === 'function') {
+        try { extStop = window.WebUIEngineExt.install() || null; }
+        catch (e) { log.warn('shard install failed: ' + e); }
+      }
       extState = 2;
     }
 
