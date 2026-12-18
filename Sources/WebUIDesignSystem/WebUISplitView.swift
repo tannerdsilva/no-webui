@@ -132,20 +132,20 @@ public struct WebUISplitView: View {
 			root.append(.sheetClass(SheetClass.splitViewHorizontal))
 		}
 		if let id { root.append(.id(id)) }
-		root.append(.behavior(name: "data-split-pane", value: ""))
-		root.append(.data(name: "split-orientation", value: orientation.rawValue))
-		root.append(.data(name: "split-ratio", value: String(percent)))
-		root.append(.data(name: "split-default", value: String(percent)))
-		root.append(.data(name: "split-min", value: String(low)))
-		root.append(.data(name: "split-max", value: String(high)))
-		if let storageKey { root.append(.data(name: "split-storage", value: storageKey)) }
+		root.append(.behavior(name: ClientAttribute.splitPane.name.description, value: ""))
+		root.append(.behavior(name: ClientAttribute.splitOrientation.name.description, value: orientation.rawValue))
+		root.append(.behavior(name: ClientAttribute.splitRatio.name.description, value: String(percent)))
+		root.append(.behavior(name: ClientAttribute.splitDefault.name.description, value: String(percent)))
+		root.append(.behavior(name: ClientAttribute.splitMin.name.description, value: String(low)))
+		root.append(.behavior(name: ClientAttribute.splitMax.name.description, value: String(high)))
+		if let storageKey { root.append(.behavior(name: ClientAttribute.splitStorage.name.description, value: storageKey)) }
 		// `style` is carried verbatim: the declaration has no `; ` pair spelling.
 		root.append(.custom(name: "style", value: "--split-ratio:\(percent)"))
 
 		// the grip's aria run is role-first, then the five pairs in source order.
 		let grip: [ElementAttribute] = [
 			.sheetClass(SheetClass.splitViewGrip),
-			.behavior(name: "data-split-grip", value: ""),
+			.behavior(name: ClientAttribute.splitGrip.name.description, value: ""),
 			.role(.separator),
 			.aria([
 				.label("Resize panes"),
@@ -165,7 +165,7 @@ public struct WebUISplitView: View {
 			var collapse: [ElementAttribute] = [
 				.type("button"),
 				.sheetClass(SheetClass.splitViewCollapse),
-				.data(name: "split-collapse", value: collapsible.rawValue),
+				.behavior(name: ClientAttribute.splitCollapse.name.description, value: collapsible.rawValue),
 			]
 			collapse.append(.aria([.expanded(.yes), .label("Collapse \(collapsible.rawValue) pane")]))
 			sashChildren.append(Element(.button, collapse) {
