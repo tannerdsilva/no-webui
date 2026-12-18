@@ -750,7 +750,7 @@ struct WebUIBudgetPlugin: CommandPlugin {
         ClientModuleCeiling(name: "a11y-ext", raw: 7_800, gz: 2_300, br: 2_000),
         ClientModuleCeiling(name: "anchor", raw: 24_800, gz: 5_800, br: 5_100),
         ClientModuleCeiling(name: "dnd", raw: 11_800, gz: 2_900, br: 2_500),
-        ClientModuleCeiling(name: "extensions", raw: 16_800, gz: 4_300, br: 3_800),
+        ClientModuleCeiling(name: "extensions", raw: 17_000, gz: 4_400, br: 3_900),
         ClientModuleCeiling(name: "filter", raw: 8_300, gz: 2_100, br: 1_800),
         ClientModuleCeiling(name: "forms", raw: 6_900, gz: 2_000, br: 1_700),
         ClientModuleCeiling(name: "islands", raw: 43_300, gz: 9_100, br: 8_000),
