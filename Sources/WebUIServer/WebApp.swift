@@ -1,4 +1,5 @@
 import Foundation
+import Logging
 import NIOHTTP1
 import ServiceLifecycle
 import Synchronization
@@ -203,8 +204,16 @@ public protocol WebApp: Sendable {
 	///
 	/// they are started and stopped by the same ``run()`` group as the server,
 	/// in this order after it, so their cleanup is the group's: there is no
-	/// `shutdown()` to call and no ad-hoc task to cancel by hand.
+	/// `shutdown()` to call and no ad-hoc task to cancel by hand. a service with
+	/// cleanup work must register a graceful-shutdown handler through
+	/// `withGracefulShutdownHandler` — one that registers none leaves the group
+	/// waiting for a completion that never arrives, until the finite
+	/// ``maximumGracefulShutdownDuration`` bound escalates to cancellation. a
+	/// simple periodic task can use ``PeriodicService`` instead of its own loop.
 	var extraServices: [any Service] { get }
+	/// the finite bound one graceful shutdown may take before ServiceLifecycle
+	/// escalates to task cancellation. default 5 s; must be > .zero.
+	var maximumGracefulShutdownDuration: Duration { get }
 	/// wire something to the server this app just built, before it binds.
 	///
 	/// the door for an app that has to hand the server's own identity to a
@@ -220,6 +229,9 @@ extension WebApp {
 	public var configuration: WebUIServerConfig { WebUIServerConfig() }
 	/// no extra services by default: an app with nothing to run but the server.
 	public var extraServices: [any Service] { [] }
+	/// five seconds: one graceful shutdown may take at most five seconds before
+	/// ServiceLifecycle escalates to task cancellation.
+	public var maximumGracefulShutdownDuration: Duration { .seconds(5) }
 	/// nothing to wire by default.
 	public func configure(server: WebUIServer) async {}
 
@@ -261,6 +273,9 @@ package struct WebAppPlan: Sendable {
 	/// the durable room services, in start order. empty unless a scene declared
 	/// ``WebSceneItem/durable``.
 	package let roomServices: [any Service]
+	/// the stateful scene hosts whose observation tables receive the server's
+	/// own socket fan-out in ``WebApp/run()``.
+	package let observationHosts: [any ObservableSceneHost]
 }
 
 /// why a scene could not render.
@@ -294,7 +309,7 @@ private protocol AnyScenePage: Sendable {
 /// reference semantics are the requirement — the handler a control registered in
 /// pass N must find pass N's baseline in pass N+1 — so this is a final class
 /// over the loop table's own lock, and its rows are the loops themselves.
-private final class StatefulSceneHost<Page: SceneStatefulPage>: AnyScenePage, Sendable {
+private final class StatefulSceneHost<Page: SceneStatefulPage>: AnyScenePage, ObservableSceneHost, Sendable {
 	private struct Row: Sendable {
 		let store: Store<Page.State>
 		let loop: StatefulPageSession<Page>
@@ -317,36 +332,60 @@ private final class StatefulSceneHost<Page: SceneStatefulPage>: AnyScenePage, Se
 	}
 	private let live = Mutex(Table())
 	private let cap: Int
+	/// the observation table that turns this scene's committed patches into
+	/// wire frames; bounded at the scene host's own `cap`.
+	private let observation: SceneObservation<Page>
 
 	init(page: Page, store: Store<Page.State>?, document: @escaping SceneDocument, cap: Int) {
 		self.page = page
 		self.shared = store
 		self.document = document
 		self.cap = max(1, cap)
+		self.observation = SceneObservation(capacity: cap)
+	}
+
+	package func attachObservation(_ sink: any SessionPatchSink) {
+		observation.attach(sink)
 	}
 
 	func page(for request: HTTPRequest, runtime: RuntimeConfig) throws -> any BufferRendering {
 		// the render pass the server established: its router and the session the
 		// minted token names. without one there is nowhere to register a handler.
 		guard let context = RenderContext.current else { throw WebSceneError.noRenderContext }
-		guard let patch = row(for: request.renderToken.value).loop.patch(in: context) else {
+		let row = row(for: request.renderToken.value)
+		// register before the render pass so the baseline patch is observed
+		// under this token's subscription.
+		observation.register(
+			token: request.renderToken.value,
+			loop: row.loop,
+			store: row.store,
+			context: context,
+			runtime: runtime,
+			document: document
+		)
+		guard let patch = row.loop.patch(in: context) else {
 			throw WebSceneError.renderBusy
 		}
 		return TrustedPage(html: document(patch.html, runtime))
 	}
 
 	private func row(for token: String) -> Row {
-		live.withLock { table in
-			if let existing = table.rows[token] { return existing }
+		let (fresh, evicted) = live.withLock { table -> (Row, String?) in
+			if let existing = table.rows[token] { return (existing, nil) }
 			let store = shared ?? Store(page.initialState())
 			let fresh = Row(store: store, loop: StatefulPageSession(page, store: store))
 			table.rows[token] = fresh
 			table.order.append(token)
+			var evicted: String?
 			while table.order.count > cap {
-				table.rows.removeValue(forKey: table.order.removeFirst())
+				let oldest = table.order.removeFirst()
+				table.rows.removeValue(forKey: oldest)
+				evicted = oldest
 			}
-			return fresh
+			return (fresh, evicted)
 		}
+		if let evicted { observation.remove(token: evicted) }
+		return fresh
 	}
 }
 
@@ -637,6 +676,11 @@ extension WebApp {
 			config: plan.configuration,
 			buildStamp: plan.buildStamp
 		)
+		// every stateful scene's observation table receives the server's own
+		// socket fan-out, so a committed scene change reaches its tab.
+		for host in plan.observationHosts {
+			host.attachObservation(server)
+		}
 		var services: [any Service] = [WebUIServerService(server: server)]
 		// the app's own wiring exists before the first request: a stats route
 		// must read a counter that is already incrementing.
@@ -646,10 +690,14 @@ extension WebApp {
 		// group starts them in order and — on shutdown — stops them in reverse,
 		// so the listener is down before a pool that a request might still use.
 		services.append(contentsOf: extraServices)
-		let group = ServiceGroup(
+		precondition(maximumGracefulShutdownDuration > .zero, "invalid maximum graceful shutdown duration")
+		var groupConfig = ServiceGroupConfiguration(
 			services: services,
-			gracefulShutdownSignals: [.sigterm, .sigint]
+			gracefulShutdownSignals: [.sigterm, .sigint],
+			logger: Logger(label: "webui.app")
 		)
+		groupConfig.maximumGracefulShutdownDuration = maximumGracefulShutdownDuration
+		let group = ServiceGroup(configuration: groupConfig)
 		do {
 			try await group.run()
 		} catch is CancellationError {
@@ -696,14 +744,14 @@ extension WebApp {
 			configuration.binaryIngress = mount.ingress
 			roomServices = mount.services
 		}
-		let routes = Self.routes(
+		let built = Self.routes(
 			for: scenes,
 			stamp: buildStamp,
 			capabilities: capabilities,
 			configuration: configuration
 		)
 		return WebAppPlan(
-			router: Router { routes },
+			router: Router { built.routes },
 			events: EventRouter(
 				maxHandlers: configuration.maxHandlers,
 				maxSessions: configuration.maxSessions
@@ -711,7 +759,8 @@ extension WebApp {
 			configuration: configuration,
 			buildStamp: buildStamp,
 			capabilities: capabilities,
-			roomServices: roomServices
+			roomServices: roomServices,
+			observationHosts: built.hosts
 		)
 	}
 
@@ -734,8 +783,9 @@ extension WebApp {
 		stamp: String,
 		capabilities: [String],
 		configuration: WebUIServerConfig
-	) -> [Route] {
+	) -> (routes: [Route], hosts: [any ObservableSceneHost]) {
 		var routes: [Route] = []
+		var hosts: [any ObservableSceneHost] = []
 		for scene in scenes {
 			switch scene {
 			case .page(let path, let page), .island(let path, _, let page):
@@ -756,6 +806,8 @@ extension WebApp {
 					document: document,
 					cap: configuration.maxSessions
 				)
+				// the host's observation table is attached to the server by `run()`.
+				hosts.append(host)
 				routes.append(Route(
 					method: .get,
 					pattern: path.pattern,
@@ -810,7 +862,7 @@ extension WebApp {
 				continue
 			}
 		}
-		return routes
+		return (routes, hosts)
 	}
 
 	/// mint the type-erased host for one stateful scene.
@@ -819,7 +871,7 @@ extension WebApp {
 		store: (any SceneStore)?,
 		document: @escaping SceneDocument,
 		cap: Int
-	) -> any AnyScenePage {
+	) -> any AnyScenePage & ObservableSceneHost {
 		StatefulSceneHost(
 			page: page.init(),
 			store: store as? Store<Page.State>,
