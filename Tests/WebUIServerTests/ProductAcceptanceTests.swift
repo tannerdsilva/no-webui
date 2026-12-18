@@ -51,14 +51,17 @@ struct ProductAcceptanceTests {
 		let frame = try await socket.receiveText()
 		let update = try #require(try wireUpdate(frame), "the mutation must answer an update frame, got: \(frame.prefix(200))")
 
-		// 4. one fragment, addressed by the element's own id — which is what the
-		//    engine's `getElementById` needs, and what `data-component-id` has to
-		//    equal for a real client to apply it.
+		// 4. one fragment, addressed by the region's token id — which is what
+		//    the engine's `getElementById` needs under the c3 default region
+		//    policy, and what `data-component-id` has to equal for a real
+		//    client to apply it. the readable `counter-value` wrapper stays
+		//    outside the region.
+		let counterToken = ComponentID(seed: "counter-value").value
 		#expect(update.fragments.count == 1, "one control moved, so one fragment ships")
 		let fragment = try #require(update.fragments.first)
-		#expect(fragment.id == ComponentID(seed: "counter-value").value)
-		#expect(fragment.html.contains("id=\"counter-value\""))
-		#expect(fragment.html.contains("data-component-id=\"\(ComponentID(seed: "counter-value").value)\""))
+		#expect(fragment.id == counterToken)
+		#expect(fragment.html.contains("id=\"\(counterToken)\""))
+		#expect(fragment.html.contains("data-component-id=\"\(counterToken)\""))
 		#expect(fragment.html.contains("<span>1</span>"), "the fragment carries the new value")
 
 		// 5. the byte gate: the frame the socket carried, against the page.

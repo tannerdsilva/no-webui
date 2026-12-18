@@ -178,6 +178,34 @@ struct AuthenticatedHostTests {
 		#expect(refused.status.code == 404)
 		#expect(allowed.status.code == 200)
 	}
+
+#if !os(Linux)
+	@Test("the primary init gates /ws at accept time: anonymous 403, cookie 101")
+	func primaryInitGatesUpgradeAtAcceptTime() async throws {
+		let fixture = try await HostedFixture.make(portBase: 61_600)
+		#expect(fixture.service.config.requireSessionAtUpgrade, "the primary init sets requireSessionAtUpgrade")
+
+		let task = try await fixture.start()
+		do {
+			let anonymous = try await hostRawUpgradeHead(port: fixture.port, cookie: nil)
+			#expect(
+				anonymous.hasPrefix("HTTP/1.1 403"),
+				"an anonymous upgrade is refused at accept time; got: \(anonymous)"
+			)
+
+			let authenticated = try await hostRawUpgradeHead(port: fixture.port, cookie: fixture.cookie)
+			#expect(
+				authenticated.hasPrefix("HTTP/1.1 101"),
+				"a cookie-authenticated upgrade opens the socket; got: \(authenticated)"
+			)
+
+			try await fixture.stop(task)
+		} catch {
+			try? await fixture.stop(task)
+			throw error
+		}
+	}
+#endif
 }
 
 // MARK: - SignOutRoute

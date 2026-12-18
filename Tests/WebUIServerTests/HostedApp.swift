@@ -40,10 +40,18 @@ struct MemberDashboard: StatefulPage {
 		let actions = self.actions
 		return Div(class: "app") {
 			Heading("Member Dashboard", level: .h1)
+			// under the c3 default region policy a patchable region's `id` is
+			// a token spelling (`i-<8 base36>`), not a readable id: the outer
+			// `counter-value` wrapper keeps the readable anchor, and the inner
+			// control carries the token id its handler registers under so the
+			// differ ships one fragment.
 			Div(id: "counter-value", class: "counter") {
-				Span { Text("\(state.count)") }
+				Div {
+					Span { Text("\(state.count)") }
+				}
+				.onFragments(.click, id: "counter-value", outcomeFragments(actions?.handler { $0.count += 1 } ?? { _ in .fragments([]) }))
+				.region(MintedDOMTarget("counter-value"))
 			}
-			.onFragments(.click, id: "counter-value", actions.map { outcomeFragments($0.handler { $0.count += 1 }) } ?? Self.inert)
 			Div(class: "records") {
 				for index in 0 ..< Self.rowCount {
 					Div(class: "record") {
@@ -90,7 +98,10 @@ struct HostedFixture: Sendable {
 	///
 	/// `requireRenderToken` is on by default: a frame must carry a token this
 	/// session minted, which is what makes a post-logout frame a refusal rather
-	/// than a silently unhandled event.
+	/// than a silently unhandled event. the primary init also sets
+	/// `requireSessionAtUpgrade = true`, so `/ws` is gated at accept time: an
+	/// anonymous upgrade is refused with 403 and only a cookie-bound session
+	/// reaches 101.
 	static func make(
 		portBase: Int = 52_000,
 		requireRenderToken: Bool = true,

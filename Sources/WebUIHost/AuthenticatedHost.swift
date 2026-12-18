@@ -103,6 +103,16 @@ public struct AuthenticatedHost: Sendable, Responder {
 	/// the registry every session's store lives in.
 	public var stores: SessionStores { pages.stores }
 
+	/// every session key the host currently holds a store for, as
+	/// `host.stores.sessions` returns them.
+	///
+	/// the order is `SessionStores.sessions`'s implementation order: keys
+	/// sorted lexicographically by their hash bytes (`SessionStores.swift`),
+	/// not insertion order — the doc on that property says "oldest first" but
+	/// the implementation sorts by key hash, and this door freezes the
+	/// implementation order.
+	public var activeSessions: [SessionKey] { stores.sessions }
+
 	// MARK: http
 
 	public func respond(to request: HTTPRequest) async throws -> HTTPResponse {

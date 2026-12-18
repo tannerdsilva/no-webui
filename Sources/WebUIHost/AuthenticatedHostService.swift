@@ -178,10 +178,9 @@ public struct AuthenticatedHostService: Service, Sendable {
 	/// the catalog's declarations, so a page value never has to be built before
 	/// the store it renders is reachable.
 	///
-	/// pass `requireRenderToken: true` in `config` for a multi-tenant
-	/// deployment: a frame carrying a token this session never minted is then
-	/// refused and its socket closed, instead of falling back to the shared
-	/// default render session.
+	/// `requireRenderToken` defaults to `true`; an authenticated host gates
+	/// `/ws` at accept time via `requireSessionAtUpgrade = true`, so an
+	/// anonymous upgrade is refused with 403 before a socket is ever opened.
 	public init(
 		resolver: any PrincipalResolver,
 		routers: any SessionRouterTable,
@@ -219,6 +218,7 @@ public struct AuthenticatedHostService: Service, Sendable {
 		var serverConfig = config
 		serverConfig.authorizer = HostAuthorizer(resolver: resolver)
 		serverConfig.socketObserver = SessionLivenessObserver(stores: stores, revocation: revocation)
+		serverConfig.requireSessionAtUpgrade = true
 		self.init(
 			host: host,
 			// one dispatch table: the server routes events through `pages.events`,
@@ -272,6 +272,18 @@ public struct AuthenticatedHostService: Service, Sendable {
 				Route(method: .get, pattern: declaration.pattern, responder: host)
 			}
 		}
+	}
+
+	// MARK: broadcast / refresh
+
+	/// push typed patches to every socket the host's server holds.
+	public func broadcast(_ patches: [FragmentPatch]) async {
+		await server.broadcast(patches)
+	}
+
+	/// re-render one render session's remembered page and fan the diff out.
+	public func refresh(session: RenderSessionID) async {
+		await server.refresh(session: session)
 	}
 
 	// MARK: run
