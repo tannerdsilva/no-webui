@@ -168,6 +168,16 @@ struct StyleZeroStringTests {
 			(.fontSize(.xs), "font-size:var(--font-size-xs);"),
 			(.cornerRadius(.md), "border-radius:var(--radius-md);"),
 			(.lineHeight(1.5), "line-height:1.5;"),
+			(.borderColor(.border), "border-color:var(--color-border);"),
+			(.textTransform(.uppercase), "text-transform:uppercase;"),
+			(.letterSpacing(.em(0.05)), "letter-spacing:0.05em;"),
+			(.boxSizing(.contentBox), "box-sizing:content-box;"),
+			(
+				.gridTemplateColumns(GridTemplate([.auto, .minmax(.px(120), .fr(1)), .repeatCount(2, .percent(25))])),
+				"grid-template-columns:auto minmax(120px,1fr) repeat(2,25%);"
+			),
+			(.margin(.top, CSSLength.px(8)), "margin-top:8px;"),
+			(.padding(.bottom, CSSLength.rem(1.5)), "padding-bottom:1.5rem;"),
 		]
 		for (declaration, expected) in pairs {
 			#expect(text(declaration) == expected)

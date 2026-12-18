@@ -62,6 +62,24 @@ struct ContractC5InvariantsTests {
 			#expect(html.contains(".\(token){"), "the document carries no rule for \(token): \(html)")
 		}
 		#expect(document.harvestedManifest.compiledStyles.ruleCount == 3, "got: \(sheet)")
+
+		// the fold is gone, so the three declarations stand as three attributes:
+		// the class list spells them in walk order, the manifest records them in
+		// walk order, and the rendered sheet emits their rules in that same order
+		// so the chain cascades by attribute order.
+		let expectedTokens = [first.token.cssClass, second.token.cssClass, third.token.cssClass]
+		let classValues = Self.attributeValues(of: "class", in: html)
+		#expect(classValues == [expectedTokens.joined(separator: " ")], "class order drifted: \(classValues)")
+		#expect(document.harvestedManifest.styles.map(\.token.cssClass) == expectedTokens, "harvest order drifted: \(document.harvestedManifest.styles.map(\.token.cssClass))")
+
+		var previous: String.Index?
+		for token in expectedTokens {
+			let rule = try #require(html.range(of: ".\(token){"), "no rule for \(token) in: \(html)")
+			if let previous {
+				#expect(previous < rule.lowerBound, "rule .\(token){ came out of walk order in: \(html)")
+			}
+			previous = rule.lowerBound
+		}
 	}
 
 	// MARK: - (b) seeded id decodes to itself

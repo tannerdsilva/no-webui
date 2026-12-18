@@ -126,4 +126,15 @@ struct CSSLengthStyleTests {
 		#expect(spaced.contains("padding-right: var(--space-2)"), "got: \(spaced)")
 	}
 
+	@Test("typed edge margins and paddings write every edge's exact declaration bytes")
+	func typedEdgeLengthEveryEdge() {
+		let edges: [(Edge, String)] = [(.top, "top"), (.right, "right"), (.bottom, "bottom"), (.left, "left")]
+		for (edge, name) in edges {
+			let margin = Div { Text("x") }.margin(edge, .px(8)).markup.html
+			#expect(margin == "<div style=\"margin-\(name): 8px;\">x</div>", "got: \(margin)")
+			let padding = Div { Text("x") }.padding(edge, .rem(1.5)).markup.html
+			#expect(padding == "<div style=\"padding-\(name): 1.5rem;\">x</div>", "got: \(padding)")
+		}
+	}
+
 }

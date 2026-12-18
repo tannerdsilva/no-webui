@@ -27,6 +27,13 @@ private func styleCoreSheet() -> String? {
 	return try? String(contentsOf: path, encoding: .utf8)
 }
 
+/// one package-root-relative swift source file, or `nil` when it cannot be read.
+private func styleCoreSource(_ relativePath: String) -> String? {
+	guard let root = styleCorePackageRoot() else { return nil }
+	let path = root.appendingPathComponent(relativePath)
+	return try? String(contentsOf: path, encoding: .utf8)
+}
+
 /// whether `css` declares a rule whose selector names `.token`, on a selector boundary.
 ///
 /// a bare `contains(".button")` would pass on `button--primary`, so the character
@@ -211,6 +218,8 @@ struct StyleCoreTests {
 		#expect(StyleDecl.rawIfValid(.color, "") == nil)
 		#expect(StyleDecl.rawIfValid(.custom("bad name"), "red") == nil)
 		#expect(StyleDecl.rawIfValid(.custom("9lives"), "red") == nil)
+		#expect(StyleDecl.rawIfValid(.custom(""), "red") == nil)
+		#expect(StyleDecl.rawIfValid(.custom("--"), "red") == nil)
 	}
 
 	@Test("the raw door accepts a value it can prove safe")
@@ -219,6 +228,34 @@ struct StyleCoreTests {
 		#expect(declaration.property == "--brand")
 		#expect(declaration.value == "var(--color-primary-500)")
 		#expect(StyleDecl.rawIfValid(.backgroundColor, "color-mix(in srgb, red 40%, blue)") != nil)
+	}
+
+	@Test("the authored raw door traps through a precondition over the failable validator")
+	func rawDoorTrapsOnUnsafeAuthorship() throws {
+		// the trap aborts the process, and this suite has no subprocess
+		// fixture to catch it, so the door's shape is pinned structurally: the
+		// non-optional `raw` guards on `rawIfValid` and traps in its else
+		// branch, and the failable twin is the optional door. the rejection
+		// table itself is pinned behaviourally above.
+		let source = try #require(
+			styleCoreSource("Sources/WebUIWire/StyleDecl.swift"),
+			"could not read Sources/WebUIWire/StyleDecl.swift from the package root"
+		)
+		let signature = "public static func raw(_ property: CSSProperty, _ value: String) -> StyleDecl {"
+		let start = try #require(source.range(of: signature), "the non-optional raw door signature is gone")
+		let rest = source[start.upperBound...]
+		let lines = rest.split(separator: "\n", omittingEmptySubsequences: false)
+		let closingIndex = try #require(
+			lines.firstIndex(where: { $0.trimmingCharacters(in: .whitespaces) == "}" && $0.count == 2 }),
+			"the raw door body did not close where expected"
+		)
+		let body = lines[..<closingIndex].joined(separator: "\n")
+		#expect(body.contains("rawIfValid(property, value)"), "raw no longer consults rawIfValid: \(body)")
+		#expect(body.contains("preconditionFailure("), "raw no longer traps on invalid authorship: \(body)")
+		#expect(
+			source.contains("public static func rawIfValid(_ property: CSSProperty, _ value: String) -> StyleDecl?"),
+			"the failable raw door is no longer optional"
+		)
 	}
 
 	// MARK: the expanded property vocabulary
@@ -294,6 +331,36 @@ struct StyleCoreTests {
 		}
 	}
 
+	@Test("edge margin and padding declarations answer the per-edge property")
+	func edgePropertiesPerEdge() {
+		let edges: [(edge: Edge, name: String, margin: CSSProperty, padding: CSSProperty)] = [
+			(.top, "top", .marginTop, .paddingTop),
+			(.right, "right", .marginRight, .paddingRight),
+			(.bottom, "bottom", .marginBottom, .paddingBottom),
+			(.left, "left", .marginLeft, .paddingLeft),
+		]
+		for entry in edges {
+			let marginSpace = StyleDecl.margin(entry.edge, Space(2))
+			let marginLength = StyleDecl.margin(entry.edge, CSSLength.px(8))
+			let paddingSpace = StyleDecl.padding(entry.edge, Space(2))
+			let paddingLength = StyleDecl.padding(entry.edge, CSSLength.px(8))
+			#expect(marginSpace.property == "margin-\(entry.name)")
+			#expect(marginLength.property == "margin-\(entry.name)")
+			#expect(paddingSpace.property == "padding-\(entry.name)")
+			#expect(paddingLength.property == "padding-\(entry.name)")
+			// both the space and the length variant of each edge answer that
+			// edge's enum case, never the shorthand and never another side.
+			#expect(marginSpace.cssProperty == entry.margin)
+			#expect(marginLength.cssProperty == entry.margin)
+			#expect(marginSpace.names(entry.margin))
+			#expect(marginLength.names(entry.margin))
+			#expect(paddingSpace.cssProperty == entry.padding)
+			#expect(paddingLength.cssProperty == entry.padding)
+			#expect(paddingSpace.names(entry.padding))
+			#expect(paddingLength.names(entry.padding))
+		}
+	}
+
 	@Test("the property vocabulary carries thirty-nine named cases and the custom door")
 	func cssPropertyVocabulary() {
 		let named: [(CSSProperty, String)] = [
@@ -334,6 +401,39 @@ struct StyleCoreTests {
 		#expect(GridTemplate([.auto, .minmax(.px(120), .fr(1)), .repeatCount(2, .percent(25))]).cssText
 			== "auto minmax(120px,1fr) repeat(2,25%)")
 		#expect(GridTemplate([]).cssText == "")
+	}
+
+	@Test("text transform and box sizing spell their raw css words")
+	func textTransformAndBoxSizingValues() {
+		let transforms: [(TextTransformValue, String)] = [
+			(.none, "none"), (.capitalize, "capitalize"), (.uppercase, "uppercase"), (.lowercase, "lowercase"),
+		]
+		#expect(TextTransformValue.allCases.count == transforms.count)
+		for (value, expected) in transforms {
+			#expect(value.rawValue == expected)
+			var bytes: [UInt8] = []
+			value.writeCSS(into: &bytes)
+			#expect(String(decoding: bytes, as: UTF8.self) == expected)
+			let declaration = StyleDecl.textTransform(value)
+			#expect(declaration.property == "text-transform")
+			#expect(declaration.value == expected)
+			#expect(declaration.cssProperty == .textTransform)
+		}
+
+		let sizings: [(BoxSizingValue, String)] = [
+			(.contentBox, "content-box"), (.borderBox, "border-box"),
+		]
+		#expect(BoxSizingValue.allCases.count == sizings.count)
+		for (value, expected) in sizings {
+			#expect(value.rawValue == expected)
+			var bytes: [UInt8] = []
+			value.writeCSS(into: &bytes)
+			#expect(String(decoding: bytes, as: UTF8.self) == expected)
+			let declaration = StyleDecl.boxSizing(value)
+			#expect(declaration.property == "box-sizing")
+			#expect(declaration.value == expected)
+			#expect(declaration.cssProperty == .boxSizing)
+		}
 	}
 
 	// MARK: style variables
