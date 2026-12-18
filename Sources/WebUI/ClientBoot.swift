@@ -256,11 +256,16 @@ public struct ClientBoot: Sendable {
 		self.config = config
 	}
 
-	/// the `<head>` slot markup: the config meta (always emitted, `{}` when
-	/// empty, so the engine's meta-driven auto-boot always fires) then the
-	/// engine script.
-	public func headMarkup() -> String {
+	/// the `<head>` slot markup: the feature shard (only when the set carries a
+	/// bit above `.core`), then the config meta, then the engine script.
+	/// the shard goes FIRST: the engine's auto-boot IIFE runs while its own script
+	/// executes (`webui-engine.js:3939-3948`) and short-circuits when
+	/// `window.WebUIEngineExt` already exists.
+	public func headMarkup(features: ClientFeatures = .core) -> String {
 		var parts: [String] = []
+		if !features.subtracting(.core).isEmpty {
+			parts.append(ClientAssets.scriptTag(for: features))
+		}
 		if let config, !config.isEmpty {
 			parts.append("<meta name=\"webui-config\" content=\"\(htmlEscape(config.encodedJSON()))\">")
 		} else {
