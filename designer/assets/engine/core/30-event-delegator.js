@@ -1,6 +1,6 @@
   var EVENT_TYPES = ['click', 'input', 'change', 'submit', 'keydown', 'keyup', 'keypress', 'focus', 'blur', 'focusin', 'focusout', 'mouseover', 'mouseout', 'mousedown', 'mouseup', 'pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'touchstart', 'touchmove', 'touchend', 'dragstart', 'drag', 'dragend', 'dragover', 'drop', 'copy', 'cut', 'paste', 'wheel', 'dblclick', 'contextmenu', 'animationend', 'transitionend'];
   var EVENT_CAPTURE_TYPES = ['pointerenter', 'pointerleave', 'dragenter', 'dragleave', 'scroll', 'play', 'pause', 'ended', 'timeupdate', 'loadedmetadata', 'error'];
-  function createEventDelegator(log, sendMessage, fragmentPatcher, behaviors) {
+  function createEventDelegator(log, sendMessage, fragmentPatcher, behaviors, router) {
     var inputTimers = {};
     var listeners = [];
     var config = {};
@@ -136,6 +136,7 @@
 
       var componentEl = findComponent(event);
       if (!componentEl) {
+        if (event.type === 'click' && router && router.interceptLink && router.interceptLink(event)) { return; }
         warnUnwiredControl(event);
         return;
       }
@@ -244,6 +245,12 @@
       };
       if (config.renderToken) eventMsg.token = config.renderToken;
       sendMessage(eventMsg);
+    }
+
+    function sendNavigate(url, replace) {
+      var navigateMsg = { type: 'navigate', url: url, replace: !!replace };
+      if (config.renderToken) navigateMsg.token = config.renderToken;
+      sendMessage(navigateMsg);
     }
 
 
@@ -565,6 +572,6 @@
       config = config_;
     }
 
-    return { mount: mount, unmount: unmount, reset: reset };
+    return { mount: mount, unmount: unmount, reset: reset, sendNavigate: sendNavigate };
   }
 
