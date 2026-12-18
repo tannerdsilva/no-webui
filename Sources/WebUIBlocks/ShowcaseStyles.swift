@@ -327,8 +327,10 @@ public enum ShowcaseStyles {
 		])
 	}
 
-	/// the showcase narrow-viewport overrides (`@media (max-width: 48rem)`), as a
-	/// finished stylesheet string: `StyleSheet` carries `[CSSRule]` only.
+	/// the showcase's raw-css payload: the narrow-viewport overrides
+	/// (`@media (max-width: 48rem)`) and the system-dark media twins for the
+	/// showcase dark classes. `StyleSheet` carries `[CSSRule]` only, so neither
+	/// media block can ride `styleSheets:`; both attach through `rawStyles`.
 	public static let narrowCSS: String = """
 	@media (max-width: 48rem) {
 	  .showcase-shell > .hstack {
@@ -349,6 +351,16 @@ public enum ShowcaseStyles {
 	    width: 100%;
 	    max-height: none;
 	    margin-bottom: var(--space-4);
+	  }
+	}
+
+	@media (prefers-color-scheme: dark) {
+	  :root:not([data-theme="light"]) .demo-highlight {
+	    color: var(--color-primary-strong);
+	    background: var(--color-primary-soft);
+	  }
+	  :root:not([data-theme="light"]) .showcase-badge {
+	    color: var(--color-primary-strong);
 	  }
 	}
 	"""
