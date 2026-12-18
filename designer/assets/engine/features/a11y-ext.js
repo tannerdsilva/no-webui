@@ -1,4 +1,5 @@
-// attrs: data-focus-into data-focus-on-appear data-skip-to data-reltime data-started data-roving data-scrollspy data-elapsed data-virtual-list data-virtual-count data-virtual-item-height data-virtual-overscan data-virtual-page-height data-virtual-format data-virtual-window data-virtual-sizer data-virtual-row data-virtual-index data-virtual-label
+// attrs: data-focus-into data-focus-on-appear data-skip-to data-reltime data-started data-roving data-scrollspy data-elapsed
+    var BEHAVIORS = {};
     var spyQueued = false;
     var timers = [];
     function relText(ms) {
@@ -78,82 +79,6 @@
     function markRoving(kids, active) {
       for (var i = 0; i < kids.length; i++) { kids[i].setAttribute('tabindex', kids[i] === active ? '0' : '-1'); }
     }
-
-    BEHAVIORS['data-virtual-list'] = function (el) {
-      var count = parseInt(el.getAttribute('data-virtual-count') || '0', 10);
-      var itemH = parseInt(el.getAttribute('data-virtual-item-height') || '0', 10);
-      var over = parseInt(el.getAttribute('data-virtual-overscan') || '0', 10);
-      var page = parseInt(el.getAttribute('data-virtual-page-height') || '15000000', 10);
-      var format = el.getAttribute('data-virtual-format') || '';
-      var win = el.querySelector('[data-virtual-window]');
-      var sizer = el.querySelector('[data-virtual-sizer]');
-      if (!win || !(count > 0) || !(itemH > 0)) { return; }
-      var slots = [];
-      var queued = false;
-      function collect() {
-        var found = [];
-        for (var i = 0; i < win.children.length; i++) {
-          var child = win.children[i];
-          if (child.hasAttribute && child.hasAttribute('data-virtual-row')) { found.push(child); }
-        }
-        return found;
-      }
-      function relabel(row, index) {
-        row.setAttribute('data-virtual-index', String(index));
-        row.setAttribute('aria-posinset', String(index + 1));
-        row.setAttribute('aria-setsize', String(count));
-        if (!format) { return; }
-        var text = format.replace(/\{i\}/g, String(index + 1)).replace(/\{n\}/g, String(count));
-        var marks = row.querySelectorAll('[data-virtual-label]');
-        for (var k = 0; k < marks.length; k++) {
-          if (marks[k].textContent !== text) { marks[k].textContent = text; }
-        }
-      }
-      function paint() {
-        var total = count * itemH;
-        var height = Math.min(total, page);
-        var view = el.clientHeight || 0;
-        var travel = Math.max(0, height - view);
-        var top = Math.max(0, Math.min(el.scrollTop || 0, travel));
-        var logical = height > 0 ? Math.floor(top * total / height) : 0;
-        var visible = height > 0 ? Math.ceil(view * total / height) : 0;
-        var first = Math.max(0, Math.floor(logical / itemH) - over);
-        var last = Math.min(count, Math.ceil((logical + visible) / itemH) + over);
-        if (last < first) { last = first; }
-        if (sizer) { sizer.style.height = height + 'px'; }
-        win.style.transform = 'translateY(' + (top - (logical - first * itemH)) + 'px)';
-        if (!slots.length || !slots[0].parentNode) { slots = collect(); }
-        var need = last - first;
-        for (var slot = 0; slot < need; slot++) {
-          var row = slots[slot];
-          if (!row) {
-            row = document.createElement('div');
-            row.setAttribute('data-virtual-row', '');
-            row.setAttribute('role', 'listitem');
-            row.style.position = 'absolute';
-            row.style.left = '0';
-            row.style.right = '0';
-            row.style.top = '0';
-            row.style.height = itemH + 'px';
-            win.appendChild(row);
-            slots.push(row);
-          }
-          relabel(row, first + slot);
-          row.style.transform = 'translateY(' + (slot * itemH) + 'px)';
-          row.style.display = '';
-        }
-        for (var spare = need; spare < slots.length; spare++) { slots[spare].style.display = 'none'; }
-      }
-      function schedule() {
-        if (queued) { return; }
-        queued = true;
-        var run = function () { queued = false; paint(); };
-        if (window.requestAnimationFrame) { requestAnimationFrame(run); } else { setTimeout(run, 16); }
-      }
-      el.addEventListener('scroll', schedule, { passive: true });
-      if (window.ResizeObserver) { new ResizeObserver(schedule).observe(el); }
-      paint();
-    };
 
     function intrinsicallyFocusable(el) {
       return !!(el && el.matches && el.matches('a[href], button, input, select, textarea, [tabindex]'));
@@ -235,11 +160,16 @@
       var list = document.querySelectorAll('[data-started]');
       for (var i = 0; i < list.length; i++) { paintElapsed(list[i]); }
     }, 1000));
-    if (window.WebUIEngine && window.WebUIEngine.on && window.WebUIEngine.on.afterPatch) {
-      window.WebUIEngine.on.afterPatch(function () { spy(); if (extensionHost) { extensionHost.scan(); } });
+    var stopAfterPatch = null;
+    if (window.WebUIEngine && window.WebUIEngine.on && typeof window.WebUIEngine.on.afterPatch === 'function') {
+      stopAfterPatch = window.WebUIEngine.on.afterPatch(function () { spy(); });
     }
     spy();
+    for (var behaviorName in BEHAVIORS) {
+      if (Object.prototype.hasOwnProperty.call(BEHAVIORS, behaviorName)) { host.behavior(behaviorName, BEHAVIORS[behaviorName]); }
+    }
     return function () {
+      if (typeof stopAfterPatch === 'function') { stopAfterPatch(); stopAfterPatch = null; }
       for (var i = 0; i < timers.length; i++) { clearInterval(timers[i]); }
       timers = [];
       document.removeEventListener('scroll', onDocScroll, true);

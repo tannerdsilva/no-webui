@@ -1,7 +1,15 @@
 // attrs: data-selection-quote data-clamp data-component-id
+    var BEHAVIORS = {};
     var selectionQuoteRegions = [];
     var selectionQuotePill = null;
     var selectionQuotePending = 0;
+
+    function sendTyped(el, name, data) {
+      var id = el.getAttribute('data-component-id');
+      var live = host.liveEngine();
+      if (!id || !live || !live.eventDelegator || typeof live.eventDelegator.sendEvent !== 'function') { return; }
+      live.eventDelegator.sendEvent(id, name, data);
+    }
 
     function selectionQuoteRoot(node) {
       for (var i = 0; i < selectionQuoteRegions.length; i++) {
@@ -117,6 +125,9 @@
       el.addEventListener('change', clamp);
       el.addEventListener('blur', clamp);
     };
+    for (var behaviorName in BEHAVIORS) {
+      if (Object.prototype.hasOwnProperty.call(BEHAVIORS, behaviorName)) { host.behavior(behaviorName, BEHAVIORS[behaviorName]); }
+    }
     return function () {
       document.removeEventListener('selectionchange', selectionQuoteSchedule);
       document.removeEventListener('mouseup', selectionQuoteSchedule);

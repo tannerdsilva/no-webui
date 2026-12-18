@@ -1,9 +1,6 @@
 // attrs: data-table-enhance data-table-filter
-    function num(v) {
-      var t = String(v).replace(/[,\s]/g, '');
-      if (!t || isNaN(Number(t))) { return null; }
-      return Number(t);
-    }
+    var BEHAVIORS = {};
+    var num = host.num;
 
     function cellText(row, idx) {
       var td = row.cells[idx];
@@ -60,5 +57,12 @@
           field.addEventListener('input', function () { filterRows(table, field.value); });
         }
       }
+    };
+
+    for (var behaviorName in BEHAVIORS) {
+      if (Object.prototype.hasOwnProperty.call(BEHAVIORS, behaviorName)) { host.behavior(behaviorName, BEHAVIORS[behaviorName]); }
+    }
+
+    return function () {
     };
 
