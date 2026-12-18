@@ -1,10 +1,16 @@
 // attrs: data-webui-island data-webui-island-resize data-webui-island-state data-webui-island-memory data-webui-args data-island-action data-island-input data-webui-pump-drained
+  var eng = host.liveEngine();
+  var PERF_TIER = (window.WebUIEngine && window.WebUIEngine.perfTier) || 'full';
+  var _islandConfig = eng ? eng.config : null;
+  var _islandMorph = eng ? eng.fragmentPatcher : null;
+  var _wsSendBinary = eng && eng.wsClient ? eng.wsClient.sendBinary : null;
+  var _islandLogger = eng ? eng.log : null;
+  function readU32LE(bytes, at) {
+    return (bytes[at] | (bytes[at + 1] << 8) | (bytes[at + 2] << 16) | (bytes[at + 3] << 24)) >>> 0;
+  }
   var ISLAND_MEMORY_START = PERF_TIER === 'constrained' ? 1048576 : 2097152;
   var ISLAND_MEMORY_CEILING = 67108864;
   var ISLAND_MEMORY_STEP = 262144;
-  var _islandMorph = null;
-  var _islandConfig = null;
-  var _wsSendBinary = null;
   var islandModules = {};
   var islandLoading = {};
   var _islandObserver = null;
@@ -739,10 +745,11 @@
     return delivered;
   }
 
-  function handleBinaryFrame(bytes, log) {
+  function handleBinaryFrame(bytes, passedLog) {
+    var logger = passedLog || _islandLogger;
     var header = readWUI2Header(bytes);
     if (!header) {
-      log.warn('webui:binary-refused — a frame is shorter than 16 bytes or not WUI2');
+      if (logger && typeof logger.warn === 'function') { logger.warn('webui:binary-refused — a frame is shorter than 16 bytes or not WUI2'); }
       return;
     }
     var delivered = deliverBinaryToKernels(bytes);
@@ -754,7 +761,7 @@
       dispatchBinaryEvent('webui:binary', header);
     }
     if (delivered === 0 && header.lane !== 1 && header.lane !== 3) {
-      log.debug('webui:binary-unclaimed — a ' + header.lane + '-lane frame arrived with no live kernel');
+      if (logger && typeof logger.debug === 'function') { logger.debug('webui:binary-unclaimed — a ' + header.lane + '-lane frame arrived with no live kernel'); }
     }
   }
 
@@ -832,7 +839,10 @@
     var url = (_islandConfig && _islandConfig.islandURLs && _islandConfig.islandURLs[name]) || ('/__assets/webui-' + name + '.wasm');
     islandLoading[name] = fetch(url)
       .then(function (response) {
-        if (!response.ok) { throw new Error('island fetch ' + response.status); }
+        if (!response.ok) {
+          if (response.body && typeof response.body.cancel === 'function') { try { response.body.cancel(); } catch (e) { } }
+          throw new Error('island fetch ' + response.status);
+        }
         return response;
       })
       .then(function (response) {
@@ -880,7 +890,7 @@
         return mod;
       })
       .catch(function (error) {
-        islandLoading[name] = null;
+        delete islandLoading[name];
         if (error && error.message) {
           _islandLog('island ' + name + ' unavailable (' + error.message + '); page stays server-rendered', 'warn');
         }
@@ -998,51 +1008,61 @@
     } catch (e) { }
   }
 
-      wireIslandInputs(); wireIslandActions(); mountAllIslands(); observeIslandRegions();
+  window.WebUIEngineIslands = {
+    boot: function () { wireIslandInputs(); wireIslandActions(); mountAllIslands(); observeIslandRegions(); },
+    refresh: refreshIslandRegions,
+    binary: handleBinaryFrame,
+    unobserve: function (el) { if (_islandObserver && el) { try { _islandObserver.unobserve(el); } catch (e) { } } }
+  };
+
+  host.registerApi('graphics', {
+    module: function (name) { return islandModules[name] || null; },
+    recover: function (name) {
+      var mod = islandModules[name];
+      if (!mod) { return null; }
+      return recoverIsland(mod);
+    },
+    stats: function () { return { traps: islandHostStats.traps, recoveries: islandHostStats.recoveries }; }
+  });
+
+  host.registerApi('kernelStats', function () {
+    var copy = {};
+    for (var key in islandHostStats) {
+      if (Object.prototype.hasOwnProperty.call(islandHostStats, key)) { copy[key] = islandHostStats[key]; }
+    }
+    copy.start = ISLAND_MEMORY_START;
+    copy.ceiling = ISLAND_MEMORY_CEILING;
+    return copy;
+  });
+
+  host.registerApi('worker', {
+    stats: function () {
+      var pending = 0;
+      for (var key in workerHost.pending) {
+        if (Object.prototype.hasOwnProperty.call(workerHost.pending, key)) { pending++; }
+      }
+      return {
+        alive: workerHost.alive,
+        ready: workerHost.ready,
+        spawned: workerHost.spawned,
+        terminated: workerHost.terminated,
+        requests: workerHost.requests,
+        failures: workerHost.failures,
+        pending: pending,
+        lastMs: workerHost.lastMs,
+        idleTimeoutMs: workerHost.idleTimeoutMs,
+        lastError: workerHost.lastError,
+        lastTerminatedReason: workerHost.lastTerminatedReason
+      };
+    },
+    terminate: function () { workerTerminate('manual'); },
+    setIdleTimeout: function (milliseconds) {
+      workerHost.idleTimeoutMs = Math.max(1000, Number(milliseconds) || 30000);
+      if (workerHost.alive) { workerIdle(true); }
+    }
+  });
+
+  return function () {
     workerTerminate('destroy');
-    graphics: {
-      module: function (name) { return islandModules[name] || null; },
-      recover: function (name) {
-        var mod = islandModules[name];
-        if (!mod) { return null; }
-        return recoverIsland(mod);
-      },
-      stats: function () {
-        return { traps: islandHostStats.traps, recoveries: islandHostStats.recoveries };
-      },
-    },
-    kernelStats: function () {
-      var copy = {};
-      for (var key in islandHostStats) {
-        if (Object.prototype.hasOwnProperty.call(islandHostStats, key)) { copy[key] = islandHostStats[key]; }
-      }
-      copy.start = ISLAND_MEMORY_START;
-      copy.ceiling = ISLAND_MEMORY_CEILING;
-      return copy;
-    },
-    worker: {
-      stats: function () {
-        var pending = 0;
-        for (var key in workerHost.pending) {
-          if (Object.prototype.hasOwnProperty.call(workerHost.pending, key)) { pending++; }
-        }
-        return {
-          alive: workerHost.alive,
-          ready: workerHost.ready,
-          spawned: workerHost.spawned,
-          terminated: workerHost.terminated,
-          requests: workerHost.requests,
-          failures: workerHost.failures,
-          pending: pending,
-          lastMs: workerHost.lastMs,
-          idleTimeoutMs: workerHost.idleTimeoutMs,
-          lastError: workerHost.lastError,
-          lastTerminatedReason: workerHost.lastTerminatedReason
-        };
-      },
-      terminate: function () { workerTerminate('manual'); },
-      setIdleTimeout: function (milliseconds) {
-        workerHost.idleTimeoutMs = Math.max(1000, Number(milliseconds) || 30000);
-        if (workerHost.alive) { workerArmIdle(); }
-      }
-    },
+    if (_islandObserver) { try { _islandObserver.disconnect(); } catch (e) { } }
+  };
