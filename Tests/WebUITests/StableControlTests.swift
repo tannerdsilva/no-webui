@@ -397,7 +397,7 @@ struct ChartTypedHandlerTests {
         let html = RenderContext.$current.withValue(context) {
             Chart(makeBars())
                 .chartID("chart-1")
-                .onSelectMarkHit { _, hit in box.record(hit); return [] }
+                .onSelectMarkHit { _, hit in box.record(hit); return .fragments([]) }
                 .markup.html
         }
         #expect(html.contains("data-component-id=\"\(ComponentID(seed: "chart-1-mark-Jan-A").value)\""), "emitted: \(html)")

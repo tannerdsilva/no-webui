@@ -37,7 +37,7 @@ public typealias ChartSelectHandler = @Sendable (ElementRef, String) async -> [F
 
 /// the handler attached via `.onSelectMarkHit(_:)`: the chart's root element
 /// and the selected mark's full identity.
-public typealias ChartMarkSelectHandler = @Sendable (ElementRef, ChartMarkHit) async -> [FragmentUpdate]
+public typealias ChartMarkSelectHandler = @Sendable (ElementRef, ChartMarkHit) async throws -> HandlerOutcome
 
 // MARK: - Chart
 
@@ -314,7 +314,7 @@ public struct Chart: View, ChartConfigurable {
 	/// and the mark's own category/series/index, so a re-rendered figure keeps
 	/// routing with no re-registration.
 	public func onSelectMark(_ handler: @escaping ChartSelectHandler) -> Chart {
-		onSelectMarkHit { me, hit in await handler(me, hit.category) }
+		onSelectMarkHit { me, hit in .fragments(await handler(me, hit.category)) }
 	}
 
 	/// attach a mark-click handler that receives the mark's whole identity —
@@ -360,21 +360,21 @@ struct ServerChartWiring: ChartMarkWiring {
 	func attributes(for hit: ChartMarkHit) -> String {
 		let me = ElementRef.stable(root.id)
 		return wiredControlAttributes(id: hit.markID) { _ in
-			await handler(me, hit)
+			try await handler(me, hit)
 		}
 	}
 
 	/// the same pair, written into the render buffer rather than returned into
 	/// the emitter's concatenation.
 	///
-	/// registration is still ``wiredControlAttributes(id:event:handler:)``'s —
+	/// registration is still ``wiredControlAttributes(id:event:outcome:)``'s —
 	/// one door, one registration — but its text goes straight into the buffer
 	/// the figure is being painted into. `markIndex` is unused: the router keys
 	/// a mark by the id the emitter already minted from the hit.
 	func writeAttributes(for hit: ChartMarkHit, markIndex: Int?, into buffer: inout HTMLBuffer) {
 		let me = ElementRef.stable(root.id)
 		buffer.append(wiredControlAttributes(id: hit.markID) { _ in
-			await handler(me, hit)
+			try await handler(me, hit)
 		})
 	}
 }
