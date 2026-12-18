@@ -66,20 +66,20 @@ public struct PageActions<State: Sendable>: AnyPageActions, Sendable {
 	/// the handler is synchronous work on the dispatching task — a store commit
 	/// is an `inout` write and a render is a pure function — so it cannot be
 	/// cancelled halfway and cannot leave the page half-updated.
-	public func handler(_ mutation: @escaping @Sendable (inout State) -> Void) -> EventHandler {
+	public func handler(_ mutation: @escaping @Sendable (inout State) -> Void) -> OutcomeHandler {
 		{ _ in
 			commit(mutation)
-			return patch()
+			return .fragments(patch())
 		}
 	}
 
 	/// the same door for a handler that needs the event it answers.
 	public func handler(
 		_ mutation: @escaping @Sendable (EventData, inout State) -> Void
-	) -> EventHandler {
+	) -> OutcomeHandler {
 		{ event in
 			commit { state in mutation(event, &state) }
-			return patch()
+			return .fragments(patch())
 		}
 	}
 }
@@ -141,15 +141,16 @@ final class HostedPage<P: StatefulPage>: Sendable {
 		self.loop = StatefulPageSession(page, store: store)
 	}
 
-	/// render this pass and describe what moved since the previous one.
+	/// render this pass: the bytes, the revision they were rendered from, and
+	/// the manifest the walk harvested.
 	///
 	/// the actions are installed *inside* the pass, not around it: every render
 	/// re-wires the body, so a pass that rendered without them would re-register
 	/// every control against the inert fallback — the page would look right and
 	/// stop mutating on the next click. that is exactly the bug a
 	/// once-installed-on-the-first-render door ships.
-	func render(in context: RenderContext) -> PagePatch? {
-		PageScope.$current.withValue(actions(in: context), operation: { loop.patch(in: context) })
+	func render(in context: RenderContext) -> PageRender? {
+		PageScope.$current.withValue(actions(in: context), operation: { loop.render(in: context) })
 	}
 
 	/// the fragments a mutation produced, rendered in `context`.
@@ -204,6 +205,27 @@ private let hostLog = Logger(label: "webui.host")
 
 // MARK: - the session page table
 
+/// what a hosted document builder receives: the rendered body, the render token
+/// and the manifest the render walk harvested.
+public struct HostedDocument: Sendable {
+	/// the rendered page body (already carries the `pageRegion` wrapper).
+	public let body: String
+	/// the render token the socket binds with.
+	public let renderToken: RenderToken
+	/// the style catalogs, islands and framework markup the render walk harvested.
+	public let manifest: DocumentManifest
+
+	public init(
+		body: String,
+		renderToken: RenderToken,
+		manifest: DocumentManifest = DocumentManifest()
+	) {
+		self.body = body
+		self.renderToken = renderToken
+		self.manifest = manifest
+	}
+}
+
 /// the per-session render table: one store per session, one loop per session
 /// and page, and the router every pass registers into.
 ///
@@ -249,19 +271,30 @@ public final class SessionPages: Sendable {
 
 	// MARK: declaring
 
+	/// the document a hosted page is wrapped in: the body, the render token and
+	/// the manifest the render walk harvested.
+	public typealias DocumentBuilder = @Sendable (HostedDocument) -> String
+
 	/// the route declaration for `page`: a `Page` that renders the session's
 	/// own store, wrapped in a document carrying this pass's render token.
 	///
 	/// `document` wraps the rendered body in the page a client receives. the
-	/// host's default is a plain `HTMLDocument` — this target owns no design
-	/// sheet, so a deployment that ships one passes `WebUIDocument`'s builder
-	/// here and the host never learns about it.
+	/// host's default is a plain `HTMLDocument` carrying the render walk's
+	/// harvested style catalog — this target owns no design sheet, so a
+	/// deployment that ships one passes `WebUIDocument`'s builder here and the
+	/// host never learns about it.
+	///
+	/// a page's style catalogs must be re-declared by the delivered document:
+	/// the body's styles are harvested into `HostedDocument.manifest` and never
+	/// reach the document unless the builder emits them. a custom builder reads
+	/// `doc.manifest.compiledStyles.css` (and the manifest's islands) or the
+	/// page ships with every style it declared missing.
 	public func page<P: StatefulPage>(
 		_ page: P,
 		at pattern: PathPattern,
 		title: String,
 		requiresRole: String? = nil,
-		document: (@Sendable (String, RenderToken) -> String)? = nil
+		document: DocumentBuilder? = nil
 	) -> Page {
 		let build = document ?? Self.plainDocument(title: title)
 		return Page(pattern: pattern, requiresRole: requiresRole) { request in
@@ -269,8 +302,8 @@ public final class SessionPages: Sendable {
 		}
 	}
 
-	/// the default document: a body, a title, and the render token the client
-	/// echoes back on its socket.
+	/// the default document: a body, a title, the render token the client
+	/// echoes back on its socket, and the harvested style catalog.
 	///
 	/// the body arrives already rendered — it is the pass's bytes — so it enters
 	/// the document through `Raw`: the provenance is the render pass one frame
@@ -282,16 +315,14 @@ public final class SessionPages: Sendable {
 	/// renders and the element the transport addresses are one declaration, so
 	/// a hosted page cannot be answered with a full reload because two files
 	/// spelled the region differently.
-	public static func plainDocument(title: String) -> @Sendable (String, RenderToken) -> String {
-		{ body, token in
-			HTMLDocument(
+	public static func plainDocument(title: String) -> DocumentBuilder {
+		{ doc in
+			let css = doc.manifest.compiledStyles.css
+			return HTMLDocument(
 				title: title,
-				body: {
-					Div(id: WebUIServer.pageRegion) {
-						Raw(UnsafeMarkup.trusted(body))
-					}
-				},
-				runtimeConfig: RuntimeConfig(renderToken: token.value)
+				body: { Div(id: WebUIServer.pageRegion) { Raw(UnsafeMarkup.trusted(doc.body)) } },
+				rawStyles: css.isEmpty ? [] : [css],
+				runtimeConfig: RuntimeConfig(renderToken: doc.renderToken.value)
 			).markup.html
 		}
 	}
@@ -313,7 +344,7 @@ public final class SessionPages: Sendable {
 	public func render<P: StatefulPage>(
 		_ page: P,
 		for request: PageRequest,
-		document: @Sendable (String, RenderToken) -> String = SessionPages.plainDocument(title: "WebUI")
+		document: DocumentBuilder = SessionPages.plainDocument(title: "WebUI")
 	) async throws -> RenderedPage {
 		let key = SessionKey(hash: request.principal.session.tokenHash)
 		let resolution = stores.resolve(for: key) { page.initialState() }
@@ -334,7 +365,13 @@ public final class SessionPages: Sendable {
 		}
 		guard let patch = loop.render(in: context) else { throw SessionPageError.renderBusy }
 
-		let markup = document(patch.html, request.renderToken)
+		let markup = document(
+			HostedDocument(
+				body: patch.html,
+				renderToken: request.renderToken,
+				manifest: patch.manifest
+			)
+		)
 		return RenderedPage(html: .trusted(markup), router: context.router, renderToken: request.renderToken)
 	}
 

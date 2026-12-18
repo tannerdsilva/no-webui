@@ -119,6 +119,8 @@ package struct PageRender: Sendable {
 	package let settled: Bool
 	/// per-region hashes of this render, for the next patch's comparison.
 	package let digest: RenderDigest
+	/// the render walk's harvested document facts (styles, islands, features).
+	package let manifest: DocumentManifest
 }
 
 /// the bytes that moved since a page's previous render: at most one per call.
@@ -333,9 +335,10 @@ public final class StatefulPageSession<Page: StatefulPage>: Sendable {
 			)
 			var buffer = HTMLBuffer()
 			let mark = buffer.beginRegion(Self.bodyRegion)
+			var manifest: DocumentManifest? = DocumentManifest()
 			StateRenderScope.$current.withValue(scope) {
 				RenderContext.$current.withValue(context) {
-					page.body(binding).render(into: &buffer)
+					page.body(binding).viewNode.render(into: &buffer, harvesting: &manifest)
 				}
 			}
 			buffer.endRegion(Self.bodyRegion, from: mark)
@@ -344,7 +347,8 @@ public final class StatefulPageSession<Page: StatefulPage>: Sendable {
 				revision: revision,
 				passes: passes,
 				settled: store.revision == revision,
-				digest: buffer.renderDigest
+				digest: buffer.renderDigest,
+				manifest: manifest ?? DocumentManifest()
 			)
 			if rendered.settled || passes >= maxRenderPasses {
 				return rendered

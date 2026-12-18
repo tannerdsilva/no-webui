@@ -43,7 +43,7 @@ struct MemberDashboard: StatefulPage {
 			Div(id: "counter-value", class: "counter") {
 				Span { Text("\(state.count)") }
 			}
-			.onFragments(.click, id: "counter-value", actions?.handler { $0.count += 1 } ?? Self.inert)
+			.onFragments(.click, id: "counter-value", actions.map { outcomeFragments($0.handler { $0.count += 1 }) } ?? Self.inert)
 			Div(class: "records") {
 				for index in 0 ..< Self.rowCount {
 					Div(class: "record") {
@@ -57,8 +57,18 @@ struct MemberDashboard: StatefulPage {
 }
 
 // MARK: - the fixture
-//
-// the whole product, wired the way a deployment wires it: a real session store,
+
+/// compile adapter from `PageActions`'s `OutcomeHandler` to the retained
+/// fragment door until the c1 test migration lands.
+private func outcomeFragments(_ handler: @escaping OutcomeHandler) -> EventHandler {
+	{ event in
+		guard let outcome = try? await handler(event),
+			case .fragments(let updates) = outcome else { return [] }
+		return updates
+	}
+}
+
+/// the whole product, wired the way a deployment wires it: a real session store,
 // the framework's resolver, one router table, one revocation bus, and the
 // service that hosts all of them. a suite that asserts on a hosted page takes
 // this and nothing else.

@@ -251,6 +251,17 @@ enum DashboardClass: String, Sendable, CSSClass, SheetClassToken {
 /// the demo's one authenticated screen: a pure function of the session's state.
 /// a control mutates through `PageActions`, so a click ships the bytes the differ
 /// produced and nothing an author wrote by hand.
+///
+/// the outcome-to-fragment bridge is a compile adapter for `PageActions`'s
+/// `OutcomeHandler` return; its c1 event-door migration lands in W3-I25.
+private func fragmentHandler(_ handler: @escaping OutcomeHandler) -> EventHandler {
+	{ event in
+		guard let outcome = try? await handler(event),
+			case .fragments(let updates) = outcome else { return [] }
+		return updates
+	}
+}
+
 struct Dashboard: StatefulPage {
 	struct State: Sendable {
 		/// the subject this session authenticates, under its typed name.
@@ -270,7 +281,7 @@ struct Dashboard: StatefulPage {
 
 	func body(_ state: State) -> some View {
 		let actions = self.actions
-		let bump = actions?.handler { $0.count += 1 } ?? Self.inert
+		let bump = actions.map { fragmentHandler($0.handler { $0.count += 1 }) } ?? Self.inert
 		return Div(id: AuthRegion.app, class: ClassName(DashboardClass.app)) {
 			Header(class: ClassName(DashboardClass.header)) {
 				Heading("Member Dashboard", level: .h1)
@@ -301,17 +312,17 @@ struct Dashboard: StatefulPage {
 							.buttonStyle(.secondary)
 							.controlSize(.sm)
 							.onFragments(.click, id: AuthRegion.btnDec.idToken,
-								actions?.handler { $0.count -= 1 } ?? Self.inert)
+								actions.map { fragmentHandler($0.handler { $0.count -= 1 }) } ?? Self.inert)
 						Button("+1", id: AuthRegion.btnInc, type: .button)
 							.buttonStyle(.primary)
 							.controlSize(.sm)
 							.onFragments(.click, id: AuthRegion.btnInc.idToken,
-								actions?.handler { $0.count += 1 } ?? Self.inert)
+								actions.map { fragmentHandler($0.handler { $0.count += 1 }) } ?? Self.inert)
 						Button("reset", id: AuthRegion.btnReset, type: .button)
 							.buttonStyle(.ghost)
 							.controlSize(.sm)
 							.onFragments(.click, id: AuthRegion.btnReset.idToken,
-								actions?.handler { $0.count = 0 } ?? Self.inert)
+								actions.map { fragmentHandler($0.handler { $0.count = 0 }) } ?? Self.inert)
 					}
 				}
 			}
@@ -426,11 +437,12 @@ struct AuthDemo: Sendable {
 	}
 
 	/// the dashboard's document: the design sheet, and this pass's render token.
-	static func document(_ body: String, _ token: RenderToken) -> String {
+	/// (its c1 event-door migration lands in W3-I25)
+	static func document(_ doc: HostedDocument) -> String {
 		WebUIDocument(
 			title: "Member Dashboard",
-			body: { Raw(.trusted(body)) },
-			runtimeConfig: RuntimeConfig(renderToken: token.value)
+			body: { Raw(.trusted(doc.body)) },
+			runtimeConfig: RuntimeConfig(renderToken: doc.renderToken.value)
 		).markup.html
 	}
 
