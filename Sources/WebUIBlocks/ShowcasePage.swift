@@ -944,8 +944,8 @@ package struct ShowcasePage: View {
                                     // so the demo shows the one handler shape it always has.
                                     Button("×", type: .button)
                                         .sheetClass(SheetClassText("modal__close"))
-                                        .onFragments(.click) { _ in
-                                            [FragmentUpdate(FragmentPatch.replace(ShowcaseRegion.modal) { EmptyView() })]
+                                        .on(.click) { _ in
+                                            .fragments([FragmentUpdate(FragmentPatch.replace(ShowcaseRegion.modal) { EmptyView() })])
                                         }
                                 }
                                 Element(.div, [.sheetClass(SheetClass.modalBody)]) {
@@ -956,8 +956,8 @@ package struct ShowcasePage: View {
                                 }
                                 Element(.div, [.sheetClass(SheetClass.modalFooter)]) {
                                     Button("Close", type: .button).buttonStyle(.ghost).controlSize(.sm)
-                                        .onFragments(.click, id: ShowcaseRegion.modalClose.idToken) { _ in
-                                            [FragmentUpdate(FragmentPatch.replace(ShowcaseRegion.modal) { EmptyView() })]
+                                        .on(.click, id: ShowcaseRegion.modalClose.idToken) { _ in
+                                            .fragments([FragmentUpdate(FragmentPatch.replace(ShowcaseRegion.modal) { EmptyView() })])
                                         }
                                     Button("Save", type: .button).buttonStyle(.primary).controlSize(.sm)
                                 }
@@ -1229,15 +1229,15 @@ package struct ShowcasePage: View {
                                 }
                                 HStack(spacing: 3) {
                                     Button("−", type: .button).buttonStyle(.primary).controlSize(.lg)
-                                        .onFragments(.click, id: ShowcaseRegion.btnDecrement.idToken) { _ in
+                                        .on(.click, id: ShowcaseRegion.btnDecrement.idToken) { _ in
                                             let next = door.commit { $0.count -= 1 }
-                                            return [FragmentUpdate(FragmentPatch.replace(ShowcaseRegion.counterValue) { counterValue(next.state.count) })]
+                                            return .fragments([FragmentUpdate(FragmentPatch.replace(ShowcaseRegion.counterValue) { counterValue(next.state.count) })])
                                         }
                                         .ariaLabel("Decrement")
                                     Button("+", type: .button).buttonStyle(.primary).controlSize(.lg)
-                                        .onFragments(.click, id: ShowcaseRegion.btnIncrement.idToken) { _ in
+                                        .on(.click, id: ShowcaseRegion.btnIncrement.idToken) { _ in
                                             let next = door.commit { $0.count += 1 }
-                                            return [FragmentUpdate(FragmentPatch.replace(ShowcaseRegion.counterValue) { counterValue(next.state.count) })]
+                                            return .fragments([FragmentUpdate(FragmentPatch.replace(ShowcaseRegion.counterValue) { counterValue(next.state.count) })])
                                         }
                                 }
                                 Button("Reset", id: ShowcaseRegion.btnReset, type: .button).buttonStyle(.ghost).controlSize(.sm)
@@ -1261,9 +1261,9 @@ package struct ShowcasePage: View {
                                         Button("Send", id: ShowcaseRegion.echoSubmit, type: .button).buttonStyle(.primary)
                                     }
                                 }
-                                .onFragments(.submit) { event in
+                                .on(.submit) { event in
                                     let next = door.commit { $0.echo = event.string("message") ?? "" }
-                                    return [FragmentUpdate(FragmentPatch.replace(ShowcaseRegion.echoResult) { echoResult(next.state.echo) })]
+                                    return .fragments([FragmentUpdate(FragmentPatch.replace(ShowcaseRegion.echoResult) { echoResult(next.state.echo) })])
                                 }
                                 echoResult(state.echo)
                             }
@@ -1273,9 +1273,9 @@ package struct ShowcasePage: View {
                                 Paragraph("Type in the input — the preview updates in real time.")
                                 Label("Type here:", for: ShowcaseRegion.previewInput).sheetClass(SheetClass.demoLabel)
                                 Input(id: ShowcaseRegion.previewInput, placeholder: "Type to preview...", type: .text)
-                                    .onFragments(.input) { event in
+                                    .on(.input) { event in
                                         let next = door.commit { $0.preview = event.value ?? "" }
-                                        return [FragmentUpdate(FragmentPatch.replace(ShowcaseRegion.previewOutput) { previewOutput(next.state.preview) })]
+                                        return .fragments([FragmentUpdate(FragmentPatch.replace(ShowcaseRegion.previewOutput) { previewOutput(next.state.preview) })])
                                     }
                                 Div(class: ClassName(SheetClass.previewBox.css)) {
                                     previewOutput(state.preview)
@@ -1301,11 +1301,11 @@ package struct ShowcasePage: View {
                                         Button("Send", id: ShowcaseRegion.chatSend, type: .button).buttonStyle(.primary)
                                     }
                                 }
-                                .onFragments(.submit) { event in
+                                .on(.submit) { event in
                                     let text = event.string("message") ?? ""
-                                    guard !text.isEmpty else { return [] }
+                                    guard !text.isEmpty else { return .fragments([]) }
                                     let next = door.commit { $0.appendChat(text) }
-                                    return [FragmentUpdate(FragmentPatch.replace(ShowcaseRegion.liveChat) { liveChat(next.state) })]
+                                    return .fragments([FragmentUpdate(FragmentPatch.replace(ShowcaseRegion.liveChat) { liveChat(next.state) })])
                                 }
                             }
                         }
@@ -1715,8 +1715,9 @@ package struct ShowcasePage: View {
             if let region {
                 Button("×", type: .button)
                     .sheetClass(SheetClassText("alert__close"))
-                    .onFragments(.click) { _ in
-                        [FragmentUpdate(FragmentPatch.replace(region) { EmptyView() })]
+                    // the close button sits inside the `if let` branch's id scope, so an unnamed binding would mint the same scoped id in every alert card; name it from the region's own token instead.
+                    .on(.click, token: region.token) { _ in
+                        .fragments([FragmentUpdate(FragmentPatch.replace(region) { EmptyView() })])
                     }
             }
         }
