@@ -83,11 +83,14 @@ struct WebUIEmbedPlugin: BuildToolPlugin {
 	/// documented degrade path. `WEBUI_REQUIRE_ISLANDS=1` turns that quiet empty table into a
 	/// build failure naming the command that fills it.
 	static func islandsCommand(context: PluginContext, target: SourceModuleTarget) throws -> Command? {
-		// the table is typed on `WebUIServer.WebUIAsset`. swiftpm shares one modules directory
-		// across a build, so a target that does not *depend* on `WebUIServer` could still
-		// import it and then link undefined symbols — the declared dependency is the only
-		// reliable gate, and it is also the honest one: an island table in a target that
-		// cannot mount it is a megabyte of dead source.
+		// the table is typed on `WebUIAsset`, which lives in the shared leaf (`WebUIWire`,
+		// re-exported by `WebUI` and `WebUIServer`) — but the table is mounted through
+		// `WebUIServerConfig.assets`, so the gate stays on the declared `WebUIServer`
+		// dependency. swiftpm shares one modules directory across a build, so a target that
+		// does not *depend* on `WebUIServer` could still import the leaf and then link
+		// undefined symbols — the declared dependency is the only reliable gate, and it is
+		// also the honest one: an island table in a target that cannot mount it is a
+		// megabyte of dead source.
 		guard dependsOnWebUIServer(target) else { return nil }
 
 		let manifest = context.package.directoryURL
