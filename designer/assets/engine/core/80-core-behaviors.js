@@ -1,5 +1,3 @@
-  var BEHAVIORS = {};
-
   function createBehaviors(log, stateStore) {
     var followMemo = {};
     var draftMemo = {};
@@ -9,6 +7,8 @@
     var openerMemo = {};
     var removalMemo = null;
     var mounted = false;
+
+    installStateBindings(stateStore);
 
     function warn(name, el, e) {
       log.warn('behavior ' + name + ' failed on ' + (el.id ? '#' + el.id : el.tagName) + ': ' + e);
@@ -199,6 +199,70 @@
 
 
 
+    function capture(fragments) {
+      var replaced = false;
+      for (var i = 0; i < fragments.length; i++) {
+        var op = fragments[i] && fragments[i].op;
+        if (op === undefined || op === null || op === 'replace' || op === 'morph' || op === 'remove') { replaced = true; }
+      }
+      var list = document.querySelectorAll('[data-follow]');
+      for (var a = 0; a < list.length; a++) {
+        if (list[a].id) { followMemo[list[a].id] = gap(list[a]) <= 24; }
+      }
+      var drafts = document.querySelectorAll('[data-draft-id]');
+      for (var d = 0; d < drafts.length; d++) {
+        if (drafts[d].id) { draftMemo[drafts[d].id] = drafts[d].getAttribute('data-draft-id'); }
+      }
+      if (!replaced) { return; }
+      list = document.querySelectorAll('[data-scroll-key]');
+      for (var b = 0; b < list.length; b++) {
+        var key = list[b].getAttribute('data-scroll-key');
+        if (key) { scrollMemo[key] = list[b].scrollTop; }
+      }
+      list = document.querySelectorAll('details[data-preserve-open]');
+      for (var c = 0; c < list.length; c++) {
+        if (list[c].id) { openMemo[list[c].id] = !!list[c].open; }
+      }
+      var active = document.activeElement;
+      var decl = active && active.closest ? active.closest('[data-focus-return]') : null;
+      focusMemo = decl ? { active: active, target: decl.getAttribute('data-focus-return') || decl.id } : null;
+      removalMemo = [];
+      var holders = document.querySelectorAll('[data-focus-return]');
+      for (var r = 0; r < holders.length; r++) {
+        if (holders[r].id) { removalMemo.push(holders[r].id); }
+      }
+    }
+
+    function restoreRemovedOpener() {
+      var recorded = removalMemo;
+      removalMemo = null;
+      if (!recorded) { return; }
+      var active = document.activeElement;
+      if (active && active !== document.body && active !== document.documentElement && active.isConnected) { return; }
+      for (var i = 0; i < recorded.length; i++) {
+        var id = recorded[i];
+        if (document.getElementById(id)) { continue; }
+        var opener = openerMemo[id];
+        if (!opener) { continue; }
+        var target = document.getElementById(opener);
+        if (!target || typeof target.focus !== 'function') { continue; }
+        try { target.focus(); } catch (e) { }
+      }
+    }
+
+    function restore(nodes) {
+      for (var i = 0; i < nodes.length; i++) { applyAll(nodes[i]); }
+      syncFollow();
+      restoreRemovedOpener();
+      syncDrafts();
+      var memo = focusMemo;
+      focusMemo = null;
+      if (!memo || !memo.target) { return; }
+      if (memo.active && memo.active.isConnected) { return; }
+      var target = document.getElementById(memo.target);
+      if (target && target.focus) { try { target.focus(); } catch (e) { } }
+    }
+
     function onDocClick(e) {
       if (e.target && e.target.closest && e.target.closest('[data-drawer-toggle]')) { return; }
       var top = topLayer();
@@ -243,3 +307,36 @@
     };
   }
 
+
+  return {
+    init: init,
+    destroy: destroy,
+    perfTier: PERF_TIER,
+
+
+
+
+    on: {
+      afterPatch: function (fn) { if (typeof fn === 'function') { afterPatchHooks.push(fn); } },
+      ready: function (fn) { if (typeof fn === 'function') { readyHooks.push(fn); } },
+    },
+
+    sanitize: function (html, el) {
+      if (!instance) { return null; }
+      return instance.fragmentPatcher.sanitize(html, el);
+    },
+
+    _reset: function () { instance = null; },
+    _getInstance: function () { return instance; },
+  };
+})();
+
+(function () {
+  var meta = document.querySelector('meta[name="webui-config"]');
+  if (!meta) return;
+  var raw = meta.getAttribute('content');
+  if (!raw) return;
+  var cfg;
+  try { cfg = JSON.parse(raw); } catch (e) { return; }
+  window.WebUIEngine.init(cfg);
+})();

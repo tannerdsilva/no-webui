@@ -1,6 +1,7 @@
   var LOST_ANCHOR_WARNED = {};
   var REPLACEMENT_ID_WARNED = {};
   function createFragmentPatcher(log) {
+    var stateRestore = createStateRestore(log);
     var lastSeq = -1;
     var pending = {};
     var settleMs = 5000;
@@ -328,7 +329,7 @@
         }
       }
 
-      var savedState = saveInputState(el);
+      var savedState = stateRestore.saveInputState(el);
 
       if (_islandObserver) {
         _islandObserver.unobserve(el);
@@ -339,7 +340,7 @@
 
       el.parentNode.replaceChild(fragment, el);
 
-      restoreInputState(id, savedState);
+      stateRestore.restoreInputState(id, savedState);
 
       log.debug('Replaced #' + id);
     }
@@ -763,8 +764,8 @@
       reset: reset,
       setSettle: setSettle,
       sanitize: sanitizeFragment,
-      saveState: saveInputState,
-      restoreState: restoreInputStateIn,
+      saveState: stateRestore.saveInputState,
+      restoreState: stateRestore.restoreInputStateIn,
       morphInto: islandMorphInto,
       binary: applyBinaryOps
     };

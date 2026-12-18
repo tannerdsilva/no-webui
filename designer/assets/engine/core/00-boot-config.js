@@ -42,6 +42,12 @@ window.WebUIEngine = (function () {
   var readyHooks = [];
   var hookLog = null;
 
+  var BEHAVIORS = {};
+  var _islandMorph = null;
+  var _islandConfig = null;
+  var _wsSendBinary = null;
+  var _islandObserver = null;
+
   function runHooks(hooks, arg) {
     for (var i = 0; i < hooks.length; i++) {
       try {
@@ -139,6 +145,16 @@ window.WebUIEngine = (function () {
       log.warn(warning + ' (fetch failed)');
     };
     (document.head || document.documentElement).appendChild(script);
+  }
+
+  function refreshIslandRegions(nodes) {
+    var api = window.WebUIEngineIslands;
+    if (api && typeof api.refresh === 'function') { api.refresh(nodes); }
+  }
+
+  function handleBinaryFrame(bytes, log) {
+    var api = window.WebUIEngineIslands;
+    if (api && typeof api.binary === 'function') { api.binary(bytes, log); }
   }
 
   function loadExt(log) {
@@ -277,36 +293,3 @@ window.WebUIEngine = (function () {
   }
 
   window.addEventListener('beforeunload', destroy);
-
-  return {
-    init: init,
-    destroy: destroy,
-    perfTier: PERF_TIER,
-
-
-
-
-    on: {
-      afterPatch: function (fn) { if (typeof fn === 'function') { afterPatchHooks.push(fn); } },
-      ready: function (fn) { if (typeof fn === 'function') { readyHooks.push(fn); } },
-    },
-
-    sanitize: function (html, el) {
-      if (!instance) { return null; }
-      return instance.fragmentPatcher.sanitize(html, el);
-    },
-
-    _reset: function () { instance = null; },
-    _getInstance: function () { return instance; },
-  };
-})();
-
-(function () {
-  var meta = document.querySelector('meta[name="webui-config"]');
-  if (!meta) return;
-  var raw = meta.getAttribute('content');
-  if (!raw) return;
-  var cfg;
-  try { cfg = JSON.parse(raw); } catch (e) { return; }
-  window.WebUIEngine.init(cfg);
-})();

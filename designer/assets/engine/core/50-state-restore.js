@@ -1,5 +1,6 @@
   var LOST_OPEN_WARNED = {};
   var RETAINED_OPEN = {};
+  function createStateRestore(log) {
     function inputStateKey(el, index) {
       var form = el.form || (el.closest ? el.closest('form') : null);
       var scope = form ? (form.id || form.getAttribute('name') || '') : '';
@@ -258,66 +259,10 @@
         }
       }
     }
-    function capture(fragments) {
-      var replaced = false;
-      for (var i = 0; i < fragments.length; i++) {
-        var op = fragments[i] && fragments[i].op;
-        if (op === undefined || op === null || op === 'replace' || op === 'morph' || op === 'remove') { replaced = true; }
-      }
-      var list = document.querySelectorAll('[data-follow]');
-      for (var a = 0; a < list.length; a++) {
-        if (list[a].id) { followMemo[list[a].id] = gap(list[a]) <= 24; }
-      }
-      var drafts = document.querySelectorAll('[data-draft-id]');
-      for (var d = 0; d < drafts.length; d++) {
-        if (drafts[d].id) { draftMemo[drafts[d].id] = drafts[d].getAttribute('data-draft-id'); }
-      }
-      if (!replaced) { return; }
-      list = document.querySelectorAll('[data-scroll-key]');
-      for (var b = 0; b < list.length; b++) {
-        var key = list[b].getAttribute('data-scroll-key');
-        if (key) { scrollMemo[key] = list[b].scrollTop; }
-      }
-      list = document.querySelectorAll('details[data-preserve-open]');
-      for (var c = 0; c < list.length; c++) {
-        if (list[c].id) { openMemo[list[c].id] = !!list[c].open; }
-      }
-      var active = document.activeElement;
-      var decl = active && active.closest ? active.closest('[data-focus-return]') : null;
-      focusMemo = decl ? { active: active, target: decl.getAttribute('data-focus-return') || decl.id } : null;
-      removalMemo = [];
-      var holders = document.querySelectorAll('[data-focus-return]');
-      for (var r = 0; r < holders.length; r++) {
-        if (holders[r].id) { removalMemo.push(holders[r].id); }
-      }
-    }
 
-    function restoreRemovedOpener() {
-      var recorded = removalMemo;
-      removalMemo = null;
-      if (!recorded) { return; }
-      var active = document.activeElement;
-      if (active && active !== document.body && active !== document.documentElement && active.isConnected) { return; }
-      for (var i = 0; i < recorded.length; i++) {
-        var id = recorded[i];
-        if (document.getElementById(id)) { continue; }
-        var opener = openerMemo[id];
-        if (!opener) { continue; }
-        var target = document.getElementById(opener);
-        if (!target || typeof target.focus !== 'function') { continue; }
-        try { target.focus(); } catch (e) { }
-      }
-    }
-
-    function restore(nodes) {
-      for (var i = 0; i < nodes.length; i++) { applyAll(nodes[i]); }
-      syncFollow();
-      restoreRemovedOpener();
-      syncDrafts();
-      var memo = focusMemo;
-      focusMemo = null;
-      if (!memo || !memo.target) { return; }
-      if (memo.active && memo.active.isConnected) { return; }
-      var target = document.getElementById(memo.target);
-      if (target && target.focus) { try { target.focus(); } catch (e) { } }
-    }
+    return {
+      saveInputState: saveInputState,
+      restoreInputState: restoreInputState,
+      restoreInputStateIn: restoreInputStateIn
+    };
+  }

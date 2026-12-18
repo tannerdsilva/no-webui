@@ -140,6 +140,7 @@
       }
     };
   }
+  function installStateBindings(stateStore) {
     function bindValue(value) {
       if (value === undefined || value === null) { return ''; }
       return String(value);
@@ -210,6 +211,7 @@
     BEHAVIORS['data-bind-attr'] = function (el) { bindState(el, 'attr'); };
     BEHAVIORS['data-bind-class'] = function (el) { bindState(el, 'class'); };
     BEHAVIORS['data-bind-style'] = function (el) { bindState(el, 'style'); };
+  }
     var lastReportedRoute = location.pathname + location.search;
     var popstateHandler = function () {
       var route = location.pathname + location.search;
