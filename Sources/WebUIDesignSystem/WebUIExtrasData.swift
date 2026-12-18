@@ -1,3 +1,4 @@
+import Logging
 import WebUI
 import WebUIWorkspaces
 
@@ -55,9 +56,9 @@ public struct WebUICalendar: View {
     public let days: [Day]
     /// stable component id — the routing anchor; also seeds the day ids.
     public let id: String?
-    public let onChange: EventHandler?
+    public let onChange: OutcomeHandler?
     public init(month: String, weekdays: [String] = ["S", "M", "T", "W", "T", "F", "S"], days: [Day],
-                id: String? = nil, onChange: EventHandler? = nil) {
+                id: String? = nil, onChange: OutcomeHandler? = nil) {
         self.month = month; self.weekdays = weekdays; self.days = days
         self.id = id; self.onChange = onChange
     }
@@ -66,7 +67,7 @@ public struct WebUICalendar: View {
         let identity = DataIdentity(id, domain: "calendar")
         var attributes: [ElementAttribute] = [.sheetClass(SheetClass.calendar)]
         if let id {
-            attributes += wiredControlAttributeList(id: id, event: .click, handler: onChange)
+            attributes += wiredControlAttributeList(id: id, event: .click, outcome: onChange)
         } else {
             attributes.append(.idToken(identity.token))
         }
@@ -120,8 +121,8 @@ public struct WebUITimeZonePicker: View {
     public let entries: [Entry]
     /// stable component id — the routing anchor; also seeds the entry ids.
     public let id: String?
-    public let onSelect: EventHandler?
-    public init(entries: [Entry], id: String? = nil, onSelect: EventHandler? = nil) {
+    public let onSelect: OutcomeHandler?
+    public init(entries: [Entry], id: String? = nil, onSelect: OutcomeHandler? = nil) {
         self.entries = entries; self.id = id; self.onSelect = onSelect
     }
 
@@ -129,7 +130,7 @@ public struct WebUITimeZonePicker: View {
         let identity = DataIdentity(id, domain: "time-zone-picker")
         var attributes: [ElementAttribute] = [.sheetClass(SheetClass.tzPicker)]
         if let id {
-            attributes += wiredControlAttributeList(id: id, event: .click, handler: onSelect)
+            attributes += wiredControlAttributeList(id: id, event: .click, outcome: onSelect)
         } else {
             attributes.append(.idToken(identity.token))
         }
@@ -160,8 +161,8 @@ public struct WebUICountryPicker: View {
     public let entries: [Entry]
     /// stable component id — the routing anchor; also seeds the row ids.
     public let id: String?
-    public let onSelect: EventHandler?
-    public init(entries: [Entry], id: String? = nil, onSelect: EventHandler? = nil) {
+    public let onSelect: OutcomeHandler?
+    public init(entries: [Entry], id: String? = nil, onSelect: OutcomeHandler? = nil) {
         self.entries = entries; self.id = id; self.onSelect = onSelect
     }
 
@@ -169,7 +170,7 @@ public struct WebUICountryPicker: View {
         let identity = DataIdentity(id, domain: "country-picker")
         var attributes: [ElementAttribute] = [.sheetClass(SheetClass.countryPicker)]
         if let id {
-            attributes += wiredControlAttributeList(id: id, event: .click, handler: onSelect)
+            attributes += wiredControlAttributeList(id: id, event: .click, outcome: onSelect)
         } else {
             attributes.append(.idToken(identity.token))
         }
@@ -502,12 +503,32 @@ public struct WebUIDataSheet: View {
 }
 
 // MARK: WebUI Json Tree
+/// one toggle click: `me` is the tree root, `identity` the node's derived path.
+public typealias JsonTreeToggleHandler = @Sendable (ElementRef, String) async throws -> HandlerOutcome
+
 /// a collapsible JSON viewer.
 public struct WebUIJsonTree: View {
     public struct Node: Sendable { public let key: String; public let value: String; public let type: JsonNodeType; public let open: Bool; public let children: [Node]
         public init(_ key: String, value: String, type: JsonNodeType = .string, open: Bool = false, children: [Node] = []) { self.key = key; self.value = value; self.type = type; self.open = open; self.children = children } }
     public let nodes: [Node]
-    public init(nodes: [Node]) { self.nodes = nodes }
+    /// stable tree id; required for routing (same rule as `WebUIPagination`/`WebUITable`).
+    public let id: String?
+    public var onToggle: JsonTreeToggleHandler?
+    private static let log = Logger(label: "webui.json-tree")
+
+    public init(nodes: [Node], id: String? = nil) {
+        self.nodes = nodes
+        self.id = id
+        self.onToggle = nil
+    }
+
+    /// attach the per-node toggle handler: `(me, identity)` where `me` is the
+    /// tree root and `identity` the clicked node's derived path.
+    public func onToggle(_ handler: @escaping JsonTreeToggleHandler) -> Self {
+        var copy = self
+        copy.onToggle = handler
+        return copy
+    }
 
     /// this component's own token for a shared leaf type — the sheet's four leaf
     /// fragments, which is also why there is no `object`/`array` case to map.
@@ -521,19 +542,53 @@ public struct WebUIJsonTree: View {
     }
 
     public var body: some View {
-        Element(.div, [.sheetClass(SheetClass.jsonTree)]) {
-            nodes.map { treeNode($0) }
+        // a handler without a stable id has nothing to route: warn once and
+        // render the same static tree the unwired component renders.
+        if onToggle != nil, id == nil {
+            Self.log.warning("WebUIJsonTree: typed handlers require a stable `id:` for routing; rendering controls statically.")
+        }
+        let rootID: String? = (onToggle != nil && id != nil) ? id : nil
+        var attributes: [ElementAttribute] = [.sheetClass(SheetClass.jsonTree)]
+        var control: ControlBinding?
+        if let rootID, let onToggle {
+            attributes.append(.id(rootID))
+            let prefix = rootID + "-toggle-"
+            let handler: OutcomeHandler = { event in
+                guard let target = event.targetID, target.hasPrefix(prefix) else { return .fragments([]) }
+                return try await onToggle(ElementRef.stable(rootID), String(target.dropFirst(prefix.count)))
+            }
+            control = ControlBinding(id: ComponentID(seed: rootID), event: .click, outcome: handler)
+        }
+        return Element(.div, attributes, control: control) {
+            nodes.enumerated().map { index, node in
+                treeNode(node, identity: "\(node.key)[\(index)]", rootID: rootID)
+            }
         }
     }
 
     /// one node: the open modifier, the row (toggle glyph, key, punct, leaf) and
     /// the nested children block when the node has any.
-    private func treeNode(_ node: Node) -> ViewNode {
+    ///
+    /// `identity` is the node's derived path: `"<key>[<i>]"` at the root,
+    /// `parent + "." + "<key>[<i>]"` below it. duplicate keys get distinct
+    /// indices, and the path only ever reaches an `id=` attribute.
+    private func treeNode(_ node: Node, identity: String, rootID: String?) -> ViewNode {
         let openClass = node.open ? " " + SheetClass.jsonTreeNodeOpen.css : ""
         return Element(.div, [.class(ClassName(SheetClass.jsonTreeNode.css + openClass))]) {
             Element(.div, [.sheetClass(SheetClass.jsonTreeRow)]) {
                 if !node.children.isEmpty {
-                    Element(.span, [.sheetClass(SheetClass.jsonTreeToggle)])
+                    if let rootID {
+                        let toggleID = "\(rootID)-toggle-\(identity)"
+                        Element(.span, [
+                            .sheetClass(SheetClass.jsonTreeToggle),
+                            .id(toggleID),
+                            .role(.button),
+                            .tabindex(0),
+                            .aria([.expanded(node.open ? .yes : .no), .label(node.key)]),
+                        ])
+                    } else {
+                        Element(.span, [.sheetClass(SheetClass.jsonTreeToggle)])
+                    }
                 }
                 Element(.span, [.sheetClass(SheetClass.jsonTreeKey)]) { Text(node.key) }
                 Element(.span, [.sheetClass(SheetClass.jsonTreePunct)]) { Text(": ") }
@@ -543,7 +598,9 @@ public struct WebUIJsonTree: View {
             }
             if !node.children.isEmpty {
                 Element(.div, [.sheetClass(SheetClass.jsonTreeChildren)]) {
-                    node.children.map { treeNode($0) }
+                    node.children.enumerated().map { index, child in
+                        treeNode(child, identity: identity + "." + "\(child.key)[\(index)]", rootID: rootID)
+                    }
                 }
             }
         }.viewNode

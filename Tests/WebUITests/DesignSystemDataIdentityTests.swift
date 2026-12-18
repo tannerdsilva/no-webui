@@ -19,7 +19,7 @@ private func values(of attribute: String, in html: String) -> [String] {
 }
 
 /// a handler the routed cases pass, so the routing anchor is exercised.
-private let handler: EventHandler = { _ in [] }
+private let handler: OutcomeHandler = { _ in .fragments([]) }
 
 /// whether `id` is the minted `i-<8 base36>` spelling.
 private func isMinted(_ id: String) -> Bool {

@@ -657,7 +657,7 @@ func contextMenuSelfWires() {
 
 @Test("WebUICalendar self-wires days")
 func calendarSelfWires() {
-    let v = WebUICalendar(month: "Jan", days: [.init(1), .init(2)], id: "cal", onChange: { _ in [] })
+    let v = WebUICalendar(month: "Jan", days: [.init(1), .init(2)], id: "cal", onChange: { _ in .fragments([]) })
     let h = v.markup.html
     let days = (0..<2).map { MintedDOMTarget("cal").token.child("calendar.day").child($0).domID }
     #expect(h.contains("data-component-id=\"\(ComponentID(seed: "cal").value)\""))
@@ -675,7 +675,7 @@ func datePickerSelfWires() {
 
 @Test("WebUITimeZonePicker self-wires entries")
 func tzSelfWires() {
-    let v = WebUITimeZonePicker(entries: [.init("UTC", offset: "+0")], id: "tz", onSelect: { _ in [] })
+    let v = WebUITimeZonePicker(entries: [.init("UTC", offset: "+0")], id: "tz", onSelect: { _ in .fragments([]) })
     let h = v.markup.html
     let entry = MintedDOMTarget("tz").token.child("time-zone-picker.entry").child(0).domID
     #expect(h.contains("data-component-id=\"\(ComponentID(seed: "tz").value)\""))
@@ -684,7 +684,7 @@ func tzSelfWires() {
 
 @Test("WebUICountryPicker self-wires rows")
 func countrySelfWires() {
-    let v = WebUICountryPicker(entries: [.init(flag: "US", name: "USA", code: "+1", offset: "EST")], id: "c", onSelect: { _ in [] })
+    let v = WebUICountryPicker(entries: [.init(flag: "US", name: "USA", code: "+1", offset: "EST")], id: "c", onSelect: { _ in .fragments([]) })
     let h = v.markup.html
     let row = MintedDOMTarget("c").token.child("country-picker.row").child(0).domID
     #expect(h.contains("data-component-id=\"\(ComponentID(seed: "c").value)\""))

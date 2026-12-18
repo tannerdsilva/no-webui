@@ -6,7 +6,7 @@ import WebUIDesignSystem
 // one pinned-bytes assertion per F4c component: the markup the arena body now
 // produces must equal the markup the raw-HTML renderer produced at 15550a1.
 
-private let handler: EventHandler = { _ in [] }
+private let handler: OutcomeHandler = { _ in .fragments([]) }
 private let outcomeHandler: OutcomeHandler = { _ in .fragments([]) }
 private let saveHandler: InlineEditSaveHandler = { _ in .fragments([]) }
 
@@ -28,7 +28,7 @@ private func sheetCell(_ row: Int, _ column: Int) -> String {
 /// the board's `cards` input is minted by a declaration-site `ElementID` inside
 /// `WebUIKanban.body`, so its 8-byte identity is the call site's: the pin names
 /// the minted spelling, and moving that declaration re-mints it.
-private let cardsInput = "i-r3ulhq7l"
+private let cardsInput = "i-oekjtrgi"
 
 /// the month grid: nav buttons, the weekday row, the day modifier ladder and the routed day ids
 @Test("WebUICalendar keeps its pinned bytes")
