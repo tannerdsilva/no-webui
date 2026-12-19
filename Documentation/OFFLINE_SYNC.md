@@ -42,7 +42,7 @@ three layers share the word "sync" here; keep them apart:
 | `CanvaPose` / `CanvaSyncOp` / `CanvaSyncRecord` | `Sources/WebUICanvaWorkspace/CanvaPose.swift` | the pose, the op, and the 38-byte durable wire unit with its `WebUIWire.HLC` |
 | `CanvaPoseDocument` | same file | the *room's* per-shape register (sorted array, binary search) and the `digest()` the server reports; the browser never instantiates it |
 | `CanvaWorkspace` / `CanvaInteraction` | `Sources/WebUICanvaWorkspace/CanvaWorkspace.swift` | the state machine (`region(_:width:)`, `applyRemote(_:)`, `poseDigest()`, `drainPoseRecords()`, `key(_:phase:modifiers:now:)`), `CanvaRoom` (`RoomScope`, room id `canva`) and `CanvaWorkspace.handle` (grant `.graphics`, `.input`, `.sync`, `.storage`) |
-| `CanvaWorkspace: InteractiveIsland` | `Sources/WebUICanvaWorkspaceIsland/CanvaIsland.swift` | the wasm product's doors: `initialState`, `reduce`, `handle(_:state:host:)`, `render(_:host:)`, `syncRoom = CanvaRoom.main`; `Main.swift` calls `IslandEntry.run(CanvaWorkspace.self)` |
+| `CanvaWorkspace: InteractiveIsland` | `Sources/WebUICanvaWorkspaceIsland/CanvaIsland.swift` | the wasm product's doors: `initialState`, `reduce`, `handle(_:state:host:)`, `render(_:host:)`, `syncRoom = CanvaRoom.main.roomID.rawValue` (`"canva"`); `Main.swift` calls `IslandEntry.run(CanvaWorkspace.self)` |
 | `WebUISync` | `Sources/WebUISync/` | the CRDT leaf described above; imported by `WebUIWorkspaces`, not by `WebUICanvaWorkspace` |
 | `webui-abi-link.js` | `designer/assets` | the domain-agnostic transport: `navigator.locks` election, WUI2 `/ws`, `BroadcastChannel` relay, the coalesced IndexedDB byte log |
 | `webui-abi-surface.js` | `designer/assets` | the graphics executor (`webui_gfx`) and unified input bridge (`webui_input`): display-list replay, IME, clipboard, keymap chords, file pickers |
@@ -139,8 +139,11 @@ equality check, not a signature.
 - **OPFS.** the shim posts blob requests to `webui-worker.js` (a same-origin
   `/ui/webui-worker.js` worker, so `worker-src 'self'` holds). the worker holds
   one sync access handle at a time per blob behind
-  `navigator.locks.request('webui-opfs:<id>')` and evicts the oldest-touched
-  blobs until the 128 MiB budget (`134_217_728` bytes) holds.
+  `navigator.locks.request('webui-opfs:<id>')`. the budget is 128 MiB
+  (`134_217_728` bytes); when `used` exceeds it, `trim()` sorts the tracked
+  entries oldest-touched first and removes them all — the eviction loop has no
+  budget re-check, so an over-budget trim drains the whole set rather than
+  stopping once `used <= BUDGET`.
 - **no forced-offline switch.** the gate emulates the network with CDP and the
   shim reacts to its own socket lifecycle; there is no app-visible flag to set.
 
@@ -150,7 +153,7 @@ equality check, not a signature.
 decoder and a host's room transport. `nil` — the default — keeps the pre-room
 behaviour: a binary frame is decoded, bounded (1009 on an oversized frame, 1002
 on a malformed header), counted, and a control ping is answered with a pong.
-when an ingress is supplied, every non-control frame is handed to
+when an ingress is supplied, every frame except a control ping is handed to
 `BinaryFrameIngress.receive(_:connection:)`, its returned frames are written
 back to that one socket in order, and `disconnected(connection:)` runs when
 the socket closes. the server never broadcasts a reply: fan-out is the room's
@@ -268,10 +271,12 @@ source shards the engine is built from). the routes are:
 - `/__assets/client.<tag>.js` — content-addressed client feature shards
   (`ClientAssets`), immutable for a year.
 
-the retired shims are gone and answer 404: `/ui/webui-abi-gfx.js` and
-`/ui/webui-abi-editor.js` (asserted by `Tests/WebUITests/ClientABITests.swift`
-and the phase-2/phase-5 gates), plus `/ui/webui-abi-sync.js` and
-`/ui/webui-abi-sync-opfs.js` (N3a).
+the retired shims are gone from `designer/assets` (the 7-file allowlist in
+`Tests/WebUITests/ClientABITests.swift` pins the exact set), and the routes
+answer 404: `/ui/webui-abi-gfx.js` and `/ui/webui-abi-editor.js` asserted by
+`designer/phase5-editor-gate.mjs`, and `/ui/webui-abi-sync.js` asserted by
+`designer/phase3-multiplayer-offline-gate.mjs` (N3a;
+`webui-abi-sync-opfs.js` is retired with no route probe).
 
 ## service worker v2
 
