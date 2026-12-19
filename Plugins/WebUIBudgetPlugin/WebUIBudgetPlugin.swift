@@ -887,7 +887,13 @@ struct WebUIBudgetPlugin: CommandPlugin {
         // (leaving `raw`/`rawIfValid` ungated because `WebUIWorkspaces` calls them) strips to
         // 560,565 B — 1,942 B reclaimed, still the smallest hundred strictly above the
         // measurement. all 8 islands rebuild with their export/import audits unchanged.
-        "WebUICanvaWorkspaceIsland.wasm": 560_600,
+        // re-measured 2026-12-18 (wave 3, W3-M02): fresh cross-build at `9beaf99` strips to
+        // 563,602 B against the 560,600 pin; every island links the wire leaf, and the only
+        // wave-2/wave-3 commit touching `Sources/WebUIWire` is i02 (`6a269ef`: region-policy
+        // default + `DiffExclusion` + document attributes, +3,002 B over the 560,565 B
+        // wave-1 reclaim reading). ceilings move to the smallest hundred strictly above the
+        // measurement, per this gate's own rule.
+        "WebUICanvaWorkspaceIsland.wasm": 563_700,
         // `WebUIWorkspacesIsland.wasm` — re-measured 2026-12-08 (N3b): the
         // million-row grid moved onto the unified `InteractiveIsland` +
         // `WorkerCompute` door. the artifact now links `HostEvent`'s decode,
