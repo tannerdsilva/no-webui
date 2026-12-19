@@ -40,16 +40,13 @@ struct BehaviourVocabularyTests {
 		return attributes(in: lines.joined(separator: "\n"))
 	}
 
-	/// tokens the W2 engine tree reads whose `Documentation/BEHAVIOUR.md` rows are
+	/// tokens the W2 engine tree reads whose `Documentation/BEHAVIOUR.md` rows were
 	/// owned by the W4 doc pass (C9 `W4-D08`): the multi-event wire key
 	/// `data-events`, the toast's runtime `data-tone`, and the typed
-	/// `DropPassthrough` attribute `data-drop-passthrough`. the test asserts this
-	/// set is exactly what the document omits, so the carve-out cannot rot.
-	private static let pendingDocumentation: Set<String> = [
-		"data-drop-passthrough",
-		"data-events",
-		"data-tone",
-	]
+	/// `DropPassthrough` attribute `data-drop-passthrough`. D08 documented all
+	/// three, so the carve-out is empty and must stay empty — the exactness
+	/// assertion below keeps it from growing back.
+	private static let pendingDocumentation: Set<String> = []
 
 	// MARK: - the engine tree
 
