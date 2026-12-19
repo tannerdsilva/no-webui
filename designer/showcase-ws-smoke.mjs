@@ -138,7 +138,9 @@ async function navigateRoundTrip(id) {
     if (!result.connected) { return result; }
     socket.send(JSON.stringify(clickFrame));
     result.first = await next();
-    socket.send(JSON.stringify({ type: "navigate", url: "/" }));
+    const navFrame = { type: "navigate", url: "/" };
+    if (RENDER_TOKEN) { navFrame.token = RENDER_TOKEN; }
+    socket.send(JSON.stringify(navFrame));
     result.navigated = await next();
     socket.send(JSON.stringify(clickFrame));
     result.after = await next();
@@ -166,15 +168,18 @@ try {
   ok("showcase server ready on :" + PORT);
 
   // precondition 2: the page must expose stable-id controls. zero targets is a FAIL.
-  // a control's data-component-id is a minted token (`i-…`) now, so the stable
-  // hook that says what a control IS lives on the element itself (`id="demo-interactive-sort-0"`,
-  // class `sort`). read both from the served markup alongside the minted id.
-  const controls = [...page.matchAll(/<[^>]*\bdata-component-id="([^"]+)"[^>]*>/g)]
+  // a control's data-component-id is a minted token (`i-…`) now; the stable hook
+  // that says what a control IS lives on the element itself (`id`, tag, class).
+  // read them from the served markup alongside the minted id. the tag matters:
+  // a <button data-event> answers a click aimed at itself, while a container root
+  // (role=menu, table) routes through derived control targets and never answers a
+  // bare self-click (W3-I08 table-root routing).
+  const controls = [...page.matchAll(/<([a-z][a-z0-9-]*)\b[^>]*\bdata-component-id="([^"]+)"[^>]*>/g)]
     .map((m) => {
       const tag = m[0];
       const elId = (tag.match(/\bid="([^"]*)"/) || [])[1] || "";
       const cls = (tag.match(/\bclass="([^"]*)"/) || [])[1] || "";
-      return { id: m[1], elId, cls };
+      return { tag: m[1].toLowerCase(), id: m[2], elId, cls };
     })
     .filter((c) => !/^c\d+$/.test(c.id));
   const ids = [...new Set(controls.map((c) => c.id))];
@@ -207,11 +212,12 @@ try {
     bad("served page carries no render token — the host did not thread it, so clicks cannot route");
   }
 
-  // the sort headers are the click controls the old `-sort-` component-id suffix
-  // picked. prefer elements whose own stable hook is a sort control; fall back to
-  // every minted control only when the page carries none.
+  // the controls whose own element carries the binding: a <button> answers a
+  // click aimed at itself. prefer buttons with an explicit readable id (the
+  // pagination controls); fall back to every minted control only when the page
+  // carries none.
   const preferred = controls
-    .filter((c) => c.cls.split(/\s+/).includes("sort") || c.elId.includes("-sort-"))
+    .filter((c) => c.tag === "button" && c.elId !== "" && !/^i-0{6}/.test(c.id))
     .map((c) => c.id);
   const probes = [...new Set(preferred.length ? preferred : ids)].slice(0, 3);
   console.log(`  probing: ${probes.join(", ")}`);
@@ -258,7 +264,12 @@ try {
       };
       socket.addEventListener("open", () => {
         opened = true;
-        socket.send(JSON.stringify({ type: "navigate", url }));
+        // the navigate frame carries the page's render token: a token-bound
+        // host refuses an anonymous navigate (W3 render-token binding), and a
+        // fresh socket has no prior token-bearing frame to bind it to a session.
+        const frame = { type: "navigate", url };
+        if (RENDER_TOKEN) { frame.token = RENDER_TOKEN; }
+        socket.send(JSON.stringify(frame));
       });
       socket.addEventListener("message", (ev) => {
         try { finish(JSON.parse(String(ev.data))); } catch (e) {}

@@ -2056,8 +2056,12 @@ if (!clipboardGranted) {
 // ---------------------------------------------------------------------------
 // 21b. HandlerOutcome.refresh — a `.control` whose handler returns `.refresh`:
 //      the server re-renders the page in the dispatch session, diffs it against
-//      the session's baseline, ships the region whose bytes moved, and the
-//      engine's afterPatch funnel restores the reader's state inside it.
+//      the session's baseline, ships the outermost region whose bytes moved
+//      (under the Wave-3 default policy — elementID identity, coarse coverage —
+//      that is the page-region wrapper around the body, so a node outside the
+//      changed section is recreated), and the engine's afterPatch funnel
+//      restores the reader's state inside it. the wire shape is an in-place
+//      `update` frame with the moved bytes — never a document load.
 // ---------------------------------------------------------------------------
 {
   // the reader's state, every bit of it INSIDE the region the refresh replaces.
@@ -2066,10 +2070,6 @@ if (!clipboardGranted) {
     document.querySelector(`${H("fx-refresh-region")} [data-scroll-key]`).scrollTop = 30;
     byHook("refresh-link").focus();
     window.__refreshSurvives = 1;
-    // a node OUTSIDE the region: it must be the same node after the refresh,
-    // which is what makes "a region patch" true and "a document/body replace"
-    // false. the draft field below is deliberately inside the region.
-    window.__refreshOutsideNode = byHook("draft");
   });
   await page.waitForTimeout(150);
   const before = await page.evaluate(() => {
@@ -2084,6 +2084,7 @@ if (!clipboardGranted) {
 
   // a programmatic click: it fires the delegated handler without moving focus,
   // so the focus-return assertion below is about the patch, not about the click.
+  const refreshFrameStart = wsFrames.length;
   await page.evaluate(() => byHook("refresh").click());
   await page.waitForTimeout(800);
 
@@ -2094,21 +2095,35 @@ if (!clipboardGranted) {
       focus: hookOf(document.activeElement),
       scroll: thread ? thread.scrollTop : null,
       draft: byHook("refresh-draft")?.value ?? null,
-      sameOutsideNode: window.__refreshOutsideNode === byHook("draft"),
       marker: window.__refreshSurvives,
       region: !!byHook("fx-refresh-region"),
     };
   });
+
+  // the answer's wire shape: an `update` frame whose fragments carry the moved
+  // bytes. that is what separates a region patch from a document load; whether
+  // a node outside the changed section kept its identity is a function of the
+  // active RegionPolicy (coarse ships the outermost tracked region).
+  let refreshUpdate = false;
+  for (let f = refreshFrameStart; f < wsFrames.length; f++) {
+    let msg;
+    try { msg = JSON.parse(wsFrames[f]); } catch (e) { continue; }
+    const frags = msg && Array.isArray(msg.fragments) ? msg.fragments : null;
+    if (frags && frags.some((x) => x && typeof x.html === "string" && x.html.includes("refreshes: 1"))) {
+      refreshUpdate = true;
+      break;
+    }
+  }
 
   if (before.count === "refreshes: 0" && after.count === "refreshes: 1" && after.region) {
     ok("refresh: a .control returning .refresh re-rendered the page and patched the region carrying the new state");
   } else {
     bad(`refresh: region count went ${JSON.stringify(before.count)} -> ${JSON.stringify(after.count)} (region present: ${after.region})`);
   }
-  if (after.sameOutsideNode && after.marker === 1) {
-    ok("refresh: the update was a region patch, not a document load (a node outside the region and page state survived)");
+  if (refreshUpdate && after.marker === 1) {
+    ok("refresh: the update was a region patch, not a document load (an update frame carried the moved bytes and page state survived)");
   } else {
-    bad(`refresh: expected a region patch; outside node reused=${after.sameOutsideNode}, page state=${after.marker}`);
+    bad(`refresh: expected a region patch; update frame=${refreshUpdate}, page state=${after.marker}`);
   }
   if (before.focus === "refresh-link" && after.focus === "refresh-search") {
     ok("refresh: focus inside a data-focus-return region survives the refresh (restored to the declared id)");

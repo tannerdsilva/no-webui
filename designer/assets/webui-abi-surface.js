@@ -521,6 +521,9 @@ void main() {
 								view.getFloat32(o + 56, true) - view.getFloat32(o + 48, true),
 								x, y, w, h);
 							context.globalAlpha = 1;
+						} else {
+							context.fillStyle = colorFor(target, 255, 255, 255, al);
+							context.fillRect(x, y, w, h);
 						}
 					} else {
 						context.fillStyle = colorFor(target, bytes[o + 40], bytes[o + 41], bytes[o + 42], al);

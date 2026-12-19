@@ -793,7 +793,9 @@ func behaviourFixtureBody(
 	// modifier registers here and emits the routing pair. the handler moves the
 	// only state the region renders, then answers `.refresh` — the server
 	// re-renders this page in the same session, diffs it against that session's
-	// baseline and ships the section whose bytes moved.
+	// baseline under the default coarse policy (the outermost moved region — the
+	// page-region wrapper around the body — ships whole), and the engine's
+	// afterPatch funnel restores focus, scroll and draft inside the patch.
 	let refreshButton = Button("Refresh this page", id: BehaviourRegion.refresh.idToken, type: .button)
 		.testHook(BehaviourRegion.refresh)
 		.control(target: BehaviourRegion.refresh) { _ in

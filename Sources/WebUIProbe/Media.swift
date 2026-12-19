@@ -83,16 +83,24 @@ enum MediaProbe {
 
 	/// the probe-only media behaviors evicted from the engine shards (`W2-I11`):
 	/// the module fragment defines `probe-media`; the install glue hands it the
-	/// engine host on `DOMContentLoaded`, which fires before the engine's own
-	/// boot listener runs `behaviors.apply(document)`, so the page's save/open
-	/// attributes bind at boot.
+	/// engine host on `document`'s `DOMContentLoaded` (target phase), which runs
+	/// before the engine's own `document` listener (`bootIslands`) because this
+	/// script registers first in the head — the engine's listener is added later,
+	/// at engine script evaluation. so the module's behaviors are registered
+	/// before `behaviors.apply(document)` binds the page. a `window` listener
+	/// would run after the engine's `document` listener (bubble phase) and the
+	/// save/open attributes would never bind.
 	static let probeBehaviorScript: String = ProbeAssets.mediaModules + "\n"
-		+ "window.addEventListener('DOMContentLoaded', function () {"
+		+ "(function () {"
+		+ " function install() {"
 		+ " var modules = window.WebUIEngineExtModules;"
 		+ " var host = window.WebUIEngineHost;"
 		+ " if (!modules || !host || typeof modules[\"probe-media\"] !== 'function') { return; }"
 		+ " modules[\"probe-media\"](host);"
-		+ " });"
+		+ " }"
+		+ " if (document.readyState === 'loading') { document.addEventListener('DOMContentLoaded', install); }"
+		+ " else { install(); }"
+		+ " })();"
 
 	/// the served probe behavior asset: the evicted save/open module beside the
 	/// page, never in the shipped sheet or the main assets.

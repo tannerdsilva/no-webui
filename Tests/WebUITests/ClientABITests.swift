@@ -392,9 +392,13 @@ struct ClientABITests {
 	/// re-pinned raw to 363,700 and brotli to 73,300 after the surface decoder
 	/// gained WDL validation, clip replacement and VRAM coherence: measured
 	/// 363,655 raw / 73,291 br, +3,348 / +685 over the previous pins.
+	/// Wave 3 barrier fix F5 re-pinned raw to 363,800: the canvas-2d fallback now
+	/// paints the gl path's 1x1 white fallback for an unregistered texture
+	/// (+116 B in webui-abi-surface.js, 363,771 raw / 73,298 br; brotli pin
+	/// unchanged at 73,300).
 	@Test("the JS aggregate stays inside its raw and brotli ceilings")
 	func jsAggregateStaysInsideItsCeiling() throws {
-		let rawCeiling = 363_700
+		let rawCeiling = 363_800
 		let brotliCeiling = 73_300
 		var raw = 0
 		var brotli = 0

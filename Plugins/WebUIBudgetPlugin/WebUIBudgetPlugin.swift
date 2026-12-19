@@ -671,7 +671,11 @@ struct WebUIBudgetPlugin: CommandPlugin {
         // (the plan's ≤11,800 br row was the sum-of-ceilings arithmetic, not a
         // measurement: the shim carries more distinct code than either old file
         // and brotli-compresses at 22.4%, not gfx's 18.8%.)
-        Ceiling(surface: "surface", label: "webui-abi-surface.js", raw: 65_300, gz: 16_700, br: 14_600),
+        // re-pinned 2026-12-18 (wave-3 barrier F5): the canvas-2d fallback now
+        // paints the gl path's 1x1 white fallback for a textured batch whose
+        // image was never registered (+116 B); measured 65,347 raw / 16,706 gz /
+        // 14,559 br — raw and gz to the smallest hundred above, br unchanged.
+        Ceiling(surface: "surface", label: "webui-abi-surface.js", raw: 65_400, gz: 16_800, br: 14_600),
         // the leader-elected opaque transport (N2b-1): `navigator.locks` leader
         // election, WUI2 `/ws` framing and the `BroadcastChannel` relay. domain
         // agnostic by construction — no crdt, no hlc, no undo, no dom, no app

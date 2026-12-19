@@ -70,6 +70,7 @@ const FW = {
   bg: "rgb(244, 246, 248)",        // --color-bg
   border: "rgb(226, 232, 240)",    // --color-border
   text: "rgb(15, 23, 42)",         // --color-text
+  darkText: "rgb(231, 236, 245)",  // --color-text under the framework's dark palette (W3-I11 dual selector: a page that declares data-theme="dark" gets the framework dark tokens)
   onPrimary: "rgb(255, 255, 255)", // --color-on-primary-solid
 };
 // the demo's three overrides, per theme, in css-hex and computed-rgb.
@@ -230,9 +231,15 @@ try {
     if (m.callout.borderTopWidth === "3px" && m.callout.paddingTop === "16px" && m.callout.borderTopLeftRadius === "12px")
       ok(`theme-${name}: host sheet's own geometry untouched by the theme (3px / 16px / 12px)`);
     else bad(`theme-${name}: host geometry moved under theme — ${m.callout.borderTopWidth}/${m.callout.paddingTop}/${m.callout.borderTopLeftRadius}`);
-    if (m.bodyColor === FW.text && m.button.color === FW.onPrimary)
+    // the CONTROL: the three overridden tokens never leak into the other 171.
+    // on the dark page the framework's own dark palette applies to the
+    // unoverridden tokens (W3-I11 dual selector: `:root[data-theme="dark"]`
+    // re-keys the sheet's dark rules on the explicit attribute), so body text
+    // is the framework dark --color-text; on default/light it stays the light one.
+    const expectText = name === "dark" ? FW.darkText : FW.text;
+    if (m.bodyColor === expectText && m.button.color === FW.onPrimary)
       ok(`theme-${name}: CONTROL — the other 171 tokens still carry framework values (text + on-primary)`);
-    else bad(`theme-${name}: theme clobbered unoverridden tokens — body ${m.bodyColor}, button ${m.button.color}`);
+    else bad(`theme-${name}: theme clobbered unoverridden tokens — body ${m.bodyColor}, expected ${expectText}; button ${m.button.color}`);
     // prefers-color-scheme follows the OS (emulated light), NOT the page's
     // `color-scheme` — measured: headless chromium keeps the media query on
     // the ambient preference even under `color-scheme: dark`. so on every
