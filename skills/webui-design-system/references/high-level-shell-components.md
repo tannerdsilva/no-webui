@@ -14,65 +14,108 @@ WebUIDesignSystem`; `WebUI` does not re-export it), with CSS for each in
 
 | component | purpose | key params |
 |---|---|---|
-| `WebUISidebar` | nav rail or full sidebar | `items:[WebUISidebarItem]`, `activeID`, `id`, `style:.rail/.full`, `header`, `onSelect`; item `href` → renders `<a>` |
-| `WebUISegmentedControl` | single-select tabs w/ counts | `items:[WebUISegmentedItem]`, `selectedID`, `id`, `size`, `onSelect` |
-| `WebUISearchField` | labelled search input | `placeholder`, `id`, `value`, `onInput` |
-| `List` (`List.Item` rows) | selectable rows | `items`, `selectedID`, `id`, `onSelect` |
-| `WebUIComposer` | docked composer | `placeholder`, `inputID`, `id`, `disabled` (default `false`), `onSubmit` |
-| `WebUIPanel` | titled side panel | `title`, `subtitle`, `edge:.leading/.trailing`, `actions`, `content` |
+| `WebUISidebar<ItemID>` | nav rail or full sidebar | `items:[WebUISidebarItem]` (`id`, `label`, `icon`, `badge`, `href`), `activeID`, `id`, `style:.full/.rail`, `header`, `onSelect: OutcomeHandler?`; item `href` → renders `<a>`, otherwise a `<div>` with `renderedID(item.id)` |
+| `WebUISegmentedControl<ItemID>` | single-select tabs w/ counts | `items:[WebUISegmentedItem]` (`id`, `label`, `count`), `selectedID`, `id`, `size:WebUISegmentedControlSize?` (`.sm/.md/.lg`), `onSelect: OutcomeHandler?` |
+| `WebUISearchField` | labelled search input | `placeholder`, `id`, `value`, `ariaLabel`, `onInput: OutcomeHandler?`; typed doors take `target: DOMTarget` |
+| `List<ItemID>` (`List.Item` rows) | selectable rows | `items` (`id`, `title`, `subtitle`, `meta`, `icon`), `selectedID`, `id`, `onSelect: OutcomeHandler?` |
+| `WebUIComposer` | docked composer | `placeholder`, `inputID`, `id`, `disabled` (default `false`), `ariaLabel`, `onSubmit: OutcomeHandler?`, `onAttach: OutcomeHandler?`, `clearOnSubmit` (default `false`), `hint` |
+| `WebUIPanel` | titled side panel | `title`, `subtitle`, `id`, `edge:.leading/.trailing/.none`, `actions:[ViewNode]`, `content` |
+| `WebUIThemeToggle` | system/light/dark switch | no params; engine-driven `[data-theme-choice]`, labels resolve from `WebUIStrings` (`theme`, `themeSystem`, `themeLight`, `themeDark`) through `RenderContext.currentStrings` |
+| `WebUIEngineStatus` | live connection chip | no params; three states, engine drives `data-webui-status` |
 
-Compose with `WebUITree`/`TabView`/`Button`/`WebUIBadge`/
-`WebUIEmptyState`/`ProgressView(.circular)` for the rest. Layout stacks (`HStack`/
-`VStack`/`ScrollView`) are fine in the host; raw `Div`/`Button` are not.
+Other shell pieces in `Sources/WebUI/` and the design system:
+
+- `Drawer(target:title:class:style:onDismiss:content:footer:)` (`Sources/WebUI/Drawer.swift`) —
+  the headless dialog surface; `DrawerStyle.plain` emits no classes, and
+  `DrawerStyle.drawer` (in `WebUIDesignSystem`) lands the sheet's slots.
+- `Dismissible` (`Sources/WebUI/Dismissible.swift`) — a view that renders a
+  close/remove affordance; conformers `WebUIToast`, `WebUIBanner` and
+  `WebUIAttachment` take `.onDismiss { me in … }`, and an unwired dismissible
+  falls back to the static `data-dismiss` marker.
+
+Compose with `TabView`/`WebUITree`/`Button`/`WebUIBadge`/`WebUIEmptyState` and
+`ProgressView(value: 0.4).progressViewStyle(.circular)` for the rest. Layout
+stacks (`HStack`/`VStack`/`ScrollView`) are fine in the host; raw `Div`/`Button`
+are not.
 
 ## The 4-column app shell (host-side composition)
 
 ```
-HStack(spacing:0) {
+HStack(spacing: 0) {
     WebUISidebar(items: railItems, activeID: active, id: "nav-rail", style: .rail).stretch() // ~72px
-    WebUIPanel(title:"Chat", subtitle: count, edge:.leading) { search + segmented + list }.width("280px").stretch()
-    VStack(spacing:0) { ScrollView{thread bubbles}.id("chat-thread").fill().maxWidth("100%")
-                        WebUIComposer(inputID:id, id:"chat-bar", onSubmit: submit).padding(...) }.fill()
-    WebUIPanel(title:"Workspace", subtitle: n, edge:.trailing) { WebUITabs + WebUITree }.width("320px").stretch()
+    WebUIPanel(title: "Chat", subtitle: count, edge: .leading) { search + segmented + list }
+        .frame(width: .px(280)).stretch()
+    VStack(spacing: 0) {
+        ScrollView { threadBubbles }.id("chat-thread").fill().frame(maxWidth: .percent(100))
+        WebUIComposer(placeholder: "Message", inputID: inputID, id: "chat-bar",
+                      clearOnSubmit: true, onSubmit: submit).padding(3)
+    }.fill()
+    WebUIPanel(title: "Workspace", subtitle: n, edge: .trailing) { TabView + WebUITree }
+        .frame(width: .px(320)).stretch()
 }
-.fill()   // passed into the shell with fills:true so it owns its scroll regions
+.fill()
 ```
 
-`AppShell.document(..., fills:true)` hands the content all remaining space
-(no wrapping scroll container) so the thread scrolls and the composer stays
-docked. `fill()` = `flex:1`; `stretch()` = full height without growing.
+There is no shell-document helper: a host wraps the composition in its own
+`WebApp` scene document (`WebUIDocument` body, or a
+`WebSceneItem.stateful`/`viewStateful` document closure). Give the shell root
+`.fill()` so it takes the remaining space and owns its scroll regions; the
+sizing doors come from `Sources/WebUI/Modifiers.swift`:
+
+- `.fill()` — grow on the main axis, shrink below content size, stretch across
+  the cross axis, and drop the `min-width`/`min-height` floors
+  (`flex: 1 1 0%` + `align-self: stretch`).
+- `.stretch()` — the fixed-size counterpart: `align-self: stretch` without
+  growing, keeping `min-width`/`min-height: 0` (a 220px sidebar that still spans
+  the row's full height).
+- `.frame(width:height:minWidth:maxWidth:…)` takes typed `CSSLength` values
+  (`.px(280)`, `.percent(100)`, `.rem(…)`); there is no `.width("280px")`
+  string modifier, and `.maxWidth("100%")` is not a door.
 
 ## Interaction contract (what makes the round-trip work)
 
 - **Container handler + bare-item ids.** Each of the sidebar/list/segmented
-  registers ONE handler on its container via
-  `controlAttributes(id: <stable-id>, event: .click, handler: onSelect)`.
-  Every row gets a DOM `id` = the **bare item id** (not `<listid>-item-…`),
-  and `.…__item > * { pointer-events: none }` so `event.target` = the row.
-  The handler dispatches on `event.string("targetId")` (runtime
-  `clickTargetData` sets `targetId = event.target.id`). This keeps the target
-  id clean and avoids per-row handlers.
+  self-wires ONE handler on its container through the package door
+  `wiredControlAttributeList(id:event:outcome:)`: the root carries the routing
+  pair (`data-component-id` / `data-event`), the handler is registered under the
+  caller's `id`, and every row gets a DOM `id` from `renderedID(item.id)` (the
+  **bare item id**, not `<listid>-item-…`) plus the sheet's
+  `.sidebar__item > * { pointer-events: none }` so `event.target` = the row.
+  The handler dispatches on `event.targetID` (`event.string("targetId")`, the
+  clicked element's `id`). A hand-rolled container uses the public modifier
+  doors instead: `.on(.click, id: outcome:)` / `.onClick(id:outcome:)` /
+  `.control(id:on:perform:)` (`Sources/WebUI/Modifiers.swift`,
+  `ConcreteModifiers.swift`). This keeps the target id clean and avoids
+  per-row handlers.
 - **`replaceElement` consumes the patched node.** Any re-rendered region must
   re-carry its routing anchor. So a fragment-targeted element must be the
-  component's own root or a persistent wrapper, and the component re-emits
-  `data-component-id` on re-render. `controlAttributes(id:handler:)`
-  re-emits attrs WITHOUT re-registering when `RenderContext.current` is nil
-  (i.e. during a handler's fragment render) — the page-build registration
-  persists in the router, so routing survives re-renders.
-- **Composer fragment.** The `<form>` gets BOTH `id="<id>"` (so
-  `FragmentUpdate(id:"chat-bar")` can `replaceElement` it) AND
-  `data-component-id="<id>"` `data-event="submit"` (routing). The submit
-  handler reads `event.string("message")` (form `name="message"`).
-- **Fresh input id per composer render** (`nextInputID()`) so the runtime's
+  component's own root or a persistent wrapper. `WebUI`'s control wiring
+  (`Sources/WebUI/ControlWiring.swift`, `controlRouting`) ships the routing pair
+  for an explicit id on every render — inside a handler's fragment render
+  included — and an unnamed binding mints through the render pass (`c0`, `c1`,
+  … outside an `@IDScope`). The page-build registration persists in the router,
+  so routing survives re-renders.
+- **Composer fragment.** `WebUIComposer`'s `<form>` gets both `id="<id>"` (so
+  `FragmentUpdate(id:"chat-bar")` can address it) and the routing pair
+  (`wiredControlAttributeList(id:event: .submit, outcome: onSubmit)`). The
+  textarea carries `name="message"`; the submit handler is an `OutcomeHandler`
+  and reads `event.string("message")`. Pass `clearOnSubmit: true` to put
+  `data-clear-on-submit` on the textarea: the engine's forms module empties it
+  in place when the form submits (focus kept) — a form descendant, never the
+  root.
+- **Fresh input id per composer render.** With `inputID: nil` the composer
+  mints a fresh id per render (`mintedRenderToken()`), so the runtime's
   input-state preservation can't restore a sent message into the cleared box.
+  Pass an explicit `inputID` only when the box must keep identity across
+  renders.
 
 ## Escaping check (bites every generated-HTML component)
 
-After writing a `render()` that concatenates HTML, confirm the served page has
-no literal source fragments:
+After writing a `render(into:)` body (or a component `body`) that concatenates
+HTML, confirm the served page has no literal source fragments:
 ```bash
 curl -s http://127.0.0.1:PORT/ | grep -c htmlEscape        # want 0 (besides JS source)
-grep -n 'htmlEscape(item' Sources/WebUIDesignSystemCore/WebUIShell.swift | head | od -c
+grep -n 'htmlEscape(item' Sources/WebUIDesignSystem/WebUIShell.swift | head | od -c
 ```
 A doubled backslash (`\\(htmlEscape…` / `\\"`) emits literal text. `write_file`
 does NOT double backslashes (`od -c` proves single `\`), so double backslashes
@@ -109,12 +152,12 @@ context):
 1. `config.renderToken` is baked into the `webui-config` meta
    (`{"renderToken":"…"}`) and read by the engine at boot.
 2. The runtime connects to `/ws`, socket reaches readyState OPEN, and
-   `wsClient.isConnected()` is true. `handleEvent` process the form `submit`
+   `wsClient.isConnected()` is true. `handleEvent` processes the form `submit`
    (it `preventDefault`s).
 3. Submitting sends `{"type":"event","component":"chat-bar","event":"submit",
-   "data":{"message":"…"},"token":"<renderToken>"}`; the server's `boundEntry`
-   resolves via `routers.resolve(forTokenHash:renderToken:)` and the handler
-   runs. The thread appends the user message + "thinking…" status and the
+   "data":{"message":"…"},"token":"<renderToken>"}`; the server resolves the
+   render token to the render session that minted it and runs the registered
+   handler. The thread appends the user message + "thinking…" status and the
    composer clears.
 
 Verified clean-context result: `sent` carries the tokenized submit, thread =
@@ -128,6 +171,7 @@ frames.
 
 ## Showcase demo section
 
-Add a `section("Shell Components", "shell")` block in
-`Sources/WebUIShowcase/ShowcasePage.swift` (after the "Design System" section)
-with one `demoCard(...)` per new component. Then regenerate.
+The shell demos live in `Sources/WebUIBlocks/ShowcasePage.swift` (the
+`ShowcasePage` view): a `section(.shell)` block with one `demoCard(...)` per
+component. Regenerate with `swift package plugin showcase
+--allow-writing-to-package-directory` (or `--output <path>`).

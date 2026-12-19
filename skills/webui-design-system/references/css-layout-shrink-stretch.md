@@ -4,9 +4,10 @@ The single most common class of bug when composing a no-webui app (a shell,
 a chat surface, a dashboard) is **content collapsing to its intrinsic size**
 inside a flex/`VStack(alignment: .leading)` parent, instead of filling it.
 The framework faithfully mirrors SwiftUI, so `VStack(alignment: .leading)`
-emits `.vstack { align-items: flex-start }` and `HStack(alignment: .top)`
-emits `align-items: flex-start` — children **shrink-wrap**. Every fix below is
-the same idea applied to a different component.
+emits `.vstack.align-flex-start` (`align-items: flex-start`), and
+`HStack(alignment: .top)` emits `.hstack.align-flex-start` — children
+**shrink-wrap**. Every fix below is the same idea applied to a different
+component.
 
 ## The shrink-to-content family (add `align-self: stretch` when it bites)
 
@@ -15,14 +16,16 @@ the same idea applied to a different component.
   `align-self: stretch` on the block. (Also applies to `.showcase-header`.)
   This is test-pinned; do not change the `.vstack` mapping, only the block.
 - **`.grid`** — `Grid` emits `<div class="grid">` with no width, so a flex-column
-  child collapses (a single `autoFit` card rendered 220px wide). `.grid` now
-  carries `align-self: stretch`.
-- **`.list` (WebUIListView)** — collapses to content width; rows render as a
-  narrow clipped column with a gap to the right (measured 139px in a 280px
-  panel). `.list` now carries `align-self: stretch; min-width: 0`.
+  child collapses (a single `autoFit` card rendered 220px wide). `.grid` carries
+  `align-self: stretch`.
+- **`.list`** — collapses to content width; rows render as a narrow clipped
+  column with a gap to the right (measured 139px in a 280px panel). `.list`
+  carries `align-self: stretch; min-width: 0`.
 - **Host pages** placed inside `VStack(alignment:.leading)` — `.stretch()` the
   page content or the whole sub-page collapses to ~220–330px with dead space
-  right (fix in the host's non-fills branch).
+  right. `.stretch()` sets `align-self: stretch` (plus `min-width`/`min-height:
+  0`); `.fill()` also grows on the main axis when the child should take the
+  remaining space.
 
 **Diagnose by measuring, not eyeballing**: `list.getBoundingClientRect().width`
 vs the panel-body width (a screenshot of a shrink-wrapped list reads as
@@ -39,9 +42,13 @@ center the inner content. Verified on a top-bar control pill: without
 spacers; with it, the pill centered in the content column. This is the fix
 for "this control should be in the middle, not hugging the left."
 
+`.stretch()` is the fixed-size counterpart of `.fill()`: `align-self: stretch`,
+`min-width: 0`, `min-height: 0`, no growth. Both live in
+`Sources/WebUI/Modifiers.swift`; `.fill()` adds `flex: 1 1 0%`.
+
 ## `.composer` / form rows: width AND height
 
-- **Width**: `.composer` is a flex-column with `max-width`; a `max-width`
+- **Width**: `.composer` is a flex-column with a `max-width`; a `max-width`
   alone still shrink-wraps to its content (measured ~217px, textarea ~103px)
   inside a 600px+ thread column, rendering as a narrow left-aligned strip
   (user: "not autosizing… width is not very wide"). Fix:
@@ -63,22 +70,23 @@ wrapped value reads as "jumbled" when it's actually correct).
 ## App-shell side panels: collapse on narrow + fill full height
 
 - **Collapse**: fixed-width `.panel--leading`/`.panel--trailing` overlay the
-  thread on small viewports. `@media (max-width:48rem){ .panel--trailing{
-  display:none } }` and `40rem` for `.panel--leading`. Plus `.composer{
-  min-width:0 }` so the composer shrinks with the centre column (a flex item
-  with `max-width` alone clamps at its content min → horizontal overflow).
-  `document.scrollWidth > innerWidth` is the deterministic overflow signal.
+  thread on small viewports. `design-system.css` hides `.panel--trailing` at
+  `max-width: 48rem` and `.panel--leading` at `max-width: 40rem`. Plus
+  `.composer{ min-width:0 }` so the composer shrinks with the centre column (a
+  flex item with `max-width` alone clamps at its content min → horizontal
+  overflow). `document.scrollWidth > innerWidth` is the deterministic overflow
+  signal.
 - **Full height** (two symptoms, same family):
   1. Content top-anchored in a tall body ("the panel isn't full height") —
-     make `.panel__body { display:flex; flex-direction:column }` AND
-     `.fill()` the panel's content (`WebUIListView`/`WebUITree` and their
-     content `VStack`), so the body's content region stretches to the full
-     panel height instead of leaving a huge empty gap under the rows.
+     `.panel__body` is `display:flex; flex-direction:column`, so `.fill()` the
+     panel's content (`List`/`WebUITree` and their content `VStack`)
+     to stretch the content region to the full panel height instead of leaving
+     a huge empty gap under the rows.
   2. A panel that measures *full height* in the DOM (`getBoundingClientRect()`
      returns the bottom) but *looks* short because its `--color-bg-raised`
      fill is barely distinguishable from the page bg — don't trust the DOM
      height alone; verify the visible raised fill and that content uses it.
-- **`.tree__label`** needs `min-width:0; overflow:hidden;
+- **`.tree__label`** carries `min-width:0; overflow:hidden;
   text-overflow:ellipsis; white-space:nowrap` so long real filenames clip
   instead of blowing the pane.
 
@@ -95,4 +103,5 @@ wrapped value reads as "jumbled" when it's actually correct).
   (`<base>-node-<id>`), so they must be path-unique and `-`/`/`-safe. For a
   real on-disk tree use path-relative ids (e.g. `Sources/Core`) and have the
   handler strip the `<base>-node-` prefix to recover the id (use path-relative
-  ids built by the host's tree builder).
+  ids built by the host's tree builder). `WebUITree`'s typed `onToggle` door
+  decodes the clicked row id into the node identity for you.

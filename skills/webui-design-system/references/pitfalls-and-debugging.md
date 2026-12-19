@@ -6,11 +6,14 @@ stretch, full-height, collapse) are in `references/css-layout-shrink-stretch.md`
 ## CSS cascade / selector pitfalls
 
 - **Dark-mode component overrides can lose the cascade silently.**
-  `design-system.css` is ~8k lines; base rules for late-added components
-  (`.button--success` ~6.7k, `.button--warning` ~7.4k) sit AFTER the early
-  `@media (prefers-color-scheme: dark)` component block (~6.2k). An
-  equal-specificity dark override is beaten by source order. Use two-class
-  selectors (`.button.button--success`) and verify with a **computed-style
+  `design-system.css` carries two dark blocks: `:root[data-theme="dark"]`
+  (~line 7505, re-keying every dark rule) and `@media (prefers-color-scheme:
+  dark)` (~line 7776, scoped to `:root:not([data-theme="light"])`). The
+  solid-button ink overrides in both blocks use two-class selectors
+  (`.button.button--success`, `.button.button--warning`, `.button.button--danger`)
+  because the base `.button--success`/`.button--warning` rules live earlier in
+  the file; an equal-specificity override can still be beaten by any later base
+  rule you add. Use two-class selectors and verify with a **computed-style
   re-measure**, not just the token audit.
 - **Missing leading dot on a BEM modifier matches nothing.** `tbody tr--selected`
   is a *type selector* (custom element `<tr--selected>`), not a class —
@@ -35,12 +38,15 @@ stretch, full-height, collapse) are in `references/css-layout-shrink-stretch.md`
   framework emits `display:grid; place-items:center`, which otherwise stacks
   children in separate rows).
 - **Dark mode must remap the primary tint scale (50–400) and
-  `--color-primary-soft/-strong/-ring`** in the dark block; the alias
-  definitions must be in the MAIN `:root` (before the dark block) so the dark
+  `--color-primary-soft/-strong/-ring`** in BOTH dark blocks; the alias
+  definitions must be in the MAIN `:root` (before the dark blocks) so the dark
   remap wins by source order.
-- **`WebUIInput`/`WebUIAvatar` emit wrapper markup** (`.input__label`,
-  `.input-wrapper`, `.avatar__status`) — verify emitted classes against
-  `Sources/WebUIDesignSystem/WebUIComponents.swift` before styling.
+- **Inputs and avatars emit wrapper markup** — `WebUIAvatar` emits
+  `.avatar__status` (`Sources/WebUIDesignSystem/WebUIComponents.swift`); the
+  sheet still declares `.input__label`/`.input-wrapper`/`.input__help` for host
+  markup, but no shipped `WebUI*` component emits them now. Verify emitted
+  classes against `Sources/WebUIDesignSystem/WebUIComponents.swift` before
+  styling.
 - **Runtime JS quote-bug class**: a sanitizer regex wrapped in single quotes
   broke the inlined script. "Unexpected token" + all demos dead ⇒ the embedded
   runtime didn't parse — `node --check` the extracted `<script>`.
@@ -51,13 +57,13 @@ stretch, full-height, collapse) are in `references/css-layout-shrink-stretch.md`
   "argument X must precede argument Y" if the call site is out of order.
 - **No nested string literals in ternaries inside interpolation** —
   `"<tr\(cond ? "" : " class=\"…\"")>"` breaks the parser (hit in
-  `WebUIShell`); compute the fragment into a `let` first.
+  `WebUIShell.swift`); compute the fragment into a `let` first.
 - **`Optional` has no `.hasValue`** — use `opt != nil`.
-- **Component `render()` emits LITERAL `\(…)`/`\"` when the source has doubled
-  backslashes.** `write_file`/`patch` do NOT double backslashes, so the doubling
-  is authored. Symptom: the page shows raw `\(htmlEscape(item.label))` / `\"`.
-  Guard: prefer multiline `"""` strings (no `"` escaping), or verify the served
-  page has zero `htmlEscape` fragments.
+- **Component `render(into:)` emits LITERAL `\(…)`/`\"` when the source has
+  doubled backslashes.** `write_file`/`patch` do NOT double backslashes, so the
+  doubling is authored. Symptom: the page shows raw `\(htmlEscape(item.label))`
+  / `\"`. Guard: prefer multiline `"""` strings (no `"` escaping), or verify the
+  served page has zero `htmlEscape` fragments.
 - **`validateTagBalance` (test helper) miscounts self-closing SVG tags** — teach
   it to skip `/>`.
 - **Swift 6: a raw TAB byte (0x09) in a string literal is a parse error** —
@@ -81,10 +87,12 @@ stretch, full-height, collapse) are in `references/css-layout-shrink-stretch.md`
 - **A rendered artifact showing something the source lacks = stale artifact** —
   diff source vs artifact before touching code; regenerate the showcase, don't
   hand-edit.
-- **Smoke gate vs running demo server (false PASS)** — `serve` and the gates
-  share :9123 and the `.build` lock; never run a gate while `serve` is up.
-- **`exec <bin> &` is not valid for backgrounding** — use plain `<bin> &` +
-  `trap … INT TERM EXIT`. New `designer/*.sh` scripts land without the execute
-  bit — `chmod +x`.
-- **AGENTS.md is a PROTECTED instruction file** — a `patch`/write is blocked by
-  an approval prompt that times out silently; don't retry via terminal.
+- **Smoke gate vs running demo server (false PASS)** — `dev serve` and the gates
+  share :9123 and the `.build` lock; never run a gate while `dev serve` is up.
+- **All project tooling is command plugins** — there are no shell scripts under
+  `designer/`; use the plugin verbs (`dev serve`, `dev probe`,
+  `dev showcase-serve`, `dev watch`, `gate smoke`, `gate fullstack-smoke`,
+  `gate release`, `showcase`, `wasm-island`, `budget`) or the `node designer/*.mjs`
+  probes.
+- **AGENTS.md is a maintainer instruction file** — consumer doc tasks do not
+  edit it; framework maintainers own it.
