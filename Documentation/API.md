@@ -7,7 +7,7 @@
 | Protocol | Requirement | Notes |
 |---|---|---|
 | `View` | `associatedtype Body: View = Never`, `var body: Body { get }`, `var viewNode: ViewNode { get }` | refines `BufferRendering` and `Sendable`. a view is one of two things: a **primitive** renders its own bytes (`render(into:)`) and has no body (`Body == Never`, `body` traps; the default `viewNode` bridges through one `rawRender` node, and an `ArenaBackedView` hands over its node directly); a **composition** returns another view from `body` and both `render(into:)` and `viewNode` forward to it. `viewNode` is a requirement, not an extension default — an opaque `some View` forwards only requirements, so a default would recurse into `body` |
-| `BufferRendering` | `func render(into buffer: inout HTMLBuffer)` | the **sole requirement**: write these bytes into a shared render buffer. `markup: UnsafeMarkup` is the materializer: renders this value's bytes into an `UnsafeMarkup` the framework vouches for. `View` refines `BufferRendering`, and so do `HTMLDocument`, `WebUIDocument` and `CSSStylesheet` — a document is not a `View`, but it sings the same door |
+| `BufferRendering` | `func render(into buffer: inout HTMLBuffer)` | the **sole requirement**: write these bytes into a shared render buffer. `markup: UnsafeMarkup` is the materializer: renders this value's bytes into an `UnsafeMarkup` the framework vouches for. `View` refines `BufferRendering`; `HTMLDocument` and `CSSStylesheet` conform `BufferRendering`; `WebUIDocument` is a `View` (so it reaches the same door) |
 | `ViewModifier` | `func decorate<C: View>(_ content: C, into buffer: inout HTMLBuffer)` | the **sole requirement**: apply the modifier by writing into the render buffer — `buffer.mark`, contribute an attribute or register a handler, render the content, `settlePendingAttributes(from:)`. one implementation per modifier, and both doors are that behaviour |
 | `ViewModifier` | `func apply(to html: String) -> String` | **derived extension in `ConcreteModifiers.swift`, not a requirement**: decorates already-finished html through the buffered door, so it agrees byte for byte with `injectAttributes(into:_:)` — the oracle `ModifierDecorateTests` checks it against. `ModifierContractPinTests` pins that only `IconSizeModifier` re-renders its content into a scratch buffer, and that `apply` is declared in exactly one place |
 | `EmptyView` | `View` | renders nothing |
@@ -17,8 +17,10 @@ surface is `init(capacity:)`, the `append`/`appendEscaped`/`appendBytes`/
 `appendEscapedBytes` writers, the element writers (`beginElement`, `endOpenTag`,
 `endElement`, `voidElement`), attribute writers (`addAttribute`,
 `addAttributeValue`), `byteCount`, `hasPendingAttributes`, `bytes`, and
-`finish()` (the rendered `String`); the modifier plumbing (`mark`,
-`takePendingAttributes`, `wrapSpan`, `settlePendingAttributes`) stays `package`.
+`finish()` (the rendered `String`); the modifier plumbing (`takePendingAttributes`,
+`wrapSpan`) stays `package`, while `mark` and `settlePendingAttributes(from:)`
+are public — a custom `ViewModifier` uses them, as the `ViewModifier` row above
+shows.
 it is the sink a custom view writes into from
 `render(into:)`, not the way a page is composed: the typed element layer
 (`Element`/`VoidElement`, see **Element authoring** below) is the authoring
@@ -169,7 +171,7 @@ stays on the icon/trusted path.
 
 #### `ElementAttribute` — the typed attribute bag
 
-`ElementAttribute` has 53 cases: 38 carry the string/behavior vocabulary, 14 are the typed doors, and one is the audited escape hatch:
+`ElementAttribute` has 53 cases: 37 carry the string/behavior vocabulary, 14 are the typed doors, and two are the audited doors (`.custom`, `.unsafeCustom`):
 
 | group | cases |
 |---|---|
@@ -181,6 +183,7 @@ stays on the icon/trusted path.
 | presence | `.flag(PresenceAttribute)` — emitted bare, no `=` |
 | data and wiring | `.data(name: String, value: String)`, `.wire(Wire)` |
 | behaviors | `.behavior(name: String, value: String)` — the behavior vocabulary's entry; build it through `.behavior(_:)` / `.attribute(_:)`, never by hand |
+| inline style | `.style(CSSProperty, String)` — one inline declaration, the deliberate single-declaration door |
 | typed identity | `.idToken(IDToken)`, `.scopedID(ElementID)`, `.forToken(IDToken)`, `.scopedFor(ElementID)`, `.scopedBehavior(name: String, local: ElementID)`, `.anchorID(String)`, `.testHook(String)` — no existential in the bag; the spelling derives at the render door |
 | typed style | `.styled(Style)` — the class token, nothing inline; `.sheetClass(String)` — a sheet-declared class, stored resolved; `.styleToken(StyleToken)`; `.staticClass(StaticString)`; `.staticSheetClass(StaticString)` |
 | typed control | `.inputType(InputKind)` — a `<input>`'s `type=`; `.buttonType(Button.ButtonType)` — a `<button>`'s |
@@ -253,7 +256,7 @@ public struct Element: ArenaBackedView {
                 @ViewBuilder content: () -> ViewNode = { .empty })
 }
 
-public struct VoidElement: View {
+public struct VoidElement: ArenaBackedView {
     public let tag: Tag
     public let attributes: [ElementAttribute]
     public let control: ControlBinding?
@@ -385,7 +388,7 @@ through `Details` with its class vocabulary and no behaviour of its own.
 
 ### Layouts
 
-all eleven layouts are non-generic: `content` is `@ViewBuilder () -> ViewNode`.
+all twelve layouts are non-generic: `content` is `@ViewBuilder () -> ViewNode`.
 
 | Type | Initializer | Output |
 |---|---|---|
@@ -402,7 +405,8 @@ all eleven layouts are non-generic: `content` is `@ViewBuilder () -> ViewNode`.
 | `.fixed(n)` | `repeat(n, minmax(0, 1fr))` — grid-safe equal tracks |
 | `.fraction(n)` | `repeat(n, 1fr)` |
 | `.minmax(a, b)` | `repeat(auto-fill, minmax(a, b))` |
-| `.autoFill(n)` / `.autoFit(n)` | `repeat(auto-fill, minmax(npx, 1fr))` — n is the minimum track size in px |
+| `.autoFill(n)` | `repeat(auto-fill, minmax(npx, 1fr))` — n is the minimum track size in px |
+| `.autoFit(n)` | `repeat(auto-fit, minmax(npx, 1fr))` — n is the minimum track size in px |
 | `.custom(String)` | passthrough |
 
 ### Modifiers
@@ -520,10 +524,10 @@ a tag carries one `data-component-id`/`data-event` pair:
 `FormValues` is the decoded urlencoded/multipart field set: `values["name"]`
 (a string, or nil), `.string(_:)`, `.int(_:)`, `.bool(_:)`, `.all(_:)` for a
 repeated key, and `.isEmpty`. `FieldID` is one identity for a field — its `id`,
-its `name`, its stored-value key and its `#selector` — and is
-`ExpressibleByStringLiteral`, so `Input(field: "cat-name")`,
-`TextArea(field:)`, `Select(field:)` and `Label(_:for:)` adopt it one token at
-a time. `FormValues`' `FieldID` doors return non-optional values
+its `name`, its stored-value key and its `#selector` — spelled `FieldID("cat-name")`
+(no string-literal conformance); `Input(field:)`, `TextArea(field:)`,
+`Select(field:)` and `Label(_:for:)` adopt it one token at a time.
+`FormValues`' `FieldID` doors return non-optional values
 (`values[field]` is `String`, `.bool(_:)` is `Bool`).
 
 `DecodableAction` is an `Action` decodable from a frame's slots alone
@@ -584,14 +588,14 @@ the same set is expressible through the bag when a caller builds one:
 
 | Type | Description |
 |---|---|
-| `EventData` | `{ component: ComponentID, event: String, data: [String: JSONValue] }` — **not** `[String: String]`. read flat fields through `event.string(_:)` / `event.number(_:)`; structured values (search terms, row ids) arrive as `JSONValue` and are read through it. `click` data carries `targetId` and `targetClass` of the clicked element |
+| `EventData` | `{ component: ComponentID, event: HTMLEvent, data: [String: JSONValue] }` — **not** `[String: String]`. read flat fields through `event.string(_:)` / `event.number(_:)`; structured values (search terms, row ids) arrive as `JSONValue` and are read through it. `click` data carries `targetId` and `targetClass` of the clicked element |
 | `HandlerOutcome` | what a handler answers with: `.fragments([FragmentUpdate])`, `.refresh`, `.redirect(to: String, replace: Bool)` (static `.redirect(to:)` pushes), `.navigate(to: String, replace: Bool)` (static `.navigate(to:)` pushes — in-place navigation: history updates, the engine asks the server to re-render the target through the navigate path, the socket stays open and the session's registrations are preserved), `.state(path: String, value: String)`, `.reload`, `.response(HTTPResponse)` (only a redirect body is expressible on a socket), `.fail(code: String, message: String, fallback: [FragmentUpdate])` (static `.fail(code:message:)`). `wireMessages` is the ordered frames it sends, `fragments` its fragment payload (`[]` for every other case), `navigates` true for redirect/reload/navigate, `isFailure` true for `.fail` |
 | `OutcomeHandler` | `@Sendable (EventData) async throws -> HandlerOutcome` — a handler that can answer with a redirect, an in-place navigation, a client-state write, a reload or a failure, and may throw. a throw becomes a failure under `WebUIServerConfig.handlerFailurePolicy` (default `.notifyClient`, carrying the component's registered fallback); register a fallback with `register(fallback:for:)` to keep the control usable. register with `register(outcome:for:)` / `.control(id:on:perform:)`. `HandlerOutcome.refresh` re-renders the dispatch session's page and fans the diff out to its sockets — see "the refresh contract" below |
 | `FragmentHandler` | `@Sendable (EventData) async -> [FragmentUpdate]` — the fragment-only shape kept for fallback storage and `register(fallback:for:)`; no control or component callback takes it |
 | `HandlerFailurePolicy` | `.silent`, `.log`, `.notifyClient` — what the server does with a handler that failed (the router always emits the error to observers) |
 | `RefreshAction` | `@Sendable () async throws -> Void` — the 5.0 body of an interactive control: nothing in, the page re-renders out. taken by `.onClick(id:perform:)`, `.onChange(id:perform:)`, `.onInput(id:perform:)`, `.onSubmit(id:perform:)` and `Button(action:)` |
 | `FormValues` | the decoded urlencoded/multipart field set a submit carried: string/`Int`/`Bool` getters, `all(_:)` for a repeated key, and `FieldID` doors whose answers are non-optional (`values[field]` is `String`) |
-| `FieldID` | one identity for a form field — the html `id`, the posted `name`, the stored-value key and `selector` — `ExpressibleByStringLiteral`, so the typed and string spellings read the same |
+| `FieldID` | one identity for a form field — the html `id`, the posted `name`, the stored-value key and `selector` — constructed as `FieldID("cat-name")`, so the typed and string spellings read the same |
 | `DecodableAction` | an `Action` decodable from a `data-action` frame's slots alone (`init?(parts:)`). `.action(_:)` emits the child's identity; a container's `.onAction(A.self, id:on:outcome:)` decodes the payload's `actionKey` into it |
 | `EventRouter` | routes events to registered handlers. `maxHandlers: Int` (default 10,000), `handlerCount: Int`. one router per render pass — call `reset()` before rendering a fresh page. `begin(_:preservingRegistrations:)` starts a render pass, resetting the session; `preservingRegistrations: true` keeps the handlers and fallbacks it already holds and restarts only the mint counters — the in-place re-render shape the server's `navigate` answer uses, so handlers a host registered outside a render pass survive it. the default (`false`) is the original reset. note the signature moved from `begin(_:)` to `begin(_:preservingRegistrations:)` (defaulted, so source-compatible) |
 | `RenderContext` | `@TaskLocal` context providing component ID generation, element ID minting, and handler registration |
@@ -623,8 +627,8 @@ the same set is expressible through the bag when a caller builds one:
 
 | Type | Parameters | Description |
 |---|---|---|
-| `HTMLDocument` | title, body, styles, rawStyles, styleSheets, scripts, contentSecurityPolicy, contentSecurityPolicyExtras, contentSecurityPolicyCapabilities, typedContentSecurityPolicy, includeRuntime, runtimeConfig, devMode, head, headContent, bodyAttributes, htmlAttributes, lang, dir, direction, locale, strings, clientMode, icon, themePrelude, preMinifiedStyles, stylesheetURL, themeStylesheetURL, inlinedComponentStyles, crossOriginIsolation, clientFeatures, scheme | complete HTML document with auto-generated CSP and nonce. `crossOriginIsolation: true` emits the COOP/COEP pair for a page that renders its own response. shipped css is minified (comments + blank lines stripped) unless `preMinifiedStyles: true` embeds the caller-provided combined sheet verbatim (used by `WebUIDocument`'s hoisted sheet) |
-| `WebUIDocument` | the `HTMLDocument` parameters plus `theme: WebUITheme = .standard`, `pageScope: PageScope?`, `checkClasses: Bool = false`; `stylesheetURL` defaults to `DesignSystemAssets.stylesheetURL` | HTML document with the full design system css — the record sheet (layout rules + embedded css) is minified once into `WebUIDocument.minifiedDesignStyles` and embedded verbatim on every render (`preMinifiedStyles: true`), removing the old per-render minify of ~350 kb css (~11 ms in release → <0.01 ms) |
+| `HTMLDocument` | title, body, styles, rawStyles, styleSheets, scripts, contentSecurityPolicy, contentSecurityPolicyExtras, contentSecurityPolicyCapabilities, typedContentSecurityPolicy, includeRuntime, runtimeConfig, devMode, head, headContent, bodyAttributes, htmlAttributes, lang, dir, direction, clientMode, icon, themePrelude, preMinifiedStyles, stylesheetURL, themeStylesheetURL, inlinedComponentStyles, crossOriginIsolation, clientFeatures, scheme, themeMode, linksFrameworkSheet | complete HTML document with auto-generated CSP and nonce. `crossOriginIsolation: true` emits the COOP/COEP pair for a page that renders its own response. shipped css is minified (comments + blank lines stripped) unless `preMinifiedStyles: true` embeds the caller-provided combined sheet verbatim (used by `WebUIDocument`'s hoisted sheet) |
+| `WebUIDocument` | the `HTMLDocument` parameters plus `theme: WebUITheme = .standard`, `pageScope: PageScope?`, `checkClasses: Bool = false`, `locale: String?`, `strings: WebUIStrings?`; `stylesheetURL` defaults to `DesignSystemAssets.stylesheetURL` | HTML document with the full design system css — the record sheet (layout rules + embedded css) is minified once into `WebUIDocument.minifiedDesignStyles` and embedded verbatim on every render (`preMinifiedStyles: true`), removing the old per-render minify of ~350 kb css (~11 ms in release → <0.01 ms) |
 
 `contentSecurityPolicyExtras` is the seam for a host that needs one more directive than
 the policy it would otherwise get: its directives are **merged per name** into the
@@ -662,14 +666,12 @@ first, then a sheet that must win collisions — same specificity, later source 
 which is why that slot exists rather than a `<link>` in `head:` (a `head` sheet
 renders *before* the base sheet and silently loses the collisions).
 
-`body` has two doors. the typed door is a `@ViewBuilder` closure —
-`HTMLDocument(title:) { PanelPage() }` — and it is the spelling every in-tree
-page uses; a `body: UnsafeMarkup` door still exists for bytes a caller already
-holds, but it is **deprecated**. a typed body renders through one fused walk
-(`ViewNode.render(into:harvesting:)`) that writes the bytes and fills a
-`DocumentManifest`: the style catalogs it passed, the island mounts it recorded
-and the framework-class flags. a pre-rendered body has no walk and therefore no
-manifest; it is passed through verbatim.
+`body` is a `@ViewBuilder` closure — `HTMLDocument(title:) { PanelPage() }` —
+the public door and the spelling every in-tree page uses. a typed body renders
+through one fused walk (`ViewNode.render(into:harvesting:)`) that writes the
+bytes and fills a `DocumentManifest`: the style catalogs it passed, the island
+mounts it recorded and the framework-class flags. a pre-rendered body has no
+walk and therefore no manifest; it is passed through verbatim.
 
 `HTMLDocument` also takes `typedContentSecurityPolicy: ContentSecurityPolicy?`
 (the twin of the string parameter, and the slot that wins when both are set) and
@@ -699,7 +701,7 @@ exactly that.
 
 client-mode pages flip with one argument:
 
-- `ClientBoot(wasmURL:mode:config:scriptURLs:)` — the boot configuration.
+- `ClientBoot(config: RuntimeConfig? = nil)` — the boot configuration.
   `config` carries only-set `RuntimeConfig` knobs (transport knobs stay
   js-owned; behavior knobs ride the emitted `webui-config` meta).
   `ClientBoot.defaultCSP` is the policy (`'self'` + `'wasm-unsafe-eval'` for
@@ -717,10 +719,10 @@ client-mode pages flip with one argument:
 
 | Type | Description |
 |---|---|
-| `CSSRule(_ selector: String, _ declarations: [StyleDecl])` | a single CSS rule. the typed declaration list is the canonical door; a pair-spelling overload survives as a `@_disfavoredOverload` bridge that lowers each `(property, value)` pair to the audited raw case, and it retires with the pair — see `Documentation/MIGRATION_13_0.md` §3 |
+| `CSSRule(_ selector: String, _ declarations: [StyleDecl])` | a single CSS rule. the typed declaration list is the sole door; a raw property goes through `StyleDecl.raw(_:_:)` — see `Documentation/MIGRATION_13_0.md` §3 |
 | `CSSStylesheet(_ rules: [CSSRule])` | a collection of rules, renders to a `<style>` block |
 | `CSSMediaQuery`, `CSSKeyframes`, `CSSFontFace` | at-rule renderers (`CSSKeyframes` takes `[(String, [StyleDecl])]`, `CSSFontFace` takes `[StyleDecl]`) |
-| `CSSWritable` | the byte sink: `writeCSS(into buffer: inout [UInt8])`. `StyleDecl`, `Space`, `CSSLength`, every value vocabulary, `Style`, `CSSRule`, `CSSStylesheet`, the at-rule types and `RawCSSValue` conform; `foldCSSHash(into:)` is the default token fold over exactly those bytes |
+| `CSSWritable` | the byte sink: `writeCSS(into buffer: inout [UInt8])`. `StyleDecl`, `Space`, `CSSLength`, every value vocabulary, `Style`, `CSSRule`, `CSSStylesheet`, `CSSMediaQuery` and `CSSKeyframes` (not `CSSFontFace`) and `RawCSSValue` conform; `foldCSSHash(into:)` is the default token fold over exactly those bytes |
 | `LayoutStyles` | layout sheet: `.vstack/.hstack/.zstack/.zstack > */.spacer/.scrollview/.grid` + spacing/alignment classes via `.complete` |
 | `minifyCSS(_ css: String) -> String` | strips `/* */` comments, trims lines, drops blank lines — applied to shipped page css |
 
@@ -857,7 +859,7 @@ longhands, `.opacity`, `.fontWeight`, `.bold`, `.italic`, `.monospaced` and
 ### the generated class catalog
 
 `SheetClass` is generated into `WebUIDesignSystem` from
-`designer/assets/design-system.css`: **1,795** class selectors, one
+`designer/assets/design-system.css`: **1,511** class selectors, one
 `@inlinable public static var` each, in first-appearance order.
 
 | Type | Shape | Description |
@@ -872,7 +874,7 @@ longhands, `.opacity`, `.fontWeight`, `.bold`, `.italic`, `.monospaced` and
 
 | Type | Shape | Description |
 |---|---|---|
-| `DOMTarget` | `token: IDToken`, `idToken: String`; the `RawRepresentable` `String` default mints `token` from the raw value | compile-time identity for a dom element. the 8-byte `token` is the identity; `idToken` is the spelling, defaulting to `token.domID` (`i-` + 8 base36) and overridden by `AnchorTarget` to its readable slug |
+| `DOMTarget` | `token: IDToken`, `idToken: String`; `token` comes from `@IDScope` (or a hand-written `token`), `idToken` defaults to `token.domID` | compile-time identity for a dom element. the 8-byte `token` is the identity; `idToken` is the spelling, defaulting to `token.domID` (`i-` + 8 base36) and overridden by `AnchorTarget` to its readable slug |
 | `RegionID` | `token: IDToken`, `rawValue: String` (`token.domID`); `init(_ token: IDToken)`, `init(seed: String)`, `init(_ target: some DOMTarget)`, `init?(domID: String)` | the patchable-region identity the diff scan derives from an element's DOM `id` — token-only, 8 bytes; equality and hashing are over `token.domIdentity`. a readable id that is not a minted `i-<8 base36>` spelling is not a region (`RegionPolicy.excluded` is a `Set<RegionID>`) |
 | `MintedDOMTarget` | `init(_ seed: String)` | a target minted from a non-enum seed; the seed is hashed, never rendered |
 | `AnchorTarget` | `init(_ fragmentSlug: String)`, `fragmentSlug`, `token`, `idToken` | the readable in-page anchor: conforms to both `DOMTarget` and `AnchorScope`, and its `idToken` is the slug verbatim while its `token` is minted under an anchor-only salt. the text-selection anchor in `WebUIWorkspaces` is `SelectionAnchor` — a different type in a different module |
@@ -882,7 +884,7 @@ longhands, `.opacity`, `.fontWeight`, `.bold`, `.italic`, `.monospaced` and
 | `FragmentUpdate.append(_:html:before:transition:)`, `.text(_:value:transition:)`, `.morph(_:html:transition:)`, `.remove(_:)` | statics over `some DOMTarget` | the typed-target twins of the string-id factories |
 | `HandlerOutcome.patch(_ patch: FragmentPatch)` | `WebUIServer` extension | a handler answer carrying one patch, serialized through `FragmentUpdate(_:)` |
 | `ElementRef.target(_ target: some DOMTarget)` / `.patch(_:)` | factories | a ref to a target's element, and a patch retargeted to the ref's own element |
-| `FieldID` | `ExpressibleByStringLiteral`, `selector` | the string-backed id for a form field's element |
+| `FieldID` | `init(_ rawValue: String)`, `rawValue`, `selector` | the string-backed id for a form field's element |
 | `DataKey<Value: StyleValue>` | `init(_ name: String)` | a typed `data-*` key; `ElementAttribute.data(_:_:)` writes the value's canonical css text |
 | `IDToken` | `hash: UInt64`, `domIdentity`, `domID` (`i-` + 8 base36), `child(_ salt: UInt64)`, `child(_ slot: Int)`, `child(_ label: StaticString)`; `init(rawHash:)`, `init(seed:)`, `init?(domID:)`; `root`, `scoped(_:)` | the 8-byte identity every typed identity resolves to: the `StyleHash` fnv-1a digest itself, so a token is identical on the host, in an embedded island and across runs. `init(rawHash:)` is public so a downstream `@IDScope` expansion and a consumer constant both mint one; `init?(domID:)` decodes only a minted `i-<8 base36>` spelling (readable ids are not tokens) |
 | `ElementID` | `init(file:line:column:)`, `token`, `domID` | a *local pair* identity minted from the declaration site, for a label and the control it names. distinct from `DOMTarget`: two instances of a reused component must mint two ids |
@@ -1041,10 +1043,10 @@ outranks the layered base sheet, and in turn loses to the app's own css.
 | `TokenAlias` | `TokenAlias("--bg", .colorBg)` — an app's own property name bound to a token; emits the indirection `--bg: var(--color-bg)`, so a token override updates every alias and a typo is a missing enum case. |
 | `WebUIThemeProvider` | protocol with `static var theme: WebUITheme` plus identity (`themeID`/`themeLabel`/`themeSwatch`, all defaulted), so a hand-written conformer compiles for free. |
 | `ThemeCatalog` | `static var all: [any WebUIThemeProvider.Type]` + `static var defaultTheme`, with `entries` / `stylesheet()` / `theme(for:)` rendering the whole set — what a client-side switcher renders from. |
-|| `@Theme` | attached macro: turns a struct of `static let` members into a `WebUIThemeProvider`. reserved members `palette`, `dark`, `defaultMode`, `rules`, `customTokens` map to the axes of `WebUITheme`; every other `static let <name> = <value>` is a token override whose member name must be a `DesignToken` case (compile error otherwise). `@Theme(base: Other.self)` layers the declared overrides over another provider, per palette. |
-|| `@Wired` | **deprecated** in 5.0.0, **removed** in 6.0.0 — peer marker (empty expansion) on an `async` handler func returning `[FragmentUpdate]`; the enclosing `@WireGroup` member macro read the markers and emitted one `router.register(...)` per handler, in declaration order, under `wireGroup_<name>(_ router:)`. duplicate id inside a group was a compile error; non-func, non-`async`, or wrong-return were diagnostics. replaced by the render-time doors (`.onClick(id:perform:)`, `.control(id:on:perform:)`, `.onAction(_:)`). |
-|| `@WireGroup` | **deprecated** in 5.0.0, **removed** in 6.0.0 — member macro generating one `wireGroup_<name>(_ router:)` registrar on the host (struct, class, or extension) from the `@Wired`-annotated func members it saw. group name must match `[a-z][a-z0-9_]*`; an empty group warned. one registration per annotated handler, declaration order. |
-|| `@HTMLComponent` | member macro on a `struct` that replaces the three-initializer + private `Content`-enum ceremony with one attribute declaration: one init per content case, every stored property a shared parameter (order and defaults preserved), computed properties skipped. every `.builder` case is stored as `ViewNode` and takes `@ViewBuilder <case>: () -> ViewNode`; the host declares no child-view generic (a leftover `<Views: View>` is a diagnostic with a fix-it). |
+| `@Theme` | attached macro: turns a struct of `static let` members into a `WebUIThemeProvider`. reserved members `palette`, `dark`, `defaultMode`, `rules`, `aliases`, `customTokens` map to the axes of `WebUITheme`; `base` comes from `@Theme(base:)`, which layers the declared overrides over another provider, per palette; every other `static let <name> = <value>` is a token override whose member name must be a `DesignToken` case (compile error otherwise). |
+| `@Wired` | **deprecated** in 5.0.0, **removed** in 6.0.0 — peer marker (empty expansion) on an `async` handler func returning `[FragmentUpdate]`; the enclosing `@WireGroup` member macro read the markers and emitted one `router.register(...)` per handler, in declaration order, under `wireGroup_<name>(_ router:)`. duplicate id inside a group was a compile error; non-func, non-`async`, or wrong-return were diagnostics. replaced by the render-time doors (`.onClick(id:perform:)`, `.control(id:on:perform:)`, `.onAction(_:)`). |
+| `@WireGroup` | **deprecated** in 5.0.0, **removed** in 6.0.0 — member macro generating one `wireGroup_<name>(_ router:)` registrar on the host (struct, class, or extension) from the `@Wired`-annotated func members it saw. group name must match `[a-z][a-z0-9_]*`; an empty group warned. one registration per annotated handler, declaration order. |
+| `@HTMLComponent` | member macro on a `struct` that replaces the three-initializer + private `Content`-enum ceremony with one attribute declaration: one init per content case, every stored property a shared parameter (order and defaults preserved), computed properties skipped. every `.builder` case is stored as `ViewNode` and takes `@ViewBuilder <case>: () -> ViewNode`; the host declares no child-view generic (a leftover `<Views: View>` is a diagnostic with a fix-it). |
 
 ```swift
 import WebUI
@@ -1102,14 +1104,15 @@ suites.
 
 ### Components
 
-every component is non-generic: content parameters take `@ViewBuilder` →
+components are non-generic over content: content parameters take `@ViewBuilder` →
 `ViewNode`, so `WebUICard { … }` has one type and `WebUICard<VStack<Text>>` is
-not a spellable type any more. the containers that used to be generic on their
-content (`WebUICard`, `WebUITooltip`, `WebUIToastStack`, `WebUIHoverCard`,
+not a spellable type any more (a few carry an id-type parameter: `List<ItemID>`,
+`TabView<ID>`, `MenuItem<ActionID>`). the containers that used to be generic on
+their content (`WebUICard`, `WebUITooltip`, `WebUIToastStack`, `WebUIHoverCard`,
 `WebUIDropdown`, `WebUIPanel`) decide their has-content branches from
 `!node.isEmpty` at init; the core controls (`Dialog`, `Drawer`, `Popover`,
-`Menu`, `DisclosureGroup`, `LabeledContent`, `ControlGroup`, `List`) are
-non-generic for the same reason.
+`Menu`, `DisclosureGroup`, `LabeledContent`, `ControlGroup`, `List`) take
+content the same way.
 a per-child or reverse-order component still takes an explicit erased bag where
 the data demands it: only `WebUITable` keeps `[any View]` parameters (`rows`,
 `footer`, `rowDetails`), each marked `// erased: <reason>`; every other
@@ -1369,18 +1372,14 @@ try await server.start()                       // serves until stop() / process 
   `HTTPRequest.renderToken` available to echo into the page so the websocket
   frames bind back to this render. re-rendering replaces registrations
   idempotently (stable ids or auto `c0..` order both work when the tree is
-  deterministic). the render-closure inits — `init(render:router:config:logger:)`
-  and `init(requestRender:router:config:logger:)` — are **deprecated**: they
-  keep their signatures and stand on a single-route `Router` for
-  `config.pagePath`, so an existing 1.x page renders byte-identically
-  (`WebUIServer.swift`).
+  deterministic).
 - `Route.page<D: BufferRendering>` is generic and typed: its `content:` closure
   returns any `BufferRendering` value — a `View` *or* a whole document — in both a
   sync and an async form with the **same `content:` label**, so a trailing closure
   keeps working and the compiler disambiguates on the closure's async-ness.
   `PageResponder` is typed on `BufferRendering`. a page handler that answers
   rendered markup uses `HTTPResponse(_ markup:status:headers:cookies:)` (or
-  `.html(markup)`) — `HTTPResponse.Body.html` carries **`UnsafeMarkup`**, so a bare
+  `HTTPResponse(body: .html(markup))`) — `HTTPResponse.Body.html` carries **`UnsafeMarkup`**, so a bare
   `String` can no longer become a page.
 - `WebUIServerConfig` tunes host/port, the admission/session/handler caps, read-idle
   seconds, asset cache seconds, the page path (default `/`), and `assets` — the
@@ -1491,7 +1490,7 @@ Button("Mark read", id: "mark-read", type: .button)
   ```swift
   WebUIServerConfig(refreshPolicy: RegionPolicy(
       coverage: .coarse,
-      excluding: [RegionID(seed: "live-turn-text"), RegionID(seed: "live-turn-thinking")]
+      excluding: [IDToken(seed: "live-turn-text"), IDToken(seed: "live-turn-thinking")]
   ))
   ```
 - **`.excludedFromDiff()`** — `public consuming func excludedFromDiff() -> ViewNode`
@@ -1595,7 +1594,8 @@ the global policy:
 
 | case | directive |
 |---|---|
-| `.media` | `media-src 'self' blob: data:` |
+| `.wasm` | no directive of its own — `HTMLDocument` selects the wasm base, adding `'wasm-unsafe-eval'` to `script-src` beside the render nonce |
+| `.localMedia` | `media-src 'self' blob: data:` |
 | `.workers` | `worker-src 'self' blob:` |
 | `.sandboxedExtensions(origins:)` | `frame-src` naming exactly the normalized origins |
 
@@ -1744,7 +1744,7 @@ threat model live in `Documentation/AUTH_SESSIONS.md`.
 
 | Protocol | Job |
 |---|---|
-| `AuthSessionStore` | `create` / `find(tokenHash:)` / `touch` / `invalidate(id:)` / `invalidateAll(for:)` / `listSessions(for:)` / `purgeExpired(before:)` — `AuthStoreError` = `.duplicateSession`, `.notFound`, `.malformedRecord` |
+| `AuthSessionStore` | `create` / `find(tokenHash:)` / `touch` / `invalidate(id:)` / `invalidateAll(for:)` / `listSessions(for:)` / `purgeExpired(before:)` — `AuthStoreError` = `.duplicateSession`, `.notFound`, `.malformedRecord(String)`, `.capacityExceeded` |
 
 ### Stores
 
@@ -1863,7 +1863,7 @@ mutates that state, and the host re-renders — no handler authors a fragment.
 | `.onClick(binding)` `.onSubmit(binding)` `.onInput(binding)` `.onChange(binding)` `.on(_:binding)` | handler sugars: `(StateBinding<State>) -> Void`. the handler mutates and returns nothing. the markup is byte-identical to `.onClick(id:perform:)` / `.on(_:outcome:)` — only the handler body differs |
 | `Mutation<State>` | a described mutation (`apply: (inout State) -> Void`), for a caller that passes intent instead of a closure |
 | `StateObserver` / `PageSubscription` | `stateDidChange(revision:session:)` after a commit, and the subscription that turns it into at most one `PagePatch`, dropping out-of-order revisions. when the loop is busy (`loop.patch(in:)` returns `nil`) the subscription calls `onBusy?()` and returns: with `onBusy` `nil` that committed revision is **silently dropped** — supply `onBusy` to schedule a retry if no revision may go unshipped |
-| `SessionPatchSink` | the producer-push seam (`push(_:to:)`, `send(_:to:)`, `broadcast(_ patches:)`) `WebUIServer` conforms to; every door no-ops on empty input, before `start()`, and when no socket is bound to the session |
+| `SessionPatchSink` | the producer-push seam (`push(_:to:)`, `send(_:to:)`) `WebUIServer` conforms to; every door no-ops on empty input, before `start()`, and when no socket is bound to the session |
 
 ## WebUIHost
 
@@ -1889,7 +1889,7 @@ not the transport's job.
 
 | Type | Description |
 |---|---|
-| `AuthenticatedHost` | `struct` façade over resolver + catalog + table + revocation + sessions + the per-session state layer (`pages`, and `stores` as its registry). a `Responder` (so it drops into a `Router` route); `dispatch(_:session:renderToken:) -> EventDispatch`; `store(for:initial:)`; `signOut(_:)` / `signOut(for:)`; `sessionCookie(token:maxAge:)`; `activeSessions: [SessionKey]` (the store registry's keys in its sorted order). `secureCookies` is opt-in `false` for a loopback demo |
+| `AuthenticatedHost` | `struct` façade over resolver + catalog + table + revocation + sessions + the per-session state layer (`pages`, and `stores` as its registry). a `Responder` (so it drops into a `Router` route); `dispatch(_:session:renderToken:) -> EventDispatch`; `store(for:initial:)`; `signOut(_:)` / `signOut(for:)`; `sessionCookie(token:maxAge:)`; `activeSessions: [SessionKey]` (the store registry's keys in its sorted order). `secureCookies` defaults `true`; the loopback demo opts out with `false` |
 | `EventDispatch` | `outcome: HandlerOutcome` + `refreshedToken: RenderKey?`. `isRefused` is the `.fail(code: "token")` case — the transport closes the socket on it |
 | `CookieSessionResolver` | `PrincipalResolver` + `SessionRevocation`: cookie (base64url, 32 bytes) → `SessionToken.hash` → store → `AuthContext`. also `sessionCookie(...)` / `clearingCookie(...)` |
 | `AuthenticatedCatalog` | `[Page]` + `loginPath` + the table every render binds into. matching is `PathPattern` specificity; an anonymous request for a known page gets a `303` to the login path |
@@ -1911,19 +1911,9 @@ a login-gated interactive demo on :9091 (sign in with `admin` / `password`),
 built on `WebUIHost` + `WebUIServer`. it is the framework's worked
 case for **the composition**: an authenticated, multi-tenant, stateful app is a
 `StatefulPage` per screen plus one `AuthenticatedHostService`, and the app owns
-its login ceremony and nothing else. **315 lines**, down from 741 — and the 309
+its login ceremony and nothing else. **718 lines**, down from 741 — and the 309
 lines of hand-rolled NIO transport the 741 still carried are gone, along with
 the hand-rolled cookie parsing and `Set-Cookie` writing.
-
-the file's five sections, measured:
-
-| section | lines | what it is |
-|---|---|---|
-| the login screen | 40 | a scoped `.login*` stylesheet and the runtime-free sign-in document |
-| the dashboard | 60 | one `StatefulPage`: `State` + `body(_:)`, every control a `PageActions` handler |
-| the app | 105 | the composition — ports, the service, the route table, the page declaration, the document |
-| ceremony | 77 | login CSRF mint/reserve/consume, two throttle budgets, one Argon2id verify, logout |
-| entry point | 22 | `@main`, the kdf pool, the three flags |
 
 demonstrates: a runtime-free login page (native POST, synchronizer CSRF,
 hardened CSP), single-use login CSRF tokens with a per-issuer outstanding
