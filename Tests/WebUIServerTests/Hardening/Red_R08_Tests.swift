@@ -28,6 +28,10 @@ private final class VanishedRegionFixture: Sendable {
 	func collapse() { collapsed.withLock { $0 = true } }
 }
 
+/// the `bump` control's minted identity: the served `data-component-id` and
+/// the router registration read the same `i-…` spelling.
+private let r08Bump = IDToken(seed: "bump")
+
 /// a page with an id'd ancestor region wrapping an id'd inner region that the
 /// `bump` control removes on refresh. every region carries both the token id
 /// (`id=`) and the component attribute, so the markup is a region under the
@@ -42,14 +46,14 @@ private struct VanishedRegionPage: Responder {
 		router.register(outcome: { _ in
 			fixture.collapse()
 			return .refresh
-		}, for: ComponentID(seed: "bump"), in: session)
+		}, for: ComponentID(r08Bump), in: session)
 
 		var regions = #"<div id="i-0000000a" data-component-id="i-0000000a">"#
 		if !fixture.isCollapsed {
 			regions += #"<span id="i-0000000b" data-component-id="i-0000000b">detail: 0</span>"#
 		}
 		regions += #"<span id="i-0000000c" data-component-id="i-0000000c">steady</span></div>"#
-		regions += #"<button id="bump" data-component-id="bump" data-event="click">bump</button>"#
+		regions += #"<button id="\#(r08Bump.domID)" data-component-id="\#(r08Bump.domID)" data-event="click">bump</button>"#
 
 		let html = WebUIDocument(
 			title: "region policy",
@@ -102,7 +106,7 @@ struct HardeningRedR08Tests {
 			#expect(pong.contains("pong"), "the socket never bound to the page session; got \(pong.prefix(160))")
 
 			// clicking `bump` removes the inner id'd region and asks for a refresh.
-			try await socket.send(hostEventFrame(component: "bump", token: token))
+			try await socket.send(hostEventFrame(component: r08Bump.domID, token: token))
 			let frame = try await socket.receiveText(bounded: .seconds(10))
 
 			#expect(

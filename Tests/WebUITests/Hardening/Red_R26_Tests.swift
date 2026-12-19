@@ -50,18 +50,27 @@ struct HardeningRedR26Tests {
 		RenderContext(router: EventRouter(), session: RenderSessionID(name))
 	}
 
+	// the component id the rendered markup carries (the minted `i-…` token).
+	private func componentID(in html: String) -> ComponentID? {
+		guard let range = html.range(of: "data-component-id=\"") else { return nil }
+		let rest = html[range.upperBound...]
+		guard let end = rest.firstIndex(of: "\"") else { return nil }
+		return ComponentID(domID: String(rest[..<end]))
+	}
+
 	// the engine's payload for an unchecked box: `checked: false` beside the
 	// checkbox's `on` value string. the round-trip must write `isOn = false`.
 	@Test("a checkbox change with checked: false takes the toggle off")
-	func uncheckedRoundTripWritesFalse() async {
+	func uncheckedRoundTripWritesFalse() async throws {
 		let router = EventRouter()
 		let session = RenderSessionID("r26-toggle-off")
 		let on = R26ToggleBox(true)
 		let html = render(Toggle("Dark", isOn: on.binding), in: RenderContext(router: router, session: session))
 		#expect(html.contains(" checked"), "precondition: the toggle renders checked, got: \(html)")
+		let id = try #require(componentID(in: html), "the rendered toggle carries no minted component id: \(html)")
 
 		_ = await router.handle(
-			EventData(component: ComponentID(seed: "c0"), event: .change, data: ["value": .string("on"), "checked": .bool(false)]),
+			EventData(component: id, event: .change, data: ["value": .string("on"), "checked": .bool(false)]),
 			in: session
 		)
 		#expect(
@@ -78,14 +87,15 @@ struct HardeningRedR26Tests {
 	// the same defect when the checkbox carries a custom value string: the
 	// `checked` flag is the state, not the value.
 	@Test("a checkbox change carrying checked: true is checked whatever the value string says")
-	func checkedWinsOverCustomValue() async {
+	func checkedWinsOverCustomValue() async throws {
 		let router = EventRouter()
 		let session = RenderSessionID("r26-toggle-on")
 		let on = R26ToggleBox(false)
-		_ = render(Toggle("Dark", isOn: on.binding), in: RenderContext(router: router, session: session))
+		let html = render(Toggle("Dark", isOn: on.binding), in: RenderContext(router: router, session: session))
+		let id = try #require(componentID(in: html), "the rendered toggle carries no minted component id: \(html)")
 
 		_ = await router.handle(
-			EventData(component: ComponentID(seed: "c0"), event: .change, data: ["value": .string("yes"), "checked": .bool(true)]),
+			EventData(component: id, event: .change, data: ["value": .string("yes"), "checked": .bool(true)]),
 			in: session
 		)
 		#expect(on.value, "a checkbox change carrying checked: true must take the toggle on")

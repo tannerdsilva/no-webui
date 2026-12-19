@@ -45,6 +45,10 @@ private final class LocaleFixture: Sendable {
 	}
 }
 
+/// the `switch-locale` control's minted identity: the served
+/// `data-component-id` and the router registration read the same `i-…` spelling.
+private let r22Switch = IDToken(seed: "switch-locale")
+
 /// a page whose `switch-locale` control answers `.refresh` after flipping
 /// `<html lang dir>`: one page region addressed by the typed door's token.
 private struct LocalePage: Responder {
@@ -57,13 +61,13 @@ private struct LocalePage: Responder {
 		router.register(outcome: { _ in
 			fixture.switchToArabic()
 			return .refresh
-		}, for: ComponentID(seed: "switch-locale"), in: session)
+		}, for: ComponentID(r22Switch), in: session)
 
 		let state = fixture.snapshot
 		let region = """
 		<div id="\(WebUIServer.pageRegion.idToken)" data-component-id="\(WebUIServer.pageRegion.idToken)">\
 		<span id="i-0000000a" data-component-id="i-0000000a">count: \(state.count)</span>\
-		<button id="switch-locale" data-component-id="switch-locale" data-event="click">switch</button>\
+		<button id="\(r22Switch.domID)" data-component-id="\(r22Switch.domID)" data-event="click">switch</button>\
 		</div>
 		"""
 		let html = WebUIDocument(
@@ -137,7 +141,7 @@ struct HardeningRedR22Tests {
 			#expect(pong.contains("pong"), "the socket never bound to the page session; got \(pong.prefix(160))")
 
 			// the click answers `.refresh` after flipping lang en→ar and dir ltr→rtl.
-			try await socket.send(hostEventFrame(component: "switch-locale", token: token))
+			try await socket.send(hostEventFrame(component: r22Switch.domID, token: token))
 
 			// the refresh fans its frames out through the socket's outbound ring
 			// in order, so collecting through the first `update` is a deterministic

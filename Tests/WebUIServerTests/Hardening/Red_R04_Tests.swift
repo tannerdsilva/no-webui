@@ -27,6 +27,13 @@ private final class HitLog: Sendable {
 	var all: [String] { entries.withLock { $0 } }
 }
 
+/// the page-build control's minted identity: the `data-component-id` the page
+/// ships and the router registration read the same `i-…` spelling.
+private let r04Open = IDToken(seed: "open-panel")
+
+/// the fragment-mounted control's minted identity.
+private let r04Late = IDToken(seed: "late-panel-open")
+
 @Suite("hardening red R04 — fragment handler registration", .serialized)
 struct HardeningRedR04Tests {
 
@@ -37,7 +44,7 @@ struct HardeningRedR04Tests {
 				HTTPResponse(
 					UnsafeMarkup.trusted(
 						"""
-						<!doctype html><html><body><div id="open-panel" data-component-id="open-panel" data-event="click">open</div></body></html>
+						<!doctype html><html><body><div id="\(r04Open.domID)" data-component-id="\(r04Open.domID)" data-event="click">open</div></body></html>
 						"""
 					)
 				)
@@ -56,12 +63,12 @@ struct HardeningRedR04Tests {
 			hits.record("open-panel")
 			let panel = Div {
 				Text("open")
-			}.on(.click, id: "late-panel-open", outcome: { _ in
+			}.on(.click, token: r04Late, outcome: { _ in
 				hits.record("late-panel-open")
 				return .fragments([FragmentUpdate(id: "panel", html: "<p id=\"panel\">opened</p>")])
 			})
 			return .fragments([FragmentUpdate(id: "panel", html: panel.markup.html)])
-		}, for: ComponentID(seed: "open-panel"))
+		}, for: ComponentID(r04Open))
 		#expect(landed, "the page handler must land in the host table before start()")
 
 		let port = try await hostFreePort(base: 56_000)
@@ -78,11 +85,11 @@ struct HardeningRedR04Tests {
 
 			// 1. the page-build control routes and answers with the fragment
 			//    carrying the late control's routing id.
-			try await socket.send(hostEventFrame(component: "open-panel", token: ""))
+			try await socket.send(hostEventFrame(component: r04Open.domID, token: ""))
 			let first = try await socket.receiveText(bounded: .seconds(10))
 			let update = try #require(try wireUpdate(first), "expected an update frame, got \(first.prefix(200))")
 			#expect(
-				update.fragments.contains { $0.html.contains("data-component-id=\"late-panel-open\"") },
+				update.fragments.contains { $0.html.contains("data-component-id=\"\(r04Late.domID)\"") },
 				"the fragment must emit the late control's routing id; got \(update.fragments.map(\.html))"
 			)
 
@@ -91,7 +98,7 @@ struct HardeningRedR04Tests {
 			//    bounded poll on the handler's own record — a frame that never
 			//    arrives would otherwise stall the receive until the socket's
 			//    timeout.
-			try await socket.send(hostEventFrame(component: "late-panel-open", token: ""))
+			try await socket.send(hostEventFrame(component: r04Late.domID, token: ""))
 			for _ in 0..<40 where !hits.all.contains("late-panel-open") {
 				try await Task.sleep(for: .milliseconds(50))
 			}
