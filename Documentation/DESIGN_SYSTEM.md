@@ -2,19 +2,21 @@
 
 The WebUI design system provides the nexus token set and styled components.
 the canonical token source is `designer/assets/design-system.css` — **174** css
-custom properties declared on `:root` (plus the dark re-keying rules) — embedded
-in the binary as `WebUIAssets.css` (the working file, verbatim: 363,728 bytes)
-and served as the minified, content-addressed sheet `/__assets/css.<sha256>`
-(332,142 bytes raw / 46,518 gzipped / 36,600 brotli, immutable for a year).
+custom properties declared on `:root` (plus the dual dark re-keying rules) —
+embedded in the binary as `WebUIAssets.css` (the working file, verbatim:
+318,126 bytes) and minified at build time into the content-addressed sheet
+`/__assets/css.<sha256>` (immutable for a year; `plugin budget` pins the served
+sheet at ceilings of 284,200 raw / 40,500 gzip / 32,100 brotli).
 a page that declares its classes to the build tool gets a **pruned shard**
 instead of the full sheet (see `delivery: page-scoped shards` below). the
 design-token sections below are pinned by the `Design Token Integrity` suite and
 by a deployment guard that every backticked `--` token documented here exists in
 the shipped css.
 
-measured at the `12.0` cut: the package ships **14** `.library` products across
-**44** targets (17 regular, 13 executable, 1 macro, 7 plugin, 6 test); this
-module declares **96** public `WebUI*` structs; the token vocabulary is **174**
+measured at the `12.0` cut: the package ships **15** `.library` products and
+**22** products in all (15 libraries, 5 executables, 2 plugins) across **44**
+targets (17 regular, 13 executable, 1 macro, 7 plugin, 6 test); this module
+declares **97** public `WebUI*` structs; the token vocabulary is **174**
 `DesignToken` cases (`swift build` prints the count on every run). the `12.0`
 retirement removed the deprecated component twins — `Button`, `TextField`,
 `ProgressView`, `Dialog`, `Drawer`, `Menu` and their siblings in `WebUI` are the
@@ -34,17 +36,20 @@ the `.spacing-N` rules are still shipped and still a host's extension point, but
 no stack emits one any more: `VStack`/`HStack` write their gap as a `Style` rule
 (`w-…{gap:…}`) in `@layer host`, because a generated class set could only cover
 the values it was generated for. `.align-*` is what a stack still names.
-**unlayered css outranks both** — a page's own stylesheet, `WebUIDocument.rawStyles`,
-and the theme sheet all win by intent rather than by specificity, so restyling a
-component never needs matching selector weight and never needs `!important`.
-verified in a real browser (`designer/browser-smoke.mjs`): a single-class consumer
-rule beats a two-class framework rule outright.
+**unlayered css outranks all three** — a page's own stylesheet,
+`WebUIDocument.rawStyles`, and the unlayered theme sheet all win by intent rather
+than by specificity, so restyling a component never needs matching selector
+weight and never needs `!important`. verified in a real browser
+(`designer/browser-smoke.mjs`): a single-class consumer rule beats a two-class
+framework rule outright.
 
-10.0 adds a third, last layer. a page's declared `Style` values compile into
-`@layer host` (see *the generated class catalog* below), and
-`CascadeLayer.orderStatement` states the whole order —
-`@layer webui, webui.utilities, host;` — so the host layer wins by origin
-wherever its bytes land in the document.
+a page's declared `Style` values compile into a third, last layer, `@layer host`
+(see *the generated class catalog* below), and `CascadeLayer.orderStatement`
+states the whole order — `@layer webui, webui.utilities, host;` — so the host
+layer wins by origin wherever its bytes land in the document. the shipped sheet
+itself declares only the first two (`@layer webui, webui.utilities;`); a host's
+`StyleSheet` carries the full statement (re-stating a name is a no-op, because
+the first statement that names a layer fixes its position).
 
 ## delivery: page-scoped shards
 
@@ -98,15 +103,16 @@ every class selector the shipped sheet declares is a generated Swift value. the
 asset tool parses `designer/assets/design-system.css` and emits
 `SheetClass+Generated.swift` into `WebUIDesignSystem`:
 
-- **1,828** class selectors, one `@inlinable public static var` each, in
-  first-appearance order, so the file is byte-stable across builds;
+- **1,511** class selectors (pinned by `SheetClassCodegenTests`), one
+  `@inlinable public static var` each, in first-appearance order, so the file is
+  byte-stable across builds;
 - a BEM name flattens predictably (`card__header` → `cardHeader`,
   `button--sm` → `buttonSm`), and a residual collision (`button--icon` and
   `button__icon` both flatten to `buttonIcon`) gets a stable numeric suffix;
 - `SheetClass.css` is the class exactly as the sheet spells it, without the
   leading dot, and `SheetClass.cssClass` is the `SheetClassToken` member.
 
-```swift
+```swift,illustrative="abridged-example"
 Text("Save").sheetClass(SheetClass.buttonPrimary)
 Element(.div, [.sheetClass(SheetClass.card)])
 ```
@@ -139,7 +145,7 @@ expresses its classes as `StyleScope` catalogs of `Style` (`SheetsStyle`,
 `DocsStyle`). the island targets point their `StyleScope` at the same
 vocabularies:
 
-```swift
+```swift,illustrative="abridged-example"
 import WebUI
 import WebUIWire
 
@@ -226,25 +232,38 @@ generated token); a page that needs one rule of its own belongs in a `Style`. a
 `Style` cannot express a media-only override or an at-rule (`@keyframes`,
 `@font-face`), because a branch carries a selector scope rather than a
 declaration list — a component that needs a responsive override keeps that rule
-in the sheet. this is also why the sweep's undeclared-selector inventory
-(`stepper--xl`, `progress--neutral`, `menu--submenu`, …) belongs to a sheet pass,
-not to a `Style`: those components render unstyled **today**, and the typed
-surface made that visible rather than causing it.
+in the sheet. the wave-1/2 sheet passes closed the previously undeclared
+selectors (`stepper--xl`, `progress--neutral`, `menu--submenu`, …) by adding
+their rules to the sheet, not by moving them into `Style`s.
 
 ## Theming
 
 the theme surface is exactly the set of custom properties declared on `:root`
-(174 tokens, light + the dark-adaptation rules). dark is applied at runtime:
-the sheet's dark rules are re-keyed on `[data-theme="dark"]`, and the engine
-resolves the effective theme at boot — a stored choice wins; with none, the
-attributes the *server* rendered are the default; only a page rendering neither
-falls back to the OS `prefers-color-scheme` — in `<head>` before the sheet
-applies, so a system default still has no flash, and a user override beats the OS
-either way. that pre-paint
-prelude is an inline script carrying the render nonce, and the policy that ships
-with the page names that nonce; a host policy with no nonce source suppresses the
-prelude rather than shipping a script the browser would refuse. the
-`WebUIThemeToggle` component drives switching client-side (no round trip).
+(174 tokens, light + the dark rules). two orthogonal attributes key the theme on
+`<html>`: `data-theme` is the **mode** (`light`, `dark`, or `system`) and
+`data-scheme` is the **catalog theme id** (`WebUIDocument(scheme:)`). the shipped
+sheet carries the dual dark selector: an explicit `:root[data-theme="dark"]`
+block (with component rules re-keyed under `[data-theme="dark"]`) **and** an
+`@media (prefers-color-scheme: dark)` pass scoped to
+`:root:not([data-theme="light"])` (component twins under the same prefix), so an
+OS dark preference applies by pure css unless the page explicitly opted into
+light with `data-theme="light"`.
+
+server-side, `WebUITheme.defaultMode` sets the rendered `data-theme` attribute
+(`.light` → `light`, `.dark` → `dark`; `.automatic` emits nothing unless a
+catalog `scheme:` is pinned, where the scoped sheet needs `data-theme="system"`
+to match before script runs). the inline pre-paint prelude — carrying the render
+nonce — reads `localStorage` keys `webui-theme` and `webui-scheme` and sets
+`data-theme`/`data-scheme` in `<head>` before the sheet applies, so a stored
+choice has no flash; a host policy with no nonce source suppresses the prelude
+rather than shipping a script the browser would refuse. at boot the engine
+resolves the effective mode: a stored choice (`light`/`dark`/`system`) wins, with
+none the server-rendered `data-theme` is the default, and a page rendering
+neither stays on `system` — where the `prefers-color-scheme: dark` block follows
+the OS. `WebUIThemeToggle` renders the `[data-theme-choice]` buttons for
+`system`/`light`/`dark`; the engine also drives `[data-scheme-choice]` buttons for
+a theme catalog. it switches client-side with no round trip, persists the choice
+in `localStorage`, sets `data-theme` on `<html>`, and updates `aria-pressed`.
 
 `DesignToken` (generated by `WebUIBuildPlugin` into `WebUIDesignSystem`
 from this stylesheet) is the typed vocabulary of those 174 tokens:
@@ -253,9 +272,20 @@ custom properties — `.btn { --btn-bg: … }` and friends — are deliberately 
 part of `DesignToken`: they are scoped to their selector and would ignore a
 `:root` override. restyle those through a theme's `rules` instead.
 
+a theme built from the typed vocabulary:
+
+```swift,body
+let theme = WebUITheme(
+	tokens: [.colorPrimarySolid: "#0B7285"],
+	dark: ThemePalette(tokens: [.colorPrimarySolid: "#4f46e5"]),
+	defaultMode: ThemeMode.automatic
+)
+let css = theme.stylesheet(scope: .root)
+```
+
 a theme carries **both modes** plus a default, and can inherit:
 
-```swift
+```swift,illustrative="abridged-example"
 import WebUI
 import WebUIDesignSystem
 
@@ -287,12 +317,17 @@ a scheme *set* ships as a catalog: `WebUIThemeProvider` gives each theme identit
 (`themeID`/`themeLabel`/`themeSwatch`), `ThemeCatalog` collects them (`all` +
 `defaultTheme`), and `WebUITheme`/`ThemePalette`/`ThemeEntry` are `Codable`, so
 the same catalog serializes to the client as data. `stylesheet(scope:)` emits it
-as either `.root` (one theme per page — byte-identical to the pre-catalog
-behaviour) or `.attribute(id:)`, which scopes the declarations to
-`:root[data-scheme="<id>"][data-theme="light|dark"]` so one sheet carries every
-scheme × both modes and the engine switches with no round trip. the catalog sheet
-is served content-addressed (`/__assets/theme.<sha256>`), so a second navigation
-transfers no theme bytes, and it is *unlayered*, so it outranks the base sheet.
+as either `.root` (one theme per page: the base `:root` block plus the dual dark
+selector — `:root[data-theme="dark"]` and
+`@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { … } }`;
+byte-identical to the pre-catalog behaviour) or `.attribute(id:)`, which scopes
+the declarations to `:root[data-scheme="<id>"][data-theme="light"]`,
+`[data-theme="system"]`, and `[data-theme="dark"]` (plus a
+`prefers-color-scheme: dark` pass for `[data-theme="system"]`), so one sheet
+carries every scheme × both modes and the engine switches with no round trip.
+the catalog sheet is served content-addressed (`/__assets/theme.<sha256>`), so a
+second navigation transfers no theme bytes, and it is *unlayered*, so it
+outranks the base sheet.
 
 ### the palette a canvas reads (11.0)
 
@@ -301,7 +336,7 @@ carried its own hardcoded light-only `RGBA8` literals, so a dark page drew a lig
 canvas. `SurfacePalette` closes that by resolving the same `ColorToken` cases the
 dom styles are written against into the bytes a frame carries:
 
-```swift
+```swift,illustrative="abridged-example"
 public struct SurfacePalette: Sendable, Hashable {
     public let appearance: ThemeAppearance
     public let background, backgroundRaised, backgroundInset: RGBA8
@@ -349,7 +384,7 @@ enclosing `@WireGroup` member macro, which emits one `wireGroup_<name>(_ router:
 registrar method per group, with one `router.register(...)` call per annotated
 handler, in declaration order.
 
-```swift
+```swift,illustrative="abridged-example"
 @WireGroup("chat")
 extension Controller {
     @Wired("cb-file", events: [.click])
@@ -363,7 +398,7 @@ extension Controller {
 
 the generated registrar (this is the emitted shape, byte for byte):
 
-```swift
+```swift,illustrative="abridged-example"
 func wireGroup_chat(_ router: EventRouter) {
     let handleAttachFileEvents: [String] = ([.click] as [HTMLEvent]).map(\.rawValue)
     router.register({ event in
@@ -406,7 +441,7 @@ host can be `extension Controller` and the generated `wireGroup_<name>` method
 is callable on `Controller` directly. branch B (a `struct` host with stored
 `app`/`push` dependencies) is the fallback and is not needed.
 
-```swift
+```swift,illustrative="abridged-example"
 // branch B (fallback, not used):
 @WireGroup("chat")
 struct ChatWiring: Sendable {
@@ -431,7 +466,7 @@ the host declares **no child-view generic**. `@HTMLComponent` stores every
 `Views` in the 4.x shape below is gone — the discriminator is payload-free and
 each case's payload is a node.
 
-```swift
+```swift,illustrative="abridged-example"
 @HTMLComponent(.text("label", unlabeled: true), .builder("views"))
 struct ArcButton: WebUI.View {
     var id: String? = nil
@@ -443,7 +478,7 @@ struct ArcButton: WebUI.View {
 
 the generated expansion (one text case, one builder case):
 
-```swift
+```swift,illustrative="abridged-example"
 private enum ContentKind { case label, views }
 private let kind: ContentKind
 private let label: String
@@ -518,11 +553,13 @@ nodes. a component that needs the child set declares the array at the parameter
 and says why.
 
 the surviving erased parameters, each with its reason at the declaration:
-`WebUIItem.actions` (each action renders inside its own `list__action` span),
-`WebUIMessageScroller.content` (children render in reverse),
-`WebUITable.rows` / `WebUITable.footer` / `WebUICarousel.slides` (rows, cells and
-slides are runtime-heterogeneous data), `WebUIPanel.actions` (a caller-built
-array of mixed trailing controls).
+`WebUITable.rows: [[any View]]`, `WebUITable.footer: [any View]?` and
+`WebUITable.rowDetails: [RowID: any View]?` (rows, footer and per-row detail
+content are runtime-heterogeneous data, and an absent footer is distinct from an
+empty one). every other content slot is a `ViewNode` or a `[ViewNode]` list —
+`WebUIItem.actions`, `WebUIPanel.actions`, `WebUIPanel.content`,
+`WebUICarousel.slides` and `WebUIMessageScroller.children` (its `content:`
+initializer takes `[ViewNode]`, rendered in reverse).
 
 ### the stack cost that is gone
 
@@ -536,7 +573,7 @@ its own frame.
 a `ViewNode` is 24 B and its subtree lives in heap chunks, so a composed page
 holds 24 bytes per level, not a nested value. `ShowcasePage.section` is
 non-generic and returns `ViewNode`; no page-boundary erasure is needed, and the
-showcase page's bytes are unchanged (169,659 B, `showcaseBytePin`).
+showcase page's bytes are unchanged (172,697 B, `showcaseBytePin`).
 
 app-invented property names bind to the token vocabulary with `TokenAlias`:
 `TokenAlias("--bg", .colorBg)` emits `--bg: var(--color-bg)` — an indirection, so
@@ -620,8 +657,13 @@ more than three levels of elevation.
 
 ### Dark Theme
 
-near-black-first, applied via `@media (prefers-color-scheme: dark)`. every new
-surface gets a dark remap in the same commit.
+near-black-first, applied by the sheet's **dual dark selector** — the explicit
+`:root[data-theme="dark"]` block (plus `[data-theme="dark"]` component rules) and
+the `@media (prefers-color-scheme: dark)` pass scoped to
+`:root:not([data-theme="light"])` (plus its component twins), so an explicit dark
+choice and an OS dark preference both resolve and an explicit light choice opts
+out. `WebUITheme`'s `.root` stylesheet emits the same pair for the theme's `dark`
+palette. every new surface gets a dark remap in the same commit.
 
 | token | dark value |
 |---|---|
@@ -719,7 +761,7 @@ hard-coded "connected" badge with it.
 
 ### Button
 
-```swift
+```swift,illustrative="abridged-example"
 Button("Submit", type: .button).buttonStyle(.primary).controlSize(.md)
 Button("Delete", type: .button, disabled: true).buttonStyle(.danger)
 Button("Save…", type: .button, disabled: true).buttonStyle(.primary)
@@ -736,15 +778,15 @@ re-renders — no `.onClick` modifier needed. a button with no `action` is
 presentational (and, for the title-only initializer, the pre-5.0 submit
 spelling).
 
-CSS classes: `button button--{style} button--{size}`. the retired `WebUIButton`
-twin (removed in `12.0`) also emitted `button--full` / `button--loading`; the
-core `Button` does not, so a caller that needs either composes the class itself
+CSS classes: `button button--{style} button--{size}`. the retired duplicate
+button component (removed in `12.0`) also emitted `button--full` / `button--loading`;
+the core `Button` does not, so a caller that needs either composes the class itself
 (`Button("Save", class: ClassName("button button--primary button--full"), type: .button)`)
 — the sheet keeps both rules.
 
 ### TextField / SecureField
 
-```swift
+```swift,illustrative="abridged-example"
 TextField("Enter text...", value: "")
 TextField("Your name", value: "Ada", id: "name")
 SecureField("Password", value: "", id: "password", type: .password)
@@ -760,13 +802,13 @@ optional identity and the caller's own `control` handler. the `Binding` door
 CSS classes: `input` — the label, the wrapper and the help line are
 ``LabeledContent``'s slots now (`field`, `field__row`, `field__label`,
 `field__hint`, `field__helper`), so one component owns the label/help layout
-instead of the field guessing it. the retired `WebUIInput` twin's
-`input-wrapper` and `input__help` classes are two of the four orphan rules the
-sheet still declares (see *orphan classes* below).
+instead of the field guessing it. the retired duplicate input component's
+`input-wrapper` and `input__help` classes are orphan rules in the baseline now
+(see *the census that keeps the catalog honest* above).
 
 ### WebUICard
 
-```swift
+```swift,illustrative="abridged-example"
 WebUICard {
     Text("Card content")
 }
@@ -782,7 +824,7 @@ CSS classes: `card card--{elevation}`
 
 ### WebUIIcon
 
-```swift
+```swift,illustrative="abridged-example"
 WebUIIcon(.search)
 WebUIIcon(.download, size: .large, title: "Download file")
 WebUIIcon(.star).iconSize(.extraLarge).foregroundColor(.danger)
@@ -808,7 +850,7 @@ attributes, so a page that never links the sheet still renders bounded glyphs
 
 ### WebUIBadge
 
-```swift
+```swift,illustrative="abridged-example"
 WebUIBadge("New", variant: .success)
 WebUIBadge("3", variant: .danger, size: .sm, dot: true)
 ```
@@ -821,7 +863,7 @@ CSS classes: `badge badge--{variant} badge--{size}` (+ `badge--dot`); child
 
 ### alert panel
 
-```swift
+```swift,illustrative="abridged-example"
 Div(class: ClassName("alert alert--warning")) {
     Text("Disk space low")
 }
@@ -843,7 +885,7 @@ renders the title/body/actions shape.
 
 ### TabView
 
-```swift
+```swift,illustrative="abridged-example"
 TabView(
     tabs: [.init(id: "general", label: "General"), .init(id: "settings", label: "Settings")],
     activeTab: "general"
@@ -862,7 +904,7 @@ and an `id`; the handler receives `(me, tabID)` — `me` refs the tablist root
 button self-wires under the derived control id `<id>-<tabID>` (plus a
 matching DOM id), so routing survives fragment re-renders:
 
-```swift
+```swift,illustrative="abridged-example"
 TabView(
     tabs: [.init(id: "general", label: "General"), .init(id: "settings", label: "Settings")],
     activeTab: "general",
@@ -879,7 +921,7 @@ attributes, no handler.
 
 ### WebUIAvatar
 
-```swift
+```swift,illustrative="abridged-example"
 WebUIAvatar(initials: "JD", size: .md)
 WebUIAvatar(initials: "JD", src: "/profile.jpg", status: "online")
 ```
@@ -892,7 +934,7 @@ CSS classes: `avatar avatar--{size}`, children `avatar__img`, `avatar__initials`
 
 ### ProgressView
 
-```swift
+```swift,illustrative="abridged-example"
 ProgressView(value: 0.75)
 ProgressView(value: 0.5, tone: .warning, showLabel: true)
 ProgressView(value: 0.4, label: "4 / 10", indeterminate: false, ariaLabel: "Upload")
@@ -909,7 +951,7 @@ CSS classes: `progress progress--{tone} progress--{size}`, children
 
 ### WebUISkeleton
 
-```swift
+```swift,illustrative="abridged-example"
 WebUISkeleton()
 WebUISkeleton(variant: .card, count: 3)
 ```
@@ -926,7 +968,7 @@ conversation — a collapsible reasoning transcript, one block per tool executed
 and a muted one-line summary. They emit the `.turn-*` classes whose token-only
 rules live in `design-system.css`; all fields are HTML-escaped.
 
-```swift
+```swift,illustrative="abridged-example"
 WebUIReasoningBlock("step 1 → step 2")
 WebUIToolStep(name: "read_file", arguments: "path: README.md", result: "content…", meta: " · 120ms")
 WebUIToolStep(name: "web_search", result: "failed", isError: true)
@@ -939,7 +981,7 @@ CSS classes: `turn-reasoning` (+ `summary`/`pre` children),
 
 ### WebUIToast
 
-```swift
+```swift,illustrative="abridged-example"
 WebUIToast(message: "Saved", variant: .success)
 WebUIToast(message: "Failed", variant: .danger, dismissible: false)
 ```
@@ -952,7 +994,7 @@ CSS classes: `toast toast--{variant}`, children `toast__icon`,
 
 ### Dialog
 
-```swift
+```swift,illustrative="abridged-example"
 Dialog(id: "confirm", titleID: "confirm-title") {
     Element(.h2, [.id("confirm-title")]) { Text("Confirm") }
     Text("Are you sure?")
@@ -969,7 +1011,7 @@ CSS classes: `modal-overlay`, `modal`, `modal__header`, `modal__title`,
 
 ### WebUITable
 
-```swift
+```swift,illustrative="abridged-example"
 WebUITable(
     headers: ["Name", "Role"],
     rows: [[Text("Ada"), Text("Admin")], [Text("Linus"), Text("Dev")]],
@@ -1007,7 +1049,7 @@ the view renders the *current* state (which column is sorted, which rows are
 selected/expanded) and the server re-renders it on every event. There is no
 client-side state, so the server is the single source of truth.
 
-```swift
+```swift,illustrative="abridged-example"
 WebUITable(
     headers: ["Name", "Region", "p95"],
     rows: rows,
@@ -1047,7 +1089,7 @@ typed handlers the table self-wires each control as its own routed component
 under stable ids, and the handler receives typed payloads + an `ElementRef`
 (`me`) to the table root — no `targetId` parsing:
 
-```swift
+```swift,illustrative="abridged-example"
 WebUITable(headers: [...], rows: [...], id: "report-table", sortableColumns: [0, 1], ...)
     .onSort { me, column in
         state.sort = (column, state.sort.column == column ? state.sort.direction.toggled() : .ascending)
@@ -1077,10 +1119,42 @@ the legacy container pattern still works unchanged: attach `.onClick(id:)` to a
 wrapper carrying the same `id`, and read `event.data["targetId"]` to decide.
 the smoke server's interactive-table card is the reference implementation.
 
+### WebUISheetTable
+
+`WebUISheetTable` is a server-rendered interactive grid over a `SheetSession`
+(the workspace grid engine in `WebUIWorkspaces`), rooted at one region id:
+
+```swift,illustrative="abridged-grid"
+WebUISheetTable(
+    id: "budget",
+    session: session,
+    rows: 0..<40,
+    columns: 0..<12,
+    selected: CellAddress(row: 2, column: 3)
+)
+.onSelect { me, address in
+    [me.replace(with: sheetHTML(session: session))]
+}
+```
+
+**Parameters:** `id` (required; the root `<div class="table-wrap">` carries
+`id="{id}"` and the single `ControlBinding` — no per-cell registration and no
+per-cell fragment region), `session`, `rows: Range<Int>`, `columns: Range<Int>`
+(both clamped to the session geometry), `selected: CellAddress?` (defaults to
+`session.model.selection.anchor`), and the fluent `.onSelect` door whose handler
+is `@Sendable (ElementRef, CellAddress) async throws -> HandlerOutcome` (`me` is
+the table root).
+
+cells carry `data-ref="{a1}"` and, when a handler is attached, the stable id
+`{id}-cell-{a1}`; a numeric cell carries the `.num` class, the active row
+`.tr--selected`, and the active cell `aria-selected="true"`. the table itself
+emits `table table--hoverable` inside `.table-wrap`; the header row is `#` plus
+the column letters, and each row has a `<th scope="row">` row number.
+
 ### removed in 8.0
 
-`WebUIChip`, `WebUISpinner`, and `WebUISelect` were deleted with the other
-duplicate/decorative shells. use `WebUIBadge` (status) or `WebUITag` (a
+`WebUIChip`, `WebUISpinner`, and the old select component were deleted with the
+other duplicate/decorative shells. use `WebUIBadge` (status) or `WebUITag` (a
 removable tag) for a chip, `ProgressView(value:label:indeterminate:ariaLabel:)`
 with `.progressViewStyle(.circular)` or `WebUISkeleton` for a spinner, and the
 headless `Select` primitive for a select.
@@ -1088,7 +1162,7 @@ the full list and replacements are in `Documentation/MIGRATION_8_0.md`.
 
 ### WebUIEmptyState
 
-```swift
+```swift,illustrative="abridged-example"
 WebUIEmptyState(title: "No results", message: "Try a different filter.")
 WebUIEmptyState(icon: "📦", title: "Empty", message: "Add your first item", action: ("Add Item", "add-btn"))
 ```
@@ -1098,7 +1172,7 @@ CSS classes: `empty-state`, `empty-state__icon`, `empty-state__title`,
 
 ### WebUITooltip
 
-```swift
+```swift,illustrative="abridged-example"
 WebUITooltip("More info", position: .top) {
     Text("Hover me")
 }
@@ -1119,7 +1193,7 @@ share one panel, and a page that needs two distinct panels names them.
 
 ### Workspace shell: WebUISplitView, WebUIDockLayout, TabView.windowStrip, WebUIStatusBar
 
-```swift
+```swift,illustrative="abridged-example"
 WebUIDockLayout(apps: [
     .init(id: "explorer", label: "Explorer", icon: .folder, selected: true),
     .init(id: "terminal", label: "Terminal", icon: .terminal),
@@ -1165,7 +1239,7 @@ sheet removes backdrop blur and the elevation shadow tokens, and drops the one
 
 ### WebUIStat
 
-```swift
+```swift,illustrative="abridged-example"
 WebUIStat(label: "Requests", value: "12.4M", size: .lg,
           trend: "+8.1%", trendDirection: .up, compare: "vs last week",
           spark: [3, 5, 4, 8, 7, 10, 12])
@@ -1183,7 +1257,7 @@ carries the token colors, so no per-point attributes are needed.
 
 ### WebUIPagination
 
-```swift
+```swift,illustrative="abridged-example"
 WebUIPagination(page: 5, pages: 12)
 WebUIPagination(page: 5, pages: 12, id: "pg", rowsPerPage: 25)
 ```
@@ -1199,7 +1273,7 @@ adds a `pagination__meta` select.
 
 ### WebUITimeline
 
-```swift
+```swift,illustrative="abridged-example"
 WebUITimeline(events: [
     .init(time: "14:02", title: "Build passed", desc: "main · 389 tests", status: .completed),
     .init(time: "14:05", title: "Deploying", desc: "canary 10%", status: .current),
@@ -1216,7 +1290,7 @@ WebUITimeline(events: [...], orientation: .horizontal)
 
 ### WebUITree
 
-```swift
+```swift,illustrative="abridged-example"
 WebUITree(nodes: [
     .init(id: "src", label: "src", icon: "📁", children: [
         .init(id: "main", label: "main.swift", icon: "📄"),
@@ -1239,7 +1313,7 @@ only requires re-rendering the tree.
 
 ### WebUIBreadcrumb
 
-```swift
+```swift,illustrative="abridged-example"
 WebUIBreadcrumb(items: [
     .init("Home", href: "/"),
     .init("Projects", href: "/projects"),
@@ -1256,7 +1330,7 @@ to plain text (never an anchor), matching `Link`.
 
 ### WebUIDescriptionList
 
-```swift
+```swift,illustrative="abridged-example"
 WebUIDescriptionList([("Status", "Active"), ("Region", "us-east-1")])
 ```
 
@@ -1335,21 +1409,41 @@ classed controls are excluded via `:not(.input)` / `:not(.select)` /
 component classes, so without those guards it would override `.input`
 padding and state backgrounds.
 
-## Extended Controls (the `WebUI*Extras*` components)
+## Extended Controls and the full module inventory
 
 the design-system css carries a large set of component families beyond the
-~22 wrapped in `WebUIComponents.swift`. those families are now exposed as
-first-class public Swift views in `Sources/WebUIDesignSystem/`, split into
-four files by category. each is a plain `View` that emits the documented css
-class structure, so it inherits the tokens, dark mode, and hover/focus states
-for free.
+handful wrapped in `WebUIComponents.swift`. those families are exposed as
+first-class public Swift views in `Sources/WebUIDesignSystem/`, split by category
+across `WebUIComponents.swift`, the `WebUIExtras*` files, `WebUIShell.swift`,
+`WebUISplitView.swift`, `WebUITurn.swift`, `WebUISheetTable.swift`,
+`WebUIDocument.swift` and `WebUITheme.swift`. each is a plain `View` that emits
+the documented css class structure, so it inherits the tokens, dark mode, and
+hover/focus states for free.
 
-| file | components |
+the module declares **97** public `WebUI*` structs across twelve files:
+
+| file | public `WebUI*` structs (count) |
 |---|---|
-| `WebUIExtrasNavOverlay.swift` | `WebUIBottomNav`, `WebUIFab`, `WebUIWizard`, `WebUITransfer`, `WebUISplitButton`, `WebUIToc`, `WebUIAccordion`, `WebUIActionSheet`, `WebUIHoverCard`, `WebUILightbox`, `WebUIDropdown`, `WebUIComboBox`, `WebUICommandPalette`, `WebUIKbd`, `WebUIScrollTop` |
-| `WebUIExtrasData.swift` | `WebUICalendar`, `WebUITimeZonePicker`, `WebUICountryPicker`, `WebUIGantt`, `WebUIKanban`, `WebUIDataSheet`, `WebUIJsonTree`, `WebUIDiff`, `WebUITerminal`, `WebUICodeBlock`, `WebUIMasonry` |
-| `WebUIExtrasForm.swift` | `WebUIOTP`, `WebUIMFA`, `WebUIMultiSelect`, `WebUIValidation`, `WebUIDropZone`, `WebUISignature`, `WebUIInlineEdit`, `WebUIMasked`, `WebUIRating`, `WebUITag`, `WebUIChipInput`, `WebUICardInput`, `WebUIInputGroup` |
-| `WebUIExtrasCommsState.swift` | `WebUIMention`, `WebUIReactions`, `WebUITypingIndicator`, `WebUINotification`, `WebUIToastStack`, `WebUIBell`, `WebUIStatCard`, `WebUIDelta`, `WebUISkeletonCard`, `WebUIAvatarStack`, `WebUIBadgeStatus`, `WebUIBadgeCount`, `WebUIRadioGroup`, `WebUICheckboxGroup`, `WebUIBanner`, `WebUIActivityFeed`, `WebUIMessageScroller`, `WebUIMarker`, `WebUIAttachment`, `WebUIChatBubble`, `WebUIMessage` |
+| `WebUIComponents.swift` | `WebUICard`, `WebUIBadge`, `WebUIAvatar`, `WebUISkeleton`, `WebUIToast`, `WebUITable`, `WebUIEmptyState`, `WebUITooltip`, `WebUIStat`, `WebUIPagination`, `WebUITimeline`, `WebUITree`, `WebUIBreadcrumb`, `WebUIDescriptionList`, `WebUIAspectRatio` (15; plus the supporting `TabItem`) |
+| `WebUIDocument.swift` | `WebUIDocument` (1) |
+| `WebUIExtrasNavOverlay.swift` | `WebUIBottomNav`, `WebUIFab`, `WebUIWizard`, `WebUITransfer`, `WebUISplitButton`, `WebUIToc`, `WebUIAccordion`, `WebUIActionSheet`, `WebUIHoverCard`, `WebUILightbox`, `WebUIDropdown`, `WebUIComboBox`, `WebUICommandPalette`, `WebUIKbd`, `WebUIScrollTop` (15) |
+| `WebUIExtrasData.swift` | `WebUICalendar`, `WebUITimeZonePicker`, `WebUICountryPicker`, `WebUIGantt`, `WebUIKanban`, `WebUIDataSheet`, `WebUIJsonTree`, `WebUIDiff`, `WebUITerminal`, `WebUICodeBlock`, `WebUIMasonry` (11) |
+| `WebUIExtrasForm.swift` | `WebUIOTP`, `WebUIMFA`, `WebUIMultiSelect`, `WebUIValidation`, `WebUIDropZone`, `WebUISignature`, `WebUIInlineEdit`, `WebUIMasked`, `WebUIRating`, `WebUITag`, `WebUIChipInput`, `WebUICardInput`, `WebUIInputGroup` (13) |
+| `WebUIExtrasCommsState.swift` | `WebUIMention`, `WebUIReactions`, `WebUITypingIndicator`, `WebUINotification`, `WebUIToastStack`, `WebUIBell`, `WebUIStatCard`, `WebUIDelta`, `WebUISkeletonCard`, `WebUIAvatarStack`, `WebUIBadgeStatus`, `WebUIBadgeCount`, `WebUIRadioGroup`, `WebUICheckboxGroup`, `WebUIBanner`, `WebUIActivityFeed`, `WebUIMessageScroller`, `WebUIMarker`, `WebUIAttachment`, `WebUIChatBubble`, `WebUIMessage` (21) |
+| `WebUIExtrasLongTail.swift` | `WebUICarousel`, `WebUIMenubar` (2) |
+| `WebUISheetTable.swift` | `WebUISheetTable` (1) |
+| `WebUIShell.swift` | `WebUISidebarItem`, `WebUISidebar`, `WebUISegmentedItem`, `WebUISegmentedControl`, `WebUISearchField`, `WebUIListItem`, `WebUIComposer`, `WebUIPanel`, `WebUIEngineStatus`, `WebUIThemeToggle`, `WebUIItem` (11) |
+| `WebUISplitView.swift` | `WebUISplitView`, `WebUIDockLayout`, `WebUIStatusBar` (3) |
+| `WebUITheme.swift` | `WebUITheme` (1; plus the supporting `ThemeMode`, `ThemePalette`, `ThemeScope`, `TokenAlias`, `ThemeEntry`, `WebUIThemeProvider`, `ThemeCatalog`) |
+| `WebUITurn.swift` | `WebUIReasoningBlock`, `WebUIToolStep`, `WebUITurnSummary` (3) |
+
+the remaining files in the target are supporting types, not components:
+`DesignSystemAssets.swift` (the asset shim), `DesignTokenAxis.swift`,
+`DesignTokenCoding.swift`, `HTMLClassValidator.swift`, `SlotBearing.swift`,
+`StructuredElement.swift`, `SwiftUIControlsBridge.swift` (the SwiftUI-shaped core
+controls), `Theme.swift`, `ThemeContrast.swift`, `ThemeProtocol.swift`,
+`ThemeReachability.swift`, `ThemeSheet.swift`, `Vocabulary.swift` and
+`Wiring.swift`.
 
 notes:
 
@@ -1369,10 +1463,12 @@ notes:
   `WebUILineChart`, `WebUIDonut`) are gone as of `12.0` (they had been
   unavailable tombstones since `7.0`); the replacement is `WebUIChart`'s
   `Chart` with `.bar` / `.line` / `.sector` (see *Charts* above).
-- they are **presentational** like the rest of the toolkit: they render static
-  markup and do not self-wire a Swift handler. for an action path use an
-  existing `wiredControlAttributes(...)`-backed control, or extend the
-  component.
+- most are **presentational** like the rest of the toolkit: they render static
+  markup. the typed handler doors are `WebUIJsonTree.onToggle`,
+  `WebUIDropZone.onComplete` (or `id` declared routing), `WebUIComposer.onSubmit`
+  / `.onAttach`, `WebUIBell.onTap`, `WebUIDropdown.onSelect` and
+  `WebUISheetTable.onSelect`; for any other action path use an existing
+  `wiredControlAttributes(...)`-backed control, or extend the component.
 - render-contract tests live in `Tests/WebUITests/WebUIExtrasTests.swift`.
 
 ### `DisclosureGroup` — a thin layer over the headless `Details`
@@ -1403,7 +1499,7 @@ wrapper and `id="<id>-trigger"` on the button, so every click reported
 
 two initializers, one contract:
 
-```swift
+```swift,illustrative="abridged-example"
 // a component-rendered text trigger: the label + chevron inside the button.
 WebUIDropdown("Options", id: "sort", onSelect: handle) {
     Menu(items: items, target: MintedDOMTarget("sort"), style: .menu)
@@ -1466,6 +1562,86 @@ emits no class attribute at all.
 - **the scrim is not a second surface** — it exists only inside a targeted
   drawer, sits under the panel, and carries the same toggle so a click on it is
   a close.
+
+### `WebUICarousel` and `WebUIMenubar` — the zero-js long tail
+
+`WebUICarousel(id:label:showsDots:slides:)` is a horizontally scrollable slide
+track built on css scroll-snap: `slides` is a `[ViewNode]` (materialized where
+the caller builds them), the track is focusable so arrow keys scroll it natively,
+and the dots (`showsDots` defaults to `true`, emitted only with more than one
+slide) are anchors into the slide tokens — they navigate, but cannot reflect the
+current slide without javascript (a documented divergence; the component ships
+no script). classes: `carousel`, `carousel__track`, `carousel__slide`,
+`carousel__dots`, `carousel__dot`.
+
+`WebUIMenubar(items:id:)` is a horizontal menu bar of
+`Item(label, entries: [Entry(label, href: String? = nil)])`: a trigger button
+plus a panel whose entries are links when `href` is set and plain
+`role="menuitem"` rows otherwise. panel visibility is pure css (`:hover` and
+`:focus-within` on the item), so it is reachable by keyboard with no script;
+escape-to-close and click-to-toggle are the documented divergences. the root is
+a `<nav>` labelled from the string catalog (`mainNavigation`) with `role="menu"`
+panels and `aria-haspopup`/`aria-expanded`/`aria-controls` on each trigger.
+classes: `menubar`, `menubar__item`, `menubar__trigger`, `menubar__panel`,
+`menubar__link`.
+
+### `WebUIJsonTree` — per-node toggle door
+
+`WebUIJsonTree(nodes:id:)` renders a collapsible JSON viewer from
+`Node(_ key:value:type:open:children:)` values (`JsonNodeType` is `.string`,
+`.number`, `.boolean` or `.null`; a node with children renders a toggle glyph
+and a nested children block, and `open` adds `json-tree__node--open`). the
+per-node toggle door is `.onToggle { me, identity in … }` with
+`JsonTreeToggleHandler = @Sendable (ElementRef, String) async throws -> HandlerOutcome`:
+`me` is the tree root (`ElementRef.stable(id)`) and `identity` is the clicked
+node's derived path — `"<key>[<i>]"` at the root, dot-joined below it — decoded
+from the toggle's stable id `{id}-toggle-{identity}`. `id:` is required for
+routing; without it the tree renders statically and logs a warning.
+classes: `json-tree`, `json-tree__node` (`--open`), `json-tree__row`,
+`json-tree__toggle`, `json-tree__key`, `json-tree__punct`,
+`json-tree__children`, and the leaf types `json-tree__str`, `json-tree__num`,
+`json-tree__bool`, `json-tree__null`.
+
+### `WebUIDropZone` — input attributes and completion
+
+`WebUIDropZone(_ title:hint:hover:destination:route:id:nameTemplate:inputAttributes:onComplete:)`
+renders the upload zone (`dropzone`, plus `dropzone--hover` when `hover`; the
+`UploadZone` machinery prefixes the filename via `destination`, default
+`.attachments`, and posts to `route`, default `/upload`, with an optional
+`nameTemplate`). `inputAttributes` is the hidden file input's full attribute bag
+— default `[.custom(name: "style", value: "display:none")]`, and `[]` yields a
+bare `<input type="file">`. `onComplete: OutcomeHandler?` routes the
+`upload-complete` event through that handler; when it is nil and `id:` is set,
+the zone instead emits the declared routing pair `(id, HTMLEvent.custom("upload-complete"))`
+so the engine delivers the `upload-complete` event under that component id.
+children: `file-drop__icon`, `file-drop__title`, `file-drop__hint`.
+
+### `WebUIComposer` — `clearOnSubmit`
+
+`WebUIComposer(placeholder:inputID:id:disabled:ariaLabel:onSubmit:onAttach:clearOnSubmit:hint:)`
+(and the typed `target:` doors) renders the chat composer `<form>`: a textarea
+(`name="message"`, `rows="1"`), an attach tool and a send button. the send
+button is enabled by default and never auto-disabled — pass `disabled: true` to
+opt in; the attach tool is wired through `onAttach` when supplied, otherwise it
+renders disabled (`composer__tool--disabled` plus `disabled`/`aria-disabled`).
+`clearOnSubmit: Bool = false` puts the `ClearOnSubmit` behavior on the textarea
+(a form descendant, never the root), so the engine empties it in place on a
+successful submit and keeps focus; a failed submit keeps the text. the same
+behavior is available as the `.clearOnSubmit(_ active: Bool = true)` modifier on
+a control. the form's routing anchor is `id:` (or the typed target), while
+`inputID` names the box — pass a fresh one per render so a sent message cannot
+be restored. classes: `composer`, `composer__input-row`, `composer__textarea`,
+`composer__tools`, `composer__tool`, `composer__tool--disabled`,
+`composer__send`, `composer__hint`.
+
+### `WebUIBell` — the notification bell
+
+`WebUIBell(count:icon:id:onTap:)` renders the bell button (`bell` +
+`bell__icon`) with a `bell__badge` when `count > 0`. `icon` defaults to `.bell`;
+the accessible label is the catalog's `notifications` string plus the unread
+count. passing `id:` and an `onTap: OutcomeHandler?` wires a click through the
+stable id. (there is no separate notification-bell type — `WebUIBell` is the
+one bell in the module.)
 
 ## CSS Class Naming Convention
 
