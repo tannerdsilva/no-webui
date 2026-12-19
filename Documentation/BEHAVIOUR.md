@@ -1,18 +1,21 @@
 # the behaviour vocabulary
 
 The client engine applies consequences by reading `data-*` attributes. Every
-attribute exists because a typed Swift value (`Behavior`) serialized to it —
-never because someone typed the attribute by hand. This document is the
-contract between the two halves: the engine reads exactly these names, and
-`Tests/WebUITests/BehaviourVocabularyTests.swift` fails when the engine reads
-an attribute this document does not name.
+attribute exists because a typed Swift value (`Behavior` or a generated
+`ClientAttribute`) serialized to it — never because someone typed the attribute
+by hand. This document is the contract between the two halves: the engine reads
+exactly these names, and `Tests/WebUITests/BehaviourVocabularyTests.swift` fails
+when the engine tree reads an attribute this document does not name, or when the
+document omits a canonical token `designer/assets/client-features.txt` declares.
 
 Two rules make the contract hold:
 
 1. **typed values, not strings.** a component emits a behavior through
    `.behavior(_:)`, which derives the attribute from the Swift value. hand
    written `data-*` literals are forbidden (a string renderer may splice a
-   behavior's `attributeText`, which is still the typed value).
+   behavior's `attributeText`, which is still the typed value). the generated
+   `ClientAttribute` door (`View.client(_:value:when:)`) is the same typed path
+   for an attribute that has no behavior binder.
 2. **regions are component ids.** a behavior addresses the element it is
    attached to, or an element identified by `data-component-id`; it never
    picks an arbitrary CSS selector. the one exception is `FilterList`'s
@@ -27,56 +30,136 @@ behavior attribute inside an island region is inert at boot and after a patch
 alike. Local interaction inside a region is `[data-island-action]` instead —
 the artifact's own reducer, not a behavior.
 
-## two assets, one vocabulary
+## the shipped client: core, feature shards, `client-features.txt`
 
-The runtime ships as two files. `webui-engine.js` carries the patch-survival
-consequences — scroll follow, scroll memory, scroll-to, draft identity, focus
-return, the dismiss stack, disclosure state, the theme choice — and applies them
-before the first paint. `webui-engine-ext.js` carries the interaction
-consequences and is fetched once at boot into the same dispatch table. The split
-is an implementation detail: the names, the consequences and the readiness
-contract are identical across the two, and `on.ready` fires only after the
-extension settles (loaded or failed), so no behavior races the first patch. A
-page whose extension request fails keeps the core consequences, warns once, and
-stays functional — it never sees a second protocol or a second name.
+The client runtime is the engine: one script, `/ui/webui-engine.js`, assembled
+by `WebUITool assets` from the nine sorted partials in
+`designer/assets/engine/core/` (newline-joined, in lexicographic order — the
+bytes `WebUIAssets.engine` embeds):
+
+- `00-boot-config.js` — boot defaults, the `window.WebUIEngineHost` surface,
+  the `init` wiring, the lazy shim loader and the status-element mirrors
+- `10-theme.js` — the pre-paint theme/scheme applier and `data-theme-choice`
+  press reconciliation
+- `20-ws-transport.js` — the websocket client: send funnel, queues, budget,
+  reconnect, ping/pong
+- `30-event-delegator.js` — the document-level event delegation, the keymap
+  matcher hook and `sendFrame`/`sendNavigate`
+- `40-fragment-patcher.js` — fragment validation, ops, view transitions,
+  optimistic rollback, the sanitizer and the wrapper-id post-condition
+- `50-state-restore.js` — input/caret/scroll/details/focus restore across a
+  replacement
+- `60-router-state.js` — the router, link interception, the state store, the
+  incoming-message dispatcher and the `data-bind-*` binders
+- `70-a11y-core.js` — `keymapMatch`, platform detection, focus-trap and
+  dismiss-stack core
+- `80-core-behaviors.js` — the seven patch-survival binders (`data-follow`,
+  `data-reading-keys`, `data-scroll-key`, `data-scroll-to`, `data-draft-id`,
+  `data-dismiss`, `data-preserve-open`) and the capture/restore hooks
+
+The interaction consequences live in the eleven feature modules under
+`designer/assets/engine/features/`: `a11y-ext.js` (feature name `a11yExt`),
+`anchor.js`, `dnd.js`, `extensions.js`, `filter.js`, `forms.js`, `islands.js`,
+`selection.js`, `split.js`, `table.js`, `upload.js`. Each module carries one
+leading `// attrs:` line naming the tokens it reads; the build strips that line
+and wraps the body verbatim in
+`window.WebUIEngineExtModules["<name>"] = function(host){ … }`. The wrapper
+receives the closed host surface (`host.behavior(name, fn)`, `host.on`,
+`host.toast(message, tone)`, `host.copyText`, `host.num`, `host.liveEngine`,
+`host.registerApi`, …).
+
+`designer/assets/client-features.txt` is the single source of truth for the
+feature vocabulary. Its grammar is `feature: token token …` (indented
+continuation lines belong to the row above; `#` starts a comment). At this tree
+it declares twelve rows — `core`, `islands`, `extensions`, `upload`, `anchor`,
+`dnd`, `split`, `filter`, `selection`, `table`, `forms`, `a11yExt` — owning 131
+unique attribute tokens. A row's position is its bit in `ClientFeatures`
+(`UInt16` OptionSet): the order is the wire, so a feature is never reordered or
+removed (a retired feature keeps its bit and its module becomes empty). A token
+the file omits answers `.core`, and because `.core` is always unioned an unknown
+attribute never pulls bytes. Two generated leaf files are committed from the
+same file (`WebUITool assets --features-input … --features-output …
+--client-attributes-output …`, freshness pinned by
+`ClientFeaturesCodegenTests`): `Sources/WebUIWire/ClientFeatures+Generated.swift`
+(`ClientFeatures` bits and `ClientFeatureTable.byAttribute`) and
+`Sources/WebUIWire/ClientAttribute+Generated.swift` (one `ClientAttribute`
+static per token, carrying `name` and `feature`). `AttributeRepresentable`
+declares `static var clientFeature: ClientFeatures { get }` with no protocol
+default, so every behavior attribute states its own owning feature.
+
+A page resolves its feature set in `HTMLDocument` through
+`ClientAssets.resolved(manifest:declared:bodyMarkup:)`: the union of the render
+walk's harvested `DocumentManifest.features`, an explicitly declared
+`ClientFeatures` (`clientFeatures:` on `HTMLDocument`/`WebUIDocument`),
+`.islands` whenever the manifest mounted an island, every `data-*` token found
+in the body markup (mapped through `ClientFeatureTable.byAttribute`), and
+`.core`. The result selects one content-addressed shard:
+
+- `ClientAssets.shard(for:)` unions `.core`, walks `ClientFeatures.orderedNames`
+  in bit order skipping `core`, concatenates the selected feature fragments
+  (`a11yExt` reads the `a11y-ext` fragment) and appends the installer
+  (`window.WebUIEngineExt = { install: function(){ var host = window.WebUIEngineHost; … } }`).
+  The tag is the first 8 lowercase hex of SHA-256 over the shard `js`. `[]` and
+  `.core` assemble the empty shard (`js == ""`), which is never registered and
+  never emitted.
+- `ClientBoot.headMarkup(features:)` emits, only when the set carries a bit
+  above `.core`: `<script src="/__assets/client.<tag>.js" data-webui-client></script>`
+  **first**, then the `webui-config` meta (or an empty `{}` meta), then
+  `<script src="/ui/webui-engine.js"></script>`. The shard must execute before
+  the engine: the engine's auto-boot reads the meta while its own script
+  executes and `init` installs `window.WebUIEngineExt.install()` (after
+  `window.WebUIEngineHost` exists) and marks the extension settled either way
+  (`extState = 2`), so a `.core`-only page with no shard behaves identically
+  minus the feature modules.
+- the server answers `/__assets/client.<tag>.js` from the in-process
+  `ClientAssets` cache with `Cache-Control: public, max-age=31536000, immutable`;
+  an unknown tag is a 404 — there is no fallback shard.
+
+`/ui/webui-engine-ext.js` is still embedded and served (`WebUIAssets.engineExt`,
+the frozen flat extension file), and the smoke gate pins its bytes, but no live
+page requests it: there is no boot-time fetch of that URL in the assembled core
+and no module builds a second dispatch table. The shard is the delivery path.
+
+Other client assets are lazy and named by the page's config: the surface shim
+`/ui/webui-abi-surface.js` loads when `capabilities` contains `input` or the
+document carries a `canvas[data-webui-gfx]`; `/ui/webui-abi-link.js` loads for
+`sync` or `storage`; `/ui/webui-worker.js` is the one lazy worker; the offline
+`/ui/webui-shell.js` service worker registers for `offline`; and
+`RuntimeConfig.devHUD == true` fetches `/ui/webui-dev-hud.js`.
 
 ## attributes the engine reads today
 
 | attribute | read by the engine as | emitted by |
 |---|---|---|
-| `data-component-id` | the event-routing identity: dispatch resolves the nearest id-bearing ancestor, and a patch addresses the element by it | `.onClick`/`.onInput`/… modifiers, `controlAttributes(id:event:handler:)`, `.wire(…)` |
-| `data-event` | the declared event name a component accepts; the runtime delivers only that event | the same modifiers |
-| `data-optimistic` | the render-time prediction payload applied in the click's own turn | `.onOptimisticClick(predict:perform:)` |
-| `data-prevent-enter` | `"false"` opts a form control out of enter-to-submit | form primitives |
+| `data-component-id` | the event-routing identity: dispatch resolves the nearest id-bearing ancestor on the composed path (at most 20 nodes; a labelled form control falls back to a label carrying the id), and a patch addresses the element by it | the event modifiers (`.on(_:id:outcome:)`, `.control(id:on:perform:)`, `.onClick(id:outcome:)`, …), `Wire`/`ControlBinding`, `.wire(_:)` |
+| `data-event` | the single declared event name a component accepts; the runtime delivers only that event | the same modifiers and `Wire` |
+| `data-events` | the multi-event declared set (`a,b,c`, raw values, no spaces, first-occurrence order). when present it is the declared set and the dispatched `event` is the browser's `event.type`; `data-event` still carries the first event | `.on([HTMLEvent], …)`, `Wire(_:on: [HTMLEvent])` or any wiring with more than one event |
+| `data-optimistic` | the render-time prediction payload applied in the click's own turn (`fragmentPatcher.patch(pred, null, true)`) | `.onOptimisticClick(predict:perform:)` |
+| `data-prevent-enter` | `"false"` opts a form control out of enter-to-submit (both the delegator's `Enter` default and `data-submit-on-enter`); a `textarea` or contenteditable target is exempt by default | form primitives |
 | `data-no-restore` | opts a control out of fragment value/checked/caret restoration | form primitives; the typed door is `NoRestore` via `.noRestore(_:)` |
-| `data-action` | the typed action identity of a descendant control (`family~verb~slots`); the engine reports it as `actionKey` on the event payload so a container handler decodes it | `.action(_:)` on a `DecodableAction`; read by `.onAction(_:id:on:)` |
+| `data-action` | the typed action identity of a descendant control (`family~verb~slots`); the engine reports the nearest `[data-action]` strictly below the component as `actionKey` on the event payload so a container handler decodes it | `.action(_:)` on a `DecodableAction`; read by `.onAction(_:id:on:)` |
+| `data-drop-passthrough` | for `dragover`/`drop` only: when the nearest wired ancestor does not accept the event, the delegator continues up the composed path to the nearest wired ancestor that both accepts it and carries this attribute. without the attribute the nearest wired ancestor is used unchanged | `DropPassthrough` via `.behavior(_:)` or `.dropPassthrough()` |
 | `data-dismiss` | the dismiss affordance a layer closes through (Escape and outside-click ordering); an open-stateful layer is armed only while its `data-open` holder is open | `Dismissible` and overlay components |
-| `data-theme` | the theme the page roots at; the pre-paint prelude and the engine both write it | `WebUIDocument` prelude, theme switcher |
-| `data-theme-choice` | a theme picker's mode; the engine reconciles `aria-pressed` and applies the choice | `WebUIShell`, theme picker components |
-| `data-scheme` | the colour scheme the page roots at | the pre-paint prelude |
-| `data-scheme-choice` | a scheme picker's mode (legacy spelling kept live) | `WebUIShell`, scheme pickers |
-| `data-webui-key` | keyed reconciliation: the engine remembers a node's state by this key across patches | `.webuiKey(_:)` |
-| `data-webui-transition` | `"off"` applies a patch synchronously, bypassing the view-transition wrapper | fragment patches / host policy |
-| `data-webui-island` | mounts a wasm capability island by name | `IslandView<I>` (`Island`/`InteractiveIsland`) |
-| `data-webui-island-resize` | `"true"` marks a resizable island | `IslandView<I>` for a conformer whose `resizes` is `true` |
+| `data-theme` | the theme the page roots at; the pre-paint prelude and the engine both write it | `WebUIDocument` prelude, `10-theme.js`, theme switcher |
+| `data-theme-choice` | a theme picker's mode; the engine reconciles `aria-pressed` and applies the choice | `ThemeChoice` behavior / generated `ClientAttribute.themeChoice` |
+| `data-scheme` | the colour scheme the page roots at | the pre-paint prelude (`HTMLDocument`), `10-theme.js` |
+| `data-scheme-choice` | a scheme picker's mode; the engine reads it beside the theme choice and reconciles `aria-pressed` | generated `ClientAttribute.schemeChoice`; engine read |
+| `data-webui-key` | keyed reconciliation: the engine remembers a node's state by this key across patches (ids match first in a morph, `data-webui-key` next) | `.webuiKey(_:)` |
+| `data-webui-transition` | `"off"` on the region or an ancestor applies a patch synchronously, bypassing the view-transition wrapper | fragment patches / host policy; generated `ClientAttribute.webuiTransition` |
+| `data-webui-island` | mounts a wasm capability island by name | `IslandView<I>` for an `Island` or `InteractiveIsland` |
+| `data-webui-island-resize` | `"true"` marks a resizable island (the engine re-renders at the measured container width) | `IslandView<I>` for a conformer whose `resizes` is `true` |
 | `data-webui-island-state` | the mount state the engine writes back (`mounted`, `unmapped`, …) | engine (written) |
 | `data-webui-island-memory` | the bytes the host committed to an island's linear memory after instantiate and after each frame — observability only, never read back | engine (written) |
-| `data-webui-gfx` | a canvas surface the graphics shim binds (`signature`, or an island canvas); its presence is what lazy-loads `webui-abi-gfx.js` for a page | `WebUISignature`; `CanvaWorkspace` |
-| `data-gfx-island` | the island name whose wasm module paints a `data-webui-gfx` canvas when the canvas is not a descendant of its region; the clipboard bridge uses it to find the sheet door (`webui_sheet_call`) | `SheetsLite` (engine read) |
-| `data-sheet-status` | the status line the sheet clipboard bridge writes (`copied n rows`, `pasted`, `clipboard denied`) after a Meta+C/Meta+V over a canvas whose island exports the sheet door | engine (written) |
-| `data-gfx-events` | opts a `data-webui-gfx` canvas into the client ABI's unified host events (`pointer`/`wheel`/`resize`/`action` channels); a canvas without it keeps the legacy 28-byte `CanvaInputFrame` | `CanvaWorkspace` (engine read) |
-| `data-webui-editor` | marks an editor surface (the island name is the value); its presence is what lazy-loads `webui-abi-editor.js` for a page. the shim binds a hidden `textarea` inside it as the IME proxy, draws the caret and selection on the `data-doc-overlay` canvas from the island's model geometry, and batches the minted `DocStep`s to the room | `DocsLite` (engine read) |
-| `data-doc-canvas` | the canvas an editor island paints its document into (the document display list) | `DocsLite` |
-| `data-doc-overlay` | the canvas the editor shim paints the caret, the selection and remote carets on — model geometry, never a DOM measurement | `DocsLite` (shim painted) |
-| `data-doc-proxy` | the hidden `textarea` the browser composes into; the shim commits it once, at `compositionend` | `DocsLite` (shim read) |
-| `data-doc-room` / `data-doc-peer` | the editor's collaboration room and the tab's peer id | `DocsLite` |
-| `data-doc-caret` / `data-doc-words` / `data-doc-digest` / `data-doc-meta` / `data-doc-remote` | the editor's status line: caret `block:offset`, word count, the first eight hex digits of the canonical document digest, block/character counts and the remote-peer count (shim written) | engine (written by the editor shim) |
+| `data-webui-gfx` | a canvas surface the surface shim binds; `"webgl2"` selects the WebGL2 backend, anything else the canvas2d backend. a `canvas[data-webui-gfx]` in the document is what lazy-loads `/ui/webui-abi-surface.js` for a page | `WebUISignature`, `CanvaWorkspace` (engine/shim read) |
+| `data-gfx-island` | the island name whose wasm module paints a `data-webui-gfx` canvas; the surface shim uses it when the canvas is not a descendant of its island region | `SheetsLite`, `DocsLite`, `CanvaWorkspace` (shim read) |
+| `data-gfx-events` | a declarative marker (value `host`) emitted on a canvas that reads the client ABI's unified host channels; no shipped shim branches on it today — the surface shim always sends the unified channels | `CanvaWorkspace` |
+| `data-sheet-status` | the sheet product's status line (rendered `ready` by `SheetsLite`); no shipped asset writes it at this tree | `SheetsLite` |
 | `data-webui-pump-drained` | how many continuations `webui_pump()` has drained for a capability kernel — observability only | engine (written) |
 | `data-webui-args` | the island's mount payload: `{"input": …}` for a string island, the base64 `{"frame": …}` for a typed one | `IslandView<I>` |
-| `data-island-input` | binds an input to an island region for local re-render | island input binding |
-| `data-island-action` | the local action a control fires: `webui_dispatch_event` reduces that region's state and patches only it, with no websocket frame | `.islandAction(_:)` on an `InteractiveIsland` |
-| `data-webui-state` | the client-state value the engine writes for a bound element | engine (written) |
-| `data-webui-status` | the connection-status chip mount point | engine (written) |
+| `data-island-input` | the element id of the island region an input belongs to: an `input` on it writes `args.value` into that region's `data-webui-args` and re-renders the region locally | island input binding |
+| `data-island-action` | the local action a control fires: `webui_dispatch_event` reduces that region's state and patches only it, with no websocket frame | `.islandAction(_:)` on a `DecodableAction` inside an island region |
+| `data-webui-state` | the connection state the engine mirrors onto `[data-webui-status]` chips (`connected` or `reconnecting`) | engine (written) |
+| `data-webui-status` | the connection-status chip mount point | `WebUIShell` (engine writes `data-webui-state` on it) |
 | `data-perf-tier` | the client tier the engine decided at boot: `constrained` when `navigator.deviceMemory <= 2` or `navigator.hardwareConcurrency <= 4`, else `full` (engine-written on `<html>` before the body parses; exposed as `WebUIEngine.perfTier`) | engine (written) |
 | `data-split-pane` | marks a split view's root; the binder reads the orientation, constraints, default ratio and storage key from the same element | `WebUISplitView` |
 | `data-split-orientation` | `horizontal` / `vertical` | `WebUISplitView` |
@@ -88,7 +171,7 @@ stays functional — it never sees a second protocol or a second name.
 | `data-split-collapse` | `leading` / `trailing`: the sash's collapse toggle for that pane | `WebUISplitView` |
 | `data-split-collapsed` | presence while a pane is collapsed (engine-written; the value names the pane) | engine (written) |
 | `data-split-dragging` | presence while the sash is being dragged (engine-written) | engine (written) |
-| `data-virtual-list` | marks a virtualized list's scroller; the binder reads the row geometry/count from the same element and paints the visible window. the geometry is `VirtualViewport`'s (the window arithmetic in `WebUIWire`); `LazyVStack` is the shipped non-virtualized list | the host's virtualized list (derived from `VirtualViewport`) |
+| `data-virtual-list` | declared to `.a11yExt`; marks a virtualized list's scroller. **shipped-state note:** at this tree `features/a11y-ext.js` binds no `data-virtual-*` behavior — the recycling binder exists only in the retired flat `webui-engine-ext.js`, which no live page requests, so these attributes are inert in the shipped shard (source drift reported) | the host's virtualized list (geometry from `VirtualViewport`; `LazyVStack` is the shipped non-virtualized list) |
 | `data-virtual-count` | the list's total row count | the host's virtualized list |
 | `data-virtual-item-height` | the uniform row height in px | the host's virtualized list |
 | `data-virtual-overscan` | how many rows the window keeps on each side of the visible range | the host's virtualized list |
@@ -99,7 +182,7 @@ stays functional — it never sees a second protocol or a second name.
 | `data-virtual-row` | one recycled row shell; the binder reuses slots rather than creating rows on scroll | the host's virtualized list (initial window), engine (recycled) |
 | `data-virtual-index` | the zero-based row a shell currently renders (engine-rewritten on reuse) | the host's virtualized list (initial), engine (written) |
 | `data-virtual-label` | the row-content element whose text the binder renumbers from `data-virtual-format` | the host's virtualized list |
-| `data-webui-extension` | marks a sandboxed extension host; the runtime wires an iframe only when its rendered sandbox is exactly `allow-scripts` (no `allow-same-origin`, no top navigation, no popups) and mints a `MessageChannel` port only after an opaque-origin hello from that frame | `ExtensionHostView` |
+| `data-webui-extension` | marks a sandboxed extension host; the runtime wires an iframe only when its sandbox allows scripts and carries none of `allow-same-origin`, top navigation, popups or modals, and mints a `MessageChannel` port only after an opaque-origin hello from that frame | `ExtensionHostView` |
 | `data-ext-id` | the extension's slug: the hello must name it, and the two page sinks are keyed by it | `ExtensionHostView` |
 | `data-ext-capabilities` | the grant list, space separated — `readDocument`, `writeSelection`, `notify`. a method outside the list, or outside the closed vocabulary, is refused and counted | `ExtensionHostView` (from `ExtensionManifest`) |
 | `data-ext-state` | the connection state the runtime writes: `idle`, `connected` or `refused` | engine (written) |
@@ -107,6 +190,10 @@ stays functional — it never sees a second protocol or a second name.
 | `data-ext-denied` | how many undeclared rpc calls this extension has made | engine (written) |
 | `data-webui-extension-output` | the page-declared sink `writeSelection` writes into: text by `textContent`, markup through `WebUIEngine.sanitize` | page author |
 | `data-webui-extension-status` | the page-declared status line `notify` writes into (text only) | page author |
+| `data-doc-meta` | document-product metadata marker; `DocsLite` emits it with `data-doc-status`, `data-doc-canvas`, `data-doc-peer`, `data-doc-room` and `data-doc-hint`; no shipped JS reads the `data-doc-*` family now that the editor shim is gone (`webui-abi-surface.js` is the one surface asset) | `DocsLite` |
+| `data-doc-canvas` / `data-doc-peer` / `data-doc-room` | the editor product's canvas marker, peer id and collaboration room | `DocsLite` |
+| `data-doc-status` / `data-doc-hint` | the editor product's status and hint lines (rendered initial values) | `DocsLite` |
+| `data-tone` | the toast's tone, when the host's `toast(message, tone)` door is given one; removed when no tone is passed. no shipped behavior passes a tone today (copy and extension toast calls use the one-argument form) | engine (written on `[data-webui-toast]`) |
 
 ## the canonical behavior vocabulary
 
@@ -117,19 +204,19 @@ control.
 
 | behavior | attribute(s) | value |
 |---|---|---|
-| `ScrollFollow` | `data-follow` | `bottom` (stick while at the bottom, release on upward movement) or `off` |
-| `ScrollFollow` (state) | `data-follow-state` | `away` while the reader is detached — the state that shows the jump control (engine-written). evaluated on every patch kind, including appended and streamed-text batches; first bind evaluates the mount position |
+| `ScrollFollow` | `data-follow` | `bottom` (stick while at the bottom, release on upward movement) or `off` (the binder returns immediately; the value states a policy, it is not an absence). the region may be laid out `flex-direction: column-reverse` — see "`data-follow` geometry and state" below |
+| `ScrollFollow` (state) | `data-follow-state` | `away` while the reader is detached — the state that shows the jump control (engine-written). set by the scroll listener and by the after-patch pass: distance from the reading edge `<= 24px` removes the attribute, more sets it. the memo is captured before every fragment batch and re-applied after it (including append and text batches), so a patch keeps a detached reader detached and a following reader at the reading edge; first bind evaluates the mount position |
 | `ScrollKey` | `data-scroll-key` | a per-region key whose scroll position survives a patch |
-| `ReadingKeys` | `data-reading-keys` | presence on a focusable (`tabindex="0"`) scrolling region: `ArrowUp`/`PageUp` scroll it, `Home`/`End` go to the top/the bottom, and `Escape` returns to the live tail only while no layer is open. deliberately not a plural of `data-scroll-key` — that name remembers an offset across a patch, this one moves the offset from the keyboard |
-| `SelectionQuote` | `data-selection-quote` | `<component-id>|<label>` on a region a reader may quote from: a non-collapsed selection wholly inside it raises the engine's floating pill (its text is `label`), and activating the pill sends `{payload: <selected text>}` to `component`. the label must not contain `|`. one pill serves the page (a reader has one selection); it hides on scroll, resize, collapse, or a selection that leaves the region |
+| `ReadingKeys` | `data-reading-keys` | presence on a focusable (`tabindex="0"`) scrolling region: `ArrowUp`/`PageUp` scroll it by 40px / one client height, `Home`/`End` go to the top/the bottom, and `Escape` returns to the live tail only while no layer is open. deliberately not a plural of `data-scroll-key` — that name remembers an offset across a patch, this one moves the offset from the keyboard |
+| `SelectionQuote` | `data-selection-quote` | `<component-id>|<label>` on a region a reader may quote from: a non-collapsed selection wholly inside it (and not inside an input, textarea or `[contenteditable="true"]`) raises the engine's floating pill (its text is `label`), and activating the pill sends `{payload: <selected text>}` to `component`. the label must not contain `|` (a value with no `|` uses `Reply with Section`). one pill serves the page (a reader has one selection); it hides on scroll, resize, collapse, or a selection that leaves the region |
 | `ScrollTo` | `data-scroll-to` | the element id to scroll to, with the 1.4 s flash contract; an empty value scrolls the document to the top |
 | `ScrollTo` (flash) | `data-scroll-flash` | presence while the scroll-to target flashes (engine-written, removed after 1400 ms) |
-| `DraftIdentity` | `data-draft-id` | the draft key a control's unsubmitted value is remembered under. **pairing:** the same control may also carry `data-draft-value`, the server-rendered text (`DraftSeed`). on a patch that changes the identity the seed wins — it replaces the field's value and rewrites the store under the new key — because the reader's unsubmitted text belonged to the old draft. on a patch that keeps the identity the reader's keystrokes and the store are left alone, and an empty field still restores from the store. **clear on submit:** a control carrying both `data-clear-on-submit` and this attribute has its store entry (`webui-draft:<identity>`) removed when the form submits, so the replacing patch that answers the submit cannot refill the field from the store — the control and the store are cleared together |
+| `DraftIdentity` | `data-draft-id` | the draft key a control's unsubmitted value is remembered under (`sessionStorage` key `webui-draft:<identity>`). **pairing:** the same control may also carry `data-draft-value`, the server-rendered text (`DraftSeed`). on a patch that changes the identity the seed wins — it replaces the field's value and rewrites the store under the new key — because the reader's unsubmitted text belonged to the old draft. on a patch that keeps the identity the reader's keystrokes and the store are left alone, and an empty field still restores from the store. **clear on submit:** a control carrying both `data-clear-on-submit` and this attribute has its store entry (`webui-draft:<identity>`) removed when the form submits, so the replacing patch that answers the submit cannot refill the field from the store — the control and the store are cleared together |
 | `DraftSeed` | `data-draft-value` | the server-rendered draft text that seeds the field when the identity changes (see the pairing above). read inside the draft binder — not its own dispatch key. an empty seed clears the field on an identity change, and a seed with no identity on the control is inert: the engine iterates `[data-draft-id]` only |
 | `FocusReturn` | `data-focus-return` | the id to return focus to after a patch (empty = the element itself). activation — a click, or `Enter`/`Space` — on an element carrying the attribute records the id it names, keyed by the element's own id, and the record is only strings, so it survives the element's removal; after a patch, an element that carried the attribute and no longer resolves hands focus to the id it named (the "closed by a server round-trip" path, not Escape). covers `button` as well as `[tabindex]`: a focused button replaced by its own region patch is restored by id like any non-input that carries one. **inside a `.modal-overlay` the declaration on the close control wins over the engine's pre-dialog memory** (the control that held focus before the dialog): after the dialog goes, focus goes to the declared id **while that id still resolves**, and the memory is the fallback when it does not. the declaration is read when focus enters the overlay, so a close control needs no id of its own for this to work |
 | `FocusInto` | `data-focus-into` | the id to focus inside a region a patch has just inserted or replaced (empty = the region itself). the binder takes focus only while the live one is vacant (`body`/null) or sits **outside** the region — a field the reader is already using inside it is never yanked. a target with **no intrinsic focusability** (`div`, `section`, the region itself) gets `tabindex="-1"`, the same door `data-skip-to` uses, so naming a `div` is not a dead promise; a target that is focusable on its own — `a[href]`, `button`, `input`, `select`, `textarea`, `[tabindex]` — is focused and stamped with **nothing**, because `-1` would take it out of the tab order it already belongs to. runs in the bind pass (boot, and after every patch that inserts or replaces the region); the `data-focus-return` restore runs after that pass, so a focus-return declaration wins when both would fire |
 | `FocusOnAppear` | `data-focus-on-appear` | presence; focus the element and put the caret at the end when it appears — on boot when it is already rendered, and after a patch that inserts or replaces it (a new-chat composer, a form fragment). the guard is stricter than `data-focus-into`'s and deliberately narrower: focus is taken only when **nothing** holds it (`body`/null), so a reader mid-field is never interrupted by a re-render. `preventScroll` keeps a boot-time bind from moving the document. precedence: `data-focus-into` wins when both sit on the same element, and `data-focus-return` wins over both (it restores after the bind pass) |
-| `DismissStack` | `data-dismiss` | presence marks a layer; the engine orders Escape and outside-click. **arming:** when the element's open state lives on itself (`data-open`) or on a drawer root that names it (the ancestor whose id a `data-drawer-toggle` in that ancestor's subtree names — a `.drawer` and its `.drawer__panel`), it is a layer only while the holder carries `data-open`: it registers when the holder opens and unregisters when it closes, through one `MutationObserver` on `data-open`. without any holder (a toast, a permanently visible dismissible) the bind-time registration is unchanged, so Escape and outside-click behave exactly as before |
+| `DismissStack` | `data-dismiss` | presence marks a layer; the engine orders Escape and outside-click. **arming:** when the element's open state lives on itself (`data-open`) or on a drawer root that names it (the ancestor whose id a `data-drawer-toggle` in that ancestor's subtree names — a `.drawer` and its `.drawer__panel`), it is a layer only while the holder carries `data-open`: it registers when the holder opens and unregisters when it closes, through one `MutationObserver` on `data-open`. a control element (`button`, `a`, `input`, `select`, `textarea`, `[role=button]`) never becomes a layer. without any holder (a toast, a permanently visible dismissible) the bind-time registration is unchanged, so Escape and outside-click behave exactly as before |
 | layer open state | `data-open` | presence while a client-owned panel is open (engine-written). CSS keys on `[data-open]` — never on a class — and the attribute's absence is the closed state. `.combo__panel` is hidden unless it carries the attribute: the field's focus opens it, typing keeps it open, and a selection, `Escape` or an outside click closes it. `.drawer` is the same state one level up: below 860px the root is off-canvas unless it carries the attribute, and the drawer's scrim, its close control and any host `data-drawer-toggle` flip it without a round-trip. not a dispatch key: the binders write it, `closeLayer` clears it |
 | `AnchorPlacement` | `data-anchor` | `<side> <align> <offset> <flip> <padding>` — the declared placement the extension resolves against the viewport at open time and on scroll/resize. `side` is `top`/`bottom`/`left`/`right` or the logical `leading`/`trailing` (resolved under the anchor's direction), `align` is `start`/`center`/`end`, `offset` is the gap in css pixels, `flip` is `flip`/`none` (whether the side may change on overflow; the layer always shifts inside `padding`), and `padding` is the viewport collision padding. the CSS path uses `anchor-name`/`position-anchor`/`position-area` with `flip-block`/`flip-inline` try-fallbacks; the JS fallback resolves the same declaration when anchor positioning is unavailable |
 | anchor target | `data-anchor-to` | the id of the element a placed layer resolves against. absent, the engine uses the trigger that opened it (a cursor-anchored layer uses the pointer instead) |
@@ -142,19 +229,19 @@ control.
 | overlay strategy | `data-webui-anchor-mode` | `css`, `js` or `cursor` — which resolver placed the layer (engine-written). a probe reads it to prove the supported path did not silently fall back |
 | overlay layer | `data-webui-layer` | `popover` or `positioned` — how the layer was promoted (engine-written). `popover` means the native `popover="manual"` Top-Layer path; `positioned` is the explicit fixed-position fallback |
 | `SplitPane` | `data-split-pane` | the root a sash divides, with its geometry declared on the same element: `data-split-orientation` (`horizontal`/`vertical`), `data-split-ratio` (the leading pane's percent), `data-split-default` (double-click reset), `data-split-min`/`data-split-max`, and `data-split-storage` (persist under `webui-split:<key>`). `data-split-grip` is the focusable separator: pointer drag with capture, arrows move it 16 px, `Home`/`End` go to the constraints, a double-click resets, and `data-split-collapse` (`leading`/`trailing`) toggles `data-split-collapsed` and restores the prior ratio. `data-split-ratio`/`data-split-collapsed`/`data-split-dragging` are engine-written |
-| `VirtualList` | `data-virtual-list` | a virtualized list's scroller, with `data-virtual-count`, `data-virtual-item-height`, `data-virtual-overscan` and `data-virtual-page-height` on the same element. the sizer is capped at the page height and the `data-virtual-window` layer is translated so the scrollbar remains a continuous map of the whole list; only the visible rows plus overscan exist, in `data-virtual-row` shells the binder recycles (updating `data-virtual-index`, `aria-posinset`/`aria-setsize`, and any `data-virtual-label` from `data-virtual-format`) rather than recreating. `WebUIVirtualList` (the component that used to emit this shape) was removed in `12.0`; the window arithmetic is `VirtualViewport`, and `LazyVStack` is the shipped non-virtualized list |
+| `VirtualList` | `data-virtual-list` | a virtualized list's scroller, with `data-virtual-count`, `data-virtual-item-height`, `data-virtual-overscan` and `data-virtual-page-height` on the same element. the sizer is capped at the page height and the `data-virtual-window` layer is translated so the scrollbar remains a continuous map of the whole list; only the visible rows plus overscan exist, in `data-virtual-row` shells the binder recycles (updating `data-virtual-index`, `aria-posinset`/`aria-setsize`, and any `data-virtual-label` from `data-virtual-format`) rather than recreating. **shipped-state note:** at this tree the binder lives only in the retired flat `webui-engine-ext.js`; `features/a11y-ext.js` does not register it, so the consequences above are not live in the shipped shard (`WebUIVirtualList` was removed in `12.0`; the window arithmetic is `VirtualViewport`, and `LazyVStack` is the shipped non-virtualized list) |
 | `DrawerToggle` | `data-drawer-toggle` | the id of the drawer root a control opens and closes. a click flips `data-open` on `#<id>` with no round-trip: opening moves focus into `.drawer__panel` (its first focusable, else the panel itself through `tabindex="-1"`), and closing returns focus to the toggle that opened the drawer. `preventDefault()` always, so an anchor toggle never navigates; at 861px and wider the control is inert and the drawer keeps its static rail form. the drawer's own scrim and close control carry the attribute too |
 | `Reorder` | `data-reorder` | the hidden input id the engine writes the new order into |
 | `Clipboard` | `data-copy` | text to copy (empty = the element's own text). a copy control inside a `<summary>` takes the activation: the click copies and does **not** toggle the disclosure — the binder's `preventDefault()` is what keeps the two consequences apart. **the toast reports what happened:** `Copied` only when the write landed — `navigator.clipboard.writeText` resolved, or, on a host with no Clipboard API, the legacy `execCommand('copy')` returned true. a rejected `writeText` toasts `Copy failed` and is **not** retried through the legacy path (a refusal is an answer, not a fallback trigger), and a host where neither path works toasts `Copy failed` too. **multi-mime:** when the element also carries `data-copy-rich`, the binder writes one `ClipboardItem` carrying `text/plain` (the `data-copy` value) plus the richer type; a host without `ClipboardItem`, or one that rejects the type, falls back to `writeText` (and then to `execCommand`), so the plain half always lands |
 | `Clipboard` (rich) | `data-copy-rich` | the second representation, `<mime>\|<payload>` — `text/html\|<b>hi</b>`, `text/markdown\|# hi`. the prefix must match `text/*`; a value whose prefix is not a mime is a `text/html` payload verbatim, so a caller with only html need not spell the prefix. read inside the copy binder — not its own dispatch key |
 | `DragSource` | `data-drag-source` | the group whose id-bearing direct children are draggable. a `dragstart` on such a child records the drag (`application/x-webui-drag` plus `text/plain` = the child id) and marks it `data-dragging`. the child needs an id — an id-less child is not a drag item |
 | `DropTarget` | `data-drop-target` | the group this container accepts. while a drag from the same group is over it, the engine prevents the default (so the drop fires), marks the target `data-drop-active`, paints one fixed-position drop line (`.webui-drop-line`) at the insertion point between id-bearing children, and auto-scrolls the nearest scrollable ancestor while the pointer sits within 28px of the container's top/bottom edge. a drop moves the dragged child to that point; a target naming another group is ignored |
-| `DropTarget` (order) | `data-drop-input` | the hidden input a drop writes the group's arrangement into: one json object, `{"<container-id>": ["<child-id>", …]}`, followed by a `change` event — the same wire `Reorder` uses. read inside the drop binder — not its own dispatch key. absent, the drop still moves the card locally |
+| `DropTarget` (order) | `data-drop-input` | the hidden input a drop writes the group's arrangement into: one json object, `{"<container-id>": ["<child-id>", …]}` keyed by every id-bearing container in the same group, followed by a `change` event — the same wire `Reorder` uses. read inside the drop binder — not its own dispatch key. absent, the drop still moves the card locally |
 | drag state | `data-dragging` | presence on the child being dragged (engine-written; removed on drop or dragend) |
 | drop state | `data-drop-active` | presence on the target the drag is over (engine-written; removed on leave, drop or dragend) |
 | `TableEnhance` | `data-table-enhance` | `sort`, `filter`, or `sort filter` |
 | `TableEnhance` (filter) | `data-table-filter` | the filter input inside the enhanced region (engine-read) |
-| `FilterList` | `data-filter-list` | presence (the region's own `input`) or the field that carries the query — a selector or a bare id, for a field outside the region. the items `[role=option]` / `[role=menuitem]` / `.command-palette__item` inside the region are filtered by case-insensitive substring, hiding non-matches. a source that does not resolve is inert. **token form:** the value is `prefix\|source` when the region declares a token prefix (`FilterList(source:token:)`, e.g. `/\|#composer`; a prefix with no source is `/\|`, so the two parts are never ambiguous). the query is then the last whitespace-delimited token **before the field's caret** with the prefix stripped, the panel carries `data-open` only while that token starts with the prefix, and a selection replaces that whole token — prefix included — with the template's output. an empty/whitespace token, or one without the prefix, closes the panel and leaves every item visible. a value with no `\|` is the whole-field form above, byte-identical to 2.17.0. **the keyboard half:** the gated form is a menu driven from the field — while the panel is `data-open` and a row is highlighted, `Enter` inside the source field selects that row and never reaches the form (a composer that submits on `Enter` inserts the command instead of sending the half-typed one), and `ArrowDown`/`ArrowUp` move the highlight over the **visible** rows only. the highlight is `data-highlight` on the one lit row plus `aria-activedescendant` on the field naming it; it is established on the first visible row when the panel opens or the query changes, cleared when the panel closes or a row is selected, and never written for the whole-field form |
+| `FilterList` | `data-filter-list` | presence (the region's own `input`) or the field that carries the query — a selector or a bare id, for a field outside the region. the items `[role=option]` / `[role=menuitem]` / `.command-palette__item` inside the region are filtered by case-insensitive substring, hiding non-matches. a source that does not resolve is inert. **token form:** the value is `prefix\|source` when the region declares a token prefix (`FilterList(source:token:)`, e.g. `/\|#composer`; a prefix with no source is `/\|`, so the two parts are never ambiguous). the query is then the last whitespace-delimited token **before the field's caret** with the prefix stripped, the panel carries `data-open` only while that token starts with the prefix, and a selection replaces that whole token — prefix included — with the template's output. a query whose last token is empty or lacks the prefix closes the panel and leaves every item visible; a bare prefix token opens it with every item visible. a value with no `\|` is the whole-field form above, byte-identical to 2.17.0. **the keyboard half:** the gated form is a menu driven from the field — while the panel is `data-open` and a row is highlighted, `Enter` inside the source field selects that row and never reaches the form (a composer that submits on `Enter` inserts the command instead of sending the half-typed one), and `ArrowDown`/`ArrowUp` move the highlight over the **visible** rows only. the highlight is `data-highlight` on the one lit row plus `aria-activedescendant` on the field naming it; it is established on the first visible row when the panel opens or the query changes, cleared when the panel closes or a row is selected, and never written for the whole-field form |
 | `FilterInsert` | `data-filter-insert` | the id of the field a selected item is written into. read inside the filter binder — not its own dispatch key |
 | `FilterTemplate` | `data-filter-template` | the text an inserted selection takes; `{value}` is the item's trimmed text, every occurrence replaced. **pairing:** a template with no insert is inert, an insert with no template is inert — the three filter write-back attributes are one consequence |
 | `FilterClear` | `data-filter-clear` | presence: before the insert, the engine strips the run of non-whitespace immediately before the destination's caret — the token the reader was typing — and inserts at that point. `selectionStart`/`selectionEnd` place the insert; a field without selection support appends |
@@ -162,7 +249,7 @@ control.
 | `TickingLabel` | `data-reltime` | ms epoch; the relative-time ladder paints the label |
 | `TickingLabel` (elapsed) | `data-started` + `data-elapsed` | ms epoch + presence; the elapsed clock paints `floor(s/60):SS` |
 | `Disclosure` | `data-preserve-open` | presence marks a `<details>` whose `open` state survives a patch |
-| `InlineEdit` | `data-inline-edit` | presence; local edit entry (no round-trip), save through the server |
+| `InlineEdit` | `data-inline-edit` | presence; local edit entry (no round-trip): a click on the region (not on a button/anchor) sets `data-editing` and focuses the region's input/textarea; `Escape`, a `type="button"` control, or the enclosing form's submit clears `data-editing`. **save:** a click on `button.inline-edit__check` or `button[id$="-save"]` inside the region captures the nearest `.inline-edit__input` (else `input, textarea`) value and dispatches through that save control's own `data-component-id`/`data-event` pair (via the delegator's `sendFrame` funnel) with payload `{value}`, before the normal click delegation; the save control's handler reads it as `event.value ?? ""` (`EventData.value`) |
 | `InlineEdit` (mode) | `data-editing` | presence while the control is in local edit mode (engine-written) |
 | `Clipboard` (toast) | `data-webui-toast` | the engine-owned toast element a copy consequence mounts (engine-written) |
 | `Roving` | `data-roving` | presence; one tab stop for the group, arrow keys move it. **the group counts only kids a reader can reach:** a kid that is not rendered — `display:none`, `visibility:hidden`, zero client rects, or inside a collapsed `<details>` (`content-visibility:hidden`, measured with `checkVisibility` where the engine has it) — is skipped by both the tab stop and the arrow walk, so collapsing the bucket that holds the active row leaves the group reachable. the skipped kids still carry an explicit `tabindex="-1"`, so re-opening the bucket cannot add a second tab stop. a group with **nothing** rendered (a combo panel before its first open is `display:none`) keeps the full set: the mount-time tab stop has to exist before the panel is shown |
@@ -173,19 +260,45 @@ control.
 | form semantics (number) | `data-clamp` | `min,max` — the accepted numeric range |
 | upload destination | `data-upload-into` | the typed destination as a **relative directory**: `attachments` or `docs/x` (no scheme). the engine composes `<directory>/<name>` into `X-Upload-Path`, and the route's `200 {path}` answer is authoritative |
 | upload name template | `data-upload-name-template` | optional filename template the engine resolves before composing the path: `{name}`, `{ext}`, `{ts}`, `{seq}`; unknown tokens stay literal. read inside the upload binder — not its own dispatch key |
-| upload route | `data-upload-to` | the route the engine posts the body to (`/upload` by default) |
-| upload (chunked) | `data-upload-chunk` | the slice size in bytes for the resumable transport: presence switches the zone from one `POST` to `init`/`PATCH`/`complete` against `data-upload-to` (clamped to `[1024, 1048576]`, default 65536). a chunk is the unit a killed connection costs — the client re-`init`s and continues from the offset the server kept, and the file's digest is sent at completion. read inside the upload binder — not its own dispatch key |
-| upload (chunk state) | `data-webui-upload-id`, `data-webui-upload-sha256`, `data-webui-upload-paused` | a chunked tray row's session id, the server-verified digest it completed with, and the presence-of-pause mark (engine-written). the pause control flips `data-webui-upload-paused` and stops the next slice; `Resume` continues from the store's offset |
+| upload route | `data-upload-to` | the route the engine posts the body to (`/upload` by default for the single-`POST` path, `/__upload` for the chunked path) |
+| upload (chunked) | `data-upload-chunk` | the slice size in bytes for the resumable transport: presence switches the zone from one `POST` to `init` (`POST <base>/init`), `PATCH <base>/<id>` and `complete` (`POST <base>/<id>/complete`) against `data-upload-to` (clamped to `[1024, 1048576]`, default 65536). the server's `init` answer carries the session id, the offset it already has and the chunk size to use; a failed chunk is attempted up to three times with backoff and then re-`init`s, continuing from the offset the server reports. at completion the client hashes the file (SHA-256) and sends `X-Upload-SHA256`; the `complete` answer's `sha256` is authoritative. read inside the upload binder — not its own dispatch key |
+| upload (chunk state) | `data-webui-upload-id`, `data-webui-upload-sha256`, `data-webui-upload-paused` | a chunked tray row's session id, the server-verified digest it completed with, and the pause mark (`""` while paused, `"false"` after resume). the pause control flips the mark and holds the next slice in the in-memory loop; `Resume` releases it at the offset already received |
 | upload picker opt-out | `data-no-upload-pick` | presence on a subtree inside a zone: a click there never opens the file picker — for controls that live inside a container zone |
 | upload (drag state) | `data-upload-active` | presence on the zone while a drag is over it (engine-written, empty value). cleared on `dragleave` only when the pointer truly exits — a leave whose related target is still inside the zone keeps the mark, so crossing the zone's own children never flickers; cleared on `drop` and on a document-level `dragend` (a real `dragend` fires on the drag SOURCE, so the zone never hears it directly). `dragover` stays prevented either way: the affordance is additive, and the sheet styles it with `[data-upload-active]` |
 | upload (tray) | `data-webui-upload-tray` | the tray the transport mounts and owns (engine-written) |
-| file save | `data-webui-save` | presence on a control that saves a served resource. `data-save-from` names the url (an `href` is the fallback), `data-save-name` the suggested filename. the File System Access picker opens first and the fetch is written through `createWritable`, so a multi-MB asset never exists as one array; a host without the picker (or a refused one) falls back to an `<a download>` click. `data-save-state` records what happened: `saved`, `fallback`, `cancelled` (engine-written) |
-| file open | `data-webui-open` | presence on a control that opens a file into a drop zone. `data-open-into` names the zone (a selector; absent, the nearest `[data-upload-into]` ancestor). the picker's `File` goes straight to the zone's uploader — including the chunked one — so a desktop open and a drag-drop share one transport; a host without the picker clicks the zone's `<input type=file>`. `data-open-state` records `opened`, `fallback`, `cancelled`, `unavailable` (engine-written) |
+| file save | `data-webui-save` | **probe-only at this tree:** the upload shard does not register this behavior; `Sources/WebUIProbe/ProbeAssets.swift` ships `data-webui-save`/`data-webui-open` beside the media probe page as its `probe-media` module (token declared under `upload` in `client-features.txt`). where that module runs: presence on a control that saves a served resource; `data-save-from` names the url (an `href` is the fallback), `data-save-name` the suggested filename; the File System Access picker opens first and the fetch is written through `createWritable`; a host without the picker (or a refused one) falls back to an `<a download>` click; `data-save-state` records `saved`, `fallback`, `cancelled` (written) |
+| file open | `data-webui-open` | **probe-only at this tree** (same `probe-media` module): presence on a control that opens a file into a drop zone; `data-open-into` names the zone (a selector; absent, the nearest `[data-upload-into]` ancestor); the picked `File` goes to `window.WebUIEngine.upload.file(zone, file)` when the upload shard registered it, else the zone's own `<input type=file>` is clicked; `data-open-state` records `opened`, `fallback`, `cancelled`, `unavailable` (written) |
 | upload (state) | `data-webui-upload-state` | a tray row's state: `uploading`, `done`, `error`, `cancelled` (engine-written) |
 | `BindText` | `data-bind-text` | the client-state path whose value becomes the element's text content. bound once at bind time with the current value, then on every write to exactly that path — a `state` frame or any host `State.set` updates the node in place, with no fragment patch and no re-render. the path is dotted (`user.name`) and read through the store's prototype-denying lookup, so `__proto__`/`constructor`/`prototype` resolve to nothing |
 | `BindAttr` | `data-bind-attr` | `attribute:path` — the attribute the binder writes from that state path. an empty state value removes the attribute (no stale `title=""`). several pairs may ride one attribute, comma-separated (`title:user.name,aria-label:user.label`), because an element carries only one `data-bind-attr` |
 | `BindStyle` | `data-bind-style` | `property:path` — one inline-style property (`color`, `--meter-fill`) written from that state path; an empty value removes the property, so the element's own stylesheet rule is in charge again. comma-separated pairs allowed |
 | `BindClass` | `data-bind-class` | `class:path` — a truthy state adds the class token, a falsy one removes it. `false`, `0`, `""` and the strings `"false"`/`"0"` are falsy, because a `state` frame carries strings and `"false"` must not read as a set class. comma-separated pairs allowed |
+
+### `data-follow` geometry and state
+
+`data-follow` carries a policy, not a geometry: the two Swift values are
+`bottom` (default) and `off`. `off` makes the binder return before attaching
+anything. For every other value the binder reads the element's computed
+`flex-direction`:
+
+- normal flow: distance from the reading edge is
+  `scrollHeight - scrollTop - clientHeight`; scrolling to the bottom sets
+  `scrollTop = scrollHeight`.
+- `column-reverse`: the visual bottom is `scrollTop === 0`, so distance is
+  `-scrollTop`; scrolling to the bottom sets `scrollTop = 0`.
+
+both the follow memo and the restore use the same direction-aware predicate, so
+the two axes agree. the threshold is 24px: within it the region follows (the
+scroll listener removes `data-follow-state`), beyond it the region is detached
+(`data-follow-state="away"` is set). Before each fragment batch the engine
+records, per element id, whether the element was within 24px; after the batch
+`syncFollow` re-applies that memo to every `[data-follow]` with an id outside a
+`[data-webui-island]` — at the edge it scrolls to the new reading edge and clears
+the state, detached it sets `data-follow-state="away"`. On first bind, an
+element with an id records the mount position and snaps to the reading edge if
+it is already within 24px; a patch then keeps the recorded policy. an element
+with **no id** still gets the scroll listener (state tracks the reader's
+position) but has no memo entry, so it is never auto-scrolled by `syncFollow`.
 
 ## modified clicks
 
@@ -202,24 +315,214 @@ button, div, id-less anchor — is dispatched.
 ## the declarative keymap
 
 a page declares its shortcuts as typed values in `RuntimeConfig(keymap:)`
-(`Keymap`/`KeyChord`/`Mod` in `WebUIWire`); the boot meta carries them as one
-compact table and the engine matches a keydown **synchronously**, in the same
-task, calling `preventDefault()` before any frame is queued. a match sends a
-`keymap` event frame — `{action, key, code, shiftKey, …, repeat, isComposing}` —
-to the binding's component, where `.on(.custom("keymap"), id:)` receives it.
+(`Keymap`/`KeyBinding`/`KeyChord`/`Mod` in `WebUIWire`); the boot meta carries
+them as one compact table and the engine matches a keydown **synchronously**, in
+the same task, calling `preventDefault()` before any frame is queued.
+`Keymap.resolved(for:)` resolves `primary` and drops a duplicate chord (first
+binding wins, input order preserved), `Keymap.match` walks the resolved rows,
+and `Keymap.encodedJSON()` emits the declared bindings as one compact array of
+objects —
+`key` or `code`, `mods` (omitted when empty, wire names `shift`/`control`/
+`option`/`command`/`primary`), `action`, `component`, and `"ignoresEditable":true`
+only for an opt-in binding. a match sends a `keymap` event frame —
+`{action, key, code, ctrlKey, shiftKey, altKey, metaKey, repeat, isComposing}` —
+to the binding's component through `sendFrame`, where `.on(.custom("keymap"),
+id:)` receives it.
 
 `Mod.primary` is the platform-relative accelerator: command on macOS, control
 elsewhere. the table carries `primary` unresolved and the engine resolves it
-from the page's `platform` hint (`"macos"`/`"other"`), falling back to the
+from the page's `platform` hint (`"macos"`/`"other"`; the engine's
+`platformIsMac` also accepts `mac`, `darwin`, `macintel`), falling back to the
 browser's own platform, so one page serves both conventions. matching is an
-**exact** modifier set — a chord with shift does not fire on a press without it.
+**exact** modifier set — a chord with shift does not fire on a press without it —
+and a chord on a `code` matches `event.code` exactly while a chord on a `key`
+compares single characters case-insensitively and named keys exactly; the first
+binding in table order that matches wins.
+
+**the editable-target guard:** a chord does not fire while the focused target is
+editable. the engine treats `INPUT`, `TEXTAREA`, `SELECT`, an element whose
+`isContentEditable` is true, and any target inside a `[contenteditable]` element
+as editable; a binding with `ignoresEditable == true` opts in to firing there
+(`KeyBinding(..., ignoresEditable: Bool = false)` — default `false` declines, so
+a "send" chord opts in with `true`; the wire carries the flag only when true, so
+the default table bytes are unchanged). the Swift matcher
+`Keymap.match(key:code:mods:isComposing:platform:editable:)` applies the same
+rule: `editable && !binding.ignoresEditable` skips the row.
+
 a keydown that is part of an IME composition (`isComposing`, or the legacy
 `keyCode === 229`) never matches and is never dispatched — a composition key is
-input for the IME, not a shortcut or an app keystroke — and a keydown inside
-`[data-webui-island]` never matches either: an island owns its own keys.
+input for the IME, not a shortcut or an app keystroke. a keydown whose default is
+already prevented (`event.defaultPrevented`) does not match, and a keydown
+inside `[data-webui-island]` never matches either: an island owns its own keys.
 
-the upload rows' transport — the headers, the route's json shape, the tray's
-DOM and class contract — is `Documentation/UPLOAD.md`.
+## the single `sendFrame` funnel
+
+every client-to-server JSON frame that reports an interaction passes through one
+funnel, `sendFrame(componentId, eventType, eventData)` in
+`designer/assets/engine/core/30-event-delegator.js`. it builds
+`{type: "event", component: componentId, event: eventType, data: eventData}`,
+adds `token: config.renderToken` when the page has a render token, and calls the
+injected transport `send` (`wsClient.sendMessage`). the call sites are the
+direct event dispatch, the keymap match, the debounced `input` flush, the
+throttled `wheel`/`scroll`/`timeupdate` flush, the inline-edit save (through the
+delegator's exported `sendEvent`, which is `sendFrame`), and the selection-quote
+pill; no module builds an `event` frame literal of its own. `sendNavigate(url,
+replace)` builds the one other client frame —
+`{type: "navigate", url, replace, token?}` — and is wired as the router's
+transport for `navigate`, link interception and `popstate`.
+
+The transport (`20-ws-transport.js`) is the single outbound path for all JSON
+frames:
+
+- **budget:** when `maxFrameBytes` is set, an oversized JSON frame or binary
+  frame is refused with `webui:frame-too-large` and not sent (the binary path
+  also refuses a header that is not 16 bytes with `webui:binary-refused`).
+- **queue and reconnect:** a frame sent while the socket is not open is queued
+  (JSON and binary queues each cap at `maxQueueSize`, default 1000, dropping the
+  oldest); queuing triggers `connect()`. on open the JSON queue flushes first,
+  then the binary queue; `hello` is sent with `buildStamp` when the page carries
+  one; reconnect attempts reset. a close schedules an exponential backoff
+  `min(1000 * 2^attempt, wsMaxReconnectDelay)` (default cap 30 s) multiplied by
+  a 0.5–1.5 jitter; `connect()` is idempotent while open or connecting.
+- **ping/pong:** every `wsPingInterval` (default 30 s) the client sends
+  `{type: "ping", token?}`; a missing pong within `wsPongTimeout` (default 60 s)
+  closes the socket and schedules a reconnect.
+- **render-token echo:** the token copied onto every `event`, `navigate` and
+  `ping` frame is `config.renderToken` (seeded from the boot meta and updated by
+  an incoming `{type: "token", token}` message). `hello` carries `buildStamp`
+  only.
+- **binary:** `wsClient.sendBinary(header, payload)` (exposed as
+  `window.ws_send_binary`) prepends a 16-byte header and rides the same queue,
+  budget and reconnect rules.
+- **incoming frames:** the dispatcher handles `update` (fragment patch +
+  modal-focus restore), `navigate`, `redirect`, `state` (one state-store path),
+  `reload`, `error`, `pong`, `token`, and re-emits any other message type on
+  `document` as a `CustomEvent` named for its type; `upgrade` flushes the queues
+  and reloads. input events debounce per `componentId:fieldKey` for
+  `debounceInputMs` (default 300 ms) with a `debounceMaxWaitMs` ceiling (default
+  1000 ms); a form submit flushes pending inputs for that form/component before
+  the submit frame; `wheel`/`scroll`/`timeupdate` coalesce to one frame per
+  animation frame; a click applies `data-optimistic` (`fragmentPatcher.patch`
+  optimistic with a 5000 ms rollback settle) before its frame is sent.
+
+## fragment patches: the sanitizer, the wrapper id, the ops
+
+an `update` message carries `{fragments, seq?}`; `fragmentPatcher.patch` drops a
+duplicate or out-of-order `seq` (must be greater than the last seen), coalesces
+queued `replace`/`morph`/`text` ops per id, and flushes. view transitions wrap
+a batch only when `document.startViewTransition` exists, reduced motion is not
+requested, every op is `replace`/`morph`/`remove`, no fragment sets
+`transition: false`, and no target sits inside a
+`[data-webui-transition="off"]` ancestor. the ops are `replace` (default),
+`append` (insert one child, optionally before an anchor id inside the container;
+an append whose first node is an element whose id already exists in the document
+is skipped),
+`text`, `morph` (reconcile the subtree in place: children match by `id` first,
+then `data-webui-key`, then tag/position; the root and its `id`/`data-component-id`
+are preserved), `setAttr`, `removeAttr`, `setStyle`, `toggleClass`, `setProp`,
+`reorder` (LIS-minimal child moves) and `remove`. an invalid fragment is logged
+and skipped; an op that throws is isolated so the rest of the batch still
+applies.
+
+**the sanitizer is a denylist over a parsed detached subtree, not an element
+allowlist.** `sanitizeFragment(html, el)` parses `html` with
+`Range.createContextualFragment` anchored on the target element (so the browser
+builds a detached fragment in that element's context), collects every element in
+it — including the contents of `<template>` elements, recursively — and then:
+
+- removes every `<script>` element;
+- removes every attribute whose name matches `/^on/i`;
+- for `href`, `src`, `action`, `formaction` and `xlink:href`, sets the value to
+  `""` when it is not a safe url. a url is unsafe when, after stripping control
+  characters (`U+0000`–`U+001F`, `U+007F`) and trimming spaces, it matches
+  `/^(javascript|data|vbscript):/i`.
+
+any other element or attribute survives — that is the denylist's consequence and
+why server markup must still be authored from typed views. the surgical ops have
+their own refusals: `setAttr` refuses `on*` names, `srcdoc` and unsafe url values
+(warn, no write); `setStyle` refuses a value containing
+`url(javascript:…)`/`url(vbscript:…)`; `setProp` accepts only the allow-list
+(`value`, `checked`, `disabled`, `readOnly`, `selected`, `hidden`, `open`,
+`textContent`, `scrollTop`, `scrollLeft`, `indeterminate`, `muted`, `volume`,
+`currentTime`); `toggleClass` refuses a whitespace class; `reorder` skips ids
+that are not children of the target.
+
+**the wrapper-id post-condition:** a `replace` re-parses the fragment and
+re-stamps the target id. if the replacement root's `id` differs from the target
+id, `replaceElement` sets `id` on the replacement root and logs one warning per
+id ("replacement for #id lacked id=… — re-stamped id on the replacement root");
+a region id is never silently lost. a replacement that drops the previous
+element's `data-component-id` logs one warning per anchor naming the lost routing
+anchor. an empty replacement removes the element. an optimistic `replace`/`morph`
+snapshots the element's outerHTML first and rolls it back after
+`optimisticSettleMs` when no confirming frame arrives.
+
+## fragment re-renders and `RenderContext`
+
+`RenderContext` is the environment one render pass runs under: the `router`
+(`EventRouter`), a `session` (`RenderSessionID`, default `.default`), the
+localized environment components read, and the innermost error-boundary record.
+it is a `@TaskLocal` (`RenderContext.current`). `RenderContext.resuming(_:session:)`
+builds the context used for an event dispatch or a fragment render: it installs
+the render environment and resumes the router's stored localized catalog for
+that session, so a component re-rendered from a handler speaks the locale the
+page rendered in. `WebUIServer` installs it with
+`RenderContext.$current.withValue(...)` around every page render, every
+`navigate` re-render, every `refresh` re-render and every `event` dispatch.
+
+id minting is per session:
+
+- a render pass is begun with `router.begin(session)` or `begin(session,
+  preservingRegistrations:)`; a new page route uses `beginStrict(session)`
+  (refusing a newcomer with a 503 at the session cap rather than evicting a live
+  page). `begin` resets the session's mint counters so a re-render mints the
+  same `i-<8 base36>` ids (one counter per session, starting at 0) and
+  registration is the same idempotent dictionary write;
+  `preservingRegistrations: true` (the `navigate` and `refresh` re-renders)
+  keeps the session's handler and fallback tables and resets only the counters
+  and LRU clock, so hand-wired registrations survive.
+- `context.nextComponentID()` mints through the router's per-session counter
+  (the counter value wrapped in an `IDToken`, spelled `i-<8 base36>`);
+  `nextElementID()` is the parallel element-id counter. under an `@IDScope` an unnamed binding mints
+  `scope.child(ordinal)` instead — the element's structural position, so two
+  renders of one subtree address the same components and two instances cannot
+  collide.
+- an explicit id is a property of the control: its `data-component-id`/
+  `data-event` pair ships on **every** render, inside a pass or not, and its
+  page-build registration persists in the router — which is what lets a
+  fragment re-rendered from inside a handler keep routing to the handler it was
+  built with. inside a pass the handler registers under that id; outside one the
+  pair still ships and `warnUnregisteredControl(_:element:)` names the id once.
+  an unnamed binding outside a pass has nothing to mint or register with: it
+  emits nothing and logs one warning. a duplicate component id in one pass, or
+  two bindings on one element, warns once (only the last/first routes, as the
+  warning says).
+
+## server delivery: diffs, document attributes, `PageSubscription`
+
+the server's re-render answers are shaped by the client's frame contract:
+
+- a re-render that reproduces the page byte for byte sends no frame. for a
+  non-full-page diff `diffFrame` returns `[]` when no tracked region changed —
+  including a render whose **only** delta is `<html lang>`/`<html dir>`: the
+  document-attribute change alone emits no `.document` frame because there is no
+  update frame to accompany it. when at least one region changed and the
+  document attributes also changed, the frames are `[.document(lang:dir:), .update(...)]`,
+  document first. clearing a previously set `lang` or `dir` cannot be expressed
+  on the wire and escalates to a full-page fallback. a full-page change answers
+  with a full page or a soft patch of the page region when the page carries one
+  (`WebUIServer.pageRegion`).
+- `PageSubscription` turns a store commit into at most one patch: it drops a
+  revision that is not newer than the last pushed one (out-of-order), calls
+  `loop.patch(in: context)` on the render context it was built with, and pushes
+  the resulting `PagePatch`. when the loop is busy (`patch` returns nil because
+  another render is in flight) it calls `onBusy` so the caller can schedule a
+  retry — the in-flight pass re-reads the revision before committing, so the
+  busy notification itself needs no patch. **`onBusy` defaults to `nil`: a
+  subscription constructed without one has no retry door and the busy revision
+  is dropped silently.** pass `onBusy` when a committed revision must never be
+  lost. `connect(for:)` returns `false` (nothing observed) when the store is at
+  its observer cap; the caller decides what to answer.
 
 ## client-state bindings are not fragment patches
 
@@ -232,8 +535,8 @@ region they are inert, like every other behavior (§19.1).
 
 ## engine-owned surfaces (not behavior vocabulary)
 
-two Phase 6 surfaces write DOM and state but are deliberately **not** behavior
-keys — a page never hand-writes them, and `.behavior(_:)` has no case for them:
+some surfaces write DOM and state but are deliberately **not** behavior keys — a
+page never hand-writes them, and `.behavior(_:)` has no case for them:
 
 - **`RuntimeConfig.devHUD`** — when a page sets it to `true`, the engine lazily
   fetches `/ui/webui-dev-hud.js` and mounts one overlay with frame timings, wasm
@@ -249,13 +552,15 @@ keys — a page never hand-writes them, and `.behavior(_:)` has no case for them
   does not consume is re-emitted on `document` as a `CustomEvent` named for its
   type** — the HUD's one listener is `dev-reload`, and a production page (no HUD
   fetched) simply never subscribes.
-- **canvas a11y mirrors** — `CanvasA11yMirror` serializes a non-visual tree
-  (`.webui-a11y-mirror` with `data-webui-a11y="<role>"`), and the graphics shim
-  reconciles it from the same frame the renderer painted. the mirror is bounded
-  to the visible window: a 1M-row sheet mirrors only the rows the frame carries,
-  not the sheet's model. `aria-activedescendant` tracks the active grid cell;
-  document mirrors expose `role="document"` with heading/paragraph/list/code
-  blocks. neither surface changes the behavior vocabulary or its dispatch set.
+- **canvas a11y mirrors** — the surface shim (`/ui/webui-abi-surface.js`)
+  reconciles a non-visual tree inside a region's `[data-webui-a11y]` element
+  (`.webui-a11y-mirror` with `data-webui-a11y="<role>"`) from the same frame the
+  renderer painted; `CanvasA11yMirror` serializes that tree on the server. the
+  mirror is bounded to the visible window: a 1M-row sheet mirrors only the rows
+  the frame carries, not the sheet's model. `aria-activedescendant` tracks the
+  active grid cell (`data-a11y-key` / `data-a11y-active`); document mirrors
+  expose `role="document"` with heading/paragraph/list/code blocks. neither
+  surface changes the behavior vocabulary or its dispatch set.
 
 ## the migration seam
 
@@ -263,9 +568,10 @@ Two engine hooks are the only client seam a consumer may use while adopting
 the vocabulary, and both are temporary:
 
 - `WebUIEngine.on.afterPatch(fn)` — called after a fragment patch applies.
-- `WebUIEngine.on.ready(fn)` — called once the page is live; with the split
-  engine it fires after the extension asset settles (loaded or failed), so a
-  behavior never races the first patch.
+- `WebUIEngine.on.ready(fn)` — called once the page is live, after the boot
+  pass has settled (the feature shard's `install()` has run at init when a
+  shard was linked, and the initial `apply(document)` has run), so a behavior
+  never races the first patch.
 
 They are supported through `2.10.0`, deprecated at `3.0.0`, and removed later.
 App code must not register on them: they exist for migration and for framework
@@ -275,16 +581,18 @@ request** — a ledger row and a slice — not a supported seam.
 ## changing the vocabulary
 
 1. add the behavior as a Swift type whose `AttributeRepresentable.name` is the
-   attribute, and emit it through `.behavior(_:)`;
+   attribute and whose `clientFeature` is its owning feature, and emit it through
+   `.behavior(_:)`; add the token to `designer/assets/client-features.txt` when
+   it is a new token, and regenerate the committed leaf tables with
+   `swift run WebUITool assets --features-input designer/assets/client-features.txt …`;
 2. add the row here;
-3. add the name to `BehaviourVocabularyTests.canonical` — the gate pins this
-   document against that set. add it to the suite's `dispatched` set **only**
-   when the attribute is its own `BEHAVIORS[...]` key: the gate also asserts
-   the engine's dispatch keys equal `dispatched`, so a parameter attribute read
-   inside another binder (`data-upload-name-template` is read by the upload
-   binder) would make that assertion red;
-4. run `swift test --filter BehaviourVocabularyTests` — the gate compares the
-   engine's attribute set with this document in both directions;
+3. the gate reads the canonical set from `designer/assets/client-features.txt`
+   and the engine's attribute set from `designer/assets/engine/core/*.js` and
+   `designer/assets/engine/features/*.js`, and compares both directions with
+   this document; `BehaviorPrimitivesTests` also asserts every typed behavior
+   attribute name appears here;
+4. run `swift test --filter BehaviourVocabularyTests`; a new dispatch key also
+   needs its binder registered so the engine-tree dispatch table stays in step;
 5. ship it in a minor tag and name the attribute in the release note.
 
 A new engine behavior with no row here is a bug, not a feature.
