@@ -19,8 +19,9 @@ targets (17 regular, 13 executable, 1 macro, 7 plugin, 6 test); this module
 declares **97** public `WebUI*` structs; the token vocabulary is **174**
 `DesignToken` cases (`swift build` prints the count on every run). the `12.0`
 retirement removed the deprecated component twins — `Button`, `TextField`,
-`ProgressView`, `Dialog`, `Drawer`, `Menu` and their siblings in `WebUI` are the
-canonical controls now; `Documentation/MIGRATION_12_0.md` is the consumer's map.
+`Dialog`, `Drawer`, `Menu` and their siblings in `WebUI`, with `ProgressView` in
+`WebUIDesignSystem`, are the canonical controls now;
+`Documentation/MIGRATION_12_0.md` is the consumer's map.
 
 ## The cascade: two layers, and the app on top
 
@@ -86,11 +87,13 @@ qualify the one it means.
 
 ## WebUIDesignSystem
 
-the styled components (`Button` … `WebUITable` …) and the theme layer
-(`WebUITheme`, `ThemeMode`, `ThemePalette`, `ThemeScope`, `WebUIThemeProvider`,
-`ThemeCatalog`, and the generated `DesignToken` vocabulary) live in the
-`WebUIDesignSystem` target (dependencies: `WebUI`, `WebUIWorkspaces`,
-`WebUIDesignSystemMacros`). `DesignToken` is emitted there at build time by
+the `WebUI*` styled components and the SwiftUI-shaped bridge (`WebUITable`,
+`ProgressView`, …) and the theme layer (`WebUITheme`, `ThemeMode`, `ThemePalette`,
+`ThemeScope`, `WebUIThemeProvider`, `ThemeCatalog`, and the generated
+`DesignToken` vocabulary) live in the `WebUIDesignSystem` target
+(dependencies: `WebUI`, `WebUIWorkspaces`, `WebUIDesignSystemMacros`, `Logging`
+(swift-log)); the core `Button`/`TextField`/`Dialog`/`Drawer`/`Menu` live in
+`WebUI`/`WebUIWire`. `DesignToken` is emitted there at build time by
 `WebUIBuildPlugin` as `DesignTokens+Generated.swift`; the target also keeps the
 `@Theme` macro, `WebUIDocument`, and `DesignSystemAssets` (the server-bound shim
 over `WebUIAssets`). it is the host design system: the embedded-clean leaves an
@@ -132,8 +135,8 @@ protocols are deliberately different sizes:
 `progress`, `ring`), with a `bitIndex` per case. `ControlClassSet` is the
 `UInt32` option set of those bits, and `ControlSize` is one type again
 (`WebUIWire.ControlSize`, typealiased here): `.sm` and `.lg` are the only steps
-the sheet declares a class for, so `.controlSize(.sm)`/`.lg` emit a token and
-`.md`/`.xl` emit nothing.
+the button size class covers, so `.controlSize(.sm)`/`.lg` emit
+`button--sm`/`button--lg` and `.md`/`.xl` emit nothing.
 
 ### where the catalog is not reachable
 
@@ -307,7 +310,9 @@ WebUIDocument(body: VStack { Text("hello") }.viewNode, theme: Poseidon.theme)
 ```
 
 reserved members map to the axes — `palette` (the base palette), `dark` (the
-dark palette), `defaultMode`, `rules`, `customTokens` — and every other
+dark palette), `defaultMode`, `rules`, `aliases`, `customTokens` — together
+with the identity members (`themeID`/`themeLabel`/`themeSwatch`) and `base`
+(the `@Theme(base:)` argument or a `static let`); every other
 `static let <name>` must be a `DesignToken` case, so a mistyped token is a
 compile error. `@Theme(base: Other.self)` layers the declared overrides over
 another provider per palette: the shape a many-scheme app wants, where each
@@ -369,10 +374,13 @@ and the canvas from one declaration, and the parity test is what proves it.
 
 ## Macros (`@HTMLComponent`, `@Theme`, `@IDScope`)
 
-the macros ship in `WebUIDesignSystemMacros` (declared beside `@Theme` in
-`Sources/WebUIDesignSystemMacros/`); `WebUIDesignSystem` lists that target in
-`Package.swift`. `@Wired` and `@WireGroup` are **gone** (deprecated in `5.0.0`,
-removed in `6.0.0`): registration is the render-time control surface's job now
+the macro implementations ship in `WebUIDesignSystemMacros`; the public
+declarations sit beside the types they attach to — `@Theme` and `@HTMLComponent`
+in `Sources/WebUIDesignSystem/` (`Theme.swift`, `Wiring.swift`), `@IDScope` and
+`@StyleScope` in `Sources/WebUIWire/` (`IDScopeMacro.swift`, `StyleScope.swift`);
+`WebUIDesignSystem` lists the macro target in `Package.swift`. `@Wired` and
+`@WireGroup` are **gone** (deprecated in `5.0.0`, removed in `6.0.0`):
+registration is the render-time control surface's job now
 (`.onClick(id:perform:)`, `.control(id:on:perform:)`, `.onAction(_:)`). the
 subsection below is kept as history for a consumer reading a pre-6.0 page.
 
@@ -544,9 +552,10 @@ markup branches actually ask. three patterns cover the rest:
 | a per-child wrapper, or a reverse walk | keeps an erased `[any View]` array parameter, with a `// erased: <reason>` comment at the declaration |
 
 **the one erasure door is an `[any View]` parameter.** there is no second,
-weaker builder: `ViewBuilder` — which turned *every* block into `[any View]`,
-one array plus one box per child — is deleted, and `ErasedViews` (the wrapper a
-`for` loop's array used to become) is deleted with it. a caller who genuinely
+weaker builder: the old array-producing builder is replaced by the flat
+`@ViewBuilder` (`ViewNode`) — `ViewBuilder` no longer turns every block into
+`[any View]` — and `ErasedViews` (the wrapper a `for` loop's array used to
+become) is deleted with it. a caller who genuinely
 holds a runtime-heterogeneous list passes it as itself; `@ViewBuilder`'s
 `buildExpression(_: [any View])` picks the array up and maps it to one group of
 nodes. a component that needs the child set declares the array at the parameter
@@ -744,10 +753,12 @@ use the scale, never raw integers:
 
 ## Components
 
-All components are in `WebUIComponents.swift` (plus `WebUITurn.swift` for the
-turn-transparency components). Each accepts standard modifiers (`.font()`,
-`.padding()`, …) since they conform to `View`. every parameter is validated in
-`Tests/WebUITests/` and every class below exists in the shipped css.
+the design-system components are split across `WebUIComponents.swift`, the
+`WebUIExtras*` files, `WebUIShell.swift`, `WebUISplitView.swift`, `WebUITurn.swift`
+and `WebUISheetTable.swift`; the core controls (`Button`, `TextField`, `Dialog`,
+`Drawer`, `Menu`, …) live in `WebUI`/`WebUIWire`. Each accepts standard modifiers
+(`.font()`, `.padding()`, …) since they conform to `View`. every parameter is
+validated in `Tests/WebUITests/` and every class below exists in the shipped css.
 
 ### WebUIEngineStatus
 
@@ -827,14 +838,14 @@ CSS classes: `card card--{elevation}`
 ```swift,illustrative="abridged-example"
 WebUIIcon(.search)
 WebUIIcon(.download, size: .large, title: "Download file")
-WebUIIcon(.star).iconSize(.extraLarge).foregroundColor(.danger)
+WebUIIcon(.star).iconSize(.extraLarge).foregroundStyle(.danger)
 WebUIIconCustom(name: "custom", body: "<path d=\"M12 2l9 10-9 10-9-10z\"/>")
 ```
 
 A typed svg icon rendered as inline `<svg>` from the generated `IconName`
 catalog (618 glyphs, `designer/icons/icon-manifest.json`). stroke is
 `currentColor`, so it inherits the surrounding text color and recolors with
-`.foregroundColor(_ token:)`.
+`.foregroundStyle(_ token:)`.
 
 **Sizes:** `.small`/`.medium`/`.large`/`.extraLarge` (em multiples) and `.slot`
 (sized by the container's icon-slot css — used by alert/empty-state/tree/table).
@@ -851,14 +862,14 @@ attributes, so a page that never links the sheet still renders bounded glyphs
 ### WebUIBadge
 
 ```swift,illustrative="abridged-example"
-WebUIBadge("New", variant: .success)
-WebUIBadge("3", variant: .danger, size: .sm, dot: true)
+WebUIBadge("New", tone: .success)
+WebUIBadge("3", tone: .danger, size: .sm, dot: true)
 ```
 
-**Variants:** `primary`, `secondary`, `success`, `warning`, `danger`, `info`, `neutral`
-**Sizes:** `sm`, `md`, `lg`
+**Tones:** `neutral`, `primary`, `secondary`, `info`, `success`, `warning`, `danger`
+**Sizes:** `sm`, `md`, `lg`, `xl`
 
-CSS classes: `badge badge--{variant} badge--{size}` (+ `badge--dot`); child
+CSS classes: `badge badge--{tone} badge--{size}` (+ `badge--dot`); child
 `badge__dot`.
 
 ### alert panel
@@ -923,7 +934,7 @@ attributes, no handler.
 
 ```swift,illustrative="abridged-example"
 WebUIAvatar(initials: "JD", size: .md)
-WebUIAvatar(initials: "JD", src: "/profile.jpg", status: "online")
+WebUIAvatar(initials: "JD", src: "/profile.jpg", status: .online)
 ```
 
 **Sizes:** `sm`, `md`, `lg`, `xl`
@@ -941,7 +952,7 @@ ProgressView(value: 0.4, label: "4 / 10", indeterminate: false, ariaLabel: "Uplo
     .progressViewStyle(.circular)
 ```
 
-**Tones:** `primary`, `secondary`, `info`, `success`, `warning`, `danger`; `value` clamps to 0…1.
+**Tones:** `neutral`, `primary`, `secondary`, `info`, `success`, `warning`, `danger`; `value` clamps to 0…1.
 **Shapes:** `.linear` (the default) and `.circular`; `indeterminate: true` is the
 unbounded ring.
 
@@ -953,13 +964,13 @@ CSS classes: `progress progress--{tone} progress--{size}`, children
 
 ```swift,illustrative="abridged-example"
 WebUISkeleton()
-WebUISkeleton(variant: .card, count: 3)
+WebUISkeleton(shape: .card, count: 3)
 ```
 
-**Variants:** `text`, `title`, `avatar`, `card`, `custom`; optional `width` /
+**Shapes:** `text`, `title`, `avatar`, `card`, `custom`; optional `width` /
 `height`; `count` clamps to ≥ 1.
 
-CSS classes: `skeleton skeleton--{variant}`; `aria-hidden="true"`.
+CSS classes: `skeleton skeleton--{shape}`; `aria-hidden="true"`.
 
 ### WebUIReasoningBlock / WebUIToolStep / WebUITurnSummary
 
@@ -982,13 +993,14 @@ CSS classes: `turn-reasoning` (+ `summary`/`pre` children),
 ### WebUIToast
 
 ```swift,illustrative="abridged-example"
-WebUIToast(message: "Saved", variant: .success)
-WebUIToast(message: "Failed", variant: .danger, dismissible: false)
+WebUIToast(tone: .success, message: "Saved")
+WebUIToast(tone: .danger, message: "Failed", dismissible: false)
 ```
 
-**Variants:** `info`, `success`, `warning`, `danger`; dismissible by default.
+**Tones:** `neutral`, `primary`, `secondary`, `info`, `success`, `warning`, `danger`
+(`primary`/`secondary` have no sheet rule); dismissible by default.
 
-CSS classes: `toast toast--{variant}`, children `toast__icon`,
+CSS classes: `toast toast--{tone}`, children `toast__icon`,
 `toast__message`, `toast__close` (dismissible; carries `data-dismiss`);
 `role="alert"`.
 
@@ -1164,7 +1176,7 @@ the full list and replacements are in `Documentation/MIGRATION_8_0.md`.
 
 ```swift,illustrative="abridged-example"
 WebUIEmptyState(title: "No results", message: "Try a different filter.")
-WebUIEmptyState(icon: "📦", title: "Empty", message: "Add your first item", action: ("Add Item", "add-btn"))
+WebUIEmptyState(icon: .package, title: "Empty", message: "Add your first item", action: ("Add Item", "add-btn"))
 ```
 
 CSS classes: `empty-state`, `empty-state__icon`, `empty-state__title`,
@@ -1247,9 +1259,9 @@ WebUIStat(label: "Errors", value: "0.2%", size: .sm,
           trend: "+0.1%", trendDirection: .down)
 ```
 
-KPI / metric card. **Sizes:** `sm`, `md` (default), `lg` (emits
-`stat stat--{size}` — the base class is always present). `trend` renders
-only together with `trendDirection` (`.up` / `.down`) inside a
+KPI / metric card. **Sizes:** `sm`, `md` (default, emits the bare `stat`), `lg`
+(and `xl`); the base `stat` class is always present. `trend` renders
+only together with `trendDirection` (`.up` / `.down` / `.flat`) inside a
 `stat__row` with an inline-SVG `stat__trend-arrow`; `compare` is a muted
 `stat__compare` note. `spark` (≥2 points) emits a `stat__spark` block with a
 normalized 100×32 `svg` (`stat__spark-area` + `stat__spark-line`); CSS
@@ -1284,18 +1296,19 @@ WebUITimeline(events: [...], orientation: .horizontal)
 
 `<div class="timeline">` (or `timeline--horizontal`) of
 `timeline__event` blocks: a `timeline__dot`, a `timeline__time`, a
-`timeline__title`, and an optional `timeline__desc`. **Status:** `plain`
-(default), `completed` (filled dot + check), `current` (pulsing dot),
-`error` (danger dot) — emitted as `timeline__event--{status}`.
+`timeline__title`, and an optional `timeline__desc`. **Status:** `pending`
+(default, emits no modifier class), `completed` (filled dot + check), `current`
+(pulsing dot), `error` (danger dot) — emitted as `timeline__event--{status}` —
+plus `done` (forwards `timeline__event--done`, no sheet rule).
 
 ### WebUITree
 
 ```swift,illustrative="abridged-example"
 WebUITree(nodes: [
-    .init(id: "src", label: "src", icon: "📁", children: [
-        .init(id: "main", label: "main.swift", icon: "📄"),
-        .init(id: "ui", label: "ui", icon: "📁", children: [
-            .init(id: "view", label: "view.swift", icon: "📄"),
+    .init(id: "src", label: "src", icon: .folder, children: [
+        .init(id: "main", label: "main.swift", icon: .fileText),
+        .init(id: "ui", label: "ui", icon: .folder, children: [
+            .init(id: "view", label: "view.swift", icon: .fileText),
         ]),
     ]),
 ], id: "tree", expanded: ["src", "ui"], selected: "view")
@@ -1453,11 +1466,11 @@ notes:
   `WebUIButtonGroup`, `WebUIDisclosure`, `WebUICollapse`, `WebUIBottomSheet`,
   `WebUIDrawer`, `WebUIPopover`, `WebUIMenu`, `WebUIContextMenu`,
   `WebUISeparator`, `WebUISlider`, `WebUIToggle`, `WebUIStepper`, `WebUIField`,
-  `WebUIToggleGroup`, `WebUIDatePicker` — were removed in `12.0`. their homes are
-  the core controls in `WebUI`: `NavigationStack`, `ControlGroup`,
-  `DisclosureGroup`, `Details`, the `.sheet` modifier, `Drawer`, `Popover`,
-  `Menu(items:)`, `.contextMenu`, `Divider`, `Slider`, `Toggle`, `Stepper`,
-  `LabeledContent`, `Toggle.toggleStyle(.button)` and `DatePicker`
+  `WebUIToggleGroup`, `WebUIDatePicker` — were removed in `12.0`. their homes
+  are in `WebUI`: `Drawer`, `Popover`, `Menu(items:)`, `.sheet`, `.contextMenu`,
+  `Divider`, `Slider`, `Toggle`, `Toggle.toggleStyle(.button)` (and `Details`,
+  re-exported from `WebUIWire`); in `WebUIDesignSystem`: `NavigationStack`,
+  `ControlGroup`, `DisclosureGroup`, `Stepper`, `LabeledContent`, `DatePicker`
   (`Documentation/MIGRATION_12_0.md` §1).
 - the three retired design-system micro-charts (`WebUIBarChart`,
   `WebUILineChart`, `WebUIDonut`) are gone as of `12.0` (they had been
@@ -1465,10 +1478,13 @@ notes:
   `Chart` with `.bar` / `.line` / `.sector` (see *Charts* above).
 - most are **presentational** like the rest of the toolkit: they render static
   markup. the typed handler doors are `WebUIJsonTree.onToggle`,
-  `WebUIDropZone.onComplete` (or `id` declared routing), `WebUIComposer.onSubmit`
-  / `.onAttach`, `WebUIBell.onTap`, `WebUIDropdown.onSelect` and
-  `WebUISheetTable.onSelect`; for any other action path use an existing
-  `wiredControlAttributes(...)`-backed control, or extend the component.
+  `WebUITree.onToggle`, `WebUIDropZone.onComplete` (or `id` declared routing),
+  `WebUIComposer.onSubmit` / `.onAttach`, `WebUIBell.onTap`,
+  `WebUIDropdown.onSelect`, `WebUISheetTable.onSelect`,
+  `WebUIPagination.onPageChange` / `.onRowsPerPageChange`, `TabView.onSelect`
+  and the `Dismissible` `.onDismiss` doors; for any other action path use an
+  existing `wiredControlAttributes(...)`-backed control, or extend the
+  component.
 - render-contract tests live in `Tests/WebUITests/WebUIExtrasTests.swift`.
 
 ### `DisclosureGroup` — a thin layer over the headless `Details`
@@ -1652,8 +1668,9 @@ All classes follow BEM-like naming:
 
 ## Responsive Breakpoints
 
-there are no --bp-* tokens. the css uses raw `min-width` media queries; the
-breakpoint currently in use is 1100px (`@media (min-width: 1100px)`).
+there are no --bp-* tokens. the css uses raw px/rem media queries — a
+`min-width: 1100px` step and `max-width` steps at 900/860/720/640/560/460 px
+and 48rem/40rem (`@media (max-width: 48rem)`, `@media (max-width: 40rem)`).
 components are mobile-first by default.
 
 a stacked `hstack` (shell row → column at ≤48rem) keeps its `align-items`
