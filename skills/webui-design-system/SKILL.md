@@ -21,10 +21,9 @@ components.
 
 Core idea: **your UI is written in Swift.** Views compose like SwiftUI,
 `render(into:)` writes each view's bytes into a shared `HTMLBuffer` that
-becomes semantic HTML, and a small JS runtime patches the DOM over a
-WebSocket. The web is only the delivery surface. (``render() -> String``
-still exists as a **deprecated** convenience that materializes the buffer —
-the sole protocol requirement is `render(into:)`.)
+becomes semantic HTML, and the engine JS runtime patches the DOM over a
+WebSocket. The web is only the delivery surface. `render(into:)` is the sole
+`View` requirement; materialize any `BufferRendering` value with `.markup.html`.
 
 ## When to use
 
@@ -52,12 +51,18 @@ and link the library products you need:
 ```swift
 .product(name: "WebUI", package: "no-webui"),
 .product(name: "WebUIDesignSystem", package: "no-webui"),
+.product(name: "WebUIServer", package: "no-webui"),  // WebApp + @WebSceneBuilder
 .product(name: "WebUIChart", package: "no-webui"),   // charts
-.product(name: "WebUIAuth", package: "no-webui"),    // only if you need login/sessions
+.product(name: "WebUIAuth", package: "no-webui"),    // login/sessions
+.product(name: "WebUIHost", package: "no-webui"),    // authenticated multi-session host
 ```
 
-Then `import WebUI` and `import WebUIDesignSystem` in your Swift files. No
-external JS/CSS/npm — the design system and runtime are embedded at build time.
+Then `import WebUI` and `import WebUIDesignSystem` in your Swift files (`import
+WebUIServer` for `WebApp`). No external JS/CSS/npm — the design system and
+runtime are embedded at build time. `WebUIChartSpec` is the pure chart grammar
+(`WebUIChart` re-exports it); `WebUIWorkspaces` carries the `SheetSession` /
+`CellAddress` types `WebUISheetTable` is built over — add that product and
+`import WebUIWorkspaces` when you name them.
 
 ## Build your UI in Swift (the guiding principle)
 
@@ -73,8 +78,10 @@ external JS/CSS/npm — the design system and runtime are embedded at build time
 - **The smell to avoid:** raw `<div>`/`<button>` strings, `class="…"` literals,
   inline `style=` attributes, or `Raw(...)`/`Div` blobs building markup in your
   host. That's the anti-pattern. Keep the host declarative.
-- **Interactivity is Swift too.** Write `@Sendable (EventData) async -> [FragmentUpdate]`
-  handlers and wire them with `controlAttributes`/modifiers — never hand-inject JS.
+- **Interactivity is Swift too.** An `OutcomeHandler` is
+  `@Sendable (EventData) async throws -> HandlerOutcome`; wire it with
+  `.on(_:id:outcome:)`, `.control(id:on:perform:)`, `.onClick(id:outcome:)` or
+  `Element(_:control:)` — never hand-inject JS.
 
 ## The design system you compose
 
@@ -153,6 +160,15 @@ controls `Stepper`, `DatePicker`, `ColorPicker`, `TextEditor`, `Gauge`,
 
 **Long tail** (`WebUIExtrasLongTail.swift`): `WebUICarousel`, `WebUIMenubar`.
 
+**Sheet table** (`WebUISheetTable.swift`): `WebUISheetTable` — a
+server-rendered interactive grid over a `SheetSession` from `WebUIWorkspaces`
+(`import WebUIWorkspaces` to name the session and `CellAddress`). one region id
+roots the table (`id=` on the root div) and one `ControlBinding` decodes the
+clicked cell from `targetId` — no per-cell registration. the API is
+`init(id:session:rows:columns:selected:)` plus
+`.onSelect { me, address in … }`, where
+`SheetCellSelectHandler = @Sendable (ElementRef, CellAddress) async throws -> HandlerOutcome`.
+
 Most of these are **presentational** display components; the **interactive
 subset** self-wires through typed handlers (see the gotcha below). Pass a stable
 `id` alongside a handler (`onToggle`/`onDismiss`/`onSelect`/`onChange`) and the
@@ -193,13 +209,13 @@ let doc = WebUIDocument(title: "Page") {
             .toggleStyle(.switch)
 
         Drawer(id: "nav", title: "Navigation") {
-            WebUISidebar(items: sidebarItems)
+            WebUISidebar(items: sidebarItems, id: "nav-sidebar")
         }
 
         Menu(
             items: [MenuItem("Open", shortcut: "⌘O", action: Action.open)],
             id: "actions",
-            onSelect: { ref, action in [] }        // (ElementRef, Action) -> [FragmentUpdate]
+            onSelect: { ref, action in [] }        // (ElementRef, Action) async -> [FragmentUpdate]
         )
     }
     .padding(6)                                    // 24px — six steps, never raw px
@@ -208,11 +224,13 @@ let doc = WebUIDocument(title: "Page") {
 let html = doc.markup.html
 ```
 
-- **`@ViewBuilder` is the body door.** `WebUIDocument(title:body:…)` takes
-  `@ViewBuilder body: () -> some View`; there is also a `body: ViewNode` door and
-  a pre-materialized `body: String` door. Prefer the builder — it harvests the
-  document's facts (islands, styles, framework markup) from the same walk that
-  renders, so nothing can drift.
+- **`@ViewBuilder` is the body door.** the public `WebUIDocument` and
+  `HTMLDocument` initializers take `@ViewBuilder body: () -> some View` (the
+  spelling every in-tree page uses); `WebUIDocument` also has a `body: ViewNode`
+  door for an already-built node. there is no public `body: String` door — a
+  page holding raw markup wraps it in `Raw(.trusted(...))`. the builder harvests
+  the document's facts (islands, styles, framework markup) from the same walk
+  that renders, so nothing can drift.
 - **`.markup` is the materializer** — the `BufferRendering` door that yields the
   bytes. `render(into:)` is the sole `View` requirement; there is no
   hand-materialized `String` step and the `HTMLBuffer` → `String(decoding:)` shim
@@ -228,13 +246,10 @@ let html = doc.markup.html
   `ExpressibleByIntegerLiteral`): there is no named case to learn and no raw px
   to reach for.
 
-(`render() -> String` still compiles and is byte-identical — it is the
-deprecated 1.x convenience that materializes the same buffer — but a type that
-implements *only* `render()` does **not** satisfy `View`: the buffer method is
-the requirement.)
-
-`WebUIDocument` assembles the full HTML document with the design-system CSS
-and JS runtime embedded, an auto-generated CSP + nonce, and the theme.
+`WebUIDocument` assembles the full HTML document: the design-system sheet link
+(`DesignSystemAssets.stylesheetURL`, or an inline sheet when `stylesheetURL:
+nil`), the engine script + `webui-config` meta, an auto-generated CSP + nonce,
+and the theme.
 
 ## The element layer (4.0): typed elements beyond the primitives
 
@@ -307,9 +322,10 @@ Element(.button, [.type("button"), .wire(Wire(ComponentID("save"), on: .click))]
 `Link` keeps its unsafe-href fallback: a rejected href renders the text alone,
 never an `<a>` with no href.
 
-## Client mode (run the same UI in wasm)
+## Client mode (islands in wasm)
 
-The same `View`/`ViewModifier` core can run **inside the browser** — the
+The `View`/`ViewModifier` core can also run **inside the browser** as a wasm
+capability island.
 - **the client runtime is the engine** (`/ui/webui-engine.js`, shipped by the
   framework): a consumer app links `WebUI` and nothing else. the published
   monolith `.wasm` **client application** was deleted — the engine plus
@@ -329,21 +345,54 @@ The same `View`/`ViewModifier` core can run **inside the browser** — the
   repo's `WebUIValidateIsland` is the reference island: one Foundation-free core,
   compiled to wasm and exercised natively by the same tests.
 - **declare an island, don't wire it**: `IslandView(MyIsland.self, input: value)`
-  (`MyIsland: Island` with `static let name` + `static func body(_:width:) -> ViewNode`,
-  the same Swift and the same `WebUIWire` markup DSL both sides) renders the engine's mount
-  point, and `WebUIDocument` collects the name out of the body into the emitted config
-  — declaring the view is the whole wiring, no manual `capabilities:` entry. an absent
-  artifact degrades to the server-rendered fallback. `body` returns a `ViewNode`
-  (5.0 removed the string-returning `render`), a resizable island says
-  `static var resizes: Bool { true }`, and a typed payload sets `typealias Input`.
-- **local interaction needs no server**: an `InteractiveIsland` keeps a `State` per
-  region, steps it in `reduce`, and a control tagged `.islandAction(_:)` re-renders
-  just that region through the artifact — zero websocket frames.
+  (`MyIsland: Island` with `static var name: String` and
+  `static func body(_ input: Input, width: Int?) -> ViewNode`, the same Swift and
+  the same markup DSL both sides) renders the engine's mount point, and
+  `WebUIDocument` collects the name out of the body into the emitted config —
+  declaring the view is the whole wiring, no manual `capabilities:` entry. an
+  absent artifact degrades to the server-rendered fallback. `Input` defaults to
+  `String` (a typed payload sets `typealias Input` and rides the versioned
+  frame), a resizable island says `static var resizes: Bool { true }`, and
+  `capabilities` declares any host door the artifact needs (`ClientCapabilities`).
+- **local interaction needs no server**: an `InteractiveIsland` keeps a `State`
+  per region (seeded by `initialState(from:)`), steps it in
+  `reduce(_:action:)`, and a control tagged `.islandAction(_:)` re-renders just
+  that region through the artifact — zero websocket frames. `handle(_:state:host:)`
+  and `render(_:host:)` are the binary-event / canvas doors.
 - **if you came here for a wasm *client* app: that path is gone.** migrate to the
   engine, or to an island for the specific local behaviour you needed.
 
 the authoring contract, with both worked examples, is `Documentation/ISLANDS.md` in
 the framework repo.
+
+## Client features (modular shards)
+
+The engine is modular: every client module cluster is one bit of a
+`ClientFeatures` bitmask, and a page's bit set selects the content-addressed
+shard script its document links.
+
+- **`ClientFeatures`** is an `OptionSet` over `UInt16` (`WebUIWire`), generated
+  from `designer/assets/client-features.txt`: `.core`, `.islands`,
+  `.extensions`, `.upload`, `.anchor`, `.dnd`, `.split`, `.filter`,
+  `.selection`, `.table`, `.forms`, `.a11yExt` (`ClientFeatures.all` lists every
+  bit; the bit assignment is the wire and a retired feature keeps its bit).
+- **`ClientAttribute`** is the typed `data-*` vocabulary — one generated static
+  per token (`.action`, `.componentId`, `.theme`, `.islandAction`,
+  `.dropTarget`, …), each carrying its `name: StaticString` and its owning
+  `feature: ClientFeatures`. attach one with `.client(_:value:when:)`, which
+  settles the same `.behavior(name:value:)` attribute the engine reads.
+- **resolution:** `ClientAssets.resolved(manifest:declared:bodyMarkup:)` unions
+  the manifest's features, an explicit `clientFeatures:` set
+  (`HTMLDocument(clientFeatures:)`), the features implied by every `data-*`
+  token in the rendered body, and `.core`; an island mount implies `.islands`.
+  `.core` alone selects the empty shard, which is never registered or emitted.
+- **serving:** `ClientAssets.shard(for:)` assembles the shard (selected module
+  fragments + installer) and content-addresses it by `tag` (the first 8 hex of
+  SHA-256); `scriptTag(for:)` emits
+  `<script src="/__assets/client.<tag>.js" data-webui-client></script>` ahead of
+  the engine. `WebUIServer` answers those urls from the same in-process cache
+  (an unknown tag is a 404, no fallback shard). `ClientAssets.prewarm()` warms
+  the empty shard at startup.
 
 ## Tokens & theming
 
@@ -361,17 +410,38 @@ the framework repo.
   `#ffffff`; dark bg `#060910`, raised `#0c111c`; primary indigo `#6366f1`
   (light action fill `#4f46e5`; dark link `#818cf8`); radii `--radius-md` 6px
   (buttons/inputs), `--radius-xl` 12px (cards).
-- **Dark mode** is engine-driven at runtime: the sheet's dark rules are
-  re-keyed on `[data-theme="dark"]` and the engine resolves the effective
-  theme at boot (saved `webui-theme` choice, else `prefers-color-scheme`) in
-  `<head>` before the sheet applies — no flash for system default, and a user
-  override beats the OS either way. `WebUIThemeToggle` (System/Light/Dark)
-  drives it client-side with `localStorage` persistence, no round trip.
-  Design and verify **both** themes; never hardcode a theme. On a page-scoped
-  tweak, put it in `WebUIDocument.rawStyles` — and note that **unlayered css
-  always wins**: the sheet ships in `@layer webui, webui.utilities`, so rawStyles,
-  an app stylesheet, and the theme sheet outrank the framework by cascade origin.
+- **Dark mode is a dual CSS selector plus a `data-theme` attribute.** the
+  sheet re-keys its dark rules on `:root[data-theme="dark"]` **and** ships an
+  `@media (prefers-color-scheme: dark)` pass scoped to
+  `:root:not([data-theme="light"])`, so an explicit choice and the OS
+  preference both resolve. the engine sets `data-theme` (`system` / `light` /
+  `dark`) on `<html>`: a stored `localStorage` choice (`webui-theme`) wins,
+  else the server-rendered `data-theme` attribute is the default, else
+  `system`; the inline pre-paint prelude (`HTMLDocument.themePrelude`, a
+  nonce-carrying script in `<head>`, on by default) applies the stored choice
+  before first paint. `WebUIThemeToggle` (System/Light/Dark, in
+  `WebUIShell.swift`) drives `[data-theme-choice]` buttons client-side and
+  persists `webui-theme`, no round trip. Design and verify **both** themes;
+  never hardcode a theme. On a page-scoped tweak, put it in
+  `WebUIDocument.rawStyles` — and note that **unlayered css always wins**: the
+  sheet ships in `@layer webui, webui.utilities`, so rawStyles, an app
+  stylesheet, and the theme sheet outrank the framework by cascade origin.
   no `!important`, no matching specificity.
+- **The theme surface** is `WebUITheme` (a base `ThemePalette` + optional
+  `dark` palette + `defaultMode: ThemeMode` + `rules: [CSSRule]` +
+  `aliases: [TokenAlias]`), `ThemeMode` (`.automatic` | `.light` | `.dark`),
+  `ThemePalette` / `ThemeScope` (`.root` | `.attribute(id:)`),
+  `WebUIThemeProvider` + `@Theme`, `TokenOverrides`, and the generated
+  `DesignToken` enum (174 cases; `DesignToken.tokenCount`). `WebUIDocument`
+  takes `theme: WebUITheme = .standard` and a catalog `scheme:` string
+  (`data-scheme` on `<html>`), and forwards `theme.defaultMode` to
+  `HTMLDocument(themeMode: DocumentThemeMode?)`: `.light` / `.dark` render
+  `data-theme="light|dark"` on `<html>`, while `.automatic` emits nothing
+  unless a catalog scheme is pinned (then `data-theme="system"`). `ThemeSheet`
+  is the content-addressed catalog sheet a document links
+  (`themeStylesheetURL:`, served through `WebUIServerConfig.themeSheet`).
+  `Documentation/DESIGN_SYSTEM.md` is the authority for the token table and
+  component inventory.
 
 ### The typed theme stack (2.0)
 
@@ -398,8 +468,9 @@ override there is compiler-checked against the generated `DesignToken` enum:
   `.displayValue(.flex)`. every css value implements `CSSWritable` — it appends
   its own utf8 bytes through `writeCSS(into:)` — so a rule renders with no
   `String` and no intermediate allocation on the emit path. `CSSRule` takes
-  `[StyleDecl]`; the 12.x string `property`/`value` pair is
-  retired from this surface (it survives only as a deprecated bridge).
+  `[StyleDecl]` (an untyped escape is `StyleDecl.rawIfValid(.margin, "0")`,
+  which returns `nil` for an unsafe property name or value; `StyleDecl.raw`
+  preconditions instead).
 - **`@StyleScope`** — a plain enum marked `@StyleScope` becomes the **closed**
   catalog of every `Style` a page, component or island can render across all its
   branches: the macro emits `static allStyles` plus a `writeStyles(into:)` byte
@@ -420,7 +491,9 @@ on the container:
 .card__body { padding: var(--space-4); }   /* the interior pads */
 ```
 
-`.panel__body`, `.alert__body`, `.list__body`, `.modal__body` work the same.
+`.panel__body`, `.alert__body`, `.list__body`, `.modal__body` are the same
+shape (the padding value is per component: `.card__body` is `--space-4`,
+`.panel__body` is `--space-2`, …).
 If a container renders its content **flush against a rounded/edged box**, the
 fix is to wrap the children in the `__body` element — **not** to pad the
 container. The padding is a CSS token **default**, overridable via the normal
@@ -430,47 +503,104 @@ a real default (not baked inline) by injecting a competing rule and reading
 
 ## Interactivity (Swift handlers, server round-trips)
 
-The live layer: the runtime opens a WebSocket and forwards DOM events as
-`{"type":"event","component":"c0","event":"click","data":{…}}`; your server's
-`EventRouter` dispatches to a registered **Swift** handler and returns
-`FragmentUpdate`s, which the runtime applies by replacing target elements.
+The live layer: the engine opens `/ws` and forwards DOM events as
+`{"type":"event","component":"i-…","event":"click","data":{…}}` (the component
+id is the minted `i-<8 base36>` token `data-component-id` spells, plus the
+render `token` when the page carries one); the server's `EventRouter` dispatches to the
+**Swift** `OutcomeHandler` registered for that component and applies the
+returned `HandlerOutcome` — fragment updates replace target elements, `.refresh`
+re-renders the dispatch session's page and ships the diff.
 
-- Register handlers during page build with
-  `controlAttributes(id:event:handler:)` inside
-  `RenderContext.$current.withValue(RenderContext(router: router)) { … }`. The
-  attributes it returns (`data-component-id`/`data-event`) go on the element.
-- An `EventHandler` is `@Sendable (EventData) async -> [FragmentUpdate]`.
-  Read `event.string("value")` / `event.string("targetId")` / `event.string("key")`.
-- `FragmentUpdate(id: "…", html: "…")` replaces the element whose `id` matches,
-  so a re-rendered region must re-carry its routing anchor.
-- **Stable-id discipline:** for regions fragment updates re-render, register
-  handlers under a caller-chosen id and re-emit that same id on every
-  re-render (the page-build registration persists in the router). Typed
-  handlers (`WebUITable.onSort`, `WebUIPagination.onPageChange`, dismissibles)
-  self-wire under stable ids via `controlAttributes`.
+- **Wire a handler with a modifier, not a registration call.** During a render
+  pass the modifier settles one `ControlBinding` on the element: an explicit
+  `id:` (or the view's own `id=`, a typed `target: some DOMTarget`,
+  `token: IDToken`, or `elementID: ElementID`) ships the routing pair
+  (`data-component-id` / `data-event`) on every render and registers the handler
+  in the session router; an unnamed binding mints a component id through the
+  render pass. Serving through `WebUIServer` / `WebApp` establishes the
+  `RenderContext` for you; only a hand-rolled host wraps its render in
+  `RenderContext.$current.withValue(RenderContext(router: router)) { … }`.
+- **The doors:** `.on(_:id:outcome:)` (and the `target:` / `token:` /
+  `elementID:` twins) attaches any `HTMLEvent` — a `[HTMLEvent]` list adds
+  `data-events`; `.onClick(id:outcome:)` / `.onClick(id:perform:)` (a zero-arg
+  `RefreshAction`); `.onChange` / `.onInput` / `.onSubmit` (their `perform:`
+  forms receive `String` / `FormValues` and return `.refresh`);
+  `.onAction(_:id:on:outcome:)` for typed `DecodableAction` dispatch;
+  `.control(id:on:perform:)` (and its typed-identity twins) for an explicit
+  binding; `Element(_:control:)` for a binding built by hand. Every handler is
+  an `OutcomeHandler = @Sendable (EventData) async throws -> HandlerOutcome`.
+- **What a handler can answer** (`HandlerOutcome`): `.fragments([FragmentUpdate])`,
+  `.refresh`, `.redirect(to:replace:)` (static `.redirect(to:)`),
+  `.navigate(to:replace:)` (static `.navigate(to:)`: in-place navigation that
+  updates history and keeps the socket and the session's registrations),
+  `.state(path:value:)`, `.reload`, `.response(HTTPResponse)`, and
+  `.fail(code:message:fallback:)` (static `.fail(code:message:)`). a thrown
+  error is caught by the router and becomes `.fail`, shaped by
+  `WebUIServerConfig.handlerFailurePolicy`.
+- **Read typed payload fields off `EventData`:** `event.value`,
+  `event.targetID` (`targetId`), `event.targetClass`, `event.key`, `event.code`,
+  `event.modifiers` (`Mod`), `event.checked`, `event.isRepeat`,
+  `event.isComposing`, `event.formValues`; the generic doors
+  `event.string("…")` / `event.number("…")` / `event.int("…")` remain for a
+  field the framework does not name.
+- **`.refresh` requires moved state.** the server re-renders the dispatch
+  session's remembered page with `RenderIntent.refresh`, diffs it against the
+  session's baseline, and fans the update out to every socket the session holds
+  (two tabs agree; another session receives nothing). a handler that returns
+  `.refresh` without changing what the page reads ships an empty diff.
+- **`FragmentUpdate(id: "…", html: "…")`** replaces the element whose `id`
+  matches, so a re-rendered region must re-carry its routing anchor.
+  `ElementRef` (`me` in a typed component handler) offers `me.replace(with:)`
+  and `me.remove()` for the element it references.
+- **Stable-id discipline:** an explicit id ships its routing pair on every
+  render (the page-build registration persists in the router); an unnamed
+  binding mints through the render pass, so it must render through a pass every
+  time. Typed component handlers (`WebUITable.onSort` / `.onSelectAll` /
+  `.onSelect` / `.onToggleExpand`, `WebUIPagination.onPageChange` /
+  `.onRowsPerPageChange`, `WebUISheetTable.onSelect`, `WebUIJsonTree.onToggle`,
+  `.onDismiss`, and the extras' `onSelect` / `onChange` / `onTap` / `onToggle` /
+  `onNavigate` / `onSave` / `onRemove` / `onComplete`) self-wire their controls
+  under stable ids and hand you an `ElementRef` plus a typed payload.
 - For a list/segmented/sidebar, put **one** handler on the container and
-  dispatch on `event.string("targetId")`; give each row a DOM `id`, and set
+  dispatch on `event.targetID`; give each row a DOM `id`, and the sheet sets
   `pointer-events: none` on row children so the click resolves to the row.
-- **Render token binding** (optional security): mint a per-render token in
-  `RuntimeConfig.renderToken` and have your server reject messages whose
-  token doesn't match the session's current render set.
+- **Render token binding** (on by default): `WebUIServerConfig.requireRenderToken`
+  defaults to `true`; mint a per-render token in `RuntimeConfig.renderToken`
+  (a `WebApp` page receives it as `runtime` and must fold it into its document)
+  and the server answers a tokenless/unknown-token `event` with a `token`
+  error frame and closes the socket.
 
-### The event deck (2.0)
+### The event deck
 
-`HTMLEvent` now spans **seven families** — pointer, touch, drag & drop,
-clipboard, wheel/scroll, misc (dblclick/context-menu/animation-end/
-transition-end), and media — each with a typed modifier (`.onPointerDown`,
-`.onDragStart`, `.onDrop`, `.onCopy`/`.onCut`/`.onPaste`, `.onWheel`,
-`.onScroll`, `.onPlay`/`.onPause`/`.onEnded`/`.onTimeUpdate`/`.onLoadedMetadata`/`.onError`)
-and a **typed payload**: read `event.pointer()?.x`, `event.touch()`, `event.drag()`
-(`data` map + `files`), `event.paste()` (`text`/`html`), `event.wheel()`,
-`event.scroll()`, `event.animation()`, `event.transition()`, `event.media()`
-instead of `event.number("x")` magic strings. `.on(_:perform:)` attaches any
-event including `HTMLEvent.custom("…")` for one the vocabulary does not name.
+`HTMLEvent` is one vocabulary (plus `.custom(String)` for a name it does not
+model): base (`click`, `submit`, `input`, `change`), mouse (`mouseover` /
+`mouseout` / `mousedown` / `mouseup`), keyboard (`keydown` / `keyup` /
+`keypress`), focus (`focus` / `blur` / `focusin` / `focusout`), pointer
+(`pointerdown` / `pointermove` / `pointerup` / `pointercancel` / `pointerenter`
+/ `pointerleave`), touch (`touchstart` / `touchmove` / `touchend`), drag & drop
+(`dragstart` / `drag` / `dragend` / `dragenter` / `dragover` / `dragleave` /
+`drop`), clipboard (`copy` / `cut` / `paste`), wheel/scroll (`wheel` /
+`scroll`), misc (`dblclick` / `contextmenu` / `animationend` /
+`transitionend`), and media (`play` / `pause` / `ended` / `timeupdate` /
+`loadedmetadata` / `error`). there is no per-event typed modifier: every event
+(including `.custom("…")`) attaches through `.on(_:id:outcome:)` or one of its
+typed-identity doors — for example `.on(.pointerdown, id: "pad") { event in … }`.
 
-- **`.onFocus`/`.onBlur` are delivered via the bubbling `focusin`/`focusout`** and
-  normalized to the declared event name, so a focus/blur handler works even
-  when the actual browser event fires on a descendant.
+- **Typed payloads:** read the deck payload through an accessor on `EventData`
+  instead of `event.string("x")` magic keys: `event.pointer()` →
+  `PointerPayload` (`x`, `y`, `button`, `buttons`), `event.touch()` →
+  `TouchPayload` (`x`, `y`, `identifier`, `touches`), `event.keyboard()` →
+  `KeyPayload` (`key`, `code`, `modifiers`, `isRepeat`, `isComposing`),
+  `event.drag()` → `DragPayload` (`data`, `files` of `DroppedFile`),
+  `event.paste()` → `PastePayload` (`text`, `html`, `data`), `event.wheel()` →
+  `WheelPayload` (`deltaX`, `deltaY`), `event.scroll()` → `ScrollPayload`
+  (`scrollTop`, `scrollLeft`), `event.animation()` → `AnimationPayload`
+  (`animationName`), `event.transition()` → `TransitionPayload` (`propertyName`,
+  `elapsedTime`), `event.media()` → `MediaPayload` (`currentTime`, `duration`,
+  `readyState`, `code`).
+- **focus/blur bubble in:** the engine delivers `focusin`/`focusout` as
+  `.focus`/`.blur` too, so `.on(.focus, …)` works when the actual event fires
+  on a descendant.
 - **`targetId` (`event.targetID`) resolves to the nearest id-bearing element
   *inside* the component boundary** — a click usually lands on a label or icon
   child, and clicking the component's own root reports `nil`.
@@ -480,10 +610,13 @@ event including `HTMLEvent.custom("…")` for one the vocabulary does not name.
 - Inside `VStack(alignment: .leading)` everything **shrink-wraps**. Add `align-self: stretch`
   to panels/lists/grids/the page content so they fill the width, and `.fill()`
   panel bodies so content uses the full height.
-- **`.fill()` vs `.stretch()`**: `fill()` = `flex:1` (grows on the main axis,
-  takes remaining space); `stretch()` = full cross-axis height/width without
-  growing. Use `stretch()` on fixed-width sidebars/rails, `fill()` on the region
-  that should consume the rest. See `references/css-layout-shrink-stretch.md`.
+- **`.fill()` vs `.stretch()`**: `fill()` = `flex: 1 1 0%` + `align-self:
+  stretch` + zero min-size floors (grows on the main axis and stretches across
+  the cross axis); `stretch()` = `align-self: stretch` + zero min-size floors
+  without growing (the fixed-size counterpart — a 220px sidebar that still spans
+  the row's full height, a header bar that spans the width). Use `stretch()` on
+  fixed-width sidebars/rails, `fill()` on the region that should consume the
+  rest. See `references/css-layout-shrink-stretch.md`.
 
 ## Charts (`WebUIChart`)
 
@@ -532,8 +665,12 @@ Chart(sales) { d in
 - **interactive marks:** `.chartID("sales")` plus `.onSelectMark { me, category in … }`
   wires each painted mark (every mark family) as its own routed component and hands
   you the clicked category with an `ElementRef` to the chart root — no `targetId`
-  string-matching, and re-rendered figures keep routing. `.onSelectMarkHit` hands
-  over the whole `ChartMarkHit` (id, category, series, value) when you need more.
+  string-matching, and re-rendered figures keep routing. `.onSelectMark` is the
+  fragment-returning `ChartSelectHandler` (`(ElementRef, String) async -> [FragmentUpdate]`);
+  `.onSelectMarkHit` is the outcome door (`ChartMarkSelectHandler =
+  @Sendable (ElementRef, ChartMarkHit) async throws -> HandlerOutcome`) and hands
+  over the whole `ChartMarkHit` (`markID`, `wireSlot`, `category`, `series`,
+  `value`) when you need more.
 - **client-side rendering:** `.island()` mounts the chart as a resizable wasm
   capability region (it re-lays the plot at the measured width with no round
   trip); `.island(interactive: true)` makes mark clicks client-local — the
@@ -542,37 +679,126 @@ Chart(sales) { d in
   width contract): `Documentation/CHARTS.md` in the package checkout; the
   before/after for 6.x consumers is `Documentation/MIGRATION_7_0.md`.
 
-## Serve your page (your server must do this)
+## Serve your page (`WebApp` + `@WebSceneBuilder`)
 
-Your server serves the rendered document and assets, and upgrades `/ws`:
+`WebApp` (in `WebUIServer`) is a whole server as one value: the route table,
+the client config every page carries, and one `ServiceGroup` that runs it.
 
-- Serve the page (`WebUIDocument(…) { … }.markup.html`) plus the design-system
-  assets
-  (`DesignSystemAssets.minifiedCss`, `WebUIAssets.engine`) — the `WebUIDocument`
-  already links the sheet and the engine, so commonly only the document + `/ws`
-  are needed.
-- **`includeRuntime: true` requires a working `/ws`.** The JS runtime opens a
-  `/ws` socket at load. Your server must upgrade `/ws` and answer `.ping`
-  frames with `.pong` (and echo the close frame), or every load logs a
-  failed-handshake console error. (A purely static/offline reference page can
-  use `includeRuntime: false`.)
+```swift
+import WebUI
+import WebUIDesignSystem
+import WebUIServer
+
+struct HomePath: StaticRoutePath { static let pattern: PathPattern = "/" }
+struct PostPath: StaticRoutePath { static let pattern: PathPattern = "/post" }
+
+struct HomePage: WebPage {
+    static func document(for request: HTTPRequest, runtime: RuntimeConfig) throws -> any BufferRendering {
+        WebUIDocument(
+            title: "Home",
+            body: {
+                VStack(spacing: 4) {
+                    Heading("Hi", level: .h2)
+                    Button("Go").onClick(id: "go") { _ in .refresh }
+                }
+                .padding(6)
+            },
+            runtimeConfig: runtime          // the render token + island grants
+        )
+    }
+}
+
+@main
+struct MyApp: WebApp {
+    var configuration: WebUIServerConfig { WebUIServerConfig(port: 9090) }
+
+    @WebSceneBuilder var body: [WebSceneItem] {
+        WebSceneItem.page(HomePath.self, HomePage.self)
+        WebSceneItem.post(PostPath.self) { _ in HTTPResponse() }
+    }
+}
+```
+
+- **a `WebPage` renders one document per request.** `document(for:runtime:)`
+  receives the render `RuntimeConfig` (the render token, build stamp and island
+  capabilities the app grants) and must fold it into the document — pass
+  `runtimeConfig: runtime` to `WebUIDocument`/`HTMLDocument` (or merge its
+  fields, never drop it): a page without the render token is a page whose
+  socket cannot route.
+- **`@WebSceneBuilder` builds the `[WebSceneItem]` route table:** `.page(path,
+  WebPage.self)`, `.stateful(path, SceneStatefulPage.self, store: SceneStore?,
+  document: SceneDocument)`, `.viewStateful(…, document: ViewSceneDocument)`
+  (the document receives the rendered `ViewNode`), `.island(path, Island.self,
+  page: WebPage.self)`, `.post(path) { request in … }`, `.upload(path) { head,
+  body in … }` (streamed), `.sse(path) { request in … }` (server-sent-event
+  stream), `.responder(method, path, Responder)` (any method/headers — the host door),
+  `.routes([Route])`, `.durable` (mount the WAL room services + default room
+  transport). a path is a typed `RoutePath`/`StaticRoutePath` value
+  (`static let pattern: PathPattern`), the same value a `Link(_:to:)` href
+  derives from.
+- **`WebApp.run()` is the launch door** (the protocol's default `static func
+  main()` calls it): it builds the plan (router, one `EventRouter`, build stamp,
+  per-render token, island capabilities), mounts the room services only when a
+  `.durable` scene is declared, calls `configure(server:)`, then runs one
+  `ServiceGroup` over `roomServices` + `extraServices` + `WebUIServerService`
+  (the listener is declared last), with `gracefulShutdownSignals: [.sigterm,
+  .sigint]` and `maximumGracefulShutdownDuration` (default 5 s; an escalation
+  bound, not a hard kill). cleanup lives at the end of the group's `run()` —
+  there is no `shutdown()` to call.
+- **manual `ServiceGroup` starter** — a host that builds `WebUIServer` itself
+  composes the same service into its own group:
+
+  ```swift
+  let server = WebUIServer(
+      router: router,
+      eventRouter: events,
+      config: WebUIServerConfig(port: 9090)
+  )
+  let group = ServiceGroup(
+      configuration: ServiceGroupConfiguration(
+          services: [WebUIServerService(server: server)],
+          gracefulShutdownSignals: [.sigterm, .sigint]
+      )
+  )
+  try await group.run()
+  ```
+
+- **serving details:** `WebUIServer` serves the framework's asset routes (the
+  sheet at `DesignSystemAssets.stylesheetURL`, the engine script
+  `WebUIAssets.engine`, the modular client shards from `ClientAssets`, the theme
+  sheet, island artifacts), upgrades `/ws`, answers ping with pong, and binds
+  each frame to its render token (`requireRenderToken` defaults to `true`).
+  `WebUIDocument` already links the sheet and emits the engine script +
+  `webui-config` meta, so commonly only the document + `/ws` are needed.
+  prewarm `DesignSystemAssets.prewarm()` (and `ClientAssets.prewarm()`) before
+  the first request; custom assets go in `WebUIServerConfig.assets:
+  [WebUIAsset]`.
+- **`includeRuntime: true` requires a working `/ws`.** the engine opens a `/ws`
+  socket at load. the framework server upgrades it and answers `.ping` frames
+  with `.pong` (and echoes the close frame) for you; a hand-rolled server must
+  do the same, or every load logs a failed-handshake console error. (A purely
+  static/offline reference page can use `includeRuntime: false`.)
 - **Reuse the page composition across executables:** executable targets aren't
   importable by other targets, so if a page is shared between a generator and a
-  server, move it into a **library target** (make the struct `public` with a
-  `public init()`). Model your NIO server on `WebUIExample/main.swift`
-  (`NIOTypedWebSocketServerUpgrader` + `NIOUpgradableHTTPServerPipelineConfiguration`
-  + an outbound `HTTPByteBufferResponsePartHandler`).
-- Render the page per request to reflect current Swift source (each render mints
-  a fresh CSP nonce); prewarm `DesignSystemAssets.prewarm()` before the first
-  request. See `references/live-server-and-showcase.md`.
+  server, move it into a **library target** (make the struct `public`). model
+  your server on `WebApp` — `Sources/WebUISmokeTest/main.swift` is a complete
+  app — rather than hand-wiring NIO. For an authenticated multi-session host
+  (`WebUIAuth` + `WebUIHost`), `AuthenticatedHostService` composes the server,
+  resolver, per-session state layer and idle-session reaper as one `Service`
+  in a `ServiceGroup`.
+- Render the page per request to reflect current Swift source (each render
+  mints a fresh CSP nonce). see `references/live-server-and-showcase.md`.
 
 ## Verify (both themes)
 
 Serve the page and check it in a browser before shipping:
 
-- It renders correctly in **both light and dark** (dark mode is automatic via
-  prefers-color-scheme, so confirm the background actually flips — dark
-  `rgb(6,9,16)` / light `rgb(244,246,248)` — not a white page).
+- It renders correctly in **both light and dark** — the sheet resolves dark
+  from `:root[data-theme="dark"]` or, under a dark OS preference, from
+  `@media (prefers-color-scheme: dark)` scoped to
+  `:root:not([data-theme="light"])`; confirm the background actually flips —
+  dark `rgb(6,9,16)` / light `rgb(244,246,248)` — not a white page, and that
+  `WebUIThemeToggle` (or `data-theme`) overrides the OS either way.
 - **No console errors at load** (a websocket failed-handshake is the classic one).
 - **Populate a "used" state** before judging fullness — a live thread/panel
   after a few turns reads taller than an empty one.
@@ -594,8 +820,9 @@ Serve the page and check it in a browser before shipping:
 | Area | Reference |
 |---|---|
 | Shell / app-frame components + composition recipe | `references/high-level-shell-components.md` |
+| Engine-first delivery (document contract, routes, islands) | `references/engine-delivery.md` |
 | CSS layout gotchas (shrink-to-content, stretch, center, full-height) | `references/css-layout-shrink-stretch.md` |
-| Serve your page live (shared library + NIO server + `/ws`) & the `*__body` convention | `references/live-server-and-showcase.md` |
+| Serve your page live (shared library + server + `/ws`) & the `*__body` convention | `references/live-server-and-showcase.md` |
 | Top-bar provider + thinking-effort (RuntimeSettings, `reasoning_effort`, `Select`) | `references/runtime-provider-effort-settings.md` |
 | Interactive server-re-rendered regions (table sort/select/expand) | `references/interactive-table-recipe.md` |
 | WCAG contrast audit + guardrail tests | `references/contrast-audit.md` |
@@ -615,10 +842,10 @@ the full old→new mapping, one table per wave, lives in
 migrating a 1.x host. the short version a 2.0 host writes against:
 
 - **`render(into:)` is the sole `View` requirement.** `render() -> String` is
-  a deprecated default materialized from the buffer; a type implementing only
-  `render()` does not satisfy `View`. `ViewModifier` likewise requires only
-  `decorate(_:into:)`; `apply(to:)` is derived from it, so a modifier that
-  implements only `apply(to:)` does not satisfy `ViewModifier`.
+  deleted (no extension default exists); materialize with `.markup.html`.
+  `ViewModifier` likewise requires only `decorate(_:into:)`; `apply(to:)` is
+  derived from it, so a modifier that implements only `apply(to:)` does not
+  satisfy `ViewModifier`.
 - **`class:` merges now.** `.class("x")`/`.classes(...)`/`.addClass(...)` and
   the `class:` parameters keep the content's own classes — call order,
   duplicates folded. the 1.x replace semantics are gone, and there is **no
@@ -626,7 +853,7 @@ migrating a 1.x host. the short version a 2.0 host writes against:
   does it through the cascade (unlayered host css / a `StyleSheet` outranks
   the layered sheet).
 - **the retired slot vocabulary.** 15 nested `Size` enums → `ControlSize`
-  (`sm`/`md`/`lg`/`xl`); `WebUIAccordion.Variant` → a shared `Appearance` +
+  (`sm`/`md`/`lg`/`xl`); `WebUIAccordion.Variant` → `Appearance` +
   `appearance:`; the seven
   tone components' `Variant` → `tone: Tone`; `WebUICard.Variant` — the fused
   elevation/flag enum — split into `elevation: Elevation?` plus the typed
@@ -651,16 +878,18 @@ migrating a 1.x host. the short version a 2.0 host writes against:
   inside the guarded subtree with a rendered fallback — and the honest
   boundary: a swift **trap** (`precondition`, a force unwrap, an out-of-bounds
   index) cannot be caught in-process, and no boundary here pretends otherwise
-  (`Documentation/STABILITY.md` item 8). pass exactly ONE content view — not
-  `@ViewBuilder` (see the gotcha below).
+  (`Documentation/STABILITY.md` item 8). `ErrorBoundary.init` takes
+  `@ViewBuilder content:` and `@ViewBuilder fallback:`; the `.errorBoundary`
+  modifier takes one fallback view.
 - **typed media primitives** — `Video`, `Audio`, `Picture`, `Source`, `Track`
   (`TrackKind`), `Iframe` (`IframeSandbox`, `.strict` is the **empty** set),
   `Canvas`, `LoadingStrategy`; `sanitizeURL` guards every src-bearing path.
 - **localisation** — `WebUIStrings` is the catalog of the framework's own
-  strings (67 properties, English default; override any subset), resolved
+  strings (75 properties, English default; override any subset), resolved
   through the render context; `WebUIDocument` takes `locale:` (feeds `<html lang>`)
-  and typed `direction: Directionality` (`ltr`/`rtl`, wins over the deprecated
-  `dir:` string). the Arabic catalog ships as the reference override.
+  and typed `direction: Directionality` (`ltr`/`rtl`, wins over the `dir:`
+  string when both are set). the Arabic catalog ships as the reference
+  override (`WebUIStrings.arabic`).
 
 ## Consumer gotchas
 
@@ -672,9 +901,10 @@ migrating a 1.x host. the short version a 2.0 host writes against:
   intrinsic width; give the container a declared width or a grid track, and pick
   the design width (`chartHeight`) for the smallest placement (see *Charts*).
 - **`class("x")` on a component *merges* with its own classes (2.0)** — the old
-  replace semantics are gone, so `Button("Go", action: { … }).class("mine")` keeps
-  `button button--primary button--md` and adds `mine`. there is **no**
-  replace-escape modifier. to override a framework class, scope a rule (a
+  replace semantics are gone, so
+  `Button("Go", action: { … }).buttonStyle(.primary).class("mine")` keeps
+  `button button--primary` (the style's own tokens) and adds `mine`. there is
+  **no** replace-escape modifier. to override a framework class, scope a rule (a
   `StyleSheet`, or `.parent > .vstack { … }`) — unlayered host css outranks
   the framework by cascade origin.
 - **String escaping in Swift HTML literals** — a doubled backslash (`\\`) renders
@@ -687,32 +917,31 @@ migrating a 1.x host. the short version a 2.0 host writes against:
   the component class from the reset chain and verify the computed style.
 - **Two host servers can share one port** (IPv4 vs IPv6 `localhost`); a browser
   can hit a stale instance. Diagnose with `lsof` + `pgrep`, md5 the served bytes.
-- **Interactive extras self-wire; display-only extras are presentational.**
-  The interactive subset self-wires a typed handler via `controlAttributes` —
-  pass a stable `id` plus the handler and the control routes clicks/inputs to
-  your Swift handler (dispatch on `event.string("targetId")`; each interactive
-  child carries a derived `id`, e.g. `"<id>-item-0"` / `"<id>-inc"`). Wired so
-  far: accordion/collapse (`onToggle`), drawer/bottom-sheet/action-sheet
-  (`onDismiss`/`onSelect`), menu/context-menu/dropdown/combo/command-palette
-  (`onSelect`), navbar/bottom-nav/fab/split-button/lightbox
-  (`onNavigate`/`onSelect`/`onTap`), calendar/date-picker/timezone/country
-  (`onChange`/`onSelect`), stepper/toggle/slider/multi-select/otp/rating/
-  inline-edit/recurrence/chip-input/tag (`onChange`/`onSave`/`onRemove`),
-  reactions/notification/bell/mention/cookie-consent/pull-refresh
-  (`onChange`/`onTap`/`onSelect`/`onRefresh`). The rest are pure display
-  (badges, tags, avatars, charts, skeletons, stat/celebrate/countdown, …) or
-  drag/edit widgets whose interaction contract isn't designed yet (kanban,
-  transfer, datasheet, signature) — those stay modifier-drivable via `.onClick`.
+- **Interactive components self-wire; display-only extras are presentational.**
+  a component with a typed handler takes an `OutcomeHandler?` (or a typed
+  component handler such as `TableSortHandler` / `SheetCellSelectHandler`) and
+  wires its own controls under stable ids derived from `id:` — pass a stable
+  `id` plus the handler (`onSelect`, `onChange`, `onTap`, `onToggle`,
+  `onNavigate`, `onDismiss`, `onSave`, `onRemove`, `onComplete`, `onInput`,
+  `onSubmit`, `onAttach`); dispatch on `event.targetID` and remember each
+  interactive child carries a derived `id` (e.g. `"<id>-item-0"` /
+  `"<id>-inc"`). `WebUITable` (`onSort`/`onSelectAll`/`onSelect`/
+  `onToggleExpand`), `WebUIPagination` (`onPageChange`/`onRowsPerPageChange`),
+  `WebUISheetTable` (`onSelect`) and `WebUIJsonTree` (`onToggle`) hand you an
+  `ElementRef` plus a typed payload. the rest are pure display (badges, tags,
+  avatars, skeletons, stat/celebrate/countdown, …) or drag/edit widgets whose
+  interaction contract is not wired yet (kanban, transfer, datasheet,
+  signature) — those stay modifier-drivable via `.on(_:id:outcome:)`.
 - **`Text` emits a bare text node, not an element.** it frames no element at
   all, so a grid/flex container that renders texts directly has no items to
   lay out (shared by the chart-width trap above). wrap text content in
   `Span`/`Div` whenever CSS layout depends on it.
-- **The array-shaped `ViewBuilder` cannot infer a single-view generic.** this
-  package's `ViewBuilder` wraps every view into `[any View]`, so an API with a
-  `@ViewBuilder` closure and one generic `Content: View` parameter can never
-  infer `Content` from a single view expression. any API wanting exactly ONE
-  view takes a plain closure (`ErrorBoundary.init`, `Route.page`) — follow that
-  model in your own components, and compose a multi-view subtree as one view
+- **The flat `ViewBuilder` cannot infer a single-view generic.** this
+  package's `ViewBuilder` turns a block into one `ViewNode` (a group of nodes),
+  so a `@ViewBuilder` closure cannot infer a generic `Content: View` from a
+  single view expression. any API wanting exactly ONE view takes a plain
+  closure (`.errorBoundary { … }`, `Route.page { _ in … }`) — follow that model
+  in your own components, and compose a multi-view subtree as one view
   (`VStack { … }`).
 
 ## Committing (in your own app)
