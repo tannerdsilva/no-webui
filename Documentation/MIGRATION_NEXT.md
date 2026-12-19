@@ -1,0 +1,747 @@
+# Migrating to 14.0 — the hardening release
+
+14.0 closes the breaking cuts of the hardening program: the 1.x rendering and
+handler spellings are gone, component and region identity is a minted `i-…`
+token everywhere, patch and security defaults flipped, the client runtime is a
+partitioned engine plus feature shards, and the package and plugin surfaces
+were reshaped. nothing here is a new dialect — this guide is the index of
+old → new, with the reason each cut exists.
+
+| fact | 14.0 |
+|---|---|
+| library products | **15** (includes `WebUIChartSpec`) |
+| products | **22** — 15 library, 5 executable, 2 plugin |
+| targets | **44** — 17 regular, 13 executable, 6 test, 1 macro, 7 plugin |
+| client runtime | 9 core partials + 11 feature modules under `designer/assets/engine/`, composed from `client-features.txt` |
+| flat engine files | `webui-engine.js` and `webui-engine-ext.js` **deleted** |
+| doc gate | every owned doc's `swift` fences compile outside the package; `MIGRATION_NEXT.md` is the one owned doc allowed to name retired doors |
+
+## how to read this guide
+
+every **before** block is a 13.0-or-earlier spelling and sits in a `text`
+fence: it is history, not a suggestion, and most of it does not compile at
+14.0. every **after** block is a 14.0 spelling in a `swift` fence and compiles
+against this tree through the external doc-snippet canary. every symbol named
+as live was checked against `Sources/`; a retired spelling appears only as the
+left-hand side of a mapping or in a **before** block.
+
+## upgrade checklist
+
+- rendering: `render() -> String` → `render(into:)` or `.markup.html`.
+- handlers: `EventHandler`, `EventHandlerModifier`, `onFragments(_:_:)`, `register(handler:)`, `.control(... fragments:)` → `OutcomeHandler` + `.on(_:id:outcome:)` / `.control(id:on:perform:)` / `.wire(_:)` / `Element(_:control:)`.
+- tokens: thread the page's `renderToken:` into the document (`requireRenderToken` now defaults to `true`); an authenticated host uses `requireSessionAtUpgrade` (already `true` in `AuthenticatedHostService`).
+- identity: `ComponentID("x")` → `ComponentID(seed: "x")`; `RegionID(rawValue:)` → `RegionID(seed:)` or `RegionID?(domID:)`; readable ids are not regions.
+- patches: the default `RegionPolicy` is `.elementID` + `.coarse` + `.nearestTrackedAncestor`; opt into per-region patches with `coverage: .finest`; a control or root that should be a region must emit a token `id` (`.region(...)` / `id:` as a target), not only `data-component-id`.
+- assets: `WebUIServerAsset` → `WebUIAsset`; `WebUIIslandAssets.all` now carries both `hashed` and `alias` routes.
+- modules: `WebUIPasskey` → `WebUIAuth`, `WebUIIslandWire` → `WebUIWire`, `WebUIIslandRuntime` → `WebUIClientRuntime`.
+- components: `WebUINotificationBell` → `WebUIBell`; `WebUISheetTable` is new; erased-view `WebUICarousel`/`WebUIMessageScroller` inits are `[ViewNode]` only.
+- tooling: `swift run WebUITool <assets|icons|wasm>` (not `WebUIIconTool`); plugin verbs are `dev …` and `gate …`.
+- if you contribute docs: run the doc-snippet gate (`WEBUI_DOC_SNIPPET_GATE=1` + `WEBUI_EXTERNAL_CANARY`).
+
+## 1. rendering & handlers
+
+### 1.1 `render() -> String` is deleted
+
+`View` requires `render(into buffer: inout HTMLBuffer)`; the materialized form
+is the `markup: UnsafeMarkup` property. the 1.x extension default is gone, not
+deprecated. `renderThroughBuffer()` and `renderedString()` do not exist either.
+unrelated type methods that happen to be named `render()` remain
+(`SheetSession.render()` returns `Void`; `AriaRole.render()` returns an
+attribute fragment); none of them satisfies `View`.
+
+```text
+// before — does not compile at 14.0
+let html = card.render()
+```
+
+```swift
+struct MigrationNextCard: View {
+    var body: some View {
+        Text("card")
+    }
+}
+
+enum MigrationNextHtml {
+    static let html = MigrationNextCard().markup.html
+}
+```
+
+why: one render pass writes into the caller's buffer; a second string-returning
+path was a hidden allocation and a second implementation to keep byte-identical.
+
+### 1.2 `EventHandler` and its shims are deleted
+
+`EventHandler` (`@Sendable (EventData) async -> [FragmentUpdate]`) is gone, and
+so are the modifiers and registration doors built on it: `EventHandlerModifier`,
+`StableIDEventHandlerModifier`, `onFragments(_:_:)`, `onFragments(_:id:_:)`,
+`register(handler:)`, the `fragments:` overloads of `.control(id:on:fragments:)`
+and the `EventHandler` overloads of `.onOptimisticClick(... perform:)`.
+
+the handler type is `OutcomeHandler`:
+
+```text
+public typealias OutcomeHandler = @Sendable (EventData) async throws -> HandlerOutcome
+public typealias FragmentHandler = @Sendable (EventData) async -> [FragmentUpdate]
+```
+
+`FragmentHandler` survives only for fallback storage and fallback registration;
+no control or component callback takes it.
+
+`HandlerOutcome` carries the answer (the cases are `.fragments`, `.refresh`,
+`.redirect(to:replace:)`, `.navigate(to:replace:)`, `.state(path:value:)`,
+`.reload`, `.response(HTTPResponse)`, `.fail(code:message:fallback:)`; the
+factories `.redirect(to:)`, `.navigate(to:)` and `.fail(code:message:)` fill
+the defaults). a throwing handler becomes `.fail` through the router.
+
+```text
+// before — does not compile at 14.0
+struct SaveHandler: EventHandler {
+    func handle(_ event: EventData) async -> [FragmentUpdate] {
+        [FragmentUpdate(id: "out", html: "<p>saved</p>")]
+    }
+}
+Button("Save").onFragments(id: "save") { event in
+    await SaveHandler().handle(event)
+}
+```
+
+```swift
+struct MigrationNextAddButton: View {
+    var body: some View {
+        Button("Add", id: "add", type: .button)
+            .on(.click, id: "add") { _ in
+                .refresh
+            }
+    }
+}
+```
+
+why: a handler that could only return fragments could not fail visibly, could
+not navigate, and forced a parallel registration door (`register(handler:)`)
+that disagreed with the typed one.
+
+### 1.3 the typed event deck
+
+the public event door is `.on(_ event: HTMLEvent, id: String? = nil, outcome:)`
+plus a multi-event overload `.on(_ events: [HTMLEvent], id: String? = nil,
+outcome:)` (`data-events` on the element when more than one event is bound),
+and typed-identity overloads that take `target: some DOMTarget`, `token: IDToken`
+or `elementID: ElementID`. `HTMLEvent.custom("…")` is the escape for a browser
+event name the vocabulary does not name.
+
+the removed nonexistent typed event modifiers are `.onPointerDown`,
+`.onDragStart`, `.onDrop`, `.onCopy`, `.onCut`, `.onPaste`, `.onWheel`,
+`.onScroll`, `.onPlay`, `.onPause`, `.onEnded`, `.onTimeUpdate`,
+`.onLoadedMetadata` and `.onError`. none ever existed in `Sources/`; write the
+event by its `HTMLEvent` case or `HTMLEvent.custom("…")` with `.on(...)`.
+
+```text
+// before — all of these are gone
+view.onClick { event in ... }             // 1.x zero/one-arg sugar shapes
+view.onDrop { ... }
+view.onScroll { ... }
+```
+
+```swift
+struct MigrationNextDeck: View {
+    var body: some View {
+        Text("deck")
+            .on([.click, .keydown], id: "deck") { _ in
+                .navigate(to: "/next")
+            }
+    }
+}
+```
+
+### 1.4 `.control(id:on:perform:)`, `.wire(_:)` and `ControlBinding`
+
+the public `controlAttributes(id:event:handler:)` free function is removed (it
+retired in an earlier major). the public wiring doors are:
+
+- `ControlBinding` (`WebUIWire`): the data an element carries into the render
+  pass — `id: ComponentID?`, `events: [HTMLEvent]` (never empty; the computed
+  `event` is `events[0]`), `handler: OutcomeHandler`. inits take `outcome:` for
+  a handler that answers its own `HandlerOutcome`, or `perform:` for a body
+  whose implied answer is `.refresh`. `Element(_:_:control:content:)` attaches
+  one directly.
+- `.control(id: String, on: HTMLEvent = .click, perform: OutcomeHandler)` and
+  its typed twins `target:`, `token:`, `elementID:` — the `.control(...)`
+  overloads are outcome-only; the `fragments:` overloads are deleted.
+- `.wire(_ component: ComponentID, on event: HTMLEvent = .click)` and
+  `.wire(_ wire: Wire)` on `ViewNode`/`View` (`WebUIWire`), plus
+  `.wire(on:)` for a self-wired declaration.
+- `onClick(id:perform:)` / `onClick(id:outcome:)`, `onSubmit(id:perform:)` /
+  `onSubmit(id:outcome:)`, `onOptimisticClick(predict:perform:)` (the `perform:`
+  is now an `OutcomeHandler`), and `Element(_:control:)` for hand-built tags.
+
+`controlRouting` is the internal (`package`) hook that settles a `ControlBinding`
+into the `data-component-id`/`data-event` pair and registers the handler when a
+`RenderContext` is in force. `RenderContext.register(outcome:for:)` and
+`register(fallback:for:)` are the context doors; `register(handler:for:)` is
+deleted.
+
+```swift
+struct MigrationNextRefreshControl: View {
+    var body: some View {
+        Button("Refresh", type: .button)
+            .control(id: "refresh", on: .click) { _ in
+                .refresh
+            }
+    }
+}
+```
+
+why: a stable-id control needs the routing pair even when it is re-rendered
+outside a render pass (a fragment re-render from a handler), which the old
+context-only registration lost; splitting the pair from the registration makes
+that unrepresentable.
+
+### 1.5 `FormValues`, `TextArea`, controls
+
+`FormValues.init(event:)` is public (it was package), so a handler parses the
+form payload the engine sent with `FormValues(event: event)`.
+`TextArea` has an `event:` door, `TextField`/`Slider` take `id:`/`name:` and
+`event:` with a stateless `onChange: OutcomeHandler?`, `Toggle` reads
+`EventData.checked` (not a value string), and `Select.noRestore(_:)` is the
+select door that emits `data-no-restore`.
+
+## 2. identity & styling kernel
+
+### 2.1 every `data-component-id` is a minted `i-…` token
+
+`ComponentID` and `RegionID` hold one 8-byte `IDToken` (`public let token:
+IDToken`). the rendered `data-component-id` is `ComponentID.value` =
+`IDToken.domID`, spelled `i-` plus eight base36 digits. the old
+`ComponentID.Storage` enum and its `legacy(String)` case, the
+`ComponentID(_ value: String)` initializer, `ExpressibleByStringLiteral`
+conformance, and `RegionID(rawValue:)` / `RegionID.Storage` are all deleted.
+
+| before | 14.0 |
+|---|---|
+| `ComponentID("panel")` | `ComponentID(seed: "panel")` |
+| `ComponentID(stringLiteral:)` | `ComponentID(seed: "…")` |
+| `ComponentID(component)` from a wire string | `ComponentID(domID: component)` (failable; non-minted drops the frame with one warning) |
+| `ComponentID(target)` | `ComponentID(target)` — stores `target.token` (no legacy case) |
+| `RegionID(rawValue: "body")` | `RegionID(seed: "body")` |
+| `RegionID(rawValue: id)` on a patch id | `RegionID(domID: id)` — a readable id is not a region |
+| `IDToken(rawHash:)` (package) | `IDToken(rawHash:)` is public |
+| — | `IDToken(seed:)`, `IDToken?(domID:)`, `IDToken.domIdentity` |
+
+`ComponentID` and `RegionID` Codable decoding rejects a non-minted string with
+`dataCorruptedError`; equality and hashing are over the 41-bit `domIdentity`.
+`HTMLBuffer.finish()` is public. `@IDScope` enums (`WebUIServer.pageRegion` is
+one: `ServerRegion.page`) mint their tokens at compile time.
+
+```swift
+enum MigrationNextIdentities {
+    static let component = ComponentID(seed: "panel")
+    static let region = RegionID(seed: "body")
+    static let token = IDToken(seed: "body")
+    static let decodedComponent = ComponentID(domID: MigrationNextIdentities.token.domID)
+    static let decodedRegion = RegionID(domID: MigrationNextIdentities.token.domID)
+}
+```
+
+why: a readable id is not addressable by the engine's `getElementById` token
+path and not unique across two renders of the same component; minting from a
+seed makes the wire spelling, the patch target and the routing key one value.
+
+### 2.2 readable ids are not regions
+
+`RegionPolicy.identity` defaults to `.elementID`, which means the DOM `id` — and
+only a token `id` decodable by `RegionID(domID:)` is a region. an element whose
+only identity is `data-component-id` (a framework control) is **not** a region:
+its bytes roll into the nearest tracked ancestor. to make a control granular,
+emit a region target (`Div(id: WebUIServer.pageRegion)`, `.region(target)`,
+`.id(ElementID)` with a token spelling) or wrap it in a tracked region.
+
+`View.region(_ target:)` emits the token `id`, not a readable string.
+`RegionID` equality is over the rendered identity, so two spellings of the same
+seed are the same region.
+
+### 2.3 `StyleDecl.raw` traps, `rawIfValid` is the failable door
+
+`StyleDecl.raw(_:_:)` now returns `StyleDecl` (non-optional) and traps on an
+invalid property name, an empty value, or a value carrying `{`, `}`, `;`, `/*`
+or `</style` — mirroring `ElementAttribute.custom`'s precondition. the
+returning-nil door is `StyleDecl.rawIfValid(_:_:) -> StyleDecl?`: it returns
+`nil` rather than a sanitized value, so a dropped declaration is visible to the
+caller.
+
+`CSSProperty` grew from 22 to 40 cases (`cssProperty` is total and truthful);
+`.margin`/`.padding` edge shorthands emit the typed `margin<Edge>`/`padding<Edge>`
+cases; `View.length(_:_:)` / `ViewNode.length(_:_:)` are the typed length door.
+the composite `.styled`∘`.styled` fold is deleted — two `.styled` modifiers
+ship two rules. `ButtonStyleToken` (10 statics) and `ButtonStyle.when(_:else:)`
+replace raw class-string button styling.
+
+```text
+// before — does not compile at 14.0
+let declared: StyleDecl? = StyleDecl.raw(.color, "rebeccapurple")
+```
+
+```swift
+enum MigrationNextRawStyle {
+    static let declared = StyleDecl.rawIfValid(.color, "rebeccapurple")
+}
+```
+
+### 2.4 `@IDScope` and the host string-id doors
+
+the `@IDScope` macro (`WebUIDesignSystemMacros`) synthesizes the token
+declarations for an enum's cases. host string-id control doors emit
+`ComponentID(seed: id).value` and register under the same `ComponentID(seed: id)`
+— never `htmlEscape(id)`. a typed action whose payload is a string routes by
+the minted id now, not by a readable `data-component-id`.
+
+## 3. patches, regions & refresh defaults
+
+the `RegionPolicy` default changed from `.componentAttribute` / `.coarse` /
+`.fullPage` to `.elementID` / `.coarse` / `.nearestTrackedAncestor`:
+
+- `identity` default `.elementID` — a region is a token DOM `id`, not a
+  `data-component-id`.
+- `coverage` default `.coarse` — the outermost moved region ships whole,
+  children included. `coverage: .finest` opts into per-region patches (a
+  region ships only when its own bytes moved).
+- `escalation` default `.nearestTrackedAncestor` — an appeared region escalates
+  to the nearest ancestor tracked in both renders instead of forcing a full
+  page; a vanished region ships its nearest tracked ancestor update.
+
+both public `RegionPolicy` inits (`identity:coverage:escalation:excluded:transition:`
+and `…excluding tokens: [IDToken]…`) default to `.default`, and
+`RegionPolicy.excluding(_ targets: any DOMTarget...)` excludes typed targets.
+`.excludedFromDiff()` is a `View`/`ViewNode` **modifier** emitting
+`data-webui-diff="exclude"`, not a policy method; an excluded root skips its
+whole subtree in both coverage modes.
+
+`WebUIServerConfig.refreshPolicy` defaults to `.default`. the consequence a
+host should test: `diffFrame` returns `[]` when only `<html lang/dir>` changed,
+because the document-attribute prefix rides a region update — if no region
+changed, no `.document` frame ships. `WSOutgoing.document(lang:dir:)` exists for
+the case where a region did change alongside `<html lang/dir>`.
+
+```swift
+enum MigrationNextServerDefaults {
+    static let policy = RegionPolicy(coverage: .finest)
+    static let asset = WebUIAsset(
+        path: "/media/logo.svg",
+        text: "<svg xmlns=\"http://www.w3.org/2000/svg\"/>",
+        contentType: "image/svg+xml"
+    )
+    static let config = WebUIServerConfig(
+        assets: [MigrationNextServerDefaults.asset],
+        requireRenderToken: true
+    )
+}
+```
+
+```swift
+struct MigrationNextPageRegion: View {
+    var body: some View {
+        Div(id: WebUIServer.pageRegion) {
+            Text("body")
+        }
+    }
+}
+```
+
+the typed page region is `WebUIServer.pageRegion` (`ServerRegion.page`); the
+string `pageRegionID` spelling is deleted.
+
+`StatefulPageSession` carries `public let policy` (`policy: RegionPolicy = .default`
+on both inits). `PageSubscription.init` gains `onBusy: (@Sendable () -> Void)? = nil`
+(a busy loop drops silently when nil). `Store.maxObservers` is a computed
+getter; `Store.ensureObserverCapacity(atLeast:)` is new. the scene observation
+and broadcast seams are `SessionPatchSink` (`push(_:to:)`, `send(_:to:)`),
+`WebUIServer.push(_:to:)` / `push(_ patches:to:)`, `broadcast(_ patches:)`,
+`send(_:to:)`, `StateObservation`, `StateObserver`, and the server-side
+`WebUISync` push door: a CRDT producer pushes typed `FragmentPatch` values to a
+session or broadcasts them to every page. `WebUIServerConfig.binaryIngress`
+remains the WUI2 room seam (`RoomIngress`, `RoomDirectory`, `PresenceBeacon`).
+
+## 4. security defaults & auth doors
+
+### 4.1 `requireRenderToken` now defaults to `true`
+
+`WebUIServerConfig.init(… requireRenderToken: Bool = true …)` and the
+`pi5_2GB` preset pass `true`. a websocket `event`/`ping` whose render token is
+absent or unknown is answered with a `token` error frame and the socket is
+closed. a 1.x host that never threaded a token must either pass
+`renderToken:` into its document/runtime config or opt out explicitly with
+`requireRenderToken: false`.
+
+### 4.2 `requireSessionAtUpgrade`
+
+`WebUIServerConfig.requireSessionAtUpgrade: Bool` defaults to **`false`** on the
+raw config (and in `pi5_2GB`). when `true`, a `GET /ws` upgrade that resolves no
+session is declined **before** the `101`: `403 text/plain; charset=utf-8`,
+body `403 — websocket upgrade requires an authenticated session`,
+`Connection: close`. with no authorizer it fails closed and logs a warning.
+
+`AuthenticatedHostService` sets `serverConfig.requireSessionAtUpgrade = true`
+beside its `HostAuthorizer`, so an authenticated host refuses anonymous upgrades
+at accept time without extra wiring. if you build a server by hand with an
+authorizer, set the flag yourself.
+
+### 4.3 `SingleUseTokenStore` budget
+
+`SingleUseTokenStore.init(maxEntries: Int = 10_000, maxOutstandingPerKey: Int = 5)`;
+`maxOutstandingPerKey` is a per-principal anti-stockpile budget (at most five
+unsubmitted challenges per key). the dead prune guard was removed; `consume`
+still refuses an already-consumed token or one over capacity.
+
+### 4.4 `AuthenticatedHost` doors
+
+- `AuthenticatedHost.activeSessions: [SessionKey]` (`stores.sessions`).
+- `AuthenticatedHostService.broadcast(_ patches: [FragmentPatch]) async`.
+- `AuthenticatedHostService.refresh(session: RenderSessionID) async`.
+
+### 4.5 `HandlerOutcome.navigate`, `SSEEvent`, `PasskeyButton`
+
+- `HandlerOutcome.navigate(to:replace:)` and `HandlerOutcome.navigate(to:)`;
+  `WSOutgoing.navigate(url:replace:)` encodes
+  `{"replace":…,"type":"navigate","url":"…"}`; `WSIncoming.navigate(url:token:)`
+  carries the optional token (it was `navigate(url:)`).
+- `SSEEvent.id: String?` is now `SSEEvent.eventID: SSEEventID?`, and
+  `SSEEvent.init(event:data:id:retryMs:)` is `init(event:data:eventID:retryMs:)`.
+- `PasskeyButton` is one `<div class="webui-passkey">` root (it was four
+  sibling roots) and its error id is minted (`i-<8 base36>`); both inits gain
+  trailing `class: ClassName? = nil`, `variant: PasskeyButtonVariant = .primary`,
+  `testHook: (any TestHook)? = nil`, and the typed-csrf door is
+  `PasskeyButton(csrf: PasskeyCSRF)`. `PasskeyErrorIdentity` is deleted.
+
+```swift
+enum MigrationNextOutcomes {
+    static func next() -> HandlerOutcome { .navigate(to: "/next") }
+    static func reload() -> HandlerOutcome { .refresh }
+    static func failure() -> HandlerOutcome { .fail(code: "busy", message: "retry") }
+}
+```
+
+### 4.6 request, response & transport doors
+
+- `HTTPRequest.cookies: [String: String]` is populated by the server's route
+  path; `request.header(_ name:)` and `request.cookieValue(named:)` are the
+  header/cookie doors. consumer code that read `request.headers.first(name:)`
+  with `import NIOHTTP1` should drop the import and use `request.header(_:)`.
+- the server echoes a document's CSP meta as a `Content-Security-Policy`
+  response header when the caller set none.
+- `HEAD` on an asset route enters the asset table and answers the GET head with
+  zero body.
+- `WebUIServer+Upgrade` owns `upgradeRequest`, `makeWebSocketUpgrader` and the
+  accept-time gate; these are internal seams, not consumer doors.
+
+## 5. assets, islands & package
+
+### 5.1 `WebUIServerAsset` → `WebUIAsset`
+
+`WebUIServerAsset` (and its `Body` enum / static factories) is deleted. one
+`WebUIAsset: Sendable` lives in `WebUIWire` with `path`, `bytes`, `gzip`,
+`contentType`, `cacheSeconds`, `immutable` and a derived `stamp`/`url`:
+
+- `WebUIServerAsset(path:body:contentType:cacheSeconds:immutable:gzip:)` →
+  `WebUIAsset(path:bytes:gzip:contentType:cacheSeconds:immutable:)` or
+  `WebUIAsset(path:text:gzip:contentType:cacheSeconds:immutable:)`.
+- the `.text(...)` / `.bytes(...)` factories are deleted; use the matching init.
+- `WebUIServerConfig.assets: [WebUIAsset]`.
+- `WebUIAsset.registration` returns `WebUIAsset` (the year-long immutable row);
+  `WebUIAsset(_ shipped: any WebUIShippedAsset.Type, path: String)` stays in
+  `WebUIServer` (`WebUIAsset+Shipped.swift`).
+- generated `WebUIIslandAssets.all` is now
+  `islands.flatMap { [$0.hashed, $0.alias] }` — it carries both the hashed and
+  the `/__assets/webui-<name>.wasm` alias route.
+
+### 5.2 `linksFrameworkSheet` on `HTMLDocument`
+
+`HTMLDocument` inits gain `linksFrameworkSheet: Bool = true` (after
+`clientFeatures`, `scheme`, `themeMode`); pass `false` to suppress the framework
+sheet link. the sheet-suppression diagnostic respects it.
+
+### 5.3 the exported `WebUIChartSpec` product
+
+`WebUIChartSpec` is a `.library` product now (a consumer can depend on it
+directly; `WebUIChart` re-exports it). `WebUIChart` stays the chart surface.
+
+### 5.4 `wasm-island --shared-module` and `webui-islands.json`
+
+the island plugin accepts `--shared-module <Module>` (repeatable) and reads
+`<packageRoot>/webui-islands.json`:
+
+```json
+{"schema": 1, "sharedModules": ["MyShared"]}
+```
+
+the built-in shared modules are always shared; a declared or flagged module joins
+them, and a capability module may not depend on another capability module.
+`--all` is the default build (every target ending in `Island`, sorted);
+`--product <Product>[=<name>]` narrows and can override the manifest name;
+`--sdk <id>`, `--output <path>` and `--no-strip` are unchanged. a consumer
+package declares its extra shared modules in `webui-islands.json` or passes the
+flag.
+
+## 6. client features & the partitioned engine
+
+the flat `webui-engine.js` and `webui-engine-ext.js` files and the
+`/ui/webui-engine-ext.js` route (plus `WebUIAssets.engineExt*` /
+`CachedAssets.engineExt*`) are deleted. the runtime is `designer/assets/engine/core/`
+(9 partials) plus `designer/assets/engine/features/` (11 modules, wrapped in one
+module envelope), served as content-addressed shards
+`GET /__assets/client.<tag>.js` from `ClientAssets.shard(tag:)`.
+
+`designer/assets/client-features.txt` is the single source of truth for which
+attribute token belongs to which feature bit. the generated bits live on
+`ClientFeatures` (`public struct ClientFeatures: OptionSet, Sendable, Hashable`,
+`UInt16`), and `ClientAttribute` exposes one generated value per attribute token
+(`ClientAttribute.dropPassthrough`, …) usable through
+`.client(_:value:when:)`.
+
+- `AttributeRepresentable.clientFeature: ClientFeatures` is a requirement with
+  **no default** — every conformer declares it (a default `.core` would ship a
+  page whose module is absent). `Behavior.clientFeature` projects it.
+- `DocumentManifest.features` records the harvested feature set
+  (`record(feature:)`).
+- `ClientBoot.headMarkup(features: ClientFeatures = .core)` writes the feature
+  shard before the engine script only when the set carries a bit above `.core`.
+- `HTMLDocument` inits take `clientFeatures: ClientFeatures? = nil`.
+- `KeyBinding` gains `ignoresEditable: Bool = false`; `Keymap.match(…, editable:)`
+  skips an editable target unless the binding opts in, and `Codable` carries it.
+
+behaviour tokens that moved or vanished in the engine split:
+
+- `data-virtual-list` is deleted (no engine behaviour, no emitted attribute).
+- `data-webui-save` / `data-webui-open` are evicted from the shipped engine to
+  `Sources/WebUIProbe/ProbeAssets.swift` (probe-only assets); they are not a
+  framework upload behaviour.
+- the no-op `BEHAVIORS` stubs for `data-drop-target`, `data-focus-return` and
+  `data-clear-on-submit` are deleted while the attributes remain live in their
+  owning modules (`features/dnd.js`, `core/70-a11y-core.js`/`80-core-behaviors.js`,
+  `features/forms.js`).
+- `form.composer` Enter-submit is deleted → `data-submit-on-enter`;
+  `.tree--interactive [role=treeitem]` is deleted → generic `role=treeitem`
+  (`features/a11y-ext.js`); the duplicate `data-theme-choice` bridge is deleted
+  (`core/10-theme.js` owns it); `workerArmIdle()` → `workerIdle(true)`;
+  `loadExt` is gone → `window.WebUIEngineExt.install(host)`.
+- every send goes through one `sendFrame`/`sendMessage` funnel; navigation goes
+  through `sendNavigate`; the event delegator carries the multi-event filter and
+  `data-drop-passthrough` opt-in.
+
+```swift
+enum MigrationNextClientBits {
+    static let features: ClientFeatures = [.core, .forms]
+    static let attribute: ClientAttribute = .dropPassthrough
+}
+```
+
+why: a page pays only for the modules its attributes need, and a token's owner
+is one declaration instead of a hand list in the engine and the tests.
+
+## 7. theming, localization & CSS
+
+### 7.1 `WebUITheme` dual dark selector
+
+`WebUITheme.writeStylesheet(scope: .root, into:)` (and the
+`WebUITheme.stylesheet(scope:)` string door, default `scope: .root`) emits both
+`:root[data-theme="dark"] { … }` and
+`@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { … } }`,
+so the framework dark palette applies from the OS preference without an explicit
+theme attribute, and an explicit light choice still wins. the `.attribute(id:)`
+scope is unchanged (`:root[data-scheme="…"][data-theme="…"]`).
+
+### 7.2 `WebUIDocument(strings:)` binding, scheme, themeMode
+
+`HTMLDocument` gains typed document doors `scheme: String?` (`data-scheme` on
+`<html>`), `themeMode: DocumentThemeMode?` (`data-theme`), and the same doors on
+`WebUIDocument` (`scheme:`, plus `locale:`/`strings:`/`direction:`). the
+`WebUIDocument(strings:locale:direction:)` values are no longer inert: they bind
+through `RenderContext.documentLocalized` and `RenderContext.current?.adopt(_:)`,
+and `currentStrings` reads that binding first. `WebUIStrings` adds the four
+`WebUIThemeToggle` strings (`theme`, `themeSystem`, `themeLight`, `themeDark`).
+
+### 7.3 CSS and shell cleanup
+
+the bottom-sheet `.sheet`/`.sheet-stage` family and the old `SheetClass`
+members (`sheetStage`, `sheetPeek`, `sheetHalf`, `sheetFull`, `sheetHandle`,
+`sheetTitle`, `sheetContent`, `sheetClose`) are removed; the data-sheet `.sheet`
+is the only `.sheet`. legacy `.kanban__col`/`.kanban__head`/`.kanban__card--active`
+duplicates are gone; lightbox `.lightbox__prev`/`__next` are deleted and
+`.lightbox__close` is a standalone toolbar tool. `@media (prefers-color-scheme: dark)`
+is present in the shipped sheet. showcase/demo chrome moved to
+`ShowcaseStyles.sheet` (`@layer host`).
+
+`WebUILightbox` gains `modal: Bool = false` (all three inits) emitting
+`.lightbox--modal`.
+
+## 8. canvas, workspaces & sheet table
+
+- `CanvaRenderer.svg(scene:camera:chrome:palette:accessibilityLabel:) -> UnsafeMarkup`
+  is the host SVG sink over the new `SVGContext` (`GraphicsContext`); the
+  `accessibilityLabel` defaults to `nil` and adds `role="img" aria-label="…"`.
+- `GridClipboard.value(for:)` returns `(.empty, nil)` for an empty field (it was
+  `.text("")`), and a blank `SheetSession.pasteTSV(_:)` cell clears the cell
+  (the signatures of `pasteTSV(_:)` and `paste(_:format:at:recordingUndo:)` are
+  unchanged).
+- `FormulaEngine.round(_:digits:)` rounds on the decimal spelling, half away
+  from zero, with digits clamped `-12…12`.
+- `SheetSession.diagnostics(at: CellAddress? = nil) -> SheetDiagnostics` is the
+  read-only diagnostics door (formulas, dirty, populated, chunks, accounted
+  bytes, evaluated totals, cycles, frames, error/cyclic cells, dependencies,
+  dependents).
+- `WebUISheetTable` is the first-party interactive grid over `SheetSession`:
+  `init(id:session:rows:columns:selected:)` plus
+  `.onSelect(_ handler: SheetCellSelectHandler)`; one root
+  `ControlBinding` keyed by `id` decodes a clicked cell's `targetId` into a
+  `CellAddress` — no per-cell registration.
+- `WebUIPagination`'s root emits `.id(id)` when `id != nil`.
+- `WebUICarousel.init(… slides: [any View])` and
+  `WebUIMessageScroller.init(… content: [any View])` are deleted; both take
+  `[ViewNode]` only. (`WebUITable` keeps erased `rows: [[any View]]` /
+  `footer: [any View]?` / `rowDetails`.)
+- banded chart x labels are thinned by `ChartLayout` (`bandedLabelStride`) on
+  `.x` only.
+
+## 9. new doors to adopt
+
+- **`WebApp` / `@WebSceneBuilder` / `ServiceGroup`.** `public protocol WebApp:
+  Sendable` with `init()`, `configuration: WebUIServerConfig`,
+  `extraServices: [any Service]`, `maximumGracefulShutdownDuration: Duration`
+  (default `.seconds(5)`, must be > `.zero`), `configure(server:) async` and
+  `@WebSceneBuilder var body: [WebSceneItem]`. `WebApp.run()` /
+  `WebApp.main()` build one `ServiceGroup` with the finite graceful-shutdown
+  bound; `WebSceneItem.page(_, _)`, `.stateful(_, _, store:document:)`,
+  `.durable` and the rest are the scene cases. `WebApp` replaces a hand-rolled
+  NIO pipeline and any `shutdown()` bookkeeping.
+
+```swift,illustrative="a WebApp needs app-specific route/page types; the starter shape is Documentation/GETTING_STARTED.md"
+struct MyApp: WebApp {
+    var body: [WebSceneItem] {
+        WebSceneItem.page(HomePath.self, HomePage.self)
+        WebSceneItem.durable
+    }
+    func configure(server: WebUIServer) async {
+        await MyWiring.attach(server)
+    }
+}
+```
+
+- **`HostedDocument` / `SessionPages`.** `SessionPages` owns one store/loop per
+  session; `page(_:at:title:requiresRole:document:)` takes a
+  `DocumentBuilder = @Sendable (HostedDocument) -> String`. `HostedDocument`
+  carries `body`, `renderToken` and `manifest` (no `attributes` field); a
+  custom builder reads `doc.manifest.compiledStyles.css` and its islands or the
+  page ships without them. `PageActions<State>.handler(_:)` returns an
+  `OutcomeHandler` (`.fragments(patch())`).
+- **`PeriodicService`.** `public struct PeriodicService: Service, Sendable`,
+  `init(every:clock:logger:_:)` with an injectable `PeriodicClock`
+  (`ContinuousPeriodicClock` by default) and a precondition `interval > .zero`.
+
+```swift
+enum MigrationNextPeriodic {
+    static func service() -> PeriodicService {
+        PeriodicService(every: .seconds(5)) {
+        }
+    }
+}
+```
+
+- **`WebUIJsonTree` per-node toggle.** `init(nodes:id:)` plus
+  `.onToggle(_ handler: JsonTreeToggleHandler)` where
+  `JsonTreeToggleHandler = @Sendable (ElementRef, String) async throws -> HandlerOutcome`
+  (`me` is the tree root, the string the clicked node's derived identity).
+  `id:` is required for routing; without it the tree renders statically with
+  one warning.
+- **`WebUIDropZone.onComplete`.** `onComplete: OutcomeHandler? = nil` (the
+  `upload-complete` outcome) and `inputAttributes: [ElementAttribute]`
+  (default `[.custom(name: "style", value: "display:none")]`); `UploadZone`
+  gains `onCompleteOutcome` on all three inits.
+- **`WebUIComposer.clearOnSubmit`.** `clearOnSubmit: Bool = false` on all three
+  inits emits `ClearOnSubmit()` on the textarea (a form descendant, never the
+  root) so a submit empties it in place.
+- **`WebUIPanel`/`WebUIItem` actions, `WebUIInlineEdit`.** actions are
+  `[ViewNode]`; `InlineEditSaveHandler = @Sendable (String) async throws -> HandlerOutcome`.
+  `TableSortHandler`, select-all/row/expand handlers, `WebUITree.onToggle` and
+  `WebUIPagination.onPageChange`/`onRowsPerPageChange` all return
+  `HandlerOutcome`, and a table wires one root `ControlBinding` keyed by `id`
+  (the per-row/per-control registrations are gone).
+
+## 10. type & module renames and removals
+
+| retired spelling | 14.0 replacement | why |
+|---|---|---|
+| `WebUIButton` | `Button` + `.buttonStyle(_:)` + `.controlSize(_:)` | retired component; canonical control is in `WebUI` |
+| `WebUIInput` | `TextField` / `SecureField` (stateless or `Binding`) | retired component; the `WebUIHostInput` enum is the unrelated host-call facade |
+| `WebUISelect` | `Select` (with `.noRestore(_:)`) | retired component |
+| `AppShell` | `WebApp` + `WebUIDocument`/`HTMLDocument` | deleted shell wrapper |
+| `WebUIServerAsset` | `WebUIAsset` (`WebUIWire`) | one asset value shared by server, build and document |
+| `WebUIPasskey` (module) | `WebUIAuth` (`Sources/WebUIAuth`, `Tests/WebUIAuthTests`, `Sources/WebUIAuth/Assets/passkeys.js`) | the passkey code lives in the auth module; no `WebUIPasskey` product exists |
+| `WebUINotificationBell` | `WebUIBell` | the shipped comms type is `WebUIBell` |
+| `PasskeyErrorIdentity` | (deleted) `IDToken` passed directly | internal type with no public role |
+| `WebUIIslandWire` (module) | `WebUIWire` | the shared wire leaf |
+| `WebUIIslandRuntime` (module) | `WebUIClientRuntime` | the WASI harness target |
+| `WebUICanvaSync` (module) | `WebUICanvaWorkspace` | the pose codec lives on the workspace's shape record (`CanvaPose`/`CanvaSyncOp`) |
+| `WebUIIconTool` (tool) | `WebUITool icons …` | one tool executable owns assets, icons and wasm |
+| `WebUISelect`/`AppShell`/`WebUIButton`/`WebUIInput` in prose | the 14.0 spelling above | the doc gate rejects the retired names in living docs |
+
+the retired spellings above are kept out of living documents by the doc gate;
+this file is the one owned document allowed to name them.
+
+## 11. tooling, plugins & package shape
+
+`WebUITool` is the one tool executable (`swift run WebUITool assets | icons | wasm`;
+the icon subcommands keep generate/lint/list/stats/render-preview under
+`icons`). `WebUIIconTool` is gone.
+
+plugin verbs (all command plugins):
+
+| verb | command | what it does |
+|---|---|---|
+| `dev serve` | `swift package --disable-sandbox plugin dev serve [--port 9123]` | hosts the smoke server on :9123 |
+| `dev showcase-serve` | `swift package --disable-sandbox plugin dev showcase-serve [--port 9092]` | hosts the live showcase server on :9092 |
+| `dev probe` | `swift package plugin dev probe [port]` | connect-based port check |
+| `dev watch` | `swift package --disable-sandbox plugin dev watch [--port N] [--product P] [--dry-run]` | rebuild-and-reload loop |
+| `gate smoke` | `swift package --disable-sandbox plugin gate smoke` | served-asset byte integrity + page/CSP/component checks |
+| `gate fullstack-smoke` | `swift package --disable-sandbox plugin gate fullstack-smoke` | live WebSocket round-trips via node |
+| `gate release` | `swift package --disable-sandbox plugin gate release` | the full release rung list in `.build/release-gate` |
+| `showcase` | `swift package plugin showcase --allow-writing-to-package-directory` | regenerates `designer/previews/showcase.html` |
+| `budget` | `swift package plugin budget` | fails when a shipped surface exceeds its ceiling |
+| `wasm-island` | `swift package --disable-sandbox plugin wasm-island [--all] [--product P[=name]] [--sdk id] [--output path] [--no-strip] [--shared-module M]...` | cross-builds capability islands into `.build/wasm-island-scratch`, gates their shape and copies to `.build/out/...` |
+
+the old flat verbs (`plugin serve`, `plugin smoke`, `plugin fullstack-smoke`,
+`plugin probe`) are gone; binds need `--disable-sandbox` because the plugin
+sandbox forbids `bind()`.
+
+package shape at this cut: **22 products** (15 library — including
+`WebUIChartSpec` — 5 executable, 2 plugin) over **44 targets** (17 regular, 13
+executable, 6 test, 1 macro, 7 plugin). the build-tool plugins (`WebUIBuildPlugin`,
+`WebUIEmbedPlugin`) run during `swift build`; the generated token/class/scope/
+asset files are emitted by the build plugin, so no manual `WebUITool assets`
+step is needed.
+
+## 12. the documentation gate
+
+a doc-snippet gate keeps this guide honest: every owned doc's `swift` fences
+are extracted by `DocSnippetExtractor` and compiled in an external canary
+package, while `DocTruthTests` scans the owned documents for retired spellings
+and checks every `/Documentation/*.md` link resolves. `MIGRATION_NEXT.md` is the
+only owned doc excluded from the retired-symbol scan, because a migration guide
+must name old → new. run the opt-in compile arm with:
+
+```bash
+WEBUI_DOC_SNIPPET_GATE=1 WEBUI_EXTERNAL_CANARY=<path-to-external-canary> \
+  swift test --no-parallel --filter "DocTruthTests|DocSnippetCompileTests"
+```
+
+fence grammar for owned docs: at column 0 only ```` ```swift ```` (a complete
+`defaultImports`-prefixed file body that must compile), ```` ```swift,body ````
+(a statement list wrapped in a generated enum), or
+```` ```swift,illustrative="<reason>" ```` (not compiled, reason mandatory).
+any other `swift` info string is a diagnostic; non-`swift` fences are ignored by
+the extractor.
+
+## provenance
+
+the cut inventory and default values were checked against `Sources/` at the
+release base and reconciled in `metrics/wave3-report.md`; the ratified contracts
+and the doc audit are the source for the per-symbol old → new pairs. see also
+`Documentation/MIGRATION_13_0.md`, `Documentation/MIGRATION_12_0.md` and
+`Documentation/STABILITY.md` for the earlier major lines.
