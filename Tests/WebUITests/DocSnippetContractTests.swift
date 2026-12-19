@@ -176,15 +176,27 @@ struct DocSnippetCompileTests {
 		let root = try canaryRoot()
 		let process = Process()
 		process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
-		process.arguments = ["swift", "--package-path", root.path] + arguments
-		let pipe = Pipe()
-		process.standardOutput = pipe
-		process.standardError = pipe
+		// `--package-path` is an option of the subcommand (`swift run …`,
+		// `swift build …`), not of the driver: it goes right after the verb.
+		var argv = ["swift"]
+		if let verb = arguments.first {
+			argv += [verb, "--package-path", root.path]
+			argv += arguments.dropFirst()
+		} else {
+			argv += ["--package-path", root.path]
+		}
+		process.arguments = argv
+		let outPipe = Pipe()
+		let errPipe = Pipe()
+		process.standardOutput = outPipe
+		process.standardError = errPipe
 		try process.run()
+		let outData = outPipe.fileHandleForReading.readDataToEndOfFile()
+		let errData = errPipe.fileHandleForReading.readDataToEndOfFile()
 		process.waitUntilExit()
-		let data = pipe.fileHandleForReading.readDataToEndOfFile()
-		let merged = String(data: data, encoding: .utf8) ?? ""
-		return (process.terminationStatus, merged, merged)
+		let out = String(data: outData, encoding: .utf8) ?? ""
+		let err = String(data: errData, encoding: .utf8) ?? ""
+		return (process.terminationStatus, out, err)
 	}
 
 	private struct Census: Decodable, Sendable {
