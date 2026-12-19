@@ -81,6 +81,28 @@ enum MediaProbe {
 
 	static let payloadPath = "/media/payload.bin"
 
+	/// the probe-only media behaviors evicted from the engine shards (`W2-I11`):
+	/// the module fragment defines `probe-media`; the install glue hands it the
+	/// engine host on `DOMContentLoaded`, which fires before the engine's own
+	/// boot listener runs `behaviors.apply(document)`, so the page's save/open
+	/// attributes bind at boot.
+	static let probeBehaviorScript: String = ProbeAssets.mediaModules + "\n"
+		+ "window.addEventListener('DOMContentLoaded', function () {"
+		+ " var modules = window.WebUIEngineExtModules;"
+		+ " var host = window.WebUIEngineHost;"
+		+ " if (!modules || !host || typeof modules[\"probe-media\"] !== 'function') { return; }"
+		+ " modules[\"probe-media\"](host);"
+		+ " });"
+
+	/// the served probe behavior asset: the evicted save/open module beside the
+	/// page, never in the shipped sheet or the main assets.
+	static let probeBehaviorAsset = WebUIAsset(
+		path: "/__assets/probe-media.js",
+		text: probeBehaviorScript,
+		contentType: "text/javascript",
+		cacheSeconds: 0
+	)
+
 	/// a closure as a responder: the probe's three page routes need nothing more.
 	private struct ProbeResponder: Responder {
 		let answer: @Sendable (HTTPRequest) async throws -> HTTPResponse
@@ -122,6 +144,7 @@ enum MediaProbe {
 					cacheSeconds: 3600,
 					immutable: false
 				),
+				MediaProbe.probeBehaviorAsset,
 			])
 		}
 
@@ -165,6 +188,7 @@ enum MediaProbe {
 		let document = HTMLDocument(
 			title: "media pipeline",
 			body: { MediaPageBody(framedOrigin: framedOrigin) },
+			headContent: HeadContent { HeadContent.script(src: MediaProbe.probeBehaviorAsset.url) },
 			includeRuntime: true,
 			contentSecurityPolicyCapabilities: capabilities
 		)

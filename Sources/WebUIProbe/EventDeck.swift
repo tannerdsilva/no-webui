@@ -431,38 +431,38 @@ func deckBody() -> ViewNode {
 				Text("down").styled(DeckStyles.control)
 					.region(DeckControl.pointerDown)
 					.testHook(DeckHook.pointerDown)
-					.onFragments(.pointerdown) { e in
-						logUpdate(.pointerLog, pointerMessage("pointerdown", e.pointer()))
+					.on(.pointerdown) { e in
+						.fragments(logUpdate(.pointerLog, pointerMessage("pointerdown", e.pointer())))
 					}
 				Text("move").styled(DeckStyles.control)
 					.region(DeckControl.pointerMove)
 					.testHook(DeckHook.pointerMove)
-					.onFragments(.pointermove) { e in
-						logUpdate(.pointerLog, pointerMessage("pointermove", e.pointer()))
+					.on(.pointermove) { e in
+						.fragments(logUpdate(.pointerLog, pointerMessage("pointermove", e.pointer())))
 					}
 				Text("up").styled(DeckStyles.control)
 					.region(DeckControl.pointerUp)
 					.testHook(DeckHook.pointerUp)
-					.onFragments(.pointerup) { e in
-						logUpdate(.pointerLog, pointerMessage("pointerup", e.pointer()))
+					.on(.pointerup) { e in
+						.fragments(logUpdate(.pointerLog, pointerMessage("pointerup", e.pointer())))
 					}
 				Text("cancel").styled(DeckStyles.control)
 					.region(DeckControl.pointerCancel)
 					.testHook(DeckHook.pointerCancel)
-					.onFragments(.pointercancel) { e in
-						logUpdate(.pointerLog, pointerMessage("pointercancel", e.pointer()))
+					.on(.pointercancel) { e in
+						.fragments(logUpdate(.pointerLog, pointerMessage("pointercancel", e.pointer())))
 					}
 				Text("enter").styled(DeckStyles.control)
 					.region(DeckControl.pointerEnter)
 					.testHook(DeckHook.pointerEnter)
-					.onFragments(.pointerenter) { e in
-						logUpdate(.pointerLog, pointerMessage("pointerenter", e.pointer()))
+					.on(.pointerenter) { e in
+						.fragments(logUpdate(.pointerLog, pointerMessage("pointerenter", e.pointer())))
 					}
 				Text("leave").styled(DeckStyles.control)
 					.region(DeckControl.pointerLeave)
 					.testHook(DeckHook.pointerLeave)
-					.onFragments(.pointerleave) { e in
-						logUpdate(.pointerLog, pointerMessage("pointerleave", e.pointer()))
+					.on(.pointerleave) { e in
+						.fragments(logUpdate(.pointerLog, pointerMessage("pointerleave", e.pointer())))
 					}
 			}
 			.styled(DeckStyles.row)
@@ -476,20 +476,20 @@ func deckBody() -> ViewNode {
 				Text("start").styled(DeckStyles.control)
 					.region(DeckControl.touchStart)
 					.testHook(DeckHook.touchStart)
-					.onFragments(.touchstart) { e in
-						logUpdate(.touchLog, touchMessage("touchstart", e.touch()))
+					.on(.touchstart) { e in
+						.fragments(logUpdate(.touchLog, touchMessage("touchstart", e.touch())))
 					}
 				Text("move").styled(DeckStyles.control)
 					.region(DeckControl.touchMove)
 					.testHook(DeckHook.touchMove)
-					.onFragments(.touchmove) { e in
-						logUpdate(.touchLog, touchMessage("touchmove", e.touch()))
+					.on(.touchmove) { e in
+						.fragments(logUpdate(.touchLog, touchMessage("touchmove", e.touch())))
 					}
 				Text("end").styled(DeckStyles.control)
 					.region(DeckControl.touchEnd)
 					.testHook(DeckHook.touchEnd)
-					.onFragments(.touchend) { e in
-						logUpdate(.touchLog, touchMessage("touchend", e.touch()))
+					.on(.touchend) { e in
+						.fragments(logUpdate(.touchLog, touchMessage("touchend", e.touch())))
 					}
 			}
 			.styled(DeckStyles.row)
@@ -503,44 +503,44 @@ func deckBody() -> ViewNode {
 				Text("start").styled(DeckStyles.control)
 					.region(DeckControl.dragStart)
 					.testHook(DeckHook.dragStart)
-					.onFragments(.dragstart) { e in
-						logUpdate(.dragLog, dragMessage("dragstart", e.drag()))
+					.on(.dragstart) { e in
+						.fragments(logUpdate(.dragLog, dragMessage("dragstart", e.drag())))
 					}
 				Text("drag").styled(DeckStyles.control)
 					.region(DeckControl.dragMove)
 					.testHook(DeckHook.dragMove)
-					.onFragments(.drag) { e in
-						logUpdate(.dragLog, dragMessage("drag", e.drag()))
+					.on(.drag) { e in
+						.fragments(logUpdate(.dragLog, dragMessage("drag", e.drag())))
 					}
 				Text("end").styled(DeckStyles.control)
 					.region(DeckControl.dragEnd)
 					.testHook(DeckHook.dragEnd)
-					.onFragments(.dragend) { e in
-						logUpdate(.dragLog, dragMessage("dragend", e.drag()))
+					.on(.dragend) { e in
+						.fragments(logUpdate(.dragLog, dragMessage("dragend", e.drag())))
 					}
 				Text("enter").styled(DeckStyles.control)
 					.region(DeckControl.dragEnter)
 					.testHook(DeckHook.dragEnter)
-					.onFragments(.dragenter) { e in
-						logUpdate(.dragLog, dragMessage("dragenter", e.drag()))
+					.on(.dragenter) { e in
+						.fragments(logUpdate(.dragLog, dragMessage("dragenter", e.drag())))
 					}
 				Text("over").styled(DeckStyles.control)
 					.region(DeckControl.dragOver)
 					.testHook(DeckHook.dragOver)
-					.onFragments(.dragover) { e in
-						logUpdate(.dragLog, dragMessage("dragover", e.drag()))
+					.on(.dragover) { e in
+						.fragments(logUpdate(.dragLog, dragMessage("dragover", e.drag())))
 					}
 				Text("leave").styled(DeckStyles.control)
 					.region(DeckControl.dragLeave)
 					.testHook(DeckHook.dragLeave)
-					.onFragments(.dragleave) { e in
-						logUpdate(.dragLog, dragMessage("dragleave", e.drag()))
+					.on(.dragleave) { e in
+						.fragments(logUpdate(.dragLog, dragMessage("dragleave", e.drag())))
 					}
 				Text("drop").styled(DeckStyles.control)
 					.region(DeckControl.dropTarget)
 					.testHook(DeckHook.dropTarget)
-					.onFragments(.drop) { e in
-						logUpdate(.dragLog, dragMessage("drop", e.drag()))
+					.on(.drop) { e in
+						.fragments(logUpdate(.dragLog, dragMessage("drop", e.drag())))
 					}
 			}
 			.styled(DeckStyles.row)
@@ -554,20 +554,20 @@ func deckBody() -> ViewNode {
 				Text("copy").styled(DeckStyles.control)
 					.region(DeckControl.copy)
 					.testHook(DeckHook.copy)
-					.onFragments(.copy) { e in
-						logUpdate(.clipboardLog, pasteMessage("copy", e.paste()))
+					.on(.copy) { e in
+						.fragments(logUpdate(.clipboardLog, pasteMessage("copy", e.paste())))
 					}
 				Text("cut").styled(DeckStyles.control)
 					.region(DeckControl.cut)
 					.testHook(DeckHook.cut)
-					.onFragments(.cut) { e in
-						logUpdate(.clipboardLog, pasteMessage("cut", e.paste()))
+					.on(.cut) { e in
+						.fragments(logUpdate(.clipboardLog, pasteMessage("cut", e.paste())))
 					}
 				Text("paste").styled(DeckStyles.control)
 					.region(DeckControl.paste)
 					.testHook(DeckHook.paste)
-					.onFragments(.paste) { e in
-						logUpdate(.clipboardLog, pasteMessage("paste", e.paste()))
+					.on(.paste) { e in
+						.fragments(logUpdate(.clipboardLog, pasteMessage("paste", e.paste())))
 					}
 			}
 			.styled(DeckStyles.row)
@@ -581,8 +581,8 @@ func deckBody() -> ViewNode {
 				Text("wheel").styled(DeckStyles.control)
 					.region(DeckControl.wheel)
 					.testHook(DeckHook.wheel)
-					.onFragments(.wheel) { e in
-						logUpdate(.scrollLog, "wheel dx=\(fmt(e.wheel().deltaX)) dy=\(fmt(e.wheel().deltaY))")
+					.on(.wheel) { e in
+						.fragments(logUpdate(.scrollLog, "wheel dx=\(fmt(e.wheel().deltaX)) dy=\(fmt(e.wheel().deltaY))"))
 					}
 				Div {
 					Text("scroll me — the box reports its scrollTop/scrollLeft.")
@@ -593,8 +593,8 @@ func deckBody() -> ViewNode {
 				.styled(DeckStyles.scrollBox)
 				.region(DeckControl.scrollBox)
 				.testHook(DeckHook.scrollBox)
-				.onFragments(.scroll) { e in
-					logUpdate(.scrollLog, "scroll top=\(fmt(e.scroll().scrollTop)) left=\(fmt(e.scroll().scrollLeft))")
+				.on(.scroll) { e in
+					.fragments(logUpdate(.scrollLog, "scroll top=\(fmt(e.scroll().scrollTop)) left=\(fmt(e.scroll().scrollLeft))"))
 				}
 			}
 			.styled(DeckStyles.row)
@@ -608,26 +608,26 @@ func deckBody() -> ViewNode {
 				Text("dblclick").styled(DeckStyles.control)
 					.region(DeckControl.doubleClick)
 					.testHook(DeckHook.doubleClick)
-					.onFragments(.dblclick) { e in
-						logUpdate(.miscLog, pointerMessage("dblclick", e.pointer()))
+					.on(.dblclick) { e in
+						.fragments(logUpdate(.miscLog, pointerMessage("dblclick", e.pointer())))
 					}
 				Text("context menu").styled(DeckStyles.control)
 					.region(DeckControl.contextMenu)
 					.testHook(DeckHook.contextMenu)
-					.onFragments(.contextmenu) { e in
-						logUpdate(.miscLog, pointerMessage("contextmenu", e.pointer()))
+					.on(.contextmenu) { e in
+						.fragments(logUpdate(.miscLog, pointerMessage("contextmenu", e.pointer())))
 					}
 				Text("animation").styled(DeckStyles.controlAnim)
 					.region(DeckControl.animation)
 					.testHook(DeckHook.animation)
-					.onFragments(.animationend) { e in
-						logUpdate(.miscLog, "animationend name=\(e.animation().animationName)")
+					.on(.animationend) { e in
+						.fragments(logUpdate(.miscLog, "animationend name=\(e.animation().animationName)"))
 					}
 				Text("transition").styled(DeckStyles.controlTran)
 					.region(DeckControl.transition)
 					.testHook(DeckHook.transition)
-					.onFragments(.transitionend) { e in
-						logUpdate(.miscLog, "transitionend prop=\(e.transition().propertyName) t=\(fmt(e.transition().elapsedTime))")
+					.on(.transitionend) { e in
+						.fragments(logUpdate(.miscLog, "transitionend prop=\(e.transition().propertyName) t=\(fmt(e.transition().elapsedTime))"))
 					}
 			}
 			.styled(DeckStyles.row)
@@ -646,8 +646,8 @@ func deckBody() -> ViewNode {
 					.styled(DeckStyles.audio)
 					.region(DeckControl.mediaPlay)
 					.testHook(DeckHook.mediaPlay)
-					.onFragments(.play) { e in
-						logUpdate(.mediaLog, mediaMessage("play", e.media()))
+					.on(.play) { e in
+						.fragments(logUpdate(.mediaLog, mediaMessage("play", e.media())))
 					}
 				Audio(src: "about:blank", controls: false, muted: true) {}
 					.flag(.playsinline)
@@ -655,8 +655,8 @@ func deckBody() -> ViewNode {
 					.styled(DeckStyles.audio)
 					.region(DeckControl.mediaPause)
 					.testHook(DeckHook.mediaPause)
-					.onFragments(.pause) { e in
-						logUpdate(.mediaLog, mediaMessage("pause", e.media()))
+					.on(.pause) { e in
+						.fragments(logUpdate(.mediaLog, mediaMessage("pause", e.media())))
 					}
 				Audio(src: "about:blank", controls: false, muted: true) {}
 					.flag(.playsinline)
@@ -664,8 +664,8 @@ func deckBody() -> ViewNode {
 					.styled(DeckStyles.audio)
 					.region(DeckControl.mediaEnded)
 					.testHook(DeckHook.mediaEnded)
-					.onFragments(.ended) { e in
-						logUpdate(.mediaLog, mediaMessage("ended", e.media()))
+					.on(.ended) { e in
+						.fragments(logUpdate(.mediaLog, mediaMessage("ended", e.media())))
 					}
 				Audio(src: "about:blank", controls: false, muted: true) {}
 					.flag(.playsinline)
@@ -673,8 +673,8 @@ func deckBody() -> ViewNode {
 					.styled(DeckStyles.audio)
 					.region(DeckControl.mediaTime)
 					.testHook(DeckHook.mediaTime)
-					.onFragments(.timeupdate) { e in
-						logUpdate(.mediaLog, mediaMessage("timeupdate", e.media()))
+					.on(.timeupdate) { e in
+						.fragments(logUpdate(.mediaLog, mediaMessage("timeupdate", e.media())))
 					}
 				Audio(src: "about:blank", controls: false, muted: true) {}
 					.flag(.playsinline)
@@ -682,8 +682,8 @@ func deckBody() -> ViewNode {
 					.styled(DeckStyles.audio)
 					.region(DeckControl.mediaMetadata)
 					.testHook(DeckHook.mediaMetadata)
-					.onFragments(.loadedmetadata) { e in
-						logUpdate(.mediaLog, mediaMessage("loadedmetadata", e.media()))
+					.on(.loadedmetadata) { e in
+						.fragments(logUpdate(.mediaLog, mediaMessage("loadedmetadata", e.media())))
 					}
 				Audio(src: "about:blank", controls: false, muted: true) {}
 					.flag(.playsinline)
@@ -691,8 +691,8 @@ func deckBody() -> ViewNode {
 					.styled(DeckStyles.audio)
 					.region(DeckControl.mediaError)
 					.testHook(DeckHook.mediaError)
-					.onFragments(.error) { e in
-						logUpdate(.mediaLog, mediaMessage("error", e.media()))
+					.on(.error) { e in
+						.fragments(logUpdate(.mediaLog, mediaMessage("error", e.media())))
 					}
 			}
 			.styled(DeckStyles.row)
@@ -707,8 +707,8 @@ func deckBody() -> ViewNode {
 				Text("click only").styled(DeckStyles.control)
 					.region(DeckControl.clickOnly)
 					.testHook(DeckHook.clickOnly)
-					.onFragments(.click) { e in
-						logUpdate(.clickLog, "click target=\(e.targetID ?? "<none>")")
+					.on(.click) { e in
+						.fragments(logUpdate(.clickLog, "click target=\(e.targetID ?? "<none>")"))
 					}
 			}
 			.styled(DeckStyles.row)

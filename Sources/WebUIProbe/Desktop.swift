@@ -239,12 +239,12 @@ struct DesktopDocument: View {
 					.buttonStyle(.secondary)
 					.controlSize(.sm)
 					.testHook(DesktopTestHook.sync)
-					.onFragments(.click, id: DesktopRegion.syncButton.idToken) { _ in
+					.on(.click, id: DesktopRegion.syncButton.idToken, outcome: { _ in
 						let count = desktopSyncCount.withLock { value in
 							value += 1
 							return value
 						}
-						return [
+						return .fragments([
 							FragmentUpdate(.replace(DesktopRegion.syncState) {
 								Span(id: DesktopRegion.syncState) {
 									Text("synced ×\(count)")
@@ -252,8 +252,8 @@ struct DesktopDocument: View {
 								.sheetClass(SheetClass.statusBarValue)
 								.testHook(DesktopTestHook.syncState)
 							})
-						]
-					}
+						])
+					})
 				}
 				.styled(DesktopStyles.toolbar)
 				.testHook(DesktopTestHook.toolbar)
