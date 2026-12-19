@@ -25,9 +25,10 @@ web UI with live DOM updates:
 ```
 
 the **client runtimes** (next architecture, `NEXT_ARCHITECTURE.md`): the
-default is the framework-owned **engine** (`webui-engine.js`, ~58 kb — the
-measured size of the committed working file, which is comment-free and ships
-as-is) —
+default is the framework-owned **engine** (served at `/ui/webui-engine.js`,
+assembled from `designer/assets/engine/core/*.js` plus lazily loaded feature
+modules under `engine/features/`; the core is ~112 KiB composed — the flat
+`designer/assets/webui-engine.js` is a legacy baseline) —
 event capture on the `data-component-id` contract, `/ws` transport with
 reconnect + optimistic prediction, sanitized fragment patching with
 scroll/focus survival, keyboard/focus parity (incl. modal trap + return),
@@ -37,7 +38,7 @@ view transitions, and capability-island mounting. **wasm islands**
 compose regions with zero round trips. the **wasm monolith client**
 (`WebUIClient` — a chamber-hosted boot plus a content-addressed ~55 mb module)
 was deleted: it fetched and instantiated that module on every app-mode page for
-work the ~58 kb engine does, and it could not render server views. there is no
+work the ~112 KiB engine does, and it could not render server views. there is no
 `ClientBoot(flavor:)`; the engine is the client runtime, and wasm survives only
 as capability islands (Layer 5). the server stays authority for persistence,
 auth, and render correctness (`FragmentUpdate` is the universal patch
@@ -55,9 +56,10 @@ forms, uploads, streaming, status/headers/cookies); a typed design system
 shipped as compiled-in css; and wasm capability islands for pure-swift
 client-side logic.
 
-**is not:** a client-side SPA framework. there is no browser `fetch()` api by
-design — the only `fetch(` in the engine is the lazy capability-island loader
-(`designer/assets/webui-engine.js`) — client state is server-owned (the
+**is not:** a client-side SPA framework. the engine core has no `fetch()`; the
+only `fetch(` calls are in feature modules — the capability-island loader
+(`islands.js`) and the upload transport (`upload.js`) — client state is
+server-owned (the
 client's store is a small optimistic mirror the authoritative `update`
 replaces, and it rolls back on timeout), and process isolation for a trapping
 handler is not offered: `ErrorBoundary` catches *failures*, never swift traps
@@ -70,25 +72,29 @@ handler is not offered: `ErrorBoundary` catches *failures*, never swift traps
 `ConcreteModifiers.swift`, `Modifiers.swift`, `Tag.swift`, `Element.swift`,
 `ElementAttribute.swift`
 
-Every UI is a tree of `View` conformers. Each view implements the one
-requirement, `render(into:)`, writing its bytes into a shared `HTMLBuffer`
-(`WebUIWire/HTMLBuffer.swift`). Views are value types — constructed,
-rendered, and discarded within a single request — and every block between them
-is one flat `ViewNode`, not a generic wrapper per level.
+Every UI is a tree of `View` conformers. Each view is one of two kinds: a
+primitive renders its own bytes (`render(into:)`, inherited from
+`BufferRendering`) and has no body; a composition returns `body`, and
+`viewNode` is the requirement an opaque `some View` forwards. bytes go into a
+shared `HTMLBuffer` (`WebUIWire/HTMLBuffer.swift`). Views are value types —
+constructed, rendered, and discarded within a single request — and every block
+between them is one flat `ViewNode`, not a generic wrapper per level.
 
 ### View Protocol
 
 ```swift
 public protocol View: BufferRendering, Sendable {
-    // the sole render requirement, inherited from `BufferRendering`: write this
-    // view's bytes into the shared render buffer.
-    func render(into buffer: inout HTMLBuffer)
+    associatedtype Body: View = Never
+    var body: Body { get }
+    var viewNode: ViewNode { get }
+    // plus the inherited `func render(into buffer: inout HTMLBuffer)`
 }
 ```
 
 a view render is pure: same inputs always produce the same HTML, no side
 effects, no mutable state passed through the tree. the 1.x `render() -> String`
-spelling was deleted: `render(into:)` is the sole requirement and there is no
+spelling was deleted: a primitive renders itself, a composition returns `body`,
+and `viewNode` is the requirement an opaque `some View` forwards — there is no
 extension default, so a 1.x view that implemented only the string form does
 **not** compile against the 2.0 requirement. see
 `Documentation/MIGRATION_2_0.md` (wave 2) for the flip and the shim.
@@ -111,16 +117,16 @@ pins structurally. The inversion removed the old default `decorate`, which had
 rendered every unmigrated modifier to a `String` and parsed it back.
 
 Modifiers wrap rendered HTML with additional attributes or styles. A modifier
-door returns a `ViewNode`: 42 pure-attribute doors settle their contribution
-onto the node's first element with `ViewNode.adding`, and the 58 render-time
-doors (event, control, optimistic, icon-size, behaviour) keep their
-`ViewModifier` and cost one `.rawRender` node each — one node per modifier
-rather than one wrapper type per modifier, so a hundred chained modifiers still
-leave the root at depth one.
+door returns a `ViewNode`: event and control doors settle a `ControlBinding`
+directly on the node (no node added) with `ViewNode.adding`, and the
+optimistic-click, `StateBinding` sugar, icon-size and behaviour doors decorate
+through a `ViewModifier` and cost one `.rawRender` node each — one node per
+modifier rather than one wrapper type per modifier, so a hundred chained
+modifiers still leave the root at depth one.
 
-### ElementBuilder
+### ViewBuilder
 
-`@ElementBuilder` is Swift's result-builder machinery, and it lets you compose
+`@ViewBuilder` (in `ElementBuilder.swift`) is Swift's result-builder machinery, and it lets you compose
 views declaratively:
 
 ```swift
@@ -161,7 +167,7 @@ enum ArenaNode {                 // every index is an offset into the chunk
     case trustedMarkup(String, source: TrustedSource, next: Int32)
     case payload(any Sendable, next: Int32)
     case rawRender(attrs: [ElementAttribute], controls: [ControlBinding],
-                   render: @Sendable (inout HTMLBuffer) -> Void, next: Int32)
+                   site: RawRenderSite, next: Int32)
     case element(tag: Tag, void: Bool, attrs: [ElementAttribute],
                  controls: [ControlBinding],
                  firstChild: Int32, lastChild: Int32, next: Int32)
@@ -169,14 +175,16 @@ enum ArenaNode {                 // every index is an offset into the chunk
     case styleScope([Style], firstChild: Int32, lastChild: Int32, next: Int32)
     case styleContext(InheritedStyleContext,
                       firstChild: Int32, lastChild: Int32, next: Int32)
+    case idScope(salt: UInt64, firstChild: Int32, lastChild: Int32, next: Int32)
     case islandMount(IslandDescriptor, argsJSON: String, resize: Bool,
                      firstChild: Int32, lastChild: Int32, next: Int32)
 }
 ```
 
-the last three are **transparent**: they write no bytes and render their
+the last four are **transparent**: they write no bytes and render their
 children in order. they exist for the harvest. `styleScope` records a style
-catalog the subtree declared, `islandMount` records an `IslandDescriptor`, and
+catalog the subtree declared, `islandMount` records an `IslandDescriptor`,
+`idScope` opens an identity scope its children resolve against, and
 `styleContext` carries the inherited control roles on the walk's O(1) stack (a
 context pushed at depth one is the one a node 200,000 levels down reads). the
 walk that renders also fills a `DocumentManifest` — styles deduped by
@@ -312,17 +320,17 @@ Modifiers are applied via extension methods on `View`:
 
 | Method | Effect | HTML Output |
 |---|---|---|
-| `.font(size:weight:)` | Sets font size and weight | `style="font-size:16px;font-weight:600"` |
-| `.foregroundColor(_:)` | Sets text color | `style="color:#e0e0e0"` |
-| `.backgroundColor(_:)` | Sets background color | `style="background-color:#1a1a2e"` |
-| `.padding(_:)` | Adds padding | `style="padding:16px"` |
-| `.cornerRadius(_:)` | Rounds corners | `style="border-radius:8px"` |
+| `.font(_: TextStyle)` / `.font(_:weight:)` | Sets font size and weight | `class="w-…"` (+ a rule in `@layer host`) |
+| `.foregroundStyle(_ token: ColorToken)` | Sets text color | `class="w-…"` (+ a rule in `@layer host`) |
+| `.background(_ token: ColorToken)` | Sets background color | `class="w-…"` (+ a rule in `@layer host`) |
+| `.padding(_ space: Space)` | Adds padding | `class="w-…"` (+ a rule in `@layer host`) |
+| `.cornerRadius(_ token: RadiusToken)` | Rounds corners | `class="w-…"` (+ a rule in `@layer host`) |
 | `.width(_:)` / `.height(_:)` | Sets dimensions | `style="width:100%;height:auto"` |
 | `.class(_:)` | Adds CSS class | `class="my-class"` |
 | `.id(_:)` | Sets HTML id | `id="my-id"` |
-| `.onClick(_:)` | Registers click handler | `data-component-id="c0" data-event="click"` |
-| `.onInput(_:)` | Registers input handler | `data-component-id="c1" data-event="input"` |
-| `.onSubmit(_:)` | Registers submit handler | `data-component-id="c2" data-event="submit"` |
+| `.onClick(id:perform:)` / `.onClick(id:outcome:)` | Registers click handler | `data-component-id="c0" data-event="click"` |
+| `.onInput(id:perform:)` | Registers input handler | `data-component-id="c1" data-event="input"` |
+| `.onSubmit(id:perform:)` | Registers submit handler | `data-component-id="c2" data-event="submit"` |
 
 Event handler modifiers require a `RenderContext` (see Layer 2).
 
@@ -395,9 +403,10 @@ gutter is live rather than declared-and-unused. at-rules (`@keyframes`,
 
 `SelectorTarget` makes a branch's selector a value (`.any`, `.tag`, `.style`,
 `.sheet`, `.attribute`), and `AttributeSelector` builds the `[attr…]` form.
-`StyleDecl.raw(_:_:)` is the audited declaration door and is failable: a
+`StyleDecl.rawIfValid(_:_:)` is the audited, failable declaration door: a
 property that is not a css name, or a value carrying `{`, `}`, `;`, `/*` or
-`</style`, returns `nil` rather than a rewritten declaration.
+`</style`, returns `nil` rather than a rewritten declaration. `raw(_:_:)` traps
+on the same input.
 
 ### the typed attribute bag and the harvest flags
 
@@ -449,16 +458,14 @@ seed would renumber a page's ids between two runs of the same server — so the
 element in an `if` arm and the element in its `else` arm are two identities even
 when one declaration built both.
 
-the two macros are the authoring door, and they differ in reach:
-`@IDScope` emits one inline `IDToken(rawHash: 0x…)` arm per case plus the
-`DOMTarget` conformance, so its `token` is a compile-time constant and a case
-added later is a compile error in the expansion rather than a silently shared
-identity; `@AnchorScope` emits `fragmentSlug` (camelCase to kebab-case, or an
-explicit raw value verbatim). **`@IDScope` has a package limit**: `IDToken`'s
-`init(rawHash:)` is `package`-scoped on purpose — a token is derived by the arena
-or spelled by a macro, never chosen by a call site — so the expansion compiles in
-every target of *this* package and in no downstream package. `@AnchorScope` has
-no such limit; its expansion is string literals and a conformance.
+the two macros are the authoring door: `@IDScope` emits one inline
+`IDToken(rawHash: 0x…)` arm per case plus the `DOMTarget` conformance, so its
+`token` is a compile-time constant and a case added later is a compile error in
+the expansion rather than a silently shared identity; `@AnchorScope` emits
+`fragmentSlug` (camelCase to kebab-case, or an explicit raw value verbatim).
+`IDToken.init(rawHash:)` is public because a compile-time macro and a consumer
+building an identity from a constant need the zero-cost door, so both macros
+expand in downstream packages.
 
 the render walk's own minted ids (`c0`, `c1`, …) are unchanged and remain the
 positional component ids Layer 2 describes. what changed is that a declaration
@@ -523,7 +530,7 @@ session) still takes the full reset.
 
 **the host table.** `register(_:for:)` with no session writes into the router's
 **host table** — one table for the whole router, never a copy per session. it is
-the boot-wiring shape (`init(router:eventRouter:…)`, `@WireGroup` registrars), and
+the boot-wiring shape (`init(router:eventRouter:…)`, `@HTMLComponent` registrars), and
 dispatch resolves the exact id **in the session first, in the host second**, then
 the action family the same way. a session registration therefore shadows a host
 id, and a mixed page (boot-wired plus render-time controls) routes both
@@ -636,8 +643,9 @@ The document auto-generates:
 the 10.0 assembly adds three things. a **typed body** (`@ViewBuilder body:`) is
 rendered by one fused walk — `ViewNode.render(into:harvesting:)` — that writes the
 bytes and fills a `DocumentManifest` (style catalogs, island mounts, framework
-flags); the pre-rendered `body: UnsafeMarkup` door is deprecated and has no
-manifest because it has no walk. a **typed head** is a `[HeadItem]` list
+flags); the pre-rendered `body: UnsafeMarkup` initializer is gone — a caller
+holding bytes wraps them as `Raw(.trusted(...))` in a typed body (or passes
+`body: ViewNode`). a **typed head** is a `[HeadItem]` list
 (`HeadItem` is `HeadContent.Node`) on a separate initializer whose `head:` has no
 default, so it never makes `HTMLDocument(body:)` ambiguous. a **typed policy** is
 `typedContentSecurityPolicy: ContentSecurityPolicy?`, the twin of the string
@@ -664,7 +672,7 @@ runtime it belonged to.
 
 ### WebUIDocument
 
-Extends `HTMLDocument` with the design system: the layered sheet
+Composes an `HTMLDocument` with the design system: the layered sheet
 (`@layer webui, webui.utilities`, 174 `:root` tokens) plus the layout rules,
 hoisted to `DesignSystemAssets.minifiedCss` and served content-addressed
 (`/__assets/css.<sha256>`, linked by default). Use this for apps that want the
@@ -678,7 +686,7 @@ default CSP (`csp(nonce:)`). `includeRuntime: false` suppresses both.
 
 ## Layer 4: WebSocket Protocol
 
-**Files:** `WebSocketProtocol.swift`, `Assets/webui-engine.js`
+**Files:** `WebSocketProtocol.swift`, `designer/assets/engine/core/*.js`, `designer/assets/engine/features/*.js`
 
 ### Message Types (Server → Client)
 
@@ -742,13 +750,13 @@ WebSocket messages to the patcher, state store, and router. the core factories:
 | Module | Lines | Responsibility |
 |---|---|---|
 | `createLogger` | ~15 | Configurable log levels (debug, info, warn, error, silent) |
-| `createEventDelegator` | ~190 | Captures DOM events on `[data-component-id]` elements, coalesces input into a single trailing send (trailing + max-wait debounce), and forwards to the WebSocket |
-| `createFragmentPatcher` | ~120 | Receives fragment updates and patches the DOM via `createContextualFragment()` + `replaceChild()`. Sanitizes HTML before insertion (strips `<script>`, event handlers, javascript: URLs). Preserves input value, checked state, selection, and keyboard focus across a patch. |
-| `createStateStore` | ~75 | Key-value store with dot-path access, change subscriptions, and prototype-pollution protection |
-| `createWSClient` | ~140 | WebSocket connection with exponential backoff + jitter reconnect, ping/pong keepalive (a pong clears the pending reconnect timer), message queue, and disconnect handling |
+| `createEventDelegator` | ~574 | Captures DOM events on `[data-component-id]` elements, coalesces input into a single trailing send (trailing + max-wait debounce), and forwards to the WebSocket |
+| `createFragmentPatcher` | ~767 | Receives fragment updates and patches the DOM via `createContextualFragment()` + `replaceChild()`. Sanitizes HTML before insertion (strips `<script>`, event handlers, javascript: URLs). Preserves input value, checked state, selection, and keyboard focus across a patch. |
+| `createStateStore` | ~72 | Key-value store with dot-path access, change subscriptions, and prototype-pollution protection |
+| `createWSClient` | ~207 | WebSocket connection with exponential backoff + jitter reconnect, ping/pong keepalive (a pong clears the pending reconnect timer), message queue, and disconnect handling |
 
 See `Documentation/ARCHITECTURE.md` Layer 5 and `NEXT_ARCHITECTURE.md` layer b for
-the engine's delivery contract; the engine's own source is `designer/assets/webui-engine.js`.
+the engine's delivery contract; the engine's own source is `designer/assets/engine/core/*.js` and `designer/assets/engine/features/*.js`.
 
 ## Layer 5: Capability Islands (wasm)
 
@@ -756,7 +764,7 @@ there is no wasm client mode.
 
 the monolith client — `WebUIClient`, a chamber-hosted `designer/assets/webui-client.js`
 booting a content-addressed ~55 mb module — was deleted. it fetched and
-instantiated that module on every app-mode page for work a ~58 kb runtime does,
+instantiated that module on every app-mode page for work a ~112 KiB runtime does,
 and it could not render server views at all. the `webui-wasm` meta contract, the
 `ClientBoot(flavor: .wasm, …)` spelling and the `clientMode: ClientBoot(wasmURL: …)`
 argument went with it. `designer/assets/` ships the sheet, the modular engine
@@ -866,7 +874,7 @@ that module, not the islands. nothing in-tree asserts an island's import list to
 
 historical detail — `Documentation/WASM_BOOTSTRAP.md` and
 `Documentation/WASM_IMPLEMENTATION_PLAN.md` — was deleted with the chamber; the
-island machinery that remains is described in `NEXT_ARCHITECTURE.md` §2c–§2d.
+island machinery that remains is described in `NEXT_ARCHITECTURE.md` §2 layer c–d.
 
 ## Layer 5.5: desktop delivery surfaces (8.0)
 
@@ -972,8 +980,9 @@ would be the rot this file is supposed to avoid:
 - **no auth flow.** `WebUIHost` resolves an existing session and revokes one; it
   does not sign anyone in. login/signup ceremony (csrf, throttle, password
   verification, session minting, cookie issuance) stays the application's — it
-  is the 77-line `ceremony` section of `Sources/WebUIExample/PasskeyPages.swift`
-  and the only reason that file is not a page plus a `Service`.
+  is the `ceremony` section of `Sources/WebUIExample/AuthDemo.swift`
+  (`// MARK: - ceremony`, :473) and the only reason that file is not a page
+  plus a `Service`.
 - **no extra-route door on `AuthenticatedHostService`.** its primary init builds
   the server's route table from the declared `Page`s, so an app that also serves
   a login form assembles the host and the server itself and hosts them through
@@ -990,13 +999,7 @@ would be the rot this file is supposed to avoid:
   submit throttle on the account and its mint budget on a single process-wide
   bucket — a real deployment behind a proxy wants the address, and the field
   does not exist.
-- **no upgrade-time authorization, and no Origin check.** `WebUIServer` upgrades
-  `GET /ws` before it resolves a session, and never compares `Origin` to `Host`.
-  the hand-rolled transport the auth example used to carry did both and answered
-  `403`. what still holds is the dispatch gate: no frame drives a session
-  without a live render token, so an anonymous socket can open and cannot act.
-  restoring the handshake gate belongs in `WebUIServer` (`RequestAuthorizer` is
-  already there; the upgrade does not consult it for admission), not in an app.
+- **upgrade-time authorization is opt-in; no Origin check.** `WebUIServerConfig.requireSessionAtUpgrade` (default off on a raw config, on via `AuthenticatedHostService`) consults `authorizer` at accept time and declines an unauthenticated upgrade with `403`; `Origin` is still never compared to `Host`. the `EventRouter` dispatch gate still holds: no frame drives a session without a live render token, so an anonymous socket can open and cannot act. adding the handshake gate belongs in `WebUIServer`, not in an app.
 - **the render-token *refresh* has no transport.** `RouterTable` keeps a forward
   chain and `AuthenticatedHost.dispatch` reports `needsRefresh`, but the server
   dispatches through its own `EventRouter` and never consults the table, so no
@@ -1031,9 +1034,9 @@ would be the rot this file is supposed to avoid:
 | Large-response truncation | http responses are written through the raw channel and the terminal write's promise is awaited before closing — the async channel writer does not await write promises, so a response larger than the socket send buffer silently lost its tail at close (probe-verified) |
 | Data race | `Mutex` (Swift `Synchronization`) on all `EventRouter.State` and `ObserverList` mutations |
 | Unbounded growth | Caps on `EventRouter.maxHandlers` (10K) and `ObserverList.maxObservers` (100) |
-| Per-request render cost | `WebUIDocument` hoists the minified design sheet (layout rules + embedded css) to a startup constant and embeds it verbatim (`HTMLDocument.preMinifiedStyles`) instead of re-minifying ~350 kb of css per request — probe-measured 11 ms → <0.01 ms in release. `/__assets/css` likewise serves the minified sheet (comment-free; the first law now holds on every endpoint) |
+| Per-request render cost | `WebUIDocument` hoists the minified design sheet (layout rules + embedded css) to a startup constant and embeds it verbatim (`HTMLDocument.preMinifiedStyles`) instead of re-minifying ~318 kB working sheet (~284 kB minified) of css per request — probe-measured 11 ms → <0.01 ms in release. `/__assets/css` likewise serves the minified sheet (comment-free; the first law now holds on every endpoint) |
 | Event-loop CPU isolation | Argon2id runs on a dedicated `NIOThreadPool` (`--argon2-workers`, default 2), never on a connection's event loop; event handlers are `@Sendable async` and can hop off-loop for heavy work |
-| Memory ceiling on small hosts | `ConnectionGate` caps concurrent connections (`--max-connections`, default 256) with admission enforced in the child channel initializer — bare connect-only sockets count toward the cap, so a connect-flood cannot sidestep it — and a 120 s read-idle reaper guards plain http and websockets alike (`--event-loops` sizes the nio group) |
+| Memory ceiling on small hosts | `ConnectionGate` caps concurrent connections (`--max-connections`, default 256) with admission enforced in the child channel initializer — bare connect-only sockets count toward the cap, so a connect-flood cannot sidestep it — and a 120 s read-idle reaper guards plain http and websockets alike (the nio group is sized to `System.coreCount`) |
 > **note (post-deletion):** the wasm monolith client (`WebUIClient`, the
 > chamber + content-addressed artifact) has been deleted. the engine is the
 > client runtime; wasm survives only as capability islands. `WebUIClientRuntime`
@@ -1049,7 +1052,7 @@ runnable by one human:
 | gate | run as | passes expected |
 |---|---|---|
 | build | `swift build --build-tests` | clean, 0 warnings in `Sources/` and `Plugins/` |
-| test | `swift test` | 4,735 tests over 6 bundles (WebUI · WebUIServer · WebUIAuth · WebUIWorkspace · WebUIBuild · WebUIDesignSystemMacro) — includes the frozen-surface gate and the showcase byte pin. count with `grep -rc '@Test' Tests/` (sums to 4,735; 2 of those are comment-line mentions, so the declaration recipe discounts them) |
+| test | `swift test` | 4,735 tests over 6 test targets (`WebUITests` · `WebUIServerTests` · `WebUIAuthTests` · `WebUIWorkspaceTests` · `WebUIBuildTests` · `WebUIDesignSystemMacroTests`) — includes the frozen-surface gate and the showcase byte pin. count with `grep -rc '@Test' Tests/` (sums to 4,735; 2 of those are comment-line mentions, so the declaration recipe discounts them) |
 | smoke | `swift package --disable-sandbox plugin gate smoke` | 22/0 |
 | fullstack smoke | `swift package --disable-sandbox plugin gate fullstack-smoke` | 24/0 |
 | browser layout | `node designer/browser-smoke.mjs` | 114/0 |

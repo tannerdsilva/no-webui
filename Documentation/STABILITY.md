@@ -59,8 +59,9 @@ left the tree. the list is generated, not hand-maintained: intentionally
 moving the surface means regenerating it (`FROZEN_SURFACE_EMIT=1 swift test
 --filter FrozenSurfaceTests` rewrites the file in place) and committing the
 regeneration in the same commit as the api change that forced it, justified
-re-measured 2026-12-13: **11,278 symbols across 12 modules**. the 13.0
-string-free release accounted for the last move: the numeric `Space` and the
+re-measured 2026-12-19: **11,494 symbols across 12 modules**. the 13.0 pin
+was 11,278; the step since is +216 symbol lines. the 13.0 string-free release
+accounted for the move before it: the numeric `Space` and the
 typed style vocabulary added 219 symbol lines (**11,059 → 11,278**) and the
 retired spacing-token vocabulary and its members left the record. the 12.0
 retirement accounted for the move before it: 88 deprecated declarations and three
@@ -108,7 +109,8 @@ and by their own suites: `StyleSheetTests`, `ThemeProtocolTests`,
 `IslandTests`, `ErrorBoundaryTests`, `RouterTests`, `LocalizationTests`,
 `A11yTests`, `CascadeLayerTests`, the `authSurfacePins` in `APISurfaceTests`,
 the `WebUIAuthTests` suites, `ChartTests` for the chart product, and the
-wire/runtime contracts in `WebUIClientTests` + `DeploymentIntegrityTests`.
+wire/runtime contracts in `ClientABITests` + `IslandEnvelopeTests` +
+`WireSeamTests` + `DeploymentIntegrityTests`.
 where a type is constructed only by a demo page (`WebUIMenubar` in
 `WebUISmokeTest`/`WebUIBlocks`, `ClientBoot` in `EngineBootTests`/
 `CSPExtrasTests`, `DesignSystemAssets` in `ThemeSheetTests`), that pin catches
@@ -131,7 +133,7 @@ the frozen surface is:
   `OrderedList`, `ForEach`, `Spacer`, `EmptyView`, `ZStack`.
 - the element layer: `Tag` (the struct, its 97 static tokens, `all`,
   `voidNames`, `contentElements`, `isVoid`, `isValidElementName`,
-  `isCustomElementName`, `custom(_:)`), `ElementAttribute` (37 cases and
+  `isCustomElementName`, `custom(_:)`), `ElementAttribute` (53 cases and
   `isValidAttributeName`), `TableScope`, `Element` (`tag`, `attributes`,
   `content`, both initializers) and `VoidElement` (`tag`, `attributes`, its
   initializer).
@@ -339,13 +341,14 @@ internal target layout.
 ## the showcase byte pin
 
 the showcase artifact — the page `swift run WebUIShowcase --generate` writes —
-renders at exactly **172,697 bytes** at this epoch (measured at the
-major-hardening epoch after the W3-I08 change that collapsed the interactive
-table's per-control wiring pairs onto one root binding). the in-process render
-the suite pins is the same **172,697 bytes**:
-`Tests/WebUITests/ShowcaseWiringTests.swift` renders the artifact in-process
-through the same path the generator uses (`RenderContext.$current`
-snapshot + `WebUIDocument(title:body:includeRuntime:false)`) and
+is **183,410 bytes** at this epoch (measured at the major-hardening epoch after
+the W3-I08 change that collapsed the interactive table's per-control wiring
+pairs onto one root binding): `renderShowcase()` adds `rawStyles`,
+`styleSheets` and `stylesheetURL` on top of the document. the in-process render
+the suite pins is **172,697 bytes**:
+`Tests/WebUITests/ShowcaseWiringTests.swift` renders
+`WebUIDocument(title:body:includeRuntime:false)` (without those three
+arguments) in-process (`RenderContext.$current` snapshot) and
 `showcaseArtifactByteCountIsPinned` asserts its byte count against the single
 constant `showcaseBytePin` (in that file — the value lives in exactly one
 place). before this gate existed the number lived only in the gitignored plan,
@@ -467,7 +470,7 @@ frozen surface is a mistake:
 5. **the wasm size/distribution trajectory is closed.** the monolith it
    described (size diet, per-SKU distribution) was deleted, so nothing here is
    post-1.0 scope any more. its replacement — islands, built per capability by
-   the `wasm-island` verb — is described in `NEXT_ARCHITECTURE.md` §2c–§2d.
+   the `wasm-island` verb — is described in `NEXT_ARCHITECTURE.md` §2 layer c–d.
 6. **the deprecation rule is a process rule, not a machine rule.** there is
    no CI or lint that can verify "one full minor before removal"; it is
    enforced by review against this document and the changelog. the in-repo
@@ -481,7 +484,7 @@ frozen surface is a mistake:
 7. **the applet harness is pre-2.0.** the harness's design doc
    (`WASM_APPLET_HARNESS.md`) was deleted with the wasm-era docs; the target
    contract — applet regions, renderer registry, expanded import surface, v2
-   message shapes — is described in `NEXT_ARCHITECTURE.md` §2c–§2d. the v1
+   message shapes — is described in `NEXT_ARCHITECTURE.md` §2 layer c–d. the v1
    wire/ABI pinned by this 1.0.0 epoch remains
    authoritative until the 2.0 epoch cut — the harness lands as an island
    capability, so the engine path and its pins stay untouched.

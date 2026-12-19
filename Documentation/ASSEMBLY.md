@@ -79,9 +79,9 @@ then `swift build`. see `Documentation/ICONS.md`.
 
 ## stage 2 — unit verification
 
-`swift test` — 4,735 tests (six test bundles: `WebUI`,
-`WebUIServer`, `WebUIAuth`, `WebUIWorkspace`, `WebUIBuild`,
-`WebUIDesignSystemMacro`) covering views, modifiers, event
+`swift test` — 4,735 tests (six test targets: `WebUITests`,
+`WebUIServerTests`, `WebUIAuthTests`, `WebUIWorkspaceTests`, `WebUIBuildTests`,
+`WebUIDesignSystemMacroTests`) covering views, modifiers, event
 routing, sanitization, the svg icon catalog + api, design-system components,
 web-ui hardening (url sanitization, escaping, the icon allowlist, the json
 nesting cap), the `ConnectionGate`, the `WebUIAuth` authentication
@@ -175,12 +175,13 @@ edit designer/icons/*.json    →  swift build (stage 1b)
 default ``index``) on :9093.
 
 the plan proposed routing them on the showcase server at ``/blocks/<name>``. that
-would have required changing ``WebUIServer.Render`` (``@Sendable () -> String``,
+would have required changing ``WebUIServer.Render`` (``@Sendable () throws -> String``,
 no request argument) — a pinned public API — so the server takes ``--block`` and
 serves that page at ``/`` instead. ``WebUIServer`` now also offers a
-request-aware render (``requestRender:``, receiving a ``WebUIServerRequest``),
-which removes that constraint for a future revision; ``Render`` itself is
-unchanged, and the ``--block`` arrangement stands. the exit gate is satisfied more strongly this
+request-aware render closure type — ``WebUIServer.RequestRender``
+(``@Sendable (WebUIServerRequest) async throws -> String``), used by
+``Router.page`` — which removes that constraint for a future revision, and the
+``--block`` arrangement stands. the exit gate is satisfied more strongly this
 way: a block is served with no showcase dependency at all, and the index page
 links every block.
 

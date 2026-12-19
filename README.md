@@ -213,6 +213,7 @@ See `designer/README.md` for the full designer guide.
 - `Documentation/MIGRATION_2_0.md` — the 2.0 migration guide: every 1.x spelling that changed, wave by wave
 - `Documentation/MIGRATION_12_0.md` — the 12.0 retirement guide: every removed declaration and its replacement
 - `Documentation/MIGRATION_13_0.md` — the 13.0 guide: numeric `Space` (`px / 4`), the stacks' typed gap, typed `StyleDecl` declarations, `RawCSSValue`, `@StyleScope`, and the measured bench
+- `Documentation/MIGRATION_NEXT.md` — the 14.0 hardening-release guide: every breaking cut and its old → new spelling
 - `Documentation/DESIGN_NOTES.md` — decisions made on the strength of a measurement, with the measurement written down
 - `Documentation/GETTING_STARTED.md` — getting started guide
 - `Documentation/ASSEMBLY.md` — project tooling and the build/verification stage map

@@ -17,12 +17,12 @@ the package ships **44 targets** (17 libraries, 13 executables, 7 plugins,
 
 | Module | Path | Purpose |
 |---|---|---|
-| `WebUI` | `Sources/WebUI/` | Core: View protocol, ElementBuilder, primitives, layouts, modifiers, CSS system, HTML document assembly, WebSocket protocol, JS runtime, native svg iconography (`WebUIIcon`, `IconName`); re-exports `WebUIWire` |
-| `WebUIWire` | `Sources/WebUIWire/` | the foundation-free leaf: render record, markup DSL, HTTP model, WUI2 header, island contract + ABI, CSS rule pruner / minifier / prose guard, SHA-256 |
+| `WebUI` | `Sources/WebUI/` | Core: View protocol, ViewBuilder (`@ViewBuilder`, `ElementBuilder.swift`), primitives, layouts, modifiers, CSS system, HTML document assembly, WebSocket protocol, JS runtime, native svg iconography (`WebUIIcon`, `IconName`); re-exports `WebUIWire` |
+| `WebUIWire` | `Sources/WebUIWire/` | the foundation-free leaf: render record, markup DSL, HTTP model, WUI2 header, island contract + ABI, CSS rule pruner / minifier / prose guard, SHA-256, `SpatialIndex`, `HLC` |
 | `WebUIDesignSystem` | `Sources/WebUIDesignSystem/` | Design system: 174 CSS custom properties (tokens), 97 public component types, `WebUITheme`/`ThemePalette`, `@Theme`, `WebUIDocument`, `DesignSystemAssets` |
-| `WebUICanvas` | `Sources/WebUICanvas/` | DisplayListEncoder, SpatialIndex, CanvasCamera, BitmapLRU, TilePool, WebGL2Encoder, CanvasA11yMirror |
-| `WebUISync` | `Sources/WebUISync/` | HLC, FractionalKey, LWWMap, FugueSequence, CycleFreeTree, StateVector, EditHistory |
-| `WebUIWorkspaces` | `Sources/WebUIWorkspaces/` | Grid (`SparseCellStore`, `FormulaEngine`, `GridA11yMirror`) and Document (`Schema`, `DocStep`, `PasteNormalizer`, `AnchorPos`, `DocA11yMirror`) engines |
+| `WebUICanvas` | `Sources/WebUICanvas/` | DisplayListEncoder, CanvasCamera, BitmapLRU, TilePool, WebGL2Encoder, CanvasA11yMirror |
+| `WebUISync` | `Sources/WebUISync/` | FractionalKey, LWWMap, FugueSequence, CycleFreeTree, StateVector, EditHistory |
+| `WebUIWorkspaces` | `Sources/WebUIWorkspaces/` | Grid (`SparseCellStore`, `FormulaEngine`, `GridA11yMirror`) and Document (`BlockKind`/`BlockID`/`Mark`/`MarkSet` (`Schema.swift`), `DocStep`, `PasteNormalizer`, `AnchorPos`, `DocA11yMirror`) engines |
 | `WebUICanvaWorkspace` | `Sources/WebUICanvaWorkspace/` | the CanvaLite workspace: pose, scene, input and display-list rendering |
 | `WebUIClientRuntime` | `Sources/WebUIClientRuntime/` | the wasi entry harness an island artifact links |
 | `WebUIChart` / `WebUIChartSpec` | `Sources/…` | declarative server-rendered inline-SVG charts |
@@ -68,7 +68,8 @@ See `Documentation/ARCHITECTURE.md` for the complete flow. For the login page +
 session authentication design (protocols, cookie layer, WebSocket binding,
 hardening deltas), see `Documentation/AUTH_SESSIONS.md`. For the 2 GB Pi 5
 deployment floor, see `Documentation/DEPLOYMENT_PI5.md`; for the 7.x → 8.0
-changes, `Documentation/MIGRATION_8_0.md`.
+changes, `Documentation/MIGRATION_8_0.md`; for the 14.0 hardening release,
+`Documentation/MIGRATION_NEXT.md`.
 
 ## Tooling
 

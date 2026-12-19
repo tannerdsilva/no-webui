@@ -36,7 +36,7 @@ no-webui/
 ### Your workflow
 
 ```
-1. EDIT   designer/assets/design-system.css   (or designer/assets/webui-engine.js)
+1. EDIT   designer/assets/design-system.css   (or designer/assets/engine/core/*.js / designer/assets/engine/features/*.js)
 2. SAVE   the file
 3. RELOAD designer/previews/designer-preview.html  in your browser
 ```
@@ -209,4 +209,4 @@ spacing scale, typography, shadows, and radii sections.
 - **Don't change the BEM convention** — the Swift code depends on it
 - **Don't use raw color/spacing values** — always use `var(--token)`
 - **Don't add inline styles in production components** — use CSS classes
-- **Don't worry about the JS file** — it handles event routing and rarely needs changes
+- **Don't worry about the JS files** — they handle event routing and rarely need changes
