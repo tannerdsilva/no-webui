@@ -79,7 +79,7 @@ import WebUIServer
 
 private struct RootPath: StaticRoutePath { static let pattern: PathPattern = "/" }
 
-private struct HomePage: WebPage {
+private struct RootHomePage: WebPage {
     static func document(for request: HTTPRequest, runtime: RuntimeConfig) throws -> any BufferRendering {
         HTMLDocument(title: "home", body: { Raw(.trusted("<h1>home</h1>")) }, runtimeConfig: runtime)
     }
@@ -87,7 +87,7 @@ private struct HomePage: WebPage {
 
 @main struct MyApp: WebApp {
     @WebSceneBuilder var body: [WebSceneItem] {
-        WebSceneItem.page(RootPath.self, HomePage.self)
+        WebSceneItem.page(RootPath.self, RootHomePage.self)
     }
 }
 ```

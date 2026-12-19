@@ -406,14 +406,14 @@ func wireGroup_chat(_ router: EventRouter) {
             return []
         }
         return await self.handleAttachFile(event)
-    }, for: ComponentID("cb-file"))
+    }, for: ComponentID(seed: "cb-file"))
     let handleSendEvents: [String] = ([.click, .submit] as [HTMLEvent]).map(\.rawValue)
     router.register({ event in
         guard handleSendEvents.contains(event.event) else {
             return []
         }
         return await self.handleSend(event)
-    }, for: ComponentID("cb-send"))
+    }, for: ComponentID(seed: "cb-send"))
 }
 ```
 

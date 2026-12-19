@@ -23,6 +23,13 @@ stretch, full-height, collapse) are in `references/css-layout-shrink-stretch.md`
   `injectAttributes` keeps the first occurrence, so `Div(class:"swatch"){…}
   .class("swatch-primary")` emits only `class="swatch"`. Pass one combined
   class string.
+
+```swift,body
+let swatch = Div(class: "swatch swatch-primary") {
+    Text("swatch")
+}
+```
+
 - **Reset/base `:not()` chains out-specify component classes** — nine `:not(…)=`
   (0,9,1) beats `.input` (0,1,0). Exclude the component classes from the base
   rule (`:not(.input)`, `:not(.select)`, `:not(.search-field__input)`) and

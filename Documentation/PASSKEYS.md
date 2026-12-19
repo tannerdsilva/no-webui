@@ -15,7 +15,7 @@ only file that names the p-256 symbols, and `PasskeyHash` is the module's one sh
 door. the data-free base64 codec the wire and the options encoder use is `Base64` in
 `WebUIWire` (`encode`, `encodeURL`, `decode`, `decodeURL` over `[UInt8]`).
 
-```swift
+```swift,illustrative="Package.swift manifest — WebUIAuth target"
 // Package.swift, as shipped
 .target(
 	name: "WebUIAuth",
@@ -131,7 +131,7 @@ the response types parse the `PublicKeyCredential.toJSON()` shape the bridge pro
 credential members (`id`, `rawId`, `type`) at the top level, the authenticator's output
 under `response`.
 
-```swift
+```swift,illustrative="type-signature excerpt — response structs with declaration-only initializers"
 public struct RegistrationResponse: Sendable {
 	public let credentialID: [UInt8]      // from rawId, after proving id == rawId
 	public let clientDataJSON: [UInt8]
@@ -223,7 +223,7 @@ no user parameter and the challenge is what tells it who the credential is for.
 `PasskeyCeremony` is the two-case challenge kind (`registration` / `authentication`);
 `PasskeyRelyingParty` is the value that mints challenges and accepts responses.
 
-```swift
+```swift,illustrative="type-signature excerpt — PasskeyRelyingParty API"
 public init(rpID: String, rpName: String, origin: String,
             credentials: any PasskeyCredentialStore,
             challenges: any PasskeyChallengeStore,
@@ -328,7 +328,7 @@ tests live in `Tests/WebUIAuthTests/` (`CBORTests`, `COSETests`, `AuthenticatorD
 
 ## 3. views and the browser bridge
 
-```swift
+```swift,illustrative="type-signature excerpt — passkey view and CSRF declarations"
 public enum PasskeyRuntime {
 	public static let scriptPath = "/ui/passkeys.js"
 	public static let scriptTag  = "<script src=\"/ui/passkeys.js\" defer></script>"
@@ -482,7 +482,7 @@ there is no cbor or signature work in the page: the bridge converts base64url to
 four things, once and twice: construct the relying party, register the asset, serve one
 `GET` that mints a ceremony and one `POST` that finishes it.
 
-```swift
+```swift,illustrative="host setup excerpt — server config and clock supplied by the host"
 import WebUIAuth
 
 // once, at construction: a mismatch here is a startup error, not a surprise the
@@ -515,7 +515,7 @@ one session cannot be finished from another). the handlers below are the demo's,
 — `passkeyRefused`, `json`, `passkeyUnavailable`, `tooMany` and `passkeySettingsScreen`
 are host-side helpers (`Sources/WebUIExample/AuthDemo.swift`, `PasskeyPages.swift`):
 
-```swift
+```swift,illustrative="route-handler excerpt — host resolver and helpers omitted"
 Route.get("/settings/passkeys") { request in
 	guard let auth = try? await resolver.principal(for: request) else {
 		return HTTPResponse(status: .redirect, body: .redirect(to: "/login"))
@@ -557,7 +557,7 @@ sign-in has no principal yet, so its csrf token is the login page's (`.passkeyLo
 the session is minted by the same helper the password path uses — no passkey type ever
 mints a cookie:
 
-```swift
+```swift,illustrative="route-handler excerpt — host helpers omitted"
 Route.post("/auth/passkey/finish") { request in
 	guard let csrf = request.header("x-csrf-token"),
 	      CSRFProtection.validate(csrf, for: AuthCSRF.passkeyLogin, secret: secret)
@@ -577,14 +577,14 @@ Route.post("/auth/passkey/finish") { request in
 
 the two controls, over an authentication ceremony:
 
-```swift
+```swift,illustrative="usage excerpt — ceremony and csrf minted above"
 PasskeyButton(ceremony: ceremony, endpoint: "/auth/passkey/finish", csrfToken: csrf)
 PasskeyAutofill(ceremony: ceremony, endpoint: "/auth/passkey/finish", csrfToken: csrf)
 ```
 
 and the styled, typed-csrf doors:
 
-```swift
+```swift,illustrative="usage excerpt — ceremony and secret minted above"
 let csrf = try PasskeyCSRF.mint(for: AuthCSRF.passkeyEnroll, secret: secret)
 PasskeyButton(ceremony: ceremony, endpoint: "/me/passkeys/finish",
               csrf: csrf, class: ClassName(PasskeyClass.loginPasskey),

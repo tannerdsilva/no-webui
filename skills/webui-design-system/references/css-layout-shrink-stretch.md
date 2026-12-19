@@ -46,6 +46,14 @@ for "this control should be in the middle, not hugging the left."
 `min-width: 0`, `min-height: 0`, no growth. Both live in
 `Sources/WebUI/Modifiers.swift`; `.fill()` adds `flex: 1 1 0%`.
 
+```swift,body
+let headerRow = HStack(spacing: 0) {
+    Spacer()
+    Text("Centered title")
+    Spacer()
+}.stretch()
+```
+
 ## `.composer` / form rows: width AND height
 
 - **Width**: `.composer` is a flex-column with a `max-width`; a `max-width`

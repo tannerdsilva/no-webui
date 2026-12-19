@@ -42,13 +42,13 @@ or maintaining the no-webui package itself (that's the repo's `README`/`AGENTS.m
 
 Consume no-webui as a **path dependency** from your host Package.swift:
 
-```swift
+```swift,illustrative="Package.swift dependency manifest fragment"
 .package(path: "../no-webui")   // or a git url + version tag
 ```
 
 and link the library products you need:
 
-```swift
+```swift,illustrative="Package.swift product manifest fragment"
 .product(name: "WebUI", package: "no-webui"),
 .product(name: "WebUIDesignSystem", package: "no-webui"),
 .product(name: "WebUIServer", package: "no-webui"),  // WebApp + @WebSceneBuilder
@@ -183,7 +183,7 @@ the escaping/quoting pitfalls).
 
 ## Compose and render a page (all Swift)
 
-```swift
+```swift,illustrative="page example — bindings and sidebar items supplied by the page"
 import WebUI
 import WebUIDesignSystem
 
@@ -257,7 +257,7 @@ When a region needs an html element no primitive or component covers, compose
 `Element` (a content element with children) or `VoidElement` (one of the nine
 void tags) — never a raw `<tag>` string:
 
-```swift
+```swift,body
 // a table cell with a span
 Element(.td, [.colspan(5)]) { Text("x") }
 
@@ -278,7 +278,7 @@ Element(.a, [.href("/x"), .class("y")]) {
 }
 
 // a button with builder content and routing
-Element(.button, [.type("button"), .wire(Wire(ComponentID("save"), on: .click))]) {
+Element(.button, [.type("button"), .wire(Wire(ComponentID(seed: "save"), on: .click))]) {
     Text("Save")
 }
 ```
@@ -626,7 +626,7 @@ design-system tokens, with no client charting library. A chart is a **value**:
 marks are `ChartMark` static factories (no result builder, no `*Mark` view types),
 grouped into a `ChartSpec`.
 
-```swift
+```swift,illustrative="abridged chart excerpt — data model not shown"
 import WebUIChart
 
 Chart(sales) { d in
@@ -708,8 +708,7 @@ struct HomePage: WebPage {
     }
 }
 
-@main
-struct MyApp: WebApp {
+struct SkillApp: WebApp {
     var configuration: WebUIServerConfig { WebUIServerConfig(port: 9090) }
 
     @WebSceneBuilder var body: [WebSceneItem] {

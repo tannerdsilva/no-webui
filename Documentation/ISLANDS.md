@@ -39,7 +39,7 @@ cannot join an embedded wasm build.
 
 ### `Island`
 
-```swift
+```swift,illustrative="type-signature excerpt — Island protocol requirements"
 public protocol Island: Sendable {
 	associatedtype Input: IslandPayloadEncodable & IslandPayloadDecodable = String
 	associatedtype Styles: StyleScope = EmptyStyleScope
@@ -83,7 +83,7 @@ public protocol Island: Sendable {
 
 ### `InteractiveIsland`
 
-```swift
+```swift,illustrative="type-signature excerpt — InteractiveIsland protocol requirements"
 public protocol InteractiveIsland: Sendable {
 	associatedtype Input: IslandPayloadEncodable & IslandPayloadDecodable = String
 	associatedtype Styles: StyleScope = EmptyStyleScope
@@ -132,7 +132,7 @@ one mount view for every island. the type parameter is unconstrained and each
 initializer carries the protocol it needs, because a static and an interactive island
 share the mount view without sharing a protocol:
 
-```swift
+```swift,illustrative="type-signature excerpt — initializer declarations without bodies"
 public struct IslandView<I>: ArenaBackedView {
 	public init(_ type: I.Type, input: String) where I: Island, I.Input == String
 	public init(_ type: I.Type, input: I.Input) where I: Island
@@ -211,7 +211,7 @@ public enum ProbeIsland: Island {
 
 ### step 2 — the product entry (one line)
 
-```swift
+```swift,illustrative="product entry imports consumer and runtime modules; not host library-compilable"
 // Sources/WebUIGreetingIsland/Main.swift
 import MyCapability
 import WebUIClientRuntime
@@ -234,7 +234,7 @@ set — while a static island (an empty grant) may keep one (the validate island
 
 ### step 3 — the manifest
 
-```swift
+```swift,illustrative="Package.swift target manifest fragment"
 .target(name: "MyCapability", dependencies: ["WebUIWire"]),
 .executableTarget(
 	name: "WebUIGreetingIsland",
@@ -250,7 +250,7 @@ declared in `webui-islands.json` — see §3.
 
 ### step 4 — the page
 
-```swift
+```swift,body
 IslandView(GreetingIsland.self, input: "world")
 ```
 
@@ -270,7 +270,7 @@ then rebuild the host once (`swift build`): the embed plugin reads the manifest 
 generates `WebUIIslandAssets` into every target in the package graph that depends on
 `WebUIServer` and has `WebUIEmbedPlugin` attached, so serving is two lines.
 
-```swift
+```swift,illustrative="abridged snippet — placeholder arguments"
 let assets = WebUIIslandAssets.all          // both routes per island
 WebUIDocument(
 	…,
@@ -298,7 +298,7 @@ build-tool plugin `.plugin(name: "WebUIEmbedPlugin", package: "no-webui")`; the 
 plugin (`wasm-island`) needs no attachment — it is invoked from the consumer's root
 through the dependency graph.
 
-```swift
+```swift,illustrative="Package.swift manifest — the consumer package"
 // Package.swift in the consumer package (outside no-webui)
 // swift-tools-version: 6.0
 import PackageDescription
@@ -400,7 +400,7 @@ capability modules are leaves`; with the file — or with
 so a consumer builds the chart island without naming any internal target. the
 consumer's package declares:
 
-```swift
+```swift,illustrative="Package.swift target manifest fragment"
 .executableTarget(
 	name: "WebUIChartIsland",
 	dependencies: [
@@ -412,7 +412,7 @@ consumer's package declares:
 
 and its one-line entry imports the product directly:
 
-```swift
+```swift,illustrative="product entry imports runtime and chart-spec modules; not host library-compilable"
 // Sources/WebUIChartIsland/main.swift
 import WebUIClientRuntime
 import WebUIChartSpec
@@ -445,7 +445,7 @@ attached to the host target generates `WebUIIslandAssets` from the consumer's ma
 (typed on the unified `WebUIAsset`), and the host serves it exactly as an in-package host
 does:
 
-```swift
+```swift,illustrative="abridged snippet — placeholder document arguments"
 import WebUIServer
 
 let _: [WebUIAsset] = WebUIIslandAssets.all
@@ -523,7 +523,7 @@ public enum CounterIslandAction: DecodableAction {
 
 ### the product
 
-```swift
+```swift,illustrative="product entry imports fixture and runtime modules; not host library-compilable"
 import WebUIIslandFixtures
 import WebUIClientRuntime
 
@@ -658,7 +658,7 @@ the chart is the tree's reference *typed interactive* capability.
 an exported library product (`import WebUIChartSpec`,
 `.product(name: "WebUIChartSpec", package: "no-webui")`, §3):
 
-```swift
+```swift,illustrative="abridged declaration — initialState/reduce/body omitted"
 public enum ChartIsland: InteractiveIsland {
 	public typealias Input = ChartSpec          // marks + config + id + aria label
 	public typealias State = ChartIslandState   // the spec, plus the selected category
@@ -843,7 +843,7 @@ the unified `WebUIAsset` — one type for every served asset, defined in the sha
 `Sources/WebUIWire/WebUIAsset.swift` and re-exported by `WebUI` and `WebUIServer` — so
 the declared dependency is the only honest gate).
 
-```swift
+```swift,illustrative="generated accessors summary — WebUIIslandAssets is generated into a host target"
 WebUIIslandAssets.islands   // [Island] — name, asset, hashedPath, aliasPath, hashed, alias
 WebUIIslandAssets.all       // [WebUIAsset] — both routes per island; register on the server config
 WebUIIslandAssets.urls      // [String: String] — name → hashed route, for RuntimeConfig

@@ -24,6 +24,12 @@ Two rules make the contract hold:
    plain form control, not a component. the write-back's `data-filter-insert`
    target is always a bare id.
 
+```swift,body
+let transcript = VStack(spacing: 0) {
+    Text("latest message")
+}.behavior(ScrollFollow(mode: .bottom))
+```
+
 Islands are behavior-free (§19.1): markup inside `[data-webui-island]` is
 render-only, and the engine does not run behavior consequences there. A
 behavior attribute inside an island region is inert at boot and after a patch

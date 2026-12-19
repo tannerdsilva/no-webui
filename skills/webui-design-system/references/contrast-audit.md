@@ -115,7 +115,7 @@ compute real WCAG ratios from the embedded CSS tokens (they already cover
 light solid buttons, faint text light+dark, dark solid buttons, dark tint-ink
 pairs and alert/banner close glyphs). Shape:
 
-```swift
+```swift,illustrative="test excerpt — Swift Testing assertions, compiled by Tests/WebUITests/DeploymentIntegrityTests.swift"
 func wcagLuminance(_ hex: String) -> Double { /* sRGB linearization */ }
 func wcagRatio(_ a: String, _ b: String) -> Double { /* (hi+.05)/(lo+.05) */ }
 func cssTokenValue(_ name: String, in css: String) -> String? {
@@ -139,6 +139,21 @@ tokens from that slice (the remap wins there). Include an
 **override-presence** assertion (e.g. `dark.contains(".button.button--success")`)
 so someone deleting the override fails loudly instead of regressing
 silently.
+
+```swift
+import Foundation
+
+enum ContrastDarkOverrideCheck {
+    static func darkCSS(from css: String) -> String {
+        let start = css.range(of: ":root[data-theme=\"dark\"]")
+        return start.map { String(css[$0.lowerBound...]) } ?? css
+    }
+
+    static func hasSuccessOverride(_ css: String) -> Bool {
+        darkCSS(from: css).contains(".button.button--success")
+    }
+}
+```
 
 ## 5. Verification loop
 

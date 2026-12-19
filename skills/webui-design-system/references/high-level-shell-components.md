@@ -23,6 +23,18 @@ WebUIDesignSystem`; `WebUI` does not re-export it), with CSS for each in
 | `WebUIThemeToggle` | system/light/dark switch | no params; engine-driven `[data-theme-choice]`, labels resolve from `WebUIStrings` (`theme`, `themeSystem`, `themeLight`, `themeDark`) through `RenderContext.currentStrings` |
 | `WebUIEngineStatus` | live connection chip | no params; three states, engine drives `data-webui-status` |
 
+```swift,body
+let tabs = WebUISegmentedControl(
+    items: [
+        WebUISegmentedItem(id: "chat", label: "Chat", count: 3),
+        WebUISegmentedItem(id: "files", label: "Files"),
+    ],
+    selectedID: "chat",
+    id: "shell-tabs",
+    size: .md
+)
+```
+
 Other shell pieces in `Sources/WebUI/` and the design system:
 
 - `Drawer(target:title:class:style:onDismiss:content:footer:)` (`Sources/WebUI/Drawer.swift`) —

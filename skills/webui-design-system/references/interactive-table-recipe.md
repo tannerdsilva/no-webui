@@ -142,6 +142,28 @@ the worked detail.
    return .fragments([me.replace(with: tableHTML(next))])
    ```
 
+```swift,body
+struct RecipeRow: Hashable, Sendable {
+    let id: String
+    let service: String
+    let region: String
+    let p95: String
+}
+let recipeRows = [
+    RecipeRow(id: "api", service: "API", region: "us-east", p95: "42ms"),
+]
+let recipeTable = WebUITable<String>(
+    headers: ["Service", "Region", "p95"],
+    rows: recipeRows.map { row -> [any View] in
+        [Text(row.service), Text(row.region), Text(row.p95)]
+    },
+    id: "interactive-table",
+    sortableColumns: [0, 1, 2],
+    selectable: true,
+    rowIds: recipeRows.map { $0.id }
+)
+```
+
 ## Gate bookkeeping when you touch the smoke page
 
 - **`Plugins/WebUIGatePlugin/WebUIGatePlugin.swift` pins the EXACT

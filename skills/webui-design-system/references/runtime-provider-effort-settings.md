@@ -26,7 +26,7 @@ Two handler doors, one binding:
 One element carries one `data-component-id`/`data-event` pair, so attach one
 handler, not both.
 
-```swift
+```swift,illustrative="usage excerpt — host state and provider list supplied above"
 Select(
     id: "provider-select",
     options: [SelectOption(value: "default", label: "Default")]

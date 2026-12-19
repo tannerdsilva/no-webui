@@ -36,7 +36,7 @@ holds. the attribute lives on the parameter, so a call site never names it.
 `ElementBuilder` was the deprecated alias for this builder; it was removed in
 12.0 (`Documentation/MIGRATION_12_0.md` §6).
 
-```swift
+```swift,illustrative="type-signature excerpt — ViewBuilder declaration"
 @resultBuilder
 public enum ViewBuilder {
     public static func buildBlock(_ parts: ViewNode...) -> ViewNode
@@ -61,7 +61,7 @@ builder product.
 
 ### ViewNode and the flat arena
 
-```swift
+```swift,illustrative="type-signature excerpt — ViewNode layout"
 public protocol ArenaBackedView: View {
     var viewNode: ViewNode { get }     // this view's whole subtree, flat
 }
@@ -238,7 +238,7 @@ and removed in 6.0.0**. both bodies are now the package-internal
 
 #### `Element` and `VoidElement`
 
-```swift
+```swift,illustrative="type-signature excerpt — Element and VoidElement declarations"
 public struct Element: ArenaBackedView {
     public let tag: Tag
     public let attributes: [ElementAttribute]
@@ -288,7 +288,7 @@ public struct VoidElement: View {
 - children take `@ViewBuilder`, so every child — including a `for` loop's
   group and a caller's `[any View]` — becomes one node in the element's chunk.
 
-```swift
+```swift,body
 // a table cell with a span
 Element(.td, [.colspan(5)]) { Text("x") }
 // <td colspan="5">x</td>
@@ -314,7 +314,7 @@ Element(.a, [.href("/x"), .class("y")]) {
 // <a href="/x" class="y"><span>x</span></a>
 
 // a button with builder content and routing
-Element(.button, [.type("button"), .wire(Wire(ComponentID("save"), on: .click))]) {
+Element(.button, [.type("button"), .wire(Wire(ComponentID(seed: "save"), on: .click))]) {
     Text("Save")
 }
 // <button type="button" data-component-id="save" data-event="click">Save</button>
@@ -1075,6 +1075,7 @@ let page = WebUIDocument(
 a dynamic overlay rides on top of a static theme:
 
 ```swift
+let userAccent = "#4f8cff"
 let doc = WebUIDocument(
     title: "My App",
     body: { VStack { Text("hello") } },
@@ -1087,7 +1088,7 @@ let doc = WebUIDocument(
 a scheme *set* ships as a catalog, and the catalog serializes to the client as
 data (`WebUITheme`/`ThemePalette`/`ThemeEntry` are `Codable`):
 
-```swift
+```swift,illustrative="abridged excerpt — placeholder theme list"
 enum SchemeCatalog: ThemeCatalog {
     static var all: [any WebUIThemeProvider.Type] { [Poseidon.self, …] }
     static var defaultTheme: any WebUIThemeProvider.Type { Poseidon.self }
@@ -1252,7 +1253,7 @@ grammar, the emitter, and the host view. see `Documentation/CHARTS.md` for the
 full guide — marks, scales, selection, islands, theming — and
 `Documentation/MIGRATION_7_0.md` for the 6.x → 7.0 move.
 
-```swift
+```swift,illustrative="abridged chart excerpt — data model not shown"
 import WebUIChart
 
 Chart(sales) { d in
@@ -1317,7 +1318,7 @@ Chart(sales) { d in
 Native svg iconography (inline `<svg>` + `stroke="currentColor"`). see
 `Documentation/ICONS.md` for the full guide — catalog, tooling, security.
 
-```swift
+```swift,body
 WebUIIcon(.search)                                   // aria-hidden by default
 WebUIIcon(.download, size: .large, title: "Download") // role=img + aria-label
 WebUIIcon(.star).iconSize(.extraLarge).foregroundStyle(.danger)
@@ -1347,7 +1348,7 @@ the client filename, the content type and the exact bytes. (`MultipartPart` was
 named `UploadedFile` before 5.0; the name now belongs to
 `WebUI.UploadedFile`, the upload *receipt* an `UploadZone` reports.)
 
-```swift
+```swift,illustrative="router excerpt — host handler defined by the caller"
 let router = Router {
     Route.page("/") { _ in
         WebUIDocument(title: "demo") { VStack { Text("hello") } }
@@ -1422,7 +1423,7 @@ was dispatched in and ship what moved.** it carries **no session** — the outco
 is applied to the dispatch session, so no value a handler returns can name
 another page — and it is four typed pieces, not one:
 
-```swift
+```swift,illustrative="route-handler excerpt — host renderers and store omitted"
 Route.render("/inbox") { request in          // the intent door
     switch request.intent {
     case .load:     return renderInbox(request, armScrollBottom: true)
@@ -1527,7 +1528,7 @@ throw answers an `error` frame (`code: "render"`) and keeps the socket open.
 framework does not ship (vendor css/js, woff2 fonts, app scripts) without
 standing up a second http server:
 
-```swift
+```swift,illustrative="host asset example — asset bytes supplied by the host"
 let config = WebUIServerConfig(
     port: 9090,
     assets: [
@@ -1555,7 +1556,7 @@ response, or a shared cache would hand it to a client that never asked. the
 server compresses nothing at runtime, so a host builds both forms (`gzip -c`
 in its own asset tooling) and passes both:
 
-```swift
+```swift,illustrative="asset example — host asset bytes and gzip variant supplied above"
 WebUIAsset(path: "/ui/app.css", text: appCSS,
            contentType: "text/css; charset=utf-8",
            cacheSeconds: 31536000, gzip: appCSSGzip)
@@ -1623,7 +1624,7 @@ origin, or an undeclared method never reaches the host. see
 long-lived page server starts and stops inside a `ServiceGroup` instead of
 owning its own process lifecycle:
 
-```swift
+```swift,illustrative="service-group excerpt — server and logger built above"
 let group = ServiceGroup(
     services: [WebUIServerService(server: server)],
     logger: logger
@@ -1639,7 +1640,7 @@ startup rather than reporting itself ready.
 `WebApp` is a whole server as one value: a typed scene route table, the client
 config every page carries, and one `ServiceGroup` that runs it.
 
-```swift
+```swift,illustrative="type-signature excerpt — WebApp protocol"
 public protocol WebApp: Sendable {
     init()
     var configuration: WebUIServerConfig { get }            // default: WebUIServerConfig()
@@ -1688,7 +1689,7 @@ public protocol WebApp: Sendable {
 waiting out the group's `maximumGracefulShutdownDuration`; no task outlives
 `run()`, there is no `shutdown()` method):
 
-```swift
+```swift,illustrative="type-signature excerpt — PeriodicService initializer"
 public init(
     every interval: Duration,
     clock: any PeriodicClock = ContinuousPeriodicClock(),
@@ -1981,7 +1982,7 @@ Foundation, and the client build never links it. `Documentation/ASSETS.md` is th
 article (the two recipes, the manifest reference, the measured constraints that fix the
 shape); this is the surface map.
 
-```swift
+```swift,illustrative="build-tool excerpt — WebUIBuild is host-only tooling"
 // a consumer's tool: one call between the render and the file
 let receipt = try WebUIAssetBuilder.emit(
     shipped: sheet, typeName: "MySheet",

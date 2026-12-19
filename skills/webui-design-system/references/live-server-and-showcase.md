@@ -36,6 +36,43 @@ The always-on server pattern (as in `WebUIExample`, `WebUISmokeTest`, and
 `WebUIShowcaseServer`): one `WebApp` value — a route table built with
 `@WebSceneBuilder` — launched through `WebApp.run()`.
 
+```swift
+import WebUI
+import WebUIDesignSystem
+import WebUIServer
+
+private struct LiveShowcasePath: StaticRoutePath {
+    static let pattern: PathPattern = "/"
+}
+
+private struct LiveShowcasePage: SceneStatefulPage {
+    typealias State = Int
+
+    func initialState() -> Int { 0 }
+
+    static func document(_ body: ViewNode, _ runtime: RuntimeConfig) -> any BufferRendering {
+        WebUIDocument(body: body, title: "Showcase", runtimeConfig: runtime)
+    }
+
+    func body(_ state: Binding<Int>) -> some View {
+        Text("Live showcase")
+    }
+}
+
+struct LiveShowcaseApp: WebApp {
+    var configuration: WebUIServerConfig { WebUIServerConfig(port: 9092) }
+
+    @WebSceneBuilder var body: [WebSceneItem] {
+        WebSceneItem.stateful(
+            LiveShowcasePath.self,
+            LiveShowcasePage.self,
+            store: nil,
+            document: LiveShowcasePage.document
+        )
+    }
+}
+```
+
 - **Executable targets can't be imported by other targets.** If a page
   composition (e.g. `ShowcasePage`) must be shared between an executable and a
   library target, move it into a **library target** (that is how

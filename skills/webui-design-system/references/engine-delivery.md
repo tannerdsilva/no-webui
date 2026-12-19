@@ -16,6 +16,12 @@ boot fetch is retired: the probes assert a page requests it zero times. run
 the retired wasm-only monolith client is gone; the wasm path is a set of
 per-page **capability islands** (section *Capability islands* below).
 
+```swift,body
+let document = WebUIDocument(title: "engine-first") {
+    Text("hello")
+}
+```
+
 ## Document contract (what every default page emits)
 
 - `WebUIDocument` default boot is engine flavor and **links the design sheet**:
