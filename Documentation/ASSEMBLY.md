@@ -22,22 +22,27 @@ every developer action is a single command. there are no shell scripts.
 | port probe | `swift package plugin dev probe [port]` | on |
 | regenerate showcase into designer/previews/ | `swift package plugin showcase --allow-writing-to-package-directory` | on (write permission) |
 | ad-hoc showcase to any path | `swift package plugin showcase --output <path> --allow-writing-to-package-directory` | on |
-| cross-build the capability islands | `swift package --disable-sandbox plugin wasm-island [--product X] [--no-strip]` | disabled |
+| cross-build the capability islands | `swift package --disable-sandbox plugin wasm-island [--all] [--product X] [--sdk <id>] [--output <path>] [--no-strip] [--shared-module <Module>]…` | disabled |
 | shipped-surface budget | `swift package plugin budget` | on (read-only) |
 | svg icon tooling (generate/lint/list/stats/render-preview) | `swift run WebUITool icons <verb> --manifest designer/icons/icon-manifest.json …` | on |
 
 ## stage 1 — asset embedding (build time, automatic)
 
-`WebUIBuildPlugin` (build tool plugin, applied to the `WebUI` target) runs
-`WebUITool assets` during every `swift build`. it reads the files in
-`designer/assets/` — the canonical source of truth (`design-system.css`,
-`webui-engine.js`, `webui-engine-ext.js`, `webui-shell.js`, the graphics/sync/
-editor/worker shims, and `webui-dev-hud.js`) — and generates
-`Assets+Generated.swift` into the
-plugin work directory (under `.build/`, gitignored) as swift string constants
-consumed by `WebUIDocument` and `ClientBoot`. the same invocation generates
-`DesignTokens+Generated.swift` (`DesignToken` vocabulary) and the pruned
-per-page stylesheet shards from `designer/assets/page-scopes.txt`.
+`WebUIBuildPlugin` (build tool plugin) runs `WebUITool assets` during every
+`swift build`. the canonical inputs live in `designer/assets/`:
+`design-system.css`, the modular engine (`engine/core/*.js` and
+`engine/features/*.js` selected by `client-features.txt`), `webui-shell.js`,
+`webui-engine-ext.js`, `webui-abi-surface.js`, `webui-abi-link.js`,
+`webui-worker.js`, the lazily fetched `webui-dev-hud.js`, and
+`page-scopes.txt`. the outputs are target-sensitive: `WebUIDesignSystem` gets
+the generated catalogs (`DesignTokens+Generated.swift`,
+`SheetClass+Generated.swift`, `PageScope+Generated.swift`), while `WebUI` (and
+any other target) gets the embedded assets (`Assets+Generated.swift`,
+`ClientFeatureNames+Generated.swift`, `ClientAssets+Generated.swift`) in the
+plugin work directory (under `.build/`, gitignored). `DesignToken` stays
+reachable from the wasm-clean client build, and the server-bound target embeds
+the assets themselves. the same invocation emits the pruned per-page
+stylesheet shards from `designer/assets/page-scopes.txt`.
 
 to update assets: edit the files in `designer/assets/`, then `swift build`
 (any plugin/gate invocation that builds `WebUI` also picks them up).
@@ -65,15 +70,18 @@ and the category enum, consumed by `WebUIIcon` / `WebUIIconCustom`.
 
 the generator is deterministic (same manifest → same bytes), so the build
 plugin's output never drifts from the manifest and produces no spurious diffs.
-the same tool backs the standalone verbs (`lint` for a CI gate, `list` for
-discovery, `stats` for the payload report, `render-preview` for the visual QA
-page). to update the catalog: edit `designer/icons/icon-manifest.json`, run
+the same tool backs the standalone `WebUITool icons` verbs (`lint` for a CI
+gate, `list` for discovery, `stats` for the payload report, `render-preview`
+for the visual QA page). to update the catalog: edit
+`designer/icons/icon-manifest.json`, run
 `swift run WebUITool icons lint --manifest designer/icons/icon-manifest.json`,
 then `swift build`. see `Documentation/ICONS.md`.
 
 ## stage 2 — unit verification
 
-`swift test` — 903 tests across 89 suites covering views, modifiers, event
+`swift test` — 4,726 tests across 558 suites (six test bundles: `WebUI`,
+`WebUIServer`, `WebUIAuth`, `WebUIWorkspace`, `WebUIBuild`,
+`WebUIDesignSystemMacro`) covering views, modifiers, event
 routing, sanitization, the svg icon catalog + api, design-system components,
 web-ui hardening (url sanitization, escaping, the icon allowlist, the json
 nesting cap), the `ConnectionGate`, the `WebUIAuth` authentication
@@ -129,7 +137,7 @@ bare-connect admission, idle socket reaping, per-session state containers
 per-identity session caps are a deployment policy — the store holds every
 live session until expiry, so hosts that need caps enforce them at login
 (e.g. invalidating older sessions via `listSessions` / `invalidateAll`).
-the auth demo has no plugin gate — the `smoke`/`fullstack-smoke`/
+the auth demo has no plugin gate — the `gate smoke`/`gate fullstack-smoke`/
 `browser-smoke` gates cover the framework reference page only, and are
 untouched by it.
 
@@ -144,7 +152,7 @@ lock above), so hosting and checking happen inside one invocation.
 |---|---|
 | `gate smoke` | served asset bytes == `designer/assets/` source; page-structure signatures; self-containment; CSP |
 | `gate fullstack-smoke` | live WebSocket round-trips (ping/pong, click/echo, DOM patch via FragmentUpdate) driven through node |
-| `gate release` | the whole release ladder in one command: `wasm-island --all` → `swift build -c release` → `gate budget` → `smoke` + `fullstack-smoke`, every rung on the separate `.build/release-gate` scratch (the invocation holds `.build`) |
+| `gate release` | the whole release ladder in one command: `wasm-island --all` → `swift build -c release` → `plugin budget` → `smoke` + `fullstack-smoke`, every rung on the separate `.build/release-gate` scratch (the invocation holds `.build`) |
 | `browser-smoke` (node) | real-layout invariants in headless Chromium (playwright), screenshot to `.smoke/browser.png`; not a plugin verb because chromium cannot run inside the plugin sandbox |
 | `phase1`–`phase5` (node) | the five desktop vertical proofs: shell/tier, Canva, 3-tab offline, sheets, editor/IME |
 | `media-pipeline-probe`, `extension-rpc-probe`, `a11y-desktop-audit`, `webgl2-probe` (node) | upload/range/CSP, sandboxed RPC, canvas a11y mirrors + dev watch, GLES3/fallback |
@@ -192,7 +200,7 @@ package: a fresh clone with an empty tree builds from scratch.
 
 | path | written by | rough size | clear with |
 |---|---|---|---|
-| `.build/` | `swift build` / `swift test` — products, dependency checkouts, and the plugin outputs (`Assets+Generated.swift`, `IconLibrary.swift`, `DesignTokens+Generated.swift`, `Wasm+Generated.swift`) | a release build lands around 3–4 GB, dominated by the swift-syntax checkout | `swift package clean`, or `rm -rf .build` for a from-scratch build |
+| `.build/` | `swift build` / `swift test` — products, dependency checkouts, and the plugin outputs (`Assets+Generated.swift`, `ClientFeatureNames+Generated.swift`, `ClientAssets+Generated.swift`, `IconLibrary.swift`, `DesignTokens+Generated.swift`, `SheetClass+Generated.swift`, `PageScope+Generated.swift`) | a release build lands around 3–4 GB, dominated by the swift-syntax checkout | `swift package clean`, or `rm -rf .build` for a from-scratch build |
 | `.build/swift-package-audit/` | the external audit toolchain's ephemeral scratch build root, one per run | transient | the toolchain sweeps it itself; `rm -rf .build` also clears it |
 | `.build-audit/` | a **legacy** name for that same audit scratch root — removed 2026-09-29 | was 1.3 GB | already gone; an older checkout can `rm -rf .build-audit` |
 | `.smoke/` | every gate run writes dated evidence (`blocks-<date>/`, `rtl-<date>/`, `chart-mobile-<date>/`, screenshots) | tens of MB, growing per run | `rm -rf .smoke` — it is evidence, not input |

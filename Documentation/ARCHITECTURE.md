@@ -87,11 +87,10 @@ public protocol View: BufferRendering, Sendable {
 ```
 
 a view render is pure: same inputs always produce the same HTML, no side
-effects, no mutable state passed through the tree. the deprecated
-`render() -> String` is an extension *default* that renders through the buffer
-and materializes the string — it is not a conformance path, so a 1.x view that
-implemented only `render()` does **not** compile against the 2.0 requirement (a
-kept `render()` would be silently bypassed through `any View`). see
+effects, no mutable state passed through the tree. the 1.x `render() -> String`
+spelling was deleted: `render(into:)` is the sole requirement and there is no
+extension default, so a 1.x view that implemented only the string form does
+**not** compile against the 2.0 requirement. see
 `Documentation/MIGRATION_2_0.md` (wave 2) for the flip and the shim.
 
 ### ViewModifier Protocol
@@ -480,22 +479,28 @@ The `EventRouter` connects server-side event handlers to client-side DOM events.
 
 **Flow:**
 
-1. During rendering, `EventHandlerModifier.decorate(_:into:)` reads the
-   `RenderContext` from the task-local, generates a unique component ID
-   (`c0`, `c1`, ...), and registers the handler closure with the router. the
-   modifier reaches the arena as one `.rawRender` node, so the registration runs
-   in render order exactly as the string path ran it.
+1. During rendering, a control modifier settles a `ControlBinding` on the view's
+   node (`ViewNode.adding(attributes:controls:)`). the render walk hands the
+   node's controls to `controlRouting` (`ControlWiring.swift`), which resolves
+   or mints a component ID (`c0`, `c1`, ... — the explicit `id:` wins, a scoped
+   walk folds the element's structural ordinal, otherwise the pass mints one),
+   registers the handler with the router through the task-local `RenderContext`,
+   and emits the routing attributes.
 
-2. The modifier injects `data-component-id="c0" data-event="click"` attributes
-   into the HTML element.
+2. The routing pair injects `data-component-id="c0" data-event="click"` into
+   the HTML element.
 
 3. The JS runtime's event delegation captures DOM events on elements with
    `data-component-id` and sends them as JSON over WebSocket.
 
-4. The server receives the event, calls `EventRouter.handle(EventData)`, which
-   looks up the registered handler by component ID and executes it.
+4. The server receives the event, calls `EventRouter.dispatch(EventData, in:)`,
+   which looks up the registered handler by component ID and executes it.
 
-5. The handler returns `[FragmentUpdate]` — instructions to patch the DOM.
+5. The handler returns a `HandlerOutcome` — `.fragments([FragmentUpdate])` for
+   DOM patch instructions, `.refresh` to re-render the dispatch session's page,
+   or `.redirect`/`.navigate`/`.state`/`.reload`/`.fail` — and the server maps
+   it onto the wire frames. `EventRouter.handle` remains the fragment-only door
+   for callers that only need `[FragmentUpdate]`.
 
 **Lifecycle:** component ids are positional (`c0`, `c1`, ...) — assigned in
 render order. the router therefore maps handler ids one-to-one to a rendered
@@ -564,9 +569,9 @@ caller's `id:`, else the id the markup already ships (`ViewNode.stableID`),
 else the render pass mints one **at render time** — nothing mints at
 modifier-build time. the emitted pair is `data-component-id="…"
 data-event="…"`, and the engine delivers that one event to the registered
-handler. this tier replaces the 1.x `EventHandler` sugars, which are
-deprecated in 5.0.0: each sugar forwarded to `onFragments(_:_:)`, the
-byte-identical in-package door.
+handler. this tier replaces the deleted 1.x fragment-only event sugars: a
+control is a `ControlBinding` on the node, and every handler answers a
+`HandlerOutcome`.
 
 **tier 2 — a container decodes `data-action`.** a child that carries a typed
 `DecodableAction` emits `.action(_:)` — one attribute,
@@ -754,9 +759,11 @@ booting a content-addressed ~55 mb module — was deleted. it fetched and
 instantiated that module on every app-mode page for work a ~58 kb runtime does,
 and it could not render server views at all. the `webui-wasm` meta contract, the
 `ClientBoot(flavor: .wasm, …)` spelling and the `clientMode: ClientBoot(wasmURL: …)`
-argument went with it. `designer/assets/` ships ten files today: the sheet, the
-core engine, the extension engine, the shell, the graphics/sync/editor/worker
-shims, and the dev HUD.
+argument went with it. `designer/assets/` ships the sheet, the modular engine
+(`engine/core/` + `engine/features/`, selected by `client-features.txt`), the
+extension engine, the shell, the domain-agnostic surface shim
+(`webui-abi-surface.js`), the link transport (`webui-abi-link.js`), the worker
+(`webui-worker.js`), and the lazily fetched dev HUD (`webui-dev-hud.js`).
 
 what remains is **islands**: a page declares a capability, and that island's
 compiled artifact is fetched lazily when the capability first needs it. pure-Swift
@@ -868,7 +875,7 @@ a leaf or a server seam, not a second runtime:
 
 | surface | where | what it does |
 |---|---|---|
-| GPU tier-2 | `WebUICanvas.WebGL2Encoder` + `designer/assets/webui-abi-gfx.js` | encodes a GLES3-safe instanced stream against `GraphicsCapabilityProfile.videoCoreVII`; refuses a frame the profile cannot carry. Canvas 2D remains tier-1 and the text-capable path. the shim detects `WEBGL_debug_renderer_info` and falls back to Canvas 2D when it sees SwiftShader/llvmpipe, or when a `WEBGL_lose_context` handoff fires |
+| GPU tier-2 | `WebUICanvas.WebGL2Encoder` + `designer/assets/webui-abi-surface.js` | encodes a GLES3-safe instanced stream against `GraphicsCapabilityProfile.videoCoreVII`; refuses a frame the profile cannot carry. Canvas 2D remains tier-1 and the text-capable path. the shim detects `WEBGL_debug_renderer_info` and falls back to Canvas 2D when it sees SwiftShader/llvmpipe, or when a `WEBGL_lose_context` handoff fires |
 | media + uploads | `WebUIServer.ChunkedUpload*`, `HTTPByteRange`, `ClientBoot.CSPCapability` | 64 KiB resumable `PATCH` uploads with a server-verified digest; `206`/`416` range responses against the selected compressed variant; per-page `media-src`/`worker-src`/`frame-src` grants instead of a loosened global policy |
 | delivery | `WebUIWire.CSSRulePruner`, `WebUIBuild.brotli`, `DesignSystemAssets.shards` | per-page pruned stylesheet shards with gzip + brotli twins; the server negotiates `br > gzip > identity` with a real `Accept-Encoding` parse and variant-specific ETags |
 | extensions | `WebUIServer.Extensions` + `designer/assets/webui-engine-ext.js` | a `<iframe sandbox="allow-scripts">` hosted at a validated origin; a `MessageChannel` port is minted only after an opaque-origin hello from that frame's own `contentWindow`, and only methods in `ExtensionCapability` are routed |
@@ -1027,10 +1034,11 @@ would be the rot this file is supposed to avoid:
 | Per-request render cost | `WebUIDocument` hoists the minified design sheet (layout rules + embedded css) to a startup constant and embeds it verbatim (`HTMLDocument.preMinifiedStyles`) instead of re-minifying ~350 kb of css per request — probe-measured 11 ms → <0.01 ms in release. `/__assets/css` likewise serves the minified sheet (comment-free; the first law now holds on every endpoint) |
 | Event-loop CPU isolation | Argon2id runs on a dedicated `NIOThreadPool` (`--argon2-workers`, default 2), never on a connection's event loop; event handlers are `@Sendable async` and can hop off-loop for heavy work |
 | Memory ceiling on small hosts | `ConnectionGate` caps concurrent connections (`--max-connections`, default 256) with admission enforced in the child channel initializer — bare connect-only sockets count toward the cap, so a connect-flood cannot sidestep it — and a 120 s read-idle reaper guards plain http and websockets alike (`--event-loops` sizes the nio group) |
-> **note (post-deletion):** the wasm monolith client (`WebUIClientRuntime`,
-> `WebUIClient`, the chamber + content-addressed artifact) has been deleted. the
-> engine is the client runtime; wasm survives only as capability islands. any
-> reference to the client boot below is historical.
+> **note (post-deletion):** the wasm monolith client (`WebUIClient`, the
+> chamber + content-addressed artifact) has been deleted. the engine is the
+> client runtime; wasm survives only as capability islands. `WebUIClientRuntime`
+> outlived the monolith as the foundation-free wasi harness an island artifact
+> links. any reference to the client boot below is historical.
 
 ## verification ladder
 
@@ -1041,7 +1049,7 @@ runnable by one human:
 | gate | run as | passes expected |
 |---|---|---|
 | build | `swift build --build-tests` | clean, 0 warnings in `Sources/` and `Plugins/` |
-| test | `swift test` | 3,172 tests in 6 runs (187 + 2,273 + 232 + 105 + 68 + 307) / 0 issues — includes the frozen-surface gate and the showcase byte pin. re-measure rather than trust: the number is the sum of the `Test run with …` lines, because argument-parameterized tests expand and a `@Test` grep over-counts |
+| test | `swift test` | 4,726 tests across 558 suites in 6 bundles (WebUI 3,439 · WebUIServer 410 · WebUIAuth 337 · WebUIWorkspace 301 · WebUIBuild 122 · WebUIDesignSystemMacro 117) — includes the frozen-surface gate and the showcase byte pin. the total is the `@Test` declaration count (`grep -rc '@Test' Tests/` sums to 4,728, with 2 comment-line mentions to discount) |
 | smoke | `swift package --disable-sandbox plugin gate smoke` | 22/0 |
 | fullstack smoke | `swift package --disable-sandbox plugin gate fullstack-smoke` | 24/0 |
 | browser layout | `node designer/browser-smoke.mjs` | 114/0 |
@@ -1067,7 +1075,7 @@ runnable by one human:
 | cascade probe | `node designer/cascade-probe.mjs` | 12/0 |
 | theme default probe | `node designer/theme-default-probe.mjs` | 40/0 |
 | engine theme default probe | `node designer/engine-theme-default-probe.mjs` | 5/0 |
-| **the byte pin** | `swift run WebUIShowcase --generate <tmp file>` | exactly 176,591 bytes — `showcaseArtifactByteCountIsPinned` asserts the count in-process too (`STABILITY.md`, "the showcase byte pin": the *count* is the enforced claim, never a hash of the raw bytes) |
+| **the byte pin** | `swift run WebUIShowcase --generate <tmp file>` | exactly 172,697 bytes — `showcaseArtifactByteCountIsPinned` asserts the count in-process too (`STABILITY.md`, "the showcase byte pin": the *count* is the enforced claim, never a hash of the raw bytes) |
 
 `swift test` (the frozen surface + the byte pin) plus every gate above is run
 end-to-end before a wave commits; the byte pin and the frozen surface can each

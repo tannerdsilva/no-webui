@@ -6,20 +6,24 @@ zero external CSS/JS frameworks — the entire UI compiles into the binary.
 
 ## Modules
 
-the package ships **43 targets** (17 libraries, 12 executables, 7 plugins,
-6 test targets, 1 macro) and **12 frozen public modules**
-(`WebUICanvaWorkspace`, `WebUICanvaSync` and `WebUIClientRuntime` are additional
-library products outside the frozen surface).
+the package ships **44 targets** (17 libraries, 13 executables, 7 plugins,
+6 test targets, 1 macro) and **22 products** (15 libraries, 5 executables,
+2 plugins). **twelve modules** are pinned by the frozen surface (`WebUI`,
+`WebUIDesignSystem`, `WebUIChart`, `WebUIAuth`, `WebUIServer`, `WebUIHost`,
+`WebUIBuild`, `WebUIBlocks`, `WebUIWire`, `WebUICanvas`, `WebUISync`,
+`WebUIChartSpec`); `WebUICanvaWorkspace`, `WebUIWorkspaces` and
+`WebUIClientRuntime` are library products outside the pin — see
+`Documentation/STABILITY.md`.
 
 | Module | Path | Purpose |
 |---|---|---|
 | `WebUI` | `Sources/WebUI/` | Core: View protocol, ElementBuilder, primitives, layouts, modifiers, CSS system, HTML document assembly, WebSocket protocol, JS runtime, native svg iconography (`WebUIIcon`, `IconName`); re-exports `WebUIWire` |
 | `WebUIWire` | `Sources/WebUIWire/` | the foundation-free leaf: render record, markup DSL, HTTP model, WUI2 header, island contract + ABI, CSS rule pruner / minifier / prose guard, SHA-256 |
-| `WebUIDesignSystem` | `Sources/WebUIDesignSystem/` | Design system: 174 CSS custom properties (tokens), 123 public component types, `WebUITheme`/`ThemePalette`, `@Theme`, `WebUIDocument`, `DesignSystemAssets` |
+| `WebUIDesignSystem` | `Sources/WebUIDesignSystem/` | Design system: 174 CSS custom properties (tokens), 97 public component types, `WebUITheme`/`ThemePalette`, `@Theme`, `WebUIDocument`, `DesignSystemAssets` |
 | `WebUICanvas` | `Sources/WebUICanvas/` | DisplayListEncoder, SpatialIndex, CanvasCamera, BitmapLRU, TilePool, WebGL2Encoder, CanvasA11yMirror |
 | `WebUISync` | `Sources/WebUISync/` | HLC, FractionalKey, LWWMap, FugueSequence, CycleFreeTree, StateVector, EditHistory |
 | `WebUIWorkspaces` | `Sources/WebUIWorkspaces/` | Grid (`SparseCellStore`, `FormulaEngine`, `GridA11yMirror`) and Document (`Schema`, `DocStep`, `PasteNormalizer`, `AnchorPos`, `DocA11yMirror`) engines |
-| `WebUICanvaWorkspace` / `WebUICanvaSync` | `Sources/…` | the CanvaLite workspace and its offline-sync shim |
+| `WebUICanvaWorkspace` | `Sources/WebUICanvaWorkspace/` | the CanvaLite workspace: pose, scene, input and display-list rendering |
 | `WebUIClientRuntime` | `Sources/WebUIClientRuntime/` | the wasi entry harness an island artifact links |
 | `WebUIChart` / `WebUIChartSpec` | `Sources/…` | declarative server-rendered inline-SVG charts |
 | `WebUIServer` | `Sources/WebUIServer/` | NIO server: page/assets/websocket, rooms + WAL + presence, chunked uploads, extension host |
@@ -37,13 +41,12 @@ import WebUI
 import WebUIDesignSystem
 
 // Build a view tree
-let page = WebUIDocument(
-    title: "Hello",
-    body: VStack {
-        WebUIButton("Click me", appearance: .primary)
+let page = WebUIDocument(title: "Hello") {
+    VStack {
+        Button("Click me")
         Text("Hello, world!")
-    }.markup
-)
+    }
+}
 
 // Render to HTML
 let html = page.markup.html

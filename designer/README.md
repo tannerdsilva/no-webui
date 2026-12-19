@@ -18,7 +18,7 @@ no-webui/
 ├── designer/                    ← YOU ARE HERE — your workspace
 │   ├── assets/
 │   │   ├── design-system.css    ← THE file you edit (8,100+ lines)
-│   │   ├── webui-engine.js      ← the client runtime (rarely needs changes)
+│   │   ├── engine/              ← the modular client runtime (core/ + features/)
 │   │   └── webui-shell.js       ← the offline shell
 │   ├── icons/
 │   │   └── icon-manifest.json   ← the svg icon catalog (618 glyphs, edit to add)
@@ -29,7 +29,7 @@ no-webui/
 │   └── README.md                ← this file
 ├── Sources/                     ← Swift source (you don't touch this)
 │   ├── WebUI/                   ← framework code
-│   └── WebUIIconTool/           ← the svg icon toolset (generate/lint/list/stats/preview)
+│   └── WebUITool/               ← the build-time toolset (assets / icons / wasm)
 └── ...                          ← other project files
 ```
 
@@ -56,10 +56,10 @@ edit an icon:
 
 1. EDIT `designer/icons/icon-manifest.json` (name, category, title, tags,
    `viewBox`, and the inner svg geometry — copy from a licensed 24×24 stroke set).
-2. Lint it: `swift run WebUIIconTool lint --manifest designer/icons/icon-manifest.json`
-3. `swift build` — the `WebUIIconPlugin` regenerates `IconLibrary.swift`; the
+2. Lint it: `swift run WebUITool icons lint --manifest designer/icons/icon-manifest.json`
+3. `swift build` — the `WebUIBuildPlugin` regenerates `IconLibrary.swift`; the
    new case appears on `IconName`.
-4. Preview it: `swift run WebUIIconTool render-preview --manifest designer/icons/icon-manifest.json --output designer/previews/icons-preview.html`
+4. Preview it: `swift run WebUITool icons render-preview --manifest designer/icons/icon-manifest.json --output designer/previews/icons-preview.html`
    then open `designer/previews/icons-preview.html` (light + dark via your OS
    theme).
 5. `swift test` — the catalog-integrity suite proves it wired up.
@@ -70,20 +70,20 @@ To see your work in the real framework, the developer runs these commands
 (all single commands, no scripts):
 
 ```bash
-swift package --disable-sandbox plugin serve        # host the real server on :9123
-swift package --disable-sandbox plugin smoke        # asset-integrity + page-structure gate
-swift package --disable-sandbox plugin fullstack-smoke  # live WebSocket round-trip gate
-node designer/browser-smoke.mjs                     # headless-Chromium layout gate
-node designer/a11y-audit.mjs                        # six-rule accessibility gate (raw http, no browser)
+swift package --disable-sandbox plugin dev serve             # host the real server on :9123
+swift package --disable-sandbox plugin gate smoke            # asset-integrity + page-structure gate
+swift package --disable-sandbox plugin gate fullstack-smoke  # live WebSocket round-trip gate
+node designer/browser-smoke.mjs                              # headless-Chromium layout gate
+node designer/a11y-audit.mjs                                 # six-rule accessibility gate (raw http, no browser)
 swift package plugin showcase --allow-writing-to-package-directory  # refresh showcase.html
 ```
 
-- `serve` keeps the live server up (the interactive counter / progress / echo
+- `dev serve` keeps the live server up (the interactive counter / progress / echo
   demo page on http://127.0.0.1:9123). Ctrl+C stops it.
-- `smoke` proves the CSS/JS the server serves are **byte-identical** to
+- `gate smoke` proves the CSS/JS the server serves are **byte-identical** to
   `designer/assets/`, that the page is self-contained, and that every visual
   fix survived into the deployed HTML.
-- `fullstack-smoke` goes further — it drives **live events over the wire**
+- `gate fullstack-smoke` goes further — it drives **live events over the wire**
   (a click, a keystroke) and asserts the DOM patches back correctly. this
   catches event-routing bugs a static check can't.
 - `browser-smoke` loads the page in headless Chromium and asserts real-layout
@@ -98,9 +98,9 @@ swift package plugin showcase --allow-writing-to-package-directory  # refresh sh
   from the current Swift sources and embedded assets.
 
 if you need a port check, there's a probe too:
-`swift package plugin probe 9123`.
+`swift package plugin dev probe 9123`.
 
-> why do `serve`/`smoke`/`fullstack-smoke` need `--disable-sandbox`? package
+> why do `dev serve`/`gate smoke`/`gate fullstack-smoke` need `--disable-sandbox`? package
 > plugins run in a sandbox that forbids binding a listening port (even with the
 > network permission, which is outbound-only). the flag lifts the sandbox for
 > that one invocation, which is what lets the server bind and listen. if you
@@ -114,7 +114,7 @@ look. It's organized into sections:
 
 | Section | What it controls |
 |---|---|
-| Design tokens (~225) | Colors, fonts, spacing, shadows, radii — the foundation |
+| Design tokens (174) | Colors, fonts, spacing, shadows, radii — the foundation |
 | Reset & base | Box-sizing, body defaults, focus styles |
 | Button | All button variants, sizes, states |
 | Input | All input states (default, error, success, disabled) |

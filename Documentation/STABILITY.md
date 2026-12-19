@@ -27,22 +27,22 @@ the canonical list of what may not change in a minor/patch is known as the
 
 ## the frozen surface
 
-the frozen surface is the consumer-facing API of the package's **fourteen**
+the frozen surface is the consumer-facing API of the package's **fifteen**
 `.library` products — `WebUI`, `WebUIDesignSystem`, `WebUIChart`, `WebUIAuth`,
 `WebUIServer`, `WebUIHost`, `WebUIBuild`, `WebUIBlocks`, `WebUIWire`,
-`WebUICanvas`, `WebUICanvaWorkspace`, `WebUIWorkspaces`, `WebUISync` and
-`WebUIClientRuntime` — enforced over **twelve pinned modules**. the twelfth is
-`WebUIChartSpec`, and it is *not* a `.library` product: the manifest declares it
-as a target only, and a consumer reaches it through `WebUIChart`, which
-re-exports it. it is the unified chart engine — the value grammar, the scale and
-layout math, the SVG emitter, the `WUI1` codec, and the `ChartIsland` capability
-island — so its symbols are consumer-facing through that re-export and pinned for
-the same reason as any product's. three products sit **outside** the pin and are
-recorded here rather than left as a silent zero: `WebUICanvaWorkspace` and
-`WebUIWorkspaces` (embedded-clean leaves whose shape the workspace suites pin),
-and `WebUIClientRuntime` (its body is `#if os(WASI)`, so a host build extracts
-zero symbols from it). the pin is enforced by **two** mechanisms, and only what
-a mechanism demonstrably checks is claimed here as checked:
+`WebUICanvas`, `WebUICanvaWorkspace`, `WebUIWorkspaces`, `WebUISync`,
+`WebUIClientRuntime` and `WebUIChartSpec` — enforced over **twelve pinned
+modules**. the twelfth is `WebUIChartSpec`: an exported `.library` product
+that `WebUIChart` re-exports, the unified chart engine — the value grammar, the
+scale and layout math, the SVG emitter, the `WUI1` codec, and the
+`ChartIsland` capability island — so its symbols are consumer-facing through
+that re-export and pinned for the same reason as any product's. three products
+sit **outside** the pin and are recorded here rather than left as a silent
+zero: `WebUICanvaWorkspace` and `WebUIWorkspaces` (embedded-clean leaves whose
+shape the workspace suites pin), and `WebUIClientRuntime` (its body is
+`#if os(WASI)`, so a host build extracts zero symbols from it). the pin is
+enforced by **two** mechanisms, and only what a mechanism demonstrably checks
+is claimed here as checked:
 
 **the generated pin list.** `Documentation/frozen-surface.symbols` is a
 generated, member-level enumeration of the frozen surface: every declared
@@ -323,7 +323,7 @@ load-bearing: `EmptyView` (the `ViewBuilder` sentinel every empty branch
 produces) and `Argon2Parameters` (the config type in the frozen
 `PasswordVerifier`'s signature).
 
-**the long tail — deliberately outside.** the design system ships **96** public
+**the long tail — deliberately outside.** the design system ships **97** public
 `WebUI*` structs (measured: `grep -rhoE '^public struct WebUI[A-Za-z]+'
 Sources/WebUIDesignSystem/*.swift | sort -u | wc -l`). the frozen list above
 names the ones a shipped page renders; the rest are the long tail, and the rule
@@ -339,19 +339,18 @@ internal target layout.
 ## the showcase byte pin
 
 the showcase artifact — the page `swift run WebUIShowcase --generate` writes —
-renders at exactly **176,238 bytes** at this epoch (regenerated 2026-12-12 after
-the `12.0` fold). the in-process render the suite pins is **175,103 bytes**:
+renders at exactly **172,697 bytes** at this epoch (measured at the
+major-hardening epoch after the W3-I08 change that collapsed the interactive
+table's per-control wiring pairs onto one root binding). the in-process render
+the suite pins is the same **172,697 bytes**:
 `Tests/WebUITests/ShowcaseWiringTests.swift` renders the artifact in-process
 through the same path the generator uses (`RenderContext.$current`
 snapshot + `WebUIDocument(title:body:includeRuntime:false)`) and
 `showcaseArtifactByteCountIsPinned` asserts its byte count against the single
 constant `showcaseBytePin` (in that file — the value lives in exactly one
-place). the two numbers differ because the CLI artifact carries the bytes the
-in-process render does not (the generated document's asset links and boot
-prelude); neither is derived from the other, so a change that moves one is
-re-measured in both. before this gate existed the number lived only in the
-gitignored plan, so nothing could ever fail on drift; now a drifted count fails
-`swift test` with the measured and pinned values.
+place). before this gate existed the number lived only in the gitignored plan,
+so nothing could ever fail on drift; now a drifted count fails `swift test`
+with the measured and pinned values.
 
 the gate asserts the byte **count**, never a hash of the raw bytes. the raw
 bytes are not stable run-to-run: `JSONValue.serialize()` emits object keys by
@@ -573,8 +572,7 @@ deletions are the consumer's workstream, not a framework change.
 nine executables / 0 failures; frozen surface 5,546 symbols across 11 modules;
 `budget` PASS with engine 79,587 raw / 18,446 gz (pin 79,600 / 18,500),
 extension 28,558 / 6,935 (pin 28,600 / 7,000), sheet 325,766 / 45,622 (pin
-335,000 / 49,500), shell 1,514 / 539 (pin 1,700 / 650); `behaviour-probe`
-128/128, `browser-smoke` 84/84, `smoke` 22/22 (27 interactive components),
+335,000 / 49,500), shell 1,514 / 539 (pin 1,700 / 650); `behaviour-probe` 128/128, `browser-smoke` 84/84, `smoke` 22/22 (27 interactive components — measured at 3.0.0; the served count is 16 at HEAD today),
 `fullstack-smoke` 24/24, `showcase-ws-smoke` 10/10, `fragment-restore-probe`
 4/4. The byte-diff proof recorded at `2.7.0` (strip every `data-*` → fixture
 byte-identical) has no committed pre-wiring capture to diff against at this
@@ -633,6 +631,6 @@ toggle, its suppression and the mutual-exclusion matrix).
 - security fixes always land as patches **within** the current minor.
 - no CI in this repo's gate story: the verification ladder is
   `swift build` → `swift test` (which includes the frozen-surface gate and the
-  showcase byte pin) → `swift package --disable-sandbox plugin
-  smoke` → `plugin gate fullstack-smoke` → `node designer/browser-smoke.mjs`,
+  showcase byte pin) → `swift package --disable-sandbox plugin gate smoke`
+  → `plugin gate fullstack-smoke` → `node designer/browser-smoke.mjs`,
   each self-contained and runnable by one human.
