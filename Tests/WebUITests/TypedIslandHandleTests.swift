@@ -104,7 +104,7 @@ private struct RecordingIsland: InteractiveIsland {
 
 /// the island identity a page, a document, a host config and a wasm artifact
 /// each read.
-@Suite("TypedIslandHandleTests")
+@Suite("TypedIslandHandleTests", .serialized)
 struct TypedIslandHandleTests {
 
 	// MARK: - the inherited default

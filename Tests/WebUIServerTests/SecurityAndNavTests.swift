@@ -351,12 +351,20 @@ private func rawHTTP(
 	var received: [UInt8] = []
 	var chunk = [UInt8](repeating: 0, count: 8192)
 	let chunkCapacity = chunk.count
+	// a full-suite run boots dozens of servers in one process; under that load
+	// the first response byte can miss one 400 ms recv window. retry the empty
+	// window until a 5 s ceiling — once bytes arrive the read is unchanged.
+	let firstByteDeadline = ContinuousClock.now + .seconds(5)
 	while true {
 		let count = chunk.withUnsafeMutableBytes { raw in
 			recv(fd, raw.baseAddress, chunkCapacity, 0)
 		}
 		if count > 0 {
 			received.append(contentsOf: chunk[0..<count])
+		} else if count < 0, received.isEmpty,
+			(errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR),
+			ContinuousClock.now < firstByteDeadline {
+			continue
 		} else {
 			break
 		}
