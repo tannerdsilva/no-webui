@@ -101,9 +101,11 @@ catch-all, so a host file can never shadow the sheet, the engine or the shell.
 | `/__assets/webui-<name>.<sha8>.wasm`, `/__assets/webui-<name>.wasm` | host-registered island assets from `WebUIIslandAssets.all` (hashed immutable, alias `no-store`) | per registration |
 | any other path | a host asset registered on `WebUIServerConfig.assets` | from `cacheSeconds` / `immutable` (`no-store` when nil) |
 
-the served files under `designer/assets/` are `webui-engine.js`, `webui-engine-ext.js`,
-`webui-abi-surface.js`, `webui-abi-link.js`, `webui-worker.js`, `webui-dev-hud.js`,
-`webui-shell.js` and `design-system.css` (served minified on the css routes).
+the served files under `designer/assets/` are the engine assembled from
+`engine/core/*.js`, `webui-engine-ext.js`, `webui-abi-surface.js`,
+`webui-abi-link.js`, `webui-worker.js`, `webui-dev-hud.js`, `webui-shell.js` and
+`design-system.css` (served minified on the css routes); the flat
+`designer/assets/webui-engine.js` is the frozen legacy baseline and is not served.
 `client-features.txt` (the `data-*` token → `ClientFeatures` map that generates
 `ClientFeatureTable.byAttribute` and the `ClientAttribute` vocabulary; a token the file
 omits answers `core`) and `page-scopes.txt` (the per-page class lists that drive the
@@ -343,5 +345,5 @@ let config = WebUIServerConfig(port: 9090, assets: [hashed.registration, alias])
 not exist until `swift package --disable-sandbox plugin wasm-island --all` produces it.
 the entry's *name* in the fetch path (`webui-validate`) must equal the island's
 `Island.name`, and a manifest island name must be a route segment (lowercase letters,
-digits and hyphens). see `Documentation/ISLANDS.md` §5 for the manifest, the routes and the
-capability-name derivation.
+digits and hyphens). see `Documentation/ISLANDS.md` §6 (the artifact contract) for
+the manifest, the routes and the capability-name derivation.

@@ -332,8 +332,9 @@ the sheet declares **174** css custom properties on `:root` (plus the dark
 re-keying rules) and the module declares **97** public `WebUI*` structs
 (measured: `grep -rhoE '^public struct WebUI[A-Za-z]+' Sources/WebUIDesignSystem/*.swift
 | sort -u | wc -l`). the working sheet `designer/assets/design-system.css` is
-318,126 bytes; shipped pages minify it at render time (comments and blank lines
-stripped) and may serve a page-scoped shard instead of the full sheet. see
+318,126 bytes; the build minifies it once (comments and blank lines stripped) into
+`DesignSystemAssets.minifiedCss`, and a shipped page links that pre-minified sheet
+— or a page-scoped shard in place of the full sheet. see
 `Documentation/DESIGN_SYSTEM.md` for the complete component catalog.
 
 ### dismissible components

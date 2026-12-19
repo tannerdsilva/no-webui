@@ -28,9 +28,10 @@ the invariants that drive the architecture:
   the swift server all draw from the same 2,048 MiB pool.
 - **wasm32 linear memory never shrinks.** once `memory.grow()` commits pages, the
   os never reclaims them until the wasm instance/worker terminates.
-  `webui-engine.js` starts each island at **2 MiB** (1 MiB on the constrained
-  tier), grows in 256 KiB steps and quarantines above 64 MiB
-  (`ISLAND_MEMORY_START` / `ISLAND_MEMORY_CEILING`); four islands commit 8 MiB
+  the `.islands` module (`designer/assets/engine/features/islands.js`) starts
+  each island at **2 MiB** (1 MiB on the constrained tier), grows in 256 KiB
+  steps and quarantines above 64 MiB (`ISLAND_MEMORY_START` /
+  `ISLAND_MEMORY_CEILING`); four islands commit 8 MiB
   before painting a pixel, and that commitment is not returned mid-session.
 - **no reliable webgpu on rpi os chromium.** VideoCore VII on Mesa V3D supports
   hardware-accelerated Skia Canvas 2D and OpenGL ES 3.1 / WebGL2 (`≤ 4096×4096`
@@ -53,7 +54,7 @@ the invariants that drive the architecture:
 | Deployment Role | Subsystem | Hard Ceiling | Steady Target | Enforcement Mechanism |
 |---|---|---|---|---|
 | **Server-Only (2 GB Pi 5)** | Total Swift process RSS (`WebUIServer` + `DocumentHub` + `Auth`) | **≤ 350 MiB** | **≤ 128 MiB** | `WebUIServerConfig.pi5_2GB` preset + bounded room cache + streaming uploads |
-| Server-Only | Concurrent Argon2id KDFs (`Argon2Parameters.interactive`, 19 MiB each) | **1 permit (19 MiB)** | 19 MiB transient | `BoundedPasswordVerifier(permits: 1, executor: PasswordThreadPoolService(numberOfThreads: 1))` |
+| Server-Only | Concurrent Argon2id KDFs (`Argon2Parameters.interactive`, 19 MiB each) | **1 permit (19 MiB)** | 19 MiB transient | `BoundedPasswordVerifier(permits: 1, executor: PasswordThreadPoolService(numberOfThreads: 1).executor)` |
 | Server-Only | Open sockets / render sessions / WS frame cap | **64 sockets / 128 sessions / 128 KiB frame** | < 10 MiB buffers | `ConnectionGate`, `EventRouter` LRU, NIO frame decoder `1009` close |
 | Server-Only | Per-socket outbound ring buffer | **256 KiB (or 64 frames)** | < 16 KiB | Presence coalescing (1 slot/peer) + slow-consumer disconnect |
 | Server-Only | Active room memory cache | **≤ 64 MiB total** | < 24 MiB | Idle rooms flush binary snapshot + WAL to disk after 60 s and evict RAM |
@@ -68,13 +69,14 @@ the invariants that drive the architecture:
 | Client-Only | Client storage (IndexedDB + OPFS) & SD-card wear | **≤ 128 MiB OPFS LRU; ≥ 500 ms write coalesce** | < 32 MiB | Coalesce op-log writes every 500 ms–1 s (never per-pointermove); `storage.estimate()` guard |
 | **Co-Hosted (Client + Server on SAME 2 GB Pi 5)** | Combined allocation (Kernel/Wayland 400 + Chromium 650 + App Tab 160 + Swift Server 96 + Caddy 40) | **≤ 1,450 MiB total** | **≤ 1,350 MiB** | Leaves **≥ 600 MiB** for Linux page cache & transient spikes without swap thrash |
 
-the adaptive constrained tier (`data-perf-tier="constrained"`) is not a budget
-row but part of §0.2: at boot the engine inspects `navigator.deviceMemory <= 2`,
-`navigator.hardwareConcurrency <= 4` and the WebGL renderer string
-(`SwiftShader`/`llvmpipe`), then selects Canvas 2D over software WebGL, disables
-`backdrop-filter: blur(...)` and multi-pass shadows, clamps DPR during drags, and
-enforces the 1-worker / 16-tile / 32-MiB bitmap caps. it is `enforced by D4`; no
-gate measures the tier selection today.
+the adaptive constrained tier (`data-perf-tier="constrained|full"`) is not a
+budget row but part of §0.2: at boot the engine inspects
+`navigator.deviceMemory <= 2` and `navigator.hardwareConcurrency <= 4` and
+stamps `data-perf-tier` on `<html>` (`engine/core/00-boot-config.js`); the
+constrained tier drops `backdrop-filter: blur(...)` and the shadow tokens in the
+sheet and clamps DPR to 2 in the surface shim; the 16-tile `TilePool` and
+32-MiB `BitmapLRU` caps are unconditional. it is `enforced by D4`; no gate
+measures the tier selection today.
 
 ## enforcement and gate status, row by row
 
@@ -85,7 +87,7 @@ closeout the mechanisms named "enforced by \<slice\>" have landed:
 | budget row | mechanism at 8.0 | gate at 8.0 |
 |---|---|---|
 | server rss ≤ 350 MiB (≤ 128 MiB steady) | `WebUIServerConfig.pi5_2GB` pins 64 sockets / 128 sessions / 128 KiB frames / 256 KiB-64 frame ring / 64 MiB room cache; `ChunkedUploadConfig.pi5_2GB` pins 4 × 256 MiB uploads | no board reading yet; `designer/pi5-board-gate.mjs` reads `/proc/<pid>/status` `VmRSS`/`VmHWM`/`Threads` when run on a board (`plugin budget` measures artifact bytes, not process rss) |
-| argon2id 1 permit (19 MiB) | `BoundedPasswordVerifier(permits: 1, executor: PasswordThreadPoolService(numberOfThreads: 1))` is the documented 2 GB deployment shape (`DEPLOYMENT_PI5.md`) | no board KDF latency measurement |
+| argon2id 1 permit (19 MiB) | `BoundedPasswordVerifier(permits: 1, executor: passwordService.executor)` beside `let passwordService = PasswordThreadPoolService(numberOfThreads: 1)` is the documented 2 GB deployment shape (`DEPLOYMENT_PI5.md`) | no board KDF latency measurement |
 | 64 sockets / 128 sessions / 128 KiB frame | `ConnectionGate`, `EventRouter` LRU, `maxFrameSize`/`maxBinaryFrameSize` in the preset | `BinaryWebSocketTests` + `gate smoke`/`fullstack-smoke` |
 | per-socket outbound ring 256 KiB / 64 frames | `OutboundRing` coalesces presence and evicts a wedged socket (`1011`) | `BinaryWebSocketTests` |
 | room cache ≤ 64 MiB | `RoomDirectory` evicts idle rooms to `DiskWALStore` after 60 s | `RoomLifecycleTests` |
@@ -94,7 +96,7 @@ closeout the mechanisms named "enforced by \<slice\>" have landed:
 | wasm32 linear memory ≤ 64 MiB | 2 MiB start / 1 MiB constrained, 256 KiB growth, 64 MiB quarantine ceiling | `wasm-kernel-probe`, `phase2`/`phase3` wasm readings |
 | bitmap/texture LRU ≤ 32 MiB | `BitmapLRU` strict byte accounting + `imageBitmap.close()` | `CanvasTests` |
 | tile cache ≤ 16 × 512² | `TilePool` | `CanvasTests` |
-| ≤ 1 lazy worker | one `webui-worker.js` carries chunked compute and coalesced OPFS in a single isolate (`N2a`; the sync/OPFS pair is deleted), idle-reaped at 30 s | `phase4` (worker target gone after idle) |
+| ≤ 1 lazy worker | one `webui-worker.js` carries chunked compute and coalesced OPFS in a single isolate (`N3a`; the sync/OPFS pair is deleted), idle-reaped at 30 s | `phase4` (worker target gone after idle) |
 | live dom nodes ≤ 1,500 | viewport virtualizers in the workspace engines | `perf-gate.mjs`, `phase1`/`phase4` |
 | frame p99 ≤ 16.6 ms | Canvas 2D/WebGL2 display lists + coalesced pointer | `phase1`–`phase5` (macOS, throttled); `pi5-board-gate.mjs` rAF p50/p95/p99 on a board |
 | OPFS ≤ 128 MiB LRU, ≥ 500 ms coalesce | `webui-worker.js` LRU + the link shim's coalesced IndexedDB log | `generic-link-offline-probe` |
@@ -398,18 +400,19 @@ decision.
 
 | surface | raw | gzip | brotli | pinned |
 |---|---:|---:|---:|---|
-| `webui-engine.js` | 144,726 | 31,591 | 27,032 | raw ≤ 145,000 · gz ≤ 31,600 · br ≤ 27,100 |
+| `webui-engine.js` | 114,764 | 25,783 | 22,299 | raw ≤ 145,000 · gz ≤ 31,600 · br ≤ 27,100 |
 | `webui-engine-ext.js` | 113,654 | 25,363 | 21,831 | raw ≤ 113,700 · gz ≤ 25,400 · br ≤ 21,900 |
 | `webui-shell.js` | 4,434 | 1,331 | 1,151 | raw ≤ 4,500 · gz ≤ 1,400 · br ≤ 1,200 |
-| `webui-abi-surface.js` | 65,231 | 16,693 | 14,552 | raw ≤ 65,300 · gz ≤ 16,700 · br ≤ 14,600 |
+| `webui-abi-surface.js` | 65,347 | 16,706 | 14,559 | raw ≤ 65,400 · gz ≤ 16,800 · br ≤ 14,600 |
 | `webui-abi-link.js` | 17,977 | 4,345 | 3,810 | raw ≤ 18,000 · gz ≤ 4,700 · br ≤ 4,400 |
 | `webui-worker.js` | 6,355 | 2,099 | 1,852 | raw ≤ 7,200 · gz ≤ 2,600 · br ≤ 2,100 |
-| `webui-dev-hud.js` | 11,226 | 3,478 | 3,042 | raw ≤ 11,300 · gz ≤ 3,500 · br ≤ 3,100 |
-| **7-file aggregate** | **363,655** | — | **73,291** | **7 files · raw ≤ 363,700 · br ≤ 73,300** |
+| `webui-dev-hud.js` | 11,306 | 3,517 | 3,065 | raw ≤ 11,500 · gz ≤ 3,600 · br ≤ 3,200 |
+| **7-file aggregate** | **333,837** | — | **68,567** | **7 files · raw ≤ 363,700 · br ≤ 73,300** |
 
-the sheet (`design-system.css`, 332,142 raw / 46,518 gz / 36,600 br, pinned
-raw ≤ 335,000 / gz ≤ 49,500 / br ≤ 36,700) is served alongside them but is not one
-of the seven: the boundary counts JS files.
+the sheet (`design-system.css`, 284,183 raw / 40,494 gz / 32,085 br as served —
+minified from a 318,126-byte working file — pinned raw ≤ 284,200 / gz ≤ 40,500 /
+br ≤ 32,100) is served alongside them but is not one of the seven: the boundary
+counts JS files.
 
 the single-worker row is now literal: `webui-worker.js` carries both the chunked
 compute and the coalesced OPFS access in **one** lazy isolate. the

@@ -73,10 +73,10 @@ the handler doors:
   frame missing `name` or `path` answers `.fragments([])` and never runs the
   handler. the frame's `bytes` is a string, parsed to `Int` (missing or
   unparseable answers `0`).
-- `onCompleteOutcome:` (on both `UploadZone` and `WebUIDropZone`) is an
-  `OutcomeHandler` that reads the frame itself and returns its own
-  `HandlerOutcome`. it is preferred when the handler needs something other than
-  `.refresh`.
+- `onCompleteOutcome:` (on `UploadZone`; on `WebUIDropZone` the same door is its
+  `onComplete:`, which is already an `OutcomeHandler`) is an `OutcomeHandler`
+  that reads the frame itself and returns its own `HandlerOutcome`. it is
+  preferred when the handler needs something other than `.refresh`.
 
 `.uploadZone(into:to:nameTemplate:)` is the fluent door on any `View`: it emits
 `data-upload-into`, `data-upload-name-template` when present, and `data-upload-to`
@@ -291,17 +291,19 @@ the DOM is the contract:
   every colour, radius, space and font size comes from the sheet's tokens, so the
   tray follows the active theme.
 - the cancel button aborts the request (`XMLHttpRequest.abort()`); the row then
-  reads `cancelled` and keeps whatever progress it had.
+  reads `cancelled` and its bar resets to `0%`.
 - an error row carries the route's own `error` text, or the server's non-2xx body
   verbatim. the transport never invents a message it did not receive, except
   `HTTP <status>` when the body is empty and `network error` when no answer
   arrived at all.
-- the row's cancel control is removed once the row settles (`done` or `error`).
+- the row's cancel control is removed once the row settles (`done`, `error` or
+  `cancelled`).
 
 ## chunked uploads
 
-adding `data-upload-chunk` (a slice size in bytes, clamped to
-`1024…1048576`, default `65536`) to an element carrying `data-upload-into`
+adding `data-upload-chunk` (a slice size in bytes: below `1024` — or
+unparseable — falls back to `65536`, above `1048576` clamps to `1048576`;
+default `65536`) to an element carrying `data-upload-into`
 switches its transport from one `POST` to the resumable session protocol
 against `data-upload-to`. the engine uses `data-upload-to` (default `/__upload`
 only when the attribute is absent), so point `route:` at the prefix the host
