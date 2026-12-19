@@ -140,9 +140,9 @@ struct HostEventRouterSeamTests {
 		// ~64 hand-wired registrations use. the table is sealed by
 		// `WebUIServer.start()` after this point, which is why the wiring must
 		// happen before the server starts (it does: here, in the test's body).
-		eventRouter.register({ _ in
+		eventRouter.register(outcome: { _ in
 			hits.mark()
-			return [FragmentUpdate(id: "hit", html: "hit")]
+			return .fragments([FragmentUpdate(id: "hit", html: "hit")])
 		}, for: ComponentID(seed: "ctrl"))
 
 		let pageRouter = Router {
@@ -240,9 +240,9 @@ struct HostEventRouterSeamTests {
 		}
 		let calls = CallCounter()
 		let events = EventRouter()
-		events.register({ _ in
+		events.register(outcome: { _ in
 			calls.bump()
-			return [FragmentUpdate(id: "boot-target", html: "<span id=\"boot-target\">boot-ok</span>")]
+			return .fragments([FragmentUpdate(id: "boot-target", html: "<span id=\"boot-target\">boot-ok</span>")])
 		}, for: ComponentID(seed: "boot-btn"))
 		#expect(events.hostHandlerCount == 1, "the no-session registration must land in the HOST table")
 		#expect(events.handlerCount(in: .default) == 0, "the host table is not a write into .default")

@@ -251,7 +251,7 @@ struct CeremonyParityTests {
 		// `handler`) and a bare trailing closure is ambiguous between them.
 		let page = Fixture.page("/", handler: { event in
 			log.append("\(event.component.value)")
-			return [FragmentUpdate(id: event.component.value, html: "hit")]
+			return .fragments([FragmentUpdate(id: event.component.value, html: "hit")])
 		})
 		let fixture = TestHost(pages: [page])
 		let alice = try await fixture.logIn(identityID: "alice")

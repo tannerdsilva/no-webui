@@ -182,28 +182,6 @@ extension View {
         return node.adding(attributes: [.behavior(name: ClientAttribute.dropPassthrough.name.description, value: "")])
     }
 
-    // MARK: - Event Handlers
-    //
-    // the 1.x `EventHandler` sugars below are deprecated in 5.0: each one
-    // forwards to `onFragments`, whose body is exactly what the sugar used to
-    // carry, so post-order minting and the emitted
-    // `data-component-id`/`data-event` bytes do not move. public callers use
-    // the 5.0 closure doors in "Outcome-First Event Modifiers" below
-    // (`onClick(id:perform:)`, `onChange(id:perform:)`, `onAction(_:)`);
-    // in-package code and the tests call `onFragments` directly.
-
-    /// the one implementation the deprecated 1.x event sugars forward to,
-    /// and the door in-package code (and the test suite) calls.
-    ///
-    /// the body is exactly what every sugar had — one post-order outcome
-    /// modifier settled on the view's node — so the rendered bytes and the
-    /// minted-id order are unchanged.
-    package func onFragments(_ event: HTMLEvent, _ handler: @escaping EventHandler) -> ViewNode {
-        viewNode.decorating(with: OutcomeEventHandlerModifier(event: event, handler: { data in
-            .fragments(await handler(data))
-        }))
-    }
-
     // MARK: - Wave-4 Event Deck (W4.1)
     //
     // one typed modifier per deck event, in the spelling convention above. the
@@ -226,52 +204,6 @@ extension View {
     // MARK: media
 
     // MARK: - Optimistic Events
-
-    public func onOptimisticClick(predict: @escaping () -> [FragmentUpdate], perform: @escaping EventHandler) -> ViewNode {
-        viewNode.decorating(with: OptimisticClickModifier(prediction: predict(), handler: perform))
-    }
-
-    /// an optimistic click addressed by a compile-time dom target: the
-    /// prediction ships under the target's id, so the client can apply it
-    /// before the server answers and the handler's own frames address the same
-    /// element.
-    public func onOptimisticClick(
-        target: some DOMTarget,
-        predict: @escaping () -> [FragmentUpdate],
-        perform: @escaping EventHandler
-    ) -> ViewNode {
-        viewNode.decorating(with: OptimisticClickModifier(
-            prediction: predict(),
-            componentID: ComponentID(target),
-            handler: perform
-        ))
-    }
-
-    /// an optimistic click addressed by its 8-byte identity.
-    public func onOptimisticClick(
-        token: IDToken,
-        predict: @escaping () -> [FragmentUpdate],
-        perform: @escaping EventHandler
-    ) -> ViewNode {
-        viewNode.decorating(with: OptimisticClickModifier(
-            prediction: predict(),
-            componentID: ComponentID(token),
-            handler: perform
-        ))
-    }
-
-    /// an optimistic click addressed by a declaration-site element id.
-    public func onOptimisticClick(
-        elementID: ElementID,
-        predict: @escaping () -> [FragmentUpdate],
-        perform: @escaping EventHandler
-    ) -> ViewNode {
-        viewNode.decorating(with: OptimisticClickModifier(
-            prediction: predict(),
-            componentID: ComponentID(elementID.token),
-            handler: perform
-        ))
-    }
 
     /// an optimistic click whose handler answers with its own outcome.
     public func onOptimisticClick(
@@ -331,9 +263,7 @@ extension View {
 // all reaches the render pass, which mints there; nothing mints at
 // modifier-build time.
 //
-// the 1.x `EventHandler` overloads above are deprecated in 5.0 (removed in
-// 6.0.0); in-package code calls `onFragments` instead. the `StateBinding`
-// sugars below keep their own door and are not deprecated.
+// the `StateBinding` sugars below keep their own door and are not deprecated.
 
 extension View {
     /// the id a binding routes under: the caller's, else the one the markup
@@ -781,7 +711,7 @@ extension View {
 // never names a fragment or a byte of html.
 //
 // the markup is not this family's business. each sugar builds the *same*
-// `EventHandlerModifier` `.onClick(perform:)` builds — same minted component id,
+// `OutcomeEventHandlerModifier` `.onClick(perform:)` builds — same minted component id,
 // same `data-component-id`/`data-event` attributes, same element — so converting
 // a handler to a mutation cannot move a byte of output (§14 N21: fix the
 // modifier, never the pin).

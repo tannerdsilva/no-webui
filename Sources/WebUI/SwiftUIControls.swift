@@ -927,29 +927,6 @@ public struct Slider: ArenaBackedView {
 		))
 	}
 
-	/// the wave-2 shim for the string door's old `EventHandler` handler; it
-	/// forwards to the outcome door and is deleted in W3-M06.
-	public init(
-		value: Double,
-		in bounds: ClosedRange<Double>,
-		step: Double = 1,
-		id: String? = nil,
-		disabled: Bool = false,
-		onChange: EventHandler? = nil
-	) {
-		self.init(
-			value: value,
-			in: bounds,
-			step: step,
-			id: id,
-			disabled: disabled,
-			event: .input,
-			onChange: onChange.map { handler in
-				{ @Sendable (event: EventData) async -> HandlerOutcome in .fragments(await handler(event)) }
-			}
-		)
-	}
-
 	/// the stateless target door: the range's id is the target's rendered
 	/// token, and the handler routes under the same symbol.
 	public init(
@@ -973,28 +950,6 @@ public struct Slider: ArenaBackedView {
 		))
 	}
 
-	/// the wave-2 shim for the target door's old `EventHandler` handler.
-	public init(
-		value: Double,
-		in bounds: ClosedRange<Double>,
-		step: Double = 1,
-		id: some DOMTarget,
-		disabled: Bool = false,
-		onChange: EventHandler? = nil
-	) {
-		self.init(
-			value: value,
-			in: bounds,
-			step: step,
-			id: id,
-			disabled: disabled,
-			event: .input,
-			onChange: onChange.map { handler in
-				{ @Sendable (event: EventData) async -> HandlerOutcome in .fragments(await handler(event)) }
-			}
-		)
-	}
-
 	/// the stateless declaration-site door.
 	public init(
 		value: Double,
@@ -1015,29 +970,6 @@ public struct Slider: ArenaBackedView {
 			event: event,
 			onChange: onChange
 		))
-	}
-
-	/// the wave-2 shim for the declaration-site door's old `EventHandler`
-	/// handler.
-	public init(
-		value: Double,
-		in bounds: ClosedRange<Double>,
-		step: Double = 1,
-		id: ElementID,
-		disabled: Bool = false,
-		onChange: EventHandler? = nil
-	) {
-		self.init(
-			value: value,
-			in: bounds,
-			step: step,
-			id: id,
-			disabled: disabled,
-			event: .input,
-			onChange: onChange.map { handler in
-				{ @Sendable (event: EventData) async -> HandlerOutcome in .fragments(await handler(event)) }
-			}
-		)
 	}
 
 	/// the one funnel every stateless door settles on: the value a caller

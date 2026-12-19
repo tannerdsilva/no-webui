@@ -19,7 +19,7 @@ struct W1I04ReviewTests {
 		#expect(seeded.value != spelling, "the seed must fold, not decode")
 
 		let attrs = RenderContext.$current.withValue(context) {
-			wiredControlAttributes(id: spelling, handler: { _ in [FragmentUpdate(id: "hit", html: "hit")] })
+			wiredControlAttributes(id: spelling, outcome: { _ in .fragments([FragmentUpdate(id: "hit", html: "hit")]) })
 		}
 		#expect(
 			attrs.contains("data-component-id=\"\(seeded.value)\""),
@@ -41,7 +41,7 @@ struct W1I04ReviewTests {
 		let context = RenderContext(router: EventRouter())
 
 		let listHTML = RenderContext.$current.withValue(context) {
-			Element(.button, wiredControlAttributeList(id: spelling, handler: { _ in [] })).markup.html
+			Element(.button, wiredControlAttributeList(id: spelling, event: .click, outcome: { _ in .fragments([]) })).markup.html
 		}
 		#expect(
 			listHTML.contains("data-component-id=\"\(seeded.value)\""),

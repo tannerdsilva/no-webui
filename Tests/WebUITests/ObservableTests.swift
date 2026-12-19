@@ -60,7 +60,7 @@ func eventRouterEmitsEvents() async {
     observers.add(observer)
 
     let router = EventRouter(logger: logger, observers: observers)
-    router.register({ _ in [] }, for: ComponentID(seed: "test-btn"))
+    router.register(outcome: { _ in .fragments([]) }, for: ComponentID(seed: "test-btn"))
 
     let updates = await router.handle(EventData(
         component: ComponentID(seed: "test-btn"),
@@ -88,7 +88,7 @@ func eventRouterEmitsHandled() async {
     observers.add(observer)
 
     let router = EventRouter(logger: logger, observers: observers)
-    router.register({ _ in [FragmentUpdate(id: "result", html: "<span>Done</span>")] }, for: ComponentID(seed: "test-btn"))
+    router.register(outcome: { _ in .fragments([FragmentUpdate(id: "result", html: "<span>Done</span>")]) }, for: ComponentID(seed: "test-btn"))
 
     _ = await router.handle(EventData(
         component: ComponentID(seed: "test-btn"),

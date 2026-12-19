@@ -565,9 +565,9 @@ struct BEMTests {
             Div(class: "t") {
                 Text("hi")
             }
-            .onFragments(.click, id: "stable-table") { event in
+            .on(.click, id: "stable-table") { event in
                 #expect(event.string("targetId") == "inner")
-                return []
+                return .fragments([])
             }
             .markup.html
         }
@@ -587,19 +587,19 @@ struct BEMTests {
         let router = EventRouter()
         let context = RenderContext(router: router)
         let a: String = RenderContext.$current.withValue(context) {
-            Div(class: "t") { Text("hi") }.onFragments(.click, id: "stable-table") { _ in [] }.markup.html
+            Div(class: "t") { Text("hi") }.on(.click, id: "stable-table") { _ in .fragments([]) }.markup.html
         }
         let b: String = RenderContext.$current.withValue(context) {
-            Div(class: "t") { Text("hi") }.onFragments(.click, id: "stable-table") { _ in [] }.markup.html
+            Div(class: "t") { Text("hi") }.on(.click, id: "stable-table") { _ in .fragments([]) }.markup.html
         }
         #expect(a == b)
         #expect(a.contains("data-component-id=\"\(ComponentID(seed: "stable-table").value)\""))
         // contrast: the auto-incremented modifier mints a NEW id each render
         let x: String = RenderContext.$current.withValue(context) {
-            Div(class: "t") { Text("hi") }.onFragments(.click) { _ in [] }.markup.html
+            Div(class: "t") { Text("hi") }.on(.click) { _ in .fragments([]) }.markup.html
         }
         let y: String = RenderContext.$current.withValue(context) {
-            Div(class: "t") { Text("hi") }.onFragments(.click) { _ in [] }.markup.html
+            Div(class: "t") { Text("hi") }.on(.click) { _ in .fragments([]) }.markup.html
         }
         #expect(x != y)
         #expect(x.contains("data-component-id="))

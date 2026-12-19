@@ -83,7 +83,7 @@ enum Fixture {
 		_ pattern: PathPattern,
 		requiresRole: String? = nil,
 		heading: @escaping @Sendable (AuthContext) -> String = { "page for \($0.session.identityID)" },
-		handler: @escaping EventHandler = { _ in [] }
+		handler: @escaping OutcomeHandler = { _ in .fragments([]) }
 	) -> Page {
 		Page(pattern: pattern, requiresRole: requiresRole) { request in
 			// the router is named, never invented: a fresh one per render is
@@ -109,7 +109,7 @@ enum Fixture {
 struct PageBody: View, Sendable {
 	let heading: String
 	let renderToken: String
-	let handler: EventHandler
+	let handler: OutcomeHandler
 
 	func render(into buffer: inout HTMLBuffer) {
 		buffer.beginElement("span")
@@ -117,7 +117,7 @@ struct PageBody: View, Sendable {
 		buffer.endOpenTag()
 		buffer.endElement()
 		Text(heading).render(into: &buffer)
-		Button("press", type: .button).onFragments(.click, handler).render(into: &buffer)
+		Button("press", type: .button).on(.click, outcome: handler).render(into: &buffer)
 	}
 }
 

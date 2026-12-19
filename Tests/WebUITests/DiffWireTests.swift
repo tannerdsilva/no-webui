@@ -67,7 +67,7 @@ struct DiffWireTests {
 					// an interaction that changes the page: the re-render is
 					// what the navigate answer diffs.
 					self.setCell(index, "cell \(index) clicked")
-					return []
+					return .fragments([])
 				}
 				body += "<button id=\"\(ComponentID(seed: "cell-\(index)").value)\"\(attributes)>\(cell)</button>"
 			}

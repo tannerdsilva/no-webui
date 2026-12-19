@@ -25,8 +25,8 @@ struct RenderSessionTests {
         let context = RenderContext(router: router, session: session)
         return RenderContext.$current.withValue(context) {
             Div {
-                Div { Text("one") }.onFragments(.click) { _ in [] }
-                Div { Text("two") }.onFragments(.click) { _ in [] }
+                Div { Text("one") }.on(.click) { _ in .fragments([]) }
+                Div { Text("two") }.on(.click) { _ in .fragments([]) }
             }.markup.html
         }
     }
@@ -43,8 +43,8 @@ struct RenderSessionTests {
         let context = RenderContext(router: router, session: session)
         return RenderContext.$current.withValue(context) {
             Div {
-                Div { Text("one") }.onFragments(.click) { _ in [] }
-                Div { Text("two") }.onFragments(.click) { _ in [] }
+                Div { Text("one") }.on(.click) { _ in .fragments([]) }
+                Div { Text("two") }.on(.click) { _ in .fragments([]) }
             }.markup.html
         }
     }
@@ -78,8 +78,8 @@ struct RenderSessionTests {
             router.begin(session)
             let context = RenderContext(router: router, session: session)
             _ = RenderContext.$current.withValue(context) {
-                Div { Text(label) }.onFragments(.click) { _ in
-                    [FragmentUpdate(id: label, html: label)]
+                Div { Text(label) }.on(.click) { _ in
+                    .fragments([FragmentUpdate(id: label, html: label)])
                 }.markup.html
             }
         }
@@ -122,7 +122,7 @@ struct RenderSessionTests {
         // page routes in.
         let context = RenderContext(router: router)
         _ = RenderContext.$current.withValue(context) {
-            Div { Text("x") }.onFragments(.click) { _ in [FragmentUpdate(id: "hit", html: "hit")] }.markup.html
+            Div { Text("x") }.on(.click) { _ in .fragments([FragmentUpdate(id: "hit", html: "hit")]) }.markup.html
         }
         #expect(router.handlerCount(in: .default) == 1)
 
@@ -131,7 +131,7 @@ struct RenderSessionTests {
         // lives in the HOST table, so it is not a member of `.default` and a
         // session reset can no longer delete it.
         let landed = router.register(
-            { _ in [FragmentUpdate(id: "boot", html: "boot")] },
+            outcome: { _ in .fragments([FragmentUpdate(id: "boot", html: "boot")]) },
             for: ComponentID(seed: "boot")
         )
         #expect(landed, "a host registration before the seal must land")
@@ -151,7 +151,7 @@ struct RenderSessionTests {
         // their own state and never touch an incumbent.
         let router = EventRouter(maxSessions: 3)
         router.begin(RenderSessionID("p0"))
-        router.register({ _ in [] }, for: ComponentID(seed: "x"), in: RenderSessionID("p0"))
+        router.register(outcome: { _ in .fragments([]) }, for: ComponentID(seed: "x"), in: RenderSessionID("p0"))
         #expect(router.handlerCount(in: RenderSessionID("p0")) == 1)
         for index in 1..<10 {
             router.begin(RenderSessionID("p\(index)"))
@@ -187,7 +187,7 @@ struct RenderSessionTests {
 
         // the newest page is still live and still accepts registrations.
         let newest = RenderSessionID("d")
-        strict.register({ _ in [] }, for: ComponentID(seed: "x"), in: newest)
+        strict.register(outcome: { _ in .fragments([]) }, for: ComponentID(seed: "x"), in: newest)
         #expect(strict.handlerCount(in: newest) == 1)
     }
 
@@ -217,7 +217,7 @@ struct RenderSessionTests {
         let router = EventRouter()
         // the hand-wired shape: registered outside any render pass.
         router.register(
-            { _ in [FragmentUpdate(id: "hit", html: "hit")] },
+            outcome: { _ in .fragments([FragmentUpdate(id: "hit", html: "hit")]) },
             for: ComponentID(seed: "boot"), in: .default
         )
         #expect(router.handlerCount(in: .default) == 1)
@@ -251,12 +251,12 @@ struct RenderSessionTests {
         // authoritative for the id it mints.
         let router = EventRouter()
         router.register(
-            { _ in [FragmentUpdate(id: "old", html: "old")] },
+            outcome: { _ in .fragments([FragmentUpdate(id: "old", html: "old")]) },
             for: ComponentID(seed: "c0"), in: .default
         )
         router.begin(.default, preservingRegistrations: true)
         router.register(
-            { _ in [FragmentUpdate(id: "new", html: "new")] },
+            outcome: { _ in .fragments([FragmentUpdate(id: "new", html: "new")]) },
             for: ComponentID(seed: "c0"), in: .default
         )
         let out = await router.handle(EventData(component: ComponentID(seed: "c0"), event: "click"))
@@ -268,10 +268,10 @@ struct RenderSessionTests {
     func preservingBeginStaysBounded() {
         let router = EventRouter()
         let session = RenderSessionID("churn")
-        router.register({ _ in [] }, for: ComponentID(seed: "boot"), in: session)
+        router.register(outcome: { _ in .fragments([]) }, for: ComponentID(seed: "boot"), in: session)
         for _ in 0..<2_000 {
             router.begin(session, preservingRegistrations: true)
-            router.register({ _ in [] }, for: ComponentID(seed: "c0"), in: session)
+            router.register(outcome: { _ in .fragments([]) }, for: ComponentID(seed: "c0"), in: session)
         }
         #expect(router.handlerCount(in: session) == 2, "keys are overwritten, not appended")
     }

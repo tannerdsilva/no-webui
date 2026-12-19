@@ -50,8 +50,8 @@ struct TokenBindingTests {
 	/// handler lands in the render's own session.
 	private func pageWithControl(request: WebUIServerRequest, box: TokenBox) -> String {
 		box.set(request.renderToken.value)
-		let attrs = wiredControlAttributes(id: "ctrl", handler: { _ in
-			[FragmentUpdate(id: "hit", html: "hit")]
+		let attrs = wiredControlAttributes(id: "ctrl", outcome: { _ in
+			.fragments([FragmentUpdate(id: "hit", html: "hit")])
 		})
 		return WebUIDocument(title: "token test", body: { Raw(.trusted("<div\(attrs)>x</div>")) }).markup.html
 	}
@@ -172,8 +172,8 @@ struct TokenBindingTests {
 		let router = EventRouter()
 		// the pre-session path: a host registers into the shared default session
 		// and its page never carries a token.
-		router.register({ _ in
-			[FragmentUpdate(id: "legacy", html: "legacy-ok")]
+		router.register(outcome: { _ in
+			.fragments([FragmentUpdate(id: "legacy", html: "legacy-ok")])
 		}, for: ComponentID(seed: "legacy-ctrl"))
 
 		try await withServer(

@@ -16,8 +16,8 @@ struct WebUIServerTests {
 	@Test("serves the page and assets, 404s, and round-trips a ws event")
 	func serveAndRoundTrip() async throws {
 		let router = EventRouter()
-		router.register({ _ in
-			[FragmentUpdate(id: "round-trip-target", html: "<span id=\"round-trip-target\">round-trip-ok</span>")]
+		router.register(outcome: { _ in
+			.fragments([FragmentUpdate(id: "round-trip-target", html: "<span id=\"round-trip-target\">round-trip-ok</span>")])
 		}, for: ComponentID(seed: "test-btn"))
 
 		let render: @Sendable () -> String = {

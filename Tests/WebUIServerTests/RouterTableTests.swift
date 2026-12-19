@@ -113,7 +113,7 @@ struct RouterTableTests {
 		await table.bind(router, session: sessionA, renderToken: token)
 
 		// a handler registered by a render pass, in the session the token names
-		router.register({ _ in [] }, for: ComponentID(seed: "c0"), in: RenderSessionID(token.value))
+		router.register(outcome: { _ in .fragments([]) }, for: ComponentID(seed: "c0"), in: RenderSessionID(token.value))
 		#expect(router.handlerCount(in: RenderSessionID(token.value)) == 1)
 
 		await table.drop(session: sessionA)

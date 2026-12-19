@@ -1,10 +1,6 @@
 import Logging
 import Synchronization
 
-// MARK: - EventHandler
-/// the shape of every registered handler: it receives the typed event and answers the fragments this session should render.
-public typealias EventHandler = @Sendable (EventData) async -> [FragmentUpdate]
-
 // MARK: - EventRouter
 /// the routing table a server holds: per render session it keeps the minted component ids and their handlers, and resolves an inbound event to the closure that answers it.
 public final class EventRouter: Sendable {
@@ -667,18 +663,6 @@ public final class EventRouter: Sendable {
 
     // MARK: registration
 
-    /// register a fragment-returning `handler` for `componentID` in `session`.
-    ///
-    /// the 1.x handler shape, adapted to ``HandlerOutcome``: a handler that only
-    /// ever returns fragments keeps saying exactly that.
-    public func register(
-        _ handler: @escaping EventHandler,
-        for componentID: ComponentID,
-        in session: RenderSessionID
-    ) {
-        register(outcome: { event in .fragments(await handler(event)) }, for: componentID, in: session)
-    }
-
     /// register a handler that can answer with a redirect, a client-state write,
     /// a reload or a failure — not only fragments.
     ///
@@ -711,25 +695,18 @@ public final class EventRouter: Sendable {
 
     /// register into the HOST table — the single-page host's path.
     ///
-    /// this is the 1.x shape (`register(_:for:)` with no session) and it keeps
+    /// the host-table shape (`register(outcome:for:)` with no session) keeps
     /// its meaning: the handler is reachable from every dispatch in every
     /// session, because the host table answers a page whose own session did not
     /// register the id. it is no longer a write into `.default`: `.default`
     /// stays a real render session for tokenless pages, so a stale page's event
     /// can no longer reach another page's shape through it.
     ///
+    /// register an outcome handler into the HOST table.
+    ///
     /// returns whether the registration landed. `false` means it was refused —
     /// the table is sealed (``sealHostRegistrations()``) or at `maxHandlers` —
     /// and in both cases the refusal is logged rather than swallowed.
-    @discardableResult
-    public func register(_ handler: @escaping EventHandler, for componentID: ComponentID) -> Bool {
-        register(outcome: { event in .fragments(await handler(event)) }, for: componentID)
-    }
-
-    /// register an outcome handler into the HOST table.
-    ///
-    /// returns whether the registration landed (see
-    /// ``register(_:for:)-(EventHandler,ComponentID)``).
     ///
     /// at `maxHandlers` the refusal follows ``policy`` exactly as the session
     /// door's does — recorded nowhere, because there is no render pass to fail,
@@ -782,16 +759,6 @@ public final class EventRouter: Sendable {
     // spelling produces, and two token ids compare hashes without spelling
     // either.
 
-    /// register a fragment-returning `handler` for a token-native component id
-    /// in `session`.
-    public func register(
-        _ handler: @escaping EventHandler,
-        for token: IDToken,
-        in session: RenderSessionID
-    ) {
-        register(handler, for: ComponentID(token), in: session)
-    }
-
     /// register an outcome handler for a token-native component id in `session`.
     public func register(
         outcome handler: @escaping OutcomeHandler,
@@ -809,13 +776,6 @@ public final class EventRouter: Sendable {
         in session: RenderSessionID
     ) {
         register(fallback: handler, for: ComponentID(token), in: session)
-    }
-
-    /// register a fragment-returning `handler` for a token-native component id
-    /// in the HOST table. returns whether the registration landed.
-    @discardableResult
-    public func register(_ handler: @escaping EventHandler, for token: IDToken) -> Bool {
-        register(handler, for: ComponentID(token))
     }
 
     /// register an outcome handler for a token-native component id in the HOST
@@ -1179,11 +1139,6 @@ public struct RenderContext: Sendable {
     public mutating func nextElementID() -> ComponentID {
         router.nextElementID(in: session)
     }
-    public mutating func register(handler: @escaping EventHandler, for componentID: ComponentID) {
-        boundary?.record(componentID)
-        router.register(handler, for: componentID, in: session)
-    }
-
     /// register a handler that can answer with more than fragments.
     public mutating func register(
         outcome handler: @escaping OutcomeHandler,
@@ -1219,45 +1174,6 @@ extension RenderContext: LocalizedEnvironment {
 }
 
 // MARK: - Stable-ID Control Wiring
-
-/// wrap a fragment-returning handler as an outcome handler for the wave-2
-/// shim doors: `.fragments(await handler(event))`.
-private func outcomeShim(_ handler: EventHandler?) -> OutcomeHandler? {
-    guard let handler else { return nil }
-    return { event in .fragments(await handler(event)) }
-}
-
-/// the 5.0 in-package door: ``controlAttributes(id:event:handler:)``'s exact
-/// body, kept as a wave-2 shim forwarding to the outcome door. `package`, not
-/// `public` — the public replacement is the typed control surface, not another
-/// string function.
-package func wiredControlAttributes(
-    id: String,
-    event: HTMLEvent = .click,
-    handler: EventHandler?
-) -> String {
-    wiredControlAttributes(id: id, event: event, outcome: outcomeShim(handler))
-}
-
-/// the typed twin of ``wiredControlAttributes(id:event:handler:)``, kept as a
-/// wave-2 shim forwarding to the outcome door.
-package func wiredControlAttributeList(
-    id: String,
-    event: HTMLEvent = .click,
-    handler: EventHandler?
-) -> [ElementAttribute] {
-    wiredControlAttributeList(id: id, event: event, outcome: outcomeShim(handler))
-}
-
-/// the token-native twin of ``wiredControlAttributeList(id:event:handler:)``,
-/// kept as a wave-2 shim forwarding to the outcome door.
-package func wiredControlAttributeList(
-    token: IDToken,
-    event: HTMLEvent = .click,
-    handler: EventHandler?
-) -> [ElementAttribute] {
-    wiredControlAttributeList(token: token, event: event, outcome: outcomeShim(handler))
-}
 
 /// the 5.0 in-package door: emits the routing pair for `id` and registers its
 /// outcome handler when a render context is active. outside one the pair still

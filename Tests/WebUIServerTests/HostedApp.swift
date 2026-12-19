@@ -49,7 +49,7 @@ struct MemberDashboard: StatefulPage {
 				Div {
 					Span { Text("\(state.count)") }
 				}
-				.onFragments(.click, id: "counter-value", outcomeFragments(actions?.handler { $0.count += 1 } ?? Self.inertOutcome))
+				.on(.click, id: "counter-value", outcome: actions?.handler { $0.count += 1 } ?? Self.inertOutcome)
 				.region(MintedDOMTarget("counter-value"))
 			}
 			Div(class: "records") {
@@ -65,16 +65,6 @@ struct MemberDashboard: StatefulPage {
 }
 
 // MARK: - the fixture
-
-/// compile adapter from `PageActions`'s `OutcomeHandler` to the retained
-/// fragment door until the c1 test migration lands.
-private func outcomeFragments(_ handler: @escaping OutcomeHandler) -> EventHandler {
-	{ event in
-		guard let outcome = try? await handler(event),
-			case .fragments(let updates) = outcome else { return [] }
-		return updates
-	}
-}
 
 /// the whole product, wired the way a deployment wires it: a real session store,
 // the framework's resolver, one router table, one revocation bus, and the

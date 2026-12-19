@@ -187,9 +187,9 @@ extension WebUITestRoot {
 			let plain = Mutex(0)
 			let family = Mutex(0)
 
-			router.register({ _ in
+			router.register(outcome: { _ in
 				plain.withLock { $0 += 1 }
-				return fragments("plain")
+				return .fragments(fragments("plain"))
 			}, for: wireID)
 			router.on(FixtureAction.self) { _, _ in
 				family.withLock { $0 += 1 }

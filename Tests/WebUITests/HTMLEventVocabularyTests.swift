@@ -135,9 +135,9 @@ struct HTMLEventVocabularyTests {
 		let session = RenderSessionID.default
 		router.begin(session)
 		let seen = Mutex<HTMLEvent?>(nil)
-		router.register({ data in
+		router.register(outcome: { data in
 			seen.withLock { $0 = data.event }
-			return []
+			return .fragments([])
 		}, for: ComponentID(seed: "c0"), in: session)
 
 		_ = await router.handle(

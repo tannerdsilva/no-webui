@@ -230,7 +230,7 @@ struct WebUICoreTypedSurfaceTests {
 	@Test("the closed wire pair is one typed entry emitting the string's two attributes")
 	func closedWirePairMatchesTheStringBytes() {
 		// the routing pair is one `.wire` entry, not two `.custom` strings
-		let bag = wiredControlAttributeList(id: "row-3", event: .click, handler: { _ in [] })
+		let bag = wiredControlAttributeList(id: "row-3", event: .click, outcome: { _ in .fragments([]) })
 		#expect(bag == [.wire(Wire(ComponentID(seed: "row-3"), on: .click))])
 
 		// and the element it settles on spells exactly the two attributes

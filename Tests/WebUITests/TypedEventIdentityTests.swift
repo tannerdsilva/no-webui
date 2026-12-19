@@ -11,7 +11,7 @@ import WebUIWire
 // 2. a targeted ref seeds the fragment walk at the target's token, so a
 //    declaration-site id inside a re-rendered subtree keeps its folded spelling.
 // 3. a ref's builder patch ships the same seeded bytes its `update(_:)` ships.
-// 4. `wiredControlAttributeList(token:event:handler:)` registers and emits the
+// 4. `wiredControlAttributeList(token:event:outcome:)` registers and emits the
 //    pair the string door emits, from an identity that never spells itself.
 // 5. the router's token registration doors land in the same tables.
 // 6. every typed modifier door `.control`/`.onClick`/… routes under the
@@ -182,7 +182,7 @@ struct TypedEventIdentityTests {
 		let token = EventRegion.toolbar.token
 
 		let bag = RenderContext.$current.withValue(context) {
-			wiredControlAttributeList(token: token, event: .click, handler: { _ in [] })
+			wiredControlAttributeList(token: token, event: .click, outcome: { _ in .fragments([]) })
 		}
 		#expect(bag == [.wire(Wire(ComponentID(token), on: .click))])
 		#expect(
@@ -199,7 +199,7 @@ struct TypedEventIdentityTests {
 		#expect(updates.isEmpty)
 
 		// no handler, no attributes — the string door's rule
-		#expect(wiredControlAttributeList(token: token, event: .click, handler: nil).isEmpty)
+		#expect(wiredControlAttributeList(token: token, event: .click, outcome: nil).isEmpty)
 	}
 
 	// MARK: - 5. the router's token doors
@@ -211,7 +211,7 @@ struct TypedEventIdentityTests {
 		router.begin(session)
 
 		let sessionToken = EventRegion.panel.token
-		router.register({ _ in [FragmentUpdate(id: "x", html: "x")] }, for: sessionToken, in: session)
+		router.register(outcome: { _ in .fragments([FragmentUpdate(id: "x", html: "x")]) }, for: sessionToken, in: session)
 		#expect(router.handlerCount(in: session) == 1)
 		let sessionAnswer = await router.handle(
 			EventData(component: ComponentID(sessionToken), event: "click", data: [:]),
@@ -220,7 +220,7 @@ struct TypedEventIdentityTests {
 		#expect(sessionAnswer == [FragmentUpdate(id: "x", html: "x")])
 
 		let hostToken = EventRegion.toolbar.token
-		let hostLanded = router.register({ _ in [] }, for: hostToken)
+		let hostLanded = router.register(outcome: { _ in .fragments([]) }, for: hostToken)
 		#expect(hostLanded)
 		#expect(router.hostHandlerCount == 1)
 		let hostAnswer = await router.handle(
@@ -311,8 +311,8 @@ struct TypedEventIdentityTests {
 				Element(.button, []).on(.click, target: target) { _ in .fragments([]) }.viewNode
 				Element(.div, []).onAction(DemoAction.self, token: token) { _ in }.viewNode
 				Element(.button, []).control(target: target) { _ in .fragments([]) }.viewNode
-				Element(.button, []).control(elementID: local, fragments: { _ in [] }).viewNode
-				Element(.button, []).onOptimisticClick(token: token, predict: { [] }) { _ in [] }.viewNode
+				Element(.button, []).control(elementID: local, perform: { _ in .fragments([]) }).viewNode
+				Element(.button, []).onOptimisticClick(token: token, predict: { [] }) { _ in .fragments([]) }.viewNode
 			}
 			.markup.html
 		}
@@ -363,12 +363,12 @@ struct TypedEventIdentityTests {
 				Element(.div, []).onAction(DemoAction.self, target: target) { _ in }.viewNode
 				Element(.div, []).onAction(DemoAction.self, token: token) { _ in }.viewNode
 				Element(.div, []).onAction(DemoAction.self, elementID: local) { _ in }.viewNode
-				Element(.button, []).control(target: target, fragments: { _ in [] }).viewNode
+				Element(.button, []).control(target: target, perform: { _ in .fragments([]) }).viewNode
 				Element(.button, []).control(token: token) { _ in .fragments([]) }.viewNode
-				Element(.button, []).control(token: token, fragments: { _ in [] }).viewNode
+				Element(.button, []).control(token: token, perform: { _ in .fragments([]) }).viewNode
 				Element(.button, []).control(elementID: local) { _ in .fragments([]) }.viewNode
-				Element(.button, []).onOptimisticClick(target: target, predict: { [] }) { _ in [] }.viewNode
-				Element(.button, []).onOptimisticClick(elementID: local, predict: { [] }) { _ in [] }.viewNode
+				Element(.button, []).onOptimisticClick(target: target, predict: { [] }) { _ in .fragments([]) }.viewNode
+				Element(.button, []).onOptimisticClick(elementID: local, predict: { [] }) { _ in .fragments([]) }.viewNode
 			}
 			.markup.html
 		}

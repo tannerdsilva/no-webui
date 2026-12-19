@@ -35,7 +35,7 @@ private struct DashboardPage: StatefulPage {
 				Div {
 					Span { Text("node \(index)") }
 					Button(index == 7 ? state.label : "select")
-						.onFragments(.click, { _ in [] })
+						.on(.click, outcome: { _ in .fragments([]) })
 						.region(MintedDOMTarget("budget-control-\(index)"))
 				}
 			}

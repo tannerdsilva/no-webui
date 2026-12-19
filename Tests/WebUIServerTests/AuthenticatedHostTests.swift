@@ -90,7 +90,7 @@ struct AuthenticatedHostTests {
 		let hit = MutexList()
 		let page = Fixture.page("/", handler: { _ in
 			hit.append("clicked")
-			return [FragmentUpdate(id: "out", html: "clicked")]
+			return .fragments([FragmentUpdate(id: "out", html: "clicked")])
 		})
 		let fixture = TestHost(pages: [page])
 		let login = try await fixture.logIn()

@@ -77,9 +77,9 @@ struct EventPayloadTests {
         let html = RenderContext.$current.withValue(context) {
             LabeledContent {
                 TextField("p", value: "", id: "field")
-            }.onFragments(.input) { event in
+            }.on(.input) { event in
                 seen.withLock { $0.append(event.value) }
-                return []
+                return .fragments([])
             }.markup.html
         }
 

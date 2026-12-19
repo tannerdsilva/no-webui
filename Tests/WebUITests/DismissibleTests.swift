@@ -191,7 +191,7 @@ struct DismissibleTests {
 
         let html = RenderContext.$current.withValue(context) {
             Drawer(id: "modal-1", title: "Confirm", style: .drawer, onDismiss: { _ in
-                [FragmentUpdate(id: "modal-1", html: "")]
+                .fragments([FragmentUpdate(id: "modal-1", html: "")])
             }) { Text("body") }.markup.html
         }
 

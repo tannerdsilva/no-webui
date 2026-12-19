@@ -25,8 +25,8 @@ struct RouterSoakTests {
             let context = RenderContext(router: router, session: session)
             _ = RenderContext.$current.withValue(context) {
                 Div {
-                    Div { Text("a") }.onFragments(.click) { _ in [] }
-                    Div { Text("b") }.onFragments(.click) { _ in [] }
+                    Div { Text("a") }.on(.click) { _ in .fragments([]) }
+                    Div { Text("b") }.on(.click) { _ in .fragments([]) }
                 }.markup.html
             }
         }
@@ -45,8 +45,8 @@ struct RouterSoakTests {
             router.begin(session)
             let context = RenderContext(router: router, session: session)
             _ = RenderContext.$current.withValue(context) {
-                Div { Text("\(index)") }.onFragments(.click) { _ in
-                    [FragmentUpdate(id: "alive", html: "\(index)")]
+                Div { Text("\(index)") }.on(.click) { _ in
+                    .fragments([FragmentUpdate(id: "alive", html: "\(index)")])
                 }.markup.html
             }
         }

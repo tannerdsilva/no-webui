@@ -727,7 +727,7 @@ struct SmokePage: SceneStatefulPage {
 								predict: { [FragmentUpdate(FragmentPatch.replace(SmokeRegion.counterValue) { Raw(.trusted(counterValueHTML(0))) })] },
 								perform: { _ in
 									state.count.wrappedValue = 0
-									return [FragmentUpdate(FragmentPatch.replace(SmokeRegion.counterValue) { Raw(.trusted(counterValueHTML(0))) })]
+									return .fragments([FragmentUpdate(FragmentPatch.replace(SmokeRegion.counterValue) { Raw(.trusted(counterValueHTML(0))) })])
 								}
 							)
 					}

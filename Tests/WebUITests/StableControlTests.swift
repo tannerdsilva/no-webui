@@ -14,7 +14,7 @@ struct StableControlAttributesTests {
     func registersWithContext() async {
         let router = EventRouter()
         let context = RenderContext(router: router)
-        let attrs = wiredControlAttributes(id: "ctrl-1", handler: { _ in [] })
+        let attrs = wiredControlAttributes(id: "ctrl-1", outcome: { _ in .fragments([]) })
         #expect(attrs.contains("data-component-id=\"\(ComponentID(seed: "ctrl-1").value)\""))
         #expect(attrs.contains("data-event=\"click\""))
 
@@ -30,14 +30,14 @@ struct StableControlAttributesTests {
         let router = EventRouter()
         let context = RenderContext(router: router)
         let attrs = RenderContext.$current.withValue(context) {
-            wiredControlAttributes(id: "ctrl-1", handler: { _ in [] })
+            wiredControlAttributes(id: "ctrl-1", outcome: { _ in .fragments([]) })
         }
         #expect(attrs.contains("data-component-id=\"\(ComponentID(seed: "ctrl-1").value)\""))
 
         // fragment re-render: a handler re-rendering a fragment calls the
         // helper OUTSIDE any context. the stable id is re-emitted so routing
         // continues, but nothing is re-registered (page build did that).
-        let again = wiredControlAttributes(id: "ctrl-1", handler: { _ in [FragmentUpdate(id: "x", html: "x")] })
+        let again = wiredControlAttributes(id: "ctrl-1", outcome: { _ in .fragments([FragmentUpdate(id: "x", html: "x")]) })
         #expect(again.contains("data-component-id=\"\(ComponentID(seed: "ctrl-1").value)\""))
 
         // dispatching the stable id still routes to the page-build handler.
@@ -48,7 +48,7 @@ struct StableControlAttributesTests {
 
     @Test("emits nothing for a non-interactive control")
     func nilHandlerEmitsNothing() {
-        let attrs = wiredControlAttributes(id: "static", handler: nil)
+        let attrs = wiredControlAttributes(id: "static", outcome: nil)
         #expect(attrs.isEmpty)
     }
 }
@@ -422,14 +422,14 @@ struct WiredControlAttributeListTests {
 	func typedMatchesString() {
 		let router = EventRouter()
 		let context = RenderContext(router: router)
-		let handler: EventHandler = { _ in [] }
+		let handler: OutcomeHandler = { _ in .fragments([]) }
 		// ids that force escaping: the string door calls `htmlEscape` directly,
 		// the typed door relies on the element serializer's escaping. a mismatch
 		// here is an attribute-escaping hole, not a cosmetic difference.
 		for id in ["c9", "a&b", "q\"x", "sp ace"] {
 			let (string, typed) = RenderContext.$current.withValue(context) {
-				let string = wiredControlAttributes(id: id, event: .click, handler: handler)
-				let typed = Element(.button, wiredControlAttributeList(id: id, event: .click, handler: handler)) {
+				let string = wiredControlAttributes(id: id, event: .click, outcome: handler)
+				let typed = Element(.button, wiredControlAttributeList(id: id, event: .click, outcome: handler)) {
 					Text("x")
 				}.markup.html
 				return (string, typed)
@@ -440,6 +440,6 @@ struct WiredControlAttributeListTests {
 
 	@Test("a nil handler contributes no attribute and registers nothing")
 	func nilHandlerEmitsNothing() {
-		#expect(wiredControlAttributeList(id: "c9", handler: nil).isEmpty)
+		#expect(wiredControlAttributeList(id: "c9", event: .click, outcome: nil).isEmpty)
 	}
 }

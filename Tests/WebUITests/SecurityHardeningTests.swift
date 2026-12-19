@@ -461,14 +461,14 @@ struct FocusEventModifierTests {
 
 	@Test("onFocusIn emits data-event=focusin")
 	func focusInModifier() {
-		let html = rendered { $0.onFragments(.focusin) { _ in [] } }
+		let html = rendered { $0.on(.focusin) { _ in .fragments([]) } }
 		#expect(html.contains("data-event=\"focusin\""))
 		#expect(html.contains("data-component-id"))
 	}
 
 	@Test("onFocusOut emits data-event=focusout")
 	func focusOutModifier() {
-		let html = rendered { $0.onFragments(.focusout) { _ in [] } }
+		let html = rendered { $0.on(.focusout) { _ in .fragments([]) } }
 		#expect(html.contains("data-event=\"focusout\""))
 	}
 }

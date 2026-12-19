@@ -134,7 +134,7 @@ struct HandlerOutcomeTests {
     func dispatchAndHandleAgree() async {
         let router = EventRouter()
         router.register(outcome: { _ in .redirect(to: "/elsewhere") }, for: ComponentID(seed: "go"))
-        router.register({ _ in [FragmentUpdate(id: "a", html: "A")] }, for: ComponentID(seed: "patch"))
+        router.register(outcome: { _ in .fragments([FragmentUpdate(id: "a", html: "A")]) }, for: ComponentID(seed: "patch"))
 
         let navigated = await router.dispatch(EventData(component: ComponentID(seed: "go"), event: "click"))
         #expect(navigated.navigates)

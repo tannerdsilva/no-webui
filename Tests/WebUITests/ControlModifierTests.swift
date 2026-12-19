@@ -149,7 +149,7 @@ struct ControlModifierTests {
 
 		let html: String = RenderContext.$current.withValue(context) {
 			Div { Text("x") }
-				.control(id: "fx-save", fragments: { _ in [update] })
+				.control(id: "fx-save", perform: { _ in .fragments([update]) })
 				.markup.html
 		}
 		#expect(html == "<div data-component-id=\"\(ComponentID(seed: "fx-save").value)\" data-event=\"click\">x</div>")

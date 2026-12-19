@@ -116,7 +116,7 @@ struct ModifierDecorateTests {
 	/// adding a conformer without adding it here is what the "every" in the two
 	/// test names below means to prevent.
 	private func conformers() -> [(name: String, modifier: any ViewModifier)] {
-		let handler: EventHandler = { _ in [] }
+		let handler: OutcomeHandler = { _ in .fragments([]) }
 		return [
 			("InlineStyle", InlineStyle(.padding, "4px")),
 			("HTMLAttribute", HTMLAttribute("data-x", "1")),
@@ -127,12 +127,7 @@ struct ModifierDecorateTests {
 				first: InlineStyle(.padding, "4px"),
 				second: HTMLAttribute("id", "i")
 			)),
-			("StableIDEventHandlerModifier", StableIDEventHandlerModifier(
-				componentID: "s1",
-				event: .click,
-				handler: handler
-			)),
-			("EventHandlerModifier", EventHandlerModifier(event: .click, handler: handler)),
+			("OutcomeEventHandlerModifier", OutcomeEventHandlerModifier(event: .click, handler: handler)),
 			("OptimisticClickModifier", OptimisticClickModifier(
 				prediction: [FragmentUpdate(id: "a", html: "<b>1</b>")],
 				handler: handler
@@ -176,18 +171,18 @@ struct ModifierDecorateTests {
 
 	@Test("the auto-minting click modifier emits its routing pair on both doors")
 	func eventHandlerBytes() {
-		let handler: EventHandler = { _ in [] }
-		let element = bothDoors(EventHandlerModifier(event: .click, handler: handler), over: Div { Text("x") })
+		let handler: OutcomeHandler = { _ in .fragments([]) }
+		let element = bothDoors(OutcomeEventHandlerModifier(event: .click, handler: handler), over: Div { Text("x") })
 		#expect(element.buffered == "<div data-component-id=\"\(ComponentID(IDToken(rawHash: 0)).value)\" data-event=\"click\">x</div>")
 		#expect(element.string == element.buffered)
-		let text = bothDoors(EventHandlerModifier(event: .submit, handler: handler), over: Text("t"))
+		let text = bothDoors(OutcomeEventHandlerModifier(event: .submit, handler: handler), over: Text("t"))
 		#expect(text.buffered == "<span data-component-id=\"\(ComponentID(IDToken(rawHash: 0)).value)\" data-event=\"submit\">t</span>")
 		#expect(text.string == text.buffered)
 	}
 
 	@Test("the optimistic modifier emits data-event and the escaped prediction on both doors")
 	func optimisticBytes() {
-		let handler: EventHandler = { _ in [] }
+		let handler: OutcomeHandler = { _ in .fragments([]) }
 		let modifier = OptimisticClickModifier(
 			prediction: [FragmentUpdate(id: "a", html: "<b>1</b>")],
 			handler: handler
@@ -211,7 +206,7 @@ struct ModifierDecorateTests {
 		let counter = ClickCounter()
 		let router = EventRouter()
 		let html = RenderContext.$current.withValue(RenderContext(router: router)) {
-			Div { Text("x") }.onFragments(.click) { _ in counter.clicks += 1; return [] }.markup.html
+			Div { Text("x") }.on(.click) { _ in counter.clicks += 1; return .fragments([]) }.markup.html
 		}
 		// the one id on the element is the one the router answers to
 		guard let start = html.range(of: "data-component-id=\"")?.upperBound,
@@ -270,34 +265,35 @@ struct ModifierDecorateTests {
 		return RenderContext.$current.withValue(ctx) { build().markup.html }
 	}
 
-	@Test("an auto-minting modifier still mints after its content renders (inner first)")
-	func eventModifierMintsPostOrder() {
+	@Test("an auto-minting binding mints in element order (outer first)")
+	func eventModifierMintsInElementOrder() {
 		let router = EventRouter()
-		let handler: EventHandler = { _ in [] }
+		let handler: OutcomeHandler = { _ in .fragments([]) }
 		let html = renderIn(router) {
-			Div { Span { Text("x") }.onFragments(.click, handler) }.onFragments(.click, handler)
+			Div { Span { Text("x") }.on(.click, outcome: handler) }.on(.click, outcome: handler)
 		}
-		// inner mints c0, outer mints c1 — the string path's post-order. a
-		// buffer migration that minted before rendering the content would
-		// renumber every page that has nested minting.
-		#expect(html.contains("<div data-component-id=\"\(ComponentID(IDToken(rawHash: 1)).value)\" data-event=\"click\">"))
-		#expect(html.contains("<span data-component-id=\"\(ComponentID(IDToken(rawHash: 0)).value)\" data-event=\"click\">"))
+		// the `.on(...)` binding resolves during the outer element's attribute
+		// walk, so the outer element mints c0 and the inner mints c1.
+		#expect(html.contains("<div data-component-id=\"\(ComponentID(IDToken(rawHash: 0)).value)\" data-event=\"click\">"))
+		#expect(html.contains("<span data-component-id=\"\(ComponentID(IDToken(rawHash: 1)).value)\" data-event=\"click\">"))
 		#expect(router.handlerCount == 2)
 	}
 
-	@Test("a mixed chain keeps the string path's attribute order")
+	@Test("a mixed chain folds the style before the binding's routing pair")
 	func mixedChainKeepsOrder() {
 		let router = EventRouter()
-		let handler: EventHandler = { _ in [] }
+		let handler: OutcomeHandler = { _ in .fragments([]) }
 		let html = renderIn(router) {
-			Div { Text("x") }.onFragments(.click, id: "s1", handler).dynamicStyle(.padding, "4px")
+			Div { Text("x") }.on(.click, id: "s1", outcome: handler).dynamicStyle(.padding, "4px")
 		}
-		#expect(html == "<div data-component-id=\"\(ComponentID(seed: "s1").value)\" data-event=\"click\" style=\"padding: 4px;\">x</div>")
+		#expect(html == "<div style=\"padding: 4px;\" data-component-id=\"\(ComponentID(seed: "s1").value)\" data-event=\"click\">x</div>")
 	}
 
-	@Test("a stable-id modifier outside a render context passes the content through")
+	@Test("a stable-id binding outside a render context emits its pair and registers nothing")
 	func stableIDWithoutContext() {
-		#expect(Div { Text("x") }.onFragments(.click, id: "s1", { _ in [] }).markup.html == "<div>x</div>")
+		let router = EventRouter()
+		#expect(Div { Text("x") }.on(.click, id: "s1", outcome: { _ in .fragments([]) }).markup.html == "<div data-component-id=\"\(ComponentID(seed: "s1").value)\" data-event=\"click\">x</div>")
+		#expect(router.handlerCount == 0)
 	}
 
 	// MARK: - flat nodes (A3)
@@ -336,7 +332,7 @@ struct ModifierDecorateTests {
 
 	@Test("an auto-minting modifier outside a render context emits no routing pair")
 	func autoMintingWithoutContext() {
-		#expect(Div { Text("x") }.onFragments(.click) { _ in [] }.markup.html == "<div>x</div>")
+		#expect(Div { Text("x") }.on(.click) { _ in .fragments([]) }.markup.html == "<div>x</div>")
 	}
 
 	@Test("a stable-id control emits its pair inside and outside a pass, registering only inside")

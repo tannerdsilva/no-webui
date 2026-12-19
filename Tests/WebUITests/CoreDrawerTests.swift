@@ -170,7 +170,7 @@ struct CoreDrawerTests {
 		let html = RenderContext.$current.withValue(context) {
 			Drawer(id: "d1", onDismiss: { _ in
 				await probe.record()
-				return []
+				return .fragments([])
 			}) {
 				Text("body")
 			}.markup.html
@@ -188,7 +188,7 @@ struct CoreDrawerTests {
 
 	@Test("a dismissal with no identity renders no close control")
 	func dismissalNeedsAnIdentity() {
-		let html = Drawer(onDismiss: { _ in [] }) { Text("body") }.markup.html
+		let html = Drawer(onDismiss: { _ in .fragments([]) }) { Text("body") }.markup.html
 		#expect(
 			html == "<div role=\"dialog\" aria-modal=\"true\"><div data-dismiss><div>body</div></div></div>",
 			"an untitled, identity-less drawer grew a control: \(html)"

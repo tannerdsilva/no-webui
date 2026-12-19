@@ -1312,11 +1312,11 @@ func eventRouterDispatch() async {
     let router = EventRouter()
     let componentID = router.nextComponentID()
 
-    router.register({ event in
+    router.register(outcome: { event in
         #expect(event.component == componentID)
         #expect(event.event == "click")
         #expect(event.data["key"] == "value")
-        return [FragmentUpdate(id: "result", html: "<span>Done</span>")]
+        return .fragments([FragmentUpdate(id: "result", html: "<span>Done</span>")])
     }, for: componentID)
 
     let updates = await router.handle(EventData(
@@ -1345,7 +1345,7 @@ func eventRouterUnregistered() async {
 func eventRouterReset() async {
     let router = EventRouter()
     let id = router.nextComponentID()
-    router.register({ _ in [FragmentUpdate(id: "x", html: "x")] }, for: id)
+    router.register(outcome: { _ in .fragments([FragmentUpdate(id: "x", html: "x")]) }, for: id)
     router.reset()
 
     let updates = await router.handle(EventData(
@@ -1363,7 +1363,7 @@ func eventHandlerModifierEmitsComponentID() {
 
     let html = RenderContext.$current.withValue(context) {
         Text("Hello")
-            .onFragments(.click) { _ in [] }
+            .on(.click) { _ in .fragments([]) }
             .markup.html
     }
 
@@ -1379,7 +1379,7 @@ func eventHandlerModifierEmitsRawComponentID() {
 
     let html = RenderContext.$current.withValue(context) {
         Text("Hello")
-            .onFragments(.click) { _ in [] }
+            .on(.click) { _ in .fragments([]) }
             .markup.html
     }
 
@@ -1393,7 +1393,7 @@ func eventHandlerModifierEmitsRawComponentID() {
 @Test("EventHandlerModifier passes through without context")
 func eventHandlerModifierWithoutContext() {
     let html = Text("Hello")
-        .onFragments(.click) { _ in [] }
+        .on(.click) { _ in .fragments([]) }
         .markup.html
 
     // Without RenderContext, the modifier passes content through unchanged
@@ -1407,7 +1407,7 @@ func eventHandlerModifierOnBlockView() {
 
     let html = RenderContext.$current.withValue(context) {
         Div { Text("Click me") }
-            .onFragments(.click) { _ in [FragmentUpdate(id: "result", html: "<span>Clicked</span>")] }
+            .on(.click) { _ in .fragments([FragmentUpdate(id: "result", html: "<span>Clicked</span>")]) }
             .markup.html
     }
 
@@ -1423,11 +1423,11 @@ func handlerRegistrationMatchesRenderedComponents() async {
     let html: String = RenderContext.$current.withValue(RenderContext(router: router)) {
         Div(class: "demo") {
             Button("+")
-                .onFragments(.click) { _ in counter.clicks += 1; return [] }
+                .on(.click) { _ in counter.clicks += 1; return .fragments([]) }
             Button("-")
-                .onFragments(.click) { _ in counter.clicks -= 1; return [] }
+                .on(.click) { _ in counter.clicks -= 1; return .fragments([]) }
             Input(id: "echo-field", name: "echo")
-                .onFragments(.input) { _ in [] }
+                .on(.input) { _ in .fragments([]) }
         }.markup.html
     }
     let renderedHandlers = html.components(separatedBy: "data-component-id=").count - 1
@@ -1445,7 +1445,7 @@ func optimisticClickModifierWiring() async {
         Button("Reset")
             .onOptimisticClick(
                 predict: { [FragmentUpdate(id: "counter-value", html: "<div>0</div>")] },
-                perform: { _ in counter.resets += 1; return [] }
+                perform: { _ in counter.resets += 1; return .fragments([]) }
             )
             .markup.html
     }
@@ -1494,13 +1494,13 @@ func expandedEventModifiersEmitDataEvent() {
     let router = EventRouter()
     let html: String = RenderContext.$current.withValue(RenderContext(router: router)) {
         Div {
-            Button("k").onFragments(.keydown) { _ in [] }
-            Button("u").onFragments(.keyup) { _ in [] }
-            Button("p").onFragments(.keypress) { _ in [] }
-            Button("md").onFragments(.mousedown) { _ in [] }
-            Button("mo").onFragments(.mouseover) { _ in [] }
-            Button("mu").onFragments(.mouseup) { _ in [] }
-            Button("mout").onFragments(.mouseout) { _ in [] }
+            Button("k").on(.keydown) { _ in .fragments([]) }
+            Button("u").on(.keyup) { _ in .fragments([]) }
+            Button("p").on(.keypress) { _ in .fragments([]) }
+            Button("md").on(.mousedown) { _ in .fragments([]) }
+            Button("mo").on(.mouseover) { _ in .fragments([]) }
+            Button("mu").on(.mouseup) { _ in .fragments([]) }
+            Button("mout").on(.mouseout) { _ in .fragments([]) }
         }.markup.html
     }
     for event in ["keydown", "keyup", "keypress", "mousedown", "mouseup", "mouseover", "mouseout"] {

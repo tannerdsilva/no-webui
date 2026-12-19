@@ -12,12 +12,12 @@ import WebUIDesignSystem
 
 @Suite("Button tap wiring", .serialized)
 struct WebUIButtonOnTapTests {
-	@Test("onFragments under a stable id self-wires and registers the handler")
+	@Test(".on under a stable id self-wires and registers the handler")
 	func selfWires() {
 		let router = EventRouter()
-		let handler: EventHandler = { _ in [] }
+		let handler: OutcomeHandler = { _ in .fragments([]) }
 		let html = renderIn(router) {
-			Button("Go", id: "btn-go").onFragments(.click, id: "btn-go", handler)
+			Button("Go", id: "btn-go").on(.click, id: "btn-go", outcome: handler)
 		}
 		#expect(html.contains("data-component-id=\"\(ComponentID(seed: "btn-go").value)\""))
 		#expect(html.contains("data-event=\"click\""))

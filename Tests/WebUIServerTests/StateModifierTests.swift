@@ -8,7 +8,7 @@ import WebUIServer
 //
 // the second half of the gate is negative: converting a handler to a mutation
 // must not move a byte. `markupMatchesPlainHandler` renders the same page twice —
-// once with `.onClick(binding)` and once with `.onFragments(.click, …)` — and
+// once with `.onClick(binding)` and once with `.on(.click, …)` — and
 // compares the bytes, which is the local reading of "showcase byte-identical" (§14 N21).
 
 @Suite("design b — state-mutating handlers")
@@ -80,16 +80,16 @@ struct DesignBModifierTests {
 		func body(_ state: TenControlPage.State) -> some View {
 			VStack {
 				Text("increments \(state.increments) submitted \(state.submitted) typed \(state.typed) flag \(state.flag)")
-				Button("increment").onFragments(.click, { _ in [] })
-				Button("decrement").onFragments(.click, { _ in [] })
-				Button("reset").onFragments(.click, { _ in [] })
-				Button("toggle").onFragments(.click, { _ in [] })
-				Button("toggle-count").onFragments(.click, { _ in [] })
-				Button("submit").onFragments(.submit, { _ in [] })
-				Input(placeholder: "typed").onFragments(.input, { _ in [] })
-				Input(placeholder: "changed").onFragments(.change, { _ in [] })
-				Button("keyed").onFragments(.keydown, { _ in [] })
-				Button("stepped").onFragments(.click, { _ in [] })
+				Button("increment").on(.click, outcome: { _ in .fragments([]) })
+				Button("decrement").on(.click, outcome: { _ in .fragments([]) })
+				Button("reset").on(.click, outcome: { _ in .fragments([]) })
+				Button("toggle").on(.click, outcome: { _ in .fragments([]) })
+				Button("toggle-count").on(.click, outcome: { _ in .fragments([]) })
+				Button("submit").on(.submit, outcome: { _ in .fragments([]) })
+				Input(placeholder: "typed").on(.input, outcome: { _ in .fragments([]) })
+				Input(placeholder: "changed").on(.change, outcome: { _ in .fragments([]) })
+				Button("keyed").on(.keydown, outcome: { _ in .fragments([]) })
+				Button("stepped").on(.click, outcome: { _ in .fragments([]) })
 			}
 		}
 	}

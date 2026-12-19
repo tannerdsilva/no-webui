@@ -12,7 +12,7 @@ import WebUIDesignSystem
 //     modifier spelling — the vocabulary and its sugar are 1:1. the guard below
 //     is a `switch`, so a case added without sugar breaks the *build*, not a test.
 //   * every component `onX:` init parameter registers through `wiredControlAttributes`,
-//     the same function the `onFragments`-backed modifiers use. there is one
+//     the same function the outcome-event modifiers use. there is one
 //     implementation; the three surfaces are three spellings of it.
 //   * the three spellings are not redundant: a modifier attaches a DOM event to an
 //     arbitrary view, `wiredControlAttributes` + `ElementRef` is for a control with a
@@ -21,7 +21,7 @@ import WebUIDesignSystem
 //     of the framework's stated contract.
 //
 // one real gap did fall out: `HTMLEvent.custom(_:)` existed and nothing could
-// attach it. `View.onFragments(_:_:)` is that path, and it is tested here.
+// attach it. `View.on(_:outcome:)` is that path, and it is tested here.
 
 /// the modifier sugar for one event, produced by an **exhaustive** switch.
 ///
@@ -33,56 +33,56 @@ import WebUIDesignSystem
 /// modifier outside one logs a warning and emits **nothing**, which is the
 /// framework's largest usability trap and the reason this helper exists rather
 /// than a bare `.render()`.
-private func sugar(for event: HTMLEvent, _ handler: @escaping EventHandler) -> String {
+private func sugar(for event: HTMLEvent, _ handler: @escaping OutcomeHandler) -> String {
     RenderContext.$current.withValue(RenderContext(router: EventRouter())) {
         switch event {
-        case .click:     return Text("x").onFragments(.click, handler).markup.html
-        case .submit:    return Text("x").onFragments(.submit, handler).markup.html
-        case .input:     return Text("x").onFragments(.input, handler).markup.html
-        case .change:    return Text("x").onFragments(.change, handler).markup.html
-        case .mouseover: return Text("x").onFragments(.mouseover, handler).markup.html
-        case .mouseout:  return Text("x").onFragments(.mouseout, handler).markup.html
-        case .mousedown: return Text("x").onFragments(.mousedown, handler).markup.html
-        case .mouseup:   return Text("x").onFragments(.mouseup, handler).markup.html
-        case .keydown:   return Text("x").onFragments(.keydown, handler).markup.html
-        case .keyup:     return Text("x").onFragments(.keyup, handler).markup.html
-        case .keypress:  return Text("x").onFragments(.keypress, handler).markup.html
-        case .focus:     return Text("x").onFragments(.focus, handler).markup.html
-        case .blur:      return Text("x").onFragments(.blur, handler).markup.html
-        case .focusin:   return Text("x").onFragments(.focusin, handler).markup.html
-        case .focusout:  return Text("x").onFragments(.focusout, handler).markup.html
-        case .pointerdown: return Text("x").onFragments(.pointerdown, handler).markup.html
-        case .pointermove: return Text("x").onFragments(.pointermove, handler).markup.html
-        case .pointerup:   return Text("x").onFragments(.pointerup, handler).markup.html
-        case .pointercancel: return Text("x").onFragments(.pointercancel, handler).markup.html
-        case .pointerenter:  return Text("x").onFragments(.pointerenter, handler).markup.html
-        case .pointerleave:  return Text("x").onFragments(.pointerleave, handler).markup.html
-        case .touchstart: return Text("x").onFragments(.touchstart, handler).markup.html
-        case .touchmove:  return Text("x").onFragments(.touchmove, handler).markup.html
-        case .touchend:   return Text("x").onFragments(.touchend, handler).markup.html
-        case .dragstart:  return Text("x").onFragments(.dragstart, handler).markup.html
-        case .drag:       return Text("x").onFragments(.drag, handler).markup.html
-        case .dragend:    return Text("x").onFragments(.dragend, handler).markup.html
-        case .dragenter:  return Text("x").onFragments(.dragenter, handler).markup.html
-        case .dragover:   return Text("x").onFragments(.dragover, handler).markup.html
-        case .dragleave:  return Text("x").onFragments(.dragleave, handler).markup.html
-        case .drop:       return Text("x").onFragments(.drop, handler).markup.html
-        case .copy:       return Text("x").onFragments(.copy, handler).markup.html
-        case .cut:        return Text("x").onFragments(.cut, handler).markup.html
-        case .paste:      return Text("x").onFragments(.paste, handler).markup.html
-        case .wheel:      return Text("x").onFragments(.wheel, handler).markup.html
-        case .scroll:     return Text("x").onFragments(.scroll, handler).markup.html
-        case .dblclick:   return Text("x").onFragments(.dblclick, handler).markup.html
-        case .contextmenu: return Text("x").onFragments(.contextmenu, handler).markup.html
-        case .animationend: return Text("x").onFragments(.animationend, handler).markup.html
-        case .transitionend: return Text("x").onFragments(.transitionend, handler).markup.html
-        case .play:       return Text("x").onFragments(.play, handler).markup.html
-        case .pause:      return Text("x").onFragments(.pause, handler).markup.html
-        case .ended:      return Text("x").onFragments(.ended, handler).markup.html
-        case .timeupdate: return Text("x").onFragments(.timeupdate, handler).markup.html
-        case .loadedmetadata: return Text("x").onFragments(.loadedmetadata, handler).markup.html
-        case .error:      return Text("x").onFragments(.error, handler).markup.html
-        case .custom:    return Text("x").onFragments(event, handler).markup.html
+        case .click:     return Text("x").on(.click, outcome: handler).markup.html
+        case .submit:    return Text("x").on(.submit, outcome: handler).markup.html
+        case .input:     return Text("x").on(.input, outcome: handler).markup.html
+        case .change:    return Text("x").on(.change, outcome: handler).markup.html
+        case .mouseover: return Text("x").on(.mouseover, outcome: handler).markup.html
+        case .mouseout:  return Text("x").on(.mouseout, outcome: handler).markup.html
+        case .mousedown: return Text("x").on(.mousedown, outcome: handler).markup.html
+        case .mouseup:   return Text("x").on(.mouseup, outcome: handler).markup.html
+        case .keydown:   return Text("x").on(.keydown, outcome: handler).markup.html
+        case .keyup:     return Text("x").on(.keyup, outcome: handler).markup.html
+        case .keypress:  return Text("x").on(.keypress, outcome: handler).markup.html
+        case .focus:     return Text("x").on(.focus, outcome: handler).markup.html
+        case .blur:      return Text("x").on(.blur, outcome: handler).markup.html
+        case .focusin:   return Text("x").on(.focusin, outcome: handler).markup.html
+        case .focusout:  return Text("x").on(.focusout, outcome: handler).markup.html
+        case .pointerdown: return Text("x").on(.pointerdown, outcome: handler).markup.html
+        case .pointermove: return Text("x").on(.pointermove, outcome: handler).markup.html
+        case .pointerup:   return Text("x").on(.pointerup, outcome: handler).markup.html
+        case .pointercancel: return Text("x").on(.pointercancel, outcome: handler).markup.html
+        case .pointerenter:  return Text("x").on(.pointerenter, outcome: handler).markup.html
+        case .pointerleave:  return Text("x").on(.pointerleave, outcome: handler).markup.html
+        case .touchstart: return Text("x").on(.touchstart, outcome: handler).markup.html
+        case .touchmove:  return Text("x").on(.touchmove, outcome: handler).markup.html
+        case .touchend:   return Text("x").on(.touchend, outcome: handler).markup.html
+        case .dragstart:  return Text("x").on(.dragstart, outcome: handler).markup.html
+        case .drag:       return Text("x").on(.drag, outcome: handler).markup.html
+        case .dragend:    return Text("x").on(.dragend, outcome: handler).markup.html
+        case .dragenter:  return Text("x").on(.dragenter, outcome: handler).markup.html
+        case .dragover:   return Text("x").on(.dragover, outcome: handler).markup.html
+        case .dragleave:  return Text("x").on(.dragleave, outcome: handler).markup.html
+        case .drop:       return Text("x").on(.drop, outcome: handler).markup.html
+        case .copy:       return Text("x").on(.copy, outcome: handler).markup.html
+        case .cut:        return Text("x").on(.cut, outcome: handler).markup.html
+        case .paste:      return Text("x").on(.paste, outcome: handler).markup.html
+        case .wheel:      return Text("x").on(.wheel, outcome: handler).markup.html
+        case .scroll:     return Text("x").on(.scroll, outcome: handler).markup.html
+        case .dblclick:   return Text("x").on(.dblclick, outcome: handler).markup.html
+        case .contextmenu: return Text("x").on(.contextmenu, outcome: handler).markup.html
+        case .animationend: return Text("x").on(.animationend, outcome: handler).markup.html
+        case .transitionend: return Text("x").on(.transitionend, outcome: handler).markup.html
+        case .play:       return Text("x").on(.play, outcome: handler).markup.html
+        case .pause:      return Text("x").on(.pause, outcome: handler).markup.html
+        case .ended:      return Text("x").on(.ended, outcome: handler).markup.html
+        case .timeupdate: return Text("x").on(.timeupdate, outcome: handler).markup.html
+        case .loadedmetadata: return Text("x").on(.loadedmetadata, outcome: handler).markup.html
+        case .error:      return Text("x").on(.error, outcome: handler).markup.html
+        case .custom:    return Text("x").on(event, outcome: handler).markup.html
         }
     }
 }
@@ -111,7 +111,7 @@ struct InteractivityIdiomTests {
 
     @Test("every named HTMLEvent case has exactly one modifier spelling")
     func vocabularyIsCovered() {
-        let handler: EventHandler = { _ in [] }
+        let handler: OutcomeHandler = { _ in .fragments([]) }
         for event in Self.namedCases {
             let html = sugar(for: event, handler)
             #expect(
@@ -126,14 +126,14 @@ struct InteractivityIdiomTests {
 
     @Test("a custom event is reachable — the escape hatch is not stranded")
     func customEventIsReachable() {
-        let html = sugar(for: .custom("dragstart")) { _ in [] }
+        let html = sugar(for: .custom("dragstart")) { _ in .fragments([]) }
         #expect(html.contains("data-event=\"dragstart\""), "got \(html)")
         #expect(html.contains("data-component-id="), "got \(html)")
     }
 
     @Test("a modifier emits the routing pair the runtime dispatches on")
     func modifierEmitsRoutingPair() {
-        let html = sugar(for: .click) { _ in [] }
+        let html = sugar(for: .click) { _ in .fragments([]) }
         #expect(html.contains("data-component-id="))
         #expect(html.contains("data-event=\"click\""))
     }
@@ -144,7 +144,7 @@ struct InteractivityIdiomTests {
         // modifier path registers through the context, so with no context there is
         // nothing to route to. it warns rather than failing, which is why a silent
         // dead control is possible at all.
-        let html = Text("x").onFragments(.click) { _ in [] }.markup.html
+        let html = Text("x").on(.click) { _ in .fragments([]) }.markup.html
         #expect(!html.contains("data-event="), "outside a context there is nothing to emit: \(html)")
     }
 
@@ -153,15 +153,15 @@ struct InteractivityIdiomTests {
         // a modifier and a component's typed parameter must land on the same
         // `data-event` value and the same routing contract, or a handler written
         // one way stops working when a component is introduced.
-        let modifierHTML = sugar(for: .input) { _ in [] }
+        let modifierHTML = sugar(for: .input) { _ in .fragments([]) }
 
         let router = EventRouter()
         let context = RenderContext(router: router)
         let componentHTML = RenderContext.$current.withValue(context) {
             LabeledContent {
                 TextField("p", value: "", id: "field")
-            }.onFragments(.input) { _ in
-                [FragmentUpdate(id: "out", html: "ok")]
+            }.on(.input) { _ in
+                .fragments([FragmentUpdate(id: "out", html: "ok")])
             }.markup.html
         }
 

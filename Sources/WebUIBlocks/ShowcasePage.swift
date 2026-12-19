@@ -1245,7 +1245,7 @@ package struct ShowcasePage: View {
                                         predict: { [FragmentUpdate(FragmentPatch.replace(ShowcaseRegion.counterValue) { counterValue(0) })] },
                                         perform: { _ in
                                             let next = door.commit { $0.count = 0 }
-                                            return [FragmentUpdate(FragmentPatch.replace(ShowcaseRegion.counterValue) { counterValue(next.state.count) })]
+                                            return .fragments([FragmentUpdate(FragmentPatch.replace(ShowcaseRegion.counterValue) { counterValue(next.state.count) })])
                                         }
                                     )
                             }

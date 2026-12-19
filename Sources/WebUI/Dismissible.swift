@@ -250,7 +250,7 @@ public extension Dismissible {
     ///   is declared and minted structurally otherwise (see
     ///   ``dismissRootIdentity(context:)``)
     /// - handler without context → static-marker fallback plus a warning
-    ///   (mirrors `EventHandlerModifier`)
+    ///   (mirrors `OutcomeEventHandlerModifier`)
     func makeDismissal(ariaLabel: String) -> Dismissal {
         let cls = dismissButtonClass
         guard let onDismiss, var context = RenderContext.current else {

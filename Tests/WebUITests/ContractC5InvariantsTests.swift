@@ -126,7 +126,7 @@ struct ContractC5InvariantsTests {
 		let router = EventRouter()
 		let context = RenderContext(router: router)
 		let attrs = RenderContext.$current.withValue(context) {
-			wiredControlAttributes(id: "ctrl-1", handler: { _ in [FragmentUpdate(id: "hit", html: "hit")] })
+			wiredControlAttributes(id: "ctrl-1", outcome: { _ in .fragments([FragmentUpdate(id: "hit", html: "hit")]) })
 		}
 		#expect(attrs.contains("data-component-id=\"\(ComponentID(seed: "ctrl-1").value)\""), "got: \(attrs)")
 
