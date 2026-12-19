@@ -297,11 +297,15 @@ public struct AuthenticatedHostService: Service, Sendable {
 	public func run() async throws {
 		logger.info("webui host: starting")
 
+		// the listener is declared last: the group stops services in reverse
+		// declaration order, so the listener is down before the reaper or an
+		// app service a request might still use stops.
 		var configuration = ServiceGroupConfiguration(
 			services: [
-				WebUIServerService(server: server, logger: logger),
 				IdleSessionReaper(stores: host.stores, routers: host.routers, logger: logger),
-			] + extras,
+			] + extras + [
+				WebUIServerService(server: server, logger: logger),
+			],
 			logger: logger
 		)
 		configuration.maximumGracefulShutdownDuration = shutdownGrace

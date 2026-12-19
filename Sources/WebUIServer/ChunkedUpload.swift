@@ -844,9 +844,12 @@ func uploadChunk(
 /// request ever arrives. run it beside the server in a `ServiceGroup`:
 ///
 /// ```swift
-/// ServiceGroup(services: [WebUIServerService(server: server),
-///                         ChunkedUploadReaper(store: uploads)], ...)
+/// ServiceGroup(services: [ChunkedUploadReaper(store: uploads),
+///                         WebUIServerService(server: server)], ...)
 /// ```
+///
+/// declare the server last: the group stops services in reverse declaration
+/// order, so the listener is down before the reaper stops.
 public struct ChunkedUploadReaper: Service {
 	let store: ChunkedUploadStore
 	let interval: Duration

@@ -202,8 +202,10 @@ public protocol WebApp: Sendable {
 	/// long-lived services this app runs beside the server — a password work
 	/// pool, a revocation bus, a beacon.
 	///
-	/// they are started and stopped by the same ``run()`` group as the server,
-	/// in this order after it, so their cleanup is the group's: there is no
+	/// they are started and stopped by the same ``run()`` group as the server:
+	/// declared before the listener, they are up before it binds and the
+	/// group's reverse stop takes the listener down before them, so their
+	/// cleanup is the group's: there is no
 	/// `shutdown()` to call and no ad-hoc task to cancel by hand. a service with
 	/// cleanup work must register a graceful-shutdown handler through
 	/// `withGracefulShutdownHandler` — one that registers none leaves the group
@@ -681,15 +683,17 @@ extension WebApp {
 		for host in plan.observationHosts {
 			host.attachObservation(server)
 		}
-		var services: [any Service] = [WebUIServerService(server: server)]
+		var services: [any Service] = []
 		// the app's own wiring exists before the first request: a stats route
 		// must read a counter that is already incrementing.
 		await configure(server: server)
+		// the listener is declared last: the group starts services in
+		// declaration order and stops them in reverse, so room and app services
+		// are running before the listener binds and the listener is down before
+		// a room or pool a request might still use stops.
 		services.append(contentsOf: plan.roomServices)
-		// the app's own services run in the same group, after the server: the
-		// group starts them in order and — on shutdown — stops them in reverse,
-		// so the listener is down before a pool that a request might still use.
 		services.append(contentsOf: extraServices)
+		services.append(WebUIServerService(server: server))
 		precondition(maximumGracefulShutdownDuration > .zero, "invalid maximum graceful shutdown duration")
 		var groupConfig = ServiceGroupConfiguration(
 			services: services,
