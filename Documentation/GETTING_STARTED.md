@@ -1,274 +1,394 @@
 # Getting Started
 
-This guide walks through building a complete server-rendered page with live
-WebSocket updates — a click counter.
+This guide builds a complete server-rendered page with live WebSocket
+updates — a click counter — through the `WebApp` serving door, then explains
+the pieces you will reach for next: state, event handlers, routing, the
+server's policy defaults, and the design system.
 
-## 1. Define a View
+the runtime is engine-first: `WebUIDocument` / `HTMLDocument` emit the engine
+script and a `webui-config` meta automatically, the engine opens `/ws` and
+patches the DOM in place from the server's updates, and the server dispatches
+each event to the Swift handler the page registered.
+
+## 1. Add the dependency
+
+no-webui is consumed as a path dependency (or a git url + version tag). add the
+library products your server needs — `WebUI` (views and primitives),
+`WebUIDesignSystem` (`WebUIDocument` and the component/token sheet), and
+`WebUIServer` (`WebApp`, `@WebSceneBuilder`, `WebSceneItem`, `WebUIServerConfig`,
+`WebUIServerService`):
+
+```swift,illustrative="package-manifest-sketch"
+// Package.swift
+.package(path: "../no-webui"),   // or a git url + version tag
+// ...
+.executableTarget(
+    name: "CounterServer",
+    dependencies: [
+        .product(name: "WebUI", package: "no-webui"),
+        .product(name: "WebUIDesignSystem", package: "no-webui"),
+        .product(name: "WebUIServer", package: "no-webui"),
+    ]
+)
+```
+
+`WebUIHost` is the separate product for an authenticated multi-session host
+(`AuthenticatedHost`, `SessionPages`, `HostedDocument`); `WebUIAuth` carries
+identity, sessions and argon2id password verification. neither is needed for
+this page.
+
+## 2. The starter — a WebApp, one page, one outcome
+
+this is a complete server in about forty lines: a stateful page whose counter
+is its own patchable region, and one click handler that answers with a
+`HandlerOutcome`.
 
 ```swift
 import WebUI
+import WebUIDesignSystem
+import WebUIServer
 
-struct CounterPage: View {
-    let count: Int
+@IDScope
+private enum GettingStartedRegion {
+    case count
+}
 
-    func render(into buffer: inout HTMLBuffer) {
-        VStack(spacing: 16) {
-            Text("Count: \(count)")
-                .font(size: 32, weight: "700")
+private struct GettingStartedRootPath: StaticRoutePath {
+    static let pattern: PathPattern = "/"
+}
 
-            Button("Increment")
-                .onClick { event in
-                    // handler registered during rendering
-                    return []
+private struct GettingStartedCounterPage: SceneStatefulPage {
+    typealias State = Int
+
+    func initialState() -> Int { 0 }
+
+    static func document(_ body: ViewNode, _ runtime: RuntimeConfig) -> any BufferRendering {
+        WebUIDocument(body: body, title: "Counter", runtimeConfig: runtime)
+    }
+
+    func body(_ state: Binding<Int>) -> some View {
+        VStack(spacing: 4) {
+            Span(id: GettingStartedRegion.count) {
+                Text("Count: \(state.wrappedValue)")
+            }
+            Button("Increment", id: "increment", type: .button)
+                .on(.click, id: "increment") { _ in
+                    state.wrappedValue += 1
+                    return .refresh
                 }
         }
-        .padding(32)
-        .render(into: &buffer)
+        .padding(6)
+    }
+}
+
+struct GettingStartedCounterApp: WebApp {
+    var configuration: WebUIServerConfig { WebUIServerConfig(port: 9090) }
+    // 5 s default: an escalation bound on graceful shutdown, not a hard kill
+    var maximumGracefulShutdownDuration: Duration { .seconds(5) }
+
+    @WebSceneBuilder var body: [WebSceneItem] {
+        WebSceneItem.stateful(
+            GettingStartedRootPath.self,
+            GettingStartedCounterPage.self,
+            store: nil,
+            document: GettingStartedCounterPage.document
+        )
     }
 }
 ```
 
-## 2. Create an EventRouter
+mark the app `@main` to make it the process entry point — the protocol
+extension supplies `static func main()`, which calls `run()` — or launch it
+yourself:
 
-```swift
-let router = EventRouter()
+```swift,body
+try await GettingStartedCounterApp().run()
 ```
 
-The router stores handler closures keyed by component ID. During rendering,
-`EventHandlerModifier` reads the `RenderContext`, generates IDs, and registers
-handlers.
+run it with `swift run CounterServer` and open http://localhost:9090. a click
+mutates the page's state, the handler answers `.refresh`, and the server
+re-renders the session's page and ships only the changed region (the `count`
+span).
 
-## 3. Render with Context
+### what the starter wires
 
-```swift
-var context = RenderContext(router: router)
-let html = RenderContext.$current.withValue(context) {
-    CounterPage(count: 0).markup
-}
-```
+- **`WebApp`** (`Sources/WebUIServer/WebApp.swift`) is a whole server as one
+  value: the route table, the client config every page carries, and one
+  `ServiceGroup` that runs it. `WebApp.main()` builds the plan (one
+  `EventRouter`, a `Router`, a per-render `renderToken`, the build stamp, the
+  island capabilities a scene grants), calls `configure(server:)`, then runs
+  the group.
+- **`@WebSceneBuilder`** builds `[WebSceneItem]`, the route table. every row
+  names its typed path (`StaticRoutePath` / `RoutePath`): `.page(path,
+  WebPage.self)`, `.stateful(path, SceneStatefulPage.self, store:document:)`,
+  the node-preserving `.stateful` overload (`ViewSceneDocument`), `.island(path,
+  Island.self, page:)`, `.post(path) { request in … }`, `.upload(path) { head,
+  body in … }`, `.sse(path) { request in … }`, `.responder(method, path, …)`,
+  `.routes([Route])`, and `.durable` (mounts the WAL room services and the
+  default room transport). a plain page conforms to `WebPage`:
+  `static func document(for request: HTTPRequest, runtime: RuntimeConfig) throws
+  -> any BufferRendering`.
+- **`SceneStatefulPage`** is `StatefulPage` plus `init()`. `initialState()`
+  seeds the state; `body(_ state: Binding<State>)` renders it. the server hosts
+  one `Store` and one `StatefulPageSession` render loop per render session.
+  `store: nil` is per-session state; pass a shared `Store` for the demo shape
+  where two tabs are two views of one model.
+- **`document(_:_:)`** turns the rendered body node into the document. the
+  node-preserving overload hands `ViewSceneDocument` — `(ViewNode, RuntimeConfig)
+  -> any BufferRendering` — the body's `ViewNode`; the string overload
+  (`SceneDocument`) hands it the body bytes. `WebUIDocument(body:title:runtimeConfig:)`
+  wraps it in the full document: the design-system sheet link, the engine
+  script + `webui-config` meta, an auto-generated CSP with a unique nonce, and
+  the theme. pass `runtimeConfig: runtime` verbatim — it carries the render
+  token the socket binds to; a page without it cannot route.
+- **regions are typed ids.** the diff addresses elements whose `id` is a minted
+  token (`@IDScope` case, `IDToken`, `ElementID`); a readable `id` string is not
+  a region, so a change to it rolls up to the nearest tracked ancestor or the
+  whole page. `Span(id: GettingStartedRegion.count)` is why the counter ships
+  as one span.
 
-The `@TaskLocal` `RenderContext` flows through the view tree. Any
-`EventHandlerModifier` in the tree will register its handler with the router.
+### shutdown and long-lived services
 
-> serving through `WebUIServer` (step 5) sets this task-local for you from the
-> server's own router — the wrap below is only for hand-rolled NIO hosts. one
-> router, one context, no mismatched-registration bugs.
+`WebApp.run()` puts `roomServices` (only for `.durable`), your `extraServices`,
+and `WebUIServerService` (the listener) in one `ServiceGroup`, in that order:
+services start in declaration order and stop in reverse, so the listener binds
+after everything it depends on and is down before any of them stop. the group
+runs with `gracefulShutdownSignals: [.sigterm, .sigint]`.
 
-## 4. Assemble the Document
+`maximumGracefulShutdownDuration` (default `.seconds(5)`, must be `> .zero`) is
+written onto the `ServiceGroupConfiguration` as an **escalation bound, not a
+hard kill**: when the duration elapses, ServiceLifecycle escalates graceful
+shutdown to task cancellation rather than killing the process. a service that
+registers no graceful-shutdown handler leaves the group waiting for a
+completion that never arrives until that bound fires — register one with
+`withGracefulShutdownHandler`, or use `PeriodicService(every:clock:logger:_:)`
+for a periodic task. cleanup belongs at the end of a `Service`'s `run()`; there
+is no `shutdown()` to call.
 
-```swift
-let doc = HTMLDocument(
-    title: "Counter",
-    body: html
-)
-let pageHTML = doc.markup.html
-```
+### serving without WebApp (manual ServiceGroup)
 
-`HTMLDocument` wraps the body in a full HTML document with:
-- Auto-generated CSP with a unique nonce
-- Nonce attribute on the inline `<script>` tag
-- The WebUI JS runtime embedded
-- Default meta tags
-
-## 5. Serve Over HTTP
-
-the one-call path (`import WebUIServer`) handles the page route, the asset
-routes, the `/ws` upgrade, and event dispatch:
-
-```swift
-let server = WebUIServer(
-    render: { renderCounterPage(state: state, router: router) },
-    router: router,
-    config: WebUIServerConfig(port: 9090)
-)
-try await server.start()
-```
-
-the raw SwiftNIO path is still available below for hosts that need custom
-HTTP/WS behavior (see `Sources/WebUIExample/main.swift` for the full code):
-
-```swift
-let bootstrap = ServerBootstrap(group: group)
-    .childChannelInitializer { channel in
-        channel.pipeline.configureHTTPServerPipeline().flatMap {
-            channel.pipeline.addHandler(HTTPHandler(pageHTML: pageHTML))
-        }
-    }
-let channel = try await bootstrap.bind(host: "0.0.0.0", port: 9090).get()
-```
-
-## 6. Handle WebSocket Events
-
-the client sends a wrapped `{type:"event", component, event, data}` frame
-(plus an optional `token` — the per-render ws binding id — when the page was
-served with a `RuntimeConfig.renderToken`). decode it with
-`WSIncoming(jsonText:)` (the data-free, nesting-capped wire path), route it
-through `router.handle`, and wrap the
-resulting fragments in `WSOutgoing.update(fragments:)` so the runtime patches
-the targets:
+a host that builds `WebUIServer` itself composes the same service into its own
+group (a `ServiceGroupConfiguration` in that path can set
+`maximumGracefulShutdownDuration` the same way; `WebApp` does it from the
+property above):
 
 ```swift
-func onMessage(_ text: String) async {
-    guard let data = text.data(using: .utf8),
-          let msg = try? JSONDecoder().decode(WSIncoming.self, from: data)
-    else { return }
+import ServiceLifecycle
 
-    switch msg {
-    case .event(let component, let event, let data):
-        let eventData = EventData(component: ComponentID(component), event: event, data: data)
-        let updates = await router.handle(eventData)
-        let out = WSOutgoing.update(fragments: updates)
-        // encode(out) and send — see Sources/WebUIExample/main.swift
-    case .ping:
-        // reply with WSOutgoing.pong
-        break
-    case .navigate:
-        break
+enum GettingStartedManualServe {
+    static func run(router: Router, events: EventRouter, config: WebUIServerConfig) async throws {
+        let server = WebUIServer(router: router, eventRouter: events, config: config)
+        let group = ServiceGroup(
+            services: [WebUIServerService(server: server)],
+            gracefulShutdownSignals: [.sigterm, .sigint]
+        )
+        try await group.run()
     }
 }
 ```
 
-## 7. Wire Up Event Handlers
+for custom HTTP methods or headers, `WebSceneItem.responder(_:_:_:)` inside a
+`WebApp` is the typed door; there is no hand-rolled NIO pipeline to copy.
 
-the framework auto-generates `data-component-id` for every `.onClick` /
-`.onInput` modifier and registers the handler in one step — you never hand-
-manage it. state lives in a class, and the handler re-renders the fragment it
-patches:
+## 3. Event handlers: `.on(_:outcome:)` and `HandlerOutcome`
 
-```swift
-struct CounterPage: View {
-    let state: CounterState
+every interactive control settles one `ControlBinding` on its own node during
+the render walk (`controlRouting` in `Sources/WebUI/ControlWiring.swift`) —
+the binding carries the routing id, the `HTMLEvent`, and an `OutcomeHandler`:
 
-    func render(into buffer: inout HTMLBuffer) {
-        var context = RenderContext(router: state.router)
-        RenderContext.$current.withValue(context) {
-            VStack(spacing: 16) {
-                Raw(counterValueHTML(state.count))
-                Button("Increment")
-                    .onClick { _ in
-                        state.count += 1
-                        return [FragmentUpdate(id: "counter-value", html: counterValueHTML(state.count))]
-                    }
-            }
-            .render(into: &buffer)
-        }
-    }
-}
+```swift,illustrative="type-signature-excerpt"
+public typealias OutcomeHandler = @Sendable (EventData) async throws -> HandlerOutcome
 ```
 
-`EventHandlerModifier` (the thing behind `.onClick`) assigns the element its
-auto `data-component-id` during render and registers the handler — the two
-halves of the wiring are one step. the `id:` initializer / `.id(...)` modifier
-is what names the element your `FragmentUpdate` patches; keep the two strings
-in lockstep.
+the doors:
 
-### Escape Hatches
+- `.on(_ event: HTMLEvent, id: String? = nil, outcome:)` — any event
+  (`HTMLEvent` covers `.click`, `.submit`, `.input`, `.change`, the pointer,
+  touch, drag, clipboard, keyboard, focus, wheel/scroll and media families, plus
+  `.custom("name")`). `.on([HTMLEvent], id:outcome:)` binds several events at
+  once (the tag ships `data-events`).
+- typed identity doors: `.on(_:target:outcome:)`, `.on(_:token:outcome:)`,
+  `.on(_:elementID:outcome:)` address the binding by a `DOMTarget`, `IDToken`,
+  or declaration-site `ElementID` instead of a string.
+- shorthand: `.onClick(id:perform:)` / `.onClick(id:outcome:)`, `.onChange`,
+  `.onInput`, `.onSubmit`, and `Button(action:)` (which settles a `.refresh`
+  outcome). `.control(id:on:perform:)` / `.control(target:on:perform:)` wire a
+  `ViewNode` by id or target.
+- typed component handlers: `WebUITable` (`.onSort`, `.onSelectAll`,
+  `.onSelect`, `.onToggleExpand`), `WebUIPagination` (`.onPageChange`,
+  `.onRowsPerPageChange`), `WebUIChart` (`.onSelectMark`), and `Dismissible`
+  views (`.onDismiss`) self-wire their controls and hand the handler an
+  `ElementRef` plus the typed payload.
 
-the manual path is only for cases the modifier style can't express:
+`HandlerOutcome` (`Sources/WebUIWire/HandlerOutcome.swift`) is what a handler
+answers with:
 
-- `context.register(handler:, for:)` registers under a `ComponentID` of your
-  choosing. the client echoes back whatever `data-component-id` is on the
-  element, so a manually-registered id must match an element's *auto* id — not
-  the HTML `id:` you picked for patches.
-- `context.nextComponentID()` returns the next auto id (`c0`, `c1`, ...) if you
-  need to register a handler for an element without using a modifier.
+| outcome | effect |
+|---|---|
+| `.fragments([FragmentUpdate])` | patch the named fragments in place; an empty `html` removes the element |
+| `.refresh` | re-render the dispatch session's page and ship what changed, diffed under `refreshPolicy` |
+| `.redirect(to:replace:)` / `.redirect(to: url)` | full document navigation (history push, or replace) |
+| `.navigate(to:replace:)` / `.navigate(to: url)` | in-place navigation re-render; the websocket stays open and handler registrations survive |
+| `.state(path:value:)` | write one client-state entry |
+| `.reload` | reload the page |
+| `.response(HTTPResponse)` | answer with a typed HTTP response (headers/cookies travel on the http request/response pair) |
+| `.fail(code:message:fallback:)` | handler failure; `fallback` fragments keep the page usable |
 
-### How IDs Work (the three kinds)
+a handler that throws is caught by the router and becomes `.fail`; the
+server's `handlerFailurePolicy` defaults to `.notifyClient` (the page is told
+and gets the registered fallback). `EventData` carries the routing `component`,
+the `event`, and the payload — read named fields through `string(_:)`,
+`int(_:)`, `bool(_:)`, `value`, `checked`, `key`, `targetID`, or the typed
+payload structs.
 
-| id | who sets it | who consumes it | example |
-|---|---|---|---|
-| `data-component-id` | auto, by `EventHandlerModifier` via `context.nextComponentID()` | the js runtime reads it and echoes it back as `component`; the router looks up the handler | `data-component-id="c0"` |
-| HTML `id` | you, via `id:` / `.id(...)` | `FragmentUpdate(id:)` -> `getElementById` | `id="counter-value"` |
-| manual `ComponentID` | you, via `context.register(handler:for:)` | `EventRouter.handle` | `"increment-btn"` |
+### the render session, ids and the router
 
-### One Router Per Render Pass
+- the server installs a `RenderContext` for every render pass and begins the
+  session on the router; you never wrap a render by hand under `WebApp`. each
+  render session (keyed by the render token the document carries) has its own
+  mint namespace, so `nextComponentID()` / `nextElementID()` restart per
+  re-render and the ids a page emits stay the ones its handlers registered
+  under. the same session re-rendering is idempotent — registration is an
+  assignment onto the same key.
+- `data-component-id` is the routing id the client echoes back as `component`;
+  the HTML `id` (or a token's `i-<8 base36>` spelling) is what a
+  `FragmentUpdate` / `ElementRef` patches. an unnamed binding mints a component
+  id in the render pass; an explicit one (string, `@IDScope` case, `IDToken`,
+  `ElementID`) routes under that identity on every render, including fragment
+  re-renders.
+- escape hatches for the cases a modifier cannot express:
+  `context.register(outcome:for:)` and `context.register(fallback:for:)` on a
+  `RenderContext`, and `context.nextComponentID()` for the next auto id.
 
-component ids (`c0`, `c1`, ...) are assigned in render order, and handlers are
-registered by id. a single `EventRouter` shared across concurrent page renders
-interleaves registrations, so a fresh render against the same router re-uses
-stale ids. the rule: render once per page load and keep that router, or call
-`router.reset()` before rendering a fresh page. servers that render per
-request should give each request its own `EventRouter`.
+### server policy defaults
 
-## Complete Example
+`WebUIServerConfig()` is safe by default:
 
-See `Sources/WebUIExample/main.swift` for the working HTTP + WebSocket server:
-it renders the live counter + echo page, upgrades `/ws`, and round-trips events
-end to end. run it with `swift run WebUIExample` and open http://localhost:9090.
+- `requireRenderToken` is `true` — an event/ping whose render token is absent or
+  unknown is answered with a `token` error frame and the socket is closed.
+- `requireSessionAtUpgrade` is `false` on `WebUIServerConfig` — the `/ws`
+  upgrade answers `101` and a tokenless frame is refused on the open socket.
+  set it `true` (with an `authorizer`) to decline an unauthenticated upgrade at
+  accept time with `403`; the authenticated host (`AuthenticatedHostService`)
+  sets it `true` beside its resolver.
+- `refreshPolicy` is `RegionPolicy.default`: `.elementID` identity, `.coarse`
+  coverage, `.nearestTrackedAncestor` escalation (nothing excluded). pass a
+  `RegionPolicy` to opt into `.finest` coverage or an `excluding:` set; the same
+  policy governs the baseline as well as the diff.
 
-## Using the Design System
+### what the wire looks like
+
+the engine opens `/ws` and sends `{type:"event", component, event, data}` (plus
+`token` — the per-render binding id), `ping`, `navigate`, and a `hello` frame
+carrying the build stamp. the server upgrades `/ws`, answers `ping` with
+`pong`, routes each event to its `OutcomeHandler`, and turns the resulting
+`HandlerOutcome` into the engine's frames (fragment updates, redirect,
+navigate, state, reload, error). `WebApp` wires all of this — the render
+token, the build-stamp handshake, the asset routes, and the listener — and the
+engine script is emitted by the document; there is no client runtime to build
+or serve by hand.
+
+## 4. Using the design system
+
+`WebUIDocument` links the design-system sheet and carries the engine runtime.
+the un-prefixed control family is `Button`, `TextField`, `Toggle`, `Select`,
+`Slider`, `Picker`, … and the composite family keeps the `WebUI` prefix
+(`WebUICard`, `WebUITable`, `WebUIToast`, `WebUIBadge`, `WebUITag`, …). style a
+control through a typed modifier — `.buttonStyle(.primary)`,
+`.controlSize(.md)`, `.toggleStyle(.switch)` — never an `appearance:`/`size:`
+initializer argument:
 
 ```swift
 import WebUI
 import WebUIDesignSystem
 
-let page = WebUIDocument(
-    title: "Styled Page",
-    body: VStack(spacing: 24) {
-        WebUIButton("Primary Action", appearance: .primary, size: .lg)
-        WebUIButton("Delete", appearance: .danger, disabled: true)
-        WebUICard {
-            Text("Card content")
+private struct GettingStartedStyledPage {
+    static func document() -> WebUIDocument {
+        WebUIDocument(title: "Styled Page") {
+            VStack(spacing: 4) {
+                WebUICard(elevation: .elevated) {
+                    Heading("Styled card", level: .h3)
+                    TextField("Email", text: .constant(""))
+                    Select(
+                        options: [
+                            SelectOption(value: "light", label: "Light"),
+                            SelectOption(value: "dark", label: "Dark"),
+                        ],
+                        selected: "light"
+                    )
+                }
+                Button("Primary Action", action: {})
+                    .buttonStyle(.primary)
+                    .controlSize(.md)
+                WebUIToast(message: "Saved", id: "toast-saved")
+            }
+            .padding(6)
         }
-        WebUIInput(placeholder: "Enter text...")
     }
-    .padding(32)
-    .markup
-)
+}
 ```
 
-`WebUIDocument` includes the full design system CSS (~345 KB source, 205 CSS
-custom properties, 133 component types). shipped pages minify the css at
-render time (comments and blank lines stripped), so the wire payload is
-smaller than the source. See `Documentation/DESIGN_SYSTEM.md` for the complete
-component catalog.
+the sheet declares **174** css custom properties on `:root` (plus the dark
+re-keying rules) and the module declares **97** public `WebUI*` structs
+(measured: `grep -rhoE '^public struct WebUI[A-Za-z]+' Sources/WebUIDesignSystem/*.swift
+| sort -u | wc -l`). the working sheet `designer/assets/design-system.css` is
+318,126 bytes; shipped pages minify it at render time (comments and blank lines
+stripped) and may serve a page-scoped shard instead of the full sheet. see
+`Documentation/DESIGN_SYSTEM.md` for the complete component catalog.
 
-### Dismissible Components
+### dismissible components
 
-`WebUIAlert(dismissible:)`, `WebUIToast(dismissible:)`, `WebUIModal`, and
-`WebUIChip(removable:)` are all `Dismissible` views. attach a handler with
-`.onDismiss { me, _ in ... }` and the close button becomes a routed component —
-the framework allocates its component id, registers the handler, and hands you
-an `ElementRef` (`me`) to the component's own root element. no container
-handler, no class-string matching, no id strings:
+`WebUIToast`, `WebUIBanner`, and `WebUIAttachment` conform to `Dismissible`.
+attach a handler with `.onDismiss { me, _ in … }` and the close/remove button
+becomes a routed component — the framework allocates its component id,
+registers the handler, and hands you an `ElementRef` (`me`) to the component's
+own root element:
 
 ```swift
-WebUIDocument(
-    title: "Notifications",
-    body: Div {
+import WebUI
+import WebUIDesignSystem
+
+private struct GettingStartedToastList: View {
+    func render(into buffer: inout HTMLBuffer) {
         WebUIToast(message: "Saved", id: "toast-saved")
             .onDismiss { me, _ in
-                // server truth: drop it from state
-                state.toasts.removeAll { $0.id == "toast-saved" }
-                // DOM truth: remove the element itself
-                return [me.remove()]
+                [me.remove()]
             }
-    }.markup
-)
+            .render(into: &buffer)
+    }
+}
 ```
 
-each `.onDismiss` wires exactly its own close button, so N dismissibles in one
-container route independently — no disambiguation strings, ever. the handler
-receives `me` even when the component carries no `id:`; the framework mints an
-element id (`e0`, `e1`, ...) for the render pass. `me` also supports
-`replace(with:)` and `update(view)` for swapping the element's contents.
-
 `me.remove()` emits `FragmentUpdate(id:, html: "")`; the engine treats an
-empty fragment as element removal (`el.remove()`). this is a pinned, documented
-contract (`DeploymentIntegrityTests`) and the preferred way to clear a dismissed
-component — no container re-render needed.
+empty fragment as element removal. the handler receives `me` even when the
+component carries no `id:` — the framework mints an element id (`e0`, `e1`, …)
+for the render pass. `me` also supports `replace(with:)` and `update(view)`
+for swapping the element's contents (and, for a `FragmentPatch`, `replace`).
 
-the legacy container-handler pattern is still supported unchanged: without an
-`.onDismiss` handler the close button renders the static `data-dismiss`/
-`data-remove` marker exactly as before, and a container `.onClick` can match
-`event.data["targetClass"]`/`event.data["targetId"]` to decide what dismissal
-means. prefer `.onDismiss` — it removes the class-string matching entirely.
+without an `.onDismiss` handler the close button renders the static
+`data-dismiss`/`data-remove` marker; a container handler can still match
+`event.targetClass` / `event.targetID` to decide what dismissal means. prefer
+`.onDismiss` — it removes the class-string matching entirely.
 
-the same typed-handle medicine extends to the interactive data components:
+### typed component handlers
+
+the same typed-handle pattern extends to the interactive data components:
 `WebUITable` (`.onSort { me, column in }`, `.onSelectAll`, `.onSelect`,
 `.onToggleExpand`), `WebUIPagination` (`.onPageChange { me, page in }`,
-`.onRowsPerPageChange`), and `WebUIChart` (`.onSelectMark { me, category in }`)
-all self-wire their controls as routed components and hand the handler an
+`.onRowsPerPageChange`), `WebUIChart` (`.onSelectMark { me, category in }`), and
+`WebUISheetTable` (`.onSelect { me, address in }` over a `SheetSession`). each
+self-wires its controls as routed components and hands the handler an
 `ElementRef` + typed payload — no `targetId`/`targetClass` string matching
-anywhere. see `DESIGN_SYSTEM.md`, `CHARTS.md`, and `API.md` for the full
-before/after. the legacy container pattern remains available for all of them.
+anywhere. `WebUITable`, `WebUIPagination`, and `WebUISheetTable` answer
+`HandlerOutcome`; `WebUIChart.onSelectMark` keeps its `[FragmentUpdate]` answer.
+see `Documentation/DESIGN_SYSTEM.md`, `Documentation/CHARTS.md`, and
+`Documentation/API.md` for the full contracts.
+
+## 5. Complete example
+
+`Sources/WebUIExample/BasicDemo.swift` is the working `WebApp` behind
+`swift run WebUIExample`: one shared `Store`, a stateful dashboard, a native
+form POST (`/login`), a multipart upload (`/upload`), a server-sent-event feed
+(`/events`), and the theming routes — the same shape as the starter above. run
+`swift run WebUIExample` and open http://localhost:9090 (or
+`swift run WebUIExample --auth` for the login-gated demo on :9091).
