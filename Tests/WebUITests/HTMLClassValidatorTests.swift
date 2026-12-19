@@ -47,38 +47,42 @@ struct HTMLClassValidatorTests {
 	}
 
 	@Test("report routes each undefined class through the hook once")
-	func reportHooks() {
-		let seen = LockedBox([String]())
-		HTMLClassValidator.onUndefined = { seen.append($0) }
-		defer { HTMLClassValidator.onUndefined = nil }
+	func reportHooks() async throws {
+		try await ClassValidatorHookGate.serial.withPermit {
+			let seen = LockedBox([String]())
+			HTMLClassValidator.onUndefined = { seen.append($0) }
+			defer { HTMLClassValidator.onUndefined = nil }
 
-		let html = #"<div class="card nope-a nope-b"><button class="button">ok</button></div>"#
-		let report = HTMLClassValidator.report(html: html, extra: ["ok"])
-		#expect(report.undefined == ["nope-a", "nope-b"])
-		#expect(seen.value.sorted() == ["nope-a", "nope-b"])
+			let html = #"<div class="card nope-a nope-b"><button class="button">ok</button></div>"#
+			let report = HTMLClassValidator.report(html: html, extra: ["ok"])
+			#expect(report.undefined == ["nope-a", "nope-b"])
+			#expect(seen.value.sorted() == ["nope-a", "nope-b"])
+		}
 	}
 
 	@Test("a clean component page produces no undefined classes")
-	func cleanPageIsQuiet() {
-		let seen = LockedBox([String]())
-		HTMLClassValidator.onUndefined = { seen.append($0) }
-		defer { HTMLClassValidator.onUndefined = nil }
+	func cleanPageIsQuiet() async throws {
+		try await ClassValidatorHookGate.serial.withPermit {
+			let seen = LockedBox([String]())
+			HTMLClassValidator.onUndefined = { seen.append($0) }
+			defer { HTMLClassValidator.onUndefined = nil }
 
-		let html = WebUIDocument(
-			title: "Clean",
-			body: {
-				VStack(spacing: 4) {
-					Button("Go").buttonStyle(.primary)
-					WebUICard { Text("card") }
-					LabeledContent { TextField("type", value: "") }
-				}
-				.padding(24)
-			},
-			checkClasses: true
-		).markup.html
+			let html = WebUIDocument(
+				title: "Clean",
+				body: {
+					VStack(spacing: 4) {
+						Button("Go").buttonStyle(.primary)
+						WebUICard { Text("card") }
+						LabeledContent { TextField("type", value: "") }
+					}
+					.padding(24)
+				},
+				checkClasses: true
+			).markup.html
 
-		#expect(seen.value.isEmpty)
-		#expect(html.contains("<button"))
+			#expect(seen.value.isEmpty)
+			#expect(html.contains("<button"))
+		}
 	}
 
 	@Test("the showcase's only undefined classes are its documented page-scoped set")
@@ -105,19 +109,21 @@ struct HTMLClassValidatorTests {
 	}
 
 	@Test("WebUIDocument.checkClasses flags an injected bogus class")
-	func documentFlagsBogus() {
-		let seen = LockedBox([String]())
-		HTMLClassValidator.onUndefined = { seen.append($0) }
-		defer { HTMLClassValidator.onUndefined = nil }
+	func documentFlagsBogus() async throws {
+		try await ClassValidatorHookGate.serial.withPermit {
+			let seen = LockedBox([String]())
+			HTMLClassValidator.onUndefined = { seen.append($0) }
+			defer { HTMLClassValidator.onUndefined = nil }
 
-		let html = #"<div class="totally-bogus-42">x</div>"#
-		let doc = WebUIDocument(
-			title: "Bogus",
-			body: { Raw(.trusted(html)) },
-			checkClasses: true
-		).markup.html
-		#expect(seen.value == ["totally-bogus-42"])
-		#expect(doc.contains("totally-bogus-42"))
+			let html = #"<div class="totally-bogus-42">x</div>"#
+			let doc = WebUIDocument(
+				title: "Bogus",
+				body: { Raw(.trusted(html)) },
+				checkClasses: true
+			).markup.html
+			#expect(seen.value == ["totally-bogus-42"])
+			#expect(doc.contains("totally-bogus-42"))
+		}
 	}
 
 	// MARK: - orphan ratchet (the sheet's inverse check)

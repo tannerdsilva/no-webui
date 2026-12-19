@@ -112,27 +112,29 @@ struct ShowcaseStylesTests {
 	}
 
 	@Test("checkClasses honors classes declared by the attached showcase sheet")
-	func documentCheckClassesHonorsAttachedSheet() {
-		let seen = ShowcaseLockedBox([String]())
-		HTMLClassValidator.onUndefined = { seen.append($0) }
-		defer { HTMLClassValidator.onUndefined = nil }
+	func documentCheckClassesHonorsAttachedSheet() async throws {
+		try await ClassValidatorHookGate.serial.withPermit {
+			let seen = ShowcaseLockedBox([String]())
+			HTMLClassValidator.onUndefined = { seen.append($0) }
+			defer { HTMLClassValidator.onUndefined = nil }
 
-		let known = WebUIDocument(
-			title: "Showcase Styles",
-			body: { Raw(.trusted(#"<div class="showcase-header showcase-title">x</div>"#)) },
-			styleSheets: [ShowcaseStyles.sheet],
-			checkClasses: true
-		).markup.html
-		#expect(known.contains("showcase-header"))
-		#expect(seen.value.isEmpty, "undefined classes fired for showcase sheet classes: \(seen.value)")
+			let known = WebUIDocument(
+				title: "Showcase Styles",
+				body: { Raw(.trusted(#"<div class="showcase-header showcase-title">x</div>"#)) },
+				styleSheets: [ShowcaseStyles.sheet],
+				checkClasses: true
+			).markup.html
+			#expect(known.contains("showcase-header"))
+			#expect(seen.value.isEmpty, "undefined classes fired for showcase sheet classes: \(seen.value)")
 
-		_ = WebUIDocument(
-			title: "Showcase Styles",
-			body: { Raw(.trusted(#"<div class="showcase-header not-a-showcase-class">x</div>"#)) },
-			styleSheets: [ShowcaseStyles.sheet],
-			checkClasses: true
-		).markup.html
-		#expect(seen.value == ["not-a-showcase-class"])
+			_ = WebUIDocument(
+				title: "Showcase Styles",
+				body: { Raw(.trusted(#"<div class="showcase-header not-a-showcase-class">x</div>"#)) },
+				styleSheets: [ShowcaseStyles.sheet],
+				checkClasses: true
+			).markup.html
+			#expect(seen.value == ["not-a-showcase-class"])
+		}
 	}
 
 	// MARK: - helpers
