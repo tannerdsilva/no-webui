@@ -1,28 +1,40 @@
-# WebUIPasskey — webauthn ceremonies for the swiftui-for-web stack
+# WebUIAuth passkeys — webauthn ceremonies for the swiftui-for-web stack
 
-`WebUIPasskey` is the passkey half of the auth stack: cbor + cose parsing, the two
-webauthn ceremonies, a strict p-256 verifier, the two stores those ceremonies need,
+the passkey half of the auth stack lives in **`WebUIAuth`**: cbor + cose parsing, the
+two webauthn ceremonies, a strict p-256 verifier, the two stores those ceremonies need,
 and the views + browser bridge that run a ceremony in the page. a host composes the
-two routes; the module never mints a session or a cookie itself.
+two routes; no passkey type mints a session or a cookie itself. the same module also
+ships identities, sessions, cookies and password verification — `Documentation/AUTH_SESSIONS.md`
+is that half.
 
-the module is foundation-free. every time value is `Epoch` (`UInt64` seconds, from
-`WebUISharedCore`) and the host injects the clock, so a test moves time instead of
-sleeping and the module compiles for the same platforms as the rest of the core.
-crypto is rawdog's (`RAW`, `RAW_sha256`, `RAW_p256`); `RawP256Verifier` is the only
-file that names the p-256 symbols.
+the passkey files are foundation-free. every time value is `Epoch` (`UInt64` seconds,
+from `WebUIWire`) and the host injects the clock, so a test moves time instead of
+sleeping and the files compile for the same platforms as the rest of the core.
+crypto is rawdog's (`RAW`, `RAW_sha256`, `RAW_p256`); `RawP256Verifier.swift` is the
+only file that names the p-256 symbols, and `PasskeyHash` is the module's one sha-256
+door. the data-free base64 codec the wire and the options encoder use is `Base64` in
+`WebUIWire` (`encode`, `encodeURL`, `decode`, `decodeURL` over `[UInt8]`).
 
 ```swift
 // Package.swift, as shipped
 .target(
-	name: "WebUIPasskey",
-	dependencies: ["WebUI", "WebUICore", "WebUISharedCore",
-	               .product(name: "RAW", package: "rawdog"),
-	               .product(name: "RAW_sha256", package: "rawdog"),
-	               .product(name: "RAW_p256", package: "rawdog")],
+	name: "WebUIAuth",
+	dependencies: [
+		"WebUI",
+		"WebUIWire",
+		.product(name: "Logging", package: "swift-log"),
+		.product(name: "RAW", package: "rawdog"),
+		.product(name: "RAW_sha256", package: "rawdog"),
+		.product(name: "RAW_argon2", package: "rawdog"),
+		.product(name: "RAW_p256", package: "rawdog"),
+	],
 	exclude: ["Assets"],          // the js bridge, embedded by WebUIEmbedPlugin
 	plugins: ["WebUIEmbedPlugin"]
 )
 ```
+
+`Assets/passkeys.js` is embedded by `WebUIEmbedPlugin` from
+`Sources/WebUIAuth/Assets/webui-assets.json` as `PasskeysJS`.
 
 ## 1. the pipeline
 
@@ -35,7 +47,7 @@ attestationObject (cbor)      PasskeyAttestation      fmt recorded, attStmt disc
        └─ cose key            COSEPublicKey           {1:2, 3:-7, -1:1, -2:x, -3:y}
 wire json  (browser)          PasskeyWire             options out, responses in
 stores                        PasskeyStores           credentials (+CAS), challenges (single-use)
-ceremonies                    PasskeyCeremony         PasskeyRelyingParty: the only accepting door
+ceremonies                    PasskeyRelyingParty     the only accepting door
 signature                     RawP256Verifier         es256 over authData ‖ sha256(clientDataJSON)
 views + js                    PasskeyViews            button/autofill + the bridge that runs them
 ```
@@ -58,7 +70,8 @@ points because the wire is attacker-controlled:
 parses one item mid-buffer and reports how many bytes it consumed — authenticator data
 embeds a cose key and an extensions map that way. `serialize()` is the ctap2 canonical
 encoding (shortest-form integers, definite lengths, map entries ordered by encoded-key
-length then bytewise); the ceremony path never re-serializes what it verified.
+length then bytewise); the ceremony path never re-serializes what it verified. map keys
+are `CBORKey` (integer or text only).
 
 ### 1.2 cose — `COSEPublicKey`
 
@@ -109,7 +122,7 @@ across renders: `excludeCredentials` / `allowCredentials` are omitted entirely w
 and transports are sorted by name (a `Set` has no iteration order).
 
 `RegistrationOptions` emits `rp{id,name}`, `user{id,name,displayName}` (id as base64url),
-`challenge`, `pubKeyCredParams: [{type:"public-key", alg:-7}]`, `timeout`,
+`challenge`, `pubKeyCredParams: [{type:"public-key", alg:-7}]`, `timeout` (60,000 ms),
 `authenticatorSelection{residentKey, userVerification}` and `attestation`.
 `AuthenticationOptions` emits `challenge`, `rpId`, `timeout`, `userVerification` and
 `allowCredentials` when non-empty — an absent list is what makes a ceremony discoverable.
@@ -151,11 +164,12 @@ the values are plain `Codable` structs, so a host store round-trips them unchang
 - `PasskeyUser` — the `PublicKeyCredentialUserEntity`. `id` is the opaque handle the
   authenticator stores with a discoverable credential (1…64 bytes), never the host's
   identity string; `name` and `displayName` are capped at 64 utf-8 bytes. construction
-  refuses an out-of-bounds value rather than truncating it, because a shortened id would
-  no longer match what the authenticator stored. `PasskeyUser.handle(for:)` derives a
-  stable 16-byte handle as `sha256("webui.passkey.user:" + identityID).prefix(16)` — the
-  prefix keeps that digest from colliding with a bare hash of the identity id, and a host
-  cannot accidentally leak the identity string into an authenticator.
+  refuses an out-of-bounds value rather than truncating it (`PasskeyUserError`), because
+  a shortened id would no longer match what the authenticator stored.
+  `PasskeyUser.handle(for:)` derives a stable 16-byte handle as
+  `sha256("webui.passkey.user:" + identityID).prefix(16)` — the prefix keeps that digest
+  from colliding with a bare hash of the identity id, and a host cannot accidentally
+  leak the identity string into an authenticator.
 - `PasskeyCredential` — the stored row: `credentialID`, `identityID`, `userHandle`,
   `publicKey` (the cose key every later assertion is checked against), `signCount`,
   `transports`, `aaguid`, `backupEligible`, `backedUp`, `createdAt`, `lastUsedAt`.
@@ -194,16 +208,20 @@ the shipped in-memory pair is the reference implementation, not a production sto
 so lookups are byte-stable), and `InMemoryPasskeyChallengeStore(now:maxEntries:maxOutstandingPerKey:ttlSeconds:)`
 mirrors `SingleUseTokenStore`'s discipline — ttl prune on every call, one consume,
 per-key outstanding budget (default 5), fail-closed capacity (default 10,000), ttl
-default 300 s. consuming removes the entry *before* it compares: a wrong ceremony, a
-wrong binding or an expired value is still spent, so a captured challenge cannot be
-replayed against a later ceremony.
+default 300 s; refusals are `PasskeyStoreError.outstandingBudgetExceeded` and
+`PasskeyStoreError.capacityExceeded`. consuming removes the entry *before* it compares: a
+wrong ceremony, a wrong binding or an expired value is still spent, so a captured
+challenge cannot be replayed against a later ceremony.
 
 a `PasskeyChallenge` carries `value` (32 csprng bytes), `ceremony`, `binding`
 (`.session([UInt8])` for enrollment, `.anonymous` for assertions) and `expiresAt`, plus
 `pendingUser: PendingRegistration?` — registration only, because `finishRegistration` has
 no user parameter and the challenge is what tells it who the credential is for.
 
-### 1.7 ceremonies — `PasskeyCeremony`
+### 1.7 ceremonies — `PasskeyRelyingParty`
+
+`PasskeyCeremony` is the two-case challenge kind (`registration` / `authentication`);
+`PasskeyRelyingParty` is the value that mints challenges and accepts responses.
 
 ```swift
 public init(rpID: String, rpName: String, origin: String,
@@ -225,9 +243,10 @@ public func finishAuthentication(_ response: AssertionResponse) async throws -> 
 
 `init` refuses a misconfiguration at construction, never at the first browser that tries
 to enroll: the rp id must be a bare host (no scheme, port, path, query, fragment or
-whitespace) and the origin must parse as `scheme://host[:port]` whose host is that rp id
-(`PasskeyConfigurationError`). `http` is accepted — a loopback origin is a secure context
-in every browser — so no tls-only rule is imposed.
+whitespace; `PasskeyConfigurationError.rpIDMustBeAHost`) and the origin must parse as
+`scheme://host[:port]` whose host is that rp id (`PasskeyConfigurationError.invalidOrigin`
+/ `.originHostMismatch`). `http` is accepted — a loopback origin is a secure context in
+every browser — so no tls-only rule is imposed.
 
 `finishRegistration` runs a fixed order, and the challenge is consumed before any
 cryptographic check: a refusal after that point cannot be retried with the same
@@ -303,27 +322,81 @@ rather than repaired — then hashes the message and calls rawdog's prehashed do
 | 12 | inert options | embedded json escapes `<`, so no `</script>` can escape the block | `displayNameWithAClosingScriptTagStaysInert`, `optionsJSONCarriesNoRawLessThan` |
 | 13 | no trust in attestation | `fmt` recorded, `attStmt` never verified (see §8) | `finishRegistrationRecordsTheAttestationFormatAndIgnoresItsStatement`, `finishRegistrationRefusesANonMapAttestationStatement` |
 
-tests live in `Tests/WebUIPasskeyTests/` (`CBORTests`, `COSETests`, `AuthenticatorDataTests`,
+tests live in `Tests/WebUIAuthTests/` (`CBORTests`, `COSETests`, `AuthenticatorDataTests`,
 `ClientDataTests`, `PasskeyWireTests`, `PasskeyStoreTests`, `PasskeyCeremonyTests`,
-`PasskeyViewTests`, `P256VectorTests`).
+`PasskeyViewTests`, `PasskeyTypedIdentityTests`, `P256VectorTests`).
 
 ## 3. views and the browser bridge
 
 ```swift
-public struct PasskeyButton<C: PasskeyCeremonyKind>: View {
-	public init(_ label: String? = nil, ceremony: C, endpoint: String, csrfToken: String? = nil)
-}
-
-public struct PasskeyAutofill<C: PasskeyCeremonyKind>: View {
-	public init(ceremony: C, endpoint: String, placeholder: String = "username", csrfToken: String? = nil)
-}
-
 public enum PasskeyRuntime {
 	public static let scriptPath = "/ui/passkeys.js"
 	public static let scriptTag  = "<script src=\"/ui/passkeys.js\" defer></script>"
 }
 
 public enum PasskeyCeremonyMode: String, Sendable { case register, signin }
+
+public enum PasskeyButtonVariant: Sendable, ButtonStyle {
+	case primary, secondary, outline, ghost, danger
+	public var controlClasses: [ControlClass]   // [.button, .buttonPrimary] etc.
+	public var staticClassBytes: StaticString?  // "button button--primary" etc.
+}
+
+public struct PasskeyButton<C: PasskeyCeremonyKind>: View {
+	public init(
+		_ label: String? = nil,
+		ceremony: C,
+		endpoint: String,
+		csrfToken: String? = nil,
+		class className: ClassName? = nil,
+		variant: PasskeyButtonVariant = .primary,
+		testHook: (any TestHook)? = nil
+	)
+
+	public init(
+		_ label: String? = nil,
+		ceremony: C,
+		endpoint: String,
+		csrf: PasskeyCSRF,
+		class className: ClassName? = nil,
+		variant: PasskeyButtonVariant = .primary,
+		testHook: (any TestHook)? = nil
+	)
+}
+
+public struct PasskeyAutofill<C: PasskeyCeremonyKind>: View {
+	public init(
+		ceremony: C,
+		endpoint: String,
+		placeholder: String = "username",
+		csrfToken: String? = nil
+	)
+
+	public init(
+		ceremony: C,
+		endpoint: String,
+		placeholder: String = "username",
+		label: String,
+		csrf: PasskeyCSRF? = nil
+	)
+}
+
+public struct PasskeyCSRF: Sendable, Hashable {
+	public let scopeName: String
+	public let token: String
+	public init(token: String, scope: some CSRFScope)
+	public static func mint(
+		for scope: some CSRFScope,
+		secret: String,
+		maxAge: Epoch = CSRFProtection.defaultMaxAge,
+		now instant: Epoch? = nil
+	) throws -> PasskeyCSRF
+	public func validate(secret: String, now instant: Epoch? = nil) -> Bool
+}
+
+public enum PasskeyField {
+	public static let username = FormField<String>("username")
+}
 ```
 
 `RegistrationCeremony` and `AuthenticationCeremony` are the two
@@ -333,26 +406,60 @@ public enum PasskeyCeremonyMode: String, Sendable { case register, signin }
 the attribute value is a typed `mode` property rather than a stringly derivation from
 `webauthnType`, so the two cannot drift.
 
-both controls render the same four pieces: an inert
-`<script type="application/json" id="webui-passkey-<8 hex>-<kind>">` options block, the
-control, a `role="alert"` error paragraph with `id="<options-id>-error"`, and the bridge's
-script tag. the id is `webui-passkey-` + the first eight hex digits of
-`sha256(optionsJSON)` + the control kind — stable across renders (the bytes are the
-ceremony's) and unique per ceremony (the challenge inside them is), so a re-render patches
-by id instead of duplicating the block, and a page that renders a button *and* an autofill
-field over one ceremony emits two distinct ids.
+`PasskeyButton` is **single-root**: one wrapping `<div class="webui-passkey">` holds the
+options script, the `<button>`, the error paragraph, and the bridge's script tag, in
+that order. `PasskeyButtonVariant` is a `ButtonStyle` over the sheet's control tokens:
+its `controlClasses` yield `button` plus the variant class (`button--primary`,
+`button--secondary`, `button--outline`, `button--ghost`, `button--danger`). the host
+`class:` argument is merged after the variant tokens, space-joined into one class token;
+`testHook:` emits its `data-testid` on the button. the `csrf:` door takes a scope-paired
+`PasskeyCSRF` (and emits `csrf.token`) so the scope travels with the declaration; the
+string `csrfToken:` door remains the bare-token door. `PasskeyCSRF.mint(for:secret:maxAge:now:)`
+mints the token and pairs it with its scope in one step, and `validate(secret:now:)`
+checks the pair with `CSRFProtection`'s constant-time compare.
 
-### the bridge contract — `Sources/WebUIPasskey/Assets/passkeys.js`
+`PasskeyAutofill` has two doors. the bare door is the original input-only control: no
+wrapping root, no label, no `name`, a bare `csrfToken:` string. the labelled door pairs
+a visible `<label for>` and the input through one declaration-site `ElementID`, posts the
+typed `PasskeyField.username` wire name (`username`), and takes a csrf token only as a
+scope-paired `PasskeyCSRF?`. the labelled error paragraph's token is
+`fieldID.token.child("error")`; the bare door mints its error token from the options id.
+
+the options block id is `webui-passkey-` + the first eight hex digits of
+`sha256(optionsJSON)` + the control kind (`button` / `autofill`): stable across renders
+(the bytes are the ceremony's) and unique per ceremony (the challenge inside them is), so
+a re-render patches by id instead of duplicating the block, and a page that renders a
+button *and* an autofill field over one ceremony emits two distinct ids. the options
+block is an inert `<script type="application/json" id="…">` whose json has every `<`
+written as `\u003c`, so a display name containing a closing script tag cannot terminate
+it. the error paragraph is `<p id="<error token>" class="webui-passkey-error" role="alert" hidden>`
+and both controls point at it with `aria-describedby`. the bridge's script tag is emitted
+per control (the bridge no-ops on a second include); for the button it sits inside the
+root, for the autofill it is the last sibling.
+
+both controls share the same data attributes, in the pinned order: `data-endpoint`,
+`data-options`, `data-csrf` (only when given), then the button's `class` and
+`data-testid` where present, then `aria-describedby`. the button leads with `type="button"`
+and `data-webui-passkey="<mode>"`; the autofill leads with `type="text"`,
+`autocomplete="username webauthn"`, `placeholder`, and
+`data-webui-passkey-autofill="<mode>"`, and the labelled door prepends `id="<fieldID>"`
+and `name="username"`. the passkey classes (`webui-passkey`, `webui-passkey-error`) are
+internal host styling hooks, not design-system sheet selectors.
+
+### the bridge contract — `Sources/WebUIAuth/Assets/passkeys.js`
 
 one external same-origin script, no nonce: it boots once (`window.__webuiPasskeyBridge`)
 and is a no-op on a second include, which is why the tag can be emitted per control.
+the framework's default content security policy names `'self'` (`Sources/WebUI/ClientBoot.swift`),
+which an external same-origin script satisfies; a host that restates the policy must
+keep `'self'`.
 
 | selector | attribute carrying the options id | action |
 |---|---|---|
 | `[data-webui-passkey]` | `data-options` | click → `navigator.credentials.create` (`register`) or `.get` (`signin`) |
-| `[data-webui-passkey-autofill]` | `data-options` | `focusin` → `navigator.credentials.get({ …, mediation: 'conditional' })` (re-armed once the previous request settles) |
+| `[data-webui-passkey-autofill]` | `data-options` | `focusin` → `navigator.credentials.get({ …, mediation: 'conditional' })` (a per-field busy flag re-arms once the previous request settles) |
 
-both carry `data-endpoint`, an optional `data-csrf` and `aria-describedby="<id>-error"`.
+both carry `data-endpoint`, an optional `data-csrf` and `aria-describedby="<id>"`.
 on success the bridge serializes the credential to the `toJSON()` shape and POSTs it:
 
 - `content-type: application/json`, `credentials: 'same-origin'`
@@ -364,8 +471,8 @@ on success the bridge serializes the credential to the `toJSON()` shape and POST
 degrade path: when `window.PublicKeyCredential` is undefined every control is hidden and
 the script returns — the password form is untouched. a conditional-mediation
 `NotAllowedError` / `AbortError` is silent (that is the browser's own "no match", not a
-failure to report); every other `DOMException` maps to one plain sentence, never to the
-browser's text.
+failure to report); every other `DOMException` name maps to one fixed sentence
+(`describe(name)`), never to the browser's text.
 
 there is no cbor or signature work in the page: the bridge converts base64url to
 `ArrayBuffer`, calls the browser api, base64urls the answer back, and POSTs it.
@@ -376,10 +483,11 @@ four things, once and twice: construct the relying party, register the asset, se
 `GET` that mints a ceremony and one `POST` that finishes it.
 
 ```swift
-import WebUIPasskey
+import WebUIAuth
 
 // once, at construction: a mismatch here is a startup error, not a surprise the
-// first browser discovers.
+// first browser discovers. the origin is derived from the host and port this
+// process serves on, so the two cannot disagree by accident.
 let passkeyCredentials = InMemoryPasskeyCredentialStore()
 let passkeyChallenges  = InMemoryPasskeyChallengeStore(now: { Epoch(Date().timeIntervalSince1970) })
 let passkeys = try PasskeyRelyingParty(
@@ -397,26 +505,31 @@ let passkeys = try PasskeyRelyingParty(
 config.assets.append(WebUIAsset(PasskeysJS.self, path: PasskeyRuntime.scriptPath).registration)
 ```
 
-enrollment (`GET` mints, `POST` finishes; the session is both the binding and the budget
-key, so a challenge minted for one session cannot be finished from another). the handlers
-below are the demo's, trimmed — `refused`, `json`, `passkeyUnavailable` and
-`passkeySettingsScreen` are host-side helpers (`Sources/WebUIExample/`):
+csrf tokens are scoped: the demo declares `enum AuthCSRF: String, CSRFScope` with
+`.passkeyLogin = "passkey-login"` and `.passkeyEnroll = "passkey-enroll"`, mints with
+`CSRFProtection.token(for: AuthCSRF.passkeyEnroll, secret: secret)`, and validates with
+the typed door `CSRFProtection.validate(csrf, for: AuthCSRF.passkeyEnroll, secret: secret)`
+(or with `PasskeyCSRF`'s paired `validate(secret:)`). enrollment (`GET` mints, `POST`
+finishes; the session is both the binding and the budget key, so a challenge minted for
+one session cannot be finished from another). the handlers below are the demo's, trimmed
+— `passkeyRefused`, `json`, `passkeyUnavailable`, `tooMany` and `passkeySettingsScreen`
+are host-side helpers (`Sources/WebUIExample/AuthDemo.swift`, `PasskeyPages.swift`):
 
 ```swift
 Route.get("/settings/passkeys") { request in
 	guard let auth = try? await resolver.principal(for: request) else {
 		return HTTPResponse(status: .redirect, body: .redirect(to: "/login"))
 	}
-	let identityID = auth.identity?.id ?? auth.session.identityID
-	guard let user = try? PasskeyUser(id: PasskeyUser.handle(for: identityID),
-	                                  name: identityID, displayName: identityID)
+	let identityID = auth.identity?.subjectID ?? SubjectID(auth.session.identityID)
+	guard let user = try? PasskeyUser(id: PasskeyUser.handle(for: identityID.rawValue),
+	                                  name: identityID.rawValue, displayName: identityID.rawValue),
+	      let csrf = try? CSRFProtection.token(for: AuthCSRF.passkeyEnroll, secret: secret)
 	else { return passkeyUnavailable }
 	let ceremony = try await passkeys.beginRegistration(
-		for: user, identityID: identityID,
+		for: user, identityID: identityID.rawValue,
 		budgetKey: Base64.encodeURL(auth.session.id),
 		binding: .session(auth.session.id)
 	)
-	let csrf = try CSRFProtection.token(for: "passkey-enroll", secret: secret)
 	return HTTPResponse(.trusted(passkeySettingsScreen(
 		identityID: identityID, ceremony: ceremony, csrfToken: csrf
 	)))
@@ -426,36 +539,37 @@ Route.post("/me/passkeys/finish") { request in
 	guard let auth = try? await resolver.principal(for: request) else {
 		return HTTPResponse(status: .redirect, body: .redirect(to: "/login"))
 	}
-	guard case .bytes(let body) = request.body else { return refused(400) }
-	guard let csrf = request.headers.first(name: "x-csrf-token"),
-	      CSRFProtection.validate(csrf, for: "passkey-enroll", secret: secret)
-	else { return refused(403) }
-	guard let response = try? RegistrationResponse(json: body) else { return refused(400) }
+	guard case .bytes(let body) = request.body else { return passkeyRefused(400) }
+	guard let csrf = request.header("x-csrf-token"),
+	      CSRFProtection.validate(csrf, for: AuthCSRF.passkeyEnroll, secret: secret)
+	else { return passkeyRefused(403) }
+	guard let response = try? RegistrationResponse(json: body) else { return passkeyRefused(400) }
 	do {
 		_ = try await passkeys.finishRegistration(response, binding: .session(auth.session.id))
 	} catch {
-		return refused(400)                    // one body for every refusal
+		return passkeyRefused(400)             // one body for every refusal
 	}
 	return json(["ok": .bool(true), "redirect": .string("/settings/passkeys")])
 }
 ```
 
-sign-in has no principal yet, so its csrf token is the login page's, and the session is
-minted by the same helper the password path uses — no passkey type ever mints a cookie:
+sign-in has no principal yet, so its csrf token is the login page's (`.passkeyLogin`), and
+the session is minted by the same helper the password path uses — no passkey type ever
+mints a cookie:
 
 ```swift
 Route.post("/auth/passkey/finish") { request in
-	guard let csrf = request.headers.first(name: "x-csrf-token"),
-	      CSRFProtection.validate(csrf, for: "passkey-login", secret: secret)
-	else { return refused(403) }
+	guard let csrf = request.header("x-csrf-token"),
+	      CSRFProtection.validate(csrf, for: AuthCSRF.passkeyLogin, secret: secret)
+	else { return passkeyRefused(403) }
 	guard case .bytes(let body) = request.body,
 	      let response = try? AssertionResponse(json: body)
-	else { return refused(400) }
+	else { return passkeyRefused(400) }
 	let assertion: PasskeyAssertion
 	do { assertion = try await passkeys.finishAuthentication(response) }
-	catch { return refused(400) }
-	guard let cookie = await mintSession(identityID: assertion.identityID) else {
-		return refused(400)
+	catch { return passkeyRefused(400) }
+	guard let cookie = await mintSession(identityID: SubjectID(assertion.identityID)) else {
+		return passkeyRefused(400)
 	}
 	return json(["ok": .bool(true), "redirect": .string("/")], cookies: [cookie])
 }
@@ -468,6 +582,17 @@ PasskeyButton(ceremony: ceremony, endpoint: "/auth/passkey/finish", csrfToken: c
 PasskeyAutofill(ceremony: ceremony, endpoint: "/auth/passkey/finish", csrfToken: csrf)
 ```
 
+and the styled, typed-csrf doors:
+
+```swift
+let csrf = try PasskeyCSRF.mint(for: AuthCSRF.passkeyEnroll, secret: secret)
+PasskeyButton(ceremony: ceremony, endpoint: "/me/passkeys/finish",
+              csrf: csrf, class: ClassName(PasskeyClass.loginPasskey),
+              variant: .secondary, testHook: PasskeyHook.loginBlock)
+PasskeyAutofill(ceremony: ceremony, endpoint: "/auth/passkey/finish",
+                label: "username", csrf: csrf)
+```
+
 policy that stays in the host, deliberately: the csrf token's scope and lifetime, the
 challenge budget key (session id for enrollment, an ip or render key for sign-in), the
 throttle in front of the mint route, and the redirect the bridge follows. the demo is the
@@ -475,7 +600,7 @@ reference (`Sources/WebUIExample/PasskeyPages.swift` + `AuthDemo.swift` + `main.
 
 a `PasskeyStoreError.outstandingBudgetExceeded` at the mint is a normal refusal — the
 demo answers 429 and leaves the password form usable. an entropy failure while minting a
-csrf token should drop the controls, not the page.
+csrf token should drop the controls, not the page (`passkeyLogin()` returns nil).
 
 ## 5. the rp id rule (measured at P5 and P7)
 
@@ -521,9 +646,8 @@ node designer/passkey-smoke.mjs                                   # 19 checks, h
   the counter advanced), and asserts the password path still works, both login controls
   render, the page had no uncaught errors, no console errors and no 429. it prints
   `PASSKEY SMOKE PASS (19 checks)` and exits non-zero on any failure.
-
-`swift test` also runs the frozen-surface gate, which pins `WebUIPasskey`'s public surface
-in `Documentation/frozen-surface.symbols` like every other product.
+- `swift test` also runs the frozen-surface gate, which pins `WebUIAuth`'s public surface
+  in `Documentation/frozen-surface.symbols` like every other product.
 
 ## 7. the demo
 
@@ -552,12 +676,15 @@ in-memory: a restart forgets every credential. visit it at `http://localhost:909
   a key: the browser api does the ceremony, the server decides. `PasskeyViews` ships no
   inline script, so the default `script-src 'self'` policy is enough.
 - **`AuthContext` wiring in the server.** `AuthContext.current` is a task-local a host may
-  bind; the server does not bind it around authenticated renders. see
+  bind; the server does not bind it around authenticated renders — the framework passes
+  the principal as a value (`PageRequest.principal`, `AuthenticatedHost`'s render). see
   `Sources/WebUIAuth/AuthContext.swift`.
 
 ## 9. related reading
 
 - `Documentation/ARCHITECTURE.md` — the security table, one row for passkeys.
 - `Documentation/AUTH_SESSIONS.md` — the cookie/session half a passkey sign-in mints into.
-- `Tests/WebUIPasskeyTests/Fixtures/README.md` — how the committed webauthn fixtures were
+- `Sources/WebUIAuth/PasskeyViews.swift` — the views, markup helpers, `PasskeyCSRF`, and
+  `PasskeyButtonVariant`.
+- `Tests/WebUIAuthTests/Fixtures/README.md` — how the committed webauthn fixtures were
   generated and how to regenerate them.
