@@ -64,7 +64,7 @@ Each fork in the design is resolved here with a decision and a rationale.
 | Revocation latency | kernel-instant (peer dropped) | next-interaction, bounded by active teardown fan-out — not kernel-instant, enforced at every interaction and by connection close on invalidate |
 | Secrets at rest | none (private keys in config) | session tokens are stored only as their SHA-256 hash; HMAC secret persistence + rotation is designed but not shipped (Decision 4) |
 | Password database | none | appears — Argon2id via rawdog, no password stored in plaintext |
-| Phishing-resistant device binding | by construction | only via WebAuthn (roadmap); passwords are v1 |
+| Phishing-resistant device binding | by construction | via WebAuthn/passkeys (`WebUIAuth`, see `Documentation/PASSKEYS.md`); the password form remains v1 and the default |
 | Multi-identity per network endpoint | one device → one user per IP | per-browser identity — a strict improvement for "whose reservation is this" |
 
 **What does not change:** the rendering core. `View` stays pure — a view writes
@@ -94,21 +94,22 @@ is a new layer, not a restructuring of the render model.
 
 ### Decision 1 — Login transport: native HTTP form POST
 
-The framework hijacks any `submit` event originating from a
-`[data-component-id]` element into a WebSocket event
-(`webui-engine.js`, the submit branch of the event delegator). Verified: the
-delegator early-returns for events with no component element (`handleEvent`), so
-a login form rendered **without** an event-handler modifier submits natively.
+The framework hijacks a `submit` event from a
+`[data-component-id]` element into a WebSocket event (except a POST form
+carrying a file input, which submits natively; `webui-engine.js`, the submit
+branch of the event delegator). Verified: the delegator early-returns for
+events with no component element (`handleEvent`), so a login form rendered
+**without** an event-handler modifier submits natively.
 
 **Decision:** the login page is a static document built with
 `includeRuntime: false` — no WebSocket, no delegation. In the example
 `loginScreen` renders username/password + a pre-auth CSRF token
 (formID-scoped, the existing mechanism) inside a `WebUIDocument(includeRuntime:
 false)` carrying the form CSP (`form-action 'self'`, `base-uri 'self'`). The
-server owns a single-purpose `application/x-www-form-urlencoded` body reader
-for `/login` only. Success responds `303 See Other` + `Set-Cookie` to the
-post-login URL; failure re-renders the static login page with an error and a
-fresh CSRF token.
+server decodes `application/x-www-form-urlencoded` bodies for native form POSTs
+(`/login` and `/logout` in the example). Success responds `303 See Other` +
+`Set-Cookie` to the post-login URL; failure re-renders the static login page
+with an error and a fresh CSRF token.
 
 **Rationale:** this is the smallest possible server surface (one parser, one
 route) and eliminates any need for guest sessions, post-auth ticket relay, and
@@ -127,7 +128,7 @@ race.
 ### Decision 2 — Per-render identity: a render token on every ws frame
 
 Two tabs in one browser share one session cookie but render two independent
-pages with independent `c0, c1, …` component ID sets. A reconnecting socket is
+pages with independent component ID sets. A reconnecting socket is
 indistinguishable from a second tab (worse: after logout, another user's login
 reuses the same cookie jar, and a stale page's queued events would replay
 against the *new* session's router). The server therefore cannot map a
@@ -140,8 +141,8 @@ token, which `requireRenderToken` refuses on the socket). The token is stamped
 on `HTTPRequest.renderToken`, exposed to the old string-render door as
 `WebUIServerRequest.renderToken` and to typed pages as `PageRequest.renderToken`,
 and echoed into the bootstrap by the page as `RuntimeConfig(renderToken:)`. The
-engine attaches it as `token` through the single `sendFrame` funnel on **every**
-`event`, on every `ping`, and on `navigate` (`WSIncoming.navigate(url:token:)`).
+engine attaches it as `token` to every `event` frame (via `sendFrame`), to every
+`ping`, and to `navigate` (`WSIncoming.navigate(url:token:)`).
 On the server `WebUIServer.boundSession(_:)` resolves a token only if
 `router.contains(RenderSessionID(token))`; under `requireRenderToken` (default
 **`true`**) a missing or unknown token is refused — the server writes
@@ -177,9 +178,10 @@ under an absolute max-age policy (the example mints 8 hours) plus `lastSeenAt`.
 `CookieSessionResolver.principal(for:)` resolves the cookie value to the raw
 32-byte token (base64url), hashes it with `SessionToken.hash`, looks it up by
 `tokenHash`, treats an expired row (`isExpired(at:)`) as absent and invalidates
-it on the way out, then updates `lastSeenAt` and calls `store.touch`. A store
+it on the way out, then updates `lastSeenAt` and calls `store.touch`. A `find`
 failure throws so the caller can answer 500 rather than pretend the user is
-anonymous. `InMemoryAuthSessionStore` is actor-backed, bounded at
+anonymous; a `touch` failure (session invalidated between `find` and `touch`)
+resolves to `nil`. `InMemoryAuthSessionStore` is actor-backed, bounded at
 `maxSessions` (default 10_000), evicts rows the new row's `createdAt` has
 already outlived, and fails closed with `AuthStoreError.capacityExceeded` when
 still full. `AuthenticatedSession.id` is 16 random bytes; `csrfSeed` is 16
@@ -336,8 +338,9 @@ protocols in `WebUIServer` (`Sources/WebUIServer/Hosting.swift`): `RequestAuthor
 - **render-token routing (per frame):** `requireRenderToken` defaults to
   **`true`**. each page render mints a token (`RenderToken.mint()`, 16 random
   bytes, base64url, no padding); the page publishes it as
-  `RuntimeConfig.renderToken`; the engine attaches it as `token` via `sendFrame`
-  on every `event`, on `ping`, and on `navigate`. `WebUIServer.boundSession(_:)`
+  `RuntimeConfig.renderToken`; the engine attaches it as `token` to every
+  `event` frame (via `sendFrame`), to every `ping`, and to `navigate`.
+  `WebUIServer.boundSession(_:)`
   resolves a token to `RenderSessionID(token)` only when the router contains
   that session; a missing/empty token or one this process never minted is
   refused under `requireRenderToken` (the server writes `{type:"error",code:
@@ -399,13 +402,13 @@ protocols in `WebUIServer` (`Sources/WebUIServer/Hosting.swift`): `RequestAuthor
   no-op). any server-initiated push must check session liveness and happen
   strictly **after** teardown ordering — never push to a socket whose session
   was invalidated in the same logical step.
-- **terminal failure path (runtime):** reconnect is unbounded exponential
-  backoff (no cap, no `location.replace('/login')` terminal step) and the
-  offline queue is **not** scrubbed on redirect — by design. cross-session
-  replay of queued events is impossible server-side: every queued `event`/
-  `ping` carries the render token of the page that created it (the single
-  `sendFrame` funnel attaches it), and the current session rejects tokens it
-  never minted.
+- **terminal failure path (runtime):** reconnect retries indefinitely with
+  exponential backoff capped at `wsMaxReconnectDelay` (default 30 s; no terminal
+  `location.replace('/login')` step) and the offline queue is **not** scrubbed
+  on redirect — by design. cross-session replay of queued events is impossible
+  server-side: every queued `event`/`ping` carries the render token of the page
+  that created it (the engine attaches it to each frame), and the current
+  session rejects tokens it never minted.
 
 ## Host composition: `SessionPages`, `AuthenticatedHost`, `AuthenticatedHostService`
 
@@ -478,9 +481,9 @@ and per-session state (`Sources/WebUIHost/`).
   default builder: an `HTMLDocument` wrapping `Div(id: WebUIServer.pageRegion)`,
   `rawStyles` from `doc.manifest.compiledStyles.css` when non-empty, and
   `RuntimeConfig(renderToken: doc.renderToken.value)`. a custom builder that
-  wants the design sheet passes `WebUIDocument`'s builder (as `AuthDemo` does)
-  and must re-emit `doc.manifest.compiledStyles.css` or the page ships without
-  the styles it declared.
+  wants the design sheet uses `WebUIDocument` (as `AuthDemo` does) and must
+  re-emit `doc.manifest.compiledStyles.css` (e.g. via `rawStyles:`) or
+  page-declared styles are dropped.
 - `store<State>(for:initial:) async throws -> Store<State>` reaches a session's
   state without rendering; `SessionStores` (`maxSessions` default 1 024) is
   **idle-only** eviction — `markLive`/`markClosed` track open sockets, a live
@@ -612,11 +615,14 @@ Single `webui_sessions` env, one persistent environment, one writer:
   `Max-Age=0`. `AuthenticatedHost.sessionCookie(token:maxAge:)` and
   `signOut` use these helpers.
 - `HTTPCookie` and `CookieParser` live in `WebUIWire` (shared by server and
-  auth); `WebUIHost` spells the alias `SessionCookie = HTTPCookie`, and
-  `WebUIAuth`/`WebUIServer` keep deprecated re-export shims. `CookieParser.requestCookies`
-  parses the raw `Cookie` header; the server populates `HTTPRequest.cookies`.
-- development exception: the resolver takes `secureCookies` explicitly rather
-  than guessing from the request scheme; production requires TLS
+  auth). `WebUIServer` re-exports `WebUIWire` (`@_exported import`), so
+  `HTTPCookie`/`CookieParser` stay visible to its importers; `WebUIHost` spells
+  the alias `SessionCookie = HTTPCookie`, and `WebUIAuth` declares no alias (its
+  `Cookie.swift` is comments only). `CookieParser.requestCookies` parses the
+  raw `Cookie` header; the server populates `HTTPRequest.cookies`.
+- development exception: the resolver's `sessionCookie(name:token:secure:maxAge:)`
+  takes `secure:` explicitly rather than guessing from the request scheme (the
+  host's `secureCookies` defaults `true`); production requires TLS
   (§operational surface).
 
 ## Login ceremony (normative sequence)
@@ -631,7 +637,8 @@ Single `webui_sessions` env, one persistent environment, one writer:
    because `HTTPRequest` carries no transport peer; a refused throttle/reserve
    answers `429`), and a `next` allowlist (open-redirect defense) is still
    future work.
-2. `POST /login` (urlencoded, server-owned single-route parser) → CSRF
+2. `POST /login` (urlencoded, decoded by the server's generic
+   `BodyReader.urlencoded(_:)` form reader) → CSRF
    validation (`CSRFProtection.validate`) → **single-use check**: the token is
    recorded as consumed with `SingleUseTokenStore.consume` **before any KDF
    work** (a replayed/scraped/already-consumed token is rejected here) →
@@ -667,10 +674,12 @@ Single `webui_sessions` env, one persistent environment, one writer:
   within the same wall-clock second (the embedded expiry is second-truncated,
   so without it a single-use store would reject the second of two same-second
   tokens as already consumed). validated with `constantTimeEquals`.
-  `CSRFProtection.token(for:secret:maxAge:now:)` throws `CSRFError.entropyUnavailable`
-  or `CSRFError.signingFailed`; the typed `CSRFScope` door binds the payload to
-  `scopeName` (the example's `AuthCSRF` enum), and the string door remains for
-  callers that have not moved.
+  `CSRFProtection.token(for: some CSRFScope, secret:maxAge:now:)` accepts only a
+  typed `CSRFScope` and binds the payload to `scopeName` (the example's
+  `AuthCSRF` enum); it throws `CSRFError.entropyUnavailable` or
+  `CSRFError.signingFailed`. `String` deliberately does not conform to
+  `CSRFScope`; the string-form `validate(_:for: String, secret:now:)` door
+  remains for callers that have not moved.
 - pre-auth login form: formID-scoped stateless tokens (correct — no session
   exists yet, and `SameSite=Lax` is the second layer). in the example these are
   additionally **single-use** via the `SingleUseTokenStore` actor: recorded as
@@ -779,8 +788,8 @@ Single `webui_sessions` env, one persistent environment, one writer:
   stay identical, riding the session store row. The "heir" claim is scoped to
   authentication with no shared secret (no password DB, phishing-resistant
   device binding). passkey ceremonies ship in `WebUIAuth`
-  (`PasskeyRelyingParty`, `PasskeyCeremony`, `PasskeyViews`, see
-  `Documentation/PASSKEYS.md`); `AuthDemo` wires a passkey block beside the
+  (`PasskeyRelyingParty`, `PasskeyCeremony`, `PasskeyButton`/`PasskeyAutofill`,
+  see `Documentation/PASSKEYS.md`); `AuthDemo` wires a passkey block beside the
   password form.
 - real constraints recorded: RP ID is the hostname (proxy host changes and LAN
   IPs silently invalidate credentials), secure context required (HTTPS or
