@@ -705,19 +705,19 @@ struct SmokePage: SceneStatefulPage {
 							.buttonStyle(.secondary)
 							.controlSize(.md)
 							.testHook(SmokeHook.btnDec)
-							.onFragments(.click, id: SmokeRegion.btnDec.idToken) { _ in
+							.on(.click, id: SmokeRegion.btnDec.idToken) { _ in
 								let next = state.count.wrappedValue - 1
 								state.count.wrappedValue = next
-								return [FragmentUpdate(FragmentPatch.replace(SmokeRegion.counterValue) { Raw(.trusted(counterValueHTML(next))) })]
+								return .fragments([FragmentUpdate(FragmentPatch.replace(SmokeRegion.counterValue) { Raw(.trusted(counterValueHTML(next))) })])
 							}
 						Button("+", id: SmokeRegion.btnInc, type: .button)
 							.buttonStyle(.primary)
 							.controlSize(.md)
 							.testHook(SmokeHook.btnInc)
-							.onFragments(.click, id: SmokeRegion.btnInc.idToken) { _ in
+							.on(.click, id: SmokeRegion.btnInc.idToken) { _ in
 								let next = state.count.wrappedValue + 1
 								state.count.wrappedValue = next
-								return [FragmentUpdate(FragmentPatch.replace(SmokeRegion.counterValue) { Raw(.trusted(counterValueHTML(next))) })]
+								return .fragments([FragmentUpdate(FragmentPatch.replace(SmokeRegion.counterValue) { Raw(.trusted(counterValueHTML(next))) })])
 							}
 						Button("Reset", id: SmokeRegion.btnReset, type: .button)
 							.buttonStyle(.ghost)
@@ -743,19 +743,19 @@ struct SmokePage: SceneStatefulPage {
 							.buttonStyle(.secondary)
 							.controlSize(.sm)
 							.testHook(SmokeHook.btnPdec)
-							.onFragments(.click, id: SmokeRegion.btnPdec.idToken) { _ in
+							.on(.click, id: SmokeRegion.btnPdec.idToken) { _ in
 								let next = max(0, state.progress.wrappedValue - 0.1)
 								state.progress.wrappedValue = next
-								return [FragmentUpdate(FragmentPatch.replace(SmokeRegion.progressValue) { Raw(.trusted(progressValueHTML(next))) })]
+								return .fragments([FragmentUpdate(FragmentPatch.replace(SmokeRegion.progressValue) { Raw(.trusted(progressValueHTML(next))) })])
 							}
 						Button("+10%", id: SmokeRegion.btnPinc, type: .button)
 							.buttonStyle(.primary)
 							.controlSize(.sm)
 							.testHook(SmokeHook.btnPinc)
-							.onFragments(.click, id: SmokeRegion.btnPinc.idToken) { _ in
+							.on(.click, id: SmokeRegion.btnPinc.idToken) { _ in
 								let next = min(1, state.progress.wrappedValue + 0.1)
 								state.progress.wrappedValue = next
-								return [FragmentUpdate(FragmentPatch.replace(SmokeRegion.progressValue) { Raw(.trusted(progressValueHTML(next))) })]
+								return .fragments([FragmentUpdate(FragmentPatch.replace(SmokeRegion.progressValue) { Raw(.trusted(progressValueHTML(next))) })])
 							}
 					}
 					.styled(SmokeStyle.actions)
@@ -772,10 +772,10 @@ struct SmokePage: SceneStatefulPage {
 						TextField("Type something…", id: SmokeRegion.echoInput, type: .text)
 					}
 					.testHook(SmokeHook.echoInput)
-					.onFragments(.input, id: SmokeRegion.echoInput.idToken) { event in
+					.on(.input, id: SmokeRegion.echoInput.idToken) { event in
 						let next = event.value ?? ""
 						state.echo.wrappedValue = next
-						return [FragmentUpdate(FragmentPatch.replace(SmokeRegion.echoOut) { Raw(.trusted(echoOutHTML(next))) })]
+						return .fragments([FragmentUpdate(FragmentPatch.replace(SmokeRegion.echoOut) { Raw(.trusted(echoOutHTML(next))) })])
 					}
 					echoOutView(state.echo.wrappedValue)
 				}
@@ -972,17 +972,17 @@ struct SmokePage: SceneStatefulPage {
 							.buttonStyle(.secondary)
 							.controlSize(.sm)
 							.testHook(SmokeHook.btnIslandRerender)
-							.onFragments(.click, id: SmokeRegion.btnIslandRerender.idToken) { _ in
+							.on(.click, id: SmokeRegion.btnIslandRerender.idToken) { _ in
 								let region = IslandView(WidthProbeIsland.self, input: "width probe").markup.html
 								// the engine's `replace` swaps the *element*, so the
 								// content re-renders the wrapper (with the hook the
 								// gate reads) around the fresh region markup.
-								return [FragmentUpdate(FragmentPatch.replace(SmokeRegion.islandWidth) {
+								return .fragments([FragmentUpdate(FragmentPatch.replace(SmokeRegion.islandWidth) {
 									Div(id: SmokeRegion.islandWidth.idToken) {
 										Raw(.trusted(region))
 									}
 									.testHook(SmokeHook.islandWidth)
-								})]
+								})])
 							}
 					}
 					.styled(SmokeStyle.actions)
@@ -1012,7 +1012,7 @@ struct SmokePage: SceneStatefulPage {
 						}
 						.styled(SmokeStyle.actions)
 					}
-					.onFragments(.submit) { _ in [] }
+					.on(.submit) { _ in .fragments([]) }
 				}
 					.styled(SmokeStyle.card)
 			}

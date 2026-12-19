@@ -1,5 +1,4 @@
 import Foundation
-import NIOHTTP1
 import WebUI
 import WebUIBlocks
 import WebUIServer
@@ -115,8 +114,8 @@ struct UploadContractResponder: Responder {
 		// the browser owns `Origin` on a same-origin POST; the engine never sets
 		// it. when it is present it must name this host, so a cross-origin page
 		// cannot drive the route.
-		if let origin = request.headers.first(name: "Origin"), !origin.isEmpty {
-			let host = request.headers.first(name: "Host") ?? ""
+		if let origin = request.header("Origin"), !origin.isEmpty {
+			let host = request.header("Host") ?? ""
 			let stripped = origin.hasPrefix("https://") ? String(origin.dropFirst("https://".count))
 				: origin.hasPrefix("http://") ? String(origin.dropFirst("http://".count)) : origin
 			guard stripped == host else {
@@ -126,14 +125,14 @@ struct UploadContractResponder: Responder {
 				)
 			}
 		}
-		let name = request.headers.first(name: "X-Upload-Name") ?? ""
+		let name = request.header("X-Upload-Name") ?? ""
 		guard !name.isEmpty else {
 			return uploadContractJSON(
 				["ok": .bool(false), "error": .string("missing X-Upload-Name header")],
 				status: HTTPStatus(400)
 			)
 		}
-		let path = request.headers.first(name: "X-Upload-Path") ?? ""
+		let path = request.header("X-Upload-Path") ?? ""
 		guard !path.isEmpty else {
 			return uploadContractJSON(
 				["ok": .bool(false), "error": .string("missing X-Upload-Path header")],

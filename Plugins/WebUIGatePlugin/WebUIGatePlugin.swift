@@ -272,13 +272,14 @@ struct WebUIGatePlugin: CommandPlugin {
 		}
 
 		let interactiveCount = html.components(separatedBy: "data-component-id=\"").count - 1
-		// 3 counter + 2 progress + 1 echo + 12 table controls (3 sort + select-all
-		// + 4 select + 4 expand) + 6 chart bars + 1 upload form + 1 island
-		// re-render control = 27 routed components.
-		if interactiveCount == 27 {
-			ok("served page exposes 27 interactive components, incl. per-control table routing (handler wiring intact)")
+		// 3 counter + 2 progress + 1 echo + 1 column menu + 1 table root
+		// (the table dispatches its sorted/selected/expanded controls through
+		// the root binding) + 6 chart bars + 1 upload form + 1 island
+		// re-render control = 16 routed components.
+		if interactiveCount == 16 {
+			ok("served page exposes 16 interactive components, incl. table root routing (handler wiring intact)")
 		} else {
-			bad("expected 27 data-component-id attributes, found \(interactiveCount)")
+			bad("expected 16 data-component-id attributes, found \(interactiveCount)")
 		}
 
 		if html.contains("http-equiv=\"Content-Security-Policy\"") {
