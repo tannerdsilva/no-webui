@@ -1,7 +1,7 @@
 ---
 name: no-webui
-description: Work on the no-webui framework itself (maintainer) — repo layout, swift build/test, the five command-plugin verbs (dev/gate/showcase/budget/wasm-island), asset embedding + icon pipeline, generated files, security invariants, house style, and maintainer pitfalls. For building an APP that uses the public API, load webui-design-system instead.
-version: 1.4.0
+description: Work on the no-webui framework itself (maintainer) — repo layout, the WebApp serving door, swift build/test, the command-plugin verbs (dev/gate/showcase/budget/wasm-island), asset embedding + icon pipeline, generated files, security invariants, house style, and maintainer pitfalls. For building an APP that uses the public API, load webui-design-system instead.
+version: 1.5.0
 author: Tanner D'silva, Hermes Agent
 license: MIT
 platforms: [macos]
@@ -13,16 +13,18 @@ metadata:
 
 # no-webui — developing the framework (maintainer)
 
-This skill is for **working on the no-webui Swift package itself**: building it,
+this skill is for **working on the no-webui Swift package itself**: building it,
 running its gates, editing its designer assets/icons, and fixing the framework.
-If you're building an **app** that composes no-webui's public API (an agent
+if you are building an **app** that composes no-webui's public API (an agent
 host, a dashboard, a demo), load **`webui-design-system`** — this is the
 internal skill, and the consumer-facing guidance lives there (plus the repo's
 `AGENTS.md` and `Documentation/*`, which are canonical).
 
 ## Repo layout (one Package.swift)
 
-One manifest, **14 library products / 44 targets**. Re-measure rather than
+one manifest, **15 library products / 44 targets** (17 `.target`, 13
+`.executableTarget`, 6 `.testTarget`, 1 `.macro`, 7 `.plugin`; 22 products
+including 15 libraries, 5 executables and 2 plugins). re-measure rather than
 trust; the authoritative numbers come from the tool itself:
 
 ```bash
@@ -30,58 +32,116 @@ swift package describe --type json | python3 -c \
   'import json,sys,collections as c; d=json.load(sys.stdin); print(len(d["targets"]), "targets", len(d["products"]), "products"); print(c.Counter(t["type"] for t in d["targets"]))'
 ```
 
-- **Library products (14):** `WebUI` (the core: view protocol, primitives,
-  layouts, modifiers), `WebUIDesignSystem` (the nexus design system: tokens +
-  components), `WebUIChart`, `WebUIAuth`, `WebUIServer`, `WebUIHost`,
-  `WebUIBuild`, `WebUIBlocks`, `WebUIWire` (the foundation-free wire leaf — the
-  shared core, the markup DSL, the attribute model, the island contract),
-  `WebUICanvas`, `WebUICanvaWorkspace`, `WebUIWorkspaces`, `WebUISync`,
-  `WebUIClientRuntime` (the wasi entry harness: island artifacts' shared
-  `webui_*` export surface, not a monolith client).
-- **Executables:** `WebUIExample` (:9090 demo; `--auth` is the auth demo on
+- **Library products (15):** `WebUI` (the core: view protocol, primitives,
+  layouts, modifiers), `WebUIDesignSystem` (the nexus design system: 174
+  `DesignToken` tokens and 97 public `WebUI*` structs), `WebUIChart`,
+  `WebUIAuth`, `WebUIServer` (also hosts `WebApp` / `@WebSceneBuilder`),
+  `WebUIHost` (the auth + server composition: `AuthenticatedHost`,
+  `SessionPages`, `HostedDocument`), `WebUIBuild`, `WebUIBlocks`, `WebUIWire`
+  (the foundation-free wire leaf — the shared core, the markup DSL, the
+  attribute model, the island contract), `WebUICanvas`, `WebUICanvaWorkspace`,
+  `WebUIWorkspaces`, `WebUISync`, `WebUIClientRuntime` (the wasi entry
+  harness: island artifacts' shared `webui_*` export surface, not a monolith
+  client), and `WebUIChartSpec` (the typed chart spec + `ChartIsland` shared by
+  host and wasm artifact).
+- **Executables (5 products):** `WebUIExample` (:9090 demo, `--auth` demo on
   :9091), `WebUIProbe` (`--styled` / `--cascade` / `--event-deck` / `bench`),
   `WebUIShowcase` (the static generator, `--serve` for the live server on
   :9092, `--block <name>` for one standalone block), `WebUISmokeTest` (the
-  interactive page the smoke gates drive), `WebUITool` (the asset/icon/wasm
-  tool the build plugs invoke), and the `*Island` products.
-- **Plugins:** `WebUIBuildPlugin`, `WebUIEmbedPlugin` (build tools),
-  `WebUIDevPlugin`, `WebUIGatePlugin`, `WebUIShowcasePlugin`,
-  `WebUIBudgetPlugin`, `WebUIIslandPlugin` (command plugins).
+  interactive page the smoke gates drive), `WebUISignatureIsland`. the target
+  list also carries the other island executables the `wasm-island` verb
+  discovers by their `*Island` suffix (`WebUIChartIsland`, `WebUICounterIsland`,
+  `WebUIEditorIsland`, `WebUICanvaWorkspaceIsland`, `WebUIValidateIsland`,
+  `WebUIWidthProbeIsland`, `WebUIWorkspacesIsland`) plus `WebUITool` (the
+  asset/icon/wasm tool the build plugins invoke).
+- **Plugins (7 targets, 2 shipped as products):** build tools
+  `WebUIBuildPlugin`, `WebUIEmbedPlugin`; command plugins `WebUIDevPlugin`,
+  `WebUIGatePlugin`, `WebUIShowcasePlugin`, `WebUIBudgetPlugin`,
+  `WebUIIslandPlugin`.
 - **`designer/`** — the design system's working dir: `assets/design-system.css`
-  + `assets/webui-engine.js` (the client runtime, read at build time),
-  `icons/icon-manifest.json`, `previews/` (regenerated artifacts), and the
-  `*.mjs` node gates.
+  + `assets/engine/core/*.js` and `assets/engine/features/*.js` (the client
+  runtime, read at build time), `assets/client-features.txt` (client feature
+  bits → `ClientFeatures` / `ClientAttribute`), `assets/page-scopes.txt`
+  (per-page css scope pruning), `icons/icon-manifest.json`, `previews/`
+  (regenerated artifacts), and the `*.mjs` node gates.
+
+## Serve your page — WebApp and @WebSceneBuilder
+
+`WebApp` is the declarative server door (`Sources/WebUIServer/WebApp.swift`,
+`import WebUIServer`): a whole server as one value — a typed route table built
+by the `@WebSceneBuilder` result builder — and `WebApp.main()` / `run()` hosts
+it in one `ServiceGroup`. do not hand-roll a NIO pipeline; the framework wires
+the listener, render tokens, build stamp and island capabilities for you.
+
+```swift
+import WebUI
+import WebUIServer
+
+private struct RootPath: StaticRoutePath { static let pattern: PathPattern = "/" }
+
+private struct HomePage: WebPage {
+    static func document(for request: HTTPRequest, runtime: RuntimeConfig) throws -> any BufferRendering {
+        HTMLDocument(title: "home", body: { Raw(.trusted("<h1>home</h1>")) }, runtimeConfig: runtime)
+    }
+}
+
+@main struct MyApp: WebApp {
+    @WebSceneBuilder var body: [WebSceneItem] {
+        WebSceneItem.page(RootPath.self, HomePage.self)
+    }
+}
+```
+
+- `WebSceneItem` is the route-table row: `.page(_:_:)`, `.stateful(_:_:store:document:)`
+  / the node-preserving `.stateful` overload (`ViewSceneDocument`), `.island(_:_:page:)`,
+  `.post(_:_:)`, `.upload(_:_:)`, `.sse(_:_:)`, `.responder(_:_:_:)`, `.routes(_:)`,
+  and `.durable` (mounts the room services: WAL store, presence beacon, binary
+  ingress). a stateful scene uses `SceneStatefulPage` (it has `init()`) and
+  keeps one store + render loop per render session; pass `store: nil` for
+  per-session state or a shared `Store` for a single-room demo.
+- `WebApp` requirements: `configuration: WebUIServerConfig` (defaults to
+  `WebUIServerConfig()`), `extraServices: [any Service]` (started before the
+  listener and stopped after it), `maximumGracefulShutdownDuration` (default
+  5 s), `configure(server:)` (wires the built server before it binds), and
+  `durableRoomID` (default `"app"`) / `roomStorageRoot` (default
+  `.webui-rooms` in the working directory). a simple periodic task is
+  `PeriodicService(every:clock:logger:_:)` rather than a hand-rolled loop.
+- `WebApp.main()` builds the plan, calls `configure(server:)`, then runs one
+  `ServiceGroup` with SIGTERM/SIGINT graceful shutdown. cleanup belongs at the
+  end of a service's `run()`, not in an ad-hoc `shutdown()`.
 
 ## Build & test
 
 ```bash
 swift build                  # build-tool plugins regenerate the generated sources
-swift test --no-parallel      # the always-on gate (asserts embedded css/js == designer/assets sources)
-swift run WebUIExample        # example server on :9090
+swift test --no-parallel     # the always-on gate (asserts embedded css/js == designer/assets sources)
+swift run WebUIExample       # example server on :9090
 ```
 
-**The test count is measured, never asserted.** Re-count instead of trusting a
+**the test count is measured, never asserted.** re-count instead of trusting a
 number in this file:
 
 ```bash
-grep -rho '@Test' Tests/ | wc -l     # @Test DECLARATIONS
+grep -rnE '@Test[[:space:]]*(\(|[A-Za-z_])' Tests/ | wc -l   # @Test DECLARATIONS
 swift test --no-parallel 2>&1 | grep -oE 'Test run with [0-9]+ tests' | grep -oE '[0-9]+' | awk '{s+=$1} END {print s"s executed"}'
 ```
 
-Swift Testing prints one summary line per test target, so the second command
-sums six of them. At 13.0 the tree carries **4,231 `@Test` declarations**
-(measured); the executed count comes from the second command and is not 1:1
-with the declaration count. Quote either only with the recipe, because it rots.
+at the 70052d3 hardening base the tree carries **4,726 `@Test` declarations**
+(measured; the raw `grep '@Test'` also matches two prose comments, so the
+recipe above excludes them), and the full run reports **4,726 tests in 558
+suites** across six bundles. Swift Testing prints one summary line per test
+target, so the second command sums six of them; the executed count is not 1:1
+with the declaration count. quote either only with the recipe, because it rots.
 
-The wasm products need the official swift 6.4 wasm SDK via the **swiftly shim**
+the wasm products need the official swift 6.4 wasm SDK via the **swiftly shim**
 (the Xcode frontend cannot read the sdk's prebuilt modules and lacks
-`swift-autolink-extract`). Do *not* `source ~/.swiftly/env.sh` in a spawn
+`swift-autolink-extract`). do *not* `source ~/.swiftly/env.sh` in a spawn
 context — that is PATH-order-dependent; the `wasm-island` verb resolves the
-toolchain itself. Full stage map: `Documentation/ASSEMBLY.md`.
+toolchain itself. full stage map: `Documentation/ASSEMBLY.md`.
 
 ## Plugin verbs (command plugins)
 
-There are **five custom verbs**, and the rest are *subcommands* of two of them.
+there are **five custom verbs**, and the rest are *subcommands* of two of them.
 SwiftPM's command capability carries exactly one verb per plugin and
 `performCommand` never receives the invoking verb, so `dev` and `gate`
 dispatch from their first argument.
@@ -94,20 +154,29 @@ dispatch from their first argument.
 | `dev watch` | `swift package --disable-sandbox plugin dev watch [--port N] [--product P] [--scratch DIR] [--cycles N] [--interval-ms N] [--timeout S] [--islands none\|all\|Product,…] [--dry-run]` | rebuild-and-reload loop that keeps a server up across edits |
 | `gate smoke` | `swift package --disable-sandbox plugin gate smoke` | self-contained gate: spawns the server, checks served-asset byte integrity + page signatures + CSP + the pinned interactive-component count, tears down |
 | `gate fullstack-smoke` | `swift package --disable-sandbox plugin gate fullstack-smoke` | live WS round-trips (click/echo/redirect/optimistic) via a node driver |
-| `gate release` | `swift package --disable-sandbox plugin gate release` | the whole release rung list (build → test → budget → smoke → fullstack-smoke …) |
+| `gate release` | `swift package --disable-sandbox plugin gate release [--scratch .build/release-gate] [--dry-run]` | the whole release rung list (build → test → budget → smoke → fullstack-smoke …) in its own scratch root |
 | `showcase` | `swift package plugin showcase --allow-writing-to-package-directory [--output <path>]` | regenerates `designer/previews/showcase.html` |
 | `budget` | `swift package plugin budget` | fails when any shipped surface (engine, design-system sheet, shell, island artifact) exceeds its pinned size ceiling. read-only, no sandbox flag |
-| `wasm-island` | `swift package --disable-sandbox plugin wasm-island [--all] [--product <Product>[=<name>]] [--sdk <name>] [--output <dir>] [--no-strip]` | cross-builds island products with the wasm SDK into the isolated `.build/wasm-island-scratch/<sdk>/<plain\|abi>` root, gzips each, audits the dependency graph / symbols / export surface, strips name table + DWARF unless `--no-strip`, and writes `.build/wasm-islands/IslandsManifest.json` |
+| `wasm-island` | `swift package --disable-sandbox plugin wasm-island [--all] [--product <Product>[=<name>]] [--sdk <id>] [--output <path>] [--no-strip] [--shared-module <Module>]...` | cross-builds island products with the wasm SDK into `.build/wasm-island-scratch/<sdk>/<shape>`, pre-gzips each, audits the dependency graph / symbols / imports / exports, strips custom sections unless `--no-strip`, and writes `.build/out/Products/Release-webassembly-wasm32/<product>.wasm` (+ `.gz`) and `.build/wasm-islands/IslandsManifest.json` |
 
 - **`--disable-sandbox` is mandatory for anything that binds**
   (`dev serve`, `dev showcase-serve`, `dev watch`, `gate …`, `wasm-island`).
-  The command-plugin sandbox forbids `listen()` — `bind()` fails with `EPERM`
+  the command-plugin sandbox forbids `listen()` — `bind()` fails with `EPERM`
   even with the local-network permission (which is outbound-only).
   `dev probe` and `budget` need no flag; `showcase` needs the
   `--allow-writing-to-package-directory` approval flag instead.
 - `serve`, `smoke`, `fullstack-smoke`, `probe`, `showcase-serve` are **not**
-  top-level verbs — they are `dev`/`gate` subcommands. Confirm the live list
+  top-level verbs — they are `dev`/`gate` subcommands. confirm the live list
   with `swift package plugin --list` before writing a command down.
+- **`wasm-island` details:** `--all` is the default (every target ending in
+  `Island`, sorted); `--product` narrows to one (and `=<name>` overrides the
+  manifest name); `--sdk` overrides the auto-detected highest `*_wasm-embedded`
+  sdk. `--shared-module <Module>` (repeatable) and/or a package-root
+  `webui-islands.json` (`{"schema": 1, "sharedModules": ["Module"]}`) declare a
+  consumer package's own shared modules for the dependency-graph gate; naming a
+  built-in is a no-op. `--output` writes one artifact and skips the manifest.
+  a capability island with a non-empty grant builds in `<sdk>/abi` (or
+  `<sdk>/abi-worker` with `.worker`), not `<sdk>/plain`.
 - **The `.build` lock:** a running plugin invocation holds the package `.build`
   lock for its whole run, so never run a gate while `dev serve` (or any plugin)
   is up, and never expect a client-style plugin to query a server owned by
@@ -115,21 +184,26 @@ dispatch from their first argument.
 
 ## Asset embedding
 
-- Edit `designer/assets/design-system.css` / `webui-engine.js`, then
-  `swift build` — `WebUIBuildPlugin` (a build tool plugin, runs automatically)
-  regenerates five generated sources: `Assets+Generated.swift` and
-  `IconLibrary.swift` into the `WebUI` target's plugin output, and
-  **`DesignTokens+Generated.swift` plus `SheetClass+Generated.swift` and
-  `PageScope+Generated.swift`** into `WebUIDesignSystem`'s.
+- edit `designer/assets/design-system.css`, the engine inputs
+  (`designer/assets/engine/core/*.js`, `engine/features/*.js`), the shell/link/
+  worker/surface js, or `client-features.txt`, then `swift build` —
+  `WebUIBuildPlugin` (a build tool plugin, runs automatically) regenerates the
+  generated sources. into the `WebUI` target: `Assets+Generated.swift`,
+  `ClientFeatureNames+Generated.swift`, `ClientAssets+Generated.swift`,
+  `IconLibrary.swift`; into `WebUIDesignSystem`: `DesignTokens+Generated.swift`,
+  `SheetClass+Generated.swift`, `PageScope+Generated.swift`. the committed
+  `Sources/WebUIWire/ClientFeatures+Generated.swift` and
+  `ClientAttribute+Generated.swift` are generated from `client-features.txt` too
+  — never hand-edit them.
 - `swift build` prints the measured asset facts every run — the CSS byte count,
   every JS payload's byte count, the token count (`(174 tokens)`), the sheet
-  class census and the page scope count. **Read them there; never copy a
-  number into prose.** A mismatch between the printed size and
+  class census and the page scope count. **read them there; never copy a
+  number into prose.** a mismatch between the printed size and
   `designer/assets/*` is the fastest way to spot a stale generated source.
 - `designer/previews/designer-preview.html` links the sheet directly (live
   preview, no build step).
 - `designer/previews/showcase.html` is a **generated** artifact — regenerate it
-  (`showcase` verb), never hand-edit. Its live equivalent is
+  (`showcase` verb), never hand-edit. its live equivalent is
   `WebUIShowcase --serve` (renders the same page from Swift per request).
 
 ## Icon pipeline
@@ -146,17 +220,62 @@ dispatch from their first argument.
   swift run WebUITool icons render-preview --manifest designer/icons/icon-manifest.json --output designer/previews/icons-preview.html
   ```
 
-  Its other subcommands are `assets` and `wasm`. See `Documentation/ICONS.md`.
+  its other subcommands are `assets` and `wasm`. see `Documentation/ICONS.md`.
 - `IconSanitizer.sanitize()` is a parse-and-reemit allowlist for custom icons
   (only geometry elements + presentation attributes re-emit).
 
 ## Generated files (never hand-edited)
 
-`Assets+Generated.swift`, `IconLibrary.swift`, `DesignTokens+Generated.swift`,
-`SheetClass+Generated.swift`, `PageScope+Generated.swift` live under
-`.build/plugins/outputs/…` (gitignored) and are regenerated by `swift build`.
-If a build fails on a plugin error, check `designer/assets/` still contains both
-css/js files.
+`Assets+Generated.swift`, `ClientFeatureNames+Generated.swift`,
+`ClientAssets+Generated.swift`, `IconLibrary.swift`,
+`DesignTokens+Generated.swift`, `SheetClass+Generated.swift`,
+`PageScope+Generated.swift` live under `.build/plugins/outputs/…` (gitignored)
+and are regenerated by `swift build`. `ClientFeatures+Generated.swift` and
+`ClientAttribute+Generated.swift` are checked in under `Sources/WebUIWire/`
+(generated from `designer/assets/client-features.txt`) and must stay in sync
+with that file. if a build fails on a plugin error, check `designer/assets/`
+still contains the required css/js files.
+
+## Interaction and client surface (the current doors)
+
+- **one handler type.** `OutcomeHandler` is
+  `@Sendable (EventData) async throws -> HandlerOutcome`
+  (`Sources/WebUIWire/HandlerOutcome.swift`). `HandlerOutcome` carries
+  `.fragments([FragmentUpdate])`, `.refresh` (re-render the session's page and
+  ship the diff to every socket it holds), `.redirect(to:replace:)` /
+  `.navigate(to:replace:)` (plus the push-default `.redirect(to:)` /
+  `.navigate(to:)`), `.state(path:value:)`, `.reload`, `.response(HTTPResponse)`,
+  and `.fail(code:message:fallback:)` / `.fail(code:message:)`.
+- **typed wiring doors:** `.on(_:id:outcome:)` and `.on([HTMLEvent], id:outcome:)`
+  over `HTMLEvent` / `HTMLEvent.custom(_:)`, the `.onClick` / `.onChange` /
+  `.onInput` / `.onSubmit` pairs (`perform:` for a refresh, `outcome:` for a
+  `HandlerOutcome`), `.onAction(_:id:on:outcome:)`, `.control(id:on:perform:)`
+  (or `target:`/`token:`/`elementID:` spellings), and `Element(_:control:)` /
+  `VoidElement` carrying a `ControlBinding`. there are no per-event typed `.onX`
+  modifier families — use `.on(HTMLEvent…)`.
+- **`ClientFeatures`** (`WebUIWire`) is the client shard vocabulary — one bit
+  per module cluster, driven by `designer/assets/client-features.txt`;
+  `HTMLDocument` takes `clientFeatures: ClientFeatures?` and the render walk
+  combines the declared set with the `data-*` attributes the body declares (and
+  `ClientAssets.resolved` folds in a pre-rendered body's tokens). `ClientAttribute`
+  is the generated typed door (`.client(.action)`, `.client(.dropTarget)` …),
+  and `ClientFeatureTable` maps attribute tokens for host-only pruning.
+- **hosted pages:** `WebUIHost` supplies `SessionPages` (per-session store +
+  render loop + router), `HostedDocument` / `SessionPages.DocumentBuilder` (the
+  rendered body + render token + harvested manifest a host document builder
+  receives), `AuthenticatedHost` (a `Responder` composition point) and
+  `AuthenticatedHostService`; `WebUIServer` supplies `PeriodicService`.
+  `PageActions<State>.handler(_:)` returns an `OutcomeHandler`.
+- **sheet table:** `WebUISheetTable` (`WebUIDesignSystem`, over
+  `WebUIWorkspaces.SheetSession`) roots one region id and one `ControlBinding`
+  that decodes a clicked cell's target id into a `CellAddress`; its
+  `onSelect(_:)` handler is `SheetCellSelectHandler = @Sendable (ElementRef, CellAddress) async throws -> HandlerOutcome`.
+- **server policy defaults:** `WebUIServerConfig.requireRenderToken` defaults
+  `true`; `requireSessionAtUpgrade` defaults `false` (an authenticated host sets
+  it `true` beside its authorizer to decline an unauthenticated upgrade with
+  `403` before the `101`); `refreshPolicy` defaults to `RegionPolicy.default`
+  (`.elementID` identity, `.coarse` coverage, `.nearestTrackedAncestor`
+  escalation); `.finest` opts into per-region patches.
 
 ## Security invariants (never weaken)
 
@@ -168,7 +287,9 @@ HMAC-SHA256 CSRF tokens (single-use pre-auth via `SingleUseTokenStore` with
 `maxOutstandingPerKey`); `Mutex`-backed state; growth caps (`EventRouter`
 `maxHandlers` 10,000, `ObserverList.maxObservers`); SVG icon sanitization
 allowlist; bounded wire parsing (`JSONValue.maxNestingDepth` 128); websocket
-render binding (per-render token). The detailed table is in
+render binding (per-render token, `requireRenderToken` true by default); the
+accept-time upgrade gate (`requireSessionAtUpgrade`); `ProseGuard` fails the
+build on prose in served payloads. the detailed table is in
 `Documentation/ARCHITECTURE.md`.
 
 ## House style for contributions
@@ -187,53 +308,62 @@ render binding (per-render token). The detailed table is in
   them away); the served payloads — the minified sheet, the runtime, the engine,
   the shell — are comment-free, and `ProseGuard` fails the build if one appears.
   comments otherwise live in Swift and `Documentation/*.md`.
-- **Dark mode** is engine-driven: the sheet's dark rules are re-keyed on
-  `[data-theme="dark"]` and a pre-paint prelude applies the stored choice before
-  first paint (the prelude is inline and carries the render nonce — the page's CSP
-  names it). design and verify both themes.
+- **Dark mode**: the sheet carries both `[data-theme="dark"]` rules and an
+  `@media (prefers-color-scheme: dark)` block keyed on
+  `:root:not([data-theme="light"])`. the engine resolves the mode
+  (`light` / `dark` / `system`, from `localStorage["webui-theme"]` or the
+  server's `data-theme`) and reflects it onto `data-theme` at boot; the sheet's
+  media block applies the OS preference while the mode is `system` (any value
+  other than `light`). a pre-paint prelude applies the stored choice before
+  first paint (the prelude is inline and carries the render nonce — the page's
+  CSP names it). design and verify both themes.
 - **Icons, never emoji**; each icon slot needs an explicit CSS box.
 
 ## Maintainer pitfalls
 
-- **The `:not()` form-control reset out-specifies component classes.** The
+- **The `:not()` form-control reset out-specifies component classes.** the
   reset `input:not(.input):not(…):not(…)` (specificity 0,9,1) overrides a plain
   `.input`/`.search-field__input` padding — exclude the component class from the
   reset chain and verify the computed style.
-- **`.fill()` vs `.stretch()`**: `fill()` = `flex:1` (grows); `stretch()` = full
-  cross-axis without growing. `stretch()` for fixed-width sidebars/rails,
-  `fill()` for the region that should consume the rest.
+- **`.fill()` vs `.stretch()`**: `fill()` = `flex: 1 1 0%` (grows on the main
+  axis, stretches across the cross axis, drops min-size floors);
+  `stretch()` = full cross-axis without growing, for fixed-width sidebars/rails.
+  use `stretch()` for the rail, `fill()` for the region that consumes the rest.
 - **Stale binaries:** `swift build --target` refreshes
   `.build/<triple>/debug/<Name>-tool`, not `.build/debug/<Name>`; a running
   server keeps serving the old page until restarted after a full `swift build`.
 - **`Logger` methods take `Logger.Message`**, not `String`; prefer unconditional
   `Logger.warning()` over `#if DEBUG` for security-relevant warnings.
 - **The smoke gate pins the interactive count with `==`.** `WebUIGatePlugin`
-  asserts exactly **27** `data-component-id` attributes on the smoke page
-  (6 auto-minted — 3 counter + 2 progress + 1 echo — plus the column menu, 12
-  routed table controls, 6 routed chart bars, the island re-render button and
-  the upload form). Add or remove an interactive component there and you must
-  update the pin in `Plugins/WebUIGatePlugin/WebUIGatePlugin.swift`. Count it
-  off the served page rather than trusting this sentence:
+  asserts exactly **16** `data-component-id` attributes on the smoke page
+  (3 counter + 2 progress + 1 echo + the column menu + **1** table root binding
+  — the table dispatches its sorted/selected/expanded controls through the
+  root binding — plus 6 chart bars, the upload form and the island re-render
+  control). add or remove an interactive component there and you must update
+  the pin in `Plugins/WebUIGatePlugin/WebUIGatePlugin.swift`. count it off the
+  served page rather than trusting this sentence:
   `curl -s http://127.0.0.1:9123/ | grep -o 'data-component-id=' | wc -l`.
-  The fullstack driver's check is tolerant (`>=`), so only the strict pin bites.
+  the fullstack driver's check is tolerant (`>=`), so only the strict pin bites.
 - **A rendered artifact showing something the source lacks = stale artifact** —
   regenerate the showcase, don't hand-edit; don't treat it as a framework bug.
 
 ## Verification — the fourteen-gate ladder plus the byte pin
 
-Every change ships on all fourteen rungs, run in order. Each gate hosts its own
+every change ships on all fourteen rungs, run in order. each gate hosts its own
 server and tears it down — never run one while `dev serve` or another gate is up
-(the `.build` lock forbids concurrency). **Every rung prints its own count; this
+(the `.build` lock forbids concurrency). **every rung prints its own count; this
 file deliberately quotes none of them except the two source pins below, because
-a copied number is a number that rots.** Read the count off the run.
+a copied number is a number that rots.** read the count off the run.
 
-1. `swift build` — the build-tool plugins regenerate `Assets+Generated.swift`,
-   `IconLibrary.swift`, `DesignTokens+Generated.swift`,
-   `SheetClass+Generated.swift`, `PageScope+Generated.swift`.
+1. `swift build` — the build-tool plugins regenerate the generated sources
+   (`Assets+Generated.swift`, `ClientFeatureNames+Generated.swift`,
+   `ClientAssets+Generated.swift`, `IconLibrary.swift`,
+   `DesignTokens+Generated.swift`, `SheetClass+Generated.swift`,
+   `PageScope+Generated.swift`).
 2. `swift test --no-parallel` — the unit/contract gate (see *Build & test* for
    the re-count).
 3. `swift package --disable-sandbox plugin gate smoke` — served bytes, page
-   signatures, CSP, and the **27** pinned interactive components.
+   signatures, CSP, and the **16** pinned interactive components.
 4. `swift package --disable-sandbox plugin gate fullstack-smoke` — live WS
    round-trips (click/echo/redirect/optimistic).
 5. `node designer/browser-smoke.mjs` — real-DOM layout gate, headless
@@ -257,12 +387,12 @@ a copied number is a number that rots.** Read the count off the run.
 14. `node designer/theme-default-probe.mjs` + `engine-theme-default-probe.mjs`
     — the typed-theme and engine theme-default contracts on computed style.
 
-Plus the **byte pin**: the showcase artifact renders **176,238 bytes**; a
+plus the **byte pin**: the showcase artifact renders **172,697 bytes**; a
 docs-only change must not move it (asserted in-process by the showcase byte-pin
-suite). Re-measure with
+suite, `Tests/WebUITests/ShowcaseWiringTests.swift`). re-measure with
 `wc -c < designer/previews/showcase.html` after a `showcase` regeneration.
 
-- After a CSS/component change, regenerate the showcase and confirm it shows
+- after a CSS/component change, regenerate the showcase and confirm it shows
   the change in **both** light and dark.
 - `swift package plugin budget` before shipping any asset or JS edit.
 
@@ -270,5 +400,6 @@ suite). Re-measure with
 
 `AGENTS.md` is authoritative for build/test/verbs/pitfalls; `Documentation/*`
 covers `ASSEMBLY.md` (stage map), `API.md`, `DESIGN_SYSTEM.md`, `CHARTS.md`,
-`ICONS.md`, `ISLANDS.md`, `ARCHITECTURE.md`. **Consumers** of the public API →
-`webui-design-system`.
+`ICONS.md`, `ISLANDS.md`, `ARCHITECTURE.md`, `AUTH_SESSIONS.md`, `BEHAVIOUR.md`,
+`GETTING_STARTED.md`, `UPLOAD.md`, `PASSKEYS.md`, `OFFLINE_SYNC.md`. **Consumers**
+of the public API → `webui-design-system`.
