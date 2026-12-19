@@ -10,10 +10,11 @@ snapshot the page already carries. use an ordinary component (the websocket even
 when the work needs server state or persistence: the server stays authoritative, and a
 round trip is the correct price.
 
-this guide is the end-user contract. the machinery lives in
-`Sources/WebUIWire/` (the shared leaf both sides build against),
-`Sources/WebUIWire/Island.swift` (the protocols and the wire contract),
-`Sources/WebUI/Island.swift` (the mount view and the region emitter),
+this guide is the end-user contract, both for islands authored in this package and for a
+**consumer package outside no-webui** that depends on its published products and ships
+its own island (§3). the machinery lives in `Sources/WebUIWire/` (the shared leaf both
+sides build against), `Sources/WebUIWire/Island.swift` (the protocols and the wire
+contract), `Sources/WebUI/Island.swift` (the mount view and the region emitter),
 `Sources/WebUIClientRuntime/` (the wasi entry harness), one target per capability, and
 the engine's island block in `designer/assets/webui-engine.js`.
 
@@ -25,38 +26,56 @@ an island is four declarations, and nothing else:
 
 | declaration | lives in | what it is |
 |---|---|---|
-| `WebUIWire` | `Sources/WebUIWire/` | the shared leaf: `ViewNode`, `ElementBuilder`, the primitive views, `ActionKey`/`ActionPart`/`DecodableAction`, `ClassName`. both the host (`import WebUI`) and an island artifact build against it, so the island's markup and the page's markup are one DSL |
+| `WebUIWire` | `Sources/WebUIWire/` | the shared leaf: `ViewNode`, `ElementBuilder`, the primitive views, `ActionKey`/`ActionPart`/`DecodableAction`, `ClassName`, `ClientCapabilities`, `WebUIAsset`, the payload codecs. both the host (`import WebUI`) and an island artifact build against it, so the island's markup and the page's markup are one DSL |
 | `Island` | `WebUIWire` | a region's output as a pure function of its input |
 | `InteractiveIsland` | `WebUIWire` | a region that holds client-side state and steps it locally, with no websocket frame |
 | `IslandView<I>` | `WebUI` | the one mount view; the initializer selects static/typed/interactive |
 
-`WebUI` re-exports `WebUIWire` (`@_exported`), so `import WebUI` names all four
-without a second import, and a file that imports only the leaf still compiles the
-island's `body`. the protocol lives in the wire rather than in `WebUI` because an
-artifact links only the shared layer — `WebUI` links swift-log and cannot join an
-embedded wasm build.
+`WebUI` re-exports `WebUIWire` (`@_exported`), and `WebUIServer` does too, so `import
+WebUI` names all four without a second import, and a file that imports only the leaf
+still compiles the island's `body`. the protocol lives in the wire rather than in
+`WebUI` because an artifact links only the shared layer — `WebUI` links swift-log and
+cannot join an embedded wasm build.
 
 ### `Island`
 
 ```swift
 public protocol Island: Sendable {
 	associatedtype Input: IslandPayloadEncodable & IslandPayloadDecodable = String
+	associatedtype Styles: StyleScope = EmptyStyleScope
 	static var name: String { get }
 	static var resizes: Bool { get }
+	static var capabilities: ClientCapabilities { get }
+	static var schemaVersion: UInt16 { get }
+	static var handle: IslandHandle { get }
 	static func body(_ input: Input, width: Int?) -> ViewNode
 }
 ```
 
 - `Input` defaults to `String`, and the default is the engine's json `{"input": …}`
   mount envelope — the wire every 4.x string island already ships. a typed payload
-  rides a versioned binary frame instead (§4).
+  rides a versioned binary frame instead (§5).
+- `Styles` defaults to `EmptyStyleScope`: the closed catalog of styles `body` can
+  render. naming a scope is what lets the host document ship every rule the island
+  might address, including a branch the server's first render did not take.
 - `name` is the **capability grant**. the engine fetches `/__assets/webui-<name>.wasm`
   only for a name the page's emitted config grants, so a declaration is also a
   permission. an empty name is never granted.
-- `resizes` is the **client re-render loop**. `false` (the extension default) renders
+- `resizes` is the **client re-render loop**. `false` (the protocol default) renders
   once at mount. `true` emits `data-webui-island-resize="true"`, which the engine
   watches with a `ResizeObserver` and re-renders at the measured container width — on
   mount and on every resize.
+- `capabilities` is the **hostcall grant**, `[]` by default: an ordinary island reaches
+  no host door and exports only the five-export wire. declaring one makes
+  `IslandEntry.run` install the client ABI and is what the island plugin audits the
+  artifact's `webui_*` imports against. the vocabulary is six options —
+  `.domOps`, `.graphics`, `.sync`, `.storage`, `.input`, `.worker` (`ClientCapabilities`,
+  `Sources/WebUIWire/ClientCapabilities.swift`).
+- `schemaVersion` is the payload schema written into the typed frame header: `0` by
+  default (the legacy wire) on `Island`, `1` on `InteractiveIsland`.
+- `handle` is the island's identity as a value (`IslandHandle(name:capabilities:resizes:)`):
+  the grant, the artifact url and the flags, derived from `name`/`capabilities`/`resizes`
+  by default.
 - `body(_:width:)` returns a `ViewNode`. `width` is the measured container width in css
   pixels, or `nil` when unknown — always `nil` on the server, where no layout has
   happened. a resizable conformer must render a legible default layout without one; a
@@ -67,13 +86,21 @@ public protocol Island: Sendable {
 ```swift
 public protocol InteractiveIsland: Sendable {
 	associatedtype Input: IslandPayloadEncodable & IslandPayloadDecodable = String
+	associatedtype Styles: StyleScope = EmptyStyleScope
 	associatedtype State: Sendable
-	associatedtype Action: DecodableAction
+	associatedtype Action: DecodableAction = Never
 	static var name: String { get }
 	static var resizes: Bool { get }
+	static var capabilities: ClientCapabilities { get }
+	static var schemaVersion: UInt16 { get }
+	static var handle: IslandHandle { get }
+	static var syncRoom: String? { get }
+	static var syncPeer: UInt32 { get }
 	static func initialState(from input: Input) -> State
 	static func reduce(_ state: inout State, action: Action)
 	static func body(_ state: State, width: Int?) -> ViewNode
+	static func handle(_ event: HostEvent, state: inout State, host: inout some HostSink)
+	static func render(_ state: State, host: inout some HostSink)
 }
 ```
 
@@ -81,7 +108,12 @@ a static island renders once and is done. an interactive one keeps a value of `S
 per **region**, on the client, and steps it with actions the page tags. `reduce` is the
 only mutation door — there is no settable state and no callback — so the client's
 transitions are exactly the function a test drives, and a reducer that ignores an action
-leaves the region's bytes unchanged.
+leaves the region's bytes unchanged. `Action` defaults to `Never`: an island that steps
+state only from binary host events (`handle(_:state:host:)`, called by the client ABI's
+event/frame hooks) names no action type and writes no reducer. `render(_:host:)` paints
+the host's side of the region for a canvas flush or an accessibility mirror; both
+defaults are empty. `syncRoom`/`syncPeer` name the WUI2 collaboration room a
+collaborative island joins when its grant includes `.sync` (`nil` by default).
 
 the action vocabulary is the one the router already speaks: `ActionPart` / `ActionKey` /
 `DecodableAction` live in `WebUIWire`, so an island's control and a server-routed
@@ -101,7 +133,7 @@ initializer carries the protocol it needs, because a static and an interactive i
 share the mount view without sharing a protocol:
 
 ```swift
-public struct IslandView<I>: View {
+public struct IslandView<I>: ArenaBackedView {
 	public init(_ type: I.Type, input: String) where I: Island, I.Input == String
 	public init(_ type: I.Type, input: I.Input) where I: Island
 	public init(_ type: I.Type, input: String) where I: InteractiveIsland, I.Input == String
@@ -155,7 +187,7 @@ public enum GreetingIsland: Island {
 
 	/// the region: the input, escaped, in the page's own component vocabulary.
 	public static func body(_ input: String, width: Int?) -> ViewNode {
-		Span(class: "island__msg") { Text("hello, \(input)") }.viewNode
+		Span { Text("hello, \(input)") }.viewNode
 	}
 }
 ```
@@ -169,9 +201,9 @@ public enum ProbeIsland: Island {
 
 	public static func body(_ input: String, width: Int?) -> ViewNode {
 		let canvas = max(160, min(width ?? 320, 4096))
-		return Div(class: "island island--probe") {
-			Span(class: "island__msg") { Text(input) }
-			Span(class: "island__width") { Text("\(canvas)px") }
+		return Div(class: "island") {
+			Span { Text(input) }
+			Span { Text("\(canvas)px") }
 		}.viewNode
 	}
 }
@@ -193,11 +225,11 @@ struct WebUIGreetingIsland {
 ```
 
 `IslandEntry` (in `WebUIClientRuntime`) owns the wasi plumbing — the input and frame
-buffers, utf-8 decode, the five standard exports (§5), and the mount-envelope decode —
+buffers, utf-8 decode, the five standard exports (§6), and the mount-envelope decode —
 so a product's `main` is one unconditional line with no `#if os(WASI)` at the call site:
 the conditional lives inside `run`, which compiles to a no-op on a host build. a
 *capability* product adds no export of its own — its surface is exactly the wire ∪ ABI
-set — while a static island may keep one (the grant-less validate island's
+set — while a static island (an empty grant) may keep one (the validate island's
 `webui_validate`), declared as a single `@_expose(wasm, …)` function.
 
 ### step 3 — the manifest
@@ -212,7 +244,9 @@ set — while a static island may keep one (the grant-less validate island's
 
 the target's name is what the plugin discovers (every target whose name ends in
 `Island`) and what it derives the capability name from — `WebUIGreetingIsland` becomes
-`greeting` (§5).
+`greeting` (§6). in a package outside no-webui the dependencies are product edges
+(`.product(name: "WebUIClientRuntime", package: "no-webui")`) and the shared module is
+declared in `webui-islands.json` — see §3.
 
 ### step 4 — the page
 
@@ -233,8 +267,8 @@ swift package --disable-sandbox plugin wasm-island --all
 ```
 
 then rebuild the host once (`swift build`): the embed plugin reads the manifest and
-generates `WebUIIslandAssets` into every target that depends on `WebUIServer`, so
-serving is two lines.
+generates `WebUIIslandAssets` into every target in the package graph that depends on
+`WebUIServer` and has `WebUIEmbedPlugin` attached, so serving is two lines.
 
 ```swift
 let assets = WebUIIslandAssets.all          // both routes per island
@@ -245,7 +279,188 @@ WebUIDocument(
 )
 ```
 
-## 3. worked example — an interactive island, end to end
+## 3. consuming from a package outside no-webui
+
+a consumer package — an external package, or any downstream package with a dependency
+on `no-webui` — builds, embeds and serves its own islands through the same products and
+plugin. nothing in the flow requires the source to live inside this repo. the tested
+reference is the external canary fixture in the hardening run (`.hermes/hardening-runs/…/external-canary`):
+it resolved `no-webui` as a path dependency, cross-built two islands, embedded them and
+built with `WEBUI_REQUIRE_ISLANDS=1`.
+
+### the consumer's manifest
+
+the package depends on `no-webui` and names the **products** it consumes — never the
+internal targets — for each layer it touches: `WebUIWire` for a capability module and a
+shared module, `WebUIClientRuntime` for an island product, `WebUIChartSpec` for the
+chart capability, `WebUI`/`WebUIServer` for the host. the host target attaches the
+build-tool plugin `.plugin(name: "WebUIEmbedPlugin", package: "no-webui")`; the command
+plugin (`wasm-island`) needs no attachment — it is invoked from the consumer's root
+through the dependency graph.
+
+```swift
+// Package.swift in the consumer package (outside no-webui)
+// swift-tools-version: 6.0
+import PackageDescription
+
+let package = Package(
+	name: "my-app",
+	platforms: [.macOS(.v15)],
+	dependencies: [
+		.package(path: "../no-webui"),               // or .package(url: …, from: …)
+	],
+	targets: [
+		// the consumer's own shared layer, declared in webui-islands.json
+		.target(
+			name: "MyShared",
+			dependencies: [
+				.product(name: "WebUIWire", package: "no-webui"),
+			]
+		),
+		// the capability module: a leaf over the shared layer
+		.target(
+			name: "MyCapability",
+			dependencies: [
+				.product(name: "WebUIWire", package: "no-webui"),
+				"MyShared",
+			]
+		),
+		// the island product: one IslandEntry.run over the capability
+		.executableTarget(
+			name: "MyGreetingIsland",
+			dependencies: [
+				.product(name: "WebUIClientRuntime", package: "no-webui"),
+				"MyCapability",
+			]
+		),
+		// the host: products + the embed build-tool plugin
+		.executableTarget(
+			name: "MyHost",
+			dependencies: [
+				.product(name: "WebUI", package: "no-webui"),
+				.product(name: "WebUIServer", package: "no-webui"),
+				.product(name: "WebUIHost", package: "no-webui"),
+				.product(name: "WebUIWire", package: "no-webui"),
+				"MyShared",
+			],
+			exclude: ["Assets"],
+			plugins: [
+				.plugin(name: "WebUIEmbedPlugin", package: "no-webui"),
+			]
+		),
+	]
+)
+```
+
+### the shared-module door — `webui-islands.json` and `--shared-module`
+
+the dependency graph audit treats a capability module as a leaf over the shared layer
+(§6). the built-in shared layer is fixed — `WebUIWire`, `WebUIClientRuntime`,
+`WebUICanvas`, `WebUISync`, `WebUIDesignSystemMacros` — so a consumer whose capability
+module imports its **own** shared module (`MyCapability` → `MyShared`) must declare that
+module as shared or the graph audit refuses the edge. there are two doors, unioned with
+the built-in set:
+
+1. the committed declaration file `<packageRoot>/webui-islands.json`, schema 1:
+
+```json
+{
+  "schema": 1,
+  "sharedModules": ["MyShared"]
+}
+```
+
+2. the per-invocation flag `--shared-module <Module>`, repeatable:
+
+```bash
+swift package --disable-sandbox plugin wasm-island --all --shared-module MyShared
+```
+
+the effective shared set is the built-in layer ∪ the declaration file ∪ every
+`--shared-module` flag. validation is strict and names the origin: an absent file
+yields `[]`; an unreadable file, a decode failure (`expected {"schema": 1,
+"sharedModules": ["Module"]}`) or an unknown schema is a usage error naming the file; a
+built-in named again is a no-op; a name ending in `Island` is refused as "an island
+product, not a shared module"; and any other name must be a target of this package, or
+the error says it "is not a target of this package" and lists the targets. a typo
+therefore cannot silently re-enable the leaf rule it was declared to satisfy.
+
+`WebUISync`'s and `WebUICanvas`'s place in the built-in set, and the consumer's
+declared module, are what let a capability module depend on shared code without the
+edge reading as capability-to-capability. the canary proves both directions: without
+`webui-islands.json` (and no flag) the verb exits 1 with
+`capability module CanaryCapabilities depends on capability module CanaryShared —
+capability modules are leaves`; with the file — or with
+`--shared-module CanaryShared` — the same build exits 0.
+
+### the chart island from an exported product
+
+`WebUIChartSpec` is an **exported library product** of `no-webui`
+(`.library(name: "WebUIChartSpec", targets: ["WebUIChartSpec"])` in `Package.swift`),
+so a consumer builds the chart island without naming any internal target. the
+consumer's package declares:
+
+```swift
+.executableTarget(
+	name: "WebUIChartIsland",
+	dependencies: [
+		.product(name: "WebUIClientRuntime", package: "no-webui"),
+		.product(name: "WebUIChartSpec", package: "no-webui"),
+	]
+),
+```
+
+and its one-line entry imports the product directly:
+
+```swift
+// Sources/WebUIChartIsland/main.swift
+import WebUIClientRuntime
+import WebUIChartSpec
+
+IslandEntry.run(ChartIsland.self)   // derives name "chart" == ChartIsland.name
+```
+
+`ChartIsland` is public in `WebUIChartSpec` (`Sources/WebUIChartSpec/ChartIsland.swift`)
+and conforms to `InteractiveIsland` with `Input = ChartSpec`; `IslandEntry.run` resolves
+the typed interactive overload on that conformance. on the host side `import WebUIChart`
+re-exports `WebUIChartSpec` (`@_exported`), so `Chart(spec).island(interactive:)` needs
+only the `WebUIChart` product — but `IslandView` itself is not re-exported through
+`WebUIChart`; import `WebUI` when a file spells the view type.
+
+### build, embed, serve in the consumer
+
+```bash
+# in the consumer package root (outside no-webui)
+swift package --disable-sandbox plugin wasm-island --all
+# -> the consumer's own .build/out/…/<Product>.wasm and .build/wasm-islands/IslandsManifest.json
+
+swift package --disable-sandbox plugin wasm-island --all --shared-module MyShared   # per-invocation shared module
+
+WEBUI_REQUIRE_ISLANDS=1 swift build   # release build: fails if the manifest is missing
+```
+
+the command plugin is reached through the dependency graph, with the consumer's package
+root as `<packageRoot>` for both `webui-islands.json` and the manifest. `WebUIEmbedPlugin`
+attached to the host target generates `WebUIIslandAssets` from the consumer's manifest
+(typed on the unified `WebUIAsset`), and the host serves it exactly as an in-package host
+does:
+
+```swift
+import WebUIServer
+
+let _: [WebUIAsset] = WebUIIslandAssets.all
+let config = WebUIServerConfig(assets: WebUIIslandAssets.all)
+let page = WebUIDocument(
+	…,
+	runtimeConfig: RuntimeConfig(islandURLs: WebUIIslandAssets.urls),
+	…
+)
+```
+
+`WEBUI_REQUIRE_ISLANDS=1` turns a missing manifest into a build failure naming the
+`wasm-island` command, which is what the canary's release build asserted.
+
+## 4. worked example — an interactive island, end to end
 
 the reference implementation is `Sources/WebUIIslandFixtures/CounterIsland.swift` +
 `Sources/WebUICounterIsland/main.swift`; the page mounts it with
@@ -262,6 +477,7 @@ public enum CounterIsland: InteractiveIsland {
 	public typealias Action = CounterIslandAction
 
 	public static let name = "counter"
+	public static let handle = IslandHandle(name: name)
 
 	/// the region starts at the input's count, or 0 when it is not a number.
 	public static func initialState(from input: String) -> Int {
@@ -278,8 +494,8 @@ public enum CounterIsland: InteractiveIsland {
 
 	/// the region. the button carries `data-island-action` and nothing else.
 	public static func body(_ state: Int, width: Int?) -> ViewNode {
-		Div(class: "island island--counter") {
-			Span(class: "island__msg") { Text("count \(state)") }
+		Div(class: "island") {
+			Span { Text("count \(state)") }
 			Button("+1", class: "button", type: .button)
 				.islandAction(CounterIslandAction.increment)
 		}.viewNode
@@ -336,7 +552,7 @@ dispatch installed; a plain `Island` gets the renderer alone and
 4. the engine sanitizes the fragment and swaps it into the region, and re-renders
    nothing else. no websocket frame is sent.
 
-## 4. typed payloads — `@IslandPayload`, `IslandWriter`, `IslandReader`
+## 5. typed payloads — `@IslandPayload`, `IslandWriter`, `IslandReader`
 
 a string island parses its input out of a json args object. a **typed** island ships the
 input as a versioned binary frame instead: encoded once on the server, carried through
@@ -402,22 +618,24 @@ platform cannot hold (`Int(exactly:)`) instead of truncating it.
 
 the cursors are public, and a hand-written codec is still allowed where the macro does
 not fit: `IslandWriter` is a bounds-checked big-endian writer that also *measures*
-(`IslandWriter()` with no destination runs the same code and reports the exact byte
-length), and `IslandReader` is a bounds-checked reader that throws a typed
+(`IslandWriter()` with no destination runs the same code and reports `count` — the exact
+byte length), and `IslandReader` is a bounds-checked reader that throws a typed
 `IslandCodecError` (`truncated`, `invalidBool`, `invalidPresence`, `invalidUTF8`,
-`lengthExceedsRemaining`, `valueOutOfRange`, `invalidEnumCase`, `trailingBytes`). typed
-throws on both (`throws(IslandCodecError)`) keep the embedded build free of `any Error`,
-which that runtime does not carry.
+`lengthExceedsRemaining`, `valueOutOfRange`, `invalidEnumCase`, `invalidRange`,
+`trailingBytes`) with the byte offset the failure is anchored at. typed throws on both
+(`throws(IslandCodecError)`) keep the embedded build free of `any Error`, which that
+runtime does not carry.
 
 decoding is **all-or-nothing**: a short buffer, a length that exceeds the bytes left, a
-malformed bool, an invalid utf-8 run, or an enum raw value with no case throws, and the
-buffer-level door turns that into `nil` — the region then keeps its server-rendered
-fallback. trailing bytes are rejected by `finish()`, never ignored.
+malformed bool, an invalid utf-8 run, an inverted or non-finite closed range, or an enum
+raw value with no case throws, and the buffer-level door turns that into `nil` — the
+region then keeps its server-rendered fallback. trailing bytes are rejected by
+`finish()`, never ignored.
 
 ### the envelope
 
 ```
-frame   := magic "WUI1" | u16be version | u16be reserved | u32be payload length | payload
+frame   := magic "WUI1" | u16be version | u16be schema | u32be payload length | payload
 payload := the value's IslandPayloadEncodable bytes, exactly payload length
 ```
 
@@ -427,13 +645,18 @@ mount envelope exactly as it does for a string island. **no javascript knows wha
 frame is**, which is why the typed door cost zero engine bytes. the header exists so a
 stale cached artifact and a fresh page cannot disagree about the payload layout: a
 version mismatch is a clean fallback (`IslandEnvelope.decodeMount` → `nil` → empty
-frame → the engine keeps the fallback), not a decoder reading garbage.
+frame → the engine keeps the fallback), not a decoder reading garbage. the second word
+is the frame format's version (`1`); the third is the island's payload `schemaVersion`
+(`0` legacy by default on `Island`, `1` on `InteractiveIsland`) — a decoder expecting a
+schema refuses a frame that carries another.
 
 ### the chart island — `ChartIsland`
 
 the chart is the tree's reference *typed interactive* capability.
 `WebUIChartSpec.ChartIsland` (`Sources/WebUIChartSpec/ChartIsland.swift`) is an
-`InteractiveIsland` whose input is the whole chart declaration:
+`InteractiveIsland` whose input is the whole chart declaration, and `WebUIChartSpec` is
+an exported library product (`import WebUIChartSpec`,
+`.product(name: "WebUIChartSpec", package: "no-webui")`, §3):
 
 ```swift
 public enum ChartIsland: InteractiveIsland {
@@ -454,12 +677,12 @@ public enum ChartIsland: InteractiveIsland {
   `Sources/WebUIChartSpec/ChartWire.swift`. the codec is **hand-written, not
   `@IslandPayload`-generated**: the declaration carries a discriminated nine-case
   mark union, which the macro's stored-property grammar does not model. the wire
-  rules are the macro's, spelled explicitly — fixed-width big-endian scalars, one
-  tag byte per enum case (eighteen tag tables), a presence tag per optional, a u16
-  element count per array, and a key-sorted dictionary. every unknown tag, bad
-  presence byte, truncated buffer, and trailing byte throws `IslandCodecError`;
-  the buffer-level door turns that into `nil`, so a stale artifact degrades to the
-  server-rendered fallback instead of reading garbage.
+  rules are the macro's, spelled explicitly — fixed-width big-endian scalars, a tag
+  byte per enum case, a presence tag per optional, a u16 element count per array, and
+  a key-sorted dictionary. every unknown tag, bad presence byte, truncated buffer, and
+  trailing byte throws `IslandCodecError`; the buffer-level door turns that into `nil`,
+  so a stale artifact degrades to the server-rendered fallback instead of reading
+  garbage.
 - **the loop.** `resizes == true` emits `data-webui-island-resize="true"`, so the
   engine's `ResizeObserver` re-invokes the region renderer at each measured
   container width. `body(_:width:)` calls `ChartSpec.resolve(widthOverride:)` at
@@ -477,11 +700,11 @@ public enum ChartIsland: InteractiveIsland {
   `IslandView<ChartIsland>`; the declaration is the view's `input`, so mounting a
   chart is one modifier and no payload plumbing.
 
-## 5. the artifact contract
+## 6. the artifact contract
 
 ### the five exports
 
-every artifact exports the same five symbols, unconditionally:
+every island artifact exports the same five symbols, unconditionally:
 
 | export | signature | what it is |
 |---|---|---|
@@ -496,15 +719,51 @@ set, zero per-product branching: a static island installs no dispatch, and
 `webui_dispatch_event` then returns `0` — which the engine reads exactly as it reads a
 missing export, i.e. leave the region alone.
 
-a *capability* island's export set is exactly the wire set or the wire ∪ ABI set: the
-export audit parses the product's own sources and fails the cross-build with a named
-error when a per-app `@_expose` (`webui_editor_call`, `webui_sheet_call`, …) rides beside
-them. a static island (an empty grant) may keep one export of its own — the reference
-product's `webui_validate` — because it names no host door for the grant audit to
-cover. a fifth *wire* export nobody declared is still a wire change that belongs in
-source, and a new capability is covered automatically.
+a product whose grant is non-empty additionally links the **client ABI**: eight
+declarations in `WebUIWire` (`ClientABI`), compiled only behind `-DWEBUI_CLIENT_ABI`
+and exported only for that product —
 
-### building — `wasm-island --all`
+`webui_alloc`, `webui_free`, `webui_boot`, `webui_frame`, `webui_event`, `webui_pump`,
+`webui_alloc_table`, `webui_worker_exec`.
+
+`abiSurface(for:)` is the required ABI surface for a grant: the eight above minus
+`webui_worker_exec` unless the grant contains `.worker` (the plugin defines
+`WEBUI_CLIENT_WORKER` only then).
+
+### the export audit
+
+the export audit runs on the artifact that ships and pins two legal shapes:
+
+- an **island artifact** (its dependency closure links `WebUIClientRuntime`) exports the
+  five-export wire when its grant is empty, or wire ∪ `abiSurface(for:)` when the grant
+  is non-empty;
+- a **kernel artifact** (leaf-only, no island runtime) exports `abiSurface(for:)` and
+  nothing else, and must declare **at least one capability** — a kernel with an empty
+  grant fails the cross-build.
+
+`memory` and `_start` are the wasm/wasi baseline and are expected but not declared in
+source. the runtime's `@_expose` names are cross-checked against the wire set and the
+leaf's against the ABI set, so those two can never drift silently. a **capability
+island may not add a per-app `@_expose`**: the expected surface is exactly wire (5) or
+wire ∪ ABI (7, plus `webui_worker_exec` when `.worker` is granted), so an extra symbol
+(`webui_editor_call`, `webui_sheet_call`, the `webui_worker_pump`/`webui_worker_result`
+pair, …) fails the cross-build naming the extra symbol — the grant audit could not
+cover such a door. a **static island** (an empty grant) is exempt because it names no
+host door: the reference product keeps its own `webui_validate` export. a capability
+product is covered automatically — the export set is derived from its grant, with no
+per-product exception list.
+
+the **import audit** is the other half of the grant: every `webui_*` import in the
+built artifact must be in a declared namespace, declared in
+`Sources/WebUIWire/HostCalls.swift`, and covered by a capability the product declares;
+an uncovered import fails the build that produced it.
+
+### building — `wasm-island`
+
+```bash
+swift package --disable-sandbox plugin wasm-island [--all] [--product <Product>[=<name>]]
+  [--sdk <id>] [--output <path>] [--no-strip] [--shared-module <Module>]...
+```
 
 ```bash
 swift package --disable-sandbox plugin wasm-island --all
@@ -512,34 +771,58 @@ swift package --disable-sandbox plugin wasm-island --all
 swift package --disable-sandbox plugin wasm-island --product WebUIGreetingIsland
 # override the manifest name when the derivation is not what you want:
 swift package --disable-sandbox plugin wasm-island --product WebUIGreetingIsland=hello
+# declare a consumer shared module for this invocation (repeatable):
+swift package --disable-sandbox plugin wasm-island --all --shared-module MyShared
 ```
 
 `--all` is the default: every target whose name ends in `Island` is discovered and built
 in sorted order, into one `.build/wasm-islands/IslandsManifest.json`. `--no-strip` keeps
 the name table and DWARF for readable devtools stack traces (custom sections are stripped
 by default). `--sdk` overrides sdk detection; otherwise the highest `*_wasm-embedded` id
-in `swift sdk list` wins.
+in `swift sdk list` wins. `--output` names a single artifact (refused with several
+products). `--shared-module <Module>` adds to the shared layer for this run; the
+committed form is `<packageRoot>/webui-islands.json` (§3).
 
-before it spends a cross-build the verb audits the dependency graph, and after it audits
-symbols and exports. all three fail the build that produced the violation:
+before it spends a cross-build the verb audits the dependency graph; after it audits
+symbols, imports and exports. every violation fails the build that produced it:
 
-- **graph shape.** a capability module is a leaf — it may depend only on the shared
-  layer; a product owns at most one capability module; a shared module never depends on a
-  capability module. without these the symbol audit's "foreign" set is
-  self-referential: an accidental edge would fold the leaked module into the product's
-  own closure and the gate would call the leak legitimate.
+- **graph shape.** three rules over the package's own targets, with `shared` = the
+  built-in layer ∪ `webui-islands.json` ∪ `--shared-module` flags, and `capability` =
+  the union of every island product's closure intersected with the package's target
+  names, minus `shared`, minus the island products themselves:
+  - **r1 — a capability module is a leaf**: it may depend only on the shared layer; a
+    capability module depending on another capability module fails
+    (`capability module X depends on capability module Y — capability modules are leaves`).
+  - **r2 — a product owns at most one capability module, or at most as many as it
+    grants**: the check is `owned.count <= 1 || owned.count <= grant.count`, so a
+    single-feature island owns at most one capability module while an app-scoped
+    multi-feature workspace product may own several — never more than the capabilities
+    it declares (`owned.count <= 1 || owned.count <= grant.count`; a workspace product
+    links only what it grants).
+  - **r3 — a shared module never depends on a capability module**: the shared layer is
+    capability-free, built-in and consumer-declared alike.
+
+  without these the symbol audit's "foreign" set is self-referential: an accidental edge
+  would fold the leaked module into the product's own closure and the gate would call
+  the leak legitimate. the closure walk follows both `.target` and `.product` edges
+  (resolving a product through its targets), so a consumer island that reaches
+  `WebUIClientRuntime` through `.product(name: "WebUIClientRuntime", package:
+  "no-webui")` is classified as an island artifact, not a kernel.
 - **symbol audit** (on the unstripped artifact, where the name section still exists).
   every defined symbol's module must be shared or in this product's own closure; a
   foreign module fails the build. reads `llvm-nm`, resolved from `WEBUI_LLVM_NM`, the
   active toolchain, `xcrun`, or the installed toolchains.
-- **export audit** (on the artifact that ships). the exports must equal the canonical
-  five plus the product's own `@_expose` names.
+- **export audit** (on the artifact that ships). the surface must equal the shape its
+  grant and closure require, exactly (see "the export audit" above).
+- **import audit**. every `webui_*` import must be declared and covered by the
+  product's grant.
 
 two build-hygiene rules are enforced by the verb's structure: each sdk builds in its own
-scratch root (`.build/wasm-island-scratch/<sdk>`), because the plugin invocation holds
-the package `.build` lock and building into it would deadlock; and the cross-build goes
-through the swiftly shim, because the Xcode frontend cannot read the wasm sdk's prebuilt
-modules and lacks `swift-autolink-extract`.
+scratch root (`.build/wasm-island-scratch/<sdk>/plain` or `/abi` — the client-ABI flag
+flips per product), because the plugin invocation holds the package `.build` lock and
+building into it would deadlock; and the cross-build goes through the swiftly shim,
+because the Xcode frontend cannot read the wasm sdk's prebuilt modules and lacks
+`swift-autolink-extract`.
 
 ### the manifest
 
@@ -556,15 +839,19 @@ rebuild.
 no host build cross-builds anything. the `WebUIEmbedPlugin` build-tool plugin reads the
 manifest and generates `WebUIIslandAssets` into the build's plugin work directory, for
 every target in the package graph that depends on `WebUIServer` (the table is typed on
-`WebUIServer.WebUIAsset`, so the declared dependency is the only honest gate).
+the unified `WebUIAsset` — one type for every served asset, defined in the shared leaf
+`Sources/WebUIWire/WebUIAsset.swift` and re-exported by `WebUI` and `WebUIServer` — so
+the declared dependency is the only honest gate).
 
 ```swift
 WebUIIslandAssets.islands   // [Island] — name, asset, hashedPath, aliasPath, hashed, alias
-WebUIIslandAssets.all       // [WebUIAsset] — register these on the server config
+WebUIIslandAssets.all       // [WebUIAsset] — both routes per island; register on the server config
 WebUIIslandAssets.urls      // [String: String] — name → hashed route, for RuntimeConfig
 ```
 
-each island answers **twice**:
+`WebUIIslandAssets.all` is `islands.flatMap { [$0.hashed, $0.alias] }`: the hashed
+registration (`immutable`, one year) and the alias (`no-store`) for each island. each
+island answers **twice**:
 
 | route | cache | who asks for it |
 |---|---|---|
@@ -601,6 +888,10 @@ prefix and an `Island` suffix, then camelCase → kebab-case:
 | `WebUICounterIsland` | `counter` |
 | `WebUIValidateIsland` | `validate` |
 | `WebUIWidthProbeIsland` | `width-probe` |
+| `WebUICanvaWorkspaceIsland` | `canva-workspace` |
+| `WebUISignatureIsland` | `signature` |
+| `WebUIWorkspacesIsland` | `workspaces` |
+| `WebUIEditorIsland` | `editor` |
 
 **the two must agree**: `Island.name` and the derived capability are the same string, or
 the region names a grant nobody fetches and stays `unmapped`. when the derivation is not
@@ -617,7 +908,7 @@ path), which is why the empty table is the default and the gate is opt-in:
 WEBUI_REQUIRE_ISLANDS=1 swift build   # release build: a host that mounts no island fails
 ```
 
-## 6. what the engine does at mount time
+## 7. what the engine does at mount time
 
 for each `[data-webui-island]` region the page's config grants:
 
@@ -644,50 +935,40 @@ losing what the user did.
 mounted island html is inert, at boot and after a patch alike. `data-island-action` is
 the island's own door and is the one exception. (`Documentation/BEHAVIOUR.md`.)
 
-## 7. cost — the per-file ceiling and what the arena walk costs
+## 8. cost — the per-file ceiling and what the arena walk costs
 
 `swift package plugin budget` fails when any artifact exceeds its pinned ceiling (the
 ceiling is per file; absence is reported, never failed — islands are opt-in). the
-default is **400,000 bytes**; `WebUIChartIsland.wasm` carries its own pin of
-**700,000 bytes**. the pins are not size targets: they are regression tripwires a few
-percent above the measured artifact.
+default is **400,000 bytes**; each artifact whose legitimate size exceeds it carries a
+per-artifact pin in `Plugins/WebUIBudgetPlugin/WebUIBudgetPlugin.swift`, set to the
+smallest hundred strictly above the measured value. the pins are regression tripwires,
+not size targets.
 
-measured on this tree (`plugin wasm-island --all`, stripped, with the full `WebUIWire`
-DSL linked):
+measured on this tree (`wasm-island --all`, stripped, with the full `WebUIWire` DSL
+linked; the barrier run at the wave-3 freeze):
 
 | island | product | raw | gzip | ceiling |
 |---|---|---|---|---|
-| `width-probe` | `WebUIWidthProbeIsland` | 350,753 | 147,922 | 400,000 |
-| `validate` | `WebUIValidateIsland` | 358,202 | 150,988 | 400,000 |
-| `counter` | `WebUICounterIsland` | 382,307 | 158,868 | 400,000 |
-| `chart` | `WebUIChartIsland` | 674,290 | 254,656 | 700,000 |
-| `canva-workspace` | `WebUICanvaWorkspaceIsland` | 442,599 | 185,038 | 450,000 |
-| `editor` | `WebUIEditorIsland` | 631,866 | 247,973 | 632,100 |
-| `workspaces` | `WebUIWorkspacesIsland` | 591,810 | 237,169 | 592,400 |
-
-**why the chart pin moved.** the chart artifact was pinned at 400,000 while it was a
-toy bar-loop. unifying it onto the real engine — the layout solver plus the full `WUI1`
-codec — put it at 675,862 bytes, 68.9% over that pin. stripping capability was not the
-answer, so the budget gate became per-artifact: the default stays 400,000 for the three
-lean islands and the chart is pinned at 700,000, ~3.6% above its measured size. the
-decomposition and the argument are recorded in
-`.hermes/plans/2026-12-04_130000-no-webui-chart-architecture-journal.md` §11.1; the
-number that justifies it is `WebUICounterIsland` at 383,978 — an island whose entire
-application is one counter already consumes 96% of the old pin, so the 400,000 figure
-described the toy renderer's world, not the engine's.
+| `width-probe` | `WebUIWidthProbeIsland` | 376,998 | 158,525 | 400,000 |
+| `validate` | `WebUIValidateIsland` | 384,028 | 161,210 | 400,000 |
+| `counter` | `WebUICounterIsland` | 411,088 | 170,797 | 414,300 |
+| `chart` | `WebUIChartIsland` | 700,840 | 267,590 | 707,000 |
+| `canva-workspace` | `WebUICanvaWorkspaceIsland` | 563,602 | 229,923 | 563,700 |
+| `signature` | `WebUISignatureIsland` | 454,349 | 190,248 | 454,900 |
+| `workspaces` | `WebUIWorkspacesIsland` | 669,802 | 264,410 | 674,600 |
+| `editor` | `WebUIEditorIsland` | 698,819 | 271,675 | 702,700 |
 
 **the `ViewNode` walk is the floor, not an accident.** 5.0's unified `Island.body ->
 ViewNode` replaced hand-built strings, and a rendered island now links the flat arena
-plus the shared attribute model. when the 5.0 surface landed, a probe that rendered
-*one* `Raw` node still stripped to **322,243 bytes**, so the arena walk — not any one
-capability — is most of a lean artifact, and no amount of trimming the attribute path
-gets an island back under 200,000: that would need a different embedded renderer, not a
-tweak. the 4.x string islands were ~164 KB because they never linked the DSL at all; the
-5.0 surface trades ~180 KB of artifact for markup that cannot drift from the page's.
+plus the shared attribute model. a probe that rendered *one* `Raw` node still stripped
+to 322,243 bytes at that surface's landing, so the arena walk — not any one capability
+— is most of a lean artifact; the 4.x string islands were ~164 KB because they never
+linked the DSL at all. the 5.0 surface trades ~180 KB of artifact for markup that
+cannot drift from the page's.
 
 gzip runs 38–42% of raw and is what the host serves to a browser that accepts it.
 
-## 8. embedded Swift — what the compiler refuses
+## 9. embedded Swift — what the compiler refuses
 
 an island compiles with the **embedded** stdlib, which is a different, smaller language
 subset. these are the signatures the compiler actually emits, and each one has one fix:
@@ -714,16 +995,25 @@ the old `WebUIIslandWireRAW` product is gone. `RAW` uses `Codable`, which is
 unavailable in embedded Swift, so a *fixed-layout* payload can cross the boundary
 through rawdog's encode/decode while a variable-length one uses `@IslandPayload`.
 
-## 9. gotchas
+## 10. gotchas
 
-- **one capability per artifact.** a product owns one capability module; extra exports
-  (`webui_validate`) belong to that product. two capabilities wanting the same logic
-  share the *code*, not the artifact. the build gate enforces the graph shape.
+- **capability modules are leaves; a product links only what it grants.** a product
+  owns one capability module, or several when it is a multi-feature workspace product
+  that declares at least that many capabilities (`owned.count <= 1 || owned.count <=
+  grant.count`, §6). two capabilities wanting the same logic share the *code* through a
+  shared module (declared in `webui-islands.json` or `--shared-module`), not the
+  artifact. the build gate enforces the graph shape.
 - **`Island.name` must equal the derived capability.** `name = "width-probe"` fetches
   `/__assets/webui-width-probe.<sha8>.wasm`. a mismatch is a silent `unmapped`, and the
   console warning names the fetch that failed, not the mismatch.
 - **the island targets stay Foundation-free.** a `Foundation` import in any capability
   target breaks the wasm build; `WebUIWire` and `WebUIClientRuntime` never import it.
+- **a consumer's shared module must be declared.** a capability module importing a
+  consumer target needs that target in `webui-islands.json` (`{"schema": 1,
+  "sharedModules": ["MyShared"]}`) or `--shared-module MyShared`; without it the leaf
+  rule fails the cross-build. only targets of the declaring package qualify — the file
+  and flag name the consumer's own modules, not built-ins (a built-in named again is a
+  no-op).
 - **width is a client fact.** never trust a width for anything but layout; the server
   render has none, and `nil` must render a legible default.
 - **an interactive island's state is client-only and per region.** a reload re-seeds from
@@ -740,7 +1030,7 @@ through rawdog's encode/decode while a variable-length one uses `@IslandPayload`
   build. `plugin wasm-island --all` writes the manifest; the next `swift build` picks it
   up. a host built before the cross-build serves the alias route to nothing.
 
-## 10. verification
+## 11. verification
 
 | gate | asserts |
 |---|---|
@@ -750,7 +1040,8 @@ through rawdog's encode/decode while a variable-length one uses `@IslandPayload`
 | `swift test --filter IslandEnvelopeTests` | the frame header, version refusal, all-or-nothing decode, `decodeMount`'s width rule |
 | `swift test --filter IslandAssetEmbeddingTests` | manifest verification, and the empty-table degrade |
 | `swift test --filter ResizeContractTests` | region markup, byte-identity of the mount view, `width == nil` server-side |
-| `swift package plugin budget` | every shipped surface within its pinned ceiling (islands: 400,000 per file, `WebUIChartIsland.wasm` 700,000) |
+| `swift test --filter IslandPluginConsumerTests` | the plugin's consumer door: `--shared-module`, `webui-islands.json`, the product-dependency graph walk, and the frozen audit pins |
+| `swift package plugin budget` | every shipped surface within its pinned ceiling (islands: default 400,000 per file, plus the per-artifact pins in §8) |
 | `swift package --disable-sandbox plugin gate smoke` | the artifacts serve as `application/wasm`; the page pins its interactive count |
 | `swift package --disable-sandbox plugin gate fullstack-smoke` | live websocket round-trips beside the island regions |
 | `node designer/browser-smoke.mjs` | real-browser mount at measured width, resize re-render, a zero-WS interactive click, non-flagged isolation, patch re-mount |
