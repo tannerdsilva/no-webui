@@ -10,7 +10,7 @@
 # forced it. `Tests/WebUITests/FrozenSurfaceTests.swift` fails when this
 # file and a fresh extraction diverge, naming every added and removed symbol.
 #
-# re-measured 2026-12-18: 11446 symbols across 12 modules.
+# re-measured 2026-12-19: 11494 symbols across 12 modules.
 
 ## WebUIWire
 
@@ -1185,6 +1185,9 @@ Details.preserveOpen
 Details.summary
 Details.summaryAttributes
 Details.viewNode
+DiffExclusion
+DiffExclusion.attributeName
+DiffExclusion.attributeValue
 Directionality
 Directionality.init(rawValue:)
 Directionality.ltr
@@ -3675,6 +3678,7 @@ View.draft(id:seed:)
 View.drawerToggle(_:)
 View.dynamicStyle(_:_:)
 View.elementID(_:)
+View.excludedFromDiff()
 View.flag(_:when:)
 View.focusInto(_:)
 View.focusOnAppear(_:)
@@ -3734,6 +3738,7 @@ ViewNode.controlSize(_:)
 ViewNode.dynamicStyle(_:_:)
 ViewNode.elementID(_:)
 ViewNode.empty
+ViewNode.excludedFromDiff()
 ViewNode.idScope(_:)
 ViewNode.idScope(key:)
 ViewNode.isEmpty
@@ -3848,6 +3853,7 @@ WSIncoming.ping(token:)
 WSMessageError
 WSMessageError.malformed(_:)
 WSOutgoing
+WSOutgoing.document(lang:dir:)
 WSOutgoing.encode(to:)
 WSOutgoing.error(code:message:)
 WSOutgoing.jsonBytes
@@ -5182,12 +5188,6 @@ ErrorBoundary.content
 ErrorBoundary.fallback
 ErrorBoundary.init(content:fallback:)
 ErrorBoundary.render(into:)
-EventHandler
-EventHandlerModifier
-EventHandlerModifier.decorate(_:into:)
-EventHandlerModifier.event
-EventHandlerModifier.handler
-EventHandlerModifier.init(event:handler:)
 EventRouter
 EventRouter.begin(_:preservingRegistrations:)
 EventRouter.beginStrict(_:preservingRegistrations:)
@@ -5218,8 +5218,6 @@ EventRouter.on(_:in:_:)
 EventRouter.pendingFailure(in:)
 EventRouter.policy
 EventRouter.raisePendingFailure(in:)
-EventRouter.register(_:for:)
-EventRouter.register(_:for:in:)
 EventRouter.register(fallback:for:)
 EventRouter.register(fallback:for:in:)
 EventRouter.register(outcome:for:)
@@ -6152,7 +6150,6 @@ RenderContext.localized
 RenderContext.nextComponentID()
 RenderContext.nextElementID()
 RenderContext.register(fallback:for:)
-RenderContext.register(handler:for:)
 RenderContext.register(outcome:for:)
 RenderContext.resuming(_:session:)
 RenderContext.router
@@ -6212,7 +6209,6 @@ SessionKey.init(hash:)
 Set.strict
 Slider
 Slider.bounds
-Slider.init(value:in:step:id:disabled:onChange:)
 Slider.init(value:in:step:id:name:disabled:event:onChange:)
 Slider.init(value:in:step:id:name:event:)
 Slider.step
@@ -6227,12 +6223,6 @@ Source.viewNode
 SpacingAxis
 SpacingAxis.horizontal
 SpacingAxis.vertical
-StableIDEventHandlerModifier
-StableIDEventHandlerModifier.componentID
-StableIDEventHandlerModifier.decorate(_:into:)
-StableIDEventHandlerModifier.event
-StableIDEventHandlerModifier.handler
-StableIDEventHandlerModifier.init(componentID:event:handler:)
 State
 State.init(wrappedValue:)
 State.projectedValue
@@ -6371,13 +6361,9 @@ View.buttonStyle(_:)
 View.class(_:)
 View.clipShape(_:)
 View.contextMenu(menuItems:)
-View.control(elementID:on:fragments:)
 View.control(elementID:on:perform:)
-View.control(id:on:fragments:)
 View.control(id:on:perform:)
-View.control(target:on:fragments:)
 View.control(target:on:perform:)
-View.control(token:on:fragments:)
 View.control(token:on:perform:)
 View.cornerRadius(_:)
 View.dropPassthrough()
@@ -7036,12 +7022,14 @@ HTMLClassValidator.registerKnownPrefix(_:)
 HTMLClassValidator.report(html:extra:)
 HTMLClassValidator.undefinedClasses(in:extra:)
 HTMLComponent(_:)
+InlineEditSaveHandler
 JsonNodeType
 JsonNodeType.boolean
 JsonNodeType.init(rawValue:)
 JsonNodeType.null
 JsonNodeType.number
 JsonNodeType.string
+JsonTreeToggleHandler
 LabeledContent
 LabeledContent.Note
 LabeledContent.Note.error
@@ -7191,6 +7179,7 @@ ProgressView.sizeOverride
 ProgressView.sublabel
 ProgressView.tone
 ProgressView.value
+SheetCellSelectHandler
 SheetClass
 SheetClass.==(_:_:)
 SheetClass.accordion
@@ -9222,11 +9211,12 @@ WebUICommandPalette.placeholder
 WebUIComposer
 WebUIComposer.ariaLabel
 WebUIComposer.body
+WebUIComposer.clearOnSubmit
 WebUIComposer.disabled
 WebUIComposer.hint
 WebUIComposer.id
-WebUIComposer.init(placeholder:inputID:id:disabled:ariaLabel:onSubmit:onAttach:hint:)
-WebUIComposer.init(placeholder:target:inputID:disabled:ariaLabel:onSubmit:onAttach:hint:)
+WebUIComposer.init(placeholder:inputID:id:disabled:ariaLabel:onSubmit:onAttach:clearOnSubmit:hint:)
+WebUIComposer.init(placeholder:target:inputID:disabled:ariaLabel:onSubmit:onAttach:clearOnSubmit:hint:)
 WebUIComposer.inputID
 WebUIComposer.onAttach
 WebUIComposer.onSubmit
@@ -9305,8 +9295,8 @@ WebUIDocument.harvestedManifest
 WebUIDocument.head
 WebUIDocument.headContent
 WebUIDocument.includeRuntime
-WebUIDocument.init(body:title:head:contentSecurityPolicy:scripts:bodyAttributes:clientMode:devMode:lang:locale:strings:dir:direction:includeRuntime:runtimeConfig:contentSecurityPolicyExtras:contentSecurityPolicyCapabilities:theme:rawStyles:styleSheets:pageScope:stylesheetURL:themeStylesheetURL:checkClasses:)
-WebUIDocument.init(title:body:scripts:head:headContent:bodyAttributes:clientMode:devMode:lang:locale:strings:dir:direction:includeRuntime:runtimeConfig:contentSecurityPolicy:contentSecurityPolicyExtras:contentSecurityPolicyCapabilities:theme:rawStyles:styleSheets:pageScope:stylesheetURL:themeStylesheetURL:checkClasses:)
+WebUIDocument.init(body:title:head:contentSecurityPolicy:scripts:bodyAttributes:clientMode:devMode:lang:locale:strings:dir:direction:includeRuntime:runtimeConfig:contentSecurityPolicyExtras:contentSecurityPolicyCapabilities:theme:rawStyles:styleSheets:pageScope:stylesheetURL:themeStylesheetURL:checkClasses:scheme:)
+WebUIDocument.init(title:body:scripts:head:headContent:bodyAttributes:clientMode:devMode:lang:locale:strings:dir:direction:includeRuntime:runtimeConfig:contentSecurityPolicy:contentSecurityPolicyExtras:contentSecurityPolicyCapabilities:theme:rawStyles:styleSheets:pageScope:stylesheetURL:themeStylesheetURL:checkClasses:scheme:)
 WebUIDocument.lang
 WebUIDocument.locale
 WebUIDocument.minifiedDesignStyles
@@ -9315,6 +9305,7 @@ WebUIDocument.rawStyles
 WebUIDocument.render(into:)
 WebUIDocument.renderedResponse(status:headers:cookies:)
 WebUIDocument.runtimeConfig
+WebUIDocument.scheme
 WebUIDocument.scripts
 WebUIDocument.strings
 WebUIDocument.styleSheets
@@ -9328,8 +9319,10 @@ WebUIDropZone.destination
 WebUIDropZone.hint
 WebUIDropZone.hover
 WebUIDropZone.id
-WebUIDropZone.init(_:hint:hover:destination:route:id:nameTemplate:)
+WebUIDropZone.init(_:hint:hover:destination:route:id:nameTemplate:inputAttributes:onComplete:)
+WebUIDropZone.inputAttributes
 WebUIDropZone.nameTemplate
+WebUIDropZone.onComplete
 WebUIDropZone.route
 WebUIDropZone.title
 WebUIDropdown
@@ -9431,8 +9424,11 @@ WebUIJsonTree.Node.open
 WebUIJsonTree.Node.type
 WebUIJsonTree.Node.value
 WebUIJsonTree.body
-WebUIJsonTree.init(nodes:)
+WebUIJsonTree.id
+WebUIJsonTree.init(nodes:id:)
 WebUIJsonTree.nodes
+WebUIJsonTree.onToggle
+WebUIJsonTree.onToggle(_:)
 WebUIKanban
 WebUIKanban.Card
 WebUIKanban.Card.init(_:meta:tags:wip:)
@@ -9463,8 +9459,9 @@ WebUILightbox.caption
 WebUILightbox.count
 WebUILightbox.id
 WebUILightbox.image
-WebUILightbox.init(image:caption:count:id:onNavigate:)
-WebUILightbox.init(image:caption:count:target:onNavigate:)
+WebUILightbox.init(image:caption:count:modal:id:onNavigate:)
+WebUILightbox.init(image:caption:count:modal:target:onNavigate:)
+WebUILightbox.modal
 WebUILightbox.onNavigate
 WebUIListItem
 WebUIListItem.icon
@@ -9669,6 +9666,16 @@ WebUISegmentedItem.count
 WebUISegmentedItem.id
 WebUISegmentedItem.init(id:label:count:)
 WebUISegmentedItem.label
+WebUISheetTable
+WebUISheetTable.body
+WebUISheetTable.columns
+WebUISheetTable.id
+WebUISheetTable.init(id:session:rows:columns:selected:)
+WebUISheetTable.onSelect
+WebUISheetTable.onSelect(_:)
+WebUISheetTable.rows
+WebUISheetTable.selected
+WebUISheetTable.session
 WebUISidebar
 WebUISidebar.Style
 WebUISidebar.Style.full
@@ -10242,8 +10249,16 @@ PasskeyAutofill.init(ceremony:endpoint:placeholder:csrfToken:)
 PasskeyAutofill.init(ceremony:endpoint:placeholder:label:csrf:)
 PasskeyButton
 PasskeyButton.body
-PasskeyButton.init(_:ceremony:endpoint:csrf:)
-PasskeyButton.init(_:ceremony:endpoint:csrfToken:)
+PasskeyButton.init(_:ceremony:endpoint:csrf:class:variant:testHook:)
+PasskeyButton.init(_:ceremony:endpoint:csrfToken:class:variant:testHook:)
+PasskeyButtonVariant
+PasskeyButtonVariant.controlClasses
+PasskeyButtonVariant.danger
+PasskeyButtonVariant.ghost
+PasskeyButtonVariant.outline
+PasskeyButtonVariant.primary
+PasskeyButtonVariant.secondary
+PasskeyButtonVariant.staticClassBytes
 PasskeyCSRF
 PasskeyCSRF.init(token:scope:)
 PasskeyCSRF.mint(for:secret:maxAge:now:)
@@ -10564,6 +10579,9 @@ ContentEncoding.gzip
 ContentEncoding.identity
 ContentEncoding.init(rawValue:)
 ContentEncoding.preference
+ContinuousPeriodicClock
+ContinuousPeriodicClock.init()
+ContinuousPeriodicClock.sleep(for:)
 ContinuousRoomClock
 ContinuousRoomClock.init()
 ContinuousRoomClock.now()
@@ -10581,6 +10599,11 @@ DiskWALStore.init(configuration:clock:logger:)
 DiskWALStore.load(roomID:)
 DiskWALStore.pendingFrameCount
 DiskWALStore.run()
+DocumentAttributes
+DocumentAttributes.derived(fromMarkup:)
+DocumentAttributes.dir
+DocumentAttributes.init(lang:dir:)
+DocumentAttributes.lang
 DocumentPersistence
 DocumentPersistence.appendWAL(room:frame:)
 DocumentPersistence.appendWAL(roomID:frame:)
@@ -10637,7 +10660,9 @@ HTTPMethod.post
 HTTPMethod.put
 HTTPRequest
 HTTPRequest.body
+HTTPRequest.cookieValue(named:)
 HTTPRequest.cookies
+HTTPRequest.header(_:)
 HTTPRequest.headers
 HTTPRequest.init(method:path:query:headers:cookies:body:renderToken:isSecure:params:principal:)
 HTTPRequest.isSecure
@@ -10723,12 +10748,18 @@ PagePatch.revision
 PageSubscription
 PageSubscription.connect(for:)
 PageSubscription.disconnect(from:)
-PageSubscription.init(to:in:push:)
+PageSubscription.init(to:in:push:onBusy:)
 PageSubscription.stateDidChange(revision:session:)
 PeerRoomAuthorizer
 PeerRoomAuthorizer.init()
 PeerRoomAuthorizer.role(for:roomID:)
 PeerRoomAuthorizer.sessionPrefix
+PeriodicClock
+PeriodicClock.sleep(for:)
+PeriodicService
+PeriodicService.init(every:clock:logger:_:)
+PeriodicService.interval
+PeriodicService.run()
 PresenceBeacon
 PresenceBeacon.Configuration
 PresenceBeacon.Configuration.init(interval:ttlMilliseconds:)
@@ -10763,6 +10794,7 @@ RegionPolicy.coverage
 RegionPolicy.default
 RegionPolicy.escalation
 RegionPolicy.excluded
+RegionPolicy.excluding(_:)
 RegionPolicy.identity
 RegionPolicy.init(identity:coverage:escalation:excluded:transition:)
 RegionPolicy.init(identity:coverage:escalation:excluding:transition:)
@@ -10798,6 +10830,7 @@ RenderSnapshot.baseline
 RenderSnapshot.bytes
 RenderSnapshot.derived(fromMarkup:policy:)
 RenderSnapshot.digest
+RenderSnapshot.documentAttributes
 RenderSnapshot.html
 RenderSnapshot.regionHTML(_:)
 RenderSnapshot.root
@@ -10919,9 +10952,7 @@ SSEEvent.data
 SSEEvent.encoded()
 SSEEvent.event
 SSEEvent.eventID
-SSEEvent.id
 SSEEvent.init(event:data:eventID:retryMs:)
-SSEEvent.init(event:data:id:retryMs:)
 SSEEvent.retryMs
 SSEEventID
 SSEEventID.description
@@ -10934,6 +10965,9 @@ SceneStore
 ServerRegion
 ServerRegion.page
 ServerRegion.token
+SessionPatchSink
+SessionPatchSink.push(_:to:)
+SessionPatchSink.send(_:to:)
 SessionStores
 SessionStores.Resolution
 SessionStores.Resolution.evicted
@@ -10967,11 +11001,12 @@ StatefulPage.body(_:)
 StatefulPage.initialState()
 StatefulPage.stateBinding
 StatefulPageSession
-StatefulPageSession.init(_:maxRenderPasses:)
-StatefulPageSession.init(_:store:maxRenderPasses:)
+StatefulPageSession.init(_:maxRenderPasses:policy:)
+StatefulPageSession.init(_:store:maxRenderPasses:policy:)
 StatefulPageSession.maxRenderPasses
 StatefulPageSession.page
 StatefulPageSession.patch(in:)
+StatefulPageSession.policy
 StatefulPageSession.store
 StaticRoomAuthorizer
 StaticRoomAuthorizer.Grant
@@ -10992,6 +11027,7 @@ Store
 Store.apply(_:)
 Store.binding
 Store.commit(_:)
+Store.ensureObserverCapacity(atLeast:)
 Store.init(_:maxObservers:)
 Store.maxObservers
 Store.mutate(_:)
@@ -11029,6 +11065,7 @@ WebApp.durableRoomID
 WebApp.extraServices
 WebApp.init()
 WebApp.main()
+WebApp.maximumGracefulShutdownDuration
 WebApp.roomStorageRoot
 WebApp.run()
 WebPage
@@ -11066,11 +11103,12 @@ WebUIServer.evictedSocketCount
 WebUIServer.init(router:config:buildStamp:logger:)
 WebUIServer.init(router:eventRouter:config:buildStamp:logger:)
 WebUIServer.pageRegion
-WebUIServer.pageRegionID
+WebUIServer.push(_:to:)
 WebUIServer.receivedBinaryFrameCount
 WebUIServer.refresh(session:)
 WebUIServer.refusedBinaryFrameCount
 WebUIServer.refusedFrameCount
+WebUIServer.send(_:to:)
 WebUIServer.send(binary:to:)
 WebUIServer.servedRequestCount
 WebUIServer.start()
@@ -11085,7 +11123,7 @@ WebUIServerConfig.devIslandDirectory
 WebUIServerConfig.devReload
 WebUIServerConfig.handlerFailurePolicy
 WebUIServerConfig.host
-WebUIServerConfig.init(host:port:maxConnections:maxSessions:maxHandlers:readIdleSeconds:assetCacheSeconds:pagePath:themeSheet:assets:requireRenderToken:handlerFailurePolicy:onRenderFailure:maxBodyBytes:maxMultipartParts:maxFrameSize:maxBinaryFrameSize:maxOutboundBytesPerSocket:maxOutboundFramesPerSocket:maxRoomCacheBytes:authorizer:socketObserver:binaryIngress:refreshPolicy:crossOriginIsolation:devReload:devIslandDirectory:)
+WebUIServerConfig.init(host:port:maxConnections:maxSessions:maxHandlers:readIdleSeconds:assetCacheSeconds:pagePath:themeSheet:assets:requireRenderToken:requireSessionAtUpgrade:handlerFailurePolicy:onRenderFailure:maxBodyBytes:maxMultipartParts:maxFrameSize:maxBinaryFrameSize:maxOutboundBytesPerSocket:maxOutboundFramesPerSocket:maxRoomCacheBytes:authorizer:socketObserver:binaryIngress:refreshPolicy:crossOriginIsolation:devReload:devIslandDirectory:)
 WebUIServerConfig.maxBinaryFrameSize
 WebUIServerConfig.maxBodyBytes
 WebUIServerConfig.maxConnections
@@ -11103,6 +11141,7 @@ WebUIServerConfig.port
 WebUIServerConfig.readIdleSeconds
 WebUIServerConfig.refreshPolicy
 WebUIServerConfig.requireRenderToken
+WebUIServerConfig.requireSessionAtUpgrade
 WebUIServerConfig.socketObserver
 WebUIServerConfig.themeSheet
 WebUIServerRequest
@@ -11130,6 +11169,7 @@ AuthenticatedCatalog.responder(for:)
 AuthenticatedCatalog.responder(for:principal:)
 AuthenticatedCatalog.table
 AuthenticatedHost
+AuthenticatedHost.activeSessions
 AuthenticatedHost.catalog
 AuthenticatedHost.cookieName
 AuthenticatedHost.dispatch(_:session:renderToken:)
@@ -11149,11 +11189,13 @@ AuthenticatedHost.signOut(for:)
 AuthenticatedHost.store(for:initial:)
 AuthenticatedHost.stores
 AuthenticatedHostService
+AuthenticatedHostService.broadcast(_:)
 AuthenticatedHostService.config
 AuthenticatedHostService.extras
 AuthenticatedHostService.host
 AuthenticatedHostService.init(host:server:config:shutdownGrace:logger:extras:)
 AuthenticatedHostService.init(resolver:routers:revocation:sessions:stores:loginPath:cookieName:secureCookies:config:shutdownGrace:logger:routes:)
+AuthenticatedHostService.refresh(session:)
 AuthenticatedHostService.run()
 AuthenticatedHostService.server
 AuthenticatedHostService.shutdownGrace
@@ -11196,6 +11238,11 @@ HostRoomAuthorizer.denyAll
 HostRoomAuthorizer.init(grants:)
 HostRoomAuthorizer.init(policy:)
 HostRoomAuthorizer.role(for:roomID:)
+HostedDocument
+HostedDocument.body
+HostedDocument.init(body:renderToken:manifest:)
+HostedDocument.manifest
+HostedDocument.renderToken
 IdentityDirectory
 IdentityDirectory.identity(for:)
 IdleSessionReaper
@@ -11268,6 +11315,7 @@ SessionPageError
 SessionPageError.renderBusy
 SessionPageError.stateTypeConflict
 SessionPages
+SessionPages.DocumentBuilder
 SessionPages.events
 SessionPages.init(stores:events:routers:)
 SessionPages.page(_:at:title:requiresRole:document:)
