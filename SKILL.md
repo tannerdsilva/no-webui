@@ -103,8 +103,9 @@ private struct RootHomePage: WebPage {
   `WebUIServerConfig()`), `extraServices: [any Service]` (started before the
   listener and stopped after it), `maximumGracefulShutdownDuration` (default
   5 s), `configure(server:)` (wires the built server before it binds), and
-  `durableRoomID` (default `"app"`) / `roomStorageRoot` (default
-  `.webui-rooms` in the working directory). a simple periodic task is
+  `body: [WebSceneItem]`; the protocol extension also carries `durableRoomID`
+  (static, default `"app"`) and `roomStorageRoot` (default `.webui-rooms` in
+  the working directory). a simple periodic task is
   `PeriodicService(every:clock:logger:_:)` rather than a hand-rolled loop.
 - `WebApp.main()` builds the plan, calls `configure(server:)`, then runs one
   `ServiceGroup` with SIGTERM/SIGINT graceful shutdown. cleanup belongs at the
@@ -126,12 +127,13 @@ grep -rnE '@Test[[:space:]]*(\(|[A-Za-z_])' Tests/ | wc -l   # @Test DECLARATION
 swift test --no-parallel 2>&1 | grep -oE 'Test run with [0-9]+ tests' | grep -oE '[0-9]+' | awk '{s+=$1} END {print s"s executed"}'
 ```
 
-at the 70052d3 hardening base the tree carries **4,726 `@Test` declarations**
-(measured; the raw `grep '@Test'` also matches two prose comments, so the
-recipe above excludes them), and the full run reports **4,726 tests in 558
-suites** across six bundles. Swift Testing prints one summary line per test
-target, so the second command sums six of them; the executed count is not 1:1
-with the declaration count. quote either only with the recipe, because it rots.
+at HEAD the tree carries **4,735** `@Test` lines (`grep -rc '@Test' Tests/`),
+**4,733** of them declarations — the raw grep also matches two prose comments
+(`StateTests.swift`, `CeremonyParityTests.swift`), so the recipe above excludes
+them. the suite runs across six bundles; Swift Testing prints one summary line
+per test target, so the second command sums six of them, and the executed count
+is not 1:1 with the declaration count. quote either only with the recipe,
+because it rots.
 
 the wasm products need the official swift 6.4 wasm SDK via the **swiftly shim**
 (the Xcode frontend cannot read the sdk's prebuilt modules and lacks
@@ -154,7 +156,7 @@ dispatch from their first argument.
 | `dev watch` | `swift package --disable-sandbox plugin dev watch [--port N] [--product P] [--scratch DIR] [--cycles N] [--interval-ms N] [--timeout S] [--islands none\|all\|Product,…] [--dry-run]` | rebuild-and-reload loop that keeps a server up across edits |
 | `gate smoke` | `swift package --disable-sandbox plugin gate smoke` | self-contained gate: spawns the server, checks served-asset byte integrity + page signatures + CSP + the pinned interactive-component count, tears down |
 | `gate fullstack-smoke` | `swift package --disable-sandbox plugin gate fullstack-smoke` | live WS round-trips (click/echo/redirect/optimistic) via a node driver |
-| `gate release` | `swift package --disable-sandbox plugin gate release [--scratch .build/release-gate] [--dry-run]` | the whole release rung list (build → test → budget → smoke → fullstack-smoke …) in its own scratch root |
+| `gate release` | `swift package --disable-sandbox plugin gate release [--scratch .build/release-gate] [--dry-run]` | the whole release rung list (wasm-island --all → release build → budget → smoke → fullstack-smoke) in its own scratch root |
 | `showcase` | `swift package plugin showcase --allow-writing-to-package-directory [--output <path>]` | regenerates `designer/previews/showcase.html` |
 | `budget` | `swift package plugin budget` | fails when any shipped surface (engine, design-system sheet, shell, island artifact) exceeds its pinned size ceiling. read-only, no sandbox flag |
 | `wasm-island` | `swift package --disable-sandbox plugin wasm-island [--all] [--product <Product>[=<name>]] [--sdk <id>] [--output <path>] [--no-strip] [--shared-module <Module>]...` | cross-builds island products with the wasm SDK into `.build/wasm-island-scratch/<sdk>/<shape>`, pre-gzips each, audits the dependency graph / symbols / imports / exports, strips custom sections unless `--no-strip`, and writes `.build/out/Products/Release-webassembly-wasm32/<product>.wasm` (+ `.gz`) and `.build/wasm-islands/IslandsManifest.json` |
@@ -271,9 +273,9 @@ still contains the required css/js files.
   that decodes a clicked cell's target id into a `CellAddress`; its
   `onSelect(_:)` handler is `SheetCellSelectHandler = @Sendable (ElementRef, CellAddress) async throws -> HandlerOutcome`.
 - **server policy defaults:** `WebUIServerConfig.requireRenderToken` defaults
-  `true`; `requireSessionAtUpgrade` defaults `false` (an authenticated host sets
-  it `true` beside its authorizer to decline an unauthenticated upgrade with
-  `403` before the `101`); `refreshPolicy` defaults to `RegionPolicy.default`
+  `true`; `requireSessionAtUpgrade` defaults `false` (`AuthenticatedHostService`
+  sets it `true` beside its `authorizer` to decline an unauthenticated upgrade
+  with `403` before the `101`); `refreshPolicy` defaults to `RegionPolicy.default`
   (`.elementID` identity, `.coarse` coverage, `.nearestTrackedAncestor`
   escalation); `.finest` opts into per-region patches.
 
@@ -286,7 +288,8 @@ guard in `State.set()`; `htmlEscape` on all emitted attributes; stateless
 HMAC-SHA256 CSRF tokens (single-use pre-auth via `SingleUseTokenStore` with
 `maxOutstandingPerKey`); `Mutex`-backed state; growth caps (`EventRouter`
 `maxHandlers` 10,000, `ObserverList.maxObservers`); SVG icon sanitization
-allowlist; bounded wire parsing (`JSONValue.maxNestingDepth` 128); websocket
+allowlist; bounded wire parsing (`JSONValue.parse` caps nesting at 128 via
+`JSONParser.maxNestingDepth`); websocket
 render binding (per-render token, `requireRenderToken` true by default); the
 accept-time upgrade gate (`requireSessionAtUpgrade`); `ProseGuard` fails the
 build on prose in served payloads. the detailed table is in
@@ -321,10 +324,11 @@ build on prose in served payloads. the detailed table is in
 
 ## Maintainer pitfalls
 
-- **The `:not()` form-control reset out-specifies component classes.** the
-  reset `input:not(.input):not(…):not(…)` (specificity 0,9,1) overrides a plain
-  `.input`/`.search-field__input` padding — exclude the component class from the
-  reset chain and verify the computed style.
+- **The `:not()` form-control reset out-specifies un-guarded component classes.**
+  the reset `input:not(.input):not(…)…` (specificity 0,12,1) would out-specify a
+  component class not named in its `:not()` chain — `.input`,
+  `.search-field__input` and `.table__select` are already guarded; keep any new
+  component class in the chain and verify the computed style.
 - **`.fill()` vs `.stretch()`**: `fill()` = `flex: 1 1 0%` (grows on the main
   axis, stretches across the cross axis, drops min-size floors);
   `stretch()` = full cross-axis without growing, for fixed-width sidebars/rails.
@@ -343,7 +347,8 @@ build on prose in served payloads. the detailed table is in
   the pin in `Plugins/WebUIGatePlugin/WebUIGatePlugin.swift`. count it off the
   served page rather than trusting this sentence:
   `curl -s http://127.0.0.1:9123/ | grep -o 'data-component-id=' | wc -l`.
-  the fullstack driver's check is tolerant (`>=`), so only the strict pin bites.
+  the fullstack driver checks named test hooks and `data-component-id` presence,
+  not the count — only the strict pin bites.
 - **A rendered artifact showing something the source lacks = stale artifact** —
   regenerate the showcase, don't hand-edit; don't treat it as a framework bug.
 
@@ -387,9 +392,14 @@ a copied number is a number that rots.** read the count off the run.
 14. `node designer/theme-default-probe.mjs` + `engine-theme-default-probe.mjs`
     — the typed-theme and engine theme-default contracts on computed style.
 
-plus the **byte pin**: the showcase artifact renders **172,697 bytes**; a
-docs-only change must not move it (asserted in-process by the showcase byte-pin
-suite, `Tests/WebUITests/ShowcaseWiringTests.swift`). re-measure with
+plus the **byte pin**: the showcase byte-pin suite
+(`Tests/WebUITests/ShowcaseWiringTests.swift`) asserts its in-process
+`WebUIDocument(title:body:includeRuntime:false)` render is **172,697 bytes**; a
+docs-only change must not move that pin. the committed
+`designer/previews/showcase.html` is a separate, regenerated artifact — the
+`showcase` verb renders it through `ShowcaseGenerate.renderShowcase()` with
+`rawStyles`/`styleSheets`/`stylesheetURL` the pin test omits (183,410 bytes at
+HEAD), so its byte count is not the pin. re-measure that file separately with
 `wc -c < designer/previews/showcase.html` after a `showcase` regeneration.
 
 - after a CSS/component change, regenerate the showcase and confirm it shows

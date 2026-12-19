@@ -79,7 +79,7 @@ then `swift build`. see `Documentation/ICONS.md`.
 
 ## stage 2 — unit verification
 
-`swift test` — 4,726 tests across 558 suites (six test bundles: `WebUI`,
+`swift test` — 4,735 tests (six test bundles: `WebUI`,
 `WebUIServer`, `WebUIAuth`, `WebUIWorkspace`, `WebUIBuild`,
 `WebUIDesignSystemMacro`) covering views, modifiers, event
 routing, sanitization, the svg icon catalog + api, design-system components,

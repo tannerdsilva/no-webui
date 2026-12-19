@@ -1049,7 +1049,7 @@ runnable by one human:
 | gate | run as | passes expected |
 |---|---|---|
 | build | `swift build --build-tests` | clean, 0 warnings in `Sources/` and `Plugins/` |
-| test | `swift test` | 4,726 tests across 558 suites in 6 bundles (WebUI 3,439 · WebUIServer 410 · WebUIAuth 337 · WebUIWorkspace 301 · WebUIBuild 122 · WebUIDesignSystemMacro 117) — includes the frozen-surface gate and the showcase byte pin. the total is the `@Test` declaration count (`grep -rc '@Test' Tests/` sums to 4,728, with 2 comment-line mentions to discount) |
+| test | `swift test` | 4,735 tests over 6 bundles (WebUI · WebUIServer · WebUIAuth · WebUIWorkspace · WebUIBuild · WebUIDesignSystemMacro) — includes the frozen-surface gate and the showcase byte pin. count with `grep -rc '@Test' Tests/` (sums to 4,735; 2 of those are comment-line mentions, so the declaration recipe discounts them) |
 | smoke | `swift package --disable-sandbox plugin gate smoke` | 22/0 |
 | fullstack smoke | `swift package --disable-sandbox plugin gate fullstack-smoke` | 24/0 |
 | browser layout | `node designer/browser-smoke.mjs` | 114/0 |
@@ -1075,7 +1075,7 @@ runnable by one human:
 | cascade probe | `node designer/cascade-probe.mjs` | 12/0 |
 | theme default probe | `node designer/theme-default-probe.mjs` | 40/0 |
 | engine theme default probe | `node designer/engine-theme-default-probe.mjs` | 5/0 |
-| **the byte pin** | `swift run WebUIShowcase --generate <tmp file>` | exactly 172,697 bytes — `showcaseArtifactByteCountIsPinned` asserts the count in-process too (`STABILITY.md`, "the showcase byte pin": the *count* is the enforced claim, never a hash of the raw bytes) |
+| **the byte pin** | `swift run WebUIShowcase --generate <tmp file>` | the pin is the in-process `WebUIDocument(title:body:includeRuntime:false)` render: exactly 172,697 bytes, asserted by `showcaseArtifactByteCountIsPinned` (`STABILITY.md`, "the showcase byte pin": the *count* is the enforced claim, never a hash of the raw bytes). the `showcase` verb's committed `designer/previews/showcase.html` is a distinct artifact (it adds `rawStyles`/`styleSheets`/`stylesheetURL`; 183,410 bytes at HEAD) — re-measure it separately with `wc -c`, never conflate the two |
 
 `swift test` (the frozen surface + the byte pin) plus every gate above is run
 end-to-end before a wave commits; the byte pin and the frozen surface can each

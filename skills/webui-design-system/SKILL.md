@@ -215,7 +215,7 @@ let doc = WebUIDocument(title: "Page") {
         Menu(
             items: [MenuItem("Open", shortcut: "⌘O", action: Action.open)],
             id: "actions",
-            onSelect: { ref, action in [] }        // (ElementRef, Action) async -> [FragmentUpdate]
+            onSelect: { ref, action in [] }        // @Sendable (ElementRef, Action) async -> [FragmentUpdate]
         )
     }
     .padding(6)                                    // 24px — six steps, never raw px
@@ -491,9 +491,10 @@ on the container:
 .card__body { padding: var(--space-4); }   /* the interior pads */
 ```
 
-`.panel__body`, `.alert__body`, `.list__body`, `.modal__body` are the same
-shape (the padding value is per component: `.card__body` is `--space-4`,
-`.panel__body` is `--space-2`, …).
+`.card__body` and `.panel__body` are the same shape (the padding value is per
+component: `.card__body` is `--space-4`, `.panel__body` is `--space-2`).
+`.modal__body` pads inline only (`0 var(--space-5)`), while `.alert` and
+`.list__item` pad the container/row rather than a `__body` child.
 If a container renders its content **flush against a rounded/edged box**, the
 fix is to wrap the children in the `__body` element — **not** to pad the
 container. The padding is a CSS token **default**, overridable via the normal
@@ -656,7 +657,7 @@ Chart(sales) { d in
   does not scale up, may compress to 92%, and **pans** below that, so labels
   never paint under 11px at any container width. Choose the design width from the
   placement — `chartHeight(150)` = a 300-unit plot that fits a phone card, while
-  the 640-unit default inside a 390px card shows only ~39% of the plot.
+  the 640-unit default inside a 228px card showed only 39% of the plot.
 - **a chart contributes no intrinsic width** (its plot owns its inline size), so
   a container that sizes to its content — a `VStack(alignment: .leading)`, a content-sized
   grid track — collapses to the width of its own text. Give chart containers a
@@ -845,9 +846,9 @@ migrating a 1.x host. the short version a 2.0 host writes against:
   `ViewModifier` likewise requires only `decorate(_:into:)`; `apply(to:)` is
   derived from it, so a modifier that implements only `apply(to:)` does not
   satisfy `ViewModifier`.
-- **`class:` merges now.** `.class("x")`/`.classes(...)`/`.addClass(...)` and
-  the `class:` parameters keep the content's own classes — call order,
-  duplicates folded. the 1.x replace semantics are gone, and there is **no
+- **`class:` merges now.** `.class("x")` — a `ClassName`, including its
+  variadic/conditional form — and the `class:` parameters keep the content's own
+  classes — call order, duplicates folded. the 1.x replace semantics are gone, and there is **no
   replace escape**: a host that must take a framework class off an element
   does it through the cascade (unlayered host css / a `StyleSheet` outranks
   the layered sheet).
@@ -884,7 +885,7 @@ migrating a 1.x host. the short version a 2.0 host writes against:
   (`TrackKind`), `Iframe` (`IframeSandbox`, `.strict` is the **empty** set),
   `Canvas`, `LoadingStrategy`; `sanitizeURL` guards every src-bearing path.
 - **localisation** — `WebUIStrings` is the catalog of the framework's own
-  strings (75 properties, English default; override any subset), resolved
+  strings (72 properties, English default; override any subset), resolved
   through the render context; `WebUIDocument` takes `locale:` (feeds `<html lang>`)
   and typed `direction: Directionality` (`ltr`/`rtl`, wins over the `dir:`
   string when both are set). the Arabic catalog ships as the reference
