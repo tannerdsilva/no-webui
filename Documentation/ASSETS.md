@@ -7,12 +7,12 @@ for a *consumer* package, and the constraints — measured, not assumed — that
 
 the toolkit is three products and one protocol:
 
-| product | what it is | who calls it |
+| piece | what it is | who calls it |
 |---|---|---|
-| `WebUIShippedAsset` (`WebUICore`) | the protocol generated code conforms to: bytes, address, content type, compressed variant | generated types; `WebUIAsset` |
-| `WebUIBuild` | the host-side build library: gzip, the emitter, the manifest | a consumer's own tool; `WebUIAssetTool` |
-| `WebUIEmbedPlugin` | the build-tool plugin: embeds a target's `Assets/webui-assets.json` on every build | a consumer's `Package.swift` |
-| `WebUIAsset` (`WebUIServer`) | the runtime value: bytes + url + registration + cache policy from one source | a consumer's server |
+| `WebUIShippedAsset` (`WebUI`) | the protocol generated code conforms to: bytes, address, content type, compressed variant | generated types; `WebUIAsset` |
+| `WebUIBuild` (library product) | the host-side build library: deterministic `gzip`/`brotli`, the emitter, the manifest, the island table | a consumer's own tool; `WebUITool` |
+| `WebUIEmbedPlugin` (plugin product) | the build-tool plugin: embeds a target's `Assets/webui-assets.json` on every build, and `.build/wasm-islands/IslandsManifest.json` into `WebUIIslandAssets` when the target depends on `WebUIServer` | a consumer's `Package.swift` |
+| `WebUIAsset` (`WebUIWire`; `init(_:path:)` in `WebUIServer`) | the runtime value: bytes + url + registration + cache policy from one source | a consumer's server |
 
 ## the constraints (why the api has this shape)
 
@@ -29,13 +29,13 @@ five swiftpm facts, measured in a two-package spike (`vendor` shipping a plugin 
 
 two more facts of the same kind surfaced while implementing the toolkit:
 
-- **the build library cannot link `WebUI`.** the framework's own asset plugin invokes
-  `WebUIAssetTool`, which depends on `WebUIBuild`; a `WebUI` dependency there is a manifest
-  cycle swiftpm refuses outright:
-  `WebUI → WebUIAssetPlugin → WebUIAssetTool → WebUIBuild → WebUI`. the hash therefore comes
-  from rawdog directly (see `Hash.swift` in `WebUIBuild`), and `WebUICore` — the other
-  candidate — must stay rawdog-free, because the client build reaches `DesignToken` through
-  `WebUIDesignSystemCore` precisely to avoid rawdog.
+- **the build library cannot link `WebUI`.** the framework's own asset build plugin
+  (`WebUIBuildPlugin`) invokes `WebUITool`, which depends on `WebUIBuild`; a `WebUI`
+  dependency there is a manifest cycle swiftpm refuses outright:
+  `WebUI → WebUIBuildPlugin → WebUITool → WebUIBuild → WebUI`. the hash therefore comes
+  from rawdog directly (see `Hash.swift` in `WebUIBuild`), and the css minifier and prose
+  guard live in the shared wire leaf (`WebUIWire`), which both `WebUI` and `WebUIBuild`
+  depend on.
 - **a build plugin compiles against the manifest's tools version, not the toolchain's.**
   this package is `swift-tools-version: 6.0`, so `Target.directoryURL` (6.1+) is
   unavailable; the plugin uses `target.directory`. when a plugin fails to compile, the
@@ -52,11 +52,77 @@ what follows, and nothing else does:
 - **(e)** ⇒ a consumer with nothing to render (vendored css/js/fonts/wasm) needs no tool
   at all.
 
+## the runtime value
+
+`WebUIAsset` is one value carrying the bare `path`, the payload `bytes`, an optional
+`gzip` variant, `contentType`, `cacheSeconds`, `immutable`, and the `stamp` (the first 12
+hex of the sha256 of `bytes`, computed at init). two derived properties keep the two
+addresses from disagreeing:
+
+- `url` — `path` plus `?v=<stamp>`: what a document links;
+- `registration` — the bare `path` with a year-long immutable cache and the variant
+  attached: what `WebUIServerConfig.assets` answers.
+
+```swift,body
+let asset = WebUIAsset(
+    path: "/ui/app.css",
+    text: "body{color:black}",
+    contentType: "text/css; charset=utf-8",
+    cacheSeconds: 31_536_000,
+    immutable: true
+)
+let link = asset.url
+let server = WebUIServerConfig(port: 9090, assets: [asset.registration])
+```
+
+a `WebUIShippedAsset` conformance becomes a `WebUIAsset` through
+`WebUIAsset(SomeType.self, path: "/ui/…")` (a `WebUIServer` extension; the stamp is
+recomputed from `body`, never copied from the conformance's literal). `cacheSeconds: nil`
+serves `no-store`, and `immutable` has no effect without a `cacheSeconds`.
+
+## what the server serves
+
+the framework's asset table is ordered, first claim wins; host assets are the final
+catch-all, so a host file can never shadow the sheet, the engine or the shell.
+
+| route | bytes | cache policy |
+|---|---|---|
+| `/__assets/css` | the full minified design-system sheet (legacy stable path) | `public, max-age=<assetCacheSeconds>` |
+| `/__assets/css.<tag>` | a content-addressed sheet: the full sheet or a build-time page shard (`designer/assets/page-scopes.txt`); an unknown tag serves the full sheet | `public, max-age=31536000, immutable` |
+| `/__assets/theme.<sha256>` | the host's `ThemeSheet` (`WebUIServerConfig.themeSheet`), built from `ThemeSheet(css:gzip:)`, `ThemeSheet(catalog:)` or `ThemeSheet(theme:mode:)` | `public, max-age=31536000, immutable` |
+| `/ui/webui-engine.js` | the engine runtime, assembled from `designer/assets/engine/core/*.js` | short cache (`assetCacheSeconds`, default 3600) |
+| `/ui/webui-engine-ext.js` | the extension dispatch table (`designer/assets/webui-engine-ext.js`) | short cache |
+| `/ui/webui-abi-surface.js` | the graphics/input surface shim | short cache |
+| `/ui/webui-abi-link.js` | the leader-elected collaboration transport | short cache |
+| `/ui/webui-worker.js` | the one lazy compute/OPFS worker | short cache |
+| `/ui/webui-dev-hud.js` | the development hud (fetched only when `RuntimeConfig.devHUD` is on) | `no-cache` |
+| `/ui/webui-shell.js` | the service worker body, with its precache manifest minted from the bytes this server serves | `no-cache` |
+| `/__assets/client.<tag>.js` | a content-addressed client shard for a page's feature set; tag is the first 8 hex of the sha256 of the shard bytes; an unknown tag is a 404 | `public, max-age=31536000, immutable` |
+| `/__assets/webui-<name>.<sha8>.wasm`, `/__assets/webui-<name>.wasm` | host-registered island assets from `WebUIIslandAssets.all` (hashed immutable, alias `no-store`) | per registration |
+| any other path | a host asset registered on `WebUIServerConfig.assets` | from `cacheSeconds` / `immutable` (`no-store` when nil) |
+
+the served files under `designer/assets/` are `webui-engine.js`, `webui-engine-ext.js`,
+`webui-abi-surface.js`, `webui-abi-link.js`, `webui-worker.js`, `webui-dev-hud.js`,
+`webui-shell.js` and `design-system.css` (served minified on the css routes).
+`client-features.txt` (the `data-*` token → `ClientFeatures` map that generates
+`ClientFeatureTable.byAttribute` and the `ClientAttribute` vocabulary; a token the file
+omits answers `core`) and `page-scopes.txt` (the per-page class lists that drive the
+pruned css shards) are build inputs, never served. `designer/assets/engine/features/*.js`
+are the eleven client feature modules (`a11y-ext`, `anchor`, `dnd`, `extensions`,
+`filter`, `forms`, `islands`, `selection`, `split`, `table`, `upload`) that `ClientAssets`
+assembles into per-page shards; a shard with no module selected is empty and is never
+registered or linked.
+
+host assets are matched after the request query is stripped, so `/ui/app.css?v=123`
+resolves a host asset registered at `/ui/app.css`; the same rule means registering a
+stamped path (`/x.css?v=…`) answers 404 for the whole asset — the failure is pinned as a
+test, not a comment.
+
 ## recipe 1 — files: attach the plugin, write a manifest
 
 for vendored css/js/fonts/wasm — anything that exists as files:
 
-```swift
+```swift,illustrative="Package.swift manifest excerpt — the consumer manifest"
 // Package.swift (the consumer)
 .executableTarget(
     name: "MyApp",
@@ -93,22 +159,23 @@ Sources/MyApp/Assets/vendor/katex/fonts/*.woff2
 }
 ```
 
-every build runs the framework's tool over the manifest and compiles the result into the
-target, so `KaTeXCSS`, `KaTeXJS` and `KaTeXFonts` exist as Swift types with no code written
-by hand. editing a referenced file re-runs the command; the generated file is a build
-product and is never committed.
+every build runs `WebUITool` over the manifest and compiles the result into the target, so
+`KaTeXCSS`, `KaTeXJS` and `KaTeXFonts` exist as Swift types with no code written by hand.
+editing a referenced file re-runs the command; the generated file is a build product and
+is never committed. a target with no manifest is untouched.
 
-server side, one value per asset:
+server side, one `WebUIAsset` per asset:
 
-```swift
+```swift,illustrative="generated consumer asset types are declared in the consumer target"
 let katexCSS = WebUIAsset(KaTeXCSS.self, path: "/ui/vendor/katex/katex.min.css")
 let katexJS  = WebUIAsset(KaTeXJS.self,  path: "/ui/vendor/katex/katex.min.js")
 let fonts = KaTeXFonts.filesBase64.map { name, base64 in
-    WebUIServerAsset.bytes(
-        "/ui/vendor/katex/fonts/" + name,
-        Base64.decode(base64) ?? [],
+    WebUIAsset(
+        path: "/ui/vendor/katex/fonts/" + name,
+        bytes: Base64.decode(base64) ?? [],
         contentType: KaTeXFonts.contentType,
-        cacheSeconds: 31536000, immutable: true
+        cacheSeconds: 31_536_000,
+        immutable: true
     )
 }
 
@@ -119,13 +186,19 @@ let config = WebUIServerConfig(
 // …and the page links `katexCSS.url` / `katexJS.url`, never a hand-written path.
 ```
 
+`WebUIShippedAsset` conformances are `enum`s (the generated `KaTeXCSS` has `contentType`,
+`stamp`, `body`, `gzip`, plus a `text` accessor for text-shaped content types); a
+`directory` entry emits only `filesBase64: [String: String]` and `contentType`, which is
+why each font is decoded and registered individually. `Base64` lives in `WebUIWire`,
+re-exported by `WebUIServer`.
+
 ## recipe 2 — rendered Swift: a ten-line tool
 
 for assets only the consumer can *render* (a theme sheet built from the consumer's own
 types), SwiftPM forbids the framework from helping at build time — the consumer keeps one
 executable, and it is a CLI over `WebUIBuild`:
 
-```swift
+```swift,illustrative="consumer tool target imports its own theme module"
 import Foundation
 import WebUIBuild
 import MyTheme        // the consumer's own target — only this tool can import it
@@ -143,13 +216,17 @@ print("emitted \(receipt.typeName): \(receipt.bytes) bytes, \(receipt.gzipBytes 
 
 …wired from a small plugin of the consumer's own (its declared tool dependency is what
 lets it run), or run by hand in CI. the emitted type is served exactly like a manifest
-type: `WebUIAsset(MySheet.self, path: "/ui/style.css")`.
+type: `WebUIAsset(MySheet.self, path: "/ui/style.css")`. `WebUIBuild` also exports
+`gzip(_:)` and `brotli(_:)` so a consumer's tool can produce compressed twins the same way
+the framework's own tool does.
 
 ## the manifest
 
 `<target.directory>/Assets/webui-assets.json`. one file per target — SwiftPM cannot
-parameterize a plugin, so the manifest *is* the lever; a target that needs two should
-attach the plugin twice under different directories.
+parameterize a plugin, so the manifest *is* the lever; a target that needs a second one
+splits those assets into another target or lists them in the one manifest. the islands
+manifest (`.build/wasm-islands/IslandsManifest.json`) is a separate build record, not a
+target asset manifest.
 
 | key | applies to | meaning |
 |---|---|---|
@@ -166,60 +243,64 @@ attach the plugin twice under different directories.
 
 unknown keys, unknown kinds, missing required fields, non-utf-8 text payloads and missing
 paths are all build failures that name the entry — a typo must not ship a page that links an
-asset nobody embedded.
+asset nobody embedded. `optional` is rejected on `text` and `directory` entries.
 
 a `directory` entry emits a name-keyed `filesBase64: [String: String]` bag, deliberately
 *not* a `WebUIShippedAsset` conformance: a bag is not one servable asset, so it has no single
 address, and pretending otherwise would make the stamp a lie.
 
-the generated types can be embedded in other generated types (e.g. a catalog of catalogue
-entries) by listing them as `text` entries.
+a `text` entry is the inline arm of the same emitter (e.g. a small generated catalogue file
+carried in the manifest rather than read from disk).
 
 ## prose, minify and ceilings
 
-- **`minify`** runs `minifyCSS` — the same minifier the framework's own sheet goes through.
-  it strips `/* … */` comments and blank lines; it does not touch whitespace inside rules.
+- **`minify`** runs `minifyCSS` (in `WebUIWire`) — the same minifier the framework's own
+  sheet goes through. it strips `/* … */` comments, trims each line, and drops blank
+  lines; it does not touch whitespace inside rules.
 - **`prose: "check"`** runs `ProseGuard` over the payload *as it will ship* (after minify),
   and fails the build naming line and text. the guard is a comment grammar: css block
   comments and javascript `//`/`/* */`, with string/regex/template-literal awareness. its
   documented limit travels with it: a javascript regex literal whose body contains `//`
   (e.g. `/a\/\//`) is read as a comment and reported — build the pattern from a string when
-  that comes up. a payload with no comment grammar (a font, an image) is not scanned.
+  that comes up. a payload with no comment grammar (a font, an image, a wasm module) is
+  not scanned.
 - **ceilings** are enforced by the embed step itself, so a payload that outgrows its pin
   fails the build that would ship it. `swift package --disable-sandbox plugin budget` also
-  reports one row per consumer entry (labelled by manifest) next to the framework's pinned
-  surfaces, via the receipt the plugin writes.
+  reports one row per consumer entry (labelled `<manifest basename>/<Type>` from the
+  `EmbedReceipt.json` the plugin writes, with the manifest's own pins) next to the
+  framework's pinned surfaces.
 
 ## what the framework does not do
 
 - **no runtime compression.** the framework links no compressor; every compressed variant is
   a build product. a build host without `gzip` produces `nil` variants and the server serves
   the raw bytes rather than nothing.
-- **no cache invalidation.** the url carries the stamp, so a rebuilt asset is a different
-  url and a year-long `immutable` cache is safe by construction.
-- **no second address.** `WebUIAsset.url` (what a document links) and `WebUIAsset.registration`
-  (what the server answers) derive from the same bytes; the server matches host assets after
-  stripping the query, so registering a *stamped* path answers 404 for the whole asset — the
-  failure is pinned as a test, not a comment.
+- **no cache invalidation.** the url carries the 12-hex stamp, so a rebuilt asset is a
+  different url and a year-long `immutable` cache is safe by construction.
+- **no second address.** `WebUIAsset.url` (what a document links) and
+  `WebUIAsset.registration` (what the server answers) derive from the same bytes; the
+  server matches host assets after stripping the query, so registering a *stamped* path
+  answers 404 for the whole asset.
 
 ## recipe 3 — serving a capability island
 
 an island artifact (a stripped, deterministic `.wasm` the engine lazy-fetches) is not a
 hand-declared asset entry any more: `plugin wasm-island --all` writes
 `.build/wasm-islands/IslandsManifest.json`, and attaching the `WebUIEmbedPlugin` build
-tool to the host target turns that record into `WebUIIslandAssets` on every build — no
-manifest entry, no path to keep in agreement with the engine.
+tool to a host target that depends on `WebUIServer` turns that record into
+`WebUIIslandAssets` on every build — no manifest entry, no path to keep in agreement with
+the engine. a target that does not depend on `WebUIServer` gets no island table.
 
-```swift
+```swift,illustrative="Package.swift manifest excerpt — the host target"
 // Package.swift — the host target
 .executableTarget(
 	name: "MyApp",
 	dependencies: ["WebUIServer", "WebUI"],
-	plugins: [.plugin(name: "WebUIEmbedPlugin")]
+	plugins: [.plugin(name: "WebUIEmbedPlugin")],
 ),
 ```
 
-```swift
+```swift,illustrative="WebUIIslandAssets is generated into the consumer host target"
 let config = WebUIServerConfig(port: 9090, assets: WebUIIslandAssets.all)
 let page = WebUIDocument(
 	…,
@@ -229,13 +310,14 @@ let page = WebUIDocument(
 ```
 
 `WebUIIslandAssets.all` carries **both** routes per island: the content-addressed
-`/__assets/webui-<name>.<sha8>.wasm` (immutable, one year — what the engine fetches) and
-the `/__assets/webui-<name>.wasm` alias (`no-store`, for a page rendered by an older
-build). the manifest is verified against every artifact's size and sha-256 before a byte
-is emitted, so an embed cannot ship a module at a url that lies about it. a cold checkout
-has no manifest: the table is empty, nothing is registered, and the request is the
-router's 404 — the engine's documented degrade path; `WEBUI_REQUIRE_ISLANDS=1` turns that
-into a build failure instead.
+`/__assets/webui-<name>.<sha8>.wasm` (immutable, one year — what `WebUIIslandAssets.urls`
+publishes to the page as `RuntimeConfig.islandURLs`) and the `/__assets/webui-<name>.wasm`
+alias (`no-store`, for a page rendered by an older build). the manifest is verified
+against every artifact's size and sha-256 — and its gzip twin's size and sha-256 — before
+a byte is emitted, so an embed cannot ship a module at a url that lies about it. a cold
+checkout has no manifest: the table is empty, nothing is registered, and the request is
+the router's 404 — the engine's documented degrade path; `WEBUI_REQUIRE_ISLANDS=1` turns
+that into a build failure instead.
 
 a host that cannot attach the build tool (or serves one artifact from outside the
 package graph) can still declare the file by hand — the same two routes, spelled
@@ -246,13 +328,20 @@ literally:
   "contentType": "application/wasm", "optional": true }
 ```
 
-```swift
-let island = WebUIAsset(WebUIValidateIslandAsset.self, path: "/__assets/webui-validate.wasm")
-let config = WebUIServerConfig(port: 9090, assets: [island.registration])
+```swift,illustrative="WebUIValidateIslandAsset is a generated consumer asset type"
+let alias = WebUIAsset(WebUIValidateIslandAsset.self, path: "/__assets/webui-validate.wasm")
+let hashed = WebUIAsset(
+    path: "/__assets/webui-validate.\(alias.stamp.prefix(8)).wasm",
+    bytes: alias.bytes,
+    gzip: alias.gzip,
+    contentType: "application/wasm"
+)
+let config = WebUIServerConfig(port: 9090, assets: [hashed.registration, alias])
 ```
 
 `optional: true` is what makes that shape build on a cold checkout — the artifact does
 not exist until `swift package --disable-sandbox plugin wasm-island --all` produces it.
 the entry's *name* in the fetch path (`webui-validate`) must equal the island's
-`Island.name`. see `Documentation/ISLANDS.md` §5 for the manifest, the routes and the
+`Island.name`, and a manifest island name must be a route segment (lowercase letters,
+digits and hyphens). see `Documentation/ISLANDS.md` §5 for the manifest, the routes and the
 capability-name derivation.

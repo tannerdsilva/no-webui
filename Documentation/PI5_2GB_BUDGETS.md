@@ -305,7 +305,7 @@ pinned ceiling.`
 ```
 
 these are the `06b9eb9` bytes. the current artifact table is under **shipped
-surfaces at `N5c`** below.
+surfaces at `70052d3`** below.
 
 ### perf gate, first readings
 
@@ -367,29 +367,31 @@ SELF-TEST PASS — the gate reported all 3 criteria as failed on a page that vio
 if any criterion passes on that page the self-test exits `2` instead: a criterion
 that cannot fail is blind, not green.
 
-## shipped surfaces at `N5c` (post-`N3`)
+## shipped surfaces at `70052d3` (wave-3 base)
 
-re-measured with `swift package plugin budget` on this host at the `N5c` commit;
-the bytes are that gate's `raw` column. these are **build artifacts** — what a
-client downloads and what the wasm loader maps — not board readings. the pins
-live in `WebUIBudgetPlugin`; this table is a measurement, so re-run the gate
-rather than trusting it.
+re-measured with `swift package plugin budget` on this host; the island rows
+are the stripped artifacts under
+`.build/out/Products/Release-webassembly-wasm32/` at `70052d3` and the pin
+columns are `WebUIBudgetPlugin`'s; the JS rows are the asset tool's
+served-byte measurement. these are **build artifacts** — what a client
+downloads and what the wasm loader maps — not board readings. this table is a
+measurement, so re-run the gate rather than trusting it.
 
 ### capability islands (stripped wasm)
 
 | artifact | raw | pinned | headroom |
 |---|---:|---:|---:|
-| `WebUICanvaWorkspaceIsland.wasm` | 481,459 | 482,100 | 641 |
-| `WebUIWorkspacesIsland.wasm` | 596,407 | 596,600 | 193 |
-| `WebUISignatureIsland.wasm` | 423,352 | 423,800 | 448 |
-| `WebUIEditorIsland.wasm` | 624,393 | 632,100 | 7,707 |
-| `WebUIChartIsland.wasm` | 673,285 | 700,000 | 26,715 |
-| `WebUICounterIsland.wasm` | 381,883 | 400,000 | 18,117 |
-| `WebUIValidateIsland.wasm` | 357,753 | 400,000 | 42,247 |
-| `WebUIWidthProbeIsland.wasm` | 350,426 | 400,000 | 49,574 |
+| `WebUICanvaWorkspaceIsland.wasm` | 563,602 | 563,700 | 98 |
+| `WebUIWorkspacesIsland.wasm` | 669,802 | 674,600 | 4,798 |
+| `WebUISignatureIsland.wasm` | 454,349 | 454,900 | 551 |
+| `WebUIEditorIsland.wasm` | 698,819 | 702,700 | 3,881 |
+| `WebUIChartIsland.wasm` | 700,840 | 707,000 | 6,160 |
+| `WebUICounterIsland.wasm` | 411,088 | 414,300 | 3,212 |
+| `WebUIValidateIsland.wasm` | 384,028 | 400,000 | 15,972 |
+| `WebUIWidthProbeIsland.wasm` | 376,998 | 400,000 | 23,002 |
 
-the two tight rows are the canva workspace (641 B under its pin) and the
-workspaces island (193 B): neither has room for a new field without a budget
+the two tight rows are the canva workspace (98 B under its pin) and the
+signature island (551 B): neither has room for a new field without a budget
 decision.
 
 ### the seven JS surfaces (the Hard JS Boundary)
