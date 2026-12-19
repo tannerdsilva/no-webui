@@ -124,12 +124,26 @@ struct WebUIGatePlugin: CommandPlugin {
 		}
 
 
-		let engineSource = context.package.directoryURL
-			.appendingPathComponent("designer/assets/webui-engine.js")
+		// the served engine bytes are the asset tool's sorted, newline-joined
+		// assembly of `designer/assets/engine/core/*.js` (W1-I15); the flat
+		// `webui-engine.js` is the frozen legacy baseline the feature census
+		// still compares against until W3-C2-SERVE deletes it, so it can no
+		// longer be the reference for what the server ships.
+		let coreDir = context.package.directoryURL
+			.appendingPathComponent("designer/assets/engine/core")
+		let coreNames = ((try? FileManager.default.contentsOfDirectory(atPath: coreDir.path)) ?? [])
+			.filter { $0.hasSuffix(".js") }
+			.sorted()
+		let coreParts = coreNames.compactMap {
+			try? String(contentsOf: coreDir.appendingPathComponent($0), encoding: .utf8)
+		}
+		let engineSource = coreParts.count == coreNames.count && !coreNames.isEmpty
+			? Data(coreParts.joined(separator: "\n").utf8)
+			: nil
 		let extSource = context.package.directoryURL
 			.appendingPathComponent("designer/assets/webui-engine-ext.js")
 		if let servedEngine = await GET(session, "\(base)/ui/webui-engine.js"),
-		   let sourceEngine = try? Data(contentsOf: engineSource),
+		   let sourceEngine = engineSource,
 		   servedEngine == sourceEngine,
 		   let engineText = String(data: servedEngine, encoding: .utf8),
 		   !engineText.contains("/*"),

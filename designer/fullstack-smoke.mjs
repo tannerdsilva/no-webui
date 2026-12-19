@@ -11,6 +11,12 @@
 // with plus the dom id a reply patches are read off that same element. This
 // driver therefore never spells an `i-…` token and never depends on a readable
 // id surviving a render.
+//
+// one component is the exception: the interactive table routes its derived
+// controls through a single binding on the table root (`data-component-id` on
+// the `<table>`), and each header/row control carries only its derived dom id
+// beside the test hook. the driver dispatches to the root with the control's
+// dom id as `targetId`, exactly as the engine does.
 
 const argv = process.argv.slice(2);
 const portIndex = argv.indexOf("--port");
@@ -43,6 +49,29 @@ const componentOf = (testID) => attr(hookTag(testID), "data-component-id");
 const targetOf = (testID) => attr(hookTag(testID), "id");
 const obfuscated = (id) => typeof id === "string" && /^i-[0-9a-z]{8}(?:-|$)/.test(id);
 
+// the Swift side mints a seeded component id as `ComponentID(seed:)`: IDToken
+// folds the seed's utf8 bytes + a 0xff terminator through StyleHash (fnv-1a 64)
+// and writes the low 41 bits as eight base36 digits behind `i-`. the reserved
+// `redirect-test` component renders no markup, so the driver derives its routing
+// id here instead of reading it off an element.
+const PRIME_64 = 0x100000001b3n;
+const OFFSET_64 = 0xcbf29ce484222325n;
+const MASK_64 = (1n << 64n) - 1n;
+const componentIDForSeed = (seed) => {
+  let state = OFFSET_64;
+  for (const byte of Buffer.from(seed, "utf8")) {
+    state = ((state ^ BigInt(byte)) * PRIME_64) & MASK_64;
+  }
+  state = ((state ^ 0xffn) * PRIME_64) & MASK_64;
+  let value = state & ((1n << 41n) - 1n);
+  let out = "";
+  for (let i = 0; i < 8; i++) {
+    out = (value % 36n).toString(36) + out;
+    value /= 36n;
+  }
+  return "i-" + out;
+};
+
 if (html.includes("Full-Stack Smoke Test")) ok("page serves full-stack design-system app");
 else bad("page title wrong");
 if (html.includes("data-component-id")) ok("event-delegation attributes present");
@@ -60,17 +89,21 @@ if (html.includes("data-optimistic")) ok("optimistic prediction wired on served 
 else bad("no data-optimistic on served page");
 
 // the typed per-control routing, resolved from the pinned TestHook names: the
-// table's controls and the chart's marks each carry their data-component-id,
-// never a readable spelling this driver could hard-code.
-const TABLE_SORT_2 = componentOf("interactive-table-sort-2");
-const TABLE_SELECT_ALL = componentOf("interactive-table-select-all");
-const TABLE_SELECT_AUTH = componentOf("interactive-table-select-auth");
-const TABLE_EXPAND_WEB = componentOf("interactive-table-expand-web");
+// table ROOT carries the one routed component binding and each derived control
+// carries its derived dom id beside its hook; the chart's marks each carry
+// their own `data-component-id`. no readable spelling is hard-coded.
+const TABLE = targetOf("interactive-table");
+const TABLE_COMPONENT = componentOf("interactive-table");
+const TABLE_SORT_2 = targetOf("interactive-table-sort-2");
+const TABLE_SELECT_ALL = targetOf("interactive-table-select-all");
+const TABLE_SELECT_AUTH = targetOf("interactive-table-select-auth");
+const TABLE_EXPAND_WEB = targetOf("interactive-table-expand-web");
 const CHART_MARK = componentOf("smoke-chart-mark-Jan-Atlas");
-if (TABLE_SORT_2?.startsWith("i-") && TABLE_SELECT_ALL?.startsWith("i-") &&
-    TABLE_SELECT_AUTH?.startsWith("i-") && TABLE_EXPAND_WEB?.startsWith("i-") && CHART_MARK)
-  ok("interactive table + chart controls resolved from their test hooks (typed per-control routing)");
-else bad(`interactive table/chart control resolution failed from the test-hook contract: ${JSON.stringify({ TABLE_SORT_2, TABLE_SELECT_ALL, TABLE_SELECT_AUTH, TABLE_EXPAND_WEB, CHART_MARK })}`);
+if (obfuscated(TABLE) && obfuscated(TABLE_COMPONENT) &&
+    [TABLE_SORT_2, TABLE_SELECT_ALL, TABLE_SELECT_AUTH, TABLE_EXPAND_WEB]
+      .every((id) => obfuscated(id) && id.startsWith(TABLE + "-")) && CHART_MARK)
+  ok("interactive table + chart controls resolved from their test hooks (table root component + derived control targets, chart mark component)");
+else bad(`interactive table/chart control resolution failed from the test-hook contract: ${JSON.stringify({ TABLE, TABLE_COMPONENT, TABLE_SORT_2, TABLE_SELECT_ALL, TABLE_SELECT_AUTH, TABLE_EXPAND_WEB, CHART_MARK })}`);
 
 
 // the page's render token, read out of the webui-config meta exactly as the
@@ -127,7 +160,6 @@ else bad(`control resolution failed from the test hooks: ${JSON.stringify(contro
 const COUNTER = targetOf("counter-value");
 const PROGRESS = targetOf("progress-value");
 const ECHO_OUT = targetOf("echo-out");
-const TABLE = targetOf("interactive-table");
 
 // Consume messages so each expectation matches the NEXT update, not a stale one.
 let cursor = 0;
@@ -177,8 +209,11 @@ upd = await expectUpdate(ECHO_OUT);
 if (upd && upd.fragments[0].html.includes("hello webui")) ok(`type 'hello webui' → echoed to echo-out (${ECHO_OUT}) over WS`);
 else bad(`echo did not round-trip: ${JSON.stringify(upd)}`);
 
-// 9. Redirect: the reserved server path emits {type:"redirect"} over the wire
-ws.send(JSON.stringify({ token: RENDER_TOKEN, type: "event", component: "redirect-test", event: "click", data: {} }));
+// 9. Redirect: the reserved server path emits {type:"redirect"} over the wire.
+// its handler is registered under ComponentID(seed: "redirect-test") and
+// renders no markup, so the driver derives the routing id from the seed.
+const REDIRECT_COMPONENT = componentIDForSeed("redirect-test");
+ws.send(JSON.stringify({ token: RENDER_TOKEN, type: "event", component: REDIRECT_COMPONENT, event: "click", data: {} }));
 const redirectHit = await new Promise((resolve) => {
   const t0 = Date.now();
   const check = () => {
@@ -193,12 +228,12 @@ if (redirectHit && redirectHit.url === "/" && redirectHit.replace === true) ok("
 else bad(`redirect-test did not emit a redirect frame: ${JSON.stringify(redirectHit)}`);
 
 // 10. Interactive table — live sort / select / expand round-trips.
-// Each control is its own routed component: the driver dispatches directly
-// to a control's component id (no container + targetId pattern anymore).
-// the container's dom id is the fragment target every table reply patches;
-// each control routes with the id its test hook resolved.
+// The table root carries the one routed binding: the driver dispatches to the
+// root's component id with the control's derived dom id as `targetId`, exactly
+// as the engine does for a click inside the table boundary.
+// the container's dom id is the fragment target every table reply patches.
 const tblClick = (controlId) =>
-  ws.send(JSON.stringify({ token: RENDER_TOKEN, type: "event", component: controlId, event: "click", data: {} }));
+  ws.send(JSON.stringify({ token: RENDER_TOKEN, type: "event", component: TABLE_COMPONENT, event: "click", data: { targetId: controlId } }));
 const tblUpdate = () => expectUpdate(TABLE);
 // ordered data-row names: per row the tds are [select, expand, name, region, p95];
 // select/expand render empty text, so the 3rd cell is the primary name.
