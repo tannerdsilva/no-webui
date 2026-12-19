@@ -22,8 +22,8 @@ internal skill, and the consumer-facing guidance lives there (plus the repo's
 
 ## Repo layout (one Package.swift)
 
-one manifest, **15 library products / 56 targets** (27 `.target`, 13
-`.executableTarget`, 6 `.testTarget`, 1 `.macro`, 9 `.plugin`; 22 products
+one manifest, **15 library products / 44 targets** (17 `.target`, 13
+`.executableTarget`, 6 `.testTarget`, 1 `.macro`, 7 `.plugin`; 22 products
 including 15 libraries, 5 executables and 2 plugins). re-measure rather than
 trust; the authoritative numbers come from the tool itself:
 
