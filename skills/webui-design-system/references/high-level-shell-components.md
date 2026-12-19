@@ -21,7 +21,7 @@ WebUIDesignSystem`; `WebUI` does not re-export it), with CSS for each in
 | `WebUIComposer` | docked composer | `placeholder`, `inputID`, `id`, `disabled` (default `false`), `ariaLabel`, `onSubmit: OutcomeHandler?`, `onAttach: OutcomeHandler?`, `clearOnSubmit` (default `false`), `hint` |
 | `WebUIPanel` | titled side panel | `title`, `subtitle`, `id`, `edge:.leading/.trailing/.none`, `actions:[ViewNode]`, `content` |
 | `WebUIThemeToggle` | system/light/dark switch | no params; engine-driven `[data-theme-choice]`, labels resolve from `WebUIStrings` (`theme`, `themeSystem`, `themeLight`, `themeDark`) through `RenderContext.currentStrings` |
-| `WebUIEngineStatus` | live connection chip | no params; three states, engine drives `data-webui-status` |
+| `WebUIEngineStatus` | live connection chip | no params; two states (`connected` / `reconnecting`), engine drives `data-webui-status` |
 
 ```swift,body
 let tabs = WebUISegmentedControl(
@@ -42,7 +42,7 @@ Other shell pieces in `Sources/WebUI/` and the design system:
   `DrawerStyle.drawer` (in `WebUIDesignSystem`) lands the sheet's slots.
 - `Dismissible` (`Sources/WebUI/Dismissible.swift`) — a view that renders a
   close/remove affordance; conformers `WebUIToast`, `WebUIBanner` and
-  `WebUIAttachment` take `.onDismiss { me in … }`, and an unwired dismissible
+  `WebUIAttachment` take `.onDismiss { me, _ in [me.remove()] }`, and an unwired dismissible
   falls back to the static `data-dismiss` marker.
 
 Compose with `TabView`/`WebUITree`/`Button`/`WebUIBadge`/`WebUIEmptyState` and
@@ -127,7 +127,7 @@ After writing a `render(into:)` body (or a component `body`) that concatenates
 HTML, confirm the served page has no literal source fragments:
 ```bash
 curl -s http://127.0.0.1:PORT/ | grep -c htmlEscape        # want 0 (besides JS source)
-grep -n 'htmlEscape(item' Sources/WebUIDesignSystem/WebUIShell.swift | head | od -c
+grep -n 'htmlEscape(manifest' Sources/WebUIServer/Extensions/ExtensionManifest.swift | head | od -c
 ```
 A doubled backslash (`\\(htmlEscape…` / `\\"`) emits literal text. `write_file`
 does NOT double backslashes (`od -c` proves single `\`), so double backslashes

@@ -19,10 +19,10 @@ stretch, full-height, collapse) are in `references/css-layout-shrink-stretch.md`
   is a *type selector* (custom element `<tr--selected>`), not a class —
   build passes, the state never styles. When a rule has no visual effect,
   check the computed style on the live element, not the CSS text.
-- **Chained `.class()` on a tag that already has `class` is SKIPPED** —
-  `injectAttributes` keeps the first occurrence, so `Div(class:"swatch"){…}
-  .class("swatch-primary")` emits only `class="swatch"`. Pass one combined
-  class string.
+- **Chained `.class()` merges (dedup) in call order** — `injectAttributes`
+  appends class names onto the first `class` attribute, so
+  `Div(class:"swatch"){…}.class("swatch-primary")` emits
+  `class="swatch swatch-primary"` (repeats folded). One combined string works too:
 
 ```swift,body
 let swatch = Div(class: "swatch swatch-primary") {
@@ -30,8 +30,8 @@ let swatch = Div(class: "swatch swatch-primary") {
 }
 ```
 
-- **Reset/base `:not()` chains out-specify component classes** — nine `:not(…)=`
-  (0,9,1) beats `.input` (0,1,0). Exclude the component classes from the base
+- **Reset/base `:not()` chains out-specify component classes** — twelve `:not(…)`
+  (0,12,1) beats `.input` (0,1,0). Exclude the component classes from the base
   rule (`:not(.input)`, `:not(.select)`, `:not(.search-field__input)`) and
   verify computed styles on RAW and classed controls after any reset edit.
 - **`.progress` is flat markup** `<div class="progress"><div
@@ -71,8 +71,6 @@ let swatch = Div(class: "swatch swatch-primary") {
   doubling is authored. Symptom: the page shows raw `\(htmlEscape(item.label))`
   / `\"`. Guard: prefer multiline `"""` strings (no `"` escaping), or verify the
   served page has zero `htmlEscape` fragments.
-- **`validateTagBalance` (test helper) miscounts self-closing SVG tags** — teach
-  it to skip `/>`.
 - **Swift 6: a raw TAB byte (0x09) in a string literal is a parse error** —
   generators must use `\t` escapes. Byte-scan string literals for 0x09 if a
   tool edit suddenly fails to parse.

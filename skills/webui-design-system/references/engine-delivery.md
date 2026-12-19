@@ -41,7 +41,8 @@ let document = WebUIDocument(title: "engine-first") {
   of the engine; a `.core`-only page links none. the feature set is resolved
   from the walk's manifest, the caller's declared `ClientFeatures`, and the
   `data-*` tokens the body carries (`ClientAssets.resolved`).
-- `<meta name="webui-config" content="{…}">` first (config-meta ordering
+- `<meta name="webui-config" content="{…}">` ahead of the engine script (the
+  client shard, when present, is emitted before both; config-meta ordering
   gotcha: the engine's boot glue reads it during head parse, so the meta must
   precede the script tag), then `<script src="/ui/webui-engine.js">`.
 - `RuntimeConfig` rides the `webui-config` meta. keys are camelCase
@@ -147,5 +148,6 @@ let document = WebUIDocument(title: "engine-first") {
 plugin gate smoke` → `swift package --disable-sandbox plugin gate
 fullstack-smoke`. browser-smoke drives engine mode by default with
 `node designer/browser-smoke.mjs`; it also proves the shell, view transitions,
-and the island mount/degrade/re-validate probes. both themes are audited with
-`emulateMedia({ colorScheme: 'dark' })`.
+and the island mount/degrade/re-validate probes. the `emulateMedia({ colorScheme
+… })` theme audit lives in `designer/engine-contract-probe.mjs` (browser-smoke
+itself drives both themes through the theme controls).

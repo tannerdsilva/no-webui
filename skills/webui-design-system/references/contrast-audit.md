@@ -78,8 +78,8 @@ Pick the lightest/darkest passing value to preserve the intended hierarchy
   (`--color-success-strong` passes; plain `--color-success` does not). White
   on `--color-danger` already passes.
 - Text tokens: darken to the lightest passing shade, and keep
-  `--color-text-faint` distinct from `--color-text-muted` (both are
-  guardrail-pinned ≥ 4.5 on their surfaces).
+  `--color-text-faint` distinct from `--color-text-muted` (`faint` is
+  guardrail-pinned ≥ 4.5 on its light/dark surfaces).
 - Dark solid buttons: bright fill + **dark ink** (`--color-on-color`),
   matching primary's inverted treatment — never white on a bright fill.
 - Dark links: `--color-primary-400` on the raised surface; light

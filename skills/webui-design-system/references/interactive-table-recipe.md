@@ -94,14 +94,15 @@ the worked detail.
    sheet-grid twin: `WebUISheetTable(id:session:rows:columns:selected:)` over a
    `WebUIWorkspaces.SheetSession`, with
    `.onSelect { me, address in … }` (`SheetCellSelectHandler =
-   @Sendable (ElementRef, CellAddress) async throws -> HandlerOutcome`). The
-   root `div` carries `id` and one `ControlBinding`; each cell carries a DOM
-   id `{id}-cell-{A1}` and the handler receives the decoded `CellAddress` — no
-   per-cell registration or fragment region.
+   @Sendable (ElementRef, CellAddress) async throws -> HandlerOutcome`). When a
+   handler is wired, the root `div` carries `id` and one `ControlBinding`;
+   each cell carries a DOM id `{id}-cell-{A1}` and the handler receives the
+   decoded `CellAddress` — no per-cell registration or fragment region.
 
 3. **Single container handler, dispatch on `targetId`.** `WebUITable` puts ONE
-   `data-component-id` on the table root (`<table>`, or the `.table-wrap` `div`
-   when `wrapped: true`) and dispatches the clicked element's `id`
+   `data-component-id` on the `<table>` (`wrapped: true` adds an outer
+   `.table-wrap` div that carries no routing pair) and dispatches the clicked
+   element's `id`
    (`event.targetID`, from `event.data["targetId"]`) to `onSort`/`onSelectAll`/
    `onSelect`/`onToggleExpand`. Don't give every row/column its own handler.
    For a hand-rolled container, give interactive targets stable ids and switch
@@ -203,8 +204,6 @@ the one-liners)
 - Missing leading dot on a BEM modifier (`tr--selected` vs `.tr--selected`)
   = a type selector that silently matches nothing; build + tests pass, the
   state never styles. Check computed style on the live element.
-- Chained `.class()` on a tag that already has a `class` attr is SKIPPED
-  (`injectAttributes` keeps the first) — pass one combined class string.
 - A reset/base rule with many `:not(…)` chains out-specifies component
   classes — exclude the component classes from the base rule and verify
   computed styles on raw AND classed controls.
@@ -213,9 +212,6 @@ the one-liners)
 - No nested string literals inside a ternary inside an interpolation
   (`"<tr\(c.isEmpty ? "" : " class=…")>"` breaks the parser) — hoist the
   attribute fragment into a `let`.
-- `validateTagBalance` (test helper) miscounts self-closing SVG tags
-  (`<path/>`, `<polygon/>`) once a component emits inline SVG — teach the
-  helper to skip `/>` terminators before blaming the component.
 - Smoke-page shell (gutter, card padding/rhythm) is page-scoped through the
   page's own `@StyleScope` catalog (`SmokeStyle` in `SmokePage.swift`), NOT in
   `design-system.css` — the `.smoke*` classes live there.

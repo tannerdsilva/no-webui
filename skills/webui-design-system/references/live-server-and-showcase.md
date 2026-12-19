@@ -10,8 +10,8 @@ Panel/container design-system components carry their interior padding on a
 `__body` *child* element, never on the container itself. Examples in
 `design-system.css` / the components:
 
-- `.card { padding: 0; … }` but `.card__body { padding: var(--space-4); }`
-- `.panel__body`, `.alert__body`, `.list__body`, `.modal__body` — same idea.
+- `.card` carries no padding; `.card__body { padding: var(--space-4); }`
+- `.panel__body`, `.modal__body` — same idea (`.alert` pads its container).
 
 Consequence: if a `WebUI*` container renders its content flush against a
 rounded/edged box (e.g. the `WebUICard` bug where `Counter`/buttons sat at the
@@ -87,7 +87,7 @@ struct LiveShowcaseApp: WebApp {
   The raw `NIOTypedWebSocketServerUpgrader` /
   `NIOUpgradableHTTPServerPipelineConfiguration` pipeline, the typed
   `NIOAsyncChannel<HTTPServerRequestPart, HTTPPart<…>>` and
-  `HTTPByteBufferResponsePartHandler` are internal to `WebUIServer`
+  `ServerHTTPResponsePartHandler` are internal to `WebUIServer`
   (`Sources/WebUIServer/WebUIServer+Upgrade.swift`, `WebUIServer.swift`) — do
   not hand-wire them in a host.
 - **`includeRuntime: true` requires a working `/ws`.** Setting it makes the

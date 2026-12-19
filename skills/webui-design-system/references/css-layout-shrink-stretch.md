@@ -11,7 +11,7 @@ component.
 
 ## The shrink-to-content family (add `align-self: stretch` when it bites)
 
-- **Block components** (`.card`, `.alert`, `.input`, `.table`, `.progress`,
+- **Block components** (`.card`, `.alert`, `.table`, `.progress`, `.skeleton`,
   `section`) collapse to their content width in a flex column. Fix:
   `align-self: stretch` on the block. (Also applies to `.showcase-header`.)
   This is test-pinned; do not change the `.vstack` mapping, only the block.
