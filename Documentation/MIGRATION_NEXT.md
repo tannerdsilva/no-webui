@@ -12,8 +12,8 @@ old → new, with the reason each cut exists.
 | library products | **15** (includes `WebUIChartSpec`) |
 | products | **22** — 15 library, 5 executable, 2 plugin |
 | targets | **44** — 17 regular, 13 executable, 6 test, 1 macro, 7 plugin |
-| client runtime | 9 core partials + 11 feature modules under `designer/assets/engine/`, composed from `client-features.txt` |
-| flat engine files | `webui-engine.js` and `webui-engine-ext.js` **deleted** |
+| client runtime | 9 core partials + 11 feature modules under `designer/assets/engine/`, composed from those two directories (`client-features.txt` maps attribute tokens to feature bits) |
+| flat engine files | the engine source is `designer/assets/engine/core/` (9 partials) + `features/` (11 modules); the flat `webui-engine.js` stays on disk as the frozen legacy baseline (census + smoke gate compare against it) and `webui-engine-ext.js` is still embedded and served at `/ui/webui-engine-ext.js` |
 | doc gate | every owned doc's `swift` fences compile outside the package; `MIGRATION_NEXT.md` is the one owned doc allowed to name retired doors |
 
 ## how to read this guide
@@ -35,7 +35,7 @@ left-hand side of a mapping or in a **before** block.
 - assets: `WebUIServerAsset` → `WebUIAsset`; `WebUIIslandAssets.all` now carries both `hashed` and `alias` routes.
 - modules: `WebUIPasskey` → `WebUIAuth`, `WebUIIslandWire` → `WebUIWire`, `WebUIIslandRuntime` → `WebUIClientRuntime`.
 - components: `WebUINotificationBell` → `WebUIBell`; `WebUISheetTable` is new; erased-view `WebUICarousel`/`WebUIMessageScroller` inits are `[ViewNode]` only.
-- tooling: `swift run WebUITool <assets|icons|wasm>` (not `WebUIIconTool`); plugin verbs are `dev …` and `gate …`.
+- tooling: `swift run WebUITool <assets|icons|wasm>` (not `WebUIIconTool`); the grouped plugin verbs are `dev …` and `gate …` (`showcase`, `budget`, `wasm-island` keep their names).
 - if you contribute docs: run the doc-snippet gate (`WEBUI_DOC_SNIPPET_GATE=1` + `WEBUI_EXTERNAL_CANARY`).
 
 ## 1. rendering & handlers
@@ -168,8 +168,8 @@ retired in an earlier major). the public wiring doors are:
   its typed twins `target:`, `token:`, `elementID:` — the `.control(...)`
   overloads are outcome-only; the `fragments:` overloads are deleted.
 - `.wire(_ component: ComponentID, on event: HTMLEvent = .click)` and
-  `.wire(_ wire: Wire)` on `ViewNode`/`View` (`WebUIWire`), plus
-  `.wire(on:)` for a self-wired declaration.
+  `.wire(_ wire: Wire)` on `View` (`WebUIWire`), plus `.wire(on:)` on
+  `View where Self: Identified` for a self-wired declaration.
 - `onClick(id:perform:)` / `onClick(id:outcome:)`, `onSubmit(id:perform:)` /
   `onSubmit(id:outcome:)`, `onOptimisticClick(predict:perform:)` (the `perform:`
   is now an `OutcomeHandler`), and `Element(_:control:)` for hand-built tags.
@@ -200,10 +200,11 @@ that unrepresentable.
 
 `FormValues.init(event:)` is public (it was package), so a handler parses the
 form payload the engine sent with `FormValues(event: event)`.
-`TextArea` has an `event:` door, `TextField`/`Slider` take `id:`/`name:` and
-`event:` with a stateless `onChange: OutcomeHandler?`, `Toggle` reads
-`EventData.checked` (not a value string), and `Select.noRestore(_:)` is the
-select door that emits `data-no-restore`.
+`TextArea` has an `event:` door; `TextField`'s binding door takes
+`id:`/`name:`/`event:` (its stateless doors take `control: ControlBinding?`);
+`Slider` takes `id:`/`name:`/`event:` on both doors and `onChange: OutcomeHandler?`
+on the stateless ones; `Toggle` reads `EventData.checked` (not a value string),
+and `Select.noRestore(_:)` is the select door that emits `data-no-restore`.
 
 ## 2. identity & styling kernel
 
@@ -227,7 +228,7 @@ conformance, and `RegionID(rawValue:)` / `RegionID.Storage` are all deleted.
 | `IDToken(rawHash:)` (package) | `IDToken(rawHash:)` is public |
 | — | `IDToken(seed:)`, `IDToken?(domID:)`, `IDToken.domIdentity` |
 
-`ComponentID` and `RegionID` Codable decoding rejects a non-minted string with
+`ComponentID`'s Codable decoding rejects a non-minted string with
 `dataCorruptedError`; equality and hashing are over the 41-bit `domIdentity`.
 `HTMLBuffer.finish()` is public. `@IDScope` enums (`WebUIServer.pageRegion` is
 one: `ServerRegion.page`) mint their tokens at compile time.
@@ -355,9 +356,10 @@ on both inits). `PageSubscription.init` gains `onBusy: (@Sendable () -> Void)? =
 getter; `Store.ensureObserverCapacity(atLeast:)` is new. the scene observation
 and broadcast seams are `SessionPatchSink` (`push(_:to:)`, `send(_:to:)`),
 `WebUIServer.push(_:to:)` / `push(_ patches:to:)`, `broadcast(_ patches:)`,
-`send(_:to:)`, `StateObservation`, `StateObserver`, and the server-side
-`WebUISync` push door: a CRDT producer pushes typed `FragmentPatch` values to a
-session or broadcasts them to every page. `WebUIServerConfig.binaryIngress`
+`send(_:to:)`, `StateObservation`, `StateObserver`, and the server's typed-patch
+push doors (`WebUIServer.push(_ patches:to:)` / `broadcast(_ patches:)`): a CRDT
+producer pushes typed `FragmentPatch` values to a session or to every page.
+`WebUIServerConfig.binaryIngress`
 remains the WUI2 room seam (`RoomIngress`, `RoomDirectory`, `PresenceBeacon`).
 
 ## 4. security defaults & auth doors
@@ -474,7 +476,7 @@ the island plugin accepts `--shared-module <Module>` (repeatable) and reads
 
 the built-in shared modules are always shared; a declared or flagged module joins
 them, and a capability module may not depend on another capability module.
-`--all` is the default build (every target ending in `Island`, sorted);
+`--all` is the default build (every executable target ending in `Island`, sorted);
 `--product <Product>[=<name>]` narrows and can override the manifest name;
 `--sdk <id>`, `--output <path>` and `--no-strip` are unchanged. a consumer
 package declares its extra shared modules in `webui-islands.json` or passes the
@@ -482,11 +484,13 @@ flag.
 
 ## 6. client features & the partitioned engine
 
-the flat `webui-engine.js` and `webui-engine-ext.js` files and the
-`/ui/webui-engine-ext.js` route (plus `WebUIAssets.engineExt*` /
-`CachedAssets.engineExt*`) are deleted. the runtime is `designer/assets/engine/core/`
-(9 partials) plus `designer/assets/engine/features/` (11 modules, wrapped in one
-module envelope), served as content-addressed shards
+the engine is assembled from `designer/assets/engine/core/` (9 partials) and
+served at the same `/ui/webui-engine.js` url; the flat `webui-engine.js` stays on
+disk as the frozen legacy baseline. `webui-engine-ext.js` is still the extension
+asset — required by the build plugin, embedded as `WebUIAssets.engineExt` /
+`CachedAssets.engineExt`, served at `/ui/webui-engine-ext.js` and budgeted. the
+feature modules live in `designer/assets/engine/features/` (11 modules, wrapped
+in one module envelope), and the runtime shards are served as content-addressed
 `GET /__assets/client.<tag>.js` from `ClientAssets.shard(tag:)`.
 
 `designer/assets/client-features.txt` is the single source of truth for which
@@ -509,19 +513,21 @@ attribute token belongs to which feature bit. the generated bits live on
 
 behaviour tokens that moved or vanished in the engine split:
 
-- `data-virtual-list` is deleted (no engine behaviour, no emitted attribute).
+- `data-virtual-list` has no engine behaviour and no Swift emitter; the token is still generated in `ClientAttribute`/`client-features.txt` under `a11yExt`.
 - `data-webui-save` / `data-webui-open` are evicted from the shipped engine to
-  `Sources/WebUIProbe/ProbeAssets.swift` (probe-only assets); they are not a
-  framework upload behaviour.
+  `Sources/WebUIProbe/ProbeAssets.swift` (probe-only assets); nothing in the
+  client modules implements them, though both tokens are still classified
+  `upload` in `client-features.txt`.
 - the no-op `BEHAVIORS` stubs for `data-drop-target`, `data-focus-return` and
   `data-clear-on-submit` are deleted while the attributes remain live in their
   owning modules (`features/dnd.js`, `core/70-a11y-core.js`/`80-core-behaviors.js`,
   `features/forms.js`).
 - `form.composer` Enter-submit is deleted → `data-submit-on-enter`;
-  `.tree--interactive [role=treeitem]` is deleted → generic `role=treeitem`
-  (`features/a11y-ext.js`); the duplicate `data-theme-choice` bridge is deleted
-  (`core/10-theme.js` owns it); `workerArmIdle()` → `workerIdle(true)`;
-  `loadExt` is gone → `window.WebUIEngineExt.install(host)`.
+  `.tree--interactive [role=treeitem]` is deleted and has no engine replacement;
+  the duplicate `data-theme-choice` bridge is deleted (`core/10-theme.js` owns
+  it); `workerArmIdle()` → `workerIdle(true)`; the core loads the extension with
+  `window.WebUIEngineExt.install()` (no argument — the shard reads
+  `window.WebUIEngineHost`) instead of the flat engine's `loadExt`.
 - every send goes through one `sendFrame`/`sendMessage` funnel; navigation goes
   through `sendNavigate`; the event delegator carries the multi-event filter and
   `data-drop-passthrough` opt-in.
@@ -626,7 +632,8 @@ struct MyApp: WebApp {
 
 - **`HostedDocument` / `SessionPages`.** `SessionPages` owns one store/loop per
   session; `page(_:at:title:requiresRole:document:)` takes a
-  `DocumentBuilder = @Sendable (HostedDocument) -> String`. `HostedDocument`
+  `DocumentBuilder? = nil` (`@Sendable (HostedDocument) -> String`; `nil` falls
+  back to `plainDocument(title:)`). `HostedDocument`
   carries `body`, `renderToken` and `manifest` (no `attributes` field); a
   custom builder reads `doc.manifest.compiledStyles.css` and its islands or the
   page ships without them. `PageActions<State>.handler(_:)` returns an
