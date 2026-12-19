@@ -26,7 +26,7 @@ an island is four declarations, and nothing else:
 
 | declaration | lives in | what it is |
 |---|---|---|
-| `WebUIWire` | `Sources/WebUIWire/` | the shared leaf: `ViewNode`, `ElementBuilder`, the primitive views, `ActionKey`/`ActionPart`/`DecodableAction`, `ClassName`, `ClientCapabilities`, `WebUIAsset`, the payload codecs. both the host (`import WebUI`) and an island artifact build against it, so the island's markup and the page's markup are one DSL |
+| `WebUIWire` | `Sources/WebUIWire/` | the shared leaf: `ViewNode`, `ViewBuilder`, the primitive views, `ActionKey`/`ActionPart`/`DecodableAction`, `ClassName`, `ClientCapabilities`, `WebUIAsset`, the payload codecs. both the host (`import WebUI`) and an island artifact build against it, so the island's markup and the page's markup are one DSL |
 | `Island` | `WebUIWire` | a region's output as a pure function of its input |
 | `InteractiveIsland` | `WebUIWire` | a region that holds client-side state and steps it locally, with no websocket frame |
 | `IslandView<I>` | `WebUI` | the one mount view; the initializer selects static/typed/interactive |
@@ -147,11 +147,13 @@ the base64 frame in `{"frame": …}`. an interactive mount's server-side first p
 the same region before anyone clicks, which is what makes the fallback and the mount
 interchangeable.
 
-declaring the view **is the whole wiring**. `WebUIDocument` scans the rendered body for
-`data-webui-island="…"` and folds every name into the emitted
-`RuntimeConfig.capabilities`, merging with any explicit `runtimeConfig:`/`clientMode:`
-list (deduplicated, caller order preserved); a body with no islands leaves the emitted
-config byte-identical. the region emits:
+declaring the view **is the whole wiring**. `WebUIDocument` harvests every mounted
+region from the render walk and folds each island's name into the emitted
+`RuntimeConfig.capabilities` (and its `entryURL` into `islandURLs`, a caller-published
+url winning), merging with any explicit `runtimeConfig:`/`clientMode:` list
+(deduplicated, caller order preserved); a body that mounts no island leaves the emitted
+config byte-identical. a pre-rendered body carries an empty manifest and folds nothing.
+the region emits:
 
 ```html
 <div data-webui-island="my-island"
@@ -229,8 +231,8 @@ buffers, utf-8 decode, the five standard exports (§6), and the mount-envelope d
 so a product's `main` is one unconditional line with no `#if os(WASI)` at the call site:
 the conditional lives inside `run`, which compiles to a no-op on a host build. a
 *capability* product adds no export of its own — its surface is exactly the wire ∪ ABI
-set — while a static island (an empty grant) may keep one (the validate island's
-`webui_validate`), declared as a single `@_expose(wasm, …)` function.
+set — while a static island (an empty grant) is permitted to keep one `@_expose(wasm, …)`
+function of its own (no island product currently declares one).
 
 ### step 3 — the manifest
 
@@ -242,8 +244,8 @@ set — while a static island (an empty grant) may keep one (the validate island
 ),
 ```
 
-the target's name is what the plugin discovers (every target whose name ends in
-`Island`) and what it derives the capability name from — `WebUIGreetingIsland` becomes
+the target's name is what the plugin discovers (every executable target whose name ends
+in `Island`) and what it derives the capability name from — `WebUIGreetingIsland` becomes
 `greeting` (§6). in a package outside no-webui the dependencies are product edges
 (`.product(name: "WebUIClientRuntime", package: "no-webui")`) and the shared module is
 declared in `webui-islands.json` — see §3.
@@ -745,13 +747,14 @@ the export audit runs on the artifact that ships and pins two legal shapes:
 source. the runtime's `@_expose` names are cross-checked against the wire set and the
 leaf's against the ABI set, so those two can never drift silently. a **capability
 island may not add a per-app `@_expose`**: the expected surface is exactly wire (5) or
-wire ∪ ABI (7, plus `webui_worker_exec` when `.worker` is granted), so an extra symbol
-(`webui_editor_call`, `webui_sheet_call`, the `webui_worker_pump`/`webui_worker_result`
-pair, …) fails the cross-build naming the extra symbol — the grant audit could not
-cover such a door. a **static island** (an empty grant) is exempt because it names no
-host door: the reference product keeps its own `webui_validate` export. a capability
-product is covered automatically — the export set is derived from its grant, with no
-per-product exception list.
+wire ∪ `abiSurface(for:)` (12, or 13 with `webui_worker_exec` when `.worker` is
+granted), so an extra symbol (`webui_editor_call`, `webui_sheet_call`, the
+`webui_worker_pump`/`webui_worker_result` pair, …) fails the cross-build naming the extra
+symbol — the grant audit could not cover such a door. a **static island** (an empty
+grant) is exempt because it names no host door: the plugin's `customExports` check only
+runs when the grant is non-empty, and no island product declares a bespoke export today.
+a capability product is covered automatically — the export set is derived from its
+grant, with no per-product exception list.
 
 the **import audit** is the other half of the grant: every `webui_*` import in the
 built artifact must be in a declared namespace, declared in
@@ -775,11 +778,11 @@ swift package --disable-sandbox plugin wasm-island --product WebUIGreetingIsland
 swift package --disable-sandbox plugin wasm-island --all --shared-module MyShared
 ```
 
-`--all` is the default: every target whose name ends in `Island` is discovered and built
-in sorted order, into one `.build/wasm-islands/IslandsManifest.json`. `--no-strip` keeps
-the name table and DWARF for readable devtools stack traces (custom sections are stripped
-by default). `--sdk` overrides sdk detection; otherwise the highest `*_wasm-embedded` id
-in `swift sdk list` wins. `--output` names a single artifact (refused with several
+`--all` is the default: every executable target whose name ends in `Island` is
+discovered and built in sorted order, into one `.build/wasm-islands/IslandsManifest.json`.
+`--no-strip` keeps the name table and DWARF for readable devtools stack traces (custom
+sections are stripped by default). `--sdk` overrides sdk detection; otherwise the highest
+`*_wasm-embedded` id in `swift sdk list` wins. `--output` names a single artifact (refused with several
 products). `--shared-module <Module>` adds to the shared layer for this run; the
 committed form is `<packageRoot>/webui-islands.json` (§3).
 
@@ -818,11 +821,11 @@ symbols, imports and exports. every violation fails the build that produced it:
   product's grant.
 
 two build-hygiene rules are enforced by the verb's structure: each sdk builds in its own
-scratch root (`.build/wasm-island-scratch/<sdk>/plain` or `/abi` — the client-ABI flag
-flips per product), because the plugin invocation holds the package `.build` lock and
-building into it would deadlock; and the cross-build goes through the swiftly shim,
-because the Xcode frontend cannot read the wasm sdk's prebuilt modules and lacks
-`swift-autolink-extract`.
+scratch root (`.build/wasm-island-scratch/<sdk>/plain`, `/abi`, or `/abi-worker` — the
+client-ABI and `.worker` defines flip per product), because the plugin invocation holds
+the package `.build` lock and building into it would deadlock; and the cross-build goes
+through the swiftly shim, because the Xcode frontend cannot read the wasm sdk's prebuilt
+modules and lacks `swift-autolink-extract`.
 
 ### the manifest
 
@@ -991,9 +994,11 @@ errors and then one hint per matched signature, each quoting the
 `file:line:col` the compiler named.
 
 a `@RAW_staticbuff` payload from rawdog uses `RAWIslandPayload` from `WebUIWire`;
-the old `WebUIIslandWireRAW` product is gone. `RAW` uses `Codable`, which is
-unavailable in embedded Swift, so a *fixed-layout* payload can cross the boundary
-through rawdog's encode/decode while a variable-length one uses `@IslandPayload`.
+the old `WebUIIslandWireRAW` product is gone. a fixed-layout `@RAW_staticbuff` value
+conforms to `RAWIslandPayload` and rides rawdog's `RAW_encode`/`RAW_decode` (its
+`Codable` conformance is gated on `!hasFeature(Embedded)`, so it builds for wasm32);
+a variable-length payload writes its own layout through `@IslandPayload` or the cursor
+pair.
 
 ## 10. gotchas
 
@@ -1022,8 +1027,10 @@ through rawdog's encode/decode while a variable-length one uses `@IslandPayload`
 - **re-render replaces the region's children**, so a CSS transition on them restarts.
   acceptable for width-driven re-layout; don't rely on animation continuity inside a
   resizable region.
-- **`'wasm-unsafe-eval'` is in the default CSP** for every engine page (needed to
-  instantiate islands). scoping it per declared capability is a known follow-up.
+- **`'wasm-unsafe-eval'` rides the default CSP only for a page that declares a wasm
+  capability island** (a page that mounts none ships `ClientBoot.defaultCSPNoWasm`,
+  without `'wasm-unsafe-eval'`). narrowing it further, per individual capability, is a
+  known follow-up.
 - **degrade is by design.** no artifact → fallback markup, page fully functional, logged
   once. gates report a skip, not a failure, when the artifact is absent.
 - **rebuild after `--all`.** the host embeds whatever the manifest said at *its* last

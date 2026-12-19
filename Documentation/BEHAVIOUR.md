@@ -96,7 +96,7 @@ default, so every behavior attribute states its own owning feature.
 A page resolves its feature set in `HTMLDocument` through
 `ClientAssets.resolved(manifest:declared:bodyMarkup:)`: the union of the render
 walk's harvested `DocumentManifest.features`, an explicitly declared
-`ClientFeatures` (`clientFeatures:` on `HTMLDocument`/`WebUIDocument`),
+`ClientFeatures` (`clientFeatures:` on `HTMLDocument`),
 `.islands` whenever the manifest mounted an island, every `data-*` token found
 in the body markup (mapped through `ClientFeatureTable.byAttribute`), and
 `.core`. The result selects one content-addressed shard:
@@ -141,7 +141,7 @@ document carries a `canvas[data-webui-gfx]`; `/ui/webui-abi-link.js` loads for
 | `data-event` | the single declared event name a component accepts; the runtime delivers only that event | the same modifiers and `Wire` |
 | `data-events` | the multi-event declared set (`a,b,c`, raw values, no spaces, first-occurrence order). when present it is the declared set and the dispatched `event` is the browser's `event.type`; `data-event` still carries the first event | `.on([HTMLEvent], …)`, `Wire(_:on: [HTMLEvent])` or any wiring with more than one event |
 | `data-optimistic` | the render-time prediction payload applied in the click's own turn (`fragmentPatcher.patch(pred, null, true)`) | `.onOptimisticClick(predict:perform:)` |
-| `data-prevent-enter` | `"false"` opts a form control out of enter-to-submit (both the delegator's `Enter` default and `data-submit-on-enter`); a `textarea` or contenteditable target is exempt by default | form primitives |
+| `data-prevent-enter` | `"false"` opts a form control out of enter-to-submit (both the delegator's `Enter` default and `data-submit-on-enter`); a `textarea` or contenteditable target is exempt by default | generated `ClientAttribute.preventEnter` (no behavior binder) |
 | `data-no-restore` | opts a control out of fragment value/checked/caret restoration | form primitives; the typed door is `NoRestore` via `.noRestore(_:)` |
 | `data-action` | the typed action identity of a descendant control (`family~verb~slots`); the engine reports the nearest `[data-action]` strictly below the component as `actionKey` on the event payload so a container handler decodes it | `.action(_:)` on a `DecodableAction`; read by `.onAction(_:id:on:)` |
 | `data-drop-passthrough` | for `dragover`/`drop` only: when the nearest wired ancestor does not accept the event, the delegator continues up the composed path to the nearest wired ancestor that both accepts it and carries this attribute. without the attribute the nearest wired ancestor is used unchanged | `DropPassthrough` via `.behavior(_:)` or `.dropPassthrough()` |
@@ -157,7 +157,7 @@ document carries a `canvas[data-webui-gfx]`; `/ui/webui-abi-link.js` loads for
 | `data-webui-island-state` | the mount state the engine writes back (`mounted`, `unmapped`, …) | engine (written) |
 | `data-webui-island-memory` | the bytes the host committed to an island's linear memory after instantiate and after each frame — observability only, never read back | engine (written) |
 | `data-webui-gfx` | a canvas surface the surface shim binds; `"webgl2"` selects the WebGL2 backend, anything else the canvas2d backend. a `canvas[data-webui-gfx]` in the document is what lazy-loads `/ui/webui-abi-surface.js` for a page | `WebUISignature`, `CanvaWorkspace` (engine/shim read) |
-| `data-gfx-island` | the island name whose wasm module paints a `data-webui-gfx` canvas; the surface shim uses it when the canvas is not a descendant of its island region | `SheetsLite`, `DocsLite`, `CanvaWorkspace` (shim read) |
+| `data-gfx-island` | the island name whose wasm module paints a `data-webui-gfx` canvas; the surface shim reads it first on a `data-webui-gfx` canvas and falls back to the ancestor `[data-webui-island]` region's name when it is absent | `SheetsLite`, `DocsLite`, `CanvaWorkspace` (shim read) |
 | `data-gfx-events` | a declarative marker (value `host`) emitted on a canvas that reads the client ABI's unified host channels; no shipped shim branches on it today — the surface shim always sends the unified channels | `CanvaWorkspace` |
 | `data-sheet-status` | the sheet product's status line (rendered `ready` by `SheetsLite`); no shipped asset writes it at this tree | `SheetsLite` |
 | `data-webui-pump-drained` | how many continuations `webui_pump()` has drained for a capability kernel — observability only | engine (written) |
@@ -267,7 +267,7 @@ control.
 | upload destination | `data-upload-into` | the typed destination as a **relative directory**: `attachments` or `docs/x` (no scheme). the engine composes `<directory>/<name>` into `X-Upload-Path`, and the route's `200 {path}` answer is authoritative |
 | upload name template | `data-upload-name-template` | optional filename template the engine resolves before composing the path: `{name}`, `{ext}`, `{ts}`, `{seq}`; unknown tokens stay literal. read inside the upload binder — not its own dispatch key |
 | upload route | `data-upload-to` | the route the engine posts the body to (`/upload` by default for the single-`POST` path, `/__upload` for the chunked path) |
-| upload (chunked) | `data-upload-chunk` | the slice size in bytes for the resumable transport: presence switches the zone from one `POST` to `init` (`POST <base>/init`), `PATCH <base>/<id>` and `complete` (`POST <base>/<id>/complete`) against `data-upload-to` (clamped to `[1024, 1048576]`, default 65536). the server's `init` answer carries the session id, the offset it already has and the chunk size to use; a failed chunk is attempted up to three times with backoff and then re-`init`s, continuing from the offset the server reports. at completion the client hashes the file (SHA-256) and sends `X-Upload-SHA256`; the `complete` answer's `sha256` is authoritative. read inside the upload binder — not its own dispatch key |
+| upload (chunked) | `data-upload-chunk` | the slice size in bytes for the resumable transport: presence switches the zone from one `POST` to `init` (`POST <base>/init`), `PATCH <base>/<id>` and `complete` (`POST <base>/<id>/complete`) against `data-upload-to` (a declared value below 1024 or unparseable falls back to the default 65536; above 1048576 clamps to 1048576). the server's `init` answer carries the session id, the offset it already has and the chunk size to use; a failed chunk is attempted up to three times with backoff and then re-`init`s, continuing from the offset the server reports. at completion the client hashes the file (SHA-256) and sends `X-Upload-SHA256`; the `complete` answer's `sha256` is authoritative. read inside the upload binder — not its own dispatch key |
 | upload (chunk state) | `data-webui-upload-id`, `data-webui-upload-sha256`, `data-webui-upload-paused` | a chunked tray row's session id, the server-verified digest it completed with, and the pause mark (`""` while paused, `"false"` after resume). the pause control flips the mark and holds the next slice in the in-memory loop; `Resume` releases it at the offset already received |
 | upload picker opt-out | `data-no-upload-pick` | presence on a subtree inside a zone: a click there never opens the file picker — for controls that live inside a container zone |
 | upload (drag state) | `data-upload-active` | presence on the zone while a drag is over it (engine-written, empty value). cleared on `dragleave` only when the pointer truly exits — a leave whose related target is still inside the zone keeps the mark, so crossing the zone's own children never flickers; cleared on `drop` and on a document-level `dragend` (a real `dragend` fires on the drag SOURCE, so the zone never hears it directly). `dragover` stays prevented either way: the affordance is additive, and the sheet styles it with `[data-upload-active]` |
@@ -275,7 +275,7 @@ control.
 | file save | `data-webui-save` | **probe-only at this tree:** the upload shard does not register this behavior; `Sources/WebUIProbe/ProbeAssets.swift` ships `data-webui-save`/`data-webui-open` beside the media probe page as its `probe-media` module (token declared under `upload` in `client-features.txt`). where that module runs: presence on a control that saves a served resource; `data-save-from` names the url (an `href` is the fallback), `data-save-name` the suggested filename; the File System Access picker opens first and the fetch is written through `createWritable`; a host without the picker (or a refused one) falls back to an `<a download>` click; `data-save-state` records `saved`, `fallback`, `cancelled` (written) |
 | file open | `data-webui-open` | **probe-only at this tree** (same `probe-media` module): presence on a control that opens a file into a drop zone; `data-open-into` names the zone (a selector; absent, the nearest `[data-upload-into]` ancestor); the picked `File` goes to `window.WebUIEngine.upload.file(zone, file)` when the upload shard registered it, else the zone's own `<input type=file>` is clicked; `data-open-state` records `opened`, `fallback`, `cancelled`, `unavailable` (written) |
 | upload (state) | `data-webui-upload-state` | a tray row's state: `uploading`, `done`, `error`, `cancelled` (engine-written) |
-| `BindText` | `data-bind-text` | the client-state path whose value becomes the element's text content. bound once at bind time with the current value, then on every write to exactly that path — a `state` frame or any host `State.set` updates the node in place, with no fragment patch and no re-render. the path is dotted (`user.name`) and read through the store's prototype-denying lookup, so `__proto__`/`constructor`/`prototype` resolve to nothing |
+| `BindText` | `data-bind-text` | the client-state path whose value becomes the element's text content. bound once at bind time with the current value, then on every write to exactly that path — a `state` frame or a write through the engine's state store (`stateStore.set`) updates the node in place, with no fragment patch and no re-render. the path is dotted (`user.name`) and read through the store's prototype-denying lookup, so `__proto__`/`constructor`/`prototype` resolve to nothing |
 | `BindAttr` | `data-bind-attr` | `attribute:path` — the attribute the binder writes from that state path. an empty state value removes the attribute (no stale `title=""`). several pairs may ride one attribute, comma-separated (`title:user.name,aria-label:user.label`), because an element carries only one `data-bind-attr` |
 | `BindStyle` | `data-bind-style` | `property:path` — one inline-style property (`color`, `--meter-fill`) written from that state path; an empty value removes the property, so the element's own stylesheet rule is in charge again. comma-separated pairs allowed |
 | `BindClass` | `data-bind-class` | `class:path` — a truthy state adds the class token, a falsy one removes it. `false`, `0`, `""` and the strings `"false"`/`"0"` are falsy, because a `state` frame carries strings and `"false"` must not read as a set class. comma-separated pairs allowed |
@@ -313,7 +313,7 @@ engine attaches `shiftKey`/`ctrlKey`/`altKey`/`metaKey` (only when pressed) to
 the click payload, so a container handler can implement shift-range selection
 and cmd/ctrl multi-select on the same `data-event="click"` declaration. the one
 place the browser keeps the default is a native `<a href>`: cmd/ctrl opens a new
-tab and shift a new window, so a modified click on a real link bails out before
+tab and shift a new window, so a cmd/ctrl/shift click on a real link bails out before
 `preventDefault()`. a link with `download`, a `#` fragment or `target="_blank"`
 keeps its own bailout as before; a modified click on any other element —
 button, div, id-less anchor — is dispatched.
@@ -371,8 +371,9 @@ adds `token: config.renderToken` when the page has a render token, and calls the
 injected transport `send` (`wsClient.sendMessage`). the call sites are the
 direct event dispatch, the keymap match, the debounced `input` flush, the
 throttled `wheel`/`scroll`/`timeupdate` flush, the inline-edit save (through the
-delegator's exported `sendEvent`, which is `sendFrame`), and the selection-quote
-pill; no module builds an `event` frame literal of its own. `sendNavigate(url,
+delegator's exported `sendEvent`, which is `sendFrame`), the upload-complete dispatch
+(single-POST and chunked, also through `sendEvent`), and the selection-quote pill; no
+module builds an `event` frame literal of its own. `sendNavigate(url,
 replace)` builds the one other client frame —
 `{type: "navigate", url, replace, token?}` — and is wired as the router's
 transport for `navigate`, link interception and `popstate`.
