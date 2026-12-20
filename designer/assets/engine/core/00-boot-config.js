@@ -76,6 +76,7 @@ window.WebUIEngine = (function () {
   var _statusEl = null;
   var _statusText = null;
   var _statusTimer = null;
+  var _statusState = 'reconnecting';
   function ensureStatus() {
     if (_statusEl || !document.body) { return; }
     if (document.querySelector('[data-webui-status]')) { return; }
@@ -113,6 +114,7 @@ window.WebUIEngine = (function () {
   });
 
   function updateStatusMirrors(state) {
+    _statusState = state;
     var els = document.querySelectorAll('[data-webui-status]');
     for (var i = 0; i < els.length; i++) {
       els[i].setAttribute('data-webui-state', state);
@@ -211,6 +213,7 @@ window.WebUIEngine = (function () {
     hookLog = log;
     beforePatchHooks.push(behaviors.capture);
     afterPatchHooks.push(behaviors.restore);
+    afterPatchHooks.push(function () { updateStatusMirrors(_statusState); });
     wsClient.connect();
 
     var bootIslands = function () {
