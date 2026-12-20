@@ -19,6 +19,7 @@ enum WebUIWasmToolError: Error, CustomStringConvertible {
     case truncatedSection
     case truncatedLeb128
     case badLeb128
+    case malformed(String)
     var description: String {
         switch self {
         case .badWasmMagic: return "artifact does not start with the webassembly magic bytes (\\0asm)"
@@ -28,6 +29,7 @@ enum WebUIWasmToolError: Error, CustomStringConvertible {
         case .truncatedSection: return "wasm section extends past end of file"
         case .truncatedLeb128: return "truncated LEB128 in wasm section size"
         case .badLeb128: return "LEB128 encoding exceeds 64 bits"
+        case .malformed(let detail): return "malformed wasm: \(detail)"
         }
     }
 }
@@ -43,6 +45,11 @@ enum WebUIWasmTool {
         var stripOutput: String?
         var gzipInput: String?
         var gzipOutput: String?
+        var anatomyInput: String?
+        var anatomyJSON = false
+        var namePairing = WasmNamePairing.waveC
+        var capabilityModules = WasmAnatomyReport.defaultCapabilityModules
+        var helpRequested = false
         var missing = false
         var sdkHint = "swift-6.4.0-RELEASE_wasm"
         var productName = "WebUIClient"
@@ -62,6 +69,24 @@ enum WebUIWasmTool {
                 gzipInput = iterator.next()
             case "--gzip-output":
                 gzipOutput = iterator.next()
+            case "--anatomy":
+                anatomyInput = iterator.next()
+                if anatomyInput == nil {
+                    print("WebUIWasmTool: --anatomy requires a wasm path")
+                    exit(2)
+                }
+            case "--json":
+                anatomyJSON = true
+            case "--name-pairing":
+                guard let value = iterator.next(), let parsed = WasmNamePairing(rawValue: value) else {
+                    print("WebUIWasmTool: --name-pairing takes wave-c | function-index")
+                    exit(2)
+                }
+                namePairing = parsed
+            case "--capability-module":
+                if let value = iterator.next() { capabilityModules.append(value) }
+            case "--help", "-h":
+                helpRequested = true
             case "--missing":
                 missing = true
             case "--sdk":
@@ -71,6 +96,33 @@ enum WebUIWasmTool {
             default:
                 break
             }
+        }
+
+        // anatomy mode: pure parsing over the artifact bytes — the section table,
+        // name-section attribution, wire family buckets, data-segment hashes and
+        // the unicode-table block. `--json` prints one machine-readable object
+        // (schema documented at the top of WasmAnatomy.swift); otherwise a table.
+        if let anatomyInput {
+            do {
+                let raw = try Data(contentsOf: URL(fileURLWithPath: anatomyInput))
+                let bytes = [UInt8](raw)
+                let name = URL(fileURLWithPath: anatomyInput).lastPathComponent
+                let options = WasmAnatomyOptions(pairing: namePairing, capabilityModules: capabilityModules)
+                let report = try WasmAnatomyReport.analyze(bytes: bytes, artifact: name, options: options)
+                print(anatomyJSON ? report.jsonString() : report.tableString())
+            } catch let error as WebUIWasmToolError {
+                print("WebUIWasmTool: anatomy failed for \(anatomyInput): \(error.description)")
+                exit(1)
+            } catch {
+                print("WebUIWasmTool: cannot read \(anatomyInput)")
+                exit(1)
+            }
+            return
+        }
+
+        if helpRequested {
+            printAnatomyUsage()
+            exit(0)
         }
 
         // gzip mode: deterministic `gzip -n -9 -c` through the one implementation
@@ -121,7 +173,7 @@ enum WebUIWasmTool {
         }
 
         guard let outputPath else {
-            print("usage: WebUIWasmTool --wasm-input <path> [--missing] --output <path> [--sdk <id>] [--product <name>] | --strip-input <wasm> --strip-output <wasm> | --gzip-input <wasm> --gzip-output <wasm.gz>")
+            print("usage: WebUIWasmTool --wasm-input <path> [--missing] --output <path> [--sdk <id>] [--product <name>] | --strip-input <wasm> --strip-output <wasm> | --gzip-input <wasm> --gzip-output <wasm.gz> | --anatomy <wasm> [--json] [--name-pairing wave-c|function-index] [--capability-module <name>]")
             exit(2)
         }
 
@@ -185,7 +237,11 @@ enum WebUIWasmTool {
         } catch {
             throw WebUIWasmToolError.readFailed(path)
         }
-        let bytes = [UInt8](data)
+        return try validateArtifactBytes([UInt8](data))
+    }
+
+    /// structural validation of artifact bytes (magic + version 1, non-empty).
+    static func validateArtifactBytes(_ bytes: [UInt8]) throws -> [UInt8] {
         guard !bytes.isEmpty else { throw WebUIWasmToolError.emptyArtifact }
         guard bytes.count >= 8,
               bytes[0] == 0x00, bytes[1] == 0x61, bytes[2] == 0x73, bytes[3] == 0x6D
@@ -196,6 +252,33 @@ enum WebUIWasmTool {
             throw WebUIWasmToolError.badWasmVersion
         }
         return bytes
+    }
+
+    static func printAnatomyUsage() {
+        print("""
+        webui-tool wasm --anatomy <wasm> [--json] [--name-pairing wave-c|function-index] [--capability-module <name>]
+
+        reads one wasm artifact (stripped or unstripped) and reports:
+          sections    id, name, custom_name, payload offset, payload size
+          counts      type/import/function/export entry counts + code bodies + data segments
+          exports     exported names;  imports  "module.field" pairs
+          code        body count + per-body byte sizes (size-prefix included per wasm rules)
+          name_section  present, module name, function-name count, local-name count
+          attribution (when a name section is present):
+                      wireOwn wireSpec stdlib ownOwn ownSpec rt libc_lbl total
+          family_buckets (when a name section is present):
+                      arena-render json html-merge manifest style-css other-wire total (partitions wireOwn)
+          data        segment count + each segment {index, offset (active only), bytes, sha256}
+                      data_content_sha256  sha256 over the concatenated segment payloads
+                      unicode_block {found, bytes, offset, segment_index, core_bytes, core_sha256, sha256, data_offset?}
+                      unicode_data_bytes, wire_strings_bytes
+          unicode_method  the content-signature method used to locate the unicode-table block
+
+        --name-pairing wave-c (default) pairs code body i with the name entry at
+        function index i (the wave-c §1.2 baseline pairing); function-index pairs
+        code body i with the name at index (importedFunctions + i).
+        --json prints the schema-1 object documented at the top of WasmAnatomy.swift.
+        """)
     }
 
     /// splice out every custom section (id 0). custom sections — the name

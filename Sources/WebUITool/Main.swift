@@ -62,10 +62,13 @@ enum WebUITool {
 		           catalog from designer/icons/icon-manifest.json
 		           <verb> --manifest <path> [options]
 		  wasm     validate + hash a prebuilt wasm artifact, strip its custom
-		           sections, or gzip it (the `wasm-island` verb's path)
+		           sections, gzip it, or report its anatomy (the `wasm-island`
+		           verb's path + the island anatomy tool)
 		           --wasm-input <path> --output <path> [--missing] [--sdk <id>]
 		           [--product <name>] | --strip-input <wasm> --strip-output <wasm>
 		           | --gzip-input <wasm> --gzip-output <wasm.gz>
+		           | --anatomy <wasm> [--json] [--name-pairing wave-c|function-index]
+		             [--capability-module <name>]
 
 		each subcommand keeps its own flags and messages; run `webui-tool
 		<subcommand>` with no arguments for that tool's full usage line.
