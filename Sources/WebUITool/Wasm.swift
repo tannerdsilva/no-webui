@@ -47,6 +47,8 @@ enum WebUIWasmTool {
         var gzipOutput: String?
         var anatomyInput: String?
         var anatomyJSON = false
+        var leanAudit = false
+        var symbolsInput: String?
         var namePairing = WasmNamePairing.waveC
         var capabilityModules = WasmAnatomyReport.defaultCapabilityModules
         var helpRequested = false
@@ -73,6 +75,14 @@ enum WebUIWasmTool {
                 anatomyInput = iterator.next()
                 if anatomyInput == nil {
                     print("WebUIWasmTool: --anatomy requires a wasm path")
+                    exit(2)
+                }
+            case "--lean-audit":
+                leanAudit = true
+            case "--symbols":
+                symbolsInput = iterator.next()
+                if symbolsInput == nil {
+                    print("WebUIWasmTool: --symbols requires a path or -")
                     exit(2)
                 }
             case "--json":
@@ -118,6 +128,32 @@ enum WebUIWasmTool {
                 exit(1)
             }
             return
+        }
+
+        // lean-symbol audit mode: classify `llvm-nm --defined-only` output
+        // against the host-only prefix table (`WebUIBuild.LeanSymbolAuditReport`).
+        // runs on the unstripped island artifact beside the plugin's symbol
+        // audit; an enforced hit exits 1 so the product's build fails.
+        if leanAudit {
+            guard let symbolsInput else {
+                print("WebUIWasmTool: --lean-audit requires --symbols <nm-output-file|->")
+                exit(2)
+            }
+            let listing: String
+            if symbolsInput == "-" {
+                let data = FileHandle.standardInput.readDataToEndOfFile()
+                listing = String(decoding: data, as: UTF8.self)
+            } else {
+                do {
+                    listing = try String(contentsOfFile: symbolsInput, encoding: .utf8)
+                } catch {
+                    print("WebUIWasmTool: cannot read \(symbolsInput)")
+                    exit(1)
+                }
+            }
+            let report = LeanSymbolAuditReport.audit(nmListing: listing, product: productName)
+            print(anatomyJSON ? report.jsonString() : report.text())
+            exit(report.passed ? 0 : 1)
         }
 
         if helpRequested {
@@ -173,7 +209,7 @@ enum WebUIWasmTool {
         }
 
         guard let outputPath else {
-            print("usage: WebUIWasmTool --wasm-input <path> [--missing] --output <path> [--sdk <id>] [--product <name>] | --strip-input <wasm> --strip-output <wasm> | --gzip-input <wasm> --gzip-output <wasm.gz> | --anatomy <wasm> [--json] [--name-pairing wave-c|function-index] [--capability-module <name>]")
+            print("usage: WebUIWasmTool --wasm-input <path> [--missing] --output <path> [--sdk <id>] [--product <name>] | --strip-input <wasm> --strip-output <wasm> | --gzip-input <wasm> --gzip-output <wasm.gz> | --anatomy <wasm> [--json] [--name-pairing wave-c|function-index] [--capability-module <name>] | --lean-audit --symbols <nm-output-file|-> --product <name> [--json]")
             exit(2)
         }
 
@@ -278,6 +314,11 @@ enum WebUIWasmTool {
         function index i (the wave-c §1.2 baseline pairing); function-index pairs
         code body i with the name at index (importedFunctions + i).
         --json prints the schema-1 object documented at the top of WasmAnatomy.swift.
+
+        lean-symbol audit (the island plugin's host-only prefix gate):
+          --lean-audit --symbols <nm-output-file|-> --product <name> [--json]
+        classifies `llvm-nm --defined-only` output against the prefix table in
+        WebUIBuild/LeanSymbolAudit.swift; an enforced host-only hit exits 1.
         """)
     }
 

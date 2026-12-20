@@ -95,6 +95,50 @@ struct IslandPluginConsumerTests {
 		}
 	}
 
+	// MARK: - the lean-symbol audit gate
+
+	@Test("the lean-symbol audit gate is wired into the island build")
+	func pluginWiresTheLeanSymbolAudit() throws {
+		let plugin = try Self.source(Self.pluginPath)
+		let audit = try Self.source("Sources/WebUIBuild/LeanSymbolAudit.swift")
+		#expect(plugin.contains("private func auditLeanSymbols("))
+		#expect(Self.occurrences(of: "private func auditLeanSymbols(", in: plugin) == 1)
+		#expect(plugin.contains("try auditLeanSymbols(artifact: builtArtifact, product: product, swiftBin: swiftBin, context: context)"))
+		#expect(plugin.contains("\"wasm\", \"--lean-audit\", \"--symbols\", \"-\", \"--product\", product"))
+		#expect(plugin.contains("lean-symbol audit FAILED"))
+		#expect(plugin.contains("lean-symbol audit SKIPPED"))
+		#expect(plugin.contains(#"WebUIIslandError.artifactViolation("\(product) carries host-only lean symbols")"#))
+		// the violation/pending messages live in the pure matcher the tool runs
+		#expect(audit.contains(#"lean-symbol violation: \(hit.symbol) (module \(hit.module)) in \(product)"#))
+		#expect(audit.contains(#"lean-symbol pending (\(owner)): \(hit.symbol) in \(product)"#))
+		// the prefix table: enforced rows first, deferred rows naming their child
+		for prefix in [
+			"$e9WebUIWire13DiffExclusion",
+			"$e9WebUIWire13StyleCompiler",
+			"$e9WebUIWire10ProseGuard",
+			"$e11WebUIServer18DocumentAttributes",
+			"$e9WebUIWire10FragmentOp",
+			"$e9WebUIWire14FragmentUpdate",
+			"$e9WebUIWire10WSIncoming",
+			"$e9WebUIWire10WSOutgoing",
+			"$e9WebUIWire14WSMessageError",
+			"$e9WebUIWire6Keymap",
+			"$e9WebUIWire13RawRenderSite",
+			"$e9WebUIWire7CSSRule",
+			"$e9WebUIWire14CSSRuleBuilder",
+			"$e9WebUIWire9StyleDecl",
+			"$e9WebUIWire11CSSProperty",
+			"$e9WebUIWire16DocumentManifest",
+			"$e9WebUIWire16IslandDescriptor",
+		] {
+			#expect(audit.contains("\"\(prefix)\""), "lean-symbol table is missing prefix \(prefix)")
+		}
+		#expect(audit.contains("tier: .enforced"))
+		#expect(audit.contains("tier: .deferred(owner: \"C2-A\")"))
+		#expect(audit.contains("tier: .deferred(owner: \"C2-B\")"))
+		#expect(Self.linesContaining("no symbol at 7e6f1fb", in: audit) >= 13)
+	}
+
 	// MARK: - source access
 
 	private static func source(_ path: String) throws -> String {

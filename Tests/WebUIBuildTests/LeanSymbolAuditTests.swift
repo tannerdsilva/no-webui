@@ -1,0 +1,329 @@
+import Foundation
+import Testing
+import WebUIBuild
+
+// tests for the lean-symbol audit gate (C0-B): the pure matcher over
+// `llvm-nm --defined-only` symbol names, the prefix table with its enforced and
+// deferred tiers, the violation/pending message formats, and the
+// `WebUITool wasm --lean-audit` sub-verb. violation fixtures come first — a
+// host-only prefix must be flagged with the exact symbol, module and product.
+struct LeanSymbolAuditTests {
+
+	// MARK: - fixtures
+
+	static let enforcedPrefixes: [String] = [
+		"$e9WebUIWire13DiffExclusion",
+		"$e9WebUIWire13StyleCompiler",
+		"$e9WebUIWire10ProseGuard",
+		"$e11WebUIServer18DocumentAttributes",
+		"$e9WebUIWire10FragmentOp",
+		"$e9WebUIWire14FragmentUpdate",
+		"$e9WebUIWire10WSIncoming",
+		"$e9WebUIWire10WSOutgoing",
+		"$e9WebUIWire14WSMessageError",
+		"$e9WebUIWire6Keymap",
+		"$e9WebUIWire13RawRenderSite",
+		"$e9WebUIWire7CSSRule",
+		"$e9WebUIWire14CSSRuleBuilder",
+	]
+
+	static let deferredPrefixes: [String: String] = [
+		"$e9WebUIWire9StyleDecl": "C2-A",
+		"$e9WebUIWire11CSSProperty": "C2-A",
+		"$e9WebUIWire16DocumentManifest": "C2-B",
+		"$e9WebUIWire16IslandDescriptor": "C2-B",
+	]
+
+	// MARK: - enforcement fixtures
+
+	@Test("a host-only enforced prefix is flagged with symbol, module and product")
+	func enforcedHitNamesSymbolModuleProduct() throws {
+		let symbol = "$e9WebUIWire13DiffExclusionO7exclude8againstyS2SF"
+		let listing = """
+		0000000000000120 T $e9WebUIWire8ViewNodeV5groupyACSayACGFZ
+		0000000000000180 T \(symbol)
+		"""
+		let report = LeanSymbolAuditReport.audit(nmListing: listing, product: "WebUIWidthProbeIsland")
+		#expect(!report.passed)
+		#expect(report.defined == 2)
+		#expect(report.enforced.count == 1)
+		let hit = try #require(report.enforced.first)
+		#expect(hit.symbol == symbol)
+		#expect(hit.module == "WebUIWire")
+		#expect(hit.rule.name == "DiffExclusion")
+		#expect(hit.rule.prefix == "$e9WebUIWire13DiffExclusion")
+		#expect(report.text().contains("lean-symbol violation: \(symbol) (module WebUIWire) in WebUIWidthProbeIsland"))
+	}
+
+	@Test("a clean symbol list passes with zero enforced and zero deferred hits")
+	func cleanListPasses() throws {
+		// `appendStyleDeclaration` contains the substring "StyleDecl" but is a
+		// wire function, not the host-only StyleDecl type — a substring match on
+		// the bare type name would wrongly flag it, so the gate matches the
+		// mangled type token, not the keyword.
+		let listing = """
+		0000000000000000 T $e9WebUIWire22appendStyleDeclaration8existing11declarationS2S_SStF
+		0000000000000008 T $e9WebUIWire8ViewNodeV5groupyACSayACGFZ
+		0000000000000010 T $e9WebUIWire9ClassNameV4nameSSvg
+		0000000000000018 T memcpy
+		"""
+		let report = LeanSymbolAuditReport.audit(nmListing: listing, product: "WebUICounterIsland")
+		#expect(report.passed)
+		#expect(report.defined == 4)
+		#expect(report.enforced.isEmpty)
+		#expect(report.deferred.isEmpty)
+		#expect(report.text().contains("lean-symbol audit: WebUICounterIsland"))
+		#expect(!report.text().contains("lean-symbol violation:"))
+	}
+
+	@Test("a deferred prefix is reported pending with its clearing child and does not fail")
+	func deferredPrefixIsPendingNotFailure() throws {
+		let cssSymbol = "$e9WebUIWire11CSSPropertyO8rawValueSSvg"
+		let manifestSymbol = "$e9WebUIWire16DocumentManifestV6record6island7resizesyAA16IslandDescriptorV_SbtF"
+		let listing = """
+		0000000000000000 T \(cssSymbol)
+		0000000000000008 T \(manifestSymbol)
+		"""
+		let report = LeanSymbolAuditReport.audit(nmListing: listing, product: "WebUIEditorIsland")
+		#expect(report.passed)
+		#expect(report.enforced.isEmpty)
+		#expect(report.deferred.count == 3)  // CSSProperty + DocumentManifest + IslandDescriptor
+		#expect(report.text().contains("lean-symbol pending (C2-A): \(cssSymbol) in WebUIEditorIsland"))
+		#expect(report.text().contains("lean-symbol pending (C2-B): \(manifestSymbol) in WebUIEditorIsland"))
+		#expect(!report.text().contains("lean-symbol violation"))
+		for hit in report.deferred where hit.rule.name == "CSSProperty" {
+			#expect(hit.rule.owner == "C2-A")
+		}
+		for hit in report.deferred where hit.rule.name == "DocumentManifest" {
+			#expect(hit.rule.owner == "C2-B")
+		}
+	}
+
+	@Test("an enforced hit fails with the artifact name in the violation")
+	func enforcedHitFailsNamingProduct() throws {
+		let symbol = "$e9WebUIWire13StyleCompilerO7compileyS2SF"
+		let listing = "0000000000000000 T \(symbol)"
+		let report = LeanSymbolAuditReport.audit(nmListing: listing, product: "WebUIChartIsland")
+		#expect(!report.passed)
+		#expect(report.text().contains("lean-symbol violation: \(symbol) (module WebUIWire) in WebUIChartIsland"))
+	}
+
+	// MARK: - reference shapes
+
+	@Test("same-module AA abbreviations and stdlib specializations are flagged")
+	func referenceShapesAreFlagged() throws {
+		let abbreviated = "$e9WebUIWire8ViewNodeV11renderChunk_4into9seedScope10harvestingyAA05ArenaF0C_AA10HTMLBufferVzAA7IDTokenVAA16DocumentManifestVSgztFZ"
+		let specialized = "$es23_ContiguousArrayStorageCfD9WebUIWire9StyleDeclOSg_Tgq5"
+		let abbreviatedStyle = "$e9WebUIWire9StyleDeclO10rawIfValidyACSgAA11CSSPropertyO_SStFZ"
+		let report = LeanSymbolAuditReport.audit(symbols: [abbreviated, specialized, abbreviatedStyle], product: "WebUICanvaWorkspaceIsland")
+		#expect(report.passed)
+		let documentHits = report.deferred.filter { $0.rule.name == "DocumentManifest" }
+		#expect(documentHits.count == 1)
+		#expect(documentHits.first?.symbol == abbreviated)
+		let styleHits = report.deferred.filter { $0.rule.name == "StyleDecl" }
+		#expect(styleHits.count == 2)
+		#expect(styleHits.map(\.symbol).contains(specialized))
+		let cssHits = report.deferred.filter { $0.rule.name == "CSSProperty" }
+		#expect(cssHits.count == 1)
+		#expect(cssHits.first?.symbol == abbreviatedStyle)
+	}
+
+	@Test("module names other than WebUIWire are matched for DocumentAttributes")
+	func moduleNameComesFromTheTable() throws {
+		let symbol = "$e11WebUIServer18DocumentAttributesV6headerS2Svg"
+		let report = LeanSymbolAuditReport.audit(symbols: [symbol], product: "WebUIChartIsland")
+		#expect(!report.passed)
+		let hit = try #require(report.enforced.first)
+		#expect(hit.module == "WebUIServer")
+		#expect(report.text().contains("lean-symbol violation: \(symbol) (module WebUIServer) in WebUIChartIsland"))
+	}
+
+	// MARK: - prefix table
+
+	@Test("the prefix table carries the host-only vocabulary with enforced and deferred tiers")
+	func prefixTableCarriesHostOnlyVocabulary() throws {
+		let rules = LeanSymbolAuditReport.rules
+		let prefixes = Dictionary(uniqueKeysWithValues: rules.map { ($0.prefix, $0) })
+		#expect(prefixes.count == rules.count, "duplicate prefix in the lean-symbol table")
+		for prefix in Self.enforcedPrefixes {
+			let rule = try #require(prefixes[prefix], "missing enforced prefix \(prefix)")
+			#expect(rule.tier == .enforced)
+			#expect(rule.owner == nil)
+		}
+		for (prefix, owner) in Self.deferredPrefixes {
+			let rule = try #require(prefixes[prefix], "missing deferred prefix \(prefix)")
+			#expect(rule.tier == .deferred(owner: owner))
+			#expect(rule.owner == owner)
+		}
+		// no enforced rule is also deferred, and every deferred row names its child
+		for rule in rules {
+			if case .deferred(let owner) = rule.tier {
+				#expect(!owner.isEmpty)
+				#expect(!Self.enforcedPrefixes.contains(rule.prefix))
+			}
+		}
+		// the table's declared prefix must agree with the mangling lengths,
+		// otherwise the rule matches nothing and is dead
+		for rule in rules {
+			let expected = "$e\(rule.module.count)\(rule.module)\(rule.name.count)\(rule.name)"
+			#expect(rule.prefix == expected, "bad mangled prefix \(rule.prefix) for \(rule.module).\(rule.name)")
+		}
+	}
+
+	@Test("the deferred owners name the children that clear them")
+	func deferredRowsNameTheirChild() {
+		let owners = Set(LeanSymbolAuditReport.rules.compactMap(\.owner))
+		#expect(owners == ["C2-A", "C2-B"])
+		let styleDecl = LeanSymbolAuditReport.rules.first { $0.name == "StyleDecl" }
+		#expect(styleDecl?.owner == "C2-A")
+		let islandDescriptor = LeanSymbolAuditReport.rules.first { $0.name == "IslandDescriptor" }
+		#expect(islandDescriptor?.owner == "C2-B")
+	}
+
+	// MARK: - nm listing parser
+
+	@Test("the nm listing parser extracts defined symbols and ignores noise")
+	func nmListingParserExtractsSymbols() {
+		let listing = "\n  0000000000000010 T $e9WebUIWire9ClassNameV4nameSSvg\n  U someUndefinedSymbol\n  $e9WebUIWire8ViewNodeV\n  \n"
+		let symbols = LeanSymbolAuditReport.symbols(fromNMListing: listing)
+		#expect(symbols == ["$e9WebUIWire9ClassNameV4nameSSvg", "$e9WebUIWire8ViewNodeV"])
+	}
+
+	// MARK: - json
+
+	@Test("the json report carries product, defined count, passed and per-tier hits")
+	func jsonReportShape() throws {
+		let symbol = "$e9WebUIWire13DiffExclusionO7exclude8againstyS2SF"
+		let report = LeanSymbolAuditReport.audit(nmListing: "0000000000000008 T \(symbol)", product: "WebUIEditorIsland")
+		let data = Data(report.jsonString().utf8)
+		let root = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+		#expect(root["schema"] as? Int == 1)
+		#expect(root["product"] as? String == "WebUIEditorIsland")
+		#expect(root["defined"] as? Int == 1)
+		#expect(root["passed"] as? Bool == false)
+		let enforced = try #require(root["enforced"] as? [[String: Any]])
+		#expect(enforced.count == 1)
+		#expect(enforced[0]["symbol"] as? String == symbol)
+		#expect(enforced[0]["module"] as? String == "WebUIWire")
+		#expect(enforced[0]["rule"] as? String == "DiffExclusion")
+		#expect(enforced[0]["prefix"] as? String == "$e9WebUIWire13DiffExclusion")
+		let deferredRules = try #require((root["rules"] as? [String: Any])?["deferred"] as? [[String: Any]])
+		#expect(deferredRules.count == 4)
+	}
+
+	// MARK: - tool CLI
+
+	static var toolAvailable: Bool { toolURL() != nil }
+	static let unavailable: Comment = "WebUITool not built — run `swift build` first"
+
+	static func toolURL() -> URL? {
+		let root = ".build/out/Products"
+		if let entries = try? FileManager.default.contentsOfDirectory(atPath: root) {
+			for dir in entries.sorted() {
+				let candidate = root + "/" + dir + "/WebUITool"
+				if FileManager.default.isExecutableFile(atPath: candidate) {
+					return URL(fileURLWithPath: candidate)
+				}
+			}
+		}
+		for legacy in [".build/debug/WebUITool", ".build/release/WebUITool"] {
+			if FileManager.default.isExecutableFile(atPath: legacy) {
+				return URL(fileURLWithPath: legacy)
+			}
+		}
+		return nil
+	}
+
+	func runTool(_ args: [String]) throws -> (status: Int32, out: String) {
+		let url = try #require(Self.toolURL(), "\(Self.unavailable)")
+		let process = Process()
+		process.executableURL = url
+		process.arguments = ["wasm"] + args
+		let pipe = Pipe()
+		process.standardOutput = pipe
+		process.standardError = pipe
+		try process.run()
+		process.waitUntilExit()
+		let data = pipe.fileHandleForReading.readDataToEndOfFile()
+		return (process.terminationStatus, String(data: data, encoding: .utf8) ?? "")
+	}
+
+	func writeListing(_ listing: String, name: String) throws -> String {
+		let path = NSTemporaryDirectory() + "lean-symbols-\(name)-\(UUID().uuidString).txt"
+		try listing.write(toFile: path, atomically: true, encoding: .utf8)
+		return path
+	}
+
+	@Test("the lean-audit verb fails on an enforced hit naming symbol, module and product",
+	      .enabled(if: toolAvailable, unavailable))
+	func cliFailsOnEnforcedHit() throws {
+		let symbol = "$e9WebUIWire13StyleCompilerO7compileyS2SF"
+		let path = try writeListing("0000000000000010 T \(symbol)\n", name: "enforced")
+		defer { try? FileManager.default.removeItem(atPath: path) }
+		let (status, out) = try runTool(["--lean-audit", "--symbols", path, "--product", "WebUIChartIsland"])
+		#expect(status == 1)
+		#expect(out.contains("lean-symbol violation: \(symbol) (module WebUIWire) in WebUIChartIsland"))
+		#expect(out.contains("lean-symbol audit: WebUIChartIsland"))
+	}
+
+	@Test("the lean-audit verb passes with zero enforced hits and reports deferred pending",
+	      .enabled(if: toolAvailable, unavailable))
+	func cliPassesOnCleanAndReportsDeferred() throws {
+		let cssSymbol = "$e9WebUIWire11CSSPropertyO8rawValueSSvg"
+		let listing = """
+		0000000000000000 T \(cssSymbol)
+		0000000000000008 T $e9WebUIWire8ViewNodeV5groupyACSayACGFZ
+		"""
+		let path = try writeListing(listing, name: "deferred")
+		defer { try? FileManager.default.removeItem(atPath: path) }
+		let (status, out) = try runTool(["--lean-audit", "--symbols", path, "--product", "WebUIWidthProbeIsland"])
+		#expect(status == 0)
+		#expect(out.contains("lean-symbol pending (C2-A): \(cssSymbol) in WebUIWidthProbeIsland"))
+		#expect(out.contains("lean-symbol audit: WebUIWidthProbeIsland"))
+		#expect(!out.contains("lean-symbol violation:"))
+	}
+
+	@Test("the lean-audit verb reads nm output from stdin when --symbols is -",
+	      .enabled(if: toolAvailable, unavailable))
+	func cliReadsStdin() throws {
+		let url = try #require(Self.toolURL(), "\(Self.unavailable)")
+		let symbol = "$e9WebUIWire16IslandDescriptorVWOc"
+		let process = Process()
+		process.executableURL = url
+		process.arguments = ["wasm", "--lean-audit", "--symbols", "-", "--product", "WebUIValidateIsland"]
+		let inPipe = Pipe()
+		let outPipe = Pipe()
+		process.standardInput = inPipe
+		process.standardOutput = outPipe
+		process.standardError = outPipe
+		try process.run()
+		inPipe.fileHandleForWriting.write(Data("0000000000000000 T \(symbol)\n".utf8))
+		try? inPipe.fileHandleForWriting.close()
+		let data = outPipe.fileHandleForReading.readDataToEndOfFile()
+		process.waitUntilExit()
+		let out = String(data: data, encoding: .utf8) ?? ""
+		#expect(process.terminationStatus == 0)
+		#expect(out.contains("lean-symbol pending (C2-B): \(symbol) in WebUIValidateIsland"))
+	}
+
+	@Test("the lean-audit verb supports --json", .enabled(if: toolAvailable, unavailable))
+	func cliJSON() throws {
+		let symbol = "$e9WebUIWire13DiffExclusionO7exclude8againstyS2SF"
+		let path = try writeListing("0000000000000000 T \(symbol)\n", name: "json")
+		defer { try? FileManager.default.removeItem(atPath: path) }
+		let (status, out) = try runTool(["--lean-audit", "--symbols", path, "--product", "WebUIChartIsland", "--json"])
+		#expect(status == 1)
+		let root = try #require(try JSONSerialization.jsonObject(with: Data(out.utf8)) as? [String: Any])
+		#expect(root["product"] as? String == "WebUIChartIsland")
+		#expect(root["passed"] as? Bool == false)
+		#expect((root["enforced"] as? [[String: Any]])?.count == 1)
+	}
+
+	@Test("the lean-audit verb rejects a missing --symbols argument",
+	      .enabled(if: toolAvailable, unavailable))
+	func cliRequiresSymbols() throws {
+		let (status, out) = try runTool(["--lean-audit", "--product", "WebUIChartIsland"])
+		#expect(status == 2)
+		#expect(out.contains("--symbols"))
+	}
+}

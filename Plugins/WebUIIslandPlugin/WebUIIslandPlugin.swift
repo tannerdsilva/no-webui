@@ -310,6 +310,10 @@ struct WebUIIslandPlugin: CommandPlugin {
 		// visible. an island that carries another capability's code is not an
 		// island; fail the build rather than ship it.
 		try auditSymbols(artifact: builtArtifact, product: product, swiftBin: swiftBin, context: context, shared: shared)
+		// artifact contract, part 1b — no host-only wire symbol may appear in an
+		// island. also reads the unstripped artifact's name section: an enforced
+		// prefix hit fails this product, a deferred hit prints pending.
+		try auditLeanSymbols(artifact: builtArtifact, product: product, swiftBin: swiftBin, context: context)
 
 		let destination = destinationOverride
 			?? packageDir + "/.build/out/Products/Release-webassembly-wasm32/" + product + ".wasm"
@@ -754,6 +758,53 @@ struct WebUIIslandPlugin: CommandPlugin {
 			throw WebUIIslandError.artifactViolation("\(product) carries foreign capability symbols: \(modules)")
 		}
 		print("WebUIIsland: symbol audit: \(defined) defined, 0 foreign (forbidden: \(forbidden.sorted()))")
+	}
+
+	/// the lean-symbol audit (C0-B): the host-only prefix table lives in
+	/// `WebUIBuild/LeanSymbolAudit.swift` and is applied by
+	/// `WebUITool wasm --lean-audit`. runs on the unstripped artifact in the
+	/// same window as ``auditSymbols`` because only the name section carries
+	/// symbol names. an enforced hit prints `lean-symbol violation: <symbol>
+	/// (module <module>) in <product>` and fails this product's build; a
+	/// deferred hit prints `lean-symbol pending (<owner>): <symbol> in
+	/// <product>` and does not fail yet.
+	private func auditLeanSymbols(
+		artifact: String,
+		product: String,
+		swiftBin: String,
+		context: PluginContext
+	) throws {
+		guard let nm = Self.llvmNM(swiftBin: swiftBin) else {
+			print("WebUIIsland: lean-symbol audit SKIPPED (no llvm-nm; set WEBUI_LLVM_NM)")
+			return
+		}
+		let listing = try Self.run(nm, ["--defined-only", artifact])
+		let tool = try context.tool(named: "WebUITool")
+		let audit = Process()
+		audit.executableURL = tool.url
+		audit.arguments = ["wasm", "--lean-audit", "--symbols", "-", "--product", product]
+		let inPipe = Pipe()
+		let outPipe = Pipe()
+		audit.standardInput = inPipe
+		audit.standardOutput = outPipe
+		audit.standardError = outPipe
+		try audit.run()
+		// feed the nm listing on stdin (`--symbols -`), then drain the output
+		// before waiting so neither pipe buffer can deadlock the audit.
+		if let payload = listing.data(using: .utf8) {
+			try? inPipe.fileHandleForWriting.write(contentsOf: payload)
+		}
+		try? inPipe.fileHandleForWriting.close()
+		let data = outPipe.fileHandleForReading.readDataToEndOfFile()
+		audit.waitUntilExit()
+		let output = String(data: data, encoding: .utf8) ?? ""
+		if !output.isEmpty {
+			print(output.hasSuffix("\n") ? String(output.dropLast()) : output)
+		}
+		guard audit.terminationStatus == 0 else {
+			print("WebUIIsland: lean-symbol audit FAILED — '\(product)' carries host-only symbols (see violations above)")
+			throw WebUIIslandError.artifactViolation("\(product) carries host-only lean symbols")
+		}
 	}
 
 	/// the wire's canonical entry points. the gate ships with the framework, so it

@@ -1,0 +1,358 @@
+import Foundation
+
+// MARK: - lean-symbol audit
+//
+// The host-only symbol gate (C0-B): `WebUIIslandPlugin` runs this audit on the
+// unstripped island artifact beside the foreign-capability symbol audit, over
+// `llvm-nm --defined-only` output. A declared set of host-only symbol prefixes
+// must appear zero times in every island artifact — the wire leaf is compiled
+// for host and wasm alike, so a host-only declaration that is not behind
+// `#if !hasFeature(Embedded)` leaks into every island. A hit in the enforced
+// tier prints `lean-symbol violation: <symbol> (module <module>) in <product>`
+// and fails the product's build; a hit in the deferred tier prints
+// `lean-symbol pending (<owner>): <symbol> in <product>` and does not fail
+// until the child named by `owner` clears it and moves the row to enforced.
+//
+// Matching is by the mangled nominal-type token, not a bare keyword: the token
+// `<moduleLen><module><nameLen><name>` catches the type's own symbols and
+// stdlib specializations that name it, and the same-module abbreviation
+// `AA<nameLen><name>` catches references in other wire functions' signatures
+// (e.g. `renderChunk(... AA16DocumentManifest ...)`). It deliberately does not
+// match `appendStyleDeclaration`, which contains the substring "StyleDecl" but
+// is an ordinary wire function present in every island.
+
+/// whether a host-only prefix fails the build today or is waiting on a child.
+public enum LeanSymbolTier: Sendable, Equatable {
+	/// a hit fails the artifact immediately.
+	case enforced
+	/// a hit is reported, naming the child that will clear it, but does not fail.
+	case deferred(owner: String)
+}
+
+/// one host-only symbol prefix in the lean-symbol table.
+public struct LeanSymbolRule: Sendable, Equatable {
+	/// the unmangled nominal type name (`StyleDecl`, `DocumentManifest`, …).
+	public let name: String
+	/// the Swift module that owns the type.
+	public let module: String
+	/// the canonical mangled prefix (`$e<moduleLen><module><nameLen><name>`).
+	public let prefix: String
+	/// enforced now, or deferred to `owner`.
+	public let tier: LeanSymbolTier
+	/// baseline note for the table (e.g. `no symbol at 7e6f1fb`).
+	public let note: String?
+
+	public init(
+		name: String,
+		module: String = "WebUIWire",
+		prefix: String,
+		tier: LeanSymbolTier,
+		note: String? = nil
+	) {
+		self.name = name
+		self.module = module
+		self.prefix = prefix
+		self.tier = tier
+		self.note = note
+	}
+
+	/// the clearing child for a deferred row; `nil` for an enforced row.
+	public var owner: String? {
+		if case .deferred(let owner) = tier { return owner }
+		return nil
+	}
+
+	/// the module-qualified token without the `$e` prefix — matches both the
+	/// type's own symbols (`$e9WebUIWire9StyleDeclO…`) and stdlib
+	/// specializations that carry `9WebUIWire9StyleDecl` mid-symbol.
+	var qualifiedToken: String {
+		prefix.hasPrefix("$e") ? String(prefix.dropFirst(2)) : prefix
+	}
+
+	/// the same-module abbreviation (`AA9StyleDecl`) — matches a wire function
+	/// whose signature names the host-only type without re-spelling the module.
+	var sameModuleToken: String {
+		"AA\(name.count)\(name)"
+	}
+
+	func matches(_ symbol: String) -> Bool {
+		symbol.contains(qualifiedToken) || symbol.contains(sameModuleToken)
+	}
+}
+
+/// one symbol that matched a table row.
+public struct LeanSymbolHit: Sendable, Equatable {
+	/// the raw symbol name from `llvm-nm`.
+	public let symbol: String
+	/// the module that owns the host-only type (the rule's module).
+	public let module: String
+	/// the table row that matched.
+	public let rule: LeanSymbolRule
+}
+
+/// the audit result for one artifact.
+public struct LeanSymbolAuditReport: Sendable, Equatable {
+	public let product: String
+	public let defined: Int
+	public let enforced: [LeanSymbolHit]
+	public let deferred: [LeanSymbolHit]
+
+	/// the artifact passes when no enforced prefix hit it; deferred hits are pending.
+	public var passed: Bool { enforced.isEmpty }
+
+	// MARK: - the prefix table
+
+	/// the one lean-symbol prefix table, two tiers. enforced rows must appear
+	/// zero times in every island artifact; deferred rows are present today and
+	/// name the child that clears them (C2-A flips StyleDecl/CSSProperty to
+	/// enforced after its fence; C2-B clears DocumentManifest/IslandDescriptor).
+	///
+	/// measured with `llvm-nm --defined-only` on all 8 unstripped artifacts at
+	/// 7e6f1fb/5ac1729: every enforced row has zero mangled symbols today (the
+	/// `no symbol at 7e6f1fb` note records that); the deferred rows hit
+	/// StyleDecl (Canva/Editor/Workspaces), CSSProperty (all 8),
+	/// DocumentManifest (all 8) and IslandDescriptor (all 8).
+	public static let rules: [LeanSymbolRule] = [
+		// enforced — must appear zero times in every island artifact.
+		// `no symbol at 7e6f1fb`: the type is already fenced/dead-stripped at
+		// baseline; the row arms the gate against a future ungated reference.
+		LeanSymbolRule(
+			name: "DiffExclusion",
+			prefix: "$e9WebUIWire13DiffExclusion",
+			tier: .enforced,
+			note: "no symbol at 7e6f1fb"
+		),
+		LeanSymbolRule(
+			name: "StyleCompiler",
+			prefix: "$e9WebUIWire13StyleCompiler",
+			tier: .enforced,
+			note: "no symbol at 7e6f1fb"
+		),
+		LeanSymbolRule(
+			name: "ProseGuard",
+			prefix: "$e9WebUIWire10ProseGuard",
+			tier: .enforced,
+			note: "no symbol at 7e6f1fb"
+		),
+		// DocumentAttributes lives in WebUIServer, not the wire leaf.
+		LeanSymbolRule(
+			name: "DocumentAttributes",
+			module: "WebUIServer",
+			prefix: "$e11WebUIServer18DocumentAttributes",
+			tier: .enforced,
+			note: "no symbol at 7e6f1fb"
+		),
+		// host WebSocketProtocol codecs (WebUIWire/WebSocketProtocol.swift).
+		LeanSymbolRule(
+			name: "FragmentOp",
+			prefix: "$e9WebUIWire10FragmentOp",
+			tier: .enforced,
+			note: "no symbol at 7e6f1fb"
+		),
+		LeanSymbolRule(
+			name: "FragmentUpdate",
+			prefix: "$e9WebUIWire14FragmentUpdate",
+			tier: .enforced,
+			note: "no symbol at 7e6f1fb"
+		),
+		LeanSymbolRule(
+			name: "WSIncoming",
+			prefix: "$e9WebUIWire10WSIncoming",
+			tier: .enforced,
+			note: "no symbol at 7e6f1fb"
+		),
+		LeanSymbolRule(
+			name: "WSOutgoing",
+			prefix: "$e9WebUIWire10WSOutgoing",
+			tier: .enforced,
+			note: "no symbol at 7e6f1fb"
+		),
+		LeanSymbolRule(
+			name: "WSMessageError",
+			prefix: "$e9WebUIWire14WSMessageError",
+			tier: .enforced,
+			note: "no symbol at 7e6f1fb"
+		),
+		LeanSymbolRule(
+			name: "Keymap",
+			prefix: "$e9WebUIWire6Keymap",
+			tier: .enforced,
+			note: "no symbol at 7e6f1fb"
+		),
+		LeanSymbolRule(
+			name: "RawRenderSite",
+			prefix: "$e9WebUIWire13RawRenderSite",
+			tier: .enforced,
+			note: "no symbol at 7e6f1fb"
+		),
+		// CSSRule/CSSRuleBuilder measure zero at 7e6f1fb (already fenced), so
+		// they sit in the enforced tier rather than deferred.
+		LeanSymbolRule(
+			name: "CSSRule",
+			prefix: "$e9WebUIWire7CSSRule",
+			tier: .enforced,
+			note: "no symbol at 7e6f1fb"
+		),
+		LeanSymbolRule(
+			name: "CSSRuleBuilder",
+			prefix: "$e9WebUIWire14CSSRuleBuilder",
+			tier: .enforced,
+			note: "no symbol at 7e6f1fb"
+		),
+
+		// deferred — present today, cleared by the named child.
+		LeanSymbolRule(
+			name: "StyleDecl",
+			prefix: "$e9WebUIWire9StyleDecl",
+			tier: .deferred(owner: "C2-A")
+		),
+		LeanSymbolRule(
+			name: "CSSProperty",
+			prefix: "$e9WebUIWire11CSSProperty",
+			tier: .deferred(owner: "C2-A")
+		),
+		LeanSymbolRule(
+			name: "DocumentManifest",
+			prefix: "$e9WebUIWire16DocumentManifest",
+			tier: .deferred(owner: "C2-B")
+		),
+		LeanSymbolRule(
+			name: "IslandDescriptor",
+			prefix: "$e9WebUIWire16IslandDescriptor",
+			tier: .deferred(owner: "C2-B")
+		),
+	]
+
+	/// the enforced rows of the table.
+	public static var enforcedRules: [LeanSymbolRule] {
+		rules.filter { $0.tier == .enforced }
+	}
+
+	/// the deferred rows of the table.
+	public static var deferredRules: [LeanSymbolRule] {
+		rules.filter { $0.owner != nil }
+	}
+
+	// MARK: - matching
+
+	/// classify one artifact's defined symbols. Every rule is tested against
+	/// every symbol (a symbol may name two host-only types — e.g.
+	/// `DocumentManifest.record(... IslandDescriptor ...)` — and counts under
+	/// each), in table order, so output is deterministic.
+	public static func audit(symbols: [String], product: String) -> LeanSymbolAuditReport {
+		var enforced: [LeanSymbolHit] = []
+		var deferred: [LeanSymbolHit] = []
+		for rule in rules {
+			for symbol in symbols where rule.matches(symbol) {
+				let hit = LeanSymbolHit(symbol: symbol, module: rule.module, rule: rule)
+				switch rule.tier {
+				case .enforced:
+					enforced.append(hit)
+				case .deferred:
+					deferred.append(hit)
+				}
+			}
+		}
+		return LeanSymbolAuditReport(
+			product: product,
+			defined: symbols.count,
+			enforced: enforced,
+			deferred: deferred
+		)
+	}
+
+	/// classify raw `llvm-nm --defined-only` output.
+	public static func audit(nmListing: String, product: String) -> LeanSymbolAuditReport {
+		audit(symbols: symbols(fromNMListing: nmListing), product: product)
+	}
+
+	/// extract symbol names from `llvm-nm --defined-only` lines
+	/// (`<address> <type> <symbol>`). a single-token line is taken as a bare
+	/// symbol; a two-token line (`U symbol` / other noise) is ignored.
+	public static func symbols(fromNMListing listing: String) -> [String] {
+		var result: [String] = []
+		for rawLine in listing.split(whereSeparator: { $0.isNewline }) {
+			let line = rawLine.trimmingCharacters(in: .whitespaces)
+			guard !line.isEmpty else { continue }
+			let parts = line.split(separator: " ", maxSplits: 2, omittingEmptySubsequences: true)
+			if parts.count == 3 {
+				result.append(String(parts[2]))
+			} else if parts.count == 1 {
+				result.append(String(parts[0]))
+			}
+		}
+		return result
+	}
+
+	// MARK: - messages
+
+	/// the violation lines, the pending lines, then the per-product summary.
+	public func messageLines() -> [String] {
+		var lines: [String] = []
+		for hit in enforced {
+			lines.append("lean-symbol violation: \(hit.symbol) (module \(hit.module)) in \(product)")
+		}
+		for hit in deferred {
+			let owner = hit.rule.owner ?? "unowned"
+			lines.append("lean-symbol pending (\(owner)): \(hit.symbol) in \(product)")
+		}
+		var counts: [String: Int] = [:]
+		for hit in deferred {
+			counts[hit.rule.owner ?? "unowned", default: 0] += 1
+		}
+		let pending = counts.keys.sorted().map { "\($0): \(counts[$0] ?? 0)" }.joined(separator: ", ")
+		var summary = "lean-symbol audit: \(product) — \(defined) defined, \(enforced.count) enforced violation(s), \(deferred.count) deferred pending"
+		if !pending.isEmpty { summary += " (\(pending))" }
+		lines.append(summary)
+		return lines
+	}
+
+	/// the human-readable audit output (one line per hit, then the summary).
+	public func text() -> String {
+		messageLines().joined(separator: "\n")
+	}
+
+	/// the machine-readable report (schema 1).
+	public func jsonString() -> String {
+		let enforcedJSON: [[String: Any]] = enforced.map { hit in
+			[
+				"symbol": hit.symbol,
+				"module": hit.module,
+				"rule": hit.rule.name,
+				"prefix": hit.rule.prefix,
+			]
+		}
+		let deferredJSON: [[String: Any]] = deferred.map { hit in
+			[
+				"symbol": hit.symbol,
+				"module": hit.module,
+				"rule": hit.rule.name,
+				"prefix": hit.rule.prefix,
+				"owner": hit.rule.owner ?? "",
+			]
+		}
+		let deferredRulesJSON: [[String: Any]] = Self.deferredRules.map { rule in
+			[
+				"prefix": rule.prefix,
+				"rule": rule.name,
+				"owner": rule.owner ?? "",
+			]
+		}
+		let object: [String: Any] = [
+			"schema": 1,
+			"product": product,
+			"defined": defined,
+			"passed": passed,
+			"enforced": enforcedJSON,
+			"deferred": deferredJSON,
+			"rules": [
+				"enforced": Self.enforcedRules.map(\.prefix),
+				"deferred": deferredRulesJSON,
+			],
+		]
+		guard let data = try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]),
+		      let string = String(data: data, encoding: .utf8)
+		else { return "{}" }
+		return string
+	}
+}

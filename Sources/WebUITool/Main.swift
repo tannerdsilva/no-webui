@@ -69,6 +69,8 @@ enum WebUITool {
 		           | --gzip-input <wasm> --gzip-output <wasm.gz>
 		           | --anatomy <wasm> [--json] [--name-pairing wave-c|function-index]
 		             [--capability-module <name>]
+		           | --lean-audit --symbols <nm-output-file|-> --product <name>
+		             [--json]
 
 		each subcommand keeps its own flags and messages; run `webui-tool
 		<subcommand>` with no arguments for that tool's full usage line.
