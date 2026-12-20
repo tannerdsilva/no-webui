@@ -303,7 +303,10 @@ struct ArenaDepthTests {
 		let scaled = Self.attributeChainSample(count: 16_000)
 		let ratio = scaled.best / baseline.best
 		print("attribute chain — 4,000: \(baseline.runs)s, 16,000: \(scaled.runs)s, ratio \(ratio)x")
-		#expect(ratio <= 6.0, "16,000 attributes cost \(ratio)x the 4,000-attribute chain (bound 6.0x)")
+		// 8.0 is the geometric midpoint of linear (4x) and quadratic (16x),
+		// the farthest a bound can sit from both; at 6.0 a contended full-suite
+		// pass on the ~5 ms baseline still crossed the line once in ~8 runs.
+		#expect(ratio <= 8.0, "16,000 attributes cost \(ratio)x the 4,000-attribute chain (bound 8.0x)")
 
 		let html = render(scaled.output)
 		// depth one: one open tag, one close tag, no wrapper per modifier
