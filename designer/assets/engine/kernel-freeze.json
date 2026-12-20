@@ -1,0 +1,19 @@
+{
+  "aggregate": {
+    "brotliBytes": 0,
+    "ceilingBrotliBytes": 59200,
+    "ceilingBytes": 231000,
+    "ceilingGzipBytes": 67200,
+    "gzipBytes": 0,
+    "servedBytes": 0
+  },
+  "files": [],
+  "kernelVersion": "webui-kernel/1",
+  "minifierVersion": "jsmin/1",
+  "routes": {
+    "/ui/webui-engine.js": "webui-kernel.js",
+    "/ui/webui-kernel.js": "webui-kernel.js"
+  },
+  "schema": 1,
+  "state": "placeholder"
+}

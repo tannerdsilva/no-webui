@@ -1,0 +1,731 @@
+import Foundation
+import RAW_sha256
+import Testing
+import WebUIBuild
+
+// MARK: - kernel freeze checker
+//
+// `KernelFreeze` is the hard ci freeze on the shipped js surfaces: one canonical manifest
+// pins every javascript file's role, source/served sha-256 and byte counts, compressed
+// sizes and — for the frozen drivers — the export surface it must keep; `verify`
+// recomputes them from disk.
+//
+// the fixture is a scratch tree with one tiny distinct script per role; its manifest is
+// emitted canonically (`measure` → `canonicalText`), and each negative mutates the model
+// and re-serializes, so a test asserts the semantic refusal rather than a hand-edited
+// text shape. the checked-in placeholder is asserted byte-for-byte against
+// `placeholderText`, and placeholder verify must pass against the real repo root (it
+// skips the disk checks while the kernel does not exist yet).
+
+@Suite("kernel freeze")
+struct KernelFreezeTests {
+
+	// MARK: - fixtures
+
+	static var repoRoot: URL {
+		URL(fileURLWithPath: #filePath)
+			.deletingLastPathComponent() // KernelFreezeTests.swift
+			.deletingLastPathComponent() // WebUIBuildTests
+			.deletingLastPathComponent() // Tests
+	}
+
+	static func sha256Hex(_ bytes: [UInt8]) -> String {
+		var hasher = RAW_sha256.Hasher()
+		bytes.withUnsafeBytes { hasher.update($0) }
+		var digest = [UInt8](repeating: 0, count: 32)
+		let finished = digest.withUnsafeMutableBytes { buffer -> Bool in
+			guard let base = buffer.baseAddress else { return false }
+			do {
+				try hasher.finish(into: base)
+				return true
+			} catch {
+				return false
+			}
+		}
+		guard finished else { return "" }
+		return digest.map { String(format: "%02x", $0) }.joined()
+	}
+
+	/// one distinct tiny script per role: a comment the minifier strips, a statement and a
+	/// role-named marker, so source != served and every role hashes differently.
+	static func script(for role: KernelFreeze.Role) -> String {
+		let marker = role.rawValue.replacingOccurrences(of: "-", with: "_")
+		return "// \(role.rawValue) fixture script\nwindow.WebUIProbe_\(marker) = { value: 1 };\n"
+	}
+
+	/// a scratch tree with `designer/assets/` and the passkeys asset, one script per role.
+	static func fixture(kernel: String? = nil) throws -> URL {
+		let root = try buildScratchDirectory(prefix: "webui-kernel-freeze")
+		for role in KernelFreeze.Role.allCases {
+			let url = root.appendingPathComponent(role.path)
+			try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+			let text = role == .kernel ? (kernel ?? script(for: role)) : script(for: role)
+			try text.write(to: url, atomically: true, encoding: .utf8)
+		}
+		return root
+	}
+
+	/// a fixture plus its measured manifest and canonical text.
+	static func emitted() throws -> (root: URL, manifest: KernelFreeze.Manifest, text: String) {
+		let root = try Self.fixture()
+		let manifest = try KernelFreeze.measure(root: root)
+		return (root, manifest, KernelFreeze.canonicalText(of: manifest))
+	}
+
+	// MARK: - model copies
+
+	static func copy(
+		_ row: KernelFreeze.Row,
+		path: String? = nil,
+		role: String? = nil,
+		frozen: Bool? = nil,
+		sourceSha256: String? = nil,
+		servedSha256: String? = nil,
+		sourceBytes: Int? = nil,
+		servedBytes: Int? = nil,
+		gzipBytes: Int? = nil,
+		brotliBytes: Int? = nil,
+		exports: [String]? = nil
+	) -> KernelFreeze.Row {
+		KernelFreeze.Row(
+			path: path ?? row.path,
+			role: role ?? row.role,
+			frozen: frozen ?? row.frozen,
+			sourceSha256: sourceSha256 ?? row.sourceSha256,
+			servedSha256: servedSha256 ?? row.servedSha256,
+			sourceBytes: sourceBytes ?? row.sourceBytes,
+			servedBytes: servedBytes ?? row.servedBytes,
+			gzipBytes: gzipBytes ?? row.gzipBytes,
+			brotliBytes: brotliBytes ?? row.brotliBytes,
+			exports: exports ?? row.exports
+		)
+	}
+
+	static func copy(
+		_ aggregate: KernelFreeze.Aggregate,
+		servedBytes: Int? = nil,
+		gzipBytes: Int? = nil,
+		brotliBytes: Int? = nil,
+		ceilingBytes: Int? = nil,
+		ceilingGzipBytes: Int? = nil,
+		ceilingBrotliBytes: Int? = nil
+	) -> KernelFreeze.Aggregate {
+		KernelFreeze.Aggregate(
+			servedBytes: servedBytes ?? aggregate.servedBytes,
+			gzipBytes: gzipBytes ?? aggregate.gzipBytes,
+			brotliBytes: brotliBytes ?? aggregate.brotliBytes,
+			ceilingBytes: ceilingBytes ?? aggregate.ceilingBytes,
+			ceilingGzipBytes: ceilingGzipBytes ?? aggregate.ceilingGzipBytes,
+			ceilingBrotliBytes: ceilingBrotliBytes ?? aggregate.ceilingBrotliBytes
+		)
+	}
+
+	static func copy(
+		_ manifest: KernelFreeze.Manifest,
+		state: KernelFreeze.State? = nil,
+		kernelVersion: String? = nil,
+		minifierVersion: String? = nil,
+		files: [KernelFreeze.Row]? = nil,
+		routes: [String: String]? = nil,
+		aggregate: KernelFreeze.Aggregate? = nil
+	) -> KernelFreeze.Manifest {
+		KernelFreeze.Manifest(
+			state: state ?? manifest.state,
+			kernelVersion: kernelVersion ?? manifest.kernelVersion,
+			minifierVersion: minifierVersion ?? manifest.minifierVersion,
+			files: files ?? manifest.files,
+			routes: routes ?? manifest.routes,
+			aggregate: aggregate ?? manifest.aggregate
+		)
+	}
+
+	/// run verify and return the refusal, recording an issue when it unexpectedly passes.
+	static func verifyFailure(_ text: String, root: URL) -> KernelFreeze.Failure? {
+		do {
+			_ = try KernelFreeze.verify(manifestText: text, root: root)
+			Issue.record("expected verify to refuse the manifest")
+			return nil
+		} catch let error as KernelFreeze.Failure {
+			return error
+		} catch {
+			Issue.record("unexpected error: \(error)")
+			return nil
+		}
+	}
+
+	// MARK: - placeholder
+
+	@Test("the checked-in manifest is the canonical placeholder and verifies on the repo tree")
+	func checkedInPlaceholder() throws {
+		let url = Self.repoRoot.appendingPathComponent(KernelFreeze.manifestPath)
+		let text = try String(contentsOf: url, encoding: .utf8)
+		#expect(text == KernelFreeze.placeholderText)
+		let manifest = try KernelFreeze.parse(text)
+		#expect(manifest.state == .placeholder)
+		#expect(manifest.schema == 1)
+		#expect(manifest.files.isEmpty)
+		#expect(manifest.kernelVersion == "webui-kernel/1")
+		#expect(manifest.minifierVersion == JSMinify.version)
+		#expect(manifest.routes["/ui/webui-engine.js"] == "webui-kernel.js")
+		#expect(manifest.routes["/ui/webui-kernel.js"] == "webui-kernel.js")
+		#expect(manifest.aggregate.servedBytes == 0)
+		#expect(manifest.aggregate.ceilingBytes == 231_000)
+
+		// the placeholder must pass against the real tree — the kernel does not exist yet,
+		// and the legacy flat files on disk must not fail an unmeasured manifest.
+		let verification = try KernelFreeze.verify(root: Self.repoRoot)
+		#expect(verification.state == .placeholder)
+		#expect(verification.rowCount == 0)
+		#expect(verification.notes.count == 1)
+		#expect(verification.notes[0].contains("placeholder"))
+	}
+
+	@Test("JSMinify.version parity: the placeholder pins the minifier version the checker reads")
+	func minifierParity() throws {
+		#expect(JSMinify.version == "jsmin/1")
+		#expect(KernelFreeze.placeholder().minifierVersion == JSMinify.version)
+		let (root, manifest, _) = try Self.emitted()
+		defer { try? FileManager.default.removeItem(at: root) }
+		#expect(manifest.minifierVersion == JSMinify.version)
+	}
+
+	// MARK: - positive
+
+	@Test("a measured manifest emitted from the tree verifies, every role measured")
+	func measuredVerifies() throws {
+		let (root, manifest, text) = try Self.emitted()
+		defer { try? FileManager.default.removeItem(at: root) }
+
+		#expect(manifest.state == .measured)
+		#expect(manifest.files.count == KernelFreeze.Role.allCases.count)
+		let verification = try KernelFreeze.verify(manifestText: text, root: root)
+		#expect(verification.state == .measured)
+		#expect(verification.rowCount == KernelFreeze.Role.allCases.count)
+		#expect(verification.notes.count == 1)
+
+		// the kernel row: source is the raw script, served is JSMinify.minify(source).
+		let kernelPath = KernelFreeze.Role.kernel.path
+		let kernelRow = try #require(manifest.files.first { $0.role == "kernel" })
+		let source = Self.script(for: .kernel)
+		let served = try JSMinify.minify(source)
+		#expect(kernelRow.path == kernelPath)
+		#expect(kernelRow.frozen)
+		#expect(kernelRow.sourceBytes == source.utf8.count)
+		#expect(kernelRow.servedBytes == served.utf8.count)
+		#expect(kernelRow.servedBytes < kernelRow.sourceBytes, "the minifier strips the comment")
+		#expect(kernelRow.sourceSha256 == Self.sha256Hex(Array(source.utf8)))
+		#expect(kernelRow.servedSha256 == Self.sha256Hex(Array(served.utf8)))
+		#expect(kernelRow.gzipBytes > 0)
+		#expect(kernelRow.brotliBytes > 0)
+		#expect(kernelRow.exports == KernelFreeze.Role.kernel.expectedExports.sorted())
+
+		// the same manifest verifies through the file door (`verify(root:)`).
+		let manifestURL = root.appendingPathComponent(KernelFreeze.manifestPath)
+		try FileManager.default.createDirectory(at: manifestURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+		try text.write(to: manifestURL, atomically: true, encoding: .utf8)
+		#expect(try KernelFreeze.verify(root: root) == verification)
+	}
+
+	@Test("aggregate is the sum of rows plus installer overhead")
+	func aggregateArithmetic() throws {
+		let (root, manifest, _) = try Self.emitted()
+		defer { try? FileManager.default.removeItem(at: root) }
+		let rows = manifest.files
+		#expect(manifest.aggregate.servedBytes == rows.reduce(0) { $0 + $1.servedBytes } + KernelFreeze.installerOverheadBytes)
+		#expect(manifest.aggregate.gzipBytes == rows.reduce(0) { $0 + $1.gzipBytes } + KernelFreeze.installerOverheadGzipBytes)
+		#expect(manifest.aggregate.brotliBytes == rows.reduce(0) { $0 + $1.brotliBytes } + KernelFreeze.installerOverheadBrotliBytes)
+		#expect(manifest.aggregate.ceilingBytes == KernelFreeze.ceilingBytes)
+		#expect(manifest.aggregate.ceilingGzipBytes == KernelFreeze.ceilingGzipBytes)
+		#expect(manifest.aggregate.ceilingBrotliBytes == KernelFreeze.ceilingBrotliBytes)
+	}
+
+	@Test("installer overhead is the 3-module shard installer plus its newline separators")
+	func installerOverhead() throws {
+		// the exact installer `ClientAssets.assemble` builds for the three active modules,
+		// and the three `\n` separators that join it to its fragments.
+		let base = "window.WebUIEngineExt={install:function(){var host=window.WebUIEngineHost;var stops=[];\n"
+		let keys = ["islands", "extensions", "upload"]
+		let lines = keys.map { key in
+			"if(window.WebUIEngineExtModules[\"\(key)\"]){stops.push(window.WebUIEngineExtModules[\"\(key)\"](host));}"
+		}
+		let installer = base + lines.joined(separator: "\n")
+			+ "\nreturn function(){for(var i=0;i<stops.length;i++){if(typeof stops[i]===\"function\"){stops[i]();}}};}};"
+		let overhead = installer + String(repeating: "\n", count: keys.count)
+		#expect(overhead.utf8.count == KernelFreeze.installerOverheadBytes)
+		let gz = try #require(gzip(overhead))
+		let br = try #require(brotli(overhead))
+		#expect(gz.count == KernelFreeze.installerOverheadGzipBytes)
+		#expect(br.count == KernelFreeze.installerOverheadBrotliBytes)
+	}
+
+	// MARK: - determinism
+
+	@Test("emit twice is byte-identical: rows sorted by path, keys sorted, exports sorted")
+	func emitDeterministic() throws {
+		let root = try Self.fixture()
+		defer { try? FileManager.default.removeItem(at: root) }
+		let first = root.appendingPathComponent("one.json")
+		let second = root.appendingPathComponent("two.json")
+		let one = try KernelFreeze.emit(root: root, to: first)
+		let two = try KernelFreeze.emit(root: root, to: second)
+		#expect(one == two)
+		#expect(try Data(contentsOf: first) == (try Data(contentsOf: second)))
+		#expect(one.files.map(\.path) == one.files.map(\.path).sorted())
+		for row in one.files {
+			#expect(row.exports == row.exports.sorted())
+		}
+
+		let text = try String(contentsOf: first, encoding: .utf8)
+		#expect(text == KernelFreeze.canonicalText(of: one))
+		#expect(text.hasPrefix("{\n  \"aggregate\": {\n"))
+		#expect(text.hasSuffix("}\n"))
+		// top-level keys appear in utf-8 sorted order.
+		var cursor = text.startIndex
+		for key in ["\"aggregate\"", "\"files\"", "\"kernelVersion\"", "\"minifierVersion\"", "\"routes\"", "\"schema\"", "\"state\""] {
+			guard let range = text.range(of: key, range: cursor..<text.endIndex) else {
+				Issue.record("missing key \(key)")
+				return
+			}
+			cursor = range.upperBound
+		}
+	}
+
+	@Test("the write path is gated on WEBUI_KERNEL_FREEZE_EMIT=1")
+	func emitGate() throws {
+		let root = try Self.fixture()
+		defer { try? FileManager.default.removeItem(at: root) }
+		let target = root.appendingPathComponent("out.json")
+		#expect(try KernelFreeze.emitIfRequested(root: root, to: target, environment: [:]) == false)
+		#expect(!FileManager.default.fileExists(atPath: target.path))
+		#expect(try KernelFreeze.emitIfRequested(
+			root: root, to: target, environment: [KernelFreeze.emitEnvironmentKey: "0"]
+		) == false)
+		#expect(!FileManager.default.fileExists(atPath: target.path))
+		#expect(try KernelFreeze.emitIfRequested(
+			root: root, to: target, environment: [KernelFreeze.emitEnvironmentKey: "1"]
+		) == true)
+		let written = try String(contentsOf: target, encoding: .utf8)
+		#expect(written == KernelFreeze.canonicalText(of: try KernelFreeze.measure(root: root)))
+	}
+
+	// MARK: - negatives: hashes and bytes
+
+	@Test("a source hash mismatch is refused naming file, expected and actual")
+	func sourceHashMismatch() throws {
+		let (root, manifest, _) = try Self.emitted()
+		defer { try? FileManager.default.removeItem(at: root) }
+		let kernelPath = KernelFreeze.Role.kernel.path
+		let actual = Self.sha256Hex(Array(Self.script(for: .kernel).utf8))
+		let zero = String(repeating: "0", count: 64)
+		let tampered = Self.copy(manifest, files: manifest.files.map {
+			$0.role == "kernel" ? Self.copy($0, sourceSha256: zero) : $0
+		})
+		#expect(Self.verifyFailure(KernelFreeze.canonicalText(of: tampered), root: root)
+			== .sourceHashMismatch(path: kernelPath, expected: zero, actual: actual))
+	}
+
+	@Test("a served hash mismatch is refused naming file, expected and actual")
+	func servedHashMismatch() throws {
+		let (root, manifest, _) = try Self.emitted()
+		defer { try? FileManager.default.removeItem(at: root) }
+		let linkPath = KernelFreeze.Role.link.path
+		let actual = Self.sha256Hex(Array(try JSMinify.minify(Self.script(for: .link)).utf8))
+		let zero = String(repeating: "0", count: 64)
+		let tampered = Self.copy(manifest, files: manifest.files.map {
+			$0.role == "link" ? Self.copy($0, servedSha256: zero) : $0
+		})
+		#expect(Self.verifyFailure(KernelFreeze.canonicalText(of: tampered), root: root)
+			== .servedHashMismatch(path: linkPath, expected: zero, actual: actual))
+	}
+
+	@Test("source and served byte counts are recomputed and refused when stale")
+	func byteCountMismatch() throws {
+		let (root, manifest, _) = try Self.emitted()
+		defer { try? FileManager.default.removeItem(at: root) }
+		let surfacePath = KernelFreeze.Role.surface.path
+		let surface = try #require(manifest.files.first { $0.role == "surface" })
+		let sourceTampered = Self.copy(manifest, files: manifest.files.map {
+			$0.role == "surface" ? Self.copy($0, sourceBytes: $0.sourceBytes + 1) : $0
+		})
+		#expect(Self.verifyFailure(KernelFreeze.canonicalText(of: sourceTampered), root: root)
+			== .sourceBytesMismatch(path: surfacePath, expected: surface.sourceBytes + 1, actual: surface.sourceBytes))
+		let servedTampered = Self.copy(manifest, files: manifest.files.map {
+			$0.role == "surface" ? Self.copy($0, servedBytes: $0.servedBytes + 1) : $0
+		})
+		#expect(Self.verifyFailure(KernelFreeze.canonicalText(of: servedTampered), root: root)
+			== .servedBytesMismatch(path: surfacePath, expected: surface.servedBytes + 1, actual: surface.servedBytes))
+	}
+
+	@Test("a manifest whose row names a file that is not on disk is refused")
+	func missingFile() throws {
+		let (root, _, text) = try Self.emitted()
+		defer { try? FileManager.default.removeItem(at: root) }
+		let workerPath = KernelFreeze.Role.worker.path
+		try FileManager.default.removeItem(at: root.appendingPathComponent(workerPath))
+		#expect(Self.verifyFailure(text, root: root) == .missingFile(workerPath))
+		// and measure refuses a missing *frozen* driver outright (the ratcheted case is a
+		// retired zero row, tested below).
+		let kernelPath = KernelFreeze.Role.kernel.path
+		let missingRoot = try Self.fixture()
+		defer { try? FileManager.default.removeItem(at: missingRoot) }
+		try FileManager.default.removeItem(at: missingRoot.appendingPathComponent(kernelPath))
+		#expect(throws: KernelFreeze.Failure.missingFile(kernelPath)) {
+			_ = try KernelFreeze.measure(root: missingRoot)
+		}
+	}
+
+	// MARK: - negatives: uniqueness and identity
+
+	@Test("a duplicate path is refused")
+	func duplicatePath() throws {
+		let (root, manifest, _) = try Self.emitted()
+		defer { try? FileManager.default.removeItem(at: root) }
+		let shell = try #require(manifest.files.first { $0.role == "shell" })
+		let tampered = Self.copy(manifest, files: manifest.files + [shell])
+		#expect(Self.verifyFailure(KernelFreeze.canonicalText(of: tampered), root: root) == .duplicatePath(shell.path))
+	}
+
+	@Test("a duplicate role is refused")
+	func duplicateRole() throws {
+		let (root, manifest, _) = try Self.emitted()
+		defer { try? FileManager.default.removeItem(at: root) }
+		let shell = try #require(manifest.files.first { $0.role == "shell" })
+		let renamed = Self.copy(shell, path: "designer/assets/webui-shell-copy.js")
+		let tampered = Self.copy(manifest, files: manifest.files + [renamed])
+		#expect(Self.verifyFailure(KernelFreeze.canonicalText(of: tampered), root: root) == .duplicateRole("shell"))
+	}
+
+	@Test("an unknown role, a role/path mismatch, a frozen-flag mismatch and a traversal path are refused")
+	func rowIdentityRefusals() throws {
+		let (root, manifest, _) = try Self.emitted()
+		defer { try? FileManager.default.removeItem(at: root) }
+
+		let stranger = KernelFreeze.Row(
+			path: "designer/assets/mystery.js", role: "mystery", frozen: false,
+			sourceSha256: "", servedSha256: "", sourceBytes: 0, servedBytes: 0,
+			gzipBytes: 0, brotliBytes: 0, exports: []
+		)
+		let unknown = Self.copy(manifest, files: manifest.files + [stranger])
+		#expect(Self.verifyFailure(KernelFreeze.canonicalText(of: unknown), root: root) == .unknownRole("mystery"))
+
+		let moved = Self.copy(manifest, files: manifest.files.map {
+			$0.role == "shell" ? Self.copy($0, path: "designer/assets/webui-shell-moved.js") : $0
+		})
+		guard case .malformedManifest? = Self.verifyFailure(KernelFreeze.canonicalText(of: moved), root: root) else {
+			Issue.record("expected malformedManifest for a role/path mismatch")
+			return
+		}
+
+		let unfrozen = Self.copy(manifest, files: manifest.files.map {
+			$0.role == "kernel" ? Self.copy($0, frozen: false) : $0
+		})
+		#expect(Self.verifyFailure(KernelFreeze.canonicalText(of: unfrozen), root: root)
+			== .frozenFlagMismatch(role: "kernel", expected: true, found: false))
+
+		let traversal = Self.copy(manifest, files: manifest.files.map {
+			$0.role == "shell" ? Self.copy($0, path: "designer/assets/../webui-shell.js") : $0
+		})
+		let traversalFailure = Self.verifyFailure(KernelFreeze.canonicalText(of: traversal), root: root)
+		guard case .unsafePath? = traversalFailure else {
+			Issue.record("expected unsafePath for a traversal path, got \(String(describing: traversalFailure))")
+			return
+		}
+	}
+
+	@Test("a measured manifest missing a frozen role is refused")
+	func missingFrozenRole() throws {
+		let (root, manifest, _) = try Self.emitted()
+		defer { try? FileManager.default.removeItem(at: root) }
+		let withoutKernel = Self.copy(manifest, files: manifest.files.filter { $0.role != "kernel" })
+		#expect(Self.verifyFailure(KernelFreeze.canonicalText(of: withoutKernel), root: root) == .missingRole("kernel"))
+	}
+
+	// MARK: - negatives: unknown files
+
+	@Test("a js file under designer/assets not in the manifest is refused; non-js files are ignored")
+	func unknownFileOnDisk() throws {
+		let (root, _, text) = try Self.emitted()
+		defer { try? FileManager.default.removeItem(at: root) }
+
+		// a non-js file (and the manifest itself, which is json) never trips the scan.
+		try "not javascript".write(to: root.appendingPathComponent("designer/assets/notes.txt"), atomically: true, encoding: .utf8)
+		try FileManager.default.createDirectory(
+			at: root.appendingPathComponent("designer/assets/engine/core"), withIntermediateDirectories: true
+		)
+		try "{}\n".write(
+			to: root.appendingPathComponent("designer/assets/engine/core/kernel-freeze.json"),
+			atomically: true, encoding: .utf8
+		)
+		#expect(try KernelFreeze.verify(manifestText: text, root: root).state == .measured)
+
+		// a stray js file in a nested directory is refused by its path.
+		let strayPath = "designer/assets/engine/core/00-extra.js"
+		try "window.stray = 1;\n".write(to: root.appendingPathComponent(strayPath), atomically: true, encoding: .utf8)
+		#expect(Self.verifyFailure(text, root: root) == .unknownFile(strayPath))
+
+		// a stray js file at the assets root is refused too.
+		try FileManager.default.removeItem(at: root.appendingPathComponent(strayPath))
+		try "window.stray = 1;\n".write(to: root.appendingPathComponent("designer/assets/stray.js"), atomically: true, encoding: .utf8)
+		#expect(Self.verifyFailure(text, root: root) == .unknownFile("designer/assets/stray.js"))
+	}
+
+	@Test("the passkeys asset must be a manifest row when it exists on disk")
+	func passkeysUnknown() throws {
+		let (root, manifest, _) = try Self.emitted()
+		defer { try? FileManager.default.removeItem(at: root) }
+		let withoutPasskeys = Self.copy(manifest, files: manifest.files.filter { $0.role != "passkeys" })
+		#expect(Self.verifyFailure(KernelFreeze.canonicalText(of: withoutPasskeys), root: root)
+			== .unknownFile(KernelFreeze.passkeysPath))
+	}
+
+	@Test("a retired ratcheted module is a zero row: absent passes, a reappearing file is refused")
+	func retiredModule() throws {
+		let root = try Self.fixture()
+		defer { try? FileManager.default.removeItem(at: root) }
+		let islandsPath = KernelFreeze.Role.featureIslands.path
+		try FileManager.default.removeItem(at: root.appendingPathComponent(islandsPath))
+		let manifest = try KernelFreeze.measure(root: root)
+		let row = try #require(manifest.files.first { $0.role == "feature-islands" })
+		#expect(row.isRetired)
+		#expect(row.sourceBytes == 0 && row.servedBytes == 0 && row.gzipBytes == 0 && row.brotliBytes == 0)
+		#expect(row.sourceSha256.isEmpty && row.servedSha256.isEmpty)
+		let text = KernelFreeze.canonicalText(of: manifest)
+		#expect(try KernelFreeze.verify(manifestText: text, root: root).state == .measured)
+
+		// the file reappears: the retired zero row refuses it (it is declared, so this is
+		// not the unknown-file case).
+		try Self.script(for: .featureIslands).write(to: root.appendingPathComponent(islandsPath), atomically: true, encoding: .utf8)
+		#expect(Self.verifyFailure(text, root: root) == .retiredFilePresent(islandsPath))
+	}
+
+	// MARK: - negatives: exports and versions
+
+	@Test("a frozen export list that drifts from the static map is refused")
+	func frozenExportMismatch() throws {
+		let (root, manifest, _) = try Self.emitted()
+		defer { try? FileManager.default.removeItem(at: root) }
+
+		let expectedKernel = KernelFreeze.Role.kernel.expectedExports.sorted()
+		let trimmed = expectedKernel.filter { $0 != "ws_send_binary" }
+		let kernelDrift = Self.copy(manifest, files: manifest.files.map {
+			$0.role == "kernel" ? Self.copy($0, exports: trimmed) : $0
+		})
+		#expect(Self.verifyFailure(KernelFreeze.canonicalText(of: kernelDrift), root: root)
+			== .exportMismatch(role: "kernel", expected: expectedKernel, found: trimmed))
+
+		// the surface alias `WebUIEngineGfx` is part of the frozen surface.
+		let expectedSurface = KernelFreeze.Role.surface.expectedExports.sorted()
+		let withoutAlias = expectedSurface.filter { $0 != "WebUIEngineGfx" }
+		let surfaceDrift = Self.copy(manifest, files: manifest.files.map {
+			$0.role == "surface" ? Self.copy($0, exports: withoutAlias) : $0
+		})
+		#expect(Self.verifyFailure(KernelFreeze.canonicalText(of: surfaceDrift), root: root)
+			== .exportMismatch(role: "surface", expected: expectedSurface, found: withoutAlias))
+
+		// the worker's frozen surface is "no globals": a leaked global is refused.
+		let workerDrift = Self.copy(manifest, files: manifest.files.map {
+			$0.role == "worker" ? Self.copy($0, exports: ["leakedGlobal"]) : $0
+		})
+		#expect(Self.verifyFailure(KernelFreeze.canonicalText(of: workerDrift), root: root)
+			== .exportMismatch(role: "worker", expected: [], found: ["leakedGlobal"]))
+
+		// a ratcheted row has no frozen export contract; its list is not compared.
+		let ratcheted = Self.copy(manifest, files: manifest.files.map {
+			$0.role == "shell" ? Self.copy($0, exports: ["anything"]) : $0
+		})
+		#expect(try KernelFreeze.verify(manifestText: KernelFreeze.canonicalText(of: ratcheted), root: root).state == .measured)
+	}
+
+	@Test("a stale minifierVersion or kernelVersion is refused")
+	func versionMismatch() throws {
+		let (root, manifest, _) = try Self.emitted()
+		defer { try? FileManager.default.removeItem(at: root) }
+
+		let staleMinifier = Self.copy(manifest, minifierVersion: "jsmin/0")
+		#expect(Self.verifyFailure(KernelFreeze.canonicalText(of: staleMinifier), root: root)
+			== .minifierVersionMismatch(expected: JSMinify.version, found: "jsmin/0"))
+
+		let staleKernel = Self.copy(manifest, kernelVersion: "webui-kernel/0")
+		#expect(Self.verifyFailure(KernelFreeze.canonicalText(of: staleKernel), root: root)
+			== .kernelVersionMismatch(expected: KernelFreeze.kernelVersion, found: "webui-kernel/0"))
+	}
+
+	// MARK: - negatives: aggregate arithmetic and ceilings
+
+	@Test("aggregate arithmetic is checked: a re-pinned sum, gzip or brotli is refused")
+	func aggregateMismatch() throws {
+		let (root, manifest, _) = try Self.emitted()
+		defer { try? FileManager.default.removeItem(at: root) }
+		let aggregate = manifest.aggregate
+
+		let served = Self.copy(manifest, aggregate: Self.copy(aggregate, servedBytes: aggregate.servedBytes + 1))
+		#expect(Self.verifyFailure(KernelFreeze.canonicalText(of: served), root: root)
+			== .aggregateMismatch(field: "servedBytes", expected: aggregate.servedBytes, found: aggregate.servedBytes + 1))
+
+		let gzip = Self.copy(manifest, aggregate: Self.copy(aggregate, gzipBytes: aggregate.gzipBytes + 7))
+		#expect(Self.verifyFailure(KernelFreeze.canonicalText(of: gzip), root: root)
+			== .aggregateMismatch(field: "gzipBytes", expected: aggregate.gzipBytes, found: aggregate.gzipBytes + 7))
+
+		let brotli = Self.copy(manifest, aggregate: Self.copy(aggregate, brotliBytes: aggregate.brotliBytes + 3))
+		#expect(Self.verifyFailure(KernelFreeze.canonicalText(of: brotli), root: root)
+			== .aggregateMismatch(field: "brotliBytes", expected: aggregate.brotliBytes, found: aggregate.brotliBytes + 3))
+
+		// dropping a row and rebalancing the aggregate keeps the arithmetic true, but the
+		// file is still on disk and no longer declared: the unknown-file scan refuses it.
+		let devHud = try #require(manifest.files.first { $0.role == "dev-hud" })
+		let rebalanced = Self.copy(
+			manifest,
+			files: manifest.files.filter { $0.role != "dev-hud" },
+			aggregate: Self.copy(aggregate, servedBytes: aggregate.servedBytes - devHud.servedBytes)
+		)
+		#expect(Self.verifyFailure(KernelFreeze.canonicalText(of: rebalanced), root: root)
+			== .unknownFile(KernelFreeze.Role.devHud.path))
+	}
+
+	@Test("ceilings are pinned in code: a re-pinned manifest ceiling is refused")
+	func ceilingRepinned() throws {
+		let (root, manifest, _) = try Self.emitted()
+		defer { try? FileManager.default.removeItem(at: root) }
+		let aggregate = manifest.aggregate
+		let repinned = Self.copy(manifest, aggregate: Self.copy(aggregate, ceilingBytes: 999_999))
+		#expect(Self.verifyFailure(KernelFreeze.canonicalText(of: repinned), root: root)
+			== .ceilingMismatch(field: "ceilingBytes", expected: KernelFreeze.ceilingBytes, found: 999_999))
+		let repinnedGzip = Self.copy(manifest, aggregate: Self.copy(aggregate, ceilingGzipBytes: 1))
+		#expect(Self.verifyFailure(KernelFreeze.canonicalText(of: repinnedGzip), root: root)
+			== .ceilingMismatch(field: "ceilingGzipBytes", expected: KernelFreeze.ceilingGzipBytes, found: 1))
+		let repinnedBrotli = Self.copy(manifest, aggregate: Self.copy(aggregate, ceilingBrotliBytes: 1))
+		#expect(Self.verifyFailure(KernelFreeze.canonicalText(of: repinnedBrotli), root: root)
+			== .ceilingMismatch(field: "ceilingBrotliBytes", expected: KernelFreeze.ceilingBrotliBytes, found: 1))
+	}
+
+	@Test("an aggregate over its ceiling fails even with correct arithmetic")
+	func ceilingExceeded() throws {
+		// 280,000 bytes of served js: over the 231,000 b served ceiling.
+		let big = String(repeating: "window.big=1;", count: 20_000)
+		let root = try Self.fixture(kernel: big)
+		defer { try? FileManager.default.removeItem(at: root) }
+		let manifest = try KernelFreeze.measure(root: root)
+		#expect(manifest.aggregate.servedBytes > KernelFreeze.ceilingBytes)
+		let text = KernelFreeze.canonicalText(of: manifest)
+		#expect(Self.verifyFailure(text, root: root)
+			== .ceilingExceeded(field: "servedBytes", measured: manifest.aggregate.servedBytes, ceiling: KernelFreeze.ceilingBytes))
+	}
+
+	// MARK: - negatives: routes
+
+	@Test("a route that names no measured row basename is refused")
+	func routeTargetMissing() throws {
+		let (root, manifest, _) = try Self.emitted()
+		defer { try? FileManager.default.removeItem(at: root) }
+		var routes = manifest.routes
+		routes["/ui/ghost.js"] = "ghost.js"
+		let tampered = Self.copy(manifest, routes: routes)
+		#expect(Self.verifyFailure(KernelFreeze.canonicalText(of: tampered), root: root)
+			== .routeTargetMissing(url: "/ui/ghost.js", target: "ghost.js"))
+	}
+
+	// MARK: - negatives: canonical form
+
+	@Test("a non-canonical manifest is refused: shuffled keys, unsorted rows, missing newline")
+	func nonCanonicalRefusals() throws {
+		let (root, _, text) = try Self.emitted()
+		defer { try? FileManager.default.removeItem(at: root) }
+
+		// two top-level keys swapped: still valid json, not the canonical byte order.
+		let kernelLine = "  \"kernelVersion\": \"webui-kernel/1\",\n"
+		let minifierLine = "  \"minifierVersion\": \"jsmin/1\",\n"
+		#expect(text.contains(kernelLine + minifierLine))
+		let swappedKeys = text.replacingOccurrences(of: kernelLine + minifierLine, with: minifierLine + kernelLine)
+		#expect(swappedKeys != text)
+		let keyFailure = Self.verifyFailure(swappedKeys, root: root)
+		guard case .nonCanonical? = keyFailure else {
+			Issue.record("expected nonCanonical for shuffled keys, got \(String(describing: keyFailure))")
+			return
+		}
+
+		// rows in reverse order: same rows, same semantics, unsorted bytes.
+		guard let filesStart = text.range(of: "\"files\": [\n"),
+			let filesEnd = text.range(of: "\n  ],\n") else {
+			Issue.record("could not locate the files array in the canonical text")
+			return
+		}
+		let body = String(text[filesStart.upperBound..<filesEnd.lowerBound])
+		var rows: [String] = []
+		var current: [String] = []
+		for line in body.components(separatedBy: "\n") {
+			current.append(line)
+			if line == "    }," || line == "    }" {
+				rows.append(current.joined(separator: "\n"))
+				current = []
+			}
+		}
+		#expect(rows.count == KernelFreeze.Role.allCases.count)
+		let stripped = rows.map { $0.hasSuffix(",") ? String($0.dropLast()) : $0 }
+		let unsortedBody = stripped.reversed().joined(separator: ",\n")
+		let unsortedRows = String(text[..<filesStart.upperBound]) + unsortedBody + String(text[filesEnd.lowerBound...])
+		#expect(unsortedRows != text)
+		let rowFailure = Self.verifyFailure(unsortedRows, root: root)
+		guard case .nonCanonical? = rowFailure else {
+			Issue.record("expected nonCanonical for unsorted rows, got \(String(describing: rowFailure))")
+			return
+		}
+
+		// a missing trailing newline is not canon.
+		let noNewline = String(text.dropLast())
+		let newlineFailure = Self.verifyFailure(noNewline, root: root)
+		guard case .nonCanonical? = newlineFailure else {
+			Issue.record("expected nonCanonical for a missing newline, got \(String(describing: newlineFailure))")
+			return
+		}
+	}
+
+	// MARK: - negatives: structure
+
+	@Test("structural refusals: bad json, unknown keys, wrong types, unsupported schema, unknown state")
+	func structuralRefusals() throws {
+		let (root, _, text) = try Self.emitted()
+		defer { try? FileManager.default.removeItem(at: root) }
+
+		guard case .malformedJSON? = Self.verifyFailure("{ \"schema\": 1", root: root) else {
+			Issue.record("expected malformedJSON for a truncated object")
+			return
+		}
+		guard case .malformedJSON? = Self.verifyFailure(text + " trailing", root: root) else {
+			Issue.record("expected malformedJSON for trailing bytes")
+			return
+		}
+		guard case .malformedManifest? = Self.verifyFailure(text.replacingOccurrences(
+			of: "\"schema\": 1", with: "\"schema\": 1, \"extra\": 1"
+		), root: root) else {
+			Issue.record("expected malformedManifest for an unknown top-level key")
+			return
+		}
+		guard case .malformedManifest? = Self.verifyFailure(text.replacingOccurrences(
+			of: "\"state\": \"measured\"", with: "\"state\": \"draft\""
+		), root: root) else {
+			Issue.record("expected malformedManifest for an unknown state")
+			return
+		}
+		#expect(Self.verifyFailure(text.replacingOccurrences(of: "\"schema\": 1", with: "\"schema\": 2"), root: root)
+			== .unsupportedSchema(2))
+		guard case .malformedManifest? = Self.verifyFailure(text.replacingOccurrences(
+			of: "\"schema\": 1", with: "\"schema\": \"1\""
+		), root: root) else {
+			Issue.record("expected malformedManifest for a string schema")
+			return
+		}
+		let parsed = try KernelFreeze.parse(text)
+		let served = parsed.aggregate.servedBytes
+		guard case .malformedManifest? = Self.verifyFailure(text.replacingOccurrences(
+			of: "\"servedBytes\": \(served)",
+			with: "\"servedBytes\": \"0\""
+		), root: root) else {
+			Issue.record("expected malformedManifest for a string aggregate field")
+			return
+		}
+		// an unknown top-level key fails parse directly, before verify.
+		#expect(throws: KernelFreeze.Failure.self) {
+			_ = try KernelFreeze.parse(text.replacingOccurrences(of: "\"schema\": 1", with: "\"schema\": 1, \"extra\": 1"))
+		}
+	}
+}
