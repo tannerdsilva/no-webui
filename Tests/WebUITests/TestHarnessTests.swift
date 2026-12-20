@@ -42,9 +42,16 @@ struct TestHarnessTests {
 			_ = try await receiveText(socket, timeout: .milliseconds(500))
 			Issue.record("receiveText returned on a socket to a server that never sends")
 		} catch SeamTestError.timedOut {
+			// the typed `timedOut` is the assertion that matters: a URLSession
+			// handshake error on the silent listener would surface as a
+			// URLError and skip this catch entirely. the wall upper bound is
+			// loose on purpose — under a saturated full-suite run the task's
+			// own resumption can wait seconds behind CPU-bound tests on the
+			// cooperative pool, so 5 s was a scheduler-latency flake, while
+			// the URLSession handshake timeout is 15 s.
 			let elapsed = clock.now - start
 			#expect(elapsed >= .milliseconds(300), "timed out earlier than asked: \(elapsed)")
-			#expect(elapsed < .seconds(5), "timed out far past the bound: \(elapsed)")
+			#expect(elapsed < .seconds(15), "timed out far past the bound: \(elapsed)")
 		}
 	}
 	#endif
@@ -92,9 +99,9 @@ private final class SilentListener: Sendable {
 		self.port = port
 		let listenerFD = descriptor
 		let quiet = connection
-		// blocking accept lives on the libdispatch global pool with a poll
-		// timeout, never on a cooperative thread, and exits promptly on shutdown.
-		DispatchQueue.global(qos: .userInitiated).async {
+		// blocking accept lives on a private queue with a poll timeout, never
+		// on a cooperative thread, and exits promptly on shutdown.
+		DispatchQueue(label: "webui.test.silent-listener").async {
 			while !quiet.stopped.withLock({ $0 }) {
 				var event = pollfd(fd: listenerFD, events: Int16(POLLIN), revents: 0)
 				let ready = poll(&event, 1, 100)

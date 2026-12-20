@@ -290,27 +290,29 @@ struct ArenaDepthTests {
 	// arrays the case pattern bound were still owned by the node sitting in
 	// `payload.nodes[index]`, so `+` copied the whole bag every time — a chain
 	// of M modifiers copied M/2 attributes per step. the pin is a ratio, not a
-	// budget: 4,000 attributes should cost about four times what 1,000 costs,
+	// budget: 16,000 attributes should cost about four times what 4,000 costs,
 	// while a quadratic chain reads ~16x. each size is the minimum of three
 	// passes, because one sample on a loaded box can read double. the passes
 	// are timed in thread CPU seconds, not wall time, so descheduling under
-	// parallel load does not move the ratio.
-	@Test("4,000 attribute additions on one node stay at depth one and scale linearly")
+	// parallel load does not move the ratio. the step is 4k->16k (not 1k->4k)
+	// because the 1,000-attribute sample runs in under 2 ms and its run-to-run
+	// spread alone carried the ratio from 3.2x to 6.0x.
+	@Test("16,000 attribute additions on one node stay at depth one and scale linearly")
 	func attributeChainScalesLinearly() {
-		let baseline = Self.attributeChainSample(count: 1_000)
-		let scaled = Self.attributeChainSample(count: 4_000)
+		let baseline = Self.attributeChainSample(count: 4_000)
+		let scaled = Self.attributeChainSample(count: 16_000)
 		let ratio = scaled.best / baseline.best
-		print("attribute chain — 1,000: \(baseline.runs)s, 4,000: \(scaled.runs)s, ratio \(ratio)x")
-		#expect(ratio <= 6.0, "4,000 attributes cost \(ratio)x the 1,000-attribute chain (bound 6.0x)")
+		print("attribute chain — 4,000: \(baseline.runs)s, 16,000: \(scaled.runs)s, ratio \(ratio)x")
+		#expect(ratio <= 6.0, "16,000 attributes cost \(ratio)x the 4,000-attribute chain (bound 6.0x)")
 
 		let html = render(scaled.output)
 		// depth one: one open tag, one close tag, no wrapper per modifier
 		#expect(occurrences(of: "<div", in: html) == 1)
 		#expect(occurrences(of: "</div>", in: html) == 1)
 		#expect(html.hasPrefix("<div data-k0=\"v0\" data-k1=\"v1\""))
-		// and every one of the 4,000 survived the appends
-		#expect(occurrences(of: "data-k", in: html) == 4_000)
-		#expect(html.contains("data-k3999=\"v3999\""))
+		// and every one of the 16,000 survived the appends
+		#expect(occurrences(of: "data-k", in: html) == 16_000)
+		#expect(html.contains("data-k15999=\"v15999\""))
 	}
 
 	// the width story: a list of N siblings is one chunk of N nodes, so both

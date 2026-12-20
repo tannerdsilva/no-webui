@@ -455,7 +455,7 @@ func receiveText(_ socket: URLSessionWebSocketTask, timeout: Duration = .seconds
 		let components = timeout.components
 		let seconds = Double(components.seconds)
 			+ Double(components.attoseconds) / 1_000_000_000_000_000_000
-		DispatchQueue.global().asyncAfter(deadline: .now() + seconds) {
+		harnessDeadlineQueue.asyncAfter(deadline: .now() + seconds) {
 			let claim = pending.withLock { held -> Bool in
 				defer { held = false }
 				return held
@@ -469,6 +469,14 @@ func receiveText(_ socket: URLSessionWebSocketTask, timeout: Duration = .seconds
 
 // MARK: - async process helper
 
+/// dedicated queues for the harness's blocking and deadline work. parking
+/// threads in `Process.waitUntilExit()` on the libdispatch global pool can
+/// starve that pool's timers under a full parallel test run, so blocking
+/// children run on their own concurrent queue and the bounded-read deadline
+/// fires on a private serial queue.
+private let harnessProcessQueue = DispatchQueue(label: "webui.test.process", attributes: .concurrent)
+private let harnessDeadlineQueue = DispatchQueue(label: "webui.test.deadline")
+
 /// a mutable byte buffer shared between the pipe readers and the awaiting task.
 private final class ProcessOutputBuffer: Sendable {
 	private let storage = Mutex(Data())
@@ -480,7 +488,7 @@ private final class ProcessOutputBuffer: Sendable {
 /// concurrently so a full pipe buffer can never deadlock the wait.
 ///
 /// every blocking call (`readDataToEndOfFile`, `waitUntilExit`) runs on the
-/// libdispatch global pool — never on a cooperative thread. a task that blocks a
+/// harness process queue — never on a cooperative thread. a task that blocks a
 /// cooperative thread starves every other task that could run on it, and enough
 /// of them deadlock the whole test process.
 func runProcess(
@@ -489,7 +497,7 @@ func runProcess(
 	environment: [String: String]? = nil
 ) async throws -> (code: Int32, out: Data, err: Data) {
 	try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<(code: Int32, out: Data, err: Data), any Error>) in
-		DispatchQueue.global(qos: .userInitiated).async {
+		harnessProcessQueue.async {
 			let process = Process()
 			process.executableURL = executable
 			process.arguments = arguments
@@ -513,12 +521,12 @@ func runProcess(
 			let errBuffer = ProcessOutputBuffer()
 			let drain = DispatchGroup()
 			drain.enter()
-			DispatchQueue.global().async {
+			harnessProcessQueue.async {
 				outBuffer.store(outPipe.fileHandleForReading.readDataToEndOfFile())
 				drain.leave()
 			}
 			drain.enter()
-			DispatchQueue.global().async {
+			harnessProcessQueue.async {
 				errBuffer.store(errPipe.fileHandleForReading.readDataToEndOfFile())
 				drain.leave()
 			}
@@ -552,7 +560,7 @@ final class BackgroundProcess: Sendable {
 	func start() async throws {
 		let process = self.process
 		try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
-			DispatchQueue.global(qos: .userInitiated).async {
+			harnessProcessQueue.async {
 				do {
 					try process.run()
 					continuation.resume()
@@ -569,7 +577,7 @@ final class BackgroundProcess: Sendable {
 		let process = self.process
 		let pipe = self.pipe
 		return await withCheckedContinuation { (continuation: CheckedContinuation<Data, Never>) in
-			DispatchQueue.global(qos: .userInitiated).async {
+			harnessProcessQueue.async {
 				process.terminate()
 				process.waitUntilExit()
 				let collected = pipe.fileHandleForReading.readDataToEndOfFile()
