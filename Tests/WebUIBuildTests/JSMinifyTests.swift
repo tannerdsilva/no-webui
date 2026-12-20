@@ -1,0 +1,494 @@
+import Foundation
+import RAW_sha256
+import Testing
+import WebUIBuild
+import WebUIWire
+
+// MARK: - js minifier contract
+//
+// `JSMinify` is a token-preserving whitespace/comment remover: token text is
+// copied byte-for-byte, and the only bytes added are the single space or newline
+// tokenization and ASI need. the contract is therefore testable without a browser
+// or a js runtime: `tokens(source) == tokens(minify(source))` (the token door
+// never yields comments or whitespace), plus idempotence, no `\r` outside literal
+// content, ProseGuard-clean output, and deterministic sha256 bytes.
+//
+// the hazard corpus is the normative list from wave-a journal §3.2. every case
+// asserts exact bytes where the output is stable and always checks token
+// equivalence, idempotence, CR absence, ProseGuard and determinism. failure cases
+// pin the 1-based line:column diagnostics. the shipped-payload case reads the 18
+// payloads from the repo root through `#filePath` and checks every invariant.
+
+@Suite("JS minifier")
+struct JSMinifyTests {
+
+	// MARK: - case model
+
+	/// one hazard case: source text, exact minified bytes when the contract pins
+	/// them (`nil` asserts invariants only), and whether the source itself must be
+	/// ProseGuard-clean (comment cases deliberately are not — the source guard
+	/// reports them before minify strips them).
+	struct Hazard: Sendable {
+		let name: String
+		let source: String
+		let exact: String?
+		let proseCleanSource: Bool
+
+		init(_ name: String, _ source: String, exact: String? = nil, proseCleanSource: Bool = true) {
+			self.name = name
+			self.source = source
+			self.exact = exact
+			self.proseCleanSource = proseCleanSource
+		}
+	}
+
+	// MARK: - hazard corpus (wave-a journal §3.2)
+
+	/// regex vs division: `a / b`, `return /a\/b/gi`, `if (x) /[/]/.test(y)`,
+	/// `x / /re/.test(y)`, `/=/.test(s)`, `a++/b`, and a regex body containing
+	/// `//` (including the `/[/]/` + `/` adjacency that would fuse into a comment).
+	static let regexDivisionHazards: [Hazard] = [
+		Hazard("a / b division", "a / b", exact: "a/b"),
+		Hazard("return regex with escaped slash and flags", "return /a\\/b/gi", exact: "return/a\\/b/gi"),
+		Hazard("regex statement after if paren", "if (x) /[/]/.test(y)", exact: "if(x)/[/]/.test(y)"),
+		Hazard("division then regex argument", "x / /re/.test(y)", exact: "x/ /re/.test(y)"),
+		Hazard("regex starting with equals", "/=/.test(s)", exact: "/=/.test(s)"),
+		Hazard("postfix increment then division", "a++/b", exact: "a++/b"),
+		Hazard("regex class containing double slash body", "var r = /[//]/;", exact: "var r=/[//]/;"),
+		Hazard("regex body with escaped double slash", "var r = /a\\/\\/b/g;", exact: "var r=/a\\/\\/b/g;"),
+		Hazard("regex close then division before flag-like identifier", "var r = /[/]//g;", exact: "var r=/[/]/ /g;"),
+		Hazard("regex close then division before semicolon", "var r = /[/]//;", exact: "var r=/[/]/ /;"),
+		Hazard("parenthesized expression division chain", "x = (a) / size / y;", exact: "x=(a)/size/y;"),
+		Hazard("function expression then division", "x = function () {} / 2;", exact: "x=function(){}/2;"),
+		Hazard("block close then regex statement", "if (x) {}\n/re/.test(y);", exact: "if(x){}\n/re/.test(y);"),
+		Hazard("identifier newline regex", "a\n/re/;", exact: "a\n/re/;"),
+	]
+
+	/// strings: escapes, `\"`, `\'`, line continuation, unicode/emoji, and `//`
+	/// / `/*` inside strings.
+	static let stringHazards: [Hazard] = [
+		Hazard("string escapes", "var s = \"a\\tb\\nc\\\\d\";", exact: "var s=\"a\\tb\\nc\\\\d\";"),
+		Hazard("escaped double quote", "var s = \"a \\\"b\\\" c\";", exact: "var s=\"a \\\"b\\\" c\";"),
+		Hazard("escaped single quote", "var s = 'it\\'s';", exact: "var s='it\\'s';"),
+		Hazard("line continuation", "var s = \"line\\\ncontinued\";", exact: "var s=\"line\\\ncontinued\";"),
+		Hazard("unicode and emoji in string", "var s = \"emoji 😀 unicode é\";", exact: "var s=\"emoji 😀 unicode é\";"),
+		Hazard("comment markers inside double-quoted string",
+		        "var s = \"a // not a comment /* nor this */\";",
+		        exact: "var s=\"a // not a comment /* nor this */\";"),
+		Hazard("comment markers inside single-quoted string",
+		        "var s = 'it\\'s // not a comment /* either */';",
+		        exact: "var s='it\\'s // not a comment /* either */';"),
+	]
+
+	/// templates: nested interpolation, braces/strings/regex inside holes,
+	/// escaped backticks, and multiline template newlines.
+	static let templateHazards: [Hazard] = [
+		Hazard("nested template in hole", "var t = `a ${b + `${c}`} d`;", exact: "var t=`a ${b + `${c}`} d`;"),
+		Hazard("braces inside hole", "var t = `x ${ {a: 1}.a } y`;", exact: "var t=`x ${ {a: 1}.a } y`;"),
+		Hazard("string brace inside hole", "var t = `${'}'}`;", exact: "var t=`${'}'}`;"),
+		Hazard("regex brace inside hole", "var t = `${/}/.test(s)}`;", exact: "var t=`${/}/.test(s)}`;"),
+		Hazard("escaped backtick", "var t = `a\\`b`;", exact: "var t=`a\\`b`;"),
+		Hazard("multiline template newline", "var t = `a\nb`;", exact: "var t=`a\nb`;"),
+	]
+
+	/// ASI: restricted productions and expression-continuation newlines.
+	static let asiHazards: [Hazard] = [
+		Hazard("return newline expression", "return\nx", exact: "return\nx"),
+		Hazard("throw newline expression", "throw\nx", exact: "throw\nx"),
+		Hazard("newline before prefix increment", "a\n++b", exact: "a\n++b"),
+		Hazard("newline before call parens", "x\n(y)", exact: "x\n(y)"),
+		Hazard("newline before index bracket", "a\n[b]", exact: "a\n[b]"),
+		Hazard("newline after function declaration", "function f() {}\n(x)", exact: "function f(){}\n(x)"),
+		Hazard("newline after do while", "do {} while (x)\ny", exact: "do{}while(x)\ny"),
+		Hazard("newline between async and function", "async\nfunction f() {}", exact: "async\nfunction f(){}"),
+		Hazard("newline after yield", "yield\nx", exact: "yield\nx"),
+	]
+
+	/// token adjacency: doubled operators, html-comment hazards, decimal dot,
+	/// optional chain vs ternary, and keyword operands.
+	static let tokenAdjacencyHazards: [Hazard] = [
+		Hazard("plus and unary plus", "a + +b", exact: "a+ +b"),
+		Hazard("minus and unary minus", "a - -b", exact: "a- -b"),
+		Hazard("html comment open hazard", "a < !--b", exact: "a< !--b"),
+		Hazard("number then method dot", "1 .toString()", exact: "1 .toString()"),
+		Hazard("optional chain vs ternary decimal", "a?.5:b", exact: "a? .5:b"),
+		Hazard("typeof operand", "typeof x", exact: "typeof x"),
+		Hazard("in keyword", "a in b", exact: "a in b"),
+		Hazard("instanceof keyword", "a instanceof B", exact: "a instanceof B"),
+		Hazard("new constructor", "new Foo", exact: "new Foo"),
+		Hazard("decrement then greater-than html close", "a-- > b;", exact: "a-- >b;"),
+	]
+
+	/// comments: line comment at EOF, block comment containing a newline, and a
+	/// comment between `return` and its value (the source guard fails separately).
+	static let commentHazards: [Hazard] = [
+		Hazard("line comment at eof", "x = 1 // trailing", exact: "x=1", proseCleanSource: false),
+		Hazard("block comment containing newline",
+		        "x = 1 /* block\ncomment */ + 2;", exact: "x=1\n+2;", proseCleanSource: false),
+		Hazard("inline block comment", "x = 1 /* inline */ + 2;", exact: "x=1+2;", proseCleanSource: false),
+		Hazard("comment between return and value",
+		        "function f() { return /* c */ x; }",
+		        exact: "function f(){return x;}", proseCleanSource: false),
+		Hazard("line comment between return and value",
+		        "function f() { return // c\nx; }",
+		        exact: "function f(){return\nx;}", proseCleanSource: false),
+	]
+
+	/// unicode identifiers/numbers, CRLF, empty input, and comment-only input.
+	static let miscHazards: [Hazard] = [
+		Hazard("unicode identifiers", "const café = 1; let 😀x = 2;", exact: "const café=1;let 😀x=2;"),
+		Hazard("numeric literal forms",
+		        "var x = 0x1F_FF + 0b1010 + 0o77 + 1e+5 + 1_000n + .5;",
+		        exact: "var x=0x1F_FF+0b1010+0o77+1e+5+1_000n+.5;"),
+		Hazard("crlf line endings", "var a = 1;\r\nvar b = 2;\r\n", exact: "var a=1;var b=2;"),
+		Hazard("crlf before prefix increment", "a\r\n++b;", exact: "a\n++b;"),
+		Hazard("empty input", "", exact: ""),
+		Hazard("line comment only", "// only a comment", exact: "", proseCleanSource: false),
+		Hazard("line and block comment only", "// a\n/* b */", exact: "", proseCleanSource: false),
+	]
+
+	static var allHazards: [Hazard] {
+		regexDivisionHazards + stringHazards + templateHazards + asiHazards
+			+ tokenAdjacencyHazards + commentHazards + miscHazards
+	}
+
+	// MARK: - invariants
+
+	static func sha256Hex(_ bytes: [UInt8]) -> String {
+		var hasher = RAW_sha256.Hasher()
+		bytes.withUnsafeBytes { hasher.update($0) }
+		var digest = [UInt8](repeating: 0, count: 32)
+		let finished = digest.withUnsafeMutableBytes { buffer -> Bool in
+			guard let base = buffer.baseAddress else { return false }
+			do {
+				try hasher.finish(into: base)
+				return true
+			} catch {
+				return false
+			}
+		}
+		guard finished else { return "" }
+		return digest.map { String(format: "%02x", $0) }.joined()
+	}
+
+	/// the first token difference, or `nil` when the streams are equal.
+	static func tokenMismatch(_ source: [JSMinify.JSToken], _ minified: [JSMinify.JSToken]) -> String? {
+		if source == minified { return nil }
+		let shared = min(source.count, minified.count)
+		for index in 0..<shared where source[index] != minified[index] {
+			return "index \(index): source=\(source[index]) minified=\(minified[index]) (counts \(source.count) vs \(minified.count))"
+		}
+		return "counts \(source.count) vs \(minified.count), common prefix equal"
+	}
+
+	/// every invariant the minifier contract promises for a clean source.
+	static func check(_ hazard: Hazard) throws {
+		let minified = try JSMinify.minify(hazard.source)
+
+		if let exact = hazard.exact {
+			#expect(minified == exact,
+			        "\(hazard.name): minify(\(String(reflecting: hazard.source))) = \(String(reflecting: minified)), expected \(String(reflecting: exact))")
+		}
+
+		// token equivalence: the token door emits no comment/whitespace tokens, so
+		// `tokens(source)` is the source-without-comments stream.
+		let sourceTokens = try JSMinify.tokens(hazard.source)
+		let minifiedTokens = try JSMinify.tokens(minified)
+		let mismatch = tokenMismatch(sourceTokens, minifiedTokens)
+		#expect(mismatch == nil, "\(hazard.name): token stream changed — \(mismatch ?? "")")
+
+		// idempotence: minify(minify(x)) == minify(x)
+		let twice = try JSMinify.minify(minified)
+		#expect(twice == minified,
+		        "\(hazard.name): not idempotent: first=\(String(reflecting: minified)) second=\(String(reflecting: twice))")
+
+		// no CR in output; no added trailing newline. scalar checks, not
+		// `contains("\r")`: CRLF is one grapheme cluster, so the character check
+		// would miss a CR paired with LF.
+		#expect(!minified.unicodeScalars.contains("\r"),
+		        "\(hazard.name): CR survived: \(String(reflecting: minified))")
+		#expect(minified.unicodeScalars.last != "\n",
+		        "\(hazard.name): trailing newline: \(String(reflecting: minified))")
+
+		// ProseGuard: the bytes a client receives are clean
+		let outputFindings = ProseGuard.findings(in: minified, language: .javaScript)
+		#expect(outputFindings.isEmpty,
+		        "\(hazard.name): ProseGuard findings in output: \(outputFindings.map(\.description))")
+
+		// the source guard catches prose before minify strips it
+		let sourceFindings = ProseGuard.findings(in: hazard.source, language: .javaScript)
+		if hazard.proseCleanSource {
+			#expect(sourceFindings.isEmpty,
+			        "\(hazard.name): clean source reported prose: \(sourceFindings.map(\.description))")
+		} else {
+			#expect(!sourceFindings.isEmpty,
+			        "\(hazard.name): comment source must fail ProseGuard before minify")
+		}
+
+		// deterministic sha256 across repeated runs (call twice, same bytes)
+		let repeated = try JSMinify.minify(hazard.source)
+		#expect(repeated == minified, "\(hazard.name): repeated run differs")
+		#expect(sha256Hex(Array(minified.utf8)) == sha256Hex(Array(repeated.utf8)),
+		        "\(hazard.name): sha256 differs across repeated runs")
+	}
+
+	// MARK: - hazard groups
+
+	@Test("regex vs division")
+	func regexVsDivision() throws {
+		for hazard in Self.regexDivisionHazards { try Self.check(hazard) }
+	}
+
+	@Test("string literals")
+	func stringLiterals() throws {
+		for hazard in Self.stringHazards { try Self.check(hazard) }
+	}
+
+	@Test("template literals")
+	func templateLiterals() throws {
+		for hazard in Self.templateHazards { try Self.check(hazard) }
+	}
+
+	@Test("automatic semicolon insertion")
+	func automaticSemicolonInsertion() throws {
+		for hazard in Self.asiHazards { try Self.check(hazard) }
+	}
+
+	@Test("token adjacency")
+	func tokenAdjacency() throws {
+		for hazard in Self.tokenAdjacencyHazards { try Self.check(hazard) }
+	}
+
+	@Test("comments")
+	func comments() throws {
+		for hazard in Self.commentHazards { try Self.check(hazard) }
+	}
+
+	@Test("unicode identifiers and numbers, CRLF, empty and comment-only input")
+	func unicodeCRLFAndEmpty() throws {
+		for hazard in Self.miscHazards { try Self.check(hazard) }
+	}
+
+	@Test("output invariants hold over the whole hazard corpus")
+	func corpusInvariants() throws {
+		let hazards = Self.allHazards
+		let firstPass = try hazards.map { try JSMinify.minify($0.source) }
+		let secondPass = try hazards.map { try JSMinify.minify($0.source) }
+		#expect(firstPass == secondPass, "two full passes must be byte-identical")
+		let firstDigest = Self.sha256Hex(Array(firstPass.joined(separator: "\n").utf8))
+		let secondDigest = Self.sha256Hex(Array(secondPass.joined(separator: "\n").utf8))
+		#expect(firstDigest == secondDigest, "deterministic sha256 across repeated runs")
+
+		for (hazard, minified) in zip(hazards, firstPass) {
+			#expect(minified.unicodeScalars.last != "\n", "\(hazard.name): trailing newline")
+			#expect(!minified.unicodeScalars.contains("\r"), "\(hazard.name): CR survived")
+			let mismatch = Self.tokenMismatch(try JSMinify.tokens(hazard.source), try JSMinify.tokens(minified))
+			#expect(mismatch == nil, "\(hazard.name): token stream changed — \(mismatch ?? "")")
+			#expect(try JSMinify.minify(minified) == minified, "\(hazard.name): not idempotent")
+			#expect(ProseGuard.findings(in: minified, language: .javaScript).isEmpty,
+			        "\(hazard.name): ProseGuard findings in output")
+		}
+	}
+
+	// MARK: - failure diagnostics
+
+	/// unterminated inputs throw the right `JSMinify.Failure` case with 1-based
+	/// line:column positioned at the opening delimiter in the *source*.
+	static let failureCases: [(source: String, expected: JSMinify.Failure)] = [
+		("var s = 'abc", .unterminatedLiteral(kind: "string", line: 1, column: 9)),
+		("var s = \"abc", .unterminatedLiteral(kind: "string", line: 1, column: 9)),
+		("var s = \"abc\ndef\"", .unterminatedLiteral(kind: "string", line: 1, column: 9)),
+		("var s = \"abc\\", .unterminatedLiteral(kind: "string", line: 1, column: 9)),
+		("var a = 1;\nvar s = 'abc", .unterminatedLiteral(kind: "string", line: 2, column: 9)),
+		("var a = 1;\r\nvar s = \"abc", .unterminatedLiteral(kind: "string", line: 2, column: 9)),
+		("var t = `abc", .unterminatedTemplate(line: 1, column: 9)),
+		("var t = `line\nline2", .unterminatedTemplate(line: 1, column: 9)),
+		("var t = `a ${b + `c` }", .unterminatedTemplate(line: 1, column: 9)),
+		("var t = `a ${b + {", .unterminatedTemplate(line: 1, column: 9)),
+		("var a = 1;\nvar t = `abc", .unterminatedTemplate(line: 2, column: 9)),
+		("var t = `a ${ \"x }", .unterminatedLiteral(kind: "string", line: 1, column: 15)),
+		("x = /abc", .unterminatedRegex(line: 1, column: 5)),
+		("x = /abc\n", .unterminatedRegex(line: 1, column: 5)),
+		("x = /abc\\", .unterminatedRegex(line: 1, column: 5)),
+		("var a = 1;\nx = /abc", .unterminatedRegex(line: 2, column: 5)),
+		("x = 1; /* abc", .unterminatedComment(line: 1, column: 8)),
+		("var a = 1;\n/* abc", .unterminatedComment(line: 2, column: 1)),
+		("var a = 1;\r\n/* abc", .unterminatedComment(line: 2, column: 1)),
+		("var t = `a ${ /* x`;", .unterminatedComment(line: 1, column: 15)),
+	]
+
+	@Test("unterminated inputs throw positioned failures with 1-based line:column")
+	func failureDiagnostics() throws {
+		for (source, expected) in Self.failureCases {
+			do {
+				_ = try JSMinify.minify(source)
+				Issue.record("\(String(reflecting: source)): expected \(expected), but minify returned")
+			} catch let failure as JSMinify.Failure {
+				#expect(failure == expected,
+				        "\(String(reflecting: source)): got \(failure), expected \(expected)")
+				#expect(!failure.description.isEmpty, "failure description must not be empty")
+			} catch {
+				Issue.record("\(String(reflecting: source)): threw non-Failure \(error)")
+			}
+		}
+	}
+
+	@Test("malformed input never traps; the byte door rejects invalid utf-8")
+	func malformedInputNeverTraps() throws {
+		// every failure case above must surface as a positioned `Failure` — reaching
+		// this point proves none of them trapped the process.
+		for (source, _) in Self.failureCases {
+			do {
+				_ = try JSMinify.minify(source)
+				Issue.record("\(String(reflecting: source)): expected a Failure")
+			} catch is JSMinify.Failure {
+				// expected
+			} catch {
+				Issue.record("\(String(reflecting: source)): non-Failure error \(error)")
+			}
+		}
+
+		let invalidUTF8: [[UInt8]] = [
+			[0x61, 0xFF],
+			[0x80],
+			[0xC2],
+			[0xE0, 0x80, 0x80],
+			[0xED, 0xA0, 0x80],
+			[0xF4, 0x90, 0x80, 0x80],
+		]
+		for bytes in invalidUTF8 {
+			#expect(throws: JSMinify.Failure.invalidUTF8) {
+				_ = try JSMinify.minify(utf8: bytes)
+			}
+		}
+
+		// a valid byte door agrees with the string door.
+		let text = "var s = \"😀\";\r\nvar x = 1;"
+		let viaBytes = try JSMinify.minify(utf8: Array(text.utf8))
+		#expect(viaBytes == (try JSMinify.minify(text)))
+	}
+
+	@Test("proseFindings reports source comments as line N strings before minify strips them")
+	func proseFindingsHelper() throws {
+		let source = "// a note\nvar x = 1;"
+		let findings = JSMinify.proseFindings(in: source)
+		#expect(findings.count == 1)
+		#expect(findings.first?.hasPrefix("line 1:") == true)
+		#expect(try JSMinify.minify(source) == "var x=1;")
+		#expect(JSMinify.proseFindings(in: "var x = 1; // note").count == 1)
+	}
+
+	// MARK: - shipped payloads
+
+	struct Payload: Sendable {
+		let name: String
+		let source: String
+	}
+
+	struct PayloadAssemblyError: Error, CustomStringConvertible {
+		let description: String
+	}
+
+	/// the package root, from this file's location.
+	static var repoRoot: URL {
+		URL(fileURLWithPath: #filePath)
+			.deletingLastPathComponent()   // JSMinifyTests.swift
+			.deletingLastPathComponent()   // WebUIBuildTests
+			.deletingLastPathComponent()   // Tests
+	}
+
+	static func read(_ relativePath: String) throws -> String {
+		let url = repoRoot.appendingPathComponent(relativePath)
+		return try String(contentsOf: url, encoding: .utf8)
+	}
+
+	static func jsFiles(in relativeDirectory: String) throws -> [String] {
+		let url = repoRoot.appendingPathComponent(relativeDirectory)
+		let names = try FileManager.default.contentsOfDirectory(atPath: url.path)
+		return names.filter { $0.hasSuffix(".js") }.sorted()
+	}
+
+	/// the 18 shipped payloads of wave-a journal §3.3: the kernel is the sorted
+	/// core partials joined with `\n`; each feature is its body after the leading
+	/// `// attrs:` line wrapped in the frozen module envelope; the five root
+	/// drivers and passkeys are read verbatim.
+	static func shippedPayloads() throws -> [Payload] {
+		var payloads: [Payload] = []
+
+		let coreDirectory = "designer/assets/engine/core"
+		let coreFiles = try jsFiles(in: coreDirectory)
+		let kernel = try coreFiles.map { try read(coreDirectory + "/" + $0) }.joined(separator: "\n")
+		payloads.append(Payload(name: "kernel", source: kernel))
+
+		let featureDirectory = "designer/assets/engine/features"
+		let featureFiles = try jsFiles(in: featureDirectory)
+		for file in featureFiles {
+			let name = String(file.dropLast(3))
+			let source = try read(featureDirectory + "/" + file)
+			guard let newline = source.firstIndex(of: "\n") else {
+				throw PayloadAssemblyError(description: "feature \(file) has no leading attrs line")
+			}
+			let body = String(source[source.index(after: newline)...])
+			let fragment = "window.WebUIEngineExtModules=window.WebUIEngineExtModules||{};\n"
+				+ "window.WebUIEngineExtModules[\"\(name)\"]=function(host){\n"
+				+ body
+				+ "\n};\n"
+			payloads.append(Payload(name: "feature \(name)", source: fragment))
+		}
+
+		for driver in ["webui-shell.js", "webui-abi-surface.js", "webui-abi-link.js",
+		               "webui-worker.js", "webui-dev-hud.js"] {
+			payloads.append(Payload(name: "driver \(driver)",
+			                        source: try read("designer/assets/" + driver)))
+		}
+		payloads.append(Payload(name: "passkeys",
+		                        source: try read("Sources/WebUIAuth/Assets/passkeys.js")))
+		return payloads
+	}
+
+	@Test("18 shipped js payloads minify token-equivalently and prose-clean")
+	func shippedPayloadsMinify() throws {
+		let payloads = try Self.shippedPayloads()
+		#expect(payloads.count == 18,
+		        "wave-a §3.3 counts 18 shipped payloads at head; measured \(payloads.count): \(payloads.map(\.name))")
+
+		var rawTotal = 0
+		var minifiedTotal = 0
+		for payload in payloads {
+			let source = payload.source
+			let minified = try JSMinify.minify(source)
+			rawTotal += source.utf8.count
+			minifiedTotal += minified.utf8.count
+			#expect(!minified.isEmpty, "\(payload.name): minified payload is empty")
+			#expect(minified.utf8.count <= source.utf8.count,
+			        "\(payload.name): minifier grew the payload (\(source.utf8.count) -> \(minified.utf8.count))")
+
+			let mismatch = Self.tokenMismatch(try JSMinify.tokens(source), try JSMinify.tokens(minified))
+			#expect(mismatch == nil, "\(payload.name): token stream changed — \(mismatch ?? "")")
+
+			let twice = try JSMinify.minify(minified)
+			#expect(twice == minified, "\(payload.name): not idempotent")
+
+			#expect(!minified.unicodeScalars.contains("\r"), "\(payload.name): CR survived")
+			#expect(minified.unicodeScalars.last != "\n", "\(payload.name): trailing newline")
+
+			let sourceFindings = ProseGuard.findings(in: source, language: .javaScript)
+			#expect(sourceFindings.isEmpty,
+			        "\(payload.name): source ProseGuard findings: \(sourceFindings.map(\.description))")
+			let outputFindings = ProseGuard.findings(in: minified, language: .javaScript)
+			#expect(outputFindings.isEmpty,
+			        "\(payload.name): output ProseGuard findings: \(outputFindings.map(\.description))")
+
+			let repeated = try JSMinify.minify(source)
+			#expect(repeated == minified, "\(payload.name): repeated run differs")
+			#expect(Self.sha256Hex(Array(minified.utf8)) == Self.sha256Hex(Array(repeated.utf8)),
+			        "\(payload.name): sha256 differs across repeated runs")
+		}
+
+		// measured at head (5aa7a03): 377,736 raw -> 290,628 minified. the totals
+		// only prove the assembled bytes are the live set; individual invariants
+		// above are the contract.
+		#expect(rawTotal == 377_736, "assembled raw payload bytes: \(rawTotal)")
+		#expect(minifiedTotal == 290_628, "assembled minified payload bytes: \(minifiedTotal)")
+	}
+}
