@@ -25,10 +25,28 @@ public enum ColorToken: String, CaseIterable, Sendable, Hashable {
 	case warning = "color-warning"
 	case danger = "color-danger"
 	case info = "color-info"
+#if !hasFeature(Embedded)
+	// host-only additions: the chart island links `ColorToken.rawValue` and
+	// `init?(wireIndex:)`, so an un-gated case would move every island's data
+	// section and break the 0-byte-delta gate. embedded keeps the 17 base cases.
+	case primarySoft = "color-primary-soft"
+	case primaryStrong = "color-primary-strong"
+	case successSoft = "color-success-soft"
+	case successStrong = "color-success-strong"
+	case warningSoft = "color-warning-soft"
+	case warningStrong = "color-warning-strong"
+	case dangerSoft = "color-danger-soft"
+	case dangerStrong = "color-danger-strong"
+	case infoSoft = "color-info-soft"
+	case infoStrong = "color-info-strong"
+	case textSecondary = "color-text-secondary"
+	case white = "color-white"
+	case surface = "color-surface"
+#endif
 
 	public var cssVariable: String { "--\(rawValue)" }
 
-	/// compact 1-byte wire tag (`0...16`) for binary island framing.
+	/// compact 1-byte wire tag (`0...16` in embedded builds, `0...29` on the host) for binary island framing.
 	public var wireIndex: UInt8 {
 		switch self {
 		case .primary: return 0
@@ -48,6 +66,21 @@ public enum ColorToken: String, CaseIterable, Sendable, Hashable {
 		case .warning: return 14
 		case .danger: return 15
 		case .info: return 16
+#if !hasFeature(Embedded)
+		case .primarySoft: return 17
+		case .primaryStrong: return 18
+		case .successSoft: return 19
+		case .successStrong: return 20
+		case .warningSoft: return 21
+		case .warningStrong: return 22
+		case .dangerSoft: return 23
+		case .dangerStrong: return 24
+		case .infoSoft: return 25
+		case .infoStrong: return 26
+		case .textSecondary: return 27
+		case .white: return 28
+		case .surface: return 29
+#endif
 		}
 	}
 
@@ -70,6 +103,21 @@ public enum ColorToken: String, CaseIterable, Sendable, Hashable {
 		case 14: self = .warning
 		case 15: self = .danger
 		case 16: self = .info
+#if !hasFeature(Embedded)
+		case 17: self = .primarySoft
+		case 18: self = .primaryStrong
+		case 19: self = .successSoft
+		case 20: self = .successStrong
+		case 21: self = .warningSoft
+		case 22: self = .warningStrong
+		case 23: self = .dangerSoft
+		case 24: self = .dangerStrong
+		case 25: self = .infoSoft
+		case 26: self = .infoStrong
+		case 27: self = .textSecondary
+		case 28: self = .white
+		case 29: self = .surface
+#endif
 		default: return nil
 		}
 	}
@@ -165,3 +213,139 @@ extension ChartColorSlot: CSSWritable {
 		buffer.append(UInt8(ascii: ")"))
 	}
 }
+
+// MARK: - CSSColor
+//
+// typed colour values: `ColorToken` names the sheet's semantic roles, and this
+// section is the door for the values a token cannot name — a hex swatch, an
+// `rgba()` wash, and the `transparent` / `inherit` / `current` keywords.
+//
+// it lives beside the token vocabulary rather than in a file of its own: a new
+// source file in this target adds its name to the embedded build's file table,
+// which costs every wasm island 16 bytes even when every line of it is gated
+// out. the section is host-only, so the embedded build compiles none of it and
+// the island artifacts stay byte-identical.
+
+#if !hasFeature(Embedded)
+
+// MARK: HexColor
+
+/// one `#rgb` / `#rrggbb` / `#rrggbbaa` colour, validated once at init.
+///
+/// the initializer is failable (`init?(_:)`), the shape the wire leaf's other
+/// validating doors use (`StyleDecl.rawIfValid`, `ColorToken.init?(wireIndex:)`):
+/// anything that is not a `#` followed by exactly 3, 6 or 8 ascii hex digits has
+/// no value to be spelled into css. the stored text is the canonical lowercase
+/// form, `#` included, so `#AABBCC` and `#aabbcc` are one value with one hash —
+/// `writeCSS` emits exactly that text.
+public struct HexColor: Sendable, Hashable {
+	/// the canonical lowercase text, `#` included.
+	public let text: String
+
+	/// one validated hex colour, or `nil` when `text` is not `#rgb` / `#rrggbb` /
+	/// `#rrggbbaa`.
+	public init?(_ text: String) {
+		guard let canonical = HexColor.canonical(text) else { return nil }
+		self.text = canonical
+	}
+
+	/// the canonical lowercase spelling of `text`, or `nil` when it is not a hex
+	/// colour. scanned on the utf8 view: no regex, no Foundation.
+	private static func canonical(_ text: String) -> String? {
+		let bytes = Array(text.utf8)
+		guard bytes.first == UInt8(ascii: "#") else { return nil }
+		let digits = bytes.dropFirst()
+		guard digits.count == 3 || digits.count == 6 || digits.count == 8 else { return nil }
+		var out: [UInt8] = []
+		out.reserveCapacity(bytes.count)
+		out.append(UInt8(ascii: "#"))
+		for byte in digits {
+			if byte >= UInt8(ascii: "0"), byte <= UInt8(ascii: "9") {
+				out.append(byte)
+			} else if byte >= UInt8(ascii: "a"), byte <= UInt8(ascii: "f") {
+				out.append(byte)
+			} else if byte >= UInt8(ascii: "A"), byte <= UInt8(ascii: "F") {
+				out.append(byte + 32)
+			} else {
+				return nil
+			}
+		}
+		return String(decoding: out, as: UTF8.self)
+	}
+
+	/// the css text: the canonical `#…` form.
+	public var cssText: String { text }
+}
+
+extension HexColor: CSSWritable {
+	/// append the canonical `#…` text.
+	public func writeCSS(into buffer: inout [UInt8]) {
+		buffer.append(contentsOf: text.utf8)
+	}
+}
+
+extension HexColor: StyleValue {}
+
+// MARK: CSSColor
+
+/// one typed css colour: a sheet token, a hex, an `rgba()` or the three keywords.
+///
+/// no static conveniences live here on purpose: `.white` and `.surface` name
+/// `ColorToken` cases, and a convenience of the same spelling would make
+/// `.background(.white)` ambiguous. a token is spelled `.token(.white)` and a
+/// hex `.hex(HexColor("#ffffff")!)`; the declaration factories take either this
+/// type or `ColorToken`, so the two doors never collide.
+public enum CSSColor: Sendable, Hashable {
+	/// `var(--color-…)` — a semantic sheet token.
+	case token(ColorToken)
+	/// `#rgb` / `#rrggbb` / `#rrggbbaa` — a validated hex.
+	case hex(HexColor)
+	/// `rgba(<r>, <g>, <b>, <a>)`.
+	case rgba(r: Int, g: Int, b: Int, a: Double)
+	/// `transparent`.
+	case transparent
+	/// `inherit`.
+	case inherit
+	/// `currentColor` — the css keyword that inherits the element's `color`.
+	case current
+
+	/// the css text for this colour, built from one byte pass.
+	public var cssText: String {
+		var bytes: [UInt8] = []
+		bytes.reserveCapacity(32)
+		writeCSS(into: &bytes)
+		return String(decoding: bytes, as: UTF8.self)
+	}
+}
+
+extension CSSColor: CSSWritable {
+	/// append the colour's css text.
+	public func writeCSS(into buffer: inout [UInt8]) {
+		switch self {
+		case .token(let token):
+			token.writeCSS(into: &buffer)
+		case .hex(let hex):
+			hex.writeCSS(into: &buffer)
+		case .rgba(let r, let g, let b, let a):
+			writeStatic("rgba(", into: &buffer)
+			writeCSSInt(r, into: &buffer)
+			writeStatic(", ", into: &buffer)
+			writeCSSInt(g, into: &buffer)
+			writeStatic(", ", into: &buffer)
+			writeCSSInt(b, into: &buffer)
+			writeStatic(", ", into: &buffer)
+			writeCSSDouble(a, into: &buffer)
+			buffer.append(UInt8(ascii: ")"))
+		case .transparent:
+			writeStatic("transparent", into: &buffer)
+		case .inherit:
+			writeStatic("inherit", into: &buffer)
+		case .current:
+			writeStatic("currentColor", into: &buffer)
+		}
+	}
+}
+
+extension CSSColor: StyleValue {}
+
+#endif

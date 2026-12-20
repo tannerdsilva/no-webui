@@ -310,11 +310,11 @@ struct TokenVerifyTests {
 @Suite("ColorToken wire index — bijection")
 struct ColorTokenWireIndexTests {
 
-	@Test("every ColorToken names a distinct 1-byte tag, 0...16")
+	@Test("every ColorToken names a distinct 1-byte tag, 0...29")
 	func everyWireIndexIsDistinct() {
-		#expect(ColorToken.allCases.count == 17)
+		#expect(ColorToken.allCases.count == 30)
 		let indices = ColorToken.allCases.map(\.wireIndex)
-		#expect(indices == (0...16).map { UInt8($0) })
+		#expect(indices == (0...29).map { UInt8($0) })
 		#expect(Set(indices).count == indices.count)
 	}
 
@@ -323,13 +323,13 @@ struct ColorTokenWireIndexTests {
 		for token in ColorToken.allCases {
 			#expect(ColorToken(wireIndex: token.wireIndex) == token)
 		}
-		for index in UInt8(0)...16 {
+		for index in UInt8(0)...29 {
 			let token = ColorToken(wireIndex: index)
 			#expect(token != nil, "wire index \(index) names no ColorToken")
 			#expect(token?.wireIndex == index)
 		}
 		// one past the range is not a token.
-		#expect(ColorToken(wireIndex: 17) == nil)
+		#expect(ColorToken(wireIndex: 30) == nil)
 	}
 }
 

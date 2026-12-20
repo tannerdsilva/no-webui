@@ -242,13 +242,14 @@ struct SurfacePaletteParityTests {
 		#expect(sheet.mediaDark["--color-text"] != nil, "the dark twin does not override --color-text")
 	}
 
-	@Test("the vocabulary is the sheet's seventeen semantic tokens")
+	@Test("the vocabulary is the sheet's thirty semantic tokens")
 	func vocabularyCount() {
 		// the sheet declares more `--color-*` variables than the framework names
 		// (the neutral ramp, the primary ramp, the ring pairs); the semantic
-		// vocabulary is the seventeen `ColorToken` cases, and `ColorToken.rgba(for:)`
-		// has to cover every one.
-		#expect(ColorToken.allCases.count == 17)
+		// vocabulary is the thirty `ColorToken` cases — the 17 base roles plus
+		// the 13 host-only soft/strong/secondary/white/surface roles — and
+		// `ColorToken.rgba(for:)` has to cover every one.
+		#expect(ColorToken.allCases.count == 30)
 		for token in ColorToken.allCases {
 			#expect(token.cssVariable.hasPrefix("--color-"))
 			#expect(token.cssVariable == "--" + token.rawValue)
@@ -304,11 +305,12 @@ struct SurfacePaletteParityTests {
 
 	@Test("the light and dark tables agree exactly on the tokens the sheet does not re-key")
 	func appearanceDeltaIsIntentional() {
-		// `--color-primary-500` and `--color-primary-solid` are not remapped for
-		// dark, so those two tokens are identical in both appearances; every other
-		// semantic token is re-keyed. pinning both facts makes an accidental
+		// `--color-primary-500`, `--color-primary-solid` and `--color-on-primary-solid`
+		// are not remapped for dark (and `--color-white` resolves through the fixed
+		// neutral ramp), so those tokens are identical in both appearances; every
+		// other semantic token is re-keyed. pinning both facts makes an accidental
 		// dark override (or an accidental missing one) visible.
-		let identical: Set<ColorToken> = [.primary, .primarySolid, .onPrimarySolid]
+		let identical: Set<ColorToken> = [.primary, .primarySolid, .onPrimarySolid, .white]
 		for token in ColorToken.allCases {
 			let light = token.rgba(for: .light)
 			let dark = token.rgba(for: .dark)

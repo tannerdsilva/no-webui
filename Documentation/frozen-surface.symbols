@@ -10,7 +10,7 @@
 # forced it. `Tests/WebUITests/FrozenSurfaceTests.swift` fails when this
 # file and a fresh extraction diverge, naming every added and removed symbol.
 #
-# re-measured 2026-12-20: 11828 symbols across 12 modules.
+# re-measured 2026-12-20: 11877 symbols across 12 modules.
 
 ## WebUIWire
 
@@ -649,6 +649,15 @@ CSPSource.unsafeEval
 CSPSource.unsafeInline
 CSSClass
 CSSClass.token
+CSSColor
+CSSColor.cssText
+CSSColor.current
+CSSColor.hex(_:)
+CSSColor.inherit
+CSSColor.rgba(r:g:b:a:)
+CSSColor.token(_:)
+CSSColor.transparent
+CSSColor.writeCSS(into:)
 CSSFontFace
 CSSFontFace.declarations
 CSSFontFace.init(_:)
@@ -665,11 +674,14 @@ CSSLength
 CSSLength.auto
 CSSLength.cssText
 CSSLength.custom(_:)
+CSSLength.dvh(_:)
 CSSLength.em(_:)
+CSSLength.lvh(_:)
 CSSLength.percent(_:)
 CSSLength.px(_:)
 CSSLength.pxDouble(_:)
 CSSLength.rem(_:)
+CSSLength.svh(_:)
 CSSLength.var(_:)
 CSSLength.writeCSS(into:)
 CSSLength.zero
@@ -1047,19 +1059,32 @@ ColorToken.borderStrong
 ColorToken.cssText
 ColorToken.cssVariable
 ColorToken.danger
+ColorToken.dangerSoft
+ColorToken.dangerStrong
 ColorToken.info
+ColorToken.infoSoft
+ColorToken.infoStrong
 ColorToken.init(rawValue:)
 ColorToken.init(wireIndex:)
 ColorToken.onColor
 ColorToken.onPrimarySolid
 ColorToken.primary
+ColorToken.primarySoft
 ColorToken.primarySolid
+ColorToken.primaryStrong
 ColorToken.rgba(for:)
 ColorToken.success
+ColorToken.successSoft
+ColorToken.successStrong
+ColorToken.surface
 ColorToken.text
 ColorToken.textFaint
 ColorToken.textMuted
+ColorToken.textSecondary
 ColorToken.warning
+ColorToken.warningSoft
+ColorToken.warningStrong
+ColorToken.white
 ColorToken.wireIndex
 ColorToken.writeCSS(into:)
 CompiledStyleSheet
@@ -1853,7 +1878,13 @@ GridColumns.custom(_:)
 GridColumns.fixed(_:)
 GridColumns.fraction(_:)
 GridColumns.minmax(_:_:)
+GridRepeat
+GridRepeat.autoFill
+GridRepeat.autoFit
+GridRepeat.init(rawValue:)
+GridRepeat.writeCSS(into:)
 GridTemplate
+GridTemplate.adaptive(minimum:maximum:fill:)
 GridTemplate.cssText
 GridTemplate.init(_:)
 GridTemplate.tracks
@@ -1861,13 +1892,17 @@ GridTemplate.writeCSS(into:)
 GridTrack
 GridTrack.auto
 GridTrack.cssText
+GridTrack.em(_:)
 GridTrack.fr(_:)
+GridTrack.length(_:)
 GridTrack.maxContent
 GridTrack.minContent
 GridTrack.minmax(_:_:)
 GridTrack.percent(_:)
 GridTrack.px(_:)
+GridTrack.rem(_:)
 GridTrack.repeatCount(_:_:)
+GridTrack.repeated(_:_:)
 GridTrack.writeCSS(into:)
 Group
 Group.content
@@ -2064,6 +2099,11 @@ HexCodec
 HexCodec.decode(_:)
 HexCodec.encode(_:)
 HexCodec.nibble(_:)
+HexColor
+HexColor.cssText
+HexColor.init(_:)
+HexColor.text
+HexColor.writeCSS(into:)
 HorizontalAlignment
 HorizontalAlignment.center
 HorizontalAlignment.cssValue
@@ -3287,7 +3327,9 @@ StyleDecl.alignSelfValue(_:)
 StyleDecl.background(_:)
 StyleDecl.backgroundColor(_:)
 StyleDecl.backgroundColorToken(_:)
+StyleDecl.backgroundColorValue(_:)
 StyleDecl.backgroundToken(_:)
+StyleDecl.backgroundValue(_:)
 StyleDecl.blur(_:)
 StyleDecl.blurRadius(_:)
 StyleDecl.border(_:color:)
@@ -3295,6 +3337,7 @@ StyleDecl.borderBottom(_:color:)
 StyleDecl.borderBottomLine(_:_:)
 StyleDecl.borderColor(_:)
 StyleDecl.borderColorToken(_:)
+StyleDecl.borderColorValue(_:)
 StyleDecl.borderInlineStart(_:color:)
 StyleDecl.borderInlineStartLine(_:_:)
 StyleDecl.borderLine(_:_:)
@@ -3310,6 +3353,7 @@ StyleDecl.clipPath(_:)
 StyleDecl.clipPathValue(_:)
 StyleDecl.color(_:)
 StyleDecl.colorToken(_:)
+StyleDecl.colorValue(_:)
 StyleDecl.cornerRadius(_:)
 StyleDecl.cornerRadiusLength(_:)
 StyleDecl.cornerRadiusToken(_:)
@@ -3336,10 +3380,12 @@ StyleDecl.fontSizeToken(_:)
 StyleDecl.fontStyle(_:)
 StyleDecl.fontStyleValue(_:)
 StyleDecl.fontWeight(_:)
+StyleDecl.fontWeightNumber(_:)
 StyleDecl.fontWeightToken(_:)
 StyleDecl.gap(_:)
 StyleDecl.gapLength(_:)
 StyleDecl.gapSpace(_:)
+StyleDecl.gridColumns(_:)
 StyleDecl.gridTemplateColumns(_:)
 StyleDecl.gridTemplateColumnsTemplate(_:)
 StyleDecl.height(_:)
@@ -3356,6 +3402,7 @@ StyleDecl.lineHeight(_:)
 StyleDecl.lineHeightNumber(_:)
 StyleDecl.margin(_:)
 StyleDecl.margin(_:_:)
+StyleDecl.margin(vertical:horizontal:)
 StyleDecl.marginEdge(_:_:)
 StyleDecl.marginEdgeLength(_:_:)
 StyleDecl.marginInlineEnd(_:)
@@ -3363,6 +3410,7 @@ StyleDecl.marginInlineEndSpace(_:)
 StyleDecl.marginInlineStart(_:)
 StyleDecl.marginInlineStartSpace(_:)
 StyleDecl.marginLength(_:)
+StyleDecl.marginPairLength(vertical:horizontal:)
 StyleDecl.marginSpace(_:)
 StyleDecl.maxHeight(_:)
 StyleDecl.maxHeightLength(_:)
@@ -3387,6 +3435,7 @@ StyleDecl.paddingEdge(_:_:)
 StyleDecl.paddingEdgeLength(_:_:)
 StyleDecl.paddingLength(_:)
 StyleDecl.paddingPair(vertical:horizontal:)
+StyleDecl.paddingPairLength(vertical:horizontal:)
 StyleDecl.paddingSpace(_:)
 StyleDecl.position(_:)
 StyleDecl.positionValue(_:)

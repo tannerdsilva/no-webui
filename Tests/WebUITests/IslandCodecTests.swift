@@ -742,7 +742,8 @@ struct IslandChartSpecWireTests {
 
 		var token = payloadBytes(ChartSpec([.point(x: .value("x", 1), y: .value("y", 2)).foregroundStyle(.danger)]))
 		#expect(token[36] == 0x02)
-		token[37] = 0x11
+		// tag 30 is one past the 0...29 vocabulary — refused.
+		token[37] = 0x1e
 		#expect(decodedChartSpec(token) == nil)
 	}
 }

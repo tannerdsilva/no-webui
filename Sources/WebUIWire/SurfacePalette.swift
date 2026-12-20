@@ -77,6 +77,23 @@ extension ColorToken {
 		case .warning: return RGBA8(r: 217, g: 119, b: 6, a: 255)
 		case .danger: return RGBA8(r: 220, g: 38, b: 38, a: 255)
 		case .info: return RGBA8(r: 37, g: 99, b: 235, a: 255)
+		#if !hasFeature(Embedded)
+		// host-only arms: the 13 added `ColorToken` cases exist on the host
+		// only, so the embedded build compiles the 17-case switch unchanged.
+		case .primarySoft: return RGBA8(r: 238, g: 242, b: 255, a: 255)
+		case .primaryStrong: return RGBA8(r: 67, g: 56, b: 202, a: 255)
+		case .successSoft: return RGBA8(r: 209, g: 250, b: 229, a: 255)
+		case .successStrong: return RGBA8(r: 4, g: 120, b: 87, a: 255)
+		case .warningSoft: return RGBA8(r: 254, g: 243, b: 199, a: 255)
+		case .warningStrong: return RGBA8(r: 180, g: 83, b: 9, a: 255)
+		case .dangerSoft: return RGBA8(r: 254, g: 226, b: 226, a: 255)
+		case .dangerStrong: return RGBA8(r: 185, g: 28, b: 28, a: 255)
+		case .infoSoft: return RGBA8(r: 219, g: 234, b: 254, a: 255)
+		case .infoStrong: return RGBA8(r: 29, g: 78, b: 216, a: 255)
+		case .textSecondary: return RGBA8(r: 71, g: 85, b: 105, a: 255)
+		case .white: return RGBA8(r: 248, g: 250, b: 252, a: 255)
+		case .surface: return RGBA8(r: 255, g: 255, b: 255, a: 255)
+		#endif
 		}
 	}
 
@@ -100,6 +117,21 @@ extension ColorToken {
 		case .warning: return RGBA8(r: 251, g: 191, b: 36, a: 255)
 		case .danger: return RGBA8(r: 248, g: 113, b: 113, a: 255)
 		case .info: return RGBA8(r: 96, g: 165, b: 250, a: 255)
+		#if !hasFeature(Embedded)
+		case .primarySoft: return RGBA8(r: 99, g: 102, b: 241, a: 41)
+		case .primaryStrong: return RGBA8(r: 165, g: 180, b: 252, a: 255)
+		case .successSoft: return RGBA8(r: 16, g: 185, b: 129, a: 38)
+		case .successStrong: return RGBA8(r: 52, g: 211, b: 153, a: 255)
+		case .warningSoft: return RGBA8(r: 245, g: 158, b: 11, a: 38)
+		case .warningStrong: return RGBA8(r: 251, g: 191, b: 36, a: 255)
+		case .dangerSoft: return RGBA8(r: 239, g: 68, b: 68, a: 38)
+		case .dangerStrong: return RGBA8(r: 248, g: 113, b: 113, a: 255)
+		case .infoSoft: return RGBA8(r: 59, g: 130, b: 246, a: 38)
+		case .infoStrong: return RGBA8(r: 96, g: 165, b: 250, a: 255)
+		case .textSecondary: return RGBA8(r: 203, g: 213, b: 225, a: 255)
+		case .white: return RGBA8(r: 248, g: 250, b: 252, a: 255)
+		case .surface: return RGBA8(r: 12, g: 17, b: 28, a: 255)
+		#endif
 		}
 	}
 }

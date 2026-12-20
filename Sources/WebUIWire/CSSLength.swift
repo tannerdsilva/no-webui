@@ -32,6 +32,17 @@ public enum CSSLength: Sendable, Hashable {
 	case rem(Double)
 	/// a font-relative length: `.em(2)` -> `2em`.
 	case em(Double)
+#if !hasFeature(Embedded)
+	/// a dynamic viewport-height length: `.dvh(100)` -> `100dvh`.
+	///
+	/// host-only: the island style catalogs never spell a viewport unit, so the
+	/// embedded build keeps the length's case set and every artifact byte.
+	case dvh(Double)
+	/// a small viewport-height length: `.svh(100)` -> `100svh`.
+	case svh(Double)
+	/// a large viewport-height length: `.lvh(100)` -> `100lvh`.
+	case lvh(Double)
+#endif
 	/// a design-token reference: `.var(CSSVariable("--ws-depth"))` -> `var(--ws-depth)`.
 	///
 	/// indirect, so the length stays one machine word and a declaration that
@@ -80,6 +91,17 @@ extension CSSLength: CSSWritable {
 		case .em(let value):
 			writeCSSDouble(value, into: &buffer)
 			writeStatic("em", into: &buffer)
+#if !hasFeature(Embedded)
+		case .dvh(let value):
+			writeCSSDouble(value, into: &buffer)
+			writeStatic("dvh", into: &buffer)
+		case .svh(let value):
+			writeCSSDouble(value, into: &buffer)
+			writeStatic("svh", into: &buffer)
+		case .lvh(let value):
+			writeCSSDouble(value, into: &buffer)
+			writeStatic("lvh", into: &buffer)
+#endif
 		case .var(let token):
 			writeStatic("var(", into: &buffer)
 			buffer.append(contentsOf: token.name.utf8)

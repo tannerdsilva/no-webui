@@ -263,6 +263,19 @@ extension BoxSizingValue: CSSWritable {
 // MARK: - Composite value types
 
 #if !hasFeature(Embedded)
+/// how a repeated grid track tiles: the two `repeat()` keywords.
+public enum GridRepeat: String, Sendable, Hashable {
+	/// `auto-fit` — collapse the empty tracks.
+	case autoFit = "auto-fit"
+	/// `auto-fill` — keep the empty tracks as they are.
+	case autoFill = "auto-fill"
+}
+
+extension GridRepeat: CSSWritable {
+	/// append the keyword's css text.
+	public func writeCSS(into buffer: inout [UInt8]) { buffer.append(contentsOf: rawValue.utf8) }
+}
+
 /// one `grid-template-columns` track.
 public enum GridTrack: Sendable, Hashable {
 	case auto
@@ -270,8 +283,17 @@ public enum GridTrack: Sendable, Hashable {
 	case px(Int)
 	case percent(Double)
 	case fr(Double)
+	/// a root-relative track: `.rem(7.5)` -> `7.5rem`.
+	case rem(Double)
+	/// a font-relative track: `.em(2)` -> `2em`.
+	case em(Double)
+	/// any typed length: `.length(.px(4))` -> `4px`, so the clamp form
+	/// `.length(.custom("min(320px, 100%)"))` is a track too.
+	case length(CSSLength)
 	indirect case minmax(GridTrack, GridTrack)
 	indirect case repeatCount(Int, GridTrack)
+	/// `repeat(auto-fit|auto-fill, <track>)` — the responsive tile.
+	indirect case repeated(GridRepeat, GridTrack)
 
 	/// `writeCSS` is the only emitter; `cssText` decodes its bytes.
 	public var cssText: String {
@@ -301,6 +323,14 @@ extension GridTrack: CSSWritable {
 			case .fr(let value):
 				writeCSSDouble(value, into: &buffer)
 				writeStatic("fr", into: &buffer)
+			case .rem(let value):
+				writeCSSDouble(value, into: &buffer)
+				writeStatic("rem", into: &buffer)
+			case .em(let value):
+				writeCSSDouble(value, into: &buffer)
+				writeStatic("em", into: &buffer)
+			case .length(let length):
+				length.writeCSS(into: &buffer)
 			case .minmax(let start, let end):
 				writeStatic("minmax(", into: &buffer)
 				start.writeCSS(into: &buffer)
@@ -310,6 +340,12 @@ extension GridTrack: CSSWritable {
 			case .repeatCount(let count, let track):
 				writeStatic("repeat(", into: &buffer)
 				writeCSSInt(count, into: &buffer)
+				buffer.append(UInt8(ascii: ","))
+				track.writeCSS(into: &buffer)
+				buffer.append(UInt8(ascii: ")"))
+			case .repeated(let repeatMode, let track):
+				writeStatic("repeat(", into: &buffer)
+				repeatMode.writeCSS(into: &buffer)
 				buffer.append(UInt8(ascii: ","))
 				track.writeCSS(into: &buffer)
 				buffer.append(UInt8(ascii: ")"))
@@ -323,6 +359,23 @@ public struct GridTemplate: Sendable, Hashable {
 
 	public init(_ tracks: [GridTrack]) {
 		self.tracks = tracks
+	}
+
+	/// the responsive tile the sheet's grid rules spell:
+	/// `repeat(auto-fit|auto-fill, minmax(min(<minimum>px, 100%), <maximum>fr))`.
+	///
+	/// the `min(<minimum>px, 100%)` clamp is **always** emitted: a track can
+	/// then never be wider than the column it fills, so a 320px minimum cannot
+	/// overflow a 375px viewport. `fill` picks `auto-fill` (keep the empty
+	/// tracks) over the default `auto-fit` (collapse them); `maximum` is the
+	/// `fr` factor, printed through the one double formatter so `1` is `1fr`.
+	public static func adaptive(minimum: Int, maximum: Double = 1, fill: Bool = false) -> GridTemplate {
+		GridTemplate([
+			.repeated(
+				fill ? .autoFill : .autoFit,
+				.minmax(.length(.custom("min(\(minimum)px, 100%)")), .fr(maximum))
+			)
+		])
 	}
 
 	/// the css text for the template, built from one byte pass.
@@ -578,6 +631,14 @@ public enum StyleDecl: CSSWritable, Sendable, Hashable {
 #if !hasFeature(Embedded)
 	/// `border-color: var(--color-…);`
 	case borderColorToken(ColorToken)
+	/// `background: <colour>;` — a typed colour value.
+	indirect case backgroundValue(CSSColor)
+	/// `background-color: <colour>;`
+	indirect case backgroundColorValue(CSSColor)
+	/// `color: <colour>;`
+	indirect case colorValue(CSSColor)
+	/// `border-color: <colour>;`
+	indirect case borderColorValue(CSSColor)
 #endif
 
 	// MARK: typography
@@ -588,6 +649,8 @@ public enum StyleDecl: CSSWritable, Sendable, Hashable {
 	case fontSizeLength(CSSLength)
 	/// `font-weight: var(--font-weight-…);`
 	case fontWeightToken(FontWeightToken)
+	/// `font-weight: <n>;` — a numeric weight, `1...1000`.
+	case fontWeightNumber(Int)
 	/// `font-family: var(--font-…);`
 	case fontFamilyToken(FontFamilyToken)
 	/// `font-style: …;`
@@ -613,6 +676,9 @@ public enum StyleDecl: CSSWritable, Sendable, Hashable {
 	case paddingLength(CSSLength)
 	/// `padding: <vertical> <horizontal>;`
 	case paddingPair(vertical: Space, horizontal: Space)
+	/// `padding: <vertical> <horizontal>;` — typed lengths, so `0 10px` is a
+	/// declaration rather than a raw string.
+	indirect case paddingPairLength(vertical: CSSLength, horizontal: CSSLength)
 	/// `padding-<edge>: var(--space-N);`
 	case paddingEdge(Edge, Space)
 #if !hasFeature(Embedded)
@@ -623,6 +689,9 @@ public enum StyleDecl: CSSWritable, Sendable, Hashable {
 	case marginSpace(Space)
 	/// `margin: <length>;`
 	case marginLength(CSSLength)
+	/// `margin: <vertical> <horizontal>;` — typed lengths, so `0 auto` is a
+	/// declaration rather than a raw string.
+	indirect case marginPairLength(vertical: CSSLength, horizontal: CSSLength)
 	/// `margin-<edge>: var(--space-N);`
 	case marginEdge(Edge, Space)
 #if !hasFeature(Embedded)
@@ -796,6 +865,27 @@ extension StyleDecl {
 	public static func borderColor(_ color: ColorToken) -> StyleDecl {
 		.borderColorToken(color)
 	}
+
+	/// `background: <colour>;` — a typed colour: a token, a hex, an `rgba()`,
+	/// `transparent`, `inherit` or `current`.
+	public static func background(_ color: CSSColor) -> StyleDecl {
+		.backgroundValue(color)
+	}
+
+	/// `background-color: <colour>;` — a typed colour.
+	public static func backgroundColor(_ color: CSSColor) -> StyleDecl {
+		.backgroundColorValue(color)
+	}
+
+	/// `color: <colour>;` — a typed colour.
+	public static func color(_ color: CSSColor) -> StyleDecl {
+		.colorValue(color)
+	}
+
+	/// `border-color: <colour>;` — a typed colour.
+	public static func borderColor(_ color: CSSColor) -> StyleDecl {
+		.borderColorValue(color)
+	}
 #endif
 
 	// MARK: typography
@@ -813,6 +903,14 @@ extension StyleDecl {
 	/// `font-weight: var(--font-weight-…);`
 	public static func fontWeight(_ token: FontWeightToken) -> StyleDecl {
 		.fontWeightToken(token)
+	}
+
+	/// `font-weight: <n>;` — the numeric door (`650`, a variable-font weight).
+	///
+	/// clamped to `1...1000` — the range css defines — the way ``opacity(_:)``
+	/// clamps to `0...1`: a value outside it is a state css cannot show.
+	public static func fontWeight(_ weight: Int) -> StyleDecl {
+		.fontWeightNumber(Swift.min(Swift.max(weight, 1), 1000))
 	}
 
 	/// `font-family: var(--font-…);`
@@ -864,6 +962,12 @@ extension StyleDecl {
 		.paddingPair(vertical: vertical, horizontal: horizontal)
 	}
 
+	/// `padding: <vertical> <horizontal>;` — typed lengths: `4px 10px`,
+	/// `var(--space-2) 0`.
+	public static func padding(vertical: CSSLength, horizontal: CSSLength) -> StyleDecl {
+		.paddingPairLength(vertical: vertical, horizontal: horizontal)
+	}
+
 	/// `padding: <length>;`
 	public static func padding(_ length: CSSLength) -> StyleDecl {
 		.paddingLength(length)
@@ -889,6 +993,12 @@ extension StyleDecl {
 	/// `margin: <length>;`
 	public static func margin(_ length: CSSLength) -> StyleDecl {
 		.marginLength(length)
+	}
+
+	/// `margin: <vertical> <horizontal>;` — typed lengths, so the centred
+	/// `.margin(vertical: .zero, horizontal: .auto)` is `margin: 0 auto;`.
+	public static func margin(vertical: CSSLength, horizontal: CSSLength) -> StyleDecl {
+		.marginPairLength(vertical: vertical, horizontal: horizontal)
 	}
 
 	/// `margin-<edge>: var(--space-N);` — the numeric step.
@@ -982,6 +1092,12 @@ extension StyleDecl {
 #if !hasFeature(Embedded)
 	/// `grid-template-columns: <tracks>;`
 	public static func gridTemplateColumns(_ template: GridTemplate) -> StyleDecl {
+		.gridTemplateColumnsTemplate(template)
+	}
+
+	/// `grid-template-columns: <tracks>;` — the swiftui-grade spelling of
+	/// ``gridTemplateColumns(_:)``; the two are one declaration.
+	public static func gridColumns(_ template: GridTemplate) -> StyleDecl {
 		.gridTemplateColumnsTemplate(template)
 	}
 #endif
@@ -1235,12 +1351,18 @@ extension StyleDecl {
 			case .accentColorToken:
 				writeStatic("accent-color", into: &buffer)
 #if !hasFeature(Embedded)
-			case .borderColorToken:
+			case .borderColorToken, .borderColorValue:
 				writeStatic("border-color", into: &buffer)
+			case .backgroundValue:
+				writeStatic("background", into: &buffer)
+			case .backgroundColorValue:
+				writeStatic("background-color", into: &buffer)
+			case .colorValue:
+				writeStatic("color", into: &buffer)
 #endif
 			case .fontSizeToken, .fontSizeLength:
 				writeStatic("font-size", into: &buffer)
-			case .fontWeightToken:
+			case .fontWeightToken, .fontWeightNumber:
 				writeStatic("font-weight", into: &buffer)
 			case .fontFamilyToken:
 				writeStatic("font-family", into: &buffer)
@@ -1256,7 +1378,7 @@ extension StyleDecl {
 #endif
 			case .gapSpace, .gapLength:
 				writeStatic("gap", into: &buffer)
-			case .paddingSpace, .paddingLength, .paddingPair:
+			case .paddingSpace, .paddingLength, .paddingPair, .paddingPairLength:
 				writeStatic("padding", into: &buffer)
 			case .paddingEdge(let edge, _):
 				writeStatic("padding-", into: &buffer)
@@ -1266,7 +1388,7 @@ extension StyleDecl {
 				writeStatic("padding-", into: &buffer)
 				Self.writeEdge(edge, into: &buffer)
 #endif
-			case .marginSpace, .marginLength:
+			case .marginSpace, .marginLength, .marginPairLength:
 				writeStatic("margin", into: &buffer)
 			case .marginEdge(let edge, _):
 				writeStatic("margin-", into: &buffer)
@@ -1390,6 +1512,11 @@ extension StyleDecl {
 #if !hasFeature(Embedded)
 			case .borderColorToken(let color):
 				color.writeCSS(into: &buffer)
+			case .backgroundValue(let color),
+				.backgroundColorValue(let color),
+				.colorValue(let color),
+				.borderColorValue(let color):
+				color.writeCSS(into: &buffer)
 #endif
 			case .fontSizeToken(let token):
 				token.writeCSS(into: &buffer)
@@ -1397,6 +1524,8 @@ extension StyleDecl {
 				length.writeCSS(into: &buffer)
 			case .fontWeightToken(let token):
 				token.writeCSS(into: &buffer)
+			case .fontWeightNumber(let weight):
+				writeCSSInt(weight, into: &buffer)
 			case .fontFamilyToken(let token):
 				token.writeCSS(into: &buffer)
 			case .fontStyleValue(let value):
@@ -1421,6 +1550,10 @@ extension StyleDecl {
 				vertical.writeCSS(into: &buffer)
 				buffer.append(UInt8(ascii: " "))
 				horizontal.writeCSS(into: &buffer)
+			case .paddingPairLength(let vertical, let horizontal):
+				vertical.writeCSS(into: &buffer)
+				buffer.append(UInt8(ascii: " "))
+				horizontal.writeCSS(into: &buffer)
 			case .paddingEdge(_, let space):
 				space.writeCSS(into: &buffer)
 #if !hasFeature(Embedded)
@@ -1431,6 +1564,10 @@ extension StyleDecl {
 				space.writeCSS(into: &buffer)
 			case .marginLength(let length):
 				length.writeCSS(into: &buffer)
+			case .marginPairLength(let vertical, let horizontal):
+				vertical.writeCSS(into: &buffer)
+				buffer.append(UInt8(ascii: " "))
+				horizontal.writeCSS(into: &buffer)
 			case .marginEdge(_, let space):
 				space.writeCSS(into: &buffer)
 #if !hasFeature(Embedded)
@@ -1574,17 +1711,17 @@ extension StyleDecl {
 	/// typed property and none of them is a lie.
 	public var cssProperty: CSSProperty {
 		switch self {
-			case .backgroundColorToken:
+			case .backgroundColorToken, .backgroundColorValue:
 				return .backgroundColor
-			case .colorToken:
+			case .colorToken, .colorValue:
 				return .color
 #if !hasFeature(Embedded)
-			case .borderColorToken:
+			case .borderColorToken, .borderColorValue:
 				return .borderColor
 #endif
 			case .fontSizeToken, .fontSizeLength:
 				return .fontSize
-			case .fontWeightToken:
+			case .fontWeightToken, .fontWeightNumber:
 				return .fontWeight
 			case .fontFamilyToken:
 				return .fontFamily
@@ -1596,7 +1733,7 @@ extension StyleDecl {
 			case .letterSpacingLength:
 				return .letterSpacing
 #endif
-			case .paddingSpace, .paddingLength, .paddingPair:
+			case .paddingSpace, .paddingLength, .paddingPair, .paddingPairLength:
 				return .padding
 			case .paddingEdge(let edge, _):
 #if hasFeature(Embedded)
@@ -1608,7 +1745,7 @@ extension StyleDecl {
 			case .paddingEdgeLength(let edge, _):
 				return Self.paddingProperty(edge)
 #endif
-			case .marginSpace, .marginLength:
+			case .marginSpace, .marginLength, .marginPairLength:
 				return .margin
 			case .marginEdge(let edge, _):
 #if hasFeature(Embedded)
