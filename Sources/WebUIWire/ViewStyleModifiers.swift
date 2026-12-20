@@ -198,6 +198,7 @@ extension ViewNode {
 
 	// MARK: the escape hatch
 
+#if !hasFeature(Embedded)
 	/// one css declaration inline, on the element.
 	///
 	/// this is the deliberate exception to the folding rule: a value a build
@@ -211,6 +212,7 @@ extension ViewNode {
 		_ = consume self
 		return node.adding(attributes: [.style(property, value)])
 	}
+#endif
 }
 
 // MARK: - the catalog
@@ -302,10 +304,12 @@ extension View {
 		return node.testHook(hook)
 	}
 
+#if !hasFeature(Embedded)
 	/// one inline declaration — the escape hatch for a value no class can name.
 	public consuming func dynamicStyle(_ property: CSSProperty, _ value: String) -> ViewNode {
 		let node = viewNode
 		_ = consume self
 		return node.dynamicStyle(property, value)
 	}
+#endif
 }

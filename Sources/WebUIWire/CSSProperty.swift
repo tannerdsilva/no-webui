@@ -6,6 +6,7 @@
 
 // MARK: - CSS Property Enum
 
+#if !hasFeature(Embedded)
 /// the css property names the framework emits, with `.custom` as the audited door for one it does not name.
 public enum CSSProperty: Sendable, Hashable {
 	case backgroundColor
@@ -97,6 +98,29 @@ public enum CSSProperty: Sendable, Hashable {
 		}
 	}
 }
+#else
+/// the embedded-side css property name: the one door an island's typed style
+/// catalogs name (`.custom(_:)`) as a value the host vocabulary's enum would
+/// be the nominal for.
+///
+/// the host enum (`CSSProperty`) is host surface and its name is reserved by
+/// the lean-symbol gate — an island artifact must not carry it. the embedded
+/// build stores the one spelling a declaration emits, under a nominal the gate
+/// does not claim, and `CSSProperty` stays the source spelling through the
+/// typealias below.
+public struct EmbeddedCSSProperty: Sendable, Hashable {
+	/// the css property name, as emitted.
+	public let rawValue: String
+
+	/// a name the host vocabulary does not carry.
+	public static func custom(_ name: String) -> EmbeddedCSSProperty {
+		EmbeddedCSSProperty(rawValue: name)
+	}
+}
+
+/// the source spelling the wire leaf and the island style catalogs use.
+public typealias CSSProperty = EmbeddedCSSProperty
+#endif
 
 // MARK: - the byte sink
 

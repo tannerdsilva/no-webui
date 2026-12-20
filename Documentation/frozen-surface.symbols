@@ -10,7 +10,7 @@
 # forced it. `Tests/WebUITests/FrozenSurfaceTests.swift` fails when this
 # file and a fresh extraction diverge, naming every added and removed symbol.
 #
-# re-measured 2026-12-20: 11500 symbols across 12 modules.
+# re-measured 2026-12-20: 11530 symbols across 12 modules.
 
 ## WebUIWire
 
@@ -11407,6 +11407,36 @@ IslandsManifest.load(from:)
 IslandsManifest.schema
 IslandsManifest.sdk
 IslandsManifest.supportedSchema
+LeanSymbolAuditReport
+LeanSymbolAuditReport.audit(nmListing:product:)
+LeanSymbolAuditReport.audit(symbols:product:)
+LeanSymbolAuditReport.deferred
+LeanSymbolAuditReport.deferredRules
+LeanSymbolAuditReport.defined
+LeanSymbolAuditReport.enforced
+LeanSymbolAuditReport.enforcedRules
+LeanSymbolAuditReport.jsonString()
+LeanSymbolAuditReport.messageLines()
+LeanSymbolAuditReport.passed
+LeanSymbolAuditReport.product
+LeanSymbolAuditReport.rules
+LeanSymbolAuditReport.symbols(fromNMListing:)
+LeanSymbolAuditReport.text()
+LeanSymbolHit
+LeanSymbolHit.module
+LeanSymbolHit.rule
+LeanSymbolHit.symbol
+LeanSymbolRule
+LeanSymbolRule.init(name:module:prefix:tier:note:)
+LeanSymbolRule.module
+LeanSymbolRule.name
+LeanSymbolRule.note
+LeanSymbolRule.owner
+LeanSymbolRule.prefix
+LeanSymbolRule.tier
+LeanSymbolTier
+LeanSymbolTier.deferred(owner:)
+LeanSymbolTier.enforced
 PageScopeCodegen
 PageScopeCodegen.Member
 PageScopeCodegen.Member.identifier

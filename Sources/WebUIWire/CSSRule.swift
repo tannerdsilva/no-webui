@@ -1,3 +1,4 @@
+#if !hasFeature(Embedded)
 // MARK: - CSSRule
 /// one selector and its declarations: a single css block the framework can render.
 ///
@@ -296,4 +297,5 @@ extension CSSRule: Codable {
         )
     }
 }
+#endif
 #endif

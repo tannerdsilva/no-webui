@@ -104,13 +104,12 @@ public struct LeanSymbolAuditReport: Sendable, Equatable {
 
 	/// the one lean-symbol prefix table, two tiers. enforced rows must appear
 	/// zero times in every island artifact; deferred rows are present today and
-	/// name the child that clears them (C2-A flips StyleDecl/CSSProperty to
-	/// enforced after its fence; C2-B clears DocumentManifest/IslandDescriptor).
+	/// name the child that clears them (C2-A fenced StyleDecl/CSSProperty and
+	/// flipped them to enforced; C2-B clears DocumentManifest/IslandDescriptor).
 	///
 	/// measured with `llvm-nm --defined-only` on all 8 unstripped artifacts at
 	/// 7e6f1fb/5ac1729: every enforced row has zero mangled symbols today (the
 	/// `no symbol at 7e6f1fb` note records that); the deferred rows hit
-	/// StyleDecl (Canva/Editor/Workspaces), CSSProperty (all 8),
 	/// DocumentManifest (all 8) and IslandDescriptor (all 8).
 	public static let rules: [LeanSymbolRule] = [
 		// enforced — must appear zero times in every island artifact.
@@ -199,18 +198,24 @@ public struct LeanSymbolAuditReport: Sendable, Equatable {
 			tier: .enforced,
 			note: "no symbol at 7e6f1fb"
 		),
-
-		// deferred — present today, cleared by the named child.
+		// C2-A fenced the host-only style vocabulary out of the embedded build
+		// (ElementAttribute.style and the host StyleDecl enum); the island style
+		// catalogs build the embedded byte-pair declaration under a nominal the
+		// audit does not claim, so both prefixes measure zero across all 8.
 		LeanSymbolRule(
 			name: "StyleDecl",
 			prefix: "$e9WebUIWire9StyleDecl",
-			tier: .deferred(owner: "C2-A")
+			tier: .enforced,
+			note: "cleared by the C2-A embedded fence"
 		),
 		LeanSymbolRule(
 			name: "CSSProperty",
 			prefix: "$e9WebUIWire11CSSProperty",
-			tier: .deferred(owner: "C2-A")
+			tier: .enforced,
+			note: "cleared by the C2-A embedded fence"
 		),
+
+		// deferred — present today, cleared by the named child.
 		LeanSymbolRule(
 			name: "DocumentManifest",
 			prefix: "$e9WebUIWire16DocumentManifest",

@@ -25,11 +25,11 @@ struct LeanSymbolAuditTests {
 		"$e9WebUIWire13RawRenderSite",
 		"$e9WebUIWire7CSSRule",
 		"$e9WebUIWire14CSSRuleBuilder",
+		"$e9WebUIWire9StyleDecl",
+		"$e9WebUIWire11CSSProperty",
 	]
 
 	static let deferredPrefixes: [String: String] = [
-		"$e9WebUIWire9StyleDecl": "C2-A",
-		"$e9WebUIWire11CSSProperty": "C2-A",
 		"$e9WebUIWire16DocumentManifest": "C2-B",
 		"$e9WebUIWire16IslandDescriptor": "C2-B",
 	]
@@ -78,25 +78,38 @@ struct LeanSymbolAuditTests {
 
 	@Test("a deferred prefix is reported pending with its clearing child and does not fail")
 	func deferredPrefixIsPendingNotFailure() throws {
-		let cssSymbol = "$e9WebUIWire11CSSPropertyO8rawValueSSvg"
+		let descriptorSymbol = "$e9WebUIWire16IslandDescriptorVWOc"
 		let manifestSymbol = "$e9WebUIWire16DocumentManifestV6record6island7resizesyAA16IslandDescriptorV_SbtF"
 		let listing = """
-		0000000000000000 T \(cssSymbol)
+		0000000000000000 T \(descriptorSymbol)
 		0000000000000008 T \(manifestSymbol)
 		"""
 		let report = LeanSymbolAuditReport.audit(nmListing: listing, product: "WebUIEditorIsland")
 		#expect(report.passed)
 		#expect(report.enforced.isEmpty)
-		#expect(report.deferred.count == 3)  // CSSProperty + DocumentManifest + IslandDescriptor
-		#expect(report.text().contains("lean-symbol pending (C2-A): \(cssSymbol) in WebUIEditorIsland"))
+		#expect(report.deferred.count == 3)  // IslandDescriptor + DocumentManifest + IslandDescriptor in the manifest signature
+		#expect(report.text().contains("lean-symbol pending (C2-B): \(descriptorSymbol) in WebUIEditorIsland"))
 		#expect(report.text().contains("lean-symbol pending (C2-B): \(manifestSymbol) in WebUIEditorIsland"))
 		#expect(!report.text().contains("lean-symbol violation"))
-		for hit in report.deferred where hit.rule.name == "CSSProperty" {
-			#expect(hit.rule.owner == "C2-A")
+		for hit in report.deferred where hit.rule.name == "IslandDescriptor" {
+			#expect(hit.rule.owner == "C2-B")
 		}
 		for hit in report.deferred where hit.rule.name == "DocumentManifest" {
 			#expect(hit.rule.owner == "C2-B")
 		}
+	}
+
+	@Test("fenced StyleDecl and CSSProperty prefixes now fail as enforced")
+	func fencedStylePrefixesAreEnforced() throws {
+		let styleSymbol = "$e9WebUIWire9StyleDeclO10rawIfValidyACSgAA11CSSPropertyO_SStFZ"
+		let report = LeanSymbolAuditReport.audit(symbols: [styleSymbol], product: "WebUICanvaWorkspaceIsland")
+		#expect(!report.passed)
+		#expect(report.deferred.isEmpty)
+		let styleHits = report.enforced.filter { $0.rule.name == "StyleDecl" }
+		#expect(styleHits.count == 1)
+		let cssHits = report.enforced.filter { $0.rule.name == "CSSProperty" }
+		#expect(cssHits.count == 1)
+		#expect(report.text().contains("lean-symbol violation: \(styleSymbol) (module WebUIWire) in WebUICanvaWorkspaceIsland"))
 	}
 
 	@Test("an enforced hit fails with the artifact name in the violation")
@@ -116,14 +129,14 @@ struct LeanSymbolAuditTests {
 		let specialized = "$es23_ContiguousArrayStorageCfD9WebUIWire9StyleDeclOSg_Tgq5"
 		let abbreviatedStyle = "$e9WebUIWire9StyleDeclO10rawIfValidyACSgAA11CSSPropertyO_SStFZ"
 		let report = LeanSymbolAuditReport.audit(symbols: [abbreviated, specialized, abbreviatedStyle], product: "WebUICanvaWorkspaceIsland")
-		#expect(report.passed)
+		#expect(!report.passed)
 		let documentHits = report.deferred.filter { $0.rule.name == "DocumentManifest" }
 		#expect(documentHits.count == 1)
 		#expect(documentHits.first?.symbol == abbreviated)
-		let styleHits = report.deferred.filter { $0.rule.name == "StyleDecl" }
+		let styleHits = report.enforced.filter { $0.rule.name == "StyleDecl" }
 		#expect(styleHits.count == 2)
 		#expect(styleHits.map(\.symbol).contains(specialized))
-		let cssHits = report.deferred.filter { $0.rule.name == "CSSProperty" }
+		let cssHits = report.enforced.filter { $0.rule.name == "CSSProperty" }
 		#expect(cssHits.count == 1)
 		#expect(cssHits.first?.symbol == abbreviatedStyle)
 	}
@@ -173,9 +186,13 @@ struct LeanSymbolAuditTests {
 	@Test("the deferred owners name the children that clear them")
 	func deferredRowsNameTheirChild() {
 		let owners = Set(LeanSymbolAuditReport.rules.compactMap(\.owner))
-		#expect(owners == ["C2-A", "C2-B"])
+		#expect(owners == ["C2-B"])
 		let styleDecl = LeanSymbolAuditReport.rules.first { $0.name == "StyleDecl" }
-		#expect(styleDecl?.owner == "C2-A")
+		#expect(styleDecl?.owner == nil)
+		#expect(styleDecl?.tier == .enforced)
+		let cssProperty = LeanSymbolAuditReport.rules.first { $0.name == "CSSProperty" }
+		#expect(cssProperty?.owner == nil)
+		#expect(cssProperty?.tier == .enforced)
 		let islandDescriptor = LeanSymbolAuditReport.rules.first { $0.name == "IslandDescriptor" }
 		#expect(islandDescriptor?.owner == "C2-B")
 	}
@@ -208,7 +225,7 @@ struct LeanSymbolAuditTests {
 		#expect(enforced[0]["rule"] as? String == "DiffExclusion")
 		#expect(enforced[0]["prefix"] as? String == "$e9WebUIWire13DiffExclusion")
 		let deferredRules = try #require((root["rules"] as? [String: Any])?["deferred"] as? [[String: Any]])
-		#expect(deferredRules.count == 4)
+		#expect(deferredRules.count == 2)
 	}
 
 	// MARK: - tool CLI
@@ -269,16 +286,16 @@ struct LeanSymbolAuditTests {
 	@Test("the lean-audit verb passes with zero enforced hits and reports deferred pending",
 	      .enabled(if: toolAvailable, unavailable))
 	func cliPassesOnCleanAndReportsDeferred() throws {
-		let cssSymbol = "$e9WebUIWire11CSSPropertyO8rawValueSSvg"
+		let descriptorSymbol = "$e9WebUIWire16IslandDescriptorVWOc"
 		let listing = """
-		0000000000000000 T \(cssSymbol)
+		0000000000000000 T \(descriptorSymbol)
 		0000000000000008 T $e9WebUIWire8ViewNodeV5groupyACSayACGFZ
 		"""
 		let path = try writeListing(listing, name: "deferred")
 		defer { try? FileManager.default.removeItem(atPath: path) }
 		let (status, out) = try runTool(["--lean-audit", "--symbols", path, "--product", "WebUIWidthProbeIsland"])
 		#expect(status == 0)
-		#expect(out.contains("lean-symbol pending (C2-A): \(cssSymbol) in WebUIWidthProbeIsland"))
+		#expect(out.contains("lean-symbol pending (C2-B): \(descriptorSymbol) in WebUIWidthProbeIsland"))
 		#expect(out.contains("lean-symbol audit: WebUIWidthProbeIsland"))
 		#expect(!out.contains("lean-symbol violation:"))
 	}

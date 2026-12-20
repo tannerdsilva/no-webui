@@ -137,6 +137,7 @@ func writeCSSDouble(_ value: Double, into buffer: inout [UInt8]) {
 	buffer.append(contentsOf: StyleDecl.number(value).utf8)
 }
 
+#if !hasFeature(Embedded)
 extension View {
 	/// one css declaration whose value is a typed length.
 	public consuming func style(_ property: CSSProperty, _ length: CSSLength) -> ViewNode {
@@ -200,3 +201,4 @@ extension ViewNode {
 		return node.adding(attributes: [.style(property, length.cssText)])
 	}
 }
+#endif

@@ -349,6 +349,7 @@ public enum CSSValue: Sendable, Hashable {
 	}
 }
 
+#if !hasFeature(Embedded)
 extension View {
 	/// set one CSS custom property on this element.
 	///
@@ -362,6 +363,7 @@ extension View {
 		return node.adding(attributes: [.style(.custom(variable.name), condition ? value.text : "")])
 	}
 }
+#endif
 
 // MARK: - trusted markup
 

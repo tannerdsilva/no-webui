@@ -33,7 +33,9 @@ public enum TableScope: String, Sendable, Hashable {
 public enum ElementAttribute: Sendable, Hashable {
 	case id(String)
 	case `class`(ClassName)
+#if !hasFeature(Embedded)
 	case style(CSSProperty, String)
+#endif
 	case title(String)
 	/// sanitized through `sanitizeURL`, then escaped; a rejected url
 	/// contributes no attribute at all.
@@ -250,8 +252,10 @@ extension ElementAttribute {
 			return (key: "id", value: slug)
 		case .`class`(let v):
 			return (key: "class", value: v.value)
+#if !hasFeature(Embedded)
 		case .style(let p, let v):
 			return (key: "style", value: "\(p.rawValue): \(v);")
+#endif
 		case .title(let v):
 			return (key: "title", value: v)
 		case .href(let v):
@@ -927,8 +931,10 @@ extension ElementAttribute {
 			return a == b
 		case let (.class(a), .class(b)):
 			return a == b
+#if !hasFeature(Embedded)
 		case let (.style(a1, a2), .style(b1, b2)):
 			return a1 == b1 && a2 == b2
+#endif
 		case let (.role(a), .role(b)):
 			return a == b
 		case let (.aria(a), .aria(b)):
@@ -975,10 +981,12 @@ extension ElementAttribute {
 		case .class(let value):
 			hasher.combine(1)
 			hasher.combine(value)
+#if !hasFeature(Embedded)
 		case .style(let property, let value):
 			hasher.combine(2)
 			hasher.combine(property)
 			hasher.combine(value)
+#endif
 		case .title(let value):
 			hasher.combine(3)
 			hasher.combine(value)
