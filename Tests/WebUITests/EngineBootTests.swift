@@ -35,7 +35,11 @@ func engineAssetEmbedded() {
 
 @Test("WebUIAssets.shell embeds the offline shell, comment-free")
 func shellAssetEmbedded() {
-	#expect(WebUIAssets.shell.contains("webui-shell-v2-"))
+	#expect(WebUIAssets.shell.contains("webui-shell-v3-"))
+	#expect(WebUIAssets.shell.contains("webui-sw-v3"))
+	#expect(!WebUIAssets.shell.contains("webui-shell-v2-"))
+	#expect(!WebUIAssets.shell.contains("webui-engine-ext.js"))
+	#expect(WebUIAssets.shell.contains("indexOf('webui-shell-')"))
 	#expect(WebUIAssets.shell.contains("clients.claim"))
 	#expect(WebUIAssets.shell.contains("__WEBUI_PRECACHE__"))
 	#expect(WebUIAssets.shell.contains("X-WebUI-Served-By"))

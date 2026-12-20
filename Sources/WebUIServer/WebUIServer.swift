@@ -2287,6 +2287,10 @@ final class Runner: Sendable {
 		}
 		var entries: [(String, String)] = [
 			("/ui/webui-kernel.js", SHA256Digest.hex(Array(WebUIAssets.kernel.utf8))),
+			// the compatibility alias serves the same kernel bytes under
+			// `/ui/webui-engine.js` (the page's boot script URL), so the offline
+			// shell precaches it too and a cold offline boot never misses.
+			("/ui/webui-engine.js", SHA256Digest.hex(Array(WebUIAssets.kernel.utf8))),
 			("/ui/webui-anchor-fallback.js", SHA256Digest.hex(Array(WebUIAssets.anchorFallback.utf8))),
 			("/ui/webui-abi-surface.js", SHA256Digest.hex(Array(WebUIAssets.surface.utf8))),
 			("/ui/webui-abi-link.js", SHA256Digest.hex(Array(WebUIAssets.link.utf8))),

@@ -1,6 +1,6 @@
 'use strict';
 var PRECACHE = "__WEBUI_PRECACHE__";
-var CACHE = 'webui-shell-v2-' + (PRECACHE.length && PRECACHE[0].h ? PRECACHE[0].h.slice(0, 12) : 'dev');
+var CACHE = 'webui-shell-v3-' + (PRECACHE.length && PRECACHE[0].h ? PRECACHE[0].h.slice(0, 12) : 'dev');
 
 function hexOf(buffer) {
   var view = new Uint8Array(buffer);
@@ -14,7 +14,7 @@ function hexOf(buffer) {
 function marked(response) {
   return response.arrayBuffer().then(function (body) {
     var headers = new Headers(response.headers);
-    headers.set('X-WebUI-Served-By', 'webui-sw-v2');
+    headers.set('X-WebUI-Served-By', 'webui-sw-v3');
     return new Response(body, {
       status: response.status,
       statusText: response.statusText,
@@ -37,7 +37,7 @@ function precache() {
               }
               var headers = new Headers();
               headers.set('Content-Type', response.headers.get('Content-Type') || 'application/octet-stream');
-              headers.set('X-WebUI-Served-By', 'webui-sw-v2');
+              headers.set('X-WebUI-Served-By', 'webui-sw-v3');
               return cache.put(entry.u, new Response(body, { headers: headers }));
             });
           });
@@ -51,7 +51,7 @@ function precache() {
       return page.arrayBuffer().then(function (body) {
         var headers = new Headers();
         headers.set('Content-Type', 'text/html; charset=utf-8');
-        headers.set('X-WebUI-Served-By', 'webui-sw-v2');
+        headers.set('X-WebUI-Served-By', 'webui-sw-v3');
         return cache.put('/', new Response(body, { headers: headers }));
       });
     });
